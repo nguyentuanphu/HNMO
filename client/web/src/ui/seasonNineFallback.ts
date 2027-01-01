@@ -32,6 +32,20 @@ export const S9_FALLBACK_WINDOW_CSS = `
   border: 0 !important;
   box-shadow: none !important;
 }
+/* The close cross of the frame goes with the frame; #btn_exit stays as the only one. */
+#panel[data-model="chat_command"] > .frame-piece {
+  display: none !important;
+}
+#panel[data-model="chat_command"] {
+  box-sizing: border-box !important;
+}
+#panel #cc_empty {
+  left: 16px !important;
+  right: 16px !important;
+  width: auto !important;
+  white-space: normal !important;
+  overflow-wrap: break-word !important;
+}
 #panel > #frame > #box_top,
 #panel > #frame > #box_bottom,
 #panel > #frame > .box-strip {

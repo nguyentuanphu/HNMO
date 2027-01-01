@@ -2149,10 +2149,12 @@ void ReportClientStartupFailure(std::string_view phase, std::string_view detail)
 
         if (!failureReported.exchange(true, std::memory_order_acq_rel))
         {
-            const std::string locale = StartupLocale();
-            const std::string title = App::FormatStartupFailureTitle(locale);
-            const std::string message = App::FormatStartupFailureMessage(locale, phaseCopy, detailCopy);
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title.c_str(), message.c_str(), g_sdlWindow);
+            const std::string title = App::FormatStartupFailureTitle(StartupLocale());
+            const std::string message = App::FormatStartupFailureMessage(StartupLocale(), phaseCopy, detailCopy);
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
+                                     App::FormatStartupFailureTitle(StartupLocale()).c_str(),
+                                     message.c_str(),
+                                     g_sdlWindow);
         }
     }
     catch (...)
@@ -2476,9 +2478,11 @@ bool StartClient(char* szCmdLine)
     const FontSizes initialFontSizes = CalculateFontSizes();
     // Before Init, so the pipelines are built once, with the sample count of the configured look.
     App::SetActiveStartupPhase("InitSDLGpuRenderer");
-    const bool useAa = !GameConfig::GetInstance().GetOfficeCompatMode() &&
-                       Render::Look::PresetFeatures(GameConfig::GetInstance().GetLook()).antialiasing;
-    MuSetAntialiasingActive(useAa);
+    MuSetAntialiasingActive(Render::Look::PresetFeatures(GameConfig::GetInstance().GetLook()).antialiasing);
+    if (GameConfig::GetInstance().GetOfficeCompatMode())
+    {
+        MuSetAntialiasingActive(false);
+    }
     bool gpuOk = mu::InitSDLGpuRenderer(g_sdlWindow, selectedFontFamily, renderBackend,
                                         static_cast<float>(initialFontSizes.normal),
                                         static_cast<float>(initialFontSizes.big),

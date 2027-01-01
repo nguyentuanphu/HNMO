@@ -2,6 +2,8 @@
 // Special button or by pressing J. Shows server-provided slash commands (`AvailableChatCommand`,
 // 0xF5 0x01), parameters with validation/cycling/own-value hints, favourites and templates.
 import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { fitTextPx, fittedDockTop, fittedPanelScale, nativeLineHeightPx, nativeTextPx, uiScale } from './nativeText.js';
 import { dockedPanelWidth, placeSeasonNineDocked } from './seasonNineLayout.js';
 import { divideStringByPixel, textWidth } from '../game/questData.js';
@@ -359,6 +361,7 @@ export class ChatCommandWindow {
     this.showPage(Page.COMMANDS);
     const doc = await openDocument('chat_command', this.model, { parent: document.body, scale: uiScale() });
     if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
+    if (currentSeason() === 'classic') applyApprovedWindowLook(doc, 'menu', 'classic');
     this.doc = doc;
     doc.host.style.zIndex = '28';
     const panel = doc.$('#panel');

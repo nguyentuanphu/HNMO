@@ -123,7 +123,8 @@ def project_markup(root, state):
                  "hnmo.stat_exp": "0", "hnmo.stat_kills": "0",
                  "hnmo.stat_time": "00:00:00", "hnmo.stat_trips": "0",
                  "hnmo.stat_zen": "0", "hnmo.target_priority_label": "Nearest",
-                 "hnmo.spots_text": "0 / 8", "hnmo.tier_label": "Tier: Free (Standard only)"}
+                 "hnmo.spots_text": "0 / 8", "hnmo.tier_label": "Tier: Free (Standard only)",
+                 "policy_flags.buffs_notice": "Buffs follow host server policy."}
     for element in root.iter():
         if element.text and "{{" in element.text:
             def _replace(match):

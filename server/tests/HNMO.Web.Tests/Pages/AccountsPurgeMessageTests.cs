@@ -90,6 +90,12 @@ public sealed class AccountsPurgeMessageTests
             page.WaitForState(() => !page.Find("#acc-purge-expired").HasAttribute("disabled"), TimeSpan.FromSeconds(10));
             await page.Find("#acc-purge-expired").ClickAsync(new()).ConfigureAwait(false);
 
+            // Nothing goes for good before the host saw the names and said yes.
+            Assert.That(page.Find("#acc-purge-confirm").TextContent, Does.Contain(Login));
+            Assert.That(AccountDeletionStore.LoadAll().Select(r => r.LoginName), Does.Contain(Login));
+            toast.VerifyNoOtherCalls();
+            await page.Find("#acc-purge-yes").ClickAsync(new()).ConfigureAwait(false);
+
             toast.Verify(t => t.ShowSuccess(It.IsAny<string>(), It.IsAny<string?>()), isDeleted ? Times.Once() : Times.Never());
             toast.Verify(t => t.ShowInfo("No account was deleted.", It.IsAny<string?>()), isDeleted ? Times.Never() : Times.Once());
             toast.Verify(t => t.ShowWarning(It.Is<string>(text => text.Contains(Login)), It.IsAny<string?>()), isDeleted ? Times.Never() : Times.Once());

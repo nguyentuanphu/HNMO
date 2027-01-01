@@ -190,6 +190,10 @@ public sealed class HostProfilePageTests
         HostProfile.StateFilePathForTests = () => stateFile;
         try
         {
+            var linked = false;
+            var hubLink = new Mock<IHostHubLinkService>();
+            hubLink.Setup(l => l.GetOfflineStatus()).Returns(() => new HostHubLinkStatus(linked, null, null, [], null, string.Empty));
+            this._context.Services.AddSingleton(hubLink.Object);
             var page = this._context.Render<HostProfile>();
             page.WaitForState(() => page.FindAll("#profile-phone-reach").Count == 1, Timeout);
 
@@ -209,6 +213,16 @@ public sealed class HostProfilePageTests
             await page.Find("#profile-phone-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
             Assert.That(page.FindAll("#profile-phone-error"), Has.Count.EqualTo(1));
 
+            page.Find("#profile-tunnel-url").Input("https://tunnel.example.com/mu");
+            page.Find("#profile-directory-label").Input("SEA");
+            page.Find("#profile-directory-opt-in").Change(true);
+            await page.Find("#profile-phone-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+            Assert.That(page.Find("#profile-phone-error").TextContent, Does.Contain("Hub account"), "the public list needs a linked Hub account");
+            Assert.That(System.IO.File.Exists(stateFile), Is.False);
+
+            linked = true;
+            page = this._context.Render<HostProfile>();
+            page.WaitForState(() => page.FindAll("#profile-phone-reach").Count == 1, Timeout);
             page.Find("#profile-tunnel-url").Input("https://tunnel.example.com/mu");
             page.Find("#profile-directory-label").Input("SEA");
             page.Find("#profile-directory-opt-in").Change(true);

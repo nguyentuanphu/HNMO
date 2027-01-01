@@ -170,6 +170,7 @@ constexpr DocumentPlacement Placements[] = {
     {"event_inventory.rml", 10.65f, MainScene},
     {"matching_window.rml", 10.65f, MainScene},
     {"store_search.rml", 10.65f, MainScene},
+    {"equipment_inspect_window.rml", 6.3f, MainScene},
     // The original drew it at 10.5, under the HUD; the modern theme's settings screen covers the
     // whole screen, HUD included. Still under the tooltips and message boxes.
     {"option_window.rml", 10.67f, EveryScene},

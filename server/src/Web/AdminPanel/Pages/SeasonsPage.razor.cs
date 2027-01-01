@@ -548,6 +548,10 @@ public partial class SeasonsPage : IDisposable
         {
             this._initialSettingsSnapshot = CloneSeasonSettingsSnapshot(this._settings);
             this._needsRestart = seasonsChanged && !syncedWithLauncher;
+            if (this._needsRestart)
+            {
+                this.ServiceProvider.GetService<IPendingRestartCoordinator>()?.MarkRestartRequired("default", RestartRequiredDomain.SeasonEnableDisable);
+            }
             this._settings.ArenaAutoDisabledOnLoad = false;
             this._arenaAutoDisabledNotice = false;
             this._statusMessage = Resources.SeasonsSaved;

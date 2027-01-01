@@ -8,6 +8,8 @@
 // chat. The buttons send HnmoOnboardingAction (F5 10).
 
 import { ensureGameArt } from './gameArt.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { onboardingTargetCell } from '../game/sparkleGoal.js';
 import { applySeasonNineArtStyle } from './seasonNineLook.js';
@@ -175,6 +177,7 @@ export class OnboardingWindow {
       if (!this.wanted) { doc.close(); return; }
       this.doc = doc;
       doc.host.classList.add('hnmo-onboarding');
+      if (currentSeason() === 'classic') applyApprovedWindowLook(doc, 'menu', 'classic');
       applySeasonNineArtStyle(doc.root, `
         #panel { background-image: url("__S9_ART__/panel_scrim_s9.png") !important; background-size: 100% 100% !important; color: #fffaf2 !important; }
         #panel .msg-frame, #panel .frame, #panel .bg { background-image: url("__S9_ART__/frame_bronze_s9.png") !important; background-size: 100% 100% !important; }

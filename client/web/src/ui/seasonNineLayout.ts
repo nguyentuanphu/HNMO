@@ -29,6 +29,7 @@ export const SEASON_NINE_LOOK_DOCUMENTS = new Set([
   'hnmo_perf_report',
   'hnmo_top_races',
   'hnmo_world_bosses',
+  'reconnect_dialog',
 ]);
 
 export const SEASON_NINE_CANVAS_HEIGHT = 768;
@@ -474,9 +475,8 @@ export function fitSeasonNineTexts(root: ParentNode): void {
     const text = words.textContent?.trim() ?? '';
     if (!text || element.offsetParent === null) continue;
     const style = getComputedStyle(element);
-    const state = `${text}|${element.clientWidth}|${style.fontFamily}|${document.fonts?.status ?? ''}`;
-    if (fitted.get(element) === state) continue;
-    fitted.set(element, state);
+    const preState = `${text}|${element.clientWidth}|${element.style.fontSize}|${style.fontFamily}|${document.fonts?.status ?? ''}`;
+    if (fitted.get(element) === preState) continue;
 
     const rawField = Number(element.dataset.s9Fit);
     const minFloor = parseFloat(style.getPropertyValue('--s9-min-font')) || 0;
@@ -495,9 +495,11 @@ export function fitSeasonNineTexts(root: ParentNode): void {
       const size = Math.min(height * 0.38, field * (element.clientWidth - 2 * side) / Math.max(width(lines[0]), width(lines[1])));
       if (size > oneLine * 1.1) {
         Object.assign(element.style, { padding: `${px(height * 0.08)} ${px(side)} 0`, fontSize: px(size), lineHeight: px(height * 0.42), whiteSpace: 'normal' });
+        fitted.set(element, `${text}|${element.clientWidth}|${element.style.fontSize}|${style.fontFamily}|${document.fonts?.status ?? ''}`);
         continue;
       }
     }
     Object.assign(element.style, { fontSize: px(oneLine), lineHeight: px(Math.round(field * 1.15)), whiteSpace: 'nowrap' });
+    fitted.set(element, `${text}|${element.clientWidth}|${element.style.fontSize}|${style.fontFamily}|${document.fonts?.status ?? ''}`);
   }
 }

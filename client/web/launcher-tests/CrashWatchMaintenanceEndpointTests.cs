@@ -74,7 +74,7 @@ public class CrashWatchMaintenanceEndpointTests
             using var postReq = new HttpRequestMessage(HttpMethod.Post, "/api/control/maintenance-settings");
             postReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", token);
             postReq.Content = new StringContent(
-                """{"maxLogDays":21,"maxLogTotalMb":250,"dbLogRetentionDays":60,"lowDiskWarningMb":1024,"backupKeepDaily":7,"backupKeepWeekly":4,"backupKeepMonthly":3,"vacuumIntervalHours":24,"autoRestartOnCrash":true,"maxCrashRestartsPerHour":6,"crashRestartDelaySeconds":4,"crashDiscordWebhookUrl":"https://discord.com/api/webhooks/456/new"}""",
+                """{"maxLogDays":21,"maxLogTotalMb":250,"dbLogRetentionDays":60,"lowDiskWarningMb":1024,"backupKeepDaily":7,"backupKeepWeekly":4,"backupKeepMonthly":3,"vacuumIntervalHours":24,"autoRestartOnCrash":true,"maxCrashRestartsPerHour":6,"crashRestartDelaySeconds":4,"autoIncidentReportEnabled":true,"crashDiscordWebhookUrl":"https://discord.com/api/webhooks/456/new"}""",
                 Encoding.UTF8,
                 "application/json");
             using var postResp = await api.SendAsync(postReq);
@@ -83,6 +83,9 @@ public class CrashWatchMaintenanceEndpointTests
             Assert.That(postJson.TryGetProperty("hasDiscordWebhook", out _), Is.False);
             Assert.That(postJson.GetProperty("maxCrashRestartsPerHour").GetInt32(), Is.EqualTo(6));
             Assert.That(postJson.GetProperty("crashRestartDelaySeconds").GetInt32(), Is.EqualTo(4));
+
+            // Only the Crash Watch page turns the error reports on, not a copy of the settings from elsewhere.
+            Assert.That(postJson.GetProperty("autoIncidentReportEnabled").GetBoolean(), Is.False);
 
             var savedJson = await File.ReadAllTextAsync(Path.Combine(save, "host-settings.json"));
             Assert.That(savedJson, Does.Not.Contain("CrashDiscordWebhookUrl"));

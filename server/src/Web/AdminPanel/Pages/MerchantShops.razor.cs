@@ -10,9 +10,11 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Properties;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.QuickGrid;
 using Microsoft.AspNetCore.Components.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 
@@ -57,6 +59,9 @@ public partial class MerchantShops : IDisposable
     /// <summary>Gets or sets the navigation manager.</summary>
     [Inject]
     public NavigationManager Navigation { get; set; } = null!;
+
+    [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = null!;
 
     private IEnumerable<string> MapNames => this._rows.SelectMany(r => r.Maps).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase);
 
@@ -245,6 +250,7 @@ public partial class MerchantShops : IDisposable
             }
 
             var summary = await this.Operations.SaveAsync(selected.Merchant.GetId(), candidate, this._stop.Token).ConfigureAwait(true);
+            this.ServiceProvider.GetService<IPendingRestartCoordinator>()?.MarkRestartRequired("default", RestartRequiredDomain.Settings);
             this._notice = string.Format(Resources.ShopEditorSaved, SummaryText(summary));
             await this.LoadAsync().ConfigureAwait(true);
             this._selected = this._rows.FirstOrDefault(r => r.Merchant.GetId() == selected.Merchant.GetId());

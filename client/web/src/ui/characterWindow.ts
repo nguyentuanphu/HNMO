@@ -6,8 +6,10 @@
 // damage rate lines, and the close buttons.
 
 import { addWebStyle, openDocument, prepareDocument } from './rml.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import type { RmlDocument, RmlModel } from './rml.js';
 import { ItemTooltipView } from './itemTooltipView.js';
+import { classDisplayName } from '../net/session.js';
 import type { Connection } from '../net/connection.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { currentSeason } from '../dataRoot.js';
@@ -39,16 +41,7 @@ const PVP_NEUTRAL = 3;   // CHARACTER::PK of a player who killed no one
 const VALUES_REQUEST_MS = 1000; // items, effects and skills change the server's values while the window is open
 const REFRESH_MS = 100;  // the desktop syncs every frame; the class/server crossfade needs a steady tick
 
-// GetCharacterClassText, by base class and class step (1 to 3).
-const CLASS_NAMES: string[][] = [
-  ['Dark Wizard', 'Soul Master', 'Grand Master'],
-  ['Dark Knight', 'Blade Knight', 'Blade Master'],
-  ['Elf', 'Muse Elf', 'High Elf'],
-  ['Magic Gladiator', 'Magic Gladiator', 'Dual Master'],
-  ['Dark Lord', 'Dark Lord', 'Lord Emperor'],
-  ['Summoner', 'Bloody Summoner', 'Dimension Master'],
-  ['Rage Fighter', 'Rage Fighter', 'Fist Master'],
-];
+// Character class names come from session.ts classDisplayName() (shared with stage, crywolf, and events).
 
 // The desktop's texts (Localization/Game.en.resx), by their accessor names.
 const T = {
@@ -153,6 +146,8 @@ export interface CharacterWindowOptions {
   classIndex: number;
   name: string;
   parent?: HTMLElement;
+  /** Raw server class byte (e.g. 10 = Muse Elf); takes precedence over classLevel when provided. */
+  classNumber?: number;
   /** The class step, 1 to 3 (the second and third class); 1 when left out. */
   classLevel?: number;
   /** The server's name, which crossfades with the class name; none: the class name stays. */
@@ -241,6 +236,13 @@ export class CharacterWindow {
   }
 
   /** The Master Skill Tree button: lit for a master class (IsMasterLevel), opens the tree (RmlClickMasterLevel). */
+  /** Updates the hero's class byte and evolution step after an in-play class change quest (LegacyQuestReward 201/203). */
+  setClass(classNumber: number, classLevel: number): void {
+    this.options.classNumber = classNumber;
+    this.options.classLevel = classLevel;
+    if (this.doc) this.refresh(false);
+  }
+
   setMasterLevel(enabled: () => boolean, open: () => void, level: () => number = () => 0): void {
     this.masterLevelEnabled = enabled;
     this.masterLevel = level;
@@ -295,8 +297,10 @@ export class CharacterWindow {
       doc.close();
       return;
     }
+    applyApprovedWindowLook(doc, 'character', currentSeason());
     this.doc = doc;
     if (!doc.seasonNine) addWebStyle(doc, WEB_CSS);
+    else addWebStyle(doc, '#panel.s9-frame .chainfo-btn-masterlevel { left: 204px !important; max-width: 96px !important; padding: 0 3px !important; overflow: hidden !important; text-overflow: ellipsis !important; }');
     doc.host.style.zIndex = '28';
     const panel = doc.$('#panel');
     this.panel = panel;
@@ -614,9 +618,10 @@ export class CharacterWindow {
     model.master_level_enabled = realmFeatures().masterLevel && this.masterLevelEnabled();
     this.syncRealmFeatures();
     model.pk_level = this.options.pkLevel?.() ?? PVP_NEUTRAL;
-    const names = CLASS_NAMES[classIndex] ?? CLASS_NAMES[0];
-    const className = names[Math.min(Math.max(this.options.classLevel ?? 1, 1), 3) - 1];
-    model.classname_text = `(${localText(className)})`;
+    const rawClass = typeof this.options.classNumber === 'number'
+      ? this.options.classNumber
+      : (classIndex << 2) | (this.options.classLevel === 3 ? 1 : this.options.classLevel === 2 ? 2 : 0);
+    model.classname_text = `(${classDisplayName(rawClass, classIndex)})`;
     if (this.options.serverName) {
       model.servername_text = this.options.serverName;
       const wave = Math.sin(performance.now() * 0.001);

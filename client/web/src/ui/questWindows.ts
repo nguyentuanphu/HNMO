@@ -784,8 +784,8 @@ const SUMMARY_CSS = `
 #tab_quest { --fit-w: 52px; }
 #tab_jobchange { --fit-w: 52px; }
 #tab_jobchange.sharp-text { font-size: calc(6.5px * var(--root-scale)) !important; letter-spacing: -0.2px !important; }
-#tab_castletemple { --fit-w: 48px; }
-#tab_castletemple.sharp-text { font-size: calc(6.0px * var(--root-scale)) !important; letter-spacing: -0.25px !important; padding: 0 1px !important; }
+#panel #tab_castletemple { left: 96px !important; width: 62px !important; --fit-w: 58px; overflow: hidden; }
+#panel #tab_castletemple.sharp-text { font-size: calc(4.8px * var(--root-scale)) !important; letter-spacing: -0.35px !important; padding: 0 1px !important; }
 `;
 /** The game's own scroll arrows, beside a text which goes on. */
 const ARROW_PICTURES = `

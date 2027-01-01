@@ -53,8 +53,12 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
     private int _stopRequested;
     private int _sellCheckTicks;
     private int _humanLoopCheckTicks;
+    private DateTime _lastUsageUtc;
     private MuHelper.AfkSessionTracker? _afkSummaryTracker;
     private (HNMO.DataModel.Configuration.GameMapDefinition Map, byte X, byte Y)? _preEventHuntingSpot;
+
+    /// <summary>Gets or sets the time provider for daily usage tracking (tests may override).</summary>
+    internal TimeProvider Clock { get; set; } = TimeProvider.System;
 
     /// <summary>Gets the most recent offline AFK summary delivered when this helper stopped (if enabled).</summary>
     public MuHelper.AfkSessionSummary? LastOfflineSummary { get; private set; }
@@ -112,9 +116,25 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
                 }
             };
             HubFeatureGate.Default.FeatureAvailabilityChanged += this._featureGateHandler;
+
+            if (this._player.Account?.IsBot != true)
+            {
+                var helperConfig = this._player.GameContext.FeaturePlugIns.GetPlugIn<MuHelper.MuHelperFeaturePlugIn>()?.Configuration
+                                   ?? new MuHelper.MuHelperConfiguration();
+                if ((this._player.CurrentMap?.Definition is { } mapDef && !helperConfig.IsMapAllowed(mapDef.Number))
+                    || (helperConfig.DailyHoursLimit > 0
+                        && MuHelper.MuHelperDailyUsageTracker.GetDailyUsage(this._player, this._player.GameContext.ServerTimeZone, this.Clock.GetUtcNow().UtcDateTime, helperConfig.DailyHoursLimit) >= TimeSpan.FromHours(helperConfig.DailyHoursLimit)))
+                {
+                    this.TriggerStopOfSession(LiveStopReason.Unavailable);
+                    return;
+                }
+
+                this._lastUsageUtc = this.Clock.GetUtcNow().UtcDateTime;
+            }
         }
 
-        if (MuHelper.HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(this._player, static c => c.OfflineSummary))
+        if (MuHelper.HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(this._player, static c => c.OfflineSummary)
+            && MuHelper.HumanLoopAutoPlayService.IsCharacterAfkSummaryEnabled(this._player))
         {
             var level = (int)(this._player.Attributes?[Stats.Level] ?? 1);
             var resets = (int)(this._player.Attributes?[Stats.Resets] ?? 0);
@@ -148,7 +168,20 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         }
 
         await this._petHandler.StopAsync().ConfigureAwait(false);
-        if (MuHelper.HumanLoopAutoPlayService.BuildLiveOfflineSummary(this._player, this._afkSummaryTracker, DateTimeOffset.UtcNow) is { } summary)
+        if (this._player.Account?.IsBot != true && !this._player.IsOffTrade)
+        {
+            var helperConfig = this._player.GameContext.FeaturePlugIns.GetPlugIn<MuHelper.MuHelperFeaturePlugIn>()?.Configuration
+                               ?? new MuHelper.MuHelperConfiguration();
+            MuHelper.MuHelperDailyUsageTracker.FlushUsage(
+                this._player,
+                this._player.GameContext.ServerTimeZone,
+                helperConfig.DailyHoursLimit,
+                ref this._lastUsageUtc,
+                this.Clock.GetUtcNow().UtcDateTime);
+        }
+
+        if (MuHelper.HumanLoopAutoPlayService.IsCharacterAfkSummaryEnabled(this._player)
+            && MuHelper.HumanLoopAutoPlayService.BuildLiveOfflineSummary(this._player, this._afkSummaryTracker, DateTimeOffset.UtcNow) is { } summary)
         {
             this.LastOfflineSummary = summary;
             await MuHelper.HumanLoopAutoPlayService.SavePendingOfflineSummaryAsync(this._player, summary).ConfigureAwait(false);
@@ -304,6 +337,40 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         {
             this.TriggerStopOfSession(LiveStopReason.Unavailable);
             return;
+        }
+
+        if (!this._player.IsOffTrade && this._player.Account?.IsBot != true)
+        {
+            var helperConfig = this._player.GameContext.FeaturePlugIns.GetPlugIn<MuHelper.MuHelperFeaturePlugIn>()?.Configuration
+                               ?? new MuHelper.MuHelperConfiguration();
+            if (this._player.CurrentMap?.Definition is { } mapDef && !helperConfig.IsMapAllowed(mapDef.Number))
+            {
+                MuHelper.MuHelperDailyUsageTracker.FlushUsage(
+                    this._player,
+                    this._player.GameContext.ServerTimeZone,
+                    helperConfig.DailyHoursLimit,
+                    ref this._lastUsageUtc,
+                    this.Clock.GetUtcNow().UtcDateTime);
+                this.TriggerStopOfSession(LiveStopReason.Unavailable);
+                return;
+            }
+
+            if (MuHelper.MuHelperDailyUsageTracker.RecordAndCheckExceeded(
+                this._player,
+                this._player.GameContext.ServerTimeZone,
+                helperConfig.DailyHoursLimit,
+                ref this._lastUsageUtc,
+                this.Clock.GetUtcNow().UtcDateTime))
+            {
+                MuHelper.MuHelperDailyUsageTracker.FlushUsage(
+                    this._player,
+                    this._player.GameContext.ServerTimeZone,
+                    helperConfig.DailyHoursLimit,
+                    ref this._lastUsageUtc,
+                    this.Clock.GetUtcNow().UtcDateTime);
+                this.TriggerStopOfSession(LiveStopReason.Unavailable);
+                return;
+            }
         }
 
         if (this._player.PlayerState.CurrentState != PlayerState.EnteredWorld)

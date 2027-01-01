@@ -56,7 +56,7 @@
             }
             else
             {
-                <span class="text-danger fw-semibold">@L("Soft-delete selected account(s)?", "Chuyển các tài khoản đã chọn vào thùng rác?")</span>
+                <span class="text-danger fw-semibold">@L($"Move to the trash: {string.Join(", ", this._selectedLogins)}?", $"Chuyển vào thùng rác: {string.Join(", ", this._selectedLogins)}?")</span>
                 <button type="button" class="btn btn-sm btn-danger" id="acc-delete-confirm" title="@L("Confirm moving selected accounts to trash", "Xác nhận chuyển các tài khoản đã chọn vào thùng rác")" disabled="@this._busy" @onclick="this.SoftDeleteSelectedAsync">@L("Confirm", "Xác nhận")</button>
                 <button type="button" class="btn btn-sm btn-secondary" id="acc-delete-cancel" title="@Resources.Cancel" disabled="@this._busy" @onclick="() => this._confirmSoftDelete = false">@Resources.Cancel</button>
             }
@@ -131,10 +131,28 @@
                     <label class="form-label mb-0 small" for="acc-retention-days">@L("Keep before permanent delete (days):", "Giữ trước khi xóa vĩnh viễn (ngày):")</label>
                     <input id="acc-retention-days" type="number" min="1" max="3650" class="form-control form-control-sm" style="width: 5.5rem;" @bind="this._retentionDays" />
                     <button type="button" class="btn btn-sm btn-outline-primary" id="acc-retention-save" title="@HelpResources.PageHelpHintSave" disabled="@this._busy" @onclick="this.SaveRetentionAsync">@Resources.Save</button>
-                    <button type="button" class="btn btn-sm btn-outline-danger" id="acc-purge-expired" title="@HelpResources.PageHelpHintDelete" disabled="@(this._busy || this._deleted.Count == 0)" @onclick="this.PurgeExpiredAsync">@L("Purge expired", "Xóa hết hạn")</button>
+                    <button type="button" class="btn btn-sm btn-outline-danger" id="acc-purge-expired" title="@HelpResources.PageHelpHintDelete" disabled="@(this._busy || this.ExpiredLogins.Count == 0)" @onclick="() => this._confirmPurgeExpired = this.ExpiredLogins">@L($"Purge expired ({this.ExpiredLogins.Count})", $"Xóa hết hạn ({this.ExpiredLogins.Count})")</button>
                 </div>
             </div>
-            @if (this._deleted.Count == 0)
+            @if (this._confirmPurgeExpired is { } expired)
+            {
+                <div class="alert alert-danger d-flex flex-wrap gap-2 align-items-center" role="alertdialog" aria-labelledby="acc-purge-question" id="acc-purge-confirm">
+                    <ul class="w-100 mb-0 small overflow-auto" style="max-height: 12rem;">
+                        @foreach (var login in expired)
+                        {
+                            <li>@login</li>
+                        }
+                    </ul>
+                    <span id="acc-purge-question">@L($"Delete these {expired.Count} account(s) for good, with their characters and items? This can't be undone.", $"Xóa vĩnh viễn {expired.Count} tài khoản này cùng nhân vật và vật phẩm? Không thể hoàn tác.")</span>
+                    <button type="button" class="btn btn-sm btn-danger" id="acc-purge-yes" title="@L("Confirm permanent deletion (cannot be undone)", "Xác nhận xóa vĩnh viễn (không thể hoàn tác)")" disabled="@this._busy" @onclick="this.PurgeExpiredAsync">@L("Yes, delete for good", "Có, xóa vĩnh viễn")</button>
+                    <button type="button" class="btn btn-sm btn-secondary" id="acc-purge-no" title="@Resources.Cancel" disabled="@this._busy" @onclick="() => this._confirmPurgeExpired = null">@Resources.Cancel</button>
+                </div>
+            }
+            @if (!this._deletedLoaded)
+            {
+                <p class="text-muted mb-0" id="acc-trash-unknown">@L("The list of deleted accounts isn't loaded.", "Chưa tải được danh sách tài khoản đã xóa.")</p>
+            }
+            else if (this._deleted.Count == 0)
             {
                 <p class="text-muted mb-0">@L("No soft-deleted accounts.", "Không có tài khoản nào trong thùng rác.")</p>
             }
@@ -201,7 +219,11 @@
     private string _deleteReason = string.Empty;
     private bool _confirmSoftDelete;
     private string? _confirmPermanentLogin;
+    private IReadOnlyList<string>? _confirmPurgeExpired;
+    private bool _deletedLoaded;
     private bool _busy;
+
+    private IReadOnlyList<string> ExpiredLogins => this._deleted.Where(r => r.PurgeAfterUtc <= DateTime.UtcNow).Select(r => r.LoginName).ToList();
 
     [CascadingParameter]
     private Task<AuthenticationState>? AuthState { get; set; }
@@ -238,10 +260,12 @@
             var (days, deleted) = await this._accountWriteOps.GetDeletedAccountsAsync(default).ConfigureAwait(true);
             this._retentionDays = days;
             this._deleted = deleted;
+            this._deletedLoaded = true;
         }
         catch (AdminOperationException)
         {
             // Non-administrators or prerender circuits do not load deleted accounts.
+            this._deletedLoaded = false;
         }
     }
 
@@ -352,6 +376,7 @@
 
     private async Task PurgeExpiredAsync()
     {
+        this._confirmPurgeExpired = null;
         if (this.TellWhenNothingIsDeletedForGood())
         {
             return;

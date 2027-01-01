@@ -397,10 +397,32 @@ public partial class HostProfile : ComponentBase, IDisposable
             return Task.CompletedTask;
         }
 
+        if (this._directoryOptIn && !this._hubLinkStatus.IsLinked)
+        {
+            this._phoneReachError = L(
+                "Sign in with your HNMO Hub account first before listing this server publicly.",
+                "Hãy đăng nhập tài khoản HNMO Hub trước khi hiển thị server công khai.");
+            return Task.CompletedTask;
+        }
+
         if (tunnel.Length > 0 && !PhonePlayNetwork.TryValidateHttpUrl(tunnel, out tunnel))
         {
             this._phoneReachError = L("The tunnel URL must be a valid http:// or https:// URL without credentials or spaces.", "URL tunnel phải là địa chỉ http:// hoặc https:// hợp lệ, không chứa tài khoản hay khoảng trắng.");
             return Task.CompletedTask;
+        }
+
+        if (this._directoryOptIn)
+        {
+            var candidateUrl = tunnel.Length > 0
+                ? tunnel
+                : (!string.IsNullOrWhiteSpace(this._publicAddress) ? $"https://{this._publicAddress.Trim()}" : string.Empty);
+            if (!HostSettingsValidator.IsPublicDirectoryUrl(candidateUrl))
+            {
+                this._phoneReachError = L(
+                    "Only a public https:// address can be listed publicly. Private, localhost, and Tailscale addresses are not allowed.",
+                    "Chỉ địa chỉ https:// công khai mới được đưa lên danh sách server công khai. Không cho phép địa chỉ nội bộ, localhost hoặc Tailscale.");
+                return Task.CompletedTask;
+            }
         }
 
         this._saving = true;
@@ -445,6 +467,18 @@ public partial class HostProfile : ComponentBase, IDisposable
             {
                 DeveloperHub.ClearHostAccountLink();
                 this._hubLinkStatus = DeveloperHub.IsHostLinkedToHub();
+            }
+
+            this._directoryOptIn = false;
+            try
+            {
+                var payload = new HostPhoneReachSettings(this._tunnelUrl, PublicDirectoryOptIn: false, this._directoryLabel);
+                HnmoStateStore.OpenShared(ResolvePhoneReachStatePath())?.WriteSection(PhoneReachSection, payload, JsonSerializerOptions.Default);
+                await DeveloperHub.SyncDirectoryAsync(new DeveloperHub.DirectorySyncInput(false, string.Empty, string.Empty)).ConfigureAwait(true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Net.Http.HttpRequestException or TaskCanceledException)
+            {
+                // Best-effort cleanup on unlink.
             }
 
             this.ToastService.ShowSuccess(L("HNMO Hub account unlinked cleanly without stopping running seasons.", "Đã hủy liên kết tài khoản HNMO Hub mà không dừng các season đang chạy."));

@@ -4,6 +4,7 @@
 #include "UI/HUD/HotKey.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "UI/Hnmo/HnmoShortcutWindows.h"
+#include "UI/Hnmo/HnmoWindowCommon.h"
 #include "UI/Hnmo/HnmoWindowList.h"
 #include "UI/Core/WindowSystem.h"
 #include "UI/Core/WindowCommon.h" // ShowSystemMenuDialog
@@ -410,7 +411,14 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
     else if (PlainLetterPressed('Z'))
     {
         if (!GameLogic::SeasonNine::ClientState().MuHelperEnabled())
+        {
+            const std::wstring msg = mu::ui::hnmo::IsVietnamese()
+                ? L"Ch\u1EE7 server \u0111\u00E3 t\u1EAFt T\u1EF1 \u0111\u1ED9ng \u0111\u00E1nh."
+                : L"The host has switched Auto Play off.";
+            if (g_pSystemLogBox && g_pSystemLogBox->CheckChatRedundancy(msg) == FALSE)
+                g_pSystemLogBox->AddText(msg, mu::ui::window::TYPE_SYSTEM_MESSAGE);
             return false;
+        }
 
         g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_MUHELPER);
         PlayBuffer(SOUND_CLICK01);

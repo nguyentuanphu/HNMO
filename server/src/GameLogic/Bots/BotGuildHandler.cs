@@ -103,7 +103,10 @@ internal static class BotGuildHandler
     }
 
     /// <summary>
-    /// Takes a bot out of its guild before its character is deleted. The guild goes with its master.
+    /// Takes a bot out of its guild before its character is deleted.
+    /// If the bot is the guild master and any real player (online or offline) is still a member,
+    /// leadership is handed over to that real player first so the player's guild is never deleted.
+    /// If the handover fails, returns without kicking the master.
     /// </summary>
     /// <param name="context">The context of the game.</param>
     /// <param name="characterName">The name of the character.</param>
@@ -115,11 +118,48 @@ internal static class BotGuildHandler
         }
 
         using var guildContext = context.PersistenceContextProvider.CreateNewGuildContext();
-        if (await guildContext.GetGuildMembershipAsync(characterName).ConfigureAwait(false) is { } membership
-            && await guildServer.GetGuildIdAsync(membership.GuildId).ConfigureAwait(false) is > 0 and var guildId)
+        var membership = await guildContext.GetGuildMembershipAsync(characterName).ConfigureAwait(false);
+        if (membership is null)
         {
-            await guildServer.KickMemberAsync(guildId, characterName).ConfigureAwait(false);
+            return;
         }
+
+        var guildId = await guildServer.GetGuildIdAsync(membership.GuildId).ConfigureAwait(false);
+        if (guildId == 0)
+        {
+            return;
+        }
+
+        if (membership.Position == GuildPosition.GuildMaster)
+        {
+            var members = await guildServer.GetGuildListAsync(guildId).ConfigureAwait(false);
+            using var playerContext = context.PersistenceContextProvider.CreateNewPlayerContext(context.Configuration);
+            var botNames = await playerContext.ReadBotAccountKeysAsync().ConfigureAwait(false);
+            var successor = members
+                .Where(m => !string.IsNullOrWhiteSpace(m.PlayerName)
+                            && !string.Equals(m.PlayerName, characterName, StringComparison.OrdinalIgnoreCase)
+                            && !botNames.Contains(m.PlayerName))
+                .OrderByDescending(m => m.PlayerPosition == GuildPosition.AssistantMaster)
+                .ThenByDescending(m => m.PlayerPosition == GuildPosition.BattleMaster)
+                .ThenBy(m => m.PlayerName, StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault();
+
+            if (successor?.PlayerName is { } successorName)
+            {
+                if (!await guildServer.PassLeadershipAsync(guildId, characterName, successorName).ConfigureAwait(false))
+                {
+                    context.LoggerFactory.CreateLogger(nameof(BotGuildHandler))
+                        .LogWarning(
+                            "Skipped kicking bot guild master '{BotName}' from guild {GuildId} because leadership handover to '{Successor}' failed.",
+                            characterName,
+                            guildId,
+                            successorName);
+                    return;
+                }
+            }
+        }
+
+        await guildServer.KickMemberAsync(guildId, characterName).ConfigureAwait(false);
     }
 
     /// <summary>

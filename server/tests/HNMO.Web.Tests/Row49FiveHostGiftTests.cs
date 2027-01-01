@@ -71,8 +71,22 @@ public class Row49FiveHostGiftTests
         // Offline host never raised by referralPlayers (stays at DefaultOfflinePlayerLimit = 3)
         Assert.That(LicensedPlayerLimit.BoundForHostWithRules(10, hasEntitlement: false, offlineWithGift), Is.EqualTo(3));
 
-        // Paid plan (hasEntitlement = true) unchanged
+        // Paid plan (hasEntitlement = true) unchanged (including paid plan below 25, e.g. 15!)
         Assert.That(LicensedPlayerLimit.BoundForHostWithRules(50, hasEntitlement: true, linkedFiveHosts), Is.EqualTo(50));
+        Assert.That(LicensedPlayerLimit.BoundForHostWithRules(15, hasEntitlement: true, linkedFiveHosts), Is.EqualTo(15));
+        Assert.That(ServerPlanText.CommunityPlayerLimit(linkedFiveHosts, fallback: 15, hasEntitlement: true), Is.EqualTo(15));
         Assert.That(LicensedPlayerLimit.BoundForHostWithRules(50, hasEntitlement: true, linkedNoGift), Is.EqualTo(50));
+
+        // Explicit owner lower limit (e.g. 5) must NOT be raised by referralPlayers=25
+        var ownerLowered = new HostFeatureRules(
+            isLinked: true,
+            noticeEndsUtc: null,
+            nowUtc: now,
+            hostSwitches: new HostFeatureSwitches(new Dictionary<string, bool>(), PlayerLimit: 5, ReferralPlayers: 25));
+        Assert.That(LicensedPlayerLimit.BoundForHostWithRules(10, hasEntitlement: false, ownerLowered, HNMO.Security.Core.EntitlementReason.NoLicence), Is.EqualTo(5));
+        Assert.That(ServerPlanText.CommunityPlayerLimit(ownerLowered), Is.EqualTo(5));
+
+        // PackageChanged (tampered/failed package check) must NOT receive referralPlayers=25
+        Assert.That(LicensedPlayerLimit.BoundForHostWithRules(10, hasEntitlement: false, linkedFiveHosts, HNMO.Security.Core.EntitlementReason.PackageChanged), Is.EqualTo(10));
     }
 }

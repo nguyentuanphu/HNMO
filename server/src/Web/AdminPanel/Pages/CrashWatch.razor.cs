@@ -20,6 +20,7 @@ public partial class CrashWatch : ComponentBase
     private MaintenanceSettings _settings = new();
     private IReadOnlyList<CrashIncident> _incidents = [];
     private int _unacknowledgedCount;
+    private bool _autoReportsOn;
 
     [Inject]
     private IHostSettingsService HostSettingsService { get; set; } = null!;
@@ -82,6 +83,7 @@ public partial class CrashWatch : ComponentBase
             MaxCrashRestartsPerHour = loaded.MaxCrashRestartsPerHour,
             CrashRestartDelaySeconds = loaded.CrashRestartDelaySeconds,
         };
+        this._autoReportsOn = loaded.AutoIncidentReportEnabled;
         this._incidents = CrashWatchStore.ListIncidents(this.SaveDir);
         this._unacknowledgedCount = this._incidents.Count(i => !i.Acknowledged);
     }
@@ -105,8 +107,41 @@ public partial class CrashWatch : ComponentBase
             return;
         }
 
-        MaintenanceSettings.Save(this.SaveDir, this._settings);
+        // Only what this card shows: the page may have been open while the rest was changed elsewhere.
+        var current = MaintenanceSettings.Load(this.SaveDir);
+        current.AutoRestartOnCrash = this._settings.AutoRestartOnCrash;
+        current.MaxCrashRestartsPerHour = this._settings.MaxCrashRestartsPerHour;
+        current.CrashRestartDelaySeconds = this._settings.CrashRestartDelaySeconds;
+        MaintenanceSettings.Save(this.SaveDir, current);
         this.Refresh();
         this.ToastService.ShowSuccess(this.L("Crash watch policy saved.", "Đã lưu chính sách Giám sát sự cố."));
+    }
+
+    private async Task SetAutoReportsAsync(bool isOn)
+    {
+        if (!await this.EnsureAdministratorAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
+        try
+        {
+            var current = MaintenanceSettings.Load(this.SaveDir);
+            current.AutoIncidentReportEnabled = isOn;
+            MaintenanceSettings.Save(this.SaveDir, current);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            this.ToastService.ShowError(this.L("The switch couldn't be saved; try again in a moment.", "Chưa lưu được công tắc; hãy thử lại sau giây lát."));
+        }
+
+        // What is saved counts, not what was clicked.
+        this._autoReportsOn = MaintenanceSettings.Load(this.SaveDir).AutoIncidentReportEnabled;
+        if (this._autoReportsOn == isOn)
+        {
+            this.ToastService.ShowSuccess(isOn
+                ? this.L("Automatic error reports are on.", "Đã bật báo lỗi tự động.")
+                : this.L("Automatic error reports are off. Nothing is sent any more.", "Đã tắt báo lỗi tự động. Không còn gì được gửi đi."));
+        }
     }
 }

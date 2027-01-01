@@ -8,6 +8,8 @@
 // button sends HnmoWorldBossesAction (F5 0D).
 
 import { ensureGameArt } from './gameArt.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { getHostTimeZone } from '../hostTimeZone.js';
 import { read, type PacketValues } from '../net/packets.js';
@@ -161,6 +163,7 @@ export class WorldBossWindow {
       if (!this.wanted) { doc.close(); return; }
       this.doc = doc;
       doc.host.classList.add('hnmo-world-bosses');
+      if (currentSeason() === 'classic') applyApprovedWindowLook(doc, 'menu', 'classic');
       doc.host.setAttribute('role', 'dialog');
       doc.host.setAttribute('aria-label', tr('World bosses'));
       doc.root.addEventListener('pointerdown', (event) => event.stopPropagation());

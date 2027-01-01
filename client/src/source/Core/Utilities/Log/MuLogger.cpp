@@ -243,7 +243,6 @@ std::shared_ptr<spdlog::logger> CreateLogger(LoggerState& state, const std::stri
     auto logger = std::make_shared<spdlog::logger>(name, state.sink);
     logger->set_level(spdlog::level::info);
     logger->flush_on(spdlog::level::err);
-    spdlog::register_logger(logger);
     state.loggers.emplace(name, logger);
     return logger;
 }
@@ -478,7 +477,6 @@ void Shutdown()
     }
     state.loggers.clear();
     state.sink->set_sinks({state.early});
-    spdlog::shutdown();
     state.fileLock.Release();
     state.explicitlyInitialized = false;
 }

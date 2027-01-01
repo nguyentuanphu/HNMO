@@ -33,6 +33,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
     private SetupWizardSnapshot _snapshot = new();
     private ISetupWizardService? _wizardService;
     private CancellationTokenSource? _hubPollCts;
+    private bool _needsCustomServerNameOnFinish;
     private int _currentStep = 1;
     private bool _loading = true;
     private bool _busy;
@@ -133,7 +134,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
             "Trình hướng dẫn thiết lập 5 bước. Mọi bước đều có thể bỏ qua: (1) chọn các season và liên kết tài khoản Google / HNMO Hub, (2) đặt tên thương hiệu và mô tả server, (3) kiểm tra địa chỉ công khai và email tùy chọn, (4) tùy chọn Google OAuth riêng cho người chơi, và (5) kiểm tra an toàn & sao lưu rồi hoàn tất.")
         : L(
             "Quick 3-step first setup: (1) choose active seasons and link your Google / HNMO Hub account, (2) name your server and pick presets, and (3) review safety & backups and finish. Address, email, and player Google sign-in are only needed later if you open your server online.",
-            "Thiết lập nhanh 3 bước: (1) chọn các season và liên kết tài khoản Google / HNMO Hub, (2) đặt tên server và chọn gói cài đặt, và (3) kiểm tra an toàn & sao lưu rồi hoàn tất. Địa chỉ, email và đăng nhập Google cho người chơi chỉ cần sau này nếu bạn mở server online.");
+            "Thiết lập nhanh 3 bước: (1) chọn các season và liên kết tài khoản Google / HNMO Hub, (2) đặt tên server và chọn độ khó, và (3) kiểm tra an toàn & sao lưu rồi hoàn tất. Địa chỉ, email và đăng nhập Google cho người chơi chỉ cần sau này nếu bạn mở server online.");
 
     private bool HasSavedCustomServerName => !HostBrandSettings.IsDefaultServerName(this._savedBrandName);
 
@@ -269,6 +270,30 @@ public partial class FinishSetup : ComponentBase, IDisposable
         }
 
         this.MoveToStep(this._isFullMode ? 3 : 5);
+    }
+
+    private string WebClientPlayUrl
+    {
+        get
+        {
+            var publicAddress = this._snapshot.NetworkAndMail.PublicAddress?.Trim();
+            if (!string.IsNullOrEmpty(publicAddress)
+                && Uri.TryCreate(publicAddress, UriKind.Absolute, out var publicUri)
+                && (publicUri.Scheme == Uri.UriSchemeHttp || publicUri.Scheme == Uri.UriSchemeHttps))
+            {
+                return publicUri.ToString();
+            }
+
+            var webPort = this._snapshot.NetworkAndMail.WebPort is >= 1 and <= 65535
+                ? this._snapshot.NetworkAndMail.WebPort
+                : 8080;
+            if (Uri.TryCreate(this.Navigation.BaseUri, UriKind.Absolute, out var baseUri))
+            {
+                return new UriBuilder(Uri.UriSchemeHttp, baseUri.Host, webPort).Uri.ToString();
+            }
+
+            return $"http://127.0.0.1:{webPort}/";
+        }
     }
 
     private void MoveToStep(int step)
@@ -772,11 +797,14 @@ public partial class FinishSetup : ComponentBase, IDisposable
         if (!this.HasSavedCustomServerName)
         {
             this._errors.Clear();
+            this._needsCustomServerNameOnFinish = true;
             this._errors.Add(L(
                 "Save your own server name in Step 2 before finishing setup (the default 'HenryN Mu Online' cannot be kept).",
                 "Hãy lưu tên server riêng ở Bước 2 trước khi hoàn tất thiết lập (không thể giữ tên mặc định 'HenryN Mu Online')."));
             return;
         }
+
+        this._needsCustomServerNameOnFinish = false;
 
         this._snapshot.Checklist = this.WizardService.CompleteWizard(syncAllCompletedSteps: false);
         this.ToastService?.ShowSuccess(L("Setup is done. Items without a tick are optional; you find them on the Dashboard.", "Đã thiết lập xong. Các mục chưa đánh dấu là tùy chọn, có trên Bảng điều khiển."));

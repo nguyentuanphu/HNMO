@@ -140,6 +140,10 @@ public class BotGuildHandlerTests : GuildTestBase
         var guildContext = new Mock<HNMO.Persistence.IGuildServerContext>();
         var provider = new Mock<HNMO.Persistence.IPersistenceContextProvider>();
         provider.Setup(p => p.CreateNewGuildContext()).Returns(guildContext.Object);
+        var playerContext = new Mock<HNMO.Persistence.IPlayerContext>();
+        playerContext.Setup(c => c.ReadBotAccountKeysAsync(It.IsAny<System.Threading.CancellationToken>()))
+            .ReturnsAsync(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Master", "Member" });
+        provider.Setup(p => p.CreateNewPlayerContext(It.IsAny<HNMO.DataModel.Configuration.GameConfiguration>())).Returns(playerContext.Object);
         context.SetupGet(c => c.PersistenceContextProvider).Returns(provider.Object);
 
         var masterId = Guid.NewGuid();

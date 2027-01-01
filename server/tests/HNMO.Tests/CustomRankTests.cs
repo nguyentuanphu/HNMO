@@ -5,7 +5,11 @@
 namespace HNMO.Tests;
 
 using System.IO;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.CustomRanks;
+using HNMO.PlugIns;
 
 /// <summary>
 /// Unit tests for <see cref="CustomRankEngine"/> and <see cref="CustomRankStore"/>.
@@ -43,6 +47,184 @@ public class CustomRankTests
 
             store.GrantAchievement("HeroOne", "castle_winner");
             Assert.That(engine.ResolveActiveTier(hero)?.Id, Is.EqualTo("siege"));
+        }
+        finally
+        {
+            if (File.Exists(tempFile))
+            {
+                File.Delete(tempFile);
+            }
+        }
+    }
+
+    /// <summary>Verifies DeleteCharacterAction removes custom rank grants/selection when CustomRanksPlugIn is both active and inactive.</summary>
+    [Test]
+    public async Task DeleteCharacterAction_ClearsCustomRanks_WhenActiveAndInactiveAsync()
+    {
+        var stateFile = Path.Combine(Path.GetTempPath(), $"custom-ranks-delete-{Guid.NewGuid():N}.json");
+        try
+        {
+            var cfgObj = new CustomRankConfiguration { Enabled = true, FileName = stateFile };
+            var plugInCfg = new PlugInConfiguration
+            {
+                TypeId = typeof(CustomRanksPlugIn).GUID,
+                IsActive = true,
+                CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(cfgObj),
+            };
+
+            var ctx = GameContextTestHelper.CreateGameContext([plugInCfg]);
+            var plugIn = CustomRanksPlugIn.Get(ctx);
+            Assert.That(plugIn, Is.Not.Null);
+
+            CharacterClass knight;
+            using (var setupCtx = ctx.PersistenceContextProvider.CreateNewConfigurationContext())
+            {
+                knight = setupCtx.CreateNew<CharacterClass>();
+                knight.Number = 4;
+                knight.Name = "Dark Knight";
+                knight.IsActive = true;
+                ctx.Configuration.CharacterClasses.Add(knight);
+                await setupCtx.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var owner = await PlayerTestHelper.CreatePlayerAsync(ctx).ConfigureAwait(false);
+            var account = owner.PersistenceContext.CreateNew<Account>();
+            account.LoginName = "cr_delete_acc";
+            account.SecurityCode = "1234";
+
+            var doomed = owner.PersistenceContext.CreateNew<Character>();
+            doomed.Name = "ReusedHero";
+            doomed.CharacterClass = knight;
+            var sibling = owner.PersistenceContext.CreateNew<Character>();
+            sibling.Name = "SiblingHero";
+            sibling.CharacterClass = knight;
+            account.Characters.Add(doomed);
+            account.Characters.Add(sibling);
+            await owner.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
+
+            var store = CustomRankStore.Open(stateFile);
+            Assert.That(store.GrantAchievement("ReusedHero", "castle_winner"), Is.True);
+            store.SetSelection("ReusedHero", "castle_winner");
+            Assert.That(store.GrantAchievement("SiblingHero", "vip_badge"), Is.True);
+
+            owner.Account = account;
+            await owner.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+            await new HNMO.GameLogic.PlayerActions.Character.DeleteCharacterAction().DeleteCharacterAsync(owner, "ReusedHero", "1234").ConfigureAwait(false);
+
+            Assert.That(account.Characters.Any(c => c.Name == "ReusedHero"), Is.False);
+            Assert.That(store.GetCharacter("ReusedHero"), Is.Null, "ICharacterDeletedPlugIn must clear deleted character's titles");
+            Assert.That(store.GetCharacter("SiblingHero")?.AchievementKeys, Is.EqualTo(new[] { "vip_badge" }));
+
+            // Also verify deletion while CustomRanksPlugIn is inactive clears stored titles.
+            var inactiveCfg = new PlugInConfiguration
+            {
+                TypeId = typeof(CustomRanksPlugIn).GUID,
+                IsActive = false,
+                CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(cfgObj),
+            };
+            var inactiveCtx = GameContextTestHelper.CreateGameContext([inactiveCfg]);
+            Assert.That(CustomRanksPlugIn.Get(inactiveCtx), Is.Null);
+            var inactiveOwner = await PlayerTestHelper.CreatePlayerAsync(inactiveCtx).ConfigureAwait(false);
+            var inactiveAcc = inactiveOwner.PersistenceContext.CreateNew<Account>();
+            inactiveAcc.LoginName = "cr_delete_inactive_acc";
+            inactiveAcc.SecurityCode = "1234";
+            var siblingInInactive = inactiveOwner.PersistenceContext.CreateNew<Character>();
+            siblingInInactive.Name = "SiblingHero";
+            inactiveAcc.Characters.Add(siblingInInactive);
+            await inactiveOwner.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
+            inactiveOwner.Account = inactiveAcc;
+            await inactiveOwner.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+            await new HNMO.GameLogic.PlayerActions.Character.DeleteCharacterAction().DeleteCharacterAsync(inactiveOwner, "SiblingHero", "1234").ConfigureAwait(false);
+
+            Assert.That(store.GetCharacter("SiblingHero"), Is.Null, "ForgetDeletedCharacterWhenInactive must clear deleted character's titles");
+        }
+        finally
+        {
+            foreach (var f in new[] { stateFile, stateFile + ".bak" })
+            {
+                if (File.Exists(f))
+                {
+                    File.Delete(f);
+                }
+            }
+        }
+    }
+
+    /// <summary>Verifies separate season state files (e.g. Season 6.3 vs Season 9) isolate titles even for identical character names.</summary>
+    [Test]
+    public void SeparateSeasonStateFiles_IsolateTitlesForSameCharacterName()
+    {
+        var s6File = Path.Combine(Path.GetTempPath(), $"custom-ranks-s6-{Guid.NewGuid():N}.json");
+        var s9File = Path.Combine(Path.GetTempPath(), $"custom-ranks-s9-{Guid.NewGuid():N}.json");
+        try
+        {
+            var s6Store = CustomRankStore.Open(s6File);
+            var s9Store = CustomRankStore.Open(s9File);
+
+            Assert.That(s6Store.GrantAchievement("Hero", "s6_champion"), Is.True);
+            Assert.That(s6Store.GetCharacter("Hero")?.AchievementKeys, Is.EqualTo(new[] { "s6_champion" }));
+            Assert.That(s9Store.GetCharacter("Hero"), Is.Null);
+
+            Assert.That(s9Store.GrantAchievement("Hero", "s9_champion"), Is.True);
+            Assert.That(s9Store.GetCharacter("Hero")?.AchievementKeys, Is.EqualTo(new[] { "s9_champion" }));
+            Assert.That(s6Store.GetCharacter("Hero")?.AchievementKeys, Is.EqualTo(new[] { "s6_champion" }));
+        }
+        finally
+        {
+            foreach (var f in new[] { s6File, s9File })
+            {
+                if (File.Exists(f))
+                {
+                    File.Delete(f);
+                }
+            }
+        }
+    }
+
+    /// <summary>Verifies the shared F5 49 JSON payload exposes grantedIds, activeTitleId, and activeBadgeId identically for web and installed clients.</summary>
+    [Test]
+    public void BuildSharedPayloadJsonExposesGrantedAndActiveFieldsAndClearsOnRevoke()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"custom-ranks-payload-{Guid.NewGuid():N}.json");
+        try
+        {
+            var store = CustomRankStore.Open(tempFile);
+            var config = new CustomRankConfiguration
+            {
+                Enabled = true,
+                FileName = tempFile,
+                Tiers =
+                [
+                    new() { Id = "siege", Priority = 90, TitleEn = "[Siege Lord]", TitleVi = "[Chủ Thành]", RequiredAchievementKey = "castle_winner" },
+                ],
+            };
+            var engine = new CustomRankEngine(config, store);
+            var hero = new CustomRankSubject("HeroThree", Level: 10, MasterLevel: 0, Resets: 0, VipLevel: 0, MissionsClaimed: 0);
+
+            Assert.That(store.GrantAchievement("HeroThree", "castle_winner"), Is.True);
+            Assert.That(engine.TrySelectRank(hero, "siege", out _, out _), Is.True);
+
+            using (var doc = System.Text.Json.JsonDocument.Parse(CustomRanksPlugIn.BuildSharedPayloadJson(config, store, hero, [hero])))
+            {
+                var me = doc.RootElement.GetProperty("me");
+                Assert.That(me.GetProperty("resolvedRankId").GetString(), Is.EqualTo("siege"));
+                Assert.That(me.GetProperty("activeTitleId").GetString(), Is.EqualTo("siege"));
+                Assert.That(me.GetProperty("activeBadgeId").GetString(), Is.EqualTo("siege"));
+                var granted = me.GetProperty("grantedIds").EnumerateArray().Select(e => e.GetString()).ToArray();
+                Assert.That(granted, Is.EqualTo(new[] { "castle_winner" }));
+            }
+
+            Assert.That(store.RevokeAchievement("HeroThree", "castle_winner"), Is.True);
+            Assert.That(engine.TrySelectRank(hero, "siege", out _, out _), Is.False);
+
+            using (var doc = System.Text.Json.JsonDocument.Parse(CustomRanksPlugIn.BuildSharedPayloadJson(config, store, hero, [hero])))
+            {
+                var me = doc.RootElement.GetProperty("me");
+                Assert.That(me.GetProperty("resolvedRankId").GetString(), Is.EqualTo(string.Empty));
+                Assert.That(me.GetProperty("activeTitleId").GetString(), Is.EqualTo(string.Empty));
+                Assert.That(me.GetProperty("activeBadgeId").GetString(), Is.EqualTo(string.Empty));
+                Assert.That(me.GetProperty("grantedIds").GetArrayLength(), Is.EqualTo(0));
+            }
         }
         finally
         {

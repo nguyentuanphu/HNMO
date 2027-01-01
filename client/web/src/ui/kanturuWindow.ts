@@ -5,6 +5,8 @@
 // with a refusal (D1 01 result); Close and Escape release the server's dialog (CloseNpcRequest).
 
 import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { fitPx } from './guildWindows.js';
 import { placeCentred, stopPointer } from './instanceEventWindows.js';
 import { nativeLineHeightPx, nativeTextPx, uiScale } from './nativeText.js';
@@ -104,6 +106,7 @@ export class KanturuGateway {
     this.opening = true;
     const doc = await openDocument('kanturu_enter', this.model, { parent: document.body, scale: uiScale() }).finally(() => { this.opening = false; });
     this.doc = doc;
+    if (currentSeason() === 'classic') applyApprovedWindowLook(doc, 'menu', 'classic');
     doc.host.style.zIndex = '28';
     stopPointer(doc.$('#panel'));
     this.place();

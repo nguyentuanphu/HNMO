@@ -63,11 +63,6 @@
     <div id="seasons-status" class="alert alert-success" role="status">@this._statusMessage</div>
 }
 
-@if (this._needsRestart)
-{
-    <div id="seasons-restart-banner" class="alert alert-warning" role="status">@Resources.SeasonsRestartRequired</div>
-}
-
 @if (this._arenaAutoDisabledNotice)
 {
     <div id="seasons-arena-rule-notice" class="alert alert-warning" role="alert">@Resources.ArenaAutoDisabledNotice</div>

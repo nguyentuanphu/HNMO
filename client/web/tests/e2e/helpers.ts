@@ -21,20 +21,44 @@ export const VAULT = { firstSlot: 0, columns: 8, rows: 15 };
 const CELL = 20;
 const PANEL_WIDTH = 190;
 
+async function readLoginError(page: Page): Promise<string | null> {
+  return page.evaluate(() => {
+    const el = document.querySelector<HTMLElement>('#loginError');
+    if (!el || el.hidden) return null;
+    const text = (el.textContent ?? '').trim();
+    return text || 'Login error';
+  });
+}
+
+async function throwIfLoginError(page: Page): Promise<void> {
+  const err = await readLoginError(page);
+  if (err) throw new Error(`Login error: ${err}`);
+}
+
 // Logs in, picks the first server and the first character, and waits until the world is drawn.
-export async function enterWorld(page: Page, account: string): Promise<void> {
+export async function enterWorld(page: Page, account: string, seasonColumn = process.env.HNMO_SEASON_COLUMN): Promise<void> {
   await page.goto('/index.html?devlogin=1');
   await page.fill('#username', account);
   await page.fill('#password', account);
   await page.click('button.primary');
-  await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
+  await page.waitForSelector('#servers .choice, #characters .choice, #loginError:not([hidden])', { timeout: 60_000 });
+  await throwIfLoginError(page);
   // HNMO_SEASON_COLUMN=s9 (or arena) picks the first server of that season's column on the start screen; default: the first server.
-  const column = process.env.HNMO_SEASON_COLUMN;
-  const server = column ? `#servers .season-${column} .choice >> nth=0` : '#servers .choice >> nth=0';
+  const server = seasonColumn ? `#servers .season-${seasonColumn} .choice >> nth=0` : '#servers .choice >> nth=0';
   if (await page.isVisible(server)) await page.click(server);
-  await page.waitForSelector('#characters .choice', { timeout: 60_000 });
+  await page.waitForSelector('#characters .choice, #loginError:not([hidden])', { timeout: 60_000 });
+  await throwIfLoginError(page);
   await page.click('#characters .choice >> nth=0');
-  await page.waitForFunction(() => (window as unknown as { __viewerReady?: boolean }).__viewerReady, null, { timeout: 180_000 });
+  await page.waitForFunction(
+    () => {
+      const err = document.querySelector<HTMLElement>('#loginError');
+      if (err && !err.hidden && (err.textContent ?? '').trim()) return true;
+      return Boolean((window as unknown as { __viewerReady?: boolean }).__viewerReady);
+    },
+    null,
+    { timeout: 180_000 },
+  );
+  await throwIfLoginError(page);
 }
 
 /** Closes the new-player guide before testing a window which shares its screen position. */

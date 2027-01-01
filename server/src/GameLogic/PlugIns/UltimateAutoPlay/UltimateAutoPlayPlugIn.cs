@@ -78,7 +78,8 @@ public sealed class UltimateAutoPlayPlugIn :
             this.WatchSettings(player.GameContext);
             var config = this.Configuration ??= new UltimateAutoPlayConfiguration();
             await SendPolicyAsync(player, this, config).ConfigureAwait(false);
-            if (config.OfflineSummary != UltimateFeatureMode.Off)
+            if (MuHelper.HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(player, static c => c.OfflineSummary)
+                && MuHelper.HumanLoopAutoPlayService.IsCharacterAfkSummaryEnabled(player))
             {
                 try
                 {

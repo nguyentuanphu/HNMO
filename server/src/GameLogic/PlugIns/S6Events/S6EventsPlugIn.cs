@@ -1410,6 +1410,39 @@ public sealed class S6EventsPlugIn :
             return false;
         }
 
+        // Decide coins, main goods, and extra prize BEFORE consuming tokens so a coins-only tier with nothing to give takes nothing.
+        var exchangeRef = $"s6-ex-{(isCherryBlossom ? "cb" : "lc")}-{Guid.NewGuid():N}";
+        var peekBound = S6EventsEngine.PeekBoundTokensToConsume(player, group, number, tier.RequiredCount);
+        var cashShopOff = !MissionCoinGranter.CoinRewardsAllowed(player.GameContext);
+        var coins = reward.Coins > 0 && peekBound is null && !cashShopOff ? reward.Coins : 0;
+        var hasMainGoods = coins > 0 || reward.Zen > 0 || (reward.ItemGroup >= 0 && reward.ItemCount > 0);
+        var extraPrize = isCherryBlossom ? cfg.CherryBlossomExtraPrize : cfg.LuckyCoinExtraPrize;
+        var preparedExtra = EventRewards.EventExtraPrizeService.PrepareOwedForPlayer(
+            player,
+            extraPrize,
+            isCherryBlossom ? "s6-cherry-blossom" : "s6-lucky-coin",
+            exchangeRef,
+            isCherryBlossom ? "Cherry Blossom Exchange" : "Lucky Coin Exchange",
+            isCherryBlossom ? "Đổi Hoa Đào" : "Đổi Xu May Mắn");
+
+        if (!hasMainGoods && preparedExtra is null)
+        {
+            if (reward.Coins > 0 && peekBound is not null)
+            {
+                await this.SendLocalizedBlueAsync(player, "No coins are given for bound items.", "Vật phẩm đã khóa không được đổi ra xu.").ConfigureAwait(false);
+            }
+            else if (reward.Coins > 0 && cashShopOff)
+            {
+                await this.SendLocalizedBlueAsync(player, "Coin rewards are disabled on this server.", "Tính năng thưởng xu đang tắt trên server này.").ConfigureAwait(false);
+            }
+            else
+            {
+                await this.SendLocalizedBlueAsync(player, "No rewards are configured for that tier.", "Chưa cấu hình phần thưởng cho mốc này.").ConfigureAwait(false);
+            }
+
+            return false;
+        }
+
         // K3: free tokens are used first; when bound ones went in, the items are bound and no coins are paid
         // (DeliverRewardAsync; owner decision 12 Dec 2026).
         var (consumed, boundTokens) = await S6EventsEngine.TryConsumeStackedItemsKeepingBoundAsync(player, group, number, tier.RequiredCount).ConfigureAwait(false);
@@ -1419,25 +1452,18 @@ public sealed class S6EventsPlugIn :
             return false;
         }
 
-        var coins = 0;
-        if (reward.Coins > 0)
+        if (reward.Coins > 0 && coins == 0)
         {
             if (boundTokens is not null)
             {
                 await this.SendLocalizedBlueAsync(player, "No coins are given for bound items.", "Vật phẩm đã khóa không được đổi ra xu.").ConfigureAwait(false);
             }
-            else if (!MissionCoinGranter.CoinRewardsAllowed(player.GameContext))
+            else if (cashShopOff)
             {
                 await this.SendLocalizedBlueAsync(player, "Coin rewards are disabled on this server; only the item/Zen reward is given.", "Tính năng thưởng xu đang tắt trên server này; chỉ phát phần thưởng vật phẩm/Zen.").ConfigureAwait(false);
             }
-            else
-            {
-                coins = reward.Coins;
-            }
         }
 
-        var exchangeRef = $"s6-ex-{(isCherryBlossom ? "cb" : "lc")}-{Guid.NewGuid():N}";
-        var hasMainGoods = coins > 0 || reward.Zen > 0 || (reward.ItemGroup >= 0 && reward.ItemCount > 0);
         var mainRewardId = hasMainGoods
             ? EventRewardLedger.RewardIdFor(WaitingRewardKind, exchangeRef, loginName, charName)
             : Guid.Empty;
@@ -1461,15 +1487,6 @@ public sealed class S6EventsPlugIn :
             }
             : null;
         var mainPayload = mainOwed is not null ? System.Text.Json.JsonSerializer.Serialize(mainOwed) : null;
-
-        var extraPrize = isCherryBlossom ? cfg.CherryBlossomExtraPrize : cfg.LuckyCoinExtraPrize;
-        var preparedExtra = EventRewards.EventExtraPrizeService.PrepareOwedForPlayer(
-            player,
-            extraPrize,
-            isCherryBlossom ? "s6-cherry-blossom" : "s6-lucky-coin",
-            exchangeRef,
-            isCherryBlossom ? "Cherry Blossom Exchange" : "Lucky Coin Exchange",
-            isCherryBlossom ? "Đổi Hoa Đào" : "Đổi Xu May Mắn");
 
         AssetOperationRequest commitRequest;
         if (mainOwed is not null && mainPayload is not null)
@@ -1809,9 +1826,10 @@ public sealed class S6EventsPlugIn :
         var logger = gameContext.LoggerFactory.CreateLogger<S6EventsPlugIn>();
         if (!await EventRewardLedger.QueueAsync(gameContext, accountId, WaitingRewardKind, rewardId, owed.CharacterName, System.Text.Json.JsonSerializer.Serialize(owed), logger).ConfigureAwait(false))
         {
-            // The database can't take the row (or the account has no id): as before, the reward goes straight into the
-            // bag, or the state file keeps it (same id, same payload) until the next login moves it into the database.
-            if (player is not null && await S6EventsEngine.TryDeliverGoodsAsync(player, owed).ConfigureAwait(false))
+            // Only bypass the ledger when the account has no persistent id (synthetic test double).
+            // When the database write failed or had an uncertain answer for a real account, keep the same rewardId
+            // in the state file instead of delivering directly to the bag, so a restart can never pay it twice.
+            if (accountId == Guid.Empty && player is not null && await S6EventsEngine.TryDeliverGoodsAsync(player, owed).ConfigureAwait(false))
             {
                 return;
             }
@@ -1911,19 +1929,9 @@ public sealed class S6EventsPlugIn :
                     }
                 }
 
-                if (!await S6EventsEngine.TryDeliverGoodsAsync(player, reward).ConfigureAwait(false))
-                {
-                    if (rowId != Guid.Empty)
-                    {
-                        deferredByBagOrZen?.Add(rowId);
-                    }
-
-                    return false;
-                }
-
                 if (!coinsSettled && hasGoods)
                 {
-                    // Hand the goods over now and leave only the coins waiting in a row of their own with the same CoinReference.
+                    // Queue the coins-only row before handing out goods so a failed queue leaves the original row open with nothing given.
                     var coinReference = string.IsNullOrWhiteSpace(reward.CoinReference) ? reward.RewardId : reward.CoinReference;
                     var coinOnlyId = EventRewardLedger.RewardIdFor(WaitingRewardKind, $"{coinReference}|coins", reward.LoginName, reward.CharacterName);
                     var coinOnly = new S6EventsOwedReward
@@ -1950,6 +1958,16 @@ public sealed class S6EventsPlugIn :
                     {
                         return false;
                     }
+                }
+
+                if (!await S6EventsEngine.TryDeliverGoodsAsync(player, reward).ConfigureAwait(false))
+                {
+                    if (rowId != Guid.Empty)
+                    {
+                        deferredByBagOrZen?.Add(rowId);
+                    }
+
+                    return false;
                 }
 
                 return true;

@@ -380,11 +380,14 @@ internal sealed class PublicServerListService : BackgroundService
         var connectUrl = !string.IsNullOrWhiteSpace(choice.TunnelUrl)
             ? choice.TunnelUrl
             : (!string.IsNullOrWhiteSpace(settings.PublicAddress) ? $"https://{settings.PublicAddress.Trim()}" : string.Empty);
-        var name = HostBrandSettings.SanitizeName(settings.Brand?.Name);
-        if (name.Length == 0)
+        if (!TryResolvePublicServerName(settings, out var name) || !IsPublicDirectoryUrl(connectUrl))
         {
-            var first = this._servers.Servers.OfType<IGameServerContextProvider>().Select(s => s.Context).FirstOrDefault();
-            name = first is null ? GameNameConfiguration.DefaultName : HostSetupReport.GameName(first);
+            return new DeveloperHub.DirectorySyncInput(
+                OptIn: false,
+                Name: string.Empty,
+                ConnectUrl: string.Empty,
+                Code: null,
+                Seasons: []);
         }
 
         return new DeveloperHub.DirectorySyncInput(
@@ -394,6 +397,30 @@ internal sealed class PublicServerListService : BackgroundService
             Code: string.IsNullOrWhiteSpace(choice.Label) ? null : choice.Label,
             Seasons: running);
     }
+
+    /// <summary>
+    /// Validates a host's server name for the public directory: must pass <see cref="HostSettingsValidator.ValidateBrand"/>,
+    /// must not be the default name, and must not be the computer's hostname.
+    /// </summary>
+    internal static bool TryResolvePublicServerName(HostSettings settings, out string name)
+    {
+        name = HostBrandSettings.SanitizeName(settings.Brand?.Name);
+        if (name.Length == 0
+            || string.Equals(name, GameNameConfiguration.DefaultName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, Environment.MachineName, StringComparison.OrdinalIgnoreCase)
+            || HostSettingsValidator.ValidateBrand(settings.Brand, requireName: true).Count > 0)
+        {
+            name = string.Empty;
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Returns <c>true</c> only for a public <c>https://</c> URL (delegates to <see cref="HostSettingsValidator.IsPublicDirectoryUrl"/>).
+    /// </summary>
+    internal static bool IsPublicDirectoryUrl(string? url) => HostSettingsValidator.IsPublicDirectoryUrl(url);
 
     private bool MayReport(DeveloperHubState state, int maximumPerHour)
     {
