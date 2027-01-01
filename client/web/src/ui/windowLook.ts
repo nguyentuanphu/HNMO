@@ -521,6 +521,11 @@ const DOCKED_ITEM_CSS = `
   text-shadow: 0 1px 2px #000, 0 2px 4px #000 !important;
   z-index: 5 !important;
 }
+/* A sharp text layer is laid out in screen pixels and then shrunk by the window's scale: its box grows with the scale. */
+#panel #title.sharp-text, #panel .title.sharp-text {
+  right: auto !important; width: calc((100% - 48px) * var(--root-scale, 1)) !important; height: calc(22px * var(--root-scale, 1)) !important;
+  line-height: calc(22px * var(--root-scale, 1)) !important; font-size: calc(14.5px * var(--root-scale, 1)) !important;
+}
 #panel #title .title-text, #panel .title .title-text {
   position: static !important; width: auto !important; display: inline !important;
   color: inherit !important; font-size: inherit !important; line-height: inherit !important;
@@ -579,6 +584,11 @@ const DOCKED_PANEL_CSS = `
   -webkit-text-stroke: 2px #000; paint-order: stroke fill;
   text-shadow: 0 1px 2px #000, 0 2px 4px #000 !important;
   z-index: 5 !important;
+}
+/* A sharp text layer is laid out in screen pixels and then shrunk by the window's scale: its box grows with the scale. */
+#panel #title.sharp-text, #panel .title.sharp-text {
+  right: auto !important; width: calc((100% - 48px) * var(--root-scale, 1)) !important; height: calc(22px * var(--root-scale, 1)) !important;
+  line-height: calc(22px * var(--root-scale, 1)) !important; font-size: calc(14px * var(--root-scale, 1)) !important;
 }
 #panel .list-box, #panel .member-row, #panel .party-row, #panel .quest-list, #panel .friend-row, #panel .card, #panel .section-box {
   background: rgba(8, 12, 16, 0.72) !important;
