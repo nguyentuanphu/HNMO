@@ -48,6 +48,7 @@ public partial class Login : IAsyncDisposable
     private bool _isHubRelayGoogle;
     private bool _needsHostAccount;
     private bool _hasPendingGoogleLink;
+    private string? _pendingGoogleLinkMaskedEmail;
     private string? _pendingGoogleLinkCookie;
     private string? _sharedHostLoginNote;
     private string _createAccountUrl = "create-host-account";
@@ -187,7 +188,12 @@ public partial class Login : IAsyncDisposable
                 : this.GoogleAuth?.GetActiveMode() == AdminGoogleSignInMode.HubRelay;
         }
 
-        this._hasPendingGoogleLink = this.GoogleStateStore?.TryPeekPendingGoogleLink(this._pendingGoogleLinkCookie, out _) == true;
+        AdminGoogleAuthStateStore.PendingGoogleLink? pendingLink = null;
+        this._hasPendingGoogleLink = this.GoogleStateStore?.TryPeekPendingGoogleLink(this._pendingGoogleLinkCookie, out pendingLink) == true
+            && pendingLink is not null;
+        this._pendingGoogleLinkMaskedEmail = this._hasPendingGoogleLink && pendingLink is not null
+            ? AdminGoogleAuthService.MaskEmail(pendingLink.Email)
+            : null;
 
         if (appState is not null && currentHttp is not null)
         {

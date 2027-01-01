@@ -66,10 +66,13 @@
             }
             @if (this._hasPendingGoogleLink)
             {
+                var pendingLabel = !string.IsNullOrWhiteSpace(this._pendingGoogleLinkMaskedEmail)
+                    ? this._pendingGoogleLinkMaskedEmail
+                    : (isVi ? "Tài khoản Google này" : "This Google account");
                 <div id="google-pending-link-note" class="alert alert-info py-2 small" role="status">
                     @(isVi
-                        ? "Tài khoản Google này chưa được liên kết. Hãy nhập tên quản trị và mật khẩu một lần để liên kết."
-                        : "This Google account isn't linked yet. Type your admin name and password once, then it is linked.")
+                        ? $"{pendingLabel} chưa được liên kết. Hãy nhập tên quản trị và mật khẩu một lần để liên kết."
+                        : $"{pendingLabel} isn't linked yet. Type your admin name and password once, then it is linked.")
                 </div>
             }
             @if (this._googleErrorMessage is { } googleError && (!this._hasPendingGoogleLink || !string.Equals(this.ErrorQuery, "google-not-linked", StringComparison.Ordinal)))
