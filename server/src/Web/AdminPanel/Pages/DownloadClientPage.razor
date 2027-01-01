@@ -1,0 +1,56 @@
+@page "/download"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using System.Globalization
+@using HNMO.Web.AdminPanel.Auth
+@using Microsoft.AspNetCore.Authorization
+
+<AdminPageTitle>@L("Get Desktop Client", "Tải Desktop Client")</AdminPageTitle>
+<PageHelp Text="@L("Download the Windows Desktop Client and install it in a separate folder from your server.", "Tải Desktop Client cho Windows và cài vào thư mục riêng biệt với thư mục server.")" />
+
+<div class="d-flex align-items-center gap-2 mb-3">
+    <h1 class="h4 mb-0" id="download-client-title">@L("Desktop Client (Installed Game)", "Desktop Client (Bản cài trên máy)")</h1>
+    <InfoTip WhatItChangesEn="Provides the official Desktop Client download and folder-separation guidance."
+             WhatItChangesVi="Cung cấp liên kết tải Desktop Client chính thức và hướng dẫn tách thư mục cài đặt."
+             ImpactEn="Read-only guide page; does not change server settings."
+             ImpactVi="Trang hướng dẫn chỉ đọc; không làm thay đổi cài đặt server."
+             RequiresRestart="false" />
+</div>
+
+<div class="card mb-3" id="download-client-card">
+    <div class="card-body">
+        <p class="mb-2">
+            @L(
+                "Download the latest HNMO Desktop Client package from the official release page, or configure your own client download link on the Domain & HTTPS page.",
+                "Tải gói HNMO Desktop Client mới nhất từ trang phát hành chính thức, hoặc cấu hình liên kết tải client riêng trên trang Tên miền & HTTPS.")
+        </p>
+        <div class="alert alert-warning small mb-3" id="download-folder-warning" role="note">
+            @L(
+                "Install the Desktop Client into a separate folder (for example HNMO-Client), never inside HNMO-Server.",
+                "Hãy cài Desktop Client vào một thư mục riêng (ví dụ HNMO-Client), tuyệt đối không đặt bên trong thư mục HNMO-Server.")
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-primary btn-sm"
+               id="download-official-link"
+               href="https://hnmo.au/download"
+               target="_blank"
+               rel="noopener noreferrer">
+                @L("Download Desktop Client (hnmo.au)", "Tải Desktop Client (hnmo.au)")
+            </a>
+            <a class="btn btn-outline-primary btn-sm"
+               id="download-domain-https-link"
+               href="domain-https">
+                @L("Configure client links (Domain & HTTPS)", "Cấu hình link tải client (Tên miền & HTTPS)")
+            </a>
+            <a class="btn btn-outline-secondary btn-sm"
+               id="download-back-wizard-link"
+               href="finish-setup">
+                @L("Back to Setup Wizard", "Quay lại Trình hướng dẫn")
+            </a>
+        </div>
+    </div>
+</div>
+
+@code {
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+}
