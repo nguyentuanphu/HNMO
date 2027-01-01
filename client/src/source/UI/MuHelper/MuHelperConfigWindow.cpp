@@ -100,7 +100,8 @@ namespace
         l.secBuffs = Tx("Buffs & Party", "Hỗ trợ & Nhóm");
         l.secRecovery = Tx("Recovery & Survival", "Hồi phục & Sinh tồn");
         l.secLoot = Tx("Loot & Obtain", "Nhặt đồ & Sửa");
-        l.secPatrol = Tx("Advanced", "Nâng cao");
+        l.secPatrol = Tx("Character care", "Tự lo cho nhân vật");
+        l.secSafety = Tx("Safety & events", "An toàn và sự kiện");
         l.secHud = Tx("Session Stats", "Thống kê");
         l.presetTrainSolo = Tx("Train Solo", "Luyện một mình");
         l.presetPartyBuff = Tx("Party Buff", "Hỗ trợ nhóm");
@@ -1179,6 +1180,7 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     labels.RegisterMember("sec_recovery", &MuHelperConfigLabels::secRecovery);
     labels.RegisterMember("sec_loot", &MuHelperConfigLabels::secLoot);
     labels.RegisterMember("sec_patrol", &MuHelperConfigLabels::secPatrol);
+    labels.RegisterMember("sec_safety", &MuHelperConfigLabels::secSafety);
     labels.RegisterMember("sec_hud", &MuHelperConfigLabels::secHud);
     labels.RegisterMember("preset_balanced", &MuHelperConfigLabels::presetBalanced);
     labels.RegisterMember("preset_afk", &MuHelperConfigLabels::presetAfk);

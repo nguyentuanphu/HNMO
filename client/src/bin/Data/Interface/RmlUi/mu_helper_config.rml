@@ -271,6 +271,7 @@
 						</div>
 						<div class="ap-sub">{{labels.extras_hint}}</div>
 						<div class="ap-hr"></div>
+						<div id="sec_safety_events" class="ap-h2"><span class="mh-text">{{labels.sec_safety}}</span></div>
 						<div id="hnmo_auto_join_events_row" class="ap-row clickable" data-class-hidden="!hnmo.allow_auto_join_events" data-event-click="muhelper_hnmo_toggle('auto_join_events')">
 							<div class="ap-row-l"><span class="ap-label">{{labels.uap_auto_join_events}}</span></div>
 							<div class="ap-switch" data-class-checked="hnmo.auto_join_events"><div class="ap-switch-knob"></div></div>

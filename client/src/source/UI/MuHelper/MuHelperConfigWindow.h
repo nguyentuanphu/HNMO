@@ -78,7 +78,7 @@ namespace mu::ui::window
     {
         Rml::String title;
         Rml::String tabHunting, tabRecovery, tabObtain, tabUltimate, tabPresets;
-        Rml::String secCombat, secBuffs, secRecovery, secLoot, secPatrol, secHud;
+        Rml::String secCombat, secBuffs, secRecovery, secLoot, secPatrol, secSafety, secHud;
         Rml::String presetBalanced, presetAfk, presetBoss, presetTrainSolo, presetPartyBuff, presetResetOff;
         Rml::String extraFilterCount;
         Rml::String policyDisabledNotice, offlevelButton, offlevelHint, offlevelStatus;
