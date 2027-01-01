@@ -1375,10 +1375,21 @@ public sealed class S6EventsPlugIn :
             return false;
         }
 
-        var coins = reward.Coins > 0 && boundTokens is null ? reward.Coins : 0;
-        if (reward.Coins > 0 && boundTokens is not null)
+        var coins = 0;
+        if (reward.Coins > 0)
         {
-            await this.SendLocalizedBlueAsync(player, "No coins are given for bound items.", "Vật phẩm đã khóa không được đổi ra xu.").ConfigureAwait(false);
+            if (boundTokens is not null)
+            {
+                await this.SendLocalizedBlueAsync(player, "No coins are given for bound items.", "Vật phẩm đã khóa không được đổi ra xu.").ConfigureAwait(false);
+            }
+            else if (!MissionCoinGranter.CoinRewardsAllowed(player.GameContext))
+            {
+                await this.SendLocalizedBlueAsync(player, "Coin rewards are disabled on this server; only the item/Zen reward is given.", "Tính năng thưởng xu đang tắt trên server này; chỉ phát phần thưởng vật phẩm/Zen.").ConfigureAwait(false);
+            }
+            else
+            {
+                coins = reward.Coins;
+            }
         }
 
         var exchangeRef = $"s6-ex-{(isCherryBlossom ? "cb" : "lc")}-{Guid.NewGuid():N}";
@@ -1484,8 +1495,9 @@ public sealed class S6EventsPlugIn :
 
         if (mainOwed is not null)
         {
-            var deliveredMain = await this.DeliverWaitingGoodsAsync(player, cfg, announce: false).ConfigureAwait(false);
-            if (!deliveredMain.Contains(mainRewardId))
+            var deferredByBagOrZen = new HashSet<Guid>();
+            var deliveredMain = await this.DeliverWaitingGoodsCoreAsync(player, cfg, announce: false, deferredByBagOrZen).ConfigureAwait(false);
+            if (!deliveredMain.Contains(mainRewardId) && deferredByBagOrZen.Contains(mainRewardId))
             {
                 await this.SendLocalizedBlueAsync(player, "Bag full or Zen capped — your event reward has been saved to Owed Rewards and will deliver automatically once space is free.", "Túi đầy hoặc kịch Zen — phần thưởng đã được lưu chờ nhận và sẽ tự phát khi còn chỗ trống.").ConfigureAwait(false);
             }
@@ -1774,8 +1786,9 @@ public sealed class S6EventsPlugIn :
             return;
         }
 
-        var delivered = await this.DeliverWaitingGoodsAsync(player, cfg, announce: false).ConfigureAwait(false);
-        if (!delivered.Contains(rewardId))
+        var deferredByBagOrZen = new HashSet<Guid>();
+        var delivered = await this.DeliverWaitingGoodsCoreAsync(player, cfg, announce: false, deferredByBagOrZen).ConfigureAwait(false);
+        if (!delivered.Contains(rewardId) && deferredByBagOrZen.Contains(rewardId))
         {
             await this.SendLocalizedBlueAsync(player, "Bag full or Zen capped — your event reward has been saved to Owed Rewards and will deliver automatically once space is free.", "Túi đầy hoặc kịch Zen — phần thưởng đã được lưu chờ nhận và sẽ tự phát khi còn chỗ trống.").ConfigureAwait(false);
         }
@@ -1785,7 +1798,10 @@ public sealed class S6EventsPlugIn :
     /// Moves the rewards which the state file keeps into the database (same id, same payload; taken from the file only
     /// once written), then gives every waiting reward of the character which fits.
     /// </summary>
-    private async ValueTask<HashSet<Guid>> DeliverWaitingGoodsAsync(Player player, S6EventsConfiguration cfg, bool announce)
+    private ValueTask<HashSet<Guid>> DeliverWaitingGoodsAsync(Player player, S6EventsConfiguration cfg, bool announce)
+        => this.DeliverWaitingGoodsCoreAsync(player, cfg, announce, deferredByBagOrZen: null);
+
+    private async ValueTask<HashSet<Guid>> DeliverWaitingGoodsCoreAsync(Player player, S6EventsConfiguration cfg, bool announce, HashSet<Guid>? deferredByBagOrZen)
     {
         var login = player.Account?.LoginName;
         if (string.IsNullOrWhiteSpace(login) || player.Account is not { } account || account.GetId() == Guid.Empty)
@@ -1816,34 +1832,83 @@ public sealed class S6EventsPlugIn :
                     return false;
                 }
 
+                var rowId = Guid.TryParse(reward.RewardId, out var parsedId) ? parsedId : Guid.Empty;
+                var hasGoods = reward.Zen > 0 || (reward.ItemGroup >= 0 && reward.ItemCount > 0);
+                var coinsSettled = true;
+
                 if (reward.Coins > 0 && !string.IsNullOrWhiteSpace(reward.LoginName))
                 {
+                    var coinReference = string.IsNullOrWhiteSpace(reward.CoinReference) ? reward.RewardId : reward.CoinReference;
                     if (!MissionCoinGranter.CoinRewardsAllowed(player.GameContext))
+                    {
+                        coinsSettled = false;
+                    }
+                    else
+                    {
+                        var granted = await MissionCoinGranter.GrantRewardAsync(
+                            player.GameContext,
+                            new CoinGrant(
+                                reward.LoginName,
+                                reward.CoinType,
+                                reward.Coins,
+                                reward.ReasonEn,
+                                coinReference),
+                            GrantedBy).ConfigureAwait(false);
+                        if (!granted)
+                        {
+                            using var checkCtx = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration);
+                            coinsSettled = await checkCtx.GetCashShopCoinGrantByReferenceAsync(coinReference).ConfigureAwait(false) is not null;
+                        }
+                    }
+
+                    if (!coinsSettled && !hasGoods)
                     {
                         return false;
                     }
+                }
 
-                    var coinReference = string.IsNullOrWhiteSpace(reward.CoinReference) ? reward.RewardId : reward.CoinReference;
-                    var granted = await MissionCoinGranter.GrantRewardAsync(
-                        player.GameContext,
-                        new CoinGrant(
-                            reward.LoginName,
-                            reward.CoinType,
-                            reward.Coins,
-                            reward.ReasonEn,
-                            coinReference),
-                        GrantedBy).ConfigureAwait(false);
-                    if (!granted)
+                if (!await S6EventsEngine.TryDeliverGoodsAsync(player, reward).ConfigureAwait(false))
+                {
+                    if (rowId != Guid.Empty)
                     {
-                        using var checkCtx = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration);
-                        if (await checkCtx.GetCashShopCoinGrantByReferenceAsync(coinReference).ConfigureAwait(false) is null)
-                        {
-                            return false;
-                        }
+                        deferredByBagOrZen?.Add(rowId);
+                    }
+
+                    return false;
+                }
+
+                if (!coinsSettled && hasGoods)
+                {
+                    // Hand the goods over now and leave only the coins waiting in a row of their own with the same CoinReference.
+                    var coinReference = string.IsNullOrWhiteSpace(reward.CoinReference) ? reward.RewardId : reward.CoinReference;
+                    var coinOnlyId = EventRewardLedger.RewardIdFor(WaitingRewardKind, $"{coinReference}|coins", reward.LoginName, reward.CharacterName);
+                    var coinOnly = new S6EventsOwedReward
+                    {
+                        RewardId = coinOnlyId.ToString("N"),
+                        LoginName = reward.LoginName,
+                        CharacterName = reward.CharacterName,
+                        ReasonEn = reward.ReasonEn,
+                        ReasonVi = reward.ReasonVi,
+                        Coins = reward.Coins,
+                        CoinType = reward.CoinType,
+                        CoinReference = coinReference,
+                        ItemGroup = -1,
+                        ItemCount = 0,
+                    };
+                    if (!await EventRewardLedger.QueueAsync(
+                        player.GameContext,
+                        account.GetId(),
+                        WaitingRewardKind,
+                        coinOnlyId,
+                        reward.CharacterName,
+                        System.Text.Json.JsonSerializer.Serialize(coinOnly),
+                        logger).ConfigureAwait(false))
+                    {
+                        return false;
                     }
                 }
 
-                return await S6EventsEngine.TryDeliverGoodsAsync(player, reward).ConfigureAwait(false);
+                return true;
             }).ConfigureAwait(false);
         if (announce)
         {
