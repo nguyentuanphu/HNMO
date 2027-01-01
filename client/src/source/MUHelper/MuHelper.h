@@ -241,6 +241,7 @@ private:
         int boughtMana = 0;
         int lastSellSlot = -1;
         int walkBackBlockedCount = 0;
+        bool didNotHelp = false;
         std::set<int> skippedSellSlots;
     };
 
@@ -253,6 +254,8 @@ private:
         std::chrono::steady_clock::time_point respawnedAt{};
     };
 
+    std::chrono::steady_clock::time_point m_lastTownTripEndedAt{};
+    bool m_townTripBlockedUntilRestart = false;
     TripState m_trip;
     PendingDeathReturnState m_pendingDeathReturn;
     HnmoTestHooks m_testHooks;

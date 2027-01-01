@@ -1375,3 +1375,194 @@ TEST_CASE("HnmoState sellJunk skips server-refused slot and moves to next item w
     CHECK(std::count(attemptedSlots.begin(), attemptedSlots.end(), 13) == 1);
     CHECK(std::count(attemptedSlots.begin(), attemptedSlots.end(), 14) == 1);
 }
+
+TEST_CASE("CMuHelper town trip enforces 5-minute cooldown between trips [helper_actions]")
+{
+    ScopedHelperFixture fixture;
+    auto& pol = MUHelper::HnmoState().Policy();
+    pol.enabled = true;
+    pol.extrasTown.allowed = true;
+
+    int currentMap = 2;
+    int hpPotions = 0;
+    bool shopOpen = false;
+    int warpToTownCalls = 0;
+
+    MUHelper::g_MuHelper.SetTestHooks({
+        .getCurrentMapId = [&currentMap] { return currentMap; },
+        .isBagFull = [] { return false; },
+        .countHealingPotions = [&hpPotions] { return hpPotions; },
+        .warpToMap = [&currentMap, &warpToTownCalls](int mapId) {
+            if (mapId == 0)
+            {
+                warpToTownCalls++;
+            }
+            currentMap = mapId;
+            return true;
+        },
+        .walkToCell = [](int x, int y) {
+            Hero->PositionX = x;
+            Hero->PositionY = y;
+            return 1;
+        },
+        .isShopOpen = [&shopOpen] { return shopOpen; },
+        .talkToSeller = [&shopOpen] { shopOpen = true; return true; },
+        .findShopHealingPotionSlot = [] { return 3; },
+        .buyItem = [&hpPotions](int) { hpPotions++; },
+        .closeShop = [&shopOpen] { shopOpen = false; },
+        .restartHelper = [] {},
+        .stopHelper = [] {},
+    });
+
+    auto& s = MUHelper::HnmoState().Settings();
+    s.returnWhenOutOfPotions = true;
+    s.sellJunk = false;
+    s.potionsToBuy = 2;
+    s.manaPotionsToBuy = 0;
+
+    fixture.now += std::chrono::milliseconds(100);
+    MUHelper::g_MuHelper.Tick(fixture.now);
+    REQUIRE(MUHelper::HnmoState().OnTrip());
+    for (int i = 0; i < 20 && MUHelper::HnmoState().OnTrip(); ++i)
+    {
+        fixture.now += std::chrono::milliseconds(600);
+        MUHelper::g_MuHelper.Tick(fixture.now);
+    }
+    REQUIRE(!MUHelper::HnmoState().OnTrip());
+    CHECK(warpToTownCalls == 1);
+
+    // Potions drop to 0 again, but 4 minutes < 5-minute cooldown: must not start a second trip.
+    hpPotions = 0;
+    fixture.now += std::chrono::minutes(4);
+    MUHelper::g_MuHelper.Tick(fixture.now);
+    CHECK(!MUHelper::HnmoState().OnTrip());
+    CHECK(warpToTownCalls == 1);
+
+    // After 5 minutes have elapsed, a second trip starts.
+    fixture.now += std::chrono::minutes(2);
+    MUHelper::g_MuHelper.Tick(fixture.now);
+    CHECK(MUHelper::HnmoState().OnTrip());
+    CHECK(MUHelper::HnmoState().Stats().townTrips == 2);
+}
+
+TEST_CASE("CMuHelper unhelpful town trip pauses further trips until Auto Play restarts [helper_actions]")
+{
+    ScopedHelperFixture fixture;
+    auto& pol = MUHelper::HnmoState().Policy();
+    pol.enabled = true;
+    pol.extrasTown.allowed = true;
+
+    int currentMap = 2;
+    bool shopOpen = false;
+    int tripCount = 0;
+
+    MUHelper::g_MuHelper.SetTestHooks({
+        .getCurrentMapId = [&currentMap] { return currentMap; },
+        .isBagFull = [] { return true; },
+        .countHealingPotions = [] { return 0; },
+        .warpToMap = [&currentMap, &tripCount](int mapId) {
+            if (mapId == 0)
+            {
+                tripCount++;
+            }
+            currentMap = mapId;
+            return true;
+        },
+        .walkToCell = [](int x, int y) {
+            Hero->PositionX = x;
+            Hero->PositionY = y;
+            return 1;
+        },
+        .isShopOpen = [&shopOpen] { return shopOpen; },
+        .talkToSeller = [&shopOpen] { shopOpen = true; return true; },
+        .findJunkSlot = [] { return -1; },
+        .findShopHealingPotionSlot = [] { return -1; },
+        .closeShop = [&shopOpen] { shopOpen = false; },
+        .restartHelper = [] {},
+        .stopHelper = [] {},
+    });
+
+    auto& s = MUHelper::HnmoState().Settings();
+    s.returnWhenBagFull = true;
+    s.returnWhenOutOfPotions = true;
+    s.sellJunk = true;
+
+    fixture.now += std::chrono::milliseconds(100);
+    MUHelper::g_MuHelper.Tick(fixture.now);
+    REQUIRE(MUHelper::HnmoState().OnTrip());
+    for (int i = 0; i < 20 && MUHelper::HnmoState().OnTrip(); ++i)
+    {
+        fixture.now += std::chrono::milliseconds(600);
+        MUHelper::g_MuHelper.Tick(fixture.now);
+    }
+    REQUIRE(!MUHelper::HnmoState().OnTrip());
+    CHECK(tripCount == 1);
+
+    // Even after 10 minutes (> 5-min cooldown), an unhelpful trip stays paused until Stop + Start.
+    fixture.now += std::chrono::minutes(10);
+    MUHelper::g_MuHelper.Tick(fixture.now);
+    CHECK(!MUHelper::HnmoState().OnTrip());
+    CHECK(tripCount == 1);
+
+    // Restarting Auto Play clears the pause and allows a new trip.
+    MUHelper::g_MuHelper.Stop();
+    MUHelper::g_MuHelper.Start();
+    MUHelper::g_MuHelper.Tick(fixture.now + std::chrono::milliseconds(100));
+    CHECK(MUHelper::HnmoState().OnTrip());
+}
+
+TEST_CASE("CMuHelper stops immediately with message when warp back is refused [helper_actions]")
+{
+    ScopedHelperFixture fixture;
+    auto& pol = MUHelper::HnmoState().Policy();
+    pol.enabled = true;
+    pol.extrasTown.allowed = true;
+
+    int currentMap = 2;
+    bool shopOpen = false;
+    int warpBackAttempts = 0;
+
+    MUHelper::g_MuHelper.SetTestHooks({
+        .getCurrentMapId = [&currentMap] { return currentMap; },
+        .isBagFull = [] { return true; },
+        .countHealingPotions = [] { return 10; },
+        .warpToMap = [&currentMap, &warpBackAttempts](int mapId) {
+            if (mapId == 0)
+            {
+                currentMap = 0;
+                return true;
+            }
+            warpBackAttempts++;
+            return false; // Return warp refused
+        },
+        .walkToCell = [](int x, int y) {
+            Hero->PositionX = x;
+            Hero->PositionY = y;
+            return 1;
+        },
+        .isShopOpen = [&shopOpen] { return shopOpen; },
+        .talkToSeller = [&shopOpen] { shopOpen = true; return true; },
+        .findJunkSlot = [] { return -1; },
+        .closeShop = [&shopOpen] { shopOpen = false; },
+        .restartHelper = [] {},
+        .stopHelper = [] {},
+    });
+
+    auto& s = MUHelper::HnmoState().Settings();
+    s.returnWhenBagFull = true;
+    s.sellJunk = true;
+
+    fixture.now += std::chrono::milliseconds(100);
+    MUHelper::g_MuHelper.Tick(fixture.now);
+    REQUIRE(MUHelper::HnmoState().OnTrip());
+
+    for (int i = 0; i < 15 && MUHelper::HnmoState().OnTrip(); ++i)
+    {
+        fixture.now += std::chrono::milliseconds(600);
+        MUHelper::g_MuHelper.Tick(fixture.now);
+    }
+
+    CHECK(!MUHelper::HnmoState().OnTrip());
+    CHECK(!MUHelper::g_MuHelper.IsActive());
+    CHECK(warpBackAttempts == 1);
+}
