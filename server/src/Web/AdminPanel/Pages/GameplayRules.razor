@@ -353,4 +353,8 @@ else
             <button type="button" class="btn btn-sm btn-primary" id="gr-player-save" disabled="@this._isSaving" @onclick="this.SavePlayerRulesAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">@L("Save", "Lưu")</button>
         </div>
     </section>
+
+    <div class="mt-3">
+        <SettingsTools DefaultsOf="[typeof(MapRulesPlugIn), typeof(BonusEventsPlugIn), typeof(CombatLimitsPlugIn), typeof(MonsterAiPlugIn), typeof(GuildLimitsPlugIn)]" />
+    </div>
 }

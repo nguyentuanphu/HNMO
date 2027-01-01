@@ -21,6 +21,7 @@ using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Properties;
 using Microsoft.AspNetCore.Components;
@@ -68,6 +69,12 @@ public partial class HolidayGifts : ComponentBase
 
     [Inject]
     private ILogger<HolidayGifts> Logger { get; set; } = null!;
+
+    [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
+    [Inject]
+    private NavigationManager Navigation { get; set; } = null!;
 
     internal static Func<bool>? ClassicOverrideForTests { get; set; }
 
@@ -382,6 +389,7 @@ public partial class HolidayGifts : ComponentBase
             this._holidayConfig.Rules = this._rows.Select(r => r.Rule).ToList();
             if (this._edit is not null)
             {
+                using var pageSave = PageSave.Begin(this.Services, this.Navigation);
                 await this._edit.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, this._holidayConfig, isOn: true).ConfigureAwait(true);
             }
             this._statusMessage = L("Holiday gift drop settings saved.", "Đã lưu cài đặt rớt quà lễ hội.");

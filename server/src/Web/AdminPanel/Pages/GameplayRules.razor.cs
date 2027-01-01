@@ -12,6 +12,7 @@ using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
@@ -65,6 +66,12 @@ public partial class GameplayRules : ComponentBase
 
     [Inject]
     private HNMO.Interfaces.IServerProvider? ServerProvider { get; set; }
+
+    [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
+    [Inject]
+    private NavigationManager Navigation { get; set; } = null!;
 
     /// <inheritdoc />
     protected override Task OnInitializedAsync() => this.LoadAsync();
@@ -247,6 +254,7 @@ public partial class GameplayRules : ComponentBase
         this._isSaving = true;
         try
         {
+            using var pageSave = PageSave.Begin(this.Services, this.Navigation);
             await edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, isActive).ConfigureAwait(true);
             this.ToastService.ShowSuccess(successMessage);
 
