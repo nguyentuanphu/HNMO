@@ -720,7 +720,11 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
     }
 
     /// <summary>Marks the tracked changes as saved (an asset operation whose commit answer was lost went through).</summary>
-    internal void AcceptAllChanges() => this.Context.ChangeTracker.AcceptAllChanges();
+    internal void AcceptAllChanges()
+    {
+        this.Context.ChangeTracker.AcceptAllChanges();
+        (this.Context as EntityDataContext)?.UnansweredCoinsWereSaved();
+    }
 
     /// <summary>
     /// Releases unmanaged and - optionally - managed resources.

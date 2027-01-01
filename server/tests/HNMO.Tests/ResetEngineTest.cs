@@ -330,6 +330,28 @@ public class ResetEngineTest
     }
 
     /// <summary>
+    /// The coins of a reset were spent in another season meanwhile, so its save is refused, and each later one would be, too:
+    /// nothing is written any more, and the player comes back with the character as it was before the reset.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ARefusedSaveAfterAResetDisconnectsWithoutASaveAsync()
+    {
+        var player = await PlayerAsync().ConfigureAwait(false);
+        var configuration = Configuration();
+        configuration.Tiers[0].Coins = 7;
+        player.Attributes![Stats.Level] = 300;
+        player.Money = 3_000;
+        player.Account!.GoblinPoints = 10;
+        CoinConcurrencyD5BatchATests.SaveOutcomeProxy.Install(player, onSave: () => ValueTask.FromException<bool>(new HNMO.Persistence.PersistenceConflictException(new InvalidOperationException("conflict"))));
+
+        await new ResetOptionsPlugIn { Configuration = configuration }.ResetAsync(player).ConfigureAwait(false);
+
+        Assert.That(player.SavesDisabled, Is.True);
+        Assert.That(player.DisconnectWithoutSaveTask, Is.Not.Null);
+    }
+
+    /// <summary>
     /// A reset to a level above 1 starts with the experience of that level, not with 0.
     /// </summary>
     /// <param name="levelAfterReset">The level after the reset.</param>

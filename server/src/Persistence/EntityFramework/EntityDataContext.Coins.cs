@@ -108,6 +108,25 @@ public partial class EntityDataContext
     /// <summary>The transaction with the coins was committed.</summary>
     internal void CoinsSaved() => this._savedCoins.Clear();
 
+    /// <summary>
+    /// The save whose commit got no answer went through, and its changes were accepted: the balance it wrote is the one to
+    /// compare with from now on, so a later save doesn't ask again and doesn't add something which was read from the database.
+    /// </summary>
+    internal void UnansweredCoinsWereSaved()
+    {
+        if (this._unansweredCoins is not { } unanswered)
+        {
+            return;
+        }
+
+        foreach (var change in unanswered.Coins)
+        {
+            SetCoins(change.Property, (int)change.Property.CurrentValue!, change.Written);
+        }
+
+        this._unansweredCoins = null;
+    }
+
     // Below zero is possible for a moment: the balance here, without what another season added.
     private static void SetCoins(PropertyEntry property, long current, int original)
     {

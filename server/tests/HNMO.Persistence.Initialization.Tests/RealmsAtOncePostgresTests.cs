@@ -347,6 +347,33 @@ internal class RealmsAtOncePostgresTests : RealmPostgresTestBase
         Assert.That(await this.CoinsAsync("test0").ConfigureAwait(false), Is.EqualTo(expected + 5));
     }
 
+    /// <summary>
+    /// The save whose commit got no answer is settled by the caller, which accepts its changes: the next save doesn't add them
+    /// again, also when the coins were read from the database in between.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ASettledCommitWithoutAnswerIsNotAddedTwiceAsync()
+    {
+        await using var context = new HNMO.Persistence.EntityFramework.EntityDataContext { ConnectionStringOverride = this.ConnectionString(this.Shared) };
+        var account = await context.Set<HNMO.Persistence.EntityFramework.Model.Account>().SingleAsync(a => a.LoginName == "test0", this.Timeout).ConfigureAwait(false);
+        account.WCoinC -= 30;
+        await using (var transaction = await context.Database.BeginTransactionAsync(this.Timeout).ConfigureAwait(false))
+        {
+            await context.SaveChangesAsync(acceptAllChangesOnSuccess: false, this.Timeout).ConfigureAwait(false);
+            await transaction.CommitAsync(this.Timeout).ConfigureAwait(false);
+        }
+
+        context.CoinsNotSaved(new System.IO.IOException("The answer is lost."));
+        context.ChangeTracker.AcceptAllChanges();
+        context.UnansweredCoinsWereSaved();
+
+        account.WCoinC += 5;
+        await context.SaveChangesAsync(this.Timeout).ConfigureAwait(false);
+        Assert.That(account.WCoinC, Is.EqualTo(StartCoins - 25));
+        Assert.That(await this.CoinsAsync("test0").ConfigureAwait(false), Is.EqualTo(StartCoins - 25));
+    }
+
     /// <summary>A price which is raised while the shop is open isn't taken: the purchase is refused, and after opening the shop again it costs the new price.</summary>
     /// <param name="name">The season.</param>
     /// <returns>A task.</returns>

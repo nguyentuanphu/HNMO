@@ -171,8 +171,8 @@ public class PerOsUpgradeCompatibilityTests
         var startScript = File.ReadAllText(startScriptPath);
         Assert.That(startScript, Does.Not.Contain("\r"), "start-hnmo.sh must keep pure LF line endings.");
         var guardIdx = startScript.IndexOf("if [ -z \"${DOTNET_BUNDLE_EXTRACT_BASE_DIR:-}\" ]; then", StringComparison.Ordinal);
-        var mkdirIdx = startScript.IndexOf("mkdir -p \"$root_dir/save/bundle-extract\"", StringComparison.Ordinal);
-        var exportIdx = startScript.IndexOf("export DOTNET_BUNDLE_EXTRACT_BASE_DIR=\"$root_dir/save/bundle-extract\"", StringComparison.Ordinal);
+        var mkdirIdx = startScript.IndexOf("mkdir -p \"$root_dir/$DATA_DIR/bundle-extract\"", StringComparison.Ordinal);
+        var exportIdx = startScript.IndexOf("export DOTNET_BUNDLE_EXTRACT_BASE_DIR=\"$root_dir/$DATA_DIR/bundle-extract\"", StringComparison.Ordinal);
         var execIdx = startScript.IndexOf("\nexec ", StringComparison.Ordinal);
         Assert.That(guardIdx, Is.GreaterThanOrEqualTo(0));
         Assert.That(mkdirIdx, Is.GreaterThan(guardIdx));
