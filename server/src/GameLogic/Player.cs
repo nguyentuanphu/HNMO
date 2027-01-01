@@ -1527,7 +1527,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             return ValueTask.FromResult(false);
         }
 
-        if (PlugIns.GameplayRules.PlayerRulesPlugIn.For(this.GameContext).IsOff(skill))
+        if (PlugIns.GameplayRules.PlayerRulesPlugIn.For(this.GameContext).IsOff(skill)
+            || PlugIns.GameplayRules.PlayerRulesPlugIn.For(this.GameContext).IsRefusedCastleSiegeSkill(skill, this))
         {
             return this.RefuseSwitchedOffSkillAsync(skill);
         }

@@ -3361,4 +3361,10 @@
   <data name="HnmoPingEchoHandlerPlugIn_Description" xml:space="preserve">
     <value>Handles F5 86 ping echo requests for live RTT display.</value>
   </data>
+  <data name="HnmoCastleSiegeSkillRuleViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO Castle Siege Skill Rule</value>
+  </data>
+  <data name="HnmoCastleSiegeSkillRuleViewPlugIn_Description" xml:space="preserve">
+    <value>Sends F5 87 (0/1) to tell clients whether Castle Siege skills are allowed on ordinary maps.</value>
+  </data>
 </root>

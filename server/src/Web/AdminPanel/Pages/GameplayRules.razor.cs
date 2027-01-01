@@ -40,6 +40,7 @@ public partial class GameplayRules : ComponentBase
     private int _respawnSeconds = PlayerRulesConfiguration.DefaultRespawnSeconds;
     private bool _eventDailyLimitEnabled;
     private int _eventDailyLimit = 6;
+    private bool _allowCastleSiegeSkillsOnOrdinaryMaps;
     private bool _isLoading = true;
     private bool _isSaving;
     private string? _savedMapRules;
@@ -209,6 +210,7 @@ public partial class GameplayRules : ComponentBase
         this._respawnSeconds = rules.RespawnSeconds;
         this._eventDailyLimitEnabled = rules.EventDailyLimitEnabled;
         this._eventDailyLimit = rules.EventDailyLimit;
+        this._allowCastleSiegeSkillsOnOrdinaryMaps = rules.AllowCastleSiegeSkillsOnOrdinaryMaps;
     }
 
     private async Task SavePlayerRulesAsync()
@@ -217,7 +219,18 @@ public partial class GameplayRules : ComponentBase
         rules.RespawnSeconds = Math.Clamp(this._respawnSeconds, 1, PlayerRulesConfiguration.MaximumRespawnSeconds);
         rules.EventDailyLimitEnabled = this._eventDailyLimitEnabled;
         rules.EventDailyLimit = Math.Clamp(this._eventDailyLimit, 0, 100);
+        if (!HNMO.GameLogic.PlugIns.ClassicRules.Active)
+        {
+            rules.AllowCastleSiegeSkillsOnOrdinaryMaps = this._allowCastleSiegeSkillsOnOrdinaryMaps;
+        }
+
         await this.SavePlugInAsync(this.LoadPlayerRulesAsync, this._playerRulesEdit, rules, true, L("Saved.", "Đã lưu.")).ConfigureAwait(true);
+        if (!HNMO.GameLogic.PlugIns.ClassicRules.Active
+            && this.ServiceProvider.GetService(typeof(IList<HNMO.Interfaces.IManageableServer>)) is IList<HNMO.Interfaces.IManageableServer> servers)
+        {
+            var contexts = servers.OfType<HNMO.GameLogic.IGameServer>().Select(gs => gs.Context);
+            await PlayerRulesPlugIn.BroadcastCastleSiegeSkillRuleAsync(contexts, rules.AllowCastleSiegeSkillsOnOrdinaryMaps).ConfigureAwait(true);
+        }
     }
 
     private async Task<PlayerRulesConfiguration> ReadPlayerRulesAsync()
