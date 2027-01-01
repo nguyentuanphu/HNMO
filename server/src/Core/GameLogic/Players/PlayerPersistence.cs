@@ -57,6 +57,9 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
     /// <summary>Gets or sets an optional callback invoked when a pair save is refused due to unsaved or unbaselined shared coins.</summary>
     internal Action? PairSaveRefusedForCoins { get; set; }
 
+    /// <summary>Gets or sets an optional callback invoked when a persistence save fails.</summary>
+    internal Action<string>? SaveFailed { get; set; }
+
     /// <summary>Gets or sets an optional callback invoked inside the save lock when a save is deferred.</summary>
     internal Action? SaveDeferred { get; set; }
 
@@ -168,6 +171,7 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
                 if (!this.SavesDisabled)
                 {
                     logger.LogError("The progress of a player wasn't saved.");
+                    this.SaveFailed?.Invoke("Save returned false");
                 }
 
                 return false;
@@ -178,11 +182,13 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
                 if (count >= MaxConsecutiveConflicts)
                 {
                     logger.LogError(ex, "Disabling saves and disconnecting player after {Count} consecutive persistence conflicts.", count);
+                    this.SaveFailed?.Invoke($"Repeated persistence conflict ({count}/{MaxConsecutiveConflicts})");
                     this.HandleRepeatedConflict();
                 }
                 else
                 {
                     logger.LogError(ex, "The progress of a player wasn't saved, because it doesn't fit to the stored one (conflict {Count}/{Max}).", count, MaxConsecutiveConflicts);
+                    this.SaveFailed?.Invoke($"Persistence conflict ({count}/{MaxConsecutiveConflicts})");
                 }
 
                 return false;
@@ -192,6 +198,7 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
 #pragma warning restore CA1031
             {
                 logger.LogError(ex, "The progress of a player couldn't be saved.");
+                this.SaveFailed?.Invoke(ex.GetType().Name);
                 if (!hasBegun || this.Context.LastSaveFailedBeforeCommit)
                 {
                     return false;
@@ -269,6 +276,7 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
             if (!committed)
             {
                 logger.LogError("An atomic trade save was rolled back; neither player was saved.");
+                this.SaveFailed?.Invoke("Pair save rolled back");
                 return TradeSaveResult.NotSaved;
             }
 
@@ -277,11 +285,13 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
         catch (NotSupportedException ex)
         {
             logger.LogError(ex, "An atomic trade save was refused because the persistence context cannot commit both players together.");
+            this.SaveFailed?.Invoke("Pair save unsupported");
             return TradeSaveResult.NotSaved;
         }
         catch (PersistenceConflictException ex)
         {
             logger.LogError(ex, "An atomic trade save was rejected and rolled back.");
+            this.SaveFailed?.Invoke("Pair save conflict");
             return TradeSaveResult.NotSaved;
         }
 #pragma warning disable CA1031 // Disconnect both players on any indeterminate commit; only confirmed pre-commit failures stay online.
@@ -289,6 +299,7 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
 #pragma warning restore CA1031
         {
             logger.LogError(ex, "An atomic trade save failed.");
+            this.SaveFailed?.Invoke(ex.GetType().Name);
             if (!hasBegun || this.Context.LastSaveFailedBeforeCommit || other.Context.LastSaveFailedBeforeCommit)
             {
                 return TradeSaveResult.NotSaved;

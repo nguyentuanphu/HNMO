@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions.Items;
 
+using HNMO.GameLogic.ActivityLog;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Inventory;
@@ -83,6 +84,7 @@ public class BuyNpcItemAction
         }
 
         player.Show<INpcItemBoughtPlugIn>(x => x.NpcItemBoughtAsync(item));
+        ActivityLogEmitter.EmitMerchantBuy(player, item, args.Price ?? price, merchant);
         if (plugIns.GetPlugInPoint<IItemBoughtFromMerchantPlugIn>() is { } purchased)
         {
             player.RunLogged(() => purchased.ItemBought(player, item, offer, merchant));

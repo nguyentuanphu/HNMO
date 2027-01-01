@@ -9,6 +9,7 @@ using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.ActivityLog;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bridge;
 using HNMO.GameLogic.Limits;
@@ -42,6 +43,7 @@ internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILogge
         this.ItemStatSettings = new ResolvedItemStatProfile(this.Configuration);
         this.ItemPrices = new(new ItemPriceCalculator(), this.ItemStatSettings, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
         this.ItemPowerUpFactory = new ItemPowerUpFactory(this.Configuration, this.ItemStatSettings);
+        this.ActivityLog = new(clock: this.Clock, logger: this.Logger);
         this.PlugInManager = new(null, NullLoggerFactory.Instance, this, null);
         this.FeaturePlugIns = new(this.PlugInManager);
         this.PlugInManager.RegisterPlugInAtPlugInPoint<GameLogic.PlugIns.IPeriodicTaskPlugIn>(new GameLogic.PlugIns.SelfDefensePlugIn());
@@ -64,6 +66,9 @@ internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILogge
 
     /// <inheritdoc />
     public IItemPowerUpFactory ItemPowerUpFactory { get; }
+
+    /// <inheritdoc />
+    public ActivityLogService ActivityLog { get; }
 
     /// <inheritdoc />
     public PlugInManager PlugInManager { get; }

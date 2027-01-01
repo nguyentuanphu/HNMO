@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlayerActions.Items;
 
 using HNMO.DataModel;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.ActivityLog;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
@@ -51,14 +52,21 @@ public class PickupItemAction
         }
 
         var isTaken = false;
+        var stackMerged = false;
         try
         {
-            isTaken = drop switch
+            switch (drop)
             {
-                DroppedMoney money => MoneyPayment.Pay(money, player),
-                DroppedItem found => await TryGiveAsync(player, found.Item).ConfigureAwait(false),
-                _ => false,
-            };
+                case DroppedMoney money:
+                    isTaken = MoneyPayment.Pay(money, player);
+                    break;
+                case DroppedItem found:
+                    (isTaken, stackMerged) = await TryGiveAsync(player, found.Item).ConfigureAwait(false);
+                    break;
+                default:
+                    isTaken = false;
+                    break;
+            }
         }
         finally
         {
@@ -78,6 +86,7 @@ public class PickupItemAction
         }
         else if (drop is DroppedItem { Item: var taken })
         {
+            ActivityLogEmitter.EmitFloorPickup(player, taken, stackMerged);
             player.CurrentMiniGame?.OnItemTaken(player, taken);
         }
         else if (drop is DroppedMoney { Amount: var amount } && player.GameContext.PlugInManager.GetPlugInPoint<IMoneyPickedUpPlugIn>() is { } plugIn)
@@ -127,11 +136,11 @@ public class PickupItemAction
     }
 
     /// <summary>Puts the item on a stack, or makes a stored item in the first free place.</summary>
-    private static async ValueTask<bool> TryGiveAsync(Player player, Item item)
+    private static async ValueTask<(bool Taken, bool Stacked)> TryGiveAsync(Player player, Item item)
     {
         if (player.Inventory is not Storage inventory)
         {
-            return false;
+            return (false, false);
         }
 
         if (inventory.StackFromOutside(item, x => HasSameUse(player, item, x), x => PlugIns.ItemStacksPlugIn.GetLimit(player, x)) is { } stack)
@@ -145,19 +154,19 @@ public class PickupItemAction
             }
 
             PlugIns.TalismansAndStatConsumablesPlugIn.RefreshPlayerTalismans(player);
-            return true;
+            return (true, true);
         }
 
         var stored = player.CreateStoredItem(item);
         if (!await inventory.AddItemAsync(stored).ConfigureAwait(false))
         {
             await player.PersistenceContext.DeleteAsync(stored).ConfigureAwait(false);
-            return false;
+            return (false, false);
         }
 
         player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(stored));
         ItemExpirySender.QueueItemExpiry(player, stored);
         PlugIns.TalismansAndStatConsumablesPlugIn.RefreshPlayerTalismans(player);
-        return true;
+        return (true, false);
     }
 }

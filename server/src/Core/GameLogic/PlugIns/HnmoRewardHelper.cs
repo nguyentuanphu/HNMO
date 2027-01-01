@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlugIns;
 using HNMO.DataModel;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.ActivityLog;
 using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.Views.Inventory;
@@ -157,6 +158,7 @@ internal static class HnmoRewardHelper
             }
 
             outcome = CoinGrantOutcome.Granted;
+            ActivityLogEmitter.EmitGrant(player, 0, amount, coinType, [], reason);
         }).ConfigureAwait(false);
 
         return outcome;
@@ -350,6 +352,7 @@ internal static class HnmoRewardHelper
                 ItemExpirySender.QueueItemExpiry(player, stored);
             }
 
+            ActivityLogEmitter.EmitGrant(player, zen, coins, coinType, ActivityLogEmitter.SnapshotMany(addedItems), coinReason);
             return RewardGrantOutcome.Granted;
         });
 

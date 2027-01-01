@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlayerActions.Trade;
 
 using System.Threading;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.ActivityLog;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.PlayerShopCurrencies;
 using HNMO.GameLogic.PlugIns;
@@ -218,9 +219,12 @@ public class TradeButtonAction : BaseTradeAction
             isKept = saved != TradeSaveResult.NotSaved;
             if (saved == TradeSaveResult.Saved)
             {
+                var sentToSecond = toSecond.ToList();
+                var sentToFirst = toFirst.ToList();
+                ActivityLogEmitter.EmitTrade(first, second, sentToSecond, sentToFirst, firstMoney, secondMoney);
                 first.ForgetOffer();
                 second.ForgetOffer();
-                given.AddRange(toSecond.Select(x => (first, second, x)).Concat(toFirst.Select(x => (second, first, x))));
+                given.AddRange(sentToSecond.Select(x => (first, second, x)).Concat(sentToFirst.Select(x => (second, first, x))));
                 return Outcome.Success;
             }
 

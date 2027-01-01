@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlayerActions.Items;
 
 using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.ActivityLog;
 using HNMO.GameLogic.PlayerActions.Craftings;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.Inventory;
@@ -92,6 +93,7 @@ public class ItemCraftAction
             return;
         }
 
+        var beforeMix = ActivityLogEmitter.SnapshotMany(window.Items);
         CraftingResult result;
         Item? item;
         try
@@ -109,6 +111,8 @@ public class ItemCraftAction
         {
             return;
         }
+
+        ActivityLogEmitter.EmitCraftingMix(player, mixTypeId, result, beforeMix, item);
 
         var content = window.Items.ToList();
         if (content.Exists(x => x != item))

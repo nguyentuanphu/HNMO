@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlayerActions.Items;
 
 using HNMO.DataModel;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.ActivityLog;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Inventory;
@@ -73,14 +74,21 @@ public class DropItemAction
         }
 
         var droppedOnePiece = false;
+        Item? droppedCopy = null;
         if (!args.Cancel)
         {
             droppedOnePiece = !dropFullStack && item.IsStackable() && item.Durability > 1;
-            args.Success = await DropAsync(player, item, map, target, droppedOnePiece ? 1 : null).ConfigureAwait(false);
+            droppedCopy = await DropAsync(player, item, map, target, droppedOnePiece ? 1 : null).ConfigureAwait(false);
+            args.Success = droppedCopy is not null;
         }
 
         if (args.Success)
         {
+            if (droppedCopy is not null)
+            {
+                ActivityLogEmitter.EmitFloorDrop(player, droppedCopy, droppedOnePiece);
+            }
+
             if (droppedOnePiece)
             {
                 player.Show<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(item, false));
@@ -92,7 +100,7 @@ public class DropItemAction
         ShowResult(args.Success);
     });
 
-    private static async ValueTask<bool> DropAsync(Player player, Item item, GameMap map, Point target, int? amount)
+    private static async ValueTask<Item?> DropAsync(Player player, Item item, GameMap map, Point target, int? amount)
     {
         var copy = new TemporaryItem();
         copy.AssignValues(item);
@@ -103,6 +111,6 @@ public class DropItemAction
 
         var context = player.GameContext;
         var drop = new DroppedItem(copy, target, map, context.Configuration.ItemDropDuration, null, context.Clock);
-        return await player.TryGiveAwayAsync(item, amount, () => map.TryAddDropAsync(drop)).ConfigureAwait(false);
+        return await player.TryGiveAwayAsync(item, amount, () => map.TryAddDropAsync(drop)).ConfigureAwait(false) ? copy : null;
     }
 }
