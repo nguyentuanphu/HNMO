@@ -86,7 +86,8 @@ public static partial class PlayerTexts
         var text = view.IsVietnamese
             ? local.ToString("HH:mm dd/MM/yyyy", CultureInfo.InvariantCulture)
             : local.ToString("dd/MM/yyyy, hh:mm tt", CultureInfo.InvariantCulture).ToLowerInvariant();
-        return $"{text} (Sydney)";
+        var id = TimeZoneInfo.TryConvertWindowsIdToIanaId(zone.Id, out var iana) ? iana : zone.Id;
+        return $"{text} ({(id == "Australia/Sydney" ? "Sydney" : id)})";
     }
 
     /// <summary>Gets the line of an item in a letter (client/web/src/accountGiftBox.ts, render).</summary>

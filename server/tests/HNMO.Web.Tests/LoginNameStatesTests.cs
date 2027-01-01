@@ -85,7 +85,7 @@ public sealed partial class LoginNameStatesTests
     /// <summary>References with an id of a character, an order or a bank inside, never a login name.</summary>
     private static readonly string[] ReferencesWithoutLoginNames =
     [
-        "bankTopUpPaid", "bankTopUpParked", "bankTopUpReceipts", "bankTopUpUnverified", "bankTopUps", "escrow", "itemMarket", "mountChain", "onboarding",
+        "s6Events", "bankTopUpPaid", "bankTopUpParked", "bankTopUpReceipts", "bankTopUpUnverified", "bankTopUps", "escrow", "itemMarket", "mountChain", "onboarding",
         "onboarding.owed", "playerStore.pendingSale", "topRaces", "topUpMilestones", "worldBosses", "worldBosses.owed",
     ];
 

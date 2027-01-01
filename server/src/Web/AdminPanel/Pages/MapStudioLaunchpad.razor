@@ -83,10 +83,12 @@
 
                 <div class="d-flex gap-2">
                     <button type="button" class="btn btn-outline-primary btn-sm" id="map-studio-sync-btn"
+                            title="@L("Sync map overrides from HNMO Hub now", "Đồng bộ gói bản đồ từ HNMO Hub ngay")"
                             disabled="@(!vm.HubEnabled)" @onclick="this.SyncNowAsync">
                         @L("Sync Now", "Đồng bộ ngay")
                     </button>
                     <button type="button" class="btn btn-outline-danger btn-sm" id="map-studio-restore-btn"
+                            title="@L("Restore 100% original maps and remove overrides", "Khôi phục bản đồ gốc 100% và gỡ gói ghi đè")"
                             @onclick="this.RestoreOriginal">
                         @L("Restore Original", "Khôi phục bản gốc")
                     </button>

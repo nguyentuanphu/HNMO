@@ -5,7 +5,7 @@ import { test, expect, type Page } from '@playwright/test';
 type Open = () => Promise<void>;
 type Win = Window & { __windows: Record<string, Open>; __closeAll(): void };
 
-const SIZES = [[667, 375], [844, 390], [1280, 720]] as const;
+const SIZES = [[360, 740], [390, 844], [667, 375], [740, 360], [844, 390], [1280, 720]] as const;
 const WINDOWS: [string, string][] = [['bag', 'my_inventory'], ['shop', 'npc_shop'], ['vault', 'storage'], ['trade', 'trade'], ['party', 'party_info'], ['guild', 'guild_info'],
   ['quest', 'my_quest_info'], ['skills', 'master_level'], ['pet', 'pet_info'], ['command', 'command_window'], ['move', 'move_command']];
 

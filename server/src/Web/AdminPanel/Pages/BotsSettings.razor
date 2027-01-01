@@ -4,6 +4,7 @@
 @using HNMO.DataModel
 @using HNMO.DataModel.Entities
 @using HNMO.GameLogic.Bots
+@using HNMO.Interfaces
 @using HNMO.Web.AdminPanel.Properties
 @using HNMO.Web.AdminPanel.Services
 @using HNMO.Web.Shared.Models
@@ -74,6 +75,11 @@ else
                     <label class="form-check-label" for="bots-rotation">@L("Fewer bots at night, most in the evening", "Ban đêm ít bot, buổi tối đông nhất")</label>
                 </div>
                 <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="bots-make-room" @bind="cfg.MakeRoomForPlayers" disabled="@(!cfg.PresenceRotation)" />
+                    <label class="form-check-label" for="bots-make-room">@L("One bot leaves for every real player online", "Mỗi người chơi thật online thì bớt một bot")</label>
+                    <div class="form-text">@L("Never fewer bots than at the quietest hour. A bot in a party with a player stays.", "Không ít hơn số bot lúc vắng nhất. Bot đang chung nhóm với người chơi thì ở lại.")</div>
+                </div>
+                <div class="form-check form-switch">
                     <input class="form-check-input" type="checkbox" id="bots-answers" @bind="cfg.AnswerPlayers" />
                     <label class="form-check-label" for="bots-answers">@L("Bots answer private messages, trades, duels and friend requests", "Bot trả lời tin nhắn riêng, lời mời giao dịch, thách đấu và kết bạn")</label>
                 </div>
@@ -128,6 +134,35 @@ else
                     <input id="bots-min-share" type="number" min="0" max="100" class="form-control form-control-sm" @bind="cfg.MinOnlineSharePercent" />
                     <div class="form-text">@L("100 keeps all bots online day and night.", "100 = mọi bot online cả ngày đêm.")</div>
                 </div>
+            </div>
+
+            @{
+                var advisor = this.EvaluateCapacity(cfg);
+                var totalRamMb = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024L * 1024L);
+                var advisorWarnings = IsVietnamese ? advisor.WarningsVi : advisor.WarningsEn;
+            }
+            <div class="alert @(advisor.IsWithinCapacityRule && advisorWarnings.Count == 0 ? "alert-secondary" : "alert-warning") mt-3 mb-0" id="bots-capacity-advisor" role="status">
+                <div class="fw-semibold mb-1">@L("How many bots this computer can carry", "Sức chịu tải bot của máy tính này")</div>
+                <div class="small">
+                    @string.Format(
+                        L("Estimated footprint for {0:N0} bots: ~{1:0.##} CPU cores and ~{2:N0} MB RAM (this computer: {3} CPU cores, {4:N0} MB RAM).",
+                          "Ước tính cho {0:N0} bot: ~{1:0.##} nhân CPU và ~{2:N0} MB RAM (máy này: {3} nhân CPU, {4:N0} MB RAM)."),
+                        advisor.EffectiveAllowedBots,
+                        advisor.EstimatedCpuCores,
+                        advisor.EstimatedRamMb,
+                        Environment.ProcessorCount,
+                        totalRamMb)
+                </div>
+                <div class="small text-muted mt-1">@(IsVietnamese ? advisor.GuidanceVi : advisor.GuidanceEn)</div>
+                @if (advisorWarnings.Count > 0)
+                {
+                    <ul class="small mb-0 mt-1 ps-3">
+                        @foreach (var warning in advisorWarnings)
+                        {
+                            <li>@warning</li>
+                        }
+                    </ul>
+                }
             </div>
     </CollapsibleSection>
 
@@ -281,7 +316,7 @@ else
 <BotTestLevelsPanel />
 
 <section class="card mb-3" id="bots-monitor">
-    <div class="card-header d-flex justify-content-between align-items-center">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
         <h2 class="h5 mb-0">@L("5. Bots online now", "5. Bot đang trực tuyến")</h2>
         <a href="logged-in" class="btn btn-sm btn-outline-secondary" id="bots-link-logged-in">@L("Open Online Accounts", "Mở Tài khoản online")</a>
     </div>

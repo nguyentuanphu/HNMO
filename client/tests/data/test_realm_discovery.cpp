@@ -1163,3 +1163,97 @@ TEST_CASE("F5 59 game connection sets active realm authoritatively across all 4 
     cs.Reset();
     CHECK_FALSE(cache.IsRealmFromGameConnection());
 }
+
+TEST_CASE("Direct login stays open when website is unreachable, still blocks bad/wrong/closed answers [data][season]")
+{
+    auto& cache = RealmSessionCache::Instance();
+
+    // 1. Timeout, Network, Tls, BadConfig on initial direct mode leave ConnectServer, GameServer, and reconnect open.
+    for (const RealmFailureKind kind : {RealmFailureKind::Timeout, RealmFailureKind::Network, RealmFailureKind::Tls})
+    {
+        CAPTURE(static_cast<int>(kind));
+        cache.ClearAll();
+        auto unreachable = [kind](const std::string&, long) -> HttpFetchResult {
+            return {false, 0, kind, ""};
+        };
+        RealmFailureKind outKind = RealmFailureKind::None;
+        CHECK_FALSE(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::SeasonSix, unreachable, 0, &outKind));
+        CHECK(outKind == kind);
+        CHECK(cache.CanDialConnectEndpoint(RealmKey::SeasonSix));
+        CHECK(cache.CanDialGameServer(0));
+        CHECK(cache.BeginServerConnectRequest(0));
+        int chosen = -1;
+        CHECK(cache.ConsumeValidPendingServerChoice(&chosen));
+        CHECK(chosen == 0);
+    }
+
+    // BadConfig (refused endpoint) also leaves direct login open before any discovery succeeds.
+    {
+        cache.ClearAll();
+        MetadataEndpoint bad{};
+        bad.ok = false;
+        RealmFailureKind outKind = RealmFailureKind::None;
+        auto unused = [](const std::string&, long) -> HttpFetchResult { return {false, 0, RealmFailureKind::Network, ""}; };
+        CHECK_FALSE(RefreshRealmMetadataWithFetcher(bad, RealmKey::SeasonSix, unused, 0, &outKind));
+        CHECK(outKind == RealmFailureKind::BadConfig);
+        CHECK(cache.CanDialConnectEndpoint(RealmKey::SeasonSix));
+        CHECK(cache.CanDialGameServer(0));
+    }
+
+    // 1b. Tunnel/proxy HTTP 502/503/504/52x mean the host's website is down: leave direct login & reconnect open.
+    for (const int status : {502, 503, 504, 520, 522, 526})
+    {
+        CAPTURE(status);
+        cache.ClearAll();
+        auto proxyDown = [status](const std::string&, long) -> HttpFetchResult {
+            return {false, status, RealmFailureKind::Http, ""};
+        };
+        CHECK_FALSE(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::SeasonSix, proxyDown));
+        CHECK(cache.CanDialConnectEndpoint(RealmKey::SeasonSix));
+        CHECK(cache.CanDialGameServer(0));
+    }
+
+    // 1c. HTTP 404 stays blocked as before.
+    {
+        cache.ClearAll();
+        auto notFound = [](const std::string&, long) -> HttpFetchResult {
+            return {false, 404, RealmFailureKind::Http, ""};
+        };
+        CHECK_FALSE(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::SeasonSix, notFound));
+        CHECK_FALSE(cache.CanDialConnectEndpoint(RealmKey::SeasonSix));
+        CHECK_FALSE(cache.CanDialGameServer(0));
+    }
+
+    // 2. When the website DOES answer with closed season, bad schema, or wrong realm, dialing stays blocked.
+    {
+        cache.ClearAll();
+        auto closedS6 = [](const std::string&, long) -> HttpFetchResult {
+            return {true, 200, RealmFailureKind::None, R"({"s6":false,"s9":true,"connect":{"s6":null,"s9":44506,"arena":null}})"};
+        };
+        CHECK_FALSE(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::SeasonSix, closedS6));
+        CHECK_FALSE(cache.CanDialConnectEndpoint(RealmKey::SeasonSix));
+        CHECK_FALSE(cache.CanDialGameServer(0));
+        CHECK_FALSE(cache.BeginServerConnectRequest(0));
+    }
+    {
+        cache.ClearAll();
+        auto badSchema = [](const std::string&, long) -> HttpFetchResult {
+            return {true, 200, RealmFailureKind::None, R"({"invalid":true})"};
+        };
+        CHECK_FALSE(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::SeasonSix, badSchema));
+        CHECK_FALSE(cache.CanDialConnectEndpoint(RealmKey::SeasonSix));
+    }
+
+    // 3. F5 59 announcing s9/classic/arena without discovery keeps direct connect & reconnect open for that realm.
+    for (const RealmKey realm : {RealmKey::SeasonNine, RealmKey::Classic, RealmKey::Arena})
+    {
+        cache.ClearAll();
+        cache.ApplyRealmFromGameConnection(realm);
+        CHECK(cache.CanDialConnectEndpoint(realm));
+        CHECK(cache.CanDialGameServer(0));
+        CHECK(cache.BeginServerConnectRequest(0));
+        CHECK(cache.ConsumeValidPendingServerChoice());
+    }
+
+    cache.ClearAll();
+}

@@ -522,8 +522,8 @@ public sealed class RawEditorsUiSafetyTests
             auth.SetRoles(isAdmin ? AdminRoles.Administrator : AdminRoles.Operator);
             auth.SetPolicies(isAdmin ? [AdminPolicies.Administrator, AdminPolicies.Operator] : [AdminPolicies.Operator]);
 
-            var acc = new HNMO.Persistence.BasicModel.Account { LoginName = "hero1" };
-            var ch = new HNMO.Persistence.BasicModel.Character { Name = "Knight1" };
+            var acc = new HNMO.Persistence.BasicModel.Account { Id = Guid.NewGuid(), LoginName = "hero1" };
+            var ch = new HNMO.Persistence.BasicModel.Character { Id = Guid.NewGuid(), Name = "Knight1" };
             acc.Characters.Add(ch);
             var accDs = new Mock<IDataSource<Account>>();
             accDs.Setup(s => s.GetOwnerAsync(acc.Id, It.IsAny<CancellationToken>())).ReturnsAsync(acc);

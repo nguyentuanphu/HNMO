@@ -322,6 +322,11 @@ public class CoinConcurrencyD5BatchATests
         Assert.That(database.Entry(account).Property(a => a.WCoinC).IsModified, Is.True);
 
         // Defense-in-depth: SyncTrackedAccountCoins must skip modified WCoinC while syncing clean properties.
+#if DEBUG
+        var debugFail = Assert.Catch(() => context.SyncTrackedAccountCoins(accountId, new CoinBalances(100, 20, 15)));
+        Assert.That(debugFail?.Message, Does.Contain("WCoinC"));
+        Assert.That(database.Entry(account).Property(a => a.WCoinC).CurrentValue, Is.EqualTo(50));
+#else
         context.SyncTrackedAccountCoins(accountId, new CoinBalances(100, 20, 15));
         var entry = database.Entry(account);
         Assert.That(entry.Property(a => a.WCoinC).CurrentValue, Is.EqualTo(50));
@@ -330,6 +335,7 @@ public class CoinConcurrencyD5BatchATests
         Assert.That(entry.Property(a => a.GoblinPoints).CurrentValue, Is.EqualTo(15));
         Assert.That(entry.Property(a => a.GoblinPoints).OriginalValue, Is.EqualTo(15));
         Assert.That(entry.Property(a => a.GoblinPoints).IsModified, Is.False);
+#endif
     }
 
     /// <summary>

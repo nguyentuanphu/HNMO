@@ -93,12 +93,14 @@ else
                     @if (canRollback)
                     {
                         <button type="button" class="btn btn-sm btn-warning" id="btn-rollback-snapshot"
+                                title="@L("Restore the server to this snapshot", "Khôi phục server về bản chụp này")"
                                 disabled="@this._busy"
                                 @onclick="() => this.RollbackSnapshotAsync(latestSnap.Id)">
                             @L("Roll back to snapshot", "Khôi phục về bản chụp trước sự cố")
                         </button>
                     }
                     <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-discard-snapshot"
+                            title="@L("Delete this temporary snapshot", "Xóa bản chụp tạm này")"
                             disabled="@this._busy"
                             @onclick="() => this.AskDiscardSnapshotAsync(latestSnap.Id, canRollback)">
                         @L("Discard snapshot", "Bỏ bản chụp này")
@@ -110,11 +112,12 @@ else
                 <div class="d-flex flex-wrap gap-2 align-items-center mt-2" id="discard-snapshot-confirm">
                     <span>@L("This deletes the copy of your game data from before the restore for good. Delete it?", "Thao tác này xóa hẳn bản dữ liệu game trước khi khôi phục. Xóa chứ?")</span>
                     <button type="button" class="btn btn-sm btn-danger" id="btn-discard-snapshot-yes"
+                            title="@L("Confirm deleting this snapshot", "Xác nhận xóa bản chụp này")"
                             disabled="@this._busy"
                             @onclick="() => this.DiscardSnapshotAsync(latestSnap.Id)">
                         @L("Delete it", "Xóa")
                     </button>
-                    <button type="button" class="btn btn-sm btn-secondary" id="btn-discard-snapshot-cancel" @onclick="() => this._discardSnapshotId = null">
+                    <button type="button" class="btn btn-sm btn-secondary" id="btn-discard-snapshot-cancel" title="@L("Cancel", "Huỷ")" @onclick="() => this._discardSnapshotId = null">
                         @L("Cancel", "Huỷ")
                     </button>
                 </div>
@@ -148,7 +151,7 @@ else
     <section class="card mb-3" id="server-control-realms">
         <div class="card-header d-flex justify-content-between align-items-center">
             <h2 class="h5 mb-0">@L("Seasons", "Các season")</h2>
-            <button type="button" class="btn btn-sm btn-outline-secondary" id="server-control-refresh" @onclick="() => this.RefreshAsync(true)">
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="server-control-refresh" title="@L("Reload season statuses and logs", "Tải lại trạng thái các season và nhật ký")" @onclick="() => this.RefreshAsync(true)">
                 @L("Refresh", "Làm mới")
             </button>
         </div>
@@ -294,6 +297,7 @@ else
                                     @if (this.IsHostComputer)
                                     {
                                         <button type="button" class="btn btn-sm btn-outline-primary" id="realm-show-@realm.Season"
+                                                title="@L("Show this season on the website and launcher again", "Hiện lại season này trên website và launcher")"
                                                 disabled="@(this._busy || !this._status.LauncherEnabled)"
                                                 @onclick="() => this.ShowRealmAgainAsync(realm.Season)">
                                             @L("Show again", "Hiện lại")
@@ -335,18 +339,19 @@ else
             @{ var allRealmsBlockedByHub = this.AreAllEnabledRealmsBlockedByHub(); }
             <div class="d-flex flex-wrap gap-2">
                 <button type="button" class="btn btn-sm btn-success" id="services-start-all"
-                        title="@(allRealmsBlockedByHub ? L("All enabled seasons are currently turned off by HNMO.", "Tất cả các season đang bật hiện đã bị HNMO tắt.") : null)"
+                        title="@(allRealmsBlockedByHub ? L("All enabled seasons are currently turned off by HNMO.", "Tất cả các season đang bật hiện đã bị HNMO tắt.") : L("Start all enabled services", "Bật tất cả dịch vụ đang bật"))"
                         disabled="@(this._busy || !this._status.LauncherEnabled || this._status.IsLaunching || allRealmsBlockedByHub)"
                         @onclick='() => this.PostActionAsync("/api/control/start", L("Starting services…", "Đang khởi động dịch vụ…"))'>
                     @L("Start all", "Bật tất cả")
                 </button>
                 <button type="button" class="btn btn-sm btn-warning" id="services-restart-all"
-                        title="@(allRealmsBlockedByHub ? L("All enabled seasons are currently turned off by HNMO.", "Tất cả các season đang bật hiện đã bị HNMO tắt.") : null)"
+                        title="@(allRealmsBlockedByHub ? L("All enabled seasons are currently turned off by HNMO.", "Tất cả các season đang bật hiện đã bị HNMO tắt.") : L("Restart all enabled services", "Khởi động lại tất cả dịch vụ đang bật"))"
                         disabled="@(this._busy || !this._status.LauncherEnabled || this._status.IsLaunching || allRealmsBlockedByHub)"
                         @onclick='() => this.PostActionAsync("/api/control/restart", L("Restarting services…", "Đang khởi động lại dịch vụ…"))'>
                     @L("Restart all", "Khởi động lại tất cả")
                 </button>
                 <button type="button" class="btn btn-sm btn-outline-danger" id="services-stop-all"
+                        title="@L("Stop all running game servers", "Dừng tất cả server game đang chạy")"
                         disabled="@(this._busy || !this._status.LauncherEnabled)"
                         @onclick='() => this.PostActionAsync("/api/control/stop", L("Stopping game servers…", "Đang tắt server game…"))'>
                     @L("Stop game servers", "Tắt server game")
@@ -359,6 +364,7 @@ else
         <div class="card-header d-flex justify-content-between align-items-center">
             <h2 class="h5 mb-0">@L("Backup & Restore", "Sao lưu & Khôi phục")</h2>
             <button type="button" class="btn btn-sm btn-primary" id="server-control-backup-now"
+                    title="@L("Create a new backup of all databases now", "Tạo bản sao lưu mới cho toàn bộ cơ sở dữ liệu ngay")"
                     disabled="@this._busy"
                     @onclick="this.CreateBackupAsync">
                 @L("Back up now", "Sao lưu ngay")
@@ -378,10 +384,10 @@ else
             {
                 <div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center" id="server-control-restore-confirm">
                     <span>@L($"Restore '{this._confirmRestoreFile}'? Current save data will be replaced.", $"Khôi phục '{this._confirmRestoreFile}'? Dữ liệu hiện tại sẽ bị thay thế.")</span>
-                    <button type="button" class="btn btn-sm btn-danger" id="server-control-restore-yes" @onclick="this.ConfirmRestoreAsync">
+                    <button type="button" class="btn btn-sm btn-danger" id="server-control-restore-yes" title="@L("Confirm restoring from this backup", "Xác nhận khôi phục từ bản sao lưu này")" @onclick="this.ConfirmRestoreAsync">
                         @L("Yes, restore", "Có, khôi phục")
                     </button>
-                    <button type="button" class="btn btn-sm btn-secondary" id="server-control-restore-cancel" @onclick="() => this._confirmRestoreFile = null">
+                    <button type="button" class="btn btn-sm btn-secondary" id="server-control-restore-cancel" title="@L("Cancel", "Huỷ")" @onclick="() => this._confirmRestoreFile = null">
                         @L("Cancel", "Huỷ")
                     </button>
                 </div>
@@ -390,10 +396,10 @@ else
             {
                 <div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center" id="server-control-restore-legacy">
                     <span>@L("This is an older backup, not checksum-verified. Restore it anyway?", "Đây là bản sao lưu cũ, chưa được xác minh mã kiểm tra. Vẫn khôi phục?")</span>
-                    <button type="button" class="btn btn-sm btn-danger" id="server-control-restore-legacy-yes" @onclick="this.RestoreLegacyAsync">
+                    <button type="button" class="btn btn-sm btn-danger" id="server-control-restore-legacy-yes" title="@L("Confirm restoring this legacy backup", "Xác nhận khôi phục bản sao lưu cũ này")" @onclick="this.RestoreLegacyAsync">
                         @L("Restore older backup", "Khôi phục bản cũ")
                     </button>
-                    <button type="button" class="btn btn-sm btn-secondary" id="server-control-restore-legacy-cancel" @onclick="() => this._restoreLegacyFile = null">
+                    <button type="button" class="btn btn-sm btn-secondary" id="server-control-restore-legacy-cancel" title="@L("Cancel", "Huỷ")" @onclick="() => this._restoreLegacyFile = null">
                         @L("Cancel", "Huỷ")
                     </button>
                 </div>
@@ -402,10 +408,10 @@ else
             {
                 <div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center" id="server-control-restore-anyway">
                     <span>@L("Restore it anyway? The seasons it lacks keep today's data.", "Vẫn khôi phục? Các season thiếu trong bản sao lưu giữ dữ liệu hiện tại.")</span>
-                    <button type="button" class="btn btn-sm btn-danger" id="server-control-restore-anyway-yes" @onclick="this.RestoreAnywayAsync">
+                    <button type="button" class="btn btn-sm btn-danger" id="server-control-restore-anyway-yes" title="@L("Force restore from this backup anyway", "Vẫn tiếp tục khôi phục từ bản sao lưu này")" @onclick="this.RestoreAnywayAsync">
                         @L("Restore anyway", "Vẫn khôi phục")
                     </button>
-                    <button type="button" class="btn btn-sm btn-secondary" id="server-control-restore-anyway-cancel" @onclick="() => this._restoreAnywayFile = null">
+                    <button type="button" class="btn btn-sm btn-secondary" id="server-control-restore-anyway-cancel" title="@L("Cancel", "Huỷ")" @onclick="() => this._restoreAnywayFile = null">
                         @L("Cancel", "Huỷ")
                     </button>
                 </div>
@@ -441,6 +447,7 @@ else
                                     </td>
                                     <td class="text-end">
                                         <button type="button" class="btn btn-sm btn-outline-danger"
+                                                title="@L("Restore the database from this backup", "Khôi phục cơ sở dữ liệu từ bản sao lưu này")"
                                                 disabled="@this._busy"
                                                 @onclick="() => this._confirmRestoreFile = backup.FileName">
                                             @L("Restore", "Khôi phục")
@@ -550,7 +557,7 @@ else
     <section class="card mb-3" id="server-control-ports">
         <div class="card-header d-flex justify-content-between align-items-center">
             <h2 class="h5 mb-0">@L("Ports", "Cổng mạng")</h2>
-            <button type="button" class="btn btn-sm btn-outline-secondary" id="server-control-ports-check" @onclick="this.LoadPortsAsync">
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="server-control-ports-check" title="@L("Check open network ports for all seasons", "Kiểm tra cổng mạng đang mở cho các season")" @onclick="this.LoadPortsAsync">
                 @L("Check ports", "Kiểm tra cổng")
             </button>
         </div>

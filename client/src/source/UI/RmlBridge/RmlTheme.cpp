@@ -162,11 +162,27 @@ namespace UI::RmlBridge
     std::string ResolveSavedPlayerThemeName()
     {
         std::string restored = ResolvePlayerThemeName(NarrowAscii(GameConfig::GetInstance().GetRmlTheme()));
-        if (restored.empty() || restored == "s9")
+        if (restored.empty() || restored == "s9" || restored == "classic")
         {
             return "legacy";
         }
         return restored;
+    }
+
+    std::string ResolveThemeForRealm(GameLogic::SeasonNine::RealmKey realm)
+    {
+        using GameLogic::SeasonNine::RealmKey;
+        switch (realm)
+        {
+        case RealmKey::SeasonNine:
+            return "s9";
+        case RealmKey::Classic:
+            return ThemeExists("classic") ? std::string("classic") : ResolveSavedPlayerThemeName();
+        case RealmKey::SeasonSix:
+        case RealmKey::Arena:
+        default:
+            return ResolveSavedPlayerThemeName();
+        }
     }
 
     bool ThemeUsesNativeTextSize()

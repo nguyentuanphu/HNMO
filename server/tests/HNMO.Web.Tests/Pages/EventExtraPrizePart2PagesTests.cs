@@ -290,8 +290,11 @@ public sealed class EventExtraPrizePart2PagesTests
     [Test]
     public void S6Events_RendersSavesAndHidesInArenaAsync()
     {
+        EventScheduleBook.IsArenaForTests.Value = null;
+        EventScheduleBook.IsClassicForTests.Value = null;
         using var page = new EasyPageHarness<IPeriodicTaskPlugIn, S6EventsPlugIn, S6EventsConfiguration>(
-            file => new S6EventsConfiguration { FileName = file });
+            file => new S6EventsConfiguration { FileName = file, Enabled = true });
+        page.PlugIn.IsActive = true;
         page.AddMap(30, "Valley of Loren", new byte[3 + (256 * 256)]);
 
         var cut = page.Render<S6Events>("#s6-lms");
@@ -321,6 +324,64 @@ public sealed class EventExtraPrizePart2PagesTests
         EventScheduleBook.IsArenaForTests.Value = true;
         var arenaCut = page.Render<S6Events>("#s6-lms");
         Assert.That(arenaCut.FindAll(".extra-prize"), Is.Empty);
+    }
+
+    /// <summary>Verifies S6Events mounts Cherry Blossom and Lucky Coin ExtraPrize controls, saves cleanly, and hides both cards in Classic and Arena.</summary>
+    [Test]
+    public void S6Events_BlossomAndLuckyCoin_RendersSavesAndHidesInClassicAndArena()
+    {
+        EventScheduleBook.IsArenaForTests.Value = null;
+        EventScheduleBook.IsClassicForTests.Value = null;
+        using var page = new EasyPageHarness<IPeriodicTaskPlugIn, S6EventsPlugIn, S6EventsConfiguration>(
+            file => new S6EventsConfiguration { FileName = file, Enabled = true });
+        page.PlugIn.IsActive = true;
+
+        var cut = page.Render<S6Events>("#s6-lms");
+        cut.Find("#s6-blossom").TriggerEvent("ontoggle", EventArgs.Empty);
+        cut.Find("#s6-luckycoin").TriggerEvent("ontoggle", EventArgs.Empty);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("#s6-blossom-extra-prize"), Has.Count.EqualTo(1));
+            Assert.That(cut.FindAll("#s6-luckycoin-extra-prize"), Has.Count.EqualTo(1));
+        });
+
+        cut.Find("#s6-blossom-extra-prize-enabled").Change(true);
+        cut.Find("#s6-blossom-extra-prize-zen").Change("35000");
+        cut.Find("#s6-luckycoin-extra-prize-enabled").Change(true);
+        cut.Find("#s6-luckycoin-extra-prize-zen").Change("45000");
+
+        cut.Find("button.btn-primary").Click();
+        var saved = PlugInSettings.Parse<S6EventsConfiguration>(page.PlugIn.CustomConfiguration)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That((saved.CherryBlossomExtraPrize.Enabled, saved.CherryBlossomExtraPrize.Zen), Is.EqualTo((true, 35_000)));
+            Assert.That((saved.LuckyCoinExtraPrize.Enabled, saved.LuckyCoinExtraPrize.Zen), Is.EqualTo((true, 45_000)));
+        });
+
+        EventScheduleBook.IsArenaForTests.Value = true;
+        var arenaCut = page.Render<S6Events>("#s6-lms");
+        Assert.Multiple(() =>
+        {
+            Assert.That(arenaCut.FindAll("#s6-blossom"), Is.Empty);
+            Assert.That(arenaCut.FindAll("#s6-luckycoin"), Is.Empty);
+        });
+        EventScheduleBook.IsArenaForTests.Value = null;
+
+        EventScheduleBook.IsClassicForTests.Value = true;
+        try
+        {
+            var classicCut = page.Render<S6Events>("#s6-lms");
+            Assert.Multiple(() =>
+            {
+                Assert.That(classicCut.FindAll("#s6-blossom"), Is.Empty);
+                Assert.That(classicCut.FindAll("#s6-luckycoin"), Is.Empty);
+            });
+        }
+        finally
+        {
+            EventScheduleBook.IsClassicForTests.Value = null;
+        }
     }
 
     /// <summary>Verifies S9Events mounts ExtraPrize boxes on all 5 events, Uruk Silvester, and all 9 invasions.</summary>

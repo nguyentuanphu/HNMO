@@ -259,7 +259,7 @@ public sealed class ArenaGuildWar
     public object StateOf(Player player)
     {
         var now = DateTime.UtcNow;
-        var champion = this.Champion(now);
+        var champion = this.Champion(now, player.GameContext.ServerTimeZone);
         lock (this._gate)
         {
             var match = this._match;
@@ -293,12 +293,13 @@ public sealed class ArenaGuildWar
         }
     }
 
-    /// <summary>The week's guild war champion (most wins this Sydney week), if any guild won.</summary>
+    /// <summary>The week's guild war champion (most wins this week in <paramref name="timeZone"/>), if any guild won.</summary>
     /// <param name="nowUtc">The moment.</param>
+    /// <param name="timeZone">Optional host time zone; defaults to <see cref="ArenaRanking.SydneyTime"/>.</param>
     /// <returns>The guild's name.</returns>
-    public string? Champion(DateTime nowUtc)
+    public string? Champion(DateTime nowUtc, TimeZoneInfo? timeZone = null)
     {
-        var week = ArenaRanking.WeekKey(nowUtc);
+        var week = ArenaRanking.WeekKey(nowUtc, timeZone);
         return this._store.Read(d => d.Guilds.Values.Where(g => g.Week == week && g.WeekWins > 0)
             .OrderByDescending(g => g.WeekWins).ThenBy(g => g.WeekLosses).ThenBy(g => g.Name, StringComparer.Ordinal).FirstOrDefault()?.Name);
     }
@@ -320,7 +321,7 @@ public sealed class ArenaGuildWar
         try
         {
             var now = DateTime.UtcNow;
-            this.PayChampion(now, logger);
+            this.PayChampion(now, logger, gameContext.ServerTimeZone);
             (string En, string Vi)? broadcast = null;
             Dictionary<Guid, Signup>? starting = null;
             Match? finish = null;
@@ -435,7 +436,7 @@ public sealed class ArenaGuildWar
 
             if (finish is not null)
             {
-                await this.FinishAsync(finish, now, logger).ConfigureAwait(false);
+                await this.FinishAsync(finish, now, logger, gameContext.ServerTimeZone).ConfigureAwait(false);
             }
 
             if (close is not null)
@@ -450,14 +451,15 @@ public sealed class ArenaGuildWar
     }
 
     /// <summary>
-    /// Once a Sydney week is over, its guild war champion (most wins) gets the champion's guild experience, once.
+    /// Once a week (in <paramref name="timeZone"/>, defaulting to Sydney) is over, its guild war champion (most wins) gets the champion's guild experience, once.
     /// </summary>
     /// <param name="nowUtc">The moment.</param>
     /// <param name="logger">The logger.</param>
-    internal void PayChampion(DateTime nowUtc, ILogger logger)
+    /// <param name="timeZone">Optional host time zone; defaults to <see cref="ArenaRanking.SydneyTime"/>.</param>
+    internal void PayChampion(DateTime nowUtc, ILogger logger, TimeZoneInfo? timeZone = null)
     {
-        var lastWeek = ArenaRanking.WeekKey(nowUtc.AddDays(-7));
-        var thisWeek = ArenaRanking.WeekKey(nowUtc);
+        var lastWeek = ArenaRanking.PreviousWeekKey(nowUtc, timeZone);
+        var thisWeek = ArenaRanking.WeekKey(nowUtc, timeZone);
         var champion = this._store.Mutate(d =>
         {
             if (d.ChampionPaidWeek == lastWeek || d.ChampionPaidWeek == thisWeek)
@@ -677,10 +679,10 @@ public sealed class ArenaGuildWar
         }
     }
 
-    private async ValueTask FinishAsync(Match match, DateTime nowUtc, ILogger logger)
+    private async ValueTask FinishAsync(Match match, DateTime nowUtc, ILogger logger, TimeZoneInfo? timeZone = null)
     {
         var cfg = this._configuration;
-        var week = ArenaRanking.WeekKey(nowUtc);
+        var week = ArenaRanking.WeekKey(nowUtc, timeZone);
         this._store.Mutate(d =>
         {
             foreach (var (name, result) in new[] { (match.GuildA, match.Winner), (match.GuildB, -match.Winner) })
@@ -739,7 +741,7 @@ public sealed class ArenaGuildWar
             }
         }
 
-        var day = ArenaRanking.SydneyDay(nowUtc);
+        var day = ArenaRanking.DayKey(nowUtc, timeZone);
         List<(Player Player, int Side)> fighters;
         lock (this._gate)
         {

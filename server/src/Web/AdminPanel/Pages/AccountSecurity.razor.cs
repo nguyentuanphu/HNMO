@@ -35,6 +35,8 @@ public partial class AccountSecurity : IAsyncDisposable
     private bool _isLoading = true;
     private bool _isTwoFactorRequired;
     private int _remainingRecoveryCodes;
+    private bool _hasSessionPasswordProof;
+    private DateTimeOffset? _sessionPasswordVerifiedAtUtc;
     private IJSObjectReference? _authModule;
 
     /// <summary>Gets or sets the post-OAuth Google status query parameter.</summary>
@@ -84,6 +86,9 @@ public partial class AccountSecurity : IAsyncDisposable
     [Inject]
     private NavigationManager NavigationManager { get; set; } = null!;
 
+    [CascadingParameter]
+    private Task<Microsoft.AspNetCore.Components.Authorization.AuthenticationState>? AuthenticationStateTask { get; set; }
+
     [Inject]
     private IServiceProvider ServiceProvider { get; set; } = null!;
 
@@ -116,6 +121,10 @@ public partial class AccountSecurity : IAsyncDisposable
     protected override async Task OnInitializedAsync()
     {
         await base.OnInitializedAsync().ConfigureAwait(true);
+        var currentUser = this.AuthenticationStateTask is { } authTask
+            ? (await authTask.ConfigureAwait(true)).User
+            : this.ServiceProvider.GetService<Microsoft.AspNetCore.Http.IHttpContextAccessor>()?.HttpContext?.User;
+        this._hasSessionPasswordProof = AdminLoginService.HasRecentPasswordProof(currentUser);
         this._isTwoFactorRequired = this.AuthOptions.Value.RequireTwoFactor;
         if (string.Equals(this.GoogleStatusQuery, "linked", StringComparison.OrdinalIgnoreCase))
         {
@@ -189,6 +198,10 @@ public partial class AccountSecurity : IAsyncDisposable
         }
     }
 
+    private bool HasRecentPasswordProof
+        => this._hasSessionPasswordProof
+        || (this._sessionPasswordVerifiedAtUtc is { } verifiedAt && (DateTimeOffset.UtcNow - verifiedAt) <= TimeSpan.FromMinutes(10));
+
     private async Task BeginGoogleLinkAsync()
     {
         if (this._user is not { } user)
@@ -201,10 +214,25 @@ public partial class AccountSecurity : IAsyncDisposable
         this._googleStatusMessage = null;
         try
         {
-            if (!await this.LoginService.VerifyUserSecretAsync(user, this._googleReauthSecret).ConfigureAwait(true))
+            if (!this.HasRecentPasswordProof)
             {
-                this._googleErrorMessage = Resources.AdminUsersReauthRequired;
-                return;
+                if (string.IsNullOrWhiteSpace(this._googleReauthSecret))
+                {
+                    this._googleErrorMessage = L(
+                        "Type the password you sign in to this panel with.",
+                        "Hãy nhập mật khẩu bạn dùng để đăng nhập vào trang quản trị này.");
+                    return;
+                }
+
+                if (!await this.LoginService.VerifyUserSecretAsync(user, this._googleReauthSecret).ConfigureAwait(true))
+                {
+                    this._googleErrorMessage = L(
+                        "Incorrect password. Type the password you sign in to this panel with.",
+                        "Mật khẩu không đúng. Hãy nhập mật khẩu bạn dùng để đăng nhập vào trang quản trị này.");
+                    return;
+                }
+
+                this._sessionPasswordVerifiedAtUtc = DateTimeOffset.UtcNow;
             }
 
             var challenge = this.GoogleAuth?.TryCreateLinkChallenge(user.Id);
@@ -250,10 +278,21 @@ public partial class AccountSecurity : IAsyncDisposable
                 return;
             }
 
+            if (string.IsNullOrWhiteSpace(this._googleReauthSecret))
+            {
+                this._confirmUnlinkGoogle = false;
+                this._googleErrorMessage = L(
+                    "Type the password you sign in to this panel with.",
+                    "Hãy nhập mật khẩu bạn dùng để đăng nhập vào trang quản trị này.");
+                return;
+            }
+
             if (!await this.LoginService.VerifyUserSecretAsync(user, this._googleReauthSecret).ConfigureAwait(true))
             {
                 this._confirmUnlinkGoogle = false;
-                this._googleErrorMessage = Resources.AdminUsersReauthRequired;
+                this._googleErrorMessage = L(
+                    "Incorrect password. Type the password you sign in to this panel with.",
+                    "Mật khẩu không đúng. Hãy nhập mật khẩu bạn dùng để đăng nhập vào trang quản trị này.");
                 return;
             }
 

@@ -100,7 +100,7 @@ else if (this._draft is { } draft && this._context is { } context)
                     </span>
                 }
             </div>
-            <button type="button" class="btn btn-sm btn-warning" id="merchant-auto-place-btn" disabled="@this._busy" @onclick="() => this.AutoPlaceDraft(draft)">
+            <button type="button" class="btn btn-sm btn-warning" id="merchant-auto-place-btn" title="@L("Automatically arrange items to fit inside the 8x15 shop grid", "Tự động sắp xếp vật phẩm vừa khung cửa hàng 8x15")" disabled="@this._busy" @onclick="() => this.AutoPlaceDraft(draft)">
                 @L("Auto-place items (8x15)", "Tự động xếp ô (8x15)")
             </button>
         </div>

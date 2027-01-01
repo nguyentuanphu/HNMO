@@ -1,4 +1,4 @@
-// Web coverage tests for HNMspare#15 items 156-165.
+// Web coverage tests for the coverage list items 156-165.
 // Run: node --test client/web/tests/web-coverage-156-165.test.mjs (after npm run build in client/web).
 import test from 'node:test';
 import assert from 'node:assert/strict';

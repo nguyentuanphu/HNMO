@@ -75,6 +75,16 @@ public interface IPlayerContext : IContext
     ValueTask<bool> CharacterNameExistsAsync(string characterName, Guid? excludeCharacterId = null, CancellationToken cancellationToken = default) => ValueTask.FromResult(false);
 
     /// <summary>
+    /// Returns the character slots currently persisted in the database for <paramref name="accountId"/>,
+    /// excluding <paramref name="excludeCharacterId"/> when specified.
+    /// </summary>
+    /// <param name="accountId">The owning account identifier.</param>
+    /// <param name="excludeCharacterId">An optional character ID to exclude (for edits).</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The persisted <c>CharacterSlot</c> values for that account.</returns>
+    ValueTask<IReadOnlyList<byte>> GetUsedCharacterSlotsAsync(Guid accountId, Guid? excludeCharacterId = null, CancellationToken cancellationToken = default) => ValueTask.FromResult<IReadOnlyList<byte>>([]);
+
+    /// <summary>
     /// Returns the distinct <see cref="Account"/> IDs that own at least one item whose <see cref="Item.Serial"/>
     /// is in <paramref name="serials"/> (in their vault or any character's inventory), without loading full account graphs.
     /// </summary>

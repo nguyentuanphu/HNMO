@@ -34,7 +34,17 @@ else
             }
 
             <TextField @bind-Value="this.Character.Name" />
-            <LookupField TObject="CharacterClass" @bind-Value="this.Character.CharacterClass" />
+            @if (this._characterInitialized)
+            {
+                <div class="mb-3">
+                    <label class="form-label">@(HNMO.DataModel.ModelResourceProvider.GetTypeCaption<CharacterClass>())</label>
+                    <input type="text" class="form-control" value="@(this.Character.CharacterClass?.Name.ToString() ?? string.Empty)" disabled />
+                </div>
+            }
+            else
+            {
+                <LookupField TObject="CharacterClass" @bind-Value="this.Character.CharacterClass" />
+            }
             <div class="form-check mb-3">
                 <input type="checkbox" class="form-check-input" id="allow-reserved-character-name" @bind="this._allowReservedName" />
                 <label class="form-check-label" for="allow-reserved-character-name">@Resources.AccountCreationParameters_AllowReservedName_Name</label>
@@ -58,6 +68,8 @@ else
     private byte? _freeSlot;
 
     private bool _allowReservedName;
+
+    private bool _characterInitialized;
 
     /// <summary>
     /// Gets or sets the character which is being created.
@@ -159,10 +171,54 @@ else
             return;
         }
 
-        this.Character.CharacterSlot = freeSlot;
-        this.PersistenceContext.InitializeNewCharacter(this.Character, validCharacterClass);
-        this.InvokeCharacterCreatedPlugIns(this._gameConfiguration);
-        await this.OnValidSubmit.InvokeAsync().ConfigureAwait(true);
+        using var slotLease = await CharacterInitialization.AcquireAccountSlotLockAsync(this.Account.GetId()).ConfigureAwait(true);
+        var persistedSlots = this.PersistenceContext is IPlayerContext slotPlayerContext
+            ? await slotPlayerContext.GetUsedCharacterSlotsAsync(this.Account.GetId(), this.Character.GetId()).ConfigureAwait(true)
+            : [];
+        var usedSlots = this.Account.Characters
+            .Where(c => !ReferenceEquals(c, this.Character))
+            .Select(c => c.CharacterSlot)
+            .Concat(persistedSlots)
+            .ToList();
+        var freshFreeSlot = CharacterInitialization.GetFreeCharacterSlot(usedSlots, this._gameConfiguration);
+        if (freshFreeSlot is null || persistedSlots.Count >= this._gameConfiguration.MaximumCharactersPerAccount)
+        {
+            this._freeSlot = null;
+            this._validationMessages.Add(nameField, string.Format(Resources.NoFreeCharacterSlot, this._gameConfiguration.MaximumCharactersPerAccount));
+            this._editContext.NotifyValidationStateChanged();
+            return;
+        }
+
+        this._freeSlot = freshFreeSlot;
+        this.Character.CharacterSlot = freshFreeSlot.Value;
+        if (!this._characterInitialized)
+        {
+            this.PersistenceContext.InitializeNewCharacter(this.Character, validCharacterClass);
+            this.InvokeCharacterCreatedPlugIns(this._gameConfiguration);
+            this._characterInitialized = true;
+        }
+        try
+        {
+            await this.OnValidSubmit.InvokeAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex) when (IsCharacterSlotUniqueViolation(ex))
+        {
+            this._validationMessages.Add(nameField, string.Format(Resources.NoFreeCharacterSlot, this._gameConfiguration.MaximumCharactersPerAccount));
+            this._editContext.NotifyValidationStateChanged();
+        }
+    }
+
+    private static bool IsCharacterSlotUniqueViolation(Exception ex)
+    {
+        for (var current = ex; current is not null; current = current.InnerException)
+        {
+            if (current.Message.Contains("ux_character_account_slot", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

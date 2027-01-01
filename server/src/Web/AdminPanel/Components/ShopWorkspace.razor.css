@@ -9,3 +9,7 @@
 .shop-details ::deep .lookup-field { max-width: 100%; }
 fieldset[disabled] ::deep .mu-item-selector { pointer-events: none; }
 @media (max-width: 1100px) { .shop-panes { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 575.98px) {
+    .shop-catalogue,
+    .shop-details { min-width: 0; max-width: 100%; }
+}

@@ -292,14 +292,17 @@ else
 fi
 
 # 2. Compare what is already stored for this version with this build, before anything is written.
-declare -A state
+state_file="$work/state.tsv"
+: > "$state_file"
+set_state() { printf '%s\t%s\n' "$1" "$2" >> "$state_file"; }
+get_state() { awk -F '\t' -v k="$1" '$1==k{v=$2} END{printf "%s", v}' "$state_file"; }
 conflicts=()
 for name in ${archives[@]+"${archives[@]}"}; do
   file="$downloads/$name"; key="releases/$version/$name"
   size="$(stat -c %s "$file")"; sha="$(sha256sum "$file" | cut -d' ' -f1)"
   rc=0; head_object "$key" || rc=$?
   case "$rc" in
-    1) state[$name]=write ;;
+    1) set_state "$name" write ;;
     2) fail "The storage did not answer for $key (not treated as missing)." ;;
     0)
       remote_size="$(printf '%s' "$HEAD_JSON" | jget ContentLength)"
@@ -307,31 +310,31 @@ for name in ${archives[@]+"${archives[@]}"}; do
       remote_etag="$(printf '%s' "$HEAD_JSON" | jget ETag | tr -d '"')"
       if [ "$remote_size" != "$size" ]; then conflicts+=("$name (size $remote_size, this build $size)")
       elif [ -n "$remote_sha" ]; then
-        if [ "$remote_sha" = "$sha" ]; then state[$name]=same; else conflicts+=("$name (SHA-256 differs)"); fi
+        if [ "$remote_sha" = "$sha" ]; then set_state "$name" same; else conflicts+=("$name (SHA-256 differs)"); fi
       elif [[ "$remote_etag" =~ ^[0-9a-f]{32}$ ]]; then
-        if [ "$remote_etag" = "$(md5sum "$file" | cut -d' ' -f1)" ]; then state[$name]=same; else conflicts+=("$name (MD5 differs)"); fi
+        if [ "$remote_etag" = "$(md5sum "$file" | cut -d' ' -f1)" ]; then set_state "$name" same; else conflicts+=("$name (MD5 differs)"); fi
       else
-        echo "::notice::$key has no SHA-256 on record and a multipart ETag: compared by size only."; state[$name]=same
+        echo "::notice::$key has no SHA-256 on record and a multipart ETag: compared by size only."; set_state "$name" same
       fi ;;
   esac
 done
 if [ "$macos_only" != 1 ]; then
   rc=0; head_object "releases/$version/manifest.json" || rc=$?
   case "$rc" in
-    1) state[manifest.json]=write ;;
+    1) set_state manifest.json write ;;
     2) fail "The storage did not answer for releases/$version/manifest.json (not treated as missing)." ;;
     0)
       r2 s3 cp "s3://$bucket/releases/$version/manifest.json" "$work/remote-manifest.json" --only-show-errors || fail "Could not read the stored manifest."
-      if cmp -s "$work/remote-manifest.json" "$folder/manifest.json"; then state[manifest.json]=same; else conflicts+=("manifest.json (differs)"); fi ;;
+      if cmp -s "$work/remote-manifest.json" "$folder/manifest.json"; then set_state manifest.json same; else conflicts+=("manifest.json (differs)"); fi ;;
   esac
   if [ "$signed" = 1 ]; then
     rc=0; head_object "releases/$version/manifest.json.sig" || rc=$?
     case "$rc" in
-      1) state[manifest.json.sig]=write ;;
+      1) set_state manifest.json.sig write ;;
       2) fail "The storage did not answer for releases/$version/manifest.json.sig (not treated as missing)." ;;
       0)
         r2 s3 cp "s3://$bucket/releases/$version/manifest.json.sig" "$work/remote-manifest.json.sig" --only-show-errors || fail "Could not read the stored signature."
-        if cmp -s "$work/remote-manifest.json.sig" "$folder/manifest.json.sig"; then state[manifest.json.sig]=same; else conflicts+=("manifest.json.sig (differs)"); fi ;;
+        if cmp -s "$work/remote-manifest.json.sig" "$folder/manifest.json.sig"; then set_state manifest.json.sig same; else conflicts+=("manifest.json.sig (differs)"); fi ;;
     esac
   fi
 fi
@@ -347,11 +350,11 @@ for entry in ${per_os_objects[@]+"${per_os_objects[@]}"}; do
   name="${entry%%$'\t'*}"; file="${entry#*$'\t'}"
   rc=0; head_object "releases/$version/$name" || rc=$?
   case "$rc" in
-    1) state[$name]=write ;;
+    1) set_state "$name" write ;;
     2) fail "The storage did not answer for releases/$version/$name (not treated as missing)." ;;
     0)
       r2 s3 cp "s3://$bucket/releases/$version/$name" "$work/remote-$name" --only-show-errors || fail "Could not read the stored $name."
-      if cmp -s "$work/remote-$name" "$file"; then state[$name]=same; else conflicts+=("$name (differs)"); fi ;;
+      if cmp -s "$work/remote-$name" "$file"; then set_state "$name" same; else conflicts+=("$name (differs)"); fi ;;
   esac
 done
 if [ "${#conflicts[@]}" -gt 0 ]; then
@@ -361,7 +364,7 @@ fi
 
 # 3. Archives, then the files, then (last) the manifest.
 for name in ${archives[@]+"${archives[@]}"}; do
-  if [ "${state[$name]}" = write ]; then
+  if [ "$(get_state "$name")" = write ]; then
     sha="$(sha256sum "$downloads/$name" | cut -d' ' -f1)"
     r2 s3 cp "$downloads/$name" "s3://$bucket/releases/$version/$name" --metadata "sha256=$sha" --only-show-errors || fail "Upload of $name failed."
     echo "Uploaded releases/$version/$name"
@@ -409,7 +412,7 @@ for os_target in ${per_os[@]+"${per_os[@]}"}; do
   for name in "manifest-$os_target.json.sig" "manifest-$os_target.json"; do
     case "$name" in *.sig) local_file="$downloads/per-os/$os_target/HNMO/manifest.json.sig" ;; *) local_file="$downloads/per-os/$os_target/HNMO/manifest.json" ;; esac
     [ -f "$local_file" ] || continue
-    if [ "${state[$name]:-}" = write ]; then
+    if [ "$(get_state "$name")" = write ]; then
       r2 s3 cp "$local_file" "s3://$bucket/releases/$version/$name" --content-type application/json --only-show-errors || fail "Upload of $name failed."
       echo "Uploaded releases/$version/$name"
     else
@@ -424,7 +427,7 @@ if [ "$macos_only" != 1 ]; then
     if [ -n "$run" ]; then
       r2 s3 cp "$folder/manifest.json.sig" "s3://$bucket/builds/$run/manifest.json.sig" --content-type application/json --only-show-errors || fail "Upload of builds/$run/manifest.json.sig failed."
     fi
-    if [ "${state[manifest.json.sig]}" = write ]; then
+    if [ "$(get_state manifest.json.sig)" = write ]; then
       r2 s3 cp "$folder/manifest.json.sig" "s3://$bucket/releases/$version/manifest.json.sig" --content-type application/json --only-show-errors || fail "Upload of the signature failed."
       echo "Uploaded releases/$version/manifest.json.sig"
     else
@@ -434,7 +437,7 @@ if [ "$macos_only" != 1 ]; then
   if [ -n "$run" ]; then
     r2 s3 cp "$folder/manifest.json" "s3://$bucket/builds/$run/manifest.json" --content-type application/json --only-show-errors || fail "Upload of builds/$run/manifest.json failed."
   fi
-  if [ "${state[manifest.json]}" = write ]; then
+  if [ "$(get_state manifest.json)" = write ]; then
     r2 s3 cp "$folder/manifest.json" "s3://$bucket/releases/$version/manifest.json" --content-type application/json --only-show-errors || fail "Upload of the manifest failed."
     echo "Uploaded releases/$version/manifest.json (last)"
   else

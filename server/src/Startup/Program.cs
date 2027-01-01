@@ -714,6 +714,12 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             if (Path.GetDirectoryName(DeveloperHub.StateFile) is { Length: > 0 } saveDir)
             {
                 HostRulesStart.Apply(saveDir, DateTimeOffset.UtcNow);
+                var realmKey = HnmoSeasonInstance.Current;
+                if (!string.Equals(realmKey, "shared", StringComparison.OrdinalIgnoreCase))
+                {
+                    HNMO.GameLogic.CustomModules.CustomModulesPackStore.SharedDefault.LoadSavedForSeason(saveDir, realmKey, realmKey);
+                    _ = Task.Run(() => HNMO.GameLogic.CustomModules.CustomModulesPackStore.SharedDefault.InitializeForSeasonAsync(saveDir, realmKey, realmKey));
+                }
             }
         }
 

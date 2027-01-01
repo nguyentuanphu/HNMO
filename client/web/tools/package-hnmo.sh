@@ -293,12 +293,21 @@ else
     -p:SatelliteResourceLanguages=en%3Bvi -o "$OUT/web" -v quiet
 fi
 
-# Debug symbols, code documentation (HNMO.*.xml), source maps, crash dumpers and build configs aren't needed at runtime.
+# Debug symbols, code documentation (HNMO.*.xml; ConnectionSettings.xml must stay), source maps, crash dumpers, unused satellite locales, and build configs aren't needed at runtime.
 strip_debug_artifacts() {
   local dir
   for dir in "$@"; do
     [ -d "$dir" ] || continue
     find "$dir" -type f \( -name "*.pdb" -o -name "*.pdb.tmp" -o -name "*.js.map" -o -name "*.css.map" -o -name "*.mjs.map" -o -name "*.cjs.map" -o -name "HNMO.*.xml" -o -name "createdump" -o -name "createdump.exe" -o -name "tsconfig.json" \) -delete
+    # Retain only en and vi satellite resource folders.
+    find "$dir" -type f -name "*.resources.dll" | while IFS= read -r res; do
+      local locale_dir
+      locale_dir="$(basename "$(dirname "$res")")"
+      case "$locale_dir" in
+        en|vi|en-*|vi-*) ;;
+        *) rm -f "$res" ;;
+      esac
+    done
   done
 }
 strip_debug_artifacts "$OUT/server" "$OUT/web" "$OUT/launcher"
@@ -391,14 +400,20 @@ for page in "$OUT/web/wwwroot"/*.html; do
 done
 [ "$missing" = 0 ] || { echo "The packaged pages need scripts that aren't in the folder." >&2; exit 1; }
 
-# Drop PostgreSQL dev/translation assets not needed at runtime while keeping
-# timezone, timezonesets, tsearch_data, extension, and runtime libraries.
+# Drop PostgreSQL dev/translation assets and unused CLI tools not needed at runtime while keeping
+# timezone, timezonesets, tsearch_data, extension, runtime libraries, and core PG16 tools.
 trim_postgres_dir() {
   local pg="$1"
   [ -d "$pg" ] || return 0
   rm -rf "$pg/share/locale" "$pg/lib/pkgconfig" "$pg/include"
   if [ -d "$pg/lib" ]; then
     find "$pg/lib" -type f -name '*.lib' -delete
+  fi
+  if [ -d "$pg/bin" ]; then
+    local tool
+    for tool in pgbench clusterdb reindexdb vacuumdb oid2name pg_test_fsync pg_test_timing pg_upgrade pg_waldump pg_verifybackup pg_amcheck pg_receivewal pg_recvlogical; do
+      rm -f "$pg/bin/$tool" "$pg/bin/$tool.exe"
+    done
   fi
 }
 
@@ -815,6 +830,14 @@ printf '%s\n' "$STAMP" > "$OUT/web/wwwroot/.hnmo-build"
 # 2) A few bytes appended after a newline at the end of an existing shipped file
 #    (an HTML comment is not rendered, so it stays out of sight but travels with the build).
 printf '\n<!-- %s -->\n' "$STAMP" >> "$OUT/web/wwwroot/index.html"
+
+# HNMO_WEB_PAK=1: the web game's own files in one file, web/web.pak, in place of web/wwwroot. Off by default: the update
+# manifest then has one entry for all of them, so each update downloads the whole file again.
+if [ "${HNMO_WEB_PAK:-0}" = 1 ]; then
+  dotnet run --project "$WEB/bridge/HNMO.Web.csproj" -c Release -p:HnmoServerSource="$SERVER_SOURCE" -- \
+    --pack-web "$OUT/web/wwwroot" "$OUT/web/web.pak"
+  rm -rf "$OUT/web/wwwroot"
+fi
 
 # The build metadata, made once after the last step that builds from the checkout (the tree is checked again: a build
 # that changed its own sources counts as a changed checkout), and version.json with it, before the signing below lists

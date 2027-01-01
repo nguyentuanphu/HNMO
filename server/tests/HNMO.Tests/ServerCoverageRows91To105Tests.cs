@@ -20,7 +20,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
 /// <summary>
-/// Unit tests for server coverage rows 91–105 (HNMspare#15):
+/// Unit tests for server coverage rows 91–105 (the coverage list):
 /// row 97 (<see cref="SoccerGameMap.CancelWhenAbandonedAsync"/>),
 /// row 100 (<see cref="CastleSiegeParticipantTracker.BuildExtraPrizeRecipientsAsync"/>),
 /// and row 103 (<see cref="LoginNameFiles"/> atomic file replacement).

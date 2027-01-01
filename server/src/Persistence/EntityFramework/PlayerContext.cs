@@ -900,6 +900,28 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
     }
 
     /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<byte>> GetUsedCharacterSlotsAsync(Guid accountId, Guid? excludeCharacterId = null, CancellationToken cancellationToken = default)
+    {
+        if (accountId == Guid.Empty)
+        {
+            return [];
+        }
+
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        using (this.RepositoryProvider.ContextStack.UseContext(this))
+        {
+            return await this.Context.Set<Character>()
+                .AsNoTracking()
+                .Where(character =>
+                    EF.Property<Guid?>(character, "AccountId") == accountId
+                    && (excludeCharacterId == null || character.Id != excludeCharacterId.Value))
+                .Select(character => character.CharacterSlot)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
     public async ValueTask<DataModel.Entities.CharacterStatus?> GetCharacterStatusAsync(string characterName, CancellationToken cancellationToken = default)
     {
         using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);

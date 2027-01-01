@@ -18,7 +18,7 @@ const PLAY_TEXT: Record<'en' | 'vi', Record<string, string>> = {
     downloadDesktop: 'Get the desktop client',
     seasonLabel: 'Season',
     seasonStopped: 'Not running right now',
-    realmLabel: 'Choose realm',
+    realmLabel: 'Choose server',
     pressDesktopAgain: 'then press Play on desktop again.',
     signedInMsg: 'Signed in. Click Play now to enter the game.',
     loginWrong: 'Wrong account name or password.',
@@ -41,7 +41,7 @@ const PLAY_TEXT: Record<'en' | 'vi', Record<string, string>> = {
     downloadDesktop: 'Tải game máy tính',
     seasonLabel: 'Phiên bản',
     seasonStopped: 'Hiện không chạy',
-    realmLabel: 'Chọn server (Realm)',
+    realmLabel: 'Chọn server',
     pressDesktopAgain: 'sau đó bấm Chơi trên máy tính lại.',
     signedInMsg: 'Đã đăng nhập. Bấm Chơi ngay để vào game.',
     loginWrong: 'Sai tên tài khoản hoặc mật khẩu.',
@@ -182,6 +182,7 @@ function applyPlayLanguage(): void {
     desktopSeasonEl.setAttribute('aria-label', pt('seasonLabel'));
     desktopSeasonEl.title = pt('seasonLabel');
   }
+  document.getElementById('playRealmCards')?.setAttribute('aria-label', pt('realmLabel'));
   for (const b of document.querySelectorAll<HTMLElement>('[data-play-lang]')) {
     b.setAttribute('aria-pressed', String(b.dataset.playLang === playLang));
   }

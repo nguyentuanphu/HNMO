@@ -21,9 +21,19 @@ export function gameName(): string {
   return current;
 }
 
+const NEUTRAL_TITLE = 'HNMO';
+
 /** Writes the name into the page: the title and every element marked with data-game-name. */
 export function applyGameName(root: ParentNode = document): void {
-  if (root === document) document.title = document.title.includes('{game}') ? document.title.replace('{game}', current) : current;
+  if (root === document) {
+    if (document.title.includes('{game}')) {
+      document.title = document.title.replace('{game}', current);
+    } else if (document.title === NEUTRAL_TITLE || document.title.startsWith(`${NEUTRAL_TITLE} · `)) {
+      document.title = current + document.title.slice(NEUTRAL_TITLE.length);
+    } else {
+      document.title = current;
+    }
+  }
   for (const element of root.querySelectorAll<HTMLElement>('[data-game-name]')) {
     const template = element.dataset.gameName || '{game}';
     const text = template.replaceAll('{game}', current);

@@ -55,6 +55,9 @@ internal static partial class HardcodedUiTextScanner
         // Chat commands, a logging package, technical fields, realm editions kept verbatim, and the folder name of a world.
         "/discord link", "/link code", "ftp://", "/guildchat create", "/guildchat bind", "Serilog.Settings.Configuration", "SendId: | Digest:",
         "World", "Classic 0.97d", "stun:stun.l.google.com:19302",
+
+        // The command which resets the admin password, with the name of the system it is for.
+        "Windows:", "\"Start HNMO.bat\" --reset-admin-password", "Linux:", "./start-hnmo.sh --reset-admin-password",
     };
 
     private const string VietnameseLetters = "àáảãạăằắẳẵặâầấẩẫậđèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ";

@@ -211,7 +211,7 @@ function buildSharedCss(p: WindowLookPalette): string {
   top: 392px !important;
 }
 #panel .inv-btn.hidden, #panel .info-btn.hidden { display: none !important; }
-#panel .inv-btn-exit, #panel .chainfo-btn-exit, #panel .info-btn-exit { left: 22px !important; }
+#panel .inv-btn-exit, #panel .chainfo-btn-exit, #panel .info-btn-exit, #panel .quest-btn-exit { left: 22px !important; }
 #panel .inv-btn-repair, #panel .chainfo-btn-quest, #panel .info-btn-quest { left: 57px !important; }
 #panel .inv-btn-myshop, #panel .chainfo-btn-pet, #panel .info-btn-pet { left: 92px !important; }
 #panel .inv-btn-expand, #panel .chainfo-btn-masterlevel, #panel .info-btn-masterlevel { left: 127px !important; }

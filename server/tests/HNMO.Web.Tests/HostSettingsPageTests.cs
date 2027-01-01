@@ -91,10 +91,17 @@ public class HostSettingsPageTests
     public async Task RestartBannerShowsWhenStartupSettingChangedBeforePageFirstOpenedAsync()
     {
         var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-hs-baseline-{System.Guid.NewGuid():N}");
-        System.IO.Directory.CreateDirectory(tempDir);
+        // With a "save" folder beside the program folder nothing outside of tempDir is read or written.
+        var programDir = System.IO.Path.Combine(tempDir, "server");
+        System.IO.Directory.CreateDirectory(programDir);
+        System.IO.Directory.CreateDirectory(System.IO.Path.Combine(tempDir, "save"));
+
+        // Another test may have named a settings file; this one needs its own.
+        var previousFile = System.Environment.GetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName);
         try
         {
-            var service = new HostSettingsService(tempDir);
+            System.Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, null);
+            var service = new HostSettingsService(programDir);
             var updated = service.Load();
             updated.WebPort = 18080;
             await service.SaveAsync(updated, null);
@@ -110,6 +117,7 @@ public class HostSettingsPageTests
         }
         finally
         {
+            System.Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, previousFile);
             if (System.IO.Directory.Exists(tempDir))
             {
                 System.IO.Directory.Delete(tempDir, recursive: true);

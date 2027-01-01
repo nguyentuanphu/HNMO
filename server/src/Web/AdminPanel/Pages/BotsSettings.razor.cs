@@ -8,6 +8,7 @@ using System.Globalization;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Bots;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
@@ -25,6 +26,7 @@ public partial class BotsSettings : ComponentBase
     private BotConfiguration? _configuration;
     private IReadOnlyList<GameMapDefinition> _availableMaps = [];
     private byte _mostCharactersPerAccount;
+    private int _maxPlayers = 1000;
     private bool _isActive;
     private bool _savedActive;
     private PlugInSettingsEdit? _edit;
@@ -54,8 +56,25 @@ public partial class BotsSettings : ComponentBase
     /// <inheritdoc />
     protected override Task OnInitializedAsync() => this.LoadAsync();
 
-    private static string L(string en, string vi) =>
-        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+    private static bool IsVietnamese =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
+    private static string L(string en, string vi) => IsVietnamese ? vi : en;
+
+    private BotCapacityAdvisorResult EvaluateCapacity(BotConfiguration cfg)
+    {
+        var charsPerAccount = cfg.GetEffectiveCharactersPerAccount(this._mostCharactersPerAccount);
+        var accountCount = BotLimit.IsLimited && BotLimit.Maximum == 0
+            ? 0
+            : Math.Clamp(cfg.NumberOfAccounts, 0, 1000);
+        return BotPopulationCapacityAdvisor.Evaluate(new BotCapacityAdvisorInput(
+            accountCount,
+            charsPerAccount,
+            this._maxPlayers,
+            cfg.GetEffectiveBotCapacityPercent(),
+            !BotLimit.IsLimited,
+            cfg.MapsForbiddenForBots.Select(m => m.Name.ValueInNeutralLanguage ?? string.Empty)));
+    }
 
     private async Task LoadAsync()
     {
@@ -68,6 +87,12 @@ public partial class BotsSettings : ComponentBase
                 .ToList();
 
             this._mostCharactersPerAccount = gameConfiguration?.MaximumCharactersPerAccount ?? 0;
+            using (var gsContext = this.PersistenceContextProvider.CreateNewTypedContext(typeof(GameServerDefinition), false, gameConfiguration))
+            {
+                var serverDefs = await gsContext.GetAsync<GameServerDefinition>().ConfigureAwait(true);
+                var totalMaxPlayers = serverDefs.Sum(d => d.ServerConfiguration?.MaximumPlayers ?? 0);
+                this._maxPlayers = totalMaxPlayers > 0 ? totalMaxPlayers : 1000;
+            }
             var row = gameConfiguration?.PlugInConfigurations.FirstOrDefault(c => c.TypeId == typeof(BotFeaturePlugIn).GUID);
             PlugInConfiguration? persisted = row;
             if (row is not null)

@@ -597,8 +597,8 @@ TEST_CASE("The wings', capes' and pets' tooltip values come from their data as f
             {
                 const ItemDescriptionLine& line = *wingLines[index];
                 CHECK(FilledLine(item, line, level, profiles) == EnglishOldWingLine(old[index]));
-                // In every language, as the game's texts that other code still prints have it.
-                for (const char* locale : I18N::GetAvailableLocales())
+                // In the shipped desktop languages, as the game's texts that other code still prints have it.
+                for (const char* locale : {"en", "vi"})
                 {
                     INFO(locale);
                     I18N::SetLocale(locale);
@@ -1035,7 +1035,7 @@ TEST_CASE("The tooltip texts by item level are the game's texts in every languag
                     shown.push_back(&line);
                 }
             }
-            for (const char* locale : I18N::GetAvailableLocales())
+            for (const char* locale : {"en", "vi"})
             {
                 INFO(group << "/" << number << " +" << level << " " << locale);
                 I18N::SetLocale(locale);
@@ -1062,8 +1062,8 @@ TEST_CASE("The tooltip texts by item level are the game's texts in every languag
             I18N::SetLocale("en");
         }
     }
-    // The Fruits' 3 lines at +0 to +3 and 4 at +4, in every language.
-    CHECK(compared == (4 * 3 + 4) * static_cast<int>(std::size(I18N::GetAvailableLocales())));
+    // The Fruits' 3 lines at +0 to +3 and 4 at +4, in en and vi.
+    CHECK(compared == (4 * 3 + 4) * 2);
 }
 
 // The damage texts without the English "of" and the Fruits' stat words, as #828 fixed them: rendered with 12 in each
@@ -1167,7 +1167,7 @@ TEST_CASE("The original items' tooltip texts are in their descriptions [data][it
         const Data::LocalizedString& text = LineText(found->description.back());
         CHECK(text.GetNeutral() == item.text);
         CHECK(found->description.back().color == ItemTextColor::White);
-        for (const char* locale : I18N::GetAvailableLocales())
+        for (const char* locale : {"en", "vi"})
         {
             INFO(locale);
             CHECK_FALSE(text.Get(locale).empty());

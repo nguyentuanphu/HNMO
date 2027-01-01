@@ -774,12 +774,18 @@ const BAND_CSS = `
 /** A quest's summary with what it asks for and gives: more rows than the box shows were hidden. */
 const SUMMARY_CSS = `
 .quest-list, .quest-contents { overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; pointer-events: auto; }
-.tab-btn.sharp-text { overflow: hidden !important; padding: 0 2px !important; font-size: calc(7.5px * var(--root-scale)) !important; }
-.tab-btn .text-fit { display: block; width: 100%; overflow: hidden; }
-#tab_quest { --fit-w: 48px; }
-#tab_jobchange { --fit-w: 50px; }
+#panel .quest-header-rail { position: absolute !important; left: 24px !important; right: 24px !important; top: 7px !important; width: auto !important; height: 22px !important; display: flex !important; align-items: center !important; justify-content: center !important; background: none !important; border: 0 !important; box-shadow: none !important; z-index: 5 !important; }
+#panel .quest-header-rail .modern-header-text-px { position: static !important; width: 100% !important; display: flex !important; align-items: center !important; justify-content: center !important; }
+#panel .quest-header-rail #title { position: static !important; left: auto !important; right: auto !important; top: auto !important; width: auto !important; text-align: center !important; justify-content: center !important; }
+#panel .tab-row { display: flex !important; flex-direction: row !important; gap: 2px !important; width: 172px !important; box-sizing: border-box !important; background: none !important; border: 0 !important; box-shadow: none !important; }
+#panel .tab-btn::before, #panel .tab-btn::after { display: none !important; }
+#panel .tab-btn.sharp-text { position: static !important; flex: 1 1 0% !important; width: auto !important; min-width: 0 !important; box-sizing: border-box !important; overflow: hidden !important; padding: 0 2px !important; font-size: calc(7.0px * var(--root-scale)) !important; }
+.tab-btn .text-fit { display: block; width: 100%; overflow: hidden; text-align: center; }
+#tab_quest { --fit-w: 52px; }
+#tab_jobchange { --fit-w: 52px; }
 #tab_jobchange.sharp-text { font-size: calc(6.5px * var(--root-scale)) !important; letter-spacing: -0.2px !important; }
-#tab_castletemple { --fit-w: 56px; }
+#tab_castletemple { --fit-w: 48px; }
+#tab_castletemple.sharp-text { font-size: calc(6.0px * var(--root-scale)) !important; letter-spacing: -0.25px !important; padding: 0 1px !important; }
 `;
 /** The game's own scroll arrows, beside a text which goes on. */
 const ARROW_PICTURES = `

@@ -37,6 +37,9 @@ public sealed class AdminGoogleAuthStateStore
     /// <summary>Lifetime of a remote external 2FA step-up token.</summary>
     public static readonly TimeSpan PendingTwoFactorLifetime = TimeSpan.FromMinutes(2);
 
+    /// <summary>Lifetime of a login-page pending Google link proof.</summary>
+    public static readonly TimeSpan PendingGoogleLinkLifetime = TimeSpan.FromMinutes(10);
+
     /// <summary>Lifetime of a post-reauth account-linking challenge.</summary>
     public static readonly TimeSpan LinkChallengeLifetime = TimeSpan.FromSeconds(60);
 
@@ -57,9 +60,11 @@ public sealed class AdminGoogleAuthStateStore
 
     private readonly ITimeLimitedDataProtector _oauthCookieProtector;
     private readonly ITimeLimitedDataProtector _extTwoFactorProtector;
+    private readonly ITimeLimitedDataProtector _pendingGoogleLinkProtector;
     private readonly ITimeLimitedDataProtector _trustedBrowserProtector;
     private readonly ConcurrentDictionary<string, OAuthTransaction> _transactions = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, PendingExternalTwoFactor> _pendingTwoFactor = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, PendingGoogleLink> _pendingGoogleLinks = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, StoredLoginCircuitHandoff> _loginCircuitHandoffs = new(StringComparer.Ordinal);
     private readonly object _handoffSync = new();
     private long _handoffSequence;
@@ -80,6 +85,9 @@ public sealed class AdminGoogleAuthStateStore
             .ToTimeLimitedDataProtector();
         this._extTwoFactorProtector = dataProtectionProvider
             .CreateProtector("HNMO.AdminPanel.PendingExternalTwoFactor")
+            .ToTimeLimitedDataProtector();
+        this._pendingGoogleLinkProtector = dataProtectionProvider
+            .CreateProtector("HNMO.AdminPanel.PendingGoogleLink")
             .ToTimeLimitedDataProtector();
         this._trustedBrowserProtector = dataProtectionProvider
             .CreateProtector(TrustedBrowserService.ProtectorPurpose)
@@ -115,7 +123,8 @@ public sealed class AdminGoogleAuthStateStore
         string? externalTwoFactorCookie,
         bool isFromAfar,
         string? trustedBrowserCookie,
-        bool canUseGoogleOnThisRequest)
+        bool canUseGoogleOnThisRequest,
+        string? pendingGoogleLinkCookie = null)
     {
         var validExternalTwoFactor = this.TryPeekPendingExternalTwoFactor(externalTwoFactorCookie, out _)
             ? externalTwoFactorCookie
@@ -123,7 +132,10 @@ public sealed class AdminGoogleAuthStateStore
         var validTrustedBrowser = this.IsValidTrustedBrowserCookie(trustedBrowserCookie)
             ? trustedBrowserCookie
             : null;
-        if (validExternalTwoFactor is null && validTrustedBrowser is null)
+        var validPendingGoogleLink = this.TryPeekPendingGoogleLink(pendingGoogleLinkCookie, out _)
+            ? pendingGoogleLinkCookie
+            : null;
+        if (validExternalTwoFactor is null && validTrustedBrowser is null && validPendingGoogleLink is null)
         {
             return null;
         }
@@ -135,7 +147,8 @@ public sealed class AdminGoogleAuthStateStore
             isFromAfar,
             validTrustedBrowser,
             canUseGoogleOnThisRequest,
-            now + LoginCircuitHandoffLifetime);
+            now + LoginCircuitHandoffLifetime,
+            validPendingGoogleLink);
 
         lock (this._handoffSync)
         {
@@ -711,7 +724,8 @@ public sealed class AdminGoogleAuthStateStore
         bool IsFromAfar,
         string? TrustedBrowserCookie,
         bool CanUseGoogleOnThisRequest,
-        DateTimeOffset ExpiresAtUtc);
+        DateTimeOffset ExpiresAtUtc,
+        string? PendingGoogleLinkCookie = null);
 
     /// <summary>Server-side OAuth transaction metadata.</summary>
     /// <param name="State">Single-use state key.</param>
@@ -873,6 +887,170 @@ public sealed class AdminGoogleAuthStateStore
     private sealed record StoredLoginCircuitHandoff(LoginCircuitState State, long Sequence);
 
     private sealed record ExternalLinkChallenge(Guid UserId, DateTimeOffset ExpiresAtUtc);
+
+    /// <summary>Server-side pending Google identity held for one-go linking on the login page.</summary>
+    /// <param name="Token">Server-side opaque lookup key.</param>
+    /// <param name="BrowserBinding">Browser-bound secret stored inside the encrypted cookie.</param>
+    /// <param name="Subject">Verified Google subject identifier.</param>
+    /// <param name="Email">Verified Google email address.</param>
+    /// <param name="EmailVerified">Whether the email was verified by Google/Hub.</param>
+    /// <param name="PendingHostLink">Optional Hub host-link receipt.</param>
+    /// <param name="ExpiresAtUtc">UTC expiration timestamp.</param>
+    public sealed record PendingGoogleLink(
+        string Token,
+        string BrowserBinding,
+        string Subject,
+        string Email,
+        bool EmailVerified,
+        PendingHostLinkReceipt? PendingHostLink,
+        DateTimeOffset ExpiresAtUtc);
+
+    /// <summary>
+    /// Issues a short-lived, single-use, browser-bound pending Google link cookie after a login-page Google sign-in
+    /// returned <c>NotLinked</c>.
+    /// </summary>
+    public string CreatePendingGoogleLink(
+        string subject,
+        string email,
+        bool emailVerified,
+        PendingHostLinkReceipt? pendingHostLink = null,
+        DateTimeOffset? nowUtc = null)
+    {
+        this.PruneExpiredPendingGoogleLinks(nowUtc ?? DateTimeOffset.UtcNow);
+        var now = nowUtc ?? DateTimeOffset.UtcNow;
+        var token = GenerateRandomBase64Url(32);
+        var binding = GenerateRandomBase64Url(24);
+        var entry = new PendingGoogleLink(
+            token,
+            binding,
+            subject,
+            email,
+            emailVerified,
+            pendingHostLink,
+            now + PendingGoogleLinkLifetime);
+        this._pendingGoogleLinks[token] = entry;
+        return this._pendingGoogleLinkProtector.Protect($"{token}:{binding}", PendingGoogleLinkLifetime);
+    }
+
+    /// <summary>Checks whether a browser cookie references a live pending Google link without consuming it.</summary>
+    public bool TryPeekPendingGoogleLink(string? protectedCookieValue, out PendingGoogleLink? pending, DateTimeOffset? nowUtc = null)
+    {
+        pending = null;
+        if (!this.TryUnprotectPendingGoogleLinkCookie(protectedCookieValue, out var token, out var binding))
+        {
+            return false;
+        }
+
+        if (!this._pendingGoogleLinks.TryGetValue(token, out var entry))
+        {
+            return false;
+        }
+
+        var now = nowUtc ?? DateTimeOffset.UtcNow;
+        if (entry.ExpiresAtUtc <= now || !FixedTimeStringEquals(entry.BrowserBinding, binding))
+        {
+            return false;
+        }
+
+        pending = entry;
+        return true;
+    }
+
+    /// <summary>Atomically consumes a browser-bound pending Google link if valid and unexpired.</summary>
+    public bool TryConsumePendingGoogleLink(string? protectedCookieValue, out PendingGoogleLink? pending, DateTimeOffset? nowUtc = null)
+    {
+        pending = null;
+        if (!this.TryUnprotectPendingGoogleLinkCookie(protectedCookieValue, out var token, out var binding))
+        {
+            return false;
+        }
+
+        if (!this._pendingGoogleLinks.TryGetValue(token, out var existing))
+        {
+            return false;
+        }
+
+        var now = nowUtc ?? DateTimeOffset.UtcNow;
+        if (existing.ExpiresAtUtc <= now || !FixedTimeStringEquals(existing.BrowserBinding, binding))
+        {
+            if (existing.ExpiresAtUtc <= now)
+            {
+                this._pendingGoogleLinks.TryRemove(token, out _);
+            }
+
+            return false;
+        }
+
+        if (!this._pendingGoogleLinks.TryRemove(token, out var removed))
+        {
+            return false;
+        }
+
+        pending = removed;
+        return true;
+    }
+
+    /// <summary>Cancels a pending Google link entry if present.</summary>
+    public void CancelPendingGoogleLink(string? protectedCookieValue)
+    {
+        if (this.TryUnprotectPendingGoogleLinkCookie(protectedCookieValue, out var token, out var binding)
+            && this._pendingGoogleLinks.TryGetValue(token, out var existing)
+            && FixedTimeStringEquals(existing.BrowserBinding, binding))
+        {
+            this._pendingGoogleLinks.TryRemove(token, out _);
+        }
+    }
+
+    private bool TryUnprotectPendingGoogleLinkCookie(string? protectedCookieValue, out string token, out string binding)
+    {
+        token = string.Empty;
+        binding = string.Empty;
+        if (string.IsNullOrWhiteSpace(protectedCookieValue))
+        {
+            return false;
+        }
+
+        try
+        {
+            var raw = this._pendingGoogleLinkProtector.Unprotect(protectedCookieValue, out var expiration);
+            if (expiration <= DateTimeOffset.UtcNow)
+            {
+                return false;
+            }
+
+            var sep = raw.IndexOf(':', StringComparison.Ordinal);
+            if (sep <= 0 || sep >= raw.Length - 1)
+            {
+                return false;
+            }
+
+            token = raw[..sep];
+            binding = raw[(sep + 1)..];
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void PruneExpiredPendingGoogleLinks(DateTimeOffset now)
+    {
+        foreach (var kv in this._pendingGoogleLinks)
+        {
+            if (kv.Value.ExpiresAtUtc <= now)
+            {
+                this._pendingGoogleLinks.TryRemove(kv.Key, out _);
+            }
+        }
+    }
+
+    private static bool FixedTimeStringEquals(string a, string b)
+    {
+        var ba = System.Text.Encoding.UTF8.GetBytes(a);
+        var bb = System.Text.Encoding.UTF8.GetBytes(b);
+        return CryptographicOperations.FixedTimeEquals(ba, bb);
+    }
 
     private sealed record JwksCacheBucket(
         IReadOnlyDictionary<string, AsymmetricAlgorithm> Keys,
