@@ -14,7 +14,7 @@
     <value>FindHack file is damaged. Please reinstall MU client.</value>
   </data>
   <data name="You have been disconnected from the server." xml:space="preserve">
-    <value>You have been disconnected from the server.</value>
+    <value>You have been disconnected from the world.</value>
   </data>
   <data name="Install the latest graphics card driver." xml:space="preserve">
     <value>Install the latest graphics card driver.</value>
@@ -50,7 +50,7 @@
     <value>Game will now restart in order to complete the upgrade.</value>
   </data>
   <data name="Error8FailedConnectingToFindhackUpdating" xml:space="preserve">
-    <value>[error8] Failed connecting to Findhack updating server. If this problem continues to occur, install findhack.exe from Muonline.com utility download page.</value>
+    <value>Unable to verify security updates. Please check your connection or repair files in HNMO Launcher.</value>
   </data>
   <data name="Error9AHackingToolHasBeen" xml:space="preserve">
     <value>[error9] A hacking tool has been found. If you are not using a hacking tool, report it with the Lady Bug (the bug report button)</value>
@@ -1469,7 +1469,7 @@
     <value>The password you have entered is incorrect.</value>
   </data>
   <data name="You are disconnected from the server." xml:space="preserve">
-    <value>You are disconnected from the server.</value>
+    <value>You are disconnected from the world.</value>
   </data>
   <data name="Enter your account" xml:space="preserve">
     <value>Enter your account</value>
@@ -1493,7 +1493,7 @@
     <value>Account or password is incorrect.</value>
   </data>
   <data name="LoginServerBusy" xml:space="preserve">
-    <value>Server is busy right now. Please try again later.</value>
+    <value>The world is busy right now. Please try again later.</value>
   </data>
   <data name="Connection closed due to 3 failed attempts." xml:space="preserve">
     <value>Connection closed due to 3 failed attempts.</value>
@@ -1517,7 +1517,7 @@
     <value>Your account is already connected</value>
   </data>
   <data name="The server is full" xml:space="preserve">
-    <value>The server is full</value>
+    <value>This world is currently full.</value>
   </data>
   <data name="This account is blocked" xml:space="preserve">
     <value>This account is blocked</value>
@@ -1699,7 +1699,7 @@
     <value>game will be automatically closed</value>
   </data>
   <data name="Connecting to the server" xml:space="preserve">
-    <value>Connecting to the server</value>
+    <value>Connecting to the world...</value>
   </data>
   <data name="Please wait" xml:space="preserve">
     <value>Please wait</value>
@@ -1744,7 +1744,7 @@
     <value>Of</value>
   </data>
   <data name="Obtained %d Exp" xml:space="preserve">
-    <value>Obtained %d Exp</value>
+    <value>Obtained %llu Exp</value>
   </data>
   <data name="Hero" xml:space="preserve">
     <value>Hero</value>
@@ -2497,7 +2497,7 @@
     <value>Reserve: Chat Window</value>
   </data>
   <data name="ServerMigrationErrorPleaseContactA" xml:space="preserve">
-    <value>Server Migration Error : Please contact a customer service representative.</value>
+    <value>World transfer error: please contact support for assistance.</value>
   </data>
   <data name="Error21TryRunningTheGameAgain" xml:space="preserve">
     <value>[error21] Try running the game again. If the same error occurs again, reinstall the game.</value>
@@ -3295,7 +3295,7 @@
     <value>The conversation cannot continue.</value>
   </data>
   <data name="The chat server is now unavailable." xml:space="preserve">
-    <value>The chat server is now unavailable.</value>
+    <value>Chat channel is currently unavailable.</value>
   </data>
   <data name="Write letter (Cost: %d zen)" xml:space="preserve">
     <value>Write letter (Cost: %d zen)</value>
@@ -5131,7 +5131,7 @@
     <value>Master skill tree (A)</value>
   </data>
   <data name="Master EXP achievement %d" xml:space="preserve">
-    <value>Master EXP achievement %d</value>
+    <value>Master EXP achievement %llu</value>
   </data>
   <data name="Peace: %d" xml:space="preserve">
     <value>Peace: %d</value>
@@ -7456,7 +7456,7 @@
     <value>Choose the package you want to give.</value>
   </data>
   <data name="The host website is not available." xml:space="preserve">
-    <value>The host website is not available.</value>
+    <value>The website is not available right now.</value>
   </data>
   <data name="Item: %s" xml:space="preserve">
     <value>Item: %s</value>
@@ -9175,13 +9175,13 @@
     <value>You don't have enough materials for an upgrade.</value>
   </data>
   <data name="Combination window is already open. [0x%02X]" xml:space="preserve">
-    <value>Combination window is already open. [0x%02X]</value>
+    <value>Combination window is already open.</value>
   </data>
   <data name="You cannot combine while personal store is open. [0x%02X]" xml:space="preserve">
-    <value>You cannot combine while personal store is open. [0x%02X]</value>
+    <value>You cannot combine while your personal store is open.</value>
   </data>
   <data name="Combination script does not match. [0x%02X]" xml:space="preserve">
-    <value>Combination script does not match. [0x%02X]</value>
+    <value>Combination recipe does not match.</value>
   </data>
   <data name="The item properties do not match for combination. Cannot combine items." xml:space="preserve">
     <value>The item properties do not match for combination. Cannot combine items.</value>
@@ -9355,10 +9355,10 @@
     <value>Connection lost</value>
   </data>
   <data name="Checking server availability" xml:space="preserve">
-    <value>Checking server availability</value>
+    <value>Checking world availability...</value>
   </data>
   <data name="Connecting to the server" xml:space="preserve">
-    <value>Connecting to the server</value>
+    <value>Connecting to the world...</value>
   </data>
   <data name="Logging in" xml:space="preserve">
     <value>Logging in</value>
@@ -9373,13 +9373,13 @@
     <value>Retrying in %d seconds...</value>
   </data>
   <data name="Reconnected after connection lost" xml:space="preserve">
-    <value>Reconnected: the connection to the server was lost.</value>
+    <value>Reconnected successfully after connection was lost.</value>
   </data>
   <data name="Disconnected sign in again" xml:space="preserve">
-    <value>You are disconnected from the server. Please sign in again.</value>
+    <value>You were disconnected from the world. Please sign in again.</value>
   </data>
   <data name="Disconnected by the host" xml:space="preserve">
-    <value>You were disconnected by the host.</value>
+    <value>Connection was closed. Please sign in again.</value>
   </data>
   <data name="Reconnect" xml:space="preserve">
     <value>Reconnect</value>
@@ -9730,7 +9730,7 @@
     <value>The Gremory Case could not be loaded.</value>
   </data>
   <data name="S9 Gremory Claim Timeout" xml:space="preserve">
-    <value>No answer from the server. Check the list and try again.</value>
+    <value>No answer yet. Check the list and try again.</value>
   </data>
   <data name="S9 Gremory Claim Failed" xml:space="preserve">
     <value>The reward could not be claimed.</value>
@@ -9886,7 +9886,7 @@
     <value>This account is blocked for some time. Please try again later.</value>
   </data>
   <data name="Cannot connect to the server at" xml:space="preserve">
-    <value>Cannot connect to %s:%d. The server may be offline.</value>
+    <value>Cannot connect right now. Please try again later.</value>
   </data>
   <data name="Credits" xml:space="preserve">
     <value>Credits</value>

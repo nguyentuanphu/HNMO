@@ -18,8 +18,8 @@ import { loadSkillData, skillInfo } from '../game/skills.js';
 import { BaseClass, characterSheet, withServerValues, type CharacterSheet, type HeroStats, type LineSource, type ServerCharacterValues, type WornItem } from '../game/characterCalc.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import { currentLanguage, localText, onLanguageChange } from '../i18n.js';
-import { measureText, panelTextPx, textScale, uiScale, fittedPanelScale, fittedDockTop, framedTop } from './nativeText.js';
-import { dockedPanelWidth, SEASON_NINE_UNIT } from './seasonNineLayout.js';
+import { measureText, panelTextPx, textScale, uiScale, dockedRowScale, fittedDockTop } from './nativeText.js';
+import { dockedPanelWidth, placeSeasonNineDocked, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { refusedInArena } from './serverAnswer.js';
 
 const PANEL_WIDTH = 190; // CHAINFO_WINDOW_WIDTH
@@ -29,7 +29,10 @@ const SUMMARY_MARGIN = 21;  // the same for the box with the level and experienc
 const LABEL_WIDTH = 66;     // the plate of a stat's name, left of its value
 /** For the web only, the desktop reads the same rcss: a stat's name on one line in the middle of its 74 units, the level clear of the line below it. */
 const WEB_CSS = `
-.attr-label.counter-scaled { width: calc(74px * var(--root-scale)); margin-left: calc(37px - 37px * var(--root-scale)); white-space: nowrap; }
+.attr-label.counter-scaled { left: 15px; width: calc(68px * var(--root-scale)); margin-left: 0; white-space: nowrap; }
+.exp-label.counter-scaled { left: 16px; width: calc(52px * var(--root-scale)); overflow: hidden; white-space: nowrap; }
+.exp-text.counter-scaled { left: 70px; width: calc(99px * var(--root-scale)); text-align: right; }
+.point-text.counter-scaled, .point-probability-text.counter-scaled { left: 16px; width: calc(154px * var(--root-scale)); white-space: nowrap; }
 .level-text.counter-scaled { top: 56px; }
 `;
 const PVP_NEUTRAL = 3;   // CHARACTER::PK of a player who killed no one
@@ -66,19 +69,27 @@ const T = {
   CloseS: 'Close (%s)', Quest: 'Quest', Pet: 'Pet', MasterSkillTreeA: 'Master skill tree (A)',
 };
 
+function formatNumber(n: number): string {
+  if (!Number.isFinite(n)) return '0';
+  return Math.abs(n) >= 1000 ? Math.trunc(n).toLocaleString('en-US') : String(Math.trunc(n));
+}
+
 function format(text: string, ...values: number[]): string {
   let index = 0;
-  return text.replace(/%%|%d/g, (token) => (token === '%%' ? '%' : String(values[index++] ?? 0)));
+  return text.replace(/%%|%d/g, (token) => (token === '%%' ? '%' : formatNumber(values[index++] ?? 0)));
 }
 
 // The hint a line shows while the pointer is over it (LineHint).
 const NO_HINT = -1, DAMAGE_HINT = 0, CRITICAL_DAMAGE_RATE_HINT = 1;
 
-interface StatLine { text: string; source: LineSource; hint: number }
+interface StatLine { text: string; label: string; value: string; source: LineSource; hint: number }
 // RmlUi's arrays have a size; the RML reads vit_lines.size.
 type StatLines = StatLine[] & { size: number };
 const lines = (list: StatLine[]): StatLines => Object.assign(list, { size: list.length });
-const statLine = (text: string, source: LineSource = 'base', hint = NO_HINT): StatLine => ({ text, source, hint });
+const statLine = (text: string, source: LineSource = 'base', hint = NO_HINT): StatLine => {
+  const [label, value] = labelAndValue(text);
+  return { text, label, value, source, hint };
+};
 
 /** "Level: 400" as its label and its value (SplitLabelAndValue, GameLogic/SeasonNine/S9FrameLayout.cpp). */
 function labelAndValue(text: string): [string, string] {
@@ -105,6 +116,8 @@ export interface CharacterInfoModel extends RmlModel {
   exp_text: string;
   point_probability_text: string;
   point_text: string;
+  show_kills: boolean;
+  kills_text: string;
   language: string;
   str_label: string; agi_label: string; vit_label: string; ene_label: string; cmd_label: string;
   str_value_text: string; str_value_source: string;
@@ -198,6 +211,7 @@ export class CharacterWindow {
       name_text: options.name, pk_level: PVP_NEUTRAL, classname_text: '', servername_text: options.serverName ?? '',
       classname_opacity: 1, servername_opacity: 0,
       level_text: '', level_label: '', level_value: '', resets_text: '', levelup_point_label: '', levelup_point_value: '', levelup_point_text: '', exp_text: '', point_probability_text: '', point_text: '',
+      show_kills: false, kills_text: '',
       language: currentLanguage(),
       str_label: '', agi_label: '', vit_label: '', ene_label: '', cmd_label: '',
       str_value_text: '', str_value_source: 'base', agi_value_text: '', agi_value_source: 'base',
@@ -298,6 +312,10 @@ export class CharacterWindow {
       panel.addEventListener('mouseout', (event) => {
         if (event.target instanceof Element && event.target.closest('[data-hint]')) this.tooltip.hide();
       });
+      const ptsEl = doc.$('.levelup-point-text');
+      ptsEl?.addEventListener('click', () => {
+        if (this.options.stats.levelUpPoints > 0) window.dispatchEvent(new CustomEvent('hnmo-add-stats-open'));
+      });
     }
     const { stats, inventory } = this.options;
     this.stops = [
@@ -365,13 +383,18 @@ export class CharacterWindow {
     const width = this.dockedWidth, height = this.dockedHeight;
     const shared = this.options.dockMetrics?.();
     const totalWidth = Math.max(right + width, this.options.dockTotalWidth?.() ?? 0, shared?.totalWidth ?? 0);
-    const scale = fittedPanelScale(totalWidth, Math.max(height, shared?.height ?? 0));
-    Object.assign(this.panel.style, {
-      left: `${window.innerWidth - (right + width) * scale}px`,
-      top: `${frame ? framedTop(frame.top * unit, height, scale) : fittedDockTop(height, scale)}px`,
-      transform: `scale(${scale * unit})`, transformOrigin: 'left top',
-    });
-    this.doc.setScale(scale * unit);
+    const s9Effective = placeSeasonNineDocked(this.doc, this.panel, right, totalWidth, false);
+    const scale = s9Effective !== null
+      ? s9Effective / unit
+      : dockedRowScale(totalWidth, Math.max(height, shared?.height ?? 0));
+    if (s9Effective === null) {
+      Object.assign(this.panel.style, {
+        left: `${window.innerWidth - (right + width) * scale}px`,
+        top: `${fittedDockTop(height, scale)}px`,
+        transform: `scale(${scale * unit})`, transformOrigin: 'left top',
+      });
+      this.doc.setScale(scale * unit);
+    }
     this.model.text_px = panelTextPx(scale, this.doc.root);
     this.doc.update();
     this.fitTexts();
@@ -382,27 +405,140 @@ export class CharacterWindow {
    * Every text stays inside the frame, in each language and at each size of the window: one that would run onto the
    * frame, or a stat's name onto its value, is drawn smaller. The modern theme and the Season 9 frame size their own texts.
    */
+  private fitS9ExpText(panel: HTMLElement): void {
+    const expLabel = panel.querySelector<HTMLElement>('.exp-label');
+    const expText = panel.querySelector<HTMLElement>('.exp-text');
+    if (!expLabel || !expText || expText.getClientRects().length === 0) return;
+    expText.style.removeProperty('font-size');
+    const expRect = expText.getBoundingClientRect();
+    const labRect = expLabel.getBoundingClientRect();
+    const avail = expRect.right - (labRect.right + 4);
+    const range = document.createRange();
+    range.selectNodeContents(expText);
+    const drawnW = range.getBoundingClientRect().width;
+    if (avail > 0 && drawnW > avail) {
+      const basePx = Number.parseFloat(getComputedStyle(expText).fontSize) || 12;
+      const fitted = Math.max(7, basePx * (avail / drawnW) * 0.94);
+      expText.style.setProperty('font-size', `${fitted.toFixed(2)}px`, 'important');
+    }
+  }
+
   private fitTexts(): void {
     const panel = this.panel;
-    if (!panel || this.doc?.seasonNine) return;
+    if (!panel) return;
+    if (this.doc?.seasonNine) {
+      this.fitS9ExpText(panel);
+      return;
+    }
     const frame = panel.getBoundingClientRect();
     const scale = frame.width / PANEL_WIDTH;
     if (scale <= 0) return;
-    const fit = (selector: string, room: (element: HTMLElement) => number): void => {
+    const fit = (selector: string, room: (element: HTMLElement) => number, minPx = scale < 1.2 ? 8 : 7): void => {
       for (const element of panel.querySelectorAll<HTMLElement>(selector)) {
         const text = element.textContent ?? '';
         if (!text || element.getClientRects().length === 0) continue;
-        const bold = Number(getComputedStyle(element).fontWeight) >= 600;
-        const size = this.model.text_px;
-        const wide = measureText(localText(text), size, bold) * textScale();
-        element.style.fontSize = `calc(${(size * Math.min(1, room(element) / wide)).toFixed(2)}px * var(--hnmo-text-scale, 1))`;
+        element.style.removeProperty('font-size');
+        const target = element.querySelector<HTMLElement>('.text-fit') ?? element;
+        target.style.removeProperty('transform');
+        const computed = getComputedStyle(element);
+        const basePx = Number.parseFloat(computed.fontSize) || this.model.text_px;
+        const avail = room(element);
+        const counterScaled = element.classList.contains('counter-scaled');
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const drawnW = range.getBoundingClientRect().width;
+        const rectW = Math.max(drawnW, counterScaled ? element.scrollWidth : element.scrollWidth * scale);
+        if (avail > 0 && rectW > avail) {
+          const fitted = Math.max(minPx, (basePx / (counterScaled ? scale : 1)) * (avail / rectW) * 0.94);
+          element.style.setProperty(
+            'font-size',
+            counterScaled ? `calc(${fitted.toFixed(2)}px * var(--root-scale))` : `${fitted.toFixed(2)}px`,
+            'important',
+          );
+        }
       }
     };
-    const toRight = (margin: number) => (element: HTMLElement): number => frame.right - margin * scale - element.getBoundingClientRect().left;
-    fit('.counter-scaled:is(.level-text, .exp-text, .point-probability-text, .point-text)', toRight(SUMMARY_MARGIN));
-    fit('.counter-scaled.attr-lines > span', toRight(TEXT_MARGIN));
-    fit('.levelup-point-text.counter-scaled', (element) => element.getBoundingClientRect().right - frame.left - TEXT_MARGIN * scale);
-    fit('.attr-label.counter-scaled', () => LABEL_WIDTH * scale);
+    const toRight = (margin: number) => (element: HTMLElement): number => {
+      if (element.classList.contains('exp-text')) {
+        const expLabel = panel.querySelector<HTMLElement>('.exp-label');
+        const minLeft = expLabel ? expLabel.getBoundingClientRect().right + 4 * scale : element.getBoundingClientRect().left;
+        return frame.right - margin * scale - Math.max(element.getBoundingClientRect().left, minLeft);
+      }
+      return frame.right - margin * scale - element.getBoundingClientRect().left;
+    };
+    fit('.exp-label', () => 52 * scale, 5);
+    fit('.exp-text', toRight(SUMMARY_MARGIN), 4);
+    fit('.point-probability-text, .point-text, .kills-text', toRight(SUMMARY_MARGIN));
+    fit('.attr-label', () => 68 * scale);
+    fit('#name', () => 128 * scale, 7.2);
+    for (const row of panel.querySelectorAll<HTMLElement>('.attr-lines .attr-row')) {
+      const lab = row.querySelector<HTMLElement>('.attr-row-lab');
+      const val = row.querySelector<HTMLElement>('.attr-row-val');
+      if (!lab || !val || row.getClientRects().length === 0) continue;
+      row.style.removeProperty('font-size');
+      const rowW = row.getBoundingClientRect().width;
+      const range = document.createRange();
+      range.selectNodeContents(lab);
+      const labW = range.getBoundingClientRect().width;
+      range.selectNodeContents(val);
+      const valW = range.getBoundingClientRect().width;
+      const needed = labW + valW + 4 * scale;
+      if (rowW > 0 && needed > rowW) {
+        const computed = getComputedStyle(row);
+        const basePx = Number.parseFloat(computed.fontSize) || this.model.text_px;
+        const minPx = 5.5;
+        const fitted = Math.max(minPx, (basePx / scale) * (rowW / needed) * 0.94);
+        row.style.setProperty('font-size', `calc(${fitted.toFixed(2)}px * var(--root-scale))`, 'important');
+      }
+    }
+  }
+
+  /** Split "Label: value" stat lines into left/right columns and "Level | Resets" into left/right on non-S9 web windows. */
+  private formatApprovedLines(hasLevelUpPoints: boolean, hasFruitActivity: boolean): void {
+    const panel = this.doc?.$('#panel');
+    if (!panel || this.doc?.seasonNine) return;
+    panel.classList.toggle('has-levelup-points', hasLevelUpPoints);
+    panel.classList.toggle('has-fruit-points', hasFruitActivity);
+
+    const setPair = (parent: HTMLElement, raw: string, sep: string, kClass: string, vClass: string): void => {
+      const idx = raw.indexOf(sep);
+      if (idx <= 0) return;
+      let left = raw.slice(0, idx).trim();
+      if (currentLanguage() === 'vi' && left === 'Sát thương (tỉ lệ)') left = 'Sát thương';
+      const right = raw.slice(idx + 1).trim();
+      let k = parent.querySelector<HTMLElement>(`:scope > .${kClass}`);
+      let v = parent.querySelector<HTMLElement>(`:scope > .${vClass}`);
+      if (!k || !v) {
+        parent.textContent = '';
+        k = document.createElement('span');
+        k.className = kClass;
+        v = document.createElement('span');
+        v.className = vClass;
+        parent.append(k, v);
+      }
+      if (k.textContent !== left) k.textContent = left;
+      if (v.textContent !== right) v.textContent = right;
+    };
+
+    const levelEl = panel.querySelector<HTMLElement>('.level-text');
+    if (levelEl) {
+      setPair(levelEl, this.model.level_text || (levelEl.textContent ?? ''), '|', 'level-k', 'level-v');
+    }
+
+    const lineGroups: [string, StatLine[]][] = [
+      ['.attr-lines-str > span', this.model.str_lines],
+      ['.attr-lines-agi > span', this.model.agi_lines],
+      ['.attr-lines-vit > span', this.model.vit_lines],
+      ['.attr-lines-ene > span', this.model.ene_lines],
+      ['.attr-lines-cmd > span', (this.model.cmd_lines as StatLine[] | undefined) ?? []],
+    ];
+    for (const [selector, lines] of lineGroups) {
+      const spans = panel.querySelectorAll<HTMLElement>(selector);
+      spans.forEach((span, index) => {
+        const raw = lines[index]?.text ?? span.textContent ?? '';
+        setPair(span, raw, ':', 'line-k', 'line-v');
+      });
+    }
   }
 
   // RmlClickIncreaseStat: one point to a stat (the Dark Lord's command too), while there are points to spend.
@@ -431,12 +567,16 @@ export class CharacterWindow {
     if (!this.doc || bytes.length < 5 || bytes[0] !== 0xc1 || bytes[2] !== 0xf5 || bytes[3] !== 0x79) return;
     const packet: PacketValues = read('ServerToClient', 'HnmoCharacterValues', bytes);
     const value = (name: string) => Number(packet[name] ?? 0);
+    const monsterKills = bytes.length >= 56
+      ? Number(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigInt64(48, true))
+      : -1;
     this.serverValues = {
       minimumPhysicalDamage: value('MinimumPhysicalDamage'), maximumPhysicalDamage: value('MaximumPhysicalDamage'),
       minimumWizardryDamage: value('MinimumWizardryDamage'), maximumWizardryDamage: value('MaximumWizardryDamage'),
       minimumCurseDamage: value('MinimumCurseDamage'), maximumCurseDamage: value('MaximumCurseDamage'),
       attackRate: value('AttackRate'), attackRatePvp: value('AttackRatePvp'),
       defense: value('Defense'), defenseRate: value('DefenseRate'), defenseRatePvp: value('DefenseRatePvp'),
+      monsterKills,
     };
     this.refresh();
   }
@@ -478,22 +618,36 @@ export class CharacterWindow {
     const className = names[Math.min(Math.max(this.options.classLevel ?? 1, 1), 3) - 1];
     model.classname_text = `(${localText(className)})`;
     if (this.options.serverName) {
-      // RenderSubjectTexts' sine wave of the class name and the server name, but the one goes out before the other
-      // comes: blended, the two names lay on each other and neither could be read.
+      model.servername_text = this.options.serverName;
       const wave = Math.sin(performance.now() * 0.001);
-      model.classname_opacity = Math.min(1, Math.max(0, -wave * 3));
-      model.servername_opacity = Math.min(1, Math.max(0, wave * 3));
+      model.classname_opacity = wave < 0 ? 1 : 0;
+      model.servername_opacity = wave < 0 ? 0 : 1;
+    } else {
+      model.servername_text = '';
+      model.classname_opacity = 1;
+      model.servername_opacity = 0;
     }
 
     // BuildTableTexts.
     model.level_text = localText(format(T.LevelUResetsU, stats.level, stats.resets));
-    model.levelup_point_text = stats.levelUpPoints > 0 ? localText(format(T.PointD, stats.levelUpPoints)) : '';
+    const s9PointText = stats.levelUpPoints > 0 ? localText(format(T.PointD, stats.levelUpPoints)) : '';
     // The Season 9 frame has a field for each part; a part alone has no translation, so the whole line is translated first.
     const [levelPart = '', resets = ''] = model.level_text.split('|');
+    const groupInt = (n: number) => Math.trunc(Number.isFinite(n) ? n : 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
     [model.level_label, model.level_value] = labelAndValue(levelPart);
     model.resets_text = resets.trim();
-    [model.levelup_point_label, model.levelup_point_value] = labelAndValue(model.levelup_point_text);
+    [model.resets_label, model.resets_value] = labelAndValue(model.resets_text);
+    [model.levelup_point_label, model.levelup_point_value] = labelAndValue(s9PointText);
+    model.levelup_point_grouped = stats.levelUpPoints > 0 ? groupInt(stats.levelUpPoints) : '0';
+    model.levelup_point_text = stats.levelUpPoints > 0
+      ? (this.doc?.seasonNine
+        ? s9PointText
+        : `${localText('+ Add Stats')} (${formatNumber(stats.levelUpPoints)})`)
+      : '';
     model.exp_text = localText(format(T.EXPI64dI64d, stats.experience, stats.nextExperience));
+    model.exp_label = 'EXP';
+    model.exp_value_text = `${groupInt(stats.experience)} / ${groupInt(stats.nextExperience)}`;
+    model.exp_percent = stats.nextExperience > 0 ? Math.min(100, Math.max(0, (stats.experience / stats.nextExperience) * 100)) : 0;
     const hasFruitActivity = stats.usedFruitPoints > 0 || stats.usedNegativeFruitPoints > 0;
     if (hasFruitActivity) {
       const addPct = fruitChance(stats.usedFruitPoints, stats.maxFruitPoints);
@@ -503,24 +657,47 @@ export class CharacterWindow {
         ? [stats.usedFruitPoints, stats.maxFruitPoints, stats.usedNegativeFruitPoints, stats.maxNegativeFruitPoints]
         : [0, 0, 0, 0];
       model.point_text = localText(format(T.StatPointsDDDD, ...fruits));
+      if (this.doc && !this.doc.seasonNine && this.panel) {
+        const sc = this.panel.getBoundingClientRect().width / PANEL_WIDTH;
+        if (sc > 0 && sc < 1.2) model.point_text = `+${fruits[0]}/${fruits[1]} | -${fruits[2]}/${fruits[3]}`;
+      }
     } else {
       model.point_probability_text = '';
       model.point_text = '';
     }
 
+    const kills = this.serverValues?.monsterKills ?? -1;
+    model.show_kills = kills >= 0;
+    model.kills_text = kills >= 0
+      ? `${currentLanguage() === 'vi' ? 'Đã diệt' : 'Kills'}: ${formatNumber(kills)}`
+      : '';
+
     // BuildAttributeLines.
-    model.str_value_text = String(stats.strength);
-    model.agi_value_text = String(stats.agility);
-    model.vit_value_text = String(stats.vitality);
-    model.ene_value_text = String(stats.energy);
-    model.cmd_value_text = String(sheet.charisma);
+    model.str_value_text = formatNumber(stats.strength);
+    model.agi_value_text = formatNumber(stats.agility);
+    model.vit_value_text = formatNumber(stats.vitality);
+    model.ene_value_text = formatNumber(stats.energy);
+    model.cmd_value_text = formatNumber(sheet.charisma);
+    model.str_value_grouped = groupInt(stats.strength);
+    model.agi_value_grouped = groupInt(stats.agility);
+    model.vit_value_grouped = groupInt(stats.vitality);
+    model.ene_value_grouped = groupInt(stats.energy);
+    model.cmd_value_grouped = groupInt(sheet.charisma);
+    model.str_value_source = 'base';
+    model.agi_value_source = 'base';
+    model.vit_value_source = 'base';
+    model.ene_value_source = 'base';
     model.cmd_value_source = sheet.addCharisma !== 0 ? 'boosted' : 'base';
 
     const localLine = (text: string, source: LineSource = 'base', hint = NO_HINT): StatLine =>
       statLine(localText(text), source, hint);
     const { damage } = sheet;
-    const strLines = [localLine(damage.rating > 0 ? format(T.DmgRateDDD, damage.min, damage.max, damage.rating)
-      : format(T.DmgDD, damage.min, damage.max), damage.source, DAMAGE_HINT)];
+    const dmgText = damage.rating > 0
+      ? localText(format(T.DmgRateDDD, damage.min, damage.max, damage.rating))
+        .replace(/^Sát thương \(tỉ lệ\):/, 'Sát thương:')
+        .replace(/^Dmg \(rate\):/, 'Dmg:')
+      : localText(format(T.DmgDD, damage.min, damage.max));
+    const strLines = [statLine(dmgText, damage.source, DAMAGE_HINT)];
     if (sheet.attackRatingPK > 0) {
       strLines.push(localLine(sheet.attackRatingPKBonus !== 0 ? format(T.AttackRateDD, sheet.attackRatingPK, sheet.attackRatingPKBonus)
         : format(T.AttackRateD, sheet.attackRatingPK), damage.source));
@@ -530,10 +707,13 @@ export class CharacterWindow {
     const { defense } = sheet;
     let defenseText: string;
     if (defense.fullSet) {
-      defenseText = defense.rate > 0 ? format(T.DefenseRateDDD, defense.value, defense.rate, defense.fullSetRate)
-        : format(T.DefenseDD, defense.value, defense.fullSetBase);
+      defenseText = defense.rate > 0
+        ? localText(format(T.DefenseRateDDD, defense.value, defense.rate, defense.fullSetRate))
+        : localText(format(T.DefenseDD, defense.value, defense.fullSetBase));
     } else {
-      defenseText = defense.rate > 0 ? format(T.DefenseRateDD, defense.value, defense.rate) : format(T.DefenseD, defense.value);
+      defenseText = defense.rate > 0
+        ? localText(format(T.DefenseRateDD, defense.value, defense.rate))
+        : localText(format(T.DefenseD, defense.value));
     }
     const wizardSpeed = classIndex === BaseClass.WIZARD || classIndex === BaseClass.SUMMONER;
     model.agi_lines = lines([
@@ -568,6 +748,7 @@ export class CharacterWindow {
 
     if (update && this.doc) {
       this.doc.update();
+      this.formatApprovedLines(stats.levelUpPoints > 0, hasFruitActivity);
       this.fitTexts();
       if (this.hovered !== NO_HINT) this.showHint();
     }

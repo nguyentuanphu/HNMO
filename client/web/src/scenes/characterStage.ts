@@ -183,8 +183,38 @@ export interface StageCharacter {
   equipment?: EquipmentAppearance;
 }
 
+/** Assigns a unique pedestal index per character: keeps its own slot when free, else picks the next free pedestal. */
+export function assignStagePlaces(
+  list: readonly { slot: number; name: string }[],
+  placeCount: number,
+): Map<string, number> {
+  const used = new Set<number>();
+  const placed = new Map<string, number>();
+  // First pass: characters whose server SlotIndex is valid and unclaimed keep their exact pedestal.
+  for (const c of list) {
+    if (c.slot >= 0 && c.slot < placeCount && !used.has(c.slot)) {
+      used.add(c.slot);
+      placed.set(c.name, c.slot);
+    }
+  }
+  // Second pass: duplicate or out-of-range SlotIndex characters take the next free pedestal.
+  for (const c of list) {
+    if (placed.has(c.name)) continue;
+    let free = -1;
+    for (let i = 0; i < placeCount; i++) {
+      if (!used.has(i)) { free = i; break; }
+    }
+    if (free >= 0) {
+      used.add(free);
+      placed.set(c.name, free);
+    }
+  }
+  return placed;
+}
+
 interface StageEntry {
   slot: number;
+  placeSlot: number;
   name: string;
   character: Character;
   /** The name, level and class over the character (an HTML label that follows it). */
@@ -201,7 +231,7 @@ export interface CharacterStageOptions {
   /** The picked character is to enter the game (a double click, or Enter). */
   onEnter?: (slot: number, name: string) => void;
   /** The pick changed, by a click or by the game (the window's buttons follow it). */
-  onSelectionChange?: (slot: number | null) => void;
+  onSelectionChange?: (slot: number | null, name?: string | null) => void;
   /** Where the labels over the characters go (none without it). */
   labelParent?: HTMLElement;
   /** Plays a sound of the game's list (SOUND_CLICK01). */
@@ -251,11 +281,11 @@ export class CharacterStage {
   private readonly entries: StageEntry[] = [];
   private readonly rings: THREE.Mesh[] = [];
   private readonly listeners: [string, EventListener][] = [];
-  private selected: number | null = null;
+  private selectedNameValue: string | null = null;
   /** The class of a character being created, standing on the first free place. */
   private preview: StageEntry | null = null;
   private previewRequest = 0;
-  private hovered: number | null = null;
+  private hoveredName: string | null = null;
   private time = 0;
   private savedCamera: { fov: number; near: number; far: number } | null = null;
   private disposed = false;
@@ -267,7 +297,13 @@ export class CharacterStage {
   }
 
   /** The picked character's slot, or null. */
-  get selectedSlot(): number | null { return this.selected; }
+  get selectedSlot(): number | null {
+    if (this.selectedNameValue === null) return null;
+    return this.entries.find((e) => e.name === this.selectedNameValue)?.slot ?? null;
+  }
+
+  /** The picked character's name, or null. */
+  get selectedName(): string | null { return this.selectedNameValue; }
 
   /** The characters standing, by slot. */
   get slots(): number[] { return this.entries.map((e) => e.slot); }
@@ -314,17 +350,25 @@ export class CharacterStage {
     // Their armour, weapons and wings are the item catalog's models: loaded first (loadStageLooks).
     await loadStageLooks(list);
     if (this.disposed) return;
-    const wanted = new Set(list.map((c) => `${c.slot}:${c.name}`));
+    const spec = stageSpec(this.season);
+    const placeMap = assignStagePlaces(list, spec.slots.length);
+    const wanted = new Set(list.map((c) => c.name));
     for (const entry of [...this.entries]) {
-      if (!wanted.has(`${entry.slot}:${entry.name}`)) this.removeEntry(entry);
+      const wantPlace = placeMap.get(entry.name);
+      if (!wanted.has(entry.name) || wantPlace === undefined || entry.placeSlot !== wantPlace) {
+        this.removeEntry(entry);
+      }
     }
-    await Promise.all(list.filter((c) => !this.entries.some((e) => e.slot === c.slot && e.name === c.name)).map(async (c) => {
-      const entry = await this.standOn(c.slot, c.name, c.classIndex, c.equipment, stageInfo(c.level, c.className));
+    await Promise.all(list.filter((c) => !this.entries.some((e) => e.name === c.name)).map(async (c) => {
+      const placeSlot = placeMap.get(c.name);
+      if (placeSlot === undefined) return;
+      const entry = await this.standOn(c.slot, placeSlot, c.name, c.classIndex, c.equipment, stageInfo(c.level, c.className));
       if (!entry) return;
       entry.label?.setAttribute('data-slot', String(c.slot));
+      entry.label?.setAttribute('data-name', c.name);
       this.entries.push(entry);
     }));
-    if (this.selected !== null && !this.entries.some((e) => e.slot === this.selected)) this.select(null);
+    if (this.selectedNameValue !== null && !this.entries.some((e) => e.name === this.selectedNameValue)) this.selectByName(null);
     else this.refreshLights();
   }
 
@@ -337,9 +381,9 @@ export class CharacterStage {
     if (this.preview) { this.removeEntry(this.preview); this.preview = null; }
     if (classIndex === null) return;
     const spec = stageSpec(this.season);
-    const slot = spec.slots.findIndex((_, index) => !this.entries.some((e) => e.slot === index));
+    const slot = spec.slots.findIndex((_, index) => !this.entries.some((e) => e.placeSlot === index));
     if (slot < 0) return;
-    const entry = await this.standOn(slot, 'new', classIndex, undefined, stageInfo(undefined, className));
+    const entry = await this.standOn(slot, slot, 'new', classIndex, undefined, stageInfo(undefined, className));
     if (!entry) return;
     if (request !== this.previewRequest) { this.removeEntry(entry); return; }
     entry.character.bodyTint?.setScalar(1);
@@ -354,11 +398,11 @@ export class CharacterStage {
   get previewClass(): number | null { return this.preview?.character.classIndex ?? null; }
 
   /** A character on a place of the scene, with its label (not yet in the list). */
-  private async standOn(slot: number, name: string, classIndex: number, equipment: EquipmentAppearance | undefined, info: Text[]): Promise<StageEntry | null> {
+  private async standOn(slot: number, placeSlot: number, name: string, classIndex: number, equipment: EquipmentAppearance | undefined, info: Text[]): Promise<StageEntry | null> {
     const spec = stageSpec(this.season);
-    const place = spec.slots[slot];
+    const place = spec.slots[placeSlot];
     if (!place) return null;
-    const character = await createPlayerCharacter({ id: 0x7f00 + slot, name, bodySet: classIndex + 1, equipment });
+    const character = await createPlayerCharacter({ id: 0x7f00 + placeSlot, name, bodySet: classIndex + 1, equipment });
     if (this.disposed) return null;
     character.position.set(place.x, place.y);
     character.cell = { x: Math.floor(place.x / 100), y: Math.floor(place.y / 100) };
@@ -368,7 +412,7 @@ export class CharacterStage {
     // CreateHero: 1.2, a Rage Fighter 1.35.
     character.group.scale.setScalar(classIndex === 6 ? 1.35 : 1.2);
     character.bodyTint = new THREE.Color().setScalar(stageLight(false));
-    character.group.name = `character-stage-${slot}`;
+    character.group.name = `character-stage-${placeSlot}`;
     let label: HTMLDivElement | null = null;
     if (this.options.labelParent) {
       // Name, level and class over the character (owner 2026-11-28: on each character, not in a box).
@@ -383,22 +427,31 @@ export class CharacterStage {
       this.options.labelParent.append(label);
     }
     this.options.root.add(character.group);
-    return { slot, name, character, label };
+    return { slot, placeSlot, name, character, label };
+  }
+
+  /** Picks a character by unique name (null: none), with the click sound when asked. */
+  selectByName(name: string | null, sound = false): void {
+    const entry = name !== null ? this.entries.find((e) => e.name === name) : undefined;
+    if (name !== null && !entry) return;
+    this.selectedNameValue = name;
+    this.refreshLights();
+    this.options.onSelectionChange?.(entry?.slot ?? null, name);
+    if (sound && name !== null) this.options.playSound?.('SOUND_CLICK01');
   }
 
   /** Picks a character by slot (null: none), with the click sound when asked. */
   select(slot: number | null, sound = false): void {
-    if (slot !== null && !this.entries.some((e) => e.slot === slot)) return;
-    this.selected = slot;
-    this.refreshLights();
-    this.options.onSelectionChange?.(slot);
-    if (sound && slot !== null) this.options.playSound?.('SOUND_CLICK01');
+    if (slot === null) { this.selectByName(null, sound); return; }
+    const entry = this.entries.find((e) => e.slot === slot);
+    if (!entry) return;
+    this.selectByName(entry.name, sound);
   }
 
-  /** The slot of the character under a point of the page, or null (the nearest one to the camera wins). */
-  slotAt(clientX: number, clientY: number): number | null {
+  /** The character under a point of the page, or null (the nearest one to the camera wins). */
+  characterAt(clientX: number, clientY: number): { slot: number; name: string } | null {
     const rect = this.options.canvas.getBoundingClientRect();
-    let best: { slot: number; distance: number } | null = null;
+    let best: { slot: number; name: string; distance: number } | null = null;
     for (const entry of this.entries) {
       entry.character.pickBounds(box);
       if (box.isEmpty()) continue;
@@ -411,9 +464,14 @@ export class CharacterStage {
       }
       if (behind || clientX < left || clientX > right || clientY < top || clientY > bottom) continue;
       const distance = this.options.camera.position.distanceTo(entry.character.group.getWorldPosition(corner));
-      if (!best || distance < best.distance) best = { slot: entry.slot, distance };
+      if (!best || distance < best.distance) best = { slot: entry.slot, name: entry.name, distance };
     }
-    return best?.slot ?? null;
+    return best ? { slot: best.slot, name: best.name } : null;
+  }
+
+  /** The slot of the character under a point of the page, or null (the nearest one to the camera wins). */
+  slotAt(clientX: number, clientY: number): number | null {
+    return this.characterAt(clientX, clientY)?.slot ?? null;
   }
 
   /** Where a character's chest is on the page (tests click there), or null when it isn't standing or isn't in view. */
@@ -437,7 +495,7 @@ export class CharacterStage {
     for (const entry of this.entries) entry.character.update(dt, world);
     this.preview?.character.update(dt, world);
     this.placeLabels();
-    const picked = this.entries.find((e) => e.slot === this.selected);
+    const picked = this.entries.find((e) => e.name === this.selectedNameValue);
     const lumi = ringBrightness(this.time);
     this.rings.forEach((ring, index) => {
       ring.visible = !!picked;
@@ -502,8 +560,9 @@ export class CharacterStage {
 
   private refreshLights(): void {
     for (const entry of this.entries) {
-      entry.character.bodyTint?.setScalar(stageLight(entry.slot === this.selected));
-      entry.label?.classList.toggle('picked', entry.slot === this.selected);
+      const picked = entry.name === this.selectedNameValue;
+      entry.character.bodyTint?.setScalar(stageLight(picked));
+      entry.label?.classList.toggle('picked', picked);
     }
   }
 
@@ -561,20 +620,19 @@ export class CharacterStage {
       this.listeners.push([type, wrapped]);
     };
     on('pointermove', (event) => {
-      this.hovered = this.slotAt(event.clientX, event.clientY);
-      canvas.style.cursor = this.hovered !== null ? 'pointer' : '';
+      this.hoveredName = this.characterAt(event.clientX, event.clientY)?.name ?? null;
+      canvas.style.cursor = this.hoveredName !== null ? 'pointer' : '';
     });
     on('click', (event) => {
-      const slot = this.slotAt(event.clientX, event.clientY);
-      if (slot === null) return;
-      this.select(slot, true);
-      const entry = this.entries.find((e) => e.slot === slot);
-      if (entry) this.options.onSelect?.(slot, entry.name);
+      const hit = this.characterAt(event.clientX, event.clientY);
+      if (!hit) return;
+      this.selectByName(hit.name, true);
+      this.options.onSelect?.(hit.slot, hit.name);
     });
     on('dblclick', (event) => {
-      const slot = this.slotAt(event.clientX, event.clientY);
-      const entry = this.entries.find((e) => e.slot === slot);
-      if (entry) this.options.onEnter?.(entry.slot, entry.name);
+      const hit = this.characterAt(event.clientX, event.clientY);
+      if (!hit) return;
+      this.options.onEnter?.(hit.slot, hit.name);
     });
   }
 }

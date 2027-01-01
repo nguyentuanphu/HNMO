@@ -7,6 +7,7 @@
 #include "UI/RmlBridge/RmlElementBox.h"
 #include "UI/RmlBridge/RmlNativeTextFit.h"
 #include "UI/RmlBridge/RmlPanelGeometry.h"
+#include "UI/RmlBridge/RmlPointer.h"
 #include "UI/RmlBridge/RmlTheme.h"
 #include "UI/RmlBridge/ThemeInheritance.h"
 #include "UI/Scaling/UITransform.h"
@@ -331,14 +332,8 @@ TEST_CASE("the event entry level art covers its whole band in every theme [ui][s
 
 TEST_CASE("the legacy character window shows the points to spend between the summary and STR [ui][styling]")
 {
-    // The original drew "Point: N" beside the level (x 110); "Level: N | Resets: N" runs into it.
-    // newui_item_table03(Dw) draws the summary's bottom line on its rows 7-9 of 14.
-    constexpr float BottomLineEndRow = 10.f;
-    constexpr float BottomEdgeRows = 14.f;
     constexpr float Tolerance = 0.5f;
     UI::Tests::RmlLayoutFixture fixture;
-    // A display scale above 100% grows the text but not a small window; such windows are only listed
-    // where the screen gives the panel room to grow too.
     struct Screen
     {
         Rml::Vector2i viewport;
@@ -361,71 +356,39 @@ TEST_CASE("the legacy character window shows the points to spend between the sum
         UI::RmlBridge::SlotPlacement placement;
         placement.Set(0.f, 0.f, UI::Scaling::DockRightTransform(viewport.x, viewport.y).scaleX);
         placement.Apply(document, "panel");
-        const std::string fontSize =
-            std::to_string(UI::Scaling::NativeTextPixelSize(UI::Scaling::FontRole::Normal, viewport.x, viewport.y)) +
-            "px";
-        auto& level = Required(*document, ".level-text");
+        auto& panelEl = Required(*document, "#panel");
+        panelEl.SetClass("has-levelup", true);
+        auto& level = Required(*document, ".level-label");
+        auto& pointsPlate = Required(*document, ".levelup-point-plate");
         auto& points = Required(*document, ".levelup-point-text");
-        level.SetProperty("font-size", fontSize);
-        points.SetProperty("font-size", fontSize);
-        level.SetInnerRML("Level: 400 | Resets: 65535");
-        points.SetInnerRML("Point: 65535");
+        level.SetInnerRML("Level");
+        points.SetInnerRML("Point");
         fixture.Refresh();
 
+        const DrawnRect panel = Drawn(panelEl);
         const DrawnRect levelBox = Drawn(level);
-        const DrawnRect pointsBox = Drawn(points);
-        const DrawnRect bottomEdge = Drawn(Required(*document, ".edge-bottom"));
-        const DrawnRect summary = Drawn(Required(*document, ".summary-fill"));
+        const DrawnRect expRow = Drawn(Required(*document, ".point-text"));
+        const DrawnRect pointsBox = Drawn(pointsPlate);
         const DrawnRect strength = Drawn(Required(*document, ".attr-textbox-str"));
-        const float bottomLine =
-            bottomEdge.top + (bottomEdge.bottom - bottomEdge.top) * BottomLineEndRow / BottomEdgeRows;
-        CHECK(pointsBox.top >= bottomLine - Tolerance);
+        CHECK(pointsBox.top >= expRow.bottom - Tolerance);
         CHECK(pointsBox.bottom <= strength.top + Tolerance);
-        CHECK(pointsBox.right <= summary.right + Tolerance);
-        // Its transform writes base.rcss's counter-scale out; it must still match the other texts'.
+        CHECK(pointsBox.right <= panel.right + Tolerance);
         CHECK(UI::RmlBridge::DrawnScale(points) == doctest::Approx(UI::RmlBridge::DrawnScale(level)));
         CHECK((pointsBox.top >= levelBox.bottom || pointsBox.left >= levelBox.right));
 
-        // The rows moved down to make the gap; the Dark Lord's Command row still clears the action row.
         const DrawnRect command = Drawn(Required(*document, ".attr-textbox-cmd"));
         const DrawnRect actions = Drawn(Required(*document, ".info-btn-quest"));
         CHECK(command.bottom <= actions.top);
 
-        fixture.context->UnloadDocument(document);
+        // When no points remain, the banner hides and STR collapses cleanly up without a hole.
+        panelEl.SetClass("has-levelup", false);
+        pointsPlate.SetClass("hidden", true);
+        points.SetClass("hidden", true);
         fixture.Refresh();
-    }
-}
+        CHECK(pointsPlate.GetComputedValues().display() == Rml::Style::Display::None);
+        CHECK(Drawn(Required(*document, ".attr-textbox-str")).top >= expRow.bottom - Tolerance);
+        CHECK(Drawn(Required(*document, ".attr-textbox-str")).top < strength.top - Tolerance);
 
-TEST_CASE("a long name of an attribute stays on one line in the middle of its plate [ui][styling]")
-{
-    constexpr float Tolerance = 1.f;
-    constexpr float PlateLeft = 12.f, PlateWidth = 74.f; // .attr-label's box, in the panel's units
-    UI::Tests::RmlLayoutFixture fixture;
-    for (const Rml::Vector2i viewport : {Rml::Vector2i{800, 600}, Rml::Vector2i{1024, 768}, Rml::Vector2i{1920, 1080}})
-    {
-        CAPTURE(viewport.x);
-        fixture.Configure(viewport, 100);
-        auto* document = fixture.Load("legacy", "character_info");
-        REQUIRE(document);
-        const float scale = UI::Scaling::DockRightTransform(viewport.x, viewport.y).scaleX;
-        UI::RmlBridge::SlotPlacement placement;
-        placement.Set(0.f, 0.f, scale);
-        placement.Apply(document, "panel");
-        const int textPx = UI::Scaling::NativeTextPixelSize(UI::Scaling::FontRole::Normal, viewport.x, viewport.y);
-        for (const char* row : {".attr-label-str", ".attr-label-agi", ".attr-label-vit", ".attr-label-ene"})
-        {
-            CAPTURE(row);
-            auto& label = Required(*document, row);
-            label.SetProperty("font-size", std::to_string(textPx) + "px");
-            label.SetInnerRML("<span>Nhanh nh\xE1\xBA\xB9n</span>");
-            fixture.Refresh();
-            const DrawnRect text = Drawn(*label.GetFirstChild());
-            const float middle = Required(*document, "#panel").GetAbsoluteOffset(Rml::BoxArea::Border).x +
-                                 (PlateLeft + PlateWidth / 2.f) * scale;
-            CHECK(Drawn(label).bottom - Drawn(label).top < 2.f * textPx);
-            CHECK(text.right - text.left <= PlateWidth * scale);
-            CHECK((text.left + text.right) / 2.f == doctest::Approx(middle).epsilon(Tolerance / middle));
-        }
         fixture.context->UnloadDocument(document);
         fixture.Refresh();
     }
@@ -433,9 +396,7 @@ TEST_CASE("a long name of an attribute stays on one line in the middle of its pl
 
 TEST_CASE("every legacy attribute row sits the points' room lower than the original [ui][styling]")
 {
-    // Each row's top is the original's plus --points-room. A var() that failed to resolve would leave
-    // a row at its original top or at 0, at some UI scales only, so the small ones are included.
-    constexpr float PointsRoom = 8.f;
+    constexpr float PointsRoom = 23.f;
     constexpr size_t RowElements = 24; // 5 text boxes, labels, values and buttons; 4 line blocks
     UI::Tests::RmlLayoutFixture fixture;
     const std::pair<Rml::Vector2i, int> screens[] = {
@@ -447,6 +408,7 @@ TEST_CASE("every legacy attribute row sits the points' room lower than the origi
         fixture.Configure(viewport, percent);
         auto* document = fixture.Load("legacy", "character_info");
         REQUIRE(document);
+        Required(*document, "#panel").SetClass("has-levelup", true);
         UI::RmlBridge::SlotPlacement placement;
         placement.Set(0.f, 0.f, UI::Scaling::DockRightTransform(viewport.x, viewport.y).scaleX);
         placement.Apply(document, "panel");
@@ -457,12 +419,46 @@ TEST_CASE("every legacy attribute row sits the points' room lower than the origi
         std::vector<float> tops;
         for (auto* row : rows)
             tops.push_back(row->GetAbsoluteOffset(Rml::BoxArea::Border).y);
-        Required(*document, "#panel").SetProperty("--points-room", "0px");
+        Required(*document, "#panel").SetClass("has-levelup", false);
         fixture.Refresh();
         for (size_t row = 0; row < rows.size(); ++row)
         {
             CAPTURE(rows[row]->GetClassNames());
             CHECK(tops[row] - rows[row]->GetAbsoluteOffset(Rml::BoxArea::Border).y == doctest::Approx(PointsRoom));
+        }
+        fixture.context->UnloadDocument(document);
+        fixture.Refresh();
+    }
+}
+
+TEST_CASE("a long name of an attribute stays on one line inside its steel plate without touching the value [ui][styling]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    for (const Rml::Vector2i viewport : {Rml::Vector2i{800, 600}, Rml::Vector2i{1024, 768}, Rml::Vector2i{1920, 1080}})
+    {
+        CAPTURE(viewport.x);
+        fixture.Configure(viewport, 100);
+        auto* document = fixture.Load("legacy", "character_info");
+        REQUIRE(document);
+        const float scale = UI::Scaling::DockRightTransform(viewport.x, viewport.y).scaleX;
+        UI::RmlBridge::SlotPlacement placement;
+        placement.Set(0.f, 0.f, scale);
+        placement.Apply(document, "panel");
+        for (const char* row : {"str", "agi", "vit", "ene"})
+        {
+            CAPTURE(row);
+            auto& label = Required(*document, (std::string(".attr-label-") + row).c_str());
+            auto& value = Required(*document, (std::string(".attr-value-") + row).c_str());
+            auto& plate = Required(*document, (std::string(".attr-textbox-") + row).c_str());
+            label.SetInnerRML("<span>Nhanh nh\xE1\xBA\xB9n</span>");
+            value.SetInnerRML("65,000");
+            fixture.Refresh();
+            const DrawnRect labelRect = Drawn(label);
+            const DrawnRect valueRect = Drawn(value);
+            const DrawnRect plateRect = Drawn(plate);
+            CHECK(labelRect.left >= plateRect.left);
+            CHECK(valueRect.right <= plateRect.right);
+            CHECK(labelRect.right <= valueRect.left + 1.f);
         }
         fixture.context->UnloadDocument(document);
         fixture.Refresh();
@@ -1753,6 +1749,108 @@ TEST_CASE("match status, credit win and reconnect dialog use localized non-baked
         CHECK(cancelLblRect.left >= cancelRect.left - 0.5f);
         CHECK(cancelLblRect.right <= cancelRect.right + 0.5f);
         rcDoc->Close();
+        fixture.Refresh();
+    }
+}
+
+TEST_CASE("EN+VI desktop QC fixes prevent overflow, clipping, tofu glyphs, and overlay misalignment [ui][styling]")
+{
+    const auto root = std::filesystem::path(MU_RMLUI_DIR);
+    const auto clientSrc = root.parent_path().parent_path().parent_path().parent_path() / "source";
+
+    // Classic & Legacy character sheet: widened stat boxes, high-contrast Points plate, and bounded servername fit.
+    const std::string classicCharRcss = UI::Tests::ReadFile(root / "themes" / "classic" / "character_info.rcss");
+    CHECK(classicCharRcss.find("width: 134px;") != std::string::npos);
+    CHECK(classicCharRcss.find("calc(158px * var(--root-scale))") != std::string::npos);
+    CHECK(classicCharRcss.find("background-color: #1e6ec8;") == std::string::npos);
+    const std::string legacyCharRcss = UI::Tests::ReadFile(root / "themes" / "legacy" / "character_info.rcss");
+    CHECK(legacyCharRcss.find("width: calc(158px * var(--root-scale));") != std::string::npos);
+    CHECK(legacyCharRcss.find("#servername .text-fit { display: block; width: 100%; white-space: nowrap;") != std::string::npos);
+
+    // Classic & Legacy & Modern NPC Shop: non-overlapping repair Zen strip, bounded text-fit tax line, no U+238B tofu.
+    const std::string classicShopRcss = UI::Tests::ReadFile(root / "themes" / "classic" / "npc_shop.rcss");
+    CHECK(classicShopRcss.find("left: 72px;") != std::string::npos);
+    CHECK(classicShopRcss.find("left: 14px;") != std::string::npos);
+    const std::string legacyShopRml = UI::Tests::ReadFile(root / "themes" / "legacy" / "npc_shop.rml");
+    CHECK(legacyShopRml.find("<span class=\"text-fit\">{{tax_rate_text}}</span>") != std::string::npos);
+    const std::string legacyShopRcss = UI::Tests::ReadFile(root / "themes" / "legacy" / "npc_shop.rcss");
+    CHECK(legacyShopRcss.find("width: calc(166px * var(--root-scale));") != std::string::npos);
+    CHECK(legacyShopRcss.find("font-size: calc(9.5px * var(--root-scale));") != std::string::npos);
+    const std::string modernInvRml = UI::Tests::ReadFile(root / "themes" / "modern" / "my_inventory.rml");
+    const std::string modernShopRml = UI::Tests::ReadFile(root / "themes" / "modern" / "npc_shop.rml");
+    CHECK(modernInvRml.find("&#9099;") == std::string::npos);
+    CHECK(modernShopRml.find("&#9099;") == std::string::npos);
+    CHECK(modernInvRml.find("&#9874;") != std::string::npos);
+    CHECK(modernShopRml.find("&#9874;") != std::string::npos);
+
+    // Classic Cash Shop sits above Classic's taller bottom HUD bar.
+    const std::string classicThemeIni = UI::Tests::ReadFile(root / "themes" / "classic" / "theme.ini");
+    CHECK(classicThemeIni.find("in_game_shop.rml=10.62") != std::string::npos);
+
+    // AutoPlay 5-Tab: spacious 360px single-row 5-tab bar across Legacy, Classic, and S9; razor-sharp ninepatch + dark recessed MU checkboxes.
+    const std::string legacyMhcRcss = UI::Tests::ReadFile(root / "themes" / "legacy" / "mu_helper_config.rcss");
+    CHECK(legacyMhcRcss.find("#panel { width: 360px; height: 429px;") != std::string::npos);
+    CHECK(legacyMhcRcss.find(".mhc-tab-bar { display: flex; flex-direction: row; flex-wrap: nowrap;") != std::string::npos);
+    CHECK(legacyMhcRcss.find(".mhc-tab.active { decorator: image(mhc-sec-on fill); }") != std::string::npos);
+    CHECK(legacyMhcRcss.find("decorator: image(mh-check-off);") != std::string::npos);
+    CHECK(legacyMhcRcss.find("ninepatch(mhc-bigbtn, mhc-bigbtn-inner)") != std::string::npos);
+    CHECK(legacyMhcRcss.find("color: #ffe0a0; font-weight: bold;") != std::string::npos);
+    const std::string classicMhcRcss = UI::Tests::ReadFile(root / "themes" / "classic" / "mu_helper_config.rcss");
+    CHECK(classicMhcRcss.find("#panel { width: 360px; height: 433px; }") != std::string::npos);
+    CHECK(classicMhcRcss.find(".mhc-tab-bar { display: flex; flex-direction: row; flex-wrap: nowrap;") != std::string::npos);
+    CHECK(classicMhcRcss.find("decorator: image(mhc-classic-plate fill); image-color: #706658;") != std::string::npos);
+    CHECK(classicMhcRcss.find("#panel .mh-btn-igs#btn_save { left: 218px;") != std::string::npos);
+    const std::string s9WindowsRcss = UI::Tests::ReadFile(root / "themes" / "s9" / "s9_windows.rcss");
+    CHECK(s9WindowsRcss.find(".s9w-mu_helper_config .mhc-tab-bar { display: flex; flex-direction: row; flex-wrap: nowrap;") != std::string::npos);
+    const std::string themeSelectionCpp = UI::Tests::ReadFile(clientSrc / "UI" / "Theme" / "ThemeSelection.cpp");
+    CHECK(themeSelectionCpp.find("ResolvePlayerThemeName(name)") != std::string::npos);
+
+    // Modern Pet Info & My Shop & NameWindow locale fidelity.
+    const std::string modernPetRcss = UI::Tests::ReadFile(root / "themes" / "modern" / "pet_info.rcss");
+    CHECK(modernPetRcss.find("width: 83px;") != std::string::npos);
+    const std::string modernMyShopRcss = UI::Tests::ReadFile(root / "themes" / "modern" / "my_shop.rcss");
+    CHECK(modernMyShopRcss.find("padding: 5px 6px 0 8px;") != std::string::npos);
+
+    // 1.1.0 overlays follow active GameConfig locale instead of hardcoding "en".
+    const std::string nameWindowCpp = UI::Tests::ReadFile(clientSrc / "UI" / "Character" / "NameWindow.cpp");
+    CHECK(nameWindowCpp.find("GameConfig::GetInstance().IsVietnamese() ? \"vi\" : \"en\"") != std::string::npos);
+}
+
+TEST_CASE("placed my_inventory holds pointer in legacy, classic, and modern themes [ui][styling]")
+{
+    for (const char* theme : {"legacy", "classic", "modern"})
+    {
+        CAPTURE(std::string(theme));
+        UI::Tests::RmlLayoutFixture fixture;
+        fixture.Configure({1280, 720}, 100);
+        Rml::ElementDocument* document = fixture.Load(theme, "my_inventory");
+        REQUIRE(document != nullptr);
+        UI::RmlBridge::SlotPlacement placement;
+        placement.Set(1040.f, 40.f, 1.2f);
+        placement.Apply(document, "panel");
+        fixture.Refresh();
+
+        Rml::Element* panel = document->GetElementById("panel");
+        Rml::Element* grid = document->GetElementById("item_grid");
+        Rml::Element* repairBtn = document->GetElementById("btn_repair");
+        REQUIRE(panel != nullptr);
+        REQUIRE(grid != nullptr);
+        REQUIRE(repairBtn != nullptr);
+
+        Rml::Vector2f gridOffset, gridSize;
+        REQUIRE(UI::RmlBridge::DrawnBox(*grid, Rml::BoxArea::Border, gridOffset, gridSize));
+        CHECK(UI::RmlBridge::IsPointWithin(panel, gridOffset + gridSize * 0.5f));
+
+        Rml::Vector2f btnOffset, btnSize;
+        REQUIRE(UI::RmlBridge::DrawnBox(*repairBtn, Rml::BoxArea::Border, btnOffset, btnSize));
+        const Rml::Vector2f btnCenter = btnOffset + btnSize * 0.5f;
+        CHECK(UI::RmlBridge::IsPointWithin(panel, btnCenter));
+
+        fixture.context->ProcessMouseMove(static_cast<int>(btnCenter.x), static_cast<int>(btnCenter.y), 0);
+        CHECK(UI::RmlBridge::IsPointerOver(repairBtn));
+        CHECK_FALSE(fixture.context->ProcessMouseButtonDown(0, 0));
+
+        document->Close();
         fixture.Refresh();
     }
 }

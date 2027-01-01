@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerShopCurrencies;
 
+using HNMO.GameLogic.PlugIns.OfflineTrade;
 using HNMO.GameLogic.Views.Inventory;
 
 /// <summary>
@@ -26,12 +27,15 @@ public sealed class ZenShopCurrencyExchange : IShopCurrencyExchange
         }
 
         // A seller who is just leaving has no character anymore which could take the Zen.
-        if (purchase.Seller.SelectedCharacter is null || !purchase.Seller.TryAddMoney(purchase.Price.Amount))
+        var sellerProceeds = OfflineTradePlugIn.GetSellerProceeds(purchase.Seller, purchase.Price.Amount);
+        if (purchase.Seller.SelectedCharacter is null
+            || (sellerProceeds > 0 && !purchase.Seller.TryAddMoney(sellerProceeds)))
         {
             purchase.Buyer.TryAddMoney(purchase.Price.Amount);
             return ValueTask.FromResult(ShopPaymentResult.SellerOverflow);
         }
 
+        purchase.SellerProceeds = sellerProceeds;
         return ValueTask.FromResult(ShopPaymentResult.Success);
     }
 

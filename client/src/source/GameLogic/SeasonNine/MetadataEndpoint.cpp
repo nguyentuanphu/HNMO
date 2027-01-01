@@ -454,11 +454,11 @@ std::string DescribeMetadataEndpointError(MetadataEndpointError error)
         return "client.ini WebPort must be 1-65535 (or left out). / WebPort trong client.ini phải từ 1 đến 65535 "
                "(hoặc bỏ trống).";
     case MetadataEndpointError::BadHost:
-        return "The server address is not a valid host name or IP address. / Địa chỉ máy chủ không phải tên máy hay "
+        return "The server address is not a valid host name or IP address. / Địa chỉ server không phải tên máy hay "
                "địa chỉ IP hợp lệ.";
     case MetadataEndpointError::HttpNotLoopback:
         return "WebScheme=http is allowed only for a server on this computer; use https. / WebScheme=http chỉ dùng "
-               "được cho máy chủ trên chính máy này; hãy dùng https.";
+               "được cho server trên chính máy này; hãy dùng https.";
     case MetadataEndpointError::CaFileMissing:
         return "client.ini WebCaFile names no file. / Không tìm thấy tệp WebCaFile trong client.ini.";
     case MetadataEndpointError::None:

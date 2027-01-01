@@ -47,7 +47,8 @@ public static class ItemExpiration
     /// </summary>
     /// <param name="item">The item.</param>
     /// <returns><c>true</c>, if the item can't be given to another player; otherwise, <c>false</c>.</returns>
-    public static bool IsBoundToOwner(this Item item) => item.IsTimeLimited() || GiftItemRegistry.IsBound(item.Serial);
+    public static bool IsBoundToOwner(this Item item) => item.IsTimeLimited()
+        || (GiftItemRegistry.GetTag(item.Serial) is { } tag && (FunMode.FunCloneTag.IsFunClone(tag) || GiftItemRegistry.IsBound(item.Serial)));
 
     /// <summary>
     /// Removes the time-limited items of all players which ended.

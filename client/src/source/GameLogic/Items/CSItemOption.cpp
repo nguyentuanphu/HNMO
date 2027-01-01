@@ -207,14 +207,34 @@ bool CSItemOption::OpenItemSetOption(const wchar_t* filename)
     }
 
     const std::size_t entrySize = sizeof(ITEM_SET_OPTION_FILE);
-    std::vector<std::uint8_t> buffer(entrySize * MAX_SET_OPTION);
+    std::uint32_t checksum{};
+    if (std::fseek(file.get(), 0, SEEK_END) != 0)
+    {
+        DataFileIO::ReportUnusableFile(filename, L"Failed to seek file.");
+        return false;
+    }
+    const long rawFileSize = std::ftell(file.get());
+    if (rawFileSize < static_cast<long>(entrySize + sizeof(checksum)) || std::fseek(file.get(), 0, SEEK_SET) != 0)
+    {
+        DataFileIO::ReportUnusableFile(filename, L"Failed to read content.");
+        return false;
+    }
+
+    const std::size_t payloadSize = static_cast<std::size_t>(rawFileSize) - sizeof(checksum);
+    const std::size_t entryCount = payloadSize / entrySize;
+    if (payloadSize % entrySize != 0 || entryCount == 0 || entryCount > MAX_SET_OPTION)
+    {
+        DataFileIO::ReportUnusableFile(filename, L"Unsupported ItemSetOption entry count.");
+        return false;
+    }
+
+    std::vector<std::uint8_t> buffer(payloadSize);
     if (std::fread(buffer.data(), buffer.size(), 1, file.get()) != 1)
     {
         DataFileIO::ReportUnusableFile(filename, L"Failed to read content.");
         return false;
     }
 
-    std::uint32_t checksum{};
     if (std::fread(&checksum, sizeof(checksum), 1, file.get()) != 1)
     {
         DataFileIO::ReportUnusableFile(filename, L"Failed to read checksum.");
@@ -227,8 +247,9 @@ bool CSItemOption::OpenItemSetOption(const wchar_t* filename)
         return false;
     }
 
+    std::memset(m_ItemSetOption, 0, sizeof(m_ItemSetOption));
     auto* pSeek = buffer.data();
-    for (int i = 0; i < MAX_SET_OPTION; ++i)
+    for (std::size_t i = 0; i < entryCount; ++i)
     {
         BuxConvert(pSeek, static_cast<int>(entrySize));
 

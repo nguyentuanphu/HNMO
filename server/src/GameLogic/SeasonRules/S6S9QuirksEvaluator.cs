@@ -9,7 +9,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.FunMode;
-using HNMO.GameLogic.Inspect;
 using HNMO.GameLogic.LiveReload;
 using HNMO.Integrity;
 using HNMO.Interfaces.LiveReload;
@@ -83,11 +82,29 @@ public static class S6S9QuirksEvaluator
     public static bool IsSeasonNine(string? seasonKey)
         => string.Equals(seasonKey?.Trim(), "s9", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Evaluates Layer 1 (Hub switch <c>s6_s9_quirks_and_rules</c>) strictly fail-closed.</summary>
+    /// <summary>Determines whether the hub leaves the S6.3 / S9 quirks to the host (see <see cref="HostChoiceFeatures"/>).</summary>
     /// <param name="policy">Evaluated Hub feature policy state.</param>
-    /// <returns><see langword="true"/> only when verified, valid, not disabled, and explicitly enabled.</returns>
+    /// <returns><see langword="true"/>, unless the hub closed the switch or blocked this host.</returns>
     public static bool IsHubSwitchEnabled(EffectiveFeaturePolicyState policy)
-        => PlayerInspectService.IsHubSwitchEnabled(HubSwitchKey, policy);
+        => HostChoiceFeatures.IsOpen(HubSwitchKey, policy);
+
+    /// <summary>Gets the normalized season key of the running server process.</summary>
+    public static string CurrentSeasonKey =>
+        HNMO.Interfaces.HnmoSeasonInstance.IsArena ? HNMO.Interfaces.HnmoSeasonInstance.Arena
+        : HNMO.Interfaces.HnmoSeasonInstance.IsClassic ? HNMO.Interfaces.HnmoSeasonInstance.Classic
+        : HNMO.Interfaces.HnmoSeasonInstance.IsSeasonNine ? HNMO.Interfaces.HnmoSeasonInstance.SeasonNine
+        : HNMO.Interfaces.HnmoSeasonInstance.SeasonSix;
+
+    /// <summary>Evaluates a toggle against the active process policy and host configuration.</summary>
+    /// <param name="selector">Toggle selector.</param>
+    /// <param name="seasonKey">Optional season key override.</param>
+    /// <returns><see langword="true"/> only when S6/S9, Hub, and Host all enable the toggle.</returns>
+    public static bool IsCurrentToggleActive(Func<S6S9QuirksConfig, bool> selector, string? seasonKey = null)
+        => IsToggleActive(
+            seasonKey ?? CurrentSeasonKey,
+            DeveloperHub.EvaluateFeaturePolicy(),
+            LiveReload.QuirksAndFunSettingsStore.Load().S6S9Quirks,
+            selector);
 
     /// <summary>
     /// Evaluates whether a scoped toggle is active:
@@ -253,31 +270,6 @@ public static class S6S9QuirksEvaluator
     }
 
     /// <summary>
-    /// T04: Evaluates whether DW Teleport PvP / Castle Siege cooldown is bypassed,
-    /// while preserving mana cost and walkable/non-safezone destination checks.
-    /// </summary>
-    /// <param name="seasonKey">Target season key.</param>
-    /// <param name="policy">Evaluated Hub policy.</param>
-    /// <param name="config">Host config.</param>
-    /// <param name="hasRequiredMana">Whether caster has sufficient mana.</param>
-    /// <param name="isDestinationValid">Whether destination is walkable and not a blocked safezone.</param>
-    /// <returns><see langword="true"/> if cooldown is bypassed and teleport is valid.</returns>
-    public static bool CanBypassDwTeleportCooldown(
-        string? seasonKey,
-        EffectiveFeaturePolicyState policy,
-        S6S9QuirksConfig? config,
-        bool hasRequiredMana,
-        bool isDestinationValid)
-    {
-        if (!hasRequiredMana || !isDestinationValid)
-        {
-            return false;
-        }
-
-        return IsToggleActive(seasonKey, policy, config, static c => c.LegacyDwTeleportNoCooldown);
-    }
-
-    /// <summary>
     /// T05: Evaluates RF Dark Side (263) / Dragon Roar (264) range and Summoner Sleep PvP duration.
     /// </summary>
     /// <param name="seasonKey">Target season key.</param>
@@ -404,8 +396,16 @@ public static class S6S9QuirksEvaluator
         string? seasonKey,
         EffectiveFeaturePolicyState policy,
         S6S9QuirksConfig? config)
-        => IsSeasonNine(seasonKey)
-           && IsToggleActive(seasonKey, policy, config, static c => c.PentagramUnlimitedTrades);
+    {
+        if (!IsSeasonNine(seasonKey))
+        {
+            return false;
+        }
+
+        // Unlimited is the default on Season 9 (including older saved files without PentagramTradeLimitConfigured),
+        // and the host's own choice holds even without the Hub.
+        return config is null || !config.PentagramTradeLimitConfigured || config.PentagramUnlimitedTrades;
+    }
 
     /// <summary>
     /// T09: Returns whether a Pentagram with <paramref name="currentTradeCount"/> prior trades may be traded.
@@ -420,7 +420,8 @@ public static class S6S9QuirksEvaluator
         EffectiveFeaturePolicyState policy,
         S6S9QuirksConfig? config,
         int currentTradeCount)
-        => currentTradeCount < StandardPentagramMaxTrades
+        => !IsSeasonNine(seasonKey)
+           || currentTradeCount < StandardPentagramMaxTrades
            || IsPentagramUnlimitedTradesEnabled(seasonKey, policy, config);
 
     /// <summary>

@@ -110,3 +110,29 @@ test('Classic 0.97d +15 Transparent / Chrome-Alpha defaults OFF and keeps shadow
   assert.equal(onPlus15.keepNameplateVisible, true);
   assert.ok(onPlus15.label.includes('Trong Suốt'));
 });
+
+test('applyClassicPlus15Transparency sets material.transparent and opacity=0.42 only on Classic +15 when enabled', async () => {
+  const { applyClassicPlus15Transparency } = await import('../public/js/game/itemGlow.js');
+  const makePart = (visible = true) => ({ mesh: { material: { visible, transparent: false, opacity: 1 } } });
+
+  const nonClassic = [makePart()];
+  applyClassicPlus15Transparency(nonClassic, 15, true, false);
+  assert.equal(nonClassic[0].mesh.material.transparent, false);
+  assert.equal(nonClassic[0].mesh.material.opacity, 1);
+
+  const disabled = [makePart()];
+  applyClassicPlus15Transparency(disabled, 15, false, true);
+  assert.equal(disabled[0].mesh.material.transparent, false);
+  assert.equal(disabled[0].mesh.material.opacity, 1);
+
+  const below15 = [makePart()];
+  applyClassicPlus15Transparency(below15, 13, true, true);
+  assert.equal(below15[0].mesh.material.transparent, false);
+  assert.equal(below15[0].mesh.material.opacity, 1);
+
+  const active = [makePart(true), makePart(false)];
+  applyClassicPlus15Transparency(active, 15, true, true);
+  assert.equal(active[0].mesh.material.transparent, true);
+  assert.equal(active[0].mesh.material.opacity, 0.42);
+  assert.equal(active[1].mesh.material.transparent, false);
+});

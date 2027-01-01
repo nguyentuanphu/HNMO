@@ -4,6 +4,7 @@
 #include "UI/HUD/Skills/SkillTooltipModel.h"
 
 #include "Engine/Object/ZzzCharacter.h"
+#include "Engine/Object/ZzzInterface.h"
 #include "Engine/Object/ZzzInventory.h"   // TextList / TextListColor / TextBold externs, STRP_*
 #include "GameLogic/Pets/GIPetManager.h"
 #include "UI/Social/SocialWindowBase.h"         // g_pRenderText macro
@@ -49,6 +50,7 @@ bool BuildModelForSlot(int Type, Model& outModel)
     options.skillType = skillType;
     options.skillSlotIndex = Type;
     options.includeCharacterSpecific = true;
+    options.allowSiegeSkillsOutsideSiege = IsAllowSiegeSkillsOutsideSiege();
 
     BuildModel(options, outModel);
     return true;

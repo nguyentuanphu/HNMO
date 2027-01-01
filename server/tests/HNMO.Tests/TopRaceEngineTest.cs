@@ -335,6 +335,29 @@ public class TopRaceEngineTest
         Assert.That(configuration.Races.SelectMany(r => r.Prizes).Max(p => p.Coins), Is.LessThanOrEqualTo(300));
     }
 
+    /// <summary>
+    /// A prize meant for one class only never goes to another class, and the player state includes its class.
+    /// </summary>
+    [Test]
+    public void ClassSpecificPrizeOnlyCountsForThatClassAndShowsInState()
+    {
+        var race = new TopRaceDefinition
+        {
+            Id = "dk-only",
+            TitleEn = "DK only",
+            Kind = TopRaceKind.PkKills,
+            Scope = TopRaceScope.PerClass,
+            Period = TopRacePeriod.Daily,
+            Prizes = [new TopRacePrize { RankFrom = 1, RankTo = 1, Class = TopRaceClass.DarkKnight, Coins = 500 }],
+        };
+        Assert.That(TopRaceEngine.PrizeOf(race, 1, 100, (int)TopRaceClass.DarkKnight)?.Coins, Is.EqualTo(500));
+        Assert.That(TopRaceEngine.PrizeOf(race, 1, 100, (int)TopRaceClass.DarkWizard), Is.Null);
+
+        var engine = Engine(race);
+        var stateJson = TopRaceStateWriter.WriteState(engine, "c1", (int)TopRaceClass.DarkKnight, null, Utc(2026, 5, 1, 10, 0), null);
+        Assert.That(stateJson, Does.Contain($"\"cls\":{(int)TopRaceClass.DarkKnight}"));
+    }
+
     private static TopRaceDefinition Race(string id, TopRaceKind kind, TopRacePeriod period) =>
         new() { Id = id, TitleEn = id, Kind = kind, Period = period, Prizes = [new TopRacePrize { RankFrom = 1, RankTo = 3, Coins = 0 }] };
 

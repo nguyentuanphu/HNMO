@@ -14,8 +14,11 @@ using HNMO.GameLogic.PlugIns.Missions;
 /// </summary>
 public class StarterKitBuffConfiguration
 {
-    /// <summary>Gets or sets a value indicating whether the kit gives the buff.</summary>
-    public bool Enabled { get; set; } = true;
+    /// <summary>Gets or sets a value indicating whether the kit gives the buff (off by default on Classic 0.97d).</summary>
+    public bool Enabled { get; set; } = DefaultEnabledForSeason(HNMO.Interfaces.HnmoSeasonInstance.IsClassic);
+
+    /// <summary>Returns whether the starter kit EXP buff is enabled by default for the given season.</summary>
+    internal static bool DefaultEnabledForSeason(bool isClassic) => !isClassic;
 
     /// <summary>Gets or sets the group of the item whose effect is given.</summary>
     [Range(0, 15)]

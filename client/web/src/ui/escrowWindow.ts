@@ -598,7 +598,7 @@ export class EscrowWindow {
 
     if (!s.enabled) {
       const off = document.createElement('p');
-      off.textContent = this.t('Escrow contracts are disabled on this server.', 'Hợp đồng ký gửi đang tạm tắt trên máy chủ.');
+      off.textContent = this.t('Escrow contracts are disabled on this server.', 'Hợp đồng ký gửi đang tạm tắt trên server.');
       root.append(off);
       return;
     }

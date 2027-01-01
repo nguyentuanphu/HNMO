@@ -11,6 +11,10 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns.Difficulty;
+using HNMO.GameLogic.PlugIns.GameplayRules;
+using HNMO.PlugIns;
+using System.Text.Json;
 using BasicModel = HNMO.Persistence.BasicModel;
 
 /// <summary>
@@ -259,6 +263,65 @@ public class DropGeneratorTest
         var (items, _) = await generator.GenerateItemDropsAsync(this.GetMonster(1, monsterLevel), 1, player).ConfigureAwait(false);
 
         Assert.That(items.FirstOrDefault()?.Definition, Is.EqualTo(drops ? jewel : null));
+    }
+
+    /// <summary>
+    /// The difficulty changes the chance of jewels of a map, and the amount of Zen; own guaranteed drops of a monster stay.
+    /// </summary>
+    /// <param name="percent">The percentage of the jewels.</param>
+    /// <param name="itemType">The item type of the group.</param>
+    /// <param name="drops">Whether the item drops.</param>
+    [TestCase(100, SpecialItemType.Jewel, false)]
+    [TestCase(300, SpecialItemType.Jewel, true)]
+    [TestCase(300, SpecialItemType.None, false)]
+    public async ValueTask DifficultyChangesTheChanceOfJewelsAsync(int percent, SpecialItemType itemType, bool drops)
+    {
+        var jewel = this.CreateItemDefinition(14, 13, 10);
+        var group = this.CreateDropItemGroup(jewel);
+        (group.ItemType, group.Chance) = (itemType, 0.1);
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.GameContext.FeaturePlugIns.AddPlugIn(new DifficultyPlugIn { Configuration = new DifficultyConfiguration { JewelDropPercent = percent } }, true);
+        player.CurrentMap!.Definition.DropItemGroups.Add(group);
+
+        var generator = new DefaultDropGenerator(this.GetGameConfig(), this.GetRandomizer2(0, 0.25));
+        var (items, _) = await generator.GenerateItemDropsAsync(this.GetMonster(1, 15), 1, player).ConfigureAwait(false);
+        Assert.That(items.Count(), Is.EqualTo(drops ? 1 : 0));
+
+        var guaranteed = this.CreateDropItemGroup(this.CreateItemDefinition(14, 14, 10));
+        player.CurrentMap!.Definition.DropItemGroups.Clear();
+        player.CurrentMap!.Definition.DropItemGroups.Add(guaranteed);
+        (items, _) = await generator.GenerateItemDropsAsync(this.GetMonster(1, 15), 1, player).ConfigureAwait(false);
+        Assert.That(items.Count(), Is.EqualTo(1), "a certain drop stays one drop");
+    }
+
+    /// <summary>The difficulty changes how many items and how much Zen drop.</summary>
+    /// <param name="percent">The percentage of the items and the Zen.</param>
+    /// <param name="itemCount">The expected items of a certain drop.</param>
+    [TestCase(100, 1)]
+    [TestCase(200, 2)]
+    [TestCase(300, 3)]
+    public async ValueTask DifficultyChangesItemsAndZenAsync(int percent, int itemCount)
+    {
+        async ValueTask<(int Items, uint? Money)> DropAsync(int factor)
+        {
+            var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+            player.GameContext.FeaturePlugIns.AddPlugIn(new DifficultyPlugIn { Configuration = new DifficultyConfiguration { ItemDropPercent = factor, ZenDropPercent = factor } }, true);
+            var group = this.CreateDropItemGroup(this.CreateItemDefinition(14, 13, 10));
+            group.Chance = 0.9;
+            var money = this.CreateDropItemGroup();
+            (money.ItemType, money.Chance) = (SpecialItemType.Money, 1);
+            player.CurrentMap!.Definition.DropItemGroups.Add(group);
+            player.CurrentMap!.Definition.DropItemGroups.Add(money);
+            var generator = new DefaultDropGenerator(this.GetGameConfig(), this.GetRandomizer2(0, 0.25));
+            var (items, zen) = await generator.GenerateItemDropsAsync(this.GetMonster(2, 15), 1000, player).ConfigureAwait(false);
+            return (items.Count(), zen);
+        }
+
+        var (_, usualZen) = await DropAsync(100).ConfigureAwait(false);
+        var (items, zen) = await DropAsync(percent).ConfigureAwait(false);
+        Assert.That(items, Is.EqualTo(itemCount));
+        Assert.That(usualZen, Is.GreaterThan(0));
+        Assert.That(zen, Is.EqualTo(usualZen * percent / 100));
     }
 
     /// <summary>
@@ -711,6 +774,152 @@ public class DropGeneratorTest
         dropGroup.Object.ItemType = SpecialItemType.Jewel;
         dropGroup.Setup(g => g.PossibleItems).Returns(possibleItems.ToList());
         return dropGroup.Object;
+    }
+
+    /// <summary>
+    /// Tests that a drop rate below 1.0 keeps guaranteed boss and quest drops while reducing normal chance drops,
+    /// and a drop rate above 1.0 drops quest items only once per kill while rolling boss and normal drops normally.
+    /// </summary>
+    [Test]
+    public async ValueTask TestLowRateKeepsGuaranteedAndQuestDropsWhileFilteringChanceAsync()
+    {
+        var bossItem = this.CreateItemDefinition(14, 13, 0);
+        var questItem = this.CreateItemDefinition(14, 23, 0);
+        var normalItem = this.CreateItemDefinition(14, 14, 0);
+
+        var bossGroup = this.CreateDropItemGroup(bossItem);
+        bossGroup.Chance = 1.0;
+
+        var questGroup = this.CreateDropItemGroup(questItem);
+        questGroup.Chance = 0.5;
+
+        var normalGroup = this.CreateDropItemGroup(normalItem);
+        normalGroup.Chance = 0.5;
+
+        var monster = this.GetMonster(3, 50);
+        monster.DropItemGroups.Add(bossGroup);
+        var map = CreateMapWithDropGroups(0, normalGroup);
+
+        var context = CreateGameContextWithMapDropBonus(map.Number, -50); // 0.5x drop rate
+        var randomizer = new Mock<IRandomizer>();
+        // Roll 1 selects normalGroup (0.0), roll 2 selects questGroup (0.6).
+        randomizer.SetupSequence(r => r.NextDouble()).Returns(0.0).Returns(0.6);
+        randomizer.Setup(r => r.NextInt(It.IsAny<int>(), It.IsAny<int>())).Returns(0);
+        randomizer.Setup(r => r.NextRandomBool(0.5)).Returns(false);
+
+        var generator = new DefaultDropGenerator(this.GetGameConfig(bossItem, questItem, normalItem), randomizer.Object);
+        var (items, _) = await generator.GenerateKillDropsAsync(monster, 10, context, map, questGroups: [questGroup]).ConfigureAwait(false);
+        var list = items.ToList();
+
+        Assert.That(list.Count(i => i.Definition == bossItem), Is.EqualTo(1));
+        Assert.That(list.Count(i => i.Definition == questItem), Is.EqualTo(1));
+        Assert.That(list.Count(i => i.Definition == normalItem), Is.EqualTo(0));
+    }
+
+    /// <summary>
+    /// Tests that a drop rate of 0.5 keeps a boss's own 100%-covering chance groups.
+    /// </summary>
+    [Test]
+    public async ValueTask TestLowRateKeepsBossOwnFullCoverageGroupAsync()
+    {
+        var bossItemA = this.CreateItemDefinition(14, 13, 0);
+        var bossItemB = this.CreateItemDefinition(14, 14, 0);
+        var groupA = this.CreateDropItemGroup(bossItemA);
+        groupA.Chance = 0.5;
+        var groupB = this.CreateDropItemGroup(bossItemB);
+        groupB.Chance = 0.5;
+
+        var monster = this.GetMonster(1, 50);
+        monster.DropItemGroups.Add(groupA);
+        monster.DropItemGroups.Add(groupB);
+        var map = new BasicModel.GameMapDefinition { Number = 0 };
+
+        var context = CreateGameContextWithMapDropBonus(map.Number, -50); // 0.5x drop rate
+        var randomizer = new Mock<IRandomizer>();
+        // Roll 1 selects normalGroup (0.0), roll 2 selects questGroup (0.6).
+        randomizer.SetupSequence(r => r.NextDouble()).Returns(0.0).Returns(0.6);
+        randomizer.Setup(r => r.NextInt(It.IsAny<int>(), It.IsAny<int>())).Returns(0);
+        randomizer.Setup(r => r.NextRandomBool(0.5)).Returns(false);
+
+        var generator = new DefaultDropGenerator(this.GetGameConfig(bossItemA, bossItemB), randomizer.Object);
+        var (items, _) = await generator.GenerateKillDropsAsync(monster, 10, context, map).ConfigureAwait(false);
+        var list = items.ToList();
+
+        Assert.That(list, Has.Count.EqualTo(1));
+        Assert.That(list[0].Definition, Is.EqualTo(bossItemA));
+    }
+
+    /// <summary>
+    /// Tests that a drop rate of 2.0 drops quest items once per kill while boss and normal drops get the extra roll.
+    /// </summary>
+    [Test]
+    public async ValueTask TestHighRateDropsQuestItemOnceWhileRollingBossAndNormalAsync()
+    {
+        var bossItem = this.CreateItemDefinition(14, 13, 0);
+        var questItem = this.CreateItemDefinition(14, 23, 0);
+        var normalItem = this.CreateItemDefinition(14, 14, 0);
+
+        var bossGroup = this.CreateDropItemGroup(bossItem);
+        bossGroup.Chance = 1.0;
+
+        var questGroup = this.CreateDropItemGroup(questItem);
+        questGroup.Chance = 1.0;
+
+        var normalGroup = this.CreateDropItemGroup(normalItem);
+        normalGroup.Chance = 0.5;
+
+        var monster = this.GetMonster(3, 50);
+        monster.DropItemGroups.Add(bossGroup);
+        var map = CreateMapWithDropGroups(0, normalGroup);
+
+        var context = CreateGameContextWithMapDropBonus(map.Number, 100); // 2.0x drop rate
+        var randomizer = new Mock<IRandomizer>();
+        randomizer.Setup(r => r.NextDouble()).Returns(0.0);
+        randomizer.Setup(r => r.NextInt(It.IsAny<int>(), It.IsAny<int>())).Returns(0);
+
+        var generator = new DefaultDropGenerator(this.GetGameConfig(bossItem, questItem, normalItem), randomizer.Object);
+        var (items, _) = await generator.GenerateKillDropsAsync(monster, 10, context, map, questGroups: [questGroup]).ConfigureAwait(false);
+        var list = items.ToList();
+
+        Assert.That(list.Count(i => i.Definition == bossItem), Is.EqualTo(2));
+        Assert.That(list.Count(i => i.Definition == questItem), Is.EqualTo(1));
+        Assert.That(list.Count(i => i.Definition == normalItem), Is.EqualTo(3));
+    }
+
+    private static GameMapDefinition CreateMapWithDropGroups(short mapNumber, params DropItemGroup[] dropGroups)
+    {
+        var map = new Mock<GameMapDefinition>();
+        map.SetupAllProperties();
+        map.Object.Number = mapNumber;
+        map.Setup(m => m.DropItemGroups).Returns(dropGroups.ToList());
+        return map.Object;
+    }
+
+    private static IGameContext CreateGameContextWithMapDropBonus(short mapNumber, int itemDropBonusPercent)
+    {
+        var cfg = new PlugInConfiguration
+        {
+            TypeId = typeof(MapRulesPlugIn).GUID,
+            IsActive = true,
+            CustomConfiguration = JsonSerializer.Serialize(new MapRulesConfiguration
+            {
+                Enabled = true,
+                Rules =
+                [
+                    new MapRuleEntry
+                    {
+                        MapNumber = mapNumber,
+                        ItemDropBonusPercent = itemDropBonusPercent,
+                    },
+                ],
+            }),
+        };
+
+        var plugInManager = new PlugInManager([cfg], new Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory(), null, null);
+        var context = new Mock<IGameContext>();
+        context.SetupGet(c => c.PlugInManager).Returns(plugInManager);
+        context.SetupGet(c => c.FeaturePlugIns).Returns(new FeaturePlugInContainer(plugInManager));
+        return context.Object;
     }
 
     private ItemDefinition CreateItemDefinition(byte group, short number, byte dropLevel, byte? maximumDropLevel = null)

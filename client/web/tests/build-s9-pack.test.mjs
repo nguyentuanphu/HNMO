@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { buildSeasonPack, formatSummary } from '../tools/build-s9-pack.mjs';
 
@@ -123,4 +124,12 @@ test('refuses a pack folder inside the Season 9 folder and missing input folders
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+test('finished package gate (package-hnmo.sh + check-s9-leak.py) requires Interface/GFx/MainFrame.ozg in Data/packs/s9', () => {
+  const webRoot = fileURLToPath(new URL('..', import.meta.url));
+  const pkgScript = fs.readFileSync(path.join(webRoot, 'tools/package-hnmo.sh'), 'utf8');
+  const guardScript = fs.readFileSync(path.join(webRoot, 'tools/hnmo/check-s9-leak.py'), 'utf8');
+  assert.match(pkgScript, /check-s9-leak\.py"?\s+--reject-editor-files\s+--require-s9-gfx\b/);
+  assert.match(guardScript, /--require-s9-gfx/);
+  assert.match(guardScript, /interface\/gfx\/mainframe\.ozg/);
 });

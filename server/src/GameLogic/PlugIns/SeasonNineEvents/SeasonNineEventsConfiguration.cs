@@ -32,6 +32,9 @@ public sealed class SeasonNineEventsConfiguration
     /// </summary>
     public int GameServerId { get; set; } = EventChannels.First;
 
+    /// <summary>Gets or sets the respawn interval in minutes for Dark Elf (412) in Balgass Refuge (default 180 = 3 hours).</summary>
+    public int DarkElfRespawnMinutes { get; set; } = 180;
+
     // ---- 1. Acheron Guardian ----
 
     /// <summary>Gets or sets a value indicating whether Acheron Guardian is enabled.</summary>

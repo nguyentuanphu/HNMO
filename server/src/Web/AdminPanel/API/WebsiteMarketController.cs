@@ -163,7 +163,14 @@ public sealed class WebsiteMarketController(
                 return this.Conflict(new { error = "online" });
             }
 
-            return await this.BuyLockedAsync(engine, configuration, context, account, request.ListingId, cancellationToken).ConfigureAwait(false);
+            // The account was read before the wait: another purchase or a game session may have changed its coins since then.
+            using var owned = persistence.CreateNewPlayerContext(configuration);
+            if (await this.AuthenticateAsync(owned, configuration, request.LoginName, request.Password, cancellationToken).ConfigureAwait(false) is not { } current)
+            {
+                return this.Unauthorized(new { error = "login" });
+            }
+
+            return await this.BuyLockedAsync(engine, configuration, owned, current, request.ListingId, cancellationToken).ConfigureAwait(false);
         }
         finally
         {

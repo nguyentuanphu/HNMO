@@ -11,7 +11,9 @@
 #include "App/Control/ControlServer.h"
 #include "App/Platform/ClientMain.h"
 #include "App/Control/DrawPurityCheck.h"
+#include "App/HangWatchdog.h"
 #include "App/StartupCrashGuard.h"
+#include "Diagnostics/CrashTelemetryHandoff.h"
 #include "App/StartupErrorText.h"
 #include "App/StartupDiagnostics.h"
 #include "Core/Utilities/DrawSpawnCheck.h"
@@ -22,6 +24,7 @@
 #include "Core/Platform/OneTimeLoginTicket.h"
 #include "Core/Utilities/VersionFiles.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
 
 #define WIN32_LEAN_AND_MEAN
 #define WIN32_EXTRA_LEAN
@@ -1084,6 +1087,17 @@ static bool SDLCALL Win32MessageHook(void* /*userdata*/, MSG* msg)
     // their own handling in every build, including normal player builds.
     if (msg->hwnd != nullptr && msg->hwnd != g_hWnd)
         return true;
+
+    if (msg->message == WM_ENTERSIZEMOVE)
+    {
+        App::GlobalHangWatchdog().SetPaused(true);
+        return true;
+    }
+    if (msg->message == WM_EXITSIZEMOVE)
+    {
+        App::GlobalHangWatchdog().SetPaused(false);
+        return true;
+    }
 
     // Only F10's zoom lock, Enter's legacy input flag and posted WM_DESTROY
     // shutdown requests need this bridge. SDL dispatches everything else.
@@ -2157,18 +2171,28 @@ bool StartClient(char* szCmdLine)
         [](std::string_view kind, std::string_view phase, std::string_view detail)
         {
             const std::string combined = std::string(kind) + ": " + std::string(detail);
+            const std::string_view activeSeason =
+                GameLogic::SeasonNine::SeasonKeyForRealm(GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm());
+            Diagnostics::GlobalCrashTelemetryHandoff().RecordCrashHandoff(0xC0000409u, phase, combined, activeSeason);
+            const std::string redacted = Diagnostics::RedactSensitiveText(combined);
             if (kind == "crt_invalid_parameter")
             {
-                g_ErrorReport.Write(L"> %hs in [%hs]\r\n", combined.c_str(), std::string(phase).c_str());
+                g_ErrorReport.Write(L"> %hs in [%hs]\r\n", redacted.c_str(), std::string(phase).c_str());
                 if (const auto logger = mu::log::Get("core"))
                 {
-                    MU_LOG_ERROR(logger, "{} in [{}]", combined, phase);
+                    MU_LOG_ERROR(logger, "{} in [{}]", redacted, phase);
                 }
                 return;
             }
-            ReportClientStartupFailure(phase, combined);
+            ReportClientStartupFailure(phase, redacted);
         });
     g_teardown.Push([] { App::UninstallStartupCrashHandlers(); });
+
+    const std::filesystem::path hangReportPath = std::filesystem::current_path() / "hang_report.txt";
+    // Start paused until the first real frame (SDL_AppIterate) so reading the recovery prompt
+    // or unpacking files after an update never writes a false hang report.
+    App::GlobalHangWatchdog().Start(hangReportPath, App::kDefaultHangThresholdMs, /*startPaused=*/true);
+    g_teardown.Push([] { App::GlobalHangWatchdog().Stop(); });
 
     // Installed before SDL starts so init failures are captured; SDL_Quit may still log, so it outlives SDL.
     static std::optional<Core::Log::Sdl::ScopedLogOutput> sdlLogOutput;
@@ -2214,6 +2238,20 @@ bool StartClient(char* szCmdLine)
     }
 
     WriteStartupDiagnostics(Core::Build::ResolveDisplayVersion(lpszExeVersion), wVersion);
+    {
+        const std::filesystem::path telemetryDir =
+            !cwdResult.resolvedDir.empty() ? cwdResult.resolvedDir : cwdResult.executableDir;
+        Diagnostics::GlobalCrashTelemetryHandoff().Configure(
+            telemetryDir,
+            Core::Text::ToUtf8(Core::Build::ResolveDisplayVersion(lpszExeVersion)));
+        const auto seal = Diagnostics::VerifyRunningExecutableCopyrightSeal(
+            &Diagnostics::GlobalCrashTelemetryHandoff(),
+            GameLogic::SeasonNine::SeasonKeyForRealm(GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm()));
+        if (!seal.ok)
+        {
+            g_ErrorReport.Write(L"> Copyright seal verification failed: %hs\r\n", seal.code.c_str());
+        }
+    }
     {
         const std::filesystem::path exeDir =
             !cwdResult.executableDir.empty() ? cwdResult.executableDir : cwdResult.resolvedDir;
@@ -2403,22 +2441,87 @@ bool StartClient(char* szCmdLine)
 
     const std::string selectedFontFamily = WideToUtf8(GameConfig::GetInstance().GetFontSelection());
     const std::string renderBackend = WideToUtf8(GameConfig::GetInstance().GetRenderBackend());
+    const char* envOfficeCompat = std::getenv("HNMO_OFFICE_COMPAT");
+    const bool cliOfficeCompat =
+        (szCmdLine != nullptr &&
+         (std::strstr(szCmdLine, "--office-compat") != nullptr ||
+          std::strstr(szCmdLine, "-office-compat") != nullptr)) ||
+        (envOfficeCompat != nullptr && envOfficeCompat[0] == '1');
+    if (cliOfficeCompat && !GameConfig::GetInstance().GetOfficeCompatMode())
+    {
+        GameConfig::GetInstance().SetOfficeCompatMode(true);
+    }
+
+    if (App::ConsumePendingHangReport(hangReportPath) && !GameConfig::GetInstance().GetOfficeCompatMode())
+    {
+        const bool isVi = StartupLocale() == "vi";
+        const SDL_MessageBoxButtonData buttons[2] = {
+            {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, isVi ? "Giữ nguyên" : "Keep current"},
+            {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1,
+             isVi ? "Dùng đồ họa thấp" : "Use lower graphics"},
+        };
+        const std::string promptMsg = isVi
+            ? "Lần trước game bị treo. Đã lưu báo cáo cục bộ (không có mật khẩu hoặc tên). Bạn có muốn mở lại với đồ họa thấp (Chế độ Máy Văn Phòng)?"
+            : "The game stopped responding last time. A local report was saved (no passwords or names). Start with lower graphics (Office Compat Mode)?";
+        const SDL_MessageBoxData boxData{
+            SDL_MESSAGEBOX_WARNING, nullptr, "HNMO", promptMsg.c_str(), 2, buttons, nullptr};
+        int buttonId = 0;
+        if (SDL_ShowMessageBox(&boxData, &buttonId) && buttonId == 1)
+        {
+            GameConfig::GetInstance().SetOfficeCompatMode(true);
+            GameConfig::GetInstance().Save();
+        }
+    }
+
     const FontSizes initialFontSizes = CalculateFontSizes();
     // Before Init, so the pipelines are built once, with the sample count of the configured look.
     App::SetActiveStartupPhase("InitSDLGpuRenderer");
-    MuSetAntialiasingActive(Render::Look::PresetFeatures(GameConfig::GetInstance().GetLook()).antialiasing);
-    if (!mu::InitSDLGpuRenderer(g_sdlWindow, selectedFontFamily, renderBackend,
-                                static_cast<float>(initialFontSizes.normal),
-                                static_cast<float>(initialFontSizes.big),
-                                static_cast<float>(initialFontSizes.fixed)))
+    const bool useAa = !GameConfig::GetInstance().GetOfficeCompatMode() &&
+                       Render::Look::PresetFeatures(GameConfig::GetInstance().GetLook()).antialiasing;
+    MuSetAntialiasingActive(useAa);
+    bool gpuOk = mu::InitSDLGpuRenderer(g_sdlWindow, selectedFontFamily, renderBackend,
+                                        static_cast<float>(initialFontSizes.normal),
+                                        static_cast<float>(initialFontSizes.big),
+                                        static_cast<float>(initialFontSizes.fixed));
+    if (!gpuOk)
     {
         const char* rawSdlErr = SDL_GetError();
         const std::string sdlErr = rawSdlErr != nullptr ? rawSdlErr : "";
         g_ErrorReport.Write(L"SDL_gpu renderer init failed: %hs\r\n", sdlErr.c_str());
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "HNMO",
-                                 App::GpuStartupFallbackText(StartupLocale(), renderBackend, sdlErr).c_str(),
-                                 nullptr);
-        return false;
+
+        if (!GameConfig::GetInstance().GetOfficeCompatMode())
+        {
+            const bool isVi = StartupLocale() == "vi";
+            const SDL_MessageBoxButtonData buttons[2] = {
+                {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, isVi ? "Đóng" : "Close"},
+                {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1,
+                 isVi ? "Bật Chế độ Máy Văn Phòng" : "Turn on Office Compat Mode"},
+            };
+            const std::string promptMsg = isVi
+                ? "Không thể khởi tạo đồ họa 3D. Bật Chế độ Tương thích Máy Văn Phòng (giảm hiệu ứng) và thử lại ngay?"
+                : "Could not initialize 3D graphics. Turn on Office Compat Mode (low effects) and retry now?";
+            const SDL_MessageBoxData boxData{
+                SDL_MESSAGEBOX_WARNING, nullptr, "HNMO", promptMsg.c_str(), 2, buttons, nullptr};
+            int buttonId = 0;
+            if (SDL_ShowMessageBox(&boxData, &buttonId) && buttonId == 1)
+            {
+                GameConfig::GetInstance().SetOfficeCompatMode(true);
+                GameConfig::GetInstance().Save();
+                MuSetAntialiasingActive(false);
+                gpuOk = mu::InitSDLGpuRenderer(g_sdlWindow, selectedFontFamily, renderBackend,
+                                               static_cast<float>(initialFontSizes.normal),
+                                               static_cast<float>(initialFontSizes.big),
+                                               static_cast<float>(initialFontSizes.fixed));
+            }
+        }
+
+        if (!gpuOk)
+        {
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "HNMO",
+                                     App::GpuStartupFallbackText(StartupLocale(), renderBackend, sdlErr).c_str(),
+                                     nullptr);
+            return false;
+        }
     }
 
     // Before the first texture loads, so Enhanced filtering builds mip chains at load.

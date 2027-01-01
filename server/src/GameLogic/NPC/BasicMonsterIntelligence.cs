@@ -238,7 +238,15 @@ public class BasicMonsterIntelligence : INpcIntelligence, IDisposable
                 return;
             }
 
-            await this.TickAsync().ConfigureAwait(false);
+            var tickStart = Stopwatch.GetTimestamp();
+            try
+            {
+                await this.TickAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                HNMO.Interfaces.SeasonCostMeter.RecordMonsterTicks(Stopwatch.GetTimestamp() - tickStart);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -263,9 +271,10 @@ public class BasicMonsterIntelligence : INpcIntelligence, IDisposable
     /// <returns><c>true</c> while the monster acts faster than normal.</returns>
     private bool AdaptPauseToTestSpeed()
     {
+        var mapScaledPause = PlugIns.GameplayRules.MapRulesPlugIn.ScaleDelay(this.Npc.CurrentMap, this._normalPause, TestModeGameSpeed.MinimumMonsterPause);
         var pause = this.Npc.Observers.Count > 0
-            ? TestModeGameSpeed.Scale(this.Npc.CurrentMap, this._normalPause, TestModeGameSpeed.MinimumMonsterPause)
-            : this._normalPause;
+            ? TestModeGameSpeed.Scale(this.Npc.CurrentMap, mapScaledPause, TestModeGameSpeed.MinimumMonsterPause)
+            : mapScaledPause;
         if (pause != this._currentPause && this._aiTimer is { } timer)
         {
             this._currentPause = pause;

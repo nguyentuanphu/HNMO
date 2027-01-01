@@ -136,6 +136,8 @@ void GameConfig::Load()
                                   CfgDefaults::CfgMinUIScalePercent, CfgDefaults::CfgMaxUIScalePercent);
     m_enableAnimationTaskPool =
         ReadBool(CfgSectionUI, CfgKeyEnableAnimationTaskPool, CfgDefaultEnableAnimationTaskPool);
+    m_showPing = ReadBool(CfgSectionUI, CfgKeyShowPing, CfgDefaultShowPing);
+    m_mapWeather = ReadBool(CfgSectionRender, CfgKeyMapWeather, CfgDefaultMapWeather);
 
     m_zoom = ReadInt(CfgSectionCamera, CfgKeyZoom, CfgDefaultZoom);
     m_sortParticleDraws = ReadBool(CfgSectionRender, CfgKeySortParticleDraws, CfgDefaultSortParticleDraws);
@@ -151,6 +153,31 @@ void GameConfig::Load()
     m_lightMood = ReadBool(CfgSectionRender, CfgKeyLightMood, CfgDefaultLightMood);
     m_postProcessing = ReadBool(CfgSectionRender, CfgKeyPostProcessing, CfgDefaultPostProcessing);
 
+    // One-time migration for legacy 1.0.9 [Render] VisualProfile=hd configs (e.g. anisotropy 8).
+    const std::wstring legacyVisualProfile = ReadString(CfgSectionRender, L"VisualProfile", L"");
+    if (!legacyVisualProfile.empty())
+    {
+        const bool isHd = legacyVisualProfile.size() == 2 &&
+                          (legacyVisualProfile[0] == L'h' || legacyVisualProfile[0] == L'H') &&
+                          (legacyVisualProfile[1] == L'd' || legacyVisualProfile[1] == L'D');
+        if (isHd)
+        {
+            m_look = LookPreset::Enhanced;
+            if (m_anisotropy < 16)
+            {
+                m_anisotropy = 16;
+            }
+            if (m_antialiasing < 4)
+            {
+                m_antialiasing = 4;
+            }
+            m_enhancedLighting = true;
+            m_dynamicLights = true;
+            m_postProcessing = true;
+        }
+        RemoveObsoleteKey(CfgSectionRender, L"VisualProfile");
+    }
+
     m_renderBackend = GameConfigValidation::ValidateRenderBackend(
         ReadString(CfgSectionRender, CfgKeyRenderBackend, CfgDefaultRenderBackend), CfgDefaultRenderBackend);
     m_disableEffects = ReadBool(CfgSectionRender, CfgKeyDisableEffects, CfgDefaultDisableEffects);
@@ -160,6 +187,8 @@ void GameConfig::Load()
     m_disableBoids = ReadBool(CfgSectionRender, CfgKeyDisableBoids, CfgDefaultDisableBoids);
     m_disableWingShadow = ReadBool(CfgSectionRender, CfgKeyDisableWingShadow, CfgDefaultDisableWingShadow);
     m_disableBodyShadows = ReadBool(CfgSectionRender, CfgKeyDisableBodyShadows, CfgDefaultDisableBodyShadows);
+    m_officeCompatMode = ReadBool(CfgSectionRender, CfgKeyOfficeCompatMode, CfgDefaultOfficeCompatMode);
+    m_classicPlus15Effect = ReadBool(CfgSectionRender, CfgKeyClassicPlus15Effect, CfgDefaultClassicPlus15Effect);
     m_fpsCap = GameConfigValidation::ValidateFpsCap(ReadInt(CfgSectionRender, CfgKeyFpsCap, CfgDefaultFpsCap));
     m_texturePack = ReadString(CfgSectionRender, CfgKeyTexturePack, CfgDefaultTexturePack);
     m_useS6PlayerModels = ReadBool(CfgSectionRender, CfgKeyUseS6PlayerModels, CfgDefaultUseS6PlayerModels);
@@ -227,6 +256,8 @@ void GameConfig::Save()
     WriteString(CfgSectionUI, CfgKeyFont, m_fontSelection);
     WriteString(CfgSectionUI, CfgKeyRmlTheme, m_rmlTheme);
     WriteInt(CfgSectionUI, CfgKeyUIScalePercent, m_uiScalePercent);
+    WriteBool(CfgSectionUI, CfgKeyShowPing, m_showPing);
+    WriteBool(CfgSectionRender, CfgKeyMapWeather, m_mapWeather);
 
     WriteInt(CfgSectionCamera, CfgKeyZoom, m_zoom);
     WriteBool(CfgSectionRender, CfgKeyVSync, m_vsyncEnabled);
@@ -244,6 +275,8 @@ void GameConfig::Save()
     WriteBool(CfgSectionRender, CfgKeyDisableBoids, m_disableBoids);
     WriteBool(CfgSectionRender, CfgKeyDisableWingShadow, m_disableWingShadow);
     WriteBool(CfgSectionRender, CfgKeyDisableBodyShadows, m_disableBodyShadows);
+    WriteBool(CfgSectionRender, CfgKeyOfficeCompatMode, m_officeCompatMode);
+    WriteBool(CfgSectionRender, CfgKeyClassicPlus15Effect, m_classicPlus15Effect);
     WriteInt(CfgSectionRender, CfgKeyFpsCap, m_fpsCap);
     WriteString(CfgSectionRender, CfgKeyTexturePack, m_texturePack);
     WriteBool(CfgSectionRender, CfgKeyUseS6PlayerModels, m_useS6PlayerModels);
@@ -339,6 +372,26 @@ void GameConfig::SetAntialiasing(int samples)
 void GameConfig::SetDisableEffects(bool disabled)
 {
     m_disableEffects = disabled;
+}
+
+void GameConfig::SetOfficeCompatMode(bool enabled)
+{
+    m_officeCompatMode = enabled;
+}
+
+void GameConfig::SetClassicPlus15Effect(bool enabled)
+{
+    m_classicPlus15Effect = enabled;
+}
+
+void GameConfig::SetShowPing(bool enabled)
+{
+    m_showPing = enabled;
+}
+
+void GameConfig::SetMapWeather(bool enabled)
+{
+    m_mapWeather = enabled;
 }
 
 void GameConfig::SetDisableParticles(bool disabled)

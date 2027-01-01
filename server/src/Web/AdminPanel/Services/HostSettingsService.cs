@@ -227,12 +227,20 @@ public sealed class HostSettingsService : IHostSettingsService
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<string> Validate(HostSettings settings, IReadOnlySet<int>? currentlyBoundPorts = null) =>
-        HostSettingsValidator.Validate(
+    public IReadOnlyList<string> Validate(HostSettings settings, IReadOnlySet<int>? currentlyBoundPorts = null)
+    {
+        var isLinked = this.IsHubAccountLinked();
+        var saveDir = Path.GetDirectoryName(this.SettingsFilePath);
+        var allowSeveral = !string.IsNullOrWhiteSpace(saveDir)
+            ? HNMO.Integrity.SavedHostRules.IsSeveralSeasonsAllowed(saveDir, isLinked)
+            : isLinked;
+        return HostSettingsValidator.Validate(
             settings,
             checkPortAvailability: true,
             currentlyBoundPorts: currentlyBoundPorts,
-            isHubLinked: this.IsHubAccountLinked());
+            isHubLinked: isLinked,
+            severalSeasonsAllowed: allowSeveral);
+    }
 
     /// <inheritdoc />
     public async Task SaveAsync(HostSettings settings, string? newDatabasePassword, CancellationToken cancellationToken = default)

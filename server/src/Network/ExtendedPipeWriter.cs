@@ -93,6 +93,7 @@ public class ExtendedPipeWriter : PipeWriter
 
         this._target.Advance(bytes);
         this._writeCounter.Add(bytes);
+        Connection.RecordOutgoingBytes(bytes);
     }
 
     /// <inheritdoc />

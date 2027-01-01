@@ -5,16 +5,29 @@
 namespace HNMO.Web.Tests.Pages;
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using Bunit;
+using HNMO.GameLogic.MapStudio;
 using HNMO.Integrity;
+using HNMO.Interfaces.SignedStudio;
 using HNMO.Security.Core;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Services;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
+using Org.BouncyCastle.Crypto.Generators;
+using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Crypto.Signers;
+using Org.BouncyCastle.Security;
 
 /// <summary>
 /// bUnit and service tests for <see cref="MapStudioLaunchpad"/> (<c>MS-AS-01</c>) and
@@ -60,6 +73,7 @@ public sealed class HubStudioLaunchpadTests
             ctx.Services.AddSingleton<NavigationHistory>();
             ctx.Services.AddSingleton(disabledService);
             var cut = ctx.Render<MapStudioLaunchpad>();
+            Assert.That(cut.FindAll("#map-studio-guides li"), Has.Count.EqualTo(Wave5MapStudioAndCustomsI18nCatalog.MapStudioEntries.Count));
             Assert.That(cut.FindAll("#map-studio-open-hub-btn"), Is.Empty);
             Assert.That(cut.Find("#map-studio-sync-btn").HasAttribute("disabled"), Is.True);
         }
@@ -126,6 +140,11 @@ public sealed class HubStudioLaunchpadTests
             ctx.Services.AddSingleton<NavigationHistory>();
             ctx.Services.AddSingleton(service);
 
+            var unmeasuredCut = ctx.Render<HubBrainStatus>();
+            unmeasuredCut.Find("#hub-brain-diagnose-btn").Click();
+            Assert.That(unmeasuredCut.Find("#hub-brain-health-score").TextContent, Does.Contain("Chưa kiểm tra"));
+            Assert.That(unmeasuredCut.Markup, Does.Not.Contain("100/100"));
+
             var cut = ctx.Render<HubBrainStatus>(p => p.Add(
                 x => x.DiagnoseCallback,
                 () => new HubBrainLaunchpadService.QuickDiagnoseResult
@@ -170,5 +189,216 @@ public sealed class HubStudioLaunchpadTests
         {
             CultureInfo.CurrentUICulture = originalCulture;
         }
+    }
+
+    /// <summary>
+    /// #1582: Verifies Hub fetch against a local fake HTTP handler for 200, 401, 403, no answer, wrong signature, and &gt;32 KB.
+    /// In all failure cases, the previously synced map stays intact and MapStudioLaunchpad renders EN and VI reasons.
+    /// </summary>
+    [Test]
+    public async Task MapStudio_HubFetch_Handles200_401_403_NoAnswer_WrongSignature_AndKeepsOldMapAsync()
+    {
+        var now = new DateTimeOffset(2026, 12, 30, 9, 0, 0, TimeSpan.Zero);
+        var hostId = "0123456789abcdef";
+        var realmKey = "s6";
+        var studioPacksDir = Path.Combine(this._tempDir, "studio-packs");
+        var (privKey, pubKey) = GenerateTestEd25519KeyPair();
+        var trustedKeys = new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["hub-ed25519-test"] = pubKey };
+        var enabledPolicy = new EffectiveFeaturePolicyState(
+            FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            EnforceFeatureGates: false,
+            GlobalDisable: [],
+            EnabledFeatures: [MapStudioLaunchpadService.FeatureId],
+            DisabledFeatures: [],
+            Revision: 20,
+            IssuedAt: now.AddHours(-1),
+            ExpiresAt: now.AddDays(7),
+            Message: "valid");
+
+        var validPayload = new MapOverridePayload
+        {
+            HostId = hostId,
+            RealmKey = realmKey,
+            SeasonCode = "s6.3",
+            Tier = "tier_2_map_studio",
+            MapId = 0,
+            PresetId = "lorencia-fire-pit",
+            Revision = 7,
+            IssuedAtUtc = now.AddMinutes(-5),
+            ExpiresAtUtc = now.AddDays(30),
+            Nonce = "n_1122334455667788",
+            TileOverrides = [new MapTileOverrideEntry { X1 = 124, Y1 = 124, X2 = 134, Y2 = 134, Flag = "pk_free" }],
+            ObjectOverrides = [],
+        };
+        var validEnvelopeBytes = SignTestEnvelope(
+            SignedStudioDomains.MapOverrideDomain,
+            SignedStudioDomains.MapOverridePrefix,
+            "hub-ed25519-test",
+            1,
+            validPayload,
+            privKey);
+
+        var wrongSigPayload = new MapOverridePayload
+        {
+            HostId = hostId,
+            RealmKey = realmKey,
+            SeasonCode = "s6.3",
+            Tier = "tier_2_map_studio",
+            MapId = 0,
+            PresetId = "tampered-preset",
+            Revision = 99,
+            IssuedAtUtc = now.AddMinutes(-5),
+            ExpiresAtUtc = now.AddDays(30),
+            Nonce = "n_9988776655443322",
+            TileOverrides = [new MapTileOverrideEntry { X1 = 124, Y1 = 124, X2 = 134, Y2 = 134, Flag = "pk_free" }],
+            ObjectOverrides = [],
+        };
+        var (otherPrivKey, _) = GenerateTestEd25519KeyPair();
+        var wrongSigBytes = SignTestEnvelope(
+            SignedStudioDomains.MapOverrideDomain,
+            SignedStudioDomains.MapOverridePrefix,
+            "hub-ed25519-test",
+            1,
+            wrongSigPayload,
+            otherPrivKey);
+
+        Func<HttpRequestMessage, HttpResponseMessage> currentResponse = _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent(validEnvelopeBytes),
+        };
+        Uri? lastRequestUri = null;
+        string? lastAuthScheme = null;
+        string? lastAuthParam = null;
+
+        using var fakeClient = new HttpClient(new StubHttpMessageHandler(req =>
+        {
+            lastRequestUri = req.RequestUri;
+            lastAuthScheme = req.Headers.Authorization?.Scheme;
+            lastAuthParam = req.Headers.Authorization?.Parameter;
+            return currentResponse(req);
+        }));
+
+        var service = new MapStudioLaunchpadService(
+            this._mapStudioPath,
+            () => enabledPolicy,
+            () => now,
+            defaultAsyncPullCallback: (isVi, ct) => MapStudioLaunchpadService.FetchSignedMapPackFromHubAsync(
+                studioPacksDir,
+                hostId,
+                realmKey,
+                "https://hub.example.test",
+                "host-token-xyz",
+                enabledPolicy,
+                now,
+                isVi,
+                httpClient: fakeClient,
+                trustedKeysByKid: trustedKeys,
+                cancellationToken: ct));
+
+        // 1. 200 OK -> saved into studio-packs/s6/map-0.json and shown in UI.
+        var originalCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            using var ctx = new BunitContext();
+            ctx.Services.AddSingleton<NavigationHistory>();
+            ctx.Services.AddSingleton(service);
+            var cut = ctx.Render<MapStudioLaunchpad>();
+
+            await cut.InvokeAsync(() => cut.Find("#map-studio-sync-btn").ClickAsync(new())).ConfigureAwait(false);
+
+            var storedPath = Path.Combine(studioPacksDir, "s6", "map-0.json");
+            Assert.Multiple(() =>
+            {
+                Assert.That(lastRequestUri?.PathAndQuery, Is.EqualTo($"/api/studio-signed-pack?hostId={hostId}&kind=map&realmKey={realmKey}"));
+                Assert.That(lastAuthScheme, Is.EqualTo("Bearer"));
+                Assert.That(lastAuthParam, Is.EqualTo("host-token-xyz"));
+                Assert.That(File.Exists(storedPath), Is.True);
+                Assert.That(File.ReadAllBytes(storedPath), Is.EqualTo(validEnvelopeBytes));
+                Assert.That(cut.Find("#map-studio-pack-preset").TextContent, Is.EqualTo("lorencia-fire-pit"));
+                Assert.That(cut.Find("#map-studio-pack-revision").TextContent, Is.EqualTo("7"));
+            });
+
+            // 2. 401, 403, no answer, wrong signature, >32 KB -> old map stays & EN + VI errors are shown.
+            var failureCases = new (Func<HttpRequestMessage, HttpResponseMessage> Handler, string ExpectedEn, string ExpectedVi)[]
+            {
+                (_ => new HttpResponseMessage(HttpStatusCode.Unauthorized), "401", "401"),
+                (_ => new HttpResponseMessage(HttpStatusCode.Forbidden), "403", "403"),
+                (_ => throw new HttpRequestException("connection refused"), "No answer", "phản hồi"),
+                (_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(wrongSigBytes) }, "signature", "chữ ký"),
+                (_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[MapStudioLaunchpadService.MaxSignedPackBytes + 1]) }, "32 KB", "32 KB"),
+            };
+
+            foreach (var (handler, expectedEn, expectedVi) in failureCases)
+            {
+                currentResponse = handler;
+
+                CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+                await cut.InvokeAsync(() => cut.Find("#map-studio-sync-btn").ClickAsync(new())).ConfigureAwait(false);
+                var noticeEn = cut.Find("#map-studio-notice").TextContent;
+                Assert.That(noticeEn, Does.Contain(expectedEn).IgnoreCase);
+                Assert.That(cut.Find("#map-studio-pack-preset").TextContent, Is.EqualTo("lorencia-fire-pit"));
+                Assert.That(cut.Find("#map-studio-pack-revision").TextContent, Is.EqualTo("7"));
+                Assert.That(File.ReadAllBytes(storedPath), Is.EqualTo(validEnvelopeBytes));
+
+                CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+                await cut.InvokeAsync(() => cut.Find("#map-studio-sync-btn").ClickAsync(new())).ConfigureAwait(false);
+                var noticeVi = cut.Find("#map-studio-notice").TextContent;
+                Assert.That(noticeVi, Does.Contain(expectedVi).IgnoreCase);
+                Assert.That(cut.Find("#map-studio-pack-preset").TextContent, Is.EqualTo("lorencia-fire-pit"));
+                Assert.That(cut.Find("#map-studio-pack-revision").TextContent, Is.EqualTo("7"));
+                Assert.That(File.ReadAllBytes(storedPath), Is.EqualTo(validEnvelopeBytes));
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = originalCulture;
+        }
+    }
+
+    private static (byte[] PrivateKey32, byte[] PublicKey32) GenerateTestEd25519KeyPair()
+    {
+        var gen = new Ed25519KeyPairGenerator();
+        gen.Init(new Ed25519KeyGenerationParameters(new SecureRandom()));
+        var pair = gen.GenerateKeyPair();
+        return (
+            ((Ed25519PrivateKeyParameters)pair.Private).GetEncoded(),
+            ((Ed25519PublicKeyParameters)pair.Public).GetEncoded());
+    }
+
+    private static byte[] SignTestEnvelope<TPayload>(
+        string domain,
+        string domainPrefix,
+        string kid,
+        int schemaVersion,
+        TPayload payload,
+        byte[] privateKey32)
+    {
+        var canonicalPayload = CanonicalJsonCodec.SerializeCanonical(payload);
+        var prefixBytes = Encoding.UTF8.GetBytes(domainPrefix);
+
+        var signer = new Ed25519Signer();
+        signer.Init(true, new Ed25519PrivateKeyParameters(privateKey32, 0));
+        signer.BlockUpdate(prefixBytes, 0, prefixBytes.Length);
+        signer.BlockUpdate(canonicalPayload, 0, canonicalPayload.Length);
+        var sig = signer.GenerateSignature();
+
+        var envelope = new SignedHubEnvelope<TPayload>
+        {
+            SchemaVersion = schemaVersion,
+            Domain = domain,
+            Kid = kid,
+            SignatureBase64Url = CanonicalJsonCodec.EncodeBase64Url(sig),
+            Payload = payload,
+        };
+
+        return JsonSerializer.SerializeToUtf8Bytes(envelope);
+    }
+
+    private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> handler) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(handler(request));
     }
 }

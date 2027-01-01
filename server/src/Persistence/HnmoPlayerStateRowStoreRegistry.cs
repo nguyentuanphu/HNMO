@@ -16,6 +16,8 @@ public static class HnmoPlayerStateRowStoreRegistry
 {
     private static readonly ConcurrentDictionary<string, IHnmoPlayerStateRowBackend> Backends = new(StringComparer.OrdinalIgnoreCase);
     private static Func<string, IHnmoPlayerStateRowBackend>? _postgresFactory;
+    private static Func<IReadOnlyList<IHnmoPlayerStateRowBackend>>? _otherSeasonBackendsFactory;
+    private static Func<Exception, bool>? _isMissingDatabaseException;
 
     /// <summary>Gets a value indicating whether a PostgreSQL row backend factory is configured.</summary>
     public static bool HasPostgresFactory => TestWorldScope.Current is null && Volatile.Read(ref _postgresFactory) is not null;
@@ -27,10 +29,38 @@ public static class HnmoPlayerStateRowStoreRegistry
         Volatile.Write(ref _postgresFactory, factory);
     }
 
+    /// <summary>Configures a factory returning row backends for other seasons' databases (for migrating legacy account claims).</summary>
+    /// <param name="factory">Factory returning other seasons' row backends, or <c>null</c>.</param>
+    public static void ConfigureOtherSeasonBackendsFactory(Func<IReadOnlyList<IHnmoPlayerStateRowBackend>>? factory)
+    {
+        Volatile.Write(ref _otherSeasonBackendsFactory, factory);
+    }
+
+    /// <summary>Returns row backends for other seasons' databases when configured.</summary>
+    /// <returns>Other seasons' row backends.</returns>
+    public static IReadOnlyList<IHnmoPlayerStateRowBackend> GetOtherSeasonBackends()
+        => Volatile.Read(ref _otherSeasonBackendsFactory)?.Invoke() ?? [];
+
+    /// <summary>Configures a predicate identifying exceptions that mean a database does not exist.</summary>
+    /// <param name="detector">Predicate returning <c>true</c> when the exception means the database does not exist, or <c>null</c>.</param>
+    public static void ConfigureMissingDatabaseDetector(Func<Exception, bool>? detector)
+    {
+        Volatile.Write(ref _isMissingDatabaseException, detector);
+    }
+
+    /// <summary>Returns <c>true</c> when <paramref name="exception"/> indicates the target database does not exist.</summary>
+    /// <param name="exception">The exception thrown by a row backend.</param>
+    /// <returns><c>true</c> when the database does not exist; otherwise <c>false</c>.</returns>
+    public static bool IsMissingDatabaseException(Exception exception)
+        => exception is HnmoDatabaseNotFoundException
+           || (Volatile.Read(ref _isMissingDatabaseException)?.Invoke(exception) ?? false);
+
     /// <summary>Clears any configured PostgreSQL factory (for isolated unit tests).</summary>
     public static void ResetForTests()
     {
         Volatile.Write(ref _postgresFactory, null);
+        Volatile.Write(ref _otherSeasonBackendsFactory, null);
+        Volatile.Write(ref _isMissingDatabaseException, null);
         Backends.Clear();
     }
 
@@ -73,4 +103,17 @@ public static class HnmoPlayerStateRowStoreRegistry
     /// <returns>Total archived row count.</returns>
     public static int ArchiveAll(DateTime cutoffUtc, string? feature = null) =>
         Backends.Values.Distinct().Sum(b => b.ArchiveExpired(cutoffUtc, feature));
+}
+
+/// <summary>
+/// Exception indicating that a target database does not exist (as opposed to being busy, slow, or unreachable).
+/// </summary>
+public sealed class HnmoDatabaseNotFoundException : Exception
+{
+    /// <summary>Initializes a new instance of the <see cref="HnmoDatabaseNotFoundException"/> class.</summary>
+    /// <param name="message">The error message.</param>
+    public HnmoDatabaseNotFoundException(string message)
+        : base(message)
+    {
+    }
 }

@@ -69,6 +69,7 @@ public class SetStatChatCommandPlugIn : ChatCommandPlugInBase<SetStatChatCommand
         }
 
         targetPlayer.Attributes![attribute] = arguments.Amount;
+        targetPlayer.Inventory?.AsInventoryStorage?.ActivateEquippedPowerUps();
         await targetPlayer.InvokeViewPlugInAsync<IUpdateCharacterBaseStatsPlugIn>(p => p.UpdateCharacterBaseStatsAsync()).ConfigureAwait(false);
         await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.SetStatResult), arguments.StatType, arguments.Amount, targetPlayer.SelectedCharacter?.Name).ConfigureAwait(false);
     }

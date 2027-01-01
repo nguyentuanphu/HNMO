@@ -1,12 +1,46 @@
-/* Classic (0.97) NPC shop (CNPCShop), from the 0.97 client's 004f1f50: Item_Back01 over Item_Back02, the title at the top,
-   the 8x15 grid at (15, 50), Repair and Repair all (repair_01, 24x24, the second image while
-   pressed) at (85, 365) and (115, 365), and the repair cost: "Repair all" at (20, 398) on its dark
-   box and the bar (Item_Money) at (55, 395). 0.97's Buy / Sell mode buttons (25 and 55) have no
-   MuMain counterpart (buying and selling are by click and drag). No tax line (not in 0.97).
-   #panel's left/top/scale come from C++; everything below is the window's own units. */
+/* Classic (0.97) Brass & Deep Crimson NPC Shop (themes/classic/art/ 2x assets over Classic stone). */
 
-@spritesheet shop-classic-back1-sheet { src: ../../../Classic/Item_back01.jpg; shop-classic-back1: 0px 0px 190px 256px; }
-@spritesheet shop-classic-back2-sheet { src: ../../../Classic/Item_Back02.jpg; shop-classic-back2: 0px 0px 190px 177px; }
+@spritesheet classic-shop-back1-sheet   { src: "../../../Classic/Item_back01.jpg";   classic-shop-back1: 0px 0px 190px 256px; }
+@spritesheet classic-shop-back2-sheet   { src: "../../../Classic/Item_Back02.jpg";   classic-shop-back2: 0px 0px 190px 177px; }
+@spritesheet shop-classic-frame-sheet   { src: "art/frame_brass_classic.png";     shop-classic-frame:   0px 0px 836px 1906px; }
+@spritesheet shop-classic-header-sheet  { src: "art/header_plate_classic.png";    shop-classic-header:  0px 0px 628px 100px; }
+@spritesheet shop-classic-divider-sheet { src: "art/divider_classic.png";         shop-classic-divider: 0px 0px 716px 32px; }
+@spritesheet shop-classic-grid-sheet    { src: "art/inv_cell_classic.png";        shop-classic-cell:    0px 0px 88px 88px; }
+@spritesheet shop-classic-rim-sheet     { src: "art/slot_rim_classic.png"; resolution: 4x; shop-classic-rim: 0px 0px 128px 128px; shop-classic-rim-inner: 16px 16px 96px 96px; }
+@spritesheet shop-classic-exit-sheet    { src: "../../../Classic/Exit_01.jpg";       shop-classic-exit: 0px 0px 24px 24px; }
+@spritesheet shop-classic-exit2-sheet   { src: "../../../Classic/Exit_02.jpg";       shop-classic-exit-pressed: 0px 0px 24px 24px; }
+@spritesheet shop-btn-repair-sheet      { src: "../../../newui_repair_00.tga";     shop-btn-repair:  0px 0px 36px 29px; }
+
+.bg-top  { position: absolute; left: 0; top: 0;     width: 190px; height: 256px; decorator: image(classic-shop-back1); image-color: #9e9286; pointer-events: none; }
+.bg-fill { position: absolute; left: 0; top: 256px; width: 190px; height: 177px; decorator: image(classic-shop-back2); image-color: #9e9286; pointer-events: none; }
+
+.classic-frame-overlay {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 190px;
+	height: 433px;
+	decorator: image(shop-classic-frame);
+	pointer-events: none;
+}
+.classic-header-plate {
+	position: absolute;
+	left: 22px;
+	top: 7px;
+	width: 146px;
+	height: 22px;
+	decorator: image(shop-classic-header);
+	pointer-events: none;
+}
+.classic-divider {
+	position: absolute;
+	left: 14px;
+	top: 43px;
+	width: 162px;
+	height: 6px;
+	decorator: image(shop-classic-divider);
+	pointer-events: none;
+}
 
 #panel {
 	position: absolute;
@@ -14,73 +48,113 @@
 	width: 190px;
 	height: 433px;
 	font-family: "token(font-body)";
+	font-size: calc(var(--text-px, 12px) / var(--root-scale));
 }
+#panel.slot-placed { pointer-events: none; }
 
-.bg-fill, .bg-top, .bg-left, .bg-right, .bg-bottom { position: absolute; pointer-events: none; }
-.bg-top  { left: 0; top: 0;     width: 190px; height: 256px; decorator: image(shop-classic-back1); }
-.bg-fill { left: 0; top: 256px; width: 190px; height: 177px; decorator: image(shop-classic-back2); }
-.bg-left, .bg-right, .bg-bottom { display: none; }
+#frame_corner_close {
+	display: block;
+	position: absolute;
+	left: 168px;
+	top: 7px;
+	width: 15px;
+	height: 15px;
+	decorator: image(shop-classic-exit);
+	cursor: pointer;
+	pointer-events: auto;
+}
+#frame_corner_close:hover { filter: brightness(1.2); }
+#frame_corner_close:active { decorator: image(shop-classic-exit-pressed); }
 
 #title {
 	position: absolute;
-	/* 0.97: a 120-wide box at x 35, centred. */
-	left: 35px;
-	top: 12px;
-	width: calc(120px * var(--root-scale));
+	left: 22px;
+	top: 10px;
+	width: calc(146px * var(--root-scale));
+	margin-left: calc(73px - 73px * var(--root-scale));
+	overflow: hidden;
 	text-align: center;
-	color: #dcdcdc;
+	transform-origin: center top;
+	font-size: calc(14.5px * var(--root-scale));
+	color: #fbf8f1;
 	font-weight: bold;
-	font-size: 1em;
-}
-#tax_rate { display: none; }
-
-@spritesheet shop-classic-repair1-sheet { src: ../../../Classic/Repair_01.jpg; shop-classic-repair: 0px 0px 24px 24px; }
-@spritesheet shop-classic-repair2-sheet { src: ../../../Classic/Repair_02.jpg; shop-classic-repair-pressed: 0px 0px 24px 24px; }
-.shop-btn {
-	position: absolute;
-	top: 365px;
-	width: 24px;
-	height: 24px;
-	cursor: pointer;
-	pointer-events: auto;
-	decorator: image(shop-classic-repair);
-}
-.shop-btn:active { decorator: image(shop-classic-repair-pressed); }
-.shop-btn.hidden { display: none; }
-.shop-btn-repair     { left: 85px; }
-.shop-btn-repair-all { left: 115px; }
-
-@spritesheet shop-classic-money-sheet { src: ../../../Classic/Item_money.jpg; shop-classic-money: 0px 0px 113px 18px; }
-.repair-money {
-	position: absolute;
-	left: 55px;
-	top: 395px;
-	width: 113px;
-	height: 18px;
-	pointer-events: none;
-	decorator: image(shop-classic-money);
-}
-.repair-money.hidden { display: none; }
-.repair-money-label, .repair-money-value {
-	position: absolute;
-	top: 398px;
-	font-weight: bold;
-	font-size: 1em;
-	white-space: nowrap;
+	font-effect: outline(1px #000000);
 	pointer-events: none;
 }
-.repair-money-label { left: 20px; color: #ffdc96; background-color: #282828; }
-.repair-money-value { left: 65px; color: #ffdc96; }
-.repair-money-value.gold-hundred-thousand { color: #00c918; }
-.repair-money-value.gold-million { color: #ff9600; }
-.repair-money-value.gold-ten-million { color: #ff0000; }
-.repair-money-label.hidden, .repair-money-value.hidden { display: none; }
+#tax_rate {
+	position: absolute;
+	left: 12px;
+	top: 32px;
+	width: calc(166px * var(--root-scale));
+	margin-left: calc(83px - 83px * var(--root-scale));
+	overflow: hidden;
+	text-align: center;
+	transform-origin: center top;
+	font-size: calc(9.5px * var(--root-scale));
+	color: #ffffff;
+	font-weight: bold;
+	font-effect: outline(1px #000000);
+	pointer-events: none;
+}
+#tax_rate .text-fit { display: block; width: 100%; white-space: nowrap; text-align: center; }
 
 .native-anchor { position: absolute; pointer-events: none; }
 #item_grid, #item_grid_counts { left: 15px; top: 50px; width: calc(8 * var(--item-cell)); height: calc(15 * var(--item-cell)); }
-#item_view { height: 473px; }
+#item_grid .item-cell-art { width: var(--item-cell); height: var(--item-cell); decorator: image(shop-classic-cell); opacity: 0.72; }
+#item_grid .item-grid-frame { left: -3px; top: -3px; right: -3px; bottom: -3px; decorator: ninepatch(shop-classic-rim, shop-classic-rim-inner); pointer-events: none; }
+#item_grid .igf { display: none; }
+#item_grid_counts .item-count-text { right: 2px; top: auto; bottom: 0; transform-origin: right bottom; font-size: calc(8.6px * var(--root-scale, 1)); }
 
-/* The grid's clicks are native (CInventoryCtrl), so the placed panel takes no pointer events; its
-   controls take their own. (Legacy's rules, which this copy predated.) */
-#panel.slot-placed { pointer-events: none; }
-#panel { font-size: calc(var(--text-px, 12px) / var(--root-scale)); }
+/* Repair bar framed by brass ninepatch, left-aligned label and right-aligned tabular gold. */
+.repair-money {
+	position: absolute;
+	left: 10px;
+	top: 356px;
+	width: 170px;
+	height: 22px;
+	decorator: ninepatch(shop-classic-rim, shop-classic-rim-inner);
+	pointer-events: none;
+}
+.repair-money-label, .repair-money-value {
+	position: absolute;
+	top: 361px;
+	transform-origin: left top;
+	font-weight: bold;
+	font-effect: outline(1px #000000);
+	white-space: nowrap;
+	pointer-events: none;
+}
+.repair-money-label {
+	left: 14px;
+	width: calc(56px * var(--root-scale));
+	overflow: hidden;
+	font-size: calc(8.5px * var(--root-scale));
+	color: #ffffff;
+}
+.repair-money-label .text-fit { display: block; width: 100%; white-space: nowrap; text-align: left; }
+.repair-money-value {
+	left: 72px;
+	width: calc(102px * var(--root-scale));
+	text-align: right;
+	font-size: calc(11.0px * var(--root-scale));
+	color: #ffffff;
+}
+.repair-money-value.gold-hundred-thousand { color: #3be052; }
+.repair-money-value.gold-million          { color: #ffaa33; }
+.repair-money-value.gold-ten-million      { color: #ff4d4d; }
+.repair-money.hidden, .repair-money-label.hidden, .repair-money-value.hidden { display: none; }
+
+.shop-btn {
+	position: absolute;
+	top: 391px;
+	width: 36px;
+	height: 29px;
+	cursor: pointer;
+	pointer-events: auto;
+	decorator: image(shop-btn-repair);
+}
+.shop-btn:hover { filter: brightness(1.25); }
+.shop-btn.hidden { display: none; }
+
+.shop-btn-repair     { left: 54px; }
+.shop-btn-repair-all { left: 98px; }

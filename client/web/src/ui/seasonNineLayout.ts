@@ -3,11 +3,11 @@
 // bitmaps go behind the document's own elements, and each anchored element gets the frame's place, size and text style.
 
 import { anchorPath, type FrameArt, type FrameRect, type FrameText, type SeasonNineFrame } from './seasonNineFrame.js';
-import { fittedPanelScale, framedTop } from './nativeText.js';
-import { seasonNineFrame, seasonNinePart } from './seasonNinePictures.js';
+import { dockedRowScale, framedTop } from './nativeText.js';
+import { seasonNineFrame, seasonNinePart, seasonNinePicture } from './seasonNinePictures.js';
 
 /** The windows the web draws from their frames so far; any other keeps the look it has. */
-const DOCUMENTS = new Set(['my_inventory', 'inventory_extension', 'storage', 'npc_shop', 'trade', 'mix_inventory', 'my_shop', 'purchase_shop', 'character_info', 'main_frame', 'chat_input', 'party_info', 'guild_info', 'guild_make', 'friend_shell', 'move_command', 'generic_confirm_dialog', 'my_quest_info', 'npc_dialogue', 'quest_progress', 'pet_info', 'gens_ranking', 'command_window', 'option_window', 'blood_castle_enter', 'empire_guardian_enter', 'duel_watch', 'mu_helper_config', 'gateman']);
+const DOCUMENTS = new Set(['my_inventory', 'inventory_extension', 'storage', 'storage_ext', 'npc_shop', 'trade', 'mix_inventory', 'my_shop', 'purchase_shop', 'character_info', 'main_frame', 'chat_input', 'party_info', 'guild_info', 'guild_make', 'friend_shell', 'move_command', 'generic_confirm_dialog', 'my_quest_info', 'npc_dialogue', 'quest_progress', 'pet_info', 'gens_ranking', 'command_window', 'option_window', 'blood_castle_enter', 'empire_guardian_enter', 'duel_watch', 'duel_window', 'lucky_coin', 'master_level', 'master_level_band', 'mu_helper_config', 'mu_helper_skill_picker', 'pentagram_window', 'sys_menu', 'gateman']);
 
 export const SEASON_NINE_CANVAS_HEIGHT = 768;
 /** One unit of the frames' canvas (768 high) in reference pixels (480 high). */
@@ -26,22 +26,29 @@ export function dockedPanelWidth(doc: { seasonNine?: SeasonNineSize | null } | n
   return frame.width * (frame.canvasDp ? 1 : SEASON_NINE_UNIT);
 }
 
+/** Shared CSS scale for Season 9 docked panels on short landscape screens (e.g. 844×390). */
+export function seasonNineScrollScale(frame: SeasonNineSize, maxRow: number): number {
+  const unit = frame.canvasDp ? 1 : SEASON_NINE_UNIT;
+  return Math.min(frame.canvasDp ? 1 / SEASON_NINE_UNIT : 1 / unit, window.innerWidth / Math.max(1, maxRow));
+}
+
 /** Places a right-docked Season 9 panel with 1:1 scrollable text on short landscape screens; returns its CSS scale or null if not S9. */
 export function placeSeasonNineDocked(
   doc: { seasonNine?: SeasonNineSize | null; setScale(scale: number): void },
   panel: HTMLElement,
   rightPx = 0,
   fitWidthPx = 0,
+  scrollOnShortLandscape = true,
 ): number | null {
   const frame = doc.seasonNine;
   if (!frame) return null;
   const unit = frame.canvasDp ? 1 : SEASON_NINE_UNIT;
   const width = frame.width * unit;
   const height = frame.height * unit;
-  const scroll = isShortLandscape();
+  const scroll = scrollOnShortLandscape && isShortLandscape();
   const maxRow = Math.max(rightPx + width, fitWidthPx);
-  const scrollScale = Math.min(frame.canvasDp ? 1 / SEASON_NINE_UNIT : 1 / unit, window.innerWidth / Math.max(1, maxRow));
-  const scale = scroll ? scrollScale : fittedPanelScale(maxRow, height);
+  const scrollScale = seasonNineScrollScale(frame, maxRow);
+  const scale = scroll ? scrollScale : dockedRowScale(maxRow, height);
   const effective = scale * unit;
   doc.setScale(effective);
   Object.assign(panel.style, {
@@ -199,18 +206,21 @@ const WEB_RULES = `.s9-frame .option-label:empty { display: none; }
 .s9w-friend_shell .actions .btn { font-size: 6.875px !important; padding: 0 1px !important; letter-spacing: -0.3px !important; }
 .s9w-move_command #list_box { overflow-y: auto !important; overflow-x: hidden !important; }
 .s9w-generic_confirm_dialog .s9-button:not(.hidden) { display: flex !important; align-items: center !important; justify-content: center !important; padding: 0 !important; }
-.s9w-option_window .opt-nav { gap: 2px !important; }
-.s9w-option_window .opt-nav-item { height: 26px !important; line-height: 26px !important; font-size: 11px !important; }
-.s9w-option_window .opt-pane { top: 156px !important; height: 414px !important; }
+.s9w-option_window .opt-nav { left: 22px !important; top: 82px !important; width: 284px !important; margin: 0 !important; display: flex !important; flex-direction: row !important; flex-wrap: wrap !important; justify-content: center !important; gap: 3px !important; }
+.s9w-option_window .opt-nav-item { flex: 0 0 92px !important; width: 92px !important; height: 26px !important; line-height: 26px !important; margin: 0 !important; padding: 0 2px !important; border: 0 !important; box-sizing: border-box !important; font-size: 11px !important; letter-spacing: 0 !important; text-align: center !important; white-space: nowrap !important; text-transform: none !important; }
+.s9w-option_window .opt-pane { top: 146px !important; height: 418px !important; }
 .s9w-option_window .option-row-label { color: #d8d0c0 !important; font-size: 12px !important; flex: 1 !important; }
 /* The frame's list has no text field to read a size from: the sockets' lines fill it. */
 .s9w-mix_inventory #socket_list { font-size: 11px !important; line-height: normal !important; padding: 0 !important; }
 .s9w-mix_inventory .socket-row { width: 100%; height: 15.8px; }
 /* The stats' Vietnamese names are longer than the fields before their numbers: they start further left (cancel s9_frames.rcss's desktop translateX shift so Web doesn't shift twice). */
-.s9w-character_info .attr-label:lang(vi), .s9w-character_info.lang-vi .attr-label { left: 24px !important; width: 56px !important; transform: none !important; }
-.s9w-character_info .level-label:lang(vi), .s9w-character_info.lang-vi .level-label { left: 24px !important; width: 39px !important; transform: none !important; }
-/* The frame has no Quest button, which the blinking character button leads to: it stands above the lines on a plate of the frame's. */
-.s9w-character_info #btn_quest { left: 236px; top: 229px; bottom: auto; width: 70px; height: 30px; line-height: 30px; text-align: center; font-size: 12px; color: #d8c8a8; }`;
+.s9w-character_info .exp-label, .s9w-character_info .exp-text { top: 117px !important; }
+.s9w-character_info .exp-text { width: 243px !important; }
+.s9w-character_info .point-probability-text { top: 130px !important; }
+.s9w-character_info .point-text { top: 143px !important; height: 13px !important; }
+.s9w-character_info .attr-label { left: 30px !important; width: 130px !important; }
+.s9w-character_info .attr-label:lang(vi), .s9w-character_info.lang-vi .attr-label { left: 30px !important; width: 130px !important; transform: none !important; }
+.s9w-character_info .level-label:lang(vi), .s9w-character_info.lang-vi .level-label { left: 24px !important; width: 39px !important; transform: none !important; }`;
 
 /**
  * Lays a parsed document out on its frame; returns the window's size in canvas units and the CSS of its bitmaps.
@@ -248,10 +258,20 @@ export async function applySeasonNineFrame(xml: Document, name: string, theme: T
     return element;
   };
 
+  const keptCssRaw = theme.get('S9CssOwned')?.get(`${name}.rml`);
+  const keptCssAnchors = keptCssRaw !== undefined ? new Set(keptCssRaw.split(/\s+/).filter(Boolean)) : null;
   const hidden = new Set((theme.get('S9Hidden')?.get(`${name}.rml`) ?? '').split(/\s+/).filter(Boolean));
   const targets = new Map<HTMLElement, FrameRect>();
   const buttons: { target: HTMLElement; rect: FrameRect; states: Map<string, FrameArt[]> }[] = [];
   for (const { key, spec, rect, text } of places.anchors) {
+    if (keptCssAnchors && !keptCssAnchors.has(key)) {
+      // Hide single-target GFx buttons/shapes that CSS now draws cleanly (mirrors S9ThemeLayout.cpp).
+      if (!spec.includes('+')) {
+        const leaf = spec.slice(spec.lastIndexOf('/') + 1);
+        if (leaf && !leaf.startsWith('@')) hidden.add(leaf);
+      }
+      continue;
+    }
     const target = findTarget(xml, panel, key);
     if (!target) throw new Error(`${name}: no element ${key}`);
     targets.set(target, rect);
@@ -302,6 +322,7 @@ export async function applySeasonNineFrame(xml: Document, name: string, theme: T
 
   // Parts of the frame drawn inside an anchored element, which show and hide with it: "<element>=<path>[+<path>...]".
   for (const [key, spec] of theme.get(`S9Art ${name}.rml`) ?? []) {
+    if (keptCssAnchors && !keptCssAnchors.has(key)) continue;
     const target = findTarget(xml, panel, key), rect = target && targets.get(target);
     if (!target || !rect) throw new Error(`${name}: no place for the art of ${key}`);
     const paths = spec.split('+');
@@ -362,6 +383,19 @@ export async function applySeasonNineFrame(xml: Document, name: string, theme: T
     const words = xml.createElement('span');
     words.className = 's9-caption-words';
     button.append(words);
+  }
+
+  if (name === 'option_window') {
+    rules.push(
+      Promise.all(['btn_s01', 'btn_s02', 'btn_s03', 'btn_select_1'].map(seasonNinePicture)).then(([up, over, down, sel]) =>
+        [
+          `.s9w-option_window .opt-nav-item { color: #d8c8a0 !important; background: url("${up}") 0 0 / 100% 100% no-repeat !important; }`,
+          `.s9w-option_window .opt-nav-item:hover { color: #ffffff !important; background: url("${over}") 0 0 / 100% 100% no-repeat !important; }`,
+          `.s9w-option_window .opt-nav-item:active { color: #ffffff !important; background: url("${down}") 0 0 / 100% 100% no-repeat !important; }`,
+          `.s9w-option_window .opt-nav-item.active-tab { color: #ffffff !important; background: url("${sel}") 0 0 / 100% 100% no-repeat !important; }`,
+        ].join('\n'),
+      ),
+    );
   }
 
   return { width: places.rect.width * dpScale, height: places.rect.height * dpScale, top: (places.rect.y - frame.canvas.y) * dpScale, ...(entry.canvasdp ? { canvasDp: true } : {}), css: [WEB_RULES, ...await Promise.all(rules)].join('\n') };

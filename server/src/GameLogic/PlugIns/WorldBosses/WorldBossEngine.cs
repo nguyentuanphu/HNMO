@@ -253,11 +253,12 @@ public sealed class WorldBossEngine
     /// <returns>The state of the appearance.</returns>
     public WorldBossAliveState RegisterSpawn(WorldBossDefinition boss, byte serverId, byte x, byte y, long maximumHealth, DateTime nowUtc)
     {
+        var baseInstanceId = string.Create(CultureInfo.InvariantCulture, $"{boss.Id}-{nowUtc:yyyyMMddHHmmss}-{serverId}");
         var alive = new WorldBossAliveState
         {
             BossId = boss.Id,
             ServerId = serverId,
-            InstanceId = string.Create(CultureInfo.InvariantCulture, $"{boss.Id}-{nowUtc:yyyyMMddHHmmss}-{serverId}"),
+            InstanceId = baseInstanceId,
             MapNumber = boss.MapNumber,
             X = x,
             Y = y,
@@ -267,6 +268,15 @@ public sealed class WorldBossEngine
         };
         lock (this.Store.Lock)
         {
+            var candidate = baseInstanceId;
+            var suffix = 1;
+            while (this.Store.Data.Alive.Any(a => a.InstanceId == candidate)
+                || this.Store.Data.Kills.Any(k => k.InstanceId == candidate))
+            {
+                candidate = string.Create(CultureInfo.InvariantCulture, $"{baseInstanceId}-{++suffix}");
+            }
+
+            alive.InstanceId = candidate;
             this.Store.Data.Alive.Add(alive);
             this.Store.Changed();
         }
@@ -345,8 +355,9 @@ public sealed class WorldBossEngine
     /// <param name="instanceId">The appearance.</param>
     /// <param name="lastHitCharacterId">The character with the last hit, if it was a player.</param>
     /// <param name="nowUtc">The time.</param>
+    /// <param name="zenOf">Gets the Zen which is given for the Zen in the settings; <c>null</c>, when it's the same.</param>
     /// <returns>The outcome; <c>null</c>, if the appearance isn't alive (any more).</returns>
-    public WorldBossKillOutcome? Kill(string instanceId, string? lastHitCharacterId, DateTime nowUtc)
+    public WorldBossKillOutcome? Kill(string instanceId, string? lastHitCharacterId, DateTime nowUtc, Func<int, int>? zenOf = null)
     {
         lock (this.Store.Lock)
         {
@@ -409,7 +420,7 @@ public sealed class WorldBossEngine
                         BossVi = boss.NameVi,
                         Tier = tier,
                         Login = entry.Login,
-                        Reward = CopyReward(reward),
+                        Reward = CopyReward(reward, zenOf),
                         EarnedAtUtc = nowUtc,
                     });
                 }
@@ -738,9 +749,9 @@ public sealed class WorldBossEngine
         _ => string.Create(CultureInfo.InvariantCulture, $"rank {rank}"),
     };
 
-    private static MissionReward CopyReward(MissionReward reward) => new()
+    private static MissionReward CopyReward(MissionReward reward, Func<int, int>? zenOf) => new()
     {
-        Zen = reward.Zen,
+        Zen = zenOf?.Invoke(reward.Zen) ?? reward.Zen,
         Coins = reward.Coins,
         CoinType = reward.CoinType,
         Items = reward.Items.Where(i => i.Count > 0).Select(i => new MissionItemReward { Group = i.Group, Number = i.Number, Level = i.Level, Count = i.Count }).ToList(),

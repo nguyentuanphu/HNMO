@@ -235,6 +235,15 @@ inline constexpr float kEnhancedRenderScaleMin = 0.67f;
                                              const HdVisualsProfile& hubCatalogAf,
                                              std::string* errorOut = nullptr);
 
+/// Returns the canonical profile matching the active desktop settings, or nullopt if customized.
+[[nodiscard]] std::optional<VisualProfileId> DetectVisualProfile(bool isEnhancedLook,
+                                                                 int anisotropyLevel,
+                                                                 int antialiasingSamples,
+                                                                 bool wingShadowEnabled,
+                                                                 bool enhancedLighting,
+                                                                 bool dynamicLights,
+                                                                 bool postProcessing);
+
 /// Returns localized EN/VI labels/notices matching CLIENT-HD-VISUALS-AND-GLOW.md (0 GitHub links).
 [[nodiscard]] VisualTexts GetVisualProfileLabel(VisualProfileId profile);
 [[nodiscard]] VisualTexts GetFallbackStepDownNotice();

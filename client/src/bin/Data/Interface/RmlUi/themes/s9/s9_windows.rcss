@@ -1077,24 +1077,26 @@
 .s9w-option_window .locked .opt-toggle.checked, .s9w-option_window .locked:hover .opt-toggle.checked,
 .s9w-mu_helper_config .disabled .checkbox-box.checked, .s9w-mu_helper_config .disabled .checkbox-box.checked:hover { decorator: image(s9tex://checkbox_1_04.png fill); }
 
-/* ---- the helper's settings: HNMO's six sections scroll in the box of S9's three pages (whose tabs have no use) ---- */
+/* ---- the helper's settings: spacious 5-tab S9 layout inside MacroMain canvas (single-row tabs, real S9 artwork) ---- */
 .s9w-mu_helper_config #mhc_main { left: 24px; top: 84px; width: 280px; height: 540px; }
 .s9w-mu_helper_config .mh-text, .s9w-mu_helper_config #mhc_body .mh-text, .s9w-mu_helper_config #mhc_sticky_top .mh-text { font-size: 12px; line-height: 15px; color: #d8d0c0; }
 .s9w-mu_helper_config #title { color: #ffe0a0; line-height: 17px; }
-.s9w-mu_helper_config #mhc_sticky_top { margin-bottom: 4px; }
-.s9w-mu_helper_config .mhc-chip { flex: 1 1 0; margin-right: 6px; height: 21px; padding: 3px 8px; box-sizing: border-box; background-color: transparent; border-width: 0px; border-radius: 0px; decorator: tiled-horizontal(s9tex://textfield01.png, s9tex://textfield02.png, s9tex://textfield03.png); }
+.s9w-mu_helper_config #mhc_sticky_top { margin-bottom: 6px; }
+.s9w-mu_helper_config .mhc-chip { flex: 1 1 0; margin-right: 6px; height: 22px; padding: 3px 8px; box-sizing: border-box; background-color: transparent; border-width: 0px; border-radius: 0px; decorator: tiled-horizontal(s9tex://textfield01.png, s9tex://textfield02.png, s9tex://textfield03.png); }
 .s9w-mu_helper_config #mhc_sticky_top .mhc-chip.active { background-color: transparent; border-width: 0px; color: #80e060; }
-.s9w-mu_helper_config #mhc_sticky_top #mhc_tier { color: #ffe0a0; }
-.s9w-mu_helper_config .mhc-tab-bar { display: flex; flex-direction: row; flex-wrap: wrap; margin-top: 2px; }
-.s9w-mu_helper_config .mhc-tab { flex: 1 1 30%; min-width: 0; min-height: 24px; margin: 1px; padding: 3px 4px; box-sizing: border-box; background-color: transparent; border-width: 0px; text-align: center; cursor: pointer; pointer-events: auto; decorator: image(s9tex://btn_s01.png fill); }
+.s9w-mu_helper_config #mhc_sticky_top #mhc_tier { color: #ffe0a0; text-align: center; }
+.s9w-mu_helper_config .mhc-tab-bar { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: stretch; justify-content: space-between; margin-top: 4px; }
+.s9w-mu_helper_config .mhc-tab { flex: 1 1 0; min-width: 0; height: 24px; min-height: 24px; max-height: 24px; overflow: hidden; margin: 0 1px; padding: 2px 3px; box-sizing: border-box; background-color: transparent; border-width: 0px; display: flex; align-items: center; justify-content: center; text-align: center; cursor: pointer; pointer-events: auto; decorator: image(s9tex://btn_s01.png fill); }
 .s9w-mu_helper_config .mhc-tab:hover { decorator: image(s9tex://btn_s02.png fill); }
 .s9w-mu_helper_config .mhc-tab:active { decorator: image(s9tex://btn_s03.png fill); }
 .s9w-mu_helper_config .mhc-tab.active { decorator: image(s9tex://btn_select_1.png fill); }
-.s9w-mu_helper_config .mhc-tab .mh-text { color: #d8c8a0; white-space: nowrap; }
+.s9w-mu_helper_config .mhc-tab .mh-text { color: #d8c8a0; font-size: 9.5px; white-space: nowrap; }
 .s9w-mu_helper_config .mhc-tab.active .mh-text { color: #ffffff; font-weight: bold; }
 .s9w-mu_helper_config .mhc-tab-panel { display: flex; flex-direction: column; }
-.s9w-mu_helper_config .mhc-tab-panel > * + * { margin-top: 4px; }
-.s9w-mu_helper_config .mhc-preset-strip .hnmo-preset { flex: 0 0 138px; width: 138px; margin: 0px 1px 2px 1px; }
+.s9w-mu_helper_config .mhc-tab-panel > * + * { margin-top: 6px; }
+.s9w-mu_helper_config .mhc-content { padding: 6px 8px; }
+.s9w-mu_helper_config .mhc-content > * + * { margin-top: 5px; }
+.s9w-mu_helper_config .mhc-preset-strip .hnmo-preset { flex: 0 0 136px; width: 136px; margin: 2px 1px; }
 .s9w-mu_helper_config .mhc-chip-btn,
 .s9w-mu_helper_config .mhc-preset-strip .hnmo-preset,
 .s9w-mu_helper_config .hnmo-btn {
@@ -1135,11 +1137,11 @@
 .s9w-mu_helper_config .mhc-mini-chip:hover { decorator: image(s9tex://btn_ssbox01.png fill); }
 .s9w-mu_helper_config .mhc-mini-chip.active { background-color: transparent; border-width: 0px; decorator: image(s9tex://btn_ssbox02.png fill); }
 .s9w-mu_helper_config #mhc_body .mhc-mini-chip .mh-text { font-size: 11px; }
-.s9w-mu_helper_config .hnmo-num { width: 44px; height: 20px; padding: 2px 5px; box-sizing: border-box; font-size: 12px; line-height: 16px; color: #ffffff; background-color: transparent; border-width: 0px; decorator: tiled-horizontal(s9tex://textfield01.png, s9tex://textfield02.png, s9tex://textfield03.png); }
+.s9w-mu_helper_config .hnmo-num { width: 46px; height: 20px; padding: 2px 5px; box-sizing: border-box; font-size: 12px; line-height: 16px; color: #ffe0a0; font-weight: bold; text-align: center; background-color: transparent; border-width: 0px; decorator: tiled-horizontal(s9tex://textfield01.png, s9tex://textfield02.png, s9tex://textfield03.png); }
 .s9w-mu_helper_config .mhc-string { height: 20px; }
 .s9w-mu_helper_config .mhc-number .mh-number-plate, .s9w-mu_helper_config .mhc-string .mh-string-plate { background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: tiled-horizontal(s9tex://textfield01.png, s9tex://textfield02.png, s9tex://textfield03.png); }
-.s9w-mu_helper_config .mhc-number { width: 30px; height: 20px; }
-.s9w-mu_helper_config .mhc-number .mh-field, .s9w-mu_helper_config .mhc-string .mh-field { padding: 2px 5px; font-size: 12px; line-height: 16px; color: #ffffff; background-color: transparent; border-width: 0px; }
+.s9w-mu_helper_config .mhc-number { width: 38px; height: 20px; }
+.s9w-mu_helper_config .mhc-number .mh-field, .s9w-mu_helper_config .mhc-string .mh-field { padding: 2px 5px; font-size: 12px; line-height: 16px; color: #ffe0a0; font-weight: bold; text-align: center; background-color: transparent; border-width: 0px; }
 .s9w-mu_helper_config .mh-btn-plus, .s9w-mu_helper_config .mh-btn-minus { width: 20px; height: 20px; line-height: 19px; color: #ffe0a0; background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: image(s9tex://macro_huntbtn01.png fill); }
 .s9w-mu_helper_config .mh-btn-plus:active, .s9w-mu_helper_config .mh-btn-minus:active { decorator: image(s9tex://macro_huntbtn02.png fill); }
 .s9w-mu_helper_config .mhc-btn .mh-btn-setting, .s9w-mu_helper_config .mhc-btn .mh-btn-igs { background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: image(s9tex://btn_s01.png fill); }
@@ -1181,6 +1183,7 @@
 .s9w-option_window .opt-page-title { display: none; }
 .s9w-option_window .opt-section { margin: 10px 0px 2px 0px; font-size: 12px; letter-spacing: 0px; color: #ffe0a0; }
 .s9w-option_window .opt-row { min-height: 28px; height: auto; padding: 3px 4px; box-sizing: border-box; border-width: 0px; }
+.s9w-option_window .opt-row.hidden { display: none; }
 .s9w-option_window .opt-row:hover { background-color: transparent; }
 .s9w-option_window .opt-row:hover .opt-label { color: #ffe0a0; }
 .s9w-option_window .opt-label { margin-right: 8px; white-space: normal; font-size: 12px; line-height: 15px; color: #d8d0c0; }
@@ -1201,7 +1204,7 @@
 .s9w-option_window .option-dropdown-value, .s9w-option_window .option-dropdown-value:hover, .s9w-option_window .option-dropdown-value.open { height: 22px; line-height: 22px; padding: 0px 22px 0px 7px; font-size: 12px; color: #ffffff; background-color: transparent; border-width: 0px; border-radius: 0px; decorator: tiled-horizontal(s9tex://textfield01.png, s9tex://textfield02.png, s9tex://textfield03.png); }
 .s9w-option_window .opt-caret, .s9w-option_window .option-dropdown-value.open .opt-caret { right: 2px; top: 2px; width: 18px; height: 18px; border-width: 0px; transform: none; decorator: image(s9tex://btn_downselect01.png fill); }
 .s9w-option_window .option-dropdown-value:hover .opt-caret, .s9w-option_window .option-dropdown-value.open .opt-caret { decorator: image(s9tex://btn_downselect02.png fill); }
-.s9w-option_window .option-dropdown-list { max-height: 170px; margin-top: 1px; padding: 5px 0px; z-index: 20; background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: tiled-box(s9tex://popupfield01.png, s9tex://popupfield02.png, s9tex://popupfield03.png,
+.s9w-option_window .option-dropdown-list { max-height: 170px; margin-top: 1px; padding: 5px 0px; z-index: 40; background-color: rgb(16, 14, 12); border-width: 0px; border-radius: 0px; box-shadow: none; decorator: tiled-box(s9tex://popupfield01.png, s9tex://popupfield02.png, s9tex://popupfield03.png,
 		s9tex://popupfield04.png, s9tex://popupfield05.png, s9tex://popupfield06.png,
 		s9tex://popupfield07.png, s9tex://popupfield08.png, s9tex://popupfield09.png); }
 .s9w-option_window .option-opens-up .option-dropdown-list { margin-top: 0px; margin-bottom: 1px; }

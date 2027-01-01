@@ -10,6 +10,8 @@
   "sdShield": true,
   "gens": true,
   "sockets": true,
+  "eventsTableReminders": false,
+  "inspectEquipment": false,
   "windowsOff": [
     "vip",
     "arena"

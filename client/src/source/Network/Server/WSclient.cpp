@@ -71,9 +71,13 @@
 #include "GameLogic/Items/CComGem.h"
 #include "GameLogic/Items/InventoryUtils.h"
 #include "UI/Inventory/InventoryContents.h"
+#include "UI/Inventory/InventoryCtrl.h"
 #include "UI/Inventory/ItemStackMenu.h"
 #include "GameLogic/Commands/ChatCommandCatalog.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "GameLogic/Login/BanNoticeStore.h"
+#include "UI/Inventory/PickedStackRules.h"
+#include "UI/Inventory/EquipmentMoveLock.h"
 #include "GameLogic/SeasonNine/S9ServerFeatures.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "Scenes/SeasonNineSceneState.h"
@@ -147,6 +151,9 @@ using namespace mu::ui::window;
 #include "UI/Hnmo/HnmoGroup4Windows.h"
 #include "UI/Hnmo/HnmoGroup5Windows.h"
 #include "UI/Hnmo/HnmoGroup6And7Windows.h"
+#include "UI/HUD/PingDisplay.h"
+#include "UI/Hnmo/HnmoInspectBridge.h"
+#include "UI/Hnmo/HnmoNpcBuyBackWindow.h"
 #include "UI/Hnmo/HnmoRankingWindow.h"
 #include "UI/Hnmo/HnmoStatWindows.h"
 #include "Network/Server/ServerListManager.h"
@@ -589,6 +596,7 @@ void DeleteSocket()
 {
     // Deleting an open connection closes it, and takes it out of the connection map first,
     // so the client library's threads reach it no more.
+    SetAllowSiegeSkillsOutsideSiege(false);
     delete SocketClient;
     SocketClient = nullptr;
 }
@@ -4190,7 +4198,7 @@ void ReceiveMagicFinish(const BYTE* ReceiveBuffer)
     int Key = ((int)(Data->KeyH) << 8) + Data->KeyL;
     OBJECT* o = &CharactersClient[FindCharacterIndex(Key)].Object;
 
-    switch ((ActionSkillType)Data->Value) // todo: is this correct? Data->Value is a byte, but ActionSkillType is an int
+    switch (gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(Data->Value))) // todo: is this correct? Data->Value is a byte, but ActionSkillType is an int
     {
     case AT_SKILL_POISON:
     case AT_SKILL_POISON_STR:
@@ -4456,8 +4464,20 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
         return (TRUE);
     }
 
-    switch (MagicNumber)
+    const ActionSkillType baseMagicNumber = gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(MagicNumber));
+    switch (baseMagicNumber)
     {
+    case AT_SKILL_SPELL_OF_PROTECTION:
+    case AT_SKILL_SPELL_OF_RESTRICTION:
+    case AT_SKILL_SPELL_OF_PURSUIT:
+    case AT_SKILL_SHIELD_BURN_S9:
+        if (sc != Hero)
+        {
+            SetPlayerMagic(sc);
+            so->AnimationFrame = 0;
+        }
+        sc->AttackTime = 1;
+        break;
     case AT_SKILL_MONSTER_SUMMON:
         SetPlayerAttack(sc);
         break;
@@ -5149,13 +5169,12 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
             g_CMonkSystem.RageCreateEffect(_pObj, MagicNumber);
         }
 
-        if (MagicNumber == AT_SKILL_HP_UP_OURFORCES || MagicNumber == AT_SKILL_HP_UP_OURFORCES_STR)
+        if (baseMagicNumber == AT_SKILL_HP_UP_OURFORCES)
         {
             DeleteEffect(BITMAP_LIGHT_RED, _pObj, 0);
             CreateEffect(BITMAP_LIGHT_RED, _pObj->Position, _pObj->Angle, _pObj->Light, 0, _pObj, -1, 0, 0, 0, 1.5f);
         }
-        else if (MagicNumber == AT_SKILL_DEF_UP_OURFORCES || MagicNumber == AT_SKILL_DEF_UP_OURFORCES_STR ||
-                 MagicNumber == AT_SKILL_DEF_UP_OURFORCES_MASTERY)
+        else if (baseMagicNumber == AT_SKILL_DEF_UP_OURFORCES)
         {
             DeleteEffect(BITMAP_LIGHT_RED, _pObj, 2);
             CreateEffect(BITMAP_LIGHT_RED, _pObj->Position, _pObj->Angle, _pObj->Light, 2, _pObj, -1, 0, 0, 0, 1.5f);
@@ -5165,24 +5184,21 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
             DeleteEffect(MODEL_WINDFOCE, _pObj, 1);
             CreateEffect(MODEL_WINDFOCE, _pObj->Position, _pObj->Angle, vLight, 1, _pObj, -1, 0, 0, 0, 1.0f);
         }
-        else if (MagicNumber == AT_SKILL_ATT_UP_OURFORCES)
+        else if (baseMagicNumber == AT_SKILL_ATT_UP_OURFORCES)
         {
             DeleteEffect(BITMAP_LIGHT_RED, _pObj, 1);
             CreateEffect(BITMAP_LIGHT_RED, _pObj->Position, _pObj->Angle, _pObj->Light, 1, _pObj, -1, 0, 0, 0, 1.5f);
         }
 
-        switch (MagicNumber)
+        switch (baseMagicNumber)
         {
         case AT_SKILL_ATT_UP_OURFORCES:
             g_CharacterRegisterBuff(_pObj, eBuff_Att_up_Ourforces);
             break;
         case AT_SKILL_HP_UP_OURFORCES:
-        case AT_SKILL_HP_UP_OURFORCES_STR:
             g_CharacterRegisterBuff(_pObj, eBuff_Hp_up_Ourforces);
             break;
         case AT_SKILL_DEF_UP_OURFORCES:
-        case AT_SKILL_DEF_UP_OURFORCES_STR:
-        case AT_SKILL_DEF_UP_OURFORCES_MASTERY:
             g_CharacterRegisterBuff(_pObj, eBuff_Def_up_Ourforces);
             break;
         }
@@ -5274,9 +5290,21 @@ BOOL ReceiveMagicContinue(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
     }
     else if (so->Type == MODEL_PLAYER)
     {
-        if (sc != Hero)
+        const ActionSkillType baseMagicNumber =
+            gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(MagicNumber));
+        if (sc == Hero)
         {
-            switch (MagicNumber)
+            // Keep Hero in PLAYER_SKILL_FLAMESTRIKE if 0x1E arrives after the brief cast animation already cleared.
+            if (baseMagicNumber == AT_SKILL_FLAME_STRIKE &&
+                Engine::Object::EffectiveSkillAction(so) != PLAYER_SKILL_FLAMESTRIKE)
+            {
+                GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_FLAMESTRIKE);
+                so->AnimationFrame = 0;
+            }
+        }
+        else
+        {
+            switch (baseMagicNumber)
             {
             case AT_SKILL_TRIPLE_SHOT:
             case AT_SKILL_TRIPLE_SHOT_STR:
@@ -5581,6 +5609,7 @@ BOOL ReceiveMagicContinue(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
                 break;
             case AT_SKILL_DRAGON_ROAR:
             case AT_SKILL_DRAGON_ROAR_STR:
+            case AT_SKILL_PHOENIX_SHOT:
             {
                 if (sc != Hero)
                     g_CMonkSystem.RageCreateEffect(so, MagicNumber);
@@ -5742,6 +5771,7 @@ BOOL ReceiveDieExp(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         Hero->Damage = Damage;
         Hero->TargetCharacter = Index;
         CreatePoint(o->Position, Damage, Light);
+        MUHelper::g_MuHelper.RecordOwnKill(Key);
     }
     c->Dead = 1;
     c->Movement = false;
@@ -5775,18 +5805,19 @@ BOOL ReceiveDieExp(const BYTE* ReceiveBuffer, BOOL bEncrypted)
 
     if (Exp > 0)
     {
-        wchar_t Text[100];
+        wchar_t Text[128] = {};
+        const auto expValue = static_cast<unsigned long long>(Exp);
         if (gCharacterManager.IsMasterExperienceActive(CharacterAttribute->Class, CharacterAttribute->Level) == true)
         {
-            mu_swprintf(Text, I18N::Game::MasterEXPAchievementD, Exp);
+            mu_swprintf(Text, I18N::Game::MasterEXPAchievementD, expValue);
         }
         else
-            mu_swprintf(Text, I18N::Game::ObtainedDExp, Exp);
+            mu_swprintf(Text, I18N::Game::ObtainedDExp, expValue);
         UI::Chat::PostSystem(Text, mu::ui::window::TYPE_SYSTEM_MESSAGE);
     }
 
 #ifdef CONSOLE_DEBUG
-    g_ConsoleDebug->Write(MCD_RECEIVE, L"0x16 [ReceiveDieExp : %d]", Exp);
+    g_ConsoleDebug->Write(MCD_RECEIVE, L"0x16 [ReceiveDieExp : %u]", static_cast<unsigned int>(Exp));
 #endif // CONSOLE_DEBUG
 
     return (TRUE);
@@ -5812,6 +5843,7 @@ BOOL ReceiveDieExpLarge(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         Hero->AttackFlag = ATTACK_DIE;
         Hero->Damage = damageOfLastHit;
         Hero->TargetCharacter = Index;
+        MUHelper::g_MuHelper.RecordOwnKill(killedId);
     }
     else
     {
@@ -5837,10 +5869,13 @@ BOOL ReceiveDieExpLarge(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         UI::Chat::PostSystem(L"You already reached maximum master Level.", mu::ui::window::TYPE_SYSTEM_MESSAGE);
         return TRUE;
     case eExperienceType_MonsterLevelTooLowForMasterExperience:
-        // TODO: You need to kill stronger monsters to gain master experience.
-        UI::Chat::PostSystem(L"You need to kill stronger monsters to gain master experience.",
-                                 mu::ui::window::TYPE_SYSTEM_MESSAGE);
+    {
+        const wchar_t* msg = GameConfig::GetInstance().IsVietnamese()
+            ? L"C\u1EA7n ti\u00EAu di\u1EC7t qu\u00E1i m\u1EA1nh h\u01A1n \u0111\u1EC3 nh\u1EADn kinh nghi\u1EC7m Master."
+            : L"You need to kill stronger monsters to gain master experience.";
+        UI::Chat::PostSystem(msg, mu::ui::window::TYPE_SYSTEM_MESSAGE);
         return TRUE;
+    }
     }
 
     if (addedExperience == 0)
@@ -5874,15 +5909,16 @@ BOOL ReceiveDieExpLarge(const BYTE* ReceiveBuffer, BOOL bEncrypted)
 
     if (addedExperience > 0)
     {
-        wchar_t Text[100];
+        wchar_t Text[128] = {};
+        const auto expValue = static_cast<unsigned long long>(addedExperience);
 
         if (experienceType == eExperienceType_Master)
         {
-            mu_swprintf(Text, I18N::Game::MasterEXPAchievementD, addedExperience);
+            mu_swprintf(Text, I18N::Game::MasterEXPAchievementD, expValue);
         }
         else
         {
-            mu_swprintf(Text, I18N::Game::ObtainedDExp, addedExperience);
+            mu_swprintf(Text, I18N::Game::ObtainedDExp, expValue);
         }
 
         UI::Chat::PostSystem(Text, mu::ui::window::TYPE_SYSTEM_MESSAGE);
@@ -6198,6 +6234,10 @@ void ReceiveGetItem(std::span<const BYTE> ReceiveBuffer)
             {
                 RequestInventorySync();
             }
+            else
+            {
+                MUHelper::g_MuHelper.RecordBagItemReceived(pickedItem);
+            }
 
             wchar_t szItem[64] = {
                 0,
@@ -6247,6 +6287,7 @@ void ReceiveTradeExit(const BYTE* ReceiveBuffer);
 BOOL ReceiveEquipmentItemExtended(std::span<const BYTE> ReceiveBuffer)
 {
     EquipmentItem = false;
+    mu::ui::inventory::EquipmentMoveLock::Instance().Release();
     auto Data = safe_cast<PHEADER_DEFAULT_SUBCODE_ITEM_EXTENDED>(ReceiveBuffer);
     if (Data == nullptr)
     {
@@ -6336,7 +6377,18 @@ void ReceiveModifyItemExtended(std::span<const BYTE> ReceiveBuffer)
 
     if (UI::Inventory::HasPickedItem())
     {
-        UI::Inventory::DiscardPickedItem();
+        auto* pPicked = mu::ui::window::CInventoryCtrl::GetPickedItem();
+        const ITEM* pPickedItem = pPicked != nullptr ? pPicked->GetItem() : nullptr;
+        if (pPickedItem != nullptr && mu::ui::inventory::ShouldRestorePickedStackOnModify(
+                true, static_cast<int>(pPicked->GetSourceStorageType()), pPicked->GetSourceLinealPos(),
+                static_cast<int>(STORAGE_TYPE::INVENTORY), Data->Index, pPickedItem->Durability))
+        {
+            mu::ui::window::CInventoryCtrl::BackupPickedItem();
+        }
+        else
+        {
+            UI::Inventory::DiscardPickedItem();
+        }
     }
 
     int itemindex = Data->Index;
@@ -7094,6 +7146,18 @@ void ReceiveDurability(const BYTE* ReceiveBuffer)
             pItem = UI::Inventory::FindPlayerItem(Data->Value);
         }
 
+        if (pItem == nullptr)
+        {
+            if (auto* pPicked = mu::ui::window::CInventoryCtrl::GetPickedItem();
+                pPicked != nullptr && pPicked->GetItem() != nullptr &&
+                mu::ui::inventory::ShouldUpdatePickedDurability(
+                    true, static_cast<int>(pPicked->GetSourceStorageType()), pPicked->GetSourceLinealPos(),
+                    static_cast<int>(STORAGE_TYPE::INVENTORY), Data->Value))
+            {
+                pItem = pPicked->GetItem();
+            }
+        }
+
         if (pItem)
         {
             pItem->Durability = Data->KeyH;
@@ -7261,6 +7325,9 @@ void ReceiveTradeExit(const BYTE* ReceiveBuffer)
 
 void ReceivePing(const BYTE* ReceiveBuffer)
 {
+    const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    UI::Hud::GlobalPingDisplayTracker().RecordServerPingArrival(nowMs);
     SocketClient->ToGameServer()->SendPingResponse();
 }
 
@@ -8154,10 +8221,11 @@ void Receive_Master_LevelUp(const BYTE* ReceiveBuffer, int Size)
     }
 
     wchar_t szText[256] = {};
-    DWORD iExp = Master_Level_Data.lNext_MasterLevel_Experince - Master_Level_Data.lMasterLevel_Experince;
-    if (iExp > 0)
+    const __int64 remainingMasterExp =
+        Master_Level_Data.lNext_MasterLevel_Experince - Master_Level_Data.lMasterLevel_Experince;
+    if (remainingMasterExp > 0)
     {
-        mu_swprintf(szText, I18N::Game::MasterEXPAchievementD, iExp);
+        mu_swprintf(szText, I18N::Game::MasterEXPAchievementD, static_cast<unsigned long long>(remainingMasterExp));
         UI::Chat::PostSystem(szText, mu::ui::window::TYPE_SYSTEM_MESSAGE);
     }
 
@@ -14022,6 +14090,11 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         {
             GameLogic::Commands::Catalog().AddFromPacket(ReceiveBuffer, Size);
         }
+        else if (!bIsC1C3 && subcode == 0x29)
+        {
+            GameLogic::Login::BanNoticeStore::Instance().SetFromPacket(
+                ReceiveBuffer, static_cast<std::size_t>(Size), GameConfig::GetInstance().IsVietnamese());
+        }
         else if (subcode == 0x2B)
         {
             // HnmoKickNotice: host/admin disconnected this player; no auto-reconnect. The server closes the connection
@@ -14107,6 +14180,34 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         {
             mu::ui::hnmo::CHnmoEscrowWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
         }
+        else if (!bIsC1C3 && subcode == 0x7C)
+        {
+            mu::ui::hnmo::CHnmoNpcBuyBackWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x7D)
+        {
+            mu::ui::hnmo::HnmoInspectBridge::HandleInspectPacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x7E)
+        {
+            mu::ui::hnmo::HnmoInspectBridge::HandlePrivacyPacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x86)
+        {
+            const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count();
+            UI::Hud::GlobalPingDisplayTracker().HandlePingEchoPacket(
+                ReceiveBuffer, static_cast<std::size_t>(Size), nowMs);
+        }
+        else if (subcode == 0x87)
+        {
+            const int expectedLen = bIsC1C3 ? 5 : 6;
+            const int flagIdx = bIsC1C3 ? 4 : 5;
+            if (Size == expectedLen && ReceiveBuffer[flagIdx] <= 1)
+            {
+                SetAllowSiegeSkillsOutsideSiege(ReceiveBuffer[flagIdx] == 1);
+            }
+        }
         else if (!bIsC1C3 && subcode == 0x12)
         {
             mu::ui::hnmo::CHnmoGuildLevelsWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
@@ -14191,6 +14292,23 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
                      UI::RmlBridge::GetActiveThemeName() != "s9")
             {
                 UI::RmlBridge::SetActiveThemeName("s9");
+                UI::RmlBridge::BeginAsyncThemeReload();
+                if (UI::RmlBridge::GetActiveThemeName() != "s9")
+                {
+                    const char* locale = I18N::GetCurrentLocale();
+                    const bool vi =
+                        locale != nullptr && (locale[0] == 'v' || locale[0] == 'V') &&
+                        (locale[1] == 'i' || locale[1] == 'I');
+                    UI::Chat::PostSystem(
+                        vi ? L"Không thể tải giao diện Season 9; tạm dùng giao diện mặc định."
+                           : L"Could not load Season 9 interface pictures; using default interface.",
+                        mu::ui::window::TYPE_SYSTEM_MESSAGE);
+                }
+            }
+            else if (wasS9 && !GameLogic::SeasonNine::ClientState().IsSeasonNineRealm() &&
+                     UI::RmlBridge::GetActiveThemeName() == "s9")
+            {
+                UI::RmlBridge::SetActiveThemeName(UI::RmlBridge::ResolveSavedPlayerThemeName());
                 UI::RmlBridge::BeginAsyncThemeReload();
             }
         }

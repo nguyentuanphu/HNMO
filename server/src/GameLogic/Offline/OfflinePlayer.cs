@@ -62,6 +62,9 @@ public class OfflinePlayer : Player
     private volatile bool _pickupEnabled = true;
     private readonly SemaphoreSlim _controlGate = new(1, 1);
 
+    /// <summary>Gets or sets a value indicating whether offline safe-junk selling in town is enabled (default <see langword="false"/>).</summary>
+    public bool AutoSellSafeJunk { get; set; }
+
     /// <summary>
     /// The player who most recently attacked this bot, with the time of that attack. Written from the
     /// attack path and read from the AI tick; immutable and written atomically (a single reference
@@ -595,6 +598,11 @@ public class OfflinePlayer : Player
 
             if (isOffTrade)
             {
+                if (this.ShopStorage is { } shop)
+                {
+                    shop.StoreOpen = true;
+                }
+
                 this.StartOffTradeMonitor();
             }
             else
@@ -787,6 +795,11 @@ public class OfflinePlayer : Player
                     {
                         // A warp ends in the map of the event again.
                         return new(false, 409, HNMO.Interfaces.LiveErrorCodes.CharacterInEvent, offline.PickupEnabled, false, "The character is in an event. Try again after it.");
+                    }
+
+                    if (PlugIns.HnmoWarpGuard.SafeTownRefusal(offline) is { } safeTownRefusal)
+                    {
+                        return new(false, 409, HNMO.Interfaces.LiveErrorCodes.CharacterInEvent, offline.PickupEnabled, false, PlugIns.HnmoWarpGuard.TextFor(offline, safeTownRefusal));
                     }
 
                     if (warpToSafezoneAsync is not null)

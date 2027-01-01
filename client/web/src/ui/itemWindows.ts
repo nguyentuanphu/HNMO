@@ -2,19 +2,22 @@
 // CMyInventory and CStorageInventory: the equipment slots and the 8 x 8 bag, the vault's 8 x 15
 // grid, the money, and moving items by clicking an item to pick it up and clicking where it goes.
 
-import { translate } from '../i18n.js';
+import { currentLanguage, translate } from '../i18n.js';
+import { currentSeason } from '../dataRoot.js';
+import { buildItemComparisonTooltipLines, dropHintTooltipLine } from './itemCompareTooltip.js';
+import { applyApprovedWindowLook, approvedButtonLook } from './windowLook.js';
 import { addWebStyle, openDocument, prepareDocument, syncDockedRightClearance } from './rml.js';
 import type { RmlDocument, RmlModel } from './rml.js';
 import { dismissConfirm, showConfirm } from './gameDialogs.js';
 import { drawItem } from './itemIcons.js';
 import { BAG, VAULT, SHOP, SHOP_STORAGE, TRADE, Equipment, Inventory, NpcWindow, Storage } from '../game/inventory.js';
 import type { Item, ItemGrid } from '../game/inventory.js';
-import { itemName } from '../game/items.js';
+import { itemDefinition, itemName } from '../game/items.js';
 import { ItemTooltipView, type ScreenBox } from './itemTooltipView.js';
 import type { TooltipCharacter, TooltipLine } from '../game/itemTooltip.js';
 import { isHighValue, isSellingBan } from '../game/itemUse.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
-import { nativeTextPxInBox, panelTextPx, textScale, uiScale, dockTop, fittedPanelScale, fittedDockTop, framedTop } from './nativeText.js';
+import { nativeTextPxInBox, panelTextPx, textScale, uiScale, dockTop, dockedRowScale, fittedDockTop, framedTop } from './nativeText.js';
 import { SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { isPlainKey, isTyping } from '../game/windowKeys.js';
 
@@ -37,6 +40,37 @@ export interface ItemWindowModel extends RmlModel {
   title: string;
   grid_cells: GridCell[];
   window_close: () => void;
+}
+
+import { imageColorCss } from './rcssUnits.js';
+
+const ITEM_STATE_TINT: Record<string, string> = {
+  'durability-50': '#ccb300',
+  'durability-30': '#cc8000',
+  'durability-20': '#cc4d4d',
+  broken: '#ff0000',
+  unequipable: '#ff331a',
+};
+
+function itemTintFilter(item: Item, stateClass = ''): string {
+  const hex = ITEM_STATE_TINT[stateClass]
+    ?? (item.durability === 0 ? ITEM_STATE_TINT.broken : '');
+  if (!hex) return '';
+  const decl = imageColorCss(hex);
+  const m = /^filter:\s*([^;]+);$/.exec(decl);
+  return m ? m[1]! : '';
+}
+
+function itemSlotState(item: Item): string {
+  if (item.durability <= 0) return 'broken';
+  const maxDurability = itemDefinition(item.group, item.number)?.durability ?? 0;
+  if (maxDurability > 0) {
+    const ratio = item.durability / maxDurability;
+    if (ratio <= 0.2) return 'durability-20';
+    if (ratio <= 0.3) return 'durability-30';
+    if (ratio <= 0.5) return 'durability-50';
+  }
+  return '';
 }
 
 // my_inventory.rml's data model.
@@ -166,8 +200,8 @@ export const BUTTONS = '#btn_exit, #frame_corner_close, #my_confirm, .inv-btn, .
 /** The trade partner's name and level share their strip (32 to 178 units) and get smaller where they are too long for it. */
 const PARTNER_NAME_WIDTH = 78;
 const WEB_CSS = `
-#your_id_text.sharp-text { width: calc(${PARTNER_NAME_WIDTH}px * var(--root-scale)); }
-#your_level_text.sharp-text { left: 114px; width: calc(64px * var(--root-scale)); }
+#your_id_text.sharp-text { width: calc(60px * var(--root-scale)) !important; overflow: hidden; text-overflow: ellipsis; }
+#your_level_text.sharp-text { left: auto !important; right: 11px !important; width: auto !important; transform-origin: right top !important; text-align: right !important; font-size: calc(9.5px * var(--root-scale)) !important; }
 `;
 
 // One RML window with an item grid (and, for the inventory, equipment slots).
@@ -186,6 +220,7 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
   layer!: HTMLDivElement;
   gridOrigin!: Point;
   onPickedChanged?: () => void;
+  onOpenChange?: (open: boolean) => void;
   onHover?: (item: Item | null, event: PointerEvent | null) => void;
   /** An item on the cursor dropped on another item of this window: true when handled (jewels). */
   onDropOnItem?: (from: { storage: number; slot: number; item: Item }, slot: number, target: Item) => boolean;
@@ -193,6 +228,7 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
   onItemClick?: (slot: number, item: Item) => boolean;
   /** A Shift + click on an item (HNMO: split a stack); returns whether it was taken. */
   onShiftClick?: (slot: number, item: Item) => boolean;
+  onAltClick?: (slot: number, item: Item) => boolean;
   /** A right click on an item of the window (CInventoryActionController::HandleRightClick). */
   onRightClick?: (slot: number, item: Item) => void;
   /** A right click on an item, before onRightClick: true when handled (the open trade takes bag items). */
@@ -232,8 +268,12 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
   /** The window in its own units: reference pixels, or those of its Season 9 frame, `unit` reference pixels each. */
   protected get size(): { width: number; height: number; cell: number; unit: number } {
     const frame = this.doc?.seasonNine;
+    if (!frame) return { ...PANEL, cell: CELL, unit: 1 };
+    const panel = this.doc!.$('#panel');
+    const rawCell = panel ? parseFloat(getComputedStyle(panel).getPropertyValue('--item-cell')) : NaN;
+    const cell = Number.isFinite(rawCell) && rawCell > 0 ? rawCell : S9_CELL;
     // The expanded bag's four pages reach further down than its frame, which has one.
-    return frame ? { ...frame, height: Math.max(frame.height, this.doc!.$('.bg-panel')?.offsetHeight ?? 0), cell: S9_CELL, unit: SEASON_NINE_UNIT } : { ...PANEL, cell: CELL, unit: 1 };
+    return { ...frame, height: Math.max(frame.height, this.doc!.$('.bg-panel')?.offsetHeight ?? 0), cell, unit: SEASON_NINE_UNIT };
   }
 
   /** How wide the window is in the docked row, in reference pixels. */
@@ -267,12 +307,23 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
     }
     this.doc = doc;
     if (!this.doc.seasonNine) addWebStyle(this.doc, WEB_CSS); // a Season 9 frame has fields of its own
+    if (this.documentName === 'inventory_extension') {
+      applyApprovedWindowLook(this.doc, 'docked-item', currentSeason());
+    }
     this.doc.host.style.zIndex = '28';
     this.panel = this.doc.$('#panel')!;
     // The theme leaves pointer events to the game's own hit tests (as the desktop client does them in C++).
     this.panel.style.pointerEvents = 'auto';
     this.layer = document.createElement('div');
-    Object.assign(this.layer.style, { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', pointerEvents: 'none' });
+    Object.assign(this.layer.style, {
+      position: 'absolute',
+      left: 0,
+      top: 0,
+      width: '100%',
+      height: '100%',
+      pointerEvents: 'none',
+      ...(this.documentName === 'my_inventory' && !this.doc.seasonNine ? { zIndex: '3' } : {}),
+    });
     // Where the desktop client draws them: above the cells, below the stack counts.
     const view = this.doc.$('#item_view');
     if (view) view.after(this.layer);
@@ -284,16 +335,23 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
     this.panel.addEventListener('pointerleave', () => this.hover(null));
     this.layout();
     this.refresh();
+    this.onOpenChange?.(true);
   }
 
   close() {
+    const wasOpen = Boolean(this.doc);
     this.wanted = false;
     this.doc?.close();
     this.doc = null;
     this.canvases.clear();
+    if (wasOpen) this.onOpenChange?.(false);
   }
 
   get isOpen(): boolean { return Boolean(this.doc); }
+
+  get panelRect(): DOMRect | null {
+    return this.doc ? this.panel.getBoundingClientRect() : null;
+  }
 
   /** The scale the window is drawn at. */
   protected scale = 1;
@@ -304,10 +362,13 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
     if (!this.doc) return;
     const { height, unit } = this.size, frame = this.doc.seasonNine;
     const row = frame && line ? line : { top: 0, height: height * unit };
-    const scale = fittedPanelScale(totalWidth, row.height);
+    const scale = dockedRowScale(totalWidth, row.height);
     Object.assign(this.panel.style, {
       left: `${window.innerWidth - (right + this.dockedWidth) * scale}px`,
       top: `${frame ? framedTop(row.top, row.height, scale) : fittedDockTop(height, scale)}px`,
+      maxHeight: '',
+      overflowY: '',
+      overflowX: '',
       transform: `scale(${scale * unit})`,
       transformOrigin: 'left top',
     });
@@ -422,6 +483,7 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
     const slot = equipment !== null && this.items.has(equipment) ? equipment : this.itemAtGridSlot(this.gridSlotAt(point));
     if (slot === null || !this.items.has(slot) || this.inventory.pendingMove) return;
     if (event.shiftKey && this.onShiftClick?.(slot, this.items.get(slot)!)) return;
+    if (event.altKey && this.onAltClick?.(slot, this.items.get(slot)!)) return;
     if (this.onItemClick?.(slot, this.items.get(slot)!)) return;
     this.picked.pick({ storage: this.storageKind, slot }, this.items.get(slot)!, this.size.cell * this.size.unit);
     this.picked.follow(event);
@@ -508,12 +570,16 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
     const { cell, unit } = this.size, scale = uiScale() * unit;
     const seen = new Set();
     for (const [slot, item] of this.items) {
-      const box = this.boxOf(slot, item);
-      if (!box) continue;
+      const rawBox = this.boxOf(slot, item);
+      if (!rawBox) continue;
+      const isEquipSlot = this.storageKind === Storage.INVENTORY && slot < BAG.firstSlot;
+      const box = isEquipSlot
+        ? { x: rawBox.x + 2, y: rawBox.y + 2, w: Math.max(1, rawBox.w - 4), h: Math.max(1, rawBox.h - 4) }
+        : rawBox;
       const key = `${slot}`;
       seen.add(key);
       let entry = this.canvases.get(key);
-      const signature = `${item.group}:${item.number}:${item.level}:${item.excellent}:${item.ancientSet}:${box.w}x${box.h}:${scale}`;
+      const signature = `${item.group}:${item.number}:${item.level}:${item.excellent}:${item.ancientSet}:${box.w}x${box.h}:${scale}:${isEquipSlot ? 'eq' : 'grid'}`;
       if (!entry) {
         const canvas = document.createElement('canvas');
         canvas.style.position = 'absolute';
@@ -525,11 +591,18 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
       Object.assign(canvas.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
       canvas.style.visibility = this.picked.source?.storage === this.storageKind && this.picked.source.slot === slot ? 'hidden' : 'visible';
       canvas.title = itemName(item.group, item.number);
+      const stateClass = itemSlotState(item);
+      const explicitClass = ['durability-50', 'durability-30', 'durability-20', 'broken', 'unequipable']
+        .find((cls) => canvas.classList.contains(cls)) ?? '';
+      const activeClass = stateClass || explicitClass;
+      canvas.style.filter = itemTintFilter(item, activeClass);
+      if (stateClass) canvas.classList.add(stateClass);
+      else if (!explicitClass) canvas.classList.remove('durability-50', 'durability-30', 'durability-20', 'broken', 'unequipable');
       if (entry.signature !== signature) {
         entry.signature = signature;
         canvas.width = Math.round(box.w * scale);
         canvas.height = Math.round(box.h * scale);
-        drawItem(canvas, item, { pixelsPerReference: scale * cell / CELL });
+        drawItem(canvas, item, isEquipSlot ? {} : { pixelsPerReference: scale * cell / CELL });
       }
     }
     for (const [key, entry] of this.canvases) {
@@ -541,15 +614,21 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
 export class InventoryWindow extends ItemWindow<InventoryModel> {
   slotBoxes!: Map<number, Box>; // set by layout()
   private stopRealmFeatures: (() => void) | null = null;
+  private readonly isEventInventoryAvailable?: () => boolean;
+  private readonly onOpenEventInventory?: () => void;
+  private eventInvBtn: HTMLButtonElement | null = null;
 
-  constructor({ inventory, picked, onClose, onExpand, onSelfRepair }: {
+  constructor({ inventory, picked, onClose, onExpand, onSelfRepair, isEventInventoryAvailable, onOpenEventInventory }: {
     inventory: Inventory; picked: PickedItem; onClose: () => void; onExpand?: () => void; onSelfRepair?: () => void;
+    isEventInventoryAvailable?: () => boolean; onOpenEventInventory?: () => void;
   }) {
     const model: InventoryModel = {
       text_px: 12, title: 'Inventory', gold_text: '0', gold_tier: 'base',
       slot_states: Array(12).fill(''), grid_cells: emptyCells(64),
       repair_visible: true, myshop_visible: false, myshop_mode_open: true, myshop_locked: false,
-      exit_tooltip: 'Close (I, V)', repair_tooltip: 'Repair', myshop_tooltip: 'Personal store',
+      exit_tooltip: translate('Close (I, V)') ?? 'Close (I, V)',
+      repair_tooltip: translate('Repair') ?? 'Repair',
+      myshop_tooltip: translate('Personal store') ?? 'Personal store',
       expand_tooltip: translate('Open Expanded Inventory (K)') ?? 'Open Expanded Inventory (K)',
       set_option_label: '', socket_option_label: '', set_option_active: false, socket_option_active: false,
       window_close: () => onClose(), my_inventory_exit_click: () => onClose(),
@@ -558,6 +637,15 @@ export class InventoryWindow extends ItemWindow<InventoryModel> {
       my_inventory_socket_option_hover() {}, my_inventory_socket_option_unhover() {},
     };
     super({ inventory, picked, documentName: 'my_inventory', grid: BAG, storage: Storage.INVENTORY, model });
+    this.isEventInventoryAvailable = isEventInventoryAvailable;
+    this.onOpenEventInventory = onOpenEventInventory;
+  }
+
+  protected override get size(): { width: number; height: number; cell: number; unit: number } {
+    const base = super.size;
+    if (!(this.isEventInventoryAvailable?.() ?? false)) return base;
+    if (!this.doc?.seasonNine) return { ...base, height: PANEL.height + 26 };
+    return { ...base, height: Math.max(base.height, 665) };
   }
 
   override async open(parent: HTMLElement): Promise<void> {
@@ -566,15 +654,86 @@ export class InventoryWindow extends ItemWindow<InventoryModel> {
       this.stopRealmFeatures = onRealmFeaturesChange(() => this.refresh());
     }
     this.syncSocketLabel();
+    this.mountEventInventoryButton();
   }
 
   override close(): void {
     this.stopRealmFeatures?.();
     this.stopRealmFeatures = null;
+    this.eventInvBtn?.remove();
+    this.eventInvBtn = null;
     super.close();
   }
 
+  refreshEventInventoryButton(): void {
+    const available = this.isEventInventoryAvailable?.() ?? false;
+    const panel = this.doc?.$('#panel');
+    if (!available) {
+      if (this.eventInvBtn) {
+        this.eventInvBtn.remove();
+        this.eventInvBtn = null;
+        if (panel) panel.style.removeProperty('height');
+        if (this.isOpen) this.onOpenChange?.(true);
+      }
+      return;
+    }
+    if (!this.eventInvBtn) {
+      this.mountEventInventoryButton();
+      if (this.isOpen) this.onOpenChange?.(true);
+      return;
+    }
+    const vi = currentLanguage() === 'vi';
+    this.eventInvBtn.textContent = vi ? 'Túi sự kiện' : 'Event Bag';
+  }
+
+  private mountEventInventoryButton(): void {
+    if (!(this.isEventInventoryAvailable?.() ?? false)) return;
+    const panel = this.doc?.$('#panel');
+    if (!panel || this.eventInvBtn) return;
+    const isS9 = Boolean(this.doc?.seasonNine || panel.classList.contains('s9-frame'));
+    panel.style.setProperty('height', isS9 ? '665px' : '455px', 'important');
+    for (const sel of ['.bg-fill', '.s6-frame-overlay', '.classic-frame-overlay', '.s9-panel-scrim', '.s9-frame-overlay']) {
+      const layer = panel.querySelector<HTMLElement>(sel);
+      if (layer) layer.style.height = '100%';
+    }
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'btn_event_inventory';
+    btn.className = 'hnmo-event-bag-btn';
+    const vi = currentLanguage() === 'vi';
+    btn.textContent = vi ? 'Túi sự kiện' : 'Event Bag';
+    Object.assign(btn.style, {
+      position: 'absolute',
+      left: isS9 ? '22px' : '16px',
+      right: isS9 ? '22px' : '16px',
+      width: 'auto',
+      top: 'auto',
+      bottom: isS9 ? '18px' : '10px',
+      zIndex: '4',
+      padding: isS9 ? '3px 10px' : '2px 8px',
+      fontSize: isS9 ? '12px' : '10px',
+      fontWeight: '700',
+      height: isS9 ? '26px' : '22px',
+      lineHeight: isS9 ? '20px' : '16px',
+      textAlign: 'center',
+      color: '#ffffff',
+      textShadow: '0 1px 2px #000',
+      ...approvedButtonLook(isS9 ? 's9' : currentSeason()),
+      cursor: 'pointer',
+    });
+    btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.onOpenEventInventory?.();
+    });
+    panel.appendChild(btn);
+    this.eventInvBtn = btn;
+  }
+
   private syncSocketLabel(): void {
+    const vi = currentLanguage() === 'vi';
+    const isClassic = realmFeatures().isClassic;
+    this.model.set_option_label = isClassic ? '' : (vi ? 'Dòng bộ thần' : 'Set Option');
     const show = realmFeatures().sockets;
     const hover = this.doc?.$('#socket_option_label');
     if (hover) hover.style.display = show ? '' : 'none';
@@ -583,7 +742,9 @@ export class InventoryWindow extends ItemWindow<InventoryModel> {
         label.style.display = show ? '' : 'none';
       }
     }
-    if (!show) {
+    if (show) {
+      this.model.socket_option_label = vi ? 'Dòng Socket' : 'Socket Option';
+    } else {
       this.model.socket_option_label = '';
       this.model.socket_option_active = false;
     }
@@ -615,7 +776,10 @@ export class InventoryWindow extends ItemWindow<InventoryModel> {
   override updateModel(): void {
     this.model.gold_text = formatGold(this.inventory.money);
     this.model.gold_tier = goldTier(this.inventory.money);
-    this.model.slot_states = Array.from({ length: 12 }, (_, slot) => (this.items.has(slot) ? '' : ''));
+    this.model.slot_states = Array.from({ length: 12 }, (_, slot) => {
+      const item = this.items.get(slot);
+      return item ? itemSlotState(item) : '';
+    });
     this.syncSocketLabel();
   }
 }
@@ -1018,6 +1182,13 @@ export class TradeWindow extends ItemWindow<TradeModel> {
       const { canvas } = entry;
       Object.assign(canvas.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
       canvas.title = itemName(item.group, item.number);
+      const stateClass = itemSlotState(item);
+      const explicitClass = ['durability-50', 'durability-30', 'durability-20', 'broken', 'unequipable']
+        .find((cls) => canvas.classList.contains(cls)) ?? '';
+      const activeClass = stateClass || explicitClass;
+      canvas.style.filter = itemTintFilter(item, activeClass);
+      if (stateClass) canvas.classList.add(stateClass);
+      else if (!explicitClass) canvas.classList.remove('durability-50', 'durability-30', 'durability-20', 'broken', 'unequipable');
       const signature = `${item.group}:${item.number}:${item.level}:${item.excellent}:${item.ancientSet}:${box.w}x${box.h}:${scale}`;
       if (entry.signature !== signature) {
         entry.signature = signature;
@@ -1053,6 +1224,20 @@ export class ItemWindows {
   message: (text: string) => void = () => undefined;
   /** HNMO's extra tooltip lines of an item at a storage's slot (the account safety's lock). */
   extraTooltipLines: (storage: number, slot: number) => TooltipLine[] = () => [];
+  /** Called when Alt+Clicking an item to open the live Drop Guide; returns true if handled. */
+  onInspectDrops: ((item: Item) => boolean) | null = null;
+  /** Returns true when the host has enabled the live Drop Guide. */
+  dropGuideEnabled: () => boolean = () => false;
+  /** Returns true when the host has enabled Event Inventory or stored items remain. */
+  eventInventoryAvailable: () => boolean = () => false;
+  /** Opens/toggles the Event Inventory panel from the bag button. */
+  onOpenEventInventory: (() => void) | null = null;
+  /** Refreshes the bag's Event Inventory button visibility/label. */
+  refreshEventInventoryButton(): void {
+    this.bag.refreshEventInventoryButton();
+  }
+  /** Returns true when a bag right-click must be ignored (e.g. own personal shop open). */
+  shouldBlockBagRightClick: (() => boolean) | null = null;
   /** The vault window was shown or hidden (HNMO's vault pages follow it). */
   onVaultShown: (shown: boolean) => void = () => undefined;
   /** The bag opened or closed. */
@@ -1061,6 +1246,7 @@ export class ItemWindows {
   onWillOpen: (kind: 'bag' | 'extension' | 'secondary') => void = () => undefined;
   private lastBagOpen = false;
   private _closeGeneration = 0;
+  private readonly characterSnapshot: () => TooltipCharacter | null;
   /** Monotonic count of closeAll calls, so pending async opens can abort if closed mid-flight. */
   get closeGeneration(): number { return this._closeGeneration; }
   /** Notifies the dock coordinator before opening a secondary panel (mix / myShop / purchaseShop). */
@@ -1078,12 +1264,15 @@ export class ItemWindows {
     this.parent = parent;
     this.picked = new PickedItem(parent);
     this.tooltip = new ItemTooltipView(parent, character);
+    this.characterSnapshot = character;
     // Get the windows ready in the background, so they open at once.
     prepareDocument('my_inventory').then(() => prepareDocument('inventory_extension')).then(() => prepareDocument('storage')).then(() => prepareDocument('trade')).catch((error) => console.warn('Interface', error));
     this.bag = new InventoryWindow({
       inventory, picked: this.picked, onClose: () => this.closeAll(),
       onExpand: () => { void this.toggleExtension(); },
       onSelfRepair: () => { if (!this.shop.isOpen) this.selfRepairMode = !this.selfRepairMode; },
+      isEventInventoryAvailable: () => this.eventInventoryAvailable(),
+      onOpenEventInventory: () => this.onOpenEventInventory?.(),
     });
     this.extension = new InventoryExtensionWindow({ inventory, picked: this.picked, extensions, onClose: () => { this.extension.close(); this.placeAll(); } });
     this.vault = new VaultWindow({ inventory, picked: this.picked, onClose: () => this.closeAll(), onMoney: (toVault) => this.askMoney(toVault) });
@@ -1100,9 +1289,11 @@ export class ItemWindows {
     for (const bagWindow of [this.bag, this.extension]) {
       // While trading, a right click on a bag item puts it into the trade (CTrade::ProcessMyInvenItemAutoMove).
       bagWindow.interceptRightClick = (slot, item) => {
-        if (!this.trade.isOpen) return false;
-        this.tradeHandlers.bagRightClick(slot, item);
-        return true;
+        if (this.trade.isOpen) {
+          this.tradeHandlers.bagRightClick(slot, item);
+          return true;
+        }
+        return this.shouldBlockBagRightClick?.() ?? false;
       };
       // In repair mode (shop or bag self-repair), a click on an item repairs it.
       bagWindow.onItemClick = (slot) => {
@@ -1157,11 +1348,21 @@ export class ItemWindows {
 
   private hook(itemWindow: ItemWindow<ItemWindowModel>): void {
     itemWindow.onPickedChanged = () => { this.tooltip.hide(); this.refresh(); };
+    itemWindow.onAltClick = (_slot, item) => Boolean(this.onInspectDrops?.(item));
     // The hovered item's tooltip, unless an item is on the cursor (CInventoryCtrl only shows it then).
     itemWindow.onHover = (item) => {
       const box = item && !this.picked.source && itemWindow.hoverSlot !== null ? itemWindow.screenBoxOf(itemWindow.hoverSlot) : null;
-      if (item && box) void this.tooltip.show(item, box, this.extraTooltipLines(itemWindow.storageKind, itemWindow.hoverSlot ?? -1));
-      else this.tooltip.hide();
+      if (item && box) {
+        const hoverSlot = itemWindow.hoverSlot ?? -1;
+        const locale = currentLanguage().toLowerCase().startsWith('vi') ? 'vi' : 'en';
+        const compareLines = buildItemComparisonTooltipLines(
+          item, itemWindow.storageKind, hoverSlot, this.inventory, this.characterSnapshot(), locale,
+        );
+        const dropHint: TooltipLine[] = this.dropGuideEnabled() ? [dropHintTooltipLine(locale)] : [];
+        void this.tooltip.show(item, box, [...this.extraTooltipLines(itemWindow.storageKind, hoverSlot), ...compareLines, ...dropHint]);
+      } else {
+        this.tooltip.hide();
+      }
     };
   }
 

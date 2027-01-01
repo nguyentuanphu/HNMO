@@ -4,6 +4,8 @@
 
 #include "stdafx.h"
 #include "UI/NPCs/NPCDialogue.h"
+#include "Diagnostics/CrashTelemetryHandoff.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "I18N/All.h"
 
 #include "Core/Platform/CrtDbg.h"
@@ -184,6 +186,9 @@ bool CNPCDialogue::UpdateKeyEvent()
 
 bool CNPCDialogue::Update()
 {
+    Diagnostics::GlobalIncidentWatchdog().PollTimeouts(
+        Diagnostics::MonotonicNowMs(),
+        GameLogic::SeasonNine::SeasonKeyForRealm(GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm()));
     SyncRmlModel();
     return true;
 }
@@ -216,6 +221,7 @@ bool CNPCDialogue::ProcessClosing()
     m_dwCurDlgIndex = 0;
     m_dwContributePoint = 0;
     m_bQuestListMode = false;
+    Diagnostics::GlobalIncidentWatchdog().CompleteNpcDialogWait();
     SocketClient->ToGameServer()->SendCloseNpcRequest();
     ::PlayBuffer(SOUND_CLICK01);
     return true;
@@ -227,6 +233,7 @@ void CNPCDialogue::SetContents(DWORD dwDlgIndex)
     SetCurNPCWords();
     SetCurSelTexts();
     m_bCanClick = true;
+    Diagnostics::GlobalIncidentWatchdog().CompleteNpcDialogWait();
     m_nSelSelText = 0;
 }
 
@@ -684,6 +691,7 @@ void CNPCDialogue::RmlClickSelectAnswer(int nIndex)
     // populated it, so that function needed no changes at all for this port.
     m_nSelSelText = nIndex + 1;
     m_bCanClick = false;
+    Diagnostics::GlobalIncidentWatchdog().BeginNpcDialogWait(Diagnostics::MonotonicNowMs());
     ProcessSelTextResult();
     ::PlayBuffer(SOUND_CLICK01);
 }

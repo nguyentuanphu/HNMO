@@ -218,9 +218,21 @@ public partial class ServerControl : ComponentBase, IDisposable
         ?? this.Services.GetService<IHostSettingsService>()?.IsHubAccountLinked()
         ?? false;
 
+    private bool IsSeveralSeasonsAllowed()
+    {
+        var isLinked = this.IsHubLinked();
+        var settingsService = this.Services.GetService<IHostSettingsService>();
+        var saveDir = settingsService is not null
+            ? System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(settingsService.SettingsFilePath))
+            : null;
+        return !string.IsNullOrWhiteSpace(saveDir)
+            ? HNMO.Integrity.SavedHostRules.IsSeveralSeasonsAllowed(saveDir, isLinked)
+            : isLinked;
+    }
+
     private bool IsRealmStartDisabledByHubLimit(RealmStatusDto realm)
     {
-        if (this.IsHubLinked())
+        if (this.IsSeveralSeasonsAllowed())
         {
             return false;
         }
@@ -256,17 +268,20 @@ public partial class ServerControl : ComponentBase, IDisposable
     private static string FormatDownReason(string downReason) =>
         string.Equals(downReason, SeasonAdmissionRules.HubLinkRequiredDownReason, StringComparison.OrdinalIgnoreCase)
             ? Resources.SeasonsHubLimitToggleHint
-            : string.Equals(downReason, SeasonAdmissionRules.GrandfatherProbeFailedDownReason, StringComparison.OrdinalIgnoreCase)
-                ? Resources.SeasonsGrandfatherProbeFailedHint
-                : string.Equals(downReason, "arena-requires-running-realms", StringComparison.OrdinalIgnoreCase)
-                    ? L(
-                        "Arena cannot start until one other season is running: Season 6.3, Season 9 or Classic.",
-                        "Đấu trường (Arena) chưa thể khởi động cho đến khi có một season khác đang chạy: Season 6.3, Season 9 hoặc Classic.")
-                    : string.Equals(downReason, "missing-data", StringComparison.OrdinalIgnoreCase)
+            : string.Equals(downReason, SeasonAdmissionRules.SeveralSeasonsDisabledDownReason, StringComparison.OrdinalIgnoreCase)
+              || string.Equals(downReason, SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey, StringComparison.OrdinalIgnoreCase)
+                ? L(SeasonAdmissionRules.SeveralSeasonsDisabledMessageEn, SeasonAdmissionRules.SeveralSeasonsDisabledMessageVi)
+                : string.Equals(downReason, SeasonAdmissionRules.GrandfatherProbeFailedDownReason, StringComparison.OrdinalIgnoreCase)
+                    ? Resources.SeasonsGrandfatherProbeFailedHint
+                    : string.Equals(downReason, "arena-requires-running-realms", StringComparison.OrdinalIgnoreCase)
                         ? L(
-                            "The Season 9 data pack (Data/packs/s9) is missing from this build.",
-                            "Thiếu gói dữ liệu Season 9 (Data/packs/s9) trong bản cài đặt này.")
-                        : SanitizeDisplayText(downReason);
+                            "Arena cannot start until one other season is running: Season 6.3, Season 9 or Classic.",
+                            "Đấu trường (Arena) chưa thể khởi động cho đến khi có một season khác đang chạy: Season 6.3, Season 9 hoặc Classic.")
+                        : string.Equals(downReason, "missing-data", StringComparison.OrdinalIgnoreCase)
+                            ? L(
+                                "The Season 9 data pack (Data/packs/s9) is missing from this build.",
+                                "Thiếu gói dữ liệu Season 9 (Data/packs/s9) trong bản cài đặt này.")
+                            : SanitizeDisplayText(downReason);
 
     private static string LauncherRequestFailedText() =>
         L(

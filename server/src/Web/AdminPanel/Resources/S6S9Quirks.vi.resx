@@ -27,9 +27,6 @@
   <data name="LegacyReflectStunlock_Label" xml:space="preserve">
     <value>Khựng đòn Phản damage (Reflect) Cổ điển</value>
   </data>
-  <data name="LegacyDwTeleportNoCooldown_Label" xml:space="preserve">
-    <value>Tắt hồi chiêu Biến hình (Teleport) DW trong PvP/CTC</value>
-  </data>
   <data name="LegacyRfAndSummonerPvpRules_Label" xml:space="preserve">
     <value>Tầm đánh RF &amp; Thời gian Ngủ Summoner Cổ điển</value>
   </data>

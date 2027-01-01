@@ -15,13 +15,21 @@
 #include "Camera/CameraProjection.h"
 #include "Camera/CameraState.h"
 #include "UI/Combat/MonsterHealthBar.h"
+#include "UI/HUD/PingDisplay.h"
 #include "UI/HUD/HudStatus.h"
+#include "Network/Server/WSclient.h"
+#include <chrono>
 #include "World/GameMaps/GMBattleCastle.h"
 #include "World/GameMaps/GMHellas.h"
 #include "World/GameMaps/GM_Kanturu_3rd.h"
 #include "Render/Text/CUIRenderText.h"
 #include "GameLogic/DevQa/DevQaBotStudio.h"
+#include "Data/GameConfig/GameConfig.h"
 #include "UI/Core/WindowSystem.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "Render/Look/CustomVisualsClient.h"
+#include "UI/Hnmo/HnmoInspectWindow.h"
 #include "UI/QoL/EquipmentInspectWindow.h"
 #include "UI/QoL/EventsTimetableWindow.h"
 #include "Core/Text/Utf8.h"
@@ -147,6 +155,35 @@ bool mu::ui::window::CNameWindow::UpdateKeyEvent()
         m_bShowMonsterHealthBar = !m_bShowMonsterHealthBar;
     }
 
+    if (UI::QoL::GlobalEquipmentInspectWindow().IsOpen() && mu::ui::window::IsPress('P') == true)
+    {
+        auto& inspectWin = UI::QoL::GlobalEquipmentInspectWindow();
+        const auto& s9State = GameLogic::SeasonNine::SeasonNineClientState::Instance();
+        std::string_view realm = "s6.3";
+        switch (GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm())
+        {
+        case GameLogic::SeasonNine::RealmKey::Classic:
+            realm = "classic";
+            break;
+        case GameLogic::SeasonNine::RealmKey::SeasonNine:
+            realm = "s9";
+            break;
+        case GameLogic::SeasonNine::RealmKey::Arena:
+            realm = "arena";
+            break;
+        case GameLogic::SeasonNine::RealmKey::SeasonSix:
+        default:
+            realm = s9State.IsClassicRealm()
+                ? "classic"
+                : (s9State.IsSeasonNineRealm() ? "s9" : "s6.3");
+            break;
+        }
+        const std::string heroName = (Hero != nullptr) ? Core::Text::ToUtf8(Hero->ID) : std::string{};
+        inspectWin.RequestSetPrivacy(realm, heroName, !inspectWin.HideMyEquipment(), false);
+        PlayBuffer(SOUND_CLICK01);
+        return false;
+    }
+
     return true;
 }
 
@@ -217,6 +254,8 @@ void mu::ui::window::CNameWindow::PrepareFrame()
 {
     m_statusTexts.Sync(IsVisible(), g_Camera.TopViewEnable == false);
     m_matchStatus.Sync(IsVisible());
+    mu::ui::hnmo::CHnmoInspectWindow::Instance().Sync();
+    Render::Look::GlobalCustomVisualsClient().ApplyPendingFetchResult();
 
     // Recorded before the windows render, with this frame's camera and selection; the document
     // sits under every window, as the original's depth-1.0 window did.
@@ -265,10 +304,51 @@ void mu::ui::window::CNameWindow::RenderLabels()
     UI::Chat::RenderBooleans();
     RenderMonsterHealthBars();
     DrawPersonalShopTitleImp();
+    const std::string_view activeLocale = GameConfig::GetInstance().IsVietnamese() ? "vi" : "en";
+    if (GameConfig::GetInstance().GetShowPing())
+    {
+        auto& pingTracker = UI::Hud::GlobalPingDisplayTracker();
+        if (SocketClient != nullptr)
+        {
+            const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count();
+            pingTracker.CheckEchoTimeout(nowMs);
+            if (pingTracker.ShouldSendEcho(nowMs))
+            {
+                std::uint8_t echoPkt[UI::Hud::kPingEchoPacketSize]{};
+                if (UI::Hud::PingDisplayTracker::BuildPingEchoPacket(nowMs, echoPkt))
+                {
+                    SocketClient->Send(echoPkt, static_cast<int32_t>(sizeof(echoPkt)));
+                }
+            }
+        }
+        else
+        {
+            pingTracker.Reset();
+        }
+        const auto pingSnap = pingTracker.GetSnapshot();
+        const std::string pingText = GameConfig::GetInstance().IsVietnamese() ? pingSnap.textVi : pingSnap.textEn;
+        if (pingSnap.connected && pingSnap.medianRttMs.has_value())
+        {
+            if (pingSnap.tier == UI::Hud::NetworkQualityTier::Good)
+                g_pRenderText->SetTextColor(120, 255, 160, 255);
+            else if (pingSnap.tier == UI::Hud::NetworkQualityTier::Fair)
+                g_pRenderText->SetTextColor(255, 220, 120, 255);
+            else
+                g_pRenderText->SetTextColor(255, 120, 120, 255);
+        }
+        else
+        {
+            g_pRenderText->SetTextColor(210, 220, 235, 255);
+        }
+        g_pRenderText->SetBgColor(12, 18, 28, 190);
+        const std::wstring wPing = Core::Text::FromUtf8(pingText);
+        g_pRenderText->RenderText(634, 4, wPing.c_str(), 0, 0, RT3_WRITE_RIGHT_TO_LEFT);
+    }
     if (GameLogic::DevQa::GlobalDevQaBotDriver().ShouldRenderOverlay())
     {
         const auto vm = GameLogic::DevQa::GlobalDevQaBotDriver().BuildOverlayViewModel(
-            "en", static_cast<std::int64_t>(std::time(nullptr)));
+            activeLocale, static_cast<std::int64_t>(std::time(nullptr)));
         if (vm.visible)
         {
             char line[256]{};
@@ -287,32 +367,6 @@ void mu::ui::window::CNameWindow::RenderLabels()
     }
 
     {
-        const auto& inspectWin = UI::QoL::GlobalEquipmentInspectWindow();
-        if (inspectWin.IsOpen())
-        {
-            const auto vm = inspectWin.BuildViewModel("en", static_cast<int>(WindowWidth), static_cast<int>(WindowHeight));
-            char headerBuf[160]{};
-            if (vm.hiddenByTarget)
-            {
-                std::snprintf(headerBuf, sizeof(headerBuf), "%s — %s", vm.titleText.c_str(), vm.statusMessage.c_str());
-            }
-            else if (vm.character.has_value())
-            {
-                std::snprintf(headerBuf, sizeof(headerBuf), "%s: %s (Lv.%d R.%d) [%zu slots]",
-                              vm.titleText.c_str(), vm.character->characterName.c_str(),
-                              vm.character->level, vm.character->resetCount, vm.slots.size());
-            }
-            if (headerBuf[0] != '\0')
-            {
-                g_pRenderText->SetFont(g_hFontBold);
-                g_pRenderText->SetTextColor(255, 230, 170, 255);
-                g_pRenderText->SetBgColor(16, 20, 30, 220);
-                const std::wstring wHeader = Core::Text::FromUtf8(headerBuf);
-                g_pRenderText->RenderText(320, 44, wHeader.c_str(), 0, 0, RT3_WRITE_CENTER);
-                g_pRenderText->SetFont(g_hFont);
-            }
-        }
-
         auto& eventsWin = UI::QoL::GlobalEventsTimetableWindow();
         if (eventsWin.IsFeatureEnabled())
         {
@@ -327,7 +381,7 @@ void mu::ui::window::CNameWindow::RenderLabels()
 #endif
             eventsWin.PollDueReminders(
                 serverNow,
-                "en",
+                activeLocale,
                 audioMuted,
                 minimized,
                 [](std::string_view, int) { PlayBuffer(SOUND_CLICK01); },
@@ -335,20 +389,6 @@ void mu::ui::window::CNameWindow::RenderLabels()
                     return UI::QoL::EventsTimetableWindow::TryShowWindowsTrayNotification(
                         g_hWnd, title, body);
                 });
-
-            if (eventsWin.IsOpen())
-            {
-                const auto vm = eventsWin.BuildViewModel("en", clientNow, static_cast<int>(WindowWidth));
-                char evBuf[160]{};
-                std::snprintf(evBuf, sizeof(evBuf), "%s | Events: %zu | Rev: %lld",
-                              vm.titleText.c_str(), vm.rows.size(), static_cast<long long>(vm.scheduleRevision));
-                g_pRenderText->SetFont(g_hFontBold);
-                g_pRenderText->SetTextColor(180, 235, 255, 255);
-                g_pRenderText->SetBgColor(16, 20, 30, 220);
-                const std::wstring wEv = Core::Text::FromUtf8(evBuf);
-                g_pRenderText->RenderText(320, 62, wEv.c_str(), 0, 0, RT3_WRITE_CENTER);
-                g_pRenderText->SetFont(g_hFont);
-            }
         }
     }
     DisableAlphaBlend();

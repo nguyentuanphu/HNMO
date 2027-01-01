@@ -365,6 +365,25 @@ public static class DevQaLeaseVerifier
     {
         ArgumentNullException.ThrowIfNull(context);
 
+        try
+        {
+            return VerifyCore(envelopeUtf8, context);
+        }
+        catch (InvalidOperationException)
+        {
+            // A field has another type than expected (e.g. a text instead of a number), or a text which isn't valid Unicode.
+            return DevQaLeaseValidationResult.Fail(
+                DevQaLeaseStatus.Malformed,
+                "DQB_LEASE_FIELD_INVALID",
+                "Dev/QA lease has a field with an invalid value.",
+                "Giấy phép Dev/QA có trường không hợp lệ.");
+        }
+    }
+
+    private static DevQaLeaseValidationResult VerifyCore(
+        ReadOnlySpan<byte> envelopeUtf8,
+        DevQaLeaseVerificationContext context)
+    {
         if (!context.FeatureSwitchEnabled)
         {
             return DevQaLeaseValidationResult.Fail(

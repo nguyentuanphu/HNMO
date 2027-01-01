@@ -89,7 +89,7 @@ std::string CommunityAnswer(const nlohmann::json& state)
                         {coins(Part(state, "discord"))});
         if (result == "NotLinked")
             return Tx("Your account isn't linked to Discord yet: get a link code and type /link CODE in our Discord server.",
-                      "Tài khoản của bạn chưa liên kết Discord: hãy lấy mã liên kết và gõ /link MÃ trong máy chủ Discord của chúng tôi.");
+                      "Tài khoản của bạn chưa liên kết Discord: hãy lấy mã liên kết và gõ /link MÃ trong server Discord của chúng tôi.");
         if (result == "DiscordUserUsed")
             return Tx("This Discord user already got the coins for another account.",
                       "Người dùng Discord này đã nhận xu cho một tài khoản khác.");
@@ -344,7 +344,7 @@ bool CHnmoCommunityWindow::HandleLinkCode(const std::uint8_t* data, std::size_t 
     {
         m_LinkCode = code;
         m_Note = hnmo::Fill(Tx("In our Discord server, type /link %s (valid for %s minutes).",
-                               "Trong máy chủ Discord của chúng tôi, gõ /link %s (có hiệu lực %s phút)."),
+                               "Trong server Discord của chúng tôi, gõ /link %s (có hiệu lực %s phút)."),
                             {code, std::to_string(data[15])});
     }
     else if (data[4] == 2)
@@ -379,7 +379,7 @@ void CHnmoCommunityWindow::Fill()
                   : linked ? Tx("Discord linked: take %s.", "Đã liên kết Discord: hãy nhận %s.")
                   : canLink
                       ? Tx("Join our Discord and link your account: %s once. Get a link code, then type /link CODE in the Discord server.",
-                           "Tham gia Discord và liên kết tài khoản: nhận %s một lần. Lấy mã liên kết rồi gõ /link MÃ trong máy chủ Discord.")
+                           "Tham gia Discord và liên kết tài khoản: nhận %s một lần. Lấy mã liên kết rồi gõ /link MÃ trong server Discord.")
                       : Tx("Join our Discord and link your account: %s once (the Discord bot isn't set up yet).",
                            "Tham gia Discord và liên kết tài khoản: nhận %s một lần (bot Discord chưa được cài đặt)."),
                   {discordCoins})));

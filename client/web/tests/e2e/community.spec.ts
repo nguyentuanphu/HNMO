@@ -9,7 +9,7 @@
 import { connect } from 'node:net';
 import { readFile } from 'node:fs/promises';
 import { test, expect, type Page } from '@playwright/test';
-import { enterWorld, expectNoPageErrors } from './helpers.js';
+import { enterWorld, expectNoPageErrors, toggleLanguageThroughMenu } from './helpers.js';
 
 interface Sent { name: string; fields: Record<string, unknown> }
 type Win = Window & {
@@ -158,11 +158,10 @@ test('in the game: the community window with K, the Discord and Zalo coins, an e
   await page.screenshot({ path: 'test-results/community-window.png' });
 
   // Vietnamese.
-  if (await page.locator('#hudToolsToggle').isVisible()) await page.locator('#hudToolsToggle').click();
-  await page.locator('.language-picker button[data-lang="vi"]:visible').first().click();
+  await toggleLanguageThroughMenu(page);
   await expect(panel).toContainText('Tiệc mùa hè');
   await expect(panel.locator('.cm-discord-text')).toHaveText('Đã liên kết Discord: bạn đã nhận 50 Goblin Points.');
-  await page.locator('.language-picker button[data-lang="en"]:visible').first().click();
+  await toggleLanguageThroughMenu(page);
 
   // Print Screen: a JPG named like the desktop's, and the chat line.
   await page.mouse.move(640, 300);

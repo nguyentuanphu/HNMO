@@ -24,6 +24,22 @@ public interface IConfigurationChangeMediator
         where TConfig : class;
 
     /// <summary>
+    /// Registers for changes of a configuration object, optionally receiving the updated configuration instance.
+    /// </summary>
+    /// <typeparam name="TConfig">The type of the configuration.</typeparam>
+    /// <typeparam name="T">The type of the game logic object which might be modified by the changes.</typeparam>
+    /// <param name="config">The configuration object in which the caller is interested in.</param>
+    /// <param name="obj">The game logic object which will be provided in the <paramref name="onChange"/> and <paramref name="onDelete"/> callbacks.</param>
+    /// <param name="onChange">The on-change callback.</param>
+    /// <param name="onDelete">The on-delete callback.</param>
+    /// <param name="passUpdatedConfiguration">Whether <paramref name="onChange"/> receives the updated configuration instance instead of the originally registered instance.</param>
+    /// <returns>An <see cref="IDisposable"/> which is used to dispose the registration.</returns>
+    IDisposable RegisterObject<TConfig, T>(TConfig config, T obj, Func<Action, TConfig, T, ValueTask>? onChange, Func<TConfig, T, ValueTask>? onDelete, bool passUpdatedConfiguration)
+        where T : class
+        where TConfig : class
+        => this.RegisterObject(config, obj, onChange, onDelete);
+
+    /// <summary>
     /// Registers for created configuration objects of a specific type.
     /// </summary>
     /// <typeparam name="TConfig">The type of the configuration.</typeparam>

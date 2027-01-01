@@ -21,11 +21,6 @@
       "kind": "desktop",
       "desktopRml": "mu_helper_bar.rml"
     },
-    "autoPlayExtrasPanel.ts": {
-      "kind": "planned",
-      "group": 1,
-      "targetRml": "mu_helper_detail.rml"
-    },
     "autoPlayHnmoTabs.ts": {
       "kind": "planned",
       "group": 1,
@@ -46,6 +41,14 @@
     "buffStrip.ts": {
       "kind": "desktop",
       "desktopRml": "buff_strip.rml"
+    },
+    "buildPlannerOverlay.ts": {
+      "kind": "helper",
+      "note": "Offline-safe modal overlay mounting the Build Planner on phone and login screens."
+    },
+    "buildPlannerPanel.ts": {
+      "kind": "helper",
+      "note": "Interactive EN/VI UI controller for offlineBuildPlanner across all 4 seasons."
     },
     "bugReportDiagnostics.ts": {
       "kind": "helper",
@@ -148,6 +151,10 @@
       "kind": "helper",
       "note": "Overhead title, guild crest glow, and <5KB shader-tint reskin validator."
     },
+    "dropGuideWindow.ts": {
+      "kind": "web-only",
+      "reason": "In-game Drop Guide panel backed by live /api/website/item-guide and season gameArt frames."
+    },
     "duelAndGens.ts": {
       "kind": "helper",
       "note": "Shared duel/gens helper"
@@ -163,6 +170,10 @@
     "equipmentInspectModal.ts": {
       "kind": "helper",
       "note": "Read-only 12-slot Equipment Inspect modal model and HideMyEquipment toggle."
+    },
+    "equipmentInspectWindow.ts": {
+      "kind": "helper",
+      "note": "In-game read-only Equipment Inspect modal using HnmoModalPanel and liveItemArt."
     },
     "escapeHtml.ts": {
       "kind": "helper",
@@ -258,6 +269,10 @@
       "kind": "helper",
       "note": "HD character, wing, and skill visuals tier profile and fallback helper."
     },
+    "hostMediaLoader.ts": {
+      "kind": "helper",
+      "note": "Fail-closed loader for Hub-hosted brand studio pictures and name (HNMO-BRAND-PACK-V1)."
+    },
     "hnmoPanel.ts": {
       "kind": "helper",
       "note": "Shared HNMO panel shell"
@@ -277,6 +292,10 @@
     "itemGridBoundsGuard.ts": {
       "kind": "helper",
       "note": "Inventory and vault grid bounds validation guard."
+    },
+    "itemCompareTooltip.ts": {
+      "kind": "helper",
+      "note": "Deterministic gear comparison and equip-block reason lines for ItemTooltipView."
     },
     "itemIcons.ts": {
       "kind": "helper",
@@ -301,11 +320,6 @@
     "itemWindows.ts": {
       "kind": "helper",
       "note": "Shared inventory/vault item grid helper"
-    },
-    "jewelBankWidget.ts": {
-      "kind": "planned",
-      "group": 4,
-      "targetRml": "jewel_bank_window.rml"
     },
     "jewelBankWindow.ts": {
       "kind": "planned",
@@ -399,6 +413,10 @@
       "kind": "helper",
       "note": "Lightweight per-map weather and festival lighting/particle model."
     },
+    "mapWeatherRenderer.ts": {
+      "kind": "helper",
+      "note": "Draws the per-map weather (leaves, snow, rain) in the 3D scene with the game's own textures."
+    },
     "marketWidget.ts": {
       "kind": "planned",
       "group": 4,
@@ -451,6 +469,10 @@
       "kind": "helper",
       "note": "Mobile touch HUD (virtual joystick, skill wheel) and 15fps Power Saver helper."
     },
+    "powerSaverOverlay.ts": {
+      "kind": "helper",
+      "note": "Thin controller and pure helpers wiring the 15fps phone AutoPlay Power Saver dimmed overlay."
+    },
     "mountChainWindow.ts": {
       "kind": "planned",
       "group": 6,
@@ -493,6 +515,22 @@
     "newsWindow.ts": {
       "kind": "desktop",
       "desktopRml": "news_window.rml"
+    },
+    "eventInventory.ts": {
+      "kind": "desktop",
+      "desktopRml": "event_inventory.rml"
+    },
+    "eventInventoryProtocol.ts": {
+      "kind": "helper",
+      "note": "32-slot Event Inventory packet encoder/decoder (F5 80/81)."
+    },
+    "npcBuyBack.ts": {
+      "kind": "desktop",
+      "desktopRml": "npc_buyback_window.rml"
+    },
+    "npcBuyBackProtocol.ts": {
+      "kind": "helper",
+      "note": "NPC Buy-Back packet encoder/decoder (F5 7B/7C)."
     },
     "npcWindows.ts": {
       "kind": "desktop",
@@ -724,6 +762,14 @@
     "windowFold.ts": {
       "kind": "helper",
       "note": "Puts the open windows of the touch HUD away and brings them back"
+    },
+    "partyVoicePanel.ts": {
+      "kind": "helper",
+      "note": "Opt-in per-session WebRTC party voice controls (IP notice, HTTPS check, Backquote PTT, mute, deafen, 0-100% volume)"
+    },
+    "windowLook.ts": {
+      "kind": "helper",
+      "note": "Approved forged-metal SVG window look and per-season palettes for web UI windows"
     },
     "worldBossWindow.ts": {
       "kind": "planned",

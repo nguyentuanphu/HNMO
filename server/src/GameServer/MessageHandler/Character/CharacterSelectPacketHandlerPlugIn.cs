@@ -4,9 +4,12 @@
 
 namespace HNMO.GameServer.MessageHandler.Character;
 
+using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Character;
+using HNMO.Interfaces;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.PlugIns;
 
@@ -19,6 +22,7 @@ using HNMO.PlugIns;
 [BelongsToGroup(CharacterGroupHandlerPlugIn.GroupKey)]
 internal class CharacterSelectPacketHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private const double SelectCharacterTimeoutThresholdMs = 2000.0;
     private readonly SelectCharacterAction _characterSelectAction = new();
 
     /// <inheritdoc/>
@@ -31,6 +35,27 @@ internal class CharacterSelectPacketHandlerPlugIn : ISubPacketHandlerPlugIn
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
         SelectCharacter message = packet;
-        await this._characterSelectAction.SelectCharacterAsync(player, message.Name).ConfigureAwait(false);
+        var started = Stopwatch.GetTimestamp();
+        try
+        {
+            await this._characterSelectAction.SelectCharacterAsync(player, message.Name).ConfigureAwait(false);
+        }
+        catch (TimeoutException ex)
+        {
+            ServerIncidentTelemetry.Default.ReportNetworkProtocol(
+                "F3_03_SELECT_CHARACTER_TIMEOUT",
+                $"SelectCharacter (f3 03) timed out: {ex.Message}",
+                new Dictionary<string, string> { ["elapsedMs"] = Stopwatch.GetElapsedTime(started).TotalMilliseconds.ToString("F0", CultureInfo.InvariantCulture) });
+            throw;
+        }
+
+        var elapsed = Stopwatch.GetElapsedTime(started);
+        if (elapsed.TotalMilliseconds > SelectCharacterTimeoutThresholdMs)
+        {
+            ServerIncidentTelemetry.Default.ReportNetworkProtocol(
+                "F3_03_SELECT_CHARACTER_TIMEOUT",
+                $"SelectCharacter (f3 03) exceeded {SelectCharacterTimeoutThresholdMs} ms threshold.",
+                new Dictionary<string, string> { ["elapsedMs"] = elapsed.TotalMilliseconds.ToString("F0", CultureInfo.InvariantCulture) });
+        }
     }
 }

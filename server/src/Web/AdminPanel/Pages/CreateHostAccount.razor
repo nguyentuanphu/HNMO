@@ -4,7 +4,7 @@
 @using HNMO.Web.AdminPanel.Auth
 @using HNMO.Web.AdminPanel.Components.Layout
 
-<AdminPageTitle>@(IsVi ? "Tạo tài khoản chủ máy" : "Create the host account")</AdminPageTitle>
+<AdminPageTitle>@(IsVi ? "Tạo tài khoản chủ server" : "Create the host account")</AdminPageTitle>
 <PageHelp Text="@(IsVi ? "Tạo tài khoản quản trị viên đầu tiên trên máy bằng Google hoặc tên đăng nhập và mật khẩu cục bộ khi không có mạng. Các thiết lập server khác sẽ được hỏi trong trình hướng dẫn sau bước này." : "Create the first administrator account on the host computer with Google, or with a local username and password when offline. All other server details are configured in the setup wizard afterward.")" />
 
 @if (!this._redirecting)
@@ -13,7 +13,7 @@
     <div class="card-body p-4">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
             <div class="d-flex align-items-center gap-2">
-                <h2 class="h4 card-title mb-0" data-copy="haTitle">@(IsVi ? "Tạo tài khoản chủ máy" : "Create the host account")</h2>
+                <h2 class="h4 card-title mb-0" data-copy="haTitle">@(IsVi ? "Tạo tài khoản chủ server" : "Create the host account")</h2>
                 <InfoTip WhatItChangesEn="Creates the initial host administrator account (Google or local credentials) on the host machine."
                          WhatItChangesVi="Tạo tài khoản quản trị viên đầu tiên (Google hoặc cục bộ) trực tiếp trên server."
                          ImpactEn="Grants initial Administrator access immediately; blocked from remote browsers for safety."
@@ -27,7 +27,7 @@
         {
             <div class="alert alert-warning mb-0" id="haRemoteRefused" role="alert">
                 @(IsVi
-                    ? $"Tạo tài khoản chủ máy chỉ thực hiện được trên chính máy. Hãy mở {this._localCreateUrl} trên chính máy."
+                    ? $"Tạo tài khoản chủ server chỉ thực hiện được trên chính máy. Hãy mở {this._localCreateUrl} trên chính máy."
                     : $"Creating the host account only works on the host computer. Open {this._localCreateUrl} on the host computer.")
             </div>
         }
@@ -77,6 +77,12 @@
                 </div>
             </div>
 
+            <div id="haCookieBlockedNotice" class="alert alert-warning small mb-3 d-none" role="status" data-copy="haCookieBlocked">
+                @(IsVi
+                    ? "Trình duyệt đang chặn cookie đăng nhập nên không thể đăng nhập bằng Google. Hãy dùng tên đăng nhập và mật khẩu cục bộ bên dưới."
+                    : "Your browser is blocking sign-in cookies, so Google sign-in cannot finish here. Use the local username and password form below.")
+            </div>
+
             <div id="haGoogleSection" class="mt-2">
                 <div id="haDisclaimerBox" class="alert alert-info small mb-3">
                     <HostAgreementTextView Text="@this._agreement" />
@@ -104,7 +110,7 @@
                         <button type="submit"
                                 id="haGoogleBtn"
                                 class="btn btn-primary btn-lg w-100"
-                                title="@(IsVi ? "Tạo tài khoản chủ máy đầu tiên bằng Google qua HNMO Hub" : "Create the first host account using Google via HNMO Hub")"
+                                title="@(IsVi ? "Tạo tài khoản chủ server đầu tiên bằng Google qua HNMO Hub" : "Create the first host account using Google via HNMO Hub")"
                                 disabled
                                 data-copy="haGoogleBtn">
                             @(IsVi ? "Tiếp tục với Google" : "Continue with Google")

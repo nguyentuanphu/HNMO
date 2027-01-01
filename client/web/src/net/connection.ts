@@ -150,7 +150,14 @@ export class Connection {
       const waiter: Waiter = { matches, resolve, reject };
       waiter.timer = setTimeout(() => {
         this.waiters = this.waiters.filter((w) => w !== waiter);
-        reject(new ConnectionError(`No answer from the server (packet ${code.toString(16)}${subCode !== undefined ? ` ${subCode.toString(16)}` : ''}).`));
+        const rawCode = `${code.toString(16)}${subCode !== undefined ? ` ${subCode.toString(16)}` : ''}`;
+        console.warn(`[net] timeout waiting for packet ${rawCode}`);
+        const message = code === 0xf1 && subCode === 0
+          ? 'Unable to enter the world right now. Please try again in a moment.'
+          : code === 0xf3 && subCode === 3
+            ? 'Unable to load characters right now. Please try again in a few seconds.'
+            : 'Connection was temporarily interrupted. Please check your network and try again.';
+        reject(new ConnectionError(message));
       }, timeoutMs);
       this.waiters.push(waiter);
     });

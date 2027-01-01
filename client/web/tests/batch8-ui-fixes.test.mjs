@@ -359,15 +359,27 @@ test('AddStatsWindow resolves #panel inside .rml-character_info shadowRoot and a
     assert.ok(s9Pos.top >= 42);
     assert.ok(s9Pos.left >= 950);
 
-    // Character alone at 1280x720 places dockBtn to the left beside LevelUp points row, below top HUD.
+    // Character alone at 1280x720 keeps dockBtn inside the panel, below the header.
     const alonePos = computeAddStatsDockPosition({
       panelRect: { left: 961, top: 0, right: 1280, bottom: 720, width: 319, height: 720 },
       viewport: { width: 1280, height: 720 },
       buttonSize: { width: 120, height: 28 },
       neighborRects: [],
     });
-    assert.ok(alonePos.left + 120 <= 961);
-    assert.ok(alonePos.top >= 58);
+    assert.ok(alonePos.insidePanel, 'Character alone must dock AddStats inside the panel');
+    assert.ok(alonePos.left >= 961 && alonePos.left + 120 <= 1280, `alonePos left (${alonePos.left}) must stay inside Character [961..1280]`);
+    assert.ok(alonePos.top >= 48, `alonePos top (${alonePos.top}) must stay below the header`);
+
+    // Phone landscape Character alone also keeps dockBtn inside the panel, below the header.
+    const alonePhone = computeAddStatsDockPosition({
+      panelRect: { left: 672, top: 0, right: 844, bottom: 390, width: 172, height: 390 },
+      viewport: { width: 844, height: 390 },
+      buttonSize: { width: 120, height: 28 },
+      neighborRects: [],
+    });
+    assert.ok(alonePhone.insidePanel, 'Phone Character alone must dock AddStats inside the panel');
+    assert.ok(alonePhone.left >= 672 && alonePhone.left + 90 <= 844, `alonePhone left (${alonePhone.left}) must stay inside Character [672..844]`);
+    assert.ok(alonePhone.top >= 48, `alonePhone top (${alonePhone.top}) must stay below the header`);
 
     // Portrait S9 Character + VaultPages bar below Character: AddStats yields below VaultPages cleanly.
     const portraitYield = computeAddStatsDockPosition({

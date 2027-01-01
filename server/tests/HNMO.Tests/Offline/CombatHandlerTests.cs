@@ -341,6 +341,7 @@ public class CombatHandlerTests
         Assert.That(handler.CurrentTarget, Is.SameAs(farMonster));
 
         // Step 2: farMonster is > 30% HP -> switch immediately to meleeMonster within <= 2 tiles.
+        await player.StopWalkingAsync().ConfigureAwait(false);
         player.Position = this._origin;
         farMonster.Attributes[Stats.CurrentHealth] = 250; // 250 / 300 = 83.3%
         await handler.PerformAttackAsync().ConfigureAwait(false);

@@ -114,13 +114,21 @@ public sealed class BloodCastleContext : MiniGameContext
             return;
         }
 
+        // Reserve the winner slot atomically before consuming the quest weapon so simultaneous hand-ins
+        // never consume the loser's weapon or finish the event twice.
+        if (Interlocked.CompareExchange(ref this._winner, player, null) is not null)
+        {
+            await player.InvokeViewPlugInAsync<IShowDialogPlugIn>(p => p.ShowDialogAsync(DialogCategoryMain, (byte)DialogNumber.EventFinished)).ConfigureAwait(false);
+            return;
+        }
+
         if (!await this.TryRemoveQuestItemFromPlayerAsync(player).ConfigureAwait(false))
         {
+            Interlocked.CompareExchange(ref this._winner, null, player);
             await player.InvokeViewPlugInAsync<IShowDialogPlugIn>(p => p.ShowDialogAsync(DialogCategoryMain, (byte)DialogNumber.EventQuestItemMissing)).ConfigureAwait(false);
             return;
         }
 
-        this._winner = player;
         await player.InvokeViewPlugInAsync<IShowDialogPlugIn>(p => p.ShowDialogAsync(DialogCategoryMain, (byte)DialogNumber.EventWinner)).ConfigureAwait(false);
         this.FinishEvent();
     }

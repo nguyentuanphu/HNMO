@@ -511,7 +511,7 @@ public static class PostgresBootstrap
     /// <param name="logger">Optional logger used to record count-only warnings if pre-existing case-duplicate logins defer index creation.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>A task representing the asynchronous operation.</returns>
-    internal static async Task EnsureSharedSchemaUnlockedAsync(
+    public static async Task EnsureSharedSchemaUnlockedAsync(
         NpgsqlConnection conn,
         string connectionString,
         ILogger? logger,

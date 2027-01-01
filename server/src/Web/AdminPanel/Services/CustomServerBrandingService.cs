@@ -177,7 +177,25 @@ public sealed class CustomServerBrandingService
             File.WriteAllText(this._filePath, JsonSerializer.Serialize(persisted, JsonOptions), Encoding.UTF8);
         }
 
+        AdminHostBranding.Invalidate();
         return true;
+    }
+
+    /// <summary>Loads <c>custom-server-branding.json</c> from <paramref name="saveDirectory"/> when Milestone 1 is unlocked.</summary>
+    internal static CustomServerBrandingSettings? TryLoadUnlockedForSaveDir(string saveDirectory, EffectiveFeaturePolicyState? policy)
+    {
+        if (string.IsNullOrWhiteSpace(saveDirectory) || !IsMilestone1Unlocked(policy))
+        {
+            return null;
+        }
+
+        var path = Path.Combine(saveDirectory, "custom-server-branding.json");
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        return new CustomServerBrandingService(path, () => true).LoadSettings();
     }
 
     /// <summary>Loads persisted custom server branding settings.</summary>

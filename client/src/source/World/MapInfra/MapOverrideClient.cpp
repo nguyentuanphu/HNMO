@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -613,6 +614,130 @@ std::vector<ResolvedObjectVisual> MapOverrideClient::GetPlacedObjects(
     }
 
     return placed;
+}
+
+bool MapOverrideClient::IsFetchBackedOff(std::int64_t nowMs) const noexcept
+{
+    return m_backoffUntilMs > 0 && nowMs < m_backoffUntilMs;
+}
+
+MapOverrideLoadResult MapOverrideClient::FetchAndApplyForMap(
+    int mapId,
+    std::string_view seasonCode,
+    const std::optional<MapAnnouncement>& announcement,
+    std::string_view serverKey,
+    std::int64_t nowMs)
+{
+    constexpr std::int64_t kFailureBackoffMs = 120000; // 2 minutes backoff when portal does not answer.
+    const std::int64_t currentMs = nowMs >= 0
+        ? nowMs
+        : std::chrono::duration_cast<std::chrono::milliseconds>(
+              std::chrono::steady_clock::now().time_since_epoch()).count();
+
+    // Clear all cached overrides when switching servers or seasons so nothing leaks across realms.
+    const std::string lowerSeason = ToLowerAscii(seasonCode);
+    const std::string nextServer(serverKey);
+    if ((!m_activeSeasonKey.empty() && m_activeSeasonKey != lowerSeason) ||
+        (!m_activeServerKey.empty() && m_activeServerKey != nextServer))
+    {
+        ClearAll();
+        m_backoffUntilMs = 0;
+    }
+    m_activeSeasonKey = lowerSeason;
+    m_activeServerKey = nextServer;
+
+    MapOverrideLoadResult out;
+    out.mapId = mapId;
+
+    if (announcement.has_value())
+    {
+        if (!announcement->enabled)
+        {
+            RevertMapToVanilla(mapId);
+            out.revertedToVanilla = true;
+            return out;
+        }
+        if (!ShouldFetchForAnnouncement(*announcement, seasonCode))
+        {
+            out.accepted = HasActiveOverride(mapId);
+            out.revision = announcement->revision;
+            return out;
+        }
+    }
+
+    if (!m_fetcher)
+    {
+        out.errorCode = "no_fetcher";
+        return out;
+    }
+
+    if (!announcement.has_value() && IsFetchBackedOff(currentMs))
+    {
+        RevertMapToVanilla(mapId);
+        out.revertedToVanilla = true;
+        out.errorCode = "fetch_backoff";
+        return out;
+    }
+
+    const std::string raw = m_fetcher(mapId, seasonCode);
+    if (raw.empty())
+    {
+        m_backoffUntilMs = currentMs + kFailureBackoffMs;
+        RevertMapToVanilla(mapId);
+        out.revertedToVanilla = true;
+        out.errorCode = "fetch_empty";
+        return out;
+    }
+    m_backoffUntilMs = 0;
+
+    if (raw.size() > kMaxMapOverrideBytes)
+    {
+        RevertMapToVanilla(mapId);
+        out.revertedToVanilla = true;
+        out.errorCode = "payload_too_large";
+        return out;
+    }
+
+    const json probe = json::parse(raw.begin(), raw.end(), nullptr, false);
+    if (probe.is_discarded() || !probe.is_object())
+    {
+        RevertMapToVanilla(mapId);
+        out.revertedToVanilla = true;
+        out.errorCode = "invalid_json";
+        return out;
+    }
+
+    const bool isEnabled = !probe.contains("enabled") || !probe["enabled"].is_boolean() || probe["enabled"].get<bool>();
+    const bool isVanilla = probe.contains("isVanilla") && probe["isVanilla"].is_boolean() && probe["isVanilla"].get<bool>();
+    if (!isEnabled || isVanilla)
+    {
+        RevertMapToVanilla(mapId);
+        out.revertedToVanilla = true;
+        out.errorCode = "feature_disabled";
+        return out;
+    }
+
+    // Trust boundary: the server (MapOverridePackStore) already verifies the pack signature
+    // before serving /portal/maps/{id}/override.json over the player's own connection.
+    // The client still enforces hard size, tile, and object bounds here; without a separate
+    // server announcement, expectedSha256 is computed locally rather than treated as proof.
+    MapAnnouncement effective;
+    if (announcement.has_value())
+    {
+        effective = *announcement;
+    }
+    else
+    {
+        effective.mapId = mapId;
+        effective.revision = probe.contains("revision") && probe["revision"].is_number_integer()
+            ? probe["revision"].get<int>()
+            : 1;
+        effective.expectedSha256 = ComputeLowerHexSha256(raw);
+        effective.byteSize = raw.size();
+        effective.enabled = true;
+    }
+
+    return LoadVerifiedOverrideJson(raw, effective, seasonCode, {}, announcement.has_value());
 }
 
 void MapOverrideClient::FormatWorldObjectRef(int index, char* buffer, std::size_t bufferSize) noexcept

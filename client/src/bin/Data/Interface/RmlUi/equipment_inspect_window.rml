@@ -1,0 +1,67 @@
+<rml>
+<head>
+	<title>Equipment Inspect</title>
+	<link type="text/template" href="hnmo_window.rml"/>
+</head>
+<body template="hnmo_window" data-model="equipment_inspect_window" data-panel="390">
+	<div class="hnmo-close" data-event-click="ei_close"></div>
+	<div class="hnmo-note" data-if="has_character">{{header_text}}</div>
+	<div class="hnmo-note" data-if="has_status">{{status_text}}</div>
+	<div class="hnmo-scroll scroll-pane" data-if="show_slots">
+		<div class="hnmo-inspect-grid">
+			<div class="hnmo-inspect-slot">
+				<img id="inspect_icon_0" class="hnmo-inspect-icon"/>
+				<div class="hnmo-inspect-text"><span class="hnmo-row-title">{{s0_label}}</span><span class="hnmo-row-sub">{{s0_item}}</span></div>
+			</div>
+			<div class="hnmo-inspect-slot">
+				<img id="inspect_icon_1" class="hnmo-inspect-icon"/>
+				<div class="hnmo-inspect-text"><span class="hnmo-row-title">{{s1_label}}</span><span class="hnmo-row-sub">{{s1_item}}</span></div>
+			</div>
+			<div class="hnmo-inspect-slot">
+				<img id="inspect_icon_2" class="hnmo-inspect-icon"/>
+				<div class="hnmo-inspect-text"><span class="hnmo-row-title">{{s2_label}}</span><span class="hnmo-row-sub">{{s2_item}}</span></div>
+			</div>
+			<div class="hnmo-inspect-slot">
+				<img id="inspect_icon_3" class="hnmo-inspect-icon"/>
+				<div class="hnmo-inspect-text"><span class="hnmo-row-title">{{s3_label}}</span><span class="hnmo-row-sub">{{s3_item}}</span></div>
+			</div>
+			<div class="hnmo-inspect-slot">
+				<img id="inspect_icon_4" class="hnmo-inspect-icon"/>
+				<div class="hnmo-inspect-text"><span class="hnmo-row-title">{{s4_label}}</span><span class="hnmo-row-sub">{{s4_item}}</span></div>
+			</div>
+			<div class="hnmo-inspect-slot">
+				<img id="inspect_icon_5" class="hnmo-inspect-icon"/>
+				<div class="hnmo-inspect-text"><span class="hnmo-row-title">{{s5_label}}</span><span class="hnmo-row-sub">{{s5_item}}</span></div>
+			</div>
+			<div class="hnmo-inspect-slot">
+				<img id="inspect_icon_6" class="hnmo-inspect-icon"/>
+				<div class="hnmo-inspect-text"><span class="hnmo-row-title">{{s6_label}}</span><span class="hnmo-row-sub">{{s6_item}}</span></div>
+			</div>
+			<div class="hnmo-inspect-slot">
+				<img id="inspect_icon_7" class="hnmo-inspect-icon"/>
+				<div class="hnmo-inspect-text"><span class="hnmo-row-title">{{s7_label}}</span><span class="hnmo-row-sub">{{s7_item}}</span></div>
+			</div>
+			<div class="hnmo-inspect-slot">
+				<img id="inspect_icon_8" class="hnmo-inspect-icon"/>
+				<div class="hnmo-inspect-text"><span class="hnmo-row-title">{{s8_label}}</span><span class="hnmo-row-sub">{{s8_item}}</span></div>
+			</div>
+			<div class="hnmo-inspect-slot">
+				<img id="inspect_icon_9" class="hnmo-inspect-icon"/>
+				<div class="hnmo-inspect-text"><span class="hnmo-row-title">{{s9_label}}</span><span class="hnmo-row-sub">{{s9_item}}</span></div>
+			</div>
+			<div class="hnmo-inspect-slot">
+				<img id="inspect_icon_10" class="hnmo-inspect-icon"/>
+				<div class="hnmo-inspect-text"><span class="hnmo-row-title">{{s10_label}}</span><span class="hnmo-row-sub">{{s10_item}}</span></div>
+			</div>
+			<div class="hnmo-inspect-slot">
+				<img id="inspect_icon_11" class="hnmo-inspect-icon"/>
+				<div class="hnmo-inspect-text"><span class="hnmo-row-title">{{s11_label}}</span><span class="hnmo-row-sub">{{s11_item}}</span></div>
+			</div>
+		</div>
+	</div>
+	<div class="hnmo-footer">
+		<div class="hnmo-btn" data-event-click="ei_toggle_privacy">{{privacy_label}}</div>
+		<div class="hnmo-btn" data-event-click="ei_close">{{close_label}}</div>
+	</div>
+</body>
+</rml>

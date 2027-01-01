@@ -104,7 +104,8 @@ public class MissionsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
             return;
         }
 
-        var json = MissionBoardWriter.WriteBoard(this.GetEngine(), characterId, login, DateTime.UtcNow, boardEvent);
+        var engagement = HNMO.GameLogic.Engagement.EngagementPlugIn.Get(player.GameContext)?.BuildBoardSnapshot(player);
+        var json = MissionBoardWriter.WriteBoard(this.GetEngine(), characterId, login, DateTime.UtcNow, boardEvent, engagement);
         await player.InvokeViewPlugInAsync<IHnmoMissionsViewPlugIn>(p => p.ShowMissionsAsync(json, requested)).ConfigureAwait(false);
     }
 
@@ -120,6 +121,22 @@ public class MissionsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
         if (!TryGetKeys(player, out var characterId, out var login))
         {
             return MissionClaimResult.Unknown;
+        }
+
+        if (missionId.StartsWith("eng-tier:", StringComparison.Ordinal)
+            && int.TryParse(missionId.AsSpan("eng-tier:".Length), out var tier)
+            && HNMO.GameLogic.Engagement.EngagementPlugIn.Get(player.GameContext) is { } engagement)
+        {
+            var engResult = engagement.ClaimPassTier(player, tier);
+            var mapped = engResult.Claimed
+                ? MissionClaimResult.Ok
+                : engResult.StatusCode == "already_claimed"
+                    ? MissionClaimResult.AlreadyClaimed
+                    : MissionClaimResult.NotFinished;
+            var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            var reasonText = engResult.Claimed ? null : engagement.FormatClaimRefusal(engResult.StatusCode, isVi);
+            await this.SendBoardAsync(player, true, new MissionBoardEvent("claim", mapped.ToString(), [missionId], Text: reasonText)).ConfigureAwait(false);
+            return mapped;
         }
 
         var engine = this.GetEngine();
