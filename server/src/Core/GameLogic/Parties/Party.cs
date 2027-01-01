@@ -7,6 +7,7 @@ namespace HNMO.GameLogic;
 using System.Diagnostics.Metrics;
 using System.Threading;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Parties;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Party;
 
@@ -84,6 +85,7 @@ public sealed class Party
         }
 
         this.StartViews(before);
+        PartyVoiceRelayService.ClearMemberForContext(member);
         return true;
     }
 
