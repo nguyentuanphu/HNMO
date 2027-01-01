@@ -9,4 +9,7 @@ public sealed class EventBagState
 {
     /// <summary>Gets or sets stored entries keyed by <c>{realmKey}:{characterId:N}</c>.</summary>
     public Dictionary<string, List<EventBagEntry>> BagsByCharacter { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Gets or sets write-ahead pending operations keyed by <c>{realmKey}:{characterId:N}</c> awaiting commit or restart recovery.</summary>
+    public Dictionary<string, List<EventBagPendingOp>> PendingByCharacter { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }

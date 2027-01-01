@@ -503,6 +503,11 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         await this.RunPersistenceExclusiveAsync(
             () => MiniGames.MiniGameRefundStore.DeliverPendingOnLoginAsync(this)).ConfigureAwait(false);
         await PlugIns.ExtraEventPrizes.ExtraEventPrizesPlugIn.DeliverPendingOnLoginAsync(this).ConfigureAwait(false);
+        if (EventBag.EventBagService.ForContext(this.GameContext) is { } eventBagService)
+        {
+            await this.RunPersistenceExclusiveAsync(() => eventBagService.RecoverPendingOnLoginAsync(this)).ConfigureAwait(false);
+        }
+
         _ = PlugIns.Arena.ArenaTeamRulesPlugIn.RefundPendingOnLogin(this);
         await PlugIns.ItemMarket.MarketPlugIn.RecoverForPlayerAsync(this).ConfigureAwait(false);
         await PlugIns.ItemAuction.ItemAuctionService.ClaimOnLoginAsync(this).ConfigureAwait(false);

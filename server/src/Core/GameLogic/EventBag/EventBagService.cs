@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.EventBag;
 
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading;
 using HNMO.DataModel.Configuration;
@@ -33,6 +34,8 @@ public sealed class EventBagService
     /// <summary>Per-player sustained request rate (requests per second).</summary>
     public const double RatePerSecond = 5.0;
 
+    private static readonly ConditionalWeakTable<IGameContext, EventBagService> ContextServices = new();
+
     private readonly IHnmoStateStore _stateStore;
     private readonly ConcurrentDictionary<Guid, TokenBucket> _buckets = new();
 
@@ -56,6 +59,25 @@ public sealed class EventBagService
 
     /// <summary>Gets or sets an optional fresh-DB receipt check invoked after an uncertain save outcome.</summary>
     public Func<Player, Guid, ValueTask<EventBagSaveOutcome>>? VerifyReceiptFromFreshRead { get; set; }
+
+    /// <summary>Attaches <paramref name="service"/> to <paramref name="context"/> for login recovery and caller access.</summary>
+    /// <param name="context">The game context.</param>
+    /// <param name="service">The event-bag service.</param>
+    public static void ConfigureForContext(IGameContext context, EventBagService service)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(service);
+        ContextServices.AddOrUpdate(context, service);
+    }
+
+    /// <summary>Gets the event-bag service attached to <paramref name="context"/>, if any.</summary>
+    /// <param name="context">The game context.</param>
+    /// <returns>The service, or <c>null</c>.</returns>
+    public static EventBagService? ForContext(IGameContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return ContextServices.TryGetValue(context, out var service) ? service : null;
+    }
 
     /// <summary>Lists current event-bag entries (slots 0–31) for <paramref name="player"/>.</summary>
     /// <param name="player">The player.</param>
@@ -144,9 +166,15 @@ public sealed class EventBagService
         }
 
         var entries = this.ReadEntries(player);
+        var pendingOps = this.ReadPendingOps(player);
         if (entries.Any(IsEntryCorruptOrInvalid))
         {
             return this.Fail(player, "corruptRow", "Event bag contains an unreadable entry; deposits are paused to protect your items.", "Túi sự kiện có mục dữ liệu không đọc được; tạm ngưng gửi đồ để bảo vệ vật phẩm.");
+        }
+
+        if (pendingOps.Count > 0)
+        {
+            return this.Fail(player, "pendingOperation", "A previous event bag operation is recovering; please try again shortly.", "Một thao tác túi sự kiện trước đó đang khôi phục; vui lòng thử lại sau.");
         }
 
         var targetSlot = ResolveTargetSlot(entries, requestedEventSlot);
@@ -160,16 +188,41 @@ public sealed class EventBagService
 
         var operationId = Guid.NewGuid();
         var snapshot = MarketItemSnapshot.Capture(item);
+        var nowUtc = utcNow.Kind == DateTimeKind.Utc ? utcNow : DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
         var entry = new EventBagEntry
         {
             Slot = targetSlot.Value,
             OperationId = operationId,
             ItemJson = JsonSerializer.Serialize(snapshot),
             SourceLabel = string.IsNullOrWhiteSpace(sourceLabel) ? "inventory" : sourceLabel.Trim(),
-            StoredAtUtc = utcNow.Kind == DateTimeKind.Utc ? utcNow : DateTime.SpecifyKind(utcNow, DateTimeKind.Utc),
+            StoredAtUtc = nowUtc,
         };
 
         var bagKey = BuildBagKey(player);
+        var pendingOp = new EventBagPendingOp
+        {
+            OperationId = operationId,
+            Kind = "deposit",
+            Slot = entry.Slot,
+            ItemSerial = snapshot.Serial,
+            Entry = entry,
+            CreatedAtUtc = nowUtc,
+        };
+
+        // Write-ahead intent BEFORE mutating inventory so a stop between the two stores always recovers cleanly.
+        this._stateStore.Update<EventBagState>(cfg.FileName, SectionKey, current =>
+        {
+            var next = current ?? new EventBagState();
+            if (!next.PendingByCharacter.TryGetValue(bagKey, out var list))
+            {
+                list = [];
+                next.PendingByCharacter[bagKey] = list;
+            }
+
+            list.Add(pendingOp);
+            return next;
+        });
+
         var previousSlot = item.ItemSlot;
         await inventory.RemoveItemAsync(item).ConfigureAwait(false);
 
@@ -183,6 +236,7 @@ public sealed class EventBagService
         {
             item.ItemSlot = previousSlot;
             await inventory.AddItemAsync(item).ConfigureAwait(false);
+            this.RemovePendingOp(bagKey, operationId);
             return this.Fail(player, "saveFailed", "Could not save deposit; item was kept in your bag.", "Không thể lưu gửi đồ; vật phẩm vẫn nằm trong hành trang.");
         }
 
@@ -201,7 +255,16 @@ public sealed class EventBagService
                 next.BagsByCharacter[bagKey] = list;
             }
 
-            list.Add(entry);
+            if (list.All(e => e.OperationId != operationId))
+            {
+                list.Add(entry);
+            }
+
+            if (next.PendingByCharacter.TryGetValue(bagKey, out var pending))
+            {
+                pending.RemoveAll(p => p.OperationId == operationId);
+            }
+
             return next;
         });
 
@@ -239,6 +302,11 @@ public sealed class EventBagService
         }
 
         var entries = this.ReadEntries(player);
+        if (this.ReadPendingOps(player).Count > 0)
+        {
+            return this.Fail(player, "pendingOperation", "A previous event bag operation is recovering; please try again shortly.", "Một thao tác túi sự kiện trước đó đang khôi phục; vui lòng thử lại sau.");
+        }
+
         var entry = entries.FirstOrDefault(e => e.Slot == eventSlot);
         if (entry is null)
         {
@@ -261,16 +329,42 @@ public sealed class EventBagService
             return this.Fail(player, "missingOptions", "One or more item options are missing; stored entry was left untouched.", "Thiếu thông tin dòng tùy chọn vật phẩm; mục dữ liệu vẫn được giữ nguyên.");
         }
 
+        var bagKey = BuildBagKey(player);
+        var operationId = entry.OperationId != Guid.Empty ? entry.OperationId : Guid.NewGuid();
+        var nowUtc = utcNow.Kind == DateTimeKind.Utc ? utcNow : DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        var pendingOp = new EventBagPendingOp
+        {
+            OperationId = operationId,
+            Kind = "withdraw",
+            Slot = eventSlot,
+            ItemSerial = snapshot.Serial,
+            CreatedAtUtc = nowUtc,
+        };
+
+        // Write-ahead intent BEFORE mutating inventory so a stop between the two stores never doubles or loses the item.
+        this._stateStore.Update<EventBagState>(this.Configuration.FileName, SectionKey, current =>
+        {
+            var next = current ?? new EventBagState();
+            if (!next.PendingByCharacter.TryGetValue(bagKey, out var list))
+            {
+                list = [];
+                next.PendingByCharacter[bagKey] = list;
+            }
+
+            list.Add(pendingOp);
+            return next;
+        });
+
         var created = player.PersistenceContext.CreateNew<Item>();
         snapshot.Restore(created, definition, player.PersistenceContext);
         var placed = await inventory.AddItemAsync(created).ConfigureAwait(false);
         if (!placed)
         {
             await player.PersistenceContext.DeleteAsync(created).ConfigureAwait(false);
+            this.RemovePendingOp(bagKey, operationId);
             return this.Fail(player, "inventoryFull", "Not enough free space in your main bag.", "Hành trang chính không đủ chỗ trống.");
         }
 
-        var operationId = entry.OperationId != Guid.Empty ? entry.OperationId : Guid.NewGuid();
         var outcome = await this.SavePlayerAsync(player, operationId).ConfigureAwait(false);
         if (outcome == EventBagSaveOutcome.Unknown)
         {
@@ -281,6 +375,7 @@ public sealed class EventBagService
         {
             await inventory.RemoveItemAsync(created).ConfigureAwait(false);
             await player.PersistenceContext.DeleteAsync(created).ConfigureAwait(false);
+            this.RemovePendingOp(bagKey, operationId);
             return this.Fail(player, "saveFailed", "Could not save withdrawal; stored entry was left untouched.", "Không thể lưu rút đồ; vật phẩm vẫn ở trong túi sự kiện.");
         }
 
@@ -290,13 +385,17 @@ public sealed class EventBagService
             return this.Fail(player, "saveUnknown", "Withdrawal outcome could not be confirmed; please log in again.", "Chưa thể xác nhận kết quả rút đồ; vui lòng đăng nhập lại.");
         }
 
-        var bagKey = BuildBagKey(player);
         this._stateStore.Update<EventBagState>(this.Configuration.FileName, SectionKey, current =>
         {
             var next = current ?? new EventBagState();
             if (next.BagsByCharacter.TryGetValue(bagKey, out var list))
             {
                 list.RemoveAll(e => e.Slot == eventSlot);
+            }
+
+            if (next.PendingByCharacter.TryGetValue(bagKey, out var pending))
+            {
+                pending.RemoveAll(p => p.OperationId == operationId);
             }
 
             return next;
@@ -307,6 +406,96 @@ public sealed class EventBagService
             string.Empty,
             player.GetText($"Withdrew item from event bag slot {eventSlot}.", $"Đã rút vật phẩm từ ô túi sự kiện {eventSlot}."),
             this.ReadEntries(player));
+    }
+
+    /// <summary>
+    /// Recovers any write-ahead pending deposit or withdraw operation on next login by checking
+    /// whether the item's serial is present in the player's loaded inventory (or via fresh receipt check).
+    /// Guarantees neither item loss nor duplication after a stop between the two writes.
+    /// </summary>
+    /// <param name="player">The player entering the world.</param>
+    /// <returns>Count of pending operations resolved.</returns>
+    public async ValueTask<int> RecoverPendingOnLoginAsync(Player player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        if (player.SelectedCharacter is null || player.Inventory is not { } inventory)
+        {
+            return 0;
+        }
+
+        var pending = this.ReadPendingOps(player);
+        if (pending.Count == 0)
+        {
+            return 0;
+        }
+
+        var bagKey = BuildBagKey(player);
+        var resolved = 0;
+        foreach (var op in pending)
+        {
+            bool? committed = null;
+            if (this.VerifyReceiptFromFreshRead is not null)
+            {
+                var receipt = await this.VerifyReceiptFromFreshRead(player, op.OperationId).ConfigureAwait(false);
+                if (receipt == EventBagSaveOutcome.Committed)
+                {
+                    committed = true;
+                }
+                else if (receipt == EventBagSaveOutcome.Failed)
+                {
+                    committed = false;
+                }
+            }
+
+            if (committed is null && op.ItemSerial is { } serial)
+            {
+                var presentInBag = inventory.Items.Any(i => i.Serial == serial);
+                committed = string.Equals(op.Kind, "deposit", StringComparison.OrdinalIgnoreCase)
+                    ? !presentInBag
+                    : presentInBag;
+            }
+
+            if (committed is not { } isCommitted)
+            {
+                continue;
+            }
+
+            this._stateStore.Update<EventBagState>(this.Configuration.FileName, SectionKey, current =>
+            {
+                var next = current ?? new EventBagState();
+                if (string.Equals(op.Kind, "deposit", StringComparison.OrdinalIgnoreCase) && isCommitted && op.Entry is not null)
+                {
+                    if (!next.BagsByCharacter.TryGetValue(bagKey, out var list))
+                    {
+                        list = [];
+                        next.BagsByCharacter[bagKey] = list;
+                    }
+
+                    if (list.All(e => e.OperationId != op.OperationId))
+                    {
+                        list.Add(op.Entry);
+                    }
+                }
+                else if (string.Equals(op.Kind, "withdraw", StringComparison.OrdinalIgnoreCase) && isCommitted)
+                {
+                    if (next.BagsByCharacter.TryGetValue(bagKey, out var list))
+                    {
+                        list.RemoveAll(e => e.Slot == op.Slot);
+                    }
+                }
+
+                if (next.PendingByCharacter.TryGetValue(bagKey, out var pendingList))
+                {
+                    pendingList.RemoveAll(p => p.OperationId == op.OperationId);
+                }
+
+                return next;
+            });
+
+            resolved++;
+        }
+
+        return resolved;
     }
 
     private static string BuildBagKey(Player player)
@@ -458,6 +647,32 @@ public sealed class EventBagService
 
     private EventBagResult Fail(Player player, string code, string en, string vi)
         => new(false, code, player.GetText(en, vi), this.ReadEntries(player));
+
+    private List<EventBagPendingOp> ReadPendingOps(Player player)
+    {
+        var state = this._stateStore.Read<EventBagState>(this.Configuration.FileName, SectionKey);
+        if (state is null)
+        {
+            return [];
+        }
+
+        var bagKey = BuildBagKey(player);
+        return state.PendingByCharacter.TryGetValue(bagKey, out var list) ? [.. list] : [];
+    }
+
+    private void RemovePendingOp(string bagKey, Guid operationId)
+    {
+        this._stateStore.Update<EventBagState>(this.Configuration.FileName, SectionKey, current =>
+        {
+            var next = current ?? new EventBagState();
+            if (next.PendingByCharacter.TryGetValue(bagKey, out var list))
+            {
+                list.RemoveAll(p => p.OperationId == operationId);
+            }
+
+            return next;
+        });
+    }
 
     private sealed class TokenBucket(int burst, double ratePerSecond, DateTime nowUtc)
     {
