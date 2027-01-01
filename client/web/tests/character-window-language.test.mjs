@@ -473,7 +473,7 @@ test('Web Season 9 character window VI label rules cancel desktop translateX so 
   try {
     const xml = new globalThis.DOMParser().parseFromString(rml, 'text/html');
     const frame = await applySeasonNineFrame(xml, 'character_info', parseThemeIni(themeIni));
-    assert.match(frame.css, /\.s9w-character_info\.lang-vi\s+\.attr-label[^}]*left:\s*24px\s*!important[^}]*transform:\s*none\s*!important/);
+    assert.match(frame.css, /\.s9w-character_info\.lang-vi\s+\.attr-label[^}]*left:\s*30px\s*!important[^}]*transform:\s*none\s*!important/);
     assert.match(frame.css, /\.s9w-character_info\.lang-vi\s+\.level-label[^}]*left:\s*24px\s*!important[^}]*transform:\s*none\s*!important/);
   } finally {
     env.restore();
