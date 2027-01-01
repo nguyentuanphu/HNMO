@@ -361,12 +361,12 @@ internal static class HostUpdateJournal
                     ? ($"Update rolled back, but the old folder could not be moved back; rename the folder {appPrevDir} to {appDir} (rename the folder app.prev to app) before starting.", $"Đã hoàn tác cập nhật nhưng không chuyển lại được thư mục cũ; hãy đổi tên thư mục {appPrevDir} thành {appDir} (đổi tên thư mục app.prev thành app) trước khi mở lại.")
                     : restored
                         ? ($"Update rolled back and your data was restored, but the old folder could not be moved back; rename the folder {appPrevDir} to {appDir} (rename the folder app.prev to app) before starting.", $"Đã hoàn tác cập nhật và khôi phục dữ liệu, nhưng không chuyển lại được thư mục cũ; hãy đổi tên thư mục {appPrevDir} thành {appDir} (đổi tên thư mục app.prev thành app) trước khi mở lại.")
-                        : ($"Update rolled back, but your data could NOT be restored and the old folder could not be moved back; restore the backup and rename the folder {appPrevDir} to {appDir} (rename the folder app.prev to app) before starting.", $"Đã hoàn tác cập nhật nhưng CHƯA khôi phục được dữ liệu và không chuyển lại được thư mục cũ; hãy khôi phục bản sao lưu và đổi tên thư mục {appPrevDir} thành {appDir} (đổi tên thư mục app.prev thành app) trước khi mở máy chủ.")
+                        : ($"Update rolled back, but your data could NOT be restored and the old folder could not be moved back; restore the backup and rename the folder {appPrevDir} to {appDir} (rename the folder app.prev to app) before starting.", $"Đã hoàn tác cập nhật nhưng CHƯA khôi phục được dữ liệu và không chuyển lại được thư mục cũ; hãy khôi phục bản sao lưu và đổi tên thư mục {appPrevDir} thành {appDir} (đổi tên thư mục app.prev thành app) trước khi mở server.")
                 : !dbMigrationStarted
                     ? ("Update rolled back; the old version is back.", "Đã hoàn tác cập nhật; phiên bản cũ đã trở lại.")
                     : restored
                         ? ("Update rolled back safely; your data was restored.", "Cập nhật đã được hoàn tác an toàn; dữ liệu của bạn đã được khôi phục.")
-                        : ("Update rolled back, but your data could NOT be restored. Restore the backup before you start the server.", "Đã hoàn tác cập nhật nhưng CHƯA khôi phục được dữ liệu. Hãy khôi phục bản sao lưu trước khi mở máy chủ.");
+                        : ("Update rolled back, but your data could NOT be restored. Restore the backup before you start the server.", "Đã hoàn tác cập nhật nhưng CHƯA khôi phục được dữ liệu. Hãy khôi phục bản sao lưu trước khi mở server.");
 
             var journalError = movePrevError is not null
                 ? $"Post-swap readiness check failed; could not rename the folder {appPrevDir} to {appDir} ({movePrevError})."
