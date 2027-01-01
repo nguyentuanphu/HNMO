@@ -1,0 +1,148 @@
+name: Trial Client Signing (Manual Only)
+
+# Internal-only manual workflow to build and Ed25519-sign a TRIAL desktop client from main
+# without creating a release, uploading to the updater/hub, or announcing anything.
+on:
+  workflow_dispatch:
+    inputs:
+      note:
+        description: 'Optional internal note for this trial build'
+        type: string
+        default: 'trial'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-trial-client:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
+    runs-on: windows-2022
+    timeout-minutes: 120
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      short_sha: ${{ steps.meta.outputs.short_sha }}
+      zip_name: ${{ steps.meta.outputs.zip_name }}
+      folder_name: ${{ steps.meta.outputs.folder_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Compute trial metadata
+        id: meta
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          $shortSha = $env:GITHUB_SHA.Substring(0, 8)
+          $folderName = "HNMO-client-TRIAL-$version-$shortSha"
+          $zipName = "$folderName.zip"
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "short_sha=$shortSha" >> $env:GITHUB_OUTPUT
+          "folder_name=$folderName" >> $env:GITHUB_OUTPUT
+          "zip_name=$zipName" >> $env:GITHUB_OUTPUT
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Setup vcpkg
+        uses: lukka/run-vcpkg@c44e6faf1a63061f4191a7cca2814d3873963165 # v11.7
+      - name: Build Main.exe (player build, official public key)
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=amd64 -host_arch=amd64
+          cd client
+          cmake --preset windows-x64 -DMU_OFFICIAL_RELEASE=ON
+          cmake --build --preset windows-x64-release
+      - name: Build the launcher (one self-contained .exe, official public key)
+        shell: pwsh
+        run: |
+          dotnet publish server/src/ClientLauncher/HNMO.ClientLauncher.csproj -c Release -r win-x64 --self-contained `
+            -p:PublishSingleFile=true -p:HnmoPackagedBuild=true -p:HnmoOfficialRelease=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
+            -o launcher-out
+      - name: Assemble TRIAL client in its own folder
+        shell: pwsh
+        run: |
+          $version = '${{ steps.meta.outputs.version }}'
+          $folderName = '${{ steps.meta.outputs.folder_name }}'
+          client/web/tools/hnmo/package-client.ps1 -BuildDir client/out/build/windows-x64/src/Release `
+            -LauncherExe launcher-out/HNMO.exe -Version $version -Out $folderName
+      - name: Pack unsigned TRIAL zip
+        shell: pwsh
+        run: |
+          $folderName = '${{ steps.meta.outputs.folder_name }}'
+          $zipName = '${{ steps.meta.outputs.zip_name }}'
+          7z a -tzip -mx=9 -bso0 -bsp0 $zipName $folderName
+          if ($LASTEXITCODE -ne 0) { throw "7z failed ($LASTEXITCODE)." }
+          python3 client/web/tools/hnmo/check-client-names.py $zipName
+          if ($LASTEXITCODE -ne 0) { throw "check-client-names failed ($LASTEXITCODE)." }
+          $hash = (Get-FileHash $zipName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $zipName" | Out-File -Encoding ascii -NoNewline "$zipName.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.folder_name }}-unsigned
+          path: |
+            ${{ steps.meta.outputs.zip_name }}
+            ${{ steps.meta.outputs.zip_name }}.sha256
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  sign-trial-client:
+    needs: build-trial-client
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    environment: release-signing
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build-trial-client.outputs.folder_name }}-unsigned
+      - name: Sign TRIAL client through the hub (artifact only, no release)
+        env:
+          HNMO_REMOTE_SIGNER: "1"
+          RELEASE_PUBLISH_KEY: ${{ secrets.RELEASE_PUBLISH_KEY }}
+          HUB_URL: ${{ vars.HUB_URL || secrets.HUB_URL }}
+          HNMO_OFFICIAL_RELEASE: "1"
+        run: |
+          set -euo pipefail
+          version="${{ needs.build-trial-client.outputs.version }}"
+          folder_name="${{ needs.build-trial-client.outputs.folder_name }}"
+          zip_name="${{ needs.build-trial-client.outputs.zip_name }}"
+          sha256sum -c "${zip_name}.sha256"
+          unzip -q "$zip_name" -d pak-sign-stage
+          if [ -f "pak-sign-stage/${folder_name}/Data/hnmo.pak.manifest.json" ]; then
+            python3 client/web/tools/package-signing.py sign-pak --official --remote-signer --tag "$version" --manifest "pak-sign-stage/${folder_name}/Data/hnmo.pak.manifest.json" --sig "pak-sign-stage/${folder_name}/Data/hnmo.pak.manifest.json.sig"
+            python3 client/web/tools/package-signing.py verify-pak --manifest "pak-sign-stage/${folder_name}/Data/hnmo.pak.manifest.json" --sig "pak-sign-stage/${folder_name}/Data/hnmo.pak.manifest.json.sig"
+          fi
+          python3 client/web/tools/package-signing.py sign-client-integrity --official --remote-signer --tag "$version" --client-dir "pak-sign-stage/${folder_name}" --version "$version" --commit "$GITHUB_SHA"
+          python3 client/web/tools/package-signing.py verify-client-integrity --client-dir "pak-sign-stage/${folder_name}" --version "$version"
+          rm -f "$zip_name"
+          (cd pak-sign-stage && zip -9 -r -q "../${zip_name}" "$folder_name")
+          sha256sum "$zip_name" > "${zip_name}.sha256"
+          rm -rf pak-sign-stage
+          python3 client/web/tools/package-signing.py sign-client --official --remote-signer --tag "$version" --zip "$zip_name" --version "$version" --commit "$GITHUB_SHA" --manifest "${folder_name}.manifest.json" --sig "${folder_name}.manifest.json.sig"
+          python3 client/web/tools/package-signing.py verify-client --zip "$zip_name" --manifest "${folder_name}.manifest.json" --sig "${folder_name}.manifest.json.sig" --version "$version"
+          {
+            echo "### Internal TRIAL client signed (no release, no updater publish)"
+            echo "- Artifact: \`${folder_name}\` (note: ${{ inputs.note }})"
+            echo "- Zip: \`${zip_name}\`"
+            echo "- SHA-256: \`$(cut -d' ' -f1 "${zip_name}.sha256")\`"
+            echo "- **Retention:** 1 day only. Because this repository is public, any signed-in GitHub user can download workflow artifacts — **delete the artifact immediately after downloading it.**"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ needs.build-trial-client.outputs.folder_name }}
+          path: |
+            ${{ needs.build-trial-client.outputs.zip_name }}
+            ${{ needs.build-trial-client.outputs.zip_name }}.sha256
+            ${{ needs.build-trial-client.outputs.folder_name }}.manifest.json
+            ${{ needs.build-trial-client.outputs.folder_name }}.manifest.json.sig
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
