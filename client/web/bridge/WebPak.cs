@@ -23,6 +23,8 @@ internal sealed class WebPak : IDisposable
 
     private const string DataFolder = "data/";
 
+    private static readonly string[] SourceMapEndings = [".js.map", ".mjs.map", ".cjs.map", ".ts.map", ".css.map"];
+
     private static readonly FileExtensionContentTypeProvider ContentTypes = CreateContentTypes();
 
     private readonly DataPackArchive _archive;
@@ -115,10 +117,14 @@ internal sealed class WebPak : IDisposable
         return entries.Count;
     }
 
-    /// <summary>Whether a path asks for a source map, which is never sent.</summary>
+    /// <summary>
+    /// Whether a path asks for a source map, which is never sent. The worlds of the game are <c>.map</c> files too
+    /// (<c>EncTerrain1.map</c>), so only the map of a script or a style sheet counts.
+    /// </summary>
     /// <param name="path">The path.</param>
     /// <returns><see langword="true"/> for a source map.</returns>
-    public static bool IsSourceMap(string? path) => path?.EndsWith(".map", StringComparison.OrdinalIgnoreCase) is true;
+    public static bool IsSourceMap(string? path) => path is not null
+        && SourceMapEndings.Any(ending => path.EndsWith(ending, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Reads a text file of the pack, for the program itself.</summary>
     /// <param name="relativePath">The path.</param>

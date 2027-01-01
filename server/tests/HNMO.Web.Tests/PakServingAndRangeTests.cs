@@ -161,6 +161,8 @@ public class PakServingAndRangeTests
         var data = Path.Combine(root, "Data");
         Directory.CreateDirectory(Path.Combine(data, "Effect"));
         Directory.CreateDirectory(Path.Combine(data, "lang"));
+        Directory.CreateDirectory(Path.Combine(data, "World1"));
+        await File.WriteAllBytesAsync(Path.Combine(data, "World1", "EncTerrain1.map"), [1, 2, 3]).ConfigureAwait(false);
         await File.WriteAllBytesAsync(Path.Combine(data, "Effect", "1.OZJ"), [.. new byte[24], 0xFF, 0xD8, 0xFF, 0xE0, 1, 2]).ConfigureAwait(false);
         await File.WriteAllTextAsync(Path.Combine(data, "lang", "vi.json"), "{\"from\":\"game\"}").ConfigureAwait(false);
         if (packed)
@@ -168,6 +170,7 @@ public class PakServingAndRangeTests
             await this.RunBridgeToolAsync("--pack", data, Path.Combine(data, "packs")).ConfigureAwait(false);
             Directory.Delete(Path.Combine(data, "Effect"), true);
             Directory.Delete(Path.Combine(data, "lang"), true);
+            Directory.Delete(Path.Combine(data, "World1"), true);
         }
 
         await using var bridge = await this.StartBridgeAsync(contentRoot, s9Enabled: false, dataPath: data).ConfigureAwait(false);
@@ -177,6 +180,9 @@ public class PakServingAndRangeTests
         Assert.That(await picture.Content.ReadAsByteArrayAsync().ConfigureAwait(false), Is.EqualTo(new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 1, 2 }));
         Assert.That(picture.Headers.CacheControl?.NoCache, Is.True, "a player must not keep old data after an update");
         Assert.That(picture.Headers.CacheControl?.ToString(), Does.Not.Contain("immutable"));
+
+        using var world = await bridge.Client.GetAsync("/data/World1/EncTerrain1.map").ConfigureAwait(false);
+        Assert.That(world.StatusCode, Is.EqualTo(HttpStatusCode.OK), "the ground of a world is no source map");
 
         Assert.That(await bridge.Client.GetStringAsync("/data/lang/vi.json").ConfigureAwait(false), Does.Contain("HNMO"));
     }
