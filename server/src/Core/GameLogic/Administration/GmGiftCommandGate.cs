@@ -48,20 +48,32 @@ public sealed class GmGiftCommandGate
     public ValueTask<bool> MayUseAsync(Player player, IChatCommandPlugIn command, string message)
     {
         var login = player.Account?.LoginName;
+        var characterName = player.SelectedCharacter?.Name;
+        var now = player.GameContext.Clock.UtcNow;
         if (IsHostOnlyCommand(command.Key) && !this._store.IsFullHostAdmin(login))
         {
-            this._store.RecordAudit($"DENIED HOST-ONLY {login ?? "?"} {command.Key}: {message}");
+            var requiredGroup = GmCommandPermissionCatalog.Resolve(command.Key);
+            this._store.RecordStructuredAudit(now, characterName, login, command.Key, message, requiredGroup, allowed: false, reason: "hostOnly");
+            this._store.RecordAudit($"DENIED HOST-ONLY {login ?? "?"} {command.Key}: {GmPermissionStore.ShortenText(message)}");
             player.ShowMessage(() => player.GetText(
                 $"GM command '{command.Key}' is restricted to Host Administrators.",
                 $"Lệnh GM '{command.Key}' chỉ dành cho Quản trị viên máy chủ."));
             return new(false);
         }
 
-        if (!this._store.AuthorizeAndAudit(login, command.Key, message, out var required))
+        if (!this._store.AuthorizeAndAudit(characterName, login, command.Key, message, now, out var required, out var reason))
         {
-            player.ShowMessage(() => player.GetText(
-                $"GM command '{command.Key}' denied: missing permission '{required}'.",
-                $"Từ chối lệnh GM '{command.Key}': thiếu quyền '{required}'."));
+            player.ShowMessage(() => reason == "unlistedStaff"
+                ? player.GetText(
+                    $"GM command '{command.Key}' denied: your character is not listed for staff permissions.",
+                    $"Từ chối lệnh GM '{command.Key}': nhân vật của bạn chưa được cấp quyền trong danh sách nhân viên.")
+                : reason == "accountMismatch"
+                    ? player.GetText(
+                        $"GM command '{command.Key}' denied: staff account does not match.",
+                        $"Từ chối lệnh GM '{command.Key}': tài khoản nhân viên không khớp.")
+                    : player.GetText(
+                        $"GM command '{command.Key}' denied: missing permission '{required}'.",
+                        $"Từ chối lệnh GM '{command.Key}': thiếu quyền '{required}'."));
             return new(false);
         }
 
@@ -138,5 +150,17 @@ public sealed class GmGiftCommandGate
     /// <param name="command">The command.</param>
     /// <param name="message">The raw message.</param>
     public void NoteRefusal(Player player, IChatCommandPlugIn command, string message)
-        => this._store.RecordAudit($"REFUSED {player.Account?.LoginName ?? "?"} {command.Key}: {message}");
+    {
+        var group = GmCommandPermissionCatalog.Resolve(command.Key);
+        this._store.RecordStructuredAudit(
+            player.GameContext.Clock.UtcNow,
+            player.SelectedCharacter?.Name,
+            player.Account?.LoginName,
+            command.Key,
+            message,
+            group,
+            allowed: false,
+            reason: "insufficientStatus");
+        this._store.RecordAudit($"REFUSED {player.Account?.LoginName ?? "?"} {command.Key}: {GmPermissionStore.ShortenText(message)}");
+    }
 }

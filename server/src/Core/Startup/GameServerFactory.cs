@@ -49,6 +49,7 @@ using Microsoft.Extensions.Logging;
 /// <param name="featureStateCache">Optional 1.0.9 feature-state cache wired into active <see cref="MultiVaultPlugIn"/> and <see cref="AccountSafetyPlugIn"/> instances.</param>
 /// <param name="stateStore">Optional state store wired into <see cref="MiniGameRefundStore"/>, <see cref="ExtraEventPrizesPlugIn"/>, <see cref="MarketPlugIn"/>, and <see cref="JewelBankPlugIn"/>.</param>
 /// <param name="miniGameRefundStore">Optional shared mini-game refund store configured on each created game context.</param>
+/// <param name="gmPermissionStore">Optional persistent staff permission and audit store wired into <see cref="GameContext.GmGiftGate"/>.</param>
 public sealed class GameServerFactory(
     IGuildServer guildServer,
     IEventPublisher eventPublisher,
@@ -71,7 +72,8 @@ public sealed class GameServerFactory(
     ArenaBattleService? arenaBattleService = null,
     HnmoFeatureStateCache? featureStateCache = null,
     IHnmoStateStore? stateStore = null,
-    MiniGameRefundStore? miniGameRefundStore = null)
+    MiniGameRefundStore? miniGameRefundStore = null,
+    GmPermissionStore? gmPermissionStore = null)
     : IGameServerFactory
 {
     private readonly GiftItemRegistry? _giftItemRegistry = giftItemRegistry;
@@ -161,6 +163,11 @@ public sealed class GameServerFactory(
         }
 
         HostFeatureSwitches.SetFor(server.Context, hostSettings.PlanFeatureSwitches);
+        if (gmPermissionStore is not null && server.Context is GameContext gameContext)
+        {
+            gameContext.GmGiftGate = new GmGiftCommandGate(gmPermissionStore, this._giftItemRegistry);
+        }
+
         if (MarketPlugIn.Find(server.Context) is { } market)
         {
             market.WireDefaultHooks(persistenceContextProvider, server.Context.Configuration, server.Context.Clock, realm, loggerFactory, stateStore);

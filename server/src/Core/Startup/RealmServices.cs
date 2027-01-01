@@ -252,6 +252,9 @@ public static class RealmServices
         });
         services.TryAddSingleton<HnmoFeatureStateCache>();
         services.TryAddSingleton(x => new HNMO.GameLogic.MiniGames.MiniGameRefundStore(x.GetRequiredService<IHnmoStateStore>(), HnmoSaveFolder.DefaultStateFileName));
+        services.TryAddSingleton(x => options.IsDemo
+            ? new GmPermissionStore()
+            : GmPermissionStore.CreatePersistent(HnmoSaveFolder.DefaultStateFileName, x.GetRequiredService<IHnmoStateStore>()));
         services.TryAddSingleton(x => new ArenaBattleService(x.GetRequiredService<IHnmoStateStore>()));
         services.TryAddSingleton<ILoginRules>(x =>
         {
