@@ -418,38 +418,9 @@ internal sealed class PublicServerListService : BackgroundService
     }
 
     /// <summary>
-    /// Returns <c>true</c> only for a public <c>https://</c> URL (rejecting HTTP, credentials, localhost,
-    /// private/loopback IPs, Tailscale CGNAT <c>100.64.0.0/10</c>, and GitHub hosts).
+    /// Returns <c>true</c> only for a public <c>https://</c> URL (delegates to <see cref="HostSettingsValidator.IsPublicDirectoryUrl"/>).
     /// </summary>
-    internal static bool IsPublicDirectoryUrl(string? url)
-    {
-        if (string.IsNullOrWhiteSpace(url)
-            || !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri)
-            || uri.Scheme != Uri.UriSchemeHttps
-            || !string.IsNullOrEmpty(uri.UserInfo))
-        {
-            return false;
-        }
-
-        var host = uri.Host.Trim().ToLowerInvariant();
-        if (host.Length == 0
-            || host == "localhost"
-            || host.EndsWith(".localhost", StringComparison.Ordinal)
-            || host.EndsWith(".local", StringComparison.Ordinal)
-            || host.EndsWith(".internal", StringComparison.Ordinal)
-            || host.Contains("github.com", StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        if (System.Net.IPAddress.TryParse(host, out var ip))
-        {
-            return !HostSettingsValidator.IsPrivateOrLoopbackAddress(ip)
-                && !HostSettingsValidator.IsTailscaleIpv4(ip);
-        }
-
-        return true;
-    }
+    internal static bool IsPublicDirectoryUrl(string? url) => HostSettingsValidator.IsPublicDirectoryUrl(url);
 
     private bool MayReport(DeveloperHubState state, int maximumPerHour)
     {
