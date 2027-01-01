@@ -221,6 +221,29 @@ public sealed class BrowserHostAccountSetupTests
                 Assert.That(badBrandResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             }
 
+            // Default server name ("HenryN Mu Online") fails with 400 InvalidServerName and does not create user.
+            using (var defaultNameReq = new HttpRequestMessage(HttpMethod.Post, HostSetupEndpoints.BrowserFirstAccountPath))
+            {
+                defaultNameReq.Headers.Add(HostSetupBrowserGuard.BrowserRequestHeaderName, "1");
+                defaultNameReq.Headers.Add("Origin", address.TrimEnd('/'));
+                defaultNameReq.Headers.Add("Sec-Fetch-Site", "same-origin");
+                defaultNameReq.Content = JsonContent.Create(new
+                {
+                    name = "admin",
+                    email = "host@example.com",
+                    password = TestHostPass,
+                    confirmation = TestHostPass,
+                    disclaimerAccepted = true,
+                    disclaimerVersion = HostAgreement.Version,
+                    language = "en",
+                    serverName = "HenryN Mu Online",
+                });
+                var defaultNameResp = await client.SendAsync(defaultNameReq);
+                Assert.That(defaultNameResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+                var payload = await defaultNameResp.Content.ReadFromJsonAsync<JsonElement>();
+                Assert.That(payload.GetProperty("status").GetString(), Is.EqualTo("InvalidServerName"));
+            }
+
             Assert.That(await users.GetCountAsync(), Is.EqualTo(0));
 
             // Valid creation persists api-key.txt, host-account-ready.json, brand/GameAddress, signs in, redirects to /finish-setup, and never leaks raw websiteKey.
