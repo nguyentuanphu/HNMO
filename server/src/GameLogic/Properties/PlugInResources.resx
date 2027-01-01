@@ -3209,4 +3209,16 @@
   <data name="BotConfiguration_SmartAmbientChat_Description" xml:space="preserve">
     <value>Bots occasionally post persona-based ambient chat in safe zones and markets.</value>
   </data>
+  <data name="MapStudioPkExemptionPlugIn_Name" xml:space="preserve">
+    <value>Map Studio free-PK zone rules</value>
+  </data>
+  <data name="MapStudioPkExemptionPlugIn_Description" xml:space="preserve">
+    <value>Exempts PvP kills inside Map Studio free-PK tiles from outlaw penalties.</value>
+  </data>
+  <data name="MapStudioTileSyncPlugIn_Name" xml:space="preserve">
+    <value>Map Studio server tile overrides</value>
+  </data>
+  <data name="MapStudioTileSyncPlugIn_Description" xml:space="preserve">
+    <value>Applies verified Map Studio safe zone, free-PK, and wall tile overrides to running maps.</value>
+  </data>
 </root>

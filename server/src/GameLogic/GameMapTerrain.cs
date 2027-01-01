@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic;
 
 using System.Runtime.CompilerServices;
+using HNMO.Interfaces.SignedStudio;
 using HNMO.Pathfinding;
 
 /// <summary>
@@ -44,6 +45,10 @@ public class GameMapTerrain
 
     private Point? _anyWalkableCoordinate;
 
+    private byte[]? _baseTerrainData;
+
+    private bool _hasMapStudioOverrides;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="GameMapTerrain"/> class.
     /// </summary>
@@ -72,6 +77,11 @@ public class GameMapTerrain
     /// Gets a grid of all walkable coordinates.
     /// </summary>
     public bool[,] WalkMap { get; } = new bool[MapSize, MapSize];
+
+    /// <summary>
+    /// Gets a grid of all Map Studio free-PK coordinates (where PvP kills incur no outlaw/PK penalty).
+    /// </summary>
+    public bool[,] FreePkMap { get; } = new bool[MapSize, MapSize];
 
     /// <summary>
     /// Gets a grid of the walkable coordinates of monsters.
@@ -347,10 +357,104 @@ public class GameMapTerrain
     /// </remarks>
     public void LoadTerrainData(byte[]? terrainData)
     {
+        this._baseTerrainData = terrainData?.ToArray();
+        this._hasMapStudioOverrides = false;
+        this.LoadRawTerrainData(this._baseTerrainData);
+    }
+
+    /// <summary>
+    /// Applies verified Map Studio tile overrides on top of the baseline terrain, or reverts cleanly
+    /// back to the baseline terrain when <paramref name="overrides"/> is <c>null</c> or empty.
+    /// </summary>
+    /// <param name="overrides">The verified tile overrides, or <c>null</c> to revert to vanilla.</param>
+    /// <param name="canBlockTile">Optional predicate returning <c>false</c> for protected tiles that must not be walled in.</param>
+    public void ApplyMapStudioTileOverrides(
+        IReadOnlyList<MapTileOverrideEntry>? overrides,
+        Func<int, int, bool>? canBlockTile = null)
+    {
+        if (overrides is null || overrides.Count == 0)
+        {
+            if (this._hasMapStudioOverrides)
+            {
+                this._hasMapStudioOverrides = false;
+                this.LoadRawTerrainData(this._baseTerrainData);
+            }
+
+            return;
+        }
+
+        if (this._hasMapStudioOverrides)
+        {
+            this.LoadRawTerrainData(this._baseTerrainData);
+        }
+
+        var baselineSpan = this._baseTerrainData is { Length: > 3 }
+            ? this._baseTerrainData.AsSpan(3)
+            : DefaultTerrain.AsSpan();
+
+        foreach (var entry in overrides)
+        {
+            var x1 = Math.Clamp(entry.X1, 0, MapSize - 1);
+            var x2 = Math.Clamp(entry.X2, x1, MapSize - 1);
+            var y1 = Math.Clamp(entry.Y1, 0, MapSize - 1);
+            var y2 = Math.Clamp(entry.Y2, y1, MapSize - 1);
+
+            for (var x = x1; x <= x2; x++)
+            {
+                for (var y = y1; y <= y2; y++)
+                {
+                    var bx = (byte)x;
+                    var by = (byte)y;
+                    switch (entry.Flag)
+                    {
+                        case "safezone":
+                            this.AttributeMap[bx, by] |= SafezoneBit;
+                            this.SafezoneMap[bx, by] = true;
+                            this.FreePkMap[bx, by] = false;
+                            this.WalkMap[bx, by] = IsWalkableValue(this.AttributeMap[bx, by]);
+                            this.UpdateAiGridValue(bx, by);
+                            break;
+                        case "pk_free":
+                            this.AttributeMap[bx, by] &= unchecked((byte)~SafezoneBit);
+                            this.SafezoneMap[bx, by] = false;
+                            this.FreePkMap[bx, by] = true;
+                            this.WalkMap[bx, by] = IsWalkableValue(this.AttributeMap[bx, by]);
+                            this.UpdateAiGridValue(bx, by);
+                            break;
+                        case "wall_blocked":
+                            if (canBlockTile is null || canBlockTile(bx, by))
+                            {
+                                this.AttributeMap[bx, by] |= (byte)TerrainAttributeType.Blocked;
+                                this.AttributeMap[bx, by] &= unchecked((byte)~SafezoneBit);
+                                this.SafezoneMap[bx, by] = false;
+                                this.FreePkMap[bx, by] = false;
+                                this.WalkMap[bx, by] = false;
+                                this.UpdateAiGridValue(bx, by);
+                            }
+
+                            break;
+                        case "restore_vanilla":
+                            var idx = (by << 8) | bx;
+                            this.AttributeMap[bx, by] = idx < baselineSpan.Length ? baselineSpan[idx] : (byte)0;
+                            this.FreePkMap[bx, by] = false;
+                            this.RefreshTile(bx, by);
+                            break;
+                    }
+                }
+            }
+        }
+
+        this._hasMapStudioOverrides = true;
+        this._spawnPoints = this.BuildSpawnPoints(out this._anyWalkableCoordinate);
+    }
+
+    private void LoadRawTerrainData(byte[]? terrainData)
+    {
         // The tiles which aren't part of the data get the same state as in a new terrain.
         Array.Clear(this.AttributeMap);
         Array.Clear(this.WalkMap);
         Array.Clear(this.SafezoneMap);
+        Array.Clear(this.FreePkMap);
         Array.Clear(this.AIgrid);
         this.ReadTerrainData(terrainData is { } ? terrainData.AsSpan(3) : DefaultTerrain);
         this._spawnPoints = this.BuildSpawnPoints(out this._anyWalkableCoordinate);

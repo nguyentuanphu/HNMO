@@ -7743,5 +7743,17 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized BotConfiguration_SmartAmbientChat_Description text.</summary>
         public static string BotConfiguration_SmartAmbientChat_Description => ResourceManager.GetString("BotConfiguration_SmartAmbientChat_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized MapStudioPkExemptionPlugIn_Name text.</summary>
+        public static string MapStudioPkExemptionPlugIn_Name => ResourceManager.GetString("MapStudioPkExemptionPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized MapStudioPkExemptionPlugIn_Description text.</summary>
+        public static string MapStudioPkExemptionPlugIn_Description => ResourceManager.GetString("MapStudioPkExemptionPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized MapStudioTileSyncPlugIn_Name text.</summary>
+        public static string MapStudioTileSyncPlugIn_Name => ResourceManager.GetString("MapStudioTileSyncPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized MapStudioTileSyncPlugIn_Description text.</summary>
+        public static string MapStudioTileSyncPlugIn_Description => ResourceManager.GetString("MapStudioTileSyncPlugIn_Description", resourceCulture)!;
     }
 }
