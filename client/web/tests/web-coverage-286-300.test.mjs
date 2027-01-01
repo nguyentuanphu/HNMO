@@ -1808,7 +1808,7 @@ test('300. arenaWindow.ts :: renderGuildWar renders EN/VI rules, champion, pre-m
     win.renderGuildWar(bodyEn, baseWar());
     assert.equal(bodyEn.querySelector('h3.hnmo-arena-head').textContent, 'Guild war');
     assert.equal(bodyEn.querySelector('#arena-guild-champion').textContent, 'Guild war champion of the week: Valkyrie');
-    assert.match(bodyEn.querySelector('#arena-guild-status').textContent, /Next: Sat 20:00 Sydney \(in 2:05\)\. Signed up: Alpha \(4\)\./);
+    assert.match(bodyEn.querySelector('#arena-guild-status').textContent, /Next: Sat 20:00 server time \(in 2:05\)\. Signed up: Alpha \(4\)\./);
     const joinBtn = bodyEn.querySelector('#arena-guild-join');
     assert.equal(joinBtn.textContent, 'Fight for my guild');
     assert.equal(joinBtn.disabled, false);
