@@ -12,6 +12,7 @@ import { currentLanguage } from '../i18n.js';
 import { isImeComposing, isTyping } from '../game/windowKeys.js';
 import { PARTY_VOICE_TEXT, type PartyVoiceManager } from '../game/partyVoice.js';
 import { gameArtStyle, gameButtonLook } from './gameArt.js';
+import { isTouchViewport } from './rml.js';
 import { syncSeasonNineLook } from './seasonNineLook.js';
 
 const PANEL_LAYOUT_CSS = `
@@ -193,10 +194,12 @@ export class PartyVoicePanel {
       return;
     }
 
-    const hint = document.createElement('div');
-    hint.className = 'hnmo-pv-note';
-    hint.textContent = tx(PARTY_VOICE_TEXT.pttHint);
-    this.root.appendChild(hint);
+    if (!isTouchViewport()) {
+      const hint = document.createElement('div');
+      hint.className = 'hnmo-pv-note';
+      hint.textContent = tx(PARTY_VOICE_TEXT.pttHint);
+      this.root.appendChild(hint);
+    }
 
     const row = document.createElement('div');
     row.className = 'hnmo-pv-row';
