@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>HNMO.HostStart</AssemblyName>
+    <RootNamespace>HNMO.HostStart</RootNamespace>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>../../../tray/HNMO.ico</ApplicationIcon>
+    <Version>1.1.0</Version>
+    <Product>HNMO Host Start</Product>
+    <Company>HNMO</Company>
+    <Description>Starts HNMO with a host server profile after verifying the official launcher manifest.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.6.2" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="All" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="../integrity-pub.pem" LogicalName="HNMO.HostStart.integrity-pub.pem" />
+  </ItemGroup>
+
+</Project>

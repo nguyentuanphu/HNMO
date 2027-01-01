@@ -931,5 +931,9 @@ if [ "${HNMO_CLEAN_ROOT_LAYOUT:-0}" = 1 ]; then
     dotnet publish "$WEB/tools/hnmo/launcher-stub/HNMO.Server.Launcher.csproj" -c Release -r win-x64 --no-self-contained -o "$OUT/" -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false
     rm -f "$OUT/"*.pdb
   fi
+  if [ -f "$WEB/tools/hnmo/player-stub/HNMO.HostStart.csproj" ]; then
+    dotnet build "$WEB/tools/hnmo/player-stub/HNMO.HostStart.csproj" -c Release -o "$OUT/app/player-stub/" -p:DebugType=none -p:DebugSymbols=false
+    rm -f "$OUT/app/player-stub/"*.pdb
+  fi
 fi
 echo "Done: $OUT"

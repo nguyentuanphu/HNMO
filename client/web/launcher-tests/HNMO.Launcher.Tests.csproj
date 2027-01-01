@@ -26,6 +26,7 @@
     <Compile Include="../tray/TrayLog.cs" Link="TrayLog.cs" />
     <Compile Include="../tray/HostWindowBrand.cs" Link="HostWindowBrand.cs" />
     <Compile Include="../tools/hnmo/launcher-stub/LauncherGuard.cs" Link="LauncherGuard.cs" />
+    <Compile Include="../tools/hnmo/player-stub/HostStartCore.cs" Link="HostStartCore.cs" />
     <Compile Include="../../../server/src/ClientLauncher.Core/LauncherBrandPalette.cs" Link="LauncherBrandPalette.cs" />
   </ItemGroup>
   <Target Name="BuildFakeRealmHost" AfterTargets="Build">
