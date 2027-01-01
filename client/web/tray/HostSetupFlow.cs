@@ -419,7 +419,7 @@ public static class HostSetupFlow
         public static string QuickHelpHeading(bool vi) => vi ? "Trợ giúp nhanh" : "Quick help";
 
         public static string QuickHelpBody(bool vi) => vi
-            ? "• Tạo tài khoản quản trị (Google hoặc mật khẩu cục bộ).\n• Hoàn tất danh sách kiểm tra thiết lập rồi bấm Hoàn tất.\n• Cần hỗ trợ? Dùng nút Discord / Zalo nếu máy chủ có bật."
+            ? "• Tạo tài khoản quản trị (Google hoặc mật khẩu cục bộ).\n• Hoàn tất danh sách kiểm tra thiết lập rồi bấm Hoàn tất.\n• Cần hỗ trợ? Dùng nút Discord / Zalo nếu server có bật."
             : "• Create your host admin account (Google or local password).\n• Finish the setup checklist and save.\n• Need help? Use the Discord / Zalo buttons when enabled.";
     }
 
