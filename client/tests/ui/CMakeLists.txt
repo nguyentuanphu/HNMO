@@ -180,6 +180,12 @@ mu_add_test(
 )
 
 mu_add_test(
+    NAME equipment_move_lock_tests
+    SOURCES
+        test_equipment_move_lock.cpp
+)
+
+mu_add_test(
     NAME tooltip_placement_tests
     SOURCES
         test_tooltip_placement.cpp
