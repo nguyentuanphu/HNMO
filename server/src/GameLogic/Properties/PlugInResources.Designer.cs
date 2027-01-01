@@ -7352,6 +7352,12 @@ namespace HNMO.GameLogic.Properties {
         /// <summary>Gets the localized Chaos machine rates description.</summary>
         public static string ChaosRatesPlugIn_Description => ResourceManager.GetString("ChaosRatesPlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized server difficulty name.</summary>
+        public static string DifficultyPlugIn_Name => ResourceManager.GetString("DifficultyPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized server difficulty description.</summary>
+        public static string DifficultyPlugIn_Description => ResourceManager.GetString("DifficultyPlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized Combat damage limits name.</summary>
         public static string CombatLimitsPlugIn_Name => ResourceManager.GetString("CombatLimitsPlugIn_Name", resourceCulture)!;
 

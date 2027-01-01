@@ -327,6 +327,47 @@ public class MonsterKillCounterTests
         }
     }
 
+    /// <summary>Verifies a failed load counts new kills separately, never overwrites the DB before load succeeds, and adds old+new once load works.</summary>
+    [Test]
+    public async ValueTask LoadFailsOnce_ThreeKills_Save_LoadWorks_SaveWritesOldPlusThreeAsync()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-kills-loaderr-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        var stateFile = Path.Combine(tempDir, "kills.json");
+        var backend = new ThrowingOnUpsertBackend();
+        HnmoPlayerStateRowStoreRegistry.RegisterBackend(stateFile, backend);
+        try
+        {
+            var (gameContext, persistence, map) = await CreateGameContextAsync(stateFile, "Season 6.3", hostEnabled: true).ConfigureAwait(false);
+            await using var _ = gameContext;
+
+            var charId = Guid.NewGuid();
+            backend.UpsertBatch([new HnmoFeatureRow("monster.kills", $"Season 6.3|{charId:N}", "{\"Total\":10,\"ByMonster\":{\"1\":10}}", DateTime.UtcNow, null)], []);
+
+            backend.ThrowOnLoad = true;
+            var player = await CreateEnteredPlayerAsync(gameContext, persistence, map, "hero", "HeroChar", charId).ConfigureAwait(false);
+            var plugIn = MonsterKillCounterPlugIn.Get(gameContext)!;
+            var mobDef = gameContext.Configuration.Monsters.First(x => x.Number == 1);
+
+            for (var i = 0; i < 3; i++)
+            {
+                await plugIn.AttackableGotKilledAsync(CreateMonster(gameContext, mobDef, map), player).ConfigureAwait(false);
+            }
+
+            Assert.That(await player.SaveProgressAsync().ConfigureAwait(false), Is.True);
+            Assert.That(backend.LoadAll("monster.kills").Single().PayloadJson, Does.Contain("\"Total\":10"), "must not overwrite DB before load succeeds");
+
+            backend.ThrowOnLoad = false;
+            Assert.That(await player.SaveProgressAsync().ConfigureAwait(false), Is.True);
+            Assert.That(backend.LoadAll("monster.kills").Single().PayloadJson, Does.Contain("\"Total\":13"));
+        }
+        finally
+        {
+            HnmoPlayerStateRowStoreRegistry.ResetForTests();
+            CleanupDir(tempDir);
+        }
+    }
+
     private static async ValueTask<(GameContext GameContext, InMemoryPersistenceContextProvider Persistence, GameMap Map)> CreateGameContextAsync(
         string stateFile,
         string seasonName,
@@ -487,6 +528,8 @@ public class MonsterKillCounterTests
 
         public bool ThrowOnUpsert { get; set; }
 
+        public bool ThrowOnLoad { get; set; }
+
         public int LoadAllCalls { get; private set; }
 
         public int LoadScopeRowsCalls { get; private set; }
@@ -522,6 +565,11 @@ public class MonsterKillCounterTests
         public IReadOnlyList<HnmoFeatureRow> LoadScopeRows(string feature, string scopePrefix)
         {
             this.LoadScopeRowsCalls++;
+            if (this.ThrowOnLoad)
+            {
+                throw new InvalidOperationException("simulated counter DB load failure");
+            }
+
             return this._inner.LoadScopeRows(feature, scopePrefix);
         }
 

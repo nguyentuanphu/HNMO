@@ -1,0 +1,119 @@
+@page "/difficulty"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+@using HNMO.GameLogic.PlugIns.Difficulty
+@using HNMO.Web.AdminPanel.Properties
+
+<AdminPageTitle>@L("Server difficulty", "Độ khó của server")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Server difficulty", "Độ khó của server")" />
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@L("Server difficulty", "Độ khó của server")</h1>
+    <InfoTip WhatItChangesEn="Sets EXP, item/jewel drops, monster/event/boss Zen, Chaos Machine +10..+15, and reset tiers to Easy, Medium, or Hard."
+             WhatItChangesVi="Đặt EXP, rớt đồ/ngọc, Zen quái/sự kiện/boss, Máy Chaos +10..+15 và mốc reset sang Dễ, Vừa hoặc Khó."
+             ImpactEn="Applies immediately across all game servers without a restart; items players already own do not change."
+             ImpactVi="Áp dụng ngay cho mọi server game mà không cần khởi động lại; đồ người chơi đã có không đổi."
+             RequiresRestart="false" />
+</div>
+<PageHelp Summary="@L("Choose how hard the game is. The page shows first what will change; nothing is written before you confirm. The difficulty is a factor on top of the rates on the other pages, which stay as they are. You can go back to the state before the last choice.", "Chọn game dễ hay khó. Trang này cho xem trước những gì sẽ thay đổi; chưa ghi gì trước khi bạn xác nhận. Độ khó là hệ số nhân thêm vào tỉ lệ ở các trang khác, các tỉ lệ đó giữ nguyên. Bạn có thể quay lại trạng thái trước lần chọn cuối.")">
+    <ul class="mb-0 mt-1">
+        <li>@L("Experience: the factor applies to every sub-server, on top of its own rate, so a VIP server keeps its advantage.", "Kinh nghiệm: hệ số áp dụng cho mọi server con, nhân thêm vào tỉ lệ riêng, nên server VIP vẫn giữ lợi thế.")</li>
+        <li>@L("Drops which a boss always gives, coins, stat points of resets and extra prizes of events never change.", "Đồ boss luôn rớt, coin, điểm cộng của reset và quà thêm của sự kiện không bao giờ thay đổi.")</li>
+        <li>@L("A success rate which you have set for a Chaos Machine recipe stays exactly as you set it.", "Tỉ lệ thành công bạn đã đặt riêng cho một công thức Máy Chaos giữ đúng như bạn đặt.")</li>
+    </ul>
+</PageHelp>
+
+@if (this._message is { } message)
+{
+    <div class="alert @(this._isError ? "alert-danger" : "alert-success")" role="@(this._isError ? "alert" : "status")" id="difficulty-message">@message</div>
+}
+
+@if (this._isLoading)
+{
+    <p>@Resources.Loading</p>
+}
+else if (this._isArena)
+{
+    <div class="alert alert-info" id="difficulty-arena-notice" role="status">
+        @L("The Arena uses fixed class characters with no leveling, item drops, Chaos Machine upgrades, or resets, so difficulty presets do not apply here.", "Đấu trường Arena dùng nhân vật mẫu cố định, không cày cấp, rớt đồ, ép Máy Chaos hay reset, nên các mức độ khó không áp dụng ở đây.")
+    </div>
+}
+else if (this._current is { } current)
+{
+    <p id="difficulty-now">
+        @L("Now:", "Hiện tại:") <strong>@this.NameOfCurrent()</strong>
+        @if (this._game is { } game)
+        {
+            <span class="ms-1">@string.Format(L("· final experience {0} (base × server × difficulty)", "· kinh nghiệm cuối {0} (gốc × server × độ khó)"), this.FormatFinalExpRange(this._isActive ? current.ExperiencePercent : 100))</span>
+        }
+    </p>
+    <div class="row g-3 mb-3">
+        @foreach (var preset in DifficultyPreset.All)
+        {
+            <div class="col-12 col-lg-4">
+                <section class="card h-100" id="difficulty-card-@preset.Id">
+                    <div class="card-body d-flex flex-column">
+                        <h2 class="h5">@NameOf(preset.Id)</h2>
+                        <p>@DescriptionOf(preset.Id)</p>
+                        <ul class="mb-3">
+                            <li>@L("Experience", "Kinh nghiệm"): @Percent(preset.Experience)</li>
+                            <li>@L("Item drops", "Rớt đồ"): @Percent(preset.Items)</li>
+                            <li>@L("Jewels, on top of the item drops", "Ngọc, nhân thêm vào rớt đồ"): @Percent(preset.Jewels)</li>
+                            <li>@L("Zen of monsters", "Zen của quái"): @Percent(preset.Zen)</li>
+                            <li>@L("Zen of events / world bosses", "Zen của sự kiện / boss thế giới"): @Percent(preset.EventZen) / @Percent(preset.BossZen)</li>
+                            <li>@L("Chaos Machine +10 to +15", "Máy Chaos +10 đến +15"): @Percents(preset.Upgrades)</li>
+                            @foreach (var (from, level, zen) in preset.Resets)
+                            {
+                                <li>@string.Format(L("Reset from {0} resets on: level {1}, {2} Zen", "Reset từ mốc {0} lần: cấp {1}, {2} Zen"), from, level, Number(zen))</li>
+                            }
+                        </ul>
+                        <button type="button" class="btn btn-primary mt-auto align-self-start" id="difficulty-choose-@preset.Id" disabled="@this._isBusy" title="@L("Shows first what will change", "Cho xem trước những gì sẽ thay đổi")" @onclick="() => this.AskAsync(preset)">@L("Show what changes", "Xem thay đổi")</button>
+                    </div>
+                </section>
+            </div>
+        }
+    </div>
+
+    @if (current.Previous is not null)
+    {
+        <button type="button" class="btn btn-outline-secondary mb-3" id="difficulty-back" disabled="@this._isBusy" title="@L("Shows first what goes back", "Cho xem trước những gì sẽ quay lại")" @onclick="this.AskBackAsync">@L("Go back to before the last choice", "Quay lại trước lần chọn cuối")</button>
+    }
+
+    @if (this._preview is { } preview)
+    {
+        <section class="alert alert-warning" role="group" aria-labelledby="difficulty-question" id="difficulty-preview">
+            <h2 class="h5" id="difficulty-question">@(this._chosen is { } chosen ? string.Format(L("{0}: this will change", "{0}: những mục sẽ thay đổi"), NameOf(chosen.Id)) : L("This goes back to how it was", "Những mục này quay lại như trước"))</h2>
+            <div class="table-responsive">
+                <table class="table table-sm mb-2">
+                    <thead><tr><th>@L("Setting", "Mục")</th><th>@L("Now", "Hiện tại")</th><th>@L("Afterwards", "Sau đó")</th></tr></thead>
+                    <tbody>
+                        @foreach (var (caption, before, after) in this.Lines(preview))
+                        {
+                            <tr><td>@caption</td><td>@before</td><td><strong>@after</strong></td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (this.PreviewMaxFinalExperienceRate(preview) is > 5000 and var finalExp && this._game is not null)
+            {
+                <div class="alert alert-danger py-2 mb-2" id="difficulty-high-exp-warning" role="alert">
+                    @string.Format(L("Warning: the highest final EXP rate will be ×{0} (above ×5,000), because the difficulty factor multiplies base × server rate.", "Cảnh báo: tỉ lệ EXP cuối cùng cao nhất sẽ là ×{0} (trên ×5.000), vì hệ số độ khó nhân thêm vào tỉ lệ gốc × server."), Number(finalExp))
+                </div>
+            }
+            @if (preview.AreResetsOff)
+            {
+                <p class="mb-2" id="difficulty-resets-off">@L("The reset tiers are switched off (page “Resets & Relife”), so their level and Zen have no effect until you switch them on.", "Các mức reset đang tắt (trang “Reset và relife”), nên cấp và Zen của chúng chưa có tác dụng cho tới khi bạn bật.")</p>
+            }
+            @if (preview.KeptTiers > 0)
+            {
+                <p class="mb-2" id="difficulty-kept">@string.Format(L("{0} reset tier(s) were edited since and stay as they are.", "{0} mức reset đã được sửa sau đó và giữ nguyên."), preview.KeptTiers)</p>
+            }
+            @if (preview.KeptRateKeys is { Count: > 0 } keptRates)
+            {
+                <p class="mb-2" id="difficulty-kept-rates">@string.Format(L("Edited since the preset and kept as they are: {0}.", "Đã được sửa sau khi chọn độ khó và giữ nguyên: {0}."), string.Join(", ", keptRates.Select(RateCaption)))</p>
+            }
+            <p class="mb-2">@L("Works at once, without a restart. What players already have doesn’t change.", "Có hiệu lực ngay, không cần khởi động lại. Những gì người chơi đã có không thay đổi.")</p>
+            <button type="button" class="btn btn-warning" id="difficulty-yes" disabled="@this._isBusy" title="@L("Writes the change now", "Ghi thay đổi ngay")" @onclick="this.ApplyAsync">@L("Yes, change it", "Có, thay đổi")</button>
+            <button type="button" class="btn btn-outline-secondary" id="difficulty-no" disabled="@this._isBusy" title="@L("Changes nothing", "Không thay đổi gì")" @onclick="this.Close">@L("No, leave it", "Không, giữ nguyên")</button>
+        </section>
+    }
+}

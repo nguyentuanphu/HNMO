@@ -391,6 +391,12 @@ public static class HostSetupEndpoints
                         activeMaps = measured.ActiveMaps,
                         cpuPercent = measured.CpuPercent,
                         ramMb = measured.RamMb,
+                        bytesInPerSec = measured.BytesInPerSec,
+                        bytesOutPerSec = measured.BytesOutPerSec,
+                        botMsPerSec = measured.BotMsPerSec,
+                        monsterMsPerSec = measured.MonsterMsPerSec,
+                        playerMsPerSec = measured.PlayerMsPerSec,
+                        dbSaveMsPerSec = measured.DbSaveMsPerSec,
                     });
                 })
             .AllowAnonymous()

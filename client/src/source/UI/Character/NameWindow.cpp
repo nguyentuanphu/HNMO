@@ -23,6 +23,8 @@
 #include "GameLogic/DevQa/DevQaBotStudio.h"
 #include "Data/GameConfig/GameConfig.h"
 #include "UI/Core/WindowSystem.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "UI/QoL/EquipmentInspectWindow.h"
 #include "UI/QoL/EventsTimetableWindow.h"
 #include "Core/Text/Utf8.h"
@@ -146,6 +148,35 @@ bool mu::ui::window::CNameWindow::UpdateKeyEvent()
     if (mu::ui::window::IsPress(VK_F8) == true)
     {
         m_bShowMonsterHealthBar = !m_bShowMonsterHealthBar;
+    }
+
+    if (UI::QoL::GlobalEquipmentInspectWindow().IsOpen() && mu::ui::window::IsPress('P') == true)
+    {
+        auto& inspectWin = UI::QoL::GlobalEquipmentInspectWindow();
+        const auto& s9State = GameLogic::SeasonNine::SeasonNineClientState::Instance();
+        std::string_view realm = "s6.3";
+        switch (GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm())
+        {
+        case GameLogic::SeasonNine::RealmKey::Classic:
+            realm = "classic";
+            break;
+        case GameLogic::SeasonNine::RealmKey::SeasonNine:
+            realm = "s9";
+            break;
+        case GameLogic::SeasonNine::RealmKey::Arena:
+            realm = "arena";
+            break;
+        case GameLogic::SeasonNine::RealmKey::SeasonSix:
+        default:
+            realm = s9State.IsClassicRealm()
+                ? "classic"
+                : (s9State.IsSeasonNineRealm() ? "s9" : "s6.3");
+            break;
+        }
+        const std::string heroName = (Hero != nullptr) ? Core::Text::ToUtf8(Hero->ID) : std::string{};
+        inspectWin.RequestSetPrivacy(realm, heroName, !inspectWin.HideMyEquipment(), false);
+        PlayBuffer(SOUND_CLICK01);
+        return false;
     }
 
     return true;
@@ -293,6 +324,7 @@ void mu::ui::window::CNameWindow::RenderLabels()
         if (inspectWin.IsOpen())
         {
             const auto vm = inspectWin.BuildViewModel(activeLocale, static_cast<int>(WindowWidth), static_cast<int>(WindowHeight));
+            const bool vi = activeLocale == "vi";
             char headerBuf[160]{};
             if (vm.hiddenByTarget)
             {
@@ -300,9 +332,9 @@ void mu::ui::window::CNameWindow::RenderLabels()
             }
             else if (vm.character.has_value())
             {
-                std::snprintf(headerBuf, sizeof(headerBuf), "%s: %s (Lv.%d R.%d) [%zu slots]",
+                std::snprintf(headerBuf, sizeof(headerBuf), "%s: %s (Lv.%d R.%d) [Esc]",
                               vm.titleText.c_str(), vm.character->characterName.c_str(),
-                              vm.character->level, vm.character->resetCount, vm.slots.size());
+                              vm.character->level, vm.character->resetCount);
             }
             if (headerBuf[0] != '\0')
             {
@@ -311,6 +343,61 @@ void mu::ui::window::CNameWindow::RenderLabels()
                 g_pRenderText->SetBgColor(16, 20, 30, 220);
                 const std::wstring wHeader = Core::Text::FromUtf8(headerBuf);
                 g_pRenderText->RenderText(320, 44, wHeader.c_str(), 0, 0, RT3_WRITE_CENTER);
+
+                if (!vm.hiddenByTarget && !vm.slots.empty())
+                {
+                    g_pRenderText->SetFont(g_hFont);
+                    g_pRenderText->SetTextColor(235, 235, 235, 255);
+                    g_pRenderText->SetBgColor(16, 20, 30, 200);
+                    const auto& slotLabels = UI::QoL::EquipmentInspectWindow::CanonicalSlotLabels();
+                    int rowY = 58;
+                    for (std::size_t idx = 0; idx < slotLabels.size(); ++idx)
+                    {
+                        const auto& meta = slotLabels[idx];
+                        const char* slotName = vi ? meta.labelVi.data() : meta.labelEn.data();
+                        char slotBuf[192]{};
+                        bool found = false;
+                        for (const auto& item : vm.slots)
+                        {
+                            if (item.slotIndex == meta.slotIndex)
+                            {
+                                const std::string& itemName = (vi && !item.itemNameVi.empty()) ? item.itemNameVi : item.itemNameEn;
+                                if (item.upgradeLevel > 0)
+                                    std::snprintf(slotBuf, sizeof(slotBuf), "%s: %s +%d", slotName, itemName.c_str(), item.upgradeLevel);
+                                else
+                                    std::snprintf(slotBuf, sizeof(slotBuf), "%s: %s", slotName, itemName.c_str());
+                                found = true;
+                                break;
+                            }
+                        }
+                        if (!found)
+                            std::snprintf(slotBuf, sizeof(slotBuf), "%s: %s", slotName, vi ? "Trống" : "Empty");
+                        const std::wstring wSlot = Core::Text::FromUtf8(slotBuf);
+                        g_pRenderText->RenderText(320, rowY, wSlot.c_str(), 0, 0, RT3_WRITE_CENTER);
+                        rowY += 12;
+                    }
+                    char privacyBuf[192]{};
+                    std::snprintf(
+                        privacyBuf, sizeof(privacyBuf), "%s: %s [P]",
+                        vm.hideToggleLabel.c_str(),
+                        vm.hideMyEquipment ? (vi ? "BẬT" : "ON") : (vi ? "TẮT" : "OFF"));
+                    const std::wstring wPrivacy = Core::Text::FromUtf8(privacyBuf);
+                    g_pRenderText->SetTextColor(vm.hideMyEquipment ? 160 : 210, 230, 255, 255);
+                    g_pRenderText->RenderText(320, rowY + 2, wPrivacy.c_str(), 0, 0, RT3_WRITE_CENTER);
+                }
+                else
+                {
+                    char privacyBuf[192]{};
+                    std::snprintf(
+                        privacyBuf, sizeof(privacyBuf), "%s: %s [P]",
+                        vm.hideToggleLabel.c_str(),
+                        vm.hideMyEquipment ? (vi ? "BẬT" : "ON") : (vi ? "TẮT" : "OFF"));
+                    const std::wstring wPrivacy = Core::Text::FromUtf8(privacyBuf);
+                    g_pRenderText->SetFont(g_hFont);
+                    g_pRenderText->SetTextColor(vm.hideMyEquipment ? 160 : 210, 230, 255, 255);
+                    g_pRenderText->SetBgColor(16, 20, 30, 200);
+                    g_pRenderText->RenderText(320, 60, wPrivacy.c_str(), 0, 0, RT3_WRITE_CENTER);
+                }
                 g_pRenderText->SetFont(g_hFont);
             }
         }
@@ -337,20 +424,6 @@ void mu::ui::window::CNameWindow::RenderLabels()
                     return UI::QoL::EventsTimetableWindow::TryShowWindowsTrayNotification(
                         g_hWnd, title, body);
                 });
-
-            if (eventsWin.IsOpen())
-            {
-                const auto vm = eventsWin.BuildViewModel(activeLocale, clientNow, static_cast<int>(WindowWidth));
-                char evBuf[160]{};
-                std::snprintf(evBuf, sizeof(evBuf), "%s | Events: %zu | Rev: %lld",
-                              vm.titleText.c_str(), vm.rows.size(), static_cast<long long>(vm.scheduleRevision));
-                g_pRenderText->SetFont(g_hFontBold);
-                g_pRenderText->SetTextColor(180, 235, 255, 255);
-                g_pRenderText->SetBgColor(16, 20, 30, 220);
-                const std::wstring wEv = Core::Text::FromUtf8(evBuf);
-                g_pRenderText->RenderText(320, 62, wEv.c_str(), 0, 0, RT3_WRITE_CENTER);
-                g_pRenderText->SetFont(g_hFont);
-            }
         }
     }
     DisableAlphaBlend();

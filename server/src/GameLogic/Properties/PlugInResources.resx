@@ -2814,6 +2814,12 @@
   <data name="BonusEventsPlugIn_Description" xml:space="preserve">
     <value>Scheduled Sydney-time EXP, item drop, and zen bonuses per map or server-wide with chat announcements.</value>
   </data>
+  <data name="DifficultyPlugIn_Name" xml:space="preserve">
+    <value>Server difficulty</value>
+  </data>
+  <data name="DifficultyPlugIn_Description" xml:space="preserve">
+    <value>Easy, medium or hard: factors for experience, item, jewel and Zen drops, the Chaos Machine from +10 to +15, and the Zen of events and world bosses.</value>
+  </data>
   <data name="ChaosRatesPlugIn_Name" xml:space="preserve">
     <value>Chaos machine rates</value>
   </data>

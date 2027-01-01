@@ -85,4 +85,26 @@ public class InspectAndEventsStatusTests
             CultureInfo.CurrentUICulture = originalCulture;
         }
     }
+
+    [Test]
+    public void AddPortalQolServices_SharesStateRowPrivacyStoreWithGameSocket()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        HNMO.Web.Api.PlayerInspectEndpoints.AddPortalQolServices(services);
+        using var provider = services.BuildServiceProvider();
+
+        var webStore = provider.GetRequiredService<HNMO.GameLogic.Inspect.IPlayerInspectPrivacyStore>();
+        Assert.That(webStore, Is.InstanceOf<HNMO.GameLogic.Inspect.StateRowPlayerInspectPrivacyStore>());
+
+        var statePath = Path.Combine(AppContext.BaseDirectory, "save", HNMO.GameLogic.PlugIns.HnmoStateStore.StateFileName);
+        var gameBackend = HNMO.Persistence.HnmoPlayerStateRowStoreRegistry.GetBackend(statePath);
+        var gameStore = new HNMO.GameLogic.Inspect.StateRowPlayerInspectPrivacyStore(gameBackend);
+
+        webStore.SetHideEquipment("s9", "acct_di_test", "DiHero", hideEquipment: true, applyToAccount: false, DateTime.UtcNow);
+        Assert.That(gameStore.GetHideEquipment("s9", "acct_di_test", "DiHero"), Is.True);
+
+        gameStore.SetHideEquipment("s9", "acct_di_test", "DiHero", hideEquipment: false, applyToAccount: false, DateTime.UtcNow);
+        Assert.That(webStore.GetHideEquipment("s9", "acct_di_test", "DiHero"), Is.False);
+    }
 }

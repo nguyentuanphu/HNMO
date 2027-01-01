@@ -73,12 +73,12 @@
 }
 #close:active { decorator: image(master-exit-down); }
 
-.head-text { top: 11px; color: #fffaf2; }
-#class_name { left: 154px; }
-#master_level { left: 266px; }
-#level_point { left: 358px; }
-#experience { left: 496px; }
-#experience_area { position: absolute; left: 488px; top: 11px; width: 100px; height: 10px; }
+.head-text { top: 11px; color: #fffaf2; font-size: 0.85em; }
+#class_name { left: 120px; }
+#master_level { left: 230px; }
+#level_point { left: 338px; }
+#experience { left: 446px; }
+#experience_area { position: absolute; left: 438px; top: 11px; width: 162px; height: 10px; }
 
 .column-text { top: 40px; color: #ffc966; }
 #column_0 { left: 92px; }

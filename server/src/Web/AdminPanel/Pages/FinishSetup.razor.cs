@@ -136,6 +136,11 @@ public partial class FinishSetup : ComponentBase, IDisposable
             var isHostComputer = accessor is null || HostComputerRequest.IsFromHostComputer(httpContext);
             this._snapshot = await this.WizardService.LoadAsync(isHostComputer).ConfigureAwait(true);
 
+            if (IsDefaultServerName(this._snapshot.Brand.Name))
+            {
+                this._snapshot.Brand.Name = string.Empty;
+            }
+
             if (this._snapshot.Checklist.PendingFirstRunAutoOpen)
             {
                 _ = this.WizardService.ConsumeFirstRunAutoOpen();

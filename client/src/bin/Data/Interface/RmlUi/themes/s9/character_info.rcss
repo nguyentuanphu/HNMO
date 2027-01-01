@@ -285,7 +285,7 @@
 #panel.s9-frame .s9-action-btn.locked { pointer-events: none; filter: brightness(0.55); }
 .chainfo-btn-quest       { left: 22px; }
 .chainfo-btn-pet         { left: 118px; }
-.chainfo-btn-masterlevel { left: 214px; }
+#panel.s9-frame .chainfo-btn-masterlevel { left: 210px; padding: 0px 4px; line-height: 31px; font-size: 9px; white-space: nowrap; }
 
 .kills-text { display: block; position: absolute; left: 22px; top: 486px; width: 283px; height: 15px; overflow: hidden; text-align: left; color: #ffdf8c; white-space: nowrap; }
 .kills-text.hidden { display: none; }

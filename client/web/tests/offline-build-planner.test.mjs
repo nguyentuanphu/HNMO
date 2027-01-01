@@ -229,3 +229,37 @@ test('source enforces zero network calls and zero GitHub links', () => {
   assert.doesNotMatch(src, /\bXMLHttpRequest\b/);
   assert.doesNotMatch(src, /github\.com/i);
 });
+
+test('matches server BuildCalculatorService formulas at lv 1, 200, 400 and 1000 AGI with half-to-even rounding', () => {
+  // MG baseMp = 7 (lv 1 -> 60, lv 200 -> 259, lv 400 -> 459).
+  assert.equal(simulateDerivedStats({ classCode: 'MG', realmKey: 's6', level: 1, stats: CLASS_PROFILES.MG.baseStats }).maxMp, 60);
+  assert.equal(simulateDerivedStats({ classCode: 'MG', realmKey: 's6', level: 200, stats: CLASS_PROFILES.MG.baseStats }).maxMp, 259);
+  assert.equal(simulateDerivedStats({ classCode: 'MG', realmKey: 's6', level: 400, stats: CLASS_PROFILES.MG.baseStats }).maxMp, 459);
+
+  // DefenseFinal / DefensePvm (half of DefenseBase) with half-to-even rounding at base AGI and 1000 AGI.
+  const expectedBaseDef = { DW: 2, DK: 3, ELF: 1, MG: 3, DL: 1, SUM: 4, RF: 2 };
+  const expected1000Def = { DW: 125, DK: 167, ELF: 50, MG: 125, DL: 71, SUM: 167, RF: 62 };
+  for (const cls of SUPPORTED_CLASSES) {
+    const base = CLASS_PROFILES[cls].baseStats;
+    assert.equal(simulateDerivedStats({ classCode: cls, realmKey: 's6', level: 1, stats: base }).defense, expectedBaseDef[cls], `${cls} base def`);
+    assert.equal(simulateDerivedStats({ classCode: cls, realmKey: 's6', level: 1, stats: { ...base, agi: 1000 } }).defense, expected1000Def[cls], `${cls} 1000 agi def`);
+  }
+
+  // Elf separates melee and bow damage.
+  const elfBase = simulateDerivedStats({ classCode: 'ELF', realmKey: 's6', level: 1, stats: CLASS_PROFILES.ELF.baseStats });
+  assert.equal(elfBase.attackMin, 7);
+  assert.equal(elfBase.attackMax, 12);
+  assert.equal(elfBase.bowAttackMin, 5);
+  assert.equal(elfBase.bowAttackMax, 9);
+
+  // DW, DK, MG attackSpeed vs magicSpeed at 1000 AGI.
+  const dw1k = simulateDerivedStats({ classCode: 'DW', realmKey: 's6', level: 1, stats: { ...CLASS_PROFILES.DW.baseStats, agi: 1000 } });
+  assert.equal(dw1k.attackSpeed, 50);
+  assert.equal(dw1k.magicSpeed, 100);
+  const dk1k = simulateDerivedStats({ classCode: 'DK', realmKey: 's6', level: 1, stats: { ...CLASS_PROFILES.DK.baseStats, agi: 1000 } });
+  assert.equal(dk1k.attackSpeed, 67);
+  assert.equal(dk1k.magicSpeed, 50);
+  const mg1k = simulateDerivedStats({ classCode: 'MG', realmKey: 's6', level: 1, stats: { ...CLASS_PROFILES.MG.baseStats, agi: 1000 } });
+  assert.equal(mg1k.attackSpeed, 67);
+  assert.equal(mg1k.magicSpeed, 50);
+});

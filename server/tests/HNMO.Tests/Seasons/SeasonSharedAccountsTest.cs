@@ -461,4 +461,104 @@ public class SeasonSharedAccountsTest
             }
         }
     }
+
+    /// <summary>Verifies TryClaimAccount shares account/money/gift claims across seasons while preserving legacy local claims and keeping kit claims per-season.</summary>
+    [Test]
+    public void OnboardingStoreTryClaimAccountSharesAcrossSeasonsAndPreservesLocalLegacy()
+    {
+        var previousStore = SharedAccountStore.Current;
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-claims-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var s6Path = Path.Combine(tempDir, "s6.json");
+            var s9Path = Path.Combine(tempDir, "s9.json");
+            var sharedPath = Path.Combine(tempDir, "shared.json");
+            var now = DateTime.UtcNow;
+
+            var legacyS6 = new OnboardingStore(s6Path);
+            Assert.That(legacyS6.TryClaim("account|legacy", "char-legacy", now), Is.EqualTo(OnboardingClaim.Claimed));
+
+            var sharedBackend = HnmoPlayerStateRowStoreRegistry.GetBackend(sharedPath);
+            SharedAccountStore.Current = new FakeSharedStoreWithBackend(
+                new SharedAccount("hero", "hash", "1234", "hero@example.com", AccountState.Normal, "en", null, default),
+                sharedBackend);
+
+            var s6Store = new OnboardingStore(s6Path);
+            var s9Store = new OnboardingStore(s9Path);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(s6Store.TryClaimAccount("account|hero", "char-s6", now), Is.EqualTo(OnboardingClaim.Claimed));
+                Assert.That(s9Store.TryClaimAccount("account|hero", "char-s9", now), Is.EqualTo(OnboardingClaim.HeldByOther), "account claim shared across seasons");
+                Assert.That(s6Store.TryClaimAccount("account|legacy", "char-s9", now), Is.EqualTo(OnboardingClaim.HeldByOther), "legacy local claim still counts and backfills shared");
+                Assert.That(s9Store.TryClaimAccount("account|legacy", "char-s9", now), Is.EqualTo(OnboardingClaim.HeldByOther), "backfilled legacy claim visible in second season");
+                Assert.That(s9Store.TryClaimWithOwed("kit|char-s9", "char-s9", now, "char-s9", []), Is.EqualTo(OnboardingClaim.Claimed), "character kit stays per-season");
+            });
+        }
+        finally
+        {
+            SharedAccountStore.Current = previousStore;
+            try
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+            catch
+            {
+                // Ignore temp cleanup failure.
+            }
+        }
+    }
+
+    /// <summary>Verifies Load uses a separate sync for legacy local accounts and persists taken-over entries into AccountBackend.</summary>
+    [Test]
+    public void OnboardingStoreLoadPersistsTakenOverLocalAccountsToSharedBackend()
+    {
+        var previousStore = SharedAccountStore.Current;
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-load-sync-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var s6Path = Path.Combine(tempDir, "s6.json");
+            var s9Path = Path.Combine(tempDir, "s9.json");
+            var sharedPath = Path.Combine(tempDir, "shared.json");
+
+            var localS9 = new OnboardingStore(s9Path);
+            localS9.Data.Accounts["localuser"] = new OnboardingAccountState { KitCharacter = "local-char" };
+            localS9.Changed();
+            localS9.SaveIfChanged();
+
+            var sharedBackend = HnmoPlayerStateRowStoreRegistry.GetBackend(sharedPath);
+            SharedAccountStore.Current = new FakeSharedStoreWithBackend(
+                new SharedAccount("hero", "hash", "1234", "hero@example.com", AccountState.Normal, "en", null, default),
+                sharedBackend);
+
+            var sharedSeed = new OnboardingStore(s6Path);
+            sharedSeed.Data.Accounts["shareduser"] = new OnboardingAccountState { KitCharacter = "shared-char" };
+            sharedSeed.Changed();
+            sharedSeed.SaveIfChanged();
+
+            var s9Store = new OnboardingStore(s9Path);
+            Assert.Multiple(() =>
+            {
+                Assert.That(s9Store.Data.Accounts.ContainsKey("shareduser"), Is.True);
+                Assert.That(s9Store.Data.Accounts.ContainsKey("localuser"), Is.True);
+            });
+
+            var s6Reloaded = new OnboardingStore(s6Path);
+            Assert.That(s6Reloaded.Data.Accounts.ContainsKey("localuser"), Is.True, "taken-over local account entry saved to shared backend");
+        }
+        finally
+        {
+            SharedAccountStore.Current = previousStore;
+            try
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+            catch
+            {
+                // Ignore temp cleanup failure.
+            }
+        }
+    }
 }
