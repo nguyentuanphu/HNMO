@@ -3757,13 +3757,26 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   for (const bytes of earlyPackets) npcBuyBack.handlePacket(bytes);
   itemWindows.shop.onOpenChange = (open) => { if (open) npcBuyBack.onShopOpen(); else npcBuyBack.onShopClose(); };
   const eventInventory = new EventInventoryPanel({
-    language: () => (navigator.language.toLowerCase().startsWith('vi') ? 'vi' : 'en'),
+    language: () => (currentLanguage() === 'vi' ? 'vi' : 'en'),
     send: (bytes) => connection.sendBytes(bytes),
+    getPickedItem: () => itemWindows.picked.source
+      ? { storage: itemWindows.picked.source.storage, slot: itemWindows.picked.source.slot }
+      : null,
+    clearPickedItem: () => itemWindows.picked.drop(),
+    inventoryStorageId: 0,
+    getBagRect: () => itemWindows.bag.panelRect,
+    onAvailabilityChange: () => { itemWindows.refreshEventInventoryButton(); },
   });
+  itemWindows.eventInventoryAvailable = () => eventInventory.isAvailable();
+  itemWindows.onOpenEventInventory = () => eventInventory.toggle();
   connection.onPacket((bytes) => { eventInventory.handlePacket(bytes); });
   for (const bytes of earlyPackets) eventInventory.handlePacket(bytes);
+  eventInventory.requestList();
+  const onEventInventoryOpen = () => eventInventory.toggle();
+  window.addEventListener('hnmo-event-inventory-open', onEventInventoryOpen);
   const prevOnCloseForBuyBack = connection.onClose;
   connection.onClose = () => {
+    window.removeEventListener('hnmo-event-inventory-open', onEventInventoryOpen);
     eventInventory.dispose();
     npcBuyBack.dispose();
     prevOnCloseForBuyBack?.();
@@ -4360,6 +4373,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     onOptions: () => { void gameOptionsWindow?.open(); },
     onToggleLanguage: () => { void setLanguage(currentLanguage() === 'vi' ? 'en' : 'vi'); },
     onReportBug: () => { bugReports.open(); },
+    onEventInventory: () => eventInventory.toggle(),
+    isEventInventoryAvailable: () => eventInventory.isAvailable(),
   });
   state.sysMenu = sysMenu;
   const windowMenu = new WindowMenu({
@@ -4666,6 +4681,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       else quests.toggleMyQuest();
     },
     isMuted: () => sounds.audio.getSettings().muted,
+    isEventInventoryAvailable: () => eventInventory.isAvailable(),
     toggleSound: () => {
       const next = !sounds.audio.getSettings().muted;
       sounds.audio.setMuted(next);
