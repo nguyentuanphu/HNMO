@@ -2540,6 +2540,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     connection, root, world: state.world!, hero: state.hero!, playerId,
     onMessage: (text, kind, sender) => chat.add(text, kind, sender),
     onMapChanged: async (map, x, y) => {
+      state.autoPlay?.requestStop();
+      state.autoPlay?.stop();
       dockCoordinator?.closeNpcWindows();
       state.ground?.clear(); // the server sends the new map's drops
       await loadMap(map);
