@@ -110,6 +110,34 @@ public sealed class HostFeatureRules
         return this._isLinked || feature.OfflineDefault;
     }
 
+    /// <summary>Explains whether a function is allowed and which layer decided it (<c>host</c>, <c>notice</c>, <c>hub</c>, or <c>default</c>).</summary>
+    /// <param name="key">The key of the function, see <see cref="HostFeatureKeys"/>.</param>
+    /// <returns>The effective decision and source layer.</returns>
+    public (bool Allowed, string Source) Explain(string key)
+    {
+        if (!Catalogue.TryGetValue(key, out var feature))
+        {
+            throw new ArgumentException($"Unknown host function '{key}'.", nameof(key));
+        }
+
+        if (this._hostSwitches.Features.TryGetValue(key, out var forThisHost))
+        {
+            return (forThisHost, "host");
+        }
+
+        if (this._isNoticeTime)
+        {
+            return (true, "notice");
+        }
+
+        if (this._kindSwitches.Features.TryGetValue(key, out var forThisKind))
+        {
+            return (forThisKind, "hub");
+        }
+
+        return (this._isLinked || feature.OfflineDefault, "default");
+    }
+
     private static Dictionary<string, HostFeature> CreateCatalogue()
     {
         var result = new Dictionary<string, HostFeature>(StringComparer.Ordinal);
