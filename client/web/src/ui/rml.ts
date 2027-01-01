@@ -886,6 +886,73 @@ const BASE_CSS = `
   overflow-x: hidden;
   overflow-y: auto;
 }
+@media (max-width: 820px), (max-height: 520px) {
+  .rml-body :is(button, [role="button"], [data-event-click], .btn, .tab, .tab-btn, input[type="checkbox"], select) {
+    touch-action: manipulation;
+  }
+  /* Only expand touch area on isolated close buttons with no neighbours within reach. */
+  .rml-body :is(#btn_exit, #frame_corner_close, .opt-close):not(.no-touch-expand)::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    min-width: calc(44px / var(--panel-scale, var(--root-scale, 1)));
+    min-height: calc(44px / var(--panel-scale, var(--root-scale, 1)));
+    width: 100%;
+    height: 100%;
+    pointer-events: auto;
+  }
+  :host(.rml-friend_shell) #tabs .btn {
+    width: 21% !important;
+    margin-right: 1% !important;
+    padding: 0 2px !important;
+    font-size: 6.5px !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+  :host(.rml-friend_shell) #reject {
+    max-width: 32% !important;
+    font-size: 8.5px !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+  :host(.rml-friend_shell) .actions .btn {
+    font-size: 7px !important;
+    padding: 0 1px !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+  :host(.rml-mix_inventory) .mix-unwrapped {
+    width: calc(156px * var(--root-scale, 1));
+    white-space: normal;
+    overflow-wrap: break-word;
+    overflow: hidden;
+  }
+  :host(.rml-gens_ranking) #gr_rank_label,
+  :host(.rml-gens_ranking) #gr_contrib_label {
+    width: calc(108px * var(--root-scale, 1));
+  }
+  :host(.rml-gens_ranking) #gr_desc_label {
+    width: calc(150px * var(--root-scale, 1));
+    text-align: left;
+  }
+  :host(.rml-my_shop) .shop-notice,
+  :host(.rml-purchase_shop) .shop-notice {
+    height: calc(126px * var(--root-scale, 1)) !important;
+    line-height: 1.28;
+    overflow-y: auto;
+  }
+  :host(.rml-option_window) .option-tab-row {
+    top: 10px !important;
+  }
+  :host(.rml-option_window) .option-tab-scroll {
+    top: 34px !important;
+  }
+}
 /* A root the web scales as a whole (the 640x480 board stretched to the window, --board-scale): a
    .stage / .hud-board inside counter-scales its text by the whole scale, as on the desktop. */
 .rml-body .stage { --root-scale: calc(var(--ui-scale, 1) * var(--board-scale, 1)); }
@@ -1069,6 +1136,7 @@ export async function openDocument(
   root.classList.toggle('hnmo-modern-hud', document.body.classList.contains('hnmo-modern-hud'));
   openRmlRoots.add(root);
   root.style.setProperty('--root-scale', String(scale));
+  root.style.setProperty('--panel-scale', String(scale));
   if (xml.body.id) root.id = xml.body.id;
   for (const child of [...xml.body.childNodes]) root.append(document.importNode(child, true));
   // <body>'s own bindings (e.g. a tooltip's position) go on the root that stands for it.
@@ -1147,7 +1215,10 @@ export async function openDocument(
   return {
     host, root, update, seasonNine,
     $: <E extends HTMLElement = HTMLElement>(selector: string) => shadow.querySelector<E>(selector),
-    setScale(value: number) { root.style.setProperty('--root-scale', String(value)); },
+    setScale(value: number) {
+      root.style.setProperty('--root-scale', String(value));
+      root.style.setProperty('--panel-scale', String(value));
+    },
     close() {
       stopLang?.();
       openRmlRoots.delete(root);

@@ -116,7 +116,7 @@ function fitScale(text: string, box: number): number {
   if (!measure || !text) return 1;
   measure.font = 'bold 12px sans-serif';
   const width = measure.measureText(text).width;
-  return width <= box ? 1 : Math.max(box / width, 0.75);
+  return width <= box ? 1 : Math.max(box / width, 0.55);
 }
 
 export const line = (text: string, kind: string, row = 0, alignLeft = false, box = 0): MixLine =>
@@ -272,13 +272,13 @@ export class MixWindow extends ItemWindow<MixModel> {
       for (let i = 0; i < 8; i++) {
         const source = recipes.sourceName(i, this.mixItems, this.mixInit);
         if (source.status === SourceStatus.ERROR) break;
-        sources.push(line(source.text, source.status === SourceStatus.NO ? 'missing' : source.status === SourceStatus.PARTIALLY ? 'partial' : 'ready'));
+        sources.push(line(source.text, source.status === SourceStatus.NO ? 'missing' : source.status === SourceStatus.PARTIALLY ? 'partial' : 'ready', 0, false, 156));
       }
-    } else if (this.mixInit) status.push(line(TEXT.upload, 'missing'));
-    else { status.push(line(format(TEXT.prediction, ' '), 'missing')); status.push(line(TEXT.improper, 'missing')); }
+    } else if (this.mixInit) status.push(line(TEXT.upload, 'missing', 0, false, 156));
+    else { status.push(line(format(TEXT.prediction, ' '), 'missing', 0, false, 156)); status.push(line(TEXT.improper, 'missing', 0, false, 156)); }
     // The recipe's description when ready, else the advice of the most similar one.
     const texts = ready ? current?.descriptions : similar?.advice;
-    for (const id of texts ?? []) if (id > 0) advice.push(line(recipeText(id), 'missing'));
+    for (const id of texts ?? []) if (id > 0) advice.push(line(recipeText(id), 'missing', 0, false, 156));
     m.source_lines = sources;
     m.status_lines = status;
     m.advice_lines = advice;
