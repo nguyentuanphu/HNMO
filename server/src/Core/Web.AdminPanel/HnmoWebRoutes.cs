@@ -48,4 +48,7 @@ public static class HnmoWebRoutes
 
     /// <summary>Provisional admin-only route for executing confirmation-gated archived activity log cleanup.</summary>
     public const string ActivityLogAdminArchiveCleanup = ActivityLogAdminRoutes.ArchiveCleanup;
+
+    /// <summary>Provisional authenticated read-only route for live Blood Castle / Devil Square snapshots.</summary>
+    public const string LiveEventView = "/api/live-events/view";
 }
