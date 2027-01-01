@@ -11788,11 +11788,12 @@ public static class ConnectionExtensions
     /// <param name="defense">The defense on the scale of the character window, which is twice the defense which counts in a hit.</param>
     /// <param name="defenseRate">The defense rate against monsters.</param>
     /// <param name="defenseRatePvp">The defense rate against players.</param>
+    /// <param name="monsterKills">Total monsters killed by the character in this season, or -1 when the kill counter is disabled.</param>
     /// <remarks>
     /// Is sent by the server when: After HnmoCharacterValuesRequest (F5 78).
     /// Causes reaction on client side: The character window shows the values the server fights with instead of its own calculation.
     /// </remarks>
-    public static async ValueTask SendHnmoCharacterValuesAsync(this IConnection? connection, uint @minimumPhysicalDamage, uint @maximumPhysicalDamage, uint @minimumWizardryDamage, uint @maximumWizardryDamage, uint @minimumCurseDamage, uint @maximumCurseDamage, uint @attackRate, uint @attackRatePvp, uint @defense, uint @defenseRate, uint @defenseRatePvp)
+    public static async ValueTask SendHnmoCharacterValuesAsync(this IConnection? connection, uint @minimumPhysicalDamage, uint @maximumPhysicalDamage, uint @minimumWizardryDamage, uint @maximumWizardryDamage, uint @minimumCurseDamage, uint @maximumCurseDamage, uint @attackRate, uint @attackRatePvp, uint @defense, uint @defenseRate, uint @defenseRatePvp, ulong @monsterKills)
     {
         if (connection is null)
         {
@@ -11814,6 +11815,7 @@ public static class ConnectionExtensions
             packet.Defense = @defense;
             packet.DefenseRate = @defenseRate;
             packet.DefenseRatePvp = @defenseRatePvp;
+            packet.MonsterKills = @monsterKills;
 
             return packet.Header.Length;
         }

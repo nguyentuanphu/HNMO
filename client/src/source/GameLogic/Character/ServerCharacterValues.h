@@ -21,6 +21,7 @@ struct CharacterValues
     int defense = 0;
     int defenseRate = 0;
     int defenseRatePvp = 0;
+    std::int64_t monsterKills = -1;
 };
 
 class ServerCharacterValues
@@ -51,6 +52,7 @@ public:
         static_assert(sizeof(values) / sizeof(values[0]) == ValueCount);
         for (std::size_t i = 0; i < ValueCount; ++i)
             *values[i] = ReadValue(data + HeaderSize + i * 4);
+        m_values.monsterKills = size >= PacketSize + 8 ? ReadInt64(data + PacketSize) : -1;
         m_received = true;
         return true;
     }
@@ -67,6 +69,14 @@ private:
     {
         const std::uint32_t value = at[0] | (at[1] << 8) | (at[2] << 16) | (static_cast<std::uint32_t>(at[3]) << 24);
         return static_cast<int>(std::min<std::uint32_t>(value, 2'000'000'000u));
+    }
+
+    static std::int64_t ReadInt64(const std::uint8_t* at)
+    {
+        std::uint64_t value = 0;
+        for (int i = 0; i < 8; ++i)
+            value |= static_cast<std::uint64_t>(at[i]) << (i * 8);
+        return static_cast<std::int64_t>(value);
     }
 
     CharacterValues m_values;

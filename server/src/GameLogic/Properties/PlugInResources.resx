@@ -3215,4 +3215,16 @@
   <data name="CustomInvasionAndWeatherPlugIn_Description" xml:space="preserve">
     <value>Spawns signed custom boss invasions with restart-safe cooldowns and applies pack-configured festival weather across all four seasons.</value>
   </data>
+  <data name="MonsterKillCounterPlugIn_Name" xml:space="preserve">
+    <value>Monster Kill Counter</value>
+  </data>
+  <data name="MonsterKillCounterPlugIn_Description" xml:space="preserve">
+    <value>Counts monsters killed per character and season and saves them with normal character progress.</value>
+  </data>
+  <data name="KillsChatCommandPlugIn_Name" xml:space="preserve">
+    <value>/kills command</value>
+  </data>
+  <data name="KillsChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Shows total monster kills and the top 5 most killed monsters for your character in this season.</value>
+  </data>
 </root>

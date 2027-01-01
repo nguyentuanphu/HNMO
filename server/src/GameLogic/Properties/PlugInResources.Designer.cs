@@ -7749,5 +7749,17 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized CustomInvasionAndWeatherPlugIn_Description text.</summary>
         public static string CustomInvasionAndWeatherPlugIn_Description => ResourceManager.GetString("CustomInvasionAndWeatherPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized MonsterKillCounterPlugIn_Name text.</summary>
+        public static string MonsterKillCounterPlugIn_Name => ResourceManager.GetString("MonsterKillCounterPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized MonsterKillCounterPlugIn_Description text.</summary>
+        public static string MonsterKillCounterPlugIn_Description => ResourceManager.GetString("MonsterKillCounterPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized KillsChatCommandPlugIn_Name text.</summary>
+        public static string KillsChatCommandPlugIn_Name => ResourceManager.GetString("KillsChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized KillsChatCommandPlugIn_Description text.</summary>
+        public static string KillsChatCommandPlugIn_Description => ResourceManager.GetString("KillsChatCommandPlugIn_Description", resourceCulture)!;
     }
 }
