@@ -115,6 +115,8 @@ export interface CharacterInfoModel extends RmlModel {
   exp_text: string;
   point_probability_text: string;
   point_text: string;
+  show_kills: boolean;
+  kills_text: string;
   language: string;
   str_label: string; agi_label: string; vit_label: string; ene_label: string; cmd_label: string;
   str_value_text: string; str_value_source: string;
@@ -208,6 +210,7 @@ export class CharacterWindow {
       name_text: options.name, pk_level: PVP_NEUTRAL, classname_text: '', servername_text: options.serverName ?? '',
       classname_opacity: 1, servername_opacity: 0,
       level_text: '', level_label: '', level_value: '', resets_text: '', levelup_point_label: '', levelup_point_value: '', levelup_point_text: '', exp_text: '', point_probability_text: '', point_text: '',
+      show_kills: false, kills_text: '',
       language: currentLanguage(),
       str_label: '', agi_label: '', vit_label: '', ene_label: '', cmd_label: '',
       str_value_text: '', str_value_source: 'base', agi_value_text: '', agi_value_source: 'base',
@@ -507,12 +510,16 @@ export class CharacterWindow {
     if (!this.doc || bytes.length < 5 || bytes[0] !== 0xc1 || bytes[2] !== 0xf5 || bytes[3] !== 0x79) return;
     const packet: PacketValues = read('ServerToClient', 'HnmoCharacterValues', bytes);
     const value = (name: string) => Number(packet[name] ?? 0);
+    const monsterKills = bytes.length >= 56
+      ? Number(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigInt64(48, true))
+      : -1;
     this.serverValues = {
       minimumPhysicalDamage: value('MinimumPhysicalDamage'), maximumPhysicalDamage: value('MaximumPhysicalDamage'),
       minimumWizardryDamage: value('MinimumWizardryDamage'), maximumWizardryDamage: value('MaximumWizardryDamage'),
       minimumCurseDamage: value('MinimumCurseDamage'), maximumCurseDamage: value('MaximumCurseDamage'),
       attackRate: value('AttackRate'), attackRatePvp: value('AttackRatePvp'),
       defense: value('Defense'), defenseRate: value('DefenseRate'), defenseRatePvp: value('DefenseRatePvp'),
+      monsterKills,
     };
     this.refresh();
   }
@@ -601,6 +608,12 @@ export class CharacterWindow {
       model.point_probability_text = '';
       model.point_text = '';
     }
+
+    const kills = this.serverValues?.monsterKills ?? -1;
+    model.show_kills = kills >= 0;
+    model.kills_text = kills >= 0
+      ? `${currentLanguage() === 'vi' ? 'Đã diệt' : 'Kills'}: ${formatNumber(kills)}`
+      : '';
 
     // BuildAttributeLines.
     model.str_value_text = formatNumber(stats.strength);

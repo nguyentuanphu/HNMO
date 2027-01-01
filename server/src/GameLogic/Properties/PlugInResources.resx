@@ -3203,4 +3203,16 @@
   <data name="BotConfiguration_SmartAmbientChat_Description" xml:space="preserve">
     <value>Bots occasionally post persona-based ambient chat in safe zones and markets.</value>
   </data>
+  <data name="MonsterKillCounterPlugIn_Name" xml:space="preserve">
+    <value>Monster Kill Counter</value>
+  </data>
+  <data name="MonsterKillCounterPlugIn_Description" xml:space="preserve">
+    <value>Counts monsters killed per character and season and saves them with normal character progress.</value>
+  </data>
+  <data name="KillsChatCommandPlugIn_Name" xml:space="preserve">
+    <value>/kills command</value>
+  </data>
+  <data name="KillsChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Shows total monster kills and the top 5 most killed monsters for your character in this season.</value>
+  </data>
 </root>
