@@ -7389,7 +7389,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     internal static bool TryRemoveStalePostmasterPid(
         string databaseDirectory,
         ILogger? log = null,
-        Func<int, (bool Exists, string? ProcessName)>? probeProcess = null)
+        Func<int, (bool Exists, string? ProcessName)>? probeProcess = null,
+        Func<bool>? anyPostgresRunning = null)
     {
         var pidFile = Path.Combine(databaseDirectory, "postmaster.pid");
         try
@@ -7412,6 +7413,12 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 return false;
             }
 
+            // Never remove postmaster.pid if any postgres/postmaster worker or child process is still running.
+            if (anyPostgresRunning is not null ? anyPostgresRunning() : AnyPostgresProcessRunning())
+            {
+                return false;
+            }
+
             log?.LogInformation("The database's old process number {ProcessId} belongs to another program ({Program}) now; the left-over postmaster.pid is removed.", id, name);
             File.Delete(pidFile);
             return true;
@@ -7419,6 +7426,39 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
             return false; // Unable to verify process ownership safely; keep postmaster.pid.
+        }
+    }
+
+    private static bool AnyPostgresProcessRunning()
+    {
+        try
+        {
+            foreach (var process in Process.GetProcesses())
+            {
+                try
+                {
+                    if (!process.HasExited
+                        && (process.ProcessName.StartsWith("postgres", StringComparison.OrdinalIgnoreCase)
+                            || process.ProcessName.StartsWith("postmaster", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        return true;
+                    }
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    // Process exited or cannot be inspected; continue scanning others.
+                }
+                finally
+                {
+                    process.Dispose();
+                }
+            }
+
+            return false;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException or System.ComponentModel.Win32Exception)
+        {
+            return true; // Fail-closed: keep postmaster.pid if process enumeration fails.
         }
     }
 
