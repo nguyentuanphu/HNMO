@@ -69,7 +69,7 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
     /// <param name="realmKeyResolver">Optional realm key resolver.</param>
     /// <param name="bossLifetime">Optional boss lifetime before despawn.</param>
     /// <param name="onBossReward">Optional additional hook invoked strictly once when a spawned boss dies (built-in reward still runs).</param>
-    public CustomInvasionAndWeatherPlugIn(
+    internal CustomInvasionAndWeatherPlugIn(
         CustomModulesPackStore packStore,
         string? stateFilePath = null,
         Func<DateTimeOffset>? clock = null,

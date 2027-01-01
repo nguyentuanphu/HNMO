@@ -425,4 +425,23 @@ public sealed class CustomInvasionAndWeatherTests
             }
         }
     }
+
+    /// <summary>Real PlugInManager registers CustomInvasionAndWeatherPlugIn with zero constructor ambiguity.</summary>
+    [Test]
+    public void PlugInManager_RegistersCustomInvasionAndWeatherPlugInCleanly()
+    {
+        var manager = new HNMO.PlugIns.PlugInManager(
+            null,
+            Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance,
+            null,
+            null);
+        Assert.DoesNotThrow(() => manager.RegisterPlugIn<HNMO.GameLogic.PlugIns.IPeriodicTaskPlugIn, CustomInvasionAndWeatherPlugIn>());
+        Assert.That(manager.KnownPlugInTypes, Does.Contain(typeof(CustomInvasionAndWeatherPlugIn)));
+        var publicCtors = typeof(CustomInvasionAndWeatherPlugIn).GetConstructors(BindingFlags.Public | BindingFlags.Instance);
+        Assert.Multiple(() =>
+        {
+            Assert.That(publicCtors, Has.Length.EqualTo(1));
+            Assert.That(publicCtors[0].GetParameters(), Is.Empty);
+        });
+    }
 }
