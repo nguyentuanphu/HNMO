@@ -50,7 +50,7 @@ const faults = (page: Page) => page.evaluate(() => {
   const boxes: { element: Element; text: string; left: number; right: number; top: number; bottom: number }[] = [];
   const context = document.createElement('canvas').getContext('2d')!;
   const obstacles = [...root.querySelectorAll('.stat-btn, .info-btn, #frame_corner_close')].filter((button) => button.getClientRects().length > 0);
-  for (const element of root.querySelectorAll('#name, #classname, .level-text, .level-label, .level-value, .resets-text, .levelup-point-text, .levelup-point-label, .levelup-point-value, .exp-text, .point-probability-text, .point-text, .attr-label, .attr-value, .attr-lines > span, #btn_quest, .s9-caption-words')) {
+  for (const element of root.querySelectorAll('#name, #classname, .level-text, .level-label, .level-value, .resets-text, .levelup-point-text, .levelup-point-label, .levelup-point-value, .exp-text, .point-probability-text, .point-text, .kills-text, .attr-label, .attr-value, .attr-lines span, #btn_quest, .s9-caption-words')) {
     const text = element.textContent ?? '';
     if (!text || element.getClientRects().length === 0) continue;
     texts.push(text);
@@ -74,11 +74,11 @@ const faults = (page: Page) => page.evaluate(() => {
     }
     if (text.endsWith('..')) found.push(`cut: ${text}`);
     if (element.classList.contains('attr-label')) {
-      const plateLeft = frame.left + (s9 ? 21 : 14) * scale;
-      const plateRight = frame.left + (s9 ? 81 : 84) * scale;
+      const plateLeft = frame.left + (s9 ? 22 : 14) * scale;
+      const plateRight = frame.left + (s9 ? 166 : 84) * scale;
       if (drawn.left < plateLeft || drawn.right > plateRight) found.push(`wider than its plate: ${text}`);
     }
-    if (element.matches('.level-text, .exp-text, .point-probability-text, .point-text') && drawn.right > (s9 ? frame.left + 270 * scale : frame.right - 18 * scale)) {
+    if (element.matches('.level-text, .exp-text, .point-probability-text, .point-text') && drawn.right > (s9 ? frame.left + 305 * scale : frame.right - 18 * scale)) {
       found.push(`outside the summary box: ${text}`);
     }
     if (lineCount > 1) {
@@ -117,6 +117,9 @@ for (const season of ['s6', 's9', 'arena', 'classic'] as const) {
           for (const classLevel of season === 'classic' ? [1, 2] : [1, 3]) {
             const where = `${width}x${height}, class ${classIndex}, step ${classLevel}`;
             await page.evaluate(([index, level]) => (window as unknown as Win).__open(index, level), [classIndex, classLevel]);
+            if (season === 's9') {
+              await page.waitForFunction(() => Boolean(document.querySelector('.rml-character_info')?.shadowRoot?.querySelector('#btn_pet .s9-caption-words')?.textContent?.trim()));
+            }
             // The theme's font comes with the first window; the window measures its texts again every 100 ms.
             await expect.poll(async () => (await faults(page)).found, { message: where }).toEqual([]);
             const { texts, s9 } = await faults(page);
