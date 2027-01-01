@@ -1410,8 +1410,8 @@ TEST_CASE("CMuHelper town trip enforces 5-minute cooldown between trips [helper_
         .findShopHealingPotionSlot = [] { return 3; },
         .buyItem = [&hpPotions](int) { hpPotions++; },
         .closeShop = [&shopOpen] { shopOpen = false; },
-        .restartHelper = [] {},
-        .stopHelper = [] {},
+        .restartHelper = [] { MUHelper::g_MuHelper.Start(); },
+        .stopHelper = [] { MUHelper::g_MuHelper.Stop(); },
     });
 
     auto& s = MUHelper::HnmoState().Settings();
@@ -1478,8 +1478,8 @@ TEST_CASE("CMuHelper unhelpful town trip pauses further trips until Auto Play re
         .findJunkSlot = [] { return -1; },
         .findShopHealingPotionSlot = [] { return -1; },
         .closeShop = [&shopOpen] { shopOpen = false; },
-        .restartHelper = [] {},
-        .stopHelper = [] {},
+        .restartHelper = [] { MUHelper::g_MuHelper.Start(); },
+        .stopHelper = [] { MUHelper::g_MuHelper.Stop(); },
     });
 
     auto& s = MUHelper::HnmoState().Settings();
@@ -1504,7 +1504,60 @@ TEST_CASE("CMuHelper unhelpful town trip pauses further trips until Auto Play re
     CHECK(!MUHelper::HnmoState().OnTrip());
     CHECK(tripCount == 1);
 
-    // Restarting Auto Play clears the pause and allows a new trip.
+    // Restarting Auto Play by hand clears the pause and allows a new trip.
+    MUHelper::g_MuHelper.Stop();
+    MUHelper::g_MuHelper.Start();
+    MUHelper::g_MuHelper.Tick(fixture.now + std::chrono::milliseconds(100));
+    CHECK(MUHelper::HnmoState().OnTrip());
+}
+
+TEST_CASE("CMuHelper manual Stop then Start after unhelpful trip clears pause even when RestartAfterTrip ran [helper_actions]")
+{
+    ScopedHelperFixture fixture;
+    auto& pol = MUHelper::HnmoState().Policy();
+    pol.enabled = true;
+    pol.extrasTown.allowed = true;
+
+    int currentMap = 2;
+    bool shopOpen = false;
+
+    MUHelper::g_MuHelper.SetTestHooks({
+        .getCurrentMapId = [&currentMap] { return currentMap; },
+        .isBagFull = [] { return true; },
+        .countHealingPotions = [] { return 10; },
+        .warpToMap = [&currentMap](int mapId) {
+            currentMap = mapId;
+            return true;
+        },
+        .walkToCell = [](int x, int y) {
+            Hero->PositionX = x;
+            Hero->PositionY = y;
+            return 1;
+        },
+        .isShopOpen = [&shopOpen] { return shopOpen; },
+        .talkToSeller = [&shopOpen] { shopOpen = true; return true; },
+        .findJunkSlot = [] { return -1; },
+        .closeShop = [&shopOpen] { shopOpen = false; },
+        // Simulate server refusing the post-trip TriggerStart (Start() is not called by server).
+        .restartHelper = [] {},
+        .stopHelper = [] { MUHelper::g_MuHelper.Stop(); },
+    });
+
+    auto& s = MUHelper::HnmoState().Settings();
+    s.returnWhenBagFull = true;
+    s.sellJunk = true;
+
+    fixture.now += std::chrono::milliseconds(100);
+    MUHelper::g_MuHelper.Tick(fixture.now);
+    REQUIRE(MUHelper::HnmoState().OnTrip());
+    for (int i = 0; i < 20 && MUHelper::HnmoState().OnTrip(); ++i)
+    {
+        fixture.now += std::chrono::milliseconds(600);
+        MUHelper::g_MuHelper.Tick(fixture.now);
+    }
+    REQUIRE(!MUHelper::HnmoState().OnTrip());
+
+    // Even if RestartAfterTrip set m_restartAfterTrip and server refused, Stop + manual Start clears it.
     MUHelper::g_MuHelper.Stop();
     MUHelper::g_MuHelper.Start();
     MUHelper::g_MuHelper.Tick(fixture.now + std::chrono::milliseconds(100));
@@ -1544,8 +1597,8 @@ TEST_CASE("CMuHelper stops immediately with message when warp back is refused [h
         .talkToSeller = [&shopOpen] { shopOpen = true; return true; },
         .findJunkSlot = [] { return -1; },
         .closeShop = [&shopOpen] { shopOpen = false; },
-        .restartHelper = [] {},
-        .stopHelper = [] {},
+        .restartHelper = [] { MUHelper::g_MuHelper.Start(); },
+        .stopHelper = [] { MUHelper::g_MuHelper.Stop(); },
     });
 
     auto& s = MUHelper::HnmoState().Settings();

@@ -130,8 +130,11 @@ namespace MUHelper
     {
         if (m_bActive)
         {
+            m_restartAfterTrip = false;
             return;
         }
+
+        const bool fromTrip = std::exchange(m_restartAfterTrip, false);
 
         m_attackSkills.Reset();
         m_iTotalCost = 0;
@@ -171,8 +174,11 @@ namespace MUHelper
         m_pendingJewelDeposit = false;
         m_pendingJewelDepositAt = {};
         m_patrolIndex = 0;
-        m_lastTownTripEndedAt = {};
-        m_townTripBlockedUntilRestart = false;
+        if (!fromTrip)
+        {
+            m_lastTownTripEndedAt = {};
+            m_townTripBlockedUntilRestart = false;
+        }
         m_trip = {};
         m_pendingDeathReturn = {};
         HnmoState().SetOnTrip(false);
@@ -195,6 +201,7 @@ namespace MUHelper
     void CMuHelper::Stop()
     {
         m_bActive = false;
+        m_restartAfterTrip = false;
         g_ConsoleDebug->Write(MCD_NORMAL, L"[MU Helper] Stopped");
     }
 
@@ -1380,6 +1387,7 @@ namespace MUHelper
 
     void CMuHelper::RestartAfterTrip()
     {
+        m_restartAfterTrip = true;
         if (m_testHooks.restartHelper)
         {
             m_testHooks.restartHelper();

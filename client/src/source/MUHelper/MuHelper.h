@@ -256,6 +256,7 @@ private:
 
     std::chrono::steady_clock::time_point m_lastTownTripEndedAt{};
     bool m_townTripBlockedUntilRestart = false;
+    bool m_restartAfterTrip = false;
     TripState m_trip;
     PendingDeathReturnState m_pendingDeathReturn;
     HnmoTestHooks m_testHooks;
