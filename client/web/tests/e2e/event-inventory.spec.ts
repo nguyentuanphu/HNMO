@@ -69,6 +69,7 @@ test.describe('Event Inventory web panel (S6.3, S9, Classic, 667x375)', () => {
         emptySlot2?.click();
         const occSlot0 = document.querySelector('.hnmo-ei-slot[data-ei-slot="0"]') as HTMLElement | null;
         occSlot0?.click();
+        occSlot0?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
         const withdrawBtn = document.querySelector('.hnmo-ei-detail button') as HTMLElement | null;
         withdrawBtn?.click();
 
