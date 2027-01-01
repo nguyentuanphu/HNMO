@@ -48,6 +48,8 @@ public sealed class MapStudioLaunchpadService
     private readonly Func<DateTimeOffset> _clock;
     private readonly Func<MapStudioPackStatus?>? _defaultPullCallback;
     private readonly Func<bool, CancellationToken, Task<HubFetchResult>>? _defaultAsyncPullCallback;
+    private readonly string? _studioPacksDirectory;
+    private readonly string? _realmKey;
     private readonly object _gate = new();
 
     /// <summary>Initializes a new instance of the <see cref="MapStudioLaunchpadService"/> class.</summary>
@@ -56,12 +58,16 @@ public sealed class MapStudioLaunchpadService
     /// <param name="clock">Optional UTC clock for deterministic tests.</param>
     /// <param name="defaultPullCallback">Optional default callback when Sync Now is clicked without a component callback override.</param>
     /// <param name="defaultAsyncPullCallback">Optional async Hub fetch callback returning status or a localized error.</param>
+    /// <param name="studioPacksDirectory">Optional folder of the stored packs, which the web game and the game servers read.</param>
+    /// <param name="realmKey">The season whose packs <see cref="RestoreOriginal"/> puts aside.</param>
     public MapStudioLaunchpadService(
         string? statusFilePath = null,
         Func<EffectiveFeaturePolicyState?>? policyProvider = null,
         Func<DateTimeOffset>? clock = null,
         Func<MapStudioPackStatus?>? defaultPullCallback = null,
-        Func<bool, CancellationToken, Task<HubFetchResult>>? defaultAsyncPullCallback = null)
+        Func<bool, CancellationToken, Task<HubFetchResult>>? defaultAsyncPullCallback = null,
+        string? studioPacksDirectory = null,
+        string? realmKey = null)
     {
         this._statusFilePath = string.IsNullOrWhiteSpace(statusFilePath)
             ? ResolveDefaultPath()
@@ -70,6 +76,8 @@ public sealed class MapStudioLaunchpadService
         this._clock = clock ?? (() => DateTimeOffset.UtcNow);
         this._defaultPullCallback = defaultPullCallback;
         this._defaultAsyncPullCallback = defaultAsyncPullCallback;
+        this._studioPacksDirectory = studioPacksDirectory;
+        this._realmKey = realmKey;
     }
 
     private static string ResolveDefaultPath()
@@ -420,7 +428,7 @@ public sealed class MapStudioLaunchpadService
 
         var effectiveRealm = cleanRealm ?? "s6";
         var keys = trustedKeysByKid ?? BuildTrustedDocumentKeys();
-        var effectiveSeason = TryReadPayloadSeasonCode(rawBytes) ?? NormalizeSeasonCode(effectiveRealm);
+        var effectiveSeason = TryReadPayloadText(rawBytes, "seasonCode") ?? NormalizeSeasonCode(effectiveRealm);
         var ctx = new SignedPackVerificationContext
         {
             HostId = cleanHost,
@@ -541,7 +549,7 @@ public sealed class MapStudioLaunchpadService
         return true;
     }
 
-    private static string? TryReadPayloadSeasonCode(byte[] rawBytes)
+    private static string? TryReadPayloadText(byte[] rawBytes, string propertyName)
     {
         try
         {
@@ -549,10 +557,10 @@ public sealed class MapStudioLaunchpadService
             if (doc.RootElement.ValueKind == JsonValueKind.Object
                 && doc.RootElement.TryGetProperty("payload", out var payloadEl)
                 && payloadEl.ValueKind == JsonValueKind.Object
-                && payloadEl.TryGetProperty("seasonCode", out var seasonEl)
-                && seasonEl.ValueKind == JsonValueKind.String)
+                && payloadEl.TryGetProperty(propertyName, out var textEl)
+                && textEl.ValueKind == JsonValueKind.String)
             {
-                return seasonEl.GetString();
+                return textEl.GetString();
             }
         }
         catch (JsonException)
@@ -588,10 +596,15 @@ public sealed class MapStudioLaunchpadService
         return trimmed;
     }
 
-    /// <summary>Clears any active local map override back to 100% vanilla.</summary>
+    /// <summary>
+    /// Clears any active local map override back to 100% vanilla. The stored packs of this season are put aside first
+    /// (renamed to <c>*.json.off</c>), because the web game and the game servers go by these files and not by the status.
+    /// </summary>
     /// <returns>The cleared status.</returns>
+    /// <exception cref="IOException">A stored pack could not be put aside; the status is left as it was.</exception>
     public MapStudioPackStatus RestoreOriginal()
     {
+        this.PutStoredPacksAside();
         var cleared = new MapStudioPackStatus
         {
             IsActive = false,
@@ -603,6 +616,31 @@ public sealed class MapStudioLaunchpadService
         };
         this.SavePackStatus(cleared);
         return cleared;
+    }
+
+    private void PutStoredPacksAside()
+    {
+        if (string.IsNullOrWhiteSpace(this._studioPacksDirectory) || string.IsNullOrWhiteSpace(this._realmKey))
+        {
+            return;
+        }
+
+        var realmDir = Path.Combine(this._studioPacksDirectory, NormalizeRealmSegment(this._realmKey));
+        if (Directory.Exists(realmDir))
+        {
+            foreach (var pack in Directory.GetFiles(realmDir, "map-*.json"))
+            {
+                File.Move(pack, pack + ".off", overwrite: true);
+            }
+        }
+
+        // One file can also stand for all maps; it belongs to the season which is written in it.
+        var sharedPack = Path.Combine(this._studioPacksDirectory, "map-override.json");
+        if (File.Exists(sharedPack)
+            && string.Equals(TryReadPayloadText(File.ReadAllBytes(sharedPack), "realmKey")?.Trim(), this._realmKey.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            File.Move(sharedPack, sharedPack + ".off", overwrite: true);
+        }
     }
 
     private void SavePackStatus(MapStudioPackStatus status)
