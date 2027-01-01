@@ -152,6 +152,12 @@ mu_add_test(
 )
 
 mu_add_test(
+    NAME confirm_dialog_line_split_tests
+    SOURCES
+        test_confirm_dialog_line_split.cpp
+)
+
+mu_add_test(
     NAME tooltip_placement_tests
     SOURCES
         test_tooltip_placement.cpp
