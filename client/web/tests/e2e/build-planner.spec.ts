@@ -4,6 +4,14 @@ test.describe('Offline Character Build Planner (website & phone)', () => {
   test('build-planner.html works across all 4 realms, classes, points, results, EN/VI, and mobile viewport', async ({ page }) => {
     await page.route('**/website/settings', (route) => route.fulfill({ json: { theme: 'classic' } }));
     await page.route('**/game-name.json', (route) => route.fulfill({ json: { name: 'HNMO' } }));
+    await page.route('**/data/seasons.json', (route) => route.fulfill({
+      json: {
+        classic: { enabled: true },
+        s6: { enabled: true },
+        s9: { enabled: true },
+        arena: { enabled: true },
+      },
+    }));
 
     await page.goto('/build-planner.html');
 
@@ -44,6 +52,25 @@ test.describe('Offline Character Build Planner (website & phone)', () => {
       const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
       expect(fits, `horizontal overflow at ${width}px`).toBe(true);
     }
+  });
+
+  test('build-planner.html shows only the single running season when seasons.json has one active', async ({ page }) => {
+    await page.route('**/website/settings', (route) => route.fulfill({ json: { theme: 'classic' } }));
+    await page.route('**/game-name.json', (route) => route.fulfill({ json: { name: 'HNMO' } }));
+    await page.route('**/data/seasons.json', (route) => route.fulfill({
+      json: {
+        s6: { enabled: true },
+        classic: { enabled: false },
+        s9: { enabled: false },
+        arena: { enabled: false },
+      },
+    }));
+
+    await page.goto('/build-planner.html');
+    await expect(page.locator('.bp-realm-btn[data-realm="s6"]')).toBeVisible();
+    await expect(page.locator('.bp-realm-btn[data-realm="classic"]')).toBeHidden();
+    await expect(page.locator('.bp-realm-btn[data-realm="s9"]')).toBeHidden();
+    await expect(page.locator('.bp-realm-btn[data-realm="arena"]')).toBeHidden();
   });
 
   test('phone/game login screen opens Build Planner overlay offline without leaving page', async ({ page }) => {
