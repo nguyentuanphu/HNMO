@@ -1040,6 +1040,30 @@ public class EngagementPlugIn :
         return rows;
     }
 
+    /// <summary>Gets a player's live season points when engagement is enabled, or <c>0</c> when disabled, missing account, or on Arena.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The player's season points (<c>0</c> if disabled or untracked).</returns>
+    public long GetPlayerSeasonPoints(Player player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        var cfg = this.Configuration;
+        if (cfg is null || !cfg.DailyQuestsEnabled || player.GameContext.Realm == RealmKind.Arena)
+        {
+            return 0;
+        }
+
+        if (player.Account is not { LoginName.Length: > 0 } account)
+        {
+            return 0;
+        }
+
+        var realmKey = SeasonRegistry.ToFeatureSeasonKey(player.GameContext.Realm);
+        var accountHash = EngagementHashing.HashAccount(account.LoginName, this.AccountHashSalt);
+        var pointsKey = BuildSeasonPointsKey(realmKey, cfg.SeasonKey, accountHash);
+        var state = this.StateStore.Read<EngagementStoreState>(cfg.FileName, SectionKey);
+        return state is not null && state.SeasonPoints.TryGetValue(pointsKey, out var points) ? Math.Max(0, points) : 0;
+    }
+
     /// <summary>Parses JSON host settings via <see cref="EngagementConfigValidator.TryLoadFromJson"/>, falling back safely to disabled defaults on empty or malformed input.</summary>
     /// <param name="json">Raw JSON settings text.</param>
     /// <param name="logger">Optional logger warned when non-empty JSON fails to parse.</param>

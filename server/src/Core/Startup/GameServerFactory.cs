@@ -263,6 +263,11 @@ public sealed class GameServerFactory(
             }
         }
 
+        if (server.Context is GameContext customModulesContext)
+        {
+            _ = HNMO.GameLogic.CustomModules.CustomModuleHostLoader.TryLoadFromEnvironment(customModulesContext, startupLogger);
+        }
+
         foreach (var endpoint in definition.Endpoints)
         {
             // Without this, every client would count as the default version after its login.
