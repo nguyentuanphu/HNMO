@@ -58,7 +58,7 @@ test('vault and trade zen in-game dialogs, Alt ground-names toggle, and Ultimate
   const helperCfg = page.locator('.rml-mu_helper_config');
   await expect(helperCfg.locator('#panel')).toBeVisible({ timeout: 90_000 });
   await expect(helperCfg.locator('#hnmo_autoplay_onepage input[data-uap-key="showUltimateHud"]')).toHaveCount(0);
-  await helperCfg.locator('#btn_exit').click();
+  await helperCfg.locator('#hnmo-ap-close').click();
   await expect(helperCfg).toHaveCount(0);
 
   await expectNoPageErrors(errors);

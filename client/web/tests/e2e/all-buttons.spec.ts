@@ -184,16 +184,16 @@ test('all HUD, menu, and window buttons open, act, or close as on the desktop cl
   await page.locator('.rml-chat_command #btn_exit').click();
   await expect(page.locator('.rml-chat_command')).toHaveCount(0);
 
-  // 5. AutoPlay bar + 1-Page 6-Section Config + Ultimate HUD bar.
+  // 5. AutoPlay bar + 5-Tab Config + Ultimate HUD bar.
   await page.locator('.rml-mu_helper_bar #btn_config').click();
   const helperCfg = page.locator('.rml-mu_helper_config');
   await expect(helperCfg.locator('#panel')).toBeVisible(OPEN);
   await expect(helperCfg.locator('#hnmo_autoplay_onepage')).toBeVisible();
-  await helperCfg.locator('[data-ap-toggle-sec="loot"]').click();
-  await expect(helperCfg.locator('[data-ap-section="loot"]')).not.toHaveClass(/\bcollapsed\b/);
-  await helperCfg.locator('[data-ap-toggle-sec="patrol"]').click();
-  await expect(helperCfg.locator('[data-ap-section="patrol"]')).not.toHaveClass(/\bcollapsed\b/);
-  await helperCfg.locator('#btn_exit').click();
+  for (const [tab, section] of [[1, 'recovery'], [2, 'loot'], [3, 'patrol'], [0, 'combat']] as const) {
+    await helperCfg.locator(`[data-ap-tab="${tab}"]`).click();
+    await expect(helperCfg.locator(`[data-ap-section="${section}"]`)).toBeVisible();
+  }
+  await helperCfg.locator('#hnmo-ap-close').click();
   await expect(helperCfg).toHaveCount(0);
   await page.locator('.rml-mu_helper_bar #btn_config').click();
   await expect(helperCfg.locator('#panel')).toBeVisible(OPEN);
@@ -223,9 +223,9 @@ test('all HUD, menu, and window buttons open, act, or close as on the desktop cl
   await expect(page.locator('#hnmo-ultimate-hud')).toBeHidden();
   await page.keyboard.press('Alt+z');
   await expect(helperCfg.locator('#panel')).toBeVisible(OPEN);
-  await helperCfg.locator('[data-ap-toggle-sec="patrol"]').click();
+  await helperCfg.locator('[data-ap-tab="3"]').click();
   await expect(helperCfg.locator('#hnmo_autoplay_onepage #uap-add-spot')).toBeVisible(OPEN);
-  await helperCfg.locator('#btn_exit').click();
+  await helperCfg.locator('#hnmo-ap-close').click();
   await expect(helperCfg).toHaveCount(0);
 
   // Return hero cleanly to Lorencia safe zone so shared accounts stay town-ready.

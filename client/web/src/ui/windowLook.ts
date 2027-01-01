@@ -729,6 +729,9 @@ export function applyApprovedWindowLook(
   if (hasThemedFrameAlready(doc, panel)) {
     return;
   }
+  // The character window's own layout (themes/legacy and themes/classic) brings its frame, title plate and text places:
+  // a second look over it moved the texts onto each other wherever the window is drawn larger than its layout.
+  if (kind === 'character' && doc.$('.s6-frame-overlay, .classic-frame-overlay')) return;
   if (typeof panel.classList?.add === 'function') {
     panel.classList.add('hnmo-approved-panel');
   }
