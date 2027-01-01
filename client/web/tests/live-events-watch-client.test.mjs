@@ -5,9 +5,11 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import {
+  buildLiveMapDots,
   fetchLiveEventStream,
   formatLiveEventName,
   formatLiveEventState,
+  LIVE_EVENT_REFRESH_MS,
   LIVE_EVENT_STREAM_ROUTE,
 } from '../public/js/ui/liveEventsWatchClient.js';
 
@@ -52,13 +54,41 @@ test('fetchLiveEventStream fails closed on 401/403/429/503/network error and dis
   assert.equal(disabledBody.error, 'disabled');
 });
 
-test('TimetableWindow only shows Watch live button when server says enabled and localizes event/state', () => {
+test('TimetableWindow shows Watch live button when enabled or 429, auto-refreshes every 5s, stops on hide/close, and draws map dots', () => {
   const src = readFileSync(path.join(__dirname, '../src/ui/timetableWindow.ts'), 'utf8');
-  assert.match(src, /if \(this\.liveStream\?\.enabled\)/);
+  assert.match(src, /this\.liveStream\?\.enabled \|\| this\.liveStream\?\.error === 'viewer_limit_reached'/);
   assert.match(src, /id = 'hnmo_timetable_watch_live'/);
-  assert.match(src, /fetchLiveEventStream\(\)/);
+  assert.match(src, /id = 'hnmo_timetable_watch_limit'/);
+  assert.match(src, /LIVE_EVENT_REFRESH_MS/);
+  assert.match(src, /visibilitychange/);
+  assert.match(src, /stopLiveRefresh\(\)/);
+  assert.match(src, /createLiveMapCanvas\(/);
   assert.match(src, /formatLiveEventName\(ev\.eventType, ev\.gameLevel, vi\)/);
   assert.match(src, /formatLiveEventState\(ev\.state, vi\)/);
+  assert.equal(LIVE_EVENT_REFRESH_MS, 5000);
+});
+
+test('buildLiveMapDots separates monsters, alive/dead players, and highlights own character', () => {
+  const dots = buildLiveMapDots({
+    participants: [
+      { name: 'HeroOne', x: 128, y: 128, alive: true },
+      { name: 'DeadGuy', x: 64, y: 192, alive: false },
+    ],
+    monsters: [{ number: 84, x: 32, y: 32 }],
+  }, 160, 'heroone');
+
+  assert.equal(dots.length, 3);
+  const monster = dots.find((d) => d.kind === 'monster');
+  const self = dots.find((d) => d.kind === 'self');
+  const dead = dots.find((d) => d.kind === 'player');
+  assert.ok(monster && self && dead);
+  assert.equal(self.label, 'HeroOne');
+  assert.equal(self.alive, true);
+  assert.equal(dead.label, 'DeadGuy');
+  assert.equal(dead.alive, false);
+  assert.equal(monster.label, '#84');
+  assert.equal(self.x, 80);
+  assert.equal(self.y, 80);
 });
 
 test('fetchLiveEventStream works against a stand-in HTTP server matching AE LiveEventStreamResponse (off, on, full, one running event)', async () => {

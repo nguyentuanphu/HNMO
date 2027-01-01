@@ -4,6 +4,47 @@
 // { enabled, activeViewers, maxViewers, events: [{ eventType, gameLevel, state, mapNumber, mapName, participants, monsters }] }.
 
 export const LIVE_EVENT_STREAM_ROUTE = '/api/events/live';
+export const LIVE_EVENT_REFRESH_MS = 5000;
+export const LIVE_EVENT_MAP_SIZE = 256;
+
+export interface LiveMapDot {
+  x: number;
+  y: number;
+  kind: 'player' | 'self' | 'monster';
+  alive: boolean;
+  label: string;
+}
+
+/** Projects event participants and monsters to pixel coordinates on a square map canvas (0..255). */
+export function buildLiveMapDots(
+  ev: Pick<LiveEventSnapshotDto, 'participants' | 'monsters'>,
+  canvasSize: number,
+  ownName?: string | null,
+): LiveMapDot[] {
+  const dots: LiveMapDot[] = [];
+  const scale = canvasSize / LIVE_EVENT_MAP_SIZE;
+  const selfLower = ownName?.trim().toLowerCase() ?? '';
+  for (const m of ev.monsters) {
+    dots.push({
+      x: Math.max(2, Math.min(canvasSize - 2, m.x * scale)),
+      y: Math.max(2, Math.min(canvasSize - 2, canvasSize - m.y * scale)),
+      kind: 'monster',
+      alive: true,
+      label: `#${m.number}`,
+    });
+  }
+  for (const p of ev.participants) {
+    const isSelf = selfLower.length > 0 && p.name.trim().toLowerCase() === selfLower;
+    dots.push({
+      x: Math.max(2, Math.min(canvasSize - 2, p.x * scale)),
+      y: Math.max(2, Math.min(canvasSize - 2, canvasSize - p.y * scale)),
+      kind: isSelf ? 'self' : 'player',
+      alive: p.alive,
+      label: p.name,
+    });
+  }
+  return dots;
+}
 
 export interface LiveEventParticipant {
   name: string;
