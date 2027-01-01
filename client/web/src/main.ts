@@ -916,15 +916,14 @@ function pickCastTarget(event: MouseEvent): Character | null {
 ui.canvas.addEventListener('pointermove', (event) => {
   if (!state.overlay) return;
   state.ground?.hover(event);
+  if (state.mobileHud?.active) { state.overlay.showTarget(null); return; }
   const hovered = pickCharacter(event, ['monster']);
   state.overlay.showTarget(hovered ?? state.combat?.target ?? null);
 });
 
-ui.canvas.addEventListener('pointerdown', (event) => {
+function handleCanvasPrimaryDown(event: PointerEvent): void {
   const hero = state.hero;
   if (!hero) return;
-  if (event.pointerType === 'touch' && !event.isPrimary) return; // a second finger pinches or turns
-  if (event.button === 2) { view.dragging = true; view.lastX = event.clientX; view.rightDownX = event.clientX; view.rightDownY = event.clientY; return; }
   readAttackKeys(event);
   const enemy = pickCharacter(event, ['monster']) ?? pickCharacter(event, ['player']);
   const monster = enemy && (enemy.kind === 'monster' || mayAttackNow(enemy)) ? enemy : null;
@@ -946,8 +945,76 @@ ui.canvas.addEventListener('pointerdown', (event) => {
   if (state.online && testSpeed.effectiveFastClickToMove()) state.online.fastWalkTo(cell);
   else if (state.online) state.online.walkTo(cell);
   else hero.walk(findPath(state.world!.flags, hero.cell, cell));
+}
+
+let pendingTouch: { id: number; x: number; y: number; event: PointerEvent; moved: boolean; multi: boolean; heldWalk: boolean; holdTimer: number | null } | null = null;
+const clearPendingTouchHold = () => {
+  if (pendingTouch?.holdTimer !== null && pendingTouch?.holdTimer !== undefined) {
+    window.clearTimeout(pendingTouch.holdTimer);
+    pendingTouch.holdTimer = null;
+  }
+};
+
+ui.canvas.addEventListener('pointerdown', (event) => {
+  const hero = state.hero;
+  if (!hero) return;
+  if (event.button === 2) { view.dragging = true; view.lastX = event.clientX; view.rightDownX = event.clientX; view.rightDownY = event.clientY; return; }
+  if (event.pointerType === 'touch') {
+    if (pendingTouch && pendingTouch.id !== event.pointerId) {
+      pendingTouch.multi = true;
+      clearPendingTouchHold();
+      return;
+    }
+    if (!event.isPrimary) return;
+    clearPendingTouchHold();
+    const entry: NonNullable<typeof pendingTouch> = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      event,
+      moved: false,
+      multi: false,
+      heldWalk: false,
+      holdTimer: window.setTimeout(() => {
+        if (pendingTouch !== entry || entry.moved || entry.multi) return;
+        entry.holdTimer = null;
+        // Holding a finger on the ground keeps walking; NPCs/monsters/drops wait for tap release.
+        const enemy = pickCharacter(entry.event, ['monster']) ?? pickCharacter(entry.event, ['player']);
+        const npc = enemy && state.combat ? null : pickCharacter(entry.event, ['npc']);
+        const drop = state.ground?.pick(entry.event);
+        if (!enemy && !npc && !drop) {
+          entry.heldWalk = true;
+          handleCanvasPrimaryDown(entry.event);
+        }
+      }, 220),
+    };
+    pendingTouch = entry;
+    return;
+  }
+  handleCanvasPrimaryDown(event);
+});
+window.addEventListener('pointermove', (event) => {
+  if (event.pointerType !== 'touch' || !pendingTouch || event.pointerId !== pendingTouch.id) return;
+  if (Math.hypot(event.clientX - pendingTouch.x, event.clientY - pendingTouch.y) > 10) {
+    pendingTouch.moved = true;
+    clearPendingTouchHold();
+  }
+});
+window.addEventListener('pointercancel', (event) => {
+  if (event.pointerType !== 'touch' || !pendingTouch || event.pointerId !== pendingTouch.id) return;
+  clearPendingTouchHold();
+  pendingTouch = null;
 });
 window.addEventListener('pointerup', (event) => {
+  if (event.pointerType === 'touch' && pendingTouch && event.pointerId === pendingTouch.id) {
+    const entry = pendingTouch;
+    clearPendingTouchHold();
+    pendingTouch = null;
+    if (!entry.moved && !entry.multi && !entry.heldWalk) {
+      handleCanvasPrimaryDown(entry.event);
+    }
+    return;
+  }
   // A right click that didn't turn the camera casts the current skill (the desktop's right mouse
   // button): at the monster under the mouse, else at the ground there (area skills, buffs on the hero).
   if (event.button === 2 && view.dragging && state.combat && state.online && event.target === ui.canvas
@@ -4636,7 +4703,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       if (candidates.length === 0) { lockedTarget = null; return null; }
       const currentIdx = lockedTarget ? candidates.findIndex((c) => c.id === lockedTarget!.id) : -1;
       lockedTarget = candidates[(currentIdx + 1) % candidates.length];
-      state.overlay?.showTarget(lockedTarget);
+      if (!state.mobileHud?.active) state.overlay?.showTarget(lockedTarget);
       return lockedTarget.name;
     },
     pickNearest: () => pickNearestDrop(false),
