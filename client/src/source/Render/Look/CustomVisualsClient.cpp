@@ -1139,9 +1139,17 @@ CustomSliceLoadResult CustomVisualsClient::FetchAndApplyForSeason(
         RevertAllToDefaults();
         return {false, true, "fetch_empty"};
     }
-    m_backoffUntilMs = 0;
-    m_lastEtag = resp.etag;
-    return LoadCombinedSliceJson(resp.body, seasonCode);
+    const auto result = LoadCombinedSliceJson(resp.body, seasonCode);
+    if (result.accepted)
+    {
+        m_backoffUntilMs = 0;
+        m_lastEtag = resp.etag;
+    }
+    else
+    {
+        m_lastEtag.clear();
+    }
+    return result;
 }
 
 struct CustomVisualsClient::PendingFetchSlot
@@ -1262,9 +1270,16 @@ bool CustomVisualsClient::ApplyPendingFetchResult(std::int64_t nowMs)
         RevertAllToDefaults();
         return true;
     }
-    m_backoffUntilMs = 0;
-    m_lastEtag = std::move(resp.etag);
-    LoadCombinedSliceJson(resp.body, seasonCode);
+    const auto result = LoadCombinedSliceJson(resp.body, seasonCode);
+    if (result.accepted)
+    {
+        m_backoffUntilMs = 0;
+        m_lastEtag = std::move(resp.etag);
+    }
+    else
+    {
+        m_lastEtag.clear();
+    }
     return true;
 }
 

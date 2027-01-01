@@ -151,6 +151,31 @@ void GameConfig::Load()
     m_lightMood = ReadBool(CfgSectionRender, CfgKeyLightMood, CfgDefaultLightMood);
     m_postProcessing = ReadBool(CfgSectionRender, CfgKeyPostProcessing, CfgDefaultPostProcessing);
 
+    // One-time migration for legacy 1.0.9 [Render] VisualProfile=hd configs (e.g. anisotropy 8).
+    const std::wstring legacyVisualProfile = ReadString(CfgSectionRender, L"VisualProfile", L"");
+    if (!legacyVisualProfile.empty())
+    {
+        const bool isHd = legacyVisualProfile.size() == 2 &&
+                          (legacyVisualProfile[0] == L'h' || legacyVisualProfile[0] == L'H') &&
+                          (legacyVisualProfile[1] == L'd' || legacyVisualProfile[1] == L'D');
+        if (isHd)
+        {
+            m_look = LookPreset::Enhanced;
+            if (m_anisotropy < 16)
+            {
+                m_anisotropy = 16;
+            }
+            if (m_antialiasing < 4)
+            {
+                m_antialiasing = 4;
+            }
+            m_enhancedLighting = true;
+            m_dynamicLights = true;
+            m_postProcessing = true;
+        }
+        RemoveObsoleteKey(CfgSectionRender, L"VisualProfile");
+    }
+
     m_renderBackend = GameConfigValidation::ValidateRenderBackend(
         ReadString(CfgSectionRender, CfgKeyRenderBackend, CfgDefaultRenderBackend), CfgDefaultRenderBackend);
     m_disableEffects = ReadBool(CfgSectionRender, CfgKeyDisableEffects, CfgDefaultDisableEffects);
