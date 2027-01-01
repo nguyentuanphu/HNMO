@@ -54,8 +54,14 @@ public class MuHelper : AsyncDisposable
     /// <summary>Gets whether an online Auto Play town trip is currently running.</summary>
     public bool IsTownTripActive => this._townTrip?.IsActive is true;
 
+    /// <summary>Gets the player's original hunting position when MU Helper started (or after returning from a town trip).</summary>
+    public HNMO.Pathfinding.Point? OriginalPosition { get; private set; }
+
     /// <summary>Gets the per-player online town trip state machine.</summary>
     internal OnlineTownTripStateMachine TownTrip => this._townTrip ??= new OnlineTownTripStateMachine(this._player);
+
+    /// <summary>Updates <see cref="OriginalPosition"/> when a town trip returns to the saved spot.</summary>
+    internal void SetOriginalPositionFromTownTrip(HNMO.Pathfinding.Point position) => this.OriginalPosition = position;
 
     /// <summary>
     /// Gets or sets the clock of the payments; tests use their own.
@@ -143,6 +149,7 @@ public class MuHelper : AsyncDisposable
         await this._player.InvokeViewPlugInAsync<IMuHelperStatusUpdatePlugIn>(p => p.ConsumeMoneyAsync((uint)requiredMoney)).ConfigureAwait(false);
 
         this._startedWithFeature = this._player.GameContext.FeaturePlugIns.GetPlugIn<MuHelperFeaturePlugIn>() is not null;
+        this.OriginalPosition = this._player.Position;
         this._player.Attributes?.AddElement(ActiveElement, Stats.IsMuHelperActive);
         this._stopCts?.Dispose();
         this._stopCts = new CancellationTokenSource();
@@ -176,7 +183,8 @@ public class MuHelper : AsyncDisposable
                 this.Clock.GetUtcNow().UtcDateTime);
 
             this._player.Attributes?.RemoveElement(ActiveElement, Stats.IsMuHelperActive);
-            this._townTrip?.Reset();
+            this.OriginalPosition = null;
+            this._townTrip?.ResetAll();
 
             await stopCts.CancelAsync().ConfigureAwait(false);
 

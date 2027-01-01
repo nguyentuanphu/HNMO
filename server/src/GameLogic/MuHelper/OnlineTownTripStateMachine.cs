@@ -23,17 +23,23 @@ public enum OnlineTownTripState
     /// <summary>No trip is running.</summary>
     Idle = 0,
 
-    /// <summary>Player has warped to town and needs to locate/walk to a merchant.</summary>
-    WarpedToTown = 1,
+    /// <summary>Waiting for the client to finish loading the town map after warping.</summary>
+    WaitingForTownMapLoad = 1,
 
-    /// <summary>Player is walking toward the selected merchant NPC.</summary>
-    WalkingToMerchant = 2,
+    /// <summary>Player is in town and needs to locate/start walking to a potion merchant.</summary>
+    WarpedToTown = 2,
+
+    /// <summary>Player is walking toward the selected merchant NPC via pathfinding.</summary>
+    WalkingToMerchant = 3,
 
     /// <summary>Player is within talking range of the merchant and ready to repair/sell/buy.</summary>
-    AtMerchant = 3,
+    AtMerchant = 4,
 
     /// <summary>Merchant interaction finished; player is ready to warp back to the saved hunting spot.</summary>
-    ReturningToSpot = 4,
+    ReturningToSpot = 5,
+
+    /// <summary>Waiting for the client to finish loading the hunting map after returning.</summary>
+    WaitingForReturnMapLoad = 6,
 }
 
 /// <summary>
@@ -45,8 +51,12 @@ internal sealed class OnlineTownTripStateMachine
     /// <summary>Maximum time any active trip state may remain active before ending automatically.</summary>
     public static readonly TimeSpan StateTimeout = TimeSpan.FromSeconds(60);
 
+    /// <summary>Minimum cooldown between two consecutive town trips.</summary>
+    public static readonly TimeSpan MinTripInterval = TimeSpan.FromMinutes(5);
+
     private const int TalkingRange = 3;
-    private const int MaxWalkStepPerTick = 8;
+    private const int MaxStepsPerWalkChunk = 15;
+    private const int PathSearchLimit = 5000;
     private const int MinPotionThreshold = 5;
     private const int MinFreeBagSlots = 4;
 
@@ -55,8 +65,12 @@ internal sealed class OnlineTownTripStateMachine
 
     private (GameMapDefinition Map, Point Position)? _savedSpot;
     private short? _expectedTownMapNumber;
+    private Point _targetReturnPosition;
     private NonPlayerCharacter? _targetMerchant;
     private DateTimeOffset _stateEnteredAtUtc;
+    private DateTimeOffset? _lastTripEndedAtUtc;
+    private bool _blockedUntilRestart;
+    private bool _didNotHelp;
     private bool _muHelperPausedByTrip;
 
     /// <summary>Initializes a new instance of the <see cref="OnlineTownTripStateMachine"/> class.</summary>
@@ -71,19 +85,35 @@ internal sealed class OnlineTownTripStateMachine
     /// <summary>Gets whether a town trip is currently running.</summary>
     public bool IsActive => this.State != OnlineTownTripState.Idle;
 
+    /// <summary>Gets whether further trips are paused until Auto Play restarts because the last trip did not help.</summary>
+    public bool IsBlockedUntilRestart => this._blockedUntilRestart;
+
     /// <summary>Gets the saved hunting spot, if one is currently held.</summary>
     internal (GameMapDefinition Map, Point Position)? SavedSpot => this._savedSpot;
 
     /// <summary>
-    /// Forgets the saved spot and resets the state machine to <see cref="OnlineTownTripState.Idle"/>.
+    /// Forgets the saved spot and resets the active trip state to <see cref="OnlineTownTripState.Idle"/>.
+    /// Keeps cooldown/blocked-until-restart flags intact.
     /// </summary>
     public void Reset()
     {
         this._savedSpot = null;
         this._expectedTownMapNumber = null;
+        this._targetReturnPosition = default;
         this._targetMerchant = null;
+        this._didNotHelp = false;
         this._muHelperPausedByTrip = false;
         this.State = OnlineTownTripState.Idle;
+    }
+
+    /// <summary>
+    /// Resets both active trip state and cooldown/blocked-until-restart flags (called when MU Helper stops).
+    /// </summary>
+    public void ResetAll()
+    {
+        this.Reset();
+        this._lastTripEndedAtUtc = null;
+        this._blockedUntilRestart = false;
     }
 
     /// <summary>
@@ -91,7 +121,10 @@ internal sealed class OnlineTownTripStateMachine
     /// </summary>
     public async ValueTask TickAsync(DateTimeOffset nowUtc, MuHelperConfiguration? muHelperConfig = null)
     {
-        if (!this._player.IsAlive || this._player.PlayerState.CurrentState == PlayerState.Disconnected)
+        var currentState = this._player.PlayerState.CurrentState;
+        if (currentState == PlayerState.Dead
+            || currentState == PlayerState.Disconnected
+            || (this.State is not (OnlineTownTripState.WaitingForTownMapLoad or OnlineTownTripState.WaitingForReturnMapLoad) && !this._player.IsAlive))
         {
             this.Reset();
             return;
@@ -99,25 +132,41 @@ internal sealed class OnlineTownTripStateMachine
 
         if (this.State != OnlineTownTripState.Idle)
         {
-            // Forget the spot if the player manually changed map while a trip was running.
-            if (this._player.CurrentMap?.Definition.Number != this._expectedTownMapNumber)
-            {
-                await this.AbortAndResumeIfPausedAsync(closeDialog: true).ConfigureAwait(false);
-                return;
-            }
-
             // Every active state ends by itself after 60 seconds.
             if (nowUtc - this._stateEnteredAtUtc >= StateTimeout)
             {
+                this._lastTripEndedAtUtc = nowUtc;
                 await this.AbortAndResumeIfPausedAsync(closeDialog: true).ConfigureAwait(false);
                 return;
             }
 
-            // Host switch turned off or forbidden state entered mid-trip -> abort cleanly.
-            if (!IsFeatureAndPrefsEnabled(this._player) || IsForbiddenState(this._player))
+            // While waiting for map load, wait up to the 60s timeout for CurrentMap & EnteredWorld before checking map/state.
+            if (this.State is OnlineTownTripState.WaitingForTownMapLoad or OnlineTownTripState.WaitingForReturnMapLoad)
             {
-                await this.AbortAndResumeIfPausedAsync(closeDialog: true).ConfigureAwait(false);
-                return;
+                if (!IsFeatureAndPrefsEnabled(this._player))
+                {
+                    this._lastTripEndedAtUtc = nowUtc;
+                    await this.AbortAndResumeIfPausedAsync(closeDialog: false).ConfigureAwait(false);
+                    return;
+                }
+            }
+            else
+            {
+                // Forget the spot if the player manually changed map while a trip was running.
+                if (this._player.CurrentMap?.Definition.Number != this._expectedTownMapNumber)
+                {
+                    this._lastTripEndedAtUtc = nowUtc;
+                    await this.AbortAndResumeIfPausedAsync(closeDialog: true).ConfigureAwait(false);
+                    return;
+                }
+
+                // Host switch turned off or forbidden state entered mid-trip -> abort cleanly.
+                if (!IsFeatureAndPrefsEnabled(this._player) || IsForbiddenState(this._player))
+                {
+                    this._lastTripEndedAtUtc = nowUtc;
+                    await this.AbortAndResumeIfPausedAsync(closeDialog: true).ConfigureAwait(false);
+                    return;
+                }
             }
         }
 
@@ -125,6 +174,10 @@ internal sealed class OnlineTownTripStateMachine
         {
             case OnlineTownTripState.Idle:
                 await this.TryStartTripAsync(nowUtc).ConfigureAwait(false);
+                break;
+
+            case OnlineTownTripState.WaitingForTownMapLoad:
+                await this.HandleWaitingForTownMapLoadAsync(nowUtc).ConfigureAwait(false);
                 break;
 
             case OnlineTownTripState.WarpedToTown:
@@ -140,7 +193,11 @@ internal sealed class OnlineTownTripStateMachine
                 break;
 
             case OnlineTownTripState.ReturningToSpot:
-                await this.HandleReturningToSpotAsync(muHelperConfig).ConfigureAwait(false);
+                await this.HandleReturningToSpotAsync(nowUtc, muHelperConfig).ConfigureAwait(false);
+                break;
+
+            case OnlineTownTripState.WaitingForReturnMapLoad:
+                await this.HandleWaitingForReturnMapLoadAsync(nowUtc).ConfigureAwait(false);
                 break;
         }
     }
@@ -195,7 +252,6 @@ internal sealed class OnlineTownTripStateMachine
             }
         }
 
-        // Carrying a flag or event item (Archangel weapon/scroll, Illusion Temple relic/ticket, or Flag).
         if (player.Inventory?.Items.Any(IsFlagOrEventItem) is true)
         {
             return true;
@@ -221,6 +277,12 @@ internal sealed class OnlineTownTripStateMachine
             || def.Name.ValueInNeutralLanguage.Contains("Flag", StringComparison.OrdinalIgnoreCase);
     }
 
+    private static (bool UsesHp, bool UsesMp) GetUsedPotions(Player player)
+    {
+        var settings = MuHelperFeaturePolicy.WrapForPlayer(player.MuHelperSettings, player);
+        return (settings?.UseHealPotion ?? true, settings?.UseManaPotion is true);
+    }
+
     private static bool NeedsTrip(Player player)
     {
         if (player.Inventory is not { } inventory)
@@ -228,17 +290,31 @@ internal sealed class OnlineTownTripStateMachine
             return false;
         }
 
+        var (usesHp, usesMp) = GetUsedPotions(player);
         var backpack = inventory.Items
             .Where(i => i.ItemSlot > DataModel.InventoryConstants.LastEquippableItemSlotIndex)
             .ToList();
-        var hp = backpack.Where(i => i.Definition is { Group: 14, Number: >= 0 and <= 3 }).Sum(i => (int)Math.Max(1, (int)i.Durability));
-        var mp = backpack.Where(i => i.Definition is { Group: 14, Number: >= 4 and <= 6 }).Sum(i => (int)Math.Max(1, (int)i.Durability));
-        var freeSlots = Math.Max(0, 64 - backpack.Count);
-        return hp < MinPotionThreshold || mp < MinPotionThreshold || freeSlots <= MinFreeBagSlots;
+        var hp = backpack.Where(i => i.Definition is { Group: 14, Number: >= 0 and <= 3 }).Sum(i => Math.Max(1, (int)i.Durability));
+        var mp = backpack.Where(i => i.Definition is { Group: 14, Number: >= 4 and <= 6 }).Sum(i => Math.Max(1, (int)i.Durability));
+        var freeSlots = inventory.FreeSlots.Count();
+
+        var needsHp = usesHp && hp < MinPotionThreshold;
+        var needsMp = usesMp && mp < MinPotionThreshold;
+        return needsHp || needsMp || freeSlots <= MinFreeBagSlots;
     }
 
     private async ValueTask TryStartTripAsync(DateTimeOffset nowUtc)
     {
+        if (this._blockedUntilRestart)
+        {
+            return;
+        }
+
+        if (this._lastTripEndedAtUtc is { } lastEnded && nowUtc - lastEnded < MinTripInterval)
+        {
+            return;
+        }
+
         if (!IsFeatureAndPrefsEnabled(this._player)
             || IsForbiddenState(this._player)
             || !NeedsTrip(this._player)
@@ -264,16 +340,36 @@ internal sealed class OnlineTownTripStateMachine
         this._savedSpot = saved;
         this._expectedTownMapNumber = townMap.Number;
         this._targetMerchant = null;
+        this._didNotHelp = false;
         this._stateEnteredAtUtc = nowUtc;
-        this.State = OnlineTownTripState.WarpedToTown;
+        this.State = OnlineTownTripState.WaitingForTownMapLoad;
 
         this._muHelperPausedByTrip = true;
         await this._player.InvokeViewPlugInAsync<IMuHelperStatusUpdatePlugIn>(p => p.StopAsync()).ConfigureAwait(false);
     }
 
+    private async ValueTask HandleWaitingForTownMapLoadAsync(DateTimeOffset nowUtc)
+    {
+        if (this._player.CurrentMap is null || this._player.PlayerState.CurrentState != PlayerState.EnteredWorld)
+        {
+            return;
+        }
+
+        if (this._player.CurrentMap.Definition.Number != this._expectedTownMapNumber)
+        {
+            this._lastTripEndedAtUtc = nowUtc;
+            await this.AbortAndResumeIfPausedAsync(closeDialog: false).ConfigureAwait(false);
+            return;
+        }
+
+        this._stateEnteredAtUtc = nowUtc;
+        this.State = OnlineTownTripState.WarpedToTown;
+        await this.HandleWarpedToTownAsync(nowUtc).ConfigureAwait(false);
+    }
+
     private async ValueTask HandleWarpedToTownAsync(DateTimeOffset nowUtc)
     {
-        var merchant = FindNearestMerchantOnCurrentMap(this._player);
+        var merchant = FindNearestPotionMerchantOnMap(this._player);
         if (merchant is null)
         {
             this._stateEnteredAtUtc = nowUtc;
@@ -289,18 +385,29 @@ internal sealed class OnlineTownTripStateMachine
             return;
         }
 
-        await StepTowardMerchantAsync(this._player, merchant).ConfigureAwait(false);
+        if (!await TryStartWalkTowardMerchantAsync(this._player, merchant).ConfigureAwait(false))
+        {
+            this._stateEnteredAtUtc = nowUtc;
+            this.State = OnlineTownTripState.ReturningToSpot;
+            return;
+        }
+
         this._stateEnteredAtUtc = nowUtc;
-        this.State = this._player.GetDistanceTo(merchant) <= TalkingRange
+        this.State = this._player.GetDistanceTo(merchant) <= TalkingRange && !this._player.IsWalking
             ? OnlineTownTripState.AtMerchant
             : OnlineTownTripState.WalkingToMerchant;
     }
 
     private async ValueTask HandleWalkingToMerchantAsync(DateTimeOffset nowUtc)
     {
+        if (this._player.IsWalking)
+        {
+            return;
+        }
+
         var merchant = this._targetMerchant is { CurrentMap: { } m } && m == this._player.CurrentMap
             ? this._targetMerchant
-            : FindNearestMerchantOnCurrentMap(this._player);
+            : FindNearestPotionMerchantOnMap(this._player);
         if (merchant is null)
         {
             this._stateEnteredAtUtc = nowUtc;
@@ -316,8 +423,14 @@ internal sealed class OnlineTownTripStateMachine
             return;
         }
 
-        await StepTowardMerchantAsync(this._player, merchant).ConfigureAwait(false);
-        if (this._player.GetDistanceTo(merchant) <= TalkingRange)
+        if (!await TryStartWalkTowardMerchantAsync(this._player, merchant).ConfigureAwait(false))
+        {
+            this._stateEnteredAtUtc = nowUtc;
+            this.State = OnlineTownTripState.ReturningToSpot;
+            return;
+        }
+
+        if (this._player.GetDistanceTo(merchant) <= TalkingRange && !this._player.IsWalking)
         {
             this._stateEnteredAtUtc = nowUtc;
             this.State = OnlineTownTripState.AtMerchant;
@@ -331,30 +444,36 @@ internal sealed class OnlineTownTripStateMachine
             && merchant.CurrentMap == this._player.CurrentMap
             && this._player.GetDistanceTo(merchant) <= TalkingRange)
         {
+            var (usesHp, usesMp) = GetUsedPotions(this._player);
             await this._humanLoop.TryRestockAndSellAsync(
                 this._player,
                 merchant,
                 minPotionThreshold: MinPotionThreshold,
-                minFreeBagSlots: MinFreeBagSlots).ConfigureAwait(false);
+                minFreeBagSlots: MinFreeBagSlots,
+                buyHp: usesHp,
+                buyMp: usesMp).ConfigureAwait(false);
         }
 
+        this._didNotHelp = NeedsTrip(this._player);
         this._stateEnteredAtUtc = nowUtc;
         this.State = OnlineTownTripState.ReturningToSpot;
     }
 
-    private async ValueTask HandleReturningToSpotAsync(MuHelperConfiguration? muHelperConfig)
+    private async ValueTask HandleReturningToSpotAsync(DateTimeOffset nowUtc, MuHelperConfiguration? muHelperConfig)
     {
         if (this._savedSpot is not { } spot)
         {
+            this._lastTripEndedAtUtc = nowUtc;
             await this.AbortAndResumeIfPausedAsync(closeDialog: true).ConfigureAwait(false);
             return;
         }
 
         var returnWarp = FindWarpInfoForMap(this._player, spot.Map.Number);
         var mapAllowed = muHelperConfig is null || muHelperConfig.IsMapAllowed(spot.Map.Number);
+        var targetPoint = await FindNearestFreeSpotAsync(this._player.GameContext, spot.Map, spot.Position).ConfigureAwait(false);
         if (returnWarp is null
             || !mapAllowed
-            || !await TryExecuteNormalWarpAsync(this._player, returnWarp, spot.Map, spot.Position).ConfigureAwait(false))
+            || !await TryExecuteNormalWarpAsync(this._player, returnWarp, spot.Map, targetPoint).ConfigureAwait(false))
         {
             // Return refused: stay in town, forget the spot, show one short message, and stop the helper.
             this.Reset();
@@ -366,9 +485,52 @@ internal sealed class OnlineTownTripStateMachine
             return;
         }
 
+        this._targetReturnPosition = targetPoint;
+        this._stateEnteredAtUtc = nowUtc;
+        this.State = OnlineTownTripState.WaitingForReturnMapLoad;
+    }
+
+    private async ValueTask HandleWaitingForReturnMapLoadAsync(DateTimeOffset nowUtc)
+    {
+        if (this._savedSpot is not { } spot)
+        {
+            this._lastTripEndedAtUtc = nowUtc;
+            await this.AbortAndResumeIfPausedAsync(closeDialog: false).ConfigureAwait(false);
+            return;
+        }
+
+        if (this._player.CurrentMap is null || this._player.PlayerState.CurrentState != PlayerState.EnteredWorld)
+        {
+            return;
+        }
+
         var wasPaused = this._muHelperPausedByTrip;
+        var didNotHelp = this._didNotHelp;
+        var returnPos = this._targetReturnPosition;
+        var returnedToSpotMap = this._player.CurrentMap.Definition.Number == spot.Map.Number;
+
+        this._lastTripEndedAtUtc = nowUtc;
         this.Reset();
-        if (wasPaused)
+
+        if (returnedToSpotMap)
+        {
+            this._player.MuHelper.SetOriginalPositionFromTownTrip(returnPos);
+            if (this._player is Offline.OfflinePlayer offline)
+            {
+                offline.HuntingOrigin = returnPos;
+            }
+        }
+
+        if (didNotHelp)
+        {
+            this._blockedUntilRestart = true;
+            var vi = string.Equals(this._player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            await this._player.ShowBlueMessageAsync(vi
+                ? "Chuyến về thành không bổ sung được: tạm dừng về thành cho đến khi bật lại Tự động đánh."
+                : "Town trip could not restock or free bag space: town trips paused until Auto Play restarts.").ConfigureAwait(false);
+        }
+
+        if (wasPaused && (this._player.Attributes?[Stats.IsMuHelperActive] ?? 0) > 0)
         {
             await this._player.InvokeViewPlugInAsync<IMuHelperStatusUpdatePlugIn>(p => p.StartAsync()).ConfigureAwait(false);
         }
@@ -413,37 +575,135 @@ internal sealed class OnlineTownTripStateMachine
     private static WarpInfo? FindWarpInfoForMap(Player player, short mapNumber)
         => player.GameContext.Configuration.WarpList?.FirstOrDefault(w => w.Gate?.Map?.Number == mapNumber);
 
-    private static NonPlayerCharacter? FindNearestMerchantOnCurrentMap(Player player)
+    private static NonPlayerCharacter? FindNearestPotionMerchantOnMap(Player player)
     {
         if (player.CurrentMap is not { } map)
         {
             return null;
         }
 
-        return player.ObservingBuckets
-            .SelectMany(b => b)
+        return map.GetAllObjectsSnapshot()
             .OfType<NonPlayerCharacter>()
-            .Where(npc => npc.CurrentMap == map && npc.Definition.MerchantStore is not null)
+            .Where(npc => npc.Definition.MerchantStore?.Items.Any(i => i.Definition is { Group: 14, Number: >= 0 and <= 6 }) == true)
             .OrderBy(npc => player.GetDistanceTo(npc))
             .FirstOrDefault();
     }
 
-    private static async ValueTask StepTowardMerchantAsync(Player player, NonPlayerCharacter merchant)
+    private static async ValueTask<bool> TryStartWalkTowardMerchantAsync(Player player, NonPlayerCharacter merchant)
     {
-        var start = player.Position;
-        var target = merchant.Position;
-        var dx = target.X - start.X;
-        var dy = target.Y - start.Y;
-        var dist = Math.Max(Math.Abs(dx), Math.Abs(dy));
-        if (dist <= TalkingRange)
+        if (player.CurrentMap is not { } map)
         {
-            return;
+            return false;
         }
 
-        var step = Math.Min(MaxWalkStepPerTick, dist - TalkingRange);
-        var nextX = (byte)Math.Clamp(start.X + (int)Math.Round(dx * (step / (double)dist)), 0, 255);
-        var nextY = (byte)Math.Clamp(start.Y + (int)Math.Round(dy * (step / (double)dist)), 0, 255);
-        await player.MoveAsync(new Point(nextX, nextY)).ConfigureAwait(false);
+        var goal = FindNearestWalkableGoalNear(map, player.Position, merchant.Position);
+        if (goal is null)
+        {
+            return false;
+        }
+
+        var pathFinder = new PathFinder(new FullGridNetwork(true))
+        {
+            SearchLimit = PathSearchLimit,
+            Heuristic = new TestActors.ActorPathHeuristic(),
+        };
+        var path = pathFinder.FindPath(player.Position, goal.Value, map.Terrain.AIgrid, true);
+        if (path is null || path.Count == 0)
+        {
+            return false;
+        }
+
+        var count = Math.Min(MaxStepsPerWalkChunk, path.Count);
+        var steps = new WalkingStep[count];
+        for (var i = 0; i < count; i++)
+        {
+            var prev = i == 0 ? player.Position : steps[i - 1].To;
+            steps[i] = new WalkingStep(prev, path[i].Point, prev.GetDirectionTo(path[i].Point));
+        }
+
+        await player.WalkToAsync(steps[^1].To, steps).ConfigureAwait(false);
+        return true;
+    }
+
+    private static Point? FindNearestWalkableGoalNear(GameMap map, Point from, Point target)
+    {
+        Point? best = null;
+        var bestDist = int.MaxValue;
+        for (var dx = -TalkingRange; dx <= TalkingRange; dx++)
+        {
+            for (var dy = -TalkingRange; dy <= TalkingRange; dy++)
+            {
+                var x = target.X + dx;
+                var y = target.Y + dy;
+                if (x is < 0 or > 255 || y is < 0 or > 255)
+                {
+                    continue;
+                }
+
+                var candidate = new Point((byte)x, (byte)y);
+                if (candidate.EuclideanDistanceTo(target) > TalkingRange || !map.Terrain.WalkMap[candidate.X, candidate.Y])
+                {
+                    continue;
+                }
+
+                var dist = (int)from.EuclideanDistanceTo(candidate);
+                if (dist < bestDist)
+                {
+                    bestDist = dist;
+                    best = candidate;
+                }
+            }
+        }
+
+        return best;
+    }
+
+    private static async ValueTask<Point> FindNearestFreeSpotAsync(IGameContext gameContext, GameMapDefinition mapDef, Point preferred)
+    {
+        var map = await gameContext.GetMapAsync((ushort)mapDef.Number, false).ConfigureAwait(false);
+        if (map is null)
+        {
+            return preferred;
+        }
+
+        var occupied = map.GetAllObjectsSnapshot()
+            .Where(o => o is AttackableNpcBase or NonPlayerCharacter)
+            .Select(o => o.Position)
+            .ToHashSet();
+
+        if (map.Terrain.WalkMap[preferred.X, preferred.Y] && !occupied.Contains(preferred))
+        {
+            return preferred;
+        }
+
+        for (var radius = 1; radius <= 8; radius++)
+        {
+            for (var dx = -radius; dx <= radius; dx++)
+            {
+                for (var dy = -radius; dy <= radius; dy++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != radius)
+                    {
+                        continue;
+                    }
+
+                    var x = preferred.X + dx;
+                    var y = preferred.Y + dy;
+                    if (x is < 0 or > 255 || y is < 0 or > 255)
+                    {
+                        continue;
+                    }
+
+                    var p = new Point((byte)x, (byte)y);
+                    if (map.Terrain.WalkMap[p.X, p.Y] && !occupied.Contains(p))
+                    {
+                        return p;
+                    }
+                }
+            }
+        }
+
+        return preferred;
     }
 
     private static async ValueTask<bool> TryExecuteNormalWarpAsync(
@@ -485,20 +745,34 @@ internal sealed class OnlineTownTripStateMachine
         }
 
         var costs = WarpAction.GetCosts(player, warpInfo);
+        if (player.Money < costs)
+        {
+            return false;
+        }
+
+        // Check everything first, take money last, and refund if WarpToAsync throws.
         if (!player.TryRemoveMoney(costs))
         {
             return false;
         }
 
-        var destination = new ExitGate
+        try
         {
-            Map = targetMap,
-            X1 = targetPoint.X,
-            X2 = targetPoint.X,
-            Y1 = targetPoint.Y,
-            Y2 = targetPoint.Y,
-        };
-        await player.WarpToAsync(destination).ConfigureAwait(false);
-        return true;
+            var destination = new ExitGate
+            {
+                Map = targetMap,
+                X1 = targetPoint.X,
+                X2 = targetPoint.X,
+                Y1 = targetPoint.Y,
+                Y2 = targetPoint.Y,
+            };
+            await player.WarpToAsync(destination).ConfigureAwait(false);
+            return true;
+        }
+        catch
+        {
+            player.TryAddMoney(costs);
+            throw;
+        }
     }
 }
