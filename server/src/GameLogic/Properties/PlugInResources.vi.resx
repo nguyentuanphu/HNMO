@@ -3468,4 +3468,22 @@
   <data name="MapStudioTileSyncPlugIn_Description" xml:space="preserve">
     <value>Áp dụng các ô an toàn, PK tự do và tường đã xác thực từ Map Studio lên bản đồ đang chạy.</value>
   </data>
+  <data name="EventInventoryFeaturePlugIn_Name" xml:space="preserve">
+    <value>Túi đồ sự kiện (32 ô)</value>
+  </data>
+  <data name="EventInventoryFeaturePlugIn_Description" xml:space="preserve">
+    <value>Túi đồ sự kiện Season 9 riêng biệt gồm 32 ô, lưu bằng AssetOperation (mặc định tắt).</value>
+  </data>
+  <data name="EventInventorySettings_Enabled_Name" xml:space="preserve">
+    <value>Bật tính năng</value>
+  </data>
+  <data name="EventInventorySettings_Enabled_Description" xml:space="preserve">
+    <value>Bật hoặc tắt Túi đồ sự kiện 32 ô. Mặc định tắt.</value>
+  </data>
+  <data name="EventInventorySettings_SeasonNineOnly_Name" xml:space="preserve">
+    <value>Chỉ Season 9</value>
+  </data>
+  <data name="EventInventorySettings_SeasonNineOnly_Description" xml:space="preserve">
+    <value>Khi bật, Túi đồ sự kiện chỉ hoạt động trên server Season 9.</value>
+  </data>
 </root>

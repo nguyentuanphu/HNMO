@@ -128,6 +128,7 @@ import { confirmOpen } from './ui/gameDialogs.js';
 import { chooseInGame } from './ui/mixWindow.js';
 import { installExtraNpcWindows, openClientNpcDialog } from './ui/npcWindows.js';
 import { NpcBuyBackPanel } from './ui/npcBuyBack.js';
+import { EventInventoryPanel } from './ui/eventInventory.js';
 import { QuestWindows } from './ui/questWindows.js';
 import { setUpEvents, type EventSystem } from './ui/eventWindows.js';
 import { setUpInstanceEvents, type InstanceEventSystem } from './ui/instanceEventWindows.js';
@@ -3735,8 +3736,15 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { npcBuyBack.handlePacket(bytes); });
   for (const bytes of earlyPackets) npcBuyBack.handlePacket(bytes);
   itemWindows.shop.onOpenChange = (open) => { if (open) npcBuyBack.onShopOpen(); else npcBuyBack.onShopClose(); };
+  const eventInventory = new EventInventoryPanel({
+    language: () => (navigator.language.toLowerCase().startsWith('vi') ? 'vi' : 'en'),
+    send: (bytes) => connection.sendBytes(bytes),
+  });
+  connection.onPacket((bytes) => { eventInventory.handlePacket(bytes); });
+  for (const bytes of earlyPackets) eventInventory.handlePacket(bytes);
   const prevOnCloseForBuyBack = connection.onClose;
   connection.onClose = () => {
+    eventInventory.dispose();
     npcBuyBack.dispose();
     prevOnCloseForBuyBack?.();
   };

@@ -6422,7 +6422,7 @@ namespace HNMO.GameLogic.Properties {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Multiplies the amount of monsters of maps (×0.5 to ×5) without changing the saved spawn quantitie....
+        ///   Looks up a localized string similar to Multiplies the amount of monsters of maps (Ã—0.5 to Ã—5) without changing the saved spawn quantitie....
         /// </summary>
         public static string MonsterAmountPlugIn_Description {
             get {
@@ -7773,5 +7773,23 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized MapStudioTileSyncPlugIn_Description text.</summary>
         public static string MapStudioTileSyncPlugIn_Description => ResourceManager.GetString("MapStudioTileSyncPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized EventInventoryFeaturePlugIn_Name text.</summary>
+        public static string EventInventoryFeaturePlugIn_Name => ResourceManager.GetString("EventInventoryFeaturePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized EventInventoryFeaturePlugIn_Description text.</summary>
+        public static string EventInventoryFeaturePlugIn_Description => ResourceManager.GetString("EventInventoryFeaturePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized EventInventorySettings_Enabled_Name text.</summary>
+        public static string EventInventorySettings_Enabled_Name => ResourceManager.GetString("EventInventorySettings_Enabled_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized EventInventorySettings_Enabled_Description text.</summary>
+        public static string EventInventorySettings_Enabled_Description => ResourceManager.GetString("EventInventorySettings_Enabled_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized EventInventorySettings_SeasonNineOnly_Name text.</summary>
+        public static string EventInventorySettings_SeasonNineOnly_Name => ResourceManager.GetString("EventInventorySettings_SeasonNineOnly_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized EventInventorySettings_SeasonNineOnly_Description text.</summary>
+        public static string EventInventorySettings_SeasonNineOnly_Description => ResourceManager.GetString("EventInventorySettings_SeasonNineOnly_Description", resourceCulture)!;
     }
 }
