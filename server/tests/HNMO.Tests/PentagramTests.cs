@@ -435,6 +435,17 @@ public class PentagramTests
         configuration.MuunDropRatePermille = 0;
         Assert.That(plugIn.RollMuunDrop(player.GameContext, _ => 0), Is.Null);
 
+        // Untouched legacy default (50 without MuunDropRateDefaultCleared) clears to 0 on first read.
+        configuration.MuunDropRateDefaultCleared = false;
+        configuration.MuunDropRatePermille = 50;
+        Assert.That(plugIn.RollMuunDrop(player.GameContext, _ => 0), Is.Null);
+        Assert.That(configuration.MuunDropRatePermille, Is.Zero);
+        Assert.That(configuration.MuunDropRateDefaultCleared, Is.True);
+
+        // Host explicitly setting 50 (0.5%) after clearing keeps 50.
+        configuration.MuunDropRatePermille = 50;
+        Assert.That(plugIn.RollMuunDrop(player.GameContext, max => max == 10000 ? 49 : 0)?.Definition, Is.SameAs(muunDef));
+
         configuration.MuunDropRatePermille = 250;
         Assert.That(plugIn.RollMuunDrop(player.GameContext, max => max == 10000 ? 249 : 0)?.Definition, Is.SameAs(muunDef));
         Assert.That(plugIn.RollMuunDrop(player.GameContext, max => max == 10000 ? 250 : 0), Is.Null);

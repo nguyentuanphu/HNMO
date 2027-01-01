@@ -301,20 +301,24 @@ public sealed class S9SystemsEditTests
     [Test]
     public void MuunDropRateRendersAndSavesInEnAndVi()
     {
-        this._plugin.CustomConfiguration = JsonSerializer.Serialize(new SeasonNineSystemsConfiguration { MuunDropRatePermille = 321 });
+        // Legacy untouched default 50 clears to 0 on load, and hint is shown in EN and VI.
+        this._plugin.CustomConfiguration = JsonSerializer.Serialize(new SeasonNineSystemsConfiguration { MuunDropRatePermille = 50 });
         var cut = this.Render();
-        Assert.That(cut.Find("#muun-drop").GetAttribute("value"), Is.EqualTo("3.21"));
+        Assert.That(cut.Find("#muun-drop").GetAttribute("value"), Is.EqualTo("0"));
+        Assert.That(cut.Find("#muun-drop-hint").TextContent, Does.Contain("0.01 % = about 1 in 10,000 monsters"));
 
         cut.Find("#muun-drop").Change("12.5");
         this.Save(cut);
         Assert.That(this.Saved().MuunDropRatePermille, Is.EqualTo(1250));
+        Assert.That(this.Saved().MuunDropRateDefaultCleared, Is.True);
 
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
         var viCut = this.Render();
         Assert.That(viCut.Find("#muun-drop").GetAttribute("value"), Is.EqualTo("12.5"));
-        viCut.Find("#muun-drop").Change("2.5");
+        Assert.That(viCut.Find("#muun-drop-hint").TextContent, Does.Contain("0.01 % = khoảng 1 trong 10.000 quái"));
+        viCut.Find("#muun-drop").Change("0.5");
         this.Save(viCut);
-        Assert.That(this.Saved().MuunDropRatePermille, Is.EqualTo(250));
+        Assert.That(this.Saved().MuunDropRatePermille, Is.EqualTo(50));
     }
 
     private IRenderedComponent<S9Systems> Render()

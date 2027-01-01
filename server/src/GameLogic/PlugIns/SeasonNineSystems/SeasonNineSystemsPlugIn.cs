@@ -332,7 +332,6 @@ public sealed class SeasonNineSystemsPlugIn :
 
     private IReadOnlyList<Item> RollPentagramDrops(IGameContext gameContext, MonsterDefinition monster, Func<int, int> nextRandom)
         => this.IsActive()
-           && !Arena.ArenaRules.Active
            && this.Configuration is { PentagramEnabled: true } cfg
            && monster[Attributes.Stats.Level] >= cfg.PentagramDropMinimumMonsterLevel
             ? PentagramDrops.RollAll(gameContext, cfg, monster.Number, nextRandom)
@@ -345,7 +344,13 @@ public sealed class SeasonNineSystemsPlugIn :
     {
         if (!this.IsActive()
             || Arena.ArenaRules.Active
-            || this.Configuration is not { MuunEnabled: true, MuunDropRatePermille: > 0 } cfg)
+            || this.Configuration is not { MuunEnabled: true } cfg)
+        {
+            return null;
+        }
+
+        cfg.NormalizeLegacyMuunDropDefault();
+        if (cfg.MuunDropRatePermille <= 0)
         {
             return null;
         }
