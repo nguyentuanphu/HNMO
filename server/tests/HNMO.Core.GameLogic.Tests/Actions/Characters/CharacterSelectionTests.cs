@@ -117,10 +117,12 @@ internal sealed class CharacterSelectionTests
             case "full":
                 this._world.Configuration.MaximumCharactersPerAccount = 10;
                 Enumerable.Range(0, 5).ToList().ForEach(x => this.Own($"Old{x}", (byte)x));
+                text = "All character slots are full.";
                 break;
             case "host's maximum":
                 this._world.Configuration.MaximumCharactersPerAccount = 1;
                 this.Own("Old", 0);
+                text = "All character slots are full.";
                 break;
             case "unknown class":
                 number = 5;

@@ -91,7 +91,10 @@ public class CreateCharacterAction
             return null;
         }
 
-        using var slotLease = await AccountSlotLock.AcquireAsync(account.LoginName).ConfigureAwait(false);
+        var accountKey = !string.IsNullOrWhiteSpace(account.LoginName)
+            ? account.LoginName
+            : $"__account_{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(account):X8}";
+        using var slotLease = await AccountSlotLock.AcquireAsync(accountKey).ConfigureAwait(false);
         var maxSlots = Math.Min((int)configuration.MaximumCharactersPerAccount, MaximumCharacters);
         var slot = Enumerable.Range(0, maxSlots).Select(x => (byte)x)
             .Except(account.Characters.Select(x => x.CharacterSlot)).Cast<byte?>().FirstOrDefault();
