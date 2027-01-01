@@ -367,7 +367,7 @@ export class PetInfoWindow {
     const width = this.dockedWidth;
     const right = this.options.dockRight?.() ?? width;
     const fitW = Math.max(right + width, this.options.dockTotalWidth?.() ?? 0);
-    const effective = placeSeasonNineDocked(this.doc, panel, right, fitW);
+    const effective = placeSeasonNineDocked(this.doc, panel, right, fitW, false);
     if (effective !== null) {
       const unit = this.doc.seasonNine!.canvasDp ? 1 : SEASON_NINE_UNIT;
       this.scale = effective / unit;
