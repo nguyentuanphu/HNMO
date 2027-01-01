@@ -73,6 +73,12 @@ public sealed record PartyVoiceForward(IReadOnlyList<string> Recipients, string 
 /// </summary>
 public sealed class PartyVoiceServerRelay
 {
+    /// <summary>Shared relay instance used by the game server handler and party leave/disconnect hooks.</summary>
+    public static PartyVoiceServerRelay Shared { get; } = new();
+
+    /// <summary>Per-season host settings resolver (OFF by default with empty STUN list until configured by host).</summary>
+    public static PartyVoiceHostSettings CurrentSettings { get; set; } = new();
+
     private static readonly HashSet<string> AllowedKinds = new(StringComparer.Ordinal)
     {
         "join",

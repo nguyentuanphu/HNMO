@@ -1,0 +1,126 @@
+// <copyright file="HnmoPartyVoiceSignalHandlerPlugIn.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+#nullable enable
+
+namespace HNMO.GameServer.MessageHandler;
+
+using System.Runtime.InteropServices;
+using System.Text;
+using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns.PartyVoice;
+using HNMO.GameServer.RemoteView;
+using HNMO.Network.PlugIns;
+using HNMO.PlugIns;
+
+/// <summary>
+/// Handles <c>C2 0xF5 0x82</c>: relays validated WebRTC party voice signaling JSON
+/// to current party members on the same game server as <c>C2 0xF5 0x83</c>.
+/// Never trusts client-supplied <c>from</c>, never logs SDP/ICE content,
+/// and drops rate-limit state when a player leaves or disconnects.
+/// </summary>
+[PlugIn]
+[Display(Name = "HNMO Party Voice Signal Handler", Description = "Relays opt-in WebRTC party voice signaling (F5 0x82/0x83) within the same party.")]
+[Guid("8B3A2C74-6D15-4F9E-A82C-1E5D94B72035")]
+[MinimumClient(0, 97, ClientLanguage.Invariant)]
+[BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]
+internal sealed class HnmoPartyVoiceSignalHandlerPlugIn : ISubPacketHandlerPlugIn
+{
+    /// <summary>Client -&gt; Server subcode (<c>0x82</c>).</summary>
+    public const byte RequestSubCode = PartyVoiceHostSettings.ClientSignalSubCode;
+
+    /// <summary>Server -&gt; Client subcode (<c>0x83</c>).</summary>
+    public const byte ResponseSubCode = PartyVoiceHostSettings.ServerSignalSubCode;
+
+    /// <inheritdoc />
+    public bool IsEncryptionExpected => false;
+
+    /// <inheritdoc />
+    public byte Key => RequestSubCode;
+
+    /// <inheritdoc />
+    public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
+    {
+        if (player.SelectedCharacter is not { } hero
+            || player.Party is not { } party
+            || !PartyVoiceServerRelay.CurrentSettings.Enabled)
+        {
+            return;
+        }
+
+        // Expect C2 lenHi lenLo F5 82 <utf8-json> [optional null terminator]
+        if (packet.Length <= 5 || packet.Span[0] != 0xC2 || packet.Span[3] != ChatCommandGroupHandlerPlugIn.GroupKey || packet.Span[4] != RequestSubCode)
+        {
+            return;
+        }
+
+        var payload = packet.Span[5..];
+        if (payload.Length > 0 && payload[^1] == 0)
+        {
+            payload = payload[..^1];
+        }
+
+        if (payload.Length == 0 || payload.Length > PartyVoiceHostSettings.MaxSignalBytes)
+        {
+            return;
+        }
+
+        var rawJson = Encoding.UTF8.GetString(payload);
+        var members = party.PartyList;
+        var memberNames = new List<string>(members.Count);
+        foreach (var member in members)
+        {
+            memberNames.Add(member.Name);
+        }
+
+        var forward = PartyVoiceServerRelay.Shared.TryValidateAndRewrite(
+            hero.Name,
+            PartyVoiceServerRelay.CurrentSettings.Enabled,
+            memberNames,
+            rawJson,
+            Environment.TickCount64);
+        if (forward is null)
+        {
+            return;
+        }
+
+        if (forward.RewrittenJson.Contains("\"kind\":\"leave\"", StringComparison.Ordinal))
+        {
+            PartyVoiceServerRelay.Shared.OnMemberLeft(hero.Name);
+        }
+
+        var jsonByteCount = Encoding.UTF8.GetByteCount(forward.RewrittenJson);
+        var totalLength = 5 + jsonByteCount + 1;
+        if (totalLength > ushort.MaxValue)
+        {
+            return;
+        }
+
+        var recipientSet = new HashSet<string>(forward.Recipients, StringComparer.Ordinal);
+        foreach (var member in members)
+        {
+            if (member is not RemotePlayer remote
+                || remote.Connection is not { Connected: true } connection
+                || !recipientSet.Contains(remote.Name))
+            {
+                continue;
+            }
+
+            int Write()
+            {
+                var span = connection.Output.GetSpan(totalLength)[..totalLength];
+                span[0] = 0xC2;
+                span[1] = (byte)(totalLength >> 8);
+                span[2] = (byte)(totalLength & 0xFF);
+                span[3] = ChatCommandGroupHandlerPlugIn.GroupKey;
+                span[4] = ResponseSubCode;
+                Encoding.UTF8.GetBytes(forward.RewrittenJson, span[5..^1]);
+                span[^1] = 0;
+                return totalLength;
+            }
+
+            await connection.SendAsync(Write).ConfigureAwait(false);
+        }
+    }
+}
