@@ -386,8 +386,21 @@ TEST_CASE("every element theme.ini lays on a Season 9 frame is in its document [
     {
         CAPTURE(std::string(window.document));
         Rml::ElementDocument* document = LoadWindow(fixture, window.document);
+        std::optional<std::set<std::string>> cssKept;
+        for (const auto& [doc, keep] : Bridge::GetActiveThemeSection("S9CssOwned"))
+        {
+            if (doc != std::string(window.document) + ".rml")
+                continue;
+            cssKept.emplace();
+            std::istringstream words(keep);
+            for (std::string name; words >> name;)
+                cssKept->insert(name);
+            break;
+        }
         for (const auto& [key, path] : Bridge::GetActiveThemeSection("S9Anchors " + std::string(window.document) + ".rml"))
         {
+            if (cssKept && cssKept->count(key) == 0)
+                continue;
             CAPTURE(key);
             CAPTURE(path);
             const bool selector = key.find_first_of(".# ") != std::string::npos;

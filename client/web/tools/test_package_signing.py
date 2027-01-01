@@ -682,7 +682,7 @@ class NativeLibraryManifestTests(unittest.TestCase):
 class CreditAllowlistTests(unittest.TestCase):
     PUBLIC_CREDIT_HTML = (
         'home.html', 'index.html', 'account.html', 'topup.html', 'information.html',
-        'guide.html', 'calculator.html', 'tracker.html', 'jewel-history.html', 'pvp-history.html',
+        'guide.html', 'calculator.html', 'build-planner.html', 'tracker.html', 'jewel-history.html', 'pvp-history.html',
     )
 
     def setUp(self):

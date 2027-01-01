@@ -12,6 +12,7 @@ using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.BufferNpc;
 using HNMO.GameLogic.PlugIns.Community;
 using HNMO.GameLogic.PlugIns.CustomRanks;
+using HNMO.GameLogic.PlugIns.Difficulty;
 using HNMO.GameLogic.PlugIns.EventAlerts;
 using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.GameLogic.PlugIns.Guilds;
@@ -571,6 +572,36 @@ public sealed class WebsiteController(
         return HNMO.Web.Api.MapStudioEndpoints.HandleGetOverride(this.HttpContext, store, mapId, realm, season);
     }
 
+    /// <summary>Serves <c>GET /api/website/client/custom-visuals</c> with ETag/304, SHA-256, or 204 when off/expired.</summary>
+    [HttpGet("client/custom-visuals")]
+    [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
+    public IResult GetCustomVisuals(
+        [FromQuery] string? season = null,
+        [FromQuery] string? realm = null)
+    {
+        var target = string.IsNullOrWhiteSpace(season) ? (realm ?? "s6") : season;
+        var ifNoneMatch = this.HttpContext.Request.Headers.IfNoneMatch.ToString();
+        var packStore = this.HttpContext.RequestServices.GetService<HNMO.GameLogic.CustomModules.CustomModulesPackStore>();
+        var resp = ClientCustomContentEndpoints.ServeCustomVisualsSlice(target, ifNoneMatch, DateTimeOffset.UtcNow, packStore);
+        if (!string.IsNullOrEmpty(resp.ETag))
+        {
+            this.HttpContext.Response.Headers.ETag = resp.ETag;
+        }
+
+        if (!string.IsNullOrEmpty(resp.Sha256Hex))
+        {
+            this.HttpContext.Response.Headers["X-HNMO-SHA256"] = resp.Sha256Hex;
+        }
+
+        this.HttpContext.Response.Headers.CacheControl = "private, max-age=30, must-revalidate";
+        return resp.StatusCode switch
+        {
+            StatusCodes.Status204NoContent => Results.NoContent(),
+            StatusCodes.Status304NotModified => Results.StatusCode(StatusCodes.Status304NotModified),
+            _ => Results.Bytes(resp.BodyBytes, "application/json; charset=utf-8"),
+        };
+    }
+
     /// <summary>Forwards <c>GET /api/website/events/timetable</c> to <see cref="HNMO.Web.Api.EventsTimetableEndpoints"/>.</summary>
     [HttpGet("events/timetable")]
     [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
@@ -673,8 +704,8 @@ public sealed class WebsiteController(
                     capacity = context.ServerConfiguration.MaximumPlayers,
                     context.ExperienceRate,
                     context.MasterExperienceRate,
-                    dropRate,
-                    zenRate,
+                    dropRate = Math.Round(dropRate * DifficultyPlugIn.GetItemDropFactor(context), 2),
+                    zenRate = Math.Round(zenRate * DifficultyPlugIn.GetZenDropFactor(context), 2),
                     config.MaximumLevel,
                     config.MaximumMasterLevel,
                     config.MaximumPartySize,

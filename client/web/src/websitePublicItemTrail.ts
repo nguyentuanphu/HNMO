@@ -153,21 +153,6 @@ export class PublicItemTrailController {
     if (clean.eventType !== 'all') params.set('eventType', clean.eventType);
 
     try {
-      const statusRes = await this.fetcher('/website/tracker/status');
-      if (!statusRes.ok) {
-        this.hostEnabled = false;
-        this.items = [];
-        this.render();
-        return false;
-      }
-      const status = (await statusRes.json()) as { enabled?: boolean };
-      if (status?.enabled !== true) {
-        this.hostEnabled = false;
-        this.items = [];
-        this.render();
-        return false;
-      }
-
       const res = await this.fetcher(`/website/public/item-trail?${params.toString()}`);
       if (!res.ok) {
         this.hostEnabled = false;
@@ -175,7 +160,13 @@ export class PublicItemTrailController {
         this.render();
         return false;
       }
-      const data = (await res.json()) as PublicItemTrailApiResponse;
+      const data = (await res.json()) as PublicItemTrailApiResponse & { enabled?: boolean };
+      if (data?.enabled === false) {
+        this.hostEnabled = false;
+        this.items = [];
+        this.render();
+        return false;
+      }
       this.hostEnabled = true;
       this.maskedNames = data.maskedNames === true;
       this.items = Array.isArray(data.items) ? data.items : [];

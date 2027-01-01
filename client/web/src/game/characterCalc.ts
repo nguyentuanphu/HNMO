@@ -710,6 +710,7 @@ export interface ServerCharacterValues {
   /** On the window's scale: twice what counts in a hit. */
   defense: number;
   defenseRate: number; defenseRatePvp: number;
+  monsterKills?: number;
 }
 
 /**

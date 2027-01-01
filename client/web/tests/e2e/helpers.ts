@@ -318,3 +318,38 @@ export async function openGuideThroughMenu(page: Page): Promise<void> {
   }
   await page.keyboard.press('F1');
 }
+
+/** Toggles the in-game EN/VI language via System Menu (#btn_language), replacing the removed #hudToolsToggle drawer. */
+export async function toggleLanguageThroughMenu(page: Page): Promise<void> {
+  const sysHost = page.locator('.rml-sys_menu');
+  const openedHere = !(await sysHost.isVisible().catch(() => false));
+  if (openedHere) {
+    await page.keyboard.press('u');
+    const menuHost = page.locator('.rml-window_menu');
+    if (await menuHost.waitFor({ state: 'attached', timeout: 5_000 }).then(() => true).catch(() => false)) {
+      await page.evaluate(() => {
+        const host = document.querySelector('.rml-window_menu');
+        const rows = [...(host?.shadowRoot?.querySelectorAll('.menu-row') ?? [])];
+        const sys = rows.find((r) => /System|Hệ thống/i.test(r.textContent ?? ''));
+        if (sys instanceof HTMLElement) sys.click();
+      });
+    } else {
+      await page.keyboard.press('Escape');
+    }
+    await sysHost.waitFor({ state: 'attached', timeout: 5_000 });
+  }
+  await page.evaluate(() => {
+    const btn = document.querySelector('.rml-sys_menu')?.shadowRoot?.getElementById('btn_language');
+    if (btn instanceof HTMLElement) btn.click();
+  });
+  if (openedHere) {
+    await page.evaluate(() => {
+      const close = document.querySelector('.rml-sys_menu')?.shadowRoot?.querySelector<HTMLElement>('[data-event-click="sys_menu_close"], .sys-menu-close, #btn_close');
+      if (close) close.click();
+    });
+    if (await sysHost.isVisible().catch(() => false)) {
+      await page.keyboard.press('Escape');
+    }
+    await sysHost.waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {});
+  }
+}

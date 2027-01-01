@@ -51,6 +51,7 @@ public static class HostFeatureMap
         ["auction"] = HostFeatureKeys.ItemAuction,
         ["api-keys"] = HostFeatureKeys.ApiKeys,
         ["management-devices"] = HostFeatureKeys.RemoteControl,
+        ["difficulty"] = HostFeatureKeys.Rates,
         ["rate-tuning"] = HostFeatureKeys.Rates,
         ["events"] = HostFeatureKeys.OwnEvents,
         ["gift-box"] = HostFeatureKeys.Gifts,

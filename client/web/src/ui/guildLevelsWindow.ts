@@ -9,6 +9,7 @@
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { applySeasonNineArtStyle } from './seasonNineLook.js';
 import { coinRewardsShown } from './coinRewards.js';
 import { typographyScale, uiScale } from './nativeText.js';
 import { tr, rewardText } from './missionsWindow.js';
@@ -134,6 +135,11 @@ export class GuildLevelsWindow {
       if (!this.wanted) { doc.close(); return; }
       this.doc = doc;
       doc.host.classList.add('hnmo-guild-levels');
+      applySeasonNineArtStyle(doc.root, `
+        #panel { background-image: url("__S9_ART__/panel_scrim_s9.png") !important; background-size: 100% 100% !important; color: #fffaf2 !important; }
+        #panel .msg-frame, #panel .frame, #panel .bg { background-image: url("__S9_ART__/frame_bronze_s9.png") !important; background-size: 100% 100% !important; }
+        #panel button, #panel .btn, #panel .action-btn { background-image: url("__S9_ART__/btn_plate_s9.png") !important; background-size: 100% 100% !important; color: #fffaf2 !important; }
+      `);
       doc.host.setAttribute('role', 'dialog');
       doc.host.setAttribute('aria-label', tr('Guild level'));
       doc.root.addEventListener('pointerdown', (event) => event.stopPropagation());

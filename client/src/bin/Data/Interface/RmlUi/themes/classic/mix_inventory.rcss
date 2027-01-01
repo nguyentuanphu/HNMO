@@ -76,10 +76,10 @@
 .mix-fit { display: block; transform-origin: center top; }
 .mix-description.left .mix-fit { transform-origin: left top; }
 
-.mix-head { position: absolute; left: 13px; top: 49px; width: calc(164px * var(--root-scale)); overflow: hidden; }
-.mix-row { display: block; width: 100%; height: calc(11px * var(--root-scale)); overflow: hidden; white-space: nowrap; font-weight: bold; font-size: 1em; color: #d2e6ff; font-effect: outline(1px #000000); }
+.mix-head { position: absolute; left: 13px; top: 47px; width: calc(164px * var(--root-scale)); overflow: visible; }
+.mix-row { display: block; width: 100%; height: calc(15px * var(--root-scale)); line-height: 1.25; overflow: visible; white-space: nowrap; font-weight: bold; font-size: 1em; color: #d2e6ff; font-effect: outline(1px #000000); }
 .mix-row .text-fit { display: block; width: 100%; white-space: nowrap; text-align: left; }
-.mix-row.mix-row-wide { height: calc(20px * var(--root-scale)); }
+.mix-row.mix-row-wide { height: calc(17px * var(--root-scale)); }
 .mix-row.hidden { display: none; }
 .mix-text { background-color: rgba(24, 18, 16, 136); }
 
@@ -90,7 +90,7 @@
 .mix-list-line.hidden { display: none; }
 @media (max-resolution: 1.3x) { .mix-list .mix-list-line { font-size: 0.85em; } }
 @media (max-resolution: 1x)   { .mix-list .mix-list-line { font-size: 0.75em; } }
-.mix-unwrapped { width: calc(167px * var(--root-scale)); white-space: nowrap; overflow: hidden; }
+.mix-unwrapped { width: calc(160px * var(--root-scale)); white-space: normal; overflow: visible; }
 .mix-advice { display: block; margin-top: calc(15px * var(--root-scale)); }
 .mix-advice.socket-prompt { margin-top: calc(10px * var(--root-scale)); }
 

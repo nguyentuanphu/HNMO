@@ -304,9 +304,22 @@ public static class WebApplicationExtensions
         services.TryAddSingleton(sp =>
         {
             var saveDir = ResolveSaveDirectory(sp);
+            var studioPacksDir = Path.Combine(saveDir, "studio-packs");
+            var verifier = new HNMO.GameLogic.MapStudio.SignedMapPackVerifier();
             return new MapStudioLaunchpadService(
                 Path.Combine(saveDir, "map-studio-status.json"),
-                () => HNMO.GameLogic.DeveloperHub.EvaluateFeaturePolicy());
+                () => HNMO.GameLogic.DeveloperHub.EvaluateFeaturePolicy(),
+                defaultAsyncPullCallback: (isVi, ct) => MapStudioLaunchpadService.FetchSignedMapPackFromHubAsync(
+                    studioPacksDir,
+                    HNMO.GameLogic.DeveloperHub.MachineId,
+                    HNMO.Interfaces.HnmoSeasonInstance.Current,
+                    HNMO.GameLogic.DeveloperHub.Url,
+                    HNMO.GameLogic.DeveloperHub.ReadState().HostAccountToken,
+                    HNMO.GameLogic.DeveloperHub.EvaluateFeaturePolicy(),
+                    DateTimeOffset.UtcNow,
+                    isVi,
+                    verifier: verifier,
+                    cancellationToken: ct));
         });
         services.TryAddSingleton(sp =>
         {

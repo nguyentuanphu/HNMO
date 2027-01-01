@@ -466,6 +466,38 @@ public sealed class FunLuckyModeTests
         });
     }
 
+    /// <summary>
+    /// Verifies that the common <see cref="HNMO.Persistence.HnmoPlayerStateRowStoreRegistry.GetBackend(string?)"/>
+    /// door returns closed non-empty multi-vault pages for <see cref="FunClonePurgeService.CountNonEmptyMultiVaultClosedPages"/>.
+    /// </summary>
+    [Test]
+    public void CountNonEmptyMultiVaultClosedPages_ViaRegistryBackend_FindsNonEmptyPage()
+    {
+        var tempFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-mv-{Guid.NewGuid():N}.state.json");
+        try
+        {
+            var backend = HNMO.Persistence.HnmoPlayerStateRowStoreRegistry.GetBackend(tempFile);
+            var key = HNMO.GameLogic.PlugIns.GameplayRules.MultiVaultPlugIn.StorageFeatureKey;
+            var now = DateTime.UtcNow;
+            backend.UpsertBatch(
+                [
+                    new HNMO.Persistence.HnmoFeatureRow(key, "acc-1:page-2", """{"items":[{"group":0,"number":1}]}""", now),
+                    new HNMO.Persistence.HnmoFeatureRow(key, "acc-1:page-3", """{"items":[]}""", now),
+                ],
+                []);
+
+            var count = FunClonePurgeService.CountNonEmptyMultiVaultClosedPages(backend);
+            Assert.That(count, Is.EqualTo(1));
+        }
+        finally
+        {
+            if (System.IO.File.Exists(tempFile))
+            {
+                System.IO.File.Delete(tempFile);
+            }
+        }
+    }
+
     private static Item MakeClassicSword()
         => new() { Serial = Guid.NewGuid(), Definition = new ItemDefinition { Group = 0, Number = 5 }, Level = 9 };
 

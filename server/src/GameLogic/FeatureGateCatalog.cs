@@ -166,6 +166,7 @@ public static class FeatureGateCatalog
                 ["merchants"] = "studio-content:npcs",
                 ["buffer-npc"] = "studio-content:npcs",
                 ["teleport-npc"] = "studio-content:npcs",
+                ["difficulty"] = "studio-content:rules-balance",
                 ["rate-tuning"] = "studio-content:rules-balance",
                 ["gameplay-rules"] = "studio-content:rules-balance",
                 ["catchup"] = "studio-content:rules-balance",

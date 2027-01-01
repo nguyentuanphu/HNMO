@@ -13,7 +13,7 @@ The character window shows the values the server fights with instead of its own 
 | Index | Length | Data Type | Value | Description |
 |-------|--------|-----------|-------|-------------|
 | 0 | 1 |   Byte   | 0xC1  | [Packet type](PacketTypes.md) |
-| 1 | 1 |    Byte   |   48   | Packet header - length of the packet |
+| 1 | 1 |    Byte   |   56   | Packet header - length of the packet |
 | 2 | 1 |    Byte   | 0xF5  | Packet header - packet type identifier |
 | 3 | 1 |    Byte   | 0x79  | Packet header - sub packet type identifier |
 | 4 | 4 | IntegerLittleEndian |  | MinimumPhysicalDamage; The lowest physical damage before the enemy's defense. |
@@ -27,3 +27,4 @@ The character window shows the values the server fights with instead of its own 
 | 36 | 4 | IntegerLittleEndian |  | Defense; The defense on the scale of the character window, which is twice the defense which counts in a hit. |
 | 40 | 4 | IntegerLittleEndian |  | DefenseRate; The defense rate against monsters. |
 | 44 | 4 | IntegerLittleEndian |  | DefenseRatePvp; The defense rate against players. |
+| 48 | 8 | LongLittleEndian |  | MonsterKills; Total monsters killed by the character in this season, or -1 when the kill counter is disabled. |

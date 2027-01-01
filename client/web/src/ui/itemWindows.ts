@@ -268,8 +268,12 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
   /** The window in its own units: reference pixels, or those of its Season 9 frame, `unit` reference pixels each. */
   protected get size(): { width: number; height: number; cell: number; unit: number } {
     const frame = this.doc?.seasonNine;
+    if (!frame) return { ...PANEL, cell: CELL, unit: 1 };
+    const panel = this.doc!.$('#panel');
+    const rawCell = panel ? parseFloat(getComputedStyle(panel).getPropertyValue('--item-cell')) : NaN;
+    const cell = Number.isFinite(rawCell) && rawCell > 0 ? rawCell : S9_CELL;
     // The expanded bag's four pages reach further down than its frame, which has one.
-    return frame ? { ...frame, height: Math.max(frame.height, this.doc!.$('.bg-panel')?.offsetHeight ?? 0), cell: S9_CELL, unit: SEASON_NINE_UNIT } : { ...PANEL, cell: CELL, unit: 1 };
+    return { ...frame, height: Math.max(frame.height, this.doc!.$('.bg-panel')?.offsetHeight ?? 0), cell, unit: SEASON_NINE_UNIT };
   }
 
   /** How wide the window is in the docked row, in reference pixels. */
@@ -1136,6 +1140,8 @@ export class ItemWindows {
   onInspectDrops: ((item: Item) => boolean) | null = null;
   /** Returns true when the host has enabled the live Drop Guide. */
   dropGuideEnabled: () => boolean = () => false;
+  /** Returns true when a bag right-click must be ignored (e.g. own personal shop open). */
+  shouldBlockBagRightClick: (() => boolean) | null = null;
   /** The vault window was shown or hidden (HNMO's vault pages follow it). */
   onVaultShown: (shown: boolean) => void = () => undefined;
   /** The bag opened or closed. */
@@ -1185,9 +1191,11 @@ export class ItemWindows {
     for (const bagWindow of [this.bag, this.extension]) {
       // While trading, a right click on a bag item puts it into the trade (CTrade::ProcessMyInvenItemAutoMove).
       bagWindow.interceptRightClick = (slot, item) => {
-        if (!this.trade.isOpen) return false;
-        this.tradeHandlers.bagRightClick(slot, item);
-        return true;
+        if (this.trade.isOpen) {
+          this.tradeHandlers.bagRightClick(slot, item);
+          return true;
+        }
+        return this.shouldBlockBagRightClick?.() ?? false;
       };
       // In repair mode (shop or bag self-repair), a click on an item repairs it.
       bagWindow.onItemClick = (slot) => {

@@ -76,7 +76,22 @@ public sealed class SeasonDiagnosticsTests
 
         client.DefaultRequestHeaders.Add(HostSetupEndpoints.TokenHeaderName, "test-host-token");
         var answer = await client.GetFromJsonAsync<JsonElement>(HostSetupEndpoints.HostWindowDiagnosticsPath).ConfigureAwait(false);
-        Assert.That(answer.EnumerateObject().Select(p => p.Name), Is.EquivalentTo(new[] { "realm", "players", "offlinePlayers", "bots", "activeMaps", "cpuPercent", "ramMb" }));
+        Assert.That(answer.EnumerateObject().Select(p => p.Name), Is.EquivalentTo(new[]
+        {
+            "realm",
+            "players",
+            "offlinePlayers",
+            "bots",
+            "activeMaps",
+            "cpuPercent",
+            "ramMb",
+            "bytesInPerSec",
+            "bytesOutPerSec",
+            "botMsPerSec",
+            "monsterMsPerSec",
+            "playerMsPerSec",
+            "dbSaveMsPerSec",
+        }));
 
         var codes = await Task.WhenAll(Enumerable.Range(0, 100).Select(async _ =>
         {

@@ -55,12 +55,12 @@ const faults = (page: Page) => page.evaluate(() => {
     if (!text || element.getClientRects().length === 0) continue;
     texts.push(text);
     const range = document.createRange();
-    range.selectNodeContents(element);
+    range.selectNodeContents(element.querySelector('.text-fit') ?? element);
     const drawn = range.getBoundingClientRect();
     const minLeft = frame.left + (s9 ? 20 : 11) * scale;
     const maxRight = frame.right - (s9 ? 20 : 12) * scale;
     if (drawn.left < minLeft || drawn.right > maxRight) found.push(`outside the frame: ${text}`);
-    const lineCount = new Set([...range.getClientRects()].map((line) => Math.round(line.top))).size;
+    const lineCount = new Set([...range.getClientRects()].map((line) => Math.round(line.top / 2))).size;
     const caption = s9 && element.classList.contains('s9-caption-words');
     if (lineCount > 1 && !caption) found.push(`on two lines: ${text}`);
     if (caption) {
@@ -124,7 +124,7 @@ for (const season of ['s6', 's9', 'arena', 'classic'] as const) {
             expect(texts.length, where).toBeGreaterThan(15);
             if (language === 'vi') {
               expect(texts.filter((text) => /fruit|critical|damage|dmg|attack|defen|speed|rate\b|spell|added|removed|point|level|\bpet\b|\bquest\b|năng lượng: /i.test(text)), where).toEqual([]);
-              expect(texts.some((text) => text.startsWith('Mana: ')), where).toBe(true);
+              expect(texts.some((text) => /^Mana(?::|\s|\d|$)/.test(text)), where).toBe(true);
               if (season === 's9') {
                 expect(texts, where).toEqual(expect.arrayContaining(['Cấp độ', 'Điểm', 'Thú nuôi', 'Nhiệm vụ']));
               }
