@@ -648,6 +648,25 @@ export function applyDecorator(element: HTMLElement, value: unknown): void {
   });
 }
 
+function addRcssBorderStyle(css: string): string {
+  const hasStyle = /\b(none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset)\b/i;
+  return css
+    .replace(/\b(border(?:-(?:top|right|bottom|left))?)\s*:\s*([^;{}]+);/gi, (all, prop: string, val: string) => {
+      const trimmed = val.trim();
+      if (hasStyle.test(trimmed)) return all;
+      const m = /^(\d+(?:\.\d+)?(?:px|em|rem|dp))\s+(.+)$/i.exec(trimmed);
+      if (!m) return all;
+      return `${prop}: ${m[1]} solid ${m[2]};`;
+    })
+    .replace(/\{([^{}]+)\}/g, (all, body: string) => {
+      if (/border-style\s*:/i.test(body)) return all;
+      if (/border-width\s*:\s*(?!0(?:px)?\s*;)/i.test(body) && /border-color\s*:/i.test(body)) {
+        return `{${body} border-style: solid; }`;
+      }
+      return all;
+    });
+}
+
 export async function rcssToCss(rcss: string, sheetUrl: string, sprites: Sprites = new Map(), limit?: RetryLimit, look = theme): Promise<string> {
   const tokenValues = await loadTokens(look);
   let text = rcss.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -688,7 +707,7 @@ export async function rcssToCss(rcss: string, sheetUrl: string, sprites: Sprites
     const drawn = layers.filter(Boolean).join(', ');
     return drawn ? `background: ${drawn};` : '';
   });
-  return text.replace(/decorator:\s*none\s*;/g, 'background-image: none;');
+  return addRcssBorderStyle(text.replace(/decorator:\s*none\s*;/g, 'background-image: none;'));
 }
 
 // ---------- data binding ----------
@@ -932,12 +951,12 @@ const BASE_CSS = `
     overflow-wrap: break-word;
     overflow: hidden;
   }
-  :host(.rml-gens_ranking):not(:has(.s9-frame)) #gr_level_label {
+  :host(.rml-gens_ranking) #panel:not(.s9-frame) #gr_level_label {
     left: 13px !important;
     width: calc(74px * var(--root-scale, 1)) !important;
     text-align: left !important;
   }
-  :host(.rml-gens_ranking):not(:has(.s9-frame)) #gr_title_name {
+  :host(.rml-gens_ranking) #panel:not(.s9-frame) #gr_title_name {
     left: 90px !important;
     width: calc(86px * var(--root-scale, 1)) !important;
     text-align: right !important;
@@ -952,6 +971,7 @@ const BASE_CSS = `
   }
   :host(.rml-gens_ranking) .gr-desc.scroll-pane {
     height: calc(114px * var(--root-scale, 1)) !important;
+    overflow-y: auto !important;
   }
   :host(.rml-my_shop) .shop-notice,
   :host(.rml-purchase_shop) .shop-notice {
@@ -968,7 +988,7 @@ const BASE_CSS = `
     line-height: 24px !important;
   }
   :host(.rml-option_window) .option-tab-scroll {
-    top: 38px !important;
+    top: 40px !important;
   }
 }
 /* A root the web scales as a whole (the 640x480 board stretched to the window, --board-scale): a

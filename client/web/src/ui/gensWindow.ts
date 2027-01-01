@@ -134,10 +134,10 @@ export class GensRankingWindow {
     m.contrib_value = line(String(gens.contribution), PANEL_WIDTH - 24);
     m.desc_label = line(tr(GensText.Description), 60, true);
     const isS9 = Boolean(this.doc?.seasonNine);
-    const wrapW = isS9 ? 255 : 134;
-    const boxW = isS9 ? 265 : 146;
+    const wrapW = isS9 ? 195 : 134;
+    const boxW = isS9 ? 205 : 146;
     m.promo_lines = gens.nextContribution > 0
-      ? divideStringByPixel(tr(GensText.NextRank).replace('%d', String(gens.nextContribution)), wrapW, 7).map((text) => line(text, isS9 ? 270 : 152)) : [];
+      ? divideStringByPixel(tr(GensText.NextRank).replace('%d', String(gens.nextContribution)), wrapW, 7).map((text) => line(text, isS9 ? 210 : 152)) : [];
     // CTextBox: '#' breaks the line, words wrap to the box.
     m.desc_lines = [tr(GensText.RewardsGivenOut), tr(GensText.RewardsClaimed)]
       .flatMap((text) => text.split('#').flatMap((part) => (part.trim() ? divideStringByPixel(part.trim(), wrapW, 35, false) : [''])))

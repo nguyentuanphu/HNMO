@@ -26,3 +26,13 @@ test('N34: isolated close-button touch expansion does not cover #btn_exit or nei
     assert.equal(/\bbutton\b/.test(line), false, `blanket button ::after selector must not exist in gameArt.ts: ${line}`);
   }
 });
+
+test('N34: RCSS border conversion and phone option/gens rules stay scoped', () => {
+  const rml = fs.readFileSync(rmlPath, 'utf8');
+  assert.ok(rml.includes('function addRcssBorderStyle('), 'expected addRcssBorderStyle helper for RCSS borders');
+  assert.equal(rml.includes(':not(:has(.s9-frame))'), false, 'must use #panel:not(.s9-frame) for Shadow DOM safety');
+  assert.ok(rml.includes(':host(.rml-gens_ranking) #panel:not(.s9-frame) #gr_level_label'));
+  assert.ok(rml.includes(':host(.rml-gens_ranking) #panel:not(.s9-frame) #gr_title_name'));
+  assert.ok(rml.includes('height: 26px !important;'), 'option tab row/buttons need explicit height on phone');
+  assert.ok(rml.includes('top: 40px !important;'), 'option tab scroll area needs clearance below tab row');
+});
