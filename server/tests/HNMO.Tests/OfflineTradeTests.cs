@@ -29,6 +29,7 @@ using Moq;
 /// Unit and integration tests for <see cref="OfflineTradeEngine"/> and <see cref="OfflineTradePlugIn"/>.
 /// </summary>
 [TestFixture]
+[NonParallelizable]
 public class OfflineTradeTests
 {
     /// <summary>Verifies <see cref="OfflineTradeEngine.EvaluateStart"/> covers all rules and limits.</summary>
@@ -569,8 +570,8 @@ public class OfflineTradeTests
             Assert.That(coinResult, Is.EqualTo(HNMO.GameLogic.PlayerShopCurrencies.ShopPaymentResult.Success));
             Assert.That(coinPurchase.SellerProceeds, Is.EqualTo(expectedSellerProceeds));
             Assert.That(buyer.Account!.WCoinC, Is.EqualTo(5000 - priceAmount));
-            var grants = await seller.PersistenceContext.GetPendingCashShopCoinGrantsAsync(seller.Account!.GetId()).ConfigureAwait(false);
-            Assert.That(grants.Sum(g => g.Amount), Is.EqualTo(expectedSellerProceeds));
+            await HNMO.GameLogic.CashShop.CashShopCoinExtensions.ApplyPendingCashShopCoinGrantsAsync(seller).ConfigureAwait(false);
+            Assert.That(seller.Account!.WCoinC, Is.EqualTo(expectedSellerProceeds));
 
             // 3. Hub switch off disables fee without losing stored configuration
             OfflineTradePlugIn.IsOffStoreHubEnabledOverride = static () => false;
