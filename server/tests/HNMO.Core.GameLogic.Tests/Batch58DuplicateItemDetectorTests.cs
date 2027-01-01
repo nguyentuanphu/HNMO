@@ -153,23 +153,32 @@ internal sealed class Batch58DuplicateItemDetectorTests
                 ],
             });
 
-            // Escrow copy vs bag copy.
+            // Escrow copy created via EscrowContractsPlugIn.CreateContract sets ItemSerial automatically.
+            var escrowItem = MakeItem(def, escrowDupSerial, level: 12);
+            var createdEscrow = escrow.CreateContract(escrowItem, "erin", "frank", "Zen", 1_000, DateTime.UtcNow, DateTime.UtcNow.AddDays(1));
+            Assert.That(createdEscrow.ItemSerial, Is.EqualTo(escrowDupSerial));
             Assert.That(await p2.Inventory.AddItemAsync(17, MakeItem(def, escrowDupSerial, level: 12)).ConfigureAwait(false), Is.True);
-            stateStore.Update<EscrowContractsPlugIn.EscrowState>(HnmoSaveFolder.DefaultStateFileName, EscrowContractsPlugIn.SectionKey, _ => new EscrowContractsPlugIn.EscrowState
+
+            // Offline character bag copy (in persistence, NOT online in world.Players).
+            var offlineDupSerial = Guid.NewGuid();
+            Assert.That(await p1.Inventory.AddItemAsync(18, MakeItem(def, offlineDupSerial, level: 10)).ConfigureAwait(false), Is.True);
+            using (var ctx = world.PersistenceContextProvider.CreateNewContext())
             {
-                OpenContracts =
-                [
-                    new EscrowContractsPlugIn.EscrowContract
-                    {
-                        Id = "E1",
-                        SellerLogin = "erin",
-                        Status = EscrowContractsPlugIn.EscrowContractStatus.Held,
-                        ItemSerial = escrowDupSerial,
-                        ItemName = "Dragon Sword",
-                        ItemLevel = 12,
-                    },
-                ],
-            });
+                var offlineAcc = ctx.CreateNew<Account>();
+                offlineAcc.LoginName = "offlineAcc";
+                var offlineChar = ctx.CreateNew<Character>();
+                offlineChar.Name = "OfflineHero";
+                var offlineInv = ctx.CreateNew<ItemStorage>();
+                var offlineItem = ctx.CreateNew<Item>();
+                offlineItem.Definition = def;
+                offlineItem.Serial = offlineDupSerial;
+                offlineItem.Level = 10;
+                offlineItem.ItemSlot = 12;
+                offlineInv.Items.Add(offlineItem);
+                offlineChar.Inventory = offlineInv;
+                offlineAcc.Characters.Add(offlineChar);
+                await ctx.SaveChangesAsync().ConfigureAwait(false);
+            }
 
             var scanned = await detector.ScanAsync(world).ConfigureAwait(false);
             Assert.That(scanned, Is.True);
@@ -183,10 +192,12 @@ internal sealed class Batch58DuplicateItemDetectorTests
                 Assert.That(detector.IsFrozen(closedVaultDupSerial), Is.True);
                 Assert.That(detector.IsFrozen(marketDupSerial), Is.True);
                 Assert.That(detector.IsFrozen(escrowDupSerial), Is.True);
+                Assert.That(detector.IsFrozen(offlineDupSerial), Is.True);
 
                 Assert.That(detector.GetCase(closedVaultDupSerial)!.Copies.Select(c => c.Location), Does.Contain("ClosedVaultPage:2"));
                 Assert.That(detector.GetCase(marketDupSerial)!.Copies.Select(c => c.Location), Does.Contain("MarketListing:L1"));
-                Assert.That(detector.GetCase(escrowDupSerial)!.Copies.Select(c => c.Location), Does.Contain("EscrowContract:E1"));
+                Assert.That(detector.GetCase(escrowDupSerial)!.Copies.Select(c => c.Location), Does.Contain($"EscrowContract:{createdEscrow.Id}"));
+                Assert.That(detector.GetCase(offlineDupSerial)!.Copies.Select(c => c.Location), Does.Contain("OfflineBag"));
                 Assert.That(detector.GetCase(vaultDupSerial)!.Copies.Select(c => c.Location), Does.Contain("Vault"));
                 Assert.That(detector.GetCase(bagDupSerial)!.FoundAtUtc, Is.Not.EqualTo(default(DateTime)));
             });
@@ -421,16 +432,34 @@ internal sealed class Batch58DuplicateItemDetectorTests
             Assert.That(detector.IsFrozen(serial), Is.True);
 
             var removed = await detector.RemoveCopiesAsync(serial, "admin-op", DateTime.UtcNow, world, "Removed duped copies").ConfigureAwait(false);
-            var itemCase = detector.GetCase(serial)!;
+            var afterRemove = detector.GetCase(serial)!;
             Assert.Multiple(() =>
             {
                 Assert.That(removed, Is.EqualTo(2));
                 Assert.That(alice.Inventory.GetItem(12), Is.Null);
                 Assert.That(bob.Inventory.GetItem(12), Is.Null);
-                Assert.That(itemCase.Decision, Is.EqualTo(DuplicateItemDecision.Remove));
-                Assert.That(itemCase.DecidedBy, Is.EqualTo("admin-op"));
-                Assert.That(itemCase.Note, Is.EqualTo("Removed duped copies"));
-                Assert.That(itemCase.IsClosed, Is.True);
+                Assert.That(afterRemove.Decision, Is.EqualTo(DuplicateItemDecision.Remove));
+                Assert.That(afterRemove.DecidedBy, Is.EqualTo("admin-op"));
+                Assert.That(afterRemove.Note, Is.EqualTo("Removed duped copies"));
+                Assert.That(afterRemove.IsClosed, Is.False, "Case closes only when a subsequent scan observes <= 1 copy.");
+                Assert.That(detector.IsFrozen(serial), Is.True, "Item stays frozen until the next scan confirms <= 1 copy.");
+            });
+
+            // Verify removal was saved to persistence.
+            using (var verifyCtx = world.PersistenceContextProvider.CreateNewContext())
+            {
+                var aliceDbInv = await verifyCtx.GetByIdAsync<ItemStorage>(alice.Inventory.ItemStorage.GetId()).ConfigureAwait(false);
+                var bobDbInv = await verifyCtx.GetByIdAsync<ItemStorage>(bob.Inventory.ItemStorage.GetId()).ConfigureAwait(false);
+                Assert.That(aliceDbInv?.Items.Any(i => i.Serial == serial) ?? false, Is.False);
+                Assert.That(bobDbInv?.Items.Any(i => i.Serial == serial) ?? false, Is.False);
+            }
+
+            // Next scan observes 0 copies -> closes case and unfreezes.
+            Assert.That(await detector.ScanAsync(world).ConfigureAwait(false), Is.True);
+            var afterScan = detector.GetCase(serial)!;
+            Assert.Multiple(() =>
+            {
+                Assert.That(afterScan.IsClosed, Is.True);
                 Assert.That(detector.IsFrozen(serial), Is.False);
             });
         }

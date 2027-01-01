@@ -228,12 +228,38 @@ public sealed class DuplicateItemDetector
             var observations = new Dictionary<Guid, List<DuplicateItemCopy>>();
             var openVaultStorageIds = new HashSet<Guid>();
             var openVaultAccounts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var onlineCharacterIds = new HashSet<Guid>();
+            var onlineCharacterNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var onlineInventoryStorageIds = new HashSet<Guid>();
 
             var players = await gameContext.GetPlayersAsync().ConfigureAwait(false);
             foreach (var player in players)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var owner = ResolveOwner(player);
+                if (player.SelectedCharacter is { } selectedCharacter)
+                {
+                    var characterId = selectedCharacter.GetId();
+                    if (characterId != Guid.Empty)
+                    {
+                        onlineCharacterIds.Add(characterId);
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(selectedCharacter.Name))
+                    {
+                        onlineCharacterNames.Add(selectedCharacter.Name);
+                    }
+                }
+
+                if (player.Inventory?.ItemStorage is { } invStorage)
+                {
+                    var invId = invStorage.GetId();
+                    if (invId != Guid.Empty)
+                    {
+                        onlineInventoryStorageIds.Add(invId);
+                    }
+                }
+
                 ScanLiveStorage(player.Inventory, "Bag", owner, observations);
                 ScanLiveStorage(player.ShopStorage, "PersonalStore", owner, observations);
                 ScanLiveStorage(player.TemporaryStorage, "Temporary", owner, observations);
@@ -258,6 +284,7 @@ public sealed class DuplicateItemDetector
                 }
             }
 
+            await ScanOfflineCharacterBagsAsync(gameContext, onlineCharacterIds, onlineCharacterNames, onlineInventoryStorageIds, observations, cancellationToken).ConfigureAwait(false);
             await ScanClosedVaultPagesAsync(gameContext, openVaultStorageIds, openVaultAccounts, observations, cancellationToken).ConfigureAwait(false);
             ScanMarketHoldings(gameContext, observations);
             ScanEscrowHoldings(gameContext, observations);
@@ -327,7 +354,7 @@ public sealed class DuplicateItemDetector
         return true;
     }
 
-    /// <summary>Records an administrator decision to remove duplicate copies, deleting online copies when <paramref name="gameContext"/> is supplied.</summary>
+    /// <summary>Records an administrator decision to remove duplicate copies, deleting and saving online copies when <paramref name="gameContext"/> is supplied. Closing and unfreezing happen on the next scan once at most one copy remains.</summary>
     /// <param name="originId">The permanent item origin ID.</param>
     /// <param name="decidedBy">The administrator identifier.</param>
     /// <param name="nowUtc">The decision UTC timestamp.</param>
@@ -342,10 +369,19 @@ public sealed class DuplicateItemDetector
             var players = await gameContext.GetPlayersAsync().ConfigureAwait(false);
             foreach (var player in players)
             {
-                removedCount += await RemoveMatchingFromStorageAsync(player, player.Inventory, originId).ConfigureAwait(false);
-                removedCount += await RemoveMatchingFromStorageAsync(player, player.ShopStorage, originId).ConfigureAwait(false);
-                removedCount += await RemoveMatchingFromStorageAsync(player, player.TemporaryStorage, originId).ConfigureAwait(false);
-                removedCount += await RemoveMatchingFromStorageAsync(player, player.Vault, originId).ConfigureAwait(false);
+                var playerRemoved = 0;
+                await player.RunPersistenceExclusiveAsync(async () =>
+                {
+                    playerRemoved += await RemoveMatchingFromStorageAsync(player, player.Inventory, originId).ConfigureAwait(false);
+                    playerRemoved += await RemoveMatchingFromStorageAsync(player, player.ShopStorage, originId).ConfigureAwait(false);
+                    playerRemoved += await RemoveMatchingFromStorageAsync(player, player.TemporaryStorage, originId).ConfigureAwait(false);
+                    playerRemoved += await RemoveMatchingFromStorageAsync(player, player.Vault, originId).ConfigureAwait(false);
+                    if (playerRemoved > 0)
+                    {
+                        _ = await player.SaveProgressAsync().ConfigureAwait(false);
+                    }
+                }).ConfigureAwait(false);
+                removedCount += playerRemoved;
             }
         }
 
@@ -361,13 +397,6 @@ public sealed class DuplicateItemDetector
             existing.DecidedBy = decidedBy;
             existing.DecidedAtUtc = nowUtc.ToUniversalTime();
             existing.Note = note;
-            if (removedCount >= existing.Copies.Count)
-            {
-                existing.Copies.Clear();
-                existing.IsClosed = true;
-                existing.ClosedAtUtc = nowUtc.ToUniversalTime();
-                this._lastKnownState.FrozenOriginIds.Remove(originId);
-            }
 
             Volatile.Write(ref this._frozenSnapshot, this._lastKnownState.FrozenOriginIds.ToFrozenSet());
             snapshot = CloneState(this._lastKnownState);
@@ -416,6 +445,86 @@ public sealed class DuplicateItemDetector
                 Level = item.Level,
                 Slot = item.ItemSlot,
             });
+        }
+    }
+
+    private static async ValueTask ScanOfflineCharacterBagsAsync(
+        IGameContext gameContext,
+        HashSet<Guid> onlineCharacterIds,
+        HashSet<string> onlineCharacterNames,
+        HashSet<Guid> onlineInventoryStorageIds,
+        Dictionary<Guid, List<DuplicateItemCopy>> observations,
+        CancellationToken cancellationToken)
+    {
+        using var context = gameContext.PersistenceContextProvider.CreateNewContext();
+        var seenCharacterIds = new HashSet<Guid>();
+        var seenStorageIds = new HashSet<Guid>();
+
+        var accounts = await context.GetAsync<Account>(cancellationToken).ConfigureAwait(false);
+        foreach (var account in accounts)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var owner = !string.IsNullOrWhiteSpace(account.LoginName) ? account.LoginName : "unknown";
+            foreach (var character in account.Characters)
+            {
+                ScanOfflineCharacter(character, owner, onlineCharacterIds, onlineCharacterNames, onlineInventoryStorageIds, seenCharacterIds, seenStorageIds, observations);
+            }
+        }
+
+        var characters = await context.GetAsync<Character>(cancellationToken).ConfigureAwait(false);
+        foreach (var character in characters)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ScanOfflineCharacter(character, character.Name, onlineCharacterIds, onlineCharacterNames, onlineInventoryStorageIds, seenCharacterIds, seenStorageIds, observations);
+        }
+    }
+
+    private static void ScanOfflineCharacter(
+        Character character,
+        string fallbackOwner,
+        HashSet<Guid> onlineCharacterIds,
+        HashSet<string> onlineCharacterNames,
+        HashSet<Guid> onlineInventoryStorageIds,
+        HashSet<Guid> seenCharacterIds,
+        HashSet<Guid> seenStorageIds,
+        Dictionary<Guid, List<DuplicateItemCopy>> observations)
+    {
+        var charId = character.GetId();
+        if (charId != Guid.Empty && (onlineCharacterIds.Contains(charId) || !seenCharacterIds.Add(charId)))
+        {
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(character.Name) && onlineCharacterNames.Contains(character.Name))
+        {
+            return;
+        }
+
+        if (character.Inventory is not { Items: not null } inventory)
+        {
+            return;
+        }
+
+        var storageId = inventory.GetId();
+        if (storageId != Guid.Empty && (onlineInventoryStorageIds.Contains(storageId) || !seenStorageIds.Add(storageId)))
+        {
+            return;
+        }
+
+        var owner = !string.IsNullOrWhiteSpace(fallbackOwner) ? fallbackOwner : character.Name;
+        foreach (var item in inventory.Items)
+        {
+            if (item.Serial is { } serial && serial != Guid.Empty)
+            {
+                AddObservation(observations, serial, new DuplicateItemCopy
+                {
+                    Location = "OfflineBag",
+                    Owner = owner,
+                    Name = item.Definition?.Name.ToString() ?? string.Empty,
+                    Level = item.Level,
+                    Slot = item.ItemSlot,
+                });
+            }
         }
     }
 
