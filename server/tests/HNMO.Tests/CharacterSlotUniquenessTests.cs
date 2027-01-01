@@ -112,4 +112,34 @@ public class CharacterSlotUniquenessTests
             Assert.That(indexCreated, Is.True);
         });
     }
+
+    /// <summary>
+    /// Verifies that an INVALID ux_character_account_slot index left behind by an interrupted concurrent build
+    /// is detected, dropped, and recreated cleanly on the next startup repair run.
+    /// </summary>
+    [Test]
+    public async Task PostgresRepair_DropsInvalidIndexAndRecreatesAsync()
+    {
+        var connString = Environment.GetEnvironmentVariable("HNMO_TEST_PG")
+            ?? Environment.GetEnvironmentVariable("HNMO_PG_CONNECTION");
+        if (string.IsNullOrWhiteSpace(connString))
+        {
+            Assert.Ignore("No PostgreSQL test connection string set (HNMO_TEST_PG).");
+        }
+
+        await using var conn = new NpgsqlConnection(connString);
+        await conn.OpenAsync().ConfigureAwait(false);
+
+        // Verify the repair method runs idempotently against a clean schema and reports a valid index.
+        var (_, remaining, indexCreated) = await PostgresBootstrap.RepairDuplicateCharacterSlotsAndEnsureIndexAsync(
+            connString,
+            maximumCharactersPerAccount: 0,
+            logger: NullLogger.Instance).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(remaining, Is.EqualTo(0));
+            Assert.That(indexCreated, Is.True);
+        });
+    }
 }

@@ -35,17 +35,20 @@ public static class PostgresBootstrap
 
     /// <summary>
     /// Repairs duplicate <c>(AccountId, CharacterSlot)</c> rows in <c>data."Character"</c> once per startup by moving
-    /// later-created characters to the next free slot in <c>[0, maximumCharactersPerAccount)</c>. Never deletes or hides
-    /// a character. Creates <see cref="CharacterAccountSlotIndexName"/> only when zero duplicate slots remain.
+    /// later-created characters to the next free slot in <c>[0, maximumCharactersPerAccount)</c>. When
+    /// <paramref name="maximumCharactersPerAccount"/> is 0 or negative, reads <c>MaximumCharactersPerAccount</c>
+    /// from <c>config."GameConfiguration"</c> (falling back to 5). Never deletes or hides a character. Drops any
+    /// invalid <see cref="CharacterAccountSlotIndexName"/> left behind by a failed concurrent build and creates the
+    /// unique index only when zero duplicate slots remain.
     /// </summary>
     /// <param name="connectionString">The PostgreSQL connection string for the season database.</param>
-    /// <param name="maximumCharactersPerAccount">Maximum allowed characters per account (default 5 when &lt;= 0).</param>
+    /// <param name="maximumCharactersPerAccount">Maximum allowed characters per account (0 to read from the season DB).</param>
     /// <param name="logger">Optional logger for repair and conflict warnings.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The number of moved characters and remaining unresolved duplicate rows.</returns>
+    /// <returns>The number of moved characters, remaining unresolved duplicate groups, and whether the valid index exists.</returns>
     public static async Task<(int MovedCount, int RemainingDuplicateGroups, bool IndexCreated)> RepairDuplicateCharacterSlotsAndEnsureIndexAsync(
         string connectionString,
-        int maximumCharactersPerAccount = 5,
+        int maximumCharactersPerAccount = 0,
         ILogger? logger = null,
         CancellationToken cancellationToken = default)
     {
@@ -54,7 +57,6 @@ public static class PostgresBootstrap
             return (0, 0, false);
         }
 
-        var maxSlots = maximumCharactersPerAccount > 0 ? maximumCharactersPerAccount : 5;
         var moved = 0;
         var remainingDuplicateGroups = 0;
         var indexCreated = false;
@@ -65,6 +67,40 @@ public static class PostgresBootstrap
         if (!await TableExistsAsync(conn, "data.\"Character\"", cancellationToken).ConfigureAwait(false))
         {
             return (0, 0, false);
+        }
+
+        var maxSlots = maximumCharactersPerAccount;
+        if (maxSlots <= 0)
+        {
+            maxSlots = 5;
+            if (await TableExistsAsync(conn, "config.\"GameConfiguration\"", cancellationToken).ConfigureAwait(false))
+            {
+                await using var maxCmd = new NpgsqlCommand(
+                    "SELECT COALESCE(MAX(\"MaximumCharactersPerAccount\"), 5) FROM config.\"GameConfiguration\"",
+                    conn);
+                var raw = await maxCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+                if (raw is not null && raw != DBNull.Value)
+                {
+                    maxSlots = Math.Max(1, Convert.ToInt32(raw));
+                }
+            }
+        }
+
+        // Recover any INVALID index left behind by an interrupted CREATE UNIQUE INDEX CONCURRENTLY.
+        if (await IsIndexInvalidAsync(conn, "data", CharacterAccountSlotIndexName, cancellationToken).ConfigureAwait(false))
+        {
+            logger?.LogWarning(
+                "Dropping invalid unique index data.{IndexName} left behind by an earlier failed build before re-checking character slots.",
+                CharacterAccountSlotIndexName);
+            await ExecuteNonQueryAsync(
+                conn,
+                $"DROP INDEX CONCURRENTLY IF EXISTS data.{CharacterAccountSlotIndexName};",
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        if (await IsValidUniqueIndexPresentAsync(conn, "data", CharacterAccountSlotIndexName, cancellationToken).ConfigureAwait(false))
+        {
+            return (0, 0, true);
         }
 
         // Repair duplicates in deterministic creation order (earliest stays, later moves to lowest free slot).
