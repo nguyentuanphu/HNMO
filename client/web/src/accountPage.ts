@@ -1,4 +1,5 @@
 import { enterGame, getWebsitePortalSeason, hasWebsiteSession, installSessionTransport, setWebsitePortalSeason, signInWebsite, signOutWebsite } from './websiteSession.js';
+import { appendSeasonToUrl, type LaunchSeasonKey } from './launchSeason.js';
 import { getHostTimeZone } from './hostTimeZone.js';
 import { communityLinks, gameName, loadGameName } from './gameName.js';
 import { mapName } from './mapNames.js';
@@ -694,7 +695,7 @@ function renderOverview(): void {
   root.replaceChildren(header, node('p', t('saved')), balances());
   const quick = node('div'); quick.className = 'account-actions';
   // The existing ticket feature owns #play and #playNowButton; this link leads to it.
-  const play = link('play', 'playHint', '/account.html?play=1'); play.dataset.enterGame = ''; play.id = 'accountPlaySlot';
+  const play = link('play', 'playHint', appendSeasonToUrl('/account.html?play=1', getWebsitePortalSeason() ?? undefined)); play.dataset.enterGame = ''; play.id = 'accountPlaySlot';
   const liveQuick = button('liveView', 'liveViewHint', () => { void openSection('live-view'); });
   const topupQuick = link('topup', 'topupHint', '/topup.html'); topupQuick.dataset.hnmoTopupEntry = '1';
   topupQuick.hidden = snapshot.topUpShown === false;
@@ -1186,6 +1187,12 @@ function mount(): void {
 let loadedDashboardRealms = false;
 const dashboardRealmNames = new Map<string, string>();
 
+function syncEnterGameLinks(season: LaunchSeasonKey | undefined): void {
+  for (const anchor of document.querySelectorAll<HTMLAnchorElement>('a[data-enter-game]')) {
+    anchor.href = appendSeasonToUrl('/account.html?play=1', season);
+  }
+}
+
 async function loadDashboardRealms(): Promise<void> {
   if (loadedDashboardRealms) return;
   loadedDashboardRealms = true;
@@ -1202,8 +1209,9 @@ async function loadDashboardRealms(): Promise<void> {
     switcher.id = 'accountRealmSwitcher';
     switcher.className = 'langs';
     switcher.setAttribute('role', 'group');
-    switcher.setAttribute('aria-label', language === 'vi' ? 'Chọn cụm server' : 'Choose realm');
+    switcher.setAttribute('aria-label', language === 'vi' ? 'Chọn cụm server' : 'Choose server');
     const currentSeason = getWebsitePortalSeason() ?? 's6';
+    syncEnterGameLinks(currentSeason);
     for (const s of seasons) {
       const id = String(s.id || 's6').toLowerCase();
       const btn = node('button', String(s.name || s.badge || id));
@@ -1213,6 +1221,7 @@ async function loadDashboardRealms(): Promise<void> {
       btn.addEventListener('click', () => {
         vipRealm = id;
         setWebsitePortalSeason(id);
+        syncEnterGameLinks((getWebsitePortalSeason() ?? undefined) as LaunchSeasonKey | undefined);
         for (const peer of switcher.querySelectorAll<HTMLButtonElement>('[data-account-realm]')) {
           peer.setAttribute('aria-pressed', String(peer.dataset.accountRealm === id));
         }
