@@ -23,6 +23,9 @@ public sealed class PlayerRulesConfiguration
     [Range(1, MaximumRespawnSeconds)]
     public int RespawnSeconds { get; set; } = DefaultRespawnSeconds;
 
+    /// <summary>Gets or sets a value indicating whether the <c>/dismantle</c> salvage command is enabled (OFF by default).</summary>
+    public bool DismantleCommandEnabled { get; set; }
+
     /// <summary>Gets or sets a value indicating whether the daily Chaos Castle / Arca Battle entry limit is enabled (OFF by default).</summary>
     public bool EventDailyLimitEnabled { get; set; }
 
