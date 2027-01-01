@@ -1172,6 +1172,7 @@ public sealed class HumanLoopAutoPlayTests
         Assert.That(answer.TryGetProperty("allowAutoStat", out _), Is.True);
         Assert.That(answer.TryGetProperty("allowAntiPkRetreat", out _), Is.True);
 
+        output.SetLength(0);
         await SendPrefsPacketAsync(handler, remote, "{\"autoStatEnabled\":true}").ConfigureAwait(false);
         answer = ReadLastPrefsResponse(output).RootElement;
         Assert.That(answer.GetProperty("ok").GetBoolean(), Is.True);
