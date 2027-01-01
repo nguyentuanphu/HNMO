@@ -183,7 +183,7 @@ import type { TerrainMesh } from './terrain.js';
 import type { Character } from './game/characters.js';
 import type { EquipmentAppearance } from './game/items.js';
 import type { CharacterListEntry } from './net/session.js';
-import { Connection, ConnectionError } from './net/connection.js';
+import { Connection, ConnectionError, connectWithRetry } from './net/connection.js';
 import { effectiveSeasonSixConnect, hasOpenRealm, homeReturnRealm, movingDataText, realmDiscovery, refreshInitialDiscovery, routeOf, travelFallbackRealm, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
 import { read } from './net/packets.js';
 import { attemptAfterLoss, clearResumePlan, loadResumePlan, Reconnector, saveResumePlan, type ResumePlan } from './net/reconnect.js';
@@ -2408,14 +2408,22 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   // The game data of the picked world's season, before anything of the world is loaded.
   setSeason(server.season);
   resetRealmFeatures(server.season);
-  const address = await fetchGameServerAddress(settings.relay, server.connect, server.id);
-  setStatus(currentLanguage() === 'vi'
-    ? `Đang đăng nhập vào ${address.host}:${address.port}…`
-    : `Logging in to ${address.host}:${address.port}…`);
-  resumeStep('loggingIn');
-  const connection = ticket
-    ? await loginWithTicket(settings.relay, address, settings.username, ticket)
-    : await login(settings.relay, address, settings.username, settings.password);
+  const connectAttempt = async () => {
+    const address = await fetchGameServerAddress(settings.relay, server.connect, server.id);
+    setStatus(currentLanguage() === 'vi'
+      ? `Đang đăng nhập vào ${address.host}:${address.port}…`
+      : `Logging in to ${address.host}:${address.port}…`);
+    resumeStep('loggingIn');
+    const conn = ticket
+      ? await loginWithTicket(settings.relay, address, settings.username, ticket)
+      : await login(settings.relay, address, settings.username, settings.password);
+    return { address, connection: conn };
+  };
+  const { address, connection } = resuming
+    ? await connectAttempt()
+    : await connectWithRetry(connectAttempt, {
+      onRetry: () => setStatus(currentLanguage() === 'vi' ? 'Đang kết nối…' : 'Connecting…'),
+    });
   document.body.classList.remove('hnmo-offline');
   if (!ticket && settings.username) {
     const { password: _pw, ...remembered } = settings;
