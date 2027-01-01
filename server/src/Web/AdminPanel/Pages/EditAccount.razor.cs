@@ -221,9 +221,18 @@ public partial class EditAccount : EditBase
         var gift = before.GiftsIn(account);
         if (gift.NewItems.Count == 0 && gift.ImprovedItems.Count == 0 && gift.Raised.Count == 0)
         {
-            var plain = await base.SaveContextAsync(context).ConfigureAwait(true);
-            this._snapshot = AccountSnapshot.Take(account);
-            return plain;
+            try
+            {
+                var plain = await base.SaveContextAsync(context).ConfigureAwait(true);
+                this._snapshot = AccountSnapshot.Take(account);
+                return plain;
+            }
+            catch (Exception ex) when (IsCharacterSlotUniqueViolation(ex))
+            {
+                throw new HostVisibleException(L(
+                    "That character slot is already used by another character on this account. Refresh the page and try again.",
+                    "Ô nhân vật đó đã được dùng bởi nhân vật khác trong tài khoản này. Hãy tải lại trang rồi thử lại."));
+            }
         }
 
         var actor = await this.Executor.RequireAsync(AdminRoles.Administrator, default).ConfigureAwait(true);
@@ -277,7 +286,16 @@ public partial class EditAccount : EditBase
                 }
 
                 var saveDiff = RawEditorAudit.BuildBoundedDiff(context.GetPendingChanges() ?? [], 14500);
-                saved = await context.SaveChangesAsync().ConfigureAwait(true);
+                try
+                {
+                    saved = await context.SaveChangesAsync().ConfigureAwait(true);
+                }
+                catch (Exception ex) when (IsCharacterSlotUniqueViolation(ex))
+                {
+                    throw new HostVisibleException(L(
+                        "That character slot is already used by another character on this account. Refresh the page and try again.",
+                        "Ô nhân vật đó đã được dùng bởi nhân vật khác trong tài khoản này. Hãy tải lại trang rồi thử lại."));
+                }
                 if (saved)
                 {
                     // K4: a new item gets its admin-made origin; an improved item keeps its origin and gets an admin edit in its trace.
@@ -436,15 +454,33 @@ public partial class EditAccount : EditBase
                     $"Ô nhân vật {character.CharacterSlot} của '{character.Name}' vượt quá giới hạn cho phép (0–{maxSlots - 1})."));
             }
 
-            if (persistedSlots is not null
-                && persistedSlots.Contains(character.CharacterSlot)
-                && !pageOriginalSlots.Contains(character.CharacterSlot))
+            if (persistedSlots is not null && persistedSlots.Contains(character.CharacterSlot))
             {
+                if (pageOriginalSlots.Contains(character.CharacterSlot))
+                {
+                    throw new HostVisibleException(L(
+                        "Swapping character slots in one save is not supported. Move one character to a free slot first, save, then move the other.",
+                        "Không thể đổi chỗ ô nhân vật trong cùng một lần lưu. Hãy chuyển một nhân vật sang ô trống trước, lưu lại, rồi mới chuyển nhân vật kia."));
+                }
+
                 throw new HostVisibleException(L(
                     $"Character slot {character.CharacterSlot} is already used by another character on this account.",
                     $"Ô nhân vật {character.CharacterSlot} đã được dùng bởi nhân vật khác trong tài khoản này."));
             }
         }
+    }
+
+    private static bool IsCharacterSlotUniqueViolation(Exception ex)
+    {
+        for (var current = ex; current is not null; current = current.InnerException)
+        {
+            if (current.Message.Contains("ux_character_account_slot", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static string L(string en, string vi) =>
