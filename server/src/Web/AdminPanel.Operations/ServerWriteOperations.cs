@@ -29,6 +29,11 @@ public sealed class ServerWriteOperations(IServerProvider servers, AdminOperatio
             new { serverId, serverType = serverType.ToString() },
             async _ =>
             {
+                if (HNMO.GameLogic.HostBlockCoordinator.Shared.IsStartRefused)
+                {
+                    throw new InvalidOperationException("Cannot start servers while a Hub host block is active.");
+                }
+
                 var server = this.Resolve(serverId, serverType);
                 if (serverType is ServerType.GameServer or ServerType.ChatServer)
                 {
@@ -36,7 +41,7 @@ public sealed class ServerWriteOperations(IServerProvider servers, AdminOperatio
                     var host = HostSettingsStore.TryLoad(settingsPath);
                     var saveDir = Path.GetDirectoryName(Path.GetFullPath(settingsPath)) ?? AppContext.BaseDirectory;
                     var isHubLinked = new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked;
-                    if (!HnmoSeasonInstance.IsPlayableSeason(host, isHubLinked: isHubLinked))
+                    if (!HNMO.Integrity.SavedHostRules.IsPlayableSeason(saveDir, host, isHubLinked))
                     {
                         var reason = host is not null && !HnmoSeasonInstance.IsEnabled(host, HnmoSeasonInstance.Current)
                             ? AdminOperationException.L(

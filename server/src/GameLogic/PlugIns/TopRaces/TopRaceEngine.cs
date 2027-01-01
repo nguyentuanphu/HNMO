@@ -131,14 +131,35 @@ public sealed class TopRaceEngine
     /// <param name="rank">The rank.</param>
     /// <param name="value">The value.</param>
     /// <returns>The prize, if any.</returns>
-    public static TopRacePrize? PrizeOf(TopRaceDefinition race, int rank, long value)
+    public static TopRacePrize? PrizeOf(TopRaceDefinition race, int rank, long value) =>
+        PrizeOf(race, rank, value, -1);
+
+    /// <summary>
+    /// Gets the prize of a rank for a specific class table, preferring class-specific prizes
+    /// before falling back to shared (<c>Class == null</c>) prizes.
+    /// </summary>
+    /// <param name="race">The race.</param>
+    /// <param name="rank">The rank.</param>
+    /// <param name="value">The value.</param>
+    /// <param name="tableClass">The class table (<see cref="TopRaceClass"/> cast to <see cref="int"/>, or <c>-1</c> for shared).</param>
+    /// <returns>The prize, if any.</returns>
+    public static TopRacePrize? PrizeOf(TopRaceDefinition race, int rank, long value, int tableClass)
     {
         if (rank < 1 || value < Math.Max(1, race.Minimum))
         {
             return null;
         }
 
-        return race.Prizes.FirstOrDefault(p => rank >= p.RankFrom && rank <= Math.Max(p.RankFrom, p.RankTo) && !p.IsEmpty);
+        if (race.Scope == TopRaceScope.PerClass && tableClass >= 0)
+        {
+            var targetClass = (TopRaceClass)tableClass;
+            if (race.Prizes.FirstOrDefault(p => p.Class == targetClass && rank >= p.RankFrom && rank <= Math.Max(p.RankFrom, p.RankTo) && !p.IsEmpty) is { } perClass)
+            {
+                return perClass;
+            }
+        }
+
+        return race.Prizes.FirstOrDefault(p => p.Class is null && rank >= p.RankFrom && rank <= Math.Max(p.RankFrom, p.RankTo) && !p.IsEmpty);
     }
 
     /// <summary>Gets the reference of a prize.</summary>
@@ -722,7 +743,7 @@ public sealed class TopRaceEngine
             var resultTable = new TopRaceTable { Class = table };
             foreach (var standing in lines)
             {
-                var prize = PrizeOf(race, standing.Rank, standing.Entry.Value);
+                var prize = PrizeOf(race, standing.Rank, standing.Entry.Value, table);
                 resultTable.Lines.Add(new TopRaceLine
                 {
                     Rank = standing.Rank, Key = standing.Entry.Key, Name = standing.Entry.Name, Login = standing.Entry.Login, Class = standing.Entry.Class,

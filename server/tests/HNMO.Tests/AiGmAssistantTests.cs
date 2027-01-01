@@ -32,6 +32,14 @@ using BasicPlugInConfiguration = HNMO.Persistence.BasicModel.PlugInConfiguration
 [TestFixture]
 public class AiGmAssistantTests
 {
+    /// <summary>Resets <see cref="HNMO.GameLogic.HostFeatureSource"/> before each test.</summary>
+    [SetUp]
+    public void SetUp() => HNMO.GameLogic.HostFeatureSource.Use(null);
+
+    /// <summary>Resets <see cref="HNMO.GameLogic.HostFeatureSource"/> after each test.</summary>
+    [TearDown]
+    public void TearDown() => HNMO.GameLogic.HostFeatureSource.Use(null);
+
     /// <summary>
     /// Verifies that the policy is fail-closed and defaults to OFF (<see langword="false"/>).
     /// </summary>
@@ -40,7 +48,7 @@ public class AiGmAssistantTests
     {
         var defaultPolicy = AiGmAssistantPolicy.Default;
 
-        Assert.That(defaultPolicy.SwitchId, Is.EqualTo("engagement:ai-gm-assistant"));
+        Assert.That(defaultPolicy.SwitchId, Is.EqualTo(HNMO.Integrity.HostFeatureKeys.Assistant));
         Assert.That(defaultPolicy.DefaultSwitchState, Is.EqualTo("off"));
         Assert.That(defaultPolicy.HubEnabled, Is.False);
         Assert.That(defaultPolicy.ClassicDefaultEnabled, Is.False);

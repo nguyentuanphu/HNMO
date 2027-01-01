@@ -2,9 +2,11 @@
 // Displays Dark Horse (slot 8, group 13 number 4) and Dark Raven / Dark Spirit (slot 1, group 13
 // number 5) level, life, EXP, calculated damage/speed, charisma requirement, and Dark Raven commands.
 import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { localText, onLanguageChange } from '../i18n.js';
-import { fittedDockTop, fittedPanelScale, framedTop, nativeTextPx, panelTextPx } from './nativeText.js';
-import { dockedPanelWidth, SEASON_NINE_UNIT } from './seasonNineLayout.js';
+import { fittedDockTop, dockedRowScale, nativeTextPx, panelTextPx } from './nativeText.js';
+import { dockedPanelWidth, placeSeasonNineDocked, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { Equipment, type Inventory, type Item } from '../game/inventory.js';
 import type { CharacterStats } from '../game/stats.js';
 import type { Connection } from '../net/connection.js';
@@ -277,8 +279,9 @@ export class PetInfoWindow {
     this.refresh();
     const right = this.options.dockRight?.() ?? PANEL_WIDTH;
     const fitW = Math.max(right + PANEL_WIDTH, this.options.dockTotalWidth?.() ?? 0);
-    const doc = await openDocument('pet_info', this.model, { parent: document.body, scale: fittedPanelScale(fitW, PANEL_HEIGHT) });
+    const doc = await openDocument('pet_info', this.model, { parent: document.body, scale: dockedRowScale(fitW, PANEL_HEIGHT) });
     if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
+    applyApprovedWindowLook(doc, 'docked-item', currentSeason());
     this.doc = doc;
     doc.host.style.zIndex = '28';
     this.stopLang = onLanguageChange(() => {
@@ -367,17 +370,20 @@ export class PetInfoWindow {
     const width = this.dockedWidth;
     const right = this.options.dockRight?.() ?? width;
     const fitW = Math.max(right + width, this.options.dockTotalWidth?.() ?? 0);
-    const frame = this.doc.seasonNine;
-    const unit = frame ? (frame.canvasDp ? 1 : SEASON_NINE_UNIT) : 1;
-    const height = frame ? frame.height * unit : PANEL_HEIGHT;
-    const scale = this.scale = fittedPanelScale(fitW, height);
-    const effective = scale * unit;
-    this.doc.setScale(effective);
+    const effective = placeSeasonNineDocked(this.doc, panel, right, fitW);
+    if (effective !== null) {
+      const unit = this.doc.seasonNine!.canvasDp ? 1 : SEASON_NINE_UNIT;
+      this.scale = effective / unit;
+      this.refresh();
+      return;
+    }
+    const scale = this.scale = dockedRowScale(fitW, PANEL_HEIGHT);
+    this.doc.setScale(scale);
     // Docks in slot 2 immediately left of CharacterWindow (slot 1 at right edge).
     Object.assign(panel.style, {
       left: `${window.innerWidth - (right + width) * scale}px`,
-      top: `${frame ? framedTop(frame.top * unit, height, scale) : fittedDockTop(height, scale)}px`,
-      transform: `scale(${effective})`,
+      top: `${fittedDockTop(PANEL_HEIGHT, scale)}px`,
+      transform: `scale(${scale})`,
       transformOrigin: 'left top',
     });
     this.refresh();

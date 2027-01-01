@@ -149,23 +149,8 @@ internal static class HostWindowSupport
                 "Gói dữ liệu Season 9 (Data/packs/s9) chưa có trong bản cài đặt này nên không thể bật Season 9.");
         }
 
-        if (HostSettingsValidator.ValidateRealmCombination(proposed, isHubLinked).FirstOrDefault() is { } combo)
+        if (HostSettingsValidator.ValidateStructuralRealmCombination(proposed).FirstOrDefault() is { } combo)
         {
-            if (!isHubLinked
-                && combo.Key == SeasonAdmissionRules.HubLinkRequiredErrorKey
-                && unknownProbeSeasons is { Count: > 0 }
-                && HnmoSeasonInstance.EnabledPlayableSeasons(proposed).Any(s =>
-                    unknownProbeSeasons.Contains(s)
-                    && (proposed.VerifiedGrandfatheredSeasons is null || !proposed.VerifiedGrandfatheredSeasons.Contains(s))))
-            {
-                return new HostWindowRealmSwitchDecision(
-                    false,
-                    StatusCodes.Status409Conflict,
-                    SeasonAdmissionRules.GrandfatherProbeFailedErrorKey,
-                    SeasonAdmissionRules.GrandfatherProbeFailedMessageEn,
-                    SeasonAdmissionRules.GrandfatherProbeFailedMessageVi);
-            }
-
             return new HostWindowRealmSwitchDecision(false, StatusCodes.Status409Conflict, combo.Key, combo.MessageEn, combo.MessageVi);
         }
 
@@ -192,12 +177,14 @@ internal static class HostWindowSupport
 
         if (checkPorts)
         {
-            var errorsEn = HostSettingsValidator.Validate(proposed, checkPortAvailability: true, currentlyBoundPorts, isHubLinked, vietnamese: false);
+            // Multi-season admission was already enforced by admission.EvaluateSave above; pass severalSeasonsAllowed: true
+            // here so an unlinked host with several-seasons=ON is not rejected on port/structural validation.
+            var errorsEn = HostSettingsValidator.Validate(proposed, checkPortAvailability: true, currentlyBoundPorts, isHubLinked, severalSeasonsAllowed: true, vietnamese: false);
             if (errorsEn.Count > 0)
             {
                 // Ask the validator once per language so the host window gets a real Vietnamese reason, not the
                 // bridge-culture (English) one twice (#753 review).
-                var errorsVi = HostSettingsValidator.Validate(proposed, checkPortAvailability: true, currentlyBoundPorts, isHubLinked, vietnamese: true);
+                var errorsVi = HostSettingsValidator.Validate(proposed, checkPortAvailability: true, currentlyBoundPorts, isHubLinked, severalSeasonsAllowed: true, vietnamese: true);
                 return new HostWindowRealmSwitchDecision(
                     false,
                     StatusCodes.Status400BadRequest,

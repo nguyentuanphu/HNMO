@@ -38,6 +38,6 @@ test('the server\'s values replace the own calculation, the other lines stay', (
 test('the message has the length and the order both games read', () => {
   const packet = PACKETS.ServerToClient.packets.HnmoCharacterValues;
   const fields = packet.fields.map((field) => [field.name, field.index]);
-  assert.deepEqual(fields.map(([name]) => name[0].toLowerCase() + name.slice(1)), Object.keys(values));
+  assert.deepEqual(fields.map(([name]) => name[0].toLowerCase() + name.slice(1)), [...Object.keys(values), 'monsterKills']);
   assert.deepEqual(fields.map(([, index]) => index), fields.map((_, i) => 4 + 4 * i));
 });

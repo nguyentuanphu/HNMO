@@ -36,17 +36,29 @@ public sealed class WorldPublicSummary
     /// <summary>Gets or sets the formatted Sydney opening timestamp.</summary>
     public string OpeningDateSydney { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the EXP multiplier.</summary>
+    /// <summary>Gets or sets the EXP multiplier (or minimum across servers when they differ).</summary>
     public double ExperienceMultiplier { get; set; } = 1.0;
 
-    /// <summary>Gets or sets the master EXP multiplier.</summary>
+    /// <summary>Gets or sets the maximum EXP multiplier across servers when they differ.</summary>
+    public double? ExperienceMultiplierMax { get; set; }
+
+    /// <summary>Gets or sets the master EXP multiplier (or minimum across servers when they differ).</summary>
     public double MasterExperienceMultiplier { get; set; } = 1.0;
 
-    /// <summary>Gets or sets the item drop multiplier.</summary>
+    /// <summary>Gets or sets the maximum master EXP multiplier across servers when they differ.</summary>
+    public double? MasterExperienceMultiplierMax { get; set; }
+
+    /// <summary>Gets or sets the item drop multiplier (or minimum across servers when they differ).</summary>
     public double DropMultiplier { get; set; } = 1.0;
 
-    /// <summary>Gets or sets the zen drop multiplier.</summary>
+    /// <summary>Gets or sets the maximum item drop multiplier across servers when they differ.</summary>
+    public double? DropMultiplierMax { get; set; }
+
+    /// <summary>Gets or sets the zen drop multiplier (or minimum across servers when they differ).</summary>
     public double ZenMultiplier { get; set; } = 1.0;
+
+    /// <summary>Gets or sets the maximum zen drop multiplier across servers when they differ.</summary>
+    public double? ZenMultiplierMax { get; set; }
 
     /// <summary>Gets or sets the English event preset label.</summary>
     public string EventPresetEn { get; set; } = string.Empty;

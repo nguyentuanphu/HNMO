@@ -168,6 +168,38 @@ void EquipmentInspectWindow::MarkRequestFinished() noexcept
     m_requestInFlight = false;
 }
 
+InspectResponseResult EquipmentInspectWindow::RequestInspect(
+    std::string_view targetName,
+    std::string_view realmKey,
+    std::string_view seasonCode,
+    std::string_view locale,
+    const TargetProximityContext& proximity,
+    std::int64_t nowMs)
+{
+    const InspectResponseResult preflight = ValidateRequestPreflight(proximity, nowMs);
+    if (!preflight.accepted)
+    {
+        return preflight;
+    }
+    if (!m_fetcher)
+    {
+        return {false, false, false, "unavailable",
+                "Equipment inspect service is not connected.",
+                "Dịch vụ xem trang bị chưa sẵn sàng."};
+    }
+
+    MarkRequestStarted(nowMs);
+    const std::string body = m_fetcher(targetName, realmKey, locale);
+    if (body.empty())
+    {
+        MarkRequestFinished();
+        return {false, false, false, "network_error",
+                "Unable to inspect equipment right now.",
+                "Không thể xem trang bị lúc này."};
+    }
+    return LoadInspectResponseJson(body, seasonCode);
+}
+
 InspectResponseResult EquipmentInspectWindow::LoadInspectResponseJson(
     std::string_view jsonText,
     std::string_view seasonCode)
@@ -407,6 +439,30 @@ bool EquipmentInspectWindow::ApplyPrivacyResponseJson(std::string_view jsonText)
         return false;
     }
     m_hideMyEquipment = doc["hideEquipment"].get<bool>();
+    return true;
+}
+
+bool EquipmentInspectWindow::RequestSetPrivacy(
+    std::string_view realmKey,
+    std::string_view characterName,
+    bool hideEquipment,
+    bool applyToAccount)
+{
+    if (!m_featureEnabled || !m_privacyUpdater)
+    {
+        m_statusMessageEn = "Privacy service is not connected.";
+        m_statusMessageVi = "Dịch vụ cài đặt riêng tư chưa sẵn sàng.";
+        return false;
+    }
+    const bool previous = m_hideMyEquipment;
+    const std::string body = m_privacyUpdater(realmKey, characterName, hideEquipment, applyToAccount);
+    if (body.empty() || !ApplyPrivacyResponseJson(body))
+    {
+        m_hideMyEquipment = previous;
+        m_statusMessageEn = "Failed to save equipment privacy setting.";
+        m_statusMessageVi = "Lưu cài đặt ẩn trang bị thất bại.";
+        return false;
+    }
     return true;
 }
 

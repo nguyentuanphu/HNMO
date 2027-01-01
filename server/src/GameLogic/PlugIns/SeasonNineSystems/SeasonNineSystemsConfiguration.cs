@@ -76,10 +76,24 @@ public sealed class SeasonNineSystemsConfiguration
     /// </summary>
     public int MuunExchangeNpcNumber { get; set; } = 682;
 
-    /// <summary>Gets or sets Muun drop bonus permille (n/10000, default 50 = 0.5%).</summary>
-    // Nothing reads it yet, so it is not shown; a saved value stays.
+    /// <summary>Gets or sets Muun drop rate from monsters in 1/10000 (default 0 = off; 1 = 0.01% = about 1 in 10,000 monsters).</summary>
+    public int MuunDropRatePermille { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the legacy untouched default (50) has been cleared to 0.</summary>
     [System.ComponentModel.Browsable(false)]
-    public int MuunDropRatePermille { get; set; } = 50;
+    public bool MuunDropRateDefaultCleared { get; set; }
+
+    /// <summary>Clears the legacy untouched default <c>50</c> to <c>0</c> once so existing servers do not unexpectedly drop Muuns after updating.</summary>
+    public void NormalizeLegacyMuunDropDefault()
+    {
+        if (this.MuunDropRateDefaultCleared || this.MuunDropRatePermille != 50)
+        {
+            return;
+        }
+
+        this.MuunDropRatePermille = 0;
+        this.MuunDropRateDefaultCleared = true;
+    }
 
     /// <summary>Gets or sets a value indicating whether the Pentagram / Elemental combat system is enabled.</summary>
     public bool PentagramEnabled { get; set; } = true;

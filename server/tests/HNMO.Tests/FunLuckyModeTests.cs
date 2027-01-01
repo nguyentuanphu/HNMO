@@ -16,7 +16,9 @@ using HNMO.GameLogic.LiveReload;
 using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Interfaces.LiveReload;
+using HNMO.Persistence;
 using HNMO.Security.Core;
+using Moq;
 using NUnit.Framework;
 
 /// <summary>
@@ -239,7 +241,12 @@ public sealed class FunLuckyModeTests
         var now = new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero);
         var svc = new FunLuckyModeService(() => now);
         var purgeSvc = new FunClonePurgeService(() => now);
-        var sword = MakeClassicSword();
+        var sword = new Item
+        {
+            Serial = Guid.NewGuid(),
+            Definition = new ItemDefinition { Group = 0, Number = 5, Width = 1, Height = 1 },
+            Level = 9,
+        };
 
         // Fail-closed when Hub switch is OFF or NostalgicVaultChaosRitualEnabled is OFF.
         svc.BeginVaultChaosRitual("PlayerA", VaultOrChaosRitualSource.Vault, sword);
@@ -325,6 +332,361 @@ public sealed class FunLuckyModeTests
             Assert.That(bonus.ItemOptions.First().Level, Is.EqualTo(3));
             Assert.That(bonus.ItemOptions.First(), Is.Not.SameAs(source.ItemOptions.First()), "each item has its own option links");
         });
+    }
+
+    [Test]
+    public void PurgeAllFunClones_WorksWithNonListICollection()
+    {
+        var normal = MakeClassicSword();
+        var cloned = new FunLuckyModeService().TryRollLuckyDouble(
+            "s6",
+            MakePolicy([FunLuckyModeService.HubSwitchKey]),
+            new FunLuckyModeConfig { Enabled = true, LuckyDoubleChancePercent = 25 },
+            LuckyDoubleTrigger.JewelDrop,
+            normal,
+            0).ClonedItem!;
+
+        var adapter = new HNMO.Persistence.CollectionAdapter<Item, Item>([cloned, normal]);
+        Assert.That(adapter, Is.Not.InstanceOf<IList<Item>>());
+
+        var purgeSvc = new FunClonePurgeService();
+        var result = purgeSvc.PurgeAllFunClones("s6", isAdministrator: true, confirmed: true, "PURGE", "admin", [adapter]);
+
+        Assert.That(result.Succeeded, Is.True);
+        Assert.That(result.PurgedCount, Is.EqualTo(1));
+        Assert.That(adapter, Has.Count.EqualTo(1));
+        Assert.That(adapter.Single(), Is.SameAs(normal));
+    }
+
+    /// <summary>When TryReserveAccountAsync returns false, offline purge skips loading or mutating the account; when true, it always releases in finally.</summary>
+    [Test]
+    public async Task OfflinePurge_WhenAccountIsReserved_SkipsWithoutLoadingOrMutating()
+    {
+        var accountId = Guid.NewGuid();
+        var lookupCtx = new Mock<IPlayerContext>();
+        lookupCtx.Setup(c => c.GetAccountLoginNameByIdAsync(accountId, default)).ReturnsAsync("player1");
+
+        var accountCtx = new Mock<IPlayerContext>();
+        var loginServer = new Mock<ILoginServer>();
+        loginServer.Setup(l => l.TryReserveAccountAsync("player1", It.Is<int>(id => id > 255))).ReturnsAsync(false);
+
+        var (count, skippedReserved) = await FunClonePurgeService.PurgeOfflineAccountWithReservationAsync(
+            accountId,
+            lookupCtx.Object,
+            () => accountCtx.Object,
+            [loginServer.Object],
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            dryRun: false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(skippedReserved, Is.True);
+            Assert.That(count, Is.EqualTo(0));
+            accountCtx.Verify(c => c.GetByIdAsync<Account>(It.IsAny<Guid>(), default), Times.Never);
+            loginServer.Verify(l => l.ReleaseAccountReservationAsync(It.IsAny<string>(), It.IsAny<int>()), Times.Never);
+        });
+
+        // Now verify reservation succeeds -> loads account -> releases in finally even when account is null.
+        loginServer.Setup(l => l.TryReserveAccountAsync("player1", It.Is<int>(id => id > 255))).ReturnsAsync(true);
+        accountCtx.Setup(c => c.GetByIdAsync<Account>(accountId, default)).ReturnsAsync((Account?)null);
+
+        var (count2, skipped2) = await FunClonePurgeService.PurgeOfflineAccountWithReservationAsync(
+            accountId,
+            lookupCtx.Object,
+            () => accountCtx.Object,
+            [loginServer.Object],
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            dryRun: false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(skipped2, Is.False);
+            Assert.That(count2, Is.EqualTo(0));
+            accountCtx.Verify(c => c.GetByIdAsync<Account>(accountId, default), Times.Once);
+            loginServer.Verify(l => l.ReleaseAccountReservationAsync("player1", It.Is<int>(id => id > 255)), Times.Once);
+        });
+    }
+
+    /// <summary>Verifies CountNonEmptyMultiVaultClosedPages counts closed MultiVault snapshot pages with items.</summary>
+    [Test]
+    public void MultiVaultClosedPages_CountsNonEmptySnapshots()
+    {
+        var backend = new InMemoryHnmoPlayerStateRowBackend();
+        backend.UpsertBatch(
+            [
+                new(HNMO.GameLogic.PlugIns.GameplayRules.MultiVaultPlugIn.StorageFeatureKey, "acc1:1", """{"money":0,"items":[{"group":14,"number":13}]}""", DateTime.UtcNow),
+                new(HNMO.GameLogic.PlugIns.GameplayRules.MultiVaultPlugIn.StorageFeatureKey, "acc1:2", """{"money":0,"items":[]}""", DateTime.UtcNow),
+            ],
+            []);
+
+        Assert.That(FunClonePurgeService.CountNonEmptyMultiVaultClosedPages(backend), Is.EqualTo(1));
+    }
+
+    /// <summary>Verifies PurgeOnlineStorageAsync purges clones from Account.Vault even when Player.Vault is closed (null).</summary>
+    [Test]
+    public async Task PurgeOnlinePlayerAsync_WhenVaultClosed_PurgesFromAccountVault()
+    {
+        var persistenceProvider = new HNMO.Persistence.InMemory.InMemoryPersistenceContextProvider();
+        using var inMemCtx = persistenceProvider.CreateNewContext();
+        var cloned = inMemCtx.CreateNew<Item>();
+        cloned.Serial = Guid.NewGuid();
+        var normal = inMemCtx.CreateNew<Item>();
+        normal.Serial = Guid.NewGuid();
+        FunCloneTag.Register(cloned.Serial!.Value, true, "s6", "gm", "test", DateTimeOffset.UtcNow);
+
+        var account = inMemCtx.CreateNew<Account>();
+        account.LoginName = "p_closed_vault";
+        account.Vault = inMemCtx.CreateNew<ItemStorage>();
+        account.Vault.Items.Add(cloned);
+        account.Vault.Items.Add(normal);
+
+        var persistence = new Mock<IPlayerContext>();
+        var saved = false;
+
+        var dryCount = await FunClonePurgeService.PurgeOnlineStorageAsync(
+            [],
+            openVault: null,
+            account.Vault.Items,
+            persistence.Object,
+            _ => ValueTask.CompletedTask,
+            () => { saved = true; return ValueTask.FromResult(true); },
+            dryRun: true);
+        Assert.That(dryCount, Is.EqualTo(1));
+
+        var purged = await FunClonePurgeService.PurgeOnlineStorageAsync(
+            [],
+            openVault: null,
+            account.Vault.Items,
+            persistence.Object,
+            _ => ValueTask.CompletedTask,
+            () => { saved = true; return ValueTask.FromResult(true); },
+            dryRun: false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(purged, Is.EqualTo(1));
+            Assert.That(saved, Is.True);
+            Assert.That(account.Vault.Items, Has.Count.EqualTo(1));
+            Assert.That(account.Vault.Items.Single(), Is.SameAs(normal));
+            persistence.Verify(c => c.DeleteAsync(cloned), Times.Once);
+        });
+    }
+
+    /// <summary>Ritual reserves daily slot before acting: lost save answer keeps slot consumed so retry is refused.</summary>
+    [Test]
+    public async Task TalkNpcAction_Ritual_LostSaveAnswerThenRetry_RefusesRetryAtLimitOneAsync()
+    {
+        var now = new DateTimeOffset(2026, 12, 31, 10, 0, 0, TimeSpan.Zero);
+        var svc = new FunLuckyModeService(() => now, System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hnmo-ritual-lost-" + Guid.NewGuid().ToString("N")));
+        var policy = MakePolicy([FunLuckyModeService.HubSwitchKey]);
+        var cfg = new FunLuckyModeConfig
+        {
+            Enabled = true,
+            NostalgicVaultChaosRitualEnabled = true,
+            MaxDailyRitualClonesPerPlayer = 1,
+            BindFunClonesToAccount = true,
+        };
+
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var playerKey = FunLuckyModeService.ResolveAccountCapKey(player);
+        var sword = new Item
+        {
+            Serial = Guid.NewGuid(),
+            Definition = new ItemDefinition { Group = 0, Number = 5, Width = 1, Height = 1 },
+            Level = 9,
+        };
+
+        svc.BeginVaultChaosRitual(playerKey, VaultOrChaosRitualSource.Vault, sword);
+        now = now.AddSeconds(1);
+        Assert.That(svc.CloseOrCancelVaultChaosRitual(playerKey), Is.True);
+
+        // Lost save answer (save returns false -> UncertainSaveFailure): reserved slot must NOT be refunded.
+        await HNMO.GameLogic.PlayerActions.TalkNpcAction.TryCompleteVaultChaosRitualAsync(
+            player,
+            VaultOrChaosRitualSource.Vault,
+            svc,
+            cfg,
+            policy,
+            () => ValueTask.FromResult(false)).ConfigureAwait(false);
+
+        // Retry with working save at limit 1 must be refused because the slot was already reserved.
+        svc.BeginVaultChaosRitual(playerKey, VaultOrChaosRitualSource.Vault, sword);
+        now = now.AddSeconds(1);
+        Assert.That(svc.CloseOrCancelVaultChaosRitual(playerKey), Is.True);
+
+        await HNMO.GameLogic.PlayerActions.TalkNpcAction.TryCompleteVaultChaosRitualAsync(
+            player,
+            VaultOrChaosRitualSource.Vault,
+            svc,
+            cfg,
+            policy,
+            () => ValueTask.FromResult(true)).ConfigureAwait(false);
+
+        // Only 1 item was ever added (from the first attempt whose save answer was lost); retry did not add a 2nd.
+        Assert.That(player.Inventory!.Items.Count(i => FunCloneTag.IsFunClone(i)), Is.EqualTo(1));
+    }
+
+    /// <summary>Ritual reserves daily slot atomically: two concurrent completions at limit 1 grant only 1 clone.</summary>
+    [Test]
+    public async Task TalkNpcAction_Ritual_TwoAtOnceAtLimitOne_GrantsOnlyOneAsync()
+    {
+        var now = new DateTimeOffset(2026, 12, 31, 10, 0, 0, TimeSpan.Zero);
+        var svc = new FunLuckyModeService(() => now, System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hnmo-ritual-conc-" + Guid.NewGuid().ToString("N")));
+        var policy = MakePolicy([FunLuckyModeService.HubSwitchKey]);
+        var cfg = new FunLuckyModeConfig
+        {
+            Enabled = true,
+            NostalgicVaultChaosRitualEnabled = true,
+            MaxDailyRitualClonesPerPlayer = 1,
+            BindFunClonesToAccount = true,
+        };
+
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var playerKey = FunLuckyModeService.ResolveAccountCapKey(player);
+        var sword = new Item
+        {
+            Serial = Guid.NewGuid(),
+            Definition = new ItemDefinition { Group = 0, Number = 5, Width = 1, Height = 1 },
+            Level = 9,
+        };
+
+        svc.BeginVaultChaosRitual(playerKey, VaultOrChaosRitualSource.ChaosMachine, sword);
+        now = now.AddSeconds(1);
+        Assert.That(svc.CloseOrCancelVaultChaosRitual(playerKey), Is.True);
+
+        await Task.WhenAll(
+            HNMO.GameLogic.PlayerActions.TalkNpcAction.TryCompleteVaultChaosRitualAsync(player, VaultOrChaosRitualSource.ChaosMachine, svc, cfg, policy, () => ValueTask.FromResult(true)).AsTask(),
+            HNMO.GameLogic.PlayerActions.TalkNpcAction.TryCompleteVaultChaosRitualAsync(player, VaultOrChaosRitualSource.ChaosMachine, svc, cfg, policy, () => ValueTask.FromResult(true)).AsTask()).ConfigureAwait(false);
+
+        Assert.That(player.Inventory!.Items.Count(i => FunCloneTag.IsFunClone(i)), Is.EqualTo(1));
+    }
+
+    /// <summary>Ritual daily cap resets at host midnight and refunds across midnight use the captured reserved date.</summary>
+    [Test]
+    public async Task TalkNpcAction_Ritual_MidnightRollover_ResetsCapAndRefundsReservedDayAsync()
+    {
+        // 23:55 in host's TimeZoneInfo.Local (works in both UTC CI and local timezones).
+        var localOffset = TimeZoneInfo.Local.GetUtcOffset(new DateTime(2026, 12, 31, 23, 55, 0));
+        var now = new DateTimeOffset(2026, 12, 31, 23, 55, 0, localOffset);
+        var svc = new FunLuckyModeService(() => now, System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hnmo-ritual-mid-" + Guid.NewGuid().ToString("N")));
+        var policy = MakePolicy([FunLuckyModeService.HubSwitchKey]);
+        var cfg = new FunLuckyModeConfig
+        {
+            Enabled = true,
+            NostalgicVaultChaosRitualEnabled = true,
+            MaxDailyRitualClonesPerPlayer = 1,
+            BindFunClonesToAccount = true,
+        };
+
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var playerKey = FunLuckyModeService.ResolveAccountCapKey(player);
+        var sword = new Item
+        {
+            Serial = Guid.NewGuid(),
+            Definition = new ItemDefinition { Group = 0, Number = 5, Width = 1, Height = 1 },
+            Level = 9,
+        };
+
+        // Day 1 (23:55 Sydney): takes 1/1.
+        svc.BeginVaultChaosRitual(playerKey, VaultOrChaosRitualSource.Vault, sword);
+        now = now.AddSeconds(1);
+        Assert.That(svc.CloseOrCancelVaultChaosRitual(playerKey), Is.True);
+        await HNMO.GameLogic.PlayerActions.TalkNpcAction.TryCompleteVaultChaosRitualAsync(
+            player, VaultOrChaosRitualSource.Vault, svc, cfg, policy, () => ValueTask.FromResult(true)).ConfigureAwait(false);
+        Assert.That(player.Inventory!.Items.Count(i => FunCloneTag.IsFunClone(i)), Is.EqualTo(1));
+
+        // Advance past Sydney midnight -> 00:05 Sydney (13:05 UTC): fresh 1/1 cap on Day 2.
+        now = now.AddMinutes(10);
+        svc.BeginVaultChaosRitual(playerKey, VaultOrChaosRitualSource.Vault, sword);
+        now = now.AddSeconds(1);
+        Assert.That(svc.CloseOrCancelVaultChaosRitual(playerKey), Is.True);
+        await HNMO.GameLogic.PlayerActions.TalkNpcAction.TryCompleteVaultChaosRitualAsync(
+            player, VaultOrChaosRitualSource.Vault, svc, cfg, policy, () => ValueTask.FromResult(true)).ConfigureAwait(false);
+        Assert.That(player.Inventory!.Items.Count(i => FunCloneTag.IsFunClone(i)), Is.EqualTo(2));
+    }
+
+    /// <summary>Ritual uses host ServerTimeZone even when it differs from the computer's TimeZoneInfo.Local.</summary>
+    [Test]
+    public async Task TalkNpcAction_Ritual_UsesHostServerTimeZone_WhenDifferentFromComputerLocalAsync()
+    {
+        // Choose a host offset guaranteed to differ from TimeZoneInfo.Local so midnight occurs at a different UTC instant.
+        var computerOffset = TimeZoneInfo.Local.GetUtcOffset(new DateTime(2026, 12, 31, 12, 0, 0, DateTimeKind.Utc));
+        var hostOffset = computerOffset == TimeSpan.FromHours(10) ? TimeSpan.FromHours(-5) : TimeSpan.FromHours(10);
+        var hostTz = TimeZoneInfo.CreateCustomTimeZone("TestHostTz", hostOffset, "TestHostTz", "TestHostTz");
+
+        // 23:55 in hostTz (computer local is NOT near midnight).
+        var now = new DateTimeOffset(2026, 12, 31, 23, 55, 0, hostOffset);
+        var svc = new FunLuckyModeService(() => now, System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hnmo-ritual-tz-" + Guid.NewGuid().ToString("N")));
+        var policy = MakePolicy([FunLuckyModeService.HubSwitchKey]);
+        var cfg = new FunLuckyModeConfig
+        {
+            Enabled = true,
+            NostalgicVaultChaosRitualEnabled = true,
+            MaxDailyRitualClonesPerPlayer = 1,
+            BindFunClonesToAccount = true,
+        };
+
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        gameContext.ServerTimeZone = hostTz;
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var playerKey = FunLuckyModeService.ResolveAccountCapKey(player);
+        var sword = new Item
+        {
+            Serial = Guid.NewGuid(),
+            Definition = new ItemDefinition { Group = 0, Number = 5, Width = 1, Height = 1 },
+            Level = 9,
+        };
+
+        // 23:55 hostTz: uses 1/1 on Day 1.
+        svc.BeginVaultChaosRitual(playerKey, VaultOrChaosRitualSource.Vault, sword);
+        now = now.AddSeconds(1);
+        Assert.That(svc.CloseOrCancelVaultChaosRitual(playerKey), Is.True);
+        await HNMO.GameLogic.PlayerActions.TalkNpcAction.TryCompleteVaultChaosRitualAsync(
+            player, VaultOrChaosRitualSource.Vault, svc, cfg, policy, () => ValueTask.FromResult(true)).ConfigureAwait(false);
+        Assert.That(player.Inventory!.Items.Count(i => FunCloneTag.IsFunClone(i)), Is.EqualTo(1));
+
+        // 10 minutes later: 00:05 hostTz (new day in hostTz, same day in computer local) -> fresh 1/1 cap.
+        now = now.AddMinutes(10);
+        svc.BeginVaultChaosRitual(playerKey, VaultOrChaosRitualSource.Vault, sword);
+        now = now.AddSeconds(1);
+        Assert.That(svc.CloseOrCancelVaultChaosRitual(playerKey), Is.True);
+        await HNMO.GameLogic.PlayerActions.TalkNpcAction.TryCompleteVaultChaosRitualAsync(
+            player, VaultOrChaosRitualSource.Vault, svc, cfg, policy, () => ValueTask.FromResult(true)).ConfigureAwait(false);
+        Assert.That(player.Inventory!.Items.Count(i => FunCloneTag.IsFunClone(i)), Is.EqualTo(2));
+    }
+
+    /// <summary>
+    /// Verifies that the common <see cref="HNMO.Persistence.HnmoPlayerStateRowStoreRegistry.GetBackend(string?)"/>
+    /// door returns closed non-empty multi-vault pages for <see cref="FunClonePurgeService.CountNonEmptyMultiVaultClosedPages"/>.
+    /// </summary>
+    [Test]
+    public void CountNonEmptyMultiVaultClosedPages_ViaRegistryBackend_FindsNonEmptyPage()
+    {
+        var tempFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-mv-{Guid.NewGuid():N}.state.json");
+        try
+        {
+            var backend = HNMO.Persistence.HnmoPlayerStateRowStoreRegistry.GetBackend(tempFile);
+            var key = HNMO.GameLogic.PlugIns.GameplayRules.MultiVaultPlugIn.StorageFeatureKey;
+            var now = DateTime.UtcNow;
+            backend.UpsertBatch(
+                [
+                    new HNMO.Persistence.HnmoFeatureRow(key, "acc-1:page-2", """{"items":[{"group":0,"number":1}]}""", now),
+                    new HNMO.Persistence.HnmoFeatureRow(key, "acc-1:page-3", """{"items":[]}""", now),
+                ],
+                []);
+
+            var count = FunClonePurgeService.CountNonEmptyMultiVaultClosedPages(backend);
+            Assert.That(count, Is.EqualTo(1));
+        }
+        finally
+        {
+            if (System.IO.File.Exists(tempFile))
+            {
+                System.IO.File.Delete(tempFile);
+            }
+        }
     }
 
     private static Item MakeClassicSword()

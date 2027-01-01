@@ -541,7 +541,7 @@ test('negative control in browser: unhooked guard_window overlaps my_inventory c
     { name: 'devil_square_enter', width: 190, coexistsBag: false },
     { name: 'doppelganger_enter', width: 190, coexistsBag: true },
     { name: 'empire_guardian_enter', width: 190, coexistsBag: true },
-    { name: 'mu_helper', width: 280, coexistsBag: false },
+    { name: 'mu_helper', width: 360, coexistsBag: false },
     { name: 'character_info', width: 190, coexistsBag: true },
     { name: 'party_info', width: 190, coexistsBag: false },
     { name: 'guild_info', width: 190, coexistsBag: false },
@@ -581,10 +581,10 @@ test('negative control in browser: unhooked guard_window overlaps my_inventory c
   await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.openCase('mu_helper'));
   let mu = await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.inspect());
   expect(mu.bagOpen).toBe(false);
-  expect(mu.dockedRightWidth).toBe(280);
+  expect(mu.dockedRightWidth).toBe(360);
   await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.openMuHelperDetail());
   mu = await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.inspect());
-  expect(mu.dockedRightWidth).toBe(560);
+  expect(mu.dockedRightWidth).toBe(720);
   expect(mu.rightPanels.length).toBe(2);
   const [pA, pB] = mu.rightPanels;
   expect(Math.min(pA!.right, pB!.right) - Math.max(pA!.left, pB!.left)).toBeLessThanOrEqual(2);
@@ -592,7 +592,7 @@ test('negative control in browser: unhooked guard_window overlaps my_inventory c
   await page.screenshot({ path: path.join(SHOT_DIR, 's6-muhelper-detail-1280.png') });
   await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.pressEscape());
   mu = await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.inspect());
-  expect(mu.dockedRightWidth).toBe(280);
+  expect(mu.dockedRightWidth).toBe(360);
   await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.pressEscape());
   mu = await page.evaluate(() => (window as unknown as DockHarnessWin).__dock.inspect());
   expect(mu.dockedRight).toBe(0);

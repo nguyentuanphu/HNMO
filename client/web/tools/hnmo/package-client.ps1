@@ -185,7 +185,7 @@ if (-not $python) { throw 'python3 (or python) is required to pack Data\hnmo.pak
 if (-not (Test-Path -LiteralPath $packScript -PathType Leaf)) { throw "Missing packer script: $packScript" }
 $pakPath = Join-Path $Out 'Data\hnmo.pak'
 $pakManifest = Join-Path $Out 'Data\hnmo.pak.manifest.json'
-& $python.Source $packScript pack --client-dir $Out --out-pak $pakPath --out-manifest $pakManifest
+& $python.Source $packScript pack --client-dir $Out --out-pak $pakPath --out-manifest $pakManifest --require-s9-interface
 if ($LASTEXITCODE -ne 0) { throw "pack-client-data.py failed ($LASTEXITCODE)." }
 
 # Remove loose Data, Data_S9, shaders, and fonts files now inside hnmo.pak

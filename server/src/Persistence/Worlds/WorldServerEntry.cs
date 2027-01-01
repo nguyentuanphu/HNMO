@@ -20,4 +20,16 @@ public sealed class WorldServerEntry
 
     /// <summary>Gets or sets a value indicating whether this server is currently started.</summary>
     public bool IsRunning { get; set; }
+
+    /// <summary>Gets or sets the live EXP rate of this server when known.</summary>
+    public double? ExperienceRate { get; set; }
+
+    /// <summary>Gets or sets the live master EXP rate of this server when known.</summary>
+    public double? MasterExperienceRate { get; set; }
+
+    /// <summary>Gets or sets the live drop rate of this server when known.</summary>
+    public double? DropRate { get; set; }
+
+    /// <summary>Gets or sets the live zen rate of this server when known.</summary>
+    public double? ZenRate { get; set; }
 }

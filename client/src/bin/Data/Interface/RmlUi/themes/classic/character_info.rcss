@@ -1,194 +1,297 @@
-/* Classic (0.97) character information window (C). From the 0.97 client: the name at the top, class and server
-   crossfading under it, the level in the first Level_box, the experience and spare points on dark
-   strips, the four stats each in a Level_box (75x21, every 60 units from y 116) with their derived
-   lines under it, the "+" buttons (level_01) at x 125 while there are points to spend, and the
-   points on a blue box. MuMain's level line is longer than 0.97's (it adds the resets), so its box
-   is a wider Level_box (Level_box_large) and the points' box goes over it; MuMain's fruit line joins the
-   strips. The frame and Close button come from docked_panel_frame.rcss. Text leaves
-   are counter-scaled (base.rcss): a width inside one is the reference width times --root-scale. */
+/* Classic (0.97) Brass & Deep Crimson character window (themes/classic/art/ 2x assets over Classic stone).
+   Keeps #panel at 190x433 ref units, bold white outline numbers, and all Classic icon controls. */
 
-@spritesheet chainfo-classic-box-sheet  { src: ../../../Classic/Level_box.jpg; chainfo-classic-box: 0px 0px 75px 21px; chainfo-classic-box-inner: 5px 4px 65px 13px; }
-@spritesheet chainfo-classic-level-sheet { src: ../../../Classic/Level_box_large.jpg; chainfo-classic-level-box: 0px 0px 145px 21px; }
-@spritesheet chainfo-classic-plus-sheet { src: ../../../Classic/Level_01.jpg;  chainfo-classic-plus: 0px 0px 24px 24px; }
-@spritesheet chainfo-classic-plus2-sheet { src: ../../../Classic/Level_02.jpg; chainfo-classic-plus-pressed: 0px 0px 24px 24px; }
+@spritesheet classic-frame-sheet        { src: "art/frame_brass_classic.png";   classic-frame:        0px 0px 836px 1906px; }
+@spritesheet classic-header-sheet       { src: "art/header_plate_classic.png";  classic-header:       0px 0px 628px 100px; }
+@spritesheet classic-stat-plate-sheet   { src: "art/stat_plate_classic.png";    classic-stat-plate:   0px 0px 588px 88px; }
+@spritesheet classic-points-plate-sheet { src: "art/points_plate_classic.png";  classic-points-plate: 0px 0px 676px 84px; }
+@spritesheet classic-exp-track-sheet    { src: "art/exp_bar_track_classic.png"; classic-exp-track:    0px 0px 676px 36px; }
+@spritesheet classic-exp-fill-sheet     { src: "art/exp_bar_fill_classic.png";  classic-exp-fill:     0px 0px 676px 36px; }
 
+@spritesheet chainfo-classic-exit-sheet  { src: ../../../Classic/Exit_01.jpg;   chainfo-classic-exit: 0px 0px 24px 24px; }
+@spritesheet chainfo-classic-exit2-sheet { src: ../../../Classic/Exit_02.jpg;   chainfo-classic-exit-pressed: 0px 0px 24px 24px; }
+@spritesheet chainfo-classic-plus-sheet  { src: ../../../Classic/Level_01.jpg;  chainfo-classic-plus: 0px 0px 24px 24px; }
+@spritesheet chainfo-classic-plus2-sheet { src: ../../../Classic/Level_02.jpg;  chainfo-classic-plus-pressed: 0px 0px 24px 24px; }
+@spritesheet chainfo-classic-quest-sheet { src: ../../../Classic/s1/Quest1.jpg; chainfo-classic-quest: 0px 0px 24px 24px; }
+@spritesheet chainfo-classic-quest2-sheet{ src: ../../../Classic/s1/Quest2.jpg; chainfo-classic-quest-pressed: 0px 0px 24px 24px; }
+@spritesheet chainfo-classic-pet-sheet   { src: ../../../Classic/s1/pet1.jpg;   chainfo-classic-pet: 0px 0px 24px 24px; }
+@spritesheet chainfo-classic-pet2-sheet  { src: ../../../Classic/s1/pet2.jpg;   chainfo-classic-pet-pressed: 0px 0px 24px 24px; }
+
+/* Keep Classic Item_back01/02 stone texture slightly darkened so Brass filigree and white text stay crisp. */
+#panel { --points-room: 0px; }
+#panel.has-levelup { --points-room: 23px; }
 .frame-top { decorator: image(docked-bg-top-a); }
-
-/* Name (0.97: a 120-wide box at x 35, y 12), class / server under it (x 22, y 22, 150 wide). */
-#name, #classname, #servername {
+.frame-top, .frame-left { image-color: #9e9286; }
+.classic-frame-overlay {
 	position: absolute;
 	left: 0;
-	width: calc(190px * var(--root-scale));
+	top: 0;
+	width: 190px;
+	height: 433px;
+	decorator: image(classic-frame);
+	pointer-events: none;
+}
+.classic-header-plate {
+	position: absolute;
+	left: 22px;
+	top: 6px;
+	width: 146px;
+	height: 21px;
+	decorator: image(classic-header);
+	pointer-events: none;
+}
+
+#name, #classname, #servername {
+	position: absolute;
+	left: 24px;
+	width: calc(142px * var(--root-scale));
 	text-align: center;
 	transform-origin: left top;
 	font-weight: bold;
-	pointer-events: none;
-}
-#name { left: 13px; top: 12px; width: calc(164px * var(--root-scale)); }
-#classname, #servername { left: 13px; top: 24px; width: calc(164px * var(--root-scale)); color: #ffffff; }
-#servername { overflow: hidden; text-align: center; }
-#servername .text-fit { display: block; width: 100%; white-space: nowrap; text-align: center; }
-#name.pk-0 { color: rgb(150, 255, 240); }
-#name.pk-1 { color: rgb(100, 120, 255); }
-#name.pk-2 { color: rgb(140, 180, 255); }
-#name.pk-3 { color: rgb(200, 220, 255); }
-#name.pk-4 { color: rgb(255, 150, 60); }
-#name.pk-5 { color: rgb(255, 80, 30); }
-#name.pk-6 { color: rgb(255, 0, 0); }
-
-/* The S6 summary frame is not in 0.97; its fill becomes the level's Level_box at (13, 56). */
-.summary-corner, .summary-edge { display: none; }
-/* The level's box: Level_box drawn 145 wide (Level_box_large), from x 13 to 158. */
-.summary-fill {
-	position: absolute;
-	left: 13px;
-	top: 56px;
-	width: 145px;
-	height: 21px;
-	decorator: image(chainfo-classic-level-box);
-	pointer-events: none;
-}
-
-.level-text, .levelup-point-text, .exp-text, .point-probability-text, .point-text {
-	display: block;
-	position: absolute;
-	transform-origin: left top;
+	font-effect: outline(1px #000000);
 	white-space: nowrap;
 	pointer-events: none;
 }
-/* Level at y 60, light grey, centred in its box as 0.97 does; MuMain's text is longer (it adds the
-   resets), so the box is the wider Level_box_large. */
-.level-text { left: 13px; top: 60px; width: calc(145px * var(--root-scale)); text-align: center; color: #e6e6e6; }
-/* Points to spend: black on a blue box, 80 wide, at 0.97's x 95; raised from 0.97's y 50 to 39,
-   above the wider level box. */
-.levelup-point-text {
-	left: 95px;
-	top: 39px;
-	width: calc(80px * var(--root-scale));
-	text-align: center;
-	color: #ffdc96;
-	background-color: rgba(16, 36, 72, 200);
+#name {
+	left: 28px;
+	top: 9px;
+	width: calc(130px * var(--root-scale));
+	overflow: hidden;
+	font-size: calc(15.0px * var(--root-scale));
+	color: #fbf8f1;
 }
-.levelup-point-text.hidden { display: none; }
-/* Experience white from (24, 78), then MuMain's fruit chance and fruit points blue, 12 apart, on
-   half-black strips (0.97: the experience at 80 and the spare points at 95). */
-.exp-text { left: 16px; top: 78px; color: #ffffff; background-color: rgba(0, 0, 0, 128); }
-.point-probability-text { left: 16px; top: 90px; color: #6496ff; background-color: rgba(0, 0, 0, 128); }
-.point-text { left: 16px; top: 102px; width: calc(158px * var(--root-scale)); overflow: hidden; text-align: left; color: #6496ff; background-color: rgba(0, 0, 0, 128); }
-.point-text .text-fit { display: block; width: 100%; white-space: nowrap; text-align: left; }
+#name .text-fit { display: block; width: 100%; white-space: nowrap; text-align: center; }
+#classname, #servername {
+	left: 16px;
+	width: calc(158px * var(--root-scale));
+	font-size: calc(8.4px * var(--root-scale));
+	color: #a9dcff;
+}
+#classname { top: 27px; }
+#servername { top: 36px; overflow: hidden; }
+#servername .text-fit { display: block; width: 100%; white-space: nowrap; text-align: center; }
 
-/* Stats: Strength 116, Agility 178 (+2px room for 3 derived lines incl. Critical damage rate),
-   Vitality 238, Energy 298; Command (Dark Lord) at 356. */
-.attr-textbox {
+.summary-fill, .summary-corner, .summary-edge { display: none; }
+
+.level-text { display: none; }
+.level-label, .level-value, .resets-label, .resets-value {
+	display: block;
 	position: absolute;
-	left: 13px;
-	width: 106px;
-	height: 21px;
-	decorator: ninepatch(chainfo-classic-box, chainfo-classic-box-inner);
+	top: 46px;
+	transform-origin: left top;
+	font-weight: bold;
+	font-effect: outline(1px #000000);
+	white-space: nowrap;
+	color: #ffffff;
 	pointer-events: none;
 }
-.attr-textbox-str { top: 116px; }
-.attr-textbox-agi { top: 178px; }
-.attr-textbox-vit { top: 238px; }
-.attr-textbox-ene { top: 298px; }
-/* Command, the Dark Lord's fifth stat (shown only while the C++ says so, show_charisma): 0.97 has
-   no Dark Lord; the Season 1 client (005c3a40) draws one more box for class 4, 60 below Energy,
-   at y 356, its text and + button in step with the others. */
-.attr-textbox-cmd { top: 356px; }
-.attr-textbox-cmd.hidden, .stat-btn-cmd.hidden { display: none; }
+.level-label  { left: 16px; top: 47px; font-size: calc(10.0px * var(--root-scale)); }
+.level-value  { left: 57px; top: 45px; font-size: calc(11.6px * var(--root-scale)); }
+.resets-label { left: 90px; top: 47px; width: calc(48px * var(--root-scale)); text-align: right; font-size: calc(10.0px * var(--root-scale)); }
+.resets-value { left: 146px; top: 45px; width: calc(28px * var(--root-scale)); text-align: right; font-size: calc(11.6px * var(--root-scale)); }
+
+.exp-bar-track {
+	position: absolute;
+	left: 16px;
+	top: 59px;
+	width: 158px;
+	height: 7px;
+	decorator: image(classic-exp-track);
+	pointer-events: none;
+}
+.exp-bar-fill {
+	position: absolute;
+	left: 1px;
+	top: 1px;
+	bottom: 1px;
+	width: 0%;
+	max-width: 156px;
+	decorator: image(classic-exp-fill);
+}
+
+.exp-label, .exp-text, .point-probability-text, .point-text {
+	display: block;
+	position: absolute;
+	left: 16px;
+	transform-origin: left top;
+	font-size: calc(9.5px * var(--root-scale));
+	font-weight: bold;
+	font-effect: outline(1px #000000);
+	white-space: nowrap;
+	pointer-events: none;
+}
+.exp-label { left: 16px; top: 66px; color: #ffffff; height: calc(11px * var(--root-scale)); }
+.exp-text  { left: 40px; top: 66px; width: calc(134px * var(--root-scale)); height: calc(11px * var(--root-scale)); overflow: hidden; text-align: right; color: #ffffff; }
+.exp-text .text-fit { display: block; width: 100%; white-space: nowrap; text-align: right; }
+.point-probability-text { top: 76px; width: calc(158px * var(--root-scale)); height: calc(10px * var(--root-scale)); font-size: calc(8.0px * var(--root-scale)); color: #ffffff; }
+.point-text { left: 16px; top: 86px; width: calc(158px * var(--root-scale)); height: calc(11px * var(--root-scale)); font-size: calc(8.2px * var(--root-scale)); overflow: hidden; text-align: left; color: #ffffff; }
+.point-text .text-fit { display: block; width: 100%; white-space: nowrap; text-align: left; }
+
+.levelup-point-plate {
+	position: absolute;
+	left: 16px;
+	top: 98px;
+	width: 158px;
+	height: 18px;
+	decorator: image(classic-points-plate);
+	pointer-events: none;
+}
+.levelup-point-text, .levelup-point-value {
+	display: block;
+	position: absolute;
+	top: 101px;
+	transform-origin: left top;
+	font-weight: bold;
+	font-effect: outline(1px #000000);
+	white-space: nowrap;
+	color: #ffffff;
+	pointer-events: none;
+}
+.levelup-point-text { left: 22px; top: 102px; font-size: calc(9.5px * var(--root-scale)); }
+.levelup-point-value { left: 106px; top: 100px; width: calc(62px * var(--root-scale)); text-align: right; font-size: calc(12.0px * var(--root-scale)); }
+.levelup-point-plate.hidden, .levelup-point-text.hidden, .levelup-point-value.hidden { display: none; }
+
+/* Stat rows: 134px crimson/brass plates with right-aligned white numbers and Classic "+" beside. */
+.attr-textbox {
+	position: absolute;
+	left: 16px;
+	width: 134px;
+	height: 20px;
+	decorator: image(classic-stat-plate);
+	pointer-events: none;
+}
+.attr-textbox-str { top: calc(98px + var(--points-room)); }
+.attr-textbox-agi { top: calc(157px + var(--points-room)); }
+.attr-textbox-vit { top: calc(216px + var(--points-room)); }
+.attr-textbox-ene { top: calc(254px + var(--points-room)); }
+.attr-textbox-cmd { top: calc(308px + var(--points-room)); }
 
 .attr-label, .attr-value {
 	display: block;
 	position: absolute;
 	transform-origin: left top;
-	white-space: nowrap;
 	font-weight: bold;
-	color: #dfbf67;
+	font-effect: outline(1px #000000);
+	white-space: nowrap;
 	pointer-events: none;
 }
-.attr-label { left: 18px; }
-/* The value ends 6 inside the widened 106px box's right end, clear of both the art edge
-   and longer EN/VI stat names (e.g. "Strength" / "Nhanh nhẹn" beside 4-5 digit values). */
-.attr-value { left: 13px; width: calc(100px * var(--root-scale)); text-align: right; }
-.attr-label-str, .attr-value-str { top: 120px; }
-.attr-label-agi, .attr-value-agi { top: 182px; }
-.attr-label-vit, .attr-value-vit { top: 242px; }
-.attr-label-ene, .attr-value-ene { top: 302px; }
-.attr-label-cmd, .attr-value-cmd { top: 360px; }
-.attr-value.attr-boosted, .attr-label.attr-boosted { color: rgb(100, 150, 255); }
-.attr-value.attr-potion,  .attr-label.attr-potion  { color: rgb(255, 120, 0); }
-.levelup-point-text.hidden, .attr-label.hidden, .attr-value.hidden { display: none; }
+.attr-label {
+	left: 20px;
+	width: calc(70px * var(--root-scale));
+	text-align: left;
+	font-size: calc(10.0px * var(--root-scale));
+	color: #ffffff;
+}
+.attr-value {
+	left: 92px;
+	width: calc(54px * var(--root-scale));
+	text-align: right;
+	font-size: calc(11.8px * var(--root-scale));
+	color: #ffffff;
+}
+.attr-label-str { top: calc(102px + var(--points-room)); }
+.attr-value-str { top: calc(101px + var(--points-room)); }
+.attr-label-agi { top: calc(161px + var(--points-room)); }
+.attr-value-agi { top: calc(160px + var(--points-room)); }
+.attr-label-vit { top: calc(220px + var(--points-room)); }
+.attr-value-vit { top: calc(219px + var(--points-room)); }
+.attr-label-ene { top: calc(258px + var(--points-room)); }
+.attr-value-ene { top: calc(257px + var(--points-room)); }
+.attr-label-cmd { top: calc(312px + var(--points-room)); }
+.attr-value-cmd { top: calc(311px + var(--points-room)); }
 
-/* Derived lines under each stat, white on half-black strips: Strength's from y 140, Agility's from
-   200, Vitality's from 260, Energy's from 320. 0.97 set its one or two lines 15 apart; MuMain lists
-   up to three (attack rate, defence rate) in the 36 between a block's first line and the next box,
-   so the rows are 12: three of them end on that box at any panel scale. The rows follow the panel
-   while the text keeps its native size, so a taller row ran the third line onto the box where the
-   panel is smaller than the text (75% at 800x600). */
-.attr-lines { position: absolute; left: 16px; transform-origin: left top; pointer-events: none; }
-.attr-lines span { display: block; white-space: nowrap; color: #ffffff; background-color: rgba(0, 0, 0, 128); }
-.attr-lines span.boosted { color: rgb(100, 150, 255); }
-.attr-lines span.buffed { color: rgb(255, 0, 240); }
-/* A line with a hint (the damage, the critical damage rate) shows it while the pointer is over it. */
-.attr-lines span.hinted { pointer-events: auto; }
-.attr-lines-str { top: 138px; }
-.attr-lines-agi { top: 201px; }
-.attr-lines-vit { top: 261px; }
-.attr-lines-ene { top: 321px; }
-.attr-lines.attr-lines-str span { height: calc(11px * var(--root-scale)); }
-.attr-lines.attr-lines-agi span { height: calc(11px * var(--root-scale)); }
-.attr-lines.attr-lines-vit span { height: calc(11px * var(--root-scale)); }
-.attr-lines.attr-lines-ene span { height: calc(11px * var(--root-scale)); }
+.attr-lines {
+	position: absolute;
+	left: 20px;
+	width: calc(150px * var(--root-scale));
+	transform-origin: left top;
+	font-size: calc(8.0px * var(--root-scale));
+	pointer-events: none;
+}
+.attr-lines .attr-row,
+.attr-lines > span {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: calc(6px * var(--root-scale));
+	width: 100%;
+	height: calc(11px * var(--root-scale));
+	white-space: nowrap;
+	font-weight: bold;
+	color: #ffffff;
+	font-effect: outline(1px #000000);
+}
+.attr-lines .attr-row .attr-row-lab { flex: 1 1 auto; min-width: 0; overflow: hidden; font-weight: bold; color: #ffffff; text-align: left; }
+.attr-lines .attr-row .attr-row-val { flex: 0 0 auto; font-weight: bold; color: #ffffff; text-align: right; }
+.attr-lines .attr-row.boosted .attr-row-lab,
+.attr-lines .attr-row.boosted .attr-row-val { color: #8fd8ff; }
+.attr-lines .attr-row.buffed .attr-row-lab,
+.attr-lines .attr-row.buffed .attr-row-val { color: #f08cff; }
+.attr-lines .attr-row.hinted { pointer-events: auto; }
 
-/* "+" (24x24 at x 125, beside each box), the second image while pressed. */
+.attr-lines-str { top: calc(120px + var(--points-room)); }
+.attr-lines-agi { top: calc(179px + var(--points-room)); }
+.attr-lines-vit { top: calc(238px + var(--points-room)); }
+.attr-lines-ene { top: calc(276px + var(--points-room)); }
+
 .stat-btn {
 	position: absolute;
-	left: 125px;
-	width: 24px;
-	height: 24px;
+	left: 154px;
+	width: 20px;
+	height: 20px;
 	decorator: image(chainfo-classic-plus);
 	cursor: pointer;
 	pointer-events: auto;
 }
+.stat-btn:hover { filter: brightness(1.2); }
 .stat-btn:active { decorator: image(chainfo-classic-plus-pressed); }
-.stat-btn-str { top: 115px; }
-.stat-btn-agi { top: 177px; }
-.stat-btn-vit { top: 237px; }
-.stat-btn-ene { top: 297px; }
-.stat-btn-cmd { top: 355px; }
+.stat-btn.hidden, .attr-textbox-cmd.hidden, .stat-btn-cmd.hidden, .attr-label.hidden, .attr-value.hidden { display: none; }
+.stat-btn-str { top: calc(98px + var(--points-room)); }
+.stat-btn-agi { top: calc(157px + var(--points-room)); }
+.stat-btn-vit { top: calc(216px + var(--points-room)); }
+.stat-btn-ene { top: calc(254px + var(--points-room)); }
+.stat-btn-cmd { top: calc(308px + var(--points-room)); }
 
-/* The classic clients have no Master Level shortcut (Close shares .info-btn and stays). */
+#panel.vitality-two-lines .attr-textbox-ene { top: calc(265px + var(--points-room)); }
+#panel.vitality-two-lines .attr-label-ene { top: calc(269px + var(--points-room)); }
+#panel.vitality-two-lines .attr-value-ene { top: calc(268px + var(--points-room)); }
+#panel.vitality-two-lines .attr-lines-ene { top: calc(287px + var(--points-room)); }
+#panel.vitality-two-lines .stat-btn-ene { top: calc(265px + var(--points-room)); }
+
+/* Bottom buttons using Classic icon sprites centered inside the ornate lower corner filigree. */
 .info-btn-masterlevel { display: none; }
 
-/* The Season 1 client's pet button (00421e40): pet1 (24x24) at (85, 395), beside Close, while the
-   character window is open; pet2 pressed. It opens the pet window. */
-@spritesheet chainfo-classic-pet-sheet { src: ../../../Classic/s1/pet1.jpg; chainfo-classic-pet: 0px 0px 24px 24px; }
-@spritesheet chainfo-classic-pet2-sheet { src: ../../../Classic/s1/pet2.jpg; chainfo-classic-pet-pressed: 0px 0px 24px 24px; }
-.info-btn-pet {
+#btn_exit.info-btn-exit,
+.info-btn {
 	position: absolute;
-	left: 85px;
-	top: 395px;
+	top: 394px;
 	width: 24px;
 	height: 24px;
 	cursor: pointer;
 	pointer-events: auto;
-	decorator: image(chainfo-classic-pet);
 }
-.info-btn-pet:active { decorator: image(chainfo-classic-pet-pressed); }
-
-/* The Season 1 client's quest button (00419f90): Quest1 (24x24) at (55, 395), between Close and the
-   pet button; Quest2 pressed. It opens the quest window. */
-@spritesheet chainfo-classic-quest-sheet { src: ../../../Classic/s1/Quest1.jpg; chainfo-classic-quest: 0px 0px 24px 24px; }
-@spritesheet chainfo-classic-quest2-sheet { src: ../../../Classic/s1/Quest2.jpg; chainfo-classic-quest-pressed: 0px 0px 24px 24px; }
-.info-btn-quest {
-	position: absolute;
-	left: 55px;
-	top: 395px;
-	width: 24px;
-	height: 24px;
-	cursor: pointer;
-	pointer-events: auto;
-	decorator: image(chainfo-classic-quest);
-}
+.info-btn:hover { filter: brightness(1.2); }
+.info-btn.locked { filter: brightness(0.6); }
+#btn_exit.info-btn-exit { left: 42px; decorator: image(chainfo-classic-exit); }
+#btn_exit.info-btn-exit:active { decorator: image(chainfo-classic-exit-pressed); }
+.info-btn-quest       { left: 83px; decorator: image(chainfo-classic-quest); }
 .info-btn-quest:active { decorator: image(chainfo-classic-quest-pressed); }
+.info-btn-pet         { left: 124px; decorator: image(chainfo-classic-pet); }
+.info-btn-pet:active  { decorator: image(chainfo-classic-pet-pressed); }
+
 .btn-exit-label { display: none; }
+
+#name.pk-0 { color: #fbf8f1; }
+#name.pk-1 { color: #b8d8ff; }
+#name.pk-2 { color: #8fd8ff; }
+#name.pk-3 { color: #d8ebff; }
+#name.pk-4 { color: #ffad66; }
+#name.pk-5 { color: #ff704d; }
+#name.pk-6 { color: #ff4444; }
+
+.attr-value.attr-boosted, .attr-label.attr-boosted { color: #8fd8ff; }
+.attr-value.attr-potion,  .attr-label.attr-potion  { color: #ffb86c; }
+
+.kills-text { display: block; position: absolute; left: 16px; top: 374px; width: calc(158px * var(--root-scale)); height: calc(12px * var(--root-scale)); font-size: calc(8.5px * var(--root-scale)); overflow: hidden; text-align: left; color: #ffdf8c; white-space: nowrap; }
+.kills-text.hidden { display: none; }
+.kills-text .text-fit { display: block; width: 100%; white-space: nowrap; text-align: left; }

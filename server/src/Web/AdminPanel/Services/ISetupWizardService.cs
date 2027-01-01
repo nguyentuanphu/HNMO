@@ -39,6 +39,30 @@ public interface ISetupWizardService
     /// <returns>Validation errors, or empty when saved.</returns>
     Task<IReadOnlyList<string>> SaveStep1BrandAsync(SetupWizardBrandDraft draft, bool isVi, CancellationToken cancellationToken = default);
 
+    /// <summary>Loads the initial difficulty, NPC shop, and default season choices for Step 2 (always defaulting to keep-as-is).</summary>
+    /// <returns>Empty strings for keep-as-is so existing host settings are never overwritten unintentionally.</returns>
+    (string DifficultyPresetId, string ShopPresetId, string DefaultSeason) LoadInitialChoices()
+        => (string.Empty, string.Empty, string.Empty);
+
+    /// <summary>
+    /// Applies the selected difficulty and NPC shop presets from <see cref="ConfigHelperPresetService"/>
+    /// and persists the default season to <see cref="HNMO.Persistence.Worlds.WorldRegistryService"/> when non-empty.
+    /// Empty values leave existing host settings untouched.
+    /// </summary>
+    /// <param name="difficultyPresetId">The difficulty/progression preset ID.</param>
+    /// <param name="shopPresetId">The shop/VIP preset ID.</param>
+    /// <param name="defaultSeason">The default season key (<c>s6</c>, <c>s9</c>, <c>classic</c>, or <c>arena</c>).</param>
+    /// <param name="isVi">Whether Vietnamese messages should be returned.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Validation errors, or empty when applied.</returns>
+    Task<IReadOnlyList<string>> ApplyInitialChoicesAsync(
+        string difficultyPresetId,
+        string shopPresetId,
+        string defaultSeason,
+        bool isVi,
+        CancellationToken cancellationToken = default)
+        => Task.FromResult<IReadOnlyList<string>>([]);
+
     /// <summary>Validates and saves Step 3 (Public Address &amp; optional Outbound Email) and updates the checklist.</summary>
     /// <param name="draft">The network and SMTP draft.</param>
     /// <param name="isHostComputer">Whether the caller is on the host computer.</param>

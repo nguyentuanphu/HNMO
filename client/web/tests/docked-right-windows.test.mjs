@@ -565,7 +565,7 @@ test('negative control: ad-hoc boolean dockedRight overwrites drift and miss non
     coordinator.register(id, {
       slotOrder: id === 'character' ? 0 : (id === 'my_quest' || id === 'pet') ? 10 : 1,
       isOpen: () => openState.get(id) ?? false,
-      dockedWidth: () => (id === 'mu_helper' ? 280 : 190),
+      dockedWidth: () => (id === 'mu_helper' ? 360 : 190),
       close: (fromPlayer = false) => {
         if (openState.get(id)) {
           if (id === 'cursed_temple_entry' || id === 'duel_watch') npcCloseCalls.push({ id, fromPlayer });
@@ -929,7 +929,7 @@ test('all 7 non-castle_window right-docked groups shift ItemWindows and BuffStri
       { name: 'devil_square_enter', width: 190, coexistsBag: false, open: () => eventEntry.open('devilSquare'), close: () => eventEntry.close(false) },
       { name: 'doppelganger_enter', width: 190, coexistsBag: true, open: () => doppelgangerEntry.open(), close: () => doppelgangerEntry.close(false) },
       { name: 'empire_guardian_enter', width: 190, coexistsBag: true, open: () => imperialEntry.open(), close: () => imperialEntry.close(false) },
-      { name: 'mu_helper_config', width: 280, coexistsBag: false, open: () => muHelperWindow.open(), close: () => muHelperWindow.close() },
+      { name: 'mu_helper_config', width: 360, coexistsBag: false, open: () => muHelperWindow.open(), close: () => muHelperWindow.close() },
       { name: 'character_info', width: 190, coexistsBag: true, open: () => characterWindow.open(), close: () => characterWindow.close() },
       { name: 'party_info', width: 190, coexistsBag: false, open: () => partyWindow.open(), close: () => partyWindow.close() },
       { name: 'command_window', width: 190, coexistsBag: false, open: () => commandWindow.open(), close: () => commandWindow.close() },
@@ -1013,17 +1013,17 @@ test('all 7 non-castle_window right-docked groups shift ItemWindows and BuffStri
     assert.equal(itemWindows.dockedRight, 0);
     assert.equal(itemWindows.columnsWidth, 0);
 
-    // Simultaneous sequence 3: inventory + mu_helper (including detail pane 280->560) -> Escape/close.
+    // Simultaneous sequence 3: inventory + mu_helper (including detail pane 360->720) -> Escape/close.
     await itemWindows.toggle();
     await muHelperWindow.open();
     assert.equal(itemWindows.bag.isOpen, false, 'mu_helper HideAllGroupA closes inventory');
     assert.equal(itemWindows.dockedRight, 1);
-    assert.equal(itemWindows.dockedRightWidth(), 280);
+    assert.equal(itemWindows.dockedRightWidth(), 360);
     muHelperWindow.configModel.muhelper_button('potion_setting');
-    assert.equal(itemWindows.dockedRightWidth(), 560, 'mu_helper_detail expands dockedRightWidth to 560');
+    assert.equal(itemWindows.dockedRightWidth(), 720, 'mu_helper_detail expands dockedRightWidth to 720');
     env.pressEscape(); // closes detail first
     assert.equal(muHelperWindow.isOpen, true);
-    assert.equal(itemWindows.dockedRightWidth(), 280, 'closing mu_helper_detail shrinks dockedRightWidth back to 280');
+    assert.equal(itemWindows.dockedRightWidth(), 360, 'closing mu_helper_detail shrinks dockedRightWidth back to 360');
     env.pressEscape(); // closes mu_helper_config
     assert.equal(muHelperWindow.isOpen, false);
     assert.equal(itemWindows.dockedRight, 0);

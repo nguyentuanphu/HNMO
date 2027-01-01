@@ -115,7 +115,9 @@ public class OpenWindowsAtDeathTest
         await player.KillInstantlyAsync().ConfigureAwait(false);
         Assert.That(player.TemporaryStorage!.Items, Has.Member(item), "not while a running crafting could still use it");
 
-        await WaitUntilAsync(() => player.IsAlive && player.PlayerState.CurrentState == PlayerState.EnteredWorld).ConfigureAwait(false);
+        await WaitUntilAsync(() => player.IsAlive
+            && player.PlayerState.CurrentState == PlayerState.EnteredWorld
+            && inventoryView.Invocations.Any(inv => inv.Method.Name == nameof(IUpdateInventoryListPlugIn.UpdateInventoryListAsync))).ConfigureAwait(false);
         Assert.Multiple(() =>
         {
             Assert.That(player.Inventory!.Items.Contains(item), Is.EqualTo(!isInventoryFull));
@@ -181,6 +183,8 @@ public class OpenWindowsAtDeathTest
         var item = new Item { Definition = new ItemDefinition { Width = 1, Height = 1, IsActive = true } };
         Assert.That(await player.TemporaryStorage!.AddItemAsync(item).ConfigureAwait(false), Is.True, "test setup");
 
+        var inventoryView = Mock.Get(player.ViewPlugIns.GetPlugIn<IUpdateInventoryListPlugIn>()!);
+        inventoryView.Invocations.Clear();
         if (diesInOwnRequest)
         {
             await player.RunPersistenceExclusiveAsync(() => player.KillInstantlyAsync()).ConfigureAwait(false);
@@ -196,7 +200,9 @@ public class OpenWindowsAtDeathTest
             Assert.That(player.Inventory!.Items.Contains(item), Is.False, "moved while another operation held the lock");
         }).ConfigureAwait(false);
 
-        await WaitUntilAsync(() => player.IsAlive && player.PlayerState.CurrentState == PlayerState.EnteredWorld).ConfigureAwait(false);
+        await WaitUntilAsync(() => player.IsAlive
+            && player.PlayerState.CurrentState == PlayerState.EnteredWorld
+            && inventoryView.Invocations.Any(inv => inv.Method.Name == nameof(IUpdateInventoryListPlugIn.UpdateInventoryListAsync))).ConfigureAwait(false);
         Assert.That(player.Inventory!.Items.Contains(item), Is.True);
     }
 

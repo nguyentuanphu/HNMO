@@ -1,0 +1,88 @@
+@page "/party-voice-settings"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using System.Globalization
+@using HNMO.GameLogic.PlugIns.PartyVoice
+
+<AdminPageTitle>@L("Party voice chat", "Voice chat party")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Party voice chat", "Voice chat party")" />
+
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@L("Party voice chat (WebRTC P2P)", "Voice chat party (WebRTC P2P)")</h1>
+    <InfoTip WhatItChangesEn="Enables or disables peer-to-peer WebRTC party voice chat and sets the STUN server URL."
+             WhatItChangesVi="Bật hoặc tắt voice chat party WebRTC P2P và đặt địa chỉ server STUN."
+             ImpactEn="Off by default; when enabled, party members' devices can see each other's IP address and audio goes directly P2P without server relay."
+             ImpactVi="Tắt mặc định; khi bật, thiết bị của các thành viên trong party có thể thấy địa chỉ IP của nhau và âm thanh đi trực tiếp P2P, không qua server."
+             RequiresRestart="false" />
+</div>
+
+<PageHelp Text="@L("Configure peer-to-peer WebRTC party voice chat (off by default on every season). Audio travels directly between party members' browsers without Hub or server relay.", "Cấu hình voice chat party WebRTC P2P (tắt mặc định trên mọi season). Âm thanh đi trực tiếp giữa trình duyệt các thành viên trong party, không qua Hub hay server.")" />
+
+<p class="text-muted">
+    @L("Off by default on every season. Audio travels directly between party members' browsers (no Hub, no server relay, no recording). Party members' devices can see each other's IP address when enabled. Microphones require HTTPS.", "Tắt mặc định trên mọi season. Âm thanh đi trực tiếp giữa trình duyệt của các thành viên trong cùng party (không qua Hub, không qua server game, không ghi âm). Địa chỉ IP của thành viên trong party có thể nhìn thấy lẫn nhau khi bật. Cần HTTPS trên trình duyệt của người chơi.")
+</p>
+
+@if (!string.IsNullOrEmpty(this._message))
+{
+    <div class="alert alert-success py-2" role="status">@this._message</div>
+}
+
+<div class="card mb-3">
+    <div class="card-body">
+        <div class="form-check form-switch mb-3">
+            <input class="form-check-input" id="party-voice-enabled" type="checkbox" @bind="this._enabled" />
+            <label class="form-check-label fw-semibold" for="party-voice-enabled">
+                @L("Enable party voice chat", "Bật voice chat trong party")
+            </label>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label fw-semibold" for="party-voice-stun">
+                @L("STUN server list (one stun: URL per line)", "Danh sách server STUN (mỗi dòng một URL stun:)")
+            </label>
+            <textarea class="form-control font-monospace" id="party-voice-stun" rows="4"
+                      placeholder="stun:stun.l.google.com:19302"
+                      @bind="this._stunText"></textarea>
+            <div class="form-text">
+                @L("Leave empty for same-network (LAN) only. TURN is not supported in this version (turn:/turns: lines are ignored).", "Để trống nếu chỉ dùng trong cùng mạng LAN. Không hỗ trợ TURN trong phiên bản này (mọi dòng turn:/turns: sẽ bị bỏ qua).")
+            </div>
+        </div>
+
+        <button class="btn btn-primary"
+                id="party-voice-save"
+                type="button"
+                title="@L("Save party voice chat settings", "Lưu cài đặt voice chat party")"
+                @onclick="this.Save">
+            @L("Save settings", "Lưu cài đặt")
+        </button>
+    </div>
+</div>
+
+@code {
+    private bool _enabled;
+    private string _stunText = string.Empty;
+    private string? _message;
+
+    private static string L(string en, string vi) =>
+        string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    protected override void OnInitialized()
+    {
+        var current = PartyVoiceHostSettings.Load();
+        this._enabled = current.Enabled;
+        this._stunText = string.Join(Environment.NewLine, current.GetSanitizedStunUrls());
+    }
+
+    private void Save()
+    {
+        var lines = this._stunText
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToList();
+        var saved = PartyVoiceHostSettings.Save(new PartyVoiceHostSettings
+        {
+            Enabled = this._enabled,
+            StunUrls = lines,
+        });
+        this._stunText = string.Join(Environment.NewLine, saved.GetSanitizedStunUrls());
+        this._message = L("Saved party voice chat settings.", "Đã lưu cài đặt voice chat party.");
+    }
+}

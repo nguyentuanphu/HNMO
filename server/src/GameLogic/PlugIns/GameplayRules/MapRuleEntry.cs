@@ -35,4 +35,8 @@ public sealed class MapRuleEntry
     /// <summary>Gets or sets percentage zen drop bonus on this map.</summary>
     [Range(-90, 2000)]
     public int ZenDropBonusPercent { get; set; }
+
+    /// <summary>Gets or sets per-map monster/respawn speed multiplier (1.0 = normal speed, unchanged; max 3.0).</summary>
+    [Range(0.5, 3.0)]
+    public double SpeedMultiplier { get; set; } = 1.0;
 }

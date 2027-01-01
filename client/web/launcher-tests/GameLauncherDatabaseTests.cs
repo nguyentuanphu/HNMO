@@ -108,4 +108,46 @@ public class GameLauncherDatabaseTests
             own.Stop();
         }
     }
+
+    [Test]
+    public void TryRemoveStalePostmasterPid_RemovesOnlyForeignPid_KeepsDeadOrPostgresPid()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "hnmo-pid-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var pidFile = Path.Combine(dir, "postmaster.pid");
+        try
+        {
+            // 1. Dead PID (no live process): MUST be kept (not removed blindly).
+            File.WriteAllText(pidFile, "99999\n5432\n");
+            Assert.That(GameLauncher.TryRemoveStalePostmasterPid(dir, probeProcess: _ => (false, null)), Is.False);
+            Assert.That(File.Exists(pidFile), Is.True);
+
+            // 2. PID reused by an unrelated process AND no postgres/postmaster part running: safely removed.
+            File.WriteAllText(pidFile, "4321\n5432\n");
+            Assert.That(GameLauncher.TryRemoveStalePostmasterPid(dir, probeProcess: _ => (true, "notepad"), anyPostgresRunning: () => false), Is.True);
+            Assert.That(File.Exists(pidFile), Is.False);
+
+            // 2b. PID reused by an unrelated process BUT a postgres/postmaster part still runs: MUST keep lock file.
+            File.WriteAllText(pidFile, "4321\n5432\n");
+            Assert.That(GameLauncher.TryRemoveStalePostmasterPid(dir, probeProcess: _ => (true, "notepad"), anyPostgresRunning: () => true), Is.False);
+            Assert.That(File.Exists(pidFile), Is.True);
+
+            // 3. Live postgres process holds PID: MUST be kept.
+            File.WriteAllText(pidFile, "1234\n5432\n");
+            Assert.That(GameLauncher.TryRemoveStalePostmasterPid(dir, probeProcess: _ => (true, "postgres"), anyPostgresRunning: () => false), Is.False);
+            Assert.That(File.Exists(pidFile), Is.True);
+
+            // 4. Live postmaster process holds PID: MUST be kept.
+            Assert.That(GameLauncher.TryRemoveStalePostmasterPid(dir, probeProcess: _ => (true, "postmaster"), anyPostgresRunning: () => false), Is.False);
+            Assert.That(File.Exists(pidFile), Is.True);
+
+            // 5. Unknown empty process name: keep in doubt.
+            Assert.That(GameLauncher.TryRemoveStalePostmasterPid(dir, probeProcess: _ => (true, string.Empty), anyPostgresRunning: () => false), Is.False);
+            Assert.That(File.Exists(pidFile), Is.True);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
 }

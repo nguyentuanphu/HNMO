@@ -6,6 +6,7 @@ namespace HNMO.GameLogic;
 
 using System.Collections.Concurrent;
 using System.Threading;
+using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.Views;
@@ -45,6 +46,8 @@ public class GameMap
     private volatile bool _isTornDown;
 
     private int _playerCount;
+
+    private BotMapRegions? _botRegions;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GameMap" /> class.
@@ -86,6 +89,22 @@ public class GameMap
     /// </summary>
     internal int TestSpeed { get; set; } = 1;
 
+    private long _mapSpeedBits = BitConverter.DoubleToInt64Bits(1.0);
+
+    /// <summary>
+    /// Gets or sets the per-map speed multiplier configured by <see cref="PlugIns.GameplayRules.MapRulesPlugIn"/> (1.0 = normal).
+    /// </summary>
+    internal double MapSpeedMultiplier
+    {
+        get => BitConverter.Int64BitsToDouble(Volatile.Read(ref this._mapSpeedBits));
+        set => Volatile.Write(ref this._mapSpeedBits, BitConverter.DoubleToInt64Bits(value));
+    }
+
+    /// <summary>
+    /// Gets or sets the configured Dark Elf (412) respawn delay for this map (<c>null</c> = use monster definition).
+    /// </summary>
+    internal TimeSpan? DarkElf412RespawnDelay { get; set; }
+
     /// <summary>
     /// Gets the map identifier.
     /// </summary>
@@ -126,6 +145,21 @@ public class GameMap
     /// Gets a value indicating whether the map has been torn down, see <see cref="TearDownAsync"/>.
     /// </summary>
     public bool IsTornDown => this._isTornDown;
+
+    /// <summary>Gets or sets the active Map Studio override revision applied to this map instance, if any.</summary>
+    internal long? AppliedMapStudioRevision { get; set; }
+
+    /// <summary>Gets the per-map <see cref="BotMapRegions"/> built from this map's current <see cref="GameMapTerrain.WalkMap"/>.</summary>
+    internal BotMapRegions GetBotRegions()
+        => this._botRegions ??= new BotMapRegions(this.Terrain.WalkMap);
+
+    /// <summary>Invalidates the cached <see cref="BotMapRegions"/> so the next lookup rebuilds from <see cref="GameMapTerrain.WalkMap"/>.</summary>
+    internal void InvalidateBotRegions()
+        => this._botRegions = null;
+
+    /// <summary>Returns a point-in-time snapshot of all locateable objects currently on this map.</summary>
+    internal IReadOnlyList<ILocateable> GetAllObjectsSnapshot()
+        => this._objectsInMap.Values.ToList();
 
     /// <summary>
     /// Gets the object with the specified identifier.

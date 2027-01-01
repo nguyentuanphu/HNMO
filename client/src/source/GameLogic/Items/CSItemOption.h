@@ -12,7 +12,7 @@
 struct tagITEM;
 typedef struct tagITEM ITEM;
 
-constexpr std::uint8_t MAX_SET_OPTION = 64; // Maximum number of possible ancient sets
+constexpr std::uint8_t MAX_SET_OPTION = 255; // Supports both 64-entry S6/Classic and 255-entry S9 ancient set tables; 255 is EMPTY_OPTION.
 // The first mastery option; the mastery options increase the damage of one element's skills.
 constexpr std::uint8_t MASTERY_OPTION = 29;
 

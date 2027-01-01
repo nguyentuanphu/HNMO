@@ -138,6 +138,11 @@
 
 #igs_banner { position: absolute; left: 482px; top: 133px; width: 153px; height: 63px; pointer-events: none; }
 #igs_banner.linked { pointer-events: auto; }
+#igs_host_brand { position: absolute; left: 482px; top: 109px; width: 153px; height: 24px; display: flex; align-items: center; gap: 4px; pointer-events: none; overflow: hidden; }
+#igs_host_brand_logo { width: 18px; height: 18px; flex: 0 0 18px; }
+#igs_host_brand_text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+#igs_host_brand_name { color: #f4d68c; font-size: 9px; line-height: 11px; white-space: nowrap; overflow: hidden; }
+#igs_host_brand_tagline { color: #d8d8d8; font-size: 8px; line-height: 10px; white-space: nowrap; overflow: hidden; }
 
 /* The storage and gift tabs: 49 x 20 from (486, 208), overlapping by 2; only the selected one has
    art (Ingame_Tab01 for the storage, Ingame_Tab02 for the gift box). */

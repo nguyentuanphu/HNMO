@@ -6,18 +6,18 @@
 	<link type="text/rcss" href="npc_shop.rcss"/>
 </head>
 <body data-model="npc_shop">
-	<!-- CNPCShop (NPCShop.h): the frame, the item grid, the items C++ draws live into #item_view,
-	     the stack counts, title, tax-rate line, repair buttons and repair-money strip. No exit button
-	     here -- the frame's corner "X" closes it. -->
+	<!-- Season 6.3 Steel & Blue NPC Shop (shared 2x textures in themes/legacy/art/). -->
 	<div id="panel" data-style---text-px="text_px + 'px'">
 		<div id="frame_corner_close" data-event-click="window_close"></div>
-		<!-- The frame. -->
 		<div class="bg-fill"></div>
 		<div class="bg-top"></div>
 		<div class="bg-left"></div>
 		<div class="bg-right"></div>
 		<div class="bg-bottom"></div>
-		<!-- The item_grid grid: its cells, then its frame (UI/Inventory/ItemGridModel.h). -->
+		<div class="s6-frame-overlay"></div>
+		<div class="s6-header-plate"></div>
+		<div class="s6-divider"></div>
+
 		<div id="item_grid" class="native-anchor item-grid">
 			<div class="item-grid-cells">
 				<div data-for="c : grid_cells" data-attr-class="'item-cell ' + c.tint + ' ' + c.drop">
@@ -29,14 +29,12 @@
 				<div class="igf igf-tl"></div><div class="igf igf-tr"></div><div class="igf igf-bl"></div><div class="igf igf-br"></div>
 			</div>
 		</div>
-		<!-- The items, live 3D drawn by C++ over the cells, then the stack counts. -->
 		<img id="item_view" class="item-view"/>
 		<div id="item_grid_counts" class="item-grid-counts">
-			<div class="item-count" data-for="c : grid_cells"><span class="item-count-text counter-scaled" data-if="c.count != ''"
-			     data-style-font-size="text_px + 'px'">{{c.count}}</span></div>
+			<div class="item-count" data-for="c : grid_cells"><span class="item-count-text counter-scaled" data-if="c.count != ''">{{c.count}}</span></div>
 		</div>
-		<span class="sharp-text" id="title" data-style-font-size="text_px + 'px'"><span class="native-fit">{{title}}</span></span>
-		<span class="sharp-text" id="tax_rate" data-style-font-size="text_px + 'px'"><span class="text-fit">{{tax_rate_text}}</span></span>
+		<span class="sharp-text" id="title"><span class="native-fit">{{title}}</span></span>
+		<span class="sharp-text" id="tax_rate"><span class="text-fit">{{tax_rate_text}}</span></span>
 
 		<div id="btn_repair" class="shop-btn shop-btn-repair" data-class-hidden="!repair_visible"
 		     data-event-click="npc_shop_repair_click" data-attr-data-hint="repair_tooltip"></div>
@@ -45,8 +43,9 @@
 		     data-event-click="npc_shop_repair_all_click" data-attr-data-hint="repair_all_tooltip"></div>
 
 		<div id="repair_money_bg" class="repair-money" data-class-hidden="!repair_visible"></div>
-		<span id="repair_all_label" class="sharp-text repair-money-label" data-class-hidden="!repair_visible" data-style-font-size="text_px + 'px'">{{repair_all_label}}</span>
-		<span id="repair_gold_text" class="sharp-text repair-money-value gold-amount" data-class-hidden="!repair_visible" data-style-font-size="text_px + 'px'"
+		<div class="repair-coin" data-class-hidden="!repair_visible"></div>
+		<span id="repair_all_label" class="sharp-text repair-money-label" data-class-hidden="!repair_visible"><span class="text-fit">{{repair_all_label}}</span></span>
+		<span id="repair_gold_text" class="sharp-text repair-money-value gold-amount" data-class-hidden="!repair_visible"
 		      data-class-gold-base="repair_gold_tier == 'base'"
 		      data-class-gold-hundred-thousand="repair_gold_tier == 'hundred-thousand'"
 		      data-class-gold-million="repair_gold_tier == 'million'"

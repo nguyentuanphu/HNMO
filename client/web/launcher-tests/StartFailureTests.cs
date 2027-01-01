@@ -98,6 +98,63 @@ public class StartFailureTests
         Assert.That(StartFailure.Explain(new IOException("write: No space left on device"), "X")?.Vi, Does.Contain("đã đầy"));
         Assert.That(StartFailure.Explain(new InvalidOperationException("could not create semaphores: No space left on device"), "X"), Is.Null);
         Assert.That(StartFailure.Explain(new InvalidOperationException("Something else."), "X"), Is.Null);
+
+        var admin = StartFailure.Explain(new InvalidOperationException("Execution of PostgreSQL by a user with administrative permissions is not permitted."), "X");
+        Assert.That(admin?.En, Does.Contain("Administrator or SYSTEM").And.Not.Contain("16"));
+        Assert.That(admin?.Vi, Does.Contain("Administrator hoặc SYSTEM").And.Not.Contain("16"));
+
+        var stalePid = StartFailure.Explain(new InvalidOperationException("FATAL: lock file \"postmaster.pid\" already exists"), "X");
+        Assert.That(stalePid?.En, Does.Contain("postmaster.pid").And.Contain("Restart the computer").And.Not.Contain("16").And.Not.Contain("remove"));
+        Assert.That(stalePid?.Vi, Does.Contain("postmaster.pid").And.Contain("khởi động lại máy tính").And.Not.Contain("16").And.Not.Contain("xóa"));
+
+        var portRefused = StartFailure.Explain(new InvalidOperationException("Failed to connect to 127.0.0.1:55432 (SocketException (10061))"), "X");
+        Assert.That(portRefused?.En, Does.Contain("55432").And.Not.Contain("16"));
+        Assert.That(portRefused?.Vi, Does.Contain("55432").And.Not.Contain("16"));
+
+        // Harmless log mentioning the database port must NOT be treated as a port-bind failure.
+        Assert.That(
+            StartFailure.Explain(new InvalidOperationException("Listening on 127.0.0.1:55432"), "X"),
+            Is.Null);
+
+        // Configured DatabasePort is used instead of hardcoded 55432.
+        var customPortRefused = StartFailure.Explain(new InvalidOperationException("Failed to connect to 127.0.0.1:55499 (SocketException (10061))"), "X", 55499);
+        Assert.That(customPortRefused?.En, Does.Contain("55499").And.Not.Contain("55432"));
+        Assert.That(customPortRefused?.Vi, Does.Contain("55499").And.Not.Contain("55432"));
+
+        // Taken web port must NOT be misattributed to PostgreSQL.
+        Assert.That(
+            StartFailure.Explain(new InvalidOperationException("Only one usage of each socket address (protocol/network address/port) is normally permitted. (127.0.0.1:8080)"), "X"),
+            Is.Null);
+    }
+
+    /// <summary>
+    /// The web port is taken by another program: HNMO ends with code 1 before it has a log of its own. The window still names
+    /// the port, the program and both ways out, in the host's language, and there is a log to open.
+    /// </summary>
+    [Test]
+    public void ATakenWebPortReachesTheWindowAndTheLog()
+    {
+        var started = DateTimeOffset.UtcNow;
+        var save = Path.Combine(this._root, "save");
+        var (en, vi) = StartFailure.ExplainTakenWebPort(8080, "nginx (PID 1234)");
+        StartFailure.Report(save, StartFailure.FallbackPath(this._root), en, vi, null, started);
+
+        var reason = TrayState.ReadStartError(this._root, started, English);
+        Assert.That(reason, Does.Contain("8080").And.Contain("nginx (PID 1234)").And.Contain("WebUrls").And.Contain("hnmo-settings.json"));
+        Assert.That(TrayState.ReadStartError(this._root, started, Vietnamese), Does.Contain("cổng 8080: nginx (PID 1234)").And.Contain("WebPort"));
+        var (text, log) = TrayState.StoppedMessage(1, reason, English);
+        Assert.That(text, Does.StartWith(reason!).And.Not.Contain("code 1"));
+        Assert.That(File.ReadAllText(Path.Combine(save, "logs", log)), Does.Contain(en).And.Contain(vi));
+        Assert.That(StartFailure.ExplainTakenWebPort(8080, null).En, Does.StartWith("Another program uses port 8080. "));
+    }
+
+    /// <summary>Without a log the window doesn't offer to open one, and says what may have ended HNMO.</summary>
+    [Test]
+    public void WithoutALogTheWindowSaysWhatToDo()
+    {
+        Assert.That(TrayState.StoppedWithoutLogMessage(1, null, English), Does.Contain("code 1").And.Contain("antivirus").And.Not.Contain("Open the log"));
+        Assert.That(TrayState.StoppedWithoutLogMessage(1, null, Vietnamese), Does.Contain("mã 1").And.Contain("diệt virus").And.Not.Contain("Mở nhật ký"));
+        Assert.That(TrayState.StoppedWithoutLogMessage(1, "The reason.", English), Is.EqualTo("The reason."));
     }
 
     /// <summary>Both programs use the same file.</summary>

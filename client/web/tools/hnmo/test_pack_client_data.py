@@ -116,6 +116,26 @@ class PackClientDataTests(unittest.TestCase):
             self.assertIn((0, "data/ingameshopbanner/583.2011.001/ibsbanner.txt"), entries)
             self.assertIn((1, "data/ingameshopscript/512.2014.124/ibscategory.txt"), entries)
 
+    def test_require_s9_interface_fails_when_mainframe_ozg_is_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "Data" / "Item").mkdir(parents=True)
+            (root / "Data" / "Item" / "sword.bmd").write_bytes(b"s6-sword")
+            (root / "Data_S9" / "Interface" / "GFx").mkdir(parents=True)
+
+            pak = root / "Data" / "hnmo.pak"
+            manifest = root / "Data" / "hnmo.pak.manifest.json"
+            with self.assertRaises(ValueError):
+                mod.pack(root, pak, manifest, require_s9_interface=True)
+
+            mod.pack(root, pak, manifest, require_s9_interface=False)
+            with self.assertRaises(ValueError):
+                mod.verify_pak(pak, manifest, require_s9_interface=True)
+
+            (root / "Data_S9" / "Interface" / "GFx" / "MainFrame.ozg").write_bytes(b"ozg-bytes")
+            mod.pack(root, pak, manifest, require_s9_interface=True)
+            mod.verify_pak(pak, manifest, require_s9_interface=True)
+
 
 if __name__ == "__main__":
     unittest.main()

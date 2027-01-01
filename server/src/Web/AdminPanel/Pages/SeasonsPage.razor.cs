@@ -61,6 +61,7 @@ public partial class SeasonsPage : IDisposable
     private bool _arenaAutoDisabledNotice;
     private CancellationTokenSource? _pollCts;
     private HostHubLinkStatus _hubLinkStatus = new(false, null, null, [], null, "Not linked");
+    private bool _severalSeasonsAllowed;
 
     [Inject]
     private IServiceProvider ServiceProvider { get; set; } = default!;
@@ -94,6 +95,10 @@ public partial class SeasonsPage : IDisposable
             ?? (this.SettingsService.IsHubAccountLinked()
                 ? new HostHubLinkStatus(true, null, null, [], null, "Linked")
                 : new HostHubLinkStatus(false, null, null, [], null, "Not linked"));
+        var saveDir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(this.SettingsService.SettingsFilePath));
+        this._severalSeasonsAllowed = !string.IsNullOrWhiteSpace(saveDir)
+            ? HNMO.Integrity.SavedHostRules.IsSeveralSeasonsAllowed(saveDir, this._hubLinkStatus.IsLinked)
+            : this._hubLinkStatus.IsLinked;
         this._settings = this.SettingsService.Load();
         if (this._settings is null)
         {
@@ -172,49 +177,39 @@ public partial class SeasonsPage : IDisposable
     private static HostSettings CloneSeasonSettingsSnapshot(HostSettings source) =>
         source.CloneAdmissionSnapshot();
 
-    private bool IsSeasonSwitchDisabledByHubLimit(string season)
-    {
-        if (this._settings is null || this._hubLinkStatus.IsLinked)
-        {
-            return false;
-        }
-
-        if (this._settings.GrandfatheredMultiSeason
-            && this._settings.VerifiedGrandfatheredSeasons is { Count: > 1 } verified)
-        {
-            return !verified.Contains(season) && !HnmoSeasonInstance.IsEnabled(this._settings, season);
-        }
-
-        if (season == HnmoSeasonInstance.Arena)
-        {
-            return !this._settings.ArenaEnabled;
-        }
-
-        return !HnmoSeasonInstance.IsEnabled(this._settings, season)
-            && HnmoSeasonInstance.EnabledPlayableSeasons(this._settings).Count >= SeasonAdmissionRules.UnlinkedMaxSeasons;
-    }
+    private bool IsSeasonSwitchDisabledByHubLimit(string season) =>
+        SeasonAdmissionRules.IsSeasonSwitchDisabled(
+            this._settings,
+            season,
+            this._hubLinkStatus.IsLinked,
+            this._severalSeasonsAllowed);
 
     private string SeasonSwitchTitle(string season) =>
         !this.IsSeasonSwitchDisabledByHubLimit(season)
             ? Resources.SeasonsEnableLabel
-            : season == HnmoSeasonInstance.Arena
-                ? Resources.SeasonsHubLimitArenaHint
-                : Resources.SeasonsHubLimitToggleHint;
+            : this._hubLinkStatus.IsLinked && !this._severalSeasonsAllowed
+                ? L(SeasonAdmissionRules.SeveralSeasonsDisabledMessageEn, SeasonAdmissionRules.SeveralSeasonsDisabledMessageVi)
+                : season == HnmoSeasonInstance.Arena
+                    ? Resources.SeasonsHubLimitArenaHint
+                    : Resources.SeasonsHubLimitToggleHint;
 
     private static string FormatDownReason(string downReason) =>
         string.Equals(downReason, SeasonAdmissionRules.HubLinkRequiredDownReason, StringComparison.OrdinalIgnoreCase)
             ? Resources.SeasonsHubLimitToggleHint
-            : string.Equals(downReason, SeasonAdmissionRules.GrandfatherProbeFailedDownReason, StringComparison.OrdinalIgnoreCase)
-                ? Resources.SeasonsGrandfatherProbeFailedHint
-                : string.Equals(downReason, "arena-requires-running-realms", StringComparison.OrdinalIgnoreCase)
-                    ? L(
-                        "Arena cannot start until one other season is running: Season 6.3, Season 9 or Classic.",
-                        "Đấu trường (Arena) chưa thể khởi động cho đến khi có một season khác đang chạy: Season 6.3, Season 9 hoặc Classic.")
-                    : string.Equals(downReason, "missing-data", StringComparison.OrdinalIgnoreCase)
+            : string.Equals(downReason, SeasonAdmissionRules.SeveralSeasonsDisabledDownReason, StringComparison.OrdinalIgnoreCase)
+              || string.Equals(downReason, SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey, StringComparison.OrdinalIgnoreCase)
+                ? L(SeasonAdmissionRules.SeveralSeasonsDisabledMessageEn, SeasonAdmissionRules.SeveralSeasonsDisabledMessageVi)
+                : string.Equals(downReason, SeasonAdmissionRules.GrandfatherProbeFailedDownReason, StringComparison.OrdinalIgnoreCase)
+                    ? Resources.SeasonsGrandfatherProbeFailedHint
+                    : string.Equals(downReason, "arena-requires-running-realms", StringComparison.OrdinalIgnoreCase)
                         ? L(
-                            "The Season 9 data pack (Data/packs/s9) is missing from this build.",
-                            "Thiếu gói dữ liệu Season 9 (Data/packs/s9) trong bản cài đặt này.")
-                        : downReason;
+                            "Arena cannot start until one other season is running: Season 6.3, Season 9 or Classic.",
+                            "Đấu trường (Arena) chưa thể khởi động cho đến khi có một season khác đang chạy: Season 6.3, Season 9 hoặc Classic.")
+                        : string.Equals(downReason, "missing-data", StringComparison.OrdinalIgnoreCase)
+                            ? L(
+                                "The Season 9 data pack (Data/packs/s9) is missing from this build.",
+                                "Thiếu gói dữ liệu Season 9 (Data/packs/s9) trong bản cài đặt này.")
+                            : downReason;
 
     private Task OnSeasonSixToggled(bool value)
     {
@@ -351,7 +346,10 @@ public partial class SeasonsPage : IDisposable
         this._errors.Clear();
         this._statusMessage = null;
         var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        foreach (var issue in HostSettingsValidator.ValidateRealmCombination(this._settings, isHubLinked: this._hubLinkStatus.IsLinked))
+        foreach (var issue in HostSettingsValidator.ValidateRealmCombination(
+            this._settings,
+            isHubLinked: this._hubLinkStatus.IsLinked,
+            severalSeasonsAllowed: this._severalSeasonsAllowed))
         {
             this._errors.Add(isVi ? issue.MessageVi : issue.MessageEn);
         }
@@ -847,6 +845,10 @@ public partial class SeasonsPage : IDisposable
                     this._hubLinkStatus.AuthMethods,
                     this._hubLinkStatus.LinkedAtUtc,
                     linked ? "Linked" : "Not linked");
+                var saveDir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(this.SettingsService.SettingsFilePath));
+                this._severalSeasonsAllowed = !string.IsNullOrWhiteSpace(saveDir)
+                    ? HNMO.Integrity.SavedHostRules.IsSeveralSeasonsAllowed(saveDir, linked)
+                    : linked;
             }
 
             this._worldDataMove = WorldDataMoveStatus.Read(doc.RootElement);

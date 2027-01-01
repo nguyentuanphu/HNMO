@@ -133,7 +133,7 @@ public sealed class WebsiteTopUpMilestonesController(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Top-up milestones: the coins {Reference} of {Login} weren't written; they wait.", grant.Reference, grant.LoginName);
+            logger.LogWarning(ex, "Top-up milestones: the coins {Reference} weren't written; they wait.", grant.Reference);
             MissionCoinGranter.Owe(grant, TopUpMilestoneEngine.GrantedBy, logger);
             return;
         }

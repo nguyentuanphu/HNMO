@@ -69,6 +69,21 @@ public class UltimateAutoPlayConfiguration
     /// <summary>Gets or sets who gets the Auto-Pick Best Skills button.</summary>
     public UltimateFeatureMode AutoPickSkills { get; set; } = UltimateFeatureMode.Free;
 
+    /// <summary>Gets or sets access for automatic stat point allocation (default OFF).</summary>
+    public UltimateFeatureMode AutoStat { get; set; } = UltimateFeatureMode.Off;
+
+    /// <summary>Gets or sets access for automatic level-bracket map progression (default OFF).</summary>
+    public UltimateFeatureMode AutoMapProgression { get; set; } = UltimateFeatureMode.Off;
+
+    /// <summary>Gets or sets access for automatic Blood Castle / Devil Square / Chaos Castle entry (default OFF).</summary>
+    public UltimateFeatureMode AutoJoinEvents { get; set; } = UltimateFeatureMode.Off;
+
+    /// <summary>Gets or sets access for Anti-PK retreat when attacked by another player (default OFF).</summary>
+    public UltimateFeatureMode AntiPkRetreat { get; set; } = UltimateFeatureMode.Off;
+
+    /// <summary>Gets or sets access for offline AFK summary tracking (default OFF).</summary>
+    public UltimateFeatureMode OfflineSummary { get; set; } = UltimateFeatureMode.Off;
+
     /// <summary>Gets or sets default Ultimate preset (<c>custom</c>, <c>balanced</c>, <c>afkFarm</c>, <c>bossHunt</c>) for new characters.</summary>
     public string DefaultPreset { get; set; } = "custom";
 

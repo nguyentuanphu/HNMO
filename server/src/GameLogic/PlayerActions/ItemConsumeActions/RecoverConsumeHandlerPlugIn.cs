@@ -44,6 +44,10 @@ public abstract class RecoverConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn, IS
     /// <inheritdoc />
     public abstract object CreateDefaultConfig();
 
+    internal bool CanConsume(Player player, Item item) => this.CheckPreconditions(player, item);
+
+    internal ValueTask ConsumeSourceOnlyAsync(Player player, Item item) => this.ConsumeSourceItemAsync(player, item);
+
     /// <summary>
     /// Recovers the attributes of the specified player.
     /// </summary>

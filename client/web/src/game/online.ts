@@ -153,6 +153,8 @@ export class OnlineWorld {
   goal?: Cell | null;
   /** Between a map change and the client's ready packet: walks wait (see mapChanged). */
   changingMap = false;
+  /** Guards overlapping mapChanged() calls so an older warp never clears changingMap or sends a stale ready packet. */
+  private mapChangeToken = 0;
   /** How many more times in a row a walk goes on after the server put the hero back a little (see moved). */
   resumesLeft = 0;
   /** The last part of the walk was answered by a correction (see moved); a part walked to its end refills resumesLeft. */
@@ -515,10 +517,11 @@ export class OnlineWorld {
   // A warp: to another map (the client loads it), or a teleport on the same map.
   // Mirrors ReceiveTeleport (WSclient.cpp), which ends with ClientReadyAfterMapChange.
   async mapChanged(packet: MapChangedPacket): Promise<void> {
+    const token = ++this.mapChangeToken;
     this.teleports++;
     this.goal = null;
     this.followId = null;
-    this.clearCharacters();
+    if (packet.IsMapChange) this.clearCharacters();
     // Until the client is ready on the new map the server has the player on no map and drops every walk (then puts
     // the hero back, which ended a walk asked for meanwhile): a walk asked for now waits and starts from the new cell.
     this.changingMap = true;
@@ -526,9 +529,9 @@ export class OnlineWorld {
       if (packet.IsMapChange) await this.onMapChanged?.(packet.MapNumber, packet.PositionX, packet.PositionY);
       else this.hero.placeAt(packet.PositionX, packet.PositionY);
     } finally {
-      this.changingMap = false;
+      if (token === this.mapChangeToken) this.changingMap = false;
     }
-    this.connection.send('ClientToServer', 'ClientReadyAfterMapChange');
+    if (token === this.mapChangeToken) this.connection.send('ClientToServer', 'ClientReadyAfterMapChange');
   }
 
   clearCharacters(): void {

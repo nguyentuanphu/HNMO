@@ -30,7 +30,8 @@ public class HarmonyJewelConsumeHandlerPlugIn : ItemUpgradeConsumeHandlerPlugIn
     /// <inheritdoc />
     protected override bool ItemCanHaveOption(Item item)
     {
-        if (item.IsAncient())
+        if (item.IsAncient()
+            && !SeasonRules.S6S9QuirksEvaluator.IsCurrentToggleActive(static c => c.AllowHarmonyOnAncient))
         {
             // Until S16E2 ancient and socket items couldn't have harmony options: (the original game guide)
             return false;
