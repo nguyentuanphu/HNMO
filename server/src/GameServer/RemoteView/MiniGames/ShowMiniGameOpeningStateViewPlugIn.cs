@@ -35,12 +35,10 @@ public class ShowMiniGameOpeningStateViewPlugIn : IShowMiniGameOpeningStatePlugI
         var minutesUntilNextStart = 0xFFFF;
         if (timeUntilOpening.HasValue)
         {
-            minutesUntilNextStart = (int)double.Round(timeUntilOpening.Value.TotalMinutes);
-            if (timeUntilOpening.Value.Seconds > 0)
-            {
-                // Rounding up...
-                minutesUntilNextStart++;
-            }
+            var rawMinutes = timeUntilOpening.Value.TotalMinutes <= 0
+                ? 0
+                : (int)Math.Ceiling(timeUntilOpening.Value.TotalMinutes);
+            minutesUntilNextStart = Math.Min(rawMinutes, 0xFFFE);
         }
 
         if (miniGameType == MiniGameType.ChaosCastle)

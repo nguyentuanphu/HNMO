@@ -264,6 +264,12 @@ else
                             {
                                 var definition = this._itemByKey.GetValueOrDefault((item.Group, item.Number));
                                 <div class="kit-item" @key="item">
+                                    @if (definition is null or { IsActive: false })
+                                    {
+                                        <div class="alert alert-warning py-1 px-2 small mb-2 kit-item-inactive-warning" role="status">
+                                            @L("This item is not active in this season, so it is skipped when handed out.", "Vật phẩm này không hoạt động trong season này nên sẽ được bỏ qua khi trao.")
+                                        </div>
+                                    }
                                     <LookupNumberField Kind="GamePictureKind.Item" PictureSize="72" Group="item.Group" Number="item.Number" Filter="choice => this.CanWear(choice, number)" Chosen="choice => (item.Group, item.Number) = ((short)choice.Group, (short)choice.Number)" />
                                     <div class="event-fields">
                                         <AmountField TValue="int" Label="@L("How many", "Số lượng")" Min="1" Max="50" @bind-Value="item.Count" />
@@ -344,6 +350,12 @@ else
                 </EventCard>
                 <EventCard Id="kit-buff-card" Title="@Resources.OnboardingKitBuff" About="@L("The effect of this item for a while. It ends when the character logs out.", "Hiệu ứng của vật phẩm này trong một thời gian. Hết khi nhân vật thoát game.")" @bind-IsOn="kit.ExperienceBuff.Enabled">
                     <ChildContent>
+                        @if (this._itemByKey.GetValueOrDefault((kit.ExperienceBuff.ItemGroup, kit.ExperienceBuff.ItemNumber)) is null or { IsActive: false })
+                        {
+                            <div class="alert alert-warning py-1 px-2 small mb-2 kit-buff-inactive-warning" role="status">
+                                @L("This buff item is not active in this season, so it is skipped when handed out.", "Vật phẩm hiệu ứng này không hoạt động trong season này nên sẽ được bỏ qua khi trao.")
+                            </div>
+                        }
                         <div class="event-fields">
                             <div class="event-fields__all"><LookupNumberField Kind="GamePictureKind.Item" Label="@L("Effect of", "Hiệu ứng của")" PictureSize="64" Group="kit.ExperienceBuff.ItemGroup" Number="kit.ExperienceBuff.ItemNumber" Chosen="choice => (kit.ExperienceBuff.ItemGroup, kit.ExperienceBuff.ItemNumber) = ((short)choice.Group, (short)choice.Number)" /></div>
                             <AmountField Id="kit-buff-minutes" TValue="int" Label="@L("For", "Trong")" Unit="@L("minutes", "phút")" Min="1" Max="10080" @bind-Value="kit.ExperienceBuff.Minutes" />

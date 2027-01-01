@@ -482,8 +482,9 @@ public static class HnmoSeasonInstance
     /// </summary>
     /// <remarks>Season 9 without its data pack can't run, so it doesn't count and never keeps another season off.</remarks>
     /// <param name="settings">Host settings.</param>
+    /// <param name="allowGrandfathered">Whether verified grandfathered multi-season hosts keep all their old seasons.</param>
     /// <returns>The canonical season keys, never empty while a season is on which can run.</returns>
-    public static IReadOnlyList<string> SeasonsWithoutHubLink(HostSettings settings)
+    public static IReadOnlyList<string> SeasonsWithoutHubLink(HostSettings settings, bool allowGrandfathered = true)
     {
         ArgumentNullException.ThrowIfNull(settings);
         if (settings is { IsSeasonNineDataMissing: true, SeasonNineEnabled: true })
@@ -498,10 +499,13 @@ public static class HnmoSeasonInstance
             return enabled;
         }
 
-        var old = enabled.Where(s => HostSettingsStore.IsGrandfatheredAllowedFor(settings, s)).ToList();
-        if (old.Exists(s => s != Arena))
+        if (allowGrandfathered)
         {
-            return old;
+            var old = enabled.Where(s => HostSettingsStore.IsGrandfatheredAllowedFor(settings, s)).ToList();
+            if (old.Exists(s => s != Arena))
+            {
+                return old;
+            }
         }
 
         return settings.OnlyOldSeason is { } only && enabled.Contains(only) ? [only] : [GetPrimaryPlayableSeason(settings)];
@@ -513,9 +517,10 @@ public static class HnmoSeasonInstance
     /// </summary>
     /// <param name="settings">Host settings.</param>
     /// <param name="season">Season key (null defaults to <see cref="Current"/>).</param>
-    /// <param name="isHubLinked">Whether the host folder holds a verified HNMO Hub account link.</param>
+    /// <param name="isHubLinked">Whether the host folder holds a verified HNMO Hub account link (or effective multi-season permission).</param>
+    /// <param name="allowGrandfathered">Whether verified grandfathered multi-season hosts keep all their old seasons when multi-season is not allowed.</param>
     /// <returns><c>true</c> if game servers should start and accept logins.</returns>
-    public static bool IsPlayableSeason(HostSettings? settings, string? season = null, bool isHubLinked = false)
+    public static bool IsPlayableSeason(HostSettings? settings, string? season = null, bool isHubLinked = false, bool allowGrandfathered = true)
     {
         var canonical = string.IsNullOrWhiteSpace(season) ? Current : Parse(season);
         if (settings is null)
@@ -538,7 +543,7 @@ public static class HnmoSeasonInstance
             return false;
         }
 
-        return isHubLinked || SeasonsWithoutHubLink(settings).Contains(canonical);
+        return isHubLinked || SeasonsWithoutHubLink(settings, allowGrandfathered).Contains(canonical);
     }
 
     /// <summary>

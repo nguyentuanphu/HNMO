@@ -151,6 +151,24 @@ public sealed class EconomyDashboardPageTests
         cut.WaitForAssertion(() => Assert.That(cut.Find("h1").TextContent, Is.EqualTo("Bảng điều khiển Kinh tế")), LoadTimeout);
     }
 
+    /// <summary>Verifies Enabled=false turns off collecting and hides dashboard snapshots until re-enabled.</summary>
+    [Test]
+    public void DisablingEnabledTurnsOffPageAndCollecting()
+    {
+        var cut = this._context.Render<EconomyDashboard>();
+        cut.WaitForAssertion(() => Assert.That(cut.Find("#ed-trend-svg"), Is.Not.Null), LoadTimeout);
+
+        cut.Find("#ed-enabled").Change(false);
+        cut.Find("#ed-save").Click();
+        cut.WaitForAssertion(() =>
+        {
+            Assert.That(this.Saved()?.Enabled, Is.False);
+            Assert.That(cut.Find("#ed-disabled-banner"), Is.Not.Null);
+            Assert.That(cut.FindAll("#ed-trend-svg"), Is.Empty);
+            Assert.That(cut.Find("#ed-capture").HasAttribute("disabled"), Is.True);
+        }, LoadTimeout);
+    }
+
     private EconomyConfiguration? Saved() =>
         this._plugin.CustomConfiguration is { } json ? JsonSerializer.Deserialize<EconomyConfiguration>(json) : null;
 }

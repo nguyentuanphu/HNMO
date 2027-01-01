@@ -264,6 +264,27 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
         await this.DisposeAndDeleteAsync(true).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Atomically claims this ground item for rollback to the dropper's bag if neither a player
+    /// nor expiry has claimed it yet, and disposes it without deleting from persistence.
+    /// </summary>
+    /// <returns><c>true</c> if claimed for rollback; <c>false</c> if already picked up or expired.</returns>
+    internal async ValueTask<bool> TryClaimForRollbackAsync()
+    {
+        using (await this._pickupLock.LockAsync().ConfigureAwait(false))
+        {
+            if (!this._availableToPick)
+            {
+                return false;
+            }
+
+            this._availableToPick = false;
+        }
+
+        await this.DisposeAsync().ConfigureAwait(false);
+        return true;
+    }
+
     /// <inheritdoc/>
     protected override async ValueTask DisposeAsyncCore()
     {

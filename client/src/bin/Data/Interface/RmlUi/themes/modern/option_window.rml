@@ -92,9 +92,9 @@
 				<div class="opt-page" data-class-hidden="active_tab != 1">
 					<div class="opt-page-title">{{tab_graphics_label}}</div>
 					<div class="opt-section">{{section_quality_label}}</div>
-					<div class="opt-row opt-toggle-row" data-event-click="option_toggle_enhanced_graphics">
+					<div class="opt-row opt-toggle-row" data-class-checked="enhanced_graphics" data-event-click="option_toggle_enhanced_graphics">
 						<span class="opt-label">{{enhanced_graphics_label}}</span>
-						<div class="opt-control"><div class="opt-toggle" data-class-checked="enhanced_graphics"><div class="opt-toggle-knob"></div></div></div>
+						<span class="opt-value">{{visual_profile_value_label}}</span>
 					</div>
 					<!-- The four Enhanced features, each with the player's tuning under it (OptionWindow.h's tuning
 					     rows; keep both themes in step): the label or chevron expands the sliders, only the
@@ -386,6 +386,18 @@
 						<span class="opt-label">{{render_all_effects_label}}</span>
 						<div class="opt-control"><div class="opt-toggle" data-class-checked="render_all_effects"><div class="opt-toggle-knob"></div></div></div>
 					</div>
+					<div class="opt-row opt-toggle-row" data-event-click="option_toggle_office_compat_mode">
+						<span class="opt-label">{{office_compat_mode_label}}</span>
+						<div class="opt-control"><div class="opt-toggle" data-class-checked="office_compat_mode"><div class="opt-toggle-knob"></div></div></div>
+					</div>
+					<div class="opt-row opt-toggle-row" data-event-click="option_toggle_classic_plus15_effect">
+						<span class="opt-label">{{classic_plus15_effect_label}}</span>
+						<div class="opt-control"><div class="opt-toggle" data-class-checked="classic_plus15_effect"><div class="opt-toggle-knob"></div></div></div>
+					</div>
+					<div class="opt-row opt-toggle-row" data-event-click="option_toggle_map_weather">
+						<span class="opt-label">{{map_weather_label}}</span>
+						<div class="opt-control"><div class="opt-toggle" data-class-checked="map_weather"><div class="opt-toggle-knob"></div></div></div>
+					</div>
 					<div class="opt-row opt-toggle-row" data-event-click="option_toggle_disable_effects">
 						<span class="opt-label">{{disable_effects_label}}</span>
 						<div class="opt-control"><div class="opt-toggle" data-class-checked="disable_effects"><div class="opt-toggle-knob"></div></div></div>
@@ -523,6 +535,10 @@
 					<div class="opt-row opt-toggle-row" data-event-click="option_toggle_show_fps_counter">
 						<span class="opt-label">{{show_fps_counter_label}}</span>
 						<div class="opt-control"><div class="opt-toggle" data-class-checked="show_fps_counter"><div class="opt-toggle-knob"></div></div></div>
+					</div>
+					<div class="opt-row opt-toggle-row" data-event-click="option_toggle_show_ping">
+						<span class="opt-label">{{show_ping_label}}</span>
+						<div class="opt-control"><div class="opt-toggle" data-class-checked="show_ping"><div class="opt-toggle-knob"></div></div></div>
 					</div>
 					<div class="opt-row opt-toggle-row" data-event-click="option_toggle_show_debug_info">
 						<span class="opt-label">{{show_debug_info_label}}</span>

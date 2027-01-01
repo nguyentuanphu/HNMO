@@ -87,7 +87,7 @@ internal static class UpdateLeftovers
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
                         // nothing here is urgent: the next look tries again
-                        UpdateApplier.AppendUpdateLog(Path.Combine(root, "save"), $"The leftovers of finished updates couldn't be taken away now: {ex.Message}");
+                        UpdateApplier.AppendUpdateLog(HnmoUpdater.ResolveDataDir(root), $"The leftovers of finished updates couldn't be taken away now: {ex.Message}");
                     }
 
                     await Task.Delay(wait ?? TimeSpan.FromHours(1), cancellationToken).ConfigureAwait(false);
@@ -108,7 +108,8 @@ internal static class UpdateLeftovers
     /// <returns>How many folders went, and their size.</returns>
     internal static (int Folders, long Bytes) Clean(string root, bool runsWell, DateTime nowUtc, TimeSpan? lockWait = null)
     {
-        var updates = Path.Combine(root, "save", "updates");
+        var saveDir = HnmoUpdater.ResolveDataDir(root);
+        var updates = Path.Combine(saveDir, "updates");
         if (!Directory.Exists(updates))
         {
             return (0, 0);
@@ -155,7 +156,7 @@ internal static class UpdateLeftovers
         goes.ForEach(Remove);
         if (folders > 0)
         {
-            UpdateApplier.AppendUpdateLog(Path.Combine(root, "save"), $"Took away {folders} folder(s) of finished updates in save/updates: {bytes / 1048576.0:0.0} MB free again.");
+            UpdateApplier.AppendUpdateLog(saveDir, $"Took away {folders} folder(s) of finished updates in updates: {bytes / 1048576.0:0.0} MB free again.");
         }
 
         return (folders, bytes);
@@ -211,7 +212,8 @@ internal static class UpdateLeftovers
         var removed = 0;
         try
         {
-            var updates = Path.Combine(root, "save", "updates");
+            var saveDir = HnmoUpdater.ResolveDataDir(root);
+        var updates = Path.Combine(saveDir, "updates");
             if (HasUnsettledUpdate(root)
                 || (Directory.Exists(updates) && Directory.EnumerateDirectories(updates).Any(d => Directory.Exists(Path.Combine(d, BackupFolderName)))))
             {
@@ -241,7 +243,8 @@ internal static class UpdateLeftovers
     /// <summary>Whether an installer works, or an update may still go back; a folder which can't be read counts as one.</summary>
     private static bool HasUnsettledUpdate(string root)
     {
-        var updates = Path.Combine(root, "save", "updates");
+        var saveDir = HnmoUpdater.ResolveDataDir(root);
+        var updates = Path.Combine(saveDir, "updates");
         if (!Directory.Exists(updates))
         {
             return false;

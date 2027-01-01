@@ -51,6 +51,8 @@ namespace UI::RmlBridge
 
     // Validates a saved selection; falls back to legacy, or returns empty if neither is usable.
     std::string ResolveStartupThemeName(const std::string& savedName);
+    // Resolves the player's saved theme from GameConfig, falling back to "legacy" when unset or "s9".
+    std::string ResolveSavedPlayerThemeName();
 
     // Overwrites the live active-theme cache GetActiveThemeName() reads
     // from (lowercased, same normalization GetActiveThemeName() has always applied). Does not touch

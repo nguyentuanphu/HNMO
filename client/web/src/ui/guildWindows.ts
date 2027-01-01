@@ -8,11 +8,13 @@
 // Leaving, disbanding and releasing ask for the account's password, as the desktop does.
 
 import { addWebStyle, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { editorCellColor, GuildStatus, markCellColor, MARK_CELLS, type Guild, type GuildMark } from '../game/guild.js';
 import { askInGame, noticeInGame, promptInGame } from './socialDialogs.js';
 import { MessageBox } from './gameDialogs.js';
 import { translate } from '../i18n.js';
-import { fitElementLine, fitTextPx, fittedDockTop, fittedPanelScale, measureText, minimumTextPx, nativeTextPx, panelTextPx, uiScale } from './nativeText.js';
+import { fitElementLine, fitTextPx, fittedDockTop, dockedRowScale, measureText, minimumTextPx, nativeTextPx, panelTextPx, uiScale } from './nativeText.js';
 import { dockedPanelWidth, isShortLandscape, placeSeasonNineDocked, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 
 const PANEL_WIDTH = 190, PANEL_HEIGHT = 429;
@@ -124,8 +126,9 @@ abstract class DockedWindow<M extends RmlModel & { text_px: number }> {
     this.docked.onOpen?.();
     this.opened();
     this.refresh();
-    const doc = await openDocument(this.documentName, this.model, { parent: this.docked.parent ?? document.body, scale: fittedPanelScale(PANEL_WIDTH, PANEL_HEIGHT) });
+    const doc = await openDocument(this.documentName, this.model, { parent: this.docked.parent ?? document.body, scale: dockedRowScale(PANEL_WIDTH, PANEL_HEIGHT) });
     if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
+    applyApprovedWindowLook(doc, 'guild', currentSeason());
     this.doc = doc;
     doc.host.style.zIndex = '28';
     addWebStyle(doc, WEB_CSS);
@@ -170,13 +173,13 @@ abstract class DockedWindow<M extends RmlModel & { text_px: number }> {
       if (effective !== null) {
         this.scale = effective;
         const unit = frame.canvasDp ? 1 : SEASON_NINE_UNIT;
-        const fitScale = isShortLandscape() ? 1 : fittedPanelScale(Math.max(right + this.dockedWidth, total), frame.height * unit);
+        const fitScale = isShortLandscape() ? 1 : dockedRowScale(Math.max(right + this.dockedWidth, total), frame.height * unit);
         this.model.text_px = panelTextPx(fitScale, this.doc.root);
         this.refresh();
         return;
       }
     }
-    const scale = fittedPanelScale(Math.max(right + PANEL_WIDTH, total), PANEL_HEIGHT);
+    const scale = dockedRowScale(Math.max(right + PANEL_WIDTH, total), PANEL_HEIGHT);
     this.doc.setScale(scale);
     Object.assign(panel.style, {
       left: `${window.innerWidth - (right + PANEL_WIDTH) * scale}px`, top: `${fittedDockTop(PANEL_HEIGHT, scale)}px`, transform: `scale(${scale})`, transformOrigin: 'left top',

@@ -1,113 +1,160 @@
-/* Legacy theme for CPartyInfoWindow -- #panel/frame sprites/exit button/group-box
-   corner-and-fill shape are shared with character_info/my_quest_info/pet_info via
-   docked_panel_frame.rcss (linked in party_info.rml before this file) -- only window-specific
-   content lives here now. This window's own top piece is newui_item_back01.tga, not back04.tga
-   (CPartyInfoWindow::IMAGE_PARTY_BASE_WINDOW_TOP aliases CMyInventory::IMAGE_INVENTORY_BACK_TOP, not
-   ...BACK_TOP2 like Pet/Character do) -- hence docked-bg-top-b below, not -a.
+/* Season 6.3 Steel & Blue party window (themes/legacy/art/ 2x shared assets).
+   Keeps #panel at 190x429 ref units, real game flag/kick/HP-bar sprites, and bold white outline typography. */
 
-   Each member row lets normal block flow do the iIndex*71 stacking RenderMemberStatue() computed by
-   hand (`iVal = iIndex * 71`) -- .party-row is just `height:71px`, and every child position below is
-   relative to the row itself (position:relative), not the panel. */
-.frame-top { decorator: image(docked-bg-top-b); }
+@spritesheet s6-frame-sheet        { src: "art/frame_steel_s6.png";   s6-frame:        0px 0px 836px 1904px; }
+@spritesheet s6-header-sheet       { src: "art/header_plate_s6.png";  s6-header:       0px 0px 628px 100px; }
+@spritesheet s6-stat-plate-sheet   { src: "art/stat_plate_s6.png";    s6-stat-plate:   0px 0px 588px 88px; }
+@spritesheet s6-points-plate-sheet { src: "art/points_plate_s6.png";  s6-points-plate: 0px 0px 676px 84px; }
+@spritesheet s6-divider-sheet      { src: "art/divider_s6.png";       s6-divider:      0px 0px 716px 32px; }
 
-@spritesheet party-flag-sheet { src: "../../../newui_party_flag.tga"; party-flag: 0px 0px 10px 12px; }
-@spritesheet party-kick-sheet { src: "../../../newui_party_x.tga"; party-kick: 0px 0px 13px 13px; }
-@spritesheet party-hpbar-back-sheet { src: "../../../newui_party_lifebar01.jpg"; party-hpbar-back: 0px 0px 151px 8px; }
-@spritesheet party-hpbar-fill-sheet { src: "../../../newui_party_lifebar02.jpg"; party-hpbar-fill: 0px 0px 1px 4px; }
+@spritesheet party-flag-sheet        { src: "../../../newui_party_flag.tga";      party-flag:        0px 0px 10px 12px; }
+@spritesheet party-kick-sheet        { src: "../../../newui_party_x.tga";         party-kick:        0px 0px 13px 13px; }
+@spritesheet party-hpbar-back-sheet  { src: "../../../newui_party_lifebar01.jpg"; party-hpbar-back:  0px 0px 151px 8px; }
+@spritesheet party-hpbar-fill-sheet  { src: "../../../newui_party_lifebar02.jpg"; party-hpbar-fill:  0px 0px 1px 4px; }
+
+#panel { image-color: #aeb6be; }
+.frame-top, .frame-left, .frame-right, .frame-bottom { display: none; }
+
+.s6-frame-overlay {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 190px;
+	height: 429px;
+	decorator: image(s6-frame);
+	pointer-events: none;
+}
+.s6-header-plate {
+	position: absolute;
+	left: 24px;
+	top: 8px;
+	width: 142px;
+	height: 23px;
+	decorator: image(s6-header);
+	pointer-events: none;
+}
 
 #title {
 	position: absolute;
-	left: 60px;
-	top: 12px;
-	width: calc(72px * var(--root-scale));
+	left: 24px;
+	top: 11px;
+	width: calc(142px * var(--root-scale));
 	text-align: center;
-	color: token(text-primary);
+	color: #ffffff;
 	font-weight: bold;
-	font-size: 1em;
+	font-effect: outline(1px #000000);
+	font-size: calc(13px * var(--root-scale));
+	white-space: nowrap;
 	pointer-events: none;
 }
 
 .party-empty-msg {
 	position: absolute;
-	left: 20px;
-	top: 57.5px; /* native glyph tops from y+60, 15 apart, with 5 more before the 4th line;
-	                our 15px rows centre the glyphs */
-	width: calc(160px * var(--root-scale));
-	color: token(text-primary);
+	left: 16px;
+	top: 52px;
+	width: calc(158px * var(--root-scale));
+	color: #e6eef7;
 	font-size: 1em;
+	font-effect: outline(1px #000000);
 	text-align: left;
+	line-height: calc(16px * var(--root-scale));
+	white-space: normal;
 }
-.party-empty-msg span { display: block; }
+.party-empty-msg span { display: block; margin-bottom: calc(6px * var(--root-scale)); }
 .party-empty-msg span.paragraph { margin-top: calc(5px * var(--root-scale)); }
 
-.party-list { position: absolute; left: 10px; top: 40px; width: 170px; }
-.party-row { position: relative; display: block; width: 170px; height: 71px; }
+.party-list { position: absolute; left: 10px; top: 44px; width: 170px; }
+.party-row { position: relative; display: block; width: 170px; height: 70px; }
 
-/* Group-box shape comes from docked_panel_frame.rcss -- only per-instance position + which corner
-   sprite stays here. */
-.gbox-corner-tl { left: 0; top: 0; decorator: image(docked-corner-tl); }
-.gbox-corner-tr-title { left: 56px; top: 0; decorator: image(docked-corner-tr); }
-.gbox-corner-tr { left: 156px; top: 20px; decorator: image(docked-corner-tr); }
-.gbox-corner-bl { left: 0; top: 56px; decorator: image(docked-corner-bl); }
-.gbox-corner-br { left: 156px; top: 56px; decorator: image(docked-corner-br); }
-.gbox-title-fill { left: 3px; top: 2px; width: 62px; height: 20px; }
-.gbox-content-fill { left: 3px; top: 22px; width: 163px; height: 43px; }
-.party-edge-title-top   { left: 6px;   top: 0;    width: 58px; }
-.party-edge-title-right { left: 56px;  top: 6px;  height: 14px; }
-.party-edge-top         { left: 65px;  top: 20px; width: 94px; }
-.party-edge-right       { left: 156px; top: 26px; height: 36px; }
-.party-edge-bottom      { left: 6px;   top: 56px; width: 158px; }
-.party-edge-left        { left: 0;     top: 6px;  height: 56px; }
+/* Hide old brown group-box strips/corners in favor of shared steel plates. */
+.gbox-title-fill, .gbox-content-fill, .gbox-corner, .gbox-edge { display: none; }
+
+.s6-member-header-plate {
+	position: absolute;
+	left: 2px;
+	top: 1px;
+	width: 166px;
+	height: 21px;
+	decorator: image(s6-points-plate);
+	pointer-events: none;
+}
+.s6-member-body-plate {
+	position: absolute;
+	left: 2px;
+	top: 21px;
+	width: 166px;
+	height: 44px;
+	decorator: image(s6-stat-plate);
+	pointer-events: none;
+}
 
 .party-name {
 	display: block;
 	position: absolute;
-	left: 0;
-	top: 8px;
-	width: calc(70px * var(--root-scale));
-	text-align: center;
+	left: 10px;
+	top: 5px;
+	width: calc(122px * var(--root-scale));
+	text-align: left;
 	font-weight: bold;
+	font-effect: outline(1px #000000);
 	font-size: 1em;
-	color: token(text-primary);
+	color: #ffffff;
 	pointer-events: none;
 }
-/* The leader's name: native's own pure green, the one place this window departs from text-primary. */
+/* Leader's name: native pure green for instant visual scan. */
 .party-name.leader { color: rgb(0, 255, 0); }
+
 .party-flag {
 	position: absolute;
-	left: 136px;
-	top: 23px;
+	left: 135px;
+	top: 5px;
 	width: 10px;
 	height: 12px;
 	decorator: image(party-flag);
 	pointer-events: none;
 }
+.party-kick-btn {
+	position: absolute;
+	left: 149px;
+	top: 4px;
+	width: 13px;
+	height: 13px;
+	decorator: image(party-kick);
+	cursor: pointer;
+	pointer-events: auto;
+}
+.party-kick-btn:hover { filter: brightness(1.25); }
+
 .party-map {
 	display: block;
 	position: absolute;
 	left: 10px;
-	top: 26px;
-	width: calc(70px * var(--root-scale));
+	top: 25px;
+	width: calc(92px * var(--root-scale));
 	text-align: left;
 	font-size: 1em;
-	color: rgba(194, 194, 194, 255);
+	font-weight: bold;
+	font-effect: outline(1px #000000);
+	color: rgb(255, 238, 220);
 	pointer-events: none;
 }
 .party-coord {
 	display: block;
 	position: absolute;
-	left: 85px;
-	top: 26px;
+	left: 100px;
+	top: 25px;
 	width: calc(60px * var(--root-scale));
-	text-align: left;
+	text-align: right;
 	font-size: 1em;
-	color: rgba(194, 194, 194, 255);
+	font-weight: bold;
+	font-effect: outline(1px #000000);
+	color: rgb(255, 238, 220);
 	pointer-events: none;
 }
 .party-hp-bar {
 	position: absolute;
-	left: 8px;
-	top: 39px;
+	left: 9px;
+	top: 40px;
 	width: 151px;
 	height: 8px;
 	decorator: image(party-hpbar-back);
@@ -126,28 +173,16 @@
 .party-hp-text {
 	display: block;
 	position: absolute;
-	left: 88px;
+	left: 10px;
 	top: 51px;
-	width: calc(70px * var(--root-scale));
+	width: calc(150px * var(--root-scale));
 	text-align: right;
 	font-size: 1em;
-	color: token(text-primary);
+	font-weight: bold;
+	font-effect: outline(1px #000000);
+	color: #ffffff;
 	pointer-events: none;
 }
-.party-kick-btn {
-	position: absolute;
-	left: 149px;
-	top: 23px;
-	width: 13px;
-	height: 13px;
-	decorator: image(party-kick);
-	cursor: pointer;
-	pointer-events: auto;
-}
-.party-kick-btn:hover { filter: brightness(1.25); }
-
-/* Lengths inside counter-scaled layers: reference px times the panel's --root-scale. */
-.party-empty-msg { line-height: calc(15px * var(--root-scale)); }
 
 /* The native text size, counter-scaled out of the panel's scale. */
 #panel { font-size: calc(var(--text-px) / var(--root-scale)); }

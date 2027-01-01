@@ -1,7 +1,7 @@
 // Sound and music like the desktop's: the map's music plays (Lorencia's town: its main theme), and
 // the sound button mutes everything.
 import { test, expect } from '@playwright/test';
-import { enterWorld, expandHudTools, expectNoPageErrors } from './helpers.js';
+import { enterWorld, expectNoPageErrors } from './helpers.js';
 
 interface AudioView { currentMusic: string | null; getSettings(): { muted: boolean } }
 
@@ -15,11 +15,22 @@ test('the map music plays and the sound button mutes it', async ({ page }) => {
     return audio.audioSystem().currentMusic;
   });
   await expect.poll(music, { timeout: 60_000 }).toMatch(/main_theme|pub/i);
-  await expandHudTools(page);
-  await page.click('#soundButton');
-  await expect(page.locator('#soundButton')).toHaveAttribute('aria-pressed', 'true');
-  await page.click('#soundButton');
-  await expect(page.locator('#soundButton')).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Escape');
+  await page.locator('.rml-sys_menu #btn_option').click();
+  await page.locator('.rml-option_window .option-tab-btn').nth(2).click();
+  const muteRow = page.locator('.rml-option_window #hnmo_mute');
+  await expect(muteRow).toBeVisible({ timeout: 30_000 });
+  await muteRow.click();
+  await expect.poll(() => page.evaluate(async () => {
+    const audio = (await import('/js/audio/index.js' as string)) as { audioSystem(): AudioView };
+    return audio.audioSystem().getSettings().muted;
+  })).toBe(true);
+  await muteRow.click();
+  await expect.poll(() => page.evaluate(async () => {
+    const audio = (await import('/js/audio/index.js' as string)) as { audioSystem(): AudioView };
+    return audio.audioSystem().getSettings().muted;
+  })).toBe(false);
+  await page.locator('.rml-option_window .option-close-btn').click();
   await expectNoPageErrors(errors);
 });
 

@@ -22,6 +22,7 @@ using HNMO.GameLogic.Attributes;
 /// <param name="Defense">The defense on the scale of the character window, which is twice the defense which counts in a hit.</param>
 /// <param name="DefenseRate">The defense rate against monsters.</param>
 /// <param name="DefenseRatePvp">The defense rate against players.</param>
+/// <param name="MonsterKills">Total monsters killed by the character in this season, or -1 when disabled.</param>
 public readonly record struct CharacterValues(
     int MinimumPhysicalDamage,
     int MaximumPhysicalDamage,
@@ -33,7 +34,8 @@ public readonly record struct CharacterValues(
     int AttackRatePvp,
     int Defense,
     int DefenseRate,
-    int DefenseRatePvp)
+    int DefenseRatePvp,
+    long MonsterKills = -1)
 {
     /// <summary>
     /// Reads the values of a character.

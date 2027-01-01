@@ -17,6 +17,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.PlayerStore;
 using HNMO.GameLogic.PlayerShopCurrencies;
+using HNMO.GameLogic.PlugIns.OfflineTrade;
 using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -43,6 +44,7 @@ internal class PersonalStorePostgreSqlTests
 
     private readonly string _databaseName = "hnmo_personal_store_" + Guid.NewGuid().ToString("N");
     private readonly string _stateFile = Path.Combine(Path.GetTempPath(), $"hnmo-personal-store-pg-{Guid.NewGuid():N}.json");
+    private readonly Dictionary<string, Guid> _loadedCharacterIds = new(StringComparer.Ordinal);
     private IDisposable? _connectionSettings;
     private PersistenceContextProvider _contextProvider = null!;
     private GameConfiguration _configuration = null!;
@@ -177,7 +179,7 @@ internal class PersonalStorePostgreSqlTests
     [Test]
     public async Task SavesDuringSalesKeepTheMoneyOfBothPlayersAsync()
     {
-        const int sales = 25;
+        const int sales = 50;
         const int buyerMoney = 2 * sales * Price;
         var (seller, buyer, item) = await this.PrepareAsync("test4", "test5", buyerMoney).ConfigureAwait(false);
         using var stop = new CancellationTokenSource();
@@ -225,6 +227,135 @@ internal class PersonalStorePostgreSqlTests
     }
 
     /// <summary>
+    /// Two players buy from each other's personal stores at the exact same moment: deterministic lock ordering prevents
+    /// deadlocks and both sales complete cleanly in PostgreSQL.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TwoPlayersBuyFromEachOtherAtOnceAsync()
+    {
+        var playerA = await this.LoadAsync("test6").ConfigureAwait(false);
+        var playerB = await this.LoadAsync("test7").ConfigureAwait(false);
+        await this.ClearStoragesAndReceiptsAsync(playerA).ConfigureAwait(false);
+        await this.ClearStoragesAndReceiptsAsync(playerB).ConfigureAwait(false);
+
+        const int initialMoney = 200_000;
+        playerA.Money = initialMoney;
+        playerB.Money = initialMoney;
+
+        var jewelDef = this._configuration.Items.First(d => d.Group == JewelGroup && d.Number == JewelOfBless);
+        var itemA = playerA.PersistenceContext.CreateNew<Item>();
+        itemA.Definition = jewelDef;
+        itemA.Durability = 1;
+        itemA.SetStorePrice(new ShopPrice(Price));
+        Assert.That(await playerA.ShopStorage!.AddItemAsync(StoreSlot, itemA).ConfigureAwait(false), Is.True);
+
+        var itemB = playerB.PersistenceContext.CreateNew<Item>();
+        itemB.Definition = jewelDef;
+        itemB.Durability = 1;
+        itemB.SetStorePrice(new ShopPrice(Price));
+        Assert.That(await playerB.ShopStorage!.AddItemAsync(StoreSlot, itemB).ConfigureAwait(false), Is.True);
+
+        Assert.That(await playerA.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        Assert.That(await playerB.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+        playerA.ShopStorage.StoreOpen = true;
+        playerB.ShopStorage.StoreOpen = true;
+        await playerA.AddObserverAsync(playerB).ConfigureAwait(false);
+        await playerB.AddObserverAsync(playerA).ConfigureAwait(false);
+        await playerA.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        await playerB.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+
+        var action = new BuyRequestAction();
+        var bothBuys = Task.WhenAll(
+            Task.Run(() => action.BuyItemAsync(playerA, playerB, StoreSlot).AsTask()),
+            Task.Run(() => action.BuyItemAsync(playerB, playerA, StoreSlot).AsTask()));
+
+        var completed = await Task.WhenAny(bothBuys, Task.Delay(TimeSpan.FromSeconds(15))).ConfigureAwait(false);
+        Assert.That(completed, Is.SameAs(bothBuys), "Mutual personal-store purchases deadlocked.");
+        await bothBuys.ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(playerA.Inventory!.Items, Does.Contain(itemB));
+            Assert.That(playerB.Inventory!.Items, Does.Contain(itemA));
+            Assert.That(playerA.Money, Is.EqualTo(initialMoney));
+            Assert.That(playerB.Money, Is.EqualTo(initialMoney));
+        });
+
+        Assert.That(await this.OwnerOfAsync(itemB.GetId()).ConfigureAwait(false), Is.EqualTo("test6"));
+        Assert.That(await this.OwnerOfAsync(itemA.GetId()).ConfigureAwait(false), Is.EqualTo("test7"));
+        Assert.That(await this.MoneyAsync("test6").ConfigureAwait(false), Is.EqualTo(initialMoney));
+        Assert.That(await this.MoneyAsync("test7").ConfigureAwait(false), Is.EqualTo(initialMoney));
+    }
+
+    /// <summary>
+    /// Verifies that when a sale fails after payment while background saves are running on both players,
+    /// holding both persistence locks prevents a concurrent save from persisting mid-sale Zen without the item.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task SaveFailsAfterPayment_ConcurrentSaveCannotPersistMidSaleMoneyAsync()
+    {
+        const int initialBuyerMoney = 200_000;
+        var (failingProvider, providerProxy) = WrapTradeSaveFailure(this._contextProvider, SaveFailureMode.ThrowBeforeCommit);
+        var (seller, buyer, soldItem, _) = await this.SetupStoreFailureScenarioAsync(failingProvider, initialBuyerMoney, jewelPrice: false).ConfigureAwait(false);
+
+        using var stop = new CancellationTokenSource();
+        var backgroundSaves = new[] { seller, buyer }.Select(p => Task.Run(async () =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                await p.SaveProgressAsync().ConfigureAwait(false);
+                await Task.Delay(5, stop.Token).ConfigureAwait(false);
+            }
+        })).ToArray();
+
+        await new BuyRequestAction().BuyItemAsync(buyer, seller, StoreSlot).ConfigureAwait(false);
+        await stop.CancelAsync().ConfigureAwait(false);
+        try
+        {
+            await Task.WhenAll(backgroundSaves).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        Assert.That(providerProxy.CommitCalls, Is.GreaterThanOrEqualTo(1));
+        Assert.That(await this.OwnerOfAsync(soldItem.GetId()).ConfigureAwait(false), Is.EqualTo("test8"));
+        Assert.That(await this.MoneyAsync("test8").ConfigureAwait(false), Is.Zero);
+        Assert.That(await this.MoneyAsync("test9").ConfigureAwait(false), Is.EqualTo(initialBuyerMoney));
+        Assert.That(await this.ReceiptsAsync("test9").ConfigureAwait(false), Is.Zero);
+    }
+
+    /// <summary>
+    /// Closing the store concurrently while a buyer purchases from it must not invert StoreLock and persistence locks
+    /// or time out: either the sale completes cleanly before close or the close completes cleanly and refuses the sale.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task CloseStoreWhileBuying_NoLockInversionOrTimeoutAsync()
+    {
+        var (seller, buyer, item) = await this.PrepareAsync("test4", "test5", buyerMoneyInDatabase: 200_000).ConfigureAwait(false);
+        var buyAction = new BuyRequestAction();
+        var closeAction = new CloseStoreAction();
+
+        var both = Task.WhenAll(
+            Task.Run(() => buyAction.BuyItemAsync(buyer, seller, StoreSlot).AsTask()),
+            Task.Run(() => closeAction.CloseStoreAsync(seller).AsTask()));
+
+        var completed = await Task.WhenAny(both, Task.Delay(TimeSpan.FromSeconds(5))).ConfigureAwait(false);
+        Assert.That(completed, Is.SameAs(both), "Concurrent BuyItemAsync and CloseStoreAsync deadlocked or timed out.");
+        await both.ConfigureAwait(false);
+
+        var buyerOwns = buyer.Inventory!.Items.Contains(item);
+        Assert.That(seller.ShopStorage!.StoreOpen, Is.False, "the store must end closed");
+        Assert.That(await this.OwnerOfAsync(item.GetId()).ConfigureAwait(false), Is.EqualTo(buyerOwns ? "test5" : "test4"));
+        Assert.That(await this.MoneyAsync("test4").ConfigureAwait(false), Is.EqualTo(buyerOwns ? Price : 0));
+        Assert.That(await this.MoneyAsync("test5").ConfigureAwait(false), Is.EqualTo(buyerOwns ? 200_000 - Price : 200_000));
+    }
+
+    /// <summary>
     /// The database refuses the sale (the buyer's Zen there doesn't cover the price any more): nothing of it is written, and the
     /// item goes back into its store slot with its price, and the Zen back to the buyer.
     /// </summary>
@@ -233,6 +364,7 @@ internal class PersonalStorePostgreSqlTests
     public async Task ARefusedZenSaleIsTakenBackCompletelyAsync()
     {
         var (seller, buyer, item) = await this.PrepareAsync("test8", "test9", buyerMoneyInDatabase: 200_000).ConfigureAwait(false);
+        var buyerCharacterId = buyer.SelectedCharacter!.GetId();
 
         // Both are saved before the sale. Right after that another program takes the buyer's Zen in the database.
         var buyerContext = buyer.PersistenceContext;
@@ -254,7 +386,7 @@ internal class PersonalStorePostgreSqlTests
         {
             var isSaved = await buyerContext.SaveChangesAsync().ConfigureAwait(false);
             using var other = this._contextProvider.CreateNewPlayerContext(this._configuration);
-            (await other.GetAccountByLoginNameAsync("test9").ConfigureAwait(false))!.Characters.First().Inventory!.Money = 0;
+            (await other.GetAccountByLoginNameAsync("test9").ConfigureAwait(false))!.Characters.Single(c => c.GetId() == buyerCharacterId).Inventory!.Money = 0;
             await other.SaveChangesAsync().ConfigureAwait(false);
             return isSaved;
         }
@@ -359,6 +491,88 @@ internal class PersonalStorePostgreSqlTests
             }
 
             HnmoPlayerStateRowStoreRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>
+    /// Verifies in PostgreSQL that an offline-store coin sale with price 1 and 50 % fee deducts 1 coin from the buyer,
+    /// creates no payout grant for the seller (1 - ceil/round-up fee = 0), and transfers item ownership cleanly.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task OffTradeSaleFee_PriceOneFiftyPercent_PersistsZeroPayoutAndExactFeeAsync()
+    {
+        var offTradePlugInCfg = new PlugInConfiguration
+        {
+            TypeId = typeof(OfflineTradePlugIn).GUID,
+            IsActive = true,
+            CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(new OfflineTradeConfiguration
+            {
+                SafeZoneOnly = false,
+                MinimumLevel = 0,
+                SaleFeePercent = 50,
+            }),
+        };
+        var currenciesPlugInCfg = new PlugInConfiguration
+        {
+            TypeId = typeof(PlayerShopCurrenciesFeaturePlugIn).GUID,
+            IsActive = true,
+            CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(new PlayerShopCurrenciesConfiguration
+            {
+                IsWCoinCAllowed = true,
+            }),
+        };
+
+        var prevOverride = OfflineTradePlugIn.IsOffStoreHubEnabledOverride;
+        OfflineTradePlugIn.IsOffStoreHubEnabledOverride = static () => true;
+        try
+        {
+            var mapInitializer = new MapInitializer(this._configuration, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
+            var plugInManager = new PlugInManager([offTradePlugInCfg, currenciesPlugInCfg], new NullLoggerFactory(), null, null);
+            await using var gameContext = new GameContext(this._configuration, this._contextProvider, mapInitializer, new NullLoggerFactory(), plugInManager, NullDropGenerator.Instance, new ConfigurationChangeMediator());
+            mapInitializer.PlugInManager = gameContext.PlugInManager;
+            mapInitializer.PathFinderPool = gameContext.PathFinderPool;
+
+            var seller = await this.LoadIntoContextAsync(gameContext, "test6").ConfigureAwait(false);
+            var buyer = await this.LoadIntoContextAsync(gameContext, "test7").ConfigureAwait(false);
+            await this.ClearStoragesAndReceiptsAsync(seller).ConfigureAwait(false);
+            await this.ClearStoragesAndReceiptsAsync(buyer).ConfigureAwait(false);
+
+            buyer.Account!.WCoinC = 10;
+            Assert.That(await buyer.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+            var jewelDef = this._configuration.Items.First(d => d.Group == JewelGroup && d.Number == JewelOfBless);
+            var item = seller.PersistenceContext.CreateNew<Item>();
+            item.Definition = jewelDef;
+            item.Durability = 1;
+            item.SetStorePrice(new ShopPrice(1, CoinType: CashShopCoinType.WCoinC));
+            Assert.That(await seller.ShopStorage!.AddItemAsync(StoreSlot, item).ConfigureAwait(false), Is.True);
+            seller.SelectedCharacter!.StoreName = "OffTrade Test";
+            seller.ShopStorage.StoreOpen = true;
+            Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+            Assert.That(await OfflineTradePlugIn.TryStartAsync(seller).ConfigureAwait(false), Is.True);
+            Assert.That(gameContext.OfflinePlayerManager.TryGetPlayer("test6", out var offSeller), Is.True);
+
+            await offSeller!.AddObserverAsync(buyer).ConfigureAwait(false);
+            await new BuyRequestAction().BuyItemAsync(buyer, offSeller, StoreSlot).ConfigureAwait(false);
+
+            var pendingGrants = (await seller.PersistenceContext.GetPendingCashShopCoinGrantsAsync(seller.Account!.GetId()).ConfigureAwait(false))
+                .Where(g => g.Reference?.StartsWith("playerstore:", StringComparison.Ordinal) is true)
+                .ToList();
+            Assert.Multiple(() =>
+            {
+                Assert.That(buyer.Account.WCoinC, Is.EqualTo(9));
+                Assert.That(buyer.Inventory!.Items, Does.Contain(item));
+                Assert.That(pendingGrants.Sum(g => g.Amount), Is.EqualTo(0));
+            });
+            Assert.That(await this.OwnerOfAsync(item.GetId()).ConfigureAwait(false), Is.EqualTo("test7"));
+
+            await gameContext.OfflinePlayerManager.StopAsync("test6").ConfigureAwait(false);
+        }
+        finally
+        {
+            OfflineTradePlugIn.IsOffStoreHubEnabledOverride = prevOverride;
         }
     }
 
@@ -557,7 +771,7 @@ internal class PersonalStorePostgreSqlTests
         foreach (var login in logins)
         {
             using var context = this._contextProvider.CreateNewPlayerContext(this._configuration);
-            var character = (await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false))!.Characters.First();
+            var character = await this.FindLoadedCharacterAsync(context, login).ConfigureAwait(false);
             count += character.Inventory!.Items.Count(i => i.GetId() == itemId);
         }
 
@@ -567,15 +781,16 @@ internal class PersonalStorePostgreSqlTests
     private async Task<long> MoneyAsync(string login)
     {
         using var context = this._contextProvider.CreateNewPlayerContext(this._configuration);
-        return (await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false))!.Characters.First().Inventory!.Money;
+        var character = await this.FindLoadedCharacterAsync(context, login).ConfigureAwait(false);
+        return character.Inventory!.Money;
     }
 
     private async Task<string?> OwnerOfAsync(Guid itemId)
     {
-        foreach (var login in new[] { "test1", "test2", "test3", "test6", "test7", "test8", "test9" })
+        foreach (var login in new[] { "test1", "test2", "test3", "test4", "test5", "test6", "test7", "test8", "test9" })
         {
             using var context = this._contextProvider.CreateNewPlayerContext(this._configuration);
-            var character = (await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false))!.Characters.First();
+            var character = await this.FindLoadedCharacterAsync(context, login).ConfigureAwait(false);
             if (character.Inventory!.Items.Any(i => i.GetId() == itemId))
             {
                 return login;
@@ -583,6 +798,14 @@ internal class PersonalStorePostgreSqlTests
         }
 
         return null;
+    }
+
+    private async Task<Character> FindLoadedCharacterAsync(IPlayerContext context, string login)
+    {
+        var account = (await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false))!;
+        return this._loadedCharacterIds.TryGetValue(login, out var id)
+            ? account.Characters.Single(c => c.GetId() == id)
+            : account.Characters.OrderBy(c => c.Name, StringComparer.Ordinal).First();
     }
 
     private async Task<int> ReceiptsAsync(string login)
@@ -725,7 +948,23 @@ internal class PersonalStorePostgreSqlTests
         await player.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
         await player.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
         await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
-        await player.SetSelectedCharacterAsync(player.Account!.Characters.First()).ConfigureAwait(false);
+        var selected = player.Account!.Characters.OrderBy(c => c.Name, StringComparer.Ordinal).First();
+        this._loadedCharacterIds[login] = selected.GetId();
+        await player.SetSelectedCharacterAsync(selected).ConfigureAwait(false);
+        return player;
+    }
+
+    private async Task<Player> LoadIntoContextAsync(GameContext gameContext, string login)
+    {
+        var player = new TestPlayer(gameContext);
+        player.Account = await player.PersistenceContext.GetAccountByLoginNameAsync(login).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+        var selected = player.Account!.Characters.OrderBy(c => c.Name, StringComparer.Ordinal).First();
+        this._loadedCharacterIds[login] = selected.GetId();
+        await player.SetSelectedCharacterAsync(selected).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
         return player;
     }
 
@@ -736,7 +975,24 @@ internal class PersonalStorePostgreSqlTests
         {
         }
 
-        protected override ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer() => new MockViewPlugInContainer();
+        protected override ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer() => new WithShopCurrenciesViewPlugInContainer();
+    }
+
+    private sealed class WithShopCurrenciesViewPlugInContainer : ICustomPlugInContainer<IViewPlugIn>
+    {
+        private readonly MockViewPlugInContainer _inner = new();
+        private readonly HNMO.GameLogic.Views.PlayerShop.IShowShopCurrenciesPlugIn _shopCurrencies = Moq.Mock.Of<HNMO.GameLogic.Views.PlayerShop.IShowShopCurrenciesPlugIn>();
+
+        public TPlugIn? GetPlugIn<TPlugIn>()
+            where TPlugIn : class, IViewPlugIn
+        {
+            if (typeof(TPlugIn) == typeof(HNMO.GameLogic.Views.PlayerShop.IShowShopCurrenciesPlugIn))
+            {
+                return (TPlugIn)(object)this._shopCurrencies;
+            }
+
+            return this._inner.GetPlugIn<TPlugIn>();
+        }
     }
 
     private sealed class OneDatabaseSettingProvider : IDatabaseConnectionSettingProvider

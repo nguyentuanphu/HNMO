@@ -45,6 +45,10 @@ else
             <div class="event-fields__wide">
                 <ChannelField Id="s9-channel" Missed="this._missedEvents" @bind-Value="this._configuration.GameServerId" />
             </div>
+            <div class="event-fields__wide">
+                <AmountField Label="@L("Dark Elf (quest) respawn", "Hồi sinh Dark Elf (nhiệm vụ)")" Unit="@L("minutes", "phút")" Min="1" Max="1440" @bind-Value="this._configuration.DarkElfRespawnMinutes" />
+                <small class="d-block text-muted">@L("Time until Dark Elf (412) in Balgass Refuge returns (default 180 minutes = 3 hours).", "Thời gian Dark Elf (412) ở Nơi trú ẩn Balgass xuất hiện lại (mặc định 180 phút = 3 giờ).")</small>
+            </div>
         </div>
     </div>
 

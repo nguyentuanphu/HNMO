@@ -42,7 +42,7 @@ function offlineResponse() {
     return new Response('<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
         + '<body style="background:#0a0d14;color:#e6e8ef;font-family:system-ui,sans-serif;padding:32px;text-align:center">'
         + '<h1 style="color:#c9a24a">HNMO Offline</h1>'
-        + '<p>Check your connection and tap reload to reconnect to the server.</p>'
+        + '<p>Check your connection and tap reload to reconnect.</p>'
         + '<p>Kiểm tra kết nối mạng và tải lại trang để vào game.</p>'
         + '<button onclick="location.reload()" style="padding:10px 18px;border-radius:8px;border:0;background:#c9a24a;color:#181206;font-weight:700">Reload / Tải lại</button>'
         + '</body></html>', { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } });

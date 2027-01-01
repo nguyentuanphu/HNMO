@@ -331,7 +331,7 @@ export class GremoryCaseWindow {
     this.claimTimer = setTimeout(() => {
       this.claimTimer = null;
       if (!this.claiming) return;
-      const text = tx('No answer from the server. Check the list and try again.', 'Máy chủ không trả lời. Hãy xem lại danh sách và thử lại.');
+      const text = tx('No answer yet. Check the list and try again.', 'Chưa nhận được phản hồi. Hãy xem lại danh sách và thử lại.');
       this.options.message(text);
       this.refresh();
       this.status = text;
@@ -850,7 +850,7 @@ export class StoreSearchWindow {
     if (!this.searched) {
       container.innerHTML = `<div class="hnmo-muted">${escapeHtml(tx(
         'Search every open personal store on this server by item name. To buy, walk to the store.',
-        'Tìm vật phẩm trong mọi cửa hàng cá nhân đang mở trên máy chủ. Muốn mua, hãy đi đến cửa hàng.',
+        'Tìm vật phẩm trong mọi cửa hàng cá nhân đang mở trên server. Muốn mua, hãy đi đến cửa hàng.',
       ))}</div>`;
       return;
     }

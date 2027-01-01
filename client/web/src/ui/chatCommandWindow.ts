@@ -3,7 +3,7 @@
 // 0xF5 0x01), parameters with validation/cycling/own-value hints, favourites and templates.
 import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { fitTextPx, fittedDockTop, fittedPanelScale, nativeLineHeightPx, nativeTextPx, uiScale } from './nativeText.js';
-import { dockedPanelWidth } from './seasonNineLayout.js';
+import { dockedPanelWidth, placeSeasonNineDocked } from './seasonNineLayout.js';
 import { divideStringByPixel, textWidth } from '../game/questData.js';
 import { keepTypingInside } from './guildWindows.js';
 import type { Connection } from '../net/connection.js';
@@ -670,6 +670,10 @@ export class ChatCommandWindow {
     if (!this.doc) return;
     const panel = this.doc.$('#panel');
     if (!panel) return;
+    if (placeSeasonNineDocked(this.doc, panel, 0, this.dockedWidth) !== null) {
+      this.sync();
+      return;
+    }
     const scale = fittedPanelScale(PANEL_WIDTH, 429, uiScale());
     this.doc.setScale(scale);
     Object.assign(panel.style, {

@@ -439,17 +439,21 @@ internal sealed class LauncherHostUpdateActions : IHostUpdateActions
     {
         try
         {
-            var file = Path.Combine(this._saveDir, "updates", "last.json");
+            var updatesDir = Path.Combine(this._saveDir, "updates");
+            var file = Path.Combine(updatesDir, "last.json");
             if (!File.Exists(file))
             {
-                return null;
+                var journal = HNMO.Web.HostUpdateJournal.ReadJournal(updatesDir);
+                return journal is not null && journal.Phase is HNMO.Web.HostUpdateJournalPhases.FailedPreSwap or HNMO.Web.HostUpdateJournalPhases.RolledBack or HNMO.Web.HostUpdateJournalPhases.PreSwap or HNMO.Web.HostUpdateJournalPhases.Verifying
+                    ? journal.LastError ?? journal.Phase
+                    : null;
             }
 
             using var document = JsonDocument.Parse(File.ReadAllBytes(file));
             var root = document.RootElement;
             var state = root.TryGetProperty("state", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null;
             var message = root.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() : null;
-            return state is "failed" or "rolled-back" ? message ?? state : null;
+            return state is "failed" or "rolled-back" or "rolled_back" ? message ?? state : null;
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {

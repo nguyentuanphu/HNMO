@@ -34,10 +34,6 @@ public sealed class S6S9QuirksConfig
     [JsonPropertyName("legacyReflectStunlock")]
     public bool LegacyReflectStunlock { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether PvP / Castle Siege cooldown on DW Teleport is removed.</summary>
-    [JsonPropertyName("legacyDwTeleportNoCooldown")]
-    public bool LegacyDwTeleportNoCooldown { get; set; }
-
     /// <summary>Gets or sets a value indicating whether classic S6 RF range and unreduced Summoner Sleep PvP rules apply.</summary>
     [JsonPropertyName("legacyRfAndSummonerPvpRules")]
     public bool LegacyRfAndSummonerPvpRules { get; set; }
@@ -54,9 +50,16 @@ public sealed class S6S9QuirksConfig
     [JsonPropertyName("allowHarmonyOnAncient")]
     public bool AllowHarmonyOnAncient { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether the S9 5-trade limit on Pentagrams is removed (<c>s9</c> only).</summary>
+    /// <summary>Gets or sets a value indicating whether the S9 5-trade limit on Pentagrams is removed (<c>s9</c> only; default <see langword="true"/>).</summary>
     [JsonPropertyName("pentagramUnlimitedTrades")]
-    public bool PentagramUnlimitedTrades { get; set; }
+    public bool PentagramUnlimitedTrades { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the host explicitly configured the Pentagram trade limit toggle.
+    /// Older saved configs without this flag keep unlimited trades by default even if <see cref="PentagramUnlimitedTrades"/> was <see langword="false"/>.
+    /// </summary>
+    [JsonPropertyName("pentagramTradeLimitConfigured")]
+    public bool PentagramTradeLimitConfigured { get; set; }
 
     /// <summary>Gets or sets a value indicating whether PK Red (Murderer) players can drop non-bound items on death.</summary>
     [JsonPropertyName("pkRedDropItemsOnDeath")]
@@ -78,12 +81,12 @@ public sealed class S6S9QuirksConfig
         LegacyManaShieldAndSwellLifeUncapped = this.LegacyManaShieldAndSwellLifeUncapped,
         LegacyAgilityBreakpoints = this.LegacyAgilityBreakpoints,
         LegacyReflectStunlock = this.LegacyReflectStunlock,
-        LegacyDwTeleportNoCooldown = this.LegacyDwTeleportNoCooldown,
         LegacyRfAndSummonerPvpRules = this.LegacyRfAndSummonerPvpRules,
         AllowAncientPlusExcellent = this.AllowAncientPlusExcellent,
         AllowExcellentPlusSocket = this.AllowExcellentPlusSocket,
         AllowHarmonyOnAncient = this.AllowHarmonyOnAncient,
         PentagramUnlimitedTrades = this.PentagramUnlimitedTrades,
+        PentagramTradeLimitConfigured = this.PentagramTradeLimitConfigured,
         PkRedDropItemsOnDeath = this.PkRedDropItemsOnDeath,
         PkRedDropChancePercent = Math.Clamp(this.PkRedDropChancePercent, 0, 100),
     };

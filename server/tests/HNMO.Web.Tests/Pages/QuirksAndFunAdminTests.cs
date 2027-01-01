@@ -11,6 +11,7 @@ using System.Linq;
 using Bunit;
 using HNMO.GameLogic.FunMode;
 using HNMO.GameLogic.ItemTrail;
+using HNMO.GameLogic.SeasonRules;
 using HNMO.Integrity;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Security.Core;
@@ -229,13 +230,40 @@ public sealed class QuirksAndFunAdminTests
         var cutS6 = ctx.Render<SeasonQuirksAndRules>(p => p.Add(x => x.SeasonCode, "s6"));
         Assert.That(cutS6.FindAll("#s69-manashield-swell"), Is.Not.Empty);
         Assert.That(cutS6.FindAll("#s69-pentagram"), Is.Empty);
-        Assert.That(cutS6.FindAll("#s69-warn-pk-drop"), Is.Empty);
+        Assert.That(cutS6.Find("#s69-warn-pk-drop"), Is.Not.Null);
 
         var cutS9 = ctx.Render<SeasonQuirksAndRules>(p => p.Add(x => x.SeasonCode, "s9"));
-        cutS9.Find("#s69-manashield-swell").Change(true);
+        Assert.That(cutS9.FindAll("#s69-pentagram"), Is.Empty);
+        cutS9.Find("#s69-pk-drop").Change(true);
         cutS9.Find("#s69-save-btn").Click();
         Assert.That(cutS9.Find("#s69-live-apply-toast"), Is.Not.Null);
-        Assert.That(service.LoadState().S6S9Quirks.LegacyManaShieldAndSwellLifeUncapped, Is.True);
+        Assert.That(service.LoadState().S6S9Quirks.PkRedDropItemsOnDeath, Is.True);
+    }
+
+    /// <summary>Saving from the Season 6.3 panel preserves Season 9's pentagram trade limit choice in the shared file.</summary>
+    [Test]
+    public void TrySaveS6S9Quirks_SavingS6PreservesS9PentagramTradeLimit()
+    {
+        var service = new QuirksAndFunAdminService(this._settingsPath, () => PolicyWith(QuirksAndFunAdminService.S6S9QuirksHubKey));
+
+        // 1. Season 9 explicitly sets the 5-trade limit (PentagramUnlimitedTrades = false).
+        var s9Config = new S6S9QuirksConfig { PentagramUnlimitedTrades = false };
+        Assert.That(service.TrySaveS6S9Quirks(s9Config, "s9", isVi: false, out var errS9), Is.True, errS9);
+        var afterS9 = service.LoadState().S6S9Quirks;
+        Assert.That(afterS9.PentagramTradeLimitConfigured, Is.True);
+        Assert.That(afterS9.PentagramUnlimitedTrades, Is.False);
+
+        // 2. Season 6.3 saves an unrelated setting (PK red drop chance) — must NOT reset Season 9's pentagram fields.
+        var s6Config = new S6S9QuirksConfig { PkRedDropChancePercent = 25, PentagramUnlimitedTrades = true };
+        Assert.That(service.TrySaveS6S9Quirks(s6Config, "s6", isVi: false, out var errS6), Is.True, errS6);
+
+        var afterS6 = service.LoadState().S6S9Quirks;
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterS6.PkRedDropChancePercent, Is.EqualTo(25));
+            Assert.That(afterS6.PentagramTradeLimitConfigured, Is.True);
+            Assert.That(afterS6.PentagramUnlimitedTrades, Is.False);
+        });
     }
 
     /// <summary>FLD-AS-01 clamps Lucky x2 chance 0..25%, enforces Administrator + PURGE confirm, and logs audit entries.</summary>
@@ -270,8 +298,28 @@ public sealed class QuirksAndFunAdminTests
 
         cut.Find("#fld-purge-confirm-input").Change("PURGE");
         cut.Find("#fld-purge-btn").Click();
+        Assert.That(cut.Find("#fld-purge-preview"), Is.Not.Null);
+        cut.Find("#fld-purge-confirm-final-btn").Click();
         Assert.That(cut.Find("#fld-purge-toast").TextContent, Does.Contain("4"));
         Assert.That(cut.Find("#fld-audit-list").TextContent, Does.Contain("PurgeFunCloneItems"));
+    }
+
+    [Test]
+    public void FunLuckyMode_ShowsErrorWhenPreviewThrows()
+    {
+        var service = new QuirksAndFunAdminService(this._settingsPath, () => PolicyWith(QuirksAndFunAdminService.FunLuckyHubKey));
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<NavigationHistory>();
+        ctx.Services.AddSingleton(service);
+
+        var cut = ctx.Render<FunLuckyMode>(p => p
+            .Add(x => x.SeasonCode, "s6")
+            .Add(x => x.IsAdministrator, true)
+            .Add(x => x.PreviewCallbackAsync, () => Task.FromException<int>(new InvalidOperationException("boom"))));
+
+        cut.Find("#fld-purge-confirm-input").Change("PURGE");
+        cut.Find("#fld-purge-btn").Click();
+        Assert.That(cut.Find("#fld-error").TextContent, Does.Contain("Could not preview"));
     }
 
     /// <summary>SIT-AS-01 defaults OFF, clamps retentionDays 1..30, persists MaskCharacterNames, and shows How/Warning blocks.</summary>
@@ -388,6 +436,7 @@ public sealed class QuirksAndFunAdminTests
             .Add(x => x.PurgeCallback, () => 2));
         cut.Find("#fld-purge-confirm-input").Change("PURGE");
         cut.Find("#fld-purge-btn").Click();
+        cut.Find("#fld-purge-confirm-final-btn").Click();
 
         Assert.That(cut.Find("#fld-purge-toast").TextContent, Does.Contain("2"));
     }

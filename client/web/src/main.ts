@@ -5,6 +5,7 @@ import { getMissingAssetCount, getMissingAssets, type MissingAssetEntry } from '
 import { setHostTimeZone } from './hostTimeZone.js';
 import { currentLanguage, hasSavedLanguage, initLanguage, localText, onLanguageChange, savedLanguage, setLanguage, translate, welcomeMapMessage, type Language } from './i18n.js';
 import { loadGameName } from './gameName.js';
+import { applyBrandPackToDocument, loadVerifiedBrandPack } from './ui/hostMediaLoader.js';
 import { CREDENTIAL_ASCII_MESSAGE, guardCredentialInput, hasRejectedCredentialInput } from './credentialInput.js';
 import { appendSeasonToUrl, parseLaunchSeason, readLaunchParamsFromUrl, type LaunchSeasonKey } from './launchSeason.js';
 import { installMobileBridge } from './mobileBridge.js';
@@ -27,14 +28,18 @@ import { Chat } from './game/chat.js';
 import { eventOfMap } from './game/events.js';
 import { glowMaterialCount, loadGlowColors, prewarmItemGlow } from './game/itemGlow.js';
 import { drawItem } from './ui/itemIcons.js';
-import { BAG, Inventory } from './game/inventory.js';
+import { BAG, Inventory, Storage } from './game/inventory.js';
 import { ItemWindows } from './ui/itemWindows.js';
 import { ItemTooltipView } from './ui/itemTooltipView.js';
 import { CharacterStats, isOutlawHeroState } from './game/stats.js';
 import { Hud } from './ui/hud.js';
 import { hudScale } from './ui/nativeText.js';
 import { setUpGuide, toggleGuideOverlay } from './ui/guide.js';
-import { cameraLockedOn, loadSettings as loadGameSettings, plainScreensOn, setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
+import { setUpBuildPlannerOverlay } from './ui/buildPlannerOverlay.js';
+import { cameraLockedOn, loadSettings as loadGameSettings, mapWeatherOn, plainScreensOn, setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
+import { buildPingEchoPacket, NetworkQualityTracker, parsePingEchoPacket } from './ui/networkQualityIndicator.js';
+import { MapWeatherRenderer } from './ui/mapWeatherRenderer.js';
+import { clearCustomVisualsSlice, fetchCustomVisualsSlice } from './ui/customTitlesAndShaderTint.js';
 import { initPwaSupport } from './ui/pwaInstall.js';
 import { setKtx2Renderer, setDataBaseUrl, clearTextureCache, loopKeyCount } from './bmd.js';
 import { FRAME_SECTIONS, PerfRecorder } from './game/perfRecorder.js';
@@ -42,8 +47,8 @@ import { MovementRecorder } from './game/movementRecorder.js';
 import { PerfReportWindow } from './ui/perfReportWindow.js';
 import { applyPixelRatio, frameDue, isBatterySaver, performanceFlags, type HudMode } from './render/quality.js';
 import { Talismans } from './game/talismans.js';
-import { findItemReverse, HOTKEY_LETTERS, isHighValue, jewelApplies, isSellingBan, ItemHotkeys, ItemUser, itemTypesInUseOrder, rightClickBagItem } from './game/itemUse.js';
-import { loadSkillData, masterSkillToBaseSkill, forgetServerSkillRequirements, parseServerCooldownsPacket, readServerSkillRequirements, skillCooldowns, skillEffectOf, SkillList, skillInfo, skillRequirementsMet, skillUsableWithEquipment } from './game/skills.js';
+import { collectSellJunkEntries, findItemReverse, HOTKEY_LETTERS, isHighValue, jewelApplies, isSellingBan, ItemHotkeys, ItemUser, itemTypesInUseOrder, rightClickBagItem, runSellJunkQueue } from './game/itemUse.js';
+import { isCastleSiegeSkillAllowed, loadSkillData, masterSkillToBaseSkill, forgetServerSkillRequirements, parseServerCooldownsPacket, parseSiegeSkillAnywherePacket, readServerSkillRequirements, resetSiegeSkillAnywhere, setSiegeSkillAnywhereAllowed, skillCooldowns, skillEffectOf, SkillList, skillInfo, skillRequirementsMet, skillUsableWithEquipment } from './game/skills.js';
 import { skillTooltipLines } from './game/skillTooltip.js';
 import { isRepairedWithAll, loadItemValueData, repairAllCost } from './game/itemValue.js';
 import { CharacterWindow } from './ui/characterWindow.js';
@@ -59,7 +64,10 @@ import { UltimateAutoPlayWindow } from './ui/ultimateAutoPlayWindow.js';
 import { MissionsWindow } from './ui/missionsWindow.js';
 import { WorldBossWindow } from './ui/worldBossWindow.js';
 import { TimetableWindow } from './ui/timetableWindow.js';
+import { fetchAndApplyMapOverride } from './ui/mapOverrideRenderer.js';
 import { EventAlertsWindow } from './ui/eventAlertsWidget.js';
+import { EquipmentInspectWindow } from './ui/equipmentInspectWindow.js';
+import { parseInspectCommand } from './ui/equipmentInspectModal.js';
 import { LuckyNumberWindow } from './ui/luckyNumberWindow.js';
 import { MarriageWindow } from './ui/marriageWindow.js';
 import { MarketWindow } from './ui/marketWindow.js';
@@ -86,6 +94,7 @@ import { GiftCodesWindow } from './ui/giftCodesWindow.js';
 import { CatchupBanner } from './ui/catchupBanner.js';
 import { handleSeasonNineClientState, onRealmFeaturesChange, realmFeatures, realmHasWindow, requestSeasonNineClientState, resetRealmFeatures } from './game/seasonNineClient.js';
 import { SeasonPlanWindow } from './ui/seasonPlanWindow.js';
+import { DropGuideWindow } from './ui/dropGuideWindow.js';
 import { LeftoversWindow } from './ui/leftoversWindow.js';
 import { MountChainWindow } from './ui/mountChainWindow.js';
 import { RankingWindow } from './ui/rankingWindow.js';
@@ -107,6 +116,7 @@ import { GameSounds } from './game/gameSounds.js';
 import { Party, facingPlayer } from './game/party.js';
 import { PartyList } from './ui/partyList.js';
 import { PartyWindow } from './ui/partyWindow.js';
+import { DEFAULT_PARTY_VOICE_HOST_CONFIG, PartyVoiceManager, type PartyVoiceHostConfig } from './game/partyVoice.js';
 import { PartyOptionsWindow } from './ui/partyOptionsWindow.js';
 import { CommandWindow } from './ui/commandWindow.js';
 import { ChatCommandWindow } from './ui/chatCommandWindow.js';
@@ -118,6 +128,8 @@ import { confirmInGame, messageInGame } from './ui/confirmDialog.js';
 import { confirmOpen } from './ui/gameDialogs.js';
 import { chooseInGame } from './ui/mixWindow.js';
 import { installExtraNpcWindows, openClientNpcDialog } from './ui/npcWindows.js';
+import { NpcBuyBackPanel } from './ui/npcBuyBack.js';
+import { EventInventoryPanel } from './ui/eventInventory.js';
 import { QuestWindows } from './ui/questWindows.js';
 import { setUpEvents, type EventSystem } from './ui/eventWindows.js';
 import { setUpInstanceEvents, type InstanceEventSystem } from './ui/instanceEventWindows.js';
@@ -132,6 +144,7 @@ import { inChaosCastle, PlayerActions } from './game/combatLook.js';
 import { installTouchControls, LOBBY_STATE_EVENT } from './ui/touchControls.js';
 import { installWindowFold } from './ui/windowFold.js';
 import { loadAutoLootFilter, MobileHud } from './ui/mobileHud.js';
+import { countJewels, PowerSaverOverlay, type PowerSaverSnapshot } from './ui/powerSaverOverlay.js';
 import { GateWatcher } from './game/gates.js';
 import { Trade } from './ui/tradeWindow.js';
 import { ChaosMachine } from './ui/mixWindow.js';
@@ -145,6 +158,7 @@ import { characterSelectedSound, interfaceClickSound } from './audio/soundEvents
 import { CharacterStage, type StageCharacter } from './scenes/characterStage.js';
 import { AUTO_PLAY_DATA_LENGTH, decodeAutoPlayConfig, encodeAutoPlayConfig, initialAutoPlayConfig, type AutoPlayConfig } from './game/autoPlayConfig.js';
 import { AutoPlaySettingsWindow } from './ui/autoPlayWindows.js';
+import { AutoPlayPrefsClient } from './game/autoPlayPrefs.js';
 import { maxDurability, repairCost } from './game/itemValue.js';
 import { keepNextGradeSparkles } from './render/effects/nextGrade.js';
 import { DarkSideDash } from './render/effects/darkSideDash.js';
@@ -204,6 +218,16 @@ const showLanguage = (language: Language) => {
   if (web) { const label = vi ? 'Trang web HNMO' : 'HNMO website'; web.title = label; web.setAttribute('aria-label', label); }
   const fb = document.getElementById('hnmoStageFacebook');
   if (fb) { const label = vi ? 'HNMO trên Facebook' : 'HNMO on Facebook'; fb.title = label; fb.setAttribute('aria-label', label); }
+  const setLabel = (selector: string, en: string, vn: string) => {
+    const el = document.querySelector<HTMLElement>(selector);
+    if (el) el.textContent = vi ? vn : en;
+  };
+  setLabel('#websiteLoginButton', 'Log in on the website', 'Đăng nhập trên website');
+  setLabel('#loginForm label[for="username"]', 'Account', 'Tài khoản');
+  setLabel('#loginForm label[for="password"]', 'Password', 'Mật khẩu');
+  setLabel('#loginForm label[for="host"]', 'Connect server', 'Server kết nối');
+  setLabel('#loginForm label[for="port"]', 'Port', 'Cổng');
+  setLabel('#loginForm button.primary[type="submit"]', 'Connect', 'Kết nối');
 };
 let activeLanguageConnection: Connection | null = null;
 const sendAccountLanguage = (connection: Connection | null | undefined, language: Language) => {
@@ -325,6 +349,7 @@ export interface GameState {
   missions?: MissionsWindow;
   worldBosses?: WorldBossWindow;
   timetable?: TimetableWindow;
+  equipmentInspect?: EquipmentInspectWindow;
   luckyNumber?: LuckyNumberWindow;
   marriage?: MarriageWindow;
   market?: MarketWindow;
@@ -370,6 +395,7 @@ export interface GameState {
   windowMenu?: WindowMenu;
   sysMenu?: SysMenu;
   mobileHud?: MobileHud;
+  powerSaver?: PowerSaverOverlay;
   pingMs?: number | null;
   connection?: Connection;
   cooldowns?: typeof skillCooldowns;
@@ -446,6 +472,10 @@ interface LoginSettings { relay: string; host: string; port: string; username: s
 THREE.ColorManagement.enabled = false;
 
 const FOG = { color: new THREE.Color(0x0a0d14), near: 2600, far: 4200 };
+const BASE_FOG_NEAR = 2600;
+const BASE_FOG_FAR = 4200;
+const baseSkyColor = new THREE.Color(0x0a0d14);
+const mapWeather = new MapWeatherRenderer();
 const CAMERA = { distance: 1250, minDistance: 500, maxDistance: 2600, pitch: 48 * Math.PI / 180, yaw: -45 * Math.PI / 180 };
 const LABEL_RANGE_CELLS = 18;
 const MAX_FRAME_SECONDS = 0.5; // animations and effects don't jump minutes after a hidden tab
@@ -528,6 +558,12 @@ const mobileBridge = installMobileBridge({
 // HNMO extra: the performance report (Settings, or Ctrl+Shift+P): what the frames cost on the player's computer.
 let settingsWindow: SettingsWindow | null = null;
 let gameOptionsWindow: SettingsWindow | null = null;
+function syncMapWeather(enabled = gameOptionsWindow?.current.mapWeather ?? mapWeatherOn()): void {
+  const q = gameOptionsWindow?.current.quality;
+  const lowSpec = q ? (q.reducedEffects || q.renderScale <= 0.65) : false;
+  mapWeather.setState({ enabled, mapNumber: state.mapNumber, lowSpec });
+  mapWeather.applyToFog(FOG, baseSkyColor, BASE_FOG_NEAR, BASE_FOG_FAR);
+}
 let heroClassIndex = 0;
 const perfRecorder = new PerfRecorder({
   renderer, canvas: ui.canvas,
@@ -608,6 +644,7 @@ function resize() {
   applyPixelRatio(); // the pixel budget follows the window's size (render/quality.ts)
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
+  mapWeather.resize();
 }
 window.addEventListener('resize', resize);
 
@@ -642,16 +679,26 @@ let mapsLoading = 0;
 /** The loading bar's meter while the game world loads after the character choice (ui/loadingProgress.ts). */
 let worldMeter: LoadMeter | null = null;
 
+if (typeof document !== 'undefined') {
+  void loadVerifiedBrandPack().then((pack) => applyBrandPackToDocument(pack));
+}
+
 async function loadMapNow(mapNumber: number): Promise<void> {
   if (state.online || ui.login.hidden) void mapBanner.show(mapNumber, mapName(mapNumber));
   if (state.worldGroup) root.remove(state.worldGroup);
   setStatus(`Loading ${mapName(mapNumber)}…`, 0.05);
   const data = await loadWorldData(mapNumber);
+  await fetchAndApplyMapOverride(mapNumber, currentSeason(), data);
+  void fetchCustomVisualsSlice(currentSeason());
   const world = await createWorld(data, FOG, (progress) => { setStatus('Loading world objects…', 0.1 + progress * 0.8); worldMeter?.progress(progress); });
   const glowBones = await restingBones(data, glowBoneTypes(mapNumber));
   state.world = { ...data, terrain: world.terrain };
   world.terrain.visible = drawsGround(mapNumber); // a hidden ground is still clicked on
-  FOG.color.copy(skyColor(mapNumber));
+  baseSkyColor.copy(skyColor(mapNumber));
+  FOG.color.copy(baseSkyColor);
+  state.mapNumber = mapNumber;
+  mapWeather.attachTo(root);
+  syncMapWeather();
   state.autoPlaySparkles?.dispose();
   state.autoPlaySparkles = new AutoPlaySparkles({
     scene: root,
@@ -911,8 +958,15 @@ window.addEventListener('pointerup', (event) => {
     const target = pickCastTarget(event);
     state.combat.cast(target, target ? { ...target.cell } : pickCell(event));
     // A right click on a player puts the name in the chat's whisper box (UpdateWhisperTargetFromRightClick; not in Chaos Castle).
+    // Alt + Right-click opens Equipment Inspect for that player.
     const player = target?.kind === 'monster' ? null : pickCharacter(event, ['player']);
-    if (player && eventOfMap(state.mapNumber ?? null) !== 'chaosCastle') chat.setWhisperTarget(player.name);
+    if (player && eventOfMap(state.mapNumber ?? null) !== 'chaosCastle') {
+      if (event.altKey) {
+        void state.equipmentInspect?.inspect(player.name);
+      } else {
+        chat.setWhisperTarget(player.name);
+      }
+    }
   }
   view.dragging = false;
 });
@@ -1156,13 +1210,30 @@ function frame(now: number): void {
   if (fpsTime >= 1) { currentFps = Math.round(frames / fpsTime); ui.fps.textContent = `${currentFps} fps`; frames = 0; fpsTime = 0; }
   // The performance report measures the frame's parts while it records (game/perfRecorder.ts).
   const rec = perfRecorder.recording ? perfRecorder : null;
-  step(dt, rec, rawDt);
+  step(dt, rec, rawDt, now);
   if (rec) rec.endFrame(now);
   requestAnimationFrame(frame);
 }
 
+function powerSaverSnapshot(): PowerSaverSnapshot {
+  const s = state.stats;
+  const nextExp = Math.max(1, s?.nextExperience ?? 1);
+  const expPercent = s ? Math.max(0, Math.min(100, (s.experience / nextExp) * 100)) : 0;
+  return {
+    realmKey: currentSeason(),
+    locale: currentLanguage() === 'vi' ? 'vi' : 'en',
+    autoPlayActive: state.autoPlay?.active ?? false,
+    heroDead: state.hero?.dead ?? false,
+    level: s?.level ?? 1,
+    expPercent,
+    zen: state.inventory?.money ?? 0,
+    jewels: state.inventory ? countJewels(state.inventory.items.values()) : 0,
+    freeBagCells: state.inventory ? state.inventory.countFreeBagCells() : 1,
+  };
+}
+
 /** One frame's work: the world moves on by `dt` seconds and is drawn. The interface keeps the real time (`uiDt`) while a test speed runs. */
-function step(dt: number, rec: PerfRecorder | null, uiDt = dt): void {
+function step(dt: number, rec: PerfRecorder | null, uiDt = dt, now = performance.now()): void {
   rec?.beginFrame();
   if (state.hero) {
     state.hero.update(dt, state.world!);
@@ -1176,6 +1247,12 @@ function step(dt: number, rec: PerfRecorder | null, uiDt = dt): void {
     state.deaths?.update(dt);
     state.projectiles?.update(dt);
     state.effects?.update(dt);
+    const wHeight = (x: number, y: number) => (state.world ? sampleHeight(state.world.heights, x, y) : 0);
+    mapWeather.update(uiDt, {
+      heroPosition: state.hero ? { x: state.hero.position.x, y: state.hero.position.y, z: wHeight(state.hero.position.x, state.hero.position.y) } : null,
+      heightAt: wHeight,
+      cameraQuaternion: camera.quaternion,
+    });
     keepSparkles?.();
     rec?.lap('effects');
     state.autoPlay?.update();
@@ -1287,6 +1364,7 @@ function step(dt: number, rec: PerfRecorder | null, uiDt = dt): void {
         potionCounts,
         potionItems,
       });
+      state.powerSaver?.update(powerSaverSnapshot());
     }
     const position = `${state.hero.cell.x}, ${state.hero.cell.y}`;
     if (position !== shownPosition) { ui.position.textContent = position; shownPosition = position; }
@@ -1297,8 +1375,10 @@ function step(dt: number, rec: PerfRecorder | null, uiDt = dt): void {
   } else {
     characterStage?.update(uiDt);
   }
-  renderer.render(scene, camera);
-  rec?.lap('render');
+  if (!state.powerSaver || state.powerSaver.shouldRender(now)) {
+    renderer.render(scene, camera);
+    rec?.lap('render');
+  }
 }
 let shownPosition = '';
 /** The character named in screenshots' captions. */
@@ -1388,7 +1468,7 @@ function withQuickPlay(container: HTMLElement, source: RealmServers<SeasonServer
       pvp: server.meta?.pvpEnabled,
       load: server.load,
     }, vi);
-    const html = `▶ ${vi ? 'Chơi ngay' : 'Play now'}<small>${escapeHtml(quick.character)} · ${escapeHtml(label)}</small>`;
+    const html = `▶ ${vi ? 'Chơi ngay' : 'Play now'} <small>${escapeHtml(quick.character)} · ${escapeHtml(label)}</small>`;
     if (button.innerHTML !== html) button.innerHTML = html;
   };
   const stop = source.subscribe(sync);
@@ -1439,7 +1519,7 @@ async function chooseCharacter(connection: Connection): Promise<CharacterListEnt
   try {
     for (;;) {
       const choices: (CharacterListEntry | typeof NEW_CHARACTER)[] = characters.length < MAX_CHARACTERS ? [...characters, NEW_CHARACTER] : characters;
-      const picked = chooseFrom(ui.characters, choices, (c) => ('create' in c ? '+ Create a character<small>Dark Wizard, Dark Knight, Fairy Elf, …</small>' : `${escapeHtml(c.name)}<small>${levelAndClass(c.level, CLASSES[c.classIndex] ?? '')}</small>`));
+      const picked = chooseFrom(ui.characters, choices, (c) => ('create' in c ? '+ Create a character <small>Dark Wizard, Dark Knight, Fairy Elf, …</small>' : `${escapeHtml(c.name)} <small>${levelAndClass(c.level, CLASSES[c.classIndex] ?? '')}</small>`));
       // The buttons know their characters' places: a pick on the stage marks one, a double click or Enter presses it.
       ui.characters.querySelectorAll<HTMLButtonElement>('button.choice').forEach((button, index) => {
         const choice = choices[index];
@@ -1935,7 +2015,7 @@ class StartupAbortedError extends Error {
 }
 
 const destinationGone = (): string => (currentLanguage() === 'vi'
-  ? 'Máy chủ cần vào hiện không còn hoặc không xác nhận được. Hãy đăng nhập lại để chọn máy chủ.'
+  ? 'Server cần vào hiện không còn hoặc không xác nhận được. Hãy đăng nhập lại để chọn server.'
   : 'The server to enter is not available any more, or could not be confirmed. Log in again to choose a server.');
 
 /** The server being played (its start screen column and id): where "Leave the Arena" comes back to. */
@@ -2011,13 +2091,20 @@ async function travelDestination(settings: LoginSettings, connectServer: { host:
   }
   const realm = travelFallbackRealm(want.column, want.realm);
   if (!realm) throw new DestinationGoneError(destinationGone());
-  const fresh = await realmDiscovery().requireFresh();
-  const route = fresh.fresh ? routeOf(fresh.realms[realm], connectServer) : null;
-  if (!route || (want.port !== undefined && route.port !== want.port)) throw new DestinationGoneError(destinationGone());
-  const servers = await loadRealmServers(settings, realm, route, seasonSixMeta).catch(() => [] as SeasonServer[]);
-  const found = servers.find(matches);
-  if (!found) throw new DestinationGoneError(destinationGone());
-  return found;
+  const maxAttempts = 3;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const fresh = await realmDiscovery().requireFresh();
+    const route = fresh.fresh ? routeOf(fresh.realms[realm], connectServer) : null;
+    if (route && (want.port === undefined || route.port === want.port)) {
+      const servers = await loadRealmServers(settings, realm, route, seasonSixMeta).catch(() => [] as SeasonServer[]);
+      const found = servers.find(matches);
+      if (found) return found;
+    }
+    if (attempt < maxAttempts) {
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
+  throw new DestinationGoneError(destinationGone());
 }
 
 async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena' | 'home', resume?: ResumePlan, preferredSeason?: LaunchSeasonKey): Promise<void> {
@@ -2112,7 +2199,7 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
   }
   if (!source.decided && !source.servers().length && source.allClosed()) { source.dispose(); throw new Error('The connect server lists no game servers.'); }
   // The list is there: the status line says what to do next and fades, instead of covering the servers.
-  setStatus(currentLanguage() === 'vi' ? 'Chọn máy chủ.' : 'Choose a server.', 1);
+  setStatus(currentLanguage() === 'vi' ? 'Chọn server.' : 'Choose a server.', 1);
   // Servers of one world stand together, in the order of the worlds list.
   base.sort((a, b) => (a.meta?.worldOrder ?? 0) - (b.meta?.worldOrder ?? 0) || a.id - b.id);
   const quick = loadQuickPlay();
@@ -2167,7 +2254,7 @@ function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<Season
       vi,
       onPick: (server) => { source.pick(server); },
       // The desktop's MESSAGE_SERVER_BUSY box (MsgWin: "The server is full"), as the game's OK box.
-      onBusy: () => { void showConfirm({ lines: [vi ? 'Máy chủ đã đầy.' : 'The server is full.'], tag: 'server-busy' }); },
+      onBusy: () => { void showConfirm({ lines: [vi ? 'Season này hiện đang đầy. Vui lòng thử lại sau.' : 'This season is full right now. Please try again later.'], tag: 'server-busy' }); },
       playClick: (kind) => { const sound = interfaceClickSound(kind); if (sound) audioSystem().play(sound); },
     });
     if (done || characterStage !== stage) { opened.close(); return; }
@@ -2436,6 +2523,20 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       vitality: stats.vitality, energy: stats.energy, leadership: stats.leadership, maxLife: stats.maxLife, maxMana: stats.maxMana,
     }),
   });
+  const dropGuide = new DropGuideWindow({
+    parent: document.body,
+    realmLabel: () => {
+      const label = playedServer && 'name' in playedServer ? playedServer.name : playedServer?.column;
+      return typeof label === 'string' ? label : null;
+    },
+  });
+  void dropGuide.checkEnabled();
+  state.itemWindows.dropGuideEnabled = () => dropGuide.isEnabled;
+  state.itemWindows.onInspectDrops = (item) => {
+    if (!dropGuide.isEnabled) return false;
+    void dropGuide.openForItem(item.group, item.number);
+    return true;
+  };
   inventory.onChange((what) => { if (what === 'inventory') wearInventory(character); });
   wearInventory(character); // what the hero wears now, from the inventory the server sent with the character
   ui.login.hidden = true;
@@ -2452,6 +2553,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     connection, root, world: state.world!, hero: state.hero!, playerId,
     onMessage: (text, kind, sender) => chat.add(text, kind, sender),
     onMapChanged: async (map, x, y) => {
+      state.autoPlay?.requestStop();
+      state.autoPlay?.stop();
       dockCoordinator?.closeNpcWindows();
       state.ground?.clear(); // the server sends the new map's drops
       await loadMap(map);
@@ -2648,7 +2751,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     },
     onKilled: (dead) => {
       deaths.died(dead, dead.kind === 'player' && !dead.transformed ? null : dead.monsterNumber);
-      if (dead === online.hero) talismans.heroDied();
+      if (dead === online.hero) {
+        talismans.heroDied();
+        state.powerSaver?.exit('dead');
+      }
       if (dead.kind === 'player' || dead === online.hero) sounds.playerHurt(dead === online.hero ? character.classIndex : dead.classIndex ?? 0, true);
       else {
         // SetPlayerDie: a skeleton (and the Death Cow) bursts into bones; another player-shaped one screams.
@@ -3007,7 +3113,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     cast: (skill, target) => state.combat?.cast(target, { ...target.cell }, skill) ?? false,
     attack: (target) => state.combat?.attack(target),
     busy: () => (state.combat?.busy ?? false) || online.hero.isPlayingOnce,
-    skillUsable: (skill) => [...skills.skills.values()].includes(skill) && skillRequirementsMet(skill, stats, character.classIndex),
+    skillUsable: (skill) => [...skills.skills.values()].includes(skill) && skillRequirementsMet(skill, stats, character.classIndex) && isCastleSiegeSkillAllowed(skill, Boolean(state.fieldEvents?.siege.battleStarted)),
     knowsSkill: (skill) => [...skills.skills.values()].includes(skill),
     // The helper picks its next action itself after a support cast (CastSkill's Attacking = -1).
     castSupport: (skill, target) => {
@@ -3052,13 +3158,19 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     isJewel: (item) => itemDefinition(item.group, item.number)?.tags?.includes('jewel') ?? false,
     message: (text) => chat.add(text, 'system'),
     lootFilter: () => loadAutoLootFilter(),
+    allowAncient: () => currentSeason() !== 'classic',
   });
   // The settings: the desktop's defaults until the server's copy arrives (MuHelperConfigurationData).
   let autoPlayConfig: AutoPlayConfig = initialAutoPlayConfig();
   autoPlay.setConfig(autoPlayConfig);
   state.autoPlay = autoPlay;
+  const autoPlayPrefs = new AutoPlayPrefsClient(
+    (frame) => { connection.sendBytes(frame); },
+    (msg) => { chat.add(msg, 'system'); },
+  );
   const settingsWindow = new AutoPlaySettingsWindow({
     skills, classIndex: character.classIndex, config: () => autoPlayConfig,
+    prefs: autoPlayPrefs,
     onSave: (config) => {
       autoPlayConfig = config;
       autoPlay.setConfig(config);
@@ -3087,6 +3199,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   };
   connection.onPacket(applyServerConfig);
   earlyPackets.forEach(applyServerConfig);
+  const applyAutoPlayPrefs = (bytes: Uint8Array) => { autoPlayPrefs.handlePacket(bytes); };
+  connection.onPacket(applyAutoPlayPrefs);
+  earlyPackets.forEach(applyAutoPlayPrefs);
+  autoPlayPrefs.query();
   const autoPlayBar = new AutoPlayBar({ settings: () => { void settingsWindow.toggle(); }, toggle: () => autoPlay.toggle() });
   state.autoPlayBar = autoPlayBar;
   const autoPlayBarReady = autoPlayBar.open();
@@ -3285,12 +3401,39 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const timetable = new TimetableWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
     onOpenAlerts: () => eventAlerts.open(),
+    isAudioMuted: () => sounds.audio.getSettings().muted,
+    onReminderAlert: (alert) => {
+      if (alert.playChime) sounds.click();
+      chat.add(`${alert.title} — ${alert.message}`, 'system');
+    },
   });
   window.addEventListener('hnmo-event-alerts-open', () => eventAlerts.open());
   state.timetable = timetable;
   connection.onPacket((bytes) => { timetable.handle(bytes); });
   timetable.start();
   window.addEventListener('hnmo-timetable-open', () => timetable.open());
+
+  // Equipment Inspect (/inspect <Name>, Alt+Right-Click on a player, or target bar Inspect button).
+  const equipmentInspect = new EquipmentInspectWindow({
+    heroName: () => character.name,
+    click: () => sounds.click(),
+    onUnavailable: () => {
+      overlay.setInspectHandler(undefined);
+    },
+  });
+  state.equipmentInspect = equipmentInspect;
+  overlay.setInspectHandler(
+    (playerName) => { void equipmentInspect.inspect(playerName); },
+    currentLanguage() === 'vi' ? 'Xem đồ' : 'Inspect',
+  );
+  onLanguageChange(() => {
+    if (state.equipmentInspect) {
+      overlay.setInspectHandler(
+        (playerName) => { void equipmentInspect.inspect(playerName); },
+        currentLanguage() === 'vi' ? 'Xem đồ' : 'Inspect',
+      );
+    }
+  });
   // HNMO's daily lucky number (L): pick a number, view draw odds/prizes and claim waiting jewels.
   const luckyNumber = new LuckyNumberWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
@@ -3360,6 +3503,11 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   window.addEventListener('hnmo-escrow-open', () => {
     if (!escrowEnabled || realmFeatures().isClassic || !realmHasWindow('escrow')) return;
     escrow.open();
+  });
+  state.powerSaver?.dispose();
+  state.powerSaver = new PowerSaverOverlay();
+  window.addEventListener('hnmo-power-saver-toggle', () => {
+    state.powerSaver?.toggle(powerSaverSnapshot());
   });
   // HNMO Arena (Alt+A, 🏟 in the phone menu): travel to the Arena and back with a one-time ticket (ui/arenaWindow.ts).
   const arena = new ArenaWindow({
@@ -3600,6 +3748,26 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { accountSafety.handle(bytes); });
   for (const bytes of earlyPackets) accountSafety.handle(bytes);
   accountSafety.start();
+  const npcBuyBack = new NpcBuyBackPanel({
+    sendBytes: (bytes) => connection.sendBytes(bytes),
+    message: (text) => chat.add(text, 'system'),
+    itemName: (group, number) => itemName(group, number),
+  });
+  connection.onPacket((bytes) => { npcBuyBack.handlePacket(bytes); });
+  for (const bytes of earlyPackets) npcBuyBack.handlePacket(bytes);
+  itemWindows.shop.onOpenChange = (open) => { if (open) npcBuyBack.onShopOpen(); else npcBuyBack.onShopClose(); };
+  const eventInventory = new EventInventoryPanel({
+    language: () => (navigator.language.toLowerCase().startsWith('vi') ? 'vi' : 'en'),
+    send: (bytes) => connection.sendBytes(bytes),
+  });
+  connection.onPacket((bytes) => { eventInventory.handlePacket(bytes); });
+  for (const bytes of earlyPackets) eventInventory.handlePacket(bytes);
+  const prevOnCloseForBuyBack = connection.onClose;
+  connection.onClose = () => {
+    eventInventory.dispose();
+    npcBuyBack.dispose();
+    prevOnCloseForBuyBack?.();
+  };
   // HNMO's new-player guide (Y): the current step, where to go (an arrow on the screen), the rewards; it opens by itself
   // for a character whose guide runs. The (i) guide and the touch "more" menu open it too.
   const onboarding = new OnboardingWindow({
@@ -3629,6 +3797,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const talkBeforeGuide = online.onTalk;
   online.onTalk = (npc) => { talkBeforeGuide?.(npc); if (onboarding.isOpen) onboarding.close(); };
   window.addEventListener('hnmo-onboarding-open', () => onboarding.open());
+  window.addEventListener('hnmo-guide-open', () => { toggleGuide(); });
+  window.addEventListener('hnmo-language-toggle', () => { void setLanguage(currentLanguage() === 'vi' ? 'en' : 'vi'); });
+  window.addEventListener('hnmo-sound-toggle', () => { sounds.audio.setMuted(!sounds.audio.getSettings().muted); });
   window.addEventListener('keydown', (event) => {
     if (isImeComposing(event) || isTyping(event)) return;
     if (!realmFeatures().muHelper) return;
@@ -3638,9 +3809,19 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     else if (pressedLetter === 'Z' && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); void settingsWindow.toggleTab(4); }
     else if (isPlainKey(event, 'Z')) { event.preventDefault(); void settingsWindow.toggle(); }
   });
+  resetSiegeSkillAnywhere();
+  connection.onPacket((bytes) => {
+    const allowed = parseSiegeSkillAnywherePacket(bytes);
+    if (allowed !== null) {
+      setSiegeSkillAnywhereAllowed(allowed);
+      hud.refreshSkills();
+    }
+  });
   hud.setSkills({
     list: skills,
-    usable: (skill) => skillRequirementsMet(skill, stats, character.classIndex) && skillUsableWithEquipment(skill, {
+    usable: (skill) => skillRequirementsMet(skill, stats, character.classIndex)
+      && isCastleSiegeSkillAllowed(skill, Boolean(state.fieldEvents?.siege.battleStarted))
+      && skillUsableWithEquipment(skill, {
       right: inventory.items.get(0) ?? null, left: inventory.items.get(1) ?? null, helper: inventory.items.get(8) ?? null,
       strength: stats.strength, agility: stats.agility,
     }, (item) => itemDefinition(item.group, item.number)?.weaponKind),
@@ -3659,7 +3840,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   if (state.combat) state.combat.skills = {
     current: () => { const skill = skills.skillAt(skills.current); return skill > 0 ? skill : null; },
     mana: () => stats.mana, ability: () => stats.ability,
-    requirementsMet: (skill) => skillRequirementsMet(skill, stats, character.classIndex),
+    requirementsMet: (skill) => skillRequirementsMet(skill, stats, character.classIndex) && isCastleSiegeSkillAllowed(skill, Boolean(state.fieldEvents?.siege.battleStarted)),
     outOfMana: () => {
       // FindManaItemIndex: drink the best mana potion there is.
       for (const type of itemTypesInUseOrder('manaPotion')) {
@@ -3739,11 +3920,122 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const news = new NewsWindow();
   connection.onPacket((bytes) => { newsChat.handle(bytes); news.handle(bytes); });
   for (const bytes of earlyPackets) { newsChat.handle(bytes); news.handle(bytes); }
+
+  // Live F5 86 RTT echo tracker matching desktop PingDisplayTracker.
+  const pingTracker = new NetworkQualityTracker(20);
+  let pingEnabled = loadGameSettings().showPing;
+  let pingInFlightAt = 0;
+  let pingEl = document.getElementById('hnmo_ping');
+  if (!pingEl) {
+    pingEl = document.createElement('div');
+    pingEl.id = 'hnmo_ping';
+    pingEl.style.cssText = 'position:fixed;top:6px;right:12px;z-index:20;pointer-events:none;font:12px/1.3 sans-serif;padding:2px 6px;border-radius:3px;background:rgba(12,18,28,0.75);color:#d2dceb;';
+    document.body.appendChild(pingEl);
+  }
+  const renderPingHud = (): void => {
+    if (!pingEl) return;
+    pingEl.hidden = !pingEnabled;
+    if (!pingEnabled) return;
+    const snap = pingTracker.getSnapshot();
+    const vi = currentLanguage() === 'vi';
+    if (!snap.connected) {
+      pingEl.textContent = vi ? 'Mất kết nối' : 'Disconnected';
+      pingEl.style.color = '#d2dceb';
+    } else if (snap.medianRttMs === null) {
+      pingEl.textContent = 'Ping --';
+      pingEl.style.color = '#d2dceb';
+    } else {
+      const label = snap.tier === 'good' ? (vi ? 'Tốt' : 'Good') : (snap.tier === 'fair' ? (vi ? 'Trung bình' : 'Fair') : (vi ? 'Kém' : 'Poor'));
+      pingEl.textContent = `${label} · Ping ${snap.medianRttMs}ms`;
+      pingEl.title = vi ? snap.tooltipVi : snap.tooltipEn;
+      pingEl.style.color = snap.tier === 'good' ? '#78ffa0' : (snap.tier === 'fair' ? '#ffdc78' : '#ff7878');
+    }
+  };
+  renderPingHud();
+  const onPingToggle = (ev: Event): void => {
+    pingEnabled = Boolean((ev as CustomEvent<boolean>).detail);
+    if (!pingEnabled) { pingTracker.reset(); pingInFlightAt = 0; }
+    renderPingHud();
+  };
+  const cleanupPing = (): void => {
+    window.clearInterval(pingTimer);
+    window.removeEventListener('hnmo-ping-toggle', onPingToggle);
+    pingInFlightAt = 0;
+    pingTracker.reset();
+    renderPingHud();
+  };
+  window.addEventListener('hnmo-ping-toggle', onPingToggle);
+  connection.onPacket((bytes) => {
+    const rtt = parsePingEchoPacket(bytes, performance.now());
+    if (rtt === null) return;
+    pingInFlightAt = 0;
+    pingTracker.recordPing(rtt);
+    renderPingHud();
+  });
+  const pingTimer = window.setInterval(() => {
+    if (!pingEnabled) return;
+    const now = performance.now();
+    if (pingInFlightAt > 0 && now - pingInFlightAt >= 10000) {
+      pingInFlightAt = 0;
+      pingTracker.recordLoss();
+      renderPingHud();
+    }
+    if (pingInFlightAt === 0) {
+      pingInFlightAt = now;
+      connection.sendBytes(buildPingEchoPacket(now));
+    }
+  }, 5000);
+  const prevOnCloseForPing = connection.onClose;
+  connection.onClose = () => {
+    cleanupPing();
+    prevOnCloseForPing?.();
+  };
   window.addEventListener('hnmo-ranking-open', () => { ranking.open(); });
   window.addEventListener('hnmo-add-stats-open', () => { addStats.open(); });
   // The party window (P): docked at the right; opening it closes the inventory and the character window.
+  const sendPartyVoiceFrame = (payload: unknown): void => {
+    const json = new TextEncoder().encode(JSON.stringify(payload));
+    const total = 5 + json.length + 1;
+    if (total > 0xffff) return;
+    const frame = new Uint8Array(total);
+    frame[0] = 0xc2;
+    frame[1] = (total >> 8) & 0xff;
+    frame[2] = total & 0xff;
+    frame[3] = 0xf5;
+    frame[4] = 0x82;
+    frame.set(json, 5);
+    frame[total - 1] = 0;
+    connection.sendBytes(frame);
+  };
+  const partyVoiceHostConfig: PartyVoiceHostConfig = { ...DEFAULT_PARTY_VOICE_HOST_CONFIG };
+  const partyVoice = new PartyVoiceManager({
+    selfName: character.name,
+    hostConfig: () => partyVoiceHostConfig,
+    sendSignal: (signal) => sendPartyVoiceFrame(signal),
+  });
+  connection.onPacket((bytes) => {
+    if (bytes.length < 6 || bytes[0] !== 0xc2 || bytes[3] !== 0xf5 || bytes[4] !== 0x83) return;
+    const end = bytes[bytes.length - 1] === 0 ? bytes.length - 1 : bytes.length;
+    try {
+      const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes.subarray(5, end)));
+      if (parsed && typeof parsed === 'object' && (parsed as { kind?: unknown }).kind === 'config') {
+        const cfg = parsed as { enabled?: unknown; stunUrls?: unknown };
+        partyVoiceHostConfig.enabled = cfg.enabled === true;
+        partyVoiceHostConfig.stunUrls = Array.isArray(cfg.stunUrls)
+          ? cfg.stunUrls.filter((u): u is string => typeof u === 'string' && u.toLowerCase().startsWith('stun:'))
+          : [];
+        partyVoice.syncHostConfig();
+        return;
+      }
+      void partyVoice.handleSignal(parsed);
+    } catch {
+      /* ignore malformed signaling frame */
+    }
+  });
+  // Ask the game server for the current host switch & STUN list (default stays OFF until answered).
+  sendPartyVoiceFrame({ kind: 'config-request' });
   const partyWindow = new PartyWindow({
-    connection, party, heroName: character.name, mapName,
+    connection, party, heroName: character.name, mapName, voice: partyVoice,
     click: () => sounds.click(),
     onOpen: () => coordinator.willOpen('party', true),
     onToggle: (open) => { coordinator.setOpen('party', open, partyWindow.dockedWidth); partyOptions.setPartyWindowOpen(open); state.hud?.setOpenStates({ party: open }); },
@@ -3945,6 +4237,20 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       else chat.add('Type /trade with the mouse cursor on a player to trade with them.', 'system');
       return;
     }
+    if (command === '/inspect' || command.startsWith('/inspect ')) {
+      const targetName = parseInspectCommand(text) ?? (lockedTarget?.kind === 'player' ? lockedTarget.name : facingPlayer(online.hero, online.characters.values())?.name ?? null);
+      if (targetName) {
+        void equipmentInspect.inspect(targetName);
+      } else {
+        chat.add(
+          currentLanguage() === 'vi'
+            ? 'Dùng: /inspect <TênNhânVật> hoặc Alt+Chuột phải vào người chơi.'
+            : 'Usage: /inspect <CharacterName> or Alt+Right-click a player.',
+          'system',
+        );
+      }
+      return;
+    }
     online.say(text);
   });
   // Guild, friends, letters and whispers (game/social.ts): G, F, /guild, the guild master NPC.
@@ -4016,6 +4322,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     void confirmInGame(question).then((yes) => {
       if (!yes) return;
       leavingPage = true; // the server closes the connection after the logout: no reconnect
+      cleanupPing();
       try { connection.send('ClientToServer', 'LogOut', { Type: logOutType }); } catch { /* closing */ }
       if (logOutType === 2) {
         clearResumePlan();
@@ -4043,7 +4350,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       window.setTimeout(() => window.location.reload(), 120);
     });
   };
-  const doSwitchServer = () => leaveWorld(2, currentLanguage() === 'vi' ? 'Quay lại màn hình chọn máy chủ?' : 'Return to the server selection screen?');
+  const doSwitchServer = () => leaveWorld(2, currentLanguage() === 'vi' ? 'Quay lại màn hình chọn server?' : 'Return to the server selection screen?');
   state.switchServer = doSwitchServer;
   const sysMenu = new SysMenu({
     click: () => sounds.click(),
@@ -4303,30 +4610,24 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
         return;
       }
       // Regular inventory slots only (12..75), excluding personal store slots (>= 76).
-      const junkSlots: number[] = [];
-      for (const [slot, item] of inventory.items) {
-        if (slot >= 12 && slot < 76 && item.group <= 11 && !isHighValue(item) && !isSellingBan(item)) {
-          junkSlots.push(slot);
-        }
-      }
-      if (junkSlots.length === 0) {
+      const filterOptions = {
+        isBound: (slot: number) => Boolean(state.accountSafety?.giftAt(Storage.INVENTORY, slot)?.bound),
+        isLocked: (slot: number) => Boolean(state.accountSafety?.lockAt(Storage.INVENTORY, slot)),
+      };
+      const junkEntries = collectSellJunkEntries(inventory.items, filterOptions);
+      if (junkEntries.length === 0) {
         chat.add('No junk items to sell.', 'system');
         return;
       }
-      chat.add(`Selling ${junkSlots.length} junk item(s)...`, 'system');
-      let index = 0;
-      const sellNext = () => {
-        if (!itemWindows.shop.isOpen || index >= junkSlots.length) return;
-        const slot = junkSlots[index];
-        if (!inventory.items.has(slot)) { index++; sellNext(); return; }
-        if (inventory.sell(slot)) {
-          index++;
-          window.setTimeout(sellNext, 180);
-        } else {
-          window.setTimeout(sellNext, 180);
-        }
-      };
-      sellNext();
+      chat.add(`Selling ${junkEntries.length} junk item(s)...`, 'system');
+      runSellJunkQueue(junkEntries, {
+        isShopOpen: () => itemWindows.shop.isOpen,
+        getItem: (slot) => inventory.items.get(slot),
+        filterOptions,
+        isSellingPending: () => inventory.sellingSlot !== null,
+        sell: (slot) => inventory.sell(slot),
+        schedule: (fn, delayMs) => window.setTimeout(fn, delayMs),
+      });
     },
     repairAll: () => {
       if (itemWindows.shop.isOpen) {
@@ -4624,7 +4925,8 @@ function startReconnect(plan: ResumePlan, note = ''): void {
   let reason = note;
   box.setNote(reason);
   const run = new Reconnector({
-    show: (step, countdown) => box.set(step, countdown),
+    show: (step, countdown, attempt) => box.set(step, countdown, attempt),
+    onWaitingOffline: (waiting) => box.setWaitingOffline(waiting),
     probe: (p, signal) => probeGameServer(p, signal).catch((error: unknown) => {
       // The server doesn't answer now: that, not why it refused before.
       if (!signal.aborted) { reason = ''; box.setNote(''); }
@@ -4753,7 +5055,7 @@ async function backToServerChoice(signal: AbortSignal, signedOutUrl = '/index.ht
       if (reconnectPassword) { leavingPage = true; location.href = '/index.html'; return; }
       const vi = currentLanguage() === 'vi';
       await showConfirm({
-        lines: [vi ? 'Không kết nối được tới máy chủ. Hãy thử lại.' : "Can't reach the server. Try again."],
+        lines: [vi ? 'Không kết nối được. Hãy thử lại.' : "Can't connect right now. Try again."],
         primaryLabel: vi ? 'Thử lại' : 'Retry',
         tag: 'reconnect-unreachable',
       });
@@ -5123,6 +5425,7 @@ resize();
 initLogin();
 initPwaSupport();
 setUpGuide();
+setUpBuildPlannerOverlay();
 gameOptionsWindow = settingsWindow = setUpSettings(
   { renderer, scene, camera, effects: () => state.effects?.root },
   {
@@ -5137,6 +5440,7 @@ gameOptionsWindow = settingsWindow = setUpSettings(
     groundNamesChanged: (on) => { state.ground?.setNamesToggled(on); },
     groundNamesState: () => state.ground?.namesToggled ?? loadGameSettings().groundNames,
     cameraLockedChanged: (locked) => { cameraLocked = locked; },
+    mapWeatherChanged: (on) => { syncMapWeather(on); },
     resetCamera: () => { resetCameraView(); },
     canSwitchSession: () => Boolean(state.switchCharacter && !document.getElementById('hud')?.hidden),
     switchCharacter: () => { state.switchCharacter?.(); },
@@ -5191,6 +5495,6 @@ export function describeServerChoice(id: number, load: number, meta?: WebsiteSer
   if (typeof meta?.zenRate === 'number' && meta.zenRate !== 1) details.push(`Zen ${meta.zenRate}×`);
   if (meta?.pvpEnabled === false) details.push('Non-PvP');
   return inSeasonColumn
-    ? `<span class="server-name">${title}${vipBadge}</span><small>${details.join(' · ')}</small>`
-    : `${title}${vipBadge}<small>${details.join(' · ')}</small>`;
+    ? `<span class="server-name">${title}${vipBadge}</span> <small>${details.join(' · ')}</small>`
+    : `${title}${vipBadge} <small>${details.join(' · ')}</small>`;
 }

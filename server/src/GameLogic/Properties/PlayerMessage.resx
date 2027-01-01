@@ -244,7 +244,7 @@
     <value>Event map is created on entrance. No fixed time table.</value>
   </data>
   <data name="EventNotImplementedYet" xml:space="preserve">
-    <value>This event is not implemented yet.</value>
+    <value>This event is not available right now.</value>
   </data>
   <data name="AddingMultiplePointsWhileMiniGameNotAllowed" xml:space="preserve">
     <value>Adding multiple points is not allowed when playing a mini game.</value>
@@ -523,7 +523,7 @@
     <value>Killed {0} monster(s).</value>
   </data>
   <data name="TalkingNotImplementedFormat" xml:space="preserve">
-    <value>Talking to this NPC ({0}, {1}) is not implemented yet.</value>
+    <value>This NPC has nothing to say right now.</value>
   </data>
   <data name="IllusionTempleRelicPickedUpFormat" xml:space="preserve">
     <value>{0} has taken the holy relic!</value>
@@ -713,6 +713,9 @@
   </data>
   <data name="HappyHourEventHasBeenStarted" xml:space="preserve">
     <value>Happy Hour event has been started!</value>
+  </data>
+  <data name="HappyHourEventHasBeenEnded" xml:space="preserve">
+    <value>Happy Hour event has ended!</value>
   </data>
   <data name="SelfDefenseInitiatedFormat" xml:space="preserve">
     <value>Self defense is initiated by {0}'s attack to {1}!</value>

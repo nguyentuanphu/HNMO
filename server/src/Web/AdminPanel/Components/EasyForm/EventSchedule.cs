@@ -61,6 +61,9 @@ public sealed class EventSchedule
     /// <summary>Gets the reward settings of "Find the GM".</summary>
     public FindTheGmConfiguration? FindTheGm { get; init; }
 
+    /// <summary>Gets the spawn list of an invasion event (monsters, counts, maps).</summary>
+    public IList<InvasionSpawnConfiguration>? InvasionMobs { get; init; }
+
     /// <summary>Gets what each winner gets, when the host can choose it here.</summary>
     public PrizeBag? WinnerPrize { get; init; }
 

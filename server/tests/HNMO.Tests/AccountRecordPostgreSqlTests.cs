@@ -131,10 +131,13 @@ internal class AccountRecordPostgreSqlTests : PlayerPostgreSqlTestBase
 
         await plugIn.PlayerStateChangedAsync(player, PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false);
         await plugIn.PlayerStateChangedAsync(player, PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false);
+        await plugIn.WaitForPendingLoginsAsync().ConfigureAwait(false);
 
         Assert.That(CountPicks(plugIn, "test6"), Is.EqualTo(1));
         Assert.That(player.Money, Is.EqualTo(StartMoney));
         Assert.That((await this.ReadInventoryAsync(player).ConfigureAwait(false)).Money, Is.EqualTo(StartMoney));
+        using var context = this.ContextProvider.CreateNewPlayerContext(this.Configuration);
+        Assert.That(await context.GetPendingAssetOperationsAsync(player.Account!.GetId()).ConfigureAwait(false), Is.Empty, "nothing is left open after concurrent login handling");
     }
 
     /// <summary>A pick on the website costs the same Zen as in the game; a refused one costs nothing.</summary>

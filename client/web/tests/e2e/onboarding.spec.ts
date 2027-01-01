@@ -6,7 +6,7 @@
 // (OnboardingEngineTest). The website's "New players" section reads /website/onboarding (answered here by the test).
 import { connect } from 'node:net';
 import { test, expect, type Page } from '@playwright/test';
-import { enterWorld, expectNoPageErrors } from './helpers.js';
+import { enterWorld, expectNoPageErrors, openGuideThroughMenu } from './helpers.js';
 
 interface Sent { name: string; fields: Record<string, unknown> }
 interface Panel { handle(bytes: Uint8Array): boolean; open(): void; close(): void; toggle(): void; start(): void; isOpen: boolean; arrowLine: HTMLDivElement }
@@ -218,9 +218,8 @@ test('in the game, the guide is asked for, Y opens it, and the (i) guide and the
   await expect(panel).toHaveCount(1, { timeout: 90_000 });
   await page.keyboard.press('y');
   await expect(panel).toHaveCount(0);
-  // The (i) guide's button (inside the expandable top tools bar).
-  await page.locator('#hudToolsToggle').click();
-  await page.locator('#guideButton').click();
+  // The (i) guide's button (opened through the Menu since #hudToolsToggle was removed).
+  await openGuideThroughMenu(page);
   await expect(page.locator('#guide')).toBeVisible();
   // The first open loads guide.html into the overlay's iframe; it is same-origin, so its scripts run on the game's
   // main thread. The click's "stable" check waits for animation frames, so it waits for the guide page to load first

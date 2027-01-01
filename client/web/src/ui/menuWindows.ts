@@ -1,6 +1,8 @@
 // The bottom HUD's menu window (CWindowMenu, window_menu.rml, U / #btn_window) and the
 // system menu (CSysMenuWin, sys_menu.rml, System (Esc) / Escape).
 import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { hudScale, nativeTextPx, typographyScale } from './nativeText.js';
 import { keepTypingInside } from './guildWindows.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
@@ -102,6 +104,7 @@ export class WindowMenu {
     const doc = await openDocument('window_menu', this.model, { parent: document.body, scale: hudScale() });
     if (this.doc) { doc.close(); return; }
     this.doc = doc;
+    applyApprovedWindowLook(doc, 'menu', currentSeason());
     Object.assign(doc.host.style, {
       position: 'fixed', left: '0', top: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: '80',
     });
@@ -257,6 +260,7 @@ export class SysMenu {
     const doc = await openDocument('sys_menu', this.model, { parent: document.body });
     if (this.doc) { doc.close(); return; }
     this.doc = doc;
+    applyApprovedWindowLook(doc, 'menu', currentSeason());
     this.stopLanguageListener?.();
     this.stopLanguageListener = onLanguageChange(() => this.syncLabels());
     Object.assign(doc.host.style, {
@@ -324,12 +328,20 @@ export class SysMenu {
     }
     push(btnClose);
     if (isClassic) {
+      const framed = panel.classList.contains('hnmo-approved-panel');
+      const padX = framed ? 18 : 0;
+      const padY = framed ? 20 : 0;
+      if (framed) {
+        panel.style.width = 'calc(156 * var(--px))';
+        panel.style.marginLeft = 'calc(-78 * var(--px))';
+      }
       ordered.forEach((el, i) => {
-        el.style.left = '0';
-        el.style.top = `calc(${i * 30} * var(--px))`;
+        el.style.left = `calc(${padX} * var(--px))`;
+        el.style.width = 'calc(120 * var(--px))';
+        el.style.top = `calc(${padY + i * 30} * var(--px))`;
         el.style.bottom = 'auto';
       });
-      panel.style.height = `calc(${(ordered.length - 1) * 30 + 22} * var(--px))`;
+      panel.style.height = `calc(${padY * 2 + (ordered.length - 1) * 30 + 22} * var(--px))`;
     } else {
       let topRem = 33;
       for (const el of ordered) {

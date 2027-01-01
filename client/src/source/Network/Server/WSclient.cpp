@@ -74,6 +74,9 @@
 #include "UI/Inventory/ItemStackMenu.h"
 #include "GameLogic/Commands/ChatCommandCatalog.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "GameLogic/Login/BanNoticeStore.h"
+#include "UI/Inventory/PickedStackRules.h"
+#include "UI/Inventory/EquipmentMoveLock.h"
 #include "GameLogic/SeasonNine/S9ServerFeatures.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "Scenes/SeasonNineSceneState.h"
@@ -147,6 +150,9 @@ using namespace mu::ui::window;
 #include "UI/Hnmo/HnmoGroup4Windows.h"
 #include "UI/Hnmo/HnmoGroup5Windows.h"
 #include "UI/Hnmo/HnmoGroup6And7Windows.h"
+#include "UI/HUD/PingDisplay.h"
+#include "UI/Hnmo/HnmoInspectBridge.h"
+#include "UI/Hnmo/HnmoNpcBuyBackWindow.h"
 #include "UI/Hnmo/HnmoRankingWindow.h"
 #include "UI/Hnmo/HnmoStatWindows.h"
 #include "Network/Server/ServerListManager.h"
@@ -589,6 +595,7 @@ void DeleteSocket()
 {
     // Deleting an open connection closes it, and takes it out of the connection map first,
     // so the client library's threads reach it no more.
+    SetAllowSiegeSkillsOutsideSiege(false);
     delete SocketClient;
     SocketClient = nullptr;
 }
@@ -5763,6 +5770,7 @@ BOOL ReceiveDieExp(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         Hero->Damage = Damage;
         Hero->TargetCharacter = Index;
         CreatePoint(o->Position, Damage, Light);
+        MUHelper::g_MuHelper.RecordOwnKill(Key);
     }
     c->Dead = 1;
     c->Movement = false;
@@ -5834,6 +5842,7 @@ BOOL ReceiveDieExpLarge(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         Hero->AttackFlag = ATTACK_DIE;
         Hero->Damage = damageOfLastHit;
         Hero->TargetCharacter = Index;
+        MUHelper::g_MuHelper.RecordOwnKill(killedId);
     }
     else
     {
@@ -6224,6 +6233,10 @@ void ReceiveGetItem(std::span<const BYTE> ReceiveBuffer)
             {
                 RequestInventorySync();
             }
+            else
+            {
+                MUHelper::g_MuHelper.RecordBagItemReceived(pickedItem);
+            }
 
             wchar_t szItem[64] = {
                 0,
@@ -6273,6 +6286,7 @@ void ReceiveTradeExit(const BYTE* ReceiveBuffer);
 BOOL ReceiveEquipmentItemExtended(std::span<const BYTE> ReceiveBuffer)
 {
     EquipmentItem = false;
+    mu::ui::inventory::EquipmentMoveLock::Instance().Release();
     auto Data = safe_cast<PHEADER_DEFAULT_SUBCODE_ITEM_EXTENDED>(ReceiveBuffer);
     if (Data == nullptr)
     {
@@ -6362,7 +6376,18 @@ void ReceiveModifyItemExtended(std::span<const BYTE> ReceiveBuffer)
 
     if (UI::Inventory::HasPickedItem())
     {
-        UI::Inventory::DiscardPickedItem();
+        auto* pPicked = mu::ui::window::CInventoryCtrl::GetPickedItem();
+        const ITEM* pPickedItem = pPicked != nullptr ? pPicked->GetItem() : nullptr;
+        if (pPickedItem != nullptr && mu::ui::inventory::ShouldRestorePickedStackOnModify(
+                true, static_cast<int>(pPicked->GetSourceStorageType()), pPicked->GetSourceLinealPos(),
+                static_cast<int>(STORAGE_TYPE::INVENTORY), Data->Index, pPickedItem->Durability))
+        {
+            mu::ui::window::CInventoryCtrl::BackupPickedItem();
+        }
+        else
+        {
+            UI::Inventory::DiscardPickedItem();
+        }
     }
 
     int itemindex = Data->Index;
@@ -7120,6 +7145,18 @@ void ReceiveDurability(const BYTE* ReceiveBuffer)
             pItem = UI::Inventory::FindPlayerItem(Data->Value);
         }
 
+        if (pItem == nullptr)
+        {
+            if (auto* pPicked = mu::ui::window::CInventoryCtrl::GetPickedItem();
+                pPicked != nullptr && pPicked->GetItem() != nullptr &&
+                mu::ui::inventory::ShouldUpdatePickedDurability(
+                    true, static_cast<int>(pPicked->GetSourceStorageType()), pPicked->GetSourceLinealPos(),
+                    static_cast<int>(STORAGE_TYPE::INVENTORY), Data->Value))
+            {
+                pItem = pPicked->GetItem();
+            }
+        }
+
         if (pItem)
         {
             pItem->Durability = Data->KeyH;
@@ -7287,6 +7324,9 @@ void ReceiveTradeExit(const BYTE* ReceiveBuffer)
 
 void ReceivePing(const BYTE* ReceiveBuffer)
 {
+    const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    UI::Hud::GlobalPingDisplayTracker().RecordServerPingArrival(nowMs);
     SocketClient->ToGameServer()->SendPingResponse();
 }
 
@@ -14049,6 +14089,11 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         {
             GameLogic::Commands::Catalog().AddFromPacket(ReceiveBuffer, Size);
         }
+        else if (!bIsC1C3 && subcode == 0x29)
+        {
+            GameLogic::Login::BanNoticeStore::Instance().SetFromPacket(
+                ReceiveBuffer, static_cast<std::size_t>(Size), GameConfig::GetInstance().IsVietnamese());
+        }
         else if (subcode == 0x2B)
         {
             // HnmoKickNotice: host/admin disconnected this player; no auto-reconnect. The server closes the connection
@@ -14134,6 +14179,34 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         {
             mu::ui::hnmo::CHnmoEscrowWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
         }
+        else if (!bIsC1C3 && subcode == 0x7C)
+        {
+            mu::ui::hnmo::CHnmoNpcBuyBackWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x7D)
+        {
+            mu::ui::hnmo::HnmoInspectBridge::HandleInspectPacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x7E)
+        {
+            mu::ui::hnmo::HnmoInspectBridge::HandlePrivacyPacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x86)
+        {
+            const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count();
+            UI::Hud::GlobalPingDisplayTracker().HandlePingEchoPacket(
+                ReceiveBuffer, static_cast<std::size_t>(Size), nowMs);
+        }
+        else if (subcode == 0x87)
+        {
+            const int expectedLen = bIsC1C3 ? 5 : 6;
+            const int flagIdx = bIsC1C3 ? 4 : 5;
+            if (Size == expectedLen && ReceiveBuffer[flagIdx] <= 1)
+            {
+                SetAllowSiegeSkillsOutsideSiege(ReceiveBuffer[flagIdx] == 1);
+            }
+        }
         else if (!bIsC1C3 && subcode == 0x12)
         {
             mu::ui::hnmo::CHnmoGuildLevelsWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
@@ -14218,6 +14291,23 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
                      UI::RmlBridge::GetActiveThemeName() != "s9")
             {
                 UI::RmlBridge::SetActiveThemeName("s9");
+                UI::RmlBridge::BeginAsyncThemeReload();
+                if (UI::RmlBridge::GetActiveThemeName() != "s9")
+                {
+                    const char* locale = I18N::GetCurrentLocale();
+                    const bool vi =
+                        locale != nullptr && (locale[0] == 'v' || locale[0] == 'V') &&
+                        (locale[1] == 'i' || locale[1] == 'I');
+                    UI::Chat::PostSystem(
+                        vi ? L"Không thể tải giao diện Season 9; tạm dùng giao diện mặc định."
+                           : L"Could not load Season 9 interface pictures; using default interface.",
+                        mu::ui::window::TYPE_SYSTEM_MESSAGE);
+                }
+            }
+            else if (wasS9 && !GameLogic::SeasonNine::ClientState().IsSeasonNineRealm() &&
+                     UI::RmlBridge::GetActiveThemeName() == "s9")
+            {
+                UI::RmlBridge::SetActiveThemeName(UI::RmlBridge::ResolveSavedPlayerThemeName());
                 UI::RmlBridge::BeginAsyncThemeReload();
             }
         }

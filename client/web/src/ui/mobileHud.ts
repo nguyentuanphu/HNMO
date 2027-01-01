@@ -378,10 +378,12 @@ const MENU_GROUPS: { id: keyof Labels['groups']; entries: MenuEntry[] }[] = [
     { icon: 'BT', en: 'Button layout', vi: 'Sắp xếp nút', art: 'settings', run: (hud) => hud.cycleLayout(), state: (hud) => hud.layoutName() },
     { icon: '+', en: 'Set skills & potions', vi: 'Đặt kỹ năng & bình máu', art: 'plus', run: (hud) => hud.startAssigning() },
     { icon: 'Z', en: 'Auto play settings', vi: 'Cài đặt treo máy', key: 'z' },
+    { icon: 'PS', en: 'Power saver', vi: 'Tiết kiệm pin', art: 'lock', event: 'hnmo-power-saver-toggle' },
     { icon: 'EN', en: 'Language', vi: 'Ngôn ngữ', run: () => { void setLanguage(currentLanguage() === 'vi' ? 'en' : 'vi'); }, state: () => currentLanguage() === 'vi' ? 'VN' : 'EN' },
   ] },
   { id: 'help', entries: [
     { icon: 'i', en: 'Guide', vi: 'Cẩm nang', art: 'guide', run: (hud) => hud.openGuideFromMenu() },
+    { icon: 'BP', en: 'Build planner', vi: 'Bảng tính chỉ số', event: 'hnmo-build-planner-open' },
     { icon: 'Y', en: 'New-player guide', vi: 'Hướng dẫn tân thủ', key: 'y' },
     { icon: 'NEW', en: 'News', vi: 'Tin tức', event: 'hnmo-news-open' },
     { icon: 'CAM', en: 'Screenshot', vi: 'Chụp màn hình', event: 'hnmo-share-open' },
@@ -1003,6 +1005,7 @@ export class MobileHud {
   private mapZoom = 1;
   private mapMarkers: MiniMapMarker[] = [];
   private mapPicture: HTMLCanvasElement | null = null;
+  private mapPictureIsNaviMap = false;
   private readonly mapMarks: Partial<Record<MapMark, HTMLCanvasElement>> = {};
   private loadedMarkerMap: number | null = null;
   private walkPing: { x: number; y: number; until: number } | null = null;
@@ -1978,11 +1981,15 @@ export class MobileHud {
       this.loadedMarkerMap = map;
       this.mapMarkers = [];
       this.mapPicture = null;
+      this.mapPictureIsNaviMap = false;
       void loadMiniMapData(snap.mapNumber).then(async (d) => {
-        const picture = d ? (await loadImage(d.pictureUrl)) ?? (d.naviMapUrl ? await loadImage(d.naviMapUrl) : null) : null;
+        const worldPicture = d ? await loadImage(d.pictureUrl) : null;
+        const naviPicture = !worldPicture && d?.naviMapUrl ? await loadImage(d.naviMapUrl) : null;
+        const picture = worldPicture ?? naviPicture;
         if (this.loadedMarkerMap !== map) return;
         this.mapMarkers = d?.markers ?? [];
         this.mapPicture = picture;
+        this.mapPictureIsNaviMap = !worldPicture && naviPicture !== null;
         this.drawMiniMap();
       }).catch(() => undefined);
     }
@@ -2009,6 +2016,11 @@ export class MobileHud {
       const k = cos * scalePx;
       ctx.save();
       ctx.transform(k, -k, k, k, w / 2 - k * (snap.cell.x + snap.cell.y), h / 2 - k * (snap.cell.x - snap.cell.y));
+      if (this.mapPictureIsNaviMap) {
+        ctx.translate(128, 128);
+        ctx.rotate(Math.PI / 2);
+        ctx.translate(-128, -128);
+      }
       ctx.drawImage(this.mapPicture, 0, 0, 256, 256);
       ctx.restore();
     }

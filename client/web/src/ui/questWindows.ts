@@ -14,6 +14,8 @@
 // The quest state and the packets are game/quests.ts.
 
 import { addWebStyle, compileArtSheet, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { confirmInGame } from './confirmDialog.js';
 import { localText } from '../i18n.js';
 import { formatGold, goldTier } from './itemWindows.js';
@@ -24,7 +26,7 @@ import { loadTooltipData } from '../game/itemTooltip.js';
 import { divideStringByPixel, loadQuestScripts, reduceStringByPixel, setMeasureFont, type Letters } from '../game/questData.js';
 import { LEGACY_DIALOGS, type LegacyDialog } from '../game/legacyQuestDialog.generated.js';
 import { QuestLog, formatText, monsterName, type QuestEvents, type QuestHero, type RewardRow } from '../game/quests.js';
-import { fitElementLine, fittedDockTop, fittedPanelScale, panelTextPx, textScale } from './nativeText.js';
+import { fitElementLine, fittedDockTop, dockedRowScale, panelTextPx, textScale } from './nativeText.js';
 import { dockedPanelWidth, isShortLandscape, placeSeasonNineDocked, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { isPlainKey, isTyping } from '../game/windowKeys.js';
 
@@ -76,7 +78,7 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
   smallestText = (): number => (matchMedia(SMALL_SCREEN).matches ? READABLE_PX : 0);
   /** The letters its texts are cut into lines with: larger ones than the window's size gives, on a small screen. */
   get letters(): Letters | undefined {
-    return matchMedia(SMALL_SCREEN).matches ? { px: this.model.text_px * textScale(), scale: fittedPanelScale(PANEL_WIDTH, PANEL_HEIGHT) } : undefined;
+    return matchMedia(SMALL_SCREEN).matches ? { px: this.model.text_px * textScale(), scale: dockedRowScale(PANEL_WIDTH, PANEL_HEIGHT) } : undefined;
   }
   /** A fresh document, before its first layout. */
   opened: (doc: RmlDocument) => void = () => undefined;
@@ -97,11 +99,12 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
     run = this.opening ??= (() => {
       const epoch = ++this.openEpoch;
       const p = (async () => {
-        const doc = await openDocument(this.name, this.model, { parent: this.parent, scale: fittedPanelScale(PANEL_WIDTH, PANEL_HEIGHT) });
+        const doc = await openDocument(this.name, this.model, { parent: this.parent, scale: dockedRowScale(PANEL_WIDTH, PANEL_HEIGHT) });
         if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
         this.doc = doc;
         doc.host.style.zIndex = '28';
         addWebStyle(doc, TALK_CSS);
+        applyApprovedWindowLook(doc, 'quest', currentSeason());
         this.opened(doc);
         this.place();
         const root = doc.$(this.rootSelector);
@@ -158,13 +161,13 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
       const effective = placeSeasonNineDocked(this.doc, root, right, total);
       if (effective !== null) {
         const unit = frame.canvasDp ? 1 : SEASON_NINE_UNIT;
-        const fitScale = isShortLandscape() ? 1 : fittedPanelScale(total, frame.height * unit);
+        const fitScale = isShortLandscape() ? 1 : dockedRowScale(total, frame.height * unit);
         this.model.text_px = panelTextPx(fitScale, this.doc.root);
         this.doc.update();
         return;
       }
     }
-    const scale = fittedPanelScale(total, PANEL_HEIGHT);
+    const scale = dockedRowScale(total, PANEL_HEIGHT);
     this.doc.setScale(scale);
     Object.assign(root.style, {
       left: `${window.innerWidth - (right + width) * scale}px`, top: `${fittedDockTop(PANEL_HEIGHT, scale)}px`, transform: `scale(${scale})`, transformOrigin: 'left top',
@@ -753,7 +756,14 @@ const BAND_CSS = `
 .nq-more { position: absolute; width: 18px; height: 16px; pointer-events: auto; cursor: pointer; }
 .nq-more::after { content: ""; position: absolute; inset: -7px -5px; }`;
 /** A quest's summary with what it asks for and gives: more rows than the box shows were hidden. */
-const SUMMARY_CSS = '.quest-list, .quest-contents { overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; pointer-events: auto; }';
+const SUMMARY_CSS = `
+.quest-list, .quest-contents { overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; pointer-events: auto; }
+.tab-btn.sharp-text { overflow: hidden !important; padding: 0 2px !important; font-size: calc(7.5px * var(--root-scale)) !important; }
+.tab-btn .text-fit { display: block; width: 100%; overflow: hidden; }
+#tab_quest { --fit-w: 48px; }
+#tab_jobchange { --fit-w: 50px; }
+#tab_castletemple { --fit-w: 56px; }
+`;
 /** The game's own scroll arrows, beside a text which goes on. */
 const ARROW_PICTURES = `
 @spritesheet nq-web-up { src: "../../../newui_Bt_scroll_up.jpg"; nq-up: 0px 0px 15px 13px; nq-up-down: 0px 26px 15px 13px; }

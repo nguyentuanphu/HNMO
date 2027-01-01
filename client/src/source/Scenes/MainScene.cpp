@@ -10,6 +10,7 @@
 #include "UI/Chat/Chat.h"
 #include "MainScene.h"
 #include "Diagnostics/CrashTelemetryHandoff.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "SceneCommon.h"
 #include "Camera/CameraUtility.h"
 #include "Render/Textures/ZzzOpenglUtil.h"
@@ -404,13 +405,15 @@ void MoveMainScene()
     {
         static std::uint64_t s_lastMainTickMs = 0;
         const std::uint64_t nowMs = Diagnostics::MonotonicNowMs();
+        const std::string_view activeSeason =
+            GameLogic::SeasonNine::SeasonKeyForRealm(GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm());
         if (s_lastMainTickMs != 0 && nowMs >= s_lastMainTickMs)
         {
             Diagnostics::GlobalIncidentWatchdog().RecordFrameDeltaMs(
-                nowMs, nowMs - s_lastMainTickMs, EnableMainRender && LoadingWorld <= 30);
+                nowMs, nowMs - s_lastMainTickMs, EnableMainRender && LoadingWorld <= 30, activeSeason);
         }
         s_lastMainTickMs = nowMs;
-        Diagnostics::GlobalIncidentWatchdog().PollTimeouts(nowMs);
+        Diagnostics::GlobalIncidentWatchdog().PollTimeouts(nowMs, activeSeason);
     }
 
     if (EnableMainRender == false)

@@ -165,6 +165,10 @@ public static class TrayState
         null or "" or "stopped" or "restarting" => null,
         "grandfather-probe-failed" => L("The database for this season could not be checked. Restart HNMO to check again.", "Không thể kiểm tra cơ sở dữ liệu của season này. Hãy khởi động lại HNMO để kiểm tra lại.", language),
         "hub-link-required" => L("Only 1 season can run without an HNMO Hub account link. Link your free HNMO Hub account to unlock all 4 seasons.", "Chưa liên kết tài khoản HNMO Hub chỉ chạy được tối đa 1 season. Hãy liên kết tài khoản HNMO Hub miễn phí để mở khóa cả 4 season.", language),
+        "several-seasons-disabled" or "severalseasonsdisabled" => L(
+            "Running several seasons at once is turned off for this host by the HNMO Hub.",
+            "Tính năng chạy nhiều season cùng lúc đang bị HNMO Hub tắt cho server này.",
+            language),
         "port-in-use" => L("Another program uses a port of this season. Close it, then start the season again.", "Một chương trình khác đang dùng cổng của season này. Hãy tắt chương trình đó rồi bật lại season.", language),
         "missing-data" => L("The game files of this season are missing in the Data folder.", "Thiếu tệp game của season này trong thư mục Data.", language),
         "missing-binary" => L("The game server program is missing. Install HNMO again; your save folder stays.", "Thiếu chương trình server game. Hãy cài lại HNMO; thư mục save vẫn được giữ.", language),
@@ -544,6 +548,103 @@ public static class TrayState
             }
         }
 
+        return ReadPostgresFailureFromLogs(rootDir, startedUtc, culture);
+    }
+
+    internal static string? ReadPostgresFailureFromLogs(string rootDir, DateTimeOffset startedUtc, CultureInfo? culture = null)
+    {
+        var logsDir = Path.Combine(rootDir, "save", "logs");
+        var candidates = new[]
+        {
+            Path.Combine(logsDir, "postgres.log"),
+            Path.Combine(logsDir, "database.log"),
+            Path.Combine(logsDir, "launcher.log"),
+        };
+
+        var lines = new List<string>();
+        foreach (var path in candidates)
+        {
+            try
+            {
+                if (!File.Exists(path))
+                {
+                    continue;
+                }
+
+                var info = new FileInfo(path);
+                if (info.LastWriteTimeUtc < startedUtc.UtcDateTime.AddSeconds(-2))
+                {
+                    continue;
+                }
+
+                lines.AddRange(File.ReadLines(path).TakeLast(80));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Ignore unreadable log files.
+            }
+        }
+
+        if (lines.Count == 0)
+        {
+            return null;
+        }
+
+        var databasePort = ReadHostTopology(rootDir).DatabasePort;
+        var joined = string.Join("\n", lines);
+        if (joined.Contains("cannot be run as root", StringComparison.OrdinalIgnoreCase)
+            || joined.Contains("administrative permissions", StringComparison.OrdinalIgnoreCase)
+            || joined.Contains("Windows Administrator or SYSTEM", StringComparison.OrdinalIgnoreCase))
+        {
+            return L(
+                "PostgreSQL refused to start because HNMO is running as Windows Administrator or SYSTEM. Close HNMO and open it normally as a standard Windows user (without 'Run as administrator').",
+                "PostgreSQL từ chối khởi động vì HNMO đang chạy với quyền Administrator hoặc SYSTEM của Windows. Hãy đóng HNMO và mở lại bằng tài khoản Windows thông thường (không chọn 'Run as administrator').",
+                culture);
+        }
+
+        if (joined.Contains("postmaster.pid", StringComparison.OrdinalIgnoreCase)
+            && (joined.Contains("already exists", StringComparison.OrdinalIgnoreCase)
+                || joined.Contains("another postmaster", StringComparison.OrdinalIgnoreCase)))
+        {
+            return L(
+                "The database could not start because a leftover lock file (postmaster.pid) was found in save/database. Restart the computer, then start HNMO again.",
+                "Cơ sở dữ liệu không thể khởi động vì vẫn còn tệp khóa (postmaster.pid) trong save/database. Hãy khởi động lại máy tính, rồi mở lại HNMO.",
+                culture);
+        }
+
+        if (lines.Any(line =>
+            line.Contains("could not bind IPv4 address", StringComparison.OrdinalIgnoreCase)
+            || (line.Contains($"127.0.0.1:{databasePort}", StringComparison.OrdinalIgnoreCase)
+                && (line.Contains("FATAL:", StringComparison.OrdinalIgnoreCase)
+                    || line.Contains("could not bind", StringComparison.OrdinalIgnoreCase)
+                    || line.Contains("SocketException", StringComparison.OrdinalIgnoreCase)
+                    || line.Contains("refused", StringComparison.OrdinalIgnoreCase)
+                    || line.Contains("failed", StringComparison.OrdinalIgnoreCase)))))
+        {
+            return L(
+                $"The database could not start or be reached on 127.0.0.1:{databasePort}. Close any leftover postgres.exe, or change DatabasePort in save/hnmo-settings.json.",
+                $"Không mở được hoặc không kết nối được cơ sở dữ liệu trên 127.0.0.1:{databasePort}. Hãy tắt postgres.exe còn sót hoặc đổi DatabasePort trong save/hnmo-settings.json.",
+                culture);
+        }
+
+        var concrete = lines.LastOrDefault(line =>
+            line.Contains("FATAL:", StringComparison.OrdinalIgnoreCase)
+            || line.Contains("pg_ctl:", StringComparison.OrdinalIgnoreCase)
+            || line.Contains("initdb:", StringComparison.OrdinalIgnoreCase));
+        if (concrete is not null)
+        {
+            var summary = concrete.Trim();
+            if (summary.Length > 160)
+            {
+                summary = summary[..157] + "...";
+            }
+
+            return L(
+                $"The database failed to start ({summary}). Check save/logs/launcher.log for details.",
+                $"Cơ sở dữ liệu không khởi động được ({summary}). Xem chi tiết trong save/logs/launcher.log.",
+                culture);
+        }
+
         return null;
     }
 
@@ -565,6 +666,16 @@ public static class TrayState
     public static (string Text, string LogFile) StoppedMessage(int exitCode, string? reason, CultureInfo? culture = null) => reason is null
         ? StoppedMessage(exitCode, culture)
         : (reason + Environment.NewLine + Environment.NewLine + L("Open the log?", "Mở nhật ký?", culture), "launcher.log");
+
+    /// <summary>What to show when HNMO stopped by itself before it wrote a log: there is nothing to open.</summary>
+    /// <param name="exitCode">The launcher's exit code.</param>
+    /// <param name="reason">The reason of <see cref="ReadStartError"/>.</param>
+    /// <param name="culture">The language (the current one by default).</param>
+    /// <returns>The text.</returns>
+    public static string StoppedWithoutLogMessage(int exitCode, string? reason, CultureInfo? culture = null) => reason ?? L(
+        $"HNMO stopped by itself (code {exitCode}) before it could write a log. Another program may have ended it, for example an antivirus or Task Manager. Start HNMO again; if it stops again, allow the HNMO folder in your antivirus.",
+        $"HNMO tự dừng (mã {exitCode}) trước khi kịp ghi nhật ký. Có thể một chương trình khác đã tắt nó, ví dụ phần mềm diệt virus hoặc Task Manager. Hãy mở lại HNMO; nếu vẫn bị dừng, hãy cho phép thư mục HNMO trong phần mềm diệt virus.",
+        culture);
 
     public static string SingleInstanceKey(string rootDir)
     {

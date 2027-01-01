@@ -33,7 +33,7 @@ export const CHAT_COMMANDS: readonly ChatCommandDefinition[] = Object.freeze([
     usageEn: '/post <message>',
     usageVi: '/post <nội dung>',
     descriptionEn: 'Broadcast a message to the realm chat.',
-    descriptionVi: 'Gửi thông báo tới toàn bộ máy chủ.',
+    descriptionVi: 'Gửi thông báo tới toàn bộ server.',
   },
   {
     command: '/trade',

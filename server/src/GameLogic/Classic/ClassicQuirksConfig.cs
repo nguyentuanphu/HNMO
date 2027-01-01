@@ -37,10 +37,10 @@ public sealed class ClassicQuirksConfig
 
     /// <summary>
     /// Gets or sets a value indicating whether to raise the Classic item upgrade ceiling from +11 to +15
-    /// and enable +15 glow visuals.
+    /// and enable +15 glow visuals (defaults to <c>true</c> so existing 1.0.9 Classic servers keep +15).
     /// </summary>
     [JsonPropertyName("classicAllowPlus15Items")]
-    public bool ClassicAllowPlus15Items { get; set; }
+    public bool ClassicAllowPlus15Items { get; set; } = true;
 
     /// <summary>
     /// Gets or sets a value indicating whether to override the default Classic AutoPlay = OFF lock

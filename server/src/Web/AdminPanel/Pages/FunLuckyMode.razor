@@ -1,6 +1,7 @@
 @page "/fun-lucky-mode"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using System.Globalization
+@using HNMO.GameLogic
 @using HNMO.Web.AdminPanel.Auth
 @using HNMO.Web.AdminPanel.Components.Shared
 @using HNMO.Web.AdminPanel.Services
@@ -99,13 +100,22 @@
         <div class="card mb-3 border-danger" id="fld-purge-card">
             <div class="card-header text-bg-danger d-flex align-items-center gap-2"><strong>@L("Purge all Fun-Clone items (Administrator)", "Xóa toàn bộ vật phẩm Fun-Clone (Administrator)")</strong> @Help("purgeFunClones")</div>
             <div class="card-body">
-                <p class="small mb-2">@L("Deletes strictly [Fun/Clone] items across inventories, vaults, and active sessions. Normal player items stay 100% untouched. Type PURGE to confirm.", "Chỉ xóa đúng các vật phẩm mang nhãn [Vui/Bản sao] trong túi đồ, rương và phiên đang chơi. Đồ bình thường giữ nguyên 100%. Nhập PURGE để xác nhận.")</p>
-                <div class="d-flex gap-2 align-items-center">
+                <p class="small mb-2">@L("Deletes strictly [Fun/Clone] items across online and offline inventories and vaults. Normal player items stay 100% untouched. Type PURGE, preview the count, then confirm.", "Chỉ xóa đúng các vật phẩm mang nhãn [Vui/Bản sao] trong túi đồ và rương (cả người chơi đang online và offline). Đồ bình thường giữ nguyên 100%. Nhập PURGE, xem trước số lượng rồi xác nhận.")</p>
+                <div class="d-flex flex-wrap gap-2 align-items-center">
                     <input class="form-control form-control-sm" style="max-width: 180px;" id="fld-purge-confirm-input"
                            placeholder="@("PURGE")" @bind="this._purgeConfirmText" />
-                    <button type="button" class="btn btn-danger btn-sm" id="fld-purge-btn" @onclick="this.PurgeAll">
-                        @L("Purge all Fun-Clone items", "Xóa toàn bộ Fun-Clone")
+                    <button type="button" class="btn btn-outline-danger btn-sm" id="fld-purge-btn" disabled="@this._purgeBusy" @onclick="this.PreviewPurgeAsync">
+                        @L("Preview Fun-Clone items", "Xem trước số lượng Fun-Clone")
                     </button>
+                    @if (this._purgePreviewCount is { } previewCount)
+                    {
+                        <span class="badge text-bg-warning" id="fld-purge-preview">
+                            @L($"Found {previewCount} [Fun/Clone] item(s).", $"Tìm thấy {previewCount} vật phẩm [Vui/Bản sao].")
+                        </span>
+                        <button type="button" class="btn btn-danger btn-sm" id="fld-purge-confirm-final-btn" disabled="@this._purgeBusy" @onclick="this.ConfirmPurgeAsync">
+                            @L("Confirm permanent deletion", "Xác nhận xóa vĩnh viễn")
+                        </button>
+                    }
                 </div>
             </div>
         </div>
@@ -142,6 +152,8 @@
     private string? _error;
     private string _purgeConfirmText = string.Empty;
     private string? _purgedMessage;
+    private int? _purgePreviewCount;
+    private bool _purgeBusy;
 
     private string _effectiveSeason = "s6";
     private bool _effectiveAdmin;
@@ -153,6 +165,10 @@
     /// <summary>Optional test override for Administrator policy check.</summary>
     [Parameter]
     public bool? IsAdministrator { get; set; }
+
+    /// <summary>Optional async preview callback returning number of matching FunCloneTag items.</summary>
+    [Parameter]
+    public Func<Task<int>>? PreviewCallbackAsync { get; set; }
 
     /// <summary>Optional purge callback returning number of deleted FunCloneTag items.</summary>
     [Parameter]
@@ -206,60 +222,241 @@
         }
     }
 
-    private void PurgeAll()
+    private async Task PreviewPurgeAsync()
     {
-        if (this._service is null)
+        if (this._service is null || this._purgeBusy)
         {
             return;
         }
 
         var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        var effectivePurge = this.PurgeCallback ?? this.ExecuteLivePurge;
-        if (this._service.TryPurgeFunClones(this._effectiveAdmin, this._purgeConfirmText, this._effectiveSeason, effectivePurge, isVi, out var count, out this._error))
+        if (!this._effectiveAdmin)
         {
-            this._purgedMessage = isVi ? $"Đã xóa {count} vật phẩm [Vui/Bản sao]." : $"Purged {count} [Fun/Clone] items.";
-            this._purgeConfirmText = string.Empty;
-            this._auditLog = this._service.LoadState().AuditLog;
+            this._error = isVi ? "Cần quyền Administrator." : "Administrator authorization is required.";
+            return;
+        }
+
+        if (!string.Equals(this._purgeConfirmText?.Trim(), "PURGE", StringComparison.Ordinal))
+        {
+            this._purgePreviewCount = null;
+            this._error = isVi ? "Nhập đúng chữ PURGE để xem trước và xóa." : "Type PURGE exactly to preview and purge.";
+            return;
+        }
+
+        this._error = null;
+        this._purgeBusy = true;
+        try
+        {
+            if (this.PreviewCallbackAsync is not null)
+            {
+                this._purgePreviewCount = await this.PreviewCallbackAsync().ConfigureAwait(true);
+            }
+            else if (this.PurgeCallback is not null)
+            {
+                this._purgePreviewCount = 1;
+            }
+            else
+            {
+                var (previewCount, _, closedPages, onlineOtherChars) = await this.ExecuteLivePurgeAsync(dryRun: true).ConfigureAwait(true);
+                this._purgePreviewCount = previewCount;
+                var notes = new List<string>();
+                if (closedPages > 0)
+                {
+                    notes.Add(isVi
+                        ? $"Lưu ý: có {closedPages} trang rương phụ đang đóng (MultiVault) chưa được quét."
+                        : $"Note: {closedPages} closed extra vault page(s) (MultiVault) are not covered.");
+                }
+
+                if (onlineOtherChars > 0)
+                {
+                    notes.Add(isVi
+                        ? $"{onlineOtherChars} tài khoản đang online có nhân vật phụ đang offline chưa được quét; hãy kiểm tra lại sau khi họ thoát."
+                        : $"{onlineOtherChars} online account(s) have other offline character(s) that were skipped; check again after they log out.");
+                }
+
+                if (notes.Count > 0)
+                {
+                    this._purgedMessage = string.Join(" ", notes);
+                }
+            }
+        }
+        catch (Exception)
+        {
+            this._purgePreviewCount = null;
+            this._error = isVi
+                ? "Không thể xem trước số lượng vật phẩm Fun-Clone. Hãy thử lại."
+                : "Could not preview Fun-Clone items. Please try again.";
+        }
+        finally
+        {
+            this._purgeBusy = false;
         }
     }
 
-    private int ExecuteLivePurge()
+    private async Task ConfirmPurgeAsync()
+    {
+        if (this._service is null || this._purgeBusy || this._purgePreviewCount is null)
+        {
+            return;
+        }
+
+        var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        if (!this._effectiveAdmin)
+        {
+            this._error = isVi ? "Cần quyền Administrator." : "Administrator authorization is required.";
+            return;
+        }
+
+        if (!string.Equals(this._purgeConfirmText?.Trim(), "PURGE", StringComparison.Ordinal))
+        {
+            this._error = isVi ? "Nhập đúng chữ PURGE để xác nhận." : "Type PURGE exactly to confirm.";
+            return;
+        }
+
+        this._purgeBusy = true;
+        try
+        {
+            var (count, skippedReserved, closedPages, onlineOtherChars) = this.PurgeCallback is not null
+                ? (this.PurgeCallback(), 0, 0, 0)
+                : await this.ExecuteLivePurgeAsync(dryRun: false).ConfigureAwait(true);
+            if (this._service.TryPurgeFunClones(this._effectiveAdmin, this._purgeConfirmText, this._effectiveSeason, () => count, isVi, out var purged, out this._error))
+            {
+                var msg = isVi ? $"Đã xóa {purged} vật phẩm [Vui/Bản sao]." : $"Purged {purged} [Fun/Clone] items.";
+                if (skippedReserved > 0)
+                {
+                    msg += isVi
+                        ? $" {skippedReserved} tài khoản đang đăng nhập nên đã được bỏ qua, hãy bấm lại."
+                        : $" {skippedReserved} account(s) were signing in and were skipped, press again.";
+                }
+
+                if (closedPages > 0)
+                {
+                    msg += isVi
+                        ? $" {closedPages} trang rương phụ đang đóng (MultiVault) chưa được quét."
+                        : $" {closedPages} closed extra vault page(s) (MultiVault) are not covered.";
+                }
+
+                if (onlineOtherChars > 0)
+                {
+                    msg += isVi
+                        ? $" {onlineOtherChars} tài khoản đang online có nhân vật phụ đang offline đã được bỏ qua; hãy xóa lại sau khi họ thoát."
+                        : $" {onlineOtherChars} online account(s) have other offline character(s) that were skipped; purge again after they log out.";
+                }
+
+                this._purgedMessage = msg;
+                this._purgeConfirmText = string.Empty;
+                this._purgePreviewCount = null;
+                this._auditLog = this._service.LoadState().AuditLog;
+            }
+        }
+        catch (Exception)
+        {
+            this._error = isVi
+                ? "Không thể xóa vật phẩm Fun-Clone. Hãy thử lại."
+                : "Could not purge Fun-Clone items. Please try again.";
+        }
+        finally
+        {
+            this._purgeBusy = false;
+        }
+    }
+
+    private async Task<(int PurgedCount, int SkippedReserved, int ClosedMultiVaultPages, int OnlineAccountsWithOtherCharacters)> ExecuteLivePurgeAsync(bool dryRun)
     {
         var purgeService = this.ServiceProvider.GetService<HNMO.GameLogic.FunMode.FunClonePurgeService>();
         var servers = this.ServiceProvider.GetService<IDictionary<int, HNMO.Interfaces.IGameServer>>();
-        if (purgeService is null || servers is null)
+        var persistence = this.ServiceProvider.GetService<HNMO.Persistence.IPersistenceContextProvider>();
+        if (purgeService is null)
         {
-            return 0;
+            return (0, 0, 0, 0);
         }
 
-        var containers = new List<IList<HNMO.DataModel.Entities.Item>>();
-        foreach (var gs in servers.Values.OfType<HNMO.GameServer.GameServer>())
+        var totalCount = 0;
+        var skippedReserved = 0;
+        var closedMultiVaultPages = 0;
+        var onlineAccountsWithOtherCharacters = 0;
+        var onlineLoginNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var gameServers = servers?.Values.OfType<HNMO.GameServer.GameServer>().ToList() ?? [];
+
+        foreach (var gs in gameServers)
         {
-            var players = gs.Context.GetPlayersAsync().AsTask().GetAwaiter().GetResult();
+            var players = await gs.Context.GetPlayersAsync().ConfigureAwait(false);
             foreach (var p in players)
             {
-                if (p.Inventory?.ItemStorage?.Items is IList<HNMO.DataModel.Entities.Item> invItems)
+                if (!string.IsNullOrWhiteSpace(p.Account?.LoginName))
                 {
-                    containers.Add(invItems);
+                    onlineLoginNames.Add(p.Account.LoginName);
+                    if (p.Account.Characters.Count > 1)
+                    {
+                        onlineAccountsWithOtherCharacters++;
+                    }
                 }
 
-                if (p.Vault?.ItemStorage?.Items is IList<HNMO.DataModel.Entities.Item> vaultItems)
+                totalCount += await p.RunPersistenceExclusiveAsync(async () =>
                 {
-                    containers.Add(vaultItems);
+                    if (p.PlayerState.CurrentState == HNMO.GameLogic.PlayerState.Disconnected
+                        || p.PlayerState.CurrentState == HNMO.GameLogic.PlayerState.Finished)
+                    {
+                        return 0;
+                    }
+
+                    return await HNMO.GameLogic.FunMode.FunClonePurgeService.PurgeOnlinePlayerAsync(p, dryRun).ConfigureAwait(false);
+                }).ConfigureAwait(false);
+            }
+        }
+
+        var funCloneSerials = HNMO.Interfaces.GiftItemRegistry.GetSerialsBySourcePrefix(HNMO.GameLogic.FunMode.FunCloneTag.SourcePrefix);
+        if (persistence is not null && funCloneSerials.Count > 0)
+        {
+            var loginServers = gameServers.Select(gs => gs.Context.LoginServer).Where(ls => ls is not null).ToList();
+            var gameConfig = gameServers.Select(gs => gs.Context.Configuration).FirstOrDefault();
+            if (gameConfig is null)
+            {
+                using var cfgCtx = persistence.CreateNewTypedContext(typeof(HNMO.DataModel.Configuration.GameConfiguration), false, null!);
+                gameConfig = (await cfgCtx.GetAsync<HNMO.DataModel.Configuration.GameConfiguration>().ConfigureAwait(false)).FirstOrDefault();
+            }
+
+            if (gameConfig is not null)
+            {
+                using var idCtx = persistence.CreateNewPlayerContext(gameConfig);
+                var candidateAccountIds = await idCtx.GetAccountIdsWithItemSerialsAsync(funCloneSerials).ConfigureAwait(false);
+
+                foreach (var accountId in candidateAccountIds)
+                {
+                    var (count, skipped) = await HNMO.GameLogic.FunMode.FunClonePurgeService.PurgeOfflineAccountWithReservationAsync(
+                        accountId,
+                        idCtx,
+                        () => persistence.CreateNewPlayerContext(gameConfig),
+                        loginServers,
+                        onlineLoginNames,
+                        dryRun).ConfigureAwait(false);
+                    totalCount += count;
+                    if (skipped)
+                    {
+                        skippedReserved++;
+                    }
                 }
             }
         }
 
-        var funAudit = this.ServiceProvider.GetService<HNMO.GameLogic.FunMode.FunLuckyModeService>();
-        var result = purgeService.PurgeAllFunClones(
-            this._effectiveSeason,
-            this._effectiveAdmin,
-            confirmed: true,
-            this._purgeConfirmText,
-            "admin",
-            containers,
-            funAudit);
-        return result.PurgedCount;
+        var rowBackend = this.ServiceProvider.GetService<HNMO.Persistence.IHnmoPlayerStateRowBackend>()
+            ?? HNMO.Persistence.HnmoPlayerStateRowStoreRegistry.GetBackend(null);
+        closedMultiVaultPages = HNMO.GameLogic.FunMode.FunClonePurgeService.CountNonEmptyMultiVaultClosedPages(rowBackend);
+
+        if (!dryRun && totalCount > 0)
+        {
+            var funAudit = this.ServiceProvider.GetService<HNMO.GameLogic.FunMode.FunLuckyModeService>();
+            funAudit?.RecordAudit(new HNMO.GameLogic.FunMode.FunModeAuditEntry(
+                "Purge",
+                this._effectiveSeason,
+                "admin",
+                "All [Fun/Clone] items",
+                totalCount,
+                null,
+                DateTimeOffset.UtcNow));
+        }
+
+        return (totalCount, skippedReserved, closedMultiVaultPages, onlineAccountsWithOtherCharacters);
     }
 
     private static RenderFragment Help(string key) => builder =>

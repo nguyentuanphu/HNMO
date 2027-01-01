@@ -11,6 +11,7 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using HNMO.GameLogic;
 using HNMO.GameLogic.DropRules;
+using HNMO.GameLogic.Inspect;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.Properties;
 using HNMO.Interfaces;
@@ -47,6 +48,9 @@ public sealed class SeasonNineSystemsPlugIn :
 
     /// <summary>Gets or sets the default Season 9 check used by static command helpers (overridable in tests).</summary>
     internal static Func<bool> IsSeasonNineRealmDefault { get; set; } = static () => HnmoSeasonInstance.IsSeasonNine;
+
+    /// <summary>Gets or sets the Hub feature policy evaluator used by <see cref="BuildRealmClientStateJson"/> (overridable in tests).</summary>
+    internal static Func<HNMO.Integrity.EffectiveFeaturePolicyState> EvaluateFeaturePolicyOverride { get; set; } = static () => DeveloperHub.EvaluateFeaturePolicy();
 
     /// <summary>Gets or sets the season check (tests); the realm's <see cref="HnmoSeasonInstance.IsSeasonNine"/> by default.</summary>
     internal Func<bool> IsSeasonNineRealm { get; set; } = IsSeasonNineRealmDefault;
@@ -104,6 +108,9 @@ public sealed class SeasonNineSystemsPlugIn :
         var muHelperPlugin = gameContext.FeaturePlugIns.GetPlugIn<MuHelper.MuHelperFeaturePlugIn>();
         var muHelperConfig = muHelperPlugin?.Configuration ?? new MuHelper.MuHelperConfiguration();
         var muHelperPolicy = MuHelper.MuHelperFeaturePolicy.BuildClientPolicyPayload(muHelperConfig, muHelperPlugin is not null, vipLevel);
+        var hubPolicy = EvaluateFeaturePolicyOverride();
+        var eventsTableReminders = PlayerInspectService.IsHubSwitchEnabled("events_table_reminders", hubPolicy);
+        var inspectEquipment = PlayerInspectService.IsHubSwitchEnabled(PlayerInspectService.FeatureSwitchKey, hubPolicy);
         if (Get(gameContext) is { } s9 && s9.IsActive() && s9.Configuration is { } cfg)
         {
             return System.Text.Json.JsonSerializer.Serialize(new
@@ -119,6 +126,8 @@ public sealed class SeasonNineSystemsPlugIn :
                 sdShield = true,
                 gens = gameContext.FeaturePlugIns.GetPlugIn<Gens.GensFeaturePlugIn>() is not null,
                 sockets = true,
+                eventsTableReminders,
+                inspectEquipment,
                 windowsOff,
                 muHelperPolicy,
             });
@@ -141,6 +150,8 @@ public sealed class SeasonNineSystemsPlugIn :
             sdShield = !isClassic,
             gens,
             sockets = !isClassic,
+            eventsTableReminders,
+            inspectEquipment,
             windowsOff,
             muHelperPolicy,
         });
@@ -311,6 +322,12 @@ public sealed class SeasonNineSystemsPlugIn :
             var owners = player.Party?.PartyList.AsEnumerable() ?? player.GetAsEnumerable();
             await map.AddAsync(new DroppedItem(item, monster.Position, map, null, owners)).ConfigureAwait(false);
         }
+
+        if (this.RollMuunDrop(player.GameContext, PentagramActions.NextRandom) is { } muunItem)
+        {
+            var owners = player.Party?.PartyList.AsEnumerable() ?? player.GetAsEnumerable();
+            await map.AddAsync(new DroppedItem(muunItem, monster.Position, map, null, owners)).ConfigureAwait(false);
+        }
     }
 
     private IReadOnlyList<Item> RollPentagramDrops(IGameContext gameContext, MonsterDefinition monster, Func<int, int> nextRandom)
@@ -319,4 +336,56 @@ public sealed class SeasonNineSystemsPlugIn :
            && monster[Attributes.Stats.Level] >= cfg.PentagramDropMinimumMonsterLevel
             ? PentagramDrops.RollAll(gameContext, cfg, monster.Number, nextRandom)
             : [];
+
+    /// <summary>
+    /// Rolls a Season 9 Muun drop from a killed monster using <see cref="SeasonNineSystemsConfiguration.MuunDropRatePermille"/> (n/10000).
+    /// </summary>
+    internal Item? RollMuunDrop(IGameContext gameContext, Func<int, int> nextRandom)
+    {
+        if (!this.IsActive()
+            || Arena.ArenaRules.Active
+            || this.Configuration is not { MuunEnabled: true } cfg)
+        {
+            return null;
+        }
+
+        cfg.NormalizeLegacyMuunDropDefault();
+        if (cfg.MuunDropRatePermille <= 0)
+        {
+            return null;
+        }
+
+        var chance = Math.Clamp(cfg.MuunDropRatePermille, 0, 10000);
+        if (nextRandom(10000) >= chance)
+        {
+            return null;
+        }
+
+        var specs = cfg.MuunPets is { Count: > 0 } ? cfg.MuunPets : SeasonNineSystemsCatalog.Muuns;
+        var baseDrops = specs
+            .Where(s => s.EvolutionItemGroup >= 0)
+            .Select(s => gameContext.Configuration.Items.FirstOrDefault(d => d.IsActive && d.Group == s.ItemGroup && d.Number == s.ItemNumber))
+            .Where(d => d is not null)
+            .Cast<HNMO.DataModel.Configuration.Items.ItemDefinition>()
+            .Distinct()
+            .ToList();
+
+        if (baseDrops.Count == 0)
+        {
+            baseDrops = specs
+                .Select(s => gameContext.Configuration.Items.FirstOrDefault(d => d.IsActive && d.Group == s.ItemGroup && d.Number == s.ItemNumber))
+                .Where(d => d is not null)
+                .Cast<HNMO.DataModel.Configuration.Items.ItemDefinition>()
+                .Distinct()
+                .ToList();
+        }
+
+        if (baseDrops.Count == 0)
+        {
+            return null;
+        }
+
+        var picked = baseDrops[nextRandom(baseDrops.Count)];
+        return new TemporaryItem { Definition = picked, Durability = 1 };
+    }
 }
