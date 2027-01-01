@@ -34,7 +34,17 @@ else
             }
 
             <TextField @bind-Value="this.Character.Name" />
-            <LookupField TObject="CharacterClass" @bind-Value="this.Character.CharacterClass" />
+            @if (this._characterInitialized)
+            {
+                <div class="mb-3">
+                    <label class="form-label">@typeof(CharacterClass).GetTypeCaption()</label>
+                    <input type="text" class="form-control" value="@(this.Character.CharacterClass?.Name.ToString() ?? string.Empty)" disabled />
+                </div>
+            }
+            else
+            {
+                <LookupField TObject="CharacterClass" @bind-Value="this.Character.CharacterClass" />
+            }
             <div class="form-check mb-3">
                 <input type="checkbox" class="form-check-input" id="allow-reserved-character-name" @bind="this._allowReservedName" />
                 <label class="form-check-label" for="allow-reserved-character-name">@Resources.AccountCreationParameters_AllowReservedName_Name</label>
