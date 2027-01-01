@@ -49,8 +49,18 @@ public sealed class StartEventChatCommandPlugIn : IChatCommandPlugIn
         }
 
         var result = await GameMasterEventActions.StartAsync(player.GameContext, miniGame, true, System.Threading.CancellationToken.None).ConfigureAwait(false);
+        var error = isVi ? LocalizeErrorVi(result.Error, miniGame) : result.Error;
         await player.ShowBlueMessageAsync(result.Succeeded
             ? (isVi ? $"Đã yêu cầu bắt đầu {miniGame}." : $"Requested {miniGame} start.")
-            : (result.Error ?? (isVi ? $"Không thể bắt đầu {miniGame}." : $"Failed to start {miniGame}."))).ConfigureAwait(false);
+            : (error ?? (isVi ? $"Không thể bắt đầu {miniGame}." : $"Failed to start {miniGame}."))).ConfigureAwait(false);
     }
+
+    private static string? LocalizeErrorVi(string? error, MiniGameType miniGame) => error switch
+    {
+        "This event is not active or is disabled on this game server. Check events_schedule." => "Sự kiện này không hoạt động hoặc đang tắt trên server game này. Kiểm tra events_schedule.",
+        "The event changed after the preview. Request and approve a new preview." => "Sự kiện đã thay đổi sau khi xem trước. Hãy yêu cầu và duyệt bản xem trước mới.",
+        "An event is already running. Use restart=true explicitly to remove its players and restart it." => "Sự kiện đang chạy rồi. Dùng restart=true để đưa người chơi ra và khởi động lại.",
+        null => null,
+        _ => error,
+    };
 }

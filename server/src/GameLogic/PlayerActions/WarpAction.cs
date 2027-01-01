@@ -97,17 +97,22 @@ public class WarpAction
     private bool CheckRequirements(Player player, WarpInfo warpInfo, [MaybeNullWhen(true)] out string errorMessage)
     {
         errorMessage = null;
+        var vi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
 
         var requirement = player.SelectedCharacter?.GetEffectiveMoveLevelRequirement(warpInfo.LevelRequirement);
         if (requirement > player.Attributes?[Stats.Level])
         {
-            errorMessage = $"You need to be level {requirement} in order to warp";
+            errorMessage = vi
+                ? $"Bạn cần đạt cấp {requirement} để di chuyển."
+                : $"You need to be level {requirement} in order to warp";
             return false;
         }
 
         if (warpInfo.Gate?.Map is null)
         {
-            errorMessage = "The warp target is not initialized";
+            errorMessage = vi
+                ? "Điểm đến chưa được khởi tạo."
+                : "The warp target is not initialized";
             return false;
         }
 
@@ -121,7 +126,9 @@ public class WarpAction
         var costs = GetCosts(player, warpInfo);
         if (!player.TryRemoveMoney(costs))
         {
-            errorMessage = $"You need {costs} in order to warp";
+            errorMessage = vi
+                ? $"Bạn cần {costs} Zen để di chuyển."
+                : $"You need {costs} in order to warp";
             return false;
         }
 

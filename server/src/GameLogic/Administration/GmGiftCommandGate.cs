@@ -98,7 +98,10 @@ public static class GmGiftCommandGate
         {
             // Also in the server log, so a refused command can be diagnosed without the GM's chat.
             gameMaster.Logger.LogInformation("The gated GM command {command} of account {account} was refused: {refusal}", command, login, refusal);
-            await gameMaster.ShowBlueMessageAsync($"{command}: {refusal}").ConfigureAwait(false);
+            var shownRefusal = string.Equals(gameMaster.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
+                ? LocalizeRefusalVi(refusal)
+                : refusal;
+            await gameMaster.ShowBlueMessageAsync($"{command}: {shownRefusal}").ConfigureAwait(false);
             return false;
         }
 
@@ -157,4 +160,13 @@ public static class GmGiftCommandGate
             ? null
             : "Only the host's game accounts may use this command.";
     }
+
+    private static string LocalizeRefusalVi(string refusal) => refusal switch
+    {
+        "The GM has no account." => "GM không có tài khoản.",
+        "The gift check is not available right now." => "Kiểm tra quà tặng hiện chưa sẵn sàng.",
+        "The GM command log is not available right now." => "Nhật ký lệnh GM hiện chưa sẵn sàng.",
+        "Only the host's game accounts may use this command." => "Chỉ tài khoản game của chủ server mới được dùng lệnh này.",
+        _ => refusal,
+    };
 }
