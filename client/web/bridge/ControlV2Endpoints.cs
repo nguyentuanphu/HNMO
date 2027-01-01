@@ -2766,10 +2766,14 @@ internal static class ControlV2Endpoints
         string saveDir,
         IReadOnlyList<CrashIncident> incidents)
     {
-        var rawConnectPort = hostSettings?.ConnectServerPort ?? options.ConnectServerPort;
-        var baseConnectPort = rawConnectPort > 0 ? rawConnectPort : 44406;
-        var rawAdminPort = hostSettings?.AdminPort ?? (Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var u) ? u.Port : 8095);
-        var baseAdminPort = rawAdminPort > 0 ? rawAdminPort : 8095;
+        var rawConnectPort = hostSettings?.ConnectServerPort is >= 1 and <= 65535
+            ? DeveloperFolderPortPlanner.ApplyOffset(hostSettings.ConnectServerPort, options.FolderPortOffset)
+            : options.ConnectServerPort;
+        var baseConnectPort = rawConnectPort > 0 ? rawConnectPort : DeveloperFolderPortPlanner.ApplyOffset(44406, options.FolderPortOffset);
+        var rawAdminPort = hostSettings?.AdminPort is >= 1 and <= 65535
+            ? DeveloperFolderPortPlanner.ApplyOffset(hostSettings.AdminPort, options.FolderPortOffset)
+            : (Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var u) ? u.Port : DeveloperFolderPortPlanner.ApplyOffset(8095, options.FolderPortOffset));
+        var baseAdminPort = rawAdminPort > 0 ? rawAdminPort : DeveloperFolderPortPlanner.ApplyOffset(8095, options.FolderPortOffset);
         var standalone = hostSettings?.StandaloneSharedHostMode ?? options.StandaloneSharedHostMode;
         var on = ResolveAdminTargetsByRealm(options, hostSettings, launcher, saveDir)
             .Select(target => target.Realm)

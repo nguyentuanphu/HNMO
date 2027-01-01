@@ -98,18 +98,69 @@ public static class DeveloperFolderPortPlanner
         int gameServerCount = 6,
         int baseChatPort = 45980)
     {
+        return TryFindFreeOffset(
+            occupiedPorts,
+            out var offset,
+            baseWebPort,
+            baseAdminPort,
+            baseConnectPort,
+            baseGameStartPort,
+            gameServerCount,
+            baseChatPort)
+            ? offset
+            : 0;
+    }
+
+    /// <summary>
+    /// Attempts to find a collision-free multiple of <see cref="DefaultStep"/> (up to <see cref="MaxOffset"/>).
+    /// Returns <see langword="false"/> when no free block is available.
+    /// </summary>
+    public static bool TryFindFreeOffset(
+        IReadOnlySet<int> occupiedPorts,
+        out int offset,
+        int baseWebPort = 8080,
+        int baseAdminPort = 8095,
+        int baseConnectPort = 44406,
+        int baseGameStartPort = 45901,
+        int gameServerCount = 6,
+        int baseChatPort = 45980)
+    {
         ArgumentNullException.ThrowIfNull(occupiedPorts);
 
-        for (var offset = 0; offset <= MaxOffset; offset += DefaultStep)
+        for (var candidate = 0; candidate <= MaxOffset; candidate += DefaultStep)
         {
-            if (IsBlockFree(occupiedPorts, offset, baseWebPort, baseAdminPort, baseConnectPort, baseGameStartPort, gameServerCount, baseChatPort))
+            if (IsBlockFree(occupiedPorts, candidate, baseWebPort, baseAdminPort, baseConnectPort, baseGameStartPort, gameServerCount, baseChatPort))
             {
-                return offset;
+                offset = candidate;
+                return true;
             }
         }
 
-        return 0;
+        offset = 0;
+        return false;
     }
+
+    /// <summary>
+    /// Returns <see langword="true"/> only when every port in the shifted block stays within <c>1..65535</c>.
+    /// </summary>
+    public static bool IsBlockInRange(
+        int offset,
+        int baseWebPort = 8080,
+        int baseAdminPort = 8095,
+        int baseConnectPort = 44406,
+        int baseGameStartPort = 45901,
+        int gameServerCount = 6,
+        int baseChatPort = 45980)
+    {
+        if (offset < 0)
+        {
+            return false;
+        }
+
+        return IsBlockFree(EmptyPorts, offset, baseWebPort, baseAdminPort, baseConnectPort, baseGameStartPort, gameServerCount, baseChatPort);
+    }
+
+    private static readonly HashSet<int> EmptyPorts = [];
 
     private static bool IsBlockFree(
         IReadOnlySet<int> occupiedPorts,

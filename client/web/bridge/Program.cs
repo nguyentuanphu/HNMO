@@ -347,6 +347,7 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
     }
 
     var folderOffset = DeveloperFolderPortPlanner.ResolveRuntimePortOffset();
+    var baseAdminPort = Uri.TryCreate(launcherOptions.AdminUrl, UriKind.Absolute, out var aUri) ? aUri.Port : 8095;
     if (folderOffset == 0 && launcherOptions.Enabled && !HasArg("--Launcher:WebPort") && !hasCliUrls && !hasEnvUrls)
     {
         var hubPolicyPath = Path.Combine(configuredSaveDir, HubFolderLimits.StateFileName);
@@ -357,13 +358,30 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
             HostMachineIdentity.LegacyMachineId);
         if (devPolicy.IsVerified && devPolicy.DeveloperMachine == true && devPolicy.FolderLimitEnforced == false)
         {
-            var baseAdminPort = Uri.TryCreate(launcherOptions.AdminUrl, UriKind.Absolute, out var aUri) ? aUri.Port : 8095;
-            folderOffset = DeveloperFolderPortPlanner.FindFreeOffset(
+            if (DeveloperFolderPortPlanner.TryFindFreeOffset(
                 DeveloperFolderPortPlanner.CollectBoundTcpPorts(),
+                out var freeOffset,
                 launcherOptions.WebPort,
                 baseAdminPort,
-                launcherOptions.ConnectServerPort);
+                launcherOptions.ConnectServerPort))
+            {
+                folderOffset = freeOffset;
+            }
+            else
+            {
+                Console.Error.WriteLine($"[HNMO] No collision-free port block found in 0..{DeveloperFolderPortPlanner.MaxOffset}; using base ports (offset 0).");
+            }
         }
+    }
+
+    if (folderOffset > 0 && !DeveloperFolderPortPlanner.IsBlockInRange(
+        folderOffset,
+        launcherOptions.WebPort,
+        baseAdminPort,
+        launcherOptions.ConnectServerPort))
+    {
+        Console.Error.WriteLine($"[HNMO] Refused {DeveloperFolderPortPlanner.EnvironmentVariableName}={folderOffset}: shifted ports exceed {DeveloperFolderPortPlanner.MaxAllowedPort}; using base ports (offset 0).");
+        folderOffset = 0;
     }
 
     if (folderOffset > 0)
@@ -378,7 +396,6 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
 
         if (!HasArg("--Launcher:AdminUrl"))
         {
-            var baseAdminPort = Uri.TryCreate(launcherOptions.AdminUrl, UriKind.Absolute, out var aUri) ? aUri.Port : 8095;
             launcherOptions.AdminUrl = $"http://127.0.0.1:{DeveloperFolderPortPlanner.ApplyOffset(baseAdminPort, folderOffset)}";
         }
 
