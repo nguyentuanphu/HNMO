@@ -78,7 +78,7 @@ internal class MapStudioPostgreSqlTests
         await this._contextProvider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
         await new Persistence.Initialization.Version075.DataInitialization(this._contextProvider, new NullLoggerFactory()).CreateInitialDataAsync(1, true).ConfigureAwait(false);
 
-        using var context = this._contextProvider.CreateNewContext();
+        using var context = this._contextProvider.CreateNewConfigurationContext();
         this._configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
     }
 
@@ -118,34 +118,6 @@ internal class MapStudioPostgreSqlTests
             var (priv, pub) = TestEd25519Helper.GenerateKeyPair();
             var s6Dir = Path.Combine(tempDir, "s6-main");
             Directory.CreateDirectory(s6Dir);
-            var payload = new MapOverridePayload
-            {
-                HostId = "0123456789abcdef",
-                RealmKey = "s6-main",
-                SeasonCode = "season63",
-                Tier = "tier_2_map_studio",
-                FeatureSwitch = "map-studio:enabled",
-                MapId = 0,
-                Revision = 1,
-                IssuedAtUtc = now,
-                ExpiresAtUtc = now.AddHours(1),
-                Nonce = Guid.NewGuid().ToString("N"),
-                TileOverrides =
-                [
-                    new MapTileOverrideEntry { X1 = 50, Y1 = 50, X2 = 52, Y2 = 52, Flag = "safezone" },
-                    new MapTileOverrideEntry { X1 = 60, Y1 = 60, X2 = 62, Y2 = 62, Flag = "pk_free" },
-                    new MapTileOverrideEntry { X1 = 70, Y1 = 70, X2 = 70, Y2 = 70, Flag = "wall_blocked" },
-                ],
-            };
-            var envelope = TestEd25519Helper.SignEnvelope(
-                SignedStudioDomains.MapOverrideDomain,
-                SignedStudioDomains.MapOverridePrefix,
-                "hub-ed25519-2026-q4",
-                1,
-                payload,
-                priv);
-            File.WriteAllBytes(Path.Combine(s6Dir, "map-0.json"), envelope);
-
             var plugInConfigs = new System.Collections.Generic.List<PlugInConfiguration>
             {
                 new() { TypeId = typeof(MapStudioTileSyncPlugIn).GUID, IsActive = true },
@@ -167,18 +139,72 @@ internal class MapStudioPostgreSqlTests
             var map1 = (await ctx1.GetMapAsync(0).ConfigureAwait(false))!;
             var map2 = (await ctx2.GetMapAsync(0).ConfigureAwait(false))!;
 
+            // Pick real walkable, non-safezone Lorencia cells (never (0,0), which is warped away).
+            Point FindWalkableNonSafeCell(byte startX, byte startY, params Point[] exclude)
+            {
+                for (var x = startX; x < 240; x++)
+                {
+                    for (var y = startY; y < 240; y++)
+                    {
+                        var p = new Point(x, y);
+                        if (map1.Terrain.WalkMap[x, y]
+                            && !map1.Terrain.SafezoneMap[x, y]
+                            && !exclude.Contains(p))
+                        {
+                            return p;
+                        }
+                    }
+                }
+
+                throw new InvalidOperationException("No walkable non-safezone Lorencia cell found.");
+            }
+
+            var safeCell = FindWalkableNonSafeCell(175, 115);
+            var pkCell1 = FindWalkableNonSafeCell(180, 120, safeCell);
+            var pkCell2 = FindWalkableNonSafeCell(180, 120, safeCell, pkCell1);
+            var wallCell = FindWalkableNonSafeCell(185, 125, safeCell, pkCell1, pkCell2);
+
+            var payload = new MapOverridePayload
+            {
+                HostId = "0123456789abcdef",
+                RealmKey = "s6-main",
+                SeasonCode = "season63",
+                Tier = "tier_2_map_studio",
+                FeatureSwitch = "map-studio:enabled",
+                MapId = 0,
+                Revision = 1,
+                IssuedAtUtc = now,
+                ExpiresAtUtc = now.AddHours(1),
+                Nonce = Guid.NewGuid().ToString("N"),
+                TileOverrides =
+                [
+                    new MapTileOverrideEntry { X1 = safeCell.X, Y1 = safeCell.Y, X2 = safeCell.X, Y2 = safeCell.Y, Flag = "safezone" },
+                    new MapTileOverrideEntry { X1 = pkCell1.X, Y1 = pkCell1.Y, X2 = pkCell1.X, Y2 = pkCell1.Y, Flag = "pk_free" },
+                    new MapTileOverrideEntry { X1 = pkCell2.X, Y1 = pkCell2.Y, X2 = pkCell2.X, Y2 = pkCell2.Y, Flag = "pk_free" },
+                    new MapTileOverrideEntry { X1 = wallCell.X, Y1 = wallCell.Y, X2 = wallCell.X, Y2 = wallCell.Y, Flag = "wall_blocked" },
+                ],
+            };
+            var envelope = TestEd25519Helper.SignEnvelope(
+                SignedStudioDomains.MapOverrideDomain,
+                SignedStudioDomains.MapOverridePrefix,
+                "hub-ed25519-2026-q4",
+                1,
+                payload,
+                priv);
+            File.WriteAllBytes(Path.Combine(s6Dir, "map-0.json"), envelope);
+
             var walledPlayer = await PlayerTestHelper.CreatePlayerAsync(ctx1).ConfigureAwait(false);
-            await walledPlayer.MoveAsync(new Point(70, 70)).ConfigureAwait(false);
+            await walledPlayer.MoveAsync(wallCell).ConfigureAwait(false);
 
             var attacker1 = await PlayerTestHelper.CreatePlayerAsync(ctx1).ConfigureAwait(false);
             var defender1 = await PlayerTestHelper.CreatePlayerAsync(ctx1).ConfigureAwait(false);
-            await attacker1.MoveAsync(new Point(60, 60)).ConfigureAwait(false);
-            await defender1.MoveAsync(new Point(61, 61)).ConfigureAwait(false);
+            await attacker1.MoveAsync(pkCell1).ConfigureAwait(false);
+            await defender1.MoveAsync(pkCell2).ConfigureAwait(false);
 
             var attacker2 = await PlayerTestHelper.CreatePlayerAsync(ctx2).ConfigureAwait(false);
             var defender2 = await PlayerTestHelper.CreatePlayerAsync(ctx2).ConfigureAwait(false);
-            await attacker2.MoveAsync(new Point(60, 60)).ConfigureAwait(false);
-            await defender2.MoveAsync(new Point(61, 61)).ConfigureAwait(false);
+            await attacker2.MoveAsync(pkCell1).ConfigureAwait(false);
+            await defender2.MoveAsync(pkCell2).ConfigureAwait(false);
 
             SignedPackVerificationContext CreateContext() => new()
             {
@@ -199,15 +225,15 @@ internal class MapStudioPostgreSqlTests
 
             Assert.Multiple(() =>
             {
-                Assert.That(map1.Terrain.SafezoneMap[50, 50], Is.True);
-                Assert.That(map2.Terrain.SafezoneMap[50, 50], Is.True);
-                Assert.That(map1.Terrain.FreePkMap[60, 60], Is.True);
-                Assert.That(map2.Terrain.FreePkMap[60, 60], Is.True);
+                Assert.That(map1.Terrain.SafezoneMap[safeCell.X, safeCell.Y], Is.True);
+                Assert.That(map2.Terrain.SafezoneMap[safeCell.X, safeCell.Y], Is.True);
+                Assert.That(map1.Terrain.FreePkMap[pkCell1.X, pkCell1.Y], Is.True);
+                Assert.That(map2.Terrain.FreePkMap[pkCell1.X, pkCell1.Y], Is.True);
                 Assert.That(attacker1.IsExemptedFromPlayerKillPenalty(defender1), Is.True);
                 Assert.That(attacker2.IsExemptedFromPlayerKillPenalty(defender2), Is.True);
-                Assert.That(map1.Terrain.WalkMap[70, 70], Is.False);
-                Assert.That(map2.Terrain.WalkMap[70, 70], Is.False);
-                Assert.That(walledPlayer.Position, Is.Not.EqualTo(new Point(70, 70)));
+                Assert.That(map1.Terrain.WalkMap[wallCell.X, wallCell.Y], Is.False);
+                Assert.That(map2.Terrain.WalkMap[wallCell.X, wallCell.Y], Is.False);
+                Assert.That(walledPlayer.Position, Is.Not.EqualTo(wallCell));
                 Assert.That(map1.Terrain.WalkMap[walledPlayer.Position.X, walledPlayer.Position.Y], Is.True);
             });
         }
