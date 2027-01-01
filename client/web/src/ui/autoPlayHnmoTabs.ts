@@ -2,6 +2,7 @@
 // without modifying shared desktop RML/RCSS files in client/src/bin/Data/Interface/RmlUi/.
 
 import { currentLanguage } from '../i18n.js';
+import { currentSeason } from '../dataRoot.js';
 import { normalizeExtraItems, PetAttackMode, SkillActivation, type AutoPlayConfig } from '../game/autoPlayConfig.js';
 import { defaultExtrasSettings, type AutoPlayExtras, type AutoPlayExtrasSettings, type UltimateFeatureKey, type UltimatePreset } from '../game/autoPlayExtras.js';
 import type { TargetPriority } from '../game/autoPlay.js';
@@ -767,7 +768,7 @@ export class AutoPlayHnmoTabs {
       ${cfgCheckbox('pickJewel', tx('Jewel / Gem', 'Ngọc / Đá quý') + pJewel.tag, cfg.pickJewel, pJewel.disabled)}
       ${cfgCheckbox('pickZen', tx('Zen', 'Zen') + pZen.tag, cfg.pickZen, pZen.disabled)}
       ${cfgCheckbox('pickExcellent', tx('Excellent item', 'Đồ Hoàn Hảo') + pEx.tag, cfg.pickExcellent, pEx.disabled)}
-      ${cfgCheckbox('pickAncient', tx('Set / Ancient item', 'Đồ Thần / Set') + pAnc.tag, cfg.pickAncient, pAnc.disabled)}
+      ${currentSeason() === 'classic' ? '' : cfgCheckbox('pickAncient', tx('Set / Ancient item', 'Đồ Thần / Set') + pAnc.tag, cfg.pickAncient, pAnc.disabled)}
       ${cfgCheckbox('pickExtraItems', tx('Pick extra items by name', 'Nhặt thêm vật phẩm theo tên') + pExtra.tag, cfg.pickExtraItems, pExtra.disabled)}
       <div class="hnmo-row${pExtra.disabled ? ' disabled' : ''}">
         <input type="text" id="hnmo-extra-item-input" class="hnmo-text" maxlength="50" placeholder="${tx('Item name...', 'Tên vật phẩm...')}" value="${escapeHtml(this.extraItemInput)}"${pExtra.disabled ? ' disabled' : ''}/>

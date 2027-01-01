@@ -91,7 +91,10 @@ public static partial class DeveloperHub
         CancellationToken cancellationToken = default)
         => SendHubGetAsync(hubBaseUrl, "/api/contests", client, cancellationToken);
 
-    /// <summary>Submits a host-attested contest standing to <c>POST /api/contests</c> (requires host sign-in).</summary>
+    /// <summary>
+    /// Submits a host-attested, aggregate-only contest standing (no player names) to <c>POST /api/contests/submit</c>
+    /// matching <c>hnmobug/netlify/functions/contests.mts</c>. Fails closed (sends nothing) unless <paramref name="enabled"/> is <see langword="true"/>.
+    /// </summary>
     public static Task<HubSyncCallResult> SubmitContestStandingAsync(
         string contestId,
         string serverCode,
@@ -102,18 +105,35 @@ public static partial class DeveloperHub
         string? hubBaseUrl = null,
         HttpClient? client = null,
         CancellationToken cancellationToken = default,
-        string? accountToken = null)
+        string? accountToken = null,
+        bool enabled = false,
+        string? machine = null,
+        string? labelVi = null,
+        string? badgeId = null)
     {
+        if (!enabled)
+        {
+            return Task.FromResult(new HubSyncCallResult(false, 0, "disabled", string.Empty));
+        }
+
         var body = new JsonObject
         {
+            ["machine"] = (machine ?? string.Empty).Trim().ToLowerInvariant(),
             ["contestId"] = (contestId ?? string.Empty).Trim().ToLowerInvariant(),
             ["serverCode"] = (serverCode ?? string.Empty).Trim().ToLowerInvariant(),
-            ["serverName"] = (serverName ?? string.Empty).Trim(),
-            ["season"] = (season ?? string.Empty).Trim().ToLowerInvariant(),
-            ["score"] = Math.Max(0, score),
-            ["label"] = (label ?? string.Empty).Trim(),
+            ["metricLabel"] = new JsonObject
+            {
+                ["en"] = (label ?? "Points").Trim(),
+                ["vi"] = string.IsNullOrWhiteSpace(labelVi) ? (label ?? "Điểm").Trim() : labelVi.Trim(),
+            },
+            ["displayScore"] = Math.Max(0, score),
         };
-        return SendHubPostAsync(hubBaseUrl, "/api/contests", body, client, accountToken, cancellationToken);
+        if (!string.IsNullOrWhiteSpace(badgeId))
+        {
+            body["badgeId"] = badgeId.Trim();
+        }
+
+        return SendHubPostAsync(hubBaseUrl, "/api/contests/submit", body, client, accountToken, cancellationToken);
     }
 
     /// <summary>

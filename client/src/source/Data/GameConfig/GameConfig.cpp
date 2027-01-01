@@ -136,6 +136,7 @@ void GameConfig::Load()
                                   CfgDefaults::CfgMinUIScalePercent, CfgDefaults::CfgMaxUIScalePercent);
     m_enableAnimationTaskPool =
         ReadBool(CfgSectionUI, CfgKeyEnableAnimationTaskPool, CfgDefaultEnableAnimationTaskPool);
+    m_showPing = ReadBool(CfgSectionUI, CfgKeyShowPing, CfgDefaultShowPing);
 
     m_zoom = ReadInt(CfgSectionCamera, CfgKeyZoom, CfgDefaultZoom);
     m_sortParticleDraws = ReadBool(CfgSectionRender, CfgKeySortParticleDraws, CfgDefaultSortParticleDraws);
@@ -150,6 +151,31 @@ void GameConfig::Load()
     m_sunlight = ReadBool(CfgSectionRender, CfgKeySunlight, CfgDefaultSunlight);
     m_lightMood = ReadBool(CfgSectionRender, CfgKeyLightMood, CfgDefaultLightMood);
     m_postProcessing = ReadBool(CfgSectionRender, CfgKeyPostProcessing, CfgDefaultPostProcessing);
+
+    // One-time migration for legacy 1.0.9 [Render] VisualProfile=hd configs (e.g. anisotropy 8).
+    const std::wstring legacyVisualProfile = ReadString(CfgSectionRender, L"VisualProfile", L"");
+    if (!legacyVisualProfile.empty())
+    {
+        const bool isHd = legacyVisualProfile.size() == 2 &&
+                          (legacyVisualProfile[0] == L'h' || legacyVisualProfile[0] == L'H') &&
+                          (legacyVisualProfile[1] == L'd' || legacyVisualProfile[1] == L'D');
+        if (isHd)
+        {
+            m_look = LookPreset::Enhanced;
+            if (m_anisotropy < 16)
+            {
+                m_anisotropy = 16;
+            }
+            if (m_antialiasing < 4)
+            {
+                m_antialiasing = 4;
+            }
+            m_enhancedLighting = true;
+            m_dynamicLights = true;
+            m_postProcessing = true;
+        }
+        RemoveObsoleteKey(CfgSectionRender, L"VisualProfile");
+    }
 
     m_renderBackend = GameConfigValidation::ValidateRenderBackend(
         ReadString(CfgSectionRender, CfgKeyRenderBackend, CfgDefaultRenderBackend), CfgDefaultRenderBackend);
@@ -229,6 +255,7 @@ void GameConfig::Save()
     WriteString(CfgSectionUI, CfgKeyFont, m_fontSelection);
     WriteString(CfgSectionUI, CfgKeyRmlTheme, m_rmlTheme);
     WriteInt(CfgSectionUI, CfgKeyUIScalePercent, m_uiScalePercent);
+    WriteBool(CfgSectionUI, CfgKeyShowPing, m_showPing);
 
     WriteInt(CfgSectionCamera, CfgKeyZoom, m_zoom);
     WriteBool(CfgSectionRender, CfgKeyVSync, m_vsyncEnabled);
@@ -353,6 +380,11 @@ void GameConfig::SetOfficeCompatMode(bool enabled)
 void GameConfig::SetClassicPlus15Effect(bool enabled)
 {
     m_classicPlus15Effect = enabled;
+}
+
+void GameConfig::SetShowPing(bool enabled)
+{
+    m_showPing = enabled;
 }
 
 void GameConfig::SetDisableParticles(bool disabled)

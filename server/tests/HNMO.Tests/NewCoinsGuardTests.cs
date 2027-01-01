@@ -35,6 +35,7 @@ public sealed partial class NewCoinsGuardTests
         ["GameLogic/PlayerShopCurrencies/PlayerStorePendingSaleReconciler.cs"] = (1, Owed),
         ["GameLogic/PlugIns/CombiningLeftovers/CombiningLeftoversPlugIn.cs"] = (1, Asks),
         ["GameLogic/PlugIns/Escrow/EscrowContractsPlugIn.cs"] = (2, Moves),
+        ["GameLogic/PlugIns/GameplayRules/MonsterAiPlugIn.cs"] = (1, Asks),
         ["GameLogic/PlugIns/GiftBox/GiftBoxCollection.cs"] = (2, Asks),
         ["GameLogic/PlugIns/GiftCodes/GiftCodeRewards.cs"] = (1, Owed),
         ["GameLogic/PlugIns/GiftCodes/GiftCodesPlugIn.cs"] = (1, Owed),

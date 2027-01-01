@@ -65,6 +65,7 @@ export interface GameSettings {
   /** The UI size in percent (UI_SIZES). */
   uiSize: number;
   showFps: boolean;
+  showPing: boolean;
   textureQuality: TextureQuality;
   wakeLock: boolean;
   hudMode: HudMode;
@@ -85,6 +86,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   textSize: 1,
   uiSize: 100,
   showFps: true,
+  showPing: false,
   textureQuality: 'compressed',
   wakeLock: false,
   hudMode: 'auto',
@@ -109,6 +111,7 @@ export function loadSettings(): GameSettings {
       textSize?: unknown;
       uiSize?: unknown;
       showFps?: unknown;
+      showPing?: unknown;
       textureQuality?: unknown;
       wakeLock?: unknown;
       hudMode?: unknown;
@@ -131,6 +134,7 @@ export function loadSettings(): GameSettings {
     settings.textSize = pick([0, 1, 2], saved.textSize, 1);
     settings.uiSize = pick(UI_SIZES, saved.uiSize, 100);
     if (typeof saved.showFps === 'boolean') settings.showFps = saved.showFps;
+    if (typeof saved.showPing === 'boolean') settings.showPing = saved.showPing;
     settings.textureQuality = pick(TEXTURE_QUALITY_VALUES, saved.textureQuality, 'compressed');
     if (typeof saved.wakeLock === 'boolean') settings.wakeLock = saved.wakeLock;
     else settings.wakeLock = typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches ?? false);
@@ -284,6 +288,7 @@ export class SettingsWindow {
       disable_effects_label: 'Disable skill effects',
       sound_volume_label: 'Sound volume', music_volume_label: 'Music volume',
       show_fps_counter_label: 'Show FPS counter',
+      show_ping_label: currentLanguage() === 'vi' ? 'Hiện ping' : 'Show ping',
       option_select_tab: (tab: number) => {
         if (tab === 3 && !realmFeatures().muHelper) return;
         this.model.active_tab = tab;
@@ -295,6 +300,7 @@ export class SettingsWindow {
       option_toggle_windowed_mode: () => this.toggleFullScreen(),
       option_toggle_disable_effects: () => this.setQuality({ effects: !this.settings.quality.effects }),
       option_toggle_show_fps_counter: () => { this.settings.showFps = !this.settings.showFps; this.applyPage(); saveSettings(this.settings); },
+      option_toggle_show_ping: () => { this.settings.showPing = !this.settings.showPing; this.applyPage(); saveSettings(this.settings); window.dispatchEvent(new CustomEvent('hnmo-ping-toggle', { detail: this.settings.showPing })); },
       option_gauge: () => undefined, // the bars take the pointer themselves (see wireGauges)
     };
     this.sync();
@@ -416,13 +422,14 @@ export class SettingsWindow {
       const width = frame.width * unit;
       const height = frame.height * unit;
       const scroll = isShortLandscape();
-      const scale = scroll ? (frame.canvasDp ? 1 / SEASON_NINE_UNIT : 1 / unit) : fittedPanelScale(width, height, typographyScale());
+      const availH = Math.max(200, window.innerHeight - 110);
+      const scale = scroll ? (frame.canvasDp ? 1 / SEASON_NINE_UNIT : 1 / unit) : Math.min(fittedPanelScale(width, height, typographyScale()), availH / Math.max(1, height));
       const effective = scale * unit;
       this.doc?.setScale(effective);
       Object.assign(shell.style, {
         position: 'absolute',
         left: '50%',
-        top: '50%',
+        top: scroll ? '50%' : 'calc(50% - 28px)',
         right: 'auto',
         bottom: 'auto',
         maxHeight: scroll ? `${Math.max(200, (window.innerHeight - 20) / effective)}px` : '',
@@ -454,6 +461,7 @@ export class SettingsWindow {
     m.sound_volume = audio.effectsLevel;
     m.music_volume = audio.musicLevel;
     m.show_fps_counter = this.settings.showFps;
+    m.show_ping = this.settings.showPing;
   }
 
   private choose(id: number, index: number): void {
@@ -561,6 +569,8 @@ export class SettingsWindow {
     this.actions.hudModeChanged?.(this.settings.hudMode);
     const fps = document.getElementById('fps');
     if (fps) fps.hidden = !this.settings.showFps;
+    const ping = document.getElementById('hnmo_ping');
+    if (ping) ping.hidden = !this.settings.showPing;
   }
 
   private toggleFullScreen(): void {
@@ -591,6 +601,8 @@ export class SettingsWindow {
     }
     const tabBtn = doc.root.querySelectorAll<HTMLElement>('.option-tab-btn')[3];
     tabBtn?.classList.add('hnmo-left-out'); // Gameplay
+    // Web has no vsync toggle; option_window.rml renders an empty checkbox row under "Windowed mode" unless hidden.
+    doc.root.querySelector<HTMLElement>('[data-event-click="option_toggle_vsync"]')?.classList.add('hnmo-left-out');
     if (tabBtn) tabBtn.style.display = 'none';
     if (panels[3]) panels[3].style.display = 'none';
   }

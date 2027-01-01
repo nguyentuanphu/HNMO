@@ -184,6 +184,8 @@ namespace mu::ui::window
         void RmlFpsCapChanged(int index);
         void RmlToggleOfficeCompatMode();
         void RmlToggleClassicPlus15Effect();
+        void RmlCycleVisualProfile();
+        void RmlToggleShowPing();
         void RmlToggleDisableEffects();
         void RmlToggleDisableParticles();
         void RmlToggleDisableSkillEffectModels();
@@ -338,6 +340,8 @@ namespace mu::ui::window
             Rml::String officeCompatModeLabel;
             bool classicPlus15Effect = false;
             Rml::String classicPlus15EffectLabel;
+            Rml::String visualProfileLabel;
+            Rml::String visualProfileValueLabel;
             bool disableEffects = false;
             Rml::String disableEffectsLabel;
             bool disableParticles = false;
@@ -405,6 +409,8 @@ namespace mu::ui::window
             // Interface/UI tab.
             bool showFpsCounter = false;
             Rml::String showFpsCounterLabel;
+            bool showPing = false;
+            Rml::String showPingLabel;
             bool showDebugInfo = false;
             Rml::String showDebugInfoLabel;
             std::vector<Rml::String> themeLabels;

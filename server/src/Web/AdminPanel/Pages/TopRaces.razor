@@ -153,6 +153,21 @@ else
                                     <div class="race-prize__ranks">
                                         <div class="prize-from"><AmountField TValue="int" Label="@L("From place", "Từ hạng")" Min="1" Max="100" @bind-Value="p.RankFrom" /></div>
                                         <div class="prize-to"><AmountField TValue="int" Label="@L("to place", "đến hạng")" Min="1" Max="100" @bind-Value="p.RankTo" /></div>
+                                        @if (r.Scope == TopRaceScope.PerClass)
+                                        {
+                                            <label class="small">
+                                                @L("Class", "Lớp nhân vật")
+                                                <select class="form-select form-select-sm prize-class"
+                                                        value="@(p.Class?.ToString() ?? string.Empty)"
+                                                        @onchange="args => p.Class = Enum.TryParse<TopRaceClass>(args.Value?.ToString(), out var c) ? c : null">
+                                                    <option value="">@L("All classes", "Tất cả lớp")</option>
+                                                    @foreach (var cls in Enum.GetValues<TopRaceClass>())
+                                                    {
+                                                        <option value="@cls">@ClassCaption(cls)</option>
+                                                    }
+                                                </select>
+                                            </label>
+                                        }
                                         <button title="@HelpResources.PageHelpHintDelete" type="button" class="btn btn-sm btn-outline-danger prize-remove" @onclick="() => row.Prizes.Remove(prize)">@L("Remove this prize", "Bỏ phần thưởng này")</button>
                                     </div>
                                     <RewardEditor Reward="@prize.Reward" Row="@prize.Items" MostCoins="1_000_000" Changed="this.StateHasChanged" />

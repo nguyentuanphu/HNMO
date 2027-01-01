@@ -598,6 +598,11 @@ public class OfflinePlayer : Player
 
             if (isOffTrade)
             {
+                if (this.ShopStorage is { } shop)
+                {
+                    shop.StoreOpen = true;
+                }
+
                 this.StartOffTradeMonitor();
             }
             else
@@ -790,6 +795,11 @@ public class OfflinePlayer : Player
                     {
                         // A warp ends in the map of the event again.
                         return new(false, 409, HNMO.Interfaces.LiveErrorCodes.CharacterInEvent, offline.PickupEnabled, false, "The character is in an event. Try again after it.");
+                    }
+
+                    if (PlugIns.HnmoWarpGuard.SafeTownRefusal(offline) is { } safeTownRefusal)
+                    {
+                        return new(false, 409, HNMO.Interfaces.LiveErrorCodes.CharacterInEvent, offline.PickupEnabled, false, PlugIns.HnmoWarpGuard.TextFor(offline, safeTownRefusal));
                     }
 
                     if (warpToSafezoneAsync is not null)

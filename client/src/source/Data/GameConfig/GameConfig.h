@@ -193,6 +193,9 @@ public:
     void SetOfficeCompatMode(bool enabled);
     bool GetClassicPlus15Effect() const { return m_classicPlus15Effect; }
     void SetClassicPlus15Effect(bool enabled);
+
+    bool GetShowPing() const { return m_showPing; }
+    void SetShowPing(bool enabled);
     bool GetDisableParticles() const { return m_officeCompatMode || m_disableParticles; }
     void SetDisableParticles(bool disabled);
     bool GetDisableSkillEffectModels() const { return m_officeCompatMode || m_disableSkillEffectModels; }
@@ -279,6 +282,7 @@ private:
     std::wstring m_rmlTheme;
     int m_uiScalePercent;
     bool m_enableAnimationTaskPool;
+    bool m_showPing = false;
 
     int m_zoom;
     bool m_sortParticleDraws;
