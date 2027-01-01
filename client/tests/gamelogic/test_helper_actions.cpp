@@ -1448,6 +1448,62 @@ TEST_CASE("CMuHelper town trip enforces 5-minute cooldown between trips [helper_
     CHECK(MUHelper::HnmoState().Stats().townTrips == 2);
 }
 
+TEST_CASE("CMuHelper town trip started by hand resumes auto play only if it was on [helper_actions]")
+{
+    for (const bool wasActive : { false, true })
+    {
+        HnmoPartAStateGuard guard;
+        auto pol = MUHelper::HnmoState().Policy();
+        pol.enabled = true;
+        pol.extrasTown.allowed = true;
+        MUHelper::HnmoState().SetPolicyForTesting(pol);
+
+        HelperActionFixture fixture;
+
+        int currentMap = 2;
+        bool shopOpen = false;
+        bool restarted = false;
+
+        MUHelper::g_MuHelper.SetTestHooksForTesting({
+            .findHealingPotionSlot = [] { return 1; },
+            .isBagFull = [] { return false; },
+            .currentMap = [&currentMap] { return currentMap; },
+            .walkToWithResult = [](int x, int y) {
+                Hero->PositionX = x;
+                Hero->PositionY = y;
+                return 0;
+            },
+            .warpToMap = [&currentMap](int mapId) {
+                currentMap = mapId;
+                return true;
+            },
+            .countHealingPotions = [] { return 10; },
+            .isShopOpen = [&shopOpen] { return shopOpen; },
+            .talkToSeller = [&shopOpen] { shopOpen = true; return true; },
+            .findJunkSlot = [] { return -1; },
+            .closeShop = [&shopOpen] { shopOpen = false; },
+            .restartHelper = [&restarted] { restarted = true; },
+            .stopHelper = [] { MUHelper::g_MuHelper.Stop(); },
+        });
+
+        if (!wasActive)
+        {
+            MUHelper::g_MuHelper.Stop();
+        }
+
+        REQUIRE(MUHelper::g_MuHelper.IsActive() == wasActive);
+        REQUIRE(MUHelper::g_MuHelper.StartTownTripManual());
+        for (int i = 0; i < 20 && MUHelper::HnmoState().OnTrip(); ++i)
+        {
+            fixture.now += std::chrono::milliseconds(600);
+            MUHelper::g_MuHelper.Tick(fixture.now);
+        }
+
+        CHECK(!MUHelper::HnmoState().OnTrip());
+        CHECK(restarted == wasActive);
+    }
+}
+
 TEST_CASE("CMuHelper unhelpful town trip pauses further trips until Auto Play restarts [helper_actions]")
 {
     HnmoPartAStateGuard guard;
