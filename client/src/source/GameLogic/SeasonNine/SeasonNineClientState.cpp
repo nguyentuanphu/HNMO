@@ -355,7 +355,8 @@ void SeasonNineClientState::HandleClientSettingsJson(const std::string& jsonText
 
     const bool hasFeatureFlags =
         parsed.contains("minimap") || parsed.contains("cashShop") || parsed.contains("muHelper") ||
-        parsed.contains("windowsOff") || parsed.contains("payments");
+        parsed.contains("windowsOff") || parsed.contains("payments") ||
+        parsed.contains("eventsTableReminders") || parsed.contains("inspectEquipment");
 
     m_isClassicRealm = parsed.value("isClassic", effectiveRealmKey == "classic");
     m_isSeasonNineRealm = effectiveRealmKey.empty() ? !m_isClassicRealm : (effectiveRealmKey == "s9");
