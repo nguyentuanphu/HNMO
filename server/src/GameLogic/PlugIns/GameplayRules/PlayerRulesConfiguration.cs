@@ -73,7 +73,7 @@ public sealed class PlayerRulesConfiguration
 
         var isSiegeRunningHere = siegeRunningOverride
             ?? (player.CurrentMap?.Definition.Number == 30
-                && CastleSiegeContextResolver.GetContext(player.GameContext) is { CurrentState: CastleSiegeState.Start });
+                && CastleSiegeContextResolver.GetContext(player) is { CurrentState: CastleSiegeState.Start });
         return !isSiegeRunningHere;
     }
 
