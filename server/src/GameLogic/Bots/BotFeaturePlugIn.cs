@@ -10,6 +10,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns;
+using HNMO.Interfaces;
 using HNMO.PlugIns;
 using Microsoft.Extensions.Logging;
 
