@@ -23,6 +23,19 @@ using HNMO.Persistence;
 using HNMO.Security.Core;
 using Microsoft.Extensions.Logging;
 
+/// <summary>Tri-state outcome of persisting a <c>[Fun/Clone]</c> copy into a player's bag.</summary>
+public enum FunCloneSaveOutcome
+{
+    /// <summary>Committed to persistence cleanly.</summary>
+    Saved,
+
+    /// <summary>Guaranteed nothing was persisted (bag full, backup/temp storage open, add rejected, or conflict).</summary>
+    CertainNotSaved,
+
+    /// <summary>Save threw an unexpected error or returned <see langword="false"/>; do NOT refund daily cap.</summary>
+    UncertainSaveFailure,
+}
+
 /// <summary>
 /// Per-season Fun / Lucky x2 Mode configuration persisted in per-season JSON settings
 /// under <c>funLuckyModeConfig</c> (all flags <c>DEFAULT OFF</c>, zero database migrations).
@@ -417,29 +430,16 @@ public sealed class FunLuckyModeService
         return group is >= 0 and <= 15;
     }
 
-    /// <summary>Converts a UTC timestamp to the current <c>Australia/Sydney</c> calendar date.</summary>
+    /// <summary>Gets the current host-local calendar date using the service clock.</summary>
+    /// <returns>The host-local <see cref="DateOnly"/>.</returns>
+    public DateOnly GetCurrentLocalDate() => GetSydneyDate(this._utcNow());
+
+    /// <summary>Returns the host's local calendar date for daily cap bucketing (method name retained for compatibility).</summary>
     /// <param name="utcNow">UTC timestamp.</param>
-    /// <returns>The <see cref="DateOnly"/> in <c>Australia/Sydney</c>.</returns>
+    /// <returns>The <see cref="DateOnly"/> in <see cref="TimeZoneInfo.Local"/>.</returns>
     public static DateOnly GetSydneyDate(DateTimeOffset utcNow)
     {
-        TimeZoneInfo sydneyTz;
-        try
-        {
-            sydneyTz = TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            try
-            {
-                sydneyTz = TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
-            }
-            catch (TimeZoneNotFoundException)
-            {
-                sydneyTz = TimeZoneInfo.CreateCustomTimeZone("Australia/Sydney", TimeSpan.FromHours(10), "Australia/Sydney", "Australia/Sydney");
-            }
-        }
-
-        var local = TimeZoneInfo.ConvertTime(utcNow, sydneyTz);
+        var local = TimeZoneInfo.ConvertTime(utcNow, TimeZoneInfo.Local);
         return DateOnly.FromDateTime(local.DateTime);
     }
 
@@ -819,10 +819,11 @@ public sealed class FunLuckyModeService
         }
     }
 
-    /// <summary>Releases previously reserved GM <c>/dup</c> daily cap count when saving fails or a clone cannot fit.</summary>
+    /// <summary>Releases previously reserved GM <c>/dup</c> daily cap count when saving is certainly known not to have happened.</summary>
     /// <param name="gmActorName">The GM actor/account key.</param>
     /// <param name="quantity">The number of reserved uses to refund.</param>
-    public void ReleaseGmDupCount(string gmActorName, int quantity = 1)
+    /// <param name="reservedDate">Optional date captured when the slot was reserved (handles midnight rollover).</param>
+    public void ReleaseGmDupCount(string gmActorName, int quantity = 1, DateOnly? reservedDate = null)
     {
         if (quantity <= 0)
         {
@@ -830,7 +831,7 @@ public sealed class FunLuckyModeService
         }
 
         var actor = string.IsNullOrWhiteSpace(gmActorName) ? "gm" : gmActorName.Trim();
-        var key = (actor.ToUpperInvariant(), GetSydneyDate(this._utcNow()));
+        var key = (actor.ToUpperInvariant(), reservedDate ?? GetSydneyDate(this._utcNow()));
         lock (this._dailyCapLock)
         {
             this._dailyGmCounts.AddOrUpdate(key, 0, (_, existing) => Math.Max(0, existing - quantity));
@@ -891,6 +892,19 @@ public sealed class FunLuckyModeService
         Item clone,
         Func<ValueTask<bool>>? saveOverride = null)
     {
+        return await TryAddFunCloneToInventoryAndSaveOutcomeAsync(player, clone, saveOverride).ConfigureAwait(false)
+            == FunCloneSaveOutcome.Saved;
+    }
+
+    /// <summary>
+    /// Adds a <c>[Fun/Clone]</c> item into <paramref name="player"/>'s bag and saves, returning a tri-state outcome so callers
+    /// refund reserved daily cap slots only on <see cref="FunCloneSaveOutcome.CertainNotSaved"/>.
+    /// </summary>
+    public static async ValueTask<FunCloneSaveOutcome> TryAddFunCloneToInventoryAndSaveOutcomeAsync(
+        Player player,
+        Item clone,
+        Func<ValueTask<bool>>? saveOverride = null)
+    {
         return await player.RunPersistenceExclusiveAsync(async () =>
         {
             var isVi = player.Culture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
@@ -899,7 +913,7 @@ public sealed class FunLuckyModeService
                 await player.ShowBlueMessageAsync(isVi
                     ? "Không thể nhận bản sao [Vui/Bản sao] khi đang mở giao dịch hoặc máy Chaos."
                     : "Cannot receive [Fun/Clone] copy while a trade or crafting machine is open.").ConfigureAwait(false);
-                return false;
+                return FunCloneSaveOutcome.CertainNotSaved;
             }
 
             if (player.Inventory is not { } inventory || inventory.CheckInvSpace(clone) is not { } slot)
@@ -907,7 +921,7 @@ public sealed class FunLuckyModeService
                 await player.ShowBlueMessageAsync(isVi
                     ? "Túi đồ không đủ chỗ trống để nhận bản sao [Vui/Bản sao]."
                     : "Your bag has no room for the [Fun/Clone] copy.").ConfigureAwait(false);
-                return false;
+                return FunCloneSaveOutcome.CertainNotSaved;
             }
 
             var persistent = clone is TemporaryItem temp
@@ -919,7 +933,7 @@ public sealed class FunLuckyModeService
                 await player.ShowBlueMessageAsync(isVi
                     ? "Túi đồ đã thay đổi trước khi thêm bản sao [Vui/Bản sao]."
                     : "Your bag changed before the [Fun/Clone] copy could be added.").ConfigureAwait(false);
-                return false;
+                return FunCloneSaveOutcome.CertainNotSaved;
             }
 
             var saved = false;
@@ -944,7 +958,7 @@ public sealed class FunLuckyModeService
                     throw;
                 }
 
-                return false;
+                return FunCloneSaveOutcome.UncertainSaveFailure;
             }
 
             if (!saved)
@@ -953,7 +967,7 @@ public sealed class FunLuckyModeService
                 {
                     player.Logger.LogError("Saving [Fun/Clone] item returned false for {Player}; disconnecting without save.", player);
                     player.DisconnectWithoutSave(player.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
-                    return false;
+                    return FunCloneSaveOutcome.UncertainSaveFailure;
                 }
 
                 await inventory.RemoveItemAsync(persistent).ConfigureAwait(false);
@@ -961,7 +975,7 @@ public sealed class FunLuckyModeService
                 await player.ShowBlueMessageAsync(isVi
                     ? "Lưu dữ liệu thất bại; không có bản sao nào được tạo."
                     : "Saving failed; no [Fun/Clone] copy was kept.").ConfigureAwait(false);
-                return false;
+                return FunCloneSaveOutcome.CertainNotSaved;
             }
 
             await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(persistent)).ConfigureAwait(false);
@@ -969,7 +983,7 @@ public sealed class FunLuckyModeService
             await player.ShowBlueMessageAsync(isVi
                 ? $"Đã nhận bản sao {badge}."
                 : $"Received {badge} copy.").ConfigureAwait(false);
-            return true;
+            return FunCloneSaveOutcome.Saved;
         }).ConfigureAwait(false);
     }
 

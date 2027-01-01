@@ -54,6 +54,7 @@ public class DupChatCommandPlugIn : ChatCommandPlugInBase<DupChatCommandArgs>
 
         var count = arguments.Count <= 0 ? 1 : arguments.Count;
         var gmActor = FunLuckyModeService.ResolveAccountCapKey(gameMaster);
+        var reservedDate = FunLuckyModeService.Default.GetCurrentLocalDate();
         var result = FunLuckyModeService.Default.TryGmDup(
             seasonKey,
             policy,
@@ -71,23 +72,31 @@ public class DupChatCommandPlugIn : ChatCommandPlugInBase<DupChatCommandArgs>
             return;
         }
 
-        var savedCount = 0;
+        var consumedSlots = 0;
         foreach (var clone in result.ClonedItems)
         {
-            if (await FunLuckyModeService.TryAddFunCloneToInventoryAndSaveAsync(gameMaster, clone).ConfigureAwait(false))
+            var outcome = await FunLuckyModeService.TryAddFunCloneToInventoryAndSaveOutcomeAsync(gameMaster, clone).ConfigureAwait(false);
+            if (outcome == FunCloneSaveOutcome.Saved)
             {
-                savedCount++;
+                consumedSlots++;
+            }
+            else if (outcome == FunCloneSaveOutcome.UncertainSaveFailure)
+            {
+                // Keep the reserved slot for this uncertain clone so a lost answer after a real commit never refunds the daily cap.
+                consumedSlots++;
+                break;
             }
             else
             {
+                // CertainNotSaved (bag full / backup conflict / persistence conflict): safe to refund this slot and any remaining ones.
                 break;
             }
         }
 
-        var unused = result.ClonedItems.Count - savedCount;
-        if (unused > 0)
+        var certainUnused = result.ClonedItems.Count - consumedSlots;
+        if (certainUnused > 0)
         {
-            FunLuckyModeService.Default.ReleaseGmDupCount(gmActor, unused);
+            FunLuckyModeService.Default.ReleaseGmDupCount(gmActor, certainUnused, reservedDate);
         }
     }
 

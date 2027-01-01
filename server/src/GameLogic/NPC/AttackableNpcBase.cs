@@ -615,7 +615,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
                         FunMode.LuckyDoubleTrigger.JewelDrop,
                         item,
                         Rand.NextInt(0, 100),
-                        killer.SelectedCharacter?.Name ?? "system");
+                        FunMode.FunLuckyModeService.ResolveAccountCapKey(killer));
                     if (luckyResult.Triggered && luckyResult.ClonedItem is { } bonusItem)
                     {
                         var bonusDrop = new DroppedItem(bonusItem, dropCoordinates, map, null, owners) { IsMonsterDrop = true };
