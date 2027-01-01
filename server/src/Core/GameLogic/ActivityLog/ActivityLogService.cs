@@ -525,9 +525,17 @@ public sealed class ActivityLogService
         if (!string.IsNullOrWhiteSpace(query.Account))
         {
             var acct = query.Account.Trim();
-            filtered = filtered.Where(e =>
-                string.Equals(e.Account, acct, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(e.PartnerAccount, acct, StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrWhiteSpace(query.PartnerAccount))
+            {
+                var partner = query.PartnerAccount.Trim();
+                filtered = filtered.Where(e => MatchesUnorderedPairSubstring(e.Account, e.PartnerAccount, acct, partner));
+            }
+            else
+            {
+                filtered = filtered.Where(e =>
+                    e.Account.Contains(acct, StringComparison.OrdinalIgnoreCase)
+                    || (e.PartnerAccount is not null && e.PartnerAccount.Contains(acct, StringComparison.OrdinalIgnoreCase)));
+            }
         }
 
         if (query.AccountPair is { } pair)
@@ -541,8 +549,8 @@ public sealed class ActivityLogService
         {
             var ch = query.Character.Trim();
             filtered = filtered.Where(e =>
-                string.Equals(e.Character, ch, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(e.PartnerCharacter, ch, StringComparison.OrdinalIgnoreCase));
+                e.Character.Contains(ch, StringComparison.OrdinalIgnoreCase)
+                || (e.PartnerCharacter is not null && e.PartnerCharacter.Contains(ch, StringComparison.OrdinalIgnoreCase)));
         }
 
         if (query.ExcludedAccounts is { Count: > 0 } excludedAccounts)
@@ -629,6 +637,55 @@ public sealed class ActivityLogService
             ExcludeBots = excludeBots,
         });
 
+    /// <summary>Counts archived rows strictly older than <paramref name="olderThanDays"/> days (clamped to <c>1..3,650</c>).</summary>
+    /// <param name="olderThanDays">Retention threshold in days.</param>
+    /// <param name="nowUtc">Reference UTC timestamp.</param>
+    /// <returns>The preview count and computed UTC cutoff.</returns>
+    public (int Count, DateTime CutoffUtc) PreviewArchivedCleanup(int olderThanDays, DateTime nowUtc)
+    {
+        var days = Math.Clamp(olderThanDays, ActivityLogSettings.MinAllowedRetentionDays, ActivityLogSettings.MaxAllowedRetentionDays);
+        var cutoffUtc = ToUtc(nowUtc).AddDays(-days);
+        IActivityLogPersistence? persistence;
+        string storageKey;
+        lock (this._gate)
+        {
+            persistence = this._persistence;
+            storageKey = this.GetEffectiveStorageKey();
+        }
+
+        if (persistence is null)
+        {
+            return (0, cutoffUtc);
+        }
+
+        var count = persistence.CountArchivedOlderThan(ActivityLogSettings.GetArchiveStorageKey(storageKey), cutoffUtc);
+        return (count, cutoffUtc);
+    }
+
+    /// <summary>Deletes archived rows strictly older than <paramref name="olderThanDays"/> days (clamped to <c>1..3,650</c>).</summary>
+    /// <param name="olderThanDays">Retention threshold in days.</param>
+    /// <param name="nowUtc">Reference UTC timestamp.</param>
+    /// <returns>The number of archived rows deleted.</returns>
+    public int DeleteArchivedOlderThan(int olderThanDays, DateTime nowUtc)
+    {
+        var days = Math.Clamp(olderThanDays, ActivityLogSettings.MinAllowedRetentionDays, ActivityLogSettings.MaxAllowedRetentionDays);
+        var cutoffUtc = ToUtc(nowUtc).AddDays(-days);
+        IActivityLogPersistence? persistence;
+        string storageKey;
+        lock (this._gate)
+        {
+            persistence = this._persistence;
+            storageKey = this.GetEffectiveStorageKey();
+        }
+
+        if (persistence is null)
+        {
+            return 0;
+        }
+
+        return persistence.DeleteArchivedOlderThan(ActivityLogSettings.GetArchiveStorageKey(storageKey), cutoffUtc);
+    }
+
     private static DateTime ToUtc(DateTime value)
         => value.Kind switch
         {
@@ -648,6 +705,17 @@ public sealed class ActivityLogService
             || (string.Equals(account, b, StringComparison.OrdinalIgnoreCase) && string.Equals(partnerAccount, a, StringComparison.OrdinalIgnoreCase));
     }
 
+    private static bool MatchesUnorderedPairSubstring(string account, string? partnerAccount, string a, string b)
+    {
+        if (partnerAccount is null)
+        {
+            return false;
+        }
+
+        return (account.Contains(a, StringComparison.OrdinalIgnoreCase) && partnerAccount.Contains(b, StringComparison.OrdinalIgnoreCase))
+            || (account.Contains(b, StringComparison.OrdinalIgnoreCase) && partnerAccount.Contains(a, StringComparison.OrdinalIgnoreCase));
+    }
+
     private static bool HasOriginSerial(ActivityLogEntry entry, Guid serial)
     {
         if (entry.OriginSerials.Contains(serial))
@@ -662,6 +730,16 @@ public sealed class ActivityLogService
     private static bool MatchesItemText(ActivityLogEntry entry, string text)
     {
         if (entry.ItemSummary.Contains(text, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (entry.LegacyItemIds is not null && entry.LegacyItemIds.Contains(text, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (entry.OriginSerials.Any(s => s.ToString().Contains(text, StringComparison.OrdinalIgnoreCase)))
         {
             return true;
         }

@@ -144,6 +144,64 @@ public sealed class HnmoStateStoreActivityLogPersistence : IActivityLogPersisten
         return archivedRaw.Count;
     }
 
+    /// <inheritdoc />
+    public int CountArchivedOlderThan(string archiveKey, DateTime cutoffUtc)
+    {
+        if (string.IsNullOrWhiteSpace(archiveKey))
+        {
+            return 0;
+        }
+
+        var current = this._stateStore.Read<StoredRows>(this._fileName, archiveKey);
+        if (current?.Rows is not { Count: > 0 } rawRows)
+        {
+            return 0;
+        }
+
+        var count = 0;
+        foreach (var raw in rawRows)
+        {
+            if (TryDeserializeRow(raw) is { } entry && entry.TimestampUtc < cutoffUtc)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    /// <inheritdoc />
+    public int DeleteArchivedOlderThan(string archiveKey, DateTime cutoffUtc)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(archiveKey);
+        var current = this._stateStore.Read<StoredRows>(this._fileName, archiveKey);
+        if (current?.Rows is not { Count: > 0 } rawRows)
+        {
+            return 0;
+        }
+
+        var kept = new List<string>(rawRows.Count);
+        var deleted = 0;
+        foreach (var raw in rawRows)
+        {
+            if (TryDeserializeRow(raw) is { } entry && entry.TimestampUtc < cutoffUtc)
+            {
+                deleted++;
+            }
+            else
+            {
+                kept.Add(raw);
+            }
+        }
+
+        if (deleted > 0)
+        {
+            this._stateStore.Update<StoredRows>(this._fileName, archiveKey, _ => new StoredRows { Rows = kept });
+        }
+
+        return deleted;
+    }
+
     private static ActivityLogEntry? TryDeserializeRow(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
