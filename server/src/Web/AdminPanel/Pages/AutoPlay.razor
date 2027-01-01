@@ -26,6 +26,28 @@
 
 <p class="text-muted" id="autoplay-default-off-note">@L("Players start each helper themselves in the game. Here you decide who may.", "Người chơi tự bật từng công cụ trong game. Ở đây bạn chọn ai được dùng.")</p>
 
+@if (this._isClassicRealm && !this._isLoading)
+{
+    <p class="small mb-2" id="classic-autoplay-status">
+        @if (this._muHelperEnabled && this._classicQuirksAutoPlayEnabled)
+        {
+            @L("Classic Auto Play is ON now (via both this page and ", "Tự động đánh ở Classic hiện đang BẬT (do cả trang này và ")<a href="/classic-quirks#c97-muhelper">@L("Classic Quirks", "Quirk Classic")</a>@L(").", ").")
+        }
+        else if (this._muHelperEnabled)
+        {
+            @L("Classic Auto Play is ON now (via this page; ", "Tự động đánh ở Classic hiện đang BẬT (do trang này; ")<a href="/classic-quirks#c97-muhelper">@L("Classic Quirks", "Quirk Classic")</a>@L(" is OFF).", " đang TẮT).")
+        }
+        else if (this._classicQuirksAutoPlayEnabled)
+        {
+            @L("Classic Auto Play is ON now (via ", "Tự động đánh ở Classic hiện đang BẬT (do ")<a href="/classic-quirks#c97-muhelper">@L("Classic Quirks", "Quirk Classic")</a>@L(").", ").")
+        }
+        else
+        {
+            @L("Classic Auto Play is OFF now (both this page and ", "Tự động đánh ở Classic hiện đang TẮT (cả trang này và ")<a href="/classic-quirks#c97-muhelper">@L("Classic Quirks", "Quirk Classic")</a>@L(" are OFF).", " đều TẮT).")
+        }
+    </p>
+}
+
 @if (this._isLoading || this._configuration is not { } cfg)
 {
     <p>@L("Loading...", "Đang tải...")</p>

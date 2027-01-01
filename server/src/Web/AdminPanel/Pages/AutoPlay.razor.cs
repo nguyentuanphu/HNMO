@@ -10,6 +10,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.MuHelper;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.UltimateAutoPlay;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
@@ -17,6 +18,7 @@ using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -32,6 +34,13 @@ public partial class AutoPlay : ComponentBase
     private bool _offlevelSavedActive;
     private bool _isLoading = true;
     private bool _isSaving;
+    private bool _isClassicRealm;
+    private bool _muHelperEnabled;
+    private bool _classicQuirksAutoPlayEnabled;
+
+    /// <summary>Optional test override for Classic realm detection.</summary>
+    [Parameter]
+    public bool? IsClassicRealm { get; set; }
 
     [Inject]
     private IDataSource<GameConfiguration> GameConfigurationSource { get; set; } = null!;
@@ -380,6 +389,19 @@ public partial class AutoPlay : ComponentBase
             this._isActive = active;
             this._edit = PlugInSettingsEdit.Of(typeof(UltimateAutoPlayPlugIn), cfg, active);
             this._configuration = cfg ?? new UltimateAutoPlayConfiguration();
+
+            this._isClassicRealm = this.IsClassicRealm
+                ?? string.Equals(AdminPanelSeason.Of(this.Services), HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase);
+            if (this._isClassicRealm)
+            {
+                var (_, _, helperCfg) = await PlugInSettings.ReadStoredAsync<MuHelperConfiguration>(
+                    this.PersistenceContextProvider,
+                    typeof(MuHelperFeaturePlugIn),
+                    default).ConfigureAwait(true);
+                this._muHelperEnabled = helperCfg?.Enabled is true;
+                this._classicQuirksAutoPlayEnabled = this.Services.GetService<QuirksAndFunAdminService>() is { } quirksService
+                    && quirksService.LoadState().ClassicQuirks.ClassicAllowMuHelperAutoPlay;
+            }
 
             var gameConfiguration = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(true);
             var offlevelRow = gameConfiguration?.PlugInConfigurations.FirstOrDefault(c => c.TypeId == typeof(OfflineLevelingChatCommandPlugIn).GUID);
