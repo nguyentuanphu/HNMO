@@ -154,7 +154,12 @@ public sealed class SettingsPagesKeepOtherChangesTests
 
     /// <summary>The page of <see cref="BotFeaturePlugIn"/>.</summary>
     [Test]
-    public void BotsSettings() => Check<HNMO.Web.AdminPanel.Pages.BotsSettings, IFeaturePlugIn, BotFeaturePlugIn, BotConfiguration>(_ => new(), "#bots-save", c => c.MinOnlineSharePercent = 33, c => c.MinOnlineSharePercent);
+    public void BotsSettings() => Check<HNMO.Web.AdminPanel.Pages.BotsSettings, IFeaturePlugIn, BotFeaturePlugIn, BotConfiguration>(_ => new(), "#bots-save", c => c.MinOnlineSharePercent = 33, c => c.MinOnlineSharePercent, choose: cut =>
+    {
+        var capacityText = cut.Find("#bots-host-capacity").TextContent;
+        Assert.That(capacityText, Does.Contain("CPU"));
+        Assert.That(capacityText, Does.Contain("RAM"));
+    });
 
     /// <summary>The page of <see cref="ActivityLogPlugIn"/>.</summary>
     [Test]

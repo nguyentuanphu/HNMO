@@ -8,6 +8,8 @@ using System.Globalization;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Bots;
+using HNMO.GameLogic.PlugIns.GameplayRules;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
@@ -137,6 +139,32 @@ public partial class BotsSettings : ComponentBase
         return cfg.PresenceRotation && fewest < most
             ? string.Format(L("Up to {0:N0} bots in the evening and about {1:N0} at the quietest hour, but never more than {2}% of a server's places.", "Buổi tối tối đa {0:N0} bot, lúc vắng nhất khoảng {1:N0} bot, nhưng không quá {2}% số chỗ của server."), most, fewest, share)
             : string.Format(L("Up to {0:N0} bots, day and night, but never more than {1}% of a server's places.", "Tối đa {0:N0} bot cả ngày đêm, nhưng không quá {1}% số chỗ của server."), most, share);
+    }
+
+    private string HostCapacitySummary(BotConfiguration cfg)
+    {
+        var cores = Math.Max(1, Environment.ProcessorCount);
+        var totalRamBytes = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+        var ramGb = Math.Max(0.5, Math.Round(totalRamBytes / (1024.0 * 1024.0 * 1024.0), 1));
+        var safeCeiling = GameplayBalanceConfigValidator.CalculateSafeBotCeiling(
+            new HostHardwareProfile(cores, ramGb),
+            BotLimit.Maximum);
+        var charactersPerAccount = cfg.GetEffectiveCharactersPerAccount(this._mostCharactersPerAccount);
+        var requested = this._isActive && cfg.Enabled
+            ? BotLimit.GetAccounts(Math.Clamp(cfg.NumberOfAccounts, 0, 1000), charactersPerAccount) * charactersPerAccount
+            : 0;
+        var targetCount = Math.Max(requested, safeCeiling);
+        var footprint = BotPopulationCapacityAdvisor.Evaluate(
+            new BotCapacityAdvisorInput(targetCount, 1, Math.Max(targetCount, 1), 100.0, true, []));
+
+        return string.Format(
+            L("This computer ({0} CPU cores, {1:0.#} GB RAM) can safely carry up to {2:N0} bots (~{3:0.##} CPU cores, ~{4:0} MB RAM).",
+              "Máy chủ này ({0} nhân CPU, {1:0.#} GB RAM) có thể gánh an toàn tối đa {2:N0} bot (~{3:0.##} nhân CPU, ~{4:0} MB RAM)."),
+            cores,
+            ramGb,
+            safeCeiling,
+            footprint.EstimatedCpuCores,
+            footprint.EstimatedRamMb);
     }
 
     private string GetMapCheckboxId(int index, GameMapDefinition map)
