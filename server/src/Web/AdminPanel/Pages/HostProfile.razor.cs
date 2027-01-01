@@ -416,7 +416,7 @@ public partial class HostProfile : ComponentBase, IDisposable
             var candidateUrl = tunnel.Length > 0
                 ? tunnel
                 : (!string.IsNullOrWhiteSpace(this._publicAddress) ? $"https://{this._publicAddress.Trim()}" : string.Empty);
-            if (!IsPublicDirectoryAddress(candidateUrl))
+            if (!HostSettingsValidator.IsPublicDirectoryUrl(candidateUrl))
             {
                 this._phoneReachError = L(
                     "Only a public https:// address can be listed publicly. Private, localhost, and Tailscale addresses are not allowed.",
@@ -487,36 +487,6 @@ public partial class HostProfile : ComponentBase, IDisposable
         {
             this._hubLinkBusy = false;
         }
-    }
-
-    private static bool IsPublicDirectoryAddress(string? url)
-    {
-        if (string.IsNullOrWhiteSpace(url)
-            || !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri)
-            || uri.Scheme != Uri.UriSchemeHttps
-            || !string.IsNullOrEmpty(uri.UserInfo))
-        {
-            return false;
-        }
-
-        var host = uri.Host.Trim().ToLowerInvariant();
-        if (host.Length == 0
-            || host == "localhost"
-            || host.EndsWith(".localhost", StringComparison.Ordinal)
-            || host.EndsWith(".local", StringComparison.Ordinal)
-            || host.EndsWith(".internal", StringComparison.Ordinal)
-            || host.Contains("github.com", StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        if (System.Net.IPAddress.TryParse(host, out var ip))
-        {
-            return !HostSettingsValidator.IsPrivateOrLoopbackAddress(ip)
-                && !HostSettingsValidator.IsTailscaleIpv4(ip);
-        }
-
-        return true;
     }
 
     private sealed record HostPhoneReachSettings(string TunnelUrl, bool PublicDirectoryOptIn, string PublicDirectoryLabel);
