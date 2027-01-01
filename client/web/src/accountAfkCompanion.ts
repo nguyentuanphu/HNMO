@@ -357,6 +357,13 @@ export function mountAfkCompanion(host: HTMLElement, options: AccountAfkCompanio
         setStatusMessage('disabled', 'error');
         return false;
       }
+      if (response.status === 503 || response.status === 502 || (silentProbe && response.status === 401)) {
+        setAvailable(false);
+        stopPolling();
+        lastStatus = null;
+        renderStatus(null);
+        return false;
+      }
 
       setAvailable(true);
       if (silentProbe) return true;
