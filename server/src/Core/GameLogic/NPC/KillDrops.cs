@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.NPC;
 
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Bridge;
+using HNMO.GameLogic.CustomModules;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.PlugIns;
 
@@ -98,9 +99,45 @@ public sealed class KillDrops
             await this.DropMoneyAsync(monster, death, player, result.Money, gainedExperience).ConfigureAwait(false);
         }
 
+        InvasionWaveDefinition? invasionWave = null;
+        var customModules = this._gameContext.CustomModules;
+        var isInvasionWave = customModules is { Current.EffectiveSwitches.CustomInvasions: true }
+            && customModules.IsActiveInvasionMonster(monster.Definition.Number, map.Definition.Number, out invasionWave);
+        var invasionDroppedCount = 0;
+
         foreach (var item in result.Items)
         {
-            await this.DropItemAsync(monster, death, player, catalog.CreateItem(item)).ConfigureAwait(false);
+            var created = catalog.CreateItem(item);
+            if (isInvasionWave && invasionWave is not null && customModules is not null)
+            {
+                if (invasionDroppedCount >= invasionWave.MaxDropsPerKill)
+                {
+                    break;
+                }
+
+                if (created.Definition is not { } def)
+                {
+                    continue;
+                }
+
+                var rule = new InvasionDropRule
+                {
+                    ItemGroup = def.Group,
+                    ItemNumber = def.Number,
+                    ItemLevel = created.Level,
+                    DropChance = 1.0,
+                    IsSocketItem = created.SocketCount > 0,
+                    IsPostClassicWing = def.Group == 12 && def.Number is >= 36 and <= 43,
+                };
+                if (!customModules.IsInvasionDropAllowed(rule))
+                {
+                    continue;
+                }
+
+                invasionDroppedCount++;
+            }
+
+            await this.DropItemAsync(monster, death, player, created).ConfigureAwait(false);
         }
 
         if (Pentagram.PentagramService.TryRollMaterialDrop(this._gameContext, (int)monster.Attributes[Attributes.Stats.Level], map.Definition.Number, Rand.GetRandomizer()) is { } materialDef)

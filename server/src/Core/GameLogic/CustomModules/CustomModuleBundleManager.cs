@@ -119,6 +119,9 @@ public sealed class CustomModuleBundleManager
     /// <summary>Gets the currently active validated snapshot (never <c>null</c>; starts <see cref="CustomModuleSnapshot.Empty"/>).</summary>
     public CustomModuleSnapshot Current => Volatile.Read(ref this._snapshot);
 
+    /// <summary>Gets or sets an optional provider returning a player's PvM points for rank evaluation. Defaults to <c>null</c> (0 points).</summary>
+    public Func<Player, long>? PvmPointsProvider { get; set; }
+
     /// <summary>Computes the canonical lowercase SHA-256 hex digest of a <see cref="CustomModulePackData"/> payload.</summary>
     /// <param name="data">The pack data payload.</param>
     /// <returns>The lowercase SHA-256 hex string.</returns>
@@ -283,6 +286,42 @@ public sealed class CustomModuleBundleManager
         var exp = bestTier is null ? 0 : Math.Clamp(bestTier.PvmExperienceBonusPercent, 0, MaxPvmExperienceBonusPercent);
         var ringAllowed = usingTransformRing && active.Data.TransformRings.Any(static r => !r.HasPvpAdvantage);
         return new CustomModuleCombatBonuses(dmg, def, exp, ringAllowed);
+    }
+
+    /// <summary>Gets the PvM points for <paramref name="player"/> using <see cref="PvmPointsProvider"/> (0 when unset).</summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The player's PvM points.</returns>
+    public long GetPvmPoints(Player player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        return this.PvmPointsProvider?.Invoke(player) ?? 0;
+    }
+
+    /// <summary>Finds an active custom invasion wave matching <paramref name="monsterNumber"/> and <paramref name="mapNumber"/> when the custom invasions module is enabled.</summary>
+    /// <param name="monsterNumber">The killed monster number.</param>
+    /// <param name="mapNumber">The map number.</param>
+    /// <param name="wave">Receives the matching wave definition when found.</param>
+    /// <returns><c>true</c> if custom invasions are enabled and a wave matches; otherwise <c>false</c>.</returns>
+    public bool IsActiveInvasionMonster(short monsterNumber, short mapNumber, out InvasionWaveDefinition? wave)
+    {
+        var active = this.Current;
+        if (!active.EffectiveSwitches.CustomInvasions)
+        {
+            wave = null;
+            return false;
+        }
+
+        foreach (var candidate in active.Data.Invasions)
+        {
+            if (candidate.MonsterNumber == monsterNumber && candidate.MapNumber == mapNumber)
+            {
+                wave = candidate;
+                return true;
+            }
+        }
+
+        wave = null;
+        return false;
     }
 
     /// <summary>Checks whether an invasion drop rule is allowed under allowlist, currency, level, chance, and Classic purity limits.</summary>

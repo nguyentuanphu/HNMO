@@ -71,6 +71,14 @@ public class EngagementPlugIn :
     /// <summary>Gets the count of score updates currently buffered awaiting batch flush.</summary>
     public int BufferedScoreCount => this._scoreBuffer.Count;
 
+    /// <summary>Finds the <see cref="EngagementPlugIn"/> registered on <paramref name="context"/>.</summary>
+    /// <param name="context">The game context.</param>
+    /// <returns>The plug-in instance, or <c>null</c> if absent.</returns>
+    public static EngagementPlugIn? Find(IGameContext context)
+        => context is GameContext gameContext
+            ? gameContext.FeaturePlugIns.GetPlugIn<EngagementPlugIn>()
+            : new FeaturePlugInContainer(context.PlugInManager).GetPlugIn<EngagementPlugIn>();
+
     /// <inheritdoc />
     public object CreateDefaultConfig() => new EngagementConfiguration();
 
@@ -1032,8 +1040,21 @@ public class EngagementPlugIn :
         return rows;
     }
 
-    internal static EngagementPlugIn? Find(IGameContext context)
-        => new FeaturePlugInContainer(context.PlugInManager).GetPlugIn<EngagementPlugIn>();
+    /// <summary>Parses JSON host settings via <see cref="EngagementConfigValidator.TryLoadFromJson"/>, falling back safely to disabled defaults on empty or malformed input.</summary>
+    /// <param name="json">Raw JSON settings text.</param>
+    /// <param name="logger">Optional logger warned when non-empty JSON fails to parse.</param>
+    /// <returns><c>true</c> if parsed cleanly; <c>false</c> if fallback defaults were applied.</returns>
+    public bool TryApplySettingsJson(string? json, ILogger? logger = null)
+    {
+        var ok = EngagementConfigValidator.TryLoadFromJson(json, out var config, out var error);
+        this.Configuration = config;
+        if (!ok && !string.IsNullOrWhiteSpace(json))
+        {
+            logger?.LogWarning("Malformed engagement settings JSON; falling back to disabled defaults. Error: {Error}", error);
+        }
+
+        return ok;
+    }
 
     private static bool IsGuard(Monster monster) => monster.Definition.ObjectKind == NpcObjectKind.Guard;
 

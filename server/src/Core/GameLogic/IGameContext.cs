@@ -115,6 +115,9 @@ public interface IGameContext
     /// <summary>Gets the optional opt-in capability lease verifier (null when disabled / passthrough).</summary>
     ICapabilityLeaseVerifier? CapabilityLeaseVerifier => null;
 
+    /// <summary>Gets the optional signed custom cosmetic and PvM module bundle manager, or <c>null</c> when the context does not provide one.</summary>
+    CustomModules.CustomModuleBundleManager? CustomModules => null;
+
     /// <summary>Gets the resets of HNMO itself.</summary>
     IResetRules ResetRules => GameLogic.ResetRules.Instance;
 

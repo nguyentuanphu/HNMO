@@ -139,8 +139,8 @@ public class GameContext : IGameContext, IAsyncDisposable
     /// <summary>Gets the activity log service for this game context.</summary>
     public ActivityLog.ActivityLogService ActivityLog { get; }
 
-    /// <summary>Gets the optional signed custom cosmetic and PvM module bundle manager (all five modules off by default).</summary>
-    public CustomModules.CustomModuleBundleManager CustomModules { get; }
+    /// <summary>Gets or sets the optional signed custom cosmetic and PvM module bundle manager (all five modules off by default).</summary>
+    public CustomModules.CustomModuleBundleManager CustomModules { get; set; }
 
     /// <inheritdoc />
     public ILoggerFactory LoggerFactory { get; }

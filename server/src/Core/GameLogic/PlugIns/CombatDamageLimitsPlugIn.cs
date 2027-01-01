@@ -21,6 +21,60 @@ public class CombatDamageLimitsPlugIn : IFeaturePlugIn, ISupportCustomConfigurat
     /// <inheritdoc />
     public CombatDamageLimitsConfiguration? Configuration { get; set; }
 
+    /// <summary>Gets the ordered damage adjustments from active combat plug-ins for an attack.</summary>
+    /// <param name="context">The game context.</param>
+    /// <param name="attacker">The attacking combatant, if any.</param>
+    /// <returns>The adjustments list.</returns>
+    public static IReadOnlyList<IDamageAdjustment> GetAdjustments(IGameContext? context, ICombatant? attacker = null)
+    {
+        if (context is null)
+        {
+            return [];
+        }
+
+        var classAdjustment = RateBalanceTuningPlugIn.GetClassDamageAdjustment(context, attacker);
+        var limits = GetActiveAdjustment(context);
+        var siege = CastleSiegePlugIn.GetContext(context)?.Battle is { IsRunning: true, OpposingSideDamageReductionPercent: > 0 } battle
+            ? new CastleSiege.CastleSiegeDamageAdjustment(battle)
+            : null;
+        var customModule = context.CustomModules is { Current.EffectiveSwitches.PvmRanksAndTransformRings: true }
+            ? new CustomModules.CustomModuleDamageAdjustment(context)
+            : null;
+        if (siege is null && customModule is null)
+        {
+            return (classAdjustment, limits) switch
+            {
+                (not null, not null) => [classAdjustment, limits],
+                (not null, null) => [classAdjustment],
+                (null, not null) => [limits],
+                _ => [],
+            };
+        }
+
+        var result = new List<IDamageAdjustment>(4);
+        if (classAdjustment is not null)
+        {
+            result.Add(classAdjustment);
+        }
+
+        if (limits is not null)
+        {
+            result.Add(limits);
+        }
+
+        if (siege is not null)
+        {
+            result.Add(siege);
+        }
+
+        if (customModule is not null)
+        {
+            result.Add(customModule);
+        }
+
+        return result;
+    }
+
     /// <inheritdoc />
     public object CreateDefaultConfig() => new CombatDamageLimitsConfiguration();
 
@@ -35,46 +89,4 @@ public class CombatDamageLimitsPlugIn : IFeaturePlugIn, ISupportCustomConfigurat
                 Math.Clamp(settings.CastleSiegeDamageReductionPercent, 0, MaxReductionPercent),
                 settings.MaxDamagePerHit > 0 ? Math.Clamp(settings.MaxDamagePerHit, 1, MaxDamageCap) : null)
             : null;
-
-    /// <summary>Gets the ordered damage adjustments from active combat plug-ins for an attack.</summary>
-    /// <param name="context">The game context.</param>
-    /// <param name="attacker">The attacking combatant, if any.</param>
-    /// <returns>The adjustments list.</returns>
-    internal static IReadOnlyList<IDamageAdjustment> GetAdjustments(IGameContext? context, ICombatant? attacker = null)
-    {
-        if (context is null)
-        {
-            return [];
-        }
-
-        var classAdjustment = RateBalanceTuningPlugIn.GetClassDamageAdjustment(context, attacker);
-        var limits = GetActiveAdjustment(context);
-        var siege = CastleSiegePlugIn.GetContext(context)?.Battle is { IsRunning: true, OpposingSideDamageReductionPercent: > 0 } battle
-            ? new CastleSiege.CastleSiegeDamageAdjustment(battle)
-            : null;
-        if (siege is null)
-        {
-            return (classAdjustment, limits) switch
-            {
-                (not null, not null) => [classAdjustment, limits],
-                (not null, null) => [classAdjustment],
-                (null, not null) => [limits],
-                _ => [],
-            };
-        }
-
-        var result = new List<IDamageAdjustment>(3);
-        if (classAdjustment is not null)
-        {
-            result.Add(classAdjustment);
-        }
-
-        if (limits is not null)
-        {
-            result.Add(limits);
-        }
-
-        result.Add(siege);
-        return result;
-    }
 }

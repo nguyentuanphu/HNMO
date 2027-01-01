@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.NPC;
 
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.CustomModules;
 using HNMO.GameLogic.PlugIns;
 
 /// <summary>Gives players what they get for a killed monster.</summary>
@@ -141,14 +142,29 @@ public sealed class KillRewards
 
     private async ValueTask<double> AdjustAsync(Player player, AttackableNpcBase monster, double experience)
     {
-        if (this._gameContext.PlugInManager.GetPlugInPoint<IExperienceCalculationPlugIn>() is not { } calculation)
+        if (this._gameContext.PlugInManager.GetPlugInPoint<IExperienceCalculationPlugIn>() is { } calculation)
         {
-            return experience;
+            var args = new ExperienceCalculationArgs(player, monster, experience);
+            await calculation.CalculateExperienceAsync(args).ConfigureAwait(false);
+            experience = args.Experience;
         }
 
-        var args = new ExperienceCalculationArgs(player, monster, experience);
-        await calculation.CalculateExperienceAsync(args).ConfigureAwait(false);
-        return args.Experience;
+        if (this._gameContext.CustomModules is { Current.EffectiveSwitches.PvmRanksAndTransformRings: true } customModules)
+        {
+            var level = (int)(player.Attributes?[Stats.TotalLevel] ?? 0);
+            if (level <= 0)
+            {
+                level = (int)(player.Attributes?[Stats.Level] ?? 0);
+            }
+
+            var bonuses = customModules.EvaluateCombatBonuses(CustomModuleCombatContext.PvM, customModules.GetPvmPoints(player), level);
+            if (bonuses.PvmExperienceBonusPercent > 0)
+            {
+                experience *= 1.0 + (bonuses.PvmExperienceBonusPercent / 100.0);
+            }
+        }
+
+        return experience;
     }
 
     private async ValueTask AddAsync(Player player, AttackableNpcBase monster, int experience)
