@@ -26,6 +26,12 @@ export function dockedPanelWidth(doc: { seasonNine?: SeasonNineSize | null } | n
   return frame.width * (frame.canvasDp ? 1 : SEASON_NINE_UNIT);
 }
 
+/** Shared CSS scale for Season 9 docked panels on short landscape screens (e.g. 844×390). */
+export function seasonNineScrollScale(frame: SeasonNineSize, maxRow: number): number {
+  const unit = frame.canvasDp ? 1 : SEASON_NINE_UNIT;
+  return Math.min(frame.canvasDp ? 1 / SEASON_NINE_UNIT : 1 / unit, window.innerWidth / Math.max(1, maxRow));
+}
+
 /** Places a right-docked Season 9 panel with 1:1 scrollable text on short landscape screens; returns its CSS scale or null if not S9. */
 export function placeSeasonNineDocked(
   doc: { seasonNine?: SeasonNineSize | null; setScale(scale: number): void },
@@ -41,7 +47,7 @@ export function placeSeasonNineDocked(
   const height = frame.height * unit;
   const scroll = scrollOnShortLandscape && isShortLandscape();
   const maxRow = Math.max(rightPx + width, fitWidthPx);
-  const scrollScale = Math.min(frame.canvasDp ? 1 / SEASON_NINE_UNIT : 1 / unit, window.innerWidth / Math.max(1, maxRow));
+  const scrollScale = seasonNineScrollScale(frame, maxRow);
   const scale = scroll ? scrollScale : fittedPanelScale(maxRow, height);
   const effective = scale * unit;
   doc.setScale(effective);
