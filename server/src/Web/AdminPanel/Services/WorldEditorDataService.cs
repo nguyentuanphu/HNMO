@@ -57,6 +57,7 @@ public sealed class WorldEditorDataService : IDisposable
     private readonly string? _explicitServerDataDir;
     private readonly string? _explicitWebDataDir;
     private readonly bool _isSeasonNine;
+    private readonly string _season;
     private readonly object _packCacheLock = new();
     private readonly Dictionary<string, CachedPackSet> _packCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly HpkDecompressorPool _decompressorPool = new();
@@ -79,6 +80,7 @@ public sealed class WorldEditorDataService : IDisposable
         this._configuration = configuration;
         this._logger = logger;
         var effectiveSeason = season?.Season ?? HnmoSeasonInstance.Current;
+        this._season = effectiveSeason;
         this._isSeasonNine = string.Equals(effectiveSeason, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -91,6 +93,7 @@ public sealed class WorldEditorDataService : IDisposable
     {
         this._explicitServerDataDir = serverDataDirectory;
         this._explicitWebDataDir = webDataDirectory;
+        this._season = HnmoSeasonInstance.Current;
     }
 
     /// <summary>Gets the client world folder index (<c>WorldN</c> / <c>ObjectN</c>) for a map number.</summary>
@@ -211,6 +214,19 @@ public sealed class WorldEditorDataService : IDisposable
         }
 
         var (serverDir, webDir) = this.ResolveDirectories();
+
+        // Check this season's update-safe overlay FIRST so reopening a map after a restart loads prior edits.
+        var overlayBase = !string.IsNullOrWhiteSpace(serverDir) ? serverDir : webDir;
+        if (!string.IsNullOrWhiteSpace(overlayBase))
+        {
+            var overlayRoot = ResolveOverlayRoot(overlayBase, this._isSeasonNine, this._season);
+            if (Directory.Exists(overlayRoot) && TryResolveLooseFile(overlayRoot, parts) is { } overlayPath)
+            {
+                var overlayRaw = await File.ReadAllBytesAsync(overlayPath, cancellationToken).ConfigureAwait(false);
+                return Unwrap(overlayPath, overlayRaw);
+            }
+        }
+
         foreach (var root in new[] { webDir, serverDir })
         {
             if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
@@ -374,21 +390,10 @@ public sealed class WorldEditorDataService : IDisposable
         }
 
         var ordered = entries.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => (kv.Key, kv.Value.OrigPath, kv.Value.Payload, kv.Value.ContentCode)).ToList();
-        try
-        {
-            WriteHpk2Archive(packPath, ordered);
-            this.InvalidatePackCache(packsDir);
-            ClearPerSeasonMapOverlay(packRoot, this._isSeasonNine, folder, seasonKey);
-            return (packPath, ordered.Count);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // On Windows, the running web bridge holds worldN.hpk open with FileShare.Read.
-            // Write an isolated per-season overlay folder so changes arrive in the web game immediately without restart
-            // and without touching the original pack (allowing clean rollback to original).
-            var overlayDir = WritePerSeasonOverlay(packRoot, this._isSeasonNine, ordered, seasonKey);
-            return (overlayDir, ordered.Count);
-        }
+        // Always write to the isolated, update-safe per-season overlay — never mutate the shared worldN.hpk pack.
+        // Same behavior whether or not the running web bridge holds the pack open on Windows.
+        var overlayDir = WritePerSeasonOverlay(packRoot, this._isSeasonNine, ordered, seasonKey);
+        return (overlayDir, ordered.Count);
     }
 
     /// <summary>Resolves the update-safe per-season overlay folder under the host's <c>save/</c> directory.</summary>
@@ -1225,6 +1230,18 @@ public sealed class WorldEditorDataService : IDisposable
         }
 
         var (serverDir, webDir) = this.ResolveDirectories();
+
+        // Check this season's update-safe overlay FIRST so reopening a map after a restart loads prior edits.
+        var overlayBase = !string.IsNullOrWhiteSpace(serverDir) ? serverDir : webDir;
+        if (!string.IsNullOrWhiteSpace(overlayBase))
+        {
+            var overlayRoot = ResolveOverlayRoot(overlayBase, this._isSeasonNine, this._season);
+            if (Directory.Exists(overlayRoot) && TryResolveLooseFile(overlayRoot, parts) is { } overlayPath)
+            {
+                return overlayPath;
+            }
+        }
+
         foreach (var root in new[] { webDir, serverDir })
         {
             if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))

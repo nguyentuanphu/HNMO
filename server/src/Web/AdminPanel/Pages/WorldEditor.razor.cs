@@ -1012,16 +1012,10 @@ public partial class WorldEditor : IAsyncDisposable
         try
         {
             var (packPath, entryCount) = this.DataService.RebuildWorldPack(this._selectedMap.Number, HNMO.Interfaces.HnmoSeasonInstance.Current);
-            var isOverlay = packPath.Contains("editor-overlay", StringComparison.OrdinalIgnoreCase);
-            var packName = FolderSeatStatus.DisplayNameOf(packPath);
             this._statusDetails = this.IsHostComputer && FolderSeatStatus.LooksLikeFullPath(packPath) ? [packPath] : [];
-            this._statusMessage = isOverlay
-                ? L(
-                    $"Saved {entryCount} files to the live web overlay — the web game shows it now; the installed desktop game does not yet.",
-                    $"Đã lưu {entryCount} tệp vào lớp phủ web trực tiếp — game trên web hiển thị ngay; bản cài đặt trên máy tính chưa hiển thị.")
-                : L(
-                    $"Rebuilt .hpk map pack: {packName} ({entryCount} entries).",
-                    $"Đã đóng gói lại .hpk bản đồ: {packName} ({entryCount} tệp).");
+            this._statusMessage = L(
+                $"Saved {entryCount} files to the live web overlay — the web game shows it now; the installed desktop game does not yet.",
+                $"Đã lưu {entryCount} tệp vào lớp phủ web trực tiếp — game trên web hiển thị ngay; bản cài đặt trên máy tính chưa hiển thị.");
             this.ToastService.ShowSuccess(this._statusMessage);
         }
         catch (Exception ex)

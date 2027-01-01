@@ -782,16 +782,16 @@ if (!isToolCommand
 // Season 9 pack never changes what a Season 6 world shows.
 var dataParentDir = Path.GetDirectoryName(fullDataPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) ?? fullDataPath;
 var gameFiles = new GameFiles(fullDataPath, app.Logger);
-gameFiles.SetOverlayRoot(Path.Combine(dataParentDir, "save", "editor-overlay", "s6"));
 app.Lifetime.ApplicationStopping.Register(gameFiles.Dispose);
 var s9Files = DataLayoutMigration.OpenSeasonNineFiles(fullDataPath, configuredS9Data, contentRoot, gameFiles, app.Logger);
 launcherOptions.SeasonNineDataAvailable = s9Files is not null;
 if (s9Files is not null)
 {
-    s9Files.SetOverlayRoot(Path.Combine(dataParentDir, "save", "editor-overlay", "s9"));
     app.Lifetime.ApplicationStopping.Register(s9Files.Dispose);
 }
 
+var s6OverlayRoot = Path.Combine(dataParentDir, "save", "editor-overlay", "s6");
+var s9OverlayRoot = Path.Combine(dataParentDir, "save", "editor-overlay", "s9");
 var arenaOverlayRoot = Path.Combine(dataParentDir, "save", "editor-overlay", "arena");
 var classicOverlayRoot = Path.Combine(dataParentDir, "save", "editor-overlay", "classic");
 var vendorRoot = Path.GetFullPath(Path.Combine(contentRoot, (HasArg("--HNMO:VendorPath") ? app.Configuration["HNMO:VendorPath"] : hostSettings?.VendorPath) ?? app.Configuration["HNMO:VendorPath"] ?? "../node_modules"));
@@ -1389,6 +1389,11 @@ app.MapGet("/data/classic/{**path}", async (HttpContext context, string path) =>
 });
 app.MapGet("/data/s9/{**path}", async (HttpContext context, string path) =>
 {
+    if (await GameFiles.TryServeOverlayOnlyAsync(context, s9OverlayRoot, path).ConfigureAwait(false))
+    {
+        return;
+    }
+
     // The season's own file first; then HNMO's own web data and the base game, as for every world.
     if (s9Files is not null && SeasonData.IsSeasonFolder(path))
     {
@@ -1442,7 +1447,15 @@ app.MapGet("/data/s9/{**path}", async (HttpContext context, string path) =>
 
     await gameFiles.ServeAsync(context, path).ConfigureAwait(false);
 });
-app.MapGet("/data/{**path}", (HttpContext context, string path) => ServeBaseDataAsync(context, path));
+app.MapGet("/data/{**path}", async (HttpContext context, string path) =>
+{
+    if (await GameFiles.TryServeOverlayOnlyAsync(context, s6OverlayRoot, path).ConfigureAwait(false))
+    {
+        return;
+    }
+
+    await ServeBaseDataAsync(context, path).ConfigureAwait(false);
+});
 // The website's own requests need a world (accounts with their characters, market, guides): with a Shared Host they go to
 // the first season which is on, as without one. The web pages leave the season out for that one.
 portalOptions.PlayableApiBaseUrlResolver = HasArg("--Portal:ApiBaseUrl")
