@@ -101,7 +101,7 @@ const TEXTS = {
     character: 'Nhân vật',
     refresh: 'Làm mới',
     loading: 'Đang kiểm tra trạng thái treo máy…',
-    disabled: 'Tính năng theo dõi treo máy đang tắt trên máy chủ này.',
+    disabled: 'Tính năng theo dõi treo máy đang tắt trên server này.',
     offline: 'Nhân vật này hiện không trực tuyến hoặc chưa treo máy.',
     rateLimited: 'Gửi quá nhiều yêu cầu. Đang chờ trước khi tải lại.',
     error: 'Không thể tải trạng thái treo máy lúc này.',
