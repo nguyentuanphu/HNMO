@@ -13,6 +13,7 @@ import type { AccountGiftBox } from './accountGiftBox.js';
 import { AccountMobileNavigation } from './accountMobileNavigation.js';
 import type { EscrowAccountHandle } from './escrowAccount.js';
 import type { AccountTransactionHistory } from './accountHistory.js';
+import type { AccountAfkCompanionHandle } from './accountAfkCompanion.js';
 import { coinRewardsShown } from './ui/coinRewards.js';
 import type {
   LiveApiAlert,
@@ -102,6 +103,9 @@ let escrow: EscrowAccountHandle | null = null;
 type LiveCharacterViewHandle = ReturnType<typeof mountLiveCharacterView>;
 let liveView: LiveCharacterViewHandle | null = null;
 let liveViewPromise: Promise<LiveCharacterViewHandle> | null = null;
+let afkCompanion: AccountAfkCompanionHandle | null = null;
+let afkCompanionPromise: Promise<AccountAfkCompanionHandle> | null = null;
+let afkCompanionHidden = false;
 let txHistory: AccountTransactionHistory | null = null;
 
 const failedModuleLoads = new Map<string, number>();
@@ -255,6 +259,30 @@ function ensureTxHistory(): Promise<AccountTransactionHistory> {
     return instance;
   }).catch((error) => {
     txHistoryPromise = null;
+    throw error;
+  });
+}
+
+function setAfkCompanionHidden(hidden: boolean): void {
+  if (afkCompanionHidden === hidden) return;
+  afkCompanionHidden = hidden;
+  if (hidden && active === 'afk-companion') active = 'overview';
+  renderNavigation();
+}
+
+function ensureAfkCompanion(): Promise<AccountAfkCompanionHandle> {
+  if (afkCompanion) return Promise.resolve(afkCompanion);
+  return afkCompanionPromise ??= loadModule('./accountAfkCompanion.js', () => import('./accountAfkCompanion.js')).then(({ mountAfkCompanion }) => {
+    const instance = mountAfkCompanion(element('account-afk-companion'), {
+      getLanguage: () => language,
+      getRealm: () => getWebsitePortalSeason() ?? 's6',
+      getCharacters: () => (snapshot?.characters ?? []).map(c => c.name),
+      onAvailabilityChange: (available) => { setAfkCompanionHidden(!available); },
+    });
+    afkCompanion = instance;
+    return instance;
+  }).catch((error) => {
+    afkCompanionPromise = null;
     throw error;
   });
 }
@@ -873,6 +901,7 @@ function translate(): void {
   giftBox?.refreshLanguage(snapshot !== null && active === 'rewards');
   escrow?.refreshLanguage();
   liveView?.setLanguage(language);
+  afkCompanion?.setLanguage(language);
   txHistory?.refreshLanguage();
   missions?.updateCharacters(snapshot?.characters.map(c => c.name) ?? []);
   document.title = `${gameName()} — ${t('account')}`;
@@ -882,7 +911,7 @@ function translate(): void {
 }
 
 function visibleAccountSections() {
-  return accountSections().filter(s => !(s.id === 'vip' && snapshot?.vipEnabled === false));
+  return accountSections().filter(s => !(s.id === 'vip' && snapshot?.vipEnabled === false) && !(s.id === 'afk-companion' && afkCompanionHidden));
 }
 
 function renderNavigation(): void {
@@ -897,11 +926,12 @@ function renderNavigation(): void {
     section.element.dataset.accountPanel = section.id;
     const item = node('button', section.label[language]); item.type = 'button'; item.title = t('sectionHint');
     item.dataset.accountSection = section.id;
-    item.hidden = section.id === 'vip' && vipHidden;
+    const isHidden = (section.id === 'vip' && vipHidden) || (section.id === 'afk-companion' && afkCompanionHidden);
+    item.hidden = isHidden;
     item.setAttribute('aria-controls', section.element.id);
     item.setAttribute('aria-current', String(section.id === active));
     item.addEventListener('click', () => { void openSection(section.id); }); nav.append(item);
-    section.element.hidden = !snapshot || section.id !== active || (section.id === 'vip' && vipHidden);
+    section.element.hidden = !snapshot || section.id !== active || isHidden;
   }
   mobileNavigation.update(visibleSections, active, snapshot !== null);
 }
@@ -977,6 +1007,15 @@ async function openSection(id: string): Promise<void> {
       try { const h = await ensureTxHistory(); await h.open(); } catch { renderSectionLoadError(id); }
     }
     if (id !== 'live-view') liveView?.stopStream();
+    if (id !== 'afk-companion') afkCompanion?.stopPolling();
+    if (id === 'afk-companion') {
+      try {
+        const companion = await ensureAfkCompanion();
+        if (active === 'afk-companion' && credentials) await companion.open();
+      } catch {
+        renderSectionLoadError(id);
+      }
+    }
     if (id === 'live-view') {
       try {
         const lv = await ensureLiveView();
@@ -1037,6 +1076,7 @@ async function showSignedIn(): Promise<void> {
   element('playLogin').hidden = true; element('playSignedIn').hidden = false; element('playSignedName').textContent = snapshot?.loginName ?? '';
   void ensurePlayModule();
   void ensureIntegrations();
+  void ensureAfkCompanion().then(c => c.probe()).catch(() => {});
   if (new URLSearchParams(location.search).get('play') === '1') { await enterGame().catch(() => showMessage('serverError')); return; }
   await openSection(sectionFromHash());
 }
@@ -1074,6 +1114,7 @@ function mount(): void {
   panel('escrow', 'escrow', 'escrowNote');
   panel('history', 'txHistory', 'txHistoryNote');
   panel('live-view', 'liveView', 'liveViewNote');
+  panel('afk-companion', 'afkCompanion', 'afkCompanionNote');
   onAccountSectionsChanged(() => { renderNavigation(); });
   if (new URLSearchParams(location.search).get('play') === '1' || location.hash === '#play') {
     void ensurePlayModule();
@@ -1180,9 +1221,14 @@ async function loadDashboardRealms(): Promise<void> {
         giftBox?.reset();
         escrow?.reset();
         liveView?.stopStream();
+        afkCompanion?.reset();
+        setAfkCompanionHidden(false);
         txHistory?.reset();
         void refresh(0).then(ok => {
-          if (ok && credentials) void openSection(active);
+          if (ok && credentials) {
+            void ensureAfkCompanion().then(c => c.probe()).catch(() => {});
+            void openSection(active);
+          }
         });
       });
       switcher.append(btn);
@@ -1206,6 +1252,8 @@ function logOut(): void {
   giftBox?.reset();
   escrow?.reset();
   liveView?.stopStream();
+  afkCompanion?.reset();
+  setAfkCompanionHidden(false);
   txHistory?.reset();
   document.body?.classList?.remove('hnmo-no-cash-shop');
   credentials = null; snapshot = null; renderStoredItems(); generation++; element<HTMLFormElement>('accountSignIn').reset();
