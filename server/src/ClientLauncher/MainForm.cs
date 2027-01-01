@@ -216,6 +216,8 @@ public partial class MainForm : Form
         }
 
         this._bodyScrollHost.SizeChanged += (_, _) => this.RelayoutShellContent();
+        ApplyDarkScrollbarTheme(this._bodyScrollHost);
+        ApplyDarkScrollbarTheme(this._serverCardsPanel);
         this._heroPanel.SizeChanged += (_, _) => this.LayoutHeroActionsRow();
         this._heroActionsPanel.SizeChanged += (_, _) => this.LayoutHeroActionsRow();
         this._newsPreviewCard.SizeChanged += (_, _) => this.LayoutNewsHeaderRow();
@@ -1569,6 +1571,41 @@ public partial class MainForm : Form
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool DestroyIcon(IntPtr hIcon);
+
+    [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+    private static extern int SetWindowTheme(IntPtr hWnd, string? pszSubAppName, string? pszSubIdList);
+
+    private static void ApplyDarkScrollbarTheme(Control control)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        void Apply()
+        {
+            try
+            {
+                if (control.IsHandleCreated && !control.IsDisposed)
+                {
+                    _ = SetWindowTheme(control.Handle, "DarkMode_Explorer", null);
+                }
+            }
+            catch (Exception)
+            {
+                // Keep default scrollbar theme if uxtheme is unavailable.
+            }
+        }
+
+        if (control.IsHandleCreated)
+        {
+            Apply();
+        }
+        else
+        {
+            control.HandleCreated += (_, _) => Apply();
+        }
+    }
 
     private static bool AreSameServer(SavedServerEntry a, SavedServerEntry b)
     {

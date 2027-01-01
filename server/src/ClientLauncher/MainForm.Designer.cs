@@ -114,7 +114,7 @@ partial class MainForm
         this.SuspendLayout();
         this.AutoScaleDimensions = new SizeF(96F, 96F);
         this.AutoScaleMode = AutoScaleMode.Dpi;
-        this.ClientSize = new Size(980, 712);
+        this.ClientSize = new Size(980, 760);
         this.MinimumSize = new Size(760, 420);
         this.BackColor = windowBg;
         this.ForeColor = textLight;
@@ -670,7 +670,7 @@ partial class MainForm
         this._serverCardsPanel = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
-            MaximumSize = new Size(0, 260),
+            MaximumSize = new Size(0, 236),
             Margin = new Padding(0, 0, 0, 8),
             Padding = Padding.Empty,
             FlowDirection = FlowDirection.TopDown,
