@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.Bots;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Offline;
+using HNMO.Interfaces;
 
 /// <summary>
 /// Grants a bot its wings at the classic level milestones, like a player who saves up for them:
@@ -131,6 +132,8 @@ internal static class BotWingHandler
         };
 
         var maxWearItemLevel = BotFairnessRules.GetEffectiveMaxWearItemLevel(player.GameContext);
+        var maxTier = BotFairnessRules.GetMaxWingTier(player.GameContext);
+        earnedTier = Math.Min(earnedTier, maxTier);
 
         // Walk down from the earned tier to the best one the class currently qualifies for: a bot
         // which did not evolve into its master class yet simply isn't qualified for the third tier
@@ -147,10 +150,13 @@ internal static class BotWingHandler
                 continue;
             }
 
-            if (inventory.GetItem(InventoryConstants.WingsSlot) is { } equipped && TierOf(equipped, maxWearItemLevel) >= tier)
+            if (inventory.GetItem(InventoryConstants.WingsSlot) is { } equipped
+                && TierOf(equipped, maxWearItemLevel) >= tier
+                && TierOf(equipped, BotGearTierPresets.MaxItemLevel) <= maxTier)
             {
                 // Already wearing this tier (or a better one, e.g. right after a reset while
-                // re-levelling through the lower milestones) - never downgrade.
+                // re-levelling through the lower milestones) - never downgrade,
+                // unless the host chose a gear tier without such wings.
                 return null;
             }
 

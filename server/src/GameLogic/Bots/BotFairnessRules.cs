@@ -46,8 +46,18 @@ public static class BotFairnessRules
     /// <returns>Maximum allowed item level.</returns>
     public static int GetEffectiveMaxWearItemLevel(IGameContext? gameContext)
         => gameContext is not null && BotFeaturePlugIn.GetConfiguration(gameContext) is { } cfg
-            ? cfg.GetEffectiveMaxWearItemLevel()
+            ? cfg.GetGearCeiling().EffectiveMaxItemLevel
             : UnlimitedItemLevel;
+
+    /// <summary>
+    /// Returns the highest tier of milestone wings (1..3) which the gear tier of the host allows.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns>The highest wing tier.</returns>
+    public static int GetMaxWingTier(IGameContext? gameContext)
+        => gameContext is not null && BotFeaturePlugIn.GetConfiguration(gameContext) is { } cfg
+            ? cfg.GetGearCeiling().EffectiveMaxWingTier
+            : BotGearTierPresets.GetPreset().MaxWingTierAllowed;
 
     /// <summary>
     /// Returns whether <paramref name="item"/> complies with the configured gear upgrade, excellent, and ancient caps.
@@ -69,12 +79,13 @@ public static class BotFairnessRules
         }
 
         var effectiveLevel = targetLevel ?? item.Level;
-        if (effectiveLevel > cfg.GetEffectiveMaxWearItemLevel())
+        var ceiling = cfg.GetGearCeiling();
+        if (effectiveLevel > ceiling.EffectiveMaxItemLevel)
         {
             return false;
         }
 
-        if (!cfg.AllowExcellentGear && item.IsExcellent())
+        if (!ceiling.EffectiveExcellentAllowed && item.IsExcellent())
         {
             return false;
         }

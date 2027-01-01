@@ -111,6 +111,15 @@ internal sealed class BotStarterGearEquipper
         }
     }
 
+    /// <summary>Lowers the worn pieces to the highest level at which the character meets their requirements.</summary>
+    public void LowerToWearable()
+    {
+        foreach (var item in this._inventory.Items.Where(item => item.ItemSlot < InventoryConstants.EquippableSlotsCount && item.Definition is { IsAmmunition: false }))
+        {
+            item.Level = this.FindHighestLevel(item.Definition!) ?? 0;
+        }
+    }
+
     private void RemoveEquipped(Func<Item, bool> isReplaced)
     {
         foreach (var item in this._inventory.Items.Where(item => item.ItemSlot < InventoryConstants.EquippableSlotsCount && isReplaced(item)).ToList())
