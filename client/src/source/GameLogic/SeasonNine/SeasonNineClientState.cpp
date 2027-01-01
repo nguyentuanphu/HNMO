@@ -184,6 +184,11 @@ bool SeasonNineClientState::IsClassicRealm() const
 
 bool SeasonNineClientState::CashShopEnabled() const
 {
+    if (RealmSessionCache::Instance().ActiveRealm() == RealmKey::Arena)
+    {
+        return false;
+    }
+
     return m_hasServerFeatures ? m_cashShopEnabled : !IsClassicRealm();
 }
 

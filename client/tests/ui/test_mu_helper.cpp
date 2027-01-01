@@ -6,6 +6,7 @@
 #include "Core/Globals/_enum.h"
 #include "Data/GameConfig/GameConfig.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "MUHelper/MuHelper.h"
 #include "MUHelper/MuHelperData.h"
 #include "MUHelper/MuHelperHnmoState.h"
@@ -728,4 +729,30 @@ TEST_CASE("4 Quick Presets populate valid settings and obey Classic 0.97d combo 
     UI::MuHelper::StagedConfig() = previousStaged;
     MUHelper::g_MuHelper.Load(previousBot);
     MUHelper::HnmoState().Settings() = previousHnmo;
+}
+
+TEST_CASE("SeasonNineClientState::CashShopEnabled returns false on Arena and when server disables cashShop [ui][cashshop]")
+{
+    auto& cs = GameLogic::SeasonNine::ClientState();
+    auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+    const auto previousRealm = cache.ActiveRealm();
+
+    cs.Reset();
+    cache.SwitchRealm(GameLogic::SeasonNine::RealmKey::Arena, 44406);
+    CHECK_FALSE(cs.CashShopEnabled());
+
+    cache.SwitchRealm(GameLogic::SeasonNine::RealmKey::SeasonSix, 44406);
+    const std::string offJson = R"({"season":"s6","isClassic":false,"cashShop":false})";
+    std::vector<std::uint8_t> pkt(5 + offJson.size(), 0);
+    pkt[0] = 0xC2;
+    pkt[1] = static_cast<std::uint8_t>((pkt.size() >> 8) & 0xFF);
+    pkt[2] = static_cast<std::uint8_t>(pkt.size() & 0xFF);
+    pkt[3] = 0xF5;
+    pkt[4] = 0x59;
+    std::copy(offJson.begin(), offJson.end(), pkt.begin() + 5);
+    REQUIRE(cs.HandlePacket(pkt.data(), static_cast<std::int32_t>(pkt.size())));
+    CHECK_FALSE(cs.CashShopEnabled());
+
+    cs.Reset();
+    cache.SwitchRealm(previousRealm, 44406);
 }

@@ -40,6 +40,8 @@ public sealed class SeasonNineSystemsPlugIn :
 
     private MuunCompanion? _muuns;
 
+    private bool? _lastBroadcastCashShop;
+
     /// <inheritdoc />
     public SeasonNineSystemsConfiguration? Configuration { get; set; }
 
@@ -181,9 +183,21 @@ public sealed class SeasonNineSystemsPlugIn :
     {
         await this.ApplyMasterCapAsync(gameContext).ConfigureAwait(false);
 
+        var cashShopNow = CashShop.CashShopFeaturePlugIn.GetSettings(gameContext) is not null;
+        var cashShopChanged = this._lastBroadcastCashShop is { } prev && prev != cashShopNow;
+        this._lastBroadcastCashShop = cashShopNow;
+
         // The Muun bonuses follow the map, the level, the hour and the weekday; when the systems are off they go.
         foreach (var player in await gameContext.GetPlayersAsync().ConfigureAwait(false))
         {
+            if (cashShopChanged && player.SelectedCharacter is not null)
+            {
+                var hidden = await ClosedForPlayer.HiddenAsync(player).ConfigureAwait(false);
+                var vipLevel = UltimateAutoPlay.UltimateAutoPlayPlugIn.GetVipLevel(player);
+                var realmJson = BuildRealmClientStateJson(gameContext, hidden, vipLevel);
+                await player.InvokeViewPlugInAsync<Views.IHnmoSeasonNineClientViewPlugIn>(p => p.ShowSeasonNineClientStateAsync(realmJson)).ConfigureAwait(false);
+            }
+
             if (player.SelectedCharacter is not null && player.Attributes is not null)
             {
                 await this.Muuns.RefreshAsync(player).ConfigureAwait(false);
