@@ -124,10 +124,20 @@ public static class PostgresBootstrap
             logger?.LogWarning(
                 "Dropping invalid unique index data.{IndexName} left behind by an earlier failed build before re-checking character slots.",
                 CharacterAccountSlotIndexName);
-            await ExecuteNonQueryAsync(
-                conn,
-                $"DROP INDEX CONCURRENTLY IF EXISTS data.{CharacterAccountSlotIndexName};",
-                cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await ExecuteNonQueryAsync(
+                    conn,
+                    $"DROP INDEX CONCURRENTLY IF EXISTS data.{CharacterAccountSlotIndexName};",
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InsufficientPrivilege)
+            {
+                logger?.LogWarning(
+                    "The login of this season may not replace {IndexName}; it is replaced the next time the database is prepared with the owner login.",
+                    CharacterAccountSlotIndexName);
+                return (0, 0, false);
+            }
         }
 
         if (await IsValidUniqueIndexPresentAsync(conn, "data", CharacterAccountSlotIndexName, cancellationToken).ConfigureAwait(false))
@@ -241,11 +251,22 @@ public static class PostgresBootstrap
 
         if (remainingDuplicateGroups == 0)
         {
-            await ExecuteNonQueryAsync(
-                conn,
-                $"CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS {CharacterAccountSlotIndexName} ON data.\"Character\" (\"AccountId\", \"CharacterSlot\") WHERE \"AccountId\" IS NOT NULL;",
-                cancellationToken).ConfigureAwait(false);
-            indexCreated = true;
+            try
+            {
+                await ExecuteNonQueryAsync(
+                    conn,
+                    $"CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS {CharacterAccountSlotIndexName} ON data.\"Character\" (\"AccountId\", \"CharacterSlot\") WHERE \"AccountId\" IS NOT NULL;",
+                    cancellationToken).ConfigureAwait(false);
+                indexCreated = true;
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InsufficientPrivilege)
+            {
+                // The login of one season doesn't own the tables. The owner's preparation step creates the index;
+                // without it the account lock still keeps two characters apart, so the season starts.
+                logger?.LogWarning(
+                    "The login of this season may not create {IndexName}; it is created the next time the database is prepared with the owner login.",
+                    CharacterAccountSlotIndexName);
+            }
         }
         else
         {
