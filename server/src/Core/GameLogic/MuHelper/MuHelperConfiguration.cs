@@ -43,6 +43,12 @@ public class MuHelperConfiguration
     /// <summary>Gets or sets the minimum VIP level ID required for <see cref="AutoPlayFeatureMode.HigherVip"/> features.</summary>
     public int HigherVipMinLevel { get; set; } = 2;
 
+    /// <summary>Gets or sets the daily Auto Play time limit in minutes (0 = unlimited; never applies to bots).</summary>
+    public int DailyLimitMinutes { get; set; }
+
+    /// <summary>Gets or sets the host time zone ID used for daily Auto Play resets (empty uses local time).</summary>
+    public string TimeZoneId { get; set; } = string.Empty;
+
     /// <summary>Gets or sets the 27 per-feature access modes for Auto-Play.</summary>
     public AutoPlayFeatureModes FeatureModes { get; set; } = new();
 

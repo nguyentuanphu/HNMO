@@ -38,6 +38,12 @@ public class MuHelper : IAsyncDisposable
     /// <summary>Gets what was paid the last time. The client is told it at the start, too.</summary>
     public int LastPayment { get; private set; }
 
+    /// <summary>Gets or sets the optional state store persisting daily Auto Play usage across restarts.</summary>
+    public HNMO.GameLogic.PlugIns.IHnmoStateStore? DailyTimeStore { get; set; }
+
+    /// <summary>Gets or sets the optional state file name for daily Auto Play usage.</summary>
+    public string? DailyTimeFileName { get; set; }
+
     /// <summary>Starts it, if the player may use it and can pay for the first interval. Otherwise the player is told why not.</summary>
     /// <returns><c>false</c> if it wasn't started.</returns>
     public ValueTask<bool> TryStartAsync()
@@ -87,6 +93,13 @@ public class MuHelper : IAsyncDisposable
 
         run.Work.Stop();
         run.Attributes.RemoveElement(run.Mark, Stats.IsMuHelperActive);
+        AutoPlayDailyTimeTracker.RecordSessionEnd(
+            this._player,
+            run.Start,
+            this._player.GameContext.Clock.UtcNow,
+            this._configuration?.TimeZoneId,
+            this.DailyTimeStore,
+            this.DailyTimeFileName);
         return true;
     }
 
@@ -103,6 +116,37 @@ public class MuHelper : IAsyncDisposable
     /// <returns>Makes the text why it can't be started; <c>null</c> if it runs.</returns>
     private Func<string>? Start()
     {
+        var (allowed, reasonEn, reasonVi) = AutoPlayDailyTimeTracker.IsAutoPlayAllowed(
+            this._player,
+            this._configuration,
+            this._player.GameContext.Clock.UtcNow,
+            this.DailyTimeStore,
+            this.DailyTimeFileName);
+        if (!allowed && !HNMO.GameLogic.Bots.BotFairnessRules.IsBot(this._player))
+        {
+            if (this._configuration is not { Enabled: true } || this._configuration.PayInterval <= TimeSpan.Zero)
+            {
+                return () => PlayerMessage.MuHelperIsDisabled;
+            }
+
+            if (this._player.Attributes is { } attrs)
+            {
+                var lvl = (int)attrs[Stats.Level];
+                var min = this._configuration.GetMinimumLevel(attrs[Stats.IsVip] > 0);
+                if (lvl < min)
+                {
+                    return () => string.Format(CultureInfo.InvariantCulture, PlayerMessage.MuHelperMinimumLevel, min);
+                }
+
+                if (lvl > this._configuration.MaxLevel)
+                {
+                    return () => string.Format(CultureInfo.InvariantCulture, PlayerMessage.MuHelperMaximumLevel, this._configuration.MaxLevel);
+                }
+            }
+
+            return () => this._player.GetText(reasonEn, reasonVi);
+        }
+
         if (this._configuration is not { Enabled: true } configuration || configuration.PayInterval <= TimeSpan.Zero)
         {
             return () => PlayerMessage.MuHelperIsDisabled;
@@ -116,18 +160,6 @@ public class MuHelper : IAsyncDisposable
         if (!this.IsPossible() || this._player.IsInSafezone || this._player.Attributes is not { } attributes)
         {
             return () => string.Format(CultureInfo.InvariantCulture, PlayerMessage.MuHelperCantHandleStatus, MuHelperStatus.Enabled);
-        }
-
-        var level = (int)attributes[Stats.Level];
-        var minimum = configuration.GetMinimumLevel(attributes[Stats.IsVip] > 0);
-        if (level < minimum)
-        {
-            return () => string.Format(CultureInfo.InvariantCulture, PlayerMessage.MuHelperMinimumLevel, minimum);
-        }
-
-        if (level > configuration.MaxLevel)
-        {
-            return () => string.Format(CultureInfo.InvariantCulture, PlayerMessage.MuHelperMaximumLevel, configuration.MaxLevel);
         }
 
         // Re-apply host per-feature mode rules at activation without overwriting stored player settings so renewing VIP restores them.
