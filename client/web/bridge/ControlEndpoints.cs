@@ -1928,6 +1928,36 @@ internal static class ControlEndpoints
             getManagementAllowedPeers: LoadManagementAllowedPeers,
             getManagementPort: ResolveManagementPort);
 
+        async Task<UpdateReadinessCheck> EvaluateUpdateReadinessAsync(CancellationToken ct)
+        {
+            var status = await updater.StatusAsync(check: false, ct).ConfigureAwait(false);
+            var liveSettings = string.IsNullOrWhiteSpace(options.SettingsFilePath) ? null : HostSettingsStore.TryLoad(options.SettingsFilePath);
+            var adminUrls = HostUpdateWiring.ResolveAdminUrls(options, liveSettings);
+            var probeClient = app.Services.GetRequiredService<IHttpClientFactory>().CreateClient();
+            return await UpdateReadiness.EvaluateAsync(
+                saveDir,
+                status.DownloadBytes,
+                () => (TryGetAvailableFreeDiskBytes(saveDir, out var free), free),
+                databaseDirectory: null,
+                token => UpdateReadiness.ProbeDatabaseTcpAsync(options.DatabasePort, token),
+                token => UpdateReadiness.ProbeRunningPlayersAsync(probeClient, adminUrls, options.HostSetupToken, token),
+                restoreInProgress: (launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress || ControlOperations.IsRestoreInProgress,
+                backupInProgress: ControlOperations.IsBackupInProgress,
+                isHostLocked: launcher?.IsHostLocked ?? false,
+                ct).ConfigureAwait(false);
+        }
+
+        app.MapGet("/api/control/update/readiness", async (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            var readiness = await EvaluateUpdateReadinessAsync(ctx.RequestAborted).ConfigureAwait(false);
+            return Results.Ok(readiness);
+        });
+
         app.MapGet("/api/control/update", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
@@ -1945,11 +1975,21 @@ internal static class ControlEndpoints
             return Results.Ok(status);
         });
 
-        app.MapPost("/api/control/update", (HttpContext ctx) =>
+        app.MapPost("/api/control/update", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
             {
                 return Forbidden();
+            }
+
+            var readiness = await EvaluateUpdateReadinessAsync(ctx.RequestAborted).ConfigureAwait(false);
+            if (readiness.Blocked)
+            {
+                var combined = $"{readiness.MessageEn} / {readiness.MessageVi}";
+                var statusCode = string.Equals(readiness.MessageKey, "insufficientDiskSpace", StringComparison.Ordinal)
+                    ? StatusCodes.Status507InsufficientStorage
+                    : StatusCodes.Status409Conflict;
+                return Results.Json(new { ok = false, message = combined, messageKey = readiness.MessageKey, readiness }, statusCode: statusCode);
             }
 
             var (ok, message) = updater.Start(() =>
