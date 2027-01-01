@@ -356,7 +356,7 @@ public sealed class S6EventsPlugIn :
             && !Bots.BotFairnessRules.IsBot(lorenBossSlayer))
         {
             var lorenRunId = string.IsNullOrEmpty(this._lorenRunId)
-                ? this._lorenStartedUtc.Ticks.ToString(CultureInfo.InvariantCulture)
+                ? Guid.NewGuid().ToString("N")[..12]
                 : this._lorenRunId;
             await EventExtraPrizeService.GrantForEventAsync(
                 lorenBossSlayer.GameContext,
