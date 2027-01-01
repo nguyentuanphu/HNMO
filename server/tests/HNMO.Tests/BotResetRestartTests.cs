@@ -1,0 +1,90 @@
+// <copyright file="BotResetRestartTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Tests;
+
+using HNMO.GameLogic.Bots;
+using Microsoft.Extensions.Logging.Abstractions;
+using NUnit.Framework;
+
+/// <summary>
+/// Verifies N87: a one-shot <see cref="BotConfiguration.ResetBots"/> persists <c>false</c> BEFORE deleting
+/// (aborting with zero deletions if persistence fails), clears the flag even when some accounts refuse to delete,
+/// and records the failed accounts so subsequent restarts never wipe bot levels and resets again.
+/// </summary>
+[TestFixture]
+public sealed class BotResetRestartTests
+{
+    [Test]
+    public async ValueTask ThreeStarts_OneAccountRefuses_OnlyFirstStartResetsAndKeepsLevelsAfterAsync()
+    {
+        var persistedResetFlag = true;
+        var deleteCalls = 0;
+        var botLevels = new Dictionary<string, (int Level, int Resets)>
+        {
+            ["bot_ok"] = (320, 4),
+            ["bot_stuck"] = (280, 2),
+        };
+
+        for (var start = 1; start <= 3; start++)
+        {
+            var cfg = new BotConfiguration { ResetBots = persistedResetFlag, NumberOfAccounts = 2 };
+            if (cfg.ResetBots)
+            {
+                await BotFeaturePlugIn.ExecuteOneShotResetAsync(
+                    cfg,
+                    () =>
+                    {
+                        persistedResetFlag = false;
+                        return ValueTask.FromResult(true);
+                    },
+                    () =>
+                    {
+                        deleteCalls++;
+                        botLevels["bot_ok"] = (1, 0); // recreated on start 1
+                        return ValueTask.FromResult(new BotGenerator.DeleteAllBotsResult(1, ["bot_stuck"]));
+                    },
+                    NullLogger.Instance).ConfigureAwait(false);
+            }
+
+            if (start == 1)
+            {
+                // Bots level up between start 1 and start 2.
+                botLevels["bot_ok"] = (150, 1);
+            }
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(persistedResetFlag, Is.False);
+            Assert.That(deleteCalls, Is.EqualTo(1));
+            Assert.That(botLevels["bot_ok"], Is.EqualTo((150, 1)));
+            Assert.That(botLevels["bot_stuck"], Is.EqualTo((280, 2)));
+            Assert.That(BotFeaturePlugIn.LastResetFailedAccounts, Is.EqualTo(new[] { "bot_stuck" }));
+        });
+    }
+
+    [Test]
+    public async ValueTask WhenPersistResetOffFails_NothingIsDeletedAsync()
+    {
+        var cfg = new BotConfiguration { ResetBots = true, NumberOfAccounts = 2 };
+        var deleted = false;
+
+        await BotFeaturePlugIn.ExecuteOneShotResetAsync(
+            cfg,
+            () => ValueTask.FromResult(false),
+            () =>
+            {
+                deleted = true;
+                return ValueTask.FromResult(new BotGenerator.DeleteAllBotsResult(2, []));
+            },
+            NullLogger.Instance).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(deleted, Is.False);
+            Assert.That(cfg.ResetBots, Is.True);
+        });
+    }
+}
