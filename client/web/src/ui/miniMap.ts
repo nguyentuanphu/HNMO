@@ -422,8 +422,10 @@ export class MiniMap {
       if (data.kind !== 1 && data.kind !== 2) continue;
       const portal = data.kind === 2;
       const size = portal ? PORTAL_SIZE : NPC_SIZE;
-      const pointY = (data.location[0] / 256) * length;
-      const pointX = (data.location[1] / 256) * length;
+      const loc0 = Number.isFinite(data.location[0]) ? Math.max(0, Math.min(255, data.location[0])) : 0;
+      const loc1 = Number.isFinite(data.location[1]) ? Math.max(0, Math.min(255, data.location[1])) : 0;
+      const pointY = (loc0 / 256) * length;
+      const pointX = (loc1 / 256) * length;
       const marker = markerQuad(screen, heroX, heroY, pointX, pointY, size, data.rotation, length, MAP_ROTATION, portal);
       boxes.push({ name: data.name, box: marker.hitBox });
       entries.push({ portal, size, transform: matrixText(elementToQuad(marker.quad, size, size)) });

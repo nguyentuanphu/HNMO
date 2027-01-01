@@ -118,9 +118,14 @@ export class MoveWindow {
     this.doc.update();
   }
 
+  private lastWarpAt = 0;
+
   private choose(index: number): void {
+    const now = Date.now();
+    if (now - this.lastWarpAt < 500) return;
     const warp = this.warps.find((w) => w.index === index);
     if (!warp || !canWarp(warp, this.actions.check())) return;
+    this.lastWarpAt = now;
     this.actions.warp(warp);
     this.close();
   }

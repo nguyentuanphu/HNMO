@@ -417,6 +417,8 @@ export class Inventory {
 
   // The cells of a grid an item at this slot covers, or null when it doesn't fit.
   static cellsOf(grid: ItemGrid, slot: number, item: Pick<Item, 'width' | 'height'>): number[] | null {
+    if (!Number.isInteger(slot) || !Number.isInteger(item.width) || !Number.isInteger(item.height)) return null;
+    if (item.width < 1 || item.width > 4 || item.height < 1 || item.height > 4) return null;
     const index = slot - grid.firstSlot;
     const x = index % grid.columns, y = Math.floor(index / grid.columns);
     if (index < 0 || x + item.width > grid.columns || y + item.height > grid.rows) return null;

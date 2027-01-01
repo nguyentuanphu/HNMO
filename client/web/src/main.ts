@@ -972,13 +972,15 @@ window.addEventListener('pointerup', (event) => {
 });
 window.addEventListener('pointermove', (event) => {
   if (!view.dragging || cameraLocked) return;
-  view.yaw -= (event.clientX - view.lastX) * 0.006;
+  const dx = event.clientX - view.lastX;
+  if (Number.isFinite(dx)) view.yaw -= dx * 0.006;
   view.lastX = event.clientX;
 });
 ui.canvas.addEventListener('wheel', (event) => {
   event.preventDefault();
+  if (cameraLocked) return;
   const factor = wheelZoomFactor({ deltaY: event.deltaY, deltaMode: event.deltaMode, ctrlKey: event.ctrlKey, pageHeight: window.innerHeight });
-  if (factor === 1) return;
+  if (factor === 1 || !Number.isFinite(factor)) return;
   view.distance = THREE.MathUtils.clamp(view.distance * factor, CAMERA.minDistance, CAMERA.maxDistance);
 }, { passive: false });
 // Prevent Safari macOS trackpad pinch-to-zoom from zooming the entire page over the game canvas.
@@ -990,8 +992,9 @@ ui.canvas.addEventListener('gesturestart', (event) => {
 });
 ui.canvas.addEventListener('gesturechange', (event) => {
   event.preventDefault();
+  if (cameraLocked) return;
   const scale = (event as Event & { scale?: number }).scale;
-  if (typeof scale === 'number' && scale > 0 && lastGestureScale > 0) {
+  if (typeof scale === 'number' && Number.isFinite(scale) && scale > 0 && lastGestureScale > 0) {
     view.distance = THREE.MathUtils.clamp(view.distance * (lastGestureScale / scale), CAMERA.minDistance, CAMERA.maxDistance);
     lastGestureScale = scale;
   }
@@ -1191,10 +1194,17 @@ let last = performance.now();
 let frames = 0, fpsTime = 0, currentFps = 0;
 /** The walk time the last frame's cap left out (see frame()): the movement recorder counts it, or a long frame's walk looks like a jump. */
 let lastWalkCatchUp = 0;
+const BACKGROUND_FRAME_MS = 200; // 5 FPS cap when tab is hidden
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) last = performance.now();
+});
 
 function frame(now: number): void {
+  if (document.hidden && now - last < BACKGROUND_FRAME_MS) { requestAnimationFrame(frame); return; }
   if (!frameDue(now)) { requestAnimationFrame(frame); return; } // the settings' FPS limit
-  const elapsed = (now - last) / 1000;
+  const elapsedRaw = (now - last) / 1000;
+  const elapsed = Number.isFinite(elapsedRaw) && elapsedRaw > 0 ? elapsedRaw : 0;
   const rawDt = Math.min(elapsed, MAX_FRAME_SECONDS);
   last = now;
   const dt = testSpeed.scaleDelta(rawDt);

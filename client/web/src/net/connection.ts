@@ -2,7 +2,7 @@
 // Each WebSocket message carries one whole, unencrypted packet; the relay
 // encrypts and decrypts like the desktop client's ClientLibrary.
 
-import { read, write, packetCode } from './packets.js';
+import { read, write, packetCode, packetLength } from './packets.js';
 import type { PacketValues } from './packets.js';
 import { reportAutoError } from '../autoErrors.js';
 import { BEAT_FRAME, LINK_TICK_MS, LinkWatch } from './linkWatch.js';
@@ -106,6 +106,7 @@ export class Connection {
   }
 
   dispatch(bytes: Uint8Array): void {
+    if (packetLength(bytes) === 0) return;
     // Reply to server PingRequest (C1 03 71) here so every stage (server list, login, character select, world) stays alive.
     if (bytes.length >= 3 && bytes[0] === 0xc1 && bytes[2] === 0x71 && !this.closed && (!this.socket || this.socket.readyState === 1)) {
       try { this.send('ClientToServer', 'PingResponse'); } catch { /* closing */ }
@@ -113,7 +114,7 @@ export class Connection {
     // One handler's error mustn't keep the packet from the others.
     for (const handler of this.handlers) {
       try { handler(bytes); } catch (error) {
-        console.error('Packet handler failed', bytes[0].toString(16), bytes[2].toString(16), error);
+        console.error('Packet handler failed', bytes[0]?.toString(16), bytes[2]?.toString(16), error);
         const { code } = packetCode(bytes);
         const message = `Packet handler failed (${code.toString(16).toUpperCase()}): ${error instanceof Error ? error.message : String(error)}`;
         reportAutoError('packet', message, error instanceof Error ? error.stack ?? '' : '');
@@ -187,6 +188,12 @@ export class Connection {
     this.closed = true;
     this.closedByGame = true;
     clearInterval(this.linkTimer);
-    this.socket?.close();
+    if (this.socket) {
+      this.socket.onopen = null;
+      this.socket.onerror = null;
+      this.socket.onmessage = null;
+      this.socket.onclose = null;
+      this.socket.close();
+    }
   }
 }

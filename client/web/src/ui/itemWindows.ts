@@ -1632,6 +1632,6 @@ export class ItemWindows {
     // The vault it was asked for closed (and maybe opened again) while the box was open.
     if (answer.button !== 'primary' || session !== this.vaultSession || !this.vault.isOpen) return;
     const amount = Math.floor(Number(answer.text));
-    if (amount > 0) this.inventory.moveMoney(toVault, amount);
+    if (Number.isSafeInteger(amount) && amount > 0) this.inventory.moveMoney(toVault, Math.min(amount, 2_000_000_000));
   }
 }
