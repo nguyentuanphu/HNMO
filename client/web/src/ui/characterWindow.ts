@@ -18,8 +18,8 @@ import { loadSkillData, skillInfo } from '../game/skills.js';
 import { BaseClass, characterSheet, withServerValues, type CharacterSheet, type HeroStats, type LineSource, type ServerCharacterValues, type WornItem } from '../game/characterCalc.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import { currentLanguage, localText, onLanguageChange } from '../i18n.js';
-import { measureText, panelTextPx, textScale, uiScale, fittedPanelScale, fittedDockTop, framedTop } from './nativeText.js';
-import { dockedPanelWidth, SEASON_NINE_UNIT } from './seasonNineLayout.js';
+import { measureText, panelTextPx, textScale, uiScale, fittedPanelScale, fittedDockTop } from './nativeText.js';
+import { dockedPanelWidth, placeSeasonNineDocked, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { refusedInArena } from './serverAnswer.js';
 
 const PANEL_WIDTH = 190; // CHAINFO_WINDOW_WIDTH
@@ -379,13 +379,18 @@ export class CharacterWindow {
     const width = this.dockedWidth, height = this.dockedHeight;
     const shared = this.options.dockMetrics?.();
     const totalWidth = Math.max(right + width, this.options.dockTotalWidth?.() ?? 0, shared?.totalWidth ?? 0);
-    const scale = fittedPanelScale(totalWidth, Math.max(height, shared?.height ?? 0));
-    Object.assign(this.panel.style, {
-      left: `${window.innerWidth - (right + width) * scale}px`,
-      top: `${frame ? framedTop(frame.top * unit, height, scale) : fittedDockTop(height, scale)}px`,
-      transform: `scale(${scale * unit})`, transformOrigin: 'left top',
-    });
-    this.doc.setScale(scale * unit);
+    const s9Effective = placeSeasonNineDocked(this.doc, this.panel, right, totalWidth, false);
+    const scale = s9Effective !== null
+      ? s9Effective / unit
+      : fittedPanelScale(totalWidth, Math.max(height, shared?.height ?? 0));
+    if (s9Effective === null) {
+      Object.assign(this.panel.style, {
+        left: `${window.innerWidth - (right + width) * scale}px`,
+        top: `${fittedDockTop(height, scale)}px`,
+        transform: `scale(${scale * unit})`, transformOrigin: 'left top',
+      });
+      this.doc.setScale(scale * unit);
+    }
     this.model.text_px = panelTextPx(scale, this.doc.root);
     this.doc.update();
     this.fitTexts();
