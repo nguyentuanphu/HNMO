@@ -3691,6 +3691,12 @@
   <data name="ExtraEventPrizesPlugIn_Name" xml:space="preserve">
     <value>Extra Event Prizes</value>
   </data>
+  <data name="HolidayGiftsPlugIn_Description" xml:space="preserve">
+    <value>Drops configurable seasonal gift boxes from regular monsters within host-timezone date windows and provides a server-wide fireworks trigger.</value>
+  </data>
+  <data name="HolidayGiftsPlugIn_Name" xml:space="preserve">
+    <value>Holiday Gifts</value>
+  </data>
   <data name="SeasonNineEventsPlugIn_Description" xml:space="preserve">
     <value>Coordinates Season 9 events: Acheron Guardian, Arca Battle, Chaos Castle Survival, and Tormented Square.</value>
   </data>

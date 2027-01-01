@@ -3690,6 +3690,12 @@
   <data name="ExtraEventPrizesPlugIn_Name" xml:space="preserve">
     <value>Phần thưởng sự kiện phụ</value>
   </data>
+  <data name="HolidayGiftsPlugIn_Description" xml:space="preserve">
+    <value>Rơi hộp quà sự kiện theo cấu hình từ quái thường trong khoảng ngày theo múi giờ máy chủ và hỗ trợ bắn pháo hoa toàn máy chủ.</value>
+  </data>
+  <data name="HolidayGiftsPlugIn_Name" xml:space="preserve">
+    <value>Quà lễ hội</value>
+  </data>
   <data name="SeasonNineEventsPlugIn_Description" xml:space="preserve">
     <value>Điều phối các sự kiện Season 9: Acheron Guardian, Arca Battle, Chaos Castle Survival và Tormented Square.</value>
   </data>
