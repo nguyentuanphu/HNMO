@@ -592,6 +592,7 @@ void DeleteSocket()
 {
     // Deleting an open connection closes it, and takes it out of the connection map first,
     // so the client library's threads reach it no more.
+    SetAllowSiegeSkillsOutsideSiege(false);
     delete SocketClient;
     SocketClient = nullptr;
 }
@@ -14164,6 +14165,15 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
                 std::chrono::steady_clock::now().time_since_epoch()).count();
             UI::Hud::GlobalPingDisplayTracker().HandlePingEchoPacket(
                 ReceiveBuffer, static_cast<std::size_t>(Size), nowMs);
+        }
+        else if (subcode == 0x87)
+        {
+            const int expectedLen = bIsC1C3 ? 5 : 6;
+            const int flagIdx = bIsC1C3 ? 4 : 5;
+            if (Size == expectedLen && ReceiveBuffer[flagIdx] <= 1)
+            {
+                SetAllowSiegeSkillsOutsideSiege(ReceiveBuffer[flagIdx] == 1);
+            }
         }
         else if (!bIsC1C3 && subcode == 0x12)
         {
