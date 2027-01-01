@@ -96,4 +96,39 @@ public class N77ServerTimeZoneWeeklyTests
         Assert.That(ArenaRanking.Of(vnStore, "alice", t2, VietnamZone).WeekWins, Is.EqualTo(0));
         Assert.That(ArenaRanking.Of(sydStore, "alice", t2, SydneyZone).WeekWins, Is.EqualTo(1));
     }
+
+    /// <summary>
+    /// End-to-end caller test requested by Main: record a duel at Monday 00:30 Vietnam time,
+    /// read <see cref="ArenaDuels.LeaderboardJson"/> with Vietnam time zone, and verify the player is present
+    /// under the Vietnam week key.
+    /// </summary>
+    [Test]
+    public void LeaderboardJson_VietnamMonday0030_ShowsRecordedDuelInThisWeek()
+    {
+        var tempFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"n77-arena-{Guid.NewGuid():N}.json");
+        try
+        {
+            var store = ArenaStore.Open(tempFile);
+            var monVn0030Utc = new DateTime(2027, 1, 3, 17, 30, 0, DateTimeKind.Utc); // VN: Mon 2027-01-04 00:30 (2027-W01)
+            store.Mutate(d =>
+            {
+                ArenaRanking.Record(d, ("vnhero", "VnHero", "DK"), ("vnfoe", "VnFoe", "DW"), monVn0030Utc, VietnamZone);
+                return (true, 0);
+            });
+
+            var json = ArenaDuels.LeaderboardJson(store, VietnamZone, monVn0030Utc);
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            Assert.That(doc.RootElement.GetProperty("week").GetString(), Is.EqualTo("2027-W01"));
+            var thisWeek = doc.RootElement.GetProperty("thisWeek");
+            Assert.That(thisWeek.GetArrayLength(), Is.EqualTo(2));
+            Assert.That(thisWeek[0].GetProperty("name").GetString(), Is.EqualTo("VnHero"));
+        }
+        finally
+        {
+            if (System.IO.File.Exists(tempFile))
+            {
+                System.IO.File.Delete(tempFile);
+            }
+        }
+    }
 }

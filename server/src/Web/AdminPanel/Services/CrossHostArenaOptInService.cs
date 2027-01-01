@@ -229,7 +229,7 @@ public sealed class CrossHostArenaOptInService
             }
 
             var season = ResolveRealmSeason(server.Description, provider.Context);
-            realms.Add(new CrossHostRealmArenaSource(server.Id, server.Description, season, arena.Duels.Store));
+            realms.Add(new CrossHostRealmArenaSource(server.Id, server.Description, season, arena.Duels.Store, provider.Context.ServerTimeZone));
         }
 
         return this.BuildWeeklyPreviewsFromRealms(realms, brandName, accountName);
@@ -276,7 +276,7 @@ public sealed class CrossHostArenaOptInService
             }
 
             var store = ArenaStore.Open(statePath);
-            var (_, matches, wins, draws, score) = store.Read(d => ArenaRanking.SummarizeWeek(d, nowUtc));
+            var (weekKey, matches, wins, draws, score) = store.Read(d => ArenaRanking.SummarizeWeek(d, nowUtc));
             if (matches <= 0)
             {
                 continue;
@@ -286,7 +286,7 @@ public sealed class CrossHostArenaOptInService
             var rawName = !string.IsNullOrWhiteSpace(brandName)
                 ? $"{brandName} ({season.ToUpperInvariant()})"
                 : $"HNMO {season.ToUpperInvariant()}";
-            list.Add(this.BuildWeeklyPreview(season, rawName, season, matches, wins, draws, score, effectiveAccount));
+            list.Add(this.BuildWeeklyPreview(season, rawName, season, matches, wins, draws, score, effectiveAccount, weekKey));
         }
 
         return list;
@@ -315,9 +315,9 @@ public sealed class CrossHostArenaOptInService
                 continue;
             }
 
-            var (_, matches, wins, draws, score) = realm.Store.Read(d => ArenaRanking.SummarizeWeek(d, nowUtc));
+            var (weekKey, matches, wins, draws, score) = realm.Store.Read(d => ArenaRanking.SummarizeWeek(d, nowUtc, realm.TimeZone));
             var rawName = !string.IsNullOrWhiteSpace(brandName) ? $"{brandName} ({cleanSeason.ToUpperInvariant()})" : realm.ServerDescription;
-            list.Add(this.BuildWeeklyPreview(cleanSeason, rawName, cleanSeason, matches, wins, draws, score, effectiveAccount));
+            list.Add(this.BuildWeeklyPreview(cleanSeason, rawName, cleanSeason, matches, wins, draws, score, effectiveAccount, weekKey));
         }
 
         return list;
@@ -370,6 +370,7 @@ public sealed class CrossHostArenaOptInService
     /// <param name="draws">Weekly draws.</param>
     /// <param name="score">Weekly score.</param>
     /// <param name="accountName">Optional host account name to exclude from <see cref="CrossHostWeeklyPreview.ServerName"/>.</param>
+    /// <param name="weekKeyOverride">Optional week key computed in the same host time zone as the summarized matches.</param>
     /// <returns>The preview object and exact JSON string.</returns>
     public CrossHostWeeklyPreview BuildWeeklyPreview(
         string? serverCode,
@@ -379,7 +380,8 @@ public sealed class CrossHostArenaOptInService
         int wins,
         int draws,
         int score,
-        string? accountName = null)
+        string? accountName = null,
+        string? weekKeyOverride = null)
     {
         var cleanCode = string.IsNullOrWhiteSpace(serverCode) ? "main" : serverCode.Trim().ToLowerInvariant();
         if (cleanCode.Length > 24)
@@ -389,7 +391,7 @@ public sealed class CrossHostArenaOptInService
 
         var cleanName = SanitizePublicServerName(rawServerName, accountName, cleanCode);
         var cleanSeason = string.IsNullOrWhiteSpace(season) ? "s6" : season.Trim().ToLowerInvariant();
-        var weekKey = GetSydneyWeekKey(this._utcNow());
+        var weekKey = string.IsNullOrWhiteSpace(weekKeyOverride) ? GetSydneyWeekKey(this._utcNow()) : weekKeyOverride;
         var safeMatches = Math.Max(0, matches);
         var safeWins = Math.Clamp(wins, 0, safeMatches);
         var safeDraws = Math.Clamp(draws, 0, safeMatches - safeWins);
@@ -732,7 +734,8 @@ public sealed class CrossHostArenaOptInService
         int ServerId,
         string ServerDescription,
         string Season,
-        ArenaStore Store);
+        ArenaStore Store,
+        TimeZoneInfo? TimeZone = null);
 
     /// <summary>One row in the public Hub Cross-Host Arena weekly standings table.</summary>
     public sealed record CrossHostStandingRow(

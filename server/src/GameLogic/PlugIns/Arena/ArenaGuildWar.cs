@@ -259,7 +259,7 @@ public sealed class ArenaGuildWar
     public object StateOf(Player player)
     {
         var now = DateTime.UtcNow;
-        var champion = this.Champion(now);
+        var champion = this.Champion(now, player.GameContext.ServerTimeZone);
         lock (this._gate)
         {
             var match = this._match;
@@ -741,7 +741,7 @@ public sealed class ArenaGuildWar
             }
         }
 
-        var day = ArenaRanking.SydneyDay(nowUtc);
+        var day = ArenaRanking.DayKey(nowUtc, timeZone);
         List<(Player Player, int Side)> fighters;
         lock (this._gate)
         {

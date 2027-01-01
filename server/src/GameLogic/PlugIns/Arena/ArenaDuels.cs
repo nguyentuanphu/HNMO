@@ -59,11 +59,12 @@ public sealed class ArenaDuels
     /// <summary>The website's leaderboards as JSON (all time and this week in <paramref name="timeZone"/>).</summary>
     /// <param name="store">The store.</param>
     /// <param name="timeZone">Optional host time zone; defaults to <see cref="ArenaRanking.SydneyTime"/>.</param>
+    /// <param name="utcNow">Optional UTC timestamp (defaults to <see cref="DateTime.UtcNow"/>).</param>
     /// <returns>Plain-ASCII JSON.</returns>
-    public static string LeaderboardJson(ArenaStore store, TimeZoneInfo? timeZone = null)
+    public static string LeaderboardJson(ArenaStore store, TimeZoneInfo? timeZone = null, DateTime? utcNow = null)
     {
         ArgumentNullException.ThrowIfNull(store);
-        var now = DateTime.UtcNow;
+        var now = utcNow ?? DateTime.UtcNow;
         var (allTime, week) = store.Read(d => ArenaRanking.Leaderboards(d, now, 50, timeZone));
         static object Row(ArenaPlayerRecord r) => new { name = r.CharacterName, className = r.ClassName, rating = r.Rating, wins = r.Wins, losses = r.Losses, weekWins = r.WeekWins, weekLosses = r.WeekLosses };
         var weekKey = ArenaRanking.WeekKey(now, timeZone);
