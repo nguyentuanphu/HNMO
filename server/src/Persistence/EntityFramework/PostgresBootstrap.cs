@@ -70,10 +70,32 @@ public static class PostgresBootstrap
         }
 
         const long repairLockKey = 0x4E3930_534C4F54L; // "N90SLOT"
-        await using (var lockCmd = new NpgsqlCommand("SELECT pg_advisory_lock(@key)", conn))
+        var lockDeadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(60);
+        var lockAcquired = false;
+        while (!lockAcquired)
         {
-            lockCmd.Parameters.AddWithValue("key", repairLockKey);
-            await lockCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            await using (var lockCmd = new NpgsqlCommand("SELECT pg_try_advisory_lock(@key)", conn))
+            {
+                lockCmd.Parameters.AddWithValue("key", repairLockKey);
+                lockAcquired = await lockCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
+            }
+
+            if (lockAcquired)
+            {
+                break;
+            }
+
+            if (DateTimeOffset.UtcNow >= lockDeadline)
+            {
+                logger?.LogError(
+                    "Timed out waiting for PostgreSQL advisory lock {LockKey} to repair duplicate character slots and ensure {IndexName}. Refusing to start silently.",
+                    repairLockKey,
+                    CharacterAccountSlotIndexName);
+                throw new TimeoutException(
+                    $"Timed out waiting for PostgreSQL advisory lock {repairLockKey} to repair duplicate character slots and ensure {CharacterAccountSlotIndexName}.");
+            }
+
+            await Task.Delay(100, cancellationToken).ConfigureAwait(false);
         }
 
         try
@@ -237,9 +259,16 @@ public static class PostgresBootstrap
         }
         finally
         {
-            await using var unlockCmd = new NpgsqlCommand("SELECT pg_advisory_unlock(@key)", conn);
-            unlockCmd.Parameters.AddWithValue("key", repairLockKey);
-            await unlockCmd.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+            try
+            {
+                await using var unlockCmd = new NpgsqlCommand("SELECT pg_advisory_unlock(@key)", conn);
+                unlockCmd.Parameters.AddWithValue("key", repairLockKey);
+                await unlockCmd.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                logger?.LogDebug(ex, "Could not release N90 character-slot advisory lock on connection close.");
+            }
         }
     }
 
