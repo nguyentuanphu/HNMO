@@ -221,12 +221,12 @@ else
                             <dl class="mb-2">
                                 <dt>@L("Bank", "Ngân hàng")</dt><dd>@(bank.BankName.Length > 0 ? bank.BankName : HNMO.GameLogic.PlugIns.VietnameseBanks.NameOf(bank.Bin))</dd>
                                 <dt>@L("Account", "Số tài khoản")</dt>
-                                <dd><code id="bank-account">@bank.Account</code> <button type="button" class="btn btn-sm btn-outline-secondary" title="@L("Copy the account number", "Copy số tài khoản")" @onclick="() => this.CopyAsync(bank.Account)">@L("Copy", "Copy")</button></dd>
+                                <dd><code id="bank-account">@bank.Account</code> <button type="button" class="btn btn-sm btn-outline-secondary" title="@L("Copy the account number", "Copy số tài khoản")" @onclick="() => this.CopyAsync(bank.Account)">@L("Copy", "Sao chép")</button></dd>
                                 <dt>@L("Account name", "Chủ tài khoản")</dt><dd>@bank.AccountName</dd>
                                 <dt>@L("Exact amount", "Số tiền chính xác")</dt>
-                                <dd><strong id="bank-amount">@PriceText("vnd", bank.Amount)</strong> <button type="button" class="btn btn-sm btn-outline-secondary" title="@L("Copy the amount", "Copy số tiền")" @onclick="() => this.CopyAsync(bank.Amount.ToString(CultureInfo.InvariantCulture))">@L("Copy", "Copy")</button></dd>
+                                <dd><strong id="bank-amount">@PriceText("vnd", bank.Amount)</strong> <button type="button" class="btn btn-sm btn-outline-secondary" title="@L("Copy the amount", "Copy số tiền")" @onclick="() => this.CopyAsync(bank.Amount.ToString(CultureInfo.InvariantCulture))">@L("Copy", "Sao chép")</button></dd>
                                 <dt>@L("Transfer note", "Nội dung chuyển khoản")</dt>
-                                <dd><code id="bank-note">@bank.Note</code> <button type="button" class="btn btn-sm btn-outline-secondary" title="@L("Copy the transfer note", "Copy nội dung chuyển khoản")" @onclick="() => this.CopyAsync(bank.Note)">@L("Copy", "Copy")</button></dd>
+                                <dd><code id="bank-note">@bank.Note</code> <button type="button" class="btn btn-sm btn-outline-secondary" title="@L("Copy the transfer note", "Copy nội dung chuyển khoản")" @onclick="() => this.CopyAsync(bank.Note)">@L("Copy", "Sao chép")</button></dd>
                             </dl>
                             <p class="small mb-0">@L("Scan the QR code with your banking app, or type these in. The plan arrives after the HNMO developer confirms the transfer (usually within a few hours).", "Quét mã QR bằng app ngân hàng, hoặc nhập các thông tin trên. Gói sẽ về sau khi nhà phát triển HNMO xác nhận chuyển khoản (thường trong vài giờ).")</p>
                         </div>
