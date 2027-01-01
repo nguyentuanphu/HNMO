@@ -249,8 +249,8 @@ internal class PartyActionTests
 
     private void AssertViews(params string[][] expected)
     {
-        Thread.Sleep(50);
-        Assert.That(this._all.Select(x => x.Views.TakeLog()), Is.EqualTo(expected));
+        Assert.That(() => this._all.Select(x => x.Views.Lines.ToArray()).ToArray(), Is.EqualTo(expected).After(2000, 5));
+        this._all.ForEach(x => x.Views.TakeLog());
     }
 
     [System.Runtime.InteropServices.Guid("4D0B7B0A-6F3C-4B8E-9C55-0D7A1F2E3B4C")]

@@ -9,6 +9,8 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Threading;
+using System.Threading.Channels;
 using HNMO.Core.PlugIns;
 using HNMO.Network;
 using HNMO.Network.Packets.ClientToServer;
@@ -24,6 +26,7 @@ internal sealed class TestClient : IAsyncDisposable
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
 
     private readonly ConcurrentQueue<byte[]> _packets = [];
+    private readonly Channel<byte[]> _channel = Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions { SingleReader = false, SingleWriter = false });
     private readonly byte[] _version;
 
     private DateTime _lastPing;
@@ -35,7 +38,9 @@ internal sealed class TestClient : IAsyncDisposable
         this.Connection = new Connection(pipe, encryption.CreateDecryptor(pipe.Input, DataDirection.ServerToClient), encryption.CreateEncryptor(pipe.Output, DataDirection.ClientToServer), NullLogger<Connection>.Instance);
         this.Connection.PacketReceived += packet =>
         {
-            this._packets.Enqueue(packet.ToArray());
+            var copy = packet.ToArray();
+            this._packets.Enqueue(copy);
+            this._channel.Writer.TryWrite(copy);
             return ValueTask.CompletedTask;
         };
         _ = this.Connection.BeginReceiveAsync();
@@ -93,11 +98,12 @@ internal sealed class TestClient : IAsyncDisposable
     public async Task<byte[]> WaitForAsync(string code)
     {
         var skipped = new List<string>();
-        var end = DateTime.UtcNow + Patience;
-        while (DateTime.UtcNow < end)
+        using var cts = new CancellationTokenSource(Patience);
+        try
         {
-            while (this._packets.TryDequeue(out var packet))
+            while (true)
             {
+                var packet = await this._channel.Reader.ReadAsync(cts.Token).ConfigureAwait(false);
                 if (GetCode(packet).StartsWith(code, StringComparison.Ordinal))
                 {
                     return packet;
@@ -105,11 +111,11 @@ internal sealed class TestClient : IAsyncDisposable
 
                 skipped.Add(GetCode(packet));
             }
-
-            await Task.Delay(20).ConfigureAwait(false);
         }
-
-        throw new TimeoutException($"There was no packet {code}, only: {string.Join(' ', skipped)}. Connected: {this.Connection.Connected}");
+        catch (OperationCanceledException)
+        {
+            throw new TimeoutException($"There was no packet {code}, only: {string.Join(' ', skipped)}. Connected: {this.Connection.Connected}");
+        }
     }
 
     /// <summary>Logs in.</summary>

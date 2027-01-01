@@ -437,10 +437,8 @@ internal class MoveItemTests : ActionTestBase
         await this.MoveAsync(4, 20, Storages.Trade).ConfigureAwait(false);
         await this.MoveAsync(13, 5, to: Storages.Trade).ConfigureAwait(false);
         this.AssertLog("moved to Trade 4", "trade button Red", "moved to Inventory 20", "trade button Red", "not moved", $"BlueNormal: {PlayerMessage.ItemCannotBeTraded}");
-        Thread.Sleep(50);
-        Assert.That(
-            views.TakeLog().Where(x => x.StartsWith("trade", StringComparison.Ordinal)),
-            Is.EqualTo(new[] { "trade item 3 x1", "trade button Red", "trade no item 3", "trade item 4 x1", "trade button Red", "trade no item 4", "trade button Red" }));
+        Assert.That(() => views.Lines.Where(x => x.StartsWith("trade", StringComparison.Ordinal)).ToArray(), Is.EqualTo(new[] { "trade item 3 x1", "trade button Red", "trade no item 3", "trade item 4 x1", "trade button Red", "trade no item 4", "trade button Red" }).After(2000, 5));
+        views.TakeLog();
         await new TradeCancelAction().CancelTradeAsync(this.Player).ConfigureAwait(false);
         await partner.DisposeAsync().ConfigureAwait(false);
     }
@@ -463,8 +461,8 @@ internal class MoveItemTests : ActionTestBase
         Thread.Sleep(30);
         this.Views.TakeLog();
         await this.MoveAsync(Bag, 20).ConfigureAwait(false);
-        Thread.Sleep(30);
-        Assert.That(this.Views.TakeLog().Where(x => x.Contains("moved", StringComparison.Ordinal)), Is.EqualTo(new[] { "not moved" }));
+        Assert.That(() => this.Views.Lines.Where(x => x.Contains("moved", StringComparison.Ordinal)).ToArray(), Is.EqualTo(new[] { "not moved" }).After(2000, 5));
+        this.Views.TakeLog();
     }
 
     /// <summary>A plug-in can prevent a move. Another one hears of it afterwards.</summary>

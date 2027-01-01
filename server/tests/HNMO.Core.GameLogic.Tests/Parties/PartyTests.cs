@@ -292,7 +292,7 @@ internal class PartyTests
 
     private void AssertViews(params string[][] expected)
     {
-        Thread.Sleep(50);
-        Assert.That(this._all.Select(x => x.Views.TakeLog().Where(entry => entry.StartsWith("party", StringComparison.Ordinal))), Is.EqualTo(expected));
+        Assert.That(() => this._all.Select(x => x.Views.Lines.Where(entry => entry.StartsWith("party", StringComparison.Ordinal)).ToArray()).ToArray(), Is.EqualTo(expected).After(2000, 5));
+        this._all.ForEach(x => x.Views.TakeLog());
     }
 }

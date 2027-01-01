@@ -220,7 +220,7 @@ public class RepositoryTests
         var impatient = repository.GetAllAsync(cancellation.Token).AsTask();
         var patient = repository.GetAllAsync().AsTask();
         Assert.That(SpinWait.SpinUntil(() => patient.Status is TaskStatus.WaitingForActivation, 5000));
-        await Task.Delay(50).ConfigureAwait(false);
+        Assert.That(SpinWait.SpinUntil(() => impatient.Status is TaskStatus.WaitingForActivation, 5000));
         await cancellation.CancelAsync().ConfigureAwait(false);
         Assert.That(async () => await impatient.ConfigureAwait(false), Throws.InstanceOf<OperationCanceledException>());
         current = after;

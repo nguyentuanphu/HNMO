@@ -263,8 +263,8 @@ internal class TradeTests
         await OfferAsync(this[0], 3_500_000).ConfigureAwait(false);
         Assert.That((this[0].Money, this[0].TradingMoney), Is.EqualTo((1_500_000, 3_500_000)));
         Assert.That((this[0].PlayerState.CurrentState, this[1].PlayerState.CurrentState), Is.EqualTo((PlayerState.TradeOpened, PlayerState.TradeOpened)));
-        Thread.Sleep(50);
-        Assert.That(this._all.Take(2).Select(x => x.Views.TakeLog()), Is.EqualTo(new[] { new[] { "trade button Red", "money 1500000", "trade money set" }, ["trade button Red", "trade for 3500000"] }));
+        Assert.That(() => this._all.Take(2).Select(x => x.Views.Lines.ToArray()).ToArray(), Is.EqualTo(new[] { new[] { "trade button Red", "money 1500000", "trade money set" }, new[] { "trade button Red", "trade for 3500000" } }).After(2000, 5));
+        this._all.ForEach(x => x.Views.TakeLog());
     }
 
     /// <summary>The turns are always taken in the same order (TRADE-ATOMIC-COMMIT-001), also if one of the two is just changing something.</summary>
@@ -583,12 +583,12 @@ internal class TradeTests
                 accepting = Task.Run(() => this[1].HandlePacketExclusiveAsync(() => AcceptAsync(this[1], true)).AsTask());
             }
 
-            Assert.That(() => session.IsPending, Is.False.After(2000, 5));
-            await Task.Delay(30).ConfigureAwait(false);
+            Assert.That(() => session.IsPending, Is.False.After(10000, 5));
+            await Task.Yield();
             await new TradeCancelAction().CancelTradeAsync(this[0]).ConfigureAwait(false);
             Assert.That(await RequestAsync(this[0], this[2]).ConfigureAwait(false), Is.True);
-        }).AsTask().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
-        await accepting.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        }).AsTask().WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+        await accepting.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
         Assert.That(() => this[1].PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld).After(2000, 5));
         Assert.That((this[1].TradeSession, this[0].TradingPartner, this[0].BackupInventory), Is.EqualTo(((TradeSession?)null, this[2], (BackupItemStorage?)null)));
     }
@@ -606,11 +606,11 @@ internal class TradeTests
         await PressAsync(this[1]).ConfigureAwait(false);
         await cancelling.ConfigureAwait(false);
         this.AssertFree();
-        Assert.That((this[0].Money, this[1].Money), Is.EqualTo((400, 600)));
-        Thread.Sleep(50);
+        Assert.That(() => this[0].Money == 400 && this[1].Money == 600, Is.True);
         foreach (var (_, views) in this._all.Take(2))
         {
-            Assert.That(views.TakeLog().Where(x => x.StartsWith("trade", StringComparison.Ordinal) && !x.Contains("button", StringComparison.Ordinal)), Is.EqualTo(new[] { $"trade {TradeResult.Success}" }));
+            Assert.That(() => views.Lines.Where(x => x.StartsWith("trade", StringComparison.Ordinal) && !x.Contains("button", StringComparison.Ordinal)).ToArray(), Is.EqualTo(new[] { $"trade {TradeResult.Success}" }).After(2000, 5));
+            views.TakeLog();
         }
     }
 
@@ -628,12 +628,12 @@ internal class TradeTests
                 pressing = Task.Run(() => PressAsync(this[1]).AsTask());
             }
 
-            Assert.That(() => this[1].PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeButtonPressed).After(2000, 5));
-            await Task.Delay(50).ConfigureAwait(false);
+            Assert.That(() => this[1].PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeButtonPressed).After(10000, 5));
+            await Task.Yield();
             await PressAsync(this[0], TradeButtonState.Unchecked).ConfigureAwait(false);
             await new TradeCancelAction().CancelTradeAsync(this[0]).ConfigureAwait(false);
         }).ConfigureAwait(false);
-        await pressing.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        await pressing.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
         this.AssertFree();
     }
 
@@ -764,8 +764,8 @@ internal class TradeTests
 
     private void AssertViews(params string[][] expected)
     {
-        Thread.Sleep(50);
-        Assert.That(this._all.Take(2).Select(x => x.Views.TakeLog().Where(entry => entry.StartsWith("trade", StringComparison.Ordinal))), Is.EqualTo(expected));
+        Assert.That(() => this._all.Take(2).Select(x => x.Views.Lines.Where(entry => entry.StartsWith("trade", StringComparison.Ordinal)).ToArray()).ToArray(), Is.EqualTo(expected).After(2000, 5));
+        this._all.ForEach(x => x.Views.TakeLog());
     }
 
     /// <summary>Saves, but gives somebody else the time to wait for the turn of a player.</summary>

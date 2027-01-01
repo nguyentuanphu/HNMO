@@ -335,7 +335,7 @@ public sealed class ChatServerRulesTests
         for (var i = 0; !condition(); i++)
         {
             Assert.That(i, Is.LessThan(1000), "It didn't happen.");
-            await Task.Delay(10);
+            await Task.Delay(i < 20 ? 1 : 10);
         }
     }
 

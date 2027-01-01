@@ -226,7 +226,7 @@ internal class HostedMiniGameTests : MiniGameRunTestBase
         game.SkipCurrentWait();
         await this.UntilWaitingAsync(20 * Minute).ConfigureAwait(false);
         game.SkipCurrentWait();
-        await Task.Delay(50).ConfigureAwait(false);
+        await this.UntilAsync(() => game.State == MiniGameState.Playing).ConfigureAwait(false);
         Assert.That(game.State, Is.EqualTo(MiniGameState.Playing));
     }
 
