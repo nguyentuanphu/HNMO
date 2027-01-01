@@ -1,7 +1,11 @@
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { currentSeason } from '../dataRoot.js';
-import { gameArtStyle, gameButtonLook } from './gameArt.js';
-import { resolveWindowLookSeason, SHARED_WINDOW_ART } from './windowLook.js';
+import {
+  APPROVED_PANEL_GROUND,
+  approvedButtonLook,
+  resolveWindowLookSeason,
+  SHARED_WINDOW_ART,
+} from './windowLook.js';
 import { isTyping } from '../game/windowKeys.js';
 import {
   buildLiveDropGuide,
@@ -198,8 +202,7 @@ function ensureDropGuideStyles(): void {
       content: '';
       position: absolute;
       inset: 22px 12px 10px 12px;
-      border-radius: 3px;
-      background: radial-gradient(120% 70% at 50% 42%, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.62)), linear-gradient(180deg, #1b2024 0%, #101417 100%);
+      ${APPROVED_PANEL_GROUND}
       box-shadow: 0 6px 24px rgba(0, 0, 0, 0.78);
       z-index: -1;
       pointer-events: none;
@@ -285,8 +288,6 @@ export class DropGuideWindow {
     this.panel = document.createElement('div');
     this.panel.className = 'hnmo-panel';
     this.panel.setAttribute?.('data-dg-panel', '1');
-    const artStyle = gameArtStyle(gameButtonLook('.hnmo-btn'));
-    this.panel.appendChild(artStyle);
 
     this.headerEl = document.createElement('div');
     this.headerEl.className = 'hnmo-dg-header';
@@ -303,7 +304,7 @@ export class DropGuideWindow {
     this.searchInput = document.createElement('input');
     this.searchInput.type = 'search';
     this.searchInput.className = 'hnmo-input';
-    this.searchInput.style.cssText = 'width:100%;padding:5px 8px;box-sizing:border-box;color:#f3ecd6;background:rgba(8,10,14,0.85);border:1px solid rgba(255,255,255,0.18);';
+    this.searchInput.style.cssText = 'width:100%;padding:5px 8px;box-sizing:border-box;color:#f3ecd6;';
     this.searchInput.addEventListener('input', () => this.renderList());
     this.searchInput.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
@@ -342,6 +343,7 @@ export class DropGuideWindow {
     if (this.panel.dataset) this.panel.dataset.seasonLook = lookSeason;
     this.panel.style.backgroundImage = `url("${art.frame}")`;
     this.headerEl.style.backgroundImage = `url("${art.header}")`;
+    if (this.closeBtn.style) Object.assign(this.closeBtn.style, approvedButtonLook(lookSeason), { color: '#f3e0b8' });
     this.titleEl.textContent = vi ? 'Nguồn rơi vật phẩm' : 'Where Does It Drop';
     this.searchInput.placeholder = vi ? 'Lọc bản đồ hoặc quái vật...' : 'Filter map or monster...';
   }
