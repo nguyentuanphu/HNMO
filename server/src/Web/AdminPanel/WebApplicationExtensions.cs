@@ -166,6 +166,7 @@ public static class WebApplicationExtensions
         services.TryAddScoped<ISetupWizardHubLinkAdapter, SetupWizardHubLinkAdapter>();
         services.TryAddScoped<ISetupWizardSeasonsAdapter, SetupWizardSeasonsAdapter>();
         services.TryAddScoped<ISetupWizardService, SetupWizardService>();
+        services.AddHostedService<SetupWizardPendingDifficultyHostedService>();
         services.AddScoped<CastleSiegeManagementService>();
         services.AddSingleton<OnlinePlayerHistory>();
         services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<OnlinePlayerHistory>());
@@ -186,6 +187,29 @@ public static class WebApplicationExtensions
 
         StaticWebAssetsLoader.UseStaticWebAssets(builder.Environment, builder.Configuration);
         return builder;
+    }
+
+    private sealed class SetupWizardPendingDifficultyHostedService(
+        IServiceScopeFactory scopeFactory,
+        Microsoft.Extensions.Logging.ILogger<SetupWizardPendingDifficultyHostedService> logger) : IHostedService
+    {
+        public async System.Threading.Tasks.Task StartAsync(System.Threading.CancellationToken cancellationToken)
+        {
+            try
+            {
+                using var scope = scopeFactory.CreateScope();
+                if (scope.ServiceProvider.GetService<ISetupWizardService>() is { } wizard)
+                {
+                    await wizard.ApplyPendingDifficultyForCurrentSeasonAsync(cancellationToken).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Microsoft.Extensions.Logging.LoggerExtensions.LogDebug(logger, ex, "Skipped pending setup difficulty check on startup.");
+            }
+        }
+
+        public System.Threading.Tasks.Task StopAsync(System.Threading.CancellationToken cancellationToken) => System.Threading.Tasks.Task.CompletedTask;
     }
 
     /// <summary>
@@ -302,9 +326,22 @@ public static class WebApplicationExtensions
         services.TryAddSingleton(sp =>
         {
             var saveDir = ResolveSaveDirectory(sp);
+            var studioPacksDir = Path.Combine(saveDir, "studio-packs");
+            var verifier = new HNMO.GameLogic.MapStudio.SignedMapPackVerifier();
             return new MapStudioLaunchpadService(
                 Path.Combine(saveDir, "map-studio-status.json"),
-                () => HNMO.GameLogic.DeveloperHub.EvaluateFeaturePolicy());
+                () => HNMO.GameLogic.DeveloperHub.EvaluateFeaturePolicy(),
+                defaultAsyncPullCallback: (isVi, ct) => MapStudioLaunchpadService.FetchSignedMapPackFromHubAsync(
+                    studioPacksDir,
+                    HNMO.GameLogic.DeveloperHub.MachineId,
+                    HNMO.Interfaces.HnmoSeasonInstance.Current,
+                    HNMO.GameLogic.DeveloperHub.Url,
+                    HNMO.GameLogic.DeveloperHub.ReadState().HostAccountToken,
+                    HNMO.GameLogic.DeveloperHub.EvaluateFeaturePolicy(),
+                    DateTimeOffset.UtcNow,
+                    isVi,
+                    verifier: verifier,
+                    cancellationToken: ct));
         });
         services.TryAddSingleton(sp =>
         {

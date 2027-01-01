@@ -216,10 +216,10 @@ public class GameContext : AsyncDisposable, IGameContext
     public event EventHandler? LoggedInPlayerCountChanged;
 
     /// <inheritdoc />
-    public virtual float ExperienceRate => this.Configuration.ExperienceRate * this.GetEffectiveEventExperienceMultiplier();
+    public virtual float ExperienceRate => this.Configuration.ExperienceRate * this.GetEffectiveEventExperienceMultiplier() * PlugIns.Difficulty.DifficultyPlugIn.GetExperienceFactor(this);
 
     /// <inheritdoc />
-    public virtual float MasterExperienceRate => this.Configuration.MasterExperienceRate * this.GetEffectiveEventExperienceMultiplier();
+    public virtual float MasterExperienceRate => this.Configuration.MasterExperienceRate * this.GetEffectiveEventExperienceMultiplier() * PlugIns.Difficulty.DifficultyPlugIn.GetExperienceFactor(this);
 
     private float GetEffectiveEventExperienceMultiplier()
     {

@@ -125,7 +125,35 @@ public sealed class OnboardingStore
     /// <param name="nowUtc">The time.</param>
     /// <returns>The result.</returns>
     public OnboardingClaim TryClaim(string key, string holder, DateTime nowUtc)
-        => this.TryClaimCore(key, holder, nowUtc, []);
+        => this.TryClaimCore(this._rowBackend, key, holder, nowUtc, []);
+
+    /// <summary>
+    /// Claims an account-scoped key in the shared account row backend when configured (falling back to any existing
+    /// local claim so rewards already given before multi-season sharing still count).
+    /// </summary>
+    /// <param name="key">The claim key.</param>
+    /// <param name="holder">Who claims it.</param>
+    /// <param name="nowUtc">The time.</param>
+    /// <returns>The result.</returns>
+    public OnboardingClaim TryClaimAccount(string key, string holder, DateTime nowUtc)
+    {
+        var accountBackend = this.AccountBackend;
+        if (!ReferenceEquals(accountBackend, this._rowBackend)
+            && this._stateStore is not null
+            && this._rowBackend is IHnmoVersionedRowBackend localBackend
+            && localBackend.FindVersioned(FeatureClaims, key) is { } existingLocal)
+        {
+            if (accountBackend is IHnmoVersionedRowBackend sharedBackend)
+            {
+                _ = sharedBackend.TryCommit(new HnmoVersionedWrite(existingLocal.Row, null), [], [], []);
+            }
+
+            var existingHolder = JsonSerializer.Deserialize<ClaimPayload>(existingLocal.Row.PayloadJson, JsonOptions)?.Holder;
+            return string.Equals(existingHolder, holder, StringComparison.Ordinal) ? OnboardingClaim.HeldBySame : OnboardingClaim.HeldByOther;
+        }
+
+        return this.TryClaimCore(accountBackend, key, holder, nowUtc, []);
+    }
 
     /// <summary>
     /// Atomically claims <paramref name="key"/> for <paramref name="holder"/> and, when claimed, persists
@@ -147,16 +175,17 @@ public sealed class OnboardingStore
         var upserts = this._stateStore is not null && this._rowBackend is IHnmoVersionedRowBackend
             ? new[] { new HnmoFeatureRow(FeatureOwed, characterId, JsonSerializer.Serialize(owedList, JsonOptions), nowUtc, null) }
             : Array.Empty<HnmoFeatureRow>();
-        return this.TryClaimCore(key, holder, nowUtc, upserts);
+        return this.TryClaimCore(this._rowBackend, key, holder, nowUtc, upserts);
     }
 
     private OnboardingClaim TryClaimCore(
+        IHnmoPlayerStateRowBackend targetBackend,
         string key,
         string holder,
         DateTime nowUtc,
         IReadOnlyList<HnmoFeatureRow> upserts)
     {
-        if (this._stateStore is null || this._rowBackend is not IHnmoVersionedRowBackend backend)
+        if (this._stateStore is null || targetBackend is not IHnmoVersionedRowBackend backend)
         {
             if (this._claimsInMemory.TryAdd(key, holder))
             {
@@ -178,6 +207,8 @@ public sealed class OnboardingStore
         return string.Equals(existingHolder, holder, StringComparison.Ordinal) ? OnboardingClaim.HeldBySame : OnboardingClaim.HeldByOther;
     }
 
+    private IHnmoPlayerStateRowBackend AccountBackend => (SharedAccountStore.Current as ISharedPersistenceContextProvider)?.RowBackend ?? this._rowBackend;
+
     /// <summary>
     /// Saves the data when it changed. The caller holds <see cref="Lock"/>.
     /// </summary>
@@ -190,7 +221,7 @@ public sealed class OnboardingStore
         }
 
         this._charSync.SaveChanges(this._rowBackend, FeatureCharacters, this.Data.Characters, JsonOptions, useDirtySetOnly: true);
-        this._accSync.SaveChanges(this._rowBackend, FeatureAccounts, this.Data.Accounts, JsonOptions, useDirtySetOnly: true);
+        this._accSync.SaveChanges(this.AccountBackend, FeatureAccounts, this.Data.Accounts, JsonOptions, useDirtySetOnly: true);
         this._owedSync.SaveChanges(this._rowBackend, FeatureOwed, this.Data.Owed, JsonOptions, useDirtySetOnly: true);
         if (this._savedActivatedAtUtc != this.Data.ActivatedAtUtc)
         {
@@ -221,8 +252,32 @@ public sealed class OnboardingStore
         data.Accounts = new Dictionary<string, OnboardingAccountState>(data.Accounts, StringComparer.OrdinalIgnoreCase);
         data.Owed = new Dictionary<string, List<OnboardingOwedReward>>(data.Owed, StringComparer.Ordinal);
 
+        var accountBackend = this.AccountBackend;
         var m1 = this._charSync.LoadOrMigrate(this._rowBackend, FeatureCharacters, data.Characters, JsonOptions);
-        var m2 = this._accSync.LoadOrMigrate(this._rowBackend, FeatureAccounts, data.Accounts, JsonOptions);
+        var m2 = this._accSync.LoadOrMigrate(accountBackend, FeatureAccounts, data.Accounts, JsonOptions);
+        if (!ReferenceEquals(accountBackend, this._rowBackend))
+        {
+            var localAccounts = new Dictionary<string, OnboardingAccountState>(StringComparer.OrdinalIgnoreCase);
+            var localSync = new HnmoFeatureRowSync<OnboardingAccountState>();
+            localSync.LoadOrMigrate(this._rowBackend, FeatureAccounts, localAccounts, JsonOptions);
+            var tookOver = false;
+            foreach (var (key, value) in localAccounts)
+            {
+                if (data.Accounts.TryAdd(key, value))
+                {
+                    this._accSync.MarkDirty(key);
+                    this._changed = true;
+                    tookOver = true;
+                }
+            }
+
+            if (tookOver)
+            {
+                this._accSync.SaveChanges(accountBackend, FeatureAccounts, data.Accounts, JsonOptions, useDirtySetOnly: true);
+                this._changed = false;
+            }
+        }
+
         var m3 = this._owedSync.LoadOrMigrate(this._rowBackend, FeatureOwed, data.Owed, JsonOptions);
         if (m1 || m2 || m3)
         {

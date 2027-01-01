@@ -47,6 +47,8 @@ test('seasonNineClient requests and applies Classic 0.97d feature flags via F5 5
     sdShield: false,
     gens: false,
     sockets: false,
+    eventsTableReminders: false,
+    inspectEquipment: false,
     windowsOff: [],
   });
 
@@ -68,6 +70,8 @@ test('seasonNineClient requests and applies Classic 0.97d feature flags via F5 5
     sdShield: false,
     gens: false,
     sockets: false,
+    eventsTableReminders: false,
+    inspectEquipment: false,
     windowsOff: [],
   });
 

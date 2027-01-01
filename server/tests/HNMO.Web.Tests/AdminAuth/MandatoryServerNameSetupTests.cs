@@ -66,7 +66,7 @@ public sealed class MandatoryServerNameSetupTests
             Assert.That(okVi, Is.False);
             Assert.That(statusVi, Is.EqualTo("InvalidServerName"));
             Assert.That(codeVi, Is.EqualTo("invalid-server-name"));
-            Assert.That(msgVi, Is.EqualTo("Vui lòng đặt tên riêng cho máy chủ của bạn (không dùng tên mặc định 'HenryN Mu Online')."));
+            Assert.That(msgVi, Is.EqualTo("Vui lòng đặt tên riêng cho server của bạn (không dùng tên mặc định 'HenryN Mu Online')."));
         });
     }
 

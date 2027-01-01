@@ -139,7 +139,7 @@
     <value>Bản đồ sự kiện được tạo khi vào. Không có lịch cố định.</value>
   </data>
   <data name="EventNotImplementedYet" xml:space="preserve">
-    <value>Sự kiện này chưa được hỗ trợ.</value>
+    <value>Sự kiện này hiện không khả dụng.</value>
   </data>
   <data name="AddingMultiplePointsWhileMiniGameNotAllowed" xml:space="preserve">
     <value>Không được cộng nhiều điểm khi đang chơi sự kiện.</value>
@@ -418,7 +418,7 @@
     <value>Đã giết {0} quái.</value>
   </data>
   <data name="TalkingNotImplementedFormat" xml:space="preserve">
-    <value>Chưa hỗ trợ nói chuyện với NPC này ({0}, {1}).</value>
+    <value>NPC này hiện không có gì để nói.</value>
   </data>
   <data name="IllusionTempleRelicPickedUpFormat" xml:space="preserve">
     <value>{0} đã lấy thánh vật!</value>

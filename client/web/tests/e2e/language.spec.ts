@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { enterWorld } from './helpers.js';
+import { enterWorld, toggleLanguageThroughMenu } from './helpers.js';
 
 // English is the default; the picker switches the interface to Vietnamese and back, and the
 // browser remembers the choice.
@@ -45,8 +45,7 @@ test('game windows show Vietnamese, and players\' chat stays as typed', async ({
   await enterWorld(page, 'test3');
   // Like the character test: the hero's stats are there before the window opens.
   await page.waitForFunction(() => (window as unknown as { __game: { hero?: { name?: string } } }).__game.hero?.name);
-  await page.locator('#hudToolsToggle').click();
-  await page.locator('.language-picker:not(#loginLanguage) button[data-lang="vi"]').click();
+  await toggleLanguageThroughMenu(page);
   const window = page.locator('.rml-character_info');
   // The C key works once the game has set up its windows, a moment after the world shows.
   await expect(async () => {
@@ -62,6 +61,6 @@ test('game windows show Vietnamese, and players\' chat stays as typed', async ({
   await page.waitForTimeout(300);
   await expect(page.locator('.rml-chat_log .chat-line').last()).toHaveText('STR');
   // Back to English: the open window's texts come back.
-  await page.locator('.language-picker:not(#loginLanguage) button[data-lang="en"]').click();
+  await toggleLanguageThroughMenu(page);
   await expect(window.getByText('STR', { exact: true }).first()).toBeVisible({ timeout: 10_000 });
 });

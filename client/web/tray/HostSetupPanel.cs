@@ -331,7 +331,7 @@ internal sealed class HostSetupPanel : Panel
         }
 
         this._webView.Visible = true;
-        var target = HostSetupFlow.BuildLocalAdminUri(this._adminBaseUrl, step).ToString();
+        var target = HostSetupFlow.BuildLocalAdminUri(this._adminBaseUrl, step, embedded: true, isVietnamese: this._isVietnamese).ToString();
         if (forceReload || !string.Equals(this._lastNavigatedUrl, target, StringComparison.OrdinalIgnoreCase))
         {
             this._lastNavigatedUrl = target;
@@ -505,7 +505,8 @@ internal sealed class HostSetupPanel : Panel
                 return;
             }
 
-            var redeemUrl = $"{this._adminBaseUrl}{HostSetupFlow.EmbeddedCodeRedeemPath}?code={Uri.EscapeDataString(code)}&next={Uri.EscapeDataString(HostSetupFlow.FinishSetupPath)}";
+            var nextFinish = $"{HostSetupFlow.FinishSetupPath}?embedded=1&lang={(this._isVietnamese ? "vi" : "en")}";
+            var redeemUrl = $"{this._adminBaseUrl}{HostSetupFlow.EmbeddedCodeRedeemPath}?code={Uri.EscapeDataString(code)}&next={Uri.EscapeDataString(nextFinish)}";
             this._overlayCard.Visible = false;
             this._webView.Visible = true;
             this._webView.CoreWebView2.Navigate(redeemUrl);

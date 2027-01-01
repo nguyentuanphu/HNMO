@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.MiniGames;
 
 using System.Collections.Concurrent;
 using HNMO.DataModel.Statistics;
+using HNMO.GameLogic.PlugIns.Difficulty;
 using HNMO.GameLogic.PlugIns.GremoryCase;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Persistence;
@@ -132,7 +133,7 @@ internal sealed class MiniGameRewardService
     {
         await player.RunPersistenceExclusiveAsync(async () =>
         {
-            await GiveMoneyAsync(player, prize.Zen).ConfigureAwait(false);
+            await GiveMoneyAsync(player, DifficultyPlugIn.GetEventZen(this._gameContext, prize.Zen)).ConfigureAwait(false);
             var randomizer = Rand.GetRandomizer();
             if (prize.Draw(this._gameContext.Configuration, randomizer) is not { } item)
             {
@@ -222,7 +223,7 @@ internal sealed class MiniGameRewardService
 
                 break;
             case MiniGameRewardType.Money:
-                return (0, await GiveMoneyAsync(player, reward.RewardAmount).ConfigureAwait(false), 0);
+                return (0, await GiveMoneyAsync(player, DifficultyPlugIn.GetEventZen(this._gameContext, reward.RewardAmount)).ConfigureAwait(false), 0);
             case MiniGameRewardType.Item:
                 await this.GiveItemRewardAsync(player, reward).ConfigureAwait(false);
                 break;

@@ -487,6 +487,12 @@ public static class HostSetupEndpoints
                         activeMaps = measured.ActiveMaps,
                         cpuPercent = measured.CpuPercent,
                         ramMb = measured.RamMb,
+                        bytesInPerSec = measured.BytesInPerSec,
+                        bytesOutPerSec = measured.BytesOutPerSec,
+                        botMsPerSec = measured.BotMsPerSec,
+                        monsterMsPerSec = measured.MonsterMsPerSec,
+                        playerMsPerSec = measured.PlayerMsPerSec,
+                        dbSaveMsPerSec = measured.DbSaveMsPerSec,
                     });
                 })
             .AllowAnonymous()
@@ -1121,49 +1127,14 @@ public static class HostSetupEndpoints
         out string errorStatus,
         out string errorCode,
         out string errorMessage,
-        out string normalizedServerName)
-    {
-        errorStatus = string.Empty;
-        errorCode = string.Empty;
-        errorMessage = string.Empty;
-        normalizedServerName = string.Join(
-            ' ',
-            (rawServerName ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-        if (normalizedServerName.Length == 0
-            || string.Equals(normalizedServerName, "HenryN Mu Online", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(normalizedServerName, "HNMO", StringComparison.OrdinalIgnoreCase))
-        {
-            errorStatus = "InvalidServerName";
-            errorCode = "invalid-server-name";
-            errorMessage = isVi
-                ? "Vui lòng đặt tên riêng cho máy chủ của bạn (không dùng tên mặc định 'HenryN Mu Online')."
-                : "Please choose your own server name (cannot use the default 'HenryN Mu Online').";
-            return false;
-        }
-
-        if (normalizedServerName.Length is < 3 or > 40)
-        {
-            errorStatus = "InvalidServerName";
-            errorCode = "invalid-server-name-length";
-            errorMessage = isVi
-                ? "Tên máy chủ phải từ 3 đến 40 ký tự."
-                : "Server name must be 3 to 40 characters.";
-            return false;
-        }
-
-        if (normalizedServerName.IndexOfAny(['<', '>']) >= 0 || (rawServerName ?? string.Empty).Any(char.IsControl))
-        {
-            errorStatus = "InvalidServerName";
-            errorCode = "invalid-server-name-chars";
-            errorMessage = isVi
-                ? "Tên máy chủ không được chứa ký tự <, > hoặc ký tự điều khiển."
-                : "Server name cannot contain <, >, or control characters.";
-            return false;
-        }
-
-        return true;
-    }
+        out string normalizedServerName) =>
+        HostSettingsValidator.ValidateServerName(
+            rawServerName,
+            isVi,
+            out errorStatus,
+            out errorCode,
+            out errorMessage,
+            out normalizedServerName);
 
     internal static bool ValidateOptionalSetupFields(
         string? rawGameAddress,

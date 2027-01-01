@@ -29,6 +29,7 @@ public sealed class HostSetupFlowTests
         Assert.That(HostSetupFlow.ResolveStep(false, false, false, false), Is.EqualTo(SetupWizardStep.FallbackBrowser));
         Assert.That(HostSetupFlow.BuildLocalAdminUri("http://127.0.0.1:8095/", SetupWizardStep.CreateAccount).ToString(), Is.EqualTo("http://127.0.0.1:8095/create-host-account"));
         Assert.That(HostSetupFlow.BuildLocalAdminUri("http://127.0.0.1:8095", SetupWizardStep.FinishSetup).ToString(), Is.EqualTo("http://127.0.0.1:8095/finish-setup"));
+        Assert.That(HostSetupFlow.BuildLocalAdminUri("http://127.0.0.1:8095", SetupWizardStep.FinishSetup, embedded: true, isVietnamese: true).ToString(), Is.EqualTo("http://127.0.0.1:8095/finish-setup?embedded=1&lang=vi"));
     }
 
     /// <summary>Verifies only loopback local admin URLs on the expected port stay embedded; Google and external links open outside.</summary>

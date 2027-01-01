@@ -235,7 +235,16 @@ internal sealed class PlayerPersistence
                 var saved = false;
                 try
                 {
-                    saved = await this._player.PersistenceContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                    var saveStart = System.Diagnostics.Stopwatch.GetTimestamp();
+                    try
+                    {
+                        saved = await this._player.PersistenceContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        HNMO.Interfaces.SeasonCostMeter.RecordDbSaveTicks(System.Diagnostics.Stopwatch.GetTimestamp() - saveStart);
+                    }
+
                     if (saved)
                     {
                         // K4: starting items given to an older character with no inventory or vault (Player.OnPlayerEnteredWorldAsync)

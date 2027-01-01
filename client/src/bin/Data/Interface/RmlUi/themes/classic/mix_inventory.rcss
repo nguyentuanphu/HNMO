@@ -90,7 +90,7 @@
 .mix-list-line.hidden { display: none; }
 @media (max-resolution: 1.3x) { .mix-list .mix-list-line { font-size: 0.85em; } }
 @media (max-resolution: 1x)   { .mix-list .mix-list-line { font-size: 0.75em; } }
-.mix-unwrapped { width: calc(167px * var(--root-scale)); white-space: nowrap; overflow: hidden; }
+.mix-unwrapped { width: calc(160px * var(--root-scale)); white-space: normal; overflow: visible; }
 .mix-advice { display: block; margin-top: calc(15px * var(--root-scale)); }
 .mix-advice.socket-prompt { margin-top: calc(10px * var(--root-scale)); }
 

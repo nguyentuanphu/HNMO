@@ -116,12 +116,26 @@ public static class HostSetupFlow
     /// <summary>Builds the local AdminPanel URL for <paramref name="step"/> (never logs or embeds secrets in plain routes).</summary>
     /// <param name="adminBaseUrl">Local AdminPanel base URL (e.g. <c>http://127.0.0.1:8095</c>).</param>
     /// <param name="step">Target setup step.</param>
+    /// <param name="embedded">When <see langword="true"/>, appends <c>embedded=1</c> for launcher WebView framing.</param>
+    /// <param name="isVietnamese">Optional UI language (<c>vi</c>/<c>en</c>) to pass as <c>lang=</c>.</param>
     /// <returns>A validated loopback <see cref="Uri"/>.</returns>
-    public static Uri BuildLocalAdminUri(string adminBaseUrl, SetupWizardStep step)
+    public static Uri BuildLocalAdminUri(string adminBaseUrl, SetupWizardStep step, bool embedded = false, bool? isVietnamese = null)
     {
         var baseUri = new Uri(adminBaseUrl.TrimEnd('/') + "/", UriKind.Absolute);
         var path = TargetPathFor(step).TrimStart('/');
-        return new Uri(baseUri, path);
+        var query = new List<string>();
+        if (embedded)
+        {
+            query.Add("embedded=1");
+        }
+
+        if (isVietnamese.HasValue)
+        {
+            query.Add($"lang={(isVietnamese.Value ? "vi" : "en")}");
+        }
+
+        var relative = query.Count > 0 ? $"{path}?{string.Join("&", query)}" : path;
+        return new Uri(baseUri, relative);
     }
 
     /// <summary>

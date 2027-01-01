@@ -25,7 +25,9 @@ public sealed class HostBlockAdminPanelTests
         var path = FindRepoFile("server/src/Web/AdminPanel/Components/Layout/MainLayout.razor");
         var markup = File.ReadAllText(path);
 
-        Assert.That(markup, Does.Contain("@if (!this.IsHostBlocked)"));
+        Assert.That(markup, Does.Contain("@if (!this.IsHostBlocked && !this.IsEmbedded)"));
+        Assert.That(markup, Does.Contain("@if (this.IsHostBlocked)"));
+        Assert.That(HNMO.Web.AdminPanel.Components.Layout.MainLayout.IsEmbeddedUri("http://127.0.0.1:8080/finish-setup?embedded=1"), Is.True);
         Assert.That(markup, Does.Contain("id=\"hub-host-block-panel\""));
         Assert.That(markup, Does.Contain("id=\"hub-host-block-reason\""));
         Assert.That(markup, Does.Contain("id=\"hub-host-block-contact\""));
