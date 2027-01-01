@@ -360,7 +360,7 @@ internal sealed partial class HostWindow : Window
                     this.Action("open-save-folder", "Open save folder", "Mở thư mục lưu", this.OpenSaveFolder),
                     this.Action("view-logs", "≡ View logs", "≡ Xem nhật ký", this.ShowLogsAsync)),
                 this._backupRows),
-            Ui.CardOf(Ui.Card, this.Heading("HNMO Hub (Google)", "HNMO Hub (Google)"), this._hubText, Ui.Flow(this._hubLink, this._hubUnlink, this.Action("setup-dialog", "Setup...", "Thiết lập...", this.OpenSetupDialog))));
+            Ui.CardOf(Ui.Card, this.Heading("HNMO Hub (Google)", "HNMO Hub (Google)"), this._hubText, Ui.Flow(this._hubLink, this._hubUnlink, this.Action("setup-dialog", HostSetupFlow.Text.SettingsSetupButton(false), HostSetupFlow.Text.SettingsSetupButton(true), this.OpenSetupDialog))));
         this._lockedRows.Remove(language); // the language can be changed before the host account exists
         this.ApplyThemeButtons();
 
