@@ -16,6 +16,7 @@ import { iconDecorator } from './buffStrip.js';
 import { applyDecorator, loadImage, syncOpenPanelState } from './rml.js';
 import { ensureTouchArt, touchIcon, windowIcon, type TouchIcon } from './touchArt.js';
 import { isTouchPhone } from './touchControls.js';
+import { syncAutoLootModeToServer } from './savedLootFilterSync.js';
 
 const MACROS_KEY = 'hnmo.chatMacros';
 const LOOT_FILTER_KEY = 'hnmo.autoLootFilter';
@@ -987,6 +988,7 @@ export function loadAutoLootFilter(): LootFilterMode {
 
 function saveAutoLootFilter(mode: LootFilterMode): void {
   try { localStorage.setItem(LOOT_FILTER_KEY, mode); } catch { /* ignore */ }
+  void syncAutoLootModeToServer(mode);
 }
 
 /** Draws a touch button's skill icon; runs on every update. One that failed is asked for again after a growing wait. */
