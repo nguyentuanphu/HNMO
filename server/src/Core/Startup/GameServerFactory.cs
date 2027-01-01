@@ -243,24 +243,9 @@ public sealed class GameServerFactory(
             }
         }
 
-        var engagementSettingsPath = Environment.GetEnvironmentVariable("HNMO_ENGAGEMENT_SETTINGS_PATH");
-        if (!string.IsNullOrWhiteSpace(engagementSettingsPath)
-            && EngagementPlugIn.Find(server.Context) is { } engagement)
+        if (EngagementPlugIn.Find(server.Context) is { } engagement)
         {
-            try
-            {
-                var json = System.IO.File.Exists(engagementSettingsPath)
-                    ? System.IO.File.ReadAllText(engagementSettingsPath)
-                    : null;
-                engagement.TryApplySettingsJson(json, startupLogger);
-            }
-#pragma warning disable CA1031 // Optional startup engagement JSON must fall back cleanly to disabled defaults.
-            catch (Exception ex)
-#pragma warning restore CA1031
-            {
-                startupLogger.LogWarning(ex, "Could not load engagement settings JSON from '{Path}'; falling back to disabled defaults.", engagementSettingsPath);
-                engagement.TryApplySettingsJson(null, startupLogger);
-            }
+            EngagementHostComposition.Configure(engagement, startupLogger);
         }
 
         if (server.Context is GameContext customModulesContext)
