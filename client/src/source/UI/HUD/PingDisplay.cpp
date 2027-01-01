@@ -88,6 +88,7 @@ void PingDisplayTracker::Reset() noexcept
     m_connected = false;
     m_lastServerPingMs = 0;
     m_lastEchoSentMs = 0;
+    m_inFlightEchoSentMs = 0;
 }
 
 bool PingDisplayTracker::BuildPingEchoPacket(std::int64_t nowMs, std::uint8_t outPacket[kPingEchoPacketSize]) noexcept
@@ -109,9 +110,23 @@ bool PingDisplayTracker::BuildPingEchoPacket(std::int64_t nowMs, std::uint8_t ou
 
 bool PingDisplayTracker::ShouldSendEcho(std::int64_t nowMs) noexcept
 {
+    if (m_inFlightEchoSentMs > 0)
+        return false;
     if (m_lastEchoSentMs > 0 && (nowMs - m_lastEchoSentMs) < kPingEchoIntervalMs)
         return false;
     m_lastEchoSentMs = nowMs;
+    m_inFlightEchoSentMs = nowMs;
+    return true;
+}
+
+bool PingDisplayTracker::CheckEchoTimeout(std::int64_t nowMs)
+{
+    if (m_inFlightEchoSentMs <= 0)
+        return false;
+    if ((nowMs - m_inFlightEchoSentMs) < kPingEchoTimeoutMs)
+        return false;
+    m_inFlightEchoSentMs = 0;
+    RecordLoss();
     return true;
 }
 
@@ -132,6 +147,7 @@ bool PingDisplayTracker::HandlePingEchoPacket(const std::uint8_t* data, std::siz
     const std::int64_t rttMs = nowMs - static_cast<std::int64_t>(sentTs);
     if (rttMs > 60000)
         return false;
+    m_inFlightEchoSentMs = 0;
     RecordPingMs(static_cast<double>(rttMs));
     return true;
 }

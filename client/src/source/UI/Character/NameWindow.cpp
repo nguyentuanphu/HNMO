@@ -308,6 +308,7 @@ void mu::ui::window::CNameWindow::RenderLabels()
         {
             const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                 std::chrono::steady_clock::now().time_since_epoch()).count();
+            pingTracker.CheckEchoTimeout(nowMs);
             if (pingTracker.ShouldSendEcho(nowMs))
             {
                 std::uint8_t echoPkt[UI::Hud::kPingEchoPacketSize]{};
@@ -316,6 +317,10 @@ void mu::ui::window::CNameWindow::RenderLabels()
                     SocketClient->Send(echoPkt, static_cast<int32_t>(sizeof(echoPkt)));
                 }
             }
+        }
+        else
+        {
+            pingTracker.Reset();
         }
         const auto pingSnap = pingTracker.GetSnapshot();
         const std::string pingText = GameConfig::GetInstance().IsVietnamese() ? pingSnap.textVi : pingSnap.textEn;

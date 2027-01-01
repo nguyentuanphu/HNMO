@@ -37,6 +37,7 @@ import { hudScale } from './ui/nativeText.js';
 import { setUpGuide, toggleGuideOverlay } from './ui/guide.js';
 import { setUpBuildPlannerOverlay } from './ui/buildPlannerOverlay.js';
 import { cameraLockedOn, loadSettings as loadGameSettings, mapWeatherOn, plainScreensOn, setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
+import { buildPingEchoPacket, NetworkQualityTracker, parsePingEchoPacket } from './ui/networkQualityIndicator.js';
 import { MapWeatherRenderer } from './ui/mapWeatherRenderer.js';
 import { initPwaSupport } from './ui/pwaInstall.js';
 import { setKtx2Renderer, setDataBaseUrl, clearTextureCache, loopKeyCount } from './bmd.js';
@@ -3878,6 +3879,69 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const news = new NewsWindow();
   connection.onPacket((bytes) => { newsChat.handle(bytes); news.handle(bytes); });
   for (const bytes of earlyPackets) { newsChat.handle(bytes); news.handle(bytes); }
+
+  // Live F5 86 RTT echo tracker matching desktop PingDisplayTracker.
+  const pingTracker = new NetworkQualityTracker(20);
+  let pingEnabled = loadGameSettings().showPing;
+  let pingInFlightAt = 0;
+  let pingEl = document.getElementById('hnmo_ping');
+  if (!pingEl) {
+    pingEl = document.createElement('div');
+    pingEl.id = 'hnmo_ping';
+    pingEl.style.cssText = 'position:fixed;top:6px;right:12px;z-index:20;pointer-events:none;font:12px/1.3 sans-serif;padding:2px 6px;border-radius:3px;background:rgba(12,18,28,0.75);color:#d2dceb;';
+    document.body.appendChild(pingEl);
+  }
+  const renderPingHud = (): void => {
+    if (!pingEl) return;
+    pingEl.hidden = !pingEnabled;
+    if (!pingEnabled) return;
+    const snap = pingTracker.getSnapshot();
+    const vi = currentLanguage() === 'vi';
+    if (!snap.connected) {
+      pingEl.textContent = vi ? 'Mất kết nối' : 'Disconnected';
+      pingEl.style.color = '#d2dceb';
+    } else if (snap.medianRttMs === null) {
+      pingEl.textContent = 'Ping --';
+      pingEl.style.color = '#d2dceb';
+    } else {
+      const label = snap.tier === 'good' ? (vi ? 'Tốt' : 'Good') : (snap.tier === 'fair' ? (vi ? 'Trung bình' : 'Fair') : (vi ? 'Kém' : 'Poor'));
+      pingEl.textContent = `${label} · Ping ${snap.medianRttMs}ms`;
+      pingEl.title = vi ? snap.tooltipVi : snap.tooltipEn;
+      pingEl.style.color = snap.tier === 'good' ? '#78ffa0' : (snap.tier === 'fair' ? '#ffdc78' : '#ff7878');
+    }
+  };
+  renderPingHud();
+  window.addEventListener('hnmo-ping-toggle', (ev: Event) => {
+    pingEnabled = Boolean((ev as CustomEvent<boolean>).detail);
+    if (!pingEnabled) { pingTracker.reset(); pingInFlightAt = 0; }
+    renderPingHud();
+  });
+  connection.onPacket((bytes) => {
+    const rtt = parsePingEchoPacket(bytes, performance.now());
+    if (rtt === null) return;
+    pingInFlightAt = 0;
+    pingTracker.recordPing(rtt);
+    renderPingHud();
+  });
+  const pingTimer = window.setInterval(() => {
+    if (!pingEnabled) return;
+    const now = performance.now();
+    if (pingInFlightAt > 0 && now - pingInFlightAt >= 10000) {
+      pingInFlightAt = 0;
+      pingTracker.recordLoss();
+      renderPingHud();
+    }
+    if (pingInFlightAt === 0) {
+      pingInFlightAt = now;
+      connection.send(buildPingEchoPacket(now));
+    }
+  }, 5000);
+  connection.onClose(() => {
+    window.clearInterval(pingTimer);
+    pingInFlightAt = 0;
+    pingTracker.reset();
+    renderPingHud();
+  });
   window.addEventListener('hnmo-ranking-open', () => { ranking.open(); });
   window.addEventListener('hnmo-add-stats-open', () => { addStats.open(); });
   // The party window (P): docked at the right; opening it closes the inventory and the character window.

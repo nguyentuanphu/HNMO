@@ -62,11 +62,25 @@ TEST_CASE("PingDisplayTracker matches web networkQualityIndicator thresholds and
     CHECK(PingDisplayTracker::BuildPingEchoPacket(10000, pkt));
     CHECK(tracker.ShouldSendEcho(10000));
     CHECK_FALSE(tracker.ShouldSendEcho(12000));
-    CHECK(tracker.ShouldSendEcho(15000));
+    CHECK_FALSE(tracker.ShouldSendEcho(15000)); // In-flight probe blocks duplicate send.
     CHECK(tracker.HandlePingEchoPacket(pkt, sizeof(pkt), 10037));
     snap = tracker.GetSnapshot();
     CHECK(snap.connected);
     CHECK(snap.medianRttMs == 37);
     CHECK(snap.textEn == "Good · Ping 37ms");
     CHECK(snap.textVi == "Tốt · Ping 37ms");
+
+    // Missing reply for >= 10 seconds records loss and frees next probe.
+    CHECK(tracker.ShouldSendEcho(20000));
+    CHECK_FALSE(tracker.CheckEchoTimeout(29999));
+    CHECK(tracker.CheckEchoTimeout(30000));
+    snap = tracker.GetSnapshot();
+    CHECK(snap.packetLossPercent == 50);
+
+    // Disconnect reset clears old samples and returns Disconnected.
+    tracker.Reset();
+    snap = tracker.GetSnapshot();
+    CHECK_FALSE(snap.connected);
+    CHECK(snap.sampleCount == 0);
+    CHECK(snap.packetLossPercent == 0);
 }

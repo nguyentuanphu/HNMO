@@ -27,6 +27,7 @@ inline constexpr std::uint8_t kPingEchoGroup = 0xF5;
 inline constexpr std::uint8_t kPingEchoSubCode = 0x86;
 inline constexpr std::size_t kPingEchoPacketSize = 13;
 inline constexpr std::int64_t kPingEchoIntervalMs = 5000;
+inline constexpr std::int64_t kPingEchoTimeoutMs = 10000;
 
 struct PingDisplaySnapshot
 {
@@ -59,6 +60,8 @@ public:
     [[nodiscard]] static bool BuildPingEchoPacket(std::int64_t nowMs, std::uint8_t outPacket[kPingEchoPacketSize]) noexcept;
     /// Returns true when enough time has elapsed since the last probe and updates last-sent time.
     [[nodiscard]] bool ShouldSendEcho(std::int64_t nowMs) noexcept;
+    /// Records a lost sample when an in-flight echo receives no reply within kPingEchoTimeoutMs.
+    bool CheckEchoTimeout(std::int64_t nowMs);
     /// Parses a 13-byte F5 86 echo reply and records exact RTT. Returns true if valid.
     bool HandlePingEchoPacket(const std::uint8_t* data, std::size_t size, std::int64_t nowMs);
 
@@ -75,6 +78,7 @@ private:
     bool m_connected = false;
     std::int64_t m_lastServerPingMs = 0;
     std::int64_t m_lastEchoSentMs = 0;
+    std::int64_t m_inFlightEchoSentMs = 0;
 };
 
 [[nodiscard]] PingDisplayTracker& GlobalPingDisplayTracker();
