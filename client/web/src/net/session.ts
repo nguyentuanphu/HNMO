@@ -2,7 +2,7 @@
 // the connect server, then login and character list on the chosen game server.
 
 import { deviceId } from '../deviceId.js';
-import { currentLanguage, localText } from '../i18n.js';
+import { currentLanguage, localText, translate } from '../i18n.js';
 import { Connection, ConnectionError } from './connection.js';
 import type { ServerAddress } from './connection.js';
 import { read } from './packets.js';
@@ -281,6 +281,33 @@ function ticketRefusedMessage(): string {
 
 // Character classes by the server's class number >> 2, with the body set the client draws.
 export const CLASSES = ['Dark Wizard', 'Dark Knight', 'Fairy Elf', 'Magic Gladiator', 'Dark Lord', 'Summoner', 'Rage Fighter'];
+
+const CLASS_TIER_NAMES_EN: readonly (readonly [string, string, string])[] = [
+  ['Dark Wizard', 'Soul Master', 'Grand Master'],
+  ['Dark Knight', 'Blade Knight', 'Blade Master'],
+  ['Fairy Elf', 'Muse Elf', 'High Elf'],
+  ['Magic Gladiator', 'Magic Gladiator', 'Duel Master'],
+  ['Dark Lord', 'Dark Lord', 'Lord Emperor'],
+  ['Summoner', 'Bloody Summoner', 'Dimension Master'],
+  ['Rage Fighter', 'Rage Fighter', 'Fist Master'],
+];
+
+/** Class evolution step from raw server class byte: 0 = 1st, 1 = 2nd, 2 = 3rd. */
+export function classStepFromNumber(classNumber: number | undefined): 0 | 1 | 2 {
+  const raw = typeof classNumber === 'number' && Number.isFinite(classNumber) && classNumber >= 0 ? classNumber : 0;
+  return (raw & 1) !== 0 ? 2 : (raw & 2) !== 0 ? 1 : 0;
+}
+
+/** Real class name (1st, 2nd, or 3rd class) in EN/VI via i18n/vi.json from the server's raw class byte (e.g. 10 -> Muse Elf). */
+export function classDisplayName(classNumber: number | undefined, fallbackBaseClass = 0, lang: string = currentLanguage()): string {
+  const raw = typeof classNumber === 'number' && Number.isFinite(classNumber) && classNumber >= 0
+    ? classNumber
+    : fallbackBaseClass << 2;
+  const base = Math.min(Math.max(raw >> 2, 0), CLASS_TIER_NAMES_EN.length - 1);
+  const tier = classStepFromNumber(raw);
+  const english = CLASS_TIER_NAMES_EN[base]![tier]!;
+  return lang === 'vi' ? (translate(english) ?? english) : english;
+}
 
 export function classOfAppearance(appearance: ArrayLike<number> | undefined): number {
   const baseClass = (appearance?.[0] ?? 0) >> 2;
