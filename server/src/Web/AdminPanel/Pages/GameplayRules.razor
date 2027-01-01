@@ -307,6 +307,12 @@ else
                     <label class="form-label" for="gr-respawn-seconds">@L("Seconds until the player appears again", "Số giây chờ hồi sinh")</label>
                     <input class="form-control form-control-sm" id="gr-respawn-seconds" type="number" min="1" max="@PlayerRulesConfiguration.MaximumRespawnSeconds" @bind="this._respawnSeconds" />
                 </div>
+                <div class="col-md-4">
+                    <div class="form-check mt-4">
+                        <input class="form-check-input" id="gr-qol-dismantle" type="checkbox" @bind="this._dismantleCommandEnabled" />
+                        <label class="form-check-label" for="gr-qol-dismantle">@L("Enable /dismantle item salvage", "Bật lệnh /dismantle tách vật phẩm")</label>
+                    </div>
+                </div>
             </div>
             <p class="form-text">@L("Without a change it is 3 seconds. Mini games (for example Blood Castle) and duels keep their own time. Skills and quests are switched on and off on the page \"Content Activation\".", "Nếu không đổi thì là 3 giây. Mini game (ví dụ Blood Castle) và đấu tay đôi giữ thời gian riêng. Kỹ năng và nhiệm vụ bật tắt ở trang \"Bật/tắt nội dung\".")</p>
             <button type="button" class="btn btn-sm btn-primary" id="gr-player-save" disabled="@this._isSaving" @onclick="this.SavePlayerRulesAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">@L("Save", "Lưu")</button>

@@ -22,6 +22,9 @@ public sealed class PlayerRulesConfiguration
     [Range(1, MaximumRespawnSeconds)]
     public int RespawnSeconds { get; set; } = DefaultRespawnSeconds;
 
+    /// <summary>Gets or sets a value indicating whether the <c>/dismantle</c> salvage command is enabled (OFF by default).</summary>
+    public bool DismantleCommandEnabled { get; set; }
+
     /// <summary>
     /// Gets or sets the numbers of the skills which nobody can use. A skill of the master tree which strengthens one of
     /// them is off as well.

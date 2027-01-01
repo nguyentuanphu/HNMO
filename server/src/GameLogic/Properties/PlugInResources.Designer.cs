@@ -7743,5 +7743,11 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized BotConfiguration_SmartAmbientChat_Description text.</summary>
         public static string BotConfiguration_SmartAmbientChat_Description => ResourceManager.GetString("BotConfiguration_SmartAmbientChat_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized DismantleChatCommandPlugIn_Name text.</summary>
+        public static string DismantleChatCommandPlugIn_Name => ResourceManager.GetString("DismantleChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized DismantleChatCommandPlugIn_Description text.</summary>
+        public static string DismantleChatCommandPlugIn_Description => ResourceManager.GetString("DismantleChatCommandPlugIn_Description", resourceCulture)!;
     }
 }

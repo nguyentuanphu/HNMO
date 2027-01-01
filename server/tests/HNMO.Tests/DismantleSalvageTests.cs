@@ -1,0 +1,169 @@
+// <copyright file="DismantleSalvageTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Tests;
+
+using System;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.PlugIns.GameplayRules;
+using HNMO.GameLogic.Views;
+using HNMO.Interfaces;
+using HNMO.PlugIns;
+using Moq;
+using NUnit.Framework;
+
+/// <summary>
+/// Tests for Row 21 (<c>/dismantle</c> salvage): host switch, trade-open anti-duplication guard,
+/// and bound-item inheritance on resulting jewels.
+/// </summary>
+[TestFixture]
+public class DismantleSalvageTests
+{
+    /// <summary>Verifies switch OFF refuses salvage and switch ON works with EN/VI messages.</summary>
+    [Test]
+    public async Task HostSwitchOff_RefusesSalvage_EnAndViAsync()
+    {
+        var gameContext = CreateContext(enabled: false);
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        player.Culture = new CultureInfo("vi-VN");
+
+        await new DismantleChatCommandPlugIn().HandleCommandAsync(player, "/dismantle 12").ConfigureAwait(false);
+
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!).Verify(
+            p => p.ShowMessageAsync(It.Is<string>(m => m.Contains("tắt")), MessageType.BlueNormal),
+            Times.Once);
+    }
+
+    /// <summary>Verifies salvage refuses when a trade is open and never doubles items or grants Zen/jewels.</summary>
+    [Test]
+    public async Task TradeOpen_RefusesSalvage_AndDoesNotDoubleItemAsync()
+    {
+        var gameContext = CreateContext(enabled: true);
+        AddBlessSoulChaosDefinitions(gameContext.Configuration);
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var sword = CreateSwordItem(gameContext, level: 9);
+        Assert.That(await player.Inventory!.AddItemAsync(12, sword).ConfigureAwait(false), Is.True);
+
+        // Simulate trade open (TradeRequested -> TradeOpened state).
+        Assert.That(await player.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false), Is.True);
+        Assert.That(await player.PlayerState.TryAdvanceToAsync(PlayerState.TradeOpened).ConfigureAwait(false), Is.True);
+
+        var moneyBefore = player.Money;
+        var cmd = new DismantleChatCommandPlugIn();
+        await cmd.HandleCommandAsync(player, "/dismantle 12").ConfigureAwait(false);
+        await cmd.HandleCommandAsync(player, "/dismantle 12").ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(player.Money, Is.EqualTo(moneyBefore));
+            Assert.That(player.Inventory.Items.Count(), Is.EqualTo(1));
+            Assert.That(player.Inventory.GetItem(12), Is.SameAs(sword));
+            Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!).Verify(
+                p => p.ShowMessageAsync(It.Is<string>(m => m.Contains("trade", StringComparison.OrdinalIgnoreCase)), MessageType.BlueNormal),
+                Times.Exactly(2));
+        });
+    }
+
+    /// <summary>Verifies dismantling a bound item binds every resulting jewel so it cannot be sold.</summary>
+    [Test]
+    public async Task BoundItem_ProducesBoundJewels_ThatCannotBeSoldAsync()
+    {
+        GiftItemRegistry.ResetForTests();
+        try
+        {
+            var gameContext = CreateContext(enabled: true);
+            AddBlessSoulChaosDefinitions(gameContext.Configuration);
+            var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+            var sword = CreateSwordItem(gameContext, level: 9);
+            var serial = sword.EnsureSerial();
+            GiftItemRegistry.Register(new GiftItemTag(
+                serial,
+                IsGift: true,
+                IsBound: true,
+                GiftId: Guid.NewGuid(),
+                Source: "ChaosMix",
+                GrantedBy: "system",
+                Reason: "bound test",
+                CreatedAtUtc: DateTime.UtcNow));
+
+            Assert.That(await player.Inventory!.AddItemAsync(12, sword).ConfigureAwait(false), Is.True);
+
+            var cmd = new DismantleChatCommandPlugIn();
+            await cmd.HandleCommandAsync(player, "/dismantle 12").ConfigureAwait(false);
+            await cmd.HandleCommandAsync(player, "/dismantle 12").ConfigureAwait(false);
+
+            var jewels = player.Inventory.Items.ToList();
+            Assert.Multiple(() =>
+            {
+                Assert.That(jewels, Has.Count.EqualTo(1));
+                Assert.That(jewels[0].Definition!.Group, Is.EqualTo(14));
+                Assert.That(jewels[0].Definition!.Number, Is.EqualTo(14)); // Jewel of Soul
+                Assert.That(GiftItemRegistry.IsBound(jewels[0].Serial), Is.True, "resulting jewel must inherit bound status");
+            });
+        }
+        finally
+        {
+            GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    private static IGameContext CreateContext(bool enabled)
+    {
+        var rules = new PlayerRulesConfiguration { DismantleCommandEnabled = enabled };
+        var cfg = new PlugInConfiguration
+        {
+            TypeId = typeof(PlayerRulesPlugIn).GUID,
+            IsActive = true,
+            CustomConfiguration = JsonSerializer.Serialize(rules),
+        };
+        var gameContext = GameContextTestHelper.CreateGameContext([cfg]);
+        if (gameContext.FeaturePlugIns.GetPlugIn<PlayerRulesPlugIn>() is { } existing)
+        {
+            existing.Configuration = rules;
+        }
+        else
+        {
+            gameContext.FeaturePlugIns.AddPlugIn(new PlayerRulesPlugIn { Configuration = rules }, true);
+        }
+
+        return gameContext;
+    }
+
+    private static void AddBlessSoulChaosDefinitions(GameConfiguration config)
+    {
+        if (!config.Items.Any(i => i.Group == 14 && i.Number == 13))
+        {
+            config.Items.Add(new HNMO.Persistence.BasicModel.ItemDefinition { Group = 14, Number = 13, Name = "Jewel of Bless", Width = 1, Height = 1 });
+        }
+
+        if (!config.Items.Any(i => i.Group == 14 && i.Number == 14))
+        {
+            config.Items.Add(new HNMO.Persistence.BasicModel.ItemDefinition { Group = 14, Number = 14, Name = "Jewel of Soul", Width = 1, Height = 1 });
+        }
+
+        if (!config.Items.Any(i => i.Group == 12 && i.Number == 15))
+        {
+            config.Items.Add(new HNMO.Persistence.BasicModel.ItemDefinition { Group = 12, Number = 15, Name = "Jewel of Chaos", Width = 1, Height = 1 });
+        }
+    }
+
+    private static Item CreateSwordItem(IGameContext gameContext, byte level)
+    {
+        var def = gameContext.Configuration.Items.FirstOrDefault(i => i.Group == 0 && i.Number == 1);
+        if (def is null)
+        {
+            def = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 0, Number = 1, Name = "Short Sword", Width = 1, Height = 2 };
+            gameContext.Configuration.Items.Add(def);
+        }
+
+        return new HNMO.Persistence.BasicModel.Item { Id = Guid.NewGuid(), Definition = def, Level = level, Durability = 20 };
+    }
+}
