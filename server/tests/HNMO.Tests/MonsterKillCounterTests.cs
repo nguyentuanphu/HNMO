@@ -278,6 +278,55 @@ public class MonsterKillCounterTests
         }
     }
 
+    /// <summary>Verifies a failing counter store never breaks character save, uses LoadScopeRows, and writes the full count on retry.</summary>
+    [Test]
+    public async ValueTask StoreThrowsOnSave_CharacterSaveStillSucceeds_AndNextSaveWritesFullCountAsync()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-kills-err-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        var stateFile = Path.Combine(tempDir, "kills.json");
+        var backend = new ThrowingOnUpsertBackend();
+        HnmoPlayerStateRowStoreRegistry.RegisterBackend(stateFile, backend);
+        try
+        {
+            var (gameContext, persistence, map) = await CreateGameContextAsync(stateFile, "Season 6.3", hostEnabled: true).ConfigureAwait(false);
+            await using var _ = gameContext;
+
+            var player = await CreateEnteredPlayerAsync(gameContext, persistence, map, "hero", "HeroChar").ConfigureAwait(false);
+            var plugIn = MonsterKillCounterPlugIn.Get(gameContext)!;
+            var mobDef = gameContext.Configuration.Monsters.First(x => x.Number == 1);
+
+            for (var i = 0; i < 3; i++)
+            {
+                await plugIn.AttackableGotKilledAsync(CreateMonster(gameContext, mobDef, map), player).ConfigureAwait(false);
+            }
+
+            backend.ThrowOnUpsert = true;
+            Assert.That(await player.SaveProgressAsync().ConfigureAwait(false), Is.True, "character save must succeed even when counter store throws");
+            Assert.That(backend.CountRows("monster.kills"), Is.EqualTo(0));
+
+            for (var i = 0; i < 2; i++)
+            {
+                await plugIn.AttackableGotKilledAsync(CreateMonster(gameContext, mobDef, map), player).ConfigureAwait(false);
+            }
+
+            backend.ThrowOnUpsert = false;
+            Assert.That(await player.SaveProgressAsync().ConfigureAwait(false), Is.True);
+            Assert.Multiple(() =>
+            {
+                Assert.That(backend.CountRows("monster.kills"), Is.EqualTo(1));
+                Assert.That(backend.LoadScopeRowsCalls, Is.GreaterThanOrEqualTo(1));
+                Assert.That(backend.LoadAllCalls, Is.EqualTo(0));
+                Assert.That(backend.LoadAll("monster.kills").Single().PayloadJson, Does.Contain("\"Total\":5"));
+            });
+        }
+        finally
+        {
+            HnmoPlayerStateRowStoreRegistry.ResetForTests();
+            CleanupDir(tempDir);
+        }
+    }
+
     private static async ValueTask<(GameContext GameContext, InMemoryPersistenceContextProvider Persistence, GameMap Map)> CreateGameContextAsync(
         string stateFile,
         string seasonName,
@@ -430,5 +479,56 @@ public class MonsterKillCounterTests
         {
             // Ignore cleanup failure.
         }
+    }
+
+    private sealed class ThrowingOnUpsertBackend : IHnmoVersionedRowBackend
+    {
+        private readonly InMemoryHnmoPlayerStateRowBackend _inner = new();
+
+        public bool ThrowOnUpsert { get; set; }
+
+        public int LoadAllCalls { get; private set; }
+
+        public int LoadScopeRowsCalls { get; private set; }
+
+        public void EnsureSchema() => this._inner.EnsureSchema();
+
+        public IReadOnlyList<HnmoFeatureRow> LoadAll(string feature)
+        {
+            this.LoadAllCalls++;
+            return this._inner.LoadAll(feature);
+        }
+
+        public void UpsertBatch(IReadOnlyList<HnmoFeatureRow> upserts, IReadOnlyList<(string Feature, string ScopeId)> deletes)
+        {
+            if (this.ThrowOnUpsert)
+            {
+                throw new InvalidOperationException("simulated counter DB failure");
+            }
+
+            this._inner.UpsertBatch(upserts, deletes);
+        }
+
+        public int ArchiveExpired(DateTime cutoffUtc, string? feature = null) => this._inner.ArchiveExpired(cutoffUtc, feature);
+
+        public int CountRows(string? feature = null) => this._inner.CountRows(feature);
+
+        public int CountArchivedRows(string? feature = null) => this._inner.CountArchivedRows(feature);
+
+        public IReadOnlyList<HnmoVersionedRow> LoadAllVersioned(string feature) => this._inner.LoadAllVersioned(feature);
+
+        public HnmoVersionedRow? FindVersioned(string feature, string scopeId) => this._inner.FindVersioned(feature, scopeId);
+
+        public IReadOnlyList<HnmoFeatureRow> LoadScopeRows(string feature, string scopePrefix)
+        {
+            this.LoadScopeRowsCalls++;
+            return this._inner.LoadScopeRows(feature, scopePrefix);
+        }
+
+        public bool TryCommit(
+            HnmoVersionedWrite? write,
+            IReadOnlyList<HnmoFeatureRow> appends,
+            IReadOnlyList<(string Feature, string ScopeId)> deletes)
+            => this._inner.TryCommit(write, appends, deletes);
     }
 }

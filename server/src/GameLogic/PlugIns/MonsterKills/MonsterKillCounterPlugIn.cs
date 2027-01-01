@@ -171,7 +171,10 @@ public sealed class MonsterKillCounterPlugIn :
         }
         else if (currentState.IsDisconnectedOrFinished())
         {
-            store.FlushIfDirty(character.Id);
+            if (store.FlushIfDirty(character.Id))
+            {
+                store.RemoveEntry(character.Id);
+            }
         }
 
         return ValueTask.CompletedTask;
@@ -200,33 +203,80 @@ public sealed class MonsterKillCounterPlugIn :
             return this._entries.GetOrAdd(characterId, id => this.LoadEntry(id));
         }
 
-        public void FlushIfDirty(Guid characterId)
+        public bool FlushIfDirty(Guid characterId)
         {
             if (!this._entries.TryGetValue(characterId, out var entry))
             {
-                return;
+                return true;
             }
 
-            string? json = null;
+            string json;
+            long flushedTotal;
             lock (entry.Gate)
             {
                 if (!entry.Dirty)
                 {
-                    return;
+                    return true;
                 }
 
+                flushedTotal = entry.Total;
                 json = JsonSerializer.Serialize(new KillPayload(entry.Total, entry.ByMonster), JsonOptions);
-                entry.Dirty = false;
             }
 
             var scopeId = BuildScopeId(seasonName, characterId);
-            backend.UpsertBatch([new HnmoFeatureRow(FeatureKey, scopeId, json, DateTime.UtcNow, null)], []);
+            try
+            {
+                backend.UpsertBatch([new HnmoFeatureRow(FeatureKey, scopeId, json, DateTime.UtcNow, null)], []);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning(
+                    $"MonsterKillCounter: failed to save kills for {characterId} ({ex.GetType().Name}: {ex.Message}).");
+                return false;
+            }
+
+            lock (entry.Gate)
+            {
+                if (entry.Total == flushedTotal)
+                {
+                    entry.Dirty = false;
+                }
+            }
+
+            return true;
+        }
+
+        public void RemoveEntry(Guid characterId)
+        {
+            if (this._entries.TryGetValue(characterId, out var entry))
+            {
+                lock (entry.Gate)
+                {
+                    if (!entry.Dirty)
+                    {
+                        this._entries.TryRemove(new KeyValuePair<Guid, CharacterKillEntry>(characterId, entry));
+                    }
+                }
+            }
         }
 
         private CharacterKillEntry LoadEntry(Guid characterId)
         {
             var scopeId = BuildScopeId(seasonName, characterId);
-            var rows = backend.LoadAll(FeatureKey);
+            IReadOnlyList<HnmoFeatureRow> rows;
+            try
+            {
+                rows = backend is IHnmoVersionedRowBackend versioned
+                    ? versioned.LoadScopeRows(FeatureKey, scopeId)
+                    : backend.LoadAll(FeatureKey);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning(
+                    $"MonsterKillCounter: failed to load kills for {characterId} ({ex.GetType().Name}: {ex.Message}).");
+                return new CharacterKillEntry();
+            }
+
             foreach (var row in rows)
             {
                 if (!string.Equals(row.ScopeId, scopeId, StringComparison.OrdinalIgnoreCase))
