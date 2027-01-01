@@ -1378,20 +1378,27 @@ TEST_CASE("HnmoState sellJunk skips server-refused slot and moves to next item w
 
 TEST_CASE("CMuHelper town trip enforces 5-minute cooldown between trips [helper_actions]")
 {
-    ScopedHelperFixture fixture;
-    auto& pol = MUHelper::HnmoState().Policy();
-    pol.enabled = true;
+    HnmoPartAStateGuard guard;
+    auto pol = MUHelper::HnmoState().Policy();
     pol.extrasTown.allowed = true;
+    MUHelper::HnmoState().SetPolicyForTesting(pol);
+
+    HelperActionFixture fixture;
 
     int currentMap = 2;
     int hpPotions = 0;
     bool shopOpen = false;
     int warpToTownCalls = 0;
 
-    MUHelper::g_MuHelper.SetTestHooks({
-        .getCurrentMapId = [&currentMap] { return currentMap; },
+    MUHelper::g_MuHelper.SetTestHooksForTesting({
+        .findHealingPotionSlot = [] { return 1; },
         .isBagFull = [] { return false; },
-        .countHealingPotions = [&hpPotions] { return hpPotions; },
+        .currentMap = [&currentMap] { return currentMap; },
+        .walkToWithResult = [](int x, int y) {
+            Hero->PositionX = x;
+            Hero->PositionY = y;
+            return 0;
+        },
         .warpToMap = [&currentMap, &warpToTownCalls](int mapId) {
             if (mapId == 0)
             {
@@ -1400,11 +1407,7 @@ TEST_CASE("CMuHelper town trip enforces 5-minute cooldown between trips [helper_
             currentMap = mapId;
             return true;
         },
-        .walkToCell = [](int x, int y) {
-            Hero->PositionX = x;
-            Hero->PositionY = y;
-            return 1;
-        },
+        .countHealingPotions = [&hpPotions] { return hpPotions; },
         .isShopOpen = [&shopOpen] { return shopOpen; },
         .talkToSeller = [&shopOpen] { shopOpen = true; return true; },
         .findShopHealingPotionSlot = [] { return 3; },
@@ -1447,19 +1450,26 @@ TEST_CASE("CMuHelper town trip enforces 5-minute cooldown between trips [helper_
 
 TEST_CASE("CMuHelper unhelpful town trip pauses further trips until Auto Play restarts [helper_actions]")
 {
-    ScopedHelperFixture fixture;
-    auto& pol = MUHelper::HnmoState().Policy();
-    pol.enabled = true;
+    HnmoPartAStateGuard guard;
+    auto pol = MUHelper::HnmoState().Policy();
     pol.extrasTown.allowed = true;
+    MUHelper::HnmoState().SetPolicyForTesting(pol);
+
+    HelperActionFixture fixture;
 
     int currentMap = 2;
     bool shopOpen = false;
     int tripCount = 0;
 
-    MUHelper::g_MuHelper.SetTestHooks({
-        .getCurrentMapId = [&currentMap] { return currentMap; },
+    MUHelper::g_MuHelper.SetTestHooksForTesting({
+        .findHealingPotionSlot = [] { return 1; },
         .isBagFull = [] { return true; },
-        .countHealingPotions = [] { return 0; },
+        .currentMap = [&currentMap] { return currentMap; },
+        .walkToWithResult = [](int x, int y) {
+            Hero->PositionX = x;
+            Hero->PositionY = y;
+            return 0;
+        },
         .warpToMap = [&currentMap, &tripCount](int mapId) {
             if (mapId == 0)
             {
@@ -1468,11 +1478,7 @@ TEST_CASE("CMuHelper unhelpful town trip pauses further trips until Auto Play re
             currentMap = mapId;
             return true;
         },
-        .walkToCell = [](int x, int y) {
-            Hero->PositionX = x;
-            Hero->PositionY = y;
-            return 1;
-        },
+        .countHealingPotions = [] { return 0; },
         .isShopOpen = [&shopOpen] { return shopOpen; },
         .talkToSeller = [&shopOpen] { shopOpen = true; return true; },
         .findJunkSlot = [] { return -1; },
@@ -1513,27 +1519,30 @@ TEST_CASE("CMuHelper unhelpful town trip pauses further trips until Auto Play re
 
 TEST_CASE("CMuHelper manual Stop then Start after unhelpful trip clears pause even when RestartAfterTrip ran [helper_actions]")
 {
-    ScopedHelperFixture fixture;
-    auto& pol = MUHelper::HnmoState().Policy();
-    pol.enabled = true;
+    HnmoPartAStateGuard guard;
+    auto pol = MUHelper::HnmoState().Policy();
     pol.extrasTown.allowed = true;
+    MUHelper::HnmoState().SetPolicyForTesting(pol);
+
+    HelperActionFixture fixture;
 
     int currentMap = 2;
     bool shopOpen = false;
 
-    MUHelper::g_MuHelper.SetTestHooks({
-        .getCurrentMapId = [&currentMap] { return currentMap; },
+    MUHelper::g_MuHelper.SetTestHooksForTesting({
+        .findHealingPotionSlot = [] { return 1; },
         .isBagFull = [] { return true; },
-        .countHealingPotions = [] { return 10; },
+        .currentMap = [&currentMap] { return currentMap; },
+        .walkToWithResult = [](int x, int y) {
+            Hero->PositionX = x;
+            Hero->PositionY = y;
+            return 0;
+        },
         .warpToMap = [&currentMap](int mapId) {
             currentMap = mapId;
             return true;
         },
-        .walkToCell = [](int x, int y) {
-            Hero->PositionX = x;
-            Hero->PositionY = y;
-            return 1;
-        },
+        .countHealingPotions = [] { return 10; },
         .isShopOpen = [&shopOpen] { return shopOpen; },
         .talkToSeller = [&shopOpen] { shopOpen = true; return true; },
         .findJunkSlot = [] { return -1; },
@@ -1566,19 +1575,26 @@ TEST_CASE("CMuHelper manual Stop then Start after unhelpful trip clears pause ev
 
 TEST_CASE("CMuHelper stops immediately with message when warp back is refused [helper_actions]")
 {
-    ScopedHelperFixture fixture;
-    auto& pol = MUHelper::HnmoState().Policy();
-    pol.enabled = true;
+    HnmoPartAStateGuard guard;
+    auto pol = MUHelper::HnmoState().Policy();
     pol.extrasTown.allowed = true;
+    MUHelper::HnmoState().SetPolicyForTesting(pol);
+
+    HelperActionFixture fixture;
 
     int currentMap = 2;
     bool shopOpen = false;
     int warpBackAttempts = 0;
 
-    MUHelper::g_MuHelper.SetTestHooks({
-        .getCurrentMapId = [&currentMap] { return currentMap; },
+    MUHelper::g_MuHelper.SetTestHooksForTesting({
+        .findHealingPotionSlot = [] { return 1; },
         .isBagFull = [] { return true; },
-        .countHealingPotions = [] { return 10; },
+        .currentMap = [&currentMap] { return currentMap; },
+        .walkToWithResult = [](int x, int y) {
+            Hero->PositionX = x;
+            Hero->PositionY = y;
+            return 0;
+        },
         .warpToMap = [&currentMap, &warpBackAttempts](int mapId) {
             if (mapId == 0)
             {
@@ -1588,11 +1604,7 @@ TEST_CASE("CMuHelper stops immediately with message when warp back is refused [h
             warpBackAttempts++;
             return false; // Return warp refused
         },
-        .walkToCell = [](int x, int y) {
-            Hero->PositionX = x;
-            Hero->PositionY = y;
-            return 1;
-        },
+        .countHealingPotions = [] { return 10; },
         .isShopOpen = [&shopOpen] { return shopOpen; },
         .talkToSeller = [&shopOpen] { shopOpen = true; return true; },
         .findJunkSlot = [] { return -1; },
