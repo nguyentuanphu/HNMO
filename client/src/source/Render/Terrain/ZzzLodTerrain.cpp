@@ -308,8 +308,8 @@ int OpenTerrainAttribute(wchar_t* FileName)
     const std::string serverKey = GameConfig::GetInstance().GetEffectiveWebHostUtf8() + ":" +
                                   std::to_string(GameConfig::GetInstance().GetEffectiveWebPort());
     World::MapInfra::GlobalMapOverrideClient().FetchAndApplyForMap(iMap, mapSeason, std::nullopt, serverKey);
-    World::MapInfra::GlobalMapOverrideClient().SnapshotVanillaAndApplyTerrain(
-        iMap, std::span<std::uint16_t>(TerrainWall, TERRAIN_SIZE * TERRAIN_SIZE));
+    // Objects only until server-side tile enforcement (feat/110-map-studio-server-tiles) is joined,
+    // matching the web client so players never see a fake safezone or wall.
 
     return iMap;
 }
