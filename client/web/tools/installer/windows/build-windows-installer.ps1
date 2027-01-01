@@ -30,10 +30,20 @@ if (-not (Test-Path -LiteralPath $SourceDir -PathType Container)) {
 }
 
 $resolvedSource = (Resolve-Path -LiteralPath $SourceDir).Path
-$launcherExe = Join-Path $resolvedSource 'HNMO Server.exe'
+$requiredLauncherFiles = @(
+    'HNMO Server.exe',
+    'HNMO Server.dll',
+    'HNMO Server.runtimeconfig.json',
+    'HNMO Server.deps.json'
+)
+$missingFiles = @($requiredLauncherFiles | Where-Object { -not (Test-Path -LiteralPath (Join-Path $resolvedSource $_) -PathType Leaf) })
 $appDir = Join-Path $resolvedSource 'app'
-if (-not (Test-Path -LiteralPath $launcherExe -PathType Leaf) -or -not (Test-Path -LiteralPath $appDir -PathType Container)) {
-    throw "SourceDir must contain 'HNMO Server.exe' and 'app\\': $resolvedSource"
+if ($missingFiles.Count -gt 0 -or -not (Test-Path -LiteralPath $appDir -PathType Container)) {
+    $missingParts = @($missingFiles)
+    if (-not (Test-Path -LiteralPath $appDir -PathType Container)) {
+        $missingParts += 'app\'
+    }
+    throw "SourceDir must contain 'HNMO Server.exe', its sidecar files, and 'app\\'. Missing: $($missingParts -join ', ') in $resolvedSource"
 }
 
 New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
