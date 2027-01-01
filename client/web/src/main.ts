@@ -2008,25 +2008,40 @@ function askNewCharacter(): Promise<{ name: string; classIndex: number } | null>
     resolve(value);
   };
   return new Promise((resolve) => {
-    const cancel = () => {
+    let submitted = false;
+    const cleanup = () => {
       window.removeEventListener('keydown', onKey);
+      nameInput.removeEventListener('keydown', onNameKey);
+    };
+    const cancel = () => {
+      if (submitted) return;
+      submitted = true;
+      cleanup();
       done(null, resolve);
+    };
+    const submit = () => {
+      if (submitted) return;
+      const name = nameInput.value.trim();
+      const invalid = validateCharacterName(name, currentLanguage());
+      if (invalid) { showError(new Error(invalid)); return; }
+      if (!creatable[Number(classSelect.value)]) return;
+      submitted = true;
+      ui.loginError.hidden = true;
+      cleanup();
+      done({ name, classIndex: Number(classSelect.value) }, resolve);
     };
     const onKey = (event: KeyboardEvent) => {
       if (isImeComposing(event)) return;
       if (event.key === 'Escape') { event.preventDefault(); cancel(); }
     };
+    const onNameKey = (event: KeyboardEvent) => {
+      if (isImeComposing(event)) return;
+      if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); submit(); }
+    };
     window.addEventListener('keydown', onKey);
+    nameInput.addEventListener('keydown', onNameKey);
     form.querySelector('#cancelIt')!.addEventListener('click', cancel, { once: true });
-    form.querySelector('#createIt')!.addEventListener('click', () => {
-      const name = nameInput.value.trim();
-      const invalid = validateCharacterName(name, currentLanguage());
-      if (invalid) { showError(new Error(invalid)); return; }
-      if (!creatable[Number(classSelect.value)]) return;
-      ui.loginError.hidden = true;
-      window.removeEventListener('keydown', onKey);
-      done({ name, classIndex: Number(classSelect.value) }, resolve);
-    });
+    form.querySelector('#createIt')!.addEventListener('click', submit);
   });
 }
 
