@@ -575,7 +575,11 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
             var share = Math.Max(1, totalZen / recipients.Count);
             foreach (var recipient in recipients)
             {
-                recipient.TryAddMoney(share);
+                if (!recipient.TryAddMoney(share))
+                {
+                    continue;
+                }
+
                 var isVi = recipient.Culture?.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) == true;
                 var notice = isVi
                     ? $"Thưởng tiêu diệt Boss xâm lăng: +{share:N0} Zen!"

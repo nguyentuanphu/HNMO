@@ -387,14 +387,42 @@ public sealed class CustomInvasionAndWeatherTests
         });
 
         var t0 = new DateTimeOffset(2027, 1, 1, 12, 0, 0, TimeSpan.Zero);
-        var sharedPlugIn = new CustomInvasionAndWeatherPlugIn(store, null, () => t0, () => "s6", TimeSpan.FromMinutes(10));
-
-        Assert.That(await sharedPlugIn.RunTickAsync(ctx1, "s6", t0).ConfigureAwait(false), Is.EqualTo(1));
-        Assert.That(await sharedPlugIn.RunTickAsync(ctx2, "s6", t0).ConfigureAwait(false), Is.EqualTo(1));
-        Assert.Multiple(() =>
+        var saveDir = Path.Combine(AppContext.BaseDirectory, "save");
+        var ctx1File = Path.Combine(saveDir, $"custom-invasion-state-s6-ctx-{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(ctx1)}.json");
+        var ctx2File = Path.Combine(saveDir, $"custom-invasion-state-s6-ctx-{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(ctx2)}.json");
+        try
         {
-            Assert.That(sharedPlugIn.GetLivingBossCount(ctx1), Is.EqualTo(1));
-            Assert.That(sharedPlugIn.GetLivingBossCount(ctx2), Is.EqualTo(1));
-        });
+            if (File.Exists(ctx1File))
+            {
+                File.Delete(ctx1File);
+            }
+
+            if (File.Exists(ctx2File))
+            {
+                File.Delete(ctx2File);
+            }
+
+            var sharedPlugIn = new CustomInvasionAndWeatherPlugIn(store, null, () => t0, () => "s6", TimeSpan.FromMinutes(10));
+
+            Assert.That(await sharedPlugIn.RunTickAsync(ctx1, "s6", t0).ConfigureAwait(false), Is.EqualTo(1));
+            Assert.That(await sharedPlugIn.RunTickAsync(ctx2, "s6", t0).ConfigureAwait(false), Is.EqualTo(1));
+            Assert.Multiple(() =>
+            {
+                Assert.That(sharedPlugIn.GetLivingBossCount(ctx1), Is.EqualTo(1));
+                Assert.That(sharedPlugIn.GetLivingBossCount(ctx2), Is.EqualTo(1));
+            });
+        }
+        finally
+        {
+            if (File.Exists(ctx1File))
+            {
+                File.Delete(ctx1File);
+            }
+
+            if (File.Exists(ctx2File))
+            {
+                File.Delete(ctx2File);
+            }
+        }
     }
 }
