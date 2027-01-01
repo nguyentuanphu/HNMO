@@ -206,7 +206,7 @@ export const S9_FALLBACK_WINDOW_CSS = `
 #panel :is(.title, .panel-title, .dialog-title, #title) {
   color: #ffe0a0 !important;
 }
-#panel :is(button, .btn, .dialog-btn, .box-btn, .entry-btn, .menu-btn):not(.close-btn):not(#btn_close):not(#btn_exit):not(.tab-btn):not(.page-btn):not(.arrow-btn):not(.icon-btn):not(.nq-more-up):not(.nq-more-down) {
+#panel :is(button, .btn, .dialog-btn, .box-btn, .entry-btn, .menu-btn, .hnmo-btn, .kanturu-btn, .temple-btn, .igs-btn):not(.close-btn):not(#btn_close):not(#btn_exit):not(.hnmo-close):not(#frame_corner_close):not(#igs_close):not(.tab-btn):not(.hnmo-tab):not(.page-btn):not(.igs-page-btn):not(.igs-storage-page-btn):not(.arrow-btn):not(.icon-btn):not(.igs-icon-btn):not(.modern-icon-btn-px):not(.nq-more-up):not(.nq-more-down) {
   box-sizing: border-box !important;
   color: #f0e2c0 !important;
   border: 0 solid transparent !important;
@@ -215,21 +215,21 @@ export const S9_FALLBACK_WINDOW_CSS = `
   background: none !important;
   border-image: url("__S9_ART__/btn_s01.png") 0 23% fill / 0 8px stretch !important;
 }
-#panel :is(button, .btn, .dialog-btn, .box-btn, .entry-btn, .menu-btn):not(.close-btn):not(#btn_close):not(#btn_exit):not(.tab-btn):not(.page-btn):not(.arrow-btn):not(.icon-btn):not(.nq-more-up):not(.nq-more-down):hover:not(:disabled) {
+#panel :is(button, .btn, .dialog-btn, .box-btn, .entry-btn, .menu-btn, .hnmo-btn, .kanturu-btn, .temple-btn, .igs-btn):not(.close-btn):not(#btn_close):not(#btn_exit):not(.hnmo-close):not(#frame_corner_close):not(#igs_close):not(.tab-btn):not(.hnmo-tab):not(.page-btn):not(.igs-page-btn):not(.igs-storage-page-btn):not(.arrow-btn):not(.icon-btn):not(.igs-icon-btn):not(.modern-icon-btn-px):not(.nq-more-up):not(.nq-more-down):hover:not(:disabled) {
   color: #ffffff !important;
   border-image: url("__S9_ART__/btn_s02.png") 0 23% fill / 0 8px stretch !important;
 }
-#panel :is(button, .btn, .dialog-btn, .box-btn, .entry-btn, .menu-btn):not(.close-btn):not(#btn_close):not(#btn_exit):not(.tab-btn):not(.page-btn):not(.arrow-btn):not(.icon-btn):not(.nq-more-up):not(.nq-more-down):active:not(:disabled) {
+#panel :is(button, .btn, .dialog-btn, .box-btn, .entry-btn, .menu-btn, .hnmo-btn, .kanturu-btn, .temple-btn, .igs-btn):not(.close-btn):not(#btn_close):not(#btn_exit):not(.hnmo-close):not(#frame_corner_close):not(#igs_close):not(.tab-btn):not(.hnmo-tab):not(.page-btn):not(.igs-page-btn):not(.igs-storage-page-btn):not(.arrow-btn):not(.icon-btn):not(.igs-icon-btn):not(.modern-icon-btn-px):not(.nq-more-up):not(.nq-more-down):active:not(:disabled) {
   border-image: url("__S9_ART__/btn_s03.png") 0 23% fill / 0 8px stretch !important;
 }
-#panel :is(.close-btn, #btn_close, #btn_exit) {
+#panel :is(.close-btn, #btn_close, #btn_exit, .hnmo-close, #frame_corner_close, #igs_close) {
   border-image: none !important;
   background: url("__S9_ART__/btn_close01.png") center / 19px 19px no-repeat !important;
 }
-#panel :is(.close-btn, #btn_close, #btn_exit):hover {
+#panel :is(.close-btn, #btn_close, #btn_exit, .hnmo-close, #frame_corner_close, #igs_close):hover {
   background-image: url("__S9_ART__/btn_close02.png") !important;
 }
-#panel :is(.close-btn, #btn_close, #btn_exit):active {
+#panel :is(.close-btn, #btn_close, #btn_exit, .hnmo-close, #frame_corner_close, #igs_close):active {
   background-image: url("__S9_ART__/btn_close03.png") !important;
 }
 `;

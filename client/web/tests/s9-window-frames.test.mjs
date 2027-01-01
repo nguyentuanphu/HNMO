@@ -84,6 +84,17 @@ test('openDocument injects S9 art style directly into shadow root (not document.
     assert.equal(appended.length, 1);
     assert.match(appended[0].textContent, /\/data\/Interface\/RmlUi\/themes\/s9\/art\/box\.png/);
     assert.match(appended[0].textContent, /\/data\/Interface\/RmlUi\/themes\/s9\/art\/btn_s01\.png/);
+    assert.match(appended[0].textContent, /\.hnmo-btn/);
+    assert.match(appended[0].textContent, /\.kanturu-btn/);
+    assert.match(appended[0].textContent, /\.temple-btn/);
+    assert.match(appended[0].textContent, /\.igs-btn/);
+    assert.match(appended[0].textContent, /\.hnmo-close/);
+    assert.match(appended[0].textContent, /#frame_corner_close/);
+    assert.match(appended[0].textContent, /#igs_close/);
+    assert.match(appended[0].textContent, /:not\(\.hnmo-tab\)/);
+    assert.match(appended[0].textContent, /:not\(\.igs-page-btn\)/);
+    assert.match(appended[0].textContent, /:not\(\.igs-icon-btn\)/);
+    assert.match(appended[0].textContent, /:not\(\.modern-icon-btn-px\)/);
     assert.doesNotMatch(appended[0].textContent, /__S9_ART__/);
   } finally {
     setSeason('s6');
