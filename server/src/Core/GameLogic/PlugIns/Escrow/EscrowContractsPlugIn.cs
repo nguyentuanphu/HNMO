@@ -354,5 +354,8 @@ public class EscrowContractsPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
         public DateTime? DisputedUtc { get; set; }
         public DateTime? ResolvedUtc { get; set; }
         public string? ResolutionNote { get; set; }
+        public Guid? ItemSerial { get; set; }
+        public string? ItemName { get; set; }
+        public byte? ItemLevel { get; set; }
     }
 }

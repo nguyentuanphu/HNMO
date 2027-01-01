@@ -50,9 +50,11 @@ public class GameContext : IGameContext, IAsyncDisposable
     private readonly PeriodicWork _eachSecond;
     private readonly PeriodicWork _marketRecovery;
     private readonly PeriodicWork _guildWarRetry;
+    private readonly PeriodicWork _duplicateItemScan;
     private readonly TaskCompletionSource _end = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly AsyncLocal<MapInMaking?> _mapInMaking = new();
     private int _waitingForLoginCount;
+    private int _duplicateScanStarted;
     private IMapInitializer? _mapInitializer;
     private IMiniGameManager? _miniGames;
     private ExperienceAward? _leveling;
@@ -104,6 +106,7 @@ public class GameContext : IGameContext, IAsyncDisposable
         this._eachSecond = new(this.Clock, this._logger, () => TaskInterval, this.PartyManager.UpdateAsync);
         this._marketRecovery = new(this.Clock, this._logger, () => PlugIns.ItemMarket.MarketPlugIn.PendingPurchaseRecheckInterval, this.RunMarketMaintenanceAsync);
         this._guildWarRetry = new(this.Clock, this._logger, this.GetGuildWarVictoryRetryInterval, this.FlushPendingGuildWarVictoriesAsync);
+        this._duplicateItemScan = new(this.Clock, this._logger, this.GetNextDuplicateScanDelay, this.RunDuplicateItemScanAsync);
         this.WarnAboutMissingKinds();
     }
 
@@ -493,6 +496,7 @@ public class GameContext : IGameContext, IAsyncDisposable
             this._eachSecond.Stop();
             this._marketRecovery.Stop();
             this._guildWarRetry.Stop();
+            this._duplicateItemScan.Stop();
         }
     }
 
@@ -508,6 +512,7 @@ public class GameContext : IGameContext, IAsyncDisposable
                 this._eachSecond.Start();
                 this._marketRecovery.Start();
                 this._guildWarRetry.Start();
+                this._duplicateItemScan.Start();
             }
         }
     }
@@ -532,6 +537,7 @@ public class GameContext : IGameContext, IAsyncDisposable
                 this._eachSecond.Stop();
                 this._marketRecovery.Stop();
                 this._guildWarRetry.Stop();
+                this._duplicateItemScan.Stop();
             }
         }
 
@@ -549,7 +555,7 @@ public class GameContext : IGameContext, IAsyncDisposable
                 await this.WaitForAsync(miniGames.DisposeAsync().AsTask()).ConfigureAwait(false);
             }
 
-            await this.WaitForAsync(Task.WhenAll(this._tasks.End, this._recovery.End, this._eachSecond.End, this._marketRecovery.End, this._guildWarRetry.End)).ConfigureAwait(false);
+            await this.WaitForAsync(Task.WhenAll(this._tasks.End, this._recovery.End, this._eachSecond.End, this._marketRecovery.End, this._guildWarRetry.End, this._duplicateItemScan.End)).ConfigureAwait(false);
             List<Task> maps;
             lock (this._lock)
             {
@@ -601,6 +607,33 @@ public class GameContext : IGameContext, IAsyncDisposable
     /// <summary>Retries any pending guild war or battle soccer victories awaiting durable guild score confirmation.</summary>
     /// <returns>The task.</returns>
     protected virtual ValueTask FlushPendingGuildWarVictoriesAsync() => default;
+
+    /// <summary>Gets the interval between periodic duplicate item scans (clamped to at least 5 minutes).</summary>
+    /// <returns>The scan interval.</returns>
+    protected virtual TimeSpan GetDuplicateItemScanInterval()
+        => AntiDupe.DuplicateItemDetector.ForContext(this)?.Options.EffectiveScanInterval
+            ?? TimeSpan.FromMinutes(AntiDupe.DuplicateItemDetectorOptions.DefaultScanIntervalMinutes);
+
+    /// <summary>Runs one periodic duplicate item scan when a detector is configured and enabled.</summary>
+    /// <returns>The task.</returns>
+    protected virtual async ValueTask RunDuplicateItemScanAsync()
+    {
+        if (AntiDupe.DuplicateItemDetector.ForContext(this) is { Options.Enabled: true } detector)
+        {
+            _ = await detector.ScanAsync(this).ConfigureAwait(false);
+        }
+    }
+
+    private TimeSpan GetNextDuplicateScanDelay()
+    {
+        if (Interlocked.Exchange(ref this._duplicateScanStarted, 1) == 0)
+        {
+            return AntiDupe.DuplicateItemDetector.ForContext(this)?.Options.EffectiveInitialDelay
+                ?? TimeSpan.FromMinutes(AntiDupe.DuplicateItemDetectorOptions.DefaultInitialDelayMinutes);
+        }
+
+        return this.GetDuplicateItemScanInterval();
+    }
 
     private async ValueTask WaitForAsync(Task task)
     {

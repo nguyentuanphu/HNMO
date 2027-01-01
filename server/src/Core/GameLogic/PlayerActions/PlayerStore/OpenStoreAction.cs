@@ -72,6 +72,13 @@ public class OpenStoreAction
         // Whoever trades, talks to an NPC, is dead or is in a duel can't open it.
         var isBusy = player.PlayerState.CurrentState != PlayerState.EnteredWorld || !player.IsAlive || player.HasOfferedItems || player.DuelRoom is not null;
         var items = store.Items;
+        if (items.Any(i => AntiDupe.DuplicateItemDetector.IsItemFrozen(player, i)))
+        {
+            showFailure();
+            player.ShowMessage(() => player.GetText(AntiDupe.DuplicateItemDetector.FrozenMessageEn, AntiDupe.DuplicateItemDetector.FrozenMessageVi));
+            return false;
+        }
+
         var result = isBusy
             ? StoreOpeningResult.Refused
             : StoreOpening.Check((int)attributes[Stats.Level], [.. items.Select(x => new StoreItem(x.StorePrice is not null, HasHarmonyOption(x), ShopPrice.Of(x) is not { } price || ShopPrices.IsAllowed(player.GameContext, price)))]);

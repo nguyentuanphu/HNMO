@@ -125,6 +125,12 @@ public class MoveItemAction
             return false;
         }
 
+        if (move.ToStorage == Storages.Vault
+            && await AntiDupe.DuplicateItemDetector.RefuseIfFrozenAsync(move.Player, move.Item, move.ShowFailure).ConfigureAwait(false))
+        {
+            return true;
+        }
+
         RestrictedAction? action = move switch
         {
             { ToStorage: Storages.Trade } => RestrictedAction.Trade,

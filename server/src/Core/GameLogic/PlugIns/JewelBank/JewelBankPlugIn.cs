@@ -644,6 +644,7 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
                 && i.Definition?.Number == def.Number
                 && i.ExpiresAtUtc is null
                 && player.GameContext.Restrictions.IsBound(i) == bound
+                && !AntiDupe.DuplicateItemDetector.IsItemFrozen(player, i)
                 && (safety is null || !safety.IsItemLocked(player, i)))
             .OrderBy(i => i.ItemSlot)
             .ToList();

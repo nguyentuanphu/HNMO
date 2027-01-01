@@ -76,6 +76,12 @@ public class SetItemPriceAction
         }
 
         var restrictions = player.GameContext.Restrictions;
+        if (AntiDupe.DuplicateItemDetector.IsItemFrozen(player, item))
+        {
+            player.ShowMessage(() => player.GetText(AntiDupe.DuplicateItemDetector.FrozenMessageEn, AntiDupe.DuplicateItemDetector.FrozenMessageVi));
+            return ItemPriceResult.ItemIsBlocked;
+        }
+
         if (restrictions.IsBound(item) || restrictions.IsSalePending(player, slot))
         {
             return ItemPriceResult.ItemIsBlocked;
