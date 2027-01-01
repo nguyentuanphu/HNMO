@@ -5,7 +5,7 @@
 // screen's W/640 x H/480 stretch, and only outside the bottom HUD's band (the clips).
 
 import { failureWaits, loadImage, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
-import { loadMiniMapData, type MiniMapMarker } from '../game/miniMapData.js';
+import { loadMiniMapData, type MiniMapData, type MiniMapMarker } from '../game/miniMapData.js';
 import { FONT_FAMILY, nativeTextPx, typographyScale } from './nativeText.js';
 import { cachedRect } from './layoutCache.js';
 import { gameArtStyle } from './gameArt.js';
@@ -66,6 +66,18 @@ export function mapQuad(screen: Screen, heroX: number, heroY: number, length: nu
     topLeft: fromCentre(screen, rotate(ax, by, rotation)),
     bottomLeft: fromCentre(screen, rotate(ax, ay, rotation)),
     topRight: fromCentre(screen, rotate(bx, by, rotation)),
+  };
+}
+
+/** Rotates a square map quad 90 degrees clockwise in place (for Season 9 NaviMap textures). */
+export function rotateQuad90Cw(quad: Quad): Quad {
+  return {
+    topLeft: quad.topRight,
+    topRight: {
+      x: quad.topRight.x + (quad.bottomLeft.x - quad.topLeft.x),
+      y: quad.topRight.y + (quad.bottomLeft.y - quad.topLeft.y),
+    },
+    bottomLeft: quad.topLeft,
   };
 }
 
@@ -214,6 +226,7 @@ export class MiniMap {
   private pointer: Point | null = null;
   private lastKey = '';
   private loadedMap: number | null = null;
+  private isNaviMap = false;
   private switching = false;
   private prefetchedMap: number | null = null;
   private closeStyleEl: HTMLStyleElement | null = null;
@@ -250,14 +263,26 @@ export class MiniMap {
     return this.opening;
   }
 
+  private async loadPicture(data: MiniMapData | null): Promise<{ picture: string | null; isNaviMap: boolean }> {
+    if (!data) return { picture: null, isNaviMap: false };
+    const worldPicture = await pictureOf(data.pictureUrl);
+    if (worldPicture) return { picture: worldPicture, isNaviMap: false };
+    if (data.naviMapUrl) {
+      const naviPicture = await pictureOf(data.naviMapUrl);
+      if (naviPicture) return { picture: naviPicture, isNaviMap: true };
+    }
+    return { picture: null, isNaviMap: false };
+  }
+
   private async load(): Promise<void> {
     const mapNumber = this.opts.mapNumber();
     if (mapNumber === null || !this.opts.hero()) return;
     const data = await loadMiniMapData(mapNumber);
-    const picture = data ? ((await pictureOf(data.pictureUrl)) ?? (data.naviMapUrl ? await pictureOf(data.naviMapUrl) : null)) : null;
+    const { picture, isNaviMap } = await this.loadPicture(data);
     if (!data || !picture || this.opts.mapNumber() !== mapNumber) return;
     this.markers = data.markers;
     this.model.map_source = picture;
+    this.isNaviMap = isNaviMap;
     this.loadedMap = mapNumber;
     const doc = await openDocument('mini_map', this.model, { parent: this.opts.parent ?? document.body });
     // Over the location bar, the logs and the buff strip, under the bottom HUD.
@@ -330,11 +355,12 @@ export class MiniMap {
     this.switching = true;
     try {
       const data = mapNumber === null ? null : await loadMiniMapData(mapNumber);
-      const picture = data ? await pictureOf(data.pictureUrl) : null;
+      const { picture, isNaviMap } = await this.loadPicture(data);
       if (!this.doc || this.opts.mapNumber() !== mapNumber) return;
       if (!data || !picture) { this.close(); return; }
       this.markers = data.markers;
       this.model.map_source = picture;
+      this.isNaviMap = isNaviMap;
       this.loadedMap = mapNumber;
       this.lastKey = '';
     } finally {
@@ -387,7 +413,8 @@ export class MiniMap {
     const length = MAP_LENGTH;
     const heroY = (hero.cell.x / 256) * length;
     const heroX = (hero.cell.y / 256) * length;
-    this.model.map_transform = matrixText(elementToQuad(mapQuad(screen, heroX, heroY, length, MAP_ROTATION), length, length));
+    const baseQuad = mapQuad(screen, heroX, heroY, length, MAP_ROTATION);
+    this.model.map_transform = matrixText(elementToQuad(this.isNaviMap ? rotateQuad90Cw(baseQuad) : baseQuad, length, length));
     const entries: MarkerEntry[] = [];
     const boxes: { name: string; box: [number, number, number, number] }[] = [];
     for (const data of this.markers) {
