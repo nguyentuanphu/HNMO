@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.ActivityLog;
 using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 using HNMO.GameLogic.Properties;
 
@@ -23,10 +24,12 @@ public abstract class DisconnectChatCommandPlugInBase<T> : ChatCommandPlugInBase
     protected void Disconnect(Player player, Player target, Func<string> getFormat)
     {
         var name = target.Name;
+        var targetAccount = target.Account?.LoginName;
         player.RunInBackground(async () =>
         {
             target.ShowMessage(() => PlayerMessage.DisconnectedByGameMaster);
             await target.DisconnectAsync().ConfigureAwait(false);
+            ActivityLogEmitter.EmitAdminNotice(player, this.Key, targetAccount, name);
             Show(player, getFormat, this.Key, name);
         });
     }

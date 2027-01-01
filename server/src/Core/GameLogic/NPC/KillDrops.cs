@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.NPC;
 
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.ActivityLog;
 using HNMO.GameLogic.Bridge;
 using HNMO.GameLogic.CustomModules;
 using HNMO.GameLogic.MiniGames;
@@ -203,6 +204,7 @@ public sealed class KillDrops
 
         var drop = new DroppedItem(item, death.Position, monster.CurrentMap, this._gameContext.Configuration.ItemDropDuration, GetOwners(player), this._gameContext.Clock);
         await monster.CurrentMap.AddAsync(drop).ConfigureAwait(false);
+        ActivityLogEmitter.EmitLoot(player, item, monster.Definition.Number, monster.Event is IEventDropSource);
         if (this._gameContext.PlugInManager.GetPlugInPoint<IMonsterItemDroppedPlugIn>() is { } after)
         {
             await after.MonsterItemDroppedAsync(monster, player, drop).ConfigureAwait(false);

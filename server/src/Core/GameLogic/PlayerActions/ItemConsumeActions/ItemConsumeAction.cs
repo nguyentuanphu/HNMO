@@ -8,6 +8,7 @@ using System.ComponentModel;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.ActivityLog;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.Inventory;
 
@@ -42,22 +43,54 @@ public class ItemConsumeAction
 
             if (TalismansAndStatConsumablesPlugIn.HasConfiguredStatConsumable(player, item))
             {
-                if (IsPrevented(player, item, target = inventory.GetItem(inventoryTargetSlot))
-                    || !await TalismansAndStatConsumablesPlugIn.ConsumeConfiguredStatAsync(player, item).ConfigureAwait(false))
+                if (IsPrevented(player, item, target = inventory.GetItem(inventoryTargetSlot)))
                 {
                     player.Show<IRequestedItemConsumptionFailedPlugIn>(x => x.RequestedItemConsumptionFailedAsync());
                     return;
                 }
+
+                var preConsume = ActivityLogEmitter.TrySnapshot(item);
+                if (!await TalismansAndStatConsumablesPlugIn.ConsumeConfiguredStatAsync(player, item).ConfigureAwait(false))
+                {
+                    player.Show<IRequestedItemConsumptionFailedPlugIn>(x => x.RequestedItemConsumptionFailedAsync());
+                    return;
+                }
+
+                await TakeOneAsync(player, inventory, item).ConfigureAwait(false);
+                if (preConsume is not null)
+                {
+                    ActivityLogEmitter.EmitItemConsumption(player, preConsume, target);
+                }
+
+                if (player.GameContext.PlugInManager.GetPlugInPoint<IItemConsumedPlugIn>() is { } statConsumed)
+                {
+                    player.RunLogged(() => statConsumed.ItemConsumed(player, item, target));
+                }
+
+                return;
             }
-            else if (GetHandler(player, item) is not { } handler
-                || IsPrevented(player, item, inventory.GetItem(inventoryTargetSlot))
-                || !await handler.ConsumeItemAsync(player, item, target = inventory.GetItem(inventoryTargetSlot), fruitUsage).ConfigureAwait(false))
+
+            if (GetHandler(player, item) is not { } handler
+                || IsPrevented(player, item, inventory.GetItem(inventoryTargetSlot)))
+            {
+                player.Show<IRequestedItemConsumptionFailedPlugIn>(x => x.RequestedItemConsumptionFailedAsync());
+                return;
+            }
+
+            var isUpgradeHandler = handler is ItemModifyConsumeHandlerPlugIn;
+            var snapshotBefore = isUpgradeHandler ? null : ActivityLogEmitter.TrySnapshot(item);
+            if (!await handler.ConsumeItemAsync(player, item, target = inventory.GetItem(inventoryTargetSlot), fruitUsage).ConfigureAwait(false))
             {
                 player.Show<IRequestedItemConsumptionFailedPlugIn>(x => x.RequestedItemConsumptionFailedAsync());
                 return;
             }
 
             await TakeOneAsync(player, inventory, item).ConfigureAwait(false);
+            if (!isUpgradeHandler && snapshotBefore is not null)
+            {
+                ActivityLogEmitter.EmitItemConsumption(player, snapshotBefore, target);
+            }
+
             if (player.GameContext.PlugInManager.GetPlugInPoint<IItemConsumedPlugIn>() is { } consumed)
             {
                 player.RunLogged(() => consumed.ItemConsumed(player, item, target));

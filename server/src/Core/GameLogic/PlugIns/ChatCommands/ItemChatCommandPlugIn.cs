@@ -8,6 +8,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.ActivityLog;
 using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 using HNMO.GameLogic.Properties;
@@ -60,6 +61,7 @@ public class ItemChatCommandPlugIn : ChatCommandPlugInBase<ItemChatCommandArgs>
             player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(stored));
             ItemExpirySender.QueueItemExpiry(player, stored);
             await player.GameContext.ChatRules.NoteCreatedItemAsync(player, stored, arguments.Reason).ConfigureAwait(false);
+            ActivityLogEmitter.EmitAdminNotice(player, this.Key, player.Account?.LoginName, player.SelectedCharacter?.Name, ActivityLogEmitter.TrySnapshot(stored), details: string.IsNullOrWhiteSpace(arguments.Reason) ? null : arguments.Reason);
             var description = item.ToString();
             Show(player, () => PlayerMessage.ItemCreatedResult, this.Key, description[(description.IndexOf(':', StringComparison.Ordinal) + 2)..]);
         }).ConfigureAwait(false);

@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.ActivityLog;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.Properties;
 using HNMO.Persistence;
@@ -54,8 +55,14 @@ internal static class StoredAccounts
 
         async ValueTask<bool> StoreAsync()
         {
-            if (await ChangeStoredAsync(player, findStored, x => x.State = AccountState.Banned).ConfigureAwait(false))
+            string? bannedLogin = null;
+            if (await ChangeStoredAsync(player, findStored, x =>
+                {
+                    x.State = AccountState.Banned;
+                    bannedLogin = x.LoginName;
+                }).ConfigureAwait(false))
             {
+                ActivityLogEmitter.EmitAdminNotice(player, "BanAccount", bannedLogin, null, details: "State=Banned");
                 showSuccess();
                 return true;
             }
@@ -93,6 +100,7 @@ internal static class StoredAccounts
                 await stored.SaveChangesAsync().ConfigureAwait(false);
             }
 
+            ActivityLogEmitter.EmitAdminNotice(player, "UnbanAccount", account.LoginName, null, details: $"State={recalculatedState}");
             if (remaining is null)
             {
                 showSuccess();

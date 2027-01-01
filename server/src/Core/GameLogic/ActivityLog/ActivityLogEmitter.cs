@@ -356,6 +356,120 @@ internal static class ActivityLogEmitter
             });
     }
 
+    /// <summary>Emits a market lifecycle event (list, buy, cancel, delivery claim, or proceeds claim).</summary>
+    /// <param name="player">The acting player.</param>
+    /// <param name="action">Concise action label.</param>
+    /// <param name="summary">Concise summary text.</param>
+    /// <param name="zenChange">Zen delta if applicable.</param>
+    /// <param name="details">Optional non-secret event details.</param>
+    public static void EmitMarketEvent(Player player, string action, string summary, long zenChange = 0, string? details = null)
+    {
+        TryEnqueue(
+            player,
+            new ActivityLogEntry
+            {
+                Kind = ActivityEventKind.MarketEvent,
+                ItemSummary = string.IsNullOrWhiteSpace(summary) ? action : summary,
+                ZenChange = zenChange,
+                Details = string.IsNullOrWhiteSpace(details) ? action : $"{action}; {details}",
+                IsBot = IsBot(player),
+            });
+    }
+
+    /// <summary>Emits a staff or moderation administrative notice (never containing secrets, tokens, or keys).</summary>
+    /// <param name="actor">The staff player issuing the command.</param>
+    /// <param name="action">The command or moderation action key.</param>
+    /// <param name="targetAccount">Optional target account login name.</param>
+    /// <param name="targetCharacter">Optional target character name.</param>
+    /// <param name="item">Optional item snapshot (e.g., for <c>/item</c>).</param>
+    /// <param name="details">Optional non-secret context.</param>
+    public static void EmitAdminNotice(
+        Player actor,
+        string action,
+        string? targetAccount,
+        string? targetCharacter,
+        ActivityItemSnapshot? item = null,
+        string? details = null)
+    {
+        var items = item is null ? (IReadOnlyList<ActivityItemSnapshot>)[] : [item];
+        TryEnqueue(
+            actor,
+            new ActivityLogEntry
+            {
+                Kind = ActivityEventKind.AdminNotice,
+                PartnerAccount = targetAccount,
+                PartnerCharacter = targetCharacter,
+                ItemSummary = item is not null && !string.IsNullOrWhiteSpace(item.Description) ? $"{action}: {item.Description}" : action,
+                OriginSerials = CollectSerials(items),
+                AfterItems = items,
+                Details = details,
+                IsBot = IsBot(actor),
+            });
+    }
+
+    /// <summary>Emits an anti-cheat or duplicate-item freeze strike.</summary>
+    /// <param name="player">The affected player.</param>
+    /// <param name="strikeKind">Strike classification label.</param>
+    /// <param name="item">Optional item involved (e.g., frozen duplicate).</param>
+    /// <param name="details">Optional non-secret diagnostic details.</param>
+    public static void EmitAntiCheatStrike(Player player, string strikeKind, Item? item = null, string? details = null)
+    {
+        var snap = item is null ? null : ActivityItemSnapshot.FromItem(item);
+        var items = snap is null ? (IReadOnlyList<ActivityItemSnapshot>)[] : [snap];
+        TryEnqueue(
+            player,
+            new ActivityLogEntry
+            {
+                Kind = ActivityEventKind.AntiCheatStrike,
+                ItemSummary = snap is not null && !string.IsNullOrWhiteSpace(snap.Description) ? $"{strikeKind}: {snap.Description}" : strikeKind,
+                OriginSerials = CollectSerials(items),
+                BeforeItems = items,
+                Details = details,
+                IsBot = IsBot(player),
+            });
+    }
+
+    /// <summary>Emits a monster, event, or material loot drop.</summary>
+    /// <param name="player">The player receiving drop ownership.</param>
+    /// <param name="item">The dropped item.</param>
+    /// <param name="monsterNumber">The monster definition number.</param>
+    /// <param name="isEventDrop">Whether the drop came from an event drop source.</param>
+    public static void EmitLoot(Player player, Item item, short monsterNumber, bool isEventDrop)
+    {
+        var snap = ActivityItemSnapshot.FromItem(item);
+        TryEnqueue(
+            player,
+            new ActivityLogEntry
+            {
+                Kind = ActivityEventKind.Loot,
+                ItemSummary = snap.Description,
+                OriginSerials = CollectSerials([snap]),
+                AfterItems = [snap],
+                Details = isEventDrop ? $"EventDrop; Monster={monsterNumber}" : $"Monster={monsterNumber}",
+                IsBot = IsBot(player),
+            });
+    }
+
+    /// <summary>Emits a consumable item usage (distinct from <see cref="ActivityEventKind.ItemUpgrade"/>).</summary>
+    /// <param name="player">The player consuming the item.</param>
+    /// <param name="before">Pre-consumption snapshot of the consumed item.</param>
+    /// <param name="target">Optional target item.</param>
+    public static void EmitItemConsumption(Player player, ActivityItemSnapshot before, Item? target)
+    {
+        var targetList = target is null ? (IReadOnlyList<ActivityItemSnapshot>)[] : [ActivityItemSnapshot.FromItem(target)];
+        TryEnqueue(
+            player,
+            new ActivityLogEntry
+            {
+                Kind = ActivityEventKind.ItemConsumption,
+                ItemSummary = before.Description,
+                OriginSerials = CollectSerials([before], targetList),
+                BeforeItems = [before],
+                AfterItems = targetList,
+                IsBot = IsBot(player),
+            });
+    }
+
     /// <summary>Enqueues a persistence save-failure notice without blocking on disk or database I/O inside the save.</summary>
     /// <param name="player">The affected player.</param>
     /// <param name="reason">Concise failure description.</param>

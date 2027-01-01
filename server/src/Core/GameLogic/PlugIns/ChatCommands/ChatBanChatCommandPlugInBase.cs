@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.ActivityLog;
 using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 using HNMO.GameLogic.Properties;
 
@@ -32,6 +33,7 @@ public abstract class ChatBanChatCommandPlugInBase : ChatCommandPlugInBase<ChatB
                 Show(target, () => PlayerMessage.YouAreChatBanned, arguments.DurationMinutes);
             }
 
+            ActivityLogEmitter.EmitAdminNotice(player, this.Key, target?.Account?.LoginName, arguments.CharacterName, details: $"DurationMinutes={arguments.DurationMinutes}");
             Show(player, () => PlayerMessage.AccountChatBannedResult, this.Key, arguments.CharacterName, arguments.DurationMinutes);
             return default;
         });

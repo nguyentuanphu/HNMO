@@ -14,6 +14,7 @@ using HNMO.DataModel;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.ActivityLog;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.Properties;
@@ -335,6 +336,11 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
     {
         var result = new MarketOpResult();
         await player.RunPersistenceExclusiveAsync(() => this.CreateListingAtSlotCoreAsync(player, slot, currency, price, result, requireSync: false)).ConfigureAwait(false);
+        if (result.Success)
+        {
+            ActivityLogEmitter.EmitMarketEvent(player, "CreateListingAtSlot", $"List slot {slot}", details: $"{price} {currency}; Slot={slot}");
+        }
+
         return (result.Success, result.Error);
     }
 
@@ -350,6 +356,11 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
     {
         var result = new MarketOpResult();
         await player.RunPersistenceExclusiveAsync(() => this.CreateListingCoreAsync(player, group, number, level, currency, price, result, requireSync: false)).ConfigureAwait(false);
+        if (result.Success)
+        {
+            ActivityLogEmitter.EmitMarketEvent(player, "CreateListing", $"List {group}:{number} +{level}", details: $"{price} {currency}");
+        }
+
         return (result.Success, result.Error);
     }
 
@@ -468,6 +479,11 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
     {
         var result = new MarketOpResult();
         await buyer.RunPersistenceExclusiveAsync(() => this.BuyListingCoreAsync(buyer, listingId, result, requireSync: false)).ConfigureAwait(false);
+        if (result.Success)
+        {
+            ActivityLogEmitter.EmitMarketEvent(buyer, "BuyListing", $"Buy {listingId}", details: $"Listing={listingId}");
+        }
+
         return (result.Success, result.Error);
     }
 
@@ -483,6 +499,11 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
     {
         var result = new MarketOpResult();
         await seller.RunPersistenceExclusiveAsync(() => this.CancelListingCoreAsync(seller, listingId, result, requireSync: false)).ConfigureAwait(false);
+        if (result.Success)
+        {
+            ActivityLogEmitter.EmitMarketEvent(seller, "CancelListing", $"Cancel {listingId}", details: $"Listing={listingId}");
+        }
+
         return (result.Success, result.Error);
     }
 
@@ -520,10 +541,16 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
     }
 
     /// <summary>Claims pending item deliveries into <paramref name="player"/>'s inventory with bound and holding-storage guards.</summary>
-    public ValueTask<(bool Success, int DeliveredCount, int FrozenCount, string Error)> ClaimDeliveriesAsync(Player player)
+    public async ValueTask<(bool Success, int DeliveredCount, int FrozenCount, string Error)> ClaimDeliveriesAsync(Player player)
     {
         ArgumentNullException.ThrowIfNull(player);
-        return player.RunPersistenceExclusiveAsync(() => this.ClaimDeliveriesCoreAsync(player));
+        var outcome = await player.RunPersistenceExclusiveAsync(() => this.ClaimDeliveriesCoreAsync(player)).ConfigureAwait(false);
+        if (outcome.DeliveredCount > 0)
+        {
+            ActivityLogEmitter.EmitMarketEvent(player, "ClaimDeliveries", $"Claimed {outcome.DeliveredCount} delivery item(s)", details: $"Delivered={outcome.DeliveredCount};Frozen={outcome.FrozenCount}");
+        }
+
+        return outcome;
     }
 
     /// <summary>Claims pending Zen and coin proceeds into <paramref name="player"/>'s balances.</summary>
@@ -535,6 +562,16 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
     {
         var result = new MarketOpResult();
         await player.RunPersistenceExclusiveAsync(() => this.ClaimPendingCoreAsync(player, result, requireSync: false)).ConfigureAwait(false);
+        if (result.Success && (result.ClaimedZen > 0 || result.ClaimedCoins.WCoinC > 0 || result.ClaimedCoins.WCoinP > 0 || result.ClaimedCoins.GoblinPoints > 0))
+        {
+            ActivityLogEmitter.EmitMarketEvent(
+                player,
+                "ClaimPending",
+                "Claim market proceeds",
+                zenChange: result.ClaimedZen,
+                details: $"WCoinC={result.ClaimedCoins.WCoinC};WCoinP={result.ClaimedCoins.WCoinP};GoblinPoints={result.ClaimedCoins.GoblinPoints}");
+        }
+
         return (result.Success, result.ClaimedZen, result.ClaimedCoins, result.Error);
     }
 

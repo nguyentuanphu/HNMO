@@ -10,6 +10,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.ActivityLog;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Properties;
 
@@ -66,6 +67,7 @@ public class AntiCheatPlugIn :
                     ActionTaken = action,
                 },
                 cfg.MaxAuditEntries);
+            ActivityLogEmitter.EmitAntiCheatStrike(player, kind, details: action);
 
             if (!cfg.IpLimitLogOnly)
             {
@@ -130,6 +132,7 @@ public class AntiCheatPlugIn :
                                 Detail = $"Spread={spread:F2}ms",
                             },
                             cfg.MaxAuditEntries);
+                        ActivityLogEmitter.EmitAntiCheatStrike(player, "BotLikePlay", details: $"Spread={spread:F2}ms");
                     }
                 }
             }
@@ -161,6 +164,7 @@ public class AntiCheatPlugIn :
                 Detail = skill is null ? "BasicAttack" : $"Skill:{skill.Number}",
             },
             cfg.MaxAuditEntries);
+        ActivityLogEmitter.EmitAntiCheatStrike(player, "SafeZoneAttack", details: skill is null ? "BasicAttack" : $"Skill:{skill.Number}");
     }
 
     /// <summary>Records packet volume for flood detection (log-only).</summary>
@@ -194,6 +198,7 @@ public class AntiCheatPlugIn :
                             ActionTaken = "LoggedOnly",
                         },
                         cfg.MaxAuditEntries);
+                    ActivityLogEmitter.EmitAntiCheatStrike(player, "PacketFlood", details: "LoggedOnly");
                 }
             }
             else
@@ -230,6 +235,7 @@ public class AntiCheatPlugIn :
                     Detail = detail,
                 },
                 cfg.MaxAuditEntries);
+            ActivityLogEmitter.EmitAntiCheatStrike(player, kind, details: detail);
         }
     }
 

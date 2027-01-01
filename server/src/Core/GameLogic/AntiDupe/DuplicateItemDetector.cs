@@ -8,6 +8,7 @@ using System.Collections.Frozen;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.ActivityLog;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.ItemMarket;
@@ -123,6 +124,7 @@ public sealed class DuplicateItemDetector
             return new(false);
         }
 
+        ActivityLogEmitter.EmitAntiCheatStrike(player, "FrozenDuplicate", item, "Blocked");
         showFailure?.Invoke();
         player.ShowMessage(() => player.GetText(FrozenMessageEn, FrozenMessageVi));
         return new(true);
