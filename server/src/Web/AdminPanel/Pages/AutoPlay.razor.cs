@@ -26,6 +26,7 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public partial class AutoPlay : ComponentBase
 {
+    private readonly List<GameMapDefinition> _maps = [];
     private UltimateAutoPlayConfiguration? _configuration;
     private bool _isActive = true;
     private PlugInSettingsEdit? _edit;
@@ -161,6 +162,38 @@ public partial class AutoPlay : ComponentBase
             EventText.Amount(c.CostPerStage[0] * 100L),
             c.PayInterval.TotalMinutes,
             EventText.Amount(c.CostPerStage[^1] * 100L));
+    }
+
+    private void ToggleAllowedMap(MuHelperConfiguration helper, short mapNumber, ChangeEventArgs e)
+    {
+        var checkedValue = e.Value as bool? ?? string.Equals(e.Value?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+        if (checkedValue)
+        {
+            if (!helper.AllowedMapNumbers.Contains(mapNumber))
+            {
+                helper.AllowedMapNumbers.Add(mapNumber);
+            }
+        }
+        else
+        {
+            helper.AllowedMapNumbers.Remove(mapNumber);
+        }
+    }
+
+    private string FormatAllowedMapSummary(MuHelperConfiguration helper)
+    {
+        if (helper.AllowedMapNumbers.Count == 0)
+        {
+            return L("All maps", "Mọi bản đồ");
+        }
+
+        var names = this._maps.Where(m => helper.AllowedMapNumbers.Contains(m.Number)).Select(m => m.Name.ToString()).ToList();
+        return names.Count switch
+        {
+            0 => L("All maps", "Mọi bản đồ"),
+            <= 2 => string.Join(", ", names),
+            _ => L($"{names.Count} maps selected", $"Đã chọn {names.Count} bản đồ"),
+        };
     }
 
     private static IEnumerable<(UltimateFeatureMode Mode, string Label)> ModeLabels() =>
@@ -404,6 +437,11 @@ public partial class AutoPlay : ComponentBase
             }
 
             var gameConfiguration = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(true);
+            this._maps.Clear();
+            if (gameConfiguration is not null)
+            {
+                this._maps.AddRange(gameConfiguration.Maps.Where(m => m.IsActive).OrderBy(m => m.Number));
+            }
             var offlevelRow = gameConfiguration?.PlugInConfigurations.FirstOrDefault(c => c.TypeId == typeof(OfflineLevelingChatCommandPlugIn).GUID);
             this._offlevelExists = offlevelRow is not null;
             if (offlevelRow is not null)

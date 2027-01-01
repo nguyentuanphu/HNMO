@@ -308,4 +308,19 @@ public class MuHelperConfiguration
     /// <summary>Gets or sets default Auto Accept Guild party requests for new characters.</summary>
     [Display(ResourceType = typeof(PlugInResources), Name = nameof(PlugInResources.MuHelperConfiguration_DefaultAutoAcceptGuild_Name))]
     public bool DefaultAutoAcceptGuild { get; set; }
+
+    /// <summary>Gets or sets extra Zen charged per minute while MU Helper is active (0 = none).</summary>
+    public int ZenPerMinute { get; set; }
+
+    /// <summary>Gets or sets the daily Auto Play time limit in hours per character (0 = unlimited).</summary>
+    public double DailyHoursLimit { get; set; }
+
+    /// <summary>Gets or sets the map numbers where Auto Play may run (empty = all maps allowed).</summary>
+    public List<short> AllowedMapNumbers { get; set; } = [];
+
+    /// <summary>Returns whether Auto Play may run on <paramref name="mapNumber"/>.</summary>
+    /// <param name="mapNumber">The map number.</param>
+    /// <returns><c>true</c> if allowed; otherwise <c>false</c>.</returns>
+    internal bool IsMapAllowed(short mapNumber) =>
+        this.AllowedMapNumbers is not { Count: > 0 } list || list.Contains(mapNumber);
 }

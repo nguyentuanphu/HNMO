@@ -21,18 +21,22 @@ public static class MuHelperZenCostCalculator
     /// <returns>The Zen amount to deduct; 0 if the configuration has no cost entries.</returns>
     public static int Calculate(Player player, MuHelperConfiguration configuration, DateTime startTimestamp)
     {
-        if (configuration.CostPerStage.Count == 0 || configuration.StageInterval <= TimeSpan.Zero)
+        long stageCost = 0;
+        if (configuration.CostPerStage.Count > 0 && configuration.StageInterval > TimeSpan.Zero)
         {
-            return 0;
+            var elapsed = DateTime.UtcNow - startTimestamp;
+            var currentStage = (int)(elapsed / configuration.StageInterval);
+            currentStage = Math.Clamp(currentStage, 0, configuration.CostPerStage.Count - 1);
+
+            var costMultiplier = configuration.CostPerStage[currentStage];
+            var totalLevel = player.Level + (int)(player.Attributes?[Stats.MasterLevel] ?? 0);
+            stageCost = (long)costMultiplier * totalLevel;
         }
 
-        var elapsed = DateTime.UtcNow - startTimestamp;
-        var currentStage = (int)(elapsed / configuration.StageInterval);
-        currentStage = Math.Clamp(currentStage, 0, configuration.CostPerStage.Count - 1);
+        var perMinuteCost = configuration.ZenPerMinute > 0 && configuration.PayInterval > TimeSpan.Zero
+            ? (long)Math.Round(configuration.ZenPerMinute * configuration.PayInterval.TotalMinutes)
+            : 0;
 
-        var costMultiplier = configuration.CostPerStage[currentStage];
-        var totalLevel = player.Level + (int)(player.Attributes?[Stats.MasterLevel] ?? 0);
-
-        return costMultiplier * totalLevel;
+        return (int)Math.Clamp(stageCost + perMinuteCost, 0, int.MaxValue);
     }
 }
