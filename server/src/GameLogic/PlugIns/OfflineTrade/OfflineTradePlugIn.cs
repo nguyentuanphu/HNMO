@@ -179,7 +179,8 @@ public sealed class OfflineTradePlugIn :
 
         var characterName = character!.Name;
         var mapNumber = player.CurrentMap?.Definition.Number;
-        if (!await manager.StartOffTradeAsync(player, loginName!, decision.MaxDurationHours, decision.StopWhenSoldOut).ConfigureAwait(false))
+        if (!await player.SaveProgressAsync().ConfigureAwait(false)
+            || !await manager.StartOffTradeAsync(player, loginName!, decision.MaxDurationHours, decision.StopWhenSoldOut).ConfigureAwait(false))
         {
             if (decision.ZenFee > 0)
             {

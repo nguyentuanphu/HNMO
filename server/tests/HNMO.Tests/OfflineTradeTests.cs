@@ -801,4 +801,98 @@ public class OfflineTradeTests
             HNMO.GameLogic.PlayerShopCurrencies.PlayerStorePendingSaleStore.Remove(opId);
         }
     }
+
+    [Test]
+    public async ValueTask TryStartAsync_SavesUnsavedStoreOpen_SoOfflineShopStaysOpenAsync()
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        var baseCtx = persistence.CreateNewContext();
+        var gameConfig = baseCtx.CreateNew<HNMO.Persistence.BasicModel.GameConfiguration>();
+        var mapDef = baseCtx.CreateNew<HNMO.Persistence.BasicModel.GameMapDefinition>();
+        mapDef.Number = 0;
+        mapDef.Name = "Lorencia";
+        mapDef.TerrainData = CreateSafeZoneTerrain();
+        gameConfig.Maps.Add(mapDef);
+        gameConfig.MaximumInventoryMoney = int.MaxValue;
+        gameConfig.MaximumLevel = 400;
+
+        var charClass = baseCtx.CreateNew<HNMO.Persistence.BasicModel.CharacterClass>();
+        charClass.Number = 1;
+        charClass.Name = "Dark Knight";
+        charClass.HomeMap = mapDef;
+        gameConfig.CharacterClasses.Add(charClass);
+
+        var storeDef = baseCtx.CreateNew<HNMO.Persistence.BasicModel.ItemDefinition>();
+        storeDef.Name = "Dragon Sword";
+        storeDef.Width = 1;
+        storeDef.Height = 1;
+        storeDef.Durability = 10;
+        storeDef.MaximumItemLevel = 15;
+        storeDef.IsDroppable = true;
+        storeDef.IsSellableToNpc = true;
+        storeDef.IsTradable = true;
+        storeDef.IsPersonalStoreSellable = true;
+        storeDef.IsStorable = true;
+        gameConfig.Items.Add(storeDef);
+
+        var offTradePlugInCfg = new PlugInConfiguration
+        {
+            TypeId = typeof(OfflineTradePlugIn).GUID,
+            IsActive = true,
+            CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(new OfflineTradeConfiguration
+            {
+                SafeZoneOnly = false,
+                MinimumLevel = 0,
+            }),
+        };
+
+        var sellerAcc = baseCtx.CreateNew<HNMO.Persistence.BasicModel.Account>();
+        sellerAcc.LoginName = "selleropen";
+        var sellerChar = baseCtx.CreateNew<HNMO.Persistence.BasicModel.Character>();
+        sellerChar.Name = "SellerOpen";
+        sellerChar.CharacterClass = charClass;
+        sellerChar.CurrentMap = mapDef;
+        sellerChar.Inventory = baseCtx.CreateNew<HNMO.Persistence.BasicModel.ItemStorage>();
+        var shopItem = baseCtx.CreateNew<HNMO.Persistence.BasicModel.Item>();
+        shopItem.Definition = storeDef;
+        shopItem.ItemSlot = InventoryConstants.FirstStoreItemSlotIndex;
+        shopItem.Durability = 1;
+        shopItem.StorePrice = 100;
+        sellerChar.Inventory.Items.Add(shopItem);
+        sellerChar.Attributes.Add(new HNMO.Persistence.BasicModel.StatAttribute(Stats.Level, 10));
+        sellerAcc.Characters.Add(sellerChar);
+        await baseCtx.SaveChangesAsync().ConfigureAwait(false);
+
+        var prevOverride = OfflineTradePlugIn.IsOffStoreHubEnabledOverride;
+        OfflineTradePlugIn.IsOffStoreHubEnabledOverride = static () => true;
+        try
+        {
+            var mapInitializer = new MapInitializer(gameConfig, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
+            var plugInManager = new PlugInManager([offTradePlugInCfg], new NullLoggerFactory(), null, null);
+            await using var gameContext = new GameContext(gameConfig, persistence, mapInitializer, new NullLoggerFactory(), plugInManager, NullDropGenerator.Instance, new ConfigurationChangeMediator());
+            mapInitializer.PlugInManager = gameContext.PlugInManager;
+            mapInitializer.PathFinderPool = gameContext.PathFinderPool;
+
+            var sellerPlayer = new PersistedTestPlayer(gameContext);
+            await gameContext.AddPlayerAsync(sellerPlayer).ConfigureAwait(false);
+            await sellerPlayer.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+            var loadedAcc = await sellerPlayer.PersistenceContext.GetAccountByLoginNameAsync("selleropen").ConfigureAwait(false);
+            sellerPlayer.Account = loadedAcc;
+            await sellerPlayer.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+            await sellerPlayer.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+            await sellerPlayer.SetSelectedCharacterAsync(loadedAcc!.Characters.Single()).ConfigureAwait(false);
+
+            // Open the store in memory WITHOUT calling SaveProgressAsync() first; TryStartAsync must save it.
+            sellerPlayer.ShopStorage!.StoreOpen = true;
+            Assert.That(await OfflineTradePlugIn.TryStartAsync(sellerPlayer).ConfigureAwait(false), Is.True);
+            Assert.That(gameContext.OfflinePlayerManager.TryGetPlayer("selleropen", out var offSeller), Is.True);
+            Assert.That(offSeller!.ShopStorage!.StoreOpen, Is.True, "TryStartAsync must persist StoreOpen before offline transition");
+
+            await gameContext.OfflinePlayerManager.StopAsync("selleropen").ConfigureAwait(false);
+        }
+        finally
+        {
+            OfflineTradePlugIn.IsOffStoreHubEnabledOverride = prevOverride;
+        }
+    }
 }
