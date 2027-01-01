@@ -3260,4 +3260,10 @@
   <data name="HnmoPingEchoHandlerPlugIn_Description" xml:space="preserve">
     <value>Xử lý gói tin phản hồi ping (F5 86) để hiển thị độ trễ thực.</value>
   </data>
+  <data name="HnmoCastleSiegeSkillRuleViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: luật kỹ năng Công Thành Chiến</value>
+  </data>
+  <data name="HnmoCastleSiegeSkillRuleViewPlugIn_Description" xml:space="preserve">
+    <value>Gửi F5 87 (0/1) báo client có cho dùng kỹ năng Công Thành Chiến ở map thường hay không.</value>
+  </data>
 </root>
