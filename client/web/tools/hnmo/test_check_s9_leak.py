@@ -85,6 +85,47 @@ def hpk2_bytes(
     return header + body
 
 
+def hpk_bytes_with_payloads(entries: list[tuple[str, bytes]], magic: bytes = b"HPK1", version: int = 1) -> bytes:
+    """An HPK1 pack with explicit payloads per entry."""
+    index_size = sum(2 + len(p.lower().encode()) + 2 + len(p.encode()) + 17 for p, _ in entries)
+    offset = 48 + index_size
+    index = bytearray()
+    payloads = []
+    for path, payload in entries:
+        lower, orig = path.lower().encode(), path.encode()
+        index += struct.pack("<H", len(lower)) + lower + struct.pack("<H", len(orig)) + orig
+        index += struct.pack("<qqB", offset, len(payload), 0)
+        offset += len(payload)
+        payloads.append(payload)
+    body = bytes(index) + b"".join(payloads)
+    header = magic + struct.pack("<III", version, len(entries), 0) + hashlib.sha256(body).digest()
+    return header + body
+
+
+def hpk2_bytes_with_payloads(entries: list[tuple[str, bytes]], comp_method: int = 0) -> bytes:
+    """An HPK2 pack with explicit uncompressed payloads and matching blob SHA-256."""
+    blob_table_size = 60 * len(entries)
+    index_size = sum(2 + len(p.lower().encode()) + 2 + len(p.encode()) + 5 for p, _ in entries)
+    payload_start = 48 + blob_table_size + index_size
+    blob_table = bytearray()
+    payload_buf = bytearray()
+    offset = payload_start
+    for raw_path, raw in entries:
+        sha = hashlib.sha256(raw).digest()
+        stored = raw if comp_method == 0 else (b"\x28\xb5\x2f\xfd" + raw)
+        blob_table += struct.pack("<32sqqqBBH", sha, offset, len(stored), len(raw), comp_method, 0, 0)
+        payload_buf += stored
+        offset += len(stored)
+    index = bytearray()
+    for i, (path, _) in enumerate(entries):
+        lower, orig = path.lower().encode(), path.encode()
+        index += struct.pack("<H", len(lower)) + lower + struct.pack("<H", len(orig)) + orig
+        index += struct.pack("<IB", i, 0)
+    body = bytes(blob_table) + bytes(index) + bytes(payload_buf)
+    header = b"HPK2" + struct.pack("<III", 2, len(entries), len(entries)) + hashlib.sha256(body).digest()
+    return header + body
+
+
 def zip_bytes(entries: dict[str, bytes]) -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -319,6 +360,38 @@ class GuardTests(unittest.TestCase):
         (pkg / "Data/packs/broken.hpk").write_bytes(b"junk")
         self.write(f"HNMO/Data/{LEAK}")
         self.assertEqual(self.run_guard(pkg), 1)
+
+    def test_allowed_s9_theme_art_requires_exact_name_and_sha256(self):
+        art_dir = HERE.parents[2] / "src/bin/Data/Interface/RmlUi/themes/s9/art"
+        art_files = sorted(art_dir.glob("*.png"))
+        self.assertEqual(len(art_files), 11)
+        entries = [(f"Interface/RmlUi/themes/s9/art/{f.name}", f.read_bytes()) for f in art_files]
+
+        # 1. All 11 exact files pass as folder, zip, HPK1, and HPK2 (both uncompressed and zstd blob SHA-256).
+        pkg = self.clean_package()
+        for rel, data in entries:
+            self.write(f"HNMO/Data/{rel}", data)
+        self.assertEqual(self.run_guard(pkg), 0)
+
+        zip_entries = {f"HNMO/Data/{rel}": data for rel, data in entries}
+        self.assertEqual(self.run_guard(self.write("s9-art.zip", zip_bytes(zip_entries))), 0)
+        self.assertEqual(self.run_guard(self.write("s9-art-hpk1.hpk", hpk_bytes_with_payloads(entries))), 0)
+        self.assertEqual(self.run_guard(self.write("s9-art-hpk2.hpk", hpk2_bytes_with_payloads(entries, comp_method=0))), 0)
+        self.assertEqual(self.run_guard(self.write("s9-art-hpk2-zstd.hpk", hpk2_bytes_with_payloads(entries, comp_method=1))), 0)
+
+        # 2. A single changed byte in an allowlisted name must fail in folder, zip, HPK1, and HPK2.
+        rel0, data0 = entries[0]
+        tampered = data0[:-1] + bytes([data0[-1] ^ 0x01])
+        self.write(f"HNMO-bad/Data/{rel0}", tampered)
+        self.assertEqual(self.run_guard(self.root / "HNMO-bad"), 1)
+        self.assertEqual(self.run_guard(self.write("bad-byte.zip", zip_bytes({f"HNMO/Data/{rel0}": tampered}))), 1)
+        self.assertEqual(self.run_guard(self.write("bad-byte-hpk1.hpk", hpk_bytes_with_payloads([(rel0, tampered)]))), 1)
+        self.assertEqual(self.run_guard(self.write("bad-byte-hpk2.hpk", hpk2_bytes_with_payloads([(rel0, tampered)], comp_method=0))), 1)
+
+        # 3. Unknown name in themes/s9/art/ and old mainframe.png must still fail.
+        self.assertEqual(self.run_guard(self.write("unknown.zip", zip_bytes({"HNMO/Data/Interface/RmlUi/themes/s9/art/unknown_s9.png": data0}))), 1)
+        self.assertEqual(self.run_guard(self.write("mainframe.zip", zip_bytes({"HNMO/Data/Interface/RmlUi/themes/s9/mainframe.png": data0}))), 1)
+        self.assertEqual(self.run_guard(self.write("mainframe.hpk", hpk_bytes_with_payloads([("Interface/RmlUi/themes/s9/mainframe.png", data0)]))), 1)
 
 
 if __name__ == "__main__":
