@@ -108,6 +108,10 @@ public sealed class S6EventsConfiguration
     /// <summary>Gets or sets configured Cherry Blossom tiers.</summary>
     public List<S6ExchangeTier> CherryBlossomTiers { get; set; } = CreateDefaultCherryBlossomTiers();
 
+    /// <summary>Gets or sets an optional extra prize awarded on a successful Cherry Blossom exchange.</summary>
+    [Browsable(false)]
+    public ExtraEventPrize CherryBlossomExtraPrize { get; set; } = new();
+
     /// <summary>Gets or sets a value indicating whether Delgado Lucky Coin exchanges are enabled.</summary>
     public bool LuckyCoinEnabled { get; set; } = true;
 
@@ -125,6 +129,10 @@ public sealed class S6EventsConfiguration
 
     /// <summary>Gets or sets configured Lucky Coin exchange tiers.</summary>
     public List<S6ExchangeTier> LuckyCoinTiers { get; set; } = CreateDefaultLuckyCoinTiers();
+
+    /// <summary>Gets or sets an optional extra prize awarded on a successful Lucky Coin exchange.</summary>
+    [Browsable(false)]
+    public ExtraEventPrize LuckyCoinExtraPrize { get; set; } = new();
 
     /// <summary>Gets or sets a value indicating whether Loren Deep assault waves are enabled.</summary>
     public bool LorenDeepEnabled { get; set; } = true;
