@@ -404,7 +404,7 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
 
     /// <summary>Login names of bot accounts that could not be deleted during the most recent one-shot reset for the current season.</summary>
     public static IReadOnlyList<string> LastResetFailedAccounts
-        => GetLastResetFailedAccounts(HnmoSeasonInstance.Current);
+        => GetLastResetFailedAccounts(HNMO.Interfaces.HnmoSeasonInstance.Current);
 
     /// <summary>Gets the login names of bot accounts that could not be deleted during the most recent one-shot reset for <paramref name="seasonKey"/>.</summary>
     public static IReadOnlyList<string> GetLastResetFailedAccounts(string? seasonKey)
@@ -432,7 +432,7 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         ILogger logger,
         string? seasonKey = null)
     {
-        var key = string.IsNullOrWhiteSpace(seasonKey) ? HnmoSeasonInstance.Current : seasonKey;
+        var key = string.IsNullOrWhiteSpace(seasonKey) ? HNMO.Interfaces.HnmoSeasonInstance.Current : seasonKey;
         ResetInProgressSeasons[key] = 1;
         try
         {
@@ -494,7 +494,7 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         ILogger logger,
         string? seasonKey = null)
     {
-        var key = string.IsNullOrWhiteSpace(seasonKey) ? HnmoSeasonInstance.Current : seasonKey;
+        var key = string.IsNullOrWhiteSpace(seasonKey) ? HNMO.Interfaces.HnmoSeasonInstance.Current : seasonKey;
         ResetInProgressSeasons[key] = 1;
         try
         {
@@ -535,9 +535,9 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         var generator = new BotGenerator(gameContext, logger);
         var partition = state.Partition = await BotServerPartition.CreateAsync(gameContext, configuration, logger).ConfigureAwait(false);
 
-        if (configuration.ResetBots && !partition.IsGenerator)
+        if (!partition.IsGenerator && (IsResetInProgress(HNMO.Interfaces.HnmoSeasonInstance.Current) || configuration.ResetBots))
         {
-            if (IsResetInProgress(HnmoSeasonInstance.Current) || await IsResetPendingAsync(gameContext, logger).ConfigureAwait(false))
+            if (IsResetInProgress(HNMO.Interfaces.HnmoSeasonInstance.Current) || await IsResetPendingAsync(gameContext, logger).ConfigureAwait(false))
             {
                 // The other server is about to delete or still deleting the accounts of this server's share.
                 // Spawning them now left bots online whose account is gone.

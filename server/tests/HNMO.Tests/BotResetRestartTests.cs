@@ -160,7 +160,10 @@ public sealed class BotResetRestartTests
             season).AsTask();
 
         await deleteStarted.Task.ConfigureAwait(false);
-        Assert.That(BotFeaturePlugIn.IsResetInProgress(season), Is.True);
+        Assert.Multiple(() =>
+        {
+            Assert.That(BotFeaturePlugIn.IsResetInProgress(season), Is.True);
+        });
 
         allowDeleteFinish.SetResult(true);
         try
