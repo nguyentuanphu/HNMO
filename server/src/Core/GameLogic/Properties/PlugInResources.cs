@@ -3697,6 +3697,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>WerewolfQuarrelNpcPlugIn_Description</c>.</summary>
     public static string WerewolfQuarrelNpcPlugIn_Description => GetText(nameof(WerewolfQuarrelNpcPlugIn_Description));
 
+    /// <summary>Gets the text <c>EngagementPlugIn_Description</c>.</summary>
+    public static string EngagementPlugIn_Description => GetText(nameof(EngagementPlugIn_Description));
+
+    /// <summary>Gets the text <c>EngagementPlugIn_Name</c>.</summary>
+    public static string EngagementPlugIn_Name => GetText(nameof(EngagementPlugIn_Name));
+
     /// <summary>Gets the text <c>ExtraEventPrizesPlugIn_Description</c>.</summary>
     public static string ExtraEventPrizesPlugIn_Description => GetText(nameof(ExtraEventPrizesPlugIn_Description));
 

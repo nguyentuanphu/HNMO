@@ -883,6 +883,11 @@ public class ResetOptionsPlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayerSt
             await missions.OnResetCompletedAsync(player).ConfigureAwait(false);
         }
 
+        if (Engagement.EngagementPlugIn.Find(player.GameContext) is { } engagement)
+        {
+            await engagement.OnResetCompletedAsync(player).ConfigureAwait(false);
+        }
+
         if (!isDelegated)
         {
             var ok = player.GetText($"Reset #{nextResets} completed!", $"Đã reset thành công lần {nextResets}!");

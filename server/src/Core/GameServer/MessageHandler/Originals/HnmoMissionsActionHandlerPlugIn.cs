@@ -5,10 +5,12 @@
 namespace HNMO.GameServer.MessageHandler.Originals;
 
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.Engagement;
 using HNMO.GameServer.Properties;
 using HNMO.Interfaces;
 using HNMO.Network.Packets.ClientToServer;
@@ -44,12 +46,24 @@ public class HnmoMissionsActionHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
+        var argument = request.Argument.Trim();
+        if (request.Action == HnmoMissionsAction.HnmoMissionsActionType.ClaimMission
+            && argument.StartsWith("pass:", StringComparison.OrdinalIgnoreCase))
+        {
+            if (HnmoF5HandlerGuards.GetFeature<EngagementPlugIn>(sender) is { } engagement
+                && int.TryParse(argument.AsSpan(5), NumberStyles.Integer, CultureInfo.InvariantCulture, out var tier))
+            {
+                await engagement.ClaimMilestoneAsync(sender, tier).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
         if (HnmoF5HandlerGuards.GetFeature<MissionsPlugIn>(sender) is not { } plugIn)
         {
             return;
         }
 
-        var argument = request.Argument.Trim();
         switch (request.Action)
         {
             case HnmoMissionsAction.HnmoMissionsActionType.ClaimMission:
