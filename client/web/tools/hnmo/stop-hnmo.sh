@@ -51,6 +51,9 @@ if command -v cygpath >/dev/null 2>&1; then
   ROOT_WIN="${ROOT_WIN//\\//}"
   ROOT_WIN="${ROOT_WIN%/}"
 fi
+APP_DIR="."
+if [ -d "$ROOT_PHYSICAL/app/web" ]; then APP_DIR="app"; fi
+DATA_DIR="save"
 DB_PHYSICAL=""
 if [ -d "$ROOT_PHYSICAL/save/database" ]; then
   DB_PHYSICAL="$ROOT_PHYSICAL/save/database"
@@ -89,23 +92,23 @@ esac
 
 read_port() {
   local p=""
-  if [ -f save/hnmo-settings.json ]; then
-    p="$(sed -n 's/.*"WebPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
+  if [ -f "$DATA_DIR/hnmo-settings.json" ]; then
+    p="$(sed -n 's/.*"WebPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' "$DATA_DIR/hnmo-settings.json" 2>/dev/null | head -1)"
   fi
   if [ -z "$p" ] && [ -n "${ASPNETCORE_URLS:-}" ]; then
     p="$(printf '%s' "$ASPNETCORE_URLS" | sed -n 's/.*:\([0-9][0-9]*\).*/\1/p' | head -1)"
   fi
-  if [ -z "$p" ] && [ -f web/appsettings.json ]; then
-    p="$(sed -n 's/.*"Urls"[^0-9]*:\([0-9]*\).*/\1/p' web/appsettings.json 2>/dev/null | head -1)"
+  if [ -z "$p" ] && [ -f "$APP_DIR/web/appsettings.json" ]; then
+    p="$(sed -n 's/.*"Urls"[^0-9]*:\([0-9]*\).*/\1/p' "$APP_DIR/web/appsettings.json" 2>/dev/null | head -1)"
   fi
   printf '%s\n' "${p:-8080}"
 }
 
 read_admin_port() {
   local p=""
-  p="$(sed -n 's/^[a-z0-9]* \([0-9][0-9]*\)$/\1/p' save/primary-season 2>/dev/null | head -1 || true)"
-  if [ -z "$p" ] && [ -f save/hnmo-settings.json ]; then
-    p="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1 || true)"
+  p="$(sed -n 's/^[a-z0-9]* \([0-9][0-9]*\)$/\1/p' "$DATA_DIR/primary-season" 2>/dev/null | head -1 || true)"
+  if [ -z "$p" ] && [ -f "$DATA_DIR/hnmo-settings.json" ]; then
+    p="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' "$DATA_DIR/hnmo-settings.json" 2>/dev/null | head -1 || true)"
   fi
   if [ -z "$p" ]; then
     p=8095

@@ -58,14 +58,14 @@ if (args.Length >= 2 && args[0] == "--roll-back")
     return;
 }
 
-var hnmoFolder = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
+var hnmoFolder = HnmoUpdater.ResolveRootFromWebBaseDirectory(AppContext.BaseDirectory);
 HNMO.Web.StartFailure.Watch(hnmoFolder);
 var isToolCommand = HostAccountCliArguments.IsHostAccountCommand(args) || WorldDataMoveBackCli.IsCommand(args) || RescueCli.IsRescueCommand(args) || (args.Length > 0 && args[0].StartsWith("--pack", StringComparison.Ordinal));
 
 // An update installed but never seen running, whose installer is gone (killed, or the computer restarted while it waited
 // for the new version): an installer copy puts the old version back once this process has ended (Updater.cs, SF1). The
 // version started by a running installer is left alone: the installer decides. One start at a time looks (S3).
-if (!isToolCommand && Directory.Exists(Path.Combine(hnmoFolder, "save", "updates")))
+if (!isToolCommand && Directory.Exists(Path.Combine(HnmoUpdater.ResolveDataDir(hnmoFolder), "updates")))
 {
     using var startLock = UpdateApplier.HoldStartLock(hnmoFolder, TimeSpan.FromSeconds(30), out var startLockFailure);
     if (startLock is null)
@@ -93,8 +93,9 @@ if (!isToolCommand && Directory.Exists(Path.Combine(hnmoFolder, "save", "updates
             return;
         case UpdateApplier.PendingKind.RestoreNeeded:
             // S-D: the old files are back; HNMO starts with its game server held until the save game from before is restored.
+            var backupFolderName = Path.GetFileName(HnmoUpdater.ResolveDataDir(hnmoFolder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
             var restoreNeeded = $"HNMO {pendingMarker!.FromVersion} is back from the update to {pendingMarker.ToVersion}, but the save game from before the update couldn't be restored by itself. "
-                + $"The game server waits: restore {UpdateApplier.IsSaveRestorePending(hnmoFolder) ?? "the backup from before the update"} (save/backups) {RescueText.RestoreEn()}.";
+                + $"The game server waits: restore {UpdateApplier.IsSaveRestorePending(hnmoFolder) ?? "the backup from before the update"} ({backupFolderName}/backups) {RescueText.RestoreEn()}.";
             UpdateApplier.ReportStartStopped(hnmoFolder, restoreNeeded);
             Console.Error.WriteLine(restoreNeeded);
             break;
@@ -256,7 +257,14 @@ static async Task<bool> AlreadyRunningHnmoAsync(int webPort)
 }
 
 var bridgeRoot = builder.Environment.ContentRootPath;
-var configuredSaveDir = Path.GetFullPath(Path.Combine(bridgeRoot, launcherOptions.SavePath));
+var tidyDataDir = HnmoUpdater.IsTidyLayout(hnmoFolder) ? HnmoUpdater.ResolveDataDir(hnmoFolder) : null;
+var configuredSaveDir = tidyDataDir is not null && string.Equals(launcherOptions.SavePath.Trim(), "../save", StringComparison.OrdinalIgnoreCase)
+    ? tidyDataDir
+    : Path.GetFullPath(Path.Combine(bridgeRoot, launcherOptions.SavePath));
+if (tidyDataDir is not null && !HasArg("--Launcher:SavePath") && string.Equals(launcherOptions.SavePath.Trim(), "../save", StringComparison.OrdinalIgnoreCase))
+{
+    launcherOptions.SavePath = Path.GetRelativePath(bridgeRoot, tidyDataDir);
+}
 var settingsFileEnv = Environment.GetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName);
 var settingsPath = !string.IsNullOrWhiteSpace(settingsFileEnv)
     ? Path.GetFullPath(settingsFileEnv)
@@ -314,7 +322,9 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
     launcherOptions.PostgresPath = hostSettings.PostgresPath;
     if (!HasArg("--Launcher:SavePath"))
     {
-        launcherOptions.SavePath = hostSettings.SavePath;
+        launcherOptions.SavePath = tidyDataDir is not null && string.Equals(hostSettings.SavePath.Trim(), "../save", StringComparison.OrdinalIgnoreCase)
+            ? Path.GetRelativePath(bridgeRoot, tidyDataDir)
+            : hostSettings.SavePath;
     }
 
     launcherOptions.DatabasePort = hostSettings.DatabasePort;
@@ -796,10 +806,10 @@ if (s9Files is not null)
     app.Lifetime.ApplicationStopping.Register(s9Files.Dispose);
 }
 
-var s6OverlayRoot = Path.Combine(dataParentDir, "save", "editor-overlay", "s6");
-var s9OverlayRoot = Path.Combine(dataParentDir, "save", "editor-overlay", "s9");
-var arenaOverlayRoot = Path.Combine(dataParentDir, "save", "editor-overlay", "arena");
-var classicOverlayRoot = Path.Combine(dataParentDir, "save", "editor-overlay", "classic");
+var s6OverlayRoot = Path.Combine(resolvedSaveDir, "editor-overlay", "s6");
+var s9OverlayRoot = Path.Combine(resolvedSaveDir, "editor-overlay", "s9");
+var arenaOverlayRoot = Path.Combine(resolvedSaveDir, "editor-overlay", "arena");
+var classicOverlayRoot = Path.Combine(resolvedSaveDir, "editor-overlay", "classic");
 var vendorRoot = Path.GetFullPath(Path.Combine(contentRoot, (HasArg("--HNMO:VendorPath") ? app.Configuration["HNMO:VendorPath"] : hostSettings?.VendorPath) ?? app.Configuration["HNMO:VendorPath"] ?? "../node_modules"));
 var allowedHosts = hostSettings?.RelayAllowedHosts ?? app.Configuration.GetSection("Relay:AllowedHosts").Get<string[]>() ?? ["127.0.0.1", "localhost"];
 var allowLoopback = hostSettings?.RelayAllowLoopback ?? app.Configuration.GetValue("Relay:AllowLoopback", true);

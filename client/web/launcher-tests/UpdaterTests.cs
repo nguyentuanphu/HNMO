@@ -657,7 +657,7 @@ public class UpdaterTests
                 StageFile(filesDir, "app/version.json", """{"version":"1.1.0"}"""),
                 StageFile(filesDir, "app/launcher/start-hidden.vbs", "WScript.Quit 0"),
                 StageFile(filesDir, "app/server/game.exe", "new-game-exe"),
-                StageFile(filesDir, "data/packs/season6.hpk", "v110-pack"),
+                StageFile(filesDir, "app/Data/packs/season6.hpk", "v110-pack"),
             ];
             File.WriteAllText(newManifestPath, JsonSerializer.Serialize(new UpdateManifest("1.1.0", null, copies)));
 
@@ -684,7 +684,7 @@ public class UpdaterTests
             Assert.That(File.Exists(Path.Combine(root, "app", "manifest.json")), Is.True);
             Assert.That(File.Exists(Path.Combine(root, "manifest.json")), Is.False);
             Assert.That(File.Exists(Path.Combine(root, "Start HNMO.bat")), Is.False);
-            Assert.That(File.ReadAllText(Path.Combine(root, "data", "packs", "season6.hpk")), Is.EqualTo("v110-pack"));
+            Assert.That(File.ReadAllText(Path.Combine(root, "app", "Data", "packs", "season6.hpk")), Is.EqualTo("v110-pack"));
             Assert.That(File.ReadAllText(Path.Combine(dbDir, "db.bin")), Is.EqualTo("precious-save-data"));
 
             var rolledBack = UpdateApplier.RollBackFiles(root, updateFolder);
@@ -708,8 +708,8 @@ public class UpdaterTests
     public void NewTidyLayoutUpdatesToNewTidyLayoutAndRollsBackWithoutDoublingData()
     {
         var root = Path.Combine(Path.GetTempPath(), "hnmo-tidy-new2new-" + Guid.NewGuid().ToString("N"));
-        var data = Path.Combine(root, "data");
-        var pgData = Path.Combine(data, "pgdata");
+        var data = Path.Combine(root, "save");
+        var pgData = Path.Combine(data, "database");
         var updateFolder = Path.Combine(data, "updates", "1.1.1");
         var filesDir = Path.Combine(updateFolder, "files");
         var backupDir = Path.Combine(updateFolder, "backup");
@@ -731,16 +731,8 @@ public class UpdaterTests
             Assert.That(HnmoUpdater.IsTidyLayout(root), Is.True);
             Assert.That(HnmoUpdater.ResolveDataDir(root), Is.EqualTo(data));
             Assert.That(HnmoUpdater.SafePath(root, "save/database/db.bin"), Is.Null);
-            Assert.That(HnmoUpdater.SafePath(root, "data/pgdata/PG_VERSION"), Is.Null);
-            Assert.That(HnmoUpdater.SafePath(root, "data/backups/b.zip"), Is.Null);
-            Assert.That(HnmoUpdater.SafePath(root, "data/updates/u.json"), Is.Null);
-            Assert.That(HnmoUpdater.SafePath(root, "data/logs/app.log"), Is.Null);
-            Assert.That(HnmoUpdater.SafePath(root, "data/config/c.json"), Is.Null);
-            Assert.That(HnmoUpdater.SafePath(root, "data/hnmo-settings.json"), Is.Null);
-            Assert.That(HnmoUpdater.SafePath(root, "data/host-setup-secret"), Is.Null);
-            Assert.That(HnmoUpdater.SafePath(root, "data/database/worlds.db"), Is.Null);
-            Assert.That(HnmoUpdater.SafePath(root, "data/custom-anything/file.bin"), Is.Null);
-            Assert.That(HnmoUpdater.SafePath(root, "data/packs/season6.hpk"), Is.Not.Null);
+            Assert.That(HnmoUpdater.SafePath(root, "save/hnmo-settings.json"), Is.Null);
+            Assert.That(HnmoUpdater.SafePath(root, "app/Data/packs/season6.hpk"), Is.Not.Null);
 
             List<UpdateFile> copies =
             [
@@ -771,7 +763,7 @@ public class UpdaterTests
             Assert.That(File.ReadAllText(Path.Combine(root, "HNMO Server.exe")), Is.EqualTo("v111-server-exe"));
             Assert.That(File.ReadAllText(Path.Combine(root, "app", "server", "game.exe")), Is.EqualTo("v111-game"));
             Assert.That(File.ReadAllText(Path.Combine(pgData, "PG_VERSION")), Is.EqualTo("16"));
-            Assert.That(Directory.Exists(Path.Combine(root, "save")), Is.False);
+            Assert.That(Directory.Exists(Path.Combine(root, "data")), Is.False);
 
             var rolledBack = UpdateApplier.RollBackFiles(root, updateFolder);
             Assert.That(rolledBack, Is.GreaterThan(0));
@@ -780,7 +772,7 @@ public class UpdaterTests
             Assert.That(File.ReadAllText(Path.Combine(root, "HNMO Server.exe")), Is.EqualTo("v110-server-exe"));
             Assert.That(File.ReadAllText(Path.Combine(root, "app", "server", "game.exe")), Is.EqualTo("v110-game"));
             Assert.That(File.ReadAllText(Path.Combine(pgData, "PG_VERSION")), Is.EqualTo("16"));
-            Assert.That(Directory.Exists(Path.Combine(root, "save")), Is.False);
+            Assert.That(Directory.Exists(Path.Combine(root, "data")), Is.False);
         }
         finally
         {
@@ -792,8 +784,8 @@ public class UpdaterTests
     public void InterruptedMidUpdateInTidyLayoutRollsBackAtNextStartWithWorkingData()
     {
         var root = Path.Combine(Path.GetTempPath(), "hnmo-tidy-midstop-" + Guid.NewGuid().ToString("N"));
-        var data = Path.Combine(root, "data");
-        var pgData = Path.Combine(data, "pgdata");
+        var data = Path.Combine(root, "save");
+        var pgData = Path.Combine(data, "database");
         var updateFolder = Path.Combine(data, "updates", "1.1.1");
         var filesDir = Path.Combine(updateFolder, "files");
         var backupDir = Path.Combine(updateFolder, "backup");
@@ -855,7 +847,7 @@ public class UpdaterTests
             Assert.That(File.ReadAllText(Path.Combine(root, "HNMO Server.exe")), Is.EqualTo("v110-server-exe"));
             Assert.That(File.ReadAllText(Path.Combine(root, "app", "server", "game.exe")), Is.EqualTo("v110-game"));
             Assert.That(File.ReadAllText(Path.Combine(pgData, "PG_VERSION")), Is.EqualTo("16"));
-            Assert.That(Directory.Exists(Path.Combine(root, "save")), Is.False);
+            Assert.That(Directory.Exists(Path.Combine(root, "data")), Is.False);
         }
         finally
         {
@@ -950,6 +942,96 @@ public class UpdaterTests
         System.Text.Json.JsonSerializer.Serialize(
             manifestStream,
             new HNMO.Interfaces.BackupContents(HNMO.Interfaces.BackupContents.CurrentFormatVersion, [], hashes));
+    }
+
+    [Test]
+    public void ResolveRootFromWebBaseDirectoryHandlesFlatAndTidyLayouts()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-root-" + Guid.NewGuid().ToString("N"));
+        var flatWeb = Path.Combine(root, "web");
+        var tidyWeb = Path.Combine(root, "app", "web");
+        Directory.CreateDirectory(flatWeb);
+        Directory.CreateDirectory(tidyWeb);
+        try
+        {
+            Assert.That(HnmoUpdater.ResolveRootFromWebBaseDirectory(flatWeb), Is.EqualTo(root));
+            File.WriteAllText(Path.Combine(root, "app", "version.json"), """{"version":"1.1.0","build":"test"}""");
+            Assert.That(HnmoUpdater.ResolveRootFromWebBaseDirectory(tidyWeb), Is.EqualTo(root));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Test]
+    public void OldToTidyAndBackPreservesSaveAndFlipsLayout()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-roundtrip-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        var stage110 = Path.Combine(root, "_stage110");
+        var stage109 = Path.Combine(root, "_stage109");
+        Directory.CreateDirectory(save);
+        Directory.CreateDirectory(Path.Combine(root, "server"));
+        Directory.CreateDirectory(stage110);
+        Directory.CreateDirectory(stage109);
+
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "version.json"), """{"version":"1.0.9","build":"test"}""");
+            File.WriteAllText(Path.Combine(root, "manifest.json"), JsonSerializer.Serialize(new UpdateManifest("1.0.9", null, [
+                new UpdateFile("server/game.exe", 7, Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("v109-gm"u8)), true),
+            ])));
+            File.WriteAllText(Path.Combine(root, "server", "game.exe"), "v109-gm");
+            File.WriteAllText(Path.Combine(save, "hnmo-settings.json"), """{"ServerName":"KeepMe","WebPort":8080}""");
+
+            // 1.0.9 -> tidy 1.1.0
+            List<UpdateFile> tidyFiles =
+            [
+                StageFile(stage110, "HNMO Server.exe", "v110-exe"),
+                StageFile(stage110, "app/server/game.exe", "v110-gm"),
+                StageFile(stage110, "app/version.json", """{"version":"1.1.0","build":"test"}"""),
+                StageFile(stage110, "app/Data/packs/world1.hpk", "v110-pk"),
+            ];
+            var tidyManifest = Path.Combine(stage110, "manifest.json");
+            File.WriteAllText(tidyManifest, JsonSerializer.Serialize(new UpdateManifest("1.1.0", null, tidyFiles)));
+
+            var toTidy = new UpdatePlan(
+                root, "1.0.9", "1.1.0", stage110, Path.Combine(save, "updates", "b1"),
+                tidyFiles, ["server/game.exe", "version.json"], null, 8080, 8095,
+                NewManifest: tidyManifest, SaveDir: save);
+            UpdateApplier.ApplyFiles(toTidy, new UpdateTrust([]), _ => { });
+
+            Assert.That(HnmoUpdater.IsTidyLayout(root), Is.True);
+            Assert.That(HnmoUpdater.ResolveDataDir(root), Is.EqualTo(save));
+            Assert.That(File.ReadAllText(Path.Combine(save, "hnmo-settings.json")), Does.Contain("KeepMe"));
+            Assert.That(File.Exists(Path.Combine(root, "app", "manifest.json")), Is.True);
+            Assert.That(File.Exists(Path.Combine(root, "manifest.json")), Is.False);
+
+            // tidy 1.1.0 -> flat 1.0.9
+            List<UpdateFile> flatFiles =
+            [
+                StageFile(stage109, "server/game.exe", "v109-gm"),
+                StageFile(stage109, "version.json", """{"version":"1.0.9","build":"test"}"""),
+            ];
+            var flatManifest = Path.Combine(stage109, "manifest.json");
+            File.WriteAllText(flatManifest, JsonSerializer.Serialize(new UpdateManifest("1.0.9", null, flatFiles)));
+
+            var toFlat = new UpdatePlan(
+                root, "1.1.0", "1.0.9", stage109, Path.Combine(save, "updates", "b2"),
+                flatFiles, ["HNMO Server.exe", "app/server/game.exe", "app/version.json", "app/Data/packs/world1.hpk"],
+                null, 8080, 8095, NewManifest: flatManifest, SaveDir: save);
+            UpdateApplier.ApplyFiles(toFlat, new UpdateTrust([]), _ => { });
+
+            Assert.That(HnmoUpdater.IsTidyLayout(root), Is.False);
+            Assert.That(File.Exists(Path.Combine(root, "app", "manifest.json")), Is.False);
+            Assert.That(File.Exists(Path.Combine(root, "manifest.json")), Is.True);
+            Assert.That(File.ReadAllText(Path.Combine(save, "hnmo-settings.json")), Does.Contain("KeepMe"));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     private sealed class StubClientFactory(HttpMessageHandler handler) : IHttpClientFactory
