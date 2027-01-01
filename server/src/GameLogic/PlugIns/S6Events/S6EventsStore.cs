@@ -133,16 +133,18 @@ public sealed class S6EventsStore
         }
     }
 
-    /// <summary>Appends a completed Last Man Standing winner record with Sydney timestamp.</summary>
+    /// <summary>Appends a completed Last Man Standing winner record with host-timezone timestamp.</summary>
     /// <param name="entry">Winner summary.</param>
-    public void RecordLmsWin(S6EventsLmsWinEntry entry)
+    /// <param name="timeZone">Optional host time zone; defaults to <c>Australia/Sydney</c>.</param>
+    public void RecordLmsWin(S6EventsLmsWinEntry entry, TimeZoneInfo? timeZone = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
         if (string.IsNullOrWhiteSpace(entry.CompletedAtSydney))
         {
-            var sydney = TimetableEngine.ResolveTimeZone("Australia/Sydney");
-            var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(entry.CompletedAtUtc, DateTimeKind.Utc), sydney);
-            entry.CompletedAtSydney = local.ToString("yyyy-MM-dd HH:mm:ss 'Sydney'", CultureInfo.InvariantCulture);
+            var zone = timeZone ?? TimetableEngine.ResolveTimeZone("Australia/Sydney");
+            var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(entry.CompletedAtUtc, DateTimeKind.Utc), zone);
+            entry.CompletedAtSydney = local.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
+                + (string.Equals(zone.Id, "Australia/Sydney", StringComparison.OrdinalIgnoreCase) ? " Sydney" : $" {zone.Id}");
         }
 
         lock (this._stateStore.SyncRoot)

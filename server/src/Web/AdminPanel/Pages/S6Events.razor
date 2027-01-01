@@ -237,7 +237,7 @@ else
                     <table class="table table-sm table-striped mb-0 stack-table">
                         <thead>
                             <tr>
-                                <th>@L("Time (Sydney)", "Giờ (Sydney)")</th>
+                                <th>@L("Time (Server)", "Giờ (Máy chủ)")</th>
                                 <th>@L("Winner", "Nhà Vô Địch")</th>
                                 <th>@L("Kills", "Hạ Gục")</th>
                                 <th>@L("Reward", "Phần Thưởng")</th>
@@ -247,7 +247,7 @@ else
                             @foreach (var win in this._state.LmsHistory.Take(20))
                             {
                                 <tr>
-                                    <td data-label="@L("Time (Sydney)", "Giờ (Sydney)")">@win.CompletedAtSydney</td>
+                                    <td data-label="@L("Time (Server)", "Giờ (Máy chủ)")">@win.CompletedAtSydney</td>
                                     <td data-label="@L("Winner", "Nhà Vô Địch")">@win.CharacterName (@win.LoginName)</td>
                                     <td data-label="@L("Kills", "Hạ Gục")">@win.Kills</td>
                                     <td data-label="@L("Reward", "Phần Thưởng")">@win.RewardSummary</td>

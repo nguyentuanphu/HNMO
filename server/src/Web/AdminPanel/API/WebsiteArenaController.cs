@@ -37,7 +37,25 @@ public sealed class WebsiteArenaController(IPersistenceContextProvider contextPr
 
         var cfg = await PlugInSettings.ReadActiveAsync<ArenaConfiguration>(contextProvider, typeof(ArenaPlugIn), () => new ArenaConfiguration(), this.HttpContext.RequestAborted).ConfigureAwait(false)
             ?? new ArenaConfiguration();
-        var json = ArenaDuels.LeaderboardJson(ArenaStore.Open(cfg.FileName));
+        var hostZone = this.ResolveHostTimeZone();
+        var json = ArenaDuels.LeaderboardJson(ArenaStore.Open(cfg.FileName), hostZone);
         return this.Content("{\"enabled\":true," + json[1..], "application/json");
+    }
+
+    private TimeZoneInfo ResolveHostTimeZone()
+    {
+        var services = this.HttpContext?.RequestServices;
+        if (services?.GetService(typeof(IServerProvider)) is IServerProvider provider
+            && provider.Servers.OfType<HNMO.GameLogic.IGameServerContextProvider>().FirstOrDefault() is { } running)
+        {
+            return running.Context.ServerTimeZone;
+        }
+
+        if (services?.GetService(typeof(HNMO.Web.AdminPanel.Services.IHostSettingsService)) is HNMO.Web.AdminPanel.Services.IHostSettingsService hostSettings)
+        {
+            return HostSettings.ResolveTimeZone(hostSettings.Load().TimeZoneId);
+        }
+
+        return HostSettings.ResolveTimeZone(null);
     }
 }
