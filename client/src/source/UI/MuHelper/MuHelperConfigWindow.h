@@ -78,7 +78,7 @@ namespace mu::ui::window
     {
         Rml::String title;
         Rml::String tabHunting, tabRecovery, tabObtain, tabUltimate, tabPresets;
-        Rml::String secCombat, secBuffs, secRecovery, secLoot, secPatrol, secHud;
+        Rml::String secCombat, secBuffs, secRecovery, secLoot, secPatrol, secSafety, secHud;
         Rml::String presetBalanced, presetAfk, presetBoss, presetTrainSolo, presetPartyBuff, presetResetOff;
         Rml::String extraFilterCount;
         Rml::String policyDisabledNotice, offlevelButton, offlevelHint, offlevelStatus;
@@ -95,11 +95,15 @@ namespace mu::ui::window
         Rml::String uapUseMana, uapManaPct, uapManaBuy, uapUseSd, uapSdPct, uapRetreatHp, uapAutoReturn, uapShowHud;
         Rml::String uapSparkle, uapBossFocus, uapTargetPriority, uapRareDrops, uapDepositJewels;
         Rml::String uapPatrol, uapPatrolIdle, uapAddSpot, uapClearSpots;
+        Rml::String uapAutoReset, uapAfkSummary, uapAutoStat, uapAntiPkRetreat, uapAutoMapProgression, uapAutoJoinEvents;
         Rml::String statTime, statKills, statExp, statZen, statTrips, uapResetStats, uapAutopick;
+        Rml::String appliesChar, secSkills, secRange, skillMain, skill1, skill2, skillSupport;
+        Rml::String attackRange, rangeUnit, origPosDesc, distanceDesc, counterRanged, usePetDesc;
     };
 
     struct MuHelperHnmoModel
     {
+        bool enabled = false;
         Rml::String tierLabel;
         int preset = 3;
         bool extrasTownAllowed = false;
@@ -111,6 +115,17 @@ namespace mu::ui::window
         bool targetAllowed = false;
         bool jewelAllowed = false;
         bool patrolAllowed = false;
+        bool autoReset = false;
+        bool afkSummary = false;
+        bool allowAutoReset = false;
+        bool allowAfkSummary = false;
+        bool autoStatEnabled = false;
+        bool antiPkRetreat = false;
+        bool allowAutoMapProgression = false;
+        bool allowAutoJoinEvents = false;
+        bool autoMapProgression = false;
+        bool autoJoinEvents = false;
+        Rml::String prefsSaveError;
         bool returnBagFull = false;
         bool returnOutPotions = false;
         Rml::String potionsToBuy = "0";
@@ -160,6 +175,11 @@ namespace mu::ui::window
         MuHelperConfigFeatures features;
         MuHelperCheckFields checks;
         MuHelperSlotIcons slots;
+
+        bool hasSkill2 = false;
+        bool hasSkill3 = false;
+        Rml::String skill2Name;
+        Rml::String skill3Name;
 
         Rml::String distanceTime = "0";
         Rml::String skill2Delay = "0";
@@ -212,6 +232,9 @@ namespace mu::ui::window
         // The settings the server sent, or the defaults (MainScene, on entering the game).
         void LoadSavedConfig(const MUHelper::ConfigData& config);
         void Reset();
+        void OnHnmoToggle(const Rml::String& key);
+        void OnRavenMode(int mode);
+        void OnSkillSubCon(int skillIndex, int subIdx);
         void SelectTab(int tabIndex);
         int ActiveTab() const { return m_activeTab; }
         void ApplyQuickPreset(int presetIndex);
@@ -227,9 +250,7 @@ namespace mu::ui::window
         void TriggerOfflineLeveling();
 
         void OnToggle(const Rml::String& key);
-        void OnSkillSubCon(int skillIndex, int subIdx);
         void OnButton(const Rml::String& key);
-        void OnHnmoToggle(const Rml::String& key);
         void OnHnmoAction(const Rml::String& key);
         void OnSlotClick(int slot);
         void OnSlotClear(int slot);

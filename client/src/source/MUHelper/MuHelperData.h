@@ -52,7 +52,9 @@ namespace MUHelper
 
 	typedef struct _PetAttackConfig
 	{
-		int iHuntingRange = 0;
+		// Default hunting range for new characters so auto-attack works out of the box;
+		// Deserialize() explicitly overwrites it from saved C2 AE server data.
+		int iHuntingRange = 6;
 
 		bool bLongRangeCounterAttack = false;
 		bool bReturnToOriginalPosition = false;

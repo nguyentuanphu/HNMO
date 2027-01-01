@@ -127,6 +127,9 @@ void LoadBundledFonts()
     // The map banner's lettering ("MU Map Name", italic only), generated from the original
     // client's map-name images by tools/MapNameFont. The themes name it as font-map-name.
     Rml::LoadFontFace("fonts/MuMapName-Italic.otf");
+
+    // Upright serif bold face for Auto Play window headings ("Tự động chơi" / "Auto Play").
+    Rml::LoadFontFace("fonts/DejaVuSerif-Bold.ttf");
 }
 } // namespace
 

@@ -78,45 +78,51 @@ namespace
             if (skill <= 0)
                 continue;
             const bool isBuff = SkillAttribute && SkillAttribute[skill].SkillUseType == SKILL_USE_TYPE_BRAND;
-            if (isBuff == buff)
-                return skill;
+            if (isBuff != buff)
+                continue;
+            // R20: never pick healing or defense-only skills as the attack skill.
+            if (!buff && (CMuHelperSkillPicker::IsHealingSkill(skill) || CMuHelperSkillPicker::IsDefenseSkill(skill)))
+                continue;
+            return skill;
         }
         return 0;
     }
 
     void PopulateConfigLabels(MuHelperConfigLabels& l)
     {
-        l.title = Narrow(I18N::Game::OfficialMUHelper);
+        l.title = Tx("Auto Play", "Tự động chơi");
         l.tabHunting = Tx("Combat", "Chiến đấu");
         l.tabRecovery = Tx("Recovery", "Hồi phục");
-        l.tabObtain = Tx("Obtain", "Nhặt đồ");
-        l.tabUltimate = Tx("Ultimate", "Ultimate");
-        l.tabPresets = Tx("Presets", "Cài đặt");
+        l.tabObtain = Tx("Pick up", "Nhặt đồ");
+        l.tabUltimate = Tx("Advanced", "Nâng cao");
+        l.tabPresets = Tx("Presets", "Mẫu lưu");
         l.secCombat = Tx("Combat & Skills", "Chiến đấu & Kỹ năng");
         l.secBuffs = Tx("Buffs & Party", "Hỗ trợ & Nhóm");
         l.secRecovery = Tx("Recovery & Survival", "Hồi phục & Sinh tồn");
         l.secLoot = Tx("Loot & Obtain", "Nhặt đồ & Sửa");
-        l.secPatrol = Tx("Ultimate & Off-Level", "Ultimate & Off-Level");
+        l.secPatrol = Tx("Character care", "Tự lo cho nhân vật");
+        l.secSafety = Tx("Safety & events", "An toàn và sự kiện");
         l.secHud = Tx("Session Stats", "Thống kê");
-        l.presetTrainSolo = Tx("Train Solo", "Train Solo");
-        l.presetPartyBuff = Tx("Party Buff", "Party Buff");
+        l.presetTrainSolo = Tx("Train Solo", "Luyện một mình");
+        l.presetPartyBuff = Tx("Party Buff", "Hỗ trợ nhóm");
         l.presetBalanced = l.presetTrainSolo;
         l.presetAfk = Tx("AFK Farm", "Cày AFK");
         l.presetBoss = Tx("Boss Hunt", "Săn Boss");
         l.presetResetOff = Tx("Reset All OFF", "Tắt hết");
         l.range = Narrow(I18N::Game::Range);
-        l.distance = Narrow(I18N::Game::Distance);
+        l.distance = Tx("Return after", "Về chỗ cũ sau");
+        l.distanceDesc = Tx("0 = return immediately", "0 = về ngay");
         l.basicSkill = Narrow(I18N::Game::BasicSkill);
         l.activationSkill1 = Narrow(I18N::Game::ActivationSkill1);
         l.activationSkill2 = Narrow(I18N::Game::ActivationSkill2);
         l.seconds = "s";
         l.potion = Narrow(I18N::Game::Potion);
-        l.potionPct = Tx("Potion HP <= (%)", "Bình Máu HP <= (%)");
+        l.potionPct = Tx("Drink HP below (%)", "Uống máu khi còn dưới (%)");
         l.healPct = Tx("Heal/Drain HP <= (%)", "Hồi máu HP <= (%)");
-        l.longDistance = Narrow(I18N::Game::LongDistanceCounterAttack);
-        l.origPosition = Narrow(I18N::Game::OriginalPosition);
+        l.origPosition = Tx("Return to start", "Về lại chỗ cũ");
+        l.longDistance = Tx("Counter ranged", "Đánh trả quái tầm xa");
         l.delay = Narrow(I18N::Game::Delay);
-        l.condition = Narrow(I18N::Game::Con);
+        l.condition = Tx("Condition", "Điều kiện");
         l.condNear = Tx("Nearby", "Quái gần");
         l.condAtk = Tx("Attacking", "Bị đánh");
         l.cond2 = "2+";
@@ -126,7 +132,7 @@ namespace
         l.combo = Narrow(I18N::Game::Combo);
         l.fallback = Tx("Basic attack fallback", "Đánh thường dự phòng");
         l.buffDuration = Narrow(I18N::Game::BuffDuration);
-        l.usePet = Tx("Use Pet", "Dùng Pet");
+        l.usePet = Tx("Use pet", "Dùng thú cưng");
         l.party = Narrow(I18N::Game::Party);
         l.partyHeal = Tx("Party Heal Priority", "Ưu tiên hồi máu nhóm");
         l.partyHealPct = Tx("Party Heal HP <= (%)", "Hồi máu nhóm HP <= (%)");
@@ -150,8 +156,8 @@ namespace
         l.autoDefend = Tx("Auto-defend when attacked", "Tự phản công khi bị đánh");
         l.add = Narrow(I18N::Game::Add);
         l.remove = Narrow(I18N::Game::Delete);
-        l.save = Narrow(I18N::Game::SaveSetting);
-        l.init = Narrow(I18N::Game::Initialization);
+        l.save = Tx("Save", "Lưu");
+        l.init = Tx("Reset", "Đặt lại");
         l.closeTip = Narrow(I18N::Game::Close388);
         l.extrasBagFull = Tx("Back to town when bag is full", "Về thành khi túi đồ đầy");
         l.extrasOutPotions = Tx("Back to town when out of potions", "Về thành khi hết Bình Máu");
@@ -163,11 +169,11 @@ namespace
         l.extrasAlertBagFull = Tx("Alert when bag is full", "Báo khi túi đồ đầy");
         l.extrasHint = Tx("Trips go to Lorencia potion seller and return.", "Về chỗ bán Bình Máu ở Lorencia rồi quay lại.");
         l.uapUseMana = Tx("Auto-drink Mana Potion", "Tự uống Bình Mana");
-        l.uapManaPct = Tx("Mana threshold MP <= (%)", "Uống Mana khi MP <= (%)");
+        l.uapManaPct = Tx("Drink Mana below (%)", "Uống mana khi còn dưới (%)");
         l.uapManaBuy = Tx("Mana Potions to buy", "Số Bình Mana cần mua");
         l.uapUseSd = Tx("Auto-drink SD Potion", "Tự uống Bình SD");
-        l.uapSdPct = Tx("SD threshold SD <= (%)", "Uống SD khi SD <= (%)");
-        l.uapRetreatHp = Tx("Emergency retreat HP <= %", "Chạy về thành HP <= %");
+        l.uapSdPct = Tx("Drink SD below (%)", "Uống SD khi còn dưới (%)");
+        l.uapRetreatHp = Tx("Return to town below HP (%)", "Về thành khi máu dưới (%)");
         l.uapAutoReturn = Tx("Auto-return after death", "Tự quay lại sau khi chết");
         l.uapShowHud = Tx("Show floating Ultimate HUD bar", "Hiện thanh Ultimate nổi");
         l.uapSparkle = Tx("3D Sparkle Trail & Ring", "Vệt sáng 3D & Vòng phạm vi");
@@ -177,6 +183,12 @@ namespace
         l.uapDepositJewels = Tx("Auto-deposit Jewels (Shift+B)", "Tự gửi Ngọc (Shift+B)");
         l.uapPatrol = Tx("Multi-spot patrol", "Tuần tra nhiều điểm");
         l.uapPatrolIdle = Tx("Switch spot idle (s)", "Đổi điểm sau (giây)");
+        l.uapAutoReset = Tx("Auto reset", "Tự reset");
+        l.uapAfkSummary = Tx("Return summary", "Tổng kết khi quay lại");
+        l.uapAutoStat = Tx("Auto add stats", "Tự cộng điểm");
+        l.uapAntiPkRetreat = Tx("Avoid attackers", "Tránh người chơi đang đánh mình");
+        l.uapAutoMapProgression = Tx("Auto map progression", "Tự đổi map theo cấp");
+        l.uapAutoJoinEvents = Tx("Auto join events", "Tự vào sự kiện");
         l.uapAddSpot = Tx("+ Add Current Spot", "+ Lưu vị trí hiện tại");
         l.uapClearSpots = Tx("Clear Spots", "Xóa điểm");
         l.statTime = Tx("Session time", "Thời gian chạy");
@@ -185,10 +197,22 @@ namespace
         l.statZen = Tx("Zen gained", "Zen nhận được");
         l.statTrips = Tx("Town trips", "Số lần về thành");
         l.uapResetStats = Tx("Reset Stats", "Đặt lại thống kê");
-        l.uapAutopick = Tx("Auto-Pick Best Skills", "Tự chọn kỹ năng tốt nhất");
-        l.policyDisabledNotice = Tx("Ultimate & Off-Level features follow host server policy.",
-                                    "Tính năng Ultimate & Off-Level tuân theo cấu hình server.");
-        l.offlevelButton = Tx("Start Offline Leveling (/offlevel)", "Bật Cày Offline (/offlevel)");
+        l.uapAutopick = Tx("Auto-pick best skills", "Tự chọn kỹ năng tốt nhất");
+        l.appliesChar = Tx("Applies to this character", "Áp dụng cho nhân vật này");
+        l.secSkills = Tx("Skills", "Kỹ năng");
+        l.secRange = Tx("Range", "Phạm vi");
+        l.skillMain = Tx("Main attack", "Đánh chính");
+        l.skill1 = Tx("Skill 1", "Kỹ năng 1");
+        l.skill2 = Tx("Skill 2", "Kỹ năng 2");
+        l.skillSupport = Tx("Support", "Hỗ trợ");
+        l.attackRange = Tx("Attack range", "Đánh trong tầm");
+        l.rangeUnit = Tx("tiles", "ô");
+        l.origPosDesc = Tx("Return after moving more than 8 tiles", "Quay về sau khi đi xa hơn 8 ô");
+        l.counterRanged = Tx("Counter ranged", "Đánh trả quái tầm xa");
+        l.usePetDesc = Tx("Fights beside you", "Tự đánh cùng chủ");
+        l.policyDisabledNotice = Tx("Advanced features follow host server policy.",
+                                    "Tính năng nâng cao tuân theo cấu hình server.");
+        l.offlevelButton = Tx("Start Offline Leveling", "Bật Cày Offline");
         l.offlevelHint = Tx("Disconnects safely while keeping AutoPlay running offline.",
                             "Ngắt kết nối an toàn và tiếp tục tự cày trên server.");
         l.extraFilterCount = Tx("0 / 12", "0 / 12");
@@ -298,6 +322,12 @@ void CMuHelperConfigWindow::Show(bool bShow)
         m_bHnmoInputsDirty = true;
         if (SocketClient && SocketClient->ToGameServer())
             SocketClient->ToGameServer()->SendHnmoUltimateAutoPlayRequest();
+        if (SocketClient != nullptr)
+        {
+            const auto queryPkt = MUHelper::HnmoState().BuildPrefsQueryPacket();
+            if (!queryPkt.empty())
+                SocketClient->Send(queryPkt.data(), static_cast<int32_t>(queryPkt.size()));
+        }
     }
     else
     {
@@ -366,69 +396,6 @@ float CMuHelperConfigWindow::GetKeyEventOrder()
     return 3.4f;
 }
 
-void CMuHelperConfigWindow::OnHnmoToggle(const Rml::String& key)
-{
-    auto& state = MUHelper::HnmoState();
-    const auto& pol = state.Policy();
-    auto& s = state.Settings();
-    s.showUltimateHud = false;
-
-    if (key == "return_bag_full")
-    {
-        if (pol.enabled && pol.extrasTown.allowed) s.returnWhenBagFull = !s.returnWhenBagFull;
-    }
-    else if (key == "return_out_potions")
-    {
-        if (pol.enabled && pol.extrasTown.allowed) s.returnWhenOutOfPotions = !s.returnWhenOutOfPotions;
-    }
-    else if (key == "sell_junk")
-    {
-        if (pol.enabled && pol.extrasTown.allowed) s.sellJunk = !s.sellJunk;
-    }
-    else if (key == "alert_death")
-    {
-        s.alertOnDeath = !s.alertOnDeath;
-    }
-    else if (key == "alert_bag_full")
-    {
-        s.alertOnBagFull = !s.alertOnBagFull;
-    }
-    else if (key == "use_mana")
-    {
-        if (pol.enabled && pol.manaSdPotions.allowed) s.useManaPotion = !s.useManaPotion;
-    }
-    else if (key == "use_sd")
-    {
-        if (pol.enabled && pol.manaSdPotions.allowed) s.useSdPotion = !s.useSdPotion;
-    }
-    else if (key == "auto_deposit_jewels")
-    {
-        if (pol.enabled && pol.jewelDeposit.allowed) s.autoDepositJewels = !s.autoDepositJewels;
-    }
-    else if (key == "prioritize_rare")
-    {
-        if (pol.enabled && pol.targetPriority.allowed) s.prioritizeRareDrops = !s.prioritizeRareDrops;
-    }
-    else if (key == "patrol_enabled")
-    {
-        if (pol.enabled && pol.patrol.allowed) s.patrolEnabled = !s.patrolEnabled;
-    }
-    else if (key == "auto_return_death")
-    {
-        if (pol.enabled && pol.survival.allowed) s.autoReturnAfterDeath = !s.autoReturnAfterDeath;
-    }
-    else if (key == "sparkle_guide")
-    {
-        if (pol.enabled && pol.sparkleGuide.allowed) s.sparkleGuide = !s.sparkleGuide;
-    }
-    else if (key == "boss_focus")
-    {
-        if (pol.enabled && pol.bossFocus.allowed) s.bossFocus = !s.bossFocus;
-    }
-
-    s.preset = MUHelper::UltimatePreset::Custom;
-}
-
 void CMuHelperConfigWindow::OnHnmoAction(const Rml::String& key)
 {
     auto& state = MUHelper::HnmoState();
@@ -436,14 +403,11 @@ void CMuHelperConfigWindow::OnHnmoAction(const Rml::String& key)
 
     if (key == "autopick_skills")
     {
-        for (int i = 0; i < MAX_SKILLS; ++i)
+        const int picked = PickFirstLearnedSkill(false);
+        if (picked > 0)
         {
-            if (CharacterAttribute && CharacterAttribute->Skill[i] > 0)
-            {
-                m_aiSelectedSkills[0] = CharacterAttribute->Skill[i];
-                UI::MuHelper::StagedConfig().aiSkill[0] = m_aiSelectedSkills[0];
-                break;
-            }
+            m_aiSelectedSkills[0] = picked;
+            UI::MuHelper::StagedConfig().aiSkill[0] = picked;
         }
     }
     else if (key == "reset_all_off")
@@ -478,6 +442,89 @@ void CMuHelperConfigWindow::OnHnmoAction(const Rml::String& key)
     {
         TriggerOfflineLeveling();
     }
+}
+
+void CMuHelperConfigWindow::OnHnmoToggle(const Rml::String& key)
+{
+    auto& state = MUHelper::HnmoState();
+    const auto& pol = state.Policy();
+    auto& s = state.Settings();
+    auto flip = [](bool& value) { value = !value; };
+
+    if (key == "use_mana" && pol.enabled && pol.manaSdPotions.allowed) flip(s.useManaPotion);
+    else if (key == "use_sd" && pol.enabled && pol.manaSdPotions.allowed) flip(s.useSdPotion);
+    else if (key == "return_out_potions" && pol.enabled && pol.extrasTown.allowed) flip(s.returnWhenOutOfPotions);
+    else if (key == "auto_deposit_jewels" && pol.enabled && pol.jewelDeposit.allowed) flip(s.autoDepositJewels);
+    else if (key == "prioritize_rare" && pol.enabled && pol.targetPriority.allowed) flip(s.prioritizeRareDrops);
+    else if (key == "return_bag_full" && pol.enabled && pol.extrasTown.allowed) flip(s.returnWhenBagFull);
+    else if (key == "sell_junk" && pol.enabled && pol.extrasTown.allowed) flip(s.sellJunk);
+    else if (key == "boss_focus" && pol.enabled && pol.bossFocus.allowed) flip(s.bossFocus);
+    else if (key == "sparkle_guide" && pol.enabled && pol.sparkleGuide.allowed) flip(s.sparkleGuide);
+    else if (key == "auto_return_death" && pol.enabled && pol.survival.allowed) flip(s.autoReturnAfterDeath);
+    else if (key == "alert_death") flip(s.alertOnDeath);
+    else if (key == "alert_bag_full") flip(s.alertOnBagFull);
+    else if (key == "patrol_enabled" && pol.enabled && pol.patrol.allowed) flip(s.patrolEnabled);
+    else if (key == "auto_reset")
+    {
+        if (state.ToggleAutoReset(!state.Prefs().autoReset) && SocketClient != nullptr)
+        {
+            const auto savePkt = state.BuildPrefsSavePacket();
+            if (!savePkt.empty())
+                SocketClient->Send(savePkt.data(), static_cast<int32_t>(savePkt.size()));
+        }
+    }
+    else if (key == "afk_summary")
+    {
+        if (state.ToggleAfkSummary(!state.Prefs().afkSummary) && SocketClient != nullptr)
+        {
+            const auto savePkt = state.BuildPrefsSavePacket();
+            if (!savePkt.empty())
+                SocketClient->Send(savePkt.data(), static_cast<int32_t>(savePkt.size()));
+        }
+    }
+    else if (key == "auto_stat")
+    {
+        if (state.ToggleAutoStat(!state.Prefs().autoStatEnabled) && SocketClient != nullptr)
+        {
+            const auto savePkt = state.BuildPrefsSavePacket();
+            if (!savePkt.empty())
+                SocketClient->Send(savePkt.data(), static_cast<int32_t>(savePkt.size()));
+        }
+    }
+    else if (key == "anti_pk_retreat")
+    {
+        if (state.ToggleAntiPkRetreat(!state.Prefs().antiPkRetreat) && SocketClient != nullptr)
+        {
+            const auto savePkt = state.BuildPrefsSavePacket();
+            if (!savePkt.empty())
+                SocketClient->Send(savePkt.data(), static_cast<int32_t>(savePkt.size()));
+        }
+    }
+    else if (key == "auto_map_progression")
+    {
+        if (state.ToggleAutoMapProgression(!state.Prefs().autoMapProgression) && SocketClient != nullptr)
+        {
+            const auto savePkt = state.BuildPrefsSavePacket();
+            if (!savePkt.empty())
+                SocketClient->Send(savePkt.data(), static_cast<int32_t>(savePkt.size()));
+        }
+    }
+    else if (key == "auto_join_events")
+    {
+        if (state.ToggleAutoJoinEvents(!state.Prefs().autoJoinEvents) && SocketClient != nullptr)
+        {
+            const auto savePkt = state.BuildPrefsSavePacket();
+            if (!savePkt.empty())
+                SocketClient->Send(savePkt.data(), static_cast<int32_t>(savePkt.size()));
+        }
+    }
+}
+
+void CMuHelperConfigWindow::OnRavenMode(int mode)
+{
+    if (mode < 0 || mode > 2)
+        return;
+    UI::MuHelper::StagedConfig().iDarkRavenMode = mode;
 }
 
 void CMuHelperConfigWindow::SelectTab(int tabIndex)
@@ -528,14 +575,20 @@ void CMuHelperConfigWindow::ApplyQuickPreset(int presetIndex)
     const UI::MuHelper::ClassFeatures features = UI::MuHelper::ResolveClassFeatures(BaseClass());
     const bool comboAllowed = features.combo && !cs.IsClassicRealm();
 
-    ResetConfig(false);
+    // R20: keep player's other settings when applying a quick preset; only update preset-targeted fields.
     ConfigData& c = UI::MuHelper::StagedConfig();
-    const int attackSkill = PickFirstLearnedSkill(false);
-    const int buffSkill = PickFirstLearnedSkill(true);
-    if (attackSkill > 0)
-        c.aiSkill[0] = attackSkill;
-    if (buffSkill > 0)
-        c.aiBuff[0] = buffSkill;
+    if (c.aiSkill[0] <= 0)
+    {
+        const int attackSkill = PickFirstLearnedSkill(false);
+        if (attackSkill > 0)
+            c.aiSkill[0] = attackSkill;
+    }
+    if (c.aiBuff[0] <= 0)
+    {
+        const int buffSkill = PickFirstLearnedSkill(true);
+        if (buffSkill > 0)
+            c.aiBuff[0] = buffSkill;
+    }
 
     c.iHuntingRange = std::min(6, MaxHuntingRange);
     c.iObtainingRange = MaxObtainingRange;
@@ -594,8 +647,7 @@ void CMuHelperConfigWindow::ApplyQuickPreset(int presetIndex)
     if (pol.enabled && pol.presetsStats.allowed)
     {
         MUHelper::HnmoState().ApplyPreset(hnmoPreset);
-        MUHelper::HnmoState().Settings().preset = static_cast<MUHelper::UltimatePreset>(
-            std::clamp(presetIndex, 0, 3));
+        MUHelper::HnmoState().Settings().preset = hnmoPreset;
     }
 
     ApplyConfig();
@@ -912,7 +964,7 @@ void CMuHelperConfigWindow::ResetConfig(bool allOff)
 {
     ConfigData& c = UI::MuHelper::StagedConfig();
 
-    c.iHuntingRange = 0;
+    c.iHuntingRange = allOff ? 0 : std::min(6, MaxHuntingRange);
 
     c.iMaxSecondsAway = 0;
     c.bLongRangeCounterAttack = false;
@@ -1020,7 +1072,6 @@ void CMuHelperConfigWindow::SaveConfig()
 
 void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperConfigRmlModel& model)
 {
-    c.Bind("text_px", &model.textPx);
     c.Bind("helper_active", &model.helperActive);
     c.Bind("active_tab", &model.activeTab);
     c.Bind("status_text", &model.statusText);
@@ -1035,9 +1086,6 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
 
     c.Bind("hunt_range", &model.huntRange);
     c.Bind("pick_range", &model.pickRange);
-    c.Bind("raven_mode", &model.ravenMode);
-    c.Bind("skill2_sub_con", &model.skill2SubCon);
-    c.Bind("skill3_sub_con", &model.skill3SubCon);
 
     auto features = c.RegisterStruct<MuHelperConfigFeatures>();
     features.RegisterMember("skill3", &MuHelperConfigFeatures::skill3);
@@ -1092,6 +1140,10 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     slots.RegisterMember("s5", &MuHelperSlotIcons::s5);
     c.Bind("slots", &model.slots);
 
+    c.Bind("has_skill2", &model.hasSkill2);
+    c.Bind("has_skill3", &model.hasSkill3);
+    c.Bind("skill2_name", &model.skill2Name);
+    c.Bind("skill3_name", &model.skill3Name);
     c.Bind("distance_time", &model.distanceTime);
     c.Bind("skill2_delay", &model.skill2Delay);
     c.Bind("skill3_delay", &model.skill3Delay);
@@ -1109,6 +1161,7 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     c.Bind("extra_items", &model.extraItems);
 
     auto hnmo = c.RegisterStruct<MuHelperHnmoModel>();
+    hnmo.RegisterMember("enabled", &MuHelperHnmoModel::enabled);
     hnmo.RegisterMember("tier_label", &MuHelperHnmoModel::tierLabel);
     hnmo.RegisterMember("preset", &MuHelperHnmoModel::preset);
     hnmo.RegisterMember("extras_town_allowed", &MuHelperHnmoModel::extrasTownAllowed);
@@ -1141,6 +1194,17 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     hnmo.RegisterMember("prioritize_rare", &MuHelperHnmoModel::prioritizeRare);
     hnmo.RegisterMember("auto_deposit_jewels", &MuHelperHnmoModel::autoDepositJewels);
     hnmo.RegisterMember("patrol_enabled", &MuHelperHnmoModel::patrolEnabled);
+    hnmo.RegisterMember("auto_reset", &MuHelperHnmoModel::autoReset);
+    hnmo.RegisterMember("afk_summary", &MuHelperHnmoModel::afkSummary);
+    hnmo.RegisterMember("allow_auto_reset", &MuHelperHnmoModel::allowAutoReset);
+    hnmo.RegisterMember("allow_afk_summary", &MuHelperHnmoModel::allowAfkSummary);
+    hnmo.RegisterMember("auto_stat_enabled", &MuHelperHnmoModel::autoStatEnabled);
+    hnmo.RegisterMember("anti_pk_retreat", &MuHelperHnmoModel::antiPkRetreat);
+    hnmo.RegisterMember("allow_auto_map_progression", &MuHelperHnmoModel::allowAutoMapProgression);
+    hnmo.RegisterMember("allow_auto_join_events", &MuHelperHnmoModel::allowAutoJoinEvents);
+    hnmo.RegisterMember("auto_map_progression", &MuHelperHnmoModel::autoMapProgression);
+    hnmo.RegisterMember("auto_join_events", &MuHelperHnmoModel::autoJoinEvents);
+    hnmo.RegisterMember("prefs_save_error", &MuHelperHnmoModel::prefsSaveError);
     hnmo.RegisterMember("patrol_idle_seconds", &MuHelperHnmoModel::patrolIdleSeconds);
     hnmo.RegisterMember("spots_text", &MuHelperHnmoModel::spotsText);
     hnmo.RegisterMember("stat_time", &MuHelperHnmoModel::statTime);
@@ -1162,6 +1226,7 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     labels.RegisterMember("sec_recovery", &MuHelperConfigLabels::secRecovery);
     labels.RegisterMember("sec_loot", &MuHelperConfigLabels::secLoot);
     labels.RegisterMember("sec_patrol", &MuHelperConfigLabels::secPatrol);
+    labels.RegisterMember("sec_safety", &MuHelperConfigLabels::secSafety);
     labels.RegisterMember("sec_hud", &MuHelperConfigLabels::secHud);
     labels.RegisterMember("preset_balanced", &MuHelperConfigLabels::presetBalanced);
     labels.RegisterMember("preset_afk", &MuHelperConfigLabels::presetAfk);
@@ -1176,6 +1241,7 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     labels.RegisterMember("offlevel_status", &MuHelperConfigLabels::offlevelStatus);
     labels.RegisterMember("range", &MuHelperConfigLabels::range);
     labels.RegisterMember("distance", &MuHelperConfigLabels::distance);
+    labels.RegisterMember("distance_desc", &MuHelperConfigLabels::distanceDesc);
     labels.RegisterMember("basic_skill", &MuHelperConfigLabels::basicSkill);
     labels.RegisterMember("activation_skill1", &MuHelperConfigLabels::activationSkill1);
     labels.RegisterMember("activation_skill2", &MuHelperConfigLabels::activationSkill2);
@@ -1251,11 +1317,29 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     labels.RegisterMember("uap_clear_spots", &MuHelperConfigLabels::uapClearSpots);
     labels.RegisterMember("stat_time", &MuHelperConfigLabels::statTime);
     labels.RegisterMember("stat_kills", &MuHelperConfigLabels::statKills);
+    labels.RegisterMember("applies_char", &MuHelperConfigLabels::appliesChar);
+    labels.RegisterMember("sec_skills", &MuHelperConfigLabels::secSkills);
+    labels.RegisterMember("sec_range", &MuHelperConfigLabels::secRange);
+    labels.RegisterMember("skill_main", &MuHelperConfigLabels::skillMain);
+    labels.RegisterMember("skill_1", &MuHelperConfigLabels::skill1);
+    labels.RegisterMember("skill_2", &MuHelperConfigLabels::skill2);
+    labels.RegisterMember("skill_support", &MuHelperConfigLabels::skillSupport);
+    labels.RegisterMember("attack_range", &MuHelperConfigLabels::attackRange);
+    labels.RegisterMember("range_unit", &MuHelperConfigLabels::rangeUnit);
+    labels.RegisterMember("orig_pos_desc", &MuHelperConfigLabels::origPosDesc);
+    labels.RegisterMember("counter_ranged", &MuHelperConfigLabels::counterRanged);
+    labels.RegisterMember("use_pet_desc", &MuHelperConfigLabels::usePetDesc);
     labels.RegisterMember("stat_exp", &MuHelperConfigLabels::statExp);
     labels.RegisterMember("stat_zen", &MuHelperConfigLabels::statZen);
     labels.RegisterMember("stat_trips", &MuHelperConfigLabels::statTrips);
     labels.RegisterMember("uap_reset_stats", &MuHelperConfigLabels::uapResetStats);
     labels.RegisterMember("uap_autopick", &MuHelperConfigLabels::uapAutopick);
+    labels.RegisterMember("uap_auto_reset", &MuHelperConfigLabels::uapAutoReset);
+    labels.RegisterMember("uap_afk_summary", &MuHelperConfigLabels::uapAfkSummary);
+    labels.RegisterMember("uap_auto_stat", &MuHelperConfigLabels::uapAutoStat);
+    labels.RegisterMember("uap_anti_pk_retreat", &MuHelperConfigLabels::uapAntiPkRetreat);
+    labels.RegisterMember("uap_auto_map_progression", &MuHelperConfigLabels::uapAutoMapProgression);
+    labels.RegisterMember("uap_auto_join_events", &MuHelperConfigLabels::uapAutoJoinEvents);
     c.Bind("labels", &model.labels);
 
     c.BindEventCallback("muhelper_tab",
@@ -1263,12 +1347,6 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
         {
             if (args.size() == 1)
                 SelectTab(args[0].Get<int>(0));
-        });
-    c.BindEventCallback("muhelper_hnmo_toggle",
-        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
-        {
-            if (args.size() == 1)
-                OnHnmoToggle(args[0].Get<Rml::String>());
         });
     c.BindEventCallback("muhelper_hnmo_preset",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
@@ -1286,11 +1364,11 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
             if (args.size() == 1)
                 OnHnmoAction(args[0].Get<Rml::String>());
         });
-    c.BindEventCallback("muhelper_toggle",
+    c.BindEventCallback("muhelper_hnmo_toggle",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
         {
             if (args.size() == 1)
-                OnToggle(args[0].Get<Rml::String>());
+                OnHnmoToggle(args[0].Get<Rml::String>());
         });
     c.BindEventCallback("muhelper_skill_sub",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
@@ -1299,10 +1377,16 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
                 OnSkillSubCon(args[0].Get<int>(-1), args[1].Get<int>(-1));
         });
     c.BindEventCallback("muhelper_raven_mode",
-        [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
+        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
         {
             if (args.size() == 1)
-                UI::MuHelper::StagedConfig().iDarkRavenMode = args[0].Get<int>(PET_ATTACK_CEASE);
+                OnRavenMode(args[0].Get<int>(-1));
+        });
+    c.BindEventCallback("muhelper_toggle",
+        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
+        {
+            if (args.size() == 1)
+                OnToggle(args[0].Get<Rml::String>());
         });
     c.BindEventCallback("muhelper_button",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
@@ -1478,6 +1562,16 @@ void CMuHelperConfigWindow::SyncRmlModel()
     slots.s5 = UI::MuHelper::SkillIconDecorator(m_aiSelectedSkills[5]);
     SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::slots, "slots", slots);
 
+    auto skillLabel = [](int skillId) -> Rml::String {
+        if (skillId <= 0 || SkillAttribute == nullptr || skillId >= MAX_SKILLS)
+            return {};
+        return Narrow(SkillAttribute[skillId].Name);
+    };
+    SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::hasSkill2, "has_skill2", m_aiSelectedSkills[1] > 0);
+    SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::hasSkill3, "has_skill3", m_aiSelectedSkills[2] > 0);
+    SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::skill2Name, "skill2_name", skillLabel(m_aiSelectedSkills[1]));
+    SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::skill3Name, "skill3_name", skillLabel(m_aiSelectedSkills[2]));
+
     if (m_bExtraItemsDirty)
     {
         m_bExtraItemsDirty = false;
@@ -1509,6 +1603,7 @@ void CMuHelperConfigWindow::SyncRmlModel()
     SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::policyFlags, "policy_flags", polFlags);
 
     MuHelperHnmoModel& hnmo = model.hnmo;
+    hnmo.enabled = pol.enabled;
     hnmo.tierLabel = !pol.enabled
         ? Tx("Disabled by server administrator", "Quản trị viên đã tắt")
         : (pol.vipLevel >= 2
@@ -1545,6 +1640,20 @@ void CMuHelperConfigWindow::SyncRmlModel()
     hnmo.prioritizeRare = hs.prioritizeRareDrops;
     hnmo.autoDepositJewels = hs.autoDepositJewels;
     hnmo.patrolEnabled = hs.patrolEnabled;
+    const auto& prefs = hnmoState.Prefs();
+    hnmo.autoReset = prefs.autoReset;
+    hnmo.afkSummary = prefs.afkSummary;
+    hnmo.allowAutoReset = prefs.allowAutoReset;
+    hnmo.allowAfkSummary = prefs.allowAfkSummary;
+    hnmo.autoStatEnabled = prefs.autoStatEnabled;
+    hnmo.antiPkRetreat = prefs.antiPkRetreat;
+    hnmo.allowAutoMapProgression = prefs.allowAutoMapProgression;
+    hnmo.allowAutoJoinEvents = prefs.allowAutoJoinEvents;
+    hnmo.autoMapProgression = prefs.autoMapProgression;
+    hnmo.autoJoinEvents = prefs.autoJoinEvents;
+    hnmo.prefsSaveError = hnmoState.PrefsSaveFailed()
+        ? Tx("Could not save setting.", "Không lưu được cài đặt.")
+        : Rml::String();
     hnmo.spotsText = std::to_string(hs.patrolSpots.size()) + " / 8";
     hnmo.statTime = FormatDuration(st.elapsedMs);
     hnmo.statKills = std::to_string(st.kills);

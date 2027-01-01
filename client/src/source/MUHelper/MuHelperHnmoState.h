@@ -83,6 +83,25 @@ namespace MUHelper
         bool bossFocus = false;
     };
 
+    struct HnmoAutoPlayPrefs
+    {
+        bool autoStatEnabled = false;
+        int strPercent = 0;
+        int agiPercent = 0;
+        int vitPercent = 0;
+        int enePercent = 0;
+        int cmdPercent = 0;
+        bool antiPkRetreat = false;
+        bool autoMapProgression = false;
+        bool autoJoinEvents = false;
+        bool autoReset = false;
+        bool afkSummary = false;
+        bool allowAutoReset = false;
+        bool allowAfkSummary = false;
+        bool allowAutoMapProgression = false;
+        bool allowAutoJoinEvents = false;
+    };
+
     struct HnmoSessionStats
     {
         uint64_t elapsedMs = 0;
@@ -105,6 +124,19 @@ namespace MUHelper
         const HnmoSessionStats& Stats() const { return m_stats; }
 
         bool HandlePolicyPacket(const std::uint8_t* data, std::size_t size);
+        bool HandlePrefsPacket(const std::uint8_t* data, std::size_t size);
+        std::vector<std::uint8_t> BuildPrefsQueryPacket() const;
+        std::vector<std::uint8_t> BuildPrefsSavePacket() const;
+        bool ToggleAutoReset(bool enabled);
+        bool ToggleAfkSummary(bool enabled);
+        bool ToggleAutoStat(bool enabled);
+        bool ToggleAntiPkRetreat(bool enabled);
+        bool ToggleAutoMapProgression(bool enabled);
+        bool ToggleAutoJoinEvents(bool enabled);
+        const HnmoAutoPlayPrefs& Prefs() const { return m_prefs; }
+        bool PrefsSaveFailed() const { return !m_prefsSaveErrorCode.empty(); }
+        const std::string& PrefsSaveErrorCode() const { return m_prefsSaveErrorCode; }
+        void ResetPrefsForTesting();
         void SetPolicyForTesting(const UltimateAutoPlayPolicy& policy) { m_policy = policy; }
         void ApplyPreset(UltimatePreset preset);
         void ResetSettingsToDefaults();
@@ -124,9 +156,12 @@ namespace MUHelper
     private:
         UltimateAutoPlayPolicy m_policy;
         HnmoAutoPlaySettings m_settings;
+        HnmoAutoPlayPrefs m_prefs;
+        HnmoAutoPlayPrefs m_confirmedPrefs;
         HnmoSessionStats m_stats;
         bool m_onTrip = false;
         std::string m_tripStepLabel;
+        std::string m_prefsSaveErrorCode;
     };
 
     HnmoAutoPlayState& HnmoState();

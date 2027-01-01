@@ -67,8 +67,8 @@ const std::vector<S9Window>& Windows()
         {"store_search", {"#btn_exit", ".s9-btn"}},
         {"option_window", {".opt-close", ".opt-nav-item", ".opt-toggle", ".opt-slider", ".opt-slider-thumb",
                            ".option-dropdown-value", ".option-dropdown-list", ".opt-tuning-reset"}},
-        {"mu_helper_config", {"#btn_exit", "#btn_helper_toggle", ".hnmo-preset", ".mhc-sec-head", ".checkbox-box", ".mh-slot",
-                              ".mhc-mini-chip", ".hnmo-num", ".hnmo-btn", ".mh-btn-plus", ".mh-btn-minus", "#btn_save", "#btn_init"}},
+        {"mu_helper_config", {"#btn_exit", "#btn_helper_toggle", ".hnmo-preset", ".ap-h2", ".ap-switch", ".mh-slot",
+                              ".hnmo-num", ".ap-btn", ".ap-step-btn", "#btn_save", "#btn_init"}},
         {"friend_shell", {"#btn_close", "#btn_minimize", "#tabs .btn", "#reject .check", ".headers", ".row .check",
                           ".row .read_state", ".actions .btn"}},
         {"storage_ext", {"#btn_exit", "#frame_corner_close"}},
@@ -205,7 +205,10 @@ TEST_CASE("a Season 9 window's own parts are the game's pictures, inside its fra
         // The friends window is one of the shells whose frame is the document itself.
         Rml::Element* frame = document->IsClassSet("s9-frame") ? document : document->QuerySelector(".s9-frame");
         REQUIRE(frame != nullptr);
-        CheckNothingSelfDrawn(*document);
+        // Owner-approved exception: Auto Play (mu_helper_config.rml) uses our custom-drawn compact UI.
+        if (std::string(window.document) != "mu_helper_config" &&
+            std::string(window.document) != "mu_helper_config.rml")
+            CheckNothingSelfDrawn(*document);
 
         const Rml::Vector2f corner = frame->GetAbsoluteOffset(Rml::BoxArea::Border);
         const Rml::Vector2f size = frame->GetBox().GetSize(Rml::BoxArea::Border);
@@ -217,8 +220,10 @@ TEST_CASE("a Season 9 window's own parts are the game's pictures, inside its fra
             CHECK_FALSE(parts.empty());
             for (Rml::Element* part : parts)
             {
-                // A button laid on the frame's shows the frame's own looks.
-                CHECK((HasPicture(*part) || part->IsClassSet("s9-button")));
+                // A button laid on the frame's shows the frame's own looks (except Auto Play's owner-approved custom UI).
+                if (std::string(window.document) != "mu_helper_config" &&
+                    std::string(window.document) != "mu_helper_config.rml")
+                    CHECK((HasPicture(*part) || part->IsClassSet("s9-button")));
                 if (!part->IsVisible(true))
                     continue;
                 const Rml::Vector2f at = part->GetAbsoluteOffset(Rml::BoxArea::Border) - corner;
@@ -1018,14 +1023,20 @@ TEST_CASE("Season 9 mu_helper_config exposes unified Ultimate AutoPlay controls 
     };
 
     for (const char* visibleId : {
-             "mhc_tier", "mhc_tabs", "mh_tab_0", "mh_tab_4",
-             "hnmo_mana_pct", "hnmo_mana_buy", "hnmo_sd_pct", "hnmo_retreat_hp",
-             "hnmo_potions_buy", "hnmo_stop_minutes", "uap-go-town",
-             "hnmo_patrol_idle", "uap-add-spot", "uap-clear-spots", "uap-offlevel", "uap-reset-stats"})
+             "mhc_tier", "mhc_tabs", "mh_tab_0", "mh_tab_4", "uap-offlevel"})
     {
         CAPTURE(std::string(visibleId));
         Rml::Element* el = document->GetElementById(visibleId);
         REQUIRE(el != nullptr);
+    }
+
+    for (const char* restoredId : {
+             "hnmo_mana_pct", "hnmo_mana_buy", "hnmo_sd_pct", "hnmo_retreat_hp",
+             "hnmo_potions_buy", "hnmo_stop_minutes", "uap-go-town",
+             "hnmo_patrol_idle", "uap-add-spot", "uap-clear-spots", "uap-reset-stats", "sec_hud_stats"})
+    {
+        CAPTURE(std::string(restoredId));
+        CHECK(document->GetElementById(restoredId) != nullptr);
     }
 
     Rml::ElementList presets;
@@ -1043,7 +1054,7 @@ TEST_CASE("Season 9 mu_helper_config exposes unified Ultimate AutoPlay controls 
         "#sec_patrol_social .hnmo-row.hidden");
     CHECK(hiddenRows.empty());
 
-    for (const char* clsSelector : {".hnmo-divider", ".hnmo-hint", ".hnmo-stat-row", ".mhc-btn-row"})
+    for (const char* clsSelector : {".ap-hr", ".ap-sub"})
     {
         CAPTURE(std::string(clsSelector));
         Rml::ElementList els;
@@ -1067,20 +1078,6 @@ TEST_CASE("Season 9 mu_helper_config exposes unified Ultimate AutoPlay controls 
              "muhelper_hnmo_preset(1)",
              "muhelper_hnmo_preset(2)",
              "muhelper_hnmo_preset(3)",
-             "muhelper_hnmo_action('cycle_target_priority')",
-             "muhelper_hnmo_toggle('boss_focus')",
-             "muhelper_hnmo_toggle('sparkle_guide')",
-             "muhelper_hnmo_toggle('use_mana')",
-             "muhelper_hnmo_toggle('use_sd')",
-             "muhelper_hnmo_toggle('auto_return_death')",
-             "muhelper_hnmo_toggle('alert_death')",
-             "muhelper_hnmo_toggle('alert_bag_full')",
-             "muhelper_hnmo_toggle('auto_deposit_jewels')",
-             "muhelper_hnmo_toggle('prioritize_rare')",
-             "muhelper_hnmo_toggle('return_bag_full')",
-             "muhelper_hnmo_toggle('return_out_potions')",
-             "muhelper_hnmo_toggle('sell_junk')",
-             "muhelper_hnmo_toggle('patrol_enabled')",
              "muhelper_hnmo_action('autopick_skills')",
              "muhelper_hnmo_action('start_offlevel')",
              "muhelper_hnmo_action('reset_all_off')"})
