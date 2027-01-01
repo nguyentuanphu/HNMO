@@ -43,6 +43,9 @@ public enum OnboardingClaim
 
     /// <summary>The key is claimed by another holder.</summary>
     HeldByOther,
+
+    /// <summary>Another season's database could not be read right now; try again later.</summary>
+    Unavailable,
 }
 
 /// <summary>
@@ -174,14 +177,34 @@ public sealed class OnboardingStore
                         return string.Equals(existingHolder, holder, StringComparison.Ordinal) ? OnboardingClaim.HeldBySame : OnboardingClaim.HeldByOther;
                     }
                 }
-                catch
+                catch (Exception ex) when (HnmoPlayerStateRowStoreRegistry.IsMissingDatabaseException(ex))
                 {
-                    // Another season's DB may not exist on this host.
+                    // Another season's DB does not exist on this host.
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Trace.TraceWarning(
+                        $"Onboarding: could not read another season's marks ({ex.GetType().Name}: {ex.Message}); account gifts wait.");
+                    return OnboardingClaim.Unavailable;
                 }
             }
         }
 
-        return this.TryClaimCore(accountBackend, key, holder, nowUtc, []);
+        if (ReferenceEquals(accountBackend, this._rowBackend))
+        {
+            return this.TryClaimCore(accountBackend, key, holder, nowUtc, []);
+        }
+
+        try
+        {
+            return this.TryClaimCore(accountBackend, key, holder, nowUtc, []);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning(
+                $"Onboarding: could not reach shared account database ({ex.GetType().Name}: {ex.Message}); account gifts wait.");
+            return OnboardingClaim.Unavailable;
+        }
     }
 
     /// <summary>
@@ -301,9 +324,14 @@ public sealed class OnboardingStore
                         tookOver = true;
                     }
                 }
-                catch
+                catch (Exception ex) when (HnmoPlayerStateRowStoreRegistry.IsMissingDatabaseException(ex))
                 {
-                    // Another season's DB may not exist on this host.
+                    // Another season's DB does not exist on this host.
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Trace.TraceWarning(
+                        $"Onboarding: could not read another season's marks during startup ({ex.GetType().Name}: {ex.Message}); will retry on claim.");
                 }
             }
 

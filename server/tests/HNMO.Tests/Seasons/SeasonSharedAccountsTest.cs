@@ -617,4 +617,190 @@ public class SeasonSharedAccountsTest
             }
         }
     }
+
+    /// <summary>Verifies an error reading another season's DB defers account gifts without failing login, and recovers once readable.</summary>
+    [Test]
+    public void OtherSeasonError_GivesNoAccountGift_AndRetriesWhenRecovered()
+    {
+        var previousStore = SharedAccountStore.Current;
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-other-err-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var seasonBPath = Path.Combine(tempDir, "seasonB.json");
+            var sharedPath = Path.Combine(tempDir, "shared.json");
+            var now = DateTime.UtcNow;
+
+            var failingOther = new ThrowingVersionedBackend(() => new TimeoutException("other DB busy"));
+            HnmoPlayerStateRowStoreRegistry.ConfigureOtherSeasonBackendsFactory(() => [failingOther]);
+
+            var sharedBackend = HnmoPlayerStateRowStoreRegistry.GetBackend(sharedPath);
+            SharedAccountStore.Current = new FakeSharedStoreWithBackend(
+                new SharedAccount("hero", "hash", "1234", "hero@example.com", AccountState.Normal, "en", null, default),
+                sharedBackend);
+
+            var config = new OnboardingConfiguration
+            {
+                GiftsPerAccount = true,
+                StarterKit = new StarterKitConfiguration
+                {
+                    Enabled = true,
+                    PerAccount = true,
+                    ZenEnabled = true,
+                    Zen = 5000,
+                },
+            };
+
+            var store = new OnboardingStore(seasonBPath, now);
+            var engine = new OnboardingEngine(config, store);
+            engine.See("char-b", "hero", "HeroB", now, 1, now);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(engine.TakeStarterKit("char-b", "hero", 0, now), Is.Null, "starter kit must not be given while other DB errors");
+                Assert.That(store.Data.Characters["char-b"].KitGiven, Is.False, "KitGiven must stay false so next login can retry");
+            });
+
+            // Once the other DB recovers with no old mark, the next login/attempt grants the kit.
+            failingOther.ExceptionFactory = null;
+            var kit = engine.TakeStarterKit("char-b", "hero", 0, now);
+            Assert.That(kit, Is.Not.Null);
+        }
+        finally
+        {
+            HnmoPlayerStateRowStoreRegistry.ConfigureOtherSeasonBackendsFactory(null);
+            SharedAccountStore.Current = previousStore;
+            try
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+            catch
+            {
+                // Ignore temp cleanup failure.
+            }
+        }
+    }
+
+    /// <summary>Verifies a missing other-season DB is skipped and allows the account gift to be granted.</summary>
+    [Test]
+    public void OtherSeasonDoesNotExist_GivesAccountGift()
+    {
+        var previousStore = SharedAccountStore.Current;
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-other-missing-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var seasonBPath = Path.Combine(tempDir, "seasonB.json");
+            var sharedPath = Path.Combine(tempDir, "shared.json");
+            var now = DateTime.UtcNow;
+
+            var missingOther = new ThrowingVersionedBackend(() => new HnmoDatabaseNotFoundException("3D000: database does not exist"));
+            HnmoPlayerStateRowStoreRegistry.ConfigureOtherSeasonBackendsFactory(() => [missingOther]);
+
+            var sharedBackend = HnmoPlayerStateRowStoreRegistry.GetBackend(sharedPath);
+            SharedAccountStore.Current = new FakeSharedStoreWithBackend(
+                new SharedAccount("hero", "hash", "1234", "hero@example.com", AccountState.Normal, "en", null, default),
+                sharedBackend);
+
+            var config = new OnboardingConfiguration
+            {
+                GiftsPerAccount = true,
+                StarterKit = new StarterKitConfiguration
+                {
+                    Enabled = true,
+                    PerAccount = true,
+                    ZenEnabled = true,
+                    Zen = 5000,
+                },
+            };
+
+            var store = new OnboardingStore(seasonBPath, now);
+            var engine = new OnboardingEngine(config, store);
+            engine.See("char-b", "hero", "HeroB", now, 1, now);
+
+            var kit = engine.TakeStarterKit("char-b", "hero", 0, now);
+            Assert.That(kit, Is.Not.Null);
+        }
+        finally
+        {
+            HnmoPlayerStateRowStoreRegistry.ConfigureOtherSeasonBackendsFactory(null);
+            SharedAccountStore.Current = previousStore;
+            try
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+            catch
+            {
+                // Ignore temp cleanup failure.
+            }
+        }
+    }
+
+    private sealed class ThrowingVersionedBackend(Func<Exception>? exceptionFactory) : IHnmoVersionedRowBackend
+    {
+        public Func<Exception>? ExceptionFactory { get; set; } = exceptionFactory;
+
+        public void EnsureSchema()
+        {
+            if (this.ExceptionFactory is { } factory)
+            {
+                throw factory();
+            }
+        }
+
+        public IReadOnlyList<HnmoFeatureRow> LoadAll(string feature)
+        {
+            if (this.ExceptionFactory is { } factory)
+            {
+                throw factory();
+            }
+
+            return [];
+        }
+
+        public void UpsertBatch(IReadOnlyList<HnmoFeatureRow> upserts, IReadOnlyList<(string Feature, string ScopeId)> deletes)
+        {
+        }
+
+        public int ArchiveExpired(DateTime cutoffUtc, string? feature = null) => 0;
+
+        public int CountRows(string? feature = null) => 0;
+
+        public int CountArchivedRows(string? feature = null) => 0;
+
+        public IReadOnlyList<HnmoVersionedRow> LoadAllVersioned(string feature)
+        {
+            if (this.ExceptionFactory is { } factory)
+            {
+                throw factory();
+            }
+
+            return [];
+        }
+
+        public HnmoVersionedRow? FindVersioned(string feature, string scopeId)
+        {
+            if (this.ExceptionFactory is { } factory)
+            {
+                throw factory();
+            }
+
+            return null;
+        }
+
+        public IReadOnlyList<HnmoFeatureRow> LoadScopeRows(string feature, string scopePrefix)
+        {
+            if (this.ExceptionFactory is { } factory)
+            {
+                throw factory();
+            }
+
+            return [];
+        }
+
+        public bool TryCommit(
+            HnmoVersionedWrite? write,
+            IReadOnlyList<HnmoFeatureRow> appends,
+            IReadOnlyList<(string Feature, string ScopeId)> deletes) => false;
+    }
 }
