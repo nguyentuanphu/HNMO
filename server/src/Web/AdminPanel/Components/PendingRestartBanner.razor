@@ -19,6 +19,7 @@
                 <button type="button"
                         class="btn btn-sm btn-outline-secondary"
                         id="pending-restart-cancel-btn"
+                        title="@L("Cancel the restart countdown", "Hủy đếm ngược khởi động lại")"
                         @onclick="this.CancelCountdownAsync">
                     @L("Cancel", "Hủy")
                 </button>
@@ -26,6 +27,7 @@
             <button type="button"
                     class="btn btn-sm btn-warning"
                     id="pending-restart-apply-btn"
+                    title="@L("Start a 10-second countdown in game and restart the Season", "Bắt đầu đếm ngược 10 giây trong game và khởi động lại Season")"
                     disabled="@this._countdownActive"
                     @onclick="this.ApplyNowAsync">
                 @(this._countdownActive

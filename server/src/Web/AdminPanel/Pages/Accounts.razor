@@ -48,6 +48,7 @@
             @if (!this._confirmSoftDelete)
             {
                 <button type="button" class="btn btn-sm btn-danger" id="acc-delete-btn"
+                        title="@L("Move the selected accounts to the trash", "Chuyển các tài khoản đã chọn vào thùng rác")"
                         disabled="@(this._busy || string.IsNullOrWhiteSpace(this._deleteReason))"
                         @onclick="() => this._confirmSoftDelete = true">
                     @L("Delete selected", "Xóa tài khoản đã chọn")
@@ -56,10 +57,10 @@
             else
             {
                 <span class="text-danger fw-semibold">@L("Soft-delete selected account(s)?", "Chuyển các tài khoản đã chọn vào thùng rác?")</span>
-                <button type="button" class="btn btn-sm btn-danger" id="acc-delete-confirm" disabled="@this._busy" @onclick="this.SoftDeleteSelectedAsync">@L("Confirm", "Xác nhận")</button>
-                <button type="button" class="btn btn-sm btn-secondary" id="acc-delete-cancel" disabled="@this._busy" @onclick="() => this._confirmSoftDelete = false">@Resources.Cancel</button>
+                <button type="button" class="btn btn-sm btn-danger" id="acc-delete-confirm" title="@L("Confirm moving selected accounts to trash", "Xác nhận chuyển các tài khoản đã chọn vào thùng rác")" disabled="@this._busy" @onclick="this.SoftDeleteSelectedAsync">@L("Confirm", "Xác nhận")</button>
+                <button type="button" class="btn btn-sm btn-secondary" id="acc-delete-cancel" title="@Resources.Cancel" disabled="@this._busy" @onclick="() => this._confirmSoftDelete = false">@Resources.Cancel</button>
             }
-            <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" @onclick="() => { this._selectedLogins.Clear(); this._confirmSoftDelete = false; }">@L("Clear selection", "Bỏ chọn")</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" title="@L("Uncheck all selected accounts", "Bỏ chọn tất cả tài khoản")" @onclick="() => { this._selectedLogins.Clear(); this._confirmSoftDelete = false; }">@L("Clear selection", "Bỏ chọn")</button>
         </div>
     }
 </AuthorizeView>
@@ -163,7 +164,7 @@
                                     <td>
                                         @if (rec.FinalDeletionStartedAtUtc is null)
                                         {
-                                            <button type="button" class="btn btn-sm btn-outline-success me-1" disabled="@this._busy" @onclick="() => this.RestoreAsync(rec.LoginName)">@L("Restore", "Khôi phục")</button>
+                                            <button type="button" class="btn btn-sm btn-outline-success me-1" title="@L("Restore this account from trash", "Khôi phục tài khoản này từ thùng rác")" disabled="@this._busy" @onclick="() => this.RestoreAsync(rec.LoginName)">@L("Restore", "Khôi phục")</button>
                                         }
                                         else
                                         {
@@ -175,12 +176,12 @@
                                         }
                                         else if (this._confirmPermanentLogin == rec.LoginName)
                                         {
-                                            <button type="button" class="btn btn-sm btn-danger me-1" disabled="@this._busy" @onclick="() => this.PermanentDeleteAsync(rec.LoginName)">@L("Confirm delete", "Xác nhận xóa")</button>
-                                            <button type="button" class="btn btn-sm btn-secondary" disabled="@this._busy" @onclick="() => this._confirmPermanentLogin = null">@Resources.Cancel</button>
+                                            <button type="button" class="btn btn-sm btn-danger me-1" title="@L("Confirm permanent deletion (cannot be undone)", "Xác nhận xóa vĩnh viễn (không thể hoàn tác)")" disabled="@this._busy" @onclick="() => this.PermanentDeleteAsync(rec.LoginName)">@L("Confirm delete", "Xác nhận xóa")</button>
+                                            <button type="button" class="btn btn-sm btn-secondary" title="@Resources.Cancel" disabled="@this._busy" @onclick="() => this._confirmPermanentLogin = null">@Resources.Cancel</button>
                                         }
                                         else
                                         {
-                                            <button type="button" class="btn btn-sm btn-outline-danger" disabled="@this._busy" @onclick="() => this._confirmPermanentLogin = rec.LoginName">@L("Delete permanently", "Xóa vĩnh viễn")</button>
+                                            <button type="button" class="btn btn-sm btn-outline-danger" title="@L("Permanently delete this account and its data", "Xóa vĩnh viễn tài khoản này và dữ liệu")" disabled="@this._busy" @onclick="() => this._confirmPermanentLogin = rec.LoginName">@L("Delete permanently", "Xóa vĩnh viễn")</button>
                                         }
                                     </td>
                                 </tr>

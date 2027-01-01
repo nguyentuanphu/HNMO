@@ -78,8 +78,8 @@ else if (this._page is { } page)
         </tbody>
     </table>
     </div>
-    <button class="btn btn-secondary" disabled="@(this._gmOffset == 0)" @onclick="this.PreviousGmAsync">@Text["AuditPrevious"]</button>
-    <button class="btn btn-secondary" disabled="@(this._gmOffset + 50 >= this._gmTotal)" @onclick="this.NextGmAsync">@Text["AuditNext"]</button>
+    <button class="btn btn-secondary" title="@Text["AuditPrevious"]" disabled="@(this._gmOffset == 0)" @onclick="this.PreviousGmAsync">@Text["AuditPrevious"]</button>
+    <button class="btn btn-secondary" title="@Text["AuditNext"]" disabled="@(this._gmOffset + 50 >= this._gmTotal)" @onclick="this.NextGmAsync">@Text["AuditNext"]</button>
 }
 else
 {

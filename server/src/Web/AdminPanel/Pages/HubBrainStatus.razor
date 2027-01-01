@@ -30,7 +30,7 @@
         <section class="card mb-3" id="hub-brain-health-card">
             <div class="card-header d-flex align-items-center justify-content-between">
                 <strong>@L("Server Health Score (Quick Diagnose)", "Điểm Sức khỏe Server (Chẩn đoán Nhanh)")</strong>
-                <button type="button" class="btn btn-primary btn-sm" id="hub-brain-diagnose-btn" @onclick="this.RunDiagnoseAsync">
+                <button type="button" class="btn btn-primary btn-sm" id="hub-brain-diagnose-btn" title="@L("Run a quick server health diagnosis now", "Chạy chẩn đoán nhanh sức khỏe server ngay")" @onclick="this.RunDiagnoseAsync">
                     @L("Quick Diagnose", "Chẩn đoán Nhanh")
                 </button>
             </div>
@@ -122,7 +122,7 @@
                 {
                     <div class="alert alert-warning d-flex align-items-center justify-content-between py-2 mb-3" id="hub-brain-dirty-badge" role="status">
                         <span>@L("Unsaved changes", "Có thay đổi chưa lưu")</span>
-                        <button type="button" class="btn btn-outline-secondary btn-sm" id="hub-brain-discard-btn" @onclick="this.Discard">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="hub-brain-discard-btn" title="@L("Discard unsaved Hub Brain changes", "Hoàn tác các thay đổi Hub Brain chưa lưu")" @onclick="this.Discard">
                             @L("Discard changes", "Hoàn tác thay đổi")
                         </button>
                     </div>
@@ -155,7 +155,7 @@
                                     $"Từ {holiday.StartUtc:yyyy-MM-dd HH:mm} UTC đến {holiday.EndUtc:yyyy-MM-dd HH:mm} UTC | EXP x{holiday.ExperienceMultiplier:0.##}, Rơi đồ x{holiday.ItemDropMultiplier:0.##}, Zen x{holiday.ZenDropMultiplier:0.##}")
                             </div>
                         </div>
-                        <button type="button" class="btn btn-outline-danger btn-sm" id="hub-brain-holiday-stop-btn" @onclick="this.StopHolidayNow">
+                        <button type="button" class="btn btn-outline-danger btn-sm" id="hub-brain-holiday-stop-btn" title="@L("Stop the active holiday event immediately", "Dừng ngay sự kiện lễ hội đang chạy")" @onclick="this.StopHolidayNow">
                             @L("Stop now", "Dừng ngay")
                         </button>
                     </div>
@@ -170,7 +170,7 @@
                     </select>
                 </div>
 
-                <button type="button" class="btn btn-primary btn-sm" id="hub-brain-save-btn" @onclick="this.Save">
+                <button type="button" class="btn btn-primary btn-sm" id="hub-brain-save-btn" title="@L("Save Hub Brain settings", "Lưu cài đặt Hub Brain")" @onclick="this.Save">
                     @L("Save Hub Brain Settings", "Lưu cài đặt Hub Brain")
                 </button>
 
@@ -199,7 +199,7 @@
                     <strong>@L("Hub Preset Library", "Thư viện Preset Hub")</strong>
                     @if (this._presetRollback is not null)
                     {
-                        <button type="button" class="btn btn-outline-warning btn-sm" id="hub-brain-preset-rollback-btn" @onclick="this.RollbackPresetAsync">
+                        <button type="button" class="btn btn-outline-warning btn-sm" id="hub-brain-preset-rollback-btn" title="@L("Restore the previous settings before the last preset", "Khôi phục cài đặt trước khi áp dụng preset gần nhất")" @onclick="this.RollbackPresetAsync">
                             @L("Go back (Restore previous)", "Quay lại (Khôi phục cũ)")
                         </button>
                     }
@@ -245,10 +245,10 @@
                                     </tbody>
                                 </table>
                                 <div class="d-flex gap-2">
-                                    <button type="button" class="btn btn-primary btn-sm" id="hub-brain-preset-confirm-apply-btn" @onclick="this.ConfirmApplyPresetAsync">
+                                    <button type="button" class="btn btn-primary btn-sm" id="hub-brain-preset-confirm-apply-btn" title="@L("Apply the previewed preset changes", "Áp dụng các thay đổi preset đang xem trước")" @onclick="this.ConfirmApplyPresetAsync">
                                         @L("Confirm Apply", "Xác nhận Áp dụng")
                                     </button>
-                                    <button type="button" class="btn btn-outline-secondary btn-sm" id="hub-brain-preset-cancel-preview-btn" @onclick="this.CancelPreview">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" id="hub-brain-preset-cancel-preview-btn" title="@L("Cancel applying this preset", "Hủy áp dụng preset này")" @onclick="this.CancelPreview">
                                         @L("Cancel", "Hủy")
                                     </button>
                                 </div>
@@ -277,6 +277,7 @@
                                     <button type="button"
                                             class="btn btn-outline-primary btn-sm"
                                             id="@($"hub-brain-preset-apply-{preset.Slug}")"
+                                            title="@L("Preview and apply this Hub preset", "Xem trước và áp dụng preset Hub này")"
                                             @onclick="() => this.ApplyPresetAsync(preset)">
                                         @L("Apply", "Áp dụng")
                                     </button>

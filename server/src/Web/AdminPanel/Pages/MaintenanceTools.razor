@@ -200,8 +200,8 @@
         {
             <div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center" role="alertdialog" id="mt-confirm">
                 <span>@pending.Question @L("A backup of all databases is made first.", "Bản sao lưu toàn bộ cơ sở dữ liệu sẽ được tạo trước.")</span>
-                <button type="button" class="btn btn-sm btn-danger" id="mt-confirm-yes" disabled="@this._isBusy" @onclick="this.ConfirmAsync">@L("Yes, make the backup and continue", "Có, sao lưu rồi tiếp tục")</button>
-                <button type="button" class="btn btn-sm btn-secondary" id="mt-confirm-no" @onclick="() => this._pending = null">@L("Cancel", "Huỷ")</button>
+                <button type="button" class="btn btn-sm btn-danger" id="mt-confirm-yes" title="@L("Create a full database backup and apply this tool", "Tạo bản sao lưu toàn bộ cơ sở dữ liệu rồi thực hiện")" disabled="@this._isBusy" @onclick="this.ConfirmAsync">@L("Yes, make the backup and continue", "Có, sao lưu rồi tiếp tục")</button>
+                <button type="button" class="btn btn-sm btn-secondary" id="mt-confirm-no" title="@L("Cancel", "Huỷ")" @onclick="() => this._pending = null">@L("Cancel", "Huỷ")</button>
             </div>
         }
     </text>;

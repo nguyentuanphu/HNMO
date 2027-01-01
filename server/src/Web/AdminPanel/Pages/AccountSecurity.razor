@@ -61,8 +61,8 @@ else
                 <button title="@HelpResources.PageHelpHintRecovery" class="btn btn-secondary btn-sm me-2" type="button" disabled="@this._isBusy" @onclick="@this.GenerateRecoveryCodesAsync">@Resources.GenerateNewRecoveryCodes</button>
                 @if (this._confirmDisableTwoFactor)
                 {
-                    <button class="btn btn-danger btn-sm me-1" type="button" disabled="@this._isBusy" @onclick="@(async () => { this._confirmDisableTwoFactor = false; await this.DisableTwoFactorAsync(); })">@Resources.DisableTwoFactor?</button>
-                    <button class="btn btn-secondary btn-sm" type="button" disabled="@this._isBusy" @onclick="@(() => this._confirmDisableTwoFactor = false)">@Resources.Cancel</button>
+                    <button title="@HelpResources.PageHelpHintDisable" class="btn btn-danger btn-sm me-1" type="button" disabled="@this._isBusy" @onclick="@(async () => { this._confirmDisableTwoFactor = false; await this.DisableTwoFactorAsync(); })">@Resources.DisableTwoFactor?</button>
+                    <button title="@Resources.Cancel" class="btn btn-secondary btn-sm" type="button" disabled="@this._isBusy" @onclick="@(() => this._confirmDisableTwoFactor = false)">@Resources.Cancel</button>
                 }
                 else
                 {

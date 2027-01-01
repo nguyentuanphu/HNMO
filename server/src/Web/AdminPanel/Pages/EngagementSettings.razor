@@ -33,7 +33,7 @@
         {
             <div class="alert alert-warning d-flex align-items-center justify-content-between py-2" id="engagement-dirty-badge" role="status">
                 <span>@L("Unsaved changes", "Có thay đổi chưa lưu")</span>
-                <button type="button" class="btn btn-outline-secondary btn-sm" id="engagement-discard-btn" @onclick="this.Discard">
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="engagement-discard-btn" title="@L("Discard unsaved engagement changes", "Hoàn tác các thay đổi chưa lưu")" @onclick="this.Discard">
                     @L("Discard changes", "Hoàn tác thay đổi")
                 </button>
             </div>
@@ -145,7 +145,7 @@
             </section>
         }
 
-        <button type="button" class="btn btn-primary btn-sm" id="engagement-save-button" @onclick="this.Save">
+        <button type="button" class="btn btn-primary btn-sm" id="engagement-save-button" title="@L("Save engagement settings", "Lưu cài đặt tương tác")" @onclick="this.Save">
             @L("Save settings", "Lưu cài đặt")
         </button>
     </div>
