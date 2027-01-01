@@ -32,7 +32,7 @@
 			<div class="item-count" data-for="c : grid_cells"><span class="item-count-text counter-scaled" data-if="c.count != ''">{{c.count}}</span></div>
 		</div>
 
-		<span class="sharp-text" id="title" data-class-locked="title_locked"><span class="text-fit">{{title}}</span></span>
+		<div id="title" data-class-locked="title_locked"><span class="sharp-text text-fit">{{title}}</span></div>
 
 		<div id="money_bg"></div>
 		<span id="zen_text" class="sharp-text sharp-right gold-amount"

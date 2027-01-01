@@ -63,7 +63,9 @@
 #panel.s9-frame #frame_corner_close { filter: brightness(1.4); }
 #panel.s9-frame #title {
 	position: absolute;
-	display: block;
+	display: flex;
+	align-items: center;
+	justify-content: center;
 	left: 44px;
 	top: 35px;
 	width: 206px;
@@ -78,7 +80,7 @@
 	white-space: nowrap;
 	pointer-events: none;
 }
-#panel.s9-frame #title .text-fit { display: block; width: 100%; white-space: nowrap; text-align: center; }
+#panel.s9-frame #title .text-fit { display: inline-block; font-size: calc(17px * var(--root-scale, 1)); white-space: nowrap; text-align: center; }
 #panel.s9-frame #zen_text {
 	font-size: 12px;
 	font-weight: bold;

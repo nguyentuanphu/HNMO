@@ -395,7 +395,8 @@ export class GuildInfoWindow extends DockedWindow<GuildInfoModel> {
     }));
     this.doc?.update();
     // A long name stays left of the position.
-    for (const name of this.doc?.root.querySelectorAll<HTMLElement>('.cell-member-name') ?? []) fitElementLine(name, 52 * this.scale, 6);
+    const memberBox = this.doc?.seasonNine ? 52 / SEASON_NINE_UNIT : 52;
+    for (const name of this.doc?.root.querySelectorAll<HTMLElement>('.cell-member-name') ?? []) fitElementLine(name, memberBox * this.scale, 6);
   }
 }
 
