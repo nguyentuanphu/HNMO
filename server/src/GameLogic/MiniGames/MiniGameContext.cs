@@ -241,18 +241,46 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     protected virtual int MinimumPlayerCount => this.Definition.MinimumPlayerCount > 0 ? this.Definition.MinimumPlayerCount : 1;
 
     /// <summary>
+    /// Reports the current count of human players and bot players in this event instance.
+    /// </summary>
+    internal void GetOccupancy(out int humans, out int bots) => this._players.CountHumansAndBots(out humans, out bots);
+
+    /// <summary>
     /// Tries to enter the mini game. It fails if it's full or if it's not in an open state.
     /// </summary>
     /// <param name="player">The player that tries to enter.</param>
     /// <returns>A value indicating whether entering had success.</returns>
     public async ValueTask<EnterResult> TryEnterAsync(Player player)
     {
+        Func<int, int, bool>? canBotEnter = null;
         if (player.Account?.IsBot == true && player.GameContext is not Bots.TestRuns.BotTestWorld)
         {
-            return EnterResult.Failed;
+            var totalBots = Bots.BotMiniGameHandler.CountActiveBotsOnRealm(player.GameContext);
+            canBotEnter = (humans, bots) => Bots.BotMiniGameHandler.IsEligible(
+                player,
+                this.Definition,
+                DateTimeOffset.UtcNow,
+                humans,
+                bots,
+                totalBots,
+                out _);
         }
 
-        var result = await this._players.TryEnterAsync(player, this.AreEquippedItemsAllowedAsync, () => this.AllowEnterWhilePlaying).ConfigureAwait(false);
+        var (result, evictedBot) = await this._players.TryEnterWithPolicyAsync(
+            player,
+            this.AreEquippedItemsAllowedAsync,
+            () => this.AllowEnterWhilePlaying,
+            canBotEnter).ConfigureAwait(false);
+        if (evictedBot is not null)
+        {
+            evictedBot.CurrentMiniGame = null;
+            evictedBot.PlayerPickedUpItem -= this.OnPlayerPickedUpItemAsync;
+            if (evictedBot.IsAlive && ReferenceEquals(evictedBot.CurrentMap, this.Map))
+            {
+                await this.WarpEvictedBotAsync(evictedBot).ConfigureAwait(false);
+            }
+        }
+
         if (result != EnterResult.Success)
         {
             return result;
@@ -1010,6 +1038,18 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     /// Frees the map of this game. Every run of a game creates its own map instance, and the NPCs on it
     /// are registered for configuration changes, which would keep the map alive for as long as the server runs.
     /// </summary>
+    private async ValueTask WarpEvictedBotAsync(Player evictedBot)
+    {
+        try
+        {
+            await evictedBot.WarpToSafezoneAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Failed to warp evicted bot {BotName} back to safezone.", evictedBot.Name);
+        }
+    }
+
     private async ValueTask TearDownMapAsync()
     {
         // Players which weren't part of the game (e.g. a game master) may still be on the map.

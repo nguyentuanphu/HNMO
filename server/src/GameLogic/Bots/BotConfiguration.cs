@@ -180,6 +180,23 @@ public class BotConfiguration
     public bool AutoEquipMilestoneWings { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets a value indicating whether bots may enter Blood Castle or Devil Square
+    /// on the event timetable. Disabled by default.
+    /// </summary>
+    public bool EventTimetableEnabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets how many slots inside an event are strictly reserved for real players (<c>1..20</c>).
+    /// </summary>
+    [Range(1, 20)]
+    public int ReservedEventSlotsForRealPlayers { get; set; } = 2;
+
+    /// <summary>
+    /// Gets or sets the population preset used when evaluating <see cref="EventTimetableEnabled"/>.
+    /// </summary>
+    public HNMO.Interfaces.BotPopulationPresetId EventTimetablePreset { get; set; } = HNMO.Interfaces.BotPopulationPresetId.LivelyTownFarm;
+
+    /// <summary>
     /// Gets or sets a value indicating whether bots are counted in public server load indicators and connection counts.
     /// </summary>
     [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_IncludeBotsInLoadIndicators_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_IncludeBotsInLoadIndicators_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
@@ -362,6 +379,7 @@ public class BotConfiguration
         this.BotCapacityPercent = Math.Clamp((int)Math.Round(profile.BotCapacityPct), 1, 100);
         this.PresenceRotation = true;
         this.MinOnlineSharePercent = Math.Clamp((int)Math.Round(profile.OffPeakMultiplier * 100.0), 10, 100);
+        this.EventTimetablePreset = presetId;
         return profile;
     }
 
