@@ -1507,6 +1507,61 @@ public sealed class EventExtraPrizePart2Tests
 
             Assert.That(unknownPlayer.SavesDisabled, Is.True);
             Assert.That(unknownPlayer.Money, Is.Zero);
+
+            // 3. Coins-only prize: stop after coins granted and before mark delivered -> re-login delivers once and closes row.
+            gameContext.FeaturePlugIns.AddPlugIn(new HNMO.GameLogic.CashShop.CashShopFeaturePlugIn { Configuration = new HNMO.GameLogic.CashShop.CashShopSettings() }, true);
+            {
+                var coinPlayer = await CreateAccountPlayerAsync(gameContext, "ex-coin", "ExCoin").ConfigureAwait(false);
+                var coinAccId = ((IIdentifiable)coinPlayer.Account!).Id;
+                var coinRef = "coin-stop-ref";
+                var coinOwed = new S6EventsOwedReward
+                {
+                    RewardId = Guid.NewGuid().ToString("N"),
+                    LoginName = coinPlayer.Account!.LoginName,
+                    CharacterName = coinPlayer.SelectedCharacter!.Name,
+                    ReasonEn = "25 WCoinC",
+                    ReasonVi = "25 WCoinC",
+                    Coins = 25,
+                    CoinType = CashShopCoinType.WCoinC,
+                    CoinReference = coinRef,
+                };
+                var coinRowId = Guid.Parse(coinOwed.RewardId);
+                using (var qctx = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration))
+                {
+                    var acc = qctx.CreateNew<Account>();
+                    ((IIdentifiable)acc).Id = coinAccId;
+                    acc.LoginName = coinPlayer.Account.LoginName;
+                    var row = qctx.CreateNew<AssetOperation>();
+                    row.Id = coinRowId;
+                    row.AccountId = coinAccId;
+                    row.Kind = S6EventsPlugIn.WaitingRewardKind;
+                    row.PayloadHash = AssetOperationCommitter.PayloadHash(System.Text.Json.JsonSerializer.Serialize(coinOwed));
+                    row.Source = "game";
+                    row.Detail = System.Text.Json.JsonSerializer.Serialize(coinOwed);
+                    row.PendingKey = coinPlayer.SelectedCharacter.Name.Trim().ToLowerInvariant();
+                    row.PendingCount = 1;
+                    row.CreatedAt = DateTime.UtcNow;
+                    await qctx.SaveChangesAsync().ConfigureAwait(false);
+                }
+
+                // Simulate stop right after MissionCoinGranter.GrantRewardAsync succeeded, before DeliverPendingAsync marked the row delivered.
+                await HNMO.GameLogic.PlugIns.Missions.MissionCoinGranter.GrantRewardAsync(
+                    gameContext,
+                    new HNMO.GameLogic.PlugIns.Missions.CoinGrant(coinPlayer.Account.LoginName, CashShopCoinType.WCoinC, 25, "25 WCoinC", coinRef),
+                    "S6 events").ConfigureAwait(false);
+
+                // Re-login runs DeliverWaitingGoodsAsync: closes the waiting row and never grants coins a second time.
+                await ((ValueTask<HashSet<Guid>>)deliverMain.Invoke(plugIn, [coinPlayer, cfg, false])!).ConfigureAwait(false);
+                using (var checkCtx = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration))
+                {
+                    var grants = (await checkCtx.GetAsync<CashShopCoinGrant>().ConfigureAwait(false))
+                        .Where(g => g.AccountId == coinAccId && g.Reference == coinRef)
+                        .ToList();
+                    Assert.That(grants, Has.Count.EqualTo(1));
+                    var op = (await checkCtx.GetAsync<AssetOperation>().ConfigureAwait(false)).Single(o => o.Id == coinRowId);
+                    Assert.That(op.PendingCount, Is.Zero);
+                }
+            }
         }
         finally
         {

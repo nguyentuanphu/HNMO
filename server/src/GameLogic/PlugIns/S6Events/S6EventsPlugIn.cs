@@ -1809,12 +1809,13 @@ public sealed class S6EventsPlugIn :
         var delivered = await EventRewardLedger.DeliverPendingAsync(
             player,
             WaitingRewardKind,
-            async payload => System.Text.Json.JsonSerializer.Deserialize<S6EventsOwedReward>(payload) is { } reward
-                && await S6EventsEngine.TryDeliverGoodsAsync(player, reward).ConfigureAwait(false)).ConfigureAwait(false);
-        foreach (var (_, payload) in delivered)
-        {
-            if (System.Text.Json.JsonSerializer.Deserialize<S6EventsOwedReward>(payload) is { } reward)
+            async payload =>
             {
+                if (System.Text.Json.JsonSerializer.Deserialize<S6EventsOwedReward>(payload) is not { } reward)
+                {
+                    return false;
+                }
+
                 if (reward.Coins > 0 && !string.IsNullOrWhiteSpace(reward.LoginName))
                 {
                     await MissionCoinGranter.GrantRewardAsync(
@@ -1828,7 +1829,13 @@ public sealed class S6EventsPlugIn :
                         GrantedBy).ConfigureAwait(false);
                 }
 
-                if (announce)
+                return await S6EventsEngine.TryDeliverGoodsAsync(player, reward).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+        if (announce)
+        {
+            foreach (var (_, payload) in delivered)
+            {
+                if (System.Text.Json.JsonSerializer.Deserialize<S6EventsOwedReward>(payload) is { } reward)
                 {
                     await this.SendLocalizedBlueAsync(player, $"Delivered queued event reward: {reward.ReasonEn}.", $"Đã phát phần thưởng sự kiện còn nợ: {reward.ReasonVi}.").ConfigureAwait(false);
                 }
