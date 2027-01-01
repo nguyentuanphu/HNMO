@@ -1,6 +1,7 @@
 // Self-contained Daily Lucky Number widget for the website account page.
 // Can be mounted by the account page without editing account.html/account script directly.
 
+import { ensureGameArt } from './gameArt.js';
 import type { LuckyNumberStatePayload } from './luckyNumberWindow.js';
 
 export interface LuckyNumberWidgetCredentials {
@@ -72,8 +73,10 @@ export function mountLuckyNumberWidget(
         input.type = 'number';
         input.min = String(data.minNumber);
         input.max = String(data.maxNumber);
+        ensureGameArt();
         const btn = document.createElement('button');
         btn.type = 'submit';
+        btn.className = 'hnmo-btn hnmo-btn-primary';
         btn.textContent = vi ? 'Chọn số' : 'Pick number';
         form.addEventListener('submit', async (e) => {
           e.preventDefault();

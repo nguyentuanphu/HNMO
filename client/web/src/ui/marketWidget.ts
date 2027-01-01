@@ -3,6 +3,7 @@
 // Note: Does not modify account.html or website.ts account logic; mount via mountMarketWidget(container, credentials).
 
 import { coinName } from '../coinNames.js';
+import { ensureGameArt } from './gameArt.js';
 
 export interface MarketCredentials {
   loginName: string;
@@ -83,8 +84,10 @@ export async function mountMarketWidget(container: HTMLElement, creds: MarketCre
       const info = document.createElement('span');
       info.textContent = `${name}${l.item.Level > 0 ? ` +${l.item.Level}` : ''} — ${l.price.toLocaleString()} ${coinName(l.currency)} (${l.sellerName})`;
 
+      ensureGameArt();
       const btn = document.createElement('button');
       btn.type = 'button';
+      btn.className = l.isMine ? 'hnmo-btn' : 'hnmo-btn hnmo-btn-primary';
       if (l.isMine) {
         btn.textContent = tx('Cancel', 'Hủy');
         btn.addEventListener('click', async () => {

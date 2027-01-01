@@ -1,6 +1,7 @@
 // The tabs of the live view (i311). The arrow keys only move between the tabs, Enter or a click opens one: opening changes the
 // address and may start the live picture, which nobody wants for every tab on the way.
 
+import { ensureGameArt } from './gameArt.js';
 import type { LiveLanguage } from './liveItemArt.js';
 
 export interface LiveTab {
@@ -27,6 +28,7 @@ export function createLiveTabs(options: {
   initial?: string;
   onChosen: (id: string) => void;
 }): LiveTabs {
+  ensureGameArt();
   const root = document.createElement('div');
   root.className = 'hnmo-live-tabs';
   const list = document.createElement('div');
@@ -57,6 +59,7 @@ export function createLiveTabs(options: {
       const isShown = tab.id === shown;
       button.hidden = !available.includes(tab.id);
       button.setAttribute('aria-selected', String(isShown));
+      button.classList.toggle('active', isShown);
       tab.panel.hidden = !isShown;
       if (isShown) reveal(button);
     }
@@ -66,6 +69,7 @@ export function createLiveTabs(options: {
   for (const tab of options.tabs) {
     const button = document.createElement('button');
     button.type = 'button';
+    button.className = 'hnmo-tab';
     button.id = `hnmoLiveTab-${tab.id}`;
     button.setAttribute('role', 'tab');
     button.addEventListener('click', () => {

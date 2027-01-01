@@ -19,6 +19,7 @@ import {
   simulateDerivedStats,
 } from './offlineBuildPlanner.js';
 import { copyTextWithFallback } from '../clipboard.js';
+import { ensureGameArt } from './gameArt.js';
 
 interface CachedRealmConfig {
   maxLevel?: number;
@@ -207,6 +208,7 @@ export function mountBuildPlanner(
   }
 
   const root = document.createElement('div');
+  ensureGameArt();
   root.className = 'bp-root';
   root.innerHTML = `
     <div class="bp-top">
@@ -215,8 +217,8 @@ export function mountBuildPlanner(
         <span class="bp-badge"></span>
       </div>
       <div class="bp-lang">
-        <button type="button" class="bp-lang-btn" data-bp-lang="en">EN</button>
-        <button type="button" class="bp-lang-btn" data-bp-lang="vi">VI</button>
+        <button type="button" class="bp-lang-btn hnmo-btn" data-bp-lang="en">EN</button>
+        <button type="button" class="bp-lang-btn hnmo-btn" data-bp-lang="vi">VI</button>
       </div>
     </div>
     <p class="bp-disclaimer"></p>
@@ -242,14 +244,14 @@ export function mountBuildPlanner(
           <label class="bp-cmd-wrap"><span class="bp-lbl-cmd"></span><input class="bp-stat" data-stat="cmd" type="number" min="0" max="32767"></label>
         </div>
         <div class="bp-actions">
-          <button type="button" class="bp-reset"></button>
+          <button type="button" class="bp-reset hnmo-btn"></button>
           <input class="bp-name" type="text" maxlength="32">
-          <button type="button" class="bp-save primary"></button>
+          <button type="button" class="bp-save primary hnmo-btn hnmo-btn-primary"></button>
         </div>
         <div class="bp-share-row">
           <input class="bp-code" type="text" readonly>
-          <button type="button" class="bp-copy-code"></button>
-          <button type="button" class="bp-import-code"></button>
+          <button type="button" class="bp-copy-code hnmo-btn"></button>
+          <button type="button" class="bp-import-code hnmo-btn"></button>
         </div>
         <p class="bp-status" role="status" aria-live="polite"></p>
       </section>
@@ -293,7 +295,7 @@ export function mountBuildPlanner(
       if (!allowedRealms.includes(realm.key)) continue;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'bp-realm-btn';
+      btn.className = 'bp-realm-btn hnmo-btn';
       btn.dataset.realm = realm.key;
       btn.setAttribute('aria-pressed', String(realm.key === realmKey));
       btn.textContent = locale === 'vi' ? realm.vi : realm.en;
@@ -414,14 +416,14 @@ export function mountBuildPlanner(
       row.className = 'bp-preset-row';
       const loadBtn = document.createElement('button');
       loadBtn.type = 'button';
-      loadBtn.className = 'bp-preset-load';
+      loadBtn.className = 'bp-preset-load hnmo-btn';
       loadBtn.textContent = `${preset.name} · ${preset.classCode} Lv.${preset.level} (${preset.realmKey})`;
       loadBtn.addEventListener('click', () => {
         applyLoadedBuild(preset, 'Loaded saved build.', 'Đã tải bản phối đã lưu.');
       });
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
-      delBtn.className = 'bp-preset-del';
+      delBtn.className = 'bp-preset-del hnmo-btn danger';
       delBtn.textContent = t('Delete', 'Xóa');
       delBtn.addEventListener('click', () => {
         deleteLocalPreset(storage, preset.id);

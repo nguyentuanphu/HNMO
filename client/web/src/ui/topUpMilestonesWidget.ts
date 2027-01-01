@@ -2,6 +2,7 @@
 // signed-in players claim reached milestone steps via /portal/topup-milestones/*.
 
 import { coinName } from '../coinNames.js';
+import { ensureGameArt } from './gameArt.js';
 
 export interface AccountCredentialsProvider {
   getCredentials: () => { loginName: string; password: string } | null;
@@ -70,8 +71,10 @@ export function mountTopUpMilestonesWidget(
       const title = document.createElement('span');
       const label = lang() === 'vi' && step.titleVi ? step.titleVi : step.titleEn;
       title.textContent = `${fmt(step.thresholdVnd)} VND — ${label} (${step.coins} ${coinName(step.coinType)})`;
+      ensureGameArt();
       const btn = document.createElement('button');
       btn.type = 'button';
+      btn.className = step.claimable ? 'hnmo-btn hnmo-btn-primary' : 'hnmo-btn';
       btn.textContent = step.claimed ? L('Claimed', 'Đã nhận') : step.claimable ? L('Claim', 'Nhận thưởng') : L('Locked', 'Chưa đạt');
       btn.disabled = !step.claimable;
       btn.title = step.claimable ? L('Collect this reached milestone reward once.', 'Nhận phần thưởng của mốc đã đạt một lần.')

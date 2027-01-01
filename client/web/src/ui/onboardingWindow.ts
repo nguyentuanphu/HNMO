@@ -124,7 +124,7 @@ export class OnboardingWindow {
     document.body.append(this.arrow);
     this.button = document.createElement('button');
     this.button.type = 'button';
-    this.button.className = 'hnmo-guide-button';
+    this.button.className = 'hnmo-guide-button hnmo-btn';
     this.button.hidden = true;
     this.button.addEventListener('click', () => this.open());
     this.button.addEventListener('pointerdown', (event) => event.stopPropagation());

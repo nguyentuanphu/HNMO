@@ -4,6 +4,7 @@
 // is that season's.
 
 import type { SeasonKey } from '../dataRoot.js';
+import { ensureGameArt } from './gameArt.js';
 import { realmTexts, type RealmKey } from '../net/realmDiscovery.js';
 import type { RealmColumnView } from '../net/realmServers.js';
 
@@ -115,9 +116,10 @@ export function mountSeasonChooser<T>(
     note.setAttribute('role', 'status');
     note.hidden = true;
     const noteText = document.createElement('span');
+    ensureGameArt();
     const retry = document.createElement('button');
     retry.type = 'button';
-    retry.className = 'season-retry';
+    retry.className = 'season-retry hnmo-btn';
     retry.hidden = true;
     retry.addEventListener('click', () => { if (!stopped) source.retry(); });
     note.append(noteText, ' ', retry);
@@ -160,7 +162,7 @@ export function mountSeasonChooser<T>(
         if (!entry) {
           const button = document.createElement('button');
           button.type = 'button';
-          button.className = 'choice';
+          button.className = 'choice hnmo-btn';
           const created = { button, html: '', server: server as unknown };
           button.addEventListener('click', () => { if (!stopped) source.pick(created.server as T); });
           column.buttons.set(id, created);

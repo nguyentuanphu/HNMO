@@ -1,6 +1,7 @@
 // Host-local Web Push opt-in & HTTPS environment check for Live Character View alerts (i311).
 // Zero Hub runtime calls: uses the game host's own VAPID public key and /sw-alerts.js.
 
+import { ensureGameArt } from './gameArt.js';
 import type { LiveLanguage } from './liveItemArt.js';
 
 export type LiveAlertKind =
@@ -194,8 +195,10 @@ export function mountLivePushAlertsControl(container: HTMLElement, options: Live
     const row = document.createElement('div');
     row.className = 'account-actions';
 
+    ensureGameArt();
     const enableBtn = document.createElement('button');
     enableBtn.type = 'button';
+    enableBtn.className = 'hnmo-btn hnmo-btn-primary';
     enableBtn.disabled = busy;
     enableBtn.textContent = tx('Turn on live alerts', 'Bật thông báo trực tiếp');
     enableBtn.addEventListener('click', async () => {
@@ -246,7 +249,7 @@ export function mountLivePushAlertsControl(container: HTMLElement, options: Live
 
     const disableBtn = document.createElement('button');
     disableBtn.type = 'button';
-    disableBtn.className = 'secondary';
+    disableBtn.className = 'secondary hnmo-btn';
     disableBtn.disabled = busy;
     disableBtn.textContent = tx('Turn off alerts', 'Tắt thông báo');
     disableBtn.addEventListener('click', async () => {
