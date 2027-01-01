@@ -372,6 +372,10 @@ public sealed class AdminPanelConsolidationTests
                 botPlugin.TypeId = typeof(BotFeaturePlugIn).GUID;
                 botPlugin.IsActive = true;
                 botPlugin.CustomConfiguration = JsonSerializer.Serialize(new BotConfiguration { Enabled = true, NumberOfAccounts = 40, MinOnlineSharePercent = 100 });
+                var crywolf = setup.CreateNew<GameMapDefinition>();
+                crywolf.Number = 34;
+                crywolf.Name = "Crywolf Fortress";
+                config.Maps.Add(crywolf);
                 config.PlugInConfigurations.Add(botPlugin);
                 await setup.SaveChangesAsync().ConfigureAwait(false);
             }
@@ -380,6 +384,18 @@ public sealed class AdminPanelConsolidationTests
             var page = bunit.Render<BotsSettings>();
             page.WaitForElement("#bots-limit", LoadTimeout);
             Assert.That(page.Find("#bots-limit").TextContent, Does.Contain("up to 10 bots"));
+
+            // The hint about the computer counts the bots which really come online, and forgets a map once it's forbidden.
+            string Hint() => page.Find("#bots-capacity-advisor").TextContent;
+            Assert.That(page.Find("#bots-can-carry").TextContent, Does.Match("About [1-9][0-9,]* bots"));
+            Assert.That(Hint(), Does.Contain("Bots: 10/10 ").And.Contain("Crywolf Fortress").And.Not.Contain("Arena"));
+            BotLimit.MaximumForTests = () => 25;
+            page.Render();
+            Assert.That(Hint(), Does.Contain("Bots: 25/25 "));
+            BotLimit.MaximumForTests = () => 10;
+            page.Find("#bots-map-34").Change(true);
+            Assert.That(Hint(), Does.Not.Contain("Crywolf"));
+            page.Find("#bots-map-34").Change(false);
             Assert.That(page.Find("#bots-limit a").GetAttribute("href"), Is.EqualTo("host-profile"));
             Assert.That(page.Find("#bots-summary").TextContent, Does.StartWith("Up to 10 bots"));
             Assert.That(page.Find("#bots-poc-accounts").HasAttribute("disabled"), Is.True);

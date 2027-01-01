@@ -75,7 +75,7 @@ public class Queue5WiringTests
     public void BotConfigurationAppliesPopulationAndGearTierPresets()
     {
         var cfg = new BotConfiguration();
-        var pop = cfg.ApplyPopulationPreset(BotPopulationPresetId.FreshLaunch, maxPlayers: 200, isHostLinked: false);
+        var pop = cfg.ApplyPopulationPreset(BotPopulationPresetId.FreshLaunch, maxPlayers: 200, hostBotLimit: 10);
         Assert.That(pop.Key, Is.EqualTo("fresh_launch"));
         Assert.That(cfg.CrowdPatternEnabled, Is.True);
         Assert.That(cfg.CrowdPattern, Is.EqualTo(BotPopulationPresetId.FreshLaunch));

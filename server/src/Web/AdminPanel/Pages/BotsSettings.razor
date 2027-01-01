@@ -172,20 +172,17 @@ else
 
             @{
                 var advisor = this.EvaluateCapacity(cfg);
-                var totalRamMb = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024L * 1024L);
                 var advisorWarnings = IsVietnamese ? advisor.WarningsVi : advisor.WarningsEn;
             }
             <div class="alert @(advisor.IsWithinCapacityRule && advisorWarnings.Count == 0 ? "alert-secondary" : "alert-warning") mt-3 mb-0" id="bots-capacity-advisor" role="status">
                 <div class="fw-semibold mb-1">@L("How many bots this computer can carry", "Sức chịu tải bot của máy tính này")</div>
-                <div class="small">
+                <div class="small" id="bots-can-carry">
                     @string.Format(
-                        L("Estimated footprint for {0:N0} bots: ~{1:0.##} CPU cores and ~{2:N0} MB RAM (this computer: {3} CPU cores, {4:N0} MB RAM).",
-                          "Ước tính cho {0:N0} bot: ~{1:0.##} nhân CPU và ~{2:N0} MB RAM (máy này: {3} nhân CPU, {4:N0} MB RAM)."),
-                        advisor.EffectiveAllowedBots,
-                        advisor.EstimatedCpuCores,
-                        advisor.EstimatedRamMb,
+                        L("About {0:N0} bots, when they use half of its {1} CPU cores and {2:N0} MB RAM. This is an estimate.",
+                          "Khoảng {0:N0} bot, khi bot dùng một nửa của {1} nhân CPU và {2:N0} MB RAM. Đây là số ước tính."),
+                        advisor.ComputerCanCarry,
                         Environment.ProcessorCount,
-                        totalRamMb)
+                        TotalRamMb)
                 </div>
                 <div class="small text-muted mt-1">@(IsVietnamese ? advisor.GuidanceVi : advisor.GuidanceEn)</div>
                 @if (advisorWarnings.Count > 0)

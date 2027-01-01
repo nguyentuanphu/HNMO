@@ -401,19 +401,20 @@ public class BotConfiguration
     /// </summary>
     /// <param name="presetId">The population preset identifier.</param>
     /// <param name="maxPlayers">Maximum player capacity of the server.</param>
-    /// <param name="isHostLinked">Whether the host is linked to Hub.</param>
+    /// <param name="hostBotLimit">The most bots which this host may have (see <see cref="BotLimit.Maximum"/>); <c>null</c>, if there is no limit.</param>
     /// <returns>The resolved preset profile.</returns>
     public HNMO.Interfaces.BotPopulationPresetProfile ApplyPopulationPreset(
         HNMO.Interfaces.BotPopulationPresetId presetId,
         int maxPlayers = 200,
-        bool isHostLinked = false)
+        int? hostBotLimit = null)
     {
         var profile = HNMO.Interfaces.BotPresetsAndAntiKsPolicy.GetPreset(presetId);
         var (targetPeak, _) = HNMO.Interfaces.BotPresetsAndAntiKsPolicy.EvaluatePresetForHour(
             profile,
             profile.PeakStartHourUtc,
             maxPlayers,
-            isHostLinked);
+            hostBotLimit is null,
+            hostBotLimit ?? 0);
         this.MaxCharactersPerAccount = Math.Clamp(profile.CharsPerAccount, 1, MaxCharactersPerAccountLimit);
         this.NumberOfAccounts = targetPeak / this.MaxCharactersPerAccount;
         this.BotCapacityPercent = Math.Clamp((int)Math.Round(profile.BotCapacityPct), 1, 100);

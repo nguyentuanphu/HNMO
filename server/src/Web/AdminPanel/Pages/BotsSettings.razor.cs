@@ -61,19 +61,21 @@ public partial class BotsSettings : ComponentBase
 
     private static string L(string en, string vi) => IsVietnamese ? vi : en;
 
+    private static long TotalRamMb => GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024L * 1024L);
+
     private BotCapacityAdvisorResult EvaluateCapacity(BotConfiguration cfg)
     {
         var charsPerAccount = cfg.GetEffectiveCharactersPerAccount(this._mostCharactersPerAccount);
-        var accountCount = BotLimit.IsLimited && BotLimit.Maximum == 0
-            ? 0
-            : Math.Clamp(cfg.NumberOfAccounts, 0, 1000);
         return BotPopulationCapacityAdvisor.Evaluate(new BotCapacityAdvisorInput(
-            accountCount,
+            Math.Clamp(cfg.NumberOfAccounts, 0, 1000),
             charsPerAccount,
             this._maxPlayers,
             cfg.GetEffectiveBotCapacityPercent(),
-            !BotLimit.IsLimited,
-            cfg.MapsForbiddenForBots.Select(m => m.Name.ValueInNeutralLanguage ?? string.Empty)));
+            BotLimit.Maximum,
+            cfg.MapsForbiddenForBots.Select(m => m.Number),
+            this._availableMaps.Select(m => m.Number),
+            Environment.ProcessorCount,
+            TotalRamMb));
     }
 
     private async Task LoadAsync()
@@ -193,7 +195,7 @@ public partial class BotsSettings : ComponentBase
                 : L("No Excellent items: a worn one stays until the bot finds another item for its place.", "Không mặc đồ Hoàn Hảo: món đang mặc còn giữ cho tới khi bot nhặt được món khác thay vào."));
     }
 
-    private void FillInPattern(BotConfiguration cfg) => cfg.ApplyPopulationPreset(BotCrowdPolicy.GetPattern(cfg), this._maxPlayers, !BotLimit.IsLimited);
+    private void FillInPattern(BotConfiguration cfg) => cfg.ApplyPopulationPreset(BotCrowdPolicy.GetPattern(cfg), this._maxPlayers, BotLimit.Maximum);
 
     private string GetMapCheckboxId(int index, GameMapDefinition map)
     {
