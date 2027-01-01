@@ -105,6 +105,7 @@ public class GameContext : IGameContext, IAsyncDisposable
         this.ClearMasterRules = GameLogic.ClearMasterRules.Instance;
         this.EventRules = HnmoEventRules.Instance;
         this.ActivityLog = new(clock: this.Clock, logger: loggerFactory.CreateLogger<ActivityLog.ActivityLogService>());
+        this.CustomModules = new(realm, clock: this.Clock);
         this._tasks = new(this.Clock, this._logger, () => TaskInterval, () => this.PlugInManager.GetPlugInPoint<IPeriodicTaskPlugIn>()?.ExecuteTaskAsync(this) ?? default);
         this._recovery = new(this.Clock, this._logger, this.GetRecoveryInterval, this.RecoverAsync);
         this._eachSecond = new(this.Clock, this._logger, () => TaskInterval, this.PartyManager.UpdateAsync);
@@ -137,6 +138,9 @@ public class GameContext : IGameContext, IAsyncDisposable
 
     /// <summary>Gets the activity log service for this game context.</summary>
     public ActivityLog.ActivityLogService ActivityLog { get; }
+
+    /// <summary>Gets the optional signed custom cosmetic and PvM module bundle manager (all five modules off by default).</summary>
+    public CustomModules.CustomModuleBundleManager CustomModules { get; }
 
     /// <inheritdoc />
     public ILoggerFactory LoggerFactory { get; }
