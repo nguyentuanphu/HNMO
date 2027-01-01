@@ -777,6 +777,10 @@
       "kind": "helper",
       "note": "Opt-in per-session WebRTC party voice controls (IP notice, HTTPS check, Backquote PTT, mute, deafen, 0-100% volume)"
     },
+    "liveEventsWatchClient.ts": {
+      "kind": "helper",
+      "note": "Calls AE's GET /api/events/live (with probe=1 on open), localizes event names/states, and projects map dots."
+    },
     "windowLook.ts": {
       "kind": "helper",
       "note": "Approved forged-metal SVG window look and per-season palettes for web UI windows"

@@ -65,6 +65,8 @@ test('TimetableWindow shows Watch live button when enabled or 429, auto-refreshe
   assert.match(src, /createLiveMapCanvas\(/);
   assert.match(src, /loadMiniMapData\(ev\.mapNumber\)/);
   assert.match(src, /liveMapImages\.has\(cacheKey\)/);
+  assert.match(src, /refreshLiveStream\(true\)/);
+  assert.match(src, /probeOnly \? \{ probe: true \} : undefined/);
   assert.doesNotMatch(src, /_mini\.png/);
   assert.match(src, /formatLiveEventName\(ev\.eventType, ev\.gameLevel, vi\)/);
   assert.match(src, /formatLiveEventState\(ev\.state, vi\)/);
@@ -155,6 +157,9 @@ test('fetchLiveEventStream works against a stand-in HTTP server matching AE Live
 
   try {
     mode = 'off';
+    const probeRes = await fetchLiveEventStream(routedFetch, { probe: true });
+    assert.equal(probeRes.enabled, false);
+    assert.equal(probeRes.error, 'disabled');
     const offRes = await fetchLiveEventStream(routedFetch);
     assert.equal(offRes.enabled, false);
     assert.equal(offRes.error, 'disabled');
