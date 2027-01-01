@@ -114,7 +114,8 @@ public partial class HostSettingsPage
         this._initialGameAddressRefreshSeconds = this._settings.GameAddressRefreshSeconds;
         this._relayAllowedHostsText = string.Join(", ", this._settings.RelayAllowedHosts);
         this._initialPorts = [this._settings.WebPort, this._settings.AdminPort, this._settings.ConnectServerPort, this._settings.DatabasePort];
-        this._restartBaseline = CloneRestartBaseline(this._settings);
+        this._restartBaseline = HostSettingsRestartRules.GetOrCaptureProcessBaseline(this.SettingsService, () => this._settings);
+        this._needsRestart = HostSettingsRestartRules.RequiresRestartChange(this._restartBaseline, this._settings);
         HostSettingsService.AutoFillAddressesFromDomain(this._settings);
         this._arenaAutoDisabledNotice = this._settings.ArenaAutoDisabledOnLoad
             || HostSettingsStore.HasPendingArenaAutoDisableNotice(this.SettingsService.SettingsFilePath);
@@ -329,12 +330,11 @@ public partial class HostSettingsPage
             var savedGameAddressRefreshSeconds = toSave.GameAddressRefreshSeconds;
             var hadNewDbPassword = !string.IsNullOrEmpty(this._newDatabasePassword);
             await this.SettingsService.SaveAsync(toSave, this._newDatabasePassword).ConfigureAwait(true);
-            if (RequiresRestartChange(this._restartBaseline, toSave, hadNewDbPassword))
+            if (HostSettingsRestartRules.RequiresRestartChange(this._restartBaseline, toSave, hadNewDbPassword))
             {
                 this._needsRestart = true;
             }
 
-            this._restartBaseline = CloneRestartBaseline(toSave);
             this._settings = toSave;
             this._edit = new HostSettingsEdit(toSave);
             this._relayAllowedHostsText = string.Join(", ", toSave.RelayAllowedHosts);
@@ -344,7 +344,6 @@ public partial class HostSettingsPage
             this._newDatabasePassword = string.Empty;
             this._newAdminGoogleClientSecret = string.Empty;
             this._initialPorts = [this._settings.WebPort, this._settings.AdminPort, this._settings.ConnectServerPort, this._settings.DatabasePort];
-        this._restartBaseline = CloneRestartBaseline(this._settings);
             this._statusMessage = Resources.HostSettingsSaved;
             if (!string.Equals(this._initialTimeZoneId, savedTimeZoneId, StringComparison.Ordinal))
             {
@@ -368,52 +367,6 @@ public partial class HostSettingsPage
         {
             this._errors.Add(AdminHostError.ForHost(ex, this.Logger, "HostSettingsPage.SaveAsync failed"));
         }
-    }
-
-    private static HostSettings CloneRestartBaseline(HostSettings s) => new()
-    {
-        WebPort = s.WebPort,
-        AdminPort = s.AdminPort,
-        ConnectServerPort = s.ConnectServerPort,
-        DatabasePort = s.DatabasePort,
-        DatabaseHost = s.DatabaseHost,
-        DatabaseName = s.DatabaseName,
-        DatabaseUser = s.DatabaseUser,
-        PostgresPath = s.PostgresPath,
-        SavePath = s.SavePath,
-        ServerPath = s.ServerPath,
-        ServerProgram = s.ServerProgram,
-        TimeZoneId = s.TimeZoneId,
-        GameAddress = s.GameAddress,
-        GameAddressRefreshSeconds = s.GameAddressRefreshSeconds,
-    };
-
-    private static bool RequiresRestartChange(HostSettings? baseline, HostSettings saved, bool hasNewDbPassword)
-    {
-        if (hasNewDbPassword)
-        {
-            return true;
-        }
-
-        if (baseline is null)
-        {
-            return false;
-        }
-
-        return baseline.WebPort != saved.WebPort
-            || baseline.AdminPort != saved.AdminPort
-            || baseline.ConnectServerPort != saved.ConnectServerPort
-            || baseline.DatabasePort != saved.DatabasePort
-            || !string.Equals(baseline.DatabaseHost, saved.DatabaseHost, StringComparison.OrdinalIgnoreCase)
-            || !string.Equals(baseline.DatabaseName, saved.DatabaseName, StringComparison.Ordinal)
-            || !string.Equals(baseline.DatabaseUser, saved.DatabaseUser, StringComparison.Ordinal)
-            || !string.Equals(baseline.PostgresPath, saved.PostgresPath, StringComparison.Ordinal)
-            || !string.Equals(baseline.SavePath, saved.SavePath, StringComparison.Ordinal)
-            || !string.Equals(baseline.ServerPath, saved.ServerPath, StringComparison.Ordinal)
-            || !string.Equals(baseline.ServerProgram, saved.ServerProgram, StringComparison.Ordinal)
-            || !string.Equals(baseline.TimeZoneId, saved.TimeZoneId, StringComparison.Ordinal)
-            || !string.Equals(baseline.GameAddress, saved.GameAddress, StringComparison.OrdinalIgnoreCase)
-            || baseline.GameAddressRefreshSeconds != saved.GameAddressRefreshSeconds;
     }
 
     private async Task RestartAsync()

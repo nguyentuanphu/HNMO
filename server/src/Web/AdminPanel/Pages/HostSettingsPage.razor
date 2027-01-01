@@ -140,19 +140,19 @@
             </div>
             <div class="col-md-4">
                 <label class="form-label" title="@Resources.HostSettingsWebRootHint">@L("Web folder", "Thư mục web")</label>
-                <input type="text" class="form-control" @bind="this._settings.WebRoot" />
+                <input id="web-root" type="text" class="form-control" @bind="this._settings.WebRoot" />
             </div>
             <div class="col-md-4">
                 <label class="form-label" title="@Resources.HostSettingsDataPathHint">@L("Data folder", "Thư mục dữ liệu")</label>
-                <input type="text" class="form-control" @bind="this._settings.DataPath" />
+                <input id="data-path" type="text" class="form-control" @bind="this._settings.DataPath" />
             </div>
             <div class="col-md-4">
                 <label class="form-label" title="@Resources.HostSettingsVendorPathHint">@L("Vendor folder", "Thư mục công cụ phụ trợ")</label>
-                <input type="text" class="form-control" @bind="this._settings.VendorPath" />
+                <input id="vendor-path" type="text" class="form-control" @bind="this._settings.VendorPath" />
             </div>
             <div class="col-md-3">
                 <label class="form-label" title="@Resources.HostSettingsRelayTimeoutHint">@Resources.HostSettingsRelayTimeout</label>
-                <input type="number" class="form-control" @bind="this._settings.RelayConnectTimeoutSeconds" />
+                <input id="relay-connect-timeout" type="number" class="form-control" @bind="this._settings.RelayConnectTimeoutSeconds" />
             </div>
             <div class="col-md-3">
                 <label class="form-label" for="connection-idle-timeout" title="@Resources.HostSettingsConnectionIdleTimeoutHint">@Resources.HostSettingsConnectionIdleTimeout</label>
