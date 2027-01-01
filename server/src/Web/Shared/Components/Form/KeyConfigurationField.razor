@@ -1,0 +1,88 @@
+@using System.Globalization
+@using System.Diagnostics.CodeAnalysis
+
+@inherits NotifyableInputBase<byte[]>
+
+<div class="mb-3" id="char-key-config-editor">
+    <FieldLabel Text="@this.Label" ValueExpression="@this.ValueExpression" />
+    @if (this.Value is null || this.Value.Length == 0)
+    {
+        <div class="d-flex align-items-center gap-2">
+            <span class="text-muted small">@L("No key bindings saved yet.", "Chưa có thiết lập phím tắt.")</span>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="char-key-init" @onclick="this.InitializeDefault">
+                @L("Initialize defaults", "Khởi tạo mặc định")
+            </button>
+        </div>
+    }
+    else
+    {
+        var data = KeyConfigurationData.Parse(this.Value);
+        <div class="card card-body py-2 px-3">
+            <div class="fw-semibold small mb-2">@L("Potion hotkeys (Group 14 item offset, 255 = none)", "Phím tắt bình thuốc (mã nhóm 14, 255 = trống)")</div>
+            <div class="row g-2 mb-2">
+                <div class="col-6 col-sm-3">
+                    <label class="form-label small mb-0" for="key-q">Q (@L("item", "mã"))</label>
+                    <input id="key-q" type="number" min="0" max="255" class="form-control form-control-sm" value="@data.PotionQ" @onchange="e => this.Update(d => d.PotionQ = ParseByte(e.Value, d.PotionQ))" />
+                </div>
+                <div class="col-6 col-sm-3">
+                    <label class="form-label small mb-0" for="key-w">W (@L("item", "mã"))</label>
+                    <input id="key-w" type="number" min="0" max="255" class="form-control form-control-sm" value="@data.PotionW" @onchange="e => this.Update(d => d.PotionW = ParseByte(e.Value, d.PotionW))" />
+                </div>
+                <div class="col-6 col-sm-3">
+                    <label class="form-label small mb-0" for="key-e">E (@L("item", "mã"))</label>
+                    <input id="key-e" type="number" min="0" max="255" class="form-control form-control-sm" value="@data.PotionE" @onchange="e => this.Update(d => d.PotionE = ParseByte(e.Value, d.PotionE))" />
+                </div>
+                <div class="col-6 col-sm-3">
+                    <label class="form-label small mb-0" for="key-r">R (@L("item", "mã"))</label>
+                    <input id="key-r" type="number" min="0" max="255" class="form-control form-control-sm" value="@data.PotionR" @onchange="e => this.Update(d => d.PotionR = ParseByte(e.Value, d.PotionR))" />
+                </div>
+            </div>
+            <div class="fw-semibold small mb-2">@L("Skill hotkeys (0–9, 65535 = unassigned)", "Phím tắt kỹ năng (0–9, 65535 = trống)")</div>
+            <div class="row g-2">
+                @for (var i = 0; i < 10; i++)
+                {
+                    var slot = i;
+                    <div class="col-4 col-sm-2">
+                        <label class="form-label small mb-0" for="@($"key-skill-{slot}")">@L("Key", "Phím") @slot</label>
+                        <input id="@($"key-skill-{slot}")" type="number" min="0" max="65535" class="form-control form-control-sm" value="@data.SkillHotkeys[slot]" @onchange="e => this.Update(d => d.SkillHotkeys[slot] = ParseUShort(e.Value, d.SkillHotkeys[slot]))" />
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>Gets or sets the label.</summary>
+    [Parameter]
+    public string? Label { get; set; }
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private void InitializeDefault() => this.CurrentValue = new KeyConfigurationData().ToBytes();
+
+    private void Update(Action<KeyConfigurationData> apply)
+    {
+        var data = KeyConfigurationData.Parse(this.Value);
+        apply(data);
+        this.CurrentValue = data.ToBytes(this.Value);
+    }
+
+    private static byte ParseByte(object? value, byte fallback) =>
+        byte.TryParse(value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : fallback;
+
+    private static ushort ParseUShort(object? value, ushort fallback) =>
+        ushort.TryParse(value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : fallback;
+
+    /// <inheritdoc />
+    protected override bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out byte[] result, [NotNullWhen(false)] out string? validationErrorMessage)
+    {
+        result = this.Value ?? [];
+        validationErrorMessage = null;
+        return true;
+    }
+
+    /// <inheritdoc />
+    protected override string? FormatValueAsString(byte[]? value) => string.Empty;
+}

@@ -1,0 +1,90 @@
+@using System.Globalization
+@using System.Diagnostics.CodeAnalysis
+
+@inherits NotifyableInputBase<byte[]>
+
+<div class="mb-3" id="char-muhelper-config-editor">
+    <FieldLabel Text="@this.Label" ValueExpression="@this.ValueExpression" />
+    @if (this.Value is null || this.Value.Length < 30)
+    {
+        <div class="d-flex align-items-center gap-2">
+            <span class="text-muted small">@L("No Auto Play settings saved yet.", "Chưa có cài đặt Tự động đánh.")</span>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="char-muhelper-init" @onclick="this.InitializeDefault">
+                @L("Initialize defaults", "Khởi tạo mặc định")
+            </button>
+        </div>
+    }
+    else
+    {
+        var d = MuHelperBlobData.Parse(this.Value);
+        <div class="card card-body py-2 px-3">
+            <div class="row g-2 mb-2">
+                <div class="col-6 col-sm-3">
+                    <label class="form-label small mb-0" for="mh-hunting-range">@L("Hunting range", "Phạm vi đánh")</label>
+                    <input id="mh-hunting-range" type="number" min="1" max="8" class="form-control form-control-sm" value="@d.HuntingRange" @onchange="e => this.Update(x => x.HuntingRange = ParseByte(e.Value, x.HuntingRange, 1, 8))" />
+                </div>
+                <div class="col-6 col-sm-3">
+                    <label class="form-label small mb-0" for="mh-obtain-range">@L("Obtain range", "Phạm vi nhặt")</label>
+                    <input id="mh-obtain-range" type="number" min="1" max="8" class="form-control form-control-sm" value="@d.ObtainRange" @onchange="e => this.Update(x => x.ObtainRange = ParseByte(e.Value, x.ObtainRange, 1, 8))" />
+                </div>
+                <div class="col-6 col-sm-3">
+                    <label class="form-label small mb-0" for="mh-basic-skill">@L("Basic skill ID", "Kỹ năng chính")</label>
+                    <input id="mh-basic-skill" type="number" min="0" max="65535" class="form-control form-control-sm" value="@d.BasicSkillId" @onchange="e => this.Update(x => x.BasicSkillId = ParseUShort(e.Value, x.BasicSkillId))" />
+                </div>
+                <div class="col-6 col-sm-3">
+                    <label class="form-label small mb-0" for="mh-potion-pct">@L("Auto potion HP (0–10)", "Mức HP bơm máu (0–10)")</label>
+                    <input id="mh-potion-pct" type="number" min="0" max="10" class="form-control form-control-sm" value="@d.AutoPotionThreshold" @onchange="e => this.Update(x => x.AutoPotionThreshold = ParseByte(e.Value, x.AutoPotionThreshold, 0, 10))" />
+                </div>
+            </div>
+            <div class="d-flex flex-wrap gap-3 small mb-2">
+                <label class="form-check form-switch mb-0"><input id="mh-auto-potion" class="form-check-input" type="checkbox" checked="@d.AutoPotion" @onchange="e => this.Update(x => x.AutoPotion = e.Value is true)" /><span class="form-check-label">@L("Auto potion", "Tự bơm máu")</span></label>
+                <label class="form-check form-switch mb-0"><input id="mh-auto-heal" class="form-check-input" type="checkbox" checked="@d.AutoHeal" @onchange="e => this.Update(x => x.AutoHeal = e.Value is true)" /><span class="form-check-label">@L("Auto heal", "Tự hồi máu")</span></label>
+                <label class="form-check form-switch mb-0"><input id="mh-return-origin" class="form-check-input" type="checkbox" checked="@d.ReturnToOriginalPosition" @onchange="e => this.Update(x => x.ReturnToOriginalPosition = e.Value is true)" /><span class="form-check-label">@L("Return to origin", "Quay về vị trí gốc")</span></label>
+                <label class="form-check form-switch mb-0"><input id="mh-counter" class="form-check-input" type="checkbox" checked="@d.LongRangeCounterAttack" @onchange="e => this.Update(x => x.LongRangeCounterAttack = e.Value is true)" /><span class="form-check-label">@L("Counter-attack", "Phản kích tầm xa")</span></label>
+                <label class="form-check form-switch mb-0"><input id="mh-combo" class="form-check-input" type="checkbox" checked="@d.Combo" @onchange="e => this.Update(x => x.Combo = e.Value is true)" /><span class="form-check-label">@L("Combo", "Combo")</span></label>
+                <label class="form-check form-switch mb-0"><input id="mh-repair" class="form-check-input" type="checkbox" checked="@d.RepairItem" @onchange="e => this.Update(x => x.RepairItem = e.Value is true)" /><span class="form-check-label">@L("Auto repair", "Tự sửa đồ")</span></label>
+                <label class="form-check form-switch mb-0"><input id="mh-pick-all" class="form-check-input" type="checkbox" checked="@d.PickAllItems" @onchange="e => this.Update(x => x.PickAllItems = e.Value is true)" /><span class="form-check-label">@L("Pick all", "Nhặt tất cả")</span></label>
+                <label class="form-check form-switch mb-0"><input id="mh-pick-jewel" class="form-check-input" type="checkbox" checked="@d.PickJewel" @onchange="e => this.Update(x => x.PickJewel = e.Value is true)" /><span class="form-check-label">@L("Pick jewels", "Nhặt ngọc")</span></label>
+                <label class="form-check form-switch mb-0"><input id="mh-pick-exc" class="form-check-input" type="checkbox" checked="@d.PickExcellent" @onchange="e => this.Update(x => x.PickExcellent = e.Value is true)" /><span class="form-check-label">@L("Pick excellent", "Nhặt đồ hoàn hảo")</span></label>
+                <label class="form-check form-switch mb-0"><input id="mh-pick-zen" class="form-check-input" type="checkbox" checked="@d.PickZen" @onchange="e => this.Update(x => x.PickZen = e.Value is true)" /><span class="form-check-label">@L("Pick Zen", "Nhặt Zen")</span></label>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>Gets or sets the label.</summary>
+    [Parameter]
+    public string? Label { get; set; }
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private void InitializeDefault() => this.CurrentValue = new MuHelperBlobData().ToBytes();
+
+    private void Update(Action<MuHelperBlobData> apply)
+    {
+        var data = MuHelperBlobData.Parse(this.Value);
+        apply(data);
+        this.CurrentValue = data.ToBytes(this.Value);
+    }
+
+    private static byte ParseByte(object? value, byte fallback, int min, int max) =>
+        int.TryParse(value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+            ? (byte)Math.Clamp(parsed, min, max)
+            : fallback;
+
+    private static ushort ParseUShort(object? value, ushort fallback) =>
+        ushort.TryParse(value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : fallback;
+
+    /// <inheritdoc />
+    protected override bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out byte[] result, [NotNullWhen(false)] out string? validationErrorMessage)
+    {
+        result = this.Value ?? [];
+        validationErrorMessage = null;
+        return true;
+    }
+
+    /// <inheritdoc />
+    protected override string? FormatValueAsString(byte[]? value) => string.Empty;
+}
