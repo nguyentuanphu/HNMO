@@ -777,7 +777,8 @@ const SUMMARY_CSS = `
 #panel .quest-header-rail { position: absolute !important; left: 24px !important; right: 24px !important; top: 7px !important; width: auto !important; height: 22px !important; display: flex !important; align-items: center !important; justify-content: center !important; background: none !important; border: 0 !important; box-shadow: none !important; z-index: 5 !important; }
 #panel .quest-header-rail .modern-header-text-px { position: static !important; width: 100% !important; display: flex !important; align-items: center !important; justify-content: center !important; }
 #panel .quest-header-rail #title { position: static !important; left: auto !important; right: auto !important; top: auto !important; width: auto !important; text-align: center !important; justify-content: center !important; }
-#panel .tab-row { display: flex !important; flex-direction: row !important; gap: 2px !important; width: 172px !important; box-sizing: border-box !important; }
+#panel .tab-row { display: flex !important; flex-direction: row !important; gap: 2px !important; width: 172px !important; box-sizing: border-box !important; background: none !important; border: 0 !important; box-shadow: none !important; }
+#panel .tab-btn::before, #panel .tab-btn::after { display: none !important; }
 #panel .tab-btn.sharp-text { position: static !important; flex: 1 1 0% !important; width: auto !important; min-width: 0 !important; box-sizing: border-box !important; overflow: hidden !important; padding: 0 2px !important; font-size: calc(7.0px * var(--root-scale)) !important; }
 .tab-btn .text-fit { display: block; width: 100%; overflow: hidden; text-align: center; }
 #tab_quest { --fit-w: 52px; }
