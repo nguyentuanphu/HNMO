@@ -133,7 +133,8 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             }
         }
 
-        if (MuHelper.HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(this._player, static c => c.OfflineSummary))
+        if (MuHelper.HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(this._player, static c => c.OfflineSummary)
+            && MuHelper.HumanLoopAutoPlayService.IsCharacterAfkSummaryEnabled(this._player))
         {
             var level = (int)(this._player.Attributes?[Stats.Level] ?? 1);
             var resets = (int)(this._player.Attributes?[Stats.Resets] ?? 0);
@@ -179,7 +180,8 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
                 this.Clock.GetUtcNow().UtcDateTime);
         }
 
-        if (MuHelper.HumanLoopAutoPlayService.BuildLiveOfflineSummary(this._player, this._afkSummaryTracker, DateTimeOffset.UtcNow) is { } summary)
+        if (MuHelper.HumanLoopAutoPlayService.IsCharacterAfkSummaryEnabled(this._player)
+            && MuHelper.HumanLoopAutoPlayService.BuildLiveOfflineSummary(this._player, this._afkSummaryTracker, DateTimeOffset.UtcNow) is { } summary)
         {
             this.LastOfflineSummary = summary;
             await MuHelper.HumanLoopAutoPlayService.SavePendingOfflineSummaryAsync(this._player, summary).ConfigureAwait(false);

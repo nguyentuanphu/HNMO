@@ -82,11 +82,18 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        StatAllocationSplit? savedSplit = null;
-        var hasAnySplit = req.StrPercent != 0 || req.AgiPercent != 0 || req.VitPercent != 0 || req.EnePercent != 0 || req.CmdPercent != 0;
-        if (req.AutoStatEnabled || hasAnySplit)
+        var existing = HumanLoopAutoPlayService.GetCharacterPreferences(character.Id);
+        var savedSplit = existing.SavedStatSplit;
+        var hasSplitFields = req.StrPercent.HasValue || req.AgiPercent.HasValue || req.VitPercent.HasValue || req.EnePercent.HasValue || req.CmdPercent.HasValue;
+        var requestedAutoStat = req.AutoStatEnabled ?? existing.AutoStatEnabled;
+        if (hasSplitFields || req.AutoStatEnabled == true)
         {
-            var candidate = new StatAllocationSplit(req.StrPercent, req.AgiPercent, req.VitPercent, req.EnePercent, req.CmdPercent);
+            var candidate = new StatAllocationSplit(
+                req.StrPercent ?? existing.SavedStatSplit?.StrPercent ?? 0,
+                req.AgiPercent ?? existing.SavedStatSplit?.AgiPercent ?? 0,
+                req.VitPercent ?? existing.SavedStatSplit?.VitPercent ?? 0,
+                req.EnePercent ?? existing.SavedStatSplit?.EnePercent ?? 0,
+                req.CmdPercent ?? existing.SavedStatSplit?.CmdPercent ?? 0);
             if (!HumanLoopAutoPlayService.ValidateStatSplitForCharacter(character, candidate, out var errorCode))
             {
                 await SendStateAsync(player, character.Id, ok: false, error: errorCode).ConfigureAwait(false);
@@ -96,16 +103,27 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
             savedSplit = candidate;
         }
 
-        var prefs = new CharacterHumanLoopPreferences(
-            AutoStatEnabled: req.AutoStatEnabled && savedSplit is not null,
-            SavedStatSplit: savedSplit,
-            AntiPkRetreatEnabled: req.AntiPkRetreat,
-            AutoMapProgressionEnabled: req.AutoMapProgression,
-            AutoJoinEventsEnabled: req.AutoJoinEvents);
+        var prefs = existing with
+        {
+            AutoStatEnabled = requestedAutoStat && savedSplit is not null,
+            SavedStatSplit = savedSplit,
+            AntiPkRetreatEnabled = req.AntiPkRetreat ?? existing.AntiPkRetreatEnabled,
+            AutoMapProgressionEnabled = req.AutoMapProgression ?? existing.AutoMapProgressionEnabled,
+            AutoJoinEventsEnabled = req.AutoJoinEvents ?? existing.AutoJoinEventsEnabled,
+            AutoResetEnabled = req.AutoReset ?? existing.AutoResetEnabled,
+            AfkSummaryEnabled = req.AfkSummary ?? existing.AfkSummaryEnabled,
+        };
         if (!HumanLoopAutoPlayService.SetCharacterPreferences(character.Id, prefs))
         {
             await SendStateAsync(player, character.Id, ok: false, error: "save_failed").ConfigureAwait(false);
             return;
+        }
+
+        if (req.AutoReset is { } autoReset
+            && HNMO.GameLogic.PlugIns.ResetOptions.ResetOptionsPlugIn.Get(player.GameContext) is { } resetPlugIn
+            && (!autoReset || HumanLoopAutoPlayService.IsAutoResetAllowed(player)))
+        {
+            resetPlugIn.SyncDelegated(player, autoReset);
         }
 
         await SendStateAsync(player, character.Id, ok: true, error: null).ConfigureAwait(false);
@@ -139,6 +157,8 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
         var split = prefs.SavedStatSplit;
         var allowAutoMapProgression = HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(player, static c => c.AutoMapProgression);
         var allowAutoJoinEvents = HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(player, static c => c.AutoJoinEvents);
+        var allowAutoReset = HumanLoopAutoPlayService.IsAutoResetAllowed(player);
+        var allowAfkSummary = HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(player, static c => c.OfflineSummary);
         var payload = JsonSerializer.SerializeToUtf8Bytes(
             new AutoPlayPrefsResponse
             {
@@ -153,8 +173,12 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
                 AntiPkRetreat = prefs.AntiPkRetreatEnabled,
                 AutoMapProgression = prefs.AutoMapProgressionEnabled,
                 AutoJoinEvents = prefs.AutoJoinEventsEnabled,
+                AutoReset = prefs.AutoResetEnabled,
+                AfkSummary = prefs.AfkSummaryEnabled,
                 AllowAutoMapProgression = allowAutoMapProgression,
                 AllowAutoJoinEvents = allowAutoJoinEvents,
+                AllowAutoReset = allowAutoReset,
+                AllowAfkSummary = allowAfkSummary,
             },
             JsonOptions);
 
@@ -219,41 +243,59 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
         [JsonPropertyName("autoJoinEvents")]
         public bool AutoJoinEvents { get; set; }
 
+        [JsonPropertyName("autoReset")]
+        public bool AutoReset { get; set; }
+
+        [JsonPropertyName("afkSummary")]
+        public bool AfkSummary { get; set; }
+
         [JsonPropertyName("allowAutoMapProgression")]
         public bool AllowAutoMapProgression { get; set; }
 
         [JsonPropertyName("allowAutoJoinEvents")]
         public bool AllowAutoJoinEvents { get; set; }
+
+        [JsonPropertyName("allowAutoReset")]
+        public bool AllowAutoReset { get; set; }
+
+        [JsonPropertyName("allowAfkSummary")]
+        public bool AllowAfkSummary { get; set; }
     }
 
     private sealed class AutoPlayPrefsPayload
     {
         [JsonPropertyName("autoStatEnabled")]
-        public bool AutoStatEnabled { get; set; }
+        public bool? AutoStatEnabled { get; set; }
 
         [JsonPropertyName("strPercent")]
-        public int StrPercent { get; set; }
+        public int? StrPercent { get; set; }
 
         [JsonPropertyName("agiPercent")]
-        public int AgiPercent { get; set; }
+        public int? AgiPercent { get; set; }
 
         [JsonPropertyName("vitPercent")]
-        public int VitPercent { get; set; }
+        public int? VitPercent { get; set; }
 
         [JsonPropertyName("enePercent")]
-        public int EnePercent { get; set; }
+        public int? EnePercent { get; set; }
 
         [JsonPropertyName("cmdPercent")]
-        public int CmdPercent { get; set; }
+        public int? CmdPercent { get; set; }
 
         [JsonPropertyName("antiPkRetreat")]
-        public bool AntiPkRetreat { get; set; }
+        public bool? AntiPkRetreat { get; set; }
 
         [JsonPropertyName("autoMapProgression")]
-        public bool AutoMapProgression { get; set; }
+        public bool? AutoMapProgression { get; set; }
 
         [JsonPropertyName("autoJoinEvents")]
-        public bool AutoJoinEvents { get; set; }
+        public bool? AutoJoinEvents { get; set; }
+
+        [JsonPropertyName("autoReset")]
+        public bool? AutoReset { get; set; }
+
+        [JsonPropertyName("afkSummary")]
+        public bool? AfkSummary { get; set; }
 
         [JsonPropertyName("queryOnly")]
         public bool QueryOnly { get; set; }
