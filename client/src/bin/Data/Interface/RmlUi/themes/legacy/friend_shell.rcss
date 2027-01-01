@@ -1,7 +1,9 @@
-/* Legacy (Season 6.3) theme for the friends shell, using the game's own textures. */
+/* Legacy (Season 6.3 Steel & Blue) theme for the friends shell.
+   Keeps approved sharp frame & title plate in themes/legacy/art/ while buttons use game textures. */
 
+@spritesheet s6-frame-sheet  { src: "art/frame_steel_s6.png";  s6-frame:  0px 0px 836px 1904px; }
+@spritesheet s6-header-sheet { src: "art/header_plate_s6.png"; s6-header: 0px 0px 628px 100px; }
 @spritesheet fs-back-sheet   { src: "../../../newui_msgbox_back.jpg"; fs-back: 0px 0px 222px 250px; fs-back-inner: 8px 8px 206px 234px; }
-@spritesheet fs-title-sheet  { src: "../../../newui_Message_03.tga"; fs-title: 0px 0px 230px 67px; }
 @spritesheet fs-btn-sheet    { src: "../../../newui_btn_empty_very_small.tga"; fs-btn-idle: 0px 0px 54px 23px; fs-btn-hover: 0px 23px 54px 23px; }
 @spritesheet fs-size-sheet
 {
@@ -16,8 +18,8 @@
 @spritesheet fs-mail-sheet   { src: "../../../win_mail.tga";   fs-mail-unread: 0px 0px 13px 9px; fs-mail-read: 0px 9px 13px 10px; }
 
 .window-shell-sprite-back {
-	decorator: ninepatch(fs-back, fs-back-inner);
-	background-color: rgb(14, 18, 24);
+	decorator: image(s6-frame);
+	background-color: rgba(14, 18, 24, 242);
 }
 .window-shell-sprite-top,
 .window-shell-sprite-middle,
@@ -27,7 +29,7 @@
 	right: 24dp;
 	top: 5dp;
 	height: 21dp;
-	decorator: image(fs-title);
+	decorator: image(s6-header);
 }
 .window-shell-header-title {
 	position: absolute;

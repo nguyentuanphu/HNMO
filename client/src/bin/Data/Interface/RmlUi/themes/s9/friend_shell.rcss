@@ -1,6 +1,7 @@
-/* Season 9 theme for the friends shell, using the game's own S9 textures (s9tex://)
-   alongside the real win_size, win_resize, win_check, and win_mail sprites. */
+/* Season 9 Bronze & Crimson theme for the friends shell.
+   Keeps approved sharp frame and title plate in themes/s9/art/ while buttons use game textures (s9tex://btn_s01*.png). */
 
+@spritesheet s9-header-sheet    { src: "art/header_plate_s9.png"; s9-header:    0px 0px 480px 64px; }
 @spritesheet fs-size-sheet
 {
 	src: "../../../win_size.jpg";
@@ -24,11 +25,8 @@
 	font-family: "token(font-body)";
 	font-size: 1rem;
 	color: #fffaf2;
-	background-color: rgb(18, 12, 10);
-	border-width: 0;
-	decorator: tiled-box(s9tex://popupfield01.png, s9tex://popupfield02.png, s9tex://popupfield03.png,
-		s9tex://popupfield04.png, s9tex://popupfield05.png, s9tex://popupfield06.png,
-		s9tex://popupfield07.png, s9tex://popupfield08.png, s9tex://popupfield09.png);
+	background-color: rgba(18, 12, 10, 232);
+	border: 1dp #8a5c3c;
 	box-sizing: border-box;
 }
 
@@ -42,9 +40,7 @@
 	right: 8dp;
 	top: 4dp;
 	height: 22dp;
-	decorator: tiled-box(s9tex://textbg01.png, s9tex://textbg02.png, s9tex://textbg03.png,
-		s9tex://textbg04.png, s9tex://textbg05.png, s9tex://textbg06.png,
-		s9tex://textbg07.png, s9tex://textbg08.png, s9tex://textbg09.png);
+	decorator: image(s9-header);
 }
 .window-shell-header-title {
 	top: 7dp;

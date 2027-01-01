@@ -1,8 +1,9 @@
-/* Classic (0.97) theme for the friends shell, using the game's own textures. */
+/* Classic (0.97) Brass & Deep Crimson theme for the friends shell.
+   Keeps approved sharp frame & title plate in themes/classic/art/ while buttons use game textures. */
 
-@spritesheet fs-back-sheet   { src: "../../../newui_msgbox_back.jpg"; fs-back: 0px 0px 222px 250px; fs-back-inner: 8px 8px 206px 234px; }
-@spritesheet fs-title-sheet  { src: "../../../newui_Message_03.tga"; fs-title: 0px 0px 230px 67px; }
-@spritesheet fs-btn-sheet    { src: "../../../newui_btn_empty_very_small.tga"; fs-btn-idle: 0px 0px 54px 23px; fs-btn-hover: 0px 23px 54px 23px; }
+@spritesheet classic-frame-sheet  { src: "art/frame_brass_classic.png";  classic-frame:  0px 0px 836px 1906px; }
+@spritesheet classic-header-sheet { src: "art/header_plate_classic.png"; classic-header: 0px 0px 628px 100px; }
+@spritesheet fs-btn-sheet         { src: "../../../newui_btn_empty_very_small.tga"; fs-btn-idle: 0px 0px 54px 23px; fs-btn-hover: 0px 23px 54px 23px; }
 @spritesheet fs-size-sheet
 {
 	src: "../../../win_size.jpg";
@@ -41,8 +42,8 @@
 	right: 0;
 	top: 0;
 	bottom: 0;
-	background-color: rgb(16, 10, 8);
-	decorator: ninepatch(fs-back, fs-back-inner);
+	background-color: rgba(16, 10, 8, 240);
+	decorator: image(classic-frame);
 }
 .window-shell-sprite-top,
 .window-shell-sprite-middle,
@@ -55,7 +56,7 @@
 	top: 5dp;
 	height: 21dp;
 	box-sizing: border-box;
-	decorator: image(fs-title);
+	decorator: image(classic-header);
 }
 .window-shell-header-title {
 	position: absolute;
