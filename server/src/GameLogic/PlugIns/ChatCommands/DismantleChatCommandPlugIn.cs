@@ -345,6 +345,7 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
         var rolledBack = false;
         var blockedByConcurrentState = false;
         var blockedByBound = false;
+        var blockedByZenCapacity = false;
         var saveConflict = false;
         var uncertainSaveDisconnect = false;
         await player.RunPersistenceExclusiveAsync(async () =>
@@ -365,6 +366,12 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
             if (HNMO.GameLogic.FunMode.FunCloneTag.IsFunClone(item) || IsBoundOrNonDismantleableBound(item))
             {
                 blockedByBound = true;
+                return;
+            }
+
+            if (zen > 0 && (long)player.Money + zen > config.MaximumInventoryMoney)
+            {
+                blockedByZenCapacity = true;
                 return;
             }
 
@@ -403,9 +410,17 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
                 return;
             }
 
-            if (zen > 0)
+            if (zen > 0 && !player.TryAddMoney(zen))
             {
-                player.TryAddMoney(zen);
+                foreach (var added in createdJewels)
+                {
+                    await player.Inventory.RemoveItemAsync(added).ConfigureAwait(false);
+                    await player.PersistenceContext.DeleteAsync(added).ConfigureAwait(false);
+                }
+
+                await RestoreItemWithFallbackAsync(player, slot, item).ConfigureAwait(false);
+                blockedByZenCapacity = true;
+                return;
             }
 
             await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
@@ -420,7 +435,7 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
                 player.Logger.LogWarning(ex, "Persistence conflict saving dismantle for {Player}.", player);
                 if (zen > 0)
                 {
-                    player.TryAddMoney(-zen);
+                    player.TryRemoveMoney(zen);
                 }
 
                 foreach (var added in createdJewels)
@@ -459,6 +474,8 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
             {
                 await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(jewel)).ConfigureAwait(false);
             }
+
+            Bots.BotStore.ClearBotSoldItem(item);
         }).ConfigureAwait(false);
 
         if (uncertainSaveDisconnect)
@@ -471,6 +488,14 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
             await ShowEnViBlueAsync(player,
                 "Bound items cannot be dismantled.",
                 "Không thể tách vật phẩm đã khóa.").ConfigureAwait(false);
+            return;
+        }
+
+        if (blockedByZenCapacity)
+        {
+            await ShowEnViBlueAsync(player,
+                "Not enough Zen capacity in inventory to dismantle this item.",
+                "Túi đồ không đủ chỗ chứa thêm Zen để tách vật phẩm này.").ConfigureAwait(false);
             return;
         }
 

@@ -528,4 +528,33 @@ public class NavMenuTests
         context.Services.AddSingleton<IPacketCaptureService>(new TestCaptureService());
         return context;
     }
+
+    /// <summary>
+    /// Verifies that <c>cross-host-arena</c> is hidden from both menu visibility and search by default
+    /// when the Hub switch <c>crossHostArena</c> is off.
+    /// </summary>
+    [Test]
+    public void CrossHostArena_HiddenFromMenuAndSearch_WhenHubSwitchIsOff()
+    {
+        var entry = AdminNavCatalog.FindByRoute("cross-host-arena");
+        Assert.That(entry, Is.Not.Null);
+        Assert.That(
+            HNMO.GameLogic.FeatureGateCatalog.TryGetFeatureIdForRoute("cross-host-arena", out var featureId, out _),
+            Is.True);
+        Assert.That(featureId, Is.EqualTo("crossHostArena"));
+        Assert.That(HNMO.GameLogic.HubFeatureGate.DefaultOffFeatureIds, Does.Contain("crossHostArena"));
+
+        var policySet = new System.Collections.Generic.HashSet<string>(AllPolicies, System.StringComparer.Ordinal);
+        var gate = HNMO.GameLogic.HubFeatureGate.Default;
+        Assert.That(
+            AdminNavAccess.IsVisible(entry!, policySet, networkAnalyzerAvailable: false, "s6"),
+            Is.False,
+            $"IsRouteAllowed={gate.IsRouteAllowed("cross-host-arena")}, Resolve={gate.ResolveRouteFeatureId("cross-host-arena")}, IsFeatureAllowed={gate.IsFeatureAllowed("crossHostArena")}, NeedsGoogle={AdminNavAccess.NeedsGoogleAccount("cross-host-arena", null)}");
+
+        var searchHits = AdminNavCatalog.Search(
+            "Cross-Host",
+            10,
+            e => AdminNavAccess.IsVisible(e, policySet, networkAnalyzerAvailable: false, "s6"));
+        Assert.That(searchHits.Any(e => e.Route == "cross-host-arena"), Is.False);
+    }
 }

@@ -278,9 +278,9 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
                 var funCfg = luckyOverride?.Config ?? LiveReload.QuirksAndFunSettingsStore.Load().FunLucky;
                 var policy = luckyOverride?.Policy ?? DeveloperHub.EvaluateFeaturePolicy();
                 var luckyService = luckyOverride?.Service ?? FunMode.FunLuckyModeService.Default;
-                var luckyRoll = luckyOverride?.Roll ?? Rand.NextInt(0, 100);
                 if (FunMode.FunLuckyModeService.IsEnabled(seasonKey, policy, funCfg))
                 {
+                    var luckyRoll = luckyOverride?.Roll ?? Rand.NextInt(0, 100);
                     var luckyResult = luckyService.TryRollLuckyDouble(
                         seasonKey,
                         policy,

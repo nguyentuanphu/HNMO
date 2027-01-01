@@ -246,6 +246,7 @@ function installTestEnv() {
       return el;
     },
     getElementById: (id) => html.findAll((n) => n.id === id)[0] ?? null,
+    createRange: () => { let node = null; return { selectNodeContents: (element) => { node = element; }, getBoundingClientRect: () => node.getBoundingClientRect() }; },
     querySelector: (sel) => html.querySelector(sel),
     querySelectorAll: (sel) => html.querySelectorAll(sel),
     createTreeWalker: () => ({ nextNode: () => null }),

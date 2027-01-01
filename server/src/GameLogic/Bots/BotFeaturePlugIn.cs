@@ -10,6 +10,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns;
+using HNMO.Interfaces;
 using HNMO.PlugIns;
 using Microsoft.Extensions.Logging;
 
@@ -134,6 +135,7 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         if (state.StartupState == (int)StartupPhase.Done)
         {
             await this.RunMaintenanceAsync(gameContext, state).ConfigureAwait(false);
+            await BotStore.CleanupStaleBotSoldItemsIfDueAsync(gameContext).ConfigureAwait(false);
             return;
         }
 
@@ -379,26 +381,96 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
             }
 
             var generator = new BotGenerator(gameContext, logger);
-            var deleted = await generator.DeleteAllBotsAsync().ConfigureAwait(false);
-
-            // Switching the feature off is what makes this a purge instead of a reset: the generation
-            // below would otherwise create the whole population again, right after it was deleted.
-            configuration.Enabled = false;
-            configuration.PurgeBots = false;
-            configuration.ResetBots = false;
-            await this.PersistConfigurationAsync(gameContext, configuration, logger).ConfigureAwait(false);
-
-            logger.LogInformation("Purge requested: deleted {Deleted} bot account(s) and switched the bot feature off.", deleted);
+            await ExecuteOneShotPurgeAsync(
+                configuration,
+                () => this.PersistConfigurationAsync(gameContext, configuration, logger),
+                () => generator.DeleteAllBotsDetailedAsync(),
+                logger).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
-            // The flag stays set, so the purge is retried - backed off, to not repeat it every second.
+            // The flag stays set only if persisting it off failed; back off to not repeat every second.
             state.NextRunUtc = DateTime.UtcNow + MaintenanceInterval;
             logger.LogError(ex, "Failed to purge the bot population.");
         }
         finally
         {
             Interlocked.Exchange(ref state.StartupState, (int)StartupPhase.NotStarted);
+        }
+    }
+
+    private static readonly ConcurrentDictionary<string, IReadOnlyList<string>> LastResetFailedBySeason = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, byte> ResetInProgressSeasons = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Login names of bot accounts that could not be deleted during the most recent one-shot reset for the current season.</summary>
+    public static IReadOnlyList<string> LastResetFailedAccounts
+        => GetLastResetFailedAccounts(HnmoSeasonInstance.Current);
+
+    /// <summary>Gets the login names of bot accounts that could not be deleted during the most recent one-shot reset for <paramref name="seasonKey"/>.</summary>
+    public static IReadOnlyList<string> GetLastResetFailedAccounts(string? seasonKey)
+    {
+        var key = string.IsNullOrWhiteSpace(seasonKey) ? "default" : seasonKey;
+        return LastResetFailedBySeason.TryGetValue(key, out var list) ? list : [];
+    }
+
+    /// <summary>Returns <see langword="true"/> while another game server in <paramref name="seasonKey"/> is actively executing a one-shot bot reset/purge.</summary>
+    internal static bool IsResetInProgress(string? seasonKey)
+    {
+        var key = string.IsNullOrWhiteSpace(seasonKey) ? "default" : seasonKey;
+        return ResetInProgressSeasons.ContainsKey(key);
+    }
+
+    /// <summary>
+    /// Runs the one-shot <see cref="BotConfiguration.PurgeBots"/> step safely: marks the season reset-in-progress,
+    /// persists <c>Enabled = false, PurgeBots = false, ResetBots = false</c> <b>before</b> deleting anything
+    /// (aborting with zero deletions if persistence fails), and keeps the flags off even if some accounts refuse to delete.
+    /// </summary>
+    internal static async ValueTask ExecuteOneShotPurgeAsync(
+        BotConfiguration configuration,
+        Func<ValueTask<bool>> persistPurgeOffAsync,
+        Func<ValueTask<BotGenerator.DeleteAllBotsResult>> deleteAllAsync,
+        ILogger logger,
+        string? seasonKey = null)
+    {
+        var key = string.IsNullOrWhiteSpace(seasonKey) ? HnmoSeasonInstance.Current : seasonKey;
+        ResetInProgressSeasons[key] = 1;
+        try
+        {
+            var prevEnabled = configuration.Enabled;
+            var prevPurge = configuration.PurgeBots;
+            var prevReset = configuration.ResetBots;
+
+            // Switching the feature off is what makes this a purge instead of a reset.
+            configuration.Enabled = false;
+            configuration.PurgeBots = false;
+            configuration.ResetBots = false;
+            if (!await persistPurgeOffAsync().ConfigureAwait(false))
+            {
+                configuration.Enabled = prevEnabled;
+                configuration.PurgeBots = prevPurge;
+                configuration.ResetBots = prevReset;
+                logger.LogError("Bot purge aborted: could not persist PurgeBots = false / Enabled = false in the database, so nothing was deleted.");
+                return;
+            }
+
+            var result = await deleteAllAsync().ConfigureAwait(false);
+            LastResetFailedBySeason[key] = result.FailedLoginNames;
+            if (result.FailedLoginNames.Count > 0)
+            {
+                logger.LogWarning(
+                    "Purge requested: deleted {Deleted} bot account(s) and switched the bot feature off; {FailedCount} account(s) could not be deleted and remain as bots: {FailedAccounts}.",
+                    result.Deleted,
+                    result.FailedLoginNames.Count,
+                    string.Join(", ", result.FailedLoginNames));
+            }
+            else
+            {
+                logger.LogInformation("Purge requested: deleted {Deleted} bot account(s) and switched the bot feature off.", result.Deleted);
+            }
+        }
+        finally
+        {
+            ResetInProgressSeasons.TryRemove(key, out _);
         }
     }
 
@@ -410,41 +482,48 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
     /// <param name="configuration">The bot configuration.</param>
     /// <returns><c>false</c> when the startup is deferred, because another game server still has to carry
     /// out a requested reset; otherwise, <c>true</c>.</returns>
-    /// <summary>Login names of bot accounts that could not be deleted during the most recent one-shot reset (surfaced on the Bots admin page).</summary>
-    public static IReadOnlyList<string> LastResetFailedAccounts { get; private set; } = [];
-
     /// <summary>
-    /// Runs the one-shot <see cref="BotConfiguration.ResetBots"/> step safely: persists <c>ResetBots = false</c>
-    /// <b>before</b> deleting anything (if persisting fails, nothing is deleted), and keeps the flag cleared even when
-    /// some accounts refuse to delete (naming those accounts in the log and on the Bots page).
+    /// Runs the one-shot <see cref="BotConfiguration.ResetBots"/> step safely: marks the season reset-in-progress so
+    /// a second game server waits until deletion finishes, persists <c>ResetBots = false</c> <b>before</b> deleting anything
+    /// (if persisting fails, nothing is deleted), and keeps the flag cleared even when some accounts refuse to delete.
     /// </summary>
     internal static async ValueTask ExecuteOneShotResetAsync(
         BotConfiguration configuration,
         Func<ValueTask<bool>> persistResetOffAsync,
         Func<ValueTask<BotGenerator.DeleteAllBotsResult>> deleteAllAsync,
-        ILogger logger)
+        ILogger logger,
+        string? seasonKey = null)
     {
-        configuration.ResetBots = false;
-        if (!await persistResetOffAsync().ConfigureAwait(false))
+        var key = string.IsNullOrWhiteSpace(seasonKey) ? HnmoSeasonInstance.Current : seasonKey;
+        ResetInProgressSeasons[key] = 1;
+        try
         {
-            configuration.ResetBots = true;
-            logger.LogError("Bot reset aborted: could not persist ResetBots = false in the database, so nothing was deleted.");
-            return;
-        }
+            configuration.ResetBots = false;
+            if (!await persistResetOffAsync().ConfigureAwait(false))
+            {
+                configuration.ResetBots = true;
+                logger.LogError("Bot reset aborted: could not persist ResetBots = false in the database, so nothing was deleted.");
+                return;
+            }
 
-        var result = await deleteAllAsync().ConfigureAwait(false);
-        LastResetFailedAccounts = result.FailedLoginNames;
-        if (result.FailedLoginNames.Count > 0)
-        {
-            logger.LogWarning(
-                "Reset requested: deleted {Deleted} bot account(s); {FailedCount} account(s) could not be deleted and remain as bots: {FailedAccounts}. ResetBots is already cleared so the next restart will not repeat the reset.",
-                result.Deleted,
-                result.FailedLoginNames.Count,
-                string.Join(", ", result.FailedLoginNames));
+            var result = await deleteAllAsync().ConfigureAwait(false);
+            LastResetFailedBySeason[key] = result.FailedLoginNames;
+            if (result.FailedLoginNames.Count > 0)
+            {
+                logger.LogWarning(
+                    "Reset requested: deleted {Deleted} bot account(s); {FailedCount} account(s) could not be deleted and remain as bots: {FailedAccounts}. ResetBots is already cleared so the next restart will not repeat the reset.",
+                    result.Deleted,
+                    result.FailedLoginNames.Count,
+                    string.Join(", ", result.FailedLoginNames));
+            }
+            else
+            {
+                logger.LogInformation("Reset requested: deleted {Deleted} bot account(s); {Requested} account(s) are generated again.", result.Deleted, Math.Max(configuration.NumberOfAccounts, 0));
+            }
         }
-        else
+        finally
         {
-            logger.LogInformation("Reset requested: deleted {Deleted} bot account(s); {Requested} account(s) are generated again.", result.Deleted, Math.Max(configuration.NumberOfAccounts, 0));
+            ResetInProgressSeasons.TryRemove(key, out _);
         }
     }
 
@@ -458,10 +537,10 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
 
         if (configuration.ResetBots && !partition.IsGenerator)
         {
-            if (await IsResetPendingAsync(gameContext, logger).ConfigureAwait(false))
+            if (IsResetInProgress(HnmoSeasonInstance.Current) || await IsResetPendingAsync(gameContext, logger).ConfigureAwait(false))
             {
-                // The other server is about to delete the accounts of this server's share. Spawning them
-                // now left bots online whose account is gone.
+                // The other server is about to delete or still deleting the accounts of this server's share.
+                // Spawning them now left bots online whose account is gone.
                 LogResetWait(state, logger);
                 state.NextRunUtc = DateTime.UtcNow + ResetPollInterval;
                 return false;
@@ -976,8 +1055,7 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
             }
 
             entity.SetConfiguration(configuration, gameContext.PlugInManager.CustomConfigReferenceHandler);
-            await context.SaveChangesAsync().ConfigureAwait(false);
-            return true;
+            return await context.SaveChangesAsync().ConfigureAwait(false);
         }
         catch (Exception ex)
         {

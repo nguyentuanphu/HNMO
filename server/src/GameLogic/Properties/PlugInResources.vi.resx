@@ -3528,4 +3528,10 @@
   <data name="BotConfiguration_ChaosStorePrice_Description" xml:space="preserve">
     <value>Giá Zen tối thiểu cho mỗi viên Ngọc Hỗn Nguyên bán trong cửa hàng cá nhân của bot.</value>
   </data>
+  <data name="GoblinGoldCoinConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Dùng Đồng Vàng Goblin (14:120)</value>
+  </data>
+  <data name="GoblinGoldCoinConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Tặng 1 Goblin Point khi sử dụng Đồng Vàng Goblin trong hành trang.</value>
+  </data>
 </root>

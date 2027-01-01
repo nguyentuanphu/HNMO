@@ -7832,5 +7832,11 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized BotConfiguration_ChaosStorePrice_Description text.</summary>
         public static string BotConfiguration_ChaosStorePrice_Description => ResourceManager.GetString("BotConfiguration_ChaosStorePrice_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized GoblinGoldCoinConsumeHandlerPlugIn_Name text.</summary>
+        public static string GoblinGoldCoinConsumeHandlerPlugIn_Name => ResourceManager.GetString("GoblinGoldCoinConsumeHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized GoblinGoldCoinConsumeHandlerPlugIn_Description text.</summary>
+        public static string GoblinGoldCoinConsumeHandlerPlugIn_Description => ResourceManager.GetString("GoblinGoldCoinConsumeHandlerPlugIn_Description", resourceCulture)!;
     }
 }

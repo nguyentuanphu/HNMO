@@ -59,6 +59,9 @@ public sealed partial class PlayerHostWordingGuardTests
         "Cụm từ",
         "Cụm Ngọc",
         "Cụm Bless",
+        "Bản cam kết của chủ máy chủ",
+        "Chủ máy chủ cần đọc và đồng ý bản cam kết này một lần thì mới dùng được trang quản trị. Trong lúc đó, máy chủ game và người chơi vẫn hoạt động bình thường.",
+        "Hãy mở trang quản trị và đồng ý bản cam kết của chủ máy chủ trước.",
     ];
 
     /// <summary>

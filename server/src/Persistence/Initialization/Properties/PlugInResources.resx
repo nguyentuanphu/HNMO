@@ -651,4 +651,6 @@
   <data name="FixClassicChatServerClientUpdatePlugIn_Description" xml:space="preserve"><value>Updates existing Classic 0.97d chat server endpoints to use the open-source client definition (106.3 English) so packet decryption uses DefaultKeys.Xor32Key.</value></data>
   <data name="RestoreClassicConnectServerUpdatePlugIn_Name" xml:space="preserve"><value>Restore classic Windows client connect server (44405)</value></data>
   <data name="RestoreClassicConnectServerUpdatePlugIn_Description" xml:space="preserve"><value>Adds the classic Windows client connect server on port 44405 when missing and updates connect server labels.</value></data>
+  <data name="Row147ExistingServersUpdatePlugIn_Name" xml:space="preserve"><value>Tighten cash-shop item rules and enable /auction default</value></data>
+  <data name="Row147ExistingServersUpdatePlugIn_Description" xml:space="preserve"><value>Blocks NPC sale and dropping for protected cash-shop items (13:125, 14:91, 14:96, 14:162, 14:163, 14:169) and enables /auction where it was still on its old default.</value></data>
 </root>

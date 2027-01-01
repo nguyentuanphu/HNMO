@@ -499,4 +499,35 @@ public sealed class EngagementSuiteTests
             Assert.That(usRes.LocalDateKey, Is.EqualTo("2026-07-05"));
         }
     }
+
+    /// <summary>
+    /// Verifies that the weekly ranking Sunday 23:59 cutover uses the host's configured timezone for both
+    /// Viet Nam (UTC+7) and Sydney (Australia/Sydney) across spring-forward and fall-back summer-time transitions.
+    /// </summary>
+    [Test]
+    public void WeeklyLeaderboardCutover_UsesHostTimeZone_VietnamAndSydneyOverDst()
+    {
+        var vnZone = EngagementPolicyHelper.ResolveHostTimeZone("Asia/Ho_Chi_Minh");
+        var sydneyZone = EngagementPolicyHelper.ResolveHostTimeZone("Australia/Sydney");
+
+        // Viet Nam (UTC+7, no DST): Sunday 2026-10-04 23:59 ICT = 2026-10-04T16:59Z.
+        Assert.That(WeeklyRankingsService.IsSundayCutoverWindow(new DateTimeOffset(2026, 10, 4, 16, 58, 0, TimeSpan.Zero), out _, vnZone), Is.False);
+        Assert.That(WeeklyRankingsService.IsSundayCutoverWindow(new DateTimeOffset(2026, 10, 4, 16, 59, 0, TimeSpan.Zero), out var vnWeekKey, vnZone), Is.True);
+        Assert.That(vnWeekKey, Is.EqualTo("2026-W40"));
+        Assert.That(WeeklyRankingsService.IsSundayCutoverWindow(new DateTimeOffset(2026, 10, 4, 17, 0, 0, TimeSpan.Zero), out _, vnZone), Is.False);
+
+        // Sydney spring-forward (2026-10-04: AEST UTC+10 -> AEDT UTC+11 at 02:00 local):
+        // Sunday 23:59 AEDT = 2026-10-04T12:59Z (not 13:59Z, which is already Monday 00:59 AEDT).
+        Assert.That(WeeklyRankingsService.IsSundayCutoverWindow(new DateTimeOffset(2026, 10, 4, 12, 58, 0, TimeSpan.Zero), out _, sydneyZone), Is.False);
+        Assert.That(WeeklyRankingsService.IsSundayCutoverWindow(new DateTimeOffset(2026, 10, 4, 12, 59, 0, TimeSpan.Zero), out var sydSpringWeekKey, sydneyZone), Is.True);
+        Assert.That(sydSpringWeekKey, Is.EqualTo("2026-W40"));
+        Assert.That(WeeklyRankingsService.IsSundayCutoverWindow(new DateTimeOffset(2026, 10, 4, 13, 59, 0, TimeSpan.Zero), out _, sydneyZone), Is.False);
+
+        // Sydney fall-back (2026-04-05: AEDT UTC+11 -> AEST UTC+10 at 03:00 local):
+        // Sunday 23:59 AEST = 2026-04-05T13:59Z (at 12:59Z it is only 22:59 AEST).
+        Assert.That(WeeklyRankingsService.IsSundayCutoverWindow(new DateTimeOffset(2026, 4, 5, 12, 59, 0, TimeSpan.Zero), out _, sydneyZone), Is.False);
+        Assert.That(WeeklyRankingsService.IsSundayCutoverWindow(new DateTimeOffset(2026, 4, 5, 13, 58, 0, TimeSpan.Zero), out _, sydneyZone), Is.False);
+        Assert.That(WeeklyRankingsService.IsSundayCutoverWindow(new DateTimeOffset(2026, 4, 5, 13, 59, 0, TimeSpan.Zero), out var sydFallWeekKey, sydneyZone), Is.True);
+        Assert.That(sydFallWeekKey, Is.EqualTo("2026-W14"));
+    }
 }

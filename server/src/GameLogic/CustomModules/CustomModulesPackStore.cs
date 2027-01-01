@@ -58,24 +58,41 @@ public sealed class CustomModulesPackStore
             }
         }
 
+        IReadOnlyDictionary<string, bool>? effectiveSwitches = moduleSwitches;
+        if (effectiveSwitches is null && !switchEnabled)
+        {
+            var policy = DeveloperHub.EvaluateFeaturePolicy(nowUtc?.UtcDateTime);
+            if (policy.IsVerified && policy.Status == FeaturePolicyStatus.Valid)
+            {
+                effectiveSwitches = new Dictionary<string, bool>(StringComparer.Ordinal)
+                {
+                    ["custom:titles-and-crest-glow"] = policy.EnabledFeatures.Contains("custom:titles-and-crest-glow", StringComparer.OrdinalIgnoreCase),
+                    ["custom:shader-tint-reskin"] = policy.EnabledFeatures.Contains("custom:shader-tint-reskin", StringComparer.OrdinalIgnoreCase),
+                    ["custom:monster-invasion-builder"] = policy.EnabledFeatures.Contains("custom:monster-invasion-builder", StringComparer.OrdinalIgnoreCase),
+                    ["custom:map-weather-festival"] = policy.EnabledFeatures.Contains("custom:map-weather-festival", StringComparer.OrdinalIgnoreCase),
+                    ["custom:rank-badge-and-rings"] = policy.EnabledFeatures.Contains("custom:rank-badge-and-rings", StringComparer.OrdinalIgnoreCase),
+                };
+            }
+        }
+
         bool ResolveSwitch(string fullKey, string shortKey)
         {
-            if (moduleSwitches is null)
+            if (effectiveSwitches is null)
             {
                 return switchEnabled;
             }
 
-            if (moduleSwitches.TryGetValue(fullKey, out var fullOn))
+            if (effectiveSwitches.TryGetValue(fullKey, out var fullOn))
             {
-                return fullOn;
+                return switchEnabled || fullOn;
             }
 
-            if (moduleSwitches.TryGetValue(shortKey, out var shortOn))
+            if (effectiveSwitches.TryGetValue(shortKey, out var shortOn))
             {
-                return shortOn;
+                return switchEnabled || shortOn;
             }
 
-            return false;
+            return switchEnabled;
         }
 
         var titlesOn = ResolveSwitch("custom:titles-and-crest-glow", "titles");

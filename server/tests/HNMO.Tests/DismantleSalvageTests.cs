@@ -231,4 +231,94 @@ public class DismantleSalvageTests
         var (_, jewels) = DismantleChatCommandPlugIn.CalculateYield(item);
         Assert.That(jewels, Is.Empty);
     }
+
+    /// <summary>Verifies bot-sold item mark survives cache reset (restart) and is dropped when cleared.</summary>
+    [Test]
+    public void BotSoldItem_SurvivesCacheReset_AndClearedWhenGone()
+    {
+        var backend = new HNMO.Persistence.InMemoryHnmoPlayerStateRowBackend();
+        var def = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 0, Number = 1, Name = "Short Sword", Width = 1, Height = 2 };
+        var item = new HNMO.Persistence.BasicModel.Item { Id = Guid.NewGuid(), Definition = def, Level = 9, Durability = 20 };
+
+        HNMO.GameLogic.Bots.BotStore.ResetBotSoldItemsCacheForTests();
+        HNMO.GameLogic.Bots.BotStore.MarkBotSoldItem(item, backend);
+        Assert.That(item.Serial, Is.Not.Null.And.Not.EqualTo(Guid.Empty));
+        Assert.That(backend.LoadAll(HNMO.GameLogic.Bots.BotStore.BotSoldItemsFeatureKey), Has.Count.EqualTo(1));
+
+        // Simulate server restart by clearing the in-memory cache.
+        HNMO.GameLogic.Bots.BotStore.ResetBotSoldItemsCacheForTests();
+        Assert.That(HNMO.GameLogic.Bots.BotStore.IsBotSoldItem(item, backend), Is.True);
+
+        // Simulate item gone (dismantled): row is deleted from the state store.
+        HNMO.GameLogic.Bots.BotStore.ClearBotSoldItem(item, backend);
+        HNMO.GameLogic.Bots.BotStore.ResetBotSoldItemsCacheForTests();
+        Assert.That(HNMO.GameLogic.Bots.BotStore.IsBotSoldItem(item, backend), Is.False);
+        Assert.That(backend.LoadAll(HNMO.GameLogic.Bots.BotStore.BotSoldItemsFeatureKey), Is.Empty);
+    }
+
+    /// <summary>Verifies a full Zen purse refuses dismantle before removing the item.</summary>
+    [Test]
+    public async Task FullPurse_RefusesBeforeRemovingItemAsync()
+    {
+        var gameContext = CreateContext(enabled: true);
+        AddBlessSoulChaosDefinitions(gameContext.Configuration);
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var sword = CreateSwordItem(gameContext, level: 9);
+        Assert.That(await player.Inventory!.AddItemAsync(12, sword).ConfigureAwait(false), Is.True);
+
+        player.Money = gameContext.Configuration.MaximumInventoryMoney;
+        var cmd = new DismantleChatCommandPlugIn();
+        await cmd.HandleCommandAsync(player, "/dismantle 12").ConfigureAwait(false);
+        await cmd.HandleCommandAsync(player, "/dismantle 12").ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(player.Money, Is.EqualTo(gameContext.Configuration.MaximumInventoryMoney));
+            Assert.That(player.Inventory.Items.ToList(), Has.Count.EqualTo(1));
+            Assert.That(player.Inventory.GetItem(12), Is.SameAs(sword));
+        });
+    }
+
+    /// <summary>Verifies stale bot-sold rows whose items no longer exist are cleaned up in bounded batches.</summary>
+    [Test]
+    public async Task BotSoldItem_CleanupStaleRows_DeletesMissingInBoundedBatchAsync()
+    {
+        var backend = new HNMO.Persistence.InMemoryHnmoPlayerStateRowBackend();
+        var keepSerial = Guid.NewGuid();
+        var missing1 = Guid.NewGuid();
+        var missing2 = Guid.NewGuid();
+        var baseUtc = new DateTime(2027, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+
+        backend.UpsertBatch(
+            [
+                new HNMO.Persistence.HnmoFeatureRow(HNMO.GameLogic.Bots.BotStore.BotSoldItemsFeatureKey, keepSerial.ToString("D"), "{}", baseUtc.AddMinutes(-30)),
+                new HNMO.Persistence.HnmoFeatureRow(HNMO.GameLogic.Bots.BotStore.BotSoldItemsFeatureKey, missing1.ToString("D"), "{}", baseUtc.AddMinutes(-25)),
+                new HNMO.Persistence.HnmoFeatureRow(HNMO.GameLogic.Bots.BotStore.BotSoldItemsFeatureKey, missing2.ToString("D"), "{}", baseUtc.AddMinutes(-20)),
+            ],
+            []);
+
+        // Batch of 2 processes keepSerial + missing1 (deletes missing1, leaves missing2 for next batch).
+        var deleted1 = await HNMO.GameLogic.Bots.BotStore.CleanupStaleBotSoldItemsAsync(
+            (serials, _) => ValueTask.FromResult<System.Collections.Generic.IReadOnlySet<Guid>?>(new System.Collections.Generic.HashSet<Guid> { keepSerial }),
+            backendOverride: backend,
+            maxBatch: 2,
+            minAge: TimeSpan.FromMinutes(10),
+            utcNow: baseUtc).ConfigureAwait(false);
+
+        Assert.That(deleted1, Is.EqualTo(1));
+        Assert.That(backend.LoadAll(HNMO.GameLogic.Bots.BotStore.BotSoldItemsFeatureKey), Has.Count.EqualTo(2));
+
+        // Second batch deletes missing2 and keeps keepSerial.
+        var deleted2 = await HNMO.GameLogic.Bots.BotStore.CleanupStaleBotSoldItemsAsync(
+            (serials, _) => ValueTask.FromResult<System.Collections.Generic.IReadOnlySet<Guid>?>(new System.Collections.Generic.HashSet<Guid> { keepSerial }),
+            backendOverride: backend,
+            maxBatch: 2,
+            minAge: TimeSpan.FromMinutes(10),
+            utcNow: baseUtc).ConfigureAwait(false);
+
+        Assert.That(deleted2, Is.EqualTo(1));
+        var remaining = backend.LoadAll(HNMO.GameLogic.Bots.BotStore.BotSoldItemsFeatureKey);
+        Assert.That(remaining, Has.Count.EqualTo(1));
+        Assert.That(remaining[0].ScopeId, Is.EqualTo(keepSerial.ToString("D")));
+    }
 }

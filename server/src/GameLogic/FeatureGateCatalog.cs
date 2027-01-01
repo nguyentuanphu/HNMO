@@ -184,6 +184,7 @@ public static class FeatureGateCatalog
                 ["season-plan"] = "studio-content:rules-balance",
                 ["monster-strength"] = "studio-content:rules-balance",
                 ["arena"] = "studio-content:arena",
+                ["cross-host-arena"] = "crossHostArena",
                 ["import-server"] = "studio-content:import-server",
 
                 ["bots"] = "scale-bots:ai-bots",
