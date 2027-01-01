@@ -1009,7 +1009,31 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
                 .Select(item => item.Serial!.Value)
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
-            return found.ToHashSet();
+            var foundSet = found.ToHashSet();
+
+            // Items moved into the Event Inventory leave data.Item and live in pending event-inventory AssetOperation snapshots.
+            var missing = serialList.Where(s => !foundSet.Contains(s)).ToArray();
+            if (missing.Length > 0)
+            {
+                var pendingEventDetails = await this.Context.Set<AssetOperation>()
+                    .AsNoTracking()
+                    .Where(op => op.Kind == "event-inventory" && op.PendingCount > 0 && op.Detail != null)
+                    .Select(op => op.Detail!)
+                    .ToListAsync(cancellationToken)
+                    .ConfigureAwait(false);
+                foreach (var detail in pendingEventDetails)
+                {
+                    foreach (var serial in missing)
+                    {
+                        if (detail.Contains(serial.ToString("D"), StringComparison.OrdinalIgnoreCase))
+                        {
+                            foundSet.Add(serial);
+                        }
+                    }
+                }
+            }
+
+            return foundSet;
         }
     }
 
