@@ -473,15 +473,9 @@ export class ChaosMachine {
   }
 
   private confirming = false;
-  private requestTimer: ReturnType<typeof setTimeout> | null = null;
-
-  private clearRequestTimer(): void {
-    if (this.requestTimer !== null) { clearTimeout(this.requestTimer); this.requestTimer = null; }
-  }
 
   /** The dialog is over, also when the server ended it (the hero died): it then returns what lay in the grid. */
   private ended(): boolean {
-    this.clearRequestTimer();
     this.confirming = false;
     const { inventory } = this.options;
     this.window.close();
@@ -531,11 +525,6 @@ export class ChaosMachine {
     if (window.mixType !== type || window.recipes?.currentMixId !== id) return;
     if (isSocketMix(type) && (window.socketChoice.selected !== socket || window.socketProblem())) return;
     window.state = MixState.REQUESTED;
-    this.clearRequestTimer();
-    this.requestTimer = setTimeout(() => {
-      this.requestTimer = null;
-      if (this.window.isOpen && this.window.state === MixState.REQUESTED) this.setState(MixState.READY);
-    }, 8000);
     const request = mixRequest(id, socket);
     this.options.connection.send('ClientToServer', request.name, request.fields);
     itemWindows.refresh();
@@ -555,7 +544,6 @@ export class ChaosMachine {
   }
 
   private setState(state: MixState): void {
-    this.clearRequestTimer();
     this.window.state = state;
     this.options.itemWindows.refresh();
   }

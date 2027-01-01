@@ -628,17 +628,8 @@ export class LetterWriteWindow extends ShellWindow<LetterWriteModel> {
     return (element?.value ?? this.model[name]).trim();
   }
 
-  private sendTimer: ReturnType<typeof setTimeout> | null = null;
-
   sending(state: boolean): void {
-    if (this.sendTimer !== null) { clearTimeout(this.sendTimer); this.sendTimer = null; }
     this.model.sending = state;
-    if (state) {
-      this.sendTimer = setTimeout(() => {
-        this.sendTimer = null;
-        if (this.model.sending) { this.model.sending = false; this.refresh(); }
-      }, 8000);
-    }
     this.refresh();
   }
 
@@ -682,7 +673,6 @@ export class LetterWriteWindow extends ShellWindow<LetterWriteModel> {
   }
 
   protected override onClosed(): void {
-    if (this.sendTimer !== null) { clearTimeout(this.sendTimer); this.sendTimer = null; }
     this.actions.closed();
   }
 }

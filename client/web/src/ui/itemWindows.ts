@@ -1658,16 +1658,25 @@ export class ItemWindows {
     this.vaultEnded();
   }
 
+  private askingMoney = false;
+
   async askMoney(toVault: boolean): Promise<void> {
+    if (this.askingMoney || !this.vault.isOpen) return;
+    this.askingMoney = true;
     const question = toVault ? 'How much zen to deposit?' : 'How much zen to withdraw?';
     const session = this.vaultSession;
-    const answer = await showConfirm({
-      title: translate('Vault') ?? 'Vault',
-      lines: [translate(question) ?? question],
-      input: { numericOnly: true, maxLength: 10, initialText: '0' },
-      showCancel: true,
-      tag: 'vault-zen-dialog',
-    });
+    let answer: Awaited<ReturnType<typeof showConfirm>>;
+    try {
+      answer = await showConfirm({
+        title: translate('Vault') ?? 'Vault',
+        lines: [translate(question) ?? question],
+        input: { numericOnly: true, maxLength: 10, initialText: '0' },
+        showCancel: true,
+        tag: 'vault-zen-dialog',
+      });
+    } finally {
+      this.askingMoney = false;
+    }
     // The vault it was asked for closed (and maybe opened again) while the box was open.
     if (answer.button !== 'primary' || session !== this.vaultSession || !this.vault.isOpen) return;
     const amount = Math.floor(Number(answer.text));

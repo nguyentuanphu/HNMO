@@ -7,20 +7,23 @@ import { fileURLToPath } from 'node:url';
 const uiDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/ui');
 const readUi = (name) => fs.readFileSync(path.join(uiDir, name), 'utf8');
 
-test('mail LetterWriteWindow unlocks sending state after timeout and clears timer on close', () => {
+test('mail LetterWriteWindow stays locked until server reply and never unlocks on a timer', () => {
   const src = readUi('friendWindows.ts');
-  assert.ok(src.includes('private sendTimer: ReturnType<typeof setTimeout> | null = null;'));
-  assert.ok(src.includes('if (this.model.sending) { this.model.sending = false; this.refresh(); }'));
-  assert.ok(src.includes('protected override onClosed(): void {'));
-  assert.ok(src.includes('clearTimeout(this.sendTimer)'));
+  assert.ok(src.includes('if (this.model.sending) return;'));
+  assert.equal(src.includes('this.model.sending = false;'), false, 'must not silently unlock sending on a late server answer');
+  assert.equal(src.includes('sendTimer'), false, 'must not auto-unlock mail sending on a timeout');
 });
 
-test('mix ChaosMix guards double confirm and times out REQUESTED state', () => {
+test('mix ChaosMix guards double confirm and never resets REQUESTED on a timer', () => {
   const src = readUi('mixWindow.ts');
   assert.ok(src.includes('if (this.confirming || window.state !== MixState.READY) return;'));
-  assert.ok(src.includes('this.requestTimer = setTimeout('));
-  assert.ok(src.includes('if (this.window.isOpen && this.window.state === MixState.REQUESTED) this.setState(MixState.READY);'));
-  assert.ok(src.includes('this.clearRequestTimer();'));
+  assert.equal(src.includes('requestTimer'), false, 'must not silently reset REQUESTED to READY on a late server answer');
+});
+
+test('vault askMoney guards against overlapping Deposit/Withdraw Zen dialogs', () => {
+  const src = readUi('itemWindows.ts');
+  assert.ok(src.includes('private askingMoney = false;'));
+  assert.ok(src.includes('if (this.askingMoney || !this.vault.isOpen) return;'));
 });
 
 test('personalShop guards open, close, offtrade, and buy requests against double click', () => {
