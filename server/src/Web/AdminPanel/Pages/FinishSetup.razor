@@ -72,6 +72,17 @@ else
                     <li>@err</li>
                 }
             </ul>
+            @if (this._needsCustomServerNameOnFinish && !this.HasSavedCustomServerName && this._currentStep == 5)
+            {
+                <div class="mt-2">
+                    <button type="button"
+                            class="btn btn-sm btn-outline-primary"
+                            id="wizard-errors-back-to-step-2"
+                            @onclick="() => this.MoveToStep(2)">
+                        @L("Back to Step 2 (Brand)", "Về Bước 2 (Thương hiệu)")
+                    </button>
+                </div>
+            }
         </div>
     }
 
