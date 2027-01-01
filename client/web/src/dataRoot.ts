@@ -6,12 +6,12 @@
 // Season 6 world never gets a Season 9 file.
 
 /** The seasons a world can play: the keys the website's data uses. */
-export type SeasonKey = 's6' | 's9' | 'classic';
+export type SeasonKey = 's6' | 's9' | 'classic' | 'arena';
 
 let season: SeasonKey = 's6';
 const listeners: (() => void)[] = [];
 
-/** The season of the world being played ('s6' until a Season 9 or Classic 0.97d world is picked). */
+/** The season of the world being played ('s6' until a Season 9, Classic 0.97d or Arena world is picked). */
 export function currentSeason(): SeasonKey {
   return season;
 }
@@ -20,6 +20,7 @@ export function currentSeason(): SeasonKey {
 export function parseSeason(value: unknown): SeasonKey {
   if (value === 's9') return 's9';
   if (value === 'classic') return 'classic';
+  if (value === 'arena') return 'arena';
   return 's6';
 }
 
@@ -27,6 +28,7 @@ export function parseSeason(value: unknown): SeasonKey {
 export function seasonBadge(key: SeasonKey): string {
   if (key === 's9') return 'S9';
   if (key === 'classic') return '0.97d';
+  if (key === 'arena') return 'Arena';
   return 'S6.3';
 }
 
@@ -42,8 +44,9 @@ export function onSeasonChange(listener: () => void): void {
   listeners.push(listener);
 }
 
-/** The address of a data file for the current season: '/data/x' stays for Season 6 & Classic 0.97d, '/data/s9/x' for Season 9. */
+/** The address of a data file for the current season: '/data/x' for Season 6.3, '/data/<season>/x' for Season 9, Classic 0.97d, and Arena. */
 export function seasonDataUrl(url: string): string {
-  if (season === 's6' || season === 'classic' || !url.startsWith('/data/') || url.startsWith('/data/s9/')) return url;
+  if (season === 's6' || !url.startsWith('/data/')) return url;
+  if (url.startsWith('/data/s9/') || url.startsWith('/data/classic/') || url.startsWith('/data/arena/')) return url;
   return `/data/${season}/${url.slice('/data/'.length)}`;
 }
