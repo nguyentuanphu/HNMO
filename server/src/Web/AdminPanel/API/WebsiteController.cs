@@ -136,6 +136,31 @@ public sealed class WebsiteController(
         return this.File(loaded.Value.Bytes, loaded.Value.ContentType);
     }
 
+    /// <summary>Serves the validated 16/32/48/256 px multi-size <c>.ico</c> generated alongside the brand logo.</summary>
+    [HttpGet("brand-icon")]
+    public IActionResult GetBrandIcon()
+    {
+        if (!(featureGate ?? HubFeatureGate.Default).IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId))
+        {
+            return this.NotFound();
+        }
+
+        var settingsPath = HostBrandResolver.ResolveSettingsPath(hostSettingsService);
+        var icoBytes = HostBrandLogoProcessor.TryLoadIcon(settingsPath);
+        if (icoBytes is null)
+        {
+            return this.NotFound();
+        }
+
+        if (this.Response is not null)
+        {
+            this.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            this.Response.Headers.CacheControl = "public, max-age=300";
+        }
+
+        return this.File(icoBytes, "image/x-icon");
+    }
+
     /// <summary>Determines whether a world summary currently represents an online world.</summary>
     /// <param name="world">The grouped world summary.</param>
     /// <returns><c>true</c> when the world is running and any matched in-process servers are started.</returns>

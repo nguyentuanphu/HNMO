@@ -38,6 +38,7 @@ public partial class Brand : ComponentBase
     private HostBrandSettings _brand = new();
     private string _existingAdminLogoUrl = string.Empty;
     private (string FileName, byte[] Bytes)? _pendingUpload;
+    private byte[]? _pendingIconBytes;
     private string _pendingLogoPreviewUrl = string.Empty;
     private bool _removeStoredLogo;
     private bool _migratedBanner;
@@ -299,9 +300,33 @@ public partial class Brand : ComponentBase
         }
 
         this._pendingUpload = (processed.FileName, processed.Data);
+        this._pendingIconBytes = null;
         this._removeStoredLogo = false;
         this._brand.LogoFileName = processed.FileName;
         this._pendingLogoPreviewUrl = $"data:{processed.ContentType};base64,{Convert.ToBase64String(processed.Data)}";
+
+        // Generate 16/32/48/256 px PNG-in-ICO frames via browser canvas (zero new server libs) and strictly validate.
+        try
+        {
+            var js = this.Services.GetService<Microsoft.JSInterop.IJSRuntime>();
+            if (js is not null)
+            {
+                var base64Ico = await js.InvokeAsync<string?>("hnmoBuildBrandIconIco", this._pendingLogoPreviewUrl).ConfigureAwait(true);
+                if (!string.IsNullOrWhiteSpace(base64Ico))
+                {
+                    var candidateIco = Convert.FromBase64String(base64Ico);
+                    if (PeIconResourceWriter.ValidateMultiSizeIcoFrames(candidateIco, out _))
+                    {
+                        this._pendingIconBytes = candidateIco;
+                    }
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // JS interop unavailable (e.g. headless unit test) or browser could not draw canvas: keep logo upload intact.
+        }
+
         this._logoInfoNote = L(
             $"The picture is fine ({processed.Width}×{processed.Height}, {Math.Max(1, processed.Data.Length / 1024)} KB). Save to use it.",
             $"Ảnh dùng được ({processed.Width}×{processed.Height}, {Math.Max(1, processed.Data.Length / 1024)} KB). Bấm Lưu để sử dụng.");
@@ -349,9 +374,20 @@ public partial class Brand : ComponentBase
                 this._removeStoredLogo,
                 notifier).ConfigureAwait(true);
 
+            var settingsPath = HostBrandResolver.ResolveSettingsPath(settingsService);
+            if (this._removeStoredLogo)
+            {
+                HostBrandLogoProcessor.DeleteIcon(settingsPath);
+            }
+            else if (this._pendingIconBytes is not null)
+            {
+                HostBrandLogoProcessor.TrySaveIcon(settingsPath, this._pendingIconBytes);
+            }
+
             this._brand = snapshot.Brand.Clone();
             this._existingAdminLogoUrl = !string.IsNullOrWhiteSpace(snapshot.Brand.LogoFileName) ? snapshot.AdminLogoUrl : string.Empty;
             this._pendingUpload = null;
+            this._pendingIconBytes = null;
             this._pendingLogoPreviewUrl = string.Empty;
             this._removeStoredLogo = false;
             this._migratedBanner = false;

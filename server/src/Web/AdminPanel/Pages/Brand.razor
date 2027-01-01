@@ -295,14 +295,12 @@ else
 
     <WebsiteBannerPreview Brand="this._brand" LogoUrl="@this.EffectivePreviewLogoUrl" Palette="this._palette" PictureUrl="@this._pictureUrl" />
 
-    @{
-        var hostSettings = HNMO.Web.AdminPanel.Services.HostSettings.Load();
-        var hostWebsiteBase = HNMO.Web.AdminPanel.Services.HostSettings.NormalizePublicDomainUrl(hostSettings.PublicDomainUrl);
-        var hostStartUrl = !string.IsNullOrWhiteSpace(hostWebsiteBase)
-            ? $"{hostWebsiteBase.TrimEnd('/')}/download/host-start.exe"
-            : null;
-        var hostStartStubPresent = PeIconResourceWriter.ResolveBaseStubPath(AppContext.BaseDirectory) is not null;
-    }
+    var hostSettings = HNMO.Web.AdminPanel.Services.HostSettings.Load();
+    var hostWebsiteBase = HNMO.Web.AdminPanel.Services.HostSettings.NormalizePublicDomainUrl(hostSettings.PublicDomainUrl);
+    var hostStartUrl = !string.IsNullOrWhiteSpace(hostWebsiteBase)
+        ? $"{hostWebsiteBase.TrimEnd('/')}/download/host-start.exe"
+        : null;
+    var hostStartStubPresent = PeIconResourceWriter.ResolveBaseStubPath(AppContext.BaseDirectory) is not null;
     @if (hostStartStubPresent)
     {
         <section class="card mt-3" id="brand-host-start-card">

@@ -1200,12 +1200,65 @@ app.MapGet("/download/host-start.exe", async (HttpContext ctx, IHttpClientFactor
         liveDownload?.GameAddress ?? launcherOptions.GameAddress);
     var stubBytes = await File.ReadAllBytesAsync(stubPath, ctx.RequestAborted).ConfigureAwait(false);
 
-    // Fetch saved brand logo bytes with strict streaming limit (512 KB), no redirects, HTTPS-only for remote hosts.
+    // Prefer validated 16/32/48/256 host-logo-icon.ico (supports PNG/JPEG/WebP logos converted at upload).
     byte[]? iconBytes = null;
     string? iconRelPath = null;
+    const int maxLogoDownloadBytes = HNMO.Interfaces.HostBrandAssetValidator.MaxIconBytes;
+    var brandIconEndpoint = portalOptions.EffectiveApiBaseUrl.TrimEnd('/') + "/api/website/brand-icon";
+    if (Uri.TryCreate(brandIconEndpoint, UriKind.Absolute, out var brandIconUri))
+    {
+        try
+        {
+            using var noRedirectHandler = new HttpClientHandler { AllowAutoRedirect = false };
+            using var iconHttp = new HttpClient(noRedirectHandler) { Timeout = TimeSpan.FromSeconds(5) };
+            using var iconResp = await iconHttp.GetAsync(brandIconUri, HttpCompletionOption.ResponseHeadersRead, ctx.RequestAborted).ConfigureAwait(false);
+            if (iconResp.IsSuccessStatusCode
+                && (iconResp.Content.Headers.ContentLength is null || iconResp.Content.Headers.ContentLength <= maxLogoDownloadBytes))
+            {
+                await using var iconStream = await iconResp.Content.ReadAsStreamAsync(ctx.RequestAborted).ConfigureAwait(false);
+                using var iconMs = new MemoryStream();
+                var iconBuf = new byte[16 * 1024];
+                var iconTotal = 0;
+                var iconExceeded = false;
+                while (true)
+                {
+                    var n = await iconStream.ReadAsync(iconBuf.AsMemory(0, iconBuf.Length), ctx.RequestAborted).ConfigureAwait(false);
+                    if (n == 0)
+                    {
+                        break;
+                    }
+
+                    iconTotal += n;
+                    if (iconTotal > maxLogoDownloadBytes)
+                    {
+                        iconExceeded = true;
+                        break;
+                    }
+
+                    await iconMs.WriteAsync(iconBuf.AsMemory(0, n), ctx.RequestAborted).ConfigureAwait(false);
+                }
+
+                if (!iconExceeded && iconTotal > 0)
+                {
+                    var candidate = iconMs.ToArray();
+                    if (HNMO.Interfaces.PeIconResourceWriter.ValidateMultiSizeIcoFrames(candidate, out _))
+                    {
+                        iconBytes = candidate;
+                        iconRelPath = HNMO.Interfaces.HostBrandLogoProcessor.IconFileName;
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            // Fall back to direct brand-logo fetch below.
+        }
+    }
+
+    // Fallback: fetch saved brand logo bytes directly (supports PNG uploaded before multi-size icon generation).
     var effectiveLogoUrl = !string.IsNullOrWhiteSpace(metadata.LogoUrl) ? metadata.LogoUrl : gameLogoUrl;
     Uri? logoUri = null;
-    if (!string.IsNullOrWhiteSpace(effectiveLogoUrl))
+    if (iconBytes is null && !string.IsNullOrWhiteSpace(effectiveLogoUrl))
     {
         if (Uri.TryCreate(effectiveLogoUrl, UriKind.Absolute, out var absUri)
             && (absUri.Scheme == Uri.UriSchemeHttps
@@ -1220,7 +1273,6 @@ app.MapGet("/download/host-start.exe", async (HttpContext ctx, IHttpClientFactor
         }
     }
 
-    const int maxLogoDownloadBytes = HNMO.Interfaces.HostBrandAssetValidator.MaxIconBytes;
     if (logoUri is not null)
     {
         try

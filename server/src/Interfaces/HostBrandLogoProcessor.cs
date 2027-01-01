@@ -256,6 +256,62 @@ public static class HostBrandLogoProcessor
     public static bool HasLogoFile(string settingsPathOrBaseDir, string? logoFileName = null) =>
         FindExistingLogoPath(settingsPathOrBaseDir, logoFileName) is not null;
 
+    /// <summary>Canonical stored multi-size icon file name generated beside the brand logo.</summary>
+    public const string IconFileName = "host-logo-icon.ico";
+
+    /// <summary>Validates and atomically saves <c>host-logo-icon.ico</c> under <c>save/brand</c>.</summary>
+    public static bool TrySaveIcon(string settingsPathOrBaseDir, byte[] icoBytes)
+    {
+        if (string.IsNullOrWhiteSpace(settingsPathOrBaseDir)
+            || !PeIconResourceWriter.ValidateMultiSizeIcoFrames(icoBytes, out _))
+        {
+            return false;
+        }
+
+        var brandDir = Path.GetFullPath(ResolveBrandDirectory(settingsPathOrBaseDir));
+        Directory.CreateDirectory(brandDir);
+        var target = Path.Combine(brandDir, IconFileName);
+        var tmp = target + ".tmp";
+        File.WriteAllBytes(tmp, icoBytes);
+        File.Move(tmp, target, overwrite: true);
+        return true;
+    }
+
+    /// <summary>Loads and re-validates <c>save/brand/host-logo-icon.ico</c>, returning <see langword="null"/> if missing or invalid.</summary>
+    public static byte[]? TryLoadIcon(string settingsPathOrBaseDir)
+    {
+        if (string.IsNullOrWhiteSpace(settingsPathOrBaseDir))
+        {
+            return null;
+        }
+
+        var brandDir = Path.GetFullPath(ResolveBrandDirectory(settingsPathOrBaseDir));
+        var target = Path.GetFullPath(Path.Combine(brandDir, IconFileName));
+        if (!target.StartsWith(brandDir + Path.DirectorySeparatorChar, StringComparison.Ordinal) || !File.Exists(target))
+        {
+            return null;
+        }
+
+        var bytes = File.ReadAllBytes(target);
+        return PeIconResourceWriter.ValidateMultiSizeIcoFrames(bytes, out _) ? bytes : null;
+    }
+
+    /// <summary>Removes <c>save/brand/host-logo-icon.ico</c> if present.</summary>
+    public static void DeleteIcon(string settingsPathOrBaseDir)
+    {
+        if (string.IsNullOrWhiteSpace(settingsPathOrBaseDir))
+        {
+            return;
+        }
+
+        var brandDir = Path.GetFullPath(ResolveBrandDirectory(settingsPathOrBaseDir));
+        var target = Path.GetFullPath(Path.Combine(brandDir, IconFileName));
+        if (target.StartsWith(brandDir + Path.DirectorySeparatorChar, StringComparison.Ordinal) && File.Exists(target))
+        {
+            File.Delete(target);
+        }
+    }
+
     /// <summary>
     /// Reads the active stored logo from <c>save/brand</c> and returns bytes paired with the magic-byte verified content type.
     /// </summary>
