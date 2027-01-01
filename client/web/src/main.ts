@@ -2252,7 +2252,7 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
     : null;
   const server = source.decided
     ? await source.choice
-    : await withQuickPlay(ui.servers, source, chooseServerOnStage(source), quickForRealm);
+    : await withQuickPlay(ui.servers, source, chooseServerOnStage(source, preferredSeason), quickForRealm);
   ui.servers.hidden = true;
   serverSelectClose?.();
   source.dispose();
@@ -2281,7 +2281,7 @@ function whenSettled(discovery: RealmDiscovery, ms: number): Promise<void> {
  * buttons are invisible hooks (keyboard and tests). Both follow `source` in place (a realm answering later adds its
  * column or group without rebuilding what is there), and a status bar says what an optional realm is doing.
  */
-function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<SeasonServer> {
+function chooseServerOnStage(source: RealmServers<SeasonServer>, preferredSeason?: LaunchSeasonKey): Promise<SeasonServer> {
   const vi = currentLanguage() === 'vi';
   const unmountList = mountSeasonChooser(ui.servers, source, columnOfServer,
     (s) => `${columnOfServer(s)}:${s.id}:${s.connect.port}`, (s) => describeServerChoice(s.id, s.load, s.meta, vi, true), vi);
@@ -2294,7 +2294,7 @@ function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<Season
   void (stageLoaded ?? Promise.resolve(false)).then(async (ok) => {
     if (!ok || done || characterStage !== stage) return;
     const opened = await openServerSelect<SeasonServer>({
-      groups: serverSelectGroups(source, vi),
+      groups: serverSelectGroups(source, vi, preferredSeason),
       vi,
       onPick: (server) => { source.pick(server); },
       // The desktop's MESSAGE_SERVER_BUSY box (MsgWin: "The server is full"), as the game's OK box.
@@ -2307,7 +2307,7 @@ function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<Season
     state.serverSelect = opened;
   }).catch((error: unknown) => console.warn('The server choice window could not open; the plain list stays.', error));
   const stopUpdates = source.subscribe(() => {
-    selectWindow?.update(serverSelectGroups(source, vi));
+    selectWindow?.update(serverSelectGroups(source, vi, preferredSeason));
     const list = source.servers();
     if (!done && list.length === 1 && source.realm('s9').state !== 'loading' && source.realm('classic').state !== 'loading' && source.realm('arena').state !== 'loading') {
       source.pick(list[0]);
@@ -2349,17 +2349,21 @@ let serverSelectStageGone: (() => void) | null = null;
  * says its season. A realm still being checked, or unknown, is a group of its own without servers, whose text says so
  * (it is not "closed").
  */
-function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): ServerSelectGroup<SeasonServer>[] {
+function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean, preferredSeason?: LaunchSeasonKey): ServerSelectGroup<SeasonServer>[] {
   const servers = source.servers();
   const texts = seasonColumnTexts(vi);
   const columns = groupBySeason(servers, columnOfServer);
   const pending = (key: RealmKey): boolean => { const realmState = source.realm(key).state; return realmState === 'loading' || realmState === 'unknown'; };
   const manySeasons = (['s6', 's9', 'classic', 'arena'] as const).filter((key) => columns[key].length || (key !== 's6' && pending(key))).length > 1;
+  const order: LaunchSeasonKey[] = preferredSeason
+    ? [preferredSeason, ...(['s6', 's9', 'classic', 'arena'] as const).filter((k) => k !== preferredSeason)]
+    : ['s6', 's9', 'classic', 'arena'];
   const groups: ServerSelectGroup<SeasonServer>[] = [];
-  for (const key of ['s6', 's9', 'classic', 'arena'] as const) {
+  for (const key of order) {
     const byWorld = new Map<string, ServerSelectGroup<SeasonServer>>();
+    const preferred = key === preferredSeason;
     if (key !== 's6' && !columns[key].length && pending(key)) {
-      groups.push({ label: texts.heading[key], description: `${texts.heading[key]}: ${realmNote(source.realm(key), vi).text}`, servers: [] });
+      groups.push({ label: texts.heading[key], description: `${texts.heading[key]}: ${realmNote(source.realm(key), vi).text}`, servers: [], preferred });
       continue;
     }
     for (const server of columns[key]) {
@@ -2375,7 +2379,7 @@ function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): Se
         if (typeof server.meta?.zenRate === 'number' && server.meta.zenRate !== 1) rates.push(`Zen ${server.meta.zenRate}×`);
         // The host's text for the world (admin panel), else the season and the rates.
         const description = server.meta?.worldText || [`${texts.heading[key]}: ${texts.hint[key]}`, ...rates].join(' · ');
-        group = { label, description, servers: [] };
+        group = { label, description, servers: [], preferred };
         byWorld.set(world, group);
         groups.push(group);
       }
