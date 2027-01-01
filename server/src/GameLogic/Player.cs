@@ -123,6 +123,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <see cref="Character.StateRemainingSeconds"/> yet, because it only counts in whole seconds.
     /// </summary>
     private double _heroStateSecondsRemainder;
+    private DateTimeOffset _lastReflectRecoilUtc = DateTimeOffset.MinValue;
 
     private GameMap? _currentMap;
 
@@ -2594,9 +2595,27 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
             var initialMap = this.CurrentMap;
             var initialDuelRoom = this.DuelRoom;
+            var nowUtc = DateTimeOffset.UtcNow;
+            var policy = DeveloperHub.EvaluateFeaturePolicy();
+            var s6S9Cfg = LiveReload.QuirksAndFunSettingsStore.Load().S6S9Quirks;
+            var immediateRecoil = SeasonRules.S6S9QuirksEvaluator.ShouldTriggerReflectRecoil(
+                SeasonRules.S6S9QuirksEvaluator.CurrentSeasonKey,
+                policy,
+                s6S9Cfg,
+                this._lastReflectRecoilUtc,
+                nowUtc);
+            if (immediateRecoil)
+            {
+                this._lastReflectRecoilUtc = nowUtc;
+            }
+
             _ = DetachedTask.Run(async () =>
             {
-                await Task.Delay(500).ConfigureAwait(false);
+                if (!immediateRecoil)
+                {
+                    await Task.Delay(500).ConfigureAwait(false);
+                }
+
                 if (!attackable.IsAlive)
                 {
                     return;
@@ -2909,7 +2928,58 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             await killerAfterKilled.AfterKilledPlayerAsync(this).ConfigureAwait(false);
         }
 
-        // TODO: Drop items
+        // PK Red (Murderer) bag-item drop on death when PkRedDropItemsOnDeath is active.
+        // Never drop while a trade or crafting/mixing window is open (BackupInventory is active),
+        // exclude personal store & PentagramSlot, capture slot before RemoveItemAsync, and run inside the save turn.
+        if (this.SelectedCharacter?.State == HeroState.PlayerKiller2ndStage
+            && this.BackupInventory is null
+            && this.PlayerState.CurrentState == GameLogic.PlayerState.EnteredWorld
+            && this.CurrentMap is not null
+            && this.Inventory is not null)
+        {
+            var policy = DeveloperHub.EvaluateFeaturePolicy();
+            var s6S9Cfg = LiveReload.QuirksAndFunSettingsStore.Load().S6S9Quirks;
+            if (SeasonRules.S6S9QuirksEvaluator.IsToggleActive(SeasonRules.S6S9QuirksEvaluator.CurrentSeasonKey, policy, s6S9Cfg, static c => c.PkRedDropItemsOnDeath))
+            {
+                await this._persistence.RunExclusiveAsync(async () =>
+                {
+                    if (this.BackupInventory is not null
+                        || this.PlayerState.CurrentState != GameLogic.PlayerState.EnteredWorld
+                        || this.CurrentMap is not { } deathMap
+                        || this.Inventory is not { } inv)
+                    {
+                        return;
+                    }
+
+                    var candidates = inv.ItemStorage.Items
+                        .Where(i => i is not null
+                            && i.Definition is { IsDroppable: true }
+                            && i.ItemSlot >= InventoryConstants.EquippableSlotsCount
+                            && i.ItemSlot < InventoryConstants.FirstStoreItemSlotIndex
+                            && i.ItemSlot != InventoryConstants.PentagramSlot
+                            && !i.IsBoundToOwner()
+                            && !FunMode.FunCloneTag.IsFunClone(i))
+                        .ToList();
+                    foreach (var candidate in candidates)
+                    {
+                        var roll = Rand.NextInt(0, 100);
+                        if (!SeasonRules.S6S9QuirksEvaluator.ShouldPkRedDropItemOnDeath(
+                            SeasonRules.S6S9QuirksEvaluator.CurrentSeasonKey,
+                            policy,
+                            s6S9Cfg,
+                            isMurderer: true,
+                            candidate,
+                            roll))
+                        {
+                            continue;
+                        }
+
+                        await this.TryDropPkRedItemOnDeathAsync(inv, deathMap, candidate).ConfigureAwait(false);
+                    }
+                }).ConfigureAwait(false);
+            }
+        }
+
         async Task RespawnAsync(CancellationToken cancellationToken)
         {
             try
@@ -2958,6 +3028,134 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         }
 
         this.Died?.Invoke(this, deathInformation);
+    }
+
+    private async ValueTask TryDropPkRedItemOnDeathAsync(
+        IStorage inv,
+        GameMap deathMap,
+        Item candidate,
+        Func<ValueTask<bool>>? saveOverride = null,
+        Func<DroppedItem, ValueTask>? addToMapOverride = null)
+    {
+        var removedSlot = candidate.ItemSlot;
+        var activity = PlugIns.ActivityLog.ActivityLogPlugIn.Get(this.GameContext);
+        if (activity?.ShouldRecordFloorItem(candidate) == true)
+        {
+            candidate.EnsureSerial();
+        }
+
+        if (ItemTraceHelper.IsValuable(candidate))
+        {
+            candidate.EnsureSerial();
+        }
+
+        await inv.RemoveItemAsync(candidate).ConfigureAwait(false);
+
+        var isSaved = false;
+        var conflict = false;
+        try
+        {
+            isSaved = saveOverride is not null
+                ? await saveOverride().ConfigureAwait(false)
+                : await this.SaveOwnContextAsync().ConfigureAwait(false);
+        }
+        catch (PersistenceConflictException ex)
+        {
+            this.Logger.LogWarning(ex, "Persistence conflict saving before PK-red death drop of {Item} for {Player}; drop cancelled.", candidate, this);
+            conflict = true;
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "Uncertain failure saving before PK-red death drop of {Item} for {Player}; disconnecting without save.", candidate, this);
+            this.DisconnectWithoutSave(this.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
+            if (ex is OperationCanceledException)
+            {
+                throw;
+            }
+
+            return;
+        }
+
+        if (!isSaved)
+        {
+            if (!conflict)
+            {
+                this.Logger.LogError("Saving before PK-red death drop of {Item} returned false for {Player}; disconnecting without save.", candidate, this);
+                this.DisconnectWithoutSave(this.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
+                return;
+            }
+
+            if (!await inv.AddItemAsync(removedSlot, candidate).ConfigureAwait(false))
+            {
+                await inv.AddItemAsync(candidate).ConfigureAwait(false);
+            }
+
+            await this.InvokeViewPlugInAsync<Views.Inventory.IUpdateInventoryListPlugIn>(p => p.UpdateInventoryListAsync()).ConfigureAwait(false);
+            return;
+        }
+
+        await this.InvokeViewPlugInAsync<Views.Inventory.IItemRemovedPlugIn>(p => p.RemoveItemAsync(removedSlot)).ConfigureAwait(false);
+        var wasItemPersisted = this.PersistenceContext.Detach(candidate);
+        var dropPoint = deathMap.Terrain.GetRandomCoordinate(this.Position, 1);
+        DroppedItem? dropped = null;
+        try
+        {
+            dropped = new DroppedItem(candidate, dropPoint, deathMap, this, Enumerable.Empty<Player>(), wasItemPersisted);
+            if (addToMapOverride is not null)
+            {
+                await addToMapOverride(dropped).ConfigureAwait(false);
+            }
+            else
+            {
+                await deathMap.AddAsync(dropped).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "Adding PK-red dropped {Item} to map failed for {Player}; checking ground claim before restoring.", candidate, this);
+            if (dropped is not null && !await dropped.TryClaimForRollbackAsync().ConfigureAwait(false))
+            {
+                this.Logger.LogWarning("PK-red dropped {Item} was already claimed on the ground; skipping bag restore for {Player}.", candidate, this);
+                return;
+            }
+
+            if (wasItemPersisted)
+            {
+                this.PersistenceContext.Attach(candidate);
+            }
+
+            if (!await inv.AddItemAsync(removedSlot, candidate).ConfigureAwait(false))
+            {
+                await inv.AddItemAsync(candidate).ConfigureAwait(false);
+            }
+
+            var restoredSaved = false;
+            try
+            {
+                restoredSaved = await this.SaveOwnContextAsync().ConfigureAwait(false);
+            }
+            catch (Exception saveEx)
+            {
+                this.Logger.LogError(saveEx, "Restoring {Item} to bag after failed map add failed to save for {Player}; disconnecting without save.", candidate, this);
+                this.DisconnectWithoutSave(this.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
+                return;
+            }
+
+            if (!restoredSaved)
+            {
+                this.Logger.LogError("Restoring {Item} to bag after failed map add returned false for {Player}; disconnecting without save.", candidate, this);
+                this.DisconnectWithoutSave(this.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
+                return;
+            }
+
+            await this.InvokeViewPlugInAsync<Views.Inventory.IUpdateInventoryListPlugIn>(p => p.UpdateInventoryListAsync()).ConfigureAwait(false);
+            return;
+        }
+
+        var mapName = deathMap.Definition?.Name.ValueInNeutralLanguage ?? string.Empty;
+        ItemTraceHelper.RecordMove(candidate, ItemMoveKinds.Drop, this, details: mapName);
+        activity?.RecordDrop(this, candidate, mapName);
+        ItemTrail.PublicItemTrailWriter.RecordEvent(this, candidate, "drop", mapName);
     }
 
     /// <summary>

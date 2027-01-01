@@ -598,6 +598,11 @@ public class OfflinePlayer : Player
 
             if (isOffTrade)
             {
+                if (this.ShopStorage is { } shop)
+                {
+                    shop.StoreOpen = true;
+                }
+
                 this.StartOffTradeMonitor();
             }
             else

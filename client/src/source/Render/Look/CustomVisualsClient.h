@@ -5,7 +5,10 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstdint>
+#include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -14,6 +17,7 @@
 namespace Render::Look
 {
 inline constexpr std::size_t kMaxClientCustomSliceBytes = 5120; // 5 KB hard cap per client slice
+inline constexpr std::size_t kMaxCombinedCustomVisualsBytes = 20480; // 20 KB hard cap for combined /portal/custom-visuals response
 inline constexpr std::size_t kMaxTintPresets = 32;
 inline constexpr std::size_t kMaxWeatherEntries = 64;
 inline constexpr std::size_t kMaxOverheadTitleCodepoints = 24;
@@ -169,6 +173,36 @@ public:
         std::string_view jsonText,
         std::string_view expectedSha256 = "");
 
+    /// Loads AD's combined GET /portal/custom-visuals?season=<season> JSON payload.
+    /// Reverts all sections to defaults on enabled:false, invalid JSON, or > 20 KB.
+    CustomSliceLoadResult LoadCombinedSliceJson(
+        std::string_view jsonText,
+        std::string_view seasonCode);
+
+    /// Injectable HTTP fetcher returning raw GET /portal/custom-visuals body (empty on 204/error).
+    using CustomVisualsFetchFn = std::function<std::string(std::string_view seasonCode, std::string_view ifNoneMatchEtag)>;
+    void SetSliceFetcher(CustomVisualsFetchFn fetcher) { m_fetcher = std::move(fetcher); }
+
+    /// Fetches once per season/server/map-change with 2-minute failure backoff and clean realm resets.
+    CustomSliceLoadResult FetchAndApplyForSeason(
+        std::string_view seasonCode,
+        std::string_view serverKey = {},
+        std::int64_t nowMs = -1);
+
+    /// Starts an asynchronous background fetch (non-blocking) with a generation counter.
+    /// Any response from an older map/season change is discarded by ApplyPendingFetchResult().
+    void RequestAsyncFetchForSeason(
+        std::string_view seasonCode,
+        std::string_view serverKey = {},
+        std::int64_t nowMs = -1);
+
+    /// Applies a completed background fetch on the main thread if its generation still matches.
+    /// Returns true when a matching result was applied.
+    bool ApplyPendingFetchResult(std::int64_t nowMs = -1);
+
+    [[nodiscard]] bool IsFetchBackedOff(std::int64_t nowMs) const noexcept;
+    [[nodiscard]] std::uint64_t FetchGeneration() const noexcept { return m_fetchGeneration.load(); }
+
     void RevertAllToDefaults();
 
     [[nodiscard]] bool HasActiveTints() const noexcept { return m_tintsEnabled && !m_tintPresets.empty(); }
@@ -223,6 +257,15 @@ private:
     bool m_ranksEnabled = false;
     std::vector<PvMRankTier> m_ranks;
     std::vector<FunTransformRingConfig> m_rings;
+
+    CustomVisualsFetchFn m_fetcher;
+    std::string m_activeSeasonKey;
+    std::string m_activeServerKey;
+    std::int64_t m_backoffUntilMs = 0;
+
+    struct PendingFetchSlot;
+    std::atomic<std::uint64_t> m_fetchGeneration{0};
+    std::shared_ptr<PendingFetchSlot> m_pendingSlot;
 };
 
 [[nodiscard]] CustomVisualsClient& GlobalCustomVisualsClient();

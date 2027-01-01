@@ -6422,7 +6422,7 @@ namespace HNMO.GameLogic.Properties {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Multiplies the amount of monsters of maps (×0.5 to ×5) without changing the saved spawn quantitie....
+        ///   Looks up a localized string similar to Multiplies the amount of monsters of maps (Ã—0.5 to Ã—5) without changing the saved spawn quantitie....
         /// </summary>
         public static string MonsterAmountPlugIn_Description {
             get {
@@ -7352,6 +7352,12 @@ namespace HNMO.GameLogic.Properties {
         /// <summary>Gets the localized Chaos machine rates description.</summary>
         public static string ChaosRatesPlugIn_Description => ResourceManager.GetString("ChaosRatesPlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized server difficulty name.</summary>
+        public static string DifficultyPlugIn_Name => ResourceManager.GetString("DifficultyPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized server difficulty description.</summary>
+        public static string DifficultyPlugIn_Description => ResourceManager.GetString("DifficultyPlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized Combat damage limits name.</summary>
         public static string CombatLimitsPlugIn_Name => ResourceManager.GetString("CombatLimitsPlugIn_Name", resourceCulture)!;
 
@@ -7731,5 +7737,65 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized HnmoAutoPlayPrefsHandlerPlugIn_Description text.</summary>
         public static string HnmoAutoPlayPrefsHandlerPlugIn_Description => ResourceManager.GetString("HnmoAutoPlayPrefsHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized SharedBanDisconnectPlugIn_Name text.</summary>
+        public static string SharedBanDisconnectPlugIn_Name => ResourceManager.GetString("SharedBanDisconnectPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SharedBanDisconnectPlugIn_Description text.</summary>
+        public static string SharedBanDisconnectPlugIn_Description => ResourceManager.GetString("SharedBanDisconnectPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_SmartAmbientChat_Name text.</summary>
+        public static string BotConfiguration_SmartAmbientChat_Name => ResourceManager.GetString("BotConfiguration_SmartAmbientChat_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_SmartAmbientChat_Description text.</summary>
+        public static string BotConfiguration_SmartAmbientChat_Description => ResourceManager.GetString("BotConfiguration_SmartAmbientChat_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized CustomInvasionAndWeatherPlugIn_Name text.</summary>
+        public static string CustomInvasionAndWeatherPlugIn_Name => ResourceManager.GetString("CustomInvasionAndWeatherPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized CustomInvasionAndWeatherPlugIn_Description text.</summary>
+        public static string CustomInvasionAndWeatherPlugIn_Description => ResourceManager.GetString("CustomInvasionAndWeatherPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized MonsterKillCounterPlugIn_Name text.</summary>
+        public static string MonsterKillCounterPlugIn_Name => ResourceManager.GetString("MonsterKillCounterPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized MonsterKillCounterPlugIn_Description text.</summary>
+        public static string MonsterKillCounterPlugIn_Description => ResourceManager.GetString("MonsterKillCounterPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized KillsChatCommandPlugIn_Name text.</summary>
+        public static string KillsChatCommandPlugIn_Name => ResourceManager.GetString("KillsChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized KillsChatCommandPlugIn_Description text.</summary>
+        public static string KillsChatCommandPlugIn_Description => ResourceManager.GetString("KillsChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized MapStudioPkExemptionPlugIn_Name text.</summary>
+        public static string MapStudioPkExemptionPlugIn_Name => ResourceManager.GetString("MapStudioPkExemptionPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized MapStudioPkExemptionPlugIn_Description text.</summary>
+        public static string MapStudioPkExemptionPlugIn_Description => ResourceManager.GetString("MapStudioPkExemptionPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized MapStudioTileSyncPlugIn_Name text.</summary>
+        public static string MapStudioTileSyncPlugIn_Name => ResourceManager.GetString("MapStudioTileSyncPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized MapStudioTileSyncPlugIn_Description text.</summary>
+        public static string MapStudioTileSyncPlugIn_Description => ResourceManager.GetString("MapStudioTileSyncPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized EventInventoryFeaturePlugIn_Name text.</summary>
+        public static string EventInventoryFeaturePlugIn_Name => ResourceManager.GetString("EventInventoryFeaturePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized EventInventoryFeaturePlugIn_Description text.</summary>
+        public static string EventInventoryFeaturePlugIn_Description => ResourceManager.GetString("EventInventoryFeaturePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized EventInventorySettings_Enabled_Name text.</summary>
+        public static string EventInventorySettings_Enabled_Name => ResourceManager.GetString("EventInventorySettings_Enabled_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized EventInventorySettings_Enabled_Description text.</summary>
+        public static string EventInventorySettings_Enabled_Description => ResourceManager.GetString("EventInventorySettings_Enabled_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized EventInventorySettings_SeasonNineOnly_Name text.</summary>
+        public static string EventInventorySettings_SeasonNineOnly_Name => ResourceManager.GetString("EventInventorySettings_SeasonNineOnly_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized EventInventorySettings_SeasonNineOnly_Description text.</summary>
+        public static string EventInventorySettings_SeasonNineOnly_Description => ResourceManager.GetString("EventInventorySettings_SeasonNineOnly_Description", resourceCulture)!;
     }
 }

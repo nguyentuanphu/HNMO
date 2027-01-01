@@ -537,6 +537,8 @@ internal sealed partial class HostWindow
             this.Forget("realm-");
             this._realmStates.Clear();
             this._switchBoxes.Clear();
+            this._diagnosticsTexts.Clear();
+            this._diagnosticsButtons.Clear();
             this._overviewRealms.Children.Clear();
             this._seasonRealms.Children.Clear();
             this._overviewRealms.Children.AddRange(realms.Select(r => this.RealmCard(r.Season, r.Name, r, false)));
@@ -612,7 +614,108 @@ internal sealed partial class HostWindow
             rows.Add(Ui.Text((choice.Enabled ? this.T("Can't turn off: ", "Không tắt được: ") : this.T("Can't turn on: ", "Không bật được: ")) + why, 11.5, Ui.AmberFor(this._theme)));
         }
 
+        if (withSwitch)
+        {
+            bool expanded = this._diagnostics.IsExpanded(season);
+            var diagText = this.DynamicText(
+                this._diagnostics.GetDisplayText(season) ?? this.T("Loading figures...", "Đang tải số liệu..."),
+                11.5,
+                muted: true);
+            diagText.IsVisible = expanded;
+            var diagBtn = this.Action(
+                $"realm-diag:{season}",
+                expanded ? "▾ Hide figures" : "▸ Figures",
+                expanded ? "▾ Ẩn số liệu" : "▸ Số liệu",
+                async () => await this.ToggleSeasonDiagnosticsAsync(season).ConfigureAwait(true),
+                fixedText: true);
+            buttons.Children.Add(diagBtn);
+            rows.Add(diagText);
+            this._diagnosticsTexts[season] = diagText;
+            this._diagnosticsButtons[season] = diagBtn;
+        }
+
         return this.InnerCard([.. rows]);
+    }
+
+    private async Task ToggleSeasonDiagnosticsAsync(string season)
+    {
+        bool next = !this._diagnostics.IsExpanded(season);
+        this._diagnostics.SetExpanded(season, next);
+        if (this._diagnosticsButtons.TryGetValue(season, out var btn))
+        {
+            btn.Content = next
+                ? this.T("▾ Hide figures", "▾ Ẩn số liệu")
+                : this.T("▸ Figures", "▸ Số liệu");
+        }
+
+        if (this._diagnosticsTexts.TryGetValue(season, out var text))
+        {
+            text.IsVisible = next;
+            if (next)
+            {
+                text.Text = this._diagnostics.GetDisplayText(season) ?? this.T("Loading figures...", "Đang tải số liệu...");
+            }
+        }
+
+        if (this._diagnostics.HasExpandedRealms)
+        {
+            this._diagnosticsTimer.Start();
+            if (next)
+            {
+                await this.PollDiagnosticsAsync().ConfigureAwait(true);
+            }
+        }
+        else
+        {
+            this._diagnosticsTimer.Stop();
+        }
+    }
+
+    private async Task PollDiagnosticsAsync()
+    {
+        if (this._closed || !this._diagnostics.HasExpandedRealms)
+        {
+            this._diagnosticsTimer.Stop();
+            return;
+        }
+
+        var updated = await this._diagnostics.PollExpandedOnceAsync(this.Language).ConfigureAwait(true);
+        foreach (var (realm, value) in updated)
+        {
+            if (this._diagnosticsTexts.TryGetValue(realm, out var text) && this._diagnostics.IsExpanded(realm))
+            {
+                text.Text = value;
+                text.IsVisible = true;
+            }
+        }
+    }
+
+    private void RefreshCommunityLinks()
+    {
+        this.Forget("community-link-");
+        this._communityButtons.Children.Clear();
+        var links = CommunityLinksReader.Read(this._session.Root);
+        if (links.Count == 0)
+        {
+            this._communityButtons.IsVisible = false;
+            return;
+        }
+
+        this._communityButtons.IsVisible = true;
+        foreach (var link in links)
+        {
+            var item = link;
+            var btn = this.Action(
+                $"community-link-{item.Kind}",
+                item.LabelEn,
+                item.LabelVi,
+                () => this.RunLocalAsync(
+                    $"community-link-{item.Kind}",
+                    this.T($"Opened {item.LabelEn}.", $"Đã mở {item.LabelVi}."),
+                    () => HostSystem.OpenAsync(item.Url)),
+                fixedText: true);
+            this._communityButtons.Children.Add(btn);
+        }
     }
 
     private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);

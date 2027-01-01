@@ -68,14 +68,19 @@ public class FlameStrikeAndMasterSkillsTests
         var map = (await gameContext.GetMapAsync(0).ConfigureAwait(false))!;
         var monster = map.GetAttackablesInRange(new Point(185, 130), 80)
             .OfType<Monster>()
-            .First(m => !map.Terrain.SafezoneMap[m.Position.X, Math.Max(0, m.Position.Y - 2)]);
+            .First(m => m.IsAlive
+                && m.Position.Y >= 2
+                && !map.Terrain.SafezoneMap[m.Position.X, m.Position.Y]
+                && !map.Terrain.SafezoneMap[m.Position.X, m.Position.Y - 2]
+                && map.Terrain.WalkMap[m.Position.X, m.Position.Y - 2]);
+        await monster.StopWalkingAsync().ConfigureAwait(false);
 
         var characterClass = this._configuration.CharacterClasses.First(c => c.Number == 13); // Duel Master (MG)
         var character = PlayerTestHelper.CreateCharacter(gameContext);
         character.CharacterClass = characterClass;
         character.CurrentMap = map.Definition;
         character.PositionX = monster.Position.X;
-        character.PositionY = (byte)Math.Max(0, monster.Position.Y - 2);
+        character.PositionY = (byte)(monster.Position.Y - 2);
         character.Attributes.Clear();
         foreach (var definition in characterClass.StatAttributes)
         {

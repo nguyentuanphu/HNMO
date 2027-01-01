@@ -4,6 +4,7 @@
 #include "Network/Server/WSclient.h"
 #include "UI/Hnmo/HnmoRewards.h"
 #include "UI/Hnmo/HnmoWindowCommon.h"
+#include "UI/QoL/EventsTimetableWindow.h"
 #include "UI/RmlBridge/RmlDocumentVisibility.h"
 #include "UI/RmlBridge/RmlSyncField.h"
 
@@ -531,12 +532,16 @@ void CHnmoTimetableWindow::Toggle()
 void CHnmoTimetableWindow::BindModel(Rml::DataModelConstructor& c, TimetableRmlModel& model)
 {
     auto rowStruct = c.RegisterStruct<TimetableRowItem>();
+    rowStruct.RegisterMember("id", &TimetableRowItem::id);
     rowStruct.RegisterMember("name", &TimetableRowItem::name);
     rowStruct.RegisterMember("time", &TimetableRowItem::time);
     rowStruct.RegisterMember("status", &TimetableRowItem::status);
     rowStruct.RegisterMember("maps", &TimetableRowItem::maps);
     rowStruct.RegisterMember("drops", &TimetableRowItem::drops);
+    rowStruct.RegisterMember("remind_label", &TimetableRowItem::remindLabel);
+    rowStruct.RegisterMember("next_start", &TimetableRowItem::nextStart);
     rowStruct.RegisterMember("active", &TimetableRowItem::active);
+    rowStruct.RegisterMember("reminded", &TimetableRowItem::reminded);
     c.RegisterArray<std::vector<TimetableRowItem>>();
 
     c.Bind("loading", &model.loading);
@@ -551,6 +556,42 @@ void CHnmoTimetableWindow::BindModel(Rml::DataModelConstructor& c, TimetableRmlM
     c.BindEventCallback("tt_refresh", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
         if (SocketClient != nullptr)
             SocketClient->ToGameServer()->SendHnmoTimetableCommand(HnmoTimetableActionType::Request, u"");
+    });
+    c.BindEventCallback("tt_toggle_remind", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
+        if (args.size() < 2)
+            return;
+        const std::string eventId = args[0].Get<Rml::String>();
+        const std::int64_t nextStart = args[1].Get<std::int64_t>();
+        if (eventId.empty() || nextStart <= 0)
+            return;
+        auto& reminders = UI::QoL::GlobalEventsTimetableWindow();
+        bool alreadySet = false;
+        for (const auto& rem : reminders.Reminders())
+        {
+            if (rem.eventId == eventId && rem.occurrenceUnixSeconds == nextStart && !rem.firedOnce)
+            {
+                alreadySet = true;
+                break;
+            }
+        }
+        bool ok = false;
+        if (alreadySet)
+            ok = reminders.ClearReminder("default", eventId, nextStart, 5);
+        else
+            ok = reminders.AddOrUpdateReminder("default", eventId, nextStart, 5, false);
+        if (!ok)
+            return;
+
+        auto rows = m_View.GetModel().rows;
+        for (auto& row : rows)
+        {
+            if (row.id == eventId && row.nextStart == nextStart)
+            {
+                row.reminded = !alreadySet;
+                row.remindLabel = row.reminded ? Tx("Reminded", "Đã hẹn") : Tx("Remind 5m", "Nhắc 5p");
+            }
+        }
+        SyncField(m_View.Binder(), &TimetableRmlModel::rows, "rows", std::move(rows));
     });
     c.BindEventCallback("tt_close", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Close(); });
 }
@@ -582,12 +623,25 @@ bool CHnmoTimetableWindow::HandlePacket(const std::uint8_t* data, std::size_t si
         for (const auto& entry : j["entries"])
         {
             TimetableRowItem row;
+            row.id = JsonStr(entry, "id");
             row.name = JsonBoth(entry, "name");
             row.active = JsonBool(entry, "active");
             const std::int64_t start = JsonLong(entry, "nextStart");
             const std::int64_t end = JsonLong(entry, "endsAt");
+            row.nextStart = start;
             if (start > 0)
+            {
                 row.time = Tx("Next: ", "Lần tới: ") + LocalTimeOf(start);
+                for (const auto& rem : UI::QoL::GlobalEventsTimetableWindow().Reminders())
+                {
+                    if (rem.eventId == row.id && rem.occurrenceUnixSeconds == start && !rem.firedOnce)
+                    {
+                        row.reminded = true;
+                        break;
+                    }
+                }
+                row.remindLabel = row.reminded ? Tx("Reminded", "Đã hẹn") : Tx("Remind 5m", "Nhắc 5p");
+            }
             if (row.active)
                 row.status = end > now ? Tx("Open, ", "Đang mở, còn ") + TimeLeft(end - now) + Tx(" left", "")
                                        : std::string(Tx("Open now", "Đang mở"));

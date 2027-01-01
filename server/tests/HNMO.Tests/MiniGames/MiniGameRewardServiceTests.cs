@@ -16,6 +16,7 @@ using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.Inventory;
+using HNMO.GameLogic.PlugIns.Difficulty;
 using HNMO.Pathfinding;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -116,6 +117,22 @@ public class MiniGameRewardServiceTests
         messages.Verify(
             view => view.ShowMessageAsync(It.IsAny<string>(), It.IsAny<HNMO.Interfaces.MessageType>()),
             expectedPaid < 1_000 ? Times.AtLeastOnce() : Times.Never());
+    }
+
+    /// <summary>The difficulty changes the Zen of an event; the score table shows what was paid.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task DifficultyChangesTheZenAsync()
+    {
+        await using var world = await RewardWorld.CreateAsync().ConfigureAwait(false);
+        world.Player.GameContext.Configuration.MaximumInventoryMoney = 10_000;
+        world.Player.GameContext.FeaturePlugIns.AddPlugIn(new DifficultyPlugIn { Configuration = new DifficultyConfiguration { EventZenPercent = 130 } }, true);
+        world.Reward.RewardType = MiniGameRewardType.Money;
+        world.Reward.RewardAmount = 1_000;
+
+        var result = await world.Service.GiveRewardsAndGetBonusScoreAsync(world.Player, 1).ConfigureAwait(false);
+
+        Assert.That((result.GivenMoney, world.Player.Money), Is.EqualTo((1_300, 1_300)));
     }
 
     /// <summary>

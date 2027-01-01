@@ -130,7 +130,7 @@ test('several worlds stay closed until clicked, each shows the host text or the 
   await rows.nth(1).click();
   const box = page.locator('.confirm-dialog.server-busy');
   await expect(box).toBeVisible({ timeout: 30_000 });
-  await expect(box).toContainText('The server is full.');
+  await expect(box).toContainText('This season is full right now. Please try again later.');
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${shots}/server-choice-full-popup.png` });
   await box.locator('#gcd_btn_primary').click();

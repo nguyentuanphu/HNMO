@@ -9188,5 +9188,23 @@ namespace HNMO.GameServer.Properties {
 
         /// <summary>Gets the localized HnmoNpcBuyBackHandlerPlugIn_Description text.</summary>
         public static string HnmoNpcBuyBackHandlerPlugIn_Description => ResourceManager.GetString("HnmoNpcBuyBackHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HnmoInspectHandlerPlugIn_Name text.</summary>
+        public static string HnmoInspectHandlerPlugIn_Name => ResourceManager.GetString("HnmoInspectHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HnmoInspectHandlerPlugIn_Description text.</summary>
+        public static string HnmoInspectHandlerPlugIn_Description => ResourceManager.GetString("HnmoInspectHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HnmoInspectPrivacyHandlerPlugIn_Name text.</summary>
+        public static string HnmoInspectPrivacyHandlerPlugIn_Name => ResourceManager.GetString("HnmoInspectPrivacyHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HnmoInspectPrivacyHandlerPlugIn_Description text.</summary>
+        public static string HnmoInspectPrivacyHandlerPlugIn_Description => ResourceManager.GetString("HnmoInspectPrivacyHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HnmoPartyVoiceSignalHandlerPlugIn_Name text.</summary>
+        public static string HnmoPartyVoiceSignalHandlerPlugIn_Name => ResourceManager.GetString("HnmoPartyVoiceSignalHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HnmoPartyVoiceSignalHandlerPlugIn_Description text.</summary>
+        public static string HnmoPartyVoiceSignalHandlerPlugIn_Description => ResourceManager.GetString("HnmoPartyVoiceSignalHandlerPlugIn_Description", resourceCulture)!;
     }
 }

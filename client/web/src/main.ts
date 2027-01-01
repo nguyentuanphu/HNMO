@@ -35,7 +35,10 @@ import { CharacterStats, isOutlawHeroState } from './game/stats.js';
 import { Hud } from './ui/hud.js';
 import { hudScale } from './ui/nativeText.js';
 import { setUpGuide, toggleGuideOverlay } from './ui/guide.js';
-import { cameraLockedOn, loadSettings as loadGameSettings, plainScreensOn, setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
+import { setUpBuildPlannerOverlay } from './ui/buildPlannerOverlay.js';
+import { cameraLockedOn, loadSettings as loadGameSettings, mapWeatherOn, plainScreensOn, setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
+import { MapWeatherRenderer } from './ui/mapWeatherRenderer.js';
+import { clearCustomVisualsSlice, fetchCustomVisualsSlice } from './ui/customTitlesAndShaderTint.js';
 import { initPwaSupport } from './ui/pwaInstall.js';
 import { setKtx2Renderer, setDataBaseUrl, clearTextureCache, loopKeyCount } from './bmd.js';
 import { FRAME_SECTIONS, PerfRecorder } from './game/perfRecorder.js';
@@ -62,6 +65,8 @@ import { WorldBossWindow } from './ui/worldBossWindow.js';
 import { TimetableWindow } from './ui/timetableWindow.js';
 import { fetchAndApplyMapOverride } from './ui/mapOverrideRenderer.js';
 import { EventAlertsWindow } from './ui/eventAlertsWidget.js';
+import { EquipmentInspectWindow } from './ui/equipmentInspectWindow.js';
+import { parseInspectCommand } from './ui/equipmentInspectModal.js';
 import { LuckyNumberWindow } from './ui/luckyNumberWindow.js';
 import { MarriageWindow } from './ui/marriageWindow.js';
 import { MarketWindow } from './ui/marketWindow.js';
@@ -110,6 +115,7 @@ import { GameSounds } from './game/gameSounds.js';
 import { Party, facingPlayer } from './game/party.js';
 import { PartyList } from './ui/partyList.js';
 import { PartyWindow } from './ui/partyWindow.js';
+import { DEFAULT_PARTY_VOICE_HOST_CONFIG, PartyVoiceManager, type PartyVoiceHostConfig } from './game/partyVoice.js';
 import { PartyOptionsWindow } from './ui/partyOptionsWindow.js';
 import { CommandWindow } from './ui/commandWindow.js';
 import { ChatCommandWindow } from './ui/chatCommandWindow.js';
@@ -122,6 +128,7 @@ import { confirmOpen } from './ui/gameDialogs.js';
 import { chooseInGame } from './ui/mixWindow.js';
 import { installExtraNpcWindows, openClientNpcDialog } from './ui/npcWindows.js';
 import { NpcBuyBackPanel } from './ui/npcBuyBack.js';
+import { EventInventoryPanel } from './ui/eventInventory.js';
 import { QuestWindows } from './ui/questWindows.js';
 import { setUpEvents, type EventSystem } from './ui/eventWindows.js';
 import { setUpInstanceEvents, type InstanceEventSystem } from './ui/instanceEventWindows.js';
@@ -340,6 +347,7 @@ export interface GameState {
   missions?: MissionsWindow;
   worldBosses?: WorldBossWindow;
   timetable?: TimetableWindow;
+  equipmentInspect?: EquipmentInspectWindow;
   luckyNumber?: LuckyNumberWindow;
   marriage?: MarriageWindow;
   market?: MarketWindow;
@@ -462,6 +470,10 @@ interface LoginSettings { relay: string; host: string; port: string; username: s
 THREE.ColorManagement.enabled = false;
 
 const FOG = { color: new THREE.Color(0x0a0d14), near: 2600, far: 4200 };
+const BASE_FOG_NEAR = 2600;
+const BASE_FOG_FAR = 4200;
+const baseSkyColor = new THREE.Color(0x0a0d14);
+const mapWeather = new MapWeatherRenderer();
 const CAMERA = { distance: 1250, minDistance: 500, maxDistance: 2600, pitch: 48 * Math.PI / 180, yaw: -45 * Math.PI / 180 };
 const LABEL_RANGE_CELLS = 18;
 const MAX_FRAME_SECONDS = 0.5; // animations and effects don't jump minutes after a hidden tab
@@ -544,6 +556,12 @@ const mobileBridge = installMobileBridge({
 // HNMO extra: the performance report (Settings, or Ctrl+Shift+P): what the frames cost on the player's computer.
 let settingsWindow: SettingsWindow | null = null;
 let gameOptionsWindow: SettingsWindow | null = null;
+function syncMapWeather(enabled = gameOptionsWindow?.current.mapWeather ?? mapWeatherOn()): void {
+  const q = gameOptionsWindow?.current.quality;
+  const lowSpec = q ? (q.reducedEffects || q.renderScale <= 0.65) : false;
+  mapWeather.setState({ enabled, mapNumber: state.mapNumber, lowSpec });
+  mapWeather.applyToFog(FOG, baseSkyColor, BASE_FOG_NEAR, BASE_FOG_FAR);
+}
 let heroClassIndex = 0;
 const perfRecorder = new PerfRecorder({
   renderer, canvas: ui.canvas,
@@ -624,6 +642,7 @@ function resize() {
   applyPixelRatio(); // the pixel budget follows the window's size (render/quality.ts)
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
+  mapWeather.resize();
 }
 window.addEventListener('resize', resize);
 
@@ -668,11 +687,16 @@ async function loadMapNow(mapNumber: number): Promise<void> {
   setStatus(`Loading ${mapName(mapNumber)}…`, 0.05);
   const data = await loadWorldData(mapNumber);
   await fetchAndApplyMapOverride(mapNumber, currentSeason(), data);
+  void fetchCustomVisualsSlice(currentSeason());
   const world = await createWorld(data, FOG, (progress) => { setStatus('Loading world objects…', 0.1 + progress * 0.8); worldMeter?.progress(progress); });
   const glowBones = await restingBones(data, glowBoneTypes(mapNumber));
   state.world = { ...data, terrain: world.terrain };
   world.terrain.visible = drawsGround(mapNumber); // a hidden ground is still clicked on
-  FOG.color.copy(skyColor(mapNumber));
+  baseSkyColor.copy(skyColor(mapNumber));
+  FOG.color.copy(baseSkyColor);
+  state.mapNumber = mapNumber;
+  mapWeather.attachTo(root);
+  syncMapWeather();
   state.autoPlaySparkles?.dispose();
   state.autoPlaySparkles = new AutoPlaySparkles({
     scene: root,
@@ -932,8 +956,15 @@ window.addEventListener('pointerup', (event) => {
     const target = pickCastTarget(event);
     state.combat.cast(target, target ? { ...target.cell } : pickCell(event));
     // A right click on a player puts the name in the chat's whisper box (UpdateWhisperTargetFromRightClick; not in Chaos Castle).
+    // Alt + Right-click opens Equipment Inspect for that player.
     const player = target?.kind === 'monster' ? null : pickCharacter(event, ['player']);
-    if (player && eventOfMap(state.mapNumber ?? null) !== 'chaosCastle') chat.setWhisperTarget(player.name);
+    if (player && eventOfMap(state.mapNumber ?? null) !== 'chaosCastle') {
+      if (event.altKey) {
+        void state.equipmentInspect?.inspect(player.name);
+      } else {
+        chat.setWhisperTarget(player.name);
+      }
+    }
   }
   view.dragging = false;
 });
@@ -1214,6 +1245,12 @@ function step(dt: number, rec: PerfRecorder | null, uiDt = dt, now = performance
     state.deaths?.update(dt);
     state.projectiles?.update(dt);
     state.effects?.update(dt);
+    const wHeight = (x: number, y: number) => (state.world ? sampleHeight(state.world.heights, x, y) : 0);
+    mapWeather.update(uiDt, {
+      heroPosition: state.hero ? { x: state.hero.position.x, y: state.hero.position.y, z: wHeight(state.hero.position.x, state.hero.position.y) } : null,
+      heightAt: wHeight,
+      cameraQuaternion: camera.quaternion,
+    });
     keepSparkles?.();
     rec?.lap('effects');
     state.autoPlay?.update();
@@ -2208,7 +2245,7 @@ function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<Season
       vi,
       onPick: (server) => { source.pick(server); },
       // The desktop's MESSAGE_SERVER_BUSY box (MsgWin: "The server is full"), as the game's OK box.
-      onBusy: () => { void showConfirm({ lines: [vi ? 'Máy chủ đã đầy.' : 'The server is full.'], tag: 'server-busy' }); },
+      onBusy: () => { void showConfirm({ lines: [vi ? 'Season này hiện đang đầy. Vui lòng thử lại sau.' : 'This season is full right now. Please try again later.'], tag: 'server-busy' }); },
       playClick: (kind) => { const sound = interfaceClickSound(kind); if (sound) audioSystem().play(sound); },
     });
     if (done || characterStage !== stage) { opened.close(); return; }
@@ -3110,6 +3147,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     isJewel: (item) => itemDefinition(item.group, item.number)?.tags?.includes('jewel') ?? false,
     message: (text) => chat.add(text, 'system'),
     lootFilter: () => loadAutoLootFilter(),
+    allowAncient: () => currentSeason() !== 'classic',
   });
   // The settings: the desktop's defaults until the server's copy arrives (MuHelperConfigurationData).
   let autoPlayConfig: AutoPlayConfig = initialAutoPlayConfig();
@@ -3343,12 +3381,39 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const timetable = new TimetableWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
     onOpenAlerts: () => eventAlerts.open(),
+    isAudioMuted: () => sounds.audio.getSettings().muted,
+    onReminderAlert: (alert) => {
+      if (alert.playChime) sounds.click();
+      chat.add(`${alert.title} — ${alert.message}`, 'system');
+    },
   });
   window.addEventListener('hnmo-event-alerts-open', () => eventAlerts.open());
   state.timetable = timetable;
   connection.onPacket((bytes) => { timetable.handle(bytes); });
   timetable.start();
   window.addEventListener('hnmo-timetable-open', () => timetable.open());
+
+  // Equipment Inspect (/inspect <Name>, Alt+Right-Click on a player, or target bar Inspect button).
+  const equipmentInspect = new EquipmentInspectWindow({
+    heroName: () => character.name,
+    click: () => sounds.click(),
+    onUnavailable: () => {
+      overlay.setInspectHandler(undefined);
+    },
+  });
+  state.equipmentInspect = equipmentInspect;
+  overlay.setInspectHandler(
+    (playerName) => { void equipmentInspect.inspect(playerName); },
+    currentLanguage() === 'vi' ? 'Xem đồ' : 'Inspect',
+  );
+  onLanguageChange(() => {
+    if (state.equipmentInspect) {
+      overlay.setInspectHandler(
+        (playerName) => { void equipmentInspect.inspect(playerName); },
+        currentLanguage() === 'vi' ? 'Xem đồ' : 'Inspect',
+      );
+    }
+  });
   // HNMO's daily lucky number (L): pick a number, view draw odds/prizes and claim waiting jewels.
   const luckyNumber = new LuckyNumberWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
@@ -3671,8 +3736,15 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { npcBuyBack.handlePacket(bytes); });
   for (const bytes of earlyPackets) npcBuyBack.handlePacket(bytes);
   itemWindows.shop.onOpenChange = (open) => { if (open) npcBuyBack.onShopOpen(); else npcBuyBack.onShopClose(); };
+  const eventInventory = new EventInventoryPanel({
+    language: () => (navigator.language.toLowerCase().startsWith('vi') ? 'vi' : 'en'),
+    send: (bytes) => connection.sendBytes(bytes),
+  });
+  connection.onPacket((bytes) => { eventInventory.handlePacket(bytes); });
+  for (const bytes of earlyPackets) eventInventory.handlePacket(bytes);
   const prevOnCloseForBuyBack = connection.onClose;
   connection.onClose = () => {
+    eventInventory.dispose();
     npcBuyBack.dispose();
     prevOnCloseForBuyBack?.();
   };
@@ -3821,8 +3893,49 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   window.addEventListener('hnmo-ranking-open', () => { ranking.open(); });
   window.addEventListener('hnmo-add-stats-open', () => { addStats.open(); });
   // The party window (P): docked at the right; opening it closes the inventory and the character window.
+  const sendPartyVoiceFrame = (payload: unknown): void => {
+    const json = new TextEncoder().encode(JSON.stringify(payload));
+    const total = 5 + json.length + 1;
+    if (total > 0xffff) return;
+    const frame = new Uint8Array(total);
+    frame[0] = 0xc2;
+    frame[1] = (total >> 8) & 0xff;
+    frame[2] = total & 0xff;
+    frame[3] = 0xf5;
+    frame[4] = 0x82;
+    frame.set(json, 5);
+    frame[total - 1] = 0;
+    connection.sendBytes(frame);
+  };
+  const partyVoiceHostConfig: PartyVoiceHostConfig = { ...DEFAULT_PARTY_VOICE_HOST_CONFIG };
+  const partyVoice = new PartyVoiceManager({
+    selfName: character.name,
+    hostConfig: () => partyVoiceHostConfig,
+    sendSignal: (signal) => sendPartyVoiceFrame(signal),
+  });
+  connection.onPacket((bytes) => {
+    if (bytes.length < 6 || bytes[0] !== 0xc2 || bytes[3] !== 0xf5 || bytes[4] !== 0x83) return;
+    const end = bytes[bytes.length - 1] === 0 ? bytes.length - 1 : bytes.length;
+    try {
+      const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes.subarray(5, end)));
+      if (parsed && typeof parsed === 'object' && (parsed as { kind?: unknown }).kind === 'config') {
+        const cfg = parsed as { enabled?: unknown; stunUrls?: unknown };
+        partyVoiceHostConfig.enabled = cfg.enabled === true;
+        partyVoiceHostConfig.stunUrls = Array.isArray(cfg.stunUrls)
+          ? cfg.stunUrls.filter((u): u is string => typeof u === 'string' && u.toLowerCase().startsWith('stun:'))
+          : [];
+        partyVoice.syncHostConfig();
+        return;
+      }
+      void partyVoice.handleSignal(parsed);
+    } catch {
+      /* ignore malformed signaling frame */
+    }
+  });
+  // Ask the game server for the current host switch & STUN list (default stays OFF until answered).
+  sendPartyVoiceFrame({ kind: 'config-request' });
   const partyWindow = new PartyWindow({
-    connection, party, heroName: character.name, mapName,
+    connection, party, heroName: character.name, mapName, voice: partyVoice,
     click: () => sounds.click(),
     onOpen: () => coordinator.willOpen('party', true),
     onToggle: (open) => { coordinator.setOpen('party', open, partyWindow.dockedWidth); partyOptions.setPartyWindowOpen(open); state.hud?.setOpenStates({ party: open }); },
@@ -4022,6 +4135,20 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       const partner = facingPlayer(online.hero, online.characters.values());
       if (partner) state.trade?.requestTrade(partner.id);
       else chat.add('Type /trade with the mouse cursor on a player to trade with them.', 'system');
+      return;
+    }
+    if (command === '/inspect' || command.startsWith('/inspect ')) {
+      const targetName = parseInspectCommand(text) ?? (lockedTarget?.kind === 'player' ? lockedTarget.name : facingPlayer(online.hero, online.characters.values())?.name ?? null);
+      if (targetName) {
+        void equipmentInspect.inspect(targetName);
+      } else {
+        chat.add(
+          currentLanguage() === 'vi'
+            ? 'Dùng: /inspect <TênNhânVật> hoặc Alt+Chuột phải vào người chơi.'
+            : 'Usage: /inspect <CharacterName> or Alt+Right-click a player.',
+          'system',
+        );
+      }
       return;
     }
     online.say(text);
@@ -4827,7 +4954,7 @@ async function backToServerChoice(signal: AbortSignal, signedOutUrl = '/index.ht
       if (reconnectPassword) { leavingPage = true; location.href = '/index.html'; return; }
       const vi = currentLanguage() === 'vi';
       await showConfirm({
-        lines: [vi ? 'Không kết nối được tới máy chủ. Hãy thử lại.' : "Can't reach the server. Try again."],
+        lines: [vi ? 'Không kết nối được. Hãy thử lại.' : "Can't connect right now. Try again."],
         primaryLabel: vi ? 'Thử lại' : 'Retry',
         tag: 'reconnect-unreachable',
       });
@@ -5197,6 +5324,7 @@ resize();
 initLogin();
 initPwaSupport();
 setUpGuide();
+setUpBuildPlannerOverlay();
 gameOptionsWindow = settingsWindow = setUpSettings(
   { renderer, scene, camera, effects: () => state.effects?.root },
   {
@@ -5211,6 +5339,7 @@ gameOptionsWindow = settingsWindow = setUpSettings(
     groundNamesChanged: (on) => { state.ground?.setNamesToggled(on); },
     groundNamesState: () => state.ground?.namesToggled ?? loadGameSettings().groundNames,
     cameraLockedChanged: (locked) => { cameraLocked = locked; },
+    mapWeatherChanged: (on) => { syncMapWeather(on); },
     resetCamera: () => { resetCameraView(); },
     canSwitchSession: () => Boolean(state.switchCharacter && !document.getElementById('hud')?.hidden),
     switchCharacter: () => { state.switchCharacter?.(); },

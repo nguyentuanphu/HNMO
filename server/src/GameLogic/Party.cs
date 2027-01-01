@@ -150,6 +150,7 @@ public sealed class Party : AsyncDisposable
     /// <param name="member">The member who is leaving temporarily.</param>
     public ValueTask LeaveTemporarilyAsync(IPartyMember member)
     {
+        PlugIns.PartyVoice.PartyVoiceServerRelay.Shared.OnMemberLeft(member.Name);
         var snapshot = new OfflinePartyMember(member);
         return this.ReplaceMemberAsync(member, snapshot);
     }
@@ -460,6 +461,7 @@ public sealed class Party : AsyncDisposable
 
     private async ValueTask ExitPartyAsync(IPartyMember member, byte index)
     {
+        PlugIns.PartyVoice.PartyVoiceServerRelay.Shared.OnMemberLeft(member.Name);
         bool shouldDispose;
         lock (this._writeLock)
         {

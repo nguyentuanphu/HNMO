@@ -3422,7 +3422,7 @@ internal sealed class BotNavigator : AsyncDisposable
 
         // Only grounds in the part of the map the bot can walk to: on the Lost Tower, the strongest
         // monsters stand on a floor above, and picking them made every walk fail and the bot stand idle.
-        var mapRegions = BotMapRegions.Get(map.Definition);
+        var mapRegions = map.GetBotRegions();
         var region = mapRegions.GetRegion(this._player.Position);
         int[] regions = [region];
         var candidates = map.Definition.MonsterSpawns

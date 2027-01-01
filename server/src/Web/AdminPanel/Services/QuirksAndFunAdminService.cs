@@ -14,6 +14,7 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.Classic;
 using HNMO.GameLogic.FunMode;
 using HNMO.GameLogic.ItemTrail;
+using HNMO.GameLogic.SeasonRules;
 using HNMO.Integrity;
 using HNMO.Security.Core;
 
@@ -84,65 +85,6 @@ public sealed class QuirksAndFunAdminService
             clock: null,
             publicItemTrailStore: publicItemTrailStore,
             purgeService: purgeService);
-
-    /// <summary>Persisted per-season Classic 0.97d quirks configuration (6 toggles, all default OFF).</summary>
-    public sealed class ClassicQuirksConfig
-    {
-        /// <summary>Gets or sets a value indicating whether Classic Legacy Mana Shield is enabled.</summary>
-        public bool ClassicLegacyManaShield { get; set; }
-
-        /// <summary>Gets or sets a value indicating whether Classic Agility Bug simulation is enabled.</summary>
-        public bool ClassicAgilityBugSimulation { get; set; }
-
-        /// <summary>Gets or sets a value indicating whether +15 items are allowed in Classic.</summary>
-        public bool ClassicAllowPlus15Items { get; set; }
-
-        /// <summary>Gets or sets a value indicating whether MuHelper/AutoPlay override is allowed in Classic.</summary>
-        public bool ClassicAllowMuHelperAutoPlay { get; set; }
-
-        /// <summary>Gets or sets a value indicating whether 0.97p+ skills and DK Combo are allowed in Classic.</summary>
-        public bool ClassicAllowPost097dSkillsAndCombo { get; set; }
-
-        /// <summary>Gets or sets a value indicating whether strict Classic Chaos Machine rates are enforced.</summary>
-        public bool ClassicStrictChaosMachineRates { get; set; }
-    }
-
-    /// <summary>Persisted per-season S6.3 / S9 quirks &amp; custom rules (10 toggles, all default OFF).</summary>
-    public sealed class S6S9QuirksConfig
-    {
-        /// <summary>Gets or sets uncapped Mana Shield and Swell Life.</summary>
-        public bool LegacyManaShieldAndSwellLifeUncapped { get; set; }
-
-        /// <summary>Gets or sets legacy S6/S9 agility breakpoints.</summary>
-        public bool LegacyAgilityBreakpoints { get; set; }
-
-        /// <summary>Gets or sets legacy Reflect hit-recoil stunlock.</summary>
-        public bool LegacyReflectStunlock { get; set; }
-
-        /// <summary>Gets or sets DW Teleport without PvP/CS cooldown.</summary>
-        public bool LegacyDwTeleportNoCooldown { get; set; }
-
-        /// <summary>Gets or sets legacy RF and Summoner PvP rules.</summary>
-        public bool LegacyRfAndSummonerPvpRules { get; set; }
-
-        /// <summary>Gets or sets Ancient + Excellent item combinations.</summary>
-        public bool AllowAncientPlusExcellent { get; set; }
-
-        /// <summary>Gets or sets Excellent + Socket item combinations.</summary>
-        public bool AllowExcellentPlusSocket { get; set; }
-
-        /// <summary>Gets or sets Harmony options on Ancient items.</summary>
-        public bool AllowHarmonyOnAncient { get; set; }
-
-        /// <summary>Gets or sets unlimited Pentagram trades (S9 only).</summary>
-        public bool PentagramUnlimitedTrades { get; set; }
-
-        /// <summary>Gets or sets classic PK Red item drop on death.</summary>
-        public bool PkRedDropItemsOnDeath { get; set; }
-
-        /// <summary>Gets or sets PK Red death-drop percentage (0..100).</summary>
-        public int PkRedDropChancePercent { get; set; }
-    }
 
     /// <summary>Persisted per-season Fun / Lucky x2 Mode configuration (default OFF).</summary>
     public sealed class FunLuckyModeConfig
@@ -239,7 +181,13 @@ public sealed class QuirksAndFunAdminService
             try
             {
                 var json = File.ReadAllText(this._settingsFilePath);
-                return JsonSerializer.Deserialize<SeasonQuirksState>(json, JsonOptions) ?? new SeasonQuirksState();
+                var state = JsonSerializer.Deserialize<SeasonQuirksState>(json, JsonOptions) ?? new SeasonQuirksState();
+                if (!state.S6S9Quirks.PentagramTradeLimitConfigured)
+                {
+                    state.S6S9Quirks.PentagramUnlimitedTrades = true;
+                }
+
+                return state;
             }
             catch
             {
@@ -308,14 +256,20 @@ public sealed class QuirksAndFunAdminService
             return false;
         }
 
+        var state = this.LoadState();
         if (!string.Equals(seasonCode, "s9", StringComparison.OrdinalIgnoreCase))
         {
-            config.PentagramUnlimitedTrades = false;
+            // Keep Season 9's pentagram trade settings when saving from Season 6.3.
+            config.PentagramUnlimitedTrades = state.S6S9Quirks.PentagramUnlimitedTrades;
+            config.PentagramTradeLimitConfigured = state.S6S9Quirks.PentagramTradeLimitConfigured;
+        }
+        else
+        {
+            config.PentagramTradeLimitConfigured = true;
         }
 
         config.PkRedDropChancePercent = Math.Clamp(config.PkRedDropChancePercent, 0, 100);
 
-        var state = this.LoadState();
         state.S6S9Quirks = config;
         this.AppendAudit(state, "SaveS6S9Quirks", seasonCode, "Updated S6.3/S9 quirks & rules (LiveApply)");
         this.SaveState(state);

@@ -23,6 +23,9 @@
 	top: 7px;
 	height: 36px;
 }
+.inv-header-rail .modern-header-text-px {
+	margin-top: -15px;
+}
 
 /* Drag handle -- pointer-events/drag are force-set in C++ by UI::RmlBridge::MakeDraggable();
    cursor here is purely cosmetic. Color/font come from .modern-header-title-px (shared with
@@ -46,7 +49,7 @@
    (active vs. inactive), not part of modern's chrome palette. */
 .option-label {
 	position: absolute;
-	top: 32px;
+	top: 34px;
 	width: 95px;
 	height: 12px;
 	text-align: center;

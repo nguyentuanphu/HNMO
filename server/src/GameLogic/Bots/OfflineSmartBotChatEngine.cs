@@ -113,6 +113,9 @@ public sealed class OfflineSmartBotChatEngine
 
         /// <summary>Per-bot message cap within the sliding window was reached.</summary>
         PerBotWindowLimit = 6,
+
+        /// <summary>Required context (such as a real item or map name) was missing.</summary>
+        MissingContext = 7,
     }
 
     /// <summary>
@@ -292,6 +295,10 @@ public sealed class OfflineSmartBotChatEngine
             }
 
             var message = RenderMessage(persona, trigger, language, context, seed);
+            if (message is null)
+            {
+                return ChatResult.Suppressed(persona, trigger, language, SuppressionReason.MissingContext);
+            }
 
             this._lastGlobalEmitUtc = now;
             this._globalWindowTimestamps.Enqueue(now);
@@ -317,7 +324,7 @@ public sealed class OfflineSmartBotChatEngine
         }
     }
 
-    private static string RenderMessage(
+    private static string? RenderMessage(
         Persona persona,
         Trigger trigger,
         Language language,
@@ -336,18 +343,22 @@ public sealed class OfflineSmartBotChatEngine
         var template = candidates[index];
         var safeContext = context ?? ChatContext.Empty;
 
+        var needsItem = template.Contains("{ItemName}", StringComparison.Ordinal);
+        var needsMap = template.Contains("{MapName}", StringComparison.Ordinal);
+        if ((needsItem && string.IsNullOrWhiteSpace(safeContext.ItemName))
+            || (needsMap && string.IsNullOrWhiteSpace(safeContext.MapName)))
+        {
+            return null;
+        }
+
         var playerName = SanitizeToken(
             safeContext.PlayerName,
             language == Language.Vi ? "chiến hữu" : "adventurer");
-        var itemName = SanitizeToken(
-            safeContext.ItemName,
-            language == Language.Vi ? "món đồ +15" : "+15 item");
+        var itemName = needsItem ? SanitizeToken(safeContext.ItemName, string.Empty) : string.Empty;
         var bossName = SanitizeToken(
             safeContext.BossName,
             language == Language.Vi ? "Boss" : "the Boss");
-        var mapName = SanitizeToken(
-            safeContext.MapName,
-            "Lorencia");
+        var mapName = needsMap ? SanitizeToken(safeContext.MapName, string.Empty) : string.Empty;
 
         return template
             .Replace("{PlayerName}", playerName, StringComparison.Ordinal)
@@ -433,9 +444,9 @@ public sealed class OfflineSmartBotChatEngine
             ],
             [(Persona.Friendly, Trigger.MarketChatter, Language.Vi)] =
             [
-                "Chợ {MapName} hôm nay nhộn nhịp ghê, ai cần mua bán {ItemName} thì ghé xem nhé!",
-                "Có bạn nào dư {ItemName} không, mình đang tìm quanh {MapName} đây!",
-                "Chúc cả nhà buôn may bán đắt ở {MapName} nha, cần gì cứ rao lên!",
+                "Hôm nay {MapName} đông vui ghê, chúc anh em cày cuốc thuận lợi nhé!",
+                "Nghỉ tay một chút ở {MapName} rồi lát lại đi săn tiếp anh em ơi.",
+                "Không khí ở {MapName} hôm nay nhộn nhịp thật, đi cùng đồng đội cho vui!",
             ],
 
             // Friendly - EN
@@ -465,73 +476,73 @@ public sealed class OfflineSmartBotChatEngine
             ],
             [(Persona.Friendly, Trigger.MarketChatter, Language.En)] =
             [
-                "The {MapName} market is lively today! Anyone looking to trade {ItemName}?",
-                "Happy trading everyone in {MapName}! Hope you find that {ItemName} you need.",
-                "Stopping by {MapName} to check stalls—good luck with your {ItemName} trades!",
+                "It's lively around {MapName} today! Hope everyone is having a great hunt.",
+                "Taking a short breather in {MapName}—good luck with your drops today!",
+                "Great crowd in {MapName} today, always fun seeing players team up!",
             ],
 
             // Merchant - VI
             [(Persona.Merchant, Trigger.ItemPlus15, Language.Vi)] =
             [
-                "{ItemName} +15 của {PlayerName} giá thị trường bây giờ cao ngất luôn, có bán không?",
-                "Chúc mừng {PlayerName}! Nếu muốn sang tay {ItemName} +15 thì nhớ ghé sạp mình định giá nhé!",
-                "Đồ {ItemName} +15 thế này hiếm lắm {PlayerName}, giữ kỹ hoặc bán giá đẹp nha!",
+                "{ItemName} +15 của {PlayerName} đúng là hàng hiếm khó gặp luôn!",
+                "Chúc mừng {PlayerName}! {ItemName} +15 nhìn chất lượng thật sự!",
+                "Đồ {ItemName} +15 thế này hiếm lắm {PlayerName}, giữ cẩn thận nhé!",
             ],
             [(Persona.Merchant, Trigger.BossKill, Language.Vi)] =
             [
-                "{PlayerName} vừa ăn {BossName} ở {MapName} xong, có rớt {ItemName} thì để lại cho mình nhé!",
-                "Săn {BossName} ở {MapName} trúng mánh chưa {PlayerName}? Mình thu mua giá tốt đây!",
-                "Nghe tin {BossName} gục tại {MapName}, giá {ItemName} sắp biến động rồi đây!",
+                "{PlayerName} vừa hạ {BossName} ở {MapName} xong, chúc mừng rớt đồ ngon nhé!",
+                "Săn {BossName} ở {MapName} mượt quá {PlayerName}, hy vọng nhặt được đồ xịn!",
+                "Nghe tin {BossName} gục tại {MapName}, {PlayerName} đánh chuẩn thật!",
             ],
             [(Persona.Merchant, Trigger.NewPlayerJoin, Language.Vi)] =
             [
-                "Chào {PlayerName} tới {MapName}! Cần sắm {ItemName} giá mềm khởi nghiệp thì ghé sạp mình!",
-                "{PlayerName} mới vào {MapName} à? Mình có đủ ngọc và {ItemName} giá ưu đãi cho tân thủ nhé.",
-                "Chào mừng khách quý {PlayerName} đến {MapName}, mua gì cứ trả giá thoải mái!",
+                "Chào {PlayerName} tới {MapName}! Chúc bạn khởi đầu thật nhiều may mắn!",
+                "{PlayerName} mới vào {MapName} à? Nhớ cất ngọc và đồ quý vào hòm nhé.",
+                "Chào mừng {PlayerName} đến {MapName}, chúc bạn săn được nhiều đồ đẹp!",
             ],
             [(Persona.Merchant, Trigger.PkReaction, Language.Vi)] =
             [
-                "PK ở {MapName} càng căng thì giá máu và {ItemName} lại càng tăng, {PlayerName} nhớ ghé mua!",
-                "{PlayerName} đánh nhau ở {MapName} tốn bình máu lắm đấy, qua mình tiếp tế giá sỉ nè!",
-                "Giao tranh ở {MapName} ác liệt quá {PlayerName}, cần nâng cấp {ItemName} thì tìm mình nhé.",
+                "PK ở {MapName} căng thật đấy, {PlayerName} nhớ mang đủ bình máu nha!",
+                "{PlayerName} giao tranh ở {MapName} quyết liệt quá, chú ý độ bền giáp nhé!",
+                "Trận đấu ở {MapName} nảy lửa quá {PlayerName}, giữ vững phong độ nha.",
             ],
             [(Persona.Merchant, Trigger.MarketChatter, Language.Vi)] =
             [
-                "Thu mua {ItemName} số lượng lớn tại {MapName}, trả bằng ngọc hoặc Zen sòng phẳng!",
-                "Xả kho {ItemName} giá tốt nhất {MapName} hôm nay, anh em ghé xem kẻo lỡ!",
-                "Ai bán {ItemName} ở {MapName} nhắn mình ngay nhé, giao dịch nhanh gọn trong 1 nốt nhạc!",
+                "Đứng nghỉ ở {MapName} kiểm tra lại rương đồ trước khi đi săn tiếp.",
+                "Hôm nay {MapName} đông vui quá, chúc mọi người nhặt được nhiều ngọc!",
+                "Chuẩn bị xong bình máu rồi, lát nữa xuất phát rời {MapName} đi train thôi!",
             ],
 
             // Merchant - EN
             [(Persona.Merchant, Trigger.ItemPlus15, Language.En)] =
             [
-                "That {ItemName} +15 by {PlayerName} is worth a fortune! Looking to sell?",
-                "Nice roll {PlayerName}! If you ever auction that {ItemName} +15, ping me first!",
-                "{ItemName} +15 just raised the market bar in {MapName}, well played {PlayerName}!",
+                "That {ItemName} +15 by {PlayerName} is a true treasure! Well played!",
+                "Nice roll {PlayerName}! That {ItemName} +15 shines bright!",
+                "{ItemName} +15 is a rare sight—congrats {PlayerName}!",
             ],
             [(Persona.Merchant, Trigger.BossKill, Language.En)] =
             [
-                "If {BossName} in {MapName} dropped {ItemName} for {PlayerName}, I am buying top-zen!",
-                "Nice kill on {BossName}, {PlayerName}! Bring your {MapName} loot to my stall!",
-                "{BossName} down in {MapName}—time to check the {ItemName} prices!",
+                "Nice kill on {BossName} in {MapName}, {PlayerName}! Hope the drops were good!",
+                "{BossName} down in {MapName}—great hunt, {PlayerName}!",
+                "Clean takedown of {BossName} in {MapName}, {PlayerName}!",
             ],
             [(Persona.Merchant, Trigger.NewPlayerJoin, Language.En)] =
             [
-                "Welcome {PlayerName} to {MapName}! Starter {ItemName} deals available at my shop!",
-                "New in {MapName}, {PlayerName}? Swing by for fair prices on {ItemName} and jewels!",
-                "Greetings {PlayerName}! First-time discount on {ItemName} right here in {MapName}!",
+                "Welcome {PlayerName} to {MapName}! Keep your spare jewels safe in the vault.",
+                "New in {MapName}, {PlayerName}? Check your potions before heading out!",
+                "Greetings {PlayerName}! Wishing you great drops around {MapName}!",
             ],
             [(Persona.Merchant, Trigger.PkReaction, Language.En)] =
             [
-                "PKs in {MapName} are great for potion sales—stock up with me, {PlayerName}!",
-                "Tough fight in {MapName}, {PlayerName}? Might be time to invest in a better {ItemName}!",
-                "All this action in {MapName} means {ItemName} demand is about to spike!",
+                "Fierce fights in {MapName}—watch your potion count, {PlayerName}!",
+                "Tough fight in {MapName}, {PlayerName}? Remember to repair your gear at an NPC!",
+                "Lots of action in {MapName} today, stay sharp {PlayerName}!",
             ],
             [(Persona.Merchant, Trigger.MarketChatter, Language.En)] =
             [
-                "Buying {ItemName} in {MapName}—paying fair jewels or Zen, fast trade!",
-                "Best deals on {ItemName} in {MapName} right now! Don't miss out!",
-                "Anyone selling {ItemName} around {MapName}? Whisper me your price!",
+                "Sorting my inventory in {MapName} before heading back out to hunt.",
+                "Busy day in {MapName}—hope everyone gets lucky with jewel drops!",
+                "Restocked potions at the NPC in {MapName}, ready for the next run!",
             ],
 
             // Veteran - VI
@@ -561,9 +572,9 @@ public sealed class OfflineSmartBotChatEngine
             ],
             [(Persona.Veteran, Trigger.MarketChatter, Language.Vi)] =
             [
-                "Ở {MapName} dạo này {ItemName} có dòng chuẩn rất hiếm, anh em săn được nhớ giữ kỹ.",
-                "Trước khi mua {ItemName} ở {MapName}, nhớ kiểm tra kỹ option và độ bền nhé.",
-                "Thị trường {MapName} tuần này xoay quanh {ItemName}, ai biết giữ hàng là có lợi thế.",
+                "Ở {MapName} dạo này nhiều tổ đội đi săn lắm, anh em nhớ giữ đội hình nhé.",
+                "Trước khi rời {MapName} đi map cao, nhớ kiểm tra kỹ bình máu và độ bền đồ nhé.",
+                "Cảnh ở {MapName} vẫn y như những ngày đầu chơi game, nhìn lại thấy nhớ thật.",
             ],
 
             // Veteran - EN
@@ -593,9 +604,9 @@ public sealed class OfflineSmartBotChatEngine
             ],
             [(Persona.Veteran, Trigger.MarketChatter, Language.En)] =
             [
-                "Check the options carefully before buying {ItemName} in {MapName}.",
-                "Good {ItemName} rolls don't stay on {MapName} stalls for long—keep your eyes open.",
-                "The {MapName} economy always shifts around {ItemName} after major boss runs.",
+                "Check your gear durability at the NPC before leaving {MapName}.",
+                "Lots of parties grouping up in {MapName} today—solid teamwork.",
+                "Standing in {MapName} always brings back memories of classic runs.",
             ],
 
             // Grumpy - VI
@@ -625,9 +636,9 @@ public sealed class OfflineSmartBotChatEngine
             ],
             [(Persona.Grumpy, Trigger.MarketChatter, Language.Vi)] =
             [
-                "Giá {ItemName} ở {MapName} hôm nay đắt vô lý thật sự, ai mà mua nổi?",
-                "Rao bán {ItemName} ở {MapName} thì ghi giá rõ ràng ra, đừng có pm hỏi giá nữa.",
-                "Chợ {MapName} toàn treo {ItemName} giá trên trời, chả thấy món nào vừa túi tiền.",
+                "Đứng ở {MapName} đông quá, ai xong việc thì ra bãi train đi chứ.",
+                "Gió ở {MapName} hôm nay mát đấy, nhưng tôi chỉ muốn đi săn cho nhanh lên cấp.",
+                "Nghỉ chân ở {MapName} một lát thôi, lát nữa lại phải cày tiếp rồi.",
             ],
 
             // Grumpy - EN
@@ -657,9 +668,9 @@ public sealed class OfflineSmartBotChatEngine
             ],
             [(Persona.Grumpy, Trigger.MarketChatter, Language.En)] =
             [
-                "These {ItemName} prices in {MapName} are ridiculous. Who pays that much?",
-                "If you're selling {ItemName} in {MapName}, just post the price already.",
-                "Half the {MapName} stalls are overpriced {ItemName} junk today.",
+                "Too crowded in {MapName} today—shouldn't you all be out grinding?",
+                "Taking a quick break in {MapName}, then right back to leveling.",
+                "Quit standing around in {MapName} and go clear a spot.",
             ],
         };
     }
@@ -698,7 +709,7 @@ public sealed class OfflineSmartBotChatEngine
         /// <summary>
         /// Gets a value indicating whether the engine starts enabled.
         /// </summary>
-        public bool EnabledByDefault { get; init; } = true;
+        public bool EnabledByDefault { get; init; } = false;
 
         /// <summary>
         /// Gets the minimum interval between consecutive messages from the same bot.

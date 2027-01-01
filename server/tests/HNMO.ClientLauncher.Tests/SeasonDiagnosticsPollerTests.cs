@@ -93,4 +93,23 @@ public sealed class SeasonDiagnosticsPollerTests
         poller.SetExpanded("s9", true);
         Assert.That((await poller.PollExpandedOnceAsync("vi"))["s9"], Is.EqualTo("Chưa có số liệu: HNMO chưa trả lời."));
     }
+
+    [Test]
+    public void ShowsBusyTimeAndNetworkCostInBothLanguages()
+    {
+        const string answer = """
+            {"realm":"s6","running":true,"measured":{"realm":"s6","players":3,"offlinePlayers":1,"bots":20,"activeMaps":5,"cpuPercent":4.2,"ramMb":742,"bytesInPerSec":2048,"bytesOutPerSec":1048576,"botMsPerSec":12.3,"monsterMsPerSec":45.6,"playerMsPerSec":7.8,"dbSaveMsPerSec":9.1}}
+            """;
+        using var doc = JsonDocument.Parse(answer);
+        var snapshot = SeasonDiagnosticsPoller.ParseSnapshot(doc.RootElement);
+
+        Assert.That(SeasonDiagnosticsPoller.Format(snapshot, "en"), Is.EqualTo(
+            "Running · 3 players · 1 playing offline · 20 bots · 5 maps with characters" + Environment.NewLine
+            + "This season's server program: CPU 4.2% of this computer · RAM 742 MB" + Environment.NewLine
+            + "Busy time per second: Bots 12.3 ms · Monsters 45.6 ms · Saving 9.1 ms · Network 2.0 KB/s in / 1.0 MB/s out"));
+        Assert.That(SeasonDiagnosticsPoller.Format(snapshot, "vi"), Is.EqualTo(
+            "Đang chạy · 3 người chơi · 1 chơi ngoại tuyến · 20 bot · 5 bản đồ có nhân vật" + Environment.NewLine
+            + "Chương trình server của season này: CPU 4.2% của máy này · RAM 742 MB" + Environment.NewLine
+            + "Thời gian bận mỗi giây: Bot 12.3 ms · Quái 45.6 ms · Lưu 9.1 ms · Mạng 2.0 KB/s vào / 1.0 MB/s ra"));
+    }
 }

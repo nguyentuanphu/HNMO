@@ -439,11 +439,9 @@
             }
         }
 
-        var rowBackend = this.ServiceProvider.GetService<HNMO.Persistence.IHnmoPlayerStateRowBackend>();
-        if (rowBackend is not null)
-        {
-            closedMultiVaultPages = HNMO.GameLogic.FunMode.FunClonePurgeService.CountNonEmptyMultiVaultClosedPages(rowBackend);
-        }
+        var rowBackend = this.ServiceProvider.GetService<HNMO.Persistence.IHnmoPlayerStateRowBackend>()
+            ?? HNMO.Persistence.HnmoPlayerStateRowStoreRegistry.GetBackend(null);
+        closedMultiVaultPages = HNMO.GameLogic.FunMode.FunClonePurgeService.CountNonEmptyMultiVaultClosedPages(rowBackend);
 
         if (!dryRun && totalCount > 0)
         {
