@@ -35,6 +35,33 @@ function detectInitialCode(): string | undefined {
   }
 }
 
+async function discoverRunningSeasons(): Promise<PlannerRealmKey[]> {
+  if (typeof fetch !== 'function') return [];
+  try {
+    const res = await fetch('/data/seasons.json', { cache: 'no-store' });
+    if (!res.ok) return [];
+    const data = (await res.json()) as Record<string, unknown> | null;
+    if (!data || typeof data !== 'object') return [];
+    const order: readonly PlannerRealmKey[] = ['s6', 's9', 'arena', 'classic'];
+    const isActive = (v: unknown): boolean => {
+      if (v === true) return true;
+      if (!v || typeof v !== 'object') return false;
+      const obj = v as Record<string, unknown>;
+      return obj.enabled !== false && (typeof obj.connect === 'number' || typeof obj.port === 'number' || obj.enabled === true);
+    };
+    const running = order.filter((k) => {
+      if (k === 's6') {
+        const s6 = data.s6 ?? data.season6 ?? data.seasonSix;
+        return s6 === undefined ? false : isActive(s6);
+      }
+      return isActive(data[k]);
+    });
+    return running;
+  } catch {
+    return [];
+  }
+}
+
 void loadGameName();
 
 const host = document.getElementById('buildPlannerHost');
@@ -43,6 +70,7 @@ if (host) {
   const handle = mountBuildPlanner(host, {
     initialLocale,
     initialRealm: detectInitialRealm(),
+    deferInitialSync: true,
     initialCode: detectInitialCode(),
     onLocaleChange: (next) => {
       try {
@@ -54,5 +82,5 @@ if (host) {
     },
   });
   document.documentElement.lang = initialLocale;
-  void handle;
+  void discoverRunningSeasons().then((realms) => handle.setAvailableRealms(realms));
 }

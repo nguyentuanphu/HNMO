@@ -1107,6 +1107,7 @@ CustomSliceLoadResult CustomVisualsClient::FetchAndApplyForSeason(
         (!m_activeServerKey.empty() && m_activeServerKey != nextServer))
     {
         RevertAllToDefaults();
+        m_lastEtag.clear();
         m_backoffUntilMs = 0;
     }
     m_activeSeasonKey = lowerSeason;
@@ -1115,6 +1116,7 @@ CustomSliceLoadResult CustomVisualsClient::FetchAndApplyForSeason(
     if (!m_fetcher)
     {
         RevertAllToDefaults();
+        m_lastEtag.clear();
         return {false, true, "no_fetcher"};
     }
     if (IsFetchBackedOff(currentMs))
@@ -1123,15 +1125,23 @@ CustomSliceLoadResult CustomVisualsClient::FetchAndApplyForSeason(
         return {false, true, "fetch_backoff"};
     }
 
-    const std::string raw = m_fetcher(seasonCode, "");
-    if (raw.empty())
+    const CustomVisualsFetchResponse resp = m_fetcher(seasonCode, m_lastEtag);
+    if (resp.httpStatus == 304)
+    {
+        // Keep active visuals and ETag intact when unchanged.
+        m_backoffUntilMs = 0;
+        return {true, false, "not_modified"};
+    }
+    if (resp.httpStatus != 200 || resp.body.empty())
     {
         m_backoffUntilMs = currentMs + kFailureBackoffMs;
+        m_lastEtag.clear();
         RevertAllToDefaults();
         return {false, true, "fetch_empty"};
     }
     m_backoffUntilMs = 0;
-    return LoadCombinedSliceJson(raw, seasonCode);
+    m_lastEtag = resp.etag;
+    return LoadCombinedSliceJson(resp.body, seasonCode);
 }
 
 struct CustomVisualsClient::PendingFetchSlot
@@ -1140,7 +1150,7 @@ struct CustomVisualsClient::PendingFetchSlot
     bool hasResult = false;
     std::uint64_t generation = 0;
     std::string seasonCode;
-    std::string rawJson;
+    CustomVisualsFetchResponse response;
     std::int64_t completedMs = 0;
 };
 
@@ -1161,6 +1171,7 @@ void CustomVisualsClient::RequestAsyncFetchForSeason(
         (!m_activeServerKey.empty() && m_activeServerKey != nextServer))
     {
         RevertAllToDefaults();
+        m_lastEtag.clear();
         m_backoffUntilMs = 0;
     }
     m_activeSeasonKey = lowerSeason;
@@ -1179,17 +1190,18 @@ void CustomVisualsClient::RequestAsyncFetchForSeason(
     const std::uint64_t gen = ++m_fetchGeneration;
     CustomVisualsFetchFn fetcherCopy = m_fetcher;
     std::string seasonCopy(seasonCode);
+    std::string etagCopy = m_lastEtag;
     std::shared_ptr<PendingFetchSlot> slot = m_pendingSlot;
 
-    std::thread([fetcherCopy = std::move(fetcherCopy), seasonCopy = std::move(seasonCopy), gen, slot]() mutable {
-        std::string raw;
+    std::thread([fetcherCopy = std::move(fetcherCopy), seasonCopy = std::move(seasonCopy), etagCopy = std::move(etagCopy), gen, slot]() mutable {
+        CustomVisualsFetchResponse resp;
         try
         {
-            raw = fetcherCopy(seasonCopy, "");
+            resp = fetcherCopy(seasonCopy, etagCopy);
         }
         catch (...)
         {
-            raw.clear();
+            resp = {};
         }
         const std::int64_t doneMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                                         std::chrono::steady_clock::now().time_since_epoch())
@@ -1200,7 +1212,7 @@ void CustomVisualsClient::RequestAsyncFetchForSeason(
             slot->hasResult = true;
             slot->generation = gen;
             slot->seasonCode = std::move(seasonCopy);
-            slot->rawJson = std::move(raw);
+            slot->response = std::move(resp);
             slot->completedMs = doneMs;
         }
     }).detach();
@@ -1215,7 +1227,7 @@ bool CustomVisualsClient::ApplyPendingFetchResult(std::int64_t nowMs)
 
     std::uint64_t gen = 0;
     std::string seasonCode;
-    std::string rawJson;
+    CustomVisualsFetchResponse resp;
     std::int64_t doneMs = 0;
     {
         std::lock_guard<std::mutex> lock(m_pendingSlot->mutex);
@@ -1226,7 +1238,7 @@ bool CustomVisualsClient::ApplyPendingFetchResult(std::int64_t nowMs)
         m_pendingSlot->hasResult = false;
         gen = m_pendingSlot->generation;
         seasonCode = std::move(m_pendingSlot->seasonCode);
-        rawJson = std::move(m_pendingSlot->rawJson);
+        resp = std::move(m_pendingSlot->response);
         doneMs = m_pendingSlot->completedMs;
     }
 
@@ -1238,14 +1250,21 @@ bool CustomVisualsClient::ApplyPendingFetchResult(std::int64_t nowMs)
 
     constexpr std::int64_t kFailureBackoffMs = 120000;
     const std::int64_t currentMs = nowMs >= 0 ? nowMs : doneMs;
-    if (rawJson.empty())
+    if (resp.httpStatus == 304)
+    {
+        m_backoffUntilMs = 0;
+        return true;
+    }
+    if (resp.httpStatus != 200 || resp.body.empty())
     {
         m_backoffUntilMs = currentMs + kFailureBackoffMs;
+        m_lastEtag.clear();
         RevertAllToDefaults();
         return true;
     }
     m_backoffUntilMs = 0;
-    LoadCombinedSliceJson(rawJson, seasonCode);
+    m_lastEtag = std::move(resp.etag);
+    LoadCombinedSliceJson(resp.body, seasonCode);
     return true;
 }
 

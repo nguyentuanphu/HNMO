@@ -3257,4 +3257,10 @@
   <data name="EventInventorySettings_SeasonNineOnly_Description" xml:space="preserve">
     <value>When enabled, the Event Inventory is active only on the Season 9 realm.</value>
   </data>
+  <data name="HubContestStandingPlugIn_Name" xml:space="preserve">
+    <value>Hub Contest Standings Sender</value>
+  </data>
+  <data name="HubContestStandingPlugIn_Description" xml:space="preserve">
+    <value>Posts aggregate-only event completion counts (no player names) to the Hub when a contest ends. Off by default.</value>
+  </data>
 </root>

@@ -179,9 +179,18 @@ public:
         std::string_view jsonText,
         std::string_view seasonCode);
 
-    /// Injectable HTTP fetcher returning raw GET /portal/custom-visuals body (empty on 204/error).
-    using CustomVisualsFetchFn = std::function<std::string(std::string_view seasonCode, std::string_view ifNoneMatchEtag)>;
+    struct CustomVisualsFetchResponse
+    {
+        int httpStatus = 0; // 200 OK, 304 Not Modified, 204 No Content, 0 transport error
+        std::string body;
+        std::string etag;
+    };
+
+    /// Injectable HTTP fetcher returning status, body, and ETag for GET /portal/custom-visuals.
+    using CustomVisualsFetchFn = std::function<CustomVisualsFetchResponse(std::string_view seasonCode, std::string_view ifNoneMatchEtag)>;
     void SetSliceFetcher(CustomVisualsFetchFn fetcher) { m_fetcher = std::move(fetcher); }
+
+    [[nodiscard]] const std::string& LastEtag() const noexcept { return m_lastEtag; }
 
     /// Fetches once per season/server/map-change with 2-minute failure backoff and clean realm resets.
     CustomSliceLoadResult FetchAndApplyForSeason(
@@ -261,6 +270,7 @@ private:
     CustomVisualsFetchFn m_fetcher;
     std::string m_activeSeasonKey;
     std::string m_activeServerKey;
+    std::string m_lastEtag;
     std::int64_t m_backoffUntilMs = 0;
 
     struct PendingFetchSlot;

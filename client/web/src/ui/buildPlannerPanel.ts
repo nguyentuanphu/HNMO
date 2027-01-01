@@ -64,12 +64,15 @@ function saveCachedRealmConfig(storage: Storage | null, realmKey: PlannerRealmKe
 export interface BuildPlannerMountOptions {
   initialLocale?: PlannerLocale;
   initialRealm?: PlannerRealmKey;
+  availableRealms?: readonly PlannerRealmKey[];
+  deferInitialSync?: boolean;
   initialCode?: string;
   onLocaleChange?: (locale: PlannerLocale) => void;
 }
 
 export interface BuildPlannerHandle {
   setLocale(locale: PlannerLocale): void;
+  setAvailableRealms(realms: readonly PlannerRealmKey[]): void;
   applyShareCode(code: string): boolean;
 }
 
@@ -98,10 +101,14 @@ export function mountBuildPlanner(
   container: HTMLElement,
   options: BuildPlannerMountOptions = {},
 ): BuildPlannerHandle {
+  let allowedRealms: PlannerRealmKey[] = options.availableRealms?.length
+    ? REALMS.map((r) => r.key).filter((k) => options.availableRealms!.includes(k))
+    : REALMS.map((r) => r.key);
+  if (allowedRealms.length === 0) allowedRealms = REALMS.map((r) => r.key);
   let locale: PlannerLocale = options.initialLocale === 'vi' ? 'vi' : 'en';
-  let realmKey: PlannerRealmKey = REALMS.some((r) => r.key === options.initialRealm)
-    ? options.initialRealm!
-    : 's6';
+  let realmKey: PlannerRealmKey = options.initialRealm && allowedRealms.includes(options.initialRealm)
+    ? options.initialRealm
+    : (allowedRealms.includes('s6') ? 's6' : allowedRealms[0]);
   let classCode: CharacterClassCode = isClassAllowedOnRealm('DK', realmKey) ? 'DK' : 'DW';
   let level = Math.min(400, getMaxLevelForRealm(realmKey));
   let resets = 0;
@@ -283,6 +290,7 @@ export function mountBuildPlanner(
   function renderRealms(): void {
     realmsWrap.innerHTML = '';
     for (const realm of REALMS) {
+      if (!allowedRealms.includes(realm.key)) continue;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'bp-realm-btn';
@@ -605,12 +613,32 @@ export function mountBuildPlanner(
   } else {
     renderAll();
   }
-  void syncHostConfigForRealm(realmKey);
+  if (!options.deferInitialSync) {
+    void syncHostConfigForRealm(realmKey);
+  }
 
   return {
     setLocale(next: PlannerLocale) {
       locale = next === 'vi' ? 'vi' : 'en';
       renderAll();
+    },
+    setAvailableRealms(realms: readonly PlannerRealmKey[]) {
+      const filtered = REALMS.map((r) => r.key).filter((k) => realms.includes(k));
+      if (filtered.length > 0) {
+        allowedRealms = filtered;
+        if (!allowedRealms.includes(realmKey)) {
+          realmKey = allowedRealms[0];
+          hostConfig = loadCachedRealmConfig(safeStorage(), realmKey);
+          if (!isClassAllowedOnRealm(classCode, realmKey)) {
+            classCode = getAllowedClassesForRealm(realmKey)[0] ?? 'DK';
+            stats = resetBuildToBase(classCode);
+          }
+          const maxLv = effectiveMaxLevel();
+          if (level > maxLv) level = maxLv;
+        }
+      }
+      renderAll();
+      void syncHostConfigForRealm(realmKey);
     },
     applyShareCode,
   };

@@ -43,7 +43,7 @@ function ensureStyles(): void {
       display: flex;
       flex-direction: column;
       gap: 8px;
-      padding: 12px;
+      padding: 14px 20px 18px 20px;
       z-index: 420;
       overflow-y: auto;
       background-size: 100% 100%;

@@ -646,32 +646,72 @@ export class InventoryWindow extends ItemWindow<InventoryModel> {
   override close(): void {
     this.stopRealmFeatures?.();
     this.stopRealmFeatures = null;
+    this.eventInvBtn?.remove();
     this.eventInvBtn = null;
     super.close();
   }
 
   refreshEventInventoryButton(): void {
-    if (!this.eventInvBtn) return;
+    const available = this.isEventInventoryAvailable?.() ?? false;
+    const panel = this.doc?.$('#panel');
+    if (!available) {
+      if (this.eventInvBtn) {
+        this.eventInvBtn.remove();
+        this.eventInvBtn = null;
+        if (panel) panel.style.removeProperty('height');
+      }
+      return;
+    }
+    if (!this.eventInvBtn) {
+      this.mountEventInventoryButton();
+      return;
+    }
     const vi = currentLanguage() === 'vi';
     this.eventInvBtn.textContent = vi ? 'Túi sự kiện' : 'Event Bag';
-    this.eventInvBtn.hidden = !(this.isEventInventoryAvailable?.() ?? false);
   }
 
   private mountEventInventoryButton(): void {
+    if (!(this.isEventInventoryAvailable?.() ?? false)) return;
     const panel = this.doc?.$('#panel');
     if (!panel || this.eventInvBtn) return;
+    const isS9 = Boolean(this.doc?.seasonNine || panel.classList.contains('s9-frame'));
+    panel.style.height = isS9 ? '665px' : '455px';
+    for (const sel of ['.bg-fill', '.s6-frame-overlay', '.classic-frame-overlay', '.s9-panel-scrim', '.s9-frame-overlay']) {
+      const layer = panel.querySelector<HTMLElement>(sel);
+      if (layer) layer.style.height = '100%';
+    }
+    const season = currentSeason();
+    const palette = season === 'classic'
+      ? { border: '#a48b5c', bg: 'linear-gradient(180deg, #5b2320, #35110f 48%, #1d0807 52%, #35110f)' }
+      : isS9 || season === 's9'
+        ? { border: '#a47747', bg: 'linear-gradient(180deg, #7a2013, #430f08 48%, #220604 52%, #430f08)' }
+        : { border: '#8f9ba4', bg: 'linear-gradient(180deg, #33475a, #1b2835 48%, #0d141b 52%, #1b2835)' };
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.id = 'btn_event_inventory';
-    btn.className = 'inv-btn hnmo-btn';
+    btn.className = 'hnmo-event-bag-btn';
+    const vi = currentLanguage() === 'vi';
+    btn.textContent = vi ? 'Túi sự kiện' : 'Event Bag';
     Object.assign(btn.style, {
       position: 'absolute',
-      left: '14px',
-      bottom: '12px',
+      left: isS9 ? '22px' : '16px',
+      right: isS9 ? '22px' : '16px',
+      width: 'auto',
+      top: 'auto',
+      bottom: isS9 ? '18px' : '10px',
       zIndex: '4',
-      padding: '2px 8px',
-      fontSize: '11px',
-      minHeight: '24px',
+      padding: isS9 ? '3px 10px' : '2px 8px',
+      fontSize: isS9 ? '12px' : '10px',
+      fontWeight: '700',
+      height: isS9 ? '26px' : '22px',
+      lineHeight: isS9 ? '20px' : '16px',
+      textAlign: 'center',
+      color: '#ffffff',
+      textShadow: '0 1px 2px #000',
+      border: `1px solid ${palette.border}`,
+      background: palette.bg,
+      boxShadow: '0 0 0 1px #000, inset 0 1px 0 rgba(255,255,255,0.22)',
+      cursor: 'pointer',
     });
     btn.addEventListener('pointerdown', (e) => e.stopPropagation());
     btn.addEventListener('click', (e) => {
@@ -680,7 +720,6 @@ export class InventoryWindow extends ItemWindow<InventoryModel> {
     });
     panel.appendChild(btn);
     this.eventInvBtn = btn;
-    this.refreshEventInventoryButton();
   }
 
   private syncSocketLabel(): void {
@@ -1189,6 +1228,8 @@ export class ItemWindows {
   refreshEventInventoryButton(): void {
     this.bag.refreshEventInventoryButton();
   }
+  /** Returns true when a bag right-click must be ignored (e.g. own personal shop open). */
+  shouldBlockBagRightClick: (() => boolean) | null = null;
   /** The vault window was shown or hidden (HNMO's vault pages follow it). */
   onVaultShown: (shown: boolean) => void = () => undefined;
   /** The bag opened or closed. */
@@ -1240,9 +1281,11 @@ export class ItemWindows {
     for (const bagWindow of [this.bag, this.extension]) {
       // While trading, a right click on a bag item puts it into the trade (CTrade::ProcessMyInvenItemAutoMove).
       bagWindow.interceptRightClick = (slot, item) => {
-        if (!this.trade.isOpen) return false;
-        this.tradeHandlers.bagRightClick(slot, item);
-        return true;
+        if (this.trade.isOpen) {
+          this.tradeHandlers.bagRightClick(slot, item);
+          return true;
+        }
+        return this.shouldBlockBagRightClick?.() ?? false;
       };
       // In repair mode (shop or bag self-repair), a click on an item repairs it.
       bagWindow.onItemClick = (slot) => {
