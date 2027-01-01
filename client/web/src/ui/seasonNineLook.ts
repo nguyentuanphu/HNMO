@@ -197,25 +197,30 @@ const S9_ART_BASE = '/data/Interface/RmlUi/themes/s9/art';
 /** Shadow-root bronze/crimson Season 9 frame overrides for RML windows lacking a dedicated themes/s9/ file. */
 export const S9_FALLBACK_WINDOW_CSS = `
 #panel, .hnmo-s9-shadow-panel {
-  border-color: #6b5333 !important;
+  box-sizing: border-box !important;
+  border: 12px solid transparent !important;
+  border-image: url("__S9_ART__/box.png") 12 fill / 12px stretch !important;
   color: #e6dcc8 !important;
-  background: url("__S9_ART__/popup_01_1.png") center top / 100% min(73px, 50%) no-repeat,
-    url("__S9_ART__/popup_bg01.png") center 73px / 100% max(0px, calc(100% - 140px)) repeat-y,
-    url("__S9_ART__/popup_bg03.png") center bottom / 100% min(73px, 50%) no-repeat !important;
+  background: none !important;
 }
 #panel :is(.title, .panel-title, .dialog-title, #title) {
   color: #ffe0a0 !important;
 }
 #panel :is(button, .btn, .dialog-btn, .box-btn, .entry-btn, .menu-btn):not(.close-btn):not(#btn_close):not(#btn_exit):not(.tab-btn):not(.page-btn):not(.arrow-btn):not(.icon-btn):not(.nq-more-up):not(.nq-more-down) {
+  box-sizing: border-box !important;
   color: #f0e2c0 !important;
-  border-image: url("__S9_ART__/btn_s01.png") 0 23% fill / 0 12px stretch !important;
+  border: 0 solid transparent !important;
+  border-width: 0 8px !important;
+  padding: 0 4px !important;
+  background: none !important;
+  border-image: url("__S9_ART__/btn_s01.png") 0 23% fill / 0 8px stretch !important;
 }
 #panel :is(button, .btn, .dialog-btn, .box-btn, .entry-btn, .menu-btn):not(.close-btn):not(#btn_close):not(#btn_exit):not(.tab-btn):not(.page-btn):not(.arrow-btn):not(.icon-btn):not(.nq-more-up):not(.nq-more-down):hover:not(:disabled) {
   color: #ffffff !important;
-  border-image: url("__S9_ART__/btn_s02.png") 0 23% fill / 0 12px stretch !important;
+  border-image: url("__S9_ART__/btn_s02.png") 0 23% fill / 0 8px stretch !important;
 }
 #panel :is(button, .btn, .dialog-btn, .box-btn, .entry-btn, .menu-btn):not(.close-btn):not(#btn_close):not(#btn_exit):not(.tab-btn):not(.page-btn):not(.arrow-btn):not(.icon-btn):not(.nq-more-up):not(.nq-more-down):active:not(:disabled) {
-  border-image: url("__S9_ART__/btn_s03.png") 0 23% fill / 0 12px stretch !important;
+  border-image: url("__S9_ART__/btn_s03.png") 0 23% fill / 0 8px stretch !important;
 }
 #panel :is(.close-btn, #btn_close, #btn_exit) {
   border-image: none !important;

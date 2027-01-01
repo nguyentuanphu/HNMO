@@ -82,7 +82,7 @@ test('openDocument injects S9 art style directly into shadow root (not document.
     setSeason('s9');
     applySeasonNineArtStyle(fakeShadow, S9_FALLBACK_WINDOW_CSS);
     assert.equal(appended.length, 1);
-    assert.match(appended[0].textContent, /\/data\/Interface\/RmlUi\/themes\/s9\/art\/popup_01_1\.png/);
+    assert.match(appended[0].textContent, /\/data\/Interface\/RmlUi\/themes\/s9\/art\/box\.png/);
     assert.match(appended[0].textContent, /\/data\/Interface\/RmlUi\/themes\/s9\/art\/btn_s01\.png/);
     assert.doesNotMatch(appended[0].textContent, /__S9_ART__/);
   } finally {
