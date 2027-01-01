@@ -491,6 +491,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         }
 
         RavenCommandManager.Update(this);
+        await CastleSiege.CastleSiegeSkillSwitch.NotifyPlayerAsync(this).ConfigureAwait(false);
 
         // The client is told only one map, so it's decided before the first view.
         await this.RunLoggedAsync(async () => await this.GameContext.MiniGames.TryRejoinAsync(this).ConfigureAwait(false)).ConfigureAwait(false);
