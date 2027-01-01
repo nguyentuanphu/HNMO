@@ -109,6 +109,44 @@ public sealed class MapStudioTileSyncPlugIn : IPeriodicTaskPlugIn
         await SyncStateAsync(gameContext, state).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Applies any verified signed map pack overrides immediately when <paramref name="gameContext"/> opens <paramref name="map"/>.
+    /// </summary>
+    /// <param name="gameContext">The target game context.</param>
+    /// <param name="map">The newly created and initialized map.</param>
+    /// <returns>A <see cref="ValueTask"/> representing the asynchronous operation.</returns>
+    internal static ValueTask ApplyToMapOnOpenAsync(IGameContext gameContext, GameMap map)
+    {
+        ArgumentNullException.ThrowIfNull(gameContext);
+        ArgumentNullException.ThrowIfNull(map);
+
+        if (!ServerStates.TryGetValue(gameContext, out var state))
+        {
+            var hasPlugIn = gameContext.PlugInManager
+                .GetActivePlugInsOf<IPeriodicTaskPlugIn>()
+                .OfType<MapStudioTileSyncPlugIn>()
+                .Any();
+            if (!hasPlugIn)
+            {
+                return ValueTask.CompletedTask;
+            }
+
+            ConfigureDefaultServer(gameContext);
+            if (!ServerStates.TryGetValue(gameContext, out state))
+            {
+                return ValueTask.CompletedTask;
+            }
+        }
+
+        if (state.Store is null || state.ContextFactory is null)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        var (context, isEnabled, isClassic) = ResolveContext(state);
+        return new ValueTask(ApplySingleMapAsync(gameContext, map, state.Store, context, isEnabled, isClassic));
+    }
+
     /// <inheritdoc />
     public void ForceStart()
     {
@@ -145,9 +183,8 @@ public sealed class MapStudioTileSyncPlugIn : IPeriodicTaskPlugIn
         return new ValueTask(SyncStateAsync(gameContext, state));
     }
 
-    private static async Task SyncStateAsync(IGameContext gameContext, PerServerState state)
+    private static (SignedPackVerificationContext? Context, bool IsEnabled, bool IsClassic) ResolveContext(PerServerState state)
     {
-        var store = state.Store;
         var context = state.ContextFactory?.Invoke();
         var isEnabled = context is not null
             && context.VerifiedPolicySwitches.TryGetValue("map-studio:enabled", out var on)
@@ -155,22 +192,38 @@ public sealed class MapStudioTileSyncPlugIn : IPeriodicTaskPlugIn
         var isClassic = context is not null
             && (string.Equals(context.SeasonCode?.Trim(), "classic", StringComparison.OrdinalIgnoreCase)
                 || LiveReload.LiveConfigReloadService.IsClassicTarget(context.RealmKey));
+        return (context, isEnabled, isClassic);
+    }
 
+    private static async Task SyncStateAsync(IGameContext gameContext, PerServerState state)
+    {
+        var (context, isEnabled, isClassic) = ResolveContext(state);
         var maps = await gameContext.GetMapsAsync().ConfigureAwait(false);
         foreach (var map in maps)
         {
-            var isEventMap = map is SoccerGameMap
-                || (gameContext.Configuration.MiniGameDefinitions?.Any(m => Equals(m.Entrance?.Map, map.Definition)) ?? false);
-
-            if (!isEnabled || isEventMap || (isClassic && (map.MapId > SignedMapPackVerifier.MaxClassicMapId || !ClassicRules.IsMapAllowed(map.Definition.Number, map.Definition.Discriminator))))
-            {
-                await MapStudioTileApplier.ApplyToMapAsync(map, null, isEventMap).ConfigureAwait(false);
-                continue;
-            }
-
-            var snapshot = store!.GetOrLoadFromDisk(map.MapId, context!);
-            await MapStudioTileApplier.ApplyToMapAsync(map, snapshot, isEventMap: false).ConfigureAwait(false);
+            await ApplySingleMapAsync(gameContext, map, state.Store!, context, isEnabled, isClassic).ConfigureAwait(false);
         }
+    }
+
+    private static async Task ApplySingleMapAsync(
+        IGameContext gameContext,
+        GameMap map,
+        MapOverridePackStore store,
+        SignedPackVerificationContext? context,
+        bool isEnabled,
+        bool isClassic)
+    {
+        var isEventMap = map is SoccerGameMap
+            || (gameContext.Configuration.MiniGameDefinitions?.Any(m => Equals(m.Entrance?.Map, map.Definition)) ?? false);
+
+        if (!isEnabled || isEventMap || (isClassic && (map.MapId > SignedMapPackVerifier.MaxClassicMapId || !ClassicRules.IsMapAllowed(map.Definition.Number, map.Definition.Discriminator))))
+        {
+            await MapStudioTileApplier.ApplyToMapAsync(map, null, isEventMap).ConfigureAwait(false);
+            return;
+        }
+
+        var snapshot = store.GetOrLoadFromDisk(map.MapId, context!);
+        await MapStudioTileApplier.ApplyToMapAsync(map, snapshot, isEventMap: false).ConfigureAwait(false);
     }
 
     private sealed class PerServerState
