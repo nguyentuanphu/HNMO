@@ -47,6 +47,8 @@ public static class HostSettingsEndpoints
         endpoints.MapPut(HnmoWebRoutes.HostSetupWizard, HandlePutSetupWizard).RequireAuthorization(AdminPolicies.Administrator);
         endpoints.MapPost(HnmoWebRoutes.HostSetupWizardValidate, HandleValidateSetupField).RequireAuthorization(AdminPolicies.Administrator);
         endpoints.MapGet(HnmoWebRoutes.HostCharacterSlots, HandleGetCharacterSlotsAsync).RequireAuthorization(AdminPolicies.Administrator);
+        endpoints.MapPost(HnmoWebRoutes.HostApplyLive, HandleApplyLive).RequireAuthorization(AdminPolicies.Administrator);
+        endpoints.MapPost(HnmoWebRoutes.HostPlannedRestart, HandlePlannedRestartAsync).RequireAuthorization(AdminPolicies.Administrator);
         return endpoints;
     }
 
@@ -157,6 +159,8 @@ public static class HostSettingsEndpoints
         {
             cfg.TimeZoneId = request.TimeZoneId.Trim();
         }
+
+        service.SaveConfiguration();
 
         return Results.Ok(new
         {
@@ -389,10 +393,36 @@ public static class HostSettingsEndpoints
         });
     }
 
+    private static IResult HandleApplyLive(HttpContext httpContext, ApplyLiveRequest request)
+    {
+        var hook = httpContext.RequestServices.GetService<Func<string, string?, bool>>();
+        var result = HostRestartTracker.TryApplyLive(
+            request.SettingKey,
+            request.Value,
+            hook is null ? null : value => hook(request.SettingKey, value));
+        return Results.Ok(result);
+    }
+
+    private static async Task<IResult> HandlePlannedRestartAsync(HttpContext httpContext, PlannedRestartRequest request)
+    {
+        var activityLog = httpContext.RequestServices.GetService<HNMO.GameLogic.ActivityLog.ActivityLogService>();
+        var operatorName = httpContext.User.Identity?.Name ?? "admin";
+        var result = await HostRestartTracker.ExecutePlannedRestartAsync(
+            request,
+            operatorName,
+            static () => default,
+            static (_, _) => default,
+            static () => default,
+            activityLog).ConfigureAwait(false);
+        return Results.Ok(result);
+    }
+
     private static IResult Unavailable(string errorEn, string errorVi)
         => Results.Json(new { ok = false, errorEn, errorVi }, statusCode: StatusCodes.Status503ServiceUnavailable);
 
     private sealed record SiegeSkillUpdateRequest(bool Allow);
+
+    private sealed record ApplyLiveRequest(string SettingKey, string? Value);
 
     private sealed record PartyVoiceUpdateRequest(bool Enabled, List<string>? StunUrls);
 

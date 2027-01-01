@@ -12,10 +12,13 @@ using HNMO.GameLogic.AccountWatch;
 using HNMO.GameLogic.ActivityLog;
 using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.Bots;
+using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.CustomModules;
 using HNMO.GameLogic.Dismantle;
+using HNMO.GameLogic.EventBag;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.Parties;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Engagement;
 using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.ItemAuction;
@@ -149,12 +152,31 @@ public class AdminPanelHostExtensions : HostExtensions
         services.TryAddSingleton<BotStoreService>();
         services.TryAddSingleton<DismantleService>(sp => new DismantleService(botStoreService: sp.GetService<BotStoreService>()));
         services.TryAddSingleton<AccountWatchService>();
+        services.TryAddSingleton<EventBagService>();
         services.TryAddSingleton(sp =>
         {
             var voice = new PartyVoiceRelayService();
-            if (FindFirstGameContext(sp) is { } ctx && PartyVoiceRelayService.ForContext(ctx) is null)
+            var eventBag = sp.GetRequiredService<EventBagService>();
+            var servers = sp.GetService<ConcurrentDictionary<int, IGameServer>>();
+            if (servers is not null)
             {
-                PartyVoiceRelayService.ConfigureForContext(ctx, voice);
+                foreach (var entry in servers.OrderBy(x => x.Key))
+                {
+                    if ((entry.Value as HNMO.GameServer.GameServer)?.Context is GameContext ctx)
+                    {
+                        if (PartyVoiceRelayService.ForContext(ctx) is null)
+                        {
+                            PartyVoiceRelayService.ConfigureForContext(ctx, voice);
+                        }
+
+                        if (EventBagService.ForContext(ctx) is null)
+                        {
+                            EventBagService.ConfigureForContext(ctx, eventBag);
+                        }
+
+                        CastleSiegeSkillSwitch.ConfigurePersistence(ctx, FileHnmoStateStore.Instance);
+                    }
+                }
             }
 
             return voice;

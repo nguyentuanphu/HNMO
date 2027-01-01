@@ -22,6 +22,9 @@ public sealed class BotStoreService
     /// <summary>State store section key for durable bot-sold item serial marks.</summary>
     public const string SoldMarksSectionKey = "botSoldMarks";
 
+    /// <summary>State store section key for persisted bot-store host settings.</summary>
+    public const string SettingsSectionKey = "botStoreSettings";
+
     private readonly IHnmoStateStore _stateStore;
     private readonly Lock _cleanupLock = new();
     private DateTime _lastCleanupUtc = DateTime.MinValue;
@@ -33,10 +36,49 @@ public sealed class BotStoreService
     {
         this._stateStore = stateStore ?? FileHnmoStateStore.Instance;
         this.Configuration = configuration ?? new BotStoreConfiguration();
+        this.LoadPersistedSettings();
     }
 
     /// <summary>Gets or sets the bot-store configuration.</summary>
     public BotStoreConfiguration Configuration { get; set; }
+
+    /// <summary>Persists current host settings (<see cref="BotStoreConfiguration.Enabled"/>, daily cap, time zone) so they survive restarts.</summary>
+    public void SaveConfiguration()
+    {
+        var snapshot = new BotStoreConfiguration
+        {
+            Enabled = this.Configuration.Enabled,
+            NormalDailyAccountCap = Math.Max(0, this.Configuration.NormalDailyAccountCap),
+            TimeZoneId = this.Configuration.TimeZoneId,
+            FileName = this.Configuration.FileName,
+        };
+        this._stateStore.Update<BotStoreConfiguration>(this.Configuration.FileName, SettingsSectionKey, _ => snapshot);
+    }
+
+    /// <summary>Reloads persisted host settings from the state store when present (leaves safe defaults if unreadable).</summary>
+    public void LoadPersistedSettings()
+    {
+        BotStoreConfiguration? saved;
+        try
+        {
+            saved = this._stateStore.Read<BotStoreConfiguration>(this.Configuration.FileName, SettingsSectionKey);
+        }
+#pragma warning disable CA1031 // Fail closed with default disabled settings if storage is temporarily unreadable on startup.
+        catch
+#pragma warning restore CA1031
+        {
+            return;
+        }
+
+        if (saved is null)
+        {
+            return;
+        }
+
+        this.Configuration.Enabled = saved.Enabled;
+        this.Configuration.NormalDailyAccountCap = Math.Max(0, saved.NormalDailyAccountCap);
+        this.Configuration.TimeZoneId = saved.TimeZoneId ?? string.Empty;
+    }
 
     /// <summary>Reserves one daily purchase quota slot (fails closed on storage error).</summary>
     /// <param name="accountKey">The buyer account key.</param>

@@ -78,4 +78,10 @@ public static class HnmoWebRoutes
 
     /// <summary>Provisional admin-only route inspecting character slot repair plans and uniqueness readiness.</summary>
     public const string HostCharacterSlots = "/api/admin/host/character-slots";
+
+    /// <summary>Provisional admin-only route applying a live-reloadable setting fail-closed.</summary>
+    public const string HostApplyLive = "/api/admin/host/apply-live";
+
+    /// <summary>Provisional admin-only route triggering a planned restart countdown notice, save, log, and disconnect.</summary>
+    public const string HostPlannedRestart = "/api/admin/host/planned-restart";
 }
