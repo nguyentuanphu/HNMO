@@ -1,38 +1,84 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 import { classDisplayName } from '../public/js/net/session.js';
 import { setSeason } from '../public/js/dataRoot.js';
+import { setLanguage } from '../public/js/i18n.js';
 import { loadSkillData } from '../public/js/game/skills.js';
 
-test('classDisplayName returns exact EN and VI names for all 1st, 2nd, and 3rd classes', () => {
-  // Muse Elf (class byte 10 = (2 << 2) | 2)
-  assert.equal(classDisplayName(10, 2, 'en'), 'Muse Elf');
-  assert.equal(classDisplayName(10, 2, 'vi'), 'Thánh Nữ');
-  assert.equal(classDisplayName(8, 2, 'en'), 'Fairy Elf');
-  assert.equal(classDisplayName(11, 2, 'en'), 'High Elf');
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const viJson = readFileSync(path.join(__dirname, '../public/data/lang/vi.json'), 'utf8');
+const viTexts = JSON.parse(viJson).texts;
 
-  // DW / DK / MG / DL / SUM / RF
-  assert.equal(classDisplayName(0, 0, 'en'), 'Dark Wizard');
-  assert.equal(classDisplayName(2, 0, 'en'), 'Soul Master');
-  assert.equal(classDisplayName(3, 0, 'en'), 'Grand Master');
-  assert.equal(classDisplayName(4, 1, 'en'), 'Dark Knight');
-  assert.equal(classDisplayName(6, 1, 'en'), 'Blade Knight');
-  assert.equal(classDisplayName(7, 1, 'en'), 'Blade Master');
-  assert.equal(classDisplayName(12, 3, 'en'), 'Magic Gladiator');
-  assert.equal(classDisplayName(13, 3, 'en'), 'Duel Master');
-  assert.equal(classDisplayName(16, 4, 'en'), 'Dark Lord');
-  assert.equal(classDisplayName(17, 4, 'en'), 'Lord Emperor');
-  assert.equal(classDisplayName(20, 5, 'en'), 'Summoner');
-  assert.equal(classDisplayName(22, 5, 'en'), 'Bloody Summoner');
-  assert.equal(classDisplayName(23, 5, 'en'), 'Dimension Master');
-  assert.equal(classDisplayName(24, 6, 'en'), 'Rage Fighter');
-  assert.equal(classDisplayName(25, 6, 'en'), 'Fist Master');
+const ALL_18_CLASSES = [
+  [0, 0, 'Dark Wizard'],
+  [2, 0, 'Soul Master'],
+  [3, 0, 'Grand Master'],
+  [4, 1, 'Dark Knight'],
+  [6, 1, 'Blade Knight'],
+  [7, 1, 'Blade Master'],
+  [8, 2, 'Fairy Elf'],
+  [10, 2, 'Muse Elf'],
+  [11, 2, 'High Elf'],
+  [12, 3, 'Magic Gladiator'],
+  [13, 3, 'Duel Master'],
+  [16, 4, 'Dark Lord'],
+  [17, 4, 'Lord Emperor'],
+  [20, 5, 'Summoner'],
+  [22, 5, 'Bloody Summoner'],
+  [23, 5, 'Dimension Master'],
+  [24, 6, 'Rage Fighter'],
+  [25, 6, 'Fist Master'],
+];
 
-  // VI spot checks
-  assert.equal(classDisplayName(2, 0, 'vi'), 'Đại Pháp Sư');
-  assert.equal(classDisplayName(6, 1, 'vi'), 'Kỵ Sĩ');
-  assert.equal(classDisplayName(22, 5, 'vi'), 'Huyết Thuật Sĩ');
-  assert.equal(classDisplayName(25, 6, 'vi'), 'Quyền Vương');
+test('classDisplayName matches EN and public/data/lang/vi.json for all 18 classes', async () => {
+  const prevFetch = globalThis.fetch;
+  const prevDoc = globalThis.document;
+  const prevText = globalThis.Text;
+  const prevElement = globalThis.Element;
+  const prevDocument = globalThis.Document;
+  const prevDocumentFragment = globalThis.DocumentFragment;
+  const prevShadowRoot = globalThis.ShadowRoot;
+  const prevMO = globalThis.MutationObserver;
+  globalThis.Text = class Text {};
+  globalThis.Element = class Element {};
+  globalThis.Document = class Document {};
+  globalThis.DocumentFragment = class DocumentFragment {};
+  globalThis.ShadowRoot = class ShadowRoot {};
+  globalThis.MutationObserver = class MutationObserver { observe() {} disconnect() {} };
+  globalThis.document = {
+    documentElement: { lang: 'en', setAttribute() {}, dataset: {} },
+    body: { childNodes: [] },
+    querySelectorAll: () => [],
+  };
+  globalThis.fetch = async (url) => {
+    const p = String(url);
+    if (p.includes('vi.json')) return new Response(viJson, { status: 200 });
+    return new Response('{}', { status: 404 });
+  };
+  try {
+    await setLanguage('en');
+    for (const [raw, base, expectedEn] of ALL_18_CLASSES) {
+      assert.equal(classDisplayName(raw, base, 'en'), expectedEn, `EN mismatch for class ${raw}`);
+    }
+
+    await setLanguage('vi');
+    for (const [raw, base, expectedEn] of ALL_18_CLASSES) {
+      assert.equal(classDisplayName(raw, base, 'vi'), viTexts[expectedEn], `VI mismatch vs vi.json for class ${raw} (${expectedEn})`);
+    }
+  } finally {
+    await setLanguage('en');
+    globalThis.fetch = prevFetch;
+    globalThis.document = prevDoc;
+    globalThis.Text = prevText;
+    globalThis.Element = prevElement;
+    globalThis.Document = prevDocument;
+    globalThis.DocumentFragment = prevDocumentFragment;
+    globalThis.ShadowRoot = prevShadowRoot;
+    globalThis.MutationObserver = prevMO;
+  }
 });
 
 test('loadSkillData uses shared /data/Local/Eng/skill_eng.bmd on classic and arena (no season 404)', async () => {

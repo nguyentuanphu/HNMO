@@ -2,7 +2,7 @@
 // the connect server, then login and character list on the chosen game server.
 
 import { deviceId } from '../deviceId.js';
-import { currentLanguage, localText } from '../i18n.js';
+import { currentLanguage, localText, translate } from '../i18n.js';
 import { Connection, ConnectionError } from './connection.js';
 import type { ServerAddress } from './connection.js';
 import { read } from './packets.js';
@@ -292,25 +292,15 @@ const CLASS_TIER_NAMES_EN: readonly (readonly [string, string, string])[] = [
   ['Rage Fighter', 'Rage Fighter', 'Fist Master'],
 ];
 
-const CLASS_TIER_NAMES_VI: readonly (readonly [string, string, string])[] = [
-  ['Phù Thủy', 'Đại Pháp Sư', 'Đại Ma Sư'],
-  ['Chiến Binh', 'Kỵ Sĩ', 'Thần Kiếm'],
-  ['Tiên Nữ', 'Thánh Nữ', 'Thiên Sứ'],
-  ['Đấu Sĩ', 'Đấu Sĩ', 'Song Đấu Sư'],
-  ['Chúa Tể', 'Chúa Tể', 'Đế Vương'],
-  ['Thuật Sĩ', 'Huyết Thuật Sĩ', 'Không Gian Sư'],
-  ['Thiết Binh', 'Thiết Binh', 'Quyền Vương'],
-];
-
-/** Real class name (1st, 2nd, or 3rd class) in EN/VI from the server's raw class byte (e.g. 10 -> Muse Elf). */
+/** Real class name (1st, 2nd, or 3rd class) in EN/VI via i18n/vi.json from the server's raw class byte (e.g. 10 -> Muse Elf). */
 export function classDisplayName(classNumber: number | undefined, fallbackBaseClass = 0, lang: string = currentLanguage()): string {
   const raw = typeof classNumber === 'number' && Number.isFinite(classNumber) && classNumber >= 0
     ? classNumber
     : fallbackBaseClass << 2;
   const base = Math.min(Math.max(raw >> 2, 0), CLASS_TIER_NAMES_EN.length - 1);
   const tier = (raw & 1) !== 0 ? 2 : (raw & 2) !== 0 ? 1 : 0;
-  const table = lang === 'vi' ? CLASS_TIER_NAMES_VI : CLASS_TIER_NAMES_EN;
-  return table[base]![tier]!;
+  const english = CLASS_TIER_NAMES_EN[base]![tier]!;
+  return lang === 'vi' ? (translate(english) ?? english) : english;
 }
 
 export function classOfAppearance(appearance: ArrayLike<number> | undefined): number {
