@@ -237,9 +237,16 @@ public static class PostgresBootstrap
         }
         finally
         {
-            await using var unlockCmd = new NpgsqlCommand("SELECT pg_advisory_unlock(@key)", conn);
-            unlockCmd.Parameters.AddWithValue("key", repairLockKey);
-            await unlockCmd.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+            try
+            {
+                await using var unlockCmd = new NpgsqlCommand("SELECT pg_advisory_unlock(@key)", conn);
+                unlockCmd.Parameters.AddWithValue("key", repairLockKey);
+                await unlockCmd.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                logger?.LogDebug(ex, "Could not release N90 character-slot advisory lock on connection close.");
+            }
         }
     }
 

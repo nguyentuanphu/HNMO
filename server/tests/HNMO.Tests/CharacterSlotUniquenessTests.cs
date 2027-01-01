@@ -87,7 +87,8 @@ public class CharacterSlotUniquenessTests
     [Test]
     public async Task PostgresRepair_MovesDuplicateSlotAndCreatesUniqueIndexAsync()
     {
-        var connString = Environment.GetEnvironmentVariable("HNMO_TEST_PG")
+        var connString = Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES")
+            ?? Environment.GetEnvironmentVariable("HNMO_TEST_PG")
             ?? Environment.GetEnvironmentVariable("HNMO_PG_CONNECTION");
         if (string.IsNullOrWhiteSpace(connString))
         {
@@ -117,7 +118,8 @@ public class CharacterSlotUniquenessTests
     [Test]
     public async Task PostgresRepair_DropsInvalidIndexAndRecreatesAsync()
     {
-        var connString = Environment.GetEnvironmentVariable("HNMO_TEST_PG")
+        var connString = Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES")
+            ?? Environment.GetEnvironmentVariable("HNMO_TEST_PG")
             ?? Environment.GetEnvironmentVariable("HNMO_PG_CONNECTION");
         if (string.IsNullOrWhiteSpace(connString))
         {
