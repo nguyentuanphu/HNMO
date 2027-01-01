@@ -23,6 +23,11 @@
 #include "Engine/Pathing/ZzzPath.h"
 #include "Render/Textures/ZzzTexture.h"
 #include "Engine/Object/ZzzInfomation.h"
+#include "Data/GameConfig/GameConfig.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "Render/Look/CustomVisualsClient.h"
+#include "Render/Look/CustomVisualsPortalFetcher.h"
 #include "World/MapInfra/MapOverrideClient.h"
 #include "Engine/Object/ZzzObject.h"
 #include "Engine/Object/ZzzCharacter.h"
@@ -279,6 +284,25 @@ int OpenTerrainAttribute(wchar_t* FileName)
         ExitProgram();
         return (-1);
     }
+
+    Render::Look::InstallCustomVisualsPortalFetcher();
+    const auto& s9State = GameLogic::SeasonNine::SeasonNineClientState::Instance();
+    std::string_view visualSeason = "s6";
+    switch (GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm())
+    {
+    case GameLogic::SeasonNine::RealmKey::Classic: visualSeason = "classic"; break;
+    case GameLogic::SeasonNine::RealmKey::SeasonNine: visualSeason = "s9"; break;
+    case GameLogic::SeasonNine::RealmKey::Arena: visualSeason = "arena"; break;
+    case GameLogic::SeasonNine::RealmKey::SeasonSix:
+    default:
+        visualSeason = s9State.IsClassicRealm()
+            ? "classic"
+            : (s9State.IsSeasonNineRealm() ? "s9" : "s6");
+        break;
+    }
+    const std::string serverKey = GameConfig::GetInstance().GetEffectiveWebHostUtf8() + ":" +
+                                  std::to_string(GameConfig::GetInstance().GetEffectiveWebPort());
+    Render::Look::GlobalCustomVisualsClient().FetchAndApplyForSeason(visualSeason, serverKey);
 
     World::MapInfra::GlobalMapOverrideClient().SnapshotVanillaAndApplyTerrain(
         iMap, std::span<std::uint16_t>(TerrainWall, TERRAIN_SIZE * TERRAIN_SIZE));

@@ -339,3 +339,85 @@ TEST_CASE("CustomVisualsClient sanitizes overhead titles and strips PvM bonuses 
     CHECK(pvpZone.hitboxUnchanged);
     CHECK(pvpZone.zeroPvpAdvantage);
 }
+
+TEST_CASE("CustomVisualsClient loads AD combined /portal/custom-visuals slice across 4 seasons with fail-closed backoff")
+{
+    CustomVisualsClient custom;
+    std::string response;
+    int fetchCalls = 0;
+    custom.SetSliceFetcher([&](std::string_view, std::string_view) {
+        ++fetchCalls;
+        return response;
+    });
+
+    const std::string adSlice = R"({
+      "enabled": true,
+      "realmKey": "s6",
+      "revision": 7,
+      "zeroGameplayStatChange": true,
+      "pvpBonusZero": true,
+      "titles": [{ "id": "champ", "titleEn": "Hero!", "titleVi": "Anh hùng" }],
+      "tints": [{ "itemGroup": 12, "itemNumber": 3, "baseTintRgb": "#FFAA00", "emissiveRgb": "#00FF88", "emissiveStrength": 1.2, "statBonus": 0 }],
+      "weather": [{ "enabled": true, "mapNumber": 0, "mode": "festival-lanterns", "intensity": 0.8 }],
+      "rankBadges": [{ "tierIndex": 1, "pvmDamageBonusPercent": 10, "pvmDefenseBonusPercent": 10, "pvmExpBonusPercent": 15, "pvpDamageBonusPercent": 0 }]
+    })";
+
+    // All four seasons accept valid slice.
+    for (const std::string_view season : {"s6", "s9", "arena", "classic"})
+    {
+        response = adSlice;
+        const auto res = custom.FetchAndApplyForSeason(season, "srv-a:44405", 1000);
+        CHECK(res.accepted);
+        CHECK(custom.HasActiveTints());
+        CHECK(custom.HasActiveWeather());
+        CHECK(custom.HasActiveTitles());
+        CHECK(custom.HasActiveRanksOrRings());
+
+        // PvP strictly zeroes rank bonuses.
+        const auto pvpRank = custom.ResolveRankAndRingVisual("tier_1", "", "en", true, true);
+        CHECK(pvpRank.effectivePvmDamageBonusPercent == 0);
+        CHECK(pvpRank.effectivePvmDefenseBonusPercent == 0);
+        CHECK(pvpRank.effectivePvmExpBonusPercent == 0);
+
+        // EN + VI title resolution.
+        CHECK(custom.ResolveOverheadTitle("champ", "en", false, false).sanitizedTitleText == "Hero!");
+        CHECK(custom.ResolveOverheadTitle("champ", "vi", false, false).sanitizedTitleText == "Anh hùng");
+    }
+
+    // Classic 0.97d purity: 3rd wings (12, 36) rejected from tints slice while keeping other sections safe.
+    response = R"({
+      "enabled": true,
+      "tints": [{ "itemGroup": 12, "itemNumber": 36, "baseTintRgb": "#FFAA00" }]
+    })";
+    CHECK(custom.FetchAndApplyForSeason("classic", "srv-a:44405", 2000).accepted);
+    CHECK_FALSE(custom.HasActiveTints());
+
+    // enabled: false reverts everything to defaults.
+    response = R"({"enabled": false})";
+    const auto offRes = custom.FetchAndApplyForSeason("s6", "srv-a:44405", 3000);
+    CHECK_FALSE(offRes.accepted);
+    CHECK(offRes.revertedToDefaults);
+    CHECK_FALSE(custom.HasActiveTints());
+    CHECK_FALSE(custom.HasActiveWeather());
+    CHECK_FALSE(custom.HasActiveTitles());
+    CHECK_FALSE(custom.HasActiveRanksOrRings());
+
+    // Empty response (204 or unreachable) triggers 2-minute backoff.
+    response = adSlice;
+    CHECK(custom.FetchAndApplyForSeason("s6", "srv-a:44405", 4000).accepted);
+    response.clear();
+    const int beforeEmpty = fetchCalls;
+    CHECK(custom.FetchAndApplyForSeason("s6", "srv-a:44405", 5000).errorCode == "fetch_empty");
+    CHECK(custom.IsFetchBackedOff(5000 + 60000));
+    CHECK_FALSE(custom.IsFetchBackedOff(5000 + 120000));
+    CHECK(custom.FetchAndApplyForSeason("s6", "srv-a:44405", 8000).errorCode == "fetch_backoff");
+    CHECK(fetchCalls == beforeEmpty + 1);
+
+    // Server change clears previous server's visuals and resets backoff.
+    response = adSlice;
+    CHECK(custom.FetchAndApplyForSeason("s6", "srv-a:44405", 200000).accepted);
+    CHECK(custom.HasActiveTitles());
+    response.clear();
+    CHECK_FALSE(custom.FetchAndApplyForSeason("s6", "srv-b:44405", 201000).accepted);
+    CHECK_FALSE(custom.HasActiveTitles());
+}
