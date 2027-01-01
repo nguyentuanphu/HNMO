@@ -206,7 +206,7 @@ test('all HUD, menu, and window buttons open, act, or close as on the desktop cl
 
   await page.evaluate(() => (window as unknown as { __game: { online: { say(t: string): void } } }).__game.online.say('/move lorencia'));
   await page.waitForTimeout(3_000);
-  for (const goal of [{ x: 150, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }]) {
+  for (const goal of [{ x: 134, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }]) {
     await page.evaluate((cell) => (window as unknown as { __game: { online: { walkTo(c: { x: number; y: number }): boolean } } }).__game.online.walkTo(cell), goal);
     await expect.poll(
       () => page.evaluate(() => (window as unknown as { __game: { online: { hero: { isWalking: boolean } } } }).__game.online.hero.isWalking),
