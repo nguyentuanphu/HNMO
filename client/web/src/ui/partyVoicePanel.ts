@@ -1,4 +1,6 @@
 // UI bar for Item 35 (Party Voice Chat) mounted inside the Party window (#panel).
+// Built from the game's own frame and button artwork (gameArt.ts: tiled-box + 9-patch buttons),
+// with Season 9 overrides via seasonNineLook.ts when in a Season 9 realm.
 // Strictly opt-in per session:
 //   - Host switch OFF: displays plain EN/VI notice (no dead Join button).
 //   - Plain http:// (non-localhost): displays HTTPS required notice (no dead Join button).
@@ -9,16 +11,18 @@
 import { currentLanguage } from '../i18n.js';
 import { isImeComposing, isTyping } from '../game/windowKeys.js';
 import { PARTY_VOICE_TEXT, type PartyVoiceManager } from '../game/partyVoice.js';
+import { gameArtStyle, gameButtonLook } from './gameArt.js';
+import { syncSeasonNineLook } from './seasonNineLook.js';
 
-const PANEL_CSS = `
+const PANEL_LAYOUT_CSS = `
 .hnmo-pv-box {
+  position: relative;
   margin: 4px 6px 6px;
   padding: 5px 6px;
-  border: 1px solid rgba(180, 155, 110, 0.35);
-  background: rgba(10, 12, 18, 0.78);
   font-size: 10px;
   line-height: 1.3;
   color: #e6dfd2;
+  background: transparent;
 }
 .hnmo-pv-note {
   color: #d6c8ad;
@@ -36,21 +40,16 @@ const PANEL_CSS = `
   margin-top: 3px;
 }
 .hnmo-pv-btn {
-  padding: 2px 6px;
+  padding: 0 7px;
   font-size: 10px;
-  border: 1px solid rgba(190, 165, 118, 0.55);
-  background: rgba(36, 32, 24, 0.9);
   color: #f3e8d2;
-  cursor: pointer;
 }
 .hnmo-pv-btn.active {
-  background: rgba(62, 118, 68, 0.9);
-  border-color: #8fd196;
-  color: #f4fff5;
+  color: #9ef0a6;
+  font-weight: bold;
 }
 .hnmo-pv-btn.muted {
-  background: rgba(120, 42, 42, 0.9);
-  border-color: #e08b8b;
+  color: #f09090;
 }
 .hnmo-pv-peer {
   display: flex;
@@ -65,14 +64,25 @@ const PANEL_CSS = `
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.hnmo-pv-peer-name.failed {
+  color: #f0b86c;
+}
 .hnmo-pv-vol {
   width: 48px;
 }
 `;
 
+const PANEL_ART_RCSS = `
+.hnmo-pv-box {
+  decorator: tiled-box(hnmo-frame-tl, hnmo-frame-t, hnmo-frame-tr, hnmo-frame-l, hnmo-frame-c, hnmo-frame-r, hnmo-frame-bl, hnmo-frame-b, hnmo-frame-br);
+}
+${gameButtonLook('.hnmo-pv-btn')}
+`;
+
 export class PartyVoicePanel {
   private readonly root: HTMLDivElement;
-  private readonly styleEl: HTMLStyleElement;
+  private readonly layoutStyleEl: HTMLStyleElement;
+  private readonly artStyleEl: HTMLStyleElement;
   private readonly onKeyDown: (event: KeyboardEvent) => void;
   private readonly onKeyUp: (event: KeyboardEvent) => void;
   private readonly onBlur: () => void;
@@ -80,10 +90,11 @@ export class PartyVoicePanel {
   private lastError: string | null = null;
 
   constructor(private readonly voice: PartyVoiceManager) {
-    this.styleEl = document.createElement('style');
-    this.styleEl.textContent = PANEL_CSS;
+    this.layoutStyleEl = document.createElement('style');
+    this.layoutStyleEl.textContent = PANEL_LAYOUT_CSS;
+    this.artStyleEl = gameArtStyle(PANEL_ART_RCSS);
     this.root = document.createElement('div');
-    this.root.className = 'hnmo-pv-box';
+    this.root.className = 'hnmo-pv-box hnmo-frame';
     this.root.addEventListener('pointerdown', (e) => e.stopPropagation());
 
     this.onKeyDown = (event) => {
@@ -108,7 +119,9 @@ export class PartyVoicePanel {
 
   mount(panel: HTMLElement): void {
     const owner = panel.getRootNode() as ShadowRoot | Document;
-    if (!this.styleEl.isConnected) owner.appendChild(this.styleEl);
+    if (!this.layoutStyleEl.isConnected) owner.appendChild(this.layoutStyleEl);
+    if (!this.artStyleEl.isConnected) owner.appendChild(this.artStyleEl);
+    syncSeasonNineLook(this.root);
     if (!this.root.isConnected) panel.appendChild(this.root);
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
@@ -122,7 +135,8 @@ export class PartyVoicePanel {
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
-    this.styleEl.remove();
+    this.layoutStyleEl.remove();
+    this.artStyleEl.remove();
     this.root.remove();
   }
 
@@ -162,7 +176,7 @@ export class PartyVoicePanel {
 
       const joinBtn = document.createElement('button');
       joinBtn.type = 'button';
-      joinBtn.className = 'hnmo-pv-btn';
+      joinBtn.className = 'hnmo-pv-btn hnmo-btn';
       joinBtn.dataset.pvAction = 'join';
       joinBtn.textContent = tx(PARTY_VOICE_TEXT.joinLabel);
       joinBtn.addEventListener('click', async () => {
@@ -189,7 +203,7 @@ export class PartyVoicePanel {
 
     const pttBtn = document.createElement('button');
     pttBtn.type = 'button';
-    pttBtn.className = `hnmo-pv-btn${this.voice.isTransmitting ? ' active' : ''}`;
+    pttBtn.className = `hnmo-pv-btn hnmo-btn${this.voice.isTransmitting ? ' active' : ''}`;
     pttBtn.textContent = tx(PARTY_VOICE_TEXT.holdToTalk);
     pttBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.voice.setPttHeld(true); });
     const release = () => this.voice.setPttHeld(false);
@@ -199,19 +213,19 @@ export class PartyVoicePanel {
 
     const muteBtn = document.createElement('button');
     muteBtn.type = 'button';
-    muteBtn.className = `hnmo-pv-btn${this.voice.isSelfMuted ? ' muted' : ''}`;
+    muteBtn.className = `hnmo-pv-btn hnmo-btn${this.voice.isSelfMuted ? ' muted' : ''}`;
     muteBtn.textContent = tx(this.voice.isSelfMuted ? PARTY_VOICE_TEXT.unmuteSelf : PARTY_VOICE_TEXT.muteSelf);
     muteBtn.addEventListener('click', () => this.voice.setSelfMuted(!this.voice.isSelfMuted));
 
     const deafBtn = document.createElement('button');
     deafBtn.type = 'button';
-    deafBtn.className = `hnmo-pv-btn${this.voice.isDeafened ? ' muted' : ''}`;
+    deafBtn.className = `hnmo-pv-btn hnmo-btn${this.voice.isDeafened ? ' muted' : ''}`;
     deafBtn.textContent = tx(this.voice.isDeafened ? PARTY_VOICE_TEXT.undeafen : PARTY_VOICE_TEXT.deafen);
     deafBtn.addEventListener('click', () => this.voice.setDeafened(!this.voice.isDeafened));
 
     const leaveBtn = document.createElement('button');
     leaveBtn.type = 'button';
-    leaveBtn.className = 'hnmo-pv-btn';
+    leaveBtn.className = 'hnmo-pv-btn hnmo-btn';
     leaveBtn.textContent = tx(PARTY_VOICE_TEXT.leaveLabel);
     leaveBtn.addEventListener('click', () => this.voice.leave());
 
@@ -223,14 +237,14 @@ export class PartyVoicePanel {
       pRow.className = 'hnmo-pv-peer';
 
       const name = document.createElement('span');
-      name.className = 'hnmo-pv-peer-name';
+      name.className = `hnmo-pv-peer-name${peer.state === 'failed' ? ' failed' : ''}`;
       name.textContent = peer.state === 'failed'
         ? `${peer.name} · ${tx(PARTY_VOICE_TEXT.noDirectLink)}`
         : peer.name;
 
       const pMute = document.createElement('button');
       pMute.type = 'button';
-      pMute.className = `hnmo-pv-btn${peer.muted ? ' muted' : ''}`;
+      pMute.className = `hnmo-pv-btn hnmo-btn${peer.muted ? ' muted' : ''}`;
       pMute.textContent = peer.muted ? '🔇' : '🔊';
       pMute.addEventListener('click', () => this.voice.setMemberMuted(peer.name, !peer.muted));
 
