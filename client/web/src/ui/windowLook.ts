@@ -589,18 +589,21 @@ const MENU_CSS = `
   text-shadow: 0 1px 2px #000 !important;
   z-index: 5 !important;
 }
-#panel .menu-row, #panel .menu-btn, #panel .sys-btn, #panel button {
+#panel .menu-row, #panel .menu-btn, #panel .sys-btn, #panel .btn, #panel button {
   border: 1px solid var(--m3) !important;
   background: linear-gradient(180deg, var(--a1), var(--a2) 48%, var(--a3) 52%, var(--a2)) !important;
   background-image: linear-gradient(180deg, var(--a1), var(--a2) 48%, var(--a3) 52%, var(--a2)) !important;
   box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgba(255,255,255,.25) !important;
   color: #ffffff !important; font-weight: 700 !important;
   text-shadow: 0 1px 2px #000 !important;
+  filter: none !important;
   z-index: 4 !important;
 }
-#panel .menu-row:hover, #panel .menu-btn:hover, #panel .sys-btn:hover, #panel button:hover {
+#panel .menu-row:hover, #panel .menu-btn:hover, #panel .sys-btn:hover, #panel .btn:hover, #panel .btn:active, #panel button:hover {
   background: linear-gradient(90deg, var(--p1), var(--p2)) !important;
+  background-image: linear-gradient(90deg, var(--p1), var(--p2)) !important;
   border-color: var(--p3) !important;
+  filter: none !important;
 }
 `;
 

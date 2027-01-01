@@ -6,6 +6,35 @@ export type NetworkQualityTier = 'good' | 'fair' | 'poor';
 export const DEFAULT_WINDOW_SIZE = 20;
 export const GOOD_RTT_MAX_EXCLUSIVE_MS = 80;
 export const FAIR_RTT_MAX_INCLUSIVE_MS = 180;
+export const PING_ECHO_GROUP = 0xF5;
+export const PING_ECHO_SUBCODE = 0x86;
+export const PING_ECHO_PACKET_LENGTH = 13;
+
+/** Builds a 13-byte C2 00 0D F5 86 <uint64 LE nowMs> echo request matching desktop and server. */
+export function buildPingEchoPacket(nowMs: number): Uint8Array {
+  const pkt = new Uint8Array(PING_ECHO_PACKET_LENGTH);
+  pkt[0] = 0xC2;
+  pkt[1] = 0x00;
+  pkt[2] = PING_ECHO_PACKET_LENGTH;
+  pkt[3] = PING_ECHO_GROUP;
+  pkt[4] = PING_ECHO_SUBCODE;
+  const view = new DataView(pkt.buffer);
+  view.setBigUint64(5, BigInt(Math.max(0, Math.floor(nowMs))), true);
+  return pkt;
+}
+
+/** Parses an F5 86 echo reply and returns round-trip time in ms, or null if malformed/stale. */
+export function parsePingEchoPacket(bytes: Uint8Array, nowMs: number): number | null {
+  if (bytes.length < PING_ECHO_PACKET_LENGTH ||
+      bytes[0] !== 0xC2 || bytes[3] !== PING_ECHO_GROUP || bytes[4] !== PING_ECHO_SUBCODE) {
+    return null;
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const sentMs = Number(view.getBigUint64(5, true));
+  const rtt = Math.round(nowMs - sentMs);
+  if (!Number.isFinite(rtt) || sentMs <= 0 || rtt < 0 || rtt > 60000) return null;
+  return rtt;
+}
 
 export interface NetworkQualitySnapshot {
   connected: boolean;

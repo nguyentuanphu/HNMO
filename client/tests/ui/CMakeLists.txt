@@ -571,3 +571,10 @@ mu_add_test(
         ${CMAKE_SOURCE_DIR}/src/source/UI/QoL/EventsTimetableWindow.cpp
 )
 target_include_directories(inspect_and_events_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
+
+mu_add_test(
+    NAME ping_display_tests
+    SOURCES
+        test_ping_display.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/UI/HUD/PingDisplay.cpp
+)

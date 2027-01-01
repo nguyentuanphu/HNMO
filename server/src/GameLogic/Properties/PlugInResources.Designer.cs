@@ -7732,6 +7732,12 @@ namespace HNMO.GameLogic.Properties {
         /// <summary>Gets the localized EngagementPlugIn_Description text.</summary>
         public static string EngagementPlugIn_Description => ResourceManager.GetString("EngagementPlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized HnmoAutoPlayPrefsHandlerPlugIn_Name text.</summary>
+        public static string HnmoAutoPlayPrefsHandlerPlugIn_Name => ResourceManager.GetString("HnmoAutoPlayPrefsHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HnmoAutoPlayPrefsHandlerPlugIn_Description text.</summary>
+        public static string HnmoAutoPlayPrefsHandlerPlugIn_Description => ResourceManager.GetString("HnmoAutoPlayPrefsHandlerPlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized SharedBanDisconnectPlugIn_Name text.</summary>
         public static string SharedBanDisconnectPlugIn_Name => ResourceManager.GetString("SharedBanDisconnectPlugIn_Name", resourceCulture)!;
 

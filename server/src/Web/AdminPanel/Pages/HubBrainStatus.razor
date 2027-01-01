@@ -30,7 +30,7 @@
         <section class="card mb-3" id="hub-brain-health-card">
             <div class="card-header d-flex align-items-center justify-content-between">
                 <strong>@L("Server Health Score (Quick Diagnose)", "Điểm Sức khỏe Server (Chẩn đoán Nhanh)")</strong>
-                <button type="button" class="btn btn-primary btn-sm" id="hub-brain-diagnose-btn" @onclick="this.RunDiagnose">
+                <button type="button" class="btn btn-primary btn-sm" id="hub-brain-diagnose-btn" @onclick="this.RunDiagnoseAsync">
                     @L("Quick Diagnose", "Chẩn đoán Nhanh")
                 </button>
             </div>
@@ -83,6 +83,21 @@
                                 }
                             </ul>
                         }
+                    }
+
+                    @if (this._healthReport is { Checks.Count: > 0 } report)
+                    {
+                        <ul class="list-group list-group-flush mt-2" id="hub-brain-check-lines">
+                            @foreach (var check in report.Checks)
+                            {
+                                <li class="list-group-item d-flex align-items-center justify-content-between px-0 py-1 small" data-check-key="@check.Key">
+                                    <span>
+                                        <strong>@L(check.LabelEn, check.LabelVi):</strong> @L(check.DetailEn, check.DetailVi)
+                                    </span>
+                                    <span class="badge @GetCheckBadgeClass(check.Status)">@GetCheckStatusText(check.Status)</span>
+                                </li>
+                            }
+                        </ul>
                     }
                 }
                 else
@@ -280,6 +295,7 @@
     private HubBrainLaunchpadService.HubBrainHostSettings? _settings;
     private HubBrainLaunchpadService.HubBrainHostSettings _baseline = new();
     private HubBrainLaunchpadService.QuickDiagnoseResult? _diagnoseResult;
+    private HostHealthReport? _healthReport;
     private HNMO.GameLogic.HubBrain.HolidayRuntimeState.PersistedHolidayState? _activeHoliday;
     private bool _saved;
     private bool _presetsHubEnabled;
@@ -479,15 +495,47 @@
         return null;
     }
 
-    private void RunDiagnose()
+    private async Task RunDiagnoseAsync()
     {
         if (this._service is null)
         {
             return;
         }
 
-        this._diagnoseResult = this._service.RunQuickDiagnose(this.DiagnoseCallback);
+        if (this.DiagnoseCallback is not null)
+        {
+            this._healthReport = null;
+            this._diagnoseResult = this._service.RunQuickDiagnose(this.DiagnoseCallback);
+            return;
+        }
+
+        var diagnostics = this.ServiceProvider.GetService<HostHealthDiagnosticsService>();
+        if (diagnostics is null)
+        {
+            this._healthReport = null;
+            this._diagnoseResult = this._service.RunQuickDiagnose(null);
+            return;
+        }
+
+        this._healthReport = await diagnostics.EvaluateAsync().ConfigureAwait(false);
+        this._diagnoseResult = this._service.RunQuickDiagnose(() => this._healthReport.ToQuickDiagnoseResult());
     }
+
+    private static string GetCheckBadgeClass(DiagnosticCheckStatus status) => status switch
+    {
+        DiagnosticCheckStatus.Passed => "text-bg-success",
+        DiagnosticCheckStatus.Warning => "text-bg-warning",
+        DiagnosticCheckStatus.Failed => "text-bg-danger",
+        _ => "text-bg-secondary",
+    };
+
+    private static string GetCheckStatusText(DiagnosticCheckStatus status) => status switch
+    {
+        DiagnosticCheckStatus.Passed => L("OK", "Đạt"),
+        DiagnosticCheckStatus.Warning => L("Warning", "Cảnh báo"),
+        DiagnosticCheckStatus.Failed => L("Failed", "Lỗi"),
+        _ => L("Not checked", "Chưa kiểm tra"),
+    };
 
     private void Save()
     {

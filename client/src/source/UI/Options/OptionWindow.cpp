@@ -511,6 +511,8 @@ void mu::ui::window::COptionWindow::BindRmlModel(Rml::DataModelConstructor& c, O
     // Interface/UI tab.
     c.Bind("show_fps_counter", &model.showFpsCounter);
     c.Bind("show_fps_counter_label", &model.showFpsCounterLabel);
+    c.Bind("show_ping", &model.showPing);
+    c.Bind("show_ping_label", &model.showPingLabel);
     c.Bind("show_debug_info", &model.showDebugInfo);
     c.Bind("show_debug_info_label", &model.showDebugInfoLabel);
     c.Bind("theme_labels", &model.themeLabels);
@@ -640,6 +642,8 @@ void mu::ui::window::COptionWindow::BindRmlModel(Rml::DataModelConstructor& c, O
 
     c.BindEventCallback("option_toggle_show_fps_counter",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { RmlToggleShowFpsCounter(); });
+    c.BindEventCallback("option_toggle_show_ping",
+        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { RmlToggleShowPing(); });
     c.BindEventCallback("option_toggle_show_debug_info",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { RmlToggleShowDebugInfo(); });
 
@@ -1087,15 +1091,27 @@ void mu::ui::window::COptionWindow::RmlCycleVisualProfile()
 
     auto& cfg = GameConfig::GetInstance();
     const bool isEnhancedLook = Render::Look::ActiveLookPreset() == LookPreset::Enhanced;
-    const bool isHd = isEnhancedLook &&
-                      cfg.GetAnisotropy() >= 16 &&
-                      cfg.GetPostProcessing() &&
-                      cfg.GetDynamicLights() &&
-                      cfg.GetEnhancedLighting();
+    const auto detected = Render::Look::DetectVisualProfile(
+        isEnhancedLook, cfg.GetAnisotropy(), cfg.GetAntialiasing(), !cfg.GetDisableWingShadow(),
+        cfg.GetEnhancedLighting(), cfg.GetDynamicLights(), cfg.GetPostProcessing());
 
-    const VisualProfileId nextId = !isEnhancedLook
-        ? VisualProfileId::Enhanced
-        : (isHd ? VisualProfileId::Classic : VisualProfileId::HD);
+    VisualProfileId nextId = VisualProfileId::Classic;
+    if (!detected.has_value())
+    {
+        nextId = VisualProfileId::Classic;
+    }
+    else if (*detected == VisualProfileId::Classic)
+    {
+        nextId = VisualProfileId::Enhanced;
+    }
+    else if (*detected == VisualProfileId::Enhanced)
+    {
+        nextId = VisualProfileId::HD;
+    }
+    else
+    {
+        nextId = VisualProfileId::Classic;
+    }
 
     const auto profile = Render::Look::DefaultHdVisualsProfile(nextId, ConsumerSurfaceId::DesktopAb);
     Render::Look::ApplyLookPreset(Render::Look::ToLookPreset(nextId));
@@ -1114,6 +1130,13 @@ void mu::ui::window::COptionWindow::RmlCycleVisualProfile()
 
     SetDisableWingShadow(!profile.wingsAndAura.wingShadowEnabled);
     m_bDisableWingShadow = !profile.wingsAndAura.wingShadowEnabled;
+}
+
+void mu::ui::window::COptionWindow::RmlToggleShowPing()
+{
+    const bool next = !GameConfig::GetInstance().GetShowPing();
+    GameConfig::GetInstance().SetShowPing(next);
+    GameConfig::GetInstance().Save();
 }
 
 void mu::ui::window::COptionWindow::RmlToggleOfficeCompatMode()
@@ -1864,20 +1887,32 @@ void mu::ui::window::COptionWindow::SyncRmlModel()
                   : L"Office Compat Mode (low effects)");
     SyncLabel(model.enhancedGraphicsLabel, "enhanced_graphics_label",
               GameConfig::GetInstance().IsVietnamese()
-                  ? L"Mức đồ họa (khởi động lại cho khử răng cưa)"
-                  : L"Graphics level (restart for AA)");
+                  ? L"Mức đồ họa (đặt cùng khử răng cưa, độ nét vân, bóng, ánh sáng và hiệu ứng)"
+                  : L"Graphics level (sets edge smoothing, texture sharpness, shadows, lights and effects together)");
     {
         auto& cfg = GameConfig::GetInstance();
         const bool isEnhancedLook = Render::Look::ActiveLookPreset() == LookPreset::Enhanced;
-        const bool isHd = isEnhancedLook &&
-                          cfg.GetAnisotropy() >= 16 &&
-                          cfg.GetPostProcessing() &&
-                          cfg.GetDynamicLights() &&
-                          cfg.GetEnhancedLighting();
+        const auto detected = Render::Look::DetectVisualProfile(
+            isEnhancedLook, cfg.GetAnisotropy(), cfg.GetAntialiasing(), !cfg.GetDisableWingShadow(),
+            cfg.GetEnhancedLighting(), cfg.GetDynamicLights(), cfg.GetPostProcessing());
         const bool vi = cfg.IsVietnamese();
-        const wchar_t* valueLabel = !isEnhancedLook
-            ? (vi ? L"Cổ điển" : L"Classic")
-            : (isHd ? L"HD" : (vi ? L"Nâng cao" : L"Enhanced"));
+        const wchar_t* valueLabel = L"";
+        if (!detected.has_value())
+        {
+            valueLabel = vi ? L"Tự chỉnh" : L"Custom";
+        }
+        else if (*detected == Render::Look::VisualProfileId::Classic)
+        {
+            valueLabel = vi ? L"Cổ điển" : L"Classic";
+        }
+        else if (*detected == Render::Look::VisualProfileId::HD)
+        {
+            valueLabel = L"HD";
+        }
+        else
+        {
+            valueLabel = vi ? L"Nâng cao" : L"Enhanced";
+        }
         SyncLabel(model.visualProfileValueLabel, "visual_profile_value_label", valueLabel);
     }
     SyncLabel(model.disableEffectsLabel, "disable_effects_label", I18N::Game::DisableEffects);
@@ -1897,6 +1932,8 @@ void mu::ui::window::COptionWindow::SyncRmlModel()
     SyncLabel(model.anisotropyRowLabel, "anisotropy_row_label", I18N::Game::AnisotropicFiltering);
     SyncLabel(model.anisotropyTooltip, "anisotropy_tooltip", I18N::Game::AnisotropicFilteringTooltip);
     SyncLabel(model.showFpsCounterLabel, "show_fps_counter_label", I18N::Game::ShowFPSCounter);
+    SyncLabel(model.showPingLabel, "show_ping_label",
+              GameConfig::GetInstance().IsVietnamese() ? L"Hiện ping" : L"Show ping");
     SyncLabel(model.showDebugInfoLabel, "show_debug_info_label", I18N::Game::ShowDebugInfo);
     SyncLabel(model.themeRowLabel, "theme_row_label", I18N::Game::UITheme);
     SyncLabel(model.uiScaleRowLabel, "ui_scale_row_label", I18N::Game::UIScale);
@@ -2040,8 +2077,10 @@ void mu::ui::window::COptionWindow::SyncRmlModel()
                       FindValueIndex(s_AnisotropyValues, GameConfig::GetInstance().GetAnisotropy()));
 
     const bool showFpsCounter = GetShowFpsCounter();
+    const bool showPing = GameConfig::GetInstance().GetShowPing();
     const bool showDebugInfo = GetShowDebugInfo();
     if (model.showFpsCounter != showFpsCounter) { model.showFpsCounter = showFpsCounter; m_RmlView.MarkDirty("show_fps_counter"); }
+    if (model.showPing != showPing) { model.showPing = showPing; m_RmlView.MarkDirty("show_ping"); }
     if (model.showDebugInfo != showDebugInfo) { model.showDebugInfo = showDebugInfo; m_RmlView.MarkDirty("show_debug_info"); }
 
     m_iThemeIndex = FindCurrentThemeIndex();

@@ -220,7 +220,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             var tickStart = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
-                await this._player.RunPersistenceExclusiveAsync(() => this.TickAsync(cancellationToken)).ConfigureAwait(false);
+                await this._player.RunPersistenceExclusiveAsync(() => this.TickAsync(cancellationToken), cancellationToken).ConfigureAwait(false);
             }
             finally
             {

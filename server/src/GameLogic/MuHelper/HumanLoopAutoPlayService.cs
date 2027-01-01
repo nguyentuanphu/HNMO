@@ -242,7 +242,8 @@ public sealed class HumanLoopAutoPlayService
     public const double AntiPkHpThresholdPercent = 25.0;
 
     private static readonly HashSet<string> ClassicAllowedEvents = new(StringComparer.OrdinalIgnoreCase) { "BC", "DS" };
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, CharacterHumanLoopPreferences> CharacterPrefs = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, CharacterHumanLoopPreferences> CharacterPrefs = new(StringComparer.Ordinal);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, byte> ActiveRetreats = new();
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, (Guid TargetId, DateTimeOffset AtUtc)> LastPvpStrike = new();
     private static readonly TimeSpan PvpInitiatorWindow = TimeSpan.FromSeconds(30);
 
@@ -259,13 +260,14 @@ public sealed class HumanLoopAutoPlayService
             return CharacterHumanLoopPreferences.DefaultOff;
         }
 
-        if (CharacterPrefs.TryGetValue(characterId, out var cached))
+        var scopeId = BuildPrefsScopeId(characterId);
+        if (CharacterPrefs.TryGetValue(scopeId, out var cached))
         {
             return cached;
         }
 
         var loaded = LoadCharacterPreferencesFromStore(characterId, stateFilePath) ?? CharacterHumanLoopPreferences.DefaultOff;
-        CharacterPrefs[characterId] = loaded;
+        CharacterPrefs[scopeId] = loaded;
         return loaded;
     }
 
@@ -278,7 +280,7 @@ public sealed class HumanLoopAutoPlayService
         }
 
         var normalized = prefs ?? CharacterHumanLoopPreferences.DefaultOff;
-        CharacterPrefs[characterId] = normalized;
+        CharacterPrefs[BuildPrefsScopeId(characterId)] = normalized;
         SaveCharacterPreferencesToStore(characterId, normalized, stateFilePath);
     }
 
@@ -890,7 +892,11 @@ public sealed class HumanLoopAutoPlayService
     /// and <see cref="Player.WarpToSafezoneAsync"/> when attacked by another player (not when initiator) and HP drops
     /// strictly below <see cref="AntiPkHpThresholdPercent"/>.
     /// </summary>
-    public async ValueTask<AntiPkRetreatResult> TryRetreatFromPkAsync(
+    /// <summary>
+    /// Schedules an Anti-PK safezone retreat on the victim's own turn so <see cref="Player.AttackByAsync"/>
+    /// never awaits a warp inside the attacker's call (preventing deadlocks when two players hit each other).
+    /// </summary>
+    public bool ScheduleRetreatFromPk(
         Player player,
         Player? attacker,
         bool isInitiator = false,
@@ -898,7 +904,48 @@ public sealed class HumanLoopAutoPlayService
     {
         ArgumentNullException.ThrowIfNull(player);
 
-        var currentMapId = player.CurrentMap?.Definition.Number ?? 0;
+        if (!ShouldRetreatFromPk(player, attacker, isInitiator, featureGate, out _))
+        {
+            return false;
+        }
+
+        var characterId = player.SelectedCharacter?.Id ?? Guid.Empty;
+        if (characterId != Guid.Empty && !ActiveRetreats.TryAdd(characterId, 1))
+        {
+            return false;
+        }
+
+        _ = DetachedTask.Run(
+            async () =>
+            {
+                try
+                {
+                    if (player.IsAlive && HnmoWarpGuard.SafeTownRefusal(player) is null)
+                    {
+                        await player.WarpToSafezoneAsync().ConfigureAwait(false);
+                    }
+                }
+                finally
+                {
+                    if (characterId != Guid.Empty)
+                    {
+                        ActiveRetreats.TryRemove(characterId, out _);
+                    }
+                }
+            },
+            System.Threading.CancellationToken.None);
+
+        return true;
+    }
+
+    private static bool ShouldRetreatFromPk(
+        Player player,
+        Player? attacker,
+        bool isInitiator,
+        IHubFeatureGate? featureGate,
+        out int currentMapId)
+    {
+        currentMapId = player.CurrentMap?.Definition.Number ?? 0;
         var characterId = player.SelectedCharacter?.Id ?? Guid.Empty;
         var prefs = GetCharacterPreferences(characterId);
         if (attacker is null
@@ -914,17 +961,28 @@ public sealed class HumanLoopAutoPlayService
             || !IsHumanLoopFeatureAllowed(player, static c => c.AntiPkRetreat, featureGate)
             || player.Attributes is not { } attrs)
         {
-            return new AntiPkRetreatResult(false, currentMapId, null);
+            return false;
         }
 
         var maxHp = attrs[Stats.MaximumHealth];
         var currentHp = attrs[Stats.CurrentHealth];
         if (maxHp <= 0 || (currentHp * 100.0 / maxHp) >= AntiPkHpThresholdPercent)
         {
-            return new AntiPkRetreatResult(false, currentMapId, null);
+            return false;
         }
 
-        if (HnmoWarpGuard.SafeTownRefusal(player) is not null)
+        return HnmoWarpGuard.SafeTownRefusal(player) is null;
+    }
+
+    public async ValueTask<AntiPkRetreatResult> TryRetreatFromPkAsync(
+        Player player,
+        Player? attacker,
+        bool isInitiator = false,
+        IHubFeatureGate? featureGate = null)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+
+        if (!ShouldRetreatFromPk(player, attacker, isInitiator, featureGate, out var currentMapId))
         {
             return new AntiPkRetreatResult(false, currentMapId, null);
         }

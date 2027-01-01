@@ -326,6 +326,11 @@ public static class WebApplicationExtensions
             var saveDir = ResolveSaveDirectory(sp);
             return new HubBrainLaunchpadService(Path.Combine(saveDir, "hub-brain-settings.json"));
         });
+        services.TryAddSingleton(sp => new HostHealthDiagnosticsService(
+            sp.GetService<HostOverviewService>(),
+            () => ResolveSaveDirectory(sp),
+            () => sp.GetServices<HNMO.Interfaces.IManageableServer>().ToList(),
+            () => sp.GetService<IHostSettingsService>()?.Load().TimeZoneId));
         services.TryAddSingleton(_ => new HubBrainSyncClient(
             policyProvider: () => HNMO.GameLogic.DeveloperHub.EvaluateFeaturePolicy(),
             hubBaseUrlProvider: () => HNMO.GameLogic.DeveloperHub.Url));

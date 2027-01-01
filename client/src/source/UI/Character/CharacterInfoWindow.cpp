@@ -705,7 +705,9 @@ void mu::ui::window::CCharacterInfoWindow::BuildTableTexts()
         std::string digits = std::to_string(serverValues->monsterKills);
         for (int pos = static_cast<int>(digits.size()) - 3; pos > 0; pos -= 3)
             digits.insert(static_cast<std::size_t>(pos), ",");
-        killsText = (IsVietnameseLocale() ? "\xC4\x90\xC3\xA3 di\xE1\xBB\x87t: " : "Kills: ") + digits;
+        const char* locale = I18N::GetCurrentLocale();
+        const bool isVi = locale != nullptr && (locale[0] == 'v' || locale[0] == 'V') && (locale[1] == 'i' || locale[1] == 'I');
+        killsText = (isVi ? "\xC4\x90\xC3\xA3 di\xE1\xBB\x87t: " : "Kills: ") + digits;
     }
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::showKills, "show_kills", showKills);
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::killsText, "kills_text", killsText);

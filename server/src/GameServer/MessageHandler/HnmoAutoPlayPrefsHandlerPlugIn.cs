@@ -22,7 +22,7 @@ using HNMO.PlugIns;
 /// per character and season via <see cref="HumanLoopAutoPlayService"/>.
 /// </summary>
 [PlugIn]
-[Display(Name = "Auto Play preferences (F5 84/85)", Description = "Saves and returns per-character Auto Play stat-split and Anti-PK retreat choices.")]
+[Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.HnmoAutoPlayPrefsHandlerPlugIn_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.HnmoAutoPlayPrefsHandlerPlugIn_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
 [Guid("E4B1A920-6C3D-4F81-9A02-7D3E5C8B14F2")]
 [MinimumClient(0, 0, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

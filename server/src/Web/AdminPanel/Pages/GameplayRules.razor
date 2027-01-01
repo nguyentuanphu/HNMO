@@ -105,6 +105,7 @@ else
                             <th>@L("Title VI", "Tên VI")</th>
                             <th>@L("Map", "Bản đồ")</th>
                             <th>@L("Starts at", "Bắt đầu lúc")</th>
+                            <th>@L("Days", "Ngày")</th>
                             <th>@L("Mins", "Phút")</th>
                             <th>@L("EXP %", "EXP %")</th>
                             <th>@L("Item %", "Đồ %")</th>
@@ -116,7 +117,7 @@ else
                     <tbody>
                         @if (this._bonusConfig.Events.Count == 0)
                         {
-                            <tr><td colspan="10" class="text-muted text-center py-2">@L("Scheduled bonus event windows appear here once added with + Add bonus event or Load S6 defaults below.", "Các khung giờ vàng sự kiện sẽ hiện ở đây sau khi bạn bấm + Thêm giờ vàng hoặc Nạp mặc định S6 bên dưới.")</td></tr>
+                            <tr><td colspan="11" class="text-muted text-center py-2">@L("Scheduled bonus event windows appear here once added with + Add bonus event or Load S6 defaults below.", "Các khung giờ vàng sự kiện sẽ hiện ở đây sau khi bạn bấm + Thêm giờ vàng hoặc Nạp mặc định S6 bên dưới.")</td></tr>
                         }
                         @for (var i = 0; i < this._bonusConfig.Events.Count; i++)
                         {
@@ -128,6 +129,22 @@ else
                                 <td><input class="form-control form-control-sm" @bind="ev.NameVi" /></td>
                                 <td><LookupNumberField Kind="GamePictureKind.Map" Number="ev.MapNumber ?? AllMaps" NumberChanged="number => ev.MapNumber = number == AllMaps ? null : (short)number" SpecialNumber="AllMaps" SpecialText="@L("All maps", "Mọi bản đồ")" /></td>
                                 <td><input class="form-control form-control-sm gr-bonus-start" type="time" value="@BonusEventsPlugIn.ParseStart(ev)?.ToString("HH:mm", CultureInfo.InvariantCulture)" @onchange="args => ev.StartTimeSydney = args.Value?.ToString() ?? string.Empty" aria-label="@L("Starts at", "Bắt đầu lúc")" /></td>
+                                <td>
+                                    <div class="d-flex flex-wrap gap-1 gr-bonus-days" role="group" aria-label="@L("Days of the week", "Ngày trong tuần")">
+                                        @foreach (var day in HNMO.Web.AdminPanel.Components.EasyForm.EventText.Week)
+                                        {
+                                            var on = ev.DaysOfWeek.Contains(day);
+                                            <button type="button"
+                                                    class="btn btn-xs @(on ? "btn-primary" : "btn-outline-secondary") px-1 py-0"
+                                                    style="font-size: 0.72rem;"
+                                                    title="@HNMO.Web.AdminPanel.Components.EasyForm.EventText.DayName(day)"
+                                                    aria-pressed="@(on ? "true" : "false")"
+                                                    @onclick="() => { if (!ev.DaysOfWeek.Remove(day)) { ev.DaysOfWeek.Add(day); } }">
+                                                @HNMO.Web.AdminPanel.Components.EasyForm.EventText.DayName(day, true)
+                                            </button>
+                                        }
+                                    </div>
+                                </td>
                                 <td><input class="form-control form-control-sm" type="number" @bind="ev.DurationMinutes" /></td>
                                 <td><input class="form-control form-control-sm" type="number" @bind="ev.ExpBonusPercent" /></td>
                                 <td><input class="form-control form-control-sm" type="number" @bind="ev.ItemDropBonusPercent" /></td>
