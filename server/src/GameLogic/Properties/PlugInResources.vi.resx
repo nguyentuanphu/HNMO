@@ -1239,6 +1239,15 @@
   <data name="MuHelperConfiguration_DefaultAutoAcceptGuild_Name" xml:space="preserve">
     <value>Mặc định: Tự nhận nhóm Bang hội</value>
   </data>
+  <data name="MuHelperConfiguration_ZenPerMinute_Name" xml:space="preserve">
+    <value>Zen trừ mỗi phút tự động đánh</value>
+  </data>
+  <data name="MuHelperConfiguration_DailyHoursLimit_Name" xml:space="preserve">
+    <value>Số giờ tự động đánh mỗi ngày của một nhân vật (0 = không giới hạn)</value>
+  </data>
+  <data name="MuHelperConfiguration_AllowedMapNumbers_Name" xml:space="preserve">
+    <value>Bản đồ được tự động đánh (để trống = tất cả)</value>
+  </data>
   <data name="RecoverConsumeHandlerConfiguration_TotalRecoverPercentage_Name" xml:space="preserve">
     <value>Tổng phần trăm hồi phục</value>
   </data>

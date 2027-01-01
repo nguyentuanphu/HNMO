@@ -310,12 +310,15 @@ public class MuHelperConfiguration
     public bool DefaultAutoAcceptGuild { get; set; }
 
     /// <summary>Gets or sets extra Zen charged per minute while MU Helper is active (0 = none).</summary>
+    [Display(ResourceType = typeof(PlugInResources), Name = nameof(PlugInResources.MuHelperConfiguration_ZenPerMinute_Name))]
     public int ZenPerMinute { get; set; }
 
     /// <summary>Gets or sets the daily Auto Play time limit in hours per character (0 = unlimited).</summary>
+    [Display(ResourceType = typeof(PlugInResources), Name = nameof(PlugInResources.MuHelperConfiguration_DailyHoursLimit_Name))]
     public double DailyHoursLimit { get; set; }
 
     /// <summary>Gets or sets the map numbers where Auto Play may run (empty = all maps allowed).</summary>
+    [Display(ResourceType = typeof(PlugInResources), Name = nameof(PlugInResources.MuHelperConfiguration_AllowedMapNumbers_Name))]
     public List<short> AllowedMapNumbers { get; set; } = [];
 
     /// <summary>Returns whether Auto Play may run on <paramref name="mapNumber"/>.</summary>
