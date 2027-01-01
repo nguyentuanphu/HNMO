@@ -53,6 +53,16 @@ public sealed class PlayerRulesPlugIn :
         }
     }
 
+    /// <summary>Broadcasts <c>F5 87</c> across every running game server context in one save.</summary>
+    public static async ValueTask BroadcastCastleSiegeSkillRuleAsync(IEnumerable<IGameContext> gameContexts, bool allowed)
+    {
+        ArgumentNullException.ThrowIfNull(gameContexts);
+        foreach (var context in gameContexts)
+        {
+            await BroadcastCastleSiegeSkillRuleAsync(context, allowed).ConfigureAwait(false);
+        }
+    }
+
     /// <inheritdoc />
     public async ValueTask PlayerStateChangedAsync(Player player, State previousState, State currentState)
     {

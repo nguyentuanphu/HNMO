@@ -162,4 +162,34 @@ public sealed class CastleSiegeSkillsOrdinaryMapsTests
             Assert.That(HnmoCastleSiegeSkillRuleViewPlugIn.BuildFrame(true), Is.EqualTo(new byte[] { 0xC2, 0x00, 0x06, 0xF5, 0x87, 0x01 }));
         });
     }
+
+    [Test]
+    public async ValueTask Broadcast_TwoServersOneSave_BothReceiveF587Async()
+    {
+        var server1 = GameContextTestHelper.CreateGameContext();
+        var server2 = GameContextTestHelper.CreateGameContext();
+        var p1 = await PlayerTestHelper.CreatePlayerAsync(server1).ConfigureAwait(false);
+        var p2 = await PlayerTestHelper.CreatePlayerAsync(server2).ConfigureAwait(false);
+
+        var received = new List<bool>();
+        var recorder = new Moq.Mock<HNMO.GameLogic.Views.IHnmoCastleSiegeSkillRuleViewPlugIn>();
+        recorder.Setup(r => r.ShowCastleSiegeSkillRuleAsync(Moq.It.IsAny<bool>()))
+            .Callback<bool>(val => received.Add(val))
+            .Returns(ValueTask.CompletedTask);
+
+        p1.ViewPlugIns.AddPlugIn(recorder.Object, true);
+        p2.ViewPlugIns.AddPlugIn(recorder.Object, true);
+
+        var wasClassic = ClassicRules.Active;
+        try
+        {
+            ClassicRules.Active = false;
+            await PlayerRulesPlugIn.BroadcastCastleSiegeSkillRuleAsync([server1, server2], allowed: true).ConfigureAwait(false);
+            Assert.That(received, Is.EqualTo(new[] { true, true }));
+        }
+        finally
+        {
+            ClassicRules.Active = wasClassic;
+        }
+    }
 }
