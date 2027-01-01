@@ -278,6 +278,71 @@ public class MonsterKillCounterTests
         }
     }
 
+    /// <summary>A can't save, B counts and saves, A saves late: nothing lost, nothing counted twice.</summary>
+    [Test]
+    public async ValueTask LateSaveAfterConflict_ACantSave_BCountsAndSaves_ASavesLate_NothingLostOrDoubledAsync()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-kills-conflict-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        var stateFile = Path.Combine(tempDir, "kills.json");
+        try
+        {
+            var sharedCharId = Guid.NewGuid();
+
+            // Seed initial 10 kills (Version = 1).
+            var (ctxSeed, pSeed, mapSeed) = await CreateGameContextAsync(stateFile, "Season 6.3", hostEnabled: true).ConfigureAwait(false);
+            await using (ctxSeed)
+            {
+                var seedPlayer = await CreateEnteredPlayerAsync(ctxSeed, pSeed, mapSeed, "hero", "HeroChar", sharedCharId).ConfigureAwait(false);
+                var seedPlugIn = MonsterKillCounterPlugIn.Get(ctxSeed)!;
+                var mob = ctxSeed.Configuration.Monsters.First(x => x.Number == 1);
+                for (var i = 0; i < 10; i++)
+                {
+                    await seedPlugIn.AttackableGotKilledAsync(CreateMonster(ctxSeed, mob, mapSeed), seedPlayer).ConfigureAwait(false);
+                }
+
+                Assert.That(await seedPlayer.SaveProgressAsync().ConfigureAwait(false), Is.True);
+            }
+
+            // Server A loads 10 (Version 1), kills 3 -> 13, but A's save cannot run yet (late save).
+            var (ctxA, pA, mapA) = await CreateGameContextAsync(stateFile, "Season 6.3", hostEnabled: true).ConfigureAwait(false);
+            await using var _a = ctxA;
+            var playerA = await CreateEnteredPlayerAsync(ctxA, pA, mapA, "hero", "HeroChar", sharedCharId).ConfigureAwait(false);
+            var plugInA = MonsterKillCounterPlugIn.Get(ctxA)!;
+            var mobA = ctxA.Configuration.Monsters.First(x => x.Number == 1);
+            for (var i = 0; i < 3; i++)
+            {
+                await plugInA.AttackableGotKilledAsync(CreateMonster(ctxA, mobA, mapA), playerA).ConfigureAwait(false);
+            }
+
+            // Server B loads 10 (Version 1), kills 5 -> 15, and saves (Version 2).
+            var (ctxB, pB, mapB) = await CreateGameContextAsync(stateFile, "Season 6.3", hostEnabled: true).ConfigureAwait(false);
+            await using var _b = ctxB;
+            var playerB = await CreateEnteredPlayerAsync(ctxB, pB, mapB, "hero", "HeroChar", sharedCharId).ConfigureAwait(false);
+            var plugInB = MonsterKillCounterPlugIn.Get(ctxB)!;
+            var mobB = ctxB.Configuration.Monsters.First(x => x.Number == 1);
+            for (var i = 0; i < 5; i++)
+            {
+                await plugInB.AttackableGotKilledAsync(CreateMonster(ctxB, mobB, mapB), playerB).ConfigureAwait(false);
+            }
+
+            Assert.That(await playerB.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+            // Server A saves late: TryCommit detects Version 1 conflict, re-reads 15, adds only delta 3 -> 18.
+            Assert.That(await playerA.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+            // Reload on fresh Server C to confirm persisted row has exact 18 kills (10 + 3 + 5).
+            var (ctxC, pC, mapC) = await CreateGameContextAsync(stateFile, "Season 6.3", hostEnabled: true).ConfigureAwait(false);
+            await using var _c = ctxC;
+            var playerC = await CreateEnteredPlayerAsync(ctxC, pC, mapC, "hero", "HeroChar", sharedCharId).ConfigureAwait(false);
+            Assert.That(MonsterKillCounterPlugIn.GetSnapshot(playerC)!.Total, Is.EqualTo(18));
+        }
+        finally
+        {
+            CleanupDir(tempDir);
+        }
+    }
+
     /// <summary>Verifies a failing counter store never breaks character save, uses LoadScopeRows, and writes the full count on retry.</summary>
     [Test]
     public async ValueTask StoreThrowsOnSave_CharacterSaveStillSucceeds_AndNextSaveWritesFullCountAsync()
@@ -560,7 +625,16 @@ public class MonsterKillCounterTests
 
         public IReadOnlyList<HnmoVersionedRow> LoadAllVersioned(string feature) => this._inner.LoadAllVersioned(feature);
 
-        public HnmoVersionedRow? FindVersioned(string feature, string scopeId) => this._inner.FindVersioned(feature, scopeId);
+        public HnmoVersionedRow? FindVersioned(string feature, string scopeId)
+        {
+            this.LoadScopeRowsCalls++;
+            if (this.ThrowOnLoad)
+            {
+                throw new InvalidOperationException("simulated counter DB load failure");
+            }
+
+            return this._inner.FindVersioned(feature, scopeId);
+        }
 
         public IReadOnlyList<HnmoFeatureRow> LoadScopeRows(string feature, string scopePrefix)
         {
@@ -577,6 +651,13 @@ public class MonsterKillCounterTests
             HnmoVersionedWrite? write,
             IReadOnlyList<HnmoFeatureRow> appends,
             IReadOnlyList<(string Feature, string ScopeId)> deletes)
-            => this._inner.TryCommit(write, appends, deletes);
+        {
+            if (this.ThrowOnUpsert)
+            {
+                throw new InvalidOperationException("simulated counter DB failure");
+            }
+
+            return this._inner.TryCommit(write, appends, deletes);
+        }
     }
 }

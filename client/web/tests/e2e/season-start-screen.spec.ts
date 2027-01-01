@@ -50,7 +50,7 @@ for (const language of ['en', 'vi'] as const) {
     }
     await expect(s6.locator('h2')).toContainText('Season 6.3');
     await expect(s9.locator('h2')).toContainText('Season 9');
-    await expect(page.locator('#servers .seasons-title')).toHaveText(language === 'vi' ? 'Chọn máy chủ' : 'Choose a server');
+    await expect(page.locator('#servers .seasons-title')).toHaveText(language === 'vi' ? 'Chọn server' : 'Choose a server');
     if (await s9.locator('.choice').count() === 0) await expect(s9.locator('.season-empty')).toBeVisible();
     // Side by side on a wide screen.
     const a = await s6.boundingBox();

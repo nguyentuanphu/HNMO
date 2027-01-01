@@ -485,12 +485,12 @@ public static partial class DeveloperHub
         HttpClient? client,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(Url))
+        var baseUrl = string.IsNullOrWhiteSpace(hubBaseUrl) ? Url : hubBaseUrl.TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(baseUrl))
         {
             return new HubSyncCallResult(false, 0, null, "hub_unconfigured");
         }
 
-        var baseUrl = string.IsNullOrWhiteSpace(hubBaseUrl) ? Url : hubBaseUrl.TrimEnd('/');
         try
         {
             using var response = await (client ?? DefaultClient).GetAsync($"{baseUrl}{path}", cancellationToken).ConfigureAwait(false);
@@ -521,7 +521,8 @@ public static partial class DeveloperHub
         string? accountToken,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(Url))
+        var baseUrl = string.IsNullOrWhiteSpace(hubBaseUrl) ? Url : hubBaseUrl.TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(baseUrl))
         {
             return new HubSyncCallResult(false, 0, null, "hub_unconfigured");
         }
@@ -532,7 +533,6 @@ public static partial class DeveloperHub
             return new HubSyncCallResult(false, 0, null, "host_sign_in_required");
         }
 
-        var baseUrl = string.IsNullOrWhiteSpace(hubBaseUrl) ? Url : hubBaseUrl.TrimEnd('/');
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}{path}") { Content = JsonContent.Create(payload) };

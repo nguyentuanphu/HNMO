@@ -7,7 +7,7 @@ import { fittedPanelScale, framedTop } from './nativeText.js';
 import { seasonNineFrame, seasonNinePart, seasonNinePicture } from './seasonNinePictures.js';
 
 /** The windows the web draws from their frames so far; any other keeps the look it has. */
-const DOCUMENTS = new Set(['my_inventory', 'inventory_extension', 'storage', 'npc_shop', 'trade', 'mix_inventory', 'my_shop', 'purchase_shop', 'character_info', 'main_frame', 'chat_input', 'party_info', 'guild_info', 'guild_make', 'friend_shell', 'move_command', 'generic_confirm_dialog', 'my_quest_info', 'npc_dialogue', 'quest_progress', 'pet_info', 'gens_ranking', 'command_window', 'option_window', 'blood_castle_enter', 'empire_guardian_enter', 'duel_watch', 'mu_helper_config', 'gateman']);
+const DOCUMENTS = new Set(['my_inventory', 'inventory_extension', 'storage', 'storage_ext', 'npc_shop', 'trade', 'mix_inventory', 'my_shop', 'purchase_shop', 'character_info', 'main_frame', 'chat_input', 'party_info', 'guild_info', 'guild_make', 'friend_shell', 'move_command', 'generic_confirm_dialog', 'my_quest_info', 'npc_dialogue', 'quest_progress', 'pet_info', 'gens_ranking', 'command_window', 'option_window', 'blood_castle_enter', 'empire_guardian_enter', 'duel_watch', 'duel_window', 'lucky_coin', 'master_level', 'master_level_band', 'mu_helper_config', 'mu_helper_skill_picker', 'pentagram_window', 'sys_menu', 'gateman']);
 
 export const SEASON_NINE_CANVAS_HEIGHT = 768;
 /** One unit of the frames' canvas (768 high) in reference pixels (480 high). */
@@ -26,6 +26,12 @@ export function dockedPanelWidth(doc: { seasonNine?: SeasonNineSize | null } | n
   return frame.width * (frame.canvasDp ? 1 : SEASON_NINE_UNIT);
 }
 
+/** Shared CSS scale for Season 9 docked panels on short landscape screens (e.g. 844×390). */
+export function seasonNineScrollScale(frame: SeasonNineSize, maxRow: number): number {
+  const unit = frame.canvasDp ? 1 : SEASON_NINE_UNIT;
+  return Math.min(frame.canvasDp ? 1 / SEASON_NINE_UNIT : 1 / unit, window.innerWidth / Math.max(1, maxRow));
+}
+
 /** Places a right-docked Season 9 panel with 1:1 scrollable text on short landscape screens; returns its CSS scale or null if not S9. */
 export function placeSeasonNineDocked(
   doc: { seasonNine?: SeasonNineSize | null; setScale(scale: number): void },
@@ -41,7 +47,7 @@ export function placeSeasonNineDocked(
   const height = frame.height * unit;
   const scroll = scrollOnShortLandscape && isShortLandscape();
   const maxRow = Math.max(rightPx + width, fitWidthPx);
-  const scrollScale = Math.min(frame.canvasDp ? 1 / SEASON_NINE_UNIT : 1 / unit, window.innerWidth / Math.max(1, maxRow));
+  const scrollScale = seasonNineScrollScale(frame, maxRow);
   const scale = scroll ? scrollScale : fittedPanelScale(maxRow, height);
   const effective = scale * unit;
   doc.setScale(effective);
@@ -208,10 +214,13 @@ const WEB_RULES = `.s9-frame .option-label:empty { display: none; }
 .s9w-mix_inventory #socket_list { font-size: 11px !important; line-height: normal !important; padding: 0 !important; }
 .s9w-mix_inventory .socket-row { width: 100%; height: 15.8px; }
 /* The stats' Vietnamese names are longer than the fields before their numbers: they start further left (cancel s9_frames.rcss's desktop translateX shift so Web doesn't shift twice). */
-.s9w-character_info .attr-label:lang(vi), .s9w-character_info.lang-vi .attr-label { left: 24px !important; width: 56px !important; transform: none !important; }
-.s9w-character_info .level-label:lang(vi), .s9w-character_info.lang-vi .level-label { left: 24px !important; width: 39px !important; transform: none !important; }
-/* The frame has no Quest button, which the blinking character button leads to: it stands above the lines on a plate of the frame's. */
-.s9w-character_info #btn_quest { left: 236px; top: 229px; bottom: auto; width: 70px; height: 30px; line-height: 30px; text-align: center; font-size: 12px; color: #d8c8a8; }`;
+.s9w-character_info .exp-label, .s9w-character_info .exp-text { top: 117px !important; }
+.s9w-character_info .exp-text { width: 243px !important; }
+.s9w-character_info .point-probability-text { top: 130px !important; }
+.s9w-character_info .point-text { top: 143px !important; height: 13px !important; }
+.s9w-character_info .attr-label { left: 30px !important; width: 130px !important; }
+.s9w-character_info .attr-label:lang(vi), .s9w-character_info.lang-vi .attr-label { left: 30px !important; width: 130px !important; transform: none !important; }
+.s9w-character_info .level-label:lang(vi), .s9w-character_info.lang-vi .level-label { left: 24px !important; width: 39px !important; transform: none !important; }`;
 
 /**
  * Lays a parsed document out on its frame; returns the window's size in canvas units and the CSS of its bitmaps.

@@ -341,4 +341,15 @@ public sealed class OnboardingStarterKitPageTests
         cut.WaitForState(() => cut.FindAll("#onboarding-steps .guide-step").Count > 0, LoadTimeout);
         Assert.That(cut.Markup, Does.Not.Contain(Resources.OnboardingNotInstalled));
     }
+
+    /// <summary>Shows a warning beside any starter kit item or buff that is inactive in the current season.</summary>
+    [Test]
+    public void ShowsWarningBesideInactiveKitItemsAndBuff()
+    {
+        var cut = this._context.Render<OnboardingStarterKit>();
+        cut.WaitForState(() => cut.FindAll("#kit-buff-card").Count > 0, LoadTimeout);
+
+        Assert.That(cut.FindAll(".kit-buff-inactive-warning"), Is.Not.Empty);
+        Assert.That(cut.FindAll(".kit-item-inactive-warning"), Is.Not.Empty);
+    }
 }

@@ -118,7 +118,7 @@ export function parseMovingData(data: unknown): number | null {
 /** The player's text for it. */
 export function movingDataText(percent: number, vi: boolean): string {
   return vi
-    ? `Máy chủ đang chuyển dữ liệu game sau bản cập nhật (${percent}%). Mọi game tạm đóng và sẽ tự mở lại khi xong.`
+    ? `Server đang chuyển dữ liệu game sau bản cập nhật (${percent}%). Mọi game tạm đóng và sẽ tự mở lại khi xong.`
     : `The server is moving its game data after an update (${percent}%). All games are closed and open again when it's done.`;
 }
 

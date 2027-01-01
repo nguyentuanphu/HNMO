@@ -142,8 +142,7 @@ public sealed class HostHealthDiagnosticsService
             databaseUp = overview.DatabaseUp;
             seasons = overview.Seasons;
             currentVersion = overview.Version;
-            backupCheckAvailable = true;
-            lastBackupUtc = TryParseSydneyTimestamp(overview.LastBackup?.CreatedSydney, this._timeZoneIdProvider?.Invoke());
+            (backupCheckAvailable, lastBackupUtc) = ResolveBackupProbe(overview.LastBackup);
 
             var latest = await this._overviewService.GetLatestAsync(forceRefresh: false, cancellationToken).ConfigureAwait(false);
             latestKnown = latest.Known;
@@ -439,9 +438,19 @@ public sealed class HostHealthDiagnosticsService
                 "Không thể kiểm tra phiên bản mới nhất.");
         }
 
-        if (TryParseNumericVersion(currentVersion, out var cur)
-            && TryParseNumericVersion(latestVersion, out var lat)
-            && cur < lat)
+        if (!TryParseNumericVersion(currentVersion, out var cur)
+            || !TryParseNumericVersion(latestVersion, out var lat))
+        {
+            return new DiagnosticCheckLine(
+                "version",
+                "Server version",
+                "Phiên bản server",
+                DiagnosticCheckStatus.CouldNotRun,
+                "Could not check latest version.",
+                "Không thể kiểm tra phiên bản mới nhất.");
+        }
+
+        if (cur < lat)
         {
             return new DiagnosticCheckLine(
                 "version",
@@ -475,7 +484,18 @@ public sealed class HostHealthDiagnosticsService
         return Version.TryParse(clean, out parsed!);
     }
 
-    private static DateTimeOffset? TryParseSydneyTimestamp(string? createdSydney, string? timeZoneId)
+    internal static (bool BackupCheckAvailable, DateTimeOffset? LastBackupUtc) ResolveBackupProbe(BackupInfo? lastBackup)
+    {
+        if (lastBackup is null)
+        {
+            return (true, null);
+        }
+
+        var parsed = TryParseSydneyTimestamp(lastBackup.CreatedSydney);
+        return (parsed is not null, parsed);
+    }
+
+    internal static DateTimeOffset? TryParseSydneyTimestamp(string? createdSydney, string? _ = null)
     {
         if (string.IsNullOrWhiteSpace(createdSydney))
         {
@@ -483,11 +503,6 @@ public sealed class HostHealthDiagnosticsService
         }
 
         var trimmed = createdSydney.Trim();
-        if (DateTimeOffset.TryParse(trimmed, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var dto))
-        {
-            return dto;
-        }
-
         if (DateTime.TryParseExact(
             trimmed,
             "yyyy-MM-dd HH:mm",
@@ -497,7 +512,7 @@ public sealed class HostHealthDiagnosticsService
         {
             try
             {
-                var tz = HostSettings.ResolveTimeZone(timeZoneId);
+                var tz = HostSettings.ResolveTimeZone("Australia/Sydney");
                 var utc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(sydneyLocal, DateTimeKind.Unspecified), tz);
                 return new DateTimeOffset(utc, TimeSpan.Zero);
             }
@@ -505,6 +520,11 @@ public sealed class HostHealthDiagnosticsService
             {
                 return new DateTimeOffset(DateTime.SpecifyKind(sydneyLocal, DateTimeKind.Utc), TimeSpan.Zero);
             }
+        }
+
+        if (DateTimeOffset.TryParse(trimmed, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var dto))
+        {
+            return dto;
         }
 
         return null;

@@ -132,7 +132,7 @@ export class MarriageWindow {
     }
 
     if (!s.enabled) {
-      body.append(el('p', L('Marriage is currently turned off on this server.', 'Tính năng Kết hôn hiện đang tắt trên máy chủ.'), 'hnmo-muted'));
+      body.append(el('p', L('Marriage is currently turned off on this server.', 'Tính năng Kết hôn hiện đang tắt trên server.'), 'hnmo-muted'));
       return;
     }
 

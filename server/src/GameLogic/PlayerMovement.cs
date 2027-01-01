@@ -135,7 +135,12 @@ internal sealed class PlayerMovement : IDisposable
         await this.ResetMovementStateAsync().ConfigureAwait(false);
         this.ResetUnchargedCorrections();
 
-        await this.MoveOnMapAsync(this._player.CurrentMap!, target, MoveType.Instant).ConfigureAwait(false);
+        if (this._player.CurrentMap is not { } currentMap)
+        {
+            return;
+        }
+
+        await this.MoveOnMapAsync(currentMap, target, MoveType.Instant).ConfigureAwait(false);
         this._player.Logger.LogDebug("MoveAsync: Observer Count: {0}", this._player.Observers.Count);
     }
 

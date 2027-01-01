@@ -18,6 +18,7 @@ import { BaseClass } from '../game/characterCalc.js';
 import { cloneAutoPlayConfig, initialAutoPlayConfig, normalizeExtraItems, PetAttackMode, SkillActivation } from '../game/autoPlayConfig.js';
 import type { AutoPlayConfig } from '../game/autoPlayConfig.js';
 import { defaultExtrasSettings, type AutoPlayExtras } from '../game/autoPlayExtras.js';
+import type { AutoPlayPrefsClient } from '../game/autoPlayPrefs.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { AutoPlayHnmoTabs } from './autoPlayHnmoTabs.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
@@ -316,6 +317,7 @@ export interface AutoPlaySettingsOptions {
   onToggle?: (open: boolean, widthPx: number) => void;
   /** HNMO Extras & Ultimate state shown inside the unified 1-page panel. */
   extras?: AutoPlayExtras;
+  prefs?: AutoPlayPrefsClient;
   isActive?: () => boolean;
   onToggleActive?: () => void;
   mapName?: (map: number) => string;
@@ -445,6 +447,7 @@ export class AutoPlaySettingsWindow {
         drainLife: feat.drainLife,
       },
       extras,
+      prefs: this.options.prefs,
       isActive: this.options.isActive,
       onToggleActive: this.options.onToggleActive,
       mapName: this.options.mapName ?? ((m) => `Map ${m}`),

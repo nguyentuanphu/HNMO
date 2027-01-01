@@ -115,7 +115,7 @@ export function evaluateAutoPlayFeature(
       allowed: false,
       lockedReason: 'disabled-by-host',
       tooltip: isVi
-        ? `${label} đã bị máy chủ tắt.`
+        ? `${label} đã bị server tắt.`
         : `${label} is disabled by the server.`,
     };
   }

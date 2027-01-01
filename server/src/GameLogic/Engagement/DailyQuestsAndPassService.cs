@@ -35,14 +35,17 @@ public sealed class DailyQuestsAndPassService
 
     private readonly IHnmoPlayerStateRowBackend _backend;
     private readonly GiftBoxDispatch _giftBoxDispatch;
+    private readonly Func<TimeZoneInfo> _timeZoneProvider;
     private readonly object _gate = new();
 
     /// <summary>Initializes a new instance of the <see cref="DailyQuestsAndPassService"/> class.</summary>
     /// <param name="backend">The player-state row backend.</param>
-    public DailyQuestsAndPassService(IHnmoPlayerStateRowBackend backend)
+    /// <param name="timeZoneProvider">Optional host timezone provider; defaults to <see cref="EngagementPolicyHelper.ResolveHostTimeZone"/>.</param>
+    public DailyQuestsAndPassService(IHnmoPlayerStateRowBackend backend, Func<TimeZoneInfo>? timeZoneProvider = null)
     {
         this._backend = backend ?? throw new ArgumentNullException(nameof(backend));
         this._giftBoxDispatch = new GiftBoxDispatch(backend);
+        this._timeZoneProvider = timeZoneProvider ?? (() => EngagementPolicyHelper.ResolveHostTimeZone());
     }
 
     /// <summary>Validates config invariants (free-only, Classic 0.97d purity, 0 GitHub links).</summary>
@@ -161,9 +164,10 @@ public sealed class DailyQuestsAndPassService
         int delta,
         EngagementHubPolicyState? policy,
         DailyQuestsAndPassConfig config,
-        DateTimeOffset nowUtc)
+        DateTimeOffset nowUtc,
+        TimeZoneInfo? timeZone = null)
     {
-        var dateKey = EngagementPolicyHelper.GetSydneyDateKey(nowUtc);
+        var dateKey = EngagementPolicyHelper.GetDateKey(nowUtc, timeZone ?? this._timeZoneProvider());
         if (accountId == Guid.Empty || delta <= 0)
         {
             return new DailyProgressResult(false, "invalid_request", dateKey, 0, 0);
@@ -341,10 +345,11 @@ public sealed class DailyQuestsAndPassService
     public IReadOnlyList<(DailyQuestDefinition Quest, int Current, bool Completed)> GetDailyQuestProgress(
         Guid accountId,
         DailyQuestsAndPassConfig config,
-        DateTimeOffset nowUtc)
+        DateTimeOffset nowUtc,
+        TimeZoneInfo? timeZone = null)
     {
         ArgumentNullException.ThrowIfNull(config);
-        var dateKey = EngagementPolicyHelper.GetSydneyDateKey(nowUtc);
+        var dateKey = EngagementPolicyHelper.GetDateKey(nowUtc, timeZone ?? this._timeZoneProvider());
         var progressScope = $"{config.Realm.ToSlug()}:{dateKey}:{accountId:N}";
         lock (this._gate)
         {

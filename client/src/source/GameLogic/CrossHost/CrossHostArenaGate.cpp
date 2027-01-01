@@ -456,7 +456,7 @@ CrossHostClientDecision EvaluateCrossHostClientGate(const CrossHostVenuePolicy& 
         {
             return Refuse("host_not_in_pilot_allowlist",
                           "Cross-Host Arena pilot is not enabled for this server.",
-                          "Đấu trường liên server thử nghiệm chưa mở cho máy chủ này.",
+                          "Đấu trường liên server thử nghiệm chưa mở cho server này.",
                           false, !consentOk);
         }
     }
@@ -465,7 +465,7 @@ CrossHostClientDecision EvaluateCrossHostClientGate(const CrossHostVenuePolicy& 
     {
         return Refuse("host_opt_out",
                       "This server host has disabled Cross-Host Arena.",
-                      "Chủ máy chủ hiện đang tắt Đấu trường liên server.",
+                      "Chủ server hiện đang tắt Đấu trường liên server.",
                       false, !consentOk);
     }
 
@@ -549,7 +549,7 @@ CrossHostDisclaimerText GetCrossHostPlayerDisclaimer()
         "Matches run on a temporary read-only character copy at an isolated exhibition venue. "
         "No items, Zen, Coins, XP, or stats ever move back to your home server, and leaderboards are display-only.",
         "Trận đấu chạy trên bản sao nhân vật tạm thời chỉ đọc tại đấu trường độc lập. "
-        "Không có vật phẩm, Zen, Coin, kinh nghiệm hay chỉ số nào được chuyển về máy chủ gốc, và bảng xếp hạng chỉ để hiển thị.",
+        "Không có vật phẩm, Zen, Coin, kinh nghiệm hay chỉ số nào được chuyển về server gốc, và bảng xếp hạng chỉ để hiển thị.",
         "I Understand & Continue",
         "Tôi đã hiểu & Tiếp tục",
     };

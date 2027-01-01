@@ -1196,27 +1196,27 @@ std::string DescribeMetadataFailure(RealmFailureKind kind)
         return {};
     case RealmFailureKind::Tls:
         return "HTTPS to the server failed: the certificate is not trusted, has another name, or TLS is older than 1.2. "
-               "Nothing was sent over plain HTTP. / Kết nối HTTPS tới máy chủ thất bại: chứng chỉ không được tin cậy, "
+               "Nothing was sent over plain HTTP. / Kết nối HTTPS tới server thất bại: chứng chỉ không được tin cậy, "
                "sai tên, hoặc TLS cũ hơn 1.2. Không có gì được gửi qua HTTP thường.";
     case RealmFailureKind::SchemeRefused:
-        return "The server's address uses a scheme this client refuses (only https). / Địa chỉ máy chủ dùng giao thức "
+        return "The server's address uses a scheme this client refuses (only https). / Địa chỉ server dùng giao thức "
                "mà máy khách từ chối (chỉ chấp nhận https).";
     case RealmFailureKind::BadConfig:
         return "client.ini WebScheme, WebPort, WebCaFile or the server address is refused. / WebScheme, WebPort, "
-               "WebCaFile hoặc địa chỉ máy chủ trong client.ini bị từ chối.";
+               "WebCaFile hoặc địa chỉ server trong client.ini bị từ chối.";
     case RealmFailureKind::TooLarge:
-        return "The server sent more data than a server list can be; it was refused. / Máy chủ gửi dữ liệu lớn hơn "
-               "mức cho phép của danh sách máy chủ; dữ liệu bị từ chối.";
+        return "The server sent more data than a server list can be; it was refused. / Server gửi dữ liệu lớn hơn "
+               "mức cho phép của danh sách server; dữ liệu bị từ chối.";
     case RealmFailureKind::Timeout:
-        return "The server did not answer in time. / Máy chủ không trả lời kịp.";
+        return "The server did not answer in time. / Server không trả lời kịp.";
     case RealmFailureKind::Redirect:
-        return "The server answered with a redirect, which this client never follows. / Máy chủ trả về chuyển hướng, "
+        return "The server answered with a redirect, which this client never follows. / Server trả về chuyển hướng, "
                "máy khách không bao giờ đi theo.";
     case RealmFailureKind::Network:
     case RealmFailureKind::Http:
-        return "The server's realm list could not be read. / Không đọc được danh sách realm của máy chủ.";
+        return "The server's realm list could not be read. / Không đọc được danh sách realm của server.";
     default:
-        return "The server's realm list is invalid and was refused. / Danh sách realm của máy chủ không hợp lệ và bị "
+        return "The server's realm list is invalid and was refused. / Danh sách realm của server không hợp lệ và bị "
                "từ chối.";
     }
 }

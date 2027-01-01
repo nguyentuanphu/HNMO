@@ -58,6 +58,9 @@ public static class DevQaBotStudioEndpoints
         endpoints.MapGet("/api/admin/devqa/status", HandleStatusAsync)
             .RequireAuthorization(AdminPolicies.Administrator);
 
+        endpoints.MapGet("/api/admin/devqa/lease", HandleLeaseAsync)
+            .RequireAuthorization(AdminPolicies.Administrator);
+
         endpoints.MapPost("/api/admin/devqa/stop-all", HandleStopAllAsync)
             .RequireAuthorization(AdminPolicies.Administrator);
 
@@ -83,6 +86,28 @@ public static class DevQaBotStudioEndpoints
         }
 
         return Results.Json(status, statusCode: StatusCodes.Status200OK);
+    }
+
+    /// <summary>Handles <c>GET /api/admin/devqa/lease</c> (Row 134): hands out the signed <c>HNMO-DEV-QA-LEASE-V1</c> envelope only on Hub-signed developer machines.</summary>
+    public static async Task<IResult> HandleLeaseAsync(
+        HttpContext httpContext,
+        DevQaBotStudioHostService hostService)
+    {
+        ArgumentNullException.ThrowIfNull(httpContext);
+        ArgumentNullException.ThrowIfNull(hostService);
+
+        httpContext.Response.Headers.CacheControl = "no-store";
+        var (ok, rawEnvelopeJson, errorCode) = hostService.TryGetSignedLeaseEnvelope(
+            await GetDeveloperHashAsync(httpContext).ConfigureAwait(false),
+            GetOriginHash(httpContext));
+        if (!ok || string.IsNullOrWhiteSpace(rawEnvelopeJson))
+        {
+            return Results.Json(
+                new DevQaLeaseErrorResponseDto { ErrorCode = errorCode },
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        return Results.Text(rawEnvelopeJson, "application/json", Encoding.UTF8, StatusCodes.Status200OK);
     }
 
     /// <summary>Handles <c>POST /api/admin/devqa/stop-all</c>.</summary>
@@ -134,8 +159,12 @@ public static class DevQaBotStudioEndpoints
 /// <summary>Host service coordinating <see cref="DevQaLeaseVerifier"/> and <see cref="DevQaSwarmGuard"/>.</summary>
 public sealed class DevQaBotStudioHostService
 {
+    /// <summary>Maximum allowed validity span for a short-lived developer QA lease.</summary>
+    public static readonly TimeSpan MaxLeaseValidity = TimeSpan.FromHours(24);
+
     private readonly DevQaSwarmGuard _swarmGuard;
     private readonly Func<bool> _isFeatureEnabled;
+    private readonly Func<bool> _isDeveloperMachine;
     private readonly string _leaseFilePath;
     private readonly string _clockHighWaterPath;
     private readonly Func<DateTimeOffset> _utcNow;
@@ -148,14 +177,17 @@ public sealed class DevQaBotStudioHostService
     /// <param name="isFeatureEnabled">Hub switch evaluator for <c>dev-qa:bot-studio</c>.</param>
     /// <param name="saveDirectory">Directory containing <c>devqa-lease.json</c>.</param>
     /// <param name="utcNow">Optional UTC clock.</param>
+    /// <param name="isDeveloperMachine">Optional Hub-signed developer machine evaluator; defaults to <see cref="DeveloperHub.IsDeveloperMachineExempt"/>.</param>
     public DevQaBotStudioHostService(
         DevQaSwarmGuard swarmGuard,
         Func<bool> isFeatureEnabled,
         string saveDirectory,
-        Func<DateTimeOffset>? utcNow = null)
+        Func<DateTimeOffset>? utcNow = null,
+        Func<bool>? isDeveloperMachine = null)
     {
         this._swarmGuard = swarmGuard ?? throw new ArgumentNullException(nameof(swarmGuard));
         this._isFeatureEnabled = isFeatureEnabled ?? throw new ArgumentNullException(nameof(isFeatureEnabled));
+        this._isDeveloperMachine = isDeveloperMachine ?? new Func<bool>(() => DeveloperHub.IsDeveloperMachineExempt());
         this._leaseFilePath = Path.Combine(saveDirectory, DevQaBotStudioEndpoints.DefaultLeaseFileName);
         this._clockHighWaterPath = Path.Combine(saveDirectory, DevQaBotStudioEndpoints.DefaultClockHighWaterFileName);
         this._utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
@@ -230,6 +262,64 @@ public sealed class DevQaBotStudioHostService
         };
     }
 
+    /// <summary>
+    /// Returns the raw signed <c>HNMO-DEV-QA-LEASE-V1</c> envelope when this computer is Hub-signed as a developer machine,
+    /// <c>dev-qa:bot-studio</c> is enabled, and the short-lived lease verifies for <paramref name="developerHash"/> and <paramref name="originHash"/>.
+    /// </summary>
+    public (bool Ok, string? RawEnvelopeJson, string ErrorCode) TryGetSignedLeaseEnvelope(string developerHash = "", string originHash = "")
+    {
+        if (!this._isDeveloperMachine())
+        {
+            return (false, null, "developer_machine_required");
+        }
+
+        var nowUtc = this._utcNow();
+        var featureAllowed = this._isFeatureEnabled();
+        if (!featureAllowed)
+        {
+            return (false, null, "feature_disabled");
+        }
+
+        var keysByKid = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        Span<byte> rawKey = stackalloc byte[Ed25519Verifier.PublicKeySize];
+        foreach (var key in this.TrustedKeys)
+        {
+            if (Ed25519Verifier.TryParsePemPublicKey(key, rawKey, out var keyId) && keyId is not null)
+            {
+                keysByKid[keyId] = key;
+            }
+        }
+
+        var result = DevQaLeaseVerifier.VerifyFromDisk(
+            this._leaseFilePath,
+            new DevQaLeaseVerificationContext
+            {
+                ExpectedDevGoogleIdHash = developerHash,
+                TargetOriginHash = originHash,
+                NowUtc = nowUtc,
+                TargetHostId = DeveloperHub.MachineId,
+                FeatureSwitchEnabled = featureAllowed,
+                AllowEqualRevisionOnReload = true,
+                TrustedKeysByKid = keysByKid,
+            },
+            this._clockHighWaterPath);
+
+        if (!result.IsValid || result.Payload is null)
+        {
+            return (false, null, result.ErrorCode ?? "lease_invalid");
+        }
+
+        if (result.Payload.ExpiresAtUtc - result.Payload.IssuedAtUtc > MaxLeaseValidity)
+        {
+            return (false, null, "lease_validity_too_long");
+        }
+
+        var rawEnvelope = File.Exists(this._leaseFilePath) ? File.ReadAllText(this._leaseFilePath) : null;
+        return string.IsNullOrWhiteSpace(rawEnvelope)
+            ? (false, null, "lease_missing")
+            : (true, rawEnvelope, string.Empty);
+    }
+
     /// <summary>Immediately despawns all active Dev/QA bot sessions.</summary>
     /// <param name="reason">Reason code.</param>
     /// <returns>Number of despawned bot sessions.</returns>
@@ -261,6 +351,14 @@ public sealed class DevQaStatusResponseDto
     /// <summary>Gets or sets the active headless swarm bot count.</summary>
     [JsonPropertyName("activeSwarmBots")]
     public int ActiveSwarmBots { get; set; }
+}
+
+/// <summary>Obfuscar-safe error DTO for <c>GET /api/admin/devqa/lease</c>.</summary>
+public sealed class DevQaLeaseErrorResponseDto
+{
+    /// <summary>Gets or sets the machine-readable error code.</summary>
+    [JsonPropertyName("errorCode")]
+    public string ErrorCode { get; set; } = string.Empty;
 }
 
 /// <summary>Obfuscar-safe response DTO for <c>POST /api/admin/devqa/stop-all</c>.</summary>
