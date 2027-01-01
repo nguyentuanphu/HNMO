@@ -90,7 +90,7 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
     public static MarketPlugIn? Find(IGameContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return new FeaturePlugInContainer(context.PlugInManager).GetPlugIn<MarketPlugIn>();
+        return context.FeaturePlugIns?.GetPlugIn<MarketPlugIn>();
     }
 
     /// <summary>Derives a deterministic <see cref="Guid"/> receipt operation identifier for a market operation reference.</summary>
