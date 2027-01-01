@@ -281,6 +281,11 @@ public class BuyRequestAction
                                 return;
                             }
 
+                            if (botPurchase is not null)
+                            {
+                                item.EnsureSerial();
+                            }
+
                             var saveOutcome = await SaveSaleWithOutcomeAsync(purchase, item, itemContext).ConfigureAwait(false);
                             if (saveOutcome != SaleSaveOutcome.Saved)
                             {

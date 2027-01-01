@@ -135,6 +135,7 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         if (state.StartupState == (int)StartupPhase.Done)
         {
             await this.RunMaintenanceAsync(gameContext, state).ConfigureAwait(false);
+            await BotStore.CleanupStaleBotSoldItemsIfDueAsync(gameContext).ConfigureAwait(false);
             return;
         }
 
