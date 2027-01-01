@@ -235,7 +235,7 @@ function categoryName(category: string): string {
     case 'tickets': return tx('Event tickets', 'Vé sự kiện');
     case 'cosmetic': case 'cosmetics': return tx('Cosmetics', 'Trang trí');
     case 'consumable': case 'consumables': return tx('Consumables', 'Vật phẩm tiêu hao');
-    default: return category;
+    default: return tx('Other', 'Khác');
   }
 }
 

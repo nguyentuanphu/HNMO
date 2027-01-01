@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
 
 const GFX_DIR = fileURLToPath(new URL('../../../src/bin/Data_S9/Interface/GFx', import.meta.url));
-const PHONES = [[844, 390], [390, 844]] as const;
+const PHONES = [[360, 740], [390, 844], [844, 390]] as const;
 const LANGS = ['en', 'vi'] as const;
 
 type Open = () => Promise<void>;
