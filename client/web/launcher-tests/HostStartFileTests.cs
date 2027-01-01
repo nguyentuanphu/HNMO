@@ -308,4 +308,52 @@ public sealed class HostStartFileTests
             Assert.That(HostStartFileBuilder.IsValidOptionalSeason("xyz"), Is.False);
         });
     }
+
+    /// <summary>Verifies strict server-side validation of browser-generated 16/32/48/256 PNG-in-ICO payloads.</summary>
+    [Test]
+    public void ValidateMultiSizeIcoFrames_ChecksCountDimensionsAndPngIhdr()
+    {
+        static byte[] MakePngHeader(uint w, uint h)
+        {
+            var buf = new byte[24];
+            buf[0] = 0x89; buf[1] = 0x50; buf[2] = 0x4E; buf[3] = 0x47;
+            buf[4] = 0x0D; buf[5] = 0x0A; buf[6] = 0x1A; buf[7] = 0x0A;
+            buf[12] = (byte)'I'; buf[13] = (byte)'H'; buf[14] = (byte)'D'; buf[15] = (byte)'R';
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(buf.AsSpan(16, 4), w);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(buf.AsSpan(20, 4), h);
+            return buf;
+        }
+
+        var validIco = HostStartFileBuilder.BuildMultiSizeIco(new Dictionary<int, byte[]>
+        {
+            [16] = MakePngHeader(16, 16),
+            [32] = MakePngHeader(32, 32),
+            [48] = MakePngHeader(48, 48),
+            [256] = MakePngHeader(256, 256),
+        });
+
+        var wrongCount = HostStartFileBuilder.BuildMultiSizeIco(new Dictionary<int, byte[]>
+        {
+            [16] = MakePngHeader(16, 16),
+            [32] = MakePngHeader(32, 32),
+        });
+
+        var wrongIhdr = HostStartFileBuilder.BuildMultiSizeIco(new Dictionary<int, byte[]>
+        {
+            [16] = MakePngHeader(16, 16),
+            [32] = MakePngHeader(32, 32),
+            [48] = MakePngHeader(48, 48),
+            [256] = MakePngHeader(128, 128),
+        });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(PeIconResourceWriter.ValidateMultiSizeIcoFrames(validIco, out var okErr), Is.True, okErr);
+            Assert.That(PeIconResourceWriter.ValidateMultiSizeIcoFrames(wrongCount, out var cntErr), Is.False);
+            Assert.That(cntErr, Is.EqualTo("invalid-frame-count"));
+            Assert.That(PeIconResourceWriter.ValidateMultiSizeIcoFrames(wrongIhdr, out var dimErr), Is.False);
+            Assert.That(dimErr, Is.EqualTo("ihdr-dimension-mismatch"));
+            Assert.That(() => PeIconResourceWriter.ReadIconsFromPe([0x4D, 0x5A, 0x00, 0x00]), Throws.TypeOf<InvalidDataException>());
+        });
+    }
 }

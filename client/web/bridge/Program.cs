@@ -1220,7 +1220,7 @@ app.MapGet("/download/host-start.exe", async (HttpContext ctx, IHttpClientFactor
         }
     }
 
-    const int maxLogoDownloadBytes = 512 * 1024;
+    const int maxLogoDownloadBytes = HNMO.Interfaces.HostBrandAssetValidator.MaxIconBytes;
     if (logoUri is not null)
     {
         try
