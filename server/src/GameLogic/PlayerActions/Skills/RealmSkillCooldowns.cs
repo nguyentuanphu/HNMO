@@ -7,6 +7,8 @@ namespace HNMO.GameLogic.PlayerActions.Skills;
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns;
 
 /// <summary>
 /// Holds active skill cooldowns in memory per Realm (<see cref="IGameContext"/>) and character.
@@ -68,7 +70,8 @@ public static class RealmSkillCooldowns
                 }
             }
 
-            if (!SkillDelays.HasPassed(skill.Number, latestGroupUse, now))
+            var agility = (int)(player.Attributes?[Stats.TotalAgility] ?? 0);
+            if (!SkillDelays.HasPassedForAgility(skill.Number, latestGroupUse, now, agility, ClassicRules.Active))
             {
                 return false;
             }
@@ -94,10 +97,12 @@ public static class RealmSkillCooldowns
         }
 
         var bucket = GetBucket(player.GameContext, character);
+        var agility = (int)(player.Attributes?[Stats.TotalAgility] ?? 0);
+        var isClassic = ClassicRules.Active;
         lock (bucket.Gate)
         {
             return SkillDelays.GetCooldownGroupMembers(skillNumber)
-                .Any(member => bucket.LastUses.TryGetValue(member, out var lastUse) && !SkillDelays.HasPassed(skillNumber, lastUse, now));
+                .Any(member => bucket.LastUses.TryGetValue(member, out var lastUse) && !SkillDelays.HasPassedForAgility(skillNumber, lastUse, now, agility, isClassic));
         }
     }
 
@@ -184,11 +189,13 @@ public static class RealmSkillCooldowns
         var plugInNow = plugInUtcNow ?? utcNow;
         var merged = new Dictionary<short, (int RemainingMs, int TotalMs)>();
 
+        var agility = (int)(player.Attributes?[Stats.TotalAgility] ?? 0);
+        var isClassic = ClassicRules.Active;
         lock (bucket.Gate)
         {
             foreach (var (skillNumber, lastUse) in bucket.LastUses)
             {
-                var remaining = SkillDelays.GetRemainingDelay(skillNumber, lastUse, utcNow);
+                var remaining = SkillDelays.GetRemainingDelayForAgility(skillNumber, lastUse, utcNow, agility, isClassic);
                 if (remaining <= TimeSpan.Zero)
                 {
                     continue;
@@ -196,7 +203,7 @@ public static class RealmSkillCooldowns
 
                 var canonical = SkillDelays.GetCooldownGroupKey(skillNumber);
                 var remainingMs = (int)Math.Ceiling(remaining.TotalMilliseconds);
-                var totalMs = (int)Math.Ceiling(SkillDelays.GetDelay(skillNumber).TotalMilliseconds);
+                var totalMs = (int)Math.Ceiling(SkillDelays.GetDelayForAgility(skillNumber, agility, isClassic).TotalMilliseconds);
                 if (!merged.TryGetValue(canonical, out var existing) || remainingMs > existing.RemainingMs)
                 {
                     merged[canonical] = (remainingMs, Math.Max(totalMs, remainingMs));

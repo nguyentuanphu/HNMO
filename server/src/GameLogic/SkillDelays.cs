@@ -184,8 +184,46 @@ public static class SkillDelays
     /// <param name="now">The current time.</param>
     /// <returns>The remaining delay, or <see cref="TimeSpan.Zero"/> when ready.</returns>
     public static TimeSpan GetRemainingDelay(short skillNumber, DateTime? lastUse, DateTime now)
+        => GetRemainingDelayForAgility(skillNumber, lastUse, now, agility: 0, isClassic: true);
+
+    /// <summary>
+    /// Gets the delay of a skill adjusted for the character's total Agility.
+    /// Classic keeps the fixed base delay unchanged; other seasons reduce the wait smoothly down to a 50% floor.
+    /// </summary>
+    /// <param name="skillNumber">The skill number.</param>
+    /// <param name="agility">The character's total Agility.</param>
+    /// <param name="isClassic">Whether the realm runs Classic rules (no Agility reduction).</param>
+    /// <returns>The effective delay; <see cref="TimeSpan.Zero"/> for a skill without delay.</returns>
+    public static TimeSpan GetDelayForAgility(short skillNumber, int agility, bool isClassic = false)
     {
-        var delay = GetDelay(skillNumber);
+        var baseDelay = GetDelay(skillNumber);
+        if (baseDelay <= TimeSpan.Zero || isClassic || agility <= 0)
+        {
+            return baseDelay;
+        }
+
+        // Smooth bounded reduction: 0 Agility -> 100%, 5000+ Agility -> 50% floor (never 0 ms spam).
+        var factor = Math.Clamp(1.0 - (agility / 10_000.0), 0.5, 1.0);
+        return TimeSpan.FromMilliseconds(Math.Max(1.0, baseDelay.TotalMilliseconds * factor));
+    }
+
+    /// <summary>
+    /// Determines whether a skill which was last used at <paramref name="lastUse"/> may be used at <paramref name="now"/>,
+    /// taking the character's Agility into account on non-Classic realms.
+    /// </summary>
+    public static bool HasPassedForAgility(short skillNumber, DateTime? lastUse, DateTime now, int agility, bool isClassic = false)
+    {
+        var delay = GetDelayForAgility(skillNumber, agility, isClassic);
+        return lastUse is null || delay <= TimeSpan.Zero || now - lastUse.Value >= delay * ToleranceFactor;
+    }
+
+    /// <summary>
+    /// Gets the remaining full client-display delay for a skill which was last used at <paramref name="lastUse"/>,
+    /// taking the character's Agility into account on non-Classic realms.
+    /// </summary>
+    public static TimeSpan GetRemainingDelayForAgility(short skillNumber, DateTime? lastUse, DateTime now, int agility, bool isClassic = false)
+    {
+        var delay = GetDelayForAgility(skillNumber, agility, isClassic);
         if (lastUse is null || delay <= TimeSpan.Zero)
         {
             return TimeSpan.Zero;
