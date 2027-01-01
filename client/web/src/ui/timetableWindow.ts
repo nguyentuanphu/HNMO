@@ -19,6 +19,7 @@ import {
 } from './eventsTimetableModal.js';
 import { currentSeason } from '../dataRoot.js';
 import { HnmoModalPanel } from './hnmoPanel.js';
+import { fetchLiveEventStream, type LiveEventStreamPayload } from './liveEventsWatchClient.js';
 import { loadingLine, refusedInArena } from './serverAnswer.js';
 
 export interface TimetableEntryState {
@@ -110,10 +111,15 @@ export class TimetableWindow {
   private reminderTimer: number | null = null;
   private pendingRequests = 0;
   private reminders: EventReminderRecord[] = [];
+  private liveStream: LiveEventStreamPayload | null = null;
+  private viewingLiveEvents = false;
+  private liveStreamToken = 0;
 
   constructor(private readonly options: TimetableWindowOptions) {
     this.panel = new HnmoModalPanel('hnmoTimetable', '', () => this.render());
     this.panel.onClose(() => {
+      this.liveStreamToken++;
+      this.viewingLiveEvents = false;
       if (this.timer !== null) {
         window.clearInterval(this.timer);
         this.timer = null;
@@ -257,12 +263,22 @@ export class TimetableWindow {
     if (refusedInArena()) return;
     this.panel.open();
     this.request();
+    void this.refreshLiveStream();
     this.render();
     if (this.timer === null) {
       this.timer = window.setInterval(() => {
         if (this.panel.isOpen) this.render();
       }, 1000);
     }
+  }
+
+  private async refreshLiveStream(): Promise<void> {
+    const token = ++this.liveStreamToken;
+    const payload = await fetchLiveEventStream();
+    if (token !== this.liveStreamToken || !this.panel.isOpen) return;
+    this.liveStream = payload;
+    if (!payload.enabled) this.viewingLiveEvents = false;
+    this.render();
   }
 
   close(): void {
@@ -352,6 +368,17 @@ export class TimetableWindow {
       });
       tabs.append(btn);
     }
+    if (this.liveStream?.enabled) {
+      const watchBtn = el('button', L('Watch live', 'Xem trực tiếp'), this.viewingLiveEvents ? 'hnmo-btn hnmo-btn-primary' : 'hnmo-btn');
+      watchBtn.id = 'hnmo_timetable_watch_live';
+      watchBtn.type = 'button';
+      watchBtn.addEventListener('click', () => {
+        this.viewingLiveEvents = !this.viewingLiveEvents;
+        if (this.viewingLiveEvents) void this.refreshLiveStream();
+        this.render();
+      });
+      tabs.append(watchBtn);
+    }
     if (this.options.onOpenAlerts) {
       const alertsBtn = el('button', L('Browser Alerts', 'Thông Báo'), 'hnmo-btn');
       alertsBtn.type = 'button';
@@ -365,6 +392,11 @@ export class TimetableWindow {
     refreshBtn.addEventListener('click', () => this.request());
     tabs.append(refreshBtn);
     body.append(tabs);
+
+    if (this.viewingLiveEvents && this.liveStream?.enabled) {
+      this.renderLiveEvents(body, this.liveStream);
+      return;
+    }
 
     const filtered = (s.entries ?? []).filter((e) => this.filter === 'all' || e.category === this.filter);
     if (!filtered.length) {
@@ -464,6 +496,60 @@ export class TimetableWindow {
         );
       }
       body.append(winnersCard);
+    }
+  }
+
+  private renderLiveEvents(body: HTMLElement, stream: LiveEventStreamPayload): void {
+    const header = el('div', undefined, 'hnmo-card');
+    header.append(
+      el('strong', L('Live Event Stream (read-only)', 'Xem sự kiện trực tiếp (chỉ đọc)')),
+      el(
+        'div',
+        L(
+          `Viewers: ${stream.activeViewers}/${stream.maxViewers} · Blood Castle & Devil Square`,
+          `Người xem: ${stream.activeViewers}/${stream.maxViewers} · Huyết Lâu & Quảng Trường Quỷ`,
+        ),
+        'hnmo-muted',
+      ),
+    );
+    const actions = el('div');
+    actions.style.display = 'flex';
+    actions.style.gap = '6px';
+    actions.style.marginTop = '6px';
+    const refreshBtn = el('button', L('Refresh', 'Làm mới'), 'hnmo-btn');
+    refreshBtn.type = 'button';
+    refreshBtn.addEventListener('click', () => { void this.refreshLiveStream(); });
+    const backBtn = el('button', L('Back to timetable', 'Quay lại lịch'), 'hnmo-btn');
+    backBtn.type = 'button';
+    backBtn.addEventListener('click', () => {
+      this.viewingLiveEvents = false;
+      this.render();
+    });
+    actions.append(refreshBtn, backBtn);
+    header.append(actions);
+    body.append(header);
+
+    if (stream.events.length === 0) {
+      body.append(el('p', L('No active Blood Castle or Devil Square maps right now.', 'Hiện không có bản đồ Huyết Lâu hoặc Quảng Trường Quỷ nào đang chạy.'), 'hnmo-muted'));
+      return;
+    }
+
+    for (const ev of stream.events) {
+      const card = el('div', undefined, 'hnmo-card');
+      const title = `${ev.type ?? 'Event'}${ev.level ? ` ${ev.level}` : ''}${ev.mapName ? ` — ${ev.mapName}` : ''}`;
+      card.append(el('strong', title));
+      const info: string[] = [];
+      if (ev.state) info.push(ev.state);
+      if (typeof ev.participants === 'number') {
+        info.push(L(`${ev.participants} players`, `${ev.participants} người chơi`));
+      }
+      if (typeof ev.remainingSeconds === 'number' && ev.remainingSeconds >= 0) {
+        const m = Math.floor(ev.remainingSeconds / 60);
+        const s = Math.floor(ev.remainingSeconds % 60);
+        info.push(`${m}:${String(s).padStart(2, '0')}`);
+      }
+      if (info.length > 0) card.append(el('div', info.join(' · '), 'hnmo-muted'));
+      body.append(card);
     }
   }
 }
