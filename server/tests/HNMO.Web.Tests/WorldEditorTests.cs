@@ -110,7 +110,7 @@ public class WorldEditorTests
         attrs[300] = 0x10; // Water
 
         var written = service.WriteClientAttributes(0, attrs);
-        Assert.That(written, Has.Count.EqualTo(2));
+        Assert.That(written, Has.Count.EqualTo(3));
 
         var webAtt = Path.Combine(webDir, "World1", "EncTerrain1.att");
         var serverAtt = Path.Combine(serverDir, "World1", "EncTerrain1.att");
@@ -165,7 +165,7 @@ public class WorldEditorTests
         rawObj[1] = 0; // map 0
         rawObj[2] = 1; // 1 object
         var objWritten = service.WriteClientObjects(0, rawObj);
-        Assert.That(objWritten, Has.Count.EqualTo(2));
+        Assert.That(objWritten, Has.Count.EqualTo(3));
         Assert.That(File.Exists(Path.Combine(webDir, "World1", "EncTerrain1.obj")), Is.True);
 
         // 2. Write mini_map.tga + .ozt (4x4 RGBA -> 18 + 64 = 82-byte TGA)
@@ -396,17 +396,15 @@ public class WorldEditorTests
         // Writes and pack rebuilds target exclusively Data/s9 and Data/packs/s9, never base Data/packs or base webDir.
         var attrs = new byte[TerrainFileConverter.TileCount];
         attrs[42] = 0x05;
-        var writtenAtt = s9Editor.WriteClientAttributes(0, attrs);
-        Assert.That(writtenAtt, Has.Count.EqualTo(1));
-        Assert.That(Path.GetFullPath(writtenAtt[0]), Is.EqualTo(Path.GetFullPath(Path.Combine(s9LooseDir, "World1", "EncTerrain1.att"))));
+        var writtenAtt = s9Editor.WriteClientAttributes(0, attrs, HnmoSeasonInstance.SeasonNine);
+        Assert.That(writtenAtt.Select(Path.GetFullPath), Does.Contain(Path.GetFullPath(Path.Combine(s9LooseDir, "World1", "EncTerrain1.att"))));
         Assert.That(File.Exists(Path.Combine(dataDir, "World1", "EncTerrain1.att")), Is.False);
         Assert.That(File.Exists(Path.Combine(webDir, "World1", "EncTerrain1.att")), Is.False);
 
         var rawObj = new byte[34];
         rawObj[2] = 1;
-        var writtenObj = s9Editor.WriteClientObjects(82, rawObj);
-        Assert.That(writtenObj, Has.Count.EqualTo(1));
-        Assert.That(Path.GetFullPath(writtenObj[0]), Is.EqualTo(Path.GetFullPath(Path.Combine(s9LooseDir, "World83", "EncTerrain83.obj"))));
+        var writtenObj = s9Editor.WriteClientObjects(82, rawObj, HnmoSeasonInstance.SeasonNine);
+        Assert.That(writtenObj.Select(Path.GetFullPath), Does.Contain(Path.GetFullPath(Path.Combine(s9LooseDir, "World83", "EncTerrain83.obj"))));
 
         var writtenMinimap = s9Editor.WriteClientMinimap(82, Enumerable.Repeat((byte)0x40, 2 * 2 * 4).ToArray(), 2, 2);
         Assert.That(writtenMinimap, Has.Count.EqualTo(1));
@@ -618,6 +616,29 @@ public class WorldEditorTests
             Assert.That(viGateLabels[destSameBounds], Does.Contain("(cổng đến)"));
             Assert.That(viGateLabels.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count(), Is.EqualTo(gates.Count));
         });
+    }
+
+    /// <summary>Verifies WriteClientAttributes mirrors Save All edits into each season's own overlay folder (s6, s9, arena, classic) with no cross-season leakage.</summary>
+    [Test]
+    public void WriteClientAttributes_MirrorsIntoExactPerSeasonOverlayFolder()
+    {
+        var serverDir = Path.Combine(this._tempRoot, "overlaySeasonServer", "data");
+        var webDir = Path.Combine(this._tempRoot, "overlaySeasonWeb", "data");
+        Directory.CreateDirectory(serverDir);
+        Directory.CreateDirectory(webDir);
+
+        var service = new WorldEditorDataService(serverDir, webDir);
+        var attrs = new byte[TerrainFileConverter.TileCount];
+        attrs[10] = 0x01;
+
+        var overlayBase = Path.Combine(this._tempRoot, "overlaySeasonServer", "save", "editor-overlay");
+        foreach (var season in new[] { "s6", "s9", "arena", "classic" })
+        {
+            var written = service.WriteClientAttributes(0, attrs, season);
+            var expectedOverlay = Path.GetFullPath(Path.Combine(overlayBase, season, "world1", "encterrain1.att"));
+            Assert.That(written.Select(Path.GetFullPath), Does.Contain(expectedOverlay));
+            Assert.That(File.Exists(expectedOverlay), Is.True, $"Expected overlay file for season '{season}' at {expectedOverlay}");
+        }
     }
 
     private static GameMapDefinition CreateMap(IContext context, short number, int discriminator, string name, bool isActive)

@@ -240,19 +240,21 @@ public sealed class WorldEditorDataService : IDisposable
     /// <summary>Writes encrypted client <c>EncTerrainN.att</c> files to web and server data folders.</summary>
     /// <param name="mapNumber">Map number.</param>
     /// <param name="tileAttributes">65,536 tile attribute bytes.</param>
+    /// <param name="seasonOverride">Optional active season key (e.g. arena, classic, s9, s6) for live overlay mirroring.</param>
     /// <returns>List of written file paths.</returns>
-    public IReadOnlyList<string> WriteClientAttributes(short mapNumber, ReadOnlySpan<byte> tileAttributes)
+    public IReadOnlyList<string> WriteClientAttributes(short mapNumber, ReadOnlySpan<byte> tileAttributes, string? seasonOverride = null)
     {
         var bytes = TerrainFileConverter.ToClientFile(tileAttributes, mapNumber);
         var folder = GetWorldFolderNumber(mapNumber);
-        return this.WriteWorldFileToRoots(folder, $"EncTerrain{folder}.att", bytes);
+        return this.WriteWorldFileToRoots(folder, $"EncTerrain{folder}.att", bytes, seasonOverride);
     }
 
     /// <summary>Encrypts raw world object records (<c>EncTerrainN.obj</c>) and writes to web and server data folders.</summary>
     /// <param name="mapNumber">Map number.</param>
     /// <param name="rawObjectData">Unencrypted 4-byte header + N x 30-byte records.</param>
+    /// <param name="seasonOverride">Optional active season key (e.g. arena, classic, s9, s6) for live overlay mirroring.</param>
     /// <returns>List of written file paths.</returns>
-    public IReadOnlyList<string> WriteClientObjects(short mapNumber, ReadOnlySpan<byte> rawObjectData)
+    public IReadOnlyList<string> WriteClientObjects(short mapNumber, ReadOnlySpan<byte> rawObjectData, string? seasonOverride = null)
     {
         if (rawObjectData.Length < 4 || ((rawObjectData.Length - 4) % 30) != 0)
         {
@@ -261,14 +263,15 @@ public sealed class WorldEditorDataService : IDisposable
 
         var encrypted = EncryptMapBuffer(rawObjectData);
         var folder = GetWorldFolderNumber(mapNumber);
-        return this.WriteWorldFileToRoots(folder, $"EncTerrain{folder}.obj", encrypted);
+        return this.WriteWorldFileToRoots(folder, $"EncTerrain{folder}.obj", encrypted, seasonOverride);
     }
 
     /// <summary>Writes updated <c>TerrainLight.jpg</c> lightmap files to web and server data folders.</summary>
     /// <param name="mapNumber">Map number.</param>
     /// <param name="jpegBytes">JPEG bytes.</param>
+    /// <param name="seasonOverride">Optional active season key (e.g. arena, classic, s9, s6) for live overlay mirroring.</param>
     /// <returns>List of written file paths.</returns>
-    public IReadOnlyList<string> WriteClientLightMap(short mapNumber, byte[] jpegBytes)
+    public IReadOnlyList<string> WriteClientLightMap(short mapNumber, byte[] jpegBytes, string? seasonOverride = null)
     {
         if (jpegBytes is null || jpegBytes.Length < 4 || jpegBytes[0] != 0xFF || jpegBytes[1] != 0xD8)
         {
@@ -276,7 +279,7 @@ public sealed class WorldEditorDataService : IDisposable
         }
 
         var folder = GetWorldFolderNumber(mapNumber);
-        return this.WriteWorldFileToRoots(folder, "TerrainLight.jpg", jpegBytes);
+        return this.WriteWorldFileToRoots(folder, "TerrainLight.jpg", jpegBytes, seasonOverride);
     }
 
     /// <summary>Encodes and writes regenerated <c>mini_map.tga</c> (and <c>.ozt</c> for server data) across web and server roots.</summary>
@@ -1238,7 +1241,7 @@ public sealed class WorldEditorDataService : IDisposable
         return null;
     }
 
-    private IReadOnlyList<string> WriteWorldFileToRoots(int folder, string fileName, byte[] bytes)
+    private IReadOnlyList<string> WriteWorldFileToRoots(int folder, string fileName, byte[] bytes, string? seasonOverride = null)
     {
         var relDir = $"World{folder}";
         var written = new List<string>();
@@ -1271,7 +1274,7 @@ public sealed class WorldEditorDataService : IDisposable
         {
             try
             {
-                var overlayDir = Path.Combine(ResolveOverlayRoot(overlayBase, this._isSeasonNine), $"world{folder}");
+                var overlayDir = Path.Combine(ResolveOverlayRoot(overlayBase, this._isSeasonNine, seasonOverride), $"world{folder}");
                 Directory.CreateDirectory(overlayDir);
                 var overlayFile = Path.Combine(overlayDir, fileName.ToLowerInvariant());
                 WriteAtomic(overlayFile, bytes);

@@ -817,18 +817,19 @@ public partial class WorldEditor : IAsyncDisposable
                 this.ToastService.ShowError(this._statusMessage);
                 return;
             }
-            var written = new List<string>(this.DataService.WriteClientAttributes(this._selectedMap.Number, attributes));
+            var activeSeason = HNMO.Interfaces.HnmoSeasonInstance.Current;
+            var written = new List<string>(this.DataService.WriteClientAttributes(this._selectedMap.Number, attributes, activeSeason));
 
             var rawObjB64 = await this._editorHandle.InvokeAsync<string?>("getRawObjectsBase64").ConfigureAwait(true);
             if (!string.IsNullOrEmpty(rawObjB64))
             {
-                written.AddRange(this.DataService.WriteClientObjects(this._selectedMap.Number, Convert.FromBase64String(rawObjB64)));
+                written.AddRange(this.DataService.WriteClientObjects(this._selectedMap.Number, Convert.FromBase64String(rawObjB64), activeSeason));
             }
 
             var lightJpgB64 = await this._editorHandle.InvokeAsync<string?>("getLightMapJpegBase64", false).ConfigureAwait(true);
             if (!string.IsNullOrEmpty(lightJpgB64))
             {
-                written.AddRange(this.DataService.WriteClientLightMap(this._selectedMap.Number, Convert.FromBase64String(lightJpgB64)));
+                written.AddRange(this.DataService.WriteClientLightMap(this._selectedMap.Number, Convert.FromBase64String(lightJpgB64), activeSeason));
             }
 
             var targetSummary = written.Count > 0
@@ -1010,7 +1011,7 @@ public partial class WorldEditor : IAsyncDisposable
         this._statusDetails = [];
         try
         {
-            var (packPath, entryCount) = this.DataService.RebuildWorldPack(this._selectedMap.Number, HNMO.GameLogic.HnmoSeasonInstance.Current);
+            var (packPath, entryCount) = this.DataService.RebuildWorldPack(this._selectedMap.Number, HNMO.Interfaces.HnmoSeasonInstance.Current);
             var isOverlay = packPath.Contains("editor-overlay", StringComparison.OrdinalIgnoreCase);
             var packName = FolderSeatStatus.DisplayNameOf(packPath);
             this._statusDetails = this.IsHostComputer && FolderSeatStatus.LooksLikeFullPath(packPath) ? [packPath] : [];
