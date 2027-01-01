@@ -2440,10 +2440,11 @@ bool StartClient(char* szCmdLine)
     const bool useAa = !GameConfig::GetInstance().GetOfficeCompatMode() &&
                        Render::Look::PresetFeatures(GameConfig::GetInstance().GetLook()).antialiasing;
     MuSetAntialiasingActive(useAa);
-    if (!mu::InitSDLGpuRenderer(g_sdlWindow, selectedFontFamily, renderBackend,
-                                static_cast<float>(initialFontSizes.normal),
-                                static_cast<float>(initialFontSizes.big),
-                                static_cast<float>(initialFontSizes.fixed)))
+    bool gpuOk = mu::InitSDLGpuRenderer(g_sdlWindow, selectedFontFamily, renderBackend,
+                                        static_cast<float>(initialFontSizes.normal),
+                                        static_cast<float>(initialFontSizes.big),
+                                        static_cast<float>(initialFontSizes.fixed));
+    if (!gpuOk)
     {
         const char* rawSdlErr = SDL_GetError();
         const std::string sdlErr = rawSdlErr != nullptr ? rawSdlErr : "";
@@ -2468,22 +2469,21 @@ bool StartClient(char* szCmdLine)
                 GameConfig::GetInstance().SetOfficeCompatMode(true);
                 GameConfig::GetInstance().Save();
                 MuSetAntialiasingActive(false);
-                if (mu::InitSDLGpuRenderer(g_sdlWindow, selectedFontFamily, renderBackend,
-                                           static_cast<float>(initialFontSizes.normal),
-                                           static_cast<float>(initialFontSizes.big),
-                                           static_cast<float>(initialFontSizes.fixed)))
-                {
-                    goto gpu_init_ok;
-                }
+                gpuOk = mu::InitSDLGpuRenderer(g_sdlWindow, selectedFontFamily, renderBackend,
+                                               static_cast<float>(initialFontSizes.normal),
+                                               static_cast<float>(initialFontSizes.big),
+                                               static_cast<float>(initialFontSizes.fixed));
             }
         }
 
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "HNMO",
-                                 App::GpuStartupFallbackText(StartupLocale(), renderBackend, sdlErr).c_str(),
-                                 nullptr);
-        return false;
+        if (!gpuOk)
+        {
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "HNMO",
+                                     App::GpuStartupFallbackText(StartupLocale(), renderBackend, sdlErr).c_str(),
+                                     nullptr);
+            return false;
+        }
     }
-gpu_init_ok:
 
     // Before the first texture loads, so Enhanced filtering builds mip chains at load.
     Bitmaps.SetTextureFiltering(Render::Look::PresetFeatures(GameConfig::GetInstance().GetLook()).textureFiltering,
