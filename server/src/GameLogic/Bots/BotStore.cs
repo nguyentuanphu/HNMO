@@ -4,13 +4,17 @@
 
 namespace HNMO.GameLogic.Bots;
 
-using System.Collections.Concurrent;
+using System.Text.Json;
 using HNMO.DataModel.Configuration.Items;
+using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlayerActions.Craftings;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlayerActions.PlayerStore;
 using HNMO.GameLogic.PlayerShopCurrencies;
+using HNMO.GameLogic.PlugIns;
+using HNMO.Interfaces;
+using HNMO.Pathfinding;
 using HNMO.Persistence;
 
 /// <summary>
@@ -39,7 +43,11 @@ internal sealed class BotStore
     /// <summary>The time from the end of a sale to the next one.</summary>
     internal static readonly TimeSpan Pause = TimeSpan.FromHours(2);
 
+    internal const string DailyPurchaseFeatureKey = "bot_store_daily_purchases";
+
     private const int StoresAroundRange = 15;
+
+    private const int MaxCommitRetries = 16;
 
     private static readonly ItemPriceCalculator PriceCalculator = new();
 
@@ -49,12 +57,19 @@ internal sealed class BotStore
 
     private static readonly CloseStoreAction CloseAction = new();
 
-    private static readonly string[] Names = ["cheap gear", "gear for beginners", "selling my finds", "low prices", "do re cho nguoi moi", "ban do re"];
-
-    /// <summary>
-    /// The purchases of an account today. For the whole process, because the game servers of a season share their accounts.
-    /// </summary>
-    private static readonly ConcurrentDictionary<Guid, (DateOnly Day, int Count)> Purchases = new();
+    private static readonly string[] Names =
+    [
+        "cheap gear",
+        "gear for beginners",
+        "selling my finds",
+        "low prices",
+        "Đồ rẻ cho người mới",
+        "Bán đồ rẻ",
+        "Đồ nhặt được",
+        "Thanh lý đồ cũ",
+        "Đồ tân thủ giá rẻ",
+        "Bán ngọc & đồ nhặt",
+    ];
 
     private readonly OfflinePlayer _bot;
 
@@ -76,27 +91,47 @@ internal sealed class BotStore
     }
 
     /// <summary>
-    /// Determines whether an item may be sold by a bot: simple gear which even the refinery refuses, without any option
-    /// which makes it special.
+    /// Determines whether an item may be sold by a bot: simple gear (up to +3, at most 1 excellent option) or single
+    /// Bless/Soul/Chaos jewels from real drops, allowed in the current realm.
     /// </summary>
     /// <param name="item">The item.</param>
     /// <returns><c>true</c>, if a bot may sell it.</returns>
     public static bool IsWare(Item item)
-        => item.Definition is { IsActive: true, IsPersonalStoreSellable: true, IsBoundToCharacter: false } definition
-           && item.Level <= MaximumItemLevel
-           && RefineStoneCrafting.IsTooSimple(definition)
-           && item.SocketCount == 0
-           && item.ItemSetGroups.All(set => set.AncientSetDiscriminator == 0)
-           && item.ItemOptions.All(option => option.ItemOption?.OptionType is { } type && (type == ItemOptionTypes.Luck || type == ItemOptionTypes.Option))
-           && !HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial);
+    {
+        if (item.Definition is not { IsActive: true, IsPersonalStoreSellable: true, IsBoundToCharacter: false } definition
+            || GiftItemRegistry.IsBound(item.Serial))
+        {
+            return false;
+        }
+
+        if (IsSingleTradableJewel(definition, item))
+        {
+            return true;
+        }
+
+        var excellentCount = item.ItemOptions.Count(o => o.ItemOption?.OptionType == ItemOptionTypes.Excellent);
+        return item.Level <= MaximumItemLevel
+               && RefineStoneCrafting.IsTooSimple(definition)
+               && item.SocketCount == 0
+               && item.ItemSetGroups.All(set => set.AncientSetDiscriminator == 0)
+               && excellentCount <= 1
+               && item.ItemOptions.All(option => option.ItemOption?.OptionType is { } type
+                   && (type == ItemOptionTypes.Luck || type == ItemOptionTypes.Option || type == ItemOptionTypes.Excellent));
+    }
 
     /// <summary>
-    /// Gets the price for which a bot sells an item: what a merchant asks for it, but at least a tenth more than a
-    /// merchant pays, for the item as it is and for the repaired one.
+    /// Gets the price for which a bot sells an item: at least what a merchant asks, at least a tenth more than a
+    /// merchant pays, and at least the per-jewel host price when applicable.
     /// </summary>
     /// <param name="item">The item.</param>
+    /// <param name="configuration">Optional bot configuration for per-jewel prices.</param>
     /// <returns>The price in zen.</returns>
-    public static long GetPrice(Item item) => Math.Max(PriceCalculator.CalculateFinalBuyingPrice(item), GetMinimumPrice(item));
+    public static long GetPrice(Item item, BotConfiguration? configuration = null)
+    {
+        var basePrice = Math.Max(PriceCalculator.CalculateFinalBuyingPrice(item), GetMinimumPrice(item));
+        var jewelFloor = GetHostJewelFloor(item.Definition, configuration);
+        return Math.Max(basePrice, jewelFloor);
+    }
 
     /// <summary>
     /// Gets the lowest price for which a bot gives an item away: a tenth more than the merchants pay for it.
@@ -143,14 +178,19 @@ internal sealed class BotStore
     }
 
     /// <summary>
-    /// Begins the purchase of an item from the store of a bot. It counts for the buyer until it is disposed without
-    /// <see cref="Purchase.Complete"/>, so that purchases at the same time can't exceed the limit either.
+    /// Begins the purchase of an item from the store of a bot, backed by a versioned state row so the daily limit is
+    /// shared across processes and restarts.
     /// </summary>
     /// <param name="seller">The seller.</param>
     /// <param name="buyer">The buyer.</param>
     /// <param name="timeProvider">The time provider, for tests.</param>
+    /// <param name="backendOverride">Optional state backend override, for tests.</param>
     /// <returns>The purchase; <c>null</c>, if the seller is no bot.</returns>
-    public static Purchase? BeginPurchase(Player seller, Player buyer, TimeProvider? timeProvider = null)
+    public static Purchase? BeginPurchase(
+        Player seller,
+        Player buyer,
+        TimeProvider? timeProvider = null,
+        IHnmoPlayerStateRowBackend? backendOverride = null)
     {
         if (seller.Account?.IsBot != true)
         {
@@ -159,27 +199,68 @@ internal sealed class BotStore
 
         if (GetConfiguration(seller) is not { } configuration || buyer.Account is not { } account)
         {
-            return new Purchase(seller, null, default, 0, false);
+            return new Purchase(seller, null, null, default, 0, false, null);
         }
 
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc((timeProvider ?? TimeProvider.System).GetUtcNow().UtcDateTime, buyer.GameContext.ServerTimeZone));
+        var utcNow = (timeProvider ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utcNow, buyer.GameContext.ServerTimeZone));
         var maximum = Math.Max(0, configuration.MaximumPurchasesPerDay);
         var id = account.GetId();
-        while (true)
+        var scopeId = BuildScopeId(id);
+
+        try
         {
-            var isKnown = Purchases.TryGetValue(id, out var current);
-            var count = isKnown && current.Day == today ? current.Count : 0;
-            if (count >= maximum)
+            HnmoStateOwnership.EnsureFeatureWritableHere(DailyPurchaseFeatureKey);
+            var backend = backendOverride ?? HnmoPlayerStateRowStoreRegistry.GetBackend(
+                System.IO.Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName));
+            if (backend is not IHnmoVersionedRowBackend versioned)
             {
-                return new Purchase(seller, null, today, maximum, false);
+                return new Purchase(seller, null, null, today, maximum, false, null);
             }
 
-            var next = (today, count + 1);
-            if (isKnown ? Purchases.TryUpdate(id, next, current) : Purchases.TryAdd(id, next))
+            for (var attempt = 0; attempt < MaxCommitRetries; attempt++)
             {
-                return new Purchase(seller, id, today, maximum, true);
+                var existing = versioned.FindVersioned(DailyPurchaseFeatureKey, scopeId);
+                int currentCount;
+                long? expectedVersion;
+                if (existing is null)
+                {
+                    currentCount = 0;
+                    expectedVersion = null;
+                }
+                else
+                {
+                    if (!TryParsePayload(existing.Row.PayloadJson, out var payload))
+                    {
+                        // Corrupt or unreadable row: fail closed.
+                        return new Purchase(seller, null, null, today, maximum, false, null);
+                    }
+
+                    currentCount = payload.Day == today ? payload.Count : 0;
+                    expectedVersion = existing.Version;
+                }
+
+                if (currentCount >= maximum)
+                {
+                    return new Purchase(seller, null, null, today, maximum, false, null);
+                }
+
+                var nextJson = JsonSerializer.Serialize(new PurchaseQuotaPayload(today, currentCount + 1));
+                if (versioned.TryCommit(
+                        new HnmoVersionedWrite(new HnmoFeatureRow(DailyPurchaseFeatureKey, scopeId, nextJson, utcNow), expectedVersion),
+                        [],
+                        []))
+                {
+                    return new Purchase(seller, id, scopeId, today, maximum, true, versioned);
+                }
             }
         }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning($"BotStore: failed to reserve daily purchase ({ex.GetType().Name}: {ex.Message}).");
+        }
+
+        return new Purchase(seller, null, null, today, maximum, false, null);
     }
 
     /// <summary>
@@ -189,7 +270,7 @@ internal sealed class BotStore
     public async ValueTask<bool> TryOpenAsync()
     {
         if (this._timeProvider.GetUtcNow() < this._nextOpening
-            || GetConfiguration(this._bot) is null
+            || GetConfiguration(this._bot) is not { } configuration
             || this._bot.Party is not null
             || this._bot.CurrentMap is not { } map
             || !this._bot.IsAtSafezone()
@@ -199,19 +280,36 @@ internal sealed class BotStore
             return false;
         }
 
-        if (map.GetAttackablesInRange(this._bot.Position, StoresAroundRange)
-                .OfType<OfflinePlayer>()
-                .Count(player => player.Account?.IsBot == true && player.ShopStorage is { StoreOpen: true }) >= MaximumStoresAround)
+        var nearbyOpenBots = map.GetAttackablesInRange(this._bot.Position, StoresAroundRange)
+            .OfType<OfflinePlayer>()
+            .Where(player => player.Account?.IsBot == true && player.ShopStorage is { StoreOpen: true })
+            .ToList();
+        if (nearbyOpenBots.Count >= MaximumStoresAround)
         {
             return false;
         }
 
+        // Move off gates or NPC/player cells to a nearby free walkable safezone cell before opening.
+        if (IsCellBlockedForStore(map, this._bot, this._bot.Position))
+        {
+            if (FindFreeSafezoneCell(map, this._bot) is { } freeCell)
+            {
+                this._bot.Position = freeCell;
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        var maxWares = GetNatureMaxWares(this._bot);
         var hasWares = false;
+        var keptCount = 0;
         foreach (var item in store.Items.ToList())
         {
-            // The prices are set anew each time: the host may have changed those of the merchants.
-            var price = GetPrice(item);
-            if (!IsWare(item) || price > int.MaxValue)
+            // The prices are set anew each time: the host may have changed those of the merchants or jewels.
+            var price = GetPrice(item, configuration);
+            if (!IsWare(item) || price > int.MaxValue || keptCount >= maxWares)
             {
                 // It goes back into the bag, so that it doesn't keep the store closed for ever. A full bag gets empty at
                 // the next merchant, so the bot tries again later.
@@ -230,6 +328,7 @@ internal sealed class BotStore
 
             item.SetStorePrice(new ShopPrice((int)price));
             hasWares = true;
+            keptCount++;
         }
 
         if (!hasWares)
@@ -237,8 +336,16 @@ internal sealed class BotStore
             return false;
         }
 
-        await OpenAction.OpenStoreAsync(this._bot, Names[Rand.NextInt(0, Names.Length)]).ConfigureAwait(false);
-        this._openUntil = this._timeProvider.GetUtcNow() + OpenDuration;
+        var usedNames = nearbyOpenBots
+            .Select(b => b.SelectedCharacter?.StoreName)
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var availableNames = Names.Where(n => !usedNames.Contains(n)).ToArray();
+        var pool = availableNames.Length > 0 ? availableNames : Names;
+        var storeName = pool[Rand.NextInt(0, pool.Length)];
+
+        await OpenAction.OpenStoreAsync(this._bot, storeName).ConfigureAwait(false);
+        this._openUntil = this._timeProvider.GetUtcNow() + GetNatureOpenDuration(this._bot);
         return store.StoreOpen;
     }
 
@@ -270,9 +377,142 @@ internal sealed class BotStore
 
         await CloseAction.CloseStoreAsync(this._bot).ConfigureAwait(false);
         this._openUntil = default;
-        this._nextOpening = this._timeProvider.GetUtcNow() + Pause;
+        this._nextOpening = this._timeProvider.GetUtcNow() + GetNaturePause(this._bot);
         return false;
     }
+
+    private static bool IsSingleTradableJewel(ItemDefinition definition, Item item)
+        => item.Durability <= 1
+           && ((definition.Group == 14 && (definition.Number == 13 || definition.Number == 14))
+               || (definition.Group == 12 && definition.Number == 15));
+
+    private static long GetHostJewelFloor(ItemDefinition? definition, BotConfiguration? configuration)
+    {
+        if (definition is null || configuration is null)
+        {
+            return 0;
+        }
+
+        if (definition.Group == 14 && definition.Number == 13)
+        {
+            return Math.Max(0, configuration.BlessStorePrice);
+        }
+
+        if (definition.Group == 14 && definition.Number == 14)
+        {
+            return Math.Max(0, configuration.SoulStorePrice);
+        }
+
+        if (definition.Group == 12 && definition.Number == 15)
+        {
+            return Math.Max(0, configuration.ChaosStorePrice);
+        }
+
+        return 0;
+    }
+
+    private static TimeSpan GetNatureOpenDuration(Player bot)
+        => BotNature.Of(bot)?.Leaning switch
+        {
+            BotNature.Leanings.Talking => TimeSpan.FromMinutes(15),
+            BotNature.Leanings.Fighting => TimeSpan.FromMinutes(8),
+            BotNature.Leanings.Training => TimeSpan.FromMinutes(6),
+            _ => OpenDuration,
+        };
+
+    private static TimeSpan GetNaturePause(Player bot)
+        => BotNature.Of(bot)?.Leaning switch
+        {
+            BotNature.Leanings.Talking => TimeSpan.FromMinutes(90),
+            BotNature.Leanings.Fighting => TimeSpan.FromMinutes(150),
+            BotNature.Leanings.Training => TimeSpan.FromHours(3),
+            _ => Pause,
+        };
+
+    private static int GetNatureMaxWares(Player bot)
+        => BotNature.Of(bot)?.Leaning switch
+        {
+            BotNature.Leanings.Training => 2,
+            BotNature.Leanings.Fighting => 3,
+            _ => MaximumWares,
+        };
+
+    private static bool IsCellBlockedForStore(GameMap map, OfflinePlayer self, Point point)
+    {
+        if (!map.Terrain.WalkMap[point.X, point.Y] || !map.Terrain.SafezoneMap[point.X, point.Y])
+        {
+            return true;
+        }
+
+        if (map.Definition.EnterGates.Any(g => point.X >= g.X1 && point.X <= g.X2 && point.Y >= g.Y1 && point.Y <= g.Y2)
+            || map.Definition.ExitGates.Any(g => point.X >= g.X1 && point.X <= g.X2 && point.Y >= g.Y1 && point.Y <= g.Y2))
+        {
+            return true;
+        }
+
+        return map.GetAttackablesInRange(point, 0).Any(obj => !ReferenceEquals(obj, self));
+    }
+
+    private static Point? FindFreeSafezoneCell(GameMap map, OfflinePlayer self)
+    {
+        var origin = self.Position;
+        for (var radius = 1; radius <= 3; radius++)
+        {
+            for (var dx = -radius; dx <= radius; dx++)
+            {
+                for (var dy = -radius; dy <= radius; dy++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != radius)
+                    {
+                        continue;
+                    }
+
+                    var nx = origin.X + dx;
+                    var ny = origin.Y + dy;
+                    if (nx is < 0 or > byte.MaxValue || ny is < 0 or > byte.MaxValue)
+                    {
+                        continue;
+                    }
+
+                    var candidate = new Point((byte)nx, (byte)ny);
+                    if (!IsCellBlockedForStore(map, self, candidate))
+                    {
+                        return candidate;
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static string BuildScopeId(Guid accountId)
+    {
+        var season = string.IsNullOrWhiteSpace(HnmoSeasonInstance.Current) ? "default" : HnmoSeasonInstance.Current.Trim();
+        return $"{season}|{accountId:N}";
+    }
+
+    private static bool TryParsePayload(string json, out PurchaseQuotaPayload payload)
+    {
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<PurchaseQuotaPayload>(json);
+            if (parsed is not null && parsed.Count >= 0)
+            {
+                payload = parsed;
+                return true;
+            }
+        }
+        catch (JsonException)
+        {
+            // Handled by fail-closed caller.
+        }
+
+        payload = default!;
+        return false;
+    }
+
+    private sealed record PurchaseQuotaPayload(DateOnly Day, int Count);
 
     private static BotConfiguration? GetConfiguration(Player player)
         => BotFeaturePlugIn.GetConfiguration(player.GameContext) is { PersonalStores: true } configuration ? configuration : null;
@@ -286,7 +526,11 @@ internal sealed class BotStore
 
         private readonly Guid? _buyerAccount;
 
+        private readonly string? _scopeId;
+
         private readonly DateOnly _day;
+
+        private readonly IHnmoVersionedRowBackend? _backend;
 
         private bool _isCompleted;
 
@@ -295,16 +539,27 @@ internal sealed class BotStore
         /// </summary>
         /// <param name="seller">The bot.</param>
         /// <param name="buyerAccount">The account of the buyer for which the purchase counts.</param>
+        /// <param name="scopeId">The versioned-row scope key.</param>
         /// <param name="day">The day for which it counts.</param>
         /// <param name="maximumPerDay">The number of purchases which an account may make in a day.</param>
         /// <param name="isAllowed">Whether the purchase is allowed.</param>
-        public Purchase(Player seller, Guid? buyerAccount, DateOnly day, int maximumPerDay, bool isAllowed)
+        /// <param name="backend">The versioned-row backend.</param>
+        public Purchase(
+            Player seller,
+            Guid? buyerAccount,
+            string? scopeId,
+            DateOnly day,
+            int maximumPerDay,
+            bool isAllowed,
+            IHnmoVersionedRowBackend? backend)
         {
             this._seller = seller;
             this._buyerAccount = buyerAccount;
+            this._scopeId = scopeId;
             this._day = day;
             this.MaximumPerDay = maximumPerDay;
             this.IsAllowed = isAllowed;
+            this._backend = backend;
         }
 
         /// <summary>Gets a value indicating whether the purchase is allowed.</summary>
@@ -344,20 +599,47 @@ internal sealed class BotStore
             }
         }
 
+        /// <summary>
+        /// Marks the daily slot as kept consumed (used when the save outcome is unknown so the slot is not refunded).
+        /// </summary>
+        public void KeepConsumed() => this._isCompleted = true;
+
         /// <inheritdoc />
         public void Dispose()
         {
-            if (this._isCompleted || this._buyerAccount is not { } id)
+            if (this._isCompleted || this._buyerAccount is null || this._scopeId is null || this._backend is null)
             {
                 return;
             }
 
-            while (Purchases.TryGetValue(id, out var current)
-                   && current.Day == this._day
-                   && current.Count > 0
-                   && !Purchases.TryUpdate(id, (current.Day, current.Count - 1), current))
+            try
             {
-                // Another purchase of the same account changed it meanwhile.
+                for (var attempt = 0; attempt < MaxCommitRetries; attempt++)
+                {
+                    var existing = this._backend.FindVersioned(DailyPurchaseFeatureKey, this._scopeId);
+                    if (existing is null || !TryParsePayload(existing.Row.PayloadJson, out var current))
+                    {
+                        return;
+                    }
+
+                    if (current.Day != this._day || current.Count <= 0)
+                    {
+                        return;
+                    }
+
+                    var nextJson = JsonSerializer.Serialize(new PurchaseQuotaPayload(current.Day, current.Count - 1));
+                    if (this._backend.TryCommit(
+                            new HnmoVersionedWrite(new HnmoFeatureRow(DailyPurchaseFeatureKey, this._scopeId, nextJson, DateTime.UtcNow), existing.Version),
+                            [],
+                            []))
+                    {
+                        return;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning($"BotStore: failed to release daily purchase ({ex.GetType().Name}: {ex.Message}).");
             }
         }
     }

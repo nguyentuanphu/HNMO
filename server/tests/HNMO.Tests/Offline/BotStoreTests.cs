@@ -17,6 +17,7 @@ using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlayerActions.PlayerStore;
 using HNMO.GameLogic.PlayerShopCurrencies;
 using HNMO.Pathfinding;
+using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
 using BasicItem = HNMO.Persistence.BasicModel.Item;
@@ -94,10 +95,24 @@ public class BotStoreTests
         Assert.That(BotStore.IsWare(CreateItem(number: 3)), Is.False, "the refinery takes it on every level");
         Assert.That(BotStore.IsWare(CreateItem(option: ItemOptionTypes.Luck)), Is.True);
         Assert.That(BotStore.IsWare(CreateItem(option: ItemOptionTypes.Option)), Is.True);
-        foreach (var type in new[] { ItemOptionTypes.Excellent, ItemOptionTypes.HarmonyOption, ItemOptionTypes.AncientOption, ItemOptionTypes.AncientBonus, ItemOptionTypes.SocketOption, ItemOptionTypes.GuardianOption })
+        Assert.That(BotStore.IsWare(CreateItem(option: ItemOptionTypes.Excellent)), Is.True, "1-option excellent up to +3 is allowed");
+        var twoExc = CreateItem(option: ItemOptionTypes.Excellent);
+        twoExc.ItemOptions.Add(new HNMO.Persistence.BasicModel.ItemOptionLink { ItemOption = new HNMO.Persistence.BasicModel.IncreasableItemOption { OptionType = ItemOptionTypes.Excellent } });
+        Assert.That(BotStore.IsWare(twoExc), Is.False, "2-option excellent is refused");
+
+        foreach (var type in new[] { ItemOptionTypes.HarmonyOption, ItemOptionTypes.AncientOption, ItemOptionTypes.AncientBonus, ItemOptionTypes.SocketOption, ItemOptionTypes.GuardianOption })
         {
             Assert.That(BotStore.IsWare(CreateItem(option: type)), Is.False, type.ToString());
         }
+
+        // Single Bless/Soul/Chaos jewels allowed; stacked (>1) refused.
+        var bless = CreateItem();
+        bless.Definition!.Group = 14;
+        bless.Definition.Number = 13;
+        bless.Durability = 1;
+        Assert.That(BotStore.IsWare(bless), Is.True);
+        bless.Durability = 2;
+        Assert.That(BotStore.IsWare(bless), Is.False);
 
         var socket = CreateItem();
         socket.SocketCount = 1;
@@ -148,7 +163,7 @@ public class BotStoreTests
     [Test]
     public async Task OpensForAWhileAsync()
     {
-        var bot = await CreateBotAsync().ConfigureAwait(false);
+        var bot = await CreateBotAsync(ownNature: false).ConfigureAwait(false);
         var time = new BotForbiddenHomeMapTests.ManualTimeProvider(new DateTimeOffset(2026, 12, 25, 8, 0, 0, TimeSpan.Zero));
         var store = new BotStore(bot, time);
         Assert.That(await store.TryOpenAsync().ConfigureAwait(false), Is.False, "nothing to sell");
@@ -313,7 +328,7 @@ public class BotStoreTests
         await OpenStoreAsync(bot, CreateItem()).ConfigureAwait(false);
         var buyer = await CreateBuyerAsync(bot).ConfigureAwait(false);
         Moq.Mock.Get(buyer.ViewPlugIns.GetPlugIn<HNMO.GameLogic.Views.Inventory.IPlayerShopBuyRequestResultPlugIn>()!)
-            .Setup(view => view.ShowResultAsync(Moq.It.IsAny<IIdentifiable>(), HNMO.GameLogic.Views.Inventory.ItemBuyResult.Success, Moq.It.IsAny<Item>()))
+            .Setup(view => view.ShowResultAsync(Moq.It.IsAny<HNMO.GameLogic.IIdentifiable>(), HNMO.GameLogic.Views.Inventory.ItemBuyResult.Success, Moq.It.IsAny<Item>()))
             .Throws(new InvalidOperationException("The connection is gone."));
 
         try
@@ -353,6 +368,136 @@ public class BotStoreTests
         Assert.That(BotStore.BeginPurchase(bot, buyer, time)?.IsAllowed, Is.False);
     }
 
+    /// <summary>Host toggle PersonalStores is on by default.</summary>
+    [Test]
+    public void PersonalStores_IsOnByDefault()
+    {
+        Assert.That(new BotConfiguration().PersonalStores, Is.True);
+    }
+
+    /// <summary>Daily limit is stored as a versioned row shared across processes/restarts; corrupt rows fail closed.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task VersionedRow_SharedAcrossTwoProcessesAndRestarts_EnforcesDailyLimitAsync()
+    {
+        var tempFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-botstore-{Guid.NewGuid():N}.state.json");
+        try
+        {
+            var bot = await CreateBotAsync(maximumPurchases: 1).ConfigureAwait(false);
+            var buyer = await CreateBuyerAsync(bot).ConfigureAwait(false);
+            var time = new BotForbiddenHomeMapTests.ManualTimeProvider(new DateTimeOffset(2026, 12, 26, 10, 0, 0, TimeSpan.Zero));
+
+            // Process A reserves 1/1 and completes.
+            var backendA = HnmoPlayerStateRowStoreRegistry.GetBackend(tempFile);
+            using (var p1 = BotStore.BeginPurchase(bot, buyer, time, backendA)!)
+            {
+                Assert.That(p1.IsAllowed, Is.True);
+                p1.Complete(new ShopPrice(1));
+            }
+
+            // Process B (separate backend instance on same store) sees 1/1 used and refuses.
+            var backendB = HnmoPlayerStateRowStoreRegistry.GetBackend(tempFile);
+            using (var p2 = BotStore.BeginPurchase(bot, buyer, time, backendB)!)
+            {
+                Assert.That(p2.IsAllowed, Is.False);
+            }
+
+            // Corrupt row fails closed.
+            var versionedB = (IHnmoVersionedRowBackend)backendB;
+            var scopeId = $"{(string.IsNullOrWhiteSpace(HNMO.Interfaces.HnmoSeasonInstance.Current) ? "default" : HNMO.Interfaces.HnmoSeasonInstance.Current.Trim())}|{buyer.Account!.GetId():N}";
+            var row = versionedB.FindVersioned(BotStore.DailyPurchaseFeatureKey, scopeId)!;
+            Assert.That(versionedB.TryCommit(new HnmoVersionedWrite(new HnmoFeatureRow(BotStore.DailyPurchaseFeatureKey, scopeId, "{corrupt", DateTime.UtcNow), row.Version), [], []), Is.True);
+            using (var pCorrupt = BotStore.BeginPurchase(bot, buyer, time, backendB)!)
+            {
+                Assert.That(pCorrupt.IsAllowed, Is.False);
+            }
+        }
+        finally
+        {
+            if (System.IO.File.Exists(tempFile))
+            {
+                System.IO.File.Delete(tempFile);
+            }
+        }
+    }
+
+    /// <summary>Two concurrent buyers on the same account at limit 1: version conflict allows only one.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TwoConcurrentBuyers_SameAccount_VersionConflict_OnlyOneSucceedsAtLimit1Async()
+    {
+        var tempFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-botstore-conc-{Guid.NewGuid():N}.state.json");
+        try
+        {
+            var bot = await CreateBotAsync(maximumPurchases: 1).ConfigureAwait(false);
+            var buyer = await CreateBuyerAsync(bot).ConfigureAwait(false);
+            var time = new BotForbiddenHomeMapTests.ManualTimeProvider(new DateTimeOffset(2026, 12, 27, 10, 0, 0, TimeSpan.Zero));
+            var backend1 = HnmoPlayerStateRowStoreRegistry.GetBackend(tempFile);
+            var backend2 = HnmoPlayerStateRowStoreRegistry.GetBackend(tempFile);
+
+            var tasks = await Task.WhenAll(
+                Task.Run(() => BotStore.BeginPurchase(bot, buyer, time, backend1)!),
+                Task.Run(() => BotStore.BeginPurchase(bot, buyer, time, backend2)!)).ConfigureAwait(false);
+
+            try
+            {
+                Assert.That(tasks.Count(p => p.IsAllowed), Is.EqualTo(1));
+            }
+            finally
+            {
+                foreach (var p in tasks)
+                {
+                    p.Dispose();
+                }
+            }
+        }
+        finally
+        {
+            if (System.IO.File.Exists(tempFile))
+            {
+                System.IO.File.Delete(tempFile);
+            }
+        }
+    }
+
+    /// <summary>KeepConsumed keeps the daily slot used when save outcome is unknown; Dispose without it releases.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task UncertainSaveOutcome_KeepsDailySlotConsumed_CertainNotSavedReleasesAsync()
+    {
+        var tempFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-botstore-unc-{Guid.NewGuid():N}.state.json");
+        try
+        {
+            var bot = await CreateBotAsync(maximumPurchases: 1).ConfigureAwait(false);
+            var buyer = await CreateBuyerAsync(bot).ConfigureAwait(false);
+            var time = new BotForbiddenHomeMapTests.ManualTimeProvider(new DateTimeOffset(2026, 12, 28, 10, 0, 0, TimeSpan.Zero));
+            var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(tempFile);
+
+            // CertainNotSaved (disposed without KeepConsumed/Complete) -> releases slot.
+            using (var p1 = BotStore.BeginPurchase(bot, buyer, time, backend)!)
+            {
+                Assert.That(p1.IsAllowed, Is.True);
+            }
+
+            // Slot is free again, now KeepConsumed (FailedUncertainDisconnected) -> stays consumed.
+            using (var p2 = BotStore.BeginPurchase(bot, buyer, time, backend)!)
+            {
+                Assert.That(p2.IsAllowed, Is.True);
+                p2.KeepConsumed();
+            }
+
+            using var p3 = BotStore.BeginPurchase(bot, buyer, time, backend)!;
+            Assert.That(p3.IsAllowed, Is.False);
+        }
+        finally
+        {
+            if (System.IO.File.Exists(tempFile))
+            {
+                System.IO.File.Delete(tempFile);
+            }
+        }
+    }
+
     private static readonly Point Town = new(100, 100);
 
     private static async ValueTask OpenStoreAsync(OfflinePlayer bot, Item item)
@@ -361,11 +506,11 @@ public class BotStoreTests
         Assert.That(await new BotStore(bot, TimeProvider.System).TryOpenAsync().ConfigureAwait(false), Is.True);
     }
 
-    private static async ValueTask<OfflinePlayer> CreateBotAsync(bool personalStores = true, int maximumPurchases = 5)
+    private static async ValueTask<OfflinePlayer> CreateBotAsync(bool personalStores = true, int maximumPurchases = 5, bool ownNature = true)
     {
         var gameContext = GameContextTestHelper.CreateGameContext(
         [
-            new PlugInConfiguration { TypeId = typeof(BotFeaturePlugIn).GUID, IsActive = true, CustomConfiguration = JsonSerializer.Serialize(new BotConfiguration { PersonalStores = personalStores, MaximumPurchasesPerDay = maximumPurchases }) },
+            new PlugInConfiguration { TypeId = typeof(BotFeaturePlugIn).GUID, IsActive = true, CustomConfiguration = JsonSerializer.Serialize(new BotConfiguration { PersonalStores = personalStores, MaximumPurchasesPerDay = maximumPurchases, OwnNature = ownNature }) },
         ]);
         var bot = await PlayerTestHelper.CreateOfflineLevelingPlayerAsync(gameContext).ConfigureAwait(false);
         await bot.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);

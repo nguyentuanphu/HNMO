@@ -30,6 +30,7 @@ public static class LoginNameStates
         new("bankTopUpReceipts", Own("[].Login", Lower)),
         new("bankTopUpUnverified", Typed("[].Login", Lower)),
         new("bankTopUps", Own("[].Login", Lower)),
+        new("bot_store_daily_purchases"),
         new("bugReports", Own("Reports[].Login"), Keys("AutoAccountCounts", Lower), Own("AutoGroups[].Accounts[]", Lower)),
         new("combiningLeftovers", Log("Log[].LoginName"), Reference("Owed.*[].Reference")),
         new(

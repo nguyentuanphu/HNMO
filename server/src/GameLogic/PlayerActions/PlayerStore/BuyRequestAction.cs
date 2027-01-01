@@ -272,6 +272,8 @@ public class BuyRequestAction
                             {
                                 if (saveOutcome == SaleSaveOutcome.FailedUncertainDisconnected || price.Kind == ShopPriceKind.AccountCoin)
                                 {
+                                    botPurchase?.KeepConsumed();
+
                                     // Keep PendingPlayerStoreSale persisted and locked (for AccountCoin) and avoid UndoSaleAsync when
                                     // commit outcome is uncertain; disconnect both sessions without saving so stale state cannot overwrite DB.
                                     if (price.Kind == ShopPriceKind.AccountCoin)
