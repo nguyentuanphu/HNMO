@@ -70,12 +70,28 @@ test('a click on another player attacks only with Ctrl', async ({ browser }) => 
   const { a, b, errors, close } = await pair(browser, 'test7', 'test8');
   try {
     // Out of the town's safe zone, on the way to the spiders (combat.spec.ts).
-    for (const goal of [{ x: 150, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }]) {
-      await a.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), goal);
+    const isSafeZone = (page: Page) => page.evaluate(() => {
+      const g = (window as unknown as {
+        __game: {
+          world?: { flags: Uint8Array } | null;
+          online?: { hero: { cell: { x: number; y: number } } };
+        };
+      }).__game;
+      const cell = g.online?.hero.cell;
+      if (!g.world || !cell) return true;
+      return (g.world.flags[cell.y * 256 + cell.x] & 0x01) !== 0;
+    });
+    for (const goal of [{ x: 145, y: 112 }, { x: 150, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }]) {
+      await expect(async () => {
+        const started = await a.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), goal);
+        expect(started).toBe(true);
+      }).toPass({ timeout: 30_000 });
       await expect.poll(() => a.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
     }
+    expect(await isSafeZone(a), 'attacker must leave safe zone before PvP').toBe(false);
     await walkIntoView(a, b);
     await expect.poll(() => b.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
+    expect(await isSafeZone(b), 'defender must also be outside safe zone before PvP').toBe(false);
     const enemy = await nameOf(b);
     await a.evaluate(() => {
       const w = window as unknown as Win, { connection } = w.__game.online, send = connection.send;
