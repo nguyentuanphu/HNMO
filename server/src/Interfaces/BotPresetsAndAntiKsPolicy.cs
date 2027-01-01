@@ -65,7 +65,7 @@ public sealed record BotPopulationPresetProfile(
     int PeakStartHourUtc,
     int PeakEndHourUtc,
     BotAntiKsConfig AntiKs,
-    IReadOnlyList<string> ForbiddenBotMaps);
+    IReadOnlyList<short> ForbiddenBotMaps);
 
 /// <summary>
 /// Deterministic 1-click bot population presets, day/night curve evaluator, and Anti-KS yield policy
@@ -93,7 +93,7 @@ public static class BotPresetsAndAntiKsPolicy
             PeakStartHourUtc: 11,
             PeakEndHourUtc: 16,
             new BotAntiKsConfig(Enabled: true, YieldRadiusTiles: 6, GracePeriodSeconds: 3),
-            new[] { "Arena", "Crywolf" }),
+            [BotPopulationCapacityAdvisor.ArenaMapNumber, BotPopulationCapacityAdvisor.CrywolfMapNumber]),
 
         BotPopulationPresetId.LivelyTownFarm => new BotPopulationPresetProfile(
             BotPopulationPresetId.LivelyTownFarm,
@@ -110,7 +110,7 @@ public static class BotPresetsAndAntiKsPolicy
             PeakStartHourUtc: 11,
             PeakEndHourUtc: 17,
             new BotAntiKsConfig(Enabled: true, YieldRadiusTiles: 7, GracePeriodSeconds: 4),
-            new[] { "Arena", "Crywolf" }),
+            [BotPopulationCapacityAdvisor.ArenaMapNumber, BotPopulationCapacityAdvisor.CrywolfMapNumber]),
 
         BotPopulationPresetId.EndgamePvpBoss => new BotPopulationPresetProfile(
             BotPopulationPresetId.EndgamePvpBoss,
@@ -127,7 +127,7 @@ public static class BotPresetsAndAntiKsPolicy
             PeakStartHourUtc: 12,
             PeakEndHourUtc: 18,
             new BotAntiKsConfig(Enabled: true, YieldRadiusTiles: 8, GracePeriodSeconds: 2),
-            new[] { "Arena", "Crywolf" }),
+            [BotPopulationCapacityAdvisor.ArenaMapNumber, BotPopulationCapacityAdvisor.CrywolfMapNumber]),
 
         _ => throw new ArgumentOutOfRangeException(nameof(presetId), presetId, "Unknown bot preset."),
     };
@@ -137,17 +137,23 @@ public static class BotPresetsAndAntiKsPolicy
     /// <param name="hourUtc">Hour of day in UTC (0..23).</param>
     /// <param name="maxPlayers">Realm max players.</param>
     /// <param name="isHostLinked">Whether the host is linked to Hub.</param>
+    /// <param name="hostBotLimit">The most bots of a host which is not linked.</param>
     /// <returns>Bounded target bot count and capacity advisor evaluation.</returns>
     public static (int TargetBotsAtHour, BotCapacityAdvisorResult CapacityCheck) EvaluatePresetForHour(
         BotPopulationPresetProfile preset,
         int hourUtc,
         int maxPlayers,
-        bool isHostLinked)
+        bool isHostLinked,
+        int hostBotLimit = BotPopulationCapacityAdvisor.UnlinkedHostBotCap)
     {
         ArgumentNullException.ThrowIfNull(preset);
 
         int normalizedHour = ((hourUtc % 24) + 24) % 24;
-        bool isPeak = normalizedHour >= preset.PeakStartHourUtc && normalizedHour <= preset.PeakEndHourUtc;
+
+        // Peak hours which go over midnight (20 to 2) start later than they end.
+        bool isPeak = preset.PeakStartHourUtc <= preset.PeakEndHourUtc
+            ? normalizedHour >= preset.PeakStartHourUtc && normalizedHour <= preset.PeakEndHourUtc
+            : normalizedHour >= preset.PeakStartHourUtc || normalizedHour <= preset.PeakEndHourUtc;
         double mult = isPeak
             ? Math.Clamp(preset.PeakHourMultiplier, 0.1, 1.0)
             : Math.Clamp(preset.OffPeakMultiplier, 0.1, 1.0);
@@ -157,19 +163,10 @@ public static class BotPresetsAndAntiKsPolicy
             preset.CharsPerAccount,
             maxPlayers,
             preset.BotCapacityPct,
-            isHostLinked,
+            isHostLinked ? null : hostBotLimit,
             preset.ForbiddenBotMaps));
 
-        int maxSafe = capacity.IsWithinCapacityRule
-            ? capacity.EffectiveAllowedBots
-            : Math.Min(capacity.EffectiveAllowedBots, capacity.MaxAllowedByCapacityRule);
-
-        if (preset.ForbidExceedingAdvisorCeiling && !capacity.IsWithinCapacityRule)
-        {
-            maxSafe = Math.Min(maxSafe, capacity.MaxAllowedByCapacityRule);
-        }
-
-        int targetAtHour = (int)Math.Floor(maxSafe * mult);
+        int targetAtHour = (int)Math.Floor(capacity.EffectiveAllowedBots * mult);
         return (Math.Max(0, targetAtHour), capacity);
     }
 
@@ -191,7 +188,7 @@ public static class BotPresetsAndAntiKsPolicy
             preset.CharsPerAccount,
             maxPlayers,
             preset.BotCapacityPct,
-            isHostLinked,
+            isHostLinked ? null : BotPopulationCapacityAdvisor.UnlinkedHostBotCap,
             preset.ForbiddenBotMaps));
 
         return capacity.IsWithinCapacityRule && !capacity.IsUnlinkedCapApplied;

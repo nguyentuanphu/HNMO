@@ -60,7 +60,7 @@ const ALLOWED_UI_FLAT_STYLE_FILES = new Map([
   ['miniMap.ts', 'mini-map legend inherits hnmo-frame tiled-box via gameArtStyle; only marker arrow colors remain'],
   ['friendWindows.ts', 'resize grip uses win_resize.tga via gameArtStyle; transparent button/drag strips only'],
   ['realmStatusBar.ts', 'realm status bar uses hnmo-frame tiled-box and #realmRetry uses gameButtonLook via gameArtStyle'],
-  ['autoPlayHnmoTabs.ts', 'transparent layout wrappers whose buttons/inputs use .hnmo-btn/.hnmo-input artwork'],
+  ['autoPlayHnmoTabs.ts', 'owner-approved own drawing: the Auto Play window is the one exception to game artwork'],
   ['personalShop.ts', 'transparent layout buttons/inputs inside RML/gameArt shell'],
   ['pentagramWindow.ts', 'transparent button wrapper around pentagram item slot artwork'],
   ['cashShop.ts', 'tooltip lines data model (no flat window chrome)'],
@@ -75,6 +75,7 @@ const ALLOWED_UI_FLAT_STYLE_FILES = new Map([
 // Reason: Only owner-approved window look palettes may use CSS gradients outside game artwork.
 const ALLOWED_UI_GRADIENT_FILES = new Map([
   ['windowLook.ts', 'owner-approved dark bevelled panel, EXP fill, stat-line fade, and + button gradients'],
+  ['autoPlayHnmoTabs.ts', 'owner-approved own drawing of the Auto Play window: metal frame, header, active tab, buttons'],
 ]);
 
 // index.html selectors explicitly allowlisted (website/login portal, dimming overlays, plain text labels, scrollbars, helper panels).

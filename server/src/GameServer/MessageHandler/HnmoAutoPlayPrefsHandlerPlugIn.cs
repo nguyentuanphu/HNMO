@@ -84,9 +84,11 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
 
         var existing = HumanLoopAutoPlayService.GetCharacterPreferences(character.Id);
         var savedSplit = existing.SavedStatSplit;
-        var hasSplitFields = req.StrPercent.HasValue || req.AgiPercent.HasValue || req.VitPercent.HasValue || req.EnePercent.HasValue || req.CmdPercent.HasValue;
+
+        // A player who never chose a split has only zeros: that is no split, and no reason to refuse another choice.
+        var hasSplitFields = (req.StrPercent ?? 0) != 0 || (req.AgiPercent ?? 0) != 0 || (req.VitPercent ?? 0) != 0 || (req.EnePercent ?? 0) != 0 || (req.CmdPercent ?? 0) != 0;
         var requestedAutoStat = req.AutoStatEnabled ?? existing.AutoStatEnabled;
-        if (hasSplitFields || req.AutoStatEnabled == true)
+        if (hasSplitFields)
         {
             var candidate = new StatAllocationSplit(
                 req.StrPercent ?? existing.SavedStatSplit?.StrPercent ?? 0,
@@ -101,6 +103,10 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
             }
 
             savedSplit = candidate;
+        }
+        else if (requestedAutoStat)
+        {
+            savedSplit ??= HumanLoopAutoPlayService.GetDefaultStatSplit(player);
         }
 
         var prefs = existing with
@@ -155,6 +161,8 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
 
         var prefs = HumanLoopAutoPlayService.GetCharacterPreferences(characterId);
         var split = prefs.SavedStatSplit;
+        var allowAutoStat = HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(player, static c => c.AutoStat);
+        var allowAntiPkRetreat = HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(player, static c => c.AntiPkRetreat);
         var allowAutoMapProgression = HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(player, static c => c.AutoMapProgression);
         var allowAutoJoinEvents = HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(player, static c => c.AutoJoinEvents);
         var allowAutoReset = HumanLoopAutoPlayService.IsAutoResetAllowed(player);
@@ -175,6 +183,8 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
                 AutoJoinEvents = prefs.AutoJoinEventsEnabled,
                 AutoReset = prefs.AutoResetEnabled,
                 AfkSummary = prefs.AfkSummaryEnabled,
+                AllowAutoStat = allowAutoStat,
+                AllowAntiPkRetreat = allowAntiPkRetreat,
                 AllowAutoMapProgression = allowAutoMapProgression,
                 AllowAutoJoinEvents = allowAutoJoinEvents,
                 AllowAutoReset = allowAutoReset,
@@ -248,6 +258,12 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
 
         [JsonPropertyName("afkSummary")]
         public bool AfkSummary { get; set; }
+
+        [JsonPropertyName("allowAutoStat")]
+        public bool AllowAutoStat { get; set; }
+
+        [JsonPropertyName("allowAntiPkRetreat")]
+        public bool AllowAntiPkRetreat { get; set; }
 
         [JsonPropertyName("allowAutoMapProgression")]
         public bool AllowAutoMapProgression { get; set; }
