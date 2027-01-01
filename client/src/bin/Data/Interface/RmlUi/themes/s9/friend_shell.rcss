@@ -1,8 +1,7 @@
 /* Season 9 Bronze & Crimson theme for the friends shell.
-   Uses shared 2x art in themes/s9/art/ while keeping real win_size, win_resize, win_check, and win_mail sprites. */
+   Keeps approved sharp frame and title plate in themes/s9/art/ while buttons use game textures (s9tex://btn_s01*.png). */
 
 @spritesheet s9-header-sheet    { src: "art/header_plate_s9.png"; s9-header:    0px 0px 480px 64px; }
-@spritesheet s9-btn-plate-sheet { src: "art/btn_plate_s9.png";    s9-btn-plate: 0px 0px 180px 62px; }
 @spritesheet fs-size-sheet
 {
 	src: "../../../win_size.jpg";
@@ -27,7 +26,7 @@
 	font-size: 1rem;
 	color: #fffaf2;
 	background-color: rgba(18, 12, 10, 232);
-	border: 1px solid #8a5c3c;
+	border: 1dp #8a5c3c;
 	box-sizing: border-box;
 }
 
@@ -76,17 +75,17 @@ button { font-family: "token(font-body)"; font-size: 1rem; color: #fffaf2; curso
 #tabs .btn.selected { opacity: 1; color: #fffaf2; font-weight: bold; filter: brightness(1.25); }
 #reject { position: absolute; right: 0; top: 28dp; height: 16dp; line-height: 16dp; padding: 0; background-color: transparent; color: #f2e8dc; }
 
-.btn { position: relative; display: inline-block; box-sizing: border-box; width: auto; height: 16dp; padding: 0 3dp; line-height: 16dp; vertical-align: top; text-align: center; overflow: hidden; pointer-events: auto; decorator: image(s9-btn-plate); }
-.btn:hover { filter: brightness(1.2); }
+.btn { position: relative; display: inline-block; box-sizing: border-box; width: auto; height: 16dp; padding: 0 3dp; line-height: 16dp; vertical-align: top; text-align: center; overflow: hidden; pointer-events: auto; decorator: image(s9tex://btn_s01.png fill); }
+.btn:hover { decorator: image(s9tex://btn_s01_1.png fill); }
 .headers .sorted { color: #ffe08a; font-weight: bold; }
 
 .check { display: inline-block; width: 7dp; height: 7dp; margin-right: 3dp; margin-top: 4dp; box-sizing: border-box; background-color: rgb(42, 26, 20); border: 1dp rgb(138, 92, 60); }
 .checked .check { decorator: image(fs-check-mark); }
 
 .page { position: absolute; left: 0; right: 0; top: 48dp; bottom: 0; }
-.headers { position: absolute; left: 0; right: 0; top: 0; height: 15dp; line-height: 15dp; white-space: nowrap; background-color: rgba(62, 34, 24, 225); border: 1px solid #8a5c3c; box-sizing: border-box; }
+.headers { position: absolute; left: 0; right: 0; top: 0; height: 15dp; line-height: 15dp; white-space: nowrap; background-color: rgba(62, 34, 24, 225); border: 1dp #8a5c3c; box-sizing: border-box; }
 .headers button { display: inline-block; box-sizing: border-box; height: 15dp; padding: 0 2dp; line-height: 15dp; text-align: left; overflow: hidden; background-color: transparent; font-weight: bold; }
-.scroll-pane { position: absolute; left: 0; right: 0; top: 16dp; bottom: 22dp; overflow: hidden scroll; background-color: rgba(12, 8, 6, 220); border: 1px solid #8a5c3c; box-sizing: border-box; pointer-events: auto; }
+.scroll-pane { position: absolute; left: 0; right: 0; top: 16dp; bottom: 22dp; overflow: hidden scroll; background-color: rgba(12, 8, 6, 220); border: 1dp #8a5c3c; box-sizing: border-box; pointer-events: auto; }
 
 .row { height: 13dp; line-height: 13dp; white-space: nowrap; overflow: hidden; cursor: pointer; color: #f2e8dc; }
 .row:hover { background-color: rgba(160, 92, 60, 120); }
