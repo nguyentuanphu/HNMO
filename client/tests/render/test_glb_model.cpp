@@ -17,6 +17,8 @@
 #include "Core/Globals/_enum.h"
 #include "Core/Math/ZzzMathLib.h"
 #include "Data/DataHandler/ModelData/ModelFileDataHandler.h"
+#include "Data/SeasonData/HnmoPak.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "Render/Models/AnimationSampling.h"
 #include "Render/Models/Gltf/EmbeddedTextures.h"
 #include "Render/Models/Gltf/GlbLoader.h"
@@ -2811,4 +2813,24 @@ TEST_CASE("glb_model: a buffer with a URI is refused before it is read")
     }
     glb.Write(file.Path());
     RequireRefused(file.Path(), "buffer 0 names a URI");
+}
+
+TEST_CASE("glb_model: a model file is read from the pak of the installed game")
+{
+    struct ResetPak
+    {
+        ~ResetPak() { Data::SeasonData::ResetPakForTests(); }
+    } resetPak;
+    std::ifstream in(YetiGlb, std::ios::binary);
+    std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    REQUIRE_FALSE(bytes.empty());
+    auto model = OpenYetiBmd();
+    Data::SeasonData::SetPakForTests(
+        Data::SeasonData::HnmoPak::CreateFromEntriesForTests({{"Data/Monster/Monster14.glb", std::move(bytes)}}));
+
+    std::string reason;
+    const bool loaded = LoadGlbIntoBmd(*model, "Data/Monster/Monster14.glb", NoActionClips, reason);
+    INFO(reason);
+    REQUIRE(loaded);
+    CHECK(SkinnedModelOf(*model) != nullptr);
 }

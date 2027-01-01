@@ -72,6 +72,10 @@ bool IsInClientFolder(const std::string& path, bool folder)
         {
             return true;
         }
+        if (Data::SeasonData::IsHiddenByPak(pakPath.wstring()))
+        {
+            return false;
+        }
     }
 #ifdef _WIN32
     const std::filesystem::path resolved = pakPath;
@@ -82,6 +86,22 @@ bool IsInClientFolder(const std::string& path, bool folder)
     std::error_code ignored;
     return folder ? std::filesystem::is_directory(resolved, ignored)
                   : std::filesystem::is_regular_file(resolved, ignored);
+}
+
+bool IsSoundInClientFolder(const std::string& path)
+{
+    if (IsInClientFolder(path))
+    {
+        return true;
+    }
+    const size_t dot = path.rfind('.');
+    if (dot == std::string::npos)
+    {
+        return false;
+    }
+    const std::string extension = path.substr(dot);
+    return (extension == ".wav" || extension == ".WAV" || extension == ".Wav") &&
+           IsInClientFolder(path.substr(0, dot) + ".ogg");
 }
 
 bool IsModelFileInClient(const std::string& path)

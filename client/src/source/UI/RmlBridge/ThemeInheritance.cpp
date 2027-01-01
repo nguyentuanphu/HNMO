@@ -42,6 +42,10 @@ bool IsFile(const std::filesystem::path& path)
     {
         return true;
     }
+    if (Data::SeasonData::IsHiddenByPak(path.wstring()))
+    {
+        return false;
+    }
     std::error_code error;
 #ifndef _WIN32
     return std::filesystem::is_regular_file(MuResolvePath(path.string().c_str()), error);

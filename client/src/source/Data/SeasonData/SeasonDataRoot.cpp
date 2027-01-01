@@ -338,6 +338,44 @@ bool TryFindMatchingPakKey(
     return false;
 }
 
+// What stays loose beside the pak, as pak keys; a key ending in '/' is a folder. The same list with the reasons is
+// LOOSE_FILES in web/tools/hnmo/pack-client-data.py (its test compares the two).
+constexpr std::string_view LooseBesidePak[] = {
+    "data/hnmo.pak",
+    "data/hnmo.pak.manifest.json",
+    "data/hnmo.pak.manifest.json.sig",
+    "data/hnmo.client.integrity.json",
+    "data/hnmo.client.integrity.json.sig",
+    "data/macro.txt",
+    "data/texturepacks/",
+    "data/ingameshopscript/",
+    "data/ingameshopbanner/",
+};
+constexpr std::string_view ThemesKey = "data/interface/rmlui/themes/";
+
+bool StaysLooseBesidePak(const HnmoPak& pak, const PakKeyCandidate& candidate)
+{
+    if (candidate.seasonNine)
+    {
+        return false;
+    }
+    const std::string_view key = candidate.key;
+    for (const std::string_view loose : LooseBesidePak)
+    {
+        if (loose.back() == '/' ? key.starts_with(loose) : key == loose)
+        {
+            return true;
+        }
+    }
+    // A theme folder the release does not have is the player's own (docs/rmlui-ui-system/theming-and-modding.md).
+    if (key.starts_with(ThemesKey))
+    {
+        const std::size_t end = key.find('/', ThemesKey.size());
+        return end != std::string_view::npos && !pak.DirectoryExists(std::string(key.substr(0, end)), false);
+    }
+    return false;
+}
+
 bool IsRegularFile(const std::filesystem::path& path)
 {
     std::error_code ec;
@@ -764,6 +802,24 @@ std::vector<std::string> ListPakSubdirectories(const std::filesystem::path& dire
     return snapshot.pak->ListSubdirectories(prefix, seasonNine);
 }
 
+bool IsHiddenByPak(std::wstring_view path)
+{
+    const auto snapshot = CurrentPakSnapshot();
+    // Without a known client folder (tests that only set a pak) nothing tells an installed file from another one.
+    if (!snapshot.pak || snapshot.roots.empty() || PakContains(path))
+    {
+        return false;
+    }
+    // "Data\\Item\\..\\x" names a file below Data as well.
+    std::wstring slashes(path);
+    std::replace(slashes.begin(), slashes.end(), L'\\', L'/');
+    const std::vector<PakKeyCandidate> candidates =
+        ExtractPakKeyCandidates(std::filesystem::path(slashes).lexically_normal().wstring(), snapshot.roots);
+    return !candidates.empty() &&
+           std::none_of(candidates.begin(), candidates.end(), [&snapshot](const PakKeyCandidate& candidate)
+                        { return StaysLooseBesidePak(*snapshot.pak, candidate); });
+}
+
 bool ReadPakOrDiskBytes(
     std::wstring_view path,
     std::vector<uint8_t>& outBytes,
@@ -787,6 +843,14 @@ bool ReadPakOrDiskBytes(
                 *errorOut = std::move(err);
             }
             return ok;
+        }
+        if (IsHiddenByPak(path))
+        {
+            if (errorOut)
+            {
+                *errorOut = "File not found.";
+            }
+            return false;
         }
     }
 
@@ -914,6 +978,10 @@ FILE* OpenReadPakOrDisk(const wchar_t* path)
             std::rewind(fp);
             return fp;
 #endif
+        }
+        if (IsHiddenByPak(path))
+        {
+            return nullptr;
         }
     }
 #ifdef _WIN32

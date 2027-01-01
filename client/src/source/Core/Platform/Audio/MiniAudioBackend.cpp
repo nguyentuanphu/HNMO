@@ -74,7 +74,10 @@ std::string ResolveSoundEffectPath(const wchar_t* filename)
 #endif
     std::error_code ec;
     const bool inPak = Data::SeasonData::PakContains(Core::Text::FromUtf8(utf8Path));
-    if (!inPak && utf8Path.size() > 4 && !std::filesystem::exists(std::filesystem::path(utf8Path), ec))
+    // The package has the .ogg only: a .wav an older installation left behind must not play instead of it.
+    const bool onDisk = !inPak && !Data::SeasonData::IsHiddenByPak(Core::Text::FromUtf8(utf8Path)) &&
+                        std::filesystem::exists(std::filesystem::path(utf8Path), ec);
+    if (!inPak && !onDisk && utf8Path.size() > 4)
     {
         const std::string ext = utf8Path.substr(utf8Path.size() - 4);
         if ((ext == ".wav" || ext == ".WAV" || ext == ".Wav"))
@@ -130,6 +133,10 @@ ma_result PakVfsOpen(ma_vfs* pVFS, const char* pFilePath, ma_uint32 openMode, ma
             }
             *pFile = reinterpret_cast<ma_vfs_file>(pf);
             return MA_SUCCESS;
+        }
+        if (Data::SeasonData::IsHiddenByPak(wpath))
+        {
+            return MA_DOES_NOT_EXIST;
         }
     }
     ma_vfs_file df = nullptr;
@@ -843,7 +850,8 @@ bool MiniAudioBackend::StartMusicStream(const std::string& identity)
 #endif
     std::error_code error;
     if (!Data::SeasonData::PakContains(Core::Text::FromUtf8(filePath)) &&
-        !std::filesystem::is_regular_file(Core::Text::PathFromUtf8(filePath), error))
+        (Data::SeasonData::IsHiddenByPak(Core::Text::FromUtf8(filePath)) ||
+         !std::filesystem::is_regular_file(Core::Text::PathFromUtf8(filePath), error)))
     {
         mu::log::Get("audio")->error("AUDIO: MiniAudioBackend::PlayMusic -- unavailable music file '{}' ({})",
             filePath, error ? error.message() : "not a regular file");
