@@ -23,6 +23,10 @@ enum class NetworkQualityTier : std::uint8_t
 inline constexpr std::size_t kPingWindowSize = 20;
 inline constexpr int kGoodRttMaxExclusiveMs = 80;
 inline constexpr int kFairRttMaxInclusiveMs = 180;
+inline constexpr std::uint8_t kPingEchoGroup = 0xF5;
+inline constexpr std::uint8_t kPingEchoSubCode = 0x86;
+inline constexpr std::size_t kPingEchoPacketSize = 13;
+inline constexpr std::int64_t kPingEchoIntervalMs = 5000;
 
 struct PingDisplaySnapshot
 {
@@ -51,6 +55,13 @@ public:
     void RecordServerPingArrival(std::int64_t nowMs) noexcept;
     void Reset() noexcept;
 
+    /// Builds a 13-byte C2 00 0D F5 86 <uint64 LE nowMs> echo request.
+    [[nodiscard]] static bool BuildPingEchoPacket(std::int64_t nowMs, std::uint8_t outPacket[kPingEchoPacketSize]) noexcept;
+    /// Returns true when enough time has elapsed since the last probe and updates last-sent time.
+    [[nodiscard]] bool ShouldSendEcho(std::int64_t nowMs) noexcept;
+    /// Parses a 13-byte F5 86 echo reply and records exact RTT. Returns true if valid.
+    bool HandlePingEchoPacket(const std::uint8_t* data, std::size_t size, std::int64_t nowMs);
+
     [[nodiscard]] PingDisplaySnapshot GetSnapshot() const;
     [[nodiscard]] std::string FormatHudText(std::string_view locale) const;
 
@@ -63,6 +74,7 @@ private:
     std::vector<std::optional<int>> m_samples;
     bool m_connected = false;
     std::int64_t m_lastServerPingMs = 0;
+    std::int64_t m_lastEchoSentMs = 0;
 };
 
 [[nodiscard]] PingDisplayTracker& GlobalPingDisplayTracker();

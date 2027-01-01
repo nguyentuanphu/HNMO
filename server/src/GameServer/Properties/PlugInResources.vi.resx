@@ -3236,4 +3236,22 @@
   <data name="HnmoNpcBuyBackHandlerPlugIn_Description" xml:space="preserve">
     <value>Xử lý danh sách và yêu cầu mua lại vật phẩm từ NPC (F5 7B -&gt; F5 7C).</value>
   </data>
+  <data name="HnmoInspectHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xem trang bị</value>
+  </data>
+  <data name="HnmoInspectHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu xem trang bị (F5 7D) qua kết nối trò chơi.</value>
+  </data>
+  <data name="HnmoInspectPrivacyHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: quyền riêng tư trang bị</value>
+  </data>
+  <data name="HnmoInspectPrivacyHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý cài đặt ẩn/hiện trang bị (F5 7E) qua kết nối trò chơi.</value>
+  </data>
+  <data name="HnmoPingEchoHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: phản hồi ping</value>
+  </data>
+  <data name="HnmoPingEchoHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý gói tin phản hồi ping (F5 86) để hiển thị độ trễ thực.</value>
+  </data>
 </root>

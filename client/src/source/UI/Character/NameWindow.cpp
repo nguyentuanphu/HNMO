@@ -17,6 +17,8 @@
 #include "UI/Combat/MonsterHealthBar.h"
 #include "UI/HUD/PingDisplay.h"
 #include "UI/HUD/HudStatus.h"
+#include "Network/Server/WSclient.h"
+#include <chrono>
 #include "World/GameMaps/GMBattleCastle.h"
 #include "World/GameMaps/GMHellas.h"
 #include "World/GameMaps/GM_Kanturu_3rd.h"
@@ -301,7 +303,21 @@ void mu::ui::window::CNameWindow::RenderLabels()
     const std::string_view activeLocale = GameConfig::GetInstance().IsVietnamese() ? "vi" : "en";
     if (GameConfig::GetInstance().GetShowPing())
     {
-        const auto pingSnap = UI::Hud::GlobalPingDisplayTracker().GetSnapshot();
+        auto& pingTracker = UI::Hud::GlobalPingDisplayTracker();
+        if (SocketClient != nullptr)
+        {
+            const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count();
+            if (pingTracker.ShouldSendEcho(nowMs))
+            {
+                std::uint8_t echoPkt[UI::Hud::kPingEchoPacketSize]{};
+                if (UI::Hud::PingDisplayTracker::BuildPingEchoPacket(nowMs, echoPkt))
+                {
+                    SocketClient->Send(echoPkt, static_cast<int32_t>(sizeof(echoPkt)));
+                }
+            }
+        }
+        const auto pingSnap = pingTracker.GetSnapshot();
         const std::string pingText = GameConfig::GetInstance().IsVietnamese() ? pingSnap.textVi : pingSnap.textEn;
         if (pingSnap.connected && pingSnap.medianRttMs.has_value())
         {

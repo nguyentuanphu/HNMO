@@ -55,4 +55,18 @@ TEST_CASE("PingDisplayTracker matches web networkQualityIndicator thresholds and
     CHECK(snap.textVi == "Kém · Ping 250ms");
     CHECK(snap.tooltipEn == "Poor · Ping 250ms (P95 250ms, loss 50%)");
     CHECK(snap.tooltipVi == "Kém · Ping 250ms (P95 250ms, mất gói 50%)");
+
+    // F5 86 round-trip echo packet builds and records live RTT cleanly.
+    tracker.Reset();
+    std::uint8_t pkt[kPingEchoPacketSize]{};
+    CHECK(PingDisplayTracker::BuildPingEchoPacket(10000, pkt));
+    CHECK(tracker.ShouldSendEcho(10000));
+    CHECK_FALSE(tracker.ShouldSendEcho(12000));
+    CHECK(tracker.ShouldSendEcho(15000));
+    CHECK(tracker.HandlePingEchoPacket(pkt, sizeof(pkt), 10037));
+    snap = tracker.GetSnapshot();
+    CHECK(snap.connected);
+    CHECK(snap.medianRttMs == 37);
+    CHECK(snap.textEn == "Good · Ping 37ms");
+    CHECK(snap.textVi == "Tốt · Ping 37ms");
 }

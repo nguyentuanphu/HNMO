@@ -14158,6 +14158,13 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         {
             mu::ui::hnmo::HnmoInspectBridge::HandlePrivacyPacket(ReceiveBuffer, static_cast<std::size_t>(Size));
         }
+        else if (!bIsC1C3 && subcode == 0x86)
+        {
+            const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count();
+            UI::Hud::GlobalPingDisplayTracker().HandlePingEchoPacket(
+                ReceiveBuffer, static_cast<std::size_t>(Size), nowMs);
+        }
         else if (!bIsC1C3 && subcode == 0x12)
         {
             mu::ui::hnmo::CHnmoGuildLevelsWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));

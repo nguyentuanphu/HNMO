@@ -87,6 +87,53 @@ void PingDisplayTracker::Reset() noexcept
     m_samples.clear();
     m_connected = false;
     m_lastServerPingMs = 0;
+    m_lastEchoSentMs = 0;
+}
+
+bool PingDisplayTracker::BuildPingEchoPacket(std::int64_t nowMs, std::uint8_t outPacket[kPingEchoPacketSize]) noexcept
+{
+    if (outPacket == nullptr || nowMs < 0)
+        return false;
+    outPacket[0] = 0xC2;
+    outPacket[1] = 0x00;
+    outPacket[2] = static_cast<std::uint8_t>(kPingEchoPacketSize);
+    outPacket[3] = kPingEchoGroup;
+    outPacket[4] = kPingEchoSubCode;
+    const std::uint64_t ts = static_cast<std::uint64_t>(nowMs);
+    for (int i = 0; i < 8; ++i)
+    {
+        outPacket[5 + i] = static_cast<std::uint8_t>((ts >> (i * 8)) & 0xFFu);
+    }
+    return true;
+}
+
+bool PingDisplayTracker::ShouldSendEcho(std::int64_t nowMs) noexcept
+{
+    if (m_lastEchoSentMs > 0 && (nowMs - m_lastEchoSentMs) < kPingEchoIntervalMs)
+        return false;
+    m_lastEchoSentMs = nowMs;
+    return true;
+}
+
+bool PingDisplayTracker::HandlePingEchoPacket(const std::uint8_t* data, std::size_t size, std::int64_t nowMs)
+{
+    if (data == nullptr || size < kPingEchoPacketSize ||
+        data[0] != 0xC2 || data[3] != kPingEchoGroup || data[4] != kPingEchoSubCode)
+    {
+        return false;
+    }
+    std::uint64_t sentTs = 0;
+    for (int i = 0; i < 8; ++i)
+    {
+        sentTs |= static_cast<std::uint64_t>(data[5 + i]) << (i * 8);
+    }
+    if (sentTs == 0 || static_cast<std::int64_t>(sentTs) > nowMs)
+        return false;
+    const std::int64_t rttMs = nowMs - static_cast<std::int64_t>(sentTs);
+    if (rttMs > 60000)
+        return false;
+    RecordPingMs(static_cast<double>(rttMs));
+    return true;
 }
 
 NetworkQualityTier PingDisplayTracker::ClassifyTier(std::optional<int> rttMs, bool connected) noexcept

@@ -11,6 +11,7 @@ using System.Text.Json;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Inspect;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameServer.Properties;
 using HNMO.GameServer.RemoteView;
 using HNMO.Network.PlugIns;
 using HNMO.Persistence;
@@ -21,7 +22,7 @@ using HNMO.PlugIns;
 /// across all four realms, sharing <see cref="SharedPrivacyStore"/> with <see cref="HnmoInspectHandlerPlugIn"/>.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Inspect Privacy", Description = "Handles F5 7E equipment inspect privacy requests over the game socket.")]
+[Display(Name = nameof(PlugInResources.HnmoInspectPrivacyHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoInspectPrivacyHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("E2B91C43-5A74-4D08-B621-9C4E1A73F57E")]
 [MinimumClient(0, 0, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]
