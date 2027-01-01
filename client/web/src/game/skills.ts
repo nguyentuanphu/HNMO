@@ -43,7 +43,15 @@ interface SeasonNineSkillEntry {
 
 export async function loadSkillData(): Promise<SkillData[]> {
   if (skillData) return skillData;
-  const bytes = await fetchBytes('/data/Local/Eng/skill_eng.bmd');
+  const season = currentSeason();
+  let bytes: Uint8Array;
+  if (season === 'classic' || season === 'arena') {
+    const response = await fetch('/data/Local/Eng/skill_eng.bmd');
+    if (!response.ok) throw new Error(`Failed to load /data/Local/Eng/skill_eng.bmd: ${response.status}`);
+    bytes = new Uint8Array(await response.arrayBuffer());
+  } else {
+    bytes = await fetchBytes('/data/Local/Eng/skill_eng.bmd');
+  }
   const decoder = new TextDecoder();
   const list: SkillData[] = [];
   for (let i = 0; i < MAX_SKILLS && (i + 1) * RECORD <= bytes.length; i++) {

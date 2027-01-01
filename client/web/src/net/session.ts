@@ -282,6 +282,37 @@ function ticketRefusedMessage(): string {
 // Character classes by the server's class number >> 2, with the body set the client draws.
 export const CLASSES = ['Dark Wizard', 'Dark Knight', 'Fairy Elf', 'Magic Gladiator', 'Dark Lord', 'Summoner', 'Rage Fighter'];
 
+const CLASS_TIER_NAMES_EN: readonly (readonly [string, string, string])[] = [
+  ['Dark Wizard', 'Soul Master', 'Grand Master'],
+  ['Dark Knight', 'Blade Knight', 'Blade Master'],
+  ['Fairy Elf', 'Muse Elf', 'High Elf'],
+  ['Magic Gladiator', 'Magic Gladiator', 'Duel Master'],
+  ['Dark Lord', 'Dark Lord', 'Lord Emperor'],
+  ['Summoner', 'Bloody Summoner', 'Dimension Master'],
+  ['Rage Fighter', 'Rage Fighter', 'Fist Master'],
+];
+
+const CLASS_TIER_NAMES_VI: readonly (readonly [string, string, string])[] = [
+  ['Phù Thủy', 'Đại Pháp Sư', 'Đại Ma Sư'],
+  ['Chiến Binh', 'Kỵ Sĩ', 'Thần Kiếm'],
+  ['Tiên Nữ', 'Thánh Nữ', 'Thiên Sứ'],
+  ['Đấu Sĩ', 'Đấu Sĩ', 'Song Đấu Sư'],
+  ['Chúa Tể', 'Chúa Tể', 'Đế Vương'],
+  ['Thuật Sĩ', 'Huyết Thuật Sĩ', 'Không Gian Sư'],
+  ['Thiết Binh', 'Thiết Binh', 'Quyền Vương'],
+];
+
+/** Real class name (1st, 2nd, or 3rd class) in EN/VI from the server's raw class byte (e.g. 10 -> Muse Elf). */
+export function classDisplayName(classNumber: number | undefined, fallbackBaseClass = 0, lang: string = currentLanguage()): string {
+  const raw = typeof classNumber === 'number' && Number.isFinite(classNumber) && classNumber >= 0
+    ? classNumber
+    : fallbackBaseClass << 2;
+  const base = Math.min(Math.max(raw >> 2, 0), CLASS_TIER_NAMES_EN.length - 1);
+  const tier = (raw & 1) !== 0 ? 2 : (raw & 2) !== 0 ? 1 : 0;
+  const table = lang === 'vi' ? CLASS_TIER_NAMES_VI : CLASS_TIER_NAMES_EN;
+  return table[base]![tier]!;
+}
+
 export function classOfAppearance(appearance: ArrayLike<number> | undefined): number {
   const baseClass = (appearance?.[0] ?? 0) >> 2;
   return Math.min(baseClass, CLASSES.length - 1);
