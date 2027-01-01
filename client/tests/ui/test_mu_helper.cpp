@@ -661,6 +661,20 @@ TEST_CASE("OnHnmoToggle and OnRavenMode toggle all 13 HNMO switches and raven mo
 
     mu::ui::window::CMuHelperConfigWindow win;
     const auto& s = MUHelper::HnmoState().Settings();
+
+    // When policy is disabled (before Hub/host rules arrive or pol.enabled == false),
+    // advanced switches must stay off and not toggle on.
+    MUHelper::UltimateAutoPlayPolicy disabledPol = allowAll;
+    disabledPol.enabled = false;
+    MUHelper::HnmoState().SetPolicyForTesting(disabledPol);
+    win.OnHnmoToggle("use_mana");
+    win.OnHnmoToggle("boss_focus");
+    win.OnHnmoToggle("patrol_enabled");
+    CHECK_FALSE(s.useManaPotion);
+    CHECK_FALSE(s.bossFocus);
+    CHECK_FALSE(s.patrolEnabled);
+
+    MUHelper::HnmoState().SetPolicyForTesting(allowAll);
     const char* keys[] = {
         "use_mana", "use_sd", "return_out_potions", "auto_deposit_jewels",
         "prioritize_rare", "return_bag_full", "sell_junk", "boss_focus",
