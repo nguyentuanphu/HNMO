@@ -214,6 +214,7 @@ public static class WebApplicationExtensions
 
         app.MapAdminAuthEndpoints();
         app.MapItemIconEndpoints();
+        app.MapEscrowEndpoints();
         app.MapAdminPanelMcp();
         app.MapControllers().RequireAuthorization();
         app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
