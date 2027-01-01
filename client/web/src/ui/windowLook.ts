@@ -600,13 +600,36 @@ const DOCKED_PANEL_CSS = `
 `;
 
 const MENU_CSS = `
-#panel #title, #panel .title, #panel .sys-title {
+/* Hide each window's own stone/silver frame when the approved frame is applied (keep #frame flow height). */
+#panel.hnmo-approved-panel > #back,
+#panel.hnmo-approved-panel > #frame > #box_top,
+#panel.hnmo-approved-panel > #frame > #box_bottom,
+#panel.hnmo-approved-panel > #frame > .box-strip,
+#panel.hnmo-approved-panel > .msg-frame,
+#panel.hnmo-approved-panel > .frame,
+#panel.hnmo-approved-panel > .bg,
+#panel.hnmo-approved-panel > #frame_up,
+#panel.hnmo-approved-panel > #frame_down,
+#panel.hnmo-approved-panel > .frame-middles,
+#panel.hnmo-approved-panel > .frame-middle,
+#panel.hnmo-approved-panel > .hnmo-title-banner {
+  background: none !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+#panel.hnmo-approved-panel > #frame > #box_top,
+#panel.hnmo-approved-panel > #frame > #box_bottom,
+#panel.hnmo-approved-panel > #frame > .box-strip {
+  visibility: hidden !important;
+}
+#panel #title, #panel .title, #panel .sys-title, #panel .hnmo-title {
   color: var(--title) !important; font-weight: 700 !important;
   -webkit-text-stroke: 1.8px #000; paint-order: stroke fill;
   text-shadow: 0 1px 2px #000 !important;
   z-index: 5 !important;
 }
-#panel .menu-row, #panel .menu-btn, #panel .sys-btn, #panel .btn, #panel button {
+#panel :is(.menu-row, .menu-btn, .sys-btn, .btn, button, .dialog-btn, .box-btn, .entry-btn, .hnmo-btn, .kanturu-btn, .temple-btn, .igs-btn):not(.close-btn):not(#btn_close):not(#btn_exit):not(.hnmo-close):not(#frame_corner_close):not(#igs_close):not(.tab-btn):not(.hnmo-tab):not(.page-btn):not(.igs-page-btn):not(.igs-storage-page-btn):not(.arrow-btn):not(.icon-btn):not(.igs-icon-btn):not(.modern-icon-btn-px) {
   border: 1px solid var(--m3) !important;
   background: linear-gradient(180deg, var(--a1), var(--a2) 48%, var(--a3) 52%, var(--a2)) !important;
   background-image: linear-gradient(180deg, var(--a1), var(--a2) 48%, var(--a3) 52%, var(--a2)) !important;
@@ -616,7 +639,7 @@ const MENU_CSS = `
   filter: none !important;
   z-index: 4 !important;
 }
-#panel .menu-row:hover, #panel .menu-btn:hover, #panel .sys-btn:hover, #panel .btn:hover, #panel .btn:active, #panel button:hover {
+#panel :is(.menu-row, .menu-btn, .sys-btn, .btn, button, .dialog-btn, .box-btn, .entry-btn, .hnmo-btn, .kanturu-btn, .temple-btn, .igs-btn):not(.close-btn):not(#btn_close):not(#btn_exit):not(.hnmo-close):not(#frame_corner_close):not(#igs_close):not(.tab-btn):not(.hnmo-tab):not(.page-btn):not(.igs-page-btn):not(.igs-storage-page-btn):not(.arrow-btn):not(.icon-btn):not(.igs-icon-btn):not(.modern-icon-btn-px):is(:hover, :active) {
   background: linear-gradient(90deg, var(--p1), var(--p2)) !important;
   background-image: linear-gradient(90deg, var(--p1), var(--p2)) !important;
   border-color: var(--p3) !important;
