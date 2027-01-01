@@ -225,13 +225,15 @@ public sealed class HostUpdateRollbackTests
                 }
 
                 Directory.Move(src, dst);
-            });
+            },
+            rollbackRetryBudget: TimeSpan.FromMilliseconds(20));
 
         var preLastJson = File.ReadAllText(Path.Combine(updates1, "last.json"));
         Assert.Multiple(() =>
         {
             Assert.That(preOutcome.RolledBack, Is.True);
-            Assert.That(preOutcome.MessageEn, Does.Contain("app.prev"));
+            Assert.That(preOutcome.MessageEn, Does.Contain("rename the folder app.prev to app"));
+            Assert.That(preOutcome.MessageEn, Does.Contain(appPrev1));
             Assert.That(preOutcome.MessageVi, Does.Contain("app.prev"));
             Assert.That(preLastJson, Does.Contain("rolled_back"));
             Assert.That(preLastJson, Does.Contain("app.prev"));
@@ -267,14 +269,16 @@ public sealed class HostUpdateRollbackTests
                 }
 
                 Directory.Move(src, dst);
-            });
+            },
+            rollbackRetryBudget: TimeSpan.FromMilliseconds(20));
 
         var postLastJson = File.ReadAllText(Path.Combine(updates2, "last.json"));
         Assert.Multiple(() =>
         {
             Assert.That(postOutcome.RolledBack, Is.True);
             Assert.That(restored, Is.True);
-            Assert.That(postOutcome.MessageEn, Does.Contain("app.prev"));
+            Assert.That(postOutcome.MessageEn, Does.Contain("rename the folder app.prev to app"));
+            Assert.That(postOutcome.MessageEn, Does.Contain(appPrev2));
             Assert.That(postOutcome.MessageVi, Does.Contain("app.prev"));
             Assert.That(postLastJson, Does.Contain("rolled_back"));
             Assert.That(postLastJson, Does.Contain("app.prev"));
