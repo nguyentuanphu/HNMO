@@ -49,6 +49,7 @@ public static class HostSettingsEndpoints
         endpoints.MapGet(HnmoWebRoutes.HostCharacterSlots, HandleGetCharacterSlotsAsync).RequireAuthorization(AdminPolicies.Administrator);
         endpoints.MapPost(HnmoWebRoutes.HostApplyLive, HandleApplyLive).RequireAuthorization(AdminPolicies.Administrator);
         endpoints.MapPost(HnmoWebRoutes.HostPlannedRestart, HandlePlannedRestartAsync).RequireAuthorization(AdminPolicies.Administrator);
+        endpoints.MapPost(HnmoWebRoutes.HostPlannedRestartCancel, HandleCancelPlannedRestart).RequireAuthorization(AdminPolicies.Administrator);
         endpoints.MapPost(HnmoWebRoutes.HostSetupWizardHubPoll, HandleHubLinkPollAsync).RequireAuthorization(AdminPolicies.Administrator);
         endpoints.MapPost(HnmoWebRoutes.HostSetupWizardProbe, HandleSetupProbeAsync).RequireAuthorization(AdminPolicies.Administrator);
         endpoints.MapPost(HnmoWebRoutes.HostSetupWizardTestMail, HandleSetupTestMailAsync).RequireAuthorization(AdminPolicies.Administrator);
@@ -443,50 +444,82 @@ public static class HostSettingsEndpoints
         var services = httpContext.RequestServices;
         var activityLog = services.GetService<HNMO.GameLogic.ActivityLog.ActivityLogService>();
         var tracker = services.GetService<HostRestartTracker>();
-        var configuration = services.GetRequiredService<IConfiguration>();
-        var realm = services.GetService<AdminPanelRealmContext>();
         var lifetime = services.GetService<Microsoft.Extensions.Hosting.IHostApplicationLifetime>();
         var customRestart = services.GetService<Func<ValueTask>>();
         var contexts = services.GetService<IReadOnlyList<GameContext>>()
             ?? (services.GetService<GameContext>() is { } single ? [single] : []);
 
         var operatorName = httpContext.User.Identity?.Name ?? "admin";
-        Action? onRestartCompleted = tracker is null
-            ? null
-            : () => tracker.ResetBaseline(HostRestartTracker.BuildStartupSettingsSnapshot(k => configuration[k], realm?.SeasonKey));
+        System.Threading.CancellationTokenSource? restartCts = null;
+        if (tracker is not null && !tracker.TryBeginPlannedRestart(out restartCts))
+        {
+            return Results.Json(
+                new
+                {
+                    messageEn = "A planned restart countdown is already active.",
+                    messageVi = "Đang có kế hoạch khởi động lại chờ đếm ngược.",
+                },
+                statusCode: StatusCodes.Status409Conflict);
+        }
 
-        var result = await HostRestartTracker.ExecutePlannedRestartSafeAsync(
-            request,
-            operatorName,
-            () => HostRestartTracker.SaveAllPlayersReturningFailuresAsync(contexts),
-            (en, vi) => HostRestartTracker.BroadcastNoticeAsync(contexts, en, vi),
-            async () =>
-            {
-                foreach (var ctx in contexts)
+        PlannedRestartResult result;
+        try
+        {
+            // Never clear the restart banner when stop is requested; it clears only when the new process starts.
+            result = await HostRestartTracker.ExecutePlannedRestartSafeAsync(
+                request,
+                operatorName,
+                () => HostRestartTracker.SaveAllPlayersReturningFailuresAsync(contexts),
+                (en, vi) => HostRestartTracker.BroadcastNoticeAsync(contexts, en, vi),
+                async () =>
                 {
-                    foreach (var player in await ctx.GetPlayersAsync().ConfigureAwait(false))
+                    foreach (var ctx in contexts)
                     {
-                        await player.DisconnectAsync().ConfigureAwait(false);
+                        foreach (var player in await ctx.GetPlayersAsync().ConfigureAwait(false))
+                        {
+                            await player.DisconnectAsync().ConfigureAwait(false);
+                        }
                     }
-                }
-            },
-            async () =>
+                },
+                async () =>
+                {
+                    if (customRestart is not null)
+                    {
+                        await customRestart().ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        lifetime?.StopApplication();
+                    }
+                },
+                onRestartCompleted: null,
+                activityLog,
+                delayAsync: null,
+                restartCts?.Token ?? System.Threading.CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (tracker is not null && restartCts is not null)
             {
-                if (customRestart is not null)
-                {
-                    await customRestart().ConfigureAwait(false);
-                }
-                else
-                {
-                    lifetime?.StopApplication();
-                }
-            },
-            onRestartCompleted,
-            activityLog).ConfigureAwait(false);
+                tracker.EndPlannedRestart(restartCts);
+            }
+        }
 
         return result.AbortedForSaveFailure
             ? Results.Json(result, statusCode: StatusCodes.Status409Conflict)
             : Results.Ok(result);
+    }
+
+    private static IResult HandleCancelPlannedRestart(HttpContext httpContext)
+    {
+        var tracker = httpContext.RequestServices.GetService<HostRestartTracker>();
+        var cancelled = tracker?.CancelPlannedRestart() == true;
+        return Results.Ok(new
+        {
+            cancelled,
+            noticeEn = cancelled ? "Cancellation requested for the active planned restart." : "No planned restart countdown is active.",
+            noticeVi = cancelled ? "Đã gửi yêu cầu hủy kế hoạch khởi động lại đang đếm ngược." : "Không có kế hoạch khởi động lại nào đang đếm ngược.",
+        });
     }
 
     private static async Task<IResult> HandleHubLinkPollAsync(HttpContext httpContext, System.Threading.CancellationToken cancellationToken)

@@ -83,13 +83,16 @@ internal sealed class Batch66RestartNoticeTests
     {
         var log = new ActivityLogService();
         var events = new List<string>();
-        var res = await HostRestartTracker.ExecutePlannedRestartAsync(
+        var res = await HostRestartTracker.ExecutePlannedRestartSafeAsync(
             new PlannedRestartRequest(MinutesUntilRestart: 5, SaveAllPlayers: true, Reason: "patch"),
             "admin",
-            () => { events.Add("save"); return default; },
+            () => { events.Add("save"); return new ValueTask<IReadOnlyList<string>>([]); },
             (en, _) => { events.Add($"notice:{en}"); return default; },
             () => { events.Add("disconnect"); return default; },
-            log).ConfigureAwait(false);
+            requestRestartAsync: null,
+            onRestartCompleted: null,
+            log,
+            delayAsync: (_, _) => Task.CompletedTask).ConfigureAwait(false);
 
         var immediateRes = await HostRestartTracker.ExecutePlannedRestartAsync(
             new PlannedRestartRequest(MinutesUntilRestart: 0, SaveAllPlayers: false, Reason: "hotfix"),
@@ -114,8 +117,9 @@ internal sealed class Batch66RestartNoticeTests
             Assert.That((silentRes.SentNotice, silentRes.Immediate, silentRes.SavedAllPlayers), Is.EqualTo((false, false, true)));
             Assert.That(events, Does.Not.Contain("save-skip"));
             Assert.That(events.Any(e => e.StartsWith("unexpected:", StringComparison.Ordinal)), Is.False);
-            Assert.That(events[1], Is.EqualTo("save"));
-            Assert.That(events[2], Is.EqualTo("disconnect"));
+            Assert.That(events[1], Is.EqualTo("notice:Server will restart for maintenance in 3 minute(s)."));
+            Assert.That(events[4], Is.EqualTo("save"));
+            Assert.That(events[5], Is.EqualTo("disconnect"));
             Assert.That(log.Query(new ActivityLogQuery { Kind = ActivityEventKind.AdminNotice }), Has.Count.EqualTo(3));
         });
     }

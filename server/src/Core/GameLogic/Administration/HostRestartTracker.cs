@@ -63,9 +63,24 @@ public sealed class HostRestartTracker
             ["BrandingMetadata"] = (HostSettingApplicability.Live, "metadata"),
         };
 
+    private static readonly int[] NoticeThresholdsSeconds = [300, 180, 60, 30];
+
     private readonly Lock _gate = new();
     private Dictionary<string, string> _baseline = new(StringComparer.OrdinalIgnoreCase);
     private bool _baselineCaptured;
+    private CancellationTokenSource? _pendingRestartCts;
+
+    /// <summary>Gets a value indicating whether a planned restart countdown is currently active.</summary>
+    public bool IsRestartPending
+    {
+        get
+        {
+            lock (this._gate)
+            {
+                return this._pendingRestartCts is not null;
+            }
+        }
+    }
 
     /// <summary>
     /// Builds a complete 25-key startup-only settings snapshot from a configuration reader,
@@ -247,7 +262,8 @@ public sealed class HostRestartTracker
             activityLog);
 
     /// <summary>
-    /// Executes a planned update/restart notice with per-player save failure reporting:
+    /// Executes a planned update/restart notice with countdown waits (repeating notices at 5m, 3m, 1m, 30s),
+    /// host cancellation support, and per-player save failure reporting:
     /// if saving any player fails, the restart waits without disconnecting players and returns the failed player names.
     /// </summary>
     /// <param name="request">The restart request.</param>
@@ -256,8 +272,10 @@ public sealed class HostRestartTracker
     /// <param name="broadcastAsync">Callback broadcasting bilingual EN/VI notice.</param>
     /// <param name="disconnectAllAsync">Callback disconnecting players cleanly after all saves succeed.</param>
     /// <param name="requestRestartAsync">Optional callback stopping/restarting the realm after disconnect.</param>
-    /// <param name="onRestartCompleted">Optional callback clearing the restart notice baseline once restart is triggered.</param>
+    /// <param name="onRestartCompleted">Optional callback clearing the restart notice baseline (should remain null on stop request; banner clears on new process start).</param>
     /// <param name="activityLog">Optional activity log service recording an <see cref="ActivityEventKind.AdminNotice"/> entry.</param>
+    /// <param name="delayAsync">Optional delay implementation used during the countdown (defaults to <see cref="Task.Delay(TimeSpan, CancellationToken)"/>).</param>
+    /// <param name="cancellationToken">Optional cancellation token allowing the host to cancel the planned restart during the countdown.</param>
     /// <returns>The <see cref="PlannedRestartResult"/>.</returns>
     public static async ValueTask<PlannedRestartResult> ExecutePlannedRestartSafeAsync(
         PlannedRestartRequest request,
@@ -267,7 +285,9 @@ public sealed class HostRestartTracker
         Func<ValueTask> disconnectAllAsync,
         Func<ValueTask>? requestRestartAsync = null,
         Action? onRestartCompleted = null,
-        ActivityLogService? activityLog = null)
+        ActivityLogService? activityLog = null,
+        Func<TimeSpan, CancellationToken, Task>? delayAsync = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(savePlayersReturningFailuresAsync);
@@ -278,6 +298,7 @@ public sealed class HostRestartTracker
         var immediate = false;
         var en = string.Empty;
         var vi = string.Empty;
+        var wait = delayAsync ?? ((span, ct) => Task.Delay(span, ct));
 
         if (request.MinutesUntilRestart is { } rawMinutes)
         {
@@ -288,14 +309,54 @@ public sealed class HostRestartTracker
             {
                 en = "Server is restarting now. Your progress is being saved.";
                 vi = "Server đang khởi động lại ngay bây giờ. Dữ liệu đang được lưu.";
+                await broadcastAsync(en, vi).ConfigureAwait(false);
             }
             else
             {
-                en = $"Server will restart for maintenance in {minutes} minute(s).";
-                vi = $"Server sẽ khởi động lại bảo trì sau {minutes} phút.";
-            }
+                (en, vi) = FormatCountdownNotice(minutes * 60);
+                await broadcastAsync(en, vi).ConfigureAwait(false);
 
-            await broadcastAsync(en, vi).ConfigureAwait(false);
+                var remainingSeconds = minutes * 60;
+                while (remainingSeconds > 0)
+                {
+                    var nextCheckpoint = 0;
+                    foreach (var threshold in NoticeThresholdsSeconds)
+                    {
+                        if (threshold < remainingSeconds)
+                        {
+                            nextCheckpoint = threshold;
+                            break;
+                        }
+                    }
+
+                    var stepSeconds = remainingSeconds - nextCheckpoint;
+                    try
+                    {
+                        await wait(TimeSpan.FromSeconds(stepSeconds), cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        return await CancelBeforeStopAsync(operatorName, request, broadcastAsync, activityLog).ConfigureAwait(false);
+                    }
+
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        return await CancelBeforeStopAsync(operatorName, request, broadcastAsync, activityLog).ConfigureAwait(false);
+                    }
+
+                    remainingSeconds = nextCheckpoint;
+                    if (remainingSeconds > 0)
+                    {
+                        (en, vi) = FormatCountdownNotice(remainingSeconds);
+                        await broadcastAsync(en, vi).ConfigureAwait(false);
+                    }
+                }
+            }
+        }
+
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return await CancelBeforeStopAsync(operatorName, request, broadcastAsync, activityLog).ConfigureAwait(false);
         }
 
         IReadOnlyList<string> failedPlayers = [];
@@ -361,6 +422,67 @@ public sealed class HostRestartTracker
             FailedPlayers: [],
             RestartRequested: restartRequested,
             BannerCleared: bannerCleared);
+    }
+
+    /// <summary>Attempts to register a new planned restart countdown cancellation source.</summary>
+    /// <param name="cts">The newly created cancellation token source when registration succeeds.</param>
+    /// <returns><c>true</c> if registered; <c>false</c> if another planned restart is already pending.</returns>
+    public bool TryBeginPlannedRestart(out CancellationTokenSource? cts)
+    {
+        lock (this._gate)
+        {
+            if (this._pendingRestartCts is not null)
+            {
+                cts = null;
+                return false;
+            }
+
+            cts = new CancellationTokenSource();
+            this._pendingRestartCts = cts;
+            return true;
+        }
+    }
+
+    /// <summary>Cancels the active planned restart countdown, if any.</summary>
+    /// <returns><c>true</c> if an active countdown was signalled to cancel; otherwise <c>false</c>.</returns>
+    public bool CancelPlannedRestart()
+    {
+        CancellationTokenSource? cts;
+        lock (this._gate)
+        {
+            cts = this._pendingRestartCts;
+        }
+
+        if (cts is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            cts.Cancel();
+            return true;
+        }
+        catch (ObjectDisposedException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Releases a finished planned restart cancellation source registered by <see cref="TryBeginPlannedRestart"/>.</summary>
+    /// <param name="cts">The token source to release.</param>
+    public void EndPlannedRestart(CancellationTokenSource cts)
+    {
+        ArgumentNullException.ThrowIfNull(cts);
+        lock (this._gate)
+        {
+            if (ReferenceEquals(this._pendingRestartCts, cts))
+            {
+                this._pendingRestartCts = null;
+            }
+        }
+
+        cts.Dispose();
     }
 
     /// <summary>Recaptures the startup baseline after a completed restart so the restart notice clears.</summary>
@@ -455,5 +577,50 @@ public sealed class HostRestartTracker
             ordered,
             $"Server restart required to apply changes ({joined}).",
             $"Cần khởi động lại server để áp dụng thay đổi ({joined}).");
+    }
+
+    private static (string NoticeEn, string NoticeVi) FormatCountdownNotice(int remainingSeconds)
+    {
+        if (remainingSeconds >= 60 && remainingSeconds % 60 == 0)
+        {
+            var minutes = remainingSeconds / 60;
+            return (
+                $"Server will restart for maintenance in {minutes} minute(s).",
+                $"Server sẽ khởi động lại bảo trì sau {minutes} phút.");
+        }
+
+        return (
+            $"Server will restart for maintenance in {remainingSeconds} seconds.",
+            $"Server sẽ khởi động lại bảo trì sau {remainingSeconds} giây.");
+    }
+
+    private static async ValueTask<PlannedRestartResult> CancelBeforeStopAsync(
+        string operatorName,
+        PlannedRestartRequest request,
+        Func<string, string, ValueTask> broadcastAsync,
+        ActivityLogService? activityLog)
+    {
+        const string cancelEn = "Planned server restart has been cancelled.";
+        const string cancelVi = "Kế hoạch khởi động lại server đã được hủy.";
+        await broadcastAsync(cancelEn, cancelVi).ConfigureAwait(false);
+        activityLog?.Enqueue(new ActivityLogEntry
+        {
+            Kind = ActivityEventKind.AdminNotice,
+            Account = operatorName ?? string.Empty,
+            ItemSummary = "PlannedRestartCancelled",
+            Details = $"Reason={request.Reason ?? string.Empty}",
+        });
+
+        return new PlannedRestartResult(
+            SentNotice: true,
+            Immediate: false,
+            SavedAllPlayers: false,
+            NoticeEn: cancelEn,
+            NoticeVi: cancelVi,
+            AbortedForSaveFailure: false,
+            FailedPlayers: [],
+            RestartRequested: false,
+            BannerCleared: false,
+            Cancelled: true);
     }
 }

@@ -85,6 +85,9 @@ public static class HnmoWebRoutes
     /// <summary>Provisional admin-only route triggering a planned restart countdown notice, save, log, and disconnect.</summary>
     public const string HostPlannedRestart = "/api/admin/host/planned-restart";
 
+    /// <summary>Provisional admin-only route cancelling an active planned restart countdown.</summary>
+    public const string HostPlannedRestartCancel = "/api/admin/host/planned-restart/cancel";
+
     /// <summary>Provisional admin-only route executing bounded Hub host-account link polling.</summary>
     public const string HostSetupWizardHubPoll = "/api/admin/host/setup-wizard/hub-poll";
 

@@ -132,6 +132,24 @@ internal sealed class Batch67HostSettingsEndpointTests
                 using var bannerDoc = JsonDocument.Parse(await bannerRes.Content.ReadAsStringAsync().ConfigureAwait(false));
                 Assert.That(bannerDoc.RootElement.GetProperty("showBanner").GetBoolean(), Is.True);
 
+                // Cancel endpoint reports false cleanly when no countdown is active.
+                using var cancelIdle = await SendAdminAsync(HttpMethod.Post, HnmoWebRoutes.HostPlannedRestartCancel).ConfigureAwait(false);
+                Assert.That(cancelIdle.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                using var cancelIdleDoc = JsonDocument.Parse(await cancelIdle.Content.ReadAsStringAsync().ConfigureAwait(false));
+                Assert.That(cancelIdleDoc.RootElement.GetProperty("cancelled").GetBoolean(), Is.False);
+
+                // Planned restart (immediate) returns noticeEn/noticeVi and does NOT clear the restart banner.
+                using var restartRes = await SendAdminAsync(HttpMethod.Post, HnmoWebRoutes.HostPlannedRestart, new { minutesUntilRestart = 0, saveAllPlayers = true, reason = "test" }).ConfigureAwait(false);
+                Assert.That(restartRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                using var restartDoc = JsonDocument.Parse(await restartRes.Content.ReadAsStringAsync().ConfigureAwait(false));
+                Assert.That(restartDoc.RootElement.GetProperty("bannerCleared").GetBoolean(), Is.False);
+                Assert.That(restartDoc.RootElement.GetProperty("noticeEn").GetString(), Does.Contain("restarting now"));
+                Assert.That(restartDoc.RootElement.GetProperty("noticeVi").GetString(), Does.Contain("khởi động lại ngay"));
+
+                using var bannerAfter = await SendAdminAsync(HttpMethod.Get, HnmoWebRoutes.HostRestartBanner).ConfigureAwait(false);
+                using var bannerAfterDoc = JsonDocument.Parse(await bannerAfter.Content.ReadAsStringAsync().ConfigureAwait(false));
+                Assert.That(bannerAfterDoc.RootElement.GetProperty("showBanner").GetBoolean(), Is.True);
+
                 // Setup wizard: blocks finish without custom server name, accepts valid name + completes without force-checking Safety.
                 using var failFinish = await SendAdminAsync(HttpMethod.Put, HnmoWebRoutes.HostSetupWizard, new { complete = true }).ConfigureAwait(false);
                 Assert.That(failFinish.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
