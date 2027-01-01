@@ -96,7 +96,7 @@ public partial class LiveView : ComponentBase
             this._config = store.Get().Normalized();
             if (this._eventStreamEdit is not null)
             {
-                await this._eventStreamEdit.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, this._eventStreamConfig, isActive: true).ConfigureAwait(true);
+                await this._eventStreamEdit.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, this._eventStreamConfig, true).ConfigureAwait(true);
             }
 
             this.ToastService.ShowSuccess(this.L("Saved. The new settings work at once.", "Đã lưu. Cài đặt mới có tác dụng ngay."));

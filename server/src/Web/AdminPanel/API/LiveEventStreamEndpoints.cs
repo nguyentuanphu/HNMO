@@ -108,7 +108,7 @@ public static class LiveEventStreamEndpoints
             return [];
         }
 
-        return servers.OfType<IGameServer>().Select(gs => gs.Context).ToList();
+        return servers.OfType<IGameServerContextProvider>().Select(gs => gs.Context).ToList();
     }
 
     /// <summary>
