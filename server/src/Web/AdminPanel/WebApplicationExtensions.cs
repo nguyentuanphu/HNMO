@@ -298,6 +298,7 @@ public static class WebApplicationExtensions
         HNMO.Web.Api.DevQaBotStudioEndpoints.MapDevQaBotStudioEndpoints(app);
         HNMO.Web.Api.MapStudioEndpoints.MapMapStudioEndpoints(app);
         HNMO.Web.Api.MobileAfkCompanionEndpoints.MapMobileAfkCompanionEndpoints(app);
+        HNMO.Web.Api.LiveEventStreamEndpoints.MapLiveEventStreamEndpoints(app);
 
         AdminPanelEnvironment.IsHostingEmbedded = true;
 

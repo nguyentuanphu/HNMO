@@ -3281,6 +3281,12 @@
   <data name="HubContestStandingPlugIn_Description" xml:space="preserve">
     <value>Posts aggregate-only event completion counts (no player names) to the Hub when a contest ends. Off by default.</value>
   </data>
+  <data name="LiveEventStreamPlugIn_Name" xml:space="preserve">
+    <value>Live Event Map Stream</value>
+  </data>
+  <data name="LiveEventStreamPlugIn_Description" xml:space="preserve">
+    <value>Read-only live map snapshot for signed-in viewers (Blood Castle and Devil Square, off by default, viewer limit, no chat, no hidden GM names).</value>
+  </data>
   <data name="BotConfiguration_BlessStorePrice_Name" xml:space="preserve">
     <value>Bot Shop: Jewel of Bless Price (Zen)</value>
   </data>
