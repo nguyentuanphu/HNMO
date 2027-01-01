@@ -951,4 +951,78 @@ public sealed class HubBrainSyncAndRedactTests
             }
         }
     }
+
+    /// <summary>Verifies sequential presets touching different events merge both EventTimesOld and EventTimesApplied by type+level and undo restores both.</summary>
+    [Test]
+    public void MergeRollbackSnapshots_TwoDifferentEvents_PreservesAndRestoresBoth()
+    {
+        var config = new HNMO.Persistence.BasicModel.GameConfiguration();
+        var bloodCastle = new HNMO.Persistence.BasicModel.MiniGameDefinition
+        {
+            Type = MiniGameType.BloodCastle,
+            GameLevel = 1,
+            IsActive = false,
+            EnterDuration = TimeSpan.FromSeconds(300),
+            GameDuration = TimeSpan.FromSeconds(600),
+            ExitDuration = TimeSpan.FromSeconds(120),
+        };
+        var devilSquare = new HNMO.Persistence.BasicModel.MiniGameDefinition
+        {
+            Type = MiniGameType.DevilSquare,
+            GameLevel = 2,
+            IsActive = false,
+            EnterDuration = TimeSpan.FromSeconds(300),
+            GameDuration = TimeSpan.FromSeconds(900),
+            ExitDuration = TimeSpan.FromSeconds(120),
+        };
+        config.MiniGameDefinitions.Add(bloodCastle);
+        config.MiniGameDefinitions.Add(devilSquare);
+
+        var preset1 = new HubBrainSyncClient.HubPresetEntry(
+            "p-bc",
+            "preset-bc",
+            "BC",
+            "BC",
+            "BC",
+            "BC",
+            "s6.3",
+            new Dictionary<string, double>(),
+            new Dictionary<string, bool>(),
+            [],
+            [new HubBrainSyncClient.HubPresetEventTimeEntry("BloodCastle", 1, true, 180, 720, 60)]);
+
+        var preset2 = new HubBrainSyncClient.HubPresetEntry(
+            "p-ds",
+            "preset-ds",
+            "DS",
+            "DS",
+            "DS",
+            "DS",
+            "s6.3",
+            new Dictionary<string, double>(),
+            new Dictionary<string, bool>(),
+            [],
+            [new HubBrainSyncClient.HubPresetEventTimeEntry("DevilSquare", 2, true, 240, 1200, 90)]);
+
+        var res1 = HubBrainSyncClient.ValidateAndApplyPresetToConfiguration(config, preset1, "s6");
+        Assert.That(res1.Applied, Is.True);
+        Assert.That(bloodCastle.IsActive, Is.True);
+        Assert.That(bloodCastle.GameDuration, Is.EqualTo(TimeSpan.FromSeconds(720)));
+
+        var res2 = HubBrainSyncClient.ValidateAndApplyPresetToConfiguration(config, preset2, "s6");
+        Assert.That(res2.Applied, Is.True);
+        Assert.That(devilSquare.IsActive, Is.True);
+        Assert.That(devilSquare.GameDuration, Is.EqualTo(TimeSpan.FromSeconds(1200)));
+
+        var merged = HubBrainSyncClient.MergeRollbackSnapshots(res1.Snapshot, res2.Snapshot!);
+        Assert.That(merged.EventTimesOld, Has.Count.EqualTo(2));
+        Assert.That(merged.EventTimesApplied, Has.Count.EqualTo(2));
+
+        var rollback = HubBrainSyncClient.RollbackPresetOnConfiguration(config, merged);
+        Assert.That(rollback.RolledBack, Is.True);
+        Assert.That(bloodCastle.IsActive, Is.False);
+        Assert.That(bloodCastle.GameDuration, Is.EqualTo(TimeSpan.FromSeconds(600)));
+        Assert.That(devilSquare.IsActive, Is.False);
+        Assert.That(devilSquare.GameDuration, Is.EqualTo(TimeSpan.FromSeconds(900)));
+    }
 }
