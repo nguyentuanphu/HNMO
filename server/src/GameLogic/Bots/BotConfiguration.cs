@@ -173,7 +173,7 @@ public class BotConfiguration
     public bool AutoEquipMilestoneWings { get; set; } = true;
 
     /// <summary>
-    /// Gets or sets a value indicating whether bots may enter Blood Castle, Devil Square, or boss hunts
+    /// Gets or sets a value indicating whether bots may enter Blood Castle or Devil Square
     /// on the event timetable. Disabled by default.
     /// </summary>
     public bool EventTimetableEnabled { get; set; }

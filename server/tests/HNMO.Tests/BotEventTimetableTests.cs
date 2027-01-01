@@ -76,7 +76,7 @@ public sealed class BotEventTimetableTests
     }
 
     [Test]
-    public void Enabled_RespectsTimetableAndHourlyPeakOffPeakTarget()
+    public void Enabled_RespectsTimetableHostTimeZoneAndHourlyPeakOffPeakTarget()
     {
         var settings = new BotEventTimetableSettings(
             Enabled: true,
@@ -84,17 +84,31 @@ public sealed class BotEventTimetableTests
             ReservedSlotsForRealPlayers: 2,
             RealmMaxPlayers: 100,
             IsHostLinked: true,
-            Schedule: [new BotEventScheduleEntry("BossHunt", StartHourUtc: 12, EndHourUtc: 18, MaxBotsInEvent: 3)]);
+            Schedule: [new BotEventScheduleEntry("BloodCastle", StartHour: 12, EndHour: 18, MaxBotsInEvent: 3)]);
 
         var outside = BotEventTimetablePolicy.CanBotEnterEvent(
             settings,
-            "BossHunt",
+            "BloodCastle",
             new DateTimeOffset(2027, 1, 1, 8, 0, 0, TimeSpan.Zero),
             currentPlayersInEvent: 0,
             currentBotsInEvent: 0,
             eventMaxPlayers: 20,
             totalActiveBotsOnRealm: 0,
-            out var outsideReason);
+            out var outsideReason,
+            TimeZoneInfo.Utc);
+
+        // 08:00 UTC is 18:00 in UTC+10 -> inside [12..18] in the host's own time zone.
+        var plusTen = TimeZoneInfo.CreateCustomTimeZone("HostPlus10", TimeSpan.FromHours(10), "HostPlus10", "HostPlus10");
+        var insideHostTz = BotEventTimetablePolicy.CanBotEnterEvent(
+            settings,
+            "BloodCastle",
+            new DateTimeOffset(2027, 1, 1, 8, 0, 0, TimeSpan.Zero),
+            currentPlayersInEvent: 0,
+            currentBotsInEvent: 0,
+            eventMaxPlayers: 20,
+            totalActiveBotsOnRealm: 0,
+            out var insideHostTzReason,
+            plusTen);
 
         var preset = BotPresetsAndAntiKsPolicy.GetPreset(BotPopulationPresetId.LivelyTownFarm);
         var (peakTarget, _) = BotPresetsAndAntiKsPolicy.EvaluatePresetForHour(preset, 14, 100, true);
@@ -102,18 +116,21 @@ public sealed class BotEventTimetableTests
 
         var atCap = BotEventTimetablePolicy.CanBotEnterEvent(
             settings,
-            "BossHunt",
+            "BloodCastle",
             new DateTimeOffset(2027, 1, 1, 14, 0, 0, TimeSpan.Zero),
             currentPlayersInEvent: 0,
             currentBotsInEvent: 0,
             eventMaxPlayers: 20,
             totalActiveBotsOnRealm: peakTarget,
-            out var capReason);
+            out var capReason,
+            TimeZoneInfo.Utc);
 
         Assert.Multiple(() =>
         {
             Assert.That(outside, Is.False);
             Assert.That(outsideReason, Is.EqualTo("event is outside the bot timetable"));
+            Assert.That(insideHostTz, Is.True);
+            Assert.That(insideHostTzReason, Is.Empty);
             Assert.That(peakTarget, Is.GreaterThanOrEqualTo(offPeakTarget));
             Assert.That(atCap, Is.False);
             Assert.That(capReason, Is.EqualTo("hourly bot target reached"));

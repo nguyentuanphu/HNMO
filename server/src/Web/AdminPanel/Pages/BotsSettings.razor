@@ -248,8 +248,8 @@ else
                     <hr class="my-2" />
                     <div class="form-check">
                         <input class="form-check-input" type="checkbox" id="bots-event-timetable" @bind="cfg.EventTimetableEnabled" />
-                        <label class="form-check-label" for="bots-event-timetable">@L("Bots join scheduled events (Blood Castle, Devil Square, boss hunts)", "Bot tham gia sự kiện theo lịch (Huyết Lâu, Quảng Trường Quỷ, săn Boss)")</label>
-                        <div class="form-text">@L("Off by default. When enabled, bots only join during scheduled hours and never take slots reserved for real players.", "Mặc định tắt. Khi bật, bot chỉ vào đúng khung giờ sự kiện và không bao giờ chiếm chỗ dành riêng cho người chơi thật.")</div>
+                        <label class="form-check-label" for="bots-event-timetable">@L("Bots join scheduled events (Blood Castle, Devil Square)", "Bot tham gia sự kiện theo lịch (Huyết Lâu, Quảng Trường Quỷ)")</label>
+                        <div class="form-text">@L("Off by default. When enabled, bots only join during scheduled hours (in the server's time zone) and never take slots reserved for real players.", "Mặc định tắt. Khi bật, bot chỉ vào đúng khung giờ sự kiện (theo múi giờ của server) và không bao giờ chiếm chỗ dành riêng cho người chơi thật.")</div>
                     </div>
                     @if (cfg.EventTimetableEnabled)
                     {

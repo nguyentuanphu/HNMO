@@ -162,6 +162,31 @@ internal sealed class MiniGamePlayerRegistry
     }
 
     /// <summary>
+    /// Counts the registered human players and bot players separately.
+    /// </summary>
+    /// <param name="humans">Number of non-bot players currently in the event.</param>
+    /// <param name="bots">Number of bot players currently in the event.</param>
+    public void CountHumansAndBots(out int humans, out int bots)
+    {
+        humans = 0;
+        bots = 0;
+        using (this._lock.ReaderLock())
+        {
+            foreach (var p in this._players)
+            {
+                if (p.Account?.IsBot == true)
+                {
+                    bots++;
+                }
+                else
+                {
+                    humans++;
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// Executes the action for each registered player.
     /// </summary>
     /// <param name="playerAction">The action which should be executed for each player.</param>

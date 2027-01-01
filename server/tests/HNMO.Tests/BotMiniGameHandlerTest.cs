@@ -15,21 +15,22 @@ using HNMO.GameLogic.PlayerActions.MiniGames;
 using Moq;
 
 /// <summary>
-/// Verifies that bots never enter mini game events (Blood Castle, Devil Square, Chaos Castle)
-/// (owner decision, 21 Nov 2026): neither via <see cref="BotMiniGameHandler"/> party following nor
-/// via direct <see cref="MiniGameContext.TryEnterAsync"/>.
+/// Verifies bot participation in mini game events (Blood Castle, Devil Square, Chaos Castle):
+/// off by default (bots never join), and when the host enables <see cref="BotConfiguration.EventTimetableEnabled"/>
+/// bots may enter scheduled Blood Castle / Devil Square events via <see cref="EnterMiniGameAction"/> while reserving
+/// slots for real players (1.1.0 owner decision, 31 Dec 2026).
 /// </summary>
 [TestFixture]
 public class BotMiniGameHandlerTest
 {
     /// <summary>
-    /// Bots are never eligible to enter Blood Castle, Devil Square, or Chaos Castle regardless of level or state.
+    /// By default (timetable switch off), bots are never eligible to enter Blood Castle, Devil Square, or Chaos Castle.
     /// </summary>
     /// <param name="type">The event type.</param>
     [TestCase(MiniGameType.BloodCastle)]
     [TestCase(MiniGameType.DevilSquare)]
     [TestCase(MiniGameType.ChaosCastle)]
-    public async ValueTask IsEligible_AlwaysRefusesBotsForEventsAsync(MiniGameType type)
+    public async ValueTask IsEligible_DefaultOff_RefusesBotsForEventsAsync(MiniGameType type)
     {
         var gameContext = GameContextTestHelper.CreateGameContext();
         var bot = await CreateBotAsync(gameContext).ConfigureAwait(false);
@@ -39,16 +40,77 @@ public class BotMiniGameHandlerTest
             Type = type,
             MinimumCharacterLevel = 1,
             MaximumCharacterLevel = 400,
+            MaximumPlayerCount = 10,
             ArePlayerKillersAllowedToEnter = true,
         };
 
-        var eligible = BotMiniGameHandler.IsEligible(bot, definition, out var reason);
+        var eligible = BotMiniGameHandler.IsEligible(
+            bot,
+            definition,
+            new DateTimeOffset(2027, 1, 1, 14, 0, 0, TimeSpan.Zero),
+            currentPlayersInEvent: 0,
+            currentBotsInEvent: 0,
+            totalActiveBotsOnRealm: 0,
+            out var reason);
 
         Assert.Multiple(() =>
         {
             Assert.That(eligible, Is.False);
             Assert.That(reason, Is.Not.Empty);
         });
+    }
+
+    /// <summary>
+    /// End-to-end: when the saved per-season <see cref="BotConfiguration.EventTimetableEnabled"/> switch is turned on,
+    /// <see cref="BotMiniGameHandler.TryEnterScheduledEventAsync"/> enters the bot through <see cref="EnterMiniGameAction"/>
+    /// so the bot stands inside the event instance; Chaos Castle stays excluded and reserved real-player slots are respected.
+    /// </summary>
+    [Test]
+    public async ValueTask SavedSwitchOn_EntersBotIntoScheduledEventAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var botPlugIn = new BotFeaturePlugIn
+        {
+            Configuration = new BotConfiguration
+            {
+                EventTimetableEnabled = true,
+                ReservedEventSlotsForRealPlayers = 2,
+            },
+        };
+        gameContext.FeaturePlugIns.AddPlugIn(botPlugIn, true);
+
+        var bot = await CreateBotAsync(gameContext, "EventBot").ConfigureAwait(false);
+        bot.Attributes![Stats.Level] = 150;
+        var definition = CreateMiniGameDefinition(gameContext, MiniGameType.BloodCastle);
+        definition.GameLevel = 1;
+        definition.MinimumCharacterLevel = 1;
+        definition.MaximumCharacterLevel = 400;
+        definition.MinimumSpecialCharacterLevel = 1;
+        definition.MaximumSpecialCharacterLevel = 400;
+        definition.ArePlayerKillersAllowedToEnter = true;
+        gameContext.Configuration.MiniGameDefinitions.Add(definition);
+
+        var entered = await BotMiniGameHandler.TryEnterScheduledEventAsync(
+            bot,
+            new DateTimeOffset(2027, 1, 1, 14, 0, 0, TimeSpan.Zero)).ConfigureAwait(false);
+
+        try
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(entered, Is.True);
+                Assert.That(bot.CurrentMiniGame, Is.Not.Null);
+                Assert.That(bot.CurrentMiniGame!.Definition.Type, Is.EqualTo(MiniGameType.BloodCastle));
+                Assert.That(bot.CurrentMap, Is.SameAs(bot.CurrentMiniGame.Map));
+            });
+        }
+        finally
+        {
+            if (bot.CurrentMiniGame is { } mg)
+            {
+                await mg.DisposeAsync().ConfigureAwait(false);
+            }
+        }
     }
 
     /// <summary>

@@ -236,6 +236,11 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     protected virtual int MinimumPlayerCount => this.Definition.MinimumPlayerCount > 0 ? this.Definition.MinimumPlayerCount : 1;
 
     /// <summary>
+    /// Reports the current count of human players and bot players in this event instance.
+    /// </summary>
+    internal void GetOccupancy(out int humans, out int bots) => this._players.CountHumansAndBots(out humans, out bots);
+
+    /// <summary>
     /// Tries to enter the mini game. It fails if it's full or if it's not in an open state.
     /// </summary>
     /// <param name="player">The player that tries to enter.</param>
@@ -244,7 +249,12 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     {
         if (player.Account?.IsBot == true && player.GameContext is not Bots.TestRuns.BotTestWorld)
         {
-            return EnterResult.Failed;
+            this._players.CountHumansAndBots(out var humans, out var bots);
+            var totalBots = Bots.BotMiniGameHandler.CountActiveBotsOnRealm(player.GameContext);
+            if (!Bots.BotMiniGameHandler.IsEligible(player, this.Definition, DateTimeOffset.UtcNow, humans, bots, totalBots, out _))
+            {
+                return EnterResult.Failed;
+            }
         }
 
         var result = await this._players.TryEnterAsync(player, this.AreEquippedItemsAllowedAsync, () => this.AllowEnterWhilePlaying).ConfigureAwait(false);
