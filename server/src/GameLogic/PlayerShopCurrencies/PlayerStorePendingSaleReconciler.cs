@@ -267,16 +267,17 @@ public static class PlayerStorePendingSaleReconciler
         }
 
         // Debit landed in DB: ensure the seller's pending grant exists (idempotent by SellerGrantReference).
+        var sellerProceeds = pending.SellerProceeds ?? pending.Price;
         if (!string.IsNullOrWhiteSpace(pending.SellerGrantReference)
             && pending.SellerAccountId != Guid.Empty
-            && pending.Price > 0
+            && sellerProceeds > 0
             && await probe.GetCashShopCoinGrantByReferenceAsync(pending.SellerGrantReference).ConfigureAwait(false) is null)
         {
             CashShopCoinExtensions.CreatePendingCoinGrant(
                 probe,
                 pending.SellerAccountId,
                 pending.CoinType,
-                pending.Price,
+                sellerProceeds,
                 CashShopBalanceReason.PlayerStoreSale,
                 GrantedBy,
                 "playerstore",
