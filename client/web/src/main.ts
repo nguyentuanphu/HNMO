@@ -3911,11 +3911,19 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     }
   };
   renderPingHud();
-  window.addEventListener('hnmo-ping-toggle', (ev: Event) => {
+  const onPingToggle = (ev: Event): void => {
     pingEnabled = Boolean((ev as CustomEvent<boolean>).detail);
     if (!pingEnabled) { pingTracker.reset(); pingInFlightAt = 0; }
     renderPingHud();
-  });
+  };
+  const cleanupPing = (): void => {
+    window.clearInterval(pingTimer);
+    window.removeEventListener('hnmo-ping-toggle', onPingToggle);
+    pingInFlightAt = 0;
+    pingTracker.reset();
+    renderPingHud();
+  };
+  window.addEventListener('hnmo-ping-toggle', onPingToggle);
   connection.onPacket((bytes) => {
     const rtt = parsePingEchoPacket(bytes, performance.now());
     if (rtt === null) return;
@@ -3933,15 +3941,14 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     }
     if (pingInFlightAt === 0) {
       pingInFlightAt = now;
-      connection.send(buildPingEchoPacket(now));
+      connection.sendBytes(buildPingEchoPacket(now));
     }
   }, 5000);
-  connection.onClose(() => {
-    window.clearInterval(pingTimer);
-    pingInFlightAt = 0;
-    pingTracker.reset();
-    renderPingHud();
-  });
+  const prevOnCloseForPing = connection.onClose;
+  connection.onClose = () => {
+    cleanupPing();
+    prevOnCloseForPing?.();
+  };
   window.addEventListener('hnmo-ranking-open', () => { ranking.open(); });
   window.addEventListener('hnmo-add-stats-open', () => { addStats.open(); });
   // The party window (P): docked at the right; opening it closes the inventory and the character window.
@@ -4233,6 +4240,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     void confirmInGame(question).then((yes) => {
       if (!yes) return;
       leavingPage = true; // the server closes the connection after the logout: no reconnect
+      cleanupPing();
       try { connection.send('ClientToServer', 'LogOut', { Type: logOutType }); } catch { /* closing */ }
       if (logOutType === 2) {
         clearResumePlan();
