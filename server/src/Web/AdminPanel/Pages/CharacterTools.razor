@@ -270,6 +270,10 @@ else
                 <label class="form-check-label" for="editGivePoints">@this.L("Give the points for the added levels", "Tặng điểm cộng cho các cấp được thêm")</label>
                 <small class="d-block text-muted">@this.L("Lowering a level takes no points away.", "Giảm cấp không lấy lại điểm nào.")</small>
             </div>
+            <div class="form-check mb-2">
+                <input id="editGiveClassQuestRewards" type="checkbox" class="form-check-input" title="@this.L("Grants missing skills and rewards from skipped class quests (e.g. Infinity Arrow for Muse/High Elf at level 220+)", "Tặng kỹ năng và phần thưởng còn thiếu từ các nhiệm vụ chuyển lớp đã bỏ qua (ví dụ Infinity Arrow cho Muse/High Elf từ cấp 220)")" @bind="this._edit.GiveClassQuestRewards" />
+                <label class="form-check-label" for="editGiveClassQuestRewards">@this.L("Give the skills and rewards of the class quests", "Tặng kỹ năng và phần thưởng nhiệm vụ chuyển lớp")</label>
+            </div>
             <div class="mb-3">
                 <label class="form-label" for="editReason">@this.L("Required reason", "Lý do bắt buộc")</label>
                 <input id="editReason"
