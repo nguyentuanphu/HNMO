@@ -241,6 +241,30 @@ public class SetupPageTests
     }
 
     /// <summary>
+    /// Verifies the initialized game version badge on /setup shows the season's own name (never raw ClientVersion text like "Season 106").
+    /// </summary>
+    /// <param name="culture">The language of the page.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void InitializedVersionBadge_ShowsSeasonDisplayNameInBothLanguages(string culture)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        this._contextProvider.Setup(p => p.IsDatabaseUpToDateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var cfgContext = new Mock<IConfigurationContext>();
+        cfgContext.Setup(c => c.GetDefaultGameConfigurationIdAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Guid.NewGuid());
+        this._contextProvider.Setup(p => p.CreateNewConfigurationContext()).Returns(cfgContext.Object);
+
+        var cut = this._context.Render<Setup>();
+
+        cut.WaitForAssertion(() =>
+        {
+            var badge = cut.Find("#setup-initialized-season").TextContent;
+            Assert.That(badge, Is.EqualTo("Season 6.3"));
+            Assert.That(badge, Does.Not.Contain("106"));
+        }, TimeSpan.FromSeconds(5));
+    }
+
+    /// <summary>
     /// A data initialization which fails on demand.
     /// </summary>
     [Guid("5D1E7C2B-3F4A-4E8B-9C6D-7A2B1E0F3C59")]

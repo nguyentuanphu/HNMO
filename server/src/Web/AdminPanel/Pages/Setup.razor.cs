@@ -28,8 +28,6 @@ public partial class Setup
 
     private DataInitializationState _dataState;
 
-    private ClientVersion? _gameClientVersion;
-
     private bool _includeAccounts = true;
 
     private bool _isImporting;
@@ -50,6 +48,15 @@ public partial class Setup
         => string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
             ? vi
             : en;
+
+    private string InitializedSeasonDisplayName
+    {
+        get
+        {
+            var descriptor = HNMO.Interfaces.HnmoSeasonInstance.Describe(AdminPanelSeason.Of(this.ServiceProvider));
+            return L(descriptor.DisplayName, descriptor.DisplayNameVi);
+        }
+    }
 
     /// <summary>Updates the local cookie preflight state (used by embedded/browser preflight probe).</summary>
     /// <param name="cookiesOk">Whether same-origin cookies are working.</param>
@@ -176,9 +183,6 @@ public partial class Setup
     private async Task LoadDataStateAsync()
     {
         this._dataState = await this.SetupService.GetDataInitializationStateAsync().ConfigureAwait(false);
-        this._gameClientVersion = this._dataState == DataInitializationState.Initialized
-            ? await this.SetupService.GetCurrentGameClientVersionAsync().ConfigureAwait(false)
-            : null;
     }
 
     private async Task OnInstallationFinishedAsync()
