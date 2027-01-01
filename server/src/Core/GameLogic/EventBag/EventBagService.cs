@@ -1,0 +1,489 @@
+// <copyright file="EventBagService.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.EventBag;
+
+using System.Collections.Concurrent;
+using System.Text.Json;
+using System.Threading;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.AccountSafety;
+using HNMO.GameLogic.PlugIns.ItemMarket;
+using HNMO.GameLogic.Seasons;
+using HNMO.Persistence;
+
+/// <summary>
+/// 32-slot (8x4) event-bag storage per character per realm.
+/// Deposits are off by default (Season 9 only by default) and fail closed on corrupt rows or invalid items/windows.
+/// Withdrawals always work even after the host turns deposits off, strictly verifying definitions and option parts,
+/// and re-checking operation receipts from a fresh database read when a save answer is lost.
+/// </summary>
+public sealed class EventBagService
+{
+    /// <summary>State store section key for event-bag rows.</summary>
+    public const string SectionKey = "eventBag";
+
+    /// <summary>Per-player request rate-limit burst size.</summary>
+    public const int RateBurst = 16;
+
+    /// <summary>Per-player sustained request rate (requests per second).</summary>
+    public const double RatePerSecond = 5.0;
+
+    private readonly IHnmoStateStore _stateStore;
+    private readonly ConcurrentDictionary<Guid, TokenBucket> _buckets = new();
+
+    /// <summary>Initializes a new instance of the <see cref="EventBagService"/> class.</summary>
+    /// <param name="stateStore">The persistent state store.</param>
+    /// <param name="configuration">Optional configuration (defaults to disabled, Season 9 only).</param>
+    public EventBagService(IHnmoStateStore? stateStore = null, EventBagConfiguration? configuration = null)
+    {
+        this._stateStore = stateStore ?? FileHnmoStateStore.Instance;
+        this.Configuration = configuration ?? new EventBagConfiguration();
+    }
+
+    /// <summary>Gets or sets the event-bag configuration.</summary>
+    public EventBagConfiguration Configuration { get; set; }
+
+    /// <summary>Gets or sets an optional predicate identifying temporary fun/clone items refused by deposit.</summary>
+    public Func<Player, Item, bool>? IsTemporaryFunOrClone { get; set; }
+
+    /// <summary>Gets or sets an optional save seam returning commit/fail/unknown with an operation receipt ID.</summary>
+    public Func<Player, Guid, ValueTask<EventBagSaveOutcome>>? SaveWithReceipt { get; set; }
+
+    /// <summary>Gets or sets an optional fresh-DB receipt check invoked after an uncertain save outcome.</summary>
+    public Func<Player, Guid, ValueTask<EventBagSaveOutcome>>? VerifyReceiptFromFreshRead { get; set; }
+
+    /// <summary>Lists current event-bag entries (slots 0–31) for <paramref name="player"/>.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="utcNow">The current UTC timestamp.</param>
+    /// <returns>The localized result containing current entries.</returns>
+    public EventBagResult List(Player player, DateTime utcNow)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        if (!this.TryConsumeRateLimit(player, utcNow))
+        {
+            return new EventBagResult(false, "rateLimited", player.GetText("Too many event-bag requests; please wait a moment.", "Quá nhiều thao tác túi sự kiện; vui lòng thử lại sau."), this.ReadEntries(player));
+        }
+
+        return new EventBagResult(true, string.Empty, player.GetText("Event bag refreshed.", "Đã cập nhật túi sự kiện."), this.ReadEntries(player));
+    }
+
+    /// <summary>Safely handles a malformed event-bag request by returning a list refresh.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="utcNow">The current UTC timestamp.</param>
+    /// <returns>A list refresh result.</returns>
+    public EventBagResult HandleMalformedRequest(Player player, DateTime utcNow)
+        => this.List(player, utcNow);
+
+    /// <summary>Moves one item from the main inventory into an event-bag slot (automatic lowest free or explicit 0–31).</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="inventorySlot">The source slot in the main inventory.</param>
+    /// <param name="requestedEventSlot">Optional explicit target event-bag slot (0–31).</param>
+    /// <param name="sourceLabel">Optional source label persisted with the entry.</param>
+    /// <param name="utcNow">The current UTC timestamp.</param>
+    /// <returns>The localized result with updated entries.</returns>
+    public async ValueTask<EventBagResult> DepositAsync(
+        Player player,
+        byte inventorySlot,
+        int? requestedEventSlot,
+        string? sourceLabel,
+        DateTime utcNow)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        if (!this.TryConsumeRateLimit(player, utcNow))
+        {
+            return this.Fail(player, "rateLimited", "Too many event-bag requests; please wait a moment.", "Quá nhiều thao tác túi sự kiện; vui lòng thử lại sau.");
+        }
+
+        var cfg = this.Configuration;
+        if (!cfg.Enabled)
+        {
+            return this.Fail(player, "disabled", "Event bag deposits are currently disabled.", "Chức năng gửi đồ vào túi sự kiện hiện đang tắt.");
+        }
+
+        if (cfg.RestrictToSeasonNine && player.GameContext.Realm != RealmKind.SeasonNine)
+        {
+            return this.Fail(player, "seasonRestricted", "The event bag is only available on Season 9.", "Túi sự kiện chỉ khả dụng ở Season 9.");
+        }
+
+        if (player.SelectedCharacter is null || player.Inventory is not { } inventory)
+        {
+            return this.Fail(player, "notEntered", "You are not in the world.", "Bạn chưa vào trò chơi.");
+        }
+
+        if (player.TradeSession is not null || player.Vault is not null || player.TemporaryStorage is { Items.Count: > 0 } || player.OpenedNpc is not null)
+        {
+            return this.Fail(player, "windowOpen", "Close trade, vault, or crafting before depositing into the event bag.", "Hãy đóng giao dịch, rương đồ hoặc ghép đồ trước khi gửi vào túi sự kiện.");
+        }
+
+        if (inventorySlot < StorageLayout.Inventory.SingleSlotCount
+            || inventorySlot >= StorageLayout.PersonalShop.FirstSlot
+            || inventorySlot == EquipmentSlots.PentagramSlot)
+        {
+            return this.Fail(player, "invalidSourceSlot", "Only main inventory items can be deposited into the event bag.", "Chỉ có thể gửi vật phẩm từ hành trang chính vào túi sự kiện.");
+        }
+
+        var item = inventory.GetItem(inventorySlot);
+        if (item is null || item.Definition is null)
+        {
+            return this.Fail(player, "emptySlot", "No valid item found in that inventory slot.", "Không tìm thấy vật phẩm hợp lệ ở ô này.");
+        }
+
+        if (AccountSafetyPlugIn.Find(player.GameContext)?.IsItemLocked(player, item) == true)
+        {
+            return this.Fail(player, "itemLocked", "Unlock this item before depositing it into the event bag.", "Hãy mở khóa vật phẩm trước khi gửi vào túi sự kiện.");
+        }
+
+        if (this.IsTemporaryFunOrClone?.Invoke(player, item) == true)
+        {
+            return this.Fail(player, "temporaryItem", "Temporary fun or clone items cannot be deposited into the event bag.", "Không thể gửi vật phẩm tạm thời/bản sao vào túi sự kiện.");
+        }
+
+        var entries = this.ReadEntries(player);
+        if (entries.Any(IsEntryCorruptOrInvalid))
+        {
+            return this.Fail(player, "corruptRow", "Event bag contains an unreadable entry; deposits are paused to protect your items.", "Túi sự kiện có mục dữ liệu không đọc được; tạm ngưng gửi đồ để bảo vệ vật phẩm.");
+        }
+
+        var targetSlot = ResolveTargetSlot(entries, requestedEventSlot);
+        if (targetSlot is null)
+        {
+            var err = requestedEventSlot is not null ? "invalidEventSlot" : "bagFull";
+            var en = requestedEventSlot is not null ? "Event bag slot must be 0–31 and currently empty." : "Your event bag is full (32/32).";
+            var vi = requestedEventSlot is not null ? "Ô túi sự kiện phải từ 0–31 và đang trống." : "Túi sự kiện đã đầy (32/32).";
+            return this.Fail(player, err, en, vi);
+        }
+
+        var operationId = Guid.NewGuid();
+        var snapshot = MarketItemSnapshot.Capture(item);
+        var entry = new EventBagEntry
+        {
+            Slot = targetSlot.Value,
+            OperationId = operationId,
+            ItemJson = JsonSerializer.Serialize(snapshot),
+            SourceLabel = string.IsNullOrWhiteSpace(sourceLabel) ? "inventory" : sourceLabel.Trim(),
+            StoredAtUtc = utcNow.Kind == DateTimeKind.Utc ? utcNow : DateTime.SpecifyKind(utcNow, DateTimeKind.Utc),
+        };
+
+        var bagKey = BuildBagKey(player);
+        var previousSlot = item.ItemSlot;
+        await inventory.RemoveItemAsync(item).ConfigureAwait(false);
+
+        var outcome = await this.SavePlayerAsync(player, operationId).ConfigureAwait(false);
+        if (outcome == EventBagSaveOutcome.Unknown)
+        {
+            outcome = await this.RecheckReceiptAsync(player, operationId).ConfigureAwait(false);
+        }
+
+        if (outcome == EventBagSaveOutcome.Failed)
+        {
+            item.ItemSlot = previousSlot;
+            await inventory.AddItemAsync(item).ConfigureAwait(false);
+            return this.Fail(player, "saveFailed", "Could not save deposit; item was kept in your bag.", "Không thể lưu gửi đồ; vật phẩm vẫn nằm trong hành trang.");
+        }
+
+        if (outcome == EventBagSaveOutcome.Unknown)
+        {
+            await player.DisconnectWithoutSaveAsync().ConfigureAwait(false);
+            return this.Fail(player, "saveUnknown", "Deposit outcome could not be confirmed; please log in again.", "Chưa thể xác nhận kết quả gửi đồ; vui lòng đăng nhập lại.");
+        }
+
+        this._stateStore.Update<EventBagState>(cfg.FileName, SectionKey, current =>
+        {
+            var next = current ?? new EventBagState();
+            if (!next.BagsByCharacter.TryGetValue(bagKey, out var list))
+            {
+                list = [];
+                next.BagsByCharacter[bagKey] = list;
+            }
+
+            list.Add(entry);
+            return next;
+        });
+
+        return new EventBagResult(
+            true,
+            string.Empty,
+            player.GetText($"Deposited item into event bag slot {entry.Slot}.", $"Đã gửi vật phẩm vào ô túi sự kiện {entry.Slot}."),
+            this.ReadEntries(player));
+    }
+
+    /// <summary>
+    /// Withdraws one stored entry back into free space in the main bag, preserving its exact original serial.
+    /// Always works even when <see cref="EventBagConfiguration.Enabled"/> is turned off.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="eventSlot">The event-bag slot (0–31).</param>
+    /// <param name="utcNow">The current UTC timestamp.</param>
+    /// <returns>The localized result with updated entries.</returns>
+    public async ValueTask<EventBagResult> WithdrawAsync(Player player, int eventSlot, DateTime utcNow)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        if (!this.TryConsumeRateLimit(player, utcNow))
+        {
+            return this.Fail(player, "rateLimited", "Too many event-bag requests; please wait a moment.", "Quá nhiều thao tác túi sự kiện; vui lòng thử lại sau.");
+        }
+
+        if (player.SelectedCharacter is null || player.Inventory is not { } inventory)
+        {
+            return this.Fail(player, "notEntered", "You are not in the world.", "Bạn chưa vào trò chơi.");
+        }
+
+        if (eventSlot is < 0 or >= EventBagConfiguration.SlotCount)
+        {
+            return this.Fail(player, "invalidEventSlot", "Event bag slot must be between 0 and 31.", "Ô túi sự kiện phải từ 0 đến 31.");
+        }
+
+        var entries = this.ReadEntries(player);
+        var entry = entries.FirstOrDefault(e => e.Slot == eventSlot);
+        if (entry is null)
+        {
+            return this.Fail(player, "emptyEventSlot", "That event bag slot is empty.", "Ô túi sự kiện này đang trống.");
+        }
+
+        if (IsEntryCorruptOrInvalid(entry) || !TryDeserializeSnapshot(entry.ItemJson, out var snapshot) || snapshot is null)
+        {
+            return this.Fail(player, "corruptEntry", "Stored entry is unreadable and was left untouched.", "Mục dữ liệu không đọc được nên vẫn được giữ nguyên.");
+        }
+
+        var definition = FindDefinition(player.GameContext.Configuration.Items, snapshot);
+        if (definition is null)
+        {
+            return this.Fail(player, "unknownItem", "Item definition is unavailable; stored entry was left untouched.", "Không tìm thấy thông tin vật phẩm; mục dữ liệu vẫn được giữ nguyên.");
+        }
+
+        if (!AllOptionsAndSetsResolvable(definition, snapshot))
+        {
+            return this.Fail(player, "missingOptions", "One or more item options are missing; stored entry was left untouched.", "Thiếu thông tin dòng tùy chọn vật phẩm; mục dữ liệu vẫn được giữ nguyên.");
+        }
+
+        var created = player.PersistenceContext.CreateNew<Item>();
+        snapshot.Restore(created, definition, player.PersistenceContext);
+        var placed = await inventory.AddItemAsync(created).ConfigureAwait(false);
+        if (!placed)
+        {
+            await player.PersistenceContext.DeleteAsync(created).ConfigureAwait(false);
+            return this.Fail(player, "inventoryFull", "Not enough free space in your main bag.", "Hành trang chính không đủ chỗ trống.");
+        }
+
+        var operationId = entry.OperationId != Guid.Empty ? entry.OperationId : Guid.NewGuid();
+        var outcome = await this.SavePlayerAsync(player, operationId).ConfigureAwait(false);
+        if (outcome == EventBagSaveOutcome.Unknown)
+        {
+            outcome = await this.RecheckReceiptAsync(player, operationId).ConfigureAwait(false);
+        }
+
+        if (outcome == EventBagSaveOutcome.Failed)
+        {
+            await inventory.RemoveItemAsync(created).ConfigureAwait(false);
+            await player.PersistenceContext.DeleteAsync(created).ConfigureAwait(false);
+            return this.Fail(player, "saveFailed", "Could not save withdrawal; stored entry was left untouched.", "Không thể lưu rút đồ; vật phẩm vẫn ở trong túi sự kiện.");
+        }
+
+        if (outcome == EventBagSaveOutcome.Unknown)
+        {
+            await player.DisconnectWithoutSaveAsync().ConfigureAwait(false);
+            return this.Fail(player, "saveUnknown", "Withdrawal outcome could not be confirmed; please log in again.", "Chưa thể xác nhận kết quả rút đồ; vui lòng đăng nhập lại.");
+        }
+
+        var bagKey = BuildBagKey(player);
+        this._stateStore.Update<EventBagState>(this.Configuration.FileName, SectionKey, current =>
+        {
+            var next = current ?? new EventBagState();
+            if (next.BagsByCharacter.TryGetValue(bagKey, out var list))
+            {
+                list.RemoveAll(e => e.Slot == eventSlot);
+            }
+
+            return next;
+        });
+
+        return new EventBagResult(
+            true,
+            string.Empty,
+            player.GetText($"Withdrew item from event bag slot {eventSlot}.", $"Đã rút vật phẩm từ ô túi sự kiện {eventSlot}."),
+            this.ReadEntries(player));
+    }
+
+    private static string BuildBagKey(Player player)
+        => $"{SeasonRegistry.ToFeatureSeasonKey(player.GameContext.Realm)}:{player.SelectedCharacter!.Id:N}";
+
+    private static bool IsEntryCorruptOrInvalid(EventBagEntry? entry)
+        => entry is null
+            || entry.IsCorrupt
+            || entry.Slot is < 0 or >= EventBagConfiguration.SlotCount
+            || string.IsNullOrWhiteSpace(entry.ItemJson)
+            || !TryDeserializeSnapshot(entry.ItemJson, out _);
+
+    private static bool TryDeserializeSnapshot(string? json, out MarketItemSnapshot? snapshot)
+    {
+        snapshot = null;
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return false;
+        }
+
+        try
+        {
+            snapshot = JsonSerializer.Deserialize<MarketItemSnapshot>(json);
+            return snapshot is not null && snapshot.Durability >= 0;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static int? ResolveTargetSlot(IReadOnlyList<EventBagEntry> entries, int? requested)
+    {
+        var used = entries.Select(e => e.Slot).ToHashSet();
+        if (requested is { } explicitSlot)
+        {
+            return explicitSlot is >= 0 and < EventBagConfiguration.SlotCount && !used.Contains(explicitSlot)
+                ? explicitSlot
+                : null;
+        }
+
+        for (var slot = 0; slot < EventBagConfiguration.SlotCount; slot++)
+        {
+            if (!used.Contains(slot))
+            {
+                return slot;
+            }
+        }
+
+        return null;
+    }
+
+    private static ItemDefinition? FindDefinition(ICollection<ItemDefinition> items, MarketItemSnapshot snapshot)
+        => (snapshot.DefinitionId is { } defId && defId != Guid.Empty
+                ? items.FirstOrDefault(d => d.GetId() == defId)
+                : null)
+            ?? items.FirstOrDefault(d => d.Group == snapshot.Group && d.Number == snapshot.Number);
+
+    private static bool AllOptionsAndSetsResolvable(ItemDefinition definition, MarketItemSnapshot snapshot)
+    {
+        if (snapshot.Options.Count > 0)
+        {
+            if (definition.PossibleItemOptions is not { Count: > 0 } optionDefs)
+            {
+                return false;
+            }
+
+            var allPossible = optionDefs.SelectMany(d => d.PossibleOptions).ToList();
+            foreach (var optSnap in snapshot.Options)
+            {
+                var resolved = (optSnap.OptionId is { } optId && optId != Guid.Empty
+                        ? allPossible.FirstOrDefault(o => o.GetId() == optId)
+                        : null)
+                    ?? allPossible.FirstOrDefault(o =>
+                        o.OptionType?.Id == optSnap.OptionTypeId
+                        && o.Number == optSnap.Number);
+                if (resolved is null)
+                {
+                    return false;
+                }
+            }
+        }
+
+        if (snapshot.ItemSets.Count > 0)
+        {
+            if (definition.PossibleItemSetGroups is not { Count: > 0 } setGroups)
+            {
+                return false;
+            }
+
+            var allSetItems = setGroups.SelectMany(g => g.Items).ToList();
+            foreach (var setSnap in snapshot.ItemSets)
+            {
+                var resolved = allSetItems.FirstOrDefault(i => i.ItemSetGroup?.GetId() == setSnap.ItemSetGroupId);
+                if (resolved is null)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private IReadOnlyList<EventBagEntry> ReadEntries(Player player)
+    {
+        if (player.SelectedCharacter is null)
+        {
+            return [];
+        }
+
+        var state = this._stateStore.Read<EventBagState>(this.Configuration.FileName, SectionKey);
+        if (state is null || !state.BagsByCharacter.TryGetValue(BuildBagKey(player), out var list))
+        {
+            return [];
+        }
+
+        return [.. list.OrderBy(e => e.Slot)];
+    }
+
+    private bool TryConsumeRateLimit(Player player, DateTime utcNow)
+    {
+        var key = player.SelectedCharacter?.Id ?? Guid.Empty;
+        var nowUtc = utcNow.Kind == DateTimeKind.Utc ? utcNow : DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        var bucket = this._buckets.GetOrAdd(key, _ => new TokenBucket(RateBurst, RatePerSecond, nowUtc));
+        return bucket.TryTake(nowUtc);
+    }
+
+    private async ValueTask<EventBagSaveOutcome> SavePlayerAsync(Player player, Guid operationId)
+    {
+        if (this.SaveWithReceipt is { } custom)
+        {
+            return await custom(player, operationId).ConfigureAwait(false);
+        }
+
+        var saved = await player.TrySaveProgressAsync().ConfigureAwait(false);
+        return saved switch
+        {
+            true => EventBagSaveOutcome.Committed,
+            false => EventBagSaveOutcome.Failed,
+            null => EventBagSaveOutcome.Unknown,
+        };
+    }
+
+    private ValueTask<EventBagSaveOutcome> RecheckReceiptAsync(Player player, Guid operationId)
+        => this.VerifyReceiptFromFreshRead is { } check
+            ? check(player, operationId)
+            : new(EventBagSaveOutcome.Unknown);
+
+    private EventBagResult Fail(Player player, string code, string en, string vi)
+        => new(false, code, player.GetText(en, vi), this.ReadEntries(player));
+
+    private sealed class TokenBucket(int burst, double ratePerSecond, DateTime nowUtc)
+    {
+        private readonly Lock _gate = new();
+        private double _tokens = burst;
+        private DateTime _lastRefillUtc = nowUtc;
+
+        public bool TryTake(DateTime utcNow)
+        {
+            lock (this._gate)
+            {
+                if (utcNow > this._lastRefillUtc)
+                {
+                    var elapsed = (utcNow - this._lastRefillUtc).TotalSeconds;
+                    this._tokens = Math.Min(burst, this._tokens + (elapsed * ratePerSecond));
+                    this._lastRefillUtc = utcNow;
+                }
+
+                if (this._tokens < 1.0)
+                {
+                    return false;
+                }
+
+                this._tokens -= 1.0;
+                return true;
+            }
+        }
+    }
+}
