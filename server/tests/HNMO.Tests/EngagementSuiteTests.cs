@@ -456,7 +456,7 @@ public sealed class EngagementSuiteTests
     [Test]
     public void HostTimeZone_AppliesToVietnamAndUsaWithDstAcrossAllFourSeasons()
     {
-        Assert.That(EngagementPolicyHelper.ResolveHostTimeZone(null).Id, Is.EqualTo(TimeZoneInfo.Local.Id));
+        Assert.That(EngagementPolicyHelper.ResolveHostTimeZone(null).Id, Is.EqualTo(HNMO.Interfaces.HnmoTime.ResolveZone(null).Id));
 
         var vnZone = EngagementPolicyHelper.ResolveHostTimeZone("Asia/Ho_Chi_Minh");
         var usZone = EngagementPolicyHelper.ResolveHostTimeZone("America/New_York");

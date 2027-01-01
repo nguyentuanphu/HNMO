@@ -128,7 +128,7 @@ public static class EngagementPolicyHelper
 
     /// <summary>
     /// Resolves the host's configured timezone (from <paramref name="timeZoneId"/> or <see cref="HostSettingsStore"/>),
-    /// defaulting to <see cref="TimeZoneInfo.Local"/> (the host computer's timezone) when unset.
+    /// matching <see cref="HnmoTime.ResolveZone"/> when unset.
     /// </summary>
     /// <param name="timeZoneId">Optional explicit timezone ID.</param>
     /// <returns>The resolved <see cref="TimeZoneInfo"/> (with DST rules).</returns>
@@ -137,11 +137,6 @@ public static class EngagementPolicyHelper
         var configured = string.IsNullOrWhiteSpace(timeZoneId)
             ? HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.TimeZoneId
             : timeZoneId;
-        if (string.IsNullOrWhiteSpace(configured))
-        {
-            return TimeZoneInfo.Local;
-        }
-
         return HnmoTime.ResolveZone(configured);
     }
 

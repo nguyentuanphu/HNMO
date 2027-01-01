@@ -164,9 +164,10 @@ public sealed class DailyQuestsAndPassService
         int delta,
         EngagementHubPolicyState? policy,
         DailyQuestsAndPassConfig config,
-        DateTimeOffset nowUtc)
+        DateTimeOffset nowUtc,
+        TimeZoneInfo? timeZone = null)
     {
-        var dateKey = EngagementPolicyHelper.GetDateKey(nowUtc, this._timeZoneProvider());
+        var dateKey = EngagementPolicyHelper.GetDateKey(nowUtc, timeZone ?? this._timeZoneProvider());
         if (accountId == Guid.Empty || delta <= 0)
         {
             return new DailyProgressResult(false, "invalid_request", dateKey, 0, 0);
@@ -344,10 +345,11 @@ public sealed class DailyQuestsAndPassService
     public IReadOnlyList<(DailyQuestDefinition Quest, int Current, bool Completed)> GetDailyQuestProgress(
         Guid accountId,
         DailyQuestsAndPassConfig config,
-        DateTimeOffset nowUtc)
+        DateTimeOffset nowUtc,
+        TimeZoneInfo? timeZone = null)
     {
         ArgumentNullException.ThrowIfNull(config);
-        var dateKey = EngagementPolicyHelper.GetDateKey(nowUtc, this._timeZoneProvider());
+        var dateKey = EngagementPolicyHelper.GetDateKey(nowUtc, timeZone ?? this._timeZoneProvider());
         var progressScope = $"{config.Realm.ToSlug()}:{dateKey}:{accountId:N}";
         lock (this._gate)
         {

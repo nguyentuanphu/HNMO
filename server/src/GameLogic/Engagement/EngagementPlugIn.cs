@@ -121,18 +121,18 @@ public sealed class EngagementPlugIn :
                 return ValueTask.CompletedTask;
             }
 
-            this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.MonsterKills, 1, policy, dailyCfg, now);
+            this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.MonsterKills, 1, policy, dailyCfg, now, killerPlayer.GameContext.ServerTimeZone);
 
             if (IsBossMonster(monster))
             {
-                this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.BossHit, 1, policy, dailyCfg, now);
+                this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.BossHit, 1, policy, dailyCfg, now, killerPlayer.GameContext.ServerTimeZone);
                 this.IncrementWeeklyScore(killerPlayer, WeeklyRankingCategory.TopBoss, 1, now);
             }
         }
         else if (killed is Player victim && victim != killerPlayer && victim.Account is { IsBot: false } victimAccount)
         {
             if (!IsSameMachineOrIp(killerPlayer, victim)
-                && this.TryRecordDailyPkTarget(account.GetId(), victimAccount.GetId(), now))
+                && this.TryRecordDailyPkTarget(account.GetId(), victimAccount.GetId(), now, killerPlayer.GameContext.ServerTimeZone))
             {
                 this.IncrementWeeklyScore(killerPlayer, WeeklyRankingCategory.TopPk, 1, now);
             }
@@ -160,7 +160,7 @@ public sealed class EngagementPlugIn :
                 continue;
             }
 
-            this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.EventClear, 1, policy, cfg, now);
+            this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.EventClear, 1, policy, cfg, now, player.GameContext.ServerTimeZone);
         }
 
         return ValueTask.CompletedTask;
@@ -176,7 +176,7 @@ public sealed class EngagementPlugIn :
 
         this.FlushDirtyWeeklyScores();
         var now = this._utcNow();
-        this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.CraftMix, 1, this.CurrentPolicy(), this.LoadDailyConfig(DetectRealm()), now);
+        this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.CraftMix, 1, this.CurrentPolicy(), this.LoadDailyConfig(DetectRealm()), now, player.GameContext.ServerTimeZone);
         return ValueTask.CompletedTask;
     }
 
@@ -206,7 +206,7 @@ public sealed class EngagementPlugIn :
 
         this.FlushDirtyWeeklyScores();
         var now = this._utcNow();
-        this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.ResetComplete, 1, this.CurrentPolicy(), this.LoadDailyConfig(DetectRealm()), now);
+        this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.ResetComplete, 1, this.CurrentPolicy(), this.LoadDailyConfig(DetectRealm()), now, player.GameContext.ServerTimeZone);
         this.IncrementWeeklyScore(player, WeeklyRankingCategory.TopReset, 1, now);
     }
 
@@ -688,9 +688,9 @@ public sealed class EngagementPlugIn :
         or 275 or 295 or 340 or 349 or 361 or 362 or 363 or 459
         or (>= 493 and <= 502) or 561 or 673 or 716 or 746;
 
-    private bool TryRecordDailyPkTarget(Guid killerAccountId, Guid victimAccountId, DateTimeOffset nowUtc)
+    private bool TryRecordDailyPkTarget(Guid killerAccountId, Guid victimAccountId, DateTimeOffset nowUtc, TimeZoneInfo? timeZone = null)
     {
-        var dayKey = EngagementPolicyHelper.GetDateKey(nowUtc, this._timeZoneProvider());
+        var dayKey = EngagementPolicyHelper.GetDateKey(nowUtc, timeZone ?? this._timeZoneProvider());
         var scope = $"{DetectRealm().ToSlug()}:{dayKey}";
         lock (this._scoreGate)
         {
@@ -795,7 +795,7 @@ public sealed class EngagementPlugIn :
             return;
         }
 
-        var (weekKey, _) = EngagementPolicyHelper.GetWeekInfo(nowUtc, this._timeZoneProvider());
+        var (weekKey, _) = EngagementPolicyHelper.GetWeekInfo(nowUtc, player.GameContext.ServerTimeZone);
         var catSlug = WeeklyRankingsConfig.CategorySlug(category);
         var accountId = account.GetId();
         var scopeId = $"{realm.ToSlug()}:{catSlug}:{weekKey}:{accountId:N}";
