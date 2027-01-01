@@ -132,3 +132,31 @@ test('EV-T01..EV-T03: enforces default OFF, clock-skew countdown, Classic filter
   const pruned = parseEventReminders(serializeEventReminders([rem]), Date.parse('2026-12-30T12:00:00Z'));
   assert.equal(pruned.length, 0);
 });
+
+test('R21: seasonNineClient F5 59 parses inspectEquipment and eventsTableReminders fail-closed', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/game/seasonNineClient.ts', import.meta.url), 'utf8');
+  assert.match(src, /eventsTableReminders:\s*false/);
+  assert.match(src, /inspectEquipment:\s*false/);
+  assert.match(src, /typeof value\.eventsTableReminders === 'boolean'/);
+  assert.match(src, /typeof value\.inspectEquipment === 'boolean'/);
+});
+
+test('R21 AQ2 F2/F4: desktop maps all 4 realms and wires privacy toggle', async () => {
+  const { readFileSync } = await import('node:fs');
+  const quickSrc = readFileSync(
+    new URL('../../src/source/UI/HUD/QuickCommandWindow.cpp', import.meta.url),
+    'utf8',
+  );
+  assert.match(quickSrc, /RealmKey::SeasonNine/);
+  assert.match(quickSrc, /RealmKey::Arena/);
+  assert.match(quickSrc, /season = "s9"/);
+  assert.match(quickSrc, /season = "arena"/);
+
+  const nameSrc = readFileSync(
+    new URL('../../src/source/UI/Character/NameWindow.cpp', import.meta.url),
+    'utf8',
+  );
+  assert.match(nameSrc, /RequestSetPrivacy/);
+  assert.match(nameSrc, /vm\.hideToggleLabel/);
+});

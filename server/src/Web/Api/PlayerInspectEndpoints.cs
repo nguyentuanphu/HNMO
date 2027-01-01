@@ -35,10 +35,13 @@ public static class PlayerInspectEndpoints
 
         services.TryAddSingleton<IPlayerInspectPrivacyStore>(sp =>
         {
-            var backend = sp.GetService<IHnmoPlayerStateRowBackend>();
-            return backend is not null
-                ? new StateRowPlayerInspectPrivacyStore(backend)
-                : new InMemoryPlayerInspectPrivacyStore();
+            var backend = sp.GetService<IHnmoPlayerStateRowBackend>()
+                ?? HnmoPlayerStateRowStoreRegistry.GetBackend(
+                    System.IO.Path.Combine(
+                        AppContext.BaseDirectory,
+                        "save",
+                        HNMO.GameLogic.PlugIns.HnmoStateStore.StateFileName));
+            return new StateRowPlayerInspectPrivacyStore(backend);
         });
         services.TryAddSingleton<IInspectWorldProvider>(sp =>
             new GameServerInspectWorldProvider(sp.GetService<IDictionary<int, IGameServer>>() ?? new Dictionary<int, IGameServer>()));
