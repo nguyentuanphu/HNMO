@@ -1,6 +1,8 @@
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { currentSeason } from '../dataRoot.js';
 import { ensureGameArt } from './gameArt.js';
+import { drawItem } from './itemIcons.js';
+import type { Item } from '../game/inventory.js';
 import { liveItemIconUrl } from './liveItemArt.js';
 import { resolveWindowLookSeason, SHARED_WINDOW_ART } from './windowLook.js';
 import {
@@ -44,7 +46,7 @@ function ensureStyles(): void {
       display: flex;
       flex-direction: column;
       gap: 8px;
-      padding: 20px 20px 18px 20px;
+      padding: 26px 20px 18px 20px;
       z-index: 420;
       overflow-y: auto;
       background-color: transparent;
@@ -55,7 +57,8 @@ function ensureStyles(): void {
     .hnmo-ei-panel::before {
       content: '';
       position: absolute;
-      inset: 10px 6px 6px 6px;
+      inset: 22px 12px 10px 12px;
+      border-radius: 3px;
       background: radial-gradient(120% 70% at 50% 42%, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.62)), linear-gradient(180deg, #1b2024 0%, #101417 100%);
       box-shadow: 0 6px 24px rgba(0, 0, 0, 0.78);
       z-index: -1;
@@ -106,8 +109,8 @@ function ensureStyles(): void {
     }
     .hnmo-ei-slot {
       position: relative;
-      width: 100% !important;
-      min-width: 0 !important;
+      width: 100%;
+      min-width: 0;
       min-height: 36px;
       aspect-ratio: 1 / 1;
       display: flex;
@@ -115,20 +118,29 @@ function ensureStyles(): void {
       justify-content: center;
       font-size: 11px;
       padding: 2px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background-color: rgba(8, 10, 14, 0.78);
+      color: #f3e0b8;
       cursor: default;
       overflow: hidden;
       background-size: 100% 100%;
       background-repeat: no-repeat;
       box-sizing: border-box;
     }
+    .hnmo-ei-slot.occupied:hover {
+      border-color: rgba(243, 200, 106, 0.75);
+      background-color: rgba(34, 28, 18, 0.85);
+    }
     .hnmo-ei-slot.occupied,
     .hnmo-ei-slot.can-drop {
       cursor: pointer;
     }
-    .hnmo-ei-slot img {
-      max-width: 90%;
-      max-height: 90%;
+    .hnmo-ei-slot img,
+    .hnmo-ei-slot canvas {
+      width: 90%;
+      height: 90%;
       object-fit: contain;
+      display: block;
       pointer-events: none;
     }
     .hnmo-ei-lvl {
@@ -393,7 +405,7 @@ export class EventInventoryPanel {
       const entry = bySlot.get(slot);
       const cell = document.createElement('button');
       cell.type = 'button';
-      cell.className = entry ? 'hnmo-btn hnmo-ei-slot occupied' : 'hnmo-card hnmo-ei-slot can-drop';
+      cell.className = entry ? 'hnmo-ei-slot occupied' : 'hnmo-ei-slot can-drop';
       cell.style.backgroundImage = `url("${art.invCell}")`;
       cell.dataset.eiSlot = String(slot);
 
@@ -406,7 +418,23 @@ export class EventInventoryPanel {
         img.src = liveItemIconUrl(entry.group, entry.number);
         img.addEventListener('error', () => {
           img.remove();
-          cell.textContent = entry.level > 0 ? `+${entry.level}` : '•';
+          const canvas = document.createElement('canvas');
+          canvas.width = 40;
+          canvas.height = 40;
+          cell.prepend(canvas);
+          void drawItem(canvas, {
+            group: entry.group,
+            number: entry.number,
+            level: entry.level,
+            durability: entry.durability,
+          } as Item).then((drawn) => {
+            if (!drawn && !this.disposed) {
+              canvas.remove();
+              const fallback = document.createElement('span');
+              fallback.textContent = entry.level > 0 ? `+${entry.level}` : '•';
+              cell.prepend(fallback);
+            }
+          });
         });
         cell.appendChild(img);
         if (entry.level > 0) {
