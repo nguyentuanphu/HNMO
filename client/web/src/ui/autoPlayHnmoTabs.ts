@@ -809,10 +809,9 @@ export class AutoPlayHnmoTabs {
     const prevScroll = this.scrollEl?.scrollTop ?? 0;
 
     const season = currentSeason();
-    const isRedTheme = season === 's9' || season === 'classic';
     root.classList.toggle('hnmo-theme-classic', season === 'classic');
-    root.classList.toggle('hnmo-theme-red', isRedTheme);
-    root.classList.toggle('hnmo-theme-blue', !isRedTheme);
+    root.classList.toggle('hnmo-theme-red', season === 's9');
+    root.classList.toggle('hnmo-theme-blue', season !== 's9' && season !== 'classic');
 
     const active = this.host.isActive?.() ?? false;
     const statusText = active
