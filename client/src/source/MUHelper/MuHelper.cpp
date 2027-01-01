@@ -1422,7 +1422,9 @@ namespace MUHelper
             return false;
         }
 
-        return BeginTownTrip(!bagFull);
+        return bagFull
+            ? BeginTownTrip(L"Bag full: going to town to sell and buy potions.", L"Túi đồ đầy: đang về thành bán đồ và mua bình.")
+            : BeginTownTrip(L"Out of potions: going to town to buy more.", L"Hết bình máu: đang về thành mua thêm.");
     }
 
     bool CMuHelper::StartTownTripManual()
@@ -1433,29 +1435,17 @@ namespace MUHelper
             return false;
         }
 
-        return BeginTownTrip(false);
+        return BeginTownTrip(L"Going to town to sell and buy potions.", L"Đang về thành bán đồ và mua bình.");
     }
 
-    bool CMuHelper::BeginTownTrip(bool emitPotionOnlyAlert)
+    bool CMuHelper::BeginTownTrip(const wchar_t* textEn, const wchar_t* textVi)
     {
         if (Hero == nullptr)
         {
             return false;
         }
 
-        if (emitPotionOnlyAlert)
-        {
-            EmitAlert(
-                L"Out of potions: going to town to buy more.",
-                L"Hết bình máu: đang về thành mua thêm.");
-        }
-        else
-        {
-            EmitAlert(
-                L"Bag full: going to town to sell and buy potions.",
-                L"Túi đồ đầy: đang về thành bán đồ và mua bình.");
-        }
-
+        EmitAlert(textEn, textVi);
         StopForTrip();
         HnmoState().Stats().townTrips++;
         m_trip = TripState{

@@ -262,7 +262,7 @@ private:
     TripState m_trip;
     PendingDeathReturnState m_pendingDeathReturn;
     HnmoTestHooks m_testHooks;
-    bool BeginTownTrip(bool emitPotionOnlyAlert);
+    bool BeginTownTrip(const wchar_t* textEn, const wchar_t* textVi);
     bool SelectAttackTarget();
     GameLogic::Automation::SkillResult CastSkill(ActionSkillType skill, bool targetRequired, int target);
 
