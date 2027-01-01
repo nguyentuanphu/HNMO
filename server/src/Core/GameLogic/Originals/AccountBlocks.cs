@@ -5,6 +5,11 @@
 namespace HNMO.GameLogic;
 
 using System.Collections.Concurrent;
+using System.Globalization;
+using System.IO;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Threading;
@@ -12,18 +17,43 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.PlugIns;
 
-/// <summary>Tracks account, character, mute, address, and device blocks plus deleted-account marks, optionally backed by <see cref="IHnmoStateStore"/>.</summary>
+/// <summary>
+/// Tracks all six moderation record kinds (account login, character entry, account mute, character mute,
+/// network address, and device) with host-keyed HMAC-SHA256 digests for addresses/devices, EN/VI notices
+/// containing host-timezone and UTC expiry times, audit-preserving early lifts, immediate read-time expiry,
+/// cross-season shared account bans, and live session-kick hooks.
+/// </summary>
 public sealed class AccountBlocks : IAccountBlocks
 {
     /// <summary>Default section key inside <see cref="IHnmoStateStore"/>.</summary>
     public const string SectionKey = "accountBlocks";
 
+    /// <summary>Default section key inside the cross-season shared account-ban store.</summary>
+    public const string SharedAccountBansSectionKey = "sharedAccountBans";
+
+    /// <summary>Default file name for cross-season shared account login bans under <c>save/</c>.</summary>
+    public const string DefaultSharedAccountBansFileName = "hnmo-account-bans.json";
+
+    /// <summary>Default file name for the host-local HMAC-SHA256 key under <c>save/</c>.</summary>
+    public const string DefaultHmacKeyFileName = "moderation-hmac.key";
+
+    /// <summary>Default host time zone identifier (matching the repository convention).</summary>
+    public const string DefaultHostTimeZoneId = "Australia/Sydney";
+
+    private const string DigestPrefix = "hmac256:";
+    private const int HmacKeyByteLength = 32;
+
     private static readonly JsonSerializerOptions JsonOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    private readonly ConcurrentDictionary<(BlockKind Kind, string Name), List<AccountBlock>> _blocks = new();
+    private readonly ConcurrentDictionary<(BlockKind Kind, string Key), List<AccountBlock>> _blocks = new();
     private readonly ConcurrentDictionary<string, byte> _deletedNames = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<Func<ModerationBanIssued, ValueTask>> _sessionKickers = [];
+    private readonly Lock _kickerGate = new();
     private readonly IHnmoStateStore? _stateStore;
     private readonly string? _fileName;
+    private readonly IHnmoStateStore? _sharedAccountBanStore;
+    private readonly string? _sharedAccountBanFileName;
+    private readonly byte[] _hmacKey;
     private readonly Lock _persistGate = new();
 
     /// <summary>Initializes a new in-memory <see cref="AccountBlocks"/> instance.</summary>
@@ -35,22 +65,45 @@ public sealed class AccountBlocks : IAccountBlocks
     /// <summary>Initializes a new <see cref="AccountBlocks"/> instance optionally persisted via <paramref name="stateStore"/>.</summary>
     /// <param name="stateStore">Optional backing state store; when <c>null</c> or <paramref name="fileName"/> is blank, operates in memory only.</param>
     /// <param name="fileName">Optional state file name or rooted path.</param>
-    public AccountBlocks(IHnmoStateStore? stateStore, string? fileName)
+    /// <param name="sharedAccountBanStore">Optional cross-season state store used to share <see cref="BlockKind.Account"/> bans across all seasons.</param>
+    /// <param name="sharedAccountBanFileName">Optional file name or rooted path for the shared cross-season account-ban store.</param>
+    /// <param name="hmacKeyPath">Optional explicit path for the host-local HMAC-SHA256 key file.</param>
+    public AccountBlocks(
+        IHnmoStateStore? stateStore,
+        string? fileName,
+        IHnmoStateStore? sharedAccountBanStore = null,
+        string? sharedAccountBanFileName = null,
+        string? hmacKeyPath = null)
     {
         this._stateStore = stateStore;
         this._fileName = string.IsNullOrWhiteSpace(fileName) ? null : fileName;
+        this._sharedAccountBanStore = sharedAccountBanStore;
+        this._sharedAccountBanFileName = string.IsNullOrWhiteSpace(sharedAccountBanFileName) ? null : sharedAccountBanFileName;
+        this._hmacKey = LoadOrCreateHostKey(this._stateStore, this._fileName, hmacKeyPath);
         this.LoadFromStore();
+        this.RefreshSharedAccountBans();
     }
 
     /// <summary>Gets the shared process-wide block list.</summary>
     public static AccountBlocks Instance { get; } = new();
 
+    /// <summary>Gets or sets the configured host time zone identifier used in player-facing ban notices.</summary>
+    public string HostTimeZoneId { get; set; } = DefaultHostTimeZoneId;
+
     /// <summary>Creates a persistent <see cref="AccountBlocks"/> backed by <see cref="HnmoStateStore"/>.</summary>
     /// <param name="fileName">The state file name or path.</param>
     /// <param name="stateStore">Optional custom state store; defaults to <see cref="HnmoStateStore.Shared"/>.</param>
+    /// <param name="sharedAccountBanStore">Optional cross-season state store for shared <see cref="BlockKind.Account"/> bans.</param>
+    /// <param name="sharedAccountBanFileName">Optional file name or rooted path for the shared cross-season account-ban store.</param>
+    /// <param name="hmacKeyPath">Optional explicit path for the host-local HMAC-SHA256 key file.</param>
     /// <returns>The hydrated persistent block list.</returns>
-    public static AccountBlocks CreatePersistent(string fileName = HnmoSaveFolder.DefaultStateFileName, IHnmoStateStore? stateStore = null)
-        => new(stateStore ?? HnmoStateStore.Shared, fileName);
+    public static AccountBlocks CreatePersistent(
+        string fileName = HnmoSaveFolder.DefaultStateFileName,
+        IHnmoStateStore? stateStore = null,
+        IHnmoStateStore? sharedAccountBanStore = null,
+        string? sharedAccountBanFileName = null,
+        string? hmacKeyPath = null)
+        => new(stateStore ?? HnmoStateStore.Shared, fileName, sharedAccountBanStore, sharedAccountBanFileName, hmacKeyPath);
 
     /// <summary>Recalculates the account state implied by the longest remaining active account block.</summary>
     /// <param name="longestActiveBlock">The longest remaining active block, or <c>null</c> if none remain.</param>
@@ -63,12 +116,41 @@ public sealed class AccountBlocks : IAccountBlocks
             _ => AccountState.TemporarilyBanned,
         };
 
-    /// <inheritdoc />
-    public ValueTask<AccountBlock?> GetLoginBlockAsync(string loginName, string? address, string? device, DateTime now)
-        => new(this.Find(BlockKind.Account, loginName, now) ?? this.Find(BlockKind.Address, address, now) ?? this.Find(BlockKind.Device, device, now));
+    /// <summary>Resolves the host time zone using the configured ID, falling back to Sydney then UTC.</summary>
+    /// <param name="configuredId">Optional configured IANA or Windows time zone ID.</param>
+    /// <returns>The resolved <see cref="TimeZoneInfo"/>.</returns>
+    public static TimeZoneInfo ResolveHostTimeZone(string? configuredId)
+    {
+        if (!string.IsNullOrWhiteSpace(configuredId) && TryFindTimeZone(configuredId.Trim()) is { } explicitTz)
+        {
+            return explicitTz;
+        }
+
+        return TryFindTimeZone("Australia/Sydney")
+            ?? TryFindTimeZone("AUS Eastern Standard Time")
+            ?? TimeZoneInfo.Utc;
+    }
 
     /// <inheritdoc />
-    public ValueTask<AccountBlock?> GetCharacterBlockAsync(string characterName, DateTime now) => new(this.Find(BlockKind.Character, characterName, now));
+    public void RegisterSessionKicker(Func<ModerationBanIssued, ValueTask> kicker)
+    {
+        ArgumentNullException.ThrowIfNull(kicker);
+        lock (this._kickerGate)
+        {
+            this._sessionKickers.Add(kicker);
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask<AccountBlock?> GetLoginBlockAsync(string loginName, string? address, string? device, DateTime now)
+    {
+        this.RefreshSharedAccountBans();
+        return new(this.Find(BlockKind.Account, loginName, now) ?? this.Find(BlockKind.Address, address, now) ?? this.Find(BlockKind.Device, device, now));
+    }
+
+    /// <inheritdoc />
+    public ValueTask<AccountBlock?> GetCharacterBlockAsync(string characterName, DateTime now)
+        => new(this.Find(BlockKind.Character, characterName, now));
 
     /// <inheritdoc />
     public ValueTask<AccountBlock?> GetMuteAsync(string loginName, string? characterName, DateTime now)
@@ -77,7 +159,12 @@ public sealed class AccountBlocks : IAccountBlocks
     /// <inheritdoc />
     public ValueTask<bool> HasOnlyEndedAsync(BlockKind kind, string name, DateTime now)
     {
-        if (!this._blocks.TryGetValue(GetKey(kind, name), out var list))
+        if (kind == BlockKind.Account)
+        {
+            this.RefreshSharedAccountBans();
+        }
+
+        if (!this._blocks.TryGetValue(this.GetKey(kind, name), out var list))
         {
             return new(false);
         }
@@ -112,19 +199,54 @@ public sealed class AccountBlocks : IAccountBlocks
     /// <inheritdoc />
     public BlockNotice CreateNotice(AccountBlock block)
     {
-        var json = JsonSerializer.Serialize(new { kind = block.Kind.ToString(), reasonEn = block.Reason, reasonVi = block.VietnameseReason, end = block.End }, JsonOptions);
+        ArgumentNullException.ThrowIfNull(block);
+        var tz = ResolveHostTimeZone(this.HostTimeZoneId);
+        var (labelEn, labelVi) = GetKindLabels(block.Kind);
+        string? endUtcIso = null;
+        string? endHostText = null;
+        string text;
+        string viText;
 
-        // The list of HNMO also has texts for the others.
-        return block is { Kind: BlockKind.Character, End: null }
-            ? new(json, $"Character is banned (Permanent). Reason: {block.Reason}", $"Nhân vật đang bị khóa (Vĩnh viễn). Lý do: {block.VietnameseReason}")
-            : new(json, block.Reason, block.VietnameseReason);
+        if (block.End is { } end)
+        {
+            var utcEnd = ToUtc(end);
+            var localEnd = TimeZoneInfo.ConvertTimeFromUtc(utcEnd, tz);
+            endUtcIso = utcEnd.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+            endHostText = $"{localEnd.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture)} ({tz.Id})";
+            text = $"{labelEn} (Until {endHostText} / {endUtcIso}). Reason: {block.Reason}";
+            viText = $"{labelVi} (Đến {endHostText} / {endUtcIso}). Lý do: {block.VietnameseReason}";
+        }
+        else
+        {
+            text = $"{labelEn} (Permanent). Reason: {block.Reason}";
+            viText = $"{labelVi} (Vĩnh viễn). Lý do: {block.VietnameseReason}";
+        }
+
+        // Keep kind, reasonEn, reasonVi, end as the leading JSON fields for existing client/test compatibility.
+        var json = JsonSerializer.Serialize(
+            new
+            {
+                kind = block.Kind.ToString(),
+                reasonEn = block.Reason,
+                reasonVi = block.VietnameseReason,
+                end = block.End,
+                endUtc = endUtcIso,
+                endHost = endHostText,
+                hostTimeZone = tz.Id,
+                issuedBy = block.Issuer,
+                issuedAtUtc = block.IssuedAtUtc == default ? (DateTime?)null : ToUtc(block.IssuedAtUtc),
+            },
+            JsonOptions);
+
+        return new(json, text, viText);
     }
 
     /// <inheritdoc />
-    public ValueTask AddAsync(string name, AccountBlock block, DateTime now)
+    public async ValueTask AddAsync(string name, AccountBlock block, DateTime now)
     {
         var added = false;
-        var list = this._blocks.GetOrAdd(GetKey(block.Kind, name), _ => []);
+        var key = this.GetKey(block.Kind, name);
+        var list = this._blocks.GetOrAdd(key, _ => []);
         lock (list)
         {
             if (!list.Any(b => IsActive(b, now)))
@@ -137,16 +259,24 @@ public sealed class AccountBlocks : IAccountBlocks
         if (added)
         {
             this.PersistToStore();
-        }
+            if (block.Kind == BlockKind.Account)
+            {
+                this.PersistSharedAccountRecords(key.Key);
+            }
 
-        return default;
+            if (IsActive(block, now))
+            {
+                await this.NotifySessionKickersAsync(block.Kind, key.Key, block).ConfigureAwait(false);
+            }
+        }
     }
 
     /// <inheritdoc />
-    public ValueTask AddRecordAsync(string name, AccountBlock block, DateTime now)
+    public async ValueTask AddRecordAsync(string name, AccountBlock block, DateTime now)
     {
         var added = false;
-        var list = this._blocks.GetOrAdd(GetKey(block.Kind, name), _ => []);
+        var key = this.GetKey(block.Kind, name);
+        var list = this._blocks.GetOrAdd(key, _ => []);
         lock (list)
         {
             if (!list.Contains(block))
@@ -159,16 +289,24 @@ public sealed class AccountBlocks : IAccountBlocks
         if (added)
         {
             this.PersistToStore();
-        }
+            if (block.Kind == BlockKind.Account)
+            {
+                this.PersistSharedAccountRecords(key.Key);
+            }
 
-        return default;
+            if (IsActive(block, now))
+            {
+                await this.NotifySessionKickersAsync(block.Kind, key.Key, block).ConfigureAwait(false);
+            }
+        }
     }
 
     /// <inheritdoc />
     public ValueTask RemoveAsync(BlockKind kind, string name, AccountBlock block)
     {
         var removed = false;
-        if (this._blocks.TryGetValue(GetKey(kind, name), out var list))
+        var key = this.GetKey(kind, name);
+        if (this._blocks.TryGetValue(key, out var list))
         {
             lock (list)
             {
@@ -179,15 +317,68 @@ public sealed class AccountBlocks : IAccountBlocks
         if (removed)
         {
             this.PersistToStore();
+            if (kind == BlockKind.Account)
+            {
+                this.PersistSharedAccountRecords(key.Key);
+            }
         }
 
         return default;
     }
 
     /// <inheritdoc />
+    public ValueTask<bool> LiftAsync(BlockKind kind, string name, AccountBlock block, string liftedBy, string liftReason, DateTime nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+        ArgumentException.ThrowIfNullOrWhiteSpace(liftedBy);
+        ArgumentException.ThrowIfNullOrWhiteSpace(liftReason);
+
+        var lifted = false;
+        if (kind == BlockKind.Account)
+        {
+            this.RefreshSharedAccountBans();
+        }
+
+        var key = this.GetKey(kind, name);
+        if (this._blocks.TryGetValue(key, out var list))
+        {
+            lock (list)
+            {
+                var idx = list.FindIndex(existing => !existing.IsLifted && existing == block);
+                if (idx >= 0)
+                {
+                    list[idx] = list[idx] with
+                    {
+                        LiftedBy = liftedBy.Trim(),
+                        LiftReason = liftReason.Trim(),
+                        LiftedAtUtc = ToUtc(nowUtc),
+                    };
+                    lifted = true;
+                }
+            }
+        }
+
+        if (lifted)
+        {
+            this.PersistToStore();
+            if (kind == BlockKind.Account)
+            {
+                this.PersistSharedAccountRecords(key.Key);
+            }
+        }
+
+        return new(lifted);
+    }
+
+    /// <inheritdoc />
     public ValueTask<IReadOnlyList<AccountBlock>> GetActiveBlocksAsync(BlockKind kind, string name, DateTime now)
     {
-        if (!this._blocks.TryGetValue(GetKey(kind, name), out var list))
+        if (kind == BlockKind.Account)
+        {
+            this.RefreshSharedAccountBans();
+        }
+
+        if (!this._blocks.TryGetValue(this.GetKey(kind, name), out var list))
         {
             return new(Array.Empty<AccountBlock>());
         }
@@ -199,12 +390,160 @@ public sealed class AccountBlocks : IAccountBlocks
     }
 
     /// <inheritdoc />
+    public ValueTask<IReadOnlyList<AccountBlock>> GetAllRecordsAsync(BlockKind kind, string name)
+    {
+        if (kind == BlockKind.Account)
+        {
+            this.RefreshSharedAccountBans();
+        }
+
+        if (!this._blocks.TryGetValue(this.GetKey(kind, name), out var list))
+        {
+            return new(Array.Empty<AccountBlock>());
+        }
+
+        lock (list)
+        {
+            return new(list.ToArray());
+        }
+    }
+
+    /// <inheritdoc />
     public ValueTask<AccountBlock?> GetLongestActiveBlockAsync(BlockKind kind, string name, DateTime now)
-        => new(this.Find(kind, name, now));
+    {
+        if (kind == BlockKind.Account)
+        {
+            this.RefreshSharedAccountBans();
+        }
 
-    private static bool IsActive(AccountBlock block, DateTime now) => block.End is not { } end || end > now;
+        return new(this.Find(kind, name, now));
+    }
 
-    private static (BlockKind Kind, string Name) GetKey(BlockKind kind, string name) => (kind, name.ToUpperInvariant());
+    /// <summary>Computes the stored key (host-keyed HMAC-SHA256 digest for addresses and devices; normalized upper-case name otherwise).</summary>
+    /// <param name="kind">The block kind.</param>
+    /// <param name="rawValue">The raw target value.</param>
+    /// <returns>The storage key.</returns>
+    internal string GetStorageKey(BlockKind kind, string rawValue) => this.GetKey(kind, rawValue).Key;
+
+    private static bool IsHashedKind(BlockKind kind) => kind is BlockKind.Address or BlockKind.Device;
+
+    private static bool IsActive(AccountBlock block, DateTime now)
+        => !block.IsLifted && (block.End is not { } end || end > now);
+
+    private static DateTime ToUtc(DateTime value)
+        => value.Kind switch
+        {
+            DateTimeKind.Utc => value,
+            DateTimeKind.Local => value.ToUniversalTime(),
+            _ => DateTime.SpecifyKind(value, DateTimeKind.Utc),
+        };
+
+    private static (string En, string Vi) GetKindLabels(BlockKind kind) => kind switch
+    {
+        BlockKind.Account => ("Account login ban", "Khóa đăng nhập tài khoản"),
+        BlockKind.Character => ("Character entry ban", "Khóa vào nhân vật"),
+        BlockKind.AccountMute => ("Account chat mute", "Cấm chat tài khoản"),
+        BlockKind.CharacterMute => ("Character chat mute", "Cấm chat nhân vật"),
+        BlockKind.Address => ("Network address ban", "Khóa địa chỉ mạng"),
+        BlockKind.Device => ("Device ban", "Khóa thiết bị"),
+        _ => ("Moderation ban", "Lệnh xử phạt"),
+    };
+
+    private static TimeZoneInfo? TryFindTimeZone(string id)
+    {
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(id);
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            return null;
+        }
+        catch (InvalidTimeZoneException)
+        {
+            return null;
+        }
+    }
+
+    private static byte[] LoadOrCreateHostKey(IHnmoStateStore? stateStore, string? fileName, string? explicitKeyPath)
+    {
+        string? resolvedPath = null;
+        if (!string.IsNullOrWhiteSpace(explicitKeyPath))
+        {
+            resolvedPath = Path.GetFullPath(explicitKeyPath);
+        }
+        else if (stateStore is not null && !string.IsNullOrWhiteSpace(fileName))
+        {
+            var baseDir = Path.IsPathRooted(fileName)
+                ? Path.GetDirectoryName(Path.GetFullPath(fileName))
+                : HnmoSaveFolder.GetSaveRoot();
+            if (!string.IsNullOrEmpty(baseDir))
+            {
+                resolvedPath = Path.Combine(baseDir, DefaultHmacKeyFileName);
+            }
+        }
+
+        if (resolvedPath is null)
+        {
+            return RandomNumberGenerator.GetBytes(HmacKeyByteLength);
+        }
+
+        try
+        {
+            if (File.Exists(resolvedPath))
+            {
+                var existing = File.ReadAllBytes(resolvedPath);
+                if (existing.Length == HmacKeyByteLength)
+                {
+                    return existing;
+                }
+            }
+
+            var directory = Path.GetDirectoryName(resolvedPath);
+            if (!string.IsNullOrEmpty(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            var generated = RandomNumberGenerator.GetBytes(HmacKeyByteLength);
+            var tempPath = $"{resolvedPath}.{Guid.NewGuid():N}.tmp";
+            File.WriteAllBytes(tempPath, generated);
+            try
+            {
+                if (!OperatingSystem.IsWindows())
+                {
+                    File.SetUnixFileMode(tempPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                }
+            }
+            catch (IOException)
+            {
+                // Best-effort permission tightening.
+            }
+
+            File.Move(tempPath, resolvedPath, overwrite: true);
+            return generated;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return RandomNumberGenerator.GetBytes(HmacKeyByteLength);
+        }
+    }
+
+    private static string NormalizeSensitiveTarget(BlockKind kind, string value)
+    {
+        var trimmed = value.Trim();
+        if (kind == BlockKind.Address && IPAddress.TryParse(trimmed, out var parsed))
+        {
+            if (parsed.IsIPv4MappedToIPv6)
+            {
+                parsed = parsed.MapToIPv4();
+            }
+
+            return parsed.ToString().ToLowerInvariant();
+        }
+
+        return trimmed.ToUpperInvariant();
+    }
 
     private static AccountBlock? PickLongestActive(List<AccountBlock> list, DateTime now)
     {
@@ -237,9 +576,70 @@ public sealed class AccountBlocks : IAccountBlocks
         return best;
     }
 
+    private static AccountBlock ToBlock(PersistedBlock entry)
+        => new(entry.Reason, entry.VietnameseReason, entry.Issuer, entry.EndUtc)
+        {
+            Kind = entry.Kind,
+            IssuedAtUtc = entry.IssuedAtUtc,
+            LiftedBy = entry.LiftedBy,
+            LiftedAtUtc = entry.LiftedAtUtc,
+            LiftReason = entry.LiftReason,
+        };
+
+    private static PersistedBlock ToPersisted(BlockKind kind, string storedKey, AccountBlock block)
+        => new()
+        {
+            Kind = kind,
+            Name = storedKey,
+            Reason = block.Reason,
+            VietnameseReason = block.VietnameseReason,
+            Issuer = block.Issuer,
+            EndUtc = block.End,
+            IssuedAtUtc = block.IssuedAtUtc,
+            LiftedBy = block.LiftedBy,
+            LiftedAtUtc = block.LiftedAtUtc,
+            LiftReason = block.LiftReason,
+        };
+
+    private (BlockKind Kind, string Key) GetKey(BlockKind kind, string name)
+    {
+        if (!IsHashedKind(kind))
+        {
+            return (kind, name.Trim().ToUpperInvariant());
+        }
+
+        if (name.StartsWith(DigestPrefix, StringComparison.Ordinal))
+        {
+            return (kind, name);
+        }
+
+        return (kind, this.ComputeDigest(kind, name));
+    }
+
+    private string ComputeDigest(BlockKind kind, string rawValue)
+    {
+        var normalized = NormalizeSensitiveTarget(kind, rawValue);
+        var payload = Encoding.UTF8.GetBytes($"{(int)kind}:{normalized}");
+        var mac = HMACSHA256.HashData(this._hmacKey, payload);
+        return DigestPrefix + Convert.ToHexStringLower(mac);
+    }
+
+    private bool MatchesStoredKey(BlockKind kind, string storedKey, string? candidate)
+    {
+        if (string.IsNullOrWhiteSpace(candidate))
+        {
+            return false;
+        }
+
+        var candidateKey = this.GetKey(kind, candidate).Key;
+        var a = Encoding.UTF8.GetBytes(storedKey);
+        var b = Encoding.UTF8.GetBytes(candidateKey);
+        return a.Length == b.Length && CryptographicOperations.FixedTimeEquals(a, b);
+    }
+
     private AccountBlock? Find(BlockKind kind, string? name, DateTime now)
     {
-        if (name is null || !this._blocks.TryGetValue(GetKey(kind, name), out var list))
+        if (name is null || !this._blocks.TryGetValue(this.GetKey(kind, name), out var list))
         {
             return null;
         }
@@ -247,6 +647,40 @@ public sealed class AccountBlocks : IAccountBlocks
         lock (list)
         {
             return PickLongestActive(list, now);
+        }
+    }
+
+    private async ValueTask NotifySessionKickersAsync(BlockKind kind, string storedKey, AccountBlock block)
+    {
+        if (kind is not (BlockKind.Account or BlockKind.Character or BlockKind.Address or BlockKind.Device))
+        {
+            return;
+        }
+
+        Func<ModerationBanIssued, ValueTask>[] kickers;
+        lock (this._kickerGate)
+        {
+            if (this._sessionKickers.Count == 0)
+            {
+                return;
+            }
+
+            kickers = [.. this._sessionKickers];
+        }
+
+        var issued = new ModerationBanIssued(kind, block, candidate => this.MatchesStoredKey(kind, storedKey, candidate));
+        foreach (var kicker in kickers)
+        {
+            try
+            {
+                await kicker(issued).ConfigureAwait(false);
+            }
+#pragma warning disable CA1031 // Session kick failure must not discard the stored moderation record.
+            catch (Exception)
+#pragma warning restore CA1031
+            {
+                // Best effort across registered servers.
+            }
         }
     }
 
@@ -263,6 +697,7 @@ public sealed class AccountBlocks : IAccountBlocks
             return;
         }
 
+        var migratedRawSensitiveEntry = false;
         foreach (var entry in snapshot.Blocks)
         {
             if (string.IsNullOrWhiteSpace(entry.Name))
@@ -270,11 +705,14 @@ public sealed class AccountBlocks : IAccountBlocks
                 continue;
             }
 
-            var block = new AccountBlock(entry.Reason, entry.VietnameseReason, entry.Issuer, entry.EndUtc)
+            if (IsHashedKind(entry.Kind) && !entry.Name.StartsWith(DigestPrefix, StringComparison.Ordinal))
             {
-                Kind = entry.Kind,
-            };
-            var list = this._blocks.GetOrAdd(GetKey(entry.Kind, entry.Name), _ => []);
+                migratedRawSensitiveEntry = true;
+            }
+
+            var block = ToBlock(entry);
+            var key = this.GetKey(entry.Kind, entry.Name);
+            var list = this._blocks.GetOrAdd(key, _ => []);
             lock (list)
             {
                 if (!list.Contains(block))
@@ -291,6 +729,68 @@ public sealed class AccountBlocks : IAccountBlocks
                 this._deletedNames.TryAdd(deleted.ToUpperInvariant(), 0);
             }
         }
+
+        if (migratedRawSensitiveEntry)
+        {
+            this.PersistToStore();
+        }
+    }
+
+    private void RefreshSharedAccountBans()
+    {
+        if (this._sharedAccountBanStore is null || this._sharedAccountBanFileName is null)
+        {
+            return;
+        }
+
+        var snapshot = this._sharedAccountBanStore.Read<PersistedState>(this._sharedAccountBanFileName, SharedAccountBansSectionKey);
+        if (snapshot is null)
+        {
+            return;
+        }
+
+        var sharedByAccount = new Dictionary<string, List<AccountBlock>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in snapshot.Blocks)
+        {
+            if (entry.Kind != BlockKind.Account || string.IsNullOrWhiteSpace(entry.Name))
+            {
+                continue;
+            }
+
+            var upper = entry.Name.Trim().ToUpperInvariant();
+            if (!sharedByAccount.TryGetValue(upper, out var accountList))
+            {
+                accountList = [];
+                sharedByAccount[upper] = accountList;
+            }
+
+            var block = ToBlock(entry);
+            if (!accountList.Contains(block))
+            {
+                accountList.Add(block);
+            }
+        }
+
+        foreach (var existingKey in this._blocks.Keys.Where(k => k.Kind == BlockKind.Account && !sharedByAccount.ContainsKey(k.Key)).ToArray())
+        {
+            if (this._blocks.TryGetValue(existingKey, out var staleList))
+            {
+                lock (staleList)
+                {
+                    staleList.Clear();
+                }
+            }
+        }
+
+        foreach (var (accountKey, sharedList) in sharedByAccount)
+        {
+            var localList = this._blocks.GetOrAdd((BlockKind.Account, accountKey), _ => []);
+            lock (localList)
+            {
+                localList.Clear();
+                localList.AddRange(sharedList);
+            }
+        }
     }
 
     private void PersistToStore()
@@ -303,21 +803,13 @@ public sealed class AccountBlocks : IAccountBlocks
         lock (this._persistGate)
         {
             var records = new List<PersistedBlock>();
-            foreach (var ((kind, name), list) in this._blocks)
+            foreach (var ((kind, storedKey), list) in this._blocks)
             {
                 lock (list)
                 {
                     foreach (var block in list)
                     {
-                        records.Add(new PersistedBlock
-                        {
-                            Kind = kind,
-                            Name = name,
-                            Reason = block.Reason,
-                            VietnameseReason = block.VietnameseReason,
-                            Issuer = block.Issuer,
-                            EndUtc = block.End,
-                        });
+                        records.Add(ToPersisted(kind, storedKey, block));
                     }
                 }
             }
@@ -327,6 +819,41 @@ public sealed class AccountBlocks : IAccountBlocks
                 this._fileName,
                 SectionKey,
                 _ => new PersistedState { Blocks = records, DeletedNames = deleted });
+        }
+    }
+
+    private void PersistSharedAccountRecords(string accountKey)
+    {
+        if (this._sharedAccountBanStore is null || this._sharedAccountBanFileName is null)
+        {
+            return;
+        }
+
+        lock (this._persistGate)
+        {
+            var updatedForAccount = new List<PersistedBlock>();
+            if (this._blocks.TryGetValue((BlockKind.Account, accountKey), out var list))
+            {
+                lock (list)
+                {
+                    foreach (var block in list)
+                    {
+                        updatedForAccount.Add(ToPersisted(BlockKind.Account, accountKey, block));
+                    }
+                }
+            }
+
+            this._sharedAccountBanStore.Update<PersistedState>(
+                this._sharedAccountBanFileName,
+                SharedAccountBansSectionKey,
+                current =>
+                {
+                    var merged = current?.Blocks
+                        .Where(b => !(b.Kind == BlockKind.Account && string.Equals(b.Name, accountKey, StringComparison.OrdinalIgnoreCase)))
+                        .ToList() ?? [];
+                    merged.AddRange(updatedForAccount);
+                    return new PersistedState { Blocks = merged };
+                });
         }
     }
 
@@ -350,5 +877,13 @@ public sealed class AccountBlocks : IAccountBlocks
         public string Issuer { get; set; } = string.Empty;
 
         public DateTime? EndUtc { get; set; }
+
+        public DateTime IssuedAtUtc { get; set; }
+
+        public string? LiftedBy { get; set; }
+
+        public DateTime? LiftedAtUtc { get; set; }
+
+        public string? LiftReason { get; set; }
     }
 }

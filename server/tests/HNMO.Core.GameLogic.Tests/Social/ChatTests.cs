@@ -183,8 +183,9 @@ internal class ChatTests
         await this._world.AccountBlocks.AddAsync(kind == BlockKind.AccountMute ? this.Sender.Account!.LoginName : "a", block, now).ConfigureAwait(false);
         await this.WriteAsync("hi").ConfigureAwait(false);
         await this.WhisperAsync("E", "hi").ConfigureAwait(false);
-        var notice = "notice " + this._world.AccountBlocks.CreateNotice(block).Json;
-        this.AssertLogs(("A", [notice, "BlueNormal: Quiet", notice, "BlueNormal: Quiet"]));
+        var expectedNotice = this._world.AccountBlocks.CreateNotice(block);
+        var notice = "notice " + expectedNotice.Json;
+        this.AssertLogs(("A", [notice, "BlueNormal: " + expectedNotice.Text, notice, "BlueNormal: " + expectedNotice.Text]));
         await this.WriteAsync("/hello").ConfigureAwait(false);
         this.AssertLogs(("A", ["BlueNormal: /hello"]));
         this._world.Clock.Advance(5_000);
