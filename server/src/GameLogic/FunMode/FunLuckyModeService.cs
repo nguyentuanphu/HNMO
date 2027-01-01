@@ -1118,8 +1118,10 @@ public sealed class FunLuckyModeService
 
     private sealed class DailyCapPersistenceDoc
     {
+        [JsonPropertyName("GmCounts")]
         public Dictionary<string, int> GmCounts { get; set; } = new();
 
+        [JsonPropertyName("RitualCounts")]
         public Dictionary<string, int> RitualCounts { get; set; } = new();
     }
 

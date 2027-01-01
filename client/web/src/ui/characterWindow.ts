@@ -6,7 +6,6 @@
 // damage rate lines, and the close buttons.
 
 import { addWebStyle, openDocument, prepareDocument } from './rml.js';
-import { applyApprovedWindowLook } from './windowLook.js';
 import type { RmlDocument, RmlModel } from './rml.js';
 import { ItemTooltipView } from './itemTooltipView.js';
 import type { Connection } from '../net/connection.js';
@@ -31,7 +30,8 @@ const LABEL_WIDTH = 66;     // the plate of a stat's name, left of its value
 /** For the web only, the desktop reads the same rcss: a stat's name on one line in the middle of its 74 units, the level clear of the line below it. */
 const WEB_CSS = `
 .attr-label.counter-scaled { left: 15px; width: calc(68px * var(--root-scale)); margin-left: 0; white-space: nowrap; }
-.exp-text.counter-scaled { left: 42px; width: calc(128px * var(--root-scale)); }
+.exp-label.counter-scaled { left: 16px; width: calc(52px * var(--root-scale)); overflow: hidden; white-space: nowrap; }
+.exp-text.counter-scaled { left: 70px; width: calc(99px * var(--root-scale)); text-align: right; }
 .point-text.counter-scaled, .point-probability-text.counter-scaled { left: 16px; width: calc(154px * var(--root-scale)); white-space: nowrap; }
 .level-text.counter-scaled { top: 56px; }
 `;
@@ -295,7 +295,6 @@ export class CharacterWindow {
       doc.close();
       return;
     }
-    applyApprovedWindowLook(doc, 'character', currentSeason());
     this.doc = doc;
     if (!doc.seasonNine) addWebStyle(doc, WEB_CSS);
     doc.host.style.zIndex = '28';
@@ -406,9 +405,31 @@ export class CharacterWindow {
    * Every text stays inside the frame, in each language and at each size of the window: one that would run onto the
    * frame, or a stat's name onto its value, is drawn smaller. The modern theme and the Season 9 frame size their own texts.
    */
+  private fitS9ExpText(panel: HTMLElement): void {
+    const expLabel = panel.querySelector<HTMLElement>('.exp-label');
+    const expText = panel.querySelector<HTMLElement>('.exp-text');
+    if (!expLabel || !expText || expText.getClientRects().length === 0) return;
+    expText.style.removeProperty('font-size');
+    const expRect = expText.getBoundingClientRect();
+    const labRect = expLabel.getBoundingClientRect();
+    const avail = expRect.right - (labRect.right + 4);
+    const range = document.createRange();
+    range.selectNodeContents(expText);
+    const drawnW = range.getBoundingClientRect().width;
+    if (avail > 0 && drawnW > avail) {
+      const basePx = Number.parseFloat(getComputedStyle(expText).fontSize) || 12;
+      const fitted = Math.max(7, basePx * (avail / drawnW) * 0.94);
+      expText.style.setProperty('font-size', `${fitted.toFixed(2)}px`, 'important');
+    }
+  }
+
   private fitTexts(): void {
     const panel = this.panel;
-    if (!panel || this.doc?.seasonNine) return;
+    if (!panel) return;
+    if (this.doc?.seasonNine) {
+      this.fitS9ExpText(panel);
+      return;
+    }
     const frame = panel.getBoundingClientRect();
     const scale = frame.width / PANEL_WIDTH;
     if (scale <= 0) return;
@@ -437,8 +458,17 @@ export class CharacterWindow {
         }
       }
     };
-    const toRight = (margin: number) => (element: HTMLElement): number => frame.right - margin * scale - element.getBoundingClientRect().left;
-    fit('.exp-text, .point-probability-text, .point-text, .kills-text', toRight(SUMMARY_MARGIN));
+    const toRight = (margin: number) => (element: HTMLElement): number => {
+      if (element.classList.contains('exp-text')) {
+        const expLabel = panel.querySelector<HTMLElement>('.exp-label');
+        const minLeft = expLabel ? expLabel.getBoundingClientRect().right + 4 * scale : element.getBoundingClientRect().left;
+        return frame.right - margin * scale - Math.max(element.getBoundingClientRect().left, minLeft);
+      }
+      return frame.right - margin * scale - element.getBoundingClientRect().left;
+    };
+    fit('.exp-label', () => 52 * scale, 5);
+    fit('.exp-text', toRight(SUMMARY_MARGIN), 4);
+    fit('.point-probability-text, .point-text, .kills-text', toRight(SUMMARY_MARGIN));
     fit('.attr-label', () => 68 * scale);
     fit('#name', () => 128 * scale, 7.2);
     for (const row of panel.querySelectorAll<HTMLElement>('.attr-lines .attr-row')) {

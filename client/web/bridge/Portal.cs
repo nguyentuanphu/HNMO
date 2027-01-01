@@ -183,7 +183,7 @@ internal sealed class Portal(
         app.MapGet("/portal/account/live/stream", (Func<HttpContext, Task>)(context => portal.LiveStreamAsync(context))).RequireRateLimiting("per-visitor");
         app.MapGet("/portal/account/live/spectate", (Func<HttpContext, Task>)(context => portal.LiveSpectateAsync(context))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/account/live/spectate", (Func<HttpContext, Task>)(context => portal.LiveSpectateAsync(context))).RequireRateLimiting("per-visitor");
-        app.MapGet("/portal/afk-companion/status", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteGetAsync(context, "portal/afk-companion/status", requireSession: true))).RequireRateLimiting("per-visitor");
+        app.MapGet("/portal/afk-companion/status", (Func<HttpContext, Task<IResult>>)(context => portal.AfkCompanionStatusAsync(context))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/afk-companion/action", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteJsonAsync(context, HttpMethod.Post, "portal/afk-companion/action", "AFK companion"))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/gift-box/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/gift-box/state", "Gift box", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/gift-box/collect", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/gift-box/collect", "Gift box", allowSecondary: true))).RequireRateLimiting("per-visitor");
@@ -3017,6 +3017,40 @@ internal sealed class Portal(
         return string.Equals(seasonKeyPath, primaryKeyPath, StringComparison.OrdinalIgnoreCase)
             ? null
             : ReadValidKey(seasonKeyPath);
+    }
+
+    internal async Task<IResult> AfkCompanionStatusAsync(HttpContext context)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        if (!this._sessions.TryGet(context.Request.Cookies[WebsiteSessions.CookieName], out _))
+        {
+            return Results.Json(new { error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+        }
+
+        if (!this.TryResolveTargetApiBaseUrl(context, allowSecondary: true, out _, out var resolvedSeason, out var seasonError))
+        {
+            return seasonError!;
+        }
+
+        if (string.IsNullOrEmpty(this.ResolveApiKeyForSeason(resolvedSeason)))
+        {
+            return Results.Json(new { enabled = false, feature = "mobile_afk_companion" }, statusCode: StatusCodes.Status200OK);
+        }
+
+        try
+        {
+            var result = await this.ForwardWebsiteGetAsync(context, "portal/afk-companion/status", requireSession: true).ConfigureAwait(false);
+            if (result is IStatusCodeHttpResult statusResult && statusResult.StatusCode is StatusCodes.Status502BadGateway or StatusCodes.Status503ServiceUnavailable)
+            {
+                return Results.Json(new { enabled = false, feature = "mobile_afk_companion" }, statusCode: StatusCodes.Status200OK);
+            }
+
+            return result;
+        }
+        catch
+        {
+            return Results.Json(new { enabled = false, feature = "mobile_afk_companion" }, statusCode: StatusCodes.Status200OK);
+        }
     }
 
     internal async Task<IResult> ForwardWebsiteGetAsync(HttpContext context, string apiPath, bool requireSession)

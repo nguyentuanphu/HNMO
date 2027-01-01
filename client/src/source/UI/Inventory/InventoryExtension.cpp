@@ -374,6 +374,25 @@ int CInventoryExtension::FindEmptySlot(int cx, int cy, const CInventoryCtrl* exc
     return -1;
 }
 
+bool CInventoryExtension::HasStackRoomFor(ITEM* pItem) const
+{
+    if (pItem == nullptr || CharacterAttribute == nullptr)
+    {
+        return false;
+    }
+
+    for (int i = 0; i < CharacterAttribute->InventoryExtensions; ++i)
+    {
+        auto* extension = m_extensions[i];
+        if (extension != nullptr && extension->HasStackRoomFor(pItem))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 CInventoryCtrl* CInventoryExtension::GetOwnerOf(const CPickedItem* pPickedItem) const
 {
     if (!pPickedItem)

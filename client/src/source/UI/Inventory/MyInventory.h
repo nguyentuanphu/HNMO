@@ -195,6 +195,7 @@ namespace mu::ui::window
         int   FindEmptySlot(IN int cx, IN int cy) const;
         int   FindEmptySlotIncludingExtensions(IN int cx, IN int cy) const;
         int   FindEmptySlotIncludingExtensions(ITEM* pItem) const;
+        bool  CanFitItemIncludingExtensions(ITEM* pItem) const;
         bool  IsItem(short int siType, bool bcheckPick = false) const;
         int   GetNumItemByKey(DWORD dwItemKey) const;
         int   GetNumItemByType(short sItemType) const;

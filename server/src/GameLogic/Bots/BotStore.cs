@@ -47,6 +47,8 @@ internal sealed class BotStore
 
     internal const string DailyPurchaseFeatureKey = "bot_store_daily_purchases";
 
+    internal const string BotSoldItemsFeatureKey = "bot_store_sold_items";
+
     internal const int MaximumSpecialPurchasesPerDayPerAccount = 1;
 
     internal const int MaximumSpecialPurchasesPerDayPerSeason = 3;
@@ -233,7 +235,7 @@ internal sealed class BotStore
         {
             HnmoStateOwnership.EnsureFeatureWritableHere(DailyPurchaseFeatureKey);
             var backend = backendOverride ?? HnmoPlayerStateRowStoreRegistry.GetBackend(
-                System.IO.Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName));
+                HnmoStateStore.ResolveStateFilePath(HnmoStateStore.StateFileName) ?? System.IO.Path.GetFullPath(HnmoStateStore.StateFileName));
             if (backend is not IHnmoVersionedRowBackend versioned)
             {
                 return new Purchase(seller, null, [], today, maximum, false, null);
@@ -636,6 +638,226 @@ internal sealed class BotStore
 
         [JsonPropertyName("count")]
         public int Count { get; set; }
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, byte> BotSoldItemIds = new();
+    private static readonly object BotSoldLoadLock = new();
+    private static volatile bool _botSoldItemsLoaded;
+
+    private static IHnmoPlayerStateRowBackend GetRowBackend(IHnmoPlayerStateRowBackend? backendOverride = null)
+        => backendOverride ?? HnmoPlayerStateRowStoreRegistry.GetBackend(
+            HnmoStateStore.ResolveStateFilePath(HnmoStateStore.StateFileName) ?? System.IO.Path.GetFullPath(HnmoStateStore.StateFileName));
+
+    private static void EnsureBotSoldItemsLoaded(IHnmoPlayerStateRowBackend? backendOverride = null)
+    {
+        if (_botSoldItemsLoaded && backendOverride is null)
+        {
+            return;
+        }
+
+        lock (BotSoldLoadLock)
+        {
+            if (_botSoldItemsLoaded && backendOverride is null)
+            {
+                return;
+            }
+
+            try
+            {
+                var backend = GetRowBackend(backendOverride);
+                foreach (var row in backend.LoadAll(BotSoldItemsFeatureKey))
+                {
+                    if (Guid.TryParse(row.ScopeId, out var serial) && serial != Guid.Empty)
+                    {
+                        BotSoldItemIds[serial] = 0;
+                    }
+                }
+
+                if (backendOverride is null)
+                {
+                    _botSoldItemsLoaded = true;
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning($"BotStore: failed to load bot-sold items ({ex.GetType().Name}: {ex.Message}).");
+            }
+        }
+    }
+
+    /// <summary>Marks an item as sold by a bot store so it cannot be dismantled for jewels.</summary>
+    /// <param name="item">The sold item.</param>
+    /// <param name="backendOverride">Optional state backend override, for tests.</param>
+    public static void MarkBotSoldItem(Item? item, IHnmoPlayerStateRowBackend? backendOverride = null)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        var id = item.EnsureSerial();
+        if (id == Guid.Empty)
+        {
+            return;
+        }
+
+        BotSoldItemIds[id] = 0;
+        try
+        {
+            HnmoStateOwnership.EnsureFeatureWritableHere(BotSoldItemsFeatureKey);
+            GetRowBackend(backendOverride).UpsertBatch(
+                [new HnmoFeatureRow(BotSoldItemsFeatureKey, id.ToString("D"), "{}", DateTime.UtcNow)],
+                []);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning($"BotStore: failed to persist bot-sold item ({ex.GetType().Name}: {ex.Message}).");
+        }
+    }
+
+    /// <summary>Returns whether <paramref name="item"/> was bought from a bot store.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="backendOverride">Optional state backend override, for tests.</param>
+    /// <returns><see langword="true"/> if bought from a bot store.</returns>
+    public static bool IsBotSoldItem(Item? item, IHnmoPlayerStateRowBackend? backendOverride = null)
+    {
+        if (item is null)
+        {
+            return false;
+        }
+
+        var id = item.Serial ?? Guid.Empty;
+        if (id == Guid.Empty)
+        {
+            return false;
+        }
+
+        EnsureBotSoldItemsLoaded(backendOverride);
+        return BotSoldItemIds.ContainsKey(id);
+    }
+
+    /// <summary>Removes the bot-sold mark for <paramref name="item"/> once the item is gone.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="backendOverride">Optional state backend override, for tests.</param>
+    public static void ClearBotSoldItem(Item? item, IHnmoPlayerStateRowBackend? backendOverride = null)
+    {
+        if (item?.Serial is not { } id || id == Guid.Empty)
+        {
+            return;
+        }
+
+        BotSoldItemIds.TryRemove(id, out _);
+        try
+        {
+            HnmoStateOwnership.EnsureFeatureWritableHere(BotSoldItemsFeatureKey);
+            GetRowBackend(backendOverride).UpsertBatch([], [(BotSoldItemsFeatureKey, id.ToString("D"))]);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning($"BotStore: failed to clear bot-sold item ({ex.GetType().Name}: {ex.Message}).");
+        }
+    }
+
+    /// <summary>Clears the in-memory bot-sold cache (for tests simulating a restart).</summary>
+    internal static void ResetBotSoldItemsCacheForTests()
+    {
+        lock (BotSoldLoadLock)
+        {
+            BotSoldItemIds.Clear();
+            _botSoldItemsLoaded = false;
+        }
+    }
+
+    private static readonly TimeSpan StaleCleanupInterval = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan StaleMinAge = TimeSpan.FromMinutes(10);
+    private const int StaleCleanupBatchSize = 100;
+    private static long _nextStaleCleanupTicks;
+
+    /// <summary>Periodically removes a bounded batch of <c>bot_store_sold_items</c> rows whose items no longer exist.</summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns>The number of deleted rows.</returns>
+    public static async ValueTask<int> CleanupStaleBotSoldItemsIfDueAsync(IGameContext gameContext)
+    {
+        var nowTicks = DateTime.UtcNow.Ticks;
+        var nextTicks = System.Threading.Volatile.Read(ref _nextStaleCleanupTicks);
+        if (nowTicks < nextTicks
+            || System.Threading.Interlocked.CompareExchange(ref _nextStaleCleanupTicks, nowTicks + StaleCleanupInterval.Ticks, nextTicks) != nextTicks)
+        {
+            return 0;
+        }
+
+        using var context = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration);
+        return await CleanupStaleBotSoldItemsAsync(
+            (serials, ct) => context.GetExistingItemSerialsAsync(serials, ct),
+            utcNow: DateTime.UtcNow).ConfigureAwait(false);
+    }
+
+    /// <summary>Removes at most <paramref name="maxBatch"/> stale <c>bot_store_sold_items</c> rows whose items no longer exist.</summary>
+    /// <param name="getExistingSerials">Lookup returning existing item serials (or <see langword="null"/> if unsupported).</param>
+    /// <param name="backendOverride">Optional state backend override, for tests.</param>
+    /// <param name="maxBatch">Maximum rows to inspect per batch.</param>
+    /// <param name="minAge">Minimum row age before pruning.</param>
+    /// <param name="utcNow">Optional UTC timestamp.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The number of deleted rows.</returns>
+    internal static async ValueTask<int> CleanupStaleBotSoldItemsAsync(
+        Func<IReadOnlyCollection<Guid>, System.Threading.CancellationToken, ValueTask<IReadOnlySet<Guid>?>> getExistingSerials,
+        IHnmoPlayerStateRowBackend? backendOverride = null,
+        int maxBatch = StaleCleanupBatchSize,
+        TimeSpan? minAge = null,
+        DateTime? utcNow = null,
+        System.Threading.CancellationToken cancellationToken = default)
+    {
+        if (maxBatch <= 0)
+        {
+            return 0;
+        }
+
+        try
+        {
+            HnmoStateOwnership.EnsureFeatureWritableHere(BotSoldItemsFeatureKey);
+            var backend = GetRowBackend(backendOverride);
+            var cutoff = (utcNow ?? DateTime.UtcNow) - (minAge ?? StaleMinAge);
+            var candidates = backend.LoadAll(BotSoldItemsFeatureKey)
+                .Where(r => r.UpdatedAtUtc <= cutoff && Guid.TryParse(r.ScopeId, out var s) && s != Guid.Empty)
+                .OrderBy(r => r.UpdatedAtUtc)
+                .Take(maxBatch)
+                .Select(r => (Row: r, Serial: Guid.Parse(r.ScopeId)))
+                .ToList();
+
+            if (candidates.Count == 0)
+            {
+                return 0;
+            }
+
+            var existing = await getExistingSerials(candidates.Select(c => c.Serial).ToArray(), cancellationToken).ConfigureAwait(false);
+            if (existing is null)
+            {
+                return 0;
+            }
+
+            var deletes = new List<(string Feature, string ScopeId)>();
+            foreach (var (row, serial) in candidates)
+            {
+                if (!existing.Contains(serial))
+                {
+                    deletes.Add((BotSoldItemsFeatureKey, row.ScopeId));
+                    BotSoldItemIds.TryRemove(serial, out _);
+                }
+            }
+
+            if (deletes.Count > 0)
+            {
+                backend.UpsertBatch([], deletes);
+            }
+
+            return deletes.Count;
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning($"BotStore: failed to clean up stale bot-sold items ({ex.GetType().Name}: {ex.Message}).");
+            return 0;
+        }
     }
 
     private static BotConfiguration? GetConfiguration(Player player)

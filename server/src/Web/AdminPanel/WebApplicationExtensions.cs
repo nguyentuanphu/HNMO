@@ -290,6 +290,7 @@ public static class WebApplicationExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.TryAddSingleton<HNMO.GameLogic.IHubFeatureGate>(_ => HNMO.GameLogic.HubFeatureGate.Default);
+        services.TryAddSingleton(_ => HNMO.GameLogic.CustomModules.CustomModulesPackStore.SharedDefault);
         services.TryAddSingleton(_ => HNMO.GameLogic.FunMode.FunLuckyModeService.Default);
         services.TryAddSingleton<HNMO.GameLogic.FunMode.FunClonePurgeService>();
         services.TryAddSingleton(sp =>

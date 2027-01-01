@@ -39,11 +39,20 @@ public class CloseNpcDialogAction
             {
                 // Not only for an NPC which has craftings now: the host may have removed them while the dialog was open.
                 await TemporaryStorageReturner.EndDialogAsync(player).ConfigureAwait(false);
+                while (player.PendingLuckyMixBonusItems.TryDequeue(out var pendingBonusItem))
+                {
+                    await FunMode.FunLuckyModeService.TryAddFunCloneToInventoryAndSaveAsync(player, pendingBonusItem).ConfigureAwait(false);
+                }
             }
             else if (npc.Definition.ItemCraftings.Any() && player.TradingPartner is null)
             {
                 // The backup only guards a disconnect while the dialog is open; a death clears it now and returns items on respawn.
                 player.BackupInventory = null;
+                player.ClearPendingLuckyMixBonusItems();
+            }
+            else
+            {
+                player.ClearPendingLuckyMixBonusItems();
             }
 
             await player.InvokeViewPlugInAsync<INpcDialogClosedPlugIn>(p => p.DialogClosedAsync(npc.Definition)).ConfigureAwait(false);

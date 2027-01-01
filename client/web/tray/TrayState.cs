@@ -672,10 +672,12 @@ public static class TrayState
     /// <param name="reason">The reason of <see cref="ReadStartError"/>.</param>
     /// <param name="culture">The language (the current one by default).</param>
     /// <returns>The text.</returns>
-    public static string StoppedWithoutLogMessage(int exitCode, string? reason, CultureInfo? culture = null) => reason ?? L(
+    public static string StoppedWithoutLogMessage(int exitCode, string? reason, CultureInfo? culture = null) => reason ?? (exitCode == SettingsUnreadableExitCode
+        ? L("HNMO can't read its settings file hnmo-settings.json in the save folder, so it doesn't start. The file was not changed.", "HNMO không đọc được tệp cài đặt hnmo-settings.json trong thư mục save nên không khởi động. Tệp không bị thay đổi.", culture)
+        : L(
         $"HNMO stopped by itself (code {exitCode}) before it could write a log. Another program may have ended it, for example an antivirus or Task Manager. Start HNMO again; if it stops again, allow the HNMO folder in your antivirus.",
         $"HNMO tự dừng (mã {exitCode}) trước khi kịp ghi nhật ký. Có thể một chương trình khác đã tắt nó, ví dụ phần mềm diệt virus hoặc Task Manager. Hãy mở lại HNMO; nếu vẫn bị dừng, hãy cho phép thư mục HNMO trong phần mềm diệt virus.",
-        culture);
+        culture));
 
     public static string SingleInstanceKey(string rootDir)
     {

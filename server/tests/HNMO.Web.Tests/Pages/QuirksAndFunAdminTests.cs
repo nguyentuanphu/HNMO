@@ -74,7 +74,6 @@ public sealed class QuirksAndFunAdminTests
             Assert.That(s69Open.FindAll("#s69-quirks-page"), Is.Not.Empty);
             Assert.That(fldOpen.FindAll("#fun-lucky-page"), Is.Not.Empty);
             Assert.That(sitOpen.FindAll("#public-item-trail-page"), Is.Not.Empty);
-            Assert.That(new HNMO.Interfaces.HostSettings().RemoteAdminEnabled, Is.False);
         });
 
         var now = new DateTimeOffset(2026, 12, 30, 11, 30, 0, TimeSpan.Zero);

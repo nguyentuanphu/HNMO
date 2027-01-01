@@ -4,8 +4,6 @@
 // everyone) or the hero (on itself) leaves or removes. Without a party, how to make one.
 
 import { addWebStyle, isTouchViewport, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
-import { currentSeason } from '../dataRoot.js';
-import { applyApprovedWindowLook } from './windowLook.js';
 import type { Party } from '../game/party.js';
 import type { Connection } from '../net/connection.js';
 import { panelTextPx, dockedRowScale, fittedDockTop } from './nativeText.js';
@@ -106,7 +104,6 @@ export class PartyWindow {
     this.refresh();
     const doc = await openDocument('party_info', this.model, { parent: this.options.parent ?? document.body, scale: dockedRowScale(PANEL_WIDTH, 429) });
     if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
-    applyApprovedWindowLook(doc, 'party', currentSeason());
     this.doc = doc;
     doc.host.style.zIndex = '28';
     addWebStyle(doc, WEB_CSS);

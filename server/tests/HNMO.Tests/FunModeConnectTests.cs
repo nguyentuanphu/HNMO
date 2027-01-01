@@ -9,14 +9,21 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.FunMode;
+using HNMO.GameLogic.NPC;
 using HNMO.Integrity;
 using HNMO.Interfaces;
+using HNMO.Pathfinding;
 using HNMO.Persistence;
+using HNMO.Persistence.InMemory;
+using HNMO.PlugIns;
 using HNMO.Security.Core;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using NUnit.Framework;
 using BasicModel = HNMO.Persistence.BasicModel;
@@ -314,6 +321,170 @@ public sealed class FunModeConnectTests
             Assert.That(player.SavesDisabled, Is.True);
             Assert.That(player.DisconnectWithoutSaveTask, Is.Not.Null);
         });
+    }
+
+    /// <summary>
+    /// Verifies that a real Chaos Mix success queues the <c>[Fun/Clone]</c> bonus while the crafting result is in
+    /// <see cref="Player.TemporaryStorage"/>, delivers it when the Chaos Machine closes, and never delivers a second copy after disconnect.
+    /// </summary>
+    [Test]
+    public async ValueTask RealChaosMixSuccess_DeliversBonusOnClose_AndClearsOnDisconnectAsync()
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        using var setupCtx = persistence.CreateNewContext();
+        var gameConfig = setupCtx.CreateNew<BasicModel.GameConfiguration>();
+        gameConfig.MaximumLevel = 400;
+
+        var mapDef = setupCtx.CreateNew<BasicModel.GameMapDefinition>();
+        mapDef.Number = 0;
+        mapDef.Name = "Lorencia";
+        mapDef.IsActive = true;
+        mapDef.TerrainData = new byte[3 + (256 * 256)];
+        gameConfig.Maps.Add(mapDef);
+
+        var inputDef = setupCtx.CreateNew<BasicModel.ItemDefinition>();
+        inputDef.Group = 14;
+        inputDef.Number = 13;
+        inputDef.Name = "Jewel of Bless";
+        inputDef.Width = 1;
+        inputDef.Height = 1;
+        inputDef.Durability = 1;
+        gameConfig.Items.Add(inputDef);
+
+        var resultDef = setupCtx.CreateNew<BasicModel.ItemDefinition>();
+        resultDef.Group = 12;
+        resultDef.Number = 15;
+        resultDef.Name = "Jewel of Chaos";
+        resultDef.Width = 1;
+        resultDef.Height = 1;
+        resultDef.Durability = 1;
+        resultDef.IsTradable = true;
+        resultDef.IsStorable = true;
+        resultDef.IsPersonalStoreSellable = true;
+        gameConfig.Items.Add(resultDef);
+
+        var chaosGoblin = setupCtx.CreateNew<BasicModel.MonsterDefinition>();
+        chaosGoblin.Number = 238;
+        chaosGoblin.Designation = "Chaos Goblin";
+        chaosGoblin.NpcWindow = NpcWindow.ChaosMachine;
+        gameConfig.Monsters.Add(chaosGoblin);
+
+        var charClass = setupCtx.CreateNew<BasicModel.CharacterClass>();
+        charClass.Number = 1;
+        charClass.Name = "Dark Knight";
+        charClass.HomeMap = mapDef;
+        gameConfig.CharacterClasses.Add(charClass);
+        await setupCtx.SaveChangesAsync().ConfigureAwait(false);
+
+        var mapInitializer = new MapInitializer(gameConfig, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
+        var gameContext = new GameContext(gameConfig, persistence, mapInitializer, new NullLoggerFactory(), new PlugInManager(null, new NullLoggerFactory(), null, null), NullDropGenerator.Instance, new ConfigurationChangeMediator());
+        mapInitializer.PlugInManager = gameContext.PlugInManager;
+        mapInitializer.PathFinderPool = gameContext.PathFinderPool;
+        await using var _ = gameContext;
+
+        var settings = new BasicModel.SimpleCraftingSettings
+        {
+            Money = 0,
+            NpcPriceDivisor = 1,
+        };
+        var req = new BasicModel.ItemCraftingRequiredItem
+        {
+            MinimumAmount = 1,
+            MaximumAmount = 1,
+            MinimumItemLevel = 0,
+            MaximumItemLevel = 15,
+            SuccessResult = MixResult.Disappear,
+        };
+        req.PossibleItems.Add(inputDef);
+        settings.RequiredItems.Add(req);
+        var resItem = new BasicModel.ItemCraftingResultItem
+        {
+            ItemDefinition = resultDef,
+        };
+        settings.ResultItems.Add(resItem);
+
+        var now = new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero);
+        var svc = new FunLuckyModeService(dailyCapFilePath: this._dailyCapPath, utcNow: () => now);
+        var policy = new EffectiveFeaturePolicyState(
+            FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            EnforceFeatureGates: false,
+            GlobalDisable: [],
+            EnabledFeatures: [FunLuckyModeService.HubSwitchKey],
+            DisabledFeatures: [],
+            Revision: 1,
+            IssuedAt: now.AddMinutes(-5),
+            ExpiresAt: now.AddDays(1),
+            Message: "ok");
+        var cfg = new FunLuckyModeConfig
+        {
+            Enabled = true,
+            LuckyDoubleChancePercent = 25,
+            BindFunClonesToAccount = true,
+        };
+
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var spawnArea = new BasicModel.MonsterSpawnArea();
+        player.OpenedNpc = new NonPlayerCharacter(spawnArea, chaosGoblin, (await gameContext.GetMapAsync(0).ConfigureAwait(false))!);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.NpcDialogOpened).ConfigureAwait(false);
+
+        var inputItem = player.PersistenceContext.CreateNew<Item>();
+        inputItem.Definition = inputDef;
+        inputItem.Durability = 1;
+        await player.TemporaryStorage!.AddItemAsync(inputItem).ConfigureAwait(false);
+
+        var handler = new HNMO.GameLogic.PlayerActions.Items.SimpleItemCraftingHandler(settings);
+        HNMO.GameLogic.PlayerActions.Items.BaseItemCraftingHandler.LuckyMixContextOverride.Value = () => ("s6", policy, cfg, svc, 0);
+        try
+        {
+            var (craftResult, craftedItem) = await handler.DoMixAsync(player, 0).ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(craftResult, Is.EqualTo(HNMO.GameLogic.Views.NPC.CraftingResult.Success));
+                Assert.That(craftedItem, Is.Not.Null);
+                Assert.That(player.TemporaryStorage.Items.Count(), Is.EqualTo(1));
+                Assert.That(player.PendingLuckyMixBonusItems.Count, Is.EqualTo(1));
+                Assert.That(player.Inventory!.Items.Count(), Is.EqualTo(0));
+            });
+
+            var closeAction = new HNMO.GameLogic.PlayerActions.CloseNpcDialogAction();
+            await closeAction.CloseNpcDialogAsync(player).ConfigureAwait(false);
+
+            var invItems = player.Inventory!.Items.ToList();
+            Assert.Multiple(() =>
+            {
+                Assert.That(invItems.Count, Is.EqualTo(2), "Inventory must contain the crafted item plus the [Fun/Clone] bonus after closing Chaos Machine.");
+                Assert.That(invItems.Count(FunCloneTag.IsFunClone), Is.EqualTo(1));
+                Assert.That(player.PendingLuckyMixBonusItems.IsEmpty, Is.True);
+            });
+
+            // Re-closing or disconnecting must never deliver a second copy.
+            await closeAction.CloseNpcDialogAsync(player).ConfigureAwait(false);
+            Assert.That(player.Inventory.Items.Count(), Is.EqualTo(2));
+
+            // Disconnect before close clears any pending bonus item without delivering it.
+            player.OpenedNpc = new NonPlayerCharacter(spawnArea, chaosGoblin, (await gameContext.GetMapAsync(0).ConfigureAwait(false))!);
+            await player.PlayerState.TryAdvanceToAsync(PlayerState.NpcDialogOpened).ConfigureAwait(false);
+            var inputItem2 = player.PersistenceContext.CreateNew<Item>();
+            inputItem2.Definition = inputDef;
+            inputItem2.Durability = 1;
+            await player.TemporaryStorage.AddItemAsync(inputItem2).ConfigureAwait(false);
+
+            var (craftResult2, _) = await handler.DoMixAsync(player, 0).ConfigureAwait(false);
+            Assert.That(craftResult2, Is.EqualTo(HNMO.GameLogic.Views.NPC.CraftingResult.Success));
+            Assert.That(player.PendingLuckyMixBonusItems.Count, Is.EqualTo(1));
+
+            await player.DisconnectAsync().ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(player.PendingLuckyMixBonusItems.IsEmpty, Is.True);
+                Assert.That(player.Inventory.Items.Count(FunCloneTag.IsFunClone), Is.EqualTo(1));
+            });
+        }
+        finally
+        {
+            HNMO.GameLogic.PlayerActions.Items.BaseItemCraftingHandler.LuckyMixContextOverride.Value = null;
+        }
     }
 
     /// <summary>SellItemToNpcAction refuses [Fun/Clone] items across all 4 realms (no real Zen gained).</summary>

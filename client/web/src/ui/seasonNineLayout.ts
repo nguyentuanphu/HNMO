@@ -3,7 +3,7 @@
 // bitmaps go behind the document's own elements, and each anchored element gets the frame's place, size and text style.
 
 import { anchorPath, type FrameArt, type FrameRect, type FrameText, type SeasonNineFrame } from './seasonNineFrame.js';
-import { fittedPanelScale, framedTop } from './nativeText.js';
+import { dockedRowScale, framedTop } from './nativeText.js';
 import { seasonNineFrame, seasonNinePart, seasonNinePicture } from './seasonNinePictures.js';
 
 /** The windows the web draws from their frames so far; any other keeps the look it has. */
@@ -48,7 +48,7 @@ export function placeSeasonNineDocked(
   const scroll = scrollOnShortLandscape && isShortLandscape();
   const maxRow = Math.max(rightPx + width, fitWidthPx);
   const scrollScale = seasonNineScrollScale(frame, maxRow);
-  const scale = scroll ? scrollScale : fittedPanelScale(maxRow, height);
+  const scale = scroll ? scrollScale : dockedRowScale(maxRow, height);
   const effective = scale * unit;
   doc.setScale(effective);
   Object.assign(panel.style, {

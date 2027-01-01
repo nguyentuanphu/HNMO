@@ -37,11 +37,13 @@ import { activeFullscreenElement, addFullscreenChangeListener, isFullscreenSuppo
 const STORAGE_KEY = 'hnmo.settings';
 export const TEXT_SCALES = [0.85, 1, 1.2];
 const TEXT_SIZE_LABELS = ['Small', 'Normal', 'Large'];
+const TEXT_SIZE_LABELS_VI = ['Nhỏ', 'Vừa', 'Lớn'];
 /** UIScalePercentChoices, and 175 / 200 % for large screens (an HNMO extra). */
 export const UI_SIZES = [75, 80, 90, 100, 125, 150, 175, 200];
 /** The HNMO text size dropdown's id among the window's dropdowns. */
 const TEXT_SIZE_DROPDOWN = 101;
 const VIEW_DISTANCE_LABELS = ['Near', 'Medium', 'Far'];
+const VIEW_DISTANCE_LABELS_VI = ['Gần', 'Vừa', 'Xa'];
 /** The HNMO view distance dropdown's id among the window's dropdowns (the desktop's go up to 8). */
 const VIEW_DISTANCE_DROPDOWN = 100;
 const TEXTURE_QUALITY_DROPDOWN = 102;
@@ -51,6 +53,7 @@ const HUD_MODE_LABELS_VI = ['Tự động', 'Cảm ứng', 'Chuột & bàn phím
 export type TextureQuality = 'compressed' | 'original';
 const TEXTURE_QUALITY_VALUES: readonly TextureQuality[] = ['compressed', 'original'];
 const TEXTURE_QUALITY_LABELS = ['Compressed (faster)', 'Original'];
+const TEXTURE_QUALITY_LABELS_VI = ['Nén (nhanh hơn)', 'Gốc'];
 const TEST_SPEED_DROPDOWN = 104;
 const TEST_SPEED_VALUES = [1, 2, 5, 10, 25, 50, 100] as const;
 const TEST_SPEED_LABELS_EN = ['Off (1x)', 'x2', 'x5', 'x10', 'x25', 'x50', 'x100'];
@@ -450,6 +453,24 @@ export class SettingsWindow {
     const q = this.settings.quality;
     const audio = audioSystem().getSettings();
     const m = this.model;
+    const vi = currentLanguage() === 'vi';
+    m.tab_display_label = vi ? 'Hiển thị' : 'Display';
+    m.tab_graphics_label = vi ? 'Đồ họa' : 'Graphics';
+    m.tab_audio_label = vi ? 'Âm thanh' : 'Audio';
+    m.tab_gameplay_label = vi ? 'Lối chơi' : 'Gameplay';
+    m.tab_interface_label = vi ? 'Giao diện' : 'Interface';
+    m.resolution_row_label = vi ? 'Tỉ lệ vẽ' : 'Render scale';
+    m.windowed_mode_label = vi ? 'Chế độ cửa sổ' : 'Windowed mode';
+    m.fps_cap_row_label = vi ? 'Giới hạn FPS' : 'FPS limit';
+    m.ui_scale_row_label = vi ? 'Cỡ giao diện' : 'UI size';
+    m.section_quality_label = vi ? 'Chất lượng' : 'Quality';
+    m.section_effects_label = vi ? 'Hiệu ứng' : 'Effects';
+    m.section_shadows_label = vi ? 'Bóng' : 'Shadows';
+    m.disable_effects_label = vi ? 'Tắt hiệu ứng kỹ năng' : 'Disable skill effects';
+    m.sound_volume_label = vi ? 'Âm lượng hiệu ứng' : 'Sound volume';
+    m.music_volume_label = vi ? 'Âm lượng nhạc nền' : 'Music volume';
+    m.show_fps_counter_label = vi ? 'Hiện bộ đếm FPS' : 'Show FPS counter';
+    m.show_ping_label = vi ? 'Hiện ping' : 'Show ping';
     m.resolution_index = RENDER_SCALES.indexOf(q.renderScale);
     m.resolution_value_label = (m.resolution_labels as string[])[RENDER_SCALES.indexOf(q.renderScale)];
     m.windowed_mode = !activeFullscreenElement();
@@ -611,37 +632,39 @@ export class SettingsWindow {
     const panels = [...doc.root.querySelectorAll<HTMLElement>('.option-tab-panel')];
     const graphics = panels[1], audio = panels[2];
     if (graphics) {
-      const lowSpec = checkboxRow('Low-spec mode', () => {
+      const viGfx = currentLanguage() === 'vi';
+      const lowSpec = checkboxRow(viGfx ? 'Chế độ cấu hình yếu' : 'Low-spec mode', () => {
         this.setQuality(isLowSpec(this.settings.quality) ? { ...DEFAULT_QUALITY } : { ...LOW_SPEC });
         this.update();
       });
       lowSpec.row.id = 'hnmo_low_spec';
-      const batterySaver = checkboxRow('Battery saver (30 FPS)', () => {
+      const batterySaver = checkboxRow(viGfx ? 'Tiết kiệm pin (30 FPS)' : 'Battery saver (30 FPS)', () => {
         this.setBatterySaver(!isBatterySaver(this.settings.quality));
       });
       batterySaver.row.id = 'hnmo_battery_saver';
-      const perfMode = checkboxRow('Performance mode (Alt+P)', () => {
+      const perfMode = checkboxRow(viGfx ? 'Chế độ mượt (Alt+P)' : 'Performance mode (Alt+P)', () => {
         this.setQuality(isPerformanceMode(this.settings.quality) ? { hideOtherPlayers: false, hideWingsPets: false, reducedEffects: false, viewDistance: 1 } : { ...PERFORMANCE_MODE });
         this.update();
       });
       perfMode.row.id = 'hnmo_perf_mode';
-      perfMode.row.title = 'Hides other players, wings, pets, and heavy effects for crowded events (Alt+P)';
-      const hidePlayers = checkboxRow('Hide other players (Alt+O)', () => {
+      perfMode.row.title = viGfx
+        ? 'Ẩn người chơi khác, cánh, thú cưng và hiệu ứng nặng khi đông người (Alt+P)'
+        : 'Hides other players, wings, pets, and heavy effects for crowded events (Alt+P)';
+      const hidePlayers = checkboxRow(viGfx ? 'Ẩn người chơi khác (Alt+O)' : 'Hide other players (Alt+O)', () => {
         this.setQuality({ hideOtherPlayers: !this.settings.quality.hideOtherPlayers });
         this.update();
       });
       hidePlayers.row.id = 'hnmo_hide_players';
-      const hideWingsPets = checkboxRow('Hide wings and pets (Alt+W)', () => {
+      const hideWingsPets = checkboxRow(viGfx ? 'Ẩn cánh và thú cưng (Alt+W)' : 'Hide wings and pets (Alt+W)', () => {
         this.setQuality({ hideWingsPets: !this.settings.quality.hideWingsPets });
         this.update();
       });
       hideWingsPets.row.id = 'hnmo_hide_wings_pets';
-      const reducedEffects = checkboxRow('Fewer skill and item effects (Alt+R)', () => {
+      const reducedEffects = checkboxRow(viGfx ? 'Giảm hiệu ứng kỹ năng & vật phẩm (Alt+R)' : 'Fewer skill and item effects (Alt+R)', () => {
         this.setQuality({ reducedEffects: !this.settings.quality.reducedEffects });
         this.update();
       });
       reducedEffects.row.id = 'hnmo_reduced_effects';
-      const viGfx = currentLanguage() === 'vi';
       const mapWeather = checkboxRow(viGfx ? 'Thời tiết & ánh sáng theo bản đồ' : 'Map weather & lighting', () => {
         this.settings.mapWeather = !this.settings.mapWeather;
         saveSettings(this.settings);
@@ -663,19 +686,21 @@ export class SettingsWindow {
         ? 'Làm mờ trong suốt trang bị +15 trên Classic 0.97d (không đổi chỉ số, giữ nguyên bóng và tên).'
         : 'Renders +15 armor and weapons semi-transparent on Classic 0.97d (zero stat change, keeps shadow and nameplate).';
       classicPlus15.row.hidden = !(realmFeatures().isClassic || currentSeason() === 'classic');
-      const groundNames = checkboxRow('Show item and zen names on the ground (Alt)', () => {
+      const groundNames = checkboxRow(viGfx ? 'Hiện tên vật phẩm và zen trên đất (Alt)' : 'Show item and zen names on the ground (Alt)', () => {
         this.setGroundNames(!(this.actions.groundNamesState?.() ?? this.settings.groundNames));
         this.update();
       });
       groundNames.row.id = 'hnmo_ground_names';
-      groundNames.row.title = 'Shows the names of the items and the zen on the ground. The Alt key does the same: hold it, or press it once to keep them on.';
+      groundNames.row.title = viGfx
+        ? 'Hiện tên vật phẩm và zen rơi trên đất. Phím Alt cũng làm tương tự: giữ hoặc nhấn một lần để bật cố định.'
+        : 'Shows the names of the items and the zen on the ground. The Alt key does the same: hold it, or press it once to keep them on.';
       // View distance: a dropdown like the window's own.
       const row = document.createElement('div');
       row.className = 'option-row option-select-row hnmo-extra';
       row.id = 'hnmo_view_distance';
       const label = document.createElement('span');
       label.className = 'option-row-label';
-      label.textContent = 'View distance';
+      label.textContent = viGfx ? 'Tầm nhìn' : 'View distance';
       const dropdown = document.createElement('div');
       dropdown.className = 'option-dropdown';
       const value = document.createElement('div');
@@ -683,7 +708,7 @@ export class SettingsWindow {
       value.addEventListener('click', () => { this.model.open_dropdown = this.model.open_dropdown === VIEW_DISTANCE_DROPDOWN ? -1 : VIEW_DISTANCE_DROPDOWN; this.update(); });
       const list = document.createElement('div');
       list.className = 'option-dropdown-list';
-      const options = VIEW_DISTANCE_LABELS.map((text, index) => {
+      const options = (viGfx ? VIEW_DISTANCE_LABELS_VI : VIEW_DISTANCE_LABELS).map((text, index) => {
         const option = document.createElement('div');
         option.className = 'option-dropdown-option';
         option.textContent = text;
@@ -696,7 +721,7 @@ export class SettingsWindow {
       const first = graphics.querySelector(':scope > .option-section');
       if (first) first.after(lowSpec.row, batterySaver.row, perfMode.row, hidePlayers.row, hideWingsPets.row, reducedEffects.row, mapWeather.row, classicPlus15.row, groundNames.row, row);
       else graphics.prepend(lowSpec.row, batterySaver.row, perfMode.row, hidePlayers.row, hideWingsPets.row, reducedEffects.row, mapWeather.row, classicPlus15.row, groundNames.row, row);
-      const tex = this.dropdownRow('Texture quality', TEXTURE_QUALITY_DROPDOWN, TEXTURE_QUALITY_LABELS);
+      const tex = this.dropdownRow(viGfx ? 'Chất lượng kết cấu' : 'Texture quality', TEXTURE_QUALITY_DROPDOWN, viGfx ? TEXTURE_QUALITY_LABELS_VI : TEXTURE_QUALITY_LABELS);
       tex.row.id = 'hnmo_texture_quality';
       row.after(tex.row);
       // The performance report (Ctrl+Shift+P too): records 15 seconds and shows what the frames cost.
@@ -706,10 +731,10 @@ export class SettingsWindow {
         report.id = 'hnmo_perf_report';
         const reportLabel = document.createElement('span');
         reportLabel.className = 'option-row-label';
-        reportLabel.textContent = 'Performance report';
+        reportLabel.textContent = viGfx ? 'Báo cáo hiệu năng' : 'Performance report';
         const button = document.createElement('div');
         button.className = 'hnmo-perf-button';
-        button.textContent = 'Record';
+        button.textContent = viGfx ? 'Ghi' : 'Record';
         button.title = 'Ctrl+Shift+P';
         button.addEventListener('click', () => this.actions.performanceReport?.());
         report.append(reportLabel, button);
@@ -726,10 +751,10 @@ export class SettingsWindow {
     const display = panels[0];
     const uiRow = doc.root.querySelector('[data-event-click="option_toggle_dropdown(5)"]')?.closest('.option-row');
     if (display && uiRow) {
-      const { row, value, list, options } = this.dropdownRow('Text size', TEXT_SIZE_DROPDOWN, TEXT_SIZE_LABELS);
+      const vi = currentLanguage() === 'vi';
+      const { row, value, list, options } = this.dropdownRow(vi ? 'Cỡ chữ' : 'Text size', TEXT_SIZE_DROPDOWN, vi ? TEXT_SIZE_LABELS_VI : TEXT_SIZE_LABELS);
       row.id = 'hnmo_text_size';
       uiRow.after(row);
-      const vi = currentLanguage() === 'vi';
       const hud = this.dropdownRow(
         vi ? 'Điều khiển' : 'Controls',
         HUD_MODE_DROPDOWN,
@@ -737,7 +762,7 @@ export class SettingsWindow {
       );
       hud.row.id = 'hnmo_hud_mode';
       row.after(hud.row);
-      const wake = checkboxRow('Keep screen awake', () => {
+      const wake = checkboxRow(vi ? 'Giữ sáng màn hình' : 'Keep screen awake', () => {
         this.setWakeLock(!this.settings.wakeLock);
       });
       wake.row.id = 'hnmo_wake_lock';
@@ -757,7 +782,7 @@ export class SettingsWindow {
     const interfaceTab = panels[4];
     if (interfaceTab) {
       const vi = currentLanguage() === 'vi';
-      const filter = checkboxRow('Hide rude words in the chat', () => { setWordFilter(!wordFilterOn()); this.update(); });
+      const filter = checkboxRow(vi ? 'Ẩn từ ngữ thô tục trong chat' : 'Hide rude words in the chat', () => { setWordFilter(!wordFilterOn()); this.update(); });
       filter.row.id = 'hnmo_word_filter';
       interfaceTab.append(filter.row);
       this.extras.wordFilter = filter.box;
@@ -868,7 +893,8 @@ export class SettingsWindow {
       interfaceTab.append(linksRow);
     }
     if (audio) {
-      const mute = checkboxRow('Mute all sound', () => { this.setMuted(!audioSystem().getSettings().muted); this.update(); });
+      const viAudio = currentLanguage() === 'vi';
+      const mute = checkboxRow(viAudio ? 'Tắt toàn bộ âm thanh' : 'Mute all sound', () => { this.setMuted(!audioSystem().getSettings().muted); this.update(); });
       mute.row.id = 'hnmo_mute';
       audio.append(mute.row);
       this.extras.mute = mute.box;
@@ -952,11 +978,12 @@ export class SettingsWindow {
         btn.textContent = canPromptInstall() ? (vi ? 'Cài' : 'Install') : (vi ? 'Hướng dẫn' : 'How to');
       }
     }
-    if (textValue) textValue.textContent = TEXT_SIZE_LABELS[this.settings.textSize] ?? '';
+    const vi = currentLanguage() === 'vi';
+    if (textValue) textValue.textContent = (vi ? TEXT_SIZE_LABELS_VI : TEXT_SIZE_LABELS)[this.settings.textSize] ?? '';
     textList?.classList.toggle('hidden', this.model.open_dropdown !== TEXT_SIZE_DROPDOWN);
     textOptions.forEach((option, i) => option.classList.toggle('selected', i === this.settings.textSize));
     const hudIndex = HUD_MODES.indexOf(this.settings.hudMode);
-    if (hudValue) hudValue.textContent = HUD_MODE_LABELS[hudIndex] ?? '';
+    if (hudValue) hudValue.textContent = (vi ? HUD_MODE_LABELS_VI : HUD_MODE_LABELS)[hudIndex] ?? '';
     hudList?.classList.toggle('hidden', this.model.open_dropdown !== HUD_MODE_DROPDOWN);
     hudOptions.forEach((option, i) => option.classList.toggle('selected', i === hudIndex));
     wakeLock?.classList.toggle('checked', this.settings.wakeLock);
@@ -975,11 +1002,11 @@ export class SettingsWindow {
     this.extras.cameraLock?.classList.toggle('checked', this.settings.cameraLocked);
     mute?.classList.toggle('checked', audioSystem().getSettings().muted);
     const index = VIEW_DISTANCES.indexOf(q.viewDistance);
-    if (viewValue) viewValue.textContent = VIEW_DISTANCE_LABELS[index] ?? '';
+    if (viewValue) viewValue.textContent = (vi ? VIEW_DISTANCE_LABELS_VI : VIEW_DISTANCE_LABELS)[index] ?? '';
     viewList?.classList.toggle('hidden', this.model.open_dropdown !== VIEW_DISTANCE_DROPDOWN);
     viewOptions.forEach((option, i) => option.classList.toggle('selected', i === index));
     const texIndex = TEXTURE_QUALITY_VALUES.indexOf(this.settings.textureQuality);
-    if (texValue) texValue.textContent = TEXTURE_QUALITY_LABELS[texIndex] ?? '';
+    if (texValue) texValue.textContent = (vi ? TEXTURE_QUALITY_LABELS_VI : TEXTURE_QUALITY_LABELS)[texIndex] ?? '';
     texList?.classList.toggle('hidden', this.model.open_dropdown !== TEXTURE_QUALITY_DROPDOWN);
     texOptions.forEach((option, i) => option.classList.toggle('selected', i === texIndex));
   }

@@ -188,6 +188,9 @@ public static class LauncherLocalization
         ["JoinUntrustedHostWarning"] = ("Untrusted join link blocked or cancelled. Your saved servers were not changed.", "Liên kết vào game chưa tin cậy đã bị chặn hoặc hủy. Danh sách server đã lưu vẫn được giữ nguyên."),
         ["JoinUnsafeUrlBlocked"] = ("This server link uses an unsafe or unsupported address and was blocked for your protection.", "Liên kết server này dùng địa chỉ không an toàn hoặc không được hỗ trợ và đã bị chặn để bảo vệ bạn."),
         ["TakeoverProtectionHint"] = ("Your saved servers and login credentials stay protected against unexpected host changes.", "Danh sách server đã lưu và thông tin đăng nhập của bạn được bảo vệ trước các thay đổi server ngoài ý muốn."),
+        ["PutShortcutOnDesktop"] = ("Put a shortcut on the desktop", "Tạo lối tắt trên màn hình nền"),
+        ["ShortcutCreatedStatus"] = ("Desktop shortcut created for {0}.", "Đã tạo lối tắt trên màn hình nền cho {0}."),
+        ["ShortcutFailedStatus"] = ("Could not create desktop shortcut for {0}.", "Không thể tạo lối tắt trên màn hình nền cho {0}."),
     };
 
     /// <summary>Gets a localized string for <paramref name="key"/> in <paramref name="language"/> (<c>en</c> or <c>vi</c>).</summary>

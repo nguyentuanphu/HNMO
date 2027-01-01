@@ -566,8 +566,9 @@ public sealed class FunLuckyModeTests
     [Test]
     public async Task TalkNpcAction_Ritual_MidnightRollover_ResetsCapAndRefundsReservedDayAsync()
     {
-        // 23:55 in host's TimeZoneInfo.Local (works in both UTC CI and local timezones).
-        var localOffset = TimeZoneInfo.Local.GetUtcOffset(new DateTime(2026, 12, 31, 23, 55, 0));
+        // 23:55 in the server's time zone, whatever the computer's own zone is.
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var localOffset = gameContext.ServerTimeZone.GetUtcOffset(new DateTime(2026, 12, 31, 23, 55, 0));
         var now = new DateTimeOffset(2026, 12, 31, 23, 55, 0, localOffset);
         var svc = new FunLuckyModeService(() => now, System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hnmo-ritual-mid-" + Guid.NewGuid().ToString("N")));
         var policy = MakePolicy([FunLuckyModeService.HubSwitchKey]);
@@ -579,7 +580,6 @@ public sealed class FunLuckyModeTests
             BindFunClonesToAccount = true,
         };
 
-        var gameContext = GameContextTestHelper.CreateGameContext();
         var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
         var playerKey = FunLuckyModeService.ResolveAccountCapKey(player);
         var sword = new Item

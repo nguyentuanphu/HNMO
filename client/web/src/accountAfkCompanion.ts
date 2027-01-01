@@ -96,6 +96,7 @@ const TEXTS = {
     actionFailed: 'Action failed.',
     stoppedOk: 'Stopped.',
     safeTownOk: 'Returned to safe town.',
+    unreachable: "Can't reach the server. Retrying…",
   },
   vi: {
     character: 'Nhân vật',
@@ -128,6 +129,7 @@ const TEXTS = {
     actionFailed: 'Thao tác không thành công.',
     stoppedOk: 'Đã dừng.',
     safeTownOk: 'Đã đưa về thành an toàn.',
+    unreachable: 'Không kết nối được server. Đang thử lại…',
   },
 } as const;
 
@@ -342,6 +344,11 @@ export function mountAfkCompanion(host: HTMLElement, options: AccountAfkCompanio
         return false;
       }
       if (parsed && parsed.enabled === false) {
+        if (!silentProbe && lastStatus) {
+          setStatusMessage('unreachable', 'error');
+          startPolling(30_000);
+          return true;
+        }
         setAvailable(false);
         stopPolling();
         lastStatus = null;
@@ -355,6 +362,18 @@ export function mountAfkCompanion(host: HTMLElement, options: AccountAfkCompanio
         lastStatus = null;
         renderStatus(null);
         setStatusMessage('disabled', 'error');
+        return false;
+      }
+      if (response.status === 503 || response.status === 502 || (silentProbe && response.status === 401)) {
+        if (!silentProbe && lastStatus && response.status !== 401) {
+          setStatusMessage('unreachable', 'error');
+          startPolling(30_000);
+          return true;
+        }
+        setAvailable(false);
+        stopPolling();
+        lastStatus = null;
+        renderStatus(null);
         return false;
       }
 
@@ -381,10 +400,16 @@ export function mountAfkCompanion(host: HTMLElement, options: AccountAfkCompanio
       lastStatus = parsed;
       setStatusMessage(null);
       renderStatus(parsed);
+      if (active) startPolling(5000);
       return true;
     } catch {
       if (!silentProbe) {
-        setStatusMessage('error', 'error');
+        if (lastStatus) {
+          setStatusMessage('unreachable', 'error');
+          startPolling(30_000);
+        } else {
+          setStatusMessage('error', 'error');
+        }
       }
       return available;
     }
@@ -430,12 +455,16 @@ export function mountAfkCompanion(host: HTMLElement, options: AccountAfkCompanio
     }
   }
 
-  function startPolling(): void {
+  let pollIntervalMs = 5000;
+  function startPolling(intervalMs = 5000): void {
+    if (pollTimer !== null && pollIntervalMs === intervalMs && active) return;
     stopPolling();
+    active = true;
+    pollIntervalMs = intervalMs;
     pollTimer = window.setInterval(() => {
       if (!active || document.hidden) return;
       void fetchStatus(false);
-    }, 5000);
+    }, intervalMs);
   }
 
   function stopPolling(): void {

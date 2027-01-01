@@ -363,6 +363,15 @@ public sealed class HostWindowTests
         hnmo.RunProgram("exit 77").Kill();
         hnmo.GoAway();
         await UntilAsync(() => HostSystem.Running(hnmo.Root) is null, "the program ends");
+        // Without a log there is nothing to open: the reason stands in the window.
+        Assert.That(await session.StartAsync(), Is.True);
+        await UntilAsync(() => window.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.Contains("hnmo-settings.json", StringComparison.Ordinal) is true), "the reason in the window");
+        Assert.That(asked, Is.Empty);
+
+        var log = Path.Combine(hnmo.Root, "save", "logs", TrayState.StoppedMessage(TrayState.SettingsUnreadableExitCode, null).LogFile);
+        Directory.CreateDirectory(Path.GetDirectoryName(log)!);
+        await File.WriteAllTextAsync(log, "x");
+        await UntilAsync(() => window.Buttons["start-hnmo"][0].IsEnabled, "the next start");
         Assert.That(await session.StartAsync(), Is.True);
         await UntilAsync(() => asked.Contains("hnmo-settings.json", StringComparison.Ordinal), "the reason");
         Assert.That(window.Buttons["start-hnmo"][0].IsEnabled, Is.True);

@@ -23,6 +23,15 @@
 </div>
 <PageHelp Text="@L("Players run by the server: how many there are, when they are online, what they may wear and where they may go. At the end you see who is online now.", "Người chơi do server điều khiển: có bao nhiêu, online lúc nào, được mặc đồ gì và đi đâu. Cuối trang cho biết bot nào đang online.")" />
 
+@if (BotFeaturePlugIn.LastResetFailedAccounts.Count > 0)
+{
+    <div class="alert alert-warning" id="bots-reset-failed" role="alert">
+        @L(
+            $"The last bot reset finished and the reset switch is now off, but these bot account(s) could not be deleted and remain as bots: {string.Join(", ", BotFeaturePlugIn.LastResetFailedAccounts)}.",
+            $"Lần đặt lại bot gần nhất đã xong và công tắc đặt lại đã tắt, nhưng các tài khoản bot này không thể xóa và vẫn được giữ nguyên: {string.Join(", ", BotFeaturePlugIn.LastResetFailedAccounts)}.")
+    </div>
+}
+
 @if (this._isLoading || this._configuration is not { } cfg)
 {
     <p>@Resources.Loading</p>

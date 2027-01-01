@@ -1,8 +1,9 @@
 /* Classic (0.97) Brass & Deep Crimson theme for the friends shell.
-   Uses shared 2x art in themes/classic/art/ (same brass frame & title plate family as Quest). */
+   Keeps approved sharp frame & title plate in themes/classic/art/ while buttons use game textures. */
 
 @spritesheet classic-frame-sheet  { src: "art/frame_brass_classic.png";  classic-frame:  0px 0px 836px 1906px; }
 @spritesheet classic-header-sheet { src: "art/header_plate_classic.png"; classic-header: 0px 0px 628px 100px; }
+@spritesheet fs-btn-sheet         { src: "../../../newui_btn_empty_very_small.tga"; fs-btn-idle: 0px 0px 54px 23px; fs-btn-hover: 0px 23px 54px 23px; }
 @spritesheet fs-size-sheet
 {
 	src: "../../../win_size.jpg";
@@ -108,14 +109,14 @@ button { font-family: "token(font-body)"; font-size: 1rem; color: #f5ebd8; borde
 	line-height: 16dp;
 	padding: 0 2dp;
 	box-sizing: border-box;
-	border: 1px solid #8a6e48;
-	decorator: none;
+	border: 1dp #8a6e48;
+	decorator: image(fs-btn-idle);
 	background-color: rgb(42, 26, 20);
 	color: #e6dac4;
 	opacity: 0.92;
 }
 #tabs .btn.selected {
-	border: 1px solid #d4b068;
+	border: 1dp #d4b068;
 	background-color: rgb(74, 38, 26);
 	color: #fff8e0;
 	font-weight: bold;
@@ -131,7 +132,7 @@ button { font-family: "token(font-body)"; font-size: 1rem; color: #f5ebd8; borde
 	line-height: 16dp;
 	padding: 0 5dp;
 	background-color: rgba(24, 14, 10, 225);
-	border: 1px solid #8a6e48;
+	border: 1dp #8a6e48;
 	z-index: 1;
 	color: #f5ebd8;
 	box-sizing: border-box;
@@ -151,21 +152,21 @@ button { font-family: "token(font-body)"; font-size: 1rem; color: #f5ebd8; borde
 	overflow: hidden;
 	pointer-events: auto;
 	background-color: rgba(42, 26, 18, 235);
-	border: 1px solid #8a6e48;
+	border: 1dp #8a6e48;
 	color: #f5ebd8;
-	decorator: none;
+	decorator: image(fs-btn-idle);
 }
-.btn:hover { filter: brightness(1.25); color: #fff8e0; }
+.btn:hover { decorator: image(fs-btn-hover); color: #fff8e0; }
 .headers .sorted { color: #fff3d6; font-weight: bold; }
 
-.check { display: inline-block; width: 7dp; height: 7dp; margin-right: 4dp; margin-top: 4dp; box-sizing: border-box; background-color: rgb(52, 36, 26); border: 1px solid #8a6e48; }
+.check { display: inline-block; width: 7dp; height: 7dp; margin-right: 4dp; margin-top: 4dp; box-sizing: border-box; background-color: rgb(52, 36, 26); border: 1dp #8a6e48; }
 .checked .check { decorator: image(fs-check-mark); }
 
 .page { position: absolute; left: 0; right: 0; top: 52dp; bottom: 0; }
-.headers { position: absolute; left: 0; right: 0; top: 0; height: 17dp; line-height: 15dp; white-space: nowrap; box-sizing: border-box; border: 1px solid #8a6e48; background-color: rgba(48, 28, 20, 225); }
+.headers { position: absolute; left: 0; right: 0; top: 0; height: 17dp; line-height: 15dp; white-space: nowrap; box-sizing: border-box; border: 1dp #8a6e48; background-color: rgba(48, 28, 20, 225); }
 .headers button { display: inline-block; box-sizing: border-box; height: 15dp; padding: 0 4dp; line-height: 15dp; text-align: left; overflow: hidden; border: 0; background-color: transparent; decorator: none; font-weight: bold; color: #f5ebd8; }
 .headers button:hover { color: #ffffff; }
-.scroll-pane { position: absolute; left: 0; right: 0; top: 18dp; bottom: 24dp; overflow: hidden scroll; background-color: rgba(10, 6, 4, 215); border: 1px solid #8a6e48; box-sizing: border-box; pointer-events: auto; }
+.scroll-pane { position: absolute; left: 0; right: 0; top: 18dp; bottom: 24dp; overflow: hidden scroll; background-color: rgba(10, 6, 4, 215); border: 1dp #8a6e48; box-sizing: border-box; pointer-events: auto; }
 
 .row { height: 14dp; line-height: 14dp; padding-left: 4dp; white-space: nowrap; overflow: hidden; cursor: pointer; color: #f5ebd8; }
 .row:hover { background-color: rgba(138, 92, 54, 120); }

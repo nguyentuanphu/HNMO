@@ -145,8 +145,11 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
 
   update(): void {
     this.doc?.update();
-    // A tab's whole name, smaller where it needs to be.
-    for (const tab of this.doc?.root.querySelectorAll<HTMLElement>('.tab-btn') ?? []) fitElementLine(tab, tab.clientWidth, 5);
+    // A tab's whole name, smaller where it needs to be (target .text-fit when present so fitCentredLines keeps the smaller minimum).
+    for (const tab of this.doc?.root.querySelectorAll<HTMLElement>('.tab-btn') ?? []) {
+      const label = tab.querySelector<HTMLElement>('.text-fit') ?? tab;
+      fitElementLine(label, tab.getBoundingClientRect().width || tab.clientWidth, 4);
+    }
   }
 
   place(): void {
@@ -762,6 +765,7 @@ const SUMMARY_CSS = `
 .tab-btn .text-fit { display: block; width: 100%; overflow: hidden; }
 #tab_quest { --fit-w: 48px; }
 #tab_jobchange { --fit-w: 50px; }
+#tab_jobchange.sharp-text { font-size: calc(6.5px * var(--root-scale)) !important; letter-spacing: -0.2px !important; }
 #tab_castletemple { --fit-w: 56px; }
 `;
 /** The game's own scroll arrows, beside a text which goes on. */

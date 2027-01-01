@@ -6,6 +6,7 @@
 #include "Core/Globals/_enum.h"
 #include "Data/GameConfig/GameConfig.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "MUHelper/MuHelper.h"
 #include "MUHelper/MuHelperData.h"
 #include "MUHelper/MuHelperHnmoState.h"
@@ -13,6 +14,7 @@
 #include "RmlLayoutFixture.h"
 #include "UI/Core/WindowManager.h"
 #include "UI/Core/WindowSystem.h"
+#include "UI/Inventory/InventoryCtrl.h"
 #include "UI/MuHelper/MuHelperConfigWindow.h"
 #include "UI/MuHelper/MuHelperDetailWindow.h"
 #include "UI/MuHelper/MuHelperShared.h"
@@ -730,6 +732,29 @@ TEST_CASE("4 Quick Presets populate valid settings and obey Classic 0.97d combo 
     MUHelper::HnmoState().Settings() = previousHnmo;
 }
 
+TEST_CASE("SeasonNineClientState::CashShopEnabled returns false when server disables cashShop [ui][cashshop]")
+{
+    auto& cs = GameLogic::SeasonNine::ClientState();
+    auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+    const auto previousRealm = cache.ActiveRealm();
+
+    cs.Reset();
+    cache.SwitchRealm(GameLogic::SeasonNine::RealmKey::SeasonSix, 44406);
+    const std::string offJson = R"({"season":"s6","isClassic":false,"cashShop":false})";
+    std::vector<std::uint8_t> pkt(5 + offJson.size(), 0);
+    pkt[0] = 0xC2;
+    pkt[1] = static_cast<std::uint8_t>((pkt.size() >> 8) & 0xFF);
+    pkt[2] = static_cast<std::uint8_t>(pkt.size() & 0xFF);
+    pkt[3] = 0xF5;
+    pkt[4] = 0x59;
+    std::copy(offJson.begin(), offJson.end(), pkt.begin() + 5);
+    REQUIRE(cs.HandlePacket(pkt.data(), static_cast<std::int32_t>(pkt.size())));
+    CHECK_FALSE(cs.CashShopEnabled());
+
+    cs.Reset();
+    cache.SwitchRealm(previousRealm, 44406);
+}
+
 TEST_CASE("SeasonNineClientState parses muHelperPolicy.features.buffs from F5 59 [ui][muhelper][N82]")
 {
     GameLogic::SeasonNine::ClientState().Reset();
@@ -753,4 +778,56 @@ TEST_CASE("SeasonNineClientState parses muHelperPolicy.features.buffs from F5 59
 
     GameLogic::SeasonNine::ClientState().Reset();
     CHECK(GameLogic::SeasonNine::ClientState().MuHelperPolicy().buffs.allowed);
+}
+
+TEST_CASE("CInventoryCtrl::HasStackRoomFor detects room on existing stack when grid is full [ui][inventory]")
+{
+    std::vector<ITEM_ATTRIBUTE> scratchAttr;
+    ITEM_ATTRIBUTE* prevAttr = ItemAttribute;
+    if (ItemAttribute == nullptr)
+    {
+        scratchAttr.resize(MAX_ITEM);
+        ItemAttribute = scratchAttr.data();
+    }
+
+    mu::ui::window::CItemMng itemMng;
+    mu::ui::window::CInventoryCtrl ctrl;
+    REQUIRE(ctrl.Create(STORAGE_TYPE::INVENTORY, &itemMng, nullptr, 1, 1, 12, false));
+
+    auto& itemAttr = ItemAttribute[ITEM_POTION];
+    const auto prevWidth = itemAttr.Width;
+    const auto prevHeight = itemAttr.Height;
+    itemAttr.Width = 1;
+    itemAttr.Height = 1;
+
+    ITEM existing{};
+    existing.Type = ITEM_POTION;
+    existing.Key = 1;
+    existing.Level = 0;
+    existing.Durability = 2;
+    REQUIRE(ctrl.AddItem(0, 0, &existing));
+    CHECK(ctrl.FindEmptySlot(1, 1) == -1);
+
+    ITEM incoming{};
+    incoming.Type = ITEM_POTION;
+    incoming.Level = 0;
+    incoming.Durability = 1;
+    CHECK(ctrl.HasStackRoomFor(&incoming));
+
+    ITEM* stored = ctrl.GetItem(0);
+    REQUIRE(stored != nullptr);
+    stored->Durability = 3;
+    CHECK_FALSE(ctrl.HasStackRoomFor(&incoming));
+
+    ITEM other{};
+    other.Type = ITEM_SWORD;
+    other.Level = 0;
+    other.Durability = 1;
+    CHECK_FALSE(ctrl.HasStackRoomFor(&other));
+
+    ctrl.RemoveAllItems();
+    ctrl.Release();
+    itemAttr.Width = prevWidth;
+    itemAttr.Height = prevHeight;
+    ItemAttribute = prevAttr;
 }

@@ -339,6 +339,7 @@ namespace mu::ui::window
             // Graphics tab -- DXP-23's per-system effect-cost toggles, promoted to a real setting.
             bool officeCompatMode = false;
             Rml::String officeCompatModeLabel;
+            bool showClassicPlus15Effect = false;
             bool classicPlus15Effect = false;
             Rml::String classicPlus15EffectLabel;
             Rml::String visualProfileLabel;

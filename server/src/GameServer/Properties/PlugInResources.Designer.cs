@@ -9212,5 +9212,11 @@ namespace HNMO.GameServer.Properties {
 
         /// <summary>Gets the localized HnmoPingEchoHandlerPlugIn_Description text.</summary>
         public static string HnmoPingEchoHandlerPlugIn_Description => ResourceManager.GetString("HnmoPingEchoHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HnmoCastleSiegeSkillRuleViewPlugIn_Name text.</summary>
+        public static string HnmoCastleSiegeSkillRuleViewPlugIn_Name => ResourceManager.GetString("HnmoCastleSiegeSkillRuleViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HnmoCastleSiegeSkillRuleViewPlugIn_Description text.</summary>
+        public static string HnmoCastleSiegeSkillRuleViewPlugIn_Description => ResourceManager.GetString("HnmoCastleSiegeSkillRuleViewPlugIn_Description", resourceCulture)!;
     }
 }
