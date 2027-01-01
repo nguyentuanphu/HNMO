@@ -13,7 +13,7 @@ if [ ! -d Data/Monsters ] && [ ! -d Data/packs ]; then
 fi
 
 # Host account commands for a computer without a browser (HNMO must be running; see README.txt):
-#   ./start-hnmo.sh --create-admin --email you@example.com [--name admin]
+#   ./start-hnmo.sh --create-admin --email you@example.com --server-name "My Server" [--name admin]
 #   ./start-hnmo.sh --reset-admin-password [--name admin]
 # Before you install an HNMO older than 1.0.9 (HNMO must be running): puts the Season 6.3 data back where it looks for it.
 #   ./start-hnmo.sh --move-world-data-back

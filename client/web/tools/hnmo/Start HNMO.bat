@@ -7,7 +7,7 @@ rem or set "ConsoleWindow": true in save\hnmo-settings.json.
 rem No blocks in brackets: a folder like "HNMO (1)" would end them early.
 cd /d "%~dp0"
 rem Host account commands for a computer without a browser (HNMO must be running):
-rem   "Start HNMO.bat" --create-admin --email you@example.com [--name admin]
+rem   "Start HNMO.bat" --create-admin --email you@example.com --server-name "My Server" [--name admin]
 rem   "Start HNMO.bat" --reset-admin-password [--name admin]
 rem Before you install an HNMO older than 1.0.9 (HNMO must be running): puts the Season 6.3 data back where it looks for it.
 rem   "Start HNMO.bat" --move-world-data-back
