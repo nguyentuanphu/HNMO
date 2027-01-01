@@ -11,6 +11,7 @@ using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns.LiveEventStream;
 using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.Shared.Components.Toast;
@@ -34,7 +35,7 @@ public partial class LiveView : ComponentBase
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
 
     [Inject]
-    private PluginOperations PluginOperations { get; set; } = null!;
+    private PluginWriteOperations PluginOperations { get; set; } = null!;
 
     [Inject]
     private IToastService ToastService { get; set; } = null!;

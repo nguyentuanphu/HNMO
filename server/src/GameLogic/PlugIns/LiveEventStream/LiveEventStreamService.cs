@@ -31,7 +31,8 @@ public sealed record LiveEventSnapshot(
     [property: JsonPropertyName("mapNumber")] short MapNumber,
     [property: JsonPropertyName("mapName")] string MapName,
     [property: JsonPropertyName("participants")] IReadOnlyList<LiveEventParticipant> Participants,
-    [property: JsonPropertyName("monsters")] IReadOnlyList<LiveEventMonster> Monsters);
+    [property: JsonPropertyName("monsters")] IReadOnlyList<LiveEventMonster> Monsters,
+    [property: JsonPropertyName("remainingSeconds")] int? RemainingSeconds = null);
 
 /// <summary>Envelope returned by <c>GET /api/events/live</c>.</summary>
 public sealed record LiveEventStreamResponse(
@@ -188,6 +189,9 @@ public sealed class LiveEventStreamService
             }
         }
 
+        var remaining = miniGame.CurrentRemainingTime;
+        int? remainingSeconds = remaining > TimeSpan.Zero ? (int)Math.Ceiling(remaining.TotalSeconds) : null;
+
         var snapshot = new LiveEventSnapshot(
             miniGame.Definition.Type.ToString(),
             miniGame.Definition.GameLevel,
@@ -195,7 +199,8 @@ public sealed class LiveEventStreamService
             miniGame.Map.Definition.Number,
             miniGame.Map.Definition.Name.Value ?? string.Empty,
             participants,
-            monsters);
+            monsters,
+            remainingSeconds);
         return ValueTask.FromResult(snapshot);
     }
 
