@@ -464,6 +464,7 @@ public partial class DiscordSetup : IDisposable
             }
 
             this.ShowApplyStatus();
+            this.ServiceProvider.GetService<IPendingRestartCoordinator>()?.MarkRestartRequired("default", RestartRequiredDomain.NetworkPortsOrDatabase);
 
             await this.LoadAsync().ConfigureAwait(true);
         }

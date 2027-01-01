@@ -62,28 +62,36 @@ public class HostSettingsPageTests
     {
         using var ctx = new BunitContext();
         var fakeService = new FakeHostSettingsService();
+        var coordinator = new HNMO.Web.AdminPanel.Services.PendingRestartCoordinator();
+        ctx.Services.AddSingleton<HNMO.Web.AdminPanel.Services.IPendingRestartCoordinator>(coordinator);
         ctx.Services.AddSingleton<IHostSettingsService>(fakeService);
         ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
         ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
 
+        var banner = ctx.Render<HNMO.Web.AdminPanel.Components.PendingRestartBanner>();
         var cut = ctx.Render<HostSettingsPage>();
         var note = HNMO.Web.AdminPanel.Properties.Resources.HostSettingsRestartNote;
 
-        // 1. Not shown on initial load.
+        // 1. Not shown on initial load (and no duplicate inline alert on HostSettingsPage).
+        Assert.That(banner.FindAll("#pending-restart-banner"), Is.Empty);
         Assert.That(cut.FindAll("div.alert.alert-warning").Any(a => a.TextContent.Contains(note, System.StringComparison.Ordinal)), Is.False);
 
         // 2. Saving without any restart-requiring change keeps it hidden.
         cut.Find("#save-host-settings-btn").Click();
+        Assert.That(banner.FindAll("#pending-restart-banner"), Is.Empty);
         Assert.That(cut.FindAll("div.alert.alert-warning").Any(a => a.TextContent.Contains(note, System.StringComparison.Ordinal)), Is.False);
 
-        // 3. Changing WebPort and saving shows the restart-needed bar.
+        // 3. Changing WebPort and saving shows the single top PendingRestartBanner (no duplicate inline alert).
         cut.Find("#web-port").Change("8088");
         cut.Find("#save-host-settings-btn").Click();
-        Assert.That(cut.FindAll("div.alert.alert-warning").Any(a => a.TextContent.Contains(note, System.StringComparison.Ordinal)), Is.True);
+        Assert.That(banner.FindAll("#pending-restart-banner"), Has.Count.EqualTo(1));
+        Assert.That(coordinator.GetPendingDomains("default"), Does.Contain(HNMO.Web.AdminPanel.Services.RestartRequiredDomain.NetworkPortsOrDatabase));
+        Assert.That(cut.FindAll("div.alert.alert-warning").Any(a => a.TextContent.Contains(note, System.StringComparison.Ordinal)), Is.False);
 
-        // 4. Reloading the page keeps the restart-needed bar visible until the server restarts.
-        var reloaded = ctx.Render<HostSettingsPage>();
-        Assert.That(reloaded.FindAll("div.alert.alert-warning").Any(a => a.TextContent.Contains(note, System.StringComparison.Ordinal)), Is.True);
+        // 4. Reloading the page keeps the PendingRestartBanner visible until the server restarts.
+        var reloadedBanner = ctx.Render<HNMO.Web.AdminPanel.Components.PendingRestartBanner>();
+        _ = ctx.Render<HostSettingsPage>();
+        Assert.That(reloadedBanner.FindAll("#pending-restart-banner"), Has.Count.EqualTo(1));
     }
 
     /// <summary>Changing a startup-only setting before HostSettingsPage is first opened still shows the restart banner.</summary>
@@ -107,13 +115,16 @@ public class HostSettingsPageTests
             await service.SaveAsync(updated, null);
 
             using var ctx = new BunitContext();
+            var coordinator = new HNMO.Web.AdminPanel.Services.PendingRestartCoordinator();
+            ctx.Services.AddSingleton<HNMO.Web.AdminPanel.Services.IPendingRestartCoordinator>(coordinator);
             ctx.Services.AddSingleton<IHostSettingsService>(service);
             ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
             ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
 
-            var cut = ctx.Render<HostSettingsPage>();
-            var note = HNMO.Web.AdminPanel.Properties.Resources.HostSettingsRestartNote;
-            Assert.That(cut.FindAll("div.alert.alert-warning").Any(a => a.TextContent.Contains(note, System.StringComparison.Ordinal)), Is.True);
+            var banner = ctx.Render<HNMO.Web.AdminPanel.Components.PendingRestartBanner>();
+            _ = ctx.Render<HostSettingsPage>();
+            Assert.That(banner.FindAll("#pending-restart-banner"), Has.Count.EqualTo(1));
+            Assert.That(coordinator.GetPendingDomains("default"), Does.Contain(HNMO.Web.AdminPanel.Services.RestartRequiredDomain.NetworkPortsOrDatabase));
         }
         finally
         {
@@ -149,16 +160,18 @@ public class HostSettingsPageTests
     public void RestartBannerAppearsWhenStartupPathsChange(string inputId)
     {
         using var ctx = new BunitContext();
+        var coordinator = new HNMO.Web.AdminPanel.Services.PendingRestartCoordinator();
+        ctx.Services.AddSingleton<HNMO.Web.AdminPanel.Services.IPendingRestartCoordinator>(coordinator);
         ctx.Services.AddSingleton<IHostSettingsService>(new FakeHostSettingsService());
         ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
         ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
 
+        var banner = ctx.Render<HNMO.Web.AdminPanel.Components.PendingRestartBanner>();
         var cut = ctx.Render<HostSettingsPage>();
-        var note = HNMO.Web.AdminPanel.Properties.Resources.HostSettingsRestartNote;
 
         cut.Find(inputId).Change("custom-folder");
         cut.Find("#save-host-settings-btn").Click();
-        Assert.That(cut.FindAll("div.alert.alert-warning").Any(a => a.TextContent.Contains(note, System.StringComparison.Ordinal)), Is.True);
+        Assert.That(banner.FindAll("#pending-restart-banner"), Has.Count.EqualTo(1));
     }
 
     /// <summary>Changing startup-only web URLs or launcher switch shows the restart-needed banner.</summary>
@@ -168,12 +181,14 @@ public class HostSettingsPageTests
     public void RestartBannerAppearsWhenWebUrlsOrLauncherChange(bool changeLauncher)
     {
         using var ctx = new BunitContext();
+        var coordinator = new HNMO.Web.AdminPanel.Services.PendingRestartCoordinator();
+        ctx.Services.AddSingleton<HNMO.Web.AdminPanel.Services.IPendingRestartCoordinator>(coordinator);
         ctx.Services.AddSingleton<IHostSettingsService>(new FakeHostSettingsService());
         ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
         ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
 
+        var banner = ctx.Render<HNMO.Web.AdminPanel.Components.PendingRestartBanner>();
         var cut = ctx.Render<HostSettingsPage>();
-        var note = HNMO.Web.AdminPanel.Properties.Resources.HostSettingsRestartNote;
 
         if (changeLauncher)
         {
@@ -185,7 +200,7 @@ public class HostSettingsPageTests
         }
 
         cut.Find("#save-host-settings-btn").Click();
-        Assert.That(cut.FindAll("div.alert.alert-warning").Any(a => a.TextContent.Contains(note, System.StringComparison.Ordinal)), Is.True);
+        Assert.That(banner.FindAll("#pending-restart-banner"), Has.Count.EqualTo(1));
     }
 
     /// <summary>Changing relay or connection idle timeout settings shows the restart-needed banner.</summary>
@@ -198,12 +213,14 @@ public class HostSettingsPageTests
     public void RestartBannerAppearsWhenRelayOrConnectionTimeoutsChange(string inputId, object value)
     {
         using var ctx = new BunitContext();
+        var coordinator = new HNMO.Web.AdminPanel.Services.PendingRestartCoordinator();
+        ctx.Services.AddSingleton<HNMO.Web.AdminPanel.Services.IPendingRestartCoordinator>(coordinator);
         ctx.Services.AddSingleton<IHostSettingsService>(new FakeHostSettingsService());
         ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
         ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
 
+        var banner = ctx.Render<HNMO.Web.AdminPanel.Components.PendingRestartBanner>();
         var cut = ctx.Render<HostSettingsPage>();
-        var note = HNMO.Web.AdminPanel.Properties.Resources.HostSettingsRestartNote;
 
         if (value is bool b)
         {
@@ -215,7 +232,7 @@ public class HostSettingsPageTests
         }
 
         cut.Find("#save-host-settings-btn").Click();
-        Assert.That(cut.FindAll("div.alert.alert-warning").Any(a => a.TextContent.Contains(note, System.StringComparison.Ordinal)), Is.True);
+        Assert.That(banner.FindAll("#pending-restart-banner"), Has.Count.EqualTo(1));
     }
 
     /// <summary>The host is told when an own PostgreSQL can't prepare transactions, and only then.</summary>

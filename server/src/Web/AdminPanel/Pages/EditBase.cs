@@ -19,6 +19,7 @@ using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.JSInterop;
@@ -361,6 +362,11 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
 
                 await this.RemoveEmptyItemsAsync(context).ConfigureAwait(true);
                 var success = await this.SaveContextAsync(context).ConfigureAwait(true);
+                if (success)
+                {
+                    this.ServiceProvider.GetService<IPendingRestartCoordinator>()?.MarkRestartRequired("default", RestartRequiredDomain.NetworkPortsOrDatabase);
+                }
+
                 var text = success ? Resources.SavedChanges : Resources.NoChangesToSave;
                 this.ToastService.ShowSuccess(text);
             }

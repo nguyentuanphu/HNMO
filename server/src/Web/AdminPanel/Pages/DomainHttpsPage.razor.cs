@@ -185,7 +185,12 @@ public partial class DomainHttpsPage : ComponentBase, IDisposable
             return false;
         }
 
+        var baseline = HostSettingsRestartRules.GetOrCaptureProcessBaseline(this.SettingsService, () => this._settings!);
         await this.SettingsService.SaveAsync(this._settings, null, this._closing.Token).ConfigureAwait(true);
+        if (HostSettingsRestartRules.RequiresRestartChange(baseline, this._settings))
+        {
+            (this.ServiceProvider.GetService(typeof(IPendingRestartCoordinator)) as IPendingRestartCoordinator)?.MarkRestartRequired("default", RestartRequiredDomain.NetworkPortsOrDatabase);
+        }
         if (showSavedMessage)
         {
             this._statusMessage = L("Domain & connection settings saved.", "Đã lưu cài đặt Tên miền & kết nối.");
@@ -449,8 +454,13 @@ public partial class DomainHttpsPage : ComponentBase, IDisposable
         this._busy = true;
         try
         {
+            var baseline = HostSettingsRestartRules.GetOrCaptureProcessBaseline(this.SettingsService, this.SettingsService.Load);
             await this.SettingsService.ApplyDomainClientDownloadLinksAsync(domain, tcpAddr, this._closing.Token).ConfigureAwait(true);
             this._settings = this.SettingsService.Load();
+            if (HostSettingsRestartRules.RequiresRestartChange(baseline, this._settings))
+            {
+                (this.ServiceProvider.GetService(typeof(IPendingRestartCoordinator)) as IPendingRestartCoordinator)?.MarkRestartRequired("default", RestartRequiredDomain.NetworkPortsOrDatabase);
+            }
             this._pendingConfirmAction = null;
             this._statusMessage = L("Client download links & ServerIP updated.", "Đã cập nhật link tải client & ServerIP.");
             this.ToastService.ShowSuccess(this._statusMessage);

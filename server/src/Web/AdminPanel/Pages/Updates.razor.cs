@@ -6,7 +6,9 @@ namespace HNMO.Web.AdminPanel.Pages;
 
 using HNMO.Persistence;
 using HNMO.Persistence.Initialization.Updates;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 
 /// <summary>
@@ -51,6 +53,9 @@ public partial class Updates
     [Inject]
     public IJSRuntime JsRuntime { get; set; } = null!;
 
+    [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = null!;
+
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
@@ -92,6 +97,7 @@ public partial class Updates
             else
             {
                 this._overallState = UpdateState.Installed;
+                this.ServiceProvider.GetService<IPendingRestartCoordinator>()?.MarkRestartRequired("default", RestartRequiredDomain.MapTerrainOrUpgrade);
             }
         }
         catch (Exception ex)

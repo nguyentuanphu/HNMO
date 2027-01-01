@@ -226,6 +226,7 @@ public partial class LoggingConfiguration
             }
 
             this.ToastService.ShowSuccess(Resources.LoggingConfigurationSaved);
+            this.ServiceProvider.GetService<IPendingRestartCoordinator>()?.MarkRestartRequired("default", RestartRequiredDomain.NetworkPortsOrDatabase);
             await this.LoadAsync().ConfigureAwait(true);
         }
         catch (JsonException ex) when (this._showJson)

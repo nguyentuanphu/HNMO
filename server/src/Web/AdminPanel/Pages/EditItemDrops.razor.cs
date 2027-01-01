@@ -21,6 +21,7 @@ using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 
@@ -54,6 +55,9 @@ public partial class EditItemDrops : ComponentBase, IAsyncDisposable
     {
         this._additionEditContext = new EditContext(this._addition);
     }
+
+    [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = null!;
 
     /// <summary>
     /// Gets or sets the guard which checks the permission of the current user before saving.
@@ -535,6 +539,11 @@ public partial class EditItemDrops : ComponentBase, IAsyncDisposable
             if (this._persistenceContext is { } context)
             {
                 var success = await context.SaveChangesAsync().ConfigureAwait(true);
+                if (success)
+                {
+                    this.ServiceProvider.GetService<IPendingRestartCoordinator>()?.MarkRestartRequired("default", RestartRequiredDomain.MapTerrainOrUpgrade);
+                }
+
                 var text = success ? Resources.SavedChanges : Resources.NoChangesToSave;
                 this.ToastService.ShowSuccess(text);
             }

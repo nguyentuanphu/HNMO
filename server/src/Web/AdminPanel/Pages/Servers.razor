@@ -343,6 +343,7 @@ else if (this._plainServers.Count > 0)
         try
         {
             await this._settingsOps.SaveAsync(model, default).ConfigureAwait(true);
+            this.ServiceProvider.GetService<IPendingRestartCoordinator>()?.MarkRestartRequired("default", RestartRequiredDomain.NetworkPortsOrDatabase);
             this._toastService?.ShowSuccess(L(
                 $"Saved settings for Server #{model.ServerId + 1}.",
                 $"Đã lưu cấu hình cho Server #{model.ServerId + 1}."));

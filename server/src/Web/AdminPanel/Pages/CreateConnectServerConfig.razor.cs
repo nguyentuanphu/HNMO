@@ -17,6 +17,7 @@ using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
 /// Razor page which shows objects of the specified type in a grid.
@@ -25,6 +26,9 @@ public partial class CreateConnectServerConfig : ComponentBase, IAsyncDisposable
 {
     [Inject]
     private ILogger<CreateConnectServerConfig> Logger { get; set; } = null!;
+
+    [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = null!;
 
     private Task? _loadTask;
     private CancellationTokenSource? _disposeCts;
@@ -183,6 +187,7 @@ public partial class CreateConnectServerConfig : ComponentBase, IAsyncDisposable
 
             if (success)
             {
+                this.ServiceProvider.GetService<IPendingRestartCoordinator>()?.MarkRestartRequired("default", RestartRequiredDomain.NetworkPortsOrDatabase);
                 this.ToastService.ShowSuccess(Resources.ConnectionServerConfigurationSaved);
                 await this.ServerInstanceManager.InitializeConnectServerAsync(connectServerDefinition.ConfigurationId).ConfigureAwait(true);
                 this.NavigationManager.NavigateTo("servers");
