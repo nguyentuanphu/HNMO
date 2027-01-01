@@ -68,7 +68,7 @@ public sealed class UltimateAutoPlayPlugIn :
     }
 
     /// <inheritdoc />
-    public object CreateDefaultConfig() => new UltimateAutoPlayConfiguration { Enabled = !ClassicRules.Active };
+    public object CreateDefaultConfig() => new UltimateAutoPlayConfiguration();
 
     /// <inheritdoc />
     public async ValueTask PlayerStateChangedAsync(Player player, State previousState, State currentState)

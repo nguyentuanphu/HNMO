@@ -19,7 +19,7 @@ public class ClassicDefaultSettingsTests
     [TearDown]
     public void TearDown() => ClassicRules.ActiveOverride = null;
 
-    /// <summary>In Classic, the helper and Ultimate Autoplay are off, and the missions name no event of a later version.</summary>
+    /// <summary>The helper and Auto Play are on in every season; in Classic, the missions name no event of a later version.</summary>
     /// <param name="isClassic">Whether the realm is Classic.</param>
     [TestCase(true)]
     [TestCase(false)]
@@ -32,9 +32,9 @@ public class ClassicDefaultSettingsTests
         var missions = (MissionsConfiguration)new MissionsPlugIn().CreateDefaultConfig();
         Assert.Multiple(() =>
         {
-            Assert.That(helper.Enabled, Is.EqualTo(!isClassic));
+            Assert.That(helper.Enabled, Is.True);
             Assert.That(helper.MaxLevel, Is.EqualTo(isClassic ? 350 : 400));
-            Assert.That(autoPlay.Enabled, Is.EqualTo(!isClassic));
+            Assert.That(autoPlay.Enabled, Is.True);
             Assert.That(missions.Missions.Single(m => m.Id == "daily-event").TitleEn.Contains("Chaos Castle", StringComparison.Ordinal), Is.EqualTo(!isClassic));
         });
     }

@@ -20,6 +20,6 @@ public class MuHelperFeaturePlugIn : IFeaturePlugIn, ISupportCustomConfiguration
 
     /// <inheritdoc />
     public object CreateDefaultConfig() => PlugIns.ClassicRules.Active
-        ? new MuHelperConfiguration { Enabled = false, MaxLevel = PlugIns.ClassicRules.MaximumLevel }
+        ? new MuHelperConfiguration { MaxLevel = PlugIns.ClassicRules.MaximumLevel }
         : new MuHelperConfiguration();
 }
