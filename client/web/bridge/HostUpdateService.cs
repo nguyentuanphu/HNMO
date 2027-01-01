@@ -555,7 +555,7 @@ internal sealed class LauncherHostUpdateActions : IHostUpdateActions
         var (kind, detail) = this._updater.LastCheck;
         return kind switch
         {
-            "unreachable" => HostUpdateOutcome.Failed($"the update check can't be reached ({detail})"),
+            "unreachable" => HostUpdateOutcome.Unreachable($"the update check can't be reached ({detail})"),
             "invalid" => HostUpdateOutcome.Refused(status.OfferProblem ?? detail ?? "the offered update was refused"),
             "refused" => HostUpdateOutcome.Refused(detail ?? "refused"),
             "paused" => HostUpdateOutcome.Paused(detail ?? "auto-updates are paused by the hub"),
