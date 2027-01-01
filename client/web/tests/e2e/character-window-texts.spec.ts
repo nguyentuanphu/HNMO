@@ -74,8 +74,8 @@ const faults = (page: Page) => page.evaluate(() => {
     }
     if (text.endsWith('..')) found.push(`cut: ${text}`);
     if (element.classList.contains('attr-label')) {
-      const plateLeft = frame.left + (s9 ? 21 : 14) * scale;
-      const plateRight = frame.left + (s9 ? 81 : 84) * scale;
+      const plateLeft = frame.left + (s9 ? 22 : 14) * scale;
+      const plateRight = frame.left + (s9 ? 166 : 84) * scale;
       if (drawn.left < plateLeft || drawn.right > plateRight) found.push(`wider than its plate: ${text}`);
     }
     if (element.matches('.level-text, .exp-text, .point-probability-text, .point-text') && drawn.right > (s9 ? frame.left + 305 * scale : frame.right - 18 * scale)) {

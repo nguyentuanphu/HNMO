@@ -208,11 +208,12 @@ const WEB_RULES = `.s9-frame .option-label:empty { display: none; }
 .s9w-mix_inventory #socket_list { font-size: 11px !important; line-height: normal !important; padding: 0 !important; }
 .s9w-mix_inventory .socket-row { width: 100%; height: 15.8px; }
 /* The stats' Vietnamese names are longer than the fields before their numbers: they start further left (cancel s9_frames.rcss's desktop translateX shift so Web doesn't shift twice). */
+.s9w-character_info .exp-label, .s9w-character_info .exp-text { top: 117px !important; }
 .s9w-character_info .exp-text { width: 243px !important; }
-.s9w-character_info .point-probability-text { top: 129px !important; }
-.s9w-character_info .point-text { top: 142px !important; height: 14px !important; }
-.s9w-character_info .attr-label { left: 26px !important; width: 55px !important; font-size: 11px !important; }
-.s9w-character_info .attr-label:lang(vi), .s9w-character_info.lang-vi .attr-label { left: 24px !important; width: 56px !important; font-size: 9.5px !important; transform: none !important; }
+.s9w-character_info .point-probability-text { top: 130px !important; }
+.s9w-character_info .point-text { top: 143px !important; height: 13px !important; }
+.s9w-character_info .attr-label { left: 30px !important; width: 130px !important; }
+.s9w-character_info .attr-label:lang(vi), .s9w-character_info.lang-vi .attr-label { left: 30px !important; width: 130px !important; transform: none !important; }
 .s9w-character_info .level-label:lang(vi), .s9w-character_info.lang-vi .level-label { left: 24px !important; width: 39px !important; transform: none !important; }`;
 
 /**
