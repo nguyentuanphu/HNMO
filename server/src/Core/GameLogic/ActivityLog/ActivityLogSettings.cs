@@ -57,6 +57,9 @@ public sealed class ActivityLogSettings
     /// <summary>Gets or sets a value indicating whether the public item trail masks character names and ignores character filters.</summary>
     public bool PublicItemTrailMaskCharacters { get; set; }
 
+    /// <summary>Gets or sets the optional host time zone identifier used for admin display and date filtering. Defaults to <see cref="TimeZoneInfo.Local"/>.</summary>
+    public string? TimeZoneId { get; set; }
+
     /// <summary>Gets the clamped minimum valuable upgrade level (<c>1..15</c>).</summary>
     public int EffectiveMinValuableUpgradeLevel => Math.Clamp(this.MinValuableUpgradeLevel, MinAllowedUpgradeLevel, MaxAllowedUpgradeLevel);
 
@@ -68,4 +71,23 @@ public sealed class ActivityLogSettings
     /// <returns>The archive storage key.</returns>
     public static string GetArchiveStorageKey(string storageKey)
         => string.IsNullOrWhiteSpace(storageKey) ? DefaultStorageKey + ":archive" : storageKey.Trim() + ":archive";
+
+    /// <summary>Resolves the configured host time zone, defaulting to <see cref="TimeZoneInfo.Local"/>.</summary>
+    /// <returns>The resolved <see cref="TimeZoneInfo"/>.</returns>
+    public TimeZoneInfo ResolveHostTimeZone()
+    {
+        if (string.IsNullOrWhiteSpace(this.TimeZoneId))
+        {
+            return TimeZoneInfo.Local;
+        }
+
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(this.TimeZoneId.Trim());
+        }
+        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
+        {
+            return TimeZoneInfo.Local;
+        }
+    }
 }

@@ -25,4 +25,16 @@ public interface IActivityLogPersistence
     /// <param name="retentionCutoffUtc">The UTC retention cutoff (compared against <see cref="ActivityLogEntry.TimestampUtc"/>).</param>
     /// <returns>The number of rows archived.</returns>
     int ArchiveExpired(string storageKey, string archiveKey, DateTime nowUtc, DateTime retentionCutoffUtc);
+
+    /// <summary>Counts archived rows whose event timestamp is strictly older than <paramref name="cutoffUtc"/>.</summary>
+    /// <param name="archiveKey">The archive storage key.</param>
+    /// <param name="cutoffUtc">The UTC cutoff timestamp.</param>
+    /// <returns>The count of matching archived rows.</returns>
+    int CountArchivedOlderThan(string archiveKey, DateTime cutoffUtc) => 0;
+
+    /// <summary>Deletes archived rows whose event timestamp is strictly older than <paramref name="cutoffUtc"/>.</summary>
+    /// <param name="archiveKey">The archive storage key.</param>
+    /// <param name="cutoffUtc">The UTC cutoff timestamp.</param>
+    /// <returns>The count of deleted archived rows.</returns>
+    int DeleteArchivedOlderThan(string archiveKey, DateTime cutoffUtc) => 0;
 }

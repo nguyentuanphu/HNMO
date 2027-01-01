@@ -7,8 +7,11 @@ namespace HNMO.GameLogic.ActivityLog;
 /// <summary>Filter and paging options for querying <see cref="ActivityLogService"/>.</summary>
 public sealed record ActivityLogQuery
 {
-    /// <summary>Gets the single account filter (matches primary or partner account).</summary>
+    /// <summary>Gets the single account substring filter (matches primary or partner account).</summary>
     public string? Account { get; init; }
+
+    /// <summary>Gets the optional second account filter paired with <see cref="Account"/> (strictly unordered pair; ignored when <see cref="Account"/> is blank).</summary>
+    public string? PartnerAccount { get; init; }
 
     /// <summary>Gets the unordered pair of accounts (matches events between A and B in either direction).</summary>
     public (string First, string Second)? AccountPair { get; init; }

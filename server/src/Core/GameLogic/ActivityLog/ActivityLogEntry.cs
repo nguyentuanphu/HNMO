@@ -34,6 +34,9 @@ public sealed record ActivityLogEntry
     /// <summary>Gets the concise item summary text.</summary>
     public string ItemSummary { get; init; } = string.Empty;
 
+    /// <summary>Gets optional legacy item identifiers retained from imported/older logs.</summary>
+    public string? LegacyItemIds { get; init; }
+
     /// <summary>Gets the permanent item origin serials involved in this event.</summary>
     public IReadOnlyList<Guid> OriginSerials { get; init; } = [];
 
