@@ -202,6 +202,11 @@ const PARTNER_NAME_WIDTH = 78;
 const WEB_CSS = `
 #your_id_text.sharp-text { width: calc(60px * var(--root-scale)) !important; overflow: hidden; text-overflow: ellipsis; }
 #your_level_text.sharp-text { left: auto !important; right: 11px !important; width: auto !important; transform-origin: right top !important; text-align: right !important; font-size: calc(9.5px * var(--root-scale)) !important; }
+@media (max-height: 520px) {
+  #panel:has(.option-labels) #title { top: 10px !important; }
+  #panel:has(.option-labels) .title-text { font-size: calc(13.5px * var(--root-scale)) !important; }
+  #panel .option-labels { top: 31px !important; }
+}
 `;
 
 // One RML window with an item grid (and, for the inventory, equipment slots).
