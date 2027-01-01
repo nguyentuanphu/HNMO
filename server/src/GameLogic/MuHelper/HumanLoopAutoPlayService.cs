@@ -219,7 +219,7 @@ public sealed record CharacterHumanLoopPreferences(
     bool AutoMapProgressionEnabled = false,
     bool AutoJoinEventsEnabled = false,
     bool AutoResetEnabled = false,
-    bool AfkSummaryEnabled = false)
+    bool AfkSummaryEnabled = true)
 {
     /// <summary>Default preferences: everything OFF and no stat split saved.</summary>
     public static CharacterHumanLoopPreferences DefaultOff { get; } = new();
@@ -284,22 +284,19 @@ public sealed class HumanLoopAutoPlayService
     /// <summary>Optional Hub feature gate override for unit tests.</summary>
     internal static IHubFeatureGate? HubFeatureGateOverrideForTests { get; set; }
 
-    /// <summary>Gets whether the character opted into offline AFK summary.</summary>
+    /// <summary>Gets whether the character opted into offline AFK summary (on by default when no preference is stored).</summary>
     public static bool IsCharacterAfkSummaryEnabled(Player player)
-        => player.SelectedCharacter is { Id: var cid } && cid != Guid.Empty && GetCharacterPreferences(cid).AfkSummaryEnabled;
+        => player.SelectedCharacter is { Id: var cid } && cid != Guid.Empty
+            ? GetCharacterPreferences(cid).AfkSummaryEnabled
+            : true;
 
     /// <summary>
-    /// Returns whether Auto Reset is allowed for <paramref name="player"/> (requires Hub gate <c>autoplay_human_loop</c>
-    /// AND <see cref="PlugIns.ResetOptions.ResetOptionsPlugIn"/> enabled with <c>Delegated.Enabled</c>).
+    /// Returns whether Auto Reset is allowed for <paramref name="player"/> (requires <see cref="PlugIns.ResetOptions.ResetOptionsPlugIn"/>
+    /// with <c>Delegated.Enabled</c>, without gating on Hub <c>autoplay_human_loop</c>).
     /// </summary>
     public static bool IsAutoResetAllowed(Player player, IHubFeatureGate? featureGate = null)
     {
         if (player is null)
-        {
-            return false;
-        }
-
-        if (!(featureGate ?? HubFeatureGateOverrideForTests ?? HubFeatureGate.Default).IsFeatureAllowed(FeatureSwitchKey))
         {
             return false;
         }

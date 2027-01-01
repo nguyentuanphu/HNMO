@@ -1134,6 +1134,15 @@ public sealed class HumanLoopAutoPlayTests
             helper.Start();
             await helper.DisposeAsync().ConfigureAwait(false);
             Assert.That(helper.LastOfflineSummary, Is.Null);
+
+            // 3) No stored preference -> AFK summary defaults to ON; Delegated reset does not depend on Hub gate.
+            var freshPlayer = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+            freshPlayer.SelectedCharacter!.Id = Guid.NewGuid();
+            Assert.That(HumanLoopAutoPlayService.IsCharacterAfkSummaryEnabled(freshPlayer), Is.True);
+            resetPlugIn.Configuration.Delegated.Enabled = true;
+            var offGate = new Mock<IHubFeatureGate>();
+            offGate.Setup(g => g.IsFeatureAllowed(HumanLoopAutoPlayService.FeatureSwitchKey)).Returns(false);
+            Assert.That(HumanLoopAutoPlayService.IsAutoResetAllowed(freshPlayer, offGate.Object), Is.True);
         }
         finally
         {
