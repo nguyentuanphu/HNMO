@@ -2331,6 +2331,8 @@ public sealed class SetupWizardService : ISetupWizardService
                     return errors;
                 }
 
+                await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
                 if (pluginOps is not null)
                 {
                     await PlugInSettingsEdit.Of(typeof(RateTuningPlugIn), rateSaved, rateActive)
