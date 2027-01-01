@@ -221,11 +221,11 @@ const OPTION_NAMES_VI: Record<string, string> = {
   'Additional Elemental Occurence Chance +%d%%': 'Tỉ lệ thêm hiệu ứng nguyên tố +%d%%',
 };
 
-/** The name of an option in the player's language; an unknown option uses a localized fallback in both languages. */
+/** The name of an option in the player's language; in English always the name from the server. */
 function optionName(name: string): string {
   const base = name.replace(/ \(in (PvP|Raids)\)/, '');
   const translated = OPTION_NAMES_VI[base];
-  if (!translated) return vi() ? 'Tùy chọn khác' : 'Unknown option';
+  if (!translated) return vi() ? 'Tùy chọn khác' : name;
   if (!vi()) return name;
   const fight = name.includes('(in PvP)') ? ' (PvP)' : name.includes('(in Raids)') ? ' (đánh quái)' : '';
   return translated + fight;
