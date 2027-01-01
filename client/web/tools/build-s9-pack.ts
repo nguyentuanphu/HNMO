@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const SEASON_FOLDER = /^(World\d+|Object\d+|Monster|Item|Skill|Effect|Player|NPC|Sound|Music)$/i;
+/** The Season 9 windows, their pictures and its world maps. Without them every Season 9 player sees the Season 6.3 windows. */
+export const SEASON_INTERFACE = /^Interface\/GFx\/.+\.(ozg|ozd|ozp)$/i;
 export const FOLDER_NOTES = /^(thumbs\.db|desktop\.ini|descript\.ion|\.ds_store)$|\.(psd|attbak|bak|tmp|xcf|pdn|orig)$/i;
 
 const FOLDER_NAMES = ['Monster', 'Item', 'Skill', 'Effect', 'Player', 'NPC', 'Sound', 'Music'];
@@ -36,6 +38,7 @@ export interface SeasonPackSummary {
 function canonicalFolder(top: string): string {
   if (/^world\d+$/i.test(top)) return 'WorldN';
   if (/^object\d+$/i.test(top)) return 'ObjectN';
+  if (/^interface$/i.test(top)) return 'Interface';
   return FOLDER_NAMES.find((name) => name.toLowerCase() === top.toLowerCase()) ?? top;
 }
 
@@ -97,7 +100,7 @@ export function buildSeasonPack({
 
   for (const rel of walk(season)) {
     const top = rel.includes('/') ? rel.slice(0, rel.indexOf('/')) : '';
-    if (!SEASON_FOLDER.test(top)) {
+    if (!SEASON_FOLDER.test(top) && !SEASON_INTERFACE.test(rel)) {
       summary.outside++;
       outside.add(top || '(top level)');
       continue;

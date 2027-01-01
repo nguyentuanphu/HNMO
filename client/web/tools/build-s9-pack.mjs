@@ -5,8 +5,8 @@
 //        [--base-allowlist <file>]
 //
 // The web server answers /data/s9/... from the pack first and from the base game for the rest
-// (client/web/bridge/SeasonData.cs). Only the world's looks and sounds come from a pack, so only those
-// folders are taken, and a file that is byte for byte the base game's file of the same path is left out:
+// (client/web/bridge/SeasonData.cs). Only the world's looks and sounds and the season's windows (Interface/GFx) come from a pack, so only those
+// are taken, and a file that is byte for byte the base game's file of the same path is left out:
 // the pack holds only what differs. Names are matched ignoring case, as the web server does.
 // A packaged HNMO folder keeps only the base files its own allowlist names (tools/build-allowlist.mjs), so
 // a Season 9 model can need a base file the folder doesn't have (a Season 9 model of Noria uses
@@ -31,8 +31,12 @@ const FOLDER_NAMES = ['Monster', 'Item', 'Skill', 'Effect', 'Player', 'NPC', 'So
 function canonicalFolder(top) {
   if (/^world\d+$/i.test(top)) return 'WorldN';
   if (/^object\d+$/i.test(top)) return 'ObjectN';
+  if (/^interface$/i.test(top)) return 'Interface';
   return FOLDER_NAMES.find((name) => name.toLowerCase() === top.toLowerCase()) ?? top;
 }
+
+/** The Season 9 windows, their pictures and its world maps. Without them every Season 9 player sees the Season 6.3 windows. */
+export const SEASON_INTERFACE = /^Interface\/GFx\/.+\.(ozg|ozd|ozp)$/i;
 
 /** Folder notes and editor leftovers that are never game data. */
 export const FOLDER_NOTES = /^(thumbs\.db|desktop\.ini|descript\.ion|\.ds_store)$|\.(psd|attbak|bak|tmp|xcf|pdn|orig)$/i;
@@ -84,7 +88,7 @@ export function buildSeasonPack({ season, base, out, dryRun = false, baseAllowli
   const outside = new Set();
   for (const rel of walk(season)) {
     const top = rel.includes('/') ? rel.slice(0, rel.indexOf('/')) : '';
-    if (!SEASON_FOLDER.test(top)) {
+    if (!SEASON_FOLDER.test(top) && !SEASON_INTERFACE.test(rel)) {
       summary.outside++;
       outside.add(top || '(top level)');
       continue;
