@@ -24,8 +24,8 @@ DisableProgramGroupPage=yes
 DirExistsWarning=no
 
 [Tasks]
-Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"
-Name: "firewall"; Description: "Allow LAN / direct connections (local ports; not needed for Cloudflare Tunnel)"; GroupDescription: "Optional network rules:"; Flags: unchecked
+Name: "desktopicon"; Description: "Create a desktop shortcut / Tạo biểu tượng trên màn hình nền"; GroupDescription: "Additional shortcuts / Lối tắt bổ sung:"
+Name: "firewall"; Description: "Allow LAN / direct connections (local ports; not needed for Cloudflare Tunnel) / Cho phép kết nối LAN / trực tiếp (cổng nội bộ; không cần cho Cloudflare Tunnel)"; GroupDescription: "Optional network rules / Quy tắc mạng tùy chọn:"; Flags: unchecked
 
 [Files]
 ; Overwrite HNMO Server.exe + app/ ONLY; strictly preserve data/ on upgrades.
@@ -41,7 +41,7 @@ Name: "{autodesktop}\HNMO Server"; Filename: "{app}\HNMO Server.exe"; WorkingDir
 
 [Run]
 Filename: "netsh"; Parameters: "advfirewall firewall add rule name=""HNMO Server (Web/Game)"" dir=in action=allow program=""{app}\app\web\HNMO.exe"" enable=yes profile=private"; Flags: runhidden waituntilterminated; Tasks: firewall
-Filename: "{app}\HNMO Server.exe"; WorkingDir: "{app}"; Description: "Start HNMO Server now"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\HNMO Server.exe"; WorkingDir: "{app}"; Description: "Start HNMO Server now / Khởi động HNMO Server ngay"; Flags: nowait postinstall skipifsilent
 
 [Code]
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -54,7 +54,7 @@ begin
     TargetDir := ExpandConstant('{app}');
     if FileExists(TargetDir + '\HNMO Client.exe') or DirExists(TargetDir + '\client') then
     begin
-      MsgBox('Do not install HNMO Server inside the HNMO Desktop Client folder. Choose a dedicated folder such as HNMO-Server on your system drive.', mbError, MB_OK);
+      MsgBox('Do not install HNMO Server inside the HNMO Desktop Client folder. Choose a dedicated folder such as HNMO-Server on your system drive.' + #13#10 + 'Không cài đặt HNMO Server bên trong thư mục HNMO Desktop Client. Hãy chọn một thư mục riêng như HNMO-Server trên ổ hệ thống.', mbError, MB_OK);
       Result := False;
     end;
   end;
@@ -73,7 +73,7 @@ begin
       LegacySaveDir := ExpandConstant('{app}\save');
       if DirExists(DataDir) or DirExists(LegacySaveDir) then
       begin
-        if MsgBox('Keep my server saves and database (Recommended)?' + #13#10 + 'Click Yes to keep your saves and database, or No to delete all server data.', mbConfirmation, MB_YESNO or MB_DEFBUTTON1) = IDNO then
+        if MsgBox('Keep my server saves and database (Recommended)?' + #13#10 + 'Click Yes to keep your saves and database, or No to delete all server data.' + #13#10#13#10 + 'Giữ lại dữ liệu lưu và cơ sở dữ liệu server (Khuyên dùng)?' + #13#10 + 'Chọn Yes (Có) để giữ lại dữ liệu lưu và cơ sở dữ liệu, hoặc No (Không) để xóa toàn bộ dữ liệu server.', mbConfirmation, MB_YESNO or MB_DEFBUTTON1) = IDNO then
         begin
           if DirExists(DataDir) then DelTree(DataDir, True, True, True);
           if DirExists(LegacySaveDir) then DelTree(LegacySaveDir, True, True, True);
