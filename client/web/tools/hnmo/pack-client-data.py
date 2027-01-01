@@ -204,9 +204,9 @@ def pack(client_dir: Path, out_data_dir: Path, *, require_s9_interface: bool = F
         **first_pack_fields(packs[0]),
         "packs": packs,
     }
-    (out_data_dir / MANIFEST_NAME).write_text(
-        json.dumps(manifest, separators=(",", ":"), sort_keys=True), encoding="utf-8", newline="\n"
-    )
+    # Avoid Path.write_text(newline=...), which requires Python 3.10+; macOS ships Python 3.9.6.
+    with (out_data_dir / MANIFEST_NAME).open("w", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(manifest, separators=(",", ":"), sort_keys=True))
     return manifest
 
 
