@@ -177,7 +177,7 @@ import { mountRealmBar } from './ui/realmStatusBar.js';
 import { RealmServers } from './net/realmServers.js';
 import { DEFAULT_SERVER_GROUP_NAME, DEFAULT_SERVER_GROUP_NAME_VI, formatCharacterServerTitle, formatSharedChannelLabel, openServerSelect, type ServerSelectGroup, type ServerSelectWindow } from './ui/serverSelectWindow.js';
 import { showConfirm } from './ui/gameDialogs.js';
-import { type ServerListEntry, LoginRefusedError, fetchServerList, fetchGameServerAddress, withProbeAbort, login, loginWithTicket, fetchCharacters, enterWorld, createCharacter, deleteCharacter, creatableClasses, lastUnlockFlags, sanitizeCharacterNameInput, validateCharacterName, classDisplayName, CLASSES } from './net/session.js';
+import { type ServerListEntry, LoginRefusedError, fetchServerList, fetchGameServerAddress, withProbeAbort, login, loginWithTicket, fetchCharacters, enterWorld, createCharacter, deleteCharacter, creatableClasses, lastUnlockFlags, sanitizeCharacterNameInput, validateCharacterName, classDisplayName, classStepFromNumber, CLASSES } from './net/session.js';
 import type { WorldData } from './world.js';
 import type { TerrainMesh } from './terrain.js';
 import type { Character } from './game/characters.js';
@@ -3133,7 +3133,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     pvp: server.meta?.pvpEnabled,
   }, isVi);
   const characterWindow = new CharacterWindow({
-    connection, stats, inventory, classIndex: character.classIndex, name: character.name, serverName: activeServerName,
+    connection, stats, inventory, classIndex: character.classIndex, classNumber: character.classNumber, classLevel: classStepFromNumber(character.classNumber) + 1, name: character.name, serverName: activeServerName,
     currentSkill: () => skills.skillAt(skills.current),
     pkLevel: () => stats.heroState,
     dockRight: () => coordinator.rightOffsetFor('character'),

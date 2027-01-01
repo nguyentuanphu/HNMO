@@ -348,13 +348,8 @@ class TempleHud {
   }
 }
 
+import { classDisplayName } from '../net/session.js';
 // ---------- Illusion Temple: the result ----------
-
-const CLASS_NAMES: string[][] = [
-  ['Dark Wizard', 'Soul Master', 'Grand Master'], ['Dark Knight', 'Blade Knight', 'Blade Master'], ['Elf', 'Muse Elf', 'High Elf'],
-  ['Magic Gladiator', 'Magic Gladiator', 'Dual Master'], ['Dark Lord', 'Dark Lord', 'Lord Emperor'],
-  ['Summoner', 'Bloody Summoner', 'Dimension Master'], ['Rage Fighter', 'Rage Fighter', 'Fist Master'],
-];
 
 interface TempleResultRow { team: string; name: string; class_name: string; added_exp: string; point: string; hero: boolean }
 interface TempleResultModel extends RmlModel {
@@ -389,7 +384,7 @@ class TempleResultWindow {
   async show(result: TempleResult): Promise<void> {
     this.fade = 0;
     const rows = (team: number, point: number): TempleResultRow[] => result.players.filter((p) => (team === Team.ALLIED ? p.team === Team.ALLIED : p.team !== Team.ALLIED)).map((p) => ({
-      team: p.team === Team.ALLIED ? T.MUAlliance : T.IllusionSorcery, name: p.name, class_name: CLASS_NAMES[p.classLine]?.[p.classStep] ?? '',
+      team: p.team === Team.ALLIED ? T.MUAlliance : T.IllusionSorcery, name: p.name, class_name: classDisplayName((p.classLine << 2) | (p.classStep === 2 ? 1 : p.classStep === 1 ? 2 : 0), p.classLine, 'en'),
       added_exp: String(p.experience), point: String(point), hero: p.name === this.options.heroName,
     }));
     this.model.allied_rows = rows(Team.ALLIED, result.allied);

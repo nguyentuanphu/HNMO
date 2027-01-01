@@ -292,13 +292,19 @@ const CLASS_TIER_NAMES_EN: readonly (readonly [string, string, string])[] = [
   ['Rage Fighter', 'Rage Fighter', 'Fist Master'],
 ];
 
+/** Class evolution step from raw server class byte: 0 = 1st, 1 = 2nd, 2 = 3rd. */
+export function classStepFromNumber(classNumber: number | undefined): 0 | 1 | 2 {
+  const raw = typeof classNumber === 'number' && Number.isFinite(classNumber) && classNumber >= 0 ? classNumber : 0;
+  return (raw & 1) !== 0 ? 2 : (raw & 2) !== 0 ? 1 : 0;
+}
+
 /** Real class name (1st, 2nd, or 3rd class) in EN/VI via i18n/vi.json from the server's raw class byte (e.g. 10 -> Muse Elf). */
 export function classDisplayName(classNumber: number | undefined, fallbackBaseClass = 0, lang: string = currentLanguage()): string {
   const raw = typeof classNumber === 'number' && Number.isFinite(classNumber) && classNumber >= 0
     ? classNumber
     : fallbackBaseClass << 2;
   const base = Math.min(Math.max(raw >> 2, 0), CLASS_TIER_NAMES_EN.length - 1);
-  const tier = (raw & 1) !== 0 ? 2 : (raw & 2) !== 0 ? 1 : 0;
+  const tier = classStepFromNumber(raw);
   const english = CLASS_TIER_NAMES_EN[base]![tier]!;
   return lang === 'vi' ? (translate(english) ?? english) : english;
 }
