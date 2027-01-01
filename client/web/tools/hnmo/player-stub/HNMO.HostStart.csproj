@@ -16,12 +16,13 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="BouncyCastle.Cryptography" Version="2.6.2" />
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.6.2" GeneratePathProperty="true" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="All" />
   </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="../integrity-pub.pem" LogicalName="HNMO.HostStart.integrity-pub.pem" />
+    <EmbeddedResource Include="$(PkgBouncyCastle_Cryptography)\lib\net461\BouncyCastle.Cryptography.dll" LogicalName="HNMO.HostStart.BouncyCastle.Cryptography.dll" Condition="Exists('$(PkgBouncyCastle_Cryptography)\lib\net461\BouncyCastle.Cryptography.dll')" />
   </ItemGroup>
 
 </Project>

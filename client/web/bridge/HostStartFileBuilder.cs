@@ -230,11 +230,26 @@ public static class HostStartFileBuilder
         var downloadFileName = SanitizeExecutableFileName(effectiveName);
 
         var output = (byte[])baseStubExeBytes.Clone();
-        if (brand.EffectiveIconPath is not null
-            && brand.EffectiveIconPath.EndsWith(".ico", StringComparison.OrdinalIgnoreCase)
-            && iconBytes is not null)
+        if (brand.EffectiveIconPath is not null && iconBytes is not null)
         {
-            output = PeIconResourceWriter.ReplaceIconResource(output, iconBytes);
+            byte[]? icoToEmbed = null;
+            if (brand.EffectiveIconPath.EndsWith(".ico", StringComparison.OrdinalIgnoreCase))
+            {
+                icoToEmbed = iconBytes;
+            }
+            else if (brand.EffectiveIconPath.EndsWith(".png", StringComparison.OrdinalIgnoreCase) && iconBytes.Length >= 24)
+            {
+                // Valid PNG-in-ICO works natively on Windows Vista+ without external tools on Linux or Windows.
+                var pngW = Math.Clamp((int)BinaryPrimitives.ReadUInt32BigEndian(iconBytes.AsSpan(16, 4)), 1, 256);
+                var pngH = Math.Clamp((int)BinaryPrimitives.ReadUInt32BigEndian(iconBytes.AsSpan(20, 4)), 1, 256);
+                var sizeKey = Math.Max(pngW, pngH);
+                icoToEmbed = BuildMultiSizeIco(new Dictionary<int, byte[]> { [sizeKey] = iconBytes });
+            }
+
+            if (icoToEmbed is not null)
+            {
+                output = PeIconResourceWriter.ReplaceIconResource(output, icoToEmbed);
+            }
         }
 
         var profilePayload = new Dictionary<string, object>

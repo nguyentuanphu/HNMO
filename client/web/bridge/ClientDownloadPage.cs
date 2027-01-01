@@ -882,13 +882,7 @@ internal static class ClientDownloadPage
             ? $"\n      <a id=\"hostStartDownloadLink\" class=\"btn secondary\" href=\"{safeStartFileHref}\" data-i18n=\"btnDownloadHostStart\">Download host start (.exe)</a>"
             : string.Empty;
         var hostStartNoteHtml = hostStartAvailable
-            ? """
-
-    <p class="os-note" id="hostStartSmartScreenNote">
-      <strong>Windows note:</strong> Your browser or Windows may show an &ldquo;Unknown publisher&rdquo; prompt for the customized host start file. Our official <code>HNMO.exe</code> is verified with Ed25519 before starting.<br>
-      <strong>Lưu ý Windows:</strong> Trình duyệt hoặc Windows có thể hiện cảnh báo &ldquo;Unknown publisher&rdquo; cho tệp khởi động riêng của server. Tệp <code>HNMO.exe</code> chính thức luôn được xác minh Ed25519 trước khi chạy.
-    </p>
-"""
+            ? "\n    <p class=\"os-note\" id=\"hostStartSmartScreenNote\" data-i18n=\"hostStartSmartScreenNote\">Windows note: Your browser or Windows may show an \"Unknown publisher\" prompt for the customized host start file. Our official HNMO.exe is verified with Ed25519 before starting.</p>"
             : string.Empty;
         var actionsHtml = clientEnabled
             ? $"""
@@ -1152,6 +1146,8 @@ internal static class ClientDownloadPage
       /*__BTN_DOWNLOAD_CLIENT_EN__*/
       btnDownloadMacosClient: 'Download HNMO-client-macos.zip',
       btnDownloadProfile: 'Download hnmo-server.json',
+      btnDownloadHostStart: 'Download host start (.exe)',
+      hostStartSmartScreenNote: 'Windows note: Your browser or Windows may show an "Unknown publisher" prompt for the customized host start file. Our official HNMO.exe is verified with Ed25519 before starting.',
       guideTitle: 'How to play',
       step1: 'Download and extract HNMO-client.zip to its own separate writable folder (e.g. HNMO-Client) — never inside your HNMO-Server folder.',
       step2: 'Open HNMO.exe and add this server: use the join link on its website, or type its address in the server list. (hnmo-server.json next to the launcher still works.)',
@@ -1176,6 +1172,8 @@ internal static class ClientDownloadPage
       /*__BTN_DOWNLOAD_CLIENT_VI__*/
       btnDownloadMacosClient: 'Tải HNMO-client-macos.zip',
       btnDownloadProfile: 'Tải hnmo-server.json',
+      btnDownloadHostStart: 'Tải tệp khởi động (.exe)',
+      hostStartSmartScreenNote: 'Lưu ý Windows: Trình duyệt hoặc Windows có thể hiện cảnh báo "Unknown publisher" cho tệp khởi động riêng của server. Tệp HNMO.exe chính thức luôn được xác minh Ed25519 trước khi chạy.',
       guideTitle: 'Hướng dẫn cài đặt',
       step1: 'Tải và giải nén HNMO-client.zip vào một thư mục riêng có quyền ghi (ví dụ HNMO-Client) — tuyệt đối không giải nén chung vào thư mục HNMO-Server.',
       step2: 'Mở HNMO.exe và thêm server này: dùng liên kết tham gia trên trang web của server, hoặc nhập địa chỉ vào danh sách server. (Vẫn có thể đặt tệp hnmo-server.json cạnh launcher.)',

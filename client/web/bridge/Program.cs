@@ -1195,22 +1195,36 @@ app.MapGet("/download/host-start.exe", async (HttpContext ctx, IHttpClientFactor
     var season = ctx.Request.Query["season"].ToString();
     var stubBytes = await File.ReadAllBytesAsync(stubPath, ctx.RequestAborted).ConfigureAwait(false);
 
-    // Fetch saved brand logo bytes (bounded to MaxIconBytes) so icon updates rebuild the file and change ETag.
+    // Fetch saved brand logo bytes (supports relative paths like /media/logo.png and logos up to 512 KB).
     byte[]? iconBytes = null;
     string? iconRelPath = null;
     var effectiveLogoUrl = !string.IsNullOrWhiteSpace(metadata.LogoUrl) ? metadata.LogoUrl : gameLogoUrl;
-    if (!string.IsNullOrWhiteSpace(effectiveLogoUrl)
-        && Uri.TryCreate(effectiveLogoUrl, UriKind.Absolute, out var logoUri)
-        && (logoUri.Scheme == Uri.UriSchemeHttps || logoUri.Scheme == Uri.UriSchemeHttp))
+    Uri? logoUri = null;
+    if (!string.IsNullOrWhiteSpace(effectiveLogoUrl))
+    {
+        if (Uri.TryCreate(effectiveLogoUrl, UriKind.Absolute, out var absUri)
+            && (absUri.Scheme == Uri.UriSchemeHttps || absUri.Scheme == Uri.UriSchemeHttp))
+        {
+            logoUri = absUri;
+        }
+        else if (effectiveLogoUrl.StartsWith("/", StringComparison.Ordinal)
+            && Uri.TryCreate(portalOptions.EffectiveApiBaseUrl.TrimEnd('/') + effectiveLogoUrl, UriKind.Absolute, out var relUri))
+        {
+            logoUri = relUri;
+        }
+    }
+
+    const int maxLogoDownloadBytes = 512 * 1024;
+    if (logoUri is not null)
     {
         try
         {
             using var resp = await http.GetAsync(logoUri, HttpCompletionOption.ResponseHeadersRead, ctx.RequestAborted).ConfigureAwait(false);
             if (resp.IsSuccessStatusCode
-                && (resp.Content.Headers.ContentLength is null || resp.Content.Headers.ContentLength <= HNMO.Interfaces.HostBrandAssetValidator.MaxIconBytes))
+                && (resp.Content.Headers.ContentLength is null || resp.Content.Headers.ContentLength <= maxLogoDownloadBytes))
             {
                 var raw = await resp.Content.ReadAsByteArrayAsync(ctx.RequestAborted).ConfigureAwait(false);
-                if (raw.Length > 0 && raw.Length <= HNMO.Interfaces.HostBrandAssetValidator.MaxIconBytes)
+                if (raw.Length > 0 && raw.Length <= maxLogoDownloadBytes)
                 {
                     iconBytes = raw;
                     var ext = Path.GetExtension(logoUri.AbsolutePath);
