@@ -147,7 +147,7 @@ test('Blood Castle end-to-end @live-qa-only: /startbc -> Archangel -> combat + g
           if (slot === undefined) return;
           const worn = g.inventory.items.get(0);
           if (worn) {
-            const free = g.inventory.firstEmptySlot?.(g.inventory.items, { cols: 8, rows: 8 }, worn);
+            const free = g.inventory.firstEmptySlot?.(g.inventory.items, { firstSlot: 12, columns: 8, rows: 8 }, worn);
             if (free !== null && free !== undefined) g.inventory.move(0, 0, 0, free);
           }
           g.inventory.move(0, slot, 0, 0);
