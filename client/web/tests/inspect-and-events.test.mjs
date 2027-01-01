@@ -158,7 +158,17 @@ test('R21 AQ2 F2/F4: desktop maps all 4 realms and wires privacy toggle', async 
     'utf8',
   );
   assert.match(nameSrc, /RequestSetPrivacy/);
-  assert.match(nameSrc, /vm\.hideToggleLabel/);
+  assert.match(nameSrc, /CHnmoInspectWindow::Instance\(\)\.Sync\(\)/);
+
+  // The label and the button stand in the framed window since it replaced the text lines.
+  const inspectSrc = readFileSync(
+    new URL('../../src/source/UI/Hnmo/HnmoInspectWindow.cpp', import.meta.url),
+    'utf8',
+  );
+  assert.match(inspectSrc, /vm\.hideToggleLabel/);
+  assert.match(inspectSrc, /RequestSetPrivacy/);
+  assert.match(inspectSrc, /return "s9"/);
+  assert.match(inspectSrc, /return "arena"/);
 });
 
 test('EV-T04: reminders are season-scoped, reconcile moved/cancelled/off events, preserve ahead-clock on reload, and report true minutes left', async () => {

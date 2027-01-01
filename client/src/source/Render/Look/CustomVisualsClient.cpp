@@ -13,6 +13,8 @@
 #include <cctype>
 #include <chrono>
 #include <cmath>
+#include <mutex>
+#include <thread>
 
 namespace Render::Look
 {
@@ -1130,6 +1132,121 @@ CustomSliceLoadResult CustomVisualsClient::FetchAndApplyForSeason(
     }
     m_backoffUntilMs = 0;
     return LoadCombinedSliceJson(raw, seasonCode);
+}
+
+struct CustomVisualsClient::PendingFetchSlot
+{
+    std::mutex mutex;
+    bool hasResult = false;
+    std::uint64_t generation = 0;
+    std::string seasonCode;
+    std::string rawJson;
+    std::int64_t completedMs = 0;
+};
+
+void CustomVisualsClient::RequestAsyncFetchForSeason(
+    std::string_view seasonCode,
+    std::string_view serverKey,
+    std::int64_t nowMs)
+{
+    const std::int64_t currentMs = nowMs >= 0
+        ? nowMs
+        : std::chrono::duration_cast<std::chrono::milliseconds>(
+              std::chrono::steady_clock::now().time_since_epoch())
+              .count();
+
+    const std::string lowerSeason = ToLowerAscii(seasonCode);
+    const std::string nextServer(serverKey);
+    if ((!m_activeSeasonKey.empty() && m_activeSeasonKey != lowerSeason) ||
+        (!m_activeServerKey.empty() && m_activeServerKey != nextServer))
+    {
+        RevertAllToDefaults();
+        m_backoffUntilMs = 0;
+    }
+    m_activeSeasonKey = lowerSeason;
+    m_activeServerKey = nextServer;
+
+    if (!m_fetcher || IsFetchBackedOff(currentMs))
+    {
+        return;
+    }
+
+    if (!m_pendingSlot)
+    {
+        m_pendingSlot = std::make_shared<PendingFetchSlot>();
+    }
+
+    const std::uint64_t gen = ++m_fetchGeneration;
+    CustomVisualsFetchFn fetcherCopy = m_fetcher;
+    std::string seasonCopy(seasonCode);
+    std::shared_ptr<PendingFetchSlot> slot = m_pendingSlot;
+
+    std::thread([fetcherCopy = std::move(fetcherCopy), seasonCopy = std::move(seasonCopy), gen, slot]() mutable {
+        std::string raw;
+        try
+        {
+            raw = fetcherCopy(seasonCopy, "");
+        }
+        catch (...)
+        {
+            raw.clear();
+        }
+        const std::int64_t doneMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                        std::chrono::steady_clock::now().time_since_epoch())
+                                        .count();
+        std::lock_guard<std::mutex> lock(slot->mutex);
+        if (!slot->hasResult || gen >= slot->generation)
+        {
+            slot->hasResult = true;
+            slot->generation = gen;
+            slot->seasonCode = std::move(seasonCopy);
+            slot->rawJson = std::move(raw);
+            slot->completedMs = doneMs;
+        }
+    }).detach();
+}
+
+bool CustomVisualsClient::ApplyPendingFetchResult(std::int64_t nowMs)
+{
+    if (!m_pendingSlot)
+    {
+        return false;
+    }
+
+    std::uint64_t gen = 0;
+    std::string seasonCode;
+    std::string rawJson;
+    std::int64_t doneMs = 0;
+    {
+        std::lock_guard<std::mutex> lock(m_pendingSlot->mutex);
+        if (!m_pendingSlot->hasResult)
+        {
+            return false;
+        }
+        m_pendingSlot->hasResult = false;
+        gen = m_pendingSlot->generation;
+        seasonCode = std::move(m_pendingSlot->seasonCode);
+        rawJson = std::move(m_pendingSlot->rawJson);
+        doneMs = m_pendingSlot->completedMs;
+    }
+
+    // Drop stale response if another map/season change started after this request.
+    if (gen != m_fetchGeneration.load())
+    {
+        return false;
+    }
+
+    constexpr std::int64_t kFailureBackoffMs = 120000;
+    const std::int64_t currentMs = nowMs >= 0 ? nowMs : doneMs;
+    if (rawJson.empty())
+    {
+        m_backoffUntilMs = currentMs + kFailureBackoffMs;
+        RevertAllToDefaults();
+        return true;
+    }
+    m_backoffUntilMs = 0;
+    LoadCombinedSliceJson(rawJson, seasonCode);
+    return true;
 }
 
 CustomVisualsClient& GlobalCustomVisualsClient()

@@ -70,7 +70,7 @@ test('a click on another player attacks only with Ctrl', async ({ browser }) => 
   const { a, b, errors, close } = await pair(browser, 'test7', 'test8');
   try {
     // Out of the town's safe zone, on the way to the spiders (combat.spec.ts).
-    for (const goal of [{ x: 150, y: 100 }, { x: 155, y: 85 }]) {
+    for (const goal of [{ x: 150, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }]) {
       await a.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), goal);
       await expect.poll(() => a.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
     }

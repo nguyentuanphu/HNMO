@@ -29,6 +29,7 @@
 #include "Render/Look/CustomVisualsClient.h"
 #include "Render/Look/CustomVisualsPortalFetcher.h"
 #include "World/MapInfra/MapOverrideClient.h"
+#include "World/MapInfra/MapOverridePortalFetcher.h"
 #include "Engine/Object/ZzzObject.h"
 #include "Engine/Object/ZzzCharacter.h"
 #include "Engine/Object/ZzzInterface.h"
@@ -285,27 +286,34 @@ int OpenTerrainAttribute(wchar_t* FileName)
         return (-1);
     }
 
+    World::MapInfra::InstallMapOverridePortalFetcher();
     Render::Look::InstallCustomVisualsPortalFetcher();
     const auto& s9State = GameLogic::SeasonNine::SeasonNineClientState::Instance();
-    std::string_view visualSeason = "s6";
+    std::string_view mapSeason = "s6";
     switch (GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm())
     {
-    case GameLogic::SeasonNine::RealmKey::Classic: visualSeason = "classic"; break;
-    case GameLogic::SeasonNine::RealmKey::SeasonNine: visualSeason = "s9"; break;
-    case GameLogic::SeasonNine::RealmKey::Arena: visualSeason = "arena"; break;
+    case GameLogic::SeasonNine::RealmKey::Classic:
+        mapSeason = "classic";
+        break;
+    case GameLogic::SeasonNine::RealmKey::SeasonNine:
+        mapSeason = "s9";
+        break;
+    case GameLogic::SeasonNine::RealmKey::Arena:
+        mapSeason = "arena";
+        break;
     case GameLogic::SeasonNine::RealmKey::SeasonSix:
     default:
-        visualSeason = s9State.IsClassicRealm()
+        mapSeason = s9State.IsClassicRealm()
             ? "classic"
             : (s9State.IsSeasonNineRealm() ? "s9" : "s6");
         break;
     }
     const std::string serverKey = GameConfig::GetInstance().GetEffectiveWebHostUtf8() + ":" +
                                   std::to_string(GameConfig::GetInstance().GetEffectiveWebPort());
-    Render::Look::GlobalCustomVisualsClient().FetchAndApplyForSeason(visualSeason, serverKey);
-
-    World::MapInfra::GlobalMapOverrideClient().SnapshotVanillaAndApplyTerrain(
-        iMap, std::span<std::uint16_t>(TerrainWall, TERRAIN_SIZE * TERRAIN_SIZE));
+    World::MapInfra::GlobalMapOverrideClient().FetchAndApplyForMap(iMap, mapSeason, std::nullopt, serverKey);
+    // Objects only until server-side tile enforcement (feat/110-map-studio-server-tiles) is joined,
+    // matching the web client so players never see a fake safezone or wall.
+    Render::Look::GlobalCustomVisualsClient().RequestAsyncFetchForSeason(mapSeason, serverKey);
 
     return iMap;
 }

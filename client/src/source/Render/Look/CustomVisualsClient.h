@@ -5,8 +5,10 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -187,7 +189,19 @@ public:
         std::string_view serverKey = {},
         std::int64_t nowMs = -1);
 
+    /// Starts an asynchronous background fetch (non-blocking) with a generation counter.
+    /// Any response from an older map/season change is discarded by ApplyPendingFetchResult().
+    void RequestAsyncFetchForSeason(
+        std::string_view seasonCode,
+        std::string_view serverKey = {},
+        std::int64_t nowMs = -1);
+
+    /// Applies a completed background fetch on the main thread if its generation still matches.
+    /// Returns true when a matching result was applied.
+    bool ApplyPendingFetchResult(std::int64_t nowMs = -1);
+
     [[nodiscard]] bool IsFetchBackedOff(std::int64_t nowMs) const noexcept;
+    [[nodiscard]] std::uint64_t FetchGeneration() const noexcept { return m_fetchGeneration.load(); }
 
     void RevertAllToDefaults();
 
@@ -248,6 +262,10 @@ private:
     std::string m_activeSeasonKey;
     std::string m_activeServerKey;
     std::int64_t m_backoffUntilMs = 0;
+
+    struct PendingFetchSlot;
+    std::atomic<std::uint64_t> m_fetchGeneration{0};
+    std::shared_ptr<PendingFetchSlot> m_pendingSlot;
 };
 
 [[nodiscard]] CustomVisualsClient& GlobalCustomVisualsClient();

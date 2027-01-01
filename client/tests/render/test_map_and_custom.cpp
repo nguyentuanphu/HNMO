@@ -340,7 +340,101 @@ TEST_CASE("CustomVisualsClient sanitizes overhead titles and strips PvM bonuses 
     CHECK(pvpZone.zeroPvpAdvantage);
 }
 
-TEST_CASE("CustomVisualsClient loads AD combined /portal/custom-visuals slice across 4 seasons with fail-closed backoff")
+TEST_CASE("MapOverrideClient FetchAndApplyForMap handles switch-off, broken, oversized, backoff, server/season switch, and all 4 seasons")
+{
+    MapOverrideClient client;
+    std::string response;
+    int fetchCalls = 0;
+    client.SetOverrideFetcher([&](int, std::string_view) {
+        ++fetchCalls;
+        return response;
+    });
+
+    // All four seasons load cleanly on map 0.
+    for (const std::string_view season : {"s6", "s9", "arena", "classic"})
+    {
+        response = MakeSampleMapOverrideJson(0, 3, season);
+        const auto res = client.FetchAndApplyForMap(0, season, std::nullopt, "srv-a:44405", 1000);
+        CHECK(res.accepted);
+        CHECK_FALSE(res.revertedToVanilla);
+        CHECK(client.HasActiveOverride(0));
+    }
+
+    // Switch off (enabled: false) reverts back to vanilla.
+    response = R"({"mapId": 0, "revision": 4, "enabled": false})";
+    const auto offRes = client.FetchAndApplyForMap(0, "s6", std::nullopt, "srv-a:44405", 2000);
+    CHECK_FALSE(offRes.accepted);
+    CHECK(offRes.revertedToVanilla);
+    CHECK_FALSE(client.HasActiveOverride(0));
+
+    // Switch off (isVanilla: true) also reverts back to vanilla after an active load.
+    response = MakeSampleMapOverrideJson(0, 5, "s6");
+    CHECK(client.FetchAndApplyForMap(0, "s6", std::nullopt, "srv-a:44405", 3000).accepted);
+    response = R"({"mapId": 0, "revision": 6, "isVanilla": true})";
+    const auto vanillaRes = client.FetchAndApplyForMap(0, "s6", std::nullopt, "srv-a:44405", 4000);
+    CHECK_FALSE(vanillaRes.accepted);
+    CHECK(vanillaRes.revertedToVanilla);
+    CHECK_FALSE(client.HasActiveOverride(0));
+
+    // Broken JSON reverts fail-closed to vanilla.
+    response = MakeSampleMapOverrideJson(0, 7, "s6");
+    CHECK(client.FetchAndApplyForMap(0, "s6", std::nullopt, "srv-a:44405", 5000).accepted);
+    response = "{not valid json";
+    const auto brokenRes = client.FetchAndApplyForMap(0, "s6", std::nullopt, "srv-a:44405", 6000);
+    CHECK_FALSE(brokenRes.accepted);
+    CHECK(brokenRes.revertedToVanilla);
+    CHECK_FALSE(client.HasActiveOverride(0));
+
+    // Oversized payload (> 32 KB) reverts fail-closed to vanilla.
+    response = MakeSampleMapOverrideJson(0, 8, "s6");
+    CHECK(client.FetchAndApplyForMap(0, "s6", std::nullopt, "srv-a:44405", 7000).accepted);
+    response = std::string(kMaxMapOverrideBytes + 1, ' ');
+    const auto bigRes = client.FetchAndApplyForMap(0, "s6", std::nullopt, "srv-a:44405", 8000);
+    CHECK_FALSE(bigRes.accepted);
+    CHECK(bigRes.revertedToVanilla);
+    CHECK(bigRes.errorCode == "payload_too_large");
+    CHECK_FALSE(client.HasActiveOverride(0));
+
+    // Empty response (unreachable portal) reverts and engages 2-minute backoff.
+    response = MakeSampleMapOverrideJson(0, 9, "s6");
+    CHECK(client.FetchAndApplyForMap(0, "s6", std::nullopt, "srv-a:44405", 9000).accepted);
+    response.clear();
+    const int callsBeforeEmpty = fetchCalls;
+    const auto emptyRes = client.FetchAndApplyForMap(0, "s6", std::nullopt, "srv-a:44405", 10000);
+    CHECK_FALSE(emptyRes.accepted);
+    CHECK(emptyRes.revertedToVanilla);
+    CHECK(emptyRes.errorCode == "fetch_empty");
+    CHECK(client.IsFetchBackedOff(10000 + 60000));
+    CHECK_FALSE(client.IsFetchBackedOff(10000 + 120000));
+    CHECK_FALSE(client.HasActiveOverride(0));
+
+    // Subsequent fetch within backoff skips network call immediately.
+    const auto backoffRes = client.FetchAndApplyForMap(0, "s6", std::nullopt, "srv-a:44405", 15000);
+    CHECK(backoffRes.errorCode == "fetch_backoff");
+    CHECK(backoffRes.revertedToVanilla);
+    CHECK(fetchCalls == callsBeforeEmpty + 1);
+
+    // Switching to another server clears previous server's override and resets backoff.
+    response = MakeSampleMapOverrideJson(0, 10, "s6");
+    CHECK(client.FetchAndApplyForMap(0, "s6", std::nullopt, "srv-a:44405", 200000).accepted);
+    CHECK(client.HasActiveOverride(0));
+    response.clear();
+    const auto otherSrvRes = client.FetchAndApplyForMap(0, "s6", std::nullopt, "srv-b:44405", 201000);
+    CHECK_FALSE(otherSrvRes.accepted);
+    CHECK(otherSrvRes.revertedToVanilla);
+    CHECK_FALSE(client.HasActiveOverride(0));
+
+    // Switching season clears cached override immediately.
+    response = MakeSampleMapOverrideJson(1, 1, "s6");
+    CHECK(client.FetchAndApplyForMap(1, "s6", std::nullopt, "srv-b:44405", 400000).accepted);
+    CHECK(client.HasActiveOverride(1));
+    response.clear();
+    const auto otherSeasonRes = client.FetchAndApplyForMap(0, "s9", std::nullopt, "srv-b:44405", 401000);
+    CHECK_FALSE(otherSeasonRes.accepted);
+    CHECK_FALSE(client.HasActiveOverride(1));
+}
+
+TEST_CASE("CustomVisualsClient loads AD combined /portal/custom-visuals slice across 4 seasons with fail-closed backoff and async generation guard")
 {
     CustomVisualsClient custom;
     std::string response;
@@ -420,4 +514,11 @@ TEST_CASE("CustomVisualsClient loads AD combined /portal/custom-visuals slice ac
     response.clear();
     CHECK_FALSE(custom.FetchAndApplyForSeason("s6", "srv-b:44405", 201000).accepted);
     CHECK_FALSE(custom.HasActiveTitles());
+
+    // Generation counter increments across async requests so stale replies never overwrite newer ones.
+    const auto genBefore = custom.FetchGeneration();
+    custom.RequestAsyncFetchForSeason("s6", "srv-c:44405", 300000);
+    CHECK(custom.FetchGeneration() == genBefore + 1);
+    custom.RequestAsyncFetchForSeason("s9", "srv-c:44405", 300001);
+    CHECK(custom.FetchGeneration() == genBefore + 2);
 }
