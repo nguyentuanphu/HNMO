@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 import { hasSeasonNineFrame, SEASON_NINE_LOOK_DOCUMENTS } from '../public/js/ui/seasonNineLayout.js';
+import { applySeasonNineArtStyle, S9_FALLBACK_WINDOW_CSS } from '../public/js/ui/seasonNineLook.js';
+import { setSeason } from '../public/js/dataRoot.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 test('server_select is included in Season 9 DOCUMENTS', () => {
   assert.equal(hasSeasonNineFrame('server_select'), true);
@@ -46,5 +53,40 @@ test('SEASON_NINE_LOOK_DOCUMENTS covers all approved windows without S9 files an
   ];
   for (const name of excluded) {
     assert.equal(SEASON_NINE_LOOK_DOCUMENTS.has(name), false, `${name} must stay excluded`);
+  }
+});
+
+test('openDocument injects S9 art style directly into shadow root (not document.head) on s9 only', () => {
+  const rmlSrc = readFileSync(path.join(__dirname, '../src/ui/rml.ts'), 'utf8');
+  assert.match(rmlSrc, /applySeasonNineArtStyle\(shadow, S9_FALLBACK_WINDOW_CSS\)/);
+  assert.doesNotMatch(rmlSrc, /syncSeasonNineLook\(/);
+
+  const appended = [];
+  const fakeShadow = {
+    querySelector: (sel) => (sel === 'style[data-s9-art]' ? appended.find((n) => n.attrs['data-s9-art'] !== undefined) ?? null : null),
+    appendChild: (node) => { appended.push(node); return node; },
+  };
+  const prevDoc = globalThis.document;
+  globalThis.document = {
+    createElement: () => ({
+      attrs: {},
+      textContent: '',
+      setAttribute(k, v) { this.attrs[k] = v; },
+    }),
+  };
+  try {
+    setSeason('s6');
+    applySeasonNineArtStyle(fakeShadow, S9_FALLBACK_WINDOW_CSS);
+    assert.equal(appended.length, 0);
+
+    setSeason('s9');
+    applySeasonNineArtStyle(fakeShadow, S9_FALLBACK_WINDOW_CSS);
+    assert.equal(appended.length, 1);
+    assert.match(appended[0].textContent, /\/data\/Interface\/RmlUi\/themes\/s9\/art\/popup_01_1\.png/);
+    assert.match(appended[0].textContent, /\/data\/Interface\/RmlUi\/themes\/s9\/art\/btn_s01\.png/);
+    assert.doesNotMatch(appended[0].textContent, /__S9_ART__/);
+  } finally {
+    setSeason('s6');
+    globalThis.document = prevDoc;
   }
 });

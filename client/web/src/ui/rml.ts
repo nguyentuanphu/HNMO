@@ -11,7 +11,7 @@ import { createDocumentScheduler } from './rmlScheduler.js';
 import { cssUrl, decoratorList, imageColorCss, ninepatchBorderWidths, onPaintArea, parseSpriteResolution, remToDocumentRem, screenLessDocument, tiledHorizontalCss } from './rcssUnits.js';
 import { currentSeason } from '../dataRoot.js';
 import { applySeasonNineFrame, fitSeasonNineTexts, hasSeasonNineFrame, parseThemeIni, rulesFor, SEASON_NINE_LOOK_DOCUMENTS, type SeasonNineSize } from './seasonNineLayout.js';
-import { syncSeasonNineLook } from './seasonNineLook.js';
+import { applySeasonNineArtStyle, S9_FALLBACK_WINDOW_CSS } from './seasonNineLook.js';
 import { seasonNineCanvas } from './seasonNinePictures.js';
 import { completeLater, createFailureWaits, createRetryLimit, retryQuickFailures, type RetryLimit } from './pictureRetry.js';
 
@@ -1071,7 +1071,7 @@ export async function openDocument(
   }
   shadow.append(root);
   if (!seasonNine && SEASON_NINE_LOOK_DOCUMENTS.has(name)) {
-    syncSeasonNineLook(root.querySelector<HTMLElement>('#panel') ?? root);
+    applySeasonNineArtStyle(shadow, S9_FALLBACK_WINDOW_CSS);
   }
 
   loadThemeFonts();

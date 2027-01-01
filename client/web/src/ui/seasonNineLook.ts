@@ -194,6 +194,41 @@ export function syncSeasonNineLook(element: HTMLElement): void {
 
 const S9_ART_BASE = '/data/Interface/RmlUi/themes/s9/art';
 
+/** Shadow-root bronze/crimson Season 9 frame overrides for RML windows lacking a dedicated themes/s9/ file. */
+export const S9_FALLBACK_WINDOW_CSS = `
+#panel, .hnmo-s9-shadow-panel {
+  border-color: #6b5333 !important;
+  color: #e6dcc8 !important;
+  background: url("__S9_ART__/popup_01_1.png") center top / 100% 73px no-repeat,
+    url("__S9_ART__/popup_bg01.png") center 73px / 100% calc(100% - 140px) repeat-y,
+    url("__S9_ART__/popup_bg03.png") center bottom / 100% 73px no-repeat !important;
+}
+#panel :is(.title, .panel-title, .dialog-title, #title) {
+  color: #ffe0a0 !important;
+}
+#panel :is(button, .btn, .dialog-btn, .box-btn, .entry-btn, .menu-btn) {
+  color: #f0e2c0 !important;
+  border-image: url("__S9_ART__/btn_s01.png") 0 23% fill / 0 12px stretch !important;
+}
+#panel :is(button, .btn, .dialog-btn, .box-btn, .entry-btn, .menu-btn):hover:not(:disabled) {
+  color: #ffffff !important;
+  border-image: url("__S9_ART__/btn_s02.png") 0 23% fill / 0 12px stretch !important;
+}
+#panel :is(button, .btn, .dialog-btn, .box-btn, .entry-btn, .menu-btn):active:not(:disabled) {
+  border-image: url("__S9_ART__/btn_s03.png") 0 23% fill / 0 12px stretch !important;
+}
+#panel :is(.close-btn, #btn_close, #btn_exit) {
+  border-image: none !important;
+  background: url("__S9_ART__/btn_close01.png") center / 19px 19px no-repeat !important;
+}
+#panel :is(.close-btn, #btn_close, #btn_exit):hover {
+  background-image: url("__S9_ART__/btn_close02.png") !important;
+}
+#panel :is(.close-btn, #btn_close, #btn_exit):active {
+  background-image: url("__S9_ART__/btn_close03.png") !important;
+}
+`;
+
 /** Applies Season 9 bronze/crimson art overrides to an RML shadow root that lacks its own GFx frame. */
 export function applySeasonNineArtStyle(root: ParentNode & { appendChild(node: Node): Node }, css: string): void {
   if (currentSeason() !== 's9') return;
