@@ -68,12 +68,17 @@ export function dockTop(): number {
  * Scale for a fixed-size RML panel (`panelWidth` x `panelHeight` in design px) so it fits inside
  * short or narrow viewports (such as landscape phones at 844x390 or portrait tablets) without clipping.
  */
+/** Height in screen pixels occupied by the bottom HUD main bar. */
+export function hudBarHeight(): number {
+  return HUD_FRAME_HEIGHT * hudScale();
+}
+
 export function fittedPanelScale(
   panelWidth: number,
   panelHeight: number,
   baseScale = uiScale(),
   padX = 16,
-  padY = 20,
+  padY = Math.max(20, hudBarHeight()),
 ): number {
   const maxW = Math.max(240, window.innerWidth - padX);
   const maxH = Math.max(200, window.innerHeight - padY);
@@ -82,10 +87,11 @@ export function fittedPanelScale(
   return Math.max(0.45, Math.min(baseScale, fitX, fitY));
 }
 
-/** Top offset for a docked RML panel: keeps desktop HUD alignment when it fits, or centres on short viewports. */
+/** Top offset for a docked RML panel: keeps desktop HUD alignment and always ends above the main bar when it fits. */
 export function fittedDockTop(panelHeight: number, scale: number, padY = 20): number {
   const scaledHeight = panelHeight * scale;
-  if (window.innerHeight - HUD_FRAME_HEIGHT * hudScale() >= scaledHeight) return dockTop();
+  const room = window.innerHeight - hudBarHeight();
+  if (room >= scaledHeight) return Math.min(dockTop(), Math.max(0, Math.round(room - scaledHeight)));
   return Math.max(Math.round(padY / 2), Math.round((window.innerHeight - scaledHeight) / 2));
 }
 
