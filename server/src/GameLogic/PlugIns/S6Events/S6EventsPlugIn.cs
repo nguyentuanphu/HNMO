@@ -1826,9 +1826,10 @@ public sealed class S6EventsPlugIn :
         var logger = gameContext.LoggerFactory.CreateLogger<S6EventsPlugIn>();
         if (!await EventRewardLedger.QueueAsync(gameContext, accountId, WaitingRewardKind, rewardId, owed.CharacterName, System.Text.Json.JsonSerializer.Serialize(owed), logger).ConfigureAwait(false))
         {
-            // The database can't take the row (or the account has no id): as before, the reward goes straight into the
-            // bag, or the state file keeps it (same id, same payload) until the next login moves it into the database.
-            if (player is not null && await S6EventsEngine.TryDeliverGoodsAsync(player, owed).ConfigureAwait(false))
+            // Only bypass the ledger when the account has no persistent id (synthetic test double).
+            // When the database write failed or had an uncertain answer for a real account, keep the same rewardId
+            // in the state file instead of delivering directly to the bag, so a restart can never pay it twice.
+            if (accountId == Guid.Empty && player is not null && await S6EventsEngine.TryDeliverGoodsAsync(player, owed).ConfigureAwait(false))
             {
                 return;
             }
