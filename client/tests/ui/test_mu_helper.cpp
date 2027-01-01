@@ -734,3 +734,68 @@ TEST_CASE("SeasonNineClientState parses muHelperPolicy.features.buffs from F5 59
     GameLogic::SeasonNine::ClientState().Reset();
     CHECK(GameLogic::SeasonNine::ClientState().MuHelperPolicy().buffs.allowed);
 }
+
+TEST_CASE("HnmoAutoPlayState F5 84/85 autoMapProgression and autoJoinEvents roundtrip and rollback [ui][muhelper]")
+{
+    auto& state = MUHelper::HnmoState();
+    state.ResetPrefsForTesting();
+
+    const auto query = state.BuildPrefsQueryPacket();
+    REQUIRE(query.size() > 5);
+    CHECK(query[0] == 0xC2);
+    CHECK(query[3] == 0xF5);
+    CHECK(query[4] == 0x84);
+    const std::string queryBody(reinterpret_cast<const char*>(query.data() + 5), query.size() - 5);
+    CHECK(queryBody.find("\"queryOnly\":true") != std::string::npos);
+
+    auto makePrefsResponse = [](const std::string& json) {
+        std::vector<std::uint8_t> pkt(5 + json.size(), 0);
+        pkt[0] = 0xC2;
+        pkt[1] = static_cast<std::uint8_t>((pkt.size() >> 8) & 0xFF);
+        pkt[2] = static_cast<std::uint8_t>(pkt.size() & 0xFF);
+        pkt[3] = 0xF5;
+        pkt[4] = 0x85;
+        std::copy(json.begin(), json.end(), pkt.begin() + 5);
+        return pkt;
+    };
+
+    const auto initial = makePrefsResponse(
+        R"({"ok":true,"allowAutoMapProgression":true,"allowAutoJoinEvents":false,"autoMapProgression":false,"autoJoinEvents":false,"autoStatEnabled":true,"strPercent":50})");
+    REQUIRE(state.HandlePrefsPacket(initial.data(), initial.size()));
+    CHECK(state.Prefs().allowAutoMapProgression);
+    CHECK_FALSE(state.Prefs().allowAutoJoinEvents);
+    CHECK_FALSE(state.Prefs().autoMapProgression);
+    CHECK_FALSE(state.Prefs().autoJoinEvents);
+    CHECK_FALSE(state.PrefsSaveFailed());
+
+    CHECK_FALSE(state.ToggleAutoJoinEvents(true));
+    CHECK_FALSE(state.Prefs().autoJoinEvents);
+
+    REQUIRE(state.ToggleAutoMapProgression(true));
+    CHECK(state.Prefs().autoMapProgression);
+    const auto save = state.BuildPrefsSavePacket();
+    REQUIRE(save.size() > 5);
+    CHECK(save[0] == 0xC2);
+    CHECK(save[3] == 0xF5);
+    CHECK(save[4] == 0x84);
+    const std::string saveBody(reinterpret_cast<const char*>(save.data() + 5), save.size() - 5);
+    CHECK(saveBody.find("\"autoMapProgression\":true") != std::string::npos);
+    CHECK(saveBody.find("\"autoJoinEvents\":false") != std::string::npos);
+    CHECK(saveBody.find("\"autoStatEnabled\":true") != std::string::npos);
+
+    const auto failed = makePrefsResponse(
+        R"({"ok":false,"error":"save_failed","allowAutoMapProgression":true,"allowAutoJoinEvents":false,"autoMapProgression":false,"autoJoinEvents":false})");
+    REQUIRE(state.HandlePrefsPacket(failed.data(), failed.size()));
+    CHECK_FALSE(state.Prefs().autoMapProgression);
+    CHECK(state.PrefsSaveFailed());
+    CHECK(state.PrefsSaveErrorCode() == "save_failed");
+
+    const auto recovered = makePrefsResponse(
+        R"({"ok":true,"allowAutoMapProgression":true,"allowAutoJoinEvents":true,"autoMapProgression":true,"autoJoinEvents":true})");
+    REQUIRE(state.HandlePrefsPacket(recovered.data(), recovered.size()));
+    CHECK(state.Prefs().autoMapProgression);
+    CHECK(state.Prefs().autoJoinEvents);
+    CHECK_FALSE(state.PrefsSaveFailed());
+
+    state.ResetPrefsForTesting();
+}

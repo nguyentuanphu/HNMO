@@ -181,6 +181,8 @@ namespace
         l.uapDepositJewels = Tx("Auto-deposit Jewels (Shift+B)", "Tự gửi Ngọc (Shift+B)");
         l.uapPatrol = Tx("Multi-spot patrol", "Tuần tra nhiều điểm");
         l.uapPatrolIdle = Tx("Switch spot idle (s)", "Đổi điểm sau (giây)");
+        l.uapAutoMapProgression = Tx("Auto map progression", "Tự đổi map theo cấp");
+        l.uapAutoJoinEvents = Tx("Auto join events", "Tự vào sự kiện");
         l.uapAddSpot = Tx("+ Add Current Spot", "+ Lưu vị trí hiện tại");
         l.uapClearSpots = Tx("Clear Spots", "Xóa điểm");
         l.statTime = Tx("Session time", "Thời gian chạy");
@@ -314,6 +316,12 @@ void CMuHelperConfigWindow::Show(bool bShow)
         m_bHnmoInputsDirty = true;
         if (SocketClient && SocketClient->ToGameServer())
             SocketClient->ToGameServer()->SendHnmoUltimateAutoPlayRequest();
+        if (SocketClient != nullptr)
+        {
+            const auto queryPkt = MUHelper::HnmoState().BuildPrefsQueryPacket();
+            if (!queryPkt.empty())
+                SocketClient->Send(queryPkt.data(), static_cast<int32_t>(queryPkt.size()));
+        }
     }
     else
     {
@@ -437,19 +445,37 @@ void CMuHelperConfigWindow::OnHnmoToggle(const Rml::String& key)
     auto& s = state.Settings();
     auto flip = [](bool& value) { value = !value; };
 
-    if (key == "use_mana" && (!pol.enabled || pol.manaSdPotions.allowed)) flip(s.useManaPotion);
-    else if (key == "use_sd" && (!pol.enabled || pol.manaSdPotions.allowed)) flip(s.useSdPotion);
-    else if (key == "return_out_potions" && (!pol.enabled || pol.extrasTown.allowed)) flip(s.returnWhenOutOfPotions);
-    else if (key == "auto_deposit_jewels" && (!pol.enabled || pol.jewelDeposit.allowed)) flip(s.autoDepositJewels);
-    else if (key == "prioritize_rare" && (!pol.enabled || pol.targetPriority.allowed)) flip(s.prioritizeRareDrops);
-    else if (key == "return_bag_full" && (!pol.enabled || pol.extrasTown.allowed)) flip(s.returnWhenBagFull);
-    else if (key == "sell_junk" && (!pol.enabled || pol.extrasTown.allowed)) flip(s.sellJunk);
-    else if (key == "boss_focus" && (!pol.enabled || pol.bossFocus.allowed)) flip(s.bossFocus);
-    else if (key == "sparkle_guide" && (!pol.enabled || pol.sparkleGuide.allowed)) flip(s.sparkleGuide);
-    else if (key == "auto_return_death" && (!pol.enabled || pol.survival.allowed)) flip(s.autoReturnAfterDeath);
+    if (key == "use_mana" && pol.enabled && pol.manaSdPotions.allowed) flip(s.useManaPotion);
+    else if (key == "use_sd" && pol.enabled && pol.manaSdPotions.allowed) flip(s.useSdPotion);
+    else if (key == "return_out_potions" && pol.enabled && pol.extrasTown.allowed) flip(s.returnWhenOutOfPotions);
+    else if (key == "auto_deposit_jewels" && pol.enabled && pol.jewelDeposit.allowed) flip(s.autoDepositJewels);
+    else if (key == "prioritize_rare" && pol.enabled && pol.targetPriority.allowed) flip(s.prioritizeRareDrops);
+    else if (key == "return_bag_full" && pol.enabled && pol.extrasTown.allowed) flip(s.returnWhenBagFull);
+    else if (key == "sell_junk" && pol.enabled && pol.extrasTown.allowed) flip(s.sellJunk);
+    else if (key == "boss_focus" && pol.enabled && pol.bossFocus.allowed) flip(s.bossFocus);
+    else if (key == "sparkle_guide" && pol.enabled && pol.sparkleGuide.allowed) flip(s.sparkleGuide);
+    else if (key == "auto_return_death" && pol.enabled && pol.survival.allowed) flip(s.autoReturnAfterDeath);
     else if (key == "alert_death") flip(s.alertOnDeath);
     else if (key == "alert_bag_full") flip(s.alertOnBagFull);
-    else if (key == "patrol_enabled" && (!pol.enabled || pol.patrol.allowed)) flip(s.patrolEnabled);
+    else if (key == "patrol_enabled" && pol.enabled && pol.patrol.allowed) flip(s.patrolEnabled);
+    else if (key == "auto_map_progression")
+    {
+        if (state.ToggleAutoMapProgression(!state.Prefs().autoMapProgression) && SocketClient != nullptr)
+        {
+            const auto savePkt = state.BuildPrefsSavePacket();
+            if (!savePkt.empty())
+                SocketClient->Send(savePkt.data(), static_cast<int32_t>(savePkt.size()));
+        }
+    }
+    else if (key == "auto_join_events")
+    {
+        if (state.ToggleAutoJoinEvents(!state.Prefs().autoJoinEvents) && SocketClient != nullptr)
+        {
+            const auto savePkt = state.BuildPrefsSavePacket();
+            if (!savePkt.empty())
+                SocketClient->Send(savePkt.data(), static_cast<int32_t>(savePkt.size()));
+        }
+    }
 }
 
 void CMuHelperConfigWindow::OnRavenMode(int mode)
@@ -1120,6 +1146,11 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     hnmo.RegisterMember("prioritize_rare", &MuHelperHnmoModel::prioritizeRare);
     hnmo.RegisterMember("auto_deposit_jewels", &MuHelperHnmoModel::autoDepositJewels);
     hnmo.RegisterMember("patrol_enabled", &MuHelperHnmoModel::patrolEnabled);
+    hnmo.RegisterMember("allow_auto_map_progression", &MuHelperHnmoModel::allowAutoMapProgression);
+    hnmo.RegisterMember("allow_auto_join_events", &MuHelperHnmoModel::allowAutoJoinEvents);
+    hnmo.RegisterMember("auto_map_progression", &MuHelperHnmoModel::autoMapProgression);
+    hnmo.RegisterMember("auto_join_events", &MuHelperHnmoModel::autoJoinEvents);
+    hnmo.RegisterMember("prefs_save_error", &MuHelperHnmoModel::prefsSaveError);
     hnmo.RegisterMember("patrol_idle_seconds", &MuHelperHnmoModel::patrolIdleSeconds);
     hnmo.RegisterMember("spots_text", &MuHelperHnmoModel::spotsText);
     hnmo.RegisterMember("stat_time", &MuHelperHnmoModel::statTime);
@@ -1247,6 +1278,8 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     labels.RegisterMember("stat_trips", &MuHelperConfigLabels::statTrips);
     labels.RegisterMember("uap_reset_stats", &MuHelperConfigLabels::uapResetStats);
     labels.RegisterMember("uap_autopick", &MuHelperConfigLabels::uapAutopick);
+    labels.RegisterMember("uap_auto_map_progression", &MuHelperConfigLabels::uapAutoMapProgression);
+    labels.RegisterMember("uap_auto_join_events", &MuHelperConfigLabels::uapAutoJoinEvents);
     c.Bind("labels", &model.labels);
 
     c.BindEventCallback("muhelper_tab",
@@ -1537,6 +1570,14 @@ void CMuHelperConfigWindow::SyncRmlModel()
     hnmo.prioritizeRare = hs.prioritizeRareDrops;
     hnmo.autoDepositJewels = hs.autoDepositJewels;
     hnmo.patrolEnabled = hs.patrolEnabled;
+    const auto& prefs = hnmoState.Prefs();
+    hnmo.allowAutoMapProgression = prefs.allowAutoMapProgression;
+    hnmo.allowAutoJoinEvents = prefs.allowAutoJoinEvents;
+    hnmo.autoMapProgression = prefs.autoMapProgression;
+    hnmo.autoJoinEvents = prefs.autoJoinEvents;
+    hnmo.prefsSaveError = hnmoState.PrefsSaveFailed()
+        ? Tx("Could not save setting.", "Không lưu được cài đặt.")
+        : Rml::String();
     hnmo.spotsText = std::to_string(hs.patrolSpots.size()) + " / 8";
     hnmo.statTime = FormatDuration(st.elapsedMs);
     hnmo.statKills = std::to_string(st.kills);

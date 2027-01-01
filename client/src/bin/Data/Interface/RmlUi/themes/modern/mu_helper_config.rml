@@ -292,6 +292,15 @@
 						</div>
 						<div class="ap-sub">{{labels.extras_hint}}</div>
 						<div class="ap-hr"></div>
+						<div id="uap_prefs_save_error" class="ap-sub" data-class-hidden="hnmo.prefs_save_error == ''">{{hnmo.prefs_save_error}}</div>
+						<div id="hnmo_auto_map_progression_row" class="ap-row clickable" data-class-hidden="!hnmo.allow_auto_map_progression" data-event-click="muhelper_hnmo_toggle('auto_map_progression')">
+							<div class="ap-row-l"><span class="ap-label">{{labels.uap_auto_map_progression}}</span></div>
+							<div class="ap-switch" data-class-checked="hnmo.auto_map_progression"><div class="ap-switch-knob"></div></div>
+						</div>
+						<div id="hnmo_auto_join_events_row" class="ap-row clickable" data-class-hidden="!hnmo.allow_auto_join_events" data-event-click="muhelper_hnmo_toggle('auto_join_events')">
+							<div class="ap-row-l"><span class="ap-label">{{labels.uap_auto_join_events}}</span></div>
+							<div class="ap-switch" data-class-checked="hnmo.auto_join_events"><div class="ap-switch-knob"></div></div>
+						</div>
 						<div class="ap-row clickable" data-class-disabled="!hnmo.patrol_allowed" data-event-click="muhelper_hnmo_toggle('patrol_enabled')">
 							<div class="ap-row-l"><span class="ap-label">{{labels.uap_patrol}}</span></div>
 							<div class="ap-switch" data-class-checked="hnmo.patrol_enabled"><div class="ap-switch-knob"></div></div>
