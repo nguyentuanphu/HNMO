@@ -936,7 +936,7 @@ internal static class TunnelEndpoints
         };
     }
 
-    private static HostAccountLinkState? ReadSignedHostReceipt(string saveDir)
+    internal static HostAccountLinkState? ReadSignedHostReceipt(string saveDir)
     {
         if (string.IsNullOrWhiteSpace(saveDir))
         {

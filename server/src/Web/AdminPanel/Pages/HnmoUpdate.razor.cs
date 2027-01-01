@@ -324,5 +324,9 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
         /// <summary>Gets the localization key for <see cref="Message"/>.</summary>
         [JsonPropertyName("messageKey")]
         public string? MessageKey { get; init; }
+
+        /// <summary>Gets a value indicating whether the offered update is a trial/test release.</summary>
+        [JsonPropertyName("testVersion")]
+        public bool TestVersion { get; init; }
     }
 }

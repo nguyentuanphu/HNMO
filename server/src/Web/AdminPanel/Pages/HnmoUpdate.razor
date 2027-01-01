@@ -31,6 +31,10 @@
                     {
                         <span class="badge bg-success ms-1" id="hnmo-update-signed" title="@L("The release's signature was checked", "Chữ ký của bản phát hành đã được kiểm tra")">@L("signed", "có chữ ký")</span>
                     }
+                    @if (status.TestVersion)
+                    {
+                        <span class="badge bg-info text-dark ms-1" id="hnmo-update-trial">@L("Trial version", "Bản thử")</span>
+                    }
                 </p>
                 @if (!string.IsNullOrWhiteSpace(status.Notes))
                 {

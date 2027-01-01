@@ -82,7 +82,8 @@ internal sealed record UpdateStatus(
     bool Planned = false,
     long DownloadedBytes = 0,
     bool CheckFailed = false,
-    string? MessageKey = null);
+    string? MessageKey = null,
+    bool TestVersion = false);
 
 /// <summary>Checks for, downloads and starts the installation of HNMO updates (the launcher's side).</summary>
 internal sealed class HnmoUpdater
@@ -159,6 +160,7 @@ internal sealed class HnmoUpdater
     private int _changedFiles;
     private bool _planned;
     private long _downloadedBytes;
+    private bool _testVersion;
 
     /// <summary>Initializes a new instance of the <see cref="HnmoUpdater"/> class.</summary>
     /// <param name="root">The HNMO folder (the one with version.json and manifest.json).</param>
@@ -502,7 +504,7 @@ internal sealed class HnmoUpdater
                 messageKey ??= this.LastCheck.Kind == "refused" ? "hubRefused" : null;
             }
 
-            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild, this._offerProblem, this._latest is not null && this._signedOffer is not null, this._planned, this._downloadedBytes, this.LastCheck.Kind is "unreachable" or "refused" or "paused", messageKey);
+            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild, this._offerProblem, this._latest is not null && this._signedOffer is not null, this._planned, this._downloadedBytes, this.LastCheck.Kind is "unreachable" or "refused" or "paused", messageKey, this._latest is not null && this._testVersion);
         }
     }
 
@@ -592,6 +594,7 @@ internal sealed class HnmoUpdater
             this._signedOffer = null;
             this._signedOfferSignature = null;
             this._offerProblem = problem;
+            this._testVersion = false;
         }
     }
 
@@ -749,7 +752,7 @@ internal sealed class HnmoUpdater
         && string.IsNullOrEmpty(uri.UserInfo)
         && (uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback));
 
-    private string? ReadLicenceText()
+    internal string? ReadLicenceText()
     {
         var serverDir = Path.Combine(this._root, "server");
         var settingsPath = HostSettingsStore.ResolveDefaultPath(Directory.Exists(serverDir) ? serverDir : this._root);
@@ -765,7 +768,7 @@ internal sealed class HnmoUpdater
         return found is null ? null : File.ReadAllText(found);
     }
 
-    private string ReadBuildStamp()
+    internal string ReadBuildStamp()
     {
         try
         {
@@ -788,7 +791,7 @@ internal sealed class HnmoUpdater
         return File.Exists(marker) ? File.ReadAllText(marker).Trim() : string.Empty;
     }
 
-    private static string ReadLicenceId(string licenceText)
+    internal static string ReadLicenceId(string licenceText)
     {
         try
         {
@@ -972,23 +975,18 @@ internal sealed class HnmoUpdater
         var machineId = (this._machineIdProvider ?? (() => HostMachineIdentity.MachineId))();
         var legacyMachineId = (this._legacyMachineIdProvider ?? (() => HostMachineIdentity.LegacyMachineId))();
         var target = CurrentHostTarget();
-        var freeRequest = new
-        {
-            machineId,
-            legacyMachineId,
-            buildStamp = this.ReadBuildStamp(),
-            target,
-        };
-        object requestBody = hasLicence
-            ? new
-            {
-                licenceId = ReadLicenceId(licenceText!),
+        var hostLink = TunnelEndpoints.ReadSignedHostReceipt(this._saveDir);
+        var freeRequest = BuildUpdateCheckBody(machineId, legacyMachineId, this.ReadBuildStamp(), target, licenceId: null, licenceB64: null, hostLink, this.CurrentVersion);
+        var requestBody = hasLicence
+            ? BuildUpdateCheckBody(
                 machineId,
                 legacyMachineId,
-                buildStamp = this.ReadBuildStamp(),
+                this.ReadBuildStamp(),
                 target,
-                licence = Convert.ToBase64String(Encoding.UTF8.GetBytes(licenceText!)),
-            }
+                ReadLicenceId(licenceText!),
+                Convert.ToBase64String(Encoding.UTF8.GetBytes(licenceText!)),
+                hostLink,
+                this.CurrentVersion)
             : freeRequest;
 
         try
@@ -1153,6 +1151,8 @@ internal sealed class HnmoUpdater
                 availableBuild = PackageBuildInfo.FromMetadata(offeredBuild, manifestVersion, null);
             }
 
+            var testVersion = root.TryGetProperty("testVersion", out var tv) && tv.ValueKind == JsonValueKind.True;
+
             lock (this._gate)
             {
                 this._availableBuild = availableBuild;
@@ -1164,6 +1164,7 @@ internal sealed class HnmoUpdater
                 this._signedOffer = signed;
                 this._signedOfferSignature = signature;
                 this._offerProblem = null;
+                this._testVersion = testVersion;
             }
 
             this.LastCheck = ("offered", manifestVersion);
@@ -1174,6 +1175,51 @@ internal sealed class HnmoUpdater
             this.LastCheck = ("unreachable", ex.Message);
             this._logger.LogInformation("HNMO update check: the hub can't be reached ({Message}); staying on current files.", ex.Message);
         }
+    }
+
+    internal static System.Text.Json.Nodes.JsonObject BuildUpdateCheckBody(
+        string machineId,
+        string legacyMachineId,
+        string buildStamp,
+        string target,
+        string? licenceId,
+        string? licenceB64,
+        HostAccountLinkState? hostLink,
+        string? currentVersion)
+    {
+        var body = new System.Text.Json.Nodes.JsonObject
+        {
+            ["machineId"] = machineId,
+            ["legacyMachineId"] = legacyMachineId,
+            ["buildStamp"] = buildStamp,
+            ["target"] = target,
+        };
+        if (licenceId is not null && licenceB64 is not null)
+        {
+            body["licenceId"] = licenceId;
+            body["licence"] = licenceB64;
+        }
+
+        if (hostLink is { Payload.Length: > 0, Signature.Length: > 0 })
+        {
+            var linkObj = new System.Text.Json.Nodes.JsonObject
+            {
+                ["payload"] = hostLink.Payload,
+                ["signature"] = hostLink.Signature,
+            };
+            if (!string.IsNullOrWhiteSpace(hostLink.KeyId))
+            {
+                linkObj["keyId"] = hostLink.KeyId;
+            }
+
+            body["hostLink"] = linkObj;
+            if (!string.IsNullOrWhiteSpace(currentVersion))
+            {
+                body["version"] = currentVersion.Trim();
+            }
+        }
+
+        return body;
     }
 
     /// <summary>The hub's refusal as text: its HTTP status and, when it answered JSON, its error code.</summary>
