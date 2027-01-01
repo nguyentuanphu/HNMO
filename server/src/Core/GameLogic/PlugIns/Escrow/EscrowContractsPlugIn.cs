@@ -162,11 +162,13 @@ public class EscrowContractsPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
     public EscrowContract? MarkPaid(string contractId, DateTime utcNow)
         => this.MutateContract(contractId, c =>
         {
-            c.PaidUtc ??= utcNow.ToUniversalTime();
-            if (c.Status == EscrowContractStatus.Pending)
+            if (c.Status != EscrowContractStatus.Pending)
             {
-                c.Status = EscrowContractStatus.Paid;
+                return;
             }
+
+            c.PaidUtc ??= utcNow.ToUniversalTime();
+            c.Status = EscrowContractStatus.Paid;
         });
 
     /// <summary>Records a contract as held, preserving any prior <see cref="EscrowContract.HeldUtc"/> timestamp.</summary>
@@ -176,11 +178,13 @@ public class EscrowContractsPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
     public EscrowContract? MarkHeld(string contractId, DateTime utcNow)
         => this.MutateContract(contractId, c =>
         {
-            c.HeldUtc ??= utcNow.ToUniversalTime();
-            if (c.Status is EscrowContractStatus.Pending or EscrowContractStatus.Paid)
+            if (c.Status is not (EscrowContractStatus.Pending or EscrowContractStatus.Paid))
             {
-                c.Status = EscrowContractStatus.Held;
+                return;
             }
+
+            c.HeldUtc ??= utcNow.ToUniversalTime();
+            c.Status = EscrowContractStatus.Held;
         });
 
     /// <summary>Releases a contract idempotently, keeping the original <see cref="EscrowContract.ReleasedUtc"/> on repeated calls.</summary>
@@ -276,6 +280,11 @@ public class EscrowContractsPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
         var resolved = false;
         this.MutateContract(contractId, c =>
         {
+            if (c.Status is EscrowContractStatus.Released or EscrowContractStatus.Resolved)
+            {
+                return;
+            }
+
             c.Status = EscrowContractStatus.Resolved;
             c.ResolvedUtc ??= utcNow.ToUniversalTime();
             c.ResolutionNote = resolutionNote;
