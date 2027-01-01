@@ -653,9 +653,17 @@ export function decodeShareCode(rawCode: string): DecodeShareCodeResult {
     }
     const realmKey = normalizeRealmKey(String(obj.r ?? 's6'));
     if (!isClassAllowedOnRealm(classCode, realmKey)) {
-      throw new Error('Class disallowed on realm');
+      const profile = CLASS_PROFILES[classCode];
+      return {
+        ok: false,
+        reason: 'invalid-format',
+        message: {
+          en: `${profile.labelEn} does not exist in ${realmKey}.`,
+          vi: `${profile.labelVi} không có trong ${realmKey}.`,
+        },
+      };
     }
-    const level = clampInt(Number(obj.l), 1, getMaxLevelForRealm(realmKey));
+    const level = clampInt(Number(obj.l), 1, 1000);
     const resets = clampInt(Number(obj.rs ?? 0), 0, 500);
     const name = sanitizePresetName(String(obj.n ?? 'Build'));
     const rawStats = (obj.s && typeof obj.s === 'object' ? obj.s : {}) as Partial<StatAllocation>;
@@ -694,14 +702,13 @@ export function loadLocalPresets(storage: KeyValueStorageLike | null | undefined
       const classCode = obj.classCode as CharacterClassCode;
       if (!SUPPORTED_CLASSES.includes(classCode)) continue;
       const realmKey = normalizeRealmKey(String(obj.realmKey ?? 's6'));
-      if (!isClassAllowedOnRealm(classCode, realmKey)) continue;
       const rawStats = (obj.stats && typeof obj.stats === 'object' ? obj.stats : {}) as Partial<StatAllocation>;
       out.push({
         id: String(obj.id ?? '').slice(0, 48) || `preset-${out.length + 1}`,
         name: sanitizePresetName(String(obj.name ?? 'Build')),
         classCode,
         realmKey,
-        level: clampInt(Number(obj.level ?? 1), 1, getMaxLevelForRealm(realmKey)),
+        level: clampInt(Number(obj.level ?? 1), 1, 1000),
         resets: clampInt(Number(obj.resets ?? 0), 0, 500),
         stats: normalizeStatsForClass(classCode, rawStats),
         updatedAtUtc:
@@ -749,7 +756,7 @@ export function saveLocalPreset(
     name: sanitizePresetName(input.name),
     classCode: input.classCode,
     realmKey,
-    level: clampInt(input.level, 1, getMaxLevelForRealm(realmKey)),
+    level: clampInt(input.level, 1, 1000),
     resets: clampInt(input.resets, 0, 500),
     stats: normalizeStatsForClass(input.classCode, input.stats),
     updatedAtUtc: nowIso,
