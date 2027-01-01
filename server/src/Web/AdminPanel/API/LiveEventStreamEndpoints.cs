@@ -43,10 +43,14 @@ public static class LiveEventStreamEndpoints
     {
         ArgumentNullException.ThrowIfNull(endpoints);
 
-        endpoints.MapGet(RoutePath, (HttpContext httpContext, string? type, int? level)
-            => HandleGetLiveEventsAsync(httpContext, type, level));
+        endpoints.MapGet(RoutePath, (HttpContext httpContext, string? type, int? level, string? probe)
+            => HandleGetLiveEventsAsync(httpContext, type, level, probe: IsProbeRequest(probe)));
         return endpoints;
     }
+
+    private static bool IsProbeRequest(string? probe)
+        => string.Equals(probe, "1", StringComparison.Ordinal)
+           || string.Equals(probe, "true", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Handles <c>GET /api/events/live</c> across all running game servers of the season.</summary>
     internal static async Task<IResult> HandleGetLiveEventsAsync(
@@ -54,7 +58,8 @@ public static class LiveEventStreamEndpoints
         string? type,
         int? level,
         IReadOnlyList<IGameContext>? gameContextsOverride = null,
-        LiveEventStreamService? streamServiceOverride = null)
+        LiveEventStreamService? streamServiceOverride = null,
+        bool probe = false)
     {
         var viewerId = ResolveSignedInViewerId(httpContext);
         if (string.IsNullOrWhiteSpace(viewerId))
@@ -72,14 +77,25 @@ public static class LiveEventStreamEndpoints
             .Select(c => (Context: c, Config: c.FeaturePlugIns.GetPlugIn<LiveEventStreamPlugIn>()?.Configuration ?? new LiveEventStreamConfiguration()))
             .Where(pair => pair.Config.Enabled)
             .ToList();
+        var streamService = streamServiceOverride ?? SharedStreamService;
+        var now = DateTimeOffset.UtcNow;
+
+        if (probe)
+        {
+            var probeMax = enabledServers.Count > 0 ? enabledServers.Max(pair => pair.Config.MaxViewers) : 0;
+            return Results.Json(new LiveEventStreamResponse(
+                Enabled: enabledServers.Count > 0,
+                ActiveViewers: streamService.GetActiveViewerCount(now),
+                MaxViewers: probeMax,
+                Events: []));
+        }
+
         if (enabledServers.Count == 0)
         {
             return Results.Json(new LiveEventErrorResponse { Error = "disabled" }, statusCode: StatusCodes.Status403Forbidden);
         }
 
         var maxViewers = enabledServers.Max(pair => pair.Config.MaxViewers);
-        var streamService = streamServiceOverride ?? SharedStreamService;
-        var now = DateTimeOffset.UtcNow;
         if (!streamService.TryAcquireViewerSlot(viewerId, maxViewers, now))
         {
             return Results.Json(

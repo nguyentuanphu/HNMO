@@ -55,6 +55,32 @@ public sealed class LiveEventStreamEndpointsTests
         });
     }
 
+    [Test]
+    public async ValueTask Probe_RequiresAuth_ReturnsNoEvents_AndTakesNoViewerSlotAsync()
+    {
+        var serverOn = CreateTestContext(enabled: true);
+        var streamService = new LiveEventStreamService();
+
+        var anonHttp = new DefaultHttpContext();
+        var r401 = await LiveEventStreamEndpoints.HandleGetLiveEventsAsync(anonHttp, null, null, [serverOn], streamService, probe: true).ConfigureAwait(false);
+        Assert.That((r401 as IStatusCodeHttpResult)?.StatusCode, Is.EqualTo(401));
+
+        for (var i = 0; i < 10; i++)
+        {
+            var probeHttp = new DefaultHttpContext
+            {
+                User = new ClaimsPrincipal(new ClaimsIdentity(
+                    [new Claim(ClaimTypes.Name, $"probe-{i}")],
+                    authenticationType: "TestAuth")),
+            };
+
+            var res = await LiveEventStreamEndpoints.HandleGetLiveEventsAsync(probeHttp, null, null, [serverOn], streamService, probe: true).ConfigureAwait(false);
+            Assert.That((res as IStatusCodeHttpResult)?.StatusCode, Is.EqualTo(200));
+        }
+
+        Assert.That(streamService.GetActiveViewerCount(DateTimeOffset.UtcNow), Is.EqualTo(0), "Ten probe calls must leave all viewer slots free.");
+    }
+
     private static IGameContext CreateTestContext(bool enabled)
     {
         var plugInManager = new PlugInManager(null, NullLoggerFactory.Instance, null, null);
