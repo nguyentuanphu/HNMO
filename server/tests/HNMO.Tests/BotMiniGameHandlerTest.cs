@@ -69,19 +69,33 @@ public class BotMiniGameHandlerTest
     public async ValueTask SavedSwitchOn_EntersBotIntoScheduledEventAsync()
     {
         var gameContext = GameContextTestHelper.CreateGameContext();
-        var botPlugIn = new BotFeaturePlugIn
+        var cfg = new BotConfiguration
         {
-            Configuration = new BotConfiguration
-            {
-                EventTimetableEnabled = true,
-                ReservedEventSlotsForRealPlayers = 2,
-            },
+            EventTimetableEnabled = true,
+            ReservedEventSlotsForRealPlayers = 2,
         };
-        gameContext.FeaturePlugIns.AddPlugIn(botPlugIn, true);
+        if (gameContext.FeaturePlugIns.GetPlugIn<BotFeaturePlugIn>() is { } existingPlugIn)
+        {
+            existingPlugIn.Configuration = cfg;
+        }
+        else
+        {
+            gameContext.FeaturePlugIns.AddPlugIn(new BotFeaturePlugIn { Configuration = cfg }, true);
+        }
 
         var bot = await CreateBotAsync(gameContext, "EventBot").ConfigureAwait(false);
         bot.Attributes![Stats.Level] = 150;
-        var definition = CreateMiniGameDefinition(gameContext, MiniGameType.BloodCastle);
+        var persistenceContext = gameContext.PersistenceContextProvider.CreateNewContext(gameContext.Configuration);
+        var definition = persistenceContext.CreateNew<MiniGameDefinition>();
+        definition.Type = MiniGameType.BloodCastle;
+        definition.MapCreationPolicy = MiniGameMapCreationPolicy.Shared;
+        definition.EnterDuration = TimeSpan.FromMinutes(1);
+        definition.GameDuration = TimeSpan.FromMinutes(5);
+        definition.ExitDuration = TimeSpan.FromMinutes(1);
+        definition.MaximumPlayerCount = 10;
+        var entrance = persistenceContext.CreateNew<ExitGate>();
+        entrance.Map = gameContext.Configuration.Maps.Single();
+        definition.Entrance = entrance;
         definition.GameLevel = 1;
         definition.MinimumCharacterLevel = 1;
         definition.MaximumCharacterLevel = 400;
@@ -190,14 +204,21 @@ public class BotMiniGameHandlerTest
             ReservedEventSlotsForRealPlayers = 2,
             EventTimetablePreset = HNMO.Interfaces.BotPopulationPresetId.FreshLaunch,
         };
-        gameContext.FeaturePlugIns.AddPlugIn(new BotFeaturePlugIn { Configuration = cfg }, true);
+        if (gameContext.FeaturePlugIns.GetPlugIn<BotFeaturePlugIn>() is { } existingPlugIn)
+        {
+            existingPlugIn.Configuration = cfg;
+        }
+        else
+        {
+            gameContext.FeaturePlugIns.AddPlugIn(new BotFeaturePlugIn { Configuration = cfg }, true);
+        }
 
         var bot = await CreateBotAsync(gameContext, "PresetBot").ConfigureAwait(false);
         var definition = CreateMiniGameDefinition(gameContext, MiniGameType.BloodCastle);
         definition.MaximumPlayerCount = 10;
 
         var preset = HNMO.Interfaces.BotPresetsAndAntiKsPolicy.GetPreset(HNMO.Interfaces.BotPopulationPresetId.FreshLaunch);
-        var isLinked = HNMO.GameLogic.PlugIns.HostFeatureSource.Current()?.IsLinked ?? DeveloperHub.IsHostLinkedToHub().IsLinked;
+        var isLinked = HNMO.GameLogic.HostFeatureSource.Current()?.IsLinked ?? DeveloperHub.IsHostLinkedToHub().IsLinked;
         var (target, _) = HNMO.Interfaces.BotPresetsAndAntiKsPolicy.EvaluatePresetForHour(preset, 14, 100, isLinked);
 
         var blocked = BotMiniGameHandler.IsEligible(
@@ -236,7 +257,7 @@ public class BotMiniGameHandlerTest
             () => bot,
             _ => true,
             _ => true,
-            gameContext.LoggerFactory.CreateLogger<BotMiniGameHandlerTest>(),
+            gameContext.LoggerFactory.CreateLogger(nameof(BotMiniGameHandlerTest)),
             this);
 
         var result = await service.GiveRewardsAndGetBonusScoreAsync(bot, rank: 1).ConfigureAwait(false);

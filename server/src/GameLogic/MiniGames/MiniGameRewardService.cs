@@ -175,7 +175,7 @@ internal sealed class MiniGameRewardService
             var timestamp = DateTime.UtcNow;
             foreach (var score in scoreEntries)
             {
-                if (score.Character.Account?.IsBot == true)
+                if (this._gameContext.GetPlayerByCharacterName(score.Character.Name)?.Account?.IsBot == true)
                 {
                     continue;
                 }
