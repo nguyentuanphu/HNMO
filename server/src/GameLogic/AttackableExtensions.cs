@@ -324,7 +324,9 @@ public static class AttackableExtensions
             if (PlugIns.ClassicRules.Active)
             {
                 var legacyManaShield = Classic.ClassicQuirksEvaluator.IsCurrentToggleActive(static c => c.ClassicLegacyManaShield);
-                soulBarrierReduction = Classic.ClassicQuirksEvaluator.EvaluateManaShieldReduction(soulBarrierReduction, legacyManaShield);
+                soulBarrierReduction = legacyManaShield
+                    ? Classic.ClassicQuirksEvaluator.EvaluateManaShieldReduction(soulBarrierReduction, true)
+                    : (float.IsFinite(soulBarrierReduction) ? Math.Clamp(soulBarrierReduction, 0f, 0.9f) : 0f);
             }
             else
             {
@@ -410,7 +412,8 @@ public static class AttackableExtensions
             dmg = 0;
         }
 
-        return defender.GetHitInfo((uint)dmg, attributes, attacker, (uint)manaToll, skill, (uint)petDamage);
+        dmg = Math.Max(0, dmg);
+        return defender.GetHitInfo((uint)dmg, attributes, attacker, (uint)Math.Max(0, manaToll), skill, (uint)Math.Max(0, petDamage));
     }
 
     /// <summary>
@@ -484,7 +487,46 @@ public static class AttackableExtensions
 
         var duration = target is Player ? skillEntry.PowerUpDurationPvp! : skillEntry.PowerUpDuration!;
         var powerUps = target is Player ? skillEntry.PowerUpsPvp! : skillEntry.PowerUps!;
-        await target.ApplyMagicEffectAsync(attacker, skillEntry.Skill!.MagicEffectDef!, duration, hitInfo, powerUps).ConfigureAwait(false);
+        var magicEffectDef = skillEntry.Skill!.MagicEffectDef!;
+        var policy = DeveloperHub.EvaluateFeaturePolicy();
+        var s6S9Cfg = LiveReload.QuirksAndFunSettingsStore.Load().S6S9Quirks;
+        var seasonKey = SeasonRules.S6S9QuirksEvaluator.CurrentSeasonKey;
+
+        if (target is Player
+            && magicEffectDef.PowerUpDefinitions.Any(d => d.TargetAttribute == Stats.IsAsleep)
+            && SeasonRules.S6S9QuirksEvaluator.IsToggleActive(seasonKey, policy, s6S9Cfg, static c => c.LegacyRfAndSummonerPvpRules))
+        {
+            var standardSeconds = duration.Value;
+            var unreducedSeconds = Math.Max(standardSeconds, skillEntry.PowerUpDuration?.Value ?? standardSeconds);
+            var chosen = SeasonRules.S6S9QuirksEvaluator.EvaluateSummonerSleepPvpDuration(
+                seasonKey,
+                policy,
+                s6S9Cfg,
+                TimeSpan.FromSeconds(standardSeconds),
+                TimeSpan.FromSeconds(unreducedSeconds));
+            duration = new HNMO.AttributeSystem.ConstantElement((float)chosen.TotalSeconds, duration.AggregateType);
+        }
+
+        if (skillEntry.Skill.Number == 48
+            && powerUps is not null
+            && SeasonRules.S6S9QuirksEvaluator.IsToggleActive(seasonKey, policy, s6S9Cfg, static c => c.LegacyManaShieldAndSwellLifeUncapped))
+        {
+            var baseHp = Math.Max(1, (int)target.Attributes[Stats.MaximumHealth]);
+            powerUps = powerUps.Select(pu =>
+            {
+                if (pu.Target != Stats.MaximumHealth || pu.BuffPowerUp.AggregateType != HNMO.AttributeSystem.AggregateType.Multiplicate)
+                {
+                    return pu;
+                }
+
+                var rawBonus = pu.BuffPowerUp.Value - 1.0f;
+                var totalHp = SeasonRules.S6S9QuirksEvaluator.EvaluateSwellLifeTotalHp(seasonKey, policy, s6S9Cfg, baseHp, rawBonus);
+                var clampedMultiplier = (float)totalHp / baseHp;
+                return (pu.Target, (HNMO.AttributeSystem.IElement)new HNMO.AttributeSystem.ConstantElement(clampedMultiplier, pu.BuffPowerUp.AggregateType));
+            }).ToArray();
+        }
+
+        await target.ApplyMagicEffectAsync(attacker, magicEffectDef, duration, hitInfo, powerUps!).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -711,11 +753,26 @@ public static class AttackableExtensions
     /// </remarks>
     public static bool CanBeHitByAreaSkill(this IAttackable target, Player attacker)
     {
-        return target is not Player targetPlayer
-               || attacker.GameContext.Configuration.AreaSkillHitsPlayer
-               || attacker.IsDuelOpponent(targetPlayer)
-               || attacker.IsGuildWarOpponent(targetPlayer)
-               || PlugIns.Arena.ArenaRules.Active
+        if (target is not Player targetPlayer)
+        {
+            return true;
+        }
+
+        if (attacker.GameContext.Configuration.AreaSkillHitsPlayer
+            || attacker.IsDuelOpponent(targetPlayer)
+            || attacker.IsGuildWarOpponent(targetPlayer))
+        {
+            return true;
+        }
+
+        var isFreeForAll = PlugIns.Arena.ArenaRules.Active
+                           || (targetPlayer.CurrentMiniGame is MiniGames.ChaosCastleContext cc && attacker.CurrentMiniGame == cc);
+        if (!isFreeForAll && attacker.Party is not null && Equals(attacker.Party, targetPlayer.Party))
+        {
+            return false;
+        }
+
+        return PlugIns.Arena.ArenaRules.Active
                || targetPlayer.CurrentMap?.Definition.BattleZone is not null
                || (targetPlayer.CurrentMiniGame is { AllowPlayerKilling: true } miniGame && attacker.CurrentMiniGame == miniGame)
                || CastleSiege.CastleSiegeContextResolver.GetContext(targetPlayer)?.AreOnOpposingSides(targetPlayer, attacker) is true;

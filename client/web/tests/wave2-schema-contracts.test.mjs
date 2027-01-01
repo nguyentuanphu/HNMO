@@ -111,5 +111,5 @@ test('Cross-Host Giao Luu Arena gate defaults OFF and fails closed unless Hub AN
   );
   assert.equal(open.clientMenuVisible, true);
   assert.equal(open.disclaimer, 'display-only-cross-host-exhibition');
-  assert.equal(open.label, 'Đấu Trường Giao Lưu Liên Máy Chủ');
+  assert.equal(open.label, 'Đấu Trường Giao Lưu Liên Server');
 });

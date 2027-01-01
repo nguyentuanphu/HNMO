@@ -105,7 +105,7 @@ export class CatchupBanner {
     if (!s || !s.enabled) {
       const p = document.createElement('p');
       p.className = 'hnmo-muted';
-      p.textContent = tx('Catch-up level cap is disabled on this server.', 'Giới hạn đuổi kịp hiện đang tắt trên máy chủ.');
+      p.textContent = tx('Catch-up level cap is disabled on this server.', 'Giới hạn đuổi kịp hiện đang tắt trên server.');
       body.append(p);
       return;
     }

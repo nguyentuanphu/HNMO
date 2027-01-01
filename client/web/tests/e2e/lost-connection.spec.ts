@@ -78,11 +78,11 @@ for (const language of LANGUAGES) {
     const realms = await fakeRealms(page);
     realms.away.add('s9');
     await comeBack(page, LAST_TRY - 1);
-    await expect(reconnectBox(page).locator('#rc_countdown')).toHaveText(language === 'vi' ? /Đang thử lại sau \d+ giây/ : /Retrying in \d+ seconds/, { timeout: 60_000 });
+    await expect(reconnectBox(page).locator('#rc_countdown')).toHaveText(language === 'vi' ? /(?:Đang thử lại|Thử lại) sau \d+ giây/ : /Retrying in \d+ seconds/, { timeout: 60_000 });
     await picture(page, `waiting-${language}`, ['.reconnect-dialog #panel', '.reconnect-dialog #cancel']);
-    await expect(question(page)).toContainText(language === 'vi' ? 'Máy chủ hiện không trả lời.' : 'The server does not answer right now.', { timeout: 60_000 });
+    await expect(question(page)).toContainText(language === 'vi' ? 'Server hiện không trả lời.' : 'The server does not answer right now.', { timeout: 60_000 });
     await expect(question(page).locator('#gcd_btn_primary')).toContainText(language === 'vi' ? 'Thử lại' : 'Try again');
-    await expect(question(page).locator('#gcd_btn_secondary')).toContainText(language === 'vi' ? 'Máy chủ' : 'Servers');
+    await expect(question(page).locator('#gcd_btn_secondary')).toContainText(language === 'vi' ? 'Server' : 'Servers');
     await expect(reconnectBox(page)).toHaveCount(0);
     await picture(page, `gave-up-${language}`, ['.connection-lost #gcd_btn_primary', '.connection-lost #gcd_btn_secondary']);
     // Try again: the same realm and character, once the server is back.
@@ -97,7 +97,7 @@ for (const language of LANGUAGES) {
     const realms = await fakeRealms(page);
     realms.loginAnswer = LOGIN_FULL;
     await comeBack(page, 3);
-    await expect(reconnectBox(page).locator('#rc_step')).toHaveText(language === 'vi' ? 'Máy chủ đã đầy.' : 'The server is full.', { timeout: 60_000 });
+    await expect(reconnectBox(page).locator('#rc_step')).toHaveText(language === 'vi' ? 'Server đã đầy.' : 'The server is full.', { timeout: 60_000 });
     await picture(page, `full-${language}`, ['.reconnect-dialog #panel']);
     realms.loginAnswer = LOGIN_OK;
     await expect.poll(() => realms.entered, { timeout: 90_000 }).toEqual([HERO]);

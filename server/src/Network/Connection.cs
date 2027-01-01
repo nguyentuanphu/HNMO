@@ -30,6 +30,8 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
     private static readonly Counter<long> OutgoingBytesCounter = ConnectionMeter.CreateCounter<long>("OutgoingBytes", "bytes");
     private static readonly Counter<long> InvalidBlocksCounter = ConnectionMeter.CreateCounter<long>("InvalidBlocks");
     private static readonly Counter<long> ConnectionCounter = ConnectionMeter.CreateCounter<long>("ConnectionCount");
+    private static long _totalIncomingBytes;
+    private static long _totalOutgoingBytes;
 
     /// <summary>
     /// The start of an RDP connection attempt.
@@ -133,6 +135,28 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
 
     /// <inheritdoc />
     public Guid Id { get; } = Guid.NewGuid();
+
+    /// <summary>
+    /// Gets the cumulative count of incoming packet bytes across all connections since process start.
+    /// </summary>
+    public static long TotalIncomingBytes => Interlocked.Read(ref _totalIncomingBytes);
+
+    /// <summary>
+    /// Gets the cumulative count of outgoing bytes written across all connections since process start.
+    /// </summary>
+    public static long TotalOutgoingBytes => Interlocked.Read(ref _totalOutgoingBytes);
+
+    /// <summary>
+    /// Adds outgoing bytes written by a connection pipe writer to the process-wide counter.
+    /// </summary>
+    /// <param name="bytes">Number of outgoing bytes written.</param>
+    internal static void RecordOutgoingBytes(long bytes)
+    {
+        if (bytes > 0)
+        {
+            Interlocked.Add(ref _totalOutgoingBytes, bytes);
+        }
+    }
 
     /// <inheritdoc />
     public bool Connected => this.SocketConnection != null ? this.SocketConnection.ShutdownKind == PipeShutdownKind.None && Volatile.Read(ref this._disconnected) == 0 : Volatile.Read(ref this._disconnected) == 0;
@@ -368,6 +392,7 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
         Interlocked.Exchange(ref this._lastReceiveTimestamp, Stopwatch.GetTimestamp());
         Interlocked.Exchange(ref this._idleProbeSent, 0);
         IncomingBytesCounter.Add(packet.Length);
+        Interlocked.Add(ref _totalIncomingBytes, packet.Length);
 
         using var activity = ActivitySource.CreateActivity("Read Packet", ActivityKind.Server);
         activity?.SetTag("remoteEndPoint", this._remoteEndPoint)

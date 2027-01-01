@@ -239,10 +239,17 @@ public partial class CharacterTools
         this._busy = true;
         try
         {
-            await this.Operations.EditOfflineCharacterAsync(this._snapshot.CharacterName, this.CreateRequest(), CancellationToken.None).ConfigureAwait(true);
+            var result = await this.Operations.EditOfflineCharacterAsync(this._snapshot.CharacterName, this.CreateRequest(), CancellationToken.None).ConfigureAwait(true);
             var reloaded = await this.Operations.LoadCharacterAsync(this._snapshot.CharacterName, CancellationToken.None).ConfigureAwait(true);
             this.BindSnapshot(reloaded);
-            this._status = this.L("Saved offline character changes and recorded audit log.", "Đã lưu chỉnh sửa ngoại tuyến và ghi nhật ký kiểm toán.");
+            var rewardNote = this.L(
+                result["classQuestRewardsEn"]?.GetValue<string>() ?? string.Empty,
+                result["classQuestRewardsVi"]?.GetValue<string>() ?? string.Empty);
+            this._status = string.IsNullOrEmpty(rewardNote)
+                ? this.L("Saved offline character changes and recorded audit log.", "Đã lưu chỉnh sửa ngoại tuyến và ghi nhật ký kiểm toán.")
+                : this.L(
+                    $"Saved offline character changes and recorded audit log. {rewardNote}",
+                    $"Đã lưu chỉnh sửa ngoại tuyến và ghi nhật ký kiểm toán. {rewardNote}");
         }
         catch (Exception ex)
         {

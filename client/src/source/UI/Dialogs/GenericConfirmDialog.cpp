@@ -3,6 +3,7 @@
 //*****************************************************************************
 #include "stdafx.h"
 #include "UI/Dialogs/GenericConfirmDialog.h"
+#include "UI/Dialogs/ConfirmDialogLineSplit.h"
 
 #include "Audio/DSPlaySound.h"
 #include "Core/Globals/_enum.h"
@@ -560,8 +561,12 @@ void CGenericConfirmDialog::SyncRmlModel()
     std::vector<LineEntry> newLines;
     newLines.reserve(m_Active.lines.size());
     for (const auto& line : m_Active.lines)
-        newLines.push_back(
-            {StringUtils::WideToNarrow(line.text.c_str()), line.bold, UI::RmlBridge::RgbaToCss(line.color)});
+    {
+        const std::string lineColor = UI::RmlBridge::RgbaToCss(line.color);
+        const std::string narrow = StringUtils::WideToNarrow(line.text.c_str());
+        for (std::string& part : mu::ui::dialog::SplitConfirmDialogLine(narrow))
+            newLines.push_back({std::move(part), line.bold, lineColor});
+    }
 
     bool linesChanged = newLines.size() != model.lines.size();
     for (size_t i = 0; i < newLines.size() && !linesChanged; ++i)

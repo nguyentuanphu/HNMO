@@ -377,7 +377,8 @@ for (const season of ['s6', 'classic']) {
   });
 }
 
-for (const missing of ['InventoryFrame.ozg', 'popup_bg03.ozd', 'btn_s02.ozd']) {
+// btn_s02.ozd is no longer used by the Season 9 bag window (its repair/expand buttons are CSS-owned in my_inventory.rml).
+for (const missing of ['InventoryFrame.ozg', 'popup_bg03.ozd']) {
   test(`without ${missing} the bag keeps its older look whole, and the next opening tries again`, async ({ page }) => {
     let gone = missing;
     await open(page, 's9', 'vi', () => gone);

@@ -1126,6 +1126,93 @@ public class FolderLimitTests
         return claims;
     }
 
+    /// <summary>
+    /// Tracker i519 points 4 &amp; 6: a Hub-signed developer machine has no player limit and is never listed
+    /// publicly or counted in figures; unsigned, expired, and other-machine policies stay enforced.
+    /// </summary>
+    [Test]
+    public async Task DeveloperMachine_Points4And6_SignedExempts_UnsignedExpiredAndOtherMachineStayEnforcedAsync()
+    {
+        var (key, pem) = NewKey();
+        DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pem);
+        var liveNow = DateTime.UtcNow;
+        var nowOffset = new DateTimeOffset(liveNow, TimeSpan.Zero);
+
+        // Helper to reset admitted accounts and peak count cleanly.
+        void ClearAdmitted()
+        {
+            LicensedPlayerLimit.Reset();
+            DeveloperHub.TakePeak(0);
+        }
+
+        // 1. Signed, matching machine, non-expired -> no player limit & hidden from public list / figures.
+        this.PersistSignedPolicy(key, "machine1", folderLimitEnforced: false, developerMachine: true, nowOffset.AddMinutes(-1), nowOffset.AddDays(13), revision: 1);
+        ClearAdmitted();
+        try
+        {
+            var featureGate = new Moq.Mock<IHubFeatureGate>();
+            featureGate.Setup(g => g.IsFeatureAllowed("directory:listing")).Returns(true);
+            featureGate.Setup(g => g.IsFeatureAllowed("directory:join-links")).Returns(true);
+            using var recordingClient = new HttpClient(new RecordingHandler(HttpStatusCode.OK));
+
+            Assert.That(LicensedPlayerLimit.Maximum, Is.EqualTo(int.MaxValue));
+            for (var i = 1; i <= 12; i++)
+            {
+                Assert.That(LicensedPlayerLimit.TryAdmit(null, $"dev_p{i}"), Is.True, $"player {i} admitted on signed dev machine");
+            }
+
+            var dirRes = await DeveloperHub.SyncDirectoryAsync(
+                new DeveloperHub.DirectorySyncInput(true, "Dev Server", "https://dev.example.com", Seasons: ["s6"]),
+                featureGate.Object,
+                recordingClient,
+                utcNow: liveNow).ConfigureAwait(false);
+            Assert.That(dirRes.Listed, Is.False);
+            Assert.That(dirRes.Status, Is.EqualTo("developer-machine-hidden"));
+
+            var weeklyRes = await DeveloperHub.SendWeeklyAsync(new JsonObject { ["version"] = "1.1.0" }, recordingClient).ConfigureAwait(false);
+            Assert.That(weeklyRes.Ok, Is.False);
+            Assert.That(weeklyRes.Error, Is.EqualTo("developer-machine-excluded"));
+
+            DeveloperHub.NotePlayers(42);
+            Assert.That(DeveloperHub.TakePeak(0), Is.EqualTo(0));
+            Assert.That(HNMO.Interfaces.ServerIncidentTelemetry.SuppressForDeveloperMachine?.Invoke(), Is.True);
+
+            // 2. Expired policy -> fails closed.
+            var expiredUtc = liveNow.AddDays(15);
+            Assert.That(DeveloperHub.IsDeveloperMachineExempt(expiredUtc), Is.False);
+            var expiredDir = await DeveloperHub.SyncDirectoryAsync(
+                new DeveloperHub.DirectorySyncInput(true, "Dev Server", "https://dev.example.com", Seasons: ["s6"]),
+                featureGate.Object,
+                recordingClient,
+                utcNow: expiredUtc).ConfigureAwait(false);
+            Assert.That(expiredDir.Status, Is.Not.EqualTo("developer-machine-hidden"));
+
+            // 3. Another computer -> fails closed.
+            ClearAdmitted();
+            this.PersistSignedPolicy(key, "other-machine", folderLimitEnforced: false, developerMachine: true, nowOffset.AddMinutes(-1), nowOffset.AddDays(13), revision: 2);
+            Assert.That(DeveloperHub.IsDeveloperMachineExempt(liveNow), Is.False);
+            Assert.That(LicensedPlayerLimit.Maximum, Is.EqualTo(LicensedPlayerLimit.DefaultMaximum));
+            for (var i = 1; i <= 10; i++)
+            {
+                Assert.That(LicensedPlayerLimit.TryAdmit(null, $"dev_p{i}"), Is.True);
+            }
+
+            Assert.That(LicensedPlayerLimit.TryAdmit(null, "dev_p11"), Is.False);
+            Assert.That(HNMO.Interfaces.ServerIncidentTelemetry.SuppressForDeveloperMachine?.Invoke(), Is.False);
+
+            // 4. Unsigned / tampered policy -> fails closed.
+            ClearAdmitted();
+            var (wrongKey, _) = NewKey();
+            this.PersistSignedPolicy(wrongKey, "machine1", folderLimitEnforced: false, developerMachine: true, nowOffset.AddMinutes(-1), nowOffset.AddDays(13), revision: 3);
+            Assert.That(DeveloperHub.IsDeveloperMachineExempt(liveNow), Is.False);
+            Assert.That(LicensedPlayerLimit.Maximum, Is.EqualTo(LicensedPlayerLimit.DefaultMaximum));
+        }
+        finally
+        {
+            ClearAdmitted();
+        }
+    }
+
     private sealed class PolicyHub : HttpMessageHandler
     {
         public JsonObject? Policy { get; set; }

@@ -44,7 +44,7 @@ public partial class Setup
 
     private string? _updateErrorMessage;
 
-    private bool _cookiePreflightOk = true;
+    private bool? _cookiePreflightOk;
 
     private static string L(string en, string vi)
         => string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
@@ -98,6 +98,27 @@ public partial class Setup
     /// </summary>
     [Inject]
     public ILogger<Setup> Logger { get; set; } = null!;
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && this.ServiceProvider.GetService(typeof(Microsoft.JSInterop.IJSRuntime)) is Microsoft.JSInterop.IJSRuntime js)
+        {
+            try
+            {
+                await using var module = await js.InvokeAsync<IJSObjectReference>("import", "./_content/HNMO.Web.AdminPanel/js/setup-preflight.js").ConfigureAwait(true);
+                var cookiesEnabled = await module.InvokeAsync<bool?>("areCookiesEnabled").ConfigureAwait(true);
+                if (cookiesEnabled.HasValue)
+                {
+                    this.ApplyCookiePreflightResult(cookiesEnabled.Value);
+                }
+            }
+            catch
+            {
+                // Ignore in non-browser renderers (bUnit / prerender).
+            }
+        }
+    }
 
     /// <inheritdoc />
     protected override Task OnInitializedAsync()

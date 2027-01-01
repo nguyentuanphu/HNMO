@@ -1,6 +1,9 @@
-@page "/engagement-settings"
+@* Route disabled until engagement settings are wired: @page "/engagement-settings" *@
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using System.Globalization
+@using HNMO.Web.AdminPanel.Auth
 @using HNMO.Web.AdminPanel.Services
+@using Microsoft.AspNetCore.Authorization
 @using Microsoft.Extensions.DependencyInjection
 @inject IServiceProvider ServiceProvider
 
@@ -8,13 +11,13 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Engagement Settings", "Cài đặt Tương tác")" />
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="h4 mb-0">@L("Engagement Settings", "Cài đặt Tương tác")</h1>
-    <InfoTip WhatItChangesEn="Configures Hub-gated Daily Quests & Free Pass, Off-Store, Weekly Rankings, and Guild Quest settings for this season."
-             WhatItChangesVi="Cấu hình Nhiệm vụ ngày & Thẻ miễn phí, Cửa hàng ngoại tuyến, Bảng xếp hạng tuần và Nhiệm vụ Bang hội cho season này."
+    <InfoTip WhatItChangesEn="Configures Hub-gated Daily Quests & Free Pass and Weekly Rankings settings for this season."
+             WhatItChangesVi="Cấu hình Nhiệm vụ ngày & Thẻ miễn phí và Bảng xếp hạng tuần cho season này."
              ImpactEn="Takes effect for players immediately after saving without restarting the server."
              ImpactVi="Áp dụng cho người chơi ngay sau khi lưu mà không cần khởi động lại server."
              RequiresRestart="false" />
 </div>
-<PageHelp Text="@L("Configure Hub-gated engagement features (Daily Quests & Free Pass, Offline Personal Store, Weekly Rankings, and Guild Quest) for this season. All engagement features remain off by default until enabled.", "Cấu hình các tính năng tương tác qua Hub (Nhiệm vụ ngày & Thẻ miễn phí, Cửa hàng ngoại tuyến, Bảng xếp hạng tuần và Nhiệm vụ Bang hội) cho season này. Mọi tính năng đều mặc định tắt cho đến khi bạn bật.")" />
+<PageHelp Text="@L("Configure Hub-gated engagement features (Daily Quests & Free Pass and Weekly Rankings) for this season. All engagement features remain off by default until enabled.", "Cấu hình các tính năng tương tác qua Hub (Nhiệm vụ ngày & Thẻ miễn phí và Bảng xếp hạng tuần) cho season này. Mọi tính năng đều mặc định tắt cho đến khi bạn bật.")" />
 
 @if (this._vm is { AnyHubEnabled: true } vm)
 {
@@ -77,54 +80,6 @@
             </section>
         }
 
-        @if (vm.OffStoreHubEnabled)
-        {
-            <section class="card mb-3" id="engagement-off-store-card">
-                <div class="card-header">
-                    <strong>@L("Offline Personal Store", "Cửa hàng ngoại tuyến (Off-Store)")</strong>
-                </div>
-                <div class="card-body">
-                    <p class="small text-body-secondary mb-3">
-                        @L("Off-Store can only be opened inside allowed safezones.", "Chỉ được mở Off-Store trong khu an toàn cho phép.")
-                    </p>
-                    <div class="form-check form-switch mb-3">
-                        <input class="form-check-input" type="checkbox" id="offstore-host-enabled"
-                               @bind="vm.Settings.OffStore.HostEnabled" />
-                        <label class="form-check-label" for="offstore-host-enabled">
-                            @L("Enable Off-Store", "Bật Off-Store")
-                        </label>
-                    </div>
-                    <div class="row g-3">
-                        <div class="col-md-3">
-                            <label class="form-label" for="offstore-tax-percent">@L("Market tax (%, 0–15)", "Thuế giao dịch (%, 0–15)")</label>
-                            <input class="form-control form-control-sm" id="offstore-tax-percent" type="number" min="0" max="15"
-                                   @bind="vm.Settings.OffStore.MarketTaxPercent" />
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label" for="offstore-tax-currency">@L("Tax currency", "Loại tiền thuế")</label>
-                            <select class="form-select form-select-sm" id="offstore-tax-currency"
-                                    @bind="vm.Settings.OffStore.TaxCurrency">
-                                <option value="zen">Zen</option>
-                                <option value="wcoin_c">WCoinC</option>
-                                <option value="wcoin_p">WCoinP</option>
-                                <option value="goblin_points">@("GoblinPoints")</option>
-                            </select>
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label" for="offstore-max-hours">@L("Max duration (hours, 1–168)", "Thời gian tối đa (giờ, 1–168)")</label>
-                            <input class="form-control form-control-sm" id="offstore-max-hours" type="number" min="1" max="168"
-                                   @bind="vm.Settings.OffStore.MaxDurationHours" />
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label" for="offstore-max-stores">@L("Max stores per account (1–5)", "Số cửa hàng tối đa/tài khoản (1–5)")</label>
-                            <input class="form-control form-control-sm" id="offstore-max-stores" type="number" min="1" max="5"
-                                   @bind="vm.Settings.OffStore.MaxStoresPerAccount" />
-                        </div>
-                    </div>
-                </div>
-            </section>
-        }
-
         @if (vm.WeeklyRankingsHubEnabled)
         {
             <section class="card mb-3" id="engagement-weekly-rankings-card">
@@ -133,7 +88,7 @@
                 </div>
                 <div class="card-body">
                     <p class="small text-body-secondary mb-3">
-                        @L("Snapshots Sunday 23:59 (Australia/Sydney) -> Gift Box (Alt+G)", "Chốt hạng Chủ Nhật 23:59 (Australia/Sydney) -> Hộp quà (Alt+G)")
+                        @L("Snapshots Sunday 23:59 (Australia/Sydney) -> Gift Box (Alt+G). Top PK excludes same-PC/same-IP kills.", "Chốt hạng Chủ Nhật 23:59 (Australia/Sydney) -> Hộp quà (Alt+G). Top PK không tính hạ gục cùng máy/cùng IP.")
                     </p>
                     <div class="form-check form-switch mb-3">
                         <input class="form-check-input" type="checkbox" id="weekly-host-enabled"
@@ -167,9 +122,15 @@
                         </div>
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" id="weekly-cat-guild" @bind="vm.Settings.WeeklyRankings.TopGuildEnabled" />
-                            <label class="form-check-label" for="weekly-cat-guild">@L("Top Guild", "Top Bang hội")</label>
+                            <label class="form-check-label" for="weekly-cat-guild">@L("Top Guild", "Đua Top Bang hội")</label>
                         </div>
                     </div>
+
+                    <p class="small text-body-secondary mb-2">
+                        @L(
+                            "Active settings: HostEnabled, SeasonKey (Daily Quests), OptOutMode, and Top Reset / Top PK / Top Boss / Top Guild toggles.",
+                            "Cài đặt đang áp dụng: Bật/tắt HostEnabled, SeasonKey (Nhiệm vụ ngày), Chế độ ẩn tên và Top Reset / Top PK / Top Boss / Top Bang hội.")
+                    </p>
 
                     <div class="row g-3">
                         <div class="col-md-6">
@@ -177,13 +138,6 @@
                             <select class="form-select form-select-sm" id="weekly-optout-mode" @bind="vm.Settings.WeeklyRankings.OptOutMode">
                                 <option value="hide_public_name_keep_eligibility">@L("Hide public name, keep eligibility", "Ẩn tên công khai, giữ quyền nhận thưởng")</option>
                                 <option value="exclude_from_public_and_ranking">@L("Exclude from public board and ranking", "Loại khỏi bảng công khai và xếp hạng")</option>
-                            </select>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label" for="weekly-guild-policy">@L("Guild reward recipient", "Người nhận thưởng bang hội")</label>
-                            <select class="form-select form-select-sm" id="weekly-guild-policy" @bind="vm.Settings.WeeklyRankings.GuildRewardRecipientPolicy">
-                                <option value="guild_master_gift_box">@L("Guild Master Gift Box (Alt+G)", "Hộp quà (Alt+G) Chủ bang")</option>
-                                <option value="split_active_members_gift_box">@L("Split among active members (Alt+G)", "Chia đều thành viên hoạt động (Alt+G)")</option>
                             </select>
                         </div>
                     </div>

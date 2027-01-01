@@ -96,6 +96,20 @@ else
                 </div>
             </div>
 
+            <div class="row g-3 mb-3">
+                <div class="col-sm-4">
+                    <label class="form-label" for="ot-sale-fee" title="@this.L("Percentage deducted from the seller's proceeds on each offline trade sale (0 to 50).", "Phần trăm khấu trừ từ tiền bán của người treo khi bán được đồ offline (0 đến 50).")">
+                        @this.L("Fee on each sale (%)", "Phí mỗi giao dịch bán (%)")
+                    </label>
+                    <input class="form-control" type="number" min="0" max="50" id="ot-sale-fee" @bind="c.SaleFeePercent" disabled="@(!this._offStoreHubEnabled)" />
+                    <div class="form-text">@this.L("Applies only to Zen and coin sales; stores selling for jewels have no fee.", "Chỉ áp dụng cho giao dịch bằng Zen và coin; cửa hàng bán bằng ngọc không thu phí.")</div>
+                    @if (!this._offStoreHubEnabled)
+                    {
+                        <div class="form-text text-muted">@this.L("Controlled by the Hub store switch (currently OFF).", "Do công tắc cửa hàng trên Hub điều khiển (hiện đang TẮT).")</div>
+                    }
+                </div>
+            </div>
+
             <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.OfflineTrade.OfflineTradePlugIn)]" Id="ot-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
                 <button type="button"
                         class="btn btn-outline-secondary"

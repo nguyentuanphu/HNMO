@@ -26,6 +26,7 @@ using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.CombiningLeftovers;
 using HNMO.GameLogic.PlugIns.Community;
 using HNMO.GameLogic.PlugIns.CustomRanks;
+using HNMO.GameLogic.PlugIns.Difficulty;
 using HNMO.GameLogic.PlugIns.DuplicateItems;
 using HNMO.GameLogic.PlugIns.Economy;
 using HNMO.GameLogic.PlugIns.Escrow;
@@ -112,6 +113,7 @@ public static class PlugInPages
         [typeof(CommunityPlugIn).GUID] = "community",
         [typeof(CrywolfPlugIn).GUID] = "s6-events",
         [typeof(CustomRanksPlugIn).GUID] = "custom-ranks",
+        [typeof(DifficultyPlugIn).GUID] = "difficulty",
         [typeof(DiscordIntegrationFeaturePlugIn).GUID] = "discord",
         [typeof(DoppelgangerFeaturePlugIn).GUID] = "timetable",
         [typeof(DuplicateItemsPlugIn).GUID] = "duplicate-items",

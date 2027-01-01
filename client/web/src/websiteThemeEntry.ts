@@ -11,7 +11,7 @@ function mountWebsiteNavigation(): void {
   const toggle = document.createElement('summary');
   const translate = (): void => {
     const vi = document.documentElement.lang === 'vi';
-    toggle.textContent = vi ? 'Menu website' : 'Website menu';
+    toggle.textContent = vi ? 'Trang web' : 'Website menu';
     toggle.title = vi ? 'Mở hoặc đóng menu; mọi mục trên website vẫn có ở đây.' : 'Open or close navigation; every website section remains here.';
   };
   nav.before(menu); menu.append(toggle, nav);

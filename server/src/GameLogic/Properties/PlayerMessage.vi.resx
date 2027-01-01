@@ -139,7 +139,7 @@
     <value>Bản đồ sự kiện được tạo khi vào. Không có lịch cố định.</value>
   </data>
   <data name="EventNotImplementedYet" xml:space="preserve">
-    <value>Sự kiện này chưa được hỗ trợ.</value>
+    <value>Sự kiện này hiện không khả dụng.</value>
   </data>
   <data name="AddingMultiplePointsWhileMiniGameNotAllowed" xml:space="preserve">
     <value>Không được cộng nhiều điểm khi đang chơi sự kiện.</value>
@@ -418,7 +418,7 @@
     <value>Đã giết {0} quái.</value>
   </data>
   <data name="TalkingNotImplementedFormat" xml:space="preserve">
-    <value>Chưa hỗ trợ nói chuyện với NPC này ({0}, {1}).</value>
+    <value>NPC này hiện không có gì để nói.</value>
   </data>
   <data name="IllusionTempleRelicPickedUpFormat" xml:space="preserve">
     <value>{0} đã lấy thánh vật!</value>
@@ -496,7 +496,7 @@
     <value>Sai mã bảo mật.</value>
   </data>
   <data name="UsingThisItemNotImplemented" xml:space="preserve">
-    <value>Chưa hỗ trợ dùng vật phẩm này.</value>
+    <value>Vật phẩm này không dùng trực tiếp được. Nó dành cho ép đồ, nhiệm vụ, sự kiện hoặc NPC.</value>
   </data>
   <data name="ItemUnknown" xml:space="preserve">
     <value>Vật phẩm không rõ</value>
@@ -608,6 +608,9 @@
   </data>
   <data name="HappyHourEventHasBeenStarted" xml:space="preserve">
     <value>Sự kiện giờ vàng đã bắt đầu!</value>
+  </data>
+  <data name="HappyHourEventHasBeenEnded" xml:space="preserve">
+    <value>Sự kiện giờ vàng đã kết thúc!</value>
   </data>
   <data name="SelfDefenseInitiatedFormat" xml:space="preserve">
     <value>Tự vệ được kích hoạt do {0} tấn công {1}!</value>
@@ -1291,5 +1294,44 @@ Mở rộng hành trang: {18}</value>
   </data>
   <data name="CharacterClassRequiresLevelFormat" xml:space="preserve">
     <value>{0}: cần một nhân vật cấp {1} trước.</value>
+  </data>
+  <data name="ItemHasNoUsesLeft" xml:space="preserve">
+    <value>{0} đã hết lượt dùng.</value>
+  </data>
+  <data name="BoostOnlyForMasterExperience" xml:space="preserve">
+    <value>Ấn này chỉ tăng kinh nghiệm Master, nhân vật của bạn chưa nhận loại kinh nghiệm này. Hãy giữ lại để dùng khi lên cấp Master.</value>
+  </data>
+  <data name="BoostOnlyForNormalExperience" xml:space="preserve">
+    <value>Nhân vật của bạn đang nhận kinh nghiệm Master, còn ấn này chỉ tăng kinh nghiệm thường. Hãy dùng loại Ấn Bậc Thầy.</value>
+  </data>
+  <data name="JewelNeedsAnItem" xml:space="preserve">
+    <value>Hãy kéo viên ngọc này thả vào một vật phẩm trong túi đồ để dùng.</value>
+  </data>
+  <data name="JewelNotOnWornItem" xml:space="preserve">
+    <value>Hãy tháo vật phẩm ra trước rồi mới dùng ngọc lên nó.</value>
+  </data>
+  <data name="JewelDoesNotFitItem" xml:space="preserve">
+    <value>Không dùng được viên ngọc này lên vật phẩm đó. Ngọc vẫn còn nguyên.</value>
+  </data>
+  <data name="SkillNotAvailableHere" xml:space="preserve">
+    <value>Kỹ năng này không có trong mùa này.</value>
+  </data>
+  <data name="SkillAlreadyLearned" xml:space="preserve">
+    <value>Bạn đã học kỹ năng này rồi.</value>
+  </data>
+  <data name="SkillNotForYourClass" xml:space="preserve">
+    <value>Lớp nhân vật của bạn không học được kỹ năng này.</value>
+  </data>
+  <data name="SkillRequirementsNotMet" xml:space="preserve">
+    <value>Bạn chưa học được kỹ năng này. Cần: {0}.</value>
+  </data>
+  <data name="LifeStoneNotUsableNow" xml:space="preserve">
+    <value>Đá Sinh Mệnh chỉ đặt được trong lúc Công Thành, bởi bang hội tham chiến, mỗi bang một viên.</value>
+  </data>
+  <data name="AlreadyOnThisMap" xml:space="preserve">
+    <value>Bạn đang ở đó rồi.</value>
+  </data>
+  <data name="CharmWorksInInventory" xml:space="preserve">
+    <value>{0} có tác dụng khi nằm trong túi đồ. Bạn không cần bấm dùng.</value>
   </data>
 </root>

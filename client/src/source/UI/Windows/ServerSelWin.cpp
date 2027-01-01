@@ -984,7 +984,7 @@ bool CServerSelWin::ConnectToServer(CServerInfo* pServerInfo)
     {
         if (g_pSystemLogBox != nullptr)
         {
-            g_pSystemLogBox->AddText(IsVietnameseLocale() ? L"Máy chủ đã chọn chưa được xác thực cho cụm máy chủ này."
+            g_pSystemLogBox->AddText(IsVietnameseLocale() ? L"Server đã chọn chưa được xác thực cho cụm server này."
                                                           : L"Selected server is not validated for the active realm.",
                                      mu::ui::window::TYPE_SYSTEM_MESSAGE);
         }
@@ -1076,7 +1076,7 @@ bool CServerSelWin::SwitchRealmByKey(std::string_view realmKey)
         // No request and no reconnect: the realm stays as it is.
         mu::log::Get("data")->info("[AL-11] SwitchRealm('{}') rejected in 0.0 ms (unsupported on desktop)", realmKey);
         m_RmlView.GetModel().realmStatusText =
-            IsVietnameseLocale() ? "Cụm máy chủ này chưa khả dụng trên bản desktop."
+            IsVietnameseLocale() ? "Cụm server này chưa khả dụng trên bản desktop."
                                  : "This realm is not available in this client.";
         UpdateDisplay();
         return false;
@@ -1128,13 +1128,7 @@ void CServerSelWin::QueueThemeForRealm(GameLogic::SeasonNine::RealmKey realm)
     }
     else if (UI::RmlBridge::GetActiveThemeName() == "s9")
     {
-        std::string restored = UI::RmlBridge::ResolvePlayerThemeName(
-            StringUtils::WideToNarrow(GameConfig::GetInstance().GetRmlTheme().c_str()));
-        if (restored.empty() || restored == "s9")
-        {
-            restored = "legacy";
-        }
-        m_pendingThemeName = std::move(restored);
+        m_pendingThemeName = UI::RmlBridge::ResolveSavedPlayerThemeName();
         m_pendingThemeGeneration = cache.Generation();
     }
 }
@@ -1298,7 +1292,7 @@ bool CServerSelWin::Update()
             else if (!job->canDial)
             {
                 m_RmlView.GetModel().realmStatusText =
-                    IsVietnameseLocale() ? "Cụm máy chủ hiện không khả dụng." : "Realm is unavailable or disabled.";
+                    IsVietnameseLocale() ? "Cụm server hiện không khả dụng." : "Realm is unavailable or disabled.";
                 UpdateDisplay();
                 EndRealmSwitchTelemetry(true);
             }
@@ -1317,7 +1311,7 @@ bool CServerSelWin::Update()
                 if (!cache.CanDialConnectEndpoint(job->targetRealm))
                 {
                     m_RmlView.GetModel().realmStatusText =
-                        IsVietnameseLocale() ? "Xác thực cụm máy chủ thất bại." : "Realm validation failed.";
+                        IsVietnameseLocale() ? "Xác thực cụm server thất bại." : "Realm validation failed.";
                     UpdateDisplay();
                     EndRealmSwitchTelemetry(true);
                 }
@@ -1349,6 +1343,14 @@ bool CServerSelWin::Update()
                                 g_ErrorReport.Write(L"> S9 interface pack import failed: %hs\r\n",
                                                     job->s9Import.errorCode.c_str());
                             }
+                            if (g_pSystemLogBox != nullptr)
+                            {
+                                g_pSystemLogBox->AddText(
+                                    IsVietnameseLocale()
+                                        ? L"Không thể tải giao diện Season 9; tạm dùng giao diện mặc định."
+                                        : L"Could not load Season 9 interface pictures; using default interface.",
+                                    mu::ui::window::TYPE_SYSTEM_MESSAGE);
+                            }
                         }
                     }
 
@@ -1356,7 +1358,7 @@ bool CServerSelWin::Update()
                     if (ConnectForLogin(szServerIpAddress, job->connectPort, ConnectionKind::ConnectServer) == FALSE)
                     {
                         m_RmlView.GetModel().realmStatusText =
-                            IsVietnameseLocale() ? "Không thể kết nối tới cụm máy chủ đã chọn."
+                            IsVietnameseLocale() ? "Không thể kết nối tới cụm server đã chọn."
                                                  : "Failed to connect to the selected realm.";
                         UpdateDisplay();
                         EndRealmSwitchTelemetry(true);

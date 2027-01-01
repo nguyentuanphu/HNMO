@@ -217,10 +217,21 @@ public sealed class ShopDraft
 
     /// <summary>Auto-places all items cleanly within the 8x15 merchant grid without overlaps, recording an undo checkpoint.</summary>
     /// <returns>Number of items relocated.</returns>
-    public int AutoPlaceAll()
+    public int AutoPlaceAll() => this.AutoPlaceAll(out _);
+
+    /// <summary>
+    /// Auto-places all items that fit cleanly within the 8x15 merchant grid without overlaps, moves any overflow
+    /// items outside the grid so they never overlap placed items, and records an undo checkpoint.
+    /// </summary>
+    /// <param name="unplacedCount">Number of items that did not fit in the 8x15 grid.</param>
+    /// <returns>Number of items relocated inside the 8x15 grid.</returns>
+    public int AutoPlaceAll(out int unplacedCount)
     {
-        var occupied = new bool[InventoryConstants.RowSize * InventoryConstants.WarehouseRows];
+        var gridSize = InventoryConstants.RowSize * InventoryConstants.WarehouseRows;
+        var occupied = new bool[gridSize];
         var moved = 0;
+        var unplaced = new List<ShopItemDraft>();
+        var changed = false;
 
         foreach (var item in this.Items.OrderBy(i => i.ItemSlot))
         {
@@ -235,15 +246,31 @@ public sealed class ShopDraft
                 {
                     item.ItemSlot = (byte)targetSlot;
                     moved++;
+                    changed = true;
                 }
+            }
+            else
+            {
+                unplaced.Add(item);
             }
         }
 
-        if (moved > 0)
+        for (var i = 0; i < unplaced.Count; i++)
+        {
+            var overflowSlot = (byte)Math.Min(byte.MaxValue, gridSize + i);
+            if (unplaced[i].ItemSlot != overflowSlot)
+            {
+                unplaced[i].ItemSlot = overflowSlot;
+                changed = true;
+            }
+        }
+
+        if (changed)
         {
             this.Record();
         }
 
+        unplacedCount = unplaced.Count;
         return moved;
     }
 

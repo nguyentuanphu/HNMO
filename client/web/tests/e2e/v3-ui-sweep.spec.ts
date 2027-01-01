@@ -71,10 +71,6 @@ test('V3 UI/UX sweep across EN & VI and 1024x768, 1920x1080, phone', { tag: '@vi
     await page.setViewportSize({ width: vp.width, height: vp.height });
     for (const lang of ['en', 'vi'] as const) {
       await pickHudLanguage(page, lang);
-      const toggle = page.locator('#hudToolsToggle');
-      if ((await toggle.getAttribute('aria-expanded')) === 'true') {
-        await toggle.click();
-      }
       await page.evaluate((l) => {
         localStorage.setItem('hnmo.language', l);
         localStorage.setItem('hnmo.lang', l);

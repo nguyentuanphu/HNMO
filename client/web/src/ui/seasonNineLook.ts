@@ -192,6 +192,19 @@ export function syncSeasonNineLook(element: HTMLElement): void {
   }).catch((error: unknown) => { console.warn('Season 9 interface', error); });
 }
 
+const S9_ART_BASE = '/data/Interface/RmlUi/themes/s9/art';
+
+/** Applies Season 9 bronze/crimson art overrides to an RML shadow root that lacks its own GFx frame. */
+export function applySeasonNineArtStyle(root: ParentNode & { appendChild(node: Node): Node }, css: string): void {
+  if (currentSeason() !== 's9') return;
+  const existing = root.querySelector('style[data-s9-art]');
+  if (existing) return;
+  const style = document.createElement('style');
+  style.setAttribute('data-s9-art', '');
+  style.textContent = css.replace(/__S9_ART__/g, S9_ART_BASE);
+  root.appendChild(style);
+}
+
 /** A window of Season 9: HNMO's shared frame, which gets the season's own pictures in a Season 9 realm. */
 export function createSeasonNinePanel(id: string, title: string, onClose?: () => void): HnmoPanel {
   const shared = createHnmoPanel(id, title, onClose);

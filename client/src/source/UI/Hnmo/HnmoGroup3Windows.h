@@ -128,12 +128,16 @@ private:
 
 struct TimetableRowItem
 {
+    Rml::String id;
     Rml::String name;
     Rml::String time;
     Rml::String status;
     Rml::String maps;
     Rml::String drops;
+    Rml::String remindLabel;
+    std::int64_t nextStart = 0;
     bool active = false;
+    bool reminded = false;
     bool operator==(const TimetableRowItem&) const = default;
 };
 

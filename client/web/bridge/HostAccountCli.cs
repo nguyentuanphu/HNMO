@@ -59,7 +59,7 @@ internal static class HostAccountCli
         // The language the agreement is shown in; it is recorded with the acceptance.
         var agreement = HostAgreement.Text(parsed.Language ?? SystemLanguage());
         var isVi = agreement.Language == HostAgreement.Vietnamese;
-        var saveDir = Path.GetFullPath(parsed.SaveDir ?? Path.Combine(AppContext.BaseDirectory, "..", "save"));
+        var saveDir = Path.GetFullPath(parsed.SaveDir ?? HnmoUpdater.DefaultDataDirFromBaseDirectory());
         var port = ReadWebPort(Path.Combine(saveDir, "hnmo-settings.json"));
         var baseUrl = $"http://127.0.0.1:{port}";
         var tokenFile = Path.Combine(saveDir, HostSetupSecret.FileName);

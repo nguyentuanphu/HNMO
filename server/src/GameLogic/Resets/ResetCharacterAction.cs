@@ -41,7 +41,13 @@ public class ResetCharacterAction
         if (HNMO.GameLogic.PlugIns.ResetOptions.ResetOptionsPlugIn.Get(this._player.GameContext) is { } options)
         {
             // HNMO's reset options are on: their tiers, VIP advantages and daily limits count.
+            var beforeResets = this._player.Attributes?[Stats.Resets] ?? 0;
             await options.ResetAsync(this._player, this._npc).ConfigureAwait(false);
+            if ((this._player.Attributes?[Stats.Resets] ?? 0) > beforeResets)
+            {
+                HNMO.GameLogic.Engagement.EngagementPlugIn.Get(this._player.GameContext)?.RecordReset(this._player);
+            }
+
             return;
         }
 
@@ -100,6 +106,7 @@ public class ResetCharacterAction
         this._player.SelectedCharacter.Experience = ResetApplier.ExperienceOfLevel(this._player.GameContext.ExperienceTable, configuration.LevelAfterReset);
         this.UpdateStats(configuration, resetProgression);
         this._player.Inventory?.AsInventoryStorage?.RefreshEquippedPowerUps();
+        HNMO.GameLogic.Engagement.EngagementPlugIn.Get(this._player.GameContext)?.RecordReset(this._player);
         var homeGate = configuration.MoveHome ? await this.GetHomeGateAsync().ConfigureAwait(false) : null;
         if (configuration.LogOut)
         {

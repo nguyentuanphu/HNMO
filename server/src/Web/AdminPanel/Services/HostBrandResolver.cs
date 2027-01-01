@@ -11,11 +11,14 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.GameLogic;
+using HNMO.GameLogic.HubBrain;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Integrity;
 using HNMO.Interfaces;
+using HNMO.Interfaces.SignedStudio;
 using HNMO.Persistence;
 using HNMO.PlugIns;
+using HNMO.Security.Core;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Operations;
 
@@ -145,6 +148,8 @@ public sealed class HostBrandState
 /// <param name="AdminLogoUrl">Logo URL safe for AdminPanel rendering (uploaded logo only).</param>
 /// <param name="WebsiteLogoUrl">Logo URL safe for Bridge/Website rendering (uploaded logo only, or legacy DB fallback when no host settings service exists).</param>
 /// <param name="MigratedFromSeasonSix">Whether legacy Season 6.3 settings were migrated during load.</param>
+/// <param name="IconUrl">Optional icon URL or safe local asset path from unlocked custom branding or Hub fallback.</param>
+/// <param name="BackgroundUrl">Optional background URL or safe local asset path from unlocked custom branding or Hub fallback.</param>
 public sealed record HostBrandSnapshot(
     HostSettings Settings,
     HostBrandSettings Brand,
@@ -152,7 +157,9 @@ public sealed record HostBrandSnapshot(
     string Monogram,
     string AdminLogoUrl,
     string WebsiteLogoUrl,
-    bool MigratedFromSeasonSix);
+    bool MigratedFromSeasonSix,
+    string IconUrl = "",
+    string BackgroundUrl = "");
 
 /// <summary>Explains why custom white-label branding is locked for the current host.</summary>
 internal enum WhiteLabelLockReason
@@ -373,6 +380,70 @@ public static class HostBrandResolver
             ? (string.IsNullOrWhiteSpace(brand.LogoVersion) ? "/website/brand-logo" : $"/website/brand-logo?v={Uri.EscapeDataString(brand.LogoVersion.Trim())}")
             : (!hasHostSettings && legacy is not null ? SafeLegacyLogoUrl(legacy.LogoUrl) : string.Empty);
 
+        var iconUrl = string.Empty;
+        var backgroundUrl = string.Empty;
+
+        var customDir = hasHostSettings
+            ? System.IO.Path.GetDirectoryName(settingsPath)
+            : (!string.IsNullOrWhiteSpace(DeveloperHub.StateFile) ? System.IO.Path.GetDirectoryName(DeveloperHub.StateFile) : null);
+        if (!string.IsNullOrWhiteSpace(customDir)
+            && CustomServerBrandingService.TryLoadUnlockedForSaveDir(customDir, (featureGate ?? HubFeatureGate.Default).CurrentPolicy) is { } customBranding)
+        {
+            if (string.IsNullOrWhiteSpace(brand.Name) && !string.IsNullOrWhiteSpace(customBranding.GameName))
+            {
+                brand.Name = customBranding.GameName;
+            }
+
+            if (string.IsNullOrWhiteSpace(websiteLogo)
+                && !string.IsNullOrWhiteSpace(customBranding.LogoUrl)
+                && CustomServerBrandingService.IsSafeAssetUrl(customBranding.LogoUrl))
+            {
+                websiteLogo = customBranding.LogoUrl;
+                if (string.IsNullOrWhiteSpace(adminLogo))
+                {
+                    adminLogo = customBranding.LogoUrl;
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(iconUrl)
+                && !string.IsNullOrWhiteSpace(customBranding.IconUrl)
+                && CustomServerBrandingService.IsSafeAssetUrl(customBranding.IconUrl))
+            {
+                iconUrl = customBranding.IconUrl;
+            }
+
+            if (string.IsNullOrWhiteSpace(backgroundUrl)
+                && !string.IsNullOrWhiteSpace(customBranding.BackgroundUrl)
+                && CustomServerBrandingService.IsSafeAssetUrl(customBranding.BackgroundUrl))
+            {
+                backgroundUrl = customBranding.BackgroundUrl;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(customDir)
+            && TryLoadVerifiedBrandPackForSaveDir(customDir, (featureGate ?? HubFeatureGate.Default).CurrentPolicy) is { } brandPack)
+        {
+            if (string.IsNullOrWhiteSpace(brand.Name) && !string.IsNullOrWhiteSpace(brandPack.ServerName))
+            {
+                brand.Name = brandPack.ServerName.Trim();
+            }
+
+            if (string.IsNullOrWhiteSpace(brand.ShortDescription) && !string.IsNullOrWhiteSpace(brandPack.Tagline.En))
+            {
+                brand.ShortDescription = brandPack.Tagline.En.Trim();
+            }
+
+            var packLogo = brandPack.Assets.FirstOrDefault(a => string.Equals(a?.Slot, "logo", StringComparison.OrdinalIgnoreCase))?.Url;
+            if (string.IsNullOrWhiteSpace(websiteLogo) && !string.IsNullOrWhiteSpace(packLogo))
+            {
+                websiteLogo = packLogo;
+                if (string.IsNullOrWhiteSpace(adminLogo))
+                {
+                    adminLogo = packLogo;
+                }
+            }
+        }
+
         var snapshot = new HostBrandSnapshot(
             settings,
             brand,
@@ -380,7 +451,9 @@ public static class HostBrandResolver
             brand.Monogram,
             adminLogo,
             websiteLogo,
-            migrated);
+            migrated,
+            iconUrl,
+            backgroundUrl);
 
         if (hasHostSettings && cache is not null)
         {
@@ -666,5 +739,53 @@ public static class HostBrandResolver
         {
             // Best-effort sync to legacy S6.3 plug-in; hnmo-settings.json remains the canonical shared source.
         }
+    }
+
+    internal static BrandPackPayload? TryLoadVerifiedBrandPackForSaveDir(
+        string saveDir,
+        EffectiveFeaturePolicyState? policy,
+        IReadOnlyList<byte[]>? overrideTrustedKeys = null,
+        string? overrideHostId = null,
+        DateTimeOffset? overrideNowUtc = null)
+    {
+        const string featureSwitch = "hub-brain:cloud-brand-studio";
+        var nowUtc = overrideNowUtc ?? DateTimeOffset.UtcNow;
+        var enabled = policy is not null
+            && policy.IsVerified
+            && policy.Status == FeaturePolicyStatus.Valid
+            && (policy.ExpiresAt is null || nowUtc <= policy.ExpiresAt)
+            && policy.EnabledFeatures.Any(f => string.Equals(f?.Trim(), featureSwitch, StringComparison.OrdinalIgnoreCase))
+            && !policy.DisabledFeatures.Any(f => string.Equals(f?.Trim(), featureSwitch, StringComparison.OrdinalIgnoreCase))
+            && !policy.GlobalDisable.Any(f => string.Equals(f?.Trim(), featureSwitch, StringComparison.OrdinalIgnoreCase));
+        if (!enabled)
+        {
+            return null;
+        }
+
+        var path = Path.Combine(saveDir, "hub-brain", "brand-pack.json");
+        var keysByKid = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        Span<byte> rawKey = stackalloc byte[Ed25519Verifier.PublicKeySize];
+        foreach (var key in overrideTrustedKeys ?? SecurityKeys.Documents)
+        {
+            if (Ed25519Verifier.TryParsePemPublicKey(key, rawKey, out var kid) && !string.IsNullOrWhiteSpace(kid))
+            {
+                keysByKid[kid] = key;
+            }
+        }
+
+        var context = new SignedPackVerificationContext
+        {
+            HostId = overrideHostId ?? HostMachineIdentity.MachineId,
+            NowUtc = nowUtc,
+            AllowEqualRevisionOnReload = true,
+            TrustedKeysByKid = keysByKid,
+            VerifiedPolicySwitches = new Dictionary<string, bool>(StringComparer.Ordinal)
+            {
+                [featureSwitch] = true,
+            },
+        };
+
+        var result = BrandAndFeedVerifiers.ReloadBrandPackFromDisk(path, context);
+        return result.IsValid ? result.Payload : null;
     }
 }

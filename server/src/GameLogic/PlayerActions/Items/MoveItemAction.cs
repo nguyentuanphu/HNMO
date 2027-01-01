@@ -152,6 +152,24 @@ public class MoveItemAction
         }
 
         if (movement is not Movement.None
+            && fromStorage != toStorage
+            && toStorage is Storages.Vault or Storages.ChaosMachine)
+        {
+            var seasonKey = HNMO.Interfaces.HnmoSeasonInstance.Current;
+            var funCfg = LiveReload.QuirksAndFunSettingsStore.Load().FunLucky;
+            var policy = DeveloperHub.EvaluateFeaturePolicy();
+            if (FunMode.FunLuckyModeService.IsEnabled(seasonKey, policy, funCfg)
+                && funCfg.NostalgicVaultChaosRitualEnabled)
+            {
+                var playerKey = FunMode.FunLuckyModeService.ResolveAccountCapKey(player);
+                var source = toStorage == Storages.Vault
+                    ? FunMode.VaultOrChaosRitualSource.Vault
+                    : FunMode.VaultOrChaosRitualSource.ChaosMachine;
+                FunMode.FunLuckyModeService.Default.BeginVaultChaosRitual(playerKey, source, item);
+            }
+        }
+
+        if (movement is not Movement.None
             && player.PlayerState.CurrentState == PlayerState.NpcDialogOpened
             && player.TemporaryStorage is { } craftingStorage
             && (fromItemStorage == craftingStorage || toItemStorage == craftingStorage))
@@ -203,10 +221,21 @@ public class MoveItemAction
             return nameof(PlayerMessage.TimeLimitedItemStaysInBag);
         }
 
+        if (toStorage != Storages.Inventory && FunMode.FunCloneTag.IsFunClone(item))
+        {
+            // A [Fun/Clone] copy stays in the character's bag: never trade, vault, personal store, or any crafting/mix storage.
+            return toStorage switch
+            {
+                Storages.Vault => nameof(PlayerMessage.ItemCannotBeStored),
+                Storages.PersonalStore => nameof(PlayerMessage.ItemCannotBeSoldInPersonalStore),
+                _ => nameof(PlayerMessage.ItemCannotBeTraded),
+            };
+        }
+
         return toStorage switch
         {
             Storages.Trade when !definition.IsTradable || item.IsBoundToOwner() => nameof(PlayerMessage.ItemCannotBeTraded),
-            Storages.Vault when !definition.IsStorable => nameof(PlayerMessage.ItemCannotBeStored),
+            Storages.Vault when !definition.IsStorable || FunMode.FunCloneTag.IsFunClone(item) => nameof(PlayerMessage.ItemCannotBeStored),
             Storages.PersonalStore when !definition.IsPersonalStoreSellable || item.IsBoundToOwner() => nameof(PlayerMessage.ItemCannotBeSoldInPersonalStore),
             _ => null,
         };

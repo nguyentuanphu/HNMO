@@ -24,7 +24,12 @@ public class DragonRoarSkillPlugIn : IAreaSkillPlugIn
     /// <summary>
     /// Gets the range around the target, in which additional targets are searched.
     /// </summary>
-    protected virtual short Range => 3;
+    protected virtual short Range => (short)SeasonRules.S6S9QuirksEvaluator.EvaluateRfSkillRange(
+        SeasonRules.S6S9QuirksEvaluator.CurrentSeasonKey,
+        DeveloperHub.EvaluateFeaturePolicy(),
+        LiveReload.QuirksAndFunSettingsStore.Load().S6S9Quirks,
+        this.Key,
+        3);
 
     /// <inheritdoc />
     public async ValueTask AfterTargetGotAttackedAsync(IAttacker attacker, IAttackable target, SkillEntry skillEntry, Point targetAreaCenter, HitInfo? hitInfo)

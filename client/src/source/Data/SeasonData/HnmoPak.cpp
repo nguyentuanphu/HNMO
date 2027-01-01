@@ -502,6 +502,19 @@ HnmoPak HnmoPak::CreateFromEntriesForTests(const std::vector<std::pair<std::stri
     return pak;
 }
 
+HnmoPak HnmoPak::CreateFromLayer1EntriesForTests(
+    const std::vector<std::pair<std::string, std::vector<uint8_t>>>& entries)
+{
+    HnmoPak pak;
+    for (const auto& [rawPath, bytes] : entries)
+    {
+        std::string key = NormalizeKey(rawPath);
+        pak.m_layer1.emplace(key, PakEntry{1});
+        pak.m_testLayer1Contents.emplace(std::move(key), bytes);
+    }
+    return pak;
+}
+
 bool HnmoPak::ReadEntry(
     bool seasonNine,
     std::string_view path,
@@ -509,6 +522,14 @@ bool HnmoPak::ReadEntry(
     std::string& errorOut) const
 {
     const auto key = NormalizeKey(path);
+    if (seasonNine)
+    {
+        if (auto testIt = m_testLayer1Contents.find(key); testIt != m_testLayer1Contents.end())
+        {
+            outBytes = testIt->second;
+            return true;
+        }
+    }
     if (!seasonNine)
     {
         if (auto testIt = m_testContents.find(key); testIt != m_testContents.end())

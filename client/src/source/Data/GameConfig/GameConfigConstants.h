@@ -64,6 +64,8 @@ namespace CfgKeys
     // Animates characters on worker threads when many are in view. Off unless set here or
     // started with --enable-taskpool; manual config.ini edit only.
     inline constexpr wchar_t CfgKeyEnableAnimationTaskPool[] = L"EnableAnimationTaskPool";
+    inline constexpr wchar_t CfgKeyShowPing[] = L"ShowPing";
+    inline constexpr wchar_t CfgKeyMapWeather[] = L"MapWeather";
 
     // Camera
     inline constexpr wchar_t CfgKeyZoom[] = L"Zoom";
@@ -99,6 +101,9 @@ namespace CfgKeys
     inline constexpr wchar_t CfgKeyDisableWingShadow[] = L"DisableWingShadow";
     // Every body shadow: characters, their wings and pets, objects and wildlife.
     inline constexpr wchar_t CfgKeyDisableBodyShadows[] = L"DisableBodyShadows";
+    // Light compatibility mode for office PCs / integrated GPUs without a dedicated graphics card.
+    inline constexpr wchar_t CfgKeyOfficeCompatMode[] = L"OfficeCompatMode";
+    inline constexpr wchar_t CfgKeyClassicPlus15Effect[] = L"ClassicPlus15Effect";
     // User-chosen FPS cap when VSync is off; -1 = uncapped. Same promotion story as the toggles
     // above, this time for the console-only `$fps <N>` diagnostic.
     inline constexpr wchar_t CfgKeyFpsCap[] = L"FpsCap";
@@ -155,6 +160,8 @@ namespace CfgDefaults
     inline constexpr int CfgMaxUIScalePercent = 150;
 
     inline constexpr bool CfgDefaultEnableAnimationTaskPool = false;
+    inline constexpr bool CfgDefaultShowPing = false;
+    inline constexpr bool CfgDefaultMapWeather = true;
 
     // Opt-in until real effects have been visually checked on target hardware.
     inline constexpr bool CfgDefaultSortParticleDraws = false;
@@ -180,6 +187,8 @@ namespace CfgDefaults
     inline constexpr bool CfgDefaultDisableBoids = false;
     inline constexpr bool CfgDefaultDisableWingShadow = false;
     inline constexpr bool CfgDefaultDisableBodyShadows = false;
+    inline constexpr bool CfgDefaultOfficeCompatMode = false;
+    inline constexpr bool CfgDefaultClassicPlus15Effect = false;
     inline constexpr int CfgDefaultFpsCap = -1;  // Uncapped
     inline constexpr wchar_t CfgDefaultTexturePack[] = L""; // The original textures
     inline constexpr bool CfgDefaultUseS6PlayerModels = true;

@@ -13,7 +13,8 @@ namespace Network::PacketBounds
 {
 inline constexpr int kMaxCharacterListSlots = 5;
 inline constexpr int kMaxTradeSlots = 32;
-inline constexpr int kMaxShopOrVaultSlots = 120;
+// A shop lists up to 120 slots, a vault with its extension 2 x 120 (one item per slot).
+inline constexpr int kMaxShopOrVaultSlots = 240;
 inline constexpr int kMaxMixSlots = 32;
 
 /// Safely slices `buffer` starting at `offset`; returns `std::nullopt` if `offset > buffer.size()`.

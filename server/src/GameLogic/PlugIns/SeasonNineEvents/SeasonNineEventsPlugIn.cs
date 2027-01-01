@@ -53,6 +53,20 @@ public sealed class SeasonNineEventsPlugIn :
     /// <summary>GrantedBy identifier recorded on coin grant rows.</summary>
     public const string GrantedBy = "HNMO S9 Events";
 
+    /// <summary>Returns the configured Dark Elf (412) respawn delay, or <c>null</c> if not configured.</summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns>The configured respawn delay, or <c>null</c>.</returns>
+    public static TimeSpan? GetDarkElfRespawnDelay(IGameContext? gameContext)
+    {
+        var cfg = gameContext?.PlugInManager.GetActivePlugInsOf<IPeriodicTaskPlugIn>().OfType<SeasonNineEventsPlugIn>().FirstOrDefault()?.Configuration;
+        if (cfg is null || !cfg.Enabled || (cfg.SeasonNineOnly && !HNMO.Interfaces.HnmoSeasonInstance.IsSeasonNine))
+        {
+            return null;
+        }
+
+        return TimeSpan.FromMinutes(Math.Clamp(cfg.DarkElfRespawnMinutes, 1, 1440));
+    }
+
     private const short LordSilvesterNumber = 673;
     private const short TrophyOfBattleGroup = 13;
     private const short TrophyOfBattleNumber = 147;
@@ -560,9 +574,49 @@ public sealed class SeasonNineEventsPlugIn :
             {
                 if (this.IsEventLive("arca"))
                 {
+                    var arcaRules = GameplayRules.PlayerRulesPlugIn.For(player.GameContext);
+                    var arcaDailyLimit = arcaRules.EventDailyLimitEnabled ? arcaRules.EventDailyLimit : 0;
+                    var arcaRealmKey = player.GameContext.Configuration.GetId().ToString("N");
+                    var arcaConsumed = false;
+                    var arcaCount = 0;
+                    if (arcaDailyLimit > 0 && player.Account is { IsBot: false } arcaAccount)
+                    {
+                        if (!MiniGames.EventEntryAndRankingService.Shared.TryConsumeDailyEntry(
+                            arcaAccount.GetId(),
+                            MiniGames.EventEntryAndRankingService.ArcaBattleEventKey,
+                            out arcaCount,
+                            out var arcaUsed,
+                            out var arcaLoadFailed,
+                            player.GameContext.ServerTimeZone,
+                            arcaDailyLimit,
+                            arcaRealmKey))
+                        {
+                            await this.SendLocalizedBlueAsync(
+                                player,
+                                arcaLoadFailed
+                                    ? "Daily Arca Battle entry count is temporarily unavailable. Please try again."
+                                    : $"Daily Arca Battle entry limit reached ({arcaUsed}/{arcaDailyLimit}). Try again tomorrow.",
+                                arcaLoadFailed
+                                    ? "Tạm thời không kiểm tra được lượt tham gia Chiến Trường Arca hôm nay. Hãy thử lại sau."
+                                    : $"Đã đạt giới hạn tham gia Chiến Trường Arca hôm nay ({arcaUsed}/{arcaDailyLimit}). Hãy quay lại vào ngày mai.").ConfigureAwait(false);
+                            break;
+                        }
+
+                        arcaConsumed = true;
+                    }
+
                     if (this._activeMatches.TryGetValue("arca", out var arcaMatch)
                         && !arcaMatch.TryAdmitArcaParticipant(player, cfg.ArcaBattleMaxGuilds, cfg.ArcaBattleMaxGuildMembers, out var refusal))
                     {
+                        if (arcaConsumed && player.Account is { IsBot: false } releaseArcaAccount)
+                        {
+                            MiniGames.EventEntryAndRankingService.Shared.ReleaseDailyEntry(
+                                releaseArcaAccount.GetId(),
+                                MiniGames.EventEntryAndRankingService.ArcaBattleEventKey,
+                                player.GameContext.ServerTimeZone,
+                                arcaRealmKey);
+                        }
+
                         if (refusal == "no_guild")
                         {
                             await this.SendLocalizedBlueAsync(

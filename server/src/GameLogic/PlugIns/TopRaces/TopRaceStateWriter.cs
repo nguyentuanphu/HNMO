@@ -122,6 +122,7 @@ public static class TopRaceStateWriter
         {
             from = p.RankFrom,
             to = Math.Max(p.RankFrom, p.RankTo),
+            cls = p.Class is { } c ? (int?)c : null,
             coins = p.Coins,
             coinType = p.CoinType,
             zen = p.Zen,

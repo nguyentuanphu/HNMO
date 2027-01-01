@@ -126,6 +126,9 @@
 	min-height: 20dp;
 	margin-bottom: 6dp;
 }
+.option-row.hidden {
+	display: none;
+}
 /* A part of the row above it: indented under its label, its control still in the column. */
 .option-sub-row .option-row-label {
 	margin-right: -12dp;
@@ -250,9 +253,9 @@
 	width: 100%;
 	max-height: 90dp;
 	overflow-y: auto;
-	z-index: 20;
+	z-index: 40;
 	padding: 4dp 5dp;
-	background-color: transparent;
+	background-color: rgb(18, 16, 14);
 	border-width: 0;
 	decorator: ninepatch(classic-opt-stone, classic-opt-stone-inner);
 	pointer-events: auto;

@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.API;
 
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.PlugIns.Difficulty;
 using HNMO.GameLogic.PlugIns.WorldBosses;
 using HNMO.Persistence;
 using Microsoft.AspNetCore.Authorization;
@@ -54,6 +55,7 @@ public sealed class WebsiteWorldBossesController(
         }
 
         var engine = new WorldBossEngine(configuration, WorldBossStore.Open(configuration.FileName));
-        return this.Content(WorldBossBoardWriter.WritePublic(engine, DateTime.UtcNow, mapName, itemName), "application/json");
+        var difficulty = await PlugInSettings.ReadActiveAsync<DifficultyConfiguration>(persistence, typeof(DifficultyPlugIn), cancellationToken).ConfigureAwait(false);
+        return this.Content(WorldBossBoardWriter.WritePublic(engine, DateTime.UtcNow, mapName, itemName, zen => DifficultyPlugIn.GetBossZen(difficulty, zen)), "application/json");
     }
 }

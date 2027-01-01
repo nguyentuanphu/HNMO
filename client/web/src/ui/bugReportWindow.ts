@@ -123,26 +123,11 @@ function statusName(row: BugReportRow): string {
   }
 }
 
-function updateBugButtonLabel(button: HTMLElement): void {
-  const title = tx('Report a bug (Alt+B)', 'Báo lỗi (Alt+B)');
-  button.title = title;
-  button.setAttribute('aria-label', tx('Report a bug', 'Báo lỗi'));
-}
-
 /**
- * The ladybug bug-report button for PCs and Macs, in the drawer of the top bar's ⚙, next to the guide's "i"
- * (index.html; phones have it in their menus).
+ * Bug report now lives in Menu > System (desktop) and Menu > Help (phone).
  */
-function installDesktopButton(toggle: () => void): void {
-  const button = document.getElementById('hnmoBugButton');
-  if (!button) return;
-  updateBugButtonLabel(button);
-  if (button.dataset.bound) return;
-  button.dataset.bound = '1';
-  onLanguageChange(() => updateBugButtonLabel(button));
-  // The world below shouldn't take the click as a walk.
-  button.addEventListener('pointerdown', (event) => { event.stopPropagation(); });
-  button.addEventListener('click', (event) => { event.stopPropagation(); button.blur(); toggle(); });
+function installDesktopButton(_toggle: () => void): void {
+  // No-op: #hnmoBugButton was moved into SysMenu (ui/menuWindows.ts).
 }
 
 export class BugReportWindow {

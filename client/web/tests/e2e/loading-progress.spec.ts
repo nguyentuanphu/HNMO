@@ -53,19 +53,45 @@ test('the loading bar follows the real loads of World 74, then of the game world
     await turn;
     await route.continue();
   });
+  await page.addInitScript(() => {
+    const readings: { fraction: number; done: number; total: number; label: string }[] = [];
+    (window as unknown as { __progressReadings: typeof readings }).__progressReadings = readings;
+    const record = () => {
+      const host = document.querySelector<HTMLElement>('.loading-progress');
+      if (!host?.dataset.fraction) return;
+      const entry = {
+        fraction: Number(host.dataset.fraction),
+        done: Number(host.dataset.done),
+        total: Number(host.dataset.total),
+        label: host.shadowRoot?.querySelector('#rc_step')?.textContent ?? '',
+      };
+      const prev = readings[readings.length - 1];
+      if (!prev || prev.fraction !== entry.fraction || prev.done !== entry.done || prev.total !== entry.total) {
+        readings.push(entry);
+      }
+    };
+    const obs = new MutationObserver(() => record());
+    document.addEventListener('DOMContentLoaded', () => {
+      obs.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-fraction', 'data-done', 'data-total'] });
+    });
+  });
   await page.goto('/index.html?devlogin=1');
   await page.fill('#username', 'test0');
   await page.fill('#password', 'test0');
   await page.click('button.primary');
   await page.waitForSelector('#servers .choice, #characters .choice', { state: 'attached', timeout: 60_000 });
 
+  // Watch from the start of the load so fast loopback / slow SwiftShader never misses early readings.
+  const stageWatch = watch(page, async () => (await page.locator('body.stage-world').count()) > 0, `${shots}/loading-progress-world74.png`);
   // While World 74 comes, no plain list and no login form: the background and the bar only (owner 2026-11-28).
   await expect(page.locator('.loading-progress #progress_back')).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('#servers')).toBeHidden();
   await expect(page.locator('#username')).toBeHidden();
 
   // World 74 behind the choice: the bar, its percent and files, until the scene is drawn; then it goes.
-  const stage = await watch(page, async () => (await page.locator('body.stage-world').count()) > 0, `${shots}/loading-progress-world74.png`);
+  const polledStage = await stageWatch;
+  const observedStage = await page.evaluate(() => (window as unknown as { __progressReadings: Reading[] }).__progressReadings.splice(0));
+  const stage = observedStage.length > polledStage.length ? observedStage : polledStage;
   expectForward(stage);
   expect(stage.at(-1)!.label).toMatch(/Loading|Đang tải/);
   await expect(page.locator('.loading-progress')).toHaveCount(0, { timeout: 10_000 });
