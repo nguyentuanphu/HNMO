@@ -119,9 +119,16 @@ async function fightBoss(page: Page): Promise<void> {
     return null;
   });
   await expect.poll(bossId, { timeout: 60_000 }).not.toBeNull();
+  const walkToSpot = async () => {
+    for (const goal of [{ x: 150, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }, { x: SPOT.x, y: SPOT.y + 3 }]) {
+      await page.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), goal);
+      await expect.poll(() => page.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
+    }
+  };
   await expect(async () => {
     const id = await bossId();
     if (id !== null) await page.evaluate((target) => { const g = (window as unknown as Win).__game; g.combat.attack(g.online.characters.get(target)); }, id);
+    else await walkToSpot();
     await expect.poll(() => page.evaluate((boss) => !(window as unknown as Win).__game.worldBosses.state?.bosses.find((b) => b.id === boss)?.alive, BOSS_ID), { timeout: 60_000 }).toBe(true);
   }).toPass({ timeout: 8 * 60_000 });
   // Killed: the notice, the hero's boss-hunt points, a reward line.
@@ -150,10 +157,6 @@ test('a world boss set in the admin panel spawns, is killed in the game and pays
   await enterWorld(page, process.env.BOSS_ACCOUNT ?? 'test4');
   await page.evaluate(() => (window as unknown as Win).__game.online.say('/move lorencia'));
   await page.waitForTimeout(8_000);
-  for (const goal of [{ x: 150, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }, { x: SPOT.x, y: SPOT.y + 3 }]) {
-    await page.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), goal);
-    await expect.poll(() => page.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
-  }
   serverConfig.register(() => withAdminPage(browser, admin => restoreBosses(admin, initial)));
   await serverConfig.write(() => withAdminPage(browser, async admin => {
     await addBoss(admin);
@@ -161,6 +164,10 @@ test('a world boss set in the admin panel spawns, is killed in the game and pays
     await spawnBoss(admin);
   }));
   await injectConfigFault('timeout', info);
+  for (const goal of [{ x: 150, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }, { x: SPOT.x, y: SPOT.y + 3 }]) {
+    await page.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), goal);
+    await expect.poll(() => page.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
+  }
   await fightBoss(page);
   await expectNoPageErrors(errors);
 });
