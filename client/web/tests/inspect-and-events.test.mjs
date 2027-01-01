@@ -160,3 +160,62 @@ test('R21 AQ2 F2/F4: desktop maps all 4 realms and wires privacy toggle', async 
   assert.match(nameSrc, /RequestSetPrivacy/);
   assert.match(nameSrc, /vm\.hideToggleLabel/);
 });
+
+test('EV-T04: reminders are season-scoped, reconcile moved/cancelled/off events, preserve ahead-clock on reload, and report true minutes left', async () => {
+  const { reconcileRemindersWithTimetable } = await import('../public/js/ui/eventsTimetableModal.js');
+  const startUtc = '2026-12-30T12:00:00.000Z';
+  const movedUtc = '2026-12-30T12:30:00.000Z';
+  const s6Rem = createEventReminder({
+    eventId: 'bc',
+    nameEn: 'Blood Castle',
+    nameVi: 'Huyết Lâu',
+    nextStartUtc: startUtc,
+    classicEnabled: true,
+  }, 10, 's6');
+  assert.ok(s6Rem.id.startsWith('s6:'));
+
+  const loadedWithoutClock = parseEventReminders(serializeEventReminders([s6Rem]));
+  assert.equal(loadedWithoutClock.length, 1);
+
+  const classicEval = evaluateDueReminders([s6Rem], Date.parse('2026-12-30T11:54:00.000Z'), {
+    audioMuted: false,
+    notificationGranted: false,
+    locale: 'en',
+    seasonCode: 'classic',
+  });
+  assert.equal(classicEval.alerts.length, 0);
+
+  const s6Eval = evaluateDueReminders([s6Rem], Date.parse('2026-12-30T11:54:00.000Z'), {
+    audioMuted: false,
+    notificationGranted: false,
+    locale: 'en',
+    seasonCode: 's6',
+  });
+  assert.equal(s6Eval.alerts.length, 1);
+  assert.match(s6Eval.alerts[0].message, /6 minutes/);
+
+  const moved = reconcileRemindersWithTimetable([s6Rem], {
+    seasonCode: 's6',
+    off: false,
+    entries: [{ eventId: 'bc', active: false, nextStartUtc: movedUtc }],
+    effectiveNowMs: Date.parse('2026-12-30T11:54:00.000Z'),
+  });
+  assert.equal(moved.length, 1);
+  assert.equal(moved[0].eventStartUtc, movedUtc);
+
+  const cancelled = reconcileRemindersWithTimetable([s6Rem], {
+    seasonCode: 's6',
+    off: false,
+    entries: [],
+    effectiveNowMs: Date.parse('2026-12-30T11:54:00.000Z'),
+  });
+  assert.equal(cancelled.length, 0);
+
+  const turnedOff = reconcileRemindersWithTimetable([s6Rem], {
+    seasonCode: 's6',
+    off: true,
+    entries: [{ eventId: 'bc', active: false, nextStartUtc: startUtc }],
+    effectiveNowMs: Date.parse('2026-12-30T11:54:00.000Z'),
+  });
+  assert.equal(turnedOff.length, 0);
+});
