@@ -1882,6 +1882,203 @@ public sealed class EventExtraPrizePart2Tests
             }
         }
     }
+
+    /// <summary>
+    /// Verifies that in <c>DeliverWaitingGoodsCoreAsync</c>, if queueing the coins-only row fails
+    /// when Cash Shop is off, no goods are given and the original waiting row remains pending.
+    /// </summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task DeliverWaitingGoods_WhenCoinOnlyQueueFails_GivesNoGoodsAndKeepsOriginalRowAsync()
+    {
+        var cfg = new S6EventsConfiguration
+        {
+            Enabled = true,
+            FileName = Path.Combine(Path.GetTempPath(), $"hnmo-ep2-qfail-{Guid.NewGuid():N}.json"),
+        };
+        try
+        {
+            var gameContext = GameContextTestHelper.CreateGameContext();
+            gameContext.PlugInManager.DeactivatePlugIn<HNMO.GameLogic.CashShop.CashShopFeaturePlugIn>();
+            gameContext.PlugInManager.RegisterPlugIn<IPeriodicTaskPlugIn, S6EventsPlugIn>();
+            gameContext.PlugInManager.ActivatePlugIn<S6EventsPlugIn>();
+            var plugIn = S6EventsPlugIn.Get(gameContext)!;
+            plugIn.Configuration = cfg;
+
+            var player = await CreateAccountPlayerAsync(gameContext, "qfail-acc", "QFailChar").ConfigureAwait(false);
+            player.Money = 0;
+            var accId = ((IIdentifiable)player.Account!).Id;
+            using (var actx = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration))
+            {
+                var acc = actx.CreateNew<Account>();
+                ((IIdentifiable)acc).Id = accId;
+                acc.LoginName = player.Account.LoginName;
+                await actx.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var coinRef = $"qfail-ref-{Guid.NewGuid():N}";
+            var rewardId = EventRewardLedger.RewardIdFor(S6EventsPlugIn.WaitingRewardKind, coinRef, player.Account.LoginName, player.SelectedCharacter!.Name);
+            var reward = new S6EventsOwedReward
+            {
+                RewardId = rewardId.ToString("N"),
+                LoginName = player.Account.LoginName,
+                CharacterName = player.SelectedCharacter.Name,
+                ReasonEn = "Test Reward",
+                ReasonVi = "Test Reward",
+                Coins = 25,
+                CoinType = CashShopCoinType.WCoinC,
+                CoinReference = coinRef,
+                Zen = 500,
+                ItemGroup = -1,
+                ItemCount = 0,
+            };
+            var logger = gameContext.LoggerFactory.CreateLogger(nameof(S6EventsPlugIn));
+            Assert.That(await EventRewardLedger.QueueAsync(
+                gameContext,
+                accId,
+                S6EventsPlugIn.WaitingRewardKind,
+                rewardId,
+                reward.CharacterName,
+                System.Text.Json.JsonSerializer.Serialize(reward),
+                logger).ConfigureAwait(false), Is.True);
+
+            // Pre-populate a conflicting AssetOperation at coinOnlyId so QueueAsync for coinOnly fails.
+            var coinOnlyId = EventRewardLedger.RewardIdFor(S6EventsPlugIn.WaitingRewardKind, $"{coinRef}|coins", reward.LoginName, reward.CharacterName);
+            using (var actx = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration))
+            {
+                var conflict = actx.CreateNew<AssetOperation>();
+                ((IIdentifiable)conflict).Id = coinOnlyId;
+                conflict.AccountId = accId;
+                conflict.Kind = S6EventsPlugIn.WaitingRewardKind;
+                conflict.PendingKey = reward.CharacterName;
+                conflict.Detail = "{}";
+                conflict.PendingCount = 1;
+                await actx.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var deliverMethod = typeof(S6EventsPlugIn).GetMethod("DeliverWaitingGoodsAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var delivered = await ((ValueTask<HashSet<Guid>>)deliverMethod.Invoke(plugIn, [player, cfg, false])!).ConfigureAwait(false);
+
+            Assert.That(delivered, Is.Empty);
+            Assert.That(player.Money, Is.EqualTo(0), "No Zen goods may be given if queuing the coins-only row failed.");
+
+            using var checkCtx = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration);
+            var originalRow = (await checkCtx.GetAsync<AssetOperation>().ConfigureAwait(false)).FirstOrDefault(r => r.Id == rewardId);
+            Assert.That(originalRow, Is.Not.Null);
+            Assert.That(originalRow!.PendingCount, Is.EqualTo(1), "Original waiting row must remain pending.");
+        }
+        finally
+        {
+            if (File.Exists(cfg.FileName))
+            {
+                File.Delete(cfg.FileName);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Verifies that when Cash Shop is off and the bag is full, both the original row and the coins-only row
+    /// stay pending without doubling coins when the player later logs in with space and Cash Shop on.
+    /// </summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task DeliverWaitingGoods_WhenBagFullAndCashShopOff_DoesNotDoubleCoinsAfterShopOnAsync()
+    {
+        var cfg = new S6EventsConfiguration
+        {
+            Enabled = true,
+            FileName = Path.Combine(Path.GetTempPath(), $"hnmo-ep2-bagfull-{Guid.NewGuid():N}.json"),
+        };
+        try
+        {
+            var gameContext = GameContextTestHelper.CreateGameContext();
+            gameContext.PlugInManager.DeactivatePlugIn<HNMO.GameLogic.CashShop.CashShopFeaturePlugIn>();
+            gameContext.PlugInManager.RegisterPlugIn<IPeriodicTaskPlugIn, S6EventsPlugIn>();
+            gameContext.PlugInManager.ActivatePlugIn<S6EventsPlugIn>();
+            var plugIn = S6EventsPlugIn.Get(gameContext)!;
+            plugIn.Configuration = cfg;
+
+            var player = await CreateAccountPlayerAsync(gameContext, "bagfull-acc", "BagFullChar").ConfigureAwait(false);
+            var blessDef = new BasicModel.ItemDefinition { Id = Guid.NewGuid(), Group = 14, Number = 13, Name = "Jewel of Bless", Width = 1, Height = 1, Durability = 1, IsActive = true };
+            var blockDef = new BasicModel.ItemDefinition { Id = Guid.NewGuid(), Group = 14, Number = 250, Name = "Full Bag Block", Width = 8, Height = 8, Durability = 1, IsActive = true };
+            gameContext.Configuration.Items.Add(blessDef);
+            gameContext.Configuration.Items.Add(blockDef);
+            var accId = ((IIdentifiable)player.Account!).Id;
+            using (var actx = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration))
+            {
+                var acc = actx.CreateNew<Account>();
+                ((IIdentifiable)acc).Id = accId;
+                acc.LoginName = player.Account.LoginName;
+                await actx.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            // Fill the entire 8x8 inventory with one 8x8 item so TryDeliverGoodsAsync fails due to bag full.
+            var firstFiller = player.PersistenceContext.CreateNew<Item>();
+            firstFiller.Definition = blockDef;
+            firstFiller.Durability = 1;
+            Assert.That(await player.Inventory!.AddItemAsync(12, firstFiller).ConfigureAwait(false), Is.True);
+
+            var coinRef = $"bagfull-ref-{Guid.NewGuid():N}";
+            var rewardId = EventRewardLedger.RewardIdFor(S6EventsPlugIn.WaitingRewardKind, coinRef, player.Account.LoginName, player.SelectedCharacter!.Name);
+            var reward = new S6EventsOwedReward
+            {
+                RewardId = rewardId.ToString("N"),
+                LoginName = player.Account.LoginName,
+                CharacterName = player.SelectedCharacter.Name,
+                ReasonEn = "Test Reward",
+                ReasonVi = "Test Reward",
+                Coins = 30,
+                CoinType = CashShopCoinType.WCoinC,
+                CoinReference = coinRef,
+                ItemGroup = blessDef.Group,
+                ItemNumber = blessDef.Number,
+                ItemCount = 1,
+            };
+            var logger = gameContext.LoggerFactory.CreateLogger(nameof(S6EventsPlugIn));
+            Assert.That(await EventRewardLedger.QueueAsync(
+                gameContext,
+                accId,
+                S6EventsPlugIn.WaitingRewardKind,
+                rewardId,
+                reward.CharacterName,
+                System.Text.Json.JsonSerializer.Serialize(reward),
+                logger).ConfigureAwait(false), Is.True);
+
+            var deliverMethod = typeof(S6EventsPlugIn).GetMethod("DeliverWaitingGoodsAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var firstPass = await ((ValueTask<HashSet<Guid>>)deliverMethod.Invoke(plugIn, [player, cfg, false])!).ConfigureAwait(false);
+            Assert.That(firstPass, Is.Empty, "Bag full must defer delivery.");
+
+            // Free 1 slot and turn Cash Shop ON for the next login.
+            await player.Inventory!.RemoveItemAsync(firstFiller!).ConfigureAwait(false);
+            player.PersistenceContext.Detach(firstFiller!);
+            gameContext.PlugInManager.ActivatePlugIn<HNMO.GameLogic.CashShop.CashShopFeaturePlugIn>();
+            if (gameContext.FeaturePlugIns.GetPlugIn<HNMO.GameLogic.CashShop.CashShopFeaturePlugIn>() is { } cashShop)
+            {
+                cashShop.Configuration ??= new HNMO.GameLogic.CashShop.CashShopSettings();
+            }
+
+            Assert.That(HNMO.GameLogic.PlugIns.Missions.MissionCoinGranter.CoinRewardsAllowed(gameContext), Is.True);
+            var secondPass = await ((ValueTask<HashSet<Guid>>)deliverMethod.Invoke(plugIn, [player, cfg, false])!).ConfigureAwait(false);
+            using var checkCtx = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration);
+            var grants = (await checkCtx.GetAsync<CashShopCoinGrant>().ConfigureAwait(false))
+                .Where(g => g.AccountId == accId)
+                .ToList();
+            var ops = (await checkCtx.GetAsync<AssetOperation>().ConfigureAwait(false))
+                .Where(o => o.AccountId == accId)
+                .Select(o => $"{o.Kind}:{o.Id}:{o.PendingCount}")
+                .ToList();
+            Assert.That(secondPass, Does.Contain(rewardId), $"invCount={player.Inventory.Items.Count()}, grants={grants.Sum(g => g.Amount)}, ops=[{string.Join(", ", ops)}]");
+
+            Assert.That(grants.Sum(g => g.Amount), Is.EqualTo(30), "Coins must be granted exactly once via the shared CoinReference.");
+        }
+        finally
+        {
+            if (File.Exists(cfg.FileName))
+            {
+                File.Delete(cfg.FileName);
+            }
+        }
+    }
 }
 
 internal static class FindTheGmInvasionTestExtensions
