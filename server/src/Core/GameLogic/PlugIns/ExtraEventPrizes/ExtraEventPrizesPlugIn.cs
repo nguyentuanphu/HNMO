@@ -36,6 +36,12 @@ public class ExtraEventPrizesPlugIn :
     /// <summary>State store section key for extra prizes waiting due to full inventory, Zen limit, or save failure.</summary>
     public const string PendingSectionKey = "extraEventPendingPrizes";
 
+    /// <summary>State store section key for extra prize references durably marked in progress before delivery.</summary>
+    public const string InProgressSectionKey = "extraEventInProgressPrizes";
+
+    /// <summary>State store section key for accounts durably paused after an uncertain award-ledger persistence failure.</summary>
+    public const string PausedAccountsSectionKey = "extraEventPausedAccounts";
+
     private static readonly ConditionalWeakTable<IGameContext, AwardLedger> ContextLedgers = [];
     private static readonly ConditionalWeakTable<IGameContext, StoreBinding> ContextStores = [];
 
@@ -118,7 +124,12 @@ public class ExtraEventPrizesPlugIn :
             return;
         }
 
-        ContextLedgers.GetValue(context, _ => new AwardLedger()).ClearPausedAccount(accountLogin);
+        var (store, fileName) = ResolveStore(context, Find(context));
+        ContextLedgers.GetValue(context, _ => new AwardLedger()).ClearPausedAccount(
+            accountLogin,
+            store,
+            fileName,
+            context.LoggerFactory.CreateLogger<ExtraEventPrizesPlugIn>());
     }
 
     /// <summary>Attempts to queue a waiting prize entry, rejecting conflicting owner or semantic payload for the same identifier.</summary>
@@ -150,7 +161,7 @@ public class ExtraEventPrizesPlugIn :
 
         var (store, fileName) = ResolveStore(player.GameContext, Find(player.GameContext));
         var ledger = ContextLedgers.GetValue(player.GameContext, _ => new AwardLedger());
-        if (player.Account?.LoginName is { Length: > 0 } loginName && ledger.IsAccountPaused(loginName))
+        if (player.Account?.LoginName is { Length: > 0 } loginName && ledger.IsAccountPaused(loginName, store, fileName))
         {
             return 0;
         }
@@ -176,7 +187,7 @@ public class ExtraEventPrizesPlugIn :
         var delivered = 0;
         foreach (var pending in due)
         {
-            if (!ledger.TryReservePending(pending.GrantReference, store, fileName))
+            if (!ledger.TryReservePending(pending.GrantReference, store, fileName, player.Logger))
             {
                 continue;
             }
@@ -213,7 +224,7 @@ public class ExtraEventPrizesPlugIn :
             {
                 if (player.SavesDisabled && player.Account?.LoginName is { Length: > 0 } pausedLogin)
                 {
-                    ledger.PauseAccount(pausedLogin);
+                    ledger.PauseAccount(pausedLogin, store, fileName, player.Logger);
                 }
 
                 if (outcome == RewardGrantOutcome.Granted)
@@ -221,7 +232,7 @@ public class ExtraEventPrizesPlugIn :
                     var marked = ledger.CompletePending(pending.GrantReference, store, fileName, player.Logger);
                     if (!marked && player.Account?.LoginName is { Length: > 0 } failMarkLogin)
                     {
-                        ledger.PauseAccount(failMarkLogin);
+                        ledger.PauseAccount(failMarkLogin, store, fileName, player.Logger);
                     }
 
                     delivered++;
@@ -234,12 +245,17 @@ public class ExtraEventPrizesPlugIn :
                     var marked = ledger.CompletePending(pending.GrantReference, store, fileName, player.Logger);
                     if (!marked && player.Account?.LoginName is { Length: > 0 } failMarkLogin)
                     {
-                        ledger.PauseAccount(failMarkLogin);
+                        ledger.PauseAccount(failMarkLogin, store, fileName, player.Logger);
                     }
+                }
+                else if (player.SavesDisabled)
+                {
+                    // Unknown save outcome: keep durable in-progress entry so a restart never pays twice.
+                    ledger.ReleaseInFlightOnly(pending.GrantReference);
                 }
                 else
                 {
-                    ledger.ReleaseInFlight(pending.GrantReference);
+                    ledger.ReleaseInFlight(pending.GrantReference, store, fileName, player.Logger);
                 }
             }
 
@@ -283,12 +299,12 @@ public class ExtraEventPrizesPlugIn :
         var normalizedRef = grantReference.Trim();
         var (store, fileName) = ResolveStore(player.GameContext, plugIn);
         var ledger = ContextLedgers.GetValue(player.GameContext, _ => new AwardLedger());
-        if (player.Account?.LoginName is { Length: > 0 } accountLogin && ledger.IsAccountPaused(accountLogin))
+        if (player.Account?.LoginName is { Length: > 0 } accountLogin && ledger.IsAccountPaused(accountLogin, store, fileName))
         {
             return false;
         }
 
-        if (!ledger.TryReserve(normalizedRef, store, fileName, allowPending: true))
+        if (!ledger.TryReserve(normalizedRef, store, fileName, player.Logger, allowPending: true))
         {
             return false;
         }
@@ -311,9 +327,9 @@ public class ExtraEventPrizesPlugIn :
             : null;
 
         // Persist the rolled/configured prize BEFORE attempting delivery so a stop in between never re-rolls or loses it.
-        if (staged is not null && !ledger.QueuePending(staged, store, fileName, player.Logger))
+        if (staged is not null && !ledger.QueuePending(staged, store, fileName, player.Logger, releaseInFlight: false))
         {
-            ledger.ReleaseInFlight(normalizedRef);
+            ledger.ReleaseInFlight(normalizedRef, store, fileName, player.Logger);
             return false;
         }
 
@@ -345,7 +361,7 @@ public class ExtraEventPrizesPlugIn :
         {
             if (player.SavesDisabled && player.Account?.LoginName is { Length: > 0 } pausedLogin)
             {
-                ledger.PauseAccount(pausedLogin);
+                ledger.PauseAccount(pausedLogin, store, fileName, player.Logger);
             }
 
             if (outcome == RewardGrantOutcome.Granted)
@@ -353,16 +369,29 @@ public class ExtraEventPrizesPlugIn :
                 var marked = ledger.CompletePending(normalizedRef, store, fileName, player.Logger);
                 if (!marked && player.Account?.LoginName is { Length: > 0 } failMarkLogin)
                 {
-                    ledger.PauseAccount(failMarkLogin);
+                    ledger.PauseAccount(failMarkLogin, store, fileName, player.Logger);
                 }
             }
             else if (ShouldQueuePending(outcome) && staged is not null)
             {
                 ledger.QueuePending(staged, store, fileName, player.Logger);
+                if (player.SavesDisabled)
+                {
+                    // Unknown save outcome: keep durable in-progress entry so a restart never pays twice.
+                    ledger.ReleaseInFlightOnly(normalizedRef);
+                }
+                else
+                {
+                    ledger.ReleaseInFlight(normalizedRef, store, fileName, player.Logger);
+                }
+            }
+            else if (player.SavesDisabled)
+            {
+                ledger.ReleaseInFlightOnly(normalizedRef);
             }
             else
             {
-                ledger.ReleaseInFlight(normalizedRef);
+                ledger.ReleaseInFlight(normalizedRef, store, fileName, player.Logger);
             }
         }
 
@@ -532,31 +561,38 @@ public class ExtraEventPrizesPlugIn :
         private readonly Lock _gate = new();
         private readonly HashSet<string> _awarded = new(StringComparer.Ordinal);
         private readonly Dictionary<string, PendingExtraEventPrize> _pending = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _inProgress = new(StringComparer.Ordinal);
         private readonly HashSet<string> _inFlight = new(StringComparer.Ordinal);
         private readonly HashSet<string> _pausedAccounts = new(StringComparer.OrdinalIgnoreCase);
         private IHnmoStateStore? _loadedStore;
 
-        public bool IsAccountPaused(string accountLogin)
+        public bool IsAccountPaused(string accountLogin, IHnmoStateStore? store = null, string? fileName = null)
         {
             lock (this._gate)
             {
+                this.EnsureLoadedLocked(store, fileName);
                 return this._pausedAccounts.Contains(accountLogin);
             }
         }
 
-        public void PauseAccount(string accountLogin)
+        public void PauseAccount(string accountLogin, IHnmoStateStore? store, string? fileName, ILogger logger)
         {
             lock (this._gate)
             {
                 this._pausedAccounts.Add(accountLogin);
+                this.PersistPausedAccountsLocked(store, fileName, logger);
             }
         }
 
-        public void ClearPausedAccount(string accountLogin)
+        public void ClearPausedAccount(string accountLogin, IHnmoStateStore? store, string? fileName, ILogger logger)
         {
             lock (this._gate)
             {
-                this._pausedAccounts.Remove(accountLogin);
+                this.EnsureLoadedLocked(store, fileName);
+                if (this._pausedAccounts.Remove(accountLogin))
+                {
+                    this.PersistPausedAccountsLocked(store, fileName, logger);
+                }
             }
         }
 
@@ -566,22 +602,33 @@ public class ExtraEventPrizesPlugIn :
             {
                 this.EnsureLoadedLocked(store, fileName);
                 return [.. this._pending.Values
-                    .Where(p => p.CharacterId == characterId && !this._awarded.Contains(p.GrantReference))
+                    .Where(p => p.CharacterId == characterId
+                        && !this._awarded.Contains(p.GrantReference)
+                        && !this._inProgress.Contains(p.GrantReference))
                     .OrderBy(p => p.CreatedAtUtc)
                     .ThenBy(p => p.GrantReference, StringComparer.Ordinal)
                     .Select(ClonePending)];
             }
         }
 
-        public bool TryReserve(string grantRef, IHnmoStateStore? store, string? fileName, bool allowPending = false)
+        public bool TryReserve(string grantRef, IHnmoStateStore? store, string? fileName, ILogger logger, bool allowPending = false)
         {
             lock (this._gate)
             {
                 this.EnsureLoadedLocked(store, fileName);
                 if (this._awarded.Contains(grantRef)
+                    || this._inProgress.Contains(grantRef)
                     || (!allowPending && this._pending.ContainsKey(grantRef))
                     || !this._inFlight.Add(grantRef))
                 {
+                    return false;
+                }
+
+                this._inProgress.Add(grantRef);
+                if (!this.PersistInProgressLocked(store, fileName, logger))
+                {
+                    this._inProgress.Remove(grantRef);
+                    this._inFlight.Remove(grantRef);
                     return false;
                 }
 
@@ -589,13 +636,24 @@ public class ExtraEventPrizesPlugIn :
             }
         }
 
-        public bool TryReservePending(string grantRef, IHnmoStateStore? store, string? fileName)
+        public bool TryReservePending(string grantRef, IHnmoStateStore? store, string? fileName, ILogger logger)
         {
             lock (this._gate)
             {
                 this.EnsureLoadedLocked(store, fileName);
-                if (this._awarded.Contains(grantRef) || !this._pending.ContainsKey(grantRef) || !this._inFlight.Add(grantRef))
+                if (this._awarded.Contains(grantRef)
+                    || this._inProgress.Contains(grantRef)
+                    || !this._pending.ContainsKey(grantRef)
+                    || !this._inFlight.Add(grantRef))
                 {
+                    return false;
+                }
+
+                this._inProgress.Add(grantRef);
+                if (!this.PersistInProgressLocked(store, fileName, logger))
+                {
+                    this._inProgress.Remove(grantRef);
+                    this._inFlight.Remove(grantRef);
                     return false;
                 }
 
@@ -610,16 +668,23 @@ public class ExtraEventPrizesPlugIn :
                 this._inFlight.Remove(grantRef);
                 this._pending.Remove(grantRef);
                 this._awarded.Add(grantRef);
-                this.PersistAwardedLocked(store, fileName, logger);
+                if (this.PersistAwardedLocked(store, fileName, logger) && this._inProgress.Remove(grantRef))
+                {
+                    this.PersistInProgressLocked(store, fileName, logger);
+                }
             }
         }
 
-        public bool QueuePending(PendingExtraEventPrize pending, IHnmoStateStore? store, string? fileName, ILogger logger)
+        public bool QueuePending(PendingExtraEventPrize pending, IHnmoStateStore? store, string? fileName, ILogger logger, bool releaseInFlight = true)
         {
             lock (this._gate)
             {
                 this.EnsureLoadedLocked(store, fileName);
-                this._inFlight.Remove(pending.GrantReference);
+                if (releaseInFlight)
+                {
+                    this._inFlight.Remove(pending.GrantReference);
+                }
+
                 if (this._awarded.Contains(pending.GrantReference))
                 {
                     return true;
@@ -639,7 +704,12 @@ public class ExtraEventPrizesPlugIn :
                 }
 
                 this._pending[pending.GrantReference] = ClonePending(pending);
-                this.PersistPendingLocked(store, fileName, logger);
+                if (!this.PersistPendingLocked(store, fileName, logger))
+                {
+                    this._pending.Remove(pending.GrantReference);
+                    return false;
+                }
+
                 return true;
             }
         }
@@ -649,23 +719,46 @@ public class ExtraEventPrizesPlugIn :
             lock (this._gate)
             {
                 this._inFlight.Remove(grantRef);
-                var removedPending = this._pending.Remove(grantRef);
                 this._awarded.Add(grantRef);
-                var ok = this.PersistAwardedLocked(store, fileName, logger);
-                if (removedPending)
+                var awardedOk = this.PersistAwardedLocked(store, fileName, logger);
+                if (!awardedOk)
                 {
-                    ok &= this.PersistPendingLocked(store, fileName, logger);
+                    // Keep grantRef in both pending and durable in-progress so a restart never pays twice.
+                    return false;
                 }
 
-                return ok;
+                var pendingOk = true;
+                if (this._pending.Remove(grantRef))
+                {
+                    pendingOk = this.PersistPendingLocked(store, fileName, logger);
+                }
+
+                if (pendingOk && this._inProgress.Remove(grantRef))
+                {
+                    this.PersistInProgressLocked(store, fileName, logger);
+                }
+
+                return pendingOk;
             }
         }
 
-        public void ReleaseInFlight(string grantRef)
+        public void ReleaseInFlightOnly(string grantRef)
         {
             lock (this._gate)
             {
                 this._inFlight.Remove(grantRef);
+            }
+        }
+
+        public void ReleaseInFlight(string grantRef, IHnmoStateStore? store, string? fileName, ILogger logger)
+        {
+            lock (this._gate)
+            {
+                this._inFlight.Remove(grantRef);
+                if (this._inProgress.Remove(grantRef))
+                {
+                    this.PersistInProgressLocked(store, fileName, logger);
+                }
             }
         }
 
@@ -697,6 +790,24 @@ public class ExtraEventPrizesPlugIn :
                 foreach (var item in saved.Where(s => !string.IsNullOrWhiteSpace(s)))
                 {
                     this._awarded.Add(item);
+                }
+            }
+
+            var inProgress = store.Read<List<string>>(fileName, InProgressSectionKey);
+            if (inProgress is not null)
+            {
+                foreach (var item in inProgress.Where(s => !string.IsNullOrWhiteSpace(s) && !this._awarded.Contains(s)))
+                {
+                    this._inProgress.Add(item);
+                }
+            }
+
+            var paused = store.Read<List<string>>(fileName, PausedAccountsSectionKey);
+            if (paused is not null)
+            {
+                foreach (var item in paused.Where(s => !string.IsNullOrWhiteSpace(s)))
+                {
+                    this._pausedAccounts.Add(item);
                 }
             }
 
@@ -750,6 +861,50 @@ public class ExtraEventPrizesPlugIn :
 #pragma warning restore CA1031
             {
                 logger.LogError(ex, "Could not persist waiting extra event prizes.");
+                return false;
+            }
+        }
+
+        private bool PersistInProgressLocked(IHnmoStateStore? store, string? fileName, ILogger logger)
+        {
+            if (store is null)
+            {
+                return true;
+            }
+
+            try
+            {
+                var snapshot = this._inProgress.Order(StringComparer.Ordinal).ToList();
+                store.Update<List<string>>(fileName, InProgressSectionKey, _ => snapshot);
+                return true;
+            }
+#pragma warning disable CA1031 // Caller fails closed when pre-delivery write fails; post-delivery cleanup stays conservative.
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                logger.LogError(ex, "Could not persist in-progress extra event prize markers.");
+                return false;
+            }
+        }
+
+        private bool PersistPausedAccountsLocked(IHnmoStateStore? store, string? fileName, ILogger logger)
+        {
+            if (store is null)
+            {
+                return true;
+            }
+
+            try
+            {
+                var snapshot = this._pausedAccounts.Order(StringComparer.OrdinalIgnoreCase).ToList();
+                store.Update<List<string>>(fileName, PausedAccountsSectionKey, _ => snapshot);
+                return true;
+            }
+#pragma warning disable CA1031 // In-memory pause and durable in-progress guard remain active if persisting pauses fails.
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                logger.LogError(ex, "Could not persist paused accounts for extra event prizes.");
                 return false;
             }
         }
