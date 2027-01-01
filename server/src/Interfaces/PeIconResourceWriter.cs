@@ -426,9 +426,19 @@ public static class PeIconResourceWriter
                     }
 
                     var dataEntryOff = rsrcBase + (int)lVal;
+                    if (dataEntryOff < 0 || dataEntryOff + 8 > peBytes.Length)
+                    {
+                        throw new InvalidDataException("Resource data entry exceeds PE bounds.");
+                    }
+
                     var dataRva = BinaryPrimitives.ReadUInt32LittleEndian(peBytes.AsSpan(dataEntryOff, 4));
                     var dataSize = BinaryPrimitives.ReadUInt32LittleEndian(peBytes.AsSpan(dataEntryOff + 4, 4));
                     var dataFileOff = RvaToFileOffset(peBytes, pe, dataRva);
+                    if (dataFileOff < 0 || (ulong)dataFileOff + dataSize > (ulong)peBytes.Length)
+                    {
+                        throw new InvalidDataException("Resource payload exceeds PE bounds.");
+                    }
+
                     var data = peBytes.AsSpan(dataFileOff, (int)dataSize).ToArray();
                     entries.Add(new ResEntry((ushort)tId, (ushort)nEntryId, (ushort)lEntryId, data));
                 }
@@ -440,6 +450,11 @@ public static class PeIconResourceWriter
 
     private static (int Named, int Id) ReadDirCounts(byte[] peBytes, int offset)
     {
+        if (offset < 0 || offset + 16 > peBytes.Length)
+        {
+            throw new InvalidDataException("Resource directory header exceeds PE bounds.");
+        }
+
         var named = BinaryPrimitives.ReadUInt16LittleEndian(peBytes.AsSpan(offset + 12, 2));
         var id = BinaryPrimitives.ReadUInt16LittleEndian(peBytes.AsSpan(offset + 14, 2));
         return (named, id);
@@ -447,6 +462,11 @@ public static class PeIconResourceWriter
 
     private static (uint Id, uint OffsetToData) ReadDirEntry(byte[] peBytes, int offset)
     {
+        if (offset < 0 || offset + 8 > peBytes.Length)
+        {
+            throw new InvalidDataException("Resource directory entry exceeds PE bounds.");
+        }
+
         var id = BinaryPrimitives.ReadUInt32LittleEndian(peBytes.AsSpan(offset, 4));
         var val = BinaryPrimitives.ReadUInt32LittleEndian(peBytes.AsSpan(offset + 4, 4));
         return (id, val);

@@ -286,4 +286,26 @@ public sealed class HostStartFileTests
             Assert.That(readBack[3], Is.EqualTo(frame256));
         });
     }
+
+    /// <summary>Verifies damaged ICO falls back cleanly without throwing 500 and unknown season is rejected.</summary>
+    [Test]
+    public void Build_DamagedIconFallsBackCleanly_AndInvalidSeasonDetected()
+    {
+        var stub = CreateMinimalPeStub();
+        byte[] damagedIco = [0x00, 0x00, 0x01, 0x00, 0x05, 0x00, 0x01, 0x02]; // valid magic, truncated body
+
+        Assert.DoesNotThrow(() =>
+        {
+            var (exeBytes, _, _) = HostStartFileBuilder.Build(stub, "SafeHost", "play.safe.vn", 44406, "s6", "logo.ico", damagedIco);
+            Assert.That(HostStartProfile.TryReadTrailer(exeBytes, out var p, out _), Is.True);
+            Assert.That(p?.DisplayName, Is.EqualTo("SafeHost"));
+        });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(HostStartFileBuilder.IsValidOptionalSeason(null), Is.True);
+            Assert.That(HostStartFileBuilder.IsValidOptionalSeason("s9"), Is.True);
+            Assert.That(HostStartFileBuilder.IsValidOptionalSeason("xyz"), Is.False);
+        });
+    }
 }

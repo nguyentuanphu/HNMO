@@ -1176,6 +1176,12 @@ app.MapGet("/download/hnmo-server.json", async (HttpContext ctx, IHttpClientFact
 
 app.MapGet("/download/host-start.exe", async (HttpContext ctx, IHttpClientFactory clients) =>
 {
+    var season = ctx.Request.Query["season"].ToString();
+    if (!HNMO.Web.HostStartFileBuilder.IsValidOptionalSeason(season))
+    {
+        return Results.BadRequest(new { error = "invalid_season", message = "Season must be one of: s6, s9, arena, classic." });
+    }
+
     await RefreshGameInfoAsync(ctx).ConfigureAwait(false);
     var stubPath = HNMO.Web.HostStartFileBuilder.ResolveBaseStubPath(AppContext.BaseDirectory);
     if (stubPath is null)
@@ -1192,10 +1198,9 @@ app.MapGet("/download/host-start.exe", async (HttpContext ctx, IHttpClientFactor
         ctx.Request.Host.Host,
         liveDownload?.PublicDomainUrl,
         liveDownload?.GameAddress ?? launcherOptions.GameAddress);
-    var season = ctx.Request.Query["season"].ToString();
     var stubBytes = await File.ReadAllBytesAsync(stubPath, ctx.RequestAborted).ConfigureAwait(false);
 
-    // Fetch saved brand logo bytes (supports relative paths like /media/logo.png and logos up to 512 KB).
+    // Fetch saved brand logo bytes with strict streaming limit (512 KB), no redirects, HTTPS-only for remote hosts.
     byte[]? iconBytes = null;
     string? iconRelPath = null;
     var effectiveLogoUrl = !string.IsNullOrWhiteSpace(metadata.LogoUrl) ? metadata.LogoUrl : gameLogoUrl;
@@ -1203,7 +1208,8 @@ app.MapGet("/download/host-start.exe", async (HttpContext ctx, IHttpClientFactor
     if (!string.IsNullOrWhiteSpace(effectiveLogoUrl))
     {
         if (Uri.TryCreate(effectiveLogoUrl, UriKind.Absolute, out var absUri)
-            && (absUri.Scheme == Uri.UriSchemeHttps || absUri.Scheme == Uri.UriSchemeHttp))
+            && (absUri.Scheme == Uri.UriSchemeHttps
+                || (absUri.Scheme == Uri.UriSchemeHttp && absUri.IsLoopback)))
         {
             logoUri = absUri;
         }
@@ -1219,14 +1225,38 @@ app.MapGet("/download/host-start.exe", async (HttpContext ctx, IHttpClientFactor
     {
         try
         {
-            using var resp = await http.GetAsync(logoUri, HttpCompletionOption.ResponseHeadersRead, ctx.RequestAborted).ConfigureAwait(false);
+            using var noRedirectHandler = new HttpClientHandler { AllowAutoRedirect = false };
+            using var logoHttp = new HttpClient(noRedirectHandler) { Timeout = TimeSpan.FromSeconds(5) };
+            using var resp = await logoHttp.GetAsync(logoUri, HttpCompletionOption.ResponseHeadersRead, ctx.RequestAborted).ConfigureAwait(false);
             if (resp.IsSuccessStatusCode
                 && (resp.Content.Headers.ContentLength is null || resp.Content.Headers.ContentLength <= maxLogoDownloadBytes))
             {
-                var raw = await resp.Content.ReadAsByteArrayAsync(ctx.RequestAborted).ConfigureAwait(false);
-                if (raw.Length > 0 && raw.Length <= maxLogoDownloadBytes)
+                await using var stream = await resp.Content.ReadAsStreamAsync(ctx.RequestAborted).ConfigureAwait(false);
+                using var ms = new MemoryStream();
+                var buffer = new byte[16 * 1024];
+                var total = 0;
+                var exceeded = false;
+                while (true)
                 {
-                    iconBytes = raw;
+                    var read = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), ctx.RequestAborted).ConfigureAwait(false);
+                    if (read == 0)
+                    {
+                        break;
+                    }
+
+                    total += read;
+                    if (total > maxLogoDownloadBytes)
+                    {
+                        exceeded = true;
+                        break;
+                    }
+
+                    await ms.WriteAsync(buffer.AsMemory(0, read), ctx.RequestAborted).ConfigureAwait(false);
+                }
+
+                if (!exceeded && total > 0)
+                {
+                    iconBytes = ms.ToArray();
                     var ext = Path.GetExtension(logoUri.AbsolutePath);
                     iconRelPath = string.IsNullOrWhiteSpace(ext) ? "logo.png" : "logo" + ext.ToLowerInvariant();
                 }

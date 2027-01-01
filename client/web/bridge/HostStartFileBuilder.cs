@@ -23,11 +23,11 @@ public static class HostStartFileBuilder
     /// <summary>Icon frame sizes embedded when converting a host logo into a multi-size <c>.ico</c>.</summary>
     public static readonly int[] IconSizes = [16, 32, 48, 256];
 
+    private const int MaxCacheEntries = 8;
+
     private static readonly object CacheLock = new();
-    private static string? _cachedKey;
-    private static byte[]? _cachedBytes;
-    private static string? _cachedFileName;
-    private static string? _cachedETag;
+    private static readonly Dictionary<string, (byte[] ExeBytes, string DownloadFileName, string ETag)> Cache = new(StringComparer.Ordinal);
+    private static readonly Queue<string> CacheOrder = new();
 
     private static readonly HashSet<string> AllowedSeasons = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -106,8 +106,8 @@ public static class HostStartFileBuilder
     }
 
     /// <summary>
-    /// Returns a cached customized host start file, rebuilding automatically whenever the name,
-    /// endpoint, season, or logo bytes change.
+    /// Returns a cached customized host start file (up to 8 entries, built outside the lock),
+    /// rebuilding automatically whenever the base stub, name, endpoint, season, or logo bytes change.
     /// </summary>
     public static (byte[] ExeBytes, string DownloadFileName, string ETag) GetOrBuildCached(
         byte[] baseStubExeBytes,
@@ -118,32 +118,48 @@ public static class HostStartFileBuilder
         string? iconRelativePath = null,
         byte[]? iconBytes = null)
     {
+        var baseHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(baseStubExeBytes)).ToLowerInvariant()[..16];
         var iconHash = iconBytes is { Length: > 0 }
             ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(iconBytes)).ToLowerInvariant()[..16]
             : "none";
-        var cacheKey = $"{(serverName ?? string.Empty).Trim()}|{host.Trim()}|{port}|{(season ?? string.Empty).Trim().ToLowerInvariant()}|{iconHash}";
+        var cacheKey = $"{baseHash}|{(serverName ?? string.Empty).Trim()}|{host.Trim()}|{port}|{(season ?? string.Empty).Trim().ToLowerInvariant()}|{iconHash}";
         lock (CacheLock)
         {
-            if (string.Equals(_cachedKey, cacheKey, StringComparison.Ordinal)
-                && _cachedBytes is not null
-                && _cachedFileName is not null
-                && _cachedETag is not null)
+            if (Cache.TryGetValue(cacheKey, out var hit))
             {
-                return (_cachedBytes, _cachedFileName, _cachedETag);
+                return hit;
+            }
+        }
+
+        // Build outside the lock so concurrent requests for different seasons do not block each other.
+        var (exeBytes, fileName, _) = Build(baseStubExeBytes, serverName, host, port, season, iconRelativePath, iconBytes);
+        var etagSeed = new byte[exeBytes.Length + Encoding.UTF8.GetByteCount(iconHash)];
+        Buffer.BlockCopy(exeBytes, 0, etagSeed, 0, exeBytes.Length);
+        Encoding.UTF8.GetBytes(iconHash, 0, iconHash.Length, etagSeed, exeBytes.Length);
+        var etag = "\"" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(etagSeed)).ToLowerInvariant()[..24] + "\"";
+        var built = (exeBytes, fileName, etag);
+
+        lock (CacheLock)
+        {
+            if (!Cache.ContainsKey(cacheKey))
+            {
+                while (CacheOrder.Count >= MaxCacheEntries)
+                {
+                    var oldest = CacheOrder.Dequeue();
+                    Cache.Remove(oldest);
+                }
+
+                CacheOrder.Enqueue(cacheKey);
+                Cache[cacheKey] = built;
             }
 
-            var (exeBytes, fileName, _) = Build(baseStubExeBytes, serverName, host, port, season, iconRelativePath, iconBytes);
-            var etagSeed = new byte[exeBytes.Length + Encoding.UTF8.GetByteCount(iconHash)];
-            Buffer.BlockCopy(exeBytes, 0, etagSeed, 0, exeBytes.Length);
-            Encoding.UTF8.GetBytes(iconHash, 0, iconHash.Length, etagSeed, exeBytes.Length);
-            var etag = "\"" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(etagSeed)).ToLowerInvariant()[..24] + "\"";
-            _cachedKey = cacheKey;
-            _cachedBytes = exeBytes;
-            _cachedFileName = fileName;
-            _cachedETag = etag;
-            return (exeBytes, fileName, etag);
+            return Cache[cacheKey];
         }
     }
+
+    /// <summary>Returns whether <paramref name="season"/> is blank or one of the 4 supported seasons.</summary>
+    public static bool IsValidOptionalSeason(string? season)
+        => string.IsNullOrWhiteSpace(season) || AllowedSeasons.Contains(season.Trim());
 
     /// <summary>Finds the packaged <c>HNMO.HostStart.exe</c> base stub using the shared cross-layout resolver.</summary>
     public static string? ResolveBaseStubPath(string baseDirectory)
@@ -248,7 +264,14 @@ public static class HostStartFileBuilder
 
             if (icoToEmbed is not null)
             {
-                output = PeIconResourceWriter.ReplaceIconResource(output, icoToEmbed);
+                try
+                {
+                    output = PeIconResourceWriter.ReplaceIconResource(output, icoToEmbed);
+                }
+                catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or ArgumentException)
+                {
+                    // Damaged logo must never fail the download with 500: fall back cleanly to the base stub icon.
+                }
             }
         }
 
