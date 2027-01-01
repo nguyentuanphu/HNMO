@@ -5,7 +5,7 @@
 import { currentLanguage, translate } from '../i18n.js';
 import { currentSeason } from '../dataRoot.js';
 import { buildItemComparisonTooltipLines, dropHintTooltipLine } from './itemCompareTooltip.js';
-import { applyApprovedWindowLook } from './windowLook.js';
+import { applyApprovedWindowLook, approvedButtonLook } from './windowLook.js';
 import { addWebStyle, openDocument, prepareDocument, syncDockedRightClearance } from './rml.js';
 import type { RmlDocument, RmlModel } from './rml.js';
 import { dismissConfirm, showConfirm } from './gameDialogs.js';
@@ -698,12 +698,6 @@ export class InventoryWindow extends ItemWindow<InventoryModel> {
       const layer = panel.querySelector<HTMLElement>(sel);
       if (layer) layer.style.height = '100%';
     }
-    const season = currentSeason();
-    const palette = season === 'classic'
-      ? { border: '#a48b5c', bg: 'linear-gradient(180deg, #5b2320, #35110f 48%, #1d0807 52%, #35110f)' }
-      : isS9 || season === 's9'
-        ? { border: '#a47747', bg: 'linear-gradient(180deg, #7a2013, #430f08 48%, #220604 52%, #430f08)' }
-        : { border: '#8f9ba4', bg: 'linear-gradient(180deg, #33475a, #1b2835 48%, #0d141b 52%, #1b2835)' };
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.id = 'btn_event_inventory';
@@ -726,9 +720,7 @@ export class InventoryWindow extends ItemWindow<InventoryModel> {
       textAlign: 'center',
       color: '#ffffff',
       textShadow: '0 1px 2px #000',
-      border: `1px solid ${palette.border}`,
-      background: palette.bg,
-      boxShadow: '0 0 0 1px #000, inset 0 1px 0 rgba(255,255,255,0.22)',
+      ...approvedButtonLook(isS9 ? 's9' : currentSeason()),
       cursor: 'pointer',
     });
     btn.addEventListener('pointerdown', (e) => e.stopPropagation());

@@ -4,7 +4,7 @@ import { ensureGameArt } from './gameArt.js';
 import { drawItem } from './itemIcons.js';
 import type { Item } from '../game/inventory.js';
 import { liveItemIconUrl } from './liveItemArt.js';
-import { resolveWindowLookSeason, SHARED_WINDOW_ART } from './windowLook.js';
+import { APPROVED_PANEL_GROUND, resolveWindowLookSeason, SHARED_WINDOW_ART } from './windowLook.js';
 import {
   decodeEventInventoryPacket,
   encodeEventInventoryPacket,
@@ -58,8 +58,7 @@ function ensureStyles(): void {
       content: '';
       position: absolute;
       inset: 22px 12px 10px 12px;
-      border-radius: 3px;
-      background-color: #14191c;
+      ${APPROVED_PANEL_GROUND}
       box-shadow: 0 6px 24px rgba(0, 0, 0, 0.78);
       z-index: -1;
       pointer-events: none;
@@ -118,8 +117,6 @@ function ensureStyles(): void {
       justify-content: center;
       font-size: 11px;
       padding: 2px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background-color: rgba(8, 10, 14, 0.78);
       color: #f3e0b8;
       cursor: default;
       overflow: hidden;
@@ -128,8 +125,7 @@ function ensureStyles(): void {
       box-sizing: border-box;
     }
     .hnmo-ei-slot.occupied:hover {
-      border-color: rgba(243, 200, 106, 0.75);
-      background-color: rgba(34, 28, 18, 0.85);
+      filter: brightness(1.35);
     }
     .hnmo-ei-slot.occupied,
     .hnmo-ei-slot.can-drop {
