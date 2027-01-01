@@ -51,7 +51,10 @@
     <div id="host-settings-arena-rule-notice" class="alert alert-warning" role="alert">@Resources.ArenaAutoDisabledNotice</div>
 }
 
+@if (this._needsRestart)
+{
 <div class="alert alert-warning py-2">@Resources.HostSettingsRestartNote</div>
+}
 
 @if (!this.IsHostComputer)
 {

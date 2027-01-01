@@ -56,6 +56,32 @@ public class HostSettingsPageTests
         Assert.That(fakeRestart.Requested, Is.True);
     }
 
+    /// <summary>Verifies the restart-needed bar only appears after saving a setting that actually requires a restart.</summary>
+    [Test]
+    public void RestartBannerOnlyAppearsWhenRestartRequiringSettingChanges()
+    {
+        using var ctx = new BunitContext();
+        var fakeService = new FakeHostSettingsService();
+        ctx.Services.AddSingleton<IHostSettingsService>(fakeService);
+        ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+
+        var cut = ctx.Render<HostSettingsPage>();
+        var note = HNMO.Web.AdminPanel.Properties.Resources.HostSettingsRestartNote;
+
+        // 1. Not shown on initial load.
+        Assert.That(cut.FindAll("div.alert.alert-warning").Any(a => a.TextContent.Contains(note, System.StringComparison.Ordinal)), Is.False);
+
+        // 2. Saving without any restart-requiring change keeps it hidden.
+        cut.Find("#save-host-settings-btn").Click();
+        Assert.That(cut.FindAll("div.alert.alert-warning").Any(a => a.TextContent.Contains(note, System.StringComparison.Ordinal)), Is.False);
+
+        // 3. Changing WebPort and saving shows the restart-needed bar.
+        cut.Find("#web-port").Change("8088");
+        cut.Find("#save-host-settings-btn").Click();
+        Assert.That(cut.FindAll("div.alert.alert-warning").Any(a => a.TextContent.Contains(note, System.StringComparison.Ordinal)), Is.True);
+    }
+
     /// <summary>The host is told when an own PostgreSQL can't prepare transactions, and only then.</summary>
     /// <param name="isOff">Whether it can't.</param>
     [TestCase(false)]
