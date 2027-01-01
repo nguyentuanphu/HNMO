@@ -4,7 +4,7 @@
 
 import { anchorPath, type FrameArt, type FrameRect, type FrameText, type SeasonNineFrame } from './seasonNineFrame.js';
 import { fittedPanelScale, framedTop } from './nativeText.js';
-import { seasonNineFrame, seasonNinePart } from './seasonNinePictures.js';
+import { seasonNineFrame, seasonNinePart, seasonNinePicture } from './seasonNinePictures.js';
 
 /** The windows the web draws from their frames so far; any other keeps the look it has. */
 const DOCUMENTS = new Set(['my_inventory', 'inventory_extension', 'storage', 'npc_shop', 'trade', 'mix_inventory', 'my_shop', 'purchase_shop', 'character_info', 'main_frame', 'chat_input', 'party_info', 'guild_info', 'guild_make', 'friend_shell', 'move_command', 'generic_confirm_dialog', 'my_quest_info', 'npc_dialogue', 'quest_progress', 'pet_info', 'gens_ranking', 'command_window', 'option_window', 'blood_castle_enter', 'empire_guardian_enter', 'duel_watch', 'mu_helper_config', 'gateman']);
@@ -374,6 +374,19 @@ export async function applySeasonNineFrame(xml: Document, name: string, theme: T
     const words = xml.createElement('span');
     words.className = 's9-caption-words';
     button.append(words);
+  }
+
+  if (name === 'option_window') {
+    rules.push(
+      Promise.all(['btn_s01', 'btn_s02', 'btn_s03', 'btn_select_1'].map(seasonNinePicture)).then(([up, over, down, sel]) =>
+        [
+          `.s9w-option_window .opt-nav-item { color: #d8c8a0 !important; background: url("${up}") 0 0 / 100% 100% no-repeat !important; }`,
+          `.s9w-option_window .opt-nav-item:hover { color: #ffffff !important; background: url("${over}") 0 0 / 100% 100% no-repeat !important; }`,
+          `.s9w-option_window .opt-nav-item:active { color: #ffffff !important; background: url("${down}") 0 0 / 100% 100% no-repeat !important; }`,
+          `.s9w-option_window .opt-nav-item.active-tab { color: #ffffff !important; background: url("${sel}") 0 0 / 100% 100% no-repeat !important; }`,
+        ].join('\n'),
+      ),
+    );
   }
 
   return { width: places.rect.width * dpScale, height: places.rect.height * dpScale, top: (places.rect.y - frame.canvas.y) * dpScale, ...(entry.canvasdp ? { canvasDp: true } : {}), css: [WEB_RULES, ...await Promise.all(rules)].join('\n') };
