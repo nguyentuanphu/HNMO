@@ -3845,35 +3845,47 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   window.addEventListener('hnmo-ranking-open', () => { ranking.open(); });
   window.addEventListener('hnmo-add-stats-open', () => { addStats.open(); });
   // The party window (P): docked at the right; opening it closes the inventory and the character window.
+  const sendPartyVoiceFrame = (payload: unknown): void => {
+    const json = new TextEncoder().encode(JSON.stringify(payload));
+    const total = 5 + json.length + 1;
+    if (total > 0xffff) return;
+    const frame = new Uint8Array(total);
+    frame[0] = 0xc2;
+    frame[1] = (total >> 8) & 0xff;
+    frame[2] = total & 0xff;
+    frame[3] = 0xf5;
+    frame[4] = 0x82;
+    frame.set(json, 5);
+    frame[total - 1] = 0;
+    connection.sendBytes(frame);
+  };
   const partyVoiceHostConfig: PartyVoiceHostConfig = { ...DEFAULT_PARTY_VOICE_HOST_CONFIG };
   const partyVoice = new PartyVoiceManager({
     selfName: character.name,
     hostConfig: () => partyVoiceHostConfig,
-    sendSignal: (signal) => {
-      const json = new TextEncoder().encode(JSON.stringify(signal));
-      const total = 5 + json.length + 1;
-      if (total > 0xffff) return;
-      const frame = new Uint8Array(total);
-      frame[0] = 0xc2;
-      frame[1] = (total >> 8) & 0xff;
-      frame[2] = total & 0xff;
-      frame[3] = 0xf5;
-      frame[4] = 0x82;
-      frame.set(json, 5);
-      frame[total - 1] = 0;
-      connection.sendBytes(frame);
-    },
+    sendSignal: (signal) => sendPartyVoiceFrame(signal),
   });
   connection.onPacket((bytes) => {
     if (bytes.length < 6 || bytes[0] !== 0xc2 || bytes[3] !== 0xf5 || bytes[4] !== 0x83) return;
     const end = bytes[bytes.length - 1] === 0 ? bytes.length - 1 : bytes.length;
     try {
       const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes.subarray(5, end)));
+      if (parsed && typeof parsed === 'object' && (parsed as { kind?: unknown }).kind === 'config') {
+        const cfg = parsed as { enabled?: unknown; stunUrls?: unknown };
+        partyVoiceHostConfig.enabled = cfg.enabled === true;
+        partyVoiceHostConfig.stunUrls = Array.isArray(cfg.stunUrls)
+          ? cfg.stunUrls.filter((u): u is string => typeof u === 'string' && u.toLowerCase().startsWith('stun:'))
+          : [];
+        partyVoice.syncHostConfig();
+        return;
+      }
       void partyVoice.handleSignal(parsed);
     } catch {
       /* ignore malformed signaling frame */
     }
   });
+  // Ask the game server for the current host switch & STUN list (default stays OFF until answered).
+  sendPartyVoiceFrame({ kind: 'config-request' });
   const partyWindow = new PartyWindow({
     connection, party, heroName: character.name, mapName, voice: partyVoice,
     click: () => sounds.click(),
