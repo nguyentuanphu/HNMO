@@ -406,9 +406,20 @@ internal sealed class Batch18F5ActionsTests : HandlerTestBase
 
             var handler = new HnmoStoreSearchRequestHandlerPlugIn();
 
-            // Empty query returns only open store item.
+            // Empty query is rejected by the 2..40 char length rule without scanning.
             this.Connection.TakePackets();
             await handler.HandlePacketAsync(this.Player, BuildTextPacket(0x6A, string.Empty)).ConfigureAwait(false);
+            var emptyJson = Encoding.UTF8.GetString(this.Connection.TakePackets().First(f => f[3] == 0xF5 && f[4] == 0x6B)[5..]).TrimEnd('\0');
+            using (var doc = JsonDocument.Parse(emptyJson))
+            {
+                Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.False);
+                Assert.That(doc.RootElement.GetProperty("error").GetString(), Is.EqualTo("queryLength"));
+                Assert.That(doc.RootElement.GetProperty("count").GetInt32(), Is.Zero);
+            }
+
+            // Valid query returns only open store item.
+            this.Connection.TakePackets();
+            await handler.HandlePacketAsync(this.Player, BuildTextPacket(0x6A, "Divine")).ConfigureAwait(false);
             var allJson = Encoding.UTF8.GetString(this.Connection.TakePackets().First(f => f[3] == 0xF5 && f[4] == 0x6B)[5..]).TrimEnd('\0');
             using (var doc = JsonDocument.Parse(allJson))
             {
@@ -421,7 +432,8 @@ internal sealed class Batch18F5ActionsTests : HandlerTestBase
                 Assert.That(entry.GetProperty("level").GetInt32(), Is.EqualTo(13));
             }
 
-            // Non-matching query returns empty.
+            // Non-matching query returns empty (after cooldown elapses).
+            this.World.Clock.Advance(2);
             this.Connection.TakePackets();
             await handler.HandlePacketAsync(this.Player, BuildTextPacket(0x6A, "NoSuchItemXYZ")).ConfigureAwait(false);
             var missJson = Encoding.UTF8.GetString(this.Connection.TakePackets().First(f => f[3] == 0xF5 && f[4] == 0x6B)[5..]).TrimEnd('\0');

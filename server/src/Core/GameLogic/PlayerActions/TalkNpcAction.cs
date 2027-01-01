@@ -147,6 +147,18 @@ public class TalkNpcAction
             await talk.PlayerTalksToNpcAsync(player, npc, args).ConfigureAwait(false);
         }
 
+        if (!args.HasBeenHandled)
+        {
+            var boardNpcNumber = new FeaturePlugInContainer(player.GameContext.PlugInManager).GetPlugIn<PlugIns.ItemMarket.MarketPlugIn>()?.Configuration?.MarketNpcNumber
+                ?? StoreSearch.PersonalStoreSearchService.DefaultBulletinNpcNumber;
+            if (npc.Definition.Number == boardNpcNumber)
+            {
+                await StoreSearch.PersonalStoreSearchService.OpenBulletinBoardAsync(player).ConfigureAwait(false);
+                args.HasBeenHandled = true;
+                args.LeavesDialogOpen = true;
+            }
+        }
+
         // A plug-in can have brought the player away, or closed the dialog.
         return player.OpenedNpc == npc && (args.HasBeenHandled ? args.LeavesDialogOpen : await OpenWindowAsync(player, npc).ConfigureAwait(false));
     }
