@@ -1667,12 +1667,6 @@ let stageLoaded: Promise<boolean> | null = null;
 /** Takes the stage's labels and mark away. */
 let stageLabelsClose: (() => void) | null = null;
 
-/**
- * Starts the 3D stage of `season` (world 74; in a Season 9 realm that season's own scene): the world of the server
- * choice and of the character choice (the desktop draws its login and character scenes over it). While it loads
- * only the background and the loading bar show (body.stage-pending); when it can't load, a message with Retry shows
- * (#stageError). One stage serves both choices: the world isn't loaded again between them.
- */
 /** Removes the plain 3D stage load error banner, if shown. */
 function clearStageLoadError(): void {
   document.getElementById('stageError')?.remove();
@@ -1724,6 +1718,12 @@ function showStageLoadError(onRetry: () => void, customMessage?: { en: string; v
   document.body.classList.add('stage-failed');
 }
 
+/**
+ * Starts the 3D stage of `season` (world 74; in a Season 9 realm that season's own scene): the world of the server
+ * choice and of the character choice (the desktop draws its login and character scenes over it). While it loads
+ * only the background and the loading bar show (body.stage-pending); when it can't load, a message with Retry shows
+ * (#stageError). One stage serves both choices: the world isn't loaded again between them.
+ */
 function startStage(season: SeasonKey): CharacterStage {
   clearStageLoadError();
   const normalizedSeason: SeasonKey = season === 's9' ? 's9' : 's6';
