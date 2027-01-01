@@ -1,11 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 
-const OUT_DIR = 'C:/Users/henry/.gemini/antigravity/brain/5936ae3c-237f-4f5b-a3ba-5af180a52864/scratch/timetable-mobile';
-
 test.describe('Event reminder row on 375px phone', () => {
   test('reminder minute buttons do not overflow in EN and VI across S6.3, S9, and Classic', async ({ page }) => {
-    await mkdir(OUT_DIR, { recursive: true });
+    const outDir = test.info().outputPath('timetable-mobile');
+    await mkdir(outDir, { recursive: true });
     await page.setViewportSize({ width: 375, height: 844 });
     await page.route('**/website/settings', (route) => route.fulfill({ json: { theme: 'classic' } }));
     await page.route('**/game-name.json', (route) => route.fulfill({ json: { name: 'HNMO' } }));
@@ -71,7 +70,7 @@ test.describe('Event reminder row on 375px phone', () => {
         expect(result.btnCount, `${season} ${lang} buttons`).toBe(4);
         expect(result.rowScrollOverflow, `${season} ${lang} row scrollWidth`).toBe(false);
         expect(result.overflowCount, `${season} ${lang} button overflow`).toBe(0);
-        await page.screenshot({ path: `${OUT_DIR}/timetable-${season}-${lang}-375.png` });
+        await page.screenshot({ path: `${outDir}/timetable-${season}-${lang}-375.png` });
       }
     }
   });
