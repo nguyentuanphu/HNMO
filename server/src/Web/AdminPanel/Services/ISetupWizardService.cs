@@ -389,6 +389,13 @@ public sealed class SetupWizardChecklistState
         + (this.Email ? 1 : 0)
         + (this.Safety ? 1 : 0);
 
+    /// <summary>Gets the count of completed core first-setup items (Seasons, Brand/GameName, Safety; 0–3).</summary>
+    [JsonIgnore]
+    public int FirstSetupCompletedCount =>
+        (this.Seasons ? 1 : 0)
+        + (this.GameName ? 1 : 0)
+        + (this.Safety ? 1 : 0);
+
     /// <summary>Gets a value indicating whether the dashboard should highlight the wizard launch prompt.</summary>
     [JsonIgnore]
     public bool ShouldPromptWizard => !this.WizardCompleted && !this.WizardDismissed;

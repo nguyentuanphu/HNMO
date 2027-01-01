@@ -36,6 +36,7 @@ public partial class Brand : ComponentBase
 
     private readonly List<string> _errors = [];
     private HostBrandSettings _brand = new();
+    private string _savedBrandName = string.Empty;
     private string _existingAdminLogoUrl = string.Empty;
     private (string FileName, byte[] Bytes)? _pendingUpload;
     private string _pendingLogoPreviewUrl = string.Empty;
@@ -184,9 +185,10 @@ public partial class Brand : ComponentBase
             var brandState = this.Services.GetService<HostBrandState>();
             var snapshot = await HostBrandResolver.LoadAsync(settingsService, persistence, brandState, this.FeatureGate).ConfigureAwait(true);
             this._brand = snapshot.Brand.Clone();
-            if (string.IsNullOrWhiteSpace(this._brand.Name))
+            this._savedBrandName = snapshot.Brand.Name;
+            if (HostBrandSettings.IsDefaultServerName(this._brand.Name))
             {
-                this._brand.Name = snapshot.EffectiveName;
+                this._brand.Name = string.Empty;
             }
 
             this._existingAdminLogoUrl = !string.IsNullOrWhiteSpace(snapshot.Brand.LogoFileName) ? snapshot.AdminLogoUrl : string.Empty;
@@ -324,7 +326,23 @@ public partial class Brand : ComponentBase
         }
 
         this._errors.Clear();
-        this._errors.AddRange(HostSettingsValidator.ValidateBrand(this._brand, requireName: true, this.IsVi));
+        if (!HostSettingsValidator.ValidateServerName(
+                this._brand.Name,
+                this.IsVi,
+                out _,
+                out _,
+                out var nameError,
+                out var normalizedName,
+                this._savedBrandName))
+        {
+            this._errors.Add(nameError);
+        }
+        else
+        {
+            this._brand.Name = normalizedName;
+        }
+
+        this._errors.AddRange(HostSettingsValidator.ValidateBrand(this._brand, requireName: false, this.IsVi));
         if (this._errors.Count > 0)
         {
             // The list stands at the lower button; whoever saves at the top sees the message.

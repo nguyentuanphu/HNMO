@@ -400,7 +400,8 @@ public sealed class SetupWizardService : ISetupWizardService
             return [HostBrandResolver.DescribeWhiteLabelLock(featureGate, isVi).Message];
         }
 
-        var nameErrors = ValidateCustomServerName(draft.Name, isVi);
+        var existingBrand = await this.LoadBrandAsync(cancellationToken).ConfigureAwait(false);
+        var nameErrors = ValidateCustomServerName(draft.Name, isVi, existingBrand.Name);
         if (nameErrors.Count > 0)
         {
             return nameErrors;
@@ -1596,7 +1597,8 @@ public sealed class SetupWizardService : ISetupWizardService
     {
         var name = AdminHostBranding.StripControlAndBidiChars(draft.Name ?? string.Empty).Trim();
         var description = (draft.ShortDescription ?? string.Empty).Trim();
-        var validationErrors = new List<string>(ValidateCustomServerName(name, isVi));
+        var existingBrand = await this.LoadBrandAsync(cancellationToken).ConfigureAwait(false);
+        var validationErrors = new List<string>(ValidateCustomServerName(name, isVi, existingBrand.Name));
 
         if (description.Length > 200 || IsDisallowedBrandText(description, disallowBackslash: false))
         {
@@ -2010,10 +2012,10 @@ public sealed class SetupWizardService : ISetupWizardService
     }
 
     /// <summary>Minimum allowed custom server name length.</summary>
-    public const int MinCustomServerNameLength = 2;
+    public const int MinCustomServerNameLength = HostBrandSettings.MinCustomNameLength;
 
     /// <summary>Maximum allowed custom server name length.</summary>
-    public const int MaxCustomServerNameLength = 48;
+    public const int MaxCustomServerNameLength = HostBrandSettings.MaxCustomNameLength;
 
     private static readonly string[] PresetChecklistJsonKeys =
     [
@@ -2026,61 +2028,37 @@ public sealed class SetupWizardService : ISetupWizardService
     ];
 
     /// <summary>
-    /// Validates a custom server name for the setup wizard, rejecting blank/whitespace,
-    /// the default <see cref="HostBrandSettings.DefaultName"/> (case-insensitive, trimmed),
-    /// lengths outside <c>2..48</c> characters, or disallowed control/HTML characters.
+    /// Validates a custom server name for the setup wizard using the unified host server-name rule
+    /// (3–40 characters, refuses default placeholders <c>"HenryN Mu Online"</c> and <c>"HNMO"</c>,
+    /// and disallows control/HTML characters).
     /// </summary>
     /// <param name="rawName">The candidate server name.</param>
     /// <param name="isVi">Whether Vietnamese messages should be returned.</param>
     /// <returns>Validation errors, or empty when valid.</returns>
-    public static IReadOnlyList<string> ValidateCustomServerName(string? rawName, bool isVi)
+    public static IReadOnlyList<string> ValidateCustomServerName(string? rawName, bool isVi) =>
+        ValidateCustomServerName(rawName, isVi, existingSavedName: null);
+
+    /// <summary>
+    /// Validates a custom server name for the setup wizard using the unified host server-name rule,
+    /// allowing an existing saved name longer than 40 characters to remain valid.
+    /// </summary>
+    /// <param name="rawName">The candidate server name.</param>
+    /// <param name="isVi">Whether Vietnamese messages should be returned.</param>
+    /// <param name="existingSavedName">Optional existing saved server name.</param>
+    /// <returns>Validation errors, or empty when valid.</returns>
+    public static IReadOnlyList<string> ValidateCustomServerName(string? rawName, bool isVi, string? existingSavedName)
     {
-        var trimmed = AdminHostBranding.StripControlAndBidiChars(rawName ?? string.Empty).Trim();
-        if (string.IsNullOrWhiteSpace(trimmed))
-        {
-            return
-            [
-                L(
-                    isVi,
-                    $"Enter a custom server name ({MinCustomServerNameLength}–{MaxCustomServerNameLength} characters).",
-                    $"Hãy nhập tên server riêng ({MinCustomServerNameLength}–{MaxCustomServerNameLength} ký tự)."),
-            ];
-        }
-
-        if (trimmed.Equals(HostBrandSettings.DefaultName, StringComparison.OrdinalIgnoreCase))
-        {
-            return
-            [
-                L(
-                    isVi,
-                    $"Replace the default server name \"{HostBrandSettings.DefaultName}\" with your own custom server name.",
-                    $"Hãy đổi tên server mặc định \"{HostBrandSettings.DefaultName}\" sang tên server riêng của bạn."),
-            ];
-        }
-
-        if (trimmed.Length is < MinCustomServerNameLength or > MaxCustomServerNameLength)
-        {
-            return
-            [
-                L(
-                    isVi,
-                    $"Server name must be {MinCustomServerNameLength}–{MaxCustomServerNameLength} characters.",
-                    $"Tên server phải từ {MinCustomServerNameLength}–{MaxCustomServerNameLength} ký tự."),
-            ];
-        }
-
-        if (IsDisallowedBrandText(trimmed, disallowBackslash: true))
-        {
-            return
-            [
-                L(
-                    isVi,
-                    "Server name cannot contain <, > or \\.",
-                    "Tên server không được chứa <, > hoặc \\."),
-            ];
-        }
-
-        return [];
+        var stripped = AdminHostBranding.StripControlAndBidiChars(rawName ?? string.Empty);
+        return HostSettingsValidator.ValidateServerName(
+            stripped,
+            isVi,
+            out _,
+            out _,
+            out var errorMessage,
+            out _,
+            existingSavedName)
+            ? []
+            : [errorMessage];
     }
 
     /// <summary>

@@ -107,15 +107,16 @@ public sealed class SetupWizardPresetWiringTests
         _ = settings;
     }
 
-    /// <summary>Rejects default "HenryN Mu Online", blank, and out-of-range names in EN &amp; VI; accepts valid custom names (SO-T10).</summary>
+    /// <summary>Rejects default "HenryN Mu Online", "HNMO", blank, and out-of-range names (outside 3–40 chars) in EN &amp; VI; accepts valid custom names and existing longer legacy names.</summary>
     /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task CustomServerNameValidationRejectsDefaultAndInvalidNamesAndAcceptsValidName()
     {
         Assert.That(SetupWizardService.ValidateCustomServerName(string.Empty, isVi: false), Is.Not.Empty);
         Assert.That(SetupWizardService.ValidateCustomServerName("   ", isVi: true), Is.Not.Empty);
-        Assert.That(SetupWizardService.ValidateCustomServerName("A", isVi: false), Is.Not.Empty);
-        Assert.That(SetupWizardService.ValidateCustomServerName(new string('X', 49), isVi: true), Is.Not.Empty);
+        Assert.That(SetupWizardService.ValidateCustomServerName("AB", isVi: false), Is.Not.Empty);
+        Assert.That(SetupWizardService.ValidateCustomServerName(new string('X', 41), isVi: true), Is.Not.Empty);
+        Assert.That(SetupWizardService.ValidateCustomServerName("HNMO", isVi: false), Is.Not.Empty);
 
         var defaultEn = SetupWizardService.ValidateCustomServerName("  henryn mu online  ", isVi: false);
         var defaultVi = SetupWizardService.ValidateCustomServerName(HostBrandSettings.DefaultName, isVi: true);
@@ -125,8 +126,11 @@ public sealed class SetupWizardPresetWiringTests
         Assert.That(defaultVi[0], Does.Contain(HostBrandSettings.DefaultName));
 
         Assert.That(SetupWizardService.ValidateCustomServerName("Lorencia Legends", isVi: false), Is.Empty);
-        Assert.That(SetupWizardService.ValidateCustomServerName("MU", isVi: true), Is.Empty);
-        Assert.That(SetupWizardService.ValidateCustomServerName(new string('M', 48), isVi: false), Is.Empty);
+        Assert.That(SetupWizardService.ValidateCustomServerName("ABC", isVi: true), Is.Empty);
+        Assert.That(SetupWizardService.ValidateCustomServerName(new string('M', 40), isVi: false), Is.Empty);
+
+        var legacyLong = new string('L', 45);
+        Assert.That(SetupWizardService.ValidateCustomServerName(legacyLong, isVi: false, existingSavedName: legacyLong), Is.Empty);
 
         var service = this.CreateService();
         var rejectedBrand = await service.SaveStep1BrandAsync(

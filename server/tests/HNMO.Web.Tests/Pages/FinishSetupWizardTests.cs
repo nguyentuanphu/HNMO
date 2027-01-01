@@ -119,6 +119,7 @@ public sealed class FinishSetupWizardTests : IDisposable
         {
             SetCultures(cultureName);
             using var context = this.CreateWizardContext(host);
+            context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?full=1");
             var cut = context.Render<FinishSetup>();
 
             Assert.That(cut.Find("h1").TextContent, Does.Contain(expectedHeadingFragment));
@@ -199,6 +200,7 @@ public sealed class FinishSetupWizardTests : IDisposable
         {
             var host = this.CreateHarness(hubLinked: hubLinked);
             using var context = this.CreateWizardContext(host);
+            context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?full=1");
             var cut = context.Render<FinishSetup>();
 
             for (var step = 1; step <= 5; step++)
@@ -414,6 +416,7 @@ public sealed class FinishSetupWizardTests : IDisposable
         try
         {
             using var context = this.CreateWizardContext(this.CreateHarness());
+            context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?full=1");
             var cut = context.Render<FinishSetup>();
             for (var step = 1; step <= 5; step++)
             {
@@ -631,15 +634,15 @@ public sealed class FinishSetupWizardTests : IDisposable
         cut.WaitForElement("#wizard-errors");
         Assert.That(host.WizardService.LoadChecklist().GameName, Is.False);
 
-        // Valid name and description save and advance to Step 3.
+        // Valid name and description save and advance to Step 3 (Safety & Done in 3-step first setup).
         cut.Find("#wizard-brand-name").Input("Phoenix MU");
         cut.Find("#wizard-brand-description").Input("Classic & modern community server.");
         cut.Find("#wizard-next-2").Click();
-        cut.WaitForElement("#wizard-step-3");
+        cut.WaitForElement("#wizard-step-5");
 
         var checklist = host.WizardService.LoadChecklist();
         Assert.That(checklist.GameName, Is.True);
-        Assert.That(checklist.CurrentStep, Is.EqualTo(3));
+        Assert.That(checklist.CurrentStep, Is.EqualTo(5));
 
         var (exists, active, saved) = PlugInSettings.ReadStoredAsync<GameNameConfiguration>(
             host.Persistence,
@@ -1152,6 +1155,7 @@ public sealed class FinishSetupWizardTests : IDisposable
         Assert.That(loadedLegacy.CompletedCount, Is.EqualTo(3));
 
         using var context = this.CreateWizardContext(host);
+        context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?full=1&step=5");
         var cut = context.Render<FinishSetup>();
 
         cut.WaitForElement("#wizard-step-5");
@@ -1537,13 +1541,13 @@ public sealed class FinishSetupWizardTests : IDisposable
     {
         var host = this.CreateHarness();
 
-        // Standard Dashboard render without pending first-run marker keeps #finish-setup-checklist visible with 5-step CTA.
+        // Standard Dashboard render without pending first-run marker keeps #finish-setup-checklist visible with 3-step CTA.
         using (var dashCtx = this.CreateDashboardContext(host))
         {
             var dash = dashCtx.Render<Index>();
             Assert.That(dash.Find("#finish-setup-launch").TextContent, Does.Contain("Launch setup wizard"));
-            Assert.That(dash.Find("#finish-setup-checklist").TextContent, Does.Contain("0 / 5"));
-            Assert.That(dash.Find("#finish-setup-wizard-cta").TextContent, Does.Contain("5-step"));
+            Assert.That(dash.Find("#finish-setup-checklist").TextContent, Does.Contain("0 / 3"));
+            Assert.That(dash.Find("#finish-setup-wizard-cta").TextContent, Does.Contain("3-step"));
         }
 
         // First-run post-account-creation marker auto-opens /finish-setup straight away for administrators.
@@ -1582,9 +1586,11 @@ public sealed class FinishSetupWizardTests : IDisposable
             Assert.That(dash.Find("#finish-setup-launch").TextContent, Does.Contain("Resume setup"));
         }
 
-        // Re-open wizard without step query -> resumes on persisted Step 3, jump to Step 5, click Complete.
+        // Re-open wizard in full mode without step query -> resumes on persisted Step 3, jump to Step 5, click Complete.
         using (var wizCtx = this.CreateWizardContext(host))
         {
+            var nav = wizCtx.Services.GetRequiredService<NavigationManager>();
+            nav.NavigateTo("finish-setup?full=1");
             var wiz = wizCtx.Render<FinishSetup>();
             Assert.That(wiz.Find("#wizard-step-3"), Is.Not.Null);
 
@@ -1608,9 +1614,9 @@ public sealed class FinishSetupWizardTests : IDisposable
         {
             var dash = dashCtx.Render<Index>();
             Assert.That(dash.Find("#finish-setup-done").TextContent, Is.EqualTo("Done"));
-            Assert.That(dash.Find("#finish-setup-later").TextContent, Does.Contain("optional"));
+            Assert.That(dash.Find("#finish-setup-later").TextContent, Does.Contain("only for online"));
             Assert.That(dash.Find("#chk-safety").HasAttribute("checked"), Is.False);
-            Assert.That(dash.Find("#finish-setup-launch").TextContent, Does.Contain("Review setup"));
+            Assert.That(dash.Find("#finish-setup-launch").TextContent, Does.Contain("Open all 5 steps"));
         }
     }
 
@@ -1641,7 +1647,7 @@ public sealed class FinishSetupWizardTests : IDisposable
 
         using (var wizCtx = this.CreateWizardContext(host))
         {
-            wizCtx.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=5");
+            wizCtx.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?full=1&step=5");
             var wiz = wizCtx.Render<FinishSetup>();
             Assert.That(wiz.Find("#wizard-step-tab-4 .wizard-step-label").TextContent, Is.EqualTo("Google"));
             Assert.That(wiz.Find("#wizard-step-tab-4").TextContent, Does.Not.Contain("Player Google").And.Not.Contain("người chơi"));
@@ -1659,9 +1665,10 @@ public sealed class FinishSetupWizardTests : IDisposable
         {
             var dash = dashCtx.Render<Index>();
             var checklist = dash.Find("#finish-setup-checklist");
-            Assert.That(checklist.TextContent, Does.Contain("2 / 5"));
+            Assert.That(checklist.TextContent, Does.Contain("1 / 3"));
             Assert.That(dash.Find("#chk-game-name").HasAttribute("checked"), Is.True);
             Assert.That(dash.Find("#chk-web-address").HasAttribute("checked"), Is.True);
+            Assert.That(dash.Find("#chk-web-address-online-only").TextContent, Does.Contain(culture == "vi" ? "Chỉ cần khi mở online" : "Only for online"));
             Assert.That(dash.Find("#chk-seasons").HasAttribute("checked"), Is.False);
             Assert.That(dash.Find("#chk-email").HasAttribute("checked"), Is.False);
             Assert.That(dash.Find("#chk-safety").HasAttribute("checked"), Is.False);
@@ -1710,26 +1717,26 @@ public sealed class FinishSetupWizardTests : IDisposable
             ctx.SaveChangesAsync().GetAwaiter().GetResult();
         }
 
-        // Toggle #chk-safety ON -> hinted items stay checked (2 / 5 -> 3 / 5).
+        // Toggle #chk-safety ON -> core first-setup items stay checked (1 / 3 -> 2 / 3).
         using (var dashCtx = this.CreateDashboardContext(host))
         {
             var dash = dashCtx.Render<Index>();
-            Assert.That(dash.Find("#finish-setup-checklist").TextContent, Does.Contain("2 / 5"));
+            Assert.That(dash.Find("#finish-setup-checklist").TextContent, Does.Contain("1 / 3"));
 
             dash.Find("#chk-safety").Change(true);
             dash.WaitForAssertion(() =>
             {
-                Assert.That(dash.Find("#finish-setup-checklist").TextContent, Does.Contain("3 / 5"));
+                Assert.That(dash.Find("#finish-setup-checklist").TextContent, Does.Contain("2 / 3"));
                 Assert.That(dash.Find("#chk-game-name").HasAttribute("checked"), Is.True);
                 Assert.That(dash.Find("#chk-web-address").HasAttribute("checked"), Is.True);
                 Assert.That(dash.Find("#chk-safety").HasAttribute("checked"), Is.True);
             });
 
-            // Explicitly uncheck hinted #chk-game-name -> drops to 2 / 5 immediately.
+            // Explicitly uncheck hinted #chk-game-name -> drops to 1 / 3 immediately.
             dash.Find("#chk-game-name").Change(false);
             dash.WaitForAssertion(() =>
             {
-                Assert.That(dash.Find("#finish-setup-checklist").TextContent, Does.Contain("2 / 5"));
+                Assert.That(dash.Find("#finish-setup-checklist").TextContent, Does.Contain("1 / 3"));
                 Assert.That(dash.Find("#chk-game-name").HasAttribute("checked"), Is.False);
             });
         }
@@ -1738,14 +1745,14 @@ public sealed class FinishSetupWizardTests : IDisposable
         using (var reloadCtx = this.CreateDashboardContext(host))
         {
             var reloaded = reloadCtx.Render<Index>();
-            Assert.That(reloaded.Find("#finish-setup-checklist").TextContent, Does.Contain("2 / 5"));
+            Assert.That(reloaded.Find("#finish-setup-checklist").TextContent, Does.Contain("1 / 3"));
             Assert.That(reloaded.Find("#chk-game-name").HasAttribute("checked"), Is.False);
             Assert.That(reloaded.Find("#chk-web-address").HasAttribute("checked"), Is.True);
             Assert.That(reloaded.Find("#chk-safety").HasAttribute("checked"), Is.True);
 
             // Re-checking removes the dismissal and stays checked on reload.
             reloaded.Find("#chk-game-name").Change(true);
-            reloaded.WaitForAssertion(() => Assert.That(reloaded.Find("#finish-setup-checklist").TextContent, Does.Contain("3 / 5")));
+            reloaded.WaitForAssertion(() => Assert.That(reloaded.Find("#finish-setup-checklist").TextContent, Does.Contain("2 / 3")));
         }
 
         Assert.That(host.WizardService.LoadChecklist().DismissedHints, Does.Not.Contain("gameName"));
@@ -1767,6 +1774,163 @@ public sealed class FinishSetupWizardTests : IDisposable
             queryWithFragCtx.Render<Index>();
             Assert.That(nav.ToBaseRelativePath(nav.Uri), Is.EqualTo("finish-setup"));
         }
+    }
+
+    /// <summary>
+    /// Verifies first setup shows 3 steps (Seasons &amp; Hub, Brand, Safety &amp; Done), blocks skipping Step 2
+    /// until a custom server name is saved, completes without Address/Email or Google, and reopens as all 5 steps.
+    /// </summary>
+    [TestCase("en-US")]
+    [TestCase("vi-VN")]
+    public void FirstSetupShowsThreeStepsCompletesWithoutOnlineStepsAndReopensAsFiveSteps(string cultureName)
+    {
+        SetCultures(cultureName);
+        var host = this.CreateHarness();
+
+        using (var wizCtx = this.CreateWizardContext(host))
+        {
+            var wiz = wizCtx.Render<FinishSetup>();
+
+            // First setup renders 3 tabs only (no Address/Email or Google tabs).
+            Assert.That(wiz.FindAll("#wizard-stepper button"), Has.Count.EqualTo(3));
+            Assert.That(wiz.FindAll("#wizard-step-tab-4"), Is.Empty);
+            Assert.That(wiz.FindAll("#wizard-step-tab-5"), Is.Empty);
+            Assert.That(wiz.Find("#wizard-step-1-title").TextContent, Does.Contain("1").And.Contain("3"));
+
+            // Move to Step 2 (Brand).
+            wiz.Find("#wizard-step-tab-2").Click();
+            wiz.WaitForElement("#wizard-step-2");
+            Assert.That(wiz.Find("#wizard-step-2-title").TextContent, Does.Contain("2").And.Contain("3"));
+
+            // Cannot skip Step 2 while no custom server name is saved.
+            wiz.Find("#wizard-skip-step-2").Click();
+            wiz.WaitForElement("#wizard-errors");
+            Assert.That(wiz.FindAll("#wizard-step-2"), Has.Count.EqualTo(1));
+            Assert.That(wiz.FindAll("#wizard-step-5"), Is.Empty);
+
+            // Save a custom server name and advance directly to Step 3 (Safety & Done).
+            wiz.Find("#wizard-brand-name").Input("Lorencia Realm");
+            wiz.Find("#wizard-next-2").Click();
+            wiz.WaitForElement("#wizard-step-5");
+            Assert.That(wiz.Find("#wizard-step-5-title").TextContent, Does.Contain("3").And.Contain("3"));
+            Assert.That(wiz.FindAll("#wizard-summary-list li"), Has.Count.EqualTo(2));
+            Assert.That(wiz.Find("#wizard-online-only-note"), Is.Not.Null);
+            Assert.That(wiz.Find("#wizard-online-address-btn"), Is.Not.Null);
+            Assert.That(wiz.Find("#wizard-online-google-btn"), Is.Not.Null);
+            Assert.That(wiz.Find("#wizard-launchpad-tunnel-btn").GetAttribute("href"), Is.EqualTo("domain-https"));
+
+            // Complete setup without touching Address/Email or Player Google.
+            wiz.Find("#wizard-complete-btn").Click();
+        }
+
+        var completed = host.WizardService.LoadChecklist();
+        Assert.That(completed.WizardCompleted, Is.True);
+        Assert.That(completed.ShouldAutoOpenOnFirstRun, Is.False);
+        Assert.That(completed.ShouldPromptWizard, Is.False);
+
+        // Reopening /finish-setup after completion shows all 5 steps with the saved server name filled in.
+        using (var reopenCtx = this.CreateWizardContext(host))
+        {
+            var reopen = reopenCtx.Render<FinishSetup>();
+            Assert.That(reopen.FindAll("#wizard-stepper button"), Has.Count.EqualTo(5));
+            reopen.Find("#wizard-step-tab-2").Click();
+            reopen.WaitForElement("#wizard-step-2");
+            Assert.That(reopen.Find("#wizard-brand-name").GetAttribute("value"), Is.EqualTo("Lorencia Realm"));
+        }
+    }
+
+    /// <summary>
+    /// Verifies Step 2 keeps a host's already-entered custom name filled in, clears default names
+    /// (<c>HenryN Mu Online</c> and <c>HNMO</c>) to empty, and allows skipping Step 2 once a custom name is saved.
+    /// </summary>
+    [Test]
+    public void Step2PreFillsCustomServerNameAndClearsDefaultNames()
+    {
+        foreach (var defaultCandidate in new[] { HostBrandSettings.DefaultName, "HNMO" })
+        {
+            var host = this.CreateHarness();
+            using (var ctx = host.Persistence.CreateNewContext())
+            {
+                var gameConfig = ctx.GetByIdAsync<GameConfiguration>(
+                    host.Configurations.GetOwnerAsync().AsTask().GetAwaiter().GetResult().GetId()).GetAwaiter().GetResult()!;
+                var plugin = ctx.CreateNew<PlugInConfiguration>();
+                plugin.TypeId = typeof(GameNamePlugIn).GUID;
+                plugin.IsActive = true;
+                plugin.SetConfiguration(new GameNameConfiguration { Name = defaultCandidate }, null);
+                gameConfig.PlugInConfigurations.Add(plugin);
+                ctx.SaveChangesAsync().GetAwaiter().GetResult();
+            }
+
+            using var wizCtx = this.CreateWizardContext(host);
+            wizCtx.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
+            var wiz = wizCtx.Render<FinishSetup>();
+            Assert.That(wiz.Find("#wizard-brand-name").GetAttribute("value") ?? string.Empty, Is.Empty);
+        }
+
+        var customHost = this.CreateHarness();
+        using (var ctx = customHost.Persistence.CreateNewContext())
+        {
+            var gameConfig = ctx.GetByIdAsync<GameConfiguration>(
+                customHost.Configurations.GetOwnerAsync().AsTask().GetAwaiter().GetResult().GetId()).GetAwaiter().GetResult()!;
+            var plugin = ctx.CreateNew<PlugInConfiguration>();
+            plugin.TypeId = typeof(GameNamePlugIn).GUID;
+            plugin.IsActive = true;
+            plugin.SetConfiguration(new GameNameConfiguration { Name = "Atlans Classic" }, null);
+            gameConfig.PlugInConfigurations.Add(plugin);
+            ctx.SaveChangesAsync().GetAwaiter().GetResult();
+        }
+
+        using (var wizCtx = this.CreateWizardContext(customHost))
+        {
+            wizCtx.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
+            var wiz = wizCtx.Render<FinishSetup>();
+            Assert.That(wiz.Find("#wizard-brand-name").GetAttribute("value"), Is.EqualTo("Atlans Classic"));
+
+            // With an already-saved custom name, wizard-skip-step-2 is allowed to advance to Step 3 (Safety & Done).
+            wiz.Find("#wizard-skip-step-2").Click();
+            wiz.WaitForElement("#wizard-step-5");
+        }
+    }
+
+    /// <summary>
+    /// Verifies a 1.0.9 completed checklist stays complete and never auto-opens setup again,
+    /// and that an old host still using the default name sees a non-blocking Dashboard prompt with the input field.
+    /// </summary>
+    [Test]
+    public void Legacy109CompletedChecklistStaysCompleteAndDefaultNameShowsNonBlockingDashboardPrompt()
+    {
+        var host = this.CreateHarness();
+        var legacy109Row = new HnmoFeatureRow(
+            SetupWizardService.ChecklistFeature,
+            SetupWizardService.ChecklistScope,
+            """{"GameName":false,"WebAddress":true,"Seasons":true,"Payments":false,"Email":false,"Safety":true,"WizardCompleted":true,"CurrentStep":5}""",
+            DateTime.UtcNow,
+            null);
+        host.ChecklistBackend.UpsertBatch([legacy109Row], []);
+
+        var loaded = host.WizardService.LoadChecklist();
+        Assert.That(loaded.WizardCompleted, Is.True);
+        Assert.That(loaded.ShouldPromptWizard, Is.False);
+        Assert.That(loaded.ShouldAutoOpenOnFirstRun, Is.False);
+
+        using var dashCtx = this.CreateDashboardContext(host);
+        dashCtx.Services.AddSingleton<IHostSettingsService>(host.HostSettingsService);
+        var nav = dashCtx.Services.GetRequiredService<NavigationManager>();
+        var dash = dashCtx.Render<Index>();
+
+        // Stays on Dashboard (never auto-opens /finish-setup) and shows non-blocking server name prompt.
+        Assert.That(nav.ToBaseRelativePath(nav.Uri), Is.EqualTo(string.Empty));
+        Assert.That(dash.Find("#finish-setup-done"), Is.Not.Null);
+        Assert.That(dash.Find("#dashboard-default-server-name-prompt"), Is.Not.Null);
+
+        // Rejects default "HNMO", accepts custom name, and hides the prompt.
+        dash.Find("#dashboard-server-name-input").Input("HNMO");
+        dash.Find("#dashboard-server-name-save").Click();
+        dash.WaitForElement("#dashboard-server-name-error");
+
+        dash.Find("#dashboard-server-name-input").Input("Noria Forever");
+        dash.Find("#dashboard-server-name-save").Click();
+        dash.WaitForAssertion(() => Assert.That(dash.FindAll("#dashboard-default-server-name-prompt"), Is.Empty));
     }
 
     private static ServiceProvider CreateFirstAccountServices(ISetupWizardService wizardService)
