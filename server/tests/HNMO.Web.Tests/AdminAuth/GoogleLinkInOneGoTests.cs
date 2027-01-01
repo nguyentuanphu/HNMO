@@ -277,7 +277,7 @@ public sealed class GoogleLinkInOneGoTests
             Assert.That(cut.Find("#google-pending-link-note").TextContent, Does.Contain(expectedPendingText));
             var forgot = cut.Find("#forgot-password-help").TextContent;
             Assert.That(forgot, Does.Contain(expectedForgotText));
-            Assert.That(forgot, Does.Contain("Start HNMO.exe --reset-admin-password"));
+            Assert.That(forgot, Does.Contain("\"Start HNMO.bat\" --reset-admin-password"));
             Assert.That(forgot, Does.Contain("./start-hnmo.sh --reset-admin-password"));
 
             // Machine-owned refusal shows masked email + choose another Google account button.
