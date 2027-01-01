@@ -232,4 +232,4 @@ body #panel.s9-frame { --item-cell: 29px; }
 #panel.s9-frame .s9-action-btn.locked { pointer-events: none; filter: brightness(0.55); }
 .inv-btn-repair { left: 22px; }
 .inv-btn-myshop { left: 118px; }
-.inv-btn-expand { left: 214px; }
+#panel.s9-frame .inv-btn-expand { left: 210px; padding: 0px 3px; line-height: 31px; font-size: 8.5px; white-space: nowrap; }
