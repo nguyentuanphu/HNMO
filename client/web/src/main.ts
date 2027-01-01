@@ -158,6 +158,7 @@ import { characterSelectedSound, interfaceClickSound } from './audio/soundEvents
 import { CharacterStage, type StageCharacter } from './scenes/characterStage.js';
 import { AUTO_PLAY_DATA_LENGTH, decodeAutoPlayConfig, encodeAutoPlayConfig, initialAutoPlayConfig, type AutoPlayConfig } from './game/autoPlayConfig.js';
 import { AutoPlaySettingsWindow } from './ui/autoPlayWindows.js';
+import { AutoPlayPrefsClient } from './game/autoPlayPrefs.js';
 import { maxDurability, repairCost } from './game/itemValue.js';
 import { keepNextGradeSparkles } from './render/effects/nextGrade.js';
 import { DarkSideDash } from './render/effects/darkSideDash.js';
@@ -3163,8 +3164,13 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   let autoPlayConfig: AutoPlayConfig = initialAutoPlayConfig();
   autoPlay.setConfig(autoPlayConfig);
   state.autoPlay = autoPlay;
+  const autoPlayPrefs = new AutoPlayPrefsClient(
+    (frame) => { connection.sendBytes(frame); },
+    (msg) => { chat.add(msg, 'system'); },
+  );
   const settingsWindow = new AutoPlaySettingsWindow({
     skills, classIndex: character.classIndex, config: () => autoPlayConfig,
+    prefs: autoPlayPrefs,
     onSave: (config) => {
       autoPlayConfig = config;
       autoPlay.setConfig(config);
@@ -3193,6 +3199,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   };
   connection.onPacket(applyServerConfig);
   earlyPackets.forEach(applyServerConfig);
+  const applyAutoPlayPrefs = (bytes: Uint8Array) => { autoPlayPrefs.handlePacket(bytes); };
+  connection.onPacket(applyAutoPlayPrefs);
+  earlyPackets.forEach(applyAutoPlayPrefs);
+  autoPlayPrefs.query();
   const autoPlayBar = new AutoPlayBar({ settings: () => { void settingsWindow.toggle(); }, toggle: () => autoPlay.toggle() });
   state.autoPlayBar = autoPlayBar;
   const autoPlayBarReady = autoPlayBar.open();
