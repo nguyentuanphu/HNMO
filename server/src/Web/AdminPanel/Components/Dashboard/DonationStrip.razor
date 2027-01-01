@@ -176,21 +176,21 @@
                                         <div class="small text-body-secondary">@string.Join(" · ", new[] { bank.BankName, bank.AccountName }.Where(x => !string.IsNullOrWhiteSpace(x)))</div>
                                     }
                                 </div>
-                                <button type="button" class="btn btn-sm btn-outline-secondary" id="donate-copy-account" title="@L("Copy account number", "Copy số tài khoản")" @onclick="() => this.CopyAsync(bank.Account)">@L("Copy", "Copy")</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="donate-copy-account" title="@L("Copy account number", "Copy số tài khoản")" @onclick="() => this.CopyAsync(bank.Account)">@L("Copy", "Sao chép")</button>
                             </div>
                             <div class="d-flex justify-content-between align-items-center py-1 border-bottom gap-2" id="donate-row-amount">
                                 <div>
                                     <div class="small text-body-secondary">@L("Amount", "Số tiền")</div>
                                     <strong id="donate-transfer-amount">@FormatVnd(bank.Amount)</strong>
                                 </div>
-                                <button type="button" class="btn btn-sm btn-outline-secondary" id="donate-copy-amount" title="@L("Copy amount", "Copy số tiền")" @onclick="() => this.CopyAsync(bank.Amount.ToString(CultureInfo.InvariantCulture))">@L("Copy", "Copy")</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="donate-copy-amount" title="@L("Copy amount", "Copy số tiền")" @onclick="() => this.CopyAsync(bank.Amount.ToString(CultureInfo.InvariantCulture))">@L("Copy", "Sao chép")</button>
                             </div>
                             <div class="d-flex justify-content-between align-items-center py-1 gap-2" id="donate-row-reference">
                                 <div>
                                     <div class="small text-body-secondary">@L("Reference", "Nội dung chuyển khoản")</div>
                                     <code id="donate-transfer-reference">@bank.Note</code>
                                 </div>
-                                <button type="button" class="btn btn-sm btn-outline-secondary" id="donate-copy-reference" title="@L("Copy transfer reference", "Copy nội dung chuyển khoản")" @onclick="() => this.CopyAsync(bank.Note)">@L("Copy", "Copy")</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="donate-copy-reference" title="@L("Copy transfer reference", "Copy nội dung chuyển khoản")" @onclick="() => this.CopyAsync(bank.Note)">@L("Copy", "Sao chép")</button>
                             </div>
                         </div>
                     }
