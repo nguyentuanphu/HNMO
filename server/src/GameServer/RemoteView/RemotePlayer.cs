@@ -110,6 +110,9 @@ public class RemotePlayer : Player, IClientVersionProvider, IHasIpAddress, IHasC
     /// <inheritdoc />
     protected override bool IsPlayerStoreOpeningAfterEnterSupported => this.ClientVersion.Season > 100;
 
+    /// <inheritdoc />
+    public override bool IsWebClient => this.Connection?.IsRelayed == true;
+
     /// <summary>
     /// Whether an address the web bridge told is the host's own browser: this computer, with the browser's port. The
     /// bridge sends port 0 for a visitor who came through a proxy or tunnel on this computer.

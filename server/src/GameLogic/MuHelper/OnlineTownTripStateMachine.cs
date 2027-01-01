@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.MuHelper;
 
 using System.ComponentModel;
+using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.MiniGames;
@@ -119,7 +120,7 @@ internal sealed class OnlineTownTripStateMachine
     /// <summary>
     /// Advances the town trip by at most one non-blocking step on the <see cref="MuHelper"/> tick.
     /// </summary>
-    public async ValueTask TickAsync(DateTimeOffset nowUtc, MuHelperConfiguration? muHelperConfig = null)
+    public async ValueTask TickAsync(DateTimeOffset nowUtc, MuHelperConfiguration? muHelperConfig = null, CancellationToken cancellationToken = default)
     {
         var currentState = this._player.PlayerState.CurrentState;
         if (currentState == PlayerState.Dead
@@ -173,7 +174,7 @@ internal sealed class OnlineTownTripStateMachine
         switch (this.State)
         {
             case OnlineTownTripState.Idle:
-                await this.TryStartTripAsync(nowUtc).ConfigureAwait(false);
+                await this.TryStartTripAsync(nowUtc, cancellationToken).ConfigureAwait(false);
                 break;
 
             case OnlineTownTripState.WaitingForTownMapLoad:
@@ -189,11 +190,11 @@ internal sealed class OnlineTownTripStateMachine
                 break;
 
             case OnlineTownTripState.AtMerchant:
-                await this.HandleAtMerchantAsync(nowUtc).ConfigureAwait(false);
+                await this.HandleAtMerchantAsync(nowUtc, cancellationToken).ConfigureAwait(false);
                 break;
 
             case OnlineTownTripState.ReturningToSpot:
-                await this.HandleReturningToSpotAsync(nowUtc, muHelperConfig).ConfigureAwait(false);
+                await this.HandleReturningToSpotAsync(nowUtc, muHelperConfig, cancellationToken).ConfigureAwait(false);
                 break;
 
             case OnlineTownTripState.WaitingForReturnMapLoad:
@@ -204,6 +205,11 @@ internal sealed class OnlineTownTripStateMachine
 
     private static bool IsFeatureAndPrefsEnabled(Player player)
     {
+        if (player.IsWebClient)
+        {
+            return false;
+        }
+
         if (player.SelectedCharacter is not { Id: var cid } || cid == Guid.Empty)
         {
             return false;
@@ -267,14 +273,7 @@ internal sealed class OnlineTownTripStateMachine
             return true;
         }
 
-        if (item.Definition is not { } def)
-        {
-            return false;
-        }
-
-        return (def.Group == 14 && def.Number == 64)
-            || (def.Group == 13 && (def.Number == 49 || def.Number == 51))
-            || def.Name.ValueInNeutralLanguage.Contains("Flag", StringComparison.OrdinalIgnoreCase);
+        return item.Definition is { Group: 14, Number: 64 };
     }
 
     private static (bool UsesHp, bool UsesMp) GetUsedPotions(Player player)
@@ -292,18 +291,19 @@ internal sealed class OnlineTownTripStateMachine
 
         var (usesHp, usesMp) = GetUsedPotions(player);
         var backpack = inventory.Items
-            .Where(i => i.ItemSlot > DataModel.InventoryConstants.LastEquippableItemSlotIndex)
+            .Where(i => i.ItemSlot > DataModel.InventoryConstants.LastEquippableItemSlotIndex
+                && i.ItemSlot < DataModel.InventoryConstants.FirstStoreItemSlotIndex)
             .ToList();
         var hp = backpack.Where(i => i.Definition is { Group: 14, Number: >= 0 and <= 3 }).Sum(i => Math.Max(1, (int)i.Durability));
         var mp = backpack.Where(i => i.Definition is { Group: 14, Number: >= 4 and <= 6 }).Sum(i => Math.Max(1, (int)i.Durability));
-        var freeSlots = inventory.FreeSlots.Count();
+        var freeSlots = inventory.FreeSlots.Count(slot => slot < DataModel.InventoryConstants.FirstStoreItemSlotIndex);
 
         var needsHp = usesHp && hp < MinPotionThreshold;
         var needsMp = usesMp && mp < MinPotionThreshold;
         return needsHp || needsMp || freeSlots <= MinFreeBagSlots;
     }
 
-    private async ValueTask TryStartTripAsync(DateTimeOffset nowUtc)
+    private async ValueTask TryStartTripAsync(DateTimeOffset nowUtc, CancellationToken cancellationToken)
     {
         if (this._blockedUntilRestart)
         {
@@ -315,34 +315,43 @@ internal sealed class OnlineTownTripStateMachine
             return;
         }
 
-        if (!IsFeatureAndPrefsEnabled(this._player)
-            || IsForbiddenState(this._player)
-            || !NeedsTrip(this._player)
-            || this._player.CurrentMap?.Definition is not { } currentMap)
+        var started = await this._player.RunPersistenceExclusiveAsync(async () =>
+        {
+            if (!IsFeatureAndPrefsEnabled(this._player)
+                || IsForbiddenState(this._player)
+                || !NeedsTrip(this._player)
+                || this._player.CurrentMap?.Definition is not { } currentMap)
+            {
+                return false;
+            }
+
+            var townWarp = ResolveTownWarpInfo(this._player, currentMap);
+            if (townWarp?.Gate?.Map is not { } townMap)
+            {
+                return false;
+            }
+
+            // Save the spot before leaving.
+            var saved = (currentMap, this._player.Position);
+            var townTarget = new Point(townWarp.Gate.X1, townWarp.Gate.Y1);
+            if (!await TryExecuteNormalWarpAsync(this._player, townWarp, townMap, townTarget).ConfigureAwait(false))
+            {
+                return false;
+            }
+
+            this._savedSpot = saved;
+            this._expectedTownMapNumber = townMap.Number;
+            this._targetMerchant = null;
+            this._didNotHelp = false;
+            this._stateEnteredAtUtc = nowUtc;
+            this.State = OnlineTownTripState.WaitingForTownMapLoad;
+            return true;
+        }, cancellationToken).ConfigureAwait(false);
+
+        if (!started)
         {
             return;
         }
-
-        var townWarp = ResolveTownWarpInfo(this._player, currentMap);
-        if (townWarp?.Gate?.Map is not { } townMap)
-        {
-            return;
-        }
-
-        // Save the spot before leaving.
-        var saved = (currentMap, this._player.Position);
-        var townTarget = new Point(townWarp.Gate.X1, townWarp.Gate.Y1);
-        if (!await TryExecuteNormalWarpAsync(this._player, townWarp, townMap, townTarget).ConfigureAwait(false))
-        {
-            return;
-        }
-
-        this._savedSpot = saved;
-        this._expectedTownMapNumber = townMap.Number;
-        this._targetMerchant = null;
-        this._didNotHelp = false;
-        this._stateEnteredAtUtc = nowUtc;
-        this.State = OnlineTownTripState.WaitingForTownMapLoad;
 
         this._muHelperPausedByTrip = true;
         await this._player.InvokeViewPlugInAsync<IMuHelperStatusUpdatePlugIn>(p => p.StopAsync()).ConfigureAwait(false);
@@ -437,7 +446,7 @@ internal sealed class OnlineTownTripStateMachine
         }
     }
 
-    private async ValueTask HandleAtMerchantAsync(DateTimeOffset nowUtc)
+    private async ValueTask HandleAtMerchantAsync(DateTimeOffset nowUtc, CancellationToken cancellationToken)
     {
         var merchant = this._targetMerchant;
         if (merchant is not null
@@ -445,13 +454,16 @@ internal sealed class OnlineTownTripStateMachine
             && this._player.GetDistanceTo(merchant) <= TalkingRange)
         {
             var (usesHp, usesMp) = GetUsedPotions(this._player);
-            await this._humanLoop.TryRestockAndSellAsync(
-                this._player,
-                merchant,
-                minPotionThreshold: MinPotionThreshold,
-                minFreeBagSlots: MinFreeBagSlots,
-                buyHp: usesHp,
-                buyMp: usesMp).ConfigureAwait(false);
+            await this._player.RunPersistenceExclusiveAsync(
+                () => this._humanLoop.TryRestockAndSellAsync(
+                    this._player,
+                    merchant,
+                    minPotionThreshold: MinPotionThreshold,
+                    minFreeBagSlots: MinFreeBagSlots,
+                    buyHp: usesHp,
+                    buyMp: usesMp,
+                    alreadyHoldingPersistenceLock: true),
+                cancellationToken).ConfigureAwait(false);
         }
 
         this._didNotHelp = NeedsTrip(this._player);
@@ -459,7 +471,7 @@ internal sealed class OnlineTownTripStateMachine
         this.State = OnlineTownTripState.ReturningToSpot;
     }
 
-    private async ValueTask HandleReturningToSpotAsync(DateTimeOffset nowUtc, MuHelperConfiguration? muHelperConfig)
+    private async ValueTask HandleReturningToSpotAsync(DateTimeOffset nowUtc, MuHelperConfiguration? muHelperConfig, CancellationToken cancellationToken)
     {
         if (this._savedSpot is not { } spot)
         {
@@ -468,12 +480,22 @@ internal sealed class OnlineTownTripStateMachine
             return;
         }
 
-        var returnWarp = FindWarpInfoForMap(this._player, spot.Map.Number);
-        var mapAllowed = muHelperConfig is null || muHelperConfig.IsMapAllowed(spot.Map.Number);
-        var targetPoint = await FindNearestFreeSpotAsync(this._player.GameContext, spot.Map, spot.Position).ConfigureAwait(false);
-        if (returnWarp is null
-            || !mapAllowed
-            || !await TryExecuteNormalWarpAsync(this._player, returnWarp, spot.Map, targetPoint).ConfigureAwait(false))
+        var (warped, targetPoint) = await this._player.RunPersistenceExclusiveAsync(async () =>
+        {
+            var returnWarp = FindWarpInfoForMap(this._player, spot.Map.Number);
+            var mapAllowed = muHelperConfig is null || muHelperConfig.IsMapAllowed(spot.Map.Number);
+            var point = await FindNearestFreeSpotAsync(this._player.GameContext, spot.Map, spot.Position).ConfigureAwait(false);
+            if (returnWarp is null
+                || !mapAllowed
+                || !await TryExecuteNormalWarpAsync(this._player, returnWarp, spot.Map, point).ConfigureAwait(false))
+            {
+                return (false, point);
+            }
+
+            return (true, point);
+        }, cancellationToken).ConfigureAwait(false);
+
+        if (!warped)
         {
             // Return refused: stay in town, forget the spot, show one short message, and stop the helper.
             this.Reset();

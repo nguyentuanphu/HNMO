@@ -36,6 +36,7 @@ public class MuHelper : AsyncDisposable
 
     private CancellationTokenSource? _stopCts;
     private Task? _runTask;
+    private Task? _tripRunTask;
     private DateTime _startTimestamp;
     private DateTime _lastUsageUtc;
     private bool _startedWithFeature;
@@ -159,6 +160,8 @@ public class MuHelper : AsyncDisposable
         // The timer starts here with the settings of the start, not when the loop gets its turn.
         var timer = configuration.PayInterval > TimeSpan.Zero ? new PeriodicTimer(configuration.PayInterval, this.Clock) : null;
         this._runTask = DetachedTask.Run(() => this.RunLoopAsync(timer, cts), CancellationToken.None);
+        var tripTimer = new PeriodicTimer(TimeSpan.FromSeconds(1), this.Clock);
+        this._tripRunTask = DetachedTask.Run(() => this.RunTownTripLoopAsync(tripTimer, cts), CancellationToken.None);
         return true;
     }
 
@@ -186,12 +189,18 @@ public class MuHelper : AsyncDisposable
             this.OriginalPosition = null;
             this._townTrip?.ResetAll();
 
+            var tripRunTask = this._tripRunTask;
             await stopCts.CancelAsync().ConfigureAwait(false);
 
             // The loop itself never waits for this method, otherwise both would wait for each other.
             await runTask.ConfigureAwait(false);
+            if (tripRunTask is not null)
+            {
+                await tripRunTask.ConfigureAwait(false);
+            }
 
             this._runTask = null;
+            this._tripRunTask = null;
             stopCts.Dispose();
             this._stopCts = null;
 
@@ -303,8 +312,6 @@ public class MuHelper : AsyncDisposable
                     _ = this.StopAsync().AsTask();
                     return;
                 }
-
-                await this.TownTrip.TickAsync(this.Clock.GetUtcNow(), currentConfig).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)
@@ -317,6 +324,40 @@ public class MuHelper : AsyncDisposable
 
             // Without payments the helper doesn't stay on. Not awaited, as above.
             _ = this.StopAsync().AsTask();
+        }
+    }
+
+    private async Task RunTownTripLoopAsync(PeriodicTimer tripTimer, CancellationToken cancellationToken)
+    {
+        using var timer = tripTimer;
+        try
+        {
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await this.TownTrip.TickAsync(this.Clock.GetUtcNow(), this.CurrentConfiguration, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    this._player.Logger.LogWarning(ex, "Exception during MU Helper town trip tick for {CharacterName}: {Error}", this._player.Name, ex.Message);
+                    this.TownTrip.Reset();
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // expected when StopAsync cancels the token.
+        }
+        catch (Exception ex)
+        {
+            this._player.Logger.LogWarning(ex, "Exception during MU Helper town trip loop for {CharacterName}: {Error}", this._player.Name, ex.Message);
         }
     }
 

@@ -697,12 +697,13 @@ public sealed class HumanLoopAutoPlayService
             }
 
             var backpackItems = inventory.Items
-                .Where(i => i.ItemSlot > DataModel.InventoryConstants.LastEquippableItemSlotIndex)
+                .Where(i => i.ItemSlot > DataModel.InventoryConstants.LastEquippableItemSlotIndex
+                    && i.ItemSlot < DataModel.InventoryConstants.FirstStoreItemSlotIndex)
                 .ToList();
             var hpCount = CountPotions(backpackItems, isHp: true);
             var mpCount = CountPotions(backpackItems, isHp: false);
-            var needsPotions = hpCount < minPotionThreshold || mpCount < minPotionThreshold;
-            var freeSlots = Math.Max(0, 64 - backpackItems.Count);
+            var needsPotions = (buyHp && hpCount < minPotionThreshold) || (buyMp && mpCount < minPotionThreshold);
+            var freeSlots = inventory.FreeSlots.Count(slot => slot < DataModel.InventoryConstants.FirstStoreItemSlotIndex);
             if (!needsPotions && freeSlots > minFreeBagSlots)
             {
                 return new RestockAndSellResult(false, 0, 0, 0, 0, false);

@@ -4,6 +4,7 @@
 
 namespace HNMO.Tests;
 
+using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
@@ -15,6 +16,9 @@ using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.UltimateAutoPlay;
 using HNMO.GameLogic.Views.MuHelper;
+using HNMO.GameServer.RemoteView;
+using HNMO.Network;
+using HNMO.Network.PlugIns;
 using HNMO.Pathfinding;
 using Moq;
 using NUnit.Framework;
@@ -536,6 +540,352 @@ public class OnlineTownTripHumanLoopTests
             Assert.That(player.MuHelper.TownTrip.State, Is.EqualTo(OnlineTownTripState.Idle));
             Assert.That(player.CurrentMap!.Definition.Number, Is.EqualTo(huntMapDef.Number));
         });
+    }
+
+    /// <summary>
+    /// Starting the real <see cref="MuHelper"/> loop with default 5-minute <c>PayInterval</c> and stepping
+    /// a fake clock second-by-second completes the full town round trip via the 1-second trip timer.
+    /// </summary>
+    [Test]
+    public async ValueTask RealMuHelperLoopCompletesRoundTripSecondBySecondWithDefaultPayIntervalAsync()
+    {
+        var (context, player, townMapDef, huntMapDef, _) = await CreateTownTripWorldAsync(
+            townWarpCost: 1000,
+            huntWarpCost: 1000,
+            merchantDistance: 2).ConfigureAwait(false);
+        await using var _ = context as IAsyncDisposable;
+
+        var muHelperPlugIn = context.FeaturePlugIns.GetPlugIn<MuHelperFeaturePlugIn>()!;
+        muHelperPlugIn.Configuration = new MuHelperConfiguration
+        {
+            Enabled = true,
+            MinLevel = 0,
+            CostPerStage = [10],
+            PayInterval = TimeSpan.FromMinutes(5),
+        };
+
+        var clock = new SteppingClock();
+        player.MuHelper.Clock = clock;
+        player.Money = 50_000;
+        HumanLoopAutoPlayService.SetCharacterPreferences(player.SelectedCharacter!.Id, new CharacterHumanLoopPreferences(TownTripEnabled: true));
+
+        Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.True);
+        try
+        {
+            await WaitUntilAsync(() => clock.TimerCount >= 2).ConfigureAwait(false);
+
+            // Second 1: Idle -> WaitingForTownMapLoad (warped to town)
+            clock.Advance(TimeSpan.FromSeconds(1));
+            await WaitUntilAsync(() => player.MuHelper.TownTrip.State == OnlineTownTripState.WaitingForTownMapLoad).ConfigureAwait(false);
+            await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+
+            // Advance second by second until return map load begins
+            for (var s = 0; s < 30 && player.MuHelper.TownTrip.State != OnlineTownTripState.WaitingForReturnMapLoad; s++)
+            {
+                clock.Advance(TimeSpan.FromSeconds(1));
+                await Task.Delay(30).ConfigureAwait(false);
+            }
+
+            await WaitUntilAsync(() => player.MuHelper.TownTrip.State == OnlineTownTripState.WaitingForReturnMapLoad).ConfigureAwait(false);
+            await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+
+            clock.Advance(TimeSpan.FromSeconds(1));
+            await WaitUntilAsync(() => player.MuHelper.TownTrip.State == OnlineTownTripState.Idle).ConfigureAwait(false);
+
+            var hpCount = player.Inventory!.Items
+                .Where(i => i.ItemSlot > HNMO.DataModel.InventoryConstants.LastEquippableItemSlotIndex
+                    && i.ItemSlot < HNMO.DataModel.InventoryConstants.FirstStoreItemSlotIndex
+                    && i.Definition is { Group: 14, Number: 0 })
+                .Sum(i => Math.Max(1, (int)i.Durability));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(player.CurrentMap!.Definition.Number, Is.EqualTo(huntMapDef.Number));
+                Assert.That(hpCount, Is.GreaterThanOrEqualTo(20));
+            });
+        }
+        finally
+        {
+            await player.MuHelper.StopAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Over 10 minutes with a 5-minute <c>PayInterval</c>, stepping second-by-second takes the pay-loop fee
+    /// exactly twice (at 5:00 and 10:00), never on 1-second town-trip ticks.
+    /// </summary>
+    [Test]
+    public async ValueTask RealMuHelperLoopTakesFeeExactlyTwiceOverTenMinutesWithFiveMinutePayIntervalAsync()
+    {
+        var (context, player, _, _, _) = await CreateTownTripWorldAsync(
+            townWarpCost: 0,
+            huntWarpCost: 0,
+            merchantDistance: 2).ConfigureAwait(false);
+        await using var _ = context as IAsyncDisposable;
+
+        var hpDef = context.Configuration.Items.First(i => i.Group == 14 && i.Number == 0);
+        for (byte slot = 12; slot < 17; slot++)
+        {
+            await player.Inventory!.AddItemAsync(slot, new HNMO.Persistence.BasicModel.Item { Definition = hpDef, ItemSlot = slot, Durability = 1 }).ConfigureAwait(false);
+        }
+
+        var muHelperPlugIn = context.FeaturePlugIns.GetPlugIn<MuHelperFeaturePlugIn>()!;
+        muHelperPlugIn.Configuration = new MuHelperConfiguration
+        {
+            Enabled = true,
+            MinLevel = 0,
+            CostPerStage = [25],
+            PayInterval = TimeSpan.FromMinutes(5),
+        };
+
+        var clock = new SteppingClock();
+        player.MuHelper.Clock = clock;
+        player.Money = 100_000;
+        HumanLoopAutoPlayService.SetCharacterPreferences(player.SelectedCharacter!.Id, new CharacterHumanLoopPreferences(TownTripEnabled: true));
+
+        var moneyBeforeStart = player.Money;
+        Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.True);
+        try
+        {
+            await WaitUntilAsync(() => clock.TimerCount >= 2).ConfigureAwait(false);
+            var moneyAfterStart = player.Money;
+            var singleFee = moneyBeforeStart - moneyAfterStart;
+            Assert.That(singleFee, Is.GreaterThan(0));
+
+            for (var s = 1; s <= 600; s++)
+            {
+                clock.Advance(TimeSpan.FromSeconds(1));
+                if (s % 300 == 0)
+                {
+                    await Task.Delay(30).ConfigureAwait(false);
+                }
+            }
+
+            await WaitUntilAsync(() => moneyAfterStart - player.Money >= singleFee * 2).ConfigureAwait(false);
+            await Task.Delay(30).ConfigureAwait(false);
+            Assert.That(moneyAfterStart - player.Money, Is.EqualTo(singleFee * 2));
+        }
+        finally
+        {
+            await player.MuHelper.StopAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Ordinary event tickets <c>(13, 49)</c> and <c>(13, 51)</c> no longer block town trips.
+    /// </summary>
+    [Test]
+    public async ValueTask OrdinaryTickets1349And1351DoNotBlockTownTripAsync()
+    {
+        var (context, player, _, _, _) = await CreateTownTripWorldAsync(
+            townWarpCost: 0,
+            huntWarpCost: 0,
+            merchantDistance: 2).ConfigureAwait(false);
+        await using var _ = context as IAsyncDisposable;
+
+        var ticketDef = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 13, Number = 49, Name = "Scroll of Archangel", Width = 1, Height = 1, Durability = 1 };
+        var ticketDef2 = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 13, Number = 51, Name = "Illusion Temple Ticket", Width = 1, Height = 1, Durability = 1 };
+        context.Configuration.Items.Add(ticketDef);
+        context.Configuration.Items.Add(ticketDef2);
+        await player.Inventory!.AddItemAsync(12, new HNMO.Persistence.BasicModel.Item { Definition = ticketDef, ItemSlot = 12, Durability = 1 }).ConfigureAwait(false);
+        await player.Inventory!.AddItemAsync(13, new HNMO.Persistence.BasicModel.Item { Definition = ticketDef2, ItemSlot = 13, Durability = 1 }).ConfigureAwait(false);
+
+        HumanLoopAutoPlayService.SetCharacterPreferences(player.SelectedCharacter!.Id, new CharacterHumanLoopPreferences(TownTripEnabled: true));
+        await player.MuHelper.TownTrip.TickAsync(new DateTimeOffset(2027, 1, 2, 6, 0, 0, TimeSpan.Zero)).ConfigureAwait(false);
+        Assert.That(player.MuHelper.TownTrip.State, Is.EqualTo(OnlineTownTripState.WaitingForTownMapLoad));
+    }
+
+    /// <summary>
+    /// Potions placed in the Personal Shop (<c>ItemSlot &gt;= FirstStoreItemSlotIndex</c>) do not count as bag potions.
+    /// </summary>
+    [Test]
+    public async ValueTask PotionsInPersonalShopDoNotPreventTownTripAsync()
+    {
+        var (context, player, _, _, _) = await CreateTownTripWorldAsync(
+            townWarpCost: 0,
+            huntWarpCost: 0,
+            merchantDistance: 2).ConfigureAwait(false);
+        await using var _ = context as IAsyncDisposable;
+
+        var hpDef = context.Configuration.Items.First(i => i.Group == 14 && i.Number == 0);
+        for (var i = 0; i < 6; i++)
+        {
+            var slot = (byte)(HNMO.DataModel.InventoryConstants.FirstStoreItemSlotIndex + i);
+            await player.Inventory!.AddItemAsync(slot, new HNMO.Persistence.BasicModel.Item { Definition = hpDef, ItemSlot = slot, Durability = 10 }).ConfigureAwait(false);
+        }
+
+        HumanLoopAutoPlayService.SetCharacterPreferences(player.SelectedCharacter!.Id, new CharacterHumanLoopPreferences(TownTripEnabled: true));
+        await player.MuHelper.TownTrip.TickAsync(new DateTimeOffset(2027, 1, 2, 6, 0, 0, TimeSpan.Zero)).ConfigureAwait(false);
+        Assert.That(player.MuHelper.TownTrip.State, Is.EqualTo(OnlineTownTripState.WaitingForTownMapLoad));
+    }
+
+    /// <summary>
+    /// When connected through the web client bridge (<see cref="IConnection.IsRelayed"/>), the server town trip stays off.
+    /// </summary>
+    [Test]
+    public async ValueTask WebClientConnectionKeepsServerTownTripOffAsync()
+    {
+        var (context, samplePlayer, _, huntMapDef, _) = await CreateTownTripWorldAsync(
+            townWarpCost: 0,
+            huntWarpCost: 0,
+            merchantDistance: 2).ConfigureAwait(false);
+        await using var _ = context as IAsyncDisposable;
+
+        var connMock = new Mock<IConnection>();
+        connMock.SetupGet(c => c.Connected).Returns(true);
+        connMock.SetupGet(c => c.IsRelayed).Returns(true);
+        connMock.SetupGet(c => c.Output).Returns(new System.IO.Pipelines.Pipe().Writer);
+        connMock.SetupGet(c => c.OutputLock).Returns(new Nito.AsyncEx.AsyncLock());
+
+        var serverContext = new Mock<IGameServerContext>();
+        serverContext.SetupGet(s => s.PlugInManager).Returns(context.PlugInManager);
+        serverContext.SetupGet(s => s.LoggerFactory).Returns(context.LoggerFactory);
+        serverContext.SetupGet(s => s.Configuration).Returns(context.Configuration);
+        serverContext.SetupGet(s => s.FeaturePlugIns).Returns(context.FeaturePlugIns);
+        serverContext.SetupGet(s => s.PersistenceContextProvider).Returns(context.PersistenceContextProvider);
+        serverContext.SetupGet(s => s.MiniGames).Returns(context.MiniGames);
+        serverContext.SetupGet(s => s.OfflinePlayerManager).Returns(context.OfflinePlayerManager);
+        serverContext.SetupGet(s => s.ServerTimeZone).Returns(context.ServerTimeZone);
+        serverContext.Setup(s => s.GetMapAsync(It.IsAny<ushort>(), It.IsAny<bool>())).Returns((ushort id, bool c) => context.GetMapAsync(id, c));
+
+        var remotePlayer = new RemotePlayer(serverContext.Object, connMock.Object, new ClientVersion(6, 3, ClientLanguage.English))
+        {
+            Account = samplePlayer.Account,
+        };
+        samplePlayer.SelectedCharacter!.Id = Guid.NewGuid();
+        await remotePlayer.SetSelectedCharacterAsync(samplePlayer.SelectedCharacter).ConfigureAwait(false);
+        remotePlayer.Attributes![Stats.Level] = 100;
+        remotePlayer.IsAlive = true;
+        var settingsMock = new Mock<IMuHelperSettings>();
+        settingsMock.SetupGet(s => s.UseHealPotion).Returns(true);
+        remotePlayer.MuHelperSettings = settingsMock.Object;
+        var huntGate = new HNMO.Persistence.BasicModel.ExitGate { Map = huntMapDef, X1 = 120, X2 = 120, Y1 = 120, Y2 = 120 };
+        await remotePlayer.WarpToAsync(huntGate).ConfigureAwait(false);
+        await remotePlayer.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+
+        HumanLoopAutoPlayService.SetCharacterPreferences(samplePlayer.SelectedCharacter.Id, new CharacterHumanLoopPreferences(TownTripEnabled: true));
+        await remotePlayer.MuHelper.TownTrip.TickAsync(new DateTimeOffset(2027, 1, 2, 6, 0, 0, TimeSpan.Zero)).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(remotePlayer.IsWebClient, Is.True);
+            Assert.That(remotePlayer.MuHelper.TownTrip.State, Is.EqualTo(OnlineTownTripState.Idle));
+        });
+    }
+
+    private static async ValueTask WaitUntilAsync(Func<bool> predicate, int timeoutMs = 5000)
+    {
+        var deadline = Environment.TickCount64 + timeoutMs;
+        while (!predicate())
+        {
+            if (Environment.TickCount64 >= deadline)
+            {
+                Assert.Fail($"Condition was not met within {timeoutMs}ms.");
+            }
+
+            await Task.Delay(10).ConfigureAwait(false);
+        }
+    }
+
+    private sealed class SteppingClock : TimeProvider
+    {
+        private readonly object _gate = new();
+        private readonly List<TimerEntry> _timers = [];
+        private DateTimeOffset _utcNow = new(2027, 1, 2, 6, 0, 0, TimeSpan.Zero);
+
+        public int TimerCount
+        {
+            get
+            {
+                lock (this._gate)
+                {
+                    return this._timers.Count;
+                }
+            }
+        }
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            lock (this._gate)
+            {
+                return this._utcNow;
+            }
+        }
+
+        public void Advance(TimeSpan step)
+        {
+            List<(TimerCallback Callback, object? State)> toFire = [];
+            lock (this._gate)
+            {
+                this._utcNow = this._utcNow.Add(step);
+                foreach (var entry in this._timers)
+                {
+                    if (entry.Disposed)
+                    {
+                        continue;
+                    }
+
+                    while (entry.NextFireUtc <= this._utcNow)
+                    {
+                        toFire.Add((entry.Callback, entry.State));
+                        if (entry.Period <= TimeSpan.Zero || entry.Period == Timeout.InfiniteTimeSpan)
+                        {
+                            entry.NextFireUtc = DateTimeOffset.MaxValue;
+                            break;
+                        }
+
+                        entry.NextFireUtc = entry.NextFireUtc.Add(entry.Period);
+                    }
+                }
+            }
+
+            foreach (var (callback, state) in toFire)
+            {
+                callback(state);
+            }
+        }
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            lock (this._gate)
+            {
+                var entry = new TimerEntry(
+                    callback,
+                    state,
+                    period,
+                    dueTime == Timeout.InfiniteTimeSpan ? DateTimeOffset.MaxValue : this._utcNow.Add(dueTime));
+                this._timers.Add(entry);
+                return entry;
+            }
+        }
+
+        private sealed class TimerEntry(TimerCallback callback, object? state, TimeSpan period, DateTimeOffset nextFireUtc) : ITimer
+        {
+            public TimerCallback Callback { get; } = callback;
+
+            public object? State { get; } = state;
+
+            public TimeSpan Period { get; private set; } = period;
+
+            public DateTimeOffset NextFireUtc { get; set; } = nextFireUtc;
+
+            public bool Disposed { get; private set; }
+
+            public bool Change(TimeSpan dueTime, TimeSpan period)
+            {
+                this.Period = period;
+                this.NextFireUtc = dueTime == Timeout.InfiniteTimeSpan ? DateTimeOffset.MaxValue : DateTimeOffset.UtcNow;
+                return !this.Disposed;
+            }
+
+            public void Dispose() => this.Disposed = true;
+
+            public ValueTask DisposeAsync()
+            {
+                this.Disposed = true;
+                return ValueTask.CompletedTask;
+            }
+        }
     }
 
     private static async ValueTask<(IGameContext Context, Player Player, HNMO.DataModel.Configuration.GameMapDefinition TownMap, HNMO.DataModel.Configuration.GameMapDefinition HuntMap, NonPlayerCharacter Merchant)> CreateTownTripWorldAsync(

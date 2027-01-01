@@ -846,6 +846,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     protected virtual bool IsPlayerStoreOpeningAfterEnterSupported => true;
 
     /// <summary>
+    /// Gets a value indicating whether this player is connected through HNMO's web client bridge.
+    /// </summary>
+    public virtual bool IsWebClient => false;
+
+    /// <summary>
     /// Sets the account of the player after a successful login and notifies the subscribers
     /// of <see cref="PlayerLoggedIn"/>.
     /// </summary>

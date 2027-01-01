@@ -53,6 +53,11 @@ public interface IConnection : IDisposable
     EndPoint? LocalEndPoint { get; }
 
     /// <summary>
+    /// Gets a value indicating whether the connection came through HNMO's web bridge.
+    /// </summary>
+    bool IsRelayed => false;
+
+    /// <summary>
     /// Gets the pipe writer to send data.
     /// </summary>
     /// <value>
