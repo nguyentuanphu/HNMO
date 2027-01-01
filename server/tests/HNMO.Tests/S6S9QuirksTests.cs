@@ -188,9 +188,10 @@ public sealed class S6S9QuirksTests
             Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s9", hubOff, hostLimitOn, 5), Is.False);
             Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s9", hubOn, hostUnlimited, 5), Is.True);
             Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s9", hubOff, hostUnlimited, 5), Is.True);
-            Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s6", hubOn, hostUnlimited, 5), Is.False);
-            Assert.That(S6S9QuirksEvaluator.CanTradePentagram("classic", hubOn, hostUnlimited, 5), Is.False);
-            Assert.That(S6S9QuirksEvaluator.CanTradePentagram("arena", hubOn, hostUnlimited, 5), Is.False);
+            Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s9", hubOn, hostLimitOn, 5), Is.False, "S9 with host limit on refuses 6th trade");
+            Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s6", hubOn, hostUnlimited, 5), Is.True);
+            Assert.That(S6S9QuirksEvaluator.CanTradePentagram("classic", hubOn, hostUnlimited, 5), Is.True);
+            Assert.That(S6S9QuirksEvaluator.CanTradePentagram("arena", hubOn, hostUnlimited, 5), Is.True);
         });
     }
 
