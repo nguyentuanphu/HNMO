@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { hasSeasonNineFrame, SEASON_NINE_LOOK_DOCUMENTS } from '../public/js/ui/seasonNineLayout.js';
-import { applySeasonNineArtStyle, S9_FALLBACK_WINDOW_CSS } from '../public/js/ui/seasonNineLook.js';
+import { applySeasonNineArtStyle, S9_FALLBACK_WINDOW_CSS } from '../public/js/ui/seasonNineFallback.js';
 import { setSeason } from '../public/js/dataRoot.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));

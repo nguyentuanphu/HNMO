@@ -1535,6 +1535,7 @@ test('296. rml.ts :: compileLook resolves templates, image tags, RCSS tokens, an
     },
   }, async () => {
     const s9Override = `
+export const SEASON_NINE_LOOK_DOCUMENTS = new Set();
 export function hasSeasonNineFrame(name) { return name === 'bag'; }
 export function parseThemeIni(text) { return { raw: text }; }
 export function rulesFor(rcss) { return rcss; }
@@ -1543,7 +1544,14 @@ export async function applySeasonNineFrame() {
 }
 export function fitSeasonNineTexts() {}
 `;
-    const overrides = new Map([[path.join(srcRoot, 'ui', 'seasonNineLayout.ts'), s9Override]]);
+    const s9FallbackOverride = `
+export const S9_FALLBACK_WINDOW_CSS = '';
+export function applySeasonNineArtStyle() {}
+`;
+    const overrides = new Map([
+      [path.join(srcRoot, 'ui', 'seasonNineLayout.ts'), s9Override],
+      [path.join(srcRoot, 'ui', 'seasonNineFallback.ts'), s9FallbackOverride],
+    ]);
     const mod = await compileSrcModule('ui/rml.ts', {
       overrides,
       transform: (src) => `${src}\nexport { compileLook };`,

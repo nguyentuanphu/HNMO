@@ -475,8 +475,24 @@ export class MessageBox {
           text-align: center !important; text-shadow: 0 1px 2px #000 !important;
           overflow: visible !important; pointer-events: none !important;
         }
+        #panel:not([data-kind="blood-castle-result"]):not([data-kind="chaos-castle-result"]):not([data-kind="devil-square-rank"]):not([data-kind="gem-disjoint"]):not([data-kind="guild-appoint"]) #lines {
+          width: 100% !important; max-width: 100% !important; padding: 0 14px !important; box-sizing: border-box !important;
+        }
+        #panel:not([data-kind="blood-castle-result"]):not([data-kind="chaos-castle-result"]):not([data-kind="devil-square-rank"]):not([data-kind="gem-disjoint"]):not([data-kind="guild-appoint"]) .box-line,
+        #panel:not([data-kind="blood-castle-result"]):not([data-kind="chaos-castle-result"]):not([data-kind="devil-square-rank"]):not([data-kind="gem-disjoint"]):not([data-kind="guild-appoint"]) .box-cell {
+          white-space: normal !important; overflow-wrap: break-word !important; height: auto !important; line-height: 1.35 !important;
+        }
         #panel .box-line {
-          color: #c8c0b0;
+          color: #c8c0b0 !important;
+        }
+        #panel .box-line .box-cell:not([style*="color"]) {
+          color: #c8c0b0 !important;
+        }
+        #panel .box-line .box-cell[style*="#666"],
+        #panel .box-line .box-cell[style*="rgb(102, 102, 102)"],
+        #panel .box-line .box-cell[style*="#777"],
+        #panel .box-line .box-cell[style*="#888"] {
+          color: #c8c0b0 !important;
         }
       `;
       doc.root.appendChild(style);
