@@ -220,7 +220,8 @@ public sealed record CharacterHumanLoopPreferences(
     bool AutoMapProgressionEnabled = false,
     bool AutoJoinEventsEnabled = false,
     bool AutoResetEnabled = false,
-    bool AfkSummaryEnabled = true)
+    bool AfkSummaryEnabled = true,
+    bool TownTripEnabled = false)
 {
     /// <summary>Default preferences: no stat split saved and everything OFF, except the summary after coming back.</summary>
     public static CharacterHumanLoopPreferences DefaultOff { get; } = new();

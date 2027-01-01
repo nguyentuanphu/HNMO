@@ -39,6 +39,7 @@ public class MuHelper : AsyncDisposable
     private DateTime _startTimestamp;
     private DateTime _lastUsageUtc;
     private bool _startedWithFeature;
+    private OnlineTownTripStateMachine? _townTrip;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MuHelper"/> class.
@@ -49,6 +50,12 @@ public class MuHelper : AsyncDisposable
         this._player = player;
         this._configuration = this._player.GameContext.FeaturePlugIns.GetPlugIn<MuHelperFeaturePlugIn>()?.Configuration ?? new MuHelperConfiguration();
     }
+
+    /// <summary>Gets whether an online Auto Play town trip is currently running.</summary>
+    public bool IsTownTripActive => this._townTrip?.IsActive is true;
+
+    /// <summary>Gets the per-player online town trip state machine.</summary>
+    internal OnlineTownTripStateMachine TownTrip => this._townTrip ??= new OnlineTownTripStateMachine(this._player);
 
     /// <summary>
     /// Gets or sets the clock of the payments; tests use their own.
@@ -169,6 +176,7 @@ public class MuHelper : AsyncDisposable
                 this.Clock.GetUtcNow().UtcDateTime);
 
             this._player.Attributes?.RemoveElement(ActiveElement, Stats.IsMuHelperActive);
+            this._townTrip?.Reset();
 
             await stopCts.CancelAsync().ConfigureAwait(false);
 
@@ -251,7 +259,7 @@ public class MuHelper : AsyncDisposable
                 }
 
                 var currentConfig = this.CurrentConfiguration;
-                if (this._player.CurrentMap?.Definition is { } currentMap && !currentConfig.IsMapAllowed(currentMap.Number))
+                if (!this.IsTownTripActive && this._player.CurrentMap?.Definition is { } currentMap && !currentConfig.IsMapAllowed(currentMap.Number))
                 {
                     var vietnamese = string.Equals(this._player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
                     await this._player.ShowBlueMessageAsync(vietnamese
@@ -287,6 +295,8 @@ public class MuHelper : AsyncDisposable
                     _ = this.StopAsync().AsTask();
                     return;
                 }
+
+                await this.TownTrip.TickAsync(this.Clock.GetUtcNow(), currentConfig).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)

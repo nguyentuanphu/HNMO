@@ -112,6 +112,7 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
             AutoJoinEventsEnabled = req.AutoJoinEvents ?? existing.AutoJoinEventsEnabled,
             AutoResetEnabled = req.AutoReset ?? existing.AutoResetEnabled,
             AfkSummaryEnabled = req.AfkSummary ?? existing.AfkSummaryEnabled,
+            TownTripEnabled = req.TownTrip ?? existing.TownTripEnabled,
         };
         if (!HumanLoopAutoPlayService.SetCharacterPreferences(character.Id, prefs))
         {
@@ -159,6 +160,7 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
         var allowAutoJoinEvents = HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(player, static c => c.AutoJoinEvents);
         var allowAutoReset = HumanLoopAutoPlayService.IsAutoResetAllowed(player);
         var allowAfkSummary = HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(player, static c => c.OfflineSummary);
+        var allowTownTrip = HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(player, static c => c.ExtrasTown);
         var payload = JsonSerializer.SerializeToUtf8Bytes(
             new AutoPlayPrefsResponse
             {
@@ -175,10 +177,12 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
                 AutoJoinEvents = prefs.AutoJoinEventsEnabled,
                 AutoReset = prefs.AutoResetEnabled,
                 AfkSummary = prefs.AfkSummaryEnabled,
+                TownTrip = prefs.TownTripEnabled,
                 AllowAutoMapProgression = allowAutoMapProgression,
                 AllowAutoJoinEvents = allowAutoJoinEvents,
                 AllowAutoReset = allowAutoReset,
                 AllowAfkSummary = allowAfkSummary,
+                AllowTownTrip = allowTownTrip,
             },
             JsonOptions);
 
@@ -249,6 +253,9 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
         [JsonPropertyName("afkSummary")]
         public bool AfkSummary { get; set; }
 
+        [JsonPropertyName("townTrip")]
+        public bool TownTrip { get; set; }
+
         [JsonPropertyName("allowAutoMapProgression")]
         public bool AllowAutoMapProgression { get; set; }
 
@@ -260,6 +267,9 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
 
         [JsonPropertyName("allowAfkSummary")]
         public bool AllowAfkSummary { get; set; }
+
+        [JsonPropertyName("allowTownTrip")]
+        public bool AllowTownTrip { get; set; }
     }
 
     private sealed class AutoPlayPrefsPayload
@@ -296,6 +306,9 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
 
         [JsonPropertyName("afkSummary")]
         public bool? AfkSummary { get; set; }
+
+        [JsonPropertyName("townTrip")]
+        public bool? TownTrip { get; set; }
 
         [JsonPropertyName("queryOnly")]
         public bool QueryOnly { get; set; }
