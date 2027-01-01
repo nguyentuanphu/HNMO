@@ -20,6 +20,7 @@ import { fittedPanelScale, setUiScalePercent, typographyScale } from './nativeTe
 import { isShortLandscape, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { setWordFilter, wordFilterOn } from '../game/chatExtras.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
+import { DEFAULT_CLASSIC_PLUS15_ENABLED, resolveClassicPlus15Effect } from './uxTransmogDropAndClassic15.js';
 import {
   applyQuality, BATTERY_SAVER, DEFAULT_QUALITY, FPS_CAPS, HUD_MODES, isBatterySaver, isLowSpec, isPerformanceMode,
   LOW_SPEC, PERFORMANCE_MODE, refreshQuality, RENDER_SCALES, setWakeLockEnabled, VIEW_DISTANCES,
@@ -75,6 +76,8 @@ export interface GameSettings {
   cameraLocked: boolean;
   /** Lightweight per-map weather particles and ambient/fog tint (tracker 67). */
   mapWeather: boolean;
+  /** Classic 0.97d +15 transparent / chrome-alpha effect (default OFF). */
+  classicPlus15: boolean;
 }
 
 const DEFAULT_SETTINGS: GameSettings = {
@@ -89,6 +92,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   groundNames: false,
   cameraLocked: false,
   mapWeather: true,
+  classicPlus15: DEFAULT_CLASSIC_PLUS15_ENABLED,
 };
 
 function pick<T>(list: readonly T[], value: unknown, fallback: T): T {
@@ -112,6 +116,7 @@ export function loadSettings(): GameSettings {
       groundNames?: unknown;
       cameraLocked?: unknown;
       mapWeather?: unknown;
+      classicPlus15?: unknown;
     };
     const q = saved.quality ?? {};
     settings.quality = {
@@ -134,6 +139,7 @@ export function loadSettings(): GameSettings {
     if (typeof saved.groundNames === 'boolean') settings.groundNames = saved.groundNames;
     if (typeof saved.cameraLocked === 'boolean') settings.cameraLocked = saved.cameraLocked;
     if (typeof saved.mapWeather === 'boolean') settings.mapWeather = saved.mapWeather;
+    if (typeof saved.classicPlus15 === 'boolean') settings.classicPlus15 = saved.classicPlus15;
   } catch {
     /* storage unavailable or damaged: defaults */
   }
@@ -153,6 +159,11 @@ export function cameraLockedOn(): boolean {
 /** Whether per-map weather particles and atmospheric lighting are enabled. */
 export function mapWeatherOn(): boolean {
   return loadSettings().mapWeather;
+}
+
+/** Whether the Classic 0.97d +15 transparent / chrome-alpha effect is enabled. */
+export function classicPlus15On(): boolean {
+  return loadSettings().classicPlus15;
 }
 
 /** Returns the active texture quality setting ('compressed' or 'original'). */
@@ -246,7 +257,7 @@ export class SettingsWindow {
   private readonly settings: GameSettings = loadSettings();
   private readonly model: OptionModel;
   private extras: {
-    lowSpec?: HTMLDivElement; batterySaver?: HTMLDivElement; wakeLock?: HTMLDivElement; plainScreens?: HTMLDivElement; perfMode?: HTMLDivElement; hidePlayers?: HTMLDivElement; hideWingsPets?: HTMLDivElement; reducedEffects?: HTMLDivElement; mapWeather?: HTMLDivElement; groundNames?: HTMLDivElement; cameraLock?: HTMLDivElement;
+    lowSpec?: HTMLDivElement; batterySaver?: HTMLDivElement; wakeLock?: HTMLDivElement; plainScreens?: HTMLDivElement; perfMode?: HTMLDivElement; hidePlayers?: HTMLDivElement; hideWingsPets?: HTMLDivElement; reducedEffects?: HTMLDivElement; mapWeather?: HTMLDivElement; classicPlus15?: HTMLDivElement; classicPlus15Row?: HTMLDivElement; groundNames?: HTMLDivElement; cameraLock?: HTMLDivElement;
     mute?: HTMLDivElement; viewValue?: HTMLDivElement; viewList?: HTMLDivElement; viewOptions: HTMLDivElement[];
     texValue?: HTMLDivElement; texList?: HTMLDivElement; texOptions: HTMLDivElement[];
     hudValue?: HTMLDivElement; hudList?: HTMLDivElement; hudOptions: HTMLDivElement[];
@@ -405,13 +416,14 @@ export class SettingsWindow {
       const width = frame.width * unit;
       const height = frame.height * unit;
       const scroll = isShortLandscape();
-      const scale = scroll ? (frame.canvasDp ? 1 / SEASON_NINE_UNIT : 1 / unit) : fittedPanelScale(width, height, typographyScale());
+      const availH = Math.max(200, window.innerHeight - 110);
+      const scale = scroll ? (frame.canvasDp ? 1 / SEASON_NINE_UNIT : 1 / unit) : Math.min(fittedPanelScale(width, height, typographyScale()), availH / Math.max(1, height));
       const effective = scale * unit;
       this.doc?.setScale(effective);
       Object.assign(shell.style, {
         position: 'absolute',
         left: '50%',
-        top: '50%',
+        top: scroll ? '50%' : 'calc(50% - 28px)',
         right: 'auto',
         bottom: 'auto',
         maxHeight: scroll ? `${Math.max(200, (window.innerHeight - 20) / effective)}px` : '',
@@ -580,6 +592,8 @@ export class SettingsWindow {
     }
     const tabBtn = doc.root.querySelectorAll<HTMLElement>('.option-tab-btn')[3];
     tabBtn?.classList.add('hnmo-left-out'); // Gameplay
+    // Web has no vsync toggle; option_window.rml renders an empty checkbox row under "Windowed mode" unless hidden.
+    doc.root.querySelector<HTMLElement>('[data-event-click="option_toggle_vsync"]')?.classList.add('hnmo-left-out');
     if (tabBtn) tabBtn.style.display = 'none';
     if (panels[3]) panels[3].style.display = 'none';
   }
@@ -629,6 +643,17 @@ export class SettingsWindow {
       mapWeather.row.title = viGfx
         ? 'Hiệu ứng tuyết, mưa, đèn lồng và ánh sáng nhẹ theo từng bản đồ (tự giảm trên điện thoại).'
         : 'Lightweight snow, rain, festival lanterns and fog tint per map (auto-reduced on phone/low-spec).';
+      const classicPlus15Label = resolveClassicPlus15Effect(null, 15, viGfx ? 'vi' : 'en').label;
+      const classicPlus15 = checkboxRow(classicPlus15Label, () => {
+        this.settings.classicPlus15 = !this.settings.classicPlus15;
+        saveSettings(this.settings);
+        this.update();
+      });
+      classicPlus15.row.id = 'hnmo_classic_plus15';
+      classicPlus15.row.title = viGfx
+        ? 'Làm mờ trong suốt trang bị +15 trên Classic 0.97d (không đổi chỉ số, giữ nguyên bóng và tên).'
+        : 'Renders +15 armor and weapons semi-transparent on Classic 0.97d (zero stat change, keeps shadow and nameplate).';
+      classicPlus15.row.hidden = !(realmFeatures().isClassic || currentSeason() === 'classic');
       const groundNames = checkboxRow('Show item and zen names on the ground (Alt)', () => {
         this.setGroundNames(!(this.actions.groundNamesState?.() ?? this.settings.groundNames));
         this.update();
@@ -660,8 +685,8 @@ export class SettingsWindow {
       dropdown.append(value, list);
       row.append(label, dropdown);
       const first = graphics.querySelector(':scope > .option-section');
-      if (first) first.after(lowSpec.row, batterySaver.row, perfMode.row, hidePlayers.row, hideWingsPets.row, reducedEffects.row, mapWeather.row, groundNames.row, row);
-      else graphics.prepend(lowSpec.row, batterySaver.row, perfMode.row, hidePlayers.row, hideWingsPets.row, reducedEffects.row, mapWeather.row, groundNames.row, row);
+      if (first) first.after(lowSpec.row, batterySaver.row, perfMode.row, hidePlayers.row, hideWingsPets.row, reducedEffects.row, mapWeather.row, classicPlus15.row, groundNames.row, row);
+      else graphics.prepend(lowSpec.row, batterySaver.row, perfMode.row, hidePlayers.row, hideWingsPets.row, reducedEffects.row, mapWeather.row, classicPlus15.row, groundNames.row, row);
       const tex = this.dropdownRow('Texture quality', TEXTURE_QUALITY_DROPDOWN, TEXTURE_QUALITY_LABELS);
       tex.row.id = 'hnmo_texture_quality';
       row.after(tex.row);
@@ -684,7 +709,7 @@ export class SettingsWindow {
       this.extras = {
         ...this.extras,
         lowSpec: lowSpec.box, batterySaver: batterySaver.box, perfMode: perfMode.box, hidePlayers: hidePlayers.box,
-        hideWingsPets: hideWingsPets.box, reducedEffects: reducedEffects.box, mapWeather: mapWeather.box, groundNames: groundNames.box,
+        hideWingsPets: hideWingsPets.box, reducedEffects: reducedEffects.box, mapWeather: mapWeather.box, classicPlus15: classicPlus15.box, classicPlus15Row: classicPlus15.row, groundNames: groundNames.box,
         viewValue: value, viewList: list, viewOptions: options,
         texValue: tex.value, texList: tex.list, texOptions: tex.options,
       };
@@ -935,6 +960,8 @@ export class SettingsWindow {
     this.extras.hideWingsPets?.classList.toggle('checked', q.hideWingsPets);
     this.extras.reducedEffects?.classList.toggle('checked', q.reducedEffects);
     this.extras.mapWeather?.classList.toggle('checked', this.settings.mapWeather);
+    if (this.extras.classicPlus15Row) this.extras.classicPlus15Row.hidden = !(realmFeatures().isClassic || currentSeason() === 'classic');
+    this.extras.classicPlus15?.classList.toggle('checked', this.settings.classicPlus15);
     this.extras.groundNames?.classList.toggle('checked', this.actions.groundNamesState?.() ?? this.settings.groundNames);
     this.extras.cameraLock?.classList.toggle('checked', this.settings.cameraLocked);
     mute?.classList.toggle('checked', audioSystem().getSettings().muted);

@@ -487,7 +487,7 @@ export class AutoPlaySettingsWindow {
 
   get dockedWidth(): number {
     if (this.configDoc?.seasonNine) return dockedPanelWidth(this.configDoc, PANEL_WIDTH);
-    return PANEL_WIDTH * (1 + (!this.hnmoTabs && this.detailVisible ? 1 : 0));
+    return this.hnmoTabs ? 280 : PANEL_WIDTH * (1 + (this.detailVisible ? 1 : 0));
   }
 
   async toggle(): Promise<void> {

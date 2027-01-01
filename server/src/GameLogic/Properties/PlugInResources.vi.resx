@@ -3043,6 +3043,12 @@
   <data name="BonusEventsPlugIn_Description" xml:space="preserve">
     <value>Thưởng EXP, tỷ lệ rơi đồ và Zen theo lịch giờ Sydney cho từng bản đồ hoặc toàn server kèm thông báo chat.</value>
   </data>
+  <data name="DifficultyPlugIn_Name" xml:space="preserve">
+    <value>Độ khó của server</value>
+  </data>
+  <data name="DifficultyPlugIn_Description" xml:space="preserve">
+    <value>Dễ, vừa hoặc khó: hệ số kinh nghiệm, rớt đồ, rớt ngọc và Zen, Máy Chaos từ +10 đến +15, và Zen của sự kiện và boss thế giới.</value>
+  </data>
   <data name="ChaosRatesPlugIn_Name" xml:space="preserve">
     <value>Tỷ lệ máy xoay Chaos</value>
   </data>
@@ -3431,5 +3437,11 @@
   </data>
   <data name="BotConfiguration_SmartAmbientChat_Description" xml:space="preserve">
     <value>Bot thỉnh thoảng đăng câu trò chuyện tự nhiên theo tính cách tại khu an toàn và chợ.</value>
+  </data>
+  <data name="CustomInvasionAndWeatherPlugIn_Name" xml:space="preserve">
+    <value>Boss Xâm lăng Tùy chỉnh &amp; Thời tiết Lễ hội</value>
+  </data>
+  <data name="CustomInvasionAndWeatherPlugIn_Description" xml:space="preserve">
+    <value>Triệu hồi Boss xâm lăng tùy chỉnh đã ký với thời gian hồi lưu qua khởi động lại và áp dụng thời tiết lễ hội cho cả bốn mùa.</value>
   </data>
 </root>

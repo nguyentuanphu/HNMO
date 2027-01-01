@@ -7352,6 +7352,12 @@ namespace HNMO.GameLogic.Properties {
         /// <summary>Gets the localized Chaos machine rates description.</summary>
         public static string ChaosRatesPlugIn_Description => ResourceManager.GetString("ChaosRatesPlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized server difficulty name.</summary>
+        public static string DifficultyPlugIn_Name => ResourceManager.GetString("DifficultyPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized server difficulty description.</summary>
+        public static string DifficultyPlugIn_Description => ResourceManager.GetString("DifficultyPlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized Combat damage limits name.</summary>
         public static string CombatLimitsPlugIn_Name => ResourceManager.GetString("CombatLimitsPlugIn_Name", resourceCulture)!;
 
@@ -7737,5 +7743,11 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized BotConfiguration_SmartAmbientChat_Description text.</summary>
         public static string BotConfiguration_SmartAmbientChat_Description => ResourceManager.GetString("BotConfiguration_SmartAmbientChat_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized CustomInvasionAndWeatherPlugIn_Name text.</summary>
+        public static string CustomInvasionAndWeatherPlugIn_Name => ResourceManager.GetString("CustomInvasionAndWeatherPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized CustomInvasionAndWeatherPlugIn_Description text.</summary>
+        public static string CustomInvasionAndWeatherPlugIn_Description => ResourceManager.GetString("CustomInvasionAndWeatherPlugIn_Description", resourceCulture)!;
     }
 }

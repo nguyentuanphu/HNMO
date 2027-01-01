@@ -24,6 +24,7 @@ public static class AdminNavCatalog
                 new("logged-in", "dashboard", "oi-pulse", "Online Accounts", "Tài khoản online", "See who is logged in right now and kick sessions.", "Xem tài khoản đang trực tuyến và ngắt kết nối.", "accounts", "bots", "chat-log"),
                 new("economy-dashboard", "dashboard", "oi-graph", "Economy & Alerts", "Kinh tế & Cảnh báo", "Daily Zen, coins, jewels trend charts and anomaly alerts.", "Biểu đồ xu hướng Zen, coin, ngọc và cảnh báo bất thường.", "market", "jewel-bank", "activity-log"),
                 new("finish-setup", "dashboard", "oi-check", "Finish setup", "Hoàn tất thiết lập", "Guided 5-step setup wizard: seasons and Hub link; brand; public address and optional email; optional player Google sign-in; safety and finish.", "Trình hướng dẫn thiết lập 5 bước: các season và liên kết Hub; thương hiệu; địa chỉ công khai và email tùy chọn; Google cho người chơi; an toàn và hoàn tất.", "host-profile", "host-settings", "seasons"),
+                new("download", "dashboard", "oi-data-transfer-download", "Get Desktop Client", "Tải Desktop Client", "Download the Desktop Client and install it in a separate folder from the server.", "Tải Desktop Client và cài vào thư mục riêng biệt với thư mục server.", "domain-https", "finish-setup", "server-control"),
             ]),
         new(
             "profile",
@@ -142,6 +143,7 @@ public static class AdminNavCatalog
             "Luật chơi",
             [
                 new("servers", "rules", "oi-project", "Servers & Rates", "Server & Tỉ lệ", "Start/stop servers, VIP-only locks, and EXP/Drop/Zen rates.", "Bật/tắt server, khóa phòng VIP và tỉ lệ EXP/Drop/Zen.", "", "worlds", "rate-tuning"),
+                new("difficulty", "rules", "oi-bar-chart", "Server Difficulty", "Độ khó của server", "Set EXP, drops, resets, the Chaos Machine and rewards to easy, medium or hard in one go.", "Đặt EXP, rớt đồ, reset, Máy Chaos và thưởng sang dễ, vừa hoặc khó trong một lần.", "servers", "rate-tuning", "resets-relife") { SearchKeywords = "preset easy medium hard classic grind độ khó dễ vừa khó" },
                 new("rate-tuning", "rules", "oi-dial", "Rate & Balance Tuning", "Cân chỉnh tỉ lệ ngọc & sát thương", "Jewel of Soul/Life rates, the Chaos mix broadcast, the Zen drop multiplier and per-class damage.", "Tỉ lệ Ngọc Tâm Linh/Sinh Mệnh, thông báo ép Chaos, hệ số rớt Zen và sát thương theo phái.", "servers", "s6-events", "gameplay-rules"),
                 new("gameplay-rules", "rules", "oi-shield", "Gameplay Rules & Happy Hours", "Luật bản đồ & Giờ vàng", "Adjust per-map PvP/PK/EXP/drop rules, scheduled happy hours, combat limits, and monster AI.", "Chỉnh luật PvP/PK/EXP/rớt đồ theo bản đồ, giờ vàng sự kiện, giới hạn chiến đấu và AI quái.", "rate-tuning", "anti-cheat", "qol-settings"),
                 new("config-helper", "rules", "oi-dial", "Skill & Drop Config Helper", "Trợ lý cấu hình Kỹ năng & Tỉ lệ rơi", "Apply safe Skill Mana/AG/Buff Duration and Drop-Rate presets with live previews instead of raw editing.", "Áp dụng gói cấu hình Mana/AG/Thời gian buff kỹ năng và Tỉ lệ rơi đồ an toàn với xem trước thay vì sửa dữ liệu thô.", "rate-tuning", "edit-item-drops", "gameplay-rules") { SearchKeywords = "skill cooldown mana ability buff duration drop rate preset config helper" },
@@ -247,6 +249,7 @@ public static class AdminNavCatalog
     {
         ["server-control"] = AdminNavScope.Shared,
         ["finish-setup"] = AdminNavScope.Shared,
+        ["download"] = AdminNavScope.Shared,
         ["seasons"] = AdminNavScope.Shared,
         ["host-settings"] = AdminNavScope.Shared,
         ["domain-https"] = AdminNavScope.Shared,

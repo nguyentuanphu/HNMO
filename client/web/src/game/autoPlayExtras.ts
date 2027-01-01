@@ -318,6 +318,7 @@ export class AutoPlayExtras {
   private startedAt = 0;
   private wasActive = false;
   private hasSavedSettings: boolean;
+  private appliedPolicyDefaults = false;
   private trip: { step: TripStep; map: number; spot: { x: number; y: number }; since: number; bought: number; boughtMana: number; lastAt: number } | null = null;
   private bagFullAlerted = false;
   private wasDead = false;
@@ -398,7 +399,8 @@ export class AutoPlayExtras {
           features: { extrasTown: extrasFallback, ...rawFeatures },
           defaults: parsed.defaults && typeof parsed.defaults === 'object' ? parsed.defaults : undefined,
         };
-        if (!this.hasSavedSettings && this.policy.defaults) {
+        if (!this.hasSavedSettings && !this.appliedPolicyDefaults && !this.trip && this.policy.defaults) {
+          this.appliedPolicyDefaults = true;
           this.settings = {
             ...defaultExtrasSettings(),
             ...this.policy.defaults,

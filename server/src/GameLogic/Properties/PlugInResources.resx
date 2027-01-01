@@ -2814,6 +2814,12 @@
   <data name="BonusEventsPlugIn_Description" xml:space="preserve">
     <value>Scheduled Sydney-time EXP, item drop, and zen bonuses per map or server-wide with chat announcements.</value>
   </data>
+  <data name="DifficultyPlugIn_Name" xml:space="preserve">
+    <value>Server difficulty</value>
+  </data>
+  <data name="DifficultyPlugIn_Description" xml:space="preserve">
+    <value>Easy, medium or hard: factors for experience, item, jewel and Zen drops, the Chaos Machine from +10 to +15, and the Zen of events and world bosses.</value>
+  </data>
   <data name="ChaosRatesPlugIn_Name" xml:space="preserve">
     <value>Chaos machine rates</value>
   </data>
@@ -3202,5 +3208,11 @@
   </data>
   <data name="BotConfiguration_SmartAmbientChat_Description" xml:space="preserve">
     <value>Bots occasionally post persona-based ambient chat in safe zones and markets.</value>
+  </data>
+  <data name="CustomInvasionAndWeatherPlugIn_Name" xml:space="preserve">
+    <value>Custom Boss Invasion &amp; Festival Weather</value>
+  </data>
+  <data name="CustomInvasionAndWeatherPlugIn_Description" xml:space="preserve">
+    <value>Spawns signed custom boss invasions with restart-safe cooldowns and applies pack-configured festival weather across all four seasons.</value>
   </data>
 </root>

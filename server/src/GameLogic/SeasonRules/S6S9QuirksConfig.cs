@@ -34,10 +34,6 @@ public sealed class S6S9QuirksConfig
     [JsonPropertyName("legacyReflectStunlock")]
     public bool LegacyReflectStunlock { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether PvP / Castle Siege cooldown on DW Teleport is removed.</summary>
-    [JsonPropertyName("legacyDwTeleportNoCooldown")]
-    public bool LegacyDwTeleportNoCooldown { get; set; }
-
     /// <summary>Gets or sets a value indicating whether classic S6 RF range and unreduced Summoner Sleep PvP rules apply.</summary>
     [JsonPropertyName("legacyRfAndSummonerPvpRules")]
     public bool LegacyRfAndSummonerPvpRules { get; set; }
@@ -85,7 +81,6 @@ public sealed class S6S9QuirksConfig
         LegacyManaShieldAndSwellLifeUncapped = this.LegacyManaShieldAndSwellLifeUncapped,
         LegacyAgilityBreakpoints = this.LegacyAgilityBreakpoints,
         LegacyReflectStunlock = this.LegacyReflectStunlock,
-        LegacyDwTeleportNoCooldown = this.LegacyDwTeleportNoCooldown,
         LegacyRfAndSummonerPvpRules = this.LegacyRfAndSummonerPvpRules,
         AllowAncientPlusExcellent = this.AllowAncientPlusExcellent,
         AllowExcellentPlusSocket = this.AllowExcellentPlusSocket,

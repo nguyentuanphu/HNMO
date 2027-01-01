@@ -88,6 +88,24 @@ public static class S6S9QuirksEvaluator
     public static bool IsHubSwitchEnabled(EffectiveFeaturePolicyState policy)
         => HostChoiceFeatures.IsOpen(HubSwitchKey, policy);
 
+    /// <summary>Gets the normalized season key of the running server process.</summary>
+    public static string CurrentSeasonKey =>
+        HNMO.Interfaces.HnmoSeasonInstance.IsArena ? HNMO.Interfaces.HnmoSeasonInstance.Arena
+        : HNMO.Interfaces.HnmoSeasonInstance.IsClassic ? HNMO.Interfaces.HnmoSeasonInstance.Classic
+        : HNMO.Interfaces.HnmoSeasonInstance.IsSeasonNine ? HNMO.Interfaces.HnmoSeasonInstance.SeasonNine
+        : HNMO.Interfaces.HnmoSeasonInstance.SeasonSix;
+
+    /// <summary>Evaluates a toggle against the active process policy and host configuration.</summary>
+    /// <param name="selector">Toggle selector.</param>
+    /// <param name="seasonKey">Optional season key override.</param>
+    /// <returns><see langword="true"/> only when S6/S9, Hub, and Host all enable the toggle.</returns>
+    public static bool IsCurrentToggleActive(Func<S6S9QuirksConfig, bool> selector, string? seasonKey = null)
+        => IsToggleActive(
+            seasonKey ?? CurrentSeasonKey,
+            DeveloperHub.EvaluateFeaturePolicy(),
+            LiveReload.QuirksAndFunSettingsStore.Load().S6S9Quirks,
+            selector);
+
     /// <summary>
     /// Evaluates whether a scoped toggle is active:
     /// <c>(Season == "s6" || Season == "s9") &amp;&amp; Hub ON &amp;&amp; Host ON</c>.
@@ -249,31 +267,6 @@ public static class S6S9QuirksEvaluator
         }
 
         return nowUtc - lastRecoilUtc >= MinReflectRecoilInterval;
-    }
-
-    /// <summary>
-    /// T04: Evaluates whether DW Teleport PvP / Castle Siege cooldown is bypassed,
-    /// while preserving mana cost and walkable/non-safezone destination checks.
-    /// </summary>
-    /// <param name="seasonKey">Target season key.</param>
-    /// <param name="policy">Evaluated Hub policy.</param>
-    /// <param name="config">Host config.</param>
-    /// <param name="hasRequiredMana">Whether caster has sufficient mana.</param>
-    /// <param name="isDestinationValid">Whether destination is walkable and not a blocked safezone.</param>
-    /// <returns><see langword="true"/> if cooldown is bypassed and teleport is valid.</returns>
-    public static bool CanBypassDwTeleportCooldown(
-        string? seasonKey,
-        EffectiveFeaturePolicyState policy,
-        S6S9QuirksConfig? config,
-        bool hasRequiredMana,
-        bool isDestinationValid)
-    {
-        if (!hasRequiredMana || !isDestinationValid)
-        {
-            return false;
-        }
-
-        return IsToggleActive(seasonKey, policy, config, static c => c.LegacyDwTeleportNoCooldown);
     }
 
     /// <summary>
