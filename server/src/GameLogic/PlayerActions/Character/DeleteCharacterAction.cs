@@ -105,7 +105,7 @@ public class DeleteCharacterAction
         await player.PersistenceContext.DeleteAsync(character).ConfigureAwait(false);
         await RemoveGremoryCaseRewardsAsync(player, character).ConfigureAwait(false);
         PlugIns.PlayerRanking.PlayerRankingPlugIn.ForgetDeletedCharacterWhenInactive(player.GameContext, character.Name);
-        PlugIns.CustomRanks.CustomRanksPlugIn.ForgetDeletedCharacter(player.GameContext, character.Name);
+        PlugIns.CustomRanks.CustomRanksPlugIn.ForgetDeletedCharacterWhenInactive(player.GameContext, character.Name);
         return CharacterDeleteResult.Successful;
     }
 }

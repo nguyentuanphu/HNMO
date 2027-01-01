@@ -177,16 +177,19 @@ public partial class CustomRanks : ComponentBase
             .OrderBy(k => k, StringComparer.OrdinalIgnoreCase);
     }
 
-    private Task RevokeSingleKeyAsync(string characterName, string achievementKey)
+    private async Task RevokeSingleKeyAsync(string characterName, string achievementKey)
     {
+        if (!await this.EnsureAdministratorAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
         var store = CustomRankStore.Open(this._configuration?.FileName);
         if (store.RevokeAchievement(characterName, achievementKey))
         {
             this.RefreshHolders();
             this.ToastService.ShowSuccess(this.L("Title/badge revoked.", "Đã thu hồi danh hiệu/huy hiệu."));
         }
-
-        return Task.CompletedTask;
     }
 
     private async Task LoadAsync()

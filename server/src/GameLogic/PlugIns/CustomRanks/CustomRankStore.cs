@@ -179,48 +179,6 @@ public sealed class CustomRankStore
     }
 
     /// <summary>
-    /// Moves a character's titles/badges to <paramref name="newCharacterName"/> when renamed and removes the old key,
-    /// so a future character created with the old name never inherits them (N74).
-    /// </summary>
-    /// <param name="oldCharacterName">The former character name.</param>
-    /// <param name="newCharacterName">The new character name.</param>
-    /// <returns><c>true</c> if an entry was moved.</returns>
-    public bool RenameCharacter(string oldCharacterName, string newCharacterName)
-    {
-        if (string.IsNullOrWhiteSpace(oldCharacterName) || string.IsNullOrWhiteSpace(newCharacterName))
-        {
-            return false;
-        }
-
-        var oldKey = NormalizeKey(oldCharacterName);
-        var newDisplay = newCharacterName.Trim();
-        var newKey = NormalizeKey(newDisplay);
-        if (oldKey == newKey)
-        {
-            return false;
-        }
-
-        lock (this._stateStore?.SyncRoot ?? this._gate)
-        {
-            if (!this._data.Characters.Remove(oldKey, out var record))
-            {
-                return false;
-            }
-
-            record.CharacterName = newDisplay;
-            this._data.Characters[newKey] = record;
-            this._charSync.MarkDirty(oldKey);
-            this._charSync.MarkDirty(newKey);
-            if (this._stateStore is not null)
-            {
-                this._charSync.SaveChanges(this._rowBackend, FeatureCharacters, this._data.Characters, JsonOptions, useDirtySetOnly: true);
-            }
-
-            return true;
-        }
-    }
-
-    /// <summary>
     /// Removes a deleted character's titles/badges so a future character created with the same name never inherits them (N74).
     /// </summary>
     /// <param name="characterName">The deleted character name.</param>

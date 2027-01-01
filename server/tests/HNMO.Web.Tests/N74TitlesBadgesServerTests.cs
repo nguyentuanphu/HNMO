@@ -28,21 +28,16 @@ public class N74TitlesBadgesServerTests
         Assert.That(store.GetCharacter("Hero")?.SelectedRankId, Is.EqualTo(string.Empty));
     }
 
-    /// <summary>Renaming or deleting a character never leaves its titles/badges to a future character with the old name.</summary>
+    /// <summary>Deleting a character removes its titles/badges so a future character with the old name never inherits them.</summary>
     [Test]
-    public void RenameAndDelete_DoNotLeakTitlesToOldName()
+    public void Delete_DoesNotLeakTitlesToOldName()
     {
         var store = new CustomRankStore(filePath: null);
         store.GrantAchievement("OldName", "founding_hero");
         store.SetSelection("OldName", "founding_hero");
 
-        Assert.That(store.RenameCharacter("OldName", "NewName"), Is.True);
+        Assert.That(store.DeleteCharacter("OldName"), Is.True);
         Assert.That(store.GetCharacter("OldName"), Is.Null);
-        Assert.That(store.GetCharacter("NewName")?.AchievementKeys, Is.EqualTo(new[] { "founding_hero" }));
-        Assert.That(store.GetCharacter("NewName")?.SelectedRankId, Is.EqualTo("founding_hero"));
-
-        Assert.That(store.DeleteCharacter("NewName"), Is.True);
-        Assert.That(store.GetCharacter("NewName"), Is.Null);
         Assert.That(store.ListAchievementHolders(), Is.Empty);
     }
 

@@ -24,6 +24,7 @@ using HNMO.PlugIns;
 public sealed class CustomRanksPlugIn :
     IPlayerStateChangedPlugIn,
     IPeriodicTaskPlugIn,
+    ICharacterDeletedPlugIn,
     ISupportCustomConfiguration<CustomRankConfiguration>,
     ISupportDefaultCustomConfiguration,
     IDisabledByDefault
@@ -247,18 +248,54 @@ public sealed class CustomRanksPlugIn :
         return sb.ToString();
     }
 
-    /// <summary>Removes a deleted character's titles/badges from the configured store if present.</summary>
-    /// <param name="gameContext">The game context.</param>
-    /// <param name="characterName">The deleted character name.</param>
-    public static void ForgetDeletedCharacter(IGameContext gameContext, string characterName)
+    /// <inheritdoc />
+    public void CharacterDeleted(Player player, Character deletedCharacter)
     {
-        if (string.IsNullOrWhiteSpace(characterName))
+        if (deletedCharacter?.Name is not { Length: > 0 } name)
         {
             return;
         }
 
-        var cfg = Get(gameContext)?.Configuration ?? new CustomRankConfiguration();
-        CustomRankStore.Open(cfg.FileName).DeleteCharacter(characterName);
+        var cfg = this.Configuration ?? new CustomRankConfiguration();
+        CustomRankStore.Open(cfg.FileName).DeleteCharacter(name);
+        lock (this._lastResolved)
+        {
+            this._lastResolved.Remove(name);
+        }
+    }
+
+    /// <summary>Removes a deleted character's titles/badges when <see cref="CustomRanksPlugIn"/> is inactive (matching <see cref="PlayerRanking.PlayerRankingPlugIn.ForgetDeletedCharacterWhenInactive"/>).</summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="characterName">The deleted character name.</param>
+    internal static void ForgetDeletedCharacterWhenInactive(IGameContext gameContext, string? characterName)
+    {
+        if (gameContext is null || string.IsNullOrWhiteSpace(characterName) || Get(gameContext) is not null)
+        {
+            return;
+        }
+
+        var fileName = new CustomRankConfiguration().FileName;
+        var rawConfig = gameContext.PlugInManager?.GetConfiguration(typeof(CustomRanksPlugIn).GUID)?.CustomConfiguration
+            ?? gameContext.Configuration?.PlugInConfigurations
+                ?.FirstOrDefault(p => p.TypeId == typeof(CustomRanksPlugIn).GUID)
+                ?.CustomConfiguration;
+        if (!string.IsNullOrWhiteSpace(rawConfig))
+        {
+            try
+            {
+                var parsed = JsonSerializer.Deserialize<CustomRankConfiguration>(rawConfig);
+                if (!string.IsNullOrWhiteSpace(parsed?.FileName))
+                {
+                    fileName = parsed.FileName;
+                }
+            }
+            catch (JsonException)
+            {
+                // Fall back to default state file name.
+            }
+        }
+
+        CustomRankStore.Open(fileName).DeleteCharacter(characterName);
     }
 
     /// <summary>Builds the shared JSON state payload delivered to both web and installed game clients (<c>F5 49</c>).</summary>
