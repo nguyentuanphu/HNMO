@@ -20,17 +20,18 @@ const HEROES: Hero[] = [
   // The level 400 elf rides a Fenrir: on foot, as the fighter.
   { account: 'test400', slot: 2, class: 'elf', unmount: true, cases: [{ skill: 24, name: 'triple-shot', expect: ['projectile:laceArrow'] }] },
   { account: 'testgm', slot: 3, class: 'lord', cases: [{ skill: 65, name: 'electric-spike', expect: ['joint:flareForceJoint'] }] },
-  { account: 'testgm', slot: 4, class: 'gladiator', cases: [{ skill: 57, name: 'spiral-slash', expect: ['joint:flare'] }] },
+  // Spiral Slash (57) and Charge (269) are Castle Siege skills (CASTLE_SIEGE_ONLY_SKILLS) gated on ordinary maps.
+  { account: 'testgm', slot: 4, class: 'gladiator', cases: [{ skill: 55, name: 'fire-slash', expect: ['effect:gathering', 'effect:swordForce', 'joint:jointForce', 'joint:jointThunder'] }] },
   { account: 'testgm2', slot: 0, class: 'summoner', cases: [
     { skill: 214, name: 'drain-life', expect: ['effect:aliceDrainLife'] },
     { skill: 215, name: 'chain-lightning', expect: ['effect:chainLightning', 'joint:jointThunder'] },
     { skill: 230, name: 'lightning-shock', expect: ['effect:lightningShock', 'particle:lightningMega'] },
   ] },
-  // On foot: the test fighter rides a horn mount, which keeps Chain Drive, Dragon Slasher and Charge from casting.
+  // On foot: the test fighter rides a horn mount, which keeps Chain Drive and Dragon Slasher from casting.
   { account: 'testgm2', slot: 1, class: 'fighter', unmount: true, cases: [
     { skill: 262, name: 'chain-drive', expect: ['effect:swordEffect', 'effect:shockWave1'] },
     { skill: 265, name: 'dragon-slasher', expect: ['effect:dragonKickDummy', 'effect:multiShot1'] },
-    { skill: 269, name: 'charge', expect: ['effect:multiShot1', 'joint:jointSpark'] },
+    { skill: 263, name: 'dark-side', expect: ['effect:eventCloud', 'effect:magic', 'effect:windForce'] },
     { skill: 270, name: 'phoenix-shot', expect: ['effect:phoenixShot', 'particle:fireHik1'] },
   ] },
 ];
