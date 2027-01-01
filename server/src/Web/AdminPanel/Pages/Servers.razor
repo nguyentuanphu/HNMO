@@ -113,13 +113,13 @@ else if (this._plainServers.Count > 0)
                                 </div>
                             </td>
                             <td style="width:92px">
-                                <input class="form-control form-control-sm server-exp-input" type="number" step="0.1" min="0.1" aria-labelledby="@($"srv-row-{entry.ServerId} srv-col-exp")" title="@L("EXP rate multiplier for this server.", "Hệ số EXP riêng của server.")" @bind="entry.ExperienceRate" />
+                                <input class="form-control form-control-sm server-exp-input" style="min-width: 4.5rem;" type="number" step="0.1" min="0.1" aria-labelledby="@($"srv-row-{entry.ServerId} srv-col-exp")" title="@L("EXP rate multiplier for this server.", "Hệ số EXP riêng của server.")" @bind="entry.ExperienceRate" />
                             </td>
                             <td style="width:92px">
-                                <input class="form-control form-control-sm server-drop-input" type="number" step="0.1" min="0.1" aria-labelledby="@($"srv-row-{entry.ServerId} srv-col-drop")" title="@L("Item drop rate multiplier for this server.", "Hệ số rơi vật phẩm riêng của server.")" @bind="entry.DropRate" />
+                                <input class="form-control form-control-sm server-drop-input" style="min-width: 4.5rem;" type="number" step="0.1" min="0.1" aria-labelledby="@($"srv-row-{entry.ServerId} srv-col-drop")" title="@L("Item drop rate multiplier for this server.", "Hệ số rơi vật phẩm riêng của server.")" @bind="entry.DropRate" />
                             </td>
                             <td style="width:92px">
-                                <input class="form-control form-control-sm server-zen-input" type="number" step="0.1" min="0.1" aria-labelledby="@($"srv-row-{entry.ServerId} srv-col-zen")" title="@L("Zen drop amount multiplier for this server.", "Hệ số lượng Zen rơi riêng của server.")" @bind="entry.ZenRate" />
+                                <input class="form-control form-control-sm server-zen-input" style="min-width: 4.5rem;" type="number" step="0.1" min="0.1" aria-labelledby="@($"srv-row-{entry.ServerId} srv-col-zen")" title="@L("Zen drop amount multiplier for this server.", "Hệ số lượng Zen rơi riêng của server.")" @bind="entry.ZenRate" />
                             </td>
                             <td>
                                 <div class="form-check form-switch" title="@L("Allow player-versus-player combat.", "Cho phép PvP giữa người chơi.")">
@@ -127,7 +127,7 @@ else if (this._plainServers.Count > 0)
                                 </div>
                             </td>
                             <td style="width:96px">
-                                <input class="form-control form-control-sm server-max-input" type="number" min="1" max="5000" aria-labelledby="@($"srv-row-{entry.ServerId} srv-col-max")" title="@L("Maximum concurrent players allowed.", "Số người chơi tối đa.")" @bind="entry.MaximumPlayers" />
+                                <input class="form-control form-control-sm server-max-input" style="min-width: 4.75rem;" type="number" min="1" max="5000" aria-labelledby="@($"srv-row-{entry.ServerId} srv-col-max")" title="@L("Maximum concurrent players allowed.", "Số người chơi tối đa.")" @bind="entry.MaximumPlayers" />
                             </td>
                             <td><span class="badge text-bg-secondary">@entry.OnlinePlayers</span></td>
                             <td>
