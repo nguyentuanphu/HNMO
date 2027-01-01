@@ -304,6 +304,10 @@ public class BuyRequestAction
 
                             // Right after the save, before any message: the sale is done, also when a message fails.
                             botPurchase?.Complete(price);
+                            if (botPurchase is not null)
+                            {
+                                Bots.BotStore.MarkBotSoldItem(item);
+                            }
                             if (price.Kind == ShopPriceKind.AccountCoin)
                             {
                                 PlayerStorePendingSaleStore.Remove(purchase.OperationId, player.Logger);

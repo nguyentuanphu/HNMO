@@ -638,6 +638,38 @@ internal sealed class BotStore
         public int Count { get; set; }
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, byte> BotSoldItemIds = new();
+
+    /// <summary>Marks an item as sold by a bot store so it cannot be dismantled for jewels.</summary>
+    /// <param name="item">The sold item.</param>
+    public static void MarkBotSoldItem(Item? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        var id = item.Serial ?? HNMO.Persistence.ObjectExtensions.GetId(item);
+        if (id != Guid.Empty)
+        {
+            BotSoldItemIds[id] = 0;
+        }
+    }
+
+    /// <summary>Returns whether <paramref name="item"/> was bought from a bot store.</summary>
+    /// <param name="item">The item.</param>
+    /// <returns><see langword="true"/> if bought from a bot store.</returns>
+    public static bool IsBotSoldItem(Item? item)
+    {
+        if (item is null)
+        {
+            return false;
+        }
+
+        var id = item.Serial ?? HNMO.Persistence.ObjectExtensions.GetId(item);
+        return id != Guid.Empty && BotSoldItemIds.ContainsKey(id);
+    }
+
     private static BotConfiguration? GetConfiguration(Player player)
         => BotFeaturePlugIn.GetConfiguration(player.GameContext) is { PersonalStores: true } configuration ? configuration : null;
 
