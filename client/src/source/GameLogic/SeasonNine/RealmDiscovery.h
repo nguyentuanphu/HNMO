@@ -202,8 +202,8 @@ std::map<int, std::string> BuildHostWorldGroupNames(const WebsiteDataSnapshot& s
                                                     std::string_view locale,
                                                     std::string_view preferredSeason = {});
 
-/// Returns true when `kind` means the website could not be reached (no valid HTTP answer received).
-bool IsWebsiteUnreachableFailure(RealmFailureKind kind);
+/// Returns true when the website could not be reached (no answer, or tunnel/proxy 502/503/504/52x).
+bool IsWebsiteUnreachableFailure(RealmFailureKind kind, int httpStatus = 0);
 
 /// Refreshes `/data/seasons.json` and `/website/data*` for `targetRealm` atomically under a refresh token.
 /// A refused `endpoint` requests nothing and fails with `BadConfig`.
