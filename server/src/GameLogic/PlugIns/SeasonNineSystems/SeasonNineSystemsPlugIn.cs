@@ -100,6 +100,41 @@ public sealed class SeasonNineSystemsPlugIn :
         => BuildRealmClientStateJson(gameContext, hidden, vipLevel: 0);
 
     /// <summary>
+    /// Builds the minimal realm identity payload (<c>F5 59</c>) safe to send once before character select.
+    /// Contains only the realm/season identifiers — no account or character information.
+    /// Keeps <c>"season": "s6"</c> on Arena so older clients that only know <c>s6</c>/<c>s9</c>/<c>classic</c> stay compatible.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns>Plain-ASCII JSON payload.</returns>
+    public static string BuildRealmIdentityJson(IGameContext gameContext)
+    {
+        if (Get(gameContext) is { } s9 && s9.IsActive() && s9.Configuration is not null)
+        {
+            return System.Text.Json.JsonSerializer.Serialize(new
+            {
+                v = 2,
+                season = HnmoSeasonInstance.SeasonNine,
+                realm = HnmoSeasonInstance.SeasonNine,
+                isClassic = false,
+                isArena = false,
+            });
+        }
+
+        var isClassic = ClassicRules.Active;
+        var isArena = !isClassic && Arena.ArenaRules.Active;
+        var season = isClassic ? HnmoSeasonInstance.Classic : HnmoSeasonInstance.SeasonSix;
+        var realm = isArena ? HnmoSeasonInstance.Arena : season;
+        return System.Text.Json.JsonSerializer.Serialize(new
+        {
+            v = 2,
+            season,
+            realm,
+            isClassic,
+            isArena,
+        });
+    }
+
+    /// <summary>
     /// Builds the live client realm feature flags (<c>F5 59</c>) for Classic, Season 6.3, Arena, or Season 9,
     /// including VIP-resolved MU Helper permissions and new-character defaults.
     /// </summary>
@@ -126,7 +161,9 @@ public sealed class SeasonNineSystemsPlugIn :
             {
                 v = 2,
                 season = HnmoSeasonInstance.SeasonNine,
+                realm = HnmoSeasonInstance.SeasonNine,
                 isClassic = false,
+                isArena = false,
                 minimap = cfg.SeasonNineMinimapEnabled,
                 cashShop,
                 payments,
@@ -143,14 +180,19 @@ public sealed class SeasonNineSystemsPlugIn :
         }
 
         var isClassic = ClassicRules.Active;
+        var isArena = !isClassic && Arena.ArenaRules.Active;
+        var season = isClassic ? HnmoSeasonInstance.Classic : HnmoSeasonInstance.SeasonSix;
+        var realm = isArena ? HnmoSeasonInstance.Arena : season;
         var muHelper = muHelperPlugin is not null ? muHelperConfig.Enabled : !isClassic;
         var masterLevel = !isClassic && gameContext.Configuration.MaximumMasterLevel > 0;
         var gens = !isClassic && gameContext.FeaturePlugIns.GetPlugIn<Gens.GensFeaturePlugIn>() is not null;
         return System.Text.Json.JsonSerializer.Serialize(new
         {
             v = 2,
-            season = isClassic ? HnmoSeasonInstance.Classic : HnmoSeasonInstance.SeasonSix,
+            season,
+            realm,
             isClassic,
+            isArena,
             minimap = false,
             cashShop,
             payments,

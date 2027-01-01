@@ -109,4 +109,81 @@ public class SeasonNineClientStateTests
             v => v.ShowSeasonNineClientStateAsync(It.Is<string>(j => j.Contains("\"cashShop\":false", StringComparison.Ordinal))),
             Times.Once);
     }
+
+    /// <summary>Minimal pre-character realm identity omits account/character/feature fields and preserves season=s6 for Arena.</summary>
+    [Test]
+    public void BuildRealmIdentityJson_ContainsOnlyMinimalRealmFieldsForAllSeasons()
+    {
+        var gameContext = (HNMO.GameLogic.GameContext)GameContextTestHelper.CreateGameContext();
+        var s6Json = SeasonNineSystemsPlugIn.BuildRealmIdentityJson(gameContext);
+        Assert.That(s6Json, Does.Contain("\"season\":\"s6\""));
+        Assert.That(s6Json, Does.Contain("\"realm\":\"s6\""));
+        Assert.That(s6Json, Does.Contain("\"isClassic\":false"));
+        Assert.That(s6Json, Does.Contain("\"isArena\":false"));
+        Assert.That(s6Json, Does.Not.Contain("muHelperPolicy"));
+        Assert.That(s6Json, Does.Not.Contain("windowsOff"));
+        Assert.That(s6Json, Does.Not.Contain("vipLevel"));
+        Assert.That(s6Json, Does.Not.Contain("cashShop"));
+        Assert.That(s6Json, Does.Not.Contain("payments"));
+
+        var s9GameContext = (HNMO.GameLogic.GameContext)GameContextTestHelper.CreateGameContext(
+            new[]
+            {
+                new HNMO.PlugIns.PlugInConfiguration
+                {
+                    TypeId = typeof(SeasonNineSystemsPlugIn).GUID,
+                    IsActive = true,
+                    CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(new SeasonNineSystemsConfiguration { Enabled = true, SeasonNineMinimapEnabled = true }),
+                },
+            });
+        SeasonNineSystemsPlugIn.Get(s9GameContext)!.IsSeasonNineRealm = () => true;
+        var s9Json = SeasonNineSystemsPlugIn.BuildRealmIdentityJson(s9GameContext);
+        Assert.That(s9Json, Does.Contain("\"season\":\"s9\""));
+        Assert.That(s9Json, Does.Contain("\"realm\":\"s9\""));
+        Assert.That(s9Json, Does.Contain("\"isClassic\":false"));
+        Assert.That(s9Json, Does.Contain("\"isArena\":false"));
+        Assert.That(s9Json, Does.Not.Contain("vipLevel"));
+    }
+
+    /// <summary>Pre-character F5 58 answers once per logged-in connection with minimal realm identity and ignores unauthenticated or repeated requests.</summary>
+    [Test]
+    public async ValueTask PreCharacterRequestHandler_AnswersOnceAfterLoginOnlyAsync()
+    {
+        var gameContext = (HNMO.GameLogic.GameContext)GameContextTestHelper.CreateGameContext();
+        var player = new PreCharacterTestPlayer(gameContext)
+        {
+            Account = new HNMO.DataModel.Entities.Account(),
+        };
+        var view = Mock.Get(player.ViewPlugIns.GetPlugIn<IHnmoSeasonNineClientViewPlugIn>()!);
+        var handler = new HNMO.GameServer.MessageHandler.HnmoSeasonNineClientRequestHandlerPlugIn();
+
+        // First call with logged-in account answers once with minimal identity.
+        await handler.HandlePacketAsync(player, Memory<byte>.Empty).ConfigureAwait(false);
+        view.Verify(
+            v => v.ShowSeasonNineClientStateAsync(It.Is<string>(j =>
+                j.Contains("\"realm\":\"s6\"", StringComparison.Ordinal) &&
+                !j.Contains("vipLevel", StringComparison.Ordinal))),
+            Times.Once);
+
+        // Second call before character select is suppressed (one answer per connection).
+        await handler.HandlePacketAsync(player, Memory<byte>.Empty).ConfigureAwait(false);
+        view.Verify(v => v.ShowSeasonNineClientStateAsync(It.IsAny<string>()), Times.Once);
+
+        // Unauthenticated player (no Account) receives nothing.
+        var unauthPlayer = new PreCharacterTestPlayer(gameContext);
+        var unauthView = Mock.Get(unauthPlayer.ViewPlugIns.GetPlugIn<IHnmoSeasonNineClientViewPlugIn>()!);
+        await handler.HandlePacketAsync(unauthPlayer, Memory<byte>.Empty).ConfigureAwait(false);
+        unauthView.Verify(v => v.ShowSeasonNineClientStateAsync(It.IsAny<string>()), Times.Never);
+    }
+
+    private sealed class PreCharacterTestPlayer : HNMO.GameLogic.Player
+    {
+        public PreCharacterTestPlayer(HNMO.GameLogic.IGameContext gameContext)
+            : base(gameContext)
+        {
+        }
+
+        protected override HNMO.PlugIns.ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer()
+            => new MockViewPlugInContainer();
+    }
 }

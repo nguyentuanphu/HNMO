@@ -1111,3 +1111,55 @@ TEST_CASE("RealmDiscovery: a server's VIP and PvP settings are read, and an olde
     CHECK(now.servers[0].vipOnly);
     CHECK_FALSE(now.servers[0].pvpEnabled);
 }
+
+TEST_CASE("F5 59 game connection sets active realm authoritatively across all 4 seasons [data][season]")
+{
+    auto& cache = RealmSessionCache::Instance();
+    auto& cs = SeasonNineClientState::Instance();
+    const auto sendF559 = [&cs](const std::string& payload)
+    {
+        const std::size_t size = 5 + payload.size();
+        std::vector<BYTE> pkt{0xC2, static_cast<BYTE>(size >> 8), static_cast<BYTE>(size & 0xFF), 0xF5, 0x59};
+        pkt.insert(pkt.end(), payload.begin(), payload.end());
+        return cs.HandlePacket(pkt.data(), static_cast<int32_t>(pkt.size()));
+    };
+
+    cache.ClearAll();
+    cs.Reset();
+    CHECK_FALSE(cache.IsRealmFromGameConnection());
+    CHECK(cache.ActiveRealm() == RealmKey::SeasonSix);
+
+    // Website metadata unreachable; game connection announces Season 9 with minimal pre-character payload.
+    REQUIRE(sendF559(R"({"v":2,"season":"s9","realm":"s9","isClassic":false,"isArena":false})"));
+    CHECK(cache.IsRealmFromGameConnection());
+    CHECK(cache.ActiveRealm() == RealmKey::SeasonNine);
+    CHECK(cs.IsSeasonNineRealm());
+    CHECK_FALSE(cs.IsClassicRealm());
+    // Minimal identity-only payload must not clobber default feature flags.
+    CHECK(cs.CashShopEnabled());
+    CHECK(cs.MasterLevelEnabled());
+
+    // Transition S9 -> S6 -> Classic -> Arena in one session.
+    REQUIRE(sendF559(R"({"v":2,"season":"s6","realm":"s6","isClassic":false,"isArena":false})"));
+    CHECK(cache.ActiveRealm() == RealmKey::SeasonSix);
+    CHECK_FALSE(cs.IsSeasonNineRealm());
+    CHECK_FALSE(cs.IsClassicRealm());
+
+    REQUIRE(sendF559(R"({"v":2,"season":"classic","realm":"classic","isClassic":true,"isArena":false})"));
+    CHECK(cache.ActiveRealm() == RealmKey::Classic);
+    CHECK_FALSE(cs.IsSeasonNineRealm());
+    CHECK(cs.IsClassicRealm());
+
+    // Arena keeps "season":"s6" for older clients while sending "realm":"arena","isArena":true.
+    REQUIRE(sendF559(R"({"v":2,"season":"s6","realm":"arena","isClassic":false,"isArena":true})"));
+    CHECK(cache.ActiveRealm() == RealmKey::Arena);
+    CHECK_FALSE(cs.IsSeasonNineRealm());
+    CHECK_FALSE(cs.IsClassicRealm());
+
+    // SwitchRealm and ClearAll reset game-connection precedence.
+    cache.SwitchRealm(RealmKey::SeasonNine, 44506);
+    CHECK_FALSE(cache.IsRealmFromGameConnection());
+    cache.ClearAll();
+    cs.Reset();
+    CHECK_FALSE(cache.IsRealmFromGameConnection());
+}
