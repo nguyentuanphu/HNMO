@@ -1015,7 +1015,6 @@ partial class MainForm
             ForeColor = textLight,
             Text = LauncherLocalization.Get("PutShortcutOnDesktop", "en"),
             Checked = false,
-            TabStop = false,
             UseMnemonic = false,
         };
         this._desktopShortcutCheckBox.CheckedChanged += this.DesktopShortcutCheckedChanged;
