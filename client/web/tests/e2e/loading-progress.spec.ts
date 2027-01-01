@@ -3,6 +3,7 @@
 // done of those asked for, by stage) in percent; it only goes forward and goes away when the scene is there. The data
 // files come a little slower here, so the bar can be seen moving.
 import { test, expect, type Page } from '@playwright/test';
+import { pickServerInStage } from './serverChoice.js';
 
 type Win = Window & { __viewerReady?: boolean };
 const shots = process.env.HNMO_SHOTS ?? 'test-results';
@@ -79,13 +80,12 @@ test('the loading bar follows the real loads of World 74, then of the game world
   await page.fill('#username', 'test0');
   await page.fill('#password', 'test0');
   await page.click('button.primary');
-  await page.waitForSelector('#servers .choice, #characters .choice', { state: 'attached', timeout: 60_000 });
 
   // Watch from the start of the load so fast loopback / slow SwiftShader never misses early readings.
   const stageWatch = watch(page, async () => (await page.locator('body.stage-world').count()) > 0, `${shots}/loading-progress-world74.png`);
-  // While World 74 comes, no plain list and no login form: the background and the bar only (owner 2026-11-28).
+  // While World 74 comes, no login form: the background and the bar only (owner 2026-11-28).
   await expect(page.locator('.loading-progress #progress_back')).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator('#servers')).toBeHidden();
+  await expect(page.locator('#stageServers')).toHaveCount(0);
   await expect(page.locator('#username')).toBeHidden();
 
   // World 74 behind the choice: the bar, its percent and files, until the scene is drawn; then it goes.
@@ -96,8 +96,7 @@ test('the loading bar follows the real loads of World 74, then of the game world
   expect(stage.at(-1)!.label).toMatch(/Loading|Đang tải/);
   await expect(page.locator('.loading-progress')).toHaveCount(0, { timeout: 10_000 });
 
-  if (await page.isVisible('#stageServers .server-row:not(.server-row-sizer) >> nth=0')) await page.locator('#stageServers .server-row:not(.server-row-sizer)').first().click();
-  else if (await page.isVisible('#servers .choice >> nth=0')) await page.click('#servers .choice >> nth=0');
+  await pickServerInStage(page);
   await page.waitForSelector('#characters .choice', { timeout: 60_000 });
   await page.click('#characters .choice >> nth=0');
 

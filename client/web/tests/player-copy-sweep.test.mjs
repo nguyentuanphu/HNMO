@@ -9,11 +9,10 @@ const repoRoot = path.resolve(__dirname, '..', '..', '..');
 
 test('main.ts keeps a space before inline <small> tags so text never glues together', () => {
   const mainTs = fs.readFileSync(path.join(repoRoot, 'client', 'web', 'src', 'main.ts'), 'utf8');
-  assert.doesNotMatch(mainTs, /'Chơi ngay' : 'Play now'\}<small>/);
   assert.doesNotMatch(mainTs, /\+ Create a character<small>/);
   assert.doesNotMatch(mainTs, /escapeHtml\(c\.name\)\}<small>/);
   assert.doesNotMatch(mainTs, /\$\{vipBadge\}<small>/);
-  assert.match(mainTs, /'Chơi ngay' : 'Play now'\} <small>/);
+  assert.match(mainTs, /\+ Create a character <small>/);
 });
 
 test('PlayerMessage.resx never leaks raw "not implemented" developer jargon to players', () => {

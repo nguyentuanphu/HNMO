@@ -5,6 +5,7 @@
 //    receiving a genuine MagicEffectStatus packet from the server.
 import { test, expect, type Page } from '@playwright/test';
 import { enterWorld, expectNoPageErrors, moveAndLand } from './helpers.js';
+import { pickServerInStage } from './serverChoice.js';
 
 interface DebuffChar {
   id: number;
@@ -140,10 +141,7 @@ test('real server debuff skill (Ice or Poison) sends MagicEffectStatus to the cl
   await page.fill('#username', 'testgm');
   await page.fill('#password', 'testgm');
   await page.click('button.primary');
-  await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
-  const column = process.env.HNMO_SEASON_COLUMN;
-  const server = column ? `#servers .season-${column} .choice >> nth=0` : '#servers .choice >> nth=0';
-  if (await page.isVisible(server)) await page.click(server);
+  await pickServerInStage(page, { season: process.env.HNMO_SEASON_COLUMN });
   await page.waitForSelector('#characters .choice', { timeout: 60_000 });
   const dwChoice = page.locator('#characters .choice').filter({ hasText: /Grand\s*Master|Soul\s*Master|Dark\s*Wizard|Dw|Wiz/i }).first();
   if ((await dwChoice.count()) > 0) await dwChoice.click();

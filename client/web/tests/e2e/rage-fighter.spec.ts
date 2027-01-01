@@ -10,6 +10,7 @@ import { read } from '../../src/net/packets.js';
 import type { Character } from '../../src/game/characters.js';
 import type { OnlineWorld } from '../../src/game/online.js';
 import type { Inventory } from '../../src/game/inventory.js';
+import { pickServerInStage } from './serverChoice.js';
 
 // Live scenarios retain their real-server coverage; the packet regression below needs only static files.
 function gameServerAvailable(): Promise<boolean> {
@@ -41,8 +42,7 @@ async function enterAsFighter(page: Page): Promise<void> {
   await page.fill('#username', 'testgm2');
   await page.fill('#password', 'testgm2');
   await page.click('button.primary');
-  await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
-  if (await page.isVisible('#servers .choice')) await page.click('#servers .choice >> nth=0');
+  await pickServerInStage(page);
   await page.waitForSelector('#characters .choice', { timeout: 60_000 });
   await page.click('#characters .choice:has-text("testgm2Rf")');
   await page.waitForFunction(() => (window as unknown as { __viewerReady?: boolean }).__viewerReady, null, { timeout: 180_000 });

@@ -3,6 +3,7 @@
 // in the chat ("[Arena] Battle royale at …"). Needs the Arena program next to the web client: set ARENA_BATTLES=1.
 import { test, expect, type Page } from '@playwright/test';
 import { enterWorld, chatText } from './helpers.js';
+import { pickServerInStage } from './serverChoice.js';
 
 type Win = Window & { __game: { online: { say(text: string): void } } };
 
@@ -12,7 +13,7 @@ async function enterArena(page: Page, account: string): Promise<void> {
     await page.fill('#username', account);
     await page.fill('#password', account);
     await page.click('button.primary');
-    await page.locator('.season-arena .choice').first().click({ timeout: 60_000 });
+    await pickServerInStage(page, { season: 'arena', timeout: 60_000 });
   }).toPass({ timeout: 300_000 });
   await page.waitForSelector('#characters .choice', { timeout: 90_000 });
   await page.click('#characters .choice >> nth=0');

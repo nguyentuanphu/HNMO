@@ -1,4 +1,4 @@
-// A small status bar over the server choice (World 74 window and plain list alike): for each optional realm that is
+// A small status bar over the server choice: for each optional realm that is
 // still being checked, unknown, or shown from an older answer, one line with the reason and a Retry button. It updates
 // in place (the Retry button stays the same element), and a late update after dispose does nothing.
 

@@ -2,6 +2,7 @@
 // create and delete dialogs fit the screen with no horizontal scroll, and their buttons can be reached and pressed.
 // (The reconnect boxes at 320 px: reconnect.spec.ts.)
 import { test, expect, type Locator, type Page } from '@playwright/test';
+import { openStageWorld, STAGE_GROUPS } from './serverChoice.js';
 
 type Win = Window & { __game: { characterStage?: { slots: number[]; selectedSlot: number | null } | null } };
 const shots = process.env.HNMO_SHOTS ?? 'test-results';
@@ -32,12 +33,11 @@ test('320 px: the server choice, the character stage and its create and delete d
   await page.fill('#username', 'test3');
   await page.fill('#password', 'test3');
   await page.click('button.primary');
-  await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
+  await page.waitForSelector(`${STAGE_GROUPS}, #characters .choice`, { timeout: 60_000 });
 
-  if (await page.isVisible('#servers .choice >> nth=0')) {
+  if (await page.isVisible(`${STAGE_GROUPS} >> nth=0`)) {
     await expect(page.locator('body.stage-world')).toHaveCount(1, { timeout: 120_000 });
-    const rows = page.locator('#stageServers .server-row:not(.server-row-sizer)');
-    await expect(rows.first()).toBeVisible({ timeout: 30_000 });
+    const rows = await openStageWorld(page);
     await page.waitForTimeout(800);
     const panel = await page.locator('#stageServers #panel').boundingBox();
     expect(panel).not.toBeNull();

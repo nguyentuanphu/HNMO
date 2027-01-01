@@ -5,6 +5,7 @@ import { expect, type Browser, type Page } from '@playwright/test';
 import { dropCells } from './dropCells.mjs';
 import { BAG, dismissOnboarding, moveAndLand, openInventory } from './helpers.js';
 import { openAdmin, saveAdmin, withAdminPage } from './server-config-fixture.js';
+import { openStageWorld, STAGE_GROUPS } from './serverChoice.js';
 
 export type SeasonColumn = 's6' | 's9' | 'arena' | 'classic';
 export type LiveEventKey = 'bloodCastle' | 'devilSquare' | 'chaosCastle' | 'illusionTemple';
@@ -409,7 +410,10 @@ export function resolveSeasonColumn(
   return 's6';
 }
 
-/** Logs in with devlogin, picks server column and character slot, waits for viewer ready, and closes onboarding. */
+/** The text of the server picked last (enterSeasonAccount): a Classic server says so there. */
+let pickedServerTitle = '';
+
+/** Logs in with devlogin, picks the season's server and the character slot, waits for viewer ready, and closes onboarding. */
 export async function enterSeasonAccount(
   page: Page,
   account: string,
@@ -420,33 +424,14 @@ export async function enterSeasonAccount(
   await page.fill('#username', account);
   await page.fill('#password', account);
   await page.click('button.primary');
-  await page.waitForSelector('.season-column .choice, #servers .choice, #characters .choice', { timeout: 120_000 });
-
   const requested = (seasonOverride ?? process.env.HNMO_SEASON_COLUMN)?.trim().toLowerCase();
-  if (requested === 's9' || requested === 'arena' || requested === 'classic') {
-    const colBtn = page.locator(`.season-${requested} .choice`).first();
-    if (requested === 'classic') {
-      const hasClassicCol = await colBtn.isVisible({ timeout: 5_000 }).catch(() => false);
-      if (hasClassicCol) {
-        await colBtn.click();
-      } else {
-        const hasClassicSection = await page.locator('.season-classic').count();
-        expect(hasClassicSection, 'Classic column mounted without any open Classic server choice').toBe(0);
-        const s6Btn = page.locator('.season-s6 .choice').first();
-        const fallback = (await s6Btn.isVisible().catch(() => false))
-          ? s6Btn
-          : page.locator('#servers .choice').first();
-        await expect(fallback, 'Classic server choice must be visible').toBeVisible({ timeout: 90_000 });
-        await fallback.click();
-      }
-    } else {
-      await expect(colBtn, `server column .season-${requested} must have an open server`).toBeVisible({ timeout: 90_000 });
-      await colBtn.click();
-    }
-  } else if (await page.locator('.season-s6 .choice').first().isVisible().catch(() => false)) {
-    await page.locator('.season-s6 .choice').first().click();
-  } else if (await page.locator('#servers .choice').first().isVisible().catch(() => false)) {
-    await page.locator('#servers .choice').first().click();
+  await page.waitForSelector(`${STAGE_GROUPS}, #characters .choice`, { timeout: 120_000 });
+  if (await page.locator(STAGE_GROUPS).first().isVisible()) {
+    // A Classic server on its own is the only world of the window, without a season behind its name.
+    const only = requested === 'classic' && (await page.locator(STAGE_GROUPS).count()) === 1;
+    const row = (await openStageWorld(page, only ? undefined : requested, 90_000)).first();
+    pickedServerTitle = (await row.textContent()) ?? '';
+    await row.click();
   }
 
   await page.waitForSelector('#characters .choice', { timeout: 120_000 });
@@ -494,18 +479,10 @@ export async function detectTargetCompatibility(page: Page, seasonOverride?: Sea
     };
   }, dataPath);
 
-  const primaryChoice = requested === 's9' || requested === 'arena' || requested === 'classic'
-    ? `.season-${requested} .choice`
-    : '.season-s6 .choice';
-  const serverTitle = (
-    await page.locator(primaryChoice).first().textContent().catch(() => null)
-    ?? await page.locator('.season-s6 .choice, #servers .choice').first().textContent().catch(() => '')
-  ) ?? '';
-
   const seasonColumn = resolveSeasonColumn(
     seasonOverride ?? process.env.HNMO_SEASON_COLUMN,
     process.env.HNMO_SERVER_VERSION ?? metadata.siteSeason ?? undefined,
-    serverTitle,
+    pickedServerTitle,
     metadata.maximumLevel,
   );
 

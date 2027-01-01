@@ -925,7 +925,9 @@ test('260. main.ts :: serverSelectGroups groups all 4 seasons, pending realms, b
     assert.match(multiVi[0].label, /^Alpha \(/);
     assert.equal(multiVi[0].description, 'Custom world note');
     assert.match(multiVi[1].label, /^Beta \(/);
-    assert.equal(multiVi[2].label, 'Thế giới 1', 'empty worldLabel uses VI default group name');
+    assert.equal(multiVi[2].label, 'Classic 0.97d', 'among several seasons a world without a name says its season');
+    const unnamed = makeSource([{ id: 0, load: 10, season: 's6', connect: { host: '127.0.0.1', port: 55901 }, meta: {} }]);
+    assert.equal(serverSelectGroups(unnamed, true)[0].label, 'Thế giới 1', 'the only season keeps the default name');
     assert.equal(multiVi[3].servers.length, 0, 'loading arena realm emits empty-server status group');
     assert.match(multiVi[3].description, /Đang/);
 

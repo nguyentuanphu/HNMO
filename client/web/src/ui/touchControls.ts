@@ -301,8 +301,7 @@ function installHint(): void {
       hint.append(label, installBtn, closeBtn);
     }
     updateTexts();
-    const hasQuickPlay = Boolean(document.body.classList.contains('stage-world') && document.querySelector('#servers:not([hidden]) #quickPlay'));
-    hint.classList.toggle('corner', hasQuickPlay);
+    hint.classList.remove('corner');
     if (!hint.isConnected) document.body.append(hint);
   };
 
@@ -311,7 +310,7 @@ function installHint(): void {
     : null;
   if (observer) {
     observer.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-panel-open'], childList: true });
-    for (const id of ['loading', 'servers', 'characters', 'hud'] as const) {
+    for (const id of ['loading', 'characters', 'hud'] as const) {
       const el = document.getElementById(id);
       if (el) observer.observe(el, { attributes: true, attributeFilter: ['hidden', 'style'], childList: true });
     }
