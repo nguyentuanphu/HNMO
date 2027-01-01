@@ -255,7 +255,18 @@ public sealed class S6EventsStore
         lock (this._stateStore.SyncRoot)
         {
             var state = this._stateStore.ReadSection<S6EventsState>(SectionKey, JsonOptions);
-            return state?.MuRummyGames.TryGetValue(characterName, out var game) == true ? game : null;
+            if (state?.MuRummyGames.TryGetValue(characterName, out var game) != true || game is null)
+            {
+                return null;
+            }
+
+            if (string.IsNullOrWhiteSpace(game.GameId))
+            {
+                game.GameId = Guid.NewGuid().ToString("N");
+                this._stateStore.WriteSection(SectionKey, state, JsonOptions);
+            }
+
+            return game;
         }
     }
 

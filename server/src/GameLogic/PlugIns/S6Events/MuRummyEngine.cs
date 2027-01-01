@@ -27,6 +27,9 @@ public sealed class MuRummyGameState
 
     /// <summary>Gets or sets the state revision, incremented on each accepted meld and each discarded card.</summary>
     public int Revision { get; set; } = 1;
+
+    /// <summary>Gets or sets the stable game identifier used for idempotent reward delivery.</summary>
+    public string GameId { get; set; } = string.Empty;
 }
 
 /// <summary>
@@ -56,7 +59,7 @@ public static class MuRummyEngine
             (cards[i], cards[j]) = (cards[j], cards[i]);
         }
 
-        var state = new MuRummyGameState { Deck = cards };
+        var state = new MuRummyGameState { Deck = cards, GameId = Guid.NewGuid().ToString("N") };
         RefillHand(state);
         return state;
     }

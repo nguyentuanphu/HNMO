@@ -1003,7 +1003,7 @@ public sealed class S6EventsPlugIn :
                 }
 
                 var finalScore = game.Score;
-                store.SaveMuRummyGame(charName, null);
+                var gameId = string.IsNullOrWhiteSpace(game.GameId) ? Guid.NewGuid().ToString("N") : game.GameId;
                 var boundGame = PlayerActions.Items.BoundItemInheritance.Keep(PlayerActions.Items.BoundItemInheritance.TakePending(RummyBoundKey(player)), "MuRummy");
                 var reward = MuRummyEngine.ResolveReward(finalScore, cfg.MuRummyRewardScoreFirst, cfg.MuRummyRewardScoreSecond, Rand.NextDouble());
                 await this.DeliverRewardAsync(
@@ -1021,8 +1021,23 @@ public sealed class S6EventsPlugIn :
                     reward.ReasonEn,
                     reward.ReasonVi,
                     cfg,
-                    $"s6-rummy-fin-{Guid.NewGuid():N}",
+                    $"s6-rummy-fin-{gameId}",
                     boundGame).ConfigureAwait(false);
+                if (!HNMO.GameLogic.PlugIns.Arena.ArenaRules.Active && !ClassicRules.Active)
+                {
+                    await EventExtraPrizeService.GrantForEventAsync(
+                        player.GameContext,
+                        cfg.MuRummyExtraPrize,
+                        "s6-rummy",
+                        gameId,
+                        [player],
+                        [player],
+                        hasSeparateWinner: false,
+                        "Mu Rummy",
+                        "Mu Rummy").ConfigureAwait(false);
+                }
+
+                store.SaveMuRummyGame(charName, null);
                 var rewardText = IsVietnamese(player) ? reward.ReasonVi : reward.ReasonEn;
                 return (
                     true,
@@ -1119,6 +1134,19 @@ public sealed class S6EventsPlugIn :
             gift.ReasonVi,
             cfg,
             $"s6-xmas-{Guid.NewGuid():N}").ConfigureAwait(false);
+        if (!HNMO.GameLogic.PlugIns.Arena.ArenaRules.Active && !ClassicRules.Active)
+        {
+            await EventExtraPrizeService.GrantForEventAsync(
+                player.GameContext,
+                cfg.XMasExtraPrize,
+                "s6-xmas",
+                Guid.NewGuid().ToString("N"),
+                [player],
+                [player],
+                hasSeparateWinner: false,
+                "Christmas Snowman Gift",
+                "Quà Giáng Sinh (Người Tuyết)").ConfigureAwait(false);
+        }
         await this.SendLocalizedBlueAsync(
             player,
             $"Snowman Gift claimed -> {gift.ReasonEn}!",
@@ -1227,6 +1255,20 @@ public sealed class S6EventsPlugIn :
                 reward.ReasonVi,
                 cfg,
                 $"s6-mine-{Guid.NewGuid():N}").ConfigureAwait(false);
+        }
+
+        if (!HNMO.GameLogic.PlugIns.Arena.ArenaRules.Active && !ClassicRules.Active)
+        {
+            await EventExtraPrizeService.GrantForEventAsync(
+                player.GameContext,
+                cfg.MiningExtraPrize,
+                "s6-mining",
+                Guid.NewGuid().ToString("N"),
+                [player],
+                [player],
+                hasSeparateWinner: false,
+                "Pandora Mining",
+                "Đào Khoáng Pandora").ConfigureAwait(false);
         }
 
         if (jackpot)
