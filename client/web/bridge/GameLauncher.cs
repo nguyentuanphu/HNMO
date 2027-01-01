@@ -54,6 +54,9 @@ internal sealed class LauncherOptions
 
     public int WebPort { get; set; } = 8080;
 
+    /// <summary>Gets or sets the runtime port offset applied to all servers in this folder on a developer computer.</summary>
+    public int FolderPortOffset { get; set; }
+
     /// <summary>Gets or sets the address advertised for public hosting behind a router or NAT (HostSettings.GameAddress); empty: local default.</summary>
     public string GameAddress { get; set; } = string.Empty;
 
@@ -9574,6 +9577,10 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
         start.Environment["ASPNETCORE_URLS"] = adminUrl;
         start.Environment[HostSettingsStore.LauncherWebPortVariableName] = options.WebPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (options.FolderPortOffset > 0 && !start.Environment.ContainsKey(DeveloperFolderPortPlanner.EnvironmentVariableName))
+        {
+            start.Environment[DeveloperFolderPortPlanner.EnvironmentVariableName] = options.FolderPortOffset.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
         if (this._databaseMaxConnections is { } maxConnections)
         {
             // The pools of the server program fit the connections PostgreSQL runs with (DatabaseConnectionLimits).
@@ -9851,6 +9858,10 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 ApplyBundleExtractDirectory(start.Environment, this.SaveFullPath);
                 start.Environment["ASPNETCORE_URLS"] = adminUrl;
                 start.Environment[HostSettingsStore.LauncherWebPortVariableName] = options.WebPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (options.FolderPortOffset > 0 && !start.Environment.ContainsKey(DeveloperFolderPortPlanner.EnvironmentVariableName))
+                {
+                    start.Environment[DeveloperFolderPortPlanner.EnvironmentVariableName] = options.FolderPortOffset.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                }
                 if (this._databaseMaxConnections is { } maxConnections)
                 {
                     // The pools of the server program fit the connections PostgreSQL runs with (DatabaseConnectionLimits).
