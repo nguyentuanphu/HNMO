@@ -1003,6 +1003,7 @@ public sealed class S6EventsPlugIn :
                 }
 
                 var finalScore = game.Score;
+                var gameId = string.IsNullOrWhiteSpace(game.GameId) ? Guid.NewGuid().ToString("N") : game.GameId;
                 var boundGame = PlayerActions.Items.BoundItemInheritance.Keep(PlayerActions.Items.BoundItemInheritance.TakePending(RummyBoundKey(player)), "MuRummy");
                 var reward = MuRummyEngine.ResolveReward(finalScore, cfg.MuRummyRewardScoreFirst, cfg.MuRummyRewardScoreSecond, Rand.NextDouble());
                 await this.DeliverRewardAsync(
@@ -1020,7 +1021,7 @@ public sealed class S6EventsPlugIn :
                     reward.ReasonEn,
                     reward.ReasonVi,
                     cfg,
-                    $"s6-rummy-fin-{Guid.NewGuid():N}",
+                    $"s6-rummy-fin-{gameId}",
                     boundGame).ConfigureAwait(false);
                 if (!HNMO.GameLogic.PlugIns.Arena.ArenaRules.Active && !ClassicRules.Active)
                 {
@@ -1028,7 +1029,7 @@ public sealed class S6EventsPlugIn :
                         player.GameContext,
                         cfg.MuRummyExtraPrize,
                         "s6-rummy",
-                        Guid.NewGuid().ToString("N"),
+                        gameId,
                         [player],
                         [player],
                         hasSeparateWinner: false,

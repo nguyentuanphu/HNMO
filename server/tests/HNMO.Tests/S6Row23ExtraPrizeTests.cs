@@ -250,6 +250,46 @@ public sealed class S6Row23ExtraPrizeTests
         Assert.That(await CountExtraLedgerRowsAsync(p3).ConfigureAwait(false), Is.Zero);
     }
 
+    /// <summary>
+    /// Verifies that if a stop happens after queueing rewards and before the finished Rummy game is cleared,
+    /// finishing the same game again refuses duplicate main and extra prizes; also verifies legacy saved games
+    /// without a GameId get one persisted on load.
+    /// </summary>
+    [Test]
+    public async ValueTask MuRummy_Finish_StopBeforeClear_FinishAgain_GrantsOnlyOnePrizeAsync()
+    {
+        var extraPrize = MakePrize(14, 14, 333_000);
+        var (player, plugin) = await CreateSetupAsync("rummy_stop", this._statePath).ConfigureAwait(false);
+        plugin.IsSeasonNineRealm = () => true;
+        plugin.Configuration = CreateRummyConfig(this._statePath, extraPrize);
+
+        var store = S6EventsStore.Open(this._statePath);
+        var legacyGame = new MuRummyGameState { Deck = [], Hand = [], Score = 0, Revision = 1, GameId = string.Empty };
+        store.SaveMuRummyGame("rummy_stop", legacyGame);
+
+        var loaded = store.GetMuRummyGame("rummy_stop")!;
+        Assert.That(loaded.GameId, Is.Not.Empty);
+        var persistedAgain = store.GetMuRummyGame("rummy_stop")!;
+        Assert.That(persistedAgain.GameId, Is.EqualTo(loaded.GameId));
+
+        Assert.That(await plugin.HandleRummyCommandAsync(player, "/rummy finish").ConfigureAwait(false), Is.True);
+        var moneyAfterFirst = player.Money;
+        var itemsAfterFirst = CountItems(player, 14, 14);
+        var extraRowsAfterFirst = await CountExtraLedgerRowsAsync(player).ConfigureAwait(false);
+
+        // Simulate a stop right before SaveMuRummyGame(charName, null) ran: the same game is still on disk.
+        store.SaveMuRummyGame("rummy_stop", loaded);
+        Assert.That(await plugin.HandleRummyCommandAsync(player, "/rummy finish").ConfigureAwait(false), Is.True);
+
+        var extraRowsAfterSecond = await CountExtraLedgerRowsAsync(player).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(player.Money, Is.EqualTo(moneyAfterFirst));
+            Assert.That(CountItems(player, 14, 14), Is.EqualTo(itemsAfterFirst));
+            Assert.That(extraRowsAfterSecond, Is.EqualTo(extraRowsAfterFirst));
+        });
+    }
+
     private static async ValueTask<(Player Player, S6EventsPlugIn PlugIn)> CreateSetupAsync(string name, string statePath)
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
