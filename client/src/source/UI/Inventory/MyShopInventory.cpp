@@ -1,6 +1,7 @@
 
 #include "stdafx.h"
 #include "UI/Inventory/MyShopInventory.h"
+#include "UI/Inventory/InventoryMoveRules.h"
 #include "Audio/DSPlaySound.h"
 #include "UI/Core/WindowSystem.h"
 #include "UI/RmlBridge/RmlPointer.h"
@@ -77,7 +78,10 @@ void ApplyPersonalShopItemPrice(const GameLogic::PersonalShop::ItemPrice& price,
     const int iSourceIndex = pPickedItem->GetSourceLinealPos();
     const int iTargetIndex = g_pMyShopInventory->GetTargetIndex();
     const auto* pOwnerInventory = pPickedItem->GetOwnerInventory();
-    const bool isFromInventory = pOwnerInventory == g_pMyInventory->GetInventoryCtrl() || pOwnerInventory == nullptr;
+    const bool isFromInventory = IsPersonalShopSourceInventory(
+        pOwnerInventory == g_pMyInventory->GetInventoryCtrl(),
+        g_pMyInventoryExt != nullptr && g_pMyInventoryExt->GetOwnerOf(pPickedItem) != nullptr,
+        pOwnerInventory == nullptr);
     const bool isFromShop = pOwnerInventory == g_pMyShopInventory->GetInventoryCtrl();
     if (isFromInventory || isFromShop)
     {
@@ -586,7 +590,12 @@ bool mu::ui::window::CMyShopInventory::MyShopInventoryProcess()
             return true;
         }
 
-        if (pPickedItem->GetOwnerInventory() == g_pMyInventory->GetInventoryCtrl())
+        const auto* pOwnerInventory = pPickedItem->GetOwnerInventory();
+        const bool isFromInventoryOrExt = IsPersonalShopSourceInventory(
+            pOwnerInventory == g_pMyInventory->GetInventoryCtrl(),
+            g_pMyInventoryExt != nullptr && g_pMyInventoryExt->GetOwnerOf(pPickedItem) != nullptr,
+            pOwnerInventory == nullptr);
+        if (isFromInventoryOrExt)
         {
             if (GameLogic::Items::IsPersonalShopBan(pItemObj) == true)
             {
@@ -606,27 +615,7 @@ bool mu::ui::window::CMyShopInventory::MyShopInventoryProcess()
                 return true;
             }
         }
-        else if (pPickedItem->GetOwnerInventory() == NULL)
-        {
-            if (GameLogic::Items::IsPersonalShopBan(pItemObj) == true)
-            {
-                g_pSystemLogBox->AddText(I18N::Game::ThisItemIsNotAllowedToUseThePrivateStore, mu::ui::window::TYPE_ERROR_MESSAGE);
-                return true;
-            }
-
-            if (m_pNewInventoryCtrl->CanMove(iTargetIndex, pItemObj))
-            {
-                ChangeSourceIndex(iSourceIndex);
-                ChangeTargetIndex(iTargetIndex);
-
-                ShowPersonalShopItemValueDialog();
-                SetInputValueTextBox(true);
-
-                pPickedItem->HidePickedItem();
-                return true;
-            }
-        }
-        else if (pPickedItem->GetOwnerInventory() == m_pNewInventoryCtrl)
+        else if (pOwnerInventory == m_pNewInventoryCtrl)
         {
             if (m_pNewInventoryCtrl->CanMove(iTargetIndex, pItemObj))
             {
