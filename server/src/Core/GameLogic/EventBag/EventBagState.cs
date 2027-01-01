@@ -4,9 +4,15 @@
 
 namespace HNMO.GameLogic.EventBag;
 
-/// <summary>Persistent container for per-character, per-realm event-bag rows.</summary>
+/// <summary>Persistent container for per-character, per-realm event-bag rows and host switches.</summary>
 public sealed class EventBagState
 {
+    /// <summary>Gets or sets the persisted host switch controlling whether deposits are enabled (null preserves default <c>false</c>).</summary>
+    public bool? Enabled { get; set; }
+
+    /// <summary>Gets or sets the persisted host switch restricting deposits to Season 9 (null preserves default <c>true</c>).</summary>
+    public bool? RestrictToSeasonNine { get; set; }
+
     /// <summary>Gets or sets stored entries keyed by <c>{realmKey}:{characterId:N}</c>.</summary>
     public Dictionary<string, List<EventBagEntry>> BagsByCharacter { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 

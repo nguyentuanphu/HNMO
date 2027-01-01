@@ -46,6 +46,7 @@ public sealed class EventBagService
     {
         this._stateStore = stateStore ?? FileHnmoStateStore.Instance;
         this.Configuration = configuration ?? new EventBagConfiguration();
+        this.LoadConfiguration();
     }
 
     /// <summary>Gets or sets the event-bag configuration.</summary>
@@ -77,6 +78,48 @@ public sealed class EventBagService
     {
         ArgumentNullException.ThrowIfNull(context);
         return ContextServices.TryGetValue(context, out var service) ? service : null;
+    }
+
+    /// <summary>Loads persisted host switches (<see cref="EventBagConfiguration.Enabled"/> and <see cref="EventBagConfiguration.RestrictToSeasonNine"/>) from the state store.</summary>
+    public void LoadConfiguration()
+    {
+        try
+        {
+            var state = this._stateStore.Read<EventBagState>(this.Configuration.FileName, SectionKey);
+            if (state is null)
+            {
+                return;
+            }
+
+            if (state.Enabled is { } enabled)
+            {
+                this.Configuration.Enabled = enabled;
+            }
+
+            if (state.RestrictToSeasonNine is { } restrictToSeasonNine)
+            {
+                this.Configuration.RestrictToSeasonNine = restrictToSeasonNine;
+            }
+        }
+#pragma warning disable CA1031 // Missing or unreadable state file keeps safe defaults on startup.
+        catch
+#pragma warning restore CA1031
+        {
+        }
+    }
+
+    /// <summary>Persists the two event-bag host switches so they survive restarts without touching stored entries.</summary>
+    public void SaveConfiguration()
+    {
+        var enabled = this.Configuration.Enabled;
+        var restrictToSeasonNine = this.Configuration.RestrictToSeasonNine;
+        this._stateStore.Update<EventBagState>(this.Configuration.FileName, SectionKey, current =>
+        {
+            var next = current ?? new EventBagState();
+            next.Enabled = enabled;
+            next.RestrictToSeasonNine = restrictToSeasonNine;
+            return next;
+        });
     }
 
     /// <summary>Lists current event-bag entries (slots 0–31) for <paramref name="player"/>.</summary>
