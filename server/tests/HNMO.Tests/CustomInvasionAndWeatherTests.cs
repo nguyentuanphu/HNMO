@@ -149,4 +149,41 @@ public sealed class CustomInvasionAndWeatherTests
         Assert.That(weather.ResolveActiveWeather("s9", 2, t0).Mode, Is.EqualTo("snow"));
         Assert.That(weather.ResolveActiveWeather("s9", 3, t0).Enabled, Is.False);
     }
+
+    /// <summary>Both runtimes work identically across all four realms (s6, s9, arena, classic) with switch ON and OFF.</summary>
+    [TestCase("s6")]
+    [TestCase("s9")]
+    [TestCase("arena")]
+    [TestCase("classic")]
+    public void InvasionsAndWeather_AllFourRealms_SwitchOnAndOff(string realmKey)
+    {
+        var now = new DateTimeOffset(2027, 1, 1, 12, 0, 0, TimeSpan.Zero);
+
+        // Switch OFF -> fail-closed
+        var offStore = CreateStoreWithPack(realmKey, new SignedCustomPackPayload
+        {
+            RealmKey = realmKey,
+            Switches = new Dictionary<string, bool> { ["invasions"] = false, ["weather"] = false },
+            InvasionsConfig = [new SignedInvasionDefinition { MonsterId = 275, MapId = 0, SpawnCount = 2 }],
+            WeatherConfig = [new SignedWeatherEntry { MapId = 0, WeatherMode = "snow", Intensity = 0.7 }],
+        });
+        Assert.That(new CustomInvasionRuntime(offStore).EvaluateDueInvasions(realmKey, now), Is.Empty);
+        Assert.That(new FestivalWeatherRuntime(offStore).ResolveActiveWeather(realmKey, 0, now).Enabled, Is.False);
+
+        // Switch ON -> active
+        var onStore = CreateStoreWithPack(realmKey, new SignedCustomPackPayload
+        {
+            RealmKey = realmKey,
+            Switches = new Dictionary<string, bool> { ["invasions"] = true, ["weather"] = true },
+            InvasionsConfig = [new SignedInvasionDefinition { MonsterId = 275, MapId = 0, SpawnCount = 2 }],
+            WeatherConfig = [new SignedWeatherEntry { MapId = 0, WeatherMode = "snow", Intensity = 0.7 }],
+        });
+        Assert.That(new CustomInvasionRuntime(onStore).EvaluateDueInvasions(realmKey, now), Has.Count.EqualTo(1));
+        var activeWeather = new FestivalWeatherRuntime(onStore).ResolveActiveWeather(realmKey, 0, now);
+        Assert.Multiple(() =>
+        {
+            Assert.That(activeWeather.Enabled, Is.True);
+            Assert.That(activeWeather.Mode, Is.EqualTo("snow"));
+        });
+    }
 }
