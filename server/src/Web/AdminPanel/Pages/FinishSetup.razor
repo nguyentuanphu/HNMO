@@ -410,6 +410,8 @@ else
                             }
                             <div class="form-text">@L("You can change it later under Config Helper.", "Bạn có thể đổi lại sau trong mục Trợ lý cấu hình.")</div>
                         </div>
+                        @if (this._isFullMode)
+                        {
                         <div class="col-md-4">
                             <label class="form-label fw-semibold" for="wizard-shop-preset">@L("Shop & VIP preset", "Gói Cửa hàng & VIP")</label>
                             <select id="wizard-shop-preset" class="form-select form-select-sm" @bind="this._shopPreset">
@@ -451,6 +453,7 @@ else
                                 </div>
                             }
                         </div>
+                        }
                     </div>
 
                     @this.SavingBar(2)

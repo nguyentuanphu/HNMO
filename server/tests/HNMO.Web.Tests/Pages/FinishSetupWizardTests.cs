@@ -1963,17 +1963,20 @@ public sealed class FinishSetupWizardTests : IDisposable
         context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
         var cut = context.Render<FinishSetup>();
 
-        Assert.That(cut.FindAll("#wizard-difficulty-description"), Is.Empty);
-        Assert.That(cut.FindAll("#wizard-shop-description"), Is.Empty);
-        Assert.That(cut.FindAll("#wizard-default-season-description"), Is.Empty);
+        // In 3-step mode, only difficulty is shown on Step 2; shop & default season are in full mode only.
+        Assert.That(cut.FindAll("#wizard-difficulty-preset"), Has.Count.EqualTo(1));
+        Assert.That(cut.FindAll("#wizard-shop-preset"), Is.Empty);
+        Assert.That(cut.FindAll("#wizard-default-season"), Is.Empty);
 
         var diff = ConfigHelperPresetService.ProgressionPresets[0];
-        var shop = ConfigHelperPresetService.ShopVipPresets[0];
         cut.Find("#wizard-difficulty-preset").Change(diff.Id);
+        Assert.That(cut.Find("#wizard-difficulty-description").TextContent, Is.EqualTo(diff.DescriptionEn));
+
+        // Full 5-step mode shows all three dropdowns and their descriptions.
+        cut.Find("#wizard-open-full-btn").Click();
+        var shop = ConfigHelperPresetService.ShopVipPresets[0];
         cut.Find("#wizard-shop-preset").Change(shop.Id);
         cut.Find("#wizard-default-season").Change("s9");
-
-        Assert.That(cut.Find("#wizard-difficulty-description").TextContent, Is.EqualTo(diff.DescriptionEn));
         Assert.That(cut.Find("#wizard-shop-description").TextContent, Is.EqualTo(shop.DescriptionEn));
         Assert.That(cut.Find("#wizard-default-season-description").TextContent, Does.Contain("Season 9"));
     }
@@ -2024,6 +2027,62 @@ public sealed class FinishSetupWizardTests : IDisposable
 
         Assert.That(aConfig.ExperienceRate, Is.Not.EqualTo(1.0f));
         Assert.That(bConfig.ExperienceRate, Is.EqualTo(1.0f));
+    }
+
+    /// <summary>Proves difficulty is never applied over seasons that already have players or host changes, and is applied only once.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ApplyInitialChoicesSkipsSeasonsWithPlayersOrHostChangesAndAppliesOnceAsync()
+    {
+        var prog = ConfigHelperPresetService.ProgressionPresets[^1];
+
+        // 1. Season with players is left untouched.
+        var withPlayers = this.CreateHarness();
+        using (var setup = withPlayers.Persistence.CreateNewContext())
+        {
+            var cfg = await setup.GetByIdAsync<GameConfiguration>(
+                (await withPlayers.Configurations.GetOwnerAsync().ConfigureAwait(false)).GetId()).ConfigureAwait(false);
+            cfg!.ExperienceRate = 1.0f;
+            var ch = setup.CreateNew<HNMO.DataModel.Entities.Character>();
+            ch.Name = "PlayerOne";
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using (var ctx = this.CreateWizardContext(withPlayers))
+        {
+            var wizard = ctx.Services.GetRequiredService<ISetupWizardService>();
+            var errors = await wizard.ApplyInitialChoicesAsync(prog.Id, string.Empty, string.Empty, isVi: false).ConfigureAwait(false);
+            Assert.That(errors, Is.Empty);
+        }
+
+        using (var check = withPlayers.Persistence.CreateNewContext())
+        {
+            var cfg = (await check.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+            Assert.That(cfg.ExperienceRate, Is.EqualTo(1.0f));
+        }
+
+        // 2. Host-changed season (ExperienceRate != 1.0f) is left untouched.
+        var hostChanged = this.CreateHarness();
+        using (var setup = hostChanged.Persistence.CreateNewContext())
+        {
+            var cfg = await setup.GetByIdAsync<GameConfiguration>(
+                (await hostChanged.Configurations.GetOwnerAsync().ConfigureAwait(false)).GetId()).ConfigureAwait(false);
+            cfg!.ExperienceRate = 7.5f;
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using (var ctx = this.CreateWizardContext(hostChanged))
+        {
+            var wizard = ctx.Services.GetRequiredService<ISetupWizardService>();
+            var errors = await wizard.ApplyInitialChoicesAsync(prog.Id, string.Empty, string.Empty, isVi: false).ConfigureAwait(false);
+            Assert.That(errors, Is.Empty);
+        }
+
+        using (var check = hostChanged.Persistence.CreateNewContext())
+        {
+            var cfg = (await check.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+            Assert.That(cfg.ExperienceRate, Is.EqualTo(7.5f));
+        }
     }
 
     private static ServiceProvider CreateFirstAccountServices(ISetupWizardService wizardService)

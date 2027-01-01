@@ -371,8 +371,8 @@ public partial class FinishSetup : ComponentBase, IDisposable
 
             var choiceErrors = await this.WizardService.ApplyInitialChoicesAsync(
                 this._difficultyPreset,
-                this._shopPreset,
-                this._defaultSeason,
+                this._isFullMode ? this._shopPreset : string.Empty,
+                this._isFullMode ? this._defaultSeason : string.Empty,
                 IsVi).ConfigureAwait(true);
             if (choiceErrors.Count > 0)
             {

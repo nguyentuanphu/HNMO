@@ -357,6 +357,12 @@ public sealed class SetupWizardChecklistState
     /// <summary>Gets or sets a value indicating whether the host hid the finish-setup reminder box on the Dashboard.</summary>
     public bool ChecklistHidden { get; set; }
 
+    /// <summary>Gets or sets the difficulty preset id chosen in Step 2 to apply once per enabled untouched season.</summary>
+    public string? PendingDifficultyPresetId { get; set; }
+
+    /// <summary>Gets or sets the season keys (<c>s6</c>, <c>s9</c>, <c>classic</c>, <c>arena</c>) that already received or skipped the initial difficulty preset.</summary>
+    public HashSet<string> DifficultyAppliedSeasons { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Gets or sets the UTC timestamp when the wizard was marked completed.</summary>
     public DateTime? CompletedAtUtc { get; set; }
 
@@ -420,6 +426,8 @@ public sealed class SetupWizardChecklistState
         WizardCompleted = this.WizardCompleted,
         WizardDismissed = this.WizardDismissed,
         ChecklistHidden = this.ChecklistHidden,
+        PendingDifficultyPresetId = this.PendingDifficultyPresetId,
+        DifficultyAppliedSeasons = new(this.DifficultyAppliedSeasons, StringComparer.OrdinalIgnoreCase),
         PendingFirstRunAutoOpen = this.PendingFirstRunAutoOpen,
         CurrentStep = Math.Clamp(this.CurrentStep, 1, 5),
         ClassicSelected = this.ClassicSelected,

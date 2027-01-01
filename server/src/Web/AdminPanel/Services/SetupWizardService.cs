@@ -2265,6 +2265,10 @@ public sealed class SetupWizardService : ISetupWizardService
 
             if (progressionPreset is not null)
             {
+                var difficultyChecklist = this.LoadChecklist();
+                var currentSeason = HnmoSeasonInstance.Current;
+                var hasPlayers = (await context.GetAsync<HNMO.DataModel.Entities.Character>(cancellationToken).ConfigureAwait(false)).Any();
+
                 var (_, rateActive, rateSaved) = await PlugInSettings.ReadStoredAsync<RateTuningConfiguration>(
                     persistence,
                     typeof(RateTuningPlugIn),
@@ -2277,26 +2281,37 @@ public sealed class SetupWizardService : ISetupWizardService
                     cancellationToken).ConfigureAwait(false);
                 var resetConfig = resetSaved ?? new ResetOptionsConfiguration();
 
-                var progState = new ConfigHelperPresetService.ProgressionState
+                var alreadyApplied = difficultyChecklist.DifficultyAppliedSeasons.Contains(currentSeason);
+                var hostChanged = (gameConfig is not null && Math.Abs(gameConfig.ExperienceRate - 1.0f) > 0.001f)
+                    || (rateSaved is { Enabled: true });
+
+                if (!alreadyApplied && !hasPlayers && !hostChanged)
                 {
-                    GameConfiguration = gameConfig,
-                    RateTuning = rateConfig,
-                    ResetOptions = resetConfig,
-                };
-                var progResult = ConfigHelperPresetService.ApplyProgressionTuning(progState, progressionPreset.Options, isClassic, isVi);
-                if (!progResult.Success)
-                {
-                    errors.Add(progResult.ErrorMessage ?? L(isVi, "Failed to apply difficulty preset.", "Không áp dụng được gói độ khó."));
-                    return errors;
+                    var progState = new ConfigHelperPresetService.ProgressionState
+                    {
+                        GameConfiguration = gameConfig,
+                        RateTuning = rateConfig,
+                        ResetOptions = resetConfig,
+                    };
+                    var progResult = ConfigHelperPresetService.ApplyProgressionTuning(progState, progressionPreset.Options, isClassic, isVi);
+                    if (!progResult.Success)
+                    {
+                        errors.Add(progResult.ErrorMessage ?? L(isVi, "Failed to apply difficulty preset.", "Không áp dụng được gói độ khó."));
+                        return errors;
+                    }
+
+                    if (pluginOps is not null)
+                    {
+                        await PlugInSettingsEdit.Of(typeof(RateTuningPlugIn), rateSaved, rateActive)
+                            .SaveAsync(persistence, pluginOps, rateConfig, rateActive).ConfigureAwait(false);
+                        await PlugInSettingsEdit.Of(typeof(ResetOptionsPlugIn), resetSaved, resetActive)
+                            .SaveAsync(persistence, pluginOps, resetConfig, resetActive).ConfigureAwait(false);
+                    }
                 }
 
-                if (pluginOps is not null)
-                {
-                    await PlugInSettingsEdit.Of(typeof(RateTuningPlugIn), rateSaved, rateActive)
-                        .SaveAsync(persistence, pluginOps, rateConfig, rateActive).ConfigureAwait(false);
-                    await PlugInSettingsEdit.Of(typeof(ResetOptionsPlugIn), resetSaved, resetActive)
-                        .SaveAsync(persistence, pluginOps, resetConfig, resetActive).ConfigureAwait(false);
-                }
+                difficultyChecklist.PendingDifficultyPresetId = progressionPreset.Id;
+                difficultyChecklist.DifficultyAppliedSeasons.Add(currentSeason);
+                this.SaveChecklist(difficultyChecklist);
             }
 
             if (shopPreset is not null)
