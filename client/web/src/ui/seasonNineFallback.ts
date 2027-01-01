@@ -26,11 +26,28 @@ export const S9_FALLBACK_WINDOW_CSS = `
 #panel > #frame_up,
 #panel > #frame_down,
 #panel > .frame-middles,
-#panel > .frame-middle {
+#panel > .frame-middle,
+#panel > .frame-piece {
   background: none !important;
   background-image: none !important;
   border: 0 !important;
   box-shadow: none !important;
+}
+#panel > .frame-piece {
+  display: none !important;
+}
+#panel[data-model="chat_command"] {
+  box-sizing: border-box !important;
+}
+#panel[data-model="chat_command"] #btn_exit {
+  display: none !important;
+}
+#panel #cc_empty {
+  left: 16px !important;
+  right: 16px !important;
+  width: auto !important;
+  white-space: normal !important;
+  overflow-wrap: break-word !important;
 }
 #panel > #frame > #box_top,
 #panel > #frame > #box_bottom,
