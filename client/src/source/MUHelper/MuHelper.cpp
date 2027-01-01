@@ -970,6 +970,28 @@ namespace MUHelper
         return g_pMyInventory != nullptr && g_pMyInventory->FindEmptySlotIncludingExtensions(1, 1) == -1;
     }
 
+    bool CMuHelper::CanBuyShopSlotIntoBag(int slot) const
+    {
+        if (!IsBagFull())
+        {
+            return true;
+        }
+
+        if (m_testHooks.isBagFull || g_pMyInventory == nullptr || g_pNPCShop == nullptr)
+        {
+            return false;
+        }
+
+        auto* ctrl = g_pNPCShop->GetInventoryCtrl();
+        if (ctrl == nullptr)
+        {
+            return false;
+        }
+
+        ITEM* shopItem = ctrl->FindItem(slot);
+        return shopItem != nullptr && g_pMyInventory->CanFitItemIncludingExtensions(shopItem);
+    }
+
     void CMuHelper::UsePotionSlot(int iSlot)
     {
         if (m_testHooks.usePotionSlot)
@@ -1575,7 +1597,7 @@ namespace MUHelper
         case TripStep::Buy:
         {
             const int slot = FindShopHealingPotionSlot();
-            if (slot < 0 || IsBagFull() || CountHealingPotions() >= hs.potionsToBuy
+            if (slot < 0 || !CanBuyShopSlotIntoBag(slot) || CountHealingPotions() >= hs.potionsToBuy
                 || m_trip.bought >= hs.potionsToBuy * 2)
             {
                 if (hs.manaPotionsToBuy > 0)
@@ -1599,7 +1621,7 @@ namespace MUHelper
         case TripStep::BuyMana:
         {
             const int slot = FindShopManaPotionSlot();
-            if (slot < 0 || IsBagFull() || CountManaPotions() >= hs.manaPotionsToBuy
+            if (slot < 0 || !CanBuyShopSlotIntoBag(slot) || CountManaPotions() >= hs.manaPotionsToBuy
                 || m_trip.boughtMana >= hs.manaPotionsToBuy * 2)
             {
                 advance(TripStep::Close, "close");

@@ -110,6 +110,7 @@ private:
     int FindManaPotionSlot() const;
     int FindSdPotionSlot() const;
     bool IsBagFull() const;
+    bool CanBuyShopSlotIntoBag(int slot) const;
     void UsePotionSlot(int iSlot);
     bool TryWarpToTown();
     void EmitAlert(const std::wstring& en, const std::wstring& vi);
