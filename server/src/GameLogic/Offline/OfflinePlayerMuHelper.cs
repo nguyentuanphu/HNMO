@@ -627,9 +627,12 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         {
             var savedMap = this._player.CurrentMap.Definition;
             var savedPos = this._player.Position;
+            var effectiveSettings = MuHelper.MuHelperFeaturePolicy.WrapForPlayer(this._player.MuHelperSettings, this._player);
             var restockResult = await new MuHelper.HumanLoopAutoPlayService().TryRestockAndSellAsync(
                 this._player,
-                alreadyHoldingPersistenceLock: true).ConfigureAwait(false);
+                alreadyHoldingPersistenceLock: true,
+                buyHp: effectiveSettings?.UseHealPotion ?? true,
+                buyMp: effectiveSettings?.UseManaPotion is true).ConfigureAwait(false);
             if (restockResult.Triggered && this._player.IsAlive && this._player.CurrentMap?.Definition != savedMap)
             {
                 var returnGate = new HNMO.DataModel.Configuration.ExitGate

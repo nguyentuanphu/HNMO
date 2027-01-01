@@ -1229,6 +1229,102 @@ public sealed class HumanLoopAutoPlayTests
         await handler.HandlePacketAsync(player, packet).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Potions and items in the Personal Shop (<c>ItemSlot &gt;= FirstStoreItemSlotIndex</c>) do not count as bag
+    /// potions or free bag slots, and are not sold.
+    /// </summary>
+    [Test]
+    public async ValueTask TryRestockAndSell_ExcludesPersonalShopFromPotionsAndFreeSlotsAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        await using var _ = context as IAsyncDisposable;
+
+        var hpDef = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 14, Number = 0, Name = "Apple", Width = 1, Height = 1, Durability = 1, Value = 500 };
+        var mpDef = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 14, Number = 4, Name = "Small Mana Potion", Width = 1, Height = 1, Durability = 1, Value = 500 };
+        context.Configuration.Items.Add(hpDef);
+        context.Configuration.Items.Add(mpDef);
+
+        var store = new HNMO.Persistence.BasicModel.ItemStorage();
+        store.Items.Add(new HNMO.Persistence.BasicModel.Item { Definition = hpDef, ItemSlot = 0, Durability = 1 });
+        store.Items.Add(new HNMO.Persistence.BasicModel.Item { Definition = mpDef, ItemSlot = 1, Durability = 1 });
+        var npcDef = new HNMO.Persistence.BasicModel.MonsterDefinition
+        {
+            Number = 255,
+            Designation = "Lumen the Barmaid",
+            ObjectKind = HNMO.DataModel.Configuration.NpcObjectKind.PassiveNpc,
+            MerchantStore = store,
+        };
+        context.Configuration.Monsters.Add(npcDef);
+
+        var uapPlugIn = UltimateAutoPlayPlugIn.Get(context) ?? new UltimateAutoPlayPlugIn();
+        uapPlugIn.Configuration = new UltimateAutoPlayConfiguration
+        {
+            Enabled = true,
+            ExtrasTown = UltimateFeatureMode.Free,
+        };
+        if (UltimateAutoPlayPlugIn.Get(context) is null)
+        {
+            context.PlugInManager.RegisterPlugInAtPlugInPoint<HNMO.GameLogic.PlugIns.IPlayerStateChangedPlugIn>(uapPlugIn);
+            context.PlugInManager.ActivatePlugIn(typeof(UltimateAutoPlayPlugIn));
+        }
+
+        var gate = new Mock<IHubFeatureGate>();
+        gate.Setup(g => g.IsFeatureAllowed(HumanLoopAutoPlayService.FeatureSwitchKey)).Returns(true);
+
+        var map = (await context.GetMapAsync(0).ConfigureAwait(false))!;
+        var spawnArea = new HNMO.Persistence.BasicModel.MonsterSpawnArea
+        {
+            MonsterDefinition = npcDef,
+            Quantity = 1,
+            X1 = 101,
+            X2 = 101,
+            Y1 = 100,
+            Y2 = 100,
+        };
+        var merchant = new HNMO.GameLogic.NPC.NonPlayerCharacter(spawnArea, npcDef, map);
+        merchant.Initialize();
+        await map.AddAsync(merchant).ConfigureAwait(false);
+
+        var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        player.Attributes![Stats.Level] = 100;
+        player.IsAlive = true;
+        player.Money = 100_000;
+        await player.WarpToAsync(new HNMO.Persistence.BasicModel.ExitGate { Map = map.Definition, X1 = 100, X2 = 100, Y1 = 100, Y2 = 100 }).ConfigureAwait(false);
+        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+
+        for (var i = 0; i < 6; i++)
+        {
+            var shopSlot = (byte)(HNMO.DataModel.InventoryConstants.FirstStoreItemSlotIndex + i);
+            var added = await player.ShopStorage!.AddItemAsync(shopSlot, new HNMO.Persistence.BasicModel.Item { Definition = hpDef, ItemSlot = shopSlot, Durability = 10 }).ConfigureAwait(false);
+            Assert.That(added, Is.True);
+        }
+
+        var result = await new HumanLoopAutoPlayService(EnabledPolicy).TryRestockAndSellAsync(
+            player,
+            merchant,
+            minPotionThreshold: 5,
+            targetPotionCount: 10,
+            featureGate: gate.Object,
+            buyHp: true,
+            buyMp: false).ConfigureAwait(false);
+
+        var bagHp = player.Inventory!.Items
+            .Where(i => i.ItemSlot > HNMO.DataModel.InventoryConstants.LastEquippableItemSlotIndex
+                && i.ItemSlot < HNMO.DataModel.InventoryConstants.FirstStoreItemSlotIndex
+                && i.Definition is { Group: 14, Number: 0 })
+            .Sum(i => Math.Max(1, (int)i.Durability));
+        var shopItems = player.ShopStorage!.Items.Count(i => i.ItemSlot >= HNMO.DataModel.InventoryConstants.FirstStoreItemSlotIndex);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Triggered, Is.True);
+            Assert.That(result.HpPotionsBought, Is.GreaterThanOrEqualTo(10));
+            Assert.That(result.MpPotionsBought, Is.EqualTo(0));
+            Assert.That(bagHp, Is.GreaterThanOrEqualTo(10));
+            Assert.That(shopItems, Is.EqualTo(6));
+        });
+    }
+
     private static System.Text.Json.JsonDocument ReadLastPrefsResponse(System.IO.MemoryStream output)
     {
         var bytes = output.ToArray();
