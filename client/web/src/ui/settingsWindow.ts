@@ -405,13 +405,14 @@ export class SettingsWindow {
       const width = frame.width * unit;
       const height = frame.height * unit;
       const scroll = isShortLandscape();
-      const scale = scroll ? (frame.canvasDp ? 1 / SEASON_NINE_UNIT : 1 / unit) : fittedPanelScale(width, height, typographyScale());
+      const availH = Math.max(200, window.innerHeight - 110);
+      const scale = scroll ? (frame.canvasDp ? 1 / SEASON_NINE_UNIT : 1 / unit) : Math.min(fittedPanelScale(width, height, typographyScale()), availH / Math.max(1, height));
       const effective = scale * unit;
       this.doc?.setScale(effective);
       Object.assign(shell.style, {
         position: 'absolute',
         left: '50%',
-        top: '50%',
+        top: scroll ? '50%' : 'calc(50% - 28px)',
         right: 'auto',
         bottom: 'auto',
         maxHeight: scroll ? `${Math.max(200, (window.innerHeight - 20) / effective)}px` : '',
@@ -580,6 +581,8 @@ export class SettingsWindow {
     }
     const tabBtn = doc.root.querySelectorAll<HTMLElement>('.option-tab-btn')[3];
     tabBtn?.classList.add('hnmo-left-out'); // Gameplay
+    // Web has no vsync toggle; option_window.rml renders an empty checkbox row under "Windowed mode" unless hidden.
+    doc.root.querySelector<HTMLElement>('[data-event-click="option_toggle_vsync"]')?.classList.add('hnmo-left-out');
     if (tabBtn) tabBtn.style.display = 'none';
     if (panels[3]) panels[3].style.display = 'none';
   }
