@@ -6,10 +6,6 @@
       "number": 0,
       "name": {
         "en": "Wings of Elf",
-        "de": "Elfenflügel",
-        "es": "Alas de Elfa",
-        "pl": "Skrzydła Elfa",
-        "pt": "Asas do elfo",
         "vi": "Cánh Tiên Nữ"
       },
       "tags": ["valuable"],
@@ -46,10 +42,6 @@
       "number": 1,
       "name": {
         "en": "Wings of Heaven",
-        "de": "Himmelsflügel",
-        "es": "Alas de Cielo",
-        "pl": "Skrzydła Niebios",
-        "pt": "Asas do paraíso",
         "vi": "Cánh Thiên Đường"
       },
       "tags": ["valuable"],
@@ -87,10 +79,6 @@
       "number": 2,
       "name": {
         "en": "Wings of Satan",
-        "de": "Satansflügel",
-        "es": "Alas de Satán",
-        "pl": "Skrzydła Szatana",
-        "pt": "Asas de Satã",
         "vi": "Cánh Satan"
       },
       "tags": ["valuable"],
@@ -128,10 +116,6 @@
       "number": 3,
       "name": {
         "en": "Wings of Spirits",
-        "de": "Geisterflügel",
-        "es": "Alas de Espíritus",
-        "pl": "Skrzydła Duchów",
-        "pt": "Asas dos espíritos",
         "vi": "Cánh Tinh Linh"
       },
       "tags": ["valuable"],
@@ -203,10 +187,6 @@
       "number": 4,
       "name": {
         "en": "Wings of Soul",
-        "de": "Seelenflügel",
-        "es": "Alas de Alma",
-        "pl": "Skrzydła Duszy",
-        "pt": "Asas da alma",
         "vi": "Cánh Linh Hồn"
       },
       "tags": ["valuable"],
@@ -278,10 +258,6 @@
       "number": 5,
       "name": {
         "en": "Wings of Dragon",
-        "de": "Drachenflügel",
-        "es": "Alas de Dragón",
-        "pl": "Skrzydła Smoka",
-        "pt": "Asas do dragão",
         "vi": "Cánh Rồng"
       },
       "tags": ["valuable"],
@@ -353,10 +329,6 @@
       "number": 6,
       "name": {
         "en": "Wings of Darkness",
-        "de": "Flügel der Dunkelheit",
-        "es": "Alas de Oscuridad",
-        "pl": "Skrzydła Ciemności",
-        "pt": "Asas da escuridão",
         "vi": "Cánh Bóng Tối"
       },
       "tags": ["valuable"],
@@ -428,10 +400,6 @@
       "number": 7,
       "name": {
         "en": "Orb of Twisting Slash",
-        "de": "Kugel: Twisting Slash",
-        "es": "Orbe de Azote Tornado",
-        "pl": "Kula: Twisting Slash",
-        "pt": "Orbe de golpe torcido",
         "vi": "Quả Cầu Chém Xoáy"
       },
       "width": 1,
@@ -451,10 +419,6 @@
       "number": 8,
       "name": {
         "en": "Healing Orb",
-        "de": "Kugel: Heal",
-        "es": "Orbe de Curación",
-        "pl": "Kula: Heal",
-        "pt": "Orbe de cura",
         "vi": "Quả Cầu Hồi Máu"
       },
       "width": 1,
@@ -474,10 +438,6 @@
       "number": 9,
       "name": {
         "en": "Orb of Greater Defense",
-        "de": "Kugel: Greater Defense",
-        "es": "Orbe de Mayor Defensa",
-        "pl": "Kula: Greater Defense",
-        "pt": "Orbe da defesa maior",
         "vi": "Quả Cầu Tăng Phòng Thủ"
       },
       "width": 1,
@@ -497,10 +457,6 @@
       "number": 10,
       "name": {
         "en": "Orb of Greater Damage",
-        "de": "Kugel: Greater Damage",
-        "es": "Orbe de Mayor Daño",
-        "pl": "Kula: Greater Damage",
-        "pt": "Orbe do dano maior",
         "vi": "Quả Cầu Tăng Sát Thương"
       },
       "width": 1,
@@ -520,27 +476,13 @@
       "number": 11,
       "name": {
         "en": "Orb of Summoning",
-        "de": "Kugel: Summoning",
-        "es": "Orbe de Invocación",
-        "pl": "Kula: Summon",
-        "pt": "Orbe da invocação",
         "vi": "Quả cầu triệu hồi"
       },
       "nameLines": [
         {
           "text": {
             "en": "{skill} Jewel",
-            "de": "{skill} Juwel",
-            "es": "{skill} Joya",
-            "id": "{skill} Permata",
-            "ja": "{skill} 玉",
-            "pl": "Klejnot: {skill}",
-            "pt": "{skill} Jóia",
-            "ru": "{skill} Драгоценность",
-            "tl": "{skill} Jewel",
-            "uk": "{skill} Коштовність",
-            "vi": "Ngọc {skill}",
-            "zh-TW": "{skill} 寶石"
+            "vi": "Ngọc {skill}"
           },
           "values": {"skill": "skillName:30"},
           "levels": [0, 0]
@@ -548,17 +490,7 @@
         {
           "text": {
             "en": "{skill} Jewel",
-            "de": "{skill} Juwel",
-            "es": "{skill} Joya",
-            "id": "{skill} Permata",
-            "ja": "{skill} 玉",
-            "pl": "Klejnot: {skill}",
-            "pt": "{skill} Jóia",
-            "ru": "{skill} Драгоценность",
-            "tl": "{skill} Jewel",
-            "uk": "{skill} Коштовність",
-            "vi": "Ngọc {skill}",
-            "zh-TW": "{skill} 寶石"
+            "vi": "Ngọc {skill}"
           },
           "values": {"skill": "skillName:31"},
           "levels": [1, 1]
@@ -566,17 +498,7 @@
         {
           "text": {
             "en": "{skill} Jewel",
-            "de": "{skill} Juwel",
-            "es": "{skill} Joya",
-            "id": "{skill} Permata",
-            "ja": "{skill} 玉",
-            "pl": "Klejnot: {skill}",
-            "pt": "{skill} Jóia",
-            "ru": "{skill} Драгоценность",
-            "tl": "{skill} Jewel",
-            "uk": "{skill} Коштовність",
-            "vi": "Ngọc {skill}",
-            "zh-TW": "{skill} 寶石"
+            "vi": "Ngọc {skill}"
           },
           "values": {"skill": "skillName:32"},
           "levels": [2, 2]
@@ -584,17 +506,7 @@
         {
           "text": {
             "en": "{skill} Jewel",
-            "de": "{skill} Juwel",
-            "es": "{skill} Joya",
-            "id": "{skill} Permata",
-            "ja": "{skill} 玉",
-            "pl": "Klejnot: {skill}",
-            "pt": "{skill} Jóia",
-            "ru": "{skill} Драгоценность",
-            "tl": "{skill} Jewel",
-            "uk": "{skill} Коштовність",
-            "vi": "Ngọc {skill}",
-            "zh-TW": "{skill} 寶石"
+            "vi": "Ngọc {skill}"
           },
           "values": {"skill": "skillName:33"},
           "levels": [3, 3]
@@ -602,17 +514,7 @@
         {
           "text": {
             "en": "{skill} Jewel",
-            "de": "{skill} Juwel",
-            "es": "{skill} Joya",
-            "id": "{skill} Permata",
-            "ja": "{skill} 玉",
-            "pl": "Klejnot: {skill}",
-            "pt": "{skill} Jóia",
-            "ru": "{skill} Драгоценность",
-            "tl": "{skill} Jewel",
-            "uk": "{skill} Коштовність",
-            "vi": "Ngọc {skill}",
-            "zh-TW": "{skill} 寶石"
+            "vi": "Ngọc {skill}"
           },
           "values": {"skill": "skillName:34"},
           "levels": [4, 4]
@@ -620,17 +522,7 @@
         {
           "text": {
             "en": "{skill} Jewel",
-            "de": "{skill} Juwel",
-            "es": "{skill} Joya",
-            "id": "{skill} Permata",
-            "ja": "{skill} 玉",
-            "pl": "Klejnot: {skill}",
-            "pt": "{skill} Jóia",
-            "ru": "{skill} Драгоценность",
-            "tl": "{skill} Jewel",
-            "uk": "{skill} Коштовність",
-            "vi": "Ngọc {skill}",
-            "zh-TW": "{skill} 寶石"
+            "vi": "Ngọc {skill}"
           },
           "values": {"skill": "skillName:35"},
           "levels": [5, 5]
@@ -638,17 +530,7 @@
         {
           "text": {
             "en": "{skill} Jewel",
-            "de": "{skill} Juwel",
-            "es": "{skill} Joya",
-            "id": "{skill} Permata",
-            "ja": "{skill} 玉",
-            "pl": "Klejnot: {skill}",
-            "pt": "{skill} Jóia",
-            "ru": "{skill} Драгоценность",
-            "tl": "{skill} Jewel",
-            "uk": "{skill} Коштовність",
-            "vi": "Ngọc {skill}",
-            "zh-TW": "{skill} 寶石"
+            "vi": "Ngọc {skill}"
           },
           "values": {"skill": "skillName:36"},
           "levels": [6, 6]
@@ -669,10 +551,6 @@
       "number": 12,
       "name": {
         "en": "Orb of Rageful Blow",
-        "de": "Kugel: Rageful Blow",
-        "es": "Orbe de Golpe Furioso",
-        "pl": "Kula: Rageful Blow",
-        "pt": "Orbe do golpe raivoso",
         "vi": "Quả Cầu Đòn Cuồng Nộ"
       },
       "width": 1,
@@ -691,10 +569,6 @@
       "number": 13,
       "name": {
         "en": "Orb of Impale",
-        "de": "Kugel: Impale",
-        "es": "Orbe para Atravesar",
-        "pl": "Kula: Impale",
-        "pt": "Orbe de empalar",
         "vi": "Quả Cầu Đâm Xuyên"
       },
       "width": 1,
@@ -714,10 +588,6 @@
       "number": 14,
       "name": {
         "en": "Orb of Greater Fortitude",
-        "de": "Kugel: Greater Fortitude",
-        "es": "Orbe de Mayor Fortaleza",
-        "pl": "Kula: Greater Fortitude",
-        "pt": "Orbe da sorte maior",
         "vi": "Quả Cầu Tăng Sinh Lực"
       },
       "width": 1,
@@ -736,10 +606,6 @@
       "number": 15,
       "name": {
         "en": "Jewel of Chaos",
-        "de": "Juwel des Chaos",
-        "es": "Joya de Caos",
-        "pl": "Klejnot Chaosu",
-        "pt": "Joia do caos",
         "vi": "Ngọc Hỗn Nguyên"
       },
       "tags": ["jewel", "valuable"],
@@ -747,18 +613,7 @@
         {
           "text": {
             "en": "It is used to combine Chaos items",
-            "de": "Wird verwendet, um Chaos-Gegenstände zu kombinieren",
-            "es": "Se utiliza para combinar elementos del Caos.",
-            "id": "Digunakan untuk menggabungkan item Chaos",
-            "ja": "カオス合成時に使用",
-            "pl": "Służy do łączenia przedmiotów Chaosu",
-            "pt": "É usado para combinar itens do Caos",
-            "ru": "Используется для объединения предметов Хаоса.",
-            "tl": "Ito ay ginagamit upang pagsamahin ang Chaos item",
-            "uk": "Використовується для комбінування предметів Хаосу",
-            "vi": "Dùng để kết hợp vật phẩm Hỗn Nguyên",
-            "zh-CN": "玛雅合成时使用",
-            "zh-TW": "它用於組合混沌物品"
+            "vi": "Dùng để kết hợp vật phẩm Hỗn Nguyên"
           }
         }
       ],
@@ -785,10 +640,6 @@
       "number": 16,
       "name": {
         "en": "Orb of Fire Slash",
-        "de": "Kugel: Fire Slash",
-        "es": "Orbe de Azote de Fuego",
-        "pl": "Kula: Fire Slash",
-        "pt": "Orbe do golpe de fogo",
         "vi": "Quả Cầu Chém Lửa"
       },
       "width": 1,
@@ -808,10 +659,6 @@
       "number": 17,
       "name": {
         "en": "Orb of Penetration",
-        "de": "Kugel: Penetration",
-        "es": "Orbe de Penetración",
-        "pl": "Kula: Penetration",
-        "pt": "Orbe da penetração",
         "vi": "Quả cầu xuyên thấu"
       },
       "width": 1,
@@ -830,10 +677,6 @@
       "number": 18,
       "name": {
         "en": "Orb of Ice Arrow",
-        "de": "Kugel: Ice Arrow",
-        "es": "Orbe de Flecha de Hielo",
-        "pl": "Kula: Ice Arrow",
-        "pt": "Orbe da flecha de gelo",
         "vi": "Quả Cầu Mũi Tên Băng"
       },
       "width": 1,
@@ -853,10 +696,6 @@
       "number": 19,
       "name": {
         "en": "Orb of Death Stab",
-        "de": "Kugel: Death Stab",
-        "es": "Orbe de Puñalada de la Muerte",
-        "pl": "Kula: Death Stab",
-        "pt": "Orbe da facada mortal",
         "vi": "Quả Cầu Đâm Tử Thần"
       },
       "width": 1,
@@ -875,9 +714,7 @@
       "number": 20,
       "name": {
         "en": "Gem of Secret",
-        "de": "Juwel des Geheimnisses",
-        "vi": "Ngọc Bí Mật",
-        "zh-CN": "神秘宝石"
+        "vi": "Ngọc Bí Mật"
       },
       "width": 1,
       "height": 1,
@@ -890,10 +727,6 @@
       "number": 21,
       "name": {
         "en": "Scroll of FireBurst",
-        "de": "Schriftrolle: Fire Burst",
-        "es": "Rollo de Explosión de Fuego",
-        "pl": "Zwój: Fire Burst",
-        "pt": "Pergaminho Explosão de Fogo",
         "vi": "Cuộn Bộc Phá Lửa"
       },
       "width": 1,
@@ -912,10 +745,6 @@
       "number": 22,
       "name": {
         "en": "Scroll of Summon",
-        "de": "Schriftrolle: Summon",
-        "es": "Rollo de Invocación",
-        "pl": "Zwój: Summon",
-        "pt": "Pergaminho de invocação",
         "vi": "Cuộn Triệu Tập"
       },
       "width": 1,
@@ -935,10 +764,6 @@
       "number": 23,
       "name": {
         "en": "Scroll of Critical Damage",
-        "de": "Schriftrolle: Critical Damage",
-        "es": "Rollo de Daño Crítico",
-        "pl": "Zwój: Critical Damage",
-        "pt": "Pergaminho de dano crítico",
         "vi": "Cuộn sát thương chí mạng"
       },
       "width": 1,
@@ -958,10 +783,6 @@
       "number": 24,
       "name": {
         "en": "Scroll of Electric Spark",
-        "de": "Schriftrolle: Electric Spark",
-        "es": "Rollo de Chispa Eléctrica",
-        "pl": "Zwój: Electric Spark",
-        "pt": "Pergaminho Centelha Elétrica",
         "vi": "Cuộn tia lửa điện"
       },
       "width": 1,
@@ -981,10 +802,6 @@
       "number": 26,
       "name": {
         "en": "gem of secret",
-        "de": "Edelstein des Geheimnisses",
-        "es": "gema del secreto",
-        "pl": "Klejnot tajemnicy",
-        "pt": "gema do segredo",
         "vi": "Ngọc Bí Mật"
       },
       "tooltipLayout": "noClassLines",
@@ -1003,10 +820,6 @@
       "number": 30,
       "name": {
         "en": "Bundle of Jewel of Bless",
-        "de": "Bündel Juwelen des Segens",
-        "es": "Fardo de Joyas de Bendición",
-        "pl": "Paczka Klejnotów Błogosławieństwa",
-        "pt": "Lote de Joias da bênção",
         "vi": "Gói Ngọc Ước Nguyện"
       },
       "tags": ["jewel", "valuable"],
@@ -1014,17 +827,7 @@
         {
           "text": {
             "en": "{bundleCount} Jewel of Bless is combined",
-            "de": "{bundleCount} Juwel des Segens kombiniert",
-            "es": "{bundleCount} Joya de bendición se combina",
-            "id": "{bundleCount} Permata Berkat digabungkan",
-            "ja": "{bundleCount}の祝福の宝石が合わせられた状態",
-            "pl": "{bundleCount} Jewel of Bless jest połączone",
-            "pt": "{bundleCount} Jóia da Abençoação é combinado",
-            "ru": "{bundleCount} Драгоценный камень благословения комбинированный",
-            "tl": "{bundleCount} Hiyas ng Pagpapala ay pinagsama-sama",
-            "uk": "{bundleCount} Jewel of Bless комбінований",
-            "vi": "{bundleCount} Ngọc Ước Nguyện đã gộp",
-            "zh-TW": "{bundleCount} 祝福寶石 組合"
+            "vi": "{bundleCount} Ngọc Ước Nguyện đã gộp"
           }
         },
         {
@@ -1058,10 +861,6 @@
       "number": 31,
       "name": {
         "en": "Bundle of Jewel of Soul",
-        "de": "Bündel Juwelen der Seele",
-        "es": "Fardo de Joyas de Alma",
-        "pl": "Paczka Klejnotów Duszy",
-        "pt": "Lote de Joias da alma",
         "vi": "Gói Ngọc Tâm Linh"
       },
       "tags": ["jewel", "valuable"],
@@ -1069,17 +868,7 @@
         {
           "text": {
             "en": "{bundleCount} Jewel of Soul is combined",
-            "de": "{bundleCount} Juwel der Seele kombiniert",
-            "es": "{bundleCount} joya del alma se combina",
-            "id": "{bundleCount} Permata Jiwa digabungkan",
-            "ja": "{bundleCount}の霊魂の宝石が合わせられた状態",
-            "pl": "{bundleCount} Jewel of Soul jest połączone",
-            "pt": "{bundleCount} Jóia da Alma é combinado",
-            "ru": "{bundleCount} Драгоценность души комбинированный",
-            "tl": "{bundleCount} Hiyas ng Kaluluwa ay pinagsama-sama",
-            "uk": "{bundleCount} Перлина душі комбінований",
-            "vi": "{bundleCount} Ngọc Tâm Linh đã gộp",
-            "zh-TW": "{bundleCount} 靈魂寶石 組合"
+            "vi": "{bundleCount} Ngọc Tâm Linh đã gộp"
           }
         },
         {
@@ -1113,10 +902,6 @@
       "number": 32,
       "name": {
         "en": "box of red ribbon",
-        "de": "Box mit roter Schleife",
-        "es": "caja de moño rojo",
-        "pl": "Szkatuła z czerwoną wstążką",
-        "pt": "caixa de fita vermelha",
         "vi": "Hộp Ruy Băng Đỏ"
       },
       "description": [
@@ -1149,10 +934,6 @@
       "number": 33,
       "name": {
         "en": "box of green ribbon",
-        "de": "Box mit grüner Schleife",
-        "es": "caja de moño verde",
-        "pl": "Szkatuła z zieloną wstążką",
-        "pt": "caixa de fita verde",
         "vi": "Hộp Ruy Băng Xanh Lá"
       },
       "description": [
@@ -1185,10 +966,6 @@
       "number": 34,
       "name": {
         "en": "box of blue ribbon",
-        "de": "Box mit blauer Schleife",
-        "es": "caja de moño azul",
-        "pl": "Szkatuła z niebieską wstążką",
-        "pt": "caixa de fita azul",
         "vi": "Hộp Ruy Băng Xanh Dương"
       },
       "description": [
@@ -1221,10 +998,6 @@
       "number": 35,
       "name": {
         "en": "Scroll of Fire Scream",
-        "de": "Schriftrolle: Fire Scream",
-        "es": "Rollo de Alarido de Fuego",
-        "pl": "Zwój: Fire Scream",
-        "pt": "Pergaminho de grito de fogo",
         "vi": "Cuộn Tiếng Thét Lửa"
       },
       "nameLines": [
@@ -1252,10 +1025,6 @@
       "number": 36,
       "name": {
         "en": "Wing of Storm",
-        "de": "Sturmflügel",
-        "es": "Ala de Tormenta",
-        "pl": "Skrzydło Burzy",
-        "pt": "Asa da Tempestade",
         "vi": "Cánh Bão"
       },
       "tags": ["valuable"],
@@ -1327,10 +1096,6 @@
       "number": 37,
       "name": {
         "en": "Wing of Eternal",
-        "de": "Ewigkeitsflügel",
-        "es": "Ala de Eternidad",
-        "pl": "Skrzydło Wieczności",
-        "pt": "Asa da eternidade",
         "vi": "Cánh Vĩnh Cửu"
       },
       "tags": ["valuable"],
@@ -1402,10 +1167,6 @@
       "number": 38,
       "name": {
         "en": "Wing of Illusion",
-        "de": "Illusionsflügel",
-        "es": "Ala de Ilusión",
-        "pl": "Skrzydło Iluzji",
-        "pt": "Asa da ilusão",
         "vi": "Cánh Ảo Ảnh"
       },
       "tags": ["valuable"],
@@ -1477,10 +1238,6 @@
       "number": 39,
       "name": {
         "en": "Wing of Ruin",
-        "de": "Flügel des Verderbens",
-        "es": "Ala de Ruina",
-        "pl": "Skrzydło Zagłady",
-        "pt": "Asa da ruína",
         "vi": "Cánh Tàn Phá"
       },
       "tags": ["valuable"],
@@ -1552,10 +1309,6 @@
       "number": 40,
       "name": {
         "en": "Cape of Emperor",
-        "de": "Umhang des Imperators",
-        "es": "Capa de Emperador",
-        "pl": "Peleryna Cesarza",
-        "pt": "Capa do Imperador",
         "vi": "Áo choàng Hoàng Đế"
       },
       "tags": ["cape", "valuable"],
@@ -1627,10 +1380,6 @@
       "number": 41,
       "name": {
         "en": "Wing of Curse",
-        "de": "Fluchflügel",
-        "es": "Ala de Maldición",
-        "pl": "Skrzydło Klątwy",
-        "pt": "Asa da maldição",
         "vi": "Cánh Nguyền Rủa"
       },
       "tags": ["valuable"],
@@ -1667,10 +1416,6 @@
       "number": 42,
       "name": {
         "en": "Wind of Despair",
-        "de": "Flügel der Verzweiflung",
-        "es": "Viento de Desesperación",
-        "pl": "Skrzydło Rozpaczy",
-        "pt": "Asa do desespero",
         "vi": "Cánh Tuyệt Vọng"
       },
       "tags": ["valuable"],
@@ -1742,10 +1487,6 @@
       "number": 43,
       "name": {
         "en": "Wing of Dimension",
-        "de": "Dimensionsflügel",
-        "es": "Ala de Dimensión",
-        "pl": "Skrzydło Wymiarów",
-        "pt": "Asa da dimensão",
         "vi": "Cánh Không Gian"
       },
       "tags": ["valuable"],
@@ -1817,10 +1558,6 @@
       "number": 44,
       "name": {
         "en": "Crystal of Destruction",
-        "de": "Kristall: Destruction",
-        "es": "Cristal de Destrucción",
-        "pl": "Kryształ: Destruction",
-        "pt": "Cristal da destruição",
         "vi": "Tinh thể hủy diệt"
       },
       "width": 1,
@@ -1838,10 +1575,6 @@
       "number": 45,
       "name": {
         "en": "Crystal of Multi-Shot",
-        "de": "Kristall: Multi-Shot",
-        "es": "Cristal de Disparo Múltiple",
-        "pl": "Kryształ: Multi-Shot",
-        "pt": "Cristal de multidisparo",
         "vi": "Tinh Thể Đa Tiễn"
       },
       "width": 1,
@@ -1859,10 +1592,6 @@
       "number": 46,
       "name": {
         "en": "Crystal of Recovery",
-        "de": "Kristall: Recovery",
-        "es": "Cristal de Recuperación",
-        "pl": "Kryształ: Recovery",
-        "pt": "Cristal da recuperação",
         "vi": "Tinh thể phục hồi"
       },
       "width": 1,
@@ -1882,10 +1611,6 @@
       "number": 47,
       "name": {
         "en": "Crystal of Flame Strike",
-        "de": "Kristall: Flame Strike",
-        "es": "Cristal de Ataque con Llamas",
-        "pl": "Kryształ: Flame Strike",
-        "pt": "Cristal do golpe de chamas",
         "vi": "Tinh Thể Hỏa Kích"
       },
       "width": 1,
@@ -1903,10 +1628,6 @@
       "number": 48,
       "name": {
         "en": "Scroll of Chaotic Diseier",
-        "de": "Schriftrolle: Chaotic Diseier",
-        "es": "Rollo de Diseier Caótico",
-        "pl": "Zwój: Chaotic Diseier",
-        "pt": "Pergaminho Diseier Caótico",
         "vi": "Cuộn Chaotic Diseier"
       },
       "groundLabels": [{"style": "white"}],
@@ -1927,10 +1648,6 @@
       "number": 49,
       "name": {
         "en": "Cape of Fighter",
-        "de": "Kämpferumhang",
-        "es": "Capa del Guerrero",
-        "pl": "Peleryna Wojownika",
-        "pt": "Manto do Guerreiro",
         "vi": "Áo choàng Thiết Binh"
       },
       "tags": ["cape", "valuable"],
@@ -1999,10 +1716,6 @@
       "number": 50,
       "name": {
         "en": "Cape of Overrule",
-        "de": "Umhang der Herrschaft",
-        "es": "Capa Reinante",
-        "pl": "Peleryna Władzy",
-        "pt": "Manto Reinante",
         "vi": "Áo choàng Overrule"
       },
       "tags": ["cape", "valuable"],
@@ -2074,10 +1787,6 @@
       "number": 60,
       "name": {
         "en": "Seed (Fire)",
-        "de": "Samen (Feuer)",
-        "es": "Simiente (Fuego)",
-        "pl": "Ziarno (Ogień)",
-        "pt": "Semente (Fogo)",
         "vi": "Seed (Lửa)"
       },
       "tags": ["socketSeed"],
@@ -2108,10 +1817,6 @@
       "number": 61,
       "name": {
         "en": "Seed (Water)",
-        "de": "Samen (Wasser)",
-        "es": "Simiente (Agua)",
-        "pl": "Ziarno (Woda)",
-        "pt": "Semente (Água)",
         "vi": "Seed (Nước)"
       },
       "tags": ["socketSeed"],
@@ -2142,10 +1847,6 @@
       "number": 62,
       "name": {
         "en": "Seed (Ice)",
-        "de": "Samen (Eis)",
-        "es": "Simiente (Hielo)",
-        "pl": "Ziarno (Lód)",
-        "pt": "Semente (Gelo)",
         "vi": "Seed (Băng)"
       },
       "tags": ["socketSeed"],
@@ -2176,10 +1877,6 @@
       "number": 63,
       "name": {
         "en": "Seed (Wind)",
-        "de": "Samen (Wind)",
-        "es": "Simiente (Viento)",
-        "pl": "Ziarno (Wiatr)",
-        "pt": "Semente (Vento)",
         "vi": "Seed (Gió)"
       },
       "tags": ["socketSeed"],
@@ -2210,10 +1907,6 @@
       "number": 64,
       "name": {
         "en": "Seed (Lightning)",
-        "de": "Samen (Blitz)",
-        "es": "Simiente (Relámpago)",
-        "pl": "Ziarno (Błyskawica)",
-        "pt": "Semente (Relâmpago)",
         "vi": "Seed (Sét)"
       },
       "tags": ["socketSeed"],
@@ -2244,10 +1937,6 @@
       "number": 65,
       "name": {
         "en": "Seed (Earth)",
-        "de": "Samen (Erde)",
-        "es": "Simiente (Tierra)",
-        "pl": "Ziarno (Ziemia)",
-        "pt": "Semente (Terra)",
         "vi": "Seed (Đất)"
       },
       "tags": ["socketSeed"],
@@ -2278,10 +1967,6 @@
       "number": 70,
       "name": {
         "en": "Sphere (Mono)",
-        "de": "Sphäre (Mono)",
-        "es": "Esfera (Mono)",
-        "pl": "Sfera (Mono)",
-        "pt": "Esfera (Mono)",
         "vi": "Sphere (Mono)"
       },
       "tags": ["socketSphere"],
@@ -2312,10 +1997,6 @@
       "number": 71,
       "name": {
         "en": "Sphere (Di)",
-        "de": "Sphäre (Di)",
-        "es": "Esfera (Di)",
-        "pl": "Sfera (Di)",
-        "pt": "Esfera (Di)",
         "vi": "Sphere (Di)"
       },
       "tags": ["socketSphere"],
@@ -2346,10 +2027,6 @@
       "number": 72,
       "name": {
         "en": "Sphere (Tri)",
-        "de": "Sphäre (Tri)",
-        "es": "Esfera (Tri)",
-        "pl": "Sfera (Tri)",
-        "pt": "Esfera (Tri)",
         "vi": "Sphere (Tri)"
       },
       "tags": ["socketSphere"],
@@ -2380,10 +2057,6 @@
       "number": 73,
       "name": {
         "en": "Sphere (4)",
-        "de": "Sphäre (4)",
-        "es": "Esfera (4)",
-        "pl": "Sfera (4)",
-        "pt": "Esfera (4)",
         "vi": "Sphere (4)"
       },
       "tags": ["socketSphere"],
@@ -2413,10 +2086,6 @@
       "number": 74,
       "name": {
         "en": "Sphere (5)",
-        "de": "Sphäre (5)",
-        "es": "Esfera (5)",
-        "pl": "Sfera (5)",
-        "pt": "Esfera (5)",
         "vi": "Sphere (5)"
       },
       "tags": ["socketSphere"],
@@ -2446,10 +2115,6 @@
       "number": 100,
       "name": {
         "en": "Seed Sphere (Fire)",
-        "de": "Samensphäre (Feuer)",
-        "es": "Esfera Simiente (Fuego)",
-        "pl": "Sfera z ziarnem (Ogień)",
-        "pt": "Esfera de semente (Fogo)",
         "vi": "Seed Sphere (Lửa) (1)"
       },
       "tags": ["socketSeedSphere"],
@@ -2479,10 +2144,6 @@
       "number": 101,
       "name": {
         "en": "Seed Sphere (Water)",
-        "de": "Samensphäre (Wasser)",
-        "es": "Esfera Simiente (Agua)",
-        "pl": "Sfera z ziarnem (Woda)",
-        "pt": "Esfera de semente (Água)",
         "vi": "Seed Sphere (Nước) (1)"
       },
       "tags": ["socketSeedSphere"],
@@ -2512,10 +2173,6 @@
       "number": 102,
       "name": {
         "en": "Seed Sphere (Ice)",
-        "de": "Samensphäre (Eis)",
-        "es": "Esfera Simiente (Hielo)",
-        "pl": "Sfera z ziarnem (Lód)",
-        "pt": "Esfera de semente (Gelo)",
         "vi": "Seed Sphere (Băng) (1)"
       },
       "tags": ["socketSeedSphere"],
@@ -2545,10 +2202,6 @@
       "number": 103,
       "name": {
         "en": "Seed Sphere (Wind)",
-        "de": "Samensphäre (Wind)",
-        "es": "Esfera Simiente (Viento)",
-        "pl": "Sfera z ziarnem (Wiatr)",
-        "pt": "Esfera de semente (Vento)",
         "vi": "Seed Sphere (Gió) (1)"
       },
       "tags": ["socketSeedSphere"],
@@ -2578,10 +2231,6 @@
       "number": 104,
       "name": {
         "en": "Seed Sphere (Lightning)",
-        "de": "Samensphäre (Blitz)",
-        "es": "Esfera Simiente (Relámpago)",
-        "pl": "Sfera z ziarnem (Błyskawica)",
-        "pt": "Esfera Semente (Relâmpago)",
         "vi": "Seed Sphere (Sét) (1)"
       },
       "tags": ["socketSeedSphere"],
@@ -2611,10 +2260,6 @@
       "number": 105,
       "name": {
         "en": "Seed Sphere (Earth)",
-        "de": "Samensphäre (Erde)",
-        "es": "Esfera Simiente (Tierra)",
-        "pl": "Sfera z ziarnem (Ziemia)",
-        "pt": "Esfera de semente (Terra)",
         "vi": "Seed Sphere (Đất) (1)"
       },
       "tags": ["socketSeedSphere"],
@@ -2644,10 +2289,6 @@
       "number": 106,
       "name": {
         "en": "Seed Sphere (Fire)",
-        "de": "Samensphäre (Feuer)",
-        "es": "Esfera Simiente (Fuego)",
-        "pl": "Sfera z ziarnem (Ogień)",
-        "pt": "Esfera de semente (Fogo)",
         "vi": "Seed Sphere (Lửa) (2)"
       },
       "tags": ["socketSeedSphere"],
@@ -2678,10 +2319,6 @@
       "number": 107,
       "name": {
         "en": "Seed Sphere (Water)",
-        "de": "Samensphäre (Wasser)",
-        "es": "Esfera Simiente (Agua)",
-        "pl": "Sfera z ziarnem (Woda)",
-        "pt": "Esfera de semente (Água)",
         "vi": "Seed Sphere (Nước) (2)"
       },
       "tags": ["socketSeedSphere"],
@@ -2712,10 +2349,6 @@
       "number": 108,
       "name": {
         "en": "Seed Sphere (Ice)",
-        "de": "Samensphäre (Eis)",
-        "es": "Esfera Simiente (Hielo)",
-        "pl": "Sfera z ziarnem (Lód)",
-        "pt": "Esfera de semente (Gelo)",
         "vi": "Seed Sphere (Băng) (2)"
       },
       "tags": ["socketSeedSphere"],
@@ -2746,10 +2379,6 @@
       "number": 109,
       "name": {
         "en": "Seed Sphere (Wind)",
-        "de": "Samensphäre (Wind)",
-        "es": "Esfera Simiente (Viento)",
-        "pl": "Sfera z ziarnem (Wiatr)",
-        "pt": "Esfera de semente (Vento)",
         "vi": "Seed Sphere (Gió) (2)"
       },
       "tags": ["socketSeedSphere"],
@@ -2780,10 +2409,6 @@
       "number": 110,
       "name": {
         "en": "Seed Sphere (Lightning)",
-        "de": "Samensphäre (Blitz)",
-        "es": "Esfera Simiente (Relámpago)",
-        "pl": "Sfera z ziarnem (Błyskawica)",
-        "pt": "Esfera Semente (Relâmpago)",
         "vi": "Seed Sphere (Sét) (2)"
       },
       "tags": ["socketSeedSphere"],
@@ -2814,10 +2439,6 @@
       "number": 111,
       "name": {
         "en": "Seed Sphere (Earth)",
-        "de": "Samensphäre (Erde)",
-        "es": "Esfera Simiente (Tierra)",
-        "pl": "Sfera z ziarnem (Ziemia)",
-        "pt": "Esfera de semente (Terra)",
         "vi": "Seed Sphere (Đất) (2)"
       },
       "tags": ["socketSeedSphere"],
@@ -2848,10 +2469,6 @@
       "number": 112,
       "name": {
         "en": "Seed Sphere (Fire)",
-        "de": "Samensphäre (Feuer)",
-        "es": "Esfera Simiente (Fuego)",
-        "pl": "Sfera z ziarnem (Ogień)",
-        "pt": "Esfera de semente (Fogo)",
         "vi": "Seed Sphere (Lửa) (3)"
       },
       "tags": ["socketSeedSphere"],
@@ -2882,10 +2499,6 @@
       "number": 113,
       "name": {
         "en": "Seed Sphere (Water)",
-        "de": "Samensphäre (Wasser)",
-        "es": "Esfera Simiente (Agua)",
-        "pl": "Sfera z ziarnem (Woda)",
-        "pt": "Esfera de semente (Água)",
         "vi": "Seed Sphere (Nước) (3)"
       },
       "tags": ["socketSeedSphere"],
@@ -2916,10 +2529,6 @@
       "number": 114,
       "name": {
         "en": "Seed Sphere (Ice)",
-        "de": "Samensphäre (Eis)",
-        "es": "Esfera Simiente (Hielo)",
-        "pl": "Sfera z ziarnem (Lód)",
-        "pt": "Esfera de semente (Gelo)",
         "vi": "Seed Sphere (Băng) (3)"
       },
       "tags": ["socketSeedSphere"],
@@ -2950,10 +2559,6 @@
       "number": 115,
       "name": {
         "en": "Seed Sphere (Wind)",
-        "de": "Samensphäre (Wind)",
-        "es": "Esfera Simiente (Viento)",
-        "pl": "Sfera z ziarnem (Wiatr)",
-        "pt": "Esfera de semente (Vento)",
         "vi": "Seed Sphere (Gió) (3)"
       },
       "tags": ["socketSeedSphere"],
@@ -2984,10 +2589,6 @@
       "number": 116,
       "name": {
         "en": "Seed Sphere (Lightning)",
-        "de": "Samensphäre (Blitz)",
-        "es": "Esfera Simiente (Relámpago)",
-        "pl": "Sfera z ziarnem (Błyskawica)",
-        "pt": "Esfera Semente (Relâmpago)",
         "vi": "Seed Sphere (Sét) (3)"
       },
       "tags": ["socketSeedSphere"],
@@ -3018,10 +2619,6 @@
       "number": 117,
       "name": {
         "en": "Seed Sphere (Earth)",
-        "de": "Samensphäre (Erde)",
-        "es": "Esfera Simiente (Tierra)",
-        "pl": "Sfera z ziarnem (Ziemia)",
-        "pt": "Esfera de semente (Terra)",
         "vi": "Seed Sphere (Đất) (3)"
       },
       "tags": ["socketSeedSphere"],
@@ -3052,10 +2649,6 @@
       "number": 118,
       "name": {
         "en": "Seed Sphere (Fire)",
-        "de": "Samensphäre (Feuer)",
-        "es": "Esfera Simiente (Fuego)",
-        "pl": "Sfera z ziarnem (Ogień)",
-        "pt": "Esfera de semente (Fogo)",
         "vi": "Seed Sphere (Lửa) (4)"
       },
       "tags": ["socketSeedSphere"],
@@ -3077,10 +2670,6 @@
       "number": 119,
       "name": {
         "en": "Seed Sphere (Water)",
-        "de": "Samensphäre (Wasser)",
-        "es": "Esfera Simiente (Agua)",
-        "pl": "Sfera z ziarnem (Woda)",
-        "pt": "Esfera de semente (Água)",
         "vi": "Seed Sphere (Nước) (4)"
       },
       "tags": ["socketSeedSphere"],
@@ -3102,10 +2691,6 @@
       "number": 120,
       "name": {
         "en": "Seed Sphere (Ice)",
-        "de": "Samensphäre (Eis)",
-        "es": "Esfera Simiente (Hielo)",
-        "pl": "Sfera z ziarnem (Lód)",
-        "pt": "Esfera de semente (Gelo)",
         "vi": "Seed Sphere (Băng) (4)"
       },
       "tags": ["socketSeedSphere"],
@@ -3127,10 +2712,6 @@
       "number": 121,
       "name": {
         "en": "Seed Sphere (Wind)",
-        "de": "Samensphäre (Wind)",
-        "es": "Esfera Simiente (Viento)",
-        "pl": "Sfera z ziarnem (Wiatr)",
-        "pt": "Esfera de semente (Vento)",
         "vi": "Seed Sphere (Gió) (4)"
       },
       "tags": ["socketSeedSphere"],
@@ -3152,10 +2733,6 @@
       "number": 122,
       "name": {
         "en": "Seed Sphere (Lightning)",
-        "de": "Samensphäre (Blitz)",
-        "es": "Esfera Simiente (Relámpago)",
-        "pl": "Sfera z ziarnem (Błyskawica)",
-        "pt": "Esfera Semente (Relâmpago)",
         "vi": "Seed Sphere (Sét) (4)"
       },
       "tags": ["socketSeedSphere"],
@@ -3177,10 +2754,6 @@
       "number": 123,
       "name": {
         "en": "Seed Sphere (Earth)",
-        "de": "Samensphäre (Erde)",
-        "es": "Esfera Simiente (Tierra)",
-        "pl": "Sfera z ziarnem (Ziemia)",
-        "pt": "Esfera de semente (Terra)",
         "vi": "Seed Sphere (Đất) (4)"
       },
       "tags": ["socketSeedSphere"],
@@ -3202,10 +2775,6 @@
       "number": 124,
       "name": {
         "en": "Seed Sphere (Fire)",
-        "de": "Samensphäre (Feuer)",
-        "es": "Esfera Simiente (Fuego)",
-        "pl": "Sfera z ziarnem (Ogień)",
-        "pt": "Esfera de semente (Fogo)",
         "vi": "Seed Sphere (Lửa) (5)"
       },
       "tags": ["socketSeedSphere"],
@@ -3227,10 +2796,6 @@
       "number": 125,
       "name": {
         "en": "Seed Sphere (Water)",
-        "de": "Samensphäre (Wasser)",
-        "es": "Esfera Simiente (Agua)",
-        "pl": "Sfera z ziarnem (Woda)",
-        "pt": "Esfera de semente (Água)",
         "vi": "Seed Sphere (Nước) (5)"
       },
       "tags": ["socketSeedSphere"],
@@ -3252,10 +2817,6 @@
       "number": 126,
       "name": {
         "en": "Seed Sphere (Ice)",
-        "de": "Samensphäre (Eis)",
-        "es": "Esfera Simiente (Hielo)",
-        "pl": "Sfera z ziarnem (Lód)",
-        "pt": "Esfera de semente (Gelo)",
         "vi": "Seed Sphere (Băng) (5)"
       },
       "tags": ["socketSeedSphere"],
@@ -3277,10 +2838,6 @@
       "number": 127,
       "name": {
         "en": "Seed Sphere (Wind)",
-        "de": "Samensphäre (Wind)",
-        "es": "Esfera Simiente (Viento)",
-        "pl": "Sfera z ziarnem (Wiatr)",
-        "pt": "Esfera de semente (Vento)",
         "vi": "Seed Sphere (Gió) (5)"
       },
       "tags": ["socketSeedSphere"],
@@ -3302,10 +2859,6 @@
       "number": 128,
       "name": {
         "en": "Seed Sphere (Lightning)",
-        "de": "Samensphäre (Blitz)",
-        "es": "Esfera Simiente (Relámpago)",
-        "pl": "Sfera z ziarnem (Błyskawica)",
-        "pt": "Esfera Semente (Relâmpago)",
         "vi": "Seed Sphere (Sét) (5)"
       },
       "tags": ["socketSeedSphere"],
@@ -3327,10 +2880,6 @@
       "number": 129,
       "name": {
         "en": "Seed Sphere (Earth)",
-        "de": "Samensphäre (Erde)",
-        "es": "Esfera Simiente (Tierra)",
-        "pl": "Sfera z ziarnem (Ziemia)",
-        "pt": "Esfera de semente (Terra)",
         "vi": "Seed Sphere (Đất) (5)"
       },
       "tags": ["socketSeedSphere"],
@@ -3352,10 +2901,6 @@
       "number": 130,
       "name": {
         "en": "Small Cape of Lord",
-        "de": "Kleiner Umhang des Lords",
-        "es": "Capa de Señor Pequeña",
-        "pl": "Mała Peleryna Lorda",
-        "pt": "Pequena capa do Lorde",
         "vi": "Áo choàng Chúa Tể Nhỏ"
       },
       "tags": ["cape", "cashShop", "valuable"],
@@ -3398,10 +2943,6 @@
       "number": 131,
       "name": {
         "en": "Small Wing of Curse",
-        "de": "Kleine Fluchflügel",
-        "es": "Ala de Maldición Pequeña",
-        "pl": "Małe Skrzydło Klątwy",
-        "pt": "Pequenas asas da maldição",
         "vi": "Cánh Nguyền Rủa Nhỏ"
       },
       "tags": ["cashShop", "valuable"],
@@ -3444,10 +2985,6 @@
       "number": 132,
       "name": {
         "en": "Small Wings of Elf",
-        "de": "Kleine Elfenflügel",
-        "es": "Alas de Elfa Pequeñas",
-        "pl": "Małe Skrzydła Elfa",
-        "pt": "Pequenas asas do elfo",
         "vi": "Cánh Tiên Nữ Nhỏ"
       },
       "tags": ["cashShop", "valuable"],
@@ -3490,10 +3027,6 @@
       "number": 133,
       "name": {
         "en": "Small Wings of Heaven",
-        "de": "Kleine Himmelsflügel",
-        "es": "Alas de Cielo Pequeñas",
-        "pl": "Małe Skrzydła Niebios",
-        "pt": "Pequenas asas do paraíso",
         "vi": "Cánh Thiên Đường Nhỏ"
       },
       "tags": ["cashShop", "valuable"],
@@ -3537,10 +3070,6 @@
       "number": 134,
       "name": {
         "en": "Small Wings of Satan",
-        "de": "Kleine Satansflügel",
-        "es": "Alas de Satán Pequeñas",
-        "pl": "Małe Skrzydła Szatana",
-        "pt": "Pequenas asas de Satã",
         "vi": "Cánh Satan Nhỏ"
       },
       "tags": ["cashShop", "valuable"],
@@ -3584,10 +3113,6 @@
       "number": 135,
       "name": {
         "en": "Little Warrior's Cloak",
-        "de": "Kleiner Kriegerumhang",
-        "es": "Capa del Pequeño Guerrero",
-        "pl": "Mały Płaszcz Wojownika",
-        "pt": "Manto de Pequeno Guerreiro",
         "vi": "Áo choàng Chiến Binh Nhỏ"
       },
       "tags": ["cape", "cashShop", "valuable"],
@@ -3630,10 +3155,6 @@
       "number": 136,
       "name": {
         "en": "Bundle of Jewel of Life",
-        "de": "Bündel Juwelen des Lebens",
-        "es": "Fardo de Joyas de Vida",
-        "pl": "Paczka Klejnotów Życia",
-        "pt": "Lote de Joias da vida",
         "vi": "Gói Ngọc Sinh Mệnh"
       },
       "tags": ["jewel", "valuable"],
@@ -3641,17 +3162,7 @@
         {
           "text": {
             "en": "{bundleCount} Jewel of Life is combined",
-            "de": "{bundleCount} Juwel des Lebens kombiniert",
-            "es": "{bundleCount} joya de la vida se combina",
-            "id": "{bundleCount} Permata Kehidupan digabungkan",
-            "ja": "{bundleCount}の生命の宝石が合わせられた状態",
-            "pl": "{bundleCount} Jewel of Life jest połączone",
-            "pt": "{bundleCount} Jóia da Vida é combinado",
-            "ru": "{bundleCount} Жемчужина жизни комбинированный",
-            "tl": "{bundleCount} Hiyas ng Buhay ay pinagsama-sama",
-            "uk": "{bundleCount} Перлина життя комбінований",
-            "vi": "{bundleCount} Ngọc Sinh Mệnh đã gộp",
-            "zh-TW": "{bundleCount} 生命寶石 組合"
+            "vi": "{bundleCount} Ngọc Sinh Mệnh đã gộp"
           }
         },
         {
@@ -3685,10 +3196,6 @@
       "number": 137,
       "name": {
         "en": "Bundle of Jewel of Creation",
-        "de": "Bündel Juwelen der Schöpfung",
-        "es": "Fardo de Joyas de la Creación",
-        "pl": "Paczka Klejnotów Stworzenia",
-        "pt": "Lote de Joias da criação",
         "vi": "Gói Ngọc Sáng Tạo"
       },
       "tags": ["jewel", "valuable"],
@@ -3696,17 +3203,7 @@
         {
           "text": {
             "en": "{bundleCount} Jewel of Creation is combined",
-            "de": "{bundleCount} Juwel der Schöpfung kombiniert",
-            "es": "{bundleCount} Joya de la creación se combina",
-            "id": "{bundleCount} Permata Penciptaan digabungkan",
-            "ja": "{bundleCount}の創造の宝石が合わせられた状態",
-            "pl": "{bundleCount} Jewel of Creation jest połączone",
-            "pt": "{bundleCount} Jóia da Criação é combinado",
-            "ru": "{bundleCount} Драгоценность творения комбинированный",
-            "tl": "{bundleCount} Hiyas ng Paglikha ay pinagsama-sama",
-            "uk": "{bundleCount} Перлина Творіння комбінований",
-            "vi": "{bundleCount} Ngọc Sáng Tạo đã gộp",
-            "zh-TW": "{bundleCount} 創造寶石 組合"
+            "vi": "{bundleCount} Ngọc Sáng Tạo đã gộp"
           }
         },
         {
@@ -3740,10 +3237,6 @@
       "number": 138,
       "name": {
         "en": "Bundle of Jewel of Guardian",
-        "de": "Bündel Juwelen des Wächters",
-        "es": "Fardo de Joyas de Guardián",
-        "pl": "Paczka Klejnotów Strażnika",
-        "pt": "Lote de Joias do guardião",
         "vi": "Gói Ngọc Hộ Mệnh"
       },
       "tags": ["jewel", "valuable"],
@@ -3751,17 +3244,7 @@
         {
           "text": {
             "en": "{bundleCount} Jewel of Guardian is combined",
-            "de": "{bundleCount} Juwel des Wächters kombiniert",
-            "es": "{bundleCount} Joya del guardián se combina",
-            "id": "{bundleCount} Permata Penjaga digabungkan",
-            "ja": "{bundleCount}の守護の宝石が合わせられた状態",
-            "pl": "{bundleCount} Jewel of Guardian jest połączone",
-            "pt": "{bundleCount} Jóia do Guardião é combinado",
-            "ru": "{bundleCount} Сокровище Хранителя комбинированный",
-            "tl": "{bundleCount} Hiyas ng Tagapangalaga ay pinagsama-sama",
-            "uk": "{bundleCount} Jewel of Guardian комбінований",
-            "vi": "{bundleCount} Ngọc Hộ Mệnh đã gộp",
-            "zh-TW": "{bundleCount} 守護者寶石 組合"
+            "vi": "{bundleCount} Ngọc Hộ Mệnh đã gộp"
           }
         },
         {
@@ -3795,10 +3278,6 @@
       "number": 139,
       "name": {
         "en": "Bundle of Gemstone",
-        "de": "Bündel Edelsteine",
-        "es": "Fardo de Gemas",
-        "pl": "Paczka kamieni szlachetnych",
-        "pt": "Lote de Pedras preciosas",
         "vi": "Gói Đá Nguyên Thủy"
       },
       "tags": ["jewel", "valuable"],
@@ -3806,17 +3285,7 @@
         {
           "text": {
             "en": "{bundleCount} Jewel stone is combined",
-            "de": "{bundleCount} Juwelenstein kombiniert",
-            "es": "{bundleCount} piedra joya se combina",
-            "id": "{bundleCount} Batu permata digabungkan",
-            "ja": "{bundleCount}の調和の原石が合わせられた状態",
-            "pl": "{bundleCount} Jewel stone jest połączone",
-            "pt": "{bundleCount} Pedra joia é combinado",
-            "ru": "{bundleCount} Драгоценный камень комбинированный",
-            "tl": "{bundleCount} Bato ng hiyas ay pinagsama-sama",
-            "uk": "{bundleCount} Коштовний камінь комбінований",
-            "vi": "{bundleCount} viên đá đã gộp",
-            "zh-TW": "{bundleCount} 寶石石 組合"
+            "vi": "{bundleCount} viên đá đã gộp"
           }
         },
         {
@@ -3850,10 +3319,6 @@
       "number": 140,
       "name": {
         "en": "Bundle of Jewel of Harmony",
-        "de": "Bündel Juwelen der Harmonie",
-        "es": "Fardo de Joyas de la Armonía",
-        "pl": "Paczka Klejnotów Harmonii",
-        "pt": "Lote de Joias da harmonia",
         "vi": "Gói Đá Tạo Hóa"
       },
       "tags": ["jewel", "valuable"],
@@ -3861,17 +3326,7 @@
         {
           "text": {
             "en": "{bundleCount} Jewel of Harmony is combined",
-            "de": "{bundleCount} Juwel der Harmonie kombiniert",
-            "es": "{bundleCount} Joya de la armonía se combina",
-            "id": "{bundleCount} Permata Harmoni digabungkan",
-            "ja": "{bundleCount}の調和の宝石の使い方が合わせられた状態",
-            "pl": "{bundleCount} Jewel of Harmony jest połączone",
-            "pt": "{bundleCount} Jóia da Harmonia é combinado",
-            "ru": "{bundleCount} Жемчужина гармонии комбинированный",
-            "tl": "{bundleCount} Jewel of Harmony ay pinagsama-sama",
-            "uk": "{bundleCount} Перлина гармонії комбінований",
-            "vi": "{bundleCount} Đá Tạo Hóa đã gộp",
-            "zh-TW": "{bundleCount} 和諧寶石 組合"
+            "vi": "{bundleCount} Đá Tạo Hóa đã gộp"
           }
         },
         {
@@ -3905,10 +3360,6 @@
       "number": 141,
       "name": {
         "en": "Bundle of Jewel of Chaos",
-        "de": "Bündel Juwelen des Chaos",
-        "es": "Fardo de Joyas de Caos",
-        "pl": "Paczka Klejnotów Chaosu",
-        "pt": "Lote de Joias do caos",
         "vi": "Gói Ngọc Hỗn Nguyên"
       },
       "tags": ["jewel", "valuable"],
@@ -3916,17 +3367,7 @@
         {
           "text": {
             "en": "{bundleCount} Jewel of Chaos is combined",
-            "de": "{bundleCount} Juwel des Chaos kombiniert",
-            "es": "{bundleCount} joya del caos se combina",
-            "id": "{bundleCount} Permata Kekacauan digabungkan",
-            "ja": "{bundleCount}の混沌の宝石が合わせられた状態",
-            "pl": "{bundleCount} Jewel of Chaos jest połączone",
-            "pt": "{bundleCount} Jóia do Caos é combinado",
-            "ru": "{bundleCount} Жемчужина хаоса комбинированный",
-            "tl": "{bundleCount} Hiyas ng Chaos ay pinagsama-sama",
-            "uk": "{bundleCount} Перлина Хаосу комбінований",
-            "vi": "{bundleCount} Ngọc Hỗn Nguyên đã gộp",
-            "zh-TW": "{bundleCount} 混沌寶石 組合"
+            "vi": "{bundleCount} Ngọc Hỗn Nguyên đã gộp"
           }
         },
         {
@@ -3960,10 +3401,6 @@
       "number": 142,
       "name": {
         "en": "Bundle of Lower Refining Stone",
-        "de": "Bündel niederer Verfeinerungssteine",
-        "es": "Fardo de Piedras de Más Baja Refinación",
-        "pl": "Paczka niższych kamieni rafinacji",
-        "pt": "Lote de Pedras refinadas inferiores",
         "vi": "Gói Đá Tinh Luyện Cấp Thấp"
       },
       "tags": ["jewel", "valuable"],
@@ -3971,17 +3408,7 @@
         {
           "text": {
             "en": "{bundleCount} Lower Refining Stone is combined",
-            "de": "{bundleCount} Niederer Verfeinerungsstein kombiniert",
-            "es": "{bundleCount} Piedra de refinación inferior se combina",
-            "id": "{bundleCount} Batu Pemurnian Bawah digabungkan",
-            "ja": "{bundleCount}の下級製錬石が合わせられた状態",
-            "pl": "{bundleCount} Lower Refining Stone jest połączone",
-            "pt": "{bundleCount} Pedra de Refino Inferior é combinado",
-            "ru": "{bundleCount} Нижний очищающий камень комбинированный",
-            "tl": "{bundleCount} Lower Refining Stone ay pinagsama-sama",
-            "uk": "{bundleCount} Нижній очисний камінь комбінований",
-            "vi": "{bundleCount} Đá tinh luyện cấp thấp đã gộp",
-            "zh-TW": "{bundleCount} 下層精煉石 組合"
+            "vi": "{bundleCount} Đá tinh luyện cấp thấp đã gộp"
           }
         },
         {
@@ -4015,10 +3442,6 @@
       "number": 143,
       "name": {
         "en": "Bundle of Higher Refining Stone",
-        "de": "Bündel höherer Verfeinerungssteine",
-        "es": "Fardo de Piedras de Más Alta Refinación",
-        "pl": "Paczka wyższych kamieni rafinacji",
-        "pt": "Lote de Pedras refinadas superiores",
         "vi": "Gói Đá Tinh Luyện Cấp Cao"
       },
       "tags": ["jewel", "valuable"],
@@ -4026,17 +3449,7 @@
         {
           "text": {
             "en": "{bundleCount} Higher Refining Stone is combined",
-            "de": "{bundleCount} Höherer Verfeinerungsstein kombiniert",
-            "es": "{bundleCount} Piedra de mayor refinamiento se combina",
-            "id": "{bundleCount} Batu Pemurnian Tinggi digabungkan",
-            "ja": "{bundleCount}の上級製錬石が合わせられた状態",
-            "pl": "{bundleCount} Higher Refining Stone jest połączone",
-            "pt": "{bundleCount} Pedra de alto refino é combinado",
-            "ru": "{bundleCount} Камень высшей очистки комбинированный",
-            "tl": "{bundleCount} Higher Refining Stone ay pinagsama-sama",
-            "uk": "{bundleCount} Вищий очисний камінь комбінований",
-            "vi": "{bundleCount} Đá tinh luyện cấp cao đã gộp",
-            "zh-TW": "{bundleCount} 高等精煉石 組合"
+            "vi": "{bundleCount} Đá tinh luyện cấp cao đã gộp"
           }
         },
         {
@@ -4070,9 +3483,7 @@
       "number": 144,
       "name": {
         "en": "Mithril Fragment",
-        "de": "Mithril-Fragment",
-        "vi": "Mảnh Mithril",
-        "zh-CN": "秘银碎片"
+        "vi": "Mảnh Mithril"
       },
       "width": 1,
       "height": 1,
@@ -4093,9 +3504,7 @@
       "number": 145,
       "name": {
         "en": "Mithril",
-        "de": "Mithril",
-        "vi": "Mithril",
-        "zh-CN": "秘银"
+        "vi": "Mithril"
       },
       "width": 1,
       "height": 1,
@@ -4116,9 +3525,7 @@
       "number": 146,
       "name": {
         "en": "Elixir Fragment",
-        "de": "Elixier-Fragment",
-        "vi": "Mảnh Tiên Dược",
-        "zh-CN": "灵药碎片"
+        "vi": "Mảnh Tiên Dược"
       },
       "width": 1,
       "height": 1,
@@ -4138,9 +3545,7 @@
       "number": 147,
       "name": {
         "en": "Elixir",
-        "de": "Elixier",
-        "vi": "Tiên Dược",
-        "zh-CN": "灵药"
+        "vi": "Tiên Dược"
       },
       "width": 1,
       "height": 1,
@@ -4160,9 +3565,7 @@
       "number": 148,
       "name": {
         "en": "Mithril Fragment Bunch",
-        "de": "Mithril-Fragment-Bündel",
-        "vi": "Bó Mảnh Mithril",
-        "zh-CN": "秘银碎片束"
+        "vi": "Bó Mảnh Mithril"
       },
       "width": 1,
       "height": 1,
@@ -4183,9 +3586,7 @@
       "number": 149,
       "name": {
         "en": "Elixir Fragment Bunch",
-        "de": "Elixier-Fragment-Bündel",
-        "vi": "Bó Mảnh Tiên Dược",
-        "zh-CN": "灵药碎片束"
+        "vi": "Bó Mảnh Tiên Dược"
       },
       "width": 1,
       "height": 1,
@@ -4205,9 +3606,7 @@
       "number": 150,
       "name": {
         "en": "Jewel Combination Frame",
-        "de": "Juwelen-Kombinationsrahmen",
-        "vi": "Khung Kết Hợp Ngọc",
-        "zh-CN": "宝石合成框架"
+        "vi": "Khung Kết Hợp Ngọc"
       },
       "tags": ["jewel"],
       "width": 2,
@@ -4228,9 +3627,7 @@
       "number": 151,
       "name": {
         "en": "Spirit Powder",
-        "de": "Geisterstaub",
-        "vi": "Bột Linh Hồn",
-        "zh-CN": "灵魂粉末"
+        "vi": "Bột Linh Hồn"
       },
       "width": 1,
       "height": 2,
@@ -4250,9 +3647,7 @@
       "number": 200,
       "name": {
         "en": "Muren's Book of Magic",
-        "de": "Murens Buch der Magie",
-        "vi": "Sách Ma Pháp của Muren",
-        "zh-CN": "穆伦的魔法书"
+        "vi": "Sách Ma Pháp của Muren"
       },
       "width": 3,
       "height": 3,
@@ -4279,9 +3674,7 @@
       "number": 201,
       "name": {
         "en": "Scroll of Etramu",
-        "de": "Schriftrolle von Etramu",
-        "vi": "Cuộn Etramu",
-        "zh-CN": "艾特拉姆卷轴"
+        "vi": "Cuộn Etramu"
       },
       "width": 3,
       "height": 3,
@@ -4308,9 +3701,7 @@
       "number": 202,
       "name": {
         "en": "Lorencia Knights' Iron Shield",
-        "de": "Eisenschild der Ritter von Lorencia",
-        "vi": "Khiên Sắt Hiệp Sĩ Lorencia",
-        "zh-CN": "勇者大陆骑士铁盾"
+        "vi": "Khiên Sắt Hiệp Sĩ Lorencia"
       },
       "width": 3,
       "height": 3,
@@ -4337,9 +3728,7 @@
       "number": 203,
       "name": {
         "en": "Iron Shield of the Magic",
-        "de": "Eisenschild der Magie",
-        "vi": "Khiên Sắt Ma Pháp",
-        "zh-CN": "魔法铁盾"
+        "vi": "Khiên Sắt Ma Pháp"
       },
       "width": 3,
       "height": 3,
@@ -4366,9 +3755,7 @@
       "number": 204,
       "name": {
         "en": "Hero Elixir",
-        "de": "Heldenelixier",
-        "vi": "Tiên Dược Anh Hùng",
-        "zh-CN": "英雄灵药"
+        "vi": "Tiên Dược Anh Hùng"
       },
       "width": 3,
       "height": 3,
@@ -4395,9 +3782,7 @@
       "number": 205,
       "name": {
         "en": "Brave Hero Elixir",
-        "de": "Tapferes Heldenelixier",
-        "vi": "Tiên Dược Anh Hùng Dũng Cảm",
-        "zh-CN": "英勇灵药"
+        "vi": "Tiên Dược Anh Hùng Dũng Cảm"
       },
       "width": 3,
       "height": 3,
@@ -4424,9 +3809,7 @@
       "number": 206,
       "name": {
         "en": "Gladiator's Dagger",
-        "de": "Dolch des Gladiators",
-        "vi": "Dao Găm Đấu Sĩ",
-        "zh-CN": "角斗士匕首"
+        "vi": "Dao Găm Đấu Sĩ"
       },
       "width": 3,
       "height": 3,
@@ -4453,9 +3836,7 @@
       "number": 207,
       "name": {
         "en": "Merciless Gladiator's Dagger",
-        "de": "Dolch des gnadenlosen Gladiators",
-        "vi": "Dao Găm Đấu Sĩ Tàn Nhẫn",
-        "zh-CN": "无情角斗士匕首"
+        "vi": "Dao Găm Đấu Sĩ Tàn Nhẫn"
       },
       "width": 3,
       "height": 3,
@@ -4482,9 +3863,7 @@
       "number": 208,
       "name": {
         "en": "Kundun's Madness Blade",
-        "de": "Kunduns Wahnsinnsklinge",
-        "vi": "Kiếm Điên Cuồng của Kundun",
-        "zh-CN": "昆顿疯狂之刃"
+        "vi": "Kiếm Điên Cuồng của Kundun"
       },
       "width": 3,
       "height": 3,
@@ -4511,9 +3890,7 @@
       "number": 209,
       "name": {
         "en": "Kundun's Magic Spell Scroll",
-        "de": "Kunduns Magiezauberrolle",
-        "vi": "Cuộn Chú Ma Pháp của Kundun",
-        "zh-CN": "昆顿魔法咒语卷轴"
+        "vi": "Cuộn Chú Ma Pháp của Kundun"
       },
       "width": 3,
       "height": 3,
@@ -4540,9 +3917,7 @@
       "number": 210,
       "name": {
         "en": "Empire Guardians' Stronghold",
-        "de": "Festung der Reichswächter",
-        "vi": "Thành Lũy Hộ Vệ Đế Chế",
-        "zh-CN": "帝国护卫要塞"
+        "vi": "Thành Lũy Hộ Vệ Đế Chế"
       },
       "width": 3,
       "height": 3,
@@ -4569,9 +3944,7 @@
       "number": 211,
       "name": {
         "en": "Ancient Icarus Scroll",
-        "de": "Antike Icarus-Schriftrolle",
-        "vi": "Cuộn Giấy Icarus Cổ Đại",
-        "zh-CN": "古代天空之城卷轴"
+        "vi": "Cuộn Giấy Icarus Cổ Đại"
       },
       "width": 3,
       "height": 3,
@@ -4598,9 +3971,7 @@
       "number": 212,
       "name": {
         "en": "Arca's Prophecy",
-        "de": "Arcas Prophezeiung",
-        "vi": "Lời Tiên Tri của Arca",
-        "zh-CN": "阿卡预言"
+        "vi": "Lời Tiên Tri của Arca"
       },
       "width": 3,
       "height": 3,
@@ -4627,9 +3998,7 @@
       "number": 213,
       "name": {
         "en": "Antonia's Sword",
-        "de": "Antonias Schwert",
-        "vi": "Thanh Kiếm của Antonia",
-        "zh-CN": "安东尼娅之剑"
+        "vi": "Thanh Kiếm của Antonia"
       },
       "width": 3,
       "height": 3,
@@ -4656,9 +4025,7 @@
       "number": 214,
       "name": {
         "en": "Kundun's Seal Scroll",
-        "de": "Kunduns Siegelrolle",
-        "vi": "Cuộn Phong Ấn của Kundun",
-        "zh-CN": "昆顿封印卷轴"
+        "vi": "Cuộn Phong Ấn của Kundun"
       },
       "width": 3,
       "height": 3,
@@ -4685,9 +4052,7 @@
       "number": 221,
       "name": {
         "en": "Errtel of Anger",
-        "de": "Errtel des Zorns",
-        "vi": "Errtel Phẫn Nộ",
-        "zh-CN": "愤怒艾尔特"
+        "vi": "Errtel Phẫn Nộ"
       },
       "width": 2,
       "height": 2,
@@ -4707,9 +4072,7 @@
       "number": 231,
       "name": {
         "en": "Errtel of Blessing",
-        "de": "Errtel des Segens",
-        "vi": "Errtel Ban Phước",
-        "zh-CN": "祝福艾尔特"
+        "vi": "Errtel Ban Phước"
       },
       "width": 2,
       "height": 2,
@@ -4729,9 +4092,7 @@
       "number": 241,
       "name": {
         "en": "Errtel of Integrity",
-        "de": "Errtel der Integrität",
-        "vi": "Errtel Chính Trực",
-        "zh-CN": "正直艾尔特"
+        "vi": "Errtel Chính Trực"
       },
       "width": 2,
       "height": 2,
@@ -4751,9 +4112,7 @@
       "number": 251,
       "name": {
         "en": "Errtel of Divinity",
-        "de": "Errtel der Göttlichkeit",
-        "vi": "Errtel Thần Thánh",
-        "zh-CN": "神圣艾尔特"
+        "vi": "Errtel Thần Thánh"
       },
       "width": 2,
       "height": 2,
@@ -4773,9 +4132,7 @@
       "number": 261,
       "name": {
         "en": "Errtel of Gale",
-        "de": "Errtel des Sturms",
-        "vi": "Errtel Cuồng Phong",
-        "zh-CN": "狂风艾尔特"
+        "vi": "Errtel Cuồng Phong"
       },
       "width": 2,
       "height": 2,
@@ -4795,9 +4152,7 @@
       "number": 262,
       "name": {
         "en": "Cloak of Death",
-        "de": "Umhang des Todes",
-        "vi": "Áo Choàng Tử Thần",
-        "zh-CN": "死亡披风"
+        "vi": "Áo Choàng Tử Thần"
       },
       "tags": ["cape", "flying"],
       "options": ["luck"],
@@ -4834,9 +4189,7 @@
       "number": 263,
       "name": {
         "en": "Wings of Chaos",
-        "de": "Flügel des Chaos",
-        "vi": "Cánh Hỗn Nguyên",
-        "zh-CN": "混沌之翼"
+        "vi": "Cánh Hỗn Nguyên"
       },
       "tags": ["flying"],
       "options": ["luck"],
@@ -4873,9 +4226,7 @@
       "number": 264,
       "name": {
         "en": "Wings of Magic",
-        "de": "Flügel der Magie",
-        "vi": "Cánh Phép Thuật",
-        "zh-CN": "魔法之翼"
+        "vi": "Cánh Phép Thuật"
       },
       "tags": ["flying"],
       "options": ["luck"],
@@ -4913,9 +4264,7 @@
       "number": 265,
       "name": {
         "en": "Wings of Life",
-        "de": "Flügel des Lebens",
-        "vi": "Cánh Sự Sống",
-        "zh-CN": "生命之翼"
+        "vi": "Cánh Sự Sống"
       },
       "tags": ["flying"],
       "options": ["luck"],
@@ -4951,9 +4300,7 @@
       "number": 266,
       "name": {
         "en": "Wings of Conqueror",
-        "de": "Flügel des Eroberers",
-        "vi": "Cánh Chinh Phục",
-        "zh-CN": "征服者之翼"
+        "vi": "Cánh Chinh Phục"
       },
       "tags": ["flying"],
       "options": ["luck"],
@@ -4997,9 +4344,7 @@
       "number": 267,
       "name": {
         "en": "Wings of Angel and Devil",
-        "de": "Flügel von Engel und Teufel",
-        "vi": "Cánh Thiên Thần Và Ác Quỷ",
-        "zh-CN": "天使与恶魔之翼"
+        "vi": "Cánh Thiên Thần Và Ác Quỷ"
       },
       "tags": ["flying"],
       "options": ["luck"],
@@ -5042,9 +4387,7 @@
       "number": 268,
       "name": {
         "en": "Wings of Conqueror",
-        "de": "Flügel des Eroberers",
-        "vi": "Cánh Chinh Phục",
-        "zh-CN": "征服者之翼"
+        "vi": "Cánh Chinh Phục"
       },
       "tags": ["flying"],
       "options": ["luck"],

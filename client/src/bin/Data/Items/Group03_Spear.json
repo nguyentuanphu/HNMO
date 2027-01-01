@@ -6,10 +6,6 @@
       "number": 0,
       "name": {
         "en": "Light Spear",
-        "de": "Leichter Speer",
-        "es": "Jabalina de Luz",
-        "pl": "Lekka włócznia",
-        "pt": "Lança de luz",
         "vi": "Giáo Ánh Sáng"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -40,10 +36,6 @@
       "number": 1,
       "name": {
         "en": "Spear",
-        "de": "Speer",
-        "es": "Jabalina",
-        "pl": "Włócznia",
-        "pt": "Lança",
         "vi": "Giáo"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -73,10 +65,6 @@
       "number": 2,
       "name": {
         "en": "Dragon Lance",
-        "de": "Drachenlanze",
-        "es": "Lanza Dragón",
-        "pl": "Smocza lanca",
-        "pt": "Lança do dragão",
         "vi": "Thương Rồng"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -106,10 +94,6 @@
       "number": 3,
       "name": {
         "en": "Giant Trident",
-        "de": "Riesendreizack",
-        "es": "Tridente Gigante",
-        "pl": "Trójząb olbrzyma",
-        "pt": "Tridente gigante",
         "vi": "Đinh Ba Khổng Lồ"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -139,10 +123,6 @@
       "number": 4,
       "name": {
         "en": "Serpent Spear",
-        "de": "Schlangenspeer",
-        "es": "Jabalina Serpiente",
-        "pl": "Wężowa włócznia",
-        "pt": "Lança da serpente",
         "vi": "Giáo Rắn"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -173,10 +153,6 @@
       "number": 5,
       "name": {
         "en": "Double Poleaxe",
-        "de": "Doppelstangenaxt",
-        "es": "Hacha Doble de Mástil",
-        "pl": "Podwójny czekan",
-        "pt": "Gadanha dupla",
         "vi": "Rìu Cán Dài Đôi"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -206,10 +182,6 @@
       "number": 6,
       "name": {
         "en": "Halberd",
-        "de": "Hellebarde",
-        "es": "Alabarda",
-        "pl": "Halabarda",
-        "pt": "Alabarda",
         "vi": "Kích"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -239,10 +211,6 @@
       "number": 7,
       "name": {
         "en": "Berdysh",
-        "de": "Berdysch",
-        "es": "Berdiche",
-        "pl": "Berdysz",
-        "pt": "Berdysh",
         "vi": "Berdysh"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -273,10 +241,6 @@
       "number": 8,
       "name": {
         "en": "Great Scythe",
-        "de": "Großartige Sense",
-        "es": "Gran Guadaña",
-        "pl": "Wielka kosa",
-        "pt": "Grande foice",
         "vi": "Lưỡi hái lớn"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -307,10 +271,6 @@
       "number": 9,
       "name": {
         "en": "Bill of Balrog",
-        "de": "Hippe des Balrog",
-        "es": "Pico de Balrog",
-        "pl": "Gizarma Balroga",
-        "pt": "Gancho de Balrog",
         "vi": "Giáo Balrog"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -341,10 +301,6 @@
       "number": 10,
       "name": {
         "en": "Dragon Spear",
-        "de": "Drachenspeer",
-        "es": "Jabalina Dragón",
-        "pl": "Smocza włócznia",
-        "pt": "Lança do dragão",
         "vi": "Giáo Rồng"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -373,10 +329,6 @@
       "number": 11,
       "name": {
         "en": "Brova",
-        "de": "Brova",
-        "es": "Brova",
-        "pl": "Brova",
-        "pt": "Brova",
         "vi": "Beuroba"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -406,9 +358,7 @@
       "number": 12,
       "name": {
         "en": "Magmus Peer",
-        "de": "Magmus-Speer",
-        "vi": "Thương Magmus",
-        "zh-CN": "岩浆之矛"
+        "vi": "Thương Magmus"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,

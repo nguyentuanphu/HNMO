@@ -84,12 +84,9 @@ TEST_CASE("Shipped monster list: the names the old name file test asked for [dat
         const MonsterDefinition* monster = FindMonster(loaded.monsters, number);
         REQUIRE(monster != nullptr);
         CHECK_FALSE(monster->names.GetNeutral().empty());
-        CHECK(monster->names.GetTranslations().contains("pt"));
-        CHECK(monster->names.GetTranslations().contains("es"));
     }
-    CHECK(FindMonster(loaded.monsters, 89)->names.Get("es") == "Esqueleto Mágico");
-    CHECK(FindMonster(loaded.monsters, 566)->names.Get("pt") == "Administrador da Guilda Mercenária Tercia");
-    CHECK(FindMonster(loaded.monsters, 566)->names.Get("es") == "Tercia de Encargados del Gremio Mercenario");
+    CHECK(FindMonster(loaded.monsters, 89)->names.Get("vi") == "Bộ xương ma thuật");
+    CHECK(FindMonster(loaded.monsters, 566)->names.Get("vi") == "Felicia Hội Lính Đánh Thuê");
 }
 
 TEST_CASE("Shipped monster list: names are plain text, the Kalima gates too [data][monsters]")
@@ -233,7 +230,6 @@ TEST_CASE("Season 9 monster list: the Season 9 monsters and NPCs have their Seas
     CHECK(FindMonster(loaded.monsters, 671)->model == "MONSTER_MODEL_S9_URUK_ELEMENTAL_BEAST");
     // The server's names in its languages (SeasonNineMonsterNames*.resx).
     CHECK(FindMonster(loaded.monsters, 586)->names.GetNeutral() == "Devil Fairy");
-    CHECK(FindMonster(loaded.monsters, 586)->names.Get("de") == "Teufelsfee");
     CHECK(FindMonster(loaded.monsters, 586)->names.Get("vi") == "Tiểu Quỷ Tiên");
     // Every number a Season 9 map spawns (SeasonNineMapsCatalog.cs) has an entry with a model.
     for (const int number : {580, 581, 582, 584, 586, 587, 588, 589, 590, 591, 592, 593, 594, 595, 596, 608,
