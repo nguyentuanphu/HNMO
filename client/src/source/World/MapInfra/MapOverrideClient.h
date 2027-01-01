@@ -121,11 +121,16 @@ public:
     using OverrideFetchFn = std::function<std::string(int mapId, std::string_view seasonCode)>;
     void SetOverrideFetcher(OverrideFetchFn fetcher) { m_fetcher = std::move(fetcher); }
 
-    /// Fetches, verifies, and applies map-override.json for a map (no polling; reverts on enabled:false).
+    /// Fetches, verifies, and applies map-override.json for a map (no polling; reverts on enabled:false or error).
     MapOverrideLoadResult FetchAndApplyForMap(
         int mapId,
         std::string_view seasonCode,
-        const std::optional<MapAnnouncement>& announcement = std::nullopt);
+        const std::optional<MapAnnouncement>& announcement = std::nullopt,
+        std::string_view serverKey = {},
+        std::int64_t nowMs = -1);
+
+    /// Returns true if fetches are currently backed off due to a recent unreachable endpoint.
+    [[nodiscard]] bool IsFetchBackedOff(std::int64_t nowMs) const noexcept;
 
     /// Returns true only when an EnterMap / Hot-Reload announcement should trigger a single fetch (no polling).
     [[nodiscard]] bool ShouldFetchForAnnouncement(
@@ -177,6 +182,9 @@ public:
 private:
     std::vector<VerifiedMapOverride> m_activeOverrides;
     OverrideFetchFn m_fetcher;
+    std::string m_activeSeasonKey;
+    std::string m_activeServerKey;
+    std::int64_t m_backoffUntilMs = 0;
     mutable int m_snapshotMapId = -1;
     mutable std::vector<std::uint16_t> m_vanillaSnapshot;
 };

@@ -23,6 +23,7 @@
 #include "Engine/Pathing/ZzzPath.h"
 #include "Render/Textures/ZzzTexture.h"
 #include "Engine/Object/ZzzInfomation.h"
+#include "Data/GameConfig/GameConfig.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "World/MapInfra/MapOverrideClient.h"
@@ -304,7 +305,9 @@ int OpenTerrainAttribute(wchar_t* FileName)
             : (s9State.IsSeasonNineRealm() ? "s9" : "s6");
         break;
     }
-    World::MapInfra::GlobalMapOverrideClient().FetchAndApplyForMap(iMap, mapSeason);
+    const std::string serverKey = GameConfig::GetInstance().GetEffectiveWebHostUtf8() + ":" +
+                                  std::to_string(GameConfig::GetInstance().GetEffectiveWebPort());
+    World::MapInfra::GlobalMapOverrideClient().FetchAndApplyForMap(iMap, mapSeason, std::nullopt, serverKey);
     World::MapInfra::GlobalMapOverrideClient().SnapshotVanillaAndApplyTerrain(
         iMap, std::span<std::uint16_t>(TerrainWall, TERRAIN_SIZE * TERRAIN_SIZE));
 
