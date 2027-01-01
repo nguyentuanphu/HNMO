@@ -82,7 +82,7 @@ public static class BotPresetsAndAntiKsPolicy
             BotPopulationPresetId.FreshLaunch,
             "fresh_launch",
             "Fresh Launch",
-            "Mới mở máy chủ",
+            "Mới mở server",
             Enabled: false,
             ForbidExceedingAdvisorCeiling: true,
             BotAccounts: 20,

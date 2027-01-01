@@ -186,7 +186,7 @@ UPDATES
   phải vào file zip mới -> Properties -> chọn "Unblock" trên Windows 11, giải nén đè
   vào thư mục HNMO, mở lại HNMO và chờ chạy đủ 100%. Cả trình cập nhật tích hợp lẫn
   giải nén đè đều thay file "web/appsettings.json" bằng bản mới; hãy giữ cài đặt cổng
-  và máy chủ trong "save/hnmo-settings.json" hoặc mục "Cài đặt máy chủ" của Trang
+  và server trong "save/hnmo-settings.json" hoặc mục "Cài đặt server" của Trang
   quản trị để không bị mất trong "save/".)
 
 PLAYERS AT ONCE
@@ -224,7 +224,7 @@ PLAY WITH FRIENDS
       - Desktop Arena (+200, if enabled): 44606, 46101-46106, 46180
       - Desktop Classic 0.97d (+300, if enabled): 44706, 46201-46206, 46280
       - Optional: Only if you use an external Classic Windows client (1.04.03 / 0.97d): TCP 44405 (+100 S9 44505 / +200 Arena 44605 / +300 Classic 44705).
-    (Tiếng Việt — Máy chủ VPS / IP công khai: Bạn bè truy cập thẳng địa chỉ
+    (Tiếng Việt — Server VPS / IP công khai: Bạn bè truy cập thẳng địa chỉ
     web công khai và không cần Tailscale. Chỉ mở các cổng TCP công khai gồm
     Web: 8080 hoặc 443 kèm 80->443 sau reverse proxy/tunnel; Desktop S6.3:
     44406, 45901-45906, 45980; S9 +100: 44506, 46001-46006, 46080; Arena +200:

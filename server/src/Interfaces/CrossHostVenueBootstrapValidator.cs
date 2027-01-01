@@ -68,7 +68,7 @@ public static partial class CrossHostVenueBootstrapValidator
         if (config is null || config.Gate is null || !config.Gate.IsExportAllowed)
         {
             errorsEn.Add("Cross-Host Venue (--venue) is disabled (fail-closed DEFAULT OFF across 4 layers).");
-            errorsVi.Add("Chế độ Đấu trường Liên Máy chủ (--venue) đang tắt (mặc định TẮT an toàn 4 lớp).");
+            errorsVi.Add("Chế độ Đấu trường Liên Server (--venue) đang tắt (mặc định TẮT an toàn 4 lớp).");
             return new VenueBootstrapValidationResult(false, "equalized", EqualizedNormalizedTotalStats, errorsEn, errorsVi);
         }
 

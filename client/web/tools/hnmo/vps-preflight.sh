@@ -59,7 +59,7 @@ Usage / Cách dùng: vps-preflight.sh [options]
   --dns-aaaa-override <csv>        Override DNS AAAA records / Ghi đè bản ghi DNS AAAA (kiểm thử)
   --skip-public-ip                 Skip external IPv4 discovery / Bỏ qua bước hỏi IP công khai
   --cert-file <path>               Inspect local PEM certificate / Kiểm tra tệp chứng chỉ PEM cục bộ
-  --tls-host <host>                Host to dial for TLS check / Máy chủ kết nối kiểm tra TLS
+  --tls-host <host>                Host to dial for TLS check / Server kết nối kiểm tra TLS
   --tls-port <port>                TLS port (default 443) / Cổng TLS (mặc định 443)
   --min-cert-days <days>           Minimum cert days remaining (default 14) / Số ngày chứng chỉ còn hiệu lực tối thiểu
   --skip-tls                       Skip TLS check / Bỏ qua kiểm tra chứng chỉ TLS
@@ -71,7 +71,7 @@ Usage / Cách dùng: vps-preflight.sh [options]
   --backup-max-age-hours <hours>   Max backup age in hours (default 48) / Tuổi tối đa bản sao lưu (giờ)
   --expected-databases <csv>       Expected realm DBs (hnmo,hnmo_s9,hnmo_arena,hnmo_classic) / DB cụm cần có (i273)
   --verify-backup-realms           Require i273 combined backup DB sections / Bắt buộc kiểm tra DB cụm trong bản sao lưu gộp
-  --pg-host <host>                 PostgreSQL host / Máy chủ PostgreSQL (mặc định 127.0.0.1)
+  --pg-host <host>                 PostgreSQL host / Server PostgreSQL (mặc định 127.0.0.1)
   --pg-port <port>                 PostgreSQL port (default 55432) / Cổng PostgreSQL (mặc định 55432)
   --pg-mode <auto|pg_isready|tcp|skip>  PostgreSQL check mode / Kiểu kiểm tra PostgreSQL
   --json                           Print JSON report to stdout / Xuất báo cáo JSON ra stdout
@@ -775,7 +775,7 @@ check_public_ip_dns() {
       return
     fi
     if [ -n "$aaaa_records" ]; then
-      add_result "public-ip-dns" "FAIL" "Domain '$DOMAIN' has AAAA record(s) ($(echo "$aaaa_records" | tr '\n' ' ')); HNMO listeners are IPv4-only." "Tên miền '$DOMAIN' đang có bản ghi AAAA; máy chủ HNMO chỉ nghe IPv4."
+      add_result "public-ip-dns" "FAIL" "Domain '$DOMAIN' has AAAA record(s) ($(echo "$aaaa_records" | tr '\n' ' ')); HNMO listeners are IPv4-only." "Tên miền '$DOMAIN' đang có bản ghi AAAA; server HNMO chỉ nghe IPv4."
       return
     fi
     if [ -n "$target_ip" ] && ! printf '%s\n' "$a_records" | grep -Fxq "$target_ip"; then

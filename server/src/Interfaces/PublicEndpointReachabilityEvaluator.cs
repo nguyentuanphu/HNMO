@@ -91,7 +91,7 @@ public static class PublicEndpointReachabilityEvaluator
                 {
                     HostExposureMode.CloudflareTunnel => "Lỗi DNS NXDOMAIN: thêm bản ghi CNAME trỏ tên miền về <tunnel-uuid>.cfargotunnel.com trên Cloudflare DNS.",
                     HostExposureMode.DirectVps => "Lỗi DNS NXDOMAIN: thêm bản ghi A/AAAA trỏ tên miền về IP công khai của VPS.",
-                    _ => "Lỗi DNS NXDOMAIN: dùng IP LAN của máy chủ hoặc cấu hình tệp hosts/mDNS nội bộ.",
+                    _ => "Lỗi DNS NXDOMAIN: dùng IP LAN của server hoặc cấu hình tệp hosts/mDNS nội bộ.",
                 });
         }
 

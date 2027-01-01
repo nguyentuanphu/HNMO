@@ -2,7 +2,7 @@
 Type=Application
 Name=HNMO
 Comment=Start the HNMO server
-Comment[vi]=Khởi động máy chủ HNMO
+Comment[vi]=Khởi động server HNMO
 Exec=hnmo
 Icon=hnmo
 Terminal=false
