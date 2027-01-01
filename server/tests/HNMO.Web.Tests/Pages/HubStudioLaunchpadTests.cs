@@ -357,6 +357,54 @@ public sealed class HubStudioLaunchpadTests
         }
     }
 
+    /// <summary>Per-season map-studio-status files prevent s6/s9 overwrites and migrate legacy map-studio-status.json once.</summary>
+    [Test]
+    public void MapStudioLaunchpad_IsolatesStatusPerSeason_AndReadsLegacyFileOnce()
+    {
+        var now = new DateTimeOffset(2027, 1, 2, 9, 30, 0, TimeSpan.Zero);
+        var enabledPolicy = new EffectiveFeaturePolicyState(
+            FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            EnforceFeatureGates: false,
+            GlobalDisable: [],
+            EnabledFeatures: [MapStudioLaunchpadService.FeatureId],
+            DisabledFeatures: [],
+            Revision: 20,
+            IssuedAt: now.AddHours(-1),
+            ExpiresAt: now.AddDays(1),
+            Message: "valid");
+
+        // Seed legacy single-file status.
+        File.WriteAllText(this._mapStudioPath, """{"isActive":true,"mapId":2,"presetId":"legacy-devias","revision":4}""");
+
+        var s6Path = MapStudioLaunchpadService.ResolveSeasonStatusPath(this._tempDir, "s6");
+        var s9Path = MapStudioLaunchpadService.ResolveSeasonStatusPath(this._tempDir, "s9");
+        var s6Service = new MapStudioLaunchpadService(s6Path, () => enabledPolicy, () => now);
+        var s9Service = new MapStudioLaunchpadService(s9Path, () => enabledPolicy, () => now);
+
+        // s6 reads legacy once and persists to map-studio-status.s6.json.
+        var s6Loaded = s6Service.LoadPackStatus();
+        Assert.That(s6Loaded.IsActive, Is.True);
+        Assert.That(s6Loaded.PresetId, Is.EqualTo("legacy-devias"));
+        Assert.That(File.Exists(s6Path), Is.True);
+
+        // Updating s9 writes map-studio-status.s9.json without overwriting s6.
+        Assert.That(s9Service.TrySyncNow(() => new MapStudioLaunchpadService.MapStudioPackStatus
+        {
+            IsActive = true,
+            MapId = 74,
+            PresetId = "s9-aida",
+            Revision = 9,
+        }, out _), Is.True);
+
+        var s6After = s6Service.LoadPackStatus();
+        var s9After = s9Service.LoadPackStatus();
+        Assert.That(s6After.PresetId, Is.EqualTo("legacy-devias"));
+        Assert.That(s6After.MapId, Is.EqualTo(2));
+        Assert.That(s9After.PresetId, Is.EqualTo("s9-aida"));
+        Assert.That(s9After.MapId, Is.EqualTo(74));
+    }
+
     private static (byte[] PrivateKey32, byte[] PublicKey32) GenerateTestEd25519KeyPair()
     {
         var gen = new Ed25519KeyPairGenerator();

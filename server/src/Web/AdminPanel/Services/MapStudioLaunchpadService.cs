@@ -44,11 +44,13 @@ public sealed class MapStudioLaunchpadService
     };
 
     private readonly string _statusFilePath;
+    private readonly string? _legacyStatusFilePath;
     private readonly Func<EffectiveFeaturePolicyState?> _policyProvider;
     private readonly Func<DateTimeOffset> _clock;
     private readonly Func<MapStudioPackStatus?>? _defaultPullCallback;
     private readonly Func<bool, CancellationToken, Task<HubFetchResult>>? _defaultAsyncPullCallback;
     private readonly object _gate = new();
+    private bool _legacyLoaded;
 
     /// <summary>Initializes a new instance of the <see cref="MapStudioLaunchpadService"/> class.</summary>
     /// <param name="statusFilePath">Optional path to the local synced pack status JSON file.</param>
@@ -56,20 +58,48 @@ public sealed class MapStudioLaunchpadService
     /// <param name="clock">Optional UTC clock for deterministic tests.</param>
     /// <param name="defaultPullCallback">Optional default callback when Sync Now is clicked without a component callback override.</param>
     /// <param name="defaultAsyncPullCallback">Optional async Hub fetch callback returning status or a localized error.</param>
+    /// <param name="legacyStatusFilePath">Optional legacy single-file <c>map-studio-status.json</c> path to read once when no per-season file exists yet.</param>
     public MapStudioLaunchpadService(
         string? statusFilePath = null,
         Func<EffectiveFeaturePolicyState?>? policyProvider = null,
         Func<DateTimeOffset>? clock = null,
         Func<MapStudioPackStatus?>? defaultPullCallback = null,
-        Func<bool, CancellationToken, Task<HubFetchResult>>? defaultAsyncPullCallback = null)
+        Func<bool, CancellationToken, Task<HubFetchResult>>? defaultAsyncPullCallback = null,
+        string? legacyStatusFilePath = null)
     {
         this._statusFilePath = string.IsNullOrWhiteSpace(statusFilePath)
             ? ResolveDefaultPath()
             : statusFilePath;
+        this._legacyStatusFilePath = !string.IsNullOrWhiteSpace(legacyStatusFilePath)
+            ? legacyStatusFilePath
+            : DeriveLegacyStatusPath(this._statusFilePath);
         this._policyProvider = policyProvider ?? new Func<EffectiveFeaturePolicyState?>(() => HubFeatureGate.Default.CurrentPolicy);
         this._clock = clock ?? (() => DateTimeOffset.UtcNow);
         this._defaultPullCallback = defaultPullCallback;
         this._defaultAsyncPullCallback = defaultAsyncPullCallback;
+    }
+
+    /// <summary>Resolves the per-season status file path (<c>map-studio-status.&lt;season&gt;.json</c>).</summary>
+    /// <param name="directory">Save directory.</param>
+    /// <param name="seasonKey">Season key (defaults to <see cref="HNMO.Interfaces.HnmoSeasonInstance.Current"/>).</param>
+    /// <returns>The per-season status file path.</returns>
+    public static string ResolveSeasonStatusPath(string directory, string? seasonKey = null)
+    {
+        var raw = string.IsNullOrWhiteSpace(seasonKey) ? HNMO.Interfaces.HnmoSeasonInstance.Current : seasonKey.Trim().ToLowerInvariant();
+        var safeSeason = string.IsNullOrWhiteSpace(raw) ? "s6" : raw;
+        return Path.Combine(directory, $"map-studio-status.{safeSeason}.json");
+    }
+
+    private static string? DeriveLegacyStatusPath(string statusFilePath)
+    {
+        var fileName = Path.GetFileName(statusFilePath);
+        if (string.Equals(fileName, "map-studio-status.json", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var dir = Path.GetDirectoryName(statusFilePath);
+        return string.IsNullOrWhiteSpace(dir) ? null : Path.Combine(dir, "map-studio-status.json");
     }
 
     private static string ResolveDefaultPath()
@@ -81,7 +111,7 @@ public sealed class MapStudioLaunchpadService
             directory = Path.Combine(AppContext.BaseDirectory, "save");
         }
 
-        return Path.Combine(directory, "map-studio-status.json");
+        return ResolveSeasonStatusPath(directory);
     }
 
     /// <summary>Creates the default singleton instance for DI.</summary>
@@ -185,20 +215,41 @@ public sealed class MapStudioLaunchpadService
     {
         lock (this._gate)
         {
-            if (!File.Exists(this._statusFilePath))
+            if (File.Exists(this._statusFilePath))
             {
-                return new MapStudioPackStatus();
+                try
+                {
+                    var json = File.ReadAllText(this._statusFilePath);
+                    return JsonSerializer.Deserialize<MapStudioPackStatus>(json, JsonOptions) ?? new MapStudioPackStatus();
+                }
+                catch
+                {
+                    return new MapStudioPackStatus();
+                }
             }
 
-            try
+            if (!this._legacyLoaded
+                && !string.IsNullOrWhiteSpace(this._legacyStatusFilePath)
+                && File.Exists(this._legacyStatusFilePath))
             {
-                var json = File.ReadAllText(this._statusFilePath);
-                return JsonSerializer.Deserialize<MapStudioPackStatus>(json, JsonOptions) ?? new MapStudioPackStatus();
+                this._legacyLoaded = true;
+                try
+                {
+                    var json = File.ReadAllText(this._legacyStatusFilePath);
+                    var legacy = JsonSerializer.Deserialize<MapStudioPackStatus>(json, JsonOptions);
+                    if (legacy is not null)
+                    {
+                        this.SavePackStatus(legacy);
+                        return legacy;
+                    }
+                }
+                catch
+                {
+                    // Ignore malformed legacy file and fall back to default inactive status.
+                }
             }
-            catch
-            {
-                return new MapStudioPackStatus();
-            }
+
+            return new MapStudioPackStatus();
         }
     }
 
