@@ -4,6 +4,7 @@
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 
 #include "Character/CharacterManager.h"
+#include "Core/Utilities/Log/MuLogger.h"
 #include "Core/Utilities/StringUtils.h"
 #include "Data/GameConfig/GameConfig.h"
 #include "Network/Server/WSclient.h"
@@ -250,6 +251,15 @@ void SeasonNineClientState::RequestAllOnce()
     }
 }
 
+void SeasonNineClientState::RequestRealmIdentity()
+{
+    if (SocketClient == nullptr)
+        return;
+
+    mu::log::Get("data")->info("[F5-58] Requesting realm identity after login (before character list)");
+    SocketClient->ToGameServer()->SendHnmoSeasonNineClientRequest();
+}
+
 void SeasonNineClientState::RequestFeatures()
 {
     if (SocketClient == nullptr)
@@ -315,9 +325,46 @@ void SeasonNineClientState::HandleClientSettingsJson(const std::string& jsonText
     }
 
     const std::string season = parsed.value("season", std::string{});
+    const std::string realmStr = parsed.value("realm", std::string{});
+    const bool isArenaFlag = parsed.value("isArena", false);
+    const std::string effectiveRealmKey = !realmStr.empty() ? realmStr : (isArenaFlag ? "arena" : season);
+
+    std::optional<RealmKey> parsedRealm;
+    if (effectiveRealmKey == "s9")
+    {
+        parsedRealm = RealmKey::SeasonNine;
+    }
+    else if (effectiveRealmKey == "classic")
+    {
+        parsedRealm = RealmKey::Classic;
+    }
+    else if (effectiveRealmKey == "arena")
+    {
+        parsedRealm = RealmKey::Arena;
+    }
+    else if (effectiveRealmKey == "s6")
+    {
+        parsedRealm = RealmKey::SeasonSix;
+    }
+    if (parsedRealm.has_value())
+    {
+        const bool realmChanged = RealmSessionCache::Instance().ApplyRealmFromGameConnection(*parsedRealm);
+        mu::log::Get("data")->info("[F5-59] Game connection announced realm='{}' (changed={})",
+                                   effectiveRealmKey, realmChanged);
+    }
+
+    const bool hasFeatureFlags =
+        parsed.contains("minimap") || parsed.contains("cashShop") || parsed.contains("muHelper") ||
+        parsed.contains("windowsOff") || parsed.contains("payments");
+
+    m_isClassicRealm = parsed.value("isClassic", effectiveRealmKey == "classic");
+    m_isSeasonNineRealm = effectiveRealmKey.empty() ? !m_isClassicRealm : (effectiveRealmKey == "s9");
+    if (!hasFeatureFlags)
+    {
+        return;
+    }
+
     m_hasServerFeatures = true;
-    m_isClassicRealm = parsed.value("isClassic", season == "classic");
-    m_isSeasonNineRealm = season.empty() ? !m_isClassicRealm : (season == "s9");
     m_minimapMarkers = parsed.value("minimap", !m_isClassicRealm);
     m_cashShopEnabled = parsed.value("cashShop", !m_isClassicRealm);
     m_paymentsEnabled = parsed.value("payments", false);

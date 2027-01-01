@@ -193,6 +193,8 @@ public:
 
     void Reset();
     void RequestAllOnce();
+    // Asks for the realm identity right after login (before character select) without suppressing the in-world feature request.
+    void RequestRealmIdentity();
     // Asks which features the host turned on (the cash shop, payments). Season 6.3, Season 9 and Classic answer; the Arena,
     // which has no cash shop, does not.
     void RequestFeatures();
