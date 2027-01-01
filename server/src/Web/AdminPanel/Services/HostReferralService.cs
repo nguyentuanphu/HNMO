@@ -107,6 +107,20 @@ public static class HostReferralValidator
 
         return qualifiedHostsCount >= 10 ? 100 : qualifiedHostsCount * 10;
     }
+
+    /// <summary>
+    /// Returns the 5-host (Tier 3) gift state when <paramref name="state"/> is valid, enabled, and has reached
+    /// at least 5 qualified hosts; otherwise returns <see langword="null"/> (fail-closed).
+    /// </summary>
+    public static ReferralMilestoneTier? GetUnlockedFiveHostGift(HostReferralCardState? state)
+    {
+        if (!IsEnabledAndValid(state) || state!.QualifiedHostsCount < 5)
+        {
+            return null;
+        }
+
+        return state.Milestones.FirstOrDefault(m => m.RequiredQualifiedHosts == 5);
+    }
 }
 
 /// <inheritdoc />
