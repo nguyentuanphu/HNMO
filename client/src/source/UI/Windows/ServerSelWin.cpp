@@ -638,7 +638,8 @@ void CServerSelWin::Show(bool bShow)
         const bool needsSeasonNineTheme = cache.ActiveRealm() == GameLogic::SeasonNine::RealmKey::SeasonNine &&
                                           UI::RmlBridge::GetActiveThemeName() != "s9" &&
                                           m_seasonNineThemeTriedGeneration != cache.Generation();
-        if ((!cache.Discovery().ok || needsSeasonNineTheme) && szServerIpAddress[0] != L'\0' && !m_pendingSwitchJob)
+        const bool needsInitialDiscovery = !cache.Discovery().ok && m_initialDiscoveryTriedGeneration != cache.Generation();
+        if ((needsInitialDiscovery || needsSeasonNineTheme) && szServerIpAddress[0] != L'\0' && !m_pendingSwitchJob)
         {
             if (endpoint.ok)
             {
@@ -647,6 +648,7 @@ void CServerSelWin::Show(bool bShow)
                 job->initialDiscoveryOnly = true;
                 // A click on another realm's tab while this runs has to find the realm it is for.
                 job->targetRealm = cache.ActiveRealm();
+                m_initialDiscoveryTriedGeneration = cache.Generation();
                 if (needsSeasonNineTheme)
                 {
                     m_seasonNineThemeTriedGeneration = cache.Generation();
@@ -1252,7 +1254,8 @@ bool CServerSelWin::Update()
                             g_ServerListManager->ClearHostWorldNames();
                             g_ServerListManager->ClearHostChannels();
                             QueueThemeForRealm(*preferred);
-                            if (portChanged && SocketClient != nullptr)
+                            if (portChanged && SocketClient != nullptr &&
+                                CurrentProtocolState < REQUEST_JOIN_SERVER)
                             {
                                 DeleteSocket();
                                 g_ServerListManager->Release();

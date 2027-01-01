@@ -202,6 +202,9 @@ std::map<int, std::string> BuildHostWorldGroupNames(const WebsiteDataSnapshot& s
                                                     std::string_view locale,
                                                     std::string_view preferredSeason = {});
 
+/// Returns true when `kind` means the website could not be reached (no valid HTTP answer received).
+bool IsWebsiteUnreachableFailure(RealmFailureKind kind);
+
 /// Refreshes `/data/seasons.json` and `/website/data*` for `targetRealm` atomically under a refresh token.
 /// A refused `endpoint` requests nothing and fails with `BadConfig`.
 bool RefreshRealmMetadata(const MetadataEndpoint& endpoint, RealmKey targetRealm,
@@ -262,8 +265,10 @@ public:
                                 const SeasonsDiscoveryResult& discovery, const WebsiteDataSnapshot& snapshot);
 
     /// Marks `targetRealm` non-dialable after a failed refresh if the token is still current.
+    /// When `websiteUnreachable` is true in direct mode with no prior discovery, leaves direct dialing open.
     void FailRefreshIfCurrent(uint64_t refreshOrder, uint64_t expectedGeneration, RealmKey targetRealm,
-                              const SeasonsDiscoveryResult* optionalDiscovery = nullptr);
+                              const SeasonsDiscoveryResult* optionalDiscovery = nullptr,
+                              bool websiteUnreachable = false);
 
     /// Switches the active realm/port, increments generation, clears cached metadata, and resets SeasonNineClientState.
     void SwitchRealm(RealmKey realm, uint16_t connectPort);
