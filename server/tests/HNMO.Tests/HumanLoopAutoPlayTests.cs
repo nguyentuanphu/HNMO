@@ -12,8 +12,10 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.FunMode;
 using HNMO.GameLogic.MuHelper;
 using HNMO.GameLogic.PlugIns.UltimateAutoPlay;
+using HNMO.GameLogic.Views.World;
 using HNMO.Integrity;
 using HNMO.Interfaces;
+using HNMO.Pathfinding;
 using HNMO.Security.Core;
 using Moq;
 
@@ -960,7 +962,7 @@ public sealed class HumanLoopAutoPlayTests
         player.IsAlive = true;
         var initialPos = new Point(50, 50);
         await player.CurrentMap!.MoveAsync(player, initialPos, new object(), MoveType.Instant).ConfigureAwait(false);
-        player.CurrentMap.Definition.ExitGates.Add(new HNMO.Persistence.BasicModel.ExitGate
+        player.CurrentMap!.Definition.ExitGates.Add(new HNMO.Persistence.BasicModel.ExitGate
         {
             IsSpawnGate = true,
             X1 = 125,
