@@ -1010,7 +1010,7 @@ public partial class WorldEditor : IAsyncDisposable
         this._statusDetails = [];
         try
         {
-            var (packPath, entryCount) = this.DataService.RebuildWorldPack(this._selectedMap.Number);
+            var (packPath, entryCount) = this.DataService.RebuildWorldPack(this._selectedMap.Number, HNMO.GameLogic.HnmoSeasonInstance.Current);
             var isOverlay = packPath.Contains("editor-overlay", StringComparison.OrdinalIgnoreCase);
             var packName = FolderSeatStatus.DisplayNameOf(packPath);
             this._statusDetails = this.IsHostComputer && FolderSeatStatus.LooksLikeFullPath(packPath) ? [packPath] : [];

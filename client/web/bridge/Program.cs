@@ -791,6 +791,14 @@ if (s9Files is not null)
     s9Files.SetOverlayRoot(Path.Combine(dataParentDir, "save", "editor-overlay", "s9"));
     app.Lifetime.ApplicationStopping.Register(s9Files.Dispose);
 }
+
+var arenaFiles = new GameFiles(fullDataPath, app.Logger);
+arenaFiles.SetOverlayRoot(Path.Combine(dataParentDir, "save", "editor-overlay", "arena"));
+app.Lifetime.ApplicationStopping.Register(arenaFiles.Dispose);
+
+var classicFiles = new GameFiles(fullDataPath, app.Logger);
+classicFiles.SetOverlayRoot(Path.Combine(dataParentDir, "save", "editor-overlay", "classic"));
+app.Lifetime.ApplicationStopping.Register(classicFiles.Dispose);
 var vendorRoot = Path.GetFullPath(Path.Combine(contentRoot, (HasArg("--HNMO:VendorPath") ? app.Configuration["HNMO:VendorPath"] : hostSettings?.VendorPath) ?? app.Configuration["HNMO:VendorPath"] ?? "../node_modules"));
 var allowedHosts = hostSettings?.RelayAllowedHosts ?? app.Configuration.GetSection("Relay:AllowedHosts").Get<string[]>() ?? ["127.0.0.1", "localhost"];
 var allowLoopback = hostSettings?.RelayAllowLoopback ?? app.Configuration.GetValue("Relay:AllowLoopback", true);
@@ -1349,6 +1357,24 @@ app.MapGet("/data/seasons.json", (HttpContext context) =>
 });
 app.MapGet("/data/s9/Interface/GFx/{fileName}", (HttpContext context, string fileName) =>
     S9InterfaceAssetEndpoint.HandleAsync(context, s9Files, fileName));
+app.MapGet("/data/arena/{**path}", async (HttpContext context, string path) =>
+{
+    if (await arenaFiles.TryServeAsync(context, path).ConfigureAwait(false))
+    {
+        return;
+    }
+
+    context.Response.StatusCode = StatusCodes.Status404NotFound;
+});
+app.MapGet("/data/classic/{**path}", async (HttpContext context, string path) =>
+{
+    if (await classicFiles.TryServeAsync(context, path).ConfigureAwait(false))
+    {
+        return;
+    }
+
+    context.Response.StatusCode = StatusCodes.Status404NotFound;
+});
 app.MapGet("/data/s9/{**path}", async (HttpContext context, string path) =>
 {
     // The season's own file first; then HNMO's own web data and the base game, as for every world.
