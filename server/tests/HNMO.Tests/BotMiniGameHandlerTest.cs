@@ -107,6 +107,7 @@ public class BotMiniGameHandlerTest
         definition.ArePlayerKillersAllowedToEnter = true;
         gameContext.Configuration.MiniGameDefinitions.Add(definition);
 
+        var openGame = await gameContext.MiniGames.GetOrCreateAsync(definition, bot).ConfigureAwait(false);
         var entered = await BotMiniGameHandler.TryEnterScheduledEventAsync(
             bot,
             new DateTimeOffset(2027, 1, 1, 14, 0, 0, TimeSpan.Zero)).ConfigureAwait(false);
@@ -129,6 +130,10 @@ public class BotMiniGameHandlerTest
             if (bot.CurrentMiniGame is { } mg)
             {
                 await mg.DisposeAsync().ConfigureAwait(false);
+            }
+            else
+            {
+                await openGame.DisposeAsync().ConfigureAwait(false);
             }
         }
     }
