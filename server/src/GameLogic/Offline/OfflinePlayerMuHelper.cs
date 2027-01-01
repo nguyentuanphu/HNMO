@@ -123,7 +123,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
                                    ?? new MuHelper.MuHelperConfiguration();
                 if ((this._player.CurrentMap?.Definition is { } mapDef && !helperConfig.IsMapAllowed(mapDef.Number))
                     || (helperConfig.DailyHoursLimit > 0
-                        && MuHelper.MuHelperDailyUsageTracker.GetDailyUsage(this._player, this._player.GameContext.ServerTimeZone, this.Clock.GetUtcNow().UtcDateTime) >= TimeSpan.FromHours(helperConfig.DailyHoursLimit)))
+                        && MuHelper.MuHelperDailyUsageTracker.GetDailyUsage(this._player, this._player.GameContext.ServerTimeZone, this.Clock.GetUtcNow().UtcDateTime, helperConfig.DailyHoursLimit) >= TimeSpan.FromHours(helperConfig.DailyHoursLimit)))
                 {
                     this.TriggerStopOfSession(LiveStopReason.Unavailable);
                     return;
@@ -169,9 +169,12 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         await this._petHandler.StopAsync().ConfigureAwait(false);
         if (this._player.Account?.IsBot != true && !this._player.IsOffTrade)
         {
+            var helperConfig = this._player.GameContext.FeaturePlugIns.GetPlugIn<MuHelper.MuHelperFeaturePlugIn>()?.Configuration
+                               ?? new MuHelper.MuHelperConfiguration();
             MuHelper.MuHelperDailyUsageTracker.FlushUsage(
                 this._player,
                 this._player.GameContext.ServerTimeZone,
+                helperConfig.DailyHoursLimit,
                 ref this._lastUsageUtc,
                 this.Clock.GetUtcNow().UtcDateTime);
         }
@@ -338,14 +341,31 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         {
             var helperConfig = this._player.GameContext.FeaturePlugIns.GetPlugIn<MuHelper.MuHelperFeaturePlugIn>()?.Configuration
                                ?? new MuHelper.MuHelperConfiguration();
-            if ((this._player.CurrentMap?.Definition is { } mapDef && !helperConfig.IsMapAllowed(mapDef.Number))
-                || MuHelper.MuHelperDailyUsageTracker.RecordAndCheckExceeded(
+            if (this._player.CurrentMap?.Definition is { } mapDef && !helperConfig.IsMapAllowed(mapDef.Number))
+            {
+                MuHelper.MuHelperDailyUsageTracker.FlushUsage(
                     this._player,
                     this._player.GameContext.ServerTimeZone,
                     helperConfig.DailyHoursLimit,
                     ref this._lastUsageUtc,
-                    this.Clock.GetUtcNow().UtcDateTime))
+                    this.Clock.GetUtcNow().UtcDateTime);
+                this.TriggerStopOfSession(LiveStopReason.Unavailable);
+                return;
+            }
+
+            if (MuHelper.MuHelperDailyUsageTracker.RecordAndCheckExceeded(
+                this._player,
+                this._player.GameContext.ServerTimeZone,
+                helperConfig.DailyHoursLimit,
+                ref this._lastUsageUtc,
+                this.Clock.GetUtcNow().UtcDateTime))
             {
+                MuHelper.MuHelperDailyUsageTracker.FlushUsage(
+                    this._player,
+                    this._player.GameContext.ServerTimeZone,
+                    helperConfig.DailyHoursLimit,
+                    ref this._lastUsageUtc,
+                    this.Clock.GetUtcNow().UtcDateTime);
                 this.TriggerStopOfSession(LiveStopReason.Unavailable);
                 return;
             }

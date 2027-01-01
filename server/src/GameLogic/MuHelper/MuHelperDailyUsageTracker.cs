@@ -11,25 +11,46 @@ using HNMO.Interfaces;
 using HNMO.Persistence;
 
 /// <summary>
-/// Tracks and persists per-character daily Auto Play / MU Helper usage in <c>hnmo.player_feature_state</c>,
-/// pruning rows older than yesterday.
+/// Tracks and persists per-character daily Auto Play / MU Helper usage in <c>hnmo.player_feature_state</c>.
+/// Accumulates in memory on every tick, writes to the store at most once per minute per character
+/// (plus on stop, logout, and map-change stop), splits time across midnight in the host time zone,
+/// prunes rows older than yesterday once per day change, and performs zero database work when
+/// <c>DailyHoursLimit &lt;= 0</c>.
 /// </summary>
 internal static class MuHelperDailyUsageTracker
 {
     /// <summary>Feature key for persisted per-character daily Auto Play usage.</summary>
     public const string DailyUsageFeatureKey = "autoplay.dailyUsage";
 
-    internal static string DefaultStateKey => System.IO.Path.Combine(AppContext.BaseDirectory, "save", HNMO.GameLogic.PlugIns.HnmoStateStore.StateFileName);
-
+    private static readonly TimeSpan PersistInterval = TimeSpan.FromMinutes(1);
     private static readonly ConcurrentDictionary<string, TimeSpan> DailyUsage = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, DateTime> LastSavedUtc = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, DateOnly> LastPrunedDateByStore = new(StringComparer.Ordinal);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    /// <summary>Clears in-memory tracked daily Auto Play usage (for tests).</summary>
-    internal static void ResetForTests() => DailyUsage.Clear();
+    internal static string DefaultStateKey => System.IO.Path.Combine(AppContext.BaseDirectory, "save", HNMO.GameLogic.PlugIns.HnmoStateStore.StateFileName);
+
+    /// <summary>Clears in-memory tracked daily Auto Play usage, write timestamps, and prune state (for tests).</summary>
+    internal static void ResetForTests()
+    {
+        DailyUsage.Clear();
+        LastSavedUtc.Clear();
+        LastPrunedDateByStore.Clear();
+    }
 
     /// <summary>Gets the character's recorded Auto Play usage for today in <paramref name="hostZone"/>.</summary>
-    public static TimeSpan GetDailyUsage(Player player, TimeZoneInfo hostZone, DateTime? utcNowOverride = null, string? stateFilePath = null)
+    public static TimeSpan GetDailyUsage(
+        Player player,
+        TimeZoneInfo hostZone,
+        DateTime? utcNowOverride = null,
+        double dailyHoursLimit = 1,
+        string? stateFilePath = null)
     {
+        if (dailyHoursLimit <= 0)
+        {
+            return TimeSpan.Zero;
+        }
+
         var utcNow = utcNowOverride ?? DateTime.UtcNow;
         var todayLocal = ToLocalDate(utcNow, hostZone);
         var charKey = GetCharacterKey(player);
@@ -50,8 +71,10 @@ internal static class MuHelperDailyUsageTracker
     }
 
     /// <summary>
-    /// Adds elapsed time since <paramref name="lastUsageUtc"/>, persists to the character's state row,
-    /// prunes rows older than yesterday, and returns whether <paramref name="dailyHoursLimit"/> is reached.
+    /// Adds elapsed time since <paramref name="lastUsageUtc"/> (splitting across midnight if the local date changed),
+    /// writes to the store at most once per minute per character, and returns whether <paramref name="dailyHoursLimit"/> is reached.
+    /// When <paramref name="dailyHoursLimit"/> is <c>0</c> or negative, no database reads or writes occur; if the host
+    /// enables a positive limit mid-day, tracking starts from that moment forward without retroactive usage from earlier ticks.
     /// </summary>
     public static bool RecordAndCheckExceeded(
         Player player,
@@ -62,14 +85,23 @@ internal static class MuHelperDailyUsageTracker
         bool resetLastUsage = false,
         string? stateFilePath = null)
     {
-        var total = AddUsage(player, hostZone, ref lastUsageUtc, utcNow, resetLastUsage, stateFilePath);
-        return dailyHoursLimit > 0 && total >= TimeSpan.FromHours(dailyHoursLimit);
+        if (dailyHoursLimit <= 0)
+        {
+            // No limit configured: skip all store reads/writes. If the host sets a limit later in the day,
+            // usage tracking starts from that moment forward (prior unlimited ticks are not backfilled).
+            lastUsageUtc = resetLastUsage ? default : utcNow;
+            return false;
+        }
+
+        var totalToday = AddUsage(player, hostZone, ref lastUsageUtc, utcNow, resetLastUsage, forcePersist: false, stateFilePath);
+        return totalToday >= TimeSpan.FromHours(dailyHoursLimit);
     }
 
-    /// <summary>Flushes remaining elapsed usage since <paramref name="lastUsageUtc"/> and resets <paramref name="lastUsageUtc"/>.</summary>
+    /// <summary>Flushes remaining elapsed usage since <paramref name="lastUsageUtc"/> to the store and resets <paramref name="lastUsageUtc"/>.</summary>
     public static void FlushUsage(
         Player player,
         TimeZoneInfo hostZone,
+        double dailyHoursLimit,
         ref DateTime lastUsageUtc,
         DateTime utcNow,
         string? stateFilePath = null)
@@ -79,7 +111,13 @@ internal static class MuHelperDailyUsageTracker
             return;
         }
 
-        _ = AddUsage(player, hostZone, ref lastUsageUtc, utcNow, resetLastUsage: true, stateFilePath);
+        if (dailyHoursLimit <= 0)
+        {
+            lastUsageUtc = default;
+            return;
+        }
+
+        _ = AddUsage(player, hostZone, ref lastUsageUtc, utcNow, resetLastUsage: true, forcePersist: true, stateFilePath);
     }
 
     private static TimeSpan AddUsage(
@@ -88,30 +126,74 @@ internal static class MuHelperDailyUsageTracker
         ref DateTime lastUsageUtc,
         DateTime utcNow,
         bool resetLastUsage,
+        bool forcePersist,
         string? stateFilePath)
     {
-        var delta = lastUsageUtc == default ? TimeSpan.Zero : utcNow - lastUsageUtc;
+        var previousUtc = lastUsageUtc;
         lastUsageUtc = resetLastUsage ? default : utcNow;
-        if (delta < TimeSpan.Zero)
-        {
-            delta = TimeSpan.Zero;
-        }
 
-        var todayLocal = ToLocalDate(utcNow, hostZone);
         var charKey = GetCharacterKey(player);
-        var memKey = MemoryKey(charKey, todayLocal);
+        var hasCharId = player.SelectedCharacter is { Id: var cid } && cid != Guid.Empty;
+        var endLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utcNow, DateTimeKind.Utc), hostZone);
+        var endDate = DateOnly.FromDateTime(endLocal);
 
-        var total = DailyUsage.AddOrUpdate(
-            memKey,
-            _ => LoadFromStore(charKey, todayLocal, stateFilePath) + delta,
-            (_, existing) => existing + delta);
-
-        if (delta > TimeSpan.Zero && player.SelectedCharacter is { Id: var cid } && cid != Guid.Empty)
+        if (previousUtc == default || utcNow <= previousUtc)
         {
-            SaveToStore(charKey, todayLocal, total, utcNow, stateFilePath);
+            var memKey = MemoryKey(charKey, endDate);
+            var current = DailyUsage.GetOrAdd(memKey, _ => hasCharId ? LoadFromStore(charKey, endDate, stateFilePath) : TimeSpan.Zero);
+            if (forcePersist && hasCharId && current > TimeSpan.Zero && (!LastSavedUtc.TryGetValue(memKey, out var lastSaved) || lastSaved != utcNow))
+            {
+                SaveToStore(charKey, endDate, current, utcNow, stateFilePath);
+                LastSavedUtc[memKey] = utcNow;
+            }
+
+            return current;
         }
 
-        return total;
+        var cursorLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(previousUtc, DateTimeKind.Utc), hostZone);
+        var remaining = utcNow - previousUtc;
+        var latestTotal = TimeSpan.Zero;
+
+        while (remaining > TimeSpan.Zero)
+        {
+            var cursorDate = DateOnly.FromDateTime(cursorLocal);
+            TimeSpan segment;
+            if (cursorDate < endDate)
+            {
+                var nextMidnightLocal = cursorDate.AddDays(1).ToDateTime(TimeOnly.MinValue);
+                var toMidnight = nextMidnightLocal - cursorLocal;
+                segment = toMidnight > TimeSpan.Zero && toMidnight < remaining ? toMidnight : remaining;
+            }
+            else
+            {
+                segment = remaining;
+            }
+
+            var memKey = MemoryKey(charKey, cursorDate);
+            var totalForDate = DailyUsage.AddOrUpdate(
+                memKey,
+                _ => (hasCharId ? LoadFromStore(charKey, cursorDate, stateFilePath) : TimeSpan.Zero) + segment,
+                (_, existing) => existing + segment);
+
+            if (hasCharId)
+            {
+                // Persist immediately if flushing (stop/logout/map change), if this segment closed an old day before midnight,
+                // or if at least 1 minute has elapsed since the last write for this character/day.
+                var dayClosed = cursorDate < endDate;
+                var dueForMinuteWrite = !LastSavedUtc.TryGetValue(memKey, out var lastSaved) || utcNow - lastSaved >= PersistInterval;
+                if (forcePersist || dayClosed || dueForMinuteWrite)
+                {
+                    SaveToStore(charKey, cursorDate, totalForDate, utcNow, stateFilePath);
+                    LastSavedUtc[memKey] = utcNow;
+                }
+            }
+
+            latestTotal = totalForDate;
+            remaining -= segment;
+            cursorLocal = cursorLocal.Add(segment);
+        }
+
+        return latestTotal;
     }
 
     private static string GetCharacterKey(Player player)
@@ -153,20 +235,27 @@ internal static class MuHelperDailyUsageTracker
         }
     }
 
-    private static void SaveToStore(string charKey, DateOnly todayLocal, TimeSpan total, DateTime utcNow, string? stateFilePath)
+    private static void SaveToStore(string charKey, DateOnly dateLocal, TimeSpan total, DateTime utcNow, string? stateFilePath)
     {
         try
         {
-            var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(stateFilePath ?? DefaultStateKey);
-            var scopeId = ScopeId(charKey, todayLocal);
+            var storeKey = stateFilePath ?? DefaultStateKey;
+            var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(storeKey);
+            var scopeId = ScopeId(charKey, dateLocal);
             var json = JsonSerializer.Serialize(new DailyUsagePayload(total.Ticks), JsonOptions);
 
-            var yesterday = todayLocal.AddDays(-1);
-            var seasonPrefix = $"{HnmoSeasonInstance.Current}:";
-            var staleScopeIds = backend.LoadAll(DailyUsageFeatureKey)
-                .Where(r => r.ScopeId.StartsWith(seasonPrefix, StringComparison.Ordinal) && IsOlderThan(r.ScopeId, yesterday))
-                .Select(r => (DailyUsageFeatureKey, r.ScopeId))
-                .ToList();
+            IReadOnlyList<(string Feature, string ScopeId)> staleScopeIds = [];
+            var pruneKey = $"{HnmoSeasonInstance.Current}:{storeKey}";
+            if (!LastPrunedDateByStore.TryGetValue(pruneKey, out var lastPruned) || lastPruned != dateLocal)
+            {
+                var yesterday = dateLocal.AddDays(-1);
+                var seasonPrefix = $"{HnmoSeasonInstance.Current}:";
+                staleScopeIds = backend.LoadAll(DailyUsageFeatureKey)
+                    .Where(r => r.ScopeId.StartsWith(seasonPrefix, StringComparison.Ordinal) && IsOlderThan(r.ScopeId, yesterday))
+                    .Select(r => (DailyUsageFeatureKey, r.ScopeId))
+                    .ToList();
+                LastPrunedDateByStore[pruneKey] = dateLocal;
+            }
 
             backend.UpsertBatch(
                 [new HnmoFeatureRow(DailyUsageFeatureKey, scopeId, json, utcNow)],

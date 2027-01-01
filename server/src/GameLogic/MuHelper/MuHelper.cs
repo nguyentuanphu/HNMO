@@ -102,7 +102,7 @@ public class MuHelper : AsyncDisposable
         }
 
         if (configuration.DailyHoursLimit > 0
-            && MuHelperDailyUsageTracker.GetDailyUsage(this._player, this._player.GameContext.ServerTimeZone, this.Clock.GetUtcNow().UtcDateTime) >= TimeSpan.FromHours(configuration.DailyHoursLimit))
+            && MuHelperDailyUsageTracker.GetDailyUsage(this._player, this._player.GameContext.ServerTimeZone, this.Clock.GetUtcNow().UtcDateTime, configuration.DailyHoursLimit) >= TimeSpan.FromHours(configuration.DailyHoursLimit))
         {
             var vietnamese = string.Equals(this._player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
             await this._player.ShowBlueMessageAsync(vietnamese
@@ -164,6 +164,7 @@ public class MuHelper : AsyncDisposable
             MuHelperDailyUsageTracker.FlushUsage(
                 this._player,
                 this._player.GameContext.ServerTimeZone,
+                this.CurrentConfiguration.DailyHoursLimit,
                 ref this._lastUsageUtc,
                 this.Clock.GetUtcNow().UtcDateTime);
 

@@ -477,6 +477,114 @@ public class MuHelperTurnOffTests
         Assert.That(botOffline.LiveSessionTracker.StopReason, Is.Null, "Bots must not be stopped by AllowedMapNumbers or DailyHoursLimit.");
     }
 
+    /// <summary>Row 132 (1-3, 5): 10 minutes of 500ms ticks produce at most 11 writes, 0 when unlimited, and survive restart.</summary>
+    [Test]
+    public async ValueTask DailyUsage_TenMinutesOf500MsTicks_ThrottlesWritesAndSkipsStoreWhenUnlimitedAsync()
+    {
+        MuHelper.ResetDailyUsageForTests();
+        var (player, _) = await CreatePlayerAsync(new MuHelperConfiguration()).ConfigureAwait(false);
+        player.SelectedCharacter!.Id = Guid.NewGuid();
+        var stateKey = $"test-counting-{Guid.NewGuid():N}";
+        var counting = new CountingRowBackend();
+        HNMO.Persistence.HnmoPlayerStateRowStoreRegistry.RegisterBackend(stateKey, counting);
+
+        // 1) With a 1-hour limit: 10 minutes of 500 ms ticks (1,200 ticks) -> <= 11 writes, <= 2 LoadAll calls.
+        var t = new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc);
+        var lastUsageUtc = t;
+        for (var i = 0; i < 1200; i++)
+        {
+            t = t.AddMilliseconds(500);
+            Assert.That(
+                MuHelperDailyUsageTracker.RecordAndCheckExceeded(player, TimeZoneInfo.Utc, 1.0, ref lastUsageUtc, t, stateFilePath: stateKey),
+                Is.False);
+        }
+
+        Assert.That(counting.UpsertCalls, Is.InRange(1, 11), "Writes must be throttled to at most once per minute.");
+        Assert.That(counting.LoadAllCalls, Is.LessThanOrEqualTo(2), "Pruning LoadAll must run at most once per day change.");
+
+        // Simulated restart: clear in-memory cache and verify persisted usage is within 1 minute of 10m.
+        MuHelper.ResetDailyUsageForTests();
+        var reloaded = MuHelperDailyUsageTracker.GetDailyUsage(player, TimeZoneInfo.Utc, t, dailyHoursLimit: 1.0, stateFilePath: stateKey);
+        Assert.That(reloaded, Is.GreaterThanOrEqualTo(TimeSpan.FromMinutes(9)));
+        Assert.That(reloaded, Is.LessThanOrEqualTo(TimeSpan.FromMinutes(10)));
+
+        // 2) With DailyHoursLimit = 0: 10 minutes of 500 ms ticks -> 0 store calls.
+        counting.ResetCounts();
+        lastUsageUtc = t;
+        for (var i = 0; i < 1200; i++)
+        {
+            t = t.AddMilliseconds(500);
+            Assert.That(
+                MuHelperDailyUsageTracker.RecordAndCheckExceeded(player, TimeZoneInfo.Utc, 0, ref lastUsageUtc, t, stateFilePath: stateKey),
+                Is.False);
+        }
+
+        MuHelperDailyUsageTracker.FlushUsage(player, TimeZoneInfo.Utc, 0, ref lastUsageUtc, t, stateFilePath: stateKey);
+        Assert.That(counting.UpsertCalls, Is.Zero, "Unlimited mode must perform zero UpsertBatch calls.");
+        Assert.That(counting.LoadAllCalls, Is.Zero, "Unlimited mode must perform zero LoadAll calls.");
+    }
+
+    /// <summary>Row 132 (4): A day change between two ticks attributes pre-midnight time to the old day.</summary>
+    [Test]
+    public async ValueTask DailyUsage_DayChangeBetweenTicks_SplitsTimeAcrossMidnightAsync()
+    {
+        MuHelper.ResetDailyUsageForTests();
+        var (player, _) = await CreatePlayerAsync(new MuHelperConfiguration()).ConfigureAwait(false);
+        player.SelectedCharacter!.Id = Guid.NewGuid();
+        var stateKey = $"test-midnight-{Guid.NewGuid():N}";
+        var counting = new CountingRowBackend();
+        HNMO.Persistence.HnmoPlayerStateRowStoreRegistry.RegisterBackend(stateKey, counting);
+
+        var beforeMidnight = new DateTime(2026, 12, 1, 23, 59, 30, DateTimeKind.Utc);
+        var afterMidnight = new DateTime(2026, 12, 2, 0, 0, 30, DateTimeKind.Utc);
+        var lastUsageUtc = beforeMidnight;
+
+        Assert.That(
+            MuHelperDailyUsageTracker.RecordAndCheckExceeded(player, TimeZoneInfo.Utc, 1.0, ref lastUsageUtc, afterMidnight, stateFilePath: stateKey),
+            Is.False);
+        MuHelperDailyUsageTracker.FlushUsage(player, TimeZoneInfo.Utc, 1.0, ref lastUsageUtc, afterMidnight, stateFilePath: stateKey);
+
+        var day1 = MuHelperDailyUsageTracker.GetDailyUsage(player, TimeZoneInfo.Utc, beforeMidnight, dailyHoursLimit: 1.0, stateFilePath: stateKey);
+        var day2 = MuHelperDailyUsageTracker.GetDailyUsage(player, TimeZoneInfo.Utc, afterMidnight, dailyHoursLimit: 1.0, stateFilePath: stateKey);
+        Assert.That(day1, Is.EqualTo(TimeSpan.FromSeconds(30)));
+        Assert.That(day2, Is.EqualTo(TimeSpan.FromSeconds(30)));
+    }
+
+    private sealed class CountingRowBackend : HNMO.Persistence.IHnmoPlayerStateRowBackend
+    {
+        private readonly HNMO.Persistence.InMemoryHnmoPlayerStateRowBackend _inner = new();
+
+        public int LoadAllCalls { get; private set; }
+
+        public int UpsertCalls { get; private set; }
+
+        public void ResetCounts()
+        {
+            this.LoadAllCalls = 0;
+            this.UpsertCalls = 0;
+        }
+
+        public void EnsureSchema() => this._inner.EnsureSchema();
+
+        public IReadOnlyList<HNMO.Persistence.HnmoFeatureRow> LoadAll(string feature)
+        {
+            this.LoadAllCalls++;
+            return this._inner.LoadAll(feature);
+        }
+
+        public void UpsertBatch(IReadOnlyList<HNMO.Persistence.HnmoFeatureRow> upserts, IReadOnlyList<(string Feature, string ScopeId)> deletes)
+        {
+            this.UpsertCalls++;
+            this._inner.UpsertBatch(upserts, deletes);
+        }
+
+        public int ArchiveExpired(DateTime cutoffUtc, string? feature = null) => this._inner.ArchiveExpired(cutoffUtc, feature);
+
+        public int CountRows(string? feature = null) => this._inner.CountRows(feature);
+
+        public int CountArchivedRows(string? feature = null) => this._inner.CountArchivedRows(feature);
+    }
+
     private static async ValueTask<(Player Player, MuHelperFeaturePlugIn PlugIn)> CreatePlayerAsync(MuHelperConfiguration configuration)
     {
         var gameContext = GameContextTestHelper.CreateGameContext();
