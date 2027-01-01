@@ -115,26 +115,33 @@ public sealed class CustomModulesPackStore
         };
     }
 
-    /// <summary>Gets the active verified pack for <paramref name="realmKey"/>, or <c>null</c> when vanilla/off.</summary>
+    /// <summary>Gets the active verified pack for <paramref name="realmKey"/>, or <c>null</c> when vanilla/off/expired.</summary>
     /// <param name="realmKey">Target realm key.</param>
+    /// <param name="nowUtc">Optional UTC timestamp override.</param>
     /// <returns>The active <see cref="SignedCustomPackPayload"/> or <c>null</c>.</returns>
-    public SignedCustomPackPayload? GetActivePack(string realmKey)
+    public SignedCustomPackPayload? GetActivePack(string realmKey, DateTimeOffset? nowUtc = null)
     {
+        var now = nowUtc ?? DateTimeOffset.UtcNow;
         lock (this._gate)
         {
-            return this._packsByRealm.TryGetValue(realmKey, out var pack) ? pack : null;
+            return this._packsByRealm.TryGetValue(realmKey, out var pack) && pack.ExpiresAtUtc > now
+                ? pack
+                : null;
         }
     }
 
     /// <summary>Returns whether a module switch (<c>titles</c>, <c>tints</c>, <c>weather</c>, <c>ranks_and_rings</c>, <c>invasions</c>) is enabled on the active pack.</summary>
     /// <param name="realmKey">Target realm key.</param>
     /// <param name="moduleKey">Module switch key.</param>
-    /// <returns><c>true</c> only when a verified pack is active and explicitly enables <paramref name="moduleKey"/>.</returns>
-    public bool IsModuleActive(string realmKey, string moduleKey)
+    /// <param name="nowUtc">Optional UTC timestamp override.</param>
+    /// <returns><c>true</c> only when a verified, non-expired pack is active and explicitly enables <paramref name="moduleKey"/>.</returns>
+    public bool IsModuleActive(string realmKey, string moduleKey, DateTimeOffset? nowUtc = null)
     {
+        var now = nowUtc ?? DateTimeOffset.UtcNow;
         lock (this._gate)
         {
             return this._packsByRealm.TryGetValue(realmKey, out var pack)
+                && pack.ExpiresAtUtc > now
                 && pack.Switches.TryGetValue(moduleKey, out var on)
                 && on;
         }

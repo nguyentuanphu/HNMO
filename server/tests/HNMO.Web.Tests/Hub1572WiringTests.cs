@@ -526,6 +526,8 @@ public class Hub1572WiringTests
             Assert.That(custBroken.IsValid, Is.False);
             Assert.That(store.GetActivePack("s6"), Is.Not.Null);
             Assert.That(store.IsModuleActive("s6", "titles"), Is.True);
+            Assert.That(store.GetActivePack("s6", now.AddHours(3)), Is.Null);
+            Assert.That(store.IsModuleActive("s6", "titles", now.AddHours(3)), Is.False);
         }
         finally
         {

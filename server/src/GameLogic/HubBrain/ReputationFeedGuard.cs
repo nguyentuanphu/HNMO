@@ -211,7 +211,7 @@ public sealed class ReputationFeedGuard
                 SignedEnvelopeStatus.Malformed,
                 "REPUTATION_HUB_UNREACHABLE",
                 "Hub reputation feed endpoint could not be reached.",
-                "Không thể kết nối tới máy chủ Hub để tải bảng tin chống gian lận.");
+                "Không thể kết nối tới Hub để tải bảng tin chống gian lận.");
             this.RecordFailure(err.MessageEn);
             return err;
         }
