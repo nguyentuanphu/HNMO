@@ -56,16 +56,17 @@ public sealed class ArenaDuels
         }
     }
 
-    /// <summary>The website's leaderboards as JSON (all time and this Sydney week).</summary>
+    /// <summary>The website's leaderboards as JSON (all time and this week in <paramref name="timeZone"/>).</summary>
     /// <param name="store">The store.</param>
+    /// <param name="timeZone">Optional host time zone; defaults to <see cref="ArenaRanking.SydneyTime"/>.</param>
     /// <returns>Plain-ASCII JSON.</returns>
-    public static string LeaderboardJson(ArenaStore store)
+    public static string LeaderboardJson(ArenaStore store, TimeZoneInfo? timeZone = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         var now = DateTime.UtcNow;
-        var (allTime, week) = store.Read(d => ArenaRanking.Leaderboards(d, now, 50));
+        var (allTime, week) = store.Read(d => ArenaRanking.Leaderboards(d, now, 50, timeZone));
         static object Row(ArenaPlayerRecord r) => new { name = r.CharacterName, className = r.ClassName, rating = r.Rating, wins = r.Wins, losses = r.Losses, weekWins = r.WeekWins, weekLosses = r.WeekLosses };
-        var weekKey = ArenaRanking.WeekKey(now);
+        var weekKey = ArenaRanking.WeekKey(now, timeZone);
         var guilds = store.Read(d => d.Guilds.Values.ToList());
         var guildWeek = guilds.Where(g => g.Week == weekKey && g.WeekWins + g.WeekLosses > 0).OrderByDescending(g => g.WeekWins).ThenBy(g => g.WeekLosses).ThenBy(g => g.Name, StringComparer.Ordinal)
             .Select(g => new { name = g.Name, wins = g.WeekWins, losses = g.WeekLosses }).Take(20).ToList();
@@ -187,7 +188,8 @@ public sealed class ArenaDuels
     {
         var now = DateTime.UtcNow;
         var login = player.Account?.LoginName ?? string.Empty;
-        var (me, allTime, week) = this._store.Read(d => (ArenaRanking.Of(d, login, now), ArenaRanking.Leaderboards(d, now, 10).AllTime, ArenaRanking.Leaderboards(d, now, 10).Week));
+        var hostZone = player.GameContext.ServerTimeZone;
+        var (me, allTime, week) = this._store.Read(d => (ArenaRanking.Of(d, login, now, hostZone), ArenaRanking.Leaderboards(d, now, 10, hostZone).AllTime, ArenaRanking.Leaderboards(d, now, 10, hostZone).Week));
         static object Row(ArenaPlayerRecord r) => new { name = r.CharacterName, className = r.ClassName, rating = r.Rating, wins = r.Wins, losses = r.Losses, weekWins = r.WeekWins, weekLosses = r.WeekLosses };
         return new
         {
@@ -211,14 +213,16 @@ public sealed class ArenaDuels
     internal async ValueTask RecordAsync(Player winner, Player loser)
     {
         var now = DateTime.UtcNow;
+        var hostZone = winner.GameContext.ServerTimeZone;
         var (w, l) = this._store.Mutate(d =>
         {
-            var before = (Winner: ArenaRanking.Of(d, winner.Account?.LoginName ?? string.Empty, now).Rating, Loser: ArenaRanking.Of(d, loser.Account?.LoginName ?? string.Empty, now).Rating);
+            var before = (Winner: ArenaRanking.Of(d, winner.Account?.LoginName ?? string.Empty, now, hostZone).Rating, Loser: ArenaRanking.Of(d, loser.Account?.LoginName ?? string.Empty, now, hostZone).Rating);
             var after = ArenaRanking.Record(
                 d,
                 (winner.Account?.LoginName ?? winner.Name, winner.Name, ClassOf(winner)),
                 (loser.Account?.LoginName ?? loser.Name, loser.Name, ClassOf(loser)),
-                now);
+                now,
+                hostZone);
             return (true, ((Rating: after.Winner.Rating, Change: after.Winner.Rating - before.Winner), (Rating: after.Loser.Rating, Change: after.Loser.Rating - before.Loser)));
         });
 
@@ -226,7 +230,7 @@ public sealed class ArenaDuels
         var (winnerPoints, loserPoints) = (0, 0);
         if (Persistence.ArenaShared.Current is { } shared)
         {
-            var day = TimeZoneInfo.ConvertTimeFromUtc(now, SydneyZone).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            var day = ArenaRanking.DayKey(now, hostZone);
             try
             {
                 if (winner.Account?.LoginName is { Length: > 0 } wl)

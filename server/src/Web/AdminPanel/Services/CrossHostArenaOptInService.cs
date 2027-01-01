@@ -186,11 +186,18 @@ public sealed class CrossHostArenaOptInService
         return text.Length > 48 ? text[..48] : text;
     }
 
+    /// <summary>Computes the ISO week key (e.g. <c>2027-W01</c>) in <paramref name="timeZone"/> (defaults to <c>Australia/Sydney</c>, DST-aware +10/+11).</summary>
+    /// <param name="utcNow">Current UTC timestamp.</param>
+    /// <param name="timeZone">Optional host time zone.</param>
+    /// <returns>The week key.</returns>
+    public static string GetHostWeekKey(DateTimeOffset utcNow, TimeZoneInfo? timeZone = null)
+        => ArenaRanking.WeekKey(utcNow.UtcDateTime, timeZone);
+
     /// <summary>Computes the ISO week key (e.g. <c>2027-W01</c>) in the real <c>Australia/Sydney</c> time zone (DST-aware +10/+11).</summary>
     /// <param name="utcNow">Current UTC timestamp.</param>
     /// <returns>The Sydney week key.</returns>
     public static string GetSydneyWeekKey(DateTimeOffset utcNow)
-        => ArenaRanking.WeekKey(utcNow.UtcDateTime);
+        => GetHostWeekKey(utcNow, null);
 
     /// <summary>Builds weekly display-only previews for every running realm that has an <see cref="ArenaPlugIn"/>.</summary>
     /// <param name="servers">Running game servers.</param>
