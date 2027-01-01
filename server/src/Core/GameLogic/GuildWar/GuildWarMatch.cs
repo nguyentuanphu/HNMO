@@ -71,12 +71,15 @@ internal sealed class GuildWarMatch
     /// <param name="player">Who answers.</param>
     public void Refuse(Player player)
     {
+        bool cancel;
         lock (this._lock)
         {
-            if (player == this._asked)
-            {
-                this.CancelRequest();
-            }
+            cancel = player == this._asked && this.CancelRequest();
+        }
+
+        if (cancel)
+        {
+            this._answered.Cancel();
         }
     }
 
@@ -85,6 +88,7 @@ internal sealed class GuildWarMatch
     /// <param name="field">The map for a soccer match, if there is one.</param>
     public void Accept(Player player, SoccerGameMap? field)
     {
+        bool cancel;
         lock (this._lock)
         {
             if (player != this._asked || this._state != GuildWarState.Requested)
@@ -95,20 +99,26 @@ internal sealed class GuildWarMatch
             if (this.WarType == GuildWarType.Soccer
                 && (this.Battle = field is null ? null : SoccerBattle.TryBegin(field, player.GameContext, this.AddGoal)) is null)
             {
-                this.CancelRequest();
-                return;
+                cancel = this.CancelRequest();
             }
-
-            _ = this._answered.CancelAsync();
-            this._state = GuildWarState.Started;
-            this.AddTeam(this._asked, this._first);
-            this.AddTeam(this._requester, this._second);
-            if (this.Battle is { } battle)
+            else
             {
-                this._requester.RunInBackground(battle.AddBallAsync);
-            }
+                cancel = true;
+                this._state = GuildWarState.Started;
+                this.AddTeam(this._asked, this._first);
+                this.AddTeam(this._requester, this._second);
+                if (this.Battle is { } battle)
+                {
+                    this._requester.RunInBackground(battle.AddBallAsync);
+                }
 
-            this.ShowScore();
+                this.ShowScore();
+            }
+        }
+
+        if (cancel)
+        {
+            this._answered.Cancel();
         }
     }
 
@@ -133,11 +143,12 @@ internal sealed class GuildWarMatch
     /// <remarks>Unconfirmed: that a war ends without any winner when a guild master leaves.</remarks>
     public void Leave(Player player)
     {
+        var cancel = false;
         lock (this._lock)
         {
             if (this._state == GuildWarState.Requested)
             {
-                this.CancelRequest();
+                cancel = this.CancelRequest();
             }
             else if (this._state == GuildWarState.Started && this._participants.Remove(player, out var context))
             {
@@ -161,6 +172,11 @@ internal sealed class GuildWarMatch
             {
                 // It's over.
             }
+        }
+
+        if (cancel)
+        {
+            this._answered.Cancel();
         }
     }
 
@@ -217,24 +233,30 @@ internal sealed class GuildWarMatch
             return;
         }
 
+        bool cancel;
         lock (this._lock)
         {
-            this.CancelRequest();
+            cancel = this.CancelRequest();
+        }
+
+        if (cancel)
+        {
+            await this._answered.CancelAsync().ConfigureAwait(false);
         }
     }
 
-    private void CancelRequest()
+    private bool CancelRequest()
     {
         if (this._state != GuildWarState.Requested)
         {
-            return;
+            return false;
         }
 
         this._state = GuildWarState.Ended;
-        _ = this._answered.CancelAsync();
         this._asked.LeaveGuildWar(this._first);
         this._requester.LeaveGuildWar(this._second);
         this._requester.Show<IShowShowGuildWarRequestResultPlugIn>(x => x.ShowResultAsync(GuildWarRequestResult.Failed));
+        return true;
     }
 
     /// <summary>Lets a guild master and those members of the guild take part who are in the same party.</summary>

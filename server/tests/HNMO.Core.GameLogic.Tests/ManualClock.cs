@@ -71,14 +71,40 @@ internal sealed class ManualClock : IClock
 
     public Task Delay(TimeSpan delay, CancellationToken cancellationToken = default)
     {
-        var source = new TaskCompletionSource();
+        var source = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (this._lock)
         {
             this.Delays.Add(delay.TotalMilliseconds);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return Task.FromCanceled(cancellationToken);
+            }
+
             this._delays.Add((this._now + delay, source));
         }
 
-        cancellationToken.Register(() => source.TrySetCanceled(cancellationToken));
+        if (cancellationToken.CanBeCanceled)
+        {
+            var registration = cancellationToken.Register(
+                static state =>
+                {
+                    var (clock, entrySource, token) = ((ManualClock, TaskCompletionSource, CancellationToken))state!;
+                    lock (clock._lock)
+                    {
+                        clock._delays.RemoveAll(d => ReferenceEquals(d.Source, entrySource));
+                    }
+
+                    entrySource.TrySetCanceled(token);
+                },
+                (this, source, cancellationToken));
+            _ = source.Task.ContinueWith(
+                static (_, state) => ((CancellationTokenRegistration)state!).Dispose(),
+                registration,
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+        }
+
         return source.Task;
     }
 }

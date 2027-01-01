@@ -449,17 +449,22 @@ internal class StoreTests : ActionTestBase
 
         await this.OpenAsync("A").ConfigureAwait(false);
         await new OpenStoreAction().OpenStoreAsync(this._buyer, "B").ConfigureAwait(false);
-        using var start = new ManualResetEventSlim();
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var all = Enumerable.Range(0, Count).SelectMany(i => new[] { Run(this.Player, this._buyer, i), Run(this._buyer, this.Player, i) }).ToList();
-        start.Set();
+        start.SetResult();
         await Task.WhenAll(all).WaitAsync(TimeSpan.FromSeconds(20)).ConfigureAwait(false);
-        Assert.That(() => (this.Player.Inventory!.Items.Count, this._buyer.Inventory!.Items.Count), Is.EqualTo((Count, Count)).After(5000, 10));
+        foreach (var player in new[] { this.Player, this._buyer })
+        {
+            await player.RunPersistenceExclusiveAsync(() => default).AsTask().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        }
+
+        Assert.That(() => (this.Player.ShopStorage!.Items.Count, this.Player.ShopStorage.StoreOpen, this._buyer.ShopStorage!.Items.Count, this._buyer.ShopStorage.StoreOpen), Is.EqualTo((0, false, 0, false)).After(5000, 10));
+        Assert.That((this.Player.Inventory!.Items.Count, this._buyer.Inventory!.Items.Count), Is.EqualTo((Count, Count)));
         Assert.That((this.Player.Money, this._buyer.Money), Is.EqualTo((500 - Count, 500 + Count)));
-        Assert.That(() => (this.Player.ShopStorage!.Items.Count, this._buyer.ShopStorage!.StoreOpen), Is.EqualTo((0, false)).After(5000, 10));
 
         Task Run(Player buyer, Player seller, int i) => Task.Run(async () =>
         {
-            start.Wait();
+            await start.Task.ConfigureAwait(false);
             var buying = () => new BuyRequestAction().BuyItemAsync(buyer, seller, (byte)(Slot + i));
             await (isInside ? buyer.RunPersistenceExclusiveAsync(buying) : buying()).ConfigureAwait(false);
         });

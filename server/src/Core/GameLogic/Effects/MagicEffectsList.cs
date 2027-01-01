@@ -89,6 +89,8 @@ public sealed class MagicEffectsList(IAttackable owner, IAttributeSystem attribu
         var end = new CancellationTokenSource();
         var time = effect.HasEnd ? clock.Delay(effect.Duration, end.Token) : Task.Delay(effect.Duration, end.Token);
         var views = new List<AreaChange>();
+        CancellationTokenSource? rejected = null;
+        CancellationTokenSource? replaced = null;
         lock (this._presence.Gate)
         {
             // Under the gate it can't die in between.
@@ -97,49 +99,59 @@ public sealed class MagicEffectsList(IAttackable owner, IAttributeSystem attribu
             {
                 if (isDead || this._isDisposed)
                 {
-                    _ = end.CancelAsync();
-                    return;
+                    rejected = end;
                 }
-
-                if (effect.HasEnd && effect.ExpiresAtUtc is null)
+                else
                 {
-                    effect.ExpiresAtUtc = clock.UtcNow + effect.Duration;
-                }
-
-                if (this._effects.TryGetValue(effect.Id, out var existing))
-                {
-                    // Preserve active Poison/Bleeding tick timers when re-applied.
-                    if (existing.Effect is PoisonMagicEffect or BleedingMagicEffect
-                        && effect is PoisonMagicEffect or BleedingMagicEffect)
+                    if (effect.HasEnd && effect.ExpiresAtUtc is null)
                     {
-                        _ = end.CancelAsync();
-                        return;
+                        effect.ExpiresAtUtc = clock.UtcNow + effect.Duration;
                     }
 
-                    // Do not let non-purchased effects overwrite or shorten paid boosts.
-                    if (existing.Effect.IsPurchased && !effect.IsPurchased)
+                    if (this._effects.TryGetValue(effect.Id, out var existing))
                     {
-                        _ = end.CancelAsync();
-                        return;
+                        // Preserve active Poison/Bleeding tick timers when re-applied.
+                        if (existing.Effect is PoisonMagicEffect or BleedingMagicEffect
+                            && effect is PoisonMagicEffect or BleedingMagicEffect)
+                        {
+                            rejected = end;
+                        }
+                        else if (existing.Effect.IsPurchased && !effect.IsPurchased)
+                        {
+                            // Do not let non-purchased effects overwrite or shorten paid boosts.
+                            rejected = end;
+                        }
+                        else if (ShouldKeepExistingBuff(existing.Effect, effect))
+                        {
+                            // Do not let weaker buffs overwrite stronger ones or shorten equal buffs.
+                            rejected = end;
+                        }
                     }
 
-                    // Do not let weaker buffs overwrite stronger ones or shorten equal buffs.
-                    if (ShouldKeepExistingBuff(existing.Effect, effect))
+                    if (rejected is null)
                     {
-                        _ = end.CancelAsync();
-                        return;
+                        replaced = this.TakeOut(effect.Id);
+                        foreach (var powerUp in effect.PowerUps)
+                        {
+                            attributes.AddElement(powerUp.Element, powerUp.Target);
+                        }
+
+                        this._effects.Add(effect.Id, (effect, end));
+                        this.QueueView<IActivateMagicEffectPlugIn>(effect, x => x.ActivateMagicEffectAsync(effect, owner), views);
                     }
                 }
-
-                this.TakeOut(effect.Id);
-                foreach (var powerUp in effect.PowerUps)
-                {
-                    attributes.AddElement(powerUp.Element, powerUp.Target);
-                }
-
-                this._effects.Add(effect.Id, (effect, end));
-                this.QueueView<IActivateMagicEffectPlugIn>(effect, x => x.ActivateMagicEffectAsync(effect, owner), views);
             }
+        }
+
+        if (rejected is not null)
+        {
+            await rejected.CancelAsync().ConfigureAwait(false);
+            return;
+        }
+
+        if (replaced is not null)
+        {
+            await replaced.CancelAsync().ConfigureAwait(false);
         }
 
         _ = this.WorkAsync(effect, end.Token);
@@ -167,15 +179,32 @@ public sealed class MagicEffectsList(IAttackable owner, IAttributeSystem attribu
     /// <summary>Ends all effects without showing it.</summary>
     public void Dispose()
     {
+        List<CancellationTokenSource> toCancel = [];
         lock (this._lock)
         {
             this._isDisposed = true;
             foreach (var number in this._effects.Keys.ToList())
             {
-                this.TakeOut(number);
+                if (this.TakeOut(number) is { } end)
+                {
+                    toCancel.Add(end);
+                }
             }
         }
+
+        foreach (var end in toCancel)
+        {
+            end.Cancel();
+        }
     }
+
+    private static Task CancelAllAsync(List<CancellationTokenSource> toCancel)
+        => toCancel.Count switch
+        {
+            0 => Task.CompletedTask,
+            1 => toCancel[0].CancelAsync(),
+            _ => Task.WhenAll(toCancel.Select(x => x.CancelAsync())),
+        };
 
     private static bool ShouldKeepExistingBuff(MagicEffect existing, MagicEffect incoming)
     {
@@ -201,6 +230,7 @@ public sealed class MagicEffectsList(IAttackable owner, IAttributeSystem attribu
     {
         var isActive = false;
         var views = new List<AreaChange>();
+        List<CancellationTokenSource> toCancel = [];
         lock (this._presence.Gate)
         {
             lock (this._lock)
@@ -208,21 +238,26 @@ public sealed class MagicEffectsList(IAttackable owner, IAttributeSystem attribu
                 foreach (var effect in this._effects.Values.Select(x => x.Effect).Where(x => condition(x)).ToList())
                 {
                     isActive = true;
-                    this.TakeOut(effect.Id, isTimeOver);
+                    if (this.TakeOut(effect.Id, isTimeOver) is { } end)
+                    {
+                        toCancel.Add(end);
+                    }
+
                     this.QueueView<IDeactivateMagicEffectPlugIn>(effect, x => x.DeactivateMagicEffectAsync(effect, owner), views);
                 }
             }
         }
 
+        await CancelAllAsync(toCancel).ConfigureAwait(false);
         await this.ShowAsync(views).ConfigureAwait(false);
         return isActive;
     }
 
-    private void TakeOut(short number, bool isTimeOver = false)
+    private CancellationTokenSource? TakeOut(short number, bool isTimeOver = false)
     {
         if (!this._effects.Remove(number, out var entry))
         {
-            return;
+            return null;
         }
 
         foreach (var powerUp in entry.Effect.PowerUps)
@@ -230,11 +265,8 @@ public sealed class MagicEffectsList(IAttackable owner, IAttributeSystem attribu
             attributes.RemoveElement(powerUp.Element, powerUp.Target);
         }
 
-        if (!isTimeOver)
-        {
-            // What it wakes up must not run under the lock.
-            _ = entry.End.CancelAsync();
-        }
+        // What it wakes up must not run under the lock.
+        return isTimeOver ? null : entry.End;
     }
 
     private void QueueView<TView>(MagicEffect effect, Func<TView, ValueTask> action, List<AreaChange> views)
