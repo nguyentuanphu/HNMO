@@ -115,7 +115,7 @@ export function buildServerRulesSummaryCard(
 
   return {
     readOnly: true,
-    title: input.serverName.trim() || (isVi ? 'Máy chủ HNMO' : 'HNMO Realm'),
+    title: input.serverName.trim() || (isVi ? 'Server HNMO' : 'HNMO Realm'),
     difficultyPreset,
     difficultyBadge,
     ratesSummary,

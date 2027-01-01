@@ -44,7 +44,7 @@ export function getDisclaimerSections(locale: DisclaimerLocale): readonly Discla
       {
         id: 'temporary-clone',
         heading: '1. Bản sao tạm thời',
-        body: 'Nhân vật vào đấu trường chỉ là bản sao tạm thời. Không có vật phẩm hay Zen nào được mang về máy chủ gốc và không ảnh hưởng tới nhân vật gốc của bạn.',
+        body: 'Nhân vật vào đấu trường chỉ là bản sao tạm thời. Không có vật phẩm hay Zen nào được mang về server gốc và không ảnh hưởng tới nhân vật gốc của bạn.',
       },
       {
         id: 'fair-play',

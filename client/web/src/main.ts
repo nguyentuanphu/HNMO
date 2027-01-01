@@ -2014,7 +2014,7 @@ class StartupAbortedError extends Error {
 }
 
 const destinationGone = (): string => (currentLanguage() === 'vi'
-  ? 'Máy chủ cần vào hiện không còn hoặc không xác nhận được. Hãy đăng nhập lại để chọn máy chủ.'
+  ? 'Server cần vào hiện không còn hoặc không xác nhận được. Hãy đăng nhập lại để chọn server.'
   : 'The server to enter is not available any more, or could not be confirmed. Log in again to choose a server.');
 
 /** The server being played (its start screen column and id): where "Leave the Arena" comes back to. */
@@ -2198,7 +2198,7 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
   }
   if (!source.decided && !source.servers().length && source.allClosed()) { source.dispose(); throw new Error('The connect server lists no game servers.'); }
   // The list is there: the status line says what to do next and fades, instead of covering the servers.
-  setStatus(currentLanguage() === 'vi' ? 'Chọn máy chủ.' : 'Choose a server.', 1);
+  setStatus(currentLanguage() === 'vi' ? 'Chọn server.' : 'Choose a server.', 1);
   // Servers of one world stand together, in the order of the worlds list.
   base.sort((a, b) => (a.meta?.worldOrder ?? 0) - (b.meta?.worldOrder ?? 0) || a.id - b.id);
   const quick = loadQuickPlay();
@@ -4330,7 +4330,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       window.setTimeout(() => window.location.reload(), 120);
     });
   };
-  const doSwitchServer = () => leaveWorld(2, currentLanguage() === 'vi' ? 'Quay lại màn hình chọn máy chủ?' : 'Return to the server selection screen?');
+  const doSwitchServer = () => leaveWorld(2, currentLanguage() === 'vi' ? 'Quay lại màn hình chọn server?' : 'Return to the server selection screen?');
   state.switchServer = doSwitchServer;
   const sysMenu = new SysMenu({
     click: () => sounds.click(),
