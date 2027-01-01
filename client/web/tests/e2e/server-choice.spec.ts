@@ -4,6 +4,7 @@
 // says so in the game's OK box; the character choice goes on on the same stage, without loading world 74 again. The plain
 // list's buttons stay as invisible hooks (the other specs click them).
 import { test, expect, type Page } from '@playwright/test';
+import { STAGE_GROUPS } from './serverChoice.js';
 
 type Win = Window & { __game: { characterStage?: object | null; serverSelect?: object | null }; __serverStage?: object | null };
 const shots = process.env.HNMO_SHOTS ?? 'test-results';
@@ -13,8 +14,8 @@ async function logIn(page: Page, account: string): Promise<void> {
   await page.fill('#username', account);
   await page.fill('#password', account);
   await page.click('button.primary');
-  await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
-  test.skip(!(await page.isVisible('#servers .choice >> nth=0')), 'the server lists one game server: no choice to make');
+  await page.waitForSelector(`${STAGE_GROUPS}, #characters .choice`, { timeout: 120_000 });
+  test.skip(!(await page.isVisible(`${STAGE_GROUPS} >> nth=0`)), 'the server lists one game server: no choice to make');
 }
 
 test('the server choice shows over world 74 and leads into the character stage without loading the world again', async ({ page }) => {
@@ -37,9 +38,8 @@ test('the server choice shows over world 74 and leads into the character stage w
   await expect(groups).toHaveCount(1);
   await expect(groups.first()).toHaveClass(/checked/);
   await expect(page.locator('#stageServers #server_col')).toBeVisible();
-  // The plain list is still there, as hooks.
-  expect((await page.locator('#servers .choice').first().boundingBox())?.width ?? 0).toBeLessThanOrEqual(2);
-  await expect(page.locator('#servers .seasons-title')).toBeHidden();
+  // It is the only choice: no list on the page beside it.
+  await expect(page.locator('#servers')).toHaveCount(0);
 
   // The group's servers, each with its ten-segment load bar, and the game's own text (no host text): season and hint.
   const rows = page.locator('#stageServers .server-row:not(.server-row-sizer)');

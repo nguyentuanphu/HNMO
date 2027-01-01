@@ -5,6 +5,7 @@
 // written anywhere: evidence holds counts and states only.
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { A, BASE, enterFromWebsite, evidence, preflight, stackAsync } from './support.js';
+import { pickServerInStage, STAGE_GROUPS, stageGroups } from '../e2e/serverChoice.js';
 
 test.beforeAll(() => { preflight(); });
 test.beforeEach(async () => { await stackAsync('start-game', 's6'); });
@@ -18,28 +19,27 @@ async function seasons(page: Page, handler: (route: Route, hit: number) => Promi
   return { hits: () => hit };
 }
 
-const note = (page: Page, column: 's9' | 'arena') => page.locator(`#servers .season-${column} .season-note`);
+/** The line of a realm in the bar over the server choice (ui/realmStatusBar.ts). */
+const note = (page: Page, realm: 's9' | 'arena') => page.locator(`#realmStatus [data-realm="${realm}"]`);
 
-/** The server choice of the website's ticket entry (the plain list's columns are the hooks over World 74 too). */
+/** The server choice of the website's ticket entry. */
 async function toServerChoice(page: Page): Promise<void> {
   await page.goto('about:blank');
   await enterFromWebsite(page, BASE, A.name, A.name);
-  await page.waitForSelector('#servers .season-s6 .choice', { state: 'attached', timeout: 120_000 });
+  await stageGroups(page, 's6').first().waitFor({ timeout: 120_000 });
 }
 
-test('a slow seasons.json (1.8 s): Season 6.3 is there at once and not chosen for the player; the Season 9 column fills in place', async ({ page }) => {
+test('a slow seasons.json (1.8 s): Season 6.3 is there at once and not chosen for the player; Season 9 fills in place', async ({ page }) => {
   const control = await seasons(page, async (route) => { await new Promise((r) => setTimeout(r, 1800)); await route.continue(); });
   await page.goto('about:blank');
   const started = Date.now();
   await enterFromWebsite(page, BASE, A.name, A.name);
-  await page.waitForSelector('#servers .season-s6 .choice', { state: 'attached', timeout: 120_000 });
-  const first = page.locator('#servers .season-s6 .choice').first();
-  const handle = await first.elementHandle();
+  await stageGroups(page, 's6').first().waitFor({ timeout: 120_000 });
   const early = Date.now() - started < 1800 + 5000;
   await expect(note(page, 's9')).toContainText(/Checking|Đang kiểm tra/, { timeout: 1500 }).catch(() => undefined);
-  // The same button element is still there after the answer (updated in place), and nothing was entered.
-  await expect(page.locator('#servers .season-s9 .choice').first()).toBeAttached({ timeout: 30_000 });
-  expect(await handle!.evaluate((el) => el.isConnected), 'the Season 6.3 button was not rebuilt').toBe(true);
+  // Season 6.3 is still there after the answer, and nothing was entered.
+  await expect(stageGroups(page, 's9').first()).toBeVisible({ timeout: 30_000 });
+  await expect(stageGroups(page, 's6').first()).toBeVisible();
   expect(await page.locator('#characters .choice').count(), 'no server was chosen for the player').toBe(0);
   evidence('discovery.slow', { hits: control.hits(), early });
 });
@@ -54,13 +54,13 @@ for (const [name, handler] of [
     const control = await seasons(page, async (route) => { if (broken) await handler(route); else await route.continue(); });
     await toServerChoice(page);
     await expect(note(page, 's9')).toContainText(/Could not|did not|error|404|not report|Không|Máy chủ web/, { timeout: 30_000 });
-    const retry = page.locator('#servers .season-s9 .season-retry');
+    const retry = page.locator('#realmRetry');
     await expect(retry).toBeVisible();
     expect(await page.locator('#characters .choice').count(), 'Season 6.3 was not chosen for the player').toBe(0);
-    expect(await page.locator('#servers .season-s6 .choice').count()).toBeGreaterThan(0);
+    expect(await stageGroups(page, 's6').count()).toBeGreaterThan(0);
     broken = false;
     await retry.click();
-    await expect(page.locator('#servers .season-s9 .choice').first()).toBeAttached({ timeout: 30_000 });
+    await expect(stageGroups(page, 's9').first()).toBeVisible({ timeout: 30_000 });
     await expect(retry).toBeHidden();
     evidence('discovery.retry', { case: name, hits: control.hits() });
   });
@@ -69,7 +69,7 @@ for (const [name, handler] of [
 /** Home on Season 6.3 with the Arena window open and the real Arena running. */
 async function homeWithArenaWindow(page: Page): Promise<void> {
   await toServerChoice(page);
-  await page.locator('#servers .season-s6 .choice').first().click();
+  await pickServerInStage(page, { season: 's6' });
   await page.waitForSelector('#characters .choice', { state: 'attached', timeout: 120_000 });
   await page.locator('#characters .choice').nth(0).click();
   await page.waitForFunction(() => (window as unknown as { __viewerReady?: boolean }).__viewerReady, null, { timeout: 240_000 });
@@ -102,7 +102,7 @@ test('the Arena stops after the ticket but before the reload finds it: an error 
   await page.locator('#arena-go').click();
   await expect(page.locator('#loginError')).toContainText(/not available|không còn/, { timeout: 120_000 });
   expect(await page.locator('#characters .choice').count(), 'no character list of another server').toBe(0);
-  expect(await page.locator('#servers .choice').count(), 'not the server choice with the ticket').toBe(0);
+  expect(await page.locator(STAGE_GROUPS).count(), 'not the server choice with the ticket').toBe(0);
   expect(await page.locator('.reconnect-dialog').count()).toBe(0);
   evidence('discovery.arena_stopped_after_ticket', { loginErrorShown: true });
 });

@@ -8,6 +8,7 @@ import {
   A, B, BASE, Observer, TicketGate, enterFromWebsite, evidence, isOnline, now, pidOf, preflight, seasonOfPort,
   signInWebsiteAs, stack, stackAsync, ticketLog, ticketLogMark, type Season, type Who,
 } from './support.js';
+import { pickServerInStage, STAGE_GROUPS } from '../e2e/serverChoice.js';
 
 type Win = Window & { __game: { hero?: { name: string } | null; connection?: { closed: boolean } }; __viewerReady?: boolean; __beforeDrop?: boolean };
 const SEASONS: Season[] = ['s6', 's9', 'arena'];
@@ -29,8 +30,7 @@ async function enter(run: Run, who: Who, column: Season, serverIndex = 0, charac
   const { page } = run;
   await page.goto('about:blank'); // a new document: a hash-only navigation would not run the ticket entry again
   await enterFromWebsite(page, BASE, who.name, who.password);
-  await page.waitForSelector('#servers .choice', { state: 'attached', timeout: 120_000 });
-  await page.locator(`#servers .season-${column} .choice`).nth(serverIndex).click();
+  await pickServerInStage(page, { season: column, serverIndex });
   await page.waitForSelector('#characters .choice', { state: 'attached', timeout: 120_000 });
   await page.locator('#characters .choice').nth(characterIndex).click();
   await page.waitForFunction(() => (window as unknown as Win).__viewerReady, null, { timeout: 240_000 });
@@ -39,7 +39,7 @@ async function enter(run: Run, who: Who, column: Season, serverIndex = 0, charac
 
 /** At the server choice (after Cancel's reload): picks Season 6.3's first server, which is where the ticket in the address is redeemed. */
 async function pickServerAfterReload(page: Page, column: Season = 's6'): Promise<void> {
-  await page.locator(`#servers .season-${column} .choice`).nth(0).click();
+  await pickServerInStage(page, { season: column });
   await page.waitForSelector('#characters .choice', { state: 'attached', timeout: 120_000 });
 }
 
@@ -225,7 +225,7 @@ test('3. account change: the website session becomes B while A plays; after a dr
   evidence('3.plan_storage', { planInSessionStorageWhileTrying: planWhileTrying });
 
   await Promise.all([page.waitForEvent('load', { timeout: 60_000 }), page.locator('.reconnect-dialog #cancel').click()]);
-  await page.waitForSelector('#servers .choice', { state: 'attached', timeout: 120_000 });
+  await page.waitForSelector(STAGE_GROUPS, { timeout: 120_000 });
   const f5AtChoice = obs.f5_24 - f5Before;
   await pickServerAfterReload(page);
   const log = ticketLog(mark);
@@ -273,7 +273,7 @@ async function cancelWhileHeld(page: Page, run: Run, lateReleaseMs: number): Pro
     await loaded;
     const loadS = (now() - clickAt) / 1000;
     expect(gate.holding, 'the old answer is still held when the page has already moved on').toBe(true);
-    await page.waitForSelector('#servers .choice', { state: 'attached', timeout: 120_000 });
+    await page.waitForSelector(STAGE_GROUPS, { timeout: 120_000 });
     if (lateReleaseMs > 0) await page.waitForTimeout(lateReleaseMs);
     gate.freeNow(); // the old answer arrives late, to a page that no longer asks for it
     await page.waitForTimeout(1500);
@@ -326,8 +326,8 @@ test('5. Cancel checks the website session on its own: ended -> website login bu
   obs.away = false;
   await page.goto('about:blank');
   await enterFromWebsite(page, BASE, A.name, A.password);
-  await page.waitForSelector('#servers .choice', { state: 'attached', timeout: 120_000 });
-  await page.locator('#servers .season-s6 .choice').nth(0).click();
+  await page.waitForSelector(STAGE_GROUPS, { timeout: 120_000 });
+  await pickServerInStage(page, { season: 's6' });
   await page.waitForSelector('#characters .choice', { state: 'attached', timeout: 120_000 });
   await page.locator('#characters .choice').nth(0).click();
   await page.waitForFunction(() => (window as unknown as Win).__viewerReady, null, { timeout: 240_000 });
@@ -345,7 +345,7 @@ test('5. Cancel checks the website session on its own: ended -> website login bu
   await expect(unreachable).not.toContainText('session');
   reachable = true;
   await Promise.all([page.waitForEvent('load', { timeout: 60_000 }), unreachable.locator('#gcd_btn_primary').click()]);
-  await page.waitForSelector('#servers .choice', { state: 'attached', timeout: 120_000 });
+  await page.waitForSelector(STAGE_GROUPS, { timeout: 120_000 });
   evidence('5b.unreachable_then_retry', { ok: true });
 });
 
@@ -502,9 +502,9 @@ test('8. a ticket left unused at the server choice for more than 60 s is refused
   const { obs } = run;
   const mark = ticketLogMark();
   await enterFromWebsite(page, BASE, A.name, A.password);
-  await page.waitForSelector('#servers .choice', { state: 'attached', timeout: 120_000 });
+  await page.waitForSelector(STAGE_GROUPS, { timeout: 120_000 });
   await page.waitForTimeout(65_000);
-  await page.locator('#servers .season-s6 .choice').nth(0).click();
+  await pickServerInStage(page, { season: 's6' });
   await page.waitForTimeout(15_000);
   const log = ticketLog(mark);
   const issued = log.filter((r) => r.op === 'issue' && r.login === A.name).at(-1);
@@ -525,7 +525,7 @@ test('8b. a wrong password on the password form says "Account or password is inc
   await page.fill('#username', 'test9');
   await page.fill('#password', 'not-the-password');
   await page.click('button.primary');
-  await page.locator('#servers .season-s6 .choice').nth(0).click({ timeout: 120_000 });
+  await pickServerInStage(page, { season: 's6' });
   await expect(page.locator('#loginError')).toContainText('Account or password is incorrect.', { timeout: 60_000 });
   evidence('8b.wrong_password', { f5_24: run.obs.f5_24, f1_01: run.obs.f1_01 });
   expect(run.obs.f5_24, 'the password path, not the ticket path').toBe(0);

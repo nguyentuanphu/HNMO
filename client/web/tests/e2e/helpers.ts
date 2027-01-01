@@ -1,5 +1,6 @@
 // Shared steps of the browser tests: logging in like a player and reading the game's state.
 import { expect, type Page } from '@playwright/test';
+import { pickServerInStage } from './serverChoice.js';
 
 // What the tests read of the page's debug object (window.__game, see src/main.ts).
 export interface GameView {
@@ -41,11 +42,7 @@ export async function enterWorld(page: Page, account: string, seasonColumn = pro
   await page.fill('#username', account);
   await page.fill('#password', account);
   await page.click('button.primary');
-  await page.waitForSelector('#servers .choice, #characters .choice, #loginError:not([hidden])', { timeout: 60_000 });
-  await throwIfLoginError(page);
-  // HNMO_SEASON_COLUMN=s9 (or arena) picks the first server of that season's column on the start screen; default: the first server.
-  const server = seasonColumn ? `#servers .season-${seasonColumn} .choice >> nth=0` : '#servers .choice >> nth=0';
-  if (await page.isVisible(server)) await page.click(server);
+  await pickServerInStage(page, { season: seasonColumn, timeout: 60_000 });
   await page.waitForSelector('#characters .choice, #loginError:not([hidden])', { timeout: 60_000 });
   await throwIfLoginError(page);
   await page.click('#characters .choice >> nth=0');

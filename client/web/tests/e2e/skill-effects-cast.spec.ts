@@ -10,6 +10,7 @@
 // SHOTS_DIR keeps the pictures; HNMO_SEASON_COLUMN=s9 plays the Season 9 column.
 import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
+import { pickServerInStage } from './serverChoice.js';
 
 interface Case { skill: number; name: string; expect: string[] }
 interface Hero { account: string; slot: number; class: string; cases: Case[]; unmount?: boolean }
@@ -48,11 +49,8 @@ async function enter(page: Page, account: string, slot: number): Promise<void> {
   await page.fill('#username', account);
   await page.fill('#password', account);
   await page.click('button.primary');
-  await page.waitForSelector('.season-column .choice, #servers .choice', { timeout: 120_000 });
-  // HNMO_SEASON_COLUMN=s9 (or arena) plays on the first server of that season's column.
-  const column = process.env.HNMO_SEASON_COLUMN;
-  if (column) await page.click(`.season-${column} .choice >> nth=0`, { timeout: 60_000 });
-  else await page.click('.season-column .choice >> nth=0').catch(() => page.click('#servers .choice >> nth=0'));
+  // HNMO_SEASON_COLUMN=s9 (or arena) plays on the first server of that season.
+  await pickServerInStage(page, { season: process.env.HNMO_SEASON_COLUMN });
   await page.waitForSelector('#characters .choice', { timeout: 120_000 });
   await page.click(`#characters .choice >> nth=${slot}`);
   await page.waitForFunction(() => (window as unknown as { __viewerReady?: boolean }).__viewerReady, null, { timeout: 240_000 });

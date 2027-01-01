@@ -97,6 +97,8 @@ test('AFK watch shows level, map, health, found items, stop button, EN/VI, and p
   await expect(section).toContainText('325 (Reset 4)');
   await expect(section).toContainText('Kanturu (112, 88)');
   await expect(section).toContainText('1450 / 2100 (69%)');
+  await expect(section).toContainText('400 / 500 (80%)');
+  await expect(section).toContainText('800 / 1000 (80%)');
   await expect(section).toContainText('Jewel of Bless');
   await expect(section).toContainText('Dragon Armor & Helm +9');
 

@@ -4,6 +4,7 @@
 // Valley of Loren (map 30). Kills and the flags (79,27 / 89,27 / 100,33) give points shown on every score bar; after
 // the 15 minutes the bar says who won and everyone is back on the arena map.
 import { test, expect, type Page, type BrowserContext } from '@playwright/test';
+import { pickServerInStage } from './serverChoice.js';
 
 interface Fighter { id: number; name: string; kind: string; dead?: boolean; cell: { x: number; y: number } }
 interface ArenaGame {
@@ -25,7 +26,7 @@ async function enterArena(page: Page, account: string): Promise<void> {
     await page.fill('#username', account);
     await page.fill('#password', account);
     await page.click('button.primary');
-    await page.locator('.season-arena .choice').first().click({ timeout: 60_000 });
+    await pickServerInStage(page, { season: 'arena', timeout: 60_000 });
   }).toPass({ timeout: 300_000 });
   await page.waitForSelector('#characters .choice', { timeout: 90_000 });
   await page.click('#characters .choice >> nth=0');

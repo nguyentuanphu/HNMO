@@ -81,13 +81,19 @@ test('a click on another player attacks only with Ctrl', async ({ browser }) => 
       if (!g.world || !cell) return true;
       return (g.world.flags[cell.y * 256 + cell.x] & 0x01) !== 0;
     });
-    for (const goal of [{ x: 134, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }]) { // through the north gate; each is a cell one can stand on
-      await expect(async () => {
-        const started = await a.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), goal);
-        expect(started).toBe(true);
-      }).toPass({ timeout: 30_000 });
-      await expect.poll(() => a.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
-    }
+    // Both take the same way through the north gate; each goal is a cell one can stand on. In view of each other alone
+    // isn't enough: the second player would still stand in the town.
+    const walkOut = async (page: Page) => {
+      for (const goal of [{ x: 134, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }]) {
+        await expect(async () => {
+          const started = await page.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), goal);
+          expect(started).toBe(true);
+        }).toPass({ timeout: 30_000 });
+        await expect.poll(() => page.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
+      }
+    };
+    await walkOut(a);
+    await walkOut(b);
     expect(await isSafeZone(a), 'attacker must leave safe zone before PvP').toBe(false);
     await walkIntoView(a, b);
     await expect.poll(() => b.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);

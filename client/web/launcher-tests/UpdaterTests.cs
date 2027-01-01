@@ -828,8 +828,8 @@ public class UpdaterTests
                 copies,
                 [],
                 null,
-                8080,
-                8095,
+                1,
+                2,
                 NewManifest: newManifestPath,
                 SaveDir: data);
 

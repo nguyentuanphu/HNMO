@@ -77,6 +77,8 @@ const TEXTS = {
     reset: 'Reset',
     map: 'Map',
     health: 'Health (HP)',
+    mana: 'Mana (MP)',
+    shield: 'Shield (SD)',
     potions: 'Potions left',
     bagFree: 'Free bag slots',
     expHour: 'EXP / hour',
@@ -110,6 +112,8 @@ const TEXTS = {
     reset: 'Reset',
     map: 'Bản đồ',
     health: 'Máu (HP)',
+    mana: 'Mana (MP)',
+    shield: 'Giáp (SD)',
     potions: 'Bình máu còn',
     bagFree: 'Ô túi trống',
     expHour: 'EXP / giờ',
@@ -241,18 +245,21 @@ export function mountAfkCompanion(host: HTMLElement, options: AccountAfkCompanio
     const mapText = `${decodeHtmlText(data.mapName || '')} (${data.x}, ${data.y})`;
     mapCard.append(el('div', mapText, 'hnmo-afk-value'));
 
-    const hpCard = el('div', undefined, 'hnmo-afk-card');
-    hpCard.append(el('div', txt().health, 'hnmo-afk-label'));
-    const maxHp = Math.max(1, data.maxHp || 1);
-    const pct = Math.max(0, Math.min(100, Math.round((data.hp / maxHp) * 100)));
-    hpCard.append(el('div', `${data.hp} / ${data.maxHp} (${pct}%)`, 'hnmo-afk-value'));
-    const track = el('div', undefined, 'hnmo-afk-hp-track');
-    const fill = el('div', undefined, 'hnmo-afk-hp-fill');
-    fill.style.width = `${pct}%`;
-    track.append(fill);
-    hpCard.append(track);
+    const barCard = (label: string, value: number, max: number, kind: 'hp' | 'mp' | 'sd'): HTMLElement => {
+      const card = el('div', undefined, 'hnmo-afk-card');
+      const pct = Math.max(0, Math.min(100, Math.round((value / Math.max(1, max || 1)) * 100)));
+      const track = el('div', undefined, 'hnmo-afk-hp-track');
+      const fill = el('div', undefined, `hnmo-afk-hp-fill is-${kind}`);
+      fill.style.width = `${pct}%`;
+      track.append(fill);
+      card.append(el('div', label, 'hnmo-afk-label'), el('div', `${value} / ${max} (${pct}%)`, 'hnmo-afk-value'), track);
+      return card;
+    };
 
-    grid.append(levelCard, mapCard, hpCard);
+    grid.append(levelCard, mapCard, barCard(txt().health, data.hp, data.maxHp, 'hp'));
+    // A season without shield (Classic 0.97d) reports 0 as the most; it gets no bar.
+    if (data.maxMp) grid.append(barCard(txt().mana, data.mp ?? 0, data.maxMp, 'mp'));
+    if (data.maxSd) grid.append(barCard(txt().shield, data.sd ?? 0, data.maxSd, 'sd'));
 
     if (typeof data.potionsLeft === 'number') {
       const potCard = el('div', undefined, 'hnmo-afk-card');

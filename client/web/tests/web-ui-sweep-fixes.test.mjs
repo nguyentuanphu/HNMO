@@ -154,3 +154,31 @@ test('vi.json fixes Menu (U) and Quest (T) labels', () => {
   assert.equal(viJson.texts['Map (Tab)'], 'Bản đồ (Tab)');
   assert.equal(viJson.texts['Move (M)'], 'Di chuyển (M)');
 });
+
+test('"All OFF" turns the extras off and leaves the player\'s own set-up alone', () => {
+  const extras = new AutoPlayExtras('Hero', { active: () => false, message: () => {} });
+  const cfg = { ...defaultAutoPlayConfig(), maxSecondsAway: 42, potionThreshold: 65, skillIntervals: [0, 3, 7] };
+  const before = structuredClone(cfg);
+  let fullResets = 0;
+  const tabs = new AutoPlayHnmoTabs({
+    extras,
+    config: () => cfg,
+    isActive: () => false,
+    onToggleActive: () => {},
+    mapName: () => 'Lorencia',
+    onResetAll: () => { fullResets++; },
+  });
+  const spots = [{ map: 0, x: 120, y: 130 }];
+  Object.assign(tabs.draft, { preset: 'afkFarm', sellJunk: true, patrolEnabled: true, bossFocus: true, patrolSpots: spots });
+  tabs.turnExtrasOff();
+
+  const draft = tabs.currentDraft();
+  assert.equal(draft.preset, 'custom');
+  for (const key of ['sellJunk', 'patrolEnabled', 'bossFocus', 'returnWhenBagFull']) assert.equal(draft[key], false, key);
+  assert.deepEqual(draft.patrolSpots, spots, 'the saved patrol spots are kept');
+  assert.deepEqual(cfg, before, 'skills, range and thresholds are kept');
+  assert.equal(fullResets, 0);
+
+  const src = fs.readFileSync(path.join(__dirname, '../src/ui/autoPlayHnmoTabs.ts'), 'utf8');
+  assert.match(src, /'#uap-reset-all'\)\?\.addEventListener\('click', \(\) => this\.turnExtrasOff\(\)\)/);
+});

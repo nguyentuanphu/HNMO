@@ -345,7 +345,9 @@ public static class WebApplicationExtensions
                     DateTimeOffset.UtcNow,
                     isVi,
                     verifier: verifier,
-                    cancellationToken: ct));
+                    cancellationToken: ct),
+                studioPacksDirectory: studioPacksDir,
+                realmKey: HNMO.Interfaces.HnmoSeasonInstance.Current);
         });
         services.TryAddSingleton(sp =>
         {

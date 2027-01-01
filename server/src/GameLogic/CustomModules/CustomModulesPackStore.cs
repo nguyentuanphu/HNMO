@@ -253,7 +253,9 @@ public sealed class CustomModulesPackStore
         {
             var filePath = PackFilePath(saveDir, context.RealmKey);
             Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
-            await File.WriteAllBytesAsync(filePath, rawBytes, cancellationToken).ConfigureAwait(false);
+            var tempPath = filePath + ".tmp";
+            await File.WriteAllBytesAsync(tempPath, rawBytes, cancellationToken).ConfigureAwait(false);
+            File.Move(tempPath, filePath, overwrite: true);
         }
 
         return result;
@@ -352,17 +354,28 @@ public sealed class CustomModulesPackStore
             return null;
         }
 
-        var localResult = this.LoadSavedForSeason(saveDir, realmKey, seasonCode, overrideTrustedKeys, nowUtc, overridePolicySwitches);
-        var hubUri = hubBaseUrl ?? (Uri.TryCreate(DeveloperHub.Url, UriKind.Absolute, out var configured) ? configured : null);
-        if (hubUri is null)
+        SignedPackVerificationResult<SignedCustomPackPayload>? localResult = null;
+        if (this.GetActivePack(realmKey, nowUtc) is null)
         {
-            return localResult;
+            localResult = this.LoadSavedForSeason(saveDir, realmKey, seasonCode, overrideTrustedKeys, nowUtc, overridePolicySwitches);
         }
 
         var context = BuildContextFromPolicy(realmKey, seasonCode, overrideTrustedKeys, nowUtc, overridePolicySwitches);
         if (string.IsNullOrWhiteSpace(context.HostId)
             || !context.VerifiedPolicySwitches.TryGetValue(FeatureSwitch, out var enabled)
             || !enabled)
+        {
+            var disabled = SignedPackVerificationResult<SignedCustomPackPayload>.Fail(
+                SignedEnvelopeStatus.FeatureDisabled,
+                "CUSTOM_MODULES_DISABLED",
+                "Custom Modules are disabled by Hub policy.",
+                "Module Tùy chỉnh đang tắt theo cấu hình Hub.");
+            this.ApplyResult(context.RealmKey, disabled, preserveGoodCopyOnFailure: false);
+            return localResult ?? disabled;
+        }
+
+        var hubUri = hubBaseUrl ?? (Uri.TryCreate(DeveloperHub.Url, UriKind.Absolute, out var configured) ? configured : null);
+        if (hubUri is null)
         {
             return localResult;
         }

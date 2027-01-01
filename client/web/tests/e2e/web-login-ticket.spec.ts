@@ -1,6 +1,7 @@
 import { websiteAccountFixture } from './fixtures/websiteAccount.js';
 import { test, expect } from '@playwright/test';
 import { expectNoPageErrors } from './helpers.js';
+import { pickServerInStage, STAGE_GROUPS } from './serverChoice.js';
 
 test('website sign-in -> Play now opens the game with a ticket in fragment and clears it', async ({ page }) => {
   const errors: string[] = [];
@@ -80,7 +81,7 @@ test('server choice stays clickable when the 3D stage fails to load', async ({ p
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
 
-  // Simulate a package missing world74/world75: the 3D stage rejects and falls back to the plain server list.
+  // Simulate a package missing world74/world75: the 3D stage says it could not load, and Retry brings it.
   await page.route('**/data/World7{4,5}/**', (route) => route.abort());
 
   await page.goto('/index.html?devlogin=1');
@@ -88,9 +89,12 @@ test('server choice stays clickable when the 3D stage fails to load', async ({ p
   await page.fill('#password', 'test1');
   await page.click('button.primary');
 
-  const firstServer = page.locator('#servers .choice').first();
-  await expect(firstServer).toBeVisible({ timeout: 60_000 });
-  await firstServer.click();
+  await expect(page.locator('#stageError')).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator(STAGE_GROUPS)).toHaveCount(0);
+  await page.unroute('**/data/World7{4,5}/**');
+  await page.locator('#stageRetry').click();
+  await expect(page.locator('#stageError')).toHaveCount(0);
+  await pickServerInStage(page);
 
   const firstCharacter = page.locator('#characters .choice').first();
   await expect(firstCharacter).toBeVisible({ timeout: 60_000 });
@@ -116,9 +120,7 @@ test('website account.html sign-in -> Play -> server -> character -> world (when
   await page.click('#playNowButton');
   await page.waitForURL('**/index.html**');
 
-  const firstServer = page.locator('#servers .choice').first();
-  await expect(firstServer).toBeVisible({ timeout: 60_000 });
-  await firstServer.click();
+  await pickServerInStage(page);
 
   const firstCharacter = page.locator('#characters .choice').first();
   await expect(firstCharacter).toBeVisible({ timeout: 60_000 });

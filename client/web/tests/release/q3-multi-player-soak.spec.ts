@@ -13,6 +13,7 @@ import {
   sampleHostProcessStats,
   type GridCell,
 } from './q2-q3-helpers.mjs';
+import { openStageWorld, STAGE_GROUPS } from '../e2e/serverChoice.js';
 
 interface SoakWin extends Window {
   __game: {
@@ -211,9 +212,9 @@ test('Q3: 600s soak with 4+ browser sessions, bots, party EXP share, trade, chat
       await excessPage.fill('#username', excessAccount);
       await excessPage.fill('#password', excessAccount);
       await excessPage.click('button.primary');
-      await excessPage.waitForSelector('#servers .choice, #characters .choice, #loginError:not([hidden])', { timeout: 90_000 });
-      if (await excessPage.isVisible('#servers .choice >> nth=0')) {
-        await excessPage.click('#servers .choice >> nth=0');
+      await excessPage.waitForSelector(`${STAGE_GROUPS}, #characters .choice, #loginError:not([hidden])`, { timeout: 90_000 });
+      if (await excessPage.isVisible(`${STAGE_GROUPS} >> nth=0`)) {
+        await (await openStageWorld(excessPage)).first().click();
       }
       await expect(excessPage.locator('#loginError, .login-error')).toContainText(/limit|per-IP|connection|giới hạn|No answer from the server \(packet f1 1\)/i, { timeout: 60_000 });
       await expect(excessPage.locator('#characters .choice')).toHaveCount(0);
