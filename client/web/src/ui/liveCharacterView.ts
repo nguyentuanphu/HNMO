@@ -548,7 +548,7 @@ export function formatLiveErrorMessage(
       );
     case 'character_not_found':
       return tx(
-        'Character is currently offline or not found on this realm.',
+        'Character is currently offline or not found on this server.',
         'Nhân vật hiện đang ngoại tuyến hoặc không tìm thấy trên server này.',
       );
     case 'rate_limited': {
@@ -604,7 +604,7 @@ export function formatLiveErrorMessage(
     case 'season-not-connected':
     case 'invalid-season':
       return tx(
-        'Selected realm is unavailable for Live Character View right now.',
+        'Selected server is unavailable for Live Character View right now.',
         'Server đã chọn hiện không khả dụng cho Xem trực tiếp.',
       );
     case 'session_expired':

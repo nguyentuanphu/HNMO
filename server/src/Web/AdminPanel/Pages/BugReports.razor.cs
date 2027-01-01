@@ -13,6 +13,7 @@ using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
@@ -60,6 +61,9 @@ public partial class BugReports : ComponentBase
 
     [Inject]
     private IServiceProvider Services { get; set; } = null!;
+
+    [Inject]
+    private NavigationManager Navigation { get; set; } = null!;
 
     private string RewardText => this._configuration.RewardConfirmedBugs && this._configuration.RewardAmount > 0
         ? $"{this._configuration.RewardAmount} {this._configuration.RewardCoinType}"
@@ -260,6 +264,7 @@ public partial class BugReports : ComponentBase
             serialized.SetConfiguration(configuration, null);
             var json = serialized.CustomConfiguration ?? "{}";
             var id = typeof(BugReportsPlugIn).GUID;
+            using var pageSave = this.Services is { } services ? PageSave.Begin(services, this.Navigation) : null;
             var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, false, null, default).ConfigureAwait(true);
             if (preview["confirmationToken"]?.GetValue<string>() is { } token)
             {

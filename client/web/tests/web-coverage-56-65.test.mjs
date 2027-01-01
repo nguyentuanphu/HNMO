@@ -1,4 +1,4 @@
-// Covers items 56-65 from HNMspare#15:
+// Covers items 56-65 from the coverage list:
 // 56. cashShop.ts :: refreshStorage
 // 57. cashShop.ts :: fitDialogLines
 // 58. cashShop.ts :: useStorageItem

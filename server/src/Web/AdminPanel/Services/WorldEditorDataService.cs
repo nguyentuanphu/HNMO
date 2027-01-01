@@ -57,6 +57,7 @@ public sealed class WorldEditorDataService : IDisposable
     private readonly string? _explicitServerDataDir;
     private readonly string? _explicitWebDataDir;
     private readonly bool _isSeasonNine;
+    private readonly string _season;
     private readonly object _packCacheLock = new();
     private readonly Dictionary<string, CachedPackSet> _packCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly HpkDecompressorPool _decompressorPool = new();
@@ -79,6 +80,7 @@ public sealed class WorldEditorDataService : IDisposable
         this._configuration = configuration;
         this._logger = logger;
         var effectiveSeason = season?.Season ?? HnmoSeasonInstance.Current;
+        this._season = effectiveSeason;
         this._isSeasonNine = string.Equals(effectiveSeason, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -91,6 +93,7 @@ public sealed class WorldEditorDataService : IDisposable
     {
         this._explicitServerDataDir = serverDataDirectory;
         this._explicitWebDataDir = webDataDirectory;
+        this._season = HnmoSeasonInstance.Current;
     }
 
     /// <summary>Gets the client world folder index (<c>WorldN</c> / <c>ObjectN</c>) for a map number.</summary>
@@ -211,6 +214,19 @@ public sealed class WorldEditorDataService : IDisposable
         }
 
         var (serverDir, webDir) = this.ResolveDirectories();
+
+        // Check this season's update-safe overlay FIRST so reopening a map after a restart loads prior edits.
+        var overlayBase = !string.IsNullOrWhiteSpace(serverDir) ? serverDir : webDir;
+        if (!string.IsNullOrWhiteSpace(overlayBase))
+        {
+            var overlayRoot = ResolveOverlayRoot(overlayBase, this._isSeasonNine, this._season);
+            if (Directory.Exists(overlayRoot) && TryResolveLooseFile(overlayRoot, parts) is { } overlayPath)
+            {
+                var overlayRaw = await File.ReadAllBytesAsync(overlayPath, cancellationToken).ConfigureAwait(false);
+                return Unwrap(overlayPath, overlayRaw);
+            }
+        }
+
         foreach (var root in new[] { webDir, serverDir })
         {
             if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
@@ -240,19 +256,21 @@ public sealed class WorldEditorDataService : IDisposable
     /// <summary>Writes encrypted client <c>EncTerrainN.att</c> files to web and server data folders.</summary>
     /// <param name="mapNumber">Map number.</param>
     /// <param name="tileAttributes">65,536 tile attribute bytes.</param>
+    /// <param name="seasonOverride">Optional active season key (e.g. arena, classic, s9, s6) for live overlay mirroring.</param>
     /// <returns>List of written file paths.</returns>
-    public IReadOnlyList<string> WriteClientAttributes(short mapNumber, ReadOnlySpan<byte> tileAttributes)
+    public IReadOnlyList<string> WriteClientAttributes(short mapNumber, ReadOnlySpan<byte> tileAttributes, string? seasonOverride = null)
     {
         var bytes = TerrainFileConverter.ToClientFile(tileAttributes, mapNumber);
         var folder = GetWorldFolderNumber(mapNumber);
-        return this.WriteWorldFileToRoots(folder, $"EncTerrain{folder}.att", bytes);
+        return this.WriteWorldFileToRoots(folder, $"EncTerrain{folder}.att", bytes, seasonOverride);
     }
 
     /// <summary>Encrypts raw world object records (<c>EncTerrainN.obj</c>) and writes to web and server data folders.</summary>
     /// <param name="mapNumber">Map number.</param>
     /// <param name="rawObjectData">Unencrypted 4-byte header + N x 30-byte records.</param>
+    /// <param name="seasonOverride">Optional active season key (e.g. arena, classic, s9, s6) for live overlay mirroring.</param>
     /// <returns>List of written file paths.</returns>
-    public IReadOnlyList<string> WriteClientObjects(short mapNumber, ReadOnlySpan<byte> rawObjectData)
+    public IReadOnlyList<string> WriteClientObjects(short mapNumber, ReadOnlySpan<byte> rawObjectData, string? seasonOverride = null)
     {
         if (rawObjectData.Length < 4 || ((rawObjectData.Length - 4) % 30) != 0)
         {
@@ -261,14 +279,15 @@ public sealed class WorldEditorDataService : IDisposable
 
         var encrypted = EncryptMapBuffer(rawObjectData);
         var folder = GetWorldFolderNumber(mapNumber);
-        return this.WriteWorldFileToRoots(folder, $"EncTerrain{folder}.obj", encrypted);
+        return this.WriteWorldFileToRoots(folder, $"EncTerrain{folder}.obj", encrypted, seasonOverride);
     }
 
     /// <summary>Writes updated <c>TerrainLight.jpg</c> lightmap files to web and server data folders.</summary>
     /// <param name="mapNumber">Map number.</param>
     /// <param name="jpegBytes">JPEG bytes.</param>
+    /// <param name="seasonOverride">Optional active season key (e.g. arena, classic, s9, s6) for live overlay mirroring.</param>
     /// <returns>List of written file paths.</returns>
-    public IReadOnlyList<string> WriteClientLightMap(short mapNumber, byte[] jpegBytes)
+    public IReadOnlyList<string> WriteClientLightMap(short mapNumber, byte[] jpegBytes, string? seasonOverride = null)
     {
         if (jpegBytes is null || jpegBytes.Length < 4 || jpegBytes[0] != 0xFF || jpegBytes[1] != 0xD8)
         {
@@ -276,7 +295,7 @@ public sealed class WorldEditorDataService : IDisposable
         }
 
         var folder = GetWorldFolderNumber(mapNumber);
-        return this.WriteWorldFileToRoots(folder, "TerrainLight.jpg", jpegBytes);
+        return this.WriteWorldFileToRoots(folder, "TerrainLight.jpg", jpegBytes, seasonOverride);
     }
 
     /// <summary>Encodes and writes regenerated <c>mini_map.tga</c> (and <c>.ozt</c> for server data) across web and server roots.</summary>
@@ -317,7 +336,7 @@ public sealed class WorldEditorDataService : IDisposable
     /// <summary>Rebuilds the map's <c>worldN.hpk</c> pack archive combining existing packed entries with edited loose files.</summary>
     /// <param name="mapNumber">Map number.</param>
     /// <returns>Tuple of pack path and packed entry count.</returns>
-    public (string PackPath, int EntryCount) RebuildWorldPack(short mapNumber)
+    public (string PackPath, int EntryCount) RebuildWorldPack(short mapNumber, string? seasonKey = null)
     {
         var folder = GetWorldFolderNumber(mapNumber);
         var (serverDir, webDir) = this.ResolveDirectories();
@@ -371,9 +390,102 @@ public sealed class WorldEditorDataService : IDisposable
         }
 
         var ordered = entries.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => (kv.Key, kv.Value.OrigPath, kv.Value.Payload, kv.Value.ContentCode)).ToList();
-        WriteHpk2Archive(packPath, ordered);
-        this.InvalidatePackCache(packsDir);
-        return (packPath, ordered.Count);
+        // Always write to the isolated, update-safe per-season overlay — never mutate the shared worldN.hpk pack.
+        // Same behavior whether or not the running web bridge holds the pack open on Windows.
+        var overlayDir = WritePerSeasonOverlay(packRoot, this._isSeasonNine, ordered, seasonKey);
+        return (overlayDir, ordered.Count);
+    }
+
+    /// <summary>Resolves the update-safe per-season overlay folder under the host's <c>save/</c> directory.</summary>
+    internal static string ResolveOverlayRoot(string dataRoot, bool isSeasonNine, string? seasonOverride = null)
+    {
+        var seasonKey = ResolveOverlaySeasonKey(isSeasonNine, seasonOverride);
+        var fullData = Path.GetFullPath(dataRoot);
+        var parent = Path.GetDirectoryName(fullData.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) ?? fullData;
+        return Path.GetFullPath(Path.Combine(parent, "save", "editor-overlay", seasonKey));
+    }
+
+    /// <summary>Writes edited world entries to an isolated per-season overlay folder (zero file locking).</summary>
+    internal static string WritePerSeasonOverlay(
+        string dataRoot,
+        bool isSeasonNine,
+        IReadOnlyList<(string LowerPath, string OrigPath, byte[] Payload, byte ContentCode)> items,
+        string? seasonOverride = null)
+    {
+        var overlayRoot = ResolveOverlayRoot(dataRoot, isSeasonNine, seasonOverride);
+        Directory.CreateDirectory(overlayRoot);
+
+        foreach (var item in items)
+        {
+            // Normalize to lowercase relative path so Linux and Windows lookups always match identically.
+            var parts = SanitizePathParts(item.LowerPath);
+            if (parts is null || parts.Length == 0)
+            {
+                continue;
+            }
+
+            var target = Path.GetFullPath(Path.Combine(overlayRoot, Path.Combine(parts)));
+            if (!target.StartsWith(overlayRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var parent = Path.GetDirectoryName(target);
+            if (!string.IsNullOrWhiteSpace(parent))
+            {
+                Directory.CreateDirectory(parent);
+            }
+
+            WriteAtomic(target, item.Payload);
+        }
+
+        return overlayRoot;
+    }
+
+    /// <summary>Removes a single map's overlay folders (WorldN/ObjectN) after a full pack rebuild succeeds so stale edits never shadow the new pack.</summary>
+    internal static void ClearPerSeasonMapOverlay(string dataRoot, bool isSeasonNine, int worldFolder, string? seasonOverride = null)
+    {
+        var overlayRoot = ResolveOverlayRoot(dataRoot, isSeasonNine, seasonOverride);
+        if (!Directory.Exists(overlayRoot))
+        {
+            return;
+        }
+
+        foreach (var sub in new[] { $"world{worldFolder}", $"object{worldFolder}", $"World{worldFolder}", $"Object{worldFolder}" })
+        {
+            var dir = Path.GetFullPath(Path.Combine(overlayRoot, sub));
+            if (dir.StartsWith(overlayRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal) && Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>Removes a per-season editor overlay so the original untouched pack is served again.</summary>
+    internal static bool ClearPerSeasonOverlay(string dataRoot, bool isSeasonNine, string? seasonOverride = null)
+    {
+        var overlayRoot = ResolveOverlayRoot(dataRoot, isSeasonNine, seasonOverride);
+        if (!Directory.Exists(overlayRoot))
+        {
+            return false;
+        }
+
+        Directory.Delete(overlayRoot, recursive: true);
+        return true;
+    }
+
+    private static string ResolveOverlaySeasonKey(bool isSeasonNine, string? seasonOverride)
+    {
+        if (!string.IsNullOrWhiteSpace(seasonOverride))
+        {
+            var cleaned = seasonOverride.Trim().ToLowerInvariant();
+            if (cleaned is "s6" or "s9" or "arena" or "classic")
+            {
+                return cleaned;
+            }
+        }
+
+        return isSeasonNine ? "s9" : "s6";
     }
 
     private static string[]? SanitizePathParts(string relativePath)
@@ -898,8 +1010,25 @@ public sealed class WorldEditorDataService : IDisposable
         }
 
         var tempPath = $"{packPath}.{Guid.NewGuid():N}.tmp";
-        HpkCodec.WriteHpk2(tempPath, blobs, writeEntries);
-        File.Move(tempPath, packPath, overwrite: true);
+        try
+        {
+            HpkCodec.WriteHpk2(tempPath, blobs, writeEntries);
+            File.Move(tempPath, packPath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                try
+                {
+                    File.Delete(tempPath);
+                }
+                catch (Exception)
+                {
+                    // Best-effort cleanup of temp archive file.
+                }
+            }
+        }
     }
 
     private void InvalidatePackCache(string packsDir)
@@ -1101,6 +1230,18 @@ public sealed class WorldEditorDataService : IDisposable
         }
 
         var (serverDir, webDir) = this.ResolveDirectories();
+
+        // Check this season's update-safe overlay FIRST so reopening a map after a restart loads prior edits.
+        var overlayBase = !string.IsNullOrWhiteSpace(serverDir) ? serverDir : webDir;
+        if (!string.IsNullOrWhiteSpace(overlayBase))
+        {
+            var overlayRoot = ResolveOverlayRoot(overlayBase, this._isSeasonNine, this._season);
+            if (Directory.Exists(overlayRoot) && TryResolveLooseFile(overlayRoot, parts) is { } overlayPath)
+            {
+                return overlayPath;
+            }
+        }
+
         foreach (var root in new[] { webDir, serverDir })
         {
             if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
@@ -1117,7 +1258,7 @@ public sealed class WorldEditorDataService : IDisposable
         return null;
     }
 
-    private IReadOnlyList<string> WriteWorldFileToRoots(int folder, string fileName, byte[] bytes)
+    private IReadOnlyList<string> WriteWorldFileToRoots(int folder, string fileName, byte[] bytes, string? seasonOverride = null)
     {
         var relDir = $"World{folder}";
         var written = new List<string>();
@@ -1141,6 +1282,24 @@ public sealed class WorldEditorDataService : IDisposable
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 this._logger?.LogWarning(ex, "Could not write world editor file {FileName} under {Root}", fileName, root);
+            }
+        }
+
+        // Mirror loose edits into the update-safe per-season overlay so "Save all" reaches the web game immediately.
+        var overlayBase = !string.IsNullOrWhiteSpace(serverDir) ? serverDir : webDir;
+        if (!string.IsNullOrWhiteSpace(overlayBase))
+        {
+            try
+            {
+                var overlayDir = Path.Combine(ResolveOverlayRoot(overlayBase, this._isSeasonNine, seasonOverride), $"world{folder}");
+                Directory.CreateDirectory(overlayDir);
+                var overlayFile = Path.Combine(overlayDir, fileName.ToLowerInvariant());
+                WriteAtomic(overlayFile, bytes);
+                written.Add(overlayFile);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                this._logger?.LogWarning(ex, "Could not mirror world editor file {FileName} into live overlay", fileName);
             }
         }
 

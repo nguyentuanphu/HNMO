@@ -39,8 +39,10 @@ public class PlayerTextsTests
     public void WritesTheTimeOfALetter()
     {
         var utc = new DateTime(2026, 12, 24, 13, 5, 0, DateTimeKind.Utc);
-        Assert.That(PlayerTexts.MailTime(utc, TimeZoneInfo.Utc, English), Is.EqualTo("24/12/2026, 01:05 pm (Sydney)"));
-        Assert.That(PlayerTexts.MailTime(utc, TimeZoneInfo.Utc, Vietnamese), Is.EqualTo("13:05 24/12/2026 (Sydney)"));
+        var sydney = TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
+        var vietnam = TimeZoneInfo.FindSystemTimeZoneById("Asia/Ho_Chi_Minh");
+        Assert.That(PlayerTexts.MailTime(utc, sydney, English), Is.EqualTo("25/12/2026, 12:05 am (Sydney)"));
+        Assert.That(PlayerTexts.MailTime(utc, vietnam, Vietnamese), Does.StartWith("20:05 24/12/2026 (Asia/").And.Not.Contain("Sydney"));
         Assert.That(PlayerTexts.MailTime(null, TimeZoneInfo.Utc, Vietnamese), Is.EqualTo("Không giới hạn"));
     }
 
@@ -140,7 +142,8 @@ public class PlayerTextsTests
         "src/giftBoxTexts.ts",
         "language === 'vi' ? 'Không giới hạn' : 'No expiry'",
         "language === 'vi' ? 'vi-VN' : 'en-AU'",
-        "})} (Sydney)`",
+        "timeZone === 'Australia/Sydney' ? 'Sydney' : timeZone",
+        "})} (${label})`",
         "heading: 'Mailbox / Gift Box'",
         "heading: 'Hộp thư / Quà tặng'",
         "ready: 'Ready to claim'",
@@ -189,7 +192,7 @@ public class PlayerTextsTests
     [TestCase("eyebrow", "A world worth returning to", "Thế giới luôn chờ bạn trở lại")]
     [TestCase("hero", "Your legend.\\nYour next chapter.", "Huyền thoại của bạn.\\nHành trình mới.")]
     [TestCase("play", "Enter the game →", "Vào trò chơi →")]
-    [TestCase("explore", "Explore the realm", "Khám phá server")]
+    [TestCase("explore", "Explore the server", "Khám phá server")]
     [TestCase("downloadClient", "Download PC client", "Tải bản PC")]
     [TestCase("browser", "Play directly in your browser with the game launcher.", "Chơi ngay trên trình duyệt thông qua trình khởi chạy.")]
     [TestCase("newsOff", "News feed is switched off on this server.", "Mục tin tức đang tắt trên server này.")]

@@ -723,7 +723,7 @@
     <value>Bản cập nhật này cho thợ kim hoàn Raul (546) ở chợ Loren mở cửa sổ gói ngọc, để gộp ngọc thành gói và tách ra, như Lahap.</value>
   </data>
   <data name="MoveServerPortsOutOfDynamicRangePlugInBase_Name" xml:space="preserve">
-    <value>Chuyển cổng máy chủ ra khỏi dải cổng động</value>
+    <value>Chuyển cổng server ra khỏi dải cổng động</value>
   </data>
   <data name="MoveServerPortsOutOfDynamicRangePlugInBase_Description" xml:space="preserve">
     <value>Bản cập nhật này chuyển cổng của game server và chat server từ 55900 – 55999 sang 45900 – 45999 (ví dụ 55901 thành 45901 và 55980 thành 45980), vì các cổng cũ nằm trong dải cổng động của hệ điều hành và có thể đã bị dùng. Hãy chỉnh tường lửa, chuyển tiếp cổng và tệp docker compose cho phù hợp.</value>
@@ -935,15 +935,15 @@
   <data name="RenumberArenaHeraldUpdatePlugIn_Name" xml:space="preserve"><value>Sứ giả Đấu trường: số NPC riêng</value></data>
   <data name="RenumberArenaHeraldUpdatePlugIn_Description" xml:space="preserve"><value>Chuyển Sứ giả Đấu trường của bản lưu cũ từ NPC 595 sang 900 để web game hiện lại.</value></data>
   <data name="SkillEnergyRequirementsUpdatePlugIn_Name" xml:space="preserve"><value>Sửa yêu cầu năng lượng của Recovery và Power Slash</value></data>
-  <data name="SkillEnergyRequirementsUpdatePlugIn_Description" xml:space="preserve"><value>Đặt yêu cầu năng lượng của Recovery thành 168 (khớp bộ máy chủ Season 6/9 và Crystal of Recovery) và của Power Slash thành 100.</value></data>
+  <data name="SkillEnergyRequirementsUpdatePlugIn_Description" xml:space="preserve"><value>Đặt yêu cầu năng lượng của Recovery thành 168 (khớp bộ server Season 6/9 và Crystal of Recovery) và của Power Slash thành 100.</value></data>
   <data name="SkillEnergyAndShieldDecreaseUpdatePlugIn_Name" xml:space="preserve"><value>Năng lượng của tám kỹ năng và option Harmony giảm SD</value></data>
   <data name="SkillEnergyAndShieldDecreaseUpdatePlugIn_Description" xml:space="preserve"><value>Tám kỹ năng đòi đúng mức năng lượng mà game hiển thị, và option Harmony giảm SD được tính theo phần trăm. Số do host tự đổi được giữ nguyên.</value></data>
   <data name="FenrirSecondClassUpdatePlugIn_Name" xml:space="preserve"><value>Sừng Sói Tinh: từ lớp nhân vật cấp 2 trở lên</value></data>
-  <data name="FenrirSecondClassUpdatePlugIn_Description" xml:space="preserve"><value>Giới hạn Sừng Sói Tinh (13, 37) cho nhân vật từ cấp 2 trở lên (gỡ Dark Wizard, Dark Knight, Fairy Elf và Summoner nếu cả bốn còn được gán), khớp bộ máy chủ Season 6 và Season 9.</value></data>
-  <data name="SwellLifeDurationUpdatePlugIn_Name" xml:space="preserve"><value>Chỉnh thời gian Swell Life theo bộ máy chủ Season 6</value></data>
-  <data name="SwellLifeDurationUpdatePlugIn_Description" xml:space="preserve"><value>Cập nhật thời gian duy trì của Swell Life và Swell Life Proficiency từ 60 + Energy / 180 giây (tối đa 180 giây) thành 60 + Energy / 10 giây không giới hạn trần, khớp bộ máy chủ Season 6.</value></data>
+  <data name="FenrirSecondClassUpdatePlugIn_Description" xml:space="preserve"><value>Giới hạn Sừng Sói Tinh (13, 37) cho nhân vật từ cấp 2 trở lên (gỡ Dark Wizard, Dark Knight, Fairy Elf và Summoner nếu cả bốn còn được gán), khớp bộ server Season 6 và Season 9.</value></data>
+  <data name="SwellLifeDurationUpdatePlugIn_Name" xml:space="preserve"><value>Chỉnh thời gian Swell Life theo bộ server Season 6</value></data>
+  <data name="SwellLifeDurationUpdatePlugIn_Description" xml:space="preserve"><value>Cập nhật thời gian duy trì của Swell Life và Swell Life Proficiency từ 60 + Energy / 180 giây (tối đa 180 giây) thành 60 + Energy / 10 giây không giới hạn trần, khớp bộ server Season 6.</value></data>
   <data name="IncreaseBlockMasterFlatUpdatePlugIn_Name" xml:space="preserve"><value>Đặt thưởng master Increase Block thành giá trị cộng thẳng</value></data>
-  <data name="IncreaseBlockMasterFlatUpdatePlugIn_Description" xml:space="preserve"><value>Đổi kỹ năng master Increase Block Power Up của Rage Fighter từ phần trăm tỷ lệ né tránh PvM thành giá trị cộng thẳng, khớp bộ máy chủ Season 6.</value></data>
+  <data name="IncreaseBlockMasterFlatUpdatePlugIn_Description" xml:space="preserve"><value>Đổi kỹ năng master Increase Block Power Up của Rage Fighter từ phần trăm tỷ lệ né tránh PvM thành giá trị cộng thẳng, khớp bộ server Season 6.</value></data>
   <data name="SeasonNineSharedItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: quy tắc vật phẩm dùng chung</value></data>
   <data name="SeasonNineSharedItemsUpdatePlugIn_Description" xml:space="preserve"><value>Áp dụng thông số Season 9 cho các vật phẩm dùng chung (cấp rơi Cape of Fighter 150, cấp yêu cầu Cape of Lord 150, gộp tối đa 255 bình thuốc) khi chạy Season 9; giữ nguyên giá trị đã tùy chỉnh.</value></data>
   <data name="SeasonNineOnlyItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: thêm vật phẩm riêng Season 9</value></data>
@@ -1061,8 +1061,10 @@
   <data name="AddLuckyItemRefiningUpdatePlugIn_Description" xml:space="preserve">
     <value>David ở Elveland tinh luyện giáp may mắn thành Ngọc Mở Rộng hoặc Ngọc Nâng Cấp: thành công 60 % khi độ bền đầy, 10 % khi đã mòn.</value>
   </data>
-  <data name="FixClassicChatServerClientUpdatePlugIn_Name" xml:space="preserve"><value>Sửa mã hóa client cho máy chủ chat Classic</value></data>
-  <data name="FixClassicChatServerClientUpdatePlugIn_Description" xml:space="preserve"><value>Cập nhật các điểm cuối máy chủ chat Classic 0.97d hiện có sang định nghĩa client mã nguồn mở (106.3 tiếng Anh) để giải mã gói tin bằng DefaultKeys.Xor32Key.</value></data>
-  <data name="RestoreClassicConnectServerUpdatePlugIn_Name" xml:space="preserve"><value>Khôi phục máy chủ kết nối client Windows Classic (44405)</value></data>
-  <data name="RestoreClassicConnectServerUpdatePlugIn_Description" xml:space="preserve"><value>Thêm lại máy chủ kết nối cho client Windows Classic ở cổng 44405 nếu thiếu và cập nhật nhãn máy chủ kết nối.</value></data>
+  <data name="FixClassicChatServerClientUpdatePlugIn_Name" xml:space="preserve"><value>Sửa mã hóa client cho server chat Classic</value></data>
+  <data name="FixClassicChatServerClientUpdatePlugIn_Description" xml:space="preserve"><value>Cập nhật các điểm cuối server chat Classic 0.97d hiện có sang định nghĩa client mã nguồn mở (106.3 tiếng Anh) để giải mã gói tin bằng DefaultKeys.Xor32Key.</value></data>
+  <data name="RestoreClassicConnectServerUpdatePlugIn_Name" xml:space="preserve"><value>Khôi phục server kết nối client Windows Classic (44405)</value></data>
+  <data name="RestoreClassicConnectServerUpdatePlugIn_Description" xml:space="preserve"><value>Thêm lại server kết nối cho client Windows Classic ở cổng 44405 nếu thiếu và cập nhật nhãn server kết nối.</value></data>
+  <data name="Row147ExistingServersUpdatePlugIn_Name" xml:space="preserve"><value>Siết quy tắc vật phẩm Cash Shop và bật mặc định /auction</value></data>
+  <data name="Row147ExistingServersUpdatePlugIn_Description" xml:space="preserve"><value>Chặn bán NPC và vứt bỏ các vật phẩm Cash Shop được bảo vệ (13:125, 14:91, 14:96, 14:162, 14:163, 14:169) và bật /auction nếu vẫn đang ở mặc định cũ.</value></data>
 </root>

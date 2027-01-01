@@ -114,6 +114,8 @@ void CInGameShop::Release()
 
     m_HostBannerRequest.Cancel();
     m_HostBannerImage.Set({}, {});
+    m_HostBrandRequest.Cancel();
+    m_HostBrandImage.Set({}, {});
 
     if (m_pNewUIMng)
     {
@@ -187,6 +189,9 @@ void CInGameShop::BindRmlModel(Rml::DataModelConstructor& c, InGameShopRmlModel&
     c.Bind("banner_src", &model.bannerSrc);
     c.Bind("banner_rect", &model.bannerRect);
     c.Bind("banner_linked", &model.bannerLinked);
+    c.Bind("host_brand_src", &model.hostBrandSrc);
+    c.Bind("host_brand_name", &model.hostBrandName);
+    c.Bind("host_brand_tagline", &model.hostBrandTagline);
     c.Bind("script_version", &model.scriptVersion);
     c.Bind("banner_version", &model.bannerVersion);
 
@@ -331,6 +336,10 @@ void CInGameShop::SyncRmlModel()
     // The host's picture and the game's own one have this size.
     SyncField(binder, &InGameShopRmlModel::bannerRect, "banner_rect", Rml::String("0 0 152 62"));
     SyncField(binder, &InGameShopRmlModel::bannerLinked, "banner_linked", hostBanner && !m_HostBanner.Link().empty());
+    SyncField(binder, &InGameShopRmlModel::hostBrandSrc, "host_brand_src", Rml::String(m_HostBrandImage.Source()));
+    SyncField(binder, &InGameShopRmlModel::hostBrandName, "host_brand_name", Rml::String(m_HostBrand.ServerName()));
+    SyncField(binder, &InGameShopRmlModel::hostBrandTagline, "host_brand_tagline",
+              Rml::String(m_HostBrand.PickTagline(GameConfig::GetInstance().IsVietnamese())));
 
 #ifdef _DEBUG // for developers: not in a player's client
     wchar_t text[MAX_TEXT_LENGTH] = {};
@@ -582,6 +591,33 @@ void CInGameShop::RequestHostBanner()
     m_HostBannerRequest.Start(server, m_HostBanner.Version(),
                               [&endpoint](std::shared_ptr<const std::atomic<bool>> cancelled)
                               { return GameLogic::SeasonNine::MakeCancelableMetadataFetcher(endpoint, std::move(cancelled)); });
+    RequestHostBrand();
+}
+
+void CInGameShop::RequestHostBrand()
+{
+    const auto endpoint = ResolveHostWebsiteEndpoint();
+    const std::string server = endpoint.ok ? endpoint.BaseUrl() : std::string{};
+    if (m_HostBrand.SetServer(server))
+        ShowHostBrand();
+    if (server.empty())
+        return;
+
+    m_HostBrandRequest.Start(server, m_HostBrand.LogoUrl(), m_HostBrand.LogoSha256(),
+                             [endpoint](std::shared_ptr<const std::atomic<bool>> cancelled)
+                             { return GameLogic::SeasonNine::MakeCancelableMetadataFetcher(endpoint, std::move(cancelled)); });
+}
+
+void CInGameShop::PollHostBrand()
+{
+    auto answer = m_HostBrandRequest.Poll();
+    if (answer && m_HostBrand.Apply(std::move(*answer)))
+        ShowHostBrand();
+}
+
+void CInGameShop::ShowHostBrand()
+{
+    m_HostBrandImage.Set(m_HostBrand.LogoBytes(), m_HostBrand.LogoExt());
 }
 
 void CInGameShop::PollHostBanner()
@@ -611,6 +647,7 @@ bool CInGameShop::Update()
     }
 
     PollHostBanner();
+    PollHostBrand();
     SyncRmlModel();
     return true;
 }

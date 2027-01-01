@@ -1,4 +1,4 @@
-// Behavioural tests for HNMspare#15 web list items 78-85:
+// Behavioural tests for the coverage list web list items 78-85:
 //   78. mobileHud.ts :: pressKey
 //   79. friendWindows.ts :: serverLabel
 //   80. friendWindows.ts :: shellScale

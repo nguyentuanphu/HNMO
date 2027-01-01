@@ -21,9 +21,13 @@ using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.GameplayRules;
+using HNMO.GameLogic.PlugIns.ResetOptions;
+using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
+using HNMO.Persistence.Worlds;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Operations;
@@ -160,37 +164,76 @@ public sealed class SetupWizardService : ISetupWizardService
 
     private void WriteSharedChecklist(string path, SetupWizardChecklistState state)
     {
-        var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+        var mutexName = @"Local\HNMO_SetupChecklist_" + Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant())))[..16];
+        using var mutex = new Mutex(false, mutexName);
+        var acquired = false;
         try
         {
-            if (this.ReadSharedChecklist(path, out var usable) is null && !usable)
+            try
             {
-                // A damaged file is kept for a look at it; one that is only held can't be moved, and nothing is written.
+                acquired = mutex.WaitOne(TimeSpan.FromSeconds(5));
+            }
+            catch (AbandonedMutexException)
+            {
+                acquired = true;
+            }
+
+            var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                var existing = this.ReadSharedChecklist(path, out var usable);
+                if (existing is null && !usable)
+                {
+                    // A damaged file is kept for a look at it; one that is only held can't be moved, and nothing is written.
+                    RetryWhileHeld(() =>
+                    {
+                        File.Move(path, path + ".damaged", overwrite: true);
+                        return true;
+                    });
+                }
+
+                var toWrite = state.Clone();
+                if (existing is not null
+                    && !string.IsNullOrEmpty(toWrite.PendingDifficultyPresetId)
+                    && string.Equals(existing.PendingDifficultyPresetId, toWrite.PendingDifficultyPresetId, StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (var s in existing.DifficultyAppliedSeasons)
+                    {
+                        toWrite.DifficultyAppliedSeasons.Add(s);
+                    }
+
+                    foreach (var (k, v) in existing.DifficultySkippedReasons)
+                    {
+                        toWrite.DifficultySkippedReasons.TryAdd(k, v);
+                    }
+                }
+
+                var serialized = SerializeStatePreservingPresetFields(path, toWrite);
+                File.WriteAllText(temporary, serialized);
                 RetryWhileHeld(() =>
                 {
-                    File.Move(path, path + ".damaged", overwrite: true);
+                    File.Move(temporary, path, overwrite: true);
                     return true;
                 });
             }
-
-            var serialized = SerializeStatePreservingPresetFields(path, state);
-            File.WriteAllText(temporary, serialized);
-            RetryWhileHeld(() =>
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                File.Move(temporary, path, overwrite: true);
-                return true;
-            });
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            this._logger.LogWarning(ex, "Couldn't save the shared finish-setup checklist.");
-            try
-            {
-                File.Delete(temporary);
+                this._logger.LogWarning(ex, "Couldn't save the shared finish-setup checklist.");
+                try
+                {
+                    File.Delete(temporary);
+                }
+                catch (Exception deleteEx) when (deleteEx is IOException or UnauthorizedAccessException)
+                {
+                    // It is only a leftover.
+                }
             }
-            catch (Exception deleteEx) when (deleteEx is IOException or UnauthorizedAccessException)
+        }
+        finally
+        {
+            if (acquired)
             {
-                // It is only a leftover.
+                mutex.ReleaseMutex();
             }
         }
     }
@@ -390,13 +433,8 @@ public sealed class SetupWizardService : ISetupWizardService
     {
         ArgumentNullException.ThrowIfNull(draft);
 
-        var featureGate = this._services.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
-        if (!featureGate.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId))
-        {
-            return [HostBrandResolver.DescribeWhiteLabelLock(featureGate, isVi).Message];
-        }
-
-        var nameErrors = ValidateCustomServerName(draft.Name, isVi);
+        var existingBrand = await this.LoadBrandAsync(cancellationToken).ConfigureAwait(false);
+        var nameErrors = ValidateCustomServerName(draft.Name, isVi, existingBrand.Name);
         if (nameErrors.Count > 0)
         {
             return nameErrors;
@@ -1548,12 +1586,6 @@ public sealed class SetupWizardService : ISetupWizardService
 
     private async Task<SetupWizardBrandDraft> LoadBrandAsync(CancellationToken cancellationToken)
     {
-        var featureGate = this._services.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
-        if (!featureGate.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId))
-        {
-            return new SetupWizardBrandDraft();
-        }
-
         if (this._services.GetService<ISetupWizardBrandAdapter>() is { } adapter)
         {
             return await adapter.LoadAsync(cancellationToken).ConfigureAwait(false);
@@ -1592,7 +1624,8 @@ public sealed class SetupWizardService : ISetupWizardService
     {
         var name = AdminHostBranding.StripControlAndBidiChars(draft.Name ?? string.Empty).Trim();
         var description = (draft.ShortDescription ?? string.Empty).Trim();
-        var validationErrors = new List<string>(ValidateCustomServerName(name, isVi));
+        var existingBrand = await this.LoadBrandAsync(cancellationToken).ConfigureAwait(false);
+        var validationErrors = new List<string>(ValidateCustomServerName(name, isVi, existingBrand.Name));
 
         if (description.Length > 200 || IsDisallowedBrandText(description, disallowBackslash: false))
         {
@@ -2006,10 +2039,10 @@ public sealed class SetupWizardService : ISetupWizardService
     }
 
     /// <summary>Minimum allowed custom server name length.</summary>
-    public const int MinCustomServerNameLength = 2;
+    public const int MinCustomServerNameLength = HostBrandSettings.MinCustomNameLength;
 
     /// <summary>Maximum allowed custom server name length.</summary>
-    public const int MaxCustomServerNameLength = 48;
+    public const int MaxCustomServerNameLength = HostBrandSettings.MaxCustomNameLength;
 
     private static readonly string[] PresetChecklistJsonKeys =
     [
@@ -2022,61 +2055,37 @@ public sealed class SetupWizardService : ISetupWizardService
     ];
 
     /// <summary>
-    /// Validates a custom server name for the setup wizard, rejecting blank/whitespace,
-    /// the default <see cref="HostBrandSettings.DefaultName"/> (case-insensitive, trimmed),
-    /// lengths outside <c>2..48</c> characters, or disallowed control/HTML characters.
+    /// Validates a custom server name for the setup wizard using the unified host server-name rule
+    /// (3–40 characters, refuses default placeholders <c>"HenryN Mu Online"</c> and <c>"HNMO"</c>,
+    /// and disallows control/HTML characters).
     /// </summary>
     /// <param name="rawName">The candidate server name.</param>
     /// <param name="isVi">Whether Vietnamese messages should be returned.</param>
     /// <returns>Validation errors, or empty when valid.</returns>
-    public static IReadOnlyList<string> ValidateCustomServerName(string? rawName, bool isVi)
+    public static IReadOnlyList<string> ValidateCustomServerName(string? rawName, bool isVi) =>
+        ValidateCustomServerName(rawName, isVi, existingSavedName: null);
+
+    /// <summary>
+    /// Validates a custom server name for the setup wizard using the unified host server-name rule,
+    /// allowing an existing saved name longer than 40 characters to remain valid.
+    /// </summary>
+    /// <param name="rawName">The candidate server name.</param>
+    /// <param name="isVi">Whether Vietnamese messages should be returned.</param>
+    /// <param name="existingSavedName">Optional existing saved server name.</param>
+    /// <returns>Validation errors, or empty when valid.</returns>
+    public static IReadOnlyList<string> ValidateCustomServerName(string? rawName, bool isVi, string? existingSavedName)
     {
-        var trimmed = AdminHostBranding.StripControlAndBidiChars(rawName ?? string.Empty).Trim();
-        if (string.IsNullOrWhiteSpace(trimmed))
-        {
-            return
-            [
-                L(
-                    isVi,
-                    $"Enter a custom server name ({MinCustomServerNameLength}–{MaxCustomServerNameLength} characters).",
-                    $"Hãy nhập tên server riêng ({MinCustomServerNameLength}–{MaxCustomServerNameLength} ký tự)."),
-            ];
-        }
-
-        if (trimmed.Equals(HostBrandSettings.DefaultName, StringComparison.OrdinalIgnoreCase))
-        {
-            return
-            [
-                L(
-                    isVi,
-                    $"Replace the default server name \"{HostBrandSettings.DefaultName}\" with your own custom server name.",
-                    $"Hãy đổi tên server mặc định \"{HostBrandSettings.DefaultName}\" sang tên server riêng của bạn."),
-            ];
-        }
-
-        if (trimmed.Length is < MinCustomServerNameLength or > MaxCustomServerNameLength)
-        {
-            return
-            [
-                L(
-                    isVi,
-                    $"Server name must be {MinCustomServerNameLength}–{MaxCustomServerNameLength} characters.",
-                    $"Tên server phải từ {MinCustomServerNameLength}–{MaxCustomServerNameLength} ký tự."),
-            ];
-        }
-
-        if (IsDisallowedBrandText(trimmed, disallowBackslash: true))
-        {
-            return
-            [
-                L(
-                    isVi,
-                    "Server name cannot contain <, > or \\.",
-                    "Tên server không được chứa <, > hoặc \\."),
-            ];
-        }
-
-        return [];
+        var stripped = AdminHostBranding.StripControlAndBidiChars(rawName ?? string.Empty);
+        return HostSettingsValidator.ValidateServerName(
+            stripped,
+            isVi,
+            out _,
+            out _,
+            out var errorMessage,
+            out _,
+            existingSavedName)
+            ? []
+            : [errorMessage];
     }
 
     /// <summary>
@@ -2219,6 +2228,329 @@ public sealed class SetupWizardService : ISetupWizardService
         return [];
     }
 
+    /// <inheritdoc />
+    public (string DifficultyPresetId, string ShopPresetId, string DefaultSeason) LoadInitialChoices()
+        => (string.Empty, string.Empty, string.Empty);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<string>> ApplyPendingDifficultyForCurrentSeasonAsync(CancellationToken cancellationToken = default)
+    {
+        var checklist = this.LoadChecklist();
+        if (string.IsNullOrWhiteSpace(checklist.PendingDifficultyPresetId))
+        {
+            return [];
+        }
+
+        var currentSeason = HnmoSeasonInstance.Current;
+        if (checklist.DifficultyAppliedSeasons.Contains(currentSeason))
+        {
+            return [];
+        }
+
+        var preset = ConfigHelperPresetService.ProgressionPresets
+            .FirstOrDefault(p => string.Equals(p.Id, checklist.PendingDifficultyPresetId.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (preset is null)
+        {
+            return [];
+        }
+
+        if (this._services.GetService<IPersistenceContextProvider>() is not { } persistence)
+        {
+            return [];
+        }
+
+        var pluginOps = this._services.GetService<PluginWriteOperations>();
+        using var context = persistence.CreateNewContext();
+        var gameConfig = (await context.GetAsync<GameConfiguration>(cancellationToken).ConfigureAwait(false)).FirstOrDefault();
+        var errors = await this.ApplyDifficultyToCurrentSeasonCoreAsync(
+            preset,
+            SetupWizardSeasonsAdapter.IsClassicSeason(currentSeason),
+            isVi: false,
+            persistence,
+            pluginOps,
+            context,
+            gameConfig,
+            explicitFullModeChoice: false,
+            cancellationToken).ConfigureAwait(false);
+        if (errors.Count == 0)
+        {
+            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return errors;
+    }
+
+    private async Task<List<string>> ApplyDifficultyToCurrentSeasonCoreAsync(
+        ConfigHelperPresetService.ProgressionPresetDefinition progressionPreset,
+        bool isClassic,
+        bool isVi,
+        IPersistenceContextProvider persistence,
+        PluginWriteOperations? pluginOps,
+        IContext context,
+        GameConfiguration? gameConfig,
+        bool explicitFullModeChoice,
+        CancellationToken cancellationToken)
+    {
+        var errors = new List<string>();
+        var difficultyChecklist = this.LoadChecklist();
+        var currentSeason = HnmoSeasonInstance.Current;
+        var hasPlayers = explicitFullModeChoice
+            ? false
+            : await HasRealPlayersAsync(persistence, gameConfig, cancellationToken).ConfigureAwait(false);
+
+        var (_, rateActive, rateSaved) = await PlugInSettings.ReadStoredAsync<RateTuningConfiguration>(
+            persistence,
+            typeof(RateTuningPlugIn),
+            cancellationToken).ConfigureAwait(false);
+        var rateConfig = rateSaved ?? new RateTuningConfiguration();
+
+        var (_, resetActive, resetSaved) = await PlugInSettings.ReadStoredAsync<ResetOptionsConfiguration>(
+            persistence,
+            typeof(ResetOptionsPlugIn),
+            cancellationToken).ConfigureAwait(false);
+        var resetConfig = resetSaved ?? new ResetOptionsConfiguration();
+
+        var alreadyApplied = !explicitFullModeChoice && difficultyChecklist.DifficultyAppliedSeasons.Contains(currentSeason);
+        var hostChanged = !explicitFullModeChoice
+            && ((gameConfig is not null && Math.Abs(gameConfig.ExperienceRate - 1.0f) > 0.001f)
+                || (rateSaved is { Enabled: true }));
+
+        if (!alreadyApplied)
+        {
+            if (hasPlayers || hostChanged)
+            {
+                difficultyChecklist.DifficultySkippedReasons[currentSeason] = hasPlayers ? "players" : "hostChanged";
+            }
+            else
+            {
+                var progState = new ConfigHelperPresetService.ProgressionState
+                {
+                    GameConfiguration = gameConfig,
+                    RateTuning = rateConfig,
+                    ResetOptions = resetConfig,
+                };
+                var progResult = ConfigHelperPresetService.ApplyProgressionTuning(progState, progressionPreset.Options, isClassic, isVi);
+                if (!progResult.Success)
+                {
+                    errors.Add(progResult.ErrorMessage ?? L(isVi, "Failed to apply difficulty preset.", "Không áp dụng được gói độ khó."));
+                    return errors;
+                }
+
+                await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+                if (pluginOps is not null)
+                {
+                    await PlugInSettingsEdit.Of(typeof(RateTuningPlugIn), rateSaved, rateActive)
+                        .SaveAsync(persistence, pluginOps, rateConfig, rateActive).ConfigureAwait(false);
+                    await PlugInSettingsEdit.Of(typeof(ResetOptionsPlugIn), resetSaved, resetActive)
+                        .SaveAsync(persistence, pluginOps, resetConfig, resetActive).ConfigureAwait(false);
+                }
+
+                difficultyChecklist.DifficultySkippedReasons.Remove(currentSeason);
+            }
+        }
+
+        if (!explicitFullModeChoice)
+        {
+            difficultyChecklist.PendingDifficultyPresetId = progressionPreset.Id;
+        }
+
+        difficultyChecklist.DifficultyAppliedSeasons.Add(currentSeason);
+        this.SaveChecklist(difficultyChecklist);
+        return errors;
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> HasRealPlayersInCurrentSeasonAsync(CancellationToken cancellationToken = default)
+    {
+        if (this._services.GetService<IPersistenceContextProvider>() is not { } persistence)
+        {
+            return false;
+        }
+
+        using var context = persistence.CreateNewContext();
+        var gameConfig = (await context.GetAsync<GameConfiguration>(cancellationToken).ConfigureAwait(false)).FirstOrDefault();
+        return await HasRealPlayersAsync(persistence, gameConfig, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<bool> HasRealPlayersAsync(
+        IPersistenceContextProvider persistence,
+        GameConfiguration? gameConfig,
+        CancellationToken cancellationToken)
+    {
+        if (gameConfig is not null)
+        {
+            using var playerContext = persistence.CreateNewPlayerContext(gameConfig);
+            return await playerContext.HasRealCharactersAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return false;
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<string>> ApplyInitialChoicesAsync(
+        string difficultyPresetId,
+        string shopPresetId,
+        string defaultSeason,
+        bool isVi,
+        bool explicitFullModeChoice = false,
+        CancellationToken cancellationToken = default)
+    {
+        var hasDifficulty = !string.IsNullOrWhiteSpace(difficultyPresetId);
+        var hasShop = !string.IsNullOrWhiteSpace(shopPresetId);
+        var hasSeason = !string.IsNullOrWhiteSpace(defaultSeason);
+        if (!hasDifficulty && !hasShop && !hasSeason)
+        {
+            return [];
+        }
+
+        var errors = new List<string>();
+        ConfigHelperPresetService.ProgressionPresetDefinition? progressionPreset = null;
+        if (hasDifficulty)
+        {
+            progressionPreset = ConfigHelperPresetService.ProgressionPresets
+                .FirstOrDefault(p => string.Equals(p.Id, difficultyPresetId.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (progressionPreset is null)
+            {
+                errors.Add(L(
+                    isVi,
+                    "Select a valid difficulty preset.",
+                    "Hãy chọn một gói độ khó hợp lệ."));
+            }
+        }
+
+        ConfigHelperPresetService.ShopVipPresetDefinition? shopPreset = null;
+        if (hasShop)
+        {
+            shopPreset = ConfigHelperPresetService.ShopVipPresets
+                .FirstOrDefault(p => string.Equals(p.Id, shopPresetId.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (shopPreset is null)
+            {
+                errors.Add(L(
+                    isVi,
+                    "Select a valid shop preset.",
+                    "Hãy chọn một gói cửa hàng hợp lệ."));
+            }
+        }
+
+        var canonicalSeason = string.Empty;
+        if (hasSeason && !HnmoSeasonInstance.TryParse(defaultSeason, out canonicalSeason))
+        {
+            errors.Add(L(
+                isVi,
+                "Select a valid default season (s6, s9, classic, or arena).",
+                "Hãy chọn một season mặc định hợp lệ (s6, s9, classic hoặc arena)."));
+        }
+
+        if (errors.Count > 0)
+        {
+            return errors;
+        }
+
+        var isClassic = hasSeason
+            ? SetupWizardSeasonsAdapter.IsClassicSeason(canonicalSeason)
+            : HnmoSeasonInstance.IsClassic;
+
+        if ((progressionPreset is not null || shopPreset is not null)
+            && this._services.GetService<IPersistenceContextProvider>() is { } persistence)
+        {
+            var pluginOps = this._services.GetService<PluginWriteOperations>();
+            using var context = persistence.CreateNewContext();
+            var gameConfig = (await context.GetAsync<GameConfiguration>(cancellationToken).ConfigureAwait(false)).FirstOrDefault();
+
+            if (progressionPreset is not null)
+            {
+                var difficultyErrors = await this.ApplyDifficultyToCurrentSeasonCoreAsync(
+                    progressionPreset,
+                    isClassic,
+                    isVi,
+                    persistence,
+                    pluginOps,
+                    context,
+                    gameConfig,
+                    explicitFullModeChoice,
+                    cancellationToken).ConfigureAwait(false);
+                if (difficultyErrors.Count > 0)
+                {
+                    errors.AddRange(difficultyErrors);
+                    return errors;
+                }
+            }
+
+            if (shopPreset is not null)
+            {
+                var (_, vipActive, vipSaved) = await PlugInSettings.ReadStoredAsync<VipConfiguration>(
+                    persistence,
+                    typeof(VipPlugIn),
+                    cancellationToken).ConfigureAwait(false);
+                var vipConfig = vipSaved ?? new VipConfiguration();
+
+                var shopState = new ConfigHelperPresetService.ShopVipState
+                {
+                    CashShopConfiguration = gameConfig?.CashShopConfiguration,
+                    VipConfiguration = vipConfig,
+                };
+                var shopResult = ConfigHelperPresetService.ApplyShopVipTuning(shopState, shopPreset.Options, isVi);
+                if (!shopResult.Success)
+                {
+                    errors.Add(shopResult.ErrorMessage ?? L(isVi, "Failed to apply shop preset.", "Không áp dụng được gói cửa hàng."));
+                    return errors;
+                }
+
+                if (pluginOps is not null)
+                {
+                    await PlugInSettingsEdit.Of(typeof(VipPlugIn), vipSaved, vipActive)
+                        .SaveAsync(persistence, pluginOps, vipConfig, vipActive).ConfigureAwait(false);
+                }
+            }
+
+            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (hasSeason && this._services.GetService<WorldRegistryService>() is { } worldRegistry)
+        {
+            if (worldRegistry.GetWorlds().Count == 0)
+            {
+                worldRegistry.EnsureDefaultWorld([]);
+            }
+
+            var worlds = worldRegistry.GetWorlds();
+            var defaultWorld = worlds.FirstOrDefault(w => w.IsDefault)
+                ?? worlds.FirstOrDefault(w => string.Equals(w.WorldId, "main", StringComparison.OrdinalIgnoreCase))
+                ?? worlds[0];
+            defaultWorld.Season = MapToWorldSeason(canonicalSeason);
+            worldRegistry.UpsertWorld(defaultWorld);
+        }
+
+        var checklist = this.LoadChecklist();
+        if (hasSeason)
+        {
+            checklist.ClassicSelected = isClassic;
+            this.SaveChecklist(checklist);
+        }
+
+        if (this.ResolveSharedChecklistPath() is { } path)
+        {
+            var draft = this.LoadPresetChecklist();
+            if (hasSeason)
+            {
+                draft.DefaultSeason = canonicalSeason;
+            }
+
+            this.WriteSharedPresetFields(path, checklist, draft, progressionPreset?.Id, shopPreset?.Id);
+        }
+
+        return [];
+    }
+
+    private static WorldSeason MapToWorldSeason(string canonicalSeason) => canonicalSeason switch
+    {
+        HnmoSeasonInstance.SeasonNine => WorldSeason.Season9,
+        HnmoSeasonInstance.Arena => WorldSeason.Arena,
+        HnmoSeasonInstance.Classic => WorldSeason.Classic,
+        _ => WorldSeason.Season6,
+    };
+
     /// <summary>
     /// Creates an isolated <see cref="SetupWizardPresetSession"/> backed by the current
     /// persisted state so preset edits, undo baseline snapshots, and Back/draft cancellation
@@ -2227,7 +2559,12 @@ public sealed class SetupWizardService : ISetupWizardService
     /// <returns>A new isolated preset session.</returns>
     public SetupWizardPresetSession CreatePresetSession() => new(this, this.LoadPresetChecklist());
 
-    private void WriteSharedPresetFields(string path, SetupWizardChecklistState checklist, SetupWizardPresetDraft draft)
+    private void WriteSharedPresetFields(
+        string path,
+        SetupWizardChecklistState checklist,
+        SetupWizardPresetDraft draft,
+        string? progressionPresetId = null,
+        string? shopVipPresetId = null)
     {
         var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
         try
@@ -2249,6 +2586,15 @@ public sealed class SetupWizardService : ISetupWizardService
             root["serverName"] = draft.ServerName;
             root["defaultSeason"] = draft.DefaultSeason;
             root["autoPlayEnabled"] = draft.AutoPlayEnabled;
+            if (!string.IsNullOrWhiteSpace(progressionPresetId))
+            {
+                root["progressionPresetId"] = progressionPresetId;
+            }
+
+            if (!string.IsNullOrWhiteSpace(shopVipPresetId))
+            {
+                root["shopVipPresetId"] = shopVipPresetId;
+            }
 
             File.WriteAllText(temporary, root.ToJsonString());
             RetryWhileHeld(() =>

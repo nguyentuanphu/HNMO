@@ -14,6 +14,8 @@
 // The quest state and the packets are game/quests.ts.
 
 import { addWebStyle, compileArtSheet, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { confirmInGame } from './confirmDialog.js';
 import { localText } from '../i18n.js';
 import { formatGold, goldTier } from './itemWindows.js';
@@ -24,7 +26,7 @@ import { loadTooltipData } from '../game/itemTooltip.js';
 import { divideStringByPixel, loadQuestScripts, reduceStringByPixel, setMeasureFont, type Letters } from '../game/questData.js';
 import { LEGACY_DIALOGS, type LegacyDialog } from '../game/legacyQuestDialog.generated.js';
 import { QuestLog, formatText, monsterName, type QuestEvents, type QuestHero, type RewardRow } from '../game/quests.js';
-import { fitElementLine, fittedDockTop, fittedPanelScale, panelTextPx, textScale } from './nativeText.js';
+import { fitElementLine, fittedDockTop, dockedRowScale, panelTextPx, textScale } from './nativeText.js';
 import { dockedPanelWidth, isShortLandscape, placeSeasonNineDocked, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { isPlainKey, isTyping } from '../game/windowKeys.js';
 
@@ -39,9 +41,9 @@ const npcLinesPerPage = (): number => (smallScreen() ? 6 : 7);
 const TALK_CSS = `@media ${SMALL_SCREEN} {
   .qp-npc-lines, .qp-answers, #npc_lines_container, #answers_container { line-height: 15px; }
   /* A long name of a quest goes on in a second line. */
-  .qp-subject { left: 8px; width: calc(174px * var(--root-scale)); line-height: 13px; }
-  .qp-npc-name { top: 56px; }
-  #panel:not(.qp-etc) .qp-npc-lines { top: 70px; }
+  .qp-subject { left: 8px; width: calc(174px * var(--root-scale)); line-height: 12px; }
+  .qp-npc-name { top: 62px; }
+  #panel:not(.qp-etc) .qp-npc-lines { top: 76px; }
   .qp-btn-l, .qp-btn-r { top: 173px; }
   #panel.qp-etc .qp-btn-l, #panel.qp-etc .qp-btn-r { top: 170px; }
   .qp-player-words { margin-bottom: 15px; }
@@ -76,7 +78,7 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
   smallestText = (): number => (matchMedia(SMALL_SCREEN).matches ? READABLE_PX : 0);
   /** The letters its texts are cut into lines with: larger ones than the window's size gives, on a small screen. */
   get letters(): Letters | undefined {
-    return matchMedia(SMALL_SCREEN).matches ? { px: this.model.text_px * textScale(), scale: fittedPanelScale(PANEL_WIDTH, PANEL_HEIGHT) } : undefined;
+    return matchMedia(SMALL_SCREEN).matches ? { px: this.model.text_px * textScale(), scale: dockedRowScale(PANEL_WIDTH, PANEL_HEIGHT) } : undefined;
   }
   /** A fresh document, before its first layout. */
   opened: (doc: RmlDocument) => void = () => undefined;
@@ -97,11 +99,12 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
     run = this.opening ??= (() => {
       const epoch = ++this.openEpoch;
       const p = (async () => {
-        const doc = await openDocument(this.name, this.model, { parent: this.parent, scale: fittedPanelScale(PANEL_WIDTH, PANEL_HEIGHT) });
+        const doc = await openDocument(this.name, this.model, { parent: this.parent, scale: dockedRowScale(PANEL_WIDTH, PANEL_HEIGHT) });
         if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
         this.doc = doc;
         doc.host.style.zIndex = '28';
         addWebStyle(doc, TALK_CSS);
+        applyApprovedWindowLook(doc, 'quest', currentSeason());
         this.opened(doc);
         this.place();
         const root = doc.$(this.rootSelector);
@@ -142,8 +145,11 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
 
   update(): void {
     this.doc?.update();
-    // A tab's whole name, smaller where it needs to be.
-    for (const tab of this.doc?.root.querySelectorAll<HTMLElement>('.tab-btn') ?? []) fitElementLine(tab, tab.clientWidth, 5);
+    // A tab's whole name, smaller where it needs to be (target .text-fit when present so fitCentredLines keeps the smaller minimum).
+    for (const tab of this.doc?.root.querySelectorAll<HTMLElement>('.tab-btn') ?? []) {
+      const label = tab.querySelector<HTMLElement>('.text-fit') ?? tab;
+      fitElementLine(label, tab.getBoundingClientRect().width || tab.clientWidth, 4);
+    }
   }
 
   place(): void {
@@ -158,13 +164,13 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
       const effective = placeSeasonNineDocked(this.doc, root, right, total);
       if (effective !== null) {
         const unit = frame.canvasDp ? 1 : SEASON_NINE_UNIT;
-        const fitScale = isShortLandscape() ? 1 : fittedPanelScale(total, frame.height * unit);
+        const fitScale = isShortLandscape() ? 1 : dockedRowScale(total, frame.height * unit);
         this.model.text_px = panelTextPx(fitScale, this.doc.root);
         this.doc.update();
         return;
       }
     }
-    const scale = fittedPanelScale(total, PANEL_HEIGHT);
+    const scale = dockedRowScale(total, PANEL_HEIGHT);
     this.doc.setScale(scale);
     Object.assign(root.style, {
       left: `${window.innerWidth - (right + width) * scale}px`, top: `${fittedDockTop(PANEL_HEIGHT, scale)}px`, transform: `scale(${scale})`, transformOrigin: 'left top',
@@ -497,6 +503,19 @@ class QuestProgressWindow {
     if (!smallScreen()) return;
     const twoRows = 2 * parseFloat(getComputedStyle(subject).lineHeight) + 1;
     for (let px = this.view.model.text_px - 0.5; px >= 8 && subject.offsetHeight > twoRows; px -= 0.5) subject.style.fontSize = `calc(${px}px * var(--hnmo-text-scale, 1))`;
+    const npcName = this.view.doc?.$('.qp-npc-name');
+    const npcLines = this.view.doc?.$('#panel:not(.qp-etc) .qp-npc-lines');
+    if (npcName) {
+      npcName.style.top = '';
+      if (npcLines) npcLines.style.top = '';
+      const subjectBottom = subject.offsetTop + subject.offsetHeight;
+      const minNpcTop = subjectBottom + 3;
+      if (npcName.offsetTop < minNpcTop) {
+        const shift = Math.ceil(minNpcTop - npcName.offsetTop);
+        npcName.style.top = `${npcName.offsetTop + shift}px`;
+        if (npcLines) npcLines.style.top = `${npcLines.offsetTop + shift}px`;
+      }
+    }
   }
 
   /** ProcessClosing */
@@ -753,7 +772,21 @@ const BAND_CSS = `
 .nq-more { position: absolute; width: 18px; height: 16px; pointer-events: auto; cursor: pointer; }
 .nq-more::after { content: ""; position: absolute; inset: -7px -5px; }`;
 /** A quest's summary with what it asks for and gives: more rows than the box shows were hidden. */
-const SUMMARY_CSS = '.quest-list, .quest-contents { overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; pointer-events: auto; }';
+const SUMMARY_CSS = `
+.quest-list, .quest-contents { overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; pointer-events: auto; }
+#panel .quest-header-rail { position: absolute !important; left: 24px !important; right: 24px !important; top: 7px !important; width: auto !important; height: 22px !important; display: flex !important; align-items: center !important; justify-content: center !important; background: none !important; border: 0 !important; box-shadow: none !important; z-index: 5 !important; }
+#panel .quest-header-rail .modern-header-text-px { position: static !important; width: 100% !important; display: flex !important; align-items: center !important; justify-content: center !important; }
+#panel .quest-header-rail #title { position: static !important; left: auto !important; right: auto !important; top: auto !important; width: auto !important; text-align: center !important; justify-content: center !important; }
+#panel .tab-row { display: flex !important; flex-direction: row !important; gap: 2px !important; width: 172px !important; box-sizing: border-box !important; background: none !important; border: 0 !important; box-shadow: none !important; }
+#panel .tab-btn::before, #panel .tab-btn::after { display: none !important; }
+#panel .tab-btn.sharp-text { position: static !important; flex: 1 1 0% !important; width: auto !important; min-width: 0 !important; box-sizing: border-box !important; overflow: hidden !important; padding: 0 2px !important; font-size: calc(7.0px * var(--root-scale)) !important; }
+.tab-btn .text-fit { display: block; width: 100%; overflow: hidden; text-align: center; }
+#tab_quest { --fit-w: 52px; }
+#tab_jobchange { --fit-w: 52px; }
+#tab_jobchange.sharp-text { font-size: calc(6.5px * var(--root-scale)) !important; letter-spacing: -0.2px !important; }
+#tab_castletemple { --fit-w: 48px; }
+#tab_castletemple.sharp-text { font-size: calc(6.0px * var(--root-scale)) !important; letter-spacing: -0.25px !important; padding: 0 1px !important; }
+`;
 /** The game's own scroll arrows, beside a text which goes on. */
 const ARROW_PICTURES = `
 @spritesheet nq-web-up { src: "../../../newui_Bt_scroll_up.jpg"; nq-up: 0px 0px 15px 13px; nq-up-down: 0px 26px 15px 13px; }

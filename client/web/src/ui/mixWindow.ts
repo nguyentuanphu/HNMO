@@ -131,7 +131,15 @@ export const emptyMixModel = (onClose: () => void, onMix: () => void): MixModel 
   show_success_rate: false, success_rate_text: '', success_boosted: false, show_required_zen: false, required_zen_text: '',
   show_prediction: false, prediction_text: '', source_lines: [], status_lines: [], advice_lines: [], description_lines: [],
   descriptions_lowered: false, show_socket_prompt: false, socket_prompt_text: '', show_socket_list: false, socket_lines: [],
-  mix_inventory_mix_click: onMix, mix_inventory_select_socket: () => undefined,
+  mix_inventory_mix_click: (() => {
+    let lastClick = 0;
+    return () => {
+      const now = Date.now();
+      if (now - lastClick < 500) return;
+      lastClick = now;
+      onMix();
+    };
+  })(), mix_inventory_select_socket: () => undefined,
 });
 
 /** The mix window: the grid, the recipe text, the mix button. */
@@ -242,7 +250,8 @@ export class MixWindow extends ItemWindow<MixModel> {
     else m.recipe_line1 = TEXT.improper;
     m.show_recipe_line2 = false;
     m.recipe_line2 = '';
-    const rate = recipes?.successRate ?? 0;
+    const rawRate = recipes?.successRate ?? 0;
+    const rate = Number.isFinite(rawRate) ? Math.max(0, Math.min(100, Math.round(rawRate))) : 0;
     m.show_success_rate = SHOWS_SUCCESS.includes(type);
     m.success_boosted = ready && this.plusChaosRate > 0 && current?.mixOption === 'F';
     if (m.success_boosted && !this.fromServer) m.success_rate_text = `${format(TEXT.successRate, TEXT.combining, rate)} + ${this.plusChaosRate}%`;

@@ -112,6 +112,18 @@ public:
         std::int64_t latestRevision,
         std::string_view serverEtag) const;
 
+    /// Injectable HTTP fetcher returning raw GET /portal/events/timetable JSON body (empty on error / 304).
+    using TimetableFetchFn = std::function<std::string(std::string_view realmKey, std::string_view ifNoneMatchEtag)>;
+    void SetTimetableFetcher(TimetableFetchFn fetcher) { m_fetcher = std::move(fetcher); }
+
+    /// Fetches and loads GET /portal/events/timetable when enabled and ETag/revision changed.
+    bool RequestTimetableRefresh(
+        std::string_view realmKey,
+        std::string_view seasonCode,
+        std::int64_t clientNowUnixSeconds,
+        std::int64_t latestRevision,
+        std::string_view serverEtag = "");
+
     /// Parses GET /portal/events/timetable JSON, stores server clock offset, and filters Classic 0.97d events.
     bool LoadTimetableJson(
         std::string_view jsonText,
@@ -182,6 +194,7 @@ private:
     std::vector<TimetableEventEntry> m_events;
     std::vector<SavedEventReminder> m_reminders;
     std::set<std::string> m_firedOccurrenceKeys;
+    TimetableFetchFn m_fetcher;
 };
 
 [[nodiscard]] EventsTimetableWindow& GlobalEventsTimetableWindow();

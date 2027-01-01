@@ -65,6 +65,11 @@ public static class AdminAuthenticationDefaults
     public static string PendingExternalTwoFactorCookieName => "hnmo_admin_ext_2fa";
 
     /// <summary>
+    /// Gets the cookie name holding a short-lived, single-use, browser-bound pending Google link proof.
+    /// </summary>
+    public static string PendingGoogleLinkCookieName => "hnmo_admin_google_link";
+
+    /// <summary>
     /// Gets the endpoint which answers the authentication requests of a reverse proxy.
     /// </summary>
     /// <seealso cref="ReverseProxyAuthenticationService"/>
@@ -99,4 +104,9 @@ public static class AdminAuthenticationDefaults
     /// Gets the value of the <see cref="AuthenticationMethodClaimType"/> when Google OAuth was used.
     /// </summary>
     public static string GoogleAuthenticationMethod => "google";
+
+    /// <summary>
+    /// Gets the claim type recording the UTC Unix-seconds timestamp when the user last proved their password in this session.
+    /// </summary>
+    public static string PasswordVerifiedAtClaimType => "hnmo:pw-verified-utc";
 }

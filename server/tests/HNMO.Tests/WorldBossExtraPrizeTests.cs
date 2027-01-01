@@ -46,4 +46,69 @@ public class WorldBossExtraPrizeTests
         Assert.That(outcome.Participants![0], Is.EqualTo(new WorldBossKillParticipant("char-top", "acc-top", "TopPlayer", 1)));
         Assert.That(outcome.Participants![1], Is.EqualTo(new WorldBossKillParticipant("char-low", "acc-low", "LowPlayer", 2)));
     }
+
+    /// <summary>
+    /// Verifies killing the same boss twice with a server restart in the middle grants extra prizes both times.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task KillBossTwiceAcrossRestartGrantsExtraPrizeBothTimesAsync()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"wb-extra-restart-{Guid.NewGuid():N}.json");
+        try
+        {
+            var boss = new WorldBossDefinition
+            {
+                Id = "test-boss",
+                NameEn = "Test Boss",
+                NameVi = "Boss Thử",
+                MonsterNumber = 561,
+                Enabled = true,
+                ExtraPrize = new ExtraEventPrize
+                {
+                    Enabled = true,
+                    Zen = 50_000,
+                    Recipients = ExtraEventPrizeRecipients.Winners,
+                },
+            };
+            var gameContext = GameContextTestHelper.CreateGameContext([]);
+            var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+            player.SelectedCharacter!.Name = "Hero";
+            player.Account!.LoginName = "acc-hero";
+            var now = new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc);
+
+            // Run 1: spawn & kill before restart.
+            var engine1 = new WorldBossEngine(new WorldBossesConfiguration { Bosses = [boss] }, new WorldBossStore(file));
+            var spawn1 = engine1.RegisterSpawn(boss, 0, 100, 100, 10_000, now);
+            engine1.RecordDamage(spawn1.InstanceId, "c1", "Hero", "acc-hero", null, 5000);
+            engine1.Kill(spawn1.InstanceId, "c1", now);
+            lock (engine1.Store.Lock)
+            {
+                engine1.Store.SaveIfChanged();
+            }
+
+            var recipient = new EventExtraPrizeService.ExtraPrizeRecipient(player, Guid.Empty, "acc-hero", "Hero");
+            await EventExtraPrizeService.GrantForRecipientsAsync(
+                gameContext, boss.ExtraPrize, $"world-boss:{boss.Id}", spawn1.InstanceId, [recipient], [recipient], true, "World Boss", "Boss").ConfigureAwait(false);
+            Assert.That(player.Money, Is.EqualTo(50_000));
+
+            // Simulate server restart: reload WorldBossStore from disk and spawn & kill at the same timestamp.
+            var engine2 = new WorldBossEngine(new WorldBossesConfiguration { Bosses = [boss] }, new WorldBossStore(file));
+            var spawn2 = engine2.RegisterSpawn(boss, 0, 100, 100, 10_000, now);
+            Assert.That(spawn2.InstanceId, Is.Not.EqualTo(spawn1.InstanceId));
+            engine2.RecordDamage(spawn2.InstanceId, "c1", "Hero", "acc-hero", null, 5000);
+            engine2.Kill(spawn2.InstanceId, "c1", now);
+
+            await EventExtraPrizeService.GrantForRecipientsAsync(
+                gameContext, boss.ExtraPrize, $"world-boss:{boss.Id}", spawn2.InstanceId, [recipient], [recipient], true, "World Boss", "Boss").ConfigureAwait(false);
+            Assert.That(player.Money, Is.EqualTo(100_000));
+        }
+        finally
+        {
+            if (File.Exists(file))
+            {
+                File.Delete(file);
+            }
+        }
+    }
 }

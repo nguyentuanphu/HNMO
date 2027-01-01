@@ -87,6 +87,62 @@ public static class Pentagram
     /// <param name="pentagram">The pentagram.</param>
     /// <param name="slots">The slots.</param>
     public static void WriteSlots(Item pentagram, IReadOnlyList<ErrtelInfo?> slots)
+        => WriteSlotsCore(pentagram, slots, ReadTradeCount(pentagram));
+
+    /// <summary>Reads the number of completed player trades recorded on <paramref name="pentagram"/>.</summary>
+    /// <param name="pentagram">The pentagram item.</param>
+    /// <returns>The non-negative trade count.</returns>
+    public static int ReadTradeCount(Item pentagram)
+    {
+        ArgumentNullException.ThrowIfNull(pentagram);
+        if (string.IsNullOrEmpty(pentagram.PentagramErrtels))
+        {
+            return 0;
+        }
+
+        var parts = pentagram.PentagramErrtels.Split('|');
+        for (var i = SlotCount; i < parts.Length; i++)
+        {
+            if (parts[i].StartsWith("T=", StringComparison.Ordinal)
+                && int.TryParse(parts[i].AsSpan(2), NumberStyles.Integer, CultureInfo.InvariantCulture, out var count)
+                && count > 0)
+            {
+                return count;
+            }
+        }
+
+        return 0;
+    }
+
+    /// <summary>Writes the completed player trade count on <paramref name="pentagram"/> while preserving errtel slots.</summary>
+    /// <param name="pentagram">The pentagram item.</param>
+    /// <param name="tradeCount">The non-negative trade count.</param>
+    public static void WriteTradeCount(Item pentagram, int tradeCount)
+    {
+        ArgumentNullException.ThrowIfNull(pentagram);
+        WriteSlotsCore(pentagram, ReadSlots(pentagram), Math.Max(0, tradeCount));
+    }
+
+    /// <summary>Increments the completed player trade count on <paramref name="pentagram"/> by 1.</summary>
+    /// <param name="pentagram">The pentagram item.</param>
+    /// <returns>The updated trade count.</returns>
+    /// <summary>Upper cap for stored Pentagram trade counts so repeated trades never overflow.</summary>
+    public const int MaxStoredTradeCount = 999_999;
+
+    public static int IncrementTradeCount(Item pentagram)
+    {
+        var current = ReadTradeCount(pentagram);
+        if (current >= MaxStoredTradeCount)
+        {
+            return current;
+        }
+
+        var next = current + 1;
+        WriteTradeCount(pentagram, next);
+        return next;
+    }
+
+    private static void WriteSlotsCore(Item pentagram, IReadOnlyList<ErrtelInfo?> slots, int tradeCount)
     {
         var parts = new string[SlotCount];
         for (var i = 0; i < SlotCount; i++)
@@ -96,7 +152,15 @@ public static class Pentagram
                 : string.Empty;
         }
 
-        pentagram.PentagramErrtels = parts.All(string.IsNullOrEmpty) ? null : string.Join('|', parts);
+        if (tradeCount <= 0 && parts.All(string.IsNullOrEmpty))
+        {
+            pentagram.PentagramErrtels = null;
+            return;
+        }
+
+        pentagram.PentagramErrtels = tradeCount > 0
+            ? string.Create(CultureInfo.InvariantCulture, $"{string.Join('|', parts)}|T={tradeCount}")
+            : string.Join('|', parts);
     }
 
     /// <summary>The value of an errtel option at a level, from the built-in table.</summary>

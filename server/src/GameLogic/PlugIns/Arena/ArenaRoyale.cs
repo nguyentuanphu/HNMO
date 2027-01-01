@@ -606,7 +606,8 @@ public sealed class ArenaRoyale
             fighters = match.Fighters.Select(e => (e.Key, e.Value)).ToList();
         }
 
-        var day = ArenaRanking.SydneyDay(DateTime.UtcNow);
+        var hostZone = fighters.Count > 0 ? fighters[0].Player.GameContext.ServerTimeZone : ArenaRanking.SydneyTime;
+        var day = ArenaRanking.DayKey(DateTime.UtcNow, hostZone);
         var winnerName = fighters.FirstOrDefault(f => match.Places.Count > 0 && f.Fighter.Login == match.Places[0]).Fighter?.Name ?? "-";
         foreach (var (player, fighter) in fighters)
         {

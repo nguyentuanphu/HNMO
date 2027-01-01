@@ -117,7 +117,7 @@ else
                                            @bind="this._newCassoToken" />
                                     @if (this._hasCassoToken && !this._removeCassoToken)
                                     {
-                                        <button type="button" class="btn btn-outline-danger" id="bank-casso-remove" @onclick="this.StageRemoveCassoToken">@L("Remove", "Xoá")</button>
+                                        <button type="button" class="btn btn-outline-danger" id="bank-casso-remove" title="@L("Remove the saved Casso token when saving", "Xóa Casso token đã lưu khi bấm Lưu")" @onclick="this.StageRemoveCassoToken">@L("Remove", "Xoá")</button>
                                     }
                                 </div>
                                 @if (this._removeCassoToken)
@@ -133,7 +133,7 @@ else
                                            @bind="this._newSepayKey" />
                                     @if (this._hasSepayKey && !this._removeSepayKey)
                                     {
-                                        <button type="button" class="btn btn-outline-danger" id="bank-sepay-remove" @onclick="this.StageRemoveSepayKey">@L("Remove", "Xoá")</button>
+                                        <button type="button" class="btn btn-outline-danger" id="bank-sepay-remove" title="@L("Remove the saved SePay API key when saving", "Xóa SePay API key đã lưu khi bấm Lưu")" @onclick="this.StageRemoveSepayKey">@L("Remove", "Xoá")</button>
                                     }
                                 </div>
                                 @if (this._removeSepayKey)

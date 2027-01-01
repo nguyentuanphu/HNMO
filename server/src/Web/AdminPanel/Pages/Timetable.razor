@@ -73,6 +73,46 @@ else
                             {
                                 <div class="event-fields__all"><PrizeBagField Id="@($"{item.Id}-prize")" Prize="prize" Original="PrizeBag.CreateIllusionTemple" Game="this._book.Game" /></div>
                             }
+                            @if (item.InvasionMobs is { } mobs)
+                            {
+                                <div class="event-fields__all" id="@($"timetable-mobs-{item.Id}")">
+                                    <label class="form-label fw-semibold small mb-1">@L("Event monsters", "Quái sự kiện")</label>
+                                    <div class="table-responsive">
+                                        <table class="table table-sm table-bordered mb-1">
+                                            <thead>
+                                                <tr>
+                                                    <th>@L("Monster", "Quái")</th>
+                                                    <th>@L("Count", "Số lượng")</th>
+                                                    <th>@L("Maps", "Bản đồ")</th>
+                                                    <th></th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @for (var mi = 0; mi < mobs.Count; mi++)
+                                                {
+                                                    var mIdx = mi;
+                                                    var mob = mobs[mIdx];
+                                                    <tr>
+                                                        <td><LookupNumberField Kind="GamePictureKind.Monster" PictureSize="48" Number="mob.MonsterId" NumberChanged="n => mob.MonsterId = (ushort)Math.Max(0, n)" /></td>
+                                                        <td><input type="number" min="1" max="254" class="form-control form-control-sm" @bind="mob.Count" aria-label="@L("Count", "Số lượng")" /></td>
+                                                        <td>
+                                                            <MapsField Maps="this.MobMaps(mob)" Changed="() => this.SyncMobMaps(mob)" />
+                                                            @if (mob.MapIds.Count == 0)
+                                                            {
+                                                                <div class="small text-danger mt-1 timetable-mob-map-error">@L("Choose at least one map (a monster without a map cannot be saved).", "Hãy chọn ít nhất một bản đồ (không thể lưu quái khi chưa chọn bản đồ).")</div>
+                                                            }
+                                                        </td>
+                                                        <td><button type="button" class="btn btn-sm btn-outline-danger" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintDelete" @onclick="() => mobs.RemoveAt(mIdx)">×</button></td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" title="@L("Add event monster", "Thêm quái sự kiện")" @onclick="() => this.AddMob(mobs)">
+                                        @L("+ Add monster", "+ Thêm quái")
+                                    </button>
+                                </div>
+                            }
                             @if (!EventScheduleBook.HideExtraPrizes && item.ExtraPrize is { } extra)
                             {
                                 <div class="event-fields__all"><ExtraPrizeField Id="@($"{item.Id}-extra-prize")" Prize="extra" HasWinnerChoice="item.HasWinnerChoice" FixedRecipient="item.FixedRecipient" Game="this._book.Game" Changed="this.StateHasChanged" /></div>

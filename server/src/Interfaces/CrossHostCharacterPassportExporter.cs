@@ -81,7 +81,8 @@ public sealed record PassportEquippedItemDescriptor(
     int AncientSetId,
     IReadOnlyList<int> SocketOptionIds,
     int HarmonyOptionId,
-    int HarmonyLevel);
+    int HarmonyLevel,
+    bool IsFunClone = false);
 
 /// <summary>Input character snapshot for <see cref="CrossHostCharacterPassportExporter"/>.</summary>
 public sealed record CrossHostPassportExportInput(
@@ -151,7 +152,7 @@ public static partial class CrossHostCharacterPassportExporter
         {
             return Fail(
                 "Cross-Host Passport export requires a verified Google account linked on the Host (requireVerifiedGoogleLogin=true).",
-                "Xuất Hộ chiếu Liên Máy chủ yêu cầu Host phải liên kết và xác minh tài khoản Google (requireVerifiedGoogleLogin=true).");
+                "Xuất Hộ chiếu Liên Server yêu cầu Host phải liên kết và xác minh tài khoản Google (requireVerifiedGoogleLogin=true).");
         }
 
         if (gate is null || !gate.IsExportAllowed)
@@ -161,7 +162,7 @@ public static partial class CrossHostCharacterPassportExporter
                 0,
                 null,
                 "Cross-Host Arena passport export is disabled (fail-closed default OFF).",
-                "Xuất hộ chiếu Đấu trường Liên Máy chủ đang tắt (mặc định TẮT an toàn).");
+                "Xuất hộ chiếu Đấu trường Liên Server đang tắt (mặc định TẮT an toàn).");
         }
 
         string displayName = (input.DisplayName ?? string.Empty).Trim();
@@ -198,6 +199,7 @@ public static partial class CrossHostCharacterPassportExporter
         }
 
         var equipped = (input.EquippedItems ?? Array.Empty<PassportEquippedItemDescriptor>())
+            .Where(e => !e.IsFunClone)
             .Where(i => i is not null)
             .Take(12)
             .ToArray();

@@ -78,17 +78,7 @@ export function computeAddStatsDockPosition(options: {
     }
   }
 
-  // 2. Immediately left of Character's points summary band when Inventory/Storage are not beside it.
-  const leftSide = Math.round(panelRect.left - bw - margin);
-  if (leftSide >= margin) {
-    const sideTop = Math.max(58, Math.round(panelRect.top + Math.min(92, panelRect.height * 0.135)));
-    if (sideTop + bh <= viewport.height - margin && clearOfOthers(leftSide, sideTop)) {
-      return { left: leftSide, top: sideTop, insidePanel: false };
-    }
-  }
-
-  // 4. Tightly docked stack filling full height (e.g. 1280x720 or 844x390 with Storage + Inventory + Character):
-  // stay strictly inside Character's column below its header/Level lines so Inventory and Character's title remain clear.
+  // Stay strictly inside Character's column below its header/Level lines so nothing floats outside the window.
   const insideWidthLimit = Math.max(40, Math.floor(panelRect.width - 12));
   const finalWidth = Math.min(bw, insideWidthLimit);
   const insideLeft = panelRect.width >= finalWidth + 12
@@ -270,7 +260,11 @@ export class AddStatsWindow {
     });
     if (pos.insidePanel && rect.width > 16) {
       const insideMaxW = Math.max(40, Math.floor(rect.width - 12));
-      const compact = rect.width < 230;
+      const panelScale = Math.min(1, rect.width / 230);
+      const compact = panelScale < 1;
+      const btnH = Math.max(14, Math.round(22 * panelScale));
+      const fontPx = Math.max(8, Math.round(10 * panelScale * 10) / 10);
+      const padX = Math.max(4, Math.round(6 * panelScale));
       Object.assign(this.dockBtn.style, {
         maxWidth: `${insideMaxW}px`,
         boxSizing: 'border-box',
@@ -279,15 +273,15 @@ export class AddStatsWindow {
         whiteSpace: 'nowrap',
         ...(compact
           ? {
-              minHeight: '22px',
-              height: '22px',
-              lineHeight: '20px',
-              padding: '0 6px',
-              fontSize: '10px',
+              minHeight: `${btnH}px`,
+              height: `${btnH}px`,
+              lineHeight: `${Math.max(12, btnH - 2)}px`,
+              padding: `0 ${padX}px`,
+              fontSize: `${fontPx}px`,
             }
           : {}),
       });
-      if (compact) this.dockBtn.style.setProperty?.('--hnmo-button-side', '6px');
+      if (compact) this.dockBtn.style.setProperty?.('--hnmo-button-side', `${padX}px`);
       pos = computeAddStatsDockPosition({
         panelRect: rect,
         viewport: { width: window.innerWidth, height: window.innerHeight },
@@ -303,12 +297,15 @@ export class AddStatsWindow {
 
   private updateDockButton(): void {
     const pts = this.stats.levelUpPoints;
+    const integratedInApprovedWindow = Boolean(
+      findRmlPanel('.rml-character_info')?.classList?.contains('hnmo-approved-panel'),
+    );
     this.dockBtn.textContent = pts > 0
       ? tx(`+ Add Stats (${pts})`, `+ Cộng điểm (${pts})`)
       : tx('+ Add Stats', '+ Cộng điểm');
     this.dockBtn.title = tx('Open fast multi-point Add Stats window (Shift+A)', 'Mở cửa sổ cộng nhiều điểm nhanh (Shift+A)');
-    this.dockBtn.style.display = this.characterWindowOpen && pts > 0 ? 'block' : 'none';
-    if (this.characterWindowOpen && pts > 0) {
+    this.dockBtn.style.display = this.characterWindowOpen && pts > 0 && !integratedInApprovedWindow ? 'block' : 'none';
+    if (this.characterWindowOpen && pts > 0 && !integratedInApprovedWindow) {
       this.repositionDockButton();
       requestAnimationFrame?.(() => this.repositionDockButton());
     }

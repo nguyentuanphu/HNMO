@@ -331,7 +331,7 @@ internal sealed class CaseInsensitiveNameIndexPostgresTests
             conn,
             """
             INSERT INTO data."Character" ("Id", "AccountId", "CharacterClassId", "Name", "CharacterSlot", "CreateDate", "Experience", "MasterExperience", "LevelUpPoints", "MasterLevelUpPoints", "PositionX", "PositionY", "PlayerKillCount", "StateRemainingSeconds", "State", "CharacterStatus", "Pose", "UsedFruitPoints", "UsedNegFruitPoints", "InventoryExtensions", "IsStoreOpened")
-            VALUES (@id, @acc, @clsId, @name, 0, now() AT TIME ZONE 'utc', 0, 0, 0, 0, 125, 125, 0, 0, 0, 0, 0, 0, 0, 0, false);
+            VALUES (@id, @acc, @clsId, @name, (SELECT COUNT(*) FROM data."Character" WHERE "AccountId" = @acc), now() AT TIME ZONE 'utc', 0, 0, 0, 0, 125, 125, 0, 0, 0, 0, 0, 0, 0, 0, false);
             """,
             ("id", id),
             ("acc", accountId),

@@ -10,6 +10,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns;
+using HNMO.Interfaces;
 using HNMO.PlugIns;
 using Microsoft.Extensions.Logging;
 
@@ -134,6 +135,7 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         if (state.StartupState == (int)StartupPhase.Done)
         {
             await this.RunMaintenanceAsync(gameContext, state).ConfigureAwait(false);
+            await BotStore.CleanupStaleBotSoldItemsIfDueAsync(gameContext).ConfigureAwait(false);
             return;
         }
 
@@ -379,26 +381,96 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
             }
 
             var generator = new BotGenerator(gameContext, logger);
-            var deleted = await generator.DeleteAllBotsAsync().ConfigureAwait(false);
-
-            // Switching the feature off is what makes this a purge instead of a reset: the generation
-            // below would otherwise create the whole population again, right after it was deleted.
-            configuration.Enabled = false;
-            configuration.PurgeBots = false;
-            configuration.ResetBots = false;
-            await this.PersistConfigurationAsync(gameContext, configuration, logger).ConfigureAwait(false);
-
-            logger.LogInformation("Purge requested: deleted {Deleted} bot account(s) and switched the bot feature off.", deleted);
+            await ExecuteOneShotPurgeAsync(
+                configuration,
+                () => this.PersistConfigurationAsync(gameContext, configuration, logger),
+                () => generator.DeleteAllBotsDetailedAsync(),
+                logger).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
-            // The flag stays set, so the purge is retried - backed off, to not repeat it every second.
+            // The flag stays set only if persisting it off failed; back off to not repeat every second.
             state.NextRunUtc = DateTime.UtcNow + MaintenanceInterval;
             logger.LogError(ex, "Failed to purge the bot population.");
         }
         finally
         {
             Interlocked.Exchange(ref state.StartupState, (int)StartupPhase.NotStarted);
+        }
+    }
+
+    private static readonly ConcurrentDictionary<string, IReadOnlyList<string>> LastResetFailedBySeason = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, byte> ResetInProgressSeasons = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Login names of bot accounts that could not be deleted during the most recent one-shot reset for the current season.</summary>
+    public static IReadOnlyList<string> LastResetFailedAccounts
+        => GetLastResetFailedAccounts(HNMO.Interfaces.HnmoSeasonInstance.Current);
+
+    /// <summary>Gets the login names of bot accounts that could not be deleted during the most recent one-shot reset for <paramref name="seasonKey"/>.</summary>
+    public static IReadOnlyList<string> GetLastResetFailedAccounts(string? seasonKey)
+    {
+        var key = string.IsNullOrWhiteSpace(seasonKey) ? "default" : seasonKey;
+        return LastResetFailedBySeason.TryGetValue(key, out var list) ? list : [];
+    }
+
+    /// <summary>Returns <see langword="true"/> while another game server in <paramref name="seasonKey"/> is actively executing a one-shot bot reset/purge.</summary>
+    internal static bool IsResetInProgress(string? seasonKey)
+    {
+        var key = string.IsNullOrWhiteSpace(seasonKey) ? "default" : seasonKey;
+        return ResetInProgressSeasons.ContainsKey(key);
+    }
+
+    /// <summary>
+    /// Runs the one-shot <see cref="BotConfiguration.PurgeBots"/> step safely: marks the season reset-in-progress,
+    /// persists <c>Enabled = false, PurgeBots = false, ResetBots = false</c> <b>before</b> deleting anything
+    /// (aborting with zero deletions if persistence fails), and keeps the flags off even if some accounts refuse to delete.
+    /// </summary>
+    internal static async ValueTask ExecuteOneShotPurgeAsync(
+        BotConfiguration configuration,
+        Func<ValueTask<bool>> persistPurgeOffAsync,
+        Func<ValueTask<BotGenerator.DeleteAllBotsResult>> deleteAllAsync,
+        ILogger logger,
+        string? seasonKey = null)
+    {
+        var key = string.IsNullOrWhiteSpace(seasonKey) ? HNMO.Interfaces.HnmoSeasonInstance.Current : seasonKey;
+        ResetInProgressSeasons[key] = 1;
+        try
+        {
+            var prevEnabled = configuration.Enabled;
+            var prevPurge = configuration.PurgeBots;
+            var prevReset = configuration.ResetBots;
+
+            // Switching the feature off is what makes this a purge instead of a reset.
+            configuration.Enabled = false;
+            configuration.PurgeBots = false;
+            configuration.ResetBots = false;
+            if (!await persistPurgeOffAsync().ConfigureAwait(false))
+            {
+                configuration.Enabled = prevEnabled;
+                configuration.PurgeBots = prevPurge;
+                configuration.ResetBots = prevReset;
+                logger.LogError("Bot purge aborted: could not persist PurgeBots = false / Enabled = false in the database, so nothing was deleted.");
+                return;
+            }
+
+            var result = await deleteAllAsync().ConfigureAwait(false);
+            LastResetFailedBySeason[key] = result.FailedLoginNames;
+            if (result.FailedLoginNames.Count > 0)
+            {
+                logger.LogWarning(
+                    "Purge requested: deleted {Deleted} bot account(s) and switched the bot feature off; {FailedCount} account(s) could not be deleted and remain as bots: {FailedAccounts}.",
+                    result.Deleted,
+                    result.FailedLoginNames.Count,
+                    string.Join(", ", result.FailedLoginNames));
+            }
+            else
+            {
+                logger.LogInformation("Purge requested: deleted {Deleted} bot account(s) and switched the bot feature off.", result.Deleted);
+            }
+        }
+        finally
+        {
+            ResetInProgressSeasons.TryRemove(key, out _);
         }
     }
 
@@ -410,6 +482,51 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
     /// <param name="configuration">The bot configuration.</param>
     /// <returns><c>false</c> when the startup is deferred, because another game server still has to carry
     /// out a requested reset; otherwise, <c>true</c>.</returns>
+    /// <summary>
+    /// Runs the one-shot <see cref="BotConfiguration.ResetBots"/> step safely: marks the season reset-in-progress so
+    /// a second game server waits until deletion finishes, persists <c>ResetBots = false</c> <b>before</b> deleting anything
+    /// (if persisting fails, nothing is deleted), and keeps the flag cleared even when some accounts refuse to delete.
+    /// </summary>
+    internal static async ValueTask ExecuteOneShotResetAsync(
+        BotConfiguration configuration,
+        Func<ValueTask<bool>> persistResetOffAsync,
+        Func<ValueTask<BotGenerator.DeleteAllBotsResult>> deleteAllAsync,
+        ILogger logger,
+        string? seasonKey = null)
+    {
+        var key = string.IsNullOrWhiteSpace(seasonKey) ? HNMO.Interfaces.HnmoSeasonInstance.Current : seasonKey;
+        ResetInProgressSeasons[key] = 1;
+        try
+        {
+            configuration.ResetBots = false;
+            if (!await persistResetOffAsync().ConfigureAwait(false))
+            {
+                configuration.ResetBots = true;
+                logger.LogError("Bot reset aborted: could not persist ResetBots = false in the database, so nothing was deleted.");
+                return;
+            }
+
+            var result = await deleteAllAsync().ConfigureAwait(false);
+            LastResetFailedBySeason[key] = result.FailedLoginNames;
+            if (result.FailedLoginNames.Count > 0)
+            {
+                logger.LogWarning(
+                    "Reset requested: deleted {Deleted} bot account(s); {FailedCount} account(s) could not be deleted and remain as bots: {FailedAccounts}. ResetBots is already cleared so the next restart will not repeat the reset.",
+                    result.Deleted,
+                    result.FailedLoginNames.Count,
+                    string.Join(", ", result.FailedLoginNames));
+            }
+            else
+            {
+                logger.LogInformation("Reset requested: deleted {Deleted} bot account(s); {Requested} account(s) are generated again.", result.Deleted, Math.Max(configuration.NumberOfAccounts, 0));
+            }
+        }
+        finally
+        {
+            ResetInProgressSeasons.TryRemove(key, out _);
+        }
+    }
+
     private async ValueTask<bool> SpawnPopulationAsync(GameContext gameContext, ServerState state, BotConfiguration configuration)
     {
         var logger = gameContext.LoggerFactory.CreateLogger(this.GetType().Name);
@@ -418,12 +535,12 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         var generator = new BotGenerator(gameContext, logger);
         var partition = state.Partition = await BotServerPartition.CreateAsync(gameContext, configuration, logger).ConfigureAwait(false);
 
-        if (configuration.ResetBots && !partition.IsGenerator)
+        if (!partition.IsGenerator && (IsResetInProgress(HNMO.Interfaces.HnmoSeasonInstance.Current) || configuration.ResetBots))
         {
-            if (await IsResetPendingAsync(gameContext, logger).ConfigureAwait(false))
+            if (IsResetInProgress(HNMO.Interfaces.HnmoSeasonInstance.Current) || await IsResetPendingAsync(gameContext, logger).ConfigureAwait(false))
             {
-                // The other server is about to delete the accounts of this server's share. Spawning them
-                // now left bots online whose account is gone.
+                // The other server is about to delete or still deleting the accounts of this server's share.
+                // Spawning them now left bots online whose account is gone.
                 LogResetWait(state, logger);
                 state.NextRunUtc = DateTime.UtcNow + ResetPollInterval;
                 return false;
@@ -439,12 +556,11 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         {
             try
             {
-                var deleted = await generator.DeleteAllBotsAsync().ConfigureAwait(false);
-                logger.LogInformation("Reset requested: deleted {Deleted} bot account(s); {Requested} account(s) are generated again.", deleted, Math.Max(configuration.NumberOfAccounts, 0));
-
-                // Clear the flag (in memory and persisted) so the next restart does not purge again.
-                configuration.ResetBots = false;
-                await this.PersistConfigurationAsync(gameContext, configuration, logger).ConfigureAwait(false);
+                await ExecuteOneShotResetAsync(
+                    configuration,
+                    () => this.PersistConfigurationAsync(gameContext, configuration, logger),
+                    () => generator.DeleteAllBotsDetailedAsync(),
+                    logger).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -650,6 +766,8 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
                 var population = configuration.NumberOfAccounts * configuration.GetEffectiveCharactersPerAccount(gameContext.Configuration.MaximumCharactersPerAccount);
                 await BotGuildHandler.LetOneBotAsync(gameServerContext, state.Manager.Bots.ToList<Player>(), population).ConfigureAwait(false);
             }
+
+            await TryEmitSmartAmbientChatAsync(state, configuration).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -834,6 +952,42 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
     }
 
     /// <summary>
+    /// Makes the next maintenance pass due at once (used by tests).
+    /// </summary>
+    internal void ForceMaintenance()
+    {
+        foreach (var state in this._states.Values)
+        {
+            state.NextMaintenanceUtc = DateTime.MinValue;
+        }
+    }
+
+    /// <summary>
+    /// Gets how many bots should be online now: the number of the daily curve, less one for every real player, but never
+    /// less than at the quietest hour.
+    /// </summary>
+    /// <param name="totalPopulation">All bots of this server.</param>
+    /// <param name="minShare">The share which always stays online, from 0 to 1.</param>
+    /// <param name="activity">The activity of the time of day, from 0 to 1.</param>
+    /// <param name="players">The real players for whom bots make room.</param>
+    /// <returns>The number of bots.</returns>
+    internal static int GetTargetOnline(int totalPopulation, double minShare, double activity, int players)
+    {
+        var fewest = (int)Math.Round(totalPopulation * minShare);
+        var ofTheDay = (int)Math.Round(totalPopulation * (minShare + ((1.0 - minShare) * activity)));
+        return Math.Max(fewest, ofTheDay - players);
+    }
+
+    /// <summary>
+    /// Counts the real players in this game server's world; bots and characters which play on offline don't count.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns>The number of real players.</returns>
+    internal static async ValueTask<int> CountRealPlayersAsync(IGameContext gameContext)
+        => (await gameContext.GetPlayersAsync().ConfigureAwait(false))
+            .Count(player => player is not HNMO.GameLogic.Offline.OfflinePlayer && player.SelectedCharacter is not null && !BotFairnessRules.IsBot(player));
+
+    /// <summary>
     /// Rotates the presence of the bots THIS server animates (see <see cref="BotServerPartition"/>):
     /// each server keeps the daily curve within its own share of the population.
     /// </summary>
@@ -854,7 +1008,8 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         var minShare = Math.Clamp(configuration.MinOnlineSharePercent, 0, 100) / 100.0;
 
         var activity = GetPresenceActivity(gameContext, DateTime.UtcNow);
-        var targetOnline = (int)Math.Round(totalPopulation * (minShare + ((1.0 - minShare) * activity)));
+        var players = configuration.MakeRoomForPlayers ? await CountRealPlayersAsync(gameContext).ConfigureAwait(false) : 0;
+        var targetOnline = GetTargetOnline(totalPopulation, minShare, activity, players);
         var online = state.Manager.Bots.Count;
 
         if (online < targetOnline)
@@ -918,8 +1073,9 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
     /// <summary>
     /// Persists the current configuration back to its <see cref="PlugInConfiguration"/> row, so a
     /// programmatic change (e.g. clearing the reset flag) survives a restart.
+    /// Returns <see langword="true"/> only when the row was found and saved.
     /// </summary>
-    private async ValueTask PersistConfigurationAsync(GameContext gameContext, BotConfiguration configuration, ILogger logger)
+    private async ValueTask<bool> PersistConfigurationAsync(GameContext gameContext, BotConfiguration configuration, ILogger logger)
     {
         try
         {
@@ -932,16 +1088,104 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
             if (entity is null)
             {
                 logger.LogWarning("Could not find the bot plugin configuration row to persist.");
-                return;
+                return false;
             }
 
             entity.SetConfiguration(configuration, gameContext.PlugInManager.CustomConfigReferenceHandler);
-            await context.SaveChangesAsync().ConfigureAwait(false);
+            return await context.SaveChangesAsync().ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to persist the bot plugin configuration.");
+            return false;
         }
+    }
+
+    /// <summary>
+    /// Attempts to emit an offline smart ambient chat line from an active bot using <see cref="OfflineSmartBotChatEngine"/>.
+    /// </summary>
+    private static ValueTask<OfflineSmartBotChatEngine.ChatResult> TryEmitSmartAmbientChatAsync(
+        ServerState state,
+        BotConfiguration configuration)
+    {
+        var onlineBots = state.Manager.Bots
+            .Where(b => IsInSafeZoneOrMarket(b))
+            .ToList();
+        var bot = onlineBots.Count > 0 ? onlineBots[Rand.NextInt(0, onlineBots.Count)] : null;
+        return TryEmitSmartAmbientChatForEngineAsync(state.SmartChatEngine, configuration, bot);
+    }
+
+    private static bool IsInSafeZoneOrMarket(Player bot)
+        => bot.CurrentMap is { } map && (bot.IsAtSafezone() || map.Definition.Number == 79);
+
+    private static OfflineSmartBotChatEngine.Language ResolveServerLanguage(Player bot)
+    {
+        var culture = bot.Culture;
+        if (string.IsNullOrEmpty(culture.TwoLetterISOLanguageName)
+            || string.Equals(culture.TwoLetterISOLanguageName, "iv", StringComparison.OrdinalIgnoreCase))
+        {
+            culture = System.Globalization.CultureInfo.CurrentUICulture;
+        }
+
+        return string.Equals(culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
+            ? OfflineSmartBotChatEngine.Language.Vi
+            : OfflineSmartBotChatEngine.Language.En;
+    }
+
+    /// <summary>
+    /// Evaluates <see cref="OfflineSmartBotChatEngine"/> against <paramref name="configuration"/> and broadcasts
+    /// any emitted ambient line to nearby observers.
+    /// </summary>
+    internal static async ValueTask<OfflineSmartBotChatEngine.ChatResult> TryEmitSmartAmbientChatForEngineAsync(
+        OfflineSmartBotChatEngine engine,
+        BotConfiguration configuration,
+        Player? bot,
+        OfflineSmartBotChatEngine.Trigger trigger = OfflineSmartBotChatEngine.Trigger.MarketChatter,
+        OfflineSmartBotChatEngine.ChatContext? chatContext = null)
+    {
+        engine.IsEnabled = configuration.SmartAmbientChat;
+
+        if (bot is null || !IsInSafeZoneOrMarket(bot))
+        {
+            return OfflineSmartBotChatEngine.ChatResult.Suppressed(
+                OfflineSmartBotChatEngine.Persona.Friendly,
+                trigger,
+                OfflineSmartBotChatEngine.Language.En,
+                OfflineSmartBotChatEngine.SuppressionReason.InvalidBotId);
+        }
+
+        var botName = bot.SelectedCharacter?.Name ?? bot.ToString() ?? "bot";
+        var talkativeness = BotNature.Of(bot)?.Talkativeness ?? 1.0;
+        var persona = talkativeness switch
+        {
+            >= 1.2 => OfflineSmartBotChatEngine.Persona.Friendly,
+            >= 0.9 => OfflineSmartBotChatEngine.Persona.Merchant,
+            >= 0.6 => OfflineSmartBotChatEngine.Persona.Veteran,
+            _ => OfflineSmartBotChatEngine.Persona.Grumpy,
+        };
+
+        var mapName = bot.CurrentMap?.Definition?.Name.GetTranslation(bot.Culture);
+        if (string.IsNullOrWhiteSpace(mapName))
+        {
+            mapName = bot.CurrentMap?.Definition?.Name.ToString();
+        }
+
+        var effectiveContext = chatContext ?? new OfflineSmartBotChatEngine.ChatContext(MapName: mapName);
+        var result = engine.TryGenerateChat(
+            botName,
+            persona,
+            trigger,
+            ResolveServerLanguage(bot),
+            effectiveContext);
+
+        if (result.Emitted && bot.CurrentMap is not null)
+        {
+            await bot.ForEachWorldObserverAsync<Views.IChatViewPlugIn>(
+                p => p.ChatMessageAsync(result.Message, botName, Views.ChatMessageType.Normal),
+                false).ConfigureAwait(false);
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -967,6 +1211,11 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         /// parallel. Interlocked-updated, hence a field.
         /// </summary>
         private int _maintenanceRunning;
+
+        /// <summary>
+        /// Gets the offline smart bot chat engine for this server.
+        /// </summary>
+        public OfflineSmartBotChatEngine SmartChatEngine { get; } = new();
 
         /// <summary>
         /// Gets the bots this server animates.

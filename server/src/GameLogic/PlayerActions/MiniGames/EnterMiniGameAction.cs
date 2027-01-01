@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions.MiniGames;
 
+using HNMO.DataModel;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.GuildWar;
@@ -130,12 +131,56 @@ public class EnterMiniGameAction
             }
         }
 
+        var consumedDailyEntry = false;
+        var consumedAccountId = Guid.Empty;
+        var consumedEntryCount = 0;
+        var playerRules = PlugIns.GameplayRules.PlayerRulesPlugIn.For(player.GameContext);
+        var ccDailyLimit = playerRules.EventDailyLimitEnabled ? playerRules.EventDailyLimit : 0;
+        var ccRealmKey = HNMO.Persistence.ObjectExtensions.GetId(player.GameContext.Configuration).ToString("N");
+        if (miniGameType == MiniGameType.ChaosCastle
+            && ccDailyLimit > 0
+            && player.Account is { IsBot: false } ccAccount)
+        {
+            consumedAccountId = HNMO.Persistence.ObjectExtensions.GetId(ccAccount);
+            if (!EventEntryAndRankingService.Shared.TryConsumeDailyEntry(
+                consumedAccountId,
+                EventEntryAndRankingService.ChaosCastleEventKey,
+                out consumedEntryCount,
+                out var usedToday,
+                out var loadFailed,
+                player.GameContext.ServerTimeZone,
+                ccDailyLimit,
+                ccRealmKey))
+            {
+                var isVi = string.Equals(player.Culture?.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+                var msg = loadFailed
+                    ? (isVi
+                        ? "Tạm thời không kiểm tra được lượt tham gia Hỗn Nguyên Lâu hôm nay. Hãy thử lại sau."
+                        : "Daily Chaos Castle entry count is temporarily unavailable. Please try again.")
+                    : (isVi
+                        ? $"Đã đạt giới hạn tham gia Hỗn Nguyên Lâu hôm nay ({usedToday}/{ccDailyLimit}). Hãy quay lại vào ngày mai."
+                        : $"Daily Chaos Castle entry limit reached ({usedToday}/{ccDailyLimit}). Try again tomorrow.");
+                await player.ShowBlueMessageAsync(msg).ConfigureAwait(false);
+                await player.InvokeViewPlugInAsync<IShowMiniGameEnterResultPlugIn>(p => p.ShowResultAsync(miniGameType, EnterResult.Failed)).ConfigureAwait(false);
+                return;
+            }
+
+            consumedDailyEntry = true;
+        }
+
         var entrance = miniGameDefinition.Entrance ?? throw new InvalidOperationException("mini game entrance not defined");
         var miniGame = await player.GameContext.MiniGames.GetOrCreateAsync(miniGameDefinition, player).ConfigureAwait(false);
 
         var enterResult = await miniGame.TryEnterAsync(player).ConfigureAwait(false);
         if (enterResult == EnterResult.Success)
         {
+            if (consumedDailyEntry)
+            {
+                var msg = string.Equals(player.Culture?.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
+                    ? $"Lượt Hỗn Nguyên Lâu hôm nay: {consumedEntryCount}/{ccDailyLimit}."
+                    : $"Chaos Castle entry {consumedEntryCount}/{ccDailyLimit} today.";
+                await player.ShowBlueMessageAsync(msg).ConfigureAwait(false);
+            }
             if (entranceFee > 0)
             {
                 player.TryRemoveMoney(entranceFee);
@@ -165,8 +210,66 @@ public class EnterMiniGameAction
         }
         else
         {
+            if (consumedDailyEntry)
+            {
+                EventEntryAndRankingService.Shared.ReleaseDailyEntry(
+                    consumedAccountId,
+                    EventEntryAndRankingService.ChaosCastleEventKey,
+                    player.GameContext.ServerTimeZone,
+                    ccRealmKey);
+            }
+
             await player.InvokeViewPlugInAsync<IShowMiniGameEnterResultPlugIn>(p => p.ShowResultAsync(miniGameType, enterResult)).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Internal path allowing a server-side bot to enter an eligible scheduled mini game without requiring
+    /// or consuming a ticket item or entrance fee (creates no items). Real players must always use
+    /// <see cref="TryEnterMiniGameAsync"/>.
+    /// </summary>
+    /// <param name="bot">The bot player.</param>
+    /// <param name="miniGameDefinition">The mini game definition.</param>
+    /// <returns><see langword="true"/> when the bot entered the event.</returns>
+    internal async ValueTask<bool> TryEnterBotWithoutTicketOrFeeAsync(Player bot, MiniGameDefinition miniGameDefinition)
+    {
+        if (bot.Account?.IsBot != true
+            || bot.SelectedCharacter?.CharacterClass is null
+            || bot.CurrentMiniGame is not null
+            || !miniGameDefinition.IsAvailable()
+            || (miniGameDefinition.RequiresMasterClass && !bot.SelectedCharacter.CharacterClass.IsMasterClass)
+            || IsBusy(bot, miniGameDefinition.Type)
+            || !this.CheckPlayerKillState(miniGameDefinition, bot)
+            || miniGameDefinition.Entrance is not { } entrance)
+        {
+            return false;
+        }
+
+        var isSpecialCharacter = bot.SelectedCharacter.IsSpecialCharacter();
+        var characterLevel = bot.Attributes![Stats.Level];
+        var minLevel = isSpecialCharacter ? miniGameDefinition.MinimumSpecialCharacterLevel : miniGameDefinition.MinimumCharacterLevel;
+        var maxLevel = isSpecialCharacter ? miniGameDefinition.MaximumSpecialCharacterLevel : miniGameDefinition.MaximumCharacterLevel;
+        if (characterLevel < minLevel || characterLevel > maxLevel)
+        {
+            return false;
+        }
+
+        var miniGame = await bot.GameContext.MiniGames.GetOrCreateAsync(miniGameDefinition, bot).ConfigureAwait(false);
+        var enterResult = await miniGame.TryEnterAsync(bot).ConfigureAwait(false);
+        if (enterResult != EnterResult.Success)
+        {
+            return false;
+        }
+
+        if (!miniGameDefinition.AllowParty && bot.Party is { } party)
+        {
+            await party.KickMySelfAsync(bot).ConfigureAwait(false);
+        }
+
+        await bot.MagicEffectList.ClearEffectsAfterDeathAsync().ConfigureAwait(false);
+        await bot.RemoveSummonAsync().ConfigureAwait(false);
+        await bot.WarpToAsync(entrance).ConfigureAwait(false);
+        return bot.CurrentMiniGame is not null;
     }
 
     /// <summary>

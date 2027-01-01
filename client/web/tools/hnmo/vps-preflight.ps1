@@ -66,7 +66,7 @@ Usage / Cách dùng: vps-preflight.ps1 [options]
   -DnsAaaaOverride <csv>          Override DNS AAAA records / Ghi đè bản ghi DNS AAAA (kiểm thử)
   -SkipPublicIpCheck              Skip public IP lookup / Bỏ qua bước hỏi IP công khai
   -CertFile <path>                Inspect local PEM cert / Kiểm tra tệp chứng chỉ PEM cục bộ
-  -TlsHost <host>                 TLS host to dial / Máy chủ kiểm tra TLS
+  -TlsHost <host>                 TLS host to dial / Server kiểm tra TLS
   -TlsPort <port>                 TLS port (default 443) / Cổng TLS (mặc định 443)
   -MinCertDays <days>             Minimum cert days left (default 14) / Số ngày chứng chỉ còn hiệu lực tối thiểu
   -SkipTlsCheck                   Skip TLS check / Bỏ qua kiểm tra chứng chỉ TLS
@@ -78,7 +78,7 @@ Usage / Cách dùng: vps-preflight.ps1 [options]
   -BackupMaxAgeHours <hours>      Max backup age in hours (default 48) / Tuổi tối đa bản sao lưu (giờ)
   -ExpectedDatabases <csv>        Expected realm DBs (hnmo,hnmo_s9,hnmo_arena,hnmo_classic) / DB cụm cần có (i273)
   -VerifyBackupRealms             Require i273 combined backup DB sections / Bắt buộc kiểm tra DB cụm trong bản sao lưu gộp
-  -PostgresHost <host>            PostgreSQL host / Máy chủ PostgreSQL (mặc định 127.0.0.1)
+  -PostgresHost <host>            PostgreSQL host / Server PostgreSQL (mặc định 127.0.0.1)
   -PostgresPort <port>            PostgreSQL port / Cổng PostgreSQL (mặc định 55432)
   -PgIsReadyPath <path>           Path to pg_isready / Đường dẫn pg_isready
   -PostgresCheckMode <Auto|PgIsReady|Tcp|Skip>  PostgreSQL check mode / Kiểu kiểm tra PostgreSQL

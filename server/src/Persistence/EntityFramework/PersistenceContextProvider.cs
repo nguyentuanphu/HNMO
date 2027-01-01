@@ -155,6 +155,8 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
         if (!string.IsNullOrWhiteSpace(connectionString))
         {
             HnmoPlayerStateRowStoreRegistry.ConfigurePostgresFactory(_ => new PostgresHnmoPlayerStateRowBackend(connectionString));
+            HnmoPlayerStateRowStoreRegistry.ConfigureOtherSeasonBackendsFactory(() => CreateOtherSeasonRowBackends(connectionString));
+            HnmoPlayerStateRowStoreRegistry.ConfigureMissingDatabaseDetector(IsDatabaseAbsentException);
             ItemSerials.Configure(new PostgresItemSerialDatabase(connectionString));
             HNMO.Interfaces.ItemTraceRegistry.Configure(new PostgresItemTraceStore(connectionString), loadImmediately: false);
             HNMO.Interfaces.GiftItemRegistry.Configure(new PostgresGiftItemStore(connectionString));
@@ -200,6 +202,7 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
 
                 await PostgresBootstrap.EnsureSharedSchemaAsync(connString, bootstrapLogger).ConfigureAwait(false);
                 await PostgresBootstrap.EnsureCaseInsensitiveNameIndexesAsync(connString, bootstrapLogger).ConfigureAwait(false);
+                await PostgresBootstrap.RepairDuplicateCharacterSlotsAndEnsureIndexAsync(connString, logger: bootstrapLogger).ConfigureAwait(false);
                 return;
             }
 
@@ -219,6 +222,9 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
             await PostgresBootstrap.EnsureCaseInsensitiveNameIndexesAsync(
                 connString,
                 this._loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
+            await PostgresBootstrap.RepairDuplicateCharacterSlotsAndEnsureIndexAsync(
+                connString,
+                logger: this._loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
         }
         else
         {
@@ -706,5 +712,37 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
 
         var repositoryProvider = new NonCachingRepositoryProvider(this._loggerFactory, null, this._changeListener, this.RepositoryProvider.ContextStack);
         return new EntityFrameworkContext(dbContext, this._loggerFactory, repositoryProvider, true, this._changeListener);
+    }
+
+    private static IReadOnlyList<IHnmoPlayerStateRowBackend> CreateOtherSeasonRowBackends(string connectionString)
+    {
+        NpgsqlConnectionStringBuilder builder;
+        try
+        {
+            builder = new NpgsqlConnectionStringBuilder(connectionString);
+        }
+        catch
+        {
+            return [];
+        }
+
+        var currentDb = builder.Database;
+        var result = new List<IHnmoPlayerStateRowBackend>();
+        foreach (var season in HnmoSeasonInstance.AllSeasons)
+        {
+            if (string.Equals(season.DatabaseName, currentDb, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var otherBuilder = new NpgsqlConnectionStringBuilder(connectionString)
+            {
+                Database = season.DatabaseName,
+                Timeout = 2,
+            };
+            result.Add(new PostgresHnmoPlayerStateRowBackend(otherBuilder.ConnectionString));
+        }
+
+        return result;
     }
 }

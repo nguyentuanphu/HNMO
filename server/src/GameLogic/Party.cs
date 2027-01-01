@@ -150,6 +150,7 @@ public sealed class Party : AsyncDisposable
     /// <param name="member">The member who is leaving temporarily.</param>
     public ValueTask LeaveTemporarilyAsync(IPartyMember member)
     {
+        PlugIns.PartyVoice.PartyVoiceServerRelay.Shared.OnMemberLeft(member.Name);
         var snapshot = new OfflinePartyMember(member);
         return this.ReplaceMemberAsync(member, snapshot);
     }
@@ -346,7 +347,7 @@ public sealed class Party : AsyncDisposable
         base.Dispose(disposing);
     }
 
-    private static float CalculatePartyExperiencePerLevel(List<Player> recipients, IAttackable killed)
+    private static double CalculatePartyExperiencePerLevel(List<Player> recipients, IAttackable killed)
     {
         var memberCount = recipients.Count;
         var totalLevel = recipients.Sum(p => (int)p.Attributes![Stats.TotalLevel]);
@@ -364,27 +365,26 @@ public sealed class Party : AsyncDisposable
         var randomMaxMultiplier = attributes[Stats.RandomExperienceMaxMultiplier];
         var totalExperience = CalculateTotalExperience(totalBaseExperience, randomMinMultiplier, randomMaxMultiplier);
 
-        return (float)totalExperience / totalLevel;
+        return totalExperience / totalLevel;
     }
 
-    private static int CalculateTotalExperience(double totalBaseExperience, float randomMinMultiplier, float randomMaxMultiplier)
+    private static double CalculateTotalExperience(double totalBaseExperience, float randomMinMultiplier, float randomMaxMultiplier)
     {
         if (randomMinMultiplier <= 0 || randomMaxMultiplier <= 0)
         {
-            return (int)totalBaseExperience;
+            return totalBaseExperience;
         }
 
-        var minimumExperience = (int)(totalBaseExperience * randomMinMultiplier);
-        var maximumExperience = (int)(totalBaseExperience * randomMaxMultiplier);
-        if (minimumExperience < maximumExperience)
+        if (randomMinMultiplier < randomMaxMultiplier)
         {
-            return Rand.NextInt(minimumExperience, maximumExperience);
+            var factor = randomMinMultiplier + (Rand.NextDouble() * (randomMaxMultiplier - randomMinMultiplier));
+            return totalBaseExperience * factor;
         }
 
-        return (int)totalBaseExperience;
+        return totalBaseExperience;
     }
 
-    private static async ValueTask<int> AwardExperienceAsync(Player player, float perLevel, IAttackable killed)
+    private static async ValueTask<int> AwardExperienceAsync(Player player, double perLevel, IAttackable killed)
     {
         var attributes = player.Attributes!;
         var currentLevel = (short)attributes[Stats.Level];
@@ -442,7 +442,7 @@ public sealed class Party : AsyncDisposable
             experience = args.Experience;
         }
 
-        return (int)experience;
+        return (int)Math.Floor(experience + 1e-9);
     }
 
     /// <summary>
@@ -461,6 +461,7 @@ public sealed class Party : AsyncDisposable
 
     private async ValueTask ExitPartyAsync(IPartyMember member, byte index)
     {
+        PlugIns.PartyVoice.PartyVoiceServerRelay.Shared.OnMemberLeft(member.Name);
         bool shouldDispose;
         lock (this._writeLock)
         {

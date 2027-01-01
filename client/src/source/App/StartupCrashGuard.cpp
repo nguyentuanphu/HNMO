@@ -1,3 +1,4 @@
+#include "App/HangWatchdog.h"
 #include "App/StartupCrashGuard.h"
 
 #include <algorithm>
@@ -210,13 +211,22 @@ std::string FormatStartupFailureMessage(
 
 void SetActiveStartupPhase(std::string_view phase) noexcept
 {
-    std::lock_guard<std::mutex> lock(g_crashGuardMutex);
-    const std::size_t len = (std::min)(phase.size(), sizeof(g_activePhase) - 1);
-    if (len > 0)
     {
-        std::memcpy(g_activePhase, phase.data(), len);
+        std::lock_guard<std::mutex> lock(g_crashGuardMutex);
+        const std::size_t len = (std::min)(phase.size(), sizeof(g_activePhase) - 1);
+        if (len > 0)
+        {
+            std::memcpy(g_activePhase, phase.data(), len);
+        }
+        g_activePhase[len] = '\0';
     }
-    g_activePhase[len] = '\0';
+    try
+    {
+        GlobalHangWatchdog().RecordBreadcrumb(std::string("phase=") + std::string(phase));
+    }
+    catch (...)
+    {
+    }
 }
 
 std::string GetActiveStartupPhase() noexcept

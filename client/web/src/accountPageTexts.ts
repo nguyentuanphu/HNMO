@@ -161,6 +161,8 @@ export const accountPageTexts = {
   liveView: ['Live character view', 'Xem nhân vật trực tiếp'],
   liveViewHint: ['See your character in the game: state, map, bag, items picked up.', 'Xem nhân vật đang trong game: trạng thái, bản đồ, túi đồ, đồ đã nhặt.'],
   liveViewNote: ['Shows your character while it is in the game or offline levelling. The page changes nothing in the game, except with the three buttons for an offline character.', 'Hiện nhân vật khi đang trong game hoặc treo máy. Trang này không đổi gì trong game, trừ ba nút dành cho nhân vật đang treo.'],
+  afkCompanion: ['AFK watch', 'Theo dõi treo máy'],
+  afkCompanionNote: ['Check your AFK character on your phone: level, map, health, items found, and stop AutoPlay or Off-Level.', 'Xem nhân vật đang treo máy trên điện thoại: cấp độ, bản đồ, máu, đồ đã nhặt và nút dừng.'],
 } as const;
 
 export type AccountTextKey = keyof typeof accountPageTexts;

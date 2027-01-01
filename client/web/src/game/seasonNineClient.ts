@@ -68,6 +68,8 @@ export interface RealmFeatureFlags {
   sdShield: boolean;
   gens: boolean;
   sockets: boolean;
+  eventsTableReminders: boolean;
+  inspectEquipment: boolean;
   /** The windows this player doesn't have here: switched off, or closed and with nothing of the player's left in them. */
   windowsOff: readonly string[];
   muHelperPolicy?: MuHelperClientPolicy;
@@ -87,6 +89,8 @@ function defaultRealmFeatures(season = currentSeason()): RealmFeatureFlags {
     sdShield: !isClassic,
     gens: !isClassic,
     sockets: !isClassic,
+    eventsTableReminders: false,
+    inspectEquipment: false,
     windowsOff: [],
   };
 }
@@ -160,6 +164,8 @@ export function parseRealmFeatureState(bytes: Uint8Array): RealmFeatureFlags | n
       sdShield: typeof value.sdShield === 'boolean' ? value.sdShield : !isClassic,
       gens: typeof value.gens === 'boolean' ? value.gens : !isClassic,
       sockets: typeof value.sockets === 'boolean' ? value.sockets : !isClassic,
+      eventsTableReminders: typeof value.eventsTableReminders === 'boolean' ? value.eventsTableReminders : false,
+      inspectEquipment: typeof value.inspectEquipment === 'boolean' ? value.inspectEquipment : false,
       windowsOff: Array.isArray(value.windowsOff) ? value.windowsOff.filter((name) => typeof name === 'string') : [],
     };
     if (value.muHelperPolicy && typeof value.muHelperPolicy === 'object') {

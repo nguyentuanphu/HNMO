@@ -44,11 +44,22 @@ public static class HostSettingsValidator
         bool isHubLinked,
         bool vietnamese)
     {
+        return Validate(settings, checkPortAvailability, currentlyBoundPorts, isHubLinked, isHubLinked, vietnamese);
+    }
+
+    public static IReadOnlyList<string> Validate(
+        HostSettings settings,
+        bool checkPortAvailability,
+        IReadOnlySet<int>? currentlyBoundPorts,
+        bool isHubLinked,
+        bool severalSeasonsAllowed,
+        bool vietnamese)
+    {
         var before = VietnameseOverride.Value;
         VietnameseOverride.Value = vietnamese;
         try
         {
-            return Validate(settings, checkPortAvailability, currentlyBoundPorts, isHubLinked);
+            return Validate(settings, checkPortAvailability, currentlyBoundPorts, isHubLinked, (bool?)severalSeasonsAllowed);
         }
         finally
         {
@@ -106,12 +117,14 @@ public static class HostSettingsValidator
     /// <param name="checkPortAvailability">Whether to probe TCP port availability for changed ports.</param>
     /// <param name="currentlyBoundPorts">Ports already bound by the running instance (skipped in availability checks).</param>
     /// <param name="isHubLinked">Whether the host folder has a verified HNMO Hub account link.</param>
+    /// <param name="severalSeasonsAllowed">Optional effective <c>several-seasons</c> flag; defaults to <paramref name="isHubLinked"/>.</param>
     /// <returns>A list of validation error messages; empty when valid.</returns>
     public static IReadOnlyList<string> Validate(
         HostSettings settings,
         bool checkPortAvailability = false,
         IReadOnlySet<int>? currentlyBoundPorts = null,
-        bool isHubLinked = false)
+        bool isHubLinked = false,
+        bool? severalSeasonsAllowed = null)
     {
         var errors = new List<string>();
         ValidatePort(settings.WebPort, nameof(settings.WebPort), errors);
@@ -331,9 +344,88 @@ public static class HostSettingsValidator
             errors.AddRange(ValidateBrand(settings.Brand, requireName: false));
         }
 
-        ValidateRealmCombination(settings, errors, isHubLinked);
+        ValidateRealmCombination(settings, errors, isHubLinked, severalSeasonsAllowed);
 
         return errors;
+    }
+
+    /// <summary>
+    /// Validates a custom server name using the unified host account rule (3–40 characters,
+    /// refuses default placeholders <c>"HenryN Mu Online"</c> and <c>"HNMO"</c>, refuses
+    /// control/hidden/<c>&lt;</c>/<c>&gt;</c>/<c>\</c> characters, and requires at least one letter or digit),
+    /// while allowing an already-saved longer legacy name (up to <see cref="HostBrandSettings.MaxNameLength"/>) to remain valid.
+    /// </summary>
+    /// <param name="rawServerName">The candidate server name.</param>
+    /// <param name="isVi">Whether Vietnamese messages should be returned.</param>
+    /// <param name="errorStatus">Machine-readable status when invalid.</param>
+    /// <param name="errorCode">Machine-readable error code when invalid.</param>
+    /// <param name="errorMessage">Localized human-readable error message when invalid.</param>
+    /// <param name="normalizedServerName">Whitespace-normalized server name.</param>
+    /// <param name="existingSavedName">Optional previously saved server name so existing names &gt; 40 chars stay valid.</param>
+    /// <returns><c>true</c> when valid; otherwise <c>false</c>.</returns>
+    public static bool ValidateServerName(
+        string? rawServerName,
+        bool isVi,
+        out string errorStatus,
+        out string errorCode,
+        out string errorMessage,
+        out string normalizedServerName,
+        string? existingSavedName = null)
+    {
+        errorStatus = string.Empty;
+        errorCode = string.Empty;
+        errorMessage = string.Empty;
+        var raw = rawServerName ?? string.Empty;
+        normalizedServerName = HostBrandSettings.NormalizeServerName(raw);
+
+        if (HostBrandSettings.IsDefaultServerName(normalizedServerName))
+        {
+            errorStatus = "InvalidServerName";
+            errorCode = "invalid-server-name";
+            errorMessage = isVi
+                ? "Vui lòng đặt tên riêng cho server của bạn (không dùng tên mặc định 'HenryN Mu Online')."
+                : "Please choose your own server name (cannot use the default 'HenryN Mu Online').";
+            return false;
+        }
+
+        if (normalizedServerName.IndexOfAny(['<', '>', '\\']) >= 0
+            || raw.Any(c => char.IsControl(c) || HostBrandSettings.IsDisallowedHiddenUnicode(c)))
+        {
+            errorStatus = "InvalidServerName";
+            errorCode = "invalid-server-name-chars";
+            errorMessage = isVi
+                ? "Tên server không được chứa ký tự <, >, \\ hoặc ký tự điều khiển."
+                : "Server name cannot contain <, >, \\, or control characters.";
+            return false;
+        }
+
+        var isExistingLegacyName = !string.IsNullOrWhiteSpace(existingSavedName)
+            && !HostBrandSettings.IsDefaultServerName(existingSavedName)
+            && string.Equals(HostBrandSettings.NormalizeServerName(existingSavedName), normalizedServerName, StringComparison.OrdinalIgnoreCase)
+            && normalizedServerName.Length <= HostBrandSettings.MaxNameLength;
+
+        if (!isExistingLegacyName
+            && normalizedServerName.Length is < HostBrandSettings.MinCustomNameLength or > HostBrandSettings.MaxCustomNameLength)
+        {
+            errorStatus = "InvalidServerName";
+            errorCode = "invalid-server-name-length";
+            errorMessage = isVi
+                ? $"Tên server phải từ {HostBrandSettings.MinCustomNameLength} đến {HostBrandSettings.MaxCustomNameLength} ký tự."
+                : $"Server name must be {HostBrandSettings.MinCustomNameLength} to {HostBrandSettings.MaxCustomNameLength} characters.";
+            return false;
+        }
+
+        if (!normalizedServerName.Any(char.IsLetterOrDigit))
+        {
+            errorStatus = "InvalidServerName";
+            errorCode = "invalid-server-name-chars";
+            errorMessage = isVi
+                ? "Tên server phải có ít nhất một chữ cái hoặc chữ số."
+                : "Server name must contain at least one letter or digit.";
+            return false;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -489,19 +581,33 @@ public static class HostSettingsValidator
     /// <summary>Validates active playable realm and Arena combinations including the unlinked 1-season limit.</summary>
     /// <param name="settings">Host settings to evaluate.</param>
     /// <param name="isHubLinked">Whether the host folder has a verified HNMO Hub account link.</param>
+    /// <param name="severalSeasonsAllowed">Optional effective <c>several-seasons</c> flag; defaults to <paramref name="isHubLinked"/>.</param>
     /// <returns>Validation failures, or empty when valid.</returns>
-    public static IReadOnlyList<RealmCombinationError> ValidateRealmCombination(HostSettings settings, bool isHubLinked = false)
+    public static IReadOnlyList<RealmCombinationError> ValidateRealmCombination(
+        HostSettings settings,
+        bool isHubLinked = false,
+        bool? severalSeasonsAllowed = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         var issues = ValidateRealmCombination(settings).ToList();
-        if (!isHubLinked
-            && !HostSettingsStore.IsGrandfatheredAllowedFor(settings)
+        var allowSeveral = severalSeasonsAllowed ?? isHubLinked;
+        if (!allowSeveral
             && HnmoSeasonInstance.EnabledPlayableSeasons(settings).Count > SeasonAdmissionRules.UnlinkedMaxSeasons)
         {
-            issues.Add(new RealmCombinationError(
-                SeasonAdmissionRules.HubLinkRequiredErrorKey,
-                SeasonAdmissionRules.HubLinkRequiredMessageEn,
-                SeasonAdmissionRules.HubLinkRequiredMessageVi));
+            if (isHubLinked && severalSeasonsAllowed == false)
+            {
+                issues.Add(new RealmCombinationError(
+                    SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey,
+                    SeasonAdmissionRules.SeveralSeasonsDisabledMessageEn,
+                    SeasonAdmissionRules.SeveralSeasonsDisabledMessageVi));
+            }
+            else if (!HostSettingsStore.IsGrandfatheredAllowedFor(settings))
+            {
+                issues.Add(new RealmCombinationError(
+                    SeasonAdmissionRules.HubLinkRequiredErrorKey,
+                    SeasonAdmissionRules.HubLinkRequiredMessageEn,
+                    SeasonAdmissionRules.HubLinkRequiredMessageVi));
+            }
         }
 
         return issues;
@@ -511,12 +617,17 @@ public static class HostSettingsValidator
     /// <param name="settings">Host settings to check.</param>
     /// <param name="errors">Destination error list.</param>
     /// <param name="isHubLinked">Whether the host folder has a verified HNMO Hub account link.</param>
-    public static void ValidateRealmCombination(HostSettings settings, ICollection<string> errors, bool isHubLinked = false)
+    /// <param name="severalSeasonsAllowed">Optional effective <c>several-seasons</c> flag; defaults to <paramref name="isHubLinked"/>.</param>
+    public static void ValidateRealmCombination(
+        HostSettings settings,
+        ICollection<string> errors,
+        bool isHubLinked = false,
+        bool? severalSeasonsAllowed = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(errors);
 
-        foreach (var issue in ValidateRealmCombination(settings, isHubLinked))
+        foreach (var issue in ValidateRealmCombination(settings, isHubLinked, severalSeasonsAllowed))
         {
             errors.Add(T(issue.MessageEn, issue.MessageVi));
         }

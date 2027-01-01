@@ -12,6 +12,7 @@ using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.BufferNpc;
 using HNMO.GameLogic.PlugIns.Community;
 using HNMO.GameLogic.PlugIns.CustomRanks;
+using HNMO.GameLogic.PlugIns.Difficulty;
 using HNMO.GameLogic.PlugIns.EventAlerts;
 using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.GameLogic.PlugIns.Guilds;
@@ -181,7 +182,7 @@ public sealed class WebsiteController(
         var registered = servers.Values.OfType<IGameServer>().OrderBy(s => s.Id).ToArray();
         var hostSettings = this.LoadHostSettings();
         var ct = this.HttpContext?.RequestAborted ?? CancellationToken.None;
-        var worlds = registry.BuildGroupedSnapshot(registered, DateTimeOffset.UtcNow, GetPublicPlayerCount)
+        var worlds = registry.BuildGroupedSnapshot(registered, DateTimeOffset.UtcNow, GetPublicPlayerCount, GetLiveServerRates)
             .Where(w => HnmoSeasonInstance.TryParse(w.Season, out var canonical)
                 && HnmoSeasonInstance.IsEnabled(hostSettings, canonical))
             .ToArray();
@@ -348,7 +349,7 @@ public sealed class WebsiteController(
                 online = SeasonOnline(HnmoSeasonInstance.Classic, classicEnabled)
                     || (classicEnabled && visibleWorlds.Any(w => string.Equals(w.WorldId, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase) && IsWorldOnline(w))),
                 descriptionEn = "Classic 0.97d realm: 4 classic classes (DW, DK, Elf, MG), Blood Castle & Devil Square.",
-                descriptionVi = "Máy chủ Classic 0.97d: 4 lớp nhân vật (DW, DK, Elf, MG), Huyết Lâu & Quảng Trường Quỷ.",
+                descriptionVi = "Server Classic 0.97d: 4 lớp nhân vật (DW, DK, Elf, MG), Huyết Lâu & Quảng Trường Quỷ.",
             });
         }
 
@@ -464,6 +465,18 @@ public sealed class WebsiteController(
                 ? server.CurrentConnections
                 : 0;
 
+    private static (double ExperienceRate, double MasterExperienceRate, double DropRate, double ZenRate)? GetLiveServerRates(IGameServer server)
+    {
+        if (server is not IGameServerContextProvider provider)
+        {
+            return null;
+        }
+
+        var context = provider.Context;
+        var (dropRate, zenRate) = GameServerRateStore.OpenDefault().GetRates(context.Id);
+        return (context.ExperienceRate, context.MasterExperienceRate, dropRate, zenRate);
+    }
+
     /// <summary>Resolves the application version from <c>VERSION</c> or <c>version.json</c> above <paramref name="baseDirectory"/>.</summary>
     /// <param name="baseDirectory">Optional starting directory; defaults to the application base directory.</param>
     /// <returns>The resolved semantic version string.</returns>
@@ -547,6 +560,48 @@ public sealed class WebsiteController(
             limit);
     }
 
+    /// <summary>Forwards <c>GET /api/website/client/maps/{mapId}/override.json</c> to <see cref="HNMO.Web.Api.MapStudioEndpoints"/>.</summary>
+    [HttpGet("client/maps/{mapId:int}/override.json")]
+    [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
+    public IResult GetMapOverride(
+        int mapId,
+        [FromQuery] string? realm = null,
+        [FromQuery] string? season = null)
+    {
+        var store = this.HttpContext.RequestServices.GetRequiredService<HNMO.GameLogic.MapStudio.MapOverridePackStore>();
+        return HNMO.Web.Api.MapStudioEndpoints.HandleGetOverride(this.HttpContext, store, mapId, realm, season);
+    }
+
+    /// <summary>Serves <c>GET /api/website/client/custom-visuals</c> with ETag/304, SHA-256, or 204 when off/expired.</summary>
+    [HttpGet("client/custom-visuals")]
+    [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
+    public IResult GetCustomVisuals(
+        [FromQuery] string? season = null,
+        [FromQuery] string? realm = null)
+    {
+        var target = string.IsNullOrWhiteSpace(season) ? (realm ?? "s6") : season;
+        var ifNoneMatch = this.HttpContext.Request.Headers.IfNoneMatch.ToString();
+        var packStore = this.HttpContext.RequestServices.GetService<HNMO.GameLogic.CustomModules.CustomModulesPackStore>();
+        var resp = ClientCustomContentEndpoints.ServeCustomVisualsSlice(target, ifNoneMatch, DateTimeOffset.UtcNow, packStore);
+        if (!string.IsNullOrEmpty(resp.ETag))
+        {
+            this.HttpContext.Response.Headers.ETag = resp.ETag;
+        }
+
+        if (!string.IsNullOrEmpty(resp.Sha256Hex))
+        {
+            this.HttpContext.Response.Headers["X-HNMO-SHA256"] = resp.Sha256Hex;
+        }
+
+        this.HttpContext.Response.Headers.CacheControl = "private, max-age=30, must-revalidate";
+        return resp.StatusCode switch
+        {
+            StatusCodes.Status204NoContent => Results.NoContent(),
+            StatusCodes.Status304NotModified => Results.StatusCode(StatusCodes.Status304NotModified),
+            _ => Results.Bytes(resp.BodyBytes, "application/json; charset=utf-8"),
+        };
+    }
+
     /// <summary>Forwards <c>GET /api/website/events/timetable</c> to <see cref="HNMO.Web.Api.EventsTimetableEndpoints"/>.</summary>
     [HttpGet("events/timetable")]
     [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
@@ -606,7 +661,7 @@ public sealed class WebsiteController(
         var fallbackWorldNameEn = string.IsNullOrWhiteSpace(configuredBrandName) ? "World 1" : configuredBrandName;
         var fallbackWorldNameVi = string.IsNullOrWhiteSpace(configuredBrandName) ? "Thế giới 1" : configuredBrandName;
         var registry = worldRegistry ?? CreateDefaultWorldRegistry();
-        var worlds = registry.BuildGroupedSnapshot(running.Cast<IGameServer>(), nowUtc, GetPublicPlayerCount);
+        var worlds = registry.BuildGroupedSnapshot(running.Cast<IGameServer>(), nowUtc, GetPublicPlayerCount, GetLiveServerRates);
         ApplyHostBrandToDefaultMainWorld(worlds, configuredBrandName);
         var worldByServerId = worlds
             .SelectMany(w => w.Servers.Select(s => (ServerId: s.Id, World: w)))
@@ -649,8 +704,8 @@ public sealed class WebsiteController(
                     capacity = context.ServerConfiguration.MaximumPlayers,
                     context.ExperienceRate,
                     context.MasterExperienceRate,
-                    dropRate,
-                    zenRate,
+                    dropRate = Math.Round(dropRate * DifficultyPlugIn.GetItemDropFactor(context), 2),
+                    zenRate = Math.Round(zenRate * DifficultyPlugIn.GetZenDropFactor(context), 2),
                     config.MaximumLevel,
                     config.MaximumMasterLevel,
                     config.MaximumPartySize,

@@ -128,7 +128,7 @@ public static class HostPreflightCheckRunner
                 hubStatus.IndicatorEn,
                 hubStatus.IndicatorVi,
                 "Host will continue with cached local state; check internet/DNS to refresh Hub receipt.",
-                "Máy chủ vẫn chạy bằng trạng thái cục bộ; kiểm tra Internet/DNS để làm mới chứng thực Hub.")
+                "Server vẫn chạy bằng trạng thái cục bộ; kiểm tra Internet/DNS để làm mới chứng thực Hub.")
             : new PreflightCheckItem(
                 "hub-reachability",
                 PreflightSeverity.Pass,

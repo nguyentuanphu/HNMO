@@ -13,6 +13,7 @@
 #include "Data/SeasonData/SeasonDataRoot.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "GameLogic/SeasonNine/S9InterfaceImporter.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/Core.h>
@@ -158,6 +159,32 @@ namespace UI::RmlBridge
         return {};
     }
 
+    std::string ResolveSavedPlayerThemeName()
+    {
+        std::string restored = ResolvePlayerThemeName(NarrowAscii(GameConfig::GetInstance().GetRmlTheme()));
+        if (restored.empty() || restored == "s9" || restored == "classic")
+        {
+            return "legacy";
+        }
+        return restored;
+    }
+
+    std::string ResolveThemeForRealm(GameLogic::SeasonNine::RealmKey realm)
+    {
+        using GameLogic::SeasonNine::RealmKey;
+        switch (realm)
+        {
+        case RealmKey::SeasonNine:
+            return "s9";
+        case RealmKey::Classic:
+            return ThemeExists("classic") ? std::string("classic") : ResolveSavedPlayerThemeName();
+        case RealmKey::SeasonSix:
+        case RealmKey::Arena:
+        default:
+            return ResolveSavedPlayerThemeName();
+        }
+    }
+
     bool ThemeUsesNativeTextSize()
     {
         return UsesNativeTextSizeStorage();
@@ -247,13 +274,28 @@ namespace UI::RmlBridge
     bool S9ThemeAvailable(std::string* reason)
     {
         const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
-        if (cache.ActiveRealm() != GameLogic::SeasonNine::RealmKey::SeasonNine)
+        if (cache.ActiveRealm() != GameLogic::SeasonNine::RealmKey::SeasonNine &&
+            !GameLogic::SeasonNine::ClientState().IsSeasonNineRealm())
         {
             if (reason)
                 *reason = "the active realm is not Season 9";
             return false;
         }
         std::string bundleError;
+        if (!ActiveS9BundleDir(&bundleError).has_value())
+        {
+            const auto imported = GameLogic::SeasonNine::EnsureS9BundleFromLocalOrHost(
+                nullptr, std::filesystem::current_path() / "Data_S9");
+            if (imported.ok && !imported.bundleDir.empty())
+            {
+                SetValidatedS9BundleDir(imported.bundleDir);
+                bundleError.clear();
+            }
+            else if (!imported.errorCode.empty())
+            {
+                bundleError = imported.errorCode;
+            }
+        }
         if (!ActiveS9BundleDir(&bundleError).has_value())
         {
             if (reason)

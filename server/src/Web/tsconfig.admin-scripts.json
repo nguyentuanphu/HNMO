@@ -11,6 +11,7 @@
     "AdminPanel/Scripts/auth.ts",
     "AdminPanel/Scripts/clipboard.ts",
     "AdminPanel/Scripts/createHostAccount.ts",
-    "AdminPanel/Scripts/fold-details.ts"
+    "AdminPanel/Scripts/fold-details.ts",
+    "AdminPanel/Scripts/setup-preflight.ts"
   ]
 }

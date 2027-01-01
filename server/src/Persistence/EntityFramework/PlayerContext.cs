@@ -363,6 +363,21 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
     }
 
     /// <inheritdoc />
+    public async ValueTask<bool> HasRealCharactersAsync(CancellationToken cancellationToken = default)
+    {
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        using (this.RepositoryProvider.ContextStack.UseContext(this))
+        {
+            return await this.Context.Set<Account>()
+                .AsNoTracking()
+                .Where(a => !a.IsTemplate && !a.IsBot)
+                .SelectMany(a => a.RawCharacters)
+                .AnyAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
     public async ValueTask<IReadOnlyList<MiniGameRankingSummary>> GetMiniGameLeaderboardAsync(IReadOnlyCollection<Guid> miniGameIds, DateTime? since, int count, CancellationToken cancellationToken = default)
     {
         if (miniGameIds.Count == 0 || count <= 0)
@@ -885,6 +900,28 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
     }
 
     /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<byte>> GetUsedCharacterSlotsAsync(Guid accountId, Guid? excludeCharacterId = null, CancellationToken cancellationToken = default)
+    {
+        if (accountId == Guid.Empty)
+        {
+            return [];
+        }
+
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        using (this.RepositoryProvider.ContextStack.UseContext(this))
+        {
+            return await this.Context.Set<Character>()
+                .AsNoTracking()
+                .Where(character =>
+                    EF.Property<Guid?>(character, "AccountId") == accountId
+                    && (excludeCharacterId == null || character.Id != excludeCharacterId.Value))
+                .Select(character => character.CharacterSlot)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
     public async ValueTask<DataModel.Entities.CharacterStatus?> GetCharacterStatusAsync(string characterName, CancellationToken cancellationToken = default)
     {
         using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
@@ -986,6 +1023,122 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
             return rows.ToDictionary(row => row.Name, row => row.AccountId);
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlySet<Guid>?> GetExistingItemSerialsAsync(
+        IReadOnlyCollection<Guid> serials,
+        CancellationToken cancellationToken = default)
+    {
+        if (serials.Count == 0)
+        {
+            return new HashSet<Guid>();
+        }
+
+        var serialList = serials.ToArray();
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        using (this.RepositoryProvider.ContextStack.UseContext(this))
+        {
+            var found = await this.Context.Set<Item>()
+                .AsNoTracking()
+                .Where(item => item.Serial != null && serialList.Contains(item.Serial.Value))
+                .Select(item => item.Serial!.Value)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            var foundSet = found.ToHashSet();
+
+            // Items moved into the Event Inventory leave data.Item and live in pending event-inventory AssetOperation snapshots.
+            var missing = serialList.Where(s => !foundSet.Contains(s)).ToArray();
+            if (missing.Length > 0)
+            {
+                var pendingEventDetails = await this.Context.Set<AssetOperation>()
+                    .AsNoTracking()
+                    .Where(op => op.Kind == "event-inventory" && op.PendingCount > 0 && op.Detail != null)
+                    .Select(op => op.Detail!)
+                    .ToListAsync(cancellationToken)
+                    .ConfigureAwait(false);
+                foreach (var detail in pendingEventDetails)
+                {
+                    foreach (var serial in missing)
+                    {
+                        if (detail.Contains(serial.ToString("D"), StringComparison.OrdinalIgnoreCase))
+                        {
+                            foundSet.Add(serial);
+                        }
+                    }
+                }
+            }
+
+            return foundSet;
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<Guid>> GetAccountIdsWithItemSerialsAsync(
+        IReadOnlyCollection<Guid> serials,
+        CancellationToken cancellationToken = default)
+    {
+        if (serials.Count == 0)
+        {
+            return [];
+        }
+
+        var serialList = serials.ToArray();
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        using (this.RepositoryProvider.ContextStack.UseContext(this))
+        {
+            var storageIds = await this.Context.Set<Item>()
+                .AsNoTracking()
+                .Where(item => item.ItemStorageId != null && item.Serial != null && serialList.Contains(item.Serial.Value))
+                .Select(item => item.ItemStorageId!.Value)
+                .Distinct()
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            if (storageIds.Count == 0)
+            {
+                return [];
+            }
+
+            var vaultAccounts = await this.Context.Set<Account>()
+                .AsNoTracking()
+                .Where(a => a.VaultId != null && storageIds.Contains(a.VaultId.Value))
+                .Select(a => a.Id)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            var charAccounts = await this.Context.Set<Character>()
+                .AsNoTracking()
+                .Where(c => EF.Property<Guid?>(c, "AccountId") != null
+                    && EF.Property<Guid?>(c, "InventoryId") != null
+                    && storageIds.Contains(EF.Property<Guid?>(c, "InventoryId")!.Value))
+                .Select(c => EF.Property<Guid?>(c, "AccountId")!.Value)
+                .Distinct()
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            return vaultAccounts.Concat(charAccounts).Distinct().ToArray();
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<string?> GetAccountLoginNameByIdAsync(
+        Guid accountId,
+        CancellationToken cancellationToken = default)
+    {
+        if (accountId == Guid.Empty)
+        {
+            return null;
+        }
+
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        using (this.RepositoryProvider.ContextStack.UseContext(this))
+        {
+            return await this.Context.Set<Account>()
+                .AsNoTracking()
+                .Where(a => a.Id == accountId)
+                .Select(a => a.LoginName)
+                .FirstOrDefaultAsync(cancellationToken)
+                .ConfigureAwait(false);
         }
     }
 

@@ -269,13 +269,13 @@ public sealed class S6EventsPlugIn :
             return;
         }
 
-        if (cfg.CherryBlossomEnabled && npc.Definition.Number == cfg.CherryBlossomNpcNumber)
+        if (!ClassicRules.Active && !Arena.ArenaRules.Active && cfg.CherryBlossomEnabled && npc.Definition.Number == cfg.CherryBlossomNpcNumber)
         {
             await this.ExchangeTokensAsync(player, cfg, isCherryBlossom: true, requestedCount: 0).ConfigureAwait(false);
             eventArgs.HasBeenHandled = true;
             eventArgs.LeavesDialogOpen = false;
         }
-        else if (cfg.LuckyCoinEnabled && npc.Definition.Number == cfg.LuckyCoinNpcNumber)
+        else if (!ClassicRules.Active && !Arena.ArenaRules.Active && cfg.LuckyCoinEnabled && npc.Definition.Number == cfg.LuckyCoinNpcNumber)
         {
             await this.ExchangeTokensAsync(player, cfg, isCherryBlossom: false, requestedCount: 0).ConfigureAwait(false);
             eventArgs.HasBeenHandled = true;
@@ -314,6 +314,7 @@ public sealed class S6EventsPlugIn :
     private TemporaryItem? RollLuckyCoin(IGameContext gameContext, MonsterDefinition monster, IRandomizer randomizer)
         => this.Configuration is { Enabled: true, LuckyCoinEnabled: true, LuckyCoinDropRatePer10k: > 0 } cfg
            && !ClassicRules.Active
+           && !Arena.ArenaRules.Active
            && GoldenMonsterNumbers.Contains(monster.Number)
            && randomizer.NextInt(0, 10_000) < cfg.LuckyCoinDropRatePer10k
            && gameContext.Configuration.Items.FirstOrDefault(i => i.Group == cfg.LuckyCoinItemGroup && i.Number == cfg.LuckyCoinItemNumber) is { IsActive: true } coin
@@ -341,10 +342,42 @@ public sealed class S6EventsPlugIn :
             && killer.GetResponsiblePlayer() is { } monsterKiller
             && this.RollExtraDrop(monsterKiller.GameContext, killedMonster.Definition, Rand.GetRandomizer()) is { } dropped)
         {
-            var origin = dropped.Definition is { Group: 14, Number: 215 } ? "MuRummy card piece" : "Lucky Coin";
-            ItemTraceHelper.RecordFloorDrop(dropped, HNMO.Interfaces.ItemOriginKinds.Event, origin, map.Definition?.Name.ValueInNeutralLanguage, killedMonster.Definition.Designation.ValueInNeutralLanguage);
-            var owners = monsterKiller.Party?.PartyList.AsEnumerable() ?? monsterKiller.GetAsEnumerable();
-            await map.AddAsync(new DroppedItem(dropped, killedMonster.Position, map, null, owners)).ConfigureAwait(false);
+            var isCardPiece = dropped.Definition is { Group: 14, Number: 215 };
+            var routedToEventBag = false;
+            if (isCardPiece
+                && EventInventory.EventInventoryStore.IsActiveForPlayer(monsterKiller)
+                && monsterKiller.SelectedCharacter is { } eiChar
+                && eiChar.Id != Guid.Empty
+                && monsterKiller.Account is { } eiAccount
+                && eiAccount.GetId() is var eiAccountId
+                && eiAccountId != Guid.Empty)
+            {
+                var eiRes = await EventInventory.EventInventoryStore.AddItemAsync(
+                    monsterKiller.GameContext.PersistenceContextProvider,
+                    monsterKiller.GameContext.Configuration,
+                    eiAccountId,
+                    eiChar.Id,
+                    dropped,
+                    source: "mu_rummy",
+                    gameContext: monsterKiller.GameContext).ConfigureAwait(false);
+                if (eiRes.Succeeded || string.Equals(eiRes.Error, "uncertain", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!eiRes.Succeeded)
+                    {
+                        monsterKiller.Logger.LogError("Event Inventory drop for {Player} (MuRummy card piece) returned uncertain; not dropping on the ground to avoid duplication.", monsterKiller.Name);
+                    }
+
+                    routedToEventBag = true;
+                }
+            }
+
+            if (!routedToEventBag)
+            {
+                var origin = isCardPiece ? "MuRummy card piece" : "Lucky Coin";
+                ItemTraceHelper.RecordFloorDrop(dropped, HNMO.Interfaces.ItemOriginKinds.Event, origin, map.Definition?.Name.ValueInNeutralLanguage, killedMonster.Definition.Designation.ValueInNeutralLanguage);
+                var owners = monsterKiller.Party?.PartyList.AsEnumerable() ?? monsterKiller.GetAsEnumerable();
+                await map.AddAsync(new DroppedItem(dropped, killedMonster.Position, map, null, owners)).ConfigureAwait(false);
+            }
         }
 
         if (killed is Monster lorenMob
@@ -356,7 +389,7 @@ public sealed class S6EventsPlugIn :
             && !Bots.BotFairnessRules.IsBot(lorenBossSlayer))
         {
             var lorenRunId = string.IsNullOrEmpty(this._lorenRunId)
-                ? this._lorenStartedUtc.Ticks.ToString(CultureInfo.InvariantCulture)
+                ? Guid.NewGuid().ToString("N")[..12]
                 : this._lorenRunId;
             await EventExtraPrizeService.GrantForEventAsync(
                 lorenBossSlayer.GameContext,
@@ -971,8 +1004,9 @@ public sealed class S6EventsPlugIn :
                 }
 
                 var finalScore = game.Score;
-                store.SaveMuRummyGame(charName, null);
-                var boundGame = PlayerActions.Items.BoundItemInheritance.Keep(PlayerActions.Items.BoundItemInheritance.TakePending(RummyBoundKey(player)), "MuRummy");
+                var gameId = string.IsNullOrWhiteSpace(game.GameId) ? Guid.NewGuid().ToString("N") : game.GameId;
+                var rummyBoundKey = RummyBoundKey(player);
+                var boundGame = PlayerActions.Items.BoundItemInheritance.Keep(PlayerActions.Items.BoundItemInheritance.FindBound(rummyBoundKey), "MuRummy");
                 var reward = MuRummyEngine.ResolveReward(finalScore, cfg.MuRummyRewardScoreFirst, cfg.MuRummyRewardScoreSecond, Rand.NextDouble());
                 await this.DeliverRewardAsync(
                     player.GameContext,
@@ -989,8 +1023,24 @@ public sealed class S6EventsPlugIn :
                     reward.ReasonEn,
                     reward.ReasonVi,
                     cfg,
-                    $"s6-rummy-fin-{Guid.NewGuid():N}",
+                    $"s6-rummy-fin-{gameId}",
                     boundGame).ConfigureAwait(false);
+                if (!HNMO.GameLogic.PlugIns.Arena.ArenaRules.Active && !ClassicRules.Active)
+                {
+                    await EventExtraPrizeService.GrantForEventAsync(
+                        player.GameContext,
+                        cfg.MuRummyExtraPrize,
+                        "s6-rummy",
+                        gameId,
+                        [player],
+                        [player],
+                        hasSeparateWinner: false,
+                        "Mu Rummy",
+                        "Mu Rummy").ConfigureAwait(false);
+                }
+
+                PlayerActions.Items.BoundItemInheritance.TakePending(rummyBoundKey);
+                store.SaveMuRummyGame(charName, null);
                 var rewardText = IsVietnamese(player) ? reward.ReasonVi : reward.ReasonEn;
                 return (
                     true,
@@ -1087,6 +1137,19 @@ public sealed class S6EventsPlugIn :
             gift.ReasonVi,
             cfg,
             $"s6-xmas-{Guid.NewGuid():N}").ConfigureAwait(false);
+        if (!HNMO.GameLogic.PlugIns.Arena.ArenaRules.Active && !ClassicRules.Active)
+        {
+            await EventExtraPrizeService.GrantForEventAsync(
+                player.GameContext,
+                cfg.XMasExtraPrize,
+                "s6-xmas",
+                Guid.NewGuid().ToString("N"),
+                [player],
+                [player],
+                hasSeparateWinner: false,
+                "Christmas Snowman Gift",
+                "Quà Giáng Sinh (Người Tuyết)").ConfigureAwait(false);
+        }
         await this.SendLocalizedBlueAsync(
             player,
             $"Snowman Gift claimed -> {gift.ReasonEn}!",
@@ -1197,6 +1260,20 @@ public sealed class S6EventsPlugIn :
                 $"s6-mine-{Guid.NewGuid():N}").ConfigureAwait(false);
         }
 
+        if (!HNMO.GameLogic.PlugIns.Arena.ArenaRules.Active && !ClassicRules.Active)
+        {
+            await EventExtraPrizeService.GrantForEventAsync(
+                player.GameContext,
+                cfg.MiningExtraPrize,
+                "s6-mining",
+                Guid.NewGuid().ToString("N"),
+                [player],
+                [player],
+                hasSeparateWinner: false,
+                "Pandora Mining",
+                "Đào Khoáng Pandora").ConfigureAwait(false);
+        }
+
         if (jackpot)
         {
             var winner = player.SelectedCharacter?.Name ?? "Miner";
@@ -1280,6 +1357,11 @@ public sealed class S6EventsPlugIn :
 
     private async ValueTask<bool> ExchangeTokensAsync(Player player, S6EventsConfiguration cfg, bool isCherryBlossom, int requestedCount)
     {
+        if (ClassicRules.Active || Arena.ArenaRules.Active)
+        {
+            return false;
+        }
+
         var enabled = isCherryBlossom ? cfg.CherryBlossomEnabled : cfg.LuckyCoinEnabled;
         if (!enabled)
         {
@@ -1320,6 +1402,14 @@ public sealed class S6EventsPlugIn :
             return false;
         }
 
+        var accountId = player.Account?.GetId() ?? Guid.Empty;
+        var loginName = player.Account?.LoginName ?? string.Empty;
+        var charName = player.SelectedCharacter?.Name ?? string.Empty;
+        if (accountId == Guid.Empty || string.IsNullOrWhiteSpace(charName))
+        {
+            return false;
+        }
+
         // K3: free tokens are used first; when bound ones went in, the items are bound and no coins are paid
         // (DeliverRewardAsync; owner decision 12 Dec 2026).
         var (consumed, boundTokens) = await S6EventsEngine.TryConsumeStackedItemsKeepingBoundAsync(player, group, number, tier.RequiredCount).ConfigureAwait(false);
@@ -1329,29 +1419,182 @@ public sealed class S6EventsPlugIn :
             return false;
         }
 
-        await this.DeliverRewardAsync(
-            player.GameContext,
+        var coins = 0;
+        if (reward.Coins > 0)
+        {
+            if (boundTokens is not null)
+            {
+                await this.SendLocalizedBlueAsync(player, "No coins are given for bound items.", "Vật phẩm đã khóa không được đổi ra xu.").ConfigureAwait(false);
+            }
+            else if (!MissionCoinGranter.CoinRewardsAllowed(player.GameContext))
+            {
+                await this.SendLocalizedBlueAsync(player, "Coin rewards are disabled on this server; only the item/Zen reward is given.", "Tính năng thưởng xu đang tắt trên server này; chỉ phát phần thưởng vật phẩm/Zen.").ConfigureAwait(false);
+            }
+            else
+            {
+                coins = reward.Coins;
+            }
+        }
+
+        var exchangeRef = $"s6-ex-{(isCherryBlossom ? "cb" : "lc")}-{Guid.NewGuid():N}";
+        var hasMainGoods = coins > 0 || reward.Zen > 0 || (reward.ItemGroup >= 0 && reward.ItemCount > 0);
+        var mainRewardId = hasMainGoods
+            ? EventRewardLedger.RewardIdFor(WaitingRewardKind, exchangeRef, loginName, charName)
+            : Guid.Empty;
+        var mainOwed = hasMainGoods
+            ? new S6EventsOwedReward
+            {
+                RewardId = mainRewardId.ToString("N"),
+                LoginName = loginName,
+                CharacterName = charName,
+                ReasonEn = reward.NameEn,
+                ReasonVi = reward.NameVi,
+                Zen = reward.Zen,
+                Coins = coins,
+                CoinType = reward.CoinType,
+                CoinReference = exchangeRef,
+                ItemGroup = reward.ItemGroup,
+                ItemNumber = reward.ItemNumber,
+                ItemLevel = reward.ItemLevel,
+                ItemCount = reward.ItemCount,
+                BoundSourceSerial = boundTokens?.Serial,
+            }
+            : null;
+        var mainPayload = mainOwed is not null ? System.Text.Json.JsonSerializer.Serialize(mainOwed) : null;
+
+        var extraPrize = isCherryBlossom ? cfg.CherryBlossomExtraPrize : cfg.LuckyCoinExtraPrize;
+        var preparedExtra = EventRewards.EventExtraPrizeService.PrepareOwedForPlayer(
             player,
-            player.Account?.LoginName ?? string.Empty,
-            player.SelectedCharacter?.Name ?? string.Empty,
-            reward.Zen,
-            reward.Coins,
-            reward.CoinType,
-            reward.ItemGroup,
-            reward.ItemNumber,
-            reward.ItemLevel,
-            reward.ItemCount,
-            reward.NameEn,
-            reward.NameVi,
-            cfg,
-            $"s6-ex-{(isCherryBlossom ? "cb" : "lc")}-{Guid.NewGuid():N}",
-            boundTokens).ConfigureAwait(false);
+            extraPrize,
+            isCherryBlossom ? "s6-cherry-blossom" : "s6-lucky-coin",
+            exchangeRef,
+            isCherryBlossom ? "Cherry Blossom Exchange" : "Lucky Coin Exchange",
+            isCherryBlossom ? "Đổi Hoa Đào" : "Đổi Xu May Mắn");
+
+        AssetOperationRequest commitRequest;
+        if (mainOwed is not null && mainPayload is not null)
+        {
+            commitRequest = new AssetOperationRequest(
+                mainRewardId,
+                accountId,
+                WaitingRewardKind,
+                AssetOperationCommitter.PayloadHash(mainPayload),
+                "game",
+                mainPayload,
+                [],
+                EventRewardLedger.KeyOf(charName),
+                1);
+            if (preparedExtra is { } extra)
+            {
+                var extraOp = player.PersistenceContext.CreateNew<DataModel.Entities.AssetOperation>();
+                extraOp.Id = extra.RewardId;
+                extraOp.AccountId = accountId;
+                extraOp.Kind = EventRewards.EventExtraPrizeService.WaitingRewardKind;
+                extraOp.PayloadHash = AssetOperationCommitter.PayloadHash(extra.PayloadJson);
+                extraOp.Source = "game";
+                extraOp.Detail = extra.PayloadJson;
+                extraOp.PendingKey = EventRewardLedger.KeyOf(charName);
+                extraOp.PendingCount = 1;
+                extraOp.CreatedAt = DateTime.UtcNow;
+            }
+        }
+        else if (preparedExtra is { } extraOnly)
+        {
+            commitRequest = new AssetOperationRequest(
+                extraOnly.RewardId,
+                accountId,
+                EventRewards.EventExtraPrizeService.WaitingRewardKind,
+                AssetOperationCommitter.PayloadHash(extraOnly.PayloadJson),
+                "game",
+                extraOnly.PayloadJson,
+                [],
+                EventRewardLedger.KeyOf(charName),
+                1);
+        }
+        else
+        {
+            commitRequest = new AssetOperationRequest(
+                Guid.NewGuid(),
+                accountId,
+                "s6-exchange",
+                AssetOperationCommitter.PayloadHash(exchangeRef),
+                "game",
+                exchangeRef,
+                []);
+        }
+
+        var commitStatus = CommitExchangeForTests is { } testCommit
+            ? await testCommit(player, commitRequest).ConfigureAwait(false)
+            : await AssetOperationCommitter.CommitAsync(player, commitRequest).ConfigureAwait(false);
+        if (commitStatus != AssetCommitStatus.Committed)
+        {
+            player.DisconnectWithoutSave(accountId, commitRequest.OperationId);
+            return false;
+        }
+
+        if (AfterExchangeCommitForTests is { } afterCommit)
+        {
+            await afterCommit(player).ConfigureAwait(false);
+        }
+
+        if (mainOwed is not null)
+        {
+            var deferredByBagOrZen = new HashSet<Guid>();
+            var deliveredMain = await this.DeliverWaitingGoodsCoreAsync(player, cfg, announce: false, deferredByBagOrZen).ConfigureAwait(false);
+            if (!deliveredMain.Contains(mainRewardId) && deferredByBagOrZen.Contains(mainRewardId))
+            {
+                await this.SendLocalizedBlueAsync(player, "Bag full or Zen capped — your event reward has been saved to Owed Rewards and will deliver automatically once space is free.", "Túi đầy hoặc kịch Zen — phần thưởng đã được lưu chờ nhận và sẽ tự phát khi còn chỗ trống.").ConfigureAwait(false);
+            }
+        }
+
+        if (preparedExtra is { } extraToDeliver)
+        {
+            var deliveredExtra = await EventRewards.EventExtraPrizeService.DeliverWaitingAsync(player, announce: false).ConfigureAwait(false);
+            if (!deliveredExtra.Contains(extraToDeliver.RewardId))
+            {
+                await this.SendLocalizedBlueAsync(
+                    player,
+                    "Bag full or Zen capped — your extra event prize has been saved and will deliver automatically once space is free.",
+                    "Túi đầy hoặc kịch Zen — quà tặng thêm sự kiện đã được lưu chờ nhận và sẽ tự phát khi còn chỗ trống.").ConfigureAwait(false);
+            }
+        }
 
         await this.SendLocalizedBlueAsync(
             player,
             $"Exchanged {tier.RequiredCount} tokens -> Received: {reward.NameEn}!",
             $"Đã đổi {tier.RequiredCount} vật phẩm -> Nhận: {reward.NameVi}!").ConfigureAwait(false);
         return true;
+    }
+
+    /// <summary>Optional test hook replacing <see cref="AssetOperationCommitter.CommitAsync"/> during token exchange.</summary>
+    internal static Func<Player, AssetOperationRequest, ValueTask<AssetCommitStatus?>>? CommitExchangeForTests { get; set; }
+
+    /// <summary>Optional test hook invoked immediately after committing token exchange and before delivering rewards.</summary>
+    internal static Func<Player, ValueTask>? AfterExchangeCommitForTests { get; set; }
+
+    /// <summary>Grants the optional <see cref="EventRewards.ExtraEventPrize"/> once for a saved Cherry Blossom or Lucky Coin exchange.</summary>
+    internal static ValueTask GrantExchangeExtraPrizeAsync(
+        Player player,
+        S6EventsConfiguration cfg,
+        bool isCherryBlossom,
+        string exchangeRef)
+    {
+        var extraPrize = isCherryBlossom ? cfg.CherryBlossomExtraPrize : cfg.LuckyCoinExtraPrize;
+        if (!extraPrize.Enabled)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        return EventRewards.EventExtraPrizeService.GrantForEventAsync(
+            player.GameContext,
+            extraPrize,
+            isCherryBlossom ? "s6-cherry-blossom" : "s6-lucky-coin",
+            exchangeRef,
+            [player],
+            [player],
+            hasSeparateWinner: false,
+            isCherryBlossom ? "Cherry Blossom Exchange" : "Lucky Coin Exchange",
+            isCherryBlossom ? "Đổi Hoa Đào" : "Đổi Xu May Mắn");
     }
 
     private async ValueTask StartLmsRegistrationAsync(IGameContext gameContext, S6EventsConfiguration cfg)
@@ -1587,8 +1830,9 @@ public sealed class S6EventsPlugIn :
             return;
         }
 
-        var delivered = await this.DeliverWaitingGoodsAsync(player, cfg, announce: false).ConfigureAwait(false);
-        if (!delivered.Contains(rewardId))
+        var deferredByBagOrZen = new HashSet<Guid>();
+        var delivered = await this.DeliverWaitingGoodsCoreAsync(player, cfg, announce: false, deferredByBagOrZen).ConfigureAwait(false);
+        if (!delivered.Contains(rewardId) && deferredByBagOrZen.Contains(rewardId))
         {
             await this.SendLocalizedBlueAsync(player, "Bag full or Zen capped — your event reward has been saved to Owed Rewards and will deliver automatically once space is free.", "Túi đầy hoặc kịch Zen — phần thưởng đã được lưu chờ nhận và sẽ tự phát khi còn chỗ trống.").ConfigureAwait(false);
         }
@@ -1598,7 +1842,10 @@ public sealed class S6EventsPlugIn :
     /// Moves the rewards which the state file keeps into the database (same id, same payload; taken from the file only
     /// once written), then gives every waiting reward of the character which fits.
     /// </summary>
-    private async ValueTask<HashSet<Guid>> DeliverWaitingGoodsAsync(Player player, S6EventsConfiguration cfg, bool announce)
+    private ValueTask<HashSet<Guid>> DeliverWaitingGoodsAsync(Player player, S6EventsConfiguration cfg, bool announce)
+        => this.DeliverWaitingGoodsCoreAsync(player, cfg, announce, deferredByBagOrZen: null);
+
+    private async ValueTask<HashSet<Guid>> DeliverWaitingGoodsCoreAsync(Player player, S6EventsConfiguration cfg, bool announce, HashSet<Guid>? deferredByBagOrZen)
     {
         var login = player.Account?.LoginName;
         if (string.IsNullOrWhiteSpace(login) || player.Account is not { } account || account.GetId() == Guid.Empty)
@@ -1622,8 +1869,91 @@ public sealed class S6EventsPlugIn :
         var delivered = await EventRewardLedger.DeliverPendingAsync(
             player,
             WaitingRewardKind,
-            async payload => System.Text.Json.JsonSerializer.Deserialize<S6EventsOwedReward>(payload) is { } reward
-                && await S6EventsEngine.TryDeliverGoodsAsync(player, reward).ConfigureAwait(false)).ConfigureAwait(false);
+            async payload =>
+            {
+                if (System.Text.Json.JsonSerializer.Deserialize<S6EventsOwedReward>(payload) is not { } reward)
+                {
+                    return false;
+                }
+
+                var rowId = Guid.TryParse(reward.RewardId, out var parsedId) ? parsedId : Guid.Empty;
+                var hasGoods = reward.Zen > 0 || (reward.ItemGroup >= 0 && reward.ItemCount > 0);
+                var coinsSettled = true;
+
+                if (reward.Coins > 0 && !string.IsNullOrWhiteSpace(reward.LoginName))
+                {
+                    var coinReference = string.IsNullOrWhiteSpace(reward.CoinReference) ? reward.RewardId : reward.CoinReference;
+                    if (!MissionCoinGranter.CoinRewardsAllowed(player.GameContext))
+                    {
+                        coinsSettled = false;
+                    }
+                    else
+                    {
+                        var granted = await MissionCoinGranter.GrantRewardAsync(
+                            player.GameContext,
+                            new CoinGrant(
+                                reward.LoginName,
+                                reward.CoinType,
+                                reward.Coins,
+                                reward.ReasonEn,
+                                coinReference),
+                            GrantedBy).ConfigureAwait(false);
+                        if (!granted)
+                        {
+                            using var checkCtx = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration);
+                            coinsSettled = await checkCtx.GetCashShopCoinGrantByReferenceAsync(coinReference).ConfigureAwait(false) is not null;
+                        }
+                    }
+
+                    if (!coinsSettled && !hasGoods)
+                    {
+                        return false;
+                    }
+                }
+
+                if (!await S6EventsEngine.TryDeliverGoodsAsync(player, reward).ConfigureAwait(false))
+                {
+                    if (rowId != Guid.Empty)
+                    {
+                        deferredByBagOrZen?.Add(rowId);
+                    }
+
+                    return false;
+                }
+
+                if (!coinsSettled && hasGoods)
+                {
+                    // Hand the goods over now and leave only the coins waiting in a row of their own with the same CoinReference.
+                    var coinReference = string.IsNullOrWhiteSpace(reward.CoinReference) ? reward.RewardId : reward.CoinReference;
+                    var coinOnlyId = EventRewardLedger.RewardIdFor(WaitingRewardKind, $"{coinReference}|coins", reward.LoginName, reward.CharacterName);
+                    var coinOnly = new S6EventsOwedReward
+                    {
+                        RewardId = coinOnlyId.ToString("N"),
+                        LoginName = reward.LoginName,
+                        CharacterName = reward.CharacterName,
+                        ReasonEn = reward.ReasonEn,
+                        ReasonVi = reward.ReasonVi,
+                        Coins = reward.Coins,
+                        CoinType = reward.CoinType,
+                        CoinReference = coinReference,
+                        ItemGroup = -1,
+                        ItemCount = 0,
+                    };
+                    if (!await EventRewardLedger.QueueAsync(
+                        player.GameContext,
+                        account.GetId(),
+                        WaitingRewardKind,
+                        coinOnlyId,
+                        reward.CharacterName,
+                        System.Text.Json.JsonSerializer.Serialize(coinOnly),
+                        logger).ConfigureAwait(false))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }).ConfigureAwait(false);
         if (announce)
         {
             foreach (var (_, payload) in delivered)

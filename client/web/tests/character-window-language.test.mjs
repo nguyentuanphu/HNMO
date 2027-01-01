@@ -246,6 +246,7 @@ function installTestEnv() {
       return el;
     },
     getElementById: (id) => html.findAll((n) => n.id === id)[0] ?? null,
+    createRange: () => { let node = null; return { selectNodeContents: (element) => { node = element; }, getBoundingClientRect: () => node.getBoundingClientRect() }; },
     querySelector: (sel) => html.querySelector(sel),
     querySelectorAll: (sel) => html.querySelectorAll(sel),
     createTreeWalker: () => ({ nextNode: () => null }),
@@ -420,6 +421,42 @@ test('Season 9 CharacterWindow and PetInfoWindow localize Level, Point, Pet, Que
   }
 });
 
+test('every CharacterWindow summary and stat line has a Vietnamese translation in vi.json', () => {
+  const vi = JSON.parse(fs.readFileSync(path.resolve(repoRoot, 'client/web/public/data/lang/vi.json'), 'utf8')).texts;
+  const required = [
+    'Level: %d | Resets: %d',
+    'EXP: %d / %d',
+    'Point: %d',
+    '+ Add Stats',
+    'Dmg (rate): %d~%d (%d)',
+    'Dmg: %d~%d',
+    'Attack rate: %d (+%d)',
+    'Attack rate: %d',
+    'Defense (rate): %d (%d +%d)',
+    'Defense (rate): %d (%d)',
+    'Defense: %d (+%d)',
+    'Defense: %d',
+    'Attack speed: %d',
+    'Defense rate: %d (+%d)',
+    'Defense rate: %d',
+    'HP: %d / %d',
+    'Mana: %d / %d',
+    'Wizardry Dmg: %d~%d (+%d)',
+    'Wizardry Dmg: %d~%d',
+    'Skill Damage: %d%%',
+    'Critical damage rate: %d%%',
+  ];
+  const allowSameInVi = new Set(['HP: %d / %d', 'Mana: %d / %d']);
+  for (const key of required) {
+    assert.ok(typeof vi[key] === 'string' && vi[key].trim().length > 0,
+      `Missing Vietnamese translation in vi.json for CharacterWindow key: ${key}`);
+    if (!allowSameInVi.has(key)) {
+      assert.notEqual(vi[key], key,
+        `Untranslated Vietnamese string in vi.json for CharacterWindow key: ${key}`);
+    }
+  }
+});
+
 test('Desktop Season 9 CharacterInfoWindow and PetInfoWindow sync labels in SyncRmlModel and define lang-vi CSS', () => {
   const charCpp = fs.readFileSync(path.resolve(repoRoot, 'client/src/source/UI/Character/CharacterInfoWindow.cpp'), 'utf8');
   const petCpp = fs.readFileSync(path.resolve(repoRoot, 'client/src/source/UI/Character/PetInfoWindow.cpp'), 'utf8');
@@ -437,7 +474,7 @@ test('Web Season 9 character window VI label rules cancel desktop translateX so 
   try {
     const xml = new globalThis.DOMParser().parseFromString(rml, 'text/html');
     const frame = await applySeasonNineFrame(xml, 'character_info', parseThemeIni(themeIni));
-    assert.match(frame.css, /\.s9w-character_info\.lang-vi\s+\.attr-label[^}]*left:\s*24px\s*!important[^}]*transform:\s*none\s*!important/);
+    assert.match(frame.css, /\.s9w-character_info\.lang-vi\s+\.attr-label[^}]*left:\s*30px\s*!important[^}]*transform:\s*none\s*!important/);
     assert.match(frame.css, /\.s9w-character_info\.lang-vi\s+\.level-label[^}]*left:\s*24px\s*!important[^}]*transform:\s*none\s*!important/);
   } finally {
     env.restore();

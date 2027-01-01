@@ -40,6 +40,11 @@ public sealed class OfflineTradeConfiguration
     public int MinimumLevel { get; set; } = 6;
 
     /// <summary>
+    /// Gets or sets the percentage fee (0 to 50) deducted from the seller's proceeds on each offline trade sale.
+    /// </summary>
+    public int SaleFeePercent { get; set; }
+
+    /// <summary>
     /// Gets or sets optional map numbers where <c>/offtrade</c> is allowed. Empty allows all maps.
     /// </summary>
     public List<short> AllowedMapNumbers { get; set; } = [];

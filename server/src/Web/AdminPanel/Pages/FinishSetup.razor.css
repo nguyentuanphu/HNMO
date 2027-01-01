@@ -19,13 +19,14 @@
 }
 
 .wizard-step-btn.is-active {
-    border-color: var(--bs-primary);
+    border: 2px solid var(--bs-primary);
     background: rgba(var(--bs-primary-rgb), 0.1);
     font-weight: 600;
 }
 
 .wizard-step-btn.is-done:not(.is-active) {
-    border-color: var(--bs-success);
+    border-color: var(--bs-border-color);
+    color: var(--bs-secondary-color);
 }
 
 .wizard-step-num {
@@ -47,6 +48,16 @@
 }
 
 .wizard-step-btn.is-done:not(.is-active) .wizard-step-num {
-    background: var(--bs-success);
-    color: var(--hn-brand-contrast, #fff);
+    background: rgba(var(--bs-success-rgb), 0.15);
+    color: var(--bs-success);
+}
+
+select.form-select {
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+}
+
+select.form-select::picker-icon {
+    display: none;
 }

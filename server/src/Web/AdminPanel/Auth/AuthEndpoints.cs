@@ -68,16 +68,20 @@ public static class AuthEndpoints
 
                     var pathBase = AdminRequestOrigin.EffectivePathBase(httpContext);
                     var trustedProxies = Services.AdminPanelEdgeProtection.ResolveTrustedControlProxies(httpContext.RequestServices);
+                    var deleteCookieOptions = new CookieOptions
+                    {
+                        HttpOnly = true,
+                        Secure = AdminRequestOrigin.IsEffectiveHttps(httpContext, trustedProxies),
+                        SameSite = SameSiteMode.Lax,
+                        IsEssential = true,
+                        Path = string.IsNullOrEmpty(pathBase) ? "/" : pathBase,
+                    };
                     httpContext.Response.Cookies.Delete(
                         AdminAuthenticationDefaults.PendingExternalTwoFactorCookieName,
-                        new CookieOptions
-                        {
-                            HttpOnly = true,
-                            Secure = AdminRequestOrigin.IsEffectiveHttps(httpContext, trustedProxies),
-                            SameSite = SameSiteMode.Lax,
-                            IsEssential = true,
-                            Path = string.IsNullOrEmpty(pathBase) ? "/" : pathBase,
-                        });
+                        deleteCookieOptions);
+                    httpContext.Response.Cookies.Delete(
+                        AdminAuthenticationDefaults.PendingGoogleLinkCookieName,
+                        deleteCookieOptions);
 
                     return Results.NoContent();
                 })

@@ -73,7 +73,7 @@ public static class AdminPermissionRegistry
     /// <summary>All defined permission categories.</summary>
     public static IReadOnlyList<AdminPermissionDefinition> All { get; } =
     [
-        new(Server, "Operations", "Server & worlds", "Máy chủ & thế giới"),
+        new(Server, "Operations", "Server & worlds", "Server & thế giới"),
         new(Players, "Players", "Players & accounts", "Người chơi & tài khoản"),
         new(Economy, "Economy", "Economy & money pages", "Kinh tế & thanh toán"),
         new(CashShop, "Economy", "CashShop coin grants", "Cấp coin CashShop"),

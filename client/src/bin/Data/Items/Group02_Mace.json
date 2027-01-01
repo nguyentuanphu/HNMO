@@ -6,10 +6,6 @@
       "number": 0,
       "name": {
         "en": "Mace",
-        "de": "Streitkolben",
-        "es": "Maza",
-        "pl": "Buława",
-        "pt": "Maça",
         "vi": "Chùy"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -38,10 +34,6 @@
       "number": 1,
       "name": {
         "en": "Morning Star",
-        "de": "Morgenstern",
-        "es": "Estrella del Alba",
-        "pl": "Morgenstern",
-        "pt": "Estrela da manhã",
         "vi": "Sao Mai"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -71,10 +63,6 @@
       "number": 2,
       "name": {
         "en": "Flail",
-        "de": "Flegel",
-        "es": "Mayal",
-        "pl": "Cep bojowy",
-        "pt": "Mangual",
         "vi": "Chùy Xích"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -104,10 +92,6 @@
       "number": 3,
       "name": {
         "en": "Great Hammer",
-        "de": "Großartiger Hammer",
-        "es": "Gran Martillo",
-        "pl": "Wielki młot",
-        "pt": "Martelo grande",
         "vi": "Búa vĩ đại"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -137,10 +121,6 @@
       "number": 4,
       "name": {
         "en": "Crystal Morning Star",
-        "de": "Kristallmorgenstern",
-        "es": "Estrella del Alba de Cristal",
-        "pl": "Kryształowy morgenstern",
-        "pt": "Estrela da manhã de cristal",
         "vi": "Sao Mai Pha Lê"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -172,10 +152,6 @@
       "number": 5,
       "name": {
         "en": "Crystal Sword",
-        "de": "Kristallschwert",
-        "es": "Espada de Cristal",
-        "pl": "Kryształowy miecz",
-        "pt": "Espada de cristal",
         "vi": "Kiếm Pha Lê"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -207,10 +183,6 @@
       "number": 6,
       "name": {
         "en": "Chaos Dragon Axe",
-        "de": "Chaos-Drachenaxt",
-        "es": "Hacha Dragón del Caos",
-        "pl": "Topór Smoka Chaosu",
-        "pt": "Machado do dragão do caos",
         "vi": "Rìu Rồng Hỗn Nguyên"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -240,10 +212,6 @@
       "number": 7,
       "name": {
         "en": "Elemental Mace",
-        "de": "Elementarstreitkolben",
-        "es": "Maza Elemental",
-        "pl": "Buława żywiołów",
-        "pt": "Maça elemental",
         "vi": "Chùy nguyên tố"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -270,10 +238,6 @@
       "number": 8,
       "name": {
         "en": "Battle Scepter",
-        "de": "Kampfzepter",
-        "es": "Cetro de Batalla",
-        "pl": "Berło bojowe",
-        "pt": "Cetro de batalha",
         "vi": "Vương trượng chiến đấu"
       },
       "tags": ["sceptre"],
@@ -303,10 +267,6 @@
       "number": 9,
       "name": {
         "en": "Master Scepter",
-        "de": "Meisterzepter",
-        "es": "Cetro Maestro",
-        "pl": "Berło Mistrza",
-        "pt": "Cetro do mestre",
         "vi": "Vương Trượng Bậc Thầy"
       },
       "tags": ["sceptre"],
@@ -336,10 +296,6 @@
       "number": 10,
       "name": {
         "en": "Great Scepter",
-        "de": "Großartiges Zepter",
-        "es": "Gran Cetro",
-        "pl": "Wielkie berło",
-        "pt": "Grande cetro",
         "vi": "Vương Trượng Lớn"
       },
       "tags": ["sceptre"],
@@ -369,10 +325,6 @@
       "number": 11,
       "name": {
         "en": "Lord Scepter",
-        "de": "Lordzepter",
-        "es": "Cetro del Señor",
-        "pl": "Berło Lorda",
-        "pt": "Cetro do Lorde",
         "vi": "Vương Trượng Chúa Tể"
       },
       "tags": ["sceptre"],
@@ -402,10 +354,6 @@
       "number": 12,
       "name": {
         "en": "Great Lord Scepter",
-        "de": "Großartiges Lordzepter",
-        "es": "Gran Cetro del Señor",
-        "pl": "Berło Wielkiego Lorda",
-        "pt": "Grande cetro do Lorde",
         "vi": "Vương Trượng Đại Chúa Tể"
       },
       "tags": ["sceptre"],
@@ -435,10 +383,6 @@
       "number": 13,
       "name": {
         "en": "Divine Scepter of Archangel",
-        "de": "Göttliches Zepter des Erzengels",
-        "es": "Cetro Divino de Arcángel",
-        "pl": "Boskie Berło Archanioła",
-        "pt": "Cetro divino do arcanjo",
         "vi": "Vương Trượng Thần Tổng Thiên Sứ"
       },
       "tags": ["divineArchangelWeapon", "sceptre", "valuable"],
@@ -483,10 +427,6 @@
       "number": 14,
       "name": {
         "en": "Soleil Sceptor",
-        "de": "Sonnenzepter",
-        "es": "Cetro Soleil",
-        "pl": "Berło Soleil",
-        "pt": "Cetro Soleil",
         "vi": "Vương trượng Soleil"
       },
       "tags": ["sceptre"],
@@ -517,10 +457,6 @@
       "number": 15,
       "name": {
         "en": "Shining Scepter",
-        "de": "Strahlendes Zepter",
-        "es": "Cetro Brillante",
-        "pl": "Lśniące berło",
-        "pt": "Cetro brilhante",
         "vi": "Vương trượng tỏa sáng"
       },
       "tags": ["sceptre"],
@@ -549,10 +485,6 @@
       "number": 16,
       "name": {
         "en": "Frost Mace",
-        "de": "Froststreitkolben",
-        "es": "Mazo Congelado",
-        "pl": "Mroźna buława",
-        "pt": "Maça de gelo",
         "vi": "Chùy băng giá"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -580,10 +512,6 @@
       "number": 17,
       "name": {
         "en": "Absolute Scepter",
-        "de": "Absolutes Zepter",
-        "es": "Cetro Absoluto",
-        "pl": "Absolutne berło",
-        "pt": "Cetro absoluto",
         "vi": "Vương trượng tuyệt đối"
       },
       "tags": ["sceptre"],
@@ -613,10 +541,6 @@
       "number": 18,
       "name": {
         "en": "Striker Scepter",
-        "de": "Stürmerzepter",
-        "es": "Cero Ariete",
-        "pl": "Berło Uderzenia",
-        "pt": "Cetro golpeador",
         "vi": "Vương trượng Stryker"
       },
       "tags": ["sceptre"],
@@ -645,9 +569,7 @@
       "number": 19,
       "name": {
         "en": "Thunderbolt",
-        "de": "Donnerkeil",
-        "vi": "Sấm Sét",
-        "zh-CN": "雷霆权杖"
+        "vi": "Sấm Sét"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 1,
@@ -675,9 +597,7 @@
       "number": 20,
       "name": {
         "en": "Horn of Steal",
-        "de": "Stahlhorn",
-        "vi": "Sừng Thép",
-        "zh-CN": "钢铁之角"
+        "vi": "Sừng Thép"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,

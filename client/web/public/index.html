@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="apple-touch-icon" href="/images/icon-192.png">
-  <title>{game}</title>
+  <title>HNMO</title>
   <style>
     :root { --panel: rgba(10, 12, 20, .86); --line: rgba(255, 255, 255, .14); --gold: #c9a24a; --text: #e6e8ef; --muted: #9aa0b2; --error: #ef7a6c; --hnmo-safe-top: env(safe-area-inset-top, 0px); --hnmo-safe-right: env(safe-area-inset-right, 0px); --hnmo-safe-bottom: env(safe-area-inset-bottom, 0px); --hnmo-safe-left: env(safe-area-inset-left, 0px); --hnmo-keyboard-inset: 0px; }
     html.hnmo-store-mode [data-hnmo-topup-entry], html.hnmo-store-mode a[href*="topup.html"], html.hnmo-store-mode #mobileHud [data-menu-event="hnmo-topup-milestones-open"], html.hnmo-store-mode #touchMore [data-event="hnmo-topup-milestones-open"] { display: none !important; }
@@ -241,6 +241,7 @@
     }
   </script>
   <link rel="stylesheet" href="/website-themes.css">
+  <link rel="stylesheet" href="/website-build-planner.css">
   <script type="module">import "/js/websiteThemeEntry.js";</script>
 <link rel="stylesheet" href="/website-shell.css">
 <script type="module">import "/js/websiteShellEntry.js";</script>
@@ -250,6 +251,9 @@
   <div id="labels"></div>
   <div id="guide" hidden role="dialog" aria-label="Guide" data-game-name="{game} guide" data-game-name-attr="aria-label">
     <div class="frame"><div class="guide-bar"><button type="button" class="timetable" id="guideTimetable" title="Event and boss timetable (H)">Timetable (H)</button><button type="button" class="onboarding" id="guideOnboarding" title="The guided first steps for new characters (Y)">New-player guide</button><button type="button" class="close">Close</button></div><iframe title="Guide" src="about:blank"></iframe></div>
+  </div>
+  <div id="plannerOverlay" hidden role="dialog" aria-label="Build Planner">
+    <div class="frame"><div class="guide-bar"><button type="button" class="close">Close</button></div><div id="plannerModalHost"></div></div>
   </div>
   <div id="hnmoCommunityCorner" aria-label="HNMO links">
     <a id="hnmoStageWebsite" href="https://hnmo.au" target="_blank" rel="noopener noreferrer" title="HNMO website" aria-label="HNMO website"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></a>
@@ -285,7 +289,7 @@
       <div class="choices" id="characters" hidden></div>
       <p class="hint community" id="communityLinks" data-community-links="Contact:" hidden></p>
       <div class="login-news" id="loginNewsPanel" hidden></div>
-      <p class="hint">New here? <a href="#" id="loginGuide" style="color:var(--gold)">Read the guide</a>.</p>
+      <p class="hint">New here? <a href="#" id="loginGuide" style="color:var(--gold)">Read the guide</a> · <a href="/build-planner.html" id="loginPlanner" style="color:var(--gold)">Build Planner</a>.</p>
       <small id="hnmo-dev-credit" class="hnmo-dev-credit website-powered-by" style="display:block;visibility:visible;opacity:1;margin:4px auto 0;padding:4px 10px;font:500 12px/1.5 system-ui,-apple-system,&quot;Segoe UI&quot;,sans-serif;text-align:center;color:#eef1f7;background:rgba(12,16,24,0.88);border:1px solid rgba(212,166,74,0.35);border-radius:6px;box-sizing:border-box;max-width:100%;">Powered by HNMO, developed by HenryN</small>
     </form>
   </div>

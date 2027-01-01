@@ -1445,6 +1445,15 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Happy Hour event has ended!.
+        /// </summary>
+        public static string HappyHourEventHasBeenEnded {
+            get {
+                return ResourceManager.GetString("HappyHourEventHasBeenEnded", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Invalid level - must be between 1 and {0}..
         /// </summary>
         public static string InvalidCharacterLevel {
@@ -3919,5 +3928,20 @@ namespace HNMO.GameLogic.Properties {
         ///   Looks up a localized string similar to {0} works while it is in your inventory. You don't need to use it..
         /// </summary>
         public static string CharmWorksInInventory => ResourceManager.GetString("CharmWorksInInventory", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to You need to be level {0} to warp..
+        /// </summary>
+        public static string WarpLevelRequirement => ResourceManager.GetString("WarpLevelRequirement", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to You can't warp there right now..
+        /// </summary>
+        public static string WarpTargetNotInitialized => ResourceManager.GetString("WarpTargetNotInitialized", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to You need {0} Zen to warp..
+        /// </summary>
+        public static string WarpZenRequirement => ResourceManager.GetString("WarpZenRequirement", resourceCulture)!;
     }
 }

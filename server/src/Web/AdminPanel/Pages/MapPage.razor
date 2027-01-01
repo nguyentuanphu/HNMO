@@ -58,8 +58,8 @@ else if (this._gameServer is not null)
             <label for="map-ban-reason" class="form-label">@string.Format(Resources.MapPageBanReason, this._banCharacter)</label>
             <input id="map-ban-reason" class="form-control" maxlength="1000" required @bind="this._banReason" @bind:event="oninput" />
             <div class="d-flex gap-2 mt-2">
-                <button type="submit" class="btn btn-danger btn-sm" disabled="@(this._isBusy || string.IsNullOrWhiteSpace(this._banReason))">@Resources.MapPageBan</button>
-                <button type="button" class="btn btn-secondary btn-sm" @onclick="() => this._banCharacter = null">@Resources.Cancel</button>
+                <button type="submit" class="btn btn-danger btn-sm" title="@Resources.MapPageBan" disabled="@(this._isBusy || string.IsNullOrWhiteSpace(this._banReason))">@Resources.MapPageBan</button>
+                <button type="button" class="btn btn-secondary btn-sm" title="@Resources.Cancel" @onclick="() => this._banCharacter = null">@Resources.Cancel</button>
             </div>
         </form>
     }

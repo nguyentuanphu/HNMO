@@ -75,10 +75,12 @@ internal class UpdateFromReleasedVersionTest
         [typeof(UpdateVietnameseNamesUpdatePlugInSeason6)] = typeof(UpdateVietnameseNamesUpdatePlugIn097d),
         [typeof(ConsistentVietnameseNamesUpdatePlugInSeason6)] = typeof(ConsistentVietnameseNamesUpdatePlugIn097d),
         [typeof(HolidayBoxContentsUpdatePlugInSeason6)] = typeof(HolidayBoxContentsUpdatePlugInClassic),
+        [typeof(Row147ExistingServersUpdatePlugInSeason6)] = typeof(Row147ExistingServersUpdatePlugInClassic),
         [typeof(LocalizeEventNoticesUpdatePlugInSeason6)] = typeof(LocalizeEventNoticesUpdatePlugIn097d),
         [typeof(AttackRhythmWindowUpdatePlugInSeason6)] = typeof(AttackRhythmWindowUpdatePlugIn097d),
         [typeof(DeduplicateMapSpawnsUpdatePlugInSeason6)] = typeof(DeduplicateMapSpawnsUpdatePlugIn097d),
         [typeof(DeduplicatePoisonAndIceEffectsUpdatePlugInSeason6)] = typeof(DeduplicatePoisonAndIceEffectsUpdatePlugIn097d),
+        [typeof(Wave2Data110UpdatePlugIn)] = typeof(Wave2Data110UpdatePlugIn097d),
     };
 
     private static readonly Dictionary<Type, string> NotForClassic = new()

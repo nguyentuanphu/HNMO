@@ -12,6 +12,7 @@ using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
@@ -38,6 +39,10 @@ public partial class GameplayRules : ComponentBase
     private PlugInSettingsEdit? _guildLimitsEdit;
     private PlugInSettingsEdit? _playerRulesEdit;
     private int _respawnSeconds = PlayerRulesConfiguration.DefaultRespawnSeconds;
+    private bool _dismantleCommandEnabled;
+    private bool _eventDailyLimitEnabled;
+    private int _eventDailyLimit = 6;
+    private bool _allowCastleSiegeSkillsOnOrdinaryMaps;
     private bool _isLoading = true;
     private bool _isSaving;
     private string? _savedMapRules;
@@ -58,6 +63,15 @@ public partial class GameplayRules : ComponentBase
 
     [Inject]
     private ILogger<GameplayRules> Logger { get; set; } = null!;
+
+    [Inject]
+    private HNMO.Interfaces.IServerProvider? ServerProvider { get; set; }
+
+    [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
+    [Inject]
+    private NavigationManager Navigation { get; set; } = null!;
 
     /// <inheritdoc />
     protected override Task OnInitializedAsync() => this.LoadAsync();
@@ -170,8 +184,17 @@ public partial class GameplayRules : ComponentBase
         }
     }
 
-    private Task SaveMapRulesAsync() =>
-        this.SavePlugInAsync(this.LoadMapRulesAsync, this._mapEdit, this._mapConfig, this._mapConfig.Enabled, L("Saved per-map rules.", "Đã lưu luật bản đồ."));
+    private async Task SaveMapRulesAsync()
+    {
+        await this.SavePlugInAsync(this.LoadMapRulesAsync, this._mapEdit, this._mapConfig, this._mapConfig.Enabled, L("Saved per-map rules.", "Đã lưu luật bản đồ.")).ConfigureAwait(true);
+        if (this.ServerProvider is not null)
+        {
+            foreach (var server in this.ServerProvider.Servers.OfType<HNMO.GameLogic.IGameServerContext>())
+            {
+                await MapRulesPlugIn.ApplyToMapsAsync(server).ConfigureAwait(true);
+            }
+        }
+    }
 
     private Task SaveBonusEventsAsync() =>
         this.SavePlugInAsync(this.LoadBonusEventsAsync, this._bonusEdit, this._bonusConfig, this._bonusConfig.Enabled, L("Saved bonus event schedule.", "Đã lưu lịch Giờ vàng."));
@@ -193,13 +216,31 @@ public partial class GameplayRules : ComponentBase
         var rules = CloneConfig(active && saved is not null ? saved : new PlayerRulesConfiguration());
         this._playerRulesEdit = PlugInSettingsEdit.Of(typeof(PlayerRulesPlugIn), saved, !exists || active, rules);
         this._respawnSeconds = rules.RespawnSeconds;
+        this._dismantleCommandEnabled = rules.DismantleCommandEnabled;
+        this._eventDailyLimitEnabled = rules.EventDailyLimitEnabled;
+        this._eventDailyLimit = rules.EventDailyLimit;
+        this._allowCastleSiegeSkillsOnOrdinaryMaps = rules.AllowCastleSiegeSkillsOnOrdinaryMaps;
     }
 
     private async Task SavePlayerRulesAsync()
     {
         var rules = await this.ReadPlayerRulesAsync().ConfigureAwait(true);
         rules.RespawnSeconds = Math.Clamp(this._respawnSeconds, 1, PlayerRulesConfiguration.MaximumRespawnSeconds);
+        rules.DismantleCommandEnabled = this._dismantleCommandEnabled;
+        rules.EventDailyLimitEnabled = this._eventDailyLimitEnabled;
+        rules.EventDailyLimit = Math.Clamp(this._eventDailyLimit, 0, 100);
+        if (!HNMO.GameLogic.PlugIns.ClassicRules.Active)
+        {
+            rules.AllowCastleSiegeSkillsOnOrdinaryMaps = this._allowCastleSiegeSkillsOnOrdinaryMaps;
+        }
+
         await this.SavePlugInAsync(this.LoadPlayerRulesAsync, this._playerRulesEdit, rules, true, L("Saved.", "Đã lưu.")).ConfigureAwait(true);
+        if (!HNMO.GameLogic.PlugIns.ClassicRules.Active
+            && this.ServerProvider is { } provider)
+        {
+            var contexts = provider.Servers.OfType<HNMO.GameLogic.IGameServerContextProvider>().Select(s => (HNMO.GameLogic.IGameContext)s.Context).ToList();
+            await PlayerRulesPlugIn.BroadcastCastleSiegeSkillRuleAsync(contexts, rules.AllowCastleSiegeSkillsOnOrdinaryMaps).ConfigureAwait(true);
+        }
     }
 
     private async Task<PlayerRulesConfiguration> ReadPlayerRulesAsync()
@@ -213,6 +254,7 @@ public partial class GameplayRules : ComponentBase
         this._isSaving = true;
         try
         {
+            using var pageSave = PageSave.Begin(this.Services, this.Navigation);
             await edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, isActive).ConfigureAwait(true);
             this.ToastService.ShowSuccess(successMessage);
 

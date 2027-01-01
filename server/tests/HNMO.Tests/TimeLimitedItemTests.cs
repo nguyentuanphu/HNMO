@@ -337,6 +337,75 @@ public class TimeLimitedItemTests
         });
     }
 
+    /// <summary>Potion of Bless (Level 0) and Potion of Soul (Level 1) keep their remaining time after logging out and restore from Configuration.MagicEffects.</summary>
+    [TestCase("Season 6.3", 400)]
+    [TestCase("Season 9", 400)]
+    [TestCase("Arena", 400)]
+    [TestCase("Classic 0.97d", 350)]
+    public async Task SiegePotionsKeepTheirTimeAcrossLogoutAsync(string realm, int maxLevel)
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.GameContext.Configuration.MaximumLevel = (short)maxLevel;
+        player.GameContext.PlugInManager.RegisterPlugIn<HNMO.GameLogic.PlayerActions.ItemConsumeActions.IItemConsumeHandlerPlugIn, HNMO.GameLogic.PlayerActions.ItemConsumeActions.SiegePotionConsumeHandlerPlugIn>();
+
+        var config = new HNMO.GameLogic.PlayerActions.ItemConsumeActions.SiegePotionConsumeHandlerConfiguration();
+        var blessDef = CreateEffect(config.BlessEffectNumber);
+        blessDef.SubType = 10;
+        blessDef.Duration = new BasicModel.PowerUpDefinitionValue();
+        blessDef.Duration.ConstantValue.Value = 120;
+        var soulDef = CreateEffect(config.SoulEffectNumber);
+        soulDef.SubType = 11;
+        soulDef.Duration = new BasicModel.PowerUpDefinitionValue();
+        soulDef.Duration.ConstantValue.Value = 180;
+        Moq.Mock.Get(player.GameContext.Configuration).Setup(c => c.MagicEffects).Returns(new List<MagicEffectDefinition> { blessDef, soulDef });
+
+        var siegePotionDef = player.PersistenceContext.CreateNew<BasicModel.ItemDefinition>();
+        siegePotionDef.Group = ItemConstants.SiegePotion.Group;
+        siegePotionDef.Number = ItemConstants.SiegePotion.Number!.Value;
+        siegePotionDef.Name = "Siege Potion";
+        siegePotionDef.Width = 1;
+        siegePotionDef.Height = 1;
+        siegePotionDef.Durability = 1;
+
+        var blessItem = player.PersistenceContext.CreateNew<BasicModel.Item>();
+        blessItem.Definition = siegePotionDef;
+        blessItem.Level = 0;
+        blessItem.Durability = 1;
+        blessItem.ItemSlot = (byte)(InventoryConstants.FirstEquippableItemSlotIndex + 12);
+        await player.Inventory!.AddItemAsync(blessItem.ItemSlot, blessItem).ConfigureAwait(false);
+
+        var soulItem = player.PersistenceContext.CreateNew<BasicModel.Item>();
+        soulItem.Definition = siegePotionDef;
+        soulItem.Level = 1;
+        soulItem.Durability = 1;
+        soulItem.ItemSlot = (byte)(InventoryConstants.FirstEquippableItemSlotIndex + 13);
+        await player.Inventory.AddItemAsync(soulItem.ItemSlot, soulItem).ConfigureAwait(false);
+
+        var consumeAction = new HNMO.GameLogic.PlayerActions.ItemConsumeActions.ItemConsumeAction();
+        await consumeAction.HandleConsumeRequestAsync(player, blessItem.ItemSlot, byte.MaxValue, HNMO.GameLogic.PlayerActions.ItemConsumeActions.FruitUsage.Undefined).ConfigureAwait(false);
+        await consumeAction.HandleConsumeRequestAsync(player, soulItem.ItemSlot, byte.MaxValue, HNMO.GameLogic.PlayerActions.ItemConsumeActions.FruitUsage.Undefined).ConfigureAwait(false);
+
+        var logoutUtc = DateTime.UtcNow;
+        var character = player.PersistenceContext.CreateNew<BasicModel.Character>();
+        await TimedEffectPersistence.CaptureAsync(player, character, logoutUtc).ConfigureAwait(false);
+        Assert.That(character.TimedEffects.Select(e => e.EffectNumber), Is.EquivalentTo(new[] { config.BlessEffectNumber, config.SoulEffectNumber }), $"[{realm}] Both Bless and Soul potion effects should be captured on logout.");
+
+        foreach (var active in player.MagicEffectList.GetActiveEffectsSnapshot())
+        {
+            await active.DisposeAsync().ConfigureAwait(false);
+        }
+
+        await TimedEffectPersistence.RestoreAsync(player, character, logoutUtc.AddSeconds(30)).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(player.MagicEffectList.TryGetEffect(config.BlessEffectNumber, out var restoredBless), Is.True, $"[{realm}] Potion of Bless should restore after logout.");
+            Assert.That(restoredBless!.TimeLeft, Is.EqualTo(TimeSpan.FromSeconds(90)).Within(TimeSpan.FromSeconds(5)));
+            Assert.That(player.MagicEffectList.TryGetEffect(config.SoulEffectNumber, out var restoredSoul), Is.True, $"[{realm}] Potion of Soul should restore after logout.");
+            Assert.That(restoredSoul!.TimeLeft, Is.EqualTo(TimeSpan.FromSeconds(150)).Within(TimeSpan.FromSeconds(5)));
+        });
+    }
+
     /// <summary>The client gets the end of the item after the item, with the slot it moved to; none for a permanent item.</summary>
     [Test]
     public async Task ClientGetsTheEndAsync()

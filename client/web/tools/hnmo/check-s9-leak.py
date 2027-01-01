@@ -128,6 +128,7 @@ def scan_hpk_stream(
     leaks: list[str],
     reject_editor_files: bool = False,
     allow_s9_assets: bool = False,
+    s9_entries: set[str] | None = None,
 ) -> None:
     """Read an HPK1/HPK2 index (DataPack.cs) and check every entry name; payloads are never read."""
     header = _read_exact(stream, HPK_HEADER_SIZE, label)
@@ -156,6 +157,9 @@ def scan_hpk_stream(
                 reject_editor_files and any(is_editor_junk_relpath(name) for name in names)
             ):
                 leaks.append(f"{label}!/{names[1]}")
+            if allow_s9_assets and s9_entries is not None:
+                for name in names:
+                    s9_entries.add(name.replace("\\", "/").lower().lstrip("/"))
         return
 
     if magic == HPK2_MAGIC:
@@ -207,6 +211,9 @@ def scan_hpk_stream(
                 reject_editor_files and any(is_editor_junk_relpath(name) for name in names)
             ):
                 leaks.append(f"{label}!/{names[1]}")
+            if allow_s9_assets and s9_entries is not None:
+                for name in names:
+                    s9_entries.add(name.replace("\\", "/").lower().lstrip("/"))
         return
 
     raise ArchiveError(f"{label}: not an HPK1/HPK2 pack (bad magic)")
@@ -217,6 +224,7 @@ def scan_hpk_file(
     leaks: list[str],
     reject_editor_files: bool = False,
     allow_s9_assets: bool = False,
+    s9_entries: set[str] | None = None,
 ) -> None:
     try:
         size = path.stat().st_size
@@ -228,6 +236,7 @@ def scan_hpk_file(
                 leaks,
                 reject_editor_files=reject_editor_files,
                 allow_s9_assets=allow_s9_assets,
+                s9_entries=s9_entries,
             )
     except OSError as exc:
         raise ArchiveError(f"{path}: cannot read ({exc})") from exc
@@ -243,6 +252,7 @@ def scan_zip_file(
     label: str,
     leaks: list[str],
     reject_editor_files: bool = False,
+    s9_entries: set[str] | None = None,
 ) -> None:
     try:
         with zipfile.ZipFile(source) as zf:
@@ -261,7 +271,7 @@ def scan_zip_file(
                     with zf.open(info) as inner, tempfile.SpooledTemporaryFile(max_size=SPOOL_LIMIT) as spool:
                         shutil.copyfileobj(inner, spool)
                         spool.seek(0)
-                        scan_zip_file(spool, entry_label, leaks, reject_editor_files=reject_editor_files)
+                        scan_zip_file(spool, entry_label, leaks, reject_editor_files=reject_editor_files, s9_entries=s9_entries)
                 elif lower.endswith(".hpk"):
                     with zf.open(info) as inner:
                         scan_hpk_stream(
@@ -271,6 +281,7 @@ def scan_zip_file(
                             leaks,
                             reject_editor_files=reject_editor_files,
                             allow_s9_assets=is_s9_overlay_relpath(name),
+                            s9_entries=s9_entries,
                         )
     except ArchiveError:
         raise
@@ -279,12 +290,21 @@ def scan_zip_file(
         raise ArchiveError(f"{label}: unreadable zip ({exc})") from exc
 
 
-def scan_target(target: Path, reject_editor_files: bool = False) -> tuple[list[str], list[str]]:
+def scan_target(
+    target: Path,
+    reject_editor_files: bool = False,
+    require_s9_gfx: bool = False,
+) -> tuple[list[str], list[str]]:
     """Returns (leaks, errors)."""
     leaks: list[str] = []
     errors: list[str] = []
+    s9_entries: set[str] = set()
+    has_s9_pack = False
 
     def check_file(full: Path, rel: str) -> None:
+        nonlocal has_s9_pack
+        if is_s9_overlay_relpath(rel):
+            has_s9_pack = True
         if is_forbidden_relpath(rel) or (
             reject_editor_files and _is_data_scoped(rel) and is_editor_junk_relpath(rel)
         ):
@@ -293,13 +313,14 @@ def scan_target(target: Path, reject_editor_files: bool = False) -> tuple[list[s
         lower = full.name.lower()
         try:
             if lower.endswith(".zip"):
-                scan_zip_file(str(full), str(full), leaks, reject_editor_files=reject_editor_files)
+                scan_zip_file(str(full), str(full), leaks, reject_editor_files=reject_editor_files, s9_entries=s9_entries)
             elif lower.endswith(".hpk"):
                 scan_hpk_file(
                     full,
                     leaks,
                     reject_editor_files=reject_editor_files,
                     allow_s9_assets=is_s9_overlay_relpath(rel),
+                    s9_entries=s9_entries,
                 )
         except ArchiveError as exc:
             errors.append(str(exc))
@@ -348,24 +369,29 @@ def scan_target(target: Path, reject_editor_files: bool = False) -> tuple[list[s
             errors.append(f"{target}: unsupported target (give a folder, .zip or .hpk)")
     else:
         errors.append(f"{target}: not found")
+    if require_s9_gfx and has_s9_pack and "interface/gfx/mainframe.ozg" not in s9_entries:
+        errors.append(f"{target}: Season 9 pack in Data/packs/s9 is missing Interface/GFx/MainFrame.ozg")
     return leaks, errors
 
 
 def main(argv: list[str]) -> int:
     reject_editor_files = False
+    require_s9_gfx = False
     raw_targets: list[str] = []
     for arg in argv[1:]:
         if arg == "--reject-editor-files":
             reject_editor_files = True
+        elif arg == "--require-s9-gfx":
+            require_s9_gfx = True
         else:
             raw_targets.append(arg)
     if not raw_targets:
-        print("Usage: check-s9-leak.py [--reject-editor-files] <dir|zip|hpk> [...]", file=sys.stderr)
+        print("Usage: check-s9-leak.py [--reject-editor-files] [--require-s9-gfx] <dir|zip|hpk> [...]", file=sys.stderr)
         return 2
     all_leaks: list[str] = []
     all_errors: list[str] = []
     for raw in raw_targets:
-        leaks, errors = scan_target(Path(raw), reject_editor_files=reject_editor_files)
+        leaks, errors = scan_target(Path(raw), reject_editor_files=reject_editor_files, require_s9_gfx=require_s9_gfx)
         all_leaks.extend(leaks)
         all_errors.extend(errors)
     if all_leaks:

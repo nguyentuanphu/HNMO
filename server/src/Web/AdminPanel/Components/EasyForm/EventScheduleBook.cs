@@ -46,8 +46,14 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
     /// <summary>Gets an <see cref="AsyncLocal{T}"/> override for hiding extra prizes in Arena unit tests.</summary>
     internal static AsyncLocal<bool?> IsArenaForTests { get; } = new();
 
+    /// <summary>Gets an <see cref="AsyncLocal{T}"/> override for hiding Season 6-only exchanges in Classic unit tests.</summary>
+    internal static AsyncLocal<bool?> IsClassicForTests { get; } = new();
+
     /// <summary>Gets a value indicating whether extra prize UI must be hidden (Arena rules).</summary>
     public static bool HideExtraPrizes => ArenaRules.Active || IsArenaForTests.Value == true;
+
+    /// <summary>Gets a value indicating whether Season 6-only exchanges (Cherry Blossom, Lucky Coin) must be hidden (Classic or Arena).</summary>
+    public static bool HideSeasonSixOnlyExchanges => HNMO.Interfaces.HnmoSeasonInstance.IsClassic || IsClassicForTests.Value == true || HideExtraPrizes;
 
     /// <summary>Gets the events with daily times this season has, and those which are on.</summary>
     public List<EventSchedule> Events { get; } = [];
@@ -316,6 +322,7 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
                 Minutes = () => (int)Math.Round(settings.TaskDuration.TotalMinutes),
                 SetMinutes = minutes => settings.TaskDuration = TimeSpan.FromMinutes(minutes),
                 FindTheGm = settings as FindTheGmConfiguration,
+                InvasionMobs = isFindGm ? null : settings.Mobs,
                 ExtraPrize = HideExtraPrizes ? null : settings.ExtraPrize,
                 HasWinnerChoice = false,
                 FixedRecipient = isFindGm ? ExtraPrizeFixedRecipient.Winner : ExtraPrizeFixedRecipient.BossKiller,

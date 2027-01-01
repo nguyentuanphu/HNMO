@@ -36,6 +36,7 @@
     <Compile Include="$(HnmoServerSource)/src/Persistence/EntityFramework/RealmWorldProbe.cs" Link="RealmWorldProbe.cs" />
     <Compile Include="$(HnmoServerSource)/src/Persistence/EntityFramework/RealmWorldState.cs" Link="RealmWorldState.cs" />
     <Compile Include="$(HnmoServerSource)/src/Persistence/EntityFramework/SnapshotCopyNames.cs" Link="SnapshotCopyNames.cs" />
+    <Compile Include="$(HnmoServerSource)/src/Startup/HostPreflightChecker.cs" Link="HostPreflightChecker.cs" />
   </ItemGroup>
 
   <ItemGroup>

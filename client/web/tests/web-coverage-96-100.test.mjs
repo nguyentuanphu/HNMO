@@ -1,4 +1,4 @@
-// Behavioural tests for HNMspare#15 web list items 96-100:
+// Behavioural tests for the coverage list web list items 96-100:
 //   96. combatLook.ts :: damageTexts
 //   97. addStatsWindow.ts :: render
 //   98. chat.ts :: build

@@ -700,6 +700,7 @@ public class SeasonNineOnlyItemsUpdatePlugIn : SeasonNineUpdatePlugInBase
     private static void AttachWeaponSockets(GameConfiguration config, ItemDefinition item, int socketCount)
     {
         item.MaximumSockets = (byte)socketCount;
+        VersionSeasonSix.Items.SocketSystem.RemoveHarmonyOptions(item);
         AddOptionIfFound(config, item, FindOptionBySourceKey(config, nameof(ItemOptionNames.SocketOptionsFire)));
         AddOptionIfFound(config, item, FindOptionBySourceKey(config, nameof(ItemOptionNames.SocketOptionsLightning)));
         AddOptionIfFound(config, item, FindOptionBySourceKey(config, nameof(ItemOptionNames.SocketOptionsIce)));
@@ -712,6 +713,7 @@ public class SeasonNineOnlyItemsUpdatePlugIn : SeasonNineUpdatePlugInBase
     private static void AttachArmorSockets(GameConfiguration config, ItemDefinition item, int socketCount)
     {
         item.MaximumSockets = (byte)socketCount;
+        VersionSeasonSix.Items.SocketSystem.RemoveHarmonyOptions(item);
         AddOptionIfFound(config, item, FindOptionBySourceKey(config, nameof(ItemOptionNames.SocketOptionsWater)));
         AddOptionIfFound(config, item, FindOptionBySourceKey(config, nameof(ItemOptionNames.SocketOptionsEarth)));
         AddOptionIfFound(config, item, FindOptionBySourceKey(config, nameof(ItemOptionNames.SocketOptionsWind)));

@@ -25,7 +25,11 @@ public partial class Worlds
     private WorldTemplateCreateRequest _newWorld = new();
     private string _newWorldServerIds = string.Empty;
     private IReadOnlyList<WorldDefinition> _worlds = [];
+    private double _baseExpRate = 1.0;
     private WorldDefinition? _editingWorld;
+    private bool _expDirty;
+    private bool _dropDirty;
+    private bool _zenDirty;
     private string _editingOpeningSydney = string.Empty;
     private string _editingServerIds = string.Empty;
     private string _statusMessage = string.Empty;
@@ -97,6 +101,38 @@ public partial class Worlds
 
     private string T(string en, string vi) => IsVi ? vi : en;
 
+    private string FormatRateRange(double min, double? max)
+    {
+        if (max is { } maxVal && Math.Abs(maxVal - min) > 0.0001)
+        {
+            return IsVi ? $"{min:0.##}x đến {maxVal:0.##}x" : $"{min:0.##}x to {maxVal:0.##}x";
+        }
+
+        return $"{min:0.##}x";
+    }
+
+    private bool HasNonUnitBaseExpRate => Math.Abs(this._baseExpRate - 1.0) > 0.0001;
+
+    private string FormatEffectiveExpRate(double min, double? max)
+    {
+        var serverPart = this.FormatRateRange(min, max);
+        if (!this.HasNonUnitBaseExpRate)
+        {
+            return serverPart;
+        }
+
+        var hasRange = max is { } maxVal && Math.Abs(maxVal - min) > 0.0001;
+        var effMin = min * this._baseExpRate;
+        var effPart = hasRange
+            ? IsVi
+                ? $"×{effMin:0.##} đến ×{max!.Value * this._baseExpRate:0.##}"
+                : $"×{effMin:0.##} to ×{max!.Value * this._baseExpRate:0.##}"
+            : $"×{effMin:0.##}";
+        return IsVi
+            ? $"{serverPart} (tỷ lệ cơ bản ×{this._baseExpRate:0.##} = {effPart} trong game)"
+            : $"{serverPart} (basic rate ×{this._baseExpRate:0.##} = {effPart} in the game)";
+    }
+
     private async Task LoadDataAsync()
     {
         if (this._disposed)
@@ -110,6 +146,7 @@ public partial class Worlds
         try
         {
             var worlds = await this.Operations.GetWorldsAsync().ConfigureAwait(true);
+            this._baseExpRate = await this.Operations.GetBaseExperienceRateAsync().ConfigureAwait(true);
             if (worlds.Count == 0)
             {
                 // Otherwise the first world would only appear after somebody has opened the website.
@@ -212,6 +249,9 @@ public partial class Worlds
             ? TimeZoneInfo.ConvertTime(utc, SydneyZone).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
             : string.Empty;
         this._editingServerIds = string.Join(",", world.ServerIds);
+        this._expDirty = false;
+        this._dropDirty = false;
+        this._zenDirty = false;
     }
 
     private async Task SaveEditedWorldAsync()
@@ -226,7 +266,7 @@ public partial class Worlds
             this._editingWorld.Season = this.ProgramSeason;
             this._editingWorld.OpeningDateUtc = WorldDefinition.ParseSydneyToUtc(this._editingOpeningSydney);
             this._editingWorld.ServerIds = ParseServerIds(this._editingServerIds);
-            await this.Operations.SaveWorldAsync(this._editingWorld).ConfigureAwait(false);
+            await this.Operations.SaveWorldAsync(this._editingWorld, this._expDirty, this._dropDirty, this._zenDirty).ConfigureAwait(false);
             this._editingWorld = null;
             this._statusIsError = false;
             this._statusMessage = this.T("Saved world settings.", "Đã lưu cấu hình thế giới.");
@@ -262,6 +302,7 @@ public partial class Worlds
         {
             var serverIds = ParseServerIds(this._newWorldServerIds);
             var worlds = await this.Operations.GetWorldsAsync().ConfigureAwait(true);
+            this._baseExpRate = await this.Operations.GetBaseExperienceRateAsync().ConfigureAwait(true);
             if (worlds.FirstOrDefault(w => w.ServerIds.Intersect(serverIds).Any()) is { } other)
             {
                 // A server has one set of rates, so it can't belong to two worlds.

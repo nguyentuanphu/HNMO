@@ -1509,6 +1509,8 @@
   <data name="BotConfiguration_PresenceRotation_Description" xml:space="preserve">
     <value>Bot đăng nhập và thoát trong ngày (ít nhất ban đêm, nhiều nhất buổi tối) thay vì online cả ngày.</value>
   </data>
+  <data name="BotConfiguration_MakeRoomForPlayers_Name" xml:space="preserve"><value>Nhường chỗ cho người chơi</value></data>
+  <data name="BotConfiguration_MakeRoomForPlayers_Description" xml:space="preserve"><value>Mỗi người chơi thật vào game server thì một bot rời đi, người chơi thoát thì bot quay lại. Không bao giờ ít hơn số bot lúc vắng nhất. Cần bật luân phiên online.</value></data>
   <data name="BotConfiguration_MinOnlineSharePercent_Name" xml:space="preserve">
     <value>Tỉ lệ online tối thiểu %</value>
   </data>
@@ -2698,6 +2700,12 @@
   <data name="UnlockItemChatCommandPlugIn_Description" xml:space="preserve">
     <value>Yêu cầu mở khóa một vật phẩm trong túi bằng mật khẩu cấp 2: /unlockitem Ô PIN.</value>
   </data>
+  <data name="DupChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat: /dup (nhân bản Fun / Lucky x2 cho GM)</value>
+  </data>
+  <data name="DupChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Lệnh GM nhân bản vật phẩm vào túi khi bật Chế độ Vui / Lucky x2: /dup [Ô] [SỐ_LƯỢNG].</value>
+  </data>
   <data name="InvasionSpawnConfiguration_X_Caption" xml:space="preserve">
     <value>X</value>
   </data>
@@ -3043,6 +3051,12 @@
   <data name="BonusEventsPlugIn_Description" xml:space="preserve">
     <value>Thưởng EXP, tỷ lệ rơi đồ và Zen theo lịch giờ Sydney cho từng bản đồ hoặc toàn server kèm thông báo chat.</value>
   </data>
+  <data name="DifficultyPlugIn_Name" xml:space="preserve">
+    <value>Độ khó của server</value>
+  </data>
+  <data name="DifficultyPlugIn_Description" xml:space="preserve">
+    <value>Dễ, vừa hoặc khó: hệ số kinh nghiệm, rớt đồ, rớt ngọc và Zen, Máy Chaos từ +10 đến +15, và Zen của sự kiện và boss thế giới.</value>
+  </data>
   <data name="ChaosRatesPlugIn_Name" xml:space="preserve">
     <value>Tỷ lệ máy xoay Chaos</value>
   </data>
@@ -3365,5 +3379,167 @@
   </data>
   <data name="RateTuning_ZenTableEnabled_Description" xml:space="preserve">
     <value>Trang quản trị chưa có bảng nhập Zen theo từng bản đồ; công tắc này chỉ dùng bảng được nhập từ tệp server.</value>
+  </data>
+  <data name="NpcBuyBackFeaturePlugIn_Name" xml:space="preserve">
+    <value>Mua lại đồ từ NPC</value>
+  </data>
+  <data name="NpcBuyBackFeaturePlugIn_Description" xml:space="preserve">
+    <value>Cho phép người chơi mua lại vật phẩm vừa bán cho thương nhân NPC (bật/tắt, số lượng giữ lại, thời gian giữ, hệ số giá).</value>
+  </data>
+  <data name="NpcBuyBackConfig_Enabled_Name" xml:space="preserve">
+    <value>Bật</value>
+  </data>
+  <data name="NpcBuyBackConfig_Enabled_Description" xml:space="preserve">
+    <value>Cho phép người chơi mua lại vật phẩm vừa bán cho NPC.</value>
+  </data>
+  <data name="NpcBuyBackConfig_ClassicOptIn_Name" xml:space="preserve">
+    <value>Bật ở Classic 0.97d</value>
+  </data>
+  <data name="NpcBuyBackConfig_ClassicOptIn_Description" xml:space="preserve">
+    <value>Cho phép mua lại đồ từ NPC trên server Classic 0.97d.</value>
+  </data>
+  <data name="NpcBuyBackConfig_MaxRetainedEntries_Name" xml:space="preserve">
+    <value>Số vật phẩm giữ lại tối đa</value>
+  </data>
+  <data name="NpcBuyBackConfig_MaxRetainedEntries_Description" xml:space="preserve">
+    <value>Số lượng vật phẩm đã bán tối đa giữ lại cho mỗi nhân vật (1 đến 50).</value>
+  </data>
+  <data name="NpcBuyBackConfig_RetentionSeconds_Name" xml:space="preserve">
+    <value>Thời gian giữ (giây)</value>
+  </data>
+  <data name="NpcBuyBackConfig_RetentionSeconds_Description" xml:space="preserve">
+    <value>Số giây trước khi vật phẩm đã bán hết hạn khỏi danh sách mua lại (10 đến 86400).</value>
+  </data>
+  <data name="NpcBuyBackConfig_PriceMultiplier_Name" xml:space="preserve">
+    <value>Hệ số giá mua lại</value>
+  </data>
+  <data name="NpcBuyBackConfig_PriceMultiplier_Description" xml:space="preserve">
+    <value>Hệ số nhân lên giá bán cho NPC khi mua lại vật phẩm (từ 1.0 trở lên).</value>
+  </data>
+  <data name="AskAiChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Trợ lý AI (/ask)</value>
+  </data>
+  <data name="AskAiChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/ask câu hỏi'. Trả lời câu hỏi người chơi theo cấu hình server hiện tại (EN/VI).</value>
+  </data>
+  <data name="AskAiChatCommandConfiguration_HostEnabled_Name" xml:space="preserve">
+    <value>Bật trợ lý AI /ask</value>
+  </data>
+  <data name="AskAiChatCommandConfiguration_HostEnabled_Description" xml:space="preserve">
+    <value>Cho phép người chơi hỏi đáp cấu hình trực tiếp qua /ask khi công tắc AI GM của Hub cũng đang bật.</value>
+  </data>
+  <data name="EngagementPlugIn_Name" xml:space="preserve">
+    <value>Bộ tương tác người chơi</value>
+  </data>
+  <data name="EngagementPlugIn_Description" xml:space="preserve">
+    <value>Nhiệm vụ ngày, Thẻ miễn phí và Bảng xếp hạng tuần bật/tắt qua Hub.</value>
+  </data>
+  <data name="HnmoAutoPlayPrefsHandlerPlugIn_Name" xml:space="preserve">
+    <value>Tùy chọn Tự động đánh (F5 84/85)</value>
+  </data>
+  <data name="HnmoAutoPlayPrefsHandlerPlugIn_Description" xml:space="preserve">
+    <value>Lưu và trả về tùy chọn chia điểm tiềm năng và tự lùi khi bị PK cho từng nhân vật.</value>
+  </data>
+  <data name="SharedBanDisconnectPlugIn_Name" xml:space="preserve">
+    <value>Ngắt kết nối khi tài khoản bị khóa ở mùa khác</value>
+  </data>
+  <data name="SharedBanDisconnectPlugIn_Description" xml:space="preserve">
+    <value>Ngắt kết nối người chơi đang trực tuyến hoặc treo máy ngoại tuyến khi tài khoản dùng chung bị khóa ở mùa khác.</value>
+  </data>
+  <data name="BotConfiguration_SmartAmbientChat_Name" xml:space="preserve">
+    <value>Bot trò chuyện tự nhiên</value>
+  </data>
+  <data name="BotConfiguration_SmartAmbientChat_Description" xml:space="preserve">
+    <value>Bot thỉnh thoảng đăng câu trò chuyện tự nhiên theo tính cách tại khu an toàn và chợ.</value>
+  </data>
+  <data name="DismantleChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh /dismantle tách vật phẩm</value>
+  </data>
+  <data name="DismantleChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Cho phép người chơi tách trang bị đủ điều kiện thành Zen và Ngọc.</value>
+  </data>
+  <data name="CustomInvasionAndWeatherPlugIn_Name" xml:space="preserve">
+    <value>Boss Xâm lăng Tùy chỉnh &amp; Thời tiết Lễ hội</value>
+  </data>
+  <data name="CustomInvasionAndWeatherPlugIn_Description" xml:space="preserve">
+    <value>Triệu hồi Boss xâm lăng tùy chỉnh đã ký với thời gian hồi lưu qua khởi động lại và áp dụng thời tiết lễ hội cho cả bốn mùa.</value>
+  </data>
+  <data name="MonsterKillCounterPlugIn_Name" xml:space="preserve">
+    <value>Bộ đếm quái đã tiêu diệt</value>
+  </data>
+  <data name="MonsterKillCounterPlugIn_Description" xml:space="preserve">
+    <value>Đếm số quái mỗi nhân vật tiêu diệt theo từng mùa và lưu cùng lúc lưu nhân vật.</value>
+  </data>
+  <data name="KillsChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh /kills</value>
+  </data>
+  <data name="KillsChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Hiển thị tổng số quái đã tiêu diệt và 5 loại quái bị diệt nhiều nhất trong mùa này.</value>
+  </data>
+  <data name="MapStudioPkExemptionPlugIn_Name" xml:space="preserve">
+    <value>Luật khu PK tự do Map Studio</value>
+  </data>
+  <data name="MapStudioPkExemptionPlugIn_Description" xml:space="preserve">
+    <value>Miễn phạt sát nhân khi hạ gục người chơi trong ô PK tự do của Map Studio.</value>
+  </data>
+  <data name="MapStudioTileSyncPlugIn_Name" xml:space="preserve">
+    <value>Đồng bộ ô bản đồ Map Studio</value>
+  </data>
+  <data name="MapStudioTileSyncPlugIn_Description" xml:space="preserve">
+    <value>Áp dụng các ô an toàn, PK tự do và tường đã xác thực từ Map Studio lên bản đồ đang chạy.</value>
+  </data>
+  <data name="EventInventoryFeaturePlugIn_Name" xml:space="preserve">
+    <value>Túi đồ sự kiện (32 ô)</value>
+  </data>
+  <data name="EventInventoryFeaturePlugIn_Description" xml:space="preserve">
+    <value>Túi đồ sự kiện Season 9 riêng biệt gồm 32 ô, lưu bằng AssetOperation (mặc định tắt).</value>
+  </data>
+  <data name="EventInventorySettings_Enabled_Name" xml:space="preserve">
+    <value>Bật tính năng</value>
+  </data>
+  <data name="EventInventorySettings_Enabled_Description" xml:space="preserve">
+    <value>Bật hoặc tắt Túi đồ sự kiện 32 ô. Mặc định tắt.</value>
+  </data>
+  <data name="EventInventorySettings_SeasonNineOnly_Name" xml:space="preserve">
+    <value>Chỉ Season 9</value>
+  </data>
+  <data name="EventInventorySettings_SeasonNineOnly_Description" xml:space="preserve">
+    <value>Khi bật, Túi đồ sự kiện chỉ hoạt động trên server Season 9.</value>
+  </data>
+  <data name="HubContestStandingPlugIn_Name" xml:space="preserve">
+    <value>Gửi thống kê sự kiện lên Hub</value>
+  </data>
+  <data name="HubContestStandingPlugIn_Description" xml:space="preserve">
+    <value>Gửi số lượt hoàn thành tổng hợp (không có tên người chơi) lên Hub khi sự kiện kết thúc. Mặc định tắt.</value>
+  </data>
+  <data name="LiveEventStreamPlugIn_Name" xml:space="preserve">
+    <value>Xem trực tiếp bản đồ sự kiện</value>
+  </data>
+  <data name="LiveEventStreamPlugIn_Description" xml:space="preserve">
+    <value>Ảnh bản đồ trực tiếp chỉ xem cho người đã đăng nhập (Huyết Lâu và Quảng Trường Quỷ, mặc định tắt, giới hạn người xem, không chat, không hiện GM ẩn).</value>
+  </data>
+  <data name="BotConfiguration_BlessStorePrice_Name" xml:space="preserve">
+    <value>Cửa hàng Bot: Giá Ngọc Ước Nguyện (Zen)</value>
+  </data>
+  <data name="BotConfiguration_BlessStorePrice_Description" xml:space="preserve">
+    <value>Giá Zen tối thiểu cho mỗi viên Ngọc Ước Nguyện bán trong cửa hàng cá nhân của bot.</value>
+  </data>
+  <data name="BotConfiguration_SoulStorePrice_Name" xml:space="preserve">
+    <value>Cửa hàng Bot: Giá Ngọc Tâm Linh (Zen)</value>
+  </data>
+  <data name="BotConfiguration_SoulStorePrice_Description" xml:space="preserve">
+    <value>Giá Zen tối thiểu cho mỗi viên Ngọc Tâm Linh bán trong cửa hàng cá nhân của bot.</value>
+  </data>
+  <data name="BotConfiguration_ChaosStorePrice_Name" xml:space="preserve">
+    <value>Cửa hàng Bot: Giá Ngọc Hỗn Nguyên (Zen)</value>
+  </data>
+  <data name="BotConfiguration_ChaosStorePrice_Description" xml:space="preserve">
+    <value>Giá Zen tối thiểu cho mỗi viên Ngọc Hỗn Nguyên bán trong cửa hàng cá nhân của bot.</value>
+  </data>
+  <data name="GoblinGoldCoinConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Dùng Đồng Vàng Goblin (14:120)</value>
+  </data>
+  <data name="GoblinGoldCoinConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Tặng 1 Goblin Point khi sử dụng Đồng Vàng Goblin trong hành trang.</value>
   </data>
 </root>

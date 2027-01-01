@@ -178,14 +178,14 @@ else
                         <button type="button" class="btn btn-sm @(this._activeTool == "inspect" ? "btn-dark" : "btn-outline-secondary")" title="@L("Orbit and zoom camera", "Xoay & thu phóng camera")" @onclick='() => this.SetToolAsync("inspect")'>@L("Inspect / Orbit", "Kiểm tra / Xoay")</button>
                         <button type="button" class="btn btn-sm @(this._activeTool == "safezone" ? "btn-primary" : "btn-outline-primary")" title="@L("Paint safezone (non-PvP town)", "Tô vùng an toàn (không PK)")" @onclick='() => this.SetToolAsync("safezone")'>@L("Safezone", "An toàn")</button>
                         <button type="button" class="btn btn-sm @(this._activeTool == "blocked" ? "btn-danger" : "btn-outline-danger")" title="@L("Paint unwalkable barrier tiles", "Tô ô vật cản cấm đi")" @onclick='() => this.SetToolAsync("blocked")'>@L("Blocked", "Cấm đi")</button>
-                        <button type="button" class="btn btn-sm @(this._activeTool == "water" ? "btn-info" : "btn-outline-info")" title="@L("Paint water attribute tiles", "Tô ô nước")" @onclick='() => this.SetToolAsync("water")'>@L("Water", "Nước")</button>
+                        <button type="button" class="btn btn-sm @(this._activeTool == "water" ? "btn-info text-dark" : "btn-outline-info")" title="@L("Paint water attribute tiles", "Tô ô nước")" @onclick='() => this.SetToolAsync("water")'>@L("Water", "Nước")</button>
                         <button type="button" class="btn btn-sm @(this._activeTool == "noground" ? "btn-secondary" : "btn-outline-secondary")" title="@L("Paint no-ground void tiles", "Tô ô vực thẳm")" @onclick='() => this.SetToolAsync("noground")'>@L("No-Ground", "Không đất")</button>
                         <button type="button" class="btn btn-sm @(this._activeTool == "clear" ? "btn-success" : "btn-outline-success")" title="@L("Clear flags back to walkable", "Xóa cờ về đất đi được")" @onclick='() => this.SetToolAsync("clear")'>@L("Walkable (Clear)", "Đi được (Xóa)")</button>
-                        <button type="button" class="btn btn-sm @(this._activeTool == "spawn" ? "btn-warning" : "btn-outline-warning")" title="@L("Click terrain to place a monster spawn area", "Nhấp lên đất để đặt bãi quái mới")" @onclick='() => this.SetToolAsync("spawn")'>+ @L("Monster Spawn", "Đặt bãi quái")</button>
-                        <button type="button" class="btn btn-sm @(this._activeTool == "enterGate" ? "btn-info" : "btn-outline-info")" title="@L("Click terrain to place an enter gate", "Nhấp lên đất để đặt cổng vào")" @onclick='() => this.SetToolAsync("enterGate")'>+ @L("Enter Gate", "Đặt cổng vào")</button>
+                        <button type="button" class="btn btn-sm @(this._activeTool == "spawn" ? "btn-warning text-dark" : "btn-outline-warning")" title="@L("Click terrain to place a monster spawn area", "Nhấp lên đất để đặt bãi quái mới")" @onclick='() => this.SetToolAsync("spawn")'>+ @L("Monster Spawn", "Đặt bãi quái")</button>
+                        <button type="button" class="btn btn-sm @(this._activeTool == "enterGate" ? "btn-info text-dark" : "btn-outline-info")" title="@L("Click terrain to place an enter gate", "Nhấp lên đất để đặt cổng vào")" @onclick='() => this.SetToolAsync("enterGate")'>+ @L("Enter Gate", "Đặt cổng vào")</button>
                         <button type="button" class="btn btn-sm @(this._activeTool == "exitGate" ? "btn-secondary" : "btn-outline-secondary")" title="@L("Click terrain to place an exit/spawn gate", "Nhấp lên đất để đặt điểm ra")" @onclick='() => this.SetToolAsync("exitGate")'>+ @L("Exit Gate", "Đặt điểm ra")</button>
                         <button type="button" class="btn btn-sm @(this._activeTool == "addObject" ? "btn-primary" : "btn-outline-primary")" title="@L("Click terrain to place a 3D world object", "Nhấp lên đất để đặt vật thể 3D")" @onclick='() => this.SetToolAsync("addObject")'>+ @L("3D Object", "Đặt vật thể 3D")</button>
-                        <button type="button" class="btn btn-sm @(this._activeTool == "lightPaint" ? "btn-warning" : "btn-outline-warning")" title="@L("Paint light map color directly onto terrain", "Tô màu ánh sáng lên bản đồ")" @onclick='() => this.SetToolAsync("lightPaint")'>@L("Light Brush", "Cọ ánh sáng")</button>
+                        <button type="button" class="btn btn-sm @(this._activeTool == "lightPaint" ? "btn-warning text-dark" : "btn-outline-warning")" title="@L("Paint light map color directly onto terrain", "Tô màu ánh sáng lên bản đồ")" @onclick='() => this.SetToolAsync("lightPaint")'>@L("Light Brush", "Cọ ánh sáng")</button>
                     </div>
                     @if (this._activeTool == "addObject")
                     {
@@ -283,8 +283,8 @@ else
                                         <button type="button" class="btn btn-xs btn-outline-primary py-0 px-1" title="@L("Focus camera on spawn", "Đưa camera tới bãi quái")" @onclick="() => this.FocusTileAsync(spawn.X1, spawn.Y1)">@L("View", "Xem")</button>
                                         @if (object.ReferenceEquals(this._confirmRemoveTarget, spawn))
                                         {
-                                            <button type="button" class="btn btn-xs btn-danger py-0 px-1" @onclick="async () => { this._confirmRemoveTarget = null; await this.RemoveSpawnAsync(spawn); }">✓</button>
-                                            <button type="button" class="btn btn-xs btn-secondary py-0 px-1" @onclick="() => this._confirmRemoveTarget = null">✕</button>
+                                            <button type="button" class="btn btn-xs btn-danger py-0 px-1" title="@L("Confirm removing this entry", "Xác nhận xóa mục này")" @onclick="async () => { this._confirmRemoveTarget = null; await this.RemoveSpawnAsync(spawn); }">✓</button>
+                                            <button type="button" class="btn btn-xs btn-secondary py-0 px-1" title="@L("Keep this entry and cancel removal", "Giữ lại mục này và hủy xóa")" @onclick="() => this._confirmRemoveTarget = null">✕</button>
                                         }
                                         else
                                         {
@@ -323,8 +323,8 @@ else
                                         <button type="button" class="btn btn-xs btn-outline-primary py-0 px-1" @onclick="() => this.FocusTileAsync(gate.X1, gate.Y1)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintEdit">@L("View", "Xem")</button>
                                         @if (object.ReferenceEquals(this._confirmRemoveTarget, gate))
                                         {
-                                            <button type="button" class="btn btn-xs btn-danger py-0 px-1" @onclick="async () => { this._confirmRemoveTarget = null; await this.RemoveEnterGateAsync(gate); }">✓</button>
-                                            <button type="button" class="btn btn-xs btn-secondary py-0 px-1" @onclick="() => this._confirmRemoveTarget = null">✕</button>
+                                            <button type="button" class="btn btn-xs btn-danger py-0 px-1" title="@L("Confirm removing this entry", "Xác nhận xóa mục này")" @onclick="async () => { this._confirmRemoveTarget = null; await this.RemoveEnterGateAsync(gate); }">✓</button>
+                                            <button type="button" class="btn btn-xs btn-secondary py-0 px-1" title="@L("Keep this entry and cancel removal", "Giữ lại mục này và hủy xóa")" @onclick="() => this._confirmRemoveTarget = null">✕</button>
                                         }
                                         else
                                         {
@@ -360,8 +360,8 @@ else
                                         <button type="button" class="btn btn-xs btn-outline-primary py-0 px-1" @onclick="() => this.FocusTileAsync(gate.X1, gate.Y1)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintEdit">@L("View", "Xem")</button>
                                         @if (object.ReferenceEquals(this._confirmRemoveTarget, gate))
                                         {
-                                            <button type="button" class="btn btn-xs btn-danger py-0 px-1" @onclick="async () => { this._confirmRemoveTarget = null; await this.RemoveExitGateAsync(gate); }">✓</button>
-                                            <button type="button" class="btn btn-xs btn-secondary py-0 px-1" @onclick="() => this._confirmRemoveTarget = null">✕</button>
+                                            <button type="button" class="btn btn-xs btn-danger py-0 px-1" title="@L("Confirm removing this entry", "Xác nhận xóa mục này")" @onclick="async () => { this._confirmRemoveTarget = null; await this.RemoveExitGateAsync(gate); }">✓</button>
+                                            <button type="button" class="btn btn-xs btn-secondary py-0 px-1" title="@L("Keep this entry and cancel removal", "Giữ lại mục này và hủy xóa")" @onclick="() => this._confirmRemoveTarget = null">✕</button>
                                         }
                                         else
                                         {
@@ -402,8 +402,8 @@ else
                                         <button type="button" class="btn btn-xs btn-outline-primary py-0 px-1" @onclick="() => this.SelectWorldObjectAsync(obj.Index)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintEdit">@L("Focus", "Tới")</button>
                                         @if (object.ReferenceEquals(this._confirmRemoveTarget, obj))
                                         {
-                                            <button type="button" class="btn btn-xs btn-danger py-0 px-1" @onclick="async () => { this._confirmRemoveTarget = null; await this.RemoveWorldObjectAsync(obj.Index); }">✓</button>
-                                            <button type="button" class="btn btn-xs btn-secondary py-0 px-1" @onclick="() => this._confirmRemoveTarget = null">✕</button>
+                                            <button type="button" class="btn btn-xs btn-danger py-0 px-1" title="@L("Confirm removing this entry", "Xác nhận xóa mục này")" @onclick="async () => { this._confirmRemoveTarget = null; await this.RemoveWorldObjectAsync(obj.Index); }">✓</button>
+                                            <button type="button" class="btn btn-xs btn-secondary py-0 px-1" title="@L("Keep this entry and cancel removal", "Giữ lại mục này và hủy xóa")" @onclick="() => this._confirmRemoveTarget = null">✕</button>
                                         }
                                         else
                                         {

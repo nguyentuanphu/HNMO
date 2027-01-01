@@ -1,0 +1,82 @@
+<rml>
+<head>
+	<title>My Inventory</title>
+	<link type="text/rcss" href="base.rcss"/>
+	<link type="text/rcss" href="item_grid.rcss"/>
+	<link type="text/rcss" href="my_inventory.rcss"/>
+</head>
+<body data-model="my_inventory">
+	<!-- Season 9 Bronze & Crimson inventory window inside InventoryFrame (327x639 S9 canvas). -->
+	<div id="panel" data-style---text-px="text_px + 'px'">
+		<div id="frame_corner_close" data-event-click="window_close"></div>
+		<div class="bg-panel">
+			<div class="inv-shell-edge"></div>
+			<div class="inv-groove"></div>
+			<div class="rail-fill">
+				<div class="rail-accent"></div>
+			</div>
+		</div>
+
+		<div class="s9-bag-top-scrim"></div>
+		<div class="s9-bag-low-scrim"></div>
+		<div class="s9-bag-bottom-scrim"></div>
+		<div class="s9-frame-overlay"></div>
+		<div class="s9-header-plate"></div>
+
+		<div id="slot_helper" data-attr-class="'native-anchor equip-slot ' + slot_states[8]"><div class="equip-slot-rim"></div><div id="slot_helper_item" class="equip-slot-item"></div></div>
+		<div id="slot_helm" data-attr-class="'native-anchor equip-slot ' + slot_states[2]"><div class="equip-slot-rim"></div><div id="slot_helm_item" class="equip-slot-item"></div></div>
+		<div id="slot_wing" data-attr-class="'native-anchor equip-slot ' + slot_states[7]"><div class="equip-slot-rim"></div><div id="slot_wing_item" class="equip-slot-item"></div></div>
+		<div id="slot_weapon_left" data-attr-class="'native-anchor equip-slot ' + slot_states[1]"><div class="equip-slot-rim"></div><div id="slot_weapon_left_item" class="equip-slot-item"></div></div>
+		<div id="slot_armor" data-attr-class="'native-anchor equip-slot ' + slot_states[3]"><div class="equip-slot-rim"></div><div id="slot_armor_item" class="equip-slot-item"></div></div>
+		<div id="slot_weapon_right" data-attr-class="'native-anchor equip-slot ' + slot_states[0]"><div class="equip-slot-rim"></div><div id="slot_weapon_right_item" class="equip-slot-item"></div></div>
+		<div id="slot_gloves" data-attr-class="'native-anchor equip-slot ' + slot_states[5]"><div class="equip-slot-rim"></div><div id="slot_gloves_item" class="equip-slot-item"></div></div>
+		<div id="slot_pants" data-attr-class="'native-anchor equip-slot ' + slot_states[4]"><div class="equip-slot-rim"></div><div id="slot_pants_item" class="equip-slot-item"></div></div>
+		<div id="slot_boots" data-attr-class="'native-anchor equip-slot ' + slot_states[6]"><div class="equip-slot-rim"></div><div id="slot_boots_item" class="equip-slot-item"></div></div>
+		<div id="slot_ring_left" data-attr-class="'native-anchor equip-slot ' + slot_states[11]"><div class="equip-slot-rim"></div><div id="slot_ring_left_item" class="equip-slot-item"></div></div>
+		<div id="slot_amulet" data-attr-class="'native-anchor equip-slot ' + slot_states[9]"><div class="equip-slot-rim"></div><div id="slot_amulet_item" class="equip-slot-item"></div></div>
+		<div id="slot_ring_right" data-attr-class="'native-anchor equip-slot ' + slot_states[10]"><div class="equip-slot-rim"></div><div id="slot_ring_right_item" class="equip-slot-item"></div></div>
+
+		<div class="s9-divider"></div>
+
+		<div id="item_grid" class="native-anchor item-grid">
+			<div class="item-grid-cells">
+				<div data-for="c : grid_cells" data-attr-class="'item-cell ' + c.tint + ' ' + c.drop">
+					<div class="item-cell-art"></div><div class="item-cell-drop"></div>
+				</div>
+			</div>
+			<div class="item-grid-frame">
+				<div class="igf igf-t"></div><div class="igf igf-b"></div><div class="igf igf-l"></div><div class="igf igf-r"></div>
+				<div class="igf igf-tl"></div><div class="igf igf-tr"></div><div class="igf igf-bl"></div><div class="igf igf-br"></div>
+			</div>
+			<div class="s9-grid-rim"></div>
+		</div>
+		<img id="item_view" class="item-view"/>
+		<div id="item_grid_counts" class="item-grid-counts">
+			<div class="item-count" data-for="c : grid_cells"><span class="item-count-text" data-if="c.count != ''">{{c.count}}</span></div>
+		</div>
+		<div id="option_tooltip_anchor" class="native-anchor"></div>
+
+		<div id="title"><span class="text-fit">{{title}}</span></div>
+
+		<div id="set_option_label" class="option-label option-label-set" data-class-active="set_option_active"
+		     data-event-mouseover="my_inventory_set_option_hover" data-event-mouseout="my_inventory_set_option_unhover">{{set_option_label}}</div>
+		<div id="socket_option_label" class="option-label option-label-socket" data-class-active="socket_option_active"
+		     data-event-mouseover="my_inventory_socket_option_hover" data-event-mouseout="my_inventory_socket_option_unhover">{{socket_option_label}}</div>
+
+		<div id="gold_bg" class="s9-wallet-plate"></div>
+		<div class="s9-wallet-coin"></div>
+		<span class="s9-wallet-label">Zen</span>
+		<span id="gold_text" class="s9-wallet-value">{{gold_text}}</span>
+
+		<div id="btn_exit" class="modern-icon-btn-px inv-btn-exit" data-event-click="my_inventory_exit_click" data-attr-data-hint="exit_tooltip">
+			<span class="modern-icon-btn-glyph-px">&#215;</span>
+		</div>
+		<div id="btn_repair" class="s9-action-btn inv-btn-repair" data-class-hidden="!repair_visible"
+		     data-event-click="my_inventory_repair_click" data-attr-data-hint="repair_tooltip"></div>
+		<div id="btn_myshop" class="s9-action-btn inv-btn-myshop" data-class-hidden="!myshop_visible"
+		     data-class-close-mode="!myshop_mode_open" data-class-locked="myshop_locked"
+		     data-event-click="my_inventory_myshop_click" data-attr-data-hint="myshop_tooltip"></div>
+		<div id="btn_expand" class="s9-action-btn inv-btn-expand" data-event-click="my_inventory_expand_click" data-attr-data-hint="expand_tooltip"></div>
+	</div>
+</body>
+</rml>

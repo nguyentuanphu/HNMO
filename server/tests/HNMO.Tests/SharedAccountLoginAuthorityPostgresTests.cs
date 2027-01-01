@@ -617,7 +617,7 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
                 : CultureInfo.GetCultureInfo("vi");
             var expectedMessage = attempt % 2 == 0
                 ? "Server busy, please try again later."
-                : "Máy chủ đang bận, vui lòng thử lại sau.";
+                : "Server đang bận, vui lòng thử lại sau.";
 
             var userFail = await LoginWithPasswordAsync(classicServer, userLogin, sharedPw).ConfigureAwait(false);
             this.AssertFailClosedConnectionError(userFail, userLogin, sharedPw, expectedMessage);
@@ -629,14 +629,14 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
         // Game Master also fails closed on both password and ticket login during shared DB outage!
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
         var gmOutagePw = await LoginWithPasswordAsync(classicServer, gmLogin, sharedPw).ConfigureAwait(false);
-        this.AssertFailClosedConnectionError(gmOutagePw, gmLogin, sharedPw, "Máy chủ đang bận, vui lòng thử lại sau.");
+        this.AssertFailClosedConnectionError(gmOutagePw, gmLogin, sharedPw, "Server đang bận, vui lòng thử lại sau.");
 
         var (gmTicket, _) = ticketStore.Issue(gmLogin);
         var gmOutageTicket = await LoginWithTicketAsync(classicServer, gmLogin, gmTicket, ticketStore).ConfigureAwait(false);
-        this.AssertFailClosedConnectionError(gmOutageTicket, gmLogin, sharedPw, "Máy chủ đang bận, vui lòng thử lại sau.");
+        this.AssertFailClosedConnectionError(gmOutageTicket, gmLogin, sharedPw, "Server đang bận, vui lòng thử lại sau.");
 
         var s9OutagePw = await LoginWithPasswordAsync(s9Server, gmLogin, sharedPw).ConfigureAwait(false);
-        this.AssertFailClosedConnectionError(s9OutagePw, gmLogin, sharedPw, "Máy chủ đang bận, vui lòng thử lại sau.");
+        this.AssertFailClosedConnectionError(s9OutagePw, gmLogin, sharedPw, "Server đang bận, vui lòng thử lại sau.");
 
         // C. Shared DB recovery: regular user and Game Master log in cleanly and clear SharedAccountHealth.
         SharedAccountStore.Current = sharedStore;

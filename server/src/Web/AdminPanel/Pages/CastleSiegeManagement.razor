@@ -175,14 +175,14 @@ else
                     {
                         <div class="d-flex flex-wrap align-items-end gap-3">
                             <LookupNumberField Id="castle-siege-reward-item" Kind="GamePictureKind.Item" Label="@Resources.CastleSiegeRewardItem" PictureSize="72" Group="this._rewardItemGroup" GroupChanged="group => this._rewardItemGroup = (byte)group" Number="this._rewardItemNumber" NumberChanged="number => this._rewardItemNumber = (short)number" Disabled="this._isWorking" />
-                            <button type="button" id="castle-siege-clear-reward-item" class="btn btn-sm btn-outline-secondary" @onclick="this.ClearRewardItem" disabled="@this._isWorking">@Resources.CastleSiegeClearRewardItem</button>
+                            <button type="button" id="castle-siege-clear-reward-item" class="btn btn-sm btn-outline-secondary" title="@Resources.CastleSiegeClearRewardItem" @onclick="this.ClearRewardItem" disabled="@this._isWorking">@Resources.CastleSiegeClearRewardItem</button>
                         </div>
                     }
                     else
                     {
                         <div class="d-flex flex-wrap align-items-center gap-2">
                             <span class="text-muted" id="castle-siege-no-reward-item">@Resources.CastleSiegeNoRewardItem</span>
-                            <button type="button" id="castle-siege-add-reward-item" class="btn btn-sm btn-outline-secondary" @onclick="this.AddRewardItem" disabled="@this._isWorking">+ @Resources.CastleSiegeAddRewardItem</button>
+                            <button type="button" id="castle-siege-add-reward-item" class="btn btn-sm btn-outline-secondary" title="@Resources.CastleSiegeAddRewardItem" @onclick="this.AddRewardItem" disabled="@this._isWorking">+ @Resources.CastleSiegeAddRewardItem</button>
                         </div>
                     }
                 </div>
@@ -207,6 +207,7 @@ else
                     </div>
                 }
                 <button id="castle-siege-save-rewards" title="@HelpResources.PageHelpHintSave" type="button" class="btn btn-primary" @onclick="this.SaveRewardsAsync" disabled="@this._isWorking">@Resources.CastleSiegeSaveRewards</button>
+                <div class="mt-3"><SettingsTools DefaultsOf="[]" /></div>
             </div>
         </div>
 

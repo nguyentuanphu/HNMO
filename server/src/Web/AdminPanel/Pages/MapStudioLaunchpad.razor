@@ -13,11 +13,11 @@
     <h1 class="h4 mb-0">@L("HNMO Map Studio (Hub-Hosted)", "HNMO Map Studio (Trên Hub)")</h1>
     <InfoTip WhatItChangesEn="Launches Hub-hosted HNMO Map Studio and syncs or restores signed map override packs."
              WhatItChangesVi="Mở HNMO Map Studio trên Hub và đồng bộ hoặc khôi phục gói bản đồ đã ký."
-             ImpactEn="Zero editor code runs locally; Restore Original reverts maps to 100% vanilla."
-             ImpactVi="Không chạy mã chỉnh sửa trên server; Khôi phục bản gốc đưa bản đồ về nguyên bản 100%."
+             ImpactEn="Zero editor code runs locally; changed maps currently show visual 3D objects only in the web game (safe zones, walls, and PK areas stay unchanged; not in the installed game). Restore Original reverts maps to 100% vanilla."
+             ImpactVi="Không chạy mã chỉnh sửa trên server; bản đồ đã đổi hiện chỉ hiển thị vật thể 3D trong game web (vùng an toàn, tường và khu PK giữ nguyên; chưa hiển thị trong game cài đặt). Khôi phục bản gốc đưa bản đồ về nguyên bản 100%."
              RequiresRestart="false" />
 </div>
-<PageHelp Text="@L("Authoring lives on the Hub. Launch HNMO Map Studio on Hub to edit maps, then click Sync Now to pull the signed pack or Restore Original to revert to vanilla.", "Trình chỉnh sửa bản đồ chạy trên Hub. Mở HNMO Map Studio trên Hub để chỉnh sửa, sau đó bấm Đồng bộ ngay để tải gói đã ký hoặc Khôi phục bản gốc.")" />
+<PageHelp Text="@L("Authoring lives on the Hub. Launch HNMO Map Studio on Hub to edit maps, then click Sync Now to pull the signed pack or Restore Original to revert to vanilla. Changed maps are seen only in the web game for now, not in the installed game.", "Trình chỉnh sửa bản đồ chạy trên Hub. Mở HNMO Map Studio trên Hub để chỉnh sửa, sau đó bấm Đồng bộ ngay để tải gói đã ký hoặc Khôi phục bản gốc. Bản đồ đã đổi hiện chỉ hiển thị trong game web, chưa hiển thị trong game cài đặt.")" />
 
 @if (this._vm is { } vm)
 {
@@ -70,6 +70,9 @@
                         <dt class="col-sm-3">@L("Revision", "Phiên bản")</dt>
                         <dd class="col-sm-9" id="map-studio-pack-revision">@vm.PackStatus.Revision</dd>
                     </dl>
+                    <p class="small text-body-secondary mb-3" id="map-studio-web-only-note">
+                        @L("Note: Changed maps currently show visual 3D objects only in the web game (safe zones, walls, and PK areas stay unchanged); not in the installed game.", "Lưu ý: Bản đồ đã đổi hiện chỉ hiển thị vật thể 3D trong game web (vùng an toàn, tường và khu PK giữ nguyên); chưa hiển thị trong game cài đặt.")
+                    </p>
                 }
                 else
                 {
@@ -80,10 +83,12 @@
 
                 <div class="d-flex gap-2">
                     <button type="button" class="btn btn-outline-primary btn-sm" id="map-studio-sync-btn"
-                            disabled="@(!vm.HubEnabled)" @onclick="this.SyncNow">
+                            title="@L("Sync map overrides from HNMO Hub now", "Đồng bộ gói bản đồ từ HNMO Hub ngay")"
+                            disabled="@(!vm.HubEnabled)" @onclick="this.SyncNowAsync">
                         @L("Sync Now", "Đồng bộ ngay")
                     </button>
                     <button type="button" class="btn btn-outline-danger btn-sm" id="map-studio-restore-btn"
+                            title="@L("Restore 100% original maps and remove overrides", "Khôi phục bản đồ gốc 100% và gỡ gói ghi đè")"
                             @onclick="this.RestoreOriginal">
                         @L("Restore Original", "Khôi phục bản gốc")
                     </button>
@@ -111,7 +116,7 @@
         this._vm = this._service?.LoadViewModel(realmKey: season, seasonCode: season);
     }
 
-    private void SyncNow()
+    private async Task SyncNowAsync()
     {
         if (this._service is null)
         {
@@ -119,7 +124,8 @@
         }
 
         var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        if (this._service.TrySyncNow(this.PullPackCallback, out var err, isVi))
+        var (ok, err) = await this._service.TrySyncNowAsync(this.PullPackCallback, isVi);
+        if (ok)
         {
             this._vm = this._service.LoadViewModel();
             this._notice = L("Synced signed Map Studio pack from Hub.", "Đã đồng bộ gói Map Studio đã ký từ Hub.");

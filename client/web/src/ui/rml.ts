@@ -8,9 +8,10 @@ import { onLanguageChange, watchRoot } from '../i18n.js';
 import { decodeTGA } from '../formats.js';
 import { FONT_FAMILY, TEXT_RENDERING, fitOverflowingLines, fitTextToBoxes, loadThemeFonts, nativeTextPx, runMarquees } from './nativeText.js';
 import { createDocumentScheduler } from './rmlScheduler.js';
-import { cssUrl, decoratorList, onPaintArea, remToDocumentRem, screenLessDocument, tiledHorizontalCss } from './rcssUnits.js';
+import { cssUrl, decoratorList, imageColorCss, ninepatchBorderWidths, onPaintArea, parseSpriteResolution, remToDocumentRem, screenLessDocument, tiledHorizontalCss } from './rcssUnits.js';
 import { currentSeason } from '../dataRoot.js';
-import { applySeasonNineFrame, fitSeasonNineTexts, hasSeasonNineFrame, parseThemeIni, rulesFor, type SeasonNineSize } from './seasonNineLayout.js';
+import { applySeasonNineFrame, fitSeasonNineTexts, hasSeasonNineFrame, parseThemeIni, rulesFor, SEASON_NINE_LOOK_DOCUMENTS, type SeasonNineSize } from './seasonNineLayout.js';
+import { applySeasonNineArtStyle, S9_FALLBACK_WINDOW_CSS } from './seasonNineFallback.js';
 import { seasonNineCanvas } from './seasonNinePictures.js';
 import { completeLater, createFailureWaits, createRetryLimit, retryQuickFailures, type RetryLimit } from './pictureRetry.js';
 
@@ -180,7 +181,7 @@ export interface RmlDocument {
 
 interface FoundFile { url: string; text: string }
 // A sprite of a sheet: the image and the rectangle (x, y, w, h) on it.
-interface Sprite { src: string | null; rect: number[] }
+interface Sprite { src: string | null; rect: number[]; resolution?: number }
 type Sprites = Map<string, Sprite>;
 interface Sheet { url: string; width: number; height: number }
 // complete: false when one of its pictures failed to load, so the next open prepares it again.
@@ -486,15 +487,17 @@ function parseSpritesheets(rcss: string, sheetUrl: string): { sprites: Sprites; 
   const sprites: Sprites = new Map();
   const blocks = rcss.replace(/@spritesheet\s+[\w-]+\s*\{([^}]*)\}/g, (_, body: string) => {
     let src: string | null = null;
+    let resolution = 1;
     const rects: [string, number[]][] = [];
     for (const part of body.split(';')) {
       const [key, ...rest] = part.split(':');
       if (!key?.trim() || !rest.length) continue;
       const value = rest.join(':').trim();
       if (key.trim() === 'src') src = new URL(value.replace(/["']/g, ''), `http://x${sheetUrl}`).pathname;
-      else if (key.trim() !== 'resolution') rects.push([key.trim(), value.split(/\s+/).slice(0, 4).map(px)]);
+      else if (key.trim() === 'resolution') resolution = parseSpriteResolution(value);
+      else rects.push([key.trim(), value.split(/\s+/).slice(0, 4).map(px)]);
     }
-    for (const [name, rect] of rects) sprites.set(name, { src, rect });
+    for (const [name, rect] of rects) sprites.set(name, { src, rect, resolution });
     return '';
   });
   return { sprites, rest: blocks };
@@ -537,7 +540,8 @@ async function ninepatchCss(args: string, sprites: Sprites, limit?: RetryLimit):
   const [ox, oy, ow, oh] = outer.rect;
   const [ix, iy, iw, ih] = inner.rect;
   const top = iy - oy, left = ix - ox, right = ox + ow - (ix + iw), bottom = oy + oh - (iy + ih);
-  return `border-style: solid; border-color: transparent; border-image: ${cssUrl(url)} ${top} ${right} ${bottom} ${left} fill stretch; border-width: ${top}px ${right}px ${bottom}px ${left}px;`;
+  const [bt, br, bb, bl] = ninepatchBorderWidths(top, right, bottom, left, outer.resolution ?? 1);
+  return `box-sizing: border-box; border-style: solid; border-color: transparent; border-image: ${cssUrl(url)} ${top} ${right} ${bottom} ${left} fill stretch; border-width: ${bt}px ${br}px ${bb}px ${bl}px;`;
 }
 
 // tiled-box / tiled-horizontal(left, centre, right): drawn as stacked backgrounds.
@@ -663,7 +667,7 @@ export async function rcssToCss(rcss: string, sheetUrl: string, sprites: Sprites
     .replace(/font-effect:\s*outline\(\s*([\d.]+px)\s+([^)]+)\)\s*;/g, (_, w: string, c: string) => outlineShadow(w, c.trim()))
     .replace(/font-effect:\s*shadow\(\s*([\d.-]+px)\s+([\d.-]+px)\s+([^)]+)\)\s*;/g, (_, x: string, y: string, c: string) => `text-shadow: ${x} ${y} 0 ${c.trim()};`)
     .replace(/font-effect:[^;]*;/g, '')
-    .replace(/image-color:\s*([^;]+);/g, '')
+    .replace(/image-color:\s*([^;]+);/g, (_, color: string) => imageColorCss(color))
     .replace(/tab-index:[^;]*;/g, '')
     .replace(/drag:[^;]*;/g, '')
     .replace(/nav[\w-]*:[^;]*;/g, '');
@@ -1066,6 +1070,9 @@ export async function openDocument(
     if (attribute.name.startsWith('data-') && attribute.name !== 'data-model') root.setAttribute(attribute.name, attribute.value);
   }
   shadow.append(root);
+  if (!seasonNine && SEASON_NINE_LOOK_DOCUMENTS.has(name)) {
+    applySeasonNineArtStyle(shadow, S9_FALLBACK_WINDOW_CSS);
+  }
 
   loadThemeFonts();
   const updaters: Updater[] = [];

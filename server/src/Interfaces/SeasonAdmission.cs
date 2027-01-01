@@ -33,6 +33,20 @@ public static class SeasonAdmissionRules
     public const string HubLinkRequiredMessageVi =
         "Chưa liên kết tài khoản HNMO Hub chỉ chạy được tối đa 1 season. Hãy liên kết tài khoản HNMO Hub miễn phí để mở khóa cả 4 season (Season 6.3, Season 9, Arena, Classic).";
 
+    /// <summary>Down-reason tag assigned when a secondary realm is skipped because the Hub turned several-seasons off.</summary>
+    public const string SeveralSeasonsDisabledDownReason = "several-seasons-disabled";
+
+    /// <summary>Machine-readable error key returned when the Hub turned several-seasons off for a linked host.</summary>
+    public const string SeveralSeasonsDisabledErrorKey = "severalSeasonsDisabled";
+
+    /// <summary>Localized English guidance when the Hub turned several-seasons off for a host.</summary>
+    public const string SeveralSeasonsDisabledMessageEn =
+        "Running several seasons at once is turned off for this host by the HNMO Hub.";
+
+    /// <summary>Localized Vietnamese guidance when the Hub turned several-seasons off for a host.</summary>
+    public const string SeveralSeasonsDisabledMessageVi =
+        "Tính năng chạy nhiều season cùng lúc đang bị HNMO Hub tắt cho server này.";
+
     /// <summary>Localized English guidance when a realm's database could not be checked during startup.</summary>
     public const string GrandfatherProbeFailedMessageEn =
         "The database for this realm could not be checked. Restart HNMO to check again.";
@@ -45,6 +59,43 @@ public static class SeasonAdmissionRules
     /// <param name="isHubLinked">Whether the host has a verified HNMO Hub link.</param>
     /// <returns><see cref="LinkedMaxSeasons"/> when linked; otherwise <see cref="UnlinkedMaxSeasons"/>.</returns>
     public static int MaxPlayableSeasons(bool isHubLinked) => isHubLinked ? LinkedMaxSeasons : UnlinkedMaxSeasons;
+
+    /// <summary>
+    /// Returns whether toggling <paramref name="season"/> on is disabled in UI switches under the effective
+    /// multi-season rule (<paramref name="severalSeasonsAllowed"/> overriding <paramref name="isHubLinked"/>).
+    /// </summary>
+    /// <param name="settings">Live host settings.</param>
+    /// <param name="season">Canonical season key.</param>
+    /// <param name="isHubLinked">Whether the host folder has a verified HNMO Hub link.</param>
+    /// <param name="severalSeasonsAllowed">Optional effective <c>several-seasons</c> flag; defaults to <paramref name="isHubLinked"/>.</param>
+    /// <returns><see langword="true"/> when enabling <paramref name="season"/> is disallowed.</returns>
+    public static bool IsSeasonSwitchDisabled(
+        HostSettings? settings,
+        string season,
+        bool isHubLinked,
+        bool? severalSeasonsAllowed = null)
+    {
+        var allowSeveral = severalSeasonsAllowed ?? isHubLinked;
+        if (settings is null || allowSeveral)
+        {
+            return false;
+        }
+
+        if (!(isHubLinked && severalSeasonsAllowed == false)
+            && settings.GrandfatheredMultiSeason
+            && settings.VerifiedGrandfatheredSeasons is { Count: > 1 } verified)
+        {
+            return !verified.Contains(season) && !HnmoSeasonInstance.IsEnabled(settings, season);
+        }
+
+        if (season == HnmoSeasonInstance.Arena)
+        {
+            return !settings.ArenaEnabled;
+        }
+
+        return !HnmoSeasonInstance.IsEnabled(settings, season)
+            && HnmoSeasonInstance.EnabledPlayableSeasons(settings).Count >= UnlinkedMaxSeasons;
+    }
 }
 
 /// <summary>Tri-state outcome of probing a realm database for pre-1.0.8 evidence.</summary>

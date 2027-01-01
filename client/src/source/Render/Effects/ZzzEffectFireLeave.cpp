@@ -23,6 +23,7 @@
 #include "World/MapInfra/w_MapHeaders.h"
 #include "UI/Core/WindowSystem.h"
 #include "Core/Utilities/Random.h"
+#include "Data/GameConfig/GameConfig.h"
 #include "Render/Look/CustomVisualsClient.h"
 #include <algorithm>
 #include <ctime>
@@ -489,11 +490,11 @@ bool MoveLeaves()
             0, MAX_LEAVES);
     }
 
-    // DevEditor weather effects toggle
+    // DevEditor and Options map-weather toggle
 #ifdef _EDITOR
-    bool renderWeather = DevEditor_ShouldRenderWeatherEffects();
+    bool renderWeather = GameConfig::GetInstance().GetMapWeather() && DevEditor_ShouldRenderWeatherEffects();
 #else
-    bool renderWeather = true;
+    bool renderWeather = GameConfig::GetInstance().GetMapWeather();
 #endif
 
     for (int i = 0; i < iMaxLeaves; i++)
@@ -553,7 +554,7 @@ void RenderLeaves()
 {
     using Render::EffectDrawing::Blend;
     Render::EffectDrawing::EffectDrawer& out = Render::EffectDrawing::ActiveEffectDrawer();
-    if (!g_pOption->GetRenderAllEffects())
+    if (!g_pOption->GetRenderAllEffects() || !GameConfig::GetInstance().GetMapWeather())
     {
         return;
     }

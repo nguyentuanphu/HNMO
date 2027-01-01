@@ -1886,7 +1886,9 @@ internal static class ControlV2Endpoints
             stopErrors.InsertRange(0, maintenanceErrors.Where(e => !stoppedRealms.Contains(e.Realm)).Select(e => e.Error));
 
             using var dbProbeCts = new CancellationTokenSource(TimeSpan.FromSeconds(1));
-            var dbPort = hostSettings?.DatabasePort is > 0 ? hostSettings.DatabasePort : options.DatabasePort;
+            var dbPort = hostSettings?.DatabasePort is > 0
+                ? DeveloperFolderPortPlanner.ApplyOffset(hostSettings.DatabasePort, options.FolderPortOffset)
+                : options.DatabasePort;
             var databaseKeptUp = await ControlEndpoints.ProbeTcpAsync("127.0.0.1", dbPort, TimeSpan.FromSeconds(1), dbProbeCts.Token).ConfigureAwait(false);
             var locked = lockSaved && stoppedRealms.Count == HnmoSeasonInstance.AllSeasons.Count;
 
@@ -2768,10 +2770,14 @@ internal static class ControlV2Endpoints
         string saveDir,
         IReadOnlyList<CrashIncident> incidents)
     {
-        var rawConnectPort = hostSettings?.ConnectServerPort ?? options.ConnectServerPort;
-        var baseConnectPort = rawConnectPort > 0 ? rawConnectPort : 44406;
-        var rawAdminPort = hostSettings?.AdminPort ?? (Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var u) ? u.Port : 8095);
-        var baseAdminPort = rawAdminPort > 0 ? rawAdminPort : 8095;
+        var rawConnectPort = hostSettings?.ConnectServerPort is >= 1 and <= 65535
+            ? DeveloperFolderPortPlanner.ApplyOffset(hostSettings.ConnectServerPort, options.FolderPortOffset)
+            : options.ConnectServerPort;
+        var baseConnectPort = rawConnectPort > 0 ? rawConnectPort : DeveloperFolderPortPlanner.ApplyOffset(44406, options.FolderPortOffset);
+        var rawAdminPort = hostSettings?.AdminPort is >= 1 and <= 65535
+            ? DeveloperFolderPortPlanner.ApplyOffset(hostSettings.AdminPort, options.FolderPortOffset)
+            : (Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var u) ? u.Port : DeveloperFolderPortPlanner.ApplyOffset(8095, options.FolderPortOffset));
+        var baseAdminPort = rawAdminPort > 0 ? rawAdminPort : DeveloperFolderPortPlanner.ApplyOffset(8095, options.FolderPortOffset);
         var standalone = hostSettings?.StandaloneSharedHostMode ?? options.StandaloneSharedHostMode;
         var on = ResolveAdminTargetsByRealm(options, hostSettings, launcher, saveDir)
             .Select(target => target.Realm)

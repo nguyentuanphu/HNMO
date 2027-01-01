@@ -54,6 +54,9 @@ internal sealed class LauncherOptions
 
     public int WebPort { get; set; } = 8080;
 
+    /// <summary>Gets or sets the runtime port offset applied to all servers in this folder on a developer computer.</summary>
+    public int FolderPortOffset { get; set; }
+
     /// <summary>Gets or sets the address advertised for public hosting behind a router or NAT (HostSettings.GameAddress); empty: local default.</summary>
     public string GameAddress { get; set; } = string.Empty;
 
@@ -449,7 +452,9 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     internal bool IsLeftOffAndDown(string season) => this.IsLeftOff(season) && !this.IsRealmRunningUnlocked(season);
 
     private bool IsLeftOff(string season) =>
-        this.DownReasonOf(season) is SeasonAdmissionRules.HubLinkRequiredDownReason or SeasonAdmissionRules.GrandfatherProbeFailedDownReason;
+        this.DownReasonOf(season) is SeasonAdmissionRules.HubLinkRequiredDownReason
+            or SeasonAdmissionRules.GrandfatherProbeFailedDownReason
+            or SeasonAdmissionRules.SeveralSeasonsDisabledDownReason;
 
     // The host, the Hub's switch or another program keeps the season off: the version before the update couldn't run it either.
     private bool IsKeptFromRunning(string season) =>
@@ -787,6 +792,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         downReason is "stopped"
             or "stop-failed"
             or SeasonAdmissionRules.HubLinkRequiredDownReason
+            or SeasonAdmissionRules.SeveralSeasonsDisabledDownReason
             or SeasonSwitchEvaluator.SwitchedOffReasonKey
             or SeasonSwitchEvaluator.ArenaDependencyReasonKey;
 
@@ -861,6 +867,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     internal static TimeSpan EmergencyStopRetryBackoff { get; set; } = TimeSpan.FromSeconds(15);
 
     private readonly object _emergencyStopGate = new();
+    internal TimeSpan HostBlockGracePeriodForTests { get; set; } = TimeSpan.FromMinutes(10);
     private readonly HashSet<string> _handledEmergencyStops = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _inFlightEmergencyStops = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _notifiedEmergencyStops = new(StringComparer.OrdinalIgnoreCase);
@@ -1293,6 +1300,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     {
         SeasonAdmissionRules.HubLinkRequiredErrorKey => SeasonAdmissionRules.HubLinkRequiredDownReason,
         SeasonAdmissionRules.GrandfatherProbeFailedErrorKey => SeasonAdmissionRules.GrandfatherProbeFailedDownReason,
+        SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey => SeasonAdmissionRules.SeveralSeasonsDisabledDownReason,
         "s9DataMissing" => "missing-data",
         _ => reasonKey,
     };
@@ -1402,7 +1410,9 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     : ResolveAdmissionDownReason(decision.ReasonKey);
                 if (string.Equals(season, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase) && !this.IsStandaloneSharedHostMode())
                 {
-                    if (decision.ReasonKey is SeasonAdmissionRules.HubLinkRequiredErrorKey or SeasonAdmissionRules.GrandfatherProbeFailedErrorKey)
+                    if (decision.ReasonKey is SeasonAdmissionRules.HubLinkRequiredErrorKey
+                        or SeasonAdmissionRules.GrandfatherProbeFailedErrorKey
+                        or SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey)
                     {
                         this._downReason = downReason;
                     }
@@ -1413,7 +1423,9 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     {
                         sec.DownReason = "missing-data";
                     }
-                    else if (decision.ReasonKey is SeasonAdmissionRules.HubLinkRequiredErrorKey or SeasonAdmissionRules.GrandfatherProbeFailedErrorKey)
+                    else if (decision.ReasonKey is SeasonAdmissionRules.HubLinkRequiredErrorKey
+                        or SeasonAdmissionRules.GrandfatherProbeFailedErrorKey
+                        or SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey)
                     {
                         sec.DownReason = downReason;
                     }
@@ -1598,7 +1610,10 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     internal void ApplyUnpermittedBootDownReasons(SeasonAdmissionBootPlan bootPlan)
     {
         var unknown = bootPlan.UnknownProbeSeasons;
-        var hasHubLimit = !bootPlan.Decision.Allowed && bootPlan.Decision.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey;
+        var bootDownReason = !bootPlan.Decision.Allowed
+            && bootPlan.Decision.ReasonKey is SeasonAdmissionRules.HubLinkRequiredErrorKey or SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey
+            ? ResolveAdmissionDownReason(bootPlan.Decision.ReasonKey)
+            : null;
 
         if (!this.IsStandaloneSharedHostMode()
             && this.IsSeasonSixEnabled()
@@ -1611,9 +1626,9 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 this._lastPrimaryError = SeasonAdmissionRules.GrandfatherProbeFailedMessageEn;
                 this.LastError = SeasonAdmissionRules.GrandfatherProbeFailedMessageEn;
             }
-            else if (hasHubLimit)
+            else if (bootDownReason is not null)
             {
-                this._downReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
+                this._downReason = bootDownReason;
             }
         }
 
@@ -1639,9 +1654,9 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     continue;
                 }
 
-                if (hasHubLimit)
+                if (bootDownReason is not null)
                 {
-                    sec.DownReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
+                    sec.DownReason = bootDownReason;
                     continue;
                 }
 
@@ -1736,12 +1751,271 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             this.CurrentLegacyMachineId());
     }
 
+    private sealed record PersistedHostBlockState(
+        DateTimeOffset StartedUtc,
+        string[] RunningRealms,
+        Dictionary<string, int>? Failures = null);
+
+    private sealed record PersistedHostBlockRestartState(
+        string[] RunningRealms,
+        Dictionary<string, int>? Failures = null);
+
+    private readonly SemaphoreSlim _hostBlockUnblockGate = new(1, 1);
+
+    internal Func<string, CancellationToken, Task<bool>>? HostBlockStartRealmOverrideForTests { get; set; }
+
+    internal Func<string, bool>? HostBlockIsRealmRunningOverrideForTests { get; set; }
+
+    private string HostBlockStateFilePath() => Path.Combine(Path.GetDirectoryName(options.SettingsFilePath) ?? AppContext.BaseDirectory, "host-block-state.json");
+
+    private string HostBlockRestartFilePath() => Path.Combine(Path.GetDirectoryName(options.SettingsFilePath) ?? AppContext.BaseDirectory, "host-block-restart.json");
+
+    private void WriteJsonAtomic<T>(string path, T value)
+    {
+        var dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        var tempPath = path + ".tmp";
+        File.WriteAllText(tempPath, JsonSerializer.Serialize(value));
+        File.Move(tempPath, path, overwrite: true);
+    }
+
+    private void SavePersistedRestartState(PersistedHostBlockRestartState state)
+    {
+        if (state.RunningRealms.Length == 0)
+        {
+            this.DeletePersistedRestartState();
+            return;
+        }
+
+        var path = this.HostBlockRestartFilePath();
+        try
+        {
+            this.WriteJsonAtomic(path, state);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to write persisted host block restart state to {Path}.", path);
+        }
+    }
+
+    private PersistedHostBlockRestartState? PeekPersistedRestartState()
+    {
+        var path = this.HostBlockRestartFilePath();
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<PersistedHostBlockRestartState>(File.ReadAllText(path));
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to read persisted host block restart state from {Path}.", path);
+            return null;
+        }
+    }
+
+    private void DeletePersistedRestartState()
+    {
+        var path = this.HostBlockRestartFilePath();
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to delete persisted host block restart state at {Path}.", path);
+        }
+    }
+
+    private PersistedHostBlockState GetOrCreatePersistedHostBlockState(DateTimeOffset nowUtc)
+    {
+        var path = this.HostBlockStateFilePath();
+        try
+        {
+            if (File.Exists(path))
+            {
+                var existing = JsonSerializer.Deserialize<PersistedHostBlockState>(File.ReadAllText(path));
+                if (existing is not null && existing.StartedUtc <= nowUtc)
+                {
+                    return existing;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to read persisted host block state from {Path}.", path);
+        }
+
+        var created = new PersistedHostBlockState(nowUtc, this.RunningRealmsSnapshot().ToArray());
+        try
+        {
+            this.WriteJsonAtomic(path, created);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to create persisted host block state at {Path}.", path);
+        }
+
+        return created;
+    }
+
+    private PersistedHostBlockState? PeekPersistedHostBlockState()
+    {
+        var path = this.HostBlockStateFilePath();
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<PersistedHostBlockState>(File.ReadAllText(path));
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to read persisted host block state from {Path}.", path);
+            return null;
+        }
+    }
+
+    private void DeletePersistedHostBlockState()
+    {
+        var path = this.HostBlockStateFilePath();
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to delete persisted host block state at {Path}.", path);
+        }
+    }
+
     internal async Task<IReadOnlyList<string>> ApplyActiveSeasonSwitchesAsync(CancellationToken cancellationToken = default)
     {
         var policy = this.EvaluateSeasonSwitchPolicy();
         var nowUtc = this.CurrentUtcNow();
         var machineId = this.CurrentMachineId();
         var legacyMachineId = this.CurrentLegacyMachineId();
+        var isFullHostBlock = SeasonSwitchEvaluator.IsAllSeasonsEmergencyStop(policy, nowUtc, machineId, legacyMachineId, out _);
+        if (isFullHostBlock)
+        {
+            PersistedHostBlockState blockState;
+            await this._hostBlockUnblockGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                this.DeletePersistedRestartState();
+                blockState = this.GetOrCreatePersistedHostBlockState(nowUtc);
+            }
+            finally
+            {
+                this._hostBlockUnblockGate.Release();
+            }
+
+            if (nowUtc - blockState.StartedUtc < this.HostBlockGracePeriodForTests)
+            {
+                return [];
+            }
+        }
+        else if (policy is { Status: FeaturePolicyStatus.Valid, IsVerified: true }
+            && (this.PeekPersistedHostBlockState() is not null || this.PeekPersistedRestartState() is not null))
+        {
+            await this._hostBlockUnblockGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (this.PeekPersistedHostBlockState() is { } priorBlock)
+                {
+                    if (priorBlock.RunningRealms.Length > 0)
+                    {
+                        this.SavePersistedRestartState(new PersistedHostBlockRestartState(priorBlock.RunningRealms, priorBlock.Failures));
+                    }
+
+                    this.DeletePersistedHostBlockState();
+                }
+
+                if (this.PeekPersistedRestartState() is { } restartState)
+                {
+                    var orderedRealms = restartState.RunningRealms
+                        .OrderBy(r => string.Equals(r, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+                        .ToList();
+                    var remaining = new List<string>(restartState.RunningRealms);
+                    var failures = restartState.Failures is null
+                        ? new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                        : new Dictionary<string, int>(restartState.Failures, StringComparer.OrdinalIgnoreCase);
+
+                    foreach (var realm in orderedRealms)
+                    {
+                        var isPrimary = string.Equals(realm, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase)
+                            && !this.IsStandaloneSharedHostMode();
+                        var alreadyRunning = this.HostBlockIsRealmRunningOverrideForTests?.Invoke(realm)
+                            ?? (isPrimary
+                                ? this._server is { HasExited: false }
+                                : this.FindSecondary(realm)?.Process is { HasExited: false });
+
+                        if (alreadyRunning)
+                        {
+                            remaining.RemoveAll(r => string.Equals(r, realm, StringComparison.OrdinalIgnoreCase));
+                            failures.Remove(realm);
+                            this.SavePersistedRestartState(restartState with { RunningRealms = [.. remaining], Failures = failures });
+                            continue;
+                        }
+
+                        bool startedOk;
+                        if (this.HostBlockStartRealmOverrideForTests is { } startOverride)
+                        {
+                            startedOk = await startOverride(realm, cancellationToken).ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            startedOk = (await this.UnlockAndStartRealmAsync(realm, cancellationToken).ConfigureAwait(false)).Ok;
+                        }
+
+                        if (startedOk)
+                        {
+                            remaining.RemoveAll(r => string.Equals(r, realm, StringComparison.OrdinalIgnoreCase));
+                            failures.Remove(realm);
+                            this.SavePersistedRestartState(restartState with { RunningRealms = [.. remaining], Failures = failures });
+                        }
+                        else
+                        {
+                            failures.TryGetValue(realm, out var count);
+                            count++;
+                            if (count >= 3)
+                            {
+                                logger.LogWarning("Hub block unblock: giving up restarting {Realm} after 3 failed attempts.", realm);
+                                HostRecentEvents.Record($"Hub block: stopped retrying {realm} after 3 failed starts. / Ngừng thử khởi động lại {realm} sau 3 lần thất bại.", options.SettingsFilePath);
+                                remaining.RemoveAll(r => string.Equals(r, realm, StringComparison.OrdinalIgnoreCase));
+                                failures.Remove(realm);
+                            }
+                            else
+                            {
+                                failures[realm] = count;
+                            }
+
+                            this.SavePersistedRestartState(restartState with { RunningRealms = [.. remaining], Failures = failures });
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                this._hostBlockUnblockGate.Release();
+            }
+        }
+
         var activeSwitches = policy.GetEffectiveSeasonSwitches(nowUtc, machineId, legacyMachineId);
         var activeEmergencyKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var stoppedRealms = new List<string>();
@@ -1800,7 +2074,13 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 logger.LogWarning("Applying Hub emergency stop for {Season} (updatedAt {UpdatedAt:O}): {Reason}", entry.Season, entry.UpdatedAt, entry.ReasonEn);
 
                 var gracefulCompleted = false;
-                if (isPrimary)
+                if (isPrimary && isFullHostBlock)
+                {
+                    // Keep the primary Season 6.3 process alive so AdminPanel stays up showing the block reason, contact, and backup UI;
+                    // its own HostBlockCoordinator shuts down its game/connect/chat servers.
+                    gracefulCompleted = true;
+                }
+                else if (isPrimary)
                 {
                     var stopOutcome = await this.StopPrimaryUnlockedAsync(forRestart: false, cancellationToken, allowForceKill: false, emergencySwitch: entry, sendEmergencyNotice: sendEmergencyNotice).ConfigureAwait(false);
                     if (stopOutcome.ProcessExited && stopOutcome.GracefulSaveCommitted)
@@ -2633,8 +2913,22 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             ? $"{localized.En} / {localized.Vi}"
             : null;
 
+    internal static HNMO.Startup.HostPreflightResult EvaluateStartPreflight(string? installOrSaveFolder) =>
+        HNMO.Startup.HostPreflightChecker.Evaluate(new HNMO.Startup.HostPreflightInput(
+            OccupiedTcpPorts: new HashSet<int>(),
+            FreeDiskBytes: HNMO.Startup.HostPreflightChecker.MinRecommendedFreeDiskBytes,
+            PostgresDataDirExists: true,
+            PostgresDataDirWritable: true,
+            InstallFolder: installOrSaveFolder));
+
     private (string Key, string En, string Vi)? CheckStartBlockedErrorLocalizedInternal(bool finishesLoginRenames = false)
     {
+        var preflight = EvaluateStartPreflight(this.SaveFullPath);
+        if (!preflight.CanStart && preflight.BlockersEn.Count > 0 && preflight.BlockersVi.Count > 0)
+        {
+            return ("networkPathBlocked", preflight.BlockersEn[0], preflight.BlockersVi[0]);
+        }
+
         if (this.IsRestoreInProgress)
         {
             return (
@@ -5492,7 +5786,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
             if (this.OverrideAdmissionServiceForTest is not null
                 || GrandfatherSealStore.IsChecked(this.SaveFullPath)
-                || bootPlan.UnknownProbeSeasons is { Count: > 0 })
+                || bootPlan.UnknownProbeSeasons is { Count: > 0 }
+                || bootPlan.Decision.ReasonKey == SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey)
             {
                 this.ApplyUnpermittedBootDownReasons(bootPlan);
             }
@@ -5647,7 +5942,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
             if (this.OverrideAdmissionServiceForTest is not null
                 || GrandfatherSealStore.IsChecked(this.SaveFullPath)
-                || bootPlan.UnknownProbeSeasons is { Count: > 0 })
+                || bootPlan.UnknownProbeSeasons is { Count: > 0 }
+                || bootPlan.Decision.ReasonKey == SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey)
             {
                 this.ApplyUnpermittedBootDownReasons(bootPlan);
             }
@@ -7383,11 +7679,18 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         return process.WaitForExit(10_000) && process.ExitCode == noServerIsRunning;
     }
 
-    // After a power cut the number in postmaster.pid can belong to another program: PostgreSQL's tools would take that one for the
-    // database, signal it at a stop, and refuse to start. Only a program which surely isn't PostgreSQL counts; in doubt the file stays.
-    private bool RemoveDatabasePidOfAnotherProgram()
+    // After a power cut or crash, postmaster.pid can hold a dead PID or a PID reused by another program.
+    // Remove it ONLY when no live postgres/postmaster process holds that PID; in doubt, keep the file.
+    private bool RemoveDatabasePidOfAnotherProgram() =>
+        TryRemoveStalePostmasterPid(this.DatabaseDirectory, logger);
+
+    internal static bool TryRemoveStalePostmasterPid(
+        string databaseDirectory,
+        ILogger? log = null,
+        Func<int, (bool Exists, string? ProcessName)>? probeProcess = null,
+        Func<bool>? anyPostgresRunning = null)
     {
-        var pidFile = Path.Combine(this.DatabaseDirectory, "postmaster.pid");
+        var pidFile = Path.Combine(databaseDirectory, "postmaster.pid");
         try
         {
             if (!File.Exists(pidFile) || !int.TryParse(File.ReadLines(pidFile).FirstOrDefault()?.Trim(), out var id) || id <= 0)
@@ -7395,20 +7698,78 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 return false;
             }
 
-            using var process = Process.GetProcessById(id);
-            var name = process.ProcessName;
-            if (name.Length == 0 || name.StartsWith("postgres", StringComparison.OrdinalIgnoreCase) || name.StartsWith("postmaster", StringComparison.OrdinalIgnoreCase))
+            var (exists, name) = probeProcess is not null ? probeProcess(id) : ProbeLiveProcess(id);
+            if (!exists)
             {
                 return false;
             }
 
-            logger.LogInformation("The database's old process number {ProcessId} belongs to another program ({Program}) now; the left-over postmaster.pid is removed.", id, name);
+            if (string.IsNullOrEmpty(name)
+                || name.StartsWith("postgres", StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("postmaster", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            // Never remove postmaster.pid if any postgres/postmaster worker or child process is still running.
+            if (anyPostgresRunning is not null ? anyPostgresRunning() : AnyPostgresProcessRunning())
+            {
+                return false;
+            }
+
+            log?.LogInformation("The database's old process number {ProcessId} belongs to another program ({Program}) now; the left-over postmaster.pid is removed.", id, name);
             File.Delete(pidFile);
             return true;
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
-            return false; // No such process (PostgreSQL handles that itself), or nothing can be said about it.
+            return false; // Unable to verify process ownership safely; keep postmaster.pid.
+        }
+    }
+
+    private static bool AnyPostgresProcessRunning()
+    {
+        try
+        {
+            foreach (var process in Process.GetProcesses())
+            {
+                try
+                {
+                    if (!process.HasExited
+                        && (process.ProcessName.StartsWith("postgres", StringComparison.OrdinalIgnoreCase)
+                            || process.ProcessName.StartsWith("postmaster", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        return true;
+                    }
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    // Process exited or cannot be inspected; continue scanning others.
+                }
+                finally
+                {
+                    process.Dispose();
+                }
+            }
+
+            return false;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException or System.ComponentModel.Win32Exception)
+        {
+            return true; // Fail-closed: keep postmaster.pid if process enumeration fails.
+        }
+    }
+
+    private static (bool Exists, string? ProcessName) ProbeLiveProcess(int processId)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            return process.HasExited ? (false, null) : (true, process.ProcessName);
+        }
+        catch (ArgumentException)
+        {
+            return (false, null);
         }
     }
 
@@ -7699,14 +8060,14 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     return this.BuildPortInUseOutcome(connectPort);
                 }
 
-                if (s6Enabled && this._downReason is SeasonAdmissionRules.HubLinkRequiredDownReason or SeasonAdmissionRules.GrandfatherProbeFailedDownReason)
+                if (s6Enabled && this._downReason is SeasonAdmissionRules.HubLinkRequiredDownReason or SeasonAdmissionRules.SeveralSeasonsDisabledDownReason or SeasonAdmissionRules.GrandfatherProbeFailedDownReason)
                 {
                     this._downReason = null;
                 }
 
                 foreach (var sec in this.AllRealmSlots())
                 {
-                    if (sec.DownReason is SeasonAdmissionRules.HubLinkRequiredDownReason or SeasonAdmissionRules.GrandfatherProbeFailedDownReason
+                    if (sec.DownReason is SeasonAdmissionRules.HubLinkRequiredDownReason or SeasonAdmissionRules.SeveralSeasonsDisabledDownReason or SeasonAdmissionRules.GrandfatherProbeFailedDownReason
                         && bootPlan.PermittedSeasons.Contains(sec.Season))
                     {
                         sec.DownReason = null;
@@ -7778,10 +8139,10 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 if (this.IsSeasonSixEnabled()
                     && !bootPlan.PermittedSeasons.Contains(HnmoSeasonInstance.SeasonSix)
                     && bootPlan.UnknownProbeSeasons?.Contains(HnmoSeasonInstance.SeasonSix) is not true
-                    && bootPlan.Decision is { Allowed: false, ReasonKey: SeasonAdmissionRules.HubLinkRequiredErrorKey })
+                    && bootPlan.Decision is { Allowed: false, ReasonKey: SeasonAdmissionRules.HubLinkRequiredErrorKey or SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey })
                 {
-                    this._downReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
-                    logger.LogWarning("Season 6.3 skipped on unattended boot due to unlinked 1-season limit: {Reason}", bootPlan.Decision.ReasonEn);
+                    this._downReason = ResolveAdmissionDownReason(bootPlan.Decision.ReasonKey);
+                    logger.LogWarning("Season 6.3 skipped on unattended boot due to multi-season rule ({ReasonKey}): {Reason}", bootPlan.Decision.ReasonKey, bootPlan.Decision.ReasonEn);
                 }
                 else
                 {
@@ -7814,10 +8175,10 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                             sec.Name,
                             SeasonAdmissionRules.GrandfatherProbeFailedMessageEn);
                     }
-                    else if (!bootPlan.Decision.Allowed && bootPlan.Decision.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey)
+                    else if (!bootPlan.Decision.Allowed && bootPlan.Decision.ReasonKey is SeasonAdmissionRules.HubLinkRequiredErrorKey or SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey)
                     {
-                        sec.DownReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
-                        logger.LogWarning("{Name} skipped on unattended boot due to unlinked 1-season limit: {Reason}", sec.Name, bootPlan.Decision.ReasonEn);
+                        sec.DownReason = ResolveAdmissionDownReason(bootPlan.Decision.ReasonKey);
+                        logger.LogWarning("{Name} skipped on unattended boot due to multi-season rule ({ReasonKey}): {Reason}", sec.Name, bootPlan.Decision.ReasonKey, bootPlan.Decision.ReasonEn);
                     }
                     else if (string.Equals(sec.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase)
                         && !HnmoSeasonInstance.HasArenaDependencies(
@@ -9283,6 +9644,10 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
         start.Environment["ASPNETCORE_URLS"] = adminUrl;
         start.Environment[HostSettingsStore.LauncherWebPortVariableName] = options.WebPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (options.FolderPortOffset > 0 && !start.Environment.ContainsKey(DeveloperFolderPortPlanner.EnvironmentVariableName))
+        {
+            start.Environment[DeveloperFolderPortPlanner.EnvironmentVariableName] = options.FolderPortOffset.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
         if (this._databaseMaxConnections is { } maxConnections)
         {
             // The pools of the server program fit the connections PostgreSQL runs with (DatabaseConnectionLimits).
@@ -9560,6 +9925,10 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 ApplyBundleExtractDirectory(start.Environment, this.SaveFullPath);
                 start.Environment["ASPNETCORE_URLS"] = adminUrl;
                 start.Environment[HostSettingsStore.LauncherWebPortVariableName] = options.WebPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (options.FolderPortOffset > 0 && !start.Environment.ContainsKey(DeveloperFolderPortPlanner.EnvironmentVariableName))
+                {
+                    start.Environment[DeveloperFolderPortPlanner.EnvironmentVariableName] = options.FolderPortOffset.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                }
                 if (this._databaseMaxConnections is { } maxConnections)
                 {
                     // The pools of the server program fit the connections PostgreSQL runs with (DatabaseConnectionLimits).
@@ -9946,6 +10315,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             blockedDownReason = admission.ReasonKey switch
             {
                 SeasonAdmissionRules.HubLinkRequiredErrorKey => SeasonAdmissionRules.HubLinkRequiredDownReason,
+                SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey => SeasonAdmissionRules.SeveralSeasonsDisabledDownReason,
                 "s9DataMissing" => "missing-data",
                 _ => admission.ReasonKey,
             };
@@ -10180,9 +10550,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 : this.EvaluateStartAdmission(hostSettings, HnmoSeasonInstance.SeasonSix, running);
             if (!admission.Allowed)
             {
-                this._downReason = admission.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey
-                    ? SeasonAdmissionRules.HubLinkRequiredDownReason
-                    : admission.ReasonKey;
+                this._downReason = ResolveAdmissionDownReason(admission.ReasonKey);
                 this._lastPrimaryError = admission.ReasonEn;
                 this.LastError = admission.ReasonEn;
                 logger.LogWarning("Season admission refused crash auto-restart for Season 6.3: {Reason}", admission.ReasonEn);

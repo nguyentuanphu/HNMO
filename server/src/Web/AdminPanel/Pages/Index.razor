@@ -21,6 +21,15 @@
 </div>
 <PageHelp Text="@HelpResources.PageHelpTextIndex" />
 
+@if (string.Equals(this.GoogleStatusQuery, "linked", StringComparison.OrdinalIgnoreCase))
+{
+    <div id="dashboard-google-linked-alert" class="alert alert-success py-2 mb-3" role="status">
+        @(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+            ? "Đã liên kết tài khoản Google với tài khoản quản trị này."
+            : "Google account linked to this admin account.")
+    </div>
+}
+
 <AuthorizeView Policy="@AdminPolicies.Administrator">
     <DonationStrip />
 </AuthorizeView>
@@ -82,13 +91,50 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                 @(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Xem hoặc tùy chỉnh" : "Review or customize")
             </a>
         </div>
-        <button type="button" class="btn btn-sm btn-outline-primary" id="dashboard-dismiss-bw-notice" @onclick="this.DismissBannedWordsNoticeAsync">
+        <button type="button" class="btn btn-sm btn-outline-primary" id="dashboard-dismiss-bw-notice" title="@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Ẩn thông báo quy tắc đặt tên này" : "Dismiss this name rules notice")" @onclick="this.DismissBannedWordsNoticeAsync">
             @(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Đã hiểu" : "Dismiss")
         </button>
     </div>
 }
 
 <AuthorizeView Policy="@AdminPolicies.Administrator">
+    @{
+        var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        var coreReadySteps = this._checklist.FirstSetupCompletedCount;
+        var readySteps = this._checklist.CompletedCount;
+    }
+    @if (this._needsCustomServerName)
+    {
+        <div class="alert alert-warning mb-3" id="dashboard-default-server-name-prompt" role="region" aria-label="@(isVi ? "Đặt tên server riêng" : "Set your server name")">
+            <div class="fw-semibold mb-1">
+                @(isVi
+                    ? "Vui lòng đặt tên riêng cho server của bạn (3–40 ký tự). Server vẫn tiếp tục chạy bình thường."
+                    : "Please set your own server name (3–40 characters). Your server keeps running normally.")
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <input type="text"
+                       class="form-control form-control-sm"
+                       style="max-width: 22rem;"
+                       id="dashboard-server-name-input"
+                       maxlength="40"
+                       placeholder="@(isVi ? "vd. Mu Hà Nội" : "e.g. Lorencia Classic")"
+                       @bind="this._customServerNameInput"
+                       @bind:event="oninput" />
+                <button type="button"
+                        class="btn btn-sm btn-primary"
+                        id="dashboard-server-name-save"
+                        title="@(isVi ? "Lưu tên server" : "Save server name")"
+                        disabled="@this._savingCustomServerName"
+                        @onclick="this.SaveCustomServerNameFromDashboardAsync">
+                    @(isVi ? "Lưu tên server" : "Save server name")
+                </button>
+            </div>
+            @if (!string.IsNullOrEmpty(this._customServerNameError))
+            {
+                <div class="small text-danger mt-1" id="dashboard-server-name-error" role="alert">@this._customServerNameError</div>
+            }
+        </div>
+    }
     <HostQuickStatusStrip EnabledSeasonsSummary="@this._realEnabledSeasonsSummary"
                           OnlineModeSummary="@this._realOnlineMode" />
     <HostOnboardingChecklist />
@@ -96,10 +142,23 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                         PortMap="@this.RealPortMapSummary"
                         OnlineMode="@this._realOnlineMode" />
     <HostReferralInviteCard />
-    @{
-        var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        var readySteps = this._checklist.CompletedCount;
+    @if (this._checklist.ChecklistHidden)
+    {
+        @if (!this._checklist.WizardCompleted)
+        {
+            <div class="d-flex justify-content-end mb-3" id="finish-setup-checklist-hidden">
+                <button type="button"
+                        class="btn btn-sm btn-outline-secondary"
+                        id="finish-setup-show-btn"
+                        title="@(isVi ? "Hiện lại danh sách thiết lập ban đầu" : "Show the setup checklist again")"
+                        @onclick="() => this.SetChecklistHidden(false)">
+                    @(isVi ? "Hiện danh sách thiết lập" : "Show setup checklist")
+                </button>
+            </div>
+        }
     }
+    else
+    {
     @* Open until the wizard is finished; after that only the title line with "Done" stays, a click opens it. *@
     <details class="card mb-3" id="finish-setup-checklist" open="@(!this._checklist.WizardCompleted)">
     <summary class="card-header finish-setup-summary py-2">
@@ -110,7 +169,7 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
         }
         else
         {
-            <span class="badge @(readySteps == 5 ? "text-bg-success" : "text-bg-warning")">@readySteps / 5</span>
+            <span class="badge @(coreReadySteps == 3 ? "text-bg-success" : "text-bg-warning")">@coreReadySteps / 3</span>
         }
     </summary>
     <ul class="list-group list-group-flush small">
@@ -132,6 +191,7 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
             <label class="form-check-label d-flex align-items-center gap-2 mb-0">
                 <input type="checkbox" class="form-check-input mt-0" id="chk-web-address" checked="@this._checklist.WebAddress" @onchange='e => this.ToggleChecklistItem("webAddress", e.Value is true)' />
                 <span>@(isVi ? "Đặt địa chỉ web công khai" : "Set public web address")</span>
+                <span class="badge text-bg-light text-body-secondary border fw-normal" id="chk-web-address-online-only">@(isVi ? "Chỉ cần khi mở online" : "Only for online")</span>
             </label>
             <a href="host-settings">@(isVi ? "Mở" : "Open")</a>
         </li>
@@ -139,6 +199,7 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
             <label class="form-check-label d-flex align-items-center gap-2 mb-0">
                 <input type="checkbox" class="form-check-input mt-0" id="chk-email" checked="@this._checklist.Email" @onchange='e => this.ToggleChecklistItem("email", e.Value is true)' />
                 <span>@(isVi ? "Thiết lập email gửi thông báo" : "Configure outbound email")</span>
+                <span class="badge text-bg-light text-body-secondary border fw-normal" id="chk-email-online-only">@(isVi ? "Chỉ cần khi mở online" : "Only for online")</span>
             </label>
             <a href="email-settings">@(isVi ? "Mở" : "Open")</a>
         </li>
@@ -159,6 +220,7 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                 else
                 {
                     <span class="text-muted">@L("Not linked", "Chưa liên kết")</span>
+                    <span class="badge text-bg-light text-body-secondary border fw-normal ms-1" id="checklist-google-online-only">@(isVi ? "Chỉ cần khi mở online" : "Only for online")</span>
                 }
             </span>
             @if (this._hubLinkStatus.IsLinked)
@@ -177,7 +239,7 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
             @if (this._checklist.ShouldPromptWizard)
             {
                 <span class="small text-body-secondary">
-                    @(isVi ? "Trình hướng dẫn thiết lập 5 bước đã sẵn sàng." : "Guided 5-step host setup is ready.")
+                    @(isVi ? "Trình hướng dẫn thiết lập 3 bước đã sẵn sàng." : "Guided 3-step first setup is ready.")
                 </span>
                 <div class="d-flex flex-wrap gap-2 ms-auto">
                     <a class="btn btn-sm btn-primary" id="finish-setup-launch" href="finish-setup">
@@ -192,6 +254,13 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                             @onclick="this.DismissSetupWizard">
                         @(isVi ? "Bỏ qua" : "Skip")
                     </button>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary"
+                            id="finish-setup-hide-btn"
+                            title="@(isVi ? "Ẩn danh sách thiết lập" : "Hide setup checklist")"
+                            @onclick="() => this.SetChecklistHidden(true)">
+                        @(isVi ? "Ẩn" : "Hide")
+                    </button>
                 </div>
             }
             else if (this._checklist.WizardDismissed && !this._checklist.WizardCompleted)
@@ -199,9 +268,18 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                 <span class="small text-body-secondary">
                     @(isVi ? "Trình hướng dẫn đang tạm bỏ qua." : "Setup wizard paused.")
                 </span>
-                <a class="btn btn-sm btn-outline-primary ms-auto" id="finish-setup-launch" href="finish-setup">
-                    @(isVi ? "Tiếp tục thiết lập" : "Resume setup")
-                </a>
+                <div class="d-flex flex-wrap gap-2 ms-auto">
+                    <a class="btn btn-sm btn-outline-primary" id="finish-setup-launch" href="finish-setup">
+                        @(isVi ? "Tiếp tục thiết lập" : "Resume setup")
+                    </a>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary"
+                            id="finish-setup-hide-btn"
+                            title="@(isVi ? "Ẩn danh sách thiết lập" : "Hide setup checklist")"
+                            @onclick="() => this.SetChecklistHidden(true)">
+                        @(isVi ? "Ẩn" : "Hide")
+                    </button>
+                </div>
             }
             else
             {
@@ -209,15 +287,25 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                     @(isVi ? "Đã hoàn tất trình hướng dẫn thiết lập." : "Setup wizard finished.")@(" ")
                     @if (readySteps < 5)
                     {
-                        <span class="text-body-secondary" id="finish-setup-later">@(isVi ? "Các mục chưa đánh dấu là tùy chọn, làm sau cũng được." : "The items without a tick are optional; you can do them later.")</span>
+                        <span class="text-body-secondary" id="finish-setup-later">@(isVi ? "Các mục chưa đánh dấu chỉ cần khi mở online, làm sau cũng được." : "Unchecked items are only for online play; you can do them later.")</span>
                     }
                 </span>
-                <a class="btn btn-sm btn-outline-secondary ms-auto" id="finish-setup-launch" href="finish-setup">
-                    @(isVi ? "Xem lại thiết lập" : "Review setup")
-                </a>
+                <div class="d-flex flex-wrap gap-2 ms-auto">
+                    <a class="btn btn-sm btn-outline-secondary" id="finish-setup-launch" href="finish-setup?full=1">
+                        @(isVi ? "Mở đủ 5 bước" : "Open all 5 steps")
+                    </a>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary"
+                            id="finish-setup-hide-btn"
+                            title="@(isVi ? "Ẩn danh sách thiết lập" : "Hide setup checklist")"
+                            @onclick="() => this.SetChecklistHidden(true)">
+                        @(isVi ? "Ẩn" : "Hide")
+                    </button>
+                </div>
             }
         </div>
     </details>
+    }
 </AuthorizeView>
 
 <AuthorizeView Policy="@AdminPolicies.Administrator">
@@ -376,6 +464,13 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
             </ul>
         </section>
     </div>
+
+    @if (!SharedHost)
+    {
+        <AuthorizeView Policy="@AdminPolicies.Administrator">
+            <HNMO.Web.AdminPanel.Components.AdminInfographics Servers="@this._servers" />
+        </AuthorizeView>
+    }
 
     <div class="dashboard-grid dashboard-details">
         <section class="card h-100">

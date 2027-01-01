@@ -72,6 +72,7 @@ TEST_CASE("ITL-T01 client resource metadata and ClientLibrary carry proprietary 
     CHECK(resourceRc.find("Proprietary and confidential. All rights reserved.") != std::string::npos);
     CHECK(resourceRc.find("HNMO-Rights") != std::string::npos);
     CHECK(resourceRc.find(forbiddenHost) == std::string::npos);
+    CHECK(resourceRc.find("\"OriginalFilename\", L\"HNMO-game.exe\\0\"") != std::string::npos);
 
     const std::string clientLibCsproj =
         ReadWholeFile(repoRoot / "client" / "ClientLibrary" / "HNMO.Client.Library.csproj");

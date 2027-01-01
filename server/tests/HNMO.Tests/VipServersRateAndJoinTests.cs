@@ -5,6 +5,7 @@
 namespace HNMO.Tests;
 
 using System.IO;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using HNMO.DataModel.Configuration;
@@ -49,6 +50,79 @@ public class VipServersRateAndJoinTests
                 File.Delete(path);
             }
         }
+    }
+
+    /// <summary>Verifies <see cref="GameServerRateStore.RefreshFromBackend"/> keeps last good rates and logs one warning when the backend throws.</summary>
+    [Test]
+    public void RefreshFromBackendKeepsLastGoodRatesAndLogsWarningWhenBackendThrows()
+    {
+        var shouldThrow = false;
+        var backend = new Mock<IHnmoPlayerStateRowBackend>();
+        backend.Setup(b => b.LoadAll(GameServerRateStore.FeatureServerRates))
+            .Returns(() =>
+            {
+                if (shouldThrow)
+                {
+                    throw new InvalidOperationException("simulated db outage");
+                }
+
+                return [];
+            });
+
+        var warnings = new List<string>();
+        var logger = new Mock<ILogger>();
+        logger.Setup(l => l.Log(
+            LogLevel.Warning,
+            It.IsAny<EventId>(),
+            It.IsAny<It.IsAnyType>(),
+            It.IsAny<Exception?>(),
+            It.IsAny<Func<It.IsAnyType, Exception?, string>>()))
+            .Callback<LogLevel, EventId, object, Exception?, Delegate>((_, _, state, _, _) => warnings.Add(state.ToString() ?? string.Empty));
+
+        using var store = new GameServerRateStore(filePath: null, backend.Object, logger.Object, enableBackgroundRefresh: false);
+        store.SetRates(5, 3.0f, 1000.0f);
+        Assert.That(store.GetRates(5), Is.EqualTo((3.0f, 1000.0f)));
+
+        shouldThrow = true;
+        store.RefreshFromBackend();
+        store.RefreshFromBackend();
+
+        Assert.That(store.GetRates(5), Is.EqualTo((3.0f, 1000.0f)));
+        Assert.That(warnings, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>Verifies a concurrent <see cref="GameServerRateStore.SetRates"/> call is not overwritten by an in-flight <see cref="GameServerRateStore.RefreshFromBackend"/>.</summary>
+    [Test]
+    public void RefreshFromBackendDoesNotOverwriteNewerLocalSetRates()
+    {
+        GameServerRateStore? storeRef = null;
+        var triggerConcurrentWrite = false;
+        var backend = new Mock<IHnmoPlayerStateRowBackend>();
+        backend.Setup(b => b.LoadAll(GameServerRateStore.FeatureServerRates))
+            .Returns(() =>
+            {
+                if (triggerConcurrentWrite)
+                {
+                    triggerConcurrentWrite = false;
+                    storeRef!.SetRates(5, 4.0f, 2000.0f);
+                }
+
+                return
+                [
+                    new HnmoFeatureRow(
+                        GameServerRateStore.FeatureServerRates,
+                        "5",
+                        "{\"ServerId\":5,\"DropRate\":2.0,\"ZenRate\":500.0}",
+                        DateTime.UtcNow),
+                ];
+            });
+
+        using var store = new GameServerRateStore(filePath: null, backend.Object, NullLogger.Instance, enableBackgroundRefresh: false);
+        storeRef = store;
+        triggerConcurrentWrite = true;
+        store.RefreshFromBackend();
+
+        Assert.That(store.GetRates(5), Is.EqualTo((4.0f, 2000.0f)));
     }
 
     /// <summary>Verifies <see cref="GameServerRateStore.IsVipOnly(GameServerDefinition?)"/> detects <see cref="Stats.IsVip"/>.</summary>

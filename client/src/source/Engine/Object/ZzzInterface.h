@@ -111,6 +111,8 @@ void GetTime(DWORD time, std::wstring& timeText, bool isSecond = true);
 extern int   TargetNpc;
 
 // skill.
+void SetAllowSiegeSkillsOutsideSiege(bool allow);
+bool IsAllowSiegeSkillsOutsideSiege();
 bool IsCanBCSkill(int nType);
 bool CheckSkillUseCondition(OBJECT* o, int Type);
 bool CheckWall(int sx1, int sy1, int sx2, int sy2);

@@ -823,6 +823,7 @@ public sealed class EventExtraPrizePart2Tests
         {
             gameContext.PlugInManager.RegisterPlugIn<IPeriodicTaskPlugIn, S6EventsPlugIn>();
             gameContext.PlugInManager.ActivatePlugIn<S6EventsPlugIn>();
+            gameContext.FeaturePlugIns.AddPlugIn(new HNMO.GameLogic.CashShop.CashShopFeaturePlugIn { Configuration = new HNMO.GameLogic.CashShop.CashShopSettings() }, true);
             var plugIn = S6EventsPlugIn.Get(gameContext)!;
             plugIn.Configuration = cfg;
 
@@ -872,6 +873,7 @@ public sealed class EventExtraPrizePart2Tests
         {
             gameContext.PlugInManager.RegisterPlugIn<IPeriodicTaskPlugIn, S6EventsPlugIn>();
             gameContext.PlugInManager.ActivatePlugIn<S6EventsPlugIn>();
+            gameContext.FeaturePlugIns.AddPlugIn(new HNMO.GameLogic.CashShop.CashShopFeaturePlugIn { Configuration = new HNMO.GameLogic.CashShop.CashShopSettings() }, true);
             var plugIn = S6EventsPlugIn.Get(gameContext)!;
             plugIn.Configuration = cfg;
 
@@ -1266,6 +1268,524 @@ public sealed class EventExtraPrizePart2Tests
                 && (row.Kind == EventExtraPrizeService.WaitingRewardKind
                     || row.Kind == EventExtraPrizeService.WaitingRewardKind + "-delivery"))
             .ToList();
+    }
+
+    /// <summary>Verifies default Cherry Blossom and Lucky Coin configurations grant no extra prize.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task CherryBlossomAndLuckyCoin_DefaultGivesNoExtraPrizeAsync(bool isCherryBlossom)
+    {
+        var (gameContext, bless) = CreateGameWithBless();
+        var branchDef = new BasicModel.ItemDefinition { Group = 14, Number = (short)(isCherryBlossom ? 90 : 100), Name = "Token", Width = 1, Height = 1, Durability = 255, IsActive = true };
+        gameContext.Configuration.Items.Add(branchDef);
+
+        var cfg = new S6EventsConfiguration
+        {
+            Enabled = true,
+            CherryBlossomEnabled = true,
+            LuckyCoinEnabled = true,
+            CherryBlossomTiers =
+            [
+                new S6ExchangeTier
+                {
+                    RequiredCount = 10,
+                    Rewards = [new S6ExchangeRewardEntry { Weight = 100, NameEn = "Bless", NameVi = "Bless", ItemGroup = 14, ItemNumber = 13, ItemCount = 1 }],
+                },
+            ],
+            LuckyCoinTiers =
+            [
+                new S6ExchangeTier
+                {
+                    RequiredCount = 10,
+                    Rewards = [new S6ExchangeRewardEntry { Weight = 100, NameEn = "Bless", NameVi = "Bless", ItemGroup = 14, ItemNumber = 13, ItemCount = 1 }],
+                },
+            ],
+            FileName = Path.Combine(Path.GetTempPath(), $"hnmo-ep2-exdef-{Guid.NewGuid():N}.json"),
+        };
+        try
+        {
+            gameContext.PlugInManager.RegisterPlugIn<IPeriodicTaskPlugIn, S6EventsPlugIn>();
+            gameContext.PlugInManager.ActivatePlugIn<S6EventsPlugIn>();
+            gameContext.FeaturePlugIns.AddPlugIn(new HNMO.GameLogic.CashShop.CashShopFeaturePlugIn { Configuration = new HNMO.GameLogic.CashShop.CashShopSettings() }, true);
+            var plugIn = S6EventsPlugIn.Get(gameContext)!;
+            plugIn.Configuration = cfg;
+
+            var player = await CreateAccountPlayerAsync(gameContext, "ex-def", "ExDef").ConfigureAwait(false);
+            var token = player.PersistenceContext.CreateNew<Item>();
+            token.Definition = branchDef;
+            token.Durability = 10;
+            Assert.That(await player.Inventory!.AddItemAsync(12, token).ConfigureAwait(false), Is.True);
+
+            await plugIn.HandleExchangeCommandAsync(player, isCherryBlossom, 10).ConfigureAwait(false);
+
+            Assert.That(player.Money, Is.Zero);
+            Assert.That(player.Inventory.Items.Count(i => i.Definition == bless), Is.EqualTo(1));
+            Assert.That(await AllLedgerRowsAsync(player).ConfigureAwait(false), Is.Empty);
+        }
+        finally
+        {
+            if (File.Exists(cfg.FileName))
+            {
+                File.Delete(cfg.FileName);
+            }
+        }
+    }
+
+    /// <summary>Verifies Cherry Blossom and Lucky Coin extra prizes are granted once, queued when bag is full, and idempotent on repeated request.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task CherryBlossomAndLuckyCoin_ExtraPrizeGrantedOnce_FullBagQueues_AndRepeatedRequestIsIdempotentAsync(bool isCherryBlossom)
+    {
+        var (gameContext, bless) = CreateGameWithBless();
+        var tokenDef = new BasicModel.ItemDefinition { Group = 14, Number = (short)(isCherryBlossom ? 90 : 100), Name = "Token", Width = 1, Height = 1, Durability = 255, IsActive = true };
+        var fillerDef = new BasicModel.ItemDefinition { Group = 14, Number = 15, Name = "ZenCoin", Width = 1, Height = 1, Durability = 1, IsActive = true };
+        gameContext.Configuration.Items.Add(tokenDef);
+        gameContext.Configuration.Items.Add(fillerDef);
+
+        var prize = new ExtraEventPrize
+        {
+            Enabled = true,
+            Zen = 12_345,
+            Items = [new ExtraEventPrizeItem { Group = 14, Number = 13, Level = 0, Count = 1, ChancePercent = 100 }],
+        };
+        var cfg = new S6EventsConfiguration
+        {
+            Enabled = true,
+            CherryBlossomEnabled = true,
+            LuckyCoinEnabled = true,
+            CherryBlossomExtraPrize = isCherryBlossom ? prize : new(),
+            LuckyCoinExtraPrize = isCherryBlossom ? new() : prize,
+            CherryBlossomTiers =
+            [
+                new S6ExchangeTier
+                {
+                    RequiredCount = 10,
+                    Rewards = [new S6ExchangeRewardEntry { Weight = 100, NameEn = "1k Zen", NameVi = "1k Zen", Zen = 1_000 }],
+                },
+            ],
+            LuckyCoinTiers =
+            [
+                new S6ExchangeTier
+                {
+                    RequiredCount = 10,
+                    Rewards = [new S6ExchangeRewardEntry { Weight = 100, NameEn = "1k Zen", NameVi = "1k Zen", Zen = 1_000 }],
+                },
+            ],
+            FileName = Path.Combine(Path.GetTempPath(), $"hnmo-ep2-exok-{Guid.NewGuid():N}.json"),
+        };
+        try
+        {
+            gameContext.PlugInManager.RegisterPlugIn<IPeriodicTaskPlugIn, S6EventsPlugIn>();
+            gameContext.PlugInManager.ActivatePlugIn<S6EventsPlugIn>();
+            gameContext.FeaturePlugIns.AddPlugIn(new HNMO.GameLogic.CashShop.CashShopFeaturePlugIn { Configuration = new HNMO.GameLogic.CashShop.CashShopSettings() }, true);
+            var plugIn = S6EventsPlugIn.Get(gameContext)!;
+            plugIn.Configuration = cfg;
+
+            // 1. Normal exchange: extra prize (Zen + Bless) is granted once.
+            var player = await CreateAccountPlayerAsync(gameContext, "ex-ok", "ExOk").ConfigureAwait(false);
+            var token = player.PersistenceContext.CreateNew<Item>();
+            token.Definition = tokenDef;
+            token.Durability = 10;
+            Assert.That(await player.Inventory!.AddItemAsync(12, token).ConfigureAwait(false), Is.True);
+
+            await plugIn.HandleExchangeCommandAsync(player, isCherryBlossom, 10).ConfigureAwait(false);
+            Assert.That(player.Money, Is.EqualTo(1_000 + 12_345));
+            Assert.That(player.Inventory.Items.Count(i => i.Definition == bless), Is.EqualTo(1));
+
+            // 2. Full bag: exchange succeeds, extra prize is queued in EventRewardLedger and delivers once space opens.
+            var fullPlayer = await CreateAccountPlayerAsync(gameContext, "ex-full", "ExFull").ConfigureAwait(false);
+            var fullToken = fullPlayer.PersistenceContext.CreateNew<Item>();
+            fullToken.Definition = tokenDef;
+            fullToken.Durability = 11;
+            Assert.That(await fullPlayer.Inventory!.AddItemAsync(12, fullToken).ConfigureAwait(false), Is.True);
+            for (byte slot = 13; slot < 76; slot++)
+            {
+                var filler = fullPlayer.PersistenceContext.CreateNew<Item>();
+                filler.Definition = fillerDef;
+                await fullPlayer.Inventory.AddItemAsync(slot, filler).ConfigureAwait(false);
+            }
+
+            await plugIn.HandleExchangeCommandAsync(fullPlayer, isCherryBlossom, 10).ConfigureAwait(false);
+            Assert.That(fullPlayer.Inventory.Items.Count(i => i.Definition == bless), Is.Zero);
+            var pending = await AllLedgerRowsAsync(fullPlayer).ConfigureAwait(false);
+            Assert.That(pending.Any(r => r.Kind == EventExtraPrizeService.WaitingRewardKind && r.PendingCount > 0), Is.True);
+
+            // Free slot 13 and deliver waiting extra prize.
+            var toRemove = fullPlayer.Inventory.GetItem(13)!;
+            await fullPlayer.Inventory.RemoveItemAsync(toRemove).ConfigureAwait(false);
+            await EventExtraPrizeService.DeliverWaitingAsync(fullPlayer, announce: false).ConfigureAwait(false);
+            Assert.That(fullPlayer.Inventory.Items.Count(i => i.Definition == bless), Is.EqualTo(1));
+            Assert.That(fullPlayer.Money, Is.EqualTo(1_000 + 12_345));
+
+            // 3. Repeated request with the same exchange reference must not grant twice.
+            await fullPlayer.Inventory.RemoveItemAsync(fullPlayer.Inventory.GetItem(14)!).ConfigureAwait(false);
+            var repeatRef = "repeat-ref-1";
+            await S6EventsPlugIn.GrantExchangeExtraPrizeAsync(fullPlayer, cfg, isCherryBlossom, repeatRef).ConfigureAwait(false);
+            await S6EventsPlugIn.GrantExchangeExtraPrizeAsync(fullPlayer, cfg, isCherryBlossom, repeatRef).ConfigureAwait(false);
+            Assert.That(fullPlayer.Inventory.Items.Count(i => i.Definition == bless), Is.EqualTo(2));
+            Assert.That(fullPlayer.Money, Is.EqualTo(1_000 + 12_345 + 12_345));
+        }
+        finally
+        {
+            if (File.Exists(cfg.FileName))
+            {
+                File.Delete(cfg.FileName);
+            }
+        }
+    }
+
+    /// <summary>Verifies stopping between atomic token+ledger commit and delivery loses nothing and delivers once, and unknown commit outcome disconnects without saving.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task CherryBlossom_StopBetweenCommitAndDelivery_AndUnknownOutcome_AreSafeAsync()
+    {
+        var (gameContext, bless) = CreateGameWithBless();
+        var tokenDef = new BasicModel.ItemDefinition { Group = 14, Number = 90, Name = "Token", Width = 1, Height = 1, Durability = 255, IsActive = true };
+        gameContext.Configuration.Items.Add(tokenDef);
+
+        var cfg = new S6EventsConfiguration
+        {
+            Enabled = true,
+            CherryBlossomEnabled = true,
+            CherryBlossomExtraPrize = new ExtraEventPrize
+            {
+                Enabled = true,
+                Zen = 20_000,
+                Items = [new ExtraEventPrizeItem { Group = 14, Number = 13, Level = 0, Count = 1, ChancePercent = 100 }],
+            },
+            CherryBlossomTiers =
+            [
+                new S6ExchangeTier
+                {
+                    RequiredCount = 10,
+                    Rewards = [new S6ExchangeRewardEntry { Weight = 100, NameEn = "5k Zen + 25 WCoinC", NameVi = "5k Zen + 25 WCoinC", Zen = 5_000, Coins = 25, CoinType = CashShopCoinType.WCoinC }],
+                },
+            ],
+            FileName = Path.Combine(Path.GetTempPath(), $"hnmo-ep2-stop-{Guid.NewGuid():N}.json"),
+        };
+        try
+        {
+            gameContext.PlugInManager.RegisterPlugIn<IPeriodicTaskPlugIn, S6EventsPlugIn>();
+            gameContext.PlugInManager.ActivatePlugIn<S6EventsPlugIn>();
+            gameContext.FeaturePlugIns.AddPlugIn(new HNMO.GameLogic.CashShop.CashShopFeaturePlugIn { Configuration = new HNMO.GameLogic.CashShop.CashShopSettings() }, true);
+            var plugIn = S6EventsPlugIn.Get(gameContext)!;
+            plugIn.Configuration = cfg;
+
+            // 1. Stop right after atomic commit (between taking tokens and paying rewards).
+            var player = await CreateAccountPlayerAsync(gameContext, "ex-stop", "ExStop").ConfigureAwait(false);
+            using (var actx = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration))
+            {
+                var acc = actx.CreateNew<Account>();
+                ((IIdentifiable)acc).Id = ((IIdentifiable)player.Account!).Id;
+                acc.LoginName = player.Account.LoginName;
+                await actx.SaveChangesAsync().ConfigureAwait(false);
+            }
+            var token = player.PersistenceContext.CreateNew<Item>();
+            token.Definition = tokenDef;
+            token.Durability = 10;
+            Assert.That(await player.Inventory!.AddItemAsync(12, token).ConfigureAwait(false), Is.True);
+
+            S6EventsPlugIn.AfterExchangeCommitForTests = _ => throw new OperationCanceledException("Simulated stop after commit.");
+            Assert.ThrowsAsync<OperationCanceledException>(() => plugIn.HandleExchangeCommandAsync(player, isCherryBlossom: true, 10).AsTask());
+            S6EventsPlugIn.AfterExchangeCommitForTests = null;
+
+            // Tokens taken, nothing delivered yet, both owed rewards waiting in ledger.
+            Assert.That(player.Money, Is.Zero);
+            Assert.That(player.Inventory.Items.Count(i => i.Definition == bless), Is.Zero);
+            Assert.That(player.Inventory.Items.Any(i => i.Definition == tokenDef), Is.False);
+
+            // Simulate next login delivery: delivers both main + extra prize once, never twice.
+            var deliverMain = typeof(S6EventsPlugIn).GetMethod("DeliverWaitingGoodsAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            await ((ValueTask<HashSet<Guid>>)deliverMain.Invoke(plugIn, [player, cfg, false])!).ConfigureAwait(false);
+            await EventExtraPrizeService.DeliverWaitingAsync(player, announce: false).ConfigureAwait(false);
+            await ((ValueTask<HashSet<Guid>>)deliverMain.Invoke(plugIn, [player, cfg, false])!).ConfigureAwait(false);
+            await EventExtraPrizeService.DeliverWaitingAsync(player, announce: false).ConfigureAwait(false);
+
+            Assert.That(player.Money, Is.EqualTo(5_000 + 20_000));
+            Assert.That(player.Inventory.Items.Count(i => i.Definition == bless), Is.EqualTo(1));
+
+            // 2. Unknown commit outcome (null) disconnects without saving.
+            var unknownPlayer = await CreateAccountPlayerAsync(gameContext, "ex-unk", "ExUnk").ConfigureAwait(false);
+            var unkToken = unknownPlayer.PersistenceContext.CreateNew<Item>();
+            unkToken.Definition = tokenDef;
+            unkToken.Durability = 10;
+            Assert.That(await unknownPlayer.Inventory!.AddItemAsync(12, unkToken).ConfigureAwait(false), Is.True);
+
+            S6EventsPlugIn.CommitExchangeForTests = (_, _) => ValueTask.FromResult<AssetCommitStatus?>(null);
+            await plugIn.HandleExchangeCommandAsync(unknownPlayer, isCherryBlossom: true, 10).ConfigureAwait(false);
+            S6EventsPlugIn.CommitExchangeForTests = null;
+
+            Assert.That(unknownPlayer.SavesDisabled, Is.True);
+            Assert.That(unknownPlayer.Money, Is.Zero);
+
+            // 3. Coins-only prize: stop after coins granted and before mark delivered -> re-login delivers once and closes row.
+            {
+                var coinPlayer = await CreateAccountPlayerAsync(gameContext, "ex-coin", "ExCoin").ConfigureAwait(false);
+                var coinAccId = ((IIdentifiable)coinPlayer.Account!).Id;
+                var coinRef = "coin-stop-ref";
+                var coinOwed = new S6EventsOwedReward
+                {
+                    RewardId = Guid.NewGuid().ToString("N"),
+                    LoginName = coinPlayer.Account!.LoginName,
+                    CharacterName = coinPlayer.SelectedCharacter!.Name,
+                    ReasonEn = "25 WCoinC",
+                    ReasonVi = "25 WCoinC",
+                    Coins = 25,
+                    CoinType = CashShopCoinType.WCoinC,
+                    CoinReference = coinRef,
+                };
+                var coinRowId = Guid.Parse(coinOwed.RewardId);
+                using (var qctx = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration))
+                {
+                    var acc = qctx.CreateNew<Account>();
+                    ((IIdentifiable)acc).Id = coinAccId;
+                    acc.LoginName = coinPlayer.Account.LoginName;
+                    var row = qctx.CreateNew<AssetOperation>();
+                    row.Id = coinRowId;
+                    row.AccountId = coinAccId;
+                    row.Kind = S6EventsPlugIn.WaitingRewardKind;
+                    row.PayloadHash = AssetOperationCommitter.PayloadHash(System.Text.Json.JsonSerializer.Serialize(coinOwed));
+                    row.Source = "game";
+                    row.Detail = System.Text.Json.JsonSerializer.Serialize(coinOwed);
+                    row.PendingKey = coinPlayer.SelectedCharacter.Name.Trim().ToLowerInvariant();
+                    row.PendingCount = 1;
+                    row.CreatedAt = DateTime.UtcNow;
+                    await qctx.SaveChangesAsync().ConfigureAwait(false);
+                }
+
+                // Simulate stop right after MissionCoinGranter.GrantRewardAsync succeeded, before DeliverPendingAsync marked the row delivered.
+                await HNMO.GameLogic.PlugIns.Missions.MissionCoinGranter.GrantRewardAsync(
+                    gameContext,
+                    new HNMO.GameLogic.PlugIns.Missions.CoinGrant(coinPlayer.Account.LoginName, CashShopCoinType.WCoinC, 25, "25 WCoinC", coinRef),
+                    "S6 events").ConfigureAwait(false);
+
+                // Re-login runs DeliverWaitingGoodsAsync: closes the waiting row and never grants coins a second time.
+                await ((ValueTask<HashSet<Guid>>)deliverMain.Invoke(plugIn, [coinPlayer, cfg, false])!).ConfigureAwait(false);
+                using (var checkCtx = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration))
+                {
+                    var grants = (await checkCtx.GetAsync<CashShopCoinGrant>().ConfigureAwait(false))
+                        .Where(g => g.AccountId == coinAccId && g.Reference == coinRef)
+                        .ToList();
+                    Assert.That(grants, Has.Count.EqualTo(1));
+                    var op = (await checkCtx.GetAsync<AssetOperation>().ConfigureAwait(false)).Single(o => o.Id == coinRowId);
+                    Assert.That(op.PendingCount, Is.Zero);
+                }
+
+                // 4. Cash shop switched off: coins row stays open until cash shop is active again.
+                var offRef = "coin-off-ref";
+                var offOwed = new S6EventsOwedReward
+                {
+                    RewardId = Guid.NewGuid().ToString("N"),
+                    LoginName = coinPlayer.Account.LoginName,
+                    CharacterName = coinPlayer.SelectedCharacter.Name,
+                    ReasonEn = "25 WCoinC",
+                    ReasonVi = "25 WCoinC",
+                    Coins = 25,
+                    CoinType = CashShopCoinType.WCoinC,
+                    CoinReference = offRef,
+                };
+                var offRowId = Guid.Parse(offOwed.RewardId);
+                using (var qctx = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration))
+                {
+                    var row = qctx.CreateNew<AssetOperation>();
+                    row.Id = offRowId;
+                    row.AccountId = coinAccId;
+                    row.Kind = S6EventsPlugIn.WaitingRewardKind;
+                    row.PayloadHash = AssetOperationCommitter.PayloadHash(System.Text.Json.JsonSerializer.Serialize(offOwed));
+                    row.Source = "game";
+                    row.Detail = System.Text.Json.JsonSerializer.Serialize(offOwed);
+                    row.PendingKey = coinPlayer.SelectedCharacter.Name.Trim().ToLowerInvariant();
+                    row.PendingCount = 1;
+                    row.CreatedAt = DateTime.UtcNow;
+                    await qctx.SaveChangesAsync().ConfigureAwait(false);
+                }
+
+                gameContext.PlugInManager.DeactivatePlugIn<HNMO.GameLogic.CashShop.CashShopFeaturePlugIn>();
+                await ((ValueTask<HashSet<Guid>>)deliverMain.Invoke(plugIn, [coinPlayer, cfg, false])!).ConfigureAwait(false);
+                using (var checkOffCtx = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration))
+                {
+                    var offOp = (await checkOffCtx.GetAsync<AssetOperation>().ConfigureAwait(false)).Single(o => o.Id == offRowId);
+                    Assert.That(offOp.PendingCount, Is.EqualTo(1));
+                }
+            }
+        }
+        finally
+        {
+            S6EventsPlugIn.AfterExchangeCommitForTests = null;
+            S6EventsPlugIn.CommitExchangeForTests = null;
+            if (File.Exists(cfg.FileName))
+            {
+                File.Delete(cfg.FileName);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Verifies that when the Cash Shop is switched off:
+    /// 1) token exchange strips coins, delivers item/Zen at once, and never shows a "Bag full" message;
+    /// 2) an already waiting mixed row (goods + coins) delivers goods at once and leaves only the coins waiting in a row with the same <c>CoinReference</c>.
+    /// </summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task ExchangeAndWaitingMixedRow_WhenCashShopOff_GivesGoodsAndLeavesOnlyCoinsAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var tokenDef = new BasicModel.ItemDefinition { Id = Guid.NewGuid(), Number = 90, Group = 14, Name = "Cherry Blossom", Width = 1, Height = 1, Durability = 255, IsActive = true };
+        var bless = new BasicModel.ItemDefinition { Id = Guid.NewGuid(), Number = 13, Group = 14, Name = "Jewel of Bless", Width = 1, Height = 1, Durability = 1, IsActive = true };
+        gameContext.Configuration.Items.Add(tokenDef);
+        gameContext.Configuration.Items.Add(bless);
+
+        var cfg = new S6EventsConfiguration
+        {
+            Enabled = true,
+            CherryBlossomEnabled = true,
+            CherryBlossomItemGroup = 14,
+            CherryBlossomItemNumber = 90,
+            CherryBlossomTiers =
+            [
+                new S6ExchangeTier
+                {
+                    RequiredCount = 10,
+                    Rewards =
+                    [
+                        new S6ExchangeRewardEntry
+                        {
+                            NameEn = "Bless + Coins",
+                            NameVi = "Ngoc + Xu",
+                            Zen = 5_000,
+                            Coins = 10,
+                            CoinType = CashShopCoinType.WCoinC,
+                            ItemGroup = 14,
+                            ItemNumber = 13,
+                            ItemCount = 1,
+                        },
+                    ],
+                },
+            ],
+            FileName = Path.Combine(Path.GetTempPath(), $"hnmo-ep2-cashoff-{Guid.NewGuid():N}.json"),
+        };
+
+        try
+        {
+            gameContext.PlugInManager.RegisterPlugIn<IPeriodicTaskPlugIn, S6EventsPlugIn>();
+            gameContext.PlugInManager.ActivatePlugIn<S6EventsPlugIn>();
+            gameContext.PlugInManager.DeactivatePlugIn<HNMO.GameLogic.CashShop.CashShopFeaturePlugIn>();
+            Assert.That(HNMO.GameLogic.PlugIns.Missions.MissionCoinGranter.CoinRewardsAllowed(gameContext), Is.False);
+            var plugIn = S6EventsPlugIn.Get(gameContext)!;
+            plugIn.Configuration = cfg;
+
+            var player = await CreateAccountPlayerAsync(gameContext, "ex-cashoff", "ExCashOff").ConfigureAwait(false);
+            var accId = ((IIdentifiable)player.Account!).Id;
+            using (var actx = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration))
+            {
+                var acc = actx.CreateNew<Account>();
+                ((IIdentifiable)acc).Id = accId;
+                acc.LoginName = player.Account.LoginName;
+                await actx.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var showMsg = Mock.Get(player.ViewPlugIns.GetPlugIn<HNMO.GameLogic.Views.IShowMessagePlugIn>()!);
+
+            // 1. Exchange with Cash Shop off: goods delivered immediately, no coins, no "Bag full" message.
+            var token = player.PersistenceContext.CreateNew<Item>();
+            token.Definition = tokenDef;
+            token.Durability = 10;
+            Assert.That(await player.Inventory!.AddItemAsync(12, token).ConfigureAwait(false), Is.True);
+
+            Assert.That(await plugIn.HandleExchangeCommandAsync(player, isCherryBlossom: true, 10).ConfigureAwait(false), Is.True);
+            Assert.That(player.Money, Is.EqualTo(5_000));
+            Assert.That(player.Inventory.Items.Count(i => i.Definition == bless), Is.EqualTo(1));
+            showMsg.Verify(v => v.ShowMessageAsync(It.Is<string>(m => m.Contains("Bag full", StringComparison.OrdinalIgnoreCase)), It.IsAny<MessageType>()), Times.Never);
+            showMsg.Verify(v => v.ShowMessageAsync(It.Is<string>(m => m.Contains("server", StringComparison.OrdinalIgnoreCase)), It.IsAny<MessageType>()), Times.Once);
+
+            // 2. Pre-existing waiting mixed row (goods + coins) while Cash Shop is off:
+            // delivers goods now, closes mixed row, leaves coins-only row with same CoinReference.
+            var mixedRef = "mixed-off-ref";
+            var mixedOwed = new S6EventsOwedReward
+            {
+                RewardId = Guid.NewGuid().ToString("N"),
+                LoginName = player.Account.LoginName,
+                CharacterName = player.SelectedCharacter!.Name,
+                ReasonEn = "Bless + 15 WCoinC",
+                ReasonVi = "Ngoc + 15 WCoinC",
+                Zen = 3_000,
+                Coins = 15,
+                CoinType = CashShopCoinType.WCoinC,
+                CoinReference = mixedRef,
+                ItemGroup = 14,
+                ItemNumber = 13,
+                ItemCount = 1,
+            };
+            var mixedRowId = Guid.Parse(mixedOwed.RewardId);
+            using (var qctx = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration))
+            {
+                var row = qctx.CreateNew<AssetOperation>();
+                row.Id = mixedRowId;
+                row.AccountId = accId;
+                row.Kind = S6EventsPlugIn.WaitingRewardKind;
+                row.PayloadHash = AssetOperationCommitter.PayloadHash(System.Text.Json.JsonSerializer.Serialize(mixedOwed));
+                row.Source = "game";
+                row.Detail = System.Text.Json.JsonSerializer.Serialize(mixedOwed);
+                row.PendingKey = player.SelectedCharacter.Name.Trim().ToLowerInvariant();
+                row.PendingCount = 1;
+                row.CreatedAt = DateTime.UtcNow;
+                await qctx.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var deliverMain = typeof(S6EventsPlugIn).GetMethod("DeliverWaitingGoodsAsync", BindingFlags.Instance | BindingFlags.NonPublic, [typeof(Player), typeof(S6EventsConfiguration), typeof(bool)])!;
+            await ((ValueTask<HashSet<Guid>>)deliverMain.Invoke(plugIn, [player, cfg, false])!).ConfigureAwait(false);
+
+            Assert.That(player.Money, Is.EqualTo(8_000));
+            Assert.That(player.Inventory.Items.Count(i => i.Definition == bless), Is.EqualTo(2));
+
+            Guid coinOnlyRowId;
+            using (var checkCtx = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration))
+            {
+                var mixedOp = (await checkCtx.GetAsync<AssetOperation>().ConfigureAwait(false)).Single(o => o.Id == mixedRowId);
+                Assert.That(mixedOp.PendingCount, Is.Zero);
+
+                var pendingCoins = (await checkCtx.GetAsync<AssetOperation>().ConfigureAwait(false))
+                    .Where(o => o.AccountId == accId && o.Kind == S6EventsPlugIn.WaitingRewardKind && o.PendingCount > 0)
+                    .ToList();
+                Assert.That(pendingCoins, Has.Count.EqualTo(1));
+                coinOnlyRowId = pendingCoins[0].Id;
+                var coinOnly = System.Text.Json.JsonSerializer.Deserialize<S6EventsOwedReward>(pendingCoins[0].Detail!)!;
+                Assert.That(coinOnly.Coins, Is.EqualTo(15));
+                Assert.That(coinOnly.CoinReference, Is.EqualTo(mixedRef));
+                Assert.That(coinOnly.Zen, Is.Zero);
+                Assert.That(coinOnly.ItemCount, Is.Zero);
+            }
+
+            // Re-enable Cash Shop -> next delivery grants the 15 coins once and closes the coins-only row.
+            gameContext.PlugInManager.ActivatePlugIn<HNMO.GameLogic.CashShop.CashShopFeaturePlugIn>();
+            if (gameContext.FeaturePlugIns.GetPlugIn<HNMO.GameLogic.CashShop.CashShopFeaturePlugIn>() is { } cashShop)
+            {
+                cashShop.Configuration ??= new HNMO.GameLogic.CashShop.CashShopSettings();
+            }
+
+            Assert.That(HNMO.GameLogic.PlugIns.Missions.MissionCoinGranter.CoinRewardsAllowed(gameContext), Is.True);
+            await ((ValueTask<HashSet<Guid>>)deliverMain.Invoke(plugIn, [player, cfg, false])!).ConfigureAwait(false);
+
+            using (var checkAfterCtx = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration))
+            {
+                var grants = (await checkAfterCtx.GetAsync<CashShopCoinGrant>().ConfigureAwait(false))
+                    .Where(g => g.AccountId == accId && g.Reference == mixedRef)
+                    .ToList();
+                Assert.That(grants, Has.Count.EqualTo(1));
+                Assert.That(grants[0].Amount, Is.EqualTo(15));
+                var closedCoinOp = (await checkAfterCtx.GetAsync<AssetOperation>().ConfigureAwait(false)).Single(o => o.Id == coinOnlyRowId);
+                Assert.That(closedCoinOp.PendingCount, Is.Zero);
+            }
+        }
+        finally
+        {
+            if (File.Exists(cfg.FileName))
+            {
+                File.Delete(cfg.FileName);
+            }
+        }
     }
 }
 

@@ -613,6 +613,7 @@ public sealed class EventRewardLedgerTests
         var context = GameContextTestHelper.CreateGameContext();
         var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
         player.Account = new BasicModel.Account { Id = Guid.NewGuid(), LoginName = "s6-reward-test" };
+        player.SelectedCharacter!.Name = "S6RewardTest";
         var jewel = AddJewel(context);
         var plugIn = new S6EventsPlugIn { Configuration = new S6EventsConfiguration { Enabled = true, FileName = this._file } };
         return (plugIn, player, jewel);

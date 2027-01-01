@@ -43,11 +43,11 @@ test('all 16 item and model group files have unique numbers and cover Season 9-o
     }
   }
   assert.ok(totalItems >= 1200, `Expected >=1200 items after S9 import, got ${totalItems}`);
-  // Spot check representative S9-only items across groups and 4-language names
+  // Spot check representative S9-only items across groups and EN/VI names
   const sonicBlade = byKey.get('0:29');
   assert.ok(sonicBlade, '0:29 Sonic Blade present');
   assert.equal(sonicBlade.name.en, 'Sonic Blade');
-  assert.ok(sonicBlade.name.vi && sonicBlade.name.de && sonicBlade.name['zh-CN'], 'Sonic Blade has 4 languages');
+  assert.ok(sonicBlade.name.vi, 'Sonic Blade has EN and VI');
   // The Chaos Machine makes this one from a Soul Combination Note.
   const spiritStick = byKey.get('5:32');
   assert.equal(spiritStick?.name?.en, 'Summon Spirit Stick');

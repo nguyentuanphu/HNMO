@@ -1,13 +1,17 @@
 #include "stdafx.h"
 #include "doctest.h"
 
+#include "Data/GameData/ItemData/ItemDatabase.h"
 #include "Engine/AI/ZzzAI.h"
 #include "Engine/Object/ZzzCharacter.h"
 #include "Engine/Object/ZzzObject.h"
 #include "GameLogic/Automation/Pickup.h"
 #include "GameLogic/Automation/Skill.h"
 #include "GameLogic/Skills/SkillManager.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "MUHelper/MuHelper.h"
+#include "MUHelper/MuHelperHnmoState.h"
 #include "Render/Terrain/ZzzLodTerrain.h"
 #include "Scenes/SceneCore.h"
 
@@ -437,4 +441,937 @@ TEST_CASE("Only a far and healthy target gives way to a monster next to the hero
     farTarget.HealthStatus = 0.8f;
     fixture.Tick();
     CHECK(submittedCasts.back().second == nearTarget.Key);
+}
+
+
+namespace
+{
+struct HnmoPartAStateGuard
+{
+    MUHelper::UltimateAutoPlayPolicy previousPolicy = MUHelper::HnmoState().Policy();
+    MUHelper::HnmoAutoPlaySettings previousSettings = MUHelper::HnmoState().Settings();
+    MUHelper::HnmoSessionStats previousStats = MUHelper::HnmoState().Stats();
+    GameLogic::SeasonNine::RealmKey previousRealm = GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm();
+
+    HnmoPartAStateGuard()
+    {
+        GameLogic::SeasonNine::ClientState().Reset();
+        GameLogic::SeasonNine::RealmSessionCache::Instance().SwitchRealm(GameLogic::SeasonNine::RealmKey::SeasonSix, 0);
+        MUHelper::HnmoState().ResetSettingsToDefaults();
+        MUHelper::HnmoState().ResetStats();
+        auto pol = MUHelper::HnmoState().Policy();
+        pol.enabled = true;
+        pol.manaSdPotions.allowed = true;
+        pol.survival.allowed = true;
+        MUHelper::HnmoState().SetPolicyForTesting(pol);
+    }
+
+    ~HnmoPartAStateGuard()
+    {
+        MUHelper::g_MuHelper.ClearTestHooksForTesting();
+        GameLogic::SeasonNine::ClientState().Reset();
+        GameLogic::SeasonNine::RealmSessionCache::Instance().SwitchRealm(previousRealm, 0);
+        MUHelper::HnmoState().SetPolicyForTesting(previousPolicy);
+        MUHelper::HnmoState().Settings() = previousSettings;
+        MUHelper::HnmoState().Stats() = previousStats;
+    }
+};
+} // namespace
+
+TEST_CASE("HnmoState mana and SD potion settings drive ConsumePotion [helper_actions]")
+{
+    HnmoPartAStateGuard stateGuard;
+    HelperActionFixture fixture;
+    std::vector<int> usedSlots;
+    MUHelper::g_MuHelper.SetTestHooksForTesting({
+        .findManaPotionSlot = [] { return 15; },
+        .findSdPotionSlot = [] { return 16; },
+        .usePotionSlot = [&usedSlots](int slot) { usedSlots.push_back(slot); },
+    });
+
+    fixture.machine.Character.Mana = 20;
+    fixture.machine.Character.ManaMax = 100;
+    fixture.machine.Character.Shield = 25;
+    fixture.machine.Character.ShieldMax = 100;
+
+    // OFF: neither potion is used.
+    fixture.Tick();
+    CHECK(usedSlots.empty());
+
+    // ON: both Mana and SD potions are used once within cooldown, and stats increment.
+    auto& s = MUHelper::HnmoState().Settings();
+    s.useManaPotion = true;
+    s.manaThreshold = 30;
+    s.useSdPotion = true;
+    s.sdThreshold = 40;
+    fixture.Tick();
+    CHECK(usedSlots == std::vector<int>{15, 16});
+    CHECK(MUHelper::HnmoState().Stats().potionsDrunk == 2);
+
+    // Cooldown prevents immediate double-drink on the next 250ms tick.
+    fixture.Tick();
+    CHECK(usedSlots.size() == 2);
+
+    // Non-Classic (Season 6.3) with ShieldMax == 0 stays silent.
+    std::vector<std::wstring> alerts;
+    fixture.machine.Character.Shield = 0;
+    fixture.machine.Character.ShieldMax = 0;
+    MUHelper::g_MuHelper.SetTestHooksForTesting({
+        .findManaPotionSlot = [] { return -1; },
+        .findSdPotionSlot = [] { return 16; },
+        .onAlert = [&alerts](const std::wstring& msg) { alerts.push_back(msg); },
+    });
+    fixture.Tick();
+    CHECK(alerts.empty());
+
+    // Classic 0.97d edition: emits a one-time notice instead of silently doing nothing.
+    GameLogic::SeasonNine::RealmSessionCache::Instance().SwitchRealm(GameLogic::SeasonNine::RealmKey::Classic, 0);
+    fixture.Tick();
+    fixture.Tick();
+    CHECK(alerts.size() == 1);
+}
+
+TEST_CASE("HnmoState retreatHpPercent warps to town or stops when warp fails [helper_actions]")
+{
+    HnmoPartAStateGuard stateGuard;
+    HelperActionFixture fixture;
+    std::vector<std::wstring> alerts;
+    bool hasHealingPotion = true;
+    int warpCalls = 0;
+    bool warpOk = true;
+    MUHelper::g_MuHelper.SetTestHooksForTesting({
+        .findHealingPotionSlot = [&hasHealingPotion] { return hasHealingPotion ? 12 : -1; },
+        .warpToTown = [&warpCalls, &warpOk] { warpCalls++; return warpOk; },
+        .onAlert = [&alerts](const std::wstring& msg) { alerts.push_back(msg); },
+    });
+
+    fixture.machine.Character.Life = 20;
+    fixture.machine.Character.LifeMax = 100;
+    MUHelper::HnmoState().Settings().retreatHpPercent = 25;
+
+    // Still has healing potions: keeps running.
+    fixture.Tick();
+    CHECK(MUHelper::g_MuHelper.IsActive());
+    CHECK(warpCalls == 0);
+    CHECK(alerts.empty());
+
+    // Out of healing potions at <= 25% HP: warps to town and stops.
+    hasHealingPotion = false;
+    fixture.Tick();
+    CHECK_FALSE(MUHelper::g_MuHelper.IsActive());
+    CHECK(warpCalls == 1);
+    REQUIRE(alerts.size() == 1);
+    CHECK(alerts[0].find(L"to town") != std::wstring::npos);
+
+    // When warp to town is not possible, falls back to stopping and says so.
+    MUHelper::g_MuHelper.Start();
+    warpOk = false;
+    fixture.Tick();
+    CHECK_FALSE(MUHelper::g_MuHelper.IsActive());
+    CHECK(warpCalls == 2);
+    REQUIRE(alerts.size() == 2);
+    CHECK(alerts[1].find(L"cannot warp to town") != std::wstring::npos);
+}
+
+TEST_CASE("HnmoState stopAfterMinutes stops helper after elapsed minutes [helper_actions]")
+{
+    HnmoPartAStateGuard stateGuard;
+    HelperActionFixture fixture;
+    std::vector<std::wstring> alerts;
+    MUHelper::g_MuHelper.SetTestHooksForTesting({
+        .onAlert = [&alerts](const std::wstring& msg) { alerts.push_back(msg); },
+    });
+
+    // 0 means never stop.
+    fixture.now += std::chrono::seconds(120);
+    MUHelper::g_MuHelper.Tick(fixture.now);
+    CHECK(MUHelper::g_MuHelper.IsActive());
+
+    // Setting stopAfterMinutes = 2 stops on the next tick since >= 120s elapsed.
+    MUHelper::HnmoState().Settings().stopAfterMinutes = 2;
+    MUHelper::g_MuHelper.Tick(fixture.now);
+    CHECK_FALSE(MUHelper::g_MuHelper.IsActive());
+    CHECK(alerts.size() == 1);
+}
+
+TEST_CASE("HnmoState alertOnDeath and alertOnBagFull emit once per event [helper_actions]")
+{
+    HnmoPartAStateGuard stateGuard;
+    HelperActionFixture fixture;
+    std::vector<std::wstring> alerts;
+    bool bagFull = false;
+    MUHelper::g_MuHelper.SetTestHooksForTesting({
+        .isBagFull = [&bagFull] { return bagFull; },
+        .onAlert = [&alerts](const std::wstring& msg) { alerts.push_back(msg); },
+    });
+
+    // OFF: silent even when bag is full or hero dies.
+    bagFull = true;
+    fixture.hero.Dead = 1;
+    fixture.Tick();
+    CHECK(alerts.empty());
+
+    // Reset state, turn ON both alerts.
+    bagFull = false;
+    fixture.hero.Dead = 0;
+    fixture.Tick();
+    MUHelper::HnmoState().Settings().alertOnBagFull = true;
+    MUHelper::HnmoState().Settings().alertOnDeath = true;
+
+    bagFull = true;
+    fixture.hero.Dead = 1;
+    fixture.Tick();
+    CHECK(alerts.size() == 2);
+
+    // Repeating tick while still full/dead does not spam.
+    fixture.Tick();
+    CHECK(alerts.size() == 2);
+
+    // Policy disabled suppresses alerts.
+    bagFull = false;
+    fixture.hero.Dead = 0;
+    fixture.Tick();
+    auto pol = MUHelper::HnmoState().Policy();
+    pol.enabled = false;
+    MUHelper::HnmoState().SetPolicyForTesting(pol);
+    bagFull = true;
+    fixture.hero.Dead = 1;
+    fixture.Tick();
+    CHECK(alerts.size() == 2);
+}
+
+TEST_CASE("HnmoState targetPriority AggroFirst and LowestHp select expected targets [helper_actions]")
+{
+    HnmoPartAStateGuard stateGuard;
+    auto pol = MUHelper::HnmoState().Policy();
+    pol.targetPriority.allowed = true;
+    MUHelper::HnmoState().SetPolicyForTesting(pol);
+
+    HelperActionFixture fixture;
+    auto& nearTarget = fixture.characters[0];
+    nearTarget.PositionX = nearTarget.TargetX = HeroTile + 1;
+    nearTarget.HealthStatus = 0.9f;
+
+    auto& aggroTarget = fixture.characters[1];
+    aggroTarget.Key = 124;
+    aggroTarget.Object.Live = true;
+    aggroTarget.Object.Kind = KIND_MONSTER;
+    aggroTarget.PositionX = aggroTarget.TargetX = HeroTile + 4;
+    aggroTarget.PositionY = aggroTarget.TargetY = HeroRow;
+    aggroTarget.HealthStatus = 0.2f;
+    MUHelper::g_MuHelper.AddTarget(aggroTarget.Key, true);
+
+    // Default Nearest picks nearTarget (123).
+    fixture.Tick();
+    CHECK(submittedCasts.back().second == nearTarget.Key);
+
+    // Reset current target and switch to AggroFirst -> picks aggroTarget (124).
+    MUHelper::g_MuHelper.Stop();
+    MUHelper::g_MuHelper.Start();
+    MUHelper::g_MuHelper.AddTarget(nearTarget.Key, false);
+    MUHelper::g_MuHelper.AddTarget(aggroTarget.Key, true);
+    MUHelper::HnmoState().Settings().targetPriority = MUHelper::TargetPriority::AggroFirst;
+    fixture.Tick();
+    CHECK(submittedCasts.back().second == aggroTarget.Key);
+
+    // LowestHp picks low-HP non-aggro target over closer healthy target.
+    MUHelper::g_MuHelper.Stop();
+    MUHelper::g_MuHelper.Start();
+    aggroTarget.HealthStatus = 0.1f;
+    MUHelper::g_MuHelper.AddTarget(nearTarget.Key, false);
+    MUHelper::g_MuHelper.AddTarget(aggroTarget.Key, false);
+    MUHelper::HnmoState().Settings().targetPriority = MUHelper::TargetPriority::LowestHp;
+    fixture.Tick();
+    CHECK(submittedCasts.back().second == aggroTarget.Key);
+}
+
+TEST_CASE("HnmoState bossFocus prioritizes boss monster over closer normal monster [helper_actions]")
+{
+    HnmoPartAStateGuard stateGuard;
+    auto pol = MUHelper::HnmoState().Policy();
+    pol.bossFocus.allowed = true;
+    MUHelper::HnmoState().SetPolicyForTesting(pol);
+
+    HelperActionFixture fixture;
+    auto& normalTarget = fixture.characters[0];
+    normalTarget.PositionX = normalTarget.TargetX = HeroTile + 1;
+    normalTarget.MonsterIndex = MONSTER_BULL_FIGHTER;
+
+    auto& bossTarget = fixture.characters[1];
+    bossTarget.Key = 124;
+    bossTarget.Object.Live = true;
+    bossTarget.Object.Kind = KIND_MONSTER;
+    bossTarget.MonsterIndex = MONSTER_SELUPAN;
+    bossTarget.PositionX = bossTarget.TargetX = HeroTile + 4;
+    bossTarget.PositionY = bossTarget.TargetY = HeroRow;
+    MUHelper::g_MuHelper.AddTarget(bossTarget.Key, false);
+
+    // OFF: picks closer normal monster.
+    fixture.Tick();
+    CHECK(submittedCasts.back().second == normalTarget.Key);
+
+    // ON: picks boss monster.
+    MUHelper::g_MuHelper.Stop();
+    MUHelper::g_MuHelper.Start();
+    MUHelper::g_MuHelper.AddTarget(normalTarget.Key, false);
+    MUHelper::g_MuHelper.AddTarget(bossTarget.Key, false);
+    MUHelper::HnmoState().Settings().bossFocus = true;
+    fixture.Tick();
+    CHECK(submittedCasts.back().second == bossTarget.Key);
+}
+
+TEST_CASE("HnmoState prioritizeRareDrops picks rare drop before closer common drop [helper_actions]")
+{
+    HnmoPartAStateGuard stateGuard;
+    auto pol = MUHelper::HnmoState().Policy();
+    pol.targetPriority.allowed = true;
+    MUHelper::HnmoState().SetPolicyForTesting(pol);
+
+    HelperActionFixture fixture;
+    fixture.characters[0].Object.Live = false;
+    MUHelper::g_MuHelper.DeleteAllTargets();
+    pickupResult = GameLogic::Automation::PickupResult::Requested;
+
+    // Common drop at +1, rare Jewel of Bless drop at +3.
+    Items[OtherDropSlot].Object.Live = true;
+    Items[OtherDropSlot].Item.Type = ITEM_POTION;
+    Items[OtherDropSlot].Item.ExcellentFlags = 0;
+    Items[OtherDropSlot].Object.Position[0] = (HeroTile + 1 + 0.5f) * TERRAIN_SCALE;
+    Items[OtherDropSlot].Object.Position[1] = (HeroRow + 0.5f) * TERRAIN_SCALE;
+    MUHelper::g_MuHelper.AddItem(OtherDropSlot, {HeroTile + 1, HeroRow});
+
+    Items[DropSlot].Object.Live = true;
+    Items[DropSlot].Item.Type = ITEM_SWORD;
+    Items[DropSlot].Item.ExcellentFlags = 1;
+    Items[DropSlot].Object.Position[0] = (HeroTile + 3 + 0.5f) * TERRAIN_SCALE;
+    Items[DropSlot].Object.Position[1] = (HeroRow + 0.5f) * TERRAIN_SCALE;
+    MUHelper::g_MuHelper.AddItem(DropSlot, {HeroTile + 3, HeroRow});
+
+    // OFF: picks closer common drop.
+    fixture.Tick();
+    REQUIRE(pickupAttempts.size() == 1);
+    CHECK(pickupAttempts[0] == OtherDropSlot);
+
+    // ON: picks rare drop first.
+    pickupAttempts.clear();
+    MUHelper::g_MuHelper.Stop();
+    MUHelper::g_MuHelper.Start();
+    MUHelper::g_MuHelper.AddItem(OtherDropSlot, {HeroTile + 1, HeroRow});
+    MUHelper::g_MuHelper.AddItem(DropSlot, {HeroTile + 3, HeroRow});
+    MUHelper::HnmoState().Settings().prioritizeRareDrops = true;
+    fixture.Tick();
+    REQUIRE(pickupAttempts.size() == 1);
+    CHECK(pickupAttempts[0] == DropSlot);
+}
+
+TEST_CASE("HnmoState patrol cycles spots after idle seconds when no monsters nearby [helper_actions]")
+{
+    HnmoPartAStateGuard stateGuard;
+    auto pol = MUHelper::HnmoState().Policy();
+    pol.patrol.allowed = true;
+    MUHelper::HnmoState().SetPolicyForTesting(pol);
+
+    HelperActionFixture fixture;
+    fixture.characters[0].Object.Live = false;
+    MUHelper::g_MuHelper.DeleteAllTargets();
+
+    std::vector<std::pair<int, int>> walks;
+    std::vector<std::wstring> alerts;
+    MUHelper::g_MuHelper.SetTestHooksForTesting({
+        .currentMap = [] { return 0; },
+        .walkTo = [&walks](int x, int y) { walks.emplace_back(x, y); },
+        .onAlert = [&alerts](const std::wstring& msg) { alerts.push_back(msg); },
+    });
+
+    auto& s = MUHelper::HnmoState().Settings();
+    s.patrolEnabled = true;
+    s.patrolIdleSeconds = 10;
+    s.patrolSpots = {
+        {0, 110, 120},
+        {0, 130, 140},
+    };
+
+    // Before idle seconds: no patrol.
+    fixture.Tick();
+    CHECK(walks.empty());
+
+    // After 10s idle with no monsters nearby: walks to spot 1 (130, 140).
+    fixture.now += std::chrono::seconds(11);
+    MUHelper::g_MuHelper.Tick(fixture.now);
+    REQUIRE(walks.size() == 1);
+    CHECK(walks[0] == std::pair<int, int>{130, 140});
+    CHECK(alerts.size() == 1);
+}
+
+TEST_CASE("HnmoState autoDepositJewels deposits jewels when bag is full and skips trip if space freed [helper_actions]")
+{
+    HnmoPartAStateGuard guard;
+    auto pol = MUHelper::HnmoState().Policy();
+    pol.jewelDeposit.allowed = true;
+    pol.extrasTown.allowed = true;
+    MUHelper::HnmoState().SetPolicyForTesting(pol);
+
+    HelperActionFixture fixture;
+    bool bagFull = true;
+    bool hasJewels = true;
+    int deposits = 0;
+    bool stopped = false;
+
+    MUHelper::g_MuHelper.SetTestHooksForTesting({
+        .findHealingPotionSlot = [] { return 1; },
+        .isBagFull = [&bagFull] { return bagFull; },
+        .countHealingPotions = [] { return 5; },
+        .hasJewels = [&hasJewels] { return hasJewels; },
+        .depositAllJewels = [&deposits, &bagFull, &hasJewels] {
+            deposits++;
+            hasJewels = false;
+            bagFull = false;
+            return true;
+        },
+        .stopHelper = [&stopped] { stopped = true; },
+    });
+
+    auto& s = MUHelper::HnmoState().Settings();
+    s.autoDepositJewels = false;
+    s.returnWhenBagFull = false;
+    fixture.Tick();
+    CHECK(deposits == 0);
+    CHECK(!MUHelper::HnmoState().OnTrip());
+
+    s.autoDepositJewels = true;
+    s.returnWhenBagFull = true;
+    fixture.now += std::chrono::seconds(1);
+    MUHelper::g_MuHelper.Tick(fixture.now);
+    CHECK(deposits == 1);
+    CHECK(MUHelper::HnmoState().Stats().jewelDeposits == 1);
+    CHECK(!stopped);
+    CHECK(!MUHelper::HnmoState().OnTrip());
+
+    // When bank is full or off (jewels stay in bag), jewelDeposits must NOT increment.
+    bool stillHasJewels = true;
+    bagFull = true;
+    deposits = 0;
+    MUHelper::g_MuHelper.SetTestHooksForTesting({
+        .findHealingPotionSlot = [] { return 1; },
+        .isBagFull = [&bagFull] { return bagFull; },
+        .countHealingPotions = [] { return 5; },
+        .hasJewels = [&stillHasJewels] { return stillHasJewels; },
+        .depositAllJewels = [&deposits] {
+            deposits++;
+            return true;
+        },
+        .stopHelper = [] {},
+    });
+    fixture.now += std::chrono::seconds(11);
+    MUHelper::g_MuHelper.Tick(fixture.now);
+    CHECK(deposits == 1);
+    CHECK(MUHelper::HnmoState().Stats().jewelDeposits == 1);
+}
+
+TEST_CASE("CMuHelper IsJunkForTownSale keeps valuable/non-equipment items and sells +0 normal sword [helper_actions]")
+{
+    Data::Items::ItemDefinition swordDef{};
+    swordDef.group = 0;
+    swordDef.number = 0;
+    swordDef.names = decltype(swordDef.names)::Parse("Kris");
+    swordDef.sellable = true;
+    g_ItemDatabase.Set(swordDef);
+
+    auto isJunk = [](short type, int level = 0, BYTE exc = 0, BYTE anc = 0, BYTE sockets = 0) {
+        ITEM item{};
+        item.Type = type;
+        item.Level = level;
+        item.ExcellentFlags = exc;
+        item.AncientDiscriminator = anc;
+        item.SocketCount = sockets;
+        return MUHelper::CMuHelper::IsJunkForTownSale(&item);
+    };
+
+    CHECK_FALSE(isJunk(13 * MAX_ITEM_INDEX + 18)); // ticket
+    CHECK_FALSE(isJunk(14 * MAX_ITEM_INDEX + 23)); // quest item
+    CHECK_FALSE(isJunk(13 * MAX_ITEM_INDEX + 0));  // pet
+    CHECK_FALSE(isJunk(15 * MAX_ITEM_INDEX + 0));  // scroll
+    CHECK_FALSE(isJunk(12 * MAX_ITEM_INDEX + 7));  // orb
+    CHECK_FALSE(isJunk(4 * MAX_ITEM_INDEX + 15));  // arrows
+    CHECK_FALSE(isJunk(4 * MAX_ITEM_INDEX + 7));   // bolts
+    CHECK_FALSE(isJunk(13 * MAX_ITEM_INDEX + 8));  // ring
+    CHECK_FALSE(isJunk(0, 7));                     // +7 sword
+    CHECK_FALSE(isJunk(0, 0, 1));                  // excellent sword
+    CHECK_FALSE(isJunk(0, 0, 0, 1));               // ancient sword
+    CHECK_FALSE(isJunk(0, 0, 0, 0, 1));            // socket sword
+    CHECK_FALSE(isJunk(12 * MAX_ITEM_INDEX + 0));  // wings
+    CHECK_FALSE(isJunk(14 * MAX_ITEM_INDEX + 0));  // potion
+    CHECK(isJunk(0, 0));                           // normal +0 sword
+}
+
+TEST_CASE("HnmoState returnWhenBagFull and sellJunk complete full town trip cycle [helper_actions]")
+{
+    HnmoPartAStateGuard guard;
+    auto pol = MUHelper::HnmoState().Policy();
+    pol.extrasTown.allowed = true;
+    MUHelper::HnmoState().SetPolicyForTesting(pol);
+
+    HelperActionFixture fixture;
+    int currentMap = 2; // Devias
+    bool bagFull = true;
+    bool shopOpen = false;
+    int junkSlotsLeft = 2;
+    int hpPotions = 0;
+    int manaPotions = 0;
+    std::vector<int> soldSlots;
+    std::vector<int> boughtSlots;
+    bool closedShop = false;
+    bool restarted = false;
+
+    MUHelper::g_MuHelper.SetTestHooksForTesting({
+        .findHealingPotionSlot = [&hpPotions] { return hpPotions > 0 ? 1 : -1; },
+        .isBagFull = [&bagFull] { return bagFull; },
+        .currentMap = [&currentMap] { return currentMap; },
+        .walkToWithResult = [&fixture](int x, int y) {
+            fixture.hero.PositionX = x;
+            fixture.hero.PositionY = y;
+            return 0;
+        },
+        .warpToMap = [&currentMap](int mapId) {
+            currentMap = mapId;
+            return true;
+        },
+        .countHealingPotions = [&hpPotions] { return hpPotions; },
+        .countManaPotions = [&manaPotions] { return manaPotions; },
+        .isShopOpen = [&shopOpen] { return shopOpen; },
+        .isSelling = [] { return false; },
+        .talkToSeller = [&shopOpen] {
+            shopOpen = true;
+            return true;
+        },
+        .findJunkSlot = [&junkSlotsLeft] { return junkSlotsLeft > 0 ? (12 + junkSlotsLeft) : -1; },
+        .sellItem = [&soldSlots, &junkSlotsLeft, &bagFull](int slot) {
+            soldSlots.push_back(slot);
+            junkSlotsLeft--;
+            if (junkSlotsLeft == 0)
+            {
+                bagFull = false;
+            }
+        },
+        .findShopHealingPotionSlot = [] { return 3; },
+        .findShopManaPotionSlot = [] { return 7; },
+        .buyItem = [&boughtSlots, &hpPotions, &manaPotions](int slot) {
+            boughtSlots.push_back(slot);
+            if (slot == 3)
+                hpPotions++;
+            else if (slot == 7)
+                manaPotions++;
+        },
+        .closeShop = [&shopOpen, &closedShop] {
+            shopOpen = false;
+            closedShop = true;
+        },
+        .restartHelper = [&restarted] { restarted = true; },
+        .stopHelper = [] {},
+    });
+
+    auto& s = MUHelper::HnmoState().Settings();
+    s.returnWhenBagFull = false;
+    s.returnWhenOutOfPotions = false;
+    s.sellJunk = true;
+    s.potionsToBuy = 2;
+    s.manaPotionsToBuy = 1;
+
+    // OFF: no trip.
+    fixture.Tick();
+    CHECK(!MUHelper::HnmoState().OnTrip());
+    CHECK(MUHelper::HnmoState().Stats().townTrips == 0);
+
+    // ON: triggers trip and completes all steps.
+    s.returnWhenBagFull = true;
+    auto stepTick = [&fixture](int ms) {
+        fixture.now += std::chrono::milliseconds(ms);
+        MUHelper::g_MuHelper.Tick(fixture.now);
+    };
+
+    stepTick(100); // starts trip -> warpToTown
+    REQUIRE(MUHelper::HnmoState().OnTrip());
+    CHECK(MUHelper::HnmoState().Stats().townTrips == 1);
+
+    for (int i = 0; i < 20 && MUHelper::HnmoState().OnTrip(); ++i)
+    {
+        stepTick(600);
+    }
+
+    CHECK(!MUHelper::HnmoState().OnTrip());
+    CHECK(soldSlots.size() == 2);
+    CHECK(hpPotions == 2);
+    CHECK(manaPotions == 1);
+    CHECK(closedShop);
+    CHECK(currentMap == 2);
+    CHECK(restarted);
+}
+
+TEST_CASE("HnmoState returnWhenOutOfPotions buys potions without selling when sellJunk is false [helper_actions]")
+{
+    HnmoPartAStateGuard guard;
+    auto pol = MUHelper::HnmoState().Policy();
+    pol.extrasTown.allowed = true;
+    MUHelper::HnmoState().SetPolicyForTesting(pol);
+
+    HelperActionFixture fixture;
+    int currentMap = 2;
+    bool shopOpen = false;
+    int hpPotions = 0;
+    int sellCalls = 0;
+    bool restarted = false;
+
+    MUHelper::g_MuHelper.SetTestHooksForTesting({
+        .findHealingPotionSlot = [&hpPotions] { return hpPotions > 0 ? 1 : -1; },
+        .isBagFull = [] { return false; },
+        .currentMap = [&currentMap] { return currentMap; },
+        .walkToWithResult = [&fixture](int x, int y) {
+            fixture.hero.PositionX = x;
+            fixture.hero.PositionY = y;
+            return 0;
+        },
+        .warpToMap = [&currentMap](int mapId) {
+            currentMap = mapId;
+            return true;
+        },
+        .countHealingPotions = [&hpPotions] { return hpPotions; },
+        .isShopOpen = [&shopOpen] { return shopOpen; },
+        .talkToSeller = [&shopOpen] {
+            shopOpen = true;
+            return true;
+        },
+        .findJunkSlot = [] { return 15; },
+        .sellItem = [&sellCalls](int) { sellCalls++; },
+        .findShopHealingPotionSlot = [] { return 3; },
+        .buyItem = [&hpPotions](int) { hpPotions++; },
+        .closeShop = [&shopOpen] { shopOpen = false; },
+        .restartHelper = [&restarted] { restarted = true; },
+        .stopHelper = [] {},
+    });
+
+    auto& s = MUHelper::HnmoState().Settings();
+    s.returnWhenOutOfPotions = false;
+    s.sellJunk = false;
+    s.potionsToBuy = 2;
+    s.manaPotionsToBuy = 0;
+
+    fixture.Tick();
+    CHECK(!MUHelper::HnmoState().OnTrip());
+
+    s.returnWhenOutOfPotions = true;
+    fixture.now += std::chrono::milliseconds(100);
+    MUHelper::g_MuHelper.Tick(fixture.now);
+    REQUIRE(MUHelper::HnmoState().OnTrip());
+
+    for (int i = 0; i < 20 && MUHelper::HnmoState().OnTrip(); ++i)
+    {
+        fixture.now += std::chrono::milliseconds(600);
+        MUHelper::g_MuHelper.Tick(fixture.now);
+    }
+
+    CHECK(!MUHelper::HnmoState().OnTrip());
+    CHECK(sellCalls == 0);
+    CHECK(hpPotions == 2);
+    CHECK(restarted);
+}
+
+TEST_CASE("HnmoState autoReturnAfterDeath waits 5s after respawn and warps back [helper_actions]")
+{
+    HnmoPartAStateGuard guard;
+    auto pol = MUHelper::HnmoState().Policy();
+    pol.survival.allowed = true;
+    MUHelper::HnmoState().SetPolicyForTesting(pol);
+
+    HelperActionFixture fixture;
+    int currentMap = 7; // Atlans
+    bool stopped = false;
+    bool restarted = false;
+
+    MUHelper::g_MuHelper.SetTestHooksForTesting({
+        .findHealingPotionSlot = [] { return 1; },
+        .currentMap = [&currentMap] { return currentMap; },
+        .walkToWithResult = [&fixture](int x, int y) {
+            fixture.hero.PositionX = x;
+            fixture.hero.PositionY = y;
+            return 0;
+        },
+        .warpToMap = [&currentMap](int mapId) {
+            currentMap = mapId;
+            return true;
+        },
+        .restartHelper = [&restarted] { restarted = true; },
+        .stopHelper = [&stopped] { stopped = true; },
+    });
+
+    auto& s = MUHelper::HnmoState().Settings();
+    s.autoReturnAfterDeath = false;
+
+    // OFF: death does not queue return.
+    fixture.hero.Dead = 1;
+    fixture.Tick();
+    CHECK(!MUHelper::HnmoState().OnTrip());
+
+    // Reset alive, enable ON, then die.
+    fixture.hero.Dead = 0;
+    fixture.now += std::chrono::seconds(1);
+    MUHelper::g_MuHelper.Tick(fixture.now);
+
+    s.autoReturnAfterDeath = true;
+    fixture.hero.Dead = 1;
+    fixture.now += std::chrono::seconds(1);
+    MUHelper::g_MuHelper.Tick(fixture.now);
+    CHECK(stopped);
+    CHECK(MUHelper::HnmoState().OnTrip());
+    CHECK(MUHelper::HnmoState().TripStepLabel() == "pendingDeathReturn");
+
+    // Respawn in town (map 0): waits 5s before warping back.
+    currentMap = 0;
+    fixture.hero.Dead = 0;
+    fixture.now += std::chrono::seconds(1);
+    MUHelper::g_MuHelper.Tick(fixture.now);
+    CHECK(MUHelper::HnmoState().TripStepLabel() == "pendingDeathReturn");
+
+    fixture.now += std::chrono::seconds(5);
+    MUHelper::g_MuHelper.Tick(fixture.now);
+    CHECK(MUHelper::HnmoState().TripStepLabel() == "warpBack");
+
+    for (int i = 0; i < 10 && MUHelper::HnmoState().OnTrip(); ++i)
+    {
+        fixture.now += std::chrono::milliseconds(600);
+        MUHelper::g_MuHelper.Tick(fixture.now);
+    }
+
+    CHECK(!MUHelper::HnmoState().OnTrip());
+    CHECK(currentMap == 7);
+    CHECK(restarted);
+}
+
+TEST_CASE("HnmoState Stats tracks elapsedMs, kills, expGained, zenGained, and rarePickups [helper_actions]")
+{
+    HnmoPartAStateGuard guard;
+    HelperActionFixture fixture;
+
+    fixture.machine.Character.Experience = 1000;
+    fixture.machine.Gold = 5000;
+    fixture.Tick();
+
+    // Advance time, another player kills the monster (must NOT count), then Hero gets an own kill,
+    // gain exp and zen, drop vanishes without entering bag (must NOT count), then rare item enters bag.
+    fixture.now += std::chrono::milliseconds(1250);
+    fixture.characters[0].Dead = 1;
+    fixture.machine.Character.Experience = 1450;
+    fixture.machine.Gold = 5800;
+
+    pickupResult = GameLogic::Automation::PickupResult::Requested;
+    MUHelper::g_MuHelper.DeleteItem(DropSlot);
+    auto& drop = Items[DropSlot];
+    drop.Item.Type = ITEM_SWORD;
+    drop.Item.ExcellentFlags = 1;
+    drop.Object.Position[0] = (HeroTile + 0.5f) * TERRAIN_SCALE;
+    drop.Object.Position[1] = (HeroRow + 0.5f) * TERRAIN_SCALE;
+    drop.Object.Live = true;
+    MUHelper::g_MuHelper.AddItem(DropSlot, {HeroTile, HeroRow});
+
+    MUHelper::g_MuHelper.Tick(fixture.now);
+    // Drop disappears from ground without entering Hero's bag -> rarePickups stays 0.
+    MUHelper::g_MuHelper.DeleteItem(DropSlot);
+    CHECK(MUHelper::HnmoState().Stats().kills == 0);
+    CHECK(MUHelper::HnmoState().Stats().rarePickups == 0);
+
+    // Server confirms Hero's own kill and rare item placed into Hero's inventory.
+    MUHelper::g_MuHelper.RecordOwnKill(fixture.characters[0].Key);
+    MUHelper::g_MuHelper.RecordBagItemReceived(&drop.Item);
+
+    const auto& stats = MUHelper::HnmoState().Stats();
+    CHECK(stats.elapsedMs >= 1500);
+    CHECK(stats.kills == 1);
+    CHECK(stats.expGained == 450);
+    CHECK(stats.zenGained == 800);
+    CHECK(stats.rarePickups == 1);
+}
+
+TEST_CASE("HnmoState WalkBack stops with alert when return path is blocked [helper_actions]")
+{
+    HnmoPartAStateGuard guard;
+    auto pol = MUHelper::HnmoState().Policy();
+    pol.extrasTown.allowed = true;
+    MUHelper::HnmoState().SetPolicyForTesting(pol);
+
+    HelperActionFixture fixture;
+    int currentMap = 2;
+    bool shopOpen = false;
+    int hpPotions = 0;
+    int blockedWalkBackAttempts = 0;
+    bool restarted = false;
+    std::vector<std::wstring> alerts;
+
+    MUHelper::g_MuHelper.SetTestHooksForTesting({
+        .findHealingPotionSlot = [&hpPotions] { return hpPotions > 0 ? 1 : -1; },
+        .isBagFull = [] { return false; },
+        .currentMap = [&currentMap] { return currentMap; },
+        .walkToWithResult = [&fixture, &currentMap, &blockedWalkBackAttempts](int x, int y) {
+            // In town (map 0): reach seller; back on hunting map (map 2): path is blocked (returns 2).
+            if (currentMap == 0)
+            {
+                fixture.hero.PositionX = x;
+                fixture.hero.PositionY = y;
+                return 0;
+            }
+            blockedWalkBackAttempts++;
+            return 2;
+        },
+        .warpToMap = [&currentMap](int mapId) {
+            currentMap = mapId;
+            return true;
+        },
+        .countHealingPotions = [&hpPotions] { return hpPotions; },
+        .isShopOpen = [&shopOpen] { return shopOpen; },
+        .talkToSeller = [&shopOpen] {
+            shopOpen = true;
+            return true;
+        },
+        .findShopHealingPotionSlot = [] { return 3; },
+        .buyItem = [&hpPotions](int) { hpPotions++; },
+        .closeShop = [&shopOpen] { shopOpen = false; },
+        .restartHelper = [&restarted] { restarted = true; },
+        .stopHelper = [] {},
+        .onAlert = [&alerts](const std::wstring& msg) { alerts.push_back(msg); },
+    });
+
+    auto& s = MUHelper::HnmoState().Settings();
+    s.returnWhenOutOfPotions = true;
+    s.sellJunk = false;
+    s.potionsToBuy = 1;
+    s.manaPotionsToBuy = 0;
+
+    fixture.now += std::chrono::milliseconds(100);
+    MUHelper::g_MuHelper.Tick(fixture.now);
+    REQUIRE(MUHelper::HnmoState().OnTrip());
+
+    for (int i = 0; i < 20 && MUHelper::HnmoState().OnTrip(); ++i)
+    {
+        fixture.now += std::chrono::milliseconds(2100);
+        MUHelper::g_MuHelper.Tick(fixture.now);
+    }
+
+    CHECK(!MUHelper::HnmoState().OnTrip());
+    CHECK(!restarted);
+    CHECK(blockedWalkBackAttempts == 3);
+    CHECK(std::any_of(alerts.begin(), alerts.end(), [](const std::wstring& a) {
+        return a.find(L"blocked") != std::wstring::npos;
+    }));
+}
+
+TEST_CASE("HnmoState Stats counts Master_Level_Data experience when normal Experience stands still [helper_actions]")
+{
+    HnmoPartAStateGuard guard;
+    HelperActionFixture fixture;
+    const auto prevMasterExp = Master_Level_Data.lMasterLevel_Experince;
+    Master_Level_Data.lMasterLevel_Experince = 10000;
+
+    fixture.machine.Character.Level = 400;
+    fixture.machine.Character.Experience = 999999;
+    fixture.Tick();
+
+    fixture.now += std::chrono::milliseconds(500);
+    Master_Level_Data.lMasterLevel_Experince = 11250;
+    MUHelper::g_MuHelper.Tick(fixture.now);
+
+    CHECK(MUHelper::HnmoState().Stats().expGained == 1250);
+    Master_Level_Data.lMasterLevel_Experince = prevMasterExp;
+}
+
+TEST_CASE("HnmoState sellJunk skips server-refused slot and moves to next item without retrying [helper_actions]")
+{
+    HnmoPartAStateGuard guard;
+    auto pol = MUHelper::HnmoState().Policy();
+    pol.extrasTown.allowed = true;
+    MUHelper::HnmoState().SetPolicyForTesting(pol);
+
+    HelperActionFixture fixture;
+    int currentMap = 2;
+    bool bagFull = true;
+    bool shopOpen = false;
+    bool slot13Refused = true;
+    bool slot14Available = true;
+    int findCallsAfter13 = 0;
+    int hpPotions = 5;
+    std::vector<int> attemptedSlots;
+    bool restarted = false;
+
+    MUHelper::g_MuHelper.SetTestHooksForTesting({
+        .findHealingPotionSlot = [] { return 1; },
+        .isBagFull = [&bagFull] { return bagFull; },
+        .currentMap = [&currentMap] { return currentMap; },
+        .walkToWithResult = [&fixture](int x, int y) {
+            fixture.hero.PositionX = x;
+            fixture.hero.PositionY = y;
+            return 0;
+        },
+        .warpToMap = [&currentMap](int mapId) {
+            currentMap = mapId;
+            return true;
+        },
+        .countHealingPotions = [&hpPotions] { return hpPotions; },
+        .isShopOpen = [&shopOpen] { return shopOpen; },
+        .isSelling = [] { return false; },
+        .talkToSeller = [&shopOpen] {
+            shopOpen = true;
+            return true;
+        },
+        .findJunkSlot = [&slot13Refused, &slot14Available, &attemptedSlots, &findCallsAfter13] {
+            // Simulate slot 13 staying in bag after refusal: on the first check after sellItem(13),
+            // slot 13 is still returned so TripStep::Sell detects the refusal and skips slot 13;
+            // on the immediate re-query for the next slot, slot 14 is returned.
+            if (slot13Refused && std::count(attemptedSlots.begin(), attemptedSlots.end(), 13) == 0)
+            {
+                return 13;
+            }
+            if (slot13Refused && findCallsAfter13 == 0)
+            {
+                findCallsAfter13++;
+                return 13;
+            }
+            if (slot14Available)
+            {
+                return 14;
+            }
+            return slot13Refused ? 13 : -1;
+        },
+        .sellItem = [&attemptedSlots, &slot14Available, &bagFull](int slot) {
+            attemptedSlots.push_back(slot);
+            if (slot == 14)
+            {
+                slot14Available = false;
+                bagFull = false;
+            }
+            // slot 13 is refused by server: remains in bag
+        },
+        .findShopHealingPotionSlot = [] { return 3; },
+        .buyItem = [&hpPotions](int) { hpPotions++; },
+        .closeShop = [&shopOpen] { shopOpen = false; },
+        .restartHelper = [&restarted] { restarted = true; },
+        .stopHelper = [] {},
+    });
+
+    auto& s = MUHelper::HnmoState().Settings();
+    s.returnWhenBagFull = true;
+    s.sellJunk = true;
+    s.potionsToBuy = 2;
+    s.manaPotionsToBuy = 0;
+
+    fixture.now += std::chrono::milliseconds(100);
+    MUHelper::g_MuHelper.Tick(fixture.now);
+    REQUIRE(MUHelper::HnmoState().OnTrip());
+
+    for (int i = 0; i < 20 && MUHelper::HnmoState().OnTrip(); ++i)
+    {
+        fixture.now += std::chrono::milliseconds(600);
+        MUHelper::g_MuHelper.Tick(fixture.now);
+    }
+
+    CHECK(!MUHelper::HnmoState().OnTrip());
+    CHECK(restarted);
+    CHECK(std::count(attemptedSlots.begin(), attemptedSlots.end(), 13) == 1);
+    CHECK(std::count(attemptedSlots.begin(), attemptedSlots.end(), 14) == 1);
 }

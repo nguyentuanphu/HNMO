@@ -1,0 +1,55 @@
+<rml>
+<head>
+	<title>Storage</title>
+	<link type="text/rcss" href="base.rcss"/>
+	<link type="text/rcss" href="item_grid.rcss"/>
+	<link type="text/rcss" href="storage.rcss"/>
+</head>
+<body data-model="storage">
+	<!-- Season 9 Bronze & Crimson Vault laid out over mcStorageInven by S9ThemeLayout. -->
+	<div id="panel" data-style---text-px="text_px + 'px'">
+		<div class="stor-header-rail"></div>
+		<div class="s9-panel-scrim"></div>
+		<div class="s9-stor-blank-scrim"></div>
+		<div class="s9-frame-overlay"></div>
+		<div class="s9-header-plate"></div>
+		<div class="s9-divider"></div>
+		<div id="frame_corner_close" data-event-click="window_close"></div>
+
+		<div id="item_grid" class="native-anchor item-grid">
+			<div class="item-grid-cells">
+				<div data-for="c : grid_cells" data-attr-class="'item-cell ' + c.tint + ' ' + c.drop">
+					<div class="item-cell-art"></div><div class="item-cell-drop"></div>
+				</div>
+			</div>
+			<div class="item-grid-frame">
+				<div class="igf igf-t"></div><div class="igf igf-b"></div><div class="igf igf-l"></div><div class="igf igf-r"></div>
+				<div class="igf igf-tl"></div><div class="igf igf-tr"></div><div class="igf igf-bl"></div><div class="igf igf-br"></div>
+			</div>
+		</div>
+		<img id="item_view" class="item-view"/>
+		<div id="item_grid_counts" class="item-grid-counts">
+			<div class="item-count" data-for="c : grid_cells"><span class="item-count-text counter-scaled" data-if="c.count != ''">{{c.count}}</span></div>
+		</div>
+
+		<div id="title" data-class-locked="title_locked"><span class="sharp-text text-fit">{{title}}</span></div>
+
+		<div id="money_bg"></div>
+		<span id="zen_text" class="sharp-text sharp-right gold-amount"
+		      data-class-gold-base="zen_tier == 'base'"
+		      data-class-gold-hundred-thousand="zen_tier == 'hundred-thousand'"
+		      data-class-gold-million="zen_tier == 'million'"
+		      data-class-gold-ten-million="zen_tier == 'ten-million'">{{zen_text}}</span>
+
+		<div id="btn_insert" class="stor-btn stor-btn-insert" data-event-click="storage_insert_click" data-attr-data-hint="insert_tooltip"></div>
+		<div id="btn_take" class="stor-btn stor-btn-take" data-event-click="storage_take_click" data-attr-data-hint="take_tooltip"></div>
+		<div id="btn_lock" class="stor-btn stor-btn-lock" data-class-locked-mode="storage_locked"
+		     data-event-click="storage_lock_click" data-attr-data-hint="lock_tooltip"></div>
+		<div id="btn_expand" class="stor-btn stor-btn-expand" data-class-hidden="!expand_visible"
+		     data-event-click="storage_expand_click" data-attr-data-hint="expand_tooltip"></div>
+
+		<div id="btn_stacks" data-class-hidden="!stacks_visible" data-event-click="storage_stacks_click"
+		     data-attr-data-hint="stacks_tooltip"><span class="stor-stacks-label sharp-text sharp-middle sharp-centre" data-style-font-size="text_px + 'px'">{{stacks_label}}</span></div>
+	</div>
+</body>
+</rml>

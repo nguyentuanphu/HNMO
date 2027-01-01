@@ -56,7 +56,7 @@ async function joined(name: string): Promise<string> {
 }
 
 /** The sheet. A length is a pixel of the season's own layout; the pictures' files are scaled to powers of two, so cuts are in percent. */
-function sheet(at: (name: string) => string): string {
+export function sheet(at: (name: string) => string): string {
   const W = `.${LOOK_CLASS}`, P = `${W} .hnmo-panel`;
   const button = (name: string) => `border-image: ${at(name)} 0 23% fill / 0 16px stretch;`;
   const tab = (name: string) => `border-image: ${at(name)} 0 11% fill / 0 12px stretch;`;
@@ -191,6 +191,8 @@ export function syncSeasonNineLook(element: HTMLElement): void {
     element.classList?.toggle?.(LOOK_CLASS, currentSeason() === 's9');
   }).catch((error: unknown) => { console.warn('Season 9 interface', error); });
 }
+
+export { applySeasonNineArtStyle, S9_FALLBACK_WINDOW_CSS } from './seasonNineFallback.js';
 
 /** A window of Season 9: HNMO's shared frame, which gets the season's own pictures in a Season 9 realm. */
 export function createSeasonNinePanel(id: string, title: string, onClose?: () => void): HnmoPanel {

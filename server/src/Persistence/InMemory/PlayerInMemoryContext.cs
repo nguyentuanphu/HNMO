@@ -146,6 +146,13 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
     }
 
     /// <inheritdoc/>
+    public async ValueTask<bool> HasRealCharactersAsync(CancellationToken cancellationToken = default)
+    {
+        var allAccounts = await this.Provider.GetRepository<Account>().GetAllAsync(cancellationToken).ConfigureAwait(false);
+        return allAccounts.Any(a => !a.IsTemplate && !a.IsBot && a.Characters.Count > 0);
+    }
+
+    /// <inheritdoc/>
     public async ValueTask<IReadOnlyList<MiniGameRankingSummary>> GetMiniGameLeaderboardAsync(IReadOnlyCollection<Guid> miniGameIds, DateTime? since, int count, CancellationToken cancellationToken = default)
     {
         var allAccounts = await this.Provider.GetRepository<Account>().GetAllAsync(cancellationToken).ConfigureAwait(false);
@@ -483,6 +490,29 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
         return characters.Any(character =>
             string.Equals(character.Name, characterName, StringComparison.OrdinalIgnoreCase)
             && (excludeCharacterId == null || character.GetId() != excludeCharacterId.Value));
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<byte>> GetUsedCharacterSlotsAsync(Guid accountId, Guid? excludeCharacterId = null, CancellationToken cancellationToken = default)
+    {
+        if (accountId == Guid.Empty)
+        {
+            return [];
+        }
+
+        var accounts = await this.Provider.GetRepository<Account>()
+            .GetAllAsync(cancellationToken)
+            .ConfigureAwait(false);
+        var account = accounts.FirstOrDefault(a => a.GetId() == accountId);
+        if (account is null)
+        {
+            return [];
+        }
+
+        return account.Characters
+            .Where(c => excludeCharacterId == null || c.GetId() != excludeCharacterId.Value)
+            .Select(c => c.CharacterSlot)
+            .ToList();
     }
 
     /// <inheritdoc />

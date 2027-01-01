@@ -116,7 +116,9 @@ test('#87 calculator exports init', () => {
 });
 
 // #88: seasonNineLook.ts :: sheet
-test('#88 seasonNineLook exports sheet styles with popup assets', () => {
-  const src = fs.readFileSync(path.join(webPublic, 'js/ui/seasonNineLook.js'), 'utf8');
-  assert.ok(src.includes('popup_01_1') && src.includes('popup_bg01') && src.includes('popup_bg03'), 'Season 9 sheet uses all three popup textures');
+test('#88 seasonNineLook exports sheet styles with popup assets', async () => {
+  const { sheet } = await import(pathToFileURL(path.join(webPublic, 'js/ui/seasonNineLook.js')).href);
+  const css = sheet((name) => `url("${name}.png")`);
+  assert.ok(css.includes('popup_01_1.png') && css.includes('popup_bg01.png') && css.includes('popup_bg03.png'), 'Season 9 sheet uses all three popup textures');
+  assert.ok(css.includes('.hnmo-s9 .hnmo-panel') && css.includes('.rummy-slot') && css.includes('.muun-slot'), 'Season 9 sheet includes panel, rummy, and muun rules');
 });

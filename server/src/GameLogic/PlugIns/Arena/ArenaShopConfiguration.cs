@@ -23,7 +23,7 @@ public sealed class ArenaShopConfiguration
         new() { Category = "charms", Group = 14, Number = 96, Price = 250, NameEn = "Talisman of Chaos Assembly", NameVi = "Bùa Hỗn Nguyên" },
         new() { Category = "charms", Group = 13, Number = 82, Price = 300, NameEn = "Talisman of Item Protection", NameVi = "Bùa Bảo Vệ Vật Phẩm" },
         new() { Category = "tickets", Group = 13, Number = 47, Price = 40, NameEn = "Blood Castle Ticket", NameVi = "Vé Huyết Lâu" },
-        new() { Category = "tickets", Group = 14, Number = 19, Price = 40, NameEn = "Devil's Invitation", NameVi = "Thư Mời Quảng Trường Quỷ" },
+        new() { Category = "tickets", Group = 14, Number = 19, Level = 1, Price = 40, NameEn = "Devil's Invitation", NameVi = "Thư Mời Quảng Trường Quỷ" },
         new() { Category = "tickets", Group = 13, Number = 29, Price = 40, NameEn = "Armor of Guardsman", NameVi = "Áo Giáp Vệ Binh" },
         new() { Category = "cosmetic", Group = 14, Number = 63, Price = 10, NameEn = "Firecracker", NameVi = "Pháo Hoa" },
         new() { Category = "cosmetic", Group = 14, Number = 99, Price = 10, NameEn = "Christmas Firecracker", NameVi = "Pháo Hoa Giáng Sinh" },

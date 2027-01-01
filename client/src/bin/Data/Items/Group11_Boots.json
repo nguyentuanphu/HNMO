@@ -6,10 +6,6 @@
       "number": 0,
       "name": {
         "en": "Bronze Boots",
-        "de": "Bronzestiefel",
-        "es": "Botas de Bronce",
-        "pl": "Brązowe buty",
-        "pt": "Botas de bronze",
         "vi": "Giày Đồng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -36,10 +32,6 @@
       "number": 1,
       "name": {
         "en": "Dragon Boots",
-        "de": "Drachenstiefel",
-        "es": "Botas Dragón",
-        "pl": "Smocze buty",
-        "pt": "Botas do dragão",
         "vi": "Giày Rồng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -65,10 +57,6 @@
       "number": 2,
       "name": {
         "en": "Pad Boots",
-        "de": "Polsterstiefel",
-        "es": "Botas Rellenas",
-        "pl": "Pikowane buty",
-        "pt": "Botas acolchoadas",
         "vi": "Giày Vải Đệm"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -93,10 +81,6 @@
       "number": 3,
       "name": {
         "en": "Legendary Boots",
-        "de": "Legendäre Stiefel",
-        "es": "Botas Legendarias",
-        "pl": "Legendarne buty",
-        "pt": "Botas lendárias",
         "vi": "Giày Huyền Thoại"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -120,10 +104,6 @@
       "number": 4,
       "name": {
         "en": "Bone Boots",
-        "de": "Knochenstiefel",
-        "es": "Botas de Hueso",
-        "pl": "Kościane buty",
-        "pt": "Botas de osso",
         "vi": "Giày Xương"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -148,10 +128,6 @@
       "number": 5,
       "name": {
         "en": "Leather Boots",
-        "de": "Lederstiefel",
-        "es": "Botas de Cuero",
-        "pl": "Skórzane buty",
-        "pt": "Botas de couro",
         "vi": "Giày Da"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -178,10 +154,6 @@
       "number": 6,
       "name": {
         "en": "Scale Boots",
-        "de": "Schuppenstiefel",
-        "es": "Botas de Escamas",
-        "pl": "Łuskowe buty",
-        "pt": "Botas de escamas",
         "vi": "Giày Vảy"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -208,10 +180,6 @@
       "number": 7,
       "name": {
         "en": "Sphinx Boots",
-        "de": "Sphinxstiefel",
-        "es": "Botas Esfinge",
-        "pl": "Buty Sfinksa",
-        "pt": "Botas da esfinge",
         "vi": "Giày Nhân Sư"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -236,10 +204,6 @@
       "number": 8,
       "name": {
         "en": "Brass Boots",
-        "de": "Messingstiefel",
-        "es": "Botas de Metal",
-        "pl": "Mosiężne buty",
-        "pt": "Botas de latão",
         "vi": "Giày Đồng Thau"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -266,10 +230,6 @@
       "number": 9,
       "name": {
         "en": "Plate Boots",
-        "de": "Plattenstiefel",
-        "es": "Botas de Plata",
-        "pl": "Płytowe buty",
-        "pt": "Botas de placa",
         "vi": "Giày Thép Tấm"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -295,10 +255,6 @@
       "number": 10,
       "name": {
         "en": "Vine Boots",
-        "de": "Rankenstiefel",
-        "es": "Botas Vid",
-        "pl": "Buty z pnączy",
-        "pt": "Botas da vinha",
         "vi": "Giày Dây Leo"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -322,10 +278,6 @@
       "number": 11,
       "name": {
         "en": "Silk Boots",
-        "de": "Seidenstiefel",
-        "es": "Botas de Seda",
-        "pl": "Jedwabne buty",
-        "pt": "Botas de seda",
         "vi": "Giày Lụa"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -349,10 +301,6 @@
       "number": 12,
       "name": {
         "en": "Wind Boots",
-        "de": "Windstiefel",
-        "es": "Botas Viento",
-        "pl": "Buty Wiatru",
-        "pt": "Botas do vento",
         "vi": "Giày Gió"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -376,10 +324,6 @@
       "number": 13,
       "name": {
         "en": "Spirit Boots",
-        "de": "Geisterstiefel",
-        "es": "Botas Espíritu",
-        "pl": "Buty Ducha",
-        "pt": "Botas do espírito",
         "vi": "Giày Tinh Linh"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -403,10 +347,6 @@
       "number": 14,
       "name": {
         "en": "Guardian Boots",
-        "de": "Wächterstiefel",
-        "es": "Botas Guardián",
-        "pl": "Buty Strażnika",
-        "pt": "Botas do guardião",
         "vi": "Giày Hộ Vệ"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -430,10 +370,6 @@
       "number": 15,
       "name": {
         "en": "Storm Crow Boots",
-        "de": "Sturmkrähenstiefel",
-        "es": "Botas Cuervo de Tormenta",
-        "pl": "Buty Burzowej Wrony",
-        "pt": "Botas do corvo da tempestade",
         "vi": "Giày Quạ Bão"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -458,10 +394,6 @@
       "number": 16,
       "name": {
         "en": "Black Dragon Boots",
-        "de": "Schwarzdrachenstiefel",
-        "es": "Botas Dragón Negro",
-        "pl": "Buty Czarnego Smoka",
-        "pt": "Botas do dragão negro",
         "vi": "Giày Rồng Đen"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -486,10 +418,6 @@
       "number": 17,
       "name": {
         "en": "Dark Phoenix Boots",
-        "de": "Dunkelphönixstiefel",
-        "es": "Botas Fénix Oscuro",
-        "pl": "Buty Mrocznego Feniksa",
-        "pt": "Botas da fênix negra",
         "vi": "Giày Phượng Hoàng Bóng Tối"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -514,10 +442,6 @@
       "number": 18,
       "name": {
         "en": "Grand Soul Boots",
-        "de": "Großseelenstiefel",
-        "es": "Botas Gran Alma",
-        "pl": "Buty Wielkiej Duszy",
-        "pt": "Botas da grande alma",
         "vi": "Giày Đại Hồn"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -541,10 +465,6 @@
       "number": 19,
       "name": {
         "en": "Divine Boots",
-        "de": "Göttliche Stiefel",
-        "es": "Botas Divinas",
-        "pl": "Boskie buty",
-        "pt": "Botas divinas",
         "vi": "Giày Thần Thánh"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -568,10 +488,6 @@
       "number": 20,
       "name": {
         "en": "Thunder Hawk Boots",
-        "de": "Donnerfalkenstiefel",
-        "es": "Botas Halcón de Trueno",
-        "pl": "Buty Gromowego Jastrzębia",
-        "pt": "Botas de Thunder Hawk",
         "vi": "Giày Diều Hâu Sấm Sét"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -596,10 +512,6 @@
       "number": 21,
       "name": {
         "en": "Great Dragon Boots",
-        "de": "Großartige Drachenstiefel",
-        "es": "Botas Gran Dragón",
-        "pl": "Buty Wielkiego Smoka",
-        "pt": "Botas do grande dragão",
         "vi": "Giày Đại Long"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -623,10 +535,6 @@
       "number": 22,
       "name": {
         "en": "Dark Soul Boots",
-        "de": "Dunkelseelenstiefel",
-        "es": "Botas Alma Oscura",
-        "pl": "Buty Mrocznej Duszy",
-        "pt": "Botas da alma negra",
         "vi": "Giày Hắc Hồn"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -650,10 +558,6 @@
       "number": 23,
       "name": {
         "en": "Hurricane Boots",
-        "de": "Orkanstiefel",
-        "es": "Botas Huracán",
-        "pl": "Buty Huraganu",
-        "pt": "Botas do furacão",
         "vi": "Giày Cuồng Phong"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -677,10 +581,6 @@
       "number": 24,
       "name": {
         "en": "Red Spirit Boots",
-        "de": "Rotgeisterstiefel",
-        "es": "Botas Espíritu Rojo",
-        "pl": "Buty Czerwonego Ducha",
-        "pt": "Botas do espírito vermelho",
         "vi": "Giày Tinh Linh Đỏ"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -704,10 +604,6 @@
       "number": 25,
       "name": {
         "en": "Light Plate Boots",
-        "de": "Leichtplattenstiefel",
-        "es": "Botas Plata de Luz",
-        "pl": "Lekkie buty płytowe",
-        "pt": "Botas de placa leve",
         "vi": "Giày Thép Nhẹ"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -731,10 +627,6 @@
       "number": 26,
       "name": {
         "en": "Adamantine Boots",
-        "de": "Adamantstiefel",
-        "es": "Botas Adamantinas",
-        "pl": "Adamantytowe buty",
-        "pt": "Botas de adamantina",
         "vi": "Giày Kim Cương"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -758,10 +650,6 @@
       "number": 27,
       "name": {
         "en": "Dark Steel Boots",
-        "de": "Dunkelstahlstiefel",
-        "es": "Botas Acero Oscuro",
-        "pl": "Buty z mrocznej stali",
-        "pt": "Botas de aço negro",
         "vi": "Giày Thép Đen"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -785,10 +673,6 @@
       "number": 28,
       "name": {
         "en": "Dark Master Boots",
-        "de": "Dunkelmeisterstiefel",
-        "es": "Botas Amo Oscuro",
-        "pl": "Buty Mrocznego Mistrza",
-        "pt": "Botas do Mestre negro",
         "vi": "Giày Hắc Chủ"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -812,10 +696,6 @@
       "number": 29,
       "name": {
         "en": "Dragon Knight Boots",
-        "de": "Drachenritterstiefel",
-        "es": "Botas Caballero Dragón",
-        "pl": "Buty Smoczego Rycerza",
-        "pt": "Botas do cavaleiro dragão",
         "vi": "Giày Hiệp Sĩ Rồng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -840,10 +720,6 @@
       "number": 30,
       "name": {
         "en": "Venom Mist Boots",
-        "de": "Giftnebelstiefel",
-        "es": "Botas Bruma de Veneno",
-        "pl": "Buty Jadowitej Mgły",
-        "pt": "Botas da névoa de veneno",
         "vi": "Giày Sương Độc"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -868,10 +744,6 @@
       "number": 31,
       "name": {
         "en": "Sylphid Ray Boots",
-        "de": "Sylphenstrahlstiefel",
-        "es": "Botas Rayo de Sílfide",
-        "pl": "Buty Sylphid Ray",
-        "pt": "Botas do raio silfídico",
         "vi": "Giày Tia Sylphid"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -896,10 +768,6 @@
       "number": 32,
       "name": {
         "en": "Volcano Boots",
-        "de": "Vulkanstiefel",
-        "es": "Botas Volcán",
-        "pl": "Buty Wulkanu",
-        "pt": "Botas do vulcão",
         "vi": "Giày Núi Lửa"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -924,10 +792,6 @@
       "number": 33,
       "name": {
         "en": "Sunlight Boots",
-        "de": "Sonnenlichtstiefel",
-        "es": "Botas Luz Solar",
-        "pl": "Buty Słońca",
-        "pt": "Botas da luz do sol",
         "vi": "Giày Ánh Dương"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -952,10 +816,6 @@
       "number": 34,
       "name": {
         "en": "Ashcrow Boots",
-        "de": "Aschkrähenstiefel",
-        "es": "Botas Cuervo Ceniza",
-        "pl": "Buty Ashcrow",
-        "pt": "Botas de Ashcrow",
         "vi": "Giày Ashcrow"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -978,10 +838,6 @@
       "number": 35,
       "name": {
         "en": "Eclipse Boots",
-        "de": "Finsternisstiefel",
-        "es": "Botas Eclipse",
-        "pl": "Buty Zaćmienia",
-        "pt": "Botas do eclipse",
         "vi": "Giày Nhật Thực"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1004,10 +860,6 @@
       "number": 36,
       "name": {
         "en": "Iris Boots",
-        "de": "Iris-Stiefel",
-        "es": "Botas Iris",
-        "pl": "Buty Iris",
-        "pt": "Botas de Iris",
         "vi": "Giày Iris"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1030,10 +882,6 @@
       "number": 37,
       "name": {
         "en": "Valiant Boots",
-        "de": "Kühne Stiefel",
-        "es": "Botas Valientes",
-        "pl": "Waleczne buty",
-        "pt": "Botas do valor",
         "vi": "Giày Quả Cảm"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1056,10 +904,6 @@
       "number": 38,
       "name": {
         "en": "Glorious Boots",
-        "de": "Glorreiche Stiefel",
-        "es": "Botas Gloriosas",
-        "pl": "Chwalebne buty",
-        "pt": "Botas gloriosas",
         "vi": "Giày Vinh Quang"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1082,10 +926,6 @@
       "number": 39,
       "name": {
         "en": "Violent Wind Boots",
-        "de": "Sturmwindstiefel",
-        "es": "Botas Viento Violento",
-        "pl": "Buty Gwałtownego Wiatru",
-        "pt": "Botas do vento violento",
         "vi": "Giày Bí Ẩn"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1108,10 +948,6 @@
       "number": 40,
       "name": {
         "en": "Red Wing Boots",
-        "de": "Rotschwingenstiefel",
-        "es": "Botas Ala Roja",
-        "pl": "Buty Czerwonego Skrzydła",
-        "pt": "Botas da asa vermelha",
         "vi": "Giày Cánh Đỏ"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1135,10 +971,6 @@
       "number": 41,
       "name": {
         "en": "Ancient Boots",
-        "de": "Uralte Stiefel",
-        "es": "Botas Antiguas",
-        "pl": "Pradawne buty",
-        "pt": "Botas antigas",
         "vi": "Giày Cổ Đại"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1162,10 +994,6 @@
       "number": 42,
       "name": {
         "en": "Demonic Boots",
-        "de": "Dämonische Stiefel",
-        "es": "Botas Demoníacas",
-        "pl": "Demoniczne buty",
-        "pt": "Botas demoníacas",
         "vi": "Giày Hoa Hồng Đen"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1188,10 +1016,6 @@
       "number": 43,
       "name": {
         "en": "Storm Blitz Boots",
-        "de": "Sturmblitzstiefel",
-        "es": "Botas Ráfaga Tormentosa",
-        "pl": "Buty Burzowego Błysku",
-        "pt": "Botas Relâmpago de Tempest.",
         "vi": "Giày Hào Quang"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1216,10 +1040,6 @@
       "number": 44,
       "name": {
         "en": "Eternal Wing Boots",
-        "de": "Ewigschwingenstiefel",
-        "es": "Botas Ala Eterna",
-        "pl": "Buty Wiecznego Skrzydła",
-        "pt": "Botas da asa eterna",
         "vi": "Giày Cánh Vĩnh Cửu"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1244,10 +1064,6 @@
       "number": 45,
       "name": {
         "en": "Titan Boots",
-        "de": "Titanenstiefel",
-        "es": "Botas Titán",
-        "pl": "Buty Tytana",
-        "pt": "Botas do titã",
         "vi": "Giày Titan"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1271,10 +1087,6 @@
       "number": 46,
       "name": {
         "en": "Brave Boots",
-        "de": "Tapfere Stiefel",
-        "es": "Botas Valerosas",
-        "pl": "Buty Śmiałka",
-        "pt": "Botas da coragem",
         "vi": "Giày Dũng Cảm"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1298,10 +1110,6 @@
       "number": 47,
       "name": {
         "en": "Phantom Boots",
-        "de": "Phantom-Stiefel",
-        "es": "Botas Fantasma",
-        "pl": "Buty Widma",
-        "pt": "Botas do fantasma",
         "vi": "Giày Bóng Ma"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1325,10 +1133,6 @@
       "number": 48,
       "name": {
         "en": "Destroy Boots",
-        "de": "Zerstörerstiefel",
-        "es": "Botas Destructoras",
-        "pl": "Buty Zniszczenia",
-        "pt": "Botas da destruição",
         "vi": "Giày Hủy Diệt"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1353,10 +1157,6 @@
       "number": 49,
       "name": {
         "en": "Seraphim Boots",
-        "de": "Seraphim-Stiefel",
-        "es": "Botas Serafín",
-        "pl": "Buty Serafina",
-        "pt": "Botas do serafim",
         "vi": "Giày Seraphim"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1380,10 +1180,6 @@
       "number": 50,
       "name": {
         "en": "Faith Boots",
-        "de": "Glaubensstiefel",
-        "es": "Botas de Fe",
-        "pl": "Buty Wiary",
-        "pt": "Botas da fé",
         "vi": "Giày Đức Tin"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1408,10 +1204,6 @@
       "number": 51,
       "name": {
         "en": "Royal Boots",
-        "de": "Königliche Stiefel",
-        "es": "Botas Reales",
-        "pl": "Królewskie buty",
-        "pt": "Botas reais",
         "vi": "Giày Paewang"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1435,10 +1227,6 @@
       "number": 52,
       "name": {
         "en": "Hades Boots",
-        "de": "Hades-Stiefel",
-        "es": "Botas Hades",
-        "pl": "Buty Hadesa",
-        "pt": "Botas de Hades",
         "vi": "Giày Hades"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1466,9 +1254,7 @@
       "number": 54,
       "name": {
         "en": "Lazy Wind Boots",
-        "de": "Träger Wind-Stiefel",
-        "vi": "Giày Gió Lười",
-        "zh-CN": "慵懒之风靴子"
+        "vi": "Giày Gió Lười"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1491,9 +1277,7 @@
       "number": 55,
       "name": {
         "en": "Dark Devil Boots",
-        "de": "Dunkelteufel-Stiefel",
-        "vi": "Giày Ác Quỷ Bóng Tối",
-        "zh-CN": "暗黑恶魔靴子"
+        "vi": "Giày Ác Quỷ Bóng Tối"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1517,9 +1301,7 @@
       "number": 56,
       "name": {
         "en": "Sticky Boots",
-        "de": "Klebrige-Stiefel",
-        "vi": "Giày Bám Dính",
-        "zh-CN": "粘性靴子"
+        "vi": "Giày Bám Dính"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1542,9 +1324,7 @@
       "number": 57,
       "name": {
         "en": "Hell Night Boots",
-        "de": "Höllennacht-Stiefel",
-        "vi": "Giày Đêm Địa Ngục",
-        "zh-CN": "地狱之夜靴子"
+        "vi": "Giày Đêm Địa Ngục"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1567,9 +1347,7 @@
       "number": 58,
       "name": {
         "en": "Ambition Boots",
-        "de": "Ehrgeiz-Stiefel",
-        "vi": "Giày Tham Vọng",
-        "zh-CN": "野心靴子"
+        "vi": "Giày Tham Vọng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1592,10 +1370,6 @@
       "number": 59,
       "name": {
         "en": "Sacred Fire Boots",
-        "de": "Heiligfeuerstiefel",
-        "es": "Botas de Fuego Sagrado",
-        "pl": "Buty Świętego Ognia",
-        "pt": "Botas de Fogo Sagrado",
         "vi": "Giày Thánh"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1619,10 +1393,6 @@
       "number": 60,
       "name": {
         "en": "Storm Jahad Boots",
-        "de": "Sturm-Jahad-Stiefel",
-        "es": "Botas de Tormenta Zahard",
-        "pl": "Buty Storm Jahad",
-        "pt": "Botas de Tempestade Zahard",
         "vi": "Giày Bão Cứng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1645,10 +1415,6 @@
       "number": 61,
       "name": {
         "en": "Piercing Groove Boots",
-        "de": "Durchbohrerstiefel",
-        "es": "Botas de Tallo Perforador",
-        "pl": "Buty Piercing Groove",
-        "pt": "Botas de Entalhe Perfurante",
         "vi": "Giày Xuyên Thấu"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1671,10 +1437,6 @@
       "number": 62,
       "name": {
         "en": "Scale Boots",
-        "de": "Schuppenstiefel",
-        "es": "Botas de Escamas",
-        "pl": "Łuskowe buty",
-        "pt": "Botas de escamas",
         "vi": "Giày Vảy"
       },
       "tags": ["luckyItem"],
@@ -1708,10 +1470,6 @@
       "number": 63,
       "name": {
         "en": "Silk Boots",
-        "de": "Seidenstiefel",
-        "es": "Botas de Seda",
-        "pl": "Jedwabne buty",
-        "pt": "Botas de seda",
         "vi": "Giày Lụa"
       },
       "tags": ["luckyItem"],
@@ -1741,10 +1499,6 @@
       "number": 64,
       "name": {
         "en": "Sphinx Boots",
-        "de": "Sphinxstiefel",
-        "es": "Botas Esfinge",
-        "pl": "Buty Sfinksa",
-        "pt": "Botas de Esfinge",
         "vi": "Giày Nhân Sư"
       },
       "tags": ["luckyItem"],
@@ -1776,10 +1530,6 @@
       "number": 65,
       "name": {
         "en": "Violent Wind Boots",
-        "de": "Sturmwindstiefel",
-        "es": "Botas Viento Violento",
-        "pl": "Buty Gwałtownego Wiatru",
-        "pt": "Botas do vento violento",
         "vi": "Giày Gió Dữ"
       },
       "tags": ["luckyItem"],
@@ -1809,10 +1559,6 @@
       "number": 66,
       "name": {
         "en": "Adamantine Boots",
-        "de": "Adamantstiefel",
-        "es": "Botas Adamantinas",
-        "pl": "Adamantytowe buty",
-        "pt": "Botas de adamantina",
         "vi": "Giày Kim Cương"
       },
       "tags": ["luckyItem"],
@@ -1842,10 +1588,6 @@
       "number": 67,
       "name": {
         "en": "Dragon Boots",
-        "de": "Drachenstiefel",
-        "es": "Botas Dragón",
-        "pl": "Smocze buty",
-        "pt": "Botas de Dragão",
         "vi": "Giày Rồng"
       },
       "tags": ["luckyItem"],
@@ -1877,10 +1619,6 @@
       "number": 68,
       "name": {
         "en": "Guardian Boots",
-        "de": "Wächterstiefel",
-        "es": "Botas Guardián",
-        "pl": "Buty Strażnika",
-        "pt": "Botas de Guardião",
         "vi": "Giày Hộ Vệ"
       },
       "tags": ["luckyItem"],
@@ -1910,10 +1648,6 @@
       "number": 69,
       "name": {
         "en": "Legendary Boots",
-        "de": "Legendäre Stiefel",
-        "es": "Botas Legendarias",
-        "pl": "Legendarne buty",
-        "pt": "Botas Lendárias",
         "vi": "Giày Huyền Thoại"
       },
       "tags": ["luckyItem"],
@@ -1944,10 +1678,6 @@
       "number": 70,
       "name": {
         "en": "Red Wing Boots",
-        "de": "Rotschwingenstiefel",
-        "es": "Botas Ala Roja",
-        "pl": "Buty Czerwonego Skrzydła",
-        "pt": "Botas da asa vermelha",
         "vi": "Giày Cánh Đỏ"
       },
       "tags": ["luckyItem"],
@@ -1977,10 +1707,6 @@
       "number": 71,
       "name": {
         "en": "Atlans Boots",
-        "de": "Atlans-Stiefel",
-        "es": "Botas Cuervo de Tormenta",
-        "pl": "Buty Atlans",
-        "pt": "Botas do corvo da tempestade",
         "vi": "Giày Atlans"
       },
       "tags": ["luckyItem"],
@@ -2011,10 +1737,6 @@
       "number": 72,
       "name": {
         "en": "Storm Jahad Boots",
-        "de": "Sturm-Jahad-Stiefel",
-        "es": "Botas de Tormenta Zahard",
-        "pl": "Buty Storm Jahad",
-        "pt": "Botas de Tempestade Zahard",
         "vi": "Giày Bão Jahad"
       },
       "tags": ["luckyItem"],
@@ -2044,10 +1766,6 @@
       "number": 73,
       "name": {
         "en": "Phoenix Soul Boots",
-        "de": "Phönixseelenstiefel",
-        "es": "Botas de Alma de Fénix",
-        "pl": "Buty Duszy Feniksa",
-        "pt": "Botas de Alma de Fênix",
         "vi": "Giày Hồn Phượng Hoàng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -2071,9 +1789,7 @@
       "number": 74,
       "name": {
         "en": "Stormwing Boots",
-        "de": "Sturmflügel-Stiefel",
-        "vi": "Giày Cánh Bão",
-        "zh-CN": "风暴之翼靴子"
+        "vi": "Giày Cánh Bão"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -2096,9 +1812,7 @@
       "number": 75,
       "name": {
         "en": "Light Lord Boots",
-        "de": "Lichtlord-Stiefel",
-        "vi": "Giày Chúa Tể Ánh Sáng",
-        "zh-CN": "光之领主靴子"
+        "vi": "Giày Chúa Tể Ánh Sáng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -2122,9 +1836,7 @@
       "number": 76,
       "name": {
         "en": "Magic Knight Boots",
-        "de": "Magieritter-Stiefel",
-        "vi": "Giày Hiệp Sĩ Phép Thuật",
-        "zh-CN": "魔剑士靴子"
+        "vi": "Giày Hiệp Sĩ Phép Thuật"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -2148,9 +1860,7 @@
       "number": 77,
       "name": {
         "en": "Bloody Dragon Boots",
-        "de": "Blutiger Drache-Stiefel",
-        "vi": "Giày Rồng Đẫm Máu",
-        "zh-CN": "血龙靴子"
+        "vi": "Giày Rồng Đẫm Máu"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,

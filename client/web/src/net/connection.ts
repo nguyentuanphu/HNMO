@@ -2,7 +2,7 @@
 // Each WebSocket message carries one whole, unencrypted packet; the relay
 // encrypts and decrypts like the desktop client's ClientLibrary.
 
-import { read, write, packetCode } from './packets.js';
+import { read, write, packetCode, packetLength } from './packets.js';
 import type { PacketValues } from './packets.js';
 import { reportAutoError } from '../autoErrors.js';
 import { BEAT_FRAME, LINK_TICK_MS, LinkWatch } from './linkWatch.js';
@@ -22,6 +22,34 @@ export type PacketHandler = (bytes: Uint8Array) => void;
 
 /** A relay that neither opens nor refuses within this time can't be reached. */
 const OPEN_TIMEOUT_MS = 15_000;
+
+/** Delays between automatic retries on a failed first connect (1 s, then 3 s). */
+export const FIRST_CONNECT_RETRY_DELAYS_MS = [1000, 3000] as const;
+
+/**
+ * Retries a first-connect attempt up to `delaysMs.length` times only on `ConnectionError`.
+ * Server refusals (wrong password, full server, ban, closed season) throw at once.
+ */
+export async function connectWithRetry<T>(
+  attempt: () => Promise<T>,
+  options?: {
+    delaysMs?: readonly number[];
+    sleep?: (ms: number) => Promise<void>;
+    onRetry?: (retryNumber: number) => void;
+  },
+): Promise<T> {
+  const delays = options?.delaysMs ?? FIRST_CONNECT_RETRY_DELAYS_MS;
+  const wait = options?.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  for (let i = 0; ; i++) {
+    try {
+      return await attempt();
+    } catch (error) {
+      if (!(error instanceof ConnectionError) || i >= delays.length) throw error;
+      options?.onRetry?.(i + 1);
+      await wait(delays[i]);
+    }
+  }
+}
 
 /** The server or the way to it is gone (the message is for the log; players get LOSS_TEXTS, connectionLoss.ts). */
 export class ConnectionError extends Error {
@@ -106,6 +134,7 @@ export class Connection {
   }
 
   dispatch(bytes: Uint8Array): void {
+    if (packetLength(bytes) === 0) return;
     // Reply to server PingRequest (C1 03 71) here so every stage (server list, login, character select, world) stays alive.
     if (bytes.length >= 3 && bytes[0] === 0xc1 && bytes[2] === 0x71 && !this.closed && (!this.socket || this.socket.readyState === 1)) {
       try { this.send('ClientToServer', 'PingResponse'); } catch { /* closing */ }
@@ -113,7 +142,7 @@ export class Connection {
     // One handler's error mustn't keep the packet from the others.
     for (const handler of this.handlers) {
       try { handler(bytes); } catch (error) {
-        console.error('Packet handler failed', bytes[0].toString(16), bytes[2].toString(16), error);
+        console.error('Packet handler failed', bytes[0]?.toString(16), bytes[2]?.toString(16), error);
         const { code } = packetCode(bytes);
         const message = `Packet handler failed (${code.toString(16).toUpperCase()}): ${error instanceof Error ? error.message : String(error)}`;
         reportAutoError('packet', message, error instanceof Error ? error.stack ?? '' : '');

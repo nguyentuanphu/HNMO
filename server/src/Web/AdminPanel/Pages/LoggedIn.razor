@@ -111,10 +111,10 @@
               <label class="form-check-label small" for="disconnect-block-5m">@L("Block login for 5 minutes", "Chặn đăng nhập trong 5 phút")</label>
             </div>
             <div class="d-flex gap-2">
-              <button id="disconnect-confirm-btn" type="button" class="btn btn-warning btn-sm" disabled="@this._disconnectBusy" @onclick="this.ConfirmDisconnectAsync">
+              <button id="disconnect-confirm-btn" type="button" class="btn btn-warning btn-sm" title="@Resources.Disconnect" disabled="@this._disconnectBusy" @onclick="this.ConfirmDisconnectAsync">
                 @Resources.Disconnect
               </button>
-              <button id="disconnect-cancel-btn" type="button" class="btn btn-secondary btn-sm" disabled="@this._disconnectBusy" @onclick="this.CancelDisconnect">
+              <button id="disconnect-cancel-btn" type="button" class="btn btn-secondary btn-sm" title="@L("Cancel", "Hủy")" disabled="@this._disconnectBusy" @onclick="this.CancelDisconnect">
                 @L("Cancel", "Hủy")
               </button>
             </div>

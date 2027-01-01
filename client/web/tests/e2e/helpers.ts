@@ -294,3 +294,62 @@ export async function walkableTapPoint(page: Page, { minCells = 2, maxCells = 4 
     return { x: best.x, y: best.y, cell: best.cell };
   }, { minCells, maxCells });
 }
+
+/** Opens the in-game Help / Guide overlay through the Menu (or #guideButton if present), replacing the removed #hudToolsToggle drawer. */
+export async function openGuideThroughMenu(page: Page): Promise<void> {
+  const guide = page.locator('#guide');
+  if (await guide.isVisible()) return;
+  const guideBtn = page.locator('#guideButton');
+  if (await guideBtn.isVisible().catch(() => false)) {
+    await guideBtn.click();
+    return;
+  }
+  await page.keyboard.press('u');
+  const menuHost = page.locator('.rml-window_menu');
+  if (await menuHost.waitFor({ state: 'attached', timeout: 5_000 }).then(() => true).catch(() => false)) {
+    const clicked = await page.evaluate(() => {
+      const host = document.querySelector('.rml-window_menu');
+      const rows = [...(host?.shadowRoot?.querySelectorAll('.menu-row') ?? [])];
+      const help = rows.find((r) => /Help|F1|Hướng dẫn/i.test(r.textContent ?? ''));
+      if (help instanceof HTMLElement) { help.click(); return true; }
+      return false;
+    });
+    if (clicked) return;
+  }
+  await page.keyboard.press('F1');
+}
+
+/** Toggles the in-game EN/VI language via System Menu (#btn_language), replacing the removed #hudToolsToggle drawer. */
+export async function toggleLanguageThroughMenu(page: Page): Promise<void> {
+  const sysHost = page.locator('.rml-sys_menu');
+  const openedHere = !(await sysHost.isVisible().catch(() => false));
+  if (openedHere) {
+    await page.keyboard.press('u');
+    const menuHost = page.locator('.rml-window_menu');
+    if (await menuHost.waitFor({ state: 'attached', timeout: 5_000 }).then(() => true).catch(() => false)) {
+      await page.evaluate(() => {
+        const host = document.querySelector('.rml-window_menu');
+        const rows = [...(host?.shadowRoot?.querySelectorAll('.menu-row') ?? [])];
+        const sys = rows.find((r) => /System|Hệ thống/i.test(r.textContent ?? ''));
+        if (sys instanceof HTMLElement) sys.click();
+      });
+    } else {
+      await page.keyboard.press('Escape');
+    }
+    await sysHost.waitFor({ state: 'attached', timeout: 5_000 });
+  }
+  await page.evaluate(() => {
+    const btn = document.querySelector('.rml-sys_menu')?.shadowRoot?.getElementById('btn_language');
+    if (btn instanceof HTMLElement) btn.click();
+  });
+  if (openedHere) {
+    await page.evaluate(() => {
+      const close = document.querySelector('.rml-sys_menu')?.shadowRoot?.querySelector<HTMLElement>('[data-event-click="sys_menu_close"], .sys-menu-close, #btn_close');
+      if (close) close.click();
+    });
+    if (await sysHost.isVisible().catch(() => false)) {
+      await page.keyboard.press('Escape');
+    }
+    await sysHost.waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {});
+  }
+}

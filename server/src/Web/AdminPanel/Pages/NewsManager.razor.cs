@@ -11,6 +11,7 @@ using HNMO.GameLogic.PlugIns.News;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
@@ -54,6 +55,12 @@ public partial class NewsManager : ComponentBase
 
     [Inject]
     private ILogger<NewsManager> Logger { get; set; } = null!;
+
+    [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
+    [Inject]
+    private NavigationManager Navigation { get; set; } = null!;
 
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -147,6 +154,7 @@ public partial class NewsManager : ComponentBase
         try
         {
             this._configuration.MaxVisiblePosts = Math.Clamp(this._configuration.MaxVisiblePosts, 1, 100);
+            using var pageSave = PageSave.Begin(this.Services, this.Navigation);
             await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, this._configuration, this._isActive).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(L("Saved news settings.", "Đã lưu cài đặt tin tức."));
