@@ -509,6 +509,8 @@ void mu::ui::window::COptionWindow::BindRmlModel(Rml::DataModelConstructor& c, O
     // Interface/UI tab.
     c.Bind("show_fps_counter", &model.showFpsCounter);
     c.Bind("show_fps_counter_label", &model.showFpsCounterLabel);
+    c.Bind("show_ping", &model.showPing);
+    c.Bind("show_ping_label", &model.showPingLabel);
     c.Bind("show_debug_info", &model.showDebugInfo);
     c.Bind("show_debug_info_label", &model.showDebugInfoLabel);
     c.Bind("theme_labels", &model.themeLabels);
@@ -638,6 +640,8 @@ void mu::ui::window::COptionWindow::BindRmlModel(Rml::DataModelConstructor& c, O
 
     c.BindEventCallback("option_toggle_show_fps_counter",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { RmlToggleShowFpsCounter(); });
+    c.BindEventCallback("option_toggle_show_ping",
+        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { RmlToggleShowPing(); });
     c.BindEventCallback("option_toggle_show_debug_info",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { RmlToggleShowDebugInfo(); });
 
@@ -1074,6 +1078,13 @@ void mu::ui::window::COptionWindow::RmlFpsCapChanged(int index)
     // VSync toggle re-asserts -1 (a pre-existing characteristic of SetTargetFps, not new here).
     SetTargetFps(fps);
     GameConfig::GetInstance().SetFpsCap(fps);
+    GameConfig::GetInstance().Save();
+}
+
+void mu::ui::window::COptionWindow::RmlToggleShowPing()
+{
+    const bool next = !GameConfig::GetInstance().GetShowPing();
+    GameConfig::GetInstance().SetShowPing(next);
     GameConfig::GetInstance().Save();
 }
 
@@ -1842,6 +1853,8 @@ void mu::ui::window::COptionWindow::SyncRmlModel()
     SyncLabel(model.anisotropyRowLabel, "anisotropy_row_label", I18N::Game::AnisotropicFiltering);
     SyncLabel(model.anisotropyTooltip, "anisotropy_tooltip", I18N::Game::AnisotropicFilteringTooltip);
     SyncLabel(model.showFpsCounterLabel, "show_fps_counter_label", I18N::Game::ShowFPSCounter);
+    SyncLabel(model.showPingLabel, "show_ping_label",
+              GameConfig::GetInstance().IsVietnamese() ? L"Hiện ping" : L"Show ping");
     SyncLabel(model.showDebugInfoLabel, "show_debug_info_label", I18N::Game::ShowDebugInfo);
     SyncLabel(model.themeRowLabel, "theme_row_label", I18N::Game::UITheme);
     SyncLabel(model.uiScaleRowLabel, "ui_scale_row_label", I18N::Game::UIScale);
@@ -1985,8 +1998,10 @@ void mu::ui::window::COptionWindow::SyncRmlModel()
                       FindValueIndex(s_AnisotropyValues, GameConfig::GetInstance().GetAnisotropy()));
 
     const bool showFpsCounter = GetShowFpsCounter();
+    const bool showPing = GameConfig::GetInstance().GetShowPing();
     const bool showDebugInfo = GetShowDebugInfo();
     if (model.showFpsCounter != showFpsCounter) { model.showFpsCounter = showFpsCounter; m_RmlView.MarkDirty("show_fps_counter"); }
+    if (model.showPing != showPing) { model.showPing = showPing; m_RmlView.MarkDirty("show_ping"); }
     if (model.showDebugInfo != showDebugInfo) { model.showDebugInfo = showDebugInfo; m_RmlView.MarkDirty("show_debug_info"); }
 
     m_iThemeIndex = FindCurrentThemeIndex();

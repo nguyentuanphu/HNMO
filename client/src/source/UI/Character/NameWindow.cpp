@@ -15,6 +15,7 @@
 #include "Camera/CameraProjection.h"
 #include "Camera/CameraState.h"
 #include "UI/Combat/MonsterHealthBar.h"
+#include "UI/HUD/PingDisplay.h"
 #include "UI/HUD/HudStatus.h"
 #include "World/GameMaps/GMBattleCastle.h"
 #include "World/GameMaps/GMHellas.h"
@@ -298,6 +299,27 @@ void mu::ui::window::CNameWindow::RenderLabels()
     RenderMonsterHealthBars();
     DrawPersonalShopTitleImp();
     const std::string_view activeLocale = GameConfig::GetInstance().IsVietnamese() ? "vi" : "en";
+    if (GameConfig::GetInstance().GetShowPing())
+    {
+        const auto pingSnap = UI::Hud::GlobalPingDisplayTracker().GetSnapshot();
+        const std::string pingText = GameConfig::GetInstance().IsVietnamese() ? pingSnap.textVi : pingSnap.textEn;
+        if (pingSnap.connected && pingSnap.medianRttMs.has_value())
+        {
+            if (pingSnap.tier == UI::Hud::NetworkQualityTier::Good)
+                g_pRenderText->SetTextColor(120, 255, 160, 255);
+            else if (pingSnap.tier == UI::Hud::NetworkQualityTier::Fair)
+                g_pRenderText->SetTextColor(255, 220, 120, 255);
+            else
+                g_pRenderText->SetTextColor(255, 120, 120, 255);
+        }
+        else
+        {
+            g_pRenderText->SetTextColor(210, 220, 235, 255);
+        }
+        g_pRenderText->SetBgColor(12, 18, 28, 190);
+        const std::wstring wPing = Core::Text::FromUtf8(pingText);
+        g_pRenderText->RenderText(634, 4, wPing.c_str(), 0, 0, RT3_WRITE_RIGHT_TO_LEFT);
+    }
     if (GameLogic::DevQa::GlobalDevQaBotDriver().ShouldRenderOverlay())
     {
         const auto vm = GameLogic::DevQa::GlobalDevQaBotDriver().BuildOverlayViewModel(

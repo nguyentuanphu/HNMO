@@ -147,6 +147,7 @@ using namespace mu::ui::window;
 #include "UI/Hnmo/HnmoGroup4Windows.h"
 #include "UI/Hnmo/HnmoGroup5Windows.h"
 #include "UI/Hnmo/HnmoGroup6And7Windows.h"
+#include "UI/HUD/PingDisplay.h"
 #include "UI/Hnmo/HnmoInspectBridge.h"
 #include "UI/Hnmo/HnmoNpcBuyBackWindow.h"
 #include "UI/Hnmo/HnmoRankingWindow.h"
@@ -7295,6 +7296,9 @@ void ReceiveTradeExit(const BYTE* ReceiveBuffer)
 
 void ReceivePing(const BYTE* ReceiveBuffer)
 {
+    const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    UI::Hud::GlobalPingDisplayTracker().RecordServerPingArrival(nowMs);
     SocketClient->ToGameServer()->SendPingResponse();
 }
 

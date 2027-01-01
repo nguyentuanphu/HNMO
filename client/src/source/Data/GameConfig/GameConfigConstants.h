@@ -64,6 +64,7 @@ namespace CfgKeys
     // Animates characters on worker threads when many are in view. Off unless set here or
     // started with --enable-taskpool; manual config.ini edit only.
     inline constexpr wchar_t CfgKeyEnableAnimationTaskPool[] = L"EnableAnimationTaskPool";
+    inline constexpr wchar_t CfgKeyShowPing[] = L"ShowPing";
 
     // Camera
     inline constexpr wchar_t CfgKeyZoom[] = L"Zoom";
@@ -157,6 +158,7 @@ namespace CfgDefaults
     inline constexpr int CfgMaxUIScalePercent = 150;
 
     inline constexpr bool CfgDefaultEnableAnimationTaskPool = false;
+    inline constexpr bool CfgDefaultShowPing = false;
 
     // Opt-in until real effects have been visually checked on target hardware.
     inline constexpr bool CfgDefaultSortParticleDraws = false;
