@@ -91,7 +91,7 @@
                     </div>
                 </div>
 
-                <button type="button" class="btn btn-primary btn-sm" id="fld-save-btn" @onclick="this.Save">
+                <button type="button" class="btn btn-primary btn-sm" id="fld-save-btn" title="@L("Save Fun & Lucky Mode settings and apply immediately", "Lưu cài đặt Chế độ Vui & May mắn và áp dụng ngay")" @onclick="this.Save">
                     @L("Save & LiveApply", "Lưu & Áp dụng ngay")
                 </button>
             </div>
@@ -104,7 +104,7 @@
                 <div class="d-flex flex-wrap gap-2 align-items-center">
                     <input class="form-control form-control-sm" style="max-width: 180px;" id="fld-purge-confirm-input"
                            placeholder="@("PURGE")" @bind="this._purgeConfirmText" />
-                    <button type="button" class="btn btn-outline-danger btn-sm" id="fld-purge-btn" disabled="@this._purgeBusy" @onclick="this.PreviewPurgeAsync">
+                    <button type="button" class="btn btn-outline-danger btn-sm" id="fld-purge-btn" title="@L("Count all [Fun/Clone] items across inventories and vaults before deleting", "Đếm tất cả vật phẩm [Vui/Bản sao] trong túi đồ và rương trước khi xóa")" disabled="@this._purgeBusy" @onclick="this.PreviewPurgeAsync">
                         @L("Preview Fun-Clone items", "Xem trước số lượng Fun-Clone")
                     </button>
                     @if (this._purgePreviewCount is { } previewCount)
@@ -112,7 +112,7 @@
                         <span class="badge text-bg-warning" id="fld-purge-preview">
                             @L($"Found {previewCount} [Fun/Clone] item(s).", $"Tìm thấy {previewCount} vật phẩm [Vui/Bản sao].")
                         </span>
-                        <button type="button" class="btn btn-danger btn-sm" id="fld-purge-confirm-final-btn" disabled="@this._purgeBusy" @onclick="this.ConfirmPurgeAsync">
+                        <button type="button" class="btn btn-danger btn-sm" id="fld-purge-confirm-final-btn" title="@L("Permanently delete all counted [Fun/Clone] items", "Xóa vĩnh viễn toàn bộ vật phẩm [Vui/Bản sao] vừa đếm")" disabled="@this._purgeBusy" @onclick="this.ConfirmPurgeAsync">
                             @L("Confirm permanent deletion", "Xác nhận xóa vĩnh viễn")
                         </button>
                     }

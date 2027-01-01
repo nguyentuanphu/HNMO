@@ -82,7 +82,7 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                 @(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Xem hoặc tùy chỉnh" : "Review or customize")
             </a>
         </div>
-        <button type="button" class="btn btn-sm btn-outline-primary" id="dashboard-dismiss-bw-notice" @onclick="this.DismissBannedWordsNoticeAsync">
+        <button type="button" class="btn btn-sm btn-outline-primary" id="dashboard-dismiss-bw-notice" title="@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Ẩn thông báo quy tắc đặt tên này" : "Dismiss this name rules notice")" @onclick="this.DismissBannedWordsNoticeAsync">
             @(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Đã hiểu" : "Dismiss")
         </button>
     </div>
@@ -141,6 +141,7 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                 <button type="button"
                         class="btn btn-sm btn-outline-secondary"
                         id="finish-setup-show-btn"
+                        title="@(isVi ? "Hiện lại danh sách thiết lập ban đầu" : "Show the setup checklist again")"
                         @onclick="() => this.SetChecklistHidden(false)">
                     @(isVi ? "Hiện danh sách thiết lập" : "Show setup checklist")
                 </button>

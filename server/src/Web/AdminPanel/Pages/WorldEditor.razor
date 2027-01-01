@@ -283,8 +283,8 @@ else
                                         <button type="button" class="btn btn-xs btn-outline-primary py-0 px-1" title="@L("Focus camera on spawn", "Đưa camera tới bãi quái")" @onclick="() => this.FocusTileAsync(spawn.X1, spawn.Y1)">@L("View", "Xem")</button>
                                         @if (object.ReferenceEquals(this._confirmRemoveTarget, spawn))
                                         {
-                                            <button type="button" class="btn btn-xs btn-danger py-0 px-1" @onclick="async () => { this._confirmRemoveTarget = null; await this.RemoveSpawnAsync(spawn); }">✓</button>
-                                            <button type="button" class="btn btn-xs btn-secondary py-0 px-1" @onclick="() => this._confirmRemoveTarget = null">✕</button>
+                                            <button type="button" class="btn btn-xs btn-danger py-0 px-1" title="@L("Confirm removing this entry", "Xác nhận xóa mục này")" @onclick="async () => { this._confirmRemoveTarget = null; await this.RemoveSpawnAsync(spawn); }">✓</button>
+                                            <button type="button" class="btn btn-xs btn-secondary py-0 px-1" title="@L("Keep this entry and cancel removal", "Giữ lại mục này và hủy xóa")" @onclick="() => this._confirmRemoveTarget = null">✕</button>
                                         }
                                         else
                                         {
@@ -323,8 +323,8 @@ else
                                         <button type="button" class="btn btn-xs btn-outline-primary py-0 px-1" @onclick="() => this.FocusTileAsync(gate.X1, gate.Y1)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintEdit">@L("View", "Xem")</button>
                                         @if (object.ReferenceEquals(this._confirmRemoveTarget, gate))
                                         {
-                                            <button type="button" class="btn btn-xs btn-danger py-0 px-1" @onclick="async () => { this._confirmRemoveTarget = null; await this.RemoveEnterGateAsync(gate); }">✓</button>
-                                            <button type="button" class="btn btn-xs btn-secondary py-0 px-1" @onclick="() => this._confirmRemoveTarget = null">✕</button>
+                                            <button type="button" class="btn btn-xs btn-danger py-0 px-1" title="@L("Confirm removing this entry", "Xác nhận xóa mục này")" @onclick="async () => { this._confirmRemoveTarget = null; await this.RemoveEnterGateAsync(gate); }">✓</button>
+                                            <button type="button" class="btn btn-xs btn-secondary py-0 px-1" title="@L("Keep this entry and cancel removal", "Giữ lại mục này và hủy xóa")" @onclick="() => this._confirmRemoveTarget = null">✕</button>
                                         }
                                         else
                                         {
@@ -360,8 +360,8 @@ else
                                         <button type="button" class="btn btn-xs btn-outline-primary py-0 px-1" @onclick="() => this.FocusTileAsync(gate.X1, gate.Y1)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintEdit">@L("View", "Xem")</button>
                                         @if (object.ReferenceEquals(this._confirmRemoveTarget, gate))
                                         {
-                                            <button type="button" class="btn btn-xs btn-danger py-0 px-1" @onclick="async () => { this._confirmRemoveTarget = null; await this.RemoveExitGateAsync(gate); }">✓</button>
-                                            <button type="button" class="btn btn-xs btn-secondary py-0 px-1" @onclick="() => this._confirmRemoveTarget = null">✕</button>
+                                            <button type="button" class="btn btn-xs btn-danger py-0 px-1" title="@L("Confirm removing this entry", "Xác nhận xóa mục này")" @onclick="async () => { this._confirmRemoveTarget = null; await this.RemoveExitGateAsync(gate); }">✓</button>
+                                            <button type="button" class="btn btn-xs btn-secondary py-0 px-1" title="@L("Keep this entry and cancel removal", "Giữ lại mục này và hủy xóa")" @onclick="() => this._confirmRemoveTarget = null">✕</button>
                                         }
                                         else
                                         {
@@ -402,8 +402,8 @@ else
                                         <button type="button" class="btn btn-xs btn-outline-primary py-0 px-1" @onclick="() => this.SelectWorldObjectAsync(obj.Index)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintEdit">@L("Focus", "Tới")</button>
                                         @if (object.ReferenceEquals(this._confirmRemoveTarget, obj))
                                         {
-                                            <button type="button" class="btn btn-xs btn-danger py-0 px-1" @onclick="async () => { this._confirmRemoveTarget = null; await this.RemoveWorldObjectAsync(obj.Index); }">✓</button>
-                                            <button type="button" class="btn btn-xs btn-secondary py-0 px-1" @onclick="() => this._confirmRemoveTarget = null">✕</button>
+                                            <button type="button" class="btn btn-xs btn-danger py-0 px-1" title="@L("Confirm removing this entry", "Xác nhận xóa mục này")" @onclick="async () => { this._confirmRemoveTarget = null; await this.RemoveWorldObjectAsync(obj.Index); }">✓</button>
+                                            <button type="button" class="btn btn-xs btn-secondary py-0 px-1" title="@L("Keep this entry and cancel removal", "Giữ lại mục này và hủy xóa")" @onclick="() => this._confirmRemoveTarget = null">✕</button>
                                         }
                                         else
                                         {
