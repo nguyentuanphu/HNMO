@@ -33,6 +33,9 @@ export interface CustomRanksStatePayload {
     character: string;
     selectedRankId: string;
     resolvedRankId: string;
+    activeTitleId?: string;
+    activeBadgeId?: string;
+    grantedIds?: string[];
     titleEn: string;
     titleVi: string;
     colorHex: string;
