@@ -131,6 +131,15 @@ export class WindowMenu {
     this.doc.root.style.setProperty('--hud-scale', String(scale));
     this.doc.root.style.setProperty('--board-scale', '1');
     this.doc.update();
+    const panel = this.doc.$('#panel');
+    if (panel) {
+      panel.style.transform = '';
+      const rect = panel.getBoundingClientRect();
+      const maxRight = window.innerWidth - 4;
+      if (rect.width > 0 && rect.right > maxRight) {
+        panel.style.transform = `translateX(${Math.round((maxRight - rect.right) / scale)}px)`;
+      }
+    }
   }
 
   private select(index: number): void {

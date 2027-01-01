@@ -197,40 +197,28 @@ const S9_ART_BASE = '/data/Interface/RmlUi/themes/s9/art';
 /** Shadow-root bronze/crimson Season 9 frame overrides for RML windows lacking a dedicated themes/s9/ file. */
 export const S9_FALLBACK_WINDOW_CSS = `
 #panel, .hnmo-s9-shadow-panel {
-  box-sizing: border-box !important;
-  border: 12px solid transparent !important;
-  border-image: url("__S9_ART__/box.png") 12 fill / 12px stretch !important;
+  background-color: #16100c !important;
+  background-image: url("__S9_ART__/panel_scrim_s9.png") !important;
+  background-size: 100% 100% !important;
+  border-color: #8a6d3b !important;
+  box-shadow: inset 0 0 0 1px rgba(212, 175, 110, 0.35), inset 0 0 0 2px #5e4724, 0 4px 16px rgba(0, 0, 0, 0.65) !important;
   color: #e6dcc8 !important;
-  background: none !important;
 }
 #panel :is(.title, .panel-title, .dialog-title, #title) {
   color: #ffe0a0 !important;
 }
 #panel :is(button, .btn, .dialog-btn, .box-btn, .entry-btn, .menu-btn, .hnmo-btn, .kanturu-btn, .temple-btn, .igs-btn):not(.close-btn):not(#btn_close):not(#btn_exit):not(.hnmo-close):not(#frame_corner_close):not(#igs_close):not(.tab-btn):not(.hnmo-tab):not(.page-btn):not(.igs-page-btn):not(.igs-storage-page-btn):not(.arrow-btn):not(.icon-btn):not(.igs-icon-btn):not(.modern-icon-btn-px):not(.nq-more-up):not(.nq-more-down) {
-  box-sizing: border-box !important;
   color: #f0e2c0 !important;
-  border: 0 solid transparent !important;
-  border-width: 0 8px !important;
-  padding: 0 4px !important;
-  background: none !important;
-  border-image: url("__S9_ART__/btn_s01.png") 0 23% fill / 0 8px stretch !important;
+  background-image: url("__S9_ART__/btn_plate_s9.png") !important;
+  background-size: 100% 100% !important;
+  border-color: #9e7a43 !important;
 }
 #panel :is(button, .btn, .dialog-btn, .box-btn, .entry-btn, .menu-btn, .hnmo-btn, .kanturu-btn, .temple-btn, .igs-btn):not(.close-btn):not(#btn_close):not(#btn_exit):not(.hnmo-close):not(#frame_corner_close):not(#igs_close):not(.tab-btn):not(.hnmo-tab):not(.page-btn):not(.igs-page-btn):not(.igs-storage-page-btn):not(.arrow-btn):not(.icon-btn):not(.igs-icon-btn):not(.modern-icon-btn-px):not(.nq-more-up):not(.nq-more-down):hover:not(:disabled) {
   color: #ffffff !important;
-  border-image: url("__S9_ART__/btn_s02.png") 0 23% fill / 0 8px stretch !important;
+  filter: brightness(1.16) !important;
 }
 #panel :is(button, .btn, .dialog-btn, .box-btn, .entry-btn, .menu-btn, .hnmo-btn, .kanturu-btn, .temple-btn, .igs-btn):not(.close-btn):not(#btn_close):not(#btn_exit):not(.hnmo-close):not(#frame_corner_close):not(#igs_close):not(.tab-btn):not(.hnmo-tab):not(.page-btn):not(.igs-page-btn):not(.igs-storage-page-btn):not(.arrow-btn):not(.icon-btn):not(.igs-icon-btn):not(.modern-icon-btn-px):not(.nq-more-up):not(.nq-more-down):active:not(:disabled) {
-  border-image: url("__S9_ART__/btn_s03.png") 0 23% fill / 0 8px stretch !important;
-}
-#panel :is(.close-btn, #btn_close, #btn_exit, .hnmo-close, #frame_corner_close, #igs_close) {
-  border-image: none !important;
-  background: url("__S9_ART__/btn_close01.png") center / 19px 19px no-repeat !important;
-}
-#panel :is(.close-btn, #btn_close, #btn_exit, .hnmo-close, #frame_corner_close, #igs_close):hover {
-  background-image: url("__S9_ART__/btn_close02.png") !important;
-}
-#panel :is(.close-btn, #btn_close, #btn_exit, .hnmo-close, #frame_corner_close, #igs_close):active {
-  background-image: url("__S9_ART__/btn_close03.png") !important;
+  filter: brightness(0.92) !important;
 }
 `;
 
