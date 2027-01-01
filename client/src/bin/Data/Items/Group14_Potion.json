@@ -8,15 +8,11 @@
         "en": "Apple",
         "vi": "Táo"
       },
-      "tags": [
-        "healingPotion"
-      ],
+      "tags": ["healingPotion"],
       "description": [
         {
           "text": "@numberOfItems",
-          "when": [
-            "durability"
-          ]
+          "when": ["durability"]
         }
       ],
       "width": 1,
@@ -32,15 +28,11 @@
         "en": "Small Healing Potion",
         "vi": "Bình Máu Nhỏ"
       },
-      "tags": [
-        "healingPotion"
-      ],
+      "tags": ["healingPotion"],
       "description": [
         {
           "text": "@numberOfItems",
-          "when": [
-            "durability"
-          ]
+          "when": ["durability"]
         }
       ],
       "width": 1,
@@ -56,15 +48,11 @@
         "en": "Healing Potion",
         "vi": "Bình Máu Vừa"
       },
-      "tags": [
-        "healingPotion"
-      ],
+      "tags": ["healingPotion"],
       "description": [
         {
           "text": "@numberOfItems",
-          "when": [
-            "durability"
-          ]
+          "when": ["durability"]
         }
       ],
       "width": 1,
@@ -80,15 +68,11 @@
         "en": "Large Healing Potion",
         "vi": "Bình Máu Lớn"
       },
-      "tags": [
-        "healingPotion"
-      ],
+      "tags": ["healingPotion"],
       "description": [
         {
           "text": "@numberOfItems",
-          "when": [
-            "durability"
-          ]
+          "when": ["durability"]
         }
       ],
       "width": 1,
@@ -104,15 +88,11 @@
         "en": "Small Mana Potion",
         "vi": "Bình Mana Nhỏ"
       },
-      "tags": [
-        "manaPotion"
-      ],
+      "tags": ["manaPotion"],
       "description": [
         {
           "text": "@numberOfItems",
-          "when": [
-            "durability"
-          ]
+          "when": ["durability"]
         }
       ],
       "width": 1,
@@ -128,15 +108,11 @@
         "en": "Mana Potion",
         "vi": "Bình Mana Vừa"
       },
-      "tags": [
-        "manaPotion"
-      ],
+      "tags": ["manaPotion"],
       "description": [
         {
           "text": "@numberOfItems",
-          "when": [
-            "durability"
-          ]
+          "when": ["durability"]
         }
       ],
       "width": 1,
@@ -152,15 +128,11 @@
         "en": "Large Mana Potion",
         "vi": "Bình Mana Lớn"
       },
-      "tags": [
-        "manaPotion"
-      ],
+      "tags": ["manaPotion"],
       "description": [
         {
           "text": "@numberOfItems",
-          "when": [
-            "durability"
-          ]
+          "when": ["durability"]
         }
       ],
       "width": 1,
@@ -183,10 +155,7 @@
             "vi": "Tăng sát thương +20%"
           },
           "color": "darkRed",
-          "levels": [
-            0,
-            0
-          ]
+          "levels": [0, 0]
         },
         {
           "text": {
@@ -194,10 +163,7 @@
             "vi": "Kéo dài 60 giây"
           },
           "color": "darkRed",
-          "levels": [
-            0,
-            0
-          ]
+          "levels": [0, 0]
         },
         {
           "text": {
@@ -205,10 +171,7 @@
             "vi": "Chỉ có tác dụng với cổng thành và tượng"
           },
           "color": "darkRed",
-          "levels": [
-            0,
-            0
-          ]
+          "levels": [0, 0]
         },
         {
           "text": {
@@ -216,10 +179,7 @@
             "vi": "Tăng tốc độ hồi AG +8"
           },
           "color": "darkRed",
-          "levels": [
-            1,
-            1
-          ]
+          "levels": [1, 1]
         },
         {
           "text": {
@@ -227,10 +187,7 @@
             "vi": "Tăng kháng Sét và Băng"
           },
           "color": "darkRed",
-          "levels": [
-            1,
-            1
-          ]
+          "levels": [1, 1]
         },
         {
           "text": {
@@ -238,10 +195,7 @@
             "vi": "Tăng tốc độ tấn công +20"
           },
           "color": "darkRed",
-          "levels": [
-            1,
-            1
-          ]
+          "levels": [1, 1]
         }
       ],
       "nameLines": [
@@ -250,27 +204,17 @@
             "en": "Potion of bless",
             "vi": "Thuốc Ước Nguyện"
           },
-          "levels": [
-            0,
-            0
-          ]
+          "levels": [0, 0]
         },
         {
           "text": {
             "en": "Potion of soul",
             "vi": "Thuốc Tâm Linh"
           },
-          "levels": [
-            1,
-            1
-          ]
+          "levels": [1, 1]
         }
       ],
-      "groundLabels": [
-        {
-          "style": "white"
-        }
-      ],
+      "groundLabels": [{"style": "white"}],
       "width": 1,
       "height": 1,
       "sellValue": 30,
@@ -285,9 +229,7 @@
       "description": [
         {
           "text": "@numberOfItems",
-          "when": [
-            "durability"
-          ]
+          "when": ["durability"]
         }
       ],
       "width": 1,
@@ -307,28 +249,14 @@
           "text": {
             "en": "{name}"
           },
-          "levels": [
-            0,
-            0
-          ]
+          "levels": [0, 0]
         },
         {
           "text": "@oliveOfLove",
-          "levels": [
-            1,
-            1
-          ]
+          "levels": [1, 1]
         }
       ],
-      "groundLabels": [
-        {
-          "style": "white",
-          "levels": [
-            1,
-            1
-          ]
-        }
-      ],
+      "groundLabels": [{"style": "white", "levels": [1, 1]}],
       "width": 1,
       "height": 2,
       "level": 15,
@@ -347,10 +275,7 @@
             "en": "Warp to the corresponding area after 3 seconds",
             "vi": "Dịch chuyển đến nơi tương ứng sau 3 giây"
           },
-          "levels": [
-            1,
-            8
-          ]
+          "levels": [1, 8]
         }
       ],
       "width": 1,
@@ -371,57 +296,39 @@
             "en": "When you drop it on the ground,",
             "vi": "Khi ném xuống đất,"
           },
-          "levels": [
-            7,
-            7
-          ]
+          "levels": [7, 7]
         },
         {
           "text": {
             "en": "[Rena/Zen/Jewel/Item]",
             "vi": "[Rena/Zen/Ngọc/Vật phẩm]"
           },
-          "levels": [
-            7,
-            7
-          ]
+          "levels": [7, 7]
         },
         {
           "text": {
             "en": "you will get one of the above items.",
             "vi": "bạn sẽ nhận được một trong các món trên."
           },
-          "levels": [
-            7,
-            7
-          ]
+          "levels": [7, 7]
         },
         {
           "text": {
             "en": "Free entrance to Kalima",
             "vi": "Vào Kalima miễn phí"
           },
-          "levels": [
-            14,
-            14
-          ]
+          "levels": [14, 14]
         },
         {
           "text": {
             "en": "Increase stamina",
             "vi": "Tăng thể lực"
           },
-          "levels": [
-            14,
-            14
-          ]
+          "levels": [14, 14]
         },
         {
           "text": "@throwForZenOrItems",
-          "when": [
-            "level!=7",
-            "level!=14"
-          ]
+          "when": ["level!=7", "level!=14"]
         },
         {
           "text": "@cannotBeSold",
@@ -430,10 +337,7 @@
         {
           "text": "@cannotStoreInVault",
           "color": "red",
-          "levels": [
-            13,
-            13
-          ]
+          "levels": [13, 13]
         }
       ],
       "nameLines": [
@@ -441,192 +345,112 @@
           "text": {
             "en": "{name}"
           },
-          "levels": [
-            0,
-            0
-          ]
+          "levels": [0, 0]
         },
         {
           "text": {
             "en": "Star of Sacred Birth",
             "vi": "Ngôi sao may mắn"
           },
-          "levels": [
-            1,
-            1
-          ]
+          "levels": [1, 1]
         },
         {
           "text": {
             "en": "Firecracker",
             "vi": "Pháo nổ"
           },
-          "levels": [
-            2,
-            2
-          ]
+          "levels": [2, 2]
         },
         {
           "text": {
             "en": "Heart of love",
             "vi": "Trái tim tình yêu"
           },
-          "levels": [
-            3,
-            3
-          ]
+          "levels": [3, 3]
         },
         {
           "text": "@oliveOfLove",
-          "levels": [
-            4,
-            4
-          ]
+          "levels": [4, 4]
         },
         {
           "text": {
             "en": "Silver medal",
             "vi": "Huy chương bạc"
           },
-          "levels": [
-            5,
-            5
-          ]
+          "levels": [5, 5]
         },
         {
           "text": {
             "en": "Gold medal",
             "vi": "Huy chương vàng"
           },
-          "levels": [
-            6,
-            6
-          ]
+          "levels": [6, 6]
         },
         {
           "text": {
             "en": "Box of Heaven",
             "vi": "Hộp của Vua"
           },
-          "levels": [
-            7,
-            7
-          ]
+          "levels": [7, 7]
         },
         {
           "text": {
             "en": "Box of Kundun +1",
             "vi": "Hộp Kundun +1"
           },
-          "levels": [
-            8,
-            8
-          ]
+          "levels": [8, 8]
         },
         {
           "text": {
             "en": "Box of Kundun +2",
             "vi": "Hộp Kundun +2"
           },
-          "levels": [
-            9,
-            9
-          ]
+          "levels": [9, 9]
         },
         {
           "text": {
             "en": "Box of Kundun +3",
             "vi": "Hộp Kundun +3"
           },
-          "levels": [
-            10,
-            10
-          ]
+          "levels": [10, 10]
         },
         {
           "text": {
             "en": "Box of Kundun +4",
             "vi": "Hộp Kundun +4"
           },
-          "levels": [
-            11,
-            11
-          ]
+          "levels": [11, 11]
         },
         {
           "text": {
             "en": "Box of Kundun +5",
             "vi": "Hộp Kundun +5"
           },
-          "levels": [
-            12,
-            12
-          ]
+          "levels": [12, 12]
         },
         {
           "text": {
             "en": "Heart of Dark Lord",
             "vi": "Trái tim Chúa tể"
           },
-          "levels": [
-            13,
-            13
-          ]
+          "levels": [13, 13]
         },
         {
           "text": {
             "en": "Blue lucky pouch",
             "vi": "Túi may mắn xanh dương"
           },
-          "levels": [
-            14,
-            14
-          ]
+          "levels": [14, 14]
         },
         {
           "text": {
             "en": "Red lucky pouch",
             "vi": "Túi may mắn đỏ"
           },
-          "levels": [
-            15,
-            15
-          ]
+          "levels": [15, 15]
         }
       ],
-      "groundLabels": [
-        {
-          "style": "white",
-          "levels": [
-            1,
-            1
-          ]
-        },
-        {
-          "style": "white",
-          "levels": [
-            3,
-            3
-          ]
-        },
-        {
-          "style": "white",
-          "levels": [
-            5,
-            6
-          ]
-        },
-        {
-          "style": "white",
-          "levels": [
-            8,
-            12
-          ]
-        },
-        {
-          "style": "eventItem"
-        }
-      ],
+      "groundLabels": [{"style": "white", "levels": [1, 1]}, {"style": "white", "levels": [3, 3]}, {"style": "white", "levels": [5, 6]}, {"style": "white", "levels": [8, 12]}, {"style": "eventItem"}],
       "width": 1,
       "height": 1,
       "sellable": false,
@@ -644,10 +468,7 @@
             "en": "You can register by giving it to the NPC",
             "vi": "Đưa cho NPC để đăng ký"
           },
-          "levels": [
-            0,
-            1
-          ]
+          "levels": [0, 1]
         }
       ],
       "nameLines": [
@@ -656,37 +477,24 @@
             "en": "Zen",
             "vi": "Zen"
           },
-          "levels": [
-            0,
-            0
-          ]
+          "levels": [0, 0]
         },
         {
           "text": {
             "en": "Heart",
             "vi": "Trái tim"
           },
-          "levels": [
-            1,
-            1
-          ]
+          "levels": [1, 1]
         },
         {
           "text": {
             "en": "Chaos Event Gift Certificate",
             "vi": "Phiếu Quà Sự Kiện Hỗn Nguyên"
           },
-          "levels": [
-            2,
-            2
-          ]
+          "levels": [2, 2]
         }
       ],
-      "groundLabels": [
-        {
-          "style": "white"
-        }
-      ],
+      "groundLabels": [{"style": "white"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -697,10 +505,7 @@
         "en": "Jewel of Bless",
         "vi": "Ngọc Ước Nguyện"
       },
-      "tags": [
-        "jewel",
-        "valuable"
-      ],
+      "tags": ["jewel", "valuable"],
       "description": [
         {
           "text": {
@@ -714,11 +519,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "jewel"
-        }
-      ],
+      "groundLabels": [{"style": "jewel"}],
       "width": 1,
       "height": 1,
       "level": 25,
@@ -731,10 +532,7 @@
         "en": "Jewel of Soul",
         "vi": "Ngọc Tâm Linh"
       },
-      "tags": [
-        "jewel",
-        "valuable"
-      ],
+      "tags": ["jewel", "valuable"],
       "description": [
         {
           "text": {
@@ -748,11 +546,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "jewel"
-        }
-      ],
+      "groundLabels": [{"style": "jewel"}],
       "width": 1,
       "height": 1,
       "level": 30,
@@ -765,11 +559,7 @@
         "en": "Zen",
         "vi": "Zen"
       },
-      "groundLabels": [
-        {
-          "style": "zen"
-        }
-      ],
+      "groundLabels": [{"style": "zen"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -780,10 +570,7 @@
         "en": "Jewel of Life",
         "vi": "Ngọc Sinh Mệnh"
       },
-      "tags": [
-        "jewel",
-        "valuable"
-      ],
+      "tags": ["jewel", "valuable"],
       "description": [
         {
           "text": {
@@ -797,11 +584,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "jewel"
-        }
-      ],
+      "groundLabels": [{"style": "jewel"}],
       "width": 1,
       "height": 1,
       "level": 72,
@@ -823,11 +606,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "devilSquareEntry"
-        }
-      ],
+      "groundLabels": [{"style": "devilSquareEntry"}],
       "width": 1,
       "height": 1,
       "level": 1,
@@ -849,11 +628,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "devilSquareEntry"
-        }
-      ],
+      "groundLabels": [{"style": "devilSquareEntry"}],
       "width": 1,
       "height": 1,
       "level": 1,
@@ -878,11 +653,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "devilSquareEntry"
-        }
-      ],
+      "groundLabels": [{"style": "devilSquareEntry"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -909,40 +680,26 @@
             "en": "Used in the online event",
             "vi": "Dùng trong sự kiện trực tuyến"
           },
-          "levels": [
-            1,
-            1
-          ]
+          "levels": [1, 1]
         },
         {
           "text": {
             "en": "Used in the My Friend event.",
             "vi": "Dùng trong sự kiện Bạn Của Tôi."
           },
-          "levels": [
-            2,
-            2
-          ]
+          "levels": [2, 2]
         },
         {
           "text": {
             "en": "Use in siege registration",
             "vi": "Dùng để đăng ký Công Thành"
           },
-          "levels": [
-            3,
-            3
-          ]
+          "levels": [3, 3]
         },
         {
           "text": "@numberOfItems",
-          "when": [
-            "durability"
-          ],
-          "levels": [
-            3,
-            3
-          ]
+          "when": ["durability"],
+          "levels": [3, 3]
         }
       ],
       "nameLines": [
@@ -951,10 +708,7 @@
             "en": "{name}"
           },
           "color": "yellow",
-          "levels": [
-            0,
-            0
-          ]
+          "levels": [0, 0]
         },
         {
           "text": {
@@ -962,10 +716,7 @@
             "vi": "Đá"
           },
           "color": "yellow",
-          "levels": [
-            1,
-            1
-          ]
+          "levels": [1, 1]
         },
         {
           "text": {
@@ -973,10 +724,7 @@
             "vi": "Đá Tình Bạn"
           },
           "color": "yellow",
-          "levels": [
-            2,
-            2
-          ]
+          "levels": [2, 2]
         },
         {
           "text": {
@@ -984,24 +732,13 @@
             "vi": "Dấu Hiệu Chúa Tể"
           },
           "color": "yellow",
-          "levels": [
-            3,
-            3
-          ]
+          "levels": [3, 3]
         },
         {
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "eventItem",
-          "levels": [
-            1,
-            3
-          ]
-        }
-      ],
+      "groundLabels": [{"style": "eventItem", "levels": [1, 3]}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -1015,10 +752,7 @@
         "en": "Jewel of Creation",
         "vi": "Ngọc Sáng Tạo"
       },
-      "tags": [
-        "jewel",
-        "valuable"
-      ],
+      "tags": ["jewel", "valuable"],
       "description": [
         {
           "text": {
@@ -1032,11 +766,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "jewel"
-        }
-      ],
+      "groundLabels": [{"style": "jewel"}],
       "width": 1,
       "height": 1,
       "level": 78,
@@ -1048,9 +778,7 @@
         "en": "Scroll of the Emperor",
         "vi": "Cuộn giấy của Hoàng đế"
       },
-      "tags": [
-        "secondClassQuestItem"
-      ],
+      "tags": ["secondClassQuestItem"],
       "description": [
         {
           "text": "@questItem"
@@ -1070,10 +798,7 @@
             "en": "{name}"
           },
           "color": "yellow",
-          "levels": [
-            0,
-            0
-          ]
+          "levels": [0, 0]
         },
         {
           "text": {
@@ -1081,24 +806,13 @@
             "vi": "Nhẫn Danh Dự"
           },
           "color": "yellow",
-          "levels": [
-            1,
-            1
-          ]
+          "levels": [1, 1]
         },
         {
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "questItem",
-          "levels": [
-            1,
-            1
-          ]
-        }
-      ],
+      "groundLabels": [{"style": "questItem", "levels": [1, 1]}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -1113,9 +827,7 @@
         "en": "Broken Sword",
         "vi": "Kiếm gãy"
       },
-      "tags": [
-        "secondClassQuestItem"
-      ],
+      "tags": ["secondClassQuestItem"],
       "description": [
         {
           "text": "@questItem"
@@ -1135,10 +847,7 @@
             "en": "{name}"
           },
           "color": "yellow",
-          "levels": [
-            0,
-            0
-          ]
+          "levels": [0, 0]
         },
         {
           "text": {
@@ -1146,24 +855,13 @@
             "vi": "Viên Ngọc Cổ"
           },
           "color": "yellow",
-          "levels": [
-            1,
-            1
-          ]
+          "levels": [1, 1]
         },
         {
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "questItem",
-          "levels": [
-            1,
-            1
-          ]
-        }
-      ],
+      "groundLabels": [{"style": "questItem", "levels": [1, 1]}],
       "width": 1,
       "height": 2,
       "tradable": false,
@@ -1178,9 +876,12 @@
         "en": "Tear of Elf",
         "vi": "Nước Mắt Tiên Nữ"
       },
-      "tags": [
-        "secondClassQuestItem"
-      ],
+      "nameForms": {
+        "pl": {
+          "acc": "Łzę Elfa"
+        }
+      },
+      "tags": ["secondClassQuestItem"],
       "description": [
         {
           "text": "@questItem"
@@ -1216,9 +917,7 @@
         "en": "Soul Shard of Wizard",
         "vi": "Mảnh Hồn Phù Thủy"
       },
-      "tags": [
-        "secondClassQuestItem"
-      ],
+      "tags": ["secondClassQuestItem"],
       "description": [
         {
           "text": "@questItem"
@@ -1273,10 +972,7 @@
             "en": "{name}"
           },
           "color": "yellow",
-          "levels": [
-            0,
-            0
-          ]
+          "levels": [0, 0]
         },
         {
           "text": {
@@ -1285,11 +981,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "questItem"
-        }
-      ],
+      "groundLabels": [{"style": "questItem"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -1305,10 +997,7 @@
           "text": {
             "en": "{name}"
           },
-          "levels": [
-            0,
-            0
-          ]
+          "levels": [0, 0]
         },
         {
           "text": {
@@ -1316,11 +1005,7 @@
           }
         }
       ],
-      "groundLabels": [
-        {
-          "style": "questItem"
-        }
-      ],
+      "groundLabels": [{"style": "questItem"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -1331,10 +1016,7 @@
         "en": "Jewel of Guardian",
         "vi": "Ngọc Hộ Mệnh"
       },
-      "tags": [
-        "jewel",
-        "valuable"
-      ],
+      "tags": ["jewel", "valuable"],
       "description": [
         {
           "text": {
@@ -1348,11 +1030,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "jewel"
-        }
-      ],
+      "groundLabels": [{"style": "jewel"}],
       "width": 1,
       "height": 1,
       "sellValue": 75,
@@ -1369,9 +1047,7 @@
           "text": "@dropItToReceiveTheGift",
           "colors": [
             {
-              "when": [
-                "level<=1"
-              ],
+              "when": ["level<=1"],
               "color": "purple"
             }
           ]
@@ -1382,34 +1058,17 @@
           "text": {
             "en": "{name}"
           },
-          "levels": [
-            0,
-            0
-          ]
+          "levels": [0, 0]
         },
         {
           "text": {
             "en": "Lilac candy box",
             "vi": "Hộp kẹo tím nhạt"
           },
-          "levels": [
-            1,
-            1
-          ]
+          "levels": [1, 1]
         }
       ],
-      "groundLabels": [
-        {
-          "style": "giftBoxPink",
-          "levels": [
-            0,
-            1
-          ]
-        },
-        {
-          "style": "white"
-        }
-      ],
+      "groundLabels": [{"style": "giftBoxPink", "levels": [0, 1]}, {"style": "white"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -1425,9 +1084,7 @@
           "text": "@dropItToReceiveTheGift",
           "colors": [
             {
-              "when": [
-                "level<=1"
-              ],
+              "when": ["level<=1"],
               "color": "red"
             }
           ]
@@ -1438,34 +1095,17 @@
           "text": {
             "en": "{name}"
           },
-          "levels": [
-            0,
-            0
-          ]
+          "levels": [0, 0]
         },
         {
           "text": {
             "en": "Orange candy box",
             "vi": "Hộp kẹo cam"
           },
-          "levels": [
-            1,
-            1
-          ]
+          "levels": [1, 1]
         }
       ],
-      "groundLabels": [
-        {
-          "style": "giftBoxRed",
-          "levels": [
-            0,
-            1
-          ]
-        },
-        {
-          "style": "white"
-        }
-      ],
+      "groundLabels": [{"style": "giftBoxRed", "levels": [0, 1]}, {"style": "white"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -1481,9 +1121,7 @@
           "text": "@dropItToReceiveTheGift",
           "colors": [
             {
-              "when": [
-                "level<=1"
-              ],
+              "when": ["level<=1"],
               "color": "blue"
             }
           ]
@@ -1494,34 +1132,17 @@
           "text": {
             "en": "{name}"
           },
-          "levels": [
-            0,
-            0
-          ]
+          "levels": [0, 0]
         },
         {
           "text": {
             "en": "Navy candy box",
             "vi": "Hộp kẹo xanh đậm"
           },
-          "levels": [
-            1,
-            1
-          ]
+          "levels": [1, 1]
         }
       ],
-      "groundLabels": [
-        {
-          "style": "giftBoxBlue",
-          "levels": [
-            0,
-            1
-          ]
-        },
-        {
-          "style": "white"
-        }
-      ],
+      "groundLabels": [{"style": "giftBoxBlue", "levels": [0, 1]}, {"style": "white"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -1532,15 +1153,11 @@
         "en": "Small SD Potion",
         "vi": "Bình SD Nhỏ"
       },
-      "tags": [
-        "shieldPotion"
-      ],
+      "tags": ["shieldPotion"],
       "description": [
         {
           "text": "@numberOfItems",
-          "when": [
-            "durability"
-          ]
+          "when": ["durability"]
         }
       ],
       "width": 1,
@@ -1555,15 +1172,11 @@
         "en": "SD Potion",
         "vi": "Bình SD Vừa"
       },
-      "tags": [
-        "shieldPotion"
-      ],
+      "tags": ["shieldPotion"],
       "description": [
         {
           "text": "@numberOfItems",
-          "when": [
-            "durability"
-          ]
+          "when": ["durability"]
         }
       ],
       "width": 1,
@@ -1578,15 +1191,11 @@
         "en": "Large SD Potion",
         "vi": "Bình SD Lớn"
       },
-      "tags": [
-        "shieldPotion"
-      ],
+      "tags": ["shieldPotion"],
       "description": [
         {
           "text": "@numberOfItems",
-          "when": [
-            "durability"
-          ]
+          "when": ["durability"]
         }
       ],
       "width": 1,
@@ -1601,15 +1210,11 @@
         "en": "Small Complex Potion",
         "vi": "Bình Hỗn Hợp Nhỏ"
       },
-      "tags": [
-        "complexPotion"
-      ],
+      "tags": ["complexPotion"],
       "description": [
         {
           "text": "@numberOfItems",
-          "when": [
-            "durability"
-          ]
+          "when": ["durability"]
         }
       ],
       "width": 1,
@@ -1625,15 +1230,11 @@
         "en": "Complex Potion",
         "vi": "Bình Hỗn Hợp Vừa"
       },
-      "tags": [
-        "complexPotion"
-      ],
+      "tags": ["complexPotion"],
       "description": [
         {
           "text": "@numberOfItems",
-          "when": [
-            "durability"
-          ]
+          "when": ["durability"]
         }
       ],
       "width": 1,
@@ -1649,15 +1250,11 @@
         "en": "Large Complex Potion",
         "vi": "Bình Hỗn Hợp Lớn"
       },
-      "tags": [
-        "complexPotion"
-      ],
+      "tags": ["complexPotion"],
       "description": [
         {
           "text": "@numberOfItems",
-          "when": [
-            "durability"
-          ]
+          "when": ["durability"]
         }
       ],
       "width": 1,
@@ -1673,9 +1270,7 @@
         "en": "Gemstone",
         "vi": "Đá Nguyên Thủy"
       },
-      "tags": [
-        "valuable"
-      ],
+      "tags": ["valuable"],
       "description": [
         {
           "text": {
@@ -1692,11 +1287,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "jewel"
-        }
-      ],
+      "groundLabels": [{"style": "jewel"}],
       "width": 1,
       "height": 1,
       "level": 25,
@@ -1709,9 +1300,7 @@
         "en": "Jewel of Harmony",
         "vi": "Đá Tạo Hóa"
       },
-      "tags": [
-        "valuable"
-      ],
+      "tags": ["valuable"],
       "description": [
         {
           "text": "@reinforcementJewel"
@@ -1725,11 +1314,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "jewel"
-        }
-      ],
+      "groundLabels": [{"style": "jewel"}],
       "width": 1,
       "height": 1,
       "level": 25,
@@ -1742,10 +1327,7 @@
         "en": "Lower refining stone",
         "vi": "Đá Tinh Luyện Cấp Thấp"
       },
-      "tags": [
-        "refineStone",
-        "valuable"
-      ],
+      "tags": ["refineStone", "valuable"],
       "description": [
         {
           "text": "@grantPowerToReinforcedItem"
@@ -1759,11 +1341,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "jewel"
-        }
-      ],
+      "groundLabels": [{"style": "jewel"}],
       "width": 1,
       "height": 1,
       "level": 25,
@@ -1776,10 +1354,7 @@
         "en": "Higher refining stone",
         "vi": "Đá Tinh Luyện Cấp Cao"
       },
-      "tags": [
-        "refineStone",
-        "valuable"
-      ],
+      "tags": ["refineStone", "valuable"],
       "description": [
         {
           "text": "@grantPowerToReinforcedItem"
@@ -1793,11 +1368,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "jewel"
-        }
-      ],
+      "groundLabels": [{"style": "jewel"}],
       "width": 1,
       "height": 1,
       "level": 25,
@@ -1823,11 +1394,7 @@
           }
         }
       ],
-      "groundLabels": [
-        {
-          "style": "halloween"
-        }
-      ],
+      "groundLabels": [{"style": "halloween"}],
       "width": 1,
       "height": 1,
       "level": 1,
@@ -1849,9 +1416,7 @@
         },
         {
           "text": "@numberOfItems",
-          "when": [
-            "durability"
-          ]
+          "when": ["durability"]
         }
       ],
       "nameLines": [
@@ -1861,11 +1426,7 @@
           }
         }
       ],
-      "groundLabels": [
-        {
-          "style": "halloween"
-        }
-      ],
+      "groundLabels": [{"style": "halloween"}],
       "width": 1,
       "height": 2,
       "repairable": false
@@ -1886,9 +1447,7 @@
         },
         {
           "text": "@numberOfItems",
-          "when": [
-            "durability"
-          ]
+          "when": ["durability"]
         }
       ],
       "nameLines": [
@@ -1898,11 +1457,7 @@
           }
         }
       ],
-      "groundLabels": [
-        {
-          "style": "halloween"
-        }
-      ],
+      "groundLabels": [{"style": "halloween"}],
       "width": 1,
       "height": 2,
       "repairable": false
@@ -1923,9 +1478,7 @@
         },
         {
           "text": "@numberOfItems",
-          "when": [
-            "durability"
-          ]
+          "when": ["durability"]
         }
       ],
       "nameLines": [
@@ -1935,11 +1488,7 @@
           }
         }
       ],
-      "groundLabels": [
-        {
-          "style": "halloween"
-        }
-      ],
+      "groundLabels": [{"style": "halloween"}],
       "width": 1,
       "height": 2,
       "repairable": false
@@ -1960,9 +1509,7 @@
         },
         {
           "text": "@numberOfItems",
-          "when": [
-            "durability"
-          ]
+          "when": ["durability"]
         }
       ],
       "nameLines": [
@@ -1972,11 +1519,7 @@
           }
         }
       ],
-      "groundLabels": [
-        {
-          "style": "halloween"
-        }
-      ],
+      "groundLabels": [{"style": "halloween"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -1997,9 +1540,7 @@
         },
         {
           "text": "@numberOfItems",
-          "when": [
-            "durability"
-          ]
+          "when": ["durability"]
         }
       ],
       "nameLines": [
@@ -2009,11 +1550,7 @@
           }
         }
       ],
-      "groundLabels": [
-        {
-          "style": "halloween"
-        }
-      ],
+      "groundLabels": [{"style": "halloween"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -2065,9 +1602,7 @@
         "en": "Talisman of Luck",
         "vi": "Bùa may mắn"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": {
@@ -2081,16 +1616,10 @@
             "en": "{durability}% Combination success rate increase",
             "vi": "Tăng tỉ lệ kết hợp thành công {durability}%"
           },
-          "when": [
-            "durability"
-          ]
+          "when": ["durability"]
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 1,
@@ -2106,20 +1635,14 @@
         "en": "Chaos Card",
         "vi": "Thẻ Hỗn Nguyên"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": "@specialItemsWithCombinations",
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 1,
@@ -2166,20 +1689,14 @@
         "en": "Rare Item Ticket1",
         "vi": "Vé vật phẩm hiếm 1"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": "@contactCsTeam",
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 1,
@@ -2195,20 +1712,14 @@
         "en": "Rare Item Ticket2",
         "vi": "Vé vật phẩm hiếm 2"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": "@contactCsTeam",
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 1,
@@ -2224,20 +1735,14 @@
         "en": "Rare Item Ticket3",
         "vi": "Vé vật phẩm hiếm 3"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": "@contactCsTeam",
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 1,
@@ -2253,20 +1758,14 @@
         "en": "Rare Item Ticket4",
         "vi": "Vé vật phẩm hiếm 4"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": "@contactCsTeam",
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 1,
@@ -2282,20 +1781,14 @@
         "en": "Rare Item Ticket5",
         "vi": "Vé vật phẩm hiếm 5"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": "@contactCsTeam",
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 1,
@@ -2336,11 +1829,7 @@
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "questItem"
-        }
-      ],
+      "groundLabels": [{"style": "questItem"}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -2352,9 +1841,7 @@
         "en": "Death-beam Knight Flame",
         "vi": "Ngọn Lửa Hiệp Sĩ Tia Tử Thần"
       },
-      "tags": [
-        "thirdClassQuestItem"
-      ],
+      "tags": ["thirdClassQuestItem"],
       "description": [
         {
           "text": "@questItem"
@@ -2387,9 +1874,7 @@
         "en": "Hell-Miner Horn",
         "vi": "Sừng Hell Maine"
       },
-      "tags": [
-        "thirdClassQuestItem"
-      ],
+      "tags": ["thirdClassQuestItem"],
       "description": [
         {
           "text": "@questItem"
@@ -2422,9 +1907,7 @@
         "en": "Dark Phoenix Feather",
         "vi": "Lông Vũ Phượng Hoàng Bóng Tối"
       },
-      "tags": [
-        "thirdClassQuestItem"
-      ],
+      "tags": ["thirdClassQuestItem"],
       "description": [
         {
           "text": "@questItem"
@@ -2457,9 +1940,7 @@
         "en": "Abyssal Eye",
         "vi": "Mắt Vực Thẳm"
       },
-      "tags": [
-        "thirdClassQuestItem"
-      ],
+      "tags": ["thirdClassQuestItem"],
       "description": [
         {
           "text": "@questItem"
@@ -2492,10 +1973,7 @@
         "en": "Elite Healing Potion",
         "vi": "Bình Máu Tinh Anh"
       },
-      "tags": [
-        "elitePotion",
-        "cashShop"
-      ],
+      "tags": ["elitePotion", "cashShop"],
       "description": [
         {
           "text": "@numberOfItems",
@@ -2509,11 +1987,7 @@
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 1,
@@ -2529,10 +2003,7 @@
         "en": "Elite Mana Potion",
         "vi": "Bình Mana Tinh Anh"
       },
-      "tags": [
-        "elitePotion",
-        "cashShop"
-      ],
+      "tags": ["elitePotion", "cashShop"],
       "description": [
         {
           "text": "@numberOfItems",
@@ -2546,11 +2017,7 @@
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 1,
@@ -2566,10 +2033,7 @@
         "en": "Scroll of Quickness",
         "vi": "Cuộn Nhanh Nhẹn"
       },
-      "tags": [
-        "buffScroll",
-        "cashShop"
-      ],
+      "tags": ["buffScroll", "cashShop"],
       "description": [
         {
           "text": {
@@ -2583,11 +2047,7 @@
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 2,
       "height": 2,
@@ -2603,10 +2063,7 @@
         "en": "Scroll of Defense",
         "vi": "Cuộn phòng thủ"
       },
-      "tags": [
-        "buffScroll",
-        "cashShop"
-      ],
+      "tags": ["buffScroll", "cashShop"],
       "description": [
         {
           "text": {
@@ -2620,11 +2077,7 @@
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 2,
       "height": 2,
@@ -2640,10 +2093,7 @@
         "en": "Scroll of Wrath",
         "vi": "Cuộn giận dữ"
       },
-      "tags": [
-        "buffScroll",
-        "cashShop"
-      ],
+      "tags": ["buffScroll", "cashShop"],
       "description": [
         {
           "text": {
@@ -2657,11 +2107,7 @@
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 2,
       "height": 2,
@@ -2677,10 +2123,7 @@
         "en": "Scroll of Wizardry",
         "vi": "Cuộn phép thuật"
       },
-      "tags": [
-        "buffScroll",
-        "cashShop"
-      ],
+      "tags": ["buffScroll", "cashShop"],
       "description": [
         {
           "text": {
@@ -2694,11 +2137,7 @@
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 2,
       "height": 2,
@@ -2714,10 +2153,7 @@
         "en": "Scroll of Health",
         "vi": "Cuộn sức khỏe"
       },
-      "tags": [
-        "buffScroll",
-        "cashShop"
-      ],
+      "tags": ["buffScroll", "cashShop"],
       "description": [
         {
           "text": {
@@ -2731,11 +2167,7 @@
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 2,
       "height": 2,
@@ -2751,10 +2183,7 @@
         "en": "Scroll of Mana",
         "vi": "Cuộn Mana"
       },
-      "tags": [
-        "buffScroll",
-        "cashShop"
-      ],
+      "tags": ["buffScroll", "cashShop"],
       "description": [
         {
           "text": {
@@ -2768,11 +2197,7 @@
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 2,
       "height": 2,
@@ -2788,10 +2213,7 @@
         "en": "Elixir of Strength",
         "vi": "Tiên Dược Sức Mạnh"
       },
-      "tags": [
-        "elixir",
-        "cashShop"
-      ],
+      "tags": ["elixir", "cashShop"],
       "description": [
         {
           "text": "@numberOfItems",
@@ -2822,11 +2244,7 @@
           "text": "@available"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 2,
@@ -2842,10 +2260,7 @@
         "en": "Elixir of Agility",
         "vi": "Tiên Dược Nhanh Nhẹn"
       },
-      "tags": [
-        "elixir",
-        "cashShop"
-      ],
+      "tags": ["elixir", "cashShop"],
       "description": [
         {
           "text": "@numberOfItems",
@@ -2876,11 +2291,7 @@
           "text": "@available"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 2,
@@ -2896,10 +2307,7 @@
         "en": "Elixir of Health",
         "vi": "Tiên Dược Sinh Lực"
       },
-      "tags": [
-        "elixir",
-        "cashShop"
-      ],
+      "tags": ["elixir", "cashShop"],
       "description": [
         {
           "text": "@numberOfItems",
@@ -2930,11 +2338,7 @@
           "text": "@available"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 2,
@@ -2950,10 +2354,7 @@
         "en": "Elixir of Energy",
         "vi": "Tiên Dược Năng Lượng"
       },
-      "tags": [
-        "elixir",
-        "cashShop"
-      ],
+      "tags": ["elixir", "cashShop"],
       "description": [
         {
           "text": "@numberOfItems",
@@ -2984,11 +2385,7 @@
           "text": "@available"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 2,
@@ -3004,10 +2401,7 @@
         "en": "Elixir of Control",
         "vi": "Tiên Dược Mệnh Lệnh"
       },
-      "tags": [
-        "elixir",
-        "cashShop"
-      ],
+      "tags": ["elixir", "cashShop"],
       "description": [
         {
           "text": "@numberOfItems",
@@ -3045,11 +2439,7 @@
           "text": "@available"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 2,
@@ -3071,11 +2461,7 @@
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -3092,11 +2478,7 @@
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cherryBlossom"
-        }
-      ],
+      "groundLabels": [{"style": "cherryBlossom"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -3122,11 +2504,7 @@
           "color": "purple"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cherryBlossom"
-        }
-      ],
+      "groundLabels": [{"style": "cherryBlossom"}],
       "width": 1,
       "height": 2,
       "repairable": false
@@ -3152,11 +2530,7 @@
           "color": "purple"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cherryBlossom"
-        }
-      ],
+      "groundLabels": [{"style": "cherryBlossom"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -3182,11 +2556,7 @@
           "color": "purple"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cherryBlossom"
-        }
-      ],
+      "groundLabels": [{"style": "cherryBlossom"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -3207,11 +2577,7 @@
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cherryBlossom"
-        }
-      ],
+      "groundLabels": [{"style": "cherryBlossom"}],
       "width": 1,
       "height": 2,
       "repairable": false
@@ -3232,11 +2598,7 @@
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cherryBlossom"
-        }
-      ],
+      "groundLabels": [{"style": "cherryBlossom"}],
       "width": 1,
       "height": 2,
       "repairable": false
@@ -3257,11 +2619,7 @@
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cherryBlossom"
-        }
-      ],
+      "groundLabels": [{"style": "cherryBlossom"}],
       "width": 1,
       "height": 2,
       "repairable": false
@@ -3272,14 +2630,8 @@
         "en": "Summoner Character Card",
         "vi": "Thẻ nhân vật Thuật sư"
       },
-      "tags": [
-        "cashShop"
-      ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "tags": ["cashShop"],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 1,
@@ -3295,20 +2647,14 @@
         "en": "Chaos Card Gold",
         "vi": "Thẻ Hỗn Nguyên Vàng"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": "@specialItemsWithCombinations",
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 1,
@@ -3324,20 +2670,14 @@
         "en": "Chaos Card Rare",
         "vi": "Thẻ Hỗn Nguyên Hiếm"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": "@specialItemsWithCombinations",
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 1,
@@ -3353,9 +2693,7 @@
         "en": "Medium Elite Healing Potion",
         "vi": "Bình Máu Tinh Anh Vừa"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": "@numberOfItems",
@@ -3369,11 +2707,7 @@
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 1,
@@ -3389,20 +2723,14 @@
         "en": "Chaos Card  Mini",
         "vi": "Thẻ Hỗn Nguyên Nhỏ"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": "@specialItemsWithCombinations",
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 1,
@@ -3418,9 +2746,7 @@
         "en": "Talisman of Chaos Assembly",
         "vi": "Bùa Ghép Hỗn Nguyên"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": {
@@ -3444,11 +2770,7 @@
           "color": "purple"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 1,
@@ -3465,10 +2787,7 @@
         "en": "Scroll of Battle",
         "vi": "Cuộn chiến đấu"
       },
-      "tags": [
-        "battleOrStrengthScroll",
-        "cashShop"
-      ],
+      "tags": ["battleOrStrengthScroll", "cashShop"],
       "description": [
         {
           "text": {
@@ -3482,11 +2801,7 @@
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 2,
       "height": 2,
@@ -3502,10 +2817,7 @@
         "en": "Scroll of Strength",
         "vi": "Cuộn sức mạnh"
       },
-      "tags": [
-        "battleOrStrengthScroll",
-        "cashShop"
-      ],
+      "tags": ["battleOrStrengthScroll", "cashShop"],
       "description": [
         {
           "text": {
@@ -3519,11 +2831,7 @@
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 2,
       "height": 2,
@@ -3552,9 +2860,7 @@
       "description": [
         {
           "text": "@numberOfItems",
-          "when": [
-            "durability"
-          ]
+          "when": ["durability"]
         },
         {
           "text": {
@@ -3570,11 +2876,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "eventItem"
-        }
-      ],
+      "groundLabels": [{"style": "eventItem"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -3606,11 +2908,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "questItem"
-        }
-      ],
+      "groundLabels": [{"style": "questItem"}],
       "width": 1,
       "height": 1,
       "level": 32,
@@ -3650,11 +2948,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "questItem"
-        }
-      ],
+      "groundLabels": [{"style": "questItem"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -3678,11 +2972,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "questItem"
-        }
-      ],
+      "groundLabels": [{"style": "questItem"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -3706,11 +2996,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "questItem"
-        }
-      ],
+      "groundLabels": [{"style": "questItem"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -3734,11 +3020,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "questItem"
-        }
-      ],
+      "groundLabels": [{"style": "questItem"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -3762,11 +3044,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "questItem"
-        }
-      ],
+      "groundLabels": [{"style": "questItem"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -3790,11 +3068,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "questItem"
-        }
-      ],
+      "groundLabels": [{"style": "questItem"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -3818,11 +3092,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "questItem"
-        }
-      ],
+      "groundLabels": [{"style": "questItem"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -3855,11 +3125,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "questItem"
-        }
-      ],
+      "groundLabels": [{"style": "questItem"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -3905,11 +3171,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "questItem"
-        }
-      ],
+      "groundLabels": [{"style": "questItem"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -3920,10 +3182,7 @@
         "en": "Silver Key",
         "vi": "Chìa khóa bạc"
       },
-      "tags": [
-        "cashShop",
-        "valuable"
-      ],
+      "tags": ["cashShop", "valuable"],
       "description": [
         {
           "text": {
@@ -3932,11 +3191,7 @@
           }
         }
       ],
-      "groundLabels": [
-        {
-          "style": "eventItem"
-        }
-      ],
+      "groundLabels": [{"style": "eventItem"}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -3952,10 +3207,7 @@
         "en": "Gold Key",
         "vi": "Chìa Khóa Vàng"
       },
-      "tags": [
-        "cashShop",
-        "valuable"
-      ],
+      "tags": ["cashShop", "valuable"],
       "description": [
         {
           "text": {
@@ -3964,11 +3216,7 @@
           }
         }
       ],
-      "groundLabels": [
-        {
-          "style": "eventItem"
-        }
-      ],
+      "groundLabels": [{"style": "eventItem"}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -3984,14 +3232,8 @@
         "en": "Master Skill Reset",
         "vi": "Tẩy Kỹ Năng Bậc Thầy"
       },
-      "tags": [
-        "cashShop"
-      ],
-      "groundLabels": [
-        {
-          "style": "cashShopService"
-        }
-      ],
+      "tags": ["cashShop"],
+      "groundLabels": [{"style": "cashShopService"}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -4006,14 +3248,8 @@
         "en": "Stat Adjustment",
         "vi": "Điều Chỉnh Chỉ Số"
       },
-      "tags": [
-        "cashShop"
-      ],
-      "groundLabels": [
-        {
-          "style": "cashShopService"
-        }
-      ],
+      "tags": ["cashShop"],
+      "groundLabels": [{"style": "cashShopService"}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -4028,14 +3264,8 @@
         "en": "Character Relocation Service",
         "vi": "Dịch Vụ Chuyển Nhân Vật"
       },
-      "tags": [
-        "cashShop"
-      ],
-      "groundLabels": [
-        {
-          "style": "cashShopService"
-        }
-      ],
+      "tags": ["cashShop"],
+      "groundLabels": [{"style": "cashShopService"}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -4050,14 +3280,8 @@
         "en": "Character Rename Service",
         "vi": "Dịch Vụ Đổi Tên Nhân Vật"
       },
-      "tags": [
-        "cashShop"
-      ],
-      "groundLabels": [
-        {
-          "style": "cashShopService"
-        }
-      ],
+      "tags": ["cashShop"],
+      "groundLabels": [{"style": "cashShopService"}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -4072,14 +3296,8 @@
         "en": "Server Relocation Service",
         "vi": "Dịch Vụ Chuyển Máy Chủ"
       },
-      "tags": [
-        "cashShop"
-      ],
-      "groundLabels": [
-        {
-          "style": "cashShopService"
-        }
-      ],
+      "tags": ["cashShop"],
+      "groundLabels": [{"style": "cashShopService"}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -4094,14 +3312,8 @@
         "en": "Premium Package",
         "vi": "Gói Cao Cấp"
       },
-      "tags": [
-        "cashShop"
-      ],
-      "groundLabels": [
-        {
-          "style": "cashShopService"
-        }
-      ],
+      "tags": ["cashShop"],
+      "groundLabels": [{"style": "cashShopService"}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -4116,9 +3328,7 @@
         "en": "Goblin Gold Coin",
         "vi": "Đồng Vàng Goblin"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": {
@@ -4127,11 +3337,7 @@
           }
         }
       ],
-      "groundLabels": [
-        {
-          "style": "eventItem"
-        }
-      ],
+      "groundLabels": [{"style": "eventItem"}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -4146,9 +3352,7 @@
         "en": "Sealed Golden Box",
         "vi": "Hộp vàng niêm phong"
       },
-      "tags": [
-        "valuable"
-      ],
+      "tags": ["valuable"],
       "description": [
         {
           "text": {
@@ -4157,11 +3361,7 @@
           }
         }
       ],
-      "groundLabels": [
-        {
-          "style": "eventItem"
-        }
-      ],
+      "groundLabels": [{"style": "eventItem"}],
       "width": 1,
       "height": 1,
       "droppable": false,
@@ -4173,9 +3373,7 @@
         "en": "Sealed Silver Box",
         "vi": "Hộp Bạc Niêm Phong"
       },
-      "tags": [
-        "valuable"
-      ],
+      "tags": ["valuable"],
       "description": [
         {
           "text": {
@@ -4184,11 +3382,7 @@
           }
         }
       ],
-      "groundLabels": [
-        {
-          "style": "eventItem"
-        }
-      ],
+      "groundLabels": [{"style": "eventItem"}],
       "width": 1,
       "height": 1,
       "droppable": false,
@@ -4200,19 +3394,13 @@
         "en": "Golden Box",
         "vi": "Hộp Vàng"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": "@mayTurnIntoRareItem"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "eventItem"
-        }
-      ],
+      "groundLabels": [{"style": "eventItem"}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -4227,19 +3415,13 @@
         "en": "Silver Box",
         "vi": "Hộp Bạc"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": "@mayTurnIntoRareItem"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "eventItem"
-        }
-      ],
+      "groundLabels": [{"style": "eventItem"}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -4264,14 +3446,8 @@
         "en": "30-Day Pass",
         "vi": "Thẻ 30 Ngày"
       },
-      "tags": [
-        "cashShop"
-      ],
-      "groundLabels": [
-        {
-          "style": "cashShopService"
-        }
-      ],
+      "tags": ["cashShop"],
+      "groundLabels": [{"style": "cashShopService"}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -4286,14 +3462,8 @@
         "en": "90-Day Pass",
         "vi": "Thẻ 90 Ngày"
       },
-      "tags": [
-        "cashShop"
-      ],
-      "groundLabels": [
-        {
-          "style": "cashShopService"
-        }
-      ],
+      "tags": ["cashShop"],
+      "groundLabels": [{"style": "cashShopService"}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -4308,14 +3478,8 @@
         "en": "30-Day Pass - Points",
         "vi": "Thẻ 30 Ngày - Điểm"
       },
-      "tags": [
-        "cashShop"
-      ],
-      "groundLabels": [
-        {
-          "style": "cashShopService"
-        }
-      ],
+      "tags": ["cashShop"],
+      "groundLabels": [{"style": "cashShopService"}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -4330,14 +3494,8 @@
         "en": "90-Day Pass - Points",
         "vi": "Thẻ 90 Ngày - Điểm"
       },
-      "tags": [
-        "cashShop"
-      ],
-      "groundLabels": [
-        {
-          "style": "cashShopService"
-        }
-      ],
+      "tags": ["cashShop"],
+      "groundLabels": [{"style": "cashShopService"}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -4352,14 +3510,8 @@
         "en": "3-Hour Pass",
         "vi": "Thẻ 3 Giờ"
       },
-      "tags": [
-        "cashShop"
-      ],
-      "groundLabels": [
-        {
-          "style": "cashShopService"
-        }
-      ],
+      "tags": ["cashShop"],
+      "groundLabels": [{"style": "cashShopService"}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -4374,14 +3526,8 @@
         "en": "5-Hour Pass",
         "vi": "Thẻ 5 Giờ"
       },
-      "tags": [
-        "cashShop"
-      ],
-      "groundLabels": [
-        {
-          "style": "cashShopService"
-        }
-      ],
+      "tags": ["cashShop"],
+      "groundLabels": [{"style": "cashShopService"}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -4396,14 +3542,8 @@
         "en": "10-Hour Pass",
         "vi": "Thẻ 10 Giờ"
       },
-      "tags": [
-        "cashShop"
-      ],
-      "groundLabels": [
-        {
-          "style": "cashShopService"
-        }
-      ],
+      "tags": ["cashShop"],
+      "groundLabels": [{"style": "cashShopService"}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -4418,9 +3558,7 @@
         "en": "Elite SD Potion",
         "vi": "Bình SD Tinh Anh"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": "@numberOfItems",
@@ -4449,19 +3587,13 @@
         "en": "Package Box A",
         "vi": "Hộp Quà A"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": "@boxOfVariousItems"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopService"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopService"}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -4476,19 +3608,13 @@
         "en": "Package Box B",
         "vi": "Hộp Quà B"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": "@boxOfVariousItems"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopService"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopService"}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -4503,19 +3629,13 @@
         "en": "Package Box C",
         "vi": "Hộp Quà C"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": "@boxOfVariousItems"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopService"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopService"}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -4530,19 +3650,13 @@
         "en": "Package Box D",
         "vi": "Hộp Quà D"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": "@boxOfVariousItems"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopService"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopService"}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -4557,19 +3671,13 @@
         "en": "Package Box E",
         "vi": "Hộp Quà E"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": "@boxOfVariousItems"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopService"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopService"}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -4584,19 +3692,13 @@
         "en": "Package Box F",
         "vi": "Hộp Quà F"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": "@boxOfVariousItems"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopService"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopService"}],
       "width": 1,
       "height": 1,
       "tradable": false,
@@ -4611,9 +3713,7 @@
         "en": "Scroll of Healing",
         "vi": "Cuộn Hồi Máu"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": "@automaticHpRecovery3",
@@ -4651,11 +3751,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "jewelryCase"
-        }
-      ],
+      "groundLabels": [{"style": "jewelryCase"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -4676,11 +3772,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "jewelryCase"
-        }
-      ],
+      "groundLabels": [{"style": "jewelryCase"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -4701,11 +3793,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "jewelryCase"
-        }
-      ],
+      "groundLabels": [{"style": "jewelryCase"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -4726,11 +3814,7 @@
           "color": "yellow"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "jewelryCase"
-        }
-      ],
+      "groundLabels": [{"style": "jewelryCase"}],
       "width": 1,
       "height": 1,
       "repairable": false
@@ -4741,20 +3825,14 @@
         "en": "Rare Item Ticket 7",
         "vi": "Vé vật phẩm hiếm 7"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": "@contactCsTeam",
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 1,
@@ -4770,20 +3848,14 @@
         "en": "Rare Item Ticket 8",
         "vi": "Vé vật phẩm hiếm 8"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": "@contactCsTeam",
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 1,
@@ -4799,20 +3871,14 @@
         "en": "Rare Item Ticket 9",
         "vi": "Vé vật phẩm hiếm 9"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": "@contactCsTeam",
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 1,
@@ -4828,20 +3894,14 @@
         "en": "Rare Item Ticket 10",
         "vi": "Vé vật phẩm hiếm 10"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": "@contactCsTeam",
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 1,
@@ -4857,20 +3917,14 @@
         "en": "Rare Item Ticket 11",
         "vi": "Vé vật phẩm hiếm 11"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": "@contactCsTeam",
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 1,
@@ -4886,20 +3940,14 @@
         "en": "Rare Item Ticket 12",
         "vi": "Vé vật phẩm hiếm 12"
       },
-      "tags": [
-        "cashShop"
-      ],
+      "tags": ["cashShop"],
       "description": [
         {
           "text": "@contactCsTeam",
           "color": "blue"
         }
       ],
-      "groundLabels": [
-        {
-          "style": "cashShopItem"
-        }
-      ],
+      "groundLabels": [{"style": "cashShopItem"}],
       "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 1,
@@ -4938,9 +3986,7 @@
       "description": [
         {
           "text": "@numberOfItems",
-          "when": [
-            "durability"
-          ]
+          "when": ["durability"]
         }
       ],
       "width": 1,
@@ -4957,9 +4003,7 @@
       "description": [
         {
           "text": "@numberOfItems",
-          "when": [
-            "durability"
-          ]
+          "when": ["durability"]
         }
       ],
       "width": 1,
@@ -4976,9 +4020,7 @@
       "description": [
         {
           "text": "@numberOfItems",
-          "when": [
-            "durability"
-          ]
+          "when": ["durability"]
         }
       ],
       "width": 2,
@@ -4995,9 +4037,7 @@
       "description": [
         {
           "text": "@numberOfItems",
-          "when": [
-            "durability"
-          ]
+          "when": ["durability"]
         }
       ],
       "width": 1,
