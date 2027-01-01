@@ -549,7 +549,7 @@ void EmitBottomBanners(Model& m, const BuildOptions& options, int skillType)
     }
 
     // Castle-siege-only badge.
-    if (IsCastleSiegeOnlySkill(skillType))
+    if (IsCastleSiegeOnlySkill(skillType) && !options.allowSiegeSkillsOutsideSiege)
     {
         AddRaw(m, I18N::Game::OnlyInCastleSiege, LineColor::DarkRed);
     }

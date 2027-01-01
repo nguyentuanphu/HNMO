@@ -52,6 +52,7 @@ struct BuildOptions
     int skillType;                // Resolved skill enum (e.g. AT_SKILL_FIRE_BALL)
     int skillSlotIndex;           // Hero's action-bar slot, or -1 in editor
     bool includeCharacterSpecific;
+    bool allowSiegeSkillsOutsideSiege = false;
 };
 
 void BuildModel(const BuildOptions& options, Model& outModel);
