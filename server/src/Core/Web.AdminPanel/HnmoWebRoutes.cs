@@ -87,4 +87,10 @@ public static class HnmoWebRoutes
 
     /// <summary>Provisional admin-only route executing bounded Hub host-account link polling.</summary>
     public const string HostSetupWizardHubPoll = "/api/admin/host/setup-wizard/hub-poll";
+
+    /// <summary>Provisional admin-only route running a bounded reachability check for the chosen public address.</summary>
+    public const string HostSetupWizardProbe = "/api/admin/host/setup-wizard/probe";
+
+    /// <summary>Provisional admin-only route sending a bounded SMTP test email without blocking or ending setup.</summary>
+    public const string HostSetupWizardTestMail = "/api/admin/host/setup-wizard/test-mail";
 }

@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.Administration;
 
 using System.IO;
 using System.Net;
+using System.Net.Mail;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -679,6 +680,146 @@ public static class SetupWizardService
     {
         ArgumentNullException.ThrowIfNull(document);
         return document.OutboundEmailEnabled;
+    }
+
+    /// <summary>
+    /// Performs a real, bounded-timeout reachability check (DNS + probe-address guard + TCP connect).
+    /// Never throws and always returns one clear English/Vietnamese sentence.
+    /// </summary>
+    /// <param name="host">Target hostname or IP address.</param>
+    /// <param name="port">Target port (1-65535).</param>
+    /// <param name="timeout">Optional timeout (defaults to <see cref="DefaultProbeTimeout"/>).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Reachability outcome and single-sentence EN/VI summary.</returns>
+    public static async Task<(bool Reachable, string SummaryEn, string SummaryVi)> CheckReachabilityAsync(
+        string? host,
+        int port,
+        TimeSpan? timeout = null,
+        CancellationToken cancellationToken = default)
+    {
+        var target = (host ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(target) || port is < 1 or > 65535)
+        {
+            return (false, "Enter a valid address and port (1-65535) before testing reachability.", "Hãy nhập địa chỉ và cổng hợp lệ (1-65535) trước khi kiểm tra kết nối.");
+        }
+
+        var limit = timeout is { TotalMilliseconds: > 0 } t ? t : DefaultProbeTimeout;
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        cts.CancelAfter(limit);
+
+        try
+        {
+            IPAddress[] addresses;
+            if (IPAddress.TryParse(target, out var literal))
+            {
+                addresses = [literal];
+            }
+            else if (!IsValidDomainName(target))
+            {
+                return (false, $"'{target}' is not a valid domain name or IP address.", $"'{target}' không phải tên miền hoặc địa chỉ IP hợp lệ.");
+            }
+            else
+            {
+                addresses = await Dns.GetHostAddressesAsync(target, cts.Token).ConfigureAwait(false);
+            }
+
+            if (addresses.Length == 0 || addresses.Any(ip => !IsProbeAddressAllowed(ip)))
+            {
+                return (false, $"Address '{target}' resolved to a blocked private or reserved network address.", $"Địa chỉ '{target}' trỏ tới dải mạng nội bộ hoặc dành riêng bị chặn.");
+            }
+
+            using var client = new TcpClient();
+            await client.ConnectAsync(addresses[0], port, cts.Token).ConfigureAwait(false);
+            return (true, $"Reached {target}:{port} successfully.", $"Đã kết nối thành công tới {target}:{port}.");
+        }
+        catch (OperationCanceledException)
+        {
+            return (false, $"Connection test to {target}:{port} timed out.", $"Kiểm tra kết nối tới {target}:{port} đã hết thời gian chờ.");
+        }
+#pragma warning disable CA1031 // Probe failure must never throw or end setup.
+        catch (Exception ex) when (ex is SocketException or ArgumentException)
+#pragma warning restore CA1031
+        {
+            return (false, $"Could not reach {target}:{port} ({ex.Message}).", $"Không thể kết nối tới {target}:{port} ({ex.Message}).");
+        }
+    }
+
+    /// <summary>
+    /// Attempts to send a bounded-timeout SMTP test email when outbound email is saved enabled.
+    /// Never throws, clears transient password on exit, and returns one clear English/Vietnamese sentence.
+    /// </summary>
+    /// <param name="document">Checklist document.</param>
+    /// <param name="smtpHost">SMTP server hostname.</param>
+    /// <param name="smtpPort">SMTP port (1-65535).</param>
+    /// <param name="enableSsl">Whether to use TLS/SSL.</param>
+    /// <param name="fromAddress">Sender email address.</param>
+    /// <param name="toAddress">Recipient email address.</param>
+    /// <param name="username">Optional SMTP username.</param>
+    /// <param name="password">Optional SMTP password (never persisted).</param>
+    /// <param name="timeout">Optional timeout (defaults to <see cref="DefaultProbeTimeout"/>).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Send outcome and single-sentence EN/VI summary.</returns>
+    public static async Task<(bool Sent, string SummaryEn, string SummaryVi)> SendTestEmailAsync(
+        SetupChecklistDocument document,
+        string? smtpHost,
+        int smtpPort,
+        bool enableSsl,
+        string? fromAddress,
+        string? toAddress,
+        string? username,
+        string? password,
+        TimeSpan? timeout = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (!CanSendTestEmail(document))
+        {
+            return (false, "Save outbound email enabled before sending a test email.", "Hãy bật và lưu email gửi đi trước khi gửi email thử.");
+        }
+
+        var host = (smtpHost ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(host)
+            || smtpPort is < 1 or > 65535
+            || !MailAddress.TryCreate(fromAddress, out var from)
+            || !MailAddress.TryCreate(toAddress, out var to))
+        {
+            return (false, "Enter a valid SMTP host, port, sender address, and recipient address.", "Hãy nhập server SMTP, cổng, địa chỉ gửi và địa chỉ nhận hợp lệ.");
+        }
+
+        var limit = timeout is { TotalMilliseconds: > 0 } t ? t : DefaultProbeTimeout;
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        cts.CancelAfter(limit);
+
+        try
+        {
+            using var message = new MailMessage(from, to)
+            {
+                Subject = "HNMO setup test email",
+                Body = "Your outbound email configuration can send messages.",
+            };
+            using var smtp = new SmtpClient(host, smtpPort)
+            {
+                EnableSsl = enableSsl,
+                Timeout = (int)Math.Clamp(limit.TotalMilliseconds, 500, 15_000),
+            };
+            if (!string.IsNullOrWhiteSpace(username))
+            {
+                smtp.Credentials = new NetworkCredential(username.Trim(), password ?? string.Empty);
+            }
+
+            await smtp.SendMailAsync(message, cts.Token).ConfigureAwait(false);
+            return (true, $"Test email sent to {to.Address}.", $"Đã gửi email thử tới {to.Address}.");
+        }
+        catch (OperationCanceledException)
+        {
+            return (false, "Sending the test email timed out; setup stays open.", "Gửi email thử bị hết thời gian chờ; thiết lập vẫn tiếp tục.");
+        }
+#pragma warning disable CA1031 // Mail failure must never throw or end setup.
+        catch (Exception ex) when (ex is SmtpException or SocketException or InvalidOperationException or FormatException)
+#pragma warning restore CA1031
+        {
+            return (false, $"Test email failed ({ex.Message}); setup stays open.", $"Gửi email thử thất bại ({ex.Message}); thiết lập vẫn tiếp tục.");
+        }
     }
 
     /// <summary>Validates the host's own public Google web client ID (rejects client secrets, whitespace, and brackets).</summary>

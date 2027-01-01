@@ -50,6 +50,8 @@ public static class HostSettingsEndpoints
         endpoints.MapPost(HnmoWebRoutes.HostApplyLive, HandleApplyLive).RequireAuthorization(AdminPolicies.Administrator);
         endpoints.MapPost(HnmoWebRoutes.HostPlannedRestart, HandlePlannedRestartAsync).RequireAuthorization(AdminPolicies.Administrator);
         endpoints.MapPost(HnmoWebRoutes.HostSetupWizardHubPoll, HandleHubLinkPollAsync).RequireAuthorization(AdminPolicies.Administrator);
+        endpoints.MapPost(HnmoWebRoutes.HostSetupWizardProbe, HandleSetupProbeAsync).RequireAuthorization(AdminPolicies.Administrator);
+        endpoints.MapPost(HnmoWebRoutes.HostSetupWizardTestMail, HandleSetupTestMailAsync).RequireAuthorization(AdminPolicies.Administrator);
         return endpoints;
     }
 
@@ -499,10 +501,49 @@ public static class HostSettingsEndpoints
         return Results.Ok(result);
     }
 
+    private static async Task<IResult> HandleSetupProbeAsync(SetupProbeRequest request, System.Threading.CancellationToken cancellationToken)
+    {
+        var (reachable, summaryEn, summaryVi) = await SetupWizardService.CheckReachabilityAsync(
+            request.Host,
+            request.Port,
+            SetupWizardService.DefaultProbeTimeout,
+            cancellationToken).ConfigureAwait(false);
+        return Results.Ok(new { reachable, summaryEn, summaryVi });
+    }
+
+    private static async Task<IResult> HandleSetupTestMailAsync(HttpContext httpContext, SetupTestMailRequest request, System.Threading.CancellationToken cancellationToken)
+    {
+        var path = ResolveChecklistPath(httpContext.RequestServices);
+        var doc = SetupWizardService.LoadChecklist(path, legacyPerSeasonProgress: null, out _);
+        var (sent, summaryEn, summaryVi) = await SetupWizardService.SendTestEmailAsync(
+            doc,
+            request.SmtpHost,
+            request.SmtpPort,
+            request.EnableSsl,
+            request.FromAddress,
+            request.ToAddress,
+            request.Username,
+            request.Password,
+            SetupWizardService.DefaultProbeTimeout,
+            cancellationToken).ConfigureAwait(false);
+        return Results.Ok(new { sent, summaryEn, summaryVi });
+    }
+
     private static IResult Unavailable(string errorEn, string errorVi)
         => Results.Json(new { ok = false, errorEn, errorVi }, statusCode: StatusCodes.Status503ServiceUnavailable);
 
     private sealed record SiegeSkillUpdateRequest(bool Allow);
+
+    private sealed record SetupProbeRequest(string? Host, int Port);
+
+    private sealed record SetupTestMailRequest(
+        string? SmtpHost,
+        int SmtpPort,
+        bool EnableSsl,
+        string? FromAddress,
+        string? ToAddress,
+        string? Username,
+        string? Password);
 
     private sealed record ApplyLiveRequest(string SettingKey, string? Value);
 
