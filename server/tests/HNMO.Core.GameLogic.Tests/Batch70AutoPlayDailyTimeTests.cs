@@ -5,12 +5,11 @@
 namespace HNMO.GameLogic.Tests;
 
 using HNMO.GameLogic.Attributes;
-using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.MuHelper;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Tests.Actions;
 
-/// <summary>Tests Batch #70 Point 6: daily Auto Play time counts on stop/logout, survives restart, and never applies to bots.</summary>
+/// <summary>Tests Batch #70 Point 6 &amp; finish item 4: daily Auto Play time splits across midnight, flushes at most once per minute, survives restart, and never applies to bots.</summary>
 [TestFixture]
 internal sealed class Batch70AutoPlayDailyTimeTests : ActionTestBase
 {
@@ -20,6 +19,7 @@ internal sealed class Batch70AutoPlayDailyTimeTests : ActionTestBase
     {
         var store = new MemoryStore();
         this.Player.Account!.LoginName = "autoplay-user";
+        AutoPlayDailyTimeTracker.ResetPeriodicThrottle("autoplay-user");
         this.Player.Attributes![Stats.Level] = 100;
         var cfg = new MuHelperConfiguration
         {
@@ -51,9 +51,82 @@ internal sealed class Batch70AutoPlayDailyTimeTests : ActionTestBase
         });
     }
 
+    /// <summary>A session spanning UTC midnight credits each day with its own portion instead of charging the entire duration to the last day.</summary>
+    [Test]
+    public void SessionCrossingUtcMidnightSplitsPerDay()
+    {
+        var store = new MemoryStore();
+        this.Player.Account!.LoginName = "midnight-user";
+        AutoPlayDailyTimeTracker.ResetPeriodicThrottle("midnight-user");
+
+        var start = new DateTime(2027, 1, 2, 23, 40, 0, DateTimeKind.Utc);
+        var end = new DateTime(2027, 1, 3, 0, 15, 0, DateTimeKind.Utc);
+
+        var total = AutoPlayDailyTimeTracker.RecordSessionEnd(this.Player, start, end, "UTC", store, "ap.json");
+        var day1 = AutoPlayDailyTimeTracker.GetUsedSeconds("midnight-user", "2027-01-02", store, "ap.json");
+        var day2 = AutoPlayDailyTimeTracker.GetUsedSeconds("midnight-user", "2027-01-03", store, "ap.json");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(total, Is.EqualTo(2100));
+            Assert.That(day1, Is.EqualTo(1200));
+            Assert.That(day2, Is.EqualTo(900));
+        });
+    }
+
+    /// <summary>A session spanning a non-UTC midnight (UTC+7) splits on local midnight, not UTC midnight.</summary>
+    [Test]
+    public void SessionCrossingLocalTimeZoneMidnightSplitsCorrectly()
+    {
+        var tz = "Asia/Ho_Chi_Minh";
+        // 16:45 UTC = 23:45 UTC+7 (Jan 2); 17:20 UTC = 00:20 UTC+7 (Jan 3)
+        var start = new DateTime(2027, 1, 2, 16, 45, 0, DateTimeKind.Utc);
+        var end = new DateTime(2027, 1, 2, 17, 20, 0, DateTimeKind.Utc);
+
+        var slices = AutoPlayDailyTimeTracker.SplitByLocalDay(start, end, tz);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(slices, Has.Count.EqualTo(2));
+            Assert.That(slices[0].DayKey, Is.EqualTo("2027-01-02"));
+            Assert.That(slices[0].Seconds, Is.EqualTo(900));
+            Assert.That(slices[1].DayKey, Is.EqualTo("2027-01-03"));
+            Assert.That(slices[1].Seconds, Is.EqualTo(1200));
+        });
+    }
+
+    /// <summary>Periodic flush writes at most once a minute per player, and stop/logout flushes only the remaining seconds.</summary>
+    [Test]
+    public void PeriodicFlushThrottlesToOncePerMinuteAndStopFlushesRemainder()
+    {
+        var store = new MemoryStore();
+        this.Player.Account!.LoginName = "throttle-user";
+        AutoPlayDailyTimeTracker.ResetPeriodicThrottle("throttle-user");
+
+        var start = new DateTime(2027, 1, 2, 12, 0, 0, DateTimeKind.Utc);
+
+        var tooEarly = AutoPlayDailyTimeTracker.RecordPeriodicProgress(this.Player, start, start.AddSeconds(45), "UTC", store, "ap.json");
+        var firstFlush = AutoPlayDailyTimeTracker.RecordPeriodicProgress(this.Player, start, start.AddSeconds(60), "UTC", store, "ap.json");
+        var throttled = AutoPlayDailyTimeTracker.RecordPeriodicProgress(this.Player, start.AddSeconds(60), start.AddSeconds(90), "UTC", store, "ap.json");
+        var stopFlush = AutoPlayDailyTimeTracker.RecordSessionEnd(this.Player, start.AddSeconds(60), start.AddSeconds(95), "UTC", store, "ap.json");
+        var total = AutoPlayDailyTimeTracker.GetUsedSeconds("throttle-user", "2027-01-02", store, "ap.json");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(tooEarly, Is.EqualTo(0));
+            Assert.That(firstFlush, Is.EqualTo(60));
+            Assert.That(throttled, Is.EqualTo(0));
+            Assert.That(stopFlush, Is.EqualTo(35));
+            Assert.That(total, Is.EqualTo(95));
+            Assert.That(store.UpdateCalls, Is.EqualTo(2));
+        });
+    }
+
     private sealed class MemoryStore : IHnmoStateStore
     {
         private readonly Dictionary<string, object?> _items = new(StringComparer.Ordinal);
+
+        public int UpdateCalls { get; private set; }
 
         public T? Read<T>(string? fileName, string sectionKey)
             where T : class
@@ -62,6 +135,7 @@ internal sealed class Batch70AutoPlayDailyTimeTests : ActionTestBase
         public T Update<T>(string? fileName, string sectionKey, Func<T?, T> updater)
             where T : class
         {
+            this.UpdateCalls++;
             var key = $"{fileName}:{sectionKey}";
             var next = updater(this._items.TryGetValue(key, out var v) ? v as T : null);
             this._items[key] = next;

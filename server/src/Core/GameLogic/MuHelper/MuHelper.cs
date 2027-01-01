@@ -95,7 +95,7 @@ public class MuHelper : IAsyncDisposable
         run.Attributes.RemoveElement(run.Mark, Stats.IsMuHelperActive);
         AutoPlayDailyTimeTracker.RecordSessionEnd(
             this._player,
-            run.Start,
+            run.LastFlushedUtc,
             this._player.GameContext.Clock.UtcNow,
             this._configuration?.TimeZoneId,
             this.DailyTimeStore,
@@ -215,6 +215,19 @@ public class MuHelper : IAsyncDisposable
             if (amount > 0 && this._player.TryRemoveMoney(amount))
             {
                 this.LastPayment = amount;
+                var now = this._player.GameContext.Clock.UtcNow;
+                var flushed = AutoPlayDailyTimeTracker.RecordPeriodicProgress(
+                    this._player,
+                    run.LastFlushedUtc,
+                    now,
+                    configuration.TimeZoneId,
+                    this.DailyTimeStore,
+                    this.DailyTimeFileName);
+                if (flushed > 0)
+                {
+                    run.LastFlushedUtc = now;
+                }
+
                 this._player.Show<IMuHelperStatusUpdatePlugIn>(x => x.ConsumeMoneyAsync((uint)amount));
                 return default;
             }
@@ -224,5 +237,16 @@ public class MuHelper : IAsyncDisposable
     }
 
     /// <summary>The time from one start to the next stop.</summary>
-    private sealed record Run(PeriodicWork Work, DateTime Start, IAttributeSystem Attributes, IElement Mark);
+    private sealed class Run(PeriodicWork work, DateTime start, IAttributeSystem attributes, IElement mark)
+    {
+        public PeriodicWork Work { get; } = work;
+
+        public DateTime Start { get; } = start;
+
+        public DateTime LastFlushedUtc { get; set; } = start;
+
+        public IAttributeSystem Attributes { get; } = attributes;
+
+        public IElement Mark { get; } = mark;
+    }
 }
