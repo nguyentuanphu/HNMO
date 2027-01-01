@@ -4,6 +4,7 @@
 
 namespace HNMO.Tests;
 
+using System.IO;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using HNMO.GameServer.MessageHandler;

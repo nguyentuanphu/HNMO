@@ -12,6 +12,7 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.PartyVoice;
 using HNMO.GameServer.Properties;
 using HNMO.GameServer.RemoteView;
+using HNMO.Network;
 using HNMO.Network.PlugIns;
 using HNMO.PlugIns;
 
