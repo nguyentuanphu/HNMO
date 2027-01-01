@@ -228,4 +228,22 @@ public sealed class EngagementSettingsTests
             CultureInfo.CurrentUICulture = originalCulture;
         }
     }
+
+    /// <summary>Verifies /engagement-settings route is enabled and registered in AdminNavCatalog and AdminNavHints.</summary>
+    [Test]
+    public void EngagementSettingsRouteAndNavCatalogAreActive()
+    {
+        var routeAttr = typeof(EngagementSettings)
+            .GetCustomAttributes(typeof(Microsoft.AspNetCore.Components.RouteAttribute), inherit: false)
+            .OfType<Microsoft.AspNetCore.Components.RouteAttribute>()
+            .Select(a => a.Template)
+            .ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(routeAttr, Does.Contain("/engagement-settings"));
+            Assert.That(AdminNavCatalog.FindByRoute("/engagement-settings"), Is.Not.Null);
+            Assert.That(AdminNavHints.All.ContainsKey("engagement-settings"), Is.True);
+        });
+    }
 }
