@@ -268,4 +268,23 @@ public class EventDailyLimitTests
             }
         }
     }
+
+    /// <summary>Verifies <see cref="EventEntryAndRankingService.DailyEntryRecord"/> uses explicit camelCase JSON property names.</summary>
+    [Test]
+    public void DailyEntryRecord_SerializesExactCamelCaseJsonNames()
+    {
+        var accountId = Guid.Parse("11111111-2222-3333-4444-555555555555");
+        var now = new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero);
+        var record = new EventEntryAndRankingService.DailyEntryRecord(accountId, "cc", "2026-12-30", 2, now);
+        var json = System.Text.Json.JsonSerializer.Serialize(record);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(json, Does.Contain("\"accountId\":\"11111111-2222-3333-4444-555555555555\""));
+            Assert.That(json, Does.Contain("\"eventKey\":\"cc\""));
+            Assert.That(json, Does.Contain("\"dayKey\":\"2026-12-30\""));
+            Assert.That(json, Does.Contain("\"count\":2"));
+            Assert.That(json, Does.Contain("\"updatedAtUtc\":"));
+        });
+    }
 }

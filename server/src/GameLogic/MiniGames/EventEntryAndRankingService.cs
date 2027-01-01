@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.MiniGames;
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -55,7 +56,8 @@ public sealed class EventEntryAndRankingService
     public static EventEntryAndRankingService Shared { get; } = new();
 
     private IHnmoPlayerStateRowBackend Backend => this._backendOverride
-        ?? HnmoPlayerStateRowStoreRegistry.GetBackend(Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName));
+        ?? HnmoPlayerStateRowStoreRegistry.GetBackend(
+            HnmoStateStore.ResolveStateFilePath(HnmoStateStore.StateFileName) ?? Path.GetFullPath(HnmoStateStore.StateFileName));
 
     /// <summary>Atomically checks and consumes one daily entry if under <paramref name="maxDailyEntries"/>.</summary>
     /// <param name="accountId">Account ID.</param>
@@ -292,5 +294,35 @@ public sealed class EventEntryAndRankingService
         }
     }
 
-    private sealed record DailyEntryRecord(Guid AccountId, string EventKey, string DayKey, int Count, DateTimeOffset UpdatedAtUtc);
+    /// <summary>Obfuscation-safe payload for daily event entry rows.</summary>
+    internal sealed class DailyEntryRecord
+    {
+        public DailyEntryRecord()
+        {
+        }
+
+        public DailyEntryRecord(Guid accountId, string eventKey, string dayKey, int count, DateTimeOffset updatedAtUtc)
+        {
+            this.AccountId = accountId;
+            this.EventKey = eventKey;
+            this.DayKey = dayKey;
+            this.Count = count;
+            this.UpdatedAtUtc = updatedAtUtc;
+        }
+
+        [JsonPropertyName("accountId")]
+        public Guid AccountId { get; set; }
+
+        [JsonPropertyName("eventKey")]
+        public string EventKey { get; set; } = string.Empty;
+
+        [JsonPropertyName("dayKey")]
+        public string DayKey { get; set; } = string.Empty;
+
+        [JsonPropertyName("count")]
+        public int Count { get; set; }
+
+        [JsonPropertyName("updatedAtUtc")]
+        public DateTimeOffset UpdatedAtUtc { get; set; }
+    }
 }
