@@ -210,6 +210,7 @@ public sealed class CastleSiegeSkillsOrdinaryMapsTests
         {
             this.Requirements = new List<AttributeRequirement>();
             this.ConsumeRequirements = new List<AttributeRequirement>();
+            this.AttributeRelationships = new List<AttributeRelationship>();
         }
     }
 }
