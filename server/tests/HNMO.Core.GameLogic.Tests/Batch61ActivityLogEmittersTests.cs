@@ -5,9 +5,12 @@
 namespace HNMO.GameLogic.Tests;
 
 using System.IO;
+using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.ActivityLog;
+using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions;
+using HNMO.GameLogic.PlayerActions.Guild;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlayerActions.PlayerStore;
 using HNMO.GameLogic.PlayerActions.Trade;
@@ -16,6 +19,7 @@ using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Tests.Actions;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Views.Trade;
+using HNMO.Interfaces;
 using HNMO.Pathfinding;
 using Model = HNMO.Persistence.BasicModel;
 
@@ -281,21 +285,99 @@ internal sealed class Batch61ActivityLogEmittersTests : ActionTestBase
         Assert.That(this.World.ActivityLog.Query(new ActivityLogQuery { Kind = ActivityEventKind.VaultZenTransfer }), Is.Empty);
     }
 
-    /// <summary>Real save failures write immediately with <see cref="ActivityEventKind.SaveFailure"/>.</summary>
+    /// <summary>Real save failures enqueue <see cref="ActivityEventKind.SaveFailure"/> without waiting on a slow disk or database inside the save.</summary>
     /// <returns>The task.</returns>
     [Test]
-    public async Task SaveFailureWritesImmediatelyAsync()
+    public async Task SaveFailureEnqueuesWithoutBlockingOnSlowDiskAsync()
     {
+        using var gate = new ManualResetEventSlim(false);
+        var blocking = new BlockingActivityLogPersistence(gate);
+        this.World.ActivityLog.ConfigurePersistence(blocking);
         var provider = await this.ReplacePlayerAsync().ConfigureAwait(false);
         this.Player.Account!.LoginName = "acct-fail";
         provider.IsFailing = true;
-        Assert.That(await this.Player.SaveProgressAsync().ConfigureAwait(false), Is.False);
 
-        var failures = this.World.ActivityLog.Query(new ActivityLogQuery { Kind = ActivityEventKind.SaveFailure });
-        Assert.That(failures, Has.Count.EqualTo(1));
-        Assert.That(failures[0].Details, Does.Contain("Save returned false"));
+        var saveTask = this.Player.SaveProgressAsync().AsTask();
+        Assert.That(await saveTask.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false), Is.False);
+        Assert.Multiple(() =>
+        {
+            Assert.That(blocking.AppendCalls, Is.Zero, "Save failure logging must not hit disk/DB synchronously inside the save.");
+            var failures = this.World.ActivityLog.Query(new ActivityLogQuery { Kind = ActivityEventKind.SaveFailure });
+            Assert.That(failures, Has.Count.EqualTo(1));
+            Assert.That(failures[0].Details, Does.Contain("Save returned false"));
+        });
+
+        gate.Set();
+        Assert.That(this.World.ActivityLog.FlushBatch(), Is.EqualTo(1));
+        Assert.That(blocking.AppendCalls, Is.EqualTo(1));
         provider.IsFailing = false;
         this.World.Logger.Errors.Clear();
+    }
+
+    /// <summary>Map 30 only classifies as <c>castle siege</c> while the siege battle is running.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CastleSiegeModeRequiresRunningBattleAsync()
+    {
+        var originalMap = this.World.FirstMap.Definition.Number;
+        try
+        {
+            this.World.FirstMap.Definition.Number = 30;
+            await this.KillAsync().ConfigureAwait(false);
+            Assert.That(
+                () => this.World.ActivityLog.Query(new ActivityLogQuery { Kind = ActivityEventKind.PlayerDefeat }).Count,
+                Is.EqualTo(1).After(2000, 10));
+            var defeats = this.World.ActivityLog.Query(new ActivityLogQuery { Kind = ActivityEventKind.PlayerDefeat });
+            Assert.That(defeats[0].CombatMode, Is.EqualTo("field"));
+        }
+        finally
+        {
+            this.World.FirstMap.Definition.Number = originalMap;
+        }
+    }
+
+    /// <summary>Guild war combat mode inspects both sides and resolves the owner when a summoned monster kills.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task GuildWarModeChecksBothSidesAndSummonOwnerAsync()
+    {
+        var (attacker, _) = await this.EnterAsync("Attacker").ConfigureAwait(false);
+        var (enemy, _) = await this.EnterAsync("Enemy").ConfigureAwait(false);
+        var (victim2, _) = await this.EnterAsync("VictimTwo").ConfigureAwait(false);
+        attacker.Account!.LoginName = "acct-att";
+        enemy.Account!.LoginName = "acct-enemy";
+        victim2.Account!.LoginName = "acct-v2";
+        attacker.GuildStatus = new(1u, GuildPosition.GuildMaster);
+        enemy.GuildStatus = new(2u, GuildPosition.GuildMaster);
+        this.World.Players.Add(attacker);
+        this.World.Players.Add(enemy);
+        this.World.Players.Add(victim2);
+        this.World.Servers.Answers["GetGuildIdByNameAsync"] = args => args[0] switch { "Lions" => 1u, "Bears" => 2u, _ => 0u };
+        this.World.Servers.Answers["GetGuildAsync"] = args => new Guild { Name = args[0] switch { 1u => "Lions", _ => "Bears" } };
+        await using var _ = attacker.ConfigureAwait(false);
+        await using var __ = enemy.ConfigureAwait(false);
+        await using var ___ = victim2.ConfigureAwait(false);
+
+        await new GuildWarRequestAction().RequestWarAsync(attacker, "Bears").ConfigureAwait(false);
+        Assert.That(this.Player.IsInGuildWar, Is.False);
+        Assert.That(attacker.IsInGuildWar, Is.True);
+
+        var summonDef = new Model.MonsterDefinition { Number = 43, Designation = "Summoned Bali" };
+        var summonArea = new Model.MonsterSpawnArea { X1 = 10, X2 = 10, Y1 = 10, Y2 = 10 };
+        var summon = new Monster(summonArea, summonDef, this.World.FirstMap, RealmKind.SeasonSix) { SummonedBy = attacker };
+
+        await this.Player.TakeHitAsync(new(new HitInfo(500, 0, default)), attacker).ConfigureAwait(false);
+        await victim2.TakeHitAsync(new(new HitInfo(500, 0, default)), summon).ConfigureAwait(false);
+
+        Assert.That(
+            () => this.World.ActivityLog.Query(new ActivityLogQuery { Kind = ActivityEventKind.PlayerDefeat }).Count,
+            Is.EqualTo(2).After(2000, 10));
+        var defeats = this.World.ActivityLog.Query(new ActivityLogQuery { Kind = ActivityEventKind.PlayerDefeat });
+        Assert.Multiple(() =>
+        {
+            Assert.That(defeats[0].CombatMode, Is.EqualTo("guild war"));
+            Assert.That(defeats[1].CombatMode, Is.EqualTo("guild war"));
+        });
     }
 
     /// <summary>A failing activity-log persistence writer must never hold up or undo a completed trade.</summary>
@@ -369,6 +451,27 @@ internal sealed class Batch61ActivityLogEmittersTests : ActionTestBase
             Assert.That(this.World.ActivityLog.FlushBatch(), Is.EqualTo(0));
         });
         this.World.Logger.Errors.Clear();
+    }
+
+    private sealed class BlockingActivityLogPersistence(ManualResetEventSlim gate) : IActivityLogPersistence
+    {
+        private int _appendCalls;
+
+        public int AppendCalls => Volatile.Read(ref this._appendCalls);
+
+        public void AppendRows(string storageKey, IReadOnlyList<ActivityLogEntry> rows)
+        {
+            Interlocked.Increment(ref this._appendCalls);
+            gate.Wait(TimeSpan.FromSeconds(5));
+        }
+
+        public IReadOnlyList<ActivityLogEntry> ReadRows(string storageKey, out int corruptRowsSkipped)
+        {
+            corruptRowsSkipped = 0;
+            return [];
+        }
+
+        public int ArchiveExpired(string storageKey, string archiveKey, DateTime nowUtc, DateTime retentionCutoffUtc) => 0;
     }
 
     private sealed class ThrowingActivityLogPersistence : IActivityLogPersistence

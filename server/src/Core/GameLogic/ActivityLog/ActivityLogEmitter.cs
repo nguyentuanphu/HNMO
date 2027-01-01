@@ -8,6 +8,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerShopCurrencies;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.NPC;
 
 /// <summary>Non-blocking helpers emitting live gameplay events into <see cref="IGameContext.ActivityLog"/>.</summary>
@@ -21,7 +22,8 @@ internal static class ActivityLogEmitter
     /// <returns>One of <c>duel</c>, <c>arena</c>, <c>castle siege</c>, <c>mini-game</c>, <c>guild war</c>, or <c>field</c>.</returns>
     public static string ClassifyCombatMode(Player victim, ICombatant? attacker = null)
     {
-        if (victim.DuelRoom is not null || (attacker as Player ?? attacker?.Owner as Player)?.DuelRoom is not null)
+        var attackerPlayer = ResolveOwningPlayer(attacker);
+        if (victim.DuelRoom is not null || attackerPlayer?.DuelRoom is not null)
         {
             return "duel";
         }
@@ -31,7 +33,8 @@ internal static class ActivityLogEmitter
             return "arena";
         }
 
-        if (victim.CurrentMap?.Definition.Number == CastleSiegeMapNumber)
+        if (victim.CurrentMap?.Definition.Number == CastleSiegeMapNumber
+            && CastleSiegePlugIn.GetContext(victim.GameContext)?.Battle is { IsRunning: true })
         {
             return "castle siege";
         }
@@ -41,7 +44,7 @@ internal static class ActivityLogEmitter
             return "mini-game";
         }
 
-        if (victim.IsInGuildWar)
+        if (victim.IsInGuildWar || attackerPlayer?.IsInGuildWar == true)
         {
             return "guild war";
         }
@@ -292,7 +295,7 @@ internal static class ActivityLogEmitter
     /// <param name="killer">The killer combatant.</param>
     public static void EmitPlayerDefeat(Player victim, ICombatant killer)
     {
-        var killerPlayer = killer as Player ?? killer.Owner as Player;
+        var killerPlayer = ResolveOwningPlayer(killer);
         var mode = ClassifyCombatMode(victim, killer);
         TryEnqueue(
             victim,
@@ -353,36 +356,20 @@ internal static class ActivityLogEmitter
             });
     }
 
-    /// <summary>Immediately writes a persistence save-failure notice without blocking or throwing.</summary>
+    /// <summary>Enqueues a persistence save-failure notice without blocking on disk or database I/O inside the save.</summary>
     /// <param name="player">The affected player.</param>
     /// <param name="reason">Concise failure description.</param>
     public static void WriteSaveFailure(Player player, string reason)
     {
-        try
-        {
-            if (player.GameContext.ActivityLog is not { } log)
+        TryEnqueue(
+            player,
+            new ActivityLogEntry
             {
-                return;
-            }
-
-            log.WriteImmediate(new ActivityLogEntry
-            {
-                TimestampUtc = player.GameContext.Clock.UtcNow,
                 Kind = ActivityEventKind.SaveFailure,
-                Account = player.Account?.LoginName ?? string.Empty,
-                Character = player.SelectedCharacter?.Name ?? string.Empty,
                 ItemSummary = "Save failure",
-                ServerId = GetServerId(player.GameContext),
-                MapNumber = player.CurrentMap?.Definition.Number,
                 Details = reason,
                 IsBot = IsBot(player),
             });
-        }
-#pragma warning disable CA1031 // Activity logging must never interrupt persistence or gameplay.
-        catch
-#pragma warning restore CA1031
-        {
-        }
     }
 
     private static void TryEnqueue(Player player, ActivityLogEntry entry)
@@ -452,4 +439,26 @@ internal static class ActivityLogEmitter
     private static int GetServerId(IGameContext context) => (context as IGameServerContext)?.Id ?? 0;
 
     private static bool IsBot(Player? player) => player?.Account?.IsBot is true;
+
+    private static Player? ResolveOwningPlayer(ICombatant? combatant)
+    {
+        var current = combatant;
+        for (var depth = 0; depth < 8 && current is not null; depth++)
+        {
+            if (current is Player player)
+            {
+                return player;
+            }
+
+            if (current is Monster { SummonedBy: { } summoner })
+            {
+                current = summoner;
+                continue;
+            }
+
+            current = current.Owner;
+        }
+
+        return null;
+    }
 }
