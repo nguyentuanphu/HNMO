@@ -45,6 +45,13 @@ function recordModelFailure(key: string): void {
   modelFailures.set(key, { count, retryAt: Date.now() + delay });
 }
 
+/** Milliseconds until a failed item model may be retried, or null when exhausted / not failing. */
+export function itemModelRetryDelayMs(item: Item): number | null {
+  const failure = modelFailures.get(itemKey(item));
+  if (!failure || failure.count >= MAX_MODEL_RETRIES) return null;
+  return Math.max(0, failure.retryAt - Date.now());
+}
+
 function getRenderer(): THREE.WebGLRenderer {
   if (!renderer) {
     renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
