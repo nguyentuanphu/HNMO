@@ -112,6 +112,54 @@ public sealed class HostRestartTracker
         };
     }
 
+    /// <summary>Broadcasts a bilingual notice to every connected player across the given game contexts.</summary>
+    /// <param name="contexts">Running game contexts.</param>
+    /// <param name="messageEn">English notice text.</param>
+    /// <param name="messageVi">Vietnamese notice text.</param>
+    /// <returns>The task.</returns>
+    public static async ValueTask BroadcastNoticeAsync(IEnumerable<GameContext> contexts, string messageEn, string messageVi)
+    {
+        ArgumentNullException.ThrowIfNull(contexts);
+        foreach (var ctx in contexts)
+        {
+            foreach (var player in await ctx.GetPlayersAsync().ConfigureAwait(false))
+            {
+                player.ShowMessage(() => player.GetText(messageEn, messageVi));
+            }
+        }
+    }
+
+    /// <summary>Saves every connected player across the given game contexts and returns the names of any player whose save failed.</summary>
+    /// <param name="contexts">Running game contexts.</param>
+    /// <returns>Failed player/character names (empty when every save succeeded).</returns>
+    public static async ValueTask<IReadOnlyList<string>> SaveAllPlayersReturningFailuresAsync(IEnumerable<GameContext> contexts)
+    {
+        ArgumentNullException.ThrowIfNull(contexts);
+        var failed = new List<string>();
+        foreach (var ctx in contexts)
+        {
+            foreach (var player in await ctx.GetPlayersAsync().ConfigureAwait(false))
+            {
+                try
+                {
+                    var saved = await player.TrySaveProgressAsync().ConfigureAwait(false);
+                    if (saved != true)
+                    {
+                        failed.Add(player.SelectedCharacter?.Name ?? player.Name);
+                    }
+                }
+#pragma warning disable CA1031 // Collect failed player name and hold restart.
+                catch
+#pragma warning restore CA1031
+                {
+                    failed.Add(player.SelectedCharacter?.Name ?? player.Name);
+                }
+            }
+        }
+
+        return failed;
+    }
+
     /// <summary>Gets the classification for <paramref name="settingKey"/> (defaults unknown keys to <see cref="HostSettingApplicability.StartupOnly"/>).</summary>
     /// <param name="settingKey">The host setting key.</param>
     /// <returns>The applicability classification.</returns>
@@ -177,16 +225,52 @@ public sealed class HostRestartTracker
     /// <param name="disconnectAllAsync">Callback disconnecting players cleanly after save.</param>
     /// <param name="activityLog">Optional activity log service recording an <see cref="ActivityEventKind.AdminNotice"/> entry.</param>
     /// <returns>The <see cref="PlannedRestartResult"/>.</returns>
-    public static async ValueTask<PlannedRestartResult> ExecutePlannedRestartAsync(
+    public static ValueTask<PlannedRestartResult> ExecutePlannedRestartAsync(
         PlannedRestartRequest request,
         string operatorName,
         Func<ValueTask> saveAllPlayersAsync,
         Func<string, string, ValueTask> broadcastAsync,
         Func<ValueTask> disconnectAllAsync,
         ActivityLogService? activityLog = null)
+        => ExecutePlannedRestartSafeAsync(
+            request,
+            operatorName,
+            async () =>
+            {
+                await saveAllPlayersAsync().ConfigureAwait(false);
+                return [];
+            },
+            broadcastAsync,
+            disconnectAllAsync,
+            null,
+            null,
+            activityLog);
+
+    /// <summary>
+    /// Executes a planned update/restart notice with per-player save failure reporting:
+    /// if saving any player fails, the restart waits without disconnecting players and returns the failed player names.
+    /// </summary>
+    /// <param name="request">The restart request.</param>
+    /// <param name="operatorName">The operator account name.</param>
+    /// <param name="savePlayersReturningFailuresAsync">Saves every connected player and returns names of any player whose save failed.</param>
+    /// <param name="broadcastAsync">Callback broadcasting bilingual EN/VI notice.</param>
+    /// <param name="disconnectAllAsync">Callback disconnecting players cleanly after all saves succeed.</param>
+    /// <param name="requestRestartAsync">Optional callback stopping/restarting the realm after disconnect.</param>
+    /// <param name="onRestartCompleted">Optional callback clearing the restart notice baseline once restart is triggered.</param>
+    /// <param name="activityLog">Optional activity log service recording an <see cref="ActivityEventKind.AdminNotice"/> entry.</param>
+    /// <returns>The <see cref="PlannedRestartResult"/>.</returns>
+    public static async ValueTask<PlannedRestartResult> ExecutePlannedRestartSafeAsync(
+        PlannedRestartRequest request,
+        string operatorName,
+        Func<ValueTask<IReadOnlyList<string>>> savePlayersReturningFailuresAsync,
+        Func<string, string, ValueTask> broadcastAsync,
+        Func<ValueTask> disconnectAllAsync,
+        Func<ValueTask>? requestRestartAsync = null,
+        Action? onRestartCompleted = null,
+        ActivityLogService? activityLog = null)
     {
         ArgumentNullException.ThrowIfNull(request);
-        ArgumentNullException.ThrowIfNull(saveAllPlayersAsync);
+        ArgumentNullException.ThrowIfNull(savePlayersReturningFailuresAsync);
         ArgumentNullException.ThrowIfNull(broadcastAsync);
         ArgumentNullException.ThrowIfNull(disconnectAllAsync);
 
@@ -214,9 +298,33 @@ public sealed class HostRestartTracker
             await broadcastAsync(en, vi).ConfigureAwait(false);
         }
 
+        IReadOnlyList<string> failedPlayers = [];
         if (request.SaveAllPlayers)
         {
-            await saveAllPlayersAsync().ConfigureAwait(false);
+            failedPlayers = await savePlayersReturningFailuresAsync().ConfigureAwait(false);
+        }
+
+        if (failedPlayers.Count > 0)
+        {
+            var who = string.Join(", ", failedPlayers);
+            activityLog?.Enqueue(new ActivityLogEntry
+            {
+                Kind = ActivityEventKind.AdminNotice,
+                Account = operatorName ?? string.Empty,
+                ItemSummary = "PlannedRestartHeld",
+                Details = $"FailedPlayers={who};Reason={request.Reason ?? string.Empty}",
+            });
+
+            return new PlannedRestartResult(
+                sentNotice,
+                immediate,
+                false,
+                en,
+                vi,
+                AbortedForSaveFailure: true,
+                FailedPlayers: failedPlayers,
+                RestartRequested: false,
+                BannerCleared: false);
         }
 
         activityLog?.Enqueue(new ActivityLogEntry
@@ -228,7 +336,45 @@ public sealed class HostRestartTracker
         });
 
         await disconnectAllAsync().ConfigureAwait(false);
-        return new PlannedRestartResult(sentNotice, immediate, request.SaveAllPlayers, en, vi);
+
+        var restartRequested = false;
+        if (requestRestartAsync is not null)
+        {
+            await requestRestartAsync().ConfigureAwait(false);
+            restartRequested = true;
+        }
+
+        var bannerCleared = false;
+        if (onRestartCompleted is not null)
+        {
+            onRestartCompleted();
+            bannerCleared = true;
+        }
+
+        return new PlannedRestartResult(
+            sentNotice,
+            immediate,
+            request.SaveAllPlayers,
+            en,
+            vi,
+            AbortedForSaveFailure: false,
+            FailedPlayers: [],
+            RestartRequested: restartRequested,
+            BannerCleared: bannerCleared);
+    }
+
+    /// <summary>Recaptures the startup baseline after a completed restart so the restart notice clears.</summary>
+    /// <param name="newStartupSettings">Fresh startup-only settings after restart.</param>
+    public void ResetBaseline(IReadOnlyDictionary<string, string?> newStartupSettings)
+    {
+        ArgumentNullException.ThrowIfNull(newStartupSettings);
+        lock (this._gate)
+        {
+            this._baseline.Clear();
+            this._baselineCaptured = false;
+        }
+
+        this.CaptureBaseline(newStartupSettings);
     }
 
     /// <summary>Captures the startup-only baseline snapshot once at server startup.</summary>

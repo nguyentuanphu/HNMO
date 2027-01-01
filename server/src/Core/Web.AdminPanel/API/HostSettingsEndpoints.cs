@@ -438,16 +438,53 @@ public static class HostSettingsEndpoints
 
     private static async Task<IResult> HandlePlannedRestartAsync(HttpContext httpContext, PlannedRestartRequest request)
     {
-        var activityLog = httpContext.RequestServices.GetService<HNMO.GameLogic.ActivityLog.ActivityLogService>();
+        var services = httpContext.RequestServices;
+        var activityLog = services.GetService<HNMO.GameLogic.ActivityLog.ActivityLogService>();
+        var tracker = services.GetService<HostRestartTracker>();
+        var configuration = services.GetRequiredService<IConfiguration>();
+        var realm = services.GetService<AdminPanelRealmContext>();
+        var lifetime = services.GetService<Microsoft.Extensions.Hosting.IHostApplicationLifetime>();
+        var customRestart = services.GetService<Func<ValueTask>>();
+        var contexts = services.GetService<IReadOnlyList<GameContext>>()
+            ?? (services.GetService<GameContext>() is { } single ? [single] : []);
+
         var operatorName = httpContext.User.Identity?.Name ?? "admin";
-        var result = await HostRestartTracker.ExecutePlannedRestartAsync(
+        Action? onRestartCompleted = tracker is null
+            ? null
+            : () => tracker.ResetBaseline(HostRestartTracker.BuildStartupSettingsSnapshot(k => configuration[k], realm?.SeasonKey));
+
+        var result = await HostRestartTracker.ExecutePlannedRestartSafeAsync(
             request,
             operatorName,
-            static () => default,
-            static (_, _) => default,
-            static () => default,
+            () => HostRestartTracker.SaveAllPlayersReturningFailuresAsync(contexts),
+            (en, vi) => HostRestartTracker.BroadcastNoticeAsync(contexts, en, vi),
+            async () =>
+            {
+                foreach (var ctx in contexts)
+                {
+                    foreach (var player in await ctx.GetPlayersAsync().ConfigureAwait(false))
+                    {
+                        await player.DisconnectAsync().ConfigureAwait(false);
+                    }
+                }
+            },
+            async () =>
+            {
+                if (customRestart is not null)
+                {
+                    await customRestart().ConfigureAwait(false);
+                }
+                else
+                {
+                    lifetime?.StopApplication();
+                }
+            },
+            onRestartCompleted,
             activityLog).ConfigureAwait(false);
-        return Results.Ok(result);
+
+        return result.AbortedForSaveFailure
+            ? Results.Json(result, statusCode: StatusCodes.Status409Conflict)
+            : Results.Ok(result);
     }
 
     private static async Task<IResult> HandleHubLinkPollAsync(HttpContext httpContext, System.Threading.CancellationToken cancellationToken)

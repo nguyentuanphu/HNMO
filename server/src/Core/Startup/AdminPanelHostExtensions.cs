@@ -140,6 +140,17 @@ public class AdminPanelHostExtensions : HostExtensions
         }
 
         services.TryAddSingleton<GameContext>(sp => FindFirstGameContext(sp)!);
+        services.TryAddSingleton<IReadOnlyList<GameContext>>(sp =>
+        {
+            var servers = sp.GetService<ConcurrentDictionary<int, IGameServer>>();
+            return servers is null
+                ? []
+                : servers.OrderBy(x => x.Key)
+                    .Select(x => (x.Value as HNMO.GameServer.GameServer)?.Context as GameContext)
+                    .Where(c => c is not null)
+                    .Cast<GameContext>()
+                    .ToList();
+        });
         services.TryAddSingleton<EngagementPlugIn>(sp => FindFirstGameContext(sp) is { } ctx ? EngagementPlugIn.Find(ctx)! : null!);
         services.TryAddSingleton<ItemAuctionService>(sp => FindFirstGameContext(sp) is { } ctx ? ItemAuctionService.ForContext(ctx)! : null!);
         services.TryAddSingleton<IReadOnlyCollection<ItemDefinition>>(sp => FindFirstGameContext(sp) is { } ctx ? ctx.Configuration.Items.ToList() : []);
