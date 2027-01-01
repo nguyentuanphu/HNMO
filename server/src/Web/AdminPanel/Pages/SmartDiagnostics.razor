@@ -75,7 +75,7 @@
             <strong>@L("Server Health Score", "Điểm Sức khỏe Server")</strong>
             @if (this.IsMeasured)
             {
-                <span class="badge text-bg-primary fs-6" id="health-score-value">@this.HealthScore / 100</span>
+                <span class="badge @(this.HealthScore >= 80 ? "text-bg-success" : this.HealthScore >= 50 ? "text-bg-warning" : "text-bg-danger") fs-6" id="health-score-value">@this.HealthScore / 100</span>
             }
             else
             {
@@ -188,12 +188,11 @@
         }
 
         var syncClient = this.Services.GetService<HubBrainSyncClient>();
-        if (syncClient is not null && syncClient.IsSmartDiagnosticsHubEnabled())
+        if (this.IsMeasured && syncClient is not null && syncClient.IsSmartDiagnosticsHubEnabled())
         {
             var hubResult = await syncClient.SubmitSmartDiagnosticsAsync(this.RedactedPayloadJson).ConfigureAwait(false);
             if (hubResult is not null)
             {
-                this.IsMeasured = true;
                 this.HealthScore = hubResult.HealthScore;
                 this._hubFindings = hubResult.Findings;
             }
