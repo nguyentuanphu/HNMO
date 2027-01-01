@@ -149,6 +149,12 @@ else
                             <label class="form-label" for="s6-xmas-last" title="@L("For example 01-06; it can lie in the next year. Empty: all year.", "Ví dụ 01-06; có thể sang năm sau. Để trống: quanh năm.")">@L("Last day (month-day)", "Ngày cuối (tháng-ngày)")</label>
                             <input id="s6-xmas-last" type="text" class="form-control form-control-sm" maxlength="5" @bind="this._configuration.XMasLastDay" />
                         </div>
+                        @if (!EventScheduleBook.HideExtraPrizes && !HNMO.GameLogic.PlugIns.ClassicRules.Active)
+                        {
+                            <div class="event-fields__all">
+                                <ExtraPrizeField Id="s6-xmas-extra-prize" Prize="this._configuration.XMasExtraPrize" HasWinnerChoice="false" FixedRecipient="ExtraPrizeFixedRecipient.AllFinishers" Game="this._game" Changed="this.StateHasChanged" />
+                            </div>
+                        }
                     </div>
                 </ChildContent>
             </EventCard>
@@ -163,6 +169,12 @@ else
                     <div class="event-fields">
                         <AmountField Label="@L("How rare finds are", "Độ hiếm khi đào")" Hint="@L("1,000,000 is normal. Twice as much makes every find half as likely.", "1.000.000 là bình thường. Gấp đôi thì cơ hội trúng còn một nửa.")" Min="1000" Max="10_000_000" @bind-Value="this._configuration.MiningChanceDenominator" />
                         <AmountField Label="@L("Pick can be repaired to", "Sửa cuốc tối đa đến")" Unit="@L("durability", "độ bền")" Min="1" Max="255" @bind-Value="this._configuration.MiningRepairMaxDurability" />
+                        @if (!EventScheduleBook.HideExtraPrizes && !HNMO.GameLogic.PlugIns.ClassicRules.Active)
+                        {
+                            <div class="event-fields__all">
+                                <ExtraPrizeField Id="s6-mining-extra-prize" Prize="this._configuration.MiningExtraPrize" HasWinnerChoice="false" FixedRecipient="ExtraPrizeFixedRecipient.AllFinishers" Game="this._game" Changed="this.StateHasChanged" />
+                            </div>
+                        }
                     </div>
                 </ChildContent>
             </EventCard>
@@ -179,6 +191,12 @@ else
                         <AmountField Label="@L("Pieces for one deck", "Số mảnh cho một bộ bài")" Min="1" Max="255" @bind-Value="this._configuration.MuRummyRequiredPieces" />
                         <AmountField Label="@L("Small prize from", "Giải nhỏ từ")" Unit="@L("points", "điểm")" Min="10" Max="1000" @bind-Value="this._configuration.MuRummyRewardScoreFirst" />
                         <AmountField Label="@L("Big prize from", "Giải lớn từ")" Unit="@L("points", "điểm")" Min="20" Max="2000" @bind-Value="this._configuration.MuRummyRewardScoreSecond" />
+                        @if (!EventScheduleBook.HideExtraPrizes && !HNMO.GameLogic.PlugIns.ClassicRules.Active)
+                        {
+                            <div class="event-fields__all">
+                                <ExtraPrizeField Id="s6-rummy-extra-prize" Prize="this._configuration.MuRummyExtraPrize" HasWinnerChoice="false" FixedRecipient="ExtraPrizeFixedRecipient.Winner" Game="this._game" Changed="this.StateHasChanged" />
+                            </div>
+                        }
                     </div>
                 </ChildContent>
             </EventCard>
