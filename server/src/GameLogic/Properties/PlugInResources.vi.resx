@@ -3498,4 +3498,10 @@
   <data name="HubContestStandingPlugIn_Description" xml:space="preserve">
     <value>Gửi số lượt hoàn thành tổng hợp (không có tên người chơi) lên Hub khi sự kiện kết thúc. Mặc định tắt.</value>
   </data>
+  <data name="LiveEventStreamPlugIn_Name" xml:space="preserve">
+    <value>Xem trực tiếp bản đồ sự kiện</value>
+  </data>
+  <data name="LiveEventStreamPlugIn_Description" xml:space="preserve">
+    <value>Ảnh bản đồ trực tiếp chỉ xem cho người đã đăng nhập (Huyết Lâu và Quảng Trường Quỷ, mặc định tắt, giới hạn người xem, không chat, không hiện GM ẩn).</value>
+  </data>
 </root>
