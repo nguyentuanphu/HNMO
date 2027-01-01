@@ -86,7 +86,7 @@ public static class MobileAfkCompanionEndpoints
     {
         httpContext.Response.Headers.CacheControl = "no-store";
 
-        if (!TryGetAuthenticatedPlayer(httpContext.User, out var accountKey, out var claimCharacter))
+        if (!TryGetAuthenticatedPlayer(httpContext, out var accountKey, out var claimCharacter))
         {
             return Results.Json(new AfkCompanionErrorDto { Error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
         }
@@ -121,7 +121,7 @@ public static class MobileAfkCompanionEndpoints
             return Results.Json(new AfkCompanionErrorDto { Error = "csrf_rejected" }, statusCode: StatusCodes.Status403Forbidden);
         }
 
-        if (!TryGetAuthenticatedPlayer(httpContext.User, out var accountKey, out var claimCharacter))
+        if (!TryGetAuthenticatedPlayer(httpContext, out var accountKey, out var claimCharacter))
         {
             return Results.Json(new AfkCompanionErrorDto { Error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
         }
@@ -183,14 +183,33 @@ public static class MobileAfkCompanionEndpoints
             && string.Equals(uri.Authority, request.Host.Value, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool TryGetAuthenticatedPlayer(ClaimsPrincipal? user, out string accountKey, out string? characterName)
+    private static bool TryGetAuthenticatedPlayer(HttpContext httpContext, out string accountKey, out string? characterName)
     {
         accountKey = string.Empty;
         characterName = null;
 
+        var user = httpContext.User;
         if (user?.Identity?.IsAuthenticated != true)
         {
             return false;
+        }
+
+        // Requests forwarded from the website bridge authenticate via X-Api-Key ("HNMO.ApiKey")
+        // and carry the verified player session login in X-HNMO-Player-Login.
+        // Without the website API key, X-HNMO-Player-Login is never trusted.
+        var isApiKeyClient = user.HasClaim(c => c.Type == "hnmo:api-client-id")
+            || string.Equals(user.Identity.AuthenticationType, "HNMO.ApiKey", StringComparison.OrdinalIgnoreCase);
+        if (isApiKeyClient)
+        {
+            var bridgeLogin = httpContext.Request.Headers["X-HNMO-Player-Login"].FirstOrDefault()?.Trim();
+            if (string.IsNullOrWhiteSpace(bridgeLogin))
+            {
+                return false;
+            }
+
+            accountKey = bridgeLogin;
+            characterName = httpContext.Request.Headers["X-HNMO-Player-Character"].FirstOrDefault()?.Trim();
+            return true;
         }
 
         accountKey = user.FindFirstValue("account")

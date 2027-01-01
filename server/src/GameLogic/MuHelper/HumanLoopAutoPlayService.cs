@@ -242,7 +242,7 @@ public sealed class HumanLoopAutoPlayService
     public const double AntiPkHpThresholdPercent = 25.0;
 
     private static readonly HashSet<string> ClassicAllowedEvents = new(StringComparer.OrdinalIgnoreCase) { "BC", "DS" };
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, CharacterHumanLoopPreferences> CharacterPrefs = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, CharacterHumanLoopPreferences> CharacterPrefs = new(StringComparer.Ordinal);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, (Guid TargetId, DateTimeOffset AtUtc)> LastPvpStrike = new();
     private static readonly TimeSpan PvpInitiatorWindow = TimeSpan.FromSeconds(30);
 
@@ -259,13 +259,14 @@ public sealed class HumanLoopAutoPlayService
             return CharacterHumanLoopPreferences.DefaultOff;
         }
 
-        if (CharacterPrefs.TryGetValue(characterId, out var cached))
+        var scopeId = BuildPrefsScopeId(characterId);
+        if (CharacterPrefs.TryGetValue(scopeId, out var cached))
         {
             return cached;
         }
 
         var loaded = LoadCharacterPreferencesFromStore(characterId, stateFilePath) ?? CharacterHumanLoopPreferences.DefaultOff;
-        CharacterPrefs[characterId] = loaded;
+        CharacterPrefs[scopeId] = loaded;
         return loaded;
     }
 
@@ -278,7 +279,7 @@ public sealed class HumanLoopAutoPlayService
         }
 
         var normalized = prefs ?? CharacterHumanLoopPreferences.DefaultOff;
-        CharacterPrefs[characterId] = normalized;
+        CharacterPrefs[BuildPrefsScopeId(characterId)] = normalized;
         SaveCharacterPreferencesToStore(characterId, normalized, stateFilePath);
     }
 

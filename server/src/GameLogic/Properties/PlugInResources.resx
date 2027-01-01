@@ -3191,4 +3191,10 @@
   <data name="EngagementPlugIn_Description" xml:space="preserve">
     <value>Hub-gated Daily Quests, Free Pass, and Weekly Rankings.</value>
   </data>
+  <data name="HnmoAutoPlayPrefsHandlerPlugIn_Name" xml:space="preserve">
+    <value>Auto Play preferences (F5 84/85)</value>
+  </data>
+  <data name="HnmoAutoPlayPrefsHandlerPlugIn_Description" xml:space="preserve">
+    <value>Saves and returns per-character Auto Play stat-split and Anti-PK retreat choices.</value>
+  </data>
 </root>

@@ -298,4 +298,35 @@ public sealed class MobileAfkCompanionTests
             new AfkQuickActionRequestDto { Action = "ToggleAutoPlay" });
         Assert.That((allowed as IStatusCodeHttpResult)?.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
     }
+
+    /// <summary>Website bridge login header works ONLY together with a valid API key principal, never alone.</summary>
+    [Test]
+    public async Task Mafk_BridgeLoginHeaderRequiresWebsiteApiKey()
+    {
+        var provider = new StubAfkCompanionProvider
+        {
+            Snapshot = new AfkCharacterSnapshot { AccountKey = "acc1", CharacterName = "HeroOne" },
+        };
+        var service = new MobileAfkCompanionService(provider, () => true);
+
+        // Without API key: header alone must be refused (401).
+        var headerOnly = new DefaultHttpContext();
+        headerOnly.Request.Headers["X-HNMO-Player-Login"] = "acc1";
+        headerOnly.Request.Headers["X-HNMO-Player-Character"] = "HeroOne";
+        var refused = await MobileAfkCompanionEndpoints.HandleGetStatusAsync(headerOnly, service, "s6", "HeroOne");
+        Assert.That((refused as IStatusCodeHttpResult)?.StatusCode, Is.EqualTo(StatusCodes.Status401Unauthorized));
+
+        // With API key but missing login header: refused (401).
+        var apiKeyPrincipal = new ClaimsPrincipal(new ClaimsIdentity([new Claim("hnmo:api-client-id", "website")], "HNMO.ApiKey"));
+        var keyNoLogin = new DefaultHttpContext { User = apiKeyPrincipal };
+        var refusedMissingLogin = await MobileAfkCompanionEndpoints.HandleGetStatusAsync(keyNoLogin, service, "s6", "HeroOne");
+        Assert.That((refusedMissingLogin as IStatusCodeHttpResult)?.StatusCode, Is.EqualTo(StatusCodes.Status401Unauthorized));
+
+        // With BOTH API key and verified login header: allowed (200).
+        var keyAndLogin = new DefaultHttpContext { User = apiKeyPrincipal };
+        keyAndLogin.Request.Headers["X-HNMO-Player-Login"] = "acc1";
+        keyAndLogin.Request.Headers["X-HNMO-Player-Character"] = "HeroOne";
+        var allowed = await MobileAfkCompanionEndpoints.HandleGetStatusAsync(keyAndLogin, service, "s6", "HeroOne");
+        Assert.That((allowed as IStatusCodeHttpResult)?.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+    }
 }
