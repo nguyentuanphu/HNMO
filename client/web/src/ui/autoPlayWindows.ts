@@ -457,6 +457,8 @@ export class AutoPlaySettingsWindow {
       onResetAll: () => { this.initConfig(); this.refresh(); },
       onAutoPickSkills: this.options.onAutoPickSkills,
       onGoToTown: () => this.close(),
+      onClose: () => this.close(),
+      onSave: () => { this.save(); this.close(); },
       onMessage: this.options.onMessage,
     });
   }
@@ -490,7 +492,7 @@ export class AutoPlaySettingsWindow {
 
   get dockedWidth(): number {
     if (this.configDoc?.seasonNine) return dockedPanelWidth(this.configDoc, PANEL_WIDTH);
-    return this.hnmoTabs ? 280 : PANEL_WIDTH * (1 + (this.detailVisible ? 1 : 0));
+    return this.hnmoTabs ? PANEL_WIDTH : PANEL_WIDTH * (1 + (this.detailVisible ? 1 : 0));
   }
 
   async toggle(): Promise<void> {
@@ -726,7 +728,7 @@ export class AutoPlaySettingsWindow {
     const right = this.options.dockRight?.() ?? 0;
     const fitTotal = Math.max(right + this.dockedWidth, this.options.dockTotalWidth?.() ?? 0);
     const configPanel = this.configDoc.$('#panel');
-    if (configPanel && this.configDoc.seasonNine) {
+    if (configPanel && this.configDoc.seasonNine && !this.hnmoTabs) {
       const s9Scale = placeSeasonNineDocked(this.configDoc, configPanel, right, fitTotal);
       if (s9Scale !== null) {
         const detailPanel = this.detailDoc.$('#panel');

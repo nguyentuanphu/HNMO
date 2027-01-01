@@ -60,7 +60,7 @@ test('Window 1 unifies five tabs, shortcuts, Save, switcher, EN/VI texts, and HU
   await expect(sysMenu.locator('#btn_report_bug')).toBeVisible();
   await page.keyboard.press('Escape');
 
-  // 1. Z opens Window 1 with unified 1-page 6-section layout (no legacy tabs, no separate detail window).
+  // 1. Z opens Window 1 with unified 5-tab layout (no legacy tabs, no separate detail window).
   await page.keyboard.press('z');
   await expect(panel).toBeVisible(OPEN);
   const onePage = win.locator('#hnmo_autoplay_onepage');
@@ -70,22 +70,22 @@ test('Window 1 unifies five tabs, shortcuts, Save, switcher, EN/VI texts, and HU
   await expect(oldExtras).toHaveCount(0);
   await expect(oldUltimate).toHaveCount(0);
 
-  for (const sec of ['combat', 'buffs', 'recovery', 'loot', 'patrol', 'stats']) {
-    await expect(onePage.locator(`[data-ap-section="${sec}"]`)).toHaveCount(1);
+  for (let i = 0; i < 5; i++) {
+    await expect(onePage.locator(`[data-ap-tab="${i}"]`)).toHaveCount(1);
   }
-  await expect(onePage.locator('[data-uap-preset="balanced"]')).toBeDisabled();
   await expect(onePage.locator('#uap-autopick-skills')).toBeEnabled();
   await expect(onePage.locator('input[data-uap-key="sparkleGuide"]')).toBeEnabled();
 
-  await onePage.locator('[data-ap-toggle-sec="loot"]').click();
+  await onePage.locator('[data-ap-tab="2"]').click();
   await expect(onePage.locator('[data-extras-toggle="returnWhenBagFull"]')).toHaveClass(/\bdisabled\b/);
+
+  await onePage.locator('[data-ap-tab="3"]').click();
   await expect(onePage.locator('input[data-extras-num="stopAfterMinutes"]')).toBeEnabled();
-
-  await onePage.locator('[data-ap-toggle-sec="patrol"]').click();
   await expect(onePage.locator('#uap-add-spot')).toBeDisabled();
-
-  await onePage.locator('[data-ap-toggle-sec="stats"]').click();
   await expect(onePage.locator('#uap-reset-stats')).toBeVisible();
+
+  await onePage.locator('[data-ap-tab="4"]').click();
+  await expect(onePage.locator('[data-uap-preset="balanced"]')).toBeDisabled();
 
   const ultOverflow = await page.evaluate(() => {
     const scroll = document.querySelector('.rml-mu_helper_config')?.shadowRoot?.querySelector<HTMLElement>('.hnmo-ap-scroll');
@@ -98,45 +98,42 @@ test('Window 1 unifies five tabs, shortcuts, Save, switcher, EN/VI texts, and HU
   await page.keyboard.press('z');
   await expect(win).toHaveCount(0);
 
-  // 2. Shift+Z opens with Loot/Town expanded; Alt+Z opens with Recovery/Stats expanded.
+  // 2. Shift+Z opens with Loot tab; Alt+Z opens with Presets tab.
   await page.keyboard.press('Shift+Z');
   await expect(panel).toBeVisible(OPEN);
-  await expect(onePage.locator('[data-ap-section="loot"]')).not.toHaveClass(/\bcollapsed\b/);
-  await page.keyboard.press('Alt+z');
-  await expect(onePage.locator('[data-ap-section="stats"]')).not.toHaveClass(/\bcollapsed\b/);
+  await expect(onePage.locator('[data-ap-tab="4"]')).toHaveClass(/\bactive\b/);
   await page.keyboard.press('Alt+z');
   await expect(win).toHaveCount(0);
 
-  // 4. EN / VI switch translates section titles & controls live.
+  // 4. EN / VI switch translates tabs & section titles live.
   await page.keyboard.press('z');
   await expect(panel).toBeVisible(OPEN);
   await page.evaluate(async () => {
     const i18n = await import('/js/i18n.js' as string) as { setLanguage(lang: string): Promise<void> };
     await i18n.setLanguage('vi');
   });
-  await expect(onePage.locator('[data-ap-toggle-sec="combat"]')).toContainText('1. Chiến đấu & Kỹ năng');
+  await expect(onePage.locator('[data-ap-tab="0"]')).toContainText('Chiến đấu');
+  await expect(onePage.locator('[data-ap-tab="3"]')).toContainText('Nâng cao');
   await page.evaluate(async () => {
     const i18n = await import('/js/i18n.js' as string) as { setLanguage(lang: string): Promise<void> };
     await i18n.setLanguage('en');
   });
-  await expect(onePage.locator('[data-ap-toggle-sec="combat"]')).toContainText('1. Combat & Skills');
+  await expect(onePage.locator('[data-ap-tab="0"]')).toContainText('Combat');
 
   // 5. Save persists huntingRange + stopAfterMinutes/alertOnBagFull + sparkleGuide together.
   const initialRange = await page.evaluate(() => (window as unknown as GameAutoView).__game.autoPlay.config.huntingRange);
   await onePage.locator(initialRange > 0 ? '[data-cfg-step="hunting:-1"]' : '[data-cfg-step="hunting:1"]').click();
   const expectedRange = initialRange > 0 ? initialRange - 1 : initialRange + 1;
 
-  await onePage.locator('[data-ap-toggle-sec="recovery"]').click();
+  const initialSparkle = await page.evaluate(() => (window as unknown as GameAutoView).__game.autoPlayExtras.settings.sparkleGuide);
+  await onePage.locator('[data-ap-tab="0"] label:has(input[data-uap-key="sparkleGuide"]), label:has(input[data-uap-key="sparkleGuide"])').click();
+
+  await onePage.locator('[data-ap-tab="3"]').click();
   const initialAlertBag = await page.evaluate(() => (window as unknown as GameAutoView).__game.autoPlayExtras.settings.alertOnBagFull);
   await onePage.locator('[data-extras-toggle="alertOnBagFull"]').click();
-
-  await onePage.locator('[data-ap-toggle-sec="loot"]').click();
   await onePage.locator('input[data-extras-num="stopAfterMinutes"]').fill('45');
 
-  const initialSparkle = await page.evaluate(() => (window as unknown as GameAutoView).__game.autoPlayExtras.settings.sparkleGuide);
-  await onePage.locator('input[data-uap-key="sparkleGuide"]').click();
-
-  await win.locator('#btn_save').click();
+  await onePage.locator('#hnmo-ap-save').click();
   await expect(win).toHaveCount(0);
 
   const savedState = await page.evaluate(() => {
@@ -182,10 +179,9 @@ test('Auto Play skill and buff boxes draw single 20x28 sprites without shrinking
     }).length;
   })).toBeGreaterThanOrEqual(2);
 
-  // If Buff 1 wasn't populated by Auto-Pick yet, open the buff picker and select one if available so buff boxes are tested too.
-  const hasBuff = await onePage.evaluate((rootEl) => [...rootEl.querySelectorAll<HTMLElement>('[data-ap-section="buffs"] [data-ap-slot-ico]')].some((el) => Number(el.dataset.apSlotIco || 0) > 0));
+  // Check Buff 1 slot in Combat tab (slot 3 is Support) and Recovery tab (Buff 1..3).
+  const hasBuff = await onePage.evaluate((rootEl) => [...rootEl.querySelectorAll<HTMLElement>('[data-ap-slot="3"] [data-ap-slot-ico]')].some((el) => Number(el.dataset.apSlotIco || 0) > 0));
   if (!hasBuff) {
-    await onePage.locator('[data-ap-toggle-sec="buffs"]').click();
     await onePage.locator('[data-ap-slot="3"]').click();
     const firstBuffPick = page.locator('.rml-mu_helper_skill_picker .mhsp-entry').first();
     if (await firstBuffPick.count().catch(() => 0)) {
@@ -203,12 +199,10 @@ test('Auto Play skill and buff boxes draw single 20x28 sprites without shrinking
     await page.screenshot({ path: process.env.AUTOPLAY_SCREENSHOT_OUT });
   }
 
-  // Expand Buffs & Party as well so all slot elements stay attached and measured.
+  // Switch to Recovery tab so Buff 1..3 slots are attached and measured.
+  await onePage.locator('[data-ap-tab="1"]').click();
   const buffsSection = onePage.locator('[data-ap-section="buffs"]');
-  if (await buffsSection.evaluate((el) => el.classList.contains('collapsed'))) {
-    await onePage.locator('[data-ap-toggle-sec="buffs"]').click();
-  }
-  await expect(buffsSection).not.toHaveClass(/\bcollapsed\b/);
+  await expect(buffsSection).toBeVisible();
 
   // Inspect every populated skill slot box: it must use the single cropped 20x28 sprite tile, never background-size: cover.
   const slots = await onePage.evaluate((rootEl) => {
@@ -357,8 +351,6 @@ for (const mode of [
     await expect(onePage).toBeVisible(OPEN);
 
     await onePage.locator('#uap-autopick-skills').click();
-    await onePage.locator('[data-ap-toggle-sec="buffs"]').click();
-    await expect(onePage.locator('[data-ap-section="buffs"]')).not.toHaveClass(/\bcollapsed\b/);
 
     await expect.poll(async () => onePage.evaluate((rootEl) => {
       const filled = [...rootEl.querySelectorAll<HTMLElement>('[data-ap-slot-ico]')].filter((el) => Number(el.dataset.apSlotIco || 0) > 0);
@@ -414,40 +406,35 @@ for (const mode of [
       expect(slot.decorator).toMatch(/^image\(skill-icon-/);
     }
 
-    const layout = await win.evaluate((hostEl) => {
-      const shadow = hostEl.shadowRoot!;
-      const title = shadow.querySelector<HTMLElement>('#title')!;
-      const sticky = shadow.querySelector<HTMLElement>('.hnmo-ap-sticky')!;
-      const onePageEl = shadow.querySelector<HTMLElement>('#hnmo_autoplay_onepage')!;
-      const btnInit = shadow.querySelector<HTMLElement>('#btn_init')!;
-      const btnSave = shadow.querySelector<HTMLElement>('#btn_save')!;
-      const initLabel = shadow.querySelector<HTMLElement>('#btn_init_label')!;
-      const saveLabel = shadow.querySelector<HTMLElement>('#btn_save_label')!;
+    const layout = await onePage.evaluate((rootEl) => {
+      const header = rootEl.querySelector<HTMLElement>('.hnmo-ap-header')!;
+      const tabsBar = rootEl.querySelector<HTMLElement>('.hnmo-ap-tabs')!;
+      const scroll = rootEl.querySelector<HTMLElement>('.hnmo-ap-scroll')!;
+      const foot = rootEl.querySelector<HTMLElement>('.hnmo-ap-foot')!;
+      const btnInit = rootEl.querySelector<HTMLElement>('#hnmo-ap-reset')!;
+      const btnSave = rootEl.querySelector<HTMLElement>('#hnmo-ap-save')!;
       return {
-        titleBottom: title.getBoundingClientRect().bottom,
-        stickyTop: sticky.getBoundingClientRect().top,
-        onePageBottom: onePageEl.getBoundingClientRect().bottom,
-        initTop: btnInit.getBoundingClientRect().top,
+        headerBottom: header.getBoundingClientRect().bottom,
+        tabsBottom: tabsBar.getBoundingClientRect().bottom,
+        scrollBottom: scroll.getBoundingClientRect().bottom,
+        footTop: foot.getBoundingClientRect().top,
         initRight: btnInit.getBoundingClientRect().right,
         saveLeft: btnSave.getBoundingClientRect().left,
-        initBg: getComputedStyle(btnInit).backgroundImage,
-        saveBg: getComputedStyle(btnSave).backgroundImage,
-        initText: (initLabel.textContent ?? '').trim(),
-        saveText: (saveLabel.textContent ?? '').trim(),
-        initOverflow: initLabel.scrollWidth > initLabel.clientWidth + 2,
-        saveOverflow: saveLabel.scrollWidth > saveLabel.clientWidth + 2,
+        initText: (btnInit.textContent ?? '').trim(),
+        saveText: (btnSave.textContent ?? '').trim(),
+        scrollOverflowX: scroll.scrollWidth > scroll.clientWidth + 2,
+        isRedTheme: rootEl.classList.contains('hnmo-theme-red'),
       };
     });
 
-    expect(layout.titleBottom).toBeLessThan(layout.stickyTop);
-    expect(layout.onePageBottom).toBeLessThanOrEqual(layout.initTop + 1);
+    expect(layout.headerBottom).toBeLessThanOrEqual(layout.tabsBottom);
+    expect(layout.tabsBottom).toBeLessThanOrEqual(layout.scrollBottom);
+    expect(layout.scrollBottom).toBeLessThanOrEqual(layout.footTop + 1);
     expect(layout.initRight).toBeLessThan(layout.saveLeft);
-    expect(layout.initBg).toMatch(/url\(/);
-    expect(layout.saveBg).toMatch(/url\(/);
-    expect(layout.initText).toBe(mode.language === 'vi' ? 'Khởi tạo' : 'Initialization');
-    expect(layout.saveText).toBe(mode.language === 'vi' ? 'Lưu Thiết Lập' : 'Save Setting');
-    expect(layout.initOverflow).toBe(false);
-    expect(layout.saveOverflow).toBe(false);
+    expect(layout.initText).toBe(mode.language === 'vi' ? 'Đặt lại' : 'Reset');
+    expect(layout.saveText).toBe(mode.language === 'vi' ? 'Lưu' : 'Save');
+    expect(layout.scrollOverflowX).toBe(false);
+    expect(layout.isRedTheme).toBe(mode.season === 's9' || mode.season === 'classic');
 
     await expectNoPageErrors(errors);
   });

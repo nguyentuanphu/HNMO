@@ -49,12 +49,12 @@ test('AutoPlayHnmoTabs syncActiveHeader updates #uap-quick-toggle when active ch
     onPresetApplied: () => {},
   });
 
-  const pillClasses = new Set(['hnmo-pill', 'hnmo-pill-off']);
-  const btnClasses = new Set(['hnmo-btn', 'start']);
-  const pill = {
-    textContent: 'OFF',
+  const statusClasses = new Set(['hnmo-ap-status']);
+  const btnClasses = new Set(['hnmo-ap-run-btn']);
+  const status = {
+    textContent: 'Off',
     classList: {
-      toggle(cls, force) { if (force) pillClasses.add(cls); else pillClasses.delete(cls); },
+      toggle(cls, force) { if (force) statusClasses.add(cls); else statusClasses.delete(cls); },
     },
   };
   const btn = {
@@ -65,7 +65,7 @@ test('AutoPlayHnmoTabs syncActiveHeader updates #uap-quick-toggle when active ch
   };
   tabs.onePageEl = {
     querySelector(sel) {
-      if (sel === '.hnmo-pill') return pill;
+      if (sel === '.hnmo-ap-status') return status;
       if (sel === '#uap-quick-toggle') return btn;
       return null;
     },
@@ -73,14 +73,14 @@ test('AutoPlayHnmoTabs syncActiveHeader updates #uap-quick-toggle when active ch
 
   active = true;
   tabs.refreshStatsOnly();
-  assert.equal(pill.textContent, 'ON');
-  assert.equal(pillClasses.has('hnmo-pill-on'), true);
+  assert.match(status.textContent, /^Running \d{2}:\d{2}:\d{2}$/);
+  assert.equal(statusClasses.has('on'), true);
   assert.equal(btn.textContent, 'Stop');
   assert.equal(btnClasses.has('danger'), true);
 
   active = false;
   tabs.refreshStatsOnly();
-  assert.equal(pill.textContent, 'OFF');
+  assert.equal(status.textContent, 'Off');
   assert.equal(btn.textContent, 'Start');
 });
 
