@@ -9,6 +9,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using HNMO.GameLogic;
 using HNMO.GameLogic.MuHelper;
 using HNMO.GameLogic.PlugIns;
@@ -171,12 +172,12 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
     }
 
     private sealed record AutoPlayPrefsPayload(
-        bool AutoStatEnabled = false,
-        int StrPercent = 0,
-        int AgiPercent = 0,
-        int VitPercent = 0,
-        int EnePercent = 0,
-        int CmdPercent = 0,
-        bool AntiPkRetreat = false,
-        bool QueryOnly = false);
+        [property: JsonPropertyName("autoStatEnabled")] bool AutoStatEnabled = false,
+        [property: JsonPropertyName("strPercent")] int StrPercent = 0,
+        [property: JsonPropertyName("agiPercent")] int AgiPercent = 0,
+        [property: JsonPropertyName("vitPercent")] int VitPercent = 0,
+        [property: JsonPropertyName("enePercent")] int EnePercent = 0,
+        [property: JsonPropertyName("cmdPercent")] int CmdPercent = 0,
+        [property: JsonPropertyName("antiPkRetreat")] bool AntiPkRetreat = false,
+        [property: JsonPropertyName("queryOnly")] bool QueryOnly = false);
 }
