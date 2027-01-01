@@ -651,6 +651,10 @@ const MENU_CSS = `
   border-color: var(--p3) !important;
   filter: none !important;
 }
+#panel .menu-label.counter-scaled {
+  transform: scale(calc(1 / var(--root-scale, 1))) !important;
+  transform-origin: left top !important;
+}
 #panel.hnmo-approved-panel :is(#btn_exit, .exit-btn) {
   left: 22px !important;
   z-index: 5 !important;
@@ -707,7 +711,7 @@ export function applyApprovedWindowLook(
   kind: WindowLookKind,
   season: string,
 ): void {
-  if (doc.seasonNine) return;
+  if (doc.seasonNine || season === 's9') return;
   const panel = doc.$('#panel');
   if (!panel) return;
   if (hasThemedFrameAlready(doc, panel)) {

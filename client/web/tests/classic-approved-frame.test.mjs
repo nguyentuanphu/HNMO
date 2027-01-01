@@ -54,7 +54,18 @@ test('Classic applyApprovedWindowLook leaves exactly one approved frame and hide
       assert.match(css, /\.box-btn/, `${label}: Classic buttons must style .box-btn`);
       assert.match(css, /\.dialog-btn/, `${label}: Classic buttons must style .dialog-btn`);
       assert.match(css, /\.hnmo-btn/, `${label}: Classic buttons must style .hnmo-btn`);
+      const counterNone = css.indexOf('#panel .counter-scaled');
+      const menuCounterRestore = css.indexOf('#panel .menu-label.counter-scaled');
+      assert.ok(menuCounterRestore > counterNone && counterNone >= 0, `${label}: menu-label counter-scale restore must come after #panel .counter-scaled`);
+      assert.match(css, /scale\(calc\(1 \/ var\(--root-scale, 1\)\)\)\s*!important/, `${label}: must restore 1/--root-scale transform`);
     }
+
+    // Season 9 must return immediately even when doc.seasonNine is null (e.g. sys_menu).
+    const s9 = makeMockDoc();
+    applyApprovedWindowLook(s9.doc, 'menu', 's9');
+    assert.equal(s9.classes.has('hnmo-approved-panel'), false, 's9 must not receive hnmo-approved-panel');
+    assert.equal(s9.inserted.length, 0, 's9 must not insert approved frame img');
+    assert.equal(s9.styles.length, 0, 's9 must not inject approved styles');
   } finally {
     globalThis.document = prevDoc;
   }
