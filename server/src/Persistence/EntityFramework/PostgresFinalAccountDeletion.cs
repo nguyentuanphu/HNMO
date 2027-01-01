@@ -166,8 +166,13 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
         catch (Exception ex) when (ex is NpgsqlException or TimeoutException)
         {
             logger.LogWarning(ex, "The final deletion of an account stopped at {Season}; it can go on later.", season ?? "the shared database");
-            var isLocked = ex is PostgresException { SqlState: PostgresErrorCodes.LockNotAvailable };
-            return new(isLocked ? FinalAccountDeletionObstacle.OpenPayment : FinalAccountDeletionObstacle.DatabaseUnavailable, season, hasDeleted);
+            var obstacle = (ex as PostgresException)?.SqlState switch
+            {
+                PostgresErrorCodes.LockNotAvailable => FinalAccountDeletionObstacle.OpenPayment,
+                PostgresErrorCodes.InsufficientPrivilege => FinalAccountDeletionObstacle.AccessRefused,
+                _ => FinalAccountDeletionObstacle.DatabaseUnavailable,
+            };
+            return new(obstacle, season, hasDeleted);
         }
     }
 

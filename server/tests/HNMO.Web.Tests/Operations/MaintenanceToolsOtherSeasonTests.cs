@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.Tests.Operations;
 
+using System.Globalization;
 using System.Threading;
 using Moq;
 using HNMO.AttributeSystem;
@@ -131,6 +132,37 @@ public sealed class MaintenanceToolsOtherSeasonTests
         Assert.That(async () => await this._operations.PreviewInactiveAccountsAsync(90, emptyOnly: true, default).ConfigureAwait(false), Throws.TypeOf<AdminOperationException>());
         Assert.That(async () => await this._operations.PurgeInactiveAccountsAsync(90, emptyOnly: true, Logins, default).ConfigureAwait(false), Throws.TypeOf<AdminOperationException>());
         Assert.That(await this.ReadStateAsync("empty").ConfigureAwait(false), Is.EqualTo(AccountState.Normal));
+    }
+
+    /// <summary>The clean-up gives the hint to move Season 6.3's data only when a database refused the access in the old mode.</summary>
+    /// <param name="isRefused">Whether the access was refused.</param>
+    /// <param name="isSplit">Whether Season 6.3 has its own database.</param>
+    [Test]
+    public void RefusedAccessInTheOldModeTellsToMoveTheData([Values] bool isRefused, [Values] bool isSplit)
+    {
+        var culture = CultureInfo.CurrentUICulture;
+        var mode = Environment.GetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName);
+        SeasonAccountContents.Current = new Contents(null, isRefused ? new RefusedException() : null);
+        try
+        {
+            Environment.SetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName, isSplit ? "shared" : null);
+            foreach (var (language, hint, unchanged) in new[]
+                     {
+                         ("en", "move the data of Season 6.3 into its own database", "Nothing was changed"),
+                         ("vi", "chuyển dữ liệu Season 6.3 sang cơ sở dữ liệu riêng", "Chưa thay đổi gì"),
+                     })
+            {
+                CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+                var error = Assert.ThrowsAsync<AdminOperationException>(async () => await this._operations.PreviewInactiveAccountsAsync(90, emptyOnly: true, default).ConfigureAwait(false));
+                Assert.That(error!.Message.Contains(hint, StringComparison.Ordinal), Is.EqualTo(isRefused && !isSplit), error.Message);
+                Assert.That(error.Message, Does.Contain(unchanged));
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = culture;
+            Environment.SetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName, mode);
+        }
     }
 
     /// <summary>A sign-in in any season counts: somebody who signed in lately is not inactive.</summary>
@@ -506,12 +538,17 @@ public sealed class MaintenanceToolsOtherSeasonTests
         public IPlayerContext CreateNewPlayerContext(GameConfiguration gameConfiguration) => provider.CreateNewPlayerContext(gameConfiguration);
     }
 
-    private sealed class Contents(Dictionary<string, SeasonAccountContent>? contents) : ISeasonAccountContents
+    private sealed class Contents(Dictionary<string, SeasonAccountContent>? contents, Exception? reason = null) : ISeasonAccountContents
     {
         public ValueTask<IReadOnlyDictionary<string, SeasonAccountContent>> ReadOtherSeasonsAsync(CancellationToken cancellationToken = default)
             => contents is null
-                ? throw new InvalidOperationException("The database of a season can't be read.")
+                ? throw reason ?? new InvalidOperationException("The database of a season can't be read.")
                 : ValueTask.FromResult<IReadOnlyDictionary<string, SeasonAccountContent>>(contents);
+    }
+
+    private sealed class RefusedException : System.Data.Common.DbException
+    {
+        public override string SqlState => "42501";
     }
 
     private sealed class FixedTimeProvider : TimeProvider
