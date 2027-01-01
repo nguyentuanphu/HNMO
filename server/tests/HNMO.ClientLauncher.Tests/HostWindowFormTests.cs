@@ -137,6 +137,39 @@ public class HostWindowFormTests
         }
     }
 
+    /// <summary>R23: Play on a phone hides duplicate URL text when QR code is shown (Addresses for players already lists it).</summary>
+    [Test]
+    public void PlayOnPhone_HidesDuplicateAddressWhenQrIsShown()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            form.Show();
+            form.SelectSection(3);
+            var homeCode = GetPrivateField<(Label Title, PictureBox Picture, Label Address)>(form, "_homeCode");
+            var showPhoneCode = typeof(HostWindowForm).GetMethod("ShowPhoneCode", BindingFlags.Static | BindingFlags.NonPublic)!;
+
+            using var bmp = new Bitmap(4, 4);
+            using var ms = new MemoryStream();
+            bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+            var png = ms.ToArray();
+
+            showPhoneCode.Invoke(null, [homeCode, "Same Wi-Fi", "http://192.168.1.10:8080", png, "missing"]);
+            Assert.That(homeCode.Picture.Visible, Is.True);
+            Assert.That(homeCode.Address.Visible, Is.False);
+            Assert.That(homeCode.Address.Text, Is.Empty);
+
+            showPhoneCode.Invoke(null, [homeCode, "Same Wi-Fi", null, null, "Phone play is off."]);
+            Assert.That(homeCode.Picture.Visible, Is.False);
+            Assert.That(homeCode.Address.Visible, Is.True);
+            Assert.That(homeCode.Address.Text, Is.EqualTo("Phone play is off."));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
     /// <summary>H1/H3/H5: header shows Admin panel, Web game and Start/Restart/Stop HNMO, sized from the real text.</summary>
     /// <param name="language">The UI language (<c>en</c> or <c>vi</c>).</param>
     [TestCase("en")]
@@ -1832,6 +1865,7 @@ public class HostWindowFormTests
         try
         {
             form.Show();
+            form.SelectSection(3);
             form.SelectSection(HostWindowForm.SectionPlayers);
             Application.DoEvents();
 

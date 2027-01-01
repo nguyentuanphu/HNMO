@@ -1775,7 +1775,10 @@ internal sealed class HostWindowForm : Form
     private static void ShowPhoneCode((Label Title, PictureBox Picture, Label Address) code, string title, string? url, byte[]? png, string missing)
     {
         code.Title.Text = title;
-        code.Address.Text = url ?? missing;
+        // Addresses for players above already displays Home network / Tailscale URLs; only show text here when QR is absent or unavailable.
+        var showAddressText = png is null || string.IsNullOrWhiteSpace(url);
+        code.Address.Text = showAddressText ? (url ?? missing) : string.Empty;
+        code.Address.Visible = showAddressText;
         code.Picture.Visible = png is not null;
         if (png is null || (code.Picture.Tag is byte[] shown && shown.AsSpan().SequenceEqual(png)))
         {
