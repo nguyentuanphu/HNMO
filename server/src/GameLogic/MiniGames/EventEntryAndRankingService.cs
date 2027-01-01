@@ -74,19 +74,48 @@ public sealed class EventEntryAndRankingService
         TimeZoneInfo? timeZone = null,
         int maxDailyEntries = MaxDailyEntries,
         string realmKey = "default")
+        => this.TryConsumeDailyEntry(accountId, eventKey, out newCount, out usedToday, out _, timeZone, maxDailyEntries, realmKey);
+
+    /// <summary>Atomically checks and consumes one daily entry if under <paramref name="maxDailyEntries"/>.</summary>
+    /// <param name="accountId">Account ID.</param>
+    /// <param name="eventKey">Event key.</param>
+    /// <param name="newCount">Updated entry count today when admitted.</param>
+    /// <param name="usedToday">Entries already used today when rejected.</param>
+    /// <param name="loadFailed">True when the persisted daily counts could not be loaded (entry is refused rather than counting from zero).</param>
+    /// <param name="timeZone">Host server time zone (defaults to <see cref="HostSettings.CurrentTimeZone"/>).</param>
+    /// <param name="maxDailyEntries">Daily limit (&lt;= 0 means unlimited).</param>
+    /// <param name="realmKey">Realm/season key so two running seasons keep separate counts.</param>
+    /// <returns><see langword="true"/> if admitted.</returns>
+    public bool TryConsumeDailyEntry(
+        Guid accountId,
+        string eventKey,
+        out int newCount,
+        out int usedToday,
+        out bool loadFailed,
+        TimeZoneInfo? timeZone = null,
+        int maxDailyEntries = MaxDailyEntries,
+        string realmKey = "default")
     {
         var now = this._utcNow();
         var dayKey = GetDayKey(now, timeZone);
         var scope = $"{realmKey}:{eventKey}:{dayKey}:{accountId:N}";
         lock (this._gate)
         {
-            usedToday = this.LoadDailyCount(scope);
+            if (!this.TryLoadDailyCount(scope, out usedToday))
+            {
+                loadFailed = true;
+                newCount = 0;
+                return false;
+            }
+
+            loadFailed = false;
             if (maxDailyEntries > 0 && usedToday >= maxDailyEntries)
             {
                 newCount = usedToday;
                 return false;
             }
 
+            HnmoStateOwnership.EnsureFeatureWritableHere(DailyEntryFeature);
             newCount = usedToday + 1;
             this._dailyCountCache[scope] = newCount;
             var payload = JsonSerializer.Serialize(new DailyEntryRecord(accountId, eventKey, dayKey, newCount, now), JsonOptions);
@@ -107,12 +136,12 @@ public sealed class EventEntryAndRankingService
         var scope = $"{realmKey}:{eventKey}:{dayKey}:{accountId:N}";
         lock (this._gate)
         {
-            var current = this.LoadDailyCount(scope);
-            if (current <= 0)
+            if (!this.TryLoadDailyCount(scope, out var current) || current <= 0)
             {
                 return;
             }
 
+            HnmoStateOwnership.EnsureFeatureWritableHere(DailyEntryFeature);
             var next = current - 1;
             this._dailyCountCache[scope] = next;
             var payload = JsonSerializer.Serialize(new DailyEntryRecord(accountId, eventKey, dayKey, next, now), JsonOptions);
@@ -127,29 +156,45 @@ public sealed class EventEntryAndRankingService
         return local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 
-    private int LoadDailyCount(string scope)
+    private bool TryLoadDailyCount(string scope, out int count)
     {
         if (!this._dailyLoaded)
         {
-            this._dailyLoaded = true;
-            foreach (var row in this.Backend.LoadAll(DailyEntryFeature))
+            var loaded = new Dictionary<string, int>(StringComparer.Ordinal);
+            try
             {
-                try
+                foreach (var row in this.Backend.LoadAll(DailyEntryFeature))
                 {
-                    var rec = JsonSerializer.Deserialize<DailyEntryRecord>(row.PayloadJson, JsonOptions);
-                    if (rec is not null)
+                    try
                     {
-                        this._dailyCountCache[row.ScopeId] = rec.Count;
+                        var rec = JsonSerializer.Deserialize<DailyEntryRecord>(row.PayloadJson, JsonOptions);
+                        if (rec is not null)
+                        {
+                            loaded[row.ScopeId] = rec.Count;
+                        }
+                    }
+                    catch
+                    {
+                        // Ignore malformed row.
                     }
                 }
-                catch
-                {
-                    // Ignore malformed row.
-                }
             }
+            catch
+            {
+                count = 0;
+                return false;
+            }
+
+            foreach (var kv in loaded)
+            {
+                this._dailyCountCache[kv.Key] = kv.Value;
+            }
+
+            this._dailyLoaded = true;
         }
 
-        return this._dailyCountCache.TryGetValue(scope, out var count) ? count : 0;
+        count = this._dailyCountCache.TryGetValue(scope, out var existing) ? existing : 0;
+        return true;
     }
 
     private sealed record DailyEntryRecord(Guid AccountId, string EventKey, string DayKey, int Count, DateTimeOffset UpdatedAtUtc);

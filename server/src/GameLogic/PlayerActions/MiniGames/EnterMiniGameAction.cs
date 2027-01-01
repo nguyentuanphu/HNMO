@@ -147,13 +147,19 @@ public class EnterMiniGameAction
                 EventEntryAndRankingService.ChaosCastleEventKey,
                 out consumedEntryCount,
                 out var usedToday,
+                out var loadFailed,
                 player.GameContext.ServerTimeZone,
                 ccDailyLimit,
                 ccRealmKey))
             {
-                var msg = string.Equals(player.Culture?.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
-                    ? $"Đã đạt giới hạn tham gia Hỗn Nguyên Lâu hôm nay ({usedToday}/{ccDailyLimit}). Hãy quay lại vào ngày mai."
-                    : $"Daily Chaos Castle entry limit reached ({usedToday}/{ccDailyLimit}). Try again tomorrow.";
+                var isVi = string.Equals(player.Culture?.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+                var msg = loadFailed
+                    ? (isVi
+                        ? "Tạm thời không kiểm tra được lượt tham gia Hỗn Nguyên Lâu hôm nay. Hãy thử lại sau."
+                        : "Daily Chaos Castle entry count is temporarily unavailable. Please try again.")
+                    : (isVi
+                        ? $"Đã đạt giới hạn tham gia Hỗn Nguyên Lâu hôm nay ({usedToday}/{ccDailyLimit}). Hãy quay lại vào ngày mai."
+                        : $"Daily Chaos Castle entry limit reached ({usedToday}/{ccDailyLimit}). Try again tomorrow.");
                 await player.ShowBlueMessageAsync(msg).ConfigureAwait(false);
                 await player.InvokeViewPlugInAsync<IShowMiniGameEnterResultPlugIn>(p => p.ShowResultAsync(miniGameType, EnterResult.Failed)).ConfigureAwait(false);
                 return;

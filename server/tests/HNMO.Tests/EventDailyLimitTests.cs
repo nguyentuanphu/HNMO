@@ -59,6 +59,78 @@ public class EventDailyLimitTests
         Assert.That(service.TryConsumeDailyEntry(accountId, EventEntryAndRankingService.ArcaBattleEventKey, out _, out _, newYork, maxDailyEntries: 1, realmKey: "s9"), Is.True);
     }
 
+    /// <summary>Verifies a failing LoadAll refuses entry instead of counting from zero or overwriting persisted counts, and recovers on the next load.</summary>
+    [Test]
+    public void FailingLoad_RefusesEntryWithoutOverwriting_AndRecoversOnNextLoad()
+    {
+        var now = new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero);
+        var accountId = Guid.NewGuid();
+        var inner = new InMemoryHnmoPlayerStateRowBackend();
+        Assert.That(
+            new EventEntryAndRankingService(inner, () => now).TryConsumeDailyEntry(
+                accountId,
+                EventEntryAndRankingService.ChaosCastleEventKey,
+                out _,
+                out _,
+                TimeZoneInfo.Utc,
+                maxDailyEntries: 2,
+                realmKey: "s6"),
+            Is.True);
+
+        var throwOnLoad = true;
+        var backendMock = new Mock<IHnmoPlayerStateRowBackend>();
+        backendMock.Setup(b => b.LoadAll(It.IsAny<string>())).Returns<string>(f =>
+        {
+            if (throwOnLoad)
+            {
+                throw new System.IO.IOException("Simulated store read failure");
+            }
+
+            return inner.LoadAll(f);
+        });
+        backendMock.Setup(b => b.UpsertBatch(It.IsAny<IReadOnlyList<HnmoFeatureRow>>(), It.IsAny<IReadOnlyList<(string Feature, string ScopeId)>>()))
+            .Callback<IReadOnlyList<HnmoFeatureRow>, IReadOnlyList<(string Feature, string ScopeId)>>((upserts, deletes) => inner.UpsertBatch(upserts, deletes));
+
+        var service = new EventEntryAndRankingService(backendMock.Object, () => now);
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                service.TryConsumeDailyEntry(
+                    accountId,
+                    EventEntryAndRankingService.ChaosCastleEventKey,
+                    out var countOnFail,
+                    out _,
+                    out var loadFailed,
+                    TimeZoneInfo.Utc,
+                    maxDailyEntries: 2,
+                    realmKey: "s6"),
+                Is.False);
+            Assert.That(loadFailed, Is.True);
+            Assert.That(countOnFail, Is.EqualTo(0));
+            backendMock.Verify(
+                b => b.UpsertBatch(It.IsAny<IReadOnlyList<HnmoFeatureRow>>(), It.IsAny<IReadOnlyList<(string Feature, string ScopeId)>>()),
+                Times.Never);
+        });
+
+        throwOnLoad = false;
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                service.TryConsumeDailyEntry(
+                    accountId,
+                    EventEntryAndRankingService.ChaosCastleEventKey,
+                    out var recoveredCount,
+                    out _,
+                    out var loadFailedAfter,
+                    TimeZoneInfo.Utc,
+                    maxDailyEntries: 2,
+                    realmKey: "s6"),
+                Is.True);
+            Assert.That(loadFailedAfter, Is.False);
+            Assert.That(recoveredCount, Is.EqualTo(2));
+        });
+    }
+
     /// <summary>Verifies EnterMiniGameAction respects EventDailyLimitEnabled (off vs on) and sends EN/VI refusal messages.</summary>
     [TestCase(false, "vi-VN", "Hỗn Nguyên Lâu")]
     [TestCase(true, "vi-VN", "Hỗn Nguyên Lâu")]

@@ -586,14 +586,19 @@ public sealed class SeasonNineEventsPlugIn :
                             MiniGames.EventEntryAndRankingService.ArcaBattleEventKey,
                             out arcaCount,
                             out var arcaUsed,
+                            out var arcaLoadFailed,
                             player.GameContext.ServerTimeZone,
                             arcaDailyLimit,
                             arcaRealmKey))
                         {
                             await this.SendLocalizedBlueAsync(
                                 player,
-                                $"Daily Arca Battle entry limit reached ({arcaUsed}/{arcaDailyLimit}). Try again tomorrow.",
-                                $"Đã đạt giới hạn tham gia Chiến Trường Arca hôm nay ({arcaUsed}/{arcaDailyLimit}). Hãy quay lại vào ngày mai.").ConfigureAwait(false);
+                                arcaLoadFailed
+                                    ? "Daily Arca Battle entry count is temporarily unavailable. Please try again."
+                                    : $"Daily Arca Battle entry limit reached ({arcaUsed}/{arcaDailyLimit}). Try again tomorrow.",
+                                arcaLoadFailed
+                                    ? "Tạm thời không kiểm tra được lượt tham gia Chiến Trường Arca hôm nay. Hãy thử lại sau."
+                                    : $"Đã đạt giới hạn tham gia Chiến Trường Arca hôm nay ({arcaUsed}/{arcaDailyLimit}). Hãy quay lại vào ngày mai.").ConfigureAwait(false);
                             break;
                         }
 
