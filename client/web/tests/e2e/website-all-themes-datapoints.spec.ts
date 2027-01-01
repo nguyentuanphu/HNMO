@@ -1298,7 +1298,7 @@ test.describe('Website all 6 themes & data-point bindings sweep', () => {
         await assertHiddenElementsStayHidden(page);
         await assertNoLeakTokens(page, 'main');
         await page.locator('#calc-lang-vi').click();
-        await expect(page.locator('#calc-h-out')).toHaveText('Chỉ số tính bởi máy chủ');
+        await expect(page.locator('#calc-h-out')).toHaveText('Chỉ số tính bởi server');
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
         // 5. guide.html

@@ -162,6 +162,35 @@ LookPreset ToLookPreset(VisualProfileId profile)
     return profile == VisualProfileId::Classic ? LookPreset::Classic : LookPreset::Enhanced;
 }
 
+std::optional<VisualProfileId> DetectVisualProfile(bool isEnhancedLook,
+                                                   int anisotropyLevel,
+                                                   int antialiasingSamples,
+                                                   bool wingShadowEnabled,
+                                                   bool enhancedLighting,
+                                                   bool dynamicLights,
+                                                   bool postProcessing)
+{
+    if (!isEnhancedLook && anisotropyLevel == 4 && antialiasingSamples == 0 && !wingShadowEnabled &&
+        !enhancedLighting && !dynamicLights && !postProcessing)
+    {
+        return VisualProfileId::Classic;
+    }
+
+    if (isEnhancedLook && anisotropyLevel == 8 && antialiasingSamples == 2 && wingShadowEnabled &&
+        enhancedLighting && dynamicLights && postProcessing)
+    {
+        return VisualProfileId::Enhanced;
+    }
+
+    if (isEnhancedLook && anisotropyLevel >= 16 && antialiasingSamples == 4 && wingShadowEnabled &&
+        enhancedLighting && dynamicLights && postProcessing)
+    {
+        return VisualProfileId::HD;
+    }
+
+    return std::nullopt;
+}
+
 int ClampAnisotropyForProfile(VisualProfileId profile, int requested, int gpuMaxAnisotropy)
 {
     const int gpuCap = std::clamp(gpuMaxAnisotropy, 1, 16);

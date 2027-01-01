@@ -152,6 +152,37 @@ mu_add_test(
 )
 
 mu_add_test(
+    NAME inventory_move_rules_tests
+    SOURCES
+        test_inventory_move_rules.cpp
+)
+
+mu_add_test(
+    NAME confirm_dialog_line_split_tests
+    SOURCES
+        test_confirm_dialog_line_split.cpp
+)
+
+mu_add_test(
+    NAME ban_notice_store_tests
+    SOURCES
+        test_ban_notice_store.cpp
+)
+target_include_directories(ban_notice_store_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
+
+mu_add_test(
+    NAME picked_stack_rules_tests
+    SOURCES
+        test_picked_stack_rules.cpp
+)
+
+mu_add_test(
+    NAME equipment_move_lock_tests
+    SOURCES
+        test_equipment_move_lock.cpp
+)
+
+mu_add_test(
     NAME tooltip_placement_tests
     SOURCES
         test_tooltip_placement.cpp
@@ -571,3 +602,10 @@ mu_add_test(
         ${CMAKE_SOURCE_DIR}/src/source/UI/QoL/EventsTimetableWindow.cpp
 )
 target_include_directories(inspect_and_events_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
+
+mu_add_test(
+    NAME ping_display_tests
+    SOURCES
+        test_ping_display.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/UI/HUD/PingDisplay.cpp
+)

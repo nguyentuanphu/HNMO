@@ -114,10 +114,21 @@ public class BuyRequestAction
             return;
         }
 
-        using var botPurchase = Bots.BotStore.BeginPurchase(requestedPlayer, player);
+        using var botPurchase = Bots.BotStore.BeginPurchase(requestedPlayer, player, item: item);
         if (botPurchase is { IsAllowed: false })
         {
-            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.StoreSellsNoMoreToday), botPurchase.MaximumPerDay).ConfigureAwait(false);
+            if (botPurchase.IsSeasonSoldOut)
+            {
+                var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+                await player.InvokeViewPlugInAsync<IShowMessagePlugIn>(p => p.ShowMessageAsync(
+                    isVi ? "Hôm nay đã bán hết rồi." : "Sold out for today.",
+                    MessageType.BlueNormal)).ConfigureAwait(false);
+            }
+            else
+            {
+                await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.StoreSellsNoMoreToday), botPurchase.MaximumPerDay).ConfigureAwait(false);
+            }
+
             await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.ItemBlock, null)).ConfigureAwait(false);
             return;
         }
@@ -272,6 +283,8 @@ public class BuyRequestAction
                             {
                                 if (saveOutcome == SaleSaveOutcome.FailedUncertainDisconnected || price.Kind == ShopPriceKind.AccountCoin)
                                 {
+                                    botPurchase?.KeepConsumed();
+
                                     // Keep PendingPlayerStoreSale persisted and locked (for AccountCoin) and avoid UndoSaleAsync when
                                     // commit outcome is uncertain; disconnect both sessions without saving so stale state cannot overwrite DB.
                                     if (price.Kind == ShopPriceKind.AccountCoin)
@@ -335,20 +348,33 @@ public class BuyRequestAction
         await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.Success, item)).ConfigureAwait(false);
         await exchange.NotifyBuyerAsync(completedPurchase!).ConfigureAwait(false);
 
+        var payout = completedPurchase!.SellerProceeds;
+        var fee = Math.Max(0, price.Amount - payout);
+        var saleText = price.Kind == ShopPriceKind.Zen
+            ? (fee > 0 ? $"Price={price.Amount} Zen, Fee={fee} Zen, Payout={payout} Zen" : null)
+            : (fee > 0
+                ? $"{price.Amount} {player.GetCurrencyName(price)} (Fee={fee}, Payout={payout})"
+                : $"{price.Amount} {player.GetCurrencyName(price)}");
         player.GameContext.PlugInManager.GetPlugInPoint<IItemSoldToOtherPlayerPlugIn>()?.ItemSold(requestedPlayer, item, player);
         PlugIns.AccountSafety.AccountSafetyPlugIn.Get(player.GameContext)?.RecordStoreSale(
             requestedPlayer,
             player,
             item,
-            price.Kind == ShopPriceKind.Zen ? price.Amount : 0,
-            price.Kind == ShopPriceKind.Zen ? null : $"{price.Amount} {player.GetCurrencyName(price)}");
+            price.Kind == ShopPriceKind.Zen ? payout : 0,
+            saleText);
         PlugIns.ActivityLog.ActivityLogPlugIn.Get(player.GameContext)?.RecordPersonalStore(
             requestedPlayer,
             player,
             item,
-            price.Kind == ShopPriceKind.Zen ? price.Amount : 0,
-            price.Kind == ShopPriceKind.Zen ? null : $"{price.Amount} {player.GetCurrencyName(price)}");
-        ItemTraceHelper.RecordMove(item, "PersonalStore", requestedPlayer, player.Account?.LoginName, player.Name, $"Price={price.Amount} {price.Kind}");
+            price.Kind == ShopPriceKind.Zen ? payout : 0,
+            saleText);
+        ItemTraceHelper.RecordMove(
+            item,
+            "PersonalStore",
+            requestedPlayer,
+            player.Account?.LoginName,
+            player.Name,
+            fee > 0 ? $"Price={price.Amount} Fee={fee} Payout={payout} {price.Kind}" : $"Price={price.Amount} {price.Kind}");
 
         if (itemSold)
         {
@@ -428,12 +454,13 @@ public class BuyRequestAction
             && accountId != Guid.Empty)
         {
             var amount = purchase.Price.Amount;
-            var payload = $"personal-store|{buyerStorage.GetId():N}|{sellerStorage.GetId():N}|{item.GetId():N}|{amount}";
+            var sellerAmount = purchase.Price.Kind == ShopPriceKind.Zen ? purchase.SellerProceeds : amount;
+            var payload = $"personal-store|{buyerStorage.GetId():N}|{sellerStorage.GetId():N}|{item.GetId():N}|{amount}|{sellerAmount}";
             MoneyHandover[] moneyChanges =
             [
                 // Both have the Zen of the sale in the game already.
                 new(purchase.Buyer.PersistenceContext, buyerStorage, -amount, 0),
-                new(purchase.Seller.PersistenceContext, sellerStorage, amount, 0),
+                new(purchase.Seller.PersistenceContext, sellerStorage, sellerAmount, 0),
             ];
             if (purchase.Price.Kind == ShopPriceKind.Item)
             {
@@ -548,7 +575,7 @@ public class BuyRequestAction
         seller.PersistenceContext.TakeOver(item, purchase.TradeContext);
         if (price.Kind == ShopPriceKind.Zen)
         {
-            seller.TryRemoveMoney(price.Amount);
+            seller.TryRemoveMoney(purchase.SellerProceeds);
             buyer.TryAddMoney(price.Amount);
             await buyer.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
         }

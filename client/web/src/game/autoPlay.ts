@@ -25,7 +25,7 @@ const NO_TARGET = 0xffff;
 
 // The desktop's skill numbers (ActionSkillType, _enum.h) the helper looks for.
 export const HelperSkill = {
-  ATTACK: 28, ATTACK_STR: 420,
+  ATTACK: 28, ATTACK_STR: 420, ATTACK_MASTERY: 422,
   DEFENSE: 27, DEFENSE_STR: 417, DEFENSE_MASTERY: 423,
   INFINITY_ARROW: 77, INFINITY_ARROW_STR: 441,
   SOUL_BARRIER: 16, SOUL_BARRIER_STR: 403, SOUL_BARRIER_PROFICIENCY: 404,
@@ -52,7 +52,7 @@ interface BuffRule { buff: number; timed: boolean; needsTarget: boolean }
 // BuffTarget's table.
 const BUFF_RULES = new Map<number, BuffRule>();
 const rule = (skills: number[], buff: number, timed: boolean, needsTarget: boolean) => { for (const skill of skills) BUFF_RULES.set(skill, { buff, timed, needsTarget }); };
-rule([Skill.ATTACK, Skill.ATTACK_STR], Buff.ATTACK, true, true);
+rule([Skill.ATTACK, Skill.ATTACK_STR, Skill.ATTACK_MASTERY], Buff.ATTACK, true, true);
 rule([Skill.DEFENSE, Skill.DEFENSE_STR, Skill.DEFENSE_MASTERY], Buff.DEFENSE, true, true);
 rule([Skill.INFINITY_ARROW, Skill.INFINITY_ARROW_STR], Buff.INFINITY_ARROW, false, false);
 rule([Skill.SOUL_BARRIER, Skill.SOUL_BARRIER_STR, Skill.SOUL_BARRIER_PROFICIENCY], Buff.WIZ_DEFENSE, true, true);
@@ -118,6 +118,8 @@ export interface AutoPlayWorld {
   message: (text: string) => void;
   /** Quick loot filter ('all' | 'jewels' | 'zen') when set from the touch HUD. */
   lootFilter?: () => 'all' | 'jewels' | 'zen';
+  /** False on Classic 0.97d where Ancient / Set items do not exist. */
+  allowAncient?: () => boolean;
 }
 
 // ComputeDistanceBetween: the distance in whole cells, rounded up.
@@ -547,9 +549,10 @@ export class AutoPlay {
 
   // HelperPickupFilter::ShouldPickUpHelperItem
   private wanted(drop: AutoPlayDrop): boolean {
+    const allowAncient = this.world.allowAncient?.() ?? true;
     const filter = this.world.lootFilter?.() ?? 'all';
     if (filter === 'zen') return !drop.item && drop.zen > 0 && this.allowed('pickZen');
-    if (filter === 'jewels') return !!drop.item && ((this.world.isJewel(drop.item) && this.allowed('pickJewel')) || (drop.item.ancientSet > 0 && this.allowed('pickAncient')) || (drop.item.excellent > 0 && this.allowed('pickExcellent')));
+    if (filter === 'jewels') return !!drop.item && ((this.world.isJewel(drop.item) && this.allowed('pickJewel')) || (allowAncient && drop.item.ancientSet > 0 && this.allowed('pickAncient')) || (drop.item.excellent > 0 && this.allowed('pickExcellent')));
     const config = this.config!;
     if (config.pickAllItems && this.allowed('pickAllItems')) return true;
     if (!config.pickSelectItems || !this.allowed('pickSelectItems')) return false;
@@ -557,7 +560,7 @@ export class AutoPlay {
     if (config.pickZen && this.allowed('pickZen') && !item && drop.zen > 0) return true;
     if (!item) return false;
     if ((config.pickJewel && this.allowed('pickJewel') && this.world.isJewel(item))
-      || (config.pickAncient && this.allowed('pickAncient') && item.ancientSet > 0)
+      || (allowAncient && config.pickAncient && this.allowed('pickAncient') && item.ancientSet > 0)
       || (config.pickExcellent && this.allowed('pickExcellent') && item.excellent > 0)) return true;
     if (config.pickExtraItems && this.allowed('pickExtraItems')) {
       const name = this.world.itemName(item);

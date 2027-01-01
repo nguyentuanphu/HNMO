@@ -328,12 +328,20 @@ export class SysMenu {
     }
     push(btnClose);
     if (isClassic) {
+      const framed = panel.classList.contains('hnmo-approved-panel');
+      const padX = framed ? 18 : 0;
+      const padY = framed ? 20 : 0;
+      if (framed) {
+        panel.style.width = 'calc(156 * var(--px))';
+        panel.style.marginLeft = 'calc(-78 * var(--px))';
+      }
       ordered.forEach((el, i) => {
-        el.style.left = '0';
-        el.style.top = `calc(${i * 30} * var(--px))`;
+        el.style.left = `calc(${padX} * var(--px))`;
+        el.style.width = 'calc(120 * var(--px))';
+        el.style.top = `calc(${padY + i * 30} * var(--px))`;
         el.style.bottom = 'auto';
       });
-      panel.style.height = `calc(${(ordered.length - 1) * 30 + 22} * var(--px))`;
+      panel.style.height = `calc(${padY * 2 + (ordered.length - 1) * 30 + 22} * var(--px))`;
     } else {
       let topRem = 33;
       for (const el of ordered) {

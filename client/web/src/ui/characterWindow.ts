@@ -6,6 +6,7 @@
 // damage rate lines, and the close buttons.
 
 import { addWebStyle, openDocument, prepareDocument } from './rml.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import type { RmlDocument, RmlModel } from './rml.js';
 import { ItemTooltipView } from './itemTooltipView.js';
 import type { Connection } from '../net/connection.js';
@@ -18,7 +19,7 @@ import { loadSkillData, skillInfo } from '../game/skills.js';
 import { BaseClass, characterSheet, withServerValues, type CharacterSheet, type HeroStats, type LineSource, type ServerCharacterValues, type WornItem } from '../game/characterCalc.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import { currentLanguage, localText, onLanguageChange } from '../i18n.js';
-import { measureText, panelTextPx, textScale, uiScale, fittedPanelScale, fittedDockTop } from './nativeText.js';
+import { measureText, panelTextPx, textScale, uiScale, dockedRowScale, fittedDockTop } from './nativeText.js';
 import { dockedPanelWidth, placeSeasonNineDocked, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { refusedInArena } from './serverAnswer.js';
 
@@ -115,6 +116,8 @@ export interface CharacterInfoModel extends RmlModel {
   exp_text: string;
   point_probability_text: string;
   point_text: string;
+  show_kills: boolean;
+  kills_text: string;
   language: string;
   str_label: string; agi_label: string; vit_label: string; ene_label: string; cmd_label: string;
   str_value_text: string; str_value_source: string;
@@ -208,6 +211,7 @@ export class CharacterWindow {
       name_text: options.name, pk_level: PVP_NEUTRAL, classname_text: '', servername_text: options.serverName ?? '',
       classname_opacity: 1, servername_opacity: 0,
       level_text: '', level_label: '', level_value: '', resets_text: '', levelup_point_label: '', levelup_point_value: '', levelup_point_text: '', exp_text: '', point_probability_text: '', point_text: '',
+      show_kills: false, kills_text: '',
       language: currentLanguage(),
       str_label: '', agi_label: '', vit_label: '', ene_label: '', cmd_label: '',
       str_value_text: '', str_value_source: 'base', agi_value_text: '', agi_value_source: 'base',
@@ -291,6 +295,7 @@ export class CharacterWindow {
       doc.close();
       return;
     }
+    applyApprovedWindowLook(doc, 'character', currentSeason());
     this.doc = doc;
     if (!doc.seasonNine) addWebStyle(doc, WEB_CSS);
     doc.host.style.zIndex = '28';
@@ -382,7 +387,7 @@ export class CharacterWindow {
     const s9Effective = placeSeasonNineDocked(this.doc, this.panel, right, totalWidth, false);
     const scale = s9Effective !== null
       ? s9Effective / unit
-      : fittedPanelScale(totalWidth, Math.max(height, shared?.height ?? 0));
+      : dockedRowScale(totalWidth, Math.max(height, shared?.height ?? 0));
     if (s9Effective === null) {
       Object.assign(this.panel.style, {
         left: `${window.innerWidth - (right + width) * scale}px`,
@@ -433,9 +438,29 @@ export class CharacterWindow {
       }
     };
     const toRight = (margin: number) => (element: HTMLElement): number => frame.right - margin * scale - element.getBoundingClientRect().left;
-    fit('.exp-text, .point-probability-text, .point-text', toRight(SUMMARY_MARGIN));
+    fit('.exp-text, .point-probability-text, .point-text, .kills-text', toRight(SUMMARY_MARGIN));
     fit('.attr-label', () => 68 * scale);
     fit('#name', () => 128 * scale, 7.2);
+    for (const row of panel.querySelectorAll<HTMLElement>('.attr-lines .attr-row')) {
+      const lab = row.querySelector<HTMLElement>('.attr-row-lab');
+      const val = row.querySelector<HTMLElement>('.attr-row-val');
+      if (!lab || !val || row.getClientRects().length === 0) continue;
+      row.style.removeProperty('font-size');
+      const rowW = row.getBoundingClientRect().width;
+      const range = document.createRange();
+      range.selectNodeContents(lab);
+      const labW = range.getBoundingClientRect().width;
+      range.selectNodeContents(val);
+      const valW = range.getBoundingClientRect().width;
+      const needed = labW + valW + 4 * scale;
+      if (rowW > 0 && needed > rowW) {
+        const computed = getComputedStyle(row);
+        const basePx = Number.parseFloat(computed.fontSize) || this.model.text_px;
+        const minPx = 5.5;
+        const fitted = Math.max(minPx, (basePx / scale) * (rowW / needed) * 0.94);
+        row.style.setProperty('font-size', `calc(${fitted.toFixed(2)}px * var(--root-scale))`, 'important');
+      }
+    }
   }
 
   /** Split "Label: value" stat lines into left/right columns and "Level | Resets" into left/right on non-S9 web windows. */
@@ -512,12 +537,16 @@ export class CharacterWindow {
     if (!this.doc || bytes.length < 5 || bytes[0] !== 0xc1 || bytes[2] !== 0xf5 || bytes[3] !== 0x79) return;
     const packet: PacketValues = read('ServerToClient', 'HnmoCharacterValues', bytes);
     const value = (name: string) => Number(packet[name] ?? 0);
+    const monsterKills = bytes.length >= 56
+      ? Number(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigInt64(48, true))
+      : -1;
     this.serverValues = {
       minimumPhysicalDamage: value('MinimumPhysicalDamage'), maximumPhysicalDamage: value('MaximumPhysicalDamage'),
       minimumWizardryDamage: value('MinimumWizardryDamage'), maximumWizardryDamage: value('MaximumWizardryDamage'),
       minimumCurseDamage: value('MinimumCurseDamage'), maximumCurseDamage: value('MaximumCurseDamage'),
       attackRate: value('AttackRate'), attackRatePvp: value('AttackRatePvp'),
       defense: value('Defense'), defenseRate: value('DefenseRate'), defenseRatePvp: value('DefenseRatePvp'),
+      monsterKills,
     };
     this.refresh();
   }
@@ -606,6 +635,12 @@ export class CharacterWindow {
       model.point_probability_text = '';
       model.point_text = '';
     }
+
+    const kills = this.serverValues?.monsterKills ?? -1;
+    model.show_kills = kills >= 0;
+    model.kills_text = kills >= 0
+      ? `${currentLanguage() === 'vi' ? 'Đã diệt' : 'Kills'}: ${formatNumber(kills)}`
+      : '';
 
     // BuildAttributeLines.
     model.str_value_text = formatNumber(stats.strength);

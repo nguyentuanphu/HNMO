@@ -849,7 +849,7 @@ if [ -d "$OUT/server" ]; then
 fi
 # S9 leak guard and editor-junk check on the finished folder: loose files, zips (nested too) and the Data/packs/*.hpk indexes.
 # HNMO.zip and HNMO-macos.zip are made by the workflow, which should run this same script on them.
-python3 "$WEB/tools/hnmo/check-s9-leak.py" --reject-editor-files "$OUT"
+python3 "$WEB/tools/hnmo/check-s9-leak.py" --reject-editor-files --require-s9-gfx "$OUT"
 
 # The update manifest (every file with its size and SHA-256), for the updater: it downloads only the files that changed
 # (owner, 2026-11-21). Written after everything else is in place.

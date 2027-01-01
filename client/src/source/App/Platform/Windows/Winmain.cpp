@@ -11,6 +11,7 @@
 #include "App/Control/ControlServer.h"
 #include "App/Platform/ClientMain.h"
 #include "App/Control/DrawPurityCheck.h"
+#include "App/HangWatchdog.h"
 #include "App/StartupCrashGuard.h"
 #include "Diagnostics/CrashTelemetryHandoff.h"
 #include "App/StartupErrorText.h"
@@ -1086,6 +1087,17 @@ static bool SDLCALL Win32MessageHook(void* /*userdata*/, MSG* msg)
     // their own handling in every build, including normal player builds.
     if (msg->hwnd != nullptr && msg->hwnd != g_hWnd)
         return true;
+
+    if (msg->message == WM_ENTERSIZEMOVE)
+    {
+        App::GlobalHangWatchdog().SetPaused(true);
+        return true;
+    }
+    if (msg->message == WM_EXITSIZEMOVE)
+    {
+        App::GlobalHangWatchdog().SetPaused(false);
+        return true;
+    }
 
     // Only F10's zoom lock, Enter's legacy input flag and posted WM_DESTROY
     // shutdown requests need this bridge. SDL dispatches everything else.
@@ -2176,6 +2188,12 @@ bool StartClient(char* szCmdLine)
         });
     g_teardown.Push([] { App::UninstallStartupCrashHandlers(); });
 
+    const std::filesystem::path hangReportPath = std::filesystem::current_path() / "hang_report.txt";
+    // Start paused until the first real frame (SDL_AppIterate) so reading the recovery prompt
+    // or unpacking files after an update never writes a false hang report.
+    App::GlobalHangWatchdog().Start(hangReportPath, App::kDefaultHangThresholdMs, /*startPaused=*/true);
+    g_teardown.Push([] { App::GlobalHangWatchdog().Stop(); });
+
     // Installed before SDL starts so init failures are captured; SDL_Quit may still log, so it outlives SDL.
     static std::optional<Core::Log::Sdl::ScopedLogOutput> sdlLogOutput;
     sdlLogOutput.emplace();
@@ -2432,6 +2450,27 @@ bool StartClient(char* szCmdLine)
     if (cliOfficeCompat && !GameConfig::GetInstance().GetOfficeCompatMode())
     {
         GameConfig::GetInstance().SetOfficeCompatMode(true);
+    }
+
+    if (App::ConsumePendingHangReport(hangReportPath) && !GameConfig::GetInstance().GetOfficeCompatMode())
+    {
+        const bool isVi = StartupLocale() == "vi";
+        const SDL_MessageBoxButtonData buttons[2] = {
+            {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, isVi ? "Giữ nguyên" : "Keep current"},
+            {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1,
+             isVi ? "Dùng đồ họa thấp" : "Use lower graphics"},
+        };
+        const std::string promptMsg = isVi
+            ? "Lần trước game bị treo. Đã lưu báo cáo cục bộ (không có mật khẩu hoặc tên). Bạn có muốn mở lại với đồ họa thấp (Chế độ Máy Văn Phòng)?"
+            : "The game stopped responding last time. A local report was saved (no passwords or names). Start with lower graphics (Office Compat Mode)?";
+        const SDL_MessageBoxData boxData{
+            SDL_MESSAGEBOX_WARNING, nullptr, "HNMO", promptMsg.c_str(), 2, buttons, nullptr};
+        int buttonId = 0;
+        if (SDL_ShowMessageBox(&boxData, &buttonId) && buttonId == 1)
+        {
+            GameConfig::GetInstance().SetOfficeCompatMode(true);
+            GameConfig::GetInstance().Save();
+        }
     }
 
     const FontSizes initialFontSizes = CalculateFontSizes();

@@ -561,7 +561,13 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
 
                 if (HNMO.Interfaces.GiftItemRegistry.GetTag(item.Serial) is { IsGift: true } giftTag)
                 {
-                    giftSlots.Add(new { storage = kind, slot = (int)item.ItemSlot, bound = giftTag.IsBound });
+                    giftSlots.Add(new
+                    {
+                        storage = kind,
+                        slot = (int)item.ItemSlot,
+                        bound = giftTag.IsBound,
+                        funClone = FunMode.FunCloneTag.IsFunClone(giftTag),
+                    });
                 }
             }
         }

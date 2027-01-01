@@ -25,6 +25,7 @@ public static class OfflineTradeEngine
     /// <param name="level">Character level.</param>
     /// <param name="zen">Character inventory Zen.</param>
     /// <param name="usesNonZenCurrency">Whether any store item is priced in coins or jewels rather than Zen.</param>
+    /// <param name="hasStoreName">Whether the personal store has a non-empty name.</param>
     /// <returns>The validation decision.</returns>
     public static OfflineTradeDecision EvaluateStart(
         OfflineTradeConfiguration config,
@@ -39,7 +40,8 @@ public static class OfflineTradeEngine
         short mapNumber,
         int level,
         long zen,
-        bool usesNonZenCurrency)
+        bool usesNonZenCurrency,
+        bool hasStoreName = true)
     {
         ArgumentNullException.ThrowIfNull(config);
 
@@ -71,6 +73,11 @@ public static class OfflineTradeEngine
         if (!isStoreOpen)
         {
             return Deny(OfflineTradeDenialReason.StoreNotOpen);
+        }
+
+        if (!hasStoreName)
+        {
+            return Deny(OfflineTradeDenialReason.StoreNameRequired);
         }
 
         if (storeItemCount <= 0)

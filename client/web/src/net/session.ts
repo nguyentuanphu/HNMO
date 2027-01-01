@@ -367,11 +367,11 @@ export async function createCharacter(connection: Connection, name: string, clas
     if (result.Success !== true) {
       if (serverReason) {
         throw new Error(currentLanguage() === 'vi'
-          ? `Máy chủ không tạo được nhân vật ${name}: ${serverReason}`
+          ? `Server không tạo được nhân vật ${name}: ${serverReason}`
           : `The server didn't create ${name}: ${serverReason}`);
       }
       throw new Error(currentLanguage() === 'vi'
-        ? `Máy chủ không tạo được nhân vật ${name}: tên có thể đã tồn tại hoặc không được phép, hoặc lớp nhân vật chưa được mở khóa.`
+        ? `Server không tạo được nhân vật ${name}: tên có thể đã tồn tại hoặc không được phép, hoặc lớp nhân vật chưa được mở khóa.`
         : `The server didn't create ${name}: the name may already be taken or not allowed, or the class isn't unlocked yet.`);
     }
     return result;

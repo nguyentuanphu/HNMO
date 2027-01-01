@@ -75,7 +75,7 @@ public sealed class OnboardingEngine
         }
 
         // Without the lock: a round trip to the database.
-        if (claimAccount && this.Store.TryClaimAccount(AccountClaimKey(login), characterId, nowUtc) == OnboardingClaim.HeldByOther)
+        if (claimAccount && this.Store.TryClaimAccount(AccountClaimKey(login), characterId, nowUtc) is OnboardingClaim.HeldByOther or OnboardingClaim.Unavailable)
         {
             return 0;
         }
@@ -378,12 +378,12 @@ public sealed class OnboardingEngine
         // player of this process. The claim rows decide between concurrent logins (also in this process, see
         // OnboardingStore.TryClaim). In this order: a failure in between leaves claims of this character only, which
         // its next login takes up again.
-        if (claimAccount && this.Store.TryClaimAccount(AccountClaimKey(login), characterId, nowUtc) == OnboardingClaim.HeldByOther)
+        if (claimAccount && this.Store.TryClaimAccount(AccountClaimKey(login), characterId, nowUtc) is OnboardingClaim.HeldByOther or OnboardingClaim.Unavailable)
         {
             return null;
         }
 
-        var money = !moneyGivenBefore && (!claimMoney || this.Store.TryClaimAccount(MoneyClaimKey(login), characterId, nowUtc) != OnboardingClaim.HeldByOther);
+        var money = !moneyGivenBefore && (!claimMoney || this.Store.TryClaimAccount(MoneyClaimKey(login), characterId, nowUtc) is OnboardingClaim.Claimed or OnboardingClaim.HeldBySame);
 
         var reward = new OnboardingOwedReward
         {
@@ -514,16 +514,42 @@ public sealed class OnboardingEngine
     /// <returns>The rewards.</returns>
     public List<OnboardingOwedReward> TakeOwed(string characterId)
     {
-        this.DropGiftsOfOtherCharacters(characterId);
+        var deferred = this.DropGiftsOfOtherCharacters(characterId);
         lock (this.Store.Lock)
         {
-            if (!this.Store.Data.Owed.Remove(characterId, out var list))
+            if (!this.Store.Data.Owed.TryGetValue(characterId, out var list) || list.Count == 0)
             {
                 return [];
             }
 
-            this.Store.Changed();
-            return list;
+            if (deferred.Count == 0)
+            {
+                this.Store.Data.Owed.Remove(characterId);
+                this.Store.Changed();
+                return list;
+            }
+
+            var ready = new List<OnboardingOwedReward>();
+            var remaining = new List<OnboardingOwedReward>();
+            foreach (var reward in list)
+            {
+                if (deferred.Contains(reward.Reference))
+                {
+                    remaining.Add(reward);
+                }
+                else
+                {
+                    ready.Add(reward);
+                }
+            }
+
+            if (ready.Count > 0)
+            {
+                this.Store.Data.Owed[characterId] = remaining;
+                this.Store.Changed();
+            }
+
+            return ready;
         }
     }
 
@@ -586,6 +612,7 @@ public sealed class OnboardingEngine
     {
         Group = i.Group, Number = i.Number, Level = i.Level, Count = i.Count, Durability = i.Durability, Skill = i.Skill,
         Luck = i.Luck, OptionLevel = i.OptionLevel, ExcellentOptions = i.ExcellentOptions, ClassNumber = i.ClassNumber,
+        StatsFirst = i.StatsFirst,
     };
 
     private static List<StarterKitItem> ItemsOf(MissionReward reward) =>
@@ -765,21 +792,36 @@ public sealed class OnboardingEngine
     /// same database. Without the lock, because each claim is a round trip to the database. When it fails, all rewards wait.
     /// </summary>
     /// <param name="characterId">The character.</param>
-    private void DropGiftsOfOtherCharacters(string characterId)
+    private HashSet<string> DropGiftsOfOtherCharacters(string characterId)
     {
         if (!this.Configuration.GiftsPerAccount)
         {
-            return;
+            return [];
         }
 
-        var lost = this.Owed(characterId)
-            .Where(r => r.Kind is "step" or "final" && r.Login.Length > 0)
-            .Where(r => this.Store.TryClaimAccount(GiftClaimKey(r.Login, r.StepId), characterId, r.EarnedAtUtc) == OnboardingClaim.HeldByOther)
-            .Select(r => r.Reference)
-            .ToHashSet(StringComparer.Ordinal);
+        var lost = new HashSet<string>(StringComparer.Ordinal);
+        var deferred = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var reward in this.Owed(characterId))
+        {
+            if (reward.Kind is not ("step" or "final") || reward.Login.Length == 0)
+            {
+                continue;
+            }
+
+            switch (this.Store.TryClaimAccount(GiftClaimKey(reward.Login, reward.StepId), characterId, reward.EarnedAtUtc))
+            {
+                case OnboardingClaim.HeldByOther:
+                    lost.Add(reward.Reference);
+                    break;
+                case OnboardingClaim.Unavailable:
+                    deferred.Add(reward.Reference);
+                    break;
+            }
+        }
+
         if (lost.Count == 0)
         {
-            return;
+            return deferred;
         }
 
         lock (this.Store.Lock)
@@ -790,6 +832,8 @@ public sealed class OnboardingEngine
                 this.Store.Changed();
             }
         }
+
+        return deferred;
     }
 
     private void AddOwed(string characterId, OnboardingOwedReward reward)

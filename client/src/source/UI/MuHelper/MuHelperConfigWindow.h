@@ -52,6 +52,8 @@ namespace mu::ui::window
     {
         bool comboAllowed = true;
         bool offlevelAllowed = true;
+        bool buffsAllowed = true;
+        Rml::String buffsNotice;
 
         bool operator==(const MuHelperPolicyFlags&) const = default;
     };

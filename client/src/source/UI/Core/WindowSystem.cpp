@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "UI/Core/WindowSystem.h"
+#include "UI/Inventory/EquipmentMoveLock.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "UI/Dialogs/MessageBox.h"
 #include "UI/RmlBridge/RmlTheme.h"
@@ -22,6 +23,8 @@ extern int LoadingWorld;
 
 using namespace SEASON3B;
 using namespace mu::ui::window;
+
+extern BOOL g_bPacketAfter_EquipmentItem;
 
 namespace
 {
@@ -1702,6 +1705,10 @@ void CSystem::HideAllForLogout()
     }
 
     // 3. Locked bag / repair mode / storage lock and item buffers (pure local resets, zero packets/audio).
+    EquipmentItem = false;
+    mu::ui::inventory::EquipmentMoveLock::Instance().Release();
+    g_bPacketAfter_EquipmentItem = FALSE;
+    mu::ui::window::CInventoryCtrl::DeletePickedItem();
     if (m_pNewMyInventory)
     {
         m_pNewMyInventory->ResetForLogout();

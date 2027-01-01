@@ -25,10 +25,10 @@ public sealed class HnmoStateOwnershipTests
     /// <summary>The state of each season. New state belongs here or in <see cref="HnmoStateOwnership"/>.</summary>
     private static readonly string[] SeasonState =
     [
-        "absentGuildMasters", "accountSafety", "activityLog.entry", "antiCheatAudit", "antiCheatPlayFlags", "arena", "bugReports", "catchupCap", "combiningLeftovers", "community",
-        "customRanks", "duplicateItems", "economy.dailySnapshot", "engagement.dailyPkPairs", "engagement.dailyProgress", "engagement.passClaim", "engagement.passPoints", "engagement.weeklyPayout", "engagement.weeklyScore", "engagement.weeklySnapshot", "escrow", "eventAlerts", "giftBox.activity", "giftBox.coinsHeld", "giftBox.letter",
+        "absentGuildMasters", "accountSafety", "activityLog.entry", "antiCheatAudit", "antiCheatPlayFlags", "arena", "autoplay.humanLoopPrefs", "bot_store_daily_purchases", "bugReports", "catchupCap", "combiningLeftovers", "community",
+        "customRanks", "duplicateItems", "economy.dailySnapshot", "engagement.dailyPkPairs", "engagement.dailyProgress", "engagement.passClaim", "engagement.passPoints", "engagement.weeklyPayout", "engagement.weeklyScore", "engagement.weeklySnapshot", "escrow", "eventAlerts", "event_daily_entries", "giftBox.activity", "giftBox.coinsHeld", "giftBox.letter",
         "giftBox.send", "giftCodes", "gm.permissions", "gmManager", "guilds", "holidayRuntime", "hostWindow", "itemMarket", "itemStacks.account",
-        "jewelBank", "liveViewAlerts", "liveViewConfig", "liveViewHistory", "luckyNumber", "marriage", "missions", "moneyGates", "mountChain", "multiVault.account", "multiVault.storage",
+        "jewelBank", "liveViewAlerts", "liveViewConfig", "liveViewHistory", "luckyNumber", "marriage", "missions", "moneyGates", "monster.kills", "mountChain", "multiVault.account", "multiVault.storage",
         "news", "offlineWhispers", "onboarding", "partyOptions", "playerInspect.hideEquipment.account", "playerInspect.hideEquipment.char", "playerRanking", "playerStore.pendingLock", "playerStore.pendingSale", "qol", "resets",
         "s6Events", "s9.muun", "s9Events", "seasonPlan", "serverRates", "stateRetention", "storage.overflow.corrupt",
         "storage.overflow.items", "storage.overflow.notices", "talismans", "timetable", "topRaces", "topUpMilestones", "unpaidCoinGrants",

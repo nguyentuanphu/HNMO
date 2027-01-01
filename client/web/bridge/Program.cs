@@ -345,6 +345,86 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
             launcherOptions.WebPort = hostWebUri.Port;
         }
     }
+
+    var folderOffset = DeveloperFolderPortPlanner.ResolveRuntimePortOffset();
+    var baseAdminPort = Uri.TryCreate(launcherOptions.AdminUrl, UriKind.Absolute, out var aUri) ? aUri.Port : 8095;
+    if (folderOffset == 0 && launcherOptions.Enabled && !HasArg("--Launcher:WebPort") && !hasCliUrls && !hasEnvUrls)
+    {
+        var hubPolicyPath = Path.Combine(configuredSaveDir, HubFolderLimits.StateFileName);
+        var devPolicy = HNMO.Integrity.BridgeRuntimeFeaturePolicy.EvaluatePersistedPolicy(
+            hubPolicyPath,
+            DateTime.UtcNow,
+            HostMachineIdentity.MachineId,
+            HostMachineIdentity.LegacyMachineId);
+        if (devPolicy.IsVerified && devPolicy.DeveloperMachine == true && devPolicy.FolderLimitEnforced == false)
+        {
+            var savedOffset = DeveloperFolderPortPlanner.ReadSavedOffset(configuredSaveDir);
+            if (savedOffset > 0 && DeveloperFolderPortPlanner.IsBlockInRange(
+                savedOffset,
+                launcherOptions.WebPort,
+                baseAdminPort,
+                launcherOptions.ConnectServerPort,
+                baseDatabasePort: launcherOptions.DatabasePort))
+            {
+                folderOffset = savedOffset;
+            }
+            else if (DeveloperFolderPortPlanner.TryFindFreeOffset(
+                DeveloperFolderPortPlanner.CollectBoundTcpPorts(),
+                out var freeOffset,
+                launcherOptions.WebPort,
+                baseAdminPort,
+                launcherOptions.ConnectServerPort,
+                baseDatabasePort: launcherOptions.DatabasePort))
+            {
+                folderOffset = freeOffset;
+                DeveloperFolderPortPlanner.SaveOffset(configuredSaveDir, freeOffset);
+            }
+            else
+            {
+                Console.Error.WriteLine($"[HNMO] No collision-free port block found in 0..{DeveloperFolderPortPlanner.MaxOffset}; using base ports (offset 0).");
+            }
+        }
+    }
+
+    if (folderOffset > 0 && !DeveloperFolderPortPlanner.IsBlockInRange(
+        folderOffset,
+        launcherOptions.WebPort,
+        baseAdminPort,
+        launcherOptions.ConnectServerPort,
+        baseDatabasePort: launcherOptions.DatabasePort))
+    {
+        Console.Error.WriteLine($"[HNMO] Refused {DeveloperFolderPortPlanner.EnvironmentVariableName}={folderOffset}: shifted ports exceed {DeveloperFolderPortPlanner.MaxAllowedPort}; using base ports (offset 0).");
+        folderOffset = 0;
+    }
+
+    if (folderOffset > 0)
+    {
+        launcherOptions.FolderPortOffset = folderOffset;
+        if (!HasArg("--Launcher:WebPort") && !hasCliUrls && !hasEnvUrls)
+        {
+            launcherOptions.WebPort = DeveloperFolderPortPlanner.ApplyOffset(launcherOptions.WebPort, folderOffset);
+            launcherOptions.OpenBrowserUrl = $"http://localhost:{launcherOptions.WebPort}/";
+            builder.WebHost.UseUrls($"http://localhost:{launcherOptions.WebPort}");
+        }
+
+        if (!HasArg("--Launcher:AdminUrl"))
+        {
+            launcherOptions.AdminUrl = $"http://127.0.0.1:{DeveloperFolderPortPlanner.ApplyOffset(baseAdminPort, folderOffset)}";
+        }
+
+        if (!HasArg("--Launcher:ConnectServerPort"))
+        {
+            launcherOptions.ConnectServerPort = DeveloperFolderPortPlanner.ApplyOffset(launcherOptions.ConnectServerPort, folderOffset);
+        }
+
+        if (!HasArg("--Launcher:DatabasePort"))
+        {
+            launcherOptions.DatabasePort = DeveloperFolderPortPlanner.ApplyOffset(launcherOptions.DatabasePort, folderOffset);
+        }
+
+        portalOptions.ApiBaseUrl = launcherOptions.PrimaryAdminUrl;
+        portalOptions.ConnectServerPort = launcherOptions.PrimaryConnectServerPort;
+    }
 }
 
 var managementControlPort = HNMO.Web.ControlAccessPolicy.ResolveManagementControlPort(hostSettings);
@@ -439,9 +519,11 @@ if (launcherOptions.Enabled && await GameLauncher.IsPortOpenAsync(launcherOption
         return;
     }
 
-    var owner = PortOwner.Describe(launcherOptions.WebPort);
-    Console.Error.WriteLine($"Another program uses port {launcherOptions.WebPort}{(owner is null ? string.Empty : $": {owner}")}. Close it and start HNMO again. / "
-        + $"Một chương trình khác đang dùng cổng {launcherOptions.WebPort}{(owner is null ? string.Empty : $": {owner}")}. Hãy tắt nó rồi mở lại HNMO.");
+    var (portTakenEn, portTakenVi) = HNMO.Web.StartFailure.ExplainTakenWebPort(launcherOptions.WebPort, PortOwner.Describe(launcherOptions.WebPort));
+    Console.Error.WriteLine($"{portTakenEn} / {portTakenVi}");
+
+    // The HNMO window starts HNMO without a console, and there is no log yet: it reads the reason from this file.
+    HNMO.Web.StartFailure.Report(resolvedSaveDir, HNMO.Web.StartFailure.FallbackPath(hnmoFolder), portTakenEn, portTakenVi, null, DateTimeOffset.UtcNow);
     Environment.ExitCode = 1;
     return;
 }

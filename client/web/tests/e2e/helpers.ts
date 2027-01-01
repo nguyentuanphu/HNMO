@@ -322,7 +322,8 @@ export async function openGuideThroughMenu(page: Page): Promise<void> {
 /** Toggles the in-game EN/VI language via System Menu (#btn_language), replacing the removed #hudToolsToggle drawer. */
 export async function toggleLanguageThroughMenu(page: Page): Promise<void> {
   const sysHost = page.locator('.rml-sys_menu');
-  if (!(await sysHost.isVisible().catch(() => false))) {
+  const openedHere = !(await sysHost.isVisible().catch(() => false));
+  if (openedHere) {
     await page.keyboard.press('u');
     const menuHost = page.locator('.rml-window_menu');
     if (await menuHost.waitFor({ state: 'attached', timeout: 5_000 }).then(() => true).catch(() => false)) {
@@ -341,4 +342,14 @@ export async function toggleLanguageThroughMenu(page: Page): Promise<void> {
     const btn = document.querySelector('.rml-sys_menu')?.shadowRoot?.getElementById('btn_language');
     if (btn instanceof HTMLElement) btn.click();
   });
+  if (openedHere) {
+    await page.evaluate(() => {
+      const close = document.querySelector('.rml-sys_menu')?.shadowRoot?.querySelector<HTMLElement>('[data-event-click="sys_menu_close"], .sys-menu-close, #btn_close');
+      if (close) close.click();
+    });
+    if (await sysHost.isVisible().catch(() => false)) {
+      await page.keyboard.press('Escape');
+    }
+    await sysHost.waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {});
+  }
 }

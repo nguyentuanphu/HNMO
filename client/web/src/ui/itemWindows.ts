@@ -17,8 +17,8 @@ import { ItemTooltipView, type ScreenBox } from './itemTooltipView.js';
 import type { TooltipCharacter, TooltipLine } from '../game/itemTooltip.js';
 import { isHighValue, isSellingBan } from '../game/itemUse.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
-import { nativeTextPxInBox, panelTextPx, textScale, uiScale, dockTop, fittedPanelScale, fittedDockTop, framedTop } from './nativeText.js';
-import { SEASON_NINE_UNIT } from './seasonNineLayout.js';
+import { nativeTextPxInBox, panelTextPx, textScale, uiScale, dockTop, dockedRowScale, fittedDockTop, framedTop } from './nativeText.js';
+import { isShortLandscape, SEASON_NINE_UNIT, seasonNineScrollScale } from './seasonNineLayout.js';
 import { isPlainKey, isTyping } from '../game/windowKeys.js';
 
 const CELL = 20; // the grid's cell pitch in reference pixels (item_grid.rcss --item-cell)
@@ -358,11 +358,16 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
     if (!this.doc) return;
     const { height, unit } = this.size, frame = this.doc.seasonNine;
     const row = frame && line ? line : { top: 0, height: height * unit };
-    const scale = fittedPanelScale(totalWidth, row.height);
+    const scroll = Boolean(frame) && isShortLandscape();
+    const scale = scroll ? seasonNineScrollScale(frame!, Math.max(right + this.dockedWidth, totalWidth)) : dockedRowScale(totalWidth, row.height);
+    const effective = scale * unit;
     Object.assign(this.panel.style, {
       left: `${window.innerWidth - (right + this.dockedWidth) * scale}px`,
-      top: `${frame ? framedTop(row.top, row.height, scale) : fittedDockTop(height, scale)}px`,
-      transform: `scale(${scale * unit})`,
+      top: `${scroll ? 10 : frame ? framedTop(row.top, row.height, scale) : fittedDockTop(height, scale)}px`,
+      maxHeight: scroll ? `${Math.max(200, (window.innerHeight - 20) / effective)}px` : '',
+      overflowY: scroll ? 'auto' : '',
+      overflowX: scroll ? 'hidden' : '',
+      transform: `scale(${effective})`,
       transformOrigin: 'left top',
     });
     // A picture taller than its frame (the four pages of the bag extension): touch screens hide what is outside the panel.
@@ -1140,6 +1145,8 @@ export class ItemWindows {
   onInspectDrops: ((item: Item) => boolean) | null = null;
   /** Returns true when the host has enabled the live Drop Guide. */
   dropGuideEnabled: () => boolean = () => false;
+  /** Returns true when a bag right-click must be ignored (e.g. own personal shop open). */
+  shouldBlockBagRightClick: (() => boolean) | null = null;
   /** The vault window was shown or hidden (HNMO's vault pages follow it). */
   onVaultShown: (shown: boolean) => void = () => undefined;
   /** The bag opened or closed. */
@@ -1189,9 +1196,11 @@ export class ItemWindows {
     for (const bagWindow of [this.bag, this.extension]) {
       // While trading, a right click on a bag item puts it into the trade (CTrade::ProcessMyInvenItemAutoMove).
       bagWindow.interceptRightClick = (slot, item) => {
-        if (!this.trade.isOpen) return false;
-        this.tradeHandlers.bagRightClick(slot, item);
-        return true;
+        if (this.trade.isOpen) {
+          this.tradeHandlers.bagRightClick(slot, item);
+          return true;
+        }
+        return this.shouldBlockBagRightClick?.() ?? false;
       };
       // In repair mode (shop or bag self-repair), a click on an item repairs it.
       bagWindow.onItemClick = (slot) => {

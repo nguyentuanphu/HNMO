@@ -5,7 +5,9 @@
 // pointer over a player, with the name in red when the player is too far. Escape and the X close it.
 
 import { addWebStyle, isTouchViewport, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
-import { panelTextPx, uiScale, fittedDockTop, fittedPanelScale } from './nativeText.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
+import { panelTextPx, uiScale, fittedDockTop, dockedRowScale } from './nativeText.js';
 import { dockedPanelWidth, placeSeasonNineDocked } from './seasonNineLayout.js';
 import type { Character } from '../game/characters.js';
 
@@ -115,6 +117,7 @@ export class CommandWindow {
     this.selected = Command.NONE; // OpenningProcess
     const doc = await openDocument('command_window', this.model, { parent: this.options.parent ?? document.body, scale: uiScale() });
     if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
+    applyApprovedWindowLook(doc, 'menu', currentSeason());
     this.doc = doc;
     addWebStyle(doc, WEB_CSS);
     doc.host.style.zIndex = '28';
@@ -203,7 +206,7 @@ export class CommandWindow {
   }
 
   private refresh(): void {
-    const scale = fittedPanelScale(PANEL_WIDTH, 429);
+    const scale = dockedRowScale(PANEL_WIDTH, 429);
     const text = panelTextPx(scale, this.doc?.root);
     for (const button of this.model.buttons) {
       button.selected = button.index === this.selected;
@@ -225,7 +228,7 @@ export class CommandWindow {
       this.refresh();
       return;
     }
-    const scale = fittedPanelScale(PANEL_WIDTH, 429);
+    const scale = dockedRowScale(PANEL_WIDTH, 429);
     const compact = isTouchViewport() && (window.innerHeight <= 520 || window.innerWidth <= 820);
     this.doc.setScale(scale);
     Object.assign(panel.style, {

@@ -239,8 +239,48 @@ public partial class Timetable
         this._configuration.CustomEntries.Add(this._added);
     }
 
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<HNMO.GameLogic.PlugIns.InvasionEvents.InvasionSpawnConfiguration, List<short>> _mobMapsCache = new();
+    private readonly HashSet<HNMO.GameLogic.PlugIns.InvasionEvents.InvasionSpawnConfiguration> _editedMobs = [];
+
+    private List<short> MobMaps(HNMO.GameLogic.PlugIns.InvasionEvents.InvasionSpawnConfiguration mob)
+    {
+        if (!this._mobMapsCache.TryGetValue(mob, out var list))
+        {
+            list = mob.MapIds.Select(id => (short)id).ToList();
+            this._mobMapsCache.Add(mob, list);
+        }
+
+        return list;
+    }
+
+    private void SyncMobMaps(HNMO.GameLogic.PlugIns.InvasionEvents.InvasionSpawnConfiguration mob)
+    {
+        this._editedMobs.Add(mob);
+        if (this._mobMapsCache.TryGetValue(mob, out var list))
+        {
+            mob.MapIds = list.Where(id => id >= 0).Select(id => (ushort)id).ToList();
+        }
+    }
+
+    private void AddMob(IList<HNMO.GameLogic.PlugIns.InvasionEvents.InvasionSpawnConfiguration> mobs)
+    {
+        var mob = new HNMO.GameLogic.PlugIns.InvasionEvents.InvasionSpawnConfiguration { MonsterId = 0, Count = 1, MapIds = [] };
+        mobs.Add(mob);
+        this._editedMobs.Add(mob);
+    }
+
     private async Task SaveAsync()
     {
+        if (this._book is not null
+            && this._book.Events.Concat(this._book.OtherEvents)
+                .Any(e => e.InvasionMobs?.Any(m => this._editedMobs.Contains(m) && m.MapIds.Count == 0) == true))
+        {
+            this.ToastService.ShowError(L(
+                "Choose at least one map for every event monster before saving.",
+                "Hãy chọn ít nhất một bản đồ cho mỗi quái sự kiện trước khi lưu."));
+            return;
+        }
+
         this._isSaving = true;
         try
         {

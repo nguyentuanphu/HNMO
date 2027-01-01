@@ -183,6 +183,8 @@ internal sealed class Portal(
         app.MapGet("/portal/account/live/stream", (Func<HttpContext, Task>)(context => portal.LiveStreamAsync(context))).RequireRateLimiting("per-visitor");
         app.MapGet("/portal/account/live/spectate", (Func<HttpContext, Task>)(context => portal.LiveSpectateAsync(context))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/account/live/spectate", (Func<HttpContext, Task>)(context => portal.LiveSpectateAsync(context))).RequireRateLimiting("per-visitor");
+        app.MapGet("/portal/afk-companion/status", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteGetAsync(context, "portal/afk-companion/status", requireSession: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/afk-companion/action", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteJsonAsync(context, HttpMethod.Post, "portal/afk-companion/action", "AFK companion"))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/gift-box/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/gift-box/state", "Gift box", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/gift-box/collect", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/gift-box/collect", "Gift box", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/register", portal.RegisterWithoutAddressAsync).RequireRateLimiting(authPolicy);
@@ -193,6 +195,7 @@ internal sealed class Portal(
         app.MapGet("/api/item-trail", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteGetAsync(context, "api/website/public/item-trail", requireSession: false))).RequireRateLimiting("per-visitor");
         app.MapGet("/portal/public/item-trail", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteGetAsync(context, "api/website/public/item-trail", requireSession: false))).RequireRateLimiting("per-visitor");
         app.MapGet("/portal/maps/{mapId:int}/override.json", (int mapId, HttpContext context) => portal.ForwardWebsiteGetAsync(context, $"api/website/client/maps/{mapId}/override.json", requireSession: false)).RequireRateLimiting("per-visitor");
+        app.MapGet("/portal/custom-visuals", (HttpContext context) => portal.ForwardWebsiteGetAsync(context, "api/website/client/custom-visuals", requireSession: false)).RequireRateLimiting("per-visitor");
         app.MapGet("/api/events-timetable", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteGetAsync(context, "api/website/events/timetable", requireSession: true))).RequireRateLimiting("per-visitor");
         app.MapGet("/portal/events/timetable", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteGetAsync(context, "api/website/events/timetable", requireSession: true))).RequireRateLimiting("per-visitor");
         app.MapGet("/api/player-inspect", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteGetAsync(context, "api/website/inspect", requireSession: true))).RequireRateLimiting("per-visitor");
@@ -3077,7 +3080,10 @@ internal sealed class Portal(
         }
     }
 
-    internal async Task<IResult> ForwardWebsitePutJsonAsync(HttpContext context, string apiPath, string label)
+    internal Task<IResult> ForwardWebsitePutJsonAsync(HttpContext context, string apiPath, string label)
+        => this.ForwardWebsiteJsonAsync(context, HttpMethod.Put, apiPath, label);
+
+    internal async Task<IResult> ForwardWebsiteJsonAsync(HttpContext context, HttpMethod method, string apiPath, string label)
     {
         context.Response.Headers.CacheControl = "no-store";
         if (!WebsiteSessions.IsSameOrigin(context))
@@ -3118,7 +3124,7 @@ internal sealed class Portal(
 
         try
         {
-            using var outbound = this.ApiRequest(HttpMethod.Put, upstreamPath, body, apiKey: effectiveApiKey, baseUrl: targetBaseUrl);
+            using var outbound = this.ApiRequest(method, upstreamPath, body, apiKey: effectiveApiKey, baseUrl: targetBaseUrl);
             outbound.Headers.TryAddWithoutValidation("X-HNMO-Player-Login", session.LoginName);
             outbound.Headers.TryAddWithoutValidation(WebsiteSessions.AuthMethodHeaderName, session.AuthMethod == WebsiteAuthMethod.Google ? "google" : "password");
             outbound.Headers.TryAddWithoutValidation(WebsiteSessions.SessionIdHeaderName, session.Id);

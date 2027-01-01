@@ -44,17 +44,18 @@ public sealed class WeeklyRankingsService
     }
 
     /// <summary>
-    /// Checks whether the <c>Sunday 23:59</c> <c>Australia/Sydney</c> cutover for the current local week has been reached.
+    /// Checks whether the <c>Sunday 23:59</c> cutover for the current local week in the host's timezone has been reached.
     /// </summary>
     /// <param name="nowUtc">Authoritative UTC timestamp.</param>
     /// <param name="weekKey">Outputs the <c>YYYY-Www</c> key.</param>
-    /// <returns><c>true</c> on Sunday at or after 23:59 Sydney local time.</returns>
-    public static bool IsSundayCutoverWindow(DateTimeOffset nowUtc, out string weekKey)
+    /// <param name="timeZone">Optional host timezone; defaults to <see cref="EngagementPolicyHelper.ResolveHostTimeZone"/>.</param>
+    /// <returns><c>true</c> on Sunday at or after 23:59 local time.</returns>
+    public static bool IsSundayCutoverWindow(DateTimeOffset nowUtc, out string weekKey, TimeZoneInfo? timeZone = null)
     {
-        var info = EngagementPolicyHelper.GetSydneyWeekInfo(nowUtc);
+        var info = EngagementPolicyHelper.GetWeekInfo(nowUtc, timeZone);
         weekKey = info.WeekKey;
-        return info.SydneyLocal.DayOfWeek == DayOfWeek.Sunday
-            && (info.SydneyLocal.Hour > 23 || (info.SydneyLocal.Hour == 23 && info.SydneyLocal.Minute >= 59));
+        return info.LocalTime.DayOfWeek == DayOfWeek.Sunday
+            && (info.LocalTime.Hour > 23 || (info.LocalTime.Hour == 23 && info.LocalTime.Minute >= 59));
     }
 
     /// <summary>
