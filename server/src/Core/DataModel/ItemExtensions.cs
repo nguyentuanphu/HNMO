@@ -12,6 +12,8 @@ using HNMO.DataModel.Entities;
 /// </summary>
 public static class ItemExtensions
 {
+    private static readonly int[] IconLevelMapping = [0, 0, 0, 3, 3, 5, 5, 7, 7, 9, 9, 11, 11, 13, 13, 15, 15];
+
     /// <summary>
     /// Gets or sets a function which gives the size of a full stack of an item, or <c>null</c> to use the durability of its definition.
     /// It applies to the whole process.
@@ -192,6 +194,56 @@ public static class ItemExtensions
         var previous = item.Durability();
         item.Durability = Math.Max(item.Durability - decrement, 0.0);
         return item.Durability() != previous;
+    }
+
+    /// <summary>Computes the relative icon path for an item described by primitive metadata and flags.</summary>
+    /// <param name="group">The item group.</param>
+    /// <param name="number">The item number within its group.</param>
+    /// <param name="level">The item upgrade level.</param>
+    /// <param name="isWing">Whether the item definition is a wing.</param>
+    /// <param name="isWearable">Whether the item is wearable.</param>
+    /// <param name="hasAncient">Whether the item carries an ancient option or set.</param>
+    /// <param name="hasExcellent">Whether the item carries an excellent option.</param>
+    /// <param name="leadingSlash">Whether to prefix the returned path with <c>/</c>.</param>
+    /// <returns>The relative item icon URL.</returns>
+    public static string BuildIconPath(
+        byte group,
+        short number,
+        byte level,
+        bool isWing,
+        bool isWearable,
+        bool hasAncient,
+        bool hasExcellent,
+        bool leadingSlash = false)
+    {
+        var isWingOrMount = isWing || (group == 13 && number is 4 or 5 or 37);
+        var effectLevel = isWingOrMount
+            ? 0
+            : isWearable
+                ? IconLevelMapping[Math.Clamp((int)level, 0, 16)]
+                : level;
+        var suffix = hasAncient ? "_a" : hasExcellent && group < 12 ? "_e" : string.Empty;
+        var prefix = leadingSlash ? "/" : string.Empty;
+        return $"{prefix}item-icons/items/item_{group}_{number}_{effectLevel}{suffix}.png";
+    }
+
+    /// <summary>Computes the relative icon path for a live <see cref="Item"/> entity.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="leadingSlash">Whether to prefix the returned path with <c>/</c>.</param>
+    /// <returns>The relative item icon URL.</returns>
+    public static string GetIconPath(this Item item, bool leadingSlash = false)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        var def = item.Definition;
+        if (def is null)
+        {
+            return leadingSlash ? "/item-icons/items/item_0_0_0.png" : "item-icons/items/item_0_0_0.png";
+        }
+
+        var hasAncient = item.ItemOptions.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.AncientBonus
+                                                   || o.ItemOption?.OptionType == ItemOptionTypes.AncientOption);
+        var hasExcellent = item.ItemOptions.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.Excellent);
+        return BuildIconPath(def.Group, def.Number, item.Level, def.IsWing(), item.IsWearable(), hasAncient, hasExcellent, leadingSlash);
     }
 
     private static bool CanStackByRule(Item item, int? stackLimitOverride)

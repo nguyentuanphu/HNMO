@@ -46,7 +46,6 @@ public sealed class ItemAuctionService
     /// <summary>Default periodic settlement interval (15 seconds).</summary>
     public static readonly TimeSpan SettlementInterval = TimeSpan.FromSeconds(15);
 
-    private static readonly int[] IconLevelMapping = [0, 0, 0, 3, 3, 5, 5, 7, 7, 9, 9, 11, 11, 13, 13, 15, 15];
     private static readonly ConditionalWeakTable<IGameContext, ItemAuctionService> ContextServices = new();
 
     /// <summary>Initializes a new instance of the <see cref="ItemAuctionService"/> class.</summary>
@@ -423,20 +422,12 @@ public sealed class ItemAuctionService
         IReadOnlyCollection<ItemDefinition>? itemDefinitions)
     {
         var def = FindDefinition(snapshot, group, number, itemDefinitions);
-        var isWingOrMount = (def?.IsWing() ?? false) || (group == 13 && number is 4 or 5 or 37);
         var isWearable = def is not null ? def.ItemSlot is not null : group < 12;
-        var effectLevel = isWingOrMount
-            ? 0
-            : isWearable
-                ? IconLevelMapping[Math.Clamp((int)level, 0, 16)]
-                : level;
-
         var options = snapshot?.Options ?? [];
         var hasAncient = (snapshot?.ItemSets.Count ?? 0) > 0
             || options.Any(o => o.OptionTypeId == ItemOptionTypes.AncientBonus.Id || o.OptionTypeId == ItemOptionTypes.AncientOption.Id);
-        var hasExcellent = group < 12 && options.Any(o => o.OptionTypeId == ItemOptionTypes.Excellent.Id);
-        var suffix = hasAncient ? "_a" : hasExcellent ? "_e" : string.Empty;
-        return $"/item-icons/items/item_{group}_{number}_{effectLevel}{suffix}.png";
+        var hasExcellent = options.Any(o => o.OptionTypeId == ItemOptionTypes.Excellent.Id);
+        return ItemExtensions.BuildIconPath(group, number, level, def?.IsWing() ?? false, isWearable, hasAncient, hasExcellent, leadingSlash: true);
     }
 
     private static ItemAuctionPublicEntry BuildPublicEntry(

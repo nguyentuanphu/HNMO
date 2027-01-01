@@ -1661,6 +1661,8 @@ static ItemExtensions
     public static bool CanLevelBeUpgraded(this Item item)
     public static byte Durability(this Item item)
     public static bool DecreaseDurability(this Item item, double decrement)
+    public static string BuildIconPath(byte group, short number, byte level, bool isWing, bool isWearable, bool hasAncient, bool hasExcellent, bool leadingSlash = false)
+    public static string GetIconPath(this Item item, bool leadingSlash = false)
 
 interface IAssignable : IAssignable<object>
 
