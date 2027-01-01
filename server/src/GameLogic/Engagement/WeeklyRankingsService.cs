@@ -17,7 +17,7 @@ using HNMO.Persistence;
 using HNMO.Security.Core;
 
 /// <summary>
-/// Server-side coordinator for <c>engagement:weekly-rankings</c>: <c>Sunday 23:59</c> <c>Australia/Sydney</c>
+/// Server-side coordinator for <c>engagement:weekly-rankings</c>: <c>Sunday 23:59</c> host-timezone
 /// DST-safe scheduling, mandatory exclusions, immutable SHA-256 snapshots, restart-safe Gift Box (<c>Alt+G</c>)
 /// payout distribution, and opt-out privacy filtering.
 /// </summary>

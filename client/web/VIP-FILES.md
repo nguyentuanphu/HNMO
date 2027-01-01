@@ -163,7 +163,6 @@ client/web/src/ui/catchupBanner.ts
 client/web/src/ui/eventAlertsWidget.ts
 client/web/src/ui/guide.ts
 client/web/src/ui/hnmoPanel.ts
-client/web/src/ui/jewelBankWidget.ts
 client/web/src/ui/jewelBankWindow.ts
 client/web/src/ui/leftoversWindow.ts
 client/web/src/ui/luckyNumberWidget.ts

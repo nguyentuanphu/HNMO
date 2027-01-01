@@ -96,7 +96,7 @@ public static class BotPopulationCapacityAdvisor
         if (unlinkedCapApplied)
         {
             warningsEn.Add($"Unlinked host cap active: capped at {UnlinkedHostBotCap} bots (link host to unlock up to {maxByRule}).");
-            warningsVi.Add($"Máy chủ chưa liên kết Hub: giới hạn tối đa {UnlinkedHostBotCap} bot (liên kết Hub để mở khóa tối đa {maxByRule}).");
+            warningsVi.Add($"Server chưa liên kết Hub: giới hạn tối đa {UnlinkedHostBotCap} bot (liên kết Hub để mở khóa tối đa {maxByRule}).");
         }
 
         if (missingMaps.Count > 0)

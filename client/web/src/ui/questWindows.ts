@@ -41,9 +41,9 @@ const npcLinesPerPage = (): number => (smallScreen() ? 6 : 7);
 const TALK_CSS = `@media ${SMALL_SCREEN} {
   .qp-npc-lines, .qp-answers, #npc_lines_container, #answers_container { line-height: 15px; }
   /* A long name of a quest goes on in a second line. */
-  .qp-subject { left: 8px; width: calc(174px * var(--root-scale)); line-height: 13px; }
-  .qp-npc-name { top: 56px; }
-  #panel:not(.qp-etc) .qp-npc-lines { top: 70px; }
+  .qp-subject { left: 8px; width: calc(174px * var(--root-scale)); line-height: 12px; }
+  .qp-npc-name { top: 62px; }
+  #panel:not(.qp-etc) .qp-npc-lines { top: 76px; }
   .qp-btn-l, .qp-btn-r { top: 173px; }
   #panel.qp-etc .qp-btn-l, #panel.qp-etc .qp-btn-r { top: 170px; }
   .qp-player-words { margin-bottom: 15px; }
@@ -145,8 +145,11 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
 
   update(): void {
     this.doc?.update();
-    // A tab's whole name, smaller where it needs to be.
-    for (const tab of this.doc?.root.querySelectorAll<HTMLElement>('.tab-btn') ?? []) fitElementLine(tab, tab.clientWidth, 5);
+    // A tab's whole name, smaller where it needs to be (target .text-fit when present so fitCentredLines keeps the smaller minimum).
+    for (const tab of this.doc?.root.querySelectorAll<HTMLElement>('.tab-btn') ?? []) {
+      const label = tab.querySelector<HTMLElement>('.text-fit') ?? tab;
+      fitElementLine(label, tab.getBoundingClientRect().width || tab.clientWidth, 4);
+    }
   }
 
   place(): void {
@@ -500,6 +503,19 @@ class QuestProgressWindow {
     if (!smallScreen()) return;
     const twoRows = 2 * parseFloat(getComputedStyle(subject).lineHeight) + 1;
     for (let px = this.view.model.text_px - 0.5; px >= 8 && subject.offsetHeight > twoRows; px -= 0.5) subject.style.fontSize = `calc(${px}px * var(--hnmo-text-scale, 1))`;
+    const npcName = this.view.doc?.$('.qp-npc-name');
+    const npcLines = this.view.doc?.$('#panel:not(.qp-etc) .qp-npc-lines');
+    if (npcName) {
+      npcName.style.top = '';
+      if (npcLines) npcLines.style.top = '';
+      const subjectBottom = subject.offsetTop + subject.offsetHeight;
+      const minNpcTop = subjectBottom + 3;
+      if (npcName.offsetTop < minNpcTop) {
+        const shift = Math.ceil(minNpcTop - npcName.offsetTop);
+        npcName.style.top = `${npcName.offsetTop + shift}px`;
+        if (npcLines) npcLines.style.top = `${npcLines.offsetTop + shift}px`;
+      }
+    }
   }
 
   /** ProcessClosing */
@@ -762,6 +778,7 @@ const SUMMARY_CSS = `
 .tab-btn .text-fit { display: block; width: 100%; overflow: hidden; }
 #tab_quest { --fit-w: 48px; }
 #tab_jobchange { --fit-w: 50px; }
+#tab_jobchange.sharp-text { font-size: calc(6.5px * var(--root-scale)) !important; letter-spacing: -0.2px !important; }
 #tab_castletemple { --fit-w: 56px; }
 `;
 /** The game's own scroll arrows, beside a text which goes on. */

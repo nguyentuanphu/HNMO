@@ -101,7 +101,41 @@ test('a click on another player attacks only with Ctrl', async ({ browser }) => 
       }
       await expect.poll(() => targetOf(a), { timeout: 5_000 }).toBe(enemy);
     }).toPass({ timeout: 60_000 });
-    await expect.poll(() => a.evaluate(() => (window as unknown as Win).__hits), { timeout: 30_000 }).toContain(id);
+    try {
+      await expect.poll(() => a.evaluate(() => (window as unknown as Win).__hits), { timeout: 30_000 }).toContain(id);
+    } catch (err) {
+      const diag = await a.evaluate((name) => {
+        const g = (window as unknown as Win).__game as unknown as {
+          hero: { name: string; cell: { x: number; y: number }; position: { distanceTo(p: unknown): number }; isWalking: boolean; isPlayingOnce: boolean; dead: boolean };
+          online: {
+            characters: Map<number, { name: string; cell: { x: number; y: number }; position: unknown; dead?: boolean; isWalking?: boolean }>;
+            world: { flags: Uint8Array };
+            cellNextTo(c: { x: number; y: number }): { x: number; y: number } | null;
+          };
+          combat: { target: { name: string; id: number } | null };
+        };
+        const target = [...g.online.characters.values()].find((c) => c.name === name) ?? null;
+        const idx = g.hero.cell.y * 256 + g.hero.cell.x;
+        return {
+          heroCell: g.hero.cell,
+          heroFlag: g.online.world.flags[idx] ?? null,
+          inSafeZone: ((g.online.world.flags[idx] ?? 0) & 1) !== 0,
+          heroWalking: g.hero.isWalking,
+          heroPlayingOnce: g.hero.isPlayingOnce,
+          heroDead: g.hero.dead,
+          targetName: g.combat.target?.name ?? null,
+          targetId: g.combat.target?.id ?? null,
+          enemyCell: target?.cell ?? null,
+          enemyDead: target?.dead ?? null,
+          enemyWalking: target?.isWalking ?? null,
+          cellNextTo: target ? g.online.cellNextTo(target.cell) : null,
+          distanceInCells: target ? Number((g.hero.position.distanceTo(target.position) / 100).toFixed(2)) : null,
+          hits: (window as unknown as Win).__hits ?? [],
+        };
+      }, enemy);
+      console.error('player-attack diag:', JSON.stringify(diag));
+      throw new Error(`${(err as Error).message}\nplayer-attack diag: ${JSON.stringify(diag)}`);
+    }
     await a.screenshot({ path: 'test-results/player-attack.png' });
     await a.keyboard.up('Control');
     await expectNoPageErrors(errors);

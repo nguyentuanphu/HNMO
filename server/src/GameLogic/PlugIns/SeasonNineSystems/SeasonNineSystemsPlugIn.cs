@@ -40,6 +40,13 @@ public sealed class SeasonNineSystemsPlugIn :
 
     private MuunCompanion? _muuns;
 
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<IGameContext, CashShopBroadcastState> _lastBroadcastCashShop = new();
+
+    private sealed class CashShopBroadcastState
+    {
+        public bool? LastCashShop { get; set; }
+    }
+
     /// <inheritdoc />
     public SeasonNineSystemsConfiguration? Configuration { get; set; }
 
@@ -93,6 +100,41 @@ public sealed class SeasonNineSystemsPlugIn :
         => BuildRealmClientStateJson(gameContext, hidden, vipLevel: 0);
 
     /// <summary>
+    /// Builds the minimal realm identity payload (<c>F5 59</c>) safe to send once before character select.
+    /// Contains only the realm/season identifiers — no account or character information.
+    /// Keeps <c>"season": "s6"</c> on Arena so older clients that only know <c>s6</c>/<c>s9</c>/<c>classic</c> stay compatible.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns>Plain-ASCII JSON payload.</returns>
+    public static string BuildRealmIdentityJson(IGameContext gameContext)
+    {
+        if (HnmoSeasonInstance.IsSeasonNine || (Get(gameContext) is { } s9 && s9.IsActive()))
+        {
+            return System.Text.Json.JsonSerializer.Serialize(new
+            {
+                v = 2,
+                season = HnmoSeasonInstance.SeasonNine,
+                realm = HnmoSeasonInstance.SeasonNine,
+                isClassic = false,
+                isArena = false,
+            });
+        }
+
+        var isClassic = ClassicRules.Active;
+        var isArena = !isClassic && Arena.ArenaRules.Active;
+        var season = isClassic ? HnmoSeasonInstance.Classic : HnmoSeasonInstance.SeasonSix;
+        var realm = isArena ? HnmoSeasonInstance.Arena : season;
+        return System.Text.Json.JsonSerializer.Serialize(new
+        {
+            v = 2,
+            season,
+            realm,
+            isClassic,
+            isArena,
+        });
+    }
+
+    /// <summary>
     /// Builds the live client realm feature flags (<c>F5 59</c>) for Classic, Season 6.3, Arena, or Season 9,
     /// including VIP-resolved MU Helper permissions and new-character defaults.
     /// </summary>
@@ -103,7 +145,9 @@ public sealed class SeasonNineSystemsPlugIn :
     public static string BuildRealmClientStateJson(IGameContext gameContext, IReadOnlySet<string>? hidden, int vipLevel)
     {
         var windowsOff = HnmoWindowSwitches.Off(gameContext).Union(hidden?.Where(name => name != ClosedForPlayer.CashShop) ?? []).ToList();
-        var cashShop = CashShop.CashShopFeaturePlugIn.GetSettings(gameContext) is not null && hidden?.Contains(ClosedForPlayer.CashShop) != true;
+        var cashShop = CashShop.CashShopFeaturePlugIn.GetSettings(gameContext) is not null
+            && !Arena.ArenaRules.Active
+            && hidden?.Contains(ClosedForPlayer.CashShop) != true;
         var payments = BankTopUpPlugIn.IsOffered(gameContext.FeaturePlugIns.GetPlugIn<BankTopUpPlugIn>()?.Configuration);
         var muHelperPlugin = gameContext.FeaturePlugIns.GetPlugIn<MuHelper.MuHelperFeaturePlugIn>();
         var muHelperConfig = muHelperPlugin?.Configuration ?? new MuHelper.MuHelperConfiguration();
@@ -111,14 +155,17 @@ public sealed class SeasonNineSystemsPlugIn :
         var hubPolicy = EvaluateFeaturePolicyOverride();
         var eventsTableReminders = PlayerInspectService.IsHubSwitchEnabled("events_table_reminders", hubPolicy);
         var inspectEquipment = PlayerInspectService.IsHubSwitchEnabled(PlayerInspectService.FeatureSwitchKey, hubPolicy);
-        if (Get(gameContext) is { } s9 && s9.IsActive() && s9.Configuration is { } cfg)
+        if (HnmoSeasonInstance.IsSeasonNine || (Get(gameContext) is { } s9 && s9.IsActive() && s9.Configuration is not null))
         {
+            var s9Cfg = Get(gameContext)?.Configuration;
             return System.Text.Json.JsonSerializer.Serialize(new
             {
                 v = 2,
                 season = HnmoSeasonInstance.SeasonNine,
+                realm = HnmoSeasonInstance.SeasonNine,
                 isClassic = false,
-                minimap = cfg.SeasonNineMinimapEnabled,
+                isArena = false,
+                minimap = s9Cfg?.SeasonNineMinimapEnabled ?? false,
                 cashShop,
                 payments,
                 muHelper = muHelperConfig.Enabled && muHelperPlugin is not null,
@@ -134,14 +181,19 @@ public sealed class SeasonNineSystemsPlugIn :
         }
 
         var isClassic = ClassicRules.Active;
+        var isArena = !isClassic && Arena.ArenaRules.Active;
+        var season = isClassic ? HnmoSeasonInstance.Classic : HnmoSeasonInstance.SeasonSix;
+        var realm = isArena ? HnmoSeasonInstance.Arena : season;
         var muHelper = muHelperPlugin is not null ? muHelperConfig.Enabled : !isClassic;
         var masterLevel = !isClassic && gameContext.Configuration.MaximumMasterLevel > 0;
         var gens = !isClassic && gameContext.FeaturePlugIns.GetPlugIn<Gens.GensFeaturePlugIn>() is not null;
         return System.Text.Json.JsonSerializer.Serialize(new
         {
             v = 2,
-            season = isClassic ? HnmoSeasonInstance.Classic : HnmoSeasonInstance.SeasonSix,
+            season,
+            realm,
             isClassic,
+            isArena,
             minimap = false,
             cashShop,
             payments,
@@ -181,9 +233,22 @@ public sealed class SeasonNineSystemsPlugIn :
     {
         await this.ApplyMasterCapAsync(gameContext).ConfigureAwait(false);
 
+        var cashShopNow = CashShop.CashShopFeaturePlugIn.GetSettings(gameContext) is not null && !Arena.ArenaRules.Active;
+        var cashShopState = this._lastBroadcastCashShop.GetOrCreateValue(gameContext);
+        var cashShopChanged = cashShopState.LastCashShop is { } prev && prev != cashShopNow;
+        cashShopState.LastCashShop = cashShopNow;
+
         // The Muun bonuses follow the map, the level, the hour and the weekday; when the systems are off they go.
         foreach (var player in await gameContext.GetPlayersAsync().ConfigureAwait(false))
         {
+            if (cashShopChanged && player.SelectedCharacter is not null)
+            {
+                var hidden = await ClosedForPlayer.HiddenAsync(player).ConfigureAwait(false);
+                var vipLevel = UltimateAutoPlay.UltimateAutoPlayPlugIn.GetVipLevel(player);
+                var realmJson = BuildRealmClientStateJson(gameContext, hidden, vipLevel);
+                await player.InvokeViewPlugInAsync<Views.IHnmoSeasonNineClientViewPlugIn>(p => p.ShowSeasonNineClientStateAsync(realmJson)).ConfigureAwait(false);
+            }
+
             if (player.SelectedCharacter is not null && player.Attributes is not null)
             {
                 await this.Muuns.RefreshAsync(player).ConfigureAwait(false);

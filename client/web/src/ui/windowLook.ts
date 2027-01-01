@@ -18,6 +18,9 @@ export type WindowLookKind =
   | 'friends'
   | 'menu';
 
+/** The owner-approved dark ground inside a window's frame, for a window which draws its own layout. */
+export const APPROVED_PANEL_GROUND = 'background: radial-gradient(120% 70% at 50% 42%, rgba(0,0,0,0), rgba(0,0,0,.62)), linear-gradient(180deg, #1b2024 0%, #101417 100%); border-radius: 3px;';
+
 export interface SharedWindowArt {
   frame: string;
   header: string;
@@ -129,6 +132,16 @@ export const WINDOW_LOOK_PALETTES: Record<WindowLookSeason, WindowLookPalette> =
     bar: 'linear-gradient(#ff7a4a,#96240c)',
   },
 };
+
+/** The owner-approved button of a season's windows, for a button which is added to a window in code. */
+export function approvedButtonLook(season: string): Partial<CSSStyleDeclaration> {
+  const p = WINDOW_LOOK_PALETTES[resolveWindowLookSeason(season)];
+  return {
+    border: `1px solid ${p.m3}`,
+    background: `linear-gradient(180deg, ${p.a1}, ${p.a2} 48%, ${p.a3} 52%, ${p.a2})`,
+    boxShadow: '0 0 0 1px #000, inset 0 1px 0 rgba(255,255,255,0.22)',
+  };
+}
 
 export function resolveWindowLookSeason(season: string): WindowLookSeason {
   const s = season.trim().toLowerCase();
@@ -304,6 +317,10 @@ const INVENTORY_CSS = `
 #panel .option-label-set { left: 18px !important; width: 75px !important; text-align: left !important; }
 #panel .option-label-socket { left: 97px !important; width: 75px !important; text-align: right !important; }
 #panel .option-label.active { color: #ffffff !important; text-shadow: 0 0 6px var(--cls) !important; }
+@media (pointer: coarse) and (max-height: 520px) {
+  #panel #title { top: 5px !important; height: 20px !important; font-size: 14px !important; line-height: 20px !important; }
+  #panel .option-label { top: 34px !important; }
+}
 `;
 
 const CHARACTER_CSS = `

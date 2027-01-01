@@ -50,11 +50,11 @@
 
     /// <summary>Gets or sets the current stage index (0=Disabled, 1=Installed, 2=Verifying, 3=Qualified).</summary>
     [Parameter]
-    public int StageIndex { get; set; } = 2;
+    public int StageIndex { get; set; }
 
     /// <summary>Gets or sets active days verified so far.</summary>
     [Parameter]
-    public int ActiveDays { get; set; } = 2;
+    public int ActiveDays { get; set; }
 
     /// <summary>Gets or sets required active days.</summary>
     [Parameter]
@@ -62,7 +62,7 @@
 
     /// <summary>Gets or sets active uptime hours verified so far.</summary>
     [Parameter]
-    public int UptimeHours { get; set; } = 16;
+    public int UptimeHours { get; set; }
 
     /// <summary>Gets or sets required uptime hours.</summary>
     [Parameter]
@@ -70,7 +70,7 @@
 
     /// <summary>Gets or sets remaining hours in the verification window.</summary>
     [Parameter]
-    public int RemainingHours { get; set; } = 8;
+    public int RemainingHours { get; set; }
 
     private string StatusBadgeClass => !this.HubEnabled
         ? "text-bg-secondary"

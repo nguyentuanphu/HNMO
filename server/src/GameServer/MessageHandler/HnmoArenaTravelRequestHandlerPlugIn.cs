@@ -75,14 +75,14 @@ internal sealed class HnmoArenaTravelRequestHandlerPlugIn : ISubPacketHandlerPlu
         {
             if (Persistence.SharedLoginTicketStore.Current is not { } shared)
             {
-                message = vi ? "Đấu trường chưa mở trên máy chủ này." : "The Arena isn't available on this server.";
+                message = vi ? "Đấu trường chưa mở trên server này." : "The Arena isn't available on this server.";
             }
             else
             {
                 (ticket, _) = await WebLoginTicketStore.Shared.IssueAsync(login, shared).ConfigureAwait(false);
                 await player.SaveProgressAsync().ConfigureAwait(false);
                 message = inArena
-                    ? (vi ? "Đang về máy chủ của bạn..." : "Going back to your server...")
+                    ? (vi ? "Đang về server của bạn..." : "Going back to your server...")
                     : (vi ? "Đang tới Đấu trường..." : "Going to the Arena...");
             }
         }

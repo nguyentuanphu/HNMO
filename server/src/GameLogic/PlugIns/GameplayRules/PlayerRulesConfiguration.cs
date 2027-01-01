@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlugIns.GameplayRules;
 
 using System.ComponentModel.DataAnnotations;
 using HNMO.DataModel.Configuration.Quests;
+using HNMO.GameLogic.CastleSiege;
 
 /// <summary>
 /// Configuration for <see cref="PlayerRulesPlugIn"/>: what players may use, and how long they wait after they died.
@@ -22,12 +23,21 @@ public sealed class PlayerRulesConfiguration
     [Range(1, MaximumRespawnSeconds)]
     public int RespawnSeconds { get; set; } = DefaultRespawnSeconds;
 
+    /// <summary>Gets or sets a value indicating whether the <c>/dismantle</c> salvage command is enabled (OFF by default).</summary>
+    public bool DismantleCommandEnabled { get; set; }
+
     /// <summary>Gets or sets a value indicating whether the daily Chaos Castle / Arca Battle entry limit is enabled (OFF by default).</summary>
     public bool EventDailyLimitEnabled { get; set; }
 
     /// <summary>Gets or sets the daily Chaos Castle / Arca Battle entry limit per account (0 = no limit).</summary>
     [Range(0, 100)]
     public int EventDailyLimit { get; set; } = 6;
+
+    /// <summary>The seven Castle Siege skills blocked outside a running siege when <see cref="AllowCastleSiegeSkillsOnOrdinaryMaps"/> is off.</summary>
+    public static IReadOnlySet<short> CastleSiegeOnlySkillNumbers { get; } = new HashSet<short> { 44, 45, 46, 57, 73, 74, 269 };
+
+    /// <summary>Gets or sets a value indicating whether Castle Siege skills (44, 45, 46, 57, 73, 74, 269) may be used on ordinary maps (OFF by default).</summary>
+    public bool AllowCastleSiegeSkillsOnOrdinaryMaps { get; set; }
 
     /// <summary>
     /// Gets or sets the numbers of the skills which nobody can use. A skill of the master tree which strengthens one of
@@ -41,6 +51,34 @@ public sealed class PlayerRulesConfiguration
     /// <summary>Gets the time until a killed player appears again.</summary>
     /// <returns>The time.</returns>
     public TimeSpan GetRespawnDelay() => TimeSpan.FromSeconds(Math.Clamp(this.RespawnSeconds, 1, MaximumRespawnSeconds));
+
+    /// <summary>Determines whether a skill is one of the seven Castle Siege-only skills (or a master strengthener of one).</summary>
+    public static bool IsCastleSiegeSkill(Skill skill)
+        => CastleSiegeOnlySkillNumbers.Contains(skill.Number)
+           || skill.GetBaseSkills().Any(s => CastleSiegeOnlySkillNumbers.Contains(s.Number));
+
+    /// <summary>
+    /// Determines whether <paramref name="skill"/> is refused for <paramref name="player"/> because it is a Castle Siege skill
+    /// used outside Valley of Loren (map 30) during a running siege while <see cref="AllowCastleSiegeSkillsOnOrdinaryMaps"/> is off
+    /// (or on Classic, where these skills are not allowed).
+    /// </summary>
+    public bool IsRefusedCastleSiegeSkill(Skill skill, Player player, bool? siegeRunningOverride = null)
+    {
+        if (!IsCastleSiegeSkill(skill))
+        {
+            return false;
+        }
+
+        if (!ClassicRules.Active && this.AllowCastleSiegeSkillsOnOrdinaryMaps)
+        {
+            return false;
+        }
+
+        var isSiegeRunningHere = siegeRunningOverride
+            ?? (player.CurrentMap?.Definition.Number == 30
+                && CastleSiegeContextResolver.GetContext(player) is { CurrentState: CastleSiegeState.Start });
+        return !isSiegeRunningHere;
+    }
 
     /// <summary>Determines whether nobody can use a skill.</summary>
     /// <param name="skill">The skill.</param>

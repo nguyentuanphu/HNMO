@@ -780,6 +780,7 @@ if (!isToolCommand
 // sibling Data_S9 only when neither new-layout folder has files (such as a source checkout) — and the base game
 // for whatever the pack doesn't have. The web game asks under the root of the world the player picked, so a
 // Season 9 pack never changes what a Season 6 world shows.
+var dataParentDir = Path.GetDirectoryName(fullDataPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) ?? fullDataPath;
 var gameFiles = new GameFiles(fullDataPath, app.Logger);
 app.Lifetime.ApplicationStopping.Register(gameFiles.Dispose);
 var s9Files = DataLayoutMigration.OpenSeasonNineFiles(fullDataPath, configuredS9Data, contentRoot, gameFiles, app.Logger);
@@ -788,6 +789,11 @@ if (s9Files is not null)
 {
     app.Lifetime.ApplicationStopping.Register(s9Files.Dispose);
 }
+
+var s6OverlayRoot = Path.Combine(dataParentDir, "save", "editor-overlay", "s6");
+var s9OverlayRoot = Path.Combine(dataParentDir, "save", "editor-overlay", "s9");
+var arenaOverlayRoot = Path.Combine(dataParentDir, "save", "editor-overlay", "arena");
+var classicOverlayRoot = Path.Combine(dataParentDir, "save", "editor-overlay", "classic");
 var vendorRoot = Path.GetFullPath(Path.Combine(contentRoot, (HasArg("--HNMO:VendorPath") ? app.Configuration["HNMO:VendorPath"] : hostSettings?.VendorPath) ?? app.Configuration["HNMO:VendorPath"] ?? "../node_modules"));
 var allowedHosts = hostSettings?.RelayAllowedHosts ?? app.Configuration.GetSection("Relay:AllowedHosts").Get<string[]>() ?? ["127.0.0.1", "localhost"];
 var allowLoopback = hostSettings?.RelayAllowLoopback ?? app.Configuration.GetValue("Relay:AllowLoopback", true);
@@ -1346,8 +1352,48 @@ app.MapGet("/data/seasons.json", (HttpContext context) =>
 });
 app.MapGet("/data/s9/Interface/GFx/{fileName}", (HttpContext context, string fileName) =>
     S9InterfaceAssetEndpoint.HandleAsync(context, s9Files, fileName));
+async Task ServeBaseDataAsync(HttpContext context, string path)
+{
+    if (await TryServeWebDataAsync(context, path).ConfigureAwait(false) || await gameFiles.TryServeAsync(context, path).ConfigureAwait(false))
+    {
+        return;
+    }
+
+    // A map only Season 9 has, played by a Season 6.3 / Arena / Classic world: its files come from the Season 9 pack.
+    // Every file the base game has was answered above, so those worlds keep their own looks.
+    if (s9Files is not null && SeasonData.IsSeasonNineOnlyMapFile(path) && await s9Files.TryServeAsync(context, path).ConfigureAwait(false))
+    {
+        return;
+    }
+
+    await gameFiles.ServeAsync(context, path).ConfigureAwait(false);
+}
+
+app.MapGet("/data/arena/{**path}", async (HttpContext context, string path) =>
+{
+    if (await GameFiles.TryServeOverlayOnlyAsync(context, arenaOverlayRoot, path).ConfigureAwait(false))
+    {
+        return;
+    }
+
+    await ServeBaseDataAsync(context, path).ConfigureAwait(false);
+});
+app.MapGet("/data/classic/{**path}", async (HttpContext context, string path) =>
+{
+    if (await GameFiles.TryServeOverlayOnlyAsync(context, classicOverlayRoot, path).ConfigureAwait(false))
+    {
+        return;
+    }
+
+    await ServeBaseDataAsync(context, path).ConfigureAwait(false);
+});
 app.MapGet("/data/s9/{**path}", async (HttpContext context, string path) =>
 {
+    if (await GameFiles.TryServeOverlayOnlyAsync(context, s9OverlayRoot, path).ConfigureAwait(false))
+    {
+        return;
+    }
+
     // The season's own file first; then HNMO's own web data and the base game, as for every world.
     if (s9Files is not null && SeasonData.IsSeasonFolder(path))
     {
@@ -1403,19 +1449,12 @@ app.MapGet("/data/s9/{**path}", async (HttpContext context, string path) =>
 });
 app.MapGet("/data/{**path}", async (HttpContext context, string path) =>
 {
-    if (await TryServeWebDataAsync(context, path).ConfigureAwait(false) || await gameFiles.TryServeAsync(context, path).ConfigureAwait(false))
+    if (await GameFiles.TryServeOverlayOnlyAsync(context, s6OverlayRoot, path).ConfigureAwait(false))
     {
         return;
     }
 
-    // A map only Season 9 has, played by a Season 6.3 world: its files come from the Season 9 pack. Every file the
-    // base game has was answered above, so Season 6.3 keeps its own looks.
-    if (s9Files is not null && SeasonData.IsSeasonNineOnlyMapFile(path) && await s9Files.TryServeAsync(context, path).ConfigureAwait(false))
-    {
-        return;
-    }
-
-    await gameFiles.ServeAsync(context, path).ConfigureAwait(false);
+    await ServeBaseDataAsync(context, path).ConfigureAwait(false);
 });
 // The website's own requests need a world (accounts with their characters, market, guides): with a Shared Host they go to
 // the first season which is on, as without one. The web pages leave the season out for that one.

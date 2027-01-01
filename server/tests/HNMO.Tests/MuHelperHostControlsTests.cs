@@ -39,7 +39,7 @@ public class MuHelperHostControlsTests
             Assert.That(cfg.DefaultObtainRange, Is.EqualTo(8));
             Assert.That(cfg.DefaultPickAllItems, Is.True);
             Assert.That(cfg.DefaultPickSelectItems, Is.False);
-            Assert.That(cfg.DefaultHuntingRange, Is.EqualTo(0));
+            Assert.That(cfg.DefaultHuntingRange, Is.EqualTo(6));
             Assert.That(cfg.DefaultUseHealPotion, Is.False);
             Assert.That(cfg.DefaultExtraItemNames, Is.Empty);
 

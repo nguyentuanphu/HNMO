@@ -73,8 +73,8 @@ public sealed class Row108ContestsAndReviewsSenderTests
     {
         using var handler = new CapturingHandler();
         using var http = new HttpClient(handler);
-        var previousHubEnv = Environment.GetEnvironmentVariable("HNMO_HUB_URL");
-        Environment.SetEnvironmentVariable("HNMO_HUB_URL", string.Empty);
+        var previousHubEnv = Environment.GetEnvironmentVariable(HNMO.Interfaces.DeveloperHubAddress.EnvironmentVariableName);
+        Environment.SetEnvironmentVariable(HNMO.Interfaces.DeveloperHubAddress.EnvironmentVariableName, "https://hub.example.test");
         try
         {
             var res = await DeveloperHub.SubmitContestStandingAsync(
@@ -96,7 +96,7 @@ public sealed class Row108ContestsAndReviewsSenderTests
         }
         finally
         {
-            Environment.SetEnvironmentVariable("HNMO_HUB_URL", previousHubEnv);
+            Environment.SetEnvironmentVariable(HNMO.Interfaces.DeveloperHubAddress.EnvironmentVariableName, previousHubEnv);
         }
         Assert.That(handler.Calls, Has.Count.EqualTo(1));
         Assert.That(handler.Calls[0].Uri?.AbsolutePath, Is.EqualTo("/api/contests/submit"));

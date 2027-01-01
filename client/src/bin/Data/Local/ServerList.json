@@ -23,37 +23,16 @@
     },
     "nonPvp": {
       "en": "Non-PvP",
-      "de": "Nicht-PvP",
-      "es": "no PvP",
-      "ja": "Non-PVP",
-      "pl": "nie PvP",
-      "pt": "não PvP",
-      "ru": "не PvP",
-      "uk": "не PvP",
-      "vi": "không PvP",
-      "zh-CN": "非 PvP",
-      "zh-TW": "非PvP"
+      "vi": "không PvP"
     },
     "button": {
-      "en": "{name}-{channel} ({vip} {pvp}) {load}",
-      "es": "{name}-{channel} ({pvp} {vip}) {load}",
-      "id": "{name}-{channel} ({pvp} {vip}) {load}",
-      "pt": "{name}-{channel} ({pvp} {vip}) {load}",
-      "zh-TW": "{name}-{channel} ({vip}{pvp}) {load}"
+      "en": "{name}-{channel} ({vip} {pvp}) {load}"
     },
     "login": {
-      "en": "[{name}-{channel} ({vip} {pvp})]",
-      "es": "[{name}-{channel} ({pvp} {vip})]",
-      "id": "[{name}-{channel} ({pvp} {vip})]",
-      "pt": "[{name}-{channel} ({pvp} {vip})]",
-      "zh-TW": "[{name}-{channel} ({vip}{pvp})]"
+      "en": "[{name}-{channel} ({vip} {pvp})]"
     },
     "characterInfo": {
-      "en": "[{name}-{channel} ({vip} {pvp})]",
-      "es": "[{name}-{channel} ({pvp} {vip})]",
-      "id": "[{name}-{channel} ({pvp} {vip})]",
-      "pt": "[{name}-{channel} ({pvp} {vip})]",
-      "zh-TW": "[{name}-{channel} ({vip}{pvp})]"
+      "en": "[{name}-{channel} ({vip} {pvp})]"
     },
     "screenshot": {
       "en": "[{name} / {character}]"
@@ -62,12 +41,12 @@
   "load": {
     "bar": {"base": "default", "full": "default", "empty": "default"},
     "full": {
-      "text": {"en": "(Full)", "de": "(Voll)", "es": "(Lleno)", "id": "(Penuh)", "ja": "(満員)", "pl": "(Pełny)", "pt": "(Completo)", "ru": "(Полный)", "tl": "(Puno)", "uk": "(Повний)", "vi": "(Đầy)", "zh-CN": "（已满）", "zh-TW": "（已滿）"},
+      "text": {"en": "(Full)", "vi": "(Đầy)"},
       "color": "loadRed",
       "bold": true
     },
     "overloaded": {
-      "text": {"en": "Overloaded", "de": "Überlastet", "es": "Sobrecargado", "id": "Kelebihan beban", "ja": "過負荷", "pl": "Przeciążony", "pt": "Sobrecarregado", "ru": "Перегружен", "tl": "Sobrang puno", "uk": "Перевантажений", "vi": "Quá tải", "zh-CN": "过载", "zh-TW": "過載"},
+      "text": {"en": "Overloaded", "vi": "Quá tải"},
       "color": "loadRed",
       "bold": true,
       "italic": true

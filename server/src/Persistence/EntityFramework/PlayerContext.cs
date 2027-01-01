@@ -363,6 +363,21 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
     }
 
     /// <inheritdoc />
+    public async ValueTask<bool> HasRealCharactersAsync(CancellationToken cancellationToken = default)
+    {
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        using (this.RepositoryProvider.ContextStack.UseContext(this))
+        {
+            return await this.Context.Set<Account>()
+                .AsNoTracking()
+                .Where(a => !a.IsTemplate && !a.IsBot)
+                .SelectMany(a => a.RawCharacters)
+                .AnyAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
     public async ValueTask<IReadOnlyList<MiniGameRankingSummary>> GetMiniGameLeaderboardAsync(IReadOnlyCollection<Guid> miniGameIds, DateTime? since, int count, CancellationToken cancellationToken = default)
     {
         if (miniGameIds.Count == 0 || count <= 0)
@@ -986,6 +1001,54 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
             return rows.ToDictionary(row => row.Name, row => row.AccountId);
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlySet<Guid>?> GetExistingItemSerialsAsync(
+        IReadOnlyCollection<Guid> serials,
+        CancellationToken cancellationToken = default)
+    {
+        if (serials.Count == 0)
+        {
+            return new HashSet<Guid>();
+        }
+
+        var serialList = serials.ToArray();
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        using (this.RepositoryProvider.ContextStack.UseContext(this))
+        {
+            var found = await this.Context.Set<Item>()
+                .AsNoTracking()
+                .Where(item => item.Serial != null && serialList.Contains(item.Serial.Value))
+                .Select(item => item.Serial!.Value)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            var foundSet = found.ToHashSet();
+
+            // Items moved into the Event Inventory leave data.Item and live in pending event-inventory AssetOperation snapshots.
+            var missing = serialList.Where(s => !foundSet.Contains(s)).ToArray();
+            if (missing.Length > 0)
+            {
+                var pendingEventDetails = await this.Context.Set<AssetOperation>()
+                    .AsNoTracking()
+                    .Where(op => op.Kind == "event-inventory" && op.PendingCount > 0 && op.Detail != null)
+                    .Select(op => op.Detail!)
+                    .ToListAsync(cancellationToken)
+                    .ConfigureAwait(false);
+                foreach (var detail in pendingEventDetails)
+                {
+                    foreach (var serial in missing)
+                    {
+                        if (detail.Contains(serial.ToString("D"), StringComparison.OrdinalIgnoreCase))
+                        {
+                            foundSet.Add(serial);
+                        }
+                    }
+                }
+            }
+
+            return foundSet;
         }
     }
 

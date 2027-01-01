@@ -107,12 +107,12 @@ TEST_CASE("Helper extra filters follow localized inventory names [data][helper][
     LoadShippedItems();
     const ITEM heart = MakeItem(ITEM_BOX_OF_LUCK, 3);
     const auto englishHeartName = InventoryName(heart);
-    I18N::SetLocale("de");
+    I18N::SetLocale("vi");
     CHECK(InventoryName(heart) != englishHeartName);
     ITEM luck = MakeItem(ITEM_BOX_OF_LUCK);
-    CHECK(InventoryName(luck) == L"Glücksbox");
+    CHECK(InventoryName(luck) == L"Hộp may mắn");
     CHECK_FALSE(GameLogic::Automation::ShouldPickUpHelperItem(ExtraFilter(L"Box of Luck"), &luck));
-    CHECK(GameLogic::Automation::ShouldPickUpHelperItem(ExtraFilter(L"Glück"), &luck));
+    CHECK(GameLogic::Automation::ShouldPickUpHelperItem(ExtraFilter(L"may mắn"), &luck));
     for (const int level : {3, 5, 6, 8, 12})
     {
         ITEM item = MakeItem(ITEM_BOX_OF_LUCK, level);
@@ -126,13 +126,13 @@ TEST_CASE("Helper equipment option keywords follow the UI language [data][helper
 {
     ClientDataScope client(ShippedClientDirectory);
     LoadShippedItems();
-    I18N::SetLocale("de");
+    I18N::SetLocale("vi");
     ITEM item = MakeItem(SerpentSwordType, 7);
     item.HasSkill = item.HasLuck = true;
     item.OptionLevel = 2;
-    CHECK(GetItemDisplayName(&item) == L"Schlangenschwert +7+Fähigkeit+Option+Glück");
-    CHECK(GameLogic::Automation::ShouldPickUpHelperItem(ExtraFilter(L"+Fähigkeit"), &item));
-    CHECK(GameLogic::Automation::ShouldPickUpHelperItem(ExtraFilter(L"+Glück"), &item));
+    CHECK(GetItemDisplayName(&item) == L"Kiếm Rắn +7+Kỹ năng+Dòng thêm+May mắn");
+    CHECK(GameLogic::Automation::ShouldPickUpHelperItem(ExtraFilter(L"+Kỹ năng"), &item));
+    CHECK(GameLogic::Automation::ShouldPickUpHelperItem(ExtraFilter(L"+May mắn"), &item));
     CHECK_FALSE(GameLogic::Automation::ShouldPickUpHelperItem(ExtraFilter(L"+Skill"), &item));
     CHECK_FALSE(GameLogic::Automation::ShouldPickUpHelperItem(ExtraFilter(L"+Luck"), &item));
 }

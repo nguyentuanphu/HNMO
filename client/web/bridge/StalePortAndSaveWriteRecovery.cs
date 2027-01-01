@@ -83,9 +83,9 @@ internal static class StalePortAndSaveWriteRecovery
                 ownerProcessName,
                 CanStopSafely: true,
                 "Stop Stale Server & Retry",
-                "Dừng máy chủ cũ & Thử lại",
+                "Dừng server cũ & Thử lại",
                 $"A previous {ownerProcessName} process (PID {ownerPid}) is still holding port {port}. Click \"Stop Stale Server & Retry\" to close it cleanly and start.",
-                $"Tiến trình {ownerProcessName} cũ (PID {ownerPid}) vẫn đang giữ cổng {port}. Bấm \"Dừng máy chủ cũ & Thử lại\" để đóng sạch và khởi động lại.");
+                $"Tiến trình {ownerProcessName} cũ (PID {ownerPid}) vẫn đang giữ cổng {port}. Bấm \"Dừng server cũ & Thử lại\" để đóng sạch và khởi động lại.");
         }
 
         string procDesc = string.IsNullOrWhiteSpace(ownerProcessName) ? "another process" : ownerProcessName;

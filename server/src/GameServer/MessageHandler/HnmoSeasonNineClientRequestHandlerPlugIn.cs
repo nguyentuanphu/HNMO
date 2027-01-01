@@ -4,6 +4,7 @@
 
 namespace HNMO.GameServer.MessageHandler;
 
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.SeasonNineSystems;
@@ -16,7 +17,7 @@ using HNMO.PlugIns;
 
 /// <summary>
 /// Packet handler for <see cref="HnmoSeasonNineClientRequest"/> (<c>F5 58</c>): answers with the realm's Season 9 client
-/// settings, or nothing outside an active Season 9 realm.
+/// settings once a character is selected, or once per logged-in connection with minimal realm identity before character select.
 /// </summary>
 [PlugIn]
 [Display(Name = nameof(PlugInResources.HnmoSeasonNineClientRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoSeasonNineClientRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
@@ -25,6 +26,9 @@ using HNMO.PlugIns;
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]
 internal class HnmoSeasonNineClientRequestHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private static readonly ConditionalWeakTable<Player, object> PreCharacterAnswered = new();
+    private static readonly object Marker = new();
+
     /// <inheritdoc />
     public bool IsEncryptionExpected => false;
 
@@ -36,6 +40,18 @@ internal class HnmoSeasonNineClientRequestHandlerPlugIn : ISubPacketHandlerPlugI
     {
         if (player.SelectedCharacter is null)
         {
+            if (player.Account is null)
+            {
+                return;
+            }
+
+            if (!PreCharacterAnswered.TryAdd(player, Marker))
+            {
+                return;
+            }
+
+            var identityJson = SeasonNineSystemsPlugIn.BuildRealmIdentityJson(player.GameContext);
+            await player.InvokeViewPlugInAsync<IHnmoSeasonNineClientViewPlugIn>(p => p.ShowSeasonNineClientStateAsync(identityJson)).ConfigureAwait(false);
             return;
         }
 

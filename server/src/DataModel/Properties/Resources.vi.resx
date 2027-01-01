@@ -13,10 +13,10 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="SystemConfiguration_IpResolver_Description" xml:space="preserve">
-    <value>Xác định cách lấy địa chỉ IP của máy chủ. Địa chỉ này được gửi lại cho game
+    <value>Xác định cách lấy địa chỉ IP của server. Địa chỉ này được gửi lại cho game
 client khi nó yêu cầu kết nối đến game server đã chọn (màn hình chọn
-máy chủ) hoặc chat server (khi bắt đầu chat bằng messenger trong game).
-Điều này có ích khi máy chủ chạy trong môi trường mà IP công khai
+server) hoặc chat server (khi bắt đầu chat bằng messenger trong game).
+Điều này có ích khi server chạy trong môi trường mà IP công khai
 không truy cập được từ bên ngoài (ví dụ vì bạn dùng chung địa chỉ IPv4
 hoặc sau tường lửa) và bạn muốn dùng nó trong máy tính hoặc mạng riêng.</value>
   </data>
@@ -33,16 +33,16 @@ hoặc sau tường lửa) và bạn muốn dùng nó trong máy tính hoặc m�
     <value>Tự khởi động</value>
   </data>
   <data name="SystemConfiguration_AutoStart_Description" xml:space="preserve">
-    <value>Có tự khởi động các máy chủ (con) khi tiến trình máy chủ chạy hay không. Chỉ áp dụng cho máy chủ tất-cả-trong-một (HNMO.Startup).</value>
+    <value>Có tự khởi động các server (con) khi tiến trình server chạy hay không. Chỉ áp dụng cho server tất-cả-trong-một (HNMO.Startup).</value>
   </data>
   <data name="SystemConfiguration_ReadConsoleInput_Description" xml:space="preserve">
-    <value>Người dùng có thể nhập lệnh trong console của tiến trình máy chủ hay không. Chỉ áp dụng cho máy chủ tất-cả-trong-một (HNMO.Startup). Thay cho tham số khởi động '-deamon'.</value>
+    <value>Người dùng có thể nhập lệnh trong console của tiến trình server hay không. Chỉ áp dụng cho server tất-cả-trong-một (HNMO.Startup). Thay cho tham số khởi động '-deamon'.</value>
   </data>
   <data name="SystemConfiguration_ReadConsoleInput_Name" xml:space="preserve">
     <value>Đọc nhập từ console</value>
   </data>
   <data name="SystemConfiguration_TimeZoneId_Name" xml:space="preserve">
-    <value>Múi giờ máy chủ</value>
+    <value>Múi giờ server</value>
   </data>
   <data name="SystemConfiguration_TimeZoneId_Description" xml:space="preserve">
     <value>Id múi giờ dùng để hiểu giờ của lịch sự kiện định kỳ (ví dụ xâm lăng, Huyết Lâu, Quảng Trường Quỷ) và lịch Công thành chiến. Nên dùng id IANA, ví dụ 'Asia/Ho_Chi_Minh'. Để trống thì dùng UTC.</value>
@@ -57,7 +57,7 @@ hoặc sau tường lửa) và bạn muốn dùng nó trong máy tính hoặc m�
     <value>Tự cập nhật lược đồ cơ sở dữ liệu</value>
   </data>
   <data name="SystemConfiguration_AutoUpdateSchema_Description" xml:space="preserve">
-    <value>Máy chủ tất-cả-trong-một (HNMO.Startup) có tự cập nhật lược đồ cơ sở dữ liệu và áp dụng các cập nhật cấu hình bắt buộc khi tiến trình máy chủ khởi động hay không. Khi triển khai phân tán, người dùng phải tự chạy cập nhật trong trang quản trị.</value>
+    <value>Server tất-cả-trong-một (HNMO.Startup) có tự cập nhật lược đồ cơ sở dữ liệu và áp dụng các cập nhật cấu hình bắt buộc khi tiến trình server khởi động hay không. Khi triển khai phân tán, người dùng phải tự chạy cập nhật trong trang quản trị.</value>
   </data>
   <data name="Slot" xml:space="preserve">
     <value>Ô</value>

@@ -166,19 +166,19 @@ export function validateHnmoDeepLink(
       try {
         target = new URL(val);
       } catch {
-        return fail('insecure-target-url', 'Target server URL is invalid.', 'Địa chỉ máy chủ không hợp lệ.');
+        return fail('insecure-target-url', 'Target server URL is invalid.', 'Địa chỉ server không hợp lệ.');
       }
       if (target.protocol !== 'https:') {
-        return fail('insecure-target-url', 'Target server URL must use HTTPS.', 'Địa chỉ máy chủ bắt buộc dùng HTTPS.');
+        return fail('insecure-target-url', 'Target server URL must use HTTPS.', 'Địa chỉ server bắt buộc dùng HTTPS.');
       }
       if (target.username || target.password) {
-        return fail('credentials-in-url', 'Credentials are forbidden in target URL.', 'Không được chứa thông tin đăng nhập trong địa chỉ máy chủ.');
+        return fail('credentials-in-url', 'Credentials are forbidden in target URL.', 'Không được chứa thông tin đăng nhập trong địa chỉ server.');
       }
       if (isRawIpLiteral(target.hostname)) {
         return fail('raw-ip-literal', 'Raw IP addresses are not allowed in deep links.', 'Không cho phép địa chỉ IP trực tiếp trong liên kết.');
       }
       if (!isAllowedDnsHost(target.hostname, suffixes)) {
-        return fail('host-not-allowlisted', 'Server hostname is not valid or not allowlisted.', 'Tên miền máy chủ không hợp lệ hoặc chưa được cho phép.');
+        return fail('host-not-allowlisted', 'Server hostname is not valid or not allowlisted.', 'Tên miền server không hợp lệ hoặc chưa được cho phép.');
       }
       sanitizedParams.url = target.toString();
       continue;
@@ -189,7 +189,7 @@ export function validateHnmoDeepLink(
         return fail('raw-ip-literal', 'Raw IP addresses are not allowed in deep links.', 'Không cho phép địa chỉ IP trực tiếp trong liên kết.');
       }
       if (!isAllowedDnsHost(val, suffixes)) {
-        return fail('host-not-allowlisted', 'Server hostname is not valid or not allowlisted.', 'Tên miền máy chủ không hợp lệ hoặc chưa được cho phép.');
+        return fail('host-not-allowlisted', 'Server hostname is not valid or not allowlisted.', 'Tên miền server không hợp lệ hoặc chưa được cho phép.');
       }
       sanitizedParams.host = val.toLowerCase();
       continue;

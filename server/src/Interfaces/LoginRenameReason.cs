@@ -72,7 +72,7 @@ public static class LoginRenameReason
             "Tên đăng nhập mới cần từ 3 đến 10 chữ cái không dấu (A-Z) hoặc chữ số, và phải khác tên hiện tại (không chỉ khác chữ hoa, chữ thường)."),
         NameReserved => (
             "The new login name contains a word which is banned or reserved on this server.",
-            "Tên đăng nhập mới có từ bị cấm hoặc được giữ riêng trên máy chủ này."),
+            "Tên đăng nhập mới có từ bị cấm hoặc được giữ riêng trên server này."),
         NameUsedBefore => (
             "The new login name belonged to another account before. Choose one which was never used.",
             "Tên đăng nhập mới từng thuộc về tài khoản khác. Hãy chọn tên chưa ai dùng bao giờ."),

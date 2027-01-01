@@ -637,8 +637,10 @@ public partial class MapEditor : IAsyncDisposable
 
     private void ConfirmCreation()
     {
+        var created = this._sessionDraft ?? this._focusedObject;
         this._createMode = false;
         this._sessionDraft = null;
+        this.NotifyMapEdited(created);
     }
 
     private void CancelCreation()
@@ -684,8 +686,10 @@ public partial class MapEditor : IAsyncDisposable
             return;
         }
 
+        var removed = this._focusedObject;
         this._crudService!.RemoveFromMap(this.SelectedMap, this._focusedObject, this._pendingDeletions);
         this._focusedObject = null;
+        this.NotifyMapEdited(removed);
     }
 
     private async Task OnMapSelectedAsync(ChangeEventArgs args)
@@ -733,6 +737,7 @@ public partial class MapEditor : IAsyncDisposable
         if (duplicate is not null)
         {
             this._focusedObject = duplicate;
+            this.NotifyMapEdited(duplicate);
         }
     }
 
@@ -760,7 +765,13 @@ public partial class MapEditor : IAsyncDisposable
         }
 
         this._focusedObject = affected;
+        if (affected is not null)
+        {
+            this.NotifyMapEdited(affected);
+        }
     }
+
+    private void NotifyMapEdited(object? target) => this.NotificationService.NotifyChange(target ?? this.SelectedMap, null);
 
     private async Task SaveAsync()
     {

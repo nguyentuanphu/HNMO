@@ -45,7 +45,7 @@ public static class SeasonAdmissionRules
 
     /// <summary>Localized Vietnamese guidance when the Hub turned several-seasons off for a host.</summary>
     public const string SeveralSeasonsDisabledMessageVi =
-        "Tính năng chạy nhiều season cùng lúc đang bị HNMO Hub tắt cho máy chủ này.";
+        "Tính năng chạy nhiều season cùng lúc đang bị HNMO Hub tắt cho server này.";
 
     /// <summary>Localized English guidance when a realm's database could not be checked during startup.</summary>
     public const string GrandfatherProbeFailedMessageEn =

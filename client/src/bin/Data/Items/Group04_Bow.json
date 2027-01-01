@@ -6,10 +6,6 @@
       "number": 0,
       "name": {
         "en": "Short Bow",
-        "de": "Kurzbogen",
-        "es": "Arco Corto",
-        "pl": "Krótki łuk",
-        "pt": "Arco curto",
         "vi": "Cung ngắn"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -38,10 +34,6 @@
       "number": 1,
       "name": {
         "en": "Bow",
-        "de": "Bogen",
-        "es": "Arco",
-        "pl": "Łuk",
-        "pt": "Arco",
         "vi": "Cung"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -70,10 +62,6 @@
       "number": 2,
       "name": {
         "en": "Elven Bow",
-        "de": "Elfenbogen",
-        "es": "Arco de los Elfos",
-        "pl": "Elfi łuk",
-        "pt": "Arco élfico",
         "vi": "Cung yêu tinh"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -102,10 +90,6 @@
       "number": 3,
       "name": {
         "en": "Battle Bow",
-        "de": "Kampfbogen",
-        "es": "Arco de Batalla",
-        "pl": "Łuk bojowy",
-        "pt": "Arco de batalha",
         "vi": "Cung chiến"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -134,10 +118,6 @@
       "number": 4,
       "name": {
         "en": "Tiger Bow",
-        "de": "Tigerbogen",
-        "es": "Arco Tigre",
-        "pl": "Tygrysi łuk",
-        "pt": "Arco do tigre",
         "vi": "Cung hổ"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -166,10 +146,6 @@
       "number": 5,
       "name": {
         "en": "Silver Bow",
-        "de": "Silberbogen",
-        "es": "Arco Plateado",
-        "pl": "Srebrny łuk",
-        "pt": "Arco de prata",
         "vi": "Cung bạc"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -198,10 +174,6 @@
       "number": 6,
       "name": {
         "en": "Chaos Nature Bow",
-        "de": "Chaos-Naturbogen",
-        "es": "Arco Naturaleza del Caos",
-        "pl": "Łuk Natury Chaosu",
-        "pt": "Arco da natureza do caos",
         "vi": "Mai Hoa Cung"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -230,10 +202,6 @@
       "number": 7,
       "name": {
         "en": "Bolt",
-        "de": "Bolzen",
-        "es": "Rayo",
-        "pl": "Bełty",
-        "pt": "Dardo",
         "vi": "Mũi tên nỏ"
       },
       "tags": ["ammunition"],
@@ -267,10 +235,6 @@
       "number": 8,
       "name": {
         "en": "Crossbow",
-        "de": "Armbrust",
-        "es": "Ballesta",
-        "pl": "Kusza",
-        "pt": "Besta",
         "vi": "Nỏ"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -299,10 +263,6 @@
       "number": 9,
       "name": {
         "en": "Golden Crossbow",
-        "de": "Goldene Armbrust",
-        "es": "Ballesta Dorada",
-        "pl": "Złota kusza",
-        "pt": "Besta dourada",
         "vi": "Nỏ vàng"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -331,10 +291,6 @@
       "number": 10,
       "name": {
         "en": "Arquebus",
-        "de": "Arkebuse",
-        "es": "Arcabuz",
-        "pl": "Arkebuz",
-        "pt": "Arquebus",
         "vi": "Nỏ Arquebus"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -363,10 +319,6 @@
       "number": 11,
       "name": {
         "en": "Light Crossbow",
-        "de": "Leichte Armbrust",
-        "es": "Ballesta de Luz",
-        "pl": "Lekka kusza",
-        "pt": "Besta leve",
         "vi": "Nỏ nhẹ"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -395,10 +347,6 @@
       "number": 12,
       "name": {
         "en": "Serpent Crossbow",
-        "de": "Schlangenarmbrust",
-        "es": "Ballesta Serpiente",
-        "pl": "Wężowa kusza",
-        "pt": "Besta da serpente",
         "vi": "Nỏ Rắn"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -427,10 +375,6 @@
       "number": 13,
       "name": {
         "en": "Bluewing Crossbow",
-        "de": "Blauschwingen-Armbrust",
-        "es": "Ballesta Ala Azul",
-        "pl": "Kusza Błękitnego Skrzydła",
-        "pt": "Besta Bluewing",
         "vi": "Nỏ cánh xanh"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -459,10 +403,6 @@
       "number": 14,
       "name": {
         "en": "Aquagold Crossbow",
-        "de": "Aquagold-Armbrust",
-        "es": "Ballesta Acuadorada",
-        "pl": "Kusza Wodnego Złota",
-        "pt": "Besta Aquagold",
         "vi": "Nỏ Aquagold"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -491,10 +431,6 @@
       "number": 15,
       "name": {
         "en": "Arrow",
-        "de": "Pfeil",
-        "es": "Flecha",
-        "pl": "Strzały",
-        "pt": "Flecha",
         "vi": "Mũi tên"
       },
       "tags": ["ammunition"],
@@ -528,10 +464,6 @@
       "number": 16,
       "name": {
         "en": "Saint Crossbow",
-        "de": "Heilige Armbrust",
-        "es": "Ballesta de Santo",
-        "pl": "Święta kusza",
-        "pt": "Besta do santo",
         "vi": "Thánh Nỏ"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -560,10 +492,6 @@
       "number": 17,
       "name": {
         "en": "Celestial Bow",
-        "de": "Himmlischer Bogen",
-        "es": "Arco Celestial",
-        "pl": "Niebiański łuk",
-        "pt": "Arco celestial",
         "vi": "Cung Thiên Giới"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -592,10 +520,6 @@
       "number": 18,
       "name": {
         "en": "Divine Crossbow of Archangel",
-        "de": "Göttliche Armbrust des Erzengels",
-        "es": "Ballesta Divina de Arcángel",
-        "pl": "Boska Kusza Archanioła",
-        "pt": "Besta divina do arcanjo",
         "vi": "Nỏ Thần Tổng Thiên Sứ"
       },
       "tags": ["divineArchangelWeapon", "valuable"],
@@ -639,10 +563,6 @@
       "number": 19,
       "name": {
         "en": "Great Reign Crossbow",
-        "de": "Großartige Herrschaftsarmbrust",
-        "es": "Ballesta del Gran Reino",
-        "pl": "Kusza Wielkich Rządów",
-        "pt": "Grande besta do Império",
         "vi": "Nỏ Đại Thống Trị"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -671,10 +591,6 @@
       "number": 20,
       "name": {
         "en": "Arrow Viper Bow",
-        "de": "Pfeilvipernbogen",
-        "es": "Arco Flecha Víbora",
-        "pl": "Łuk Żmii",
-        "pt": "Arco víbora de flecha",
         "vi": "Cung Rắn Độc"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -703,10 +619,6 @@
       "number": 21,
       "name": {
         "en": "Sylph Wind Bow",
-        "de": "Sylphenwindbogen",
-        "es": "Arco Viento Sílfide",
-        "pl": "Łuk Wiatru Sylfy",
-        "pt": "Arco vento da silfe",
         "vi": "Cung gió Sylph"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -736,10 +648,6 @@
       "number": 22,
       "name": {
         "en": "Albatross Bow",
-        "de": "Albatrosbogen",
-        "es": "Arco Albatros",
-        "pl": "Łuk Albatrosa",
-        "pt": "Arco do albatroz",
         "vi": "Cung hải âu"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -767,10 +675,6 @@
       "number": 23,
       "name": {
         "en": "Dark Stinger",
-        "de": "Dunkler Stachel",
-        "es": "Punzón Oscuro",
-        "pl": "Mroczne Żądło",
-        "pt": "Golpeador negro",
         "vi": "Cung Stinger"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -800,10 +704,6 @@
       "number": 24,
       "name": {
         "en": "Aileen Bowr",
-        "de": "Aileen-Bogen",
-        "es": "Arco Aileen",
-        "pl": "Łuk Aileen",
-        "pt": "Arco do Aileen",
         "vi": "Air Lyn Bow"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -831,9 +731,7 @@
       "number": 25,
       "name": {
         "en": "Angelic Bow",
-        "de": "Engelsbogen",
-        "vi": "Cung Thiên Thần",
-        "zh-CN": "天使之弓"
+        "vi": "Cung Thiên Thần"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -861,9 +759,7 @@
       "number": 26,
       "name": {
         "en": "Devil Crossbow",
-        "de": "Teufelsarmbrust",
-        "vi": "Nỏ Ác Quỷ",
-        "zh-CN": "恶魔之弩"
+        "vi": "Nỏ Ác Quỷ"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,

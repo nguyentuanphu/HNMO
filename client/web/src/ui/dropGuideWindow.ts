@@ -1,5 +1,11 @@
 import { currentLanguage, onLanguageChange } from '../i18n.js';
-import { gameArtStyle, gameButtonLook } from './gameArt.js';
+import { currentSeason } from '../dataRoot.js';
+import {
+  APPROVED_PANEL_GROUND,
+  approvedButtonLook,
+  resolveWindowLookSeason,
+  SHARED_WINDOW_ART,
+} from './windowLook.js';
 import { isTyping } from '../game/windowKeys.js';
 import {
   buildLiveDropGuide,
@@ -165,6 +171,92 @@ async function defaultFetch(url: string): Promise<ApiItemGuideResponse | null> {
   }
 }
 
+const STYLE_ID = 'hnmo-drop-guide-style';
+
+function ensureDropGuideStyles(): void {
+  if (typeof document === 'undefined' || typeof document.getElementById !== 'function' || !document.head) return;
+  if (document.getElementById(STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = STYLE_ID;
+  style.textContent = `
+    .hnmo-panel[data-dg-panel="1"] {
+      position: fixed;
+      right: 20px;
+      top: 64px;
+      width: 340px;
+      max-width: calc(100vw - 24px);
+      max-height: min(76dvh, 520px);
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      padding: 14px 20px 18px 20px;
+      z-index: 68;
+      color: #e8dfc4;
+      font-family: inherit;
+      font-size: 12px;
+      box-sizing: border-box;
+      background-size: 100% 100%;
+      background-repeat: no-repeat;
+    }
+    .hnmo-panel[data-dg-panel="1"]::before {
+      content: '';
+      position: absolute;
+      inset: 22px 12px 10px 12px;
+      ${APPROVED_PANEL_GROUND}
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.78);
+      z-index: -1;
+      pointer-events: none;
+    }
+    .hnmo-dg-header {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 34px;
+      padding: 4px 44px;
+      background-size: 100% 100%;
+      background-repeat: no-repeat;
+      box-sizing: border-box;
+    }
+    .hnmo-dg-title {
+      font-weight: 700;
+      font-size: 13px;
+      color: #f3e0b8;
+      text-align: center;
+      text-shadow: 0 1px 2px #000;
+    }
+    .hnmo-dg-close {
+      position: absolute;
+      right: 6px;
+      top: 50%;
+      transform: translateY(-50%);
+      padding: 2px 8px;
+      min-width: 26px;
+      cursor: pointer;
+    }
+    .hnmo-dg-list {
+      overflow-y: auto;
+      max-height: 48vh;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    @media (max-width: 720px), (max-height: 450px) {
+      .hnmo-panel[data-dg-panel="1"] {
+        top: 10px;
+        right: 10px;
+        max-height: calc(100dvh - 20px);
+        padding: 12px 20px 14px 20px;
+        gap: 6px;
+      }
+      .hnmo-dg-list {
+        max-height: calc(100dvh - 130px);
+      }
+    }
+  `;
+  document.head.appendChild(style);
+}
+
 /**
  * Season-styled "Where does it drop" window backed by live `/api/website/item-guide`.
  * Renders nothing at all when the host disables Item Guide (`enabled !== true`).
@@ -174,6 +266,7 @@ export class DropGuideWindow {
   private readonly parent: HTMLElement;
   private readonly realmLabel: () => string | null;
   private readonly fetcher: (url: string) => Promise<ApiItemGuideResponse | null>;
+  private readonly headerEl: HTMLDivElement;
   private readonly titleEl: HTMLDivElement;
   private readonly searchInput: HTMLInputElement;
   private readonly listEl: HTMLDivElement;
@@ -191,27 +284,22 @@ export class DropGuideWindow {
     this.realmLabel = options.realmLabel ?? (() => null);
     this.fetcher = options.fetcher ?? defaultFetch;
 
+    ensureDropGuideStyles();
     this.panel = document.createElement('div');
     this.panel.className = 'hnmo-panel';
-    this.panel.style.cssText =
-      'position:fixed;right:20px;top:64px;width:320px;max-width:calc(100vw - 24px);max-height:70vh;'
-      + 'display:none;flex-direction:column;gap:8px;padding:12px 14px;z-index:68;color:#e8dfc4;'
-      + 'font-family:inherit;font-size:12px;box-sizing:border-box;';
-    const artStyle = gameArtStyle(`.hnmo-panel { decorator: ninepatch(hnmo-frame, hnmo-frame-in); }\n${gameButtonLook('.hnmo-btn')}`);
-    this.panel.appendChild(artStyle);
+    this.panel.setAttribute?.('data-dg-panel', '1');
 
-    const header = document.createElement('div');
-    header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;';
+    this.headerEl = document.createElement('div');
+    this.headerEl.className = 'hnmo-dg-header';
     this.titleEl = document.createElement('div');
-    this.titleEl.style.cssText = 'font-weight:700;font-size:13px;color:#f5d57a;';
+    this.titleEl.className = 'hnmo-dg-title';
 
     this.closeBtn = document.createElement('button');
     this.closeBtn.type = 'button';
-    this.closeBtn.className = 'hnmo-btn';
-    this.closeBtn.style.cssText = 'padding:2px 8px;min-width:26px;cursor:pointer;';
+    this.closeBtn.className = 'hnmo-btn hnmo-dg-close';
     this.closeBtn.textContent = '×';
     this.closeBtn.addEventListener('click', () => this.close());
-    header.append(this.titleEl, this.closeBtn);
+    this.headerEl.append(this.titleEl, this.closeBtn);
 
     this.searchInput = document.createElement('input');
     this.searchInput.type = 'search';
@@ -226,9 +314,9 @@ export class DropGuideWindow {
     });
 
     this.listEl = document.createElement('div');
-    this.listEl.style.cssText = 'overflow-y:auto;max-height:48vh;display:flex;flex-direction:column;gap:6px;';
+    this.listEl.className = 'hnmo-dg-list';
 
-    this.panel.append(header, this.searchInput, this.listEl);
+    this.panel.append(this.headerEl, this.searchInput, this.listEl);
     this.unsubLang = onLanguageChange(() => {
       this.syncTexts();
       if (this.isOpenState && this.activeNumber !== undefined) {
@@ -250,6 +338,12 @@ export class DropGuideWindow {
 
   private syncTexts(): void {
     const vi = currentLocale() === 'vi';
+    const lookSeason = resolveWindowLookSeason(currentSeason());
+    const art = SHARED_WINDOW_ART[lookSeason];
+    if (this.panel.dataset) this.panel.dataset.seasonLook = lookSeason;
+    this.panel.style.backgroundImage = `url("${art.frame}")`;
+    this.headerEl.style.backgroundImage = `url("${art.header}")`;
+    if (this.closeBtn.style) Object.assign(this.closeBtn.style, approvedButtonLook(lookSeason), { color: '#f3e0b8' });
     this.titleEl.textContent = vi ? 'Nguồn rơi vật phẩm' : 'Where Does It Drop';
     this.searchInput.placeholder = vi ? 'Lọc bản đồ hoặc quái vật...' : 'Filter map or monster...';
   }

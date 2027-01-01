@@ -29,7 +29,7 @@
 	padding: calc(3px * var(--root-scale));
 	font-family: "token(font-body)";
 	background-color: #0a0908;
-	border: 1px #a48b5c;
+	border: 1px #c89d5c;
 	box-sizing: border-box;
 }
 
@@ -44,7 +44,7 @@
 	display: flex;
 	flex-direction: column;
 	background-color: #141210;
-	border: 1px #4a3d26;
+	border: 1px #523b1e;
 	box-sizing: border-box;
 }
 
@@ -58,6 +58,7 @@
 	flex-direction: row;
 	align-items: center;
 	background-color: #5b2320;
+	decorator: linear-gradient(to bottom, #7d322b, #431815);
 	border-bottom: 1px #a48b5c;
 	box-sizing: border-box;
 }
@@ -68,8 +69,10 @@
 	flex: 1 1 auto;
 	min-width: 0;
 	color: #fff0c4;
-	font-size: calc(6.5px * var(--root-scale));
+	font-family: "token(font-heading)";
+	font-size: calc(9.5px * var(--root-scale));
 	font-weight: bold;
+	font-effect: outline(1px #000000);
 	white-space: nowrap;
 }
 #mhc_header .ap-run {
@@ -128,6 +131,7 @@
 .ap-tabs .mhc-tab:hover { background-color: rgba(160, 42, 30, 90); }
 .ap-tabs .mhc-tab.active {
 	background-color: rgba(160, 42, 30, 170);
+	decorator: linear-gradient(to bottom, rgba(190, 58, 44, 210), rgba(110, 26, 20, 220));
 	border-bottom: 2px #d9543f;
 }
 .ap-tabs .mhc-tab .mh-text { color: #e6dcc8; font-size: calc(7.5px * var(--root-scale)); font-weight: normal; white-space: nowrap; }
@@ -158,7 +162,7 @@
 	padding-left: calc(4px * var(--root-scale));
 	margin-bottom: calc(3px * var(--root-scale));
 }
-.ap-h2 .mh-text { color: #ffcb63; font-size: calc(9.5px * var(--root-scale)); font-weight: bold; font-effect: shadow(0px 1px #000000); }
+.ap-h2 .mh-text { color: #ffcb63; font-size: calc(10.5px * var(--root-scale)); font-weight: bold; font-effect: shadow(0px 1px #000000); }
 
 /* 4 skill slots in ONE row with names below */
 .ap-sk-row {
@@ -182,7 +186,7 @@
 	top: auto;
 	width: calc(26px * var(--root-scale)); height: calc(26px * var(--root-scale));
 	margin-bottom: calc(3px * var(--root-scale));
-	border: 1px #a48b5c;
+	border: 1px #b88a50;
 	background-color: #0b0a09;
 	display: flex;
 	align-items: center;
@@ -193,7 +197,7 @@
 	decorator: none;
 }
 #mhc_body .ap-sk-box.mh-slot:hover { border-color: #d9543f; }
-.ap-sk-plus { color: #ffcb63; font-size: calc(6.5px * var(--root-scale)); font-weight: normal; }
+.ap-sk-plus { color: #ffffff; font-size: calc(12px * var(--root-scale)); font-weight: bold; }
 .ap-sk-name { color: #ffffff; font-size: calc(7px * var(--root-scale)); font-weight: normal; white-space: nowrap; }
 
 .ap-btn {
@@ -234,8 +238,8 @@
 .ap-row.clickable { cursor: pointer; pointer-events: auto; }
 .ap-row.disabled { opacity: 0.55; cursor: not-allowed; }
 .ap-row-l { flex: 1 1 auto; min-width: 0; padding-right: calc(6px * var(--root-scale)); display: flex; flex-direction: column; justify-content: center; }
-.ap-label { color: #ffffff; font-size: calc(7.5px * var(--root-scale)); font-weight: normal; line-height: calc(10px * var(--root-scale)); }
-.ap-sub { color: #d9cfbd; font-size: calc(6.5px * var(--root-scale)); font-weight: normal; line-height: calc(8.5px * var(--root-scale)); margin-top: calc(1px * var(--root-scale)); }
+.ap-label { color: #ffffff; font-size: calc(9px * var(--root-scale)); font-weight: bold; line-height: calc(11.5px * var(--root-scale)); }
+.ap-sub { color: #d9cfbd; font-size: calc(7px * var(--root-scale)); font-weight: normal; line-height: calc(9px * var(--root-scale)); margin-top: calc(1px * var(--root-scale)); }
 
 .ap-stepper {
 	display: flex;
@@ -316,7 +320,7 @@
 .mhc-sec-body { display: flex; flex-direction: column; }
 .mhc-content { position: relative; padding: calc(1.5px * var(--root-scale)) 0; display: flex; flex-direction: column; }
 .mhc-content > * + * { margin-top: calc(2px * var(--root-scale)); }
-#mhc_body .mh-text { position: relative; left: auto; top: auto; white-space: normal; word-break: break-word; font-size: calc(7.5px * var(--root-scale)); font-weight: normal; color: #ffffff; }
+#mhc_body .mh-text { position: relative; left: auto; top: auto; white-space: normal; word-break: break-word; font-size: calc(9px * var(--root-scale)); font-weight: bold; color: #ffffff; }
 #mhc_body .mh-check { position: relative; left: auto; top: auto; width: auto; height: auto; min-height: calc(14px * var(--root-scale)); padding: calc(1px * var(--root-scale)) 0; display: flex; flex-direction: row; align-items: center; }
 #mhc_body .mh-check .checkbox-box { position: relative; left: auto; top: auto; flex: 0 0 auto; width: calc(11px * var(--root-scale)); height: calc(11px * var(--root-scale)); decorator: image(mh-check-off); cursor: pointer; pointer-events: auto; }
 #mhc_body .mh-check .checkbox-box.checked { decorator: image(mh-check-on); }

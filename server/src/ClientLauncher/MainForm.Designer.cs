@@ -71,6 +71,7 @@ partial class MainForm
     private Label _passwordUsernameLabel = null!;
     private Label _passwordLabel = null!;
     private CheckBox _rememberMeCheckBox = null!;
+    private CheckBox _desktopShortcutCheckBox = null!;
     private TextBox _usernameTextBox = null!;
     private TextBox _passwordTextBox = null!;
     private Button _showPasswordButton = null!;
@@ -113,7 +114,7 @@ partial class MainForm
         this.SuspendLayout();
         this.AutoScaleDimensions = new SizeF(96F, 96F);
         this.AutoScaleMode = AutoScaleMode.Dpi;
-        this.ClientSize = new Size(980, 712);
+        this.ClientSize = new Size(980, 760);
         this.MinimumSize = new Size(760, 420);
         this.BackColor = windowBg;
         this.ForeColor = textLight;
@@ -612,6 +613,7 @@ partial class MainForm
         this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         this._serversHeaderTable = new TableLayoutPanel
         {
@@ -668,6 +670,7 @@ partial class MainForm
         this._serverCardsPanel = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
+            MaximumSize = new Size(0, 236),
             Margin = new Padding(0, 0, 0, 8),
             Padding = Padding.Empty,
             FlowDirection = FlowDirection.TopDown,
@@ -1004,11 +1007,24 @@ partial class MainForm
         this._playBoxTable.Controls.Add(this._offlineHintLabel, 0, 4);
         this._playBoxTable.Controls.Add(this._progressLabel, 0, 5);
         this._playBoxTable.Controls.Add(this._updateProgressBar, 0, 6);
+        this._desktopShortcutCheckBox = new CheckBox
+        {
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 6, 0, 2),
+            ForeColor = textLight,
+            Text = LauncherLocalization.Get("PutShortcutOnDesktop", "en"),
+            Checked = false,
+            UseMnemonic = false,
+        };
+        this._desktopShortcutCheckBox.CheckedChanged += this.DesktopShortcutCheckedChanged;
+
         this._playBoxTable.Controls.Add(this._signInHintLabel, 0, 7);
         this._playBoxTable.Controls.Add(this._playButton, 0, 8);
-        this._playBoxTable.Controls.Add(this._secondaryWebTable, 0, 9);
-        this._playBoxTable.Controls.Add(this._usePasswordButton, 0, 10);
-        this._playBoxTable.Controls.Add(this._passwordRowPanel, 0, 11);
+        this._playBoxTable.Controls.Add(this._desktopShortcutCheckBox, 0, 9);
+        this._playBoxTable.Controls.Add(this._secondaryWebTable, 0, 10);
+        this._playBoxTable.Controls.Add(this._usePasswordButton, 0, 11);
+        this._playBoxTable.Controls.Add(this._passwordRowPanel, 0, 12);
 
         this._playBoxCard.Controls.Add(this._playBoxTable);
 

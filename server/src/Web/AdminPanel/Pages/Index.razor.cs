@@ -90,6 +90,11 @@ public partial class Index : IDisposable
 
     private bool _showBannedWordsMigrationNotice;
 
+    private bool _needsCustomServerName;
+    private string _customServerNameInput = string.Empty;
+    private string? _customServerNameError;
+    private bool _savingCustomServerName;
+
     private IReadOnlyCollection<TimeZoneInfo> _timeZones = [];
 
     private AdminUserUiPreferencesService? _uiPrefs;
@@ -195,6 +200,7 @@ public partial class Index : IDisposable
             this.LoadWeeklyAdminGiftsAsync(),
             this.CheckAuditChainAsync(),
             this.LoadBannedWordsNoticeAsync(),
+            this.LoadCustomServerNamePromptAsync(),
             this.LoadStatisticsAsync()).ConfigureAwait(true);
         this._isLoaded = true;
     }
@@ -289,6 +295,95 @@ public partial class Index : IDisposable
         catch (Exception ex)
         {
             this.Logger.LogWarning(ex, "Could not inspect Banned Words migration notice state.");
+        }
+    }
+
+    private async Task LoadCustomServerNamePromptAsync()
+    {
+        try
+        {
+            var settingsService = this.ServiceProvider.GetService<IHostSettingsService>();
+            if (settingsService is null || !await this.IsAdministratorAsync().ConfigureAwait(true))
+            {
+                return;
+            }
+
+            var rawName = settingsService.Load().Brand?.Name;
+            if (HostBrandSettings.IsDefaultServerName(rawName))
+            {
+                var persistence = this.ServiceProvider.GetService<IPersistenceContextProvider>();
+                var brandState = this.ServiceProvider.GetService<HostBrandState>();
+                var gate = this.ServiceProvider.GetService<IHubFeatureGate>();
+                var snapshot = await HostBrandResolver.LoadAsync(settingsService, persistence, brandState, gate).ConfigureAwait(true);
+                rawName = snapshot.Brand.Name;
+            }
+
+            this._needsCustomServerName = HostBrandSettings.IsDefaultServerName(rawName);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Couldn't inspect host server name prompt state.");
+        }
+    }
+
+    private async Task SaveCustomServerNameFromDashboardAsync()
+    {
+        if (this._savingCustomServerName || !await this.IsAdministratorAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
+        var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        this._customServerNameError = null;
+        if (!HostSettingsValidator.ValidateServerName(
+                this._customServerNameInput,
+                isVi,
+                out _,
+                out _,
+                out var errorMessage,
+                out var normalizedName))
+        {
+            this._customServerNameError = errorMessage;
+            return;
+        }
+
+        this._savingCustomServerName = true;
+        try
+        {
+            var settingsService = this.ServiceProvider.GetService<IHostSettingsService>();
+            var persistence = this.ServiceProvider.GetService<IPersistenceContextProvider>();
+            var pluginOps = this.ServiceProvider.GetService<PlugInManager>() is not null
+                ? this.ServiceProvider.GetService<PluginWriteOperations>()
+                : null;
+            var brandState = this.ServiceProvider.GetService<HostBrandState>();
+            var gate = this.ServiceProvider.GetService<IHubFeatureGate>();
+            var current = await HostBrandResolver.LoadAsync(settingsService, persistence, brandState, gate).ConfigureAwait(true);
+            var next = current.Brand.Clone();
+            next.Name = normalizedName;
+
+            await HostBrandResolver.SaveAsync(
+                settingsService,
+                persistence,
+                pluginOps,
+                next,
+                null,
+                false,
+                brandState).ConfigureAwait(true);
+
+            this._needsCustomServerName = false;
+            this._customServerNameInput = string.Empty;
+            this._checklist.GameName = true;
+            if (this.ServiceProvider.GetService<ISetupWizardService>() is { } wizard)
+            {
+                this._checklist = wizard.ToggleChecklistItem("gameName", true);
+            }
+
+            this.ServiceProvider.GetService<HNMO.Web.Shared.Components.Toast.IToastService>()?.ShowSuccess(
+                isVi ? "Đã lưu tên server." : "Server name saved.");
+        }
+        finally
+        {
+            this._savingCustomServerName = false;
         }
     }
 
@@ -793,6 +888,18 @@ public partial class Index : IDisposable
                 SetupWizardService.UpdateDismissedHint(this._checklist, "email", value);
                 break;
             case "safety": this._checklist.Safety = value; break;
+        }
+
+        this.PersistChecklistFallback();
+    }
+
+    private void SetChecklistHidden(bool hidden)
+    {
+        this._checklist.ChecklistHidden = hidden;
+        if (this.ServiceProvider.GetService<ISetupWizardService>() is { } wizard)
+        {
+            wizard.SaveChecklist(this._checklist);
+            return;
         }
 
         this.PersistChecklistFallback();

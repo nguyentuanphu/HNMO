@@ -23,6 +23,11 @@
   min-width: 260px;
 }
 
+.map-object-form .form-actions {
+  position: static;
+  margin-top: 0.75rem;
+}
+
 .map-host-container {
   position: relative;
   display: block;

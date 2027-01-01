@@ -5,6 +5,12 @@
 // desktop option window's FPS limit choices (s_FpsCapValues, 0 = uncapped).
 
 import type * as THREE from 'three';
+import {
+  resolveHdVisualsSettings,
+  type HdVisualsSettings,
+  type HdVisualsTier,
+  type WebGlVisualCapabilities,
+} from '../ui/hdVisualsProfile.js';
 
 export interface QualitySettings {
   /** Share of the screen's pixel ratio the game draws at: 1, 0.75 or 0.5. */
@@ -21,26 +27,32 @@ export interface QualitySettings {
   hideWingsPets: boolean;
   /** Reduce skill trails and item glow/sparkle passes. */
   reducedEffects: boolean;
+  /** Visual preset (Row 66): Classic (default), Enhanced, or HD (texture anisotropy & glow/specular boost). */
+  hdVisuals: HdVisualsTier;
 }
 
 export const RENDER_SCALES = [1, 0.75, 0.65, 0.5];
 export const FPS_CAPS = [24, 30, 60, 120, 144, 0];
 export const VIEW_DISTANCES = [0.6, 0.8, 1];
+export const HD_VISUALS_TIERS: readonly HdVisualsTier[] = ['classic', 'enhanced', 'hd'];
 export const HUD_MODES = ['auto', 'modern', 'classic'] as const;
 export type HudMode = typeof HUD_MODES[number];
 export const DEFAULT_QUALITY: QualitySettings = {
   renderScale: 1, fpsCap: 0, viewDistance: 1, effects: true,
   hideOtherPlayers: false, hideWingsPets: false, reducedEffects: false,
+  hdVisuals: 'classic',
 };
 /** The low-spec mode in one switch. */
 export const LOW_SPEC: QualitySettings = {
   renderScale: 0.5, fpsCap: 30, viewDistance: 0.6, effects: false,
   hideOtherPlayers: false, hideWingsPets: false, reducedEffects: true,
+  hdVisuals: 'classic',
 };
 /** Battery-saver mobile preset: 30 FPS cap, 65 % scale, shorter fog, and reduced effects. */
 export const BATTERY_SAVER: QualitySettings = {
   renderScale: 0.65, fpsCap: 30, viewDistance: 0.6, effects: false,
   hideOtherPlayers: false, hideWingsPets: true, reducedEffects: true,
+  hdVisuals: 'classic',
 };
 /** Crowded-event performance preset: hides other players, wings/pets, and heavy effects without capping FPS. */
 export const PERFORMANCE_MODE: Partial<QualitySettings> = {
@@ -129,6 +141,86 @@ export function performanceFlags(): { hideOtherPlayers: boolean; hideWingsPets: 
   };
 }
 
+/** Reads WebGL capability flags from a Three.js renderer (safe on mocks/headless). */
+export function probeWebGlVisualCapabilities(renderer?: THREE.WebGLRenderer | null): WebGlVisualCapabilities {
+  const caps = renderer?.capabilities as { isWebGL2?: boolean; getMaxAnisotropy?: () => number } | undefined;
+  const exts = renderer?.extensions as { has?: (name: string) => boolean } | undefined;
+  const webgl2 = Boolean(caps?.isWebGL2);
+  let maxAnisotropy = 1;
+  try {
+    if (typeof caps?.getMaxAnisotropy === 'function') {
+      const value = caps.getMaxAnisotropy();
+      if (Number.isFinite(value) && value >= 1) maxAnisotropy = Math.min(16, Math.trunc(value));
+    }
+  } catch {
+    maxAnisotropy = 1;
+  }
+  let hasFloatTextures = webgl2;
+  if (!hasFloatTextures && typeof exts?.has === 'function') {
+    try {
+      hasFloatTextures = Boolean(exts.has('OES_texture_float') || exts.has('OES_texture_half_float'));
+    } catch {
+      hasFloatTextures = false;
+    }
+  }
+  const isLowEndOrMobile = typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches ?? false);
+  return { webgl2, maxAnisotropy, hasFloatTextures, isLowEndOrMobile };
+}
+
+/** Returns only the HD visual tiers the current browser can actually render. */
+export function availableHdVisualsTiers(renderer?: THREE.WebGLRenderer | null): HdVisualsTier[] {
+  const caps = probeWebGlVisualCapabilities(renderer);
+  const tiers: HdVisualsTier[] = ['classic'];
+  if (caps.maxAnisotropy > 1 || caps.webgl2) tiers.push('enhanced');
+  if (caps.webgl2 && caps.hasFloatTextures && !caps.isLowEndOrMobile) tiers.push('hd');
+  return tiers;
+}
+
+/** Returns the resolved active HD visuals settings (shared by itemGlow.ts and renderer). */
+export function hdVisualsState(locale: 'en' | 'vi' = 'en'): HdVisualsSettings {
+  return resolveHdVisualsSettings(current.hdVisuals, probeWebGlVisualCapabilities(target?.renderer), locale);
+}
+
+let lastAppliedAnisotropy = 0;
+let appliedAnisotropyTextures = new WeakSet<object>();
+
+/**
+ * Applies anisotropic texture filtering to material maps in the scene.
+ * Caches visited textures per anisotropy level so repeat 1s refresh ticks stay O(1) per texture (< 1 ms in crowded towns).
+ */
+export function applyTextureAnisotropy(scene: THREE.Object3D, anisotropy: number): number {
+  const desired = Math.max(1, Math.min(16, Math.trunc(anisotropy)));
+  if (desired !== lastAppliedAnisotropy) {
+    lastAppliedAnisotropy = desired;
+    appliedAnisotropyTextures = new WeakSet<object>();
+  }
+  let updated = 0;
+  const applyTex = (tex: unknown) => {
+    const t = tex as { isTexture?: boolean; anisotropy?: number; needsUpdate?: boolean } | null | undefined;
+    if (!t || (!t.isTexture && typeof t.anisotropy !== 'number')) return;
+    if (appliedAnisotropyTextures.has(t)) return;
+    appliedAnisotropyTextures.add(t);
+    if (t.anisotropy !== desired) {
+      t.anisotropy = desired;
+      t.needsUpdate = true;
+      updated++;
+    }
+  };
+  scene.traverse((object) => {
+    const material = (object as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+    for (const one of Array.isArray(material) ? material : material ? [material] : []) {
+      const anyMat = one as unknown as { map?: unknown; uniforms?: Record<string, { value?: unknown }> };
+      applyTex(anyMat.map);
+      if (anyMat.uniforms) {
+        for (const uniform of Object.values(anyMat.uniforms)) {
+          applyTex(uniform?.value);
+        }
+      }
+    }
+  });
+  return updated;
+}
+
 /** Applies the settings to the renderer, camera and scene (again after a map loads: refreshQuality). */
 export function applyQuality(to: QualityTarget, settings: QualitySettings): void {
   target = to;
@@ -175,6 +267,8 @@ export function refreshQuality(): void {
   baseFar ??= camera.far;
   const far = current.viewDistance >= 1 || fogFar === 0 ? baseFar : Math.min(baseFar, fogFar * current.viewDistance * FAR_PAST_FOG);
   if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
+  const hd = hdVisualsState();
+  applyTextureAnisotropy(target.scene, hd.anisotropy);
 }
 
 /**

@@ -140,9 +140,9 @@ TEST_CASE("Monster names: the loaded names follow the UI language [data][monster
 {
     ClientDataScope scope(std::filesystem::path(MU_TEST_DATA_DIR).parent_path());
     std::string error;
-    I18N::SetLocale("pt");
+    I18N::SetLocale("vi");
     REQUIRE(g_MonsterDataHandler.Load(error));
-    CHECK(std::wstring(g_MonsterDatabase.FindDisplayName(2)) == L"Dragão Lento");
+    CHECK(std::wstring(g_MonsterDatabase.FindDisplayName(2)) == L"Rồng Budge");
     g_toldNumbers.clear();
     g_MonsterDataHandler.SetNamesChangedCallback(&RememberNamesChanged);
 

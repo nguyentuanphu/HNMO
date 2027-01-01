@@ -36,6 +36,29 @@
             <label class="form-check-label fw-semibold" for="lv-enabled">@this.L("Players can use the live view", "Người chơi được xem trực tiếp")</label>
         </div>
 
+        <div class="form-check form-switch mb-2" title="@this.L("Read-only Blood Castle and Devil Square map stream for signed-in viewers (viewer limit, no chat, no hidden GM names).", "Xem bản đồ trực tiếp chỉ đọc cho Huyết Lâu và Quảng Trường Quỷ với người đã đăng nhập (giới hạn người xem, không chat, không hiện GM ẩn).")">
+            <input class="form-check-input" type="checkbox" id="lv-events-enabled" @bind="this._eventStreamConfig.Enabled" />
+            <label class="form-check-label fw-semibold" for="lv-events-enabled">@this.L("Players can watch live events (Blood Castle & Devil Square)", "Người chơi được xem trực tiếp sự kiện (Huyết Lâu & Quảng Trường Quỷ)")</label>
+        </div>
+        <div class="row g-3 mb-3 ps-4">
+            <div class="col-md-4">
+                <label class="form-label" for="lv-events-max-viewers">@this.L("Max event viewers", "Số người xem sự kiện tối đa")</label>
+                <input id="lv-events-max-viewers" type="number" min="1" max="500" class="form-control" @bind="this._eventStreamConfig.MaxViewers" />
+            </div>
+            <div class="col-md-4 d-flex align-items-end">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="lv-events-bc" @bind="this._eventStreamConfig.AllowBloodCastle" />
+                    <label class="form-check-label" for="lv-events-bc">@this.L("Blood Castle", "Huyết Lâu")</label>
+                </div>
+            </div>
+            <div class="col-md-4 d-flex align-items-end">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="lv-events-ds" @bind="this._eventStreamConfig.AllowDevilSquare" />
+                    <label class="form-check-label" for="lv-events-ds">@this.L("Devil Square", "Quảng Trường Quỷ")</label>
+                </div>
+            </div>
+        </div>
+
         <h2 class="h5">@this.L("Who can use which part", "Ai được dùng phần nào")</h2>
         <p class="text-muted">@this.L("The lowest VIP level for each part. 0 means free for everyone.", "Cấp VIP thấp nhất cho từng phần. 0 nghĩa là miễn phí cho mọi người.")</p>
         <div class="row g-3 mb-3">

@@ -142,7 +142,7 @@ public static class PanelRestoreDryRunPlanner
         }
 
         var applyModeEn = requiresRestart ? "Realm restart required" : "Hot-reloadable (no restart required)";
-        var applyModeVi = requiresRestart ? "Cần khởi động lại máy chủ" : "Áp dụng nóng (không cần khởi động lại)";
+        var applyModeVi = requiresRestart ? "Cần khởi động lại server" : "Áp dụng nóng (không cần khởi động lại)";
 
         var sbEn = new StringBuilder();
         sbEn.Append(CultureInfo.InvariantCulture, $"Restore preview for {page}: {totalFieldsChanged} field(s) across {affectedItems} section(s). {applyModeEn}.");

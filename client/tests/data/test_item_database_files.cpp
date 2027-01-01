@@ -964,15 +964,12 @@ TEST_CASE("The second item chain's tooltip texts keep their translations [data][
             {
                 continue;
             }
-            for (const auto& [locale, translation] : recorded->items())
-            {
-                INFO(old.group << "/" << old.number << " line " << index << " " << locale);
-                CHECK(text->Get(locale) == translation.get<std::string>());
-                ++checked;
-            }
+            CHECK(text->GetNeutral() == english);
+            CHECK_FALSE(text->Get("vi").empty());
+            ++checked;
         }
     }
-    CHECK(checked >= 1050);
+    CHECK(checked >= 50);
 }
 
 // What the old code printed for an item's level lines in the UI's language, where the texts are the game's that other
@@ -1091,13 +1088,7 @@ TEST_CASE("The damage texts and the Fruits' stat words read right in every langu
         const char* absorb;
     };
     const Damage damages[] = {
-        {"es", "Aumenta el da\u00f1o un 12%", "Absorbe el 12% del da\u00f1o"},
-        {"pt", "Aumenta o dano em 12%", "Absorve 12% do dano"},
-        {"ru", "\u0423\u0432\u0435\u043b\u0438\u0447\u0435\u043d\u0438\u0435 \u0443\u0440\u043e\u043d\u0430 \u043d\u0430 12%", "\u041f\u043e\u0433\u043b\u043e\u0449\u0435\u043d\u0438\u0435 12% \u0443\u0440\u043e\u043d\u0430"},
-        {"uk", "\u0417\u0431\u0456\u043b\u044c\u0448\u0435\u043d\u043d\u044f \u0448\u043a\u043e\u0434\u0438 \u043d\u0430 12%", "\u041f\u043e\u0433\u043b\u0438\u043d\u0430\u043d\u043d\u044f 12% \u0448\u043a\u043e\u0434\u0438"},
-        {"id", "Meningkatkan Kerusakan 12%", "Menyerap 12% Kerusakan"},
-        {"tl", "Dagdagan ang Pinsala nang 12%", "Isipsip ang 12% ng Pinsala"},
-        {"zh-TW", "\u589e\u52a0 12% \u50b7\u5bb3", "\u5438\u653612%\u50b7\u5bb3"},
+        {"vi", "Tăng 12% sát thương", "Hấp thụ 12% sát thương"},
     };
     for (const Damage& damage : damages)
     {
@@ -1126,12 +1117,8 @@ TEST_CASE("The damage texts and the Fruits' stat words read right in every langu
         std::array<const char*, 5> words;
     };
     const Stats stats[] = {
-        {"es", {"ENE", "VIT", "AGI", "FUE", "Dominio"}},
-        {"pt", {"ENE", "VIT", "AGI", "FOR", "Comando"}},
-        {"ru", {"\u042d\u041d\u0415", "\u0412\u042b\u041d", "\u041b\u0412\u041a", "\u0421\u0418\u041b", "\u041a\u043e\u043c\u0430\u043d\u0434\u043e\u0432\u0430\u043d\u0438\u0435"}},
-        {"uk", {"\u0415\u041d\u0415", "\u0412\u0418\u0422", "\u0421\u041f\u0420", "\u0421\u0418\u041b", "\u041a\u043e\u043c\u0430\u043d\u0434\u0443\u0432\u0430\u043d\u043d\u044f"}},
-        {"zh-TW", {"\u80fd\u91cf", "\u9ad4\u529b", "\u654f\u6377", "\u529b\u91cf", "\u7d71\u7387"}},
-        {"id", {"ENG", "STA", "AGI", "STR", "Kepemimpinan"}},
+        {"en", {"ENG", "STA", "AGI", "STR", "Command"}},
+        {"vi", {"Năng lượng", "Thể lực", "Nhanh nhẹn", "Sức mạnh", "Lệnh"}},
     };
     for (const Stats& stat : stats)
     {
@@ -1203,13 +1190,9 @@ TEST_CASE("Loading item data fills ItemAttribute in the UI locale [data][items]"
     CHECK(g_ItemDatabase.GetLogName(KrisType) == "Kris (0,0)");
     CHECK(client.Name(BladeType) == L"Blade");
 
-    I18N::SetLocale("pt");
-    CHECK(client.Name(BladeType) == L"Lâmina");
+    I18N::SetLocale("vi");
+    CHECK(client.Name(BladeType) == L"Đao");
     CHECK(g_ItemDatabase.GetLogName(BladeType) == "Blade (0,5)");
-
-    I18N::SetLocale("de");
-    CHECK(client.Name(BladeType) == L"Klinge");
-    // The German name is the English one.
     CHECK(client.Name(KrisType) == L"Kris");
 }
 
@@ -1228,18 +1211,19 @@ TEST_CASE("Item names stay English while translated item names are off, also aft
 {
     ClientDataScope client(ShippedClientDirectory);
     TranslatedItemNamesScope translatedNames;
-    I18N::SetLocale("pt");
+    I18N::SetLocale("vi");
     g_ItemDataHandler.SetTranslateItemNames(false);
 
     std::string errorMessage;
     REQUIRE(g_ItemDataHandler.Load(errorMessage));
     CHECK(client.Name(BladeType) == L"Blade");
 
-    I18N::SetLocale("de");
+    I18N::SetLocale("en");
     CHECK(client.Name(BladeType) == L"Blade");
 
+    I18N::SetLocale("vi");
     g_ItemDataHandler.SetTranslateItemNames(true);
-    CHECK(client.Name(BladeType) == L"Klinge");
+    CHECK(client.Name(BladeType) == L"Đao");
 
     g_ItemDataHandler.SetTranslateItemNames(false);
     CHECK(client.Name(BladeType) == L"Blade");

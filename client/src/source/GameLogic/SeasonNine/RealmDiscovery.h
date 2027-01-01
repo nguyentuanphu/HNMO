@@ -268,6 +268,13 @@ public:
     /// Switches the active realm/port, increments generation, clears cached metadata, and resets SeasonNineClientState.
     void SwitchRealm(RealmKey realm, uint16_t connectPort);
 
+    /// Records the authoritative realm reported by the game connection (F5 59), taking precedence over website metadata.
+    /// Returns true if the active realm changed.
+    bool ApplyRealmFromGameConnection(RealmKey realm);
+
+    /// Returns true if the active realm was set authoritatively by the game connection for the current generation.
+    bool IsRealmFromGameConnection() const;
+
     /// Clears all cached realm discovery and website metadata and resets SeasonNineClientState.
     void ClearAll();
 
@@ -280,6 +287,7 @@ private:
     uint64_t m_generation = 1;
     uint64_t m_refreshOrder = 0;
     bool m_classicDirectMode = true;
+    bool m_realmFromGameConnection = false;
     SeasonsDiscoveryResult m_discovery;
     std::map<RealmKey, WebsiteDataSnapshot> m_websiteCache;
     std::map<RealmKey, bool> m_dialable;

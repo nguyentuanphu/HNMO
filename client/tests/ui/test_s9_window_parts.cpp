@@ -185,7 +185,9 @@ void CheckNothingSelfDrawn(Rml::Element& element)
     CHECK(style.border_top_width() + style.border_right_width() + style.border_bottom_width() +
               style.border_left_width() ==
           doctest::Approx(0.f));
-    CHECK(static_cast<int>(style.background_color().alpha) == 0);
+    // An open list lies over the rows below it: without a ground of its own both texts mix.
+    if (!element.IsClassSet("option-dropdown-list"))
+        CHECK(static_cast<int>(style.background_color().alpha) == 0);
     for (int child = 0; child < element.GetNumChildren(true); ++child)
         CheckNothingSelfDrawn(*element.GetChild(child));
 }

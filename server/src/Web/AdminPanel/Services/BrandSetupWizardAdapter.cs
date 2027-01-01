@@ -50,24 +50,29 @@ public sealed class BrandSetupWizardAdapter : ISetupWizardBrandAdapter
     {
         ArgumentNullException.ThrowIfNull(draft);
 
-        var featureGate = this._services.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
-        if (!featureGate.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId))
-        {
-            return [HostBrandResolver.DescribeWhiteLabelLock(featureGate, isVi).Message];
-        }
-
         var candidate = new HostBrandSettings
         {
             Name = (draft.Name ?? string.Empty).Trim(),
             ShortDescription = (draft.ShortDescription ?? string.Empty).Trim(),
         };
 
-        var errors = HostSettingsValidator.ValidateBrand(candidate, requireName: true, vi: isVi);
+        var errors = new List<string>();
+        if (!HostSettingsValidator.ValidateServerName(candidate.Name, isVi, out _, out _, out var nameError, out var normalizedName))
+        {
+            errors.Add(nameError);
+        }
+        else
+        {
+            candidate.Name = normalizedName;
+        }
+
+        errors.AddRange(HostSettingsValidator.ValidateBrand(candidate, requireName: false, vi: isVi));
         if (errors.Count > 0)
         {
             return errors;
         }
 
+        var featureGate = this._services.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
         var hostSettings = this._services.GetService<IHostSettingsService>();
         var persistence = this._services.GetService<IPersistenceContextProvider>();
         var pluginOps = this._services.GetService<PluginWriteOperations>();

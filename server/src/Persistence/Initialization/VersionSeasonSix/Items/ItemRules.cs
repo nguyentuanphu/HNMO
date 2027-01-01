@@ -227,6 +227,7 @@ public class ItemRules : InitializerBase
         Rule(13, 135, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // 1st Lucky Armor Ticket
         Rule(13, 136, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // 1st Lucky Pants Ticket
         Rule(13, 137, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // 1st Lucky Helm Ticket
+        Rule(13, 125, Blocked.Trade, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Open Access Ticket to Doppelganger
         Rule(13, 138, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // 1st Lucky Gloves Ticket
         Rule(13, 139, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // 1st Lucky Boots Ticket
         Rule(13, 140, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // 2nd Lucky Armor Ticket
@@ -307,11 +308,12 @@ public class ItemRules : InitializerBase
         Rule(14, 86, Blocked.Repair), // Cherry Blossom Rice Cake
         Rule(14, 87, Blocked.Repair), // Cherry Blossom Flower Petal
         Rule(14, 90, Blocked.Repair), // Golden Cherry Blossom Branch
+        Rule(14, 91, Blocked.Trade, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Summoner Character Card
         Rule(14, 92, Blocked.Trade, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Chaos Card Gold
         Rule(14, 93, Blocked.Trade, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Chaos Card Rare
         Rule(14, 94, Blocked.Trade, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Medium Elite Healing Potion
         Rule(14, 95, Blocked.Trade, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Chaos Card Mini
-        Rule(14, 96, Blocked.Trade, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Talisman of Chaos Assembly
+        Rule(14, 96, Blocked.Trade, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Talisman of Chaos Assembly
         Rule(14, 97, Blocked.Trade, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Scroll of Battle
         Rule(14, 98, Blocked.Trade, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Scroll of Strength
         Rule(14, 99, Blocked.Repair), // Christmas Firecracker
@@ -335,6 +337,9 @@ public class ItemRules : InitializerBase
         Rule(14, 140, Blocked.Trade, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Scroll of Healing
         Rule(14, 160, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Jewel of Extension
         Rule(14, 161, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Jewel of Elevation
+        Rule(14, 162, Blocked.Trade, Blocked.Drop, Blocked.Store, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Magic Backpack
+        Rule(14, 163, Blocked.Trade, Blocked.Drop, Blocked.Store, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Vault Expansion Certificate
+        Rule(14, 169, Blocked.Trade, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // RageFighter Character Card
         Rule(14, 191, Blocked.SellToNpc, Blocked.Repair), // Sonic Combination Note
         Rule(14, 192, Blocked.SellToNpc, Blocked.Repair), // Cyclone Combination Note
         Rule(14, 193, Blocked.SellToNpc, Blocked.Repair), // Blast Combination Note

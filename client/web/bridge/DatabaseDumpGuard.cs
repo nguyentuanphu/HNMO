@@ -20,7 +20,7 @@ internal sealed class DatabaseDumpGuard
 {
     /// <summary>The text when a backup is refused.</summary>
     internal const string RefusedMessage =
-        "This backup holds a database command which HNMO never writes, so nothing was restored and nothing was changed. Only restore backups of your own server. / Bản sao lưu này có lệnh cơ sở dữ liệu mà HNMO không bao giờ ghi, nên chưa khôi phục và chưa thay đổi gì. Chỉ khôi phục bản sao lưu của chính máy chủ của bạn.";
+        "This backup holds a database command which HNMO never writes, so nothing was restored and nothing was changed. Only restore backups of your own server. / Bản sao lưu này có lệnh cơ sở dữ liệu mà HNMO không bao giờ ghi, nên chưa khôi phục và chưa thay đổi gì. Chỉ khôi phục bản sao lưu của chính server của bạn.";
 
     private const int MaximumStatementBytes = 4 * 1024 * 1024;
 

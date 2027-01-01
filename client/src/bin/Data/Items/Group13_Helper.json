@@ -6,44 +6,19 @@
       "number": 0,
       "name": {
         "en": "Guardian Angel",
-        "de": "Schutzengel",
-        "es": "Angel Guardián",
-        "pl": "Anioł Stróż",
-        "pt": "Anjo guardião",
         "vi": "Thần hộ mệnh"
       },
       "description": [
         {
           "text": {
             "en": "Absorb 20% of Damage",
-            "de": "Absorbiert 20% des Schadens",
-            "es": "Absorbe el 20% del daño",
-            "id": "Menyerap 20% Kerusakan",
-            "ja": "ダメージ 20%吸収",
-            "pl": "Pochłania 20% obrażeń",
-            "pt": "Absorve 20% do dano",
-            "ru": "Поглощение 20% урона",
-            "tl": "Isipsip ang 20% ng Pinsala",
-            "uk": "Поглинання 20% шкоди",
-            "vi": "Hấp thụ 20% sát thương",
-            "zh-CN": "伤害吸收 20%",
-            "zh-TW": "吸收20%傷害"
+            "vi": "Hấp thụ 20% sát thương"
           }
         },
         {
           "text": {
             "en": "Max HP +50 increased",
-            "de": "Max. HP +50 erhöht",
-            "es": "HP máximo +50 aumentado",
-            "id": "HP Maks +50 meningkat",
-            "ja": "最大生命力 +50増加",
-            "pl": "Zwiększono maksymalne HP +50",
-            "pt": "HP máximo +50 aumentado",
-            "ru": "Макс. HP +50 увеличен.",
-            "tl": "Tumaas ang Max HP +50",
-            "uk": "Макс HP +50 збільшено",
-            "vi": "Tăng HP tối đa +50",
-            "zh-TW": "最大生命值+50增加"
+            "vi": "Tăng HP tối đa +50"
           }
         },
         {
@@ -76,27 +51,13 @@
       "number": 1,
       "name": {
         "en": "Imp",
-        "de": "Imp",
-        "es": "Diablillo",
-        "pl": "Chochlik",
-        "pt": "Diabrete",
         "vi": "Imp"
       },
       "description": [
         {
           "text": {
             "en": "Increase 30% of attacking & Wizardry Dmg",
-            "de": "Erhöht Angriffs- und Zaubereischaden um 30%",
-            "es": "Aumenta un 30% el ataque y el daño de hechicería",
-            "id": "Meningkatkan serangan & Dmg Sihir 30%",
-            "ja": "攻撃力、力 30%増加",
-            "pl": "Zwiększa obrażenia fizyczne i magiczne o 30%",
-            "pt": "Aumenta em 30% o dano de ataque e magia",
-            "ru": "Увеличение урона от атак и волшебства на 30%.",
-            "tl": "Dagdagan ang pag-atake at Wizardry Dmg nang 30%",
-            "uk": "Збільшує шкоду від атаки та магії на 30%",
-            "vi": "Tăng 30% sát thương và phép thuật",
-            "zh-TW": "攻擊力和魔法傷害增加30%"
+            "vi": "Tăng 30% sát thương và phép thuật"
           }
         },
         {
@@ -129,10 +90,6 @@
       "number": 2,
       "name": {
         "en": "Horn of Uniria",
-        "de": "Horn der Uniria",
-        "es": "Cuerno de Uniria",
-        "pl": "Róg Unirii",
-        "pt": "Chifre de Uniria",
         "vi": "Sừng Uniria"
       },
       "tags": ["mount", "hornMount"],
@@ -167,10 +124,6 @@
       "number": 3,
       "name": {
         "en": "Horn of Dinorant",
-        "de": "Horn des Dinorant",
-        "es": "Cuerno de Dinorant",
-        "pl": "Róg Dinoranta",
-        "pt": "Chifre de Dinorant",
         "vi": "Sừng Dinorant"
       },
       "tags": ["mount", "hornMount", "flying", "valuable"],
@@ -178,35 +131,13 @@
         {
           "text": {
             "en": "Increase 15% of Damage",
-            "de": "Erhöht den Schaden um 15%",
-            "es": "Aumenta el daño un 15%",
-            "id": "Meningkatkan Kerusakan 15%",
-            "ja": "ダメージ 15%増加",
-            "pl": "Zwiększa obrażenia o 15%",
-            "pt": "Aumenta o dano em 15%",
-            "ru": "Увеличение урона на 15%",
-            "tl": "Dagdagan ang Pinsala nang 15%",
-            "uk": "Збільшення шкоди на 15%",
-            "vi": "Tăng 15% sát thương",
-            "zh-CN": "伤害提高 15%",
-            "zh-TW": "增加 15% 傷害"
+            "vi": "Tăng 15% sát thương"
           }
         },
         {
           "text": {
             "en": "Absorb 10% of Damage",
-            "de": "Absorbiert 10% des Schadens",
-            "es": "Absorbe el 10% del daño",
-            "id": "Menyerap 10% Kerusakan",
-            "ja": "ダメージ 10%吸収",
-            "pl": "Pochłania 10% obrażeń",
-            "pt": "Absorve 10% do dano",
-            "ru": "Поглощение 10% урона",
-            "tl": "Isipsip ang 10% ng Pinsala",
-            "uk": "Поглинання 10% шкоди",
-            "vi": "Hấp thụ 10% sát thương",
-            "zh-CN": "伤害吸收 10%",
-            "zh-TW": "吸收10%傷害"
+            "vi": "Hấp thụ 10% sát thương"
           }
         },
         {
@@ -240,10 +171,6 @@
       "number": 4,
       "name": {
         "en": "Dark Horse",
-        "de": "Dunkles Pferd",
-        "es": "Caballo Oscuro",
-        "pl": "Mroczny Koń",
-        "pt": "Cavalo negro",
         "vi": "Dark Horse"
       },
       "tags": ["mount", "flying", "darkLordPet", "valuable"],
@@ -273,10 +200,6 @@
       "number": 5,
       "name": {
         "en": "Dark Raven",
-        "de": "Dunkler Rabe",
-        "es": "Cuervo Oscuro",
-        "pl": "Mroczny Kruk",
-        "pt": "Corvo negro",
         "vi": "Quạ Tinh"
       },
       "tags": ["darkLordPet", "valuable"],
@@ -300,10 +223,6 @@
       "number": 7,
       "name": {
         "en": "Contract (Summon)",
-        "de": "Vertrag (Beschwörung)",
-        "es": "Contrato (Invocación)",
-        "pl": "Kontrakt (przywołanie)",
-        "pt": "Contrato (Invocação)",
         "vi": "Hợp Đồng (Triệu Hồi)"
       },
       "description": [
@@ -348,10 +267,6 @@
       "number": 8,
       "name": {
         "en": "Ring of Ice",
-        "de": "Eisring",
-        "es": "Anillo de Hielo",
-        "pl": "Pierścień Lodu",
-        "pt": "Anel de gelo",
         "vi": "Nhẫn Băng"
       },
       "options": ["jewelryHealthRecovery", "excellentDefense"],
@@ -382,10 +297,6 @@
       "number": 9,
       "name": {
         "en": "Ring of Poison",
-        "de": "Giftring",
-        "es": "Anillo de Veneno",
-        "pl": "Pierścień Trucizny",
-        "pt": "Anel do veneno",
         "vi": "Nhẫn Độc"
       },
       "options": ["jewelryHealthRecovery", "excellentDefense"],
@@ -416,10 +327,6 @@
       "number": 10,
       "name": {
         "en": "Transformation Ring",
-        "de": "Verwandlungsring",
-        "es": "Anillo de Transformación",
-        "pl": "Pierścień Przemiany",
-        "pt": "Anel de Transformação",
         "vi": "Nhẫn biến hình"
       },
       "tags": ["transformationRing"],
@@ -427,17 +334,7 @@
         {
           "text": {
             "en": "Durability: [{durability}]",
-            "de": "Haltbarkeit: [{durability}]",
-            "es": "Durabilidad: [{durability}]",
-            "id": "Daya Tahan: [{durability}]",
-            "ja": "耐久力: [ {durability} ]",
-            "pl": "Trwałość: [{durability}]",
-            "pt": "Durabilidade: [{durability}]",
-            "ru": "Прочность: [{durability}]",
-            "tl": "Katatagan: [{durability}]",
-            "uk": "Довговічність: [{durability}]",
-            "vi": "Độ bền: [{durability}]",
-            "zh-TW": "耐久性：[{durability}]"
+            "vi": "Độ bền: [{durability}]"
           }
         },
         {
@@ -450,17 +347,7 @@
         {
           "text": {
             "en": "{monster} Transformation Ring",
-            "de": "{monster} Verwandlungsring",
-            "es": "{monster} Anillo de transformación",
-            "id": "{monster} Cincin Transformasi",
-            "ja": "{monster} 変化の指輪",
-            "pl": "Pierścień Przemiany: {monster}",
-            "pt": "{monster} Anel de Transformação",
-            "ru": "{monster} Кольцо Трансформации",
-            "tl": "{monster} Singsing ng Pagbabago",
-            "uk": "{monster} Перстень трансформації",
-            "vi": "Nhẫn Biến Hình {monster}",
-            "zh-TW": "{monster} 變身戒指"
+            "vi": "Nhẫn Biến Hình {monster}"
           },
           "values": {"monster": "monsterName:2"},
           "levels": [0, 0]
@@ -468,17 +355,7 @@
         {
           "text": {
             "en": "{monster} Transformation Ring",
-            "de": "{monster} Verwandlungsring",
-            "es": "{monster} Anillo de transformación",
-            "id": "{monster} Cincin Transformasi",
-            "ja": "{monster} 変化の指輪",
-            "pl": "Pierścień Przemiany: {monster}",
-            "pt": "{monster} Anel de Transformação",
-            "ru": "{monster} Кольцо Трансформации",
-            "tl": "{monster} Singsing ng Pagbabago",
-            "uk": "{monster} Перстень трансформації",
-            "vi": "Nhẫn Biến Hình {monster}",
-            "zh-TW": "{monster} 變身戒指"
+            "vi": "Nhẫn Biến Hình {monster}"
           },
           "values": {"monster": "monsterName:7"},
           "levels": [1, 1]
@@ -486,17 +363,7 @@
         {
           "text": {
             "en": "{monster} Transformation Ring",
-            "de": "{monster} Verwandlungsring",
-            "es": "{monster} Anillo de transformación",
-            "id": "{monster} Cincin Transformasi",
-            "ja": "{monster} 変化の指輪",
-            "pl": "Pierścień Przemiany: {monster}",
-            "pt": "{monster} Anel de Transformação",
-            "ru": "{monster} Кольцо Трансформации",
-            "tl": "{monster} Singsing ng Pagbabago",
-            "uk": "{monster} Перстень трансформації",
-            "vi": "Nhẫn Biến Hình {monster}",
-            "zh-TW": "{monster} 變身戒指"
+            "vi": "Nhẫn Biến Hình {monster}"
           },
           "values": {"monster": "monsterName:14"},
           "levels": [2, 2]
@@ -504,17 +371,7 @@
         {
           "text": {
             "en": "{monster} Transformation Ring",
-            "de": "{monster} Verwandlungsring",
-            "es": "{monster} Anillo de transformación",
-            "id": "{monster} Cincin Transformasi",
-            "ja": "{monster} 変化の指輪",
-            "pl": "Pierścień Przemiany: {monster}",
-            "pt": "{monster} Anel de Transformação",
-            "ru": "{monster} Кольцо Трансформации",
-            "tl": "{monster} Singsing ng Pagbabago",
-            "uk": "{monster} Перстень трансформації",
-            "vi": "Nhẫn Biến Hình {monster}",
-            "zh-TW": "{monster} 變身戒指"
+            "vi": "Nhẫn Biến Hình {monster}"
           },
           "values": {"monster": "monsterName:8"},
           "levels": [3, 3]
@@ -522,17 +379,7 @@
         {
           "text": {
             "en": "{monster} Transformation Ring",
-            "de": "{monster} Verwandlungsring",
-            "es": "{monster} Anillo de transformación",
-            "id": "{monster} Cincin Transformasi",
-            "ja": "{monster} 変化の指輪",
-            "pl": "Pierścień Przemiany: {monster}",
-            "pt": "{monster} Anel de Transformação",
-            "ru": "{monster} Кольцо Трансформации",
-            "tl": "{monster} Singsing ng Pagbabago",
-            "uk": "{monster} Перстень трансформації",
-            "vi": "Nhẫn Biến Hình {monster}",
-            "zh-TW": "{monster} 變身戒指"
+            "vi": "Nhẫn Biến Hình {monster}"
           },
           "values": {"monster": "monsterName:9"},
           "levels": [4, 4]
@@ -540,17 +387,7 @@
         {
           "text": {
             "en": "{monster} Transformation Ring",
-            "de": "{monster} Verwandlungsring",
-            "es": "{monster} Anillo de transformación",
-            "id": "{monster} Cincin Transformasi",
-            "ja": "{monster} 変化の指輪",
-            "pl": "Pierścień Przemiany: {monster}",
-            "pt": "{monster} Anel de Transformação",
-            "ru": "{monster} Кольцо Трансформации",
-            "tl": "{monster} Singsing ng Pagbabago",
-            "uk": "{monster} Перстень трансформації",
-            "vi": "Nhẫn Biến Hình {monster}",
-            "zh-TW": "{monster} 變身戒指"
+            "vi": "Nhẫn Biến Hình {monster}"
           },
           "values": {"monster": "monsterName:41"},
           "levels": [5, 5]
@@ -578,10 +415,6 @@
       "number": 11,
       "name": {
         "en": "Order (Guardian/Life Stone)",
-        "de": "Befehl (Wächter/Lebensstein)",
-        "es": "Orden (Guardián/Roca de Vida)",
-        "pl": "Rozkaz (Strażnik/Kamień Życia)",
-        "pt": "Ordem (Guard./Pedra da Vida)",
         "vi": "Đá Hồi Sinh"
       },
       "description": [
@@ -626,10 +459,6 @@
       "number": 12,
       "name": {
         "en": "Pendant of Lighting",
-        "de": "Blitzanhänger",
-        "es": "Pendiente de Luz",
-        "pl": "Wisior Błyskawic",
-        "pt": "Pingente da luz",
         "vi": "Dây Chuyền Sấm Sét"
       },
       "options": ["jewelryHealthRecovery", "excellentWizardryAttack"],
@@ -660,10 +489,6 @@
       "number": 13,
       "name": {
         "en": "Pendant of Fire",
-        "de": "Feueranhänger",
-        "es": "Pendiente de Fuego",
-        "pl": "Wisior Ognia",
-        "pt": "Pingente do fogo",
         "vi": "Dây Chuyền Lửa"
       },
       "options": ["jewelryHealthRecovery", "excellentPhysicalAttack"],
@@ -694,10 +519,6 @@
       "number": 14,
       "name": {
         "en": "Loch's Feather",
-        "de": "Lochs Feder",
-        "es": "Pluma de Loch",
-        "pl": "Pióro Locha",
-        "pt": "Pena de Loch",
         "vi": "Lông Vũ Loch"
       },
       "tags": ["valuable"],
@@ -705,34 +526,14 @@
         {
           "text": {
             "en": "Used to upgrade wings",
-            "de": "Wird zum Verbessern von Flügeln verwendet",
-            "es": "Se utiliza para mejorar las alas.",
-            "id": "Digunakan untuk meningkatkan sayap",
-            "ja": "羽をアップグレードするための合成に使用",
-            "pl": "Służy do ulepszania skrzydeł",
-            "pt": "Usado para atualizar asas",
-            "ru": "Используется для улучшения крыльев.",
-            "tl": "Ginagamit sa pag-upgrade ng mga pakpak",
-            "uk": "Використовується для покращення крил",
-            "vi": "Dùng để nâng cấp cánh",
-            "zh-TW": "用於升級翅膀"
+            "vi": "Dùng để nâng cấp cánh"
           },
           "levels": [0, 0]
         },
         {
           "text": {
             "en": "Used in combining Cape of Lord & Warrior's Cloak",
-            "de": "Wird zur Kombination von Umhang des Lords und Kriegerumhang verwendet",
-            "es": "Se utiliza para combinar la capa de Lord y la capa de guerrero.",
-            "id": "Digunakan dalam menggabungkan Cape of Lord & Warrior's Cloak",
-            "ja": "君主のマント合成時に使用",
-            "pl": "Używany do łączenia Peleryny Lorda i Płaszcza Wojownika",
-            "pt": "Usado na combinação da Capa do Senhor e da Capa do Guerreiro",
-            "ru": "Используется для объединения накидки лорда и плаща воина.",
-            "tl": "Ginagamit sa pagsasama-sama ng Cape of Lord at Warrior's Cloak",
-            "uk": "Використовується для поєднання накидки лорда та плаща воїна",
-            "vi": "Dùng để tạo áo choàng của Chúa Tể và Thiết Binh",
-            "zh-TW": "用於組合領主斗篷和戰士斗篷"
+            "vi": "Dùng để tạo áo choàng của Chúa Tể và Thiết Binh"
           },
           "levels": [1, 1]
         }
@@ -748,17 +549,7 @@
         {
           "text": {
             "en": "Crest of monarch",
-            "de": "Crest of Monarch",
-            "es": "Cresta del monarca",
-            "id": "Lambang raja",
-            "ja": "君主の紋章",
-            "pl": "Herb Monarchy",
-            "pt": "Crista do monarca",
-            "ru": "Герб монарха",
-            "tl": "Crest of monarch",
-            "uk": "Герб монарха",
-            "vi": "Huy hiệu của vua",
-            "zh-TW": "君主的紋章"
+            "vi": "Huy hiệu của vua"
           },
           "color": "yellow",
           "levels": [1, 1]
@@ -793,66 +584,28 @@
       "number": 15,
       "name": {
         "en": "Fruits",
-        "de": "Früchte",
-        "es": "Fruto",
-        "pl": "Owoc",
-        "pt": "Fruta",
-        "vi": "Trái Cây",
-        "zh-CN": "果实"
+        "vi": "Trái Cây"
       },
       "tags": ["valuable"],
       "description": [
         {
           "text": {
             "en": "{stat} Increases 1~3 stat points",
-            "de": "{stat} Erhöht 1~3 Statuspunkte",
-            "es": "{stat} Aumenta 1~3 puntos de estadísticas",
-            "id": "{stat} Meningkatkan 1~3 poin stat",
-            "ja": "{stat} ステータス1～3ポイント生成",
-            "pl": "{stat} Zwiększa 1-3 punkty statystyk",
-            "pt": "{stat} Aumenta 1~3 pontos de estatísticas",
-            "ru": "{stat} Увеличивает 1~3 очка характеристик.",
-            "tl": "{stat} Tumataas ng 1~3 stat point",
-            "uk": "{stat} Збільшує 1–3 очки статистики",
-            "vi": "{stat} tăng 1~3 điểm chỉ số",
-            "zh-CN": "{stat} 增加 1～3 点属性",
-            "zh-TW": "{stat} 增加1~3點屬性點"
+            "vi": "{stat} tăng 1~3 điểm chỉ số"
           },
           "levels": [0, 4]
         },
         {
           "text": {
             "en": "{stat} Possible to decrease stat 1~9 point",
-            "de": "{stat} Verringert einen Wert um 1~9 Punkte",
-            "es": "{stat} Es posible disminuir las estadísticas de 1 a 9 puntos.",
-            "id": "{stat} Kemungkinan untuk menurunkan stat 1~9 poin",
-            "ja": "{stat} 減少ステータス1～9ポイント可能",
-            "pl": "{stat} Możliwe zmniejszenie statystyki o 1~9 punktów",
-            "pt": "{stat} Possível diminuir estatísticas de 1 a 9 pontos",
-            "ru": "{stat} Возможно понижение показателя с 1 по 9.",
-            "tl": "{stat} Posibleng bawasan ang stat 1~9 point",
-            "uk": "{stat} Можливе зниження характеристики на 1~9 балів",
-            "vi": "{stat} có thể giảm 1~9 điểm chỉ số",
-            "zh-CN": "{stat} 可减少 1～9 点属性",
-            "zh-TW": "{stat} 可減少屬性1~9點"
+            "vi": "{stat} có thể giảm 1~9 điểm chỉ số"
           },
           "levels": [0, 4]
         },
         {
           "text": {
             "en": "It can be used with item removed.",
-            "de": "Kann nur verwendet werden, wenn die Ausrüstung abgelegt ist.",
-            "es": "Se puede utilizar sin el artículo.",
-            "id": "Dapat digunakan dengan item dilepas.",
-            "ja": "アイテムの未装備の際、使用可能",
-            "pl": "Można użyć po zdjęciu ekwipunku.",
-            "pt": "Pode ser usado com item removido.",
-            "ru": "Его можно использовать, если предмет удален.",
-            "tl": "Maaari itong magamit kapag tinanggal ang item.",
-            "uk": "Його можна використовувати з вилученим предметом.",
-            "vi": "Chỉ dùng được khi đã tháo trang bị.",
-            "zh-CN": "卸下装备后方可使用。",
-            "zh-TW": "它可以在移除物品的情況下使用。"
+            "vi": "Chỉ dùng được khi đã tháo trang bị."
           },
           "color": "darkRed",
           "levels": [0, 4]
@@ -860,18 +613,7 @@
         {
           "text": {
             "en": "Can be equipped by Dark Lord",
-            "de": "Kann von Dunkler Lord ausgerüstet werden",
-            "es": "Puede ser equipado con señor oscuro",
-            "id": "Dapat dilengkapi dengan Pangeran Kegelapan",
-            "ja": "ダークロード使用可能",
-            "pl": "Może być używany przez: Dark Lord",
-            "pt": "Pode ser equipado por Senhor das Trevas",
-            "ru": "Может быть оснащен Темный Лорд.",
-            "tl": "Maaaring gamitan ng Dark Lord",
-            "uk": "Може бути оснащений Темний Лорд",
-            "vi": "Dùng cho Chúa Tể",
-            "zh-CN": "适用职业：圣导师",
-            "zh-TW": "可由黑暗領主配備"
+            "vi": "Dùng cho Chúa Tể"
           },
           "color": "darkRed",
           "colors": [
@@ -887,78 +629,23 @@
         "stat": [
           {
             "en": "ENG",
-            "de": "ENG",
-            "es": "ENE",
-            "id": "ENG",
-            "ja": "エナジー",
-            "pl": "ENG",
-            "pt": "ENE",
-            "ru": "ЭНЕ",
-            "tl": "ENG",
-            "uk": "ЕНЕ",
-            "vi": "Năng lượng",
-            "zh-CN": "智力",
-            "zh-TW": "能量"
+            "vi": "Năng lượng"
           },
           {
             "en": "STA",
-            "de": "VIT",
-            "es": "VIT",
-            "id": "STA",
-            "ja": "体力",
-            "pl": "STA",
-            "pt": "VIT",
-            "ru": "ВЫН",
-            "tl": "STA",
-            "uk": "ВИТ",
-            "vi": "Thể lực",
-            "zh-CN": "体力",
-            "zh-TW": "體力"
+            "vi": "Thể lực"
           },
           {
             "en": "AGI",
-            "de": "BEW",
-            "es": "AGI",
-            "id": "AGI",
-            "ja": "敏捷性",
-            "pl": "AGI",
-            "pt": "AGI",
-            "ru": "ЛВК",
-            "tl": "AGI",
-            "uk": "СПР",
-            "vi": "Nhanh nhẹn",
-            "zh-CN": "敏捷",
-            "zh-TW": "敏捷"
+            "vi": "Nhanh nhẹn"
           },
           {
             "en": "STR",
-            "de": "STÄ",
-            "es": "FUE",
-            "id": "STR",
-            "ja": "力",
-            "pl": "STR",
-            "pt": "FOR",
-            "ru": "СИЛ",
-            "tl": "STR",
-            "uk": "СИЛ",
-            "vi": "Sức mạnh",
-            "zh-CN": "力量",
-            "zh-TW": "力量"
+            "vi": "Sức mạnh"
           },
           {
             "en": "Command",
-            "de": "Führung",
-            "es": "Dominio",
-            "id": "Kepemimpinan",
-            "ja": "統率",
-            "pl": "Dowodzenie",
-            "pt": "Comando",
-            "ru": "Командование",
-            "tl": "Pamumuno",
-            "uk": "Командування",
-            "vi": "Lệnh",
-            "zh-CN": "统率",
-            "zh-TW": "統率"
+            "vi": "Lệnh"
           }
         ]
       },
@@ -992,10 +679,6 @@
       "number": 16,
       "name": {
         "en": "Scroll of Archangel",
-        "de": "Schriftrolle des Erzengels",
-        "es": "Rollo de Arcángel",
-        "pl": "Zwój Archanioła",
-        "pt": "Pergaminho do arcanjo",
         "vi": "Cuộn Tổng Thiên Sứ"
       },
       "tags": ["bloodCastleTicketPart"],
@@ -1028,10 +711,6 @@
       "number": 17,
       "name": {
         "en": "Blood Bone",
-        "de": "Blutknochen",
-        "es": "Hueso Sangriento",
-        "pl": "Krwawa Kość",
-        "pt": "Osso de sangue",
         "vi": "Xương Máu"
       },
       "tags": ["bloodCastleTicketPart"],
@@ -1064,27 +743,13 @@
       "number": 18,
       "name": {
         "en": "Invisibility Cloak",
-        "de": "Umhang der Unsichtbarkeit",
-        "es": "Manto de Invisibilidad",
-        "pl": "Płaszcz Niewidzialności",
-        "pt": "Manto da invisibilidade",
         "vi": "Áo choàng tàng hình"
       },
       "description": [
         {
           "text": {
             "en": "Used when entering Blood Castle",
-            "de": "Wird beim Betreten der Blutburg verwendet",
-            "es": "Se utiliza al entrar al Castillo de Sangre.",
-            "id": "Digunakan saat memasuki Blood Castle",
-            "ja": "ブラッドキャッスルに入る時に使われます。",
-            "pl": "Używane podczas wchodzenia do Blood Castle",
-            "pt": "Usado ao entrar no Castelo de Sangue",
-            "ru": "Используется при входе в Кровавый Замок.",
-            "tl": "Ginagamit kapag pumapasok sa Blood Castle",
-            "uk": "Використовується при вході в Кривавий замок",
-            "vi": "Dùng để vào Huyết Lâu",
-            "zh-TW": "進入血色城堡時使用"
+            "vi": "Dùng để vào Huyết Lâu"
           }
         },
         {
@@ -1116,10 +781,6 @@
       "number": 19,
       "name": {
         "en": "Absolute Weapon of Archangel",
-        "de": "Absolute Waffe des Erzengels",
-        "es": "Arma Absoluta de Arcángel",
-        "pl": "Absolutna Broń Archanioła",
-        "pt": "Arma absoluta do arcanjo",
         "vi": "Vũ Khí Tổng Thiên Sứ"
       },
       "tags": ["valuable"],
@@ -1130,17 +791,7 @@
         {
           "text": {
             "en": "Reward received when returned to the Archangel",
-            "de": "Belohnung bei Rückgabe an den Erzengel",
-            "es": "Recompensa recibida al regresar al Arcángel",
-            "id": "Hadiah diterima saat dikembalikan ke Malaikat Agung",
-            "ja": "大天使に持っていくと報奨がもらえます。",
-            "pl": "Nagroda otrzymana po powrocie do Archanioła",
-            "pt": "Recompensa recebida quando devolvida ao Arcanjo",
-            "ru": "Награда, полученная при возвращении в Архангельск",
-            "tl": "Natanggap ang gantimpala nang ibalik sa Arkanghel",
-            "uk": "Нагорода отримана після повернення до Архангела",
-            "vi": "Nhận thưởng khi trả lại cho Tổng Thiên Sứ",
-            "zh-TW": "回到大天使身邊時獲得的獎勵"
+            "vi": "Nhận thưởng khi trả lại cho Tổng Thiên Sứ"
           },
           "color": "darkRed"
         },
@@ -1150,204 +801,84 @@
         {
           "text": {
             "en": "Wizardry Damage: 107 ~ 110",
-            "de": "Zaubereischaden: 107 ~ 110",
-            "es": "Daño mágico: 107 ~ 110",
-            "id": "Kerusakan Sihir: 107 ~ 110",
-            "ja": "魔法の攻撃力: 107 ~ 110",
-            "pl": "Obrażenia magiczne: 107 ~ 110",
-            "pt": "Dano de Magia: 107 ~ 110",
-            "ru": "Волшебный урон: 107 ~ 110",
-            "tl": "Pinsala ng Wizardry: 107 ~ 110",
-            "uk": "Пошкодження магії: 107 ~ 110",
-            "vi": "Phép thuật: 107 ~ 110",
-            "zh-TW": "魔法傷害: 107 ~ 110"
+            "vi": "Phép thuật: 107 ~ 110"
           },
           "levels": [0, 0]
         },
         {
           "text": {
             "en": "One-Handed Damage: 110 ~ 120",
-            "de": "Einhandschaden: 110 ~ 120",
-            "es": "Daño con una mano: 110 ~ 120",
-            "id": "Kerusakan Satu Tangan: 110 ~ 120",
-            "ja": "片手の攻撃力: 110 ~ 120",
-            "pl": "Obrażenia jedną ręką: 110 ~ 120",
-            "pt": "Dano com uma mão: 110 ~ 120",
-            "ru": "Урон одной рукой: 110 ~ 120",
-            "tl": "Pinsala ng Isang Kamay: 110 ~ 120",
-            "uk": "Пошкодження однією рукою: 110 ~ 120",
-            "vi": "Sát thương một tay: 110 ~ 120",
-            "zh-TW": "單手傷害: 110 ~ 120"
+            "vi": "Sát thương một tay: 110 ~ 120"
           },
           "levels": [1, 1]
         },
         {
           "text": {
             "en": "Two-Handed Damage: 120 ~ 140",
-            "de": "Zweihandschaden: 120 ~ 140",
-            "es": "Daño a dos manos: 120 ~ 140",
-            "id": "Kerusakan Dua Tangan: 120 ~ 140",
-            "ja": "両手の攻撃力: 120 ~ 140",
-            "pl": "Obrażenia dwuręczne: 120 ~ 140",
-            "pt": "Dano com duas mãos: 120 ~ 140",
-            "ru": "Двуручный урон: 120 ~ 140",
-            "tl": "Pinsala ng Dalawang Kamay: 120 ~ 140",
-            "uk": "Пошкодження двома руками: 120 ~ 140",
-            "vi": "Sát thương hai tay: 120 ~ 140",
-            "zh-TW": "雙手傷害: 120 ~ 140"
+            "vi": "Sát thương hai tay: 120 ~ 140"
           },
           "levels": [2, 2]
         },
         {
           "text": {
             "en": "Attack speed: 20",
-            "de": "Angriffsgeschwindigkeit: 20",
-            "es": "Velocidad de ataque: 20",
-            "id": "Kecepatan serangan: 20",
-            "ja": "攻撃速度: 20",
-            "pl": "Szybkość ataku: 20",
-            "pt": "Velocidade de ataque: 20",
-            "ru": "Скорость атаки: 20",
-            "tl": "Bilis ng pag-atake: 20",
-            "uk": "Швидкість атаки: 20",
-            "vi": "Tốc độ: 20",
-            "zh-TW": "攻擊速度：20"
+            "vi": "Tốc độ: 20"
           },
           "levels": [0, 0]
         },
         {
           "text": {
             "en": "Attack speed: 35",
-            "de": "Angriffsgeschwindigkeit: 35",
-            "es": "Velocidad de ataque: 35",
-            "id": "Kecepatan serangan: 35",
-            "ja": "攻撃速度: 35",
-            "pl": "Szybkość ataku: 35",
-            "pt": "Velocidade de ataque: 35",
-            "ru": "Скорость атаки: 35",
-            "tl": "Bilis ng pag-atake: 35",
-            "uk": "Швидкість атаки: 35",
-            "vi": "Tốc độ: 35",
-            "zh-TW": "攻擊速度：35"
+            "vi": "Tốc độ: 35"
           },
           "levels": [1, 1]
         },
         {
           "text": {
             "en": "Attack speed: 35",
-            "de": "Angriffsgeschwindigkeit: 35",
-            "es": "Velocidad de ataque: 35",
-            "id": "Kecepatan serangan: 35",
-            "ja": "攻撃速度: 35",
-            "pl": "Szybkość ataku: 35",
-            "pt": "Velocidade de ataque: 35",
-            "ru": "Скорость атаки: 35",
-            "tl": "Bilis ng pag-atake: 35",
-            "uk": "Швидкість атаки: 35",
-            "vi": "Tốc độ: 35",
-            "zh-TW": "攻擊速度：35"
+            "vi": "Tốc độ: 35"
           },
           "levels": [2, 2]
         },
         {
           "text": {
             "en": "Strength Requirement: 132",
-            "de": "Benötigte Stärke: 132",
-            "es": "Requisito de fuerza: 132",
-            "id": "Persyaratan Kekuatan: 132",
-            "ja": "使用可能な力: 132",
-            "pl": "Wymagana siła: 132",
-            "pt": "Requisito de força: 132",
-            "ru": "Требование к прочности: 132",
-            "tl": "Kinakailangan ng Lakas: 132",
-            "uk": "Вимоги до міцності: 132",
-            "vi": "Sức mạnh yêu cầu: 132",
-            "zh-TW": "強度要求：132"
+            "vi": "Sức mạnh yêu cầu: 132"
           },
           "levels": [0, 0]
         },
         {
           "text": {
             "en": "Strength Requirement: 381",
-            "de": "Benötigte Stärke: 381",
-            "es": "Requisito de fuerza: 381",
-            "id": "Persyaratan Kekuatan: 381",
-            "ja": "使用可能な力: 381",
-            "pl": "Wymagana siła: 381",
-            "pt": "Requisito de força: 381",
-            "ru": "Требование к прочности: 381",
-            "tl": "Kinakailangan ng Lakas: 381",
-            "uk": "Вимоги до міцності: 381",
-            "vi": "Sức mạnh yêu cầu: 381",
-            "zh-TW": "強度要求：381"
+            "vi": "Sức mạnh yêu cầu: 381"
           },
           "levels": [1, 1]
         },
         {
           "text": {
             "en": "Strength Requirement: 140",
-            "de": "Benötigte Stärke: 140",
-            "es": "Requisito de fuerza: 140",
-            "id": "Persyaratan Kekuatan: 140",
-            "ja": "使用可能な力: 140",
-            "pl": "Wymagana siła: 140",
-            "pt": "Requisito de força: 140",
-            "ru": "Требование к прочности: 140",
-            "tl": "Kinakailangan ng Lakas: 140",
-            "uk": "Вимоги до міцності: 140",
-            "vi": "Sức mạnh yêu cầu: 140",
-            "zh-TW": "強度要求：140"
+            "vi": "Sức mạnh yêu cầu: 140"
           },
           "levels": [2, 2]
         },
         {
           "text": {
             "en": "Agility Requirement: 32",
-            "de": "Benötigte Beweglichkeit: 32",
-            "es": "Requisito de agilidad: 32",
-            "id": "Persyaratan Ketangkasan: 32",
-            "ja": "使用可能な敏捷性: 32",
-            "pl": "Wymagania dotyczące zwinności: 32",
-            "pt": "Requisito de agilidade: 32",
-            "ru": "Требование к ловкости: 32",
-            "tl": "Kinakailangan sa Liksi: 32",
-            "uk": "Вимоги до спритності: 32",
-            "vi": "Nhanh nhẹn yêu cầu: 32",
-            "zh-TW": "敏捷性需求：32"
+            "vi": "Nhanh nhẹn yêu cầu: 32"
           },
           "levels": [0, 0]
         },
         {
           "text": {
             "en": "Agility Requirement: 149",
-            "de": "Benötigte Beweglichkeit: 149",
-            "es": "Requisito de agilidad: 149",
-            "id": "Persyaratan Ketangkasan: 149",
-            "ja": "使用可能な敏捷性: 149",
-            "pl": "Wymagania dotyczące zwinności: 149",
-            "pt": "Requisito de agilidade: 149",
-            "ru": "Требование к ловкости: 149",
-            "tl": "Kinakailangan sa Liksi: 149",
-            "uk": "Вимоги до спритності: 149",
-            "vi": "Nhanh nhẹn yêu cầu: 149",
-            "zh-TW": "敏捷性需求：149"
+            "vi": "Nhanh nhẹn yêu cầu: 149"
           },
           "levels": [1, 1]
         },
         {
           "text": {
             "en": "Agility Requirement: 350",
-            "de": "Benötigte Beweglichkeit: 350",
-            "es": "Requisito de agilidad: 350",
-            "id": "Persyaratan Ketangkasan: 350",
-            "ja": "使用可能な敏捷性: 350",
-            "pl": "Wymagania dotyczące zwinności: 350",
-            "pt": "Requisito de agilidade: 350",
-            "ru": "Требование к ловкости: 350",
-            "tl": "Kinakailangan sa Liksi: 350",
-            "uk": "Вимоги до спритності: 350",
-            "vi": "Nhanh nhẹn yêu cầu: 350",
-            "zh-TW": "敏捷性需求：350"
+            "vi": "Nhanh nhẹn yêu cầu: 350"
           },
           "levels": [2, 2]
         },
@@ -1357,51 +888,21 @@
         {
           "text": {
             "en": "Luck (success rate of Jewel of Soul +25%)",
-            "de": "Glück (Erfolgsrate von Juwel der Seele +25%)",
-            "es": "Suerte (tasa de éxito de Jewel of Soul +25%)",
-            "id": "Keberuntungan (tingkat keberhasilan Permata Jiwa +25%)",
-            "ja": "幸運 (霊魂の宝石　成功確率 +25%)",
-            "pl": "Szczęście (wskaźnik sukcesu Klejnotu Duszy +25%)",
-            "pt": "Sorte (taxa de sucesso da Jóia da Alma +25%)",
-            "ru": "Удача (шанс успеха «Драгоценности души» +25%)",
-            "tl": "Suwerte (rate ng tagumpay ng Jewel of Soul +25%)",
-            "uk": "Удача (швидкість успіху Jewel of Soul +25%)",
-            "vi": "May mắn (tỉ lệ thành công của Ngọc Tâm Linh +25%)",
-            "zh-TW": "幸運（靈魂寶石成功率+25%）"
+            "vi": "May mắn (tỉ lệ thành công của Ngọc Tâm Linh +25%)"
           },
           "color": "blue"
         },
         {
           "text": {
             "en": "Luck (critical damage rate +5%)",
-            "de": "Glück (kritische Schadensrate +5%)",
-            "es": "Suerte (tasa de daño crítico +5%)",
-            "id": "Keberuntungan (tingkat kerusakan kritis +5%)",
-            "ja": "幸運 (クリティカルダメージ確率 +5%)",
-            "pl": "Szczęście (wskaźnik obrażeń krytycznych +5%)",
-            "pt": "Sorte (taxa de dano crítico +5%)",
-            "ru": "Удача (коэффициент критического урона +5%)",
-            "tl": "Swerte (critical damage rate +5%)",
-            "uk": "Удача (рівень критичної шкоди +5%)",
-            "vi": "May mắn (tỉ lệ sát thương chí mạng +5%)",
-            "zh-TW": "幸運（暴擊傷害率+5%）"
+            "vi": "May mắn (tỉ lệ sát thương chí mạng +5%)"
           },
           "color": "blue"
         },
         {
           "text": {
             "en": "Wizardry Dmg 53% rise",
-            "de": "Zaubereischaden +53%",
-            "es": "Wizardry Dmg 53% aumento",
-            "id": "Sihir Dmg 53% meningkat",
-            "ja": "魔力 53%プラス",
-            "pl": "Obrażenia magiczne +53%",
-            "pt": "Magia Dmg 53% aumento",
-            "ru": "Волшебный урон 53% увеличивается",
-            "tl": "Wizardry Dmg 53% tumaas",
-            "uk": "Wizardry Dmg 53% зростання",
-            "vi": "Phép thuật tăng 53%",
-            "zh-TW": "魔法傷害 53% 上漲"
+            "vi": "Phép thuật tăng 53%"
           },
           "color": "blue",
           "bold": true,
@@ -1410,17 +911,7 @@
         {
           "text": {
             "en": "Increase Wizardry Dmg +level/20",
-            "de": "Erhöht Zaubereischaden +Level/20",
-            "es": "Aumentar el daño de hechicería +nivel/20",
-            "id": "Meningkatkan Dmg Sihir +level/20",
-            "ja": "魔力増加 +レベル/20",
-            "pl": "Zwiększa obrażenia czarodziejstwa +poziom/20",
-            "pt": "Aumenta Dano de Magia +nível/20",
-            "ru": "Увеличение магического урона +уровень/20",
-            "tl": "Taasan ang Wizardry Dmg +level/20",
-            "uk": "Збільшити Wizardry Dmg +level/20",
-            "vi": "Tăng phép thuật +cấp độ/20",
-            "zh-TW": "增加魔法傷害+level/20"
+            "vi": "Tăng phép thuật +cấp độ/20"
           },
           "color": "blue",
           "levels": [0, 0]
@@ -1428,17 +919,7 @@
         {
           "text": {
             "en": "Increase Wizardry Dmg +2%",
-            "de": "Erhöht Zaubereischaden +2%",
-            "es": "Aumentar daño mágico +2%",
-            "id": "Meningkatkan Dmg Sihir +2%",
-            "ja": "魔力増加 +2%",
-            "pl": "Zwiększ obrażenia czarodziejstwa +2%",
-            "pt": "Aumenta Dano de Magia +2%",
-            "ru": "Увеличение урона от волшебства +2%",
-            "tl": "Dagdagan ang Wizardry Dmg +2%",
-            "uk": "Збільшити шкоду магії +2%",
-            "vi": "Tăng phép thuật +2%",
-            "zh-TW": "增加魔法傷害+2%"
+            "vi": "Tăng phép thuật +2%"
           },
           "color": "blue",
           "levels": [0, 0]
@@ -1446,17 +927,7 @@
         {
           "text": {
             "en": "Cyclone Cutting skill (Mana:{mana})",
-            "de": "Fähigkeit Cyclone Cutting (Mana:{mana})",
-            "es": "Habilidad de corte de ciclón (Mana:{mana})",
-            "id": "Keterampilan Pemotongan Topan (Mana: {mana})",
-            "ja": "真空斬りスキル (マナ:{mana})",
-            "pl": "Umiejętność Cięcia Cyklonu (Mana: {mana})",
-            "pt": "Habilidade de Corte Ciclone (Mana:{mana})",
-            "ru": "Навык циклонной резки (Мана:{mana})",
-            "tl": "Kasanayan sa Cyclone Cutting (Mana:{mana})",
-            "uk": "Навички Cyclone Cutting (Мана:{mana})",
-            "vi": "Kỹ năng Chém xoáy (Mana: {mana})",
-            "zh-TW": "旋風切割技能（法力：{mana}）"
+            "vi": "Kỹ năng Chém xoáy (Mana: {mana})"
           },
           "values": {"mana": "skillMana:22"},
           "color": "blue",
@@ -1470,17 +941,7 @@
         {
           "text": {
             "en": "Increase Damage +2%",
-            "de": "Erhöht Schaden +2%",
-            "es": "Aumentar daño +2%",
-            "id": "Meningkatkan Kerusakan +2%",
-            "ja": "攻撃力増加 +2%",
-            "pl": "Zwiększ obrażenia +2%",
-            "pt": "Aumentar Dano +2%",
-            "ru": "Увеличение урона +2%",
-            "tl": "Palakihin ang Pinsala +2%",
-            "uk": "Збільшення шкоди +2%",
-            "vi": "Tăng sát thương +2%",
-            "zh-TW": "增加傷害+2%"
+            "vi": "Tăng sát thương +2%"
           },
           "color": "blue",
           "levels": [1, 1]
@@ -1488,17 +949,7 @@
         {
           "text": {
             "en": "Triple Shot skill (Mana:{mana})",
-            "de": "Fähigkeit Triple Shot (Mana:{mana})",
-            "es": "Habilidad Triple Disparo (Mana:{mana})",
-            "id": "Keterampilan Tembakan Tiga Kali (Mana: {mana})",
-            "ja": "乱れ撃ちスキル (マナ:{mana})",
-            "pl": "Umiejętność Potrójnego Strzału (Mana: {mana})",
-            "pt": "Habilidade de Tiro Triplo (Mana:{mana})",
-            "ru": "Навык «Тройной выстрел» (Мана:{mana})",
-            "tl": "Triple Shot skill (Mana:{mana})",
-            "uk": "Навичка «Потрійний постріл» (мана:{mana})",
-            "vi": "Kỹ năng Bắn ba tên (Mana: {mana})",
-            "zh-TW": "三重射擊技能（法力：{mana}）"
+            "vi": "Kỹ năng Bắn ba tên (Mana: {mana})"
           },
           "values": {"mana": "skillMana:24"},
           "color": "blue",
@@ -1512,17 +963,7 @@
         {
           "text": {
             "en": "Increase Damage +2%",
-            "de": "Erhöht Schaden +2%",
-            "es": "Aumentar daño +2%",
-            "id": "Meningkatkan Kerusakan +2%",
-            "ja": "攻撃力増加 +2%",
-            "pl": "Zwiększ obrażenia +2%",
-            "pt": "Aumentar Dano +2%",
-            "ru": "Увеличение урона +2%",
-            "tl": "Palakihin ang Pinsala +2%",
-            "uk": "Збільшення шкоди +2%",
-            "vi": "Tăng sát thương +2%",
-            "zh-TW": "增加傷害+2%"
+            "vi": "Tăng sát thương +2%"
           },
           "color": "blue",
           "levels": [2, 2]
@@ -1530,51 +971,21 @@
         {
           "text": {
             "en": "Excellent Damage rate +10%",
-            "de": "Exzellente Schadensrate +10%",
-            "es": "Excelente tasa de daño +10%",
-            "id": "Tingkat Kerusakan Luar Biasa +10%",
-            "ja": "エクセレントダメージ確率 +10%",
-            "pl": "Doskonały współczynnik obrażeń +10%",
-            "pt": "Excelente taxa de dano +10%",
-            "ru": "Отличный урон +10%",
-            "tl": "Napakahusay na Damage rate +10%",
-            "uk": "Відмінний рівень шкоди +10%",
-            "vi": "Tỉ lệ sát thương hoàn hảo +10%",
-            "zh-TW": "優 破損率+10%"
+            "vi": "Tỉ lệ sát thương hoàn hảo +10%"
           },
           "color": "blue"
         },
         {
           "text": {
             "en": "Increase Attacking(Wizardry)speed +7",
-            "de": "Erhöht Angriffsgeschwindigkeit (Zauberei) +7",
-            "es": "Aumentar la velocidad de ataque (hechicería) +7",
-            "id": "Meningkatkan kecepatan Menyerang (Sihir) +7",
-            "ja": "攻撃(魔法)速度増加 +7",
-            "pl": "Zwiększ prędkość ataku (czarodziejskiego) +7",
-            "pt": "Aumenta a velocidade de ataque (feitiçaria) +7",
-            "ru": "Увеличение скорости атаки (волшебства) +7",
-            "tl": "Dagdagan ang bilis ng Pag-atake(Wizardry) +7",
-            "uk": "Збільшити швидкість атаки (чарівництво) +7",
-            "vi": "Tăng tốc độ tấn công (phép) +7",
-            "zh-TW": "增加攻擊（魔法）速度+7"
+            "vi": "Tăng tốc độ tấn công (phép) +7"
           },
           "color": "blue"
         },
         {
           "text": {
             "en": "Increases acquisition rate of Life after hunting monsters +life/8",
-            "de": "Erhöht die Lebensregeneration beim Jagen von Monstern +Leben/8",
-            "es": "Aumenta la tasa de adquisición de vida después de cazar monstruos +vida/8",
-            "id": "Meningkatkan tingkat perolehan Nyawa setelah berburu monster +nyawa/8",
-            "ja": "獲得する生命増加 +生命/8",
-            "pl": "Zwiększa tempo zdobywania życia po upolowaniu potworów +życie/8",
-            "pt": "Aumenta a taxa de aquisição de Vida após caçar monstros +vida/8",
-            "ru": "Увеличивает скорость получения жизни после охоты на монстров +жизнь/8.",
-            "tl": "Pinapataas ang rate ng pagkuha ng Buhay pagkatapos manghuli ng mga halimaw +buhay/8",
-            "uk": "Збільшує швидкість отримання життя після полювання на монстрів + життя/8",
-            "vi": "Phục hồi HP khi giết quái vật +HP/8",
-            "zh-TW": "狩獵怪物後生命獲得率增加+life/8"
+            "vi": "Phục hồi HP khi giết quái vật +HP/8"
           },
           "color": "blue"
         },
@@ -1587,17 +998,7 @@
         {
           "text": {
             "en": "Absolute Staff of Archangel",
-            "de": "Absoluter Stab des Erzengels",
-            "es": "Bastón Absoluto de Arcángel",
-            "id": "Staf Absolut Malaikat Agung",
-            "ja": "アークエンジェルスタッフ",
-            "pl": "Absolutny Kostur Archanioła",
-            "pt": "Cajado Absoluto do Arcanjo",
-            "ru": "Абсолютный Посох Архангела",
-            "tl": "Ganap na Staff ng Arkanghel",
-            "uk": "Абсолютний посох Архангела",
-            "vi": "Trượng Tuyệt Đối Tổng Thiên Sứ",
-            "zh-TW": "大天使的絕對法杖"
+            "vi": "Trượng Tuyệt Đối Tổng Thiên Sứ"
           },
           "color": "yellow",
           "levels": [0, 0]
@@ -1605,17 +1006,7 @@
         {
           "text": {
             "en": "Absolute Sword of Archangel",
-            "de": "Absolutes Schwert des Erzengels",
-            "es": "Espada Absoluta del Arcángel",
-            "id": "Pedang Malaikat Tertinggi",
-            "ja": "アークエンジェルソード",
-            "pl": "Absolutny Miecz Archanioła",
-            "pt": "Espada Absoluta do Arcanjo",
-            "ru": "Абсолютный Меч Архангела",
-            "tl": "Ganap na Espada ng Arkanghel",
-            "uk": "Абсолютний Меч Архангела",
-            "vi": "Kiếm Tuyệt Đối Tổng Thiên Sứ",
-            "zh-TW": "絕對大天使之劍"
+            "vi": "Kiếm Tuyệt Đối Tổng Thiên Sứ"
           },
           "color": "yellow",
           "levels": [1, 1]
@@ -1623,17 +1014,7 @@
         {
           "text": {
             "en": "Absolute Crossbow of Archangel",
-            "de": "Absolute Armbrust des Erzengels",
-            "es": "Ballesta Absoluta de Arcángel",
-            "id": "Panah Mutlak Malaikat Agung",
-            "ja": "アークエンジェルボウ",
-            "pl": "Absolutna Kusza Archanioła",
-            "pt": "Besta Absoluta do Arcanjo",
-            "ru": "Абсолютный арбалет Архангела",
-            "tl": "Ganap na Crossbow ng Arkanghel",
-            "uk": "Абсолютний арбалет Архангела",
-            "vi": "Nỏ Tuyệt Đối Tổng Thiên Sứ",
-            "zh-TW": "大天使的絕對弩"
+            "vi": "Nỏ Tuyệt Đối Tổng Thiên Sứ"
           },
           "color": "yellow",
           "levels": [2, 2]
@@ -1665,10 +1046,6 @@
       "number": 20,
       "name": {
         "en": "Wizards Ring",
-        "de": "Ring des Zauberers",
-        "es": "Anillo de los Magos",
-        "pl": "Pierścień Czarodzieja",
-        "pt": "Anel dos magos",
         "vi": "Nhẫn Phù Thủy"
       },
       "description": [
@@ -1681,34 +1058,14 @@
         {
           "text": {
             "en": "Can be dropped after level 40",
-            "de": "Kann ab Level 40 fallen gelassen werden",
-            "es": "Se puede soltar después del nivel 40.",
-            "id": "Dapat dijatuhkan setelah level 40",
-            "ja": "レベル40以上なら落とすことが可能",
-            "pl": "Można upuścić po poziomie 40",
-            "pt": "Pode ser descartado após o nível 40",
-            "ru": "Можно выбросить после уровня 40.",
-            "tl": "Maaaring i-drop pagkatapos ng level 40",
-            "uk": "Можна викинути після рівня 40",
-            "vi": "Có thể rơi ra từ cấp 40",
-            "zh-TW": "等級 40 後可掉落"
+            "vi": "Có thể rơi ra từ cấp 40"
           },
           "levels": [1, 1]
         },
         {
           "text": {
             "en": "Can be dropped after level 80",
-            "de": "Kann ab Level 80 fallen gelassen werden",
-            "es": "Se puede soltar después del nivel 80.",
-            "id": "Dapat dijatuhkan setelah level 80",
-            "ja": "レベル80以上なら落とすことが可能",
-            "pl": "Można upuścić po poziomie 80",
-            "pt": "Pode ser descartado após o nível 80",
-            "ru": "Можно выбросить после уровня 80.",
-            "tl": "Maaaring i-drop pagkatapos ng level 80",
-            "uk": "Можна викинути після рівня 80",
-            "vi": "Có thể rơi ra từ cấp 80",
-            "zh-TW": "等級 80 後可掉落"
+            "vi": "Có thể rơi ra từ cấp 80"
           },
           "levels": [2, 2]
         },
@@ -1743,17 +1100,7 @@
         {
           "text": {
             "en": "Ring of Warrior",
-            "de": "Ring des Kriegers",
-            "es": "Anillo de guerrero",
-            "id": "Cincin Prajurit",
-            "ja": "勇士の指輪",
-            "pl": "Pierścień Wojownika",
-            "pt": "Anel do Guerreiro",
-            "ru": "Кольцо Воина",
-            "tl": "Singsing ng mandirigma",
-            "uk": "Перстень Воїна",
-            "vi": "Nhẫn Chiến Binh",
-            "zh-TW": "戰士之戒"
+            "vi": "Nhẫn Chiến Binh"
           },
           "color": "yellow",
           "levels": [1, 2]
@@ -1761,17 +1108,7 @@
         {
           "text": {
             "en": "Ring of glory",
-            "de": "Ring des Ruhms",
-            "es": "anillo de gloria",
-            "id": "Cincin kemuliaan",
-            "ja": "栄誉の指輪",
-            "pl": "Pierścień Chwały",
-            "pt": "Anel da glória",
-            "ru": "Кольцо славы",
-            "tl": "Singsing ng kaluwalhatian",
-            "uk": "Перстень слави",
-            "vi": "Nhẫn Danh Dự",
-            "zh-TW": "榮耀之戒"
+            "vi": "Nhẫn Danh Dự"
           },
           "color": "yellow",
           "levels": [3, 3]
@@ -1805,10 +1142,6 @@
       "number": 21,
       "name": {
         "en": "Ring of Fire",
-        "de": "Feuerring",
-        "es": "Anillo del Fuego",
-        "pl": "Pierścień Ognia",
-        "pt": "Anel do fogo",
         "vi": "Nhẫn Lửa"
       },
       "options": ["jewelryHealthRecovery", "excellentDefense"],
@@ -1839,10 +1172,6 @@
       "number": 22,
       "name": {
         "en": "Ring of Earth",
-        "de": "Erdring",
-        "es": "Anillo de la Tierra",
-        "pl": "Pierścień Ziemi",
-        "pt": "Anel da terra",
         "vi": "Nhẫn Đất"
       },
       "options": ["jewelryHealthRecovery", "excellentDefense"],
@@ -1873,10 +1202,6 @@
       "number": 23,
       "name": {
         "en": "Ring of Wind",
-        "de": "Windring",
-        "es": "Anillo del Viento",
-        "pl": "Pierścień Wiatru",
-        "pt": "Anel do vento",
         "vi": "Nhẫn Gió"
       },
       "options": ["jewelryHealthRecovery", "excellentDefense"],
@@ -1907,10 +1232,6 @@
       "number": 24,
       "name": {
         "en": "Ring of Magic",
-        "de": "Magiering",
-        "es": "Anillo de lo Mágico",
-        "pl": "Pierścień Magii",
-        "pt": "Anel da magia",
         "vi": "Nhẫn Ma Thuật"
       },
       "options": ["ringOfMagicMana", "excellentDefense"],
@@ -1938,10 +1259,6 @@
       "number": 25,
       "name": {
         "en": "Pendant of Ice",
-        "de": "Eisanhänger",
-        "es": "Pendiente del Hielo",
-        "pl": "Wisior Lodu",
-        "pt": "Pingente do gelo",
         "vi": "Dây Chuyền Băng"
       },
       "options": ["jewelryHealthRecovery", "excellentWizardryAttack"],
@@ -1972,10 +1289,6 @@
       "number": 26,
       "name": {
         "en": "Pendant of Wind",
-        "de": "Windanhänger",
-        "es": "Pendiente del Viento",
-        "pl": "Wisior Wiatru",
-        "pt": "Pingente do vento",
         "vi": "Dây Chuyền Gió"
       },
       "options": ["jewelryHealthRecovery", "excellentPhysicalAttack"],
@@ -2006,10 +1319,6 @@
       "number": 27,
       "name": {
         "en": "Pendant of Water",
-        "de": "Wasseranhänger",
-        "es": "Pendiente del Agua",
-        "pl": "Wisior Wody",
-        "pt": "Pingente da água",
         "vi": "Dây Chuyền Nước"
       },
       "options": ["jewelryHealthRecovery", "excellentWizardryAttack"],
@@ -2040,10 +1349,6 @@
       "number": 28,
       "name": {
         "en": "Pendant of Ability",
-        "de": "Fähigkeitsanhänger",
-        "es": "Pendiente de la Destreza",
-        "pl": "Wisior Zdolności",
-        "pt": "Pingente da habilidade",
         "vi": "Dây Chuyền Năng Lực"
       },
       "options": ["pendantOfAbilityAg", "excellentPhysicalAttack"],
@@ -2070,10 +1375,6 @@
       "number": 29,
       "name": {
         "en": "Armor of Guardsman",
-        "de": "Rüstung des Gardisten",
-        "es": "Armadura de Guardia",
-        "pl": "Zbroja Gwardzisty",
-        "pt": "Armadura do guarda",
         "vi": "Giáp vệ binh"
       },
       "tooltipLayout": "noClassLines",
@@ -2094,10 +1395,6 @@
       "number": 30,
       "name": {
         "en": "Cape of Lord",
-        "de": "Umhang des Lords",
-        "es": "Capa de Señor",
-        "pl": "Peleryna Lorda",
-        "pt": "Capa do Lorde",
         "vi": "Áo choàng Chúa Tể"
       },
       "tags": ["cape", "valuable"],
@@ -2166,10 +1463,6 @@
       "number": 31,
       "name": {
         "en": "Spirit",
-        "de": "Geist",
-        "es": "Espíritu",
-        "pl": "Duch",
-        "pt": "Espírito",
         "vi": "Linh Hồn Thú Cưng"
       },
       "tags": ["valuable"],
@@ -2177,34 +1470,14 @@
         {
           "text": {
             "en": "Used in Dark Horse resurrection",
-            "de": "Wird zur Wiederbelebung des Dunklen Pferdes verwendet",
-            "es": "Utilizado en la resurrección de Dark Horse",
-            "id": "Digunakan dalam kebangkitan Kuda Hitam",
-            "ja": "ダークホースの復活に使います。",
-            "pl": "Używany podczas wskrzeszenia Mrocznego Konia",
-            "pt": "Usado na ressurreição do Dark Horse",
-            "ru": "Используется в воскрешении Темной Лошади.",
-            "tl": "Ginamit sa Dark Horse resurrection",
-            "uk": "Використовується у воскресінні Dark Horse",
-            "vi": "Dùng để hồi sinh Dark Horse",
-            "zh-TW": "用於黑馬復活"
+            "vi": "Dùng để hồi sinh Dark Horse"
           },
           "levels": [0, 0]
         },
         {
           "text": {
             "en": "Used in Dark Raven resurrection",
-            "de": "Wird zur Wiederbelebung des Dunklen Raben verwendet",
-            "es": "Utilizado en la resurrección de Dark Raven",
-            "id": "Digunakan dalam kebangkitan Dark Raven",
-            "ja": "ダークスピリットの復活に使います。",
-            "pl": "Używany do wskrzeszenia Mrocznego Kruka",
-            "pt": "Usado na ressurreição do Dark Raven",
-            "ru": "Используется при воскрешении Темного Ворона.",
-            "tl": "Ginamit sa Dark Raven resurrection",
-            "uk": "Використовується у воскресінні Dark Raven",
-            "vi": "Dùng để hồi sinh Quạ Tinh",
-            "zh-TW": "用於暗鴉復活"
+            "vi": "Dùng để hồi sinh Quạ Tinh"
           },
           "levels": [1, 1]
         }
@@ -2213,34 +1486,14 @@
         {
           "text": {
             "en": "{name} of Dark horse",
-            "de": "{name} (Dunkles Pferd)",
-            "es": "{name} (caballo oscuro)",
-            "id": "{name} (Kuda hitam)",
-            "ja": "{name} (ダークホース)",
-            "pl": "{name} (Mroczny Koń)",
-            "pt": "{name} (Cavalo negro)",
-            "ru": "{name} (Темная лошадка)",
-            "tl": "{name} (Maitim na kabayo)",
-            "uk": "{name} (Темна конячка)",
-            "vi": "{name} Dark Horse",
-            "zh-TW": "{name} (黑馬)"
+            "vi": "{name} Dark Horse"
           },
           "levels": [0, 0]
         },
         {
           "text": {
             "en": "{name} of Dark Raven",
-            "de": "{name} (Dunkler Rabe)",
-            "es": "{name} (Cuervo oscuro)",
-            "id": "{name} (gagak gelap)",
-            "ja": "{name} (ダークスピリット)",
-            "pl": "{name} (Mroczny Kruk)",
-            "pt": "{name} (Corvo Negro)",
-            "ru": "{name} (Темный ворон)",
-            "tl": "{name} (Dark Raven)",
-            "uk": "{name} (Темний ворон)",
-            "vi": "{name} Quạ Tinh",
-            "zh-TW": "{name} (暗鴉)"
+            "vi": "{name} Quạ Tinh"
           },
           "levels": [1, 1]
         }
@@ -2256,10 +1509,6 @@
       "number": 32,
       "name": {
         "en": "Splinter of Armor",
-        "de": "Rüstungssplitter",
-        "es": "Astilla de Armadura",
-        "pl": "Odłamek Zbroi",
-        "pt": "Estilhaço da armadura",
         "vi": "Mảnh giáp"
       },
       "description": [
@@ -2269,17 +1518,7 @@
         {
           "text": {
             "en": "Fragment of horn can be made using the Divine protection of Goddess and fragment of armor.",
-            "de": "Ein Hornfragment kann aus dem göttlichen Schutz der Göttin und einem Rüstungsfragment hergestellt werden.",
-            "es": "Se puede hacer un fragmento de cuerno usando la protección divina de la Diosa y un fragmento de armadura.",
-            "id": "Fragmen tanduk dapat dibuat menggunakan perlindungan Ilahi dari Dewi dan fragmen baju besi.",
-            "ja": "女神の加護と鎧の破片の合成を通じて角笛の破片を作ることができます。",
-            "pl": "Fragment Rogu powstaje z Boskiej Ochrony Bogini i Odłamka Zbroi.",
-            "pt": "Fragmento de chifre pode ser feito usando a Proteção Divina da Deusa e fragmento de armadura.",
-            "ru": "Фрагмент рога можно сделать, используя Божественную защиту Богини и фрагмент брони.",
-            "tl": "Ang fragment ng sungay ay maaaring gawin gamit ang Banal na proteksyon ng Diyosa at fragment ng baluti.",
-            "uk": "Фрагмент рогу можна зробити за допомогою Божественного захисту Богині та фрагмента обладунку.",
-            "vi": "Dùng với Mảnh giáp và Phước Lành Hộ Vệ để tạo Mảnh sừng.",
-            "zh-TW": "角碎片可以用女神的神聖保護和盔甲碎片來製作。"
+            "vi": "Dùng với Mảnh giáp và Phước Lành Hộ Vệ để tạo Mảnh sừng."
           },
           "color": "yellow",
           "after": "options"
@@ -2312,10 +1551,6 @@
       "number": 33,
       "name": {
         "en": "Bless of Guardian",
-        "de": "Segen des Wächters",
-        "es": "Bendición de Guardián",
-        "pl": "Błogosławieństwo Strażnika",
-        "pt": "Bênção do guardião",
         "vi": "Phước Lành Hộ Vệ"
       },
       "description": [
@@ -2325,17 +1560,7 @@
         {
           "text": {
             "en": "Fragment of horn can be made using the Divine protection of Goddess and fragment of armor.",
-            "de": "Ein Hornfragment kann aus dem göttlichen Schutz der Göttin und einem Rüstungsfragment hergestellt werden.",
-            "es": "Se puede hacer un fragmento de cuerno usando la protección divina de la Diosa y un fragmento de armadura.",
-            "id": "Fragmen tanduk dapat dibuat menggunakan perlindungan Ilahi dari Dewi dan fragmen baju besi.",
-            "ja": "女神の加護と鎧の破片の合成を通じて角笛の破片を作ることができます。",
-            "pl": "Fragment Rogu powstaje z Boskiej Ochrony Bogini i Odłamka Zbroi.",
-            "pt": "Fragmento de chifre pode ser feito usando a Proteção Divina da Deusa e fragmento de armadura.",
-            "ru": "Фрагмент рога можно сделать, используя Божественную защиту Богини и фрагмент брони.",
-            "tl": "Ang fragment ng sungay ay maaaring gawin gamit ang Banal na proteksyon ng Diyosa at fragment ng baluti.",
-            "uk": "Фрагмент рогу можна зробити за допомогою Божественного захисту Богині та фрагмента обладунку.",
-            "vi": "Dùng với Mảnh giáp và Phước Lành Hộ Vệ để tạo Mảnh sừng.",
-            "zh-TW": "角碎片可以用女神的神聖保護和盔甲碎片來製作。"
+            "vi": "Dùng với Mảnh giáp và Phước Lành Hộ Vệ để tạo Mảnh sừng."
           },
           "color": "yellow",
           "after": "options"
@@ -2368,18 +1593,13 @@
       "number": 34,
       "name": {
         "en": "Claw of Beast",
-        "de": "Bestienklaue",
-        "es": "Garra de Bestia",
-        "pl": "Pazur Bestii",
-        "pt": "Garra da besta",
         "vi": "Móng vuốt quái thú"
       },
       "tags": ["valuable"],
       "description": [
         {
           "text": {
-            "en": "{durability} / 10",
-            "ja": "{durability}個/ 10個"
+            "en": "{durability} / 10"
           }
         },
         {
@@ -2415,10 +1635,6 @@
       "number": 35,
       "name": {
         "en": "Fragment of Horn",
-        "de": "Hornfragment",
-        "es": "Fragmento de Cuerno",
-        "pl": "Fragment Rogu",
-        "pt": "Fragmento de chifre",
         "vi": "Mảnh sừng"
       },
       "tags": ["valuable"],
@@ -2456,10 +1672,6 @@
       "number": 36,
       "name": {
         "en": "Broken Horn",
-        "de": "Zerbrochenes Horn",
-        "es": "Cuerno Partido",
-        "pl": "Złamany Róg",
-        "pt": "Chifre quebrado",
         "vi": "Sừng gãy"
       },
       "tags": ["valuable"],
@@ -2467,17 +1679,7 @@
         {
           "text": {
             "en": "Fenrir's horn can be made through item combination.",
-            "de": "Das Horn des Fenrir kann durch die Kombination von Gegenständen hergestellt werden.",
-            "es": "El cuerno de Fenrir se puede crear mediante una combinación de elementos.",
-            "id": "Tanduk Fenrir dapat dibuat melalui kombinasi item.",
-            "ja": "合成を通じてフェンリルの角笛を作ることができます。",
-            "pl": "Róg Fenrira można wykonać poprzez kombinację przedmiotów.",
-            "pt": "O chifre de Fenrir pode ser feito através da combinação de itens.",
-            "ru": "Рог Фенрира можно сделать, комбинируя предметы.",
-            "tl": "Ang sungay ni Fenrir ay maaaring gawin sa pamamagitan ng kumbinasyon ng item.",
-            "uk": "Ріг Фенріра можна зробити за допомогою комбінації предметів.",
-            "vi": "Kết hợp vật phẩm để tạo Sừng Sói Tinh.",
-            "zh-TW": "芬裡爾的號角可以透過物品組合來製作。"
+            "vi": "Kết hợp vật phẩm để tạo Sừng Sói Tinh."
           },
           "color": "yellow",
           "after": "options"
@@ -2509,10 +1711,6 @@
       "number": 37,
       "name": {
         "en": "Horn of Fenrir",
-        "de": "Horn des Fenrir",
-        "es": "Cuerno de Fenrir",
-        "pl": "Róg Fenrira",
-        "pt": "Chifre de Fenrir",
         "vi": "Sừng Sói Tinh"
       },
       "tags": ["mount", "hornMount", "flying", "valuable"],
@@ -2526,17 +1724,7 @@
         {
           "text": {
             "en": "{name} +Destroy",
-            "de": "{name} +Zerstören",
-            "es": "{name} +Destruir",
-            "id": "{name} +Hancurkan",
-            "ja": "{name} +破壊",
-            "pl": "{name} +Zniszcz",
-            "pt": "{name} +Destruir",
-            "ru": "{name} +Уничтожить",
-            "tl": "{name} + Wasakin",
-            "uk": "{name} +Знищити",
-            "vi": "{name} +Phá Hủy",
-            "zh-TW": "{name} +摧毀"
+            "vi": "{name} +Phá Hủy"
           },
           "when": ["excellentFlags=1"],
           "color": "blue"
@@ -2544,17 +1732,7 @@
         {
           "text": {
             "en": "{name} +Protect",
-            "de": "{name} +Schützen",
-            "es": "{name} +Proteger",
-            "id": "{name} + Lindungi",
-            "ja": "{name} +守護",
-            "pl": "{name} +Chroń",
-            "pt": "{name} +Proteger",
-            "ru": "{name} +Защитить",
-            "tl": "{name} +Protektahan",
-            "uk": "{name} +Захистити",
-            "vi": "{name} +Bảo Hộ",
-            "zh-TW": "{name} +保護"
+            "vi": "{name} +Bảo Hộ"
           },
           "when": ["excellentFlags=2"],
           "color": "blue"
@@ -2562,17 +1740,7 @@
         {
           "text": {
             "en": "{name} +Illusion",
-            "de": "{name} +Illusion",
-            "es": "{name} +Ilusión",
-            "id": "{name} +Ilusi",
-            "ja": "{name} +幻影",
-            "pl": "{name} +Iluzja",
-            "pt": "{name} +Ilusão",
-            "ru": "{name} +Иллюзия",
-            "tl": "{name} +Ilusyon",
-            "uk": "{name} +Ілюзія",
-            "vi": "{name} +Ảo Ảnh",
-            "zh-TW": "{name} +幻象"
+            "vi": "{name} +Ảo Ảnh"
           },
           "when": ["excellentFlags=4"],
           "color": "blue"
@@ -2610,10 +1778,6 @@
       "number": 38,
       "name": {
         "en": "Moonstone Pendant",
-        "de": "Mondsteinanhänger",
-        "es": "Pendiente de Piedra Lunar",
-        "pl": "Wisior z kamieniem księżycowym",
-        "pt": "Pingente da pedra da lua",
         "vi": "Dây Chuyền Đá Mặt Trăng"
       },
       "description": [
@@ -2624,18 +1788,7 @@
         {
           "text": {
             "en": "I.D. of Kantur Chief Scientist. You can enter the Refinery Tower.",
-            "de": "Ausweis des Chefwissenschaftlers von Kantur. Sie können den Raffinerieturm betreten.",
-            "es": "IDENTIFICACIÓN. del científico jefe de Kantur. Puedes ingresar a la Torre de la Refinería.",
-            "id": "PENGENAL. dari Kepala Ilmuwan Kantur. Anda bisa memasuki Menara Kilang.",
-            "ja": "カントルの首席研究員たちの入出許可証。精製の塔へ入ることが出来ます。",
-            "pl": "Identyfikator głównego naukowca Kantur. Pozwala wejść do Refinery Tower.",
-            "pt": "EU IA. do Cientista Chefe Kantur. Você pode entrar na Torre da Refinaria.",
-            "ru": "ИДЕНТИФИКАТОР. главного научного сотрудника Кантура. Вы можете войти в Башню нефтеперерабатывающего завода.",
-            "tl": "I.D. ng Kantur Chief Scientist. Maaari kang pumasok sa Refinery Tower.",
-            "uk": "І.Д. головного наукового співробітника Кантур. Ви можете увійти до вежі нафтопереробного заводу.",
-            "vi": "Thẻ nhận dạng của Trưởng khoa học gia Kantur. Có thể vào Tháp Tinh Luyện.",
-            "zh-CN": "坎特鲁研究员出入证。可进入提炼之塔。",
-            "zh-TW": "ID。坎圖爾首席科學家。您可以進入煉油塔。"
+            "vi": "Thẻ nhận dạng của Trưởng khoa học gia Kantur. Có thể vào Tháp Tinh Luyện."
           }
         }
       ],
@@ -2674,10 +1827,6 @@
       "number": 39,
       "name": {
         "en": "Eilte Transfer Skeleton Ring",
-        "de": "Elite-Skelett-Verwandlungsring",
-        "es": "Aro Esqueleto Traslado Élite",
-        "pl": "Elitarny Pierścień Przemiany w Szkieleta",
-        "pt": "Anel Esqueleto Transf. Acel.",
         "vi": "Nhẫn biến hình bộ xương tinh anh"
       },
       "tags": ["transformationRing"],
@@ -2685,17 +1834,7 @@
         {
           "text": {
             "en": "Increase defensive skill +10%",
-            "de": "Verteidigung erhöhen +10%",
-            "es": "Aumentar la habilidad defensiva +10%",
-            "id": "Meningkatkan keterampilan bertahan +10%",
-            "ja": "防御力増加 +10%",
-            "pl": "Zwiększa obronę +10%",
-            "pt": "Aumenta a habilidade defensiva +10%",
-            "ru": "Увеличение защитного навыка +10%",
-            "tl": "Dagdagan ang defensive skill +10%",
-            "uk": "Підвищити оборонний навик +10%",
-            "vi": "Tăng khả năng phòng thủ +10%",
-            "zh-TW": "增加防禦技能+10%"
+            "vi": "Tăng khả năng phòng thủ +10%"
           },
           "color": "blue",
           "after": "options"
@@ -2703,17 +1842,7 @@
         {
           "text": {
             "en": "vitality +{heroLevel}",
-            "de": "Vitalität +{heroLevel}",
-            "es": "vitalidad +{heroLevel}",
-            "id": "vitalitas +{heroLevel}",
-            "ja": "生命力 +{heroLevel}",
-            "pl": "witalność +{heroLevel}",
-            "pt": "vitalidade +{heroLevel}",
-            "ru": "жизненная сила +{heroLevel}",
-            "tl": "sigla +{heroLevel}",
-            "uk": "життєва сила +{heroLevel}",
-            "vi": "HP +{heroLevel}",
-            "zh-TW": "活力+{heroLevel}"
+            "vi": "HP +{heroLevel}"
           },
           "color": "blue",
           "after": "options"
@@ -2755,10 +1884,6 @@
       "number": 40,
       "name": {
         "en": "Jack Olantern Ring",
-        "de": "Jack-O'Lantern-Verwandlungsring",
-        "es": "Anillo de Jack O'Lantern",
-        "pl": "Pierścień Jack O'Lantern",
-        "pt": "Anel do Jack Olantern",
         "vi": "Nhẫn biến hình Jack O'lantern"
       },
       "tags": ["transformationRing"],
@@ -2794,10 +1919,6 @@
       "number": 41,
       "name": {
         "en": "Transfer Christmas Ring",
-        "de": "Weihnachts-Verwandlungsring",
-        "es": "Aro de Traslado de Navidad",
-        "pl": "Świąteczny Pierścień Przemiany",
-        "pt": "Anel do Natal de Transf.",
         "vi": "Nhẫn biến hình Giáng sinh"
       },
       "tags": ["transformationRing"],
@@ -2805,17 +1926,7 @@
         {
           "text": {
             "en": "Additional Dmg +20",
-            "de": "Zusätzlicher Schaden +20",
-            "es": "Daño adicional +20",
-            "id": "Dmg Tambahan +20",
-            "ja": "追加攻撃力 +20",
-            "pl": "Dodatkowe obrażenia +20",
-            "pt": "Dano Adicional +20",
-            "ru": "Дополнительный урон +20",
-            "tl": "Karagdagang Dmg +20",
-            "uk": "Додатковий Dmg +20",
-            "vi": "Sát thương cộng thêm +20",
-            "zh-TW": "附加傷害+20"
+            "vi": "Sát thương cộng thêm +20"
           },
           "color": "blue",
           "after": "options"
@@ -2823,17 +1934,7 @@
         {
           "text": {
             "en": "Additional Wizardry Dmg +20",
-            "de": "Zusätzlicher Zaubereischaden +20",
-            "es": "Daño de hechicería adicional +20",
-            "id": "Dmg Sihir Tambahan +20",
-            "ja": "追加魔力 +20",
-            "pl": "Dodatkowe obrażenia magiczne +20",
-            "pt": "Dano Adicional de Magia +20",
-            "ru": "Дополнительный магический урон +20",
-            "tl": "Karagdagang Wizardry Dmg +20",
-            "uk": "Додатковий Wizardry Dmg +20",
-            "vi": "Phép thuật cộng thêm +20",
-            "zh-TW": "額外魔法傷害+20"
+            "vi": "Phép thuật cộng thêm +20"
           },
           "color": "blue",
           "after": "options"
@@ -2845,17 +1946,7 @@
         {
           "text": {
             "en": "Merry Christmas.",
-            "de": "Frohe Weihnachten.",
-            "es": "Feliz navidad.",
-            "id": "Selamat natal.",
-            "ja": "メリークリスマス！~",
-            "pl": "Wesołych Świąt.",
-            "pt": "Feliz Natal.",
-            "ru": "С Рождеством.",
-            "tl": "Maligayang Pasko.",
-            "uk": "Веселого Різдва.",
-            "vi": "Chúc mừng Giáng Sinh.",
-            "zh-TW": "聖誕快樂。"
+            "vi": "Chúc mừng Giáng Sinh."
           },
           "color": "red",
           "after": "options"
@@ -2895,10 +1986,6 @@
       "number": 42,
       "name": {
         "en": "Ring of GM",
-        "de": "GM-Verwandlungsring",
-        "es": "Anillo de GM",
-        "pl": "Pierścień GM",
-        "pt": "Anel de GM",
         "vi": "Nhẫn Biến Hình GM"
       },
       "tags": ["transformationRing"],
@@ -2906,17 +1993,7 @@
         {
           "text": {
             "en": "Ice attribute skill increase damage +255",
-            "de": "Schaden von Eis-Fähigkeiten erhöhen +255",
-            "es": "Habilidad de atributo de hielo aumenta el daño +255",
-            "id": "Skill atribut es meningkatkan damage +255",
-            "ja": "氷属性スキル攻撃力増加 +255",
-            "pl": "Zwiększenie obrażeń umiejętności atrybutu lodu +255",
-            "pt": "Habilidade de atributo de gelo aumenta dano +255",
-            "ru": "Навык ледяного атрибута увеличивает урон +255",
-            "tl": "Ang kakayahan ng katangian ng yelo ay nagpapataas ng pinsala +255",
-            "uk": "Навичка льоду збільшує шкоду +255",
-            "vi": "Kỹ năng hệ Băng tăng sát thương +255",
-            "zh-TW": "冰屬性技能傷害增加+255"
+            "vi": "Kỹ năng hệ Băng tăng sát thương +255"
           },
           "color": "blue",
           "after": "options"
@@ -2924,17 +2001,7 @@
         {
           "text": {
             "en": "Poison attribute skill increase damage +255",
-            "de": "Schaden von Gift-Fähigkeiten erhöhen +255",
-            "es": "La habilidad del atributo de veneno aumenta el daño +255",
-            "id": "Keterampilan atribut racun meningkatkan kerusakan +255",
-            "ja": "毒属性スキル攻撃力増加 +255",
-            "pl": "Zwiększenie obrażeń umiejętności atrybutu trucizny +255",
-            "pt": "Habilidade de atributo venenoso aumenta dano +255",
-            "ru": "Навык атрибута яда увеличивает урон +255",
-            "tl": "Ang kakayahan ng katangian ng lason ay nagpapataas ng pinsala +255",
-            "uk": "Навик атрибута отрути збільшує шкоду +255",
-            "vi": "Kỹ năng hệ Độc tăng sát thương +255",
-            "zh-TW": "毒屬性技能傷害增加+255"
+            "vi": "Kỹ năng hệ Độc tăng sát thương +255"
           },
           "color": "blue",
           "after": "options"
@@ -2942,17 +2009,7 @@
         {
           "text": {
             "en": "Lightning attribute skill increase damage +255",
-            "de": "Schaden von Blitz-Fähigkeiten erhöhen +255",
-            "es": "Habilidad de atributo de rayo aumenta el daño +255",
-            "id": "Skill atribut petir meningkatkan damage +255",
-            "ja": "稲妻属性スキル攻撃力増加 +255",
-            "pl": "Zwiększenie obrażeń umiejętności atrybutu błyskawicy +255",
-            "pt": "Habilidade do atributo relâmpago aumenta o dano +255",
-            "ru": "Навык атрибута молнии увеличивает урон +255",
-            "tl": "Ang kakayahan ng katangian ng kidlat ay nagpapataas ng pinsala +255",
-            "uk": "Атрибут блискавки збільшує шкоду +255",
-            "vi": "Kỹ năng hệ Sét tăng sát thương +255",
-            "zh-TW": "雷屬性技能傷害增加+255"
+            "vi": "Kỹ năng hệ Sét tăng sát thương +255"
           },
           "color": "blue",
           "after": "options"
@@ -2960,17 +2017,7 @@
         {
           "text": {
             "en": "Fire attribute skill increase damage +255",
-            "de": "Schaden von Feuer-Fähigkeiten erhöhen +255",
-            "es": "Habilidad de atributo de fuego aumenta el daño +255",
-            "id": "Skill atribut api meningkatkan damage +255",
-            "ja": "炎属性スキル攻撃力増加 +255",
-            "pl": "Zwiększenie obrażeń umiejętności atrybutu ognia +255",
-            "pt": "Habilidade de atributo de fogo aumenta o dano +255",
-            "ru": "Навык атрибута огня увеличивает урон +255",
-            "tl": "Ang kakayahan ng katangian ng sunog ay nagpapataas ng pinsala +255",
-            "uk": "Навик атрибута вогню збільшує шкоду +255",
-            "vi": "Kỹ năng hệ Lửa tăng sát thương +255",
-            "zh-TW": "火屬性技能傷害增加+255"
+            "vi": "Kỹ năng hệ Lửa tăng sát thương +255"
           },
           "color": "blue",
           "after": "options"
@@ -2978,17 +2025,7 @@
         {
           "text": {
             "en": "Earth attribute skill increase damage +255",
-            "de": "Schaden von Erd-Fähigkeiten erhöhen +255",
-            "es": "Habilidad de atributo de tierra aumenta el daño +255",
-            "id": "Skill atribut bumi meningkatkan damage +255",
-            "ja": "地属性スキル攻撃力増加 +255",
-            "pl": "Zwiększenie obrażeń umiejętności atrybutu Ziemi +255",
-            "pt": "Habilidade de atributo Terra aumenta dano +255",
-            "ru": "Навык атрибута земли увеличивает урон +255",
-            "tl": "Ang kakayahan ng Earth attribute ay nagpapataas ng pinsala +255",
-            "uk": "Навичка атрибута Землі збільшує шкоду +255",
-            "vi": "Kỹ năng hệ Đất tăng sát thương +255",
-            "zh-TW": "土屬性技能傷害增加+255"
+            "vi": "Kỹ năng hệ Đất tăng sát thương +255"
           },
           "color": "blue",
           "after": "options"
@@ -2996,17 +2033,7 @@
         {
           "text": {
             "en": "Wind attribute skill increase damage +255",
-            "de": "Schaden von Wind-Fähigkeiten erhöhen +255",
-            "es": "Habilidad de atributo de viento aumenta el daño +255",
-            "id": "Skill atribut angin meningkatkan damage +255",
-            "ja": "風属性スキル攻撃力増加 +255",
-            "pl": "Zwiększenie obrażeń umiejętności atrybutu Wiatru +255",
-            "pt": "Habilidade do atributo Vento aumenta dano +255",
-            "ru": "Навык атрибута ветра увеличивает урон +255",
-            "tl": "Ang kakayahan ng katangian ng hangin ay nagpapataas ng pinsala +255",
-            "uk": "Навик атрибута вітру збільшує шкоду +255",
-            "vi": "Kỹ năng hệ Gió tăng sát thương +255",
-            "zh-TW": "風屬性技能傷害增加+255"
+            "vi": "Kỹ năng hệ Gió tăng sát thương +255"
           },
           "color": "blue",
           "after": "options"
@@ -3014,17 +2041,7 @@
         {
           "text": {
             "en": "Water attribute skill increase damage +255",
-            "de": "Schaden von Wasser-Fähigkeiten erhöhen +255",
-            "es": "Habilidad de atributo de agua aumenta el daño +255",
-            "id": "Skill atribut air meningkatkan damage +255",
-            "ja": "水属性スキル攻撃力増加 +255",
-            "pl": "Zwiększenie obrażeń umiejętności atrybutu wody +255",
-            "pt": "Habilidade de atributo água aumenta dano +255",
-            "ru": "Навык атрибута воды увеличивает урон +255",
-            "tl": "Ang kakayahan ng katangian ng tubig ay nagpapataas ng pinsala +255",
-            "uk": "Водний атрибут навички збільшує шкоду +255",
-            "vi": "Kỹ năng hệ Nước tăng sát thương +255",
-            "zh-TW": "水屬性技能傷害增加+255"
+            "vi": "Kỹ năng hệ Nước tăng sát thương +255"
           },
           "color": "blue",
           "after": "options"
@@ -3068,10 +2085,6 @@
       "number": 43,
       "name": {
         "en": "Seal of Ascension",
-        "de": "Siegel des Aufstiegs",
-        "es": "Sello de Ascensión",
-        "pl": "Pieczęć Wzniesienia",
-        "pt": "Selo da ascensão",
         "vi": "Ấn Thăng Hoa"
       },
       "tags": ["cashShop"],
@@ -3118,10 +2131,6 @@
       "number": 44,
       "name": {
         "en": "Seal of Wealth",
-        "de": "Siegel des Wohlstands",
-        "es": "Sello de Riqueza",
-        "pl": "Pieczęć Bogactwa",
-        "pt": "Selo da riqueza",
         "vi": "Ấn Thịnh Vượng"
       },
       "tags": ["cashShop"],
@@ -3168,10 +2177,6 @@
       "number": 45,
       "name": {
         "en": "Seal of Sustenance",
-        "de": "Siegel der Erhaltung",
-        "es": "Sello de Sustento",
-        "pl": "Pieczęć Wytrwałości",
-        "pt": "Selo do sustento",
         "vi": "Ấn Duy Trì"
       },
       "tags": ["cashShop"],
@@ -3179,17 +2184,7 @@
         {
           "text": {
             "en": "Prevents experiences to be gained.",
-            "de": "Verhindert, dass Erfahrung gesammelt wird.",
-            "es": "Impide que se adquieran experiencias.",
-            "id": "Mencegah pengalaman diperoleh.",
-            "ja": "経験値が獲得できないように維持する効果があります。",
-            "pl": "Uniemożliwia zdobywanie doświadczenia.",
-            "pt": "Impede que experiências sejam adquiridas.",
-            "ru": "Мешает приобретению опыта.",
-            "tl": "Pinipigilan ang mga karanasan na makuha.",
-            "uk": "Заважає отримати досвід.",
-            "vi": "Không nhận kinh nghiệm.",
-            "zh-TW": "阻止獲得經驗。"
+            "vi": "Không nhận kinh nghiệm."
           },
           "color": "blue"
         },
@@ -3227,10 +2222,6 @@
       "number": 46,
       "name": {
         "en": "Devil Square Ticket",
-        "de": "Devil-Square-Ticket",
-        "es": "Boleto de la Plaza del Diablo",
-        "pl": "Bilet do Devil Square",
-        "pt": "Bilhete da Praça do Diabo",
         "vi": "Vé Quảng Trường Quỷ"
       },
       "tags": ["cashShop"],
@@ -3238,17 +2229,7 @@
         {
           "text": {
             "en": "Enables entrance into Devil Square.",
-            "de": "Ermöglicht den Zugang zu Devil Square.",
-            "es": "Permite la entrada a Plaza del Diablo.",
-            "id": "Memungkinkan masuk ke Lapangan Setan.",
-            "ja": "デビルスクエア 入場時、決まった回数だけ使えます。",
-            "pl": "Umożliwia wejście do Devil Square.",
-            "pt": "Permite a entrada em Praça do Diabo.",
-            "ru": "Позволяет войти в Площадь Дьявола.",
-            "tl": "Pinapagana ang pagpasok sa Devil Square.",
-            "uk": "Дозволяє вхід у Площа диявола.",
-            "vi": "Cho phép vào Quảng Trường Quỷ.",
-            "zh-TW": "允許進入 魔鬼廣場。"
+            "vi": "Cho phép vào Quảng Trường Quỷ."
           },
           "color": "blue"
         },
@@ -3287,10 +2268,6 @@
       "number": 47,
       "name": {
         "en": "Blood Castle Ticket",
-        "de": "Blutburg-Ticket",
-        "es": "Boleto al Castillo Sangriento",
-        "pl": "Bilet do Blood Castle",
-        "pt": "Bilhete do Castelo de Sangue",
         "vi": "Vé Huyết Lâu"
       },
       "tags": ["cashShop"],
@@ -3298,17 +2275,7 @@
         {
           "text": {
             "en": "Enables entrance into Blood Castle.",
-            "de": "Ermöglicht den Zugang zu Blutburg.",
-            "es": "Permite la entrada a Castillo de sangre.",
-            "id": "Memungkinkan masuk ke Kastil Darah.",
-            "ja": "ブラッドキャッスル 入場時、決まった回数だけ使えます。",
-            "pl": "Umożliwia wejście do Blood Castle.",
-            "pt": "Permite a entrada em Castelo de Sangue.",
-            "ru": "Позволяет войти в Кровавый Замок.",
-            "tl": "Pinapagana ang pagpasok sa Kastilyo ng Dugo.",
-            "uk": "Дозволяє вхід у Кривавий замок.",
-            "vi": "Cho phép vào Huyết Lâu.",
-            "zh-TW": "允許進入 血色城堡。"
+            "vi": "Cho phép vào Huyết Lâu."
           },
           "color": "blue"
         },
@@ -3347,10 +2314,6 @@
       "number": 48,
       "name": {
         "en": "Kalima Ticket",
-        "de": "Kalima-Ticket",
-        "es": "Boleto de Kalima",
-        "pl": "Bilet do Kalimy",
-        "pt": "Bilhete de Kalima",
         "vi": "Vé Kalima"
       },
       "tags": ["cashShop"],
@@ -3358,17 +2321,7 @@
         {
           "text": {
             "en": "Enables entrance into Kalima.",
-            "de": "Ermöglicht den Zugang zu Kalima.",
-            "es": "Permite la entrada a Kalima.",
-            "id": "Memungkinkan masuk ke kalima.",
-            "ja": "カルリマ 入場時、決まった回数だけ使えます。",
-            "pl": "Umożliwia wejście do Kalima.",
-            "pt": "Permite a entrada em Kalima.",
-            "ru": "Позволяет войти в Калима.",
-            "tl": "Pinapagana ang pagpasok sa Kalima.",
-            "uk": "Дозволяє вхід у Каліма.",
-            "vi": "Cho phép vào Kalima.",
-            "zh-TW": "允許進入 卡利馬。"
+            "vi": "Cho phép vào Kalima."
           },
           "color": "blue"
         },
@@ -3407,27 +2360,13 @@
       "number": 49,
       "name": {
         "en": "Old Scroll",
-        "de": "Alte Schriftrolle",
-        "es": "Antiguo Rollo",
-        "pl": "Stary zwój",
-        "pt": "Pergaminho antigo",
         "vi": "Cuộn Giấy Cổ"
       },
       "description": [
         {
           "text": {
             "en": "Assemble the Scroll of Blood with the contract from the Illusion Sorcery.",
-            "de": "Stellen Sie die Schriftrolle des Blutes aus dem Vertrag des Illusionszauberers her.",
-            "es": "Reúne el Pergamino de sangre con el contrato de Illusion Sorcery.",
-            "id": "Kumpulkan Gulungan Darah dengan kontrak dari Sihir Ilusi.",
-            "ja": "幻影教団の誓約と一緒に血の巻物を合成することが出来ます。",
-            "pl": "Stwórz Zwój Krwi z kontraktu od Illusion Sorcery.",
-            "pt": "Monte o Pergaminho de Sangue com o contrato da Feitiçaria Ilusão.",
-            "ru": "Соберите Свиток Крови с помощью контракта Волшебства Иллюзий.",
-            "tl": "Ipunin ang Scroll of Blood na may kontrata mula sa Illusion Sorcery.",
-            "uk": "Зберіть Сувій крові за контрактом від Illusion Sorcery.",
-            "vi": "Kết hợp với khế ước của giáo phái Ảo Ảnh để tạo Huyết thư.",
-            "zh-TW": "用幻象魔法的契約組裝血色捲軸。"
+            "vi": "Kết hợp với khế ước của giáo phái Ảo Ảnh để tạo Huyết thư."
           },
           "color": "blue"
         }
@@ -3450,27 +2389,13 @@
       "number": 50,
       "name": {
         "en": "Illusion Sorcerer Covenant",
-        "de": "Vertrag des Illusionszauberers",
-        "es": "Pacto Ilusión de Hechicero",
-        "pl": "Przymierze Czarnoksiężnika Iluzji",
-        "pt": "Pacto Feiticeiro da Ilusão",
         "vi": "Giao Ước Pháp Sư Ảo Ảnh"
       },
       "description": [
         {
           "text": {
             "en": "Assemble the Scroll of Blood with the old scrolls.",
-            "de": "Stellen Sie die Schriftrolle des Blutes aus den alten Schriftrollen her.",
-            "es": "Reúne el Pergamino de Sangre con los pergaminos antiguos.",
-            "id": "Rakit Gulungan Darah dengan gulungan lama.",
-            "ja": "古い巻物と一緒に血の巻物を合成することが出来ます。",
-            "pl": "Złóż Zwój Krwi ze starymi zwojami.",
-            "pt": "Monte o Pergaminho de Sangue com os pergaminhos antigos.",
-            "ru": "Соберите Свиток Крови из старых свитков.",
-            "tl": "Ipunin ang Scroll of Blood gamit ang mga lumang scroll.",
-            "uk": "Зберіть Сувій крові зі старих сувоїв.",
-            "vi": "Kết hợp với cuộn giấy cũ để tạo Huyết thư.",
-            "zh-TW": "將血液捲軸與舊捲軸組裝起來。"
+            "vi": "Kết hợp với cuộn giấy cũ để tạo Huyết thư."
           },
           "color": "blue"
         }
@@ -3493,27 +2418,13 @@
       "number": 51,
       "name": {
         "en": "Scroll of Blood",
-        "de": "Schriftrolle des Blutes",
-        "es": "Rollo de Sangre",
-        "pl": "Zwój Krwi",
-        "pt": "Pergaminho de sangue",
         "vi": "Huyết thư"
       },
       "description": [
         {
           "text": {
             "en": "This is a mark of Illusion Sorcery; this is required to enter the temple.",
-            "de": "Dies ist das Zeichen von Illusion Sorcery; es wird zum Betreten des Tempels benötigt.",
-            "es": "Esta es una marca de hechicería de ilusión; esto es necesario para entrar al templo.",
-            "id": "Ini adalah tanda dari Ilmu Sihir Ilusi; ini diperlukan untuk memasuki kuil.",
-            "ja": "幻影教団の一員であることを表す証です。テンプル入場に必要です。",
-            "pl": "To znak Illusion Sorcery; jest wymagany, by wejść do świątyni.",
-            "pt": "Esta é uma marca da Feitiçaria da Ilusão; isso é necessário para entrar no templo.",
-            "ru": "Это знак волшебства иллюзий; это необходимо для входа в храм.",
-            "tl": "Ito ay isang marka ng Illusion Sorcery; ito ay kinakailangan upang makapasok sa templo.",
-            "uk": "Це ознака магії ілюзій; це потрібно для входу в храм.",
-            "vi": "Dấu hiệu của giáo phái Ảo Ảnh, cần có để vào đền.",
-            "zh-TW": "這是幻術的印記；這是進入寺廟所必需的。"
+            "vi": "Dấu hiệu của giáo phái Ảo Ảnh, cần có để vào đền."
           },
           "color": "blue"
         }
@@ -3537,10 +2448,6 @@
       "number": 52,
       "name": {
         "en": "Condor Flame",
-        "de": "Kondorflamme",
-        "es": "Llama de Cóndor",
-        "pl": "Płomień Kondora",
-        "pt": "Chama do Condor",
         "vi": "Ngọn lửa thần điêu"
       },
       "tags": ["valuable"],
@@ -3570,10 +2477,6 @@
       "number": 53,
       "name": {
         "en": "Condor Feather",
-        "de": "Kondorfeder",
-        "es": "Pluma de Cóndor",
-        "pl": "Pióro Kondora",
-        "pt": "Pena do Condor",
         "vi": "Lông Vũ Thần Điêu"
       },
       "tags": ["valuable"],
@@ -3603,10 +2506,6 @@
       "number": 54,
       "name": {
         "en": "Reset Fruit Strength",
-        "de": "Rücksetzfrucht: Stärke",
-        "es": "Reiniciar Fruto de Fuerza",
-        "pl": "Owoc resetu Siły",
-        "pt": "Reiniciar força da fruta",
         "vi": "Trái Tẩy Điểm (Sức Mạnh)"
       },
       "tags": ["cashShop"],
@@ -3634,10 +2533,6 @@
       "number": 55,
       "name": {
         "en": "Reset Fruit Quickness",
-        "de": "Rücksetzfrucht: Beweglichkeit",
-        "es": "Reiniciar Fruto de Rapidez",
-        "pl": "Owoc resetu Zwinności",
-        "pt": "Reiniciar rapidez da fruta",
         "vi": "Trái Tẩy Điểm (Nhanh Nhẹn)"
       },
       "tags": ["cashShop"],
@@ -3665,10 +2560,6 @@
       "number": 56,
       "name": {
         "en": "Reset Fruit Health",
-        "de": "Rücksetzfrucht: Vitalität",
-        "es": "Reiniciar Fruto de Salud",
-        "pl": "Owoc resetu Witalności",
-        "pt": "Reiniciar saúde da Fruta",
         "vi": "Trái Tẩy Điểm (Thể Lực)"
       },
       "tags": ["cashShop"],
@@ -3696,10 +2587,6 @@
       "number": 57,
       "name": {
         "en": "Reset Fruit Energy",
-        "de": "Rücksetzfrucht: Energie",
-        "es": "Reiniciar Fruto de Energía",
-        "pl": "Owoc resetu Energii",
-        "pt": "Reiniciar energia da fruta",
         "vi": "Trái Tẩy Điểm (Năng Lượng)"
       },
       "tags": ["cashShop"],
@@ -3727,10 +2614,6 @@
       "number": 58,
       "name": {
         "en": "Reset Fruit Control",
-        "de": "Rücksetzfrucht: Führung",
-        "es": "Reiniciar Fruto de Control",
-        "pl": "Owoc resetu Dowodzenia",
-        "pt": "Reiniciar controle da fruta",
         "vi": "Trái Tẩy Điểm (Mệnh Lệnh)"
       },
       "tags": ["cashShop"],
@@ -3758,10 +2641,6 @@
       "number": 59,
       "name": {
         "en": "Seal of Mobility",
-        "de": "Siegel der Mobilität",
-        "es": "Sello de Movilidad",
-        "pl": "Pieczęć Mobilności",
-        "pt": "Selo da mobilidade",
         "vi": "Ấn Dịch Chuyển"
       },
       "tags": ["cashShop"],
@@ -3769,17 +2648,7 @@
         {
           "text": {
             "en": "You may freely move onward.",
-            "de": "Sie können sich frei weiterbewegen.",
-            "es": "Puedes seguir adelante libremente.",
-            "id": "Anda dapat dengan bebas bergerak maju.",
-            "ja": "移動が自由にできるようになります。",
-            "pl": "Możesz swobodnie iść dalej.",
-            "pt": "Você pode seguir em frente livremente.",
-            "ru": "Вы можете свободно двигаться дальше.",
-            "tl": "Maaari kang malayang magpatuloy.",
-            "uk": "Ви можете вільно рухатися далі.",
-            "vi": "Bạn có thể đi lại tự do.",
-            "zh-TW": "你可以自由地前進。"
+            "vi": "Bạn có thể đi lại tự do."
           },
           "color": "blue"
         }
@@ -3807,10 +2676,6 @@
       "number": 60,
       "name": {
         "en": "Indulgence",
-        "de": "Ablassbrief",
-        "es": "Indulgencia",
-        "pl": "Odpust",
-        "pt": "Indulgência",
         "vi": "Giấy Xá Tội"
       },
       "tags": ["cashShop"],
@@ -3818,17 +2683,7 @@
         {
           "text": {
             "en": "It reduces the killing rate.",
-            "de": "Verringert die Anzahl der Spielermorde.",
-            "es": "Reduce la tasa de matanza.",
-            "id": "Ini mengurangi tingkat pembunuhan.",
-            "ja": "PK数値の減少効果があります。",
-            "pl": "Zmniejsza licznik zabójstw (PK).",
-            "pt": "Reduz a taxa de mortalidade.",
-            "ru": "Это снижает уровень убийств.",
-            "tl": "Binabawasan nito ang rate ng pagpatay.",
-            "uk": "Це знижує швидкість вбивства.",
-            "vi": "Giảm mức độ sát nhân.",
-            "zh-TW": "它降低了殺滅率。"
+            "vi": "Giảm mức độ sát nhân."
           },
           "color": "blue"
         }
@@ -3856,10 +2711,6 @@
       "number": 61,
       "name": {
         "en": "Illusion Temple Ticket",
-        "de": "Illusionstempel-Ticket",
-        "es": "Boleto al Templo de Ilusión",
-        "pl": "Bilet do Illusion Temple",
-        "pt": "Bilhete do Templo da Ilusão",
         "vi": "Vé Đền Ảo Ảnh"
       },
       "tags": ["cashShop"],
@@ -3867,17 +2718,7 @@
         {
           "text": {
             "en": "Enables entrance into Illusion Temple.",
-            "de": "Ermöglicht den Zugang zu Illusionstempel.",
-            "es": "Permite la entrada a Templo de la ilusión.",
-            "id": "Memungkinkan masuk ke Kuil Ilusi.",
-            "ja": "テンプル 入場時、決まった回数だけ使えます。",
-            "pl": "Umożliwia wejście do Illusion Temple.",
-            "pt": "Permite a entrada em Templo da Ilusão.",
-            "ru": "Позволяет войти в Храм иллюзий.",
-            "tl": "Pinapagana ang pagpasok sa Templo ng Ilusyon.",
-            "uk": "Дозволяє вхід у Храм ілюзій.",
-            "vi": "Cho phép vào Đền Ảo Ảnh.",
-            "zh-TW": "允許進入 幻像神殿。"
+            "vi": "Cho phép vào Đền Ảo Ảnh."
           },
           "color": "blue"
         },
@@ -3916,10 +2757,6 @@
       "number": 62,
       "name": {
         "en": "Seal of Healing",
-        "de": "Siegel der Heilung",
-        "es": "Sello de Curación",
-        "pl": "Pieczęć Uzdrowienia",
-        "pt": "Selo da cura",
         "vi": "Ấn Hồi Phục"
       },
       "tags": ["cashShop"],
@@ -3927,51 +2764,21 @@
         {
           "text": {
             "en": "Experience rate is increased {addOptionValue1}%",
-            "de": "Erfahrungsrate um {addOptionValue1}% erhöht",
-            "es": "La tasa de experiencia aumenta {addOptionValue1}%",
-            "id": "Tingkat pengalaman meningkat {addOptionValue1}%",
-            "ja": "経験値獲得量　{addOptionValue1}%に上昇",
-            "pl": "Doświadczenie zwiększone o {addOptionValue1}%",
-            "pt": "A taxa de experiência aumentou {addOptionValue1}%",
-            "ru": "Процент опыта увеличен {addOptionValue1}%",
-            "tl": "Tumaas ang rate ng karanasan {addOptionValue1}%",
-            "uk": "Швидкість досвіду збільшено {addOptionValue1}%",
-            "vi": "Kinh nghiệm tăng {addOptionValue1}%",
-            "zh-TW": "經驗率增加{addOptionValue1}%"
+            "vi": "Kinh nghiệm tăng {addOptionValue1}%"
           },
           "color": "blue"
         },
         {
           "text": {
             "en": "Automatic Life Recover increment {addOptionValue2}%",
-            "de": "Automatische Lebensregeneration +{addOptionValue2}%",
-            "es": "Incremento de recuperación de vida automática {addOptionValue2}%",
-            "id": "Peningkatan Pemulihan Kehidupan Otomatis {addOptionValue2}%",
-            "ja": "生命自動回復{addOptionValue2}%上昇",
-            "pl": "Automatyczna regeneracja życia +{addOptionValue2}%",
-            "pt": "Incremento automático de recuperação de vida {addOptionValue2}%",
-            "ru": "Увеличение автоматического восстановления ресурса {addOptionValue2}%",
-            "tl": "Ang Awtomatikong Life Recover na pagtaas {addOptionValue2}%",
-            "uk": "Приріст автоматичного відновлення життя {addOptionValue2}%",
-            "vi": "Tự động hồi HP tăng {addOptionValue2}%",
-            "zh-TW": "自動生命復原增量 {addOptionValue2}%"
+            "vi": "Tự động hồi HP tăng {addOptionValue2}%"
           },
           "color": "blue"
         },
         {
           "text": {
             "en": "EXP achievement and the automatic life recovery rate increases.",
-            "de": "Erhöht die erhaltene Erfahrung und die automatische Lebensregeneration.",
-            "es": "El logro de EXP y la tasa de recuperación automática de vida aumentan.",
-            "id": "Pencapaian EXP dan tingkat pemulihan kehidupan otomatis meningkat.",
-            "ja": "経験値獲得量と生命自動回復量が上昇されます。",
-            "pl": "Zwiększa zdobywany EXP i automatyczną regenerację życia.",
-            "pt": "A conquista de EXP e a taxa de recuperação automática de vida aumentam.",
-            "ru": "Достижение опыта и скорость автоматического восстановления жизни увеличиваются.",
-            "tl": "EXP achievement at ang awtomatikong pagtaas ng rate ng pagbawi sa buhay.",
-            "uk": "Досягнення EXP і швидкість автоматичного відновлення життя збільшуються.",
-            "vi": "Tăng kinh nghiệm nhận được và tốc độ tự hồi HP.",
-            "zh-TW": "EXP成就和自動生命恢復率增加。"
+            "vi": "Tăng kinh nghiệm nhận được và tốc độ tự hồi HP."
           },
           "color": "blue"
         },
@@ -4003,10 +2810,6 @@
       "number": 63,
       "name": {
         "en": "Seal of Divinity",
-        "de": "Siegel der Göttlichkeit",
-        "es": "Sello de Divinidad",
-        "pl": "Pieczęć Boskości",
-        "pt": "Selo da divindade",
         "vi": "Ấn Thần Thánh"
       },
       "tags": ["cashShop"],
@@ -4014,51 +2817,21 @@
         {
           "text": {
             "en": "Item drop rate is increased {addOptionValue1}%",
-            "de": "Droprate von Gegenständen um {addOptionValue1}% erhöht",
-            "es": "La tasa de caída de artículos aumenta {addOptionValue1}%",
-            "id": "Tingkat penurunan item meningkat {addOptionValue1}%",
-            "ja": "アイテム獲得量 {addOptionValue1}%に上昇",
-            "pl": "Drop przedmiotów zwiększony o {addOptionValue1}%",
-            "pt": "A taxa de queda de itens aumentou {addOptionValue1}%",
-            "ru": "Шанс выпадения предметов увеличен {addOptionValue1}%",
-            "tl": "Ang rate ng pagbaba ng item ay tumaas {addOptionValue1}%",
-            "uk": "Швидкість випадання предметів збільшена {addOptionValue1}%",
-            "vi": "Tỉ lệ rơi đồ tăng {addOptionValue1}%",
-            "zh-TW": "物品掉落率增加 {addOptionValue1}%"
+            "vi": "Tỉ lệ rơi đồ tăng {addOptionValue1}%"
           },
           "color": "blue"
         },
         {
           "text": {
             "en": "Automatic Mana recovery increment in {addOptionValue2}% rate",
-            "de": "Automatische Manaregeneration +{addOptionValue2}%",
-            "es": "Incremento de recuperación automática de maná en tasa de % {addOptionValue2}",
-            "id": "Peningkatan pemulihan Mana otomatis pada tingkat {addOptionValue2}%.",
-            "ja": "マナ自動回復{addOptionValue2}%上昇",
-            "pl": "Automatyczna regeneracja many +{addOptionValue2}%",
-            "pt": "Incremento automático de recuperação de Mana na taxa {addOptionValue2}%",
-            "ru": "Автоматическое увеличение восстановления маны со скоростью {addOptionValue2}%.",
-            "tl": "Awtomatikong pagtaas ng Mana recovery sa {addOptionValue2}% rate",
-            "uk": "Автоматичне приріст відновлення мани в {addOptionValue2}%.",
-            "vi": "Tự động hồi Mana tăng {addOptionValue2}%",
-            "zh-TW": "自動法力恢復增量（{addOptionValue2}% 率）"
+            "vi": "Tự động hồi Mana tăng {addOptionValue2}%"
           },
           "color": "blue"
         },
         {
           "text": {
             "en": "Item achievement and the automatic Mana recovery increases onward.",
-            "de": "Erhöht die Gegenstands-Droprate und die automatische Manaregeneration.",
-            "es": "Los logros de los objetos y la recuperación automática de maná aumentan en el futuro.",
-            "id": "Pencapaian item dan pemulihan Mana otomatis meningkat dan seterusnya.",
-            "ja": "アイテム獲得量とマナ自動回復量が上昇されます。",
-            "pl": "Zwiększa drop przedmiotów i automatyczną regenerację many.",
-            "pt": "A conquista de itens e a recuperação automática de Mana aumentam posteriormente.",
-            "ru": "Достижение предмета и автоматическое восстановление маны увеличиваются.",
-            "tl": "Ang pagkamit ng item at ang awtomatikong pagbawi ng Mana ay tumataas.",
-            "uk": "Досягнення предметів і автоматичне відновлення мани збільшуються.",
-            "vi": "Tăng tỉ lệ nhận vật phẩm và tốc độ tự hồi Mana.",
-            "zh-TW": "物品成就和自動法力恢復量不斷增加。"
+            "vi": "Tăng tỉ lệ nhận vật phẩm và tốc độ tự hồi Mana."
           },
           "color": "blue"
         }
@@ -4086,10 +2859,6 @@
       "number": 64,
       "name": {
         "en": "Demon",
-        "de": "Dämon",
-        "es": "Demonio",
-        "pl": "Demon",
-        "pt": "Demônio",
         "vi": "Tiểu Quỷ"
       },
       "tags": ["guardianPet", "cashShop", "valuable"],
@@ -4097,17 +2866,7 @@
         {
           "text": {
             "en": "Increases Attack Power and Wizardry by 40%",
-            "de": "Erhöht Angriffskraft und Zauberei um 40%",
-            "es": "Aumenta el poder de ataque y la hechicería en un 40%",
-            "id": "Meningkatkan Kekuatan Serangan dan Sihir sebesar 40%",
-            "ja": "攻撃力、魔力40%向上",
-            "pl": "Zwiększa siłę ataku i obrażenia magiczne o 40%",
-            "pt": "Aumenta o poder de ataque e a magia em 40%",
-            "ru": "Увеличивает силу атаки и волшебство на 40%",
-            "tl": "Pinapataas ng 40% ang Attack Power at Wizardry",
-            "uk": "Збільшує силу атаки та магію на 40%",
-            "vi": "Tăng sát thương và phép thuật 40%",
-            "zh-TW": "攻擊力和魔法增加40%"
+            "vi": "Tăng sát thương và phép thuật 40%"
           },
           "color": "blue"
         },
@@ -4151,10 +2910,6 @@
       "number": 65,
       "name": {
         "en": "Spirit of Guardian",
-        "de": "Schutzgeist",
-        "es": "Espír. Guardián",
-        "pl": "Duch Strażnika",
-        "pt": "Espír. Guardião",
         "vi": "Thần hộ mệnh"
       },
       "tags": ["guardianPet", "cashShop", "valuable"],
@@ -4162,34 +2917,14 @@
         {
           "text": {
             "en": "Alleviates monster's damage by 30%",
-            "de": "Verringert den Schaden durch Monster um 30%",
-            "es": "Alivia el daño del monstruo en un 30%",
-            "id": "Mengurangi kerusakan monster sebesar 30%",
-            "ja": "モンスターからのダメージを30%吸収",
-            "pl": "Zmniejsza obrażenia potworów o 30%",
-            "pt": "Alivia o dano do monstro em 30%",
-            "ru": "Уменьшает урон монстра на 30%",
-            "tl": "Binabawasan ang pinsala ng halimaw ng 30%",
-            "uk": "Зменшує шкоду монстра на 30%",
-            "vi": "Giảm 30% sát thương từ quái vật",
-            "zh-TW": "減少怪物傷害30%"
+            "vi": "Giảm 30% sát thương từ quái vật"
           },
           "color": "blue"
         },
         {
           "text": {
             "en": "Increases Maximum Life by 50",
-            "de": "Erhöht das maximale Leben um 50",
-            "es": "Aumenta la vida máxima en 50",
-            "id": "Meningkatkan Kehidupan Maksimum sebesar 50",
-            "ja": "最大生命力+50",
-            "pl": "Zwiększa maksymalne życie o 50",
-            "pt": "Aumenta a Vida Máxima em 50",
-            "ru": "Увеличивает максимальное количество жизни на 50.",
-            "tl": "Pinapataas ng 50 ang Pinakamataas na Buhay",
-            "uk": "Збільшує максимальне життя на 50",
-            "vi": "Tăng HP tối đa thêm 50",
-            "zh-TW": "最大生命增加 50"
+            "vi": "Tăng HP tối đa thêm 50"
           },
           "color": "purple"
         },
@@ -4229,10 +2964,6 @@
       "number": 66,
       "name": {
         "en": "Invitation to Santa Village",
-        "de": "Einladung ins Dorf des Weihnachtsmanns",
-        "es": "Invitación a Aldea de Santa",
-        "pl": "Zaproszenie do Wioski Świętego Mikołaja",
-        "pt": "Conv. p/ Vila do Papai Noel",
         "vi": "Lời mời đến làng ông già Noel"
       },
       "description": [
@@ -4244,17 +2975,7 @@
         {
           "text": {
             "en": "Relocate to the Santa's Village by the right-mouse click.",
-            "de": "Per Rechtsklick ins Dorf des Weihnachtsmanns wechseln.",
-            "es": "Trasládese a Santa's Village haciendo clic con el botón derecho del ratón.",
-            "id": "Pindah ke Desa Santa dengan klik kanan mouse.",
-            "ja": "右クリックでサンタ村へ移動可能",
-            "pl": "Przenieś się do Wioski Świętego Mikołaja, klikając prawym przyciskiem myszy.",
-            "pt": "Mude para a Aldeia do Papai Noel com o botão direito do mouse.",
-            "ru": "Переместитесь в Деревню Санты по щелчку правой кнопки мыши.",
-            "tl": "Lumipat sa Santa's Village sa pamamagitan ng right-mouse click.",
-            "uk": "Перемістіть в село Діда Мороза, клацнувши правою кнопкою миші.",
-            "vi": "Nhấp chuột phải để đến làng Santa.",
-            "zh-TW": "透過滑鼠右鍵重新定位到聖誕老人村。"
+            "vi": "Nhấp chuột phải để đến làng Santa."
           },
           "color": "blue",
           "after": "options"
@@ -4283,10 +3004,6 @@
       "number": 67,
       "name": {
         "en": "Pet Rudolf",
-        "de": "Haustier Rudolf",
-        "es": "Mascota Rudolf",
-        "pl": "Zwierzak Rudolf",
-        "pt": "Animal de estimação Rodolfo",
         "vi": "Thú cưng Rudolf"
       },
       "description": [
@@ -4325,10 +3042,6 @@
       "number": 68,
       "name": {
         "en": "Snowman Transformation Ring",
-        "de": "Schneemann-Verwandlungsring",
-        "es": "Aro Mutación Hombre de Nieve",
-        "pl": "Pierścień Przemiany w Bałwana",
-        "pt": "Anel Transf. Homem da Neve",
         "vi": "Nhẫn biến hình người tuyết"
       },
       "tags": ["transformationRing"],
@@ -4365,10 +3078,6 @@
       "number": 69,
       "name": {
         "en": "Talisman of Resurrection",
-        "de": "Talisman der Wiederbelebung",
-        "es": "Talismán de Resurrección",
-        "pl": "Talizman Wskrzeszenia",
-        "pt": "Talismã da ressurreição",
         "vi": "Bùa Hồi Sinh"
       },
       "tags": ["cashShop"],
@@ -4394,10 +3103,6 @@
       "number": 70,
       "name": {
         "en": "Talisman of Mobility",
-        "de": "Talisman der Mobilität",
-        "es": "Talismán de Movilidad",
-        "pl": "Talizman Mobilności",
-        "pt": "Talismã da mobilidade",
         "vi": "Bùa Dịch Chuyển"
       },
       "tags": ["cashShop"],
@@ -4405,34 +3110,14 @@
         {
           "text": {
             "en": "Save the application location.",
-            "de": "Speichert den Ort der Anwendung.",
-            "es": "Guarde la ubicación de la aplicación.",
-            "id": "Simpan lokasi aplikasi.",
-            "ja": "該当の場所を記憶することができます。",
-            "pl": "Zapisuje miejsce użycia.",
-            "pt": "Salve o local do aplicativo.",
-            "ru": "Сохраните местоположение приложения.",
-            "tl": "I-save ang lokasyon ng application.",
-            "uk": "Збережіть розташування програми.",
-            "vi": "Lưu vị trí sử dụng.",
-            "zh-TW": "儲存應用程式位置。"
+            "vi": "Lưu vị trí sử dụng."
           },
           "color": "blue"
         },
         {
           "text": {
             "en": "Saves the location with the right-mouse-click.",
-            "de": "Speichert den Ort per Rechtsklick.",
-            "es": "Guarda la ubicación con el clic derecho del mouse.",
-            "id": "Menyimpan lokasi dengan klik kanan mouse.",
-            "ja": "右クリックすると場所が記憶されます。",
-            "pl": "Zapisuje lokalizację po kliknięciu prawym przyciskiem myszy.",
-            "pt": "Salva o local com o clique direito do mouse.",
-            "ru": "Сохраняет местоположение щелчком правой кнопки мыши.",
-            "tl": "Sine-save ang lokasyon gamit ang right-mouse-click.",
-            "uk": "Зберігає розташування клацанням правою кнопкою миші.",
-            "vi": "Nhấp chuột phải để lưu vị trí.",
-            "zh-TW": "點選滑鼠右鍵儲存位置。"
+            "vi": "Nhấp chuột phải để lưu vị trí."
           },
           "when": ["durability=2"],
           "color": "blue"
@@ -4440,17 +3125,7 @@
         {
           "text": {
             "en": "Returns to the saved location by a click.",
-            "de": "Kehrt per Klick zum gespeicherten Ort zurück.",
-            "es": "Vuelve a la ubicación guardada con un clic.",
-            "id": "Kembali ke lokasi yang disimpan dengan satu klik.",
-            "ja": "クリックすると記憶した場所へ移動します。",
-            "pl": "Powrót do zapisanej lokalizacji jednym kliknięciem.",
-            "pt": "Retorna ao local salvo com um clique.",
-            "ru": "Возвращается в сохраненное место по клику.",
-            "tl": "Bumalik sa naka-save na lokasyon sa pamamagitan ng isang pag-click.",
-            "uk": "Повернення до збереженого місця клацанням.",
-            "vi": "Nhấp lần nữa để quay về vị trí đã lưu.",
-            "zh-TW": "單擊即可返回已儲存的位置。"
+            "vi": "Nhấp lần nữa để quay về vị trí đã lưu."
           },
           "when": ["durability=1"],
           "color": "blue"
@@ -4479,10 +3154,6 @@
       "number": 71,
       "name": {
         "en": "Sword/Mace/Spear",
-        "de": "Schwert/Streitkolben/Speer",
-        "es": "Espada/Maza/Jabalina",
-        "pl": "Miecz/Buława/Włócznia",
-        "pt": "Espada/Maça/Lança",
         "vi": "Kiếm/Chùy/Thương"
       },
       "tags": ["gambleItem"],
@@ -4511,10 +3182,6 @@
       "number": 72,
       "name": {
         "en": "Staff",
-        "de": "Stab",
-        "es": "Báculo",
-        "pl": "Kostur",
-        "pt": "Bastão",
         "vi": "Trượng"
       },
       "tags": ["gambleItem"],
@@ -4543,10 +3210,6 @@
       "number": 73,
       "name": {
         "en": "Bow/Crossbow",
-        "de": "Bogen/Armbrust",
-        "es": "Arco/Ballesta",
-        "pl": "Łuk/Kusza",
-        "pt": "Arco/Besta",
         "vi": "Cung/Nỏ"
       },
       "tags": ["gambleItem"],
@@ -4575,10 +3238,6 @@
       "number": 74,
       "name": {
         "en": "Scepter",
-        "de": "Zepter",
-        "es": "Cetro",
-        "pl": "Berło",
-        "pt": "Cetro",
         "vi": "Vương Trượng"
       },
       "tags": ["gambleItem"],
@@ -4607,10 +3266,6 @@
       "number": 75,
       "name": {
         "en": "Stick",
-        "de": "Stock",
-        "es": "Vara",
-        "pl": "Różdżka",
-        "pt": "Cajado",
         "vi": "Gậy"
       },
       "tags": ["gambleItem"],
@@ -4639,10 +3294,6 @@
       "number": 76,
       "name": {
         "en": "Panda Ring",
-        "de": "Panda-Verwandlungsring",
-        "es": "Anillo Panda",
-        "pl": "Pierścień Pandy",
-        "pt": "Anel do Panda",
         "vi": "Nhẫn biến hình gấu trúc"
       },
       "tags": ["pandaOrSkeleton", "transformationRing", "valuable"],
@@ -4650,17 +3301,7 @@
         {
           "text": {
             "en": "Transform into Panda.",
-            "de": "Verwandelt Sie in einen Panda.",
-            "es": "Transfórmate en Panda.",
-            "id": "Berubah menjadi Panda.",
-            "ja": "装備すると、パンダマンに変身できます。",
-            "pl": "Zmienia w pandę.",
-            "pt": "Transforme-se em Panda.",
-            "ru": "Превратитесь в Панду.",
-            "tl": "Transform sa Panda.",
-            "uk": "Перетворіться на панду.",
-            "vi": "Biến thành Gấu Trúc.",
-            "zh-TW": "變身為熊貓。"
+            "vi": "Biến thành Gấu Trúc."
           },
           "color": "blue",
           "after": "options"
@@ -4668,17 +3309,7 @@
         {
           "text": {
             "en": "Zen increase 50%",
-            "de": "Zen +50%",
-            "es": "Aumento del zen 50%",
-            "id": "Zen meningkat 50%",
-            "ja": "ゼン増加50%に向上",
-            "pl": "Wzrost Zen 50%",
-            "pt": "Aumento Zen 50%",
-            "ru": "Дзен увеличение 50%",
-            "tl": "50% ang pagtaas ng Zen",
-            "uk": "Дзен збільшення 50%",
-            "vi": "Tăng 50% Zen",
-            "zh-TW": "禪宗增加50%"
+            "vi": "Tăng 50% Zen"
           },
           "color": "blue",
           "after": "options"
@@ -4686,17 +3317,7 @@
         {
           "text": {
             "en": "Damage/Wizardry/Curse +30",
-            "de": "Schaden/Zauberei/Fluch +30",
-            "es": "Daño/Hechicería/Maldición +30",
-            "id": "Kerusakan/Sihir/Kutukan +30",
-            "ja": "攻撃力 +30",
-            "pl": "Obrażenia/Magia/Klątwa +30",
-            "pt": "Dano/Feitiçaria/Maldição +30",
-            "ru": "Урон/Магия/Проклятие +30",
-            "tl": "Pinsala/Wizardry/Curse +30",
-            "uk": "Пошкодження/Чарівництво/Прокляття +30",
-            "vi": "Sát thương/Phép thuật/Lời nguyền +30",
-            "zh-TW": "傷害/魔法/詛咒 +30"
+            "vi": "Sát thương/Phép thuật/Lời nguyền +30"
           },
           "color": "blue",
           "after": "options"
@@ -4742,9 +3363,7 @@
       "number": 77,
       "name": {
         "en": "Brown Panda Ring",
-        "de": "Brauner Panda-Ring",
-        "vi": "Nhẫn Gấu Trúc Nâu",
-        "zh-CN": "棕色熊猫戒指"
+        "vi": "Nhẫn Gấu Trúc Nâu"
       },
       "width": 1,
       "height": 1,
@@ -4769,9 +3388,7 @@
       "number": 78,
       "name": {
         "en": "Pink Panda Ring",
-        "de": "Rosa Panda-Ring",
-        "vi": "Nhẫn Gấu Trúc Hồng",
-        "zh-CN": "粉色熊猫戒指"
+        "vi": "Nhẫn Gấu Trúc Hồng"
       },
       "width": 1,
       "height": 1,
@@ -4796,10 +3413,6 @@
       "number": 80,
       "name": {
         "en": "Pet Panda",
-        "de": "Haustier Panda",
-        "es": "Mascota Panda",
-        "pl": "Zwierzak Panda",
-        "pt": "Animal de estimação Panda",
         "vi": "Gấu trúc cưng"
       },
       "tags": ["pandaOrSkeleton", "valuable"],
@@ -4811,17 +3424,7 @@
         {
           "text": {
             "en": "EXP rate 50% increase",
-            "de": "Erfahrungsrate +50%",
-            "es": "Tasa de EXP 50% iaumentar",
-            "id": "Tingkat EXP 50% imeningkat",
-            "ja": "経験値50%向上",
-            "pl": "EXP +50%",
-            "pt": "Taxa de EXP 50% inaumento",
-            "ru": "Скорость опыта 50% increase",
-            "tl": "EXP rate 50% inadagdagan",
-            "uk": "Швидкість досвіду збільшується на 50% in",
-            "vi": "Tăng 50% kinh nghiệm",
-            "zh-TW": "EXP率50% i增加"
+            "vi": "Tăng 50% kinh nghiệm"
           },
           "color": "blue"
         },
@@ -4865,10 +3468,6 @@
       "number": 81,
       "name": {
         "en": "Talisman of Guardian",
-        "de": "Talisman des Wächters",
-        "es": "Talismán de Guardián",
-        "pl": "Talizman Strażnika",
-        "pt": "Talismã do Guardião",
         "vi": "Bùa Hộ Vệ"
       },
       "tags": ["cashShop"],
@@ -4876,51 +3475,21 @@
         {
           "text": {
             "en": "Exp and item will be secured when character dies.",
-            "de": "Erfahrung und Gegenstände bleiben beim Tod des Charakters erhalten.",
-            "es": "La experiencia y el artículo se asegurarán cuando el personaje muera.",
-            "id": "Exp dan item akan diamankan ketika karakter mati.",
-            "ja": "キャラクター死亡時経験値及びアイテムが維持されます。",
-            "pl": "Exp i przedmiot zostaną zabezpieczone, gdy postać umrze.",
-            "pt": "Exp e item serão garantidos quando o personagem morrer.",
-            "ru": "Опыт и предмет будут сохранены после смерти персонажа.",
-            "tl": "Mase-secure ang exp at item kapag namatay ang character.",
-            "uk": "Досвід і предмет будуть захищені, коли персонаж помре.",
-            "vi": "Giữ nguyên kinh nghiệm và vật phẩm khi nhân vật chết.",
-            "zh-TW": "當角色死亡時，經驗值和物品將受到保護。"
+            "vi": "Giữ nguyên kinh nghiệm và vật phẩm khi nhân vật chết."
           },
           "color": "blue"
         },
         {
           "text": {
             "en": "No penalty for dying.",
-            "de": "Keine Strafe beim Tod.",
-            "es": "No hay pena por morir.",
-            "id": "Tidak ada penalti untuk kematian.",
-            "ja": "死亡の時ペナルティーがつきません。",
-            "pl": "Nie ma kary za śmierć.",
-            "pt": "Nenhuma penalidade por morrer.",
-            "ru": "Никакого наказания за смерть.",
-            "tl": "Walang parusa sa pagkamatay.",
-            "uk": "Жодного покарання за смерть.",
-            "vi": "Không bị phạt khi chết.",
-            "zh-TW": "死亡沒有懲罰。"
+            "vi": "Không bị phạt khi chết."
           },
           "color": "blue"
         },
         {
           "text": {
             "en": "Right click to use.",
-            "de": "Zum Verwenden rechtsklicken.",
-            "es": "Haga clic derecho para usar.",
-            "id": "Klik kanan untuk menggunakan.",
-            "ja": "右クリックで使用します。",
-            "pl": "Kliknij prawym przyciskiem myszy, aby użyć.",
-            "pt": "Clique com o botão direito para usar.",
-            "ru": "Щелкните правой кнопкой мыши, чтобы использовать.",
-            "tl": "I-right click para gamitin.",
-            "uk": "Клацніть правою кнопкою миші, щоб використати.",
-            "vi": "Nhấp chuột phải để dùng.",
-            "zh-TW": "右鍵點擊即可使用。"
+            "vi": "Nhấp chuột phải để dùng."
           },
           "color": "blue"
         }
@@ -4947,10 +3516,6 @@
       "number": 82,
       "name": {
         "en": "Talisman of Item Protection",
-        "de": "Talisman des Gegenstandsschutzes",
-        "es": "Talismán Protección de Ítems",
-        "pl": "Talizman Ochrony Przedmiotu",
-        "pt": "Talismã de Proteção de Item",
         "vi": "Bùa bảo vệ vật phẩm"
       },
       "tags": ["cashShop"],
@@ -4958,51 +3523,21 @@
         {
           "text": {
             "en": "Item durability will not be decrease for a certain period.",
-            "de": "Die Haltbarkeit von Gegenständen sinkt für einen bestimmten Zeitraum nicht.",
-            "es": "La durabilidad del artículo no disminuirá durante un período determinado.",
-            "id": "Daya tahan item tidak akan berkurang selama jangka waktu tertentu.",
-            "ja": "アイテムの耐久度が一定期間落ちません。",
-            "pl": "Trwałość przedmiotu nie ulegnie zmniejszeniu przez pewien okres.",
-            "pt": "A durabilidade do item não diminuirá por um determinado período.",
-            "ru": "Прочность предмета не будет уменьшаться в течение определенного периода.",
-            "tl": "Ang tibay ng item ay hindi bababa sa isang tiyak na panahon.",
-            "uk": "Стійкість предмета не буде знижуватися протягом певного періоду.",
-            "vi": "Độ bền vật phẩm không giảm trong một thời gian.",
-            "zh-TW": "物品耐久度在一定時間內不會減少。"
+            "vi": "Độ bền vật phẩm không giảm trong một thời gian."
           },
           "color": "blue"
         },
         {
           "text": {
             "en": "Keeps item durable",
-            "de": "Erhält die Haltbarkeit von Gegenständen",
-            "es": "Mantiene el artículo duradero",
-            "id": "Menjaga barang tetap tahan lama",
-            "ja": "アイテム耐久度維持",
-            "pl": "Utrzymuje trwałość przedmiotu",
-            "pt": "Mantém o item durável",
-            "ru": "Сохраняет вещь прочной",
-            "tl": "Pinapanatiling matibay ang item",
-            "uk": "Зберігає предмет міцним",
-            "vi": "Giữ độ bền vật phẩm",
-            "zh-TW": "保持物品耐用"
+            "vi": "Giữ độ bền vật phẩm"
           },
           "color": "blue"
         },
         {
           "text": {
             "en": "Applicable to mountable items only besides pet.",
-            "de": "Gilt nur für Reittiere, nicht für Haustiere.",
-            "es": "Aplicable solo a artículos montables además de mascotas.",
-            "id": "Hanya berlaku untuk item yang dapat dipasang selain hewan peliharaan.",
-            "ja": "ペットを除いた装着型アイテムにのみ適用されます。",
-            "pl": "Dotyczy tylko wierzchowców (bez zwierzaków).",
-            "pt": "Aplicável apenas a itens montáveis ​​além de animais de estimação.",
-            "ru": "Применимо только к монтируемым предметам, кроме питомца.",
-            "tl": "Naaangkop sa mga naka-mount na item lamang bukod sa alagang hayop.",
-            "uk": "Застосовується лише для встановлюваних елементів, крім домашніх тварин.",
-            "vi": "Chỉ dùng cho vật phẩm trang bị, trừ thú nuôi.",
-            "zh-TW": "僅適用於寵物以外的可安裝物品。"
+            "vi": "Chỉ dùng cho vật phẩm trang bị, trừ thú nuôi."
           },
           "color": "blue"
         }
@@ -5029,10 +3564,6 @@
       "number": 83,
       "name": {
         "en": "Talisman of Wings of Satan",
-        "de": "Talisman der Satansflügel",
-        "es": "Talismán de Alas de Satán",
-        "pl": "Talizman Skrzydeł Szatana",
-        "pt": "Talismã das Asas de Satã",
         "vi": "Bùa Cánh Satan"
       },
       "description": [
@@ -5069,10 +3600,6 @@
       "number": 84,
       "name": {
         "en": "Talisman of Wings of Heaven",
-        "de": "Talisman der Himmelsflügel",
-        "es": "Talismán de Alas de Cielo",
-        "pl": "Talizman Skrzydeł Niebios",
-        "pt": "Talismã das Asas do Paraíso",
         "vi": "Bùa Cánh Thiên Đường"
       },
       "description": [
@@ -5109,10 +3636,6 @@
       "number": 85,
       "name": {
         "en": "Talisman of Wings of Elf",
-        "de": "Talisman der Elfenflügel",
-        "es": "Talismán de Alas de Elfo",
-        "pl": "Talizman Skrzydeł Elfa",
-        "pt": "Talismã das Asas do Elfo",
         "vi": "Bùa Cánh Tiên Nữ"
       },
       "description": [
@@ -5149,10 +3672,6 @@
       "number": 86,
       "name": {
         "en": "Talisman of Wing of Curse",
-        "de": "Talisman der Fluchflügel",
-        "es": "Talismán de Alas de Maldición",
-        "pl": "Talizman Skrzydła Klątwy",
-        "pt": "Talismã da Asa da Maldição",
         "vi": "Bùa Cánh Nguyền Rủa"
       },
       "description": [
@@ -5189,10 +3708,6 @@
       "number": 87,
       "name": {
         "en": "Talisman of Cape of Emperor",
-        "de": "Talisman des Umhangs des Imperators",
-        "es": "Talismán de Capa de Emperador",
-        "pl": "Talizman Peleryny Cesarza",
-        "pt": "Talismã da Capa do Imperador",
         "vi": "Bùa Áo Choàng Hoàng Đế"
       },
       "description": [
@@ -5229,10 +3744,6 @@
       "number": 88,
       "name": {
         "en": "Talisman of Wings of Dragon",
-        "de": "Talisman der Drachenflügel",
-        "es": "Talismán de Alas de Dragón",
-        "pl": "Talizman Skrzydeł Smoka",
-        "pt": "Talismã das Asas do Dragão",
         "vi": "Bùa Cánh Rồng"
       },
       "description": [
@@ -5269,10 +3780,6 @@
       "number": 89,
       "name": {
         "en": "Talisman of Wings of Soul",
-        "de": "Talisman der Seelenflügel",
-        "es": "Talismán de Alas del Alma",
-        "pl": "Talizman Skrzydeł Duszy",
-        "pt": "Talismã das Asas da Alma",
         "vi": "Bùa Cánh Linh Hồn"
       },
       "description": [
@@ -5309,10 +3816,6 @@
       "number": 90,
       "name": {
         "en": "Talisman of Wings of Spirits",
-        "de": "Talisman der Geisterflügel",
-        "es": "Talismán de Alas de Espíritus",
-        "pl": "Talizman Skrzydeł Duchów",
-        "pt": "Talismã das Asas dos Esp.",
         "vi": "Bùa Cánh Tinh Linh"
       },
       "description": [
@@ -5349,10 +3852,6 @@
       "number": 91,
       "name": {
         "en": "Talisman of Wing of Despair",
-        "de": "Talisman der Flügel der Verzweiflung",
-        "es": "Talismán Alas de Desolación",
-        "pl": "Talizman Skrzydła Rozpaczy",
-        "pt": "Talismã da Asa do Desespero",
         "vi": "Bùa Cánh Tuyệt Vọng"
       },
       "description": [
@@ -5389,10 +3888,6 @@
       "number": 92,
       "name": {
         "en": "Talisman of Wings of Darkness",
-        "de": "Talisman der Flügel der Dunkelheit",
-        "es": "Talismán de Alas de Oscuridad",
-        "pl": "Talizman Skrzydeł Ciemności",
-        "pt": "Talismã das Asas da Escuridão",
         "vi": "Bùa Cánh Bóng Tối"
       },
       "description": [
@@ -5429,10 +3924,6 @@
       "number": 93,
       "name": {
         "en": "Master Seal of Ascension",
-        "de": "Meistersiegel des Aufstiegs",
-        "es": "Sello Maestro de Ascensión",
-        "pl": "Mistrzowska Pieczęć Wzniesienia",
-        "pt": "Selo Mestre da Ascensão",
         "vi": "Ấn Thăng Hoa Bậc Thầy"
       },
       "tags": ["cashShop"],
@@ -5474,10 +3965,6 @@
       "number": 94,
       "name": {
         "en": "Master Seal of Wealth",
-        "de": "Meistersiegel des Wohlstands",
-        "es": "Sello Maestro de Riqueza",
-        "pl": "Mistrzowska Pieczęć Bogactwa",
-        "pt": "Selo Mestre da Riqueza",
         "vi": "Ấn Thịnh Vượng Bậc Thầy"
       },
       "tags": ["cashShop"],
@@ -5518,10 +4005,6 @@
       "number": 95,
       "name": {
         "en": "Gladiator's Honor",
-        "de": "Ehre des Gladiators",
-        "es": "Honor de Gladiador",
-        "pl": "Honor Gladiatora",
-        "pt": "Honra do Gladiador",
         "vi": "Vinh Quang Đấu Sĩ"
       },
       "tags": ["cashShop"],
@@ -5563,10 +4046,6 @@
       "number": 96,
       "name": {
         "en": "Seal of Strength",
-        "de": "Siegel der Stärke",
-        "es": "Sello de Fuerza",
-        "pl": "Pieczęć Siły",
-        "pt": "Selo da Força",
         "vi": "Ấn Sức Mạnh"
       },
       "width": 1,
@@ -5585,10 +4064,6 @@
       "number": 97,
       "name": {
         "en": "Magic Gladiator Character Card",
-        "de": "Charakterkarte: Magischer Gladiator",
-        "es": "Tarjeta de Personaje del Gladiador Mago",
-        "pl": "Karta postaci: Magic Gladiator",
-        "pt": "Carta de Personagem - Gladiador Mágico",
         "vi": "Thẻ nhân vật Đấu sĩ"
       },
       "groundLabels": [{"style": "cashShopService"}],
@@ -5600,10 +4075,6 @@
       "number": 98,
       "name": {
         "en": "Dark Lord Character Card",
-        "de": "Charakterkarte: Dunkler Lord",
-        "es": "Tarjeta de Personaje del Señor Oscuro",
-        "pl": "Karta postaci: Dark Lord",
-        "pt": "Carta de Personagem - Lorde Sombrio",
         "vi": "Thẻ nhân vật Chúa tể"
       },
       "groundLabels": [{"style": "cashShopService"}],
@@ -5615,10 +4086,6 @@
       "number": 99,
       "name": {
         "en": "Character Slot Key",
-        "de": "Charakterplatz-Schlüssel",
-        "es": "Clave de Ranura de Personaje",
-        "pl": "Klucz miejsca na postać",
-        "pt": "Fenda de Chave de Personagem",
         "vi": "Chìa Khóa Ô Nhân Vật"
       },
       "groundLabels": [{"style": "cashShopService"}],
@@ -5631,10 +4098,6 @@
       "number": 103,
       "name": {
         "en": "Party EXP Scroll",
-        "de": "Schriftrolle der Party-Erfahrung",
-        "es": "Rollo EXP de Participación",
-        "pl": "Zwój doświadczenia grupy",
-        "pt": "Pergaminho de EXP de grupo",
         "vi": "Cuộn Kinh Nghiệm Nhóm"
       },
       "tags": ["cashShop"],
@@ -5642,17 +4105,7 @@
         {
           "text": {
             "en": "Up to 170% EXP gain increase, depending on the number of members in your party.",
-            "de": "Bis zu 170% mehr Erfahrung, abhängig von der Anzahl der Mitglieder in Ihrer Party.",
-            "es": "Aumento de ganancia de hasta 170% EXP, dependiendo del número de miembros de tu grupo.",
-            "id": "Peningkatan perolehan hingga 170% EXP, tergantung pada jumlah anggota di party Anda.",
-            "ja": "経験値190%に増加、パーティー1人毎に＋10%増加",
-            "pl": "Zwiększenie zysku aż do 170% EXP, w zależności od liczby członków w Twojej grupie.",
-            "pt": "Aumento de ganho de até 170% EXP, dependendo do número de membros do seu grupo.",
-            "ru": "Увеличение получаемого урона до 170% EXP, в зависимости от количества членов вашей группы.",
-            "tl": "Hanggang 170% EXP ang pagtaas ng kita, depende sa bilang ng mga miyembro sa iyong partido.",
-            "uk": "Збільшення приросту до 170% EXP, залежно від кількості учасників у вашій групі.",
-            "vi": "Tăng tối đa 170% kinh nghiệm, tùy theo số người trong nhóm.",
-            "zh-TW": "增益增加最多 170% EXP，取決於隊伍中的成員數量。"
+            "vi": "Tăng tối đa 170% kinh nghiệm, tùy theo số người trong nhóm."
           },
           "color": "blue"
         }
@@ -5678,10 +4131,6 @@
       "number": 104,
       "name": {
         "en": "Max AG Boost Aura",
-        "de": "Aura: Max. AG-Erhöhung",
-        "es": "Aura de Aumento de Máx AG",
-        "pl": "Aura zwiększenia max AG",
-        "pt": "Aura de aumento de AG máx",
         "vi": "Hào quang tăng cường AG tối đa"
       },
       "tags": ["cashShop"],
@@ -5689,17 +4138,7 @@
         {
           "text": {
             "en": "Increase Max. AG + Level",
-            "de": "Erhöht max. AG + Level",
-            "es": "Aumentar máx. Nivel AG +",
-            "id": "Tingkatkan Maks. AG + Tingkat",
-            "ja": "最大AG増加 + レベル",
-            "pl": "Zwiększa maks. AG + poziom",
-            "pt": "Aumentar Máx. AG + Nível",
-            "ru": "Увеличить Макс. АГ + Уровень",
-            "tl": "Dagdagan ang Max. AG + Level",
-            "uk": "Збільшити Макс. AG + рівень",
-            "vi": "Tăng AG tối đa + cấp độ",
-            "zh-TW": "增加最大。 AG+等級"
+            "vi": "Tăng AG tối đa + cấp độ"
           },
           "color": "blue"
         }
@@ -5725,10 +4164,6 @@
       "number": 105,
       "name": {
         "en": "Max SD Boost Aura",
-        "de": "Aura: Max. SD-Erhöhung",
-        "es": "Aura de Aumento de Máx SD",
-        "pl": "Aura zwiększenia max SD",
-        "pt": "Aura de aumento de SD máx",
         "vi": "Hào quang tăng cường SD tối đa"
       },
       "tags": ["cashShop"],
@@ -5736,17 +4171,7 @@
         {
           "text": {
             "en": "Increase Max. SD + Levelx10",
-            "de": "Erhöht max. SD + Level x10",
-            "es": "Aumentar máx. SD + Nivelx10",
-            "id": "Tingkatkan Maks. SD+Levelx10",
-            "ja": "最大SD増加 + レベルx10",
-            "pl": "Zwiększa maks. SD + poziom×10",
-            "pt": "Aumentar Máx. SD + Nívelx10",
-            "ru": "Увеличить Макс. СД + Уровеньx10",
-            "tl": "Dagdagan ang Max. SD + Levelx10",
-            "uk": "Збільшити Макс. SD + Рівеньx10",
-            "vi": "Tăng SD tối đa + cấp độ x10",
-            "zh-TW": "增加最大。 SD + 等級x10"
+            "vi": "Tăng SD tối đa + cấp độ x10"
           },
           "color": "blue"
         }
@@ -5772,10 +4197,6 @@
       "number": 106,
       "name": {
         "en": "Pet Unicorn",
-        "de": "Haustier Einhorn",
-        "es": "Unicornio",
-        "pl": "Zwierzak Jednorożec",
-        "pt": "Unic. Est.",
         "vi": "Kỳ lân thú cưng"
       },
       "tags": ["cashShop"],
@@ -5787,17 +4208,7 @@
         {
           "text": {
             "en": "Zen increase 50%",
-            "de": "Zen +50%",
-            "es": "Aumento del zen 50%",
-            "id": "Zen meningkat 50%",
-            "ja": "ゼン増加50%に向上",
-            "pl": "Wzrost Zen 50%",
-            "pt": "Aumento Zen 50%",
-            "ru": "Дзен увеличение 50%",
-            "tl": "50% ang pagtaas ng Zen",
-            "uk": "Дзен збільшення 50%",
-            "vi": "Tăng 50% Zen",
-            "zh-TW": "禪宗增加50%"
+            "vi": "Tăng 50% Zen"
           },
           "color": "blue"
         },
@@ -5841,10 +4252,6 @@
       "number": 107,
       "name": {
         "en": "Lethal Wizard's Ring",
-        "de": "Ring des tödlichen Zauberers",
-        "es": "Anillo Letal de Mago",
-        "pl": "Zabójczy Pierścień Czarodzieja",
-        "pt": "Anel do Mago Letal",
         "vi": "Nhẫn Phù Thủy Chí Mạng"
       },
       "tags": ["cashShop"],
@@ -5886,10 +4293,6 @@
       "number": 109,
       "name": {
         "en": "Sapphire Ring",
-        "de": "Saphirring",
-        "es": "Anillo de Zafiro",
-        "pl": "Szafirowy pierścień",
-        "pt": "Anel de safira",
         "vi": "Nhẫn Sapphire"
       },
       "tags": ["cashShop", "gemJewelry", "valuable"],
@@ -5900,17 +4303,7 @@
         {
           "text": {
             "en": "Increases Max Mana 4%",
-            "de": "Erhöht max. Mana um 4%",
-            "es": "Aumenta el maná máximo un 4%",
-            "id": "Meningkatkan Mana Maks 4%",
-            "ja": "最大マナ増加4%",
-            "pl": "Zwiększa maksymalną manę 4%",
-            "pt": "Aumenta a Mana Máxima em 4%",
-            "ru": "Увеличивает максимальное количество маны на 4%",
-            "tl": "Tumataas ng Max Mana 4%",
-            "uk": "Збільшує максимальну ману на 4%",
-            "vi": "Tăng Mana tối đa 4%",
-            "zh-TW": "最大法力增加 4%"
+            "vi": "Tăng Mana tối đa 4%"
           }
         }
       ],
@@ -5939,10 +4332,6 @@
       "number": 110,
       "name": {
         "en": "Ruby Ring",
-        "de": "Rubinring",
-        "es": "Anillo de Rubí",
-        "pl": "Rubinowy pierścień",
-        "pt": "Anel de rubi",
         "vi": "Nhẫn Ruby"
       },
       "tags": ["cashShop", "gemJewelry", "valuable"],
@@ -5953,17 +4342,7 @@
         {
           "text": {
             "en": "Increase Max HP +4%",
-            "de": "Erhöht max. HP +4%",
-            "es": "Incrementar HP máximo +4%",
-            "id": "Meningkatkan HP Maks +4%",
-            "ja": "最大生命力増加 +4%",
-            "pl": "Zwiększa maks. HP +4%",
-            "pt": "Aumenta HP máximo +4%",
-            "ru": "Увеличение максимального запаса здоровья +4%",
-            "tl": "Taasan ang Max HP +4%",
-            "uk": "Збільшити макс. HP +4%",
-            "vi": "Tăng HP tối đa +4%",
-            "zh-TW": "最大生命值增加+4%"
+            "vi": "Tăng HP tối đa +4%"
           }
         }
       ],
@@ -5992,10 +4371,6 @@
       "number": 111,
       "name": {
         "en": "Topaz Ring",
-        "de": "Topasring",
-        "es": "Anillo de Topacio",
-        "pl": "Topazowy pierścień",
-        "pt": "Anel de topázio",
         "vi": "Nhẫn Topaz"
       },
       "tags": ["cashShop", "gemJewelry", "valuable"],
@@ -6006,17 +4381,7 @@
         {
           "text": {
             "en": "Increases acquisition rate of Zen after hunting monsters +30%",
-            "de": "Erhöht den Zen-Ertrag beim Jagen von Monstern +30%",
-            "es": "Aumenta la tasa de adquisición de Zen después de cazar monstruos +30%",
-            "id": "Meningkatkan tingkat perolehan Zen setelah berburu monster +30%",
-            "ja": "獲得ゼンの増加 +30%",
-            "pl": "Zwiększa szybkość zdobywania Zen po polowaniu na potwory +30%",
-            "pt": "Aumenta a taxa de aquisição de Zen após caçar monstros +30%",
-            "ru": "Увеличивает скорость получения Дзен после охоты на монстров +30%",
-            "tl": "Pinapataas ang rate ng pagkuha ng Zen pagkatapos ng pangangaso ng mga halimaw +30%",
-            "uk": "Збільшує швидкість отримання Дзен після полювання на монстрів +30%",
-            "vi": "Tăng Zen nhận khi giết quái vật +30%",
-            "zh-TW": "狩獵怪物後禪的獲得率增加+30%"
+            "vi": "Tăng Zen nhận khi giết quái vật +30%"
           }
         }
       ],
@@ -6045,10 +4410,6 @@
       "number": 112,
       "name": {
         "en": "Amethyst Ring",
-        "de": "Amethystring",
-        "es": "Anillo de Amatista",
-        "pl": "Ametystowy pierścień",
-        "pt": "Anel de ametista",
         "vi": "Nhẫn thạch anh tím"
       },
       "tags": ["cashShop", "gemJewelry", "valuable"],
@@ -6059,17 +4420,7 @@
         {
           "text": {
             "en": "Damage Decrease +4%",
-            "de": "Schadensreduzierung +4%",
-            "es": "Disminución de daño +4%",
-            "id": "Penurunan Kerusakan +4%",
-            "ja": "ダメージ減少 +4%",
-            "pl": "Zmniejszenie obrażeń +4%",
-            "pt": "Redução de dano +4%",
-            "ru": "Уменьшение урона +4%",
-            "tl": "Pagbawas ng Pinsala +4%",
-            "uk": "Зменшення шкоди +4%",
-            "vi": "Giảm sát thương nhận vào +4%",
-            "zh-TW": "傷害減少 +4%"
+            "vi": "Giảm sát thương nhận vào +4%"
           }
         }
       ],
@@ -6098,10 +4449,6 @@
       "number": 113,
       "name": {
         "en": "Ruby Necklace",
-        "de": "Rubinhalskette",
-        "es": "Collar de Rubíes",
-        "pl": "Rubinowy naszyjnik",
-        "pt": "Colar de rubi",
         "vi": "Vòng cổ Ruby"
       },
       "tags": ["cashShop", "gemJewelry", "valuable"],
@@ -6112,17 +4459,7 @@
         {
           "text": {
             "en": "Excellent Damage rate +10%",
-            "de": "Exzellente Schadensrate +10%",
-            "es": "Excelente tasa de daño +10%",
-            "id": "Tingkat Kerusakan Luar Biasa +10%",
-            "ja": "エクセレントダメージ確率 +10%",
-            "pl": "Szansa na obrażenia doskonałe +10%",
-            "pt": "Excelente taxa de dano +10%",
-            "ru": "Отличный урон +10%",
-            "tl": "Napakahusay na Damage rate +10%",
-            "uk": "Відмінний рівень шкоди +10%",
-            "vi": "Tỉ lệ sát thương hoàn hảo +10%",
-            "zh-TW": "優 破損率+10%"
+            "vi": "Tỉ lệ sát thương hoàn hảo +10%"
           }
         }
       ],
@@ -6151,10 +4488,6 @@
       "number": 114,
       "name": {
         "en": "Emerald Necklace",
-        "de": "Smaragdhalskette",
-        "es": "Collar de Esmeraldas",
-        "pl": "Szmaragdowy naszyjnik",
-        "pt": "Colar de esmeralda",
         "vi": "Vòng cổ ngọc lục bảo"
       },
       "tags": ["cashShop", "gemJewelry", "valuable"],
@@ -6165,17 +4498,7 @@
         {
           "text": {
             "en": "Attack Speed increase +7",
-            "de": "Angriffsgeschwindigkeit +7",
-            "es": "Aumento de velocidad de ataque +7",
-            "id": "Kecepatan Serangan meningkat +7",
-            "ja": "攻撃速度上昇 +7",
-            "pl": "Zwiększenie prędkości ataku +7",
-            "pt": "Aumento de velocidade de ataque +7",
-            "ru": "Увеличение скорости атаки +7",
-            "tl": "Tumaas ang Bilis ng Pag-atake +7",
-            "uk": "Збільшення швидкості атаки +7",
-            "vi": "Tăng tốc độ tấn công +7",
-            "zh-TW": "攻擊速度增加+7"
+            "vi": "Tăng tốc độ tấn công +7"
           }
         }
       ],
@@ -6204,10 +4527,6 @@
       "number": 115,
       "name": {
         "en": "Sapphire Necklace",
-        "de": "Saphirhalskette",
-        "es": "Collar de Zafiros",
-        "pl": "Szafirowy naszyjnik",
-        "pt": "Colar de safira",
         "vi": "Vòng cổ sapphire"
       },
       "tags": ["cashShop", "gemJewelry", "valuable"],
@@ -6244,10 +4563,6 @@
       "number": 116,
       "name": {
         "en": "Seal of Wealth",
-        "de": "Siegel des Wohlstands",
-        "es": "Sello de Riqueza",
-        "pl": "Pieczęć Bogactwa",
-        "pt": "Selo da riqueza",
         "vi": "Ấn Thịnh Vượng"
       },
       "tags": ["cashShop"],
@@ -6255,17 +4570,7 @@
         {
           "text": {
             "en": "Boosts the item drop rate.",
-            "de": "Erhöht die Gegenstands-Droprate.",
-            "es": "Aumenta la tasa de caída de artículos.",
-            "id": "Meningkatkan tingkat penurunan item.",
-            "ja": "アイテム獲得量を上昇させる効果があります。",
-            "pl": "Zwiększa częstotliwość wypadania przedmiotów.",
-            "pt": "Aumenta a taxa de queda de itens.",
-            "ru": "Увеличивает шанс выпадения предметов.",
-            "tl": "Pinapalakas ang rate ng pagbagsak ng item.",
-            "uk": "Збільшує швидкість випадання предметів.",
-            "vi": "Tăng tỉ lệ rơi đồ.",
-            "zh-TW": "提高物品掉落率。"
+            "vi": "Tăng tỉ lệ rơi đồ."
           },
           "color": "blue"
         }
@@ -6293,10 +4598,6 @@
       "number": 117,
       "name": {
         "en": "Minimum Vitality Potion",
-        "de": "Minimaler Vitalitätstrank",
-        "es": "Pócima de Vitalidad Mínima",
-        "pl": "Minimalna mikstura witalności",
-        "pt": "Poção de vitalidade mínima",
         "vi": "Bình Sinh Lực Rất Nhỏ"
       },
       "width": 1,
@@ -6315,10 +4616,6 @@
       "number": 118,
       "name": {
         "en": "Low Vitality Potion",
-        "de": "Niedriger Vitalitätstrank",
-        "es": "Pócima de Vitalidad Baja",
-        "pl": "Słaba mikstura witalności",
-        "pt": "Poção de vitalidade baixa",
         "vi": "Bình Sinh Lực Nhỏ"
       },
       "width": 1,
@@ -6337,10 +4634,6 @@
       "number": 119,
       "name": {
         "en": "Medium Vitality Potion",
-        "de": "Mittlerer Vitalitätstrank",
-        "es": "Pócima de Vitalidad Media",
-        "pl": "Średnia mikstura witalności",
-        "pt": "Poção de vitalidade média",
         "vi": "Bình Sinh Lực Vừa"
       },
       "width": 1,
@@ -6359,10 +4652,6 @@
       "number": 120,
       "name": {
         "en": "High Vitality Potion",
-        "de": "Hoher Vitalitätstrank",
-        "es": "Pócima de Vitalidad Alta",
-        "pl": "Silna mikstura witalności",
-        "pt": "Poção de vitalidade alta",
         "vi": "Bình Sinh Lực Lớn"
       },
       "width": 1,
@@ -6381,10 +4670,6 @@
       "number": 121,
       "name": {
         "en": "Open Access Ticket to Chaos Castle",
-        "de": "Freikarte für Chaos Castle",
-        "es": "Boleto Abierto; Castillo Caos",
-        "pl": "Bilet wolnego wstępu do Chaos Castle",
-        "pt": "Bilhete Ac. Livre Cast. Caos",
         "vi": "Vé Vào Tự Do Hỗn Nguyên Lâu"
       },
       "tags": ["cashShop"],
@@ -6392,17 +4677,7 @@
         {
           "text": {
             "en": "Enables entrance into Chaos Castle.",
-            "de": "Ermöglicht den Zugang zu Chaos Castle.",
-            "es": "Permite la entrada a Castillo del Caos.",
-            "id": "Memungkinkan masuk ke Kastil Kekacauan.",
-            "ja": "カオスキャッスル 入場時、決まった回数だけ使えます。",
-            "pl": "Umożliwia wejście do Chaos Castle.",
-            "pt": "Permite a entrada em Castelo do Caos.",
-            "ru": "Позволяет войти в Замок Хаоса.",
-            "tl": "Pinapagana ang pagpasok sa Chaos Castle.",
-            "uk": "Дозволяє вхід у Замок Хаосу.",
-            "vi": "Cho phép vào Hỗn Nguyên Lâu.",
-            "zh-TW": "允許進入 混沌城堡。"
+            "vi": "Cho phép vào Hỗn Nguyên Lâu."
           }
         },
         {
@@ -6444,10 +4719,6 @@
       "number": 122,
       "name": {
         "en": "Skeleton Transformation Ring",
-        "de": "Skelett-Verwandlungsring",
-        "es": "Aro Mutación de Esqueleto",
-        "pl": "Pierścień Przemiany w Szkieleta",
-        "pt": "Anel Transf. de Esqueleto",
         "vi": "Nhẫn Biến Hình Bộ Xương"
       },
       "tags": ["pandaOrSkeleton", "transformationRing", "valuable"],
@@ -6455,17 +4726,7 @@
         {
           "text": {
             "en": "Equip to transform into a Skeleton Warrior.",
-            "de": "Ausrüsten, um sich in einen Skelettkrieger zu verwandeln.",
-            "es": "Equípate para transformarte en un guerrero esqueleto.",
-            "id": "Lengkapi untuk berubah menjadi Skeleton Warrior.",
-            "ja": "装備するとスケルトンに変身できます。",
-            "pl": "Załóż, aby zmienić się w Skeleton Warrior.",
-            "pt": "Equipe-se para se transformar em um Guerreiro Esqueleto.",
-            "ru": "Экипируйтесь, чтобы превратиться в скелета-воина.",
-            "tl": "Equip para magtransform sa isang Skeleton Warrior.",
-            "uk": "Одягніть, щоб перетворитися на воїна-скелета.",
-            "vi": "Trang bị để biến thành Chiến Binh Bộ Xương.",
-            "zh-TW": "裝備後可以變身為骷髏戰士。"
+            "vi": "Trang bị để biến thành Chiến Binh Bộ Xương."
           },
           "color": "blue",
           "after": "options"
@@ -6473,17 +4734,7 @@
         {
           "text": {
             "en": "Damage/Wizardry/Curse +40",
-            "de": "Schaden/Zauberei/Fluch +40",
-            "es": "Daño/Hechicería/Maldición +40",
-            "id": "Kerusakan/Sihir/Kutukan +40",
-            "ja": "攻撃力/魔力/呪い +40",
-            "pl": "Obrażenia/Magia/Klątwa +40",
-            "pt": "Dano/Feitiçaria/Maldição +40",
-            "ru": "Урон/Магия/Проклятие +40",
-            "tl": "Pinsala/Wizardry/Curse +40",
-            "uk": "Пошкодження/Чарівництво/Прокляття +40",
-            "vi": "Sát thương/Phép thuật/Lời nguyền +40",
-            "zh-TW": "傷害/魔法/詛咒 +40"
+            "vi": "Sát thương/Phép thuật/Lời nguyền +40"
           },
           "color": "blue",
           "after": "options"
@@ -6495,17 +4746,7 @@
         {
           "text": {
             "en": "Equipping along with a Pet Skeleton",
-            "de": "Zusammen mit einem Haustier-Skelett ausgerüstet",
-            "es": "Equiparse con un esqueleto de mascota",
-            "id": "Dilengkapi dengan Pet Skeleton",
-            "ja": "スケルトンパージドラゴンと同時に装備すると",
-            "pl": "Założony razem ze Zwierzakiem Szkieletem",
-            "pt": "Equipando com um esqueleto de animal de estimação",
-            "ru": "Экипировка вместе со скелетом питомца",
-            "tl": "Equipping kasama ng Pet Skeleton",
-            "uk": "Екіпірування разом зі скелетом домашньої тварини",
-            "vi": "Khi trang bị cùng Bộ xương thú cưng",
-            "zh-TW": "與寵物骷髏一起裝備"
+            "vi": "Khi trang bị cùng Bộ xương thú cưng"
           },
           "color": "blue",
           "after": "options"
@@ -6513,17 +4754,7 @@
         {
           "text": {
             "en": "increases EXP by 30%.",
-            "de": "erhöht er die Erfahrung um 30%.",
-            "es": "aumenta la EXP en un 30%.",
-            "id": "meningkatkan EXP sebesar 30%.",
-            "ja": "経験値30%を追加獲得できます。",
-            "pl": "zwiększa EXP o 30%.",
-            "pt": "aumenta EXP em 30%.",
-            "ru": "увеличивает опыт на 30%.",
-            "tl": "nagpapataas ng EXP ng 30%.",
-            "uk": "збільшує досвід на 30%.",
-            "vi": "tăng 30% kinh nghiệm.",
-            "zh-TW": "經驗值增加 30%。"
+            "vi": "tăng 30% kinh nghiệm."
           },
           "color": "blue",
           "after": "options"
@@ -6569,10 +4800,6 @@
       "number": 123,
       "name": {
         "en": "Pet Skeleton",
-        "de": "Haustier Skelett",
-        "es": "Mascota Esqueleto",
-        "pl": "Zwierzak Szkielet",
-        "pt": "Mascote esqueleto",
         "vi": "Bộ xương thú cưng"
       },
       "tags": ["pandaOrSkeleton", "valuable"],
@@ -6584,17 +4811,7 @@
         {
           "text": {
             "en": "increases Damage, Wizardry and Curse by 20%",
-            "de": "erhöht er Schaden, Zauberei und Fluch um 20%",
-            "es": "aumenta el daño, la hechicería y la maldición en un 20%",
-            "id": "meningkatkan Kerusakan, Sihir, dan Kutukan sebesar 20%",
-            "ja": "攻撃力、魔力、呪い 20%上昇",
-            "pl": "zwiększa obrażenia, obrażenia magiczne i klątwy o 20%",
-            "pt": "aumenta Dano, Magia e Maldição em 20%",
-            "ru": "увеличивает урон, волшебство и проклятие на 20%",
-            "tl": "pinapataas ng 20% ang Damage, Wizardry at Curse",
-            "uk": "збільшує шкоду, магію та прокляття на 20%",
-            "vi": "tăng 20% sát thương, phép thuật, lời nguyền",
-            "zh-TW": "傷害、魔法和詛咒增加 20%"
+            "vi": "tăng 20% sát thương, phép thuật, lời nguyền"
           },
           "color": "blue"
         },
@@ -6605,17 +4822,7 @@
         {
           "text": {
             "en": "and EXP by 30%.",
-            "de": "und die Erfahrung um 30%.",
-            "es": "y EXP en un 30%.",
-            "id": "dan EXP sebesar 30%.",
-            "ja": "経験値 30% 上昇",
-            "pl": "i EXP o 30%.",
-            "pt": "e EXP em 30%.",
-            "ru": "и EXP на 30%.",
-            "tl": "at EXP ng 30%.",
-            "uk": "і EXP на 30%.",
-            "vi": "và 30% kinh nghiệm.",
-            "zh-TW": "經驗值增加 30%。"
+            "vi": "và 30% kinh nghiệm."
           },
           "color": "blue"
         },
@@ -6626,17 +4833,7 @@
         {
           "text": {
             "en": "Equipping along with a Skeleton Transformation Ring",
-            "de": "Zusammen mit einem Skelett-Verwandlungsring ausgerüstet",
-            "es": "Equipado con un anillo de transformación de esqueleto",
-            "id": "Dilengkapi dengan Cincin Transformasi Kerangka",
-            "ja": "スケルトン変身指輪と同時に装備すると",
-            "pl": "Założony razem z Pierścieniem Przemiany w Szkieleta",
-            "pt": "Equipando com um Anel de Transformação de Esqueleto",
-            "ru": "Экипировка вместе с кольцом трансформации скелета.",
-            "tl": "Equipping kasama ng isang Skeleton Transformation Ring",
-            "uk": "Екіпірування разом із кільцем трансформації скелета",
-            "vi": "Khi trang bị cùng Nhẫn Biến Hình Bộ Xương",
-            "zh-TW": "與骷髏變身戒指一起裝備"
+            "vi": "Khi trang bị cùng Nhẫn Biến Hình Bộ Xương"
           },
           "color": "blue",
           "after": "options"
@@ -6644,17 +4841,7 @@
         {
           "text": {
             "en": "increases EXP by 30%.",
-            "de": "erhöht er die Erfahrung um 30%.",
-            "es": "aumenta la EXP en un 30%.",
-            "id": "meningkatkan EXP sebesar 30%.",
-            "ja": "経験値30%を追加獲得できます。",
-            "pl": "zwiększa EXP o 30%.",
-            "pt": "aumenta EXP em 30%.",
-            "ru": "увеличивает опыт на 30%.",
-            "tl": "nagpapataas ng EXP ng 30%.",
-            "uk": "збільшує досвід на 30%.",
-            "vi": "tăng 30% kinh nghiệm.",
-            "zh-TW": "經驗值增加 30%。"
+            "vi": "tăng 30% kinh nghiệm."
           },
           "color": "blue",
           "after": "options"
@@ -6694,10 +4881,6 @@
       "number": 124,
       "name": {
         "en": "Paid Channel Access Ticket",
-        "de": "Zugangsticket für Bezahlkanal",
-        "es": "Boleto Canal de Acceso Pago",
-        "pl": "Bilet wstępu na płatny kanał",
-        "pt": "Bilhete Ac. a Canal Pago",
         "vi": "Vé Vào Kênh Trả Phí"
       },
       "tags": ["cashShop"],
@@ -6705,33 +4888,14 @@
         {
           "text": {
             "en": "You can enter to Gold Channel.",
-            "de": "Sie können den Gold-Kanal betreten.",
-            "es": "Puedes ingresar al Canal Oro.",
-            "id": "Anda bisa masuk ke Saluran Emas.",
-            "pl": "Możesz wejść do Gold Channel.",
-            "pt": "Você pode entrar no Gold Channel.",
-            "ru": "Вы можете войти в Золотой канал.",
-            "tl": "Maaari kang pumasok sa Gold Channel.",
-            "uk": "Ви можете увійти в Gold Channel.",
-            "vi": "Bạn có thể vào Kênh Vàng.",
-            "zh-TW": "您可以進入黃金通道。"
+            "vi": "Bạn có thể vào Kênh Vàng."
           },
           "color": "blue"
         },
         {
           "text": {
             "en": "7 Days until Expiration",
-            "de": "Läuft in 7 Tagen ab",
-            "es": "7 días hasta el vencimiento",
-            "id": "7 Hari hingga Kedaluwarsa",
-            "ja": "使用期間7日",
-            "pl": "7 dni do wygaśnięcia",
-            "pt": "7 dias até a expiração",
-            "ru": "7 дней до истечения срока действия",
-            "tl": "7 Araw bago ang Expiration",
-            "uk": "7 днів до закінчення терміну дії",
-            "vi": "Hết hạn sau 7 ngày",
-            "zh-TW": "距離到期還有 7 天"
+            "vi": "Hết hạn sau 7 ngày"
           },
           "color": "yellow",
           "bold": true
@@ -6758,10 +4922,6 @@
       "number": 125,
       "name": {
         "en": "Open Access Ticket to Doppelganger",
-        "de": "Freikarte für Doppelganger",
-        "es": "Boleto Acceso a Doppenganger",
-        "pl": "Bilet wolnego wstępu do Doppelganger",
-        "pt": "Bilhete Ac. Livre Doppeganger",
         "vi": "Vé Doppelganger Miễn Phí"
       },
       "tags": ["cashShop"],
@@ -6769,17 +4929,7 @@
         {
           "text": {
             "en": "Enables entrance into Doppelganger.",
-            "de": "Ermöglicht den Zugang zu Doppelgänger.",
-            "es": "Permite la entrada a doble.",
-            "id": "Memungkinkan masuk ke kembaran.",
-            "ja": "次元の狭間 入場時、決まった回数だけ使えます。",
-            "pl": "Umożliwia wejście do Doppelganger.",
-            "pt": "Permite a entrada em Sósia.",
-            "ru": "Позволяет войти в двойник.",
-            "tl": "Pinapagana ang pagpasok sa Doppelganger.",
-            "uk": "Дозволяє вхід у Двійник.",
-            "vi": "Cho phép vào Doppelganger.",
-            "zh-TW": "允許進入 分身。"
+            "vi": "Cho phép vào Doppelganger."
           },
           "color": "blue"
         },
@@ -6796,6 +4946,7 @@
       "height": 1,
       "durability": 10,
       "tradable": false,
+      "droppable": false,
       "sellable": false,
       "personalShopSellable": false,
       "repairable": false,
@@ -6813,10 +4964,6 @@
       "number": 126,
       "name": {
         "en": "Open Access Ticket to Varka",
-        "de": "Freikarte für Varka",
-        "es": "Boleto Acceso a Varka",
-        "pl": "Bilet wolnego wstępu do Varka",
-        "pt": "Bilhete Ac. Livre Varka",
         "vi": "Vé Tự Do Varka"
       },
       "tags": ["cashShop"],
@@ -6824,17 +4971,7 @@
         {
           "text": {
             "en": "Enables entrance into Varka.",
-            "de": "Ermöglicht den Zugang zu Varka.",
-            "es": "Permite la entrada a Varka.",
-            "id": "Memungkinkan masuk ke Varka.",
-            "ja": "バルカ要塞 入場時、決まった回数だけ使えます。",
-            "pl": "Umożliwia wejście do Varka.",
-            "pt": "Permite a entrada em Varka.",
-            "ru": "Позволяет войти в Варка.",
-            "tl": "Pinapagana ang pagpasok sa Varka.",
-            "uk": "Дозволяє вхід у Варка.",
-            "vi": "Cho phép vào Varka.",
-            "zh-TW": "允許進入 瓦爾卡。"
+            "vi": "Cho phép vào Varka."
           },
           "color": "blue"
         },
@@ -6847,17 +4984,7 @@
         {
           "text": {
             "en": "Can enter the Monday - Saturday map.",
-            "de": "Kann die Karte für Montag bis Samstag betreten.",
-            "es": "Puede ingresar al mapa de lunes a sábado.",
-            "id": "Bisa masuk ke map Senin - Sabtu.",
-            "ja": "バルカ要塞の第1～6要塞に入場できます。",
-            "pl": "Można wejść na mapę od poniedziałku do soboty.",
-            "pt": "Pode entrar no mapa de segunda a sábado.",
-            "ru": "Можно войти на карту понедельник-суббота.",
-            "tl": "Maaaring pumasok sa mapa ng Lunes - Sabado.",
-            "uk": "Можна ввести карту понеділок - субота.",
-            "vi": "Vào được bản đồ từ thứ Hai đến thứ Bảy.",
-            "zh-TW": "可以輸入週一-週六的地圖。"
+            "vi": "Vào được bản đồ từ thứ Hai đến thứ Bảy."
           }
         }
       ],
@@ -6885,10 +5012,6 @@
       "number": 127,
       "name": {
         "en": "Open Access Ticket to Varka Map 7",
-        "de": "Freikarte für Varka, Karte 7",
-        "es": "Boleto Acceso Mapa 7 de Varka",
-        "pl": "Bilet wolnego wstępu do Varka (mapa 7)",
-        "pt": "Bil. Ac. Livre Mapa 7 Varka",
         "vi": "Vé Tự Do Varka Tầng 7"
       },
       "tags": ["cashShop"],
@@ -6896,17 +5019,7 @@
         {
           "text": {
             "en": "Enables entrance into Varka Map 7.",
-            "de": "Ermöglicht den Zugang zu Varka Karte 7.",
-            "es": "Permite la entrada a Mapa de Varka 7.",
-            "id": "Memungkinkan masuk ke Peta Varka 7.",
-            "ja": "バルカ要塞 第7要塞 入場時、決まった回数だけ使えます。",
-            "pl": "Umożliwia wejście do Mapa Varki 7.",
-            "pt": "Permite a entrada em Mapa de Varka 7.",
-            "ru": "Позволяет войти в Карта Варки 7.",
-            "tl": "Pinapagana ang pagpasok sa Varka Mapa 7.",
-            "uk": "Дозволяє вхід у Варка Карта 7.",
-            "vi": "Cho phép vào Varka bản đồ 7.",
-            "zh-TW": "允許進入 瓦爾卡地圖 7。"
+            "vi": "Cho phép vào Varka bản đồ 7."
           },
           "color": "blue"
         },
@@ -6919,17 +5032,7 @@
         {
           "text": {
             "en": "Can enter the Sunday map.",
-            "de": "Kann die Karte für Sonntag betreten.",
-            "es": "Puede ingresar al mapa del domingo.",
-            "id": "Bisa masuk ke map hari Minggu.",
-            "ja": "バルカ要塞の第7要塞に入場できます。",
-            "pl": "Można wejść na niedzielną mapę.",
-            "pt": "Pode entrar no mapa de domingo.",
-            "ru": "Можно войти в воскресную карту.",
-            "tl": "Maaaring pumasok sa mapa ng Linggo.",
-            "uk": "Можна ввести недільну карту.",
-            "vi": "Vào được bản đồ Chủ Nhật.",
-            "zh-TW": "可以進入周日地圖。"
+            "vi": "Vào được bản đồ Chủ Nhật."
           }
         }
       ],
@@ -6957,10 +5060,6 @@
       "number": 128,
       "name": {
         "en": "Hawk Figurine",
-        "de": "Falkenfigur",
-        "es": "Figura de Halcón",
-        "pl": "Figurka jastrzębia",
-        "pt": "Estatueta de falcão",
         "vi": "Tượng Chim Ưng"
       },
       "groundLabels": [{"style": "charm"}],
@@ -6982,10 +5081,6 @@
       "number": 129,
       "name": {
         "en": "Goat Figurine",
-        "de": "Ziegenfigur",
-        "es": "Figura de Cabra",
-        "pl": "Figurka kozy",
-        "pt": "Estatueta de bode",
         "vi": "Tượng Dê"
       },
       "groundLabels": [{"style": "charm"}],
@@ -7007,10 +5102,6 @@
       "number": 130,
       "name": {
         "en": "Oak Charm",
-        "de": "Eichen-Glücksbringer",
-        "es": "Amuleto de Roble",
-        "pl": "Dębowy amulet",
-        "pt": "Amuleto de carvalho",
         "vi": "Bùa Sồi"
       },
       "groundLabels": [{"style": "charm"}],
@@ -7032,10 +5123,6 @@
       "number": 131,
       "name": {
         "en": "Maple Charm",
-        "de": "Ahorn-Glücksbringer",
-        "es": "Amuleto de Arce",
-        "pl": "Klonowy amulet",
-        "pt": "Amuleto de bordo",
         "vi": "Bùa Phong"
       },
       "groundLabels": [{"style": "charm"}],
@@ -7057,10 +5144,6 @@
       "number": 132,
       "name": {
         "en": "Golden Oak Charm",
-        "de": "Goldener Eichen-Glücksbringer",
-        "es": "Amuleto Dorado de Roble",
-        "pl": "Złoty dębowy amulet",
-        "pt": "Amuleto de carvalho dourado",
         "vi": "Bùa Sồi Vàng"
       },
       "groundLabels": [{"style": "charm"}],
@@ -7082,10 +5165,6 @@
       "number": 133,
       "name": {
         "en": "Golden Maple Charm",
-        "de": "Goldener Ahorn-Glücksbringer",
-        "es": "Amuleto Dorado de Arce",
-        "pl": "Złoty klonowy amulet",
-        "pt": "Amuleto de bordo dourado",
         "vi": "Bùa Phong Vàng"
       },
       "groundLabels": [{"style": "charm"}],
@@ -7107,10 +5186,6 @@
       "number": 134,
       "name": {
         "en": "Worn Horseshoe",
-        "de": "Abgenutztes Hufeisen",
-        "es": "Herradura usada",
-        "pl": "Zużyta podkowa",
-        "pt": "Ferradura gasta",
         "vi": "Móng Ngựa Mòn"
       },
       "groundLabels": [{"style": "charm"}],
@@ -7132,10 +5207,6 @@
       "number": 135,
       "name": {
         "en": "1st Lucky Armor Ticket",
-        "de": "1. Glücksticket: Rüstung",
-        "es": "1er Boleto Armadura de la Suerte",
-        "pl": "Bilet szczęścia I na zbroję",
-        "pt": "1º Bilhete de Armadura da Sorte",
         "vi": "Vé Giáp May Mắn Lần 1"
       },
       "tags": ["luckyItemTicket"],
@@ -7175,10 +5246,6 @@
       "number": 136,
       "name": {
         "en": "1st Lucky Pants Ticket",
-        "de": "1. Glücksticket: Hose",
-        "es": "1er Boleto Pantalones de la Suerte",
-        "pl": "Bilet szczęścia I na spodnie",
-        "pt": "1º Bilhete de Calças da Sorte",
         "vi": "Vé Quần May Mắn Lần 1"
       },
       "tags": ["luckyItemTicket"],
@@ -7218,10 +5285,6 @@
       "number": 137,
       "name": {
         "en": "1st Lucky Helm Ticket",
-        "de": "1. Glücksticket: Helm",
-        "es": "1er Boleto Yelmo de la Suerte",
-        "pl": "Bilet szczęścia I na hełm",
-        "pt": "1º Bilhete de Elmo da Sorte",
         "vi": "Vé Mũ May Mắn Lần 1"
       },
       "tags": ["luckyItemTicket"],
@@ -7261,10 +5324,6 @@
       "number": 138,
       "name": {
         "en": "1st Lucky Gloves Ticket",
-        "de": "1. Glücksticket: Handschuhe",
-        "es": "1er Boleto Guantes de la Suerte",
-        "pl": "Bilet szczęścia I na rękawice",
-        "pt": "1º Bilhete de Luvas da Sorte",
         "vi": "Vé Găng Tay May Mắn Lần 1"
       },
       "tags": ["luckyItemTicket"],
@@ -7304,10 +5363,6 @@
       "number": 139,
       "name": {
         "en": "1st Lucky Boots Ticket",
-        "de": "1. Glücksticket: Stiefel",
-        "es": "1er Boleto Botas de la Suerte",
-        "pl": "Bilet szczęścia I na buty",
-        "pt": "1º Bilhete de Botas da Sorte",
         "vi": "Vé Giày May Mắn Lần 1"
       },
       "tags": ["luckyItemTicket"],
@@ -7347,10 +5402,6 @@
       "number": 140,
       "name": {
         "en": "2nd Lucky Armor Ticket",
-        "de": "2. Glücksticket: Rüstung",
-        "es": "2º Boleto Armadura de la Suerte",
-        "pl": "Bilet szczęścia II na zbroję",
-        "pt": "2º Bilhete de Armadura da Sorte",
         "vi": "Vé Giáp May Mắn Lần 2"
       },
       "tags": ["luckyItemTicket"],
@@ -7390,10 +5441,6 @@
       "number": 141,
       "name": {
         "en": "2nd Lucky Pants Ticket",
-        "de": "2. Glücksticket: Hose",
-        "es": "2º Boleto Pantalones de la Suerte",
-        "pl": "Bilet szczęścia II na spodnie",
-        "pt": "2º Bilhete de Calças da Sorte",
         "vi": "Vé Quần May Mắn Lần 2"
       },
       "tags": ["luckyItemTicket"],
@@ -7433,10 +5480,6 @@
       "number": 142,
       "name": {
         "en": "2nd Lucky Helm Ticket",
-        "de": "2. Glücksticket: Helm",
-        "es": "2º Boleto Yelmo de la Suerte",
-        "pl": "Bilet szczęścia II na hełm",
-        "pt": "2º Bilhete de Elmo da Sorte",
         "vi": "Vé Mũ May Mắn Lần 2"
       },
       "tags": ["luckyItemTicket"],
@@ -7476,10 +5519,6 @@
       "number": 143,
       "name": {
         "en": "2nd Lucky Gloves Ticket",
-        "de": "2. Glücksticket: Handschuhe",
-        "es": "2º Boleto Guantes de la Suerte",
-        "pl": "Bilet szczęścia II na rękawice",
-        "pt": "2º Bilhete de Luvas da Sorte",
         "vi": "Vé Găng Tay May Mắn Lần 2"
       },
       "tags": ["luckyItemTicket"],
@@ -7519,10 +5558,6 @@
       "number": 144,
       "name": {
         "en": "2nd Lucky Boots Ticket",
-        "de": "2. Glücksticket: Stiefel",
-        "es": "2º Boleto Botas de la Suerte",
-        "pl": "Bilet szczęścia II na buty",
-        "pt": "2º Bilhete de Botas da Sorte",
         "vi": "Vé Giày May Mắn Lần 2"
       },
       "tags": ["luckyItemTicket"],
@@ -7562,9 +5597,7 @@
       "number": 145,
       "name": {
         "en": "Spirit Map Fragment",
-        "de": "Geisterkarten-Fragment",
-        "vi": "Mảnh Bản Đồ Linh Hồn",
-        "zh-CN": "灵魂地图碎片"
+        "vi": "Mảnh Bản Đồ Linh Hồn"
       },
       "width": 1,
       "height": 1,
@@ -7583,9 +5616,7 @@
       "number": 146,
       "name": {
         "en": "Spirit Map",
-        "de": "Geisterkarte",
-        "vi": "Bản Đồ Linh Hồn",
-        "zh-CN": "灵魂地图"
+        "vi": "Bản Đồ Linh Hồn"
       },
       "width": 1,
       "height": 1,
@@ -7604,9 +5635,7 @@
       "number": 147,
       "name": {
         "en": "Trophies of Battle",
-        "de": "Kriegstrophäen",
-        "vi": "Chiến Tích Trận Đánh",
-        "zh-CN": "战斗战利品"
+        "vi": "Chiến Tích Trận Đánh"
       },
       "width": 1,
       "height": 1,
@@ -7625,9 +5654,7 @@
       "number": 148,
       "name": {
         "en": "Green Ink",
-        "de": "Grüne Tinte",
-        "vi": "Mực Xanh Lá",
-        "zh-CN": "绿色墨水"
+        "vi": "Mực Xanh Lá"
       },
       "width": 1,
       "height": 2,
@@ -7648,9 +5675,7 @@
       "number": 149,
       "name": {
         "en": "Blue Ink",
-        "de": "Blaue Tinte",
-        "vi": "Mực Xanh Dương",
-        "zh-CN": "蓝色墨水"
+        "vi": "Mực Xanh Dương"
       },
       "width": 1,
       "height": 2,
@@ -7671,9 +5696,7 @@
       "number": 150,
       "name": {
         "en": "Red Ink",
-        "de": "Rote Tinte",
-        "vi": "Mực Đỏ",
-        "zh-CN": "红色墨水"
+        "vi": "Mực Đỏ"
       },
       "width": 1,
       "height": 2,
@@ -7694,9 +5717,7 @@
       "number": 151,
       "name": {
         "en": "Parchment of Soul",
-        "de": "Pergament der Seele",
-        "vi": "Giấy Da Linh Hồn",
-        "zh-CN": "灵魂羊皮纸"
+        "vi": "Giấy Da Linh Hồn"
       },
       "width": 1,
       "height": 2,
@@ -7717,9 +5738,7 @@
       "number": 152,
       "name": {
         "en": "Scroll of Green Oblivion",
-        "de": "Schriftrolle der grünen Vergessenheit",
-        "vi": "Cuộn Lãng Quên Xanh Lá",
-        "zh-CN": "绿色遗忘卷轴"
+        "vi": "Cuộn Lãng Quên Xanh Lá"
       },
       "width": 2,
       "height": 2,
@@ -7739,9 +5758,7 @@
       "number": 153,
       "name": {
         "en": "Scroll of Blue Oblivion",
-        "de": "Schriftrolle der blauen Vergessenheit",
-        "vi": "Cuộn Lãng Quên Xanh Dương",
-        "zh-CN": "蓝色遗忘卷轴"
+        "vi": "Cuộn Lãng Quên Xanh Dương"
       },
       "width": 2,
       "height": 2,
@@ -7761,9 +5778,7 @@
       "number": 154,
       "name": {
         "en": "Scroll of Red Oblivion",
-        "de": "Schriftrolle der roten Vergessenheit",
-        "vi": "Cuộn Lãng Quên Đỏ",
-        "zh-CN": "红色遗忘卷轴"
+        "vi": "Cuộn Lãng Quên Đỏ"
       },
       "width": 2,
       "height": 2,
@@ -7783,9 +5798,7 @@
       "number": 155,
       "name": {
         "en": "Scroll of Gray Oblivion",
-        "de": "Schriftrolle der grauen Vergessenheit",
-        "vi": "Cuộn Lãng Quên Xám",
-        "zh-CN": "灰色遗忘卷轴"
+        "vi": "Cuộn Lãng Quên Xám"
       },
       "width": 2,
       "height": 2,
@@ -7805,9 +5818,7 @@
       "number": 156,
       "name": {
         "en": "Sealed Green Oblivion Scroll",
-        "de": "Versiegelte grüne Vergessenheitsrolle",
-        "vi": "Cuộn Lãng Quên Xanh Lá Phong Ấn",
-        "zh-CN": "封印的绿色遗忘卷轴"
+        "vi": "Cuộn Lãng Quên Xanh Lá Phong Ấn"
       },
       "width": 2,
       "height": 2,
@@ -7828,9 +5839,7 @@
       "number": 157,
       "name": {
         "en": "Sealed Blue Oblivion Scroll",
-        "de": "Versiegelte blaue Vergessenheitsrolle",
-        "vi": "Cuộn Lãng Quên Xanh Dương Phong Ấn",
-        "zh-CN": "封印的蓝色遗忘卷轴"
+        "vi": "Cuộn Lãng Quên Xanh Dương Phong Ấn"
       },
       "width": 2,
       "height": 2,
@@ -7851,9 +5860,7 @@
       "number": 158,
       "name": {
         "en": "Sealed Red Oblivion Scroll",
-        "de": "Versiegelte rote Vergessenheitsrolle",
-        "vi": "Cuộn Lãng Quên Đỏ Phong Ấn",
-        "zh-CN": "封印的红色遗忘卷轴"
+        "vi": "Cuộn Lãng Quên Đỏ Phong Ấn"
       },
       "width": 2,
       "height": 2,
@@ -7874,9 +5881,7 @@
       "number": 159,
       "name": {
         "en": "Sealed Gray Oblivion Scroll",
-        "de": "Versiegelte graue Vergessenheitsrolle",
-        "vi": "Cuộn Lãng Quên Xám Phong Ấn",
-        "zh-CN": "封印的灰色遗忘卷轴"
+        "vi": "Cuộn Lãng Quên Xám Phong Ấn"
       },
       "width": 2,
       "height": 2,
@@ -7897,9 +5902,7 @@
       "number": 160,
       "name": {
         "en": "Protection Talisman",
-        "de": "Schutztalisman",
-        "vi": "Bùa Bảo Hộ",
-        "zh-CN": "保护符咒"
+        "vi": "Bùa Bảo Hộ"
       },
       "width": 1,
       "height": 1,
@@ -7921,9 +5924,7 @@
       "number": 161,
       "name": {
         "en": "Cooperation Talisman",
-        "de": "Kooperationstalisman",
-        "vi": "Bùa Hợp Tác",
-        "zh-CN": "合作符咒"
+        "vi": "Bùa Hợp Tác"
       },
       "width": 1,
       "height": 1,
@@ -7945,9 +5946,7 @@
       "number": 162,
       "name": {
         "en": "Fighter Amulet",
-        "de": "Kämpfer-Amulett",
-        "vi": "Bùa Võ Sĩ",
-        "zh-CN": "格斗家护符"
+        "vi": "Bùa Võ Sĩ"
       },
       "width": 1,
       "height": 1,
@@ -7967,9 +5966,7 @@
       "number": 163,
       "name": {
         "en": "Robot Knight Ring",
-        "de": "Roboterritter-Ring",
-        "vi": "Nhẫn Hiệp Sĩ Robot",
-        "zh-CN": "机器人骑士戒指"
+        "vi": "Nhẫn Hiệp Sĩ Robot"
       },
       "width": 1,
       "height": 1,
@@ -7994,9 +5991,7 @@
       "number": 164,
       "name": {
         "en": "Mini Robot Ring",
-        "de": "Mini-Roboter-Ring",
-        "vi": "Nhẫn Robot Nhỏ",
-        "zh-CN": "迷你机器人戒指"
+        "vi": "Nhẫn Robot Nhỏ"
       },
       "width": 1,
       "height": 1,
@@ -8021,9 +6016,7 @@
       "number": 165,
       "name": {
         "en": "Great Heavenly Mage Ring",
-        "de": "Großer Himmlischer Magierring",
-        "vi": "Nhẫn Đại Pháp Sư Thiên Đàng",
-        "zh-CN": "大天法师戒指"
+        "vi": "Nhẫn Đại Pháp Sư Thiên Đàng"
       },
       "width": 1,
       "height": 1,
@@ -8048,9 +6041,7 @@
       "number": 166,
       "name": {
         "en": "Brown Panda Transformation Ring",
-        "de": "Brauner Panda-Verwandlungsring",
-        "vi": "Nhẫn Biến Hình Gấu Trúc Nâu",
-        "zh-CN": "棕色熊猫变身戒指"
+        "vi": "Nhẫn Biến Hình Gấu Trúc Nâu"
       },
       "width": 1,
       "height": 1,
@@ -8075,9 +6066,7 @@
       "number": 168,
       "name": {
         "en": "Gold Character Card",
-        "de": "Goldene Charakterkarte",
-        "vi": "Thẻ Nhân Vật Vàng",
-        "zh-CN": "黄金角色卡"
+        "vi": "Thẻ Nhân Vật Vàng"
       },
       "width": 1,
       "height": 1,
@@ -8100,9 +6089,7 @@
       "number": 169,
       "name": {
         "en": "Decoration Ring",
-        "de": "Dekorationsring",
-        "vi": "Nhẫn Trang Trí",
-        "zh-CN": "装饰戒指"
+        "vi": "Nhẫn Trang Trí"
       },
       "width": 1,
       "height": 1,
@@ -8123,9 +6110,7 @@
       "number": 170,
       "name": {
         "en": "Blessed Decoration Ring",
-        "de": "Gesegneter Dekorationsring",
-        "vi": "Nhẫn Trang Trí Ban Phước",
-        "zh-CN": "祝福装饰戒指"
+        "vi": "Nhẫn Trang Trí Ban Phước"
       },
       "width": 1,
       "height": 1,
@@ -8146,9 +6131,7 @@
       "number": 171,
       "name": {
         "en": "Necklace of Agony",
-        "de": "Halskette der Qual",
-        "vi": "Dây Chuyền Thống Khổ",
-        "zh-CN": "痛苦项链"
+        "vi": "Dây Chuyền Thống Khổ"
       },
       "width": 1,
       "height": 1,
@@ -8172,9 +6155,7 @@
       "number": 172,
       "name": {
         "en": "Solid Symbol",
-        "de": "Festes Symbol",
-        "vi": "Biểu Tượng Vững Chắc",
-        "zh-CN": "坚固徽章"
+        "vi": "Biểu Tượng Vững Chắc"
       },
       "width": 1,
       "height": 1,
@@ -8198,9 +6179,7 @@
       "number": 173,
       "name": {
         "en": "Ring of Ultimatum",
-        "de": "Ring des Ultimatums",
-        "vi": "Nhẫn Tối Hậu Thư",
-        "zh-CN": "最后通牒戒指"
+        "vi": "Nhẫn Tối Hậu Thư"
       },
       "width": 1,
       "height": 1,
@@ -8224,9 +6203,7 @@
       "number": 174,
       "name": {
         "en": "Ring of Block",
-        "de": "Ring des Blockens",
-        "vi": "Nhẫn Phòng Thủ",
-        "zh-CN": "格挡戒指"
+        "vi": "Nhẫn Phòng Thủ"
       },
       "width": 1,
       "height": 1,
@@ -8250,9 +6227,7 @@
       "number": 175,
       "name": {
         "en": "Protector Protection Ring",
-        "de": "Beschützer-Schutzring",
-        "vi": "Nhẫn Bảo Hộ Của Hộ Vệ",
-        "zh-CN": "守护者保护戒指"
+        "vi": "Nhẫn Bảo Hộ Của Hộ Vệ"
       },
       "width": 1,
       "height": 1,
@@ -8276,9 +6251,7 @@
       "number": 176,
       "name": {
         "en": "Protection Ring",
-        "de": "Schutzring",
-        "vi": "Nhẫn Bảo Hộ",
-        "zh-CN": "保护戒指"
+        "vi": "Nhẫn Bảo Hộ"
       },
       "width": 1,
       "height": 1,
@@ -8302,9 +6275,7 @@
       "number": 177,
       "name": {
         "en": "Talisman of Ascension I",
-        "de": "Talisman des Aufstiegs I",
-        "vi": "Bùa Thăng Hoa I",
-        "zh-CN": "飞升护符 I"
+        "vi": "Bùa Thăng Hoa I"
       },
       "width": 1,
       "height": 1,
@@ -8326,9 +6297,7 @@
       "number": 178,
       "name": {
         "en": "Talisman of Ascension II",
-        "de": "Talisman des Aufstiegs II",
-        "vi": "Bùa Thăng Hoa II",
-        "zh-CN": "飞升护符 II"
+        "vi": "Bùa Thăng Hoa II"
       },
       "width": 1,
       "height": 1,
@@ -8350,9 +6319,7 @@
       "number": 179,
       "name": {
         "en": "Talisman of Ascension III",
-        "de": "Talisman des Aufstiegs III",
-        "vi": "Bùa Thăng Hoa III",
-        "zh-CN": "飞升护符 III"
+        "vi": "Bùa Thăng Hoa III"
       },
       "width": 1,
       "height": 1,
@@ -8374,9 +6341,7 @@
       "number": 180,
       "name": {
         "en": "Seal of Ascension II",
-        "de": "Siegel des Aufstiegs II",
-        "vi": "Ấn Thăng Hoa II",
-        "zh-CN": "飞升印章 II"
+        "vi": "Ấn Thăng Hoa II"
       },
       "width": 1,
       "height": 1,
@@ -8399,9 +6364,7 @@
       "number": 181,
       "name": {
         "en": "Master Seal of Ascension II",
-        "de": "Meistersiegel des Aufstiegs II",
-        "vi": "Ấn Thăng Hoa Bậc Thầy II",
-        "zh-CN": "大师飞升印章 II"
+        "vi": "Ấn Thăng Hoa Bậc Thầy II"
       },
       "width": 1,
       "height": 1,
@@ -8423,9 +6386,7 @@
       "number": 210,
       "name": {
         "en": "WereRabbit Egg",
-        "de": "Werkaninchen-Ei",
-        "vi": "Trứng Thỏ Ma",
-        "zh-CN": "狼兔蛋"
+        "vi": "Trứng Thỏ Ma"
       },
       "width": 1,
       "height": 1,
@@ -8448,9 +6409,7 @@
       "number": 211,
       "name": {
         "en": "Evolution Stone",
-        "de": "Entwicklungsstein",
-        "vi": "Đá Tiến Hóa",
-        "zh-CN": "进化石"
+        "vi": "Đá Tiến Hóa"
       },
       "width": 1,
       "height": 1,
@@ -8472,9 +6431,7 @@
       "number": 212,
       "name": {
         "en": "Luki",
-        "de": "Luki",
-        "vi": "Luki",
-        "zh-CN": "路基"
+        "vi": "Luki"
       },
       "width": 1,
       "height": 1,
@@ -8500,9 +6457,7 @@
       "number": 213,
       "name": {
         "en": "Luki (Evolved)",
-        "de": "Luki (Entwickelt)",
-        "vi": "Luki (Tiến hóa)",
-        "zh-CN": "路基（进化）"
+        "vi": "Luki (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -8524,9 +6479,7 @@
       "number": 214,
       "name": {
         "en": "Tony",
-        "de": "Tony",
-        "vi": "Tony",
-        "zh-CN": "托尼"
+        "vi": "Tony"
       },
       "width": 1,
       "height": 1,
@@ -8552,9 +6505,7 @@
       "number": 215,
       "name": {
         "en": "Tony (Evolved)",
-        "de": "Tony (Entwickelt)",
-        "vi": "Tony (Tiến hóa)",
-        "zh-CN": "托尼（进化）"
+        "vi": "Tony (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -8576,9 +6527,7 @@
       "number": 216,
       "name": {
         "en": "Nymph",
-        "de": "Nymphe",
-        "vi": "Nữ Thần Rừng",
-        "zh-CN": "仙女"
+        "vi": "Nữ Thần Rừng"
       },
       "width": 1,
       "height": 1,
@@ -8604,9 +6553,7 @@
       "number": 217,
       "name": {
         "en": "Nymph (Evolved)",
-        "de": "Nymphe (Entwickelt)",
-        "vi": "Nữ Thần Rừng (Tiến hóa)",
-        "zh-CN": "仙女（进化）"
+        "vi": "Nữ Thần Rừng (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -8628,9 +6575,7 @@
       "number": 218,
       "name": {
         "en": "Safi",
-        "de": "Safi",
-        "vi": "Safi",
-        "zh-CN": "萨菲"
+        "vi": "Safi"
       },
       "width": 1,
       "height": 1,
@@ -8656,9 +6601,7 @@
       "number": 219,
       "name": {
         "en": "Safi (Evolved)",
-        "de": "Safi (Entwickelt)",
-        "vi": "Safi (Tiến hóa)",
-        "zh-CN": "萨菲（进化）"
+        "vi": "Safi (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -8680,9 +6623,7 @@
       "number": 220,
       "name": {
         "en": "Lucky Bag Egg",
-        "de": "Glücksbeutel-Ei",
-        "vi": "Trứng Túi May Mắn",
-        "zh-CN": "幸运袋蛋"
+        "vi": "Trứng Túi May Mắn"
       },
       "width": 1,
       "height": 1,
@@ -8705,9 +6646,7 @@
       "number": 221,
       "name": {
         "en": "Fire Flame Ghost Egg",
-        "de": "Flammengeister-Ei",
-        "vi": "Trứng Ma Lửa",
-        "zh-CN": "火焰幽灵蛋"
+        "vi": "Trứng Ma Lửa"
       },
       "width": 1,
       "height": 1,
@@ -8730,9 +6669,7 @@
       "number": 222,
       "name": {
         "en": "Golden Goblin Egg",
-        "de": "Goldenes Goblin-Ei",
-        "vi": "Trứng Yêu Tinh Vàng",
-        "zh-CN": "黄金哥布林蛋"
+        "vi": "Trứng Yêu Tinh Vàng"
       },
       "width": 1,
       "height": 1,
@@ -8755,9 +6692,7 @@
       "number": 223,
       "name": {
         "en": "William",
-        "de": "William",
-        "vi": "William",
-        "zh-CN": "威廉"
+        "vi": "William"
       },
       "width": 1,
       "height": 1,
@@ -8783,9 +6718,7 @@
       "number": 224,
       "name": {
         "en": "William (Evolved)",
-        "de": "William (Entwickelt)",
-        "vi": "William (Tiến hóa)",
-        "zh-CN": "威廉（进化）"
+        "vi": "William (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -8807,9 +6740,7 @@
       "number": 225,
       "name": {
         "en": "Paul",
-        "de": "Paul",
-        "vi": "Paul",
-        "zh-CN": "保罗"
+        "vi": "Paul"
       },
       "width": 1,
       "height": 1,
@@ -8835,9 +6766,7 @@
       "number": 226,
       "name": {
         "en": "Paul (Evolved)",
-        "de": "Paul (Entwickelt)",
-        "vi": "Paul (Tiến hóa)",
-        "zh-CN": "保罗（进化）"
+        "vi": "Paul (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -8859,9 +6788,7 @@
       "number": 227,
       "name": {
         "en": "Chiron",
-        "de": "Chiron",
-        "vi": "Chiron",
-        "zh-CN": "喀戎"
+        "vi": "Chiron"
       },
       "width": 1,
       "height": 1,
@@ -8887,9 +6814,7 @@
       "number": 228,
       "name": {
         "en": "Chiron (Evolved)",
-        "de": "Chiron (Entwickelt)",
-        "vi": "Chiron (Tiến hóa)",
-        "zh-CN": "喀戎（进化）"
+        "vi": "Chiron (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -8911,9 +6836,7 @@
       "number": 229,
       "name": {
         "en": "Wooparoo",
-        "de": "Wooparoo",
-        "vi": "Wooparoo",
-        "zh-CN": "乌帕鲁"
+        "vi": "Wooparoo"
       },
       "width": 1,
       "height": 1,
@@ -8939,9 +6862,7 @@
       "number": 230,
       "name": {
         "en": "Wooparoo (Evolved)",
-        "de": "Wooparoo (Entwickelt)",
-        "vi": "Wooparoo (Tiến hóa)",
-        "zh-CN": "乌帕鲁（进化）"
+        "vi": "Wooparoo (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -8963,9 +6884,7 @@
       "number": 231,
       "name": {
         "en": "Tibetton",
-        "de": "Tibetton",
-        "vi": "Tibetton",
-        "zh-CN": "蒂贝顿"
+        "vi": "Tibetton"
       },
       "width": 1,
       "height": 1,
@@ -8991,9 +6910,7 @@
       "number": 232,
       "name": {
         "en": "Tibetton (Evolved)",
-        "de": "Tibetton (Entwickelt)",
-        "vi": "Tibetton (Tiến hóa)",
-        "zh-CN": "蒂贝顿（进化）"
+        "vi": "Tibetton (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -9015,9 +6932,7 @@
       "number": 233,
       "name": {
         "en": "Witch",
-        "de": "Hexe",
-        "vi": "Phù Thủy",
-        "zh-CN": "女巫"
+        "vi": "Phù Thủy"
       },
       "width": 1,
       "height": 1,
@@ -9043,9 +6958,7 @@
       "number": 234,
       "name": {
         "en": "Witch (evolved)",
-        "de": "Hexe (Entwickelt)",
-        "vi": "Phù Thủy (Tiến hóa)",
-        "zh-CN": "女巫（进化）"
+        "vi": "Phù Thủy (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -9067,9 +6980,7 @@
       "number": 235,
       "name": {
         "en": "Skull",
-        "de": "Schädel",
-        "vi": "Đầu Lâu",
-        "zh-CN": "骷髅"
+        "vi": "Đầu Lâu"
       },
       "width": 1,
       "height": 1,
@@ -9095,9 +7006,7 @@
       "number": 236,
       "name": {
         "en": "Skull (evolved)",
-        "de": "Schädel (Entwickelt)",
-        "vi": "Đầu Lâu (Tiến hóa)",
-        "zh-CN": "骷髅（进化）"
+        "vi": "Đầu Lâu (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -9119,9 +7028,7 @@
       "number": 237,
       "name": {
         "en": "Pumpy",
-        "de": "Pumpy",
-        "vi": "Pumpy",
-        "zh-CN": "南瓜仔"
+        "vi": "Pumpy"
       },
       "width": 1,
       "height": 1,
@@ -9147,9 +7054,7 @@
       "number": 238,
       "name": {
         "en": "Pumpy (evolved)",
-        "de": "Pumpy (Entwickelt)",
-        "vi": "Pumpy (Tiến hóa)",
-        "zh-CN": "南瓜仔（进化）"
+        "vi": "Pumpy (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -9171,9 +7076,7 @@
       "number": 239,
       "name": {
         "en": "Muun Energy Converter",
-        "de": "Muun-Energiewandler",
-        "vi": "Bộ Chuyển Đổi Năng Lượng Muun",
-        "zh-CN": "萌宠能量转换器"
+        "vi": "Bộ Chuyển Đổi Năng Lượng Muun"
       },
       "width": 1,
       "height": 1,
@@ -9194,9 +7097,7 @@
       "number": 240,
       "name": {
         "en": "Wizardry Stone",
-        "de": "Zauberstein",
-        "vi": "Đá Ma Pháp",
-        "zh-CN": "魔力石"
+        "vi": "Đá Ma Pháp"
       },
       "width": 1,
       "height": 1,
@@ -9218,9 +7119,7 @@
       "number": 241,
       "name": {
         "en": "Savath",
-        "de": "Savath",
-        "vi": "Savath",
-        "zh-CN": "萨瓦斯"
+        "vi": "Savath"
       },
       "width": 1,
       "height": 1,
@@ -9246,9 +7145,7 @@
       "number": 242,
       "name": {
         "en": "Savath (Evolved)",
-        "de": "Savath (Entwickelt)",
-        "vi": "Savath (Tiến hóa)",
-        "zh-CN": "萨瓦斯（进化）"
+        "vi": "Savath (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -9270,9 +7167,7 @@
       "number": 243,
       "name": {
         "en": "Lycan",
-        "de": "Lykan",
-        "vi": "Người Sói Lycan",
-        "zh-CN": "狼人"
+        "vi": "Người Sói Lycan"
       },
       "width": 1,
       "height": 1,
@@ -9298,9 +7193,7 @@
       "number": 244,
       "name": {
         "en": "Lycan (Evolved)",
-        "de": "Lykan (Entwickelt)",
-        "vi": "Người Sói Lycan (Tiến hóa)",
-        "zh-CN": "狼人（进化）"
+        "vi": "Người Sói Lycan (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -9322,9 +7215,7 @@
       "number": 245,
       "name": {
         "en": "Torby",
-        "de": "Torby",
-        "vi": "Torby",
-        "zh-CN": "托比"
+        "vi": "Torby"
       },
       "width": 1,
       "height": 1,
@@ -9350,9 +7241,7 @@
       "number": 246,
       "name": {
         "en": "Torby (Evolved)",
-        "de": "Torby (Entwickelt)",
-        "vi": "Torby (Tiến hóa)",
-        "zh-CN": "托比（进化）"
+        "vi": "Torby (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -9374,9 +7263,7 @@
       "number": 252,
       "name": {
         "en": "Seiren",
-        "de": "Sirene",
-        "vi": "Mỹ Nhân Ngư Seiren",
-        "zh-CN": "塞壬"
+        "vi": "Mỹ Nhân Ngư Seiren"
       },
       "width": 1,
       "height": 1,
@@ -9402,9 +7289,7 @@
       "number": 253,
       "name": {
         "en": "Seiren (Evolved)",
-        "de": "Sirene (Entwickelt)",
-        "vi": "Mỹ Nhân Ngư Seiren (Tiến hóa)",
-        "zh-CN": "塞壬（进化）"
+        "vi": "Mỹ Nhân Ngư Seiren (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -9426,9 +7311,7 @@
       "number": 254,
       "name": {
         "en": "Behemoth",
-        "de": "Behemoth",
-        "vi": "Behemoth",
-        "zh-CN": "巨兽"
+        "vi": "Behemoth"
       },
       "width": 1,
       "height": 1,
@@ -9454,9 +7337,7 @@
       "number": 255,
       "name": {
         "en": "Behemoth (Evolved)",
-        "de": "Behemoth (Entwickelt)",
-        "vi": "Behemoth (Tiến hóa)",
-        "zh-CN": "巨兽（进化）"
+        "vi": "Behemoth (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -9478,9 +7359,7 @@
       "number": 256,
       "name": {
         "en": "Loggle",
-        "de": "Loggle",
-        "vi": "Loggle",
-        "zh-CN": "洛格尔"
+        "vi": "Loggle"
       },
       "width": 1,
       "height": 1,
@@ -9506,9 +7385,7 @@
       "number": 257,
       "name": {
         "en": "Loggle (Evolved)",
-        "de": "Loggle (Entwickelt)",
-        "vi": "Loggle (Tiến hóa)",
-        "zh-CN": "洛格尔（进化）"
+        "vi": "Loggle (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -9530,9 +7407,7 @@
       "number": 258,
       "name": {
         "en": "Mino",
-        "de": "Mino",
-        "vi": "Mino",
-        "zh-CN": "米诺"
+        "vi": "Mino"
       },
       "width": 1,
       "height": 1,
@@ -9558,9 +7433,7 @@
       "number": 259,
       "name": {
         "en": "Mino (Evolved)",
-        "de": "Mino (Entwickelt)",
-        "vi": "Mino (Tiến hóa)",
-        "zh-CN": "米诺（进化）"
+        "vi": "Mino (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -9582,9 +7455,7 @@
       "number": 260,
       "name": {
         "en": "Hound",
-        "de": "Jagdhund",
-        "vi": "Chó Săn",
-        "zh-CN": "猎犬"
+        "vi": "Chó Săn"
       },
       "width": 1,
       "height": 1,
@@ -9610,9 +7481,7 @@
       "number": 261,
       "name": {
         "en": "Hound (Evolved)",
-        "de": "Jagdhund (Entwickelt)",
-        "vi": "Chó Săn (Tiến hóa)",
-        "zh-CN": "猎犬（进化）"
+        "vi": "Chó Săn (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -9634,9 +7503,7 @@
       "number": 262,
       "name": {
         "en": "Trive",
-        "de": "Trive",
-        "vi": "Trive",
-        "zh-CN": "特莱夫"
+        "vi": "Trive"
       },
       "width": 1,
       "height": 1,
@@ -9662,9 +7529,7 @@
       "number": 263,
       "name": {
         "en": "Trive (Evolved)",
-        "de": "Trive (Entwickelt)",
-        "vi": "Trive (Tiến hóa)",
-        "zh-CN": "特莱夫（进化）"
+        "vi": "Trive (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -9686,9 +7551,7 @@
       "number": 264,
       "name": {
         "en": "Vogan",
-        "de": "Vogan",
-        "vi": "Vogan",
-        "zh-CN": "沃甘"
+        "vi": "Vogan"
       },
       "width": 1,
       "height": 1,
@@ -9714,9 +7577,7 @@
       "number": 265,
       "name": {
         "en": "Vogan (Evolved)",
-        "de": "Vogan (Entwickelt)",
-        "vi": "Vogan (Tiến hóa)",
-        "zh-CN": "沃甘（进化）"
+        "vi": "Vogan (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -9738,9 +7599,7 @@
       "number": 266,
       "name": {
         "en": "Cyclop",
-        "de": "Zyklop",
-        "vi": "Khổng Lồ Một Mắt",
-        "zh-CN": "独眼巨人"
+        "vi": "Khổng Lồ Một Mắt"
       },
       "width": 1,
       "height": 1,
@@ -9766,9 +7625,7 @@
       "number": 267,
       "name": {
         "en": "Cyclop (Evolved)",
-        "de": "Zyklop (Entwickelt)",
-        "vi": "Khổng Lồ Một Mắt (Tiến hóa)",
-        "zh-CN": "独眼巨人（进化）"
+        "vi": "Khổng Lồ Một Mắt (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -9790,9 +7647,7 @@
       "number": 268,
       "name": {
         "en": "Dark Transformation Ring",
-        "de": "Dunkler Verwandlungsring",
-        "vi": "Nhẫn Biến Hình Bóng Tối",
-        "zh-CN": "暗黑变身戒指"
+        "vi": "Nhẫn Biến Hình Bóng Tối"
       },
       "width": 1,
       "height": 1,
@@ -9817,9 +7672,7 @@
       "number": 270,
       "name": {
         "en": "Bonf",
-        "de": "Bonf",
-        "vi": "Bonf",
-        "zh-CN": "邦夫"
+        "vi": "Bonf"
       },
       "width": 1,
       "height": 1,
@@ -9845,9 +7698,7 @@
       "number": 271,
       "name": {
         "en": "Bonf (Evolved)",
-        "de": "Bonf (Entwickelt)",
-        "vi": "Bonf (Tiến hóa)",
-        "zh-CN": "邦夫（进化）"
+        "vi": "Bonf (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -9869,9 +7720,7 @@
       "number": 272,
       "name": {
         "en": "Hawk",
-        "de": "Falke",
-        "vi": "Diều Hâu",
-        "zh-CN": "猎鹰"
+        "vi": "Diều Hâu"
       },
       "width": 1,
       "height": 1,
@@ -9897,9 +7746,7 @@
       "number": 273,
       "name": {
         "en": "Hawk (Evolved)",
-        "de": "Falke (Entwickelt)",
-        "vi": "Diều Hâu (Tiến hóa)",
-        "zh-CN": "猎鹰（进化）"
+        "vi": "Diều Hâu (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -9921,9 +7768,7 @@
       "number": 274,
       "name": {
         "en": "Muty",
-        "de": "Muty",
-        "vi": "Muty",
-        "zh-CN": "穆蒂"
+        "vi": "Muty"
       },
       "width": 1,
       "height": 1,
@@ -9949,9 +7794,7 @@
       "number": 275,
       "name": {
         "en": "Muty (Evolved)",
-        "de": "Muty (Entwickelt)",
-        "vi": "Muty (Tiến hóa)",
-        "zh-CN": "穆蒂（进化）"
+        "vi": "Muty (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -9973,9 +7816,7 @@
       "number": 276,
       "name": {
         "en": "Conqueror's Badge",
-        "de": "Abzeichen des Eroberers",
-        "vi": "Huy Hiệu Kẻ Chinh Phục",
-        "zh-CN": "征服者徽章"
+        "vi": "Huy Hiệu Kẻ Chinh Phục"
       },
       "width": 3,
       "height": 3,
@@ -9995,9 +7836,7 @@
       "number": 277,
       "name": {
         "en": "Badge of Hardships",
-        "de": "Abzeichen der Mühen",
-        "vi": "Huy Hiệu Gian Khổ",
-        "zh-CN": "磨难徽章"
+        "vi": "Huy Hiệu Gian Khổ"
       },
       "width": 3,
       "height": 3,
@@ -10017,9 +7856,7 @@
       "number": 278,
       "name": {
         "en": "Mantis",
-        "de": "Gottesanbeterin",
-        "vi": "Bọ Ngựa",
-        "zh-CN": "螳螂"
+        "vi": "Bọ Ngựa"
       },
       "width": 1,
       "height": 1,
@@ -10045,9 +7882,7 @@
       "number": 279,
       "name": {
         "en": "Mantis (Evolved)",
-        "de": "Gottesanbeterin (Entwickelt)",
-        "vi": "Bọ Ngựa (Tiến hóa)",
-        "zh-CN": "螳螂（进化）"
+        "vi": "Bọ Ngựa (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -10069,9 +7904,7 @@
       "number": 280,
       "name": {
         "en": "Scolpy",
-        "de": "Skorpy",
-        "vi": "Bọ Cạp",
-        "zh-CN": "蝎子"
+        "vi": "Bọ Cạp"
       },
       "width": 1,
       "height": 1,
@@ -10097,9 +7930,7 @@
       "number": 281,
       "name": {
         "en": "Scolpy (Evolved)",
-        "de": "Skorpy (Entwickelt)",
-        "vi": "Bọ Cạp (Tiến hóa)",
-        "zh-CN": "蝎子（进化）"
+        "vi": "Bọ Cạp (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -10121,9 +7952,7 @@
       "number": 282,
       "name": {
         "en": "Chafer",
-        "de": "Käfer",
-        "vi": "Bọ Hung",
-        "zh-CN": "圣甲虫"
+        "vi": "Bọ Hung"
       },
       "width": 1,
       "height": 1,
@@ -10149,9 +7978,7 @@
       "number": 283,
       "name": {
         "en": "Chafer (Evolved)",
-        "de": "Käfer (Entwickelt)",
-        "vi": "Bọ Hung (Tiến hóa)",
-        "zh-CN": "圣甲虫（进化）"
+        "vi": "Bọ Hung (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -10173,9 +8000,7 @@
       "number": 290,
       "name": {
         "en": "Cosplay Girl",
-        "de": "Cosplay-Mädchen",
-        "vi": "Cô Gái Cosplay",
-        "zh-CN": "角色扮演少女"
+        "vi": "Cô Gái Cosplay"
       },
       "width": 1,
       "height": 1,
@@ -10201,9 +8026,7 @@
       "number": 291,
       "name": {
         "en": "Cosplay Girl (Evolved)",
-        "de": "Cosplay-Mädchen (Entwickelt)",
-        "vi": "Cô Gái Cosplay (Tiến hóa)",
-        "zh-CN": "角色扮演少女（进化）"
+        "vi": "Cô Gái Cosplay (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -10225,9 +8048,7 @@
       "number": 292,
       "name": {
         "en": "Cheer Girl",
-        "de": "Cheer-Mädchen",
-        "vi": "Cô Gái Cổ Vũ",
-        "zh-CN": "啦啦队少女"
+        "vi": "Cô Gái Cổ Vũ"
       },
       "width": 1,
       "height": 1,
@@ -10253,9 +8074,7 @@
       "number": 293,
       "name": {
         "en": "Cheer Girl (Evolved)",
-        "de": "Cheer-Mädchen (Entwickelt)",
-        "vi": "Cô Gái Cổ Vũ (Tiến hóa)",
-        "zh-CN": "啦啦队少女（进化）"
+        "vi": "Cô Gái Cổ Vũ (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -10277,9 +8096,7 @@
       "number": 294,
       "name": {
         "en": "Sporty Girl",
-        "de": "Sport-Mädchen",
-        "vi": "Cô Gái Thể Thao",
-        "zh-CN": "运动少女"
+        "vi": "Cô Gái Thể Thao"
       },
       "width": 1,
       "height": 1,
@@ -10305,9 +8122,7 @@
       "number": 295,
       "name": {
         "en": "Sporty Girl (Evolved)",
-        "de": "Sport-Mädchen (Entwickelt)",
-        "vi": "Cô Gái Thể Thao (Tiến hóa)",
-        "zh-CN": "运动少女（进化）"
+        "vi": "Cô Gái Thể Thao (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -10329,9 +8144,7 @@
       "number": 296,
       "name": {
         "en": "Baal",
-        "de": "Baal",
-        "vi": "Baal",
-        "zh-CN": "巴尔"
+        "vi": "Baal"
       },
       "width": 1,
       "height": 1,
@@ -10357,9 +8170,7 @@
       "number": 297,
       "name": {
         "en": "Baal (Evolved)",
-        "de": "Baal (Entwickelt)",
-        "vi": "Baal (Tiến hóa)",
-        "zh-CN": "巴尔（进化）"
+        "vi": "Baal (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -10381,9 +8192,7 @@
       "number": 298,
       "name": {
         "en": "Gaap",
-        "de": "Gaap",
-        "vi": "Gaap",
-        "zh-CN": "加普"
+        "vi": "Gaap"
       },
       "width": 1,
       "height": 1,
@@ -10409,9 +8218,7 @@
       "number": 299,
       "name": {
         "en": "Gaap (Evolved)",
-        "de": "Gaap (Entwickelt)",
-        "vi": "Gaap (Tiến hóa)",
-        "zh-CN": "加普（进化）"
+        "vi": "Gaap (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -10433,9 +8240,7 @@
       "number": 300,
       "name": {
         "en": "Taaf",
-        "de": "Taaf",
-        "vi": "Taaf",
-        "zh-CN": "塔夫"
+        "vi": "Taaf"
       },
       "width": 1,
       "height": 1,
@@ -10461,9 +8266,7 @@
       "number": 301,
       "name": {
         "en": "Taaf (Evolved)",
-        "de": "Taaf (Entwickelt)",
-        "vi": "Taaf (Tiến hóa)",
-        "zh-CN": "塔夫（进化）"
+        "vi": "Taaf (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -10485,9 +8288,7 @@
       "number": 302,
       "name": {
         "en": "Frozen",
-        "de": "Gefroren",
-        "vi": "Băng Giá",
-        "zh-CN": "冰霜"
+        "vi": "Băng Giá"
       },
       "width": 1,
       "height": 1,
@@ -10513,9 +8314,7 @@
       "number": 303,
       "name": {
         "en": "Frozen(Evolved)",
-        "de": "Gefroren (Entwickelt)",
-        "vi": "Băng Giá (Tiến hóa)",
-        "zh-CN": "冰霜（进化）"
+        "vi": "Băng Giá (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -10537,9 +8336,7 @@
       "number": 304,
       "name": {
         "en": "Loor",
-        "de": "Loor",
-        "vi": "Loor",
-        "zh-CN": "卢尔"
+        "vi": "Loor"
       },
       "width": 1,
       "height": 1,
@@ -10565,9 +8362,7 @@
       "number": 305,
       "name": {
         "en": "Loor(Evolved)",
-        "de": "Loor (Entwickelt)",
-        "vi": "Loor (Tiến hóa)",
-        "zh-CN": "卢尔（进化）"
+        "vi": "Loor (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -10589,9 +8384,7 @@
       "number": 306,
       "name": {
         "en": "Purssil",
-        "de": "Purssil",
-        "vi": "Purssil",
-        "zh-CN": "普西尔"
+        "vi": "Purssil"
       },
       "width": 1,
       "height": 1,
@@ -10617,9 +8410,7 @@
       "number": 307,
       "name": {
         "en": "Purssil(Evolved)",
-        "de": "Purssil (Entwickelt)",
-        "vi": "Purssil (Tiến hóa)",
-        "zh-CN": "普西尔（进化）"
+        "vi": "Purssil (Tiến hóa)"
       },
       "width": 1,
       "height": 1,
@@ -10641,9 +8432,7 @@
       "number": 350,
       "name": {
         "en": "Roomy Egg",
-        "de": "Geräumiges Ei",
-        "vi": "Trứng Roomy",
-        "zh-CN": "宽敞魔蛋"
+        "vi": "Trứng Roomy"
       },
       "width": 1,
       "height": 1,

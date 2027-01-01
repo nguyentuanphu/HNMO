@@ -1224,6 +1224,26 @@ int CMyInventory::FindEmptySlotIncludingExtensions(ITEM* pItem) const
     return FindEmptySlotIncludingExtensions(pItemAttr->Width, pItemAttr->Height);
 }
 
+bool CMyInventory::CanFitItemIncludingExtensions(ITEM* pItem) const
+{
+    if (pItem == nullptr)
+    {
+        return false;
+    }
+
+    if (FindEmptySlotIncludingExtensions(pItem) != -1)
+    {
+        return true;
+    }
+
+    if (m_pNewInventoryCtrl != nullptr && m_pNewInventoryCtrl->HasStackRoomFor(pItem))
+    {
+        return true;
+    }
+
+    return g_pMyInventoryExt != nullptr && g_pMyInventoryExt->HasStackRoomFor(pItem);
+}
+
 void CMyInventory::SetStandbyItemKey(DWORD dwItemKey)
 {
     m_dwStandbyItemKey = dwItemKey;

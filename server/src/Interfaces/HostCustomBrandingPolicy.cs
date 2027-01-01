@@ -89,7 +89,7 @@ public static partial class HostCustomBrandingPolicy
             if (config is { Enabled: true } && !hubReferralMilestone1Unlocked)
             {
                 errorsEn.Add("Custom server branding requires Hub Referral Milestone 1 unlock; falling back to default HNMO branding.");
-                errorsVi.Add("Thương hiệu máy chủ tùy chỉnh yêu cầu mở khóa Mốc Giới thiệu Hub 1; quay về thương hiệu HNMO mặc định.");
+                errorsVi.Add("Thương hiệu server tùy chỉnh yêu cầu mở khóa Mốc Giới thiệu Hub 1; quay về thương hiệu HNMO mặc định.");
             }
 
             return new HostCustomBrandingResult(
@@ -115,7 +115,7 @@ public static partial class HostCustomBrandingPolicy
                 trimmedName.Contains("github", StringComparison.OrdinalIgnoreCase))
             {
                 valErrorsEn.Add("Custom GameName must be 2..40 safe characters with no GitHub references.");
-                valErrorsVi.Add("Tên máy chủ tùy chỉnh phải dài 2..40 ký tự hợp lệ và không chứa GitHub.");
+                valErrorsVi.Add("Tên server tùy chỉnh phải dài 2..40 ký tự hợp lệ và không chứa GitHub.");
             }
             else
             {

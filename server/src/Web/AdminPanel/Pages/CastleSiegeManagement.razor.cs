@@ -86,6 +86,9 @@ public partial class CastleSiegeManagement : ComponentBase
     [Inject]
     private IServiceProvider ServiceProvider { get; set; } = null!;
 
+    [Inject]
+    private NavigationManager NavigationManager { get; set; } = null!;
+
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
@@ -325,6 +328,7 @@ public partial class CastleSiegeManagement : ComponentBase
                     return;
                 }
 
+                using var pageSave = PageSave.Begin(this.ServiceProvider, this.NavigationManager);
                 var saveResult = await this._serverConfigEdit!.TrySaveAsync(
                     provider,
                     pluginOps,

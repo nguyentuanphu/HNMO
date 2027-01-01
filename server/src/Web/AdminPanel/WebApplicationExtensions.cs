@@ -167,6 +167,7 @@ public static class WebApplicationExtensions
         services.TryAddScoped<ISetupWizardHubLinkAdapter, SetupWizardHubLinkAdapter>();
         services.TryAddScoped<ISetupWizardSeasonsAdapter, SetupWizardSeasonsAdapter>();
         services.TryAddScoped<ISetupWizardService, SetupWizardService>();
+        services.AddHostedService<SetupWizardPendingDifficultyHostedService>();
         services.AddScoped<CastleSiegeManagementService>();
         services.AddSingleton<OnlinePlayerHistory>();
         services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<OnlinePlayerHistory>());
@@ -187,6 +188,29 @@ public static class WebApplicationExtensions
 
         StaticWebAssetsLoader.UseStaticWebAssets(builder.Environment, builder.Configuration);
         return builder;
+    }
+
+    private sealed class SetupWizardPendingDifficultyHostedService(
+        IServiceScopeFactory scopeFactory,
+        Microsoft.Extensions.Logging.ILogger<SetupWizardPendingDifficultyHostedService> logger) : IHostedService
+    {
+        public async System.Threading.Tasks.Task StartAsync(System.Threading.CancellationToken cancellationToken)
+        {
+            try
+            {
+                using var scope = scopeFactory.CreateScope();
+                if (scope.ServiceProvider.GetService<ISetupWizardService>() is { } wizard)
+                {
+                    await wizard.ApplyPendingDifficultyForCurrentSeasonAsync(cancellationToken).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Microsoft.Extensions.Logging.LoggerExtensions.LogDebug(logger, ex, "Skipped pending setup difficulty check on startup.");
+            }
+        }
+
+        public System.Threading.Tasks.Task StopAsync(System.Threading.CancellationToken cancellationToken) => System.Threading.Tasks.Task.CompletedTask;
     }
 
     /// <summary>
@@ -274,6 +298,7 @@ public static class WebApplicationExtensions
         HNMO.Web.Api.DevQaBotStudioEndpoints.MapDevQaBotStudioEndpoints(app);
         HNMO.Web.Api.MapStudioEndpoints.MapMapStudioEndpoints(app);
         HNMO.Web.Api.MobileAfkCompanionEndpoints.MapMobileAfkCompanionEndpoints(app);
+        HNMO.Web.Api.LiveEventStreamEndpoints.MapLiveEventStreamEndpoints(app);
 
         AdminPanelEnvironment.IsHostingEmbedded = true;
 
@@ -290,6 +315,7 @@ public static class WebApplicationExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.TryAddSingleton<HNMO.GameLogic.IHubFeatureGate>(_ => HNMO.GameLogic.HubFeatureGate.Default);
+        services.TryAddSingleton(_ => HNMO.GameLogic.CustomModules.CustomModulesPackStore.SharedDefault);
         services.TryAddSingleton(_ => HNMO.GameLogic.FunMode.FunLuckyModeService.Default);
         services.TryAddSingleton<HNMO.GameLogic.FunMode.FunClonePurgeService>();
         services.TryAddSingleton(sp =>

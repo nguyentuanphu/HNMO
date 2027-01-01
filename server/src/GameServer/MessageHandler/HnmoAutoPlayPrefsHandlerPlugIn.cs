@@ -140,20 +140,22 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
         var allowAutoMapProgression = HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(player, static c => c.AutoMapProgression);
         var allowAutoJoinEvents = HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(player, static c => c.AutoJoinEvents);
         var payload = JsonSerializer.SerializeToUtf8Bytes(
-            new AutoPlayPrefsResponse(
-                Ok: ok,
-                Error: error,
-                AutoStatEnabled: prefs.AutoStatEnabled,
-                StrPercent: split?.StrPercent ?? 0,
-                AgiPercent: split?.AgiPercent ?? 0,
-                VitPercent: split?.VitPercent ?? 0,
-                EnePercent: split?.EnePercent ?? 0,
-                CmdPercent: split?.CmdPercent ?? 0,
-                AntiPkRetreat: prefs.AntiPkRetreatEnabled,
-                AutoMapProgression: prefs.AutoMapProgressionEnabled,
-                AutoJoinEvents: prefs.AutoJoinEventsEnabled,
-                AllowAutoMapProgression: allowAutoMapProgression,
-                AllowAutoJoinEvents: allowAutoJoinEvents),
+            new AutoPlayPrefsResponse
+            {
+                Ok = ok,
+                Error = error,
+                AutoStatEnabled = prefs.AutoStatEnabled,
+                StrPercent = split?.StrPercent ?? 0,
+                AgiPercent = split?.AgiPercent ?? 0,
+                VitPercent = split?.VitPercent ?? 0,
+                EnePercent = split?.EnePercent ?? 0,
+                CmdPercent = split?.CmdPercent ?? 0,
+                AntiPkRetreat = prefs.AntiPkRetreatEnabled,
+                AutoMapProgression = prefs.AutoMapProgressionEnabled,
+                AutoJoinEvents = prefs.AutoJoinEventsEnabled,
+                AllowAutoMapProgression = allowAutoMapProgression,
+                AllowAutoJoinEvents = allowAutoJoinEvents,
+            },
             JsonOptions);
 
         var totalLength = 5 + payload.Length;
@@ -182,20 +184,47 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
         }
     }
 
-    private sealed record AutoPlayPrefsResponse(
-        [property: JsonPropertyName("ok")] bool Ok,
-        [property: JsonPropertyName("error")] string? Error,
-        [property: JsonPropertyName("autoStatEnabled")] bool AutoStatEnabled,
-        [property: JsonPropertyName("strPercent")] int StrPercent,
-        [property: JsonPropertyName("agiPercent")] int AgiPercent,
-        [property: JsonPropertyName("vitPercent")] int VitPercent,
-        [property: JsonPropertyName("enePercent")] int EnePercent,
-        [property: JsonPropertyName("cmdPercent")] int CmdPercent,
-        [property: JsonPropertyName("antiPkRetreat")] bool AntiPkRetreat,
-        [property: JsonPropertyName("autoMapProgression")] bool AutoMapProgression,
-        [property: JsonPropertyName("autoJoinEvents")] bool AutoJoinEvents,
-        [property: JsonPropertyName("allowAutoMapProgression")] bool AllowAutoMapProgression,
-        [property: JsonPropertyName("allowAutoJoinEvents")] bool AllowAutoJoinEvents);
+    private sealed class AutoPlayPrefsResponse
+    {
+        [JsonPropertyName("ok")]
+        public bool Ok { get; set; }
+
+        [JsonPropertyName("error")]
+        public string? Error { get; set; }
+
+        [JsonPropertyName("autoStatEnabled")]
+        public bool AutoStatEnabled { get; set; }
+
+        [JsonPropertyName("strPercent")]
+        public int StrPercent { get; set; }
+
+        [JsonPropertyName("agiPercent")]
+        public int AgiPercent { get; set; }
+
+        [JsonPropertyName("vitPercent")]
+        public int VitPercent { get; set; }
+
+        [JsonPropertyName("enePercent")]
+        public int EnePercent { get; set; }
+
+        [JsonPropertyName("cmdPercent")]
+        public int CmdPercent { get; set; }
+
+        [JsonPropertyName("antiPkRetreat")]
+        public bool AntiPkRetreat { get; set; }
+
+        [JsonPropertyName("autoMapProgression")]
+        public bool AutoMapProgression { get; set; }
+
+        [JsonPropertyName("autoJoinEvents")]
+        public bool AutoJoinEvents { get; set; }
+
+        [JsonPropertyName("allowAutoMapProgression")]
+        public bool AllowAutoMapProgression { get; set; }
+
+        [JsonPropertyName("allowAutoJoinEvents")]
+        public bool AllowAutoJoinEvents { get; set; }
+    }
 
     private sealed class AutoPlayPrefsPayload
     {

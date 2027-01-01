@@ -182,6 +182,11 @@ public static partial class DeveloperHub
         }
 
         var baseUrl = string.IsNullOrWhiteSpace(hubBaseUrl) ? Url : hubBaseUrl.TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(Url) || string.IsNullOrWhiteSpace(baseUrl))
+        {
+            return new HubSyncCallResult(false, 0, null, "hub_unconfigured");
+        }
+
         byte[] rawBytes;
         int statusCode;
         try
@@ -486,7 +491,7 @@ public static partial class DeveloperHub
         CancellationToken cancellationToken)
     {
         var baseUrl = string.IsNullOrWhiteSpace(hubBaseUrl) ? Url : hubBaseUrl.TrimEnd('/');
-        if (string.IsNullOrWhiteSpace(baseUrl))
+        if (string.IsNullOrWhiteSpace(Url) || string.IsNullOrWhiteSpace(baseUrl))
         {
             return new HubSyncCallResult(false, 0, null, "hub_unconfigured");
         }
@@ -522,7 +527,7 @@ public static partial class DeveloperHub
         CancellationToken cancellationToken)
     {
         var baseUrl = string.IsNullOrWhiteSpace(hubBaseUrl) ? Url : hubBaseUrl.TrimEnd('/');
-        if (string.IsNullOrWhiteSpace(baseUrl))
+        if (string.IsNullOrWhiteSpace(Url) || string.IsNullOrWhiteSpace(baseUrl))
         {
             return new HubSyncCallResult(false, 0, null, "hub_unconfigured");
         }

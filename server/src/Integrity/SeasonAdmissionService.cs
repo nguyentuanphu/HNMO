@@ -201,7 +201,7 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
                     false,
                     "seasonDisabled",
                     $"{DisplayName(canonical)} is turned off in host settings.",
-                    $"{DisplayName(canonical)} đang tắt trong cài đặt máy chủ.",
+                    $"{DisplayName(canonical)} đang tắt trong cài đặt server.",
                     IsGrandfathered: false,
                     EnabledCount: enabledCount,
                     MaxAllowed: maxAllowed,
@@ -228,7 +228,7 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
                 : "Single-season host admitted.";
             var reasonVi = allowSeveralSeasons
                 ? "Tất cả 4 season đã được mở khóa qua HNMO Hub."
-                : "Máy chủ 1 season được phép chạy.";
+                : "Server 1 season được phép chạy.";
             return new SeasonAdmissionDecision(
                 true,
                 "allowed",

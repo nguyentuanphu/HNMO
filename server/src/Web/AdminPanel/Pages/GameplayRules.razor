@@ -326,6 +326,12 @@ else
                 </div>
                 <div class="col-md-4">
                     <div class="form-check mt-4">
+                        <input class="form-check-input" id="gr-qol-dismantle" type="checkbox" @bind="this._dismantleCommandEnabled" />
+                        <label class="form-check-label" for="gr-qol-dismantle">@L("Enable /dismantle item salvage", "Bật lệnh /dismantle tách vật phẩm")</label>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="form-check mt-4">
                         <input class="form-check-input" id="gr-qol-eventlimit-enabled" type="checkbox" @bind="this._eventDailyLimitEnabled" />
                         <label class="form-check-label" for="gr-qol-eventlimit-enabled">@L("Enable daily Chaos Castle / Arca limit", "Bật giới hạn lượt Hỗn Nguyên / Arca mỗi ngày")</label>
                     </div>
@@ -335,8 +341,20 @@ else
                     <input class="form-control form-control-sm" id="gr-qol-eventlimit" type="number" min="0" max="100" @bind="this._eventDailyLimit" />
                 </div>
             </div>
+            @if (!HNMO.GameLogic.PlugIns.ClassicRules.Active)
+            {
+                <div class="form-check mb-2">
+                    <input class="form-check-input" id="gr-cs-skills-ordinary" type="checkbox" @bind="this._allowCastleSiegeSkillsOnOrdinaryMaps" />
+                    <label class="form-check-label" for="gr-cs-skills-ordinary">@L("Allow Castle Siege skills on ordinary maps (44, 45, 46, 57, 73, 74, 269)", "Cho phép dùng kỹ năng Công Thành Chiến ở map thường (44, 45, 46, 57, 73, 74, 269)")</label>
+                    <div class="form-text text-warning-emphasis">@L("Off by default. Warning: these seven siege skills are very strong in PK. Safe zones, PK rules, and events remain unchanged. Bots and Auto Play never use them.", "Mặc định tắt. Cảnh báo: 7 kỹ năng công thành này rất mạnh khi PK. Khu an toàn, luật PK và sự kiện vẫn giữ nguyên. Bot và Tự động đánh không bao giờ dùng.")</div>
+                </div>
+            }
             <p class="form-text">@L("Without a change it is 3 seconds. Mini games (for example Blood Castle) and duels keep their own time. Skills and quests are switched on and off on the page \"Content Activation\".", "Nếu không đổi thì là 3 giây. Mini game (ví dụ Blood Castle) và đấu tay đôi giữ thời gian riêng. Kỹ năng và nhiệm vụ bật tắt ở trang \"Bật/tắt nội dung\".")</p>
             <button type="button" class="btn btn-sm btn-primary" id="gr-player-save" disabled="@this._isSaving" @onclick="this.SavePlayerRulesAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">@L("Save", "Lưu")</button>
         </div>
     </section>
+
+    <div class="mt-3">
+        <SettingsTools DefaultsOf="[typeof(MapRulesPlugIn), typeof(BonusEventsPlugIn), typeof(CombatLimitsPlugIn), typeof(MonsterAiPlugIn), typeof(GuildLimitsPlugIn)]" />
+    </div>
 }

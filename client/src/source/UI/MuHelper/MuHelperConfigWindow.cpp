@@ -922,7 +922,7 @@ void CMuHelperConfigWindow::ResetConfig(bool allOff)
 {
     ConfigData& c = UI::MuHelper::StagedConfig();
 
-    c.iHuntingRange = 0;
+    c.iHuntingRange = allOff ? 0 : std::min(6, MaxHuntingRange);
 
     c.iMaxSecondsAway = 0;
     c.bLongRangeCounterAttack = false;

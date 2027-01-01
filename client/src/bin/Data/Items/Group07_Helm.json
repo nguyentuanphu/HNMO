@@ -6,10 +6,6 @@
       "number": 0,
       "name": {
         "en": "Bronze Helm",
-        "de": "Bronzehelm",
-        "es": "Yelmo de Bronce",
-        "pl": "Brązowy hełm",
-        "pt": "Elmo de bronze",
         "vi": "Mũ Đồng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -34,10 +30,6 @@
       "number": 1,
       "name": {
         "en": "Dragon Helm",
-        "de": "Drachenhelm",
-        "es": "Yelmo Dragón",
-        "pl": "Smoczy hełm",
-        "pt": "Elmo do dragão",
         "vi": "Mũ Rồng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -61,10 +53,6 @@
       "number": 2,
       "name": {
         "en": "Pad Helm",
-        "de": "Polsterhelm",
-        "es": "Yelmo Relleno",
-        "pl": "Pikowany hełm",
-        "pt": "Elmo acolchoado",
         "vi": "Mũ Vải Đệm"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -87,10 +75,6 @@
       "number": 3,
       "name": {
         "en": "Legendary Helm",
-        "de": "Legendärer Helm",
-        "es": "Yelmo Legendario",
-        "pl": "Legendarny hełm",
-        "pt": "Elmo lendário",
         "vi": "Mũ Huyền Thoại"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -113,10 +97,6 @@
       "number": 4,
       "name": {
         "en": "Bone Helm",
-        "de": "Knochenhelm",
-        "es": "Yelmo de Hueso",
-        "pl": "Kościany hełm",
-        "pt": "Elmo de osso",
         "vi": "Mũ Xương"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -139,10 +119,6 @@
       "number": 5,
       "name": {
         "en": "Leather Helm",
-        "de": "Lederhelm",
-        "es": "Yelmo de Cuero",
-        "pl": "Skórzany hełm",
-        "pt": "Elmo de couro",
         "vi": "Mũ Da"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -167,10 +143,6 @@
       "number": 6,
       "name": {
         "en": "Scale Helm",
-        "de": "Schuppenhelm",
-        "es": "Yelmo de Escamas",
-        "pl": "Łuskowy hełm",
-        "pt": "Elmo de escamas",
         "vi": "Mũ Vảy"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -195,10 +167,6 @@
       "number": 7,
       "name": {
         "en": "Sphinx Mask",
-        "de": "Sphinxmaske",
-        "es": "Máscara Esfinge",
-        "pl": "Maska Sfinksa",
-        "pt": "Máscara da esfinge",
         "vi": "Mặt Nạ Nhân Sư"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -221,10 +189,6 @@
       "number": 8,
       "name": {
         "en": "Brass Helm",
-        "de": "Messinghelm",
-        "es": "Yelmo de Metal",
-        "pl": "Mosiężny hełm",
-        "pt": "Elmo de latão",
         "vi": "Mũ Đồng Thau"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -249,10 +213,6 @@
       "number": 9,
       "name": {
         "en": "Plate Helm",
-        "de": "Plattenhelm",
-        "es": "Yelmo de Plata",
-        "pl": "Płytowy hełm",
-        "pt": "Elmo de placa",
         "vi": "Mũ Thép Tấm"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -276,10 +236,6 @@
       "number": 10,
       "name": {
         "en": "Vine Helm",
-        "de": "Rankenhelm",
-        "es": "Yelmo Vid",
-        "pl": "Hełm z pnączy",
-        "pt": "Elmo da vinha",
         "vi": "Mũ Dây Leo"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -303,10 +259,6 @@
       "number": 11,
       "name": {
         "en": "Silk Helm",
-        "de": "Seidenhelm",
-        "es": "Yelmo de Seda",
-        "pl": "Jedwabny hełm",
-        "pt": "Elmo de seda",
         "vi": "Mũ Lụa"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -330,10 +282,6 @@
       "number": 12,
       "name": {
         "en": "Wind Helm",
-        "de": "Windhelm",
-        "es": "Yelmo Viento",
-        "pl": "Hełm Wiatru",
-        "pt": "Elmo do vento",
         "vi": "Mũ Gió"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -357,10 +305,6 @@
       "number": 13,
       "name": {
         "en": "Spirit Helm",
-        "de": "Geisterhelm",
-        "es": "Yelmo Espíritu",
-        "pl": "Hełm Ducha",
-        "pt": "Elmo do espírito",
         "vi": "Mũ Tinh Linh"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -384,10 +328,6 @@
       "number": 14,
       "name": {
         "en": "Guardian Helm",
-        "de": "Wächterhelm",
-        "es": "Yelmo Guardián",
-        "pl": "Hełm Strażnika",
-        "pt": "Elmo do guardião",
         "vi": "Mũ Hộ Vệ"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -411,10 +351,6 @@
       "number": 16,
       "name": {
         "en": "Black Dragon Helm",
-        "de": "Schwarzdrachenhelm",
-        "es": "Yelmo Dragón Negro",
-        "pl": "Hełm Czarnego Smoka",
-        "pt": "Elmo do dragão negro",
         "vi": "Mũ Rồng Đen"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -438,10 +374,6 @@
       "number": 17,
       "name": {
         "en": "Dark Phoenix Helm",
-        "de": "Dunkelphönixhelm",
-        "es": "Yelmo Fénix Oscuro",
-        "pl": "Hełm Mrocznego Feniksa",
-        "pt": "Elmo da fênix negra",
         "vi": "Mũ Phượng Hoàng Bóng Tối"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -465,10 +397,6 @@
       "number": 18,
       "name": {
         "en": "Grand Soul Helm",
-        "de": "Großseelenhelm",
-        "es": "Yelmo Gran Alma",
-        "pl": "Hełm Wielkiej Duszy",
-        "pt": "Grande elmo da alma",
         "vi": "Mũ Đại Hồn"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -492,10 +420,6 @@
       "number": 19,
       "name": {
         "en": "Divine Helm",
-        "de": "Göttlicher Helm",
-        "es": "Yelmo Divino",
-        "pl": "Boski hełm",
-        "pt": "Elmo divino",
         "vi": "Mũ Thần Thánh"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -519,10 +443,6 @@
       "number": 21,
       "name": {
         "en": "Great Dragon Helm",
-        "de": "Großartiger Drachenhelm",
-        "es": "Yelmo Gran Dragón",
-        "pl": "Hełm Wielkiego Smoka",
-        "pt": "Grande elmo do dragão",
         "vi": "Mũ Đại Long"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -546,10 +466,6 @@
       "number": 22,
       "name": {
         "en": "Dark Soul Helm",
-        "de": "Dunkelseelenhelm",
-        "es": "Yelmo Alma Oscura",
-        "pl": "Hełm Mrocznej Duszy",
-        "pt": "Elmo da alma negra",
         "vi": "Mũ Hắc Hồn"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -573,10 +489,6 @@
       "number": 24,
       "name": {
         "en": "Red Spirit Helm",
-        "de": "Rotgeisterhelm",
-        "es": "Yelmo Espíritu Rojo",
-        "pl": "Hełm Czerwonego Ducha",
-        "pt": "Elmo do espírito vermelho",
         "vi": "Mũ Tinh Linh Đỏ"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -600,10 +512,6 @@
       "number": 25,
       "name": {
         "en": "Light Plate Mask",
-        "de": "Leichtplattenmaske",
-        "es": "Máscara Plata de Luz",
-        "pl": "Lekka maska płytowa",
-        "pt": "Máscara de placa leve",
         "vi": "Mặt Nạ Thép Nhẹ"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -627,10 +535,6 @@
       "number": 26,
       "name": {
         "en": "Adamantine Mask",
-        "de": "Adamantmaske",
-        "es": "Máscara Adamantina",
-        "pl": "Adamantytowa maska",
-        "pt": "Máscara de adamantina",
         "vi": "Mặt Nạ Kim Cương"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -654,10 +558,6 @@
       "number": 27,
       "name": {
         "en": "Dark Steel Mask",
-        "de": "Dunkelstahlmaske",
-        "es": "Máscara Acero Oscuro",
-        "pl": "Maska z mrocznej stali",
-        "pt": "Máscara de aço negro",
         "vi": "Mặt Nạ Thép Đen"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -681,10 +581,6 @@
       "number": 28,
       "name": {
         "en": "Dark Master Mask",
-        "de": "Dunkelmeistermaske",
-        "es": "Máscara Amo Oscuro",
-        "pl": "Maska Mrocznego Mistrza",
-        "pt": "Máscara do Mestre Negro",
         "vi": "Mặt Nạ Hắc Chủ"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -708,10 +604,6 @@
       "number": 29,
       "name": {
         "en": "Dragon Knight Helm",
-        "de": "Drachenritterhelm",
-        "es": "Yelmo Caballero Dragón",
-        "pl": "Hełm Smoczego Rycerza",
-        "pt": "Elmo do cavaleiro dragão",
         "vi": "Mũ Hiệp Sĩ Rồng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -736,10 +628,6 @@
       "number": 30,
       "name": {
         "en": "Venom Mist Helm",
-        "de": "Giftnebelhelm",
-        "es": "Yelmo Bruma de Veneno",
-        "pl": "Hełm Jadowitej Mgły",
-        "pt": "Elmo da névoa de veneno",
         "vi": "Mũ Sương Độc"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -764,10 +652,6 @@
       "number": 31,
       "name": {
         "en": "Sylphid Ray Helm",
-        "de": "Sylphenstrahlhelm",
-        "es": "Yelmo Rayo de Sílfide",
-        "pl": "Hełm Sylphid Ray",
-        "pt": "Elmo do raio silfídico",
         "vi": "Mũ Tia Sylphid"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -792,10 +676,6 @@
       "number": 33,
       "name": {
         "en": "Sunlight Mask",
-        "de": "Sonnenlichtmaske",
-        "es": "Máscara Luz Solar",
-        "pl": "Maska Słońca",
-        "pt": "Máscara da luz do sol",
         "vi": "Mặt Nạ Ánh Dương"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -820,10 +700,6 @@
       "number": 34,
       "name": {
         "en": "Ashcrow Helm",
-        "de": "Aschkrähenhelm",
-        "es": "Yelmo Cuervo Ceniza",
-        "pl": "Hełm Ashcrow",
-        "pt": "Elmo de Ashcrow",
         "vi": "Mũ Ashcrow"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -846,10 +722,6 @@
       "number": 35,
       "name": {
         "en": "Eclipse Helm",
-        "de": "Finsternishelm",
-        "es": "Yelmo Eclipse",
-        "pl": "Hełm Zaćmienia",
-        "pt": "Elmo do eclipse",
         "vi": "Mũ Nhật Thực"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -872,10 +744,6 @@
       "number": 36,
       "name": {
         "en": "Iris Helm",
-        "de": "Iris-Helm",
-        "es": "Yelmo Iris",
-        "pl": "Hełm Iris",
-        "pt": "Elmo de Iris",
         "vi": "Mũ Iris"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -898,10 +766,6 @@
       "number": 38,
       "name": {
         "en": "Glorious Mask",
-        "de": "Glorreiche Maske",
-        "es": "Máscara Gloriosa",
-        "pl": "Chwalebna maska",
-        "pt": "Máscara gloriosa",
         "vi": "Mặt Nạ Vinh Quang"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -924,10 +788,6 @@
       "number": 39,
       "name": {
         "en": "Violent Wind Helm",
-        "de": "Sturmwindhelm",
-        "es": "Yelmo Viento Violento",
-        "pl": "Hełm Gwałtownego Wiatru",
-        "pt": "Elmo do vento violento",
         "vi": "Mũ Bí Ẩn"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -950,10 +810,6 @@
       "number": 40,
       "name": {
         "en": "Red Wing Helm",
-        "de": "Rotschwingenhelm",
-        "es": "Yelmo Ala Roja",
-        "pl": "Hełm Czerwonego Skrzydła",
-        "pt": "Elmo da asa vermelha",
         "vi": "Mũ Cánh Đỏ"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -977,10 +833,6 @@
       "number": 41,
       "name": {
         "en": "Ancient Helm",
-        "de": "Uralter Helm",
-        "es": "Yelmo Antiguo",
-        "pl": "Pradawny hełm",
-        "pt": "Elmo antigo",
         "vi": "Mũ Cổ Đại"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1004,10 +856,6 @@
       "number": 42,
       "name": {
         "en": "Demonic Helm",
-        "de": "Dämonischer Helm",
-        "es": "Yelmo Demoníaco",
-        "pl": "Demoniczny hełm",
-        "pt": "Elmo demoníaco",
         "vi": "Mũ Hoa Hồng Đen"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1030,10 +878,6 @@
       "number": 43,
       "name": {
         "en": "Storm Blitz Helm",
-        "de": "Sturmblitzhelm",
-        "es": "Yelmo Ráfaga Tormentosa",
-        "pl": "Hełm Burzowego Błysku",
-        "pt": "Elmo Relâmpago de Tempestade",
         "vi": "Mũ Hào Quang"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1058,10 +902,6 @@
       "number": 44,
       "name": {
         "en": "Eternal Wing Helm",
-        "de": "Ewigschwingenhelm",
-        "es": "Yelmo Ala Eterna",
-        "pl": "Hełm Wiecznego Skrzydła",
-        "pt": "Elmo da asa eterna",
         "vi": "Mũ Cánh Vĩnh Cửu"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1086,10 +926,6 @@
       "number": 45,
       "name": {
         "en": "Titan  Helm",
-        "de": "Titanenhelm",
-        "es": "Yelmo Titán",
-        "pl": "Hełm Tytana",
-        "pt": "Elmo do titã",
         "vi": "Mũ Titan"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1113,10 +949,6 @@
       "number": 46,
       "name": {
         "en": "Brave Helm",
-        "de": "Tapferer Helm",
-        "es": "Yelmo Valeroso",
-        "pl": "Hełm Śmiałka",
-        "pt": "Elmo do guerreiro",
         "vi": "Mũ Dũng Cảm"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1140,10 +972,6 @@
       "number": 49,
       "name": {
         "en": "Seraphim Helm",
-        "de": "Seraphim-Helm",
-        "es": "Yelmo Serafín",
-        "pl": "Hełm Serafina",
-        "pt": "Elmo de serafim",
         "vi": "Mũ Seraphim"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1167,10 +995,6 @@
       "number": 50,
       "name": {
         "en": "Faith Helm",
-        "de": "Glaubenshelm",
-        "es": "Yelmo de Fe",
-        "pl": "Hełm Wiary",
-        "pt": "Elmo da fé",
         "vi": "Mũ Đức Tin"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1195,10 +1019,6 @@
       "number": 51,
       "name": {
         "en": "Royal Mask",
-        "de": "Königliche Maske",
-        "es": "Máscara Real",
-        "pl": "Królewska maska",
-        "pt": "Máscara real",
         "vi": "Mặt Nạ Paewang"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1222,10 +1042,6 @@
       "number": 52,
       "name": {
         "en": "Hades Helm",
-        "de": "Hades-Helm",
-        "es": "Yelmo Hades",
-        "pl": "Hełm Hadesa",
-        "pt": "Elmo de Hades",
         "vi": "Mũ Hades"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1253,9 +1069,7 @@
       "number": 54,
       "name": {
         "en": "Lazy Wind Helm",
-        "de": "Träger Wind-Helm",
-        "vi": "Mũ Gió Lười",
-        "zh-CN": "慵懒之风头盔"
+        "vi": "Mũ Gió Lười"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1278,9 +1092,7 @@
       "number": 55,
       "name": {
         "en": "Dark Devil Helm",
-        "de": "Dunkelteufel-Helm",
-        "vi": "Mũ Ác Quỷ Bóng Tối",
-        "zh-CN": "暗黑恶魔头盔"
+        "vi": "Mũ Ác Quỷ Bóng Tối"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1304,9 +1116,7 @@
       "number": 56,
       "name": {
         "en": "Sticky Helm",
-        "de": "Klebrige-Helm",
-        "vi": "Mũ Bám Dính",
-        "zh-CN": "粘性头盔"
+        "vi": "Mũ Bám Dính"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1329,9 +1139,7 @@
       "number": 58,
       "name": {
         "en": "Ambition Mask",
-        "de": "Ehrgeiz-Maske",
-        "vi": "Mặt Nạ Tham Vọng",
-        "zh-CN": "野心面具"
+        "vi": "Mặt Nạ Tham Vọng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1354,10 +1162,6 @@
       "number": 59,
       "name": {
         "en": "Sacred Fire Helm",
-        "de": "Heiligfeuerhelm",
-        "es": "Casco de Fuego Sagrado",
-        "pl": "Hełm Świętego Ognia",
-        "pt": "Elmo de Fogo Sagrado",
         "vi": "Mũ Thánh"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1381,10 +1185,6 @@
       "number": 60,
       "name": {
         "en": "Storm Jahad Helm",
-        "de": "Sturm-Jahad-Helm",
-        "es": "Casco de Tormenta Zahard",
-        "pl": "Hełm Storm Jahad",
-        "pt": "Elmo de Tempestade Zahard",
         "vi": "Mũ Bão Cứng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1407,10 +1207,6 @@
       "number": 61,
       "name": {
         "en": "Piercing Groove Helm",
-        "de": "Durchbohrerhelm",
-        "es": "Casco de Tallo Perforador",
-        "pl": "Hełm Piercing Groove",
-        "pt": "Elmo de Entalhe Perfurante",
         "vi": "Mũ Xuyên Thấu"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1433,10 +1229,6 @@
       "number": 62,
       "name": {
         "en": "Scale Helm",
-        "de": "Schuppenhelm",
-        "es": "Yelmo de Escamas",
-        "pl": "Łuskowy hełm",
-        "pt": "Elmo de escamas",
         "vi": "Mũ Vảy"
       },
       "tags": ["luckyItem"],
@@ -1468,10 +1260,6 @@
       "number": 63,
       "name": {
         "en": "Silk Helm",
-        "de": "Seidenhelm",
-        "es": "Yelmo de Seda",
-        "pl": "Jedwabny hełm",
-        "pt": "Elmo de seda",
         "vi": "Mũ Lụa"
       },
       "tags": ["luckyItem"],
@@ -1501,10 +1289,6 @@
       "number": 64,
       "name": {
         "en": "Sphinx Helm",
-        "de": "Sphinxhelm",
-        "es": "Casco Esfinge",
-        "pl": "Hełm Sfinksa",
-        "pt": "Elmo de Esfinge",
         "vi": "Mũ Nhân Sư"
       },
       "tags": ["luckyItem"],
@@ -1534,10 +1318,6 @@
       "number": 65,
       "name": {
         "en": "Violent Wind Helm",
-        "de": "Sturmwindhelm",
-        "es": "Yelmo Viento Violento",
-        "pl": "Hełm Gwałtownego Wiatru",
-        "pt": "Elmo do vento violento",
         "vi": "Mũ Gió Dữ"
       },
       "tags": ["luckyItem"],
@@ -1567,10 +1347,6 @@
       "number": 66,
       "name": {
         "en": "Adamantine Mask",
-        "de": "Adamantmaske",
-        "es": "Máscara Adamantina",
-        "pl": "Adamantytowa maska",
-        "pt": "Máscara de adamantina",
         "vi": "Mặt Nạ Kim Cương"
       },
       "tags": ["luckyItem"],
@@ -1600,10 +1376,6 @@
       "number": 67,
       "name": {
         "en": "Dragon Helm",
-        "de": "Drachenhelm",
-        "es": "Casco Dragón",
-        "pl": "Smoczy hełm",
-        "pt": "Elmo de Dragão",
         "vi": "Mũ Rồng"
       },
       "tags": ["luckyItem"],
@@ -1633,10 +1405,6 @@
       "number": 68,
       "name": {
         "en": "Guardian Helm",
-        "de": "Wächterhelm",
-        "es": "Yelmo Guardián",
-        "pl": "Hełm Strażnika",
-        "pt": "Elmo de Guardião",
         "vi": "Mũ Hộ Vệ"
       },
       "tags": ["luckyItem"],
@@ -1666,10 +1434,6 @@
       "number": 69,
       "name": {
         "en": "Legendary Helm",
-        "de": "Legendärer Helm",
-        "es": "Casco Legendario",
-        "pl": "Legendarny hełm",
-        "pt": "Elmo Lendário",
         "vi": "Mũ Huyền Thoại"
       },
       "tags": ["luckyItem"],
@@ -1699,10 +1463,6 @@
       "number": 70,
       "name": {
         "en": "Red Wing Helm",
-        "de": "Rotschwingenhelm",
-        "es": "Yelmo Ala Roja",
-        "pl": "Hełm Czerwonego Skrzydła",
-        "pt": "Elmo da asa vermelha",
         "vi": "Mũ Cánh Đỏ"
       },
       "tags": ["luckyItem"],
@@ -1732,10 +1492,6 @@
       "number": 72,
       "name": {
         "en": "Storm Jahad Helm",
-        "de": "Sturm-Jahad-Helm",
-        "es": "Casco de Tormenta Zahard",
-        "pl": "Hełm Storm Jahad",
-        "pt": "Elmo de Tempestade Zahard",
         "vi": "Mũ Bão Jahad"
       },
       "tags": ["luckyItem"],
@@ -1765,10 +1521,6 @@
       "number": 73,
       "name": {
         "en": "Phoenix Soul Helmet",
-        "de": "Phönixseelenhelm",
-        "es": "Casco de Alma de Fénix",
-        "pl": "Hełm Duszy Feniksa",
-        "pt": "Elmo de Alma de Fênix",
         "vi": "Mũ Hồn Phượng Hoàng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1792,9 +1544,7 @@
       "number": 74,
       "name": {
         "en": "Stormwing Helm",
-        "de": "Sturmflügel-Helm",
-        "vi": "Mũ Cánh Bão",
-        "zh-CN": "风暴之翼头盔"
+        "vi": "Mũ Cánh Bão"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1817,9 +1567,7 @@
       "number": 75,
       "name": {
         "en": "Light Lord Helmet",
-        "de": "Lichtlord-Helm",
-        "vi": "Mũ Chúa Tể Ánh Sáng",
-        "zh-CN": "光之领主头盔"
+        "vi": "Mũ Chúa Tể Ánh Sáng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1843,9 +1591,7 @@
       "number": 77,
       "name": {
         "en": "Bloody Dragon Helm",
-        "de": "Blutiger Drache-Helm",
-        "vi": "Mũ Rồng Đẫm Máu",
-        "zh-CN": "血龙头盔"
+        "vi": "Mũ Rồng Đẫm Máu"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,

@@ -13,6 +13,8 @@ import { loadTexture } from '../bmd.js';
 import type { AnimatedModel, LightFactor, ModelPart } from '../bmd.js';
 import { currentSeason } from '../dataRoot.js';
 import { classicPlus15On } from '../ui/settingsWindow.js';
+import { hdVisualsState } from '../render/quality.js';
+import { resolveItemUpgradeVisualProfile } from '../ui/itemUpgradeVisualProfile.js';
 import { getActiveItemTint } from '../ui/customTitlesAndShaderTint.js';
 import { resolveClassicPlus15Effect } from '../ui/uxTransmogDropAndClassic15.js';
 import { realmFeatures } from './seasonNineClient.js';
@@ -294,10 +296,19 @@ export async function addItemGlow(model: AnimatedModel, parts: ModelPart[], glow
   }
 
   if (shine) {
+    const hd = hdVisualsState();
+    const upgradeBoost = hd.effectiveTier === 'classic'
+      ? 1
+      : resolveItemUpgradeVisualProfile({
+        level,
+        quality: hd.effectiveTier === 'hd' ? 'enhanced' : 'standard',
+        isExcellent: excellent,
+        isAncient: ancient,
+      }).specularBoost;
     // RenderPartObjectBodyColor2 per pass: glowing in the shine colour times its brightness and opacity, on the
     // shine meshes; a "texture" pass with the meshes' own texture, a "reflection" pass moving as its motion says.
     for (const pass of shine.passes ?? []) {
-      const strength = (pass.brightness ?? 1) * (pass.opacity ?? 1);
+      const strength = (pass.brightness ?? 1) * (pass.opacity ?? 1) * upgradeBoost;
       const passColor = glow.shineWhite ? color('white') : shineColor.clone().multiplyScalar(strength * (shine.light ?? 1));
       if (pass.kind === 'texture') {
         for (const part of parts.filter((p) => onShine(p.meshIndex) && shown(p) && p.mesh.material.map)) {

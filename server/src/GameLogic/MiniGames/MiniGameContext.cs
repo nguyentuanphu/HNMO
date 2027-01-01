@@ -188,6 +188,11 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     protected virtual TimeSpan RemainingTime => TimeSpan.Zero;
 
     /// <summary>
+    /// Gets the current remaining time of the event for read-only live status views.
+    /// </summary>
+    internal TimeSpan CurrentRemainingTime => this.RemainingTime;
+
+    /// <summary>
     /// Gets a value indicating whether a winner is existing.
     /// </summary>
     protected virtual Player? Winner => null;

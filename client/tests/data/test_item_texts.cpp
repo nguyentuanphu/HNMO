@@ -116,22 +116,19 @@ TEST_CASE("The jewel window names the jewels as the item data does, translated o
     {
         const wchar_t* const* text;
         std::wstring_view english;
-        std::wstring_view german;
-        std::wstring_view polish;
+        std::wstring_view vietnamese;
     };
     const Jewel jewels[] = {
-        {&I18N::Game::JewelOfBless, L"Jewel of Bless", L"Juwel des Segens", L"Klejnot Błogosławieństwa"},
-        {&I18N::Game::JewelOfSoul, L"Jewel of Soul", L"Juwel der Seele", L"Klejnot Duszy"},
-        {&I18N::Game::JewelOfLife, L"Jewel of Life", L"Juwel des Lebens", L"Klejnot Życia"},
-        {&I18N::Game::JewelOfCreation, L"Jewel of Creation", L"Juwel der Schöpfung", L"Klejnot Stworzenia"},
-        {&I18N::Game::JewelOfGuardian, L"Jewel of Guardian", L"Juwel des Wächters", L"Klejnot Strażnika"},
-        {&I18N::Game::JewelStone, L"Gemstone", L"Edelstein", L"Kamień szlachetny"},
-        {&I18N::Game::JewelOfHarmony, L"Jewel of Harmony", L"Juwel der Harmonie", L"Klejnot Harmonii"},
-        {&I18N::Game::JewelOfChaos, L"Jewel of Chaos", L"Juwel des Chaos", L"Klejnot Chaosu"},
-        {&I18N::Game::LowerRefiningStone, L"Lower refining stone", L"Niederer Verfeinerungsstein",
-         L"Niższy kamień rafinacji"},
-        {&I18N::Game::HigherRefiningStone, L"Higher refining stone", L"Höherer Verfeinerungsstein",
-         L"Wyższy kamień rafinacji"},
+        {&I18N::Game::JewelOfBless, L"Jewel of Bless", L"Ngọc Ước Nguyện"},
+        {&I18N::Game::JewelOfSoul, L"Jewel of Soul", L"Ngọc Tâm Linh"},
+        {&I18N::Game::JewelOfLife, L"Jewel of Life", L"Ngọc Sinh Mệnh"},
+        {&I18N::Game::JewelOfCreation, L"Jewel of Creation", L"Ngọc Sáng Tạo"},
+        {&I18N::Game::JewelOfGuardian, L"Jewel of Guardian", L"Ngọc Hộ Mệnh"},
+        {&I18N::Game::JewelStone, L"Gemstone", L"Đá Nguyên Thủy"},
+        {&I18N::Game::JewelOfHarmony, L"Jewel of Harmony", L"Jewel of Harmony"},
+        {&I18N::Game::JewelOfChaos, L"Jewel of Chaos", L"Ngọc Hỗn Nguyên"},
+        {&I18N::Game::LowerRefiningStone, L"Lower refining stone", L"Đá Tinh Luyện Cấp Thấp"},
+        {&I18N::Game::HigherRefiningStone, L"Higher refining stone", L"Đá Tinh Luyện Cấp Cao"},
     };
 
     I18N::SetLocale("en");
@@ -139,15 +136,10 @@ TEST_CASE("The jewel window names the jewels as the item data does, translated o
     {
         CHECK(std::wstring_view(*jewel.text) == jewel.english);
     }
-    I18N::SetLocale("de");
+    I18N::SetLocale("vi");
     for (const Jewel& jewel : jewels)
     {
-        CHECK(std::wstring_view(*jewel.text) == jewel.german);
-    }
-    I18N::SetLocale("pl");
-    for (const Jewel& jewel : jewels)
-    {
-        CHECK(std::wstring_view(*jewel.text) == jewel.polish);
+        CHECK(std::wstring_view(*jewel.text) == jewel.vietnamese);
     }
     g_ItemDataHandler.SetTranslateItemNames(false);
     for (const Jewel& jewel : jewels)
@@ -161,12 +153,8 @@ TEST_CASE("Elpis's menu button names the Jewel of Harmony as the item data does,
     ItemTextScope scope;
     REQUIRE(scope.Loaded());
 
-    // The button shares the jewel window's text, so it follows the item data too: Spanish and Portuguese show the
-    // inventory's name, not the text's former "Joya de la armonía" and "Jóia da Harmonia".
-    I18N::SetLocale("es");
-    CHECK(std::wstring_view(I18N::Game::JewelOfHarmony) == L"Joya de la Armonía");
-    I18N::SetLocale("pt");
-    CHECK(std::wstring_view(I18N::Game::JewelOfHarmony) == L"Joia da harmonia");
+    I18N::SetLocale("vi");
+    CHECK(std::wstring_view(I18N::Game::JewelOfHarmony) == L"Jewel of Harmony");
     g_ItemDataHandler.SetTranslateItemNames(false);
     CHECK(std::wstring_view(I18N::Game::JewelOfHarmony) == L"Jewel of Harmony");
 }
@@ -181,31 +169,28 @@ TEST_CASE("A text naming an item reads the name in the UI language, or English w
     CHECK(std::wstring_view(I18N::Game::JewelOfBless) == L"Jewel of Bless");
     CHECK(std::wstring_view(I18N::Dialog::Answer65Slot0) == L" I will go find the 'Tear of Elf'!");
 
-    // As written before: the German texts spelled the German item names.
-    I18N::SetLocale("de");
-    CHECK(std::wstring_view(I18N::Game::JewelOfBless) == L"Juwel des Segens");
-    CHECK(std::wstring_view(I18N::Dialog::Answer65Slot0) == L" Ich werde die 'Träne der Elfe' suchen!");
+    I18N::SetLocale("vi");
+    CHECK(std::wstring_view(I18N::Game::JewelOfBless) == L"Ngọc Ước Nguyện");
+    CHECK(std::wstring_view(I18N::Dialog::Answer65Slot0) == L"Tôi sẽ đi tìm 'Nước Mắt Tiên Nữ'!");
 
     g_ItemDataHandler.SetTranslateItemNames(false);
     CHECK(std::wstring_view(I18N::Game::JewelOfBless) == L"Jewel of Bless");
-    CHECK(std::wstring_view(I18N::Dialog::Answer65Slot0) == L" Ich werde die 'Tear of Elf' suchen!");
+    CHECK(std::wstring_view(I18N::Dialog::Answer65Slot0) == L"Tôi sẽ đi tìm 'Tear of Elf'!");
 
     g_ItemDataHandler.SetTranslateItemNames(true);
-    CHECK(std::wstring_view(I18N::Game::JewelOfBless) == L"Juwel des Segens");
+    CHECK(std::wstring_view(I18N::Game::JewelOfBless) == L"Ngọc Ước Nguyện");
 }
 
-TEST_CASE("A Polish text names the item in the case it asks for [data][texts]")
+TEST_CASE("A text naming an item with a synthetic case form falls back to English when translated item names are off [data][texts]")
 {
     ItemTextScope scope;
     REQUIRE(scope.Loaded());
 
-    // {item:14,25:acc}: the item data's accusative form, as the text spelled it before.
-    I18N::SetLocale("pl");
-    CHECK(std::wstring_view(I18N::Dialog::Answer65Slot0) == L"Pójdę odnaleźć 'Łzę Elfa'!");
+    I18N::SetLocale("vi");
+    CHECK(std::wstring_view(I18N::Dialog::Answer65Slot0) == L"Tôi sẽ đi tìm 'Nước Mắt Tiên Nữ'!");
 
-    // English has no cases: the name itself.
     g_ItemDataHandler.SetTranslateItemNames(false);
-    CHECK(std::wstring_view(I18N::Dialog::Answer65Slot0) == L"Pójdę odnaleźć 'Tear of Elf'!");
+    CHECK(std::wstring_view(I18N::Dialog::Answer65Slot0) == L"Tôi sẽ đi tìm 'Tear of Elf'!");
 }
 
 TEST_CASE("Once a test's item data is gone, the texts that name items are as written again [data][texts]")
@@ -213,8 +198,8 @@ TEST_CASE("Once a test's item data is gone, the texts that name items are as wri
     {
         ItemTextScope scope;
         REQUIRE(scope.Loaded());
-        I18N::SetLocale("de");
-        CHECK(std::wstring_view(I18N::Game::JewelOfBless) == L"Juwel des Segens");
+        I18N::SetLocale("vi");
+        CHECK(std::wstring_view(I18N::Game::JewelOfBless) == L"Ngọc Ước Nguyện");
     }
     CHECK(std::wstring_view(I18N::Game::JewelOfBless) == L"{item:14,13}");
 }
@@ -224,7 +209,7 @@ TEST_CASE("Turning translated item names off tells the texts-changed observers o
 {
     ItemTextScope scope;
     REQUIRE(scope.Loaded());
-    I18N::SetLocale("de");
+    I18N::SetLocale("vi");
     Data::Translation::ItemTexts::RegisterTextsChangedObserver(&CountChange, nullptr);
     I18N::RegisterLocaleObserver(&CountLocaleChange, nullptr);
     observedChanges = 0;
@@ -250,12 +235,12 @@ TEST_CASE("An open NPC dialog's copied answer follows Translate item names [data
     // locale it leaves "Pójdę ..." unwritten.
     const std::string previousLocale = std::setlocale(LC_ALL, nullptr);
     Core::Platform::ApplyProcessLocale();
-    I18N::SetLocale("pl");
+    I18N::SetLocale("vi");
 
-    // The Tear of Elf quest's answer, "{item:14,25:acc}" in Polish, as the dialog shows it.
+    // The Tear of Elf quest's answer in Vietnamese, as the dialog shows it.
     constexpr int TearOfElfQuestPage = 65;
     g_csQuest.ShowDialogText(TearOfElfQuestPage);
-    CHECK(std::wstring_view(g_lpszDialogAnswer[0][0]).find(L"Łzę Elfa") != std::wstring_view::npos);
+    CHECK(std::wstring_view(g_lpszDialogAnswer[0][0]).find(L"Nước Mắt Tiên Nữ") != std::wstring_view::npos);
 
     // CSQuest's texts-changed observer copies it again: the English name.
     g_ItemDataHandler.SetTranslateItemNames(false);
@@ -284,16 +269,16 @@ TEST_CASE("An earlier expansion of a text stays readable after the names change 
 {
     ItemTextScope scope;
     REQUIRE(scope.Loaded());
-    I18N::SetLocale("de");
-    const wchar_t* german = I18N::Game::JewelOfBless;
+    I18N::SetLocale("vi");
+    const wchar_t* vietnamese = I18N::Game::JewelOfBless;
 
     g_ItemDataHandler.SetTranslateItemNames(false);
-    CHECK(I18N::Game::JewelOfBless != german);
-    CHECK(std::wstring_view(german) == L"Juwel des Segens");
+    CHECK(I18N::Game::JewelOfBless != vietnamese);
+    CHECK(std::wstring_view(vietnamese) == L"Ngọc Ước Nguyện");
 
     // The same expansion again is the same text.
     g_ItemDataHandler.SetTranslateItemNames(true);
-    CHECK(I18N::Game::JewelOfBless == german);
+    CHECK(I18N::Game::JewelOfBless == vietnamese);
 }
 
 TEST_CASE("The texts that name items follow the editor's name and form edits and their undo [data][texts]")
@@ -308,43 +293,18 @@ TEST_CASE("The texts that name items follow the editor's name and form edits and
     const Data::Items::ItemDefinition originalTear = *tear;
 
     // A name edit shows in the texts at the editor's next frame, which refreshes them.
-    I18N::SetLocale("de");
+    I18N::SetLocale("vi");
     Data::Items::ItemDefinition renamed = originalBless;
-    renamed.names.Set("de", "Segensjuwel");
+    renamed.names.Set("vi", "Ngọc May Mắn");
     g_ItemDatabase.Set(renamed);
-    CHECK(std::wstring_view(I18N::Game::JewelOfBless) == L"Juwel des Segens");
+    CHECK(std::wstring_view(I18N::Game::JewelOfBless) == L"Ngọc Ước Nguyện");
     g_ItemDataHandler.RefreshItemTextsIfNamesChanged();
-    CHECK(std::wstring_view(I18N::Game::JewelOfBless) == L"Segensjuwel");
+    CHECK(std::wstring_view(I18N::Game::JewelOfBless) == L"Ngọc May Mắn");
 
-    // So does a form, in the case the text asks for.
-    I18N::SetLocale("pl");
-    Data::Items::ItemDefinition reformed = originalTear;
-    reformed.nameForms.Set("pl", "acc", "Lze Elfki");
-    g_ItemDatabase.Set(reformed);
-    g_ItemDataHandler.RefreshItemTextsIfNamesChanged();
-    CHECK(std::wstring_view(I18N::Dialog::Answer65Slot0) == L"Pójdę odnaleźć 'Lze Elfki'!");
-
-    // Undo puts the items back, and the texts with them.
+    // Undo puts the item back, and the text with it.
     g_ItemDatabase.Set(originalBless);
-    g_ItemDatabase.Set(originalTear);
     g_ItemDataHandler.RefreshItemTextsIfNamesChanged();
-    CHECK(std::wstring_view(I18N::Dialog::Answer65Slot0) == L"Pójdę odnaleźć 'Łzę Elfa'!");
-
-#ifdef _EDITOR
-    // Without the accusative in Polish's cases (Cases..., an editor edit), the text shows the name itself.
-    const Data::Items::ItemNameCases cases = g_ItemDatabase.GetNameCases();
-    Data::Items::ItemNameCases withoutAccusative = cases;
-    withoutAccusative.SetCases("pl", {"gen", "dat", "ins", "loc"});
-    g_ItemDataHandler.SetNameCases(withoutAccusative);
-    g_ItemDataHandler.RefreshItemTextsIfNamesChanged();
-    CHECK(std::wstring_view(I18N::Dialog::Answer65Slot0) == L"Pójdę odnaleźć 'Łza Elfa'!");
-    g_ItemDataHandler.SetNameCases(cases);
-    g_ItemDataHandler.RefreshItemTextsIfNamesChanged();
-    CHECK(std::wstring_view(I18N::Dialog::Answer65Slot0) == L"Pójdę odnaleźć 'Łzę Elfa'!");
-#endif // _EDITOR
-
-    I18N::SetLocale("de");
-    CHECK(std::wstring_view(I18N::Game::JewelOfBless) == L"Juwel des Segens");
+    CHECK(std::wstring_view(I18N::Game::JewelOfBless) == L"Ngọc Ước Nguyện");
 }
 
 TEST_CASE("Data Checks finds no problem in the shipped texts that name items [data][texts]")
@@ -370,14 +330,14 @@ TEST_CASE("Data Checks names a UI text whose item the item data lacks by its fil
     empty.Build(std::vector<Data::Items::ItemDefinition>{});
     std::vector<Data::Items::ItemDataIssue> issues;
     Data::Translation::CheckUiItemTexts(empty, issues);
-    const auto polishBless = std::find_if(issues.begin(), issues.end(),
-                                          [](const Data::Items::ItemDataIssue& issue)
-                                          { return issue.source == "Game.pl.resx" && issue.field == "Jewel of Bless"; });
-    REQUIRE(polishBless != issues.end());
-    CHECK(polishBless->severity == Data::Items::ItemDataIssueSeverity::Error);
+    const auto viBless = std::find_if(issues.begin(), issues.end(),
+                                      [](const Data::Items::ItemDataIssue& issue)
+                                      { return issue.source == "Game.vi.resx" && issue.field == "Jewel of Bless"; });
+    REQUIRE(viBless != issues.end());
+    CHECK(viBless->severity == Data::Items::ItemDataIssueSeverity::Error);
     // A click selects the item the text names.
-    CHECK(polishBless->group == 14);
-    CHECK(polishBless->number == 13);
+    CHECK(viBless->group == 14);
+    CHECK(viBless->number == 13);
     // Dialog has no Russian file: Russian shows the English text, which is checked once, as English.
     CHECK(std::none_of(issues.begin(), issues.end(),
                        [](const Data::Items::ItemDataIssue& issue) { return issue.source == "Dialog.ru.resx"; }));
@@ -387,11 +347,11 @@ TEST_CASE("A tooltip text names an item in the item name language and the rest i
 {
     ItemTextScope scope;
     REQUIRE(scope.Loaded());
-    I18N::SetLocale("de");
+    I18N::SetLocale("vi");
 
-    CHECK(Tooltip("Combine {item:14,113} at level {level}", "de") == L"Combine Goldschlüssel at level 0");
+    CHECK(Tooltip("Combine {item:14,113} at level {level}", "vi") == L"Combine Chìa Khóa Vàng at level 0");
     g_ItemDataHandler.SetTranslateItemNames(false);
-    CHECK(Tooltip("Combine {item:14,113} at level {level}", "de") == L"Combine Gold Key at level 0");
+    CHECK(Tooltip("Combine {item:14,113} at level {level}", "vi") == L"Combine Gold Key at level 0");
     // No item 14,511: the reference stays as written, and the rest of the line is filled in.
     CHECK(Tooltip("Combine {item:14,511} at level {level}", "en") == L"Combine {item:14,511} at level 0");
     // A placeholder without a value stays as written, and so does the rest, with the items' names put in.
@@ -403,11 +363,11 @@ TEST_CASE("A tooltip line without a translation of its own names the items in En
 {
     ItemTextScope scope;
     REQUIRE(scope.Loaded());
-    I18N::SetLocale("de");
+    I18N::SetLocale("vi");
 
-    // The English text shown for German: English names, also with translated item names on.
-    CHECK(Tooltip("Combine {item:14,113} at level {level}", "de", "en") == L"Combine Gold Key at level 0");
-    CHECK(Tooltip("Combine {item:14,113} at level {level}", "de", "de") == L"Combine Goldschlüssel at level 0");
+    // The English text shown for Vietnamese: English names, also with translated item names on.
+    CHECK(Tooltip("Combine {item:14,113} at level {level}", "vi", "en") == L"Combine Gold Key at level 0");
+    CHECK(Tooltip("Combine {item:14,113} at level {level}", "vi", "vi") == L"Combine Chìa Khóa Vàng at level 0");
 }
 
 #ifdef _EDITOR
