@@ -75,10 +75,7 @@ public class Aq3AccountPagesTests
             .Add(x => x.TypeString, typeof(Character).FullName!)
             .Add(x => x.Id, Guid.NewGuid()));
 
-        cut.WaitForAssertion(() =>
-        {
-            Assert.That(cut.FindAll("#account-entity-not-found"), Has.Count.EqualTo(1));
-        }, TimeSpan.FromSeconds(5));
+        cut.WaitForState(() => cut.FindAll("#account-entity-not-found").Count == 1, TimeSpan.FromSeconds(5));
     }
 
     /// <summary>Verifies SeasonAccount shows a Check again button with a tooltip.</summary>
