@@ -2029,22 +2029,127 @@ public sealed class FinishSetupWizardTests : IDisposable
         Assert.That(bConfig.ExperienceRate, Is.EqualTo(1.0f));
     }
 
-    /// <summary>Proves difficulty is never applied over seasons that already have players or host changes, and is applied only once.</summary>
+    /// <summary>Proves difficulty is applied to multiple seasons (including a later start), bots/templates do not block it, real players/host changes skip it, and the last step shows the skipped notice.</summary>
     /// <returns>A task.</returns>
     [Test]
     public async Task ApplyInitialChoicesSkipsSeasonsWithPlayersOrHostChangesAndAppliesOnceAsync()
     {
         var prog = ConfigHelperPresetService.ProgressionPresets[^1];
 
-        // 1. Season with players is left untouched.
+        static async Task SeedPluginsAsync(TestHarness harness)
+        {
+            using var s = harness.Persistence.CreateNewContext();
+            var c = await s.GetByIdAsync<GameConfiguration>(
+                (await harness.Configurations.GetOwnerAsync().ConfigureAwait(false)).GetId()).ConfigureAwait(false);
+            foreach (var (typeId, json) in new[]
+            {
+                (typeof(HNMO.GameLogic.PlugIns.GameplayRules.RateTuningPlugIn).GUID, JsonSerializer.Serialize(new HNMO.GameLogic.PlugIns.GameplayRules.RateTuningConfiguration())),
+                (typeof(HNMO.GameLogic.PlugIns.ResetOptions.ResetOptionsPlugIn).GUID, JsonSerializer.Serialize(new HNMO.GameLogic.PlugIns.ResetOptions.ResetOptionsConfiguration())),
+            })
+            {
+                var p = s.CreateNew<PlugInConfiguration>();
+                p.TypeId = typeId;
+                p.IsActive = true;
+                p.CustomConfiguration = json;
+                c!.PlugInConfigurations.Add(p);
+            }
+
+            await s.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        // 1. Only bots and templates -> difficulty IS applied.
+        var onlyBots = this.CreateHarness();
+        await SeedPluginsAsync(onlyBots).ConfigureAwait(false);
+        using (var setup = onlyBots.Persistence.CreateNewContext())
+        {
+            var cfg = await setup.GetByIdAsync<GameConfiguration>(
+                (await onlyBots.Configurations.GetOwnerAsync().ConfigureAwait(false)).GetId()).ConfigureAwait(false);
+            cfg!.ExperienceRate = 1.0f;
+            var botAcc = setup.CreateNew<HNMO.DataModel.Entities.Account>();
+            botAcc.LoginName = "bot1";
+            botAcc.IsBot = true;
+            var botChar = setup.CreateNew<HNMO.DataModel.Entities.Character>();
+            botChar.Name = "BotOne";
+            botAcc.Characters.Add(botChar);
+
+            var tmplAcc = setup.CreateNew<HNMO.DataModel.Entities.Account>();
+            tmplAcc.LoginName = "tmpl1";
+            tmplAcc.IsTemplate = true;
+            var tmplChar = setup.CreateNew<HNMO.DataModel.Entities.Character>();
+            tmplChar.Name = "TemplateOne";
+            tmplAcc.Characters.Add(tmplChar);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using (var ctx = this.CreateWizardContext(onlyBots))
+        {
+            var wizard = ctx.Services.GetRequiredService<ISetupWizardService>();
+            var errors = await wizard.ApplyInitialChoicesAsync(prog.Id, string.Empty, string.Empty, isVi: false).ConfigureAwait(false);
+            Assert.That(errors, Is.Empty);
+        }
+
+        using (var check = onlyBots.Persistence.CreateNewContext())
+        {
+            var cfg = (await check.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+            Assert.That(cfg.ExperienceRate, Is.Not.EqualTo(1.0f));
+        }
+
+        // 2. Second season starting later picks up PendingDifficultyPresetId and keeps both marks in shared checklist.
+        var sharedPath = Path.Combine(this._tempDir.FullName, "shared-multi-season-checklist.json");
+        var seasonOne = this.CreateHarness();
+        var seasonTwo = this.CreateHarness();
+        await SeedPluginsAsync(seasonOne).ConfigureAwait(false);
+        await SeedPluginsAsync(seasonTwo).ConfigureAwait(false);
+        var checklistOne = new SetupWizardService(
+            this.CreateWizardContext(seasonOne).Services,
+            checklistBackendOverride: seasonOne.ChecklistBackend,
+            sharedChecklistPath: sharedPath);
+        await checklistOne.ApplyInitialChoicesAsync(prog.Id, string.Empty, string.Empty, isVi: false).ConfigureAwait(false);
+
+        // Simulate second season starting later (mark a distinct season key in shared checklist, then apply pending).
+        var sharedState = checklistOne.LoadChecklist();
+        sharedState.DifficultyAppliedSeasons.Remove("s9");
+        sharedState.DifficultyAppliedSeasons.Add("s6");
+        checklistOne.SaveChecklist(sharedState);
+
+        var prevSeason = Environment.GetEnvironmentVariable("HNMO_SEASON");
+        try
+        {
+            var checklistTwo = new SetupWizardService(
+                this.CreateWizardContext(seasonTwo).Services,
+                checklistBackendOverride: seasonTwo.ChecklistBackend,
+                sharedChecklistPath: sharedPath);
+            // Since current process is s6 unless overridden, remove current season to simulate second season startup.
+            var st = checklistTwo.LoadChecklist();
+            st.DifficultyAppliedSeasons.Remove(HnmoSeasonInstance.Current);
+            checklistTwo.SaveChecklist(st);
+
+            var pendingErrors = await checklistTwo.ApplyPendingDifficultyForCurrentSeasonAsync().ConfigureAwait(false);
+            Assert.That(pendingErrors, Is.Empty);
+            using var checkTwo = seasonTwo.Persistence.CreateNewContext();
+            var cfgTwo = (await checkTwo.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+            Assert.That(cfgTwo.ExperienceRate, Is.Not.EqualTo(1.0f));
+            Assert.That(checklistTwo.LoadChecklist().DifficultyAppliedSeasons, Does.Contain("s6"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_SEASON", prevSeason);
+        }
+
+        // 3. One real character -> left untouched AND skipped notice shows on the last step.
         var withPlayers = this.CreateHarness();
         using (var setup = withPlayers.Persistence.CreateNewContext())
         {
             var cfg = await setup.GetByIdAsync<GameConfiguration>(
                 (await withPlayers.Configurations.GetOwnerAsync().ConfigureAwait(false)).GetId()).ConfigureAwait(false);
             cfg!.ExperienceRate = 1.0f;
+            var realAcc = setup.CreateNew<HNMO.DataModel.Entities.Account>();
+            realAcc.LoginName = "player1";
+            realAcc.IsBot = false;
+            realAcc.IsTemplate = false;
             var ch = setup.CreateNew<HNMO.DataModel.Entities.Character>();
             ch.Name = "PlayerOne";
+            realAcc.Characters.Add(ch);
             await setup.SaveChangesAsync().ConfigureAwait(false);
         }
 
@@ -2053,6 +2158,12 @@ public sealed class FinishSetupWizardTests : IDisposable
             var wizard = ctx.Services.GetRequiredService<ISetupWizardService>();
             var errors = await wizard.ApplyInitialChoicesAsync(prog.Id, string.Empty, string.Empty, isVi: false).ConfigureAwait(false);
             Assert.That(errors, Is.Empty);
+            Assert.That(wizard.LoadChecklist().DifficultySkippedReasons, Is.Not.Empty);
+
+            ctx.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=5");
+            var cut = ctx.Render<FinishSetup>();
+            cut.WaitForElement("#wizard-difficulty-skipped-note");
+            Assert.That(cut.Find("#wizard-difficulty-skipped-note").TextContent, Does.Contain("has players"));
         }
 
         using (var check = withPlayers.Persistence.CreateNewContext())
@@ -2061,7 +2172,7 @@ public sealed class FinishSetupWizardTests : IDisposable
             Assert.That(cfg.ExperienceRate, Is.EqualTo(1.0f));
         }
 
-        // 2. Host-changed season (ExperienceRate != 1.0f) is left untouched.
+        // 4. Host-changed season (ExperienceRate != 1.0f) -> left untouched.
         var hostChanged = this.CreateHarness();
         using (var setup = hostChanged.Persistence.CreateNewContext())
         {

@@ -164,37 +164,76 @@ public sealed class SetupWizardService : ISetupWizardService
 
     private void WriteSharedChecklist(string path, SetupWizardChecklistState state)
     {
-        var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+        var mutexName = @"Local\HNMO_SetupChecklist_" + Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant())))[..16];
+        using var mutex = new Mutex(false, mutexName);
+        var acquired = false;
         try
         {
-            if (this.ReadSharedChecklist(path, out var usable) is null && !usable)
+            try
             {
-                // A damaged file is kept for a look at it; one that is only held can't be moved, and nothing is written.
+                acquired = mutex.WaitOne(TimeSpan.FromSeconds(5));
+            }
+            catch (AbandonedMutexException)
+            {
+                acquired = true;
+            }
+
+            var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                var existing = this.ReadSharedChecklist(path, out var usable);
+                if (existing is null && !usable)
+                {
+                    // A damaged file is kept for a look at it; one that is only held can't be moved, and nothing is written.
+                    RetryWhileHeld(() =>
+                    {
+                        File.Move(path, path + ".damaged", overwrite: true);
+                        return true;
+                    });
+                }
+
+                var toWrite = state.Clone();
+                if (existing is not null
+                    && !string.IsNullOrEmpty(toWrite.PendingDifficultyPresetId)
+                    && string.Equals(existing.PendingDifficultyPresetId, toWrite.PendingDifficultyPresetId, StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (var s in existing.DifficultyAppliedSeasons)
+                    {
+                        toWrite.DifficultyAppliedSeasons.Add(s);
+                    }
+
+                    foreach (var (k, v) in existing.DifficultySkippedReasons)
+                    {
+                        toWrite.DifficultySkippedReasons.TryAdd(k, v);
+                    }
+                }
+
+                var serialized = SerializeStatePreservingPresetFields(path, toWrite);
+                File.WriteAllText(temporary, serialized);
                 RetryWhileHeld(() =>
                 {
-                    File.Move(path, path + ".damaged", overwrite: true);
+                    File.Move(temporary, path, overwrite: true);
                     return true;
                 });
             }
-
-            var serialized = SerializeStatePreservingPresetFields(path, state);
-            File.WriteAllText(temporary, serialized);
-            RetryWhileHeld(() =>
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                File.Move(temporary, path, overwrite: true);
-                return true;
-            });
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            this._logger.LogWarning(ex, "Couldn't save the shared finish-setup checklist.");
-            try
-            {
-                File.Delete(temporary);
+                this._logger.LogWarning(ex, "Couldn't save the shared finish-setup checklist.");
+                try
+                {
+                    File.Delete(temporary);
+                }
+                catch (Exception deleteEx) when (deleteEx is IOException or UnauthorizedAccessException)
+                {
+                    // It is only a leftover.
+                }
             }
-            catch (Exception deleteEx) when (deleteEx is IOException or UnauthorizedAccessException)
+        }
+        finally
+        {
+            if (acquired)
             {
-                // It is only a leftover.
+                mutex.ReleaseMutex();
             }
         }
     }
@@ -2194,6 +2233,137 @@ public sealed class SetupWizardService : ISetupWizardService
         => (string.Empty, string.Empty, string.Empty);
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<string>> ApplyPendingDifficultyForCurrentSeasonAsync(CancellationToken cancellationToken = default)
+    {
+        var checklist = this.LoadChecklist();
+        if (string.IsNullOrWhiteSpace(checklist.PendingDifficultyPresetId))
+        {
+            return [];
+        }
+
+        var currentSeason = HnmoSeasonInstance.Current;
+        if (checklist.DifficultyAppliedSeasons.Contains(currentSeason))
+        {
+            return [];
+        }
+
+        var preset = ConfigHelperPresetService.ProgressionPresets
+            .FirstOrDefault(p => string.Equals(p.Id, checklist.PendingDifficultyPresetId.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (preset is null)
+        {
+            return [];
+        }
+
+        if (this._services.GetService<IPersistenceContextProvider>() is not { } persistence)
+        {
+            return [];
+        }
+
+        var pluginOps = this._services.GetService<PluginWriteOperations>();
+        using var context = persistence.CreateNewContext();
+        var gameConfig = (await context.GetAsync<GameConfiguration>(cancellationToken).ConfigureAwait(false)).FirstOrDefault();
+        var errors = await this.ApplyDifficultyToCurrentSeasonCoreAsync(
+            preset,
+            SetupWizardSeasonsAdapter.IsClassicSeason(currentSeason),
+            isVi: false,
+            persistence,
+            pluginOps,
+            context,
+            gameConfig,
+            cancellationToken).ConfigureAwait(false);
+        if (errors.Count == 0)
+        {
+            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return errors;
+    }
+
+    private async Task<List<string>> ApplyDifficultyToCurrentSeasonCoreAsync(
+        ConfigHelperPresetService.ProgressionPresetDefinition progressionPreset,
+        bool isClassic,
+        bool isVi,
+        IPersistenceContextProvider persistence,
+        PluginWriteOperations? pluginOps,
+        IContext context,
+        GameConfiguration? gameConfig,
+        CancellationToken cancellationToken)
+    {
+        var errors = new List<string>();
+        var difficultyChecklist = this.LoadChecklist();
+        var currentSeason = HnmoSeasonInstance.Current;
+        var hasPlayers = await HasRealPlayersAsync(persistence, gameConfig, cancellationToken).ConfigureAwait(false);
+
+        var (_, rateActive, rateSaved) = await PlugInSettings.ReadStoredAsync<RateTuningConfiguration>(
+            persistence,
+            typeof(RateTuningPlugIn),
+            cancellationToken).ConfigureAwait(false);
+        var rateConfig = rateSaved ?? new RateTuningConfiguration();
+
+        var (_, resetActive, resetSaved) = await PlugInSettings.ReadStoredAsync<ResetOptionsConfiguration>(
+            persistence,
+            typeof(ResetOptionsPlugIn),
+            cancellationToken).ConfigureAwait(false);
+        var resetConfig = resetSaved ?? new ResetOptionsConfiguration();
+
+        var alreadyApplied = difficultyChecklist.DifficultyAppliedSeasons.Contains(currentSeason);
+        var hostChanged = (gameConfig is not null && Math.Abs(gameConfig.ExperienceRate - 1.0f) > 0.001f)
+            || (rateSaved is { Enabled: true });
+
+        if (!alreadyApplied)
+        {
+            if (hasPlayers || hostChanged)
+            {
+                difficultyChecklist.DifficultySkippedReasons[currentSeason] = hasPlayers ? "players" : "hostChanged";
+            }
+            else
+            {
+                var progState = new ConfigHelperPresetService.ProgressionState
+                {
+                    GameConfiguration = gameConfig,
+                    RateTuning = rateConfig,
+                    ResetOptions = resetConfig,
+                };
+                var progResult = ConfigHelperPresetService.ApplyProgressionTuning(progState, progressionPreset.Options, isClassic, isVi);
+                if (!progResult.Success)
+                {
+                    errors.Add(progResult.ErrorMessage ?? L(isVi, "Failed to apply difficulty preset.", "Không áp dụng được gói độ khó."));
+                    return errors;
+                }
+
+                if (pluginOps is not null)
+                {
+                    await PlugInSettingsEdit.Of(typeof(RateTuningPlugIn), rateSaved, rateActive)
+                        .SaveAsync(persistence, pluginOps, rateConfig, rateActive).ConfigureAwait(false);
+                    await PlugInSettingsEdit.Of(typeof(ResetOptionsPlugIn), resetSaved, resetActive)
+                        .SaveAsync(persistence, pluginOps, resetConfig, resetActive).ConfigureAwait(false);
+                }
+
+                difficultyChecklist.DifficultySkippedReasons.Remove(currentSeason);
+            }
+        }
+
+        difficultyChecklist.PendingDifficultyPresetId = progressionPreset.Id;
+        difficultyChecklist.DifficultyAppliedSeasons.Add(currentSeason);
+        this.SaveChecklist(difficultyChecklist);
+        return errors;
+    }
+
+    private static async Task<bool> HasRealPlayersAsync(
+        IPersistenceContextProvider persistence,
+        GameConfiguration? gameConfig,
+        CancellationToken cancellationToken)
+    {
+        if (gameConfig is not null)
+        {
+            using var playerContext = persistence.CreateNewPlayerContext(gameConfig);
+            return await playerContext.HasRealCharactersAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return false;
+    }
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<string>> ApplyInitialChoicesAsync(
         string difficultyPresetId,
         string shopPresetId,
@@ -2265,53 +2435,20 @@ public sealed class SetupWizardService : ISetupWizardService
 
             if (progressionPreset is not null)
             {
-                var difficultyChecklist = this.LoadChecklist();
-                var currentSeason = HnmoSeasonInstance.Current;
-                var hasPlayers = (await context.GetAsync<HNMO.DataModel.Entities.Character>(cancellationToken).ConfigureAwait(false)).Any();
-
-                var (_, rateActive, rateSaved) = await PlugInSettings.ReadStoredAsync<RateTuningConfiguration>(
+                var difficultyErrors = await this.ApplyDifficultyToCurrentSeasonCoreAsync(
+                    progressionPreset,
+                    isClassic,
+                    isVi,
                     persistence,
-                    typeof(RateTuningPlugIn),
+                    pluginOps,
+                    context,
+                    gameConfig,
                     cancellationToken).ConfigureAwait(false);
-                var rateConfig = rateSaved ?? new RateTuningConfiguration();
-
-                var (_, resetActive, resetSaved) = await PlugInSettings.ReadStoredAsync<ResetOptionsConfiguration>(
-                    persistence,
-                    typeof(ResetOptionsPlugIn),
-                    cancellationToken).ConfigureAwait(false);
-                var resetConfig = resetSaved ?? new ResetOptionsConfiguration();
-
-                var alreadyApplied = difficultyChecklist.DifficultyAppliedSeasons.Contains(currentSeason);
-                var hostChanged = (gameConfig is not null && Math.Abs(gameConfig.ExperienceRate - 1.0f) > 0.001f)
-                    || (rateSaved is { Enabled: true });
-
-                if (!alreadyApplied && !hasPlayers && !hostChanged)
+                if (difficultyErrors.Count > 0)
                 {
-                    var progState = new ConfigHelperPresetService.ProgressionState
-                    {
-                        GameConfiguration = gameConfig,
-                        RateTuning = rateConfig,
-                        ResetOptions = resetConfig,
-                    };
-                    var progResult = ConfigHelperPresetService.ApplyProgressionTuning(progState, progressionPreset.Options, isClassic, isVi);
-                    if (!progResult.Success)
-                    {
-                        errors.Add(progResult.ErrorMessage ?? L(isVi, "Failed to apply difficulty preset.", "Không áp dụng được gói độ khó."));
-                        return errors;
-                    }
-
-                    if (pluginOps is not null)
-                    {
-                        await PlugInSettingsEdit.Of(typeof(RateTuningPlugIn), rateSaved, rateActive)
-                            .SaveAsync(persistence, pluginOps, rateConfig, rateActive).ConfigureAwait(false);
-                        await PlugInSettingsEdit.Of(typeof(ResetOptionsPlugIn), resetSaved, resetActive)
-                            .SaveAsync(persistence, pluginOps, resetConfig, resetActive).ConfigureAwait(false);
-                    }
+                    errors.AddRange(difficultyErrors);
+                    return errors;
                 }
-
-                difficultyChecklist.PendingDifficultyPresetId = progressionPreset.Id;
-                difficultyChecklist.DifficultyAppliedSeasons.Add(currentSeason);
-                this.SaveChecklist(difficultyChecklist);
             }
 
             if (shopPreset is not null)

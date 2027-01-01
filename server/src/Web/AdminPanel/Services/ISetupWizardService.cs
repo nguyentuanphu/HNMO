@@ -63,6 +63,15 @@ public interface ISetupWizardService
         CancellationToken cancellationToken = default)
         => Task.FromResult<IReadOnlyList<string>>([]);
 
+    /// <summary>
+    /// Applies any pending Step 2 difficulty preset to the current running season if not yet applied,
+    /// skipping seasons that have real player characters or host-modified rates.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Validation errors, or empty.</returns>
+    Task<IReadOnlyList<string>> ApplyPendingDifficultyForCurrentSeasonAsync(CancellationToken cancellationToken = default)
+        => Task.FromResult<IReadOnlyList<string>>([]);
+
     /// <summary>Validates and saves Step 3 (Public Address &amp; optional Outbound Email) and updates the checklist.</summary>
     /// <param name="draft">The network and SMTP draft.</param>
     /// <param name="isHostComputer">Whether the caller is on the host computer.</param>
@@ -363,6 +372,9 @@ public sealed class SetupWizardChecklistState
     /// <summary>Gets or sets the season keys (<c>s6</c>, <c>s9</c>, <c>classic</c>, <c>arena</c>) that already received or skipped the initial difficulty preset.</summary>
     public HashSet<string> DifficultyAppliedSeasons { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Gets or sets the skip reasons (<c>players</c> or <c>hostChanged</c>) keyed by season key for seasons left untouched.</summary>
+    public Dictionary<string, string> DifficultySkippedReasons { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Gets or sets the UTC timestamp when the wizard was marked completed.</summary>
     public DateTime? CompletedAtUtc { get; set; }
 
@@ -428,6 +440,7 @@ public sealed class SetupWizardChecklistState
         ChecklistHidden = this.ChecklistHidden,
         PendingDifficultyPresetId = this.PendingDifficultyPresetId,
         DifficultyAppliedSeasons = new(this.DifficultyAppliedSeasons, StringComparer.OrdinalIgnoreCase),
+        DifficultySkippedReasons = new(this.DifficultySkippedReasons, StringComparer.OrdinalIgnoreCase),
         PendingFirstRunAutoOpen = this.PendingFirstRunAutoOpen,
         CurrentStep = Math.Clamp(this.CurrentStep, 1, 5),
         ClassicSelected = this.ClassicSelected,

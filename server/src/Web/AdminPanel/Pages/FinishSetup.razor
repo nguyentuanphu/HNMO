@@ -1060,6 +1060,28 @@ else
                     </div>
                 </div>
 
+                @if (this._snapshot.Checklist.DifficultySkippedReasons.Count > 0)
+                {
+                    var skippedSummary = string.Join(", ", this._snapshot.Checklist.DifficultySkippedReasons.Select(kv =>
+                    {
+                        var seasonName = kv.Key switch
+                        {
+                            "s6" => "Season 6.3",
+                            "s9" => "Season 9",
+                            "classic" => "Classic 0.97d",
+                            "arena" => L("Arena", "Đấu trường"),
+                            _ => kv.Key,
+                        };
+                        var reasonText = kv.Value == "players"
+                            ? L("has players", "đã có người chơi")
+                            : L("rates changed by host", "chủ server đã chỉnh tỉ lệ");
+                        return $"{seasonName} ({reasonText})";
+                    }));
+                    <div class="alert alert-warning mb-3 small" id="wizard-difficulty-skipped-note" role="status">
+                        @L($"Difficulty preset left untouched on: {skippedSummary}.", $"Gói độ khó được giữ nguyên không ghi đè trên: {skippedSummary}.")
+                    </div>
+                }
+
                 <div class="row g-3 mb-3" id="wizard-final-launchpad">
                     <div class="col-md-4">
                         <div class="card h-100 border-primary">
