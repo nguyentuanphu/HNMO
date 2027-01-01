@@ -36,7 +36,7 @@ public class PakServingAndRangeTests
         var bridgeProj = Path.Combine(this._repoRoot, "client", "web", "bridge", "HNMO.Web.csproj");
         var buildOut = Path.Combine(this._tempRoot, "bridge-bin");
 
-        var psi = new ProcessStartInfo("dotnet", $"build \"{bridgeProj}\" -c Debug -o \"{buildOut}\" -v quiet --nologo --disable-build-servers -p:UseSharedCompilation=false")
+        var psi = new ProcessStartInfo("dotnet", $"build \"{bridgeProj}\" -c Debug -o \"{buildOut}\" -v quiet --nologo --disable-build-servers -p:UseSharedCompilation=false -p:ci=true")
         {
             WorkingDirectory = this._repoRoot,
             RedirectStandardOutput = true,

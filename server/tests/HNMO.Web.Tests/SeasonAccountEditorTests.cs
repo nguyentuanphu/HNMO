@@ -128,7 +128,7 @@ public sealed class SeasonAccountEditorTests
         await cut.Find("#shared-state-save").ClickAsync().ConfigureAwait(false);
         Assert.That((await source.FindSharedAccountAsync("hero").ConfigureAwait(false))!.State, Is.EqualTo(AccountState.Normal));
 
-        await cut.Find("#shared-reason").ChangeAsync("Support ticket").ConfigureAwait(false);
+        await cut.Find("#shared-reason").InputAsync("Support ticket").ConfigureAwait(false);
         await cut.Find("#shared-state-save").ClickAsync().ConfigureAwait(false);
         cut.WaitForAssertion(() => this._toast.Verify(t => t.ShowSuccess(It.IsAny<string>(), It.IsAny<string?>()), Times.Exactly(1)), Patience);
         await cut.Find("#shared-password").ChangeAsync("NewPass1").ConfigureAwait(false);
@@ -164,7 +164,7 @@ public sealed class SeasonAccountEditorTests
     {
         using var ui = this.CreateUi(HnmoSeasonInstance.SeasonNine, out var source);
         var cut = RenderAccount(ui, (await source.FindSeasonAccountIdAsync("hero").ConfigureAwait(false))!.Value);
-        await cut.Find("#shared-reason").ChangeAsync("Support ticket").ConfigureAwait(false);
+        await cut.Find("#shared-reason").InputAsync("Support ticket").ConfigureAwait(false);
         await cut.Find("#shared-email").ChangeAsync("typed@example.test").ConfigureAwait(false);
         await cut.Find("#shared-state").ChangeAsync(nameof(AccountState.Banned)).ConfigureAwait(false);
         await cut.Find("#shared-state-save").ClickAsync().ConfigureAwait(false);
@@ -188,7 +188,7 @@ public sealed class SeasonAccountEditorTests
         var until = new DateTime(2027, 1, 2, 3, 4, 5, DateTimeKind.Utc);
         await ui.Services.GetRequiredService<AccountWriteOperations>().SetSharedDetailsAsync("hero", Shown with { ChatBanUntil = until }, Shown, "test", default).ConfigureAwait(false);
 
-        await cut.Find("#shared-reason").ChangeAsync("Support ticket").ConfigureAwait(false);
+        await cut.Find("#shared-reason").InputAsync("Support ticket").ConfigureAwait(false);
         await cut.Find("#shared-email").ChangeAsync("new@example.test").ConfigureAwait(false);
         await cut.Find("#shared-details-save").ClickAsync().ConfigureAwait(false);
         cut.WaitForAssertion(() => this._toast.Verify(t => t.ShowSuccess(It.IsAny<string>(), It.IsAny<string?>()), Times.Once()), Patience);
@@ -212,7 +212,7 @@ public sealed class SeasonAccountEditorTests
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
         using var ui = this.CreateUi(HnmoSeasonInstance.SeasonNine, out var source);
         var cut = RenderAccount(ui, (await source.FindSeasonAccountIdAsync("hero").ConfigureAwait(false))!.Value);
-        await cut.Find("#shared-reason").ChangeAsync("Support ticket").ConfigureAwait(false);
+        await cut.Find("#shared-reason").InputAsync("Support ticket").ConfigureAwait(false);
         await cut.Find("#shared-email").ChangeAsync("not-an-address").ConfigureAwait(false);
         await cut.Find("#shared-details-save").ClickAsync().ConfigureAwait(false);
         this._toast.Verify(t => t.ShowError(It.Is<string>(m => m.Contains(text)), It.IsAny<string?>()), Times.Once());

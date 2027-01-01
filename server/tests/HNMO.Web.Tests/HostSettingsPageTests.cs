@@ -92,8 +92,12 @@ public class HostSettingsPageTests
     {
         var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-hs-baseline-{System.Guid.NewGuid():N}");
         System.IO.Directory.CreateDirectory(tempDir);
+
+        // Another test may have named a settings file; this one needs its own.
+        var previousFile = System.Environment.GetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName);
         try
         {
+            System.Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, null);
             var service = new HostSettingsService(tempDir);
             var updated = service.Load();
             updated.WebPort = 18080;
@@ -110,6 +114,7 @@ public class HostSettingsPageTests
         }
         finally
         {
+            System.Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, previousFile);
             if (System.IO.Directory.Exists(tempDir))
             {
                 System.IO.Directory.Delete(tempDir, recursive: true);

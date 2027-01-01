@@ -1155,7 +1155,7 @@ public sealed partial class HubBrainSyncClient
         var normalizedRealm = NormalizeRealmKey(realmKey);
         if (string.IsNullOrEmpty(normalizedRealm))
         {
-            throw new ArgumentException("Realm key must be a known season.", nameof(realmKey));
+            throw new ArgumentException("The season of a template must be a known season.", nameof(realmKey));
         }
 
         var trimmedName = string.IsNullOrWhiteSpace(name) ? "Custom template" : name.Trim();

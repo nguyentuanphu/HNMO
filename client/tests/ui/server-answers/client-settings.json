@@ -1,7 +1,9 @@
 {
   "v": 2,
   "season": "s6",
+  "realm": "s6",
   "isClassic": false,
+  "isArena": false,
   "minimap": false,
   "cashShop": true,
   "payments": false,
