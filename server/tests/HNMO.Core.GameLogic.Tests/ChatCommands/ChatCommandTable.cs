@@ -18,6 +18,7 @@ internal static class ChatCommandTable
         "/addvit AddVitalityStatChatCommandPlugIn 370CE86C-E382-4E0F-93F4-AD75FA079129 Normal off",
         "/acheron AcheronChatCommandPlugIn 1B7E4D10-3C92-48A5-8E41-52A6F90D1101 Normal on",
         "/arcabattle ArcaBattleChatCommandPlugIn 1B7E4D10-3C92-48A5-8E41-52A6F90D1102 Normal on",
+        "/auction AuctionChatCommandPlugIn 9F4B2C7E-3A18-4D6E-8B52-7C0D1E9A4F31 Normal on",
         "/autoreset DelegatedResetChatCommandPlugIn E2A47C91-3D58-4B60-A7F4-91C3D2E85B06 Normal on",
         "/banacc BanAccChatCommandPlugIn EF869270-847E-48D5-9012-F5D111D9C8EB GameMaster on",
         "/banchar BanCharChatCommandPlugIn 7AD1E5F4-4B07-4165-B9A4-188614F00F7C GameMaster on",

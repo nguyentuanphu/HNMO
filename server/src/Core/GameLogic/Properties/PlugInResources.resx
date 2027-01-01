@@ -3709,6 +3709,12 @@
   <data name="EngagementPlugIn_Name" xml:space="preserve">
     <value>Engagement Suite</value>
   </data>
+  <data name="AuctionChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Handles the chat command '/auction' (list, sell, bid, cancel, claim).</value>
+  </data>
+  <data name="AuctionChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Auction chat command</value>
+  </data>
   <data name="WerewolfQuarrelNpcPlugIn_Name" xml:space="preserve">
     <value>Werewolf Quarrel</value>
   </data>
