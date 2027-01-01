@@ -410,6 +410,44 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
     /// <param name="configuration">The bot configuration.</param>
     /// <returns><c>false</c> when the startup is deferred, because another game server still has to carry
     /// out a requested reset; otherwise, <c>true</c>.</returns>
+    /// <summary>Login names of bot accounts that could not be deleted during the most recent one-shot reset (surfaced on the Bots admin page).</summary>
+    public static IReadOnlyList<string> LastResetFailedAccounts { get; private set; } = [];
+
+    /// <summary>
+    /// Runs the one-shot <see cref="BotConfiguration.ResetBots"/> step safely: persists <c>ResetBots = false</c>
+    /// <b>before</b> deleting anything (if persisting fails, nothing is deleted), and keeps the flag cleared even when
+    /// some accounts refuse to delete (naming those accounts in the log and on the Bots page).
+    /// </summary>
+    internal static async ValueTask ExecuteOneShotResetAsync(
+        BotConfiguration configuration,
+        Func<ValueTask<bool>> persistResetOffAsync,
+        Func<ValueTask<BotGenerator.DeleteAllBotsResult>> deleteAllAsync,
+        ILogger logger)
+    {
+        configuration.ResetBots = false;
+        if (!await persistResetOffAsync().ConfigureAwait(false))
+        {
+            configuration.ResetBots = true;
+            logger.LogError("Bot reset aborted: could not persist ResetBots = false in the database, so nothing was deleted.");
+            return;
+        }
+
+        var result = await deleteAllAsync().ConfigureAwait(false);
+        LastResetFailedAccounts = result.FailedLoginNames;
+        if (result.FailedLoginNames.Count > 0)
+        {
+            logger.LogWarning(
+                "Reset requested: deleted {Deleted} bot account(s); {FailedCount} account(s) could not be deleted and remain as bots: {FailedAccounts}. ResetBots is already cleared so the next restart will not repeat the reset.",
+                result.Deleted,
+                result.FailedLoginNames.Count,
+                string.Join(", ", result.FailedLoginNames));
+        }
+        else
+        {
+            logger.LogInformation("Reset requested: deleted {Deleted} bot account(s); {Requested} account(s) are generated again.", result.Deleted, Math.Max(configuration.NumberOfAccounts, 0));
+        }
+    }
+
     private async ValueTask<bool> SpawnPopulationAsync(GameContext gameContext, ServerState state, BotConfiguration configuration)
     {
         var logger = gameContext.LoggerFactory.CreateLogger(this.GetType().Name);
@@ -439,12 +477,11 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         {
             try
             {
-                var deleted = await generator.DeleteAllBotsAsync().ConfigureAwait(false);
-                logger.LogInformation("Reset requested: deleted {Deleted} bot account(s); {Requested} account(s) are generated again.", deleted, Math.Max(configuration.NumberOfAccounts, 0));
-
-                // Clear the flag (in memory and persisted) so the next restart does not purge again.
-                configuration.ResetBots = false;
-                await this.PersistConfigurationAsync(gameContext, configuration, logger).ConfigureAwait(false);
+                await ExecuteOneShotResetAsync(
+                    configuration,
+                    () => this.PersistConfigurationAsync(gameContext, configuration, logger),
+                    () => generator.DeleteAllBotsDetailedAsync(),
+                    logger).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -920,8 +957,9 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
     /// <summary>
     /// Persists the current configuration back to its <see cref="PlugInConfiguration"/> row, so a
     /// programmatic change (e.g. clearing the reset flag) survives a restart.
+    /// Returns <see langword="true"/> only when the row was found and saved.
     /// </summary>
-    private async ValueTask PersistConfigurationAsync(GameContext gameContext, BotConfiguration configuration, ILogger logger)
+    private async ValueTask<bool> PersistConfigurationAsync(GameContext gameContext, BotConfiguration configuration, ILogger logger)
     {
         try
         {
@@ -934,15 +972,17 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
             if (entity is null)
             {
                 logger.LogWarning("Could not find the bot plugin configuration row to persist.");
-                return;
+                return false;
             }
 
             entity.SetConfiguration(configuration, gameContext.PlugInManager.CustomConfigReferenceHandler);
             await context.SaveChangesAsync().ConfigureAwait(false);
+            return true;
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to persist the bot plugin configuration.");
+            return false;
         }
     }
 
