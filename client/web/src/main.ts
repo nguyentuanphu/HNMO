@@ -112,6 +112,7 @@ import { GameSounds } from './game/gameSounds.js';
 import { Party, facingPlayer } from './game/party.js';
 import { PartyList } from './ui/partyList.js';
 import { PartyWindow } from './ui/partyWindow.js';
+import { DEFAULT_PARTY_VOICE_HOST_CONFIG, PartyVoiceManager, type PartyVoiceHostConfig } from './game/partyVoice.js';
 import { PartyOptionsWindow } from './ui/partyOptionsWindow.js';
 import { CommandWindow } from './ui/commandWindow.js';
 import { ChatCommandWindow } from './ui/chatCommandWindow.js';
@@ -3844,8 +3845,37 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   window.addEventListener('hnmo-ranking-open', () => { ranking.open(); });
   window.addEventListener('hnmo-add-stats-open', () => { addStats.open(); });
   // The party window (P): docked at the right; opening it closes the inventory and the character window.
+  const partyVoiceHostConfig: PartyVoiceHostConfig = { ...DEFAULT_PARTY_VOICE_HOST_CONFIG };
+  const partyVoice = new PartyVoiceManager({
+    selfName: character.name,
+    hostConfig: () => partyVoiceHostConfig,
+    sendSignal: (signal) => {
+      const json = new TextEncoder().encode(JSON.stringify(signal));
+      const total = 5 + json.length + 1;
+      if (total > 0xffff) return;
+      const frame = new Uint8Array(total);
+      frame[0] = 0xc2;
+      frame[1] = (total >> 8) & 0xff;
+      frame[2] = total & 0xff;
+      frame[3] = 0xf5;
+      frame[4] = 0x82;
+      frame.set(json, 5);
+      frame[total - 1] = 0;
+      connection.sendBytes(frame);
+    },
+  });
+  connection.onPacket((bytes) => {
+    if (bytes.length < 6 || bytes[0] !== 0xc2 || bytes[3] !== 0xf5 || bytes[4] !== 0x83) return;
+    const end = bytes[bytes.length - 1] === 0 ? bytes.length - 1 : bytes.length;
+    try {
+      const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes.subarray(5, end)));
+      void partyVoice.handleSignal(parsed);
+    } catch {
+      /* ignore malformed signaling frame */
+    }
+  });
   const partyWindow = new PartyWindow({
-    connection, party, heroName: character.name, mapName,
+    connection, party, heroName: character.name, mapName, voice: partyVoice,
     click: () => sounds.click(),
     onOpen: () => coordinator.willOpen('party', true),
     onToggle: (open) => { coordinator.setOpen('party', open, partyWindow.dockedWidth); partyOptions.setPartyWindowOpen(open); state.hud?.setOpenStates({ party: open }); },
