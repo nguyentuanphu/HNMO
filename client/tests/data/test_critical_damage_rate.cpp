@@ -337,8 +337,8 @@ TEST_CASE("The character window's critical damage rate line and its hint [data][
     CHECK(unnamed[4] == "#383: +9%");
     CHECK(unnamed[5] == "14/97: +20%");
 
-    I18N::SetLocale("de");
-    CHECK(UI::Character::BuildCriticalDamageRateLine(rate).text == "Kritische Schadensrate: 33% (+29%)");
+    I18N::SetLocale("vi");
+    CHECK(UI::Character::BuildCriticalDamageRateLine(rate).text == "Tỉ lệ chí mạng: 33% (+29%)");
     I18N::SetLocale("en");
 }
 
@@ -552,10 +552,10 @@ TEST_CASE("The critical hit texts are built again only when what they show chang
     CHECK(texts.Update(parts));
     CHECK(Texts(texts.DamageHintLines())[1] == "Normal hit: 1909~2600");
 
-    I18N::SetLocale("de");
-    parts.locale = "de";
+    I18N::SetLocale("vi");
+    parts.locale = "vi";
     CHECK(texts.Update(parts));
-    CHECK(texts.RateLine().text == "Kritische Schadensrate: 5%");
+    CHECK(texts.RateLine().text == "Tỉ lệ chí mạng: 5%");
     I18N::SetLocale("en");
     parts.locale = "en";
     CHECK(texts.Update(parts));
