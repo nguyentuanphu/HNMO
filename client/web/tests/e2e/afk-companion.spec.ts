@@ -143,5 +143,7 @@ test('AFK watch tab is hidden when Hub or host turns mobile_afk_companion off', 
   await signInWebsiteFixture(page, 'player1', 'secret123');
 
   await expect(page.locator('#accountDashboard')).toBeVisible();
-  await expect(page.locator('[data-account-section="afk-companion"]')).toBeHidden();
+  for (const tab of await page.locator('[data-account-section="afk-companion"]').all()) {
+    await expect(tab).toBeHidden();
+  }
 });
