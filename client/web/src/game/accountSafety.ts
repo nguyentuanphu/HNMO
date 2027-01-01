@@ -22,7 +22,7 @@ import type { TooltipLine } from './itemTooltip.js';
 export interface SafetyLock { storage: 'inventory' | 'vault'; slot: number; name: string; unlockAt?: string }
 
 /** A gift item marker at a storage slot (K3). */
-export interface GiftMark { storage: 'inventory' | 'vault'; slot: number; bound: boolean }
+export interface GiftMark { storage: 'inventory' | 'vault'; slot: number; bound: boolean; funClone?: boolean }
 
 /** The account safety state from the server. */
 export interface SafetyState {
@@ -97,7 +97,12 @@ export class AccountSafety {
     if (gift) {
       lines.push(line('', 'white'));
       lines[lines.length - 1].spacer = true;
-      lines.push(line(gift.bound ? text('Gift (bound)') : text('Gift'), gift.bound ? 'yellow' : 'aqua'));
+      if (gift.funClone) {
+        lines.push(line(text('[Fun/Clone]'), 'aqua'));
+      }
+      if (!gift.funClone || gift.bound) {
+        lines.push(line(gift.bound ? text('Gift (bound)') : text('Gift'), gift.bound ? 'yellow' : 'aqua'));
+      }
     }
     if (itemLock) {
       lines.push(line('', 'white'));

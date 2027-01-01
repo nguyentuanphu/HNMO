@@ -7,16 +7,21 @@ namespace HNMO.GameLogic.FunMode;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.LiveReload;
+using HNMO.GameLogic.Views.Inventory;
 using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Interfaces.LiveReload;
+using HNMO.Persistence;
 using HNMO.Security.Core;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Per-season Fun / Lucky x2 Mode configuration persisted in per-season JSON settings
@@ -216,10 +221,12 @@ public static class FunCloneTag
             throw new ArgumentException("Cloned item must have a non-empty unique serial.", nameof(serial));
         }
 
+        // [Fun/Clone] copies stay marked and bound to the account in every realm, even if bindFunClonesToAccount is false.
+        _ = bindToAccount;
         var tag = new GiftItemTag(
             Serial: serial,
             IsGift: true,
-            IsBound: bindToAccount,
+            IsBound: true,
             GiftId: Guid.NewGuid(),
             Source: $"{SourcePrefix}:{channel}",
             GrantedBy: string.IsNullOrWhiteSpace(actorName) ? "system" : actorName.Trim(),
@@ -288,21 +295,49 @@ public sealed class FunLuckyModeService
     public static readonly TimeSpan NostalgicRitualWindow = TimeSpan.FromSeconds(2);
 
     private readonly Func<DateTimeOffset> _utcNow;
+    private readonly string? _dailyCapFilePath;
+    private readonly Lock _dailyCapGate = new();
     private readonly ConcurrentDictionary<(string Actor, DateOnly SydneyDate), int> _dailyGmCounts = new();
     private readonly ConcurrentDictionary<(string PlayerKey, DateOnly SydneyDate), int> _dailyRitualCounts = new();
     private readonly ConcurrentDictionary<string, PendingRitualState> _pendingRituals = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentQueue<FunModeAuditEntry> _auditLog = new();
 
     /// <summary>Gets the process-wide default <see cref="FunLuckyModeService"/> instance.</summary>
-    public static FunLuckyModeService Default { get; } = new();
+    public static FunLuckyModeService Default { get; } = new(dailyCapFilePath: ResolveDefaultDailyCapPath());
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FunLuckyModeService"/> class.
     /// </summary>
     /// <param name="utcNow">Optional UTC clock for deterministic testing.</param>
-    public FunLuckyModeService(Func<DateTimeOffset>? utcNow = null)
+    /// <param name="dailyCapFilePath">Optional file path for persisting daily caps across restarts.</param>
+    public FunLuckyModeService(Func<DateTimeOffset>? utcNow = null, string? dailyCapFilePath = null)
     {
         this._utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
+        this._dailyCapFilePath = string.IsNullOrWhiteSpace(dailyCapFilePath) ? null : dailyCapFilePath;
+        this.LoadDailyCaps();
+    }
+
+    /// <summary>Returns the stable account-ID cap key for <paramref name="player"/> (never character name).</summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The stable account-ID key.</returns>
+    public static string ResolveAccountCapKey(Player player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        if (player.Account is { } acc)
+        {
+            var id = acc.GetId();
+            if (id != Guid.Empty)
+            {
+                return $"acc:{id:N}";
+            }
+
+            if (!string.IsNullOrWhiteSpace(acc.LoginName))
+            {
+                return $"login:{acc.LoginName.Trim().ToUpperInvariant()}";
+            }
+        }
+
+        return player.Id != 0 ? $"player:{player.Id}" : "unknown";
     }
 
     /// <summary>Returns whether <paramref name="seasonKey"/> supports Fun / Lucky x2 Mode (<c>classic</c>, <c>s6</c>, or <c>s9</c>).</summary>
@@ -496,7 +531,8 @@ public sealed class FunLuckyModeService
         bool isAuthorizedGmOrAdmin,
         string gmActorName,
         Item? sourceItem,
-        int quantity = 1)
+        int quantity = 1,
+        bool reserveCap = true)
     {
         if (!IsEnabled(seasonKey, policy, config) || !config!.GmCloneCommandEnabled)
         {
@@ -539,7 +575,17 @@ public sealed class FunLuckyModeService
             return new GmDupResult(false, Array.Empty<Item>(), remaining, "daily_cap_exceeded");
         }
 
-        var newUsed = this._dailyGmCounts.AddOrUpdate(key, quantity, (_, existing) => existing + quantity);
+        int newUsed;
+        if (reserveCap)
+        {
+            newUsed = this._dailyGmCounts.AddOrUpdate(key, quantity, (_, existing) => existing + quantity);
+            this.SaveDailyCaps();
+        }
+        else
+        {
+            newUsed = currentUsed + quantity;
+        }
+
         var remainingAfter = Math.Max(0, dailyCap - newUsed);
 
         var clones = new List<Item>(quantity);
@@ -634,7 +680,8 @@ public sealed class FunLuckyModeService
         EffectiveFeaturePolicyState policy,
         FunLuckyModeConfig? config,
         string playerKey,
-        VaultOrChaosRitualSource source)
+        VaultOrChaosRitualSource source,
+        bool reserveCap = true)
     {
         if (string.IsNullOrWhiteSpace(playerKey))
         {
@@ -691,7 +738,17 @@ public sealed class FunLuckyModeService
             return new LuckyDoubleResult(false, null, "daily_cap_exceeded");
         }
 
-        var newUsed = this._dailyRitualCounts.AddOrUpdate(capKey, 1, (_, existing) => existing + 1);
+        int newUsed;
+        if (reserveCap)
+        {
+            newUsed = this._dailyRitualCounts.AddOrUpdate(capKey, 1, (_, existing) => existing + 1);
+            this.SaveDailyCaps();
+        }
+        else
+        {
+            newUsed = used + 1;
+        }
+
         var remaining = Math.Max(0, dailyCap - newUsed);
 
         var cloned = CloneWithFreshSerial(state.SourceItem);
@@ -713,6 +770,267 @@ public sealed class FunLuckyModeService
             now));
 
         return new LuckyDoubleResult(true, cloned, "granted");
+    }
+
+    /// <summary>Commits GM <c>/dup</c> daily count after the cloned item(s) have been saved.</summary>
+    /// <param name="gmActorName">The GM actor/account key.</param>
+    /// <param name="quantity">Quantity saved.</param>
+    public void CommitGmDupCount(string gmActorName, int quantity = 1)
+    {
+        if (quantity <= 0)
+        {
+            return;
+        }
+
+        var actor = string.IsNullOrWhiteSpace(gmActorName) ? "gm" : gmActorName.Trim();
+        var key = (actor.ToUpperInvariant(), GetSydneyDate(this._utcNow()));
+        this._dailyGmCounts.AddOrUpdate(key, quantity, (_, existing) => existing + quantity);
+        this.SaveDailyCaps();
+    }
+
+    /// <summary>Commits a player Vault/Chaos ritual daily count after the cloned item has been saved.</summary>
+    /// <param name="playerKey">The player/account key.</param>
+    public void CommitRitualCount(string playerKey)
+    {
+        if (string.IsNullOrWhiteSpace(playerKey))
+        {
+            return;
+        }
+
+        var key = (playerKey.Trim().ToUpperInvariant(), GetSydneyDate(this._utcNow()));
+        this._dailyRitualCounts.AddOrUpdate(key, 1, (_, existing) => existing + 1);
+        this.SaveDailyCaps();
+    }
+
+    /// <summary>Rolls back a GM <c>/dup</c> daily count when adding to bag or saving fails.</summary>
+    /// <param name="gmActorName">The GM actor name.</param>
+    /// <param name="quantity">Quantity to roll back.</param>
+    public void RollbackGmDupCount(string gmActorName, int quantity = 1)
+    {
+        if (quantity <= 0)
+        {
+            return;
+        }
+
+        var actor = string.IsNullOrWhiteSpace(gmActorName) ? "gm" : gmActorName.Trim();
+        var key = (actor.ToUpperInvariant(), GetSydneyDate(this._utcNow()));
+        this._dailyGmCounts.AddOrUpdate(key, 0, (_, existing) => Math.Max(0, existing - quantity));
+        this.SaveDailyCaps();
+    }
+
+    /// <summary>Rolls back a player Vault/Chaos ritual daily count when adding to bag or saving fails.</summary>
+    /// <param name="playerKey">The player key.</param>
+    public void RollbackRitualCount(string playerKey)
+    {
+        if (string.IsNullOrWhiteSpace(playerKey))
+        {
+            return;
+        }
+
+        var key = (playerKey.Trim().ToUpperInvariant(), GetSydneyDate(this._utcNow()));
+        this._dailyRitualCounts.AddOrUpdate(key, 0, (_, existing) => Math.Max(0, existing - 1));
+        this.SaveDailyCaps();
+    }
+
+    /// <summary>
+    /// Adds a <c>[Fun/Clone]</c> item into <paramref name="player"/>'s bag and saves in the player's own save turn.
+    /// If the bag has no room or the save fails, removes/detaches the copy, shows a localized message, and returns <see langword="false"/>.
+    /// </summary>
+    public static async ValueTask<bool> TryAddFunCloneToInventoryAndSaveAsync(
+        Player player,
+        Item clone,
+        Func<ValueTask<bool>>? saveOverride = null)
+    {
+        return await player.RunPersistenceExclusiveAsync(async () =>
+        {
+            var isVi = player.Culture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+            if (player.BackupInventory is not null || player.TemporaryStorage?.Items.Any() is true)
+            {
+                await player.ShowBlueMessageAsync(isVi
+                    ? "Không thể nhận bản sao [Vui/Bản sao] khi đang mở giao dịch hoặc máy Chaos."
+                    : "Cannot receive [Fun/Clone] copy while a trade or crafting machine is open.").ConfigureAwait(false);
+                return false;
+            }
+
+            if (player.Inventory is not { } inventory || inventory.CheckInvSpace(clone) is not { } slot)
+            {
+                await player.ShowBlueMessageAsync(isVi
+                    ? "Túi đồ không đủ chỗ trống để nhận bản sao [Vui/Bản sao]."
+                    : "Your bag has no room for the [Fun/Clone] copy.").ConfigureAwait(false);
+                return false;
+            }
+
+            var persistent = clone is TemporaryItem temp
+                ? temp.MakePersistent(player.PersistenceContext)
+                : clone;
+            if (!await inventory.AddItemAsync(slot, persistent).ConfigureAwait(false))
+            {
+                player.PersistenceContext.Detach(persistent);
+                await player.ShowBlueMessageAsync(isVi
+                    ? "Túi đồ đã thay đổi trước khi thêm bản sao [Vui/Bản sao]."
+                    : "Your bag changed before the [Fun/Clone] copy could be added.").ConfigureAwait(false);
+                return false;
+            }
+
+            var saved = false;
+            var conflict = false;
+            try
+            {
+                saved = saveOverride is not null
+                    ? await saveOverride().ConfigureAwait(false)
+                    : await player.SaveProgressAsync().ConfigureAwait(false);
+            }
+            catch (HNMO.Persistence.PersistenceConflictException ex)
+            {
+                player.Logger.LogWarning(ex, "Persistence conflict saving [Fun/Clone] item for {Player}.", player);
+                conflict = true;
+            }
+            catch (Exception ex)
+            {
+                player.Logger.LogError(ex, "Uncertain failure saving [Fun/Clone] item for {Player}; disconnecting without save.", player);
+                player.DisconnectWithoutSave(player.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
+                if (ex is OperationCanceledException)
+                {
+                    throw;
+                }
+
+                return false;
+            }
+
+            if (!saved)
+            {
+                if (!conflict)
+                {
+                    player.Logger.LogError("Saving [Fun/Clone] item returned false for {Player}; disconnecting without save.", player);
+                    player.DisconnectWithoutSave(player.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
+                    return false;
+                }
+
+                await inventory.RemoveItemAsync(persistent).ConfigureAwait(false);
+                player.PersistenceContext.Detach(persistent);
+                await player.ShowBlueMessageAsync(isVi
+                    ? "Lưu dữ liệu thất bại; không có bản sao nào được tạo."
+                    : "Saving failed; no [Fun/Clone] copy was kept.").ConfigureAwait(false);
+                return false;
+            }
+
+            await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(persistent)).ConfigureAwait(false);
+            var badge = FunCloneTag.GetTooltipBadge(persistent, isVi) ?? (isVi ? FunCloneTag.TooltipVi : FunCloneTag.TooltipEn);
+            await player.ShowBlueMessageAsync(isVi
+                ? $"Đã nhận bản sao {badge}."
+                : $"Received {badge} copy.").ConfigureAwait(false);
+            return true;
+        }).ConfigureAwait(false);
+    }
+
+    private static string ResolveDefaultDailyCapPath()
+    {
+        var dir = Path.GetDirectoryName(QuirksAndFunSettingsStore.ResolveDefaultSettingsPath()) ?? AppContext.BaseDirectory;
+        return Path.Combine(dir, "fun-lucky-daily-counts.json");
+    }
+
+    private void LoadDailyCaps()
+    {
+        if (string.IsNullOrWhiteSpace(this._dailyCapFilePath) || !File.Exists(this._dailyCapFilePath))
+        {
+            return;
+        }
+
+        lock (this._dailyCapGate)
+        {
+            try
+            {
+                var json = File.ReadAllText(this._dailyCapFilePath);
+                var doc = JsonSerializer.Deserialize<DailyCapPersistenceDoc>(json);
+                if (doc is null)
+                {
+                    return;
+                }
+
+                foreach (var (k, v) in doc.GmCounts)
+                {
+                    if (TryParseCapKey(k, out var parsed) && v > 0)
+                    {
+                        this._dailyGmCounts[parsed] = v;
+                    }
+                }
+
+                foreach (var (k, v) in doc.RitualCounts)
+                {
+                    if (TryParseCapKey(k, out var parsed) && v > 0)
+                    {
+                        this._dailyRitualCounts[parsed] = v;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning($"FunLuckyModeService daily cap I/O failed for '{this._dailyCapFilePath}': {ex}");
+            }
+        }
+    }
+
+    private void SaveDailyCaps()
+    {
+        if (string.IsNullOrWhiteSpace(this._dailyCapFilePath))
+        {
+            return;
+        }
+
+        lock (this._dailyCapGate)
+        {
+            try
+            {
+                var dir = Path.GetDirectoryName(this._dailyCapFilePath);
+                if (!string.IsNullOrWhiteSpace(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
+
+                var doc = new DailyCapPersistenceDoc
+                {
+                    GmCounts = this._dailyGmCounts.ToDictionary(
+                        kv => $"{kv.Key.Actor}|{kv.Key.SydneyDate:yyyy-MM-dd}",
+                        kv => kv.Value),
+                    RitualCounts = this._dailyRitualCounts.ToDictionary(
+                        kv => $"{kv.Key.PlayerKey}|{kv.Key.SydneyDate:yyyy-MM-dd}",
+                        kv => kv.Value),
+                };
+
+                var tempPath = $"{this._dailyCapFilePath}.{Guid.NewGuid():N}.tmp";
+                File.WriteAllText(tempPath, JsonSerializer.Serialize(doc));
+                File.Move(tempPath, this._dailyCapFilePath, overwrite: true);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning($"FunLuckyModeService daily cap I/O failed for '{this._dailyCapFilePath}': {ex}");
+            }
+        }
+    }
+
+    private static bool TryParseCapKey(string raw, out (string Key, DateOnly Date) parsed)
+    {
+        parsed = default;
+        var sep = raw.LastIndexOf('|');
+        if (sep <= 0 || sep >= raw.Length - 1)
+        {
+            return false;
+        }
+
+        if (!DateOnly.TryParseExact(raw[(sep + 1)..], "yyyy-MM-dd", out var date))
+        {
+            return false;
+        }
+
+        parsed = (raw[..sep], date);
+        return true;
+    }
+
+    private sealed class DailyCapPersistenceDoc
+    {
+        public Dictionary<string, int> GmCounts { get; set; } = new();
+
+        public Dictionary<string, int> RitualCounts { get; set; } = new();
     }
 
     /// <summary>Records a structured audit entry.</summary>

@@ -2698,6 +2698,12 @@
   <data name="UnlockItemChatCommandPlugIn_Description" xml:space="preserve">
     <value>Yêu cầu mở khóa một vật phẩm trong túi bằng mật khẩu cấp 2: /unlockitem Ô PIN.</value>
   </data>
+  <data name="DupChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat: /dup (nhân bản Fun / Lucky x2 cho GM)</value>
+  </data>
+  <data name="DupChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Lệnh GM nhân bản vật phẩm vào túi khi bật Chế độ Vui / Lucky x2: /dup [Ô] [SỐ_LƯỢNG].</value>
+  </data>
   <data name="InvasionSpawnConfiguration_X_Caption" xml:space="preserve">
     <value>X</value>
   </data>

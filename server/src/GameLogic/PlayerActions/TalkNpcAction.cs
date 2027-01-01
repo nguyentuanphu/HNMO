@@ -148,6 +148,7 @@ public class TalkNpcAction
                 player.Vault = vaultStorage;
                 player.Logger.LogInformation("[vault] Server sending ShowVaultAsync for {Player} ({Count} items) at {TimeUtc:O}.", player.Name, player.Vault.ItemStorage.Items.Count, DateTime.UtcNow);
                 await player.InvokeViewPlugInAsync<IShowVaultPlugIn>(p => p.ShowVaultAsync()).ConfigureAwait(false);
+                await TryCompleteVaultChaosRitualAsync(player, FunMode.VaultOrChaosRitualSource.Vault).ConfigureAwait(false);
                 break;
             case NpcWindow.GuildMaster:
                 if (await this.IsPlayedAllowedToCreateGuildAsync(player, npc).ConfigureAwait(false))
@@ -178,10 +179,39 @@ public class TalkNpcAction
             case NpcWindow.ChaosMachine:
             case NpcWindow.RemoveJohOption:
                 await player.InvokeViewPlugInAsync<IOpenNpcWindowPlugIn>(p => p.OpenNpcWindowAsync(npcStats.NpcWindow)).ConfigureAwait(false);
+                if (npcStats.NpcWindow == NpcWindow.ChaosMachine)
+                {
+                    await TryCompleteVaultChaosRitualAsync(player, FunMode.VaultOrChaosRitualSource.ChaosMachine).ConfigureAwait(false);
+                }
+
                 break;
             default:
                 await player.InvokeViewPlugInAsync<IOpenNpcWindowPlugIn>(p => p.OpenNpcWindowAsync(npcStats.NpcWindow)).ConfigureAwait(false);
                 break;
+        }
+    }
+
+    private static async ValueTask TryCompleteVaultChaosRitualAsync(Player player, FunMode.VaultOrChaosRitualSource source)
+    {
+        var seasonKey = HNMO.Interfaces.HnmoSeasonInstance.Current;
+        var funCfg = LiveReload.QuirksAndFunSettingsStore.Load().FunLucky;
+        var policy = DeveloperHub.EvaluateFeaturePolicy();
+        if (!FunMode.FunLuckyModeService.IsEnabled(seasonKey, policy, funCfg)
+            || !funCfg.NostalgicVaultChaosRitualEnabled)
+        {
+            return;
+        }
+
+        var playerKey = FunMode.FunLuckyModeService.ResolveAccountCapKey(player);
+        var result = FunMode.FunLuckyModeService.Default.CompleteVaultChaosRitual(seasonKey, policy, funCfg, playerKey, source, reserveCap: false);
+        if (!result.Triggered || result.ClonedItem is not { } clone)
+        {
+            return;
+        }
+
+        if (await FunMode.FunLuckyModeService.TryAddFunCloneToInventoryAndSaveAsync(player, clone).ConfigureAwait(false))
+        {
+            FunMode.FunLuckyModeService.Default.CommitRitualCount(playerKey);
         }
     }
 
