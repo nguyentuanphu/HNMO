@@ -75,6 +75,7 @@
 #include "GameLogic/Commands/ChatCommandCatalog.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "GameLogic/Login/BanNoticeStore.h"
+#include "UI/Inventory/PickedStackRules.h"
 #include "GameLogic/SeasonNine/S9ServerFeatures.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "Scenes/SeasonNineSceneState.h"
@@ -6373,7 +6374,18 @@ void ReceiveModifyItemExtended(std::span<const BYTE> ReceiveBuffer)
 
     if (UI::Inventory::HasPickedItem())
     {
-        UI::Inventory::DiscardPickedItem();
+        auto* pPicked = mu::ui::window::CInventoryCtrl::GetPickedItem();
+        const ITEM* pPickedItem = pPicked != nullptr ? pPicked->GetItem() : nullptr;
+        if (pPickedItem != nullptr && mu::ui::inventory::ShouldRestorePickedStackOnModify(
+                true, static_cast<int>(pPicked->GetSourceStorageType()), pPicked->GetSourceLinealPos(),
+                static_cast<int>(STORAGE_TYPE::INVENTORY), Data->Index, pPickedItem->Durability))
+        {
+            mu::ui::window::CInventoryCtrl::BackupPickedItem();
+        }
+        else
+        {
+            UI::Inventory::DiscardPickedItem();
+        }
     }
 
     int itemindex = Data->Index;
@@ -7129,6 +7141,18 @@ void ReceiveDurability(const BYTE* ReceiveBuffer)
         if (pItem == nullptr && IsInventoryExtensionSlot(Data->Value))
         {
             pItem = UI::Inventory::FindPlayerItem(Data->Value);
+        }
+
+        if (pItem == nullptr)
+        {
+            if (auto* pPicked = mu::ui::window::CInventoryCtrl::GetPickedItem();
+                pPicked != nullptr && pPicked->GetItem() != nullptr &&
+                mu::ui::inventory::ShouldUpdatePickedDurability(
+                    true, static_cast<int>(pPicked->GetSourceStorageType()), pPicked->GetSourceLinealPos(),
+                    static_cast<int>(STORAGE_TYPE::INVENTORY), Data->Value))
+            {
+                pItem = pPicked->GetItem();
+            }
         }
 
         if (pItem)

@@ -171,6 +171,15 @@ mu_add_test(
 target_include_directories(ban_notice_store_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
 
 mu_add_test(
+)
+
+mu_add_test(
+    NAME picked_stack_rules_tests
+    SOURCES
+        test_picked_stack_rules.cpp
+)
+
+mu_add_test(
     NAME tooltip_placement_tests
     SOURCES
         test_tooltip_placement.cpp
