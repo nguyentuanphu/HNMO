@@ -68,7 +68,6 @@ const ALLOWED_UI_FLAT_STYLE_FILES = new Map([
   ['buffStrip.ts', 'tooltip lines data model (no flat window chrome)'],
   ['itemCompareTooltip.ts', 'tooltip lines data model (no flat window chrome)'],
   ['liveWatch.ts', 'black #000 iframe canvas backdrop for account-page live spectator view (live-watch.html)'],
-  ['contrastPresetHelper.ts', 'pure TS contrast-ratio math and palette preset tokens (no DOM/CSS styling)'],
   ['windowLook.ts', 'owner-approved SVG frame/header, dark bevelled panel, stat boxes, and + button styling for web windows'],
 ]);
 

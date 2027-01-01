@@ -58,6 +58,16 @@ const HINTS = [
 const LABELS: [english: string, vietnamese?: string][] = [['Normal', 'Thường'], ['Party'], ['Guild'], ['Gens'], ['Whisper'], ['System'], ['Chat', 'Chat']];
 const buttonLabel = ([english, vietnamese]: (typeof LABELS)[number]): string => (vietnamese && currentLanguage() === 'vi' ? vietnamese : localText(english));
 
+const CONTROL_AND_BIDI_RE = /[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g;
+
+/** Strips ASCII C0/C1 control characters and Unicode bidi override/isolate marks, flattening newlines. */
+export function sanitizeChatText(raw: string, maxChars?: number): string {
+  const clean = raw.replace(/\r?\n/g, ' ').replace(CONTROL_AND_BIDI_RE, '');
+  if (maxChars === undefined) return clean;
+  const points = Array.from(clean);
+  return points.length > maxChars ? points.slice(0, maxChars).join('') : clean;
+}
+
 interface InputModel extends RmlModel {
   chat_text: string; whisper_id: string; input_msg_type: number;
   block_whisper: boolean; show_system: boolean; show_chat_log: boolean; show_frame: boolean; whisper_send: boolean;
@@ -307,7 +317,7 @@ export class Chat {
 
   /** Puts a name in the whisper box (a right click on a player or a line, a friend's chat button) and opens the input. */
   setWhisperTarget(name: string): void {
-    this.inputModel.whisper_id = name.slice(0, NAME_MAX);
+    this.inputModel.whisper_id = sanitizeChatText(name, NAME_MAX);
     const field = this.input?.$<HTMLInputElement>('#whisper_field');
     if (field) field.value = this.inputModel.whisper_id;
     this.input?.update();

@@ -90,22 +90,27 @@ export class ItemTooltipView {
     doc.update();
     // Place it once its size is known: centred on the item, below it or, without room, above.
     const size = panel.getBoundingClientRect();
+    const margin = 4;
+    const minX = window.innerWidth > size.width + margin * 2 ? margin : 0;
+    const maxX = Math.max(minX, window.innerWidth - size.width - minX);
+    const minY = window.innerHeight > size.height + margin * 2 ? margin : 0;
+    const maxY = Math.max(minY, window.innerHeight - size.height - minY);
     if (anchor) {
       // The skill tooltips (MainFrameWindow's Tooltip::Show, AboveLeft, centred): centred on the anchor,
       // growing upward from it; the native box ended a little below its anchor (NativeBoxBottomBelowAnchor:
       // a tenth of a line per line, and a pixel); kept inside the window.
       const rows = lines.filter((line) => !line.spacer).length, spacers = lines.length - rows;
       const bottom = anchor.y + (rows * 0.1 + spacers * 0.05) * nativeLineHeightPx() + 1;
-      this.model.pos_x = Math.round(Math.max(0, Math.min(anchor.x - size.width / 2, window.innerWidth - size.width)));
-      this.model.pos_y = Math.round(Math.max(0, Math.min(bottom - size.height, window.innerHeight - size.height)));
+      this.model.pos_x = Math.round(Math.max(minX, Math.min(anchor.x - size.width / 2, maxX)));
+      this.model.pos_y = Math.round(Math.max(minY, Math.min(bottom - size.height, maxY)));
       doc.update();
       return;
     }
     const centre = box.left + box.width / 2;
     const below = box.top + box.height;
-    const top = !above && below + size.height <= window.innerHeight ? below : Math.max(0, box.top - size.height);
-    this.model.pos_x = Math.round(Math.max(0, Math.min(centre - size.width / 2, window.innerWidth - size.width)));
-    this.model.pos_y = Math.round(top);
+    const top = !above && below + size.height <= window.innerHeight - minY ? below : Math.max(minY, box.top - size.height);
+    this.model.pos_x = Math.round(Math.max(minX, Math.min(centre - size.width / 2, maxX)));
+    this.model.pos_y = Math.round(Math.min(top, maxY));
     doc.update();
   }
 
