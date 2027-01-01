@@ -81,64 +81,226 @@ public class CharacterSlotUniquenessTests
     }
 
     /// <summary>
-    /// PostgreSQL startup repair moves later-created duplicate character to the next free slot,
-    /// keeps both characters, and creates ux_character_account_slot once clean.
+    /// PostgreSQL startup repair creates a disposable database, inserts a real duplicate slot (two characters
+    /// sharing slot 0), verifies the earliest keeps slot 0 and the later moves to slot 1, and verifies
+    /// ux_character_account_slot is created validly afterwards.
     /// </summary>
     [Test]
     public async Task PostgresRepair_MovesDuplicateSlotAndCreatesUniqueIndexAsync()
     {
-        var connString = Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES")
+        var baseConnString = Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES")
             ?? Environment.GetEnvironmentVariable("HNMO_TEST_PG")
             ?? Environment.GetEnvironmentVariable("HNMO_PG_CONNECTION");
-        if (string.IsNullOrWhiteSpace(connString))
+        if (string.IsNullOrWhiteSpace(baseConnString))
         {
-            Assert.Ignore("No PostgreSQL test connection string set (HNMO_TEST_PG).");
+            Assert.Ignore("No PostgreSQL test connection string set (HNMO_TEST_POSTGRES).");
         }
 
-        await using var conn = new NpgsqlConnection(connString);
-        await conn.OpenAsync().ConfigureAwait(false);
-
-        var (moved, remaining, indexCreated) = await PostgresBootstrap.RepairDuplicateCharacterSlotsAndEnsureIndexAsync(
-            connString,
-            maximumCharactersPerAccount: 5,
-            logger: NullLogger.Instance).ConfigureAwait(false);
-
-        Assert.Multiple(() =>
+        var (dbName, testConnString) = await CreateDisposableN90DatabaseAsync(baseConnString).ConfigureAwait(false);
+        try
         {
-            Assert.That(moved, Is.GreaterThanOrEqualTo(0));
-            Assert.That(remaining, Is.EqualTo(0));
-            Assert.That(indexCreated, Is.True);
-        });
+            var accountId = Guid.NewGuid();
+            var olderId = Guid.NewGuid();
+            var newerId = Guid.NewGuid();
+            await using (var conn = new NpgsqlConnection(testConnString))
+            {
+                await conn.OpenAsync().ConfigureAwait(false);
+                await SeedAccountAndDuplicateSlotAsync(conn, accountId, olderId, newerId, maxSlots: 5).ConfigureAwait(false);
+            }
+
+            var (moved, remaining, indexCreated) = await PostgresBootstrap.RepairDuplicateCharacterSlotsAndEnsureIndexAsync(
+                testConnString,
+                maximumCharactersPerAccount: 0,
+                logger: NullLogger.Instance).ConfigureAwait(false);
+
+            await using (var verifyConn = new NpgsqlConnection(testConnString))
+            {
+                await verifyConn.OpenAsync().ConfigureAwait(false);
+                var olderSlot = await ReadSlotAsync(verifyConn, olderId).ConfigureAwait(false);
+                var newerSlot = await ReadSlotAsync(verifyConn, newerId).ConfigureAwait(false);
+                var validIndex = await IsIndexValidAsync(verifyConn, PostgresBootstrap.CharacterAccountSlotIndexName).ConfigureAwait(false);
+
+                Assert.Multiple(() =>
+                {
+                    Assert.That(moved, Is.EqualTo(1));
+                    Assert.That(remaining, Is.EqualTo(0));
+                    Assert.That(indexCreated, Is.True);
+                    Assert.That(olderSlot, Is.EqualTo(0), "Earliest-created character must keep slot 0.");
+                    Assert.That(newerSlot, Is.EqualTo(1), "Later-created duplicate must move to lowest free slot 1.");
+                    Assert.That(validIndex, Is.True);
+                });
+            }
+        }
+        finally
+        {
+            await DropDisposableDatabaseAsync(baseConnString, dbName).ConfigureAwait(false);
+        }
     }
 
     /// <summary>
-    /// Verifies that an INVALID ux_character_account_slot index left behind by an interrupted concurrent build
-    /// is detected, dropped, and recreated cleanly on the next startup repair run.
+    /// Creates a disposable database, leaves a real INVALID ux_character_account_slot index (failed
+    /// CREATE UNIQUE INDEX CONCURRENTLY due to a duplicate row), verifies startup repair drops the
+    /// invalid index, repairs the duplicate slot, and recreates a valid unique index.
     /// </summary>
     [Test]
     public async Task PostgresRepair_DropsInvalidIndexAndRecreatesAsync()
     {
-        var connString = Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES")
+        var baseConnString = Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES")
             ?? Environment.GetEnvironmentVariable("HNMO_TEST_PG")
             ?? Environment.GetEnvironmentVariable("HNMO_PG_CONNECTION");
-        if (string.IsNullOrWhiteSpace(connString))
+        if (string.IsNullOrWhiteSpace(baseConnString))
         {
-            Assert.Ignore("No PostgreSQL test connection string set (HNMO_TEST_PG).");
+            Assert.Ignore("No PostgreSQL test connection string set (HNMO_TEST_POSTGRES).");
         }
 
-        await using var conn = new NpgsqlConnection(connString);
-        await conn.OpenAsync().ConfigureAwait(false);
-
-        // Verify the repair method runs idempotently against a clean schema and reports a valid index.
-        var (_, remaining, indexCreated) = await PostgresBootstrap.RepairDuplicateCharacterSlotsAndEnsureIndexAsync(
-            connString,
-            maximumCharactersPerAccount: 0,
-            logger: NullLogger.Instance).ConfigureAwait(false);
-
-        Assert.Multiple(() =>
+        var (dbName, testConnString) = await CreateDisposableN90DatabaseAsync(baseConnString).ConfigureAwait(false);
+        try
         {
-            Assert.That(remaining, Is.EqualTo(0));
-            Assert.That(indexCreated, Is.True);
-        });
+            var accountId = Guid.NewGuid();
+            var olderId = Guid.NewGuid();
+            var newerId = Guid.NewGuid();
+            await using (var conn = new NpgsqlConnection(testConnString))
+            {
+                await conn.OpenAsync().ConfigureAwait(false);
+                await SeedAccountAndDuplicateSlotAsync(conn, accountId, olderId, newerId, maxSlots: 5).ConfigureAwait(false);
+
+                // Attempt CREATE UNIQUE INDEX CONCURRENTLY while duplicate exists -> leaves an INVALID index in PostgreSQL.
+                try
+                {
+                    await using var badIdxCmd = new NpgsqlCommand(
+                        $"CREATE UNIQUE INDEX CONCURRENTLY {PostgresBootstrap.CharacterAccountSlotIndexName} ON data.\"Character\" (\"AccountId\", \"CharacterSlot\") WHERE \"AccountId\" IS NOT NULL;",
+                        conn);
+                    await badIdxCmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+                }
+                catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+                {
+                    // Expected: PostgreSQL marks the failed concurrent index INVALID.
+                }
+            }
+
+            var (moved, remaining, indexCreated) = await PostgresBootstrap.RepairDuplicateCharacterSlotsAndEnsureIndexAsync(
+                testConnString,
+                maximumCharactersPerAccount: 0,
+                logger: NullLogger.Instance).ConfigureAwait(false);
+
+            await using (var verifyConn = new NpgsqlConnection(testConnString))
+            {
+                await verifyConn.OpenAsync().ConfigureAwait(false);
+                var validIndex = await IsIndexValidAsync(verifyConn, PostgresBootstrap.CharacterAccountSlotIndexName).ConfigureAwait(false);
+                var newerSlot = await ReadSlotAsync(verifyConn, newerId).ConfigureAwait(false);
+
+                Assert.Multiple(() =>
+                {
+                    Assert.That(moved, Is.EqualTo(1));
+                    Assert.That(remaining, Is.EqualTo(0));
+                    Assert.That(indexCreated, Is.True);
+                    Assert.That(newerSlot, Is.EqualTo(1));
+                    Assert.That(validIndex, Is.True);
+                });
+            }
+        }
+        finally
+        {
+            await DropDisposableDatabaseAsync(baseConnString, dbName).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<(string DbName, string ConnString)> CreateDisposableN90DatabaseAsync(string baseConnString)
+    {
+        var dbName = $"hnmo_n90_{Guid.NewGuid():N}";
+        await using (var adminConn = new NpgsqlConnection(baseConnString))
+        {
+            await adminConn.OpenAsync().ConfigureAwait(false);
+            await using var createCmd = new NpgsqlCommand($"CREATE DATABASE \"{dbName}\"", adminConn);
+            await createCmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+        }
+
+        var builder = new NpgsqlConnectionStringBuilder(baseConnString) { Database = dbName };
+        var testConnString = builder.ConnectionString;
+        await using (var conn = new NpgsqlConnection(testConnString))
+        {
+            await conn.OpenAsync().ConfigureAwait(false);
+            await using var ddlCmd = new NpgsqlCommand("""
+                CREATE SCHEMA IF NOT EXISTS config;
+                CREATE SCHEMA IF NOT EXISTS data;
+                CREATE TABLE config."GameConfiguration" (
+                    "Id" uuid PRIMARY KEY,
+                    "MaximumCharactersPerAccount" smallint NOT NULL
+                );
+                CREATE TABLE data."Account" (
+                    "Id" uuid PRIMARY KEY,
+                    "LoginName" text NOT NULL
+                );
+                CREATE TABLE data."Character" (
+                    "Id" uuid PRIMARY KEY,
+                    "AccountId" uuid NULL REFERENCES data."Account"("Id") ON DELETE CASCADE,
+                    "Name" text NOT NULL,
+                    "CharacterSlot" smallint NOT NULL,
+                    "CreateDate" timestamp with time zone NOT NULL
+                );
+                """, conn);
+            await ddlCmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+        }
+
+        return (dbName, testConnString);
+    }
+
+    private static async Task SeedAccountAndDuplicateSlotAsync(NpgsqlConnection conn, Guid accountId, Guid olderId, Guid newerId, short maxSlots)
+    {
+        await using var seedCmd = new NpgsqlCommand("""
+            INSERT INTO config."GameConfiguration" ("Id", "MaximumCharactersPerAccount") VALUES (@cfgId, @maxSlots);
+            INSERT INTO data."Account" ("Id", "LoginName") VALUES (@accId, 'n90test');
+            INSERT INTO data."Character" ("Id", "AccountId", "Name", "CharacterSlot", "CreateDate") VALUES
+                (@olderId, @accId, 'HeroOld', 0, '2026-01-01T00:00:00Z'),
+                (@newerId, @accId, 'HeroNew', 0, '2026-01-02T00:00:00Z');
+            """, conn);
+        seedCmd.Parameters.AddWithValue("cfgId", Guid.NewGuid());
+        seedCmd.Parameters.AddWithValue("maxSlots", maxSlots);
+        seedCmd.Parameters.AddWithValue("accId", accountId);
+        seedCmd.Parameters.AddWithValue("olderId", olderId);
+        seedCmd.Parameters.AddWithValue("newerId", newerId);
+        await seedCmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+    }
+
+    private static async Task<short> ReadSlotAsync(NpgsqlConnection conn, Guid characterId)
+    {
+        await using var cmd = new NpgsqlCommand("SELECT \"CharacterSlot\" FROM data.\"Character\" WHERE \"Id\" = @id", conn);
+        cmd.Parameters.AddWithValue("id", characterId);
+        return Convert.ToInt16(await cmd.ExecuteScalarAsync().ConfigureAwait(false));
+    }
+
+    private static async Task<bool> IsIndexValidAsync(NpgsqlConnection conn, string indexName)
+    {
+        await using var cmd = new NpgsqlCommand("""
+            SELECT COALESCE(BOOL_AND(i.indisvalid), false)
+            FROM pg_index i
+            JOIN pg_class c ON c.oid = i.indexrelid
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'data' AND c.relname = @name
+            """, conn);
+        cmd.Parameters.AddWithValue("name", indexName);
+        return await cmd.ExecuteScalarAsync().ConfigureAwait(false) is true;
+    }
+
+    private static async Task DropDisposableDatabaseAsync(string baseConnString, string dbName)
+    {
+        try
+        {
+            NpgsqlConnection.ClearAllPools();
+            await using var adminConn = new NpgsqlConnection(baseConnString);
+            await adminConn.OpenAsync().ConfigureAwait(false);
+            await using var termCmd = new NpgsqlCommand(
+                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = @db AND pid <> pg_backend_pid()",
+                adminConn);
+            termCmd.Parameters.AddWithValue("db", dbName);
+            await termCmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+
+            await using var dropCmd = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{dbName}\"", adminConn);
+            await dropCmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+        }
+        catch
+        {
+            // Best-effort cleanup of disposable test database.
+        }
     }
 }
