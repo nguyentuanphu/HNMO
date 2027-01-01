@@ -67,10 +67,36 @@ public class AdminLoginService
         this._logger = logger;
     }
 
-    /// <summary>
-    /// Gets the login name of the user which has to provide its second factor now.
-    /// </summary>
+    /// <summary>Gets the login name of the user which has to provide its second factor now.</summary>
     public string? PendingTwoFactorLoginName => this._pendingTwoFactorUser?.LoginName;
+
+    /// <summary>
+    /// Returns <see langword="true"/> only when <paramref name="principal"/> proved a password in this session
+    /// within the last 10 minutes (a persistent Remember-Me cookie alone or Google-only sign-in is not proof).
+    /// </summary>
+    public static bool HasRecentPasswordProof(ClaimsPrincipal? principal, DateTimeOffset? nowUtc = null)
+    {
+        if (principal?.Identity?.IsAuthenticated is not true)
+        {
+            return false;
+        }
+
+        if (principal.HasClaim(AdminAuthenticationDefaults.AuthenticationMethodClaimType, AdminAuthenticationDefaults.GoogleAuthenticationMethod))
+        {
+            return false;
+        }
+
+        var raw = principal.FindFirstValue(AdminAuthenticationDefaults.PasswordVerifiedAtClaimType);
+        if (!long.TryParse(raw, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var unixSeconds))
+        {
+            return false;
+        }
+
+        var verifiedAt = DateTimeOffset.FromUnixTimeSeconds(unixSeconds);
+        var now = nowUtc ?? DateTimeOffset.UtcNow;
+        var elapsed = now - verifiedAt;
+        return elapsed >= TimeSpan.FromSeconds(-5) && elapsed <= TimeSpan.FromMinutes(10);
+    }
 
     /// <summary>
     /// Builds the claims which describe the specified authenticated user.
@@ -103,6 +129,13 @@ public class AdminLoginService
         else
         {
             claims.Add(new(AdminAuthenticationDefaults.AuthenticationMethodClaimType, AdminAuthenticationDefaults.PasswordAuthenticationMethod));
+        }
+
+        if (!usedGoogle)
+        {
+            claims.Add(new(
+                AdminAuthenticationDefaults.PasswordVerifiedAtClaimType,
+                DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)));
         }
 
         var effectiveRoles = new HashSet<string>(

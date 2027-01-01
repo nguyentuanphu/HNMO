@@ -64,14 +64,27 @@
                         : "Sign in with the same host account as Season 6.3.")
                 </div>
             }
-            @if (this._googleErrorMessage is { } googleError)
+            @if (this._hasPendingGoogleLink)
+            {
+                <div id="google-pending-link-note" class="alert alert-info py-2 small" role="status">
+                    @(isVi
+                        ? "Tài khoản Google này chưa được liên kết. Hãy nhập tên quản trị và mật khẩu một lần để liên kết."
+                        : "This Google account isn't linked yet. Type your admin name and password once, then it is linked.")
+                </div>
+            }
+            @if (this._googleErrorMessage is { } googleError && (!this._hasPendingGoogleLink || !string.Equals(this.ErrorQuery, "google-not-linked", StringComparison.Ordinal)))
             {
                 <div id="google-login-error" class="alert alert-danger py-2 d-flex flex-column gap-2" role="alert">
                     <div>@googleError</div>
                     @if (this._canUseGoogle)
                     {
+                        var isMachineOwned = string.Equals(this.ErrorQuery, "google-machine-owned", StringComparison.Ordinal);
                         <div>
-                            <a id="google-retry-btn" class="btn btn-sm btn-outline-danger" href="@this.GetGoogleSignInHref()">@Resources.GoogleSignInTryAgain</a>
+                            <a id="google-retry-btn" class="btn btn-sm btn-outline-danger" href="@this.GetGoogleSignInHref(isMachineOwned)">
+                                @(isMachineOwned
+                                    ? (isVi ? "Chọn tài khoản Google khác" : "Choose another Google account")
+                                    : Resources.GoogleSignInTryAgain)
+                            </a>
                         </div>
                     }
                 </div>
@@ -108,6 +121,18 @@
                 }
                 <button title="@HelpResources.PageHelpHintSignIn" type="submit" class="btn btn-primary w-100" disabled="@this._isBusy">@Resources.SignIn</button>
             </EditForm>
+            <details id="forgot-password-help" class="mt-3 small text-secondary">
+                <summary class="cursor-pointer">@(isVi ? "Quên mật khẩu?" : "Forgot your password?")</summary>
+                <div class="mt-2 p-2 bg-light border rounded">
+                    <div class="mb-1">
+                        @(isVi
+                            ? "Chạy lệnh sau trên máy chủ để đặt lại mật khẩu quản trị:"
+                            : "Run this command on the host computer to reset your admin password:")
+                    </div>
+                    <div><strong>Windows:</strong> <code>Start HNMO.exe --reset-admin-password</code></div>
+                    <div><strong>Linux:</strong> <code>./start-hnmo.sh --reset-admin-password</code></div>
+                </div>
+            </details>
         }
         else
         {
