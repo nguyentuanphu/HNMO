@@ -76,6 +76,36 @@ export const S9_FALLBACK_WINDOW_CSS = `
 #panel :is(button, .btn, .dialog-btn, .box-btn, .entry-btn, .menu-btn, .hnmo-btn, .kanturu-btn, .temple-btn, .igs-btn):not(.close-btn):not(#btn_close):not(#btn_exit):not(.hnmo-close):not(#frame_corner_close):not(#igs_close):not(.tab-btn):not(.hnmo-tab):not(.page-btn):not(.igs-page-btn):not(.igs-storage-page-btn):not(.arrow-btn):not(.icon-btn):not(.igs-icon-btn):not(.modern-icon-btn-px):not(.nq-more-up):not(.nq-more-down):active:not(:disabled) {
   filter: brightness(0.92) !important;
 }
+/* Short landscape phone (e.g. 844x390): keep title, close button, and footer/last line inside viewport. */
+@media (max-height: 480px) {
+  #panel.hnmo-panel {
+    top: 6px !important;
+    max-height: calc(100dvh - 12px) !important;
+    overflow-y: auto !important;
+  }
+  #panel.hnmo-panel .hnmo-content {
+    padding: 36px 14px 10px 14px !important;
+  }
+  #panel.hnmo-panel :is(.hnmo-scroll, .hnmo-scroll-mid, .hnmo-scroll-low, .pr-scroll) {
+    max-height: calc(100dvh - 130px) !important;
+    overflow-y: auto !important;
+  }
+  #panel.hnmo-panel .hnmo-footer {
+    margin-top: 4px !important;
+    padding-bottom: 4px !important;
+  }
+  #panel.hnmo-panel .hnmo-title {
+    top: 8px !important;
+  }
+  #panel.hnmo-panel .hnmo-close {
+    top: 6px !important;
+    right: 8px !important;
+  }
+  #panel[data-kind] {
+    max-height: calc(100dvh - 12px) !important;
+    overflow-y: auto !important;
+  }
+}
 `;
 
 /** Applies Season 9 bronze/crimson art overrides to an RML shadow root that lacks its own GFx frame. */
