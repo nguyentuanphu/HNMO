@@ -35,6 +35,7 @@ import { CharacterStats, isOutlawHeroState } from './game/stats.js';
 import { Hud } from './ui/hud.js';
 import { hudScale } from './ui/nativeText.js';
 import { setUpGuide, toggleGuideOverlay } from './ui/guide.js';
+import { setUpBuildPlannerOverlay } from './ui/buildPlannerOverlay.js';
 import { cameraLockedOn, loadSettings as loadGameSettings, mapWeatherOn, plainScreensOn, setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
 import { MapWeatherRenderer } from './ui/mapWeatherRenderer.js';
 import { initPwaSupport } from './ui/pwaInstall.js';
@@ -5219,6 +5220,7 @@ resize();
 initLogin();
 initPwaSupport();
 setUpGuide();
+setUpBuildPlannerOverlay();
 gameOptionsWindow = settingsWindow = setUpSettings(
   { renderer, scene, camera, effects: () => state.effects?.root },
   {

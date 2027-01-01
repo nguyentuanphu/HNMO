@@ -86,15 +86,15 @@ public sealed class StreamlineOnboardingWizardTests
             Assert.That(setupRazor, Does.Contain("id=\"setup-cookie-preflight-card\""));
             Assert.That(setupRazor, Does.Contain("id=\"setup-open-local-admin-link\""));
 
-            // SO-AS-03: FinishSetup.razor preserves 5 steps + Step C Final Launchpad (R08 unbacked preset selectors removed)
+            // SO-AS-03: FinishSetup.razor preserves 5 steps + initial choice selectors (#1592) + Step C Final Launchpad
             Assert.That(finishRazor, Does.Contain("id=\"wizard-step-1\""));
             Assert.That(finishRazor, Does.Contain("id=\"wizard-step-2\""));
             Assert.That(finishRazor, Does.Contain("id=\"wizard-step-3\""));
             Assert.That(finishRazor, Does.Contain("id=\"wizard-step-4\""));
             Assert.That(finishRazor, Does.Contain("id=\"wizard-step-5\""));
-            Assert.That(finishRazor, Does.Not.Contain("id=\"wizard-difficulty-preset\""));
-            Assert.That(finishRazor, Does.Not.Contain("id=\"wizard-shop-preset\""));
-            Assert.That(finishRazor, Does.Not.Contain("id=\"wizard-default-season\""));
+            Assert.That(finishRazor, Does.Contain("id=\"wizard-difficulty-preset\""));
+            Assert.That(finishRazor, Does.Contain("id=\"wizard-shop-preset\""));
+            Assert.That(finishRazor, Does.Contain("id=\"wizard-default-season\""));
             Assert.That(finishRazor, Does.Contain("id=\"wizard-final-launchpad\""));
             Assert.That(finishRazor, Does.Contain("id=\"wizard-launchpad-play-web\""));
             Assert.That(finishRazor, Does.Contain("id=\"wizard-launchpad-tunnel-btn\""));
