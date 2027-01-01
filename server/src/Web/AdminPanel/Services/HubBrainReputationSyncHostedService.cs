@@ -69,6 +69,26 @@ public sealed class HubBrainReputationSyncHostedService : BackgroundService
         this._hubBaseUrl = hubBaseUrl ?? new Uri(DeveloperHubAddress.Url, UriKind.Absolute);
     }
 
+    /// <summary>Resolves per-module custom feature switches without leaking one module's state into subsequent ones.</summary>
+    /// <param name="policyValid">Whether the host feature policy is verified and valid.</param>
+    /// <param name="enabledFeatures">Enabled feature keys from the verified policy.</param>
+    /// <param name="anyCustomSwitch">True if the general switch or any individual module switch is enabled.</param>
+    /// <returns>Map of module switch key to enabled flag.</returns>
+    public static Dictionary<string, bool> ResolveCustomModuleSwitches(bool policyValid, IReadOnlyCollection<string> enabledFeatures, out bool anyCustomSwitch)
+    {
+        var customSwitches = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var generalCustomSwitch = policyValid && enabledFeatures.Contains("hub-brain:custom-modules", StringComparer.OrdinalIgnoreCase);
+        anyCustomSwitch = generalCustomSwitch;
+        foreach (var key in CustomModuleSwitchKeys)
+        {
+            var on = policyValid && (generalCustomSwitch || enabledFeatures.Contains(key, StringComparer.OrdinalIgnoreCase));
+            customSwitches[key] = on;
+            anyCustomSwitch |= on;
+        }
+
+        return customSwitches;
+    }
+
     /// <summary>Performs one startup load + Hub sync pass.</summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task.</returns>
@@ -95,14 +115,7 @@ public sealed class HubBrainReputationSyncHostedService : BackgroundService
         }
 
         var policyValid = policy.IsVerified && policy.Status == FeaturePolicyStatus.Valid;
-        var customSwitches = new Dictionary<string, bool>(StringComparer.Ordinal);
-        var anyCustomSwitch = policyValid && policy.EnabledFeatures.Contains("hub-brain:custom-modules", StringComparer.OrdinalIgnoreCase);
-        foreach (var key in CustomModuleSwitchKeys)
-        {
-            var on = policyValid && (anyCustomSwitch || policy.EnabledFeatures.Contains(key, StringComparer.OrdinalIgnoreCase));
-            customSwitches[key] = on;
-            anyCustomSwitch |= on;
-        }
+        var customSwitches = ResolveCustomModuleSwitches(policyValid, policy.EnabledFeatures, out var anyCustomSwitch);
 
         foreach (var (realmKey, seasonCode) in Realms)
         {

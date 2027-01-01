@@ -5,7 +5,7 @@
 // pointer over a player, with the name in red when the player is too far. Escape and the X close it.
 
 import { addWebStyle, isTouchViewport, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
-import { panelTextPx, uiScale, fittedDockTop, fittedPanelScale } from './nativeText.js';
+import { panelTextPx, uiScale, fittedDockTop, dockedRowScale } from './nativeText.js';
 import { dockedPanelWidth, placeSeasonNineDocked } from './seasonNineLayout.js';
 import type { Character } from '../game/characters.js';
 
@@ -203,7 +203,7 @@ export class CommandWindow {
   }
 
   private refresh(): void {
-    const scale = fittedPanelScale(PANEL_WIDTH, 429);
+    const scale = dockedRowScale(PANEL_WIDTH, 429);
     const text = panelTextPx(scale, this.doc?.root);
     for (const button of this.model.buttons) {
       button.selected = button.index === this.selected;
@@ -225,7 +225,7 @@ export class CommandWindow {
       this.refresh();
       return;
     }
-    const scale = fittedPanelScale(PANEL_WIDTH, 429);
+    const scale = dockedRowScale(PANEL_WIDTH, 429);
     const compact = isTouchViewport() && (window.innerHeight <= 520 || window.innerWidth <= 820);
     this.doc.setScale(scale);
     Object.assign(panel.style, {

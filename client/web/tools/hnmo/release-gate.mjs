@@ -57,6 +57,7 @@ export const ADMIN_NAV_ROUTES = Object.freeze([
   'website-appearance',
   'hub-brain',
   'email-settings',
+  'party-voice-settings',
   'server-plan',
   'payments',
   'bank-topups',

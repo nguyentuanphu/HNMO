@@ -1302,6 +1302,47 @@ else
                                 <label for="ch-gens-cross-party" class="form-check-label">@L("Cross-Gens Party", "Party khác Gens")</label>
                             </div>
                         </div>
+                        @if (this._pvpSiegeState.Gens is { } gensConfig)
+                        {
+                            <div class="col-12 mt-2">
+                                <details id="ch-gens-table-details">
+                                    <summary class="small fw-semibold">@L("Gens ranks & monthly rewards table", "Bảng hạng & phần thưởng tháng Gens")</summary>
+                                    <div class="table-responsive mt-2" style="max-height: 18rem; overflow-y: auto;">
+                                        <table class="table table-sm table-bordered mb-0" id="ch-gens-table">
+                                            <thead>
+                                                <tr>
+                                                    <th>@L("Rank", "Hạng")</th>
+                                                    <th>@L("Min Points", "Điểm tối thiểu")</th>
+                                                    <th>@L("Max Pos", "Vị trí tối đa")</th>
+                                                    <th>@L("Reward item", "Vật phẩm thưởng")</th>
+                                                    <th>@L("Count", "Số lượng")</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var rankDef in gensConfig.Ranks.OrderBy(r => r.Rank))
+                                                {
+                                                    var reward = gensConfig.Rewards.FirstOrDefault(rw => rw.Rank == rankDef.Rank);
+                                                    <tr>
+                                                        <td class="text-nowrap">#@rankDef.Rank</td>
+                                                        <td><input type="number" min="0" class="form-control form-control-sm" @bind="rankDef.MinimumContribution" aria-label="@L("Min Points", "Điểm tối thiểu")" /></td>
+                                                        <td><input type="number" min="0" class="form-control form-control-sm" @bind="rankDef.MaximumRankingPosition" aria-label="@L("Max Pos", "Vị trí tối đa")" /></td>
+                                                        @if (reward is not null)
+                                                        {
+                                                            <td><LookupNumberField Kind="GamePictureKind.Item" PictureSize="48" Group="reward.ItemGroup" Number="reward.ItemNumber" Chosen="choice => { reward.ItemGroup = (byte)choice.Group; reward.ItemNumber = (short)choice.Number; }" /></td>
+                                                            <td><input type="number" min="0" class="form-control form-control-sm" @bind="reward.Count" aria-label="@L("Count", "Số lượng")" /></td>
+                                                        }
+                                                        else
+                                                        {
+                                                            <td colspan="2" class="text-muted small text-center">—</td>
+                                                        }
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </details>
+                            </div>
+                        }
                     </div>
                 </div>
             </div>

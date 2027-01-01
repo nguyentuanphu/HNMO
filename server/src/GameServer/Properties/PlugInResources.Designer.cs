@@ -9200,5 +9200,17 @@ namespace HNMO.GameServer.Properties {
 
         /// <summary>Gets the localized HnmoInspectPrivacyHandlerPlugIn_Description text.</summary>
         public static string HnmoInspectPrivacyHandlerPlugIn_Description => ResourceManager.GetString("HnmoInspectPrivacyHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HnmoPartyVoiceSignalHandlerPlugIn_Name text.</summary>
+        public static string HnmoPartyVoiceSignalHandlerPlugIn_Name => ResourceManager.GetString("HnmoPartyVoiceSignalHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HnmoPartyVoiceSignalHandlerPlugIn_Description text.</summary>
+        public static string HnmoPartyVoiceSignalHandlerPlugIn_Description => ResourceManager.GetString("HnmoPartyVoiceSignalHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HnmoPingEchoHandlerPlugIn_Name text.</summary>
+        public static string HnmoPingEchoHandlerPlugIn_Name => ResourceManager.GetString("HnmoPingEchoHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HnmoPingEchoHandlerPlugIn_Description text.</summary>
+        public static string HnmoPingEchoHandlerPlugIn_Description => ResourceManager.GetString("HnmoPingEchoHandlerPlugIn_Description", resourceCulture)!;
     }
 }

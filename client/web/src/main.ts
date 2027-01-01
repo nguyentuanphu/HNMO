@@ -37,7 +37,9 @@ import { hudScale } from './ui/nativeText.js';
 import { setUpGuide, toggleGuideOverlay } from './ui/guide.js';
 import { setUpBuildPlannerOverlay } from './ui/buildPlannerOverlay.js';
 import { cameraLockedOn, loadSettings as loadGameSettings, mapWeatherOn, plainScreensOn, setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
+import { buildPingEchoPacket, NetworkQualityTracker, parsePingEchoPacket } from './ui/networkQualityIndicator.js';
 import { MapWeatherRenderer } from './ui/mapWeatherRenderer.js';
+import { clearCustomVisualsSlice, fetchCustomVisualsSlice } from './ui/customTitlesAndShaderTint.js';
 import { initPwaSupport } from './ui/pwaInstall.js';
 import { setKtx2Renderer, setDataBaseUrl, clearTextureCache, loopKeyCount } from './bmd.js';
 import { FRAME_SECTIONS, PerfRecorder } from './game/perfRecorder.js';
@@ -114,6 +116,7 @@ import { GameSounds } from './game/gameSounds.js';
 import { Party, facingPlayer } from './game/party.js';
 import { PartyList } from './ui/partyList.js';
 import { PartyWindow } from './ui/partyWindow.js';
+import { DEFAULT_PARTY_VOICE_HOST_CONFIG, PartyVoiceManager, type PartyVoiceHostConfig } from './game/partyVoice.js';
 import { PartyOptionsWindow } from './ui/partyOptionsWindow.js';
 import { CommandWindow } from './ui/commandWindow.js';
 import { ChatCommandWindow } from './ui/chatCommandWindow.js';
@@ -126,6 +129,7 @@ import { confirmOpen } from './ui/gameDialogs.js';
 import { chooseInGame } from './ui/mixWindow.js';
 import { installExtraNpcWindows, openClientNpcDialog } from './ui/npcWindows.js';
 import { NpcBuyBackPanel } from './ui/npcBuyBack.js';
+import { EventInventoryPanel } from './ui/eventInventory.js';
 import { QuestWindows } from './ui/questWindows.js';
 import { setUpEvents, type EventSystem } from './ui/eventWindows.js';
 import { setUpInstanceEvents, type InstanceEventSystem } from './ui/instanceEventWindows.js';
@@ -684,6 +688,7 @@ async function loadMapNow(mapNumber: number): Promise<void> {
   setStatus(`Loading ${mapName(mapNumber)}…`, 0.05);
   const data = await loadWorldData(mapNumber);
   await fetchAndApplyMapOverride(mapNumber, currentSeason(), data);
+  void fetchCustomVisualsSlice(currentSeason());
   const world = await createWorld(data, FOG, (progress) => { setStatus('Loading world objects…', 0.1 + progress * 0.8); worldMeter?.progress(progress); });
   const glowBones = await restingBones(data, glowBoneTypes(mapNumber));
   state.world = { ...data, terrain: world.terrain };
@@ -1462,7 +1467,7 @@ function withQuickPlay(container: HTMLElement, source: RealmServers<SeasonServer
       pvp: server.meta?.pvpEnabled,
       load: server.load,
     }, vi);
-    const html = `▶ ${vi ? 'Chơi ngay' : 'Play now'}<small>${escapeHtml(quick.character)} · ${escapeHtml(label)}</small>`;
+    const html = `▶ ${vi ? 'Chơi ngay' : 'Play now'} <small>${escapeHtml(quick.character)} · ${escapeHtml(label)}</small>`;
     if (button.innerHTML !== html) button.innerHTML = html;
   };
   const stop = source.subscribe(sync);
@@ -1513,7 +1518,7 @@ async function chooseCharacter(connection: Connection): Promise<CharacterListEnt
   try {
     for (;;) {
       const choices: (CharacterListEntry | typeof NEW_CHARACTER)[] = characters.length < MAX_CHARACTERS ? [...characters, NEW_CHARACTER] : characters;
-      const picked = chooseFrom(ui.characters, choices, (c) => ('create' in c ? '+ Create a character<small>Dark Wizard, Dark Knight, Fairy Elf, …</small>' : `${escapeHtml(c.name)}<small>${levelAndClass(c.level, CLASSES[c.classIndex] ?? '')}</small>`));
+      const picked = chooseFrom(ui.characters, choices, (c) => ('create' in c ? '+ Create a character <small>Dark Wizard, Dark Knight, Fairy Elf, …</small>' : `${escapeHtml(c.name)} <small>${levelAndClass(c.level, CLASSES[c.classIndex] ?? '')}</small>`));
       // The buttons know their characters' places: a pick on the stage marks one, a double click or Enter presses it.
       ui.characters.querySelectorAll<HTMLButtonElement>('button.choice').forEach((button, index) => {
         const choice = choices[index];
@@ -2085,13 +2090,20 @@ async function travelDestination(settings: LoginSettings, connectServer: { host:
   }
   const realm = travelFallbackRealm(want.column, want.realm);
   if (!realm) throw new DestinationGoneError(destinationGone());
-  const fresh = await realmDiscovery().requireFresh();
-  const route = fresh.fresh ? routeOf(fresh.realms[realm], connectServer) : null;
-  if (!route || (want.port !== undefined && route.port !== want.port)) throw new DestinationGoneError(destinationGone());
-  const servers = await loadRealmServers(settings, realm, route, seasonSixMeta).catch(() => [] as SeasonServer[]);
-  const found = servers.find(matches);
-  if (!found) throw new DestinationGoneError(destinationGone());
-  return found;
+  const maxAttempts = 3;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const fresh = await realmDiscovery().requireFresh();
+    const route = fresh.fresh ? routeOf(fresh.realms[realm], connectServer) : null;
+    if (route && (want.port === undefined || route.port === want.port)) {
+      const servers = await loadRealmServers(settings, realm, route, seasonSixMeta).catch(() => [] as SeasonServer[]);
+      const found = servers.find(matches);
+      if (found) return found;
+    }
+    if (attempt < maxAttempts) {
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
+  throw new DestinationGoneError(destinationGone());
 }
 
 async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena' | 'home', resume?: ResumePlan, preferredSeason?: LaunchSeasonKey): Promise<void> {
@@ -2540,6 +2552,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     connection, root, world: state.world!, hero: state.hero!, playerId,
     onMessage: (text, kind, sender) => chat.add(text, kind, sender),
     onMapChanged: async (map, x, y) => {
+      state.autoPlay?.requestStop();
+      state.autoPlay?.stop();
       dockCoordinator?.closeNpcWindows();
       state.ground?.clear(); // the server sends the new map's drops
       await loadMap(map);
@@ -3143,6 +3157,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     isJewel: (item) => itemDefinition(item.group, item.number)?.tags?.includes('jewel') ?? false,
     message: (text) => chat.add(text, 'system'),
     lootFilter: () => loadAutoLootFilter(),
+    allowAncient: () => currentSeason() !== 'classic',
   });
   // The settings: the desktop's defaults until the server's copy arrives (MuHelperConfigurationData).
   let autoPlayConfig: AutoPlayConfig = initialAutoPlayConfig();
@@ -3731,8 +3746,15 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { npcBuyBack.handlePacket(bytes); });
   for (const bytes of earlyPackets) npcBuyBack.handlePacket(bytes);
   itemWindows.shop.onOpenChange = (open) => { if (open) npcBuyBack.onShopOpen(); else npcBuyBack.onShopClose(); };
+  const eventInventory = new EventInventoryPanel({
+    language: () => (navigator.language.toLowerCase().startsWith('vi') ? 'vi' : 'en'),
+    send: (bytes) => connection.sendBytes(bytes),
+  });
+  connection.onPacket((bytes) => { eventInventory.handlePacket(bytes); });
+  for (const bytes of earlyPackets) eventInventory.handlePacket(bytes);
   const prevOnCloseForBuyBack = connection.onClose;
   connection.onClose = () => {
+    eventInventory.dispose();
     npcBuyBack.dispose();
     prevOnCloseForBuyBack?.();
   };
@@ -3878,11 +3900,122 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const news = new NewsWindow();
   connection.onPacket((bytes) => { newsChat.handle(bytes); news.handle(bytes); });
   for (const bytes of earlyPackets) { newsChat.handle(bytes); news.handle(bytes); }
+
+  // Live F5 86 RTT echo tracker matching desktop PingDisplayTracker.
+  const pingTracker = new NetworkQualityTracker(20);
+  let pingEnabled = loadGameSettings().showPing;
+  let pingInFlightAt = 0;
+  let pingEl = document.getElementById('hnmo_ping');
+  if (!pingEl) {
+    pingEl = document.createElement('div');
+    pingEl.id = 'hnmo_ping';
+    pingEl.style.cssText = 'position:fixed;top:6px;right:12px;z-index:20;pointer-events:none;font:12px/1.3 sans-serif;padding:2px 6px;border-radius:3px;background:rgba(12,18,28,0.75);color:#d2dceb;';
+    document.body.appendChild(pingEl);
+  }
+  const renderPingHud = (): void => {
+    if (!pingEl) return;
+    pingEl.hidden = !pingEnabled;
+    if (!pingEnabled) return;
+    const snap = pingTracker.getSnapshot();
+    const vi = currentLanguage() === 'vi';
+    if (!snap.connected) {
+      pingEl.textContent = vi ? 'Mất kết nối' : 'Disconnected';
+      pingEl.style.color = '#d2dceb';
+    } else if (snap.medianRttMs === null) {
+      pingEl.textContent = 'Ping --';
+      pingEl.style.color = '#d2dceb';
+    } else {
+      const label = snap.tier === 'good' ? (vi ? 'Tốt' : 'Good') : (snap.tier === 'fair' ? (vi ? 'Trung bình' : 'Fair') : (vi ? 'Kém' : 'Poor'));
+      pingEl.textContent = `${label} · Ping ${snap.medianRttMs}ms`;
+      pingEl.title = vi ? snap.tooltipVi : snap.tooltipEn;
+      pingEl.style.color = snap.tier === 'good' ? '#78ffa0' : (snap.tier === 'fair' ? '#ffdc78' : '#ff7878');
+    }
+  };
+  renderPingHud();
+  const onPingToggle = (ev: Event): void => {
+    pingEnabled = Boolean((ev as CustomEvent<boolean>).detail);
+    if (!pingEnabled) { pingTracker.reset(); pingInFlightAt = 0; }
+    renderPingHud();
+  };
+  const cleanupPing = (): void => {
+    window.clearInterval(pingTimer);
+    window.removeEventListener('hnmo-ping-toggle', onPingToggle);
+    pingInFlightAt = 0;
+    pingTracker.reset();
+    renderPingHud();
+  };
+  window.addEventListener('hnmo-ping-toggle', onPingToggle);
+  connection.onPacket((bytes) => {
+    const rtt = parsePingEchoPacket(bytes, performance.now());
+    if (rtt === null) return;
+    pingInFlightAt = 0;
+    pingTracker.recordPing(rtt);
+    renderPingHud();
+  });
+  const pingTimer = window.setInterval(() => {
+    if (!pingEnabled) return;
+    const now = performance.now();
+    if (pingInFlightAt > 0 && now - pingInFlightAt >= 10000) {
+      pingInFlightAt = 0;
+      pingTracker.recordLoss();
+      renderPingHud();
+    }
+    if (pingInFlightAt === 0) {
+      pingInFlightAt = now;
+      connection.sendBytes(buildPingEchoPacket(now));
+    }
+  }, 5000);
+  const prevOnCloseForPing = connection.onClose;
+  connection.onClose = () => {
+    cleanupPing();
+    prevOnCloseForPing?.();
+  };
   window.addEventListener('hnmo-ranking-open', () => { ranking.open(); });
   window.addEventListener('hnmo-add-stats-open', () => { addStats.open(); });
   // The party window (P): docked at the right; opening it closes the inventory and the character window.
+  const sendPartyVoiceFrame = (payload: unknown): void => {
+    const json = new TextEncoder().encode(JSON.stringify(payload));
+    const total = 5 + json.length + 1;
+    if (total > 0xffff) return;
+    const frame = new Uint8Array(total);
+    frame[0] = 0xc2;
+    frame[1] = (total >> 8) & 0xff;
+    frame[2] = total & 0xff;
+    frame[3] = 0xf5;
+    frame[4] = 0x82;
+    frame.set(json, 5);
+    frame[total - 1] = 0;
+    connection.sendBytes(frame);
+  };
+  const partyVoiceHostConfig: PartyVoiceHostConfig = { ...DEFAULT_PARTY_VOICE_HOST_CONFIG };
+  const partyVoice = new PartyVoiceManager({
+    selfName: character.name,
+    hostConfig: () => partyVoiceHostConfig,
+    sendSignal: (signal) => sendPartyVoiceFrame(signal),
+  });
+  connection.onPacket((bytes) => {
+    if (bytes.length < 6 || bytes[0] !== 0xc2 || bytes[3] !== 0xf5 || bytes[4] !== 0x83) return;
+    const end = bytes[bytes.length - 1] === 0 ? bytes.length - 1 : bytes.length;
+    try {
+      const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes.subarray(5, end)));
+      if (parsed && typeof parsed === 'object' && (parsed as { kind?: unknown }).kind === 'config') {
+        const cfg = parsed as { enabled?: unknown; stunUrls?: unknown };
+        partyVoiceHostConfig.enabled = cfg.enabled === true;
+        partyVoiceHostConfig.stunUrls = Array.isArray(cfg.stunUrls)
+          ? cfg.stunUrls.filter((u): u is string => typeof u === 'string' && u.toLowerCase().startsWith('stun:'))
+          : [];
+        partyVoice.syncHostConfig();
+        return;
+      }
+      void partyVoice.handleSignal(parsed);
+    } catch {
+      /* ignore malformed signaling frame */
+    }
+  });
+  // Ask the game server for the current host switch & STUN list (default stays OFF until answered).
+  sendPartyVoiceFrame({ kind: 'config-request' });
   const partyWindow = new PartyWindow({
-    connection, party, heroName: character.name, mapName,
+    connection, party, heroName: character.name, mapName, voice: partyVoice,
     click: () => sounds.click(),
     onOpen: () => coordinator.willOpen('party', true),
     onToggle: (open) => { coordinator.setOpen('party', open, partyWindow.dockedWidth); partyOptions.setPartyWindowOpen(open); state.hud?.setOpenStates({ party: open }); },
@@ -4169,6 +4302,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     void confirmInGame(question).then((yes) => {
       if (!yes) return;
       leavingPage = true; // the server closes the connection after the logout: no reconnect
+      cleanupPing();
       try { connection.send('ClientToServer', 'LogOut', { Type: logOutType }); } catch { /* closing */ }
       if (logOutType === 2) {
         clearResumePlan();
@@ -5341,6 +5475,6 @@ export function describeServerChoice(id: number, load: number, meta?: WebsiteSer
   if (typeof meta?.zenRate === 'number' && meta.zenRate !== 1) details.push(`Zen ${meta.zenRate}×`);
   if (meta?.pvpEnabled === false) details.push('Non-PvP');
   return inSeasonColumn
-    ? `<span class="server-name">${title}${vipBadge}</span><small>${details.join(' · ')}</small>`
-    : `${title}${vipBadge}<small>${details.join(' · ')}</small>`;
+    ? `<span class="server-name">${title}${vipBadge}</span> <small>${details.join(' · ')}</small>`
+    : `${title}${vipBadge} <small>${details.join(' · ')}</small>`;
 }

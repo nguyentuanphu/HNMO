@@ -105,6 +105,7 @@ else
                             <th>@L("Title VI", "Tên VI")</th>
                             <th>@L("Map", "Bản đồ")</th>
                             <th>@L("Starts at", "Bắt đầu lúc")</th>
+                            <th>@L("Days", "Ngày")</th>
                             <th>@L("Mins", "Phút")</th>
                             <th>@L("EXP %", "EXP %")</th>
                             <th>@L("Item %", "Đồ %")</th>
@@ -116,7 +117,7 @@ else
                     <tbody>
                         @if (this._bonusConfig.Events.Count == 0)
                         {
-                            <tr><td colspan="10" class="text-muted text-center py-2">@L("Scheduled bonus event windows appear here once added with + Add bonus event or Load S6 defaults below.", "Các khung giờ vàng sự kiện sẽ hiện ở đây sau khi bạn bấm + Thêm giờ vàng hoặc Nạp mặc định S6 bên dưới.")</td></tr>
+                            <tr><td colspan="11" class="text-muted text-center py-2">@L("Scheduled bonus event windows appear here once added with + Add bonus event or Load S6 defaults below.", "Các khung giờ vàng sự kiện sẽ hiện ở đây sau khi bạn bấm + Thêm giờ vàng hoặc Nạp mặc định S6 bên dưới.")</td></tr>
                         }
                         @for (var i = 0; i < this._bonusConfig.Events.Count; i++)
                         {
@@ -128,6 +129,22 @@ else
                                 <td><input class="form-control form-control-sm" @bind="ev.NameVi" /></td>
                                 <td><LookupNumberField Kind="GamePictureKind.Map" Number="ev.MapNumber ?? AllMaps" NumberChanged="number => ev.MapNumber = number == AllMaps ? null : (short)number" SpecialNumber="AllMaps" SpecialText="@L("All maps", "Mọi bản đồ")" /></td>
                                 <td><input class="form-control form-control-sm gr-bonus-start" type="time" value="@BonusEventsPlugIn.ParseStart(ev)?.ToString("HH:mm", CultureInfo.InvariantCulture)" @onchange="args => ev.StartTimeSydney = args.Value?.ToString() ?? string.Empty" aria-label="@L("Starts at", "Bắt đầu lúc")" /></td>
+                                <td>
+                                    <div class="d-flex flex-wrap gap-1 gr-bonus-days" role="group" aria-label="@L("Days of the week", "Ngày trong tuần")">
+                                        @foreach (var day in HNMO.Web.AdminPanel.Components.EasyForm.EventText.Week)
+                                        {
+                                            var on = ev.DaysOfWeek.Contains(day);
+                                            <button type="button"
+                                                    class="btn btn-xs @(on ? "btn-primary" : "btn-outline-secondary") px-1 py-0"
+                                                    style="font-size: 0.72rem;"
+                                                    title="@HNMO.Web.AdminPanel.Components.EasyForm.EventText.DayName(day)"
+                                                    aria-pressed="@(on ? "true" : "false")"
+                                                    @onclick="() => { if (!ev.DaysOfWeek.Remove(day)) { ev.DaysOfWeek.Add(day); } }">
+                                                @HNMO.Web.AdminPanel.Components.EasyForm.EventText.DayName(day, true)
+                                            </button>
+                                        }
+                                    </div>
+                                </td>
                                 <td><input class="form-control form-control-sm" type="number" @bind="ev.DurationMinutes" /></td>
                                 <td><input class="form-control form-control-sm" type="number" @bind="ev.ExpBonusPercent" /></td>
                                 <td><input class="form-control form-control-sm" type="number" @bind="ev.ItemDropBonusPercent" /></td>
@@ -306,6 +323,16 @@ else
                 <div class="col-md-4">
                     <label class="form-label" for="gr-respawn-seconds">@L("Seconds until the player appears again", "Số giây chờ hồi sinh")</label>
                     <input class="form-control form-control-sm" id="gr-respawn-seconds" type="number" min="1" max="@PlayerRulesConfiguration.MaximumRespawnSeconds" @bind="this._respawnSeconds" />
+                </div>
+                <div class="col-md-4">
+                    <div class="form-check mt-4">
+                        <input class="form-check-input" id="gr-qol-eventlimit-enabled" type="checkbox" @bind="this._eventDailyLimitEnabled" />
+                        <label class="form-check-label" for="gr-qol-eventlimit-enabled">@L("Enable daily Chaos Castle / Arca limit", "Bật giới hạn lượt Hỗn Nguyên / Arca mỗi ngày")</label>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="gr-qol-eventlimit">@L("Daily entries per account (0 = none)", "Số lượt mỗi ngày / tài khoản (0 = không giới hạn)")</label>
+                    <input class="form-control form-control-sm" id="gr-qol-eventlimit" type="number" min="0" max="100" @bind="this._eventDailyLimit" />
                 </div>
             </div>
             <p class="form-text">@L("Without a change it is 3 seconds. Mini games (for example Blood Castle) and duels keep their own time. Skills and quests are switched on and off on the page \"Content Activation\".", "Nếu không đổi thì là 3 giây. Mini game (ví dụ Blood Castle) và đấu tay đôi giữ thời gian riêng. Kỹ năng và nhiệm vụ bật tắt ở trang \"Bật/tắt nội dung\".")</p>

@@ -60,6 +60,7 @@
     <Compile Include="..\Api\PublicItemTrailEndpoints.cs" Link="API\PublicItemTrailEndpoints.cs" />
     <Compile Include="..\Api\DevQaBotStudioEndpoints.cs" Link="API\DevQaBotStudioEndpoints.cs" />
     <Compile Include="..\Api\MapStudioEndpoints.cs" Link="API\MapStudioEndpoints.cs" />
+    <Compile Include="..\Api\MobileAfkCompanionEndpoints.cs" Link="API\MobileAfkCompanionEndpoints.cs" />
     <Compile Update="Properties\Resources.Designer.cs">
       <DesignTime>True</DesignTime>
       <AutoGen>True</AutoGen>

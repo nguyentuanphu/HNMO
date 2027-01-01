@@ -3,7 +3,7 @@
 // number 5) level, life, EXP, calculated damage/speed, charisma requirement, and Dark Raven commands.
 import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { localText, onLanguageChange } from '../i18n.js';
-import { fittedDockTop, fittedPanelScale, nativeTextPx, panelTextPx } from './nativeText.js';
+import { fittedDockTop, dockedRowScale, nativeTextPx, panelTextPx } from './nativeText.js';
 import { dockedPanelWidth, placeSeasonNineDocked, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { Equipment, type Inventory, type Item } from '../game/inventory.js';
 import type { CharacterStats } from '../game/stats.js';
@@ -277,7 +277,7 @@ export class PetInfoWindow {
     this.refresh();
     const right = this.options.dockRight?.() ?? PANEL_WIDTH;
     const fitW = Math.max(right + PANEL_WIDTH, this.options.dockTotalWidth?.() ?? 0);
-    const doc = await openDocument('pet_info', this.model, { parent: document.body, scale: fittedPanelScale(fitW, PANEL_HEIGHT) });
+    const doc = await openDocument('pet_info', this.model, { parent: document.body, scale: dockedRowScale(fitW, PANEL_HEIGHT) });
     if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
     this.doc = doc;
     doc.host.style.zIndex = '28';
@@ -374,7 +374,7 @@ export class PetInfoWindow {
       this.refresh();
       return;
     }
-    const scale = this.scale = fittedPanelScale(fitW, PANEL_HEIGHT);
+    const scale = this.scale = dockedRowScale(fitW, PANEL_HEIGHT);
     this.doc.setScale(scale);
     // Docks in slot 2 immediately left of CharacterWindow (slot 1 at right edge).
     Object.assign(panel.style, {

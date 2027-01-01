@@ -154,6 +154,8 @@ namespace mu::ui::window
             float expPercent = 0.f;
             Rml::String pointProbabilityText;
             Rml::String pointText;
+            bool showKills = false;
+            Rml::String killsText;
 
             Rml::String language; // of the labels: the Vietnamese ones need wider fields (themes/s9)
             Rml::String strLabel, agiLabel, vitLabel, eneLabel, cmdLabel;

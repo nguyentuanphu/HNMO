@@ -124,7 +124,8 @@ public sealed class CustomModulesPackStore
         var now = nowUtc ?? DateTimeOffset.UtcNow;
         lock (this._gate)
         {
-            return this._packsByRealm.TryGetValue(realmKey, out var pack) && pack.ExpiresAtUtc > now
+            return this._packsByRealm.TryGetValue(realmKey, out var pack)
+                && (pack.ExpiresAtUtc == default || pack.ExpiresAtUtc > now)
                 ? pack
                 : null;
         }
@@ -141,7 +142,7 @@ public sealed class CustomModulesPackStore
         lock (this._gate)
         {
             return this._packsByRealm.TryGetValue(realmKey, out var pack)
-                && pack.ExpiresAtUtc > now
+                && (pack.ExpiresAtUtc == default || pack.ExpiresAtUtc > now)
                 && pack.Switches.TryGetValue(moduleKey, out var on)
                 && on;
         }

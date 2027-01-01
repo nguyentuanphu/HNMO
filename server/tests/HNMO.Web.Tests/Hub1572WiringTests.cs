@@ -60,7 +60,7 @@ public class Hub1572WiringTests
         Directory.CreateDirectory(tempRoot);
         var (pubPem, privKey) = GenerateKeyPair();
         var kid = Ed25519Verifier.ComputeKeyId(pubPem)!;
-        var now = new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var now = DateTimeOffset.UtcNow;
         var badFingerprint = new string('b', 64);
         var cleanFingerprint = new string('c', 64);
 
@@ -138,7 +138,7 @@ public class Hub1572WiringTests
         Directory.CreateDirectory(tempRoot);
         var (pubPem, privKey) = GenerateKeyPair();
         var kid = Ed25519Verifier.ComputeKeyId(pubPem)!;
-        var now = new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var now = DateTimeOffset.UtcNow;
         const string hostId = "0123456789abcdef";
 
         var hub = await StartTestHubAsync(app =>
@@ -210,7 +210,7 @@ public class Hub1572WiringTests
             // Open without passing parameters, matching how a host navigates to /custom-modules-status.
             var page = ctx.Render<CustomModulesStatus>();
             Assert.That(page.FindAll("#custom-modules-not-connected"), Is.Empty);
-            Assert.That(page.Find("#open-custom-modules-studio-btn").GetAttribute("href"), Is.EqualTo("https://hnmo.au/studio/customs"));
+            Assert.That(page.Find("#open-custom-modules-studio-btn").GetAttribute("href"), Is.EqualTo("https://hnmo.au/studio/custom"));
             Assert.That(page.Find("#custom-modules-waiting-hub").TextContent, Does.Contain("Signed Custom Modules pack loaded for this season (Season 6.3)."));
             Assert.That(page.FindAll("[data-season-key]").Count, Is.EqualTo(4));
             Assert.That(page.Markup, Does.Contain("Arena"));
@@ -407,7 +407,7 @@ public class Hub1572WiringTests
         Directory.CreateDirectory(tempRoot);
         var (pubPem, privKey) = GenerateKeyPair();
         var kid = Ed25519Verifier.ComputeKeyId(pubPem)!;
-        var now = new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var now = DateTimeOffset.UtcNow;
         const string hostId = "0123456789abcdef";
         var badFingerprint = new string('d', 64);
 
@@ -513,7 +513,7 @@ public class Hub1572WiringTests
             Assert.That(custGood.IsValid, Is.True);
             Assert.That(seenCustAuth, Is.EqualTo("Bearer host-tok-2"));
             Assert.That(seenCustAccountHeader, Is.EqualTo("1"));
-            Assert.That(store.IsModuleActive("s6", "titles"), Is.True);
+            Assert.That(store.IsModuleActive("s6", "titles", now), Is.True);
 
             // Broken Hub answers must not wipe either good copy.
             returnBroken = true;
@@ -524,8 +524,8 @@ public class Hub1572WiringTests
 
             var custBroken = await store.SyncFromHubAsync(http, hub.BaseUri, tempRoot, custCtx, accountToken: "host-tok-2").ConfigureAwait(false);
             Assert.That(custBroken.IsValid, Is.False);
-            Assert.That(store.GetActivePack("s6"), Is.Not.Null);
-            Assert.That(store.IsModuleActive("s6", "titles"), Is.True);
+            Assert.That(store.GetActivePack("s6", now), Is.Not.Null);
+            Assert.That(store.IsModuleActive("s6", "titles", now), Is.True);
             Assert.That(store.GetActivePack("s6", now.AddHours(3)), Is.Null);
             Assert.That(store.IsModuleActive("s6", "titles", now.AddHours(3)), Is.False);
         }
@@ -534,6 +534,36 @@ public class Hub1572WiringTests
             await hub.App.DisposeAsync().ConfigureAwait(false);
             Directory.Delete(tempRoot, recursive: true);
         }
+    }
+
+    /// <summary>
+    /// Verifies that enabling only the first or only the last Custom Module switch in
+    /// <see cref="HubBrainReputationSyncHostedService.ResolveCustomModuleSwitches"/> does not enable the other four.
+    /// </summary>
+    [Test]
+    public void ResolveCustomModuleSwitchesDoesNotBleedAcrossModules()
+    {
+        var firstMap = HubBrainReputationSyncHostedService.ResolveCustomModuleSwitches(
+            policyValid: true,
+            new HashSet<string>(["custom:titles-and-crest-glow"], StringComparer.OrdinalIgnoreCase),
+            out var anyFirst);
+        Assert.That(anyFirst, Is.True);
+        Assert.That(firstMap["custom:titles-and-crest-glow"], Is.True);
+        Assert.That(firstMap["custom:shader-tint-reskin"], Is.False);
+        Assert.That(firstMap["custom:monster-invasion-builder"], Is.False);
+        Assert.That(firstMap["custom:map-weather-festival"], Is.False);
+        Assert.That(firstMap["custom:rank-badge-and-rings"], Is.False);
+
+        var lastMap = HubBrainReputationSyncHostedService.ResolveCustomModuleSwitches(
+            policyValid: true,
+            new HashSet<string>(["custom:rank-badge-and-rings"], StringComparer.OrdinalIgnoreCase),
+            out var anyLast);
+        Assert.That(anyLast, Is.True);
+        Assert.That(lastMap["custom:titles-and-crest-glow"], Is.False);
+        Assert.That(lastMap["custom:shader-tint-reskin"], Is.False);
+        Assert.That(lastMap["custom:monster-invasion-builder"], Is.False);
+        Assert.That(lastMap["custom:map-weather-festival"], Is.False);
+        Assert.That(lastMap["custom:rank-badge-and-rings"], Is.True);
     }
 
     private sealed class TestLoginPlayer : Player, IHasClientMachineId

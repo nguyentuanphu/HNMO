@@ -548,6 +548,103 @@ public static class TrayState
             }
         }
 
+        return ReadPostgresFailureFromLogs(rootDir, startedUtc, culture);
+    }
+
+    internal static string? ReadPostgresFailureFromLogs(string rootDir, DateTimeOffset startedUtc, CultureInfo? culture = null)
+    {
+        var logsDir = Path.Combine(rootDir, "save", "logs");
+        var candidates = new[]
+        {
+            Path.Combine(logsDir, "postgres.log"),
+            Path.Combine(logsDir, "database.log"),
+            Path.Combine(logsDir, "launcher.log"),
+        };
+
+        var lines = new List<string>();
+        foreach (var path in candidates)
+        {
+            try
+            {
+                if (!File.Exists(path))
+                {
+                    continue;
+                }
+
+                var info = new FileInfo(path);
+                if (info.LastWriteTimeUtc < startedUtc.UtcDateTime.AddSeconds(-2))
+                {
+                    continue;
+                }
+
+                lines.AddRange(File.ReadLines(path).TakeLast(80));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Ignore unreadable log files.
+            }
+        }
+
+        if (lines.Count == 0)
+        {
+            return null;
+        }
+
+        var databasePort = ReadHostTopology(rootDir).DatabasePort;
+        var joined = string.Join("\n", lines);
+        if (joined.Contains("cannot be run as root", StringComparison.OrdinalIgnoreCase)
+            || joined.Contains("administrative permissions", StringComparison.OrdinalIgnoreCase)
+            || joined.Contains("Windows Administrator or SYSTEM", StringComparison.OrdinalIgnoreCase))
+        {
+            return L(
+                "PostgreSQL refused to start because HNMO is running as Windows Administrator or SYSTEM. Close HNMO and open it normally as a standard Windows user (without 'Run as administrator').",
+                "PostgreSQL từ chối khởi động vì HNMO đang chạy với quyền Administrator hoặc SYSTEM của Windows. Hãy đóng HNMO và mở lại bằng tài khoản Windows thông thường (không chọn 'Run as administrator').",
+                culture);
+        }
+
+        if (joined.Contains("postmaster.pid", StringComparison.OrdinalIgnoreCase)
+            && (joined.Contains("already exists", StringComparison.OrdinalIgnoreCase)
+                || joined.Contains("another postmaster", StringComparison.OrdinalIgnoreCase)))
+        {
+            return L(
+                "The database could not start because a leftover lock file (postmaster.pid) was found in save/database. Restart the computer, then start HNMO again.",
+                "Cơ sở dữ liệu không thể khởi động vì vẫn còn tệp khóa (postmaster.pid) trong save/database. Hãy khởi động lại máy tính, rồi mở lại HNMO.",
+                culture);
+        }
+
+        if (lines.Any(line =>
+            line.Contains("could not bind IPv4 address", StringComparison.OrdinalIgnoreCase)
+            || (line.Contains($"127.0.0.1:{databasePort}", StringComparison.OrdinalIgnoreCase)
+                && (line.Contains("FATAL:", StringComparison.OrdinalIgnoreCase)
+                    || line.Contains("could not bind", StringComparison.OrdinalIgnoreCase)
+                    || line.Contains("SocketException", StringComparison.OrdinalIgnoreCase)
+                    || line.Contains("refused", StringComparison.OrdinalIgnoreCase)
+                    || line.Contains("failed", StringComparison.OrdinalIgnoreCase)))))
+        {
+            return L(
+                $"The database could not start or be reached on 127.0.0.1:{databasePort}. Close any leftover postgres.exe, or change DatabasePort in save/hnmo-settings.json.",
+                $"Không mở được hoặc không kết nối được cơ sở dữ liệu trên 127.0.0.1:{databasePort}. Hãy tắt postgres.exe còn sót hoặc đổi DatabasePort trong save/hnmo-settings.json.",
+                culture);
+        }
+
+        var concrete = lines.LastOrDefault(line =>
+            line.Contains("FATAL:", StringComparison.OrdinalIgnoreCase)
+            || line.Contains("pg_ctl:", StringComparison.OrdinalIgnoreCase)
+            || line.Contains("initdb:", StringComparison.OrdinalIgnoreCase));
+        if (concrete is not null)
+        {
+            var summary = concrete.Trim();
+            if (summary.Length > 160)
+            {
+                summary = summary[..157] + "...";
+            }
+
+            return L(
+                $"The database failed to start ({summary}). Check save/logs/launcher.log for details.",
+                $"Cơ sở dữ liệu không khởi động được ({summary}). Xem chi tiết trong save/logs/launcher.log.",
+                culture);
+        }
+
         return null;
     }
 

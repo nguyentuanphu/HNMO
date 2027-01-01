@@ -183,6 +183,8 @@ namespace mu::ui::window
         void RmlToggleVsync();
         void RmlFpsCapChanged(int index);
         void RmlToggleOfficeCompatMode();
+        void RmlCycleVisualProfile();
+        void RmlToggleShowPing();
         void RmlToggleDisableEffects();
         void RmlToggleDisableParticles();
         void RmlToggleDisableSkillEffectModels();
@@ -335,6 +337,8 @@ namespace mu::ui::window
             // Graphics tab -- DXP-23's per-system effect-cost toggles, promoted to a real setting.
             bool officeCompatMode = false;
             Rml::String officeCompatModeLabel;
+            Rml::String visualProfileLabel;
+            Rml::String visualProfileValueLabel;
             bool disableEffects = false;
             Rml::String disableEffectsLabel;
             bool disableParticles = false;
@@ -402,6 +406,8 @@ namespace mu::ui::window
             // Interface/UI tab.
             bool showFpsCounter = false;
             Rml::String showFpsCounterLabel;
+            bool showPing = false;
+            Rml::String showPingLabel;
             bool showDebugInfo = false;
             Rml::String showDebugInfoLabel;
             std::vector<Rml::String> themeLabels;

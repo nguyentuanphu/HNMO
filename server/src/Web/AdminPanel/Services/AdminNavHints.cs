@@ -148,6 +148,7 @@ public static class AdminNavHints
         ["email-settings"] = ("Sign-up email (SMTP)", "Email đăng ký (SMTP)"),
         ["finish-setup"] = ("Step-by-step host setup", "Thiết lập từng bước"),
         ["download"] = ("Desktop client download", "Tải Desktop Client"),
+        ["party-voice-settings"] = ("WebRTC party voice P2P", "Thoại party WebRTC P2P"),
         ["online-guide"] = ("LAN, Tunnel & VPS guide", "Hướng dẫn LAN, Tunnel, VPS"),
         ["upgrade-readiness"] = ("1.0.9 -> 1.1.0 upgrade check", "Kiểm tra nâng cấp 1.1.0"),
         ["help-hub"] = ("All guides & FAQ hub", "Trung tâm hướng dẫn & FAQ"),

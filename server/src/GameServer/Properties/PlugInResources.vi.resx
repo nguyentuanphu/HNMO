@@ -3248,4 +3248,16 @@
   <data name="HnmoInspectPrivacyHandlerPlugIn_Description" xml:space="preserve">
     <value>Xử lý cài đặt quyền riêng tư xem trang bị (F5 7E) qua kết nối game.</value>
   </data>
+  <data name="HnmoPartyVoiceSignalHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý tín hiệu thoại party</value>
+  </data>
+  <data name="HnmoPartyVoiceSignalHandlerPlugIn_Description" xml:space="preserve">
+    <value>Chuyển tiếp tín hiệu thoại WebRTC tùy chọn (F5 82 -&gt; F5 83) trong cùng party.</value>
+  </data>
+  <data name="HnmoPingEchoHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: phản hồi ping</value>
+  </data>
+  <data name="HnmoPingEchoHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý gói tin phản hồi ping (F5 86) để hiển thị độ trễ thực.</value>
+  </data>
 </root>

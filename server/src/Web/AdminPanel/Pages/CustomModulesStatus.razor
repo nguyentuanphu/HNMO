@@ -25,7 +25,7 @@
     <a class="btn btn-primary btn-sm"
        id="open-custom-modules-studio-btn"
        title="@L("Open Custom Modules Studio on hnmo.au", "Mở Studio Module Tùy chỉnh trên hnmo.au")"
-       href="https://hnmo.au/studio/customs"
+       href="https://hnmo.au/studio/custom"
        target="_blank"
        rel="noopener noreferrer">
         @L("Open Custom Modules Studio (on Hub)", "Mở Studio Module Tùy chỉnh (trên Hub)")
@@ -107,6 +107,48 @@
     }
 </div>
 
+<section class="card mb-3" id="row111-invasion-weather-card">
+    <div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <strong>@L("Own Boss Invasion & Festival Weather (4 Seasons)", "Boss Xâm lăng & Thời tiết Lễ hội (4 Mùa)")</strong>
+        <span class="badge text-bg-secondary">@L("Off by default", "Mặc định tắt")</span>
+    </div>
+    <div class="card-body">
+        <p class="small text-muted mb-2">
+            @L("Reads verified custom packs across Season 6.3, Season 9, Arena, and Classic 0.97d. Stays off unless enabled by a signed pack.",
+               "Đọc gói tùy chỉnh đã xác minh cho Season 6.3, Season 9, Arena và Classic 0.97d. Mặc định tắt cho tới khi có gói đã ký bật lên.")
+        </p>
+        <div class="table-responsive">
+            <table class="table table-sm mb-0" id="row111-season-status-table">
+                <thead>
+                    <tr>
+                        <th>@L("Season", "Mùa")</th>
+                        <th>@L("Boss Invasion", "Boss Xâm lăng")</th>
+                        <th>@L("Festival Weather", "Thời tiết Lễ hội")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in this.GetSeasonStatuses())
+                    {
+                        <tr data-row111-season="@row.SeasonKey">
+                            <td>@L(row.LabelEn, row.LabelVi)</td>
+                            <td>
+                                <span class="badge @(row.InvasionOn ? "text-bg-success" : "text-bg-secondary")">
+                                    @(row.InvasionOn ? L($"Active ({row.InvasionCount})", $"Đang bật ({row.InvasionCount})") : L("Off", "Tắt"))
+                                </span>
+                            </td>
+                            <td>
+                                <span class="badge @(row.WeatherOn ? "text-bg-success" : "text-bg-secondary")">
+                                    @(row.WeatherOn ? L($"Active ({row.WeatherCount})", $"Đang bật ({row.WeatherCount})") : L("Off", "Tắt"))
+                                </span>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
 @code {
     /// <summary>Gets or sets whether Hub integration is enabled (when omitted, read from signed host Hub state).</summary>
     [Parameter]
@@ -140,6 +182,8 @@
     [Parameter]
     public string RealmKey { get; set; } = HnmoSeasonInstance.Current;
 
+    private sealed record SeasonInvasionWeatherStatus(string SeasonKey, string LabelEn, string LabelVi, bool InvasionOn, int InvasionCount, bool WeatherOn, int WeatherCount);
+
     private static readonly (string Key, string Label)[] AllSeasons =
     [
         (HnmoSeasonInstance.SeasonSix, "Season 6.3"),
@@ -148,7 +192,37 @@
         (HnmoSeasonInstance.Classic, "Classic 0.97d"),
     ];
 
+    private static readonly (string Key, string LabelEn, string LabelVi)[] SupportedSeasons =
+    [
+        ("s6", "Season 6.3", "Season 6.3"),
+        ("s9", "Season 9", "Season 9"),
+        ("arena", "Arena", "Arena"),
+        ("classic", "Classic 0.97d", "Classic 0.97d"),
+    ];
+
     private bool _policyHubEnabled;
+
+    private IReadOnlyList<SeasonInvasionWeatherStatus> GetSeasonStatuses()
+    {
+        var store = this.PackStore ?? CustomModulesPackStore.SharedDefault;
+        var rows = new List<SeasonInvasionWeatherStatus>(SupportedSeasons.Length);
+        foreach (var (key, labelEn, labelVi) in SupportedSeasons)
+        {
+            var pack = store.GetActivePack(key);
+            var invasionOn = store.IsModuleActive(key, CustomInvasionRuntime.ModuleSwitchKey);
+            var weatherOn = store.IsModuleActive(key, FestivalWeatherRuntime.ModuleSwitchKey);
+            rows.Add(new SeasonInvasionWeatherStatus(
+                key,
+                labelEn,
+                labelVi,
+                invasionOn,
+                invasionOn && pack is not null ? pack.InvasionsConfig.Count : 0,
+                weatherOn,
+                weatherOn && pack is not null ? pack.WeatherConfig.Count : 0));
+        }
+
+        return rows;
+    }
 
     private bool EffectiveHubEnabled => this.HubEnabled ?? (this._policyHubEnabled || this.PackStore?.GetActivePack(this.RealmKey) is not null);
 

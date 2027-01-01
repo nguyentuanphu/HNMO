@@ -6,8 +6,10 @@
 import { addWebStyle, isTouchViewport, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
 import type { Party } from '../game/party.js';
 import type { Connection } from '../net/connection.js';
-import { panelTextPx, fittedPanelScale, fittedDockTop } from './nativeText.js';
+import { panelTextPx, dockedRowScale, fittedDockTop } from './nativeText.js';
 import { dockedPanelWidth, placeSeasonNineDocked, SEASON_NINE_UNIT } from './seasonNineLayout.js';
+import type { PartyVoiceManager } from '../game/partyVoice.js';
+import { PartyVoicePanel } from './partyVoicePanel.js';
 
 interface MemberRow {
   index: number; name: string; map_text: string; coord_text: string; hp_text: string; hp_percent: number;
@@ -48,6 +50,7 @@ export class PartyWindow {
   private wanted = false;
   private reportedOpen = false;
   private stop: (() => void) | null = null;
+  private voicePanel: PartyVoicePanel | null = null;
   private readonly model: PartyInfoModel;
 
   constructor(private readonly options: {
@@ -55,6 +58,8 @@ export class PartyWindow {
     party: Party;
     heroName: string;
     mapName: (map: number) => string;
+    /** Optional opt-in P2P party voice manager (item 35). */
+    voice?: PartyVoiceManager;
     /** Opening it closes the inventory, the character window and the NPC windows (HideAllGroupA). */
     onOpen?: () => void;
     onToggle?: (open: boolean) => void;
@@ -97,7 +102,7 @@ export class PartyWindow {
     // OpenningProcess(): the newest list from the server.
     this.options.connection.send('ClientToServer', 'PartyListRequest', {});
     this.refresh();
-    const doc = await openDocument('party_info', this.model, { parent: this.options.parent ?? document.body, scale: fittedPanelScale(PANEL_WIDTH, 429) });
+    const doc = await openDocument('party_info', this.model, { parent: this.options.parent ?? document.body, scale: dockedRowScale(PANEL_WIDTH, 429) });
     if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
     this.doc = doc;
     doc.host.style.zIndex = '28';
@@ -106,6 +111,10 @@ export class PartyWindow {
     if (panel) {
       panel.style.pointerEvents = 'auto';
       panel.addEventListener('pointerdown', (event) => event.stopPropagation());
+      if (this.options.voice) {
+        this.voicePanel = new PartyVoicePanel(this.options.voice);
+        this.voicePanel.mount(panel);
+      }
     }
     this.stop = this.options.party.onChange(() => this.refresh());
     this.place();
@@ -126,6 +135,8 @@ export class PartyWindow {
     }
     this.stop?.();
     this.stop = null;
+    this.voicePanel?.unmount();
+    this.voicePanel = null;
     this.doc.close();
     this.doc = null;
     if (wasReported) this.options.onToggle?.(false);
@@ -151,6 +162,8 @@ export class PartyWindow {
       hp_text: `${member.life} / ${member.maxLife}`,
       is_leader: index === 0, show_kick: leaderIsHero || member.name === heroName,
     }));
+    this.options.voice?.setPartyMembers(party.members.map((m) => m.name));
+    this.voicePanel?.render();
     this.doc?.update();
   }
 
@@ -166,7 +179,7 @@ export class PartyWindow {
       this.doc.update();
       return;
     }
-    const scale = fittedPanelScale(PANEL_WIDTH, 429);
+    const scale = dockedRowScale(PANEL_WIDTH, 429);
     this.doc.setScale(scale);
     Object.assign(panel.style, {
       left: `${window.innerWidth - PANEL_WIDTH * scale}px`,

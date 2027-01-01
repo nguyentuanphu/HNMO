@@ -26,6 +26,8 @@
 #include "Data/GameConfig/GameConfig.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "Render/Look/CustomVisualsClient.h"
+#include "Render/Look/CustomVisualsPortalFetcher.h"
 #include "World/MapInfra/MapOverrideClient.h"
 #include "World/MapInfra/MapOverridePortalFetcher.h"
 #include "Engine/Object/ZzzObject.h"
@@ -285,6 +287,7 @@ int OpenTerrainAttribute(wchar_t* FileName)
     }
 
     World::MapInfra::InstallMapOverridePortalFetcher();
+    Render::Look::InstallCustomVisualsPortalFetcher();
     const auto& s9State = GameLogic::SeasonNine::SeasonNineClientState::Instance();
     std::string_view mapSeason = "s6";
     switch (GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm())
@@ -310,6 +313,7 @@ int OpenTerrainAttribute(wchar_t* FileName)
     World::MapInfra::GlobalMapOverrideClient().FetchAndApplyForMap(iMap, mapSeason, std::nullopt, serverKey);
     // Objects only until server-side tile enforcement (feat/110-map-studio-server-tiles) is joined,
     // matching the web client so players never see a fake safezone or wall.
+    Render::Look::GlobalCustomVisualsClient().RequestAsyncFetchForSeason(mapSeason, serverKey);
 
     return iMap;
 }

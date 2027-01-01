@@ -15,7 +15,10 @@
 #include "Camera/CameraProjection.h"
 #include "Camera/CameraState.h"
 #include "UI/Combat/MonsterHealthBar.h"
+#include "UI/HUD/PingDisplay.h"
 #include "UI/HUD/HudStatus.h"
+#include "Network/Server/WSclient.h"
+#include <chrono>
 #include "World/GameMaps/GMBattleCastle.h"
 #include "World/GameMaps/GMHellas.h"
 #include "World/GameMaps/GM_Kanturu_3rd.h"
@@ -25,6 +28,7 @@
 #include "UI/Core/WindowSystem.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "Render/Look/CustomVisualsClient.h"
 #include "UI/Hnmo/HnmoInspectWindow.h"
 #include "UI/QoL/EquipmentInspectWindow.h"
 #include "UI/QoL/EventsTimetableWindow.h"
@@ -251,6 +255,7 @@ void mu::ui::window::CNameWindow::PrepareFrame()
     m_statusTexts.Sync(IsVisible(), g_Camera.TopViewEnable == false);
     m_matchStatus.Sync(IsVisible());
     mu::ui::hnmo::CHnmoInspectWindow::Instance().Sync();
+    Render::Look::GlobalCustomVisualsClient().ApplyPendingFetchResult();
 
     // Recorded before the windows render, with this frame's camera and selection; the document
     // sits under every window, as the original's depth-1.0 window did.
@@ -300,6 +305,46 @@ void mu::ui::window::CNameWindow::RenderLabels()
     RenderMonsterHealthBars();
     DrawPersonalShopTitleImp();
     const std::string_view activeLocale = GameConfig::GetInstance().IsVietnamese() ? "vi" : "en";
+    if (GameConfig::GetInstance().GetShowPing())
+    {
+        auto& pingTracker = UI::Hud::GlobalPingDisplayTracker();
+        if (SocketClient != nullptr)
+        {
+            const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count();
+            pingTracker.CheckEchoTimeout(nowMs);
+            if (pingTracker.ShouldSendEcho(nowMs))
+            {
+                std::uint8_t echoPkt[UI::Hud::kPingEchoPacketSize]{};
+                if (UI::Hud::PingDisplayTracker::BuildPingEchoPacket(nowMs, echoPkt))
+                {
+                    SocketClient->Send(echoPkt, static_cast<int32_t>(sizeof(echoPkt)));
+                }
+            }
+        }
+        else
+        {
+            pingTracker.Reset();
+        }
+        const auto pingSnap = pingTracker.GetSnapshot();
+        const std::string pingText = GameConfig::GetInstance().IsVietnamese() ? pingSnap.textVi : pingSnap.textEn;
+        if (pingSnap.connected && pingSnap.medianRttMs.has_value())
+        {
+            if (pingSnap.tier == UI::Hud::NetworkQualityTier::Good)
+                g_pRenderText->SetTextColor(120, 255, 160, 255);
+            else if (pingSnap.tier == UI::Hud::NetworkQualityTier::Fair)
+                g_pRenderText->SetTextColor(255, 220, 120, 255);
+            else
+                g_pRenderText->SetTextColor(255, 120, 120, 255);
+        }
+        else
+        {
+            g_pRenderText->SetTextColor(210, 220, 235, 255);
+        }
+        g_pRenderText->SetBgColor(12, 18, 28, 190);
+        const std::wstring wPing = Core::Text::FromUtf8(pingText);
+        g_pRenderText->RenderText(634, 4, wPing.c_str(), 0, 0, RT3_WRITE_RIGHT_TO_LEFT);
+    }
     if (GameLogic::DevQa::GlobalDevQaBotDriver().ShouldRenderOverlay())
     {
         const auto vm = GameLogic::DevQa::GlobalDevQaBotDriver().BuildOverlayViewModel(
