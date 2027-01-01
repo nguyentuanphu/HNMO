@@ -240,8 +240,8 @@ internal sealed partial class HostWindow : Window
                 Ui.Card,
                 this.Heading("Quick help", "Trợ giúp nhanh"),
                 this.Say(
-                    "• Start, restart or stop HNMO and each season independently.\n• Open Web game or Admin panel above. Share LAN or Tailscale addresses in Connection for phones and friends.\n• Back up in Options before updating. On Linux and macOS, full setup opens in your browser (the official Avalonia WebView requires a paid Pro license).",
-                    "• Bật, khởi động lại hoặc dừng HNMO và từng season độc lập.\n• Mở Game web hoặc Trang quản trị ở trên. Xem địa chỉ LAN/Tailscale trong mục Kết nối để chơi trên điện thoại.\n• Sao lưu trong Cài đặt trước khi cập nhật. Trên Linux/macOS, thiết lập đầy đủ mở bằng trình duyệt (Avalonia WebView chính thức cần bản Pro trả phí).",
+                    "• Start, restart or stop HNMO and each season independently.\n• Open Web game or Admin panel above. Share LAN or Tailscale addresses in Connection for phones and friends.\n• Back up in Options before updating. Full setup opens in your browser.",
+                    "• Bật, khởi động lại hoặc dừng HNMO và từng season độc lập.\n• Mở Game web hoặc Trang quản trị ở trên. Xem địa chỉ LAN/Tailscale trong mục Kết nối để chơi trên điện thoại.\n• Sao lưu trong Cài đặt trước khi cập nhật. Thiết lập đầy đủ mở bằng trình duyệt.",
                     12,
                     Ui.Muted),
                 this._communityButtons));
