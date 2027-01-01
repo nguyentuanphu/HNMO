@@ -116,13 +116,16 @@ public sealed class AdminGoogleAuthTests
             .ToList();
         Assert.That(pendingForManagedTables, Is.Empty, "AdminPanelContextModelSnapshot has pending model differences for EF-managed tables.");
 
-        var migration = new AddAdminUserExternalLogins();
-        var migrationModel = context.GetService<IModelRuntimeInitializer>().Initialize(migration.TargetModel!);
+        var latestMigration = new AddApiKeyExpiry();
+        var migrationModel = context.GetService<IModelRuntimeInitializer>().Initialize(latestMigration.TargetModel!);
         var migrationDiff = modelDiffer.GetDifferences(
             migrationModel.GetRelationalModel(),
-            snapshotModel.GetRelationalModel());
-        Assert.That(migrationDiff, Is.Empty, "AddAdminUserExternalLogins target model diverges from AdminPanelContextModelSnapshot.");
+            snapshotModel.GetRelationalModel())
+            .Where(op => !IsExternalRbacTableOp(op))
+            .ToList();
+        Assert.That(migrationDiff, Is.Empty, "Latest AdminPanel migration (AddApiKeyExpiry) target model diverges from AdminPanelContextModelSnapshot.");
 
+        var migration = new AddAdminUserExternalLogins();
         var createTable = migration.UpOperations.OfType<CreateTableOperation>().Single(t => t.Name == nameof(AdminUserExternalLogin));
         Assert.That(createTable.Schema, Is.EqualTo("admin"));
         Assert.That(createTable.ForeignKeys.Single().OnDelete, Is.EqualTo(ReferentialAction.Cascade));
