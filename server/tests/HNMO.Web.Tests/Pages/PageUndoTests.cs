@@ -167,6 +167,18 @@ public sealed class PageUndoTests
         SaveAndUndo(page, cut, "#duplicate-save");
     }
 
+    /// <summary>When the duplicate items can't be read, the page says so, and not that there are none.</summary>
+    [Test]
+    public void DuplicateItemsWhichCantBeReadAreNotShownAsNone()
+    {
+        using var page = new EasyPageHarness<IPlayerStateChangedPlugIn, DuplicateItemsPlugIn, DuplicateItemsConfiguration>(file => new() { FileName = file });
+        page.Context.Services.AddSingleton(new Mock<IPersistenceContextProvider>(MockBehavior.Strict).Object);
+        page.Context.ComponentFactories.AddStub<HNMO.Web.AdminPanel.Components.AdminPageTitle>(); // it reads the host's name from there
+        var cut = page.Render<DuplicateItems>("#duplicate-load-failed");
+        Assert.That(cut.FindAll("#duplicate-none"), Is.Empty);
+        Assert.That(cut.FindAll("#duplicate-save"), Is.Empty);
+    }
+
     /// <summary>The economy page.</summary>
     [Test]
     public void Economy()

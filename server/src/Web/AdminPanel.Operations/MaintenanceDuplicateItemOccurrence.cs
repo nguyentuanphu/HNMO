@@ -42,6 +42,12 @@ public sealed record MaintenanceDuplicateItemOccurrence(
     /// </summary>
     public bool CanStay => this.IsInAccount && !this.IsOwnerBanned;
 
+    /// <summary>Gets a value indicating whether the account is one of a bot or a template, or can't be read. It is never touched.</summary>
+    public bool IsOwnerProtected { get; init; }
+
+    /// <summary>Gets a value indicating whether the player is online right now. Then nothing of the account is removed.</summary>
+    public bool IsOwnerOnline { get; init; }
+
     /// <summary>Judges the copies with one serial. Those which can stay come first, the oldest of them at the top.</summary>
     /// <param name="copies">The copies, ordered by their ids, which rise with the time.</param>
     /// <param name="untouched">The accounts whose items must stay as they are, such as those of bots.</param>
@@ -61,7 +67,10 @@ public sealed record MaintenanceDuplicateItemOccurrence(
                 row.Place is "inventory" or "vault" && !string.IsNullOrEmpty(row.AccountLogin) && !untouched.Contains(row.AccountLogin),
                 banned.Contains(row.AccountLogin ?? string.Empty),
                 false,
-                false))
+                false)
+            {
+                IsOwnerProtected = !string.IsNullOrEmpty(row.AccountLogin) && untouched.Contains(row.AccountLogin),
+            })
             .OrderByDescending(copy => copy.CanStay)
             .ThenByDescending(copy => copy.IsInAccount)
             .ToList();

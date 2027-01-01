@@ -39,6 +39,8 @@ public sealed class MaintenanceToolsPageTests
     private CultureInfo _previousUiCulture = null!;
     private InMemoryAdminAuditRepository _audit = null!;
     private Serials _serials = null!;
+    private Dictionary<string, byte> _online = null!;
+    private Mock<IDataSource<GameConfiguration>> _source = null!;
 
     /// <summary>Sets up bUnit context with seeded maintenance issues.</summary>
     /// <returns>The task.</returns>
@@ -87,7 +89,12 @@ public sealed class MaintenanceToolsPageTests
         source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
         this._audit = new InMemoryAdminAuditRepository();
         this._serials = new Serials(provider, config);
-        var ops = new MaintenanceToolsOperations(provider, source.Object, AdminOperationTestServices.CreateExecutor(audit: this._audit), TimeProvider.System, itemSerials: this._serials);
+        this._source = source;
+        this._online = new Dictionary<string, byte>();
+        var login = new Mock<ILoginServer>();
+        login.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(() => this._online);
+        login.Setup(l => l.TryReserveAccountAsync(It.IsAny<string>(), It.IsAny<int>())).ReturnsAsync(true);
+        var ops = new MaintenanceToolsOperations(provider, source.Object, AdminOperationTestServices.CreateExecutor(audit: this._audit), TimeProvider.System, loginServer: login.Object, itemSerials: this._serials);
 
         this._context = new BunitContext();
         this._context.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -194,6 +201,76 @@ public sealed class MaintenanceToolsPageTests
         cut.WaitForElement("#mt-dupe-none", LoadTimeout);
         this._bridge.Verify(b => b.CreateBackupAsync(It.IsAny<CancellationToken>()), Times.Once);
         cut.WaitForAssertion(() => this._toasts.Verify(t => t.ShowSuccess(It.IsAny<string>()), Times.Once), LoadTimeout);
+    }
+
+    /// <summary>The preview counts all accounts, and the question names those which go.</summary>
+    [Test]
+    public void AccountsPreviewHasNumbersAndTheQuestionNames()
+    {
+        var cut = this._context.Render<MaintenanceTools>();
+        cut.Find("#mt-inactive-preview").Click();
+        cut.WaitForElement("#mt-inactive-table", LoadTimeout);
+        Assert.That(cut.Find("#mt-inactive-summary").TextContent, Does.Contain("2 player account(s) checked").And.Contain("1 can be deleted").And.Contain("1 were active since"));
+        Assert.That(cut.Find("#mt-inactive-table tbody").TextContent, Does.Contain("staleuser").And.Contain("not known").And.Contain("Will be deleted"));
+
+        cut.Find("#mt-inactive-apply").Click();
+        Assert.That(cut.WaitForElement("#mt-confirm-list", LoadTimeout).TextContent, Does.Contain("staleuser"));
+    }
+
+    /// <summary>An account which is online is shown as staying, and can't be chosen.</summary>
+    [Test]
+    public void OnlineAccountsAreMarkedAndStay()
+    {
+        this._online["staleuser"] = 0;
+        this._online["player1"] = 0;
+        var cut = this._context.Render<MaintenanceTools>();
+        cut.Find("#mt-inactive-preview").Click();
+        cut.WaitForElement("#mt-inactive-table", LoadTimeout);
+        Assert.That(cut.Find("#mt-inactive-table tbody").TextContent, Does.Contain("Online: stays"));
+        Assert.That(cut.Find("#mt-inactive-apply").HasAttribute("disabled"), Is.True);
+
+        cut.Find("#mt-dupe-preview").Click();
+        cut.WaitForElement("#mt-dupe-table", LoadTimeout);
+        Assert.That(cut.Find("#mt-dupe-table").TextContent, Does.Contain("player is online"));
+        Assert.That(cut.Find("#mt-dupe-apply").HasAttribute("disabled"), Is.True);
+        Assert.That(cut.FindAll(".mt-dupe-pick").All(pick => pick.HasAttribute("disabled")), Is.True);
+    }
+
+    /// <summary>A player who comes online after the preview keeps the account, and the host is told.</summary>
+    [Test]
+    public void AccountWhichCameOnlineStaysAndIsReported()
+    {
+        var cut = this._context.Render<MaintenanceTools>();
+        cut.Find("#mt-inactive-preview").Click();
+        cut.WaitForElement("#mt-inactive-table", LoadTimeout);
+        cut.Find("#mt-inactive-apply").Click();
+        var yes = cut.WaitForElement("#mt-confirm-yes", LoadTimeout);
+        this._online["staleuser"] = 0;
+        yes.Click();
+
+        cut.WaitForState(() => cut.FindAll("#mt-inactive-table").Any(t => t.TextContent.Contains("Online: stays", StringComparison.Ordinal)), LoadTimeout);
+        this._toasts.Verify(t => t.ShowWarning(It.Is<string>(text => text.StartsWith("Deleted 0 of 1", StringComparison.Ordinal))), Times.Once);
+        this._toasts.Verify(t => t.ShowSuccess(It.IsAny<string>()), Times.Never);
+    }
+
+    /// <summary>A search which fails after a good one shows no list at all, and never "nothing found".</summary>
+    /// <param name="tool">The part of the page.</param>
+    [TestCase("inactive")]
+    [TestCase("dupe")]
+    [TestCase("exp")]
+    public void FailedSearchIsNotShownAsEmpty(string tool)
+    {
+        var cut = this._context.Render<MaintenanceTools>();
+        cut.Find($"#mt-{tool}-preview").Click();
+        cut.WaitForElement($"#mt-{tool}-table", LoadTimeout);
+
+        this._source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ThrowsAsync(new TimeoutException());
+        cut.Find($"#mt-{tool}-preview").Click();
+        cut.WaitForState(() => this._toasts.Invocations.Count > 0 && !cut.Find($"#mt-{tool}-preview").HasAttribute("disabled"), LoadTimeout);
+
+        Assert.That(cut.FindAll($"#mt-{tool}-none"), Is.Empty);
+        Assert.That(cut.FindAll($"#mt-{tool}-table"), Is.Empty);
+        Assert.That(cut.Find($"#mt-{tool}-apply").HasAttribute("disabled"), Is.True);
     }
 
     /// <summary>Verifies Vietnamese localization renders properly.</summary>
