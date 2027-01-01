@@ -168,7 +168,7 @@ internal class RandomSourceTests
         Assert.That(Rand.NextDouble(), Is.InRange(0.0, 1.0));
         Assert.That(Rand.NextRandomBool(0), Is.False);
         Assert.That(Rand.NextRandomBool(100), Is.True);
-        Assert.That(Rand.NextRandomBool(9, 10), Is.True);
+        Assert.That(Enumerable.Range(0, 2000).Average(_ => Rand.NextRandomBool(9, 10) ? 1.0 : 0.0), Is.EqualTo(0.9).Within(0.05));
         Assert.That(Rand.NextRandomBool(0.0), Is.False);
         Assert.That(Enumerable.Range(0, 200).Select(_ => Rand.NextRandomBool()).Distinct().Count(), Is.EqualTo(2));
     }

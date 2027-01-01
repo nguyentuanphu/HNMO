@@ -592,7 +592,8 @@ internal class StoreTests : ActionTestBase
                 buying = Task.Run(() => this.BuyAsync(Slot));
             }
 
-            await Task.Delay(100).ConfigureAwait(false);
+            // Wait until BuyAsync has captured the shown offer and acquired StoreLock (parked on our persistence turn).
+            Assert.That(() => this.Player.ShopStorage!.StoreLock.CurrentCount, Is.Zero.After(5000, 1));
             item.StorePrice = 499;
         }).ConfigureAwait(false);
         await buying.ConfigureAwait(false);
