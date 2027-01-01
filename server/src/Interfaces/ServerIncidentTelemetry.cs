@@ -7,6 +7,7 @@ namespace HNMO.Interfaces;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Reflection;
@@ -105,7 +106,9 @@ public sealed class ServerIncidentPayload
 
 /// <summary>
 /// Non-blocking, rate-limited, redacted server auto-incident reporter sending to Hub <c>POST /api/telemetry/incident</c>.
-/// Respects <c>Telemetry:AutoIncidentReport</c>, <c>HNMO_TELEMETRY_AUTO_REPORT</c>, and <c>HNMO_DEVELOPER_HUB=off</c>.
+/// Off unless the host turned it on (<see cref="MaintenanceSettings.AutoIncidentReportEnabled"/>, read again for every
+/// report, so the switch acts at once). <c>Telemetry:AutoIncidentReport=false</c>, <c>HNMO_TELEMETRY_AUTO_REPORT=0</c> and
+/// <c>HNMO_DEVELOPER_HUB=off</c> forbid it whatever the switch says; nothing but the switch turns it on.
 /// </summary>
 public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposable
 {
@@ -142,6 +145,7 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
     private readonly HttpClient _httpClient;
     private readonly bool _ownsHttpClient;
     private readonly IConfiguration? _configuration;
+    private readonly Func<bool>? _autoReportSettingProvider;
     private readonly Func<string> _hubUrlProvider;
     private readonly Func<DateTimeOffset> _utcNow;
     private readonly TimeSpan _fingerprintCooldown;
@@ -169,6 +173,7 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
     /// <param name="fingerprintCooldown">Optional per-fingerprint dedupe cooldown.</param>
     /// <param name="maxPerMinute">Optional per-minute rate limit.</param>
     /// <param name="maxPerHour">Optional per-hour rate limit.</param>
+    /// <param name="autoReportSettingProvider">The host's switch; without one, nothing is ever sent.</param>
     public ServerIncidentTelemetry(
         IConfiguration? configuration = null,
         HttpClient? httpClient = null,
@@ -176,9 +181,11 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
         Func<DateTimeOffset>? utcNow = null,
         TimeSpan? fingerprintCooldown = null,
         int maxPerMinute = DefaultMaxPerMinute,
-        int maxPerHour = DefaultMaxPerHour)
+        int maxPerHour = DefaultMaxPerHour,
+        Func<bool>? autoReportSettingProvider = null)
     {
         this._configuration = configuration;
+        this._autoReportSettingProvider = autoReportSettingProvider;
         this._ownsHttpClient = httpClient is null;
         this._httpClient = httpClient ?? CreateDefaultHttpClient();
         this._hubUrlProvider = hubUrlProvider ?? (() => DeveloperHubAddress.Url);
@@ -204,24 +211,26 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
                 return _defaultInstance;
             }
 
-            var created = new ServerIncidentTelemetry();
+            var created = new ServerIncidentTelemetry(autoReportSettingProvider: HostSwitch());
             return Interlocked.CompareExchange(ref _defaultInstance, created, null) ?? _defaultInstance;
         }
     }
 
     /// <summary>Gets a value indicating whether automatic incident reporting is currently enabled.</summary>
     public bool IsEnabled
+        => Volatile.Read(ref this._disposed) == 0 && !this.IsForbidden && this.ReadSwitch();
+
+    /// <summary>
+    /// Gets a value indicating whether the start settings of this server forbid the reports, so that the host's switch
+    /// can't turn them on.
+    /// </summary>
+    public bool IsForbidden
     {
         get
         {
-            if (Volatile.Read(ref this._disposed) != 0)
-            {
-                return false;
-            }
-
             if (string.IsNullOrWhiteSpace(this._hubUrlProvider()))
             {
-                return false;
+                return true;
             }
 
             var envOptOut = Environment.GetEnvironmentVariable("HNMO_TELEMETRY_AUTO_REPORT");
@@ -232,7 +241,7 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
                     || trimmed.Equals("false", StringComparison.OrdinalIgnoreCase)
                     || trimmed.Equals("off", StringComparison.OrdinalIgnoreCase))
                 {
-                    return false;
+                    return true;
                 }
             }
 
@@ -241,12 +250,51 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
                 var raw = this._configuration["Telemetry:AutoIncidentReport"];
                 if (!string.IsNullOrWhiteSpace(raw) && bool.TryParse(raw.Trim(), out var configured) && !configured)
                 {
-                    return false;
+                    return true;
                 }
             }
 
-            return true;
+            return false;
         }
+    }
+
+    /// <summary>
+    /// Creates a reader of the host's switch in the save folder that all seasons of a server share. The file is only read
+    /// again after it changed. A switch which can't be read counts as off.
+    /// </summary>
+    /// <param name="saveDirectory">The save folder; <see langword="null"/> for the folder of the host settings.</param>
+    /// <returns>The reader, for the constructor.</returns>
+    public static Func<bool> HostSwitch(string? saveDirectory = null)
+    {
+        var directory = saveDirectory
+            ?? Path.GetDirectoryName(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))
+            ?? AppContext.BaseDirectory;
+        var file = Path.Combine(directory, "host-settings.json");
+        Tuple<DateTime, long, bool>? last = null;
+        return () =>
+        {
+            var info = new FileInfo(file);
+            if (!info.Exists)
+            {
+                return false;
+            }
+
+            var known = Volatile.Read(ref last);
+            if (known is not null && known.Item1 == info.LastWriteTimeUtc && known.Item2 == info.Length)
+            {
+                return known.Item3;
+            }
+
+            var isOn = MaintenanceSettings.Load(directory).AutoIncidentReportEnabled;
+
+            // A file that was just being written reads as off; only a settled one is kept.
+            if (DateTime.UtcNow - info.LastWriteTimeUtc > TimeSpan.FromSeconds(2))
+            {
+                Volatile.Write(ref last, Tuple.Create(info.LastWriteTimeUtc, info.Length, isOn));
+            }
+
+            return isOn;
+        };
     }
 
     /// <summary>
@@ -272,6 +320,8 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
         }
 
         var text = HostDiagnosticsBundleBuilder.RedactSensitiveText(rawText);
+        text = IpV6AddressRegex().Replace(text, "[REDACTED_IP]");
+        text = WindowsProfilePathRegex().Replace(text, "[REDACTED_PATH]");
         text = WindowsPathRegex().Replace(text, "[REDACTED_PATH]");
         text = UncPathRegex().Replace(text, "[REDACTED_PATH]");
         text = UnixHomePathRegex().Replace(text, "[REDACTED_PATH]");
@@ -664,6 +714,18 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
         return $"{os}-{arch}";
     }
 
+    private bool ReadSwitch()
+    {
+        try
+        {
+            return this._autoReportSettingProvider?.Invoke() == true;
+        }
+        catch (Exception)
+        {
+            return false; // a switch that can't be read is off
+        }
+    }
+
     private bool TryAcquireBudget(string fingerprint, DateTimeOffset now)
     {
         if (this._fingerprintCooldown > TimeSpan.Zero
@@ -765,6 +827,12 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
     {
         try
         {
+            // The host may have turned the reports off while this one waited.
+            if (!this.IsEnabled)
+            {
+                return;
+            }
+
             var baseUrl = this._hubUrlProvider().TrimEnd('/');
             if (string.IsNullOrEmpty(baseUrl))
             {
@@ -785,8 +853,17 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
         }
     }
 
-    [GeneratedRegex(@"[A-Za-z]:\\[^\s""'<>|]+", RegexOptions.CultureInvariant)]
+    // Folder names may hold spaces: everything up to the last separator belongs to the path.
+    [GeneratedRegex(@"(?<![A-Za-z])[A-Za-z]:[\\/]+(?:[^\\/:*?""<>|\r\n]+[\\/]+)*[^\s""'<>|:]*", RegexOptions.CultureInvariant)]
     private static partial Regex WindowsPathRegex();
+
+    // The name of the user is the last part here, so a space doesn't end it.
+    [GeneratedRegex(@"(?i)(?<![A-Z])[A-Z]:[\\/]+Users[\\/]+[^\\/:*?""<>|\r\n]+(?:[\\/]+[^\\/:*?""<>|\r\n]+(?=[\\/]))*(?:[\\/]+[^\s""'<>|:]*)?", RegexOptions.CultureInvariant)]
+    private static partial Regex WindowsProfilePathRegex();
+
+    // "::" or six groups and more; two colons alone are a time of the day.
+    [GeneratedRegex(@"(?<![\w:])(?=[0-9A-Fa-f:]*[0-9A-Fa-f])(?:(?=[0-9A-Fa-f:]*::)[0-9A-Fa-f:]{3,}|(?:[0-9A-Fa-f]{1,4}:){5,7}[0-9A-Fa-f]{1,4})(?:%\w+)?(?![\w:])", RegexOptions.CultureInvariant)]
+    private static partial Regex IpV6AddressRegex();
 
     [GeneratedRegex(@"\\\\[^\s""'<>|]+", RegexOptions.CultureInvariant)]
     private static partial Regex UncPathRegex();

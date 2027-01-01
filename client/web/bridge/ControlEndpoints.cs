@@ -2108,6 +2108,8 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
+            // Whether error reports are sent is only decided on the Crash Watch page: an older copy must not turn them on.
+            req.AutoIncidentReportEnabled = MaintenanceSettings.Load(saveDir).AutoIncidentReportEnabled;
             MaintenanceSettings.Save(saveDir, req);
             launcher?.RotateLogsIfNeeded();
             var cfg = MaintenanceSettings.Load(saveDir);
@@ -2128,6 +2130,7 @@ internal static class ControlEndpoints
                 cfg.AutoRestartOnCrash,
                 cfg.MaxCrashRestartsPerHour,
                 cfg.CrashRestartDelaySeconds,
+                cfg.AutoIncidentReportEnabled,
             });
         });
 

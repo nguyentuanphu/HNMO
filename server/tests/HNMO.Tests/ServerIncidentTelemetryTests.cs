@@ -116,7 +116,8 @@ public sealed class ServerIncidentTelemetryTests
             hubUrlProvider: () => "https://hub.example.invalid",
             fingerprintCooldown: TimeSpan.Zero,
             maxPerMinute: 20,
-            maxPerHour: 100);
+            maxPerHour: 100,
+            autoReportSettingProvider: () => true);
 
         var badContext = new Dictionary<string, string>
         {
@@ -191,12 +192,14 @@ public sealed class ServerIncidentTelemetryTests
         using var configDisabledReporter = new ServerIncidentTelemetry(
             configuration: disabledConfig,
             httpClient: httpClient,
-            hubUrlProvider: () => "https://hub.example.invalid");
+            hubUrlProvider: () => "https://hub.example.invalid",
+            autoReportSettingProvider: () => true);
 
         using var hubOffReporter = new ServerIncidentTelemetry(
             configuration: null,
             httpClient: httpClient,
-            hubUrlProvider: () => string.Empty);
+            hubUrlProvider: () => string.Empty,
+            autoReportSettingProvider: () => true);
 
         var prevEnv = Environment.GetEnvironmentVariable("HNMO_TELEMETRY_AUTO_REPORT");
         try
@@ -205,7 +208,8 @@ public sealed class ServerIncidentTelemetryTests
             using var envDisabledReporter = new ServerIncidentTelemetry(
                 configuration: null,
                 httpClient: httpClient,
-                hubUrlProvider: () => "https://hub.example.invalid");
+                hubUrlProvider: () => "https://hub.example.invalid",
+                autoReportSettingProvider: () => true);
 
             Assert.Multiple(() =>
             {
@@ -222,6 +226,71 @@ public sealed class ServerIncidentTelemetryTests
         {
             Environment.SetEnvironmentVariable("HNMO_TELEMETRY_AUTO_REPORT", prevEnv);
         }
+    }
+
+    /// <summary>Without the host's yes nothing is on, and a setting of the start can only forbid, never turn on.</summary>
+    [Test]
+    public void IsOffUntilTheHostTurnsItOn()
+    {
+        var allowing = new ConfigurationBuilder()
+            .AddInMemoryCollection([new KeyValuePair<string, string?>("Telemetry:AutoIncidentReport", "true")])
+            .Build();
+        using var noSwitch = new ServerIncidentTelemetry(configuration: allowing, hubUrlProvider: () => "https://hub.invalid");
+        using var switchedOff = new ServerIncidentTelemetry(configuration: allowing, hubUrlProvider: () => "https://hub.invalid", autoReportSettingProvider: () => false);
+        using var unreadable = new ServerIncidentTelemetry(hubUrlProvider: () => "https://hub.invalid", autoReportSettingProvider: () => throw new IOException("busy"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(new MaintenanceSettings().AutoIncidentReportEnabled, Is.False);
+            Assert.That(noSwitch.IsEnabled, Is.False);
+            Assert.That(switchedOff.IsEnabled, Is.False);
+            Assert.That(switchedOff.IsForbidden, Is.False);
+            Assert.That(unreadable.IsEnabled, Is.False);
+        });
+    }
+
+    /// <summary>A report that still waits when the host turns the reports off isn't sent.</summary>
+    [Test]
+    public async Task AReportStillWaiting_IsDroppedWhenTheSwitchGoesOffAsync()
+    {
+        var isOn = true;
+        var calls = 0;
+        using var firstArrived = new ManualResetEventSlim();
+        using var goOn = new ManualResetEventSlim();
+        using var handler = new StubHttpMessageHandler(_ =>
+        {
+            Interlocked.Increment(ref calls);
+            firstArrived.Set();
+            goOn.Wait(TimeSpan.FromSeconds(10));
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+        using var client = new HttpClient(handler);
+        using var reporter = new ServerIncidentTelemetry(httpClient: client, hubUrlProvider: () => "https://hub.invalid", autoReportSettingProvider: () => Volatile.Read(ref isOn));
+
+        Assert.That(reporter.ReportGameplayBug("FIRST", "first"), Is.True);
+        Assert.That(firstArrived.Wait(TimeSpan.FromSeconds(10)), Is.True);
+        Assert.That(reporter.ReportGameplayBug("SECOND", "second"), Is.True);
+        Volatile.Write(ref isOn, false);
+        goOn.Set();
+        await reporter.FlushAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+
+        Assert.That(calls, Is.EqualTo(1));
+    }
+
+    /// <summary>Names of users in folders with spaces and IPv6 addresses go, times of the day and plain text stay.</summary>
+    [Test]
+    public void RedactSensitiveText_TakesWholeFoldersAndIpV6()
+    {
+        var drive = string.Concat("C", ":");
+        string Redact(string text) => ServerIncidentTelemetry.RedactSensitiveText(text);
+        Assert.Multiple(() =>
+        {
+            Assert.That(Redact($"Open {drive}\\Users\\John Smith\\My Games\\a.log failed"), Is.EqualTo("Open [REDACTED_PATH] failed"));
+            Assert.That(Redact($"{drive}\\Users\\John Smith"), Is.EqualTo("[REDACTED_PATH]"));
+            Assert.That(Redact($"{drive}/Users/John Smith/a.log"), Is.EqualTo("[REDACTED_PATH]"));
+            Assert.That(Redact("from 2001:db8::8a2e:370:7334 now"), Is.EqualTo("from [REDACTED_IP] now"));
+            Assert.That(Redact("from ::1 now"), Is.EqualTo("from [REDACTED_IP] now"));
+            Assert.That(Redact("at 12:34:56 in HNMO.Walker::Move"), Is.EqualTo("at 12:34:56 in HNMO.Walker::Move"));
+        });
     }
 
     /// <summary>
@@ -241,7 +310,8 @@ public sealed class ServerIncidentTelemetryTests
             hubUrlProvider: () => "https://127.0.0.1:1",
             fingerprintCooldown: TimeSpan.FromSeconds(60),
             maxPerMinute: 2,
-            maxPerHour: 10);
+            maxPerHour: 10,
+            autoReportSettingProvider: () => true);
 
         Assert.That(reporter.ReportGameplayBug("TICK_STALL_GT_2S", "first"), Is.True);
         Assert.That(reporter.ReportGameplayBug("TICK_STALL_GT_2S", "duplicate-within-cooldown"), Is.False);
@@ -270,7 +340,7 @@ public sealed class ServerIncidentTelemetryTests
         var bodies = new ConcurrentQueue<string>();
         using var handler = new SlowHttpMessageHandler(TimeSpan.FromMilliseconds(150), bodies);
         using var client = new HttpClient(handler);
-        using var reporter = new ServerIncidentTelemetry(httpClient: client, hubUrlProvider: () => "https://hub.invalid");
+        using var reporter = new ServerIncidentTelemetry(httpClient: client, hubUrlProvider: () => "https://hub.invalid", autoReportSettingProvider: () => true);
 
         reporter.ReportCrash(new AggregateException(Catch<InvalidOperationException>(() => throw new InvalidOperationException("Account 'sampleplayer' " + new string('x', 700)))), "UNOBSERVED_TASK_EXCEPTION");
         reporter.ReportCrash(new AggregateException(Catch<FormatException>(() => int.Parse("abc", System.Globalization.CultureInfo.InvariantCulture))), "UNOBSERVED_TASK_EXCEPTION");
