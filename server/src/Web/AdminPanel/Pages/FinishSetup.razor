@@ -304,7 +304,7 @@ else
                             id="wizard-skip-step-1"
                             title="@L("Move to Step 2 without saving changes here", "Chuyển sang Bước 2 mà chưa lưu thay đổi")"
                             @onclick="() => this.GoToStep(2)">
-                        @L("Next without saving", "Bỏ qua bước này")
+                        @L("Skip this step", "Bỏ qua bước này")
                     </button>
                 </div>
             </div>
@@ -361,7 +361,7 @@ else
                             <input id="wizard-brand-name"
                                    class="form-control"
                                    maxlength="60"
-                                   placeholder="@L("e.g. Saigon MU / My Classic MU", "vd. Saigon MU / My Classic MU")"
+                                   placeholder="@L("e.g. Saigon Classic / Community S6", "vd. Saigon Classic / Cộng đồng S6")"
                                    @bind="this._snapshot.Brand.Name"
                                    @bind:event="oninput" />
                             <div class="form-text">@L("3–40 characters; cannot use the default 'HenryN Mu Online'.", "3–40 ký tự; không dùng tên mặc định 'HenryN Mu Online'.")</div>
@@ -371,7 +371,7 @@ else
                             <input id="wizard-brand-description"
                                    class="form-control"
                                    maxlength="200"
-                                   placeholder="@L("Classic & modern MU seasons for friends.", "Các server MU dành cho cộng đồng.")"
+                                   placeholder="@L("Classic & modern seasons for friends.", "Các season dành cho cộng đồng.")"
                                    @bind="this._snapshot.Brand.ShortDescription"
                                    @bind:event="oninput" />
                             <div class="form-text">@L("Up to 200 plain-text characters.", "Tối đa 200 ký tự văn bản thuần.")</div>
@@ -452,7 +452,7 @@ else
                             id="wizard-skip-step-2"
                             title="@L("Move to Step 3 without saving changes here", "Chuyển sang Bước 3 mà chưa lưu thay đổi")"
                             @onclick="() => this.GoToStep(3)">
-                        @(this.IsWhiteLabelAllowed ? L("Next without saving", "Bỏ qua bước này") : L("Continue", "Tiếp tục"))
+                        @(this.IsWhiteLabelAllowed ? L("Skip this step", "Bỏ qua bước này") : L("Continue", "Tiếp tục"))
                     </button>
                 </div>
             </div>
@@ -704,7 +704,7 @@ else
                             id="wizard-skip-step-3"
                             title="@L("Move to Step 4 without saving changes here", "Chuyển sang Bước 4 mà chưa lưu thay đổi")"
                             @onclick="() => this.GoToStep(4)">
-                        @L("Next without saving", "Bỏ qua bước này")
+                        @L("Skip this step", "Bỏ qua bước này")
                     </button>
                 </div>
             </div>
@@ -730,7 +730,7 @@ else
                     </div>
                     <div class="card-body">
                         <div class="alert alert-light border small py-2 mb-3" id="wizard-player-google-isolation-note">
-                            @L("Players sign up using your OWN Google Cloud OAuth Client ID (/portal/google and /portal/google-ticket). HNMO Hub's admin Google sign-in from Step 1 is strictly for host linking and is NEVER offered or used as a fallback for players.", "Người chơi đăng ký bằng Google Cloud OAuth Client ID RIÊNG của bạn (/portal/google và /portal/google-ticket). Đăng nhập Google của HNMO Hub ở Bước 1 chỉ dành cho chủ server và KHÔNG BAO GIỜ được dùng chung hay làm dự phòng cho người chơi.")
+                            @L("Players sign up using your OWN Google Cloud OAuth Client ID on your server website. HNMO Hub's admin Google sign-in from Step 1 is strictly for the host and is NEVER offered or used as a fallback for players.", "Người chơi đăng ký bằng Google Cloud OAuth Client ID RIÊNG của bạn trên trang web của server. Đăng nhập Google của HNMO Hub ở Bước 1 chỉ dành cho chủ server và KHÔNG BAO GIỜ được dùng chung hay làm dự phòng cho người chơi.")
                         </div>
 
                         @if (!this._snapshot.PlayerGoogle.Enabled)
@@ -785,7 +785,7 @@ else
                                 </div>
 
                                 <div class="mb-3" id="wizard-player-google-redirects">
-                                    <div class="form-label small fw-semibold mb-1">@L("Authorised redirect URIs (/account.html, /portal/google, /portal/google-ticket)", "Redirect URIs hợp lệ (/account.html, /portal/google, /portal/google-ticket)")</div>
+                                    <div class="form-label small fw-semibold mb-1">@L("Authorised redirect URIs", "Các địa chỉ chuyển hướng hợp lệ")</div>
                                     @for (var uriIndex = 0; uriIndex < oauthEndpoints.AuthorizedRedirectUris.Count; uriIndex++)
                                     {
                                         var index = uriIndex;
@@ -830,7 +830,7 @@ else
                                                 class="btn btn-sm btn-outline-primary"
                                                 id="wizard-player-google-test-btn"
                                                 disabled="@this._busy"
-                                                title="@L("Validate your Google Client ID format and check local Website /portal/google readiness", "Kiểm tra định dạng Google Client ID và trạng thái sẵn sàng của /portal/google")"
+                                                title="@L("Validate your Google Client ID format and check player Google sign-in readiness", "Kiểm tra định dạng Google Client ID và trạng thái sẵn sàng đăng nhập Google cho người chơi")"
                                                 @onclick="this.TestPlayerGoogleAsync">
                                             @L("Test sign-in", "Kiểm tra đăng nhập")
                                         </button>
@@ -894,7 +894,7 @@ else
                             id="wizard-skip-step-4"
                             title="@L("Move to Step 5 without saving changes here", "Chuyển sang Bước 5 mà chưa lưu thay đổi")"
                             @onclick="() => this.GoToStep(5)">
-                        @L("Next without saving", "Bỏ qua bước này")
+                        @L("Skip this step", "Bỏ qua bước này")
                     </button>
                 </div>
             </div>
