@@ -189,6 +189,9 @@ public:
     // SetDisableWingShadow for what each one actually gates.
     bool GetDisableEffects() const { return m_disableEffects; }
     void SetDisableEffects(bool disabled);
+    bool GetOfficeCompatMode() const { return m_officeCompatMode; }
+    void SetOfficeCompatMode(bool enabled);
+    void ApplyOfficeCompatDefaults();
     bool GetDisableParticles() const { return m_disableParticles; }
     void SetDisableParticles(bool disabled);
     bool GetDisableSkillEffectModels() const { return m_disableSkillEffectModels; }
@@ -289,6 +292,7 @@ private:
     bool m_postProcessing;
     std::wstring m_renderBackend;
     bool m_disableEffects;
+    bool m_officeCompatMode = false;
     bool m_disableParticles;
     bool m_disableSkillEffectModels;
     bool m_disableBoids;

@@ -160,6 +160,11 @@ void GameConfig::Load()
     m_disableBoids = ReadBool(CfgSectionRender, CfgKeyDisableBoids, CfgDefaultDisableBoids);
     m_disableWingShadow = ReadBool(CfgSectionRender, CfgKeyDisableWingShadow, CfgDefaultDisableWingShadow);
     m_disableBodyShadows = ReadBool(CfgSectionRender, CfgKeyDisableBodyShadows, CfgDefaultDisableBodyShadows);
+    m_officeCompatMode = ReadBool(CfgSectionRender, CfgKeyOfficeCompatMode, CfgDefaultOfficeCompatMode);
+    if (m_officeCompatMode)
+    {
+        ApplyOfficeCompatDefaults();
+    }
     m_fpsCap = GameConfigValidation::ValidateFpsCap(ReadInt(CfgSectionRender, CfgKeyFpsCap, CfgDefaultFpsCap));
     m_texturePack = ReadString(CfgSectionRender, CfgKeyTexturePack, CfgDefaultTexturePack);
     m_useS6PlayerModels = ReadBool(CfgSectionRender, CfgKeyUseS6PlayerModels, CfgDefaultUseS6PlayerModels);
@@ -244,6 +249,7 @@ void GameConfig::Save()
     WriteBool(CfgSectionRender, CfgKeyDisableBoids, m_disableBoids);
     WriteBool(CfgSectionRender, CfgKeyDisableWingShadow, m_disableWingShadow);
     WriteBool(CfgSectionRender, CfgKeyDisableBodyShadows, m_disableBodyShadows);
+    WriteBool(CfgSectionRender, CfgKeyOfficeCompatMode, m_officeCompatMode);
     WriteInt(CfgSectionRender, CfgKeyFpsCap, m_fpsCap);
     WriteString(CfgSectionRender, CfgKeyTexturePack, m_texturePack);
     WriteBool(CfgSectionRender, CfgKeyUseS6PlayerModels, m_useS6PlayerModels);
@@ -339,6 +345,28 @@ void GameConfig::SetAntialiasing(int samples)
 void GameConfig::SetDisableEffects(bool disabled)
 {
     m_disableEffects = disabled;
+}
+
+void GameConfig::SetOfficeCompatMode(bool enabled)
+{
+    m_officeCompatMode = enabled;
+    if (enabled)
+    {
+        ApplyOfficeCompatDefaults();
+    }
+}
+
+void GameConfig::ApplyOfficeCompatDefaults()
+{
+    m_disableEffects = true;
+    m_disableParticles = true;
+    m_disableSkillEffectModels = true;
+    m_disableBoids = true;
+    m_disableWingShadow = true;
+    m_disableBodyShadows = true;
+    m_enhancedLighting = false;
+    m_dynamicLights = false;
+    m_postProcessing = false;
 }
 
 void GameConfig::SetDisableParticles(bool disabled)
