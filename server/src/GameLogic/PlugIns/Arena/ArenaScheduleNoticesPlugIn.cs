@@ -63,18 +63,20 @@ public sealed class ArenaScheduleNoticesPlugIn : IPeriodicTaskPlugIn
     /// <summary>The notice for a battle, ten minutes before (<paramref name="starting"/> false) or at the start.</summary>
     /// <param name="entry">The battle.</param>
     /// <param name="starting">Whether it starts now.</param>
+    /// <param name="timeZone">Optional host time zone; defaults to <see cref="ArenaRanking.SydneyTime"/>.</param>
     /// <returns>The EN and VI text.</returns>
-    public static (string En, string Vi) NoticeOf(ArenaScheduleEntry entry, bool starting)
+    public static (string En, string Vi) NoticeOf(ArenaScheduleEntry entry, bool starting, TimeZoneInfo? timeZone = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
+        var zone = timeZone ?? ArenaRanking.SydneyTime;
         var at = entry.NextStartUtc is { } start
-            ? TimeZoneInfo.ConvertTimeFromUtc(start, ArenaRanking.SydneyTime).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)
+            ? TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(start, DateTimeKind.Utc), zone).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)
             : "?";
         return (entry.Kind, starting) switch
         {
-            ("royale", false) => ($"[Arena] Battle royale at {at} (Sydney) on Lorencia: the sign-up opens 5 minutes before. Go to the Arena with Alt+A or the Arena Herald.", $"[Đấu trường] Đấu sinh tồn lúc {at} (giờ Sydney) ở Lorencia: đăng ký mở trước 5 phút. Tới Đấu trường bằng Alt+A hoặc Sứ giả Đấu trường."),
+            ("royale", false) => ($"[Arena] Battle royale at {at} (server time) on Lorencia: the sign-up opens 5 minutes before. Go to the Arena with Alt+A or the Arena Herald.", $"[Đấu trường] Đấu sinh tồn lúc {at} (giờ server) ở Lorencia: đăng ký mở trước 5 phút. Tới Đấu trường bằng Alt+A hoặc Sứ giả Đấu trường."),
             ("royale", true) => ("[Arena] The battle royale starts now.", "[Đấu trường] Đấu sinh tồn bắt đầu."),
-            ("guildwar", false) => ($"[Arena] Guild war at {at} (Sydney) on the Valley of Loren: guild members, sign up in the Arena before the sign-up closes (10 minutes before). Alt+A or the Arena Herald takes you there.", $"[Đấu trường] Bang chiến lúc {at} (giờ Sydney) ở Thung lũng Loren: thành viên bang hãy đăng ký trong Đấu trường trước khi đóng (10 phút trước giờ). Alt+A hoặc Sứ giả Đấu trường đưa bạn tới."),
+            ("guildwar", false) => ($"[Arena] Guild war at {at} (server time) on the Valley of Loren: guild members, sign up in the Arena before the sign-up closes (10 minutes before). Alt+A or the Arena Herald takes you there.", $"[Đấu trường] Bang chiến lúc {at} (giờ server) ở Thung lũng Loren: thành viên bang hãy đăng ký trong Đấu trường trước khi đóng (10 phút trước giờ). Alt+A hoặc Sứ giả Đấu trường đưa bạn tới."),
             _ => ("[Arena] The guild war starts now.", "[Đấu trường] Bang chiến bắt đầu."),
         };
     }
@@ -103,7 +105,7 @@ public sealed class ArenaScheduleNoticesPlugIn : IPeriodicTaskPlugIn
                 continue;
             }
 
-            var (en, vi) = NoticeOf(entry, starting);
+            var (en, vi) = NoticeOf(entry, starting, gameContext.ServerTimeZone);
             foreach (var player in await gameContext.GetPlayersAsync().ConfigureAwait(false))
             {
                 await player.ShowBlueMessageAsync(string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase) ? vi : en).ConfigureAwait(false);

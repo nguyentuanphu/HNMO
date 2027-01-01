@@ -150,7 +150,7 @@ public sealed class ArenaRoyale
             if (!this.SignupOpenLocked(now))
             {
                 return this._startUtc is { } start
-                    ? ($"The sign-up opens {this._configuration.RoyaleSignupMinutes} minutes before the start ({SydneyText(start)} Sydney time).", $"Đăng ký mở {this._configuration.RoyaleSignupMinutes} phút trước giờ đấu ({SydneyText(start)} giờ Sydney).")
+                    ? ($"The sign-up opens {this._configuration.RoyaleSignupMinutes} minutes before the start ({HostTimeText(start, player.GameContext.ServerTimeZone)} server time).", $"Đăng ký mở {this._configuration.RoyaleSignupMinutes} phút trước giờ đấu ({HostTimeText(start, player.GameContext.ServerTimeZone)} giờ server).")
                     : ("No battle royale is planned.", "Chưa có lịch đấu sinh tồn.");
             }
 
@@ -275,7 +275,7 @@ public sealed class ArenaRoyale
             {
                 times = this._configuration.RoyaleTimes,
                 next = this._startUtc?.ToString("o"),
-                nextSydney = this._startUtc is { } s ? SydneyText(s) : null,
+                nextSydney = this._startUtc is { } s ? HostTimeText(s, player.GameContext.ServerTimeZone) : null,
                 secondsToStart = this._startUtc is { } st ? (int)Math.Max(0, Math.Ceiling((st - now).TotalSeconds)) : 0,
                 signupOpen = this.SignupOpenLocked(now),
                 signedUp = this._signups.Contains(player),
@@ -316,6 +316,7 @@ public sealed class ArenaRoyale
         try
         {
             var now = DateTime.UtcNow;
+            var hostZone = gameContext.ServerTimeZone;
             (string En, string Vi)? broadcast = null;
             List<Player>? starting = null;
             Match? finish = null;
@@ -326,7 +327,7 @@ public sealed class ArenaRoyale
                 this._signups.RemoveAll(p => p.SelectedCharacter is null || !p.IsConnected);
                 if (this._startUtc is null && this._match is null
                     && WorldBossSchedule.TryParseTimes(this._configuration.RoyaleTimes, out var times)
-                    && ArenaRoyaleEngine.NextStart(times, ArenaRanking.SydneyTime, now) is { } next)
+                    && ArenaRoyaleEngine.NextStart(times, hostZone, now) is { } next)
                 {
                     this._startUtc = next;
                     this._noticeSent = false;
@@ -374,12 +375,12 @@ public sealed class ArenaRoyale
                     {
                         this._signupNoticeSent = true;
                         this._noticeSent = true;
-                        broadcast = ($"Battle royale sign-up is open: the match starts at {SydneyText(start)} (Sydney). Open the Arena window (Alt+A) to sign up.", $"Đăng ký đấu sinh tồn đã mở: trận bắt đầu lúc {SydneyText(start)} (giờ Sydney). Mở cửa sổ Đấu trường (Alt+A) để đăng ký.");
+                        broadcast = ($"Battle royale sign-up is open: the match starts at {HostTimeText(start, hostZone)} (server time). Open the Arena window (Alt+A) to sign up.", $"Đăng ký đấu sinh tồn đã mở: trận bắt đầu lúc {HostTimeText(start, hostZone)} (giờ server). Mở cửa sổ Đấu trường (Alt+A) để đăng ký.");
                     }
                     else if (now >= signupAt - NoticeBeforeSignup && !this._noticeSent)
                     {
                         this._noticeSent = true;
-                        broadcast = ($"Battle royale at {SydneyText(start)} (Sydney) on Lorencia: the sign-up opens {this._configuration.RoyaleSignupMinutes} minutes before.", $"Đấu sinh tồn lúc {SydneyText(start)} (giờ Sydney) ở Lorencia: đăng ký mở trước {this._configuration.RoyaleSignupMinutes} phút.");
+                        broadcast = ($"Battle royale at {HostTimeText(start, hostZone)} (server time) on Lorencia: the sign-up opens {this._configuration.RoyaleSignupMinutes} minutes before.", $"Đấu sinh tồn lúc {HostTimeText(start, hostZone)} (giờ server) ở Lorencia: đăng ký mở trước {this._configuration.RoyaleSignupMinutes} phút.");
                     }
                 }
             }
@@ -421,8 +422,8 @@ public sealed class ArenaRoyale
     private static double HealthShare(Player player) =>
         player.Attributes is { } a && a[Stats.MaximumHealth] > 0 ? a[Stats.CurrentHealth] / a[Stats.MaximumHealth] : 0;
 
-    private static string SydneyText(DateTime utc) =>
-        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), ArenaRanking.SydneyTime).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+    private static string HostTimeText(DateTime utc, TimeZoneInfo hostZone) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), hostZone).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 
     private static ValueTask TellAsync(Player player, string en, string vi) =>
         player.ShowBlueMessageAsync(string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase) ? vi : en);

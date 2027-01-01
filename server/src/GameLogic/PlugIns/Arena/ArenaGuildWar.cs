@@ -269,7 +269,7 @@ public sealed class ArenaGuildWar
             {
                 days = this._configuration.GuildWarDays,
                 times = this._configuration.GuildWarTimes,
-                nextSydney = this._startUtc is { } start ? SydneyText(start, withDay: true) : null,
+                nextSydney = this._startUtc is { } start ? HostTimeText(start, player.GameContext.ServerTimeZone, withDay: true) : null,
                 secondsToStart = this._startUtc is { } st ? (int)Math.Max(0, Math.Ceiling((st - now).TotalSeconds)) : 0,
                 signupOpen = this.SignupOpenLocked(now),
                 signedUp = mine.Value is not null,
@@ -321,7 +321,8 @@ public sealed class ArenaGuildWar
         try
         {
             var now = DateTime.UtcNow;
-            this.PayChampion(now, logger, gameContext.ServerTimeZone);
+            var hostZone = gameContext.ServerTimeZone;
+            this.PayChampion(now, logger, hostZone);
             (string En, string Vi)? broadcast = null;
             Dictionary<Guid, Signup>? starting = null;
             Match? finish = null;
@@ -338,7 +339,7 @@ public sealed class ArenaGuildWar
                 if (this._startUtc is null && this._match is null && this._pending.Count == 0
                     && ArenaGuildWarEngine.TryParseDays(this._configuration.GuildWarDays, out var days)
                     && WorldBossSchedule.TryParseTimes(this._configuration.GuildWarTimes, out var times)
-                    && ArenaGuildWarEngine.NextStart(days, times, ArenaRanking.SydneyTime, now) is { } nextStart)
+                    && ArenaGuildWarEngine.NextStart(days, times, hostZone, now) is { } nextStart)
                 {
                     this._startUtc = nextStart;
                     this._noticeSent = false;
@@ -390,12 +391,12 @@ public sealed class ArenaGuildWar
                         this._closedNoticeSent = true;
                         this._noticeSent = true;
                         var ready = this._signups.Values.Count(s => s.Players.Count >= this._configuration.GuildWarMinMembers);
-                        broadcast = ($"Guild war sign-up closed: {ready} guilds have enough members. The war starts at {SydneyText(start)} (Sydney); stay in the Arena.", $"Đã đóng đăng ký bang chiến: {ready} bang đủ người. Bang chiến bắt đầu lúc {SydneyText(start)} (giờ Sydney); hãy ở lại Đấu trường.");
+                        broadcast = ($"Guild war sign-up closed: {ready} guilds have enough members. The war starts at {HostTimeText(start, hostZone)} (server time); stay in the Arena.", $"Đã đóng đăng ký bang chiến: {ready} bang đủ người. Bang chiến bắt đầu lúc {HostTimeText(start, hostZone)} (giờ server); hãy ở lại Đấu trường.");
                     }
                     else if (now >= closeAt - TimeSpan.FromMinutes(10) && !this._noticeSent)
                     {
                         this._noticeSent = true;
-                        broadcast = ($"Guild war at {SydneyText(start)} (Sydney) on the Valley of Loren: sign up for your guild in the Arena window (Alt+A) before {SydneyText(closeAt)}.", $"Bang chiến lúc {SydneyText(start)} (giờ Sydney) ở Thung lũng Loren: đăng ký cho bang của bạn trong cửa sổ Đấu trường (Alt+A) trước {SydneyText(closeAt)}.");
+                        broadcast = ($"Guild war at {HostTimeText(start, hostZone)} (server time) on the Valley of Loren: sign up for your guild in the Arena window (Alt+A) before {HostTimeText(closeAt, hostZone)}.", $"Bang chiến lúc {HostTimeText(start, hostZone)} (giờ server) ở Thung lũng Loren: đăng ký cho bang của bạn trong cửa sổ Đấu trường (Alt+A) trước {HostTimeText(closeAt, hostZone)}.");
                     }
                 }
             }
@@ -488,8 +489,8 @@ public sealed class ArenaGuildWar
 
     private static string Score(Match match) => $"{match.GuildA} {match.ScoreA} : {match.ScoreB} {match.GuildB}";
 
-    private static string SydneyText(DateTime utc, bool withDay = false) =>
-        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), ArenaRanking.SydneyTime)
+    private static string HostTimeText(DateTime utc, TimeZoneInfo hostZone, bool withDay = false) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), hostZone)
             .ToString(withDay ? "ddd HH:mm" : "HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 
     private static ValueTask TellAsync(Player player, string en, string vi) =>
