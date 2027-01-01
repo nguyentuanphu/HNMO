@@ -694,7 +694,9 @@ public sealed class DuplicateItemDetector
 
         foreach (var contract in state.OpenContracts)
         {
-            if (contract.Status is EscrowContractsPlugIn.EscrowContractStatus.Released or EscrowContractsPlugIn.EscrowContractStatus.Resolved)
+            if (contract.Status is EscrowContractsPlugIn.EscrowContractStatus.Released
+                or EscrowContractsPlugIn.EscrowContractStatus.Resolved
+                or EscrowContractsPlugIn.EscrowContractStatus.Cancelled)
             {
                 continue;
             }
