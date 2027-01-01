@@ -25,15 +25,20 @@ public sealed class Row108ContestsAndReviewsSenderTests
 {
     private sealed class CapturingHandler : HttpMessageHandler
     {
-        public List<(Uri? Uri, string Body)> Calls { get; } = [];
+        public List<(HttpMethod Method, Uri? Uri, string Body)> Calls { get; } = [];
+
+        public string ContestsJson { get; set; } = "{\"contests\":[]}";
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            this.Calls.Add((request.RequestUri, body));
+            this.Calls.Add((request.Method, request.RequestUri, body));
+            var responseJson = request.Method == HttpMethod.Get && request.RequestUri?.AbsolutePath == "/api/contests"
+                ? this.ContestsJson
+                : "{\"ok\":true}";
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent("{\"ok\":true}", Encoding.UTF8, "application/json"),
+                Content = new StringContent(responseJson, Encoding.UTF8, "application/json"),
             };
         }
     }
@@ -104,16 +109,20 @@ public sealed class Row108ContestsAndReviewsSenderTests
         });
     }
 
-    /// <summary>HubContestStandingPlugIn has a single public parameterless ctor and sends aggregate counts only when enabled.</summary>
+    /// <summary>HubContestStandingPlugIn has a single public parameterless ctor, no token fields in config, checks open contests first, and sends aggregate counts only.</summary>
     [Test]
     public async Task HubContestStandingPlugIn_SinglePublicCtor_AndSendsOnlyWhenEnabledAsync()
     {
-        var ctors = typeof(HNMO.GameLogic.PlugIns.HubContests.HubContestStandingPlugIn)
-            .GetConstructors(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+        var plugInType = typeof(HNMO.GameLogic.PlugIns.HubContests.HubContestStandingPlugIn);
+        var cfgType = typeof(HNMO.GameLogic.PlugIns.HubContests.HubContestStandingConfiguration);
+        var ctors = plugInType.GetConstructors(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
         Assert.Multiple(() =>
         {
             Assert.That(ctors, Has.Length.EqualTo(1));
             Assert.That(ctors[0].GetParameters(), Is.Empty);
+            Assert.That(cfgType.GetProperty("MachineId"), Is.Null);
+            Assert.That(cfgType.GetProperty("AccountToken"), Is.Null);
+            Assert.That(cfgType.GetProperty("HubBaseUrl"), Is.Null);
         });
 
         using var handler = new CapturingHandler();
@@ -121,33 +130,36 @@ public sealed class Row108ContestsAndReviewsSenderTests
         var plugIn = new HNMO.GameLogic.PlugIns.HubContests.HubContestStandingPlugIn(() => http);
 
         // Default OFF -> sends nothing
-        var offRes = await plugIn.SendStandingAsync("bloodcastle", 7, "s6", new HNMO.GameLogic.PlugIns.HubContests.HubContestStandingConfiguration()).ConfigureAwait(false);
+        var offRes = await plugIn.SendStandingAsync("bloodcastle", 7, "s6", "hnmo-s6-s1", new HNMO.GameLogic.PlugIns.HubContests.HubContestStandingConfiguration()).ConfigureAwait(false);
         Assert.Multiple(() =>
         {
             Assert.That(offRes.Ok, Is.False);
             Assert.That(handler.Calls, Is.Empty);
         });
 
-        // Enabled -> sends aggregate finisher count only
-        var onRes = await plugIn.SendStandingAsync(
+        // Enabled, but Hub has no open contest for event-bloodcastle -> no POST
+        var noOpenRes = await plugIn.SendStandingAsync(
             "bloodcastle",
             7,
             "s6",
-            new HNMO.GameLogic.PlugIns.HubContests.HubContestStandingConfiguration
-            {
-                Enabled = true,
-                ServerCode = "hnmo-s6",
-                MachineId = "0011223344556677",
-                HubBaseUrl = "https://hub.example.test",
-                AccountToken = "test-token",
-            }).ConfigureAwait(false);
+            "hnmo-s6-s1",
+            new HNMO.GameLogic.PlugIns.HubContests.HubContestStandingConfiguration { Enabled = true }).ConfigureAwait(false);
         Assert.Multiple(() =>
         {
-            Assert.That(onRes.Ok, Is.True);
-            Assert.That(handler.Calls, Has.Count.EqualTo(1));
-            Assert.That(handler.Calls[0].Uri?.AbsolutePath, Is.EqualTo("/api/contests/submit"));
-            Assert.That(handler.Calls[0].Body, Does.Contain("\"displayScore\":7"));
-            Assert.That(handler.Calls[0].Body, Does.Not.Contain("playerName"));
+            Assert.That(noOpenRes.Ok, Is.False);
+            Assert.That(noOpenRes.Error, Is.EqualTo("no-open-contest"));
+            Assert.That(handler.Calls.TrueForAll(c => c.Method == HttpMethod.Get), Is.True);
+            Assert.That(HNMO.GameLogic.PlugIns.HubContests.HubContestStandingPlugIn.LastStatus?.Outcome, Is.EqualTo("no-open-contest"));
+            Assert.That(HNMO.GameLogic.PlugIns.HubContests.HubContestStandingPlugIn.HasOpenContest(
+                System.Text.Json.Nodes.JsonNode.Parse("{\"contests\":[{\"contestId\":\"event-bloodcastle\",\"status\":\"open\"}]}"),
+                "event-bloodcastle"), Is.True);
+            Assert.That(HNMO.GameLogic.PlugIns.HubContests.HubContestStandingPlugIn.HasOpenContest(
+                System.Text.Json.Nodes.JsonNode.Parse("{\"contests\":[{\"contestId\":\"event-bloodcastle\",\"status\":\"closed\"}]}"),
+                "event-bloodcastle"), Is.False);
+            Assert.That(HNMO.GameLogic.PlugIns.HubContests.HubContestStandingPlugIn.ResolveServerCode(
+                new HNMO.GameLogic.PlugIns.HubContests.HubContestStandingConfiguration(), "s9", null), Is.EqualTo("hnmo-s9"));
+            Assert.That(HNMO.GameLogic.PlugIns.HubContests.HubContestStandingPlugIn.ResolveServerCode(
+                new HNMO.GameLogic.PlugIns.HubContests.HubContestStandingConfiguration { ServerCode = "HNMO-S9-S2" }, "s9", null), Is.EqualTo("hnmo-s9-s2"));
         });
     }
 }
