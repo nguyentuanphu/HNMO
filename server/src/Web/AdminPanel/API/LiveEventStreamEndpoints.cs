@@ -6,6 +6,7 @@ namespace HNMO.Web.Api;
 
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.LiveEventStream;
+using HNMO.Interfaces;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -20,20 +21,26 @@ public static class LiveEventStreamEndpoints
     /// <summary>Endpoint route path.</summary>
     public const string RoutePath = "/api/events/live";
 
+    /// <summary>Single shared viewer tracker for the season so viewer limits cannot be bypassed per call.</summary>
+    internal static LiveEventStreamService SharedStreamService { get; } = new();
+
     /// <summary>Maps <c>GET /api/events/live</c>.</summary>
     public static IEndpointRouteBuilder MapLiveEventStreamEndpoints(this IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
 
-        endpoints.MapGet(RoutePath, HandleGetLiveEventsAsync);
+        endpoints.MapGet(RoutePath, (HttpContext httpContext, string? type, int? level)
+            => HandleGetLiveEventsAsync(httpContext, type, level));
         return endpoints;
     }
 
-    private static async Task<IResult> HandleGetLiveEventsAsync(
+    /// <summary>Handles <c>GET /api/events/live</c> across all running game servers of the season.</summary>
+    internal static async Task<IResult> HandleGetLiveEventsAsync(
         HttpContext httpContext,
-        IGameContext? gameContext,
         string? type,
-        int? level)
+        int? level,
+        IReadOnlyList<IGameContext>? gameContextsOverride = null,
+        LiveEventStreamService? streamServiceOverride = null)
     {
         var viewerId = ResolveSignedInViewerId(httpContext);
         if (string.IsNullOrWhiteSpace(viewerId))
@@ -41,31 +48,56 @@ public static class LiveEventStreamEndpoints
             return Results.Json(new { error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
         }
 
-        if (gameContext is null)
+        IReadOnlyList<IGameContext> contexts = gameContextsOverride ?? ResolveRunningGameContexts(httpContext.RequestServices);
+        if (contexts.Count == 0)
         {
             return Results.Json(new { error = "unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable);
         }
 
-        var plugIn = gameContext.FeaturePlugIns.GetPlugIn<LiveEventStreamPlugIn>();
-        var config = plugIn?.Configuration ?? new LiveEventStreamConfiguration();
+        var config = contexts
+            .Select(c => c.FeaturePlugIns.GetPlugIn<LiveEventStreamPlugIn>()?.Configuration)
+            .FirstOrDefault(cfg => cfg is not null)
+            ?? new LiveEventStreamConfiguration();
         if (!config.Enabled)
         {
             return Results.Json(new { error = "disabled" }, statusCode: StatusCodes.Status403Forbidden);
         }
 
-        var streamService = plugIn?.StreamService ?? new LiveEventStreamService();
+        var streamService = streamServiceOverride ?? SharedStreamService;
         var now = DateTimeOffset.UtcNow;
         if (!streamService.TryAcquireViewerSlot(viewerId, config.MaxViewers, now))
         {
             return Results.Json(new { error = "viewer_limit_reached", maxViewers = config.MaxViewers }, statusCode: StatusCodes.Status429TooManyRequests);
         }
 
-        var events = await streamService.BuildSnapshotsAsync(gameContext, config, type, level).ConfigureAwait(false);
+        var allEvents = new List<LiveEventSnapshot>();
+        foreach (var context in contexts)
+        {
+            var serverConfig = context.FeaturePlugIns.GetPlugIn<LiveEventStreamPlugIn>()?.Configuration ?? config;
+            if (!serverConfig.Enabled)
+            {
+                continue;
+            }
+
+            var events = await streamService.BuildSnapshotsAsync(context, serverConfig, type, level).ConfigureAwait(false);
+            allEvents.AddRange(events);
+        }
+
         return Results.Json(new LiveEventStreamResponse(
             Enabled: true,
             ActiveViewers: streamService.GetActiveViewerCount(now),
             MaxViewers: config.MaxViewers,
-            Events: events));
+            Events: allEvents));
+    }
+
+    private static IReadOnlyList<IGameContext> ResolveRunningGameContexts(IServiceProvider? serviceProvider)
+    {
+        if (serviceProvider?.GetService(typeof(IList<IManageableServer>)) is not IList<IManageableServer> servers)
+        {
+            return [];
+        }
+
+        return servers.OfType<IGameServer>().Select(gs => gs.Context).ToList();
     }
 
     /// <summary>

@@ -72,4 +72,39 @@ public sealed class LiveEventStreamTests
             Assert.That(LiveEventStreamService.IsHiddenFromSpectators(visible), Is.False);
         });
     }
+
+    [Test]
+    public async ValueTask Endpoint_Returns401Unauthenticated_403WhenOff_200WhenOnAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        var streamService = new LiveEventStreamService();
+
+        var anonHttp = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        var r401 = await HNMO.Web.Api.LiveEventStreamEndpoints.HandleGetLiveEventsAsync(anonHttp, null, null, [context], streamService).ConfigureAwait(false);
+        var s401 = (r401 as Microsoft.AspNetCore.Http.IStatusCodeHttpResult)?.StatusCode;
+
+        var authedHttp = new Microsoft.AspNetCore.Http.DefaultHttpContext
+        {
+            User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
+                [new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Name, "viewer1")],
+                authenticationType: "TestAuth")),
+        };
+
+        var r403 = await HNMO.Web.Api.LiveEventStreamEndpoints.HandleGetLiveEventsAsync(authedHttp, null, null, [context], streamService).ConfigureAwait(false);
+        var s403 = (r403 as Microsoft.AspNetCore.Http.IStatusCodeHttpResult)?.StatusCode;
+
+        context.FeaturePlugIns.AddPlugIn(new LiveEventStreamPlugIn
+        {
+            Configuration = new LiveEventStreamConfiguration { Enabled = true, MaxViewers = 10 },
+        }, true);
+        var r200 = await HNMO.Web.Api.LiveEventStreamEndpoints.HandleGetLiveEventsAsync(authedHttp, null, null, [context], streamService).ConfigureAwait(false);
+        var s200 = (r200 as Microsoft.AspNetCore.Http.IStatusCodeHttpResult)?.StatusCode;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(s401, Is.EqualTo(401));
+            Assert.That(s403, Is.EqualTo(403));
+            Assert.That(s200, Is.EqualTo(200));
+        });
+    }
 }
