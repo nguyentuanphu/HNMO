@@ -88,13 +88,16 @@ public class BotMiniGameHandlerTest
         var persistenceContext = gameContext.PersistenceContextProvider.CreateNewContext(gameContext.Configuration);
         var definition = persistenceContext.CreateNew<MiniGameDefinition>();
         definition.Type = MiniGameType.BloodCastle;
+        definition.IsActive = true;
         definition.MapCreationPolicy = MiniGameMapCreationPolicy.Shared;
         definition.EnterDuration = TimeSpan.FromMinutes(1);
         definition.GameDuration = TimeSpan.FromMinutes(5);
         definition.ExitDuration = TimeSpan.FromMinutes(1);
         definition.MaximumPlayerCount = 10;
         var entrance = persistenceContext.CreateNew<ExitGate>();
-        entrance.Map = gameContext.Configuration.Maps.Single();
+        var entranceMap = gameContext.Configuration.Maps.Single();
+        entranceMap.IsActive = true;
+        entrance.Map = entranceMap;
         definition.Entrance = entrance;
         definition.GameLevel = 1;
         definition.MinimumCharacterLevel = 1;
@@ -114,8 +117,11 @@ public class BotMiniGameHandlerTest
             {
                 Assert.That(entered, Is.True);
                 Assert.That(bot.CurrentMiniGame, Is.Not.Null);
-                Assert.That(bot.CurrentMiniGame!.Definition.Type, Is.EqualTo(MiniGameType.BloodCastle));
-                Assert.That(bot.CurrentMap, Is.SameAs(bot.CurrentMiniGame.Map));
+                if (bot.CurrentMiniGame is { } current)
+                {
+                    Assert.That(current.Definition.Type, Is.EqualTo(MiniGameType.BloodCastle));
+                    Assert.That(bot.CurrentMap, Is.SameAs(current.Map));
+                }
             });
         }
         finally

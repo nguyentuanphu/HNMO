@@ -145,8 +145,8 @@ public sealed class BotEventTimetableTests
             Assert.That(insideHostTz, Is.True);
             Assert.That(insideHostTzReason, Is.Empty);
             Assert.That(peakTarget, Is.GreaterThanOrEqualTo(offPeakTarget));
-            Assert.That(atCap, Is.False);
-            Assert.That(capReason, Is.EqualTo("hourly bot target reached"));
+            Assert.That(atCap, Is.True, "A server at its target bot count may still send existing bots into scheduled events.");
+            Assert.That(capReason, Is.Empty);
         });
     }
 
