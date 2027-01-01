@@ -1,0 +1,266 @@
+// <copyright file="HostRestartTracker.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.Administration;
+
+using System.Threading;
+using HNMO.GameLogic.ActivityLog;
+
+/// <summary>
+/// Single source of truth classifying host settings as startup-only vs live-reloadable,
+/// comparing saved settings against the process startup baseline to emit one deduplicated yellow banner,
+/// handling planned update/restart countdown notices, and failing closed on live-apply errors.
+/// </summary>
+public sealed class HostRestartTracker
+{
+    private static readonly Dictionary<string, (HostSettingApplicability Applicability, string Domain)> Classification =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            // Startup-only (restart required)
+            ["NetworkPorts"] = (HostSettingApplicability.StartupOnly, "network"),
+            ["ListenUrls"] = (HostSettingApplicability.StartupOnly, "network"),
+            ["GameAddress"] = (HostSettingApplicability.StartupOnly, "network"),
+            ["GameAddressRefreshInterval"] = (HostSettingApplicability.StartupOnly, "network"),
+            ["LanDiscovery"] = (HostSettingApplicability.StartupOnly, "network"),
+            ["IdleTimeout"] = (HostSettingApplicability.StartupOnly, "network"),
+            ["ManagementPort"] = (HostSettingApplicability.StartupOnly, "network"),
+            ["PreAuthRateLimit"] = (HostSettingApplicability.StartupOnly, "pre-auth"),
+            ["PreAuthStrikes"] = (HostSettingApplicability.StartupOnly, "pre-auth"),
+            ["PreAuthBanSettings"] = (HostSettingApplicability.StartupOnly, "pre-auth"),
+            ["PreAuthExemptions"] = (HostSettingApplicability.StartupOnly, "pre-auth"),
+            ["DatabaseHost"] = (HostSettingApplicability.StartupOnly, "database"),
+            ["DatabaseName"] = (HostSettingApplicability.StartupOnly, "database"),
+            ["DatabaseUser"] = (HostSettingApplicability.StartupOnly, "database"),
+            ["DatabasePassword"] = (HostSettingApplicability.StartupOnly, "database"),
+            ["DatabasePort"] = (HostSettingApplicability.StartupOnly, "database"),
+            ["DatabaseSharedHostMode"] = (HostSettingApplicability.StartupOnly, "database"),
+            ["FilesystemPaths"] = (HostSettingApplicability.StartupOnly, "paths"),
+            ["LauncherToggle"] = (HostSettingApplicability.StartupOnly, "launcher"),
+            ["RelayAllowlist"] = (HostSettingApplicability.StartupOnly, "relay"),
+            ["RelayLoopback"] = (HostSettingApplicability.StartupOnly, "relay"),
+            ["RelayTimeout"] = (HostSettingApplicability.StartupOnly, "relay"),
+            ["HostTimeZone"] = (HostSettingApplicability.StartupOnly, "timezone"),
+            ["ActiveSeasons"] = (HostSettingApplicability.StartupOnly, "seasons"),
+            ["HiddenSeasons"] = (HostSettingApplicability.StartupOnly, "seasons"),
+
+            // Live (no restart required)
+            ["PublicDisplayAddress"] = (HostSettingApplicability.Live, "display"),
+            ["UpnpOptions"] = (HostSettingApplicability.Live, "upnp"),
+            ["WindowTheme"] = (HostSettingApplicability.Live, "theme"),
+            ["MultiSeasonSimultaneousLogin"] = (HostSettingApplicability.Live, "sessions"),
+            ["DirectoryListing"] = (HostSettingApplicability.Live, "directory"),
+            ["LicensePath"] = (HostSettingApplicability.Live, "license"),
+            ["UpdateQuietTime"] = (HostSettingApplicability.Live, "updates"),
+            ["WelcomeCoins"] = (HostSettingApplicability.Live, "gifts"),
+            ["GiftOptions"] = (HostSettingApplicability.Live, "gifts"),
+            ["GmItemCommandToggle"] = (HostSettingApplicability.Live, "gm"),
+            ["AdminGoogleSignIn"] = (HostSettingApplicability.Live, "auth"),
+            ["TunnelMetadata"] = (HostSettingApplicability.Live, "metadata"),
+            ["StorageMetadata"] = (HostSettingApplicability.Live, "metadata"),
+            ["BrandingMetadata"] = (HostSettingApplicability.Live, "metadata"),
+        };
+
+    private readonly Lock _gate = new();
+    private Dictionary<string, string> _baseline = new(StringComparer.OrdinalIgnoreCase);
+    private bool _baselineCaptured;
+
+    /// <summary>Gets the classification for <paramref name="settingKey"/> (defaults unknown keys to <see cref="HostSettingApplicability.StartupOnly"/>).</summary>
+    /// <param name="settingKey">The host setting key.</param>
+    /// <returns>The applicability classification.</returns>
+    public static HostSettingApplicability Classify(string settingKey)
+        => Classification.TryGetValue(settingKey, out var entry)
+            ? entry.Applicability
+            : HostSettingApplicability.StartupOnly;
+
+    /// <summary>
+    /// Applies a saved live-reloadable setting fail-closed: if no hook is registered or the hook throws/returns false,
+    /// retains the previous valid in-memory configuration and returns a clear bilingual failure notice.
+    /// </summary>
+    /// <typeparam name="T">Configuration type.</typeparam>
+    /// <param name="settingKey">The live-reloadable setting key.</param>
+    /// <param name="newValue">The newly saved candidate value.</param>
+    /// <param name="applyHook">Optional live-apply callback returning <c>true</c> on success.</param>
+    /// <returns>The <see cref="LiveApplyResult"/>.</returns>
+    public static LiveApplyResult TryApplyLive<T>(string settingKey, T newValue, Func<T, bool>? applyHook)
+    {
+        if (Classify(settingKey) != HostSettingApplicability.Live)
+        {
+            return new(
+                false,
+                true,
+                $"'{settingKey}' requires a server restart; current running value remains active.",
+                $"'{settingKey}' cần khởi động lại máy chủ; giá trị đang chạy vẫn được giữ nguyên.");
+        }
+
+        if (applyHook is null)
+        {
+            return new(
+                false,
+                true,
+                $"'{settingKey}' was saved, but no live-apply hook is registered; previous setting stays active.",
+                $"'{settingKey}' đã lưu nhưng chưa có bộ áp dụng nóng; cấu hình cũ vẫn đang chạy.");
+        }
+
+        try
+        {
+            if (applyHook(newValue))
+            {
+                return new(true, false, $"'{settingKey}' applied live.", $"'{settingKey}' đã được áp dụng ngay.");
+            }
+        }
+#pragma warning disable CA1031 // Live-apply failure must keep the previous valid in-memory config running.
+        catch
+#pragma warning restore CA1031
+        {
+        }
+
+        return new(
+            false,
+            true,
+            $"'{settingKey}' was saved, but live apply failed; previous valid configuration remains active.",
+            $"'{settingKey}' đã lưu nhưng áp dụng nóng thất bại; cấu hình hợp lệ cũ vẫn đang chạy.");
+    }
+
+    /// <summary>Executes a planned update/restart notice, optionally saving all players and recording an activity-log entry.</summary>
+    /// <param name="request">The restart request.</param>
+    /// <param name="operatorName">The operator account name.</param>
+    /// <param name="saveAllPlayersAsync">Callback saving all online players.</param>
+    /// <param name="broadcastAsync">Callback broadcasting bilingual EN/VI notice.</param>
+    /// <param name="disconnectAllAsync">Callback disconnecting players cleanly after save.</param>
+    /// <param name="activityLog">Optional activity log service recording an <see cref="ActivityEventKind.AdminNotice"/> entry.</param>
+    /// <returns>The <see cref="PlannedRestartResult"/>.</returns>
+    public static async ValueTask<PlannedRestartResult> ExecutePlannedRestartAsync(
+        PlannedRestartRequest request,
+        string operatorName,
+        Func<ValueTask> saveAllPlayersAsync,
+        Func<string, string, ValueTask> broadcastAsync,
+        Func<ValueTask> disconnectAllAsync,
+        ActivityLogService? activityLog = null)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(saveAllPlayersAsync);
+        ArgumentNullException.ThrowIfNull(broadcastAsync);
+        ArgumentNullException.ThrowIfNull(disconnectAllAsync);
+
+        var sentNotice = false;
+        var immediate = false;
+        var en = string.Empty;
+        var vi = string.Empty;
+
+        if (request.MinutesUntilRestart is { } rawMinutes)
+        {
+            var minutes = Math.Max(0, rawMinutes);
+            immediate = minutes == 0;
+            sentNotice = true;
+            if (immediate)
+            {
+                en = "Server is restarting now. Your progress is being saved.";
+                vi = "Máy chủ đang khởi động lại ngay bây giờ. Dữ liệu đang được lưu.";
+            }
+            else
+            {
+                en = $"Server will restart for maintenance in {minutes} minute(s).";
+                vi = $"Máy chủ sẽ khởi động lại bảo trì sau {minutes} phút.";
+            }
+
+            await broadcastAsync(en, vi).ConfigureAwait(false);
+        }
+
+        if (request.SaveAllPlayers)
+        {
+            await saveAllPlayersAsync().ConfigureAwait(false);
+        }
+
+        activityLog?.Enqueue(new ActivityLogEntry
+        {
+            Kind = ActivityEventKind.AdminNotice,
+            Account = operatorName ?? string.Empty,
+            ItemSummary = "PlannedRestart",
+            Details = $"Minutes={request.MinutesUntilRestart?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none"};SaveAll={request.SaveAllPlayers};Reason={request.Reason ?? string.Empty}",
+        });
+
+        await disconnectAllAsync().ConfigureAwait(false);
+        return new PlannedRestartResult(sentNotice, immediate, request.SaveAllPlayers, en, vi);
+    }
+
+    /// <summary>Captures the startup-only baseline snapshot once at server startup.</summary>
+    /// <param name="startupSettings">Key/value snapshot of startup settings.</param>
+    public void CaptureBaseline(IReadOnlyDictionary<string, string?> startupSettings)
+    {
+        ArgumentNullException.ThrowIfNull(startupSettings);
+        lock (this._gate)
+        {
+            if (this._baselineCaptured)
+            {
+                return;
+            }
+
+            this._baselineCaptured = true;
+            foreach (var (key, value) in startupSettings)
+            {
+                if (Classify(key) == HostSettingApplicability.StartupOnly)
+                {
+                    this._baseline[key] = value ?? string.Empty;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Compares <paramref name="currentSavedSettings"/> against the startup baseline and returns
+    /// one deduplicated yellow banner only while at least one startup-only field differs.
+    /// </summary>
+    /// <param name="currentSavedSettings">Current saved host settings.</param>
+    /// <param name="databasePasswordChanged">True when a new database password was saved since startup.</param>
+    /// <returns>The deduplicated <see cref="RestartBannerState"/>.</returns>
+    public RestartBannerState EvaluateBanner(IReadOnlyDictionary<string, string?> currentSavedSettings, bool databasePasswordChanged = false)
+    {
+        ArgumentNullException.ThrowIfNull(currentSavedSettings);
+        var domains = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        lock (this._gate)
+        {
+            if (databasePasswordChanged)
+            {
+                domains.Add("database");
+            }
+
+            foreach (var (key, baselineValue) in this._baseline)
+            {
+                var currentValue = currentSavedSettings.TryGetValue(key, out var raw) ? raw ?? string.Empty : string.Empty;
+                if (!string.Equals(baselineValue, currentValue, StringComparison.Ordinal))
+                {
+                    domains.Add(Classification.TryGetValue(key, out var meta) ? meta.Domain : key);
+                }
+            }
+
+            foreach (var (key, raw) in currentSavedSettings)
+            {
+                if (this._baseline.ContainsKey(key) || Classify(key) != HostSettingApplicability.StartupOnly)
+                {
+                    continue;
+                }
+
+                if (!string.IsNullOrEmpty(raw))
+                {
+                    domains.Add(Classification.TryGetValue(key, out var meta) ? meta.Domain : key);
+                }
+            }
+        }
+
+        if (domains.Count == 0)
+        {
+            return new RestartBannerState(false, "none", [], string.Empty, string.Empty);
+        }
+
+        var ordered = domains.Order(StringComparer.OrdinalIgnoreCase).ToList();
+        var joined = string.Join(", ", ordered);
+        return new RestartBannerState(
+            true,
+            "warning",
+            ordered,
+            $"Server restart required to apply changes ({joined}).",
+            $"Cần khởi động lại máy chủ để áp dụng thay đổi ({joined}).");
+    }
+}
