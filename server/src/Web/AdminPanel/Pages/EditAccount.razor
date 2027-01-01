@@ -18,6 +18,23 @@
     return;
 }
 
+@if (this.Model is null && this.IsNotFound)
+{
+    <div class="alert alert-warning" role="status" id="account-entity-not-found">
+        @(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi"
+            ? "Không tìm thấy nhân vật hoặc mục được yêu cầu trong tài khoản này."
+            : "The requested character or record was not found in this account.")
+    </div>
+    <a class="btn btn-secondary" href="accounts" title="@HelpResources.PageHelpHintNavigate">@HelpResources.SeasonAccountBackToList</a>
+    return;
+}
+
+@if (this.Model is null && this.IsLoading)
+{
+    <p id="account-entity-loading">@HelpResources.Loading</p>
+    return;
+}
+
 <RawEditorBanner ModelType="@this.Type" EntityId="@this.Id" ShowWarning="@this.CanWrite" />
 <div class="mb-2">
     <InfoTip WhatItChangesEn="Edits raw account properties, characters, and vault items in the season database."
