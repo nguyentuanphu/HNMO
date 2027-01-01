@@ -1157,6 +1157,30 @@ public sealed class HumanLoopAutoPlayTests
         Assert.That(HumanLoopAutoPlayService.IsCharacterAfkSummaryEnabled(remote), Is.False);
     }
 
+    /// <summary>A player who never chose a split can switch the other choices, also with a client that sends zero shares.</summary>
+    [Test]
+    public async ValueTask ChoicesAreSavedForAPlayerWithoutASplitAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        var (remote, output) = await CreatePrefsRemotePlayerAsync(context).ConfigureAwait(false);
+        var handler = CreatePrefsHandler();
+
+        await SendPrefsPacketAsync(handler, remote, "{\"autoStatEnabled\":false,\"strPercent\":0,\"agiPercent\":0,\"vitPercent\":0,\"enePercent\":0,\"cmdPercent\":0,\"autoMapProgression\":true}").ConfigureAwait(false);
+        var answer = ReadLastPrefsResponse(output).RootElement;
+        Assert.That(answer.GetProperty("ok").GetBoolean(), Is.True);
+        Assert.That(answer.GetProperty("autoMapProgression").GetBoolean(), Is.True);
+        Assert.That(answer.TryGetProperty("allowAutoStat", out _), Is.True);
+        Assert.That(answer.TryGetProperty("allowAntiPkRetreat", out _), Is.True);
+
+        await SendPrefsPacketAsync(handler, remote, "{\"autoStatEnabled\":true}").ConfigureAwait(false);
+        answer = ReadLastPrefsResponse(output).RootElement;
+        Assert.That(answer.GetProperty("ok").GetBoolean(), Is.True);
+        Assert.That(answer.GetProperty("autoStatEnabled").GetBoolean(), Is.True);
+        var sum = answer.GetProperty("strPercent").GetInt32() + answer.GetProperty("agiPercent").GetInt32() + answer.GetProperty("vitPercent").GetInt32()
+            + answer.GetProperty("enePercent").GetInt32() + answer.GetProperty("cmdPercent").GetInt32();
+        Assert.That(sum, Is.EqualTo(100));
+    }
+
     private static async ValueTask<(HNMO.GameServer.RemoteView.RemotePlayer Player, System.IO.MemoryStream Output)> CreatePrefsRemotePlayerAsync(IGameContext gameContext)
     {
         var template = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);

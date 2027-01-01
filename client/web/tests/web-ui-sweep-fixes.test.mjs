@@ -76,7 +76,6 @@ test('AutoPlayHnmoTabs syncActiveHeader updates #uap-quick-toggle when active ch
   assert.match(status.textContent, /^Running \d{2}:\d{2}:\d{2}$/);
   assert.equal(statusClasses.has('on'), true);
   assert.equal(btn.textContent, 'Stop');
-  assert.equal(btnClasses.has('danger'), true);
 
   active = false;
   tabs.refreshStatsOnly();

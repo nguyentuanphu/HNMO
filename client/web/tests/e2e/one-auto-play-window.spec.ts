@@ -424,6 +424,7 @@ for (const mode of [
         saveText: (btnSave.textContent ?? '').trim(),
         scrollOverflowX: scroll.scrollWidth > scroll.clientWidth + 2,
         isRedTheme: rootEl.classList.contains('hnmo-theme-red'),
+        isClassicTheme: rootEl.classList.contains('hnmo-theme-classic'),
       };
     });
 
@@ -435,6 +436,7 @@ for (const mode of [
     expect(layout.saveText).toBe(mode.language === 'vi' ? 'Lưu' : 'Save');
     expect(layout.scrollOverflowX).toBe(false);
     expect(layout.isRedTheme).toBe(mode.season === 's9' || mode.season === 'classic');
+    expect(layout.isClassicTheme).toBe(mode.season === 'classic');
 
     await expectNoPageErrors(errors);
   });

@@ -14,9 +14,18 @@ export interface AutoPlayPrefsState {
   antiPkRetreat: boolean;
   autoMapProgression: boolean;
   autoJoinEvents: boolean;
+  autoReset: boolean;
+  afkSummary: boolean;
+  allowAutoStat: boolean;
+  allowAntiPkRetreat: boolean;
   allowAutoMapProgression: boolean;
   allowAutoJoinEvents: boolean;
+  allowAutoReset: boolean;
+  allowAfkSummary: boolean;
 }
+
+export const AUTO_PLAY_SPLIT_KEYS = ['strPercent', 'agiPercent', 'vitPercent', 'enePercent', 'cmdPercent'] as const;
+export type AutoPlaySplit = Record<(typeof AUTO_PLAY_SPLIT_KEYS)[number], number>;
 
 export interface AutoPlayPrefsResponse {
   ok: boolean;
@@ -35,8 +44,14 @@ export function defaultAutoPlayPrefsState(): AutoPlayPrefsState {
     antiPkRetreat: false,
     autoMapProgression: false,
     autoJoinEvents: false,
+    autoReset: false,
+    afkSummary: true,
+    allowAutoStat: false,
+    allowAntiPkRetreat: false,
     allowAutoMapProgression: false,
     allowAutoJoinEvents: false,
+    allowAutoReset: false,
+    allowAfkSummary: false,
   };
 }
 
@@ -57,18 +72,11 @@ export function encodeAutoPlayPrefsQuery(): Uint8Array {
   return encodeF5Packet(AUTO_PLAY_PREFS_REQUEST, { queryOnly: true });
 }
 
-export function encodeAutoPlayPrefsSave(state: AutoPlayPrefsState): Uint8Array {
-  return encodeF5Packet(AUTO_PLAY_PREFS_REQUEST, {
-    autoStatEnabled: state.autoStatEnabled,
-    strPercent: state.strPercent,
-    agiPercent: state.agiPercent,
-    vitPercent: state.vitPercent,
-    enePercent: state.enePercent,
-    cmdPercent: state.cmdPercent,
-    antiPkRetreat: state.antiPkRetreat,
-    autoMapProgression: state.autoMapProgression,
-    autoJoinEvents: state.autoJoinEvents,
-  });
+export type AutoPlayPrefsChange = Partial<Pick<AutoPlayPrefsState, AutoPlayPrefSwitchKey> & AutoPlaySplit>;
+
+/** Only what the player changed: the server keeps every choice that isn't named. */
+export function encodeAutoPlayPrefsSave(change: AutoPlayPrefsChange): Uint8Array {
+  return encodeF5Packet(AUTO_PLAY_PREFS_REQUEST, change);
 }
 
 export function decodeAutoPlayPrefsResponse(bytes: Uint8Array, prev: AutoPlayPrefsState = defaultAutoPlayPrefsState()): AutoPlayPrefsResponse | null {
@@ -111,8 +119,14 @@ export function decodeAutoPlayPrefsResponse(bytes: Uint8Array, prev: AutoPlayPre
     antiPkRetreat: boolOr('antiPkRetreat', prev.antiPkRetreat),
     autoMapProgression: boolOr('autoMapProgression', prev.autoMapProgression),
     autoJoinEvents: boolOr('autoJoinEvents', prev.autoJoinEvents),
+    autoReset: boolOr('autoReset', prev.autoReset),
+    afkSummary: boolOr('afkSummary', prev.afkSummary),
+    allowAutoStat: boolOr('allowAutoStat', prev.allowAutoStat),
+    allowAntiPkRetreat: boolOr('allowAntiPkRetreat', prev.allowAntiPkRetreat),
     allowAutoMapProgression: allowMap,
     allowAutoJoinEvents: allowEvents,
+    allowAutoReset: boolOr('allowAutoReset', prev.allowAutoReset),
+    allowAfkSummary: boolOr('allowAfkSummary', prev.allowAfkSummary),
   };
   return {
     ok: parsed.ok !== false,
@@ -129,7 +143,7 @@ export function formatAutoPlayPrefsError(error: string | null): string {
   return vi ? `Không lưu được lựa chọn Auto Play (${error}).` : `Could not save Auto Play choice (${error}).`;
 }
 
-export type AutoPlayPrefSwitchKey = 'autoStatEnabled' | 'antiPkRetreat' | 'autoMapProgression' | 'autoJoinEvents';
+export type AutoPlayPrefSwitchKey = 'autoStatEnabled' | 'antiPkRetreat' | 'autoMapProgression' | 'autoJoinEvents' | 'autoReset' | 'afkSummary';
 
 export class AutoPlayPrefsClient {
   private confirmed: AutoPlayPrefsState = defaultAutoPlayPrefsState();
@@ -159,12 +173,20 @@ export class AutoPlayPrefsClient {
   }
 
   setSwitch(key: AutoPlayPrefSwitchKey, next: boolean): boolean {
-    const previous = this.confirmed[key];
-    this.draft = { ...this.draft, [key]: next };
+    return this.save({ [key]: next });
+  }
+
+  /** Saves how the points are split; the five shares have to make 100. */
+  setSplit(split: AutoPlaySplit): boolean {
+    return this.save(split);
+  }
+
+  private save(change: AutoPlayPrefsChange): boolean {
+    this.draft = { ...this.draft, ...change };
     this.emit();
-    const sent = this.sendPacket(encodeAutoPlayPrefsSave(this.draft));
+    const sent = this.sendPacket(encodeAutoPlayPrefsSave(change));
     if (sent === false) {
-      this.draft = { ...this.confirmed, [key]: previous };
+      this.draft = { ...this.confirmed };
       this.emit();
       this.onError?.(formatAutoPlayPrefsError('save_failed'));
       return false;

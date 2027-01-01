@@ -105,6 +105,7 @@ test('A2: all 16 Autoplay character toggles/values default OFF (false / 0 / cust
   assert.match(onePageSrc, /patrolIdleSeconds[\s\S]*?0,\s*120/);
   assert.match(onePageSrc, /#panel\.hnmo-onepage-panel > :not\(#hnmo_autoplay_onepage\)/);
   assert.match(onePageSrc, /hnmo-theme-red/);
+  assert.match(onePageSrc, /hnmo-theme-classic/);
   assert.match(onePageSrc, /hnmo-theme-blue/);
   assert.match(onePageSrc, /data-ap-tab=/);
 

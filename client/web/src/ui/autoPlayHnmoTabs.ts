@@ -1,11 +1,12 @@
 // Auto Play 5-tab unified window: Chiến đấu, Hồi phục, Nhặt đồ, Nâng cao, Mẫu lưu.
-// Blue theme for Season 6.3 & Arena; dark red theme for Season 9 & Classic.
+// Drawn by us, approved by the owner: steel and blue for Season 6.3 and Arena, bronze and red for Season 9, gold-bronze and
+// dark red for Classic.
 
 import { currentLanguage } from '../i18n.js';
 import { currentSeason } from '../dataRoot.js';
 import { normalizeExtraItems, PetAttackMode, SkillActivation, type AutoPlayConfig } from '../game/autoPlayConfig.js';
 import { defaultExtrasSettings, type AutoPlayExtras, type AutoPlayExtrasSettings, type UltimateFeatureKey, type UltimatePreset } from '../game/autoPlayExtras.js';
-import type { AutoPlayPrefsClient, AutoPlayPrefSwitchKey } from '../game/autoPlayPrefs.js';
+import { AUTO_PLAY_SPLIT_KEYS, type AutoPlayPrefsClient, type AutoPlayPrefsState, type AutoPlayPrefSwitchKey, type AutoPlaySplit } from '../game/autoPlayPrefs.js';
 import type { TargetPriority } from '../game/autoPlay.js';
 import { skillIconSprite, skillInfo } from '../game/skills.js';
 import { fitOverflowingLines } from './nativeText.js';
@@ -95,25 +96,29 @@ const HNMO_TABS_CSS = `
   display: none !important;
 }
 .hnmo-onepage {
-  --ap-bg: #0d1624;
-  --ap-header-bg: #0a1320;
-  --ap-surface: #111c2d;
-  --ap-border: #2a4b73;
-  --ap-border-soft: #1d3554;
-  --ap-accent: #2d7dd2;
-  --ap-accent-bright: #4aa3ff;
-  --ap-tab-active-bg: #1f4f82;
-  --ap-text: #eef3f9;
-  --ap-muted: #8f9fb3;
-  --ap-gold: #e6c15a;
+  --ap-metal: linear-gradient(135deg, #f4f7fa 0%, #7e8a97 22%, #4a545f 55%, #9fabb6 100%);
+  --ap-line: #7d8995;
+  --ap-line-soft: #566270;
+  --ap-ground: linear-gradient(180deg, #1c232b 0%, #14181d 100%);
+  --ap-header-bg: linear-gradient(180deg, #33485c 0%, #1a2733 100%);
+  --ap-tab-active-bg: linear-gradient(180deg, #16222e 0%, #2f6596 100%);
+  --ap-btn-bg: linear-gradient(180deg, #4d83b3 0%, #2b5f90 100%);
+  --ap-accent: #2f6a9e;
+  --ap-accent-bright: #6fb4ee;
+  --ap-text: #ffffff;
+  --ap-muted: #d3dae1;
+  --ap-gold: #ffffff;
+  position: relative;
   width: 100%;
   height: 100%;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  background: var(--ap-bg);
-  border: 1px solid var(--ap-border);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72);
+  padding: 5px;
+  background: var(--ap-ground) padding-box, var(--ap-metal) border-box;
+  border: 2px solid transparent;
+  outline: 2px solid #0b0a09;
+  outline-offset: -5px;
   color: var(--ap-text);
   font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
   font-size: 12px;
@@ -121,25 +126,44 @@ const HNMO_TABS_CSS = `
   user-select: none;
   overflow: hidden;
 }
+.hnmo-onepage::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 1px solid var(--ap-line-soft);
+  pointer-events: none;
+}
 .hnmo-onepage.hnmo-theme-red {
-  --ap-bg: #130b09;
-  --ap-header-bg: #1a0d0a;
-  --ap-surface: #1c100d;
-  --ap-border: #6b291a;
-  --ap-border-soft: #421a11;
-  --ap-accent: #c04020;
-  --ap-accent-bright: #e65c35;
-  --ap-tab-active-bg: #7a2614;
-  --ap-muted: #b09890;
+  --ap-metal: linear-gradient(135deg, #f3ddc9 0%, #a5764d 22%, #4e3322 55%, #a87b50 100%);
+  --ap-line: #a67a4f;
+  --ap-line-soft: #6d5038;
+  --ap-ground: linear-gradient(180deg, #1f1411 0%, #15100d 100%);
+  --ap-header-bg: linear-gradient(180deg, #7a1a10 0%, #3a0d08 100%);
+  --ap-tab-active-bg: linear-gradient(180deg, #1c0f0b 0%, #7c2c17 100%);
+  --ap-btn-bg: linear-gradient(180deg, #d0593a 0%, #a83617 100%);
+  --ap-accent: #b23f1e;
+  --ap-accent-bright: #ff7c47;
+  --ap-muted: #e4dbd2;
+}
+.hnmo-onepage.hnmo-theme-classic {
+  --ap-metal: linear-gradient(135deg, #f6efdf 0%, #a89264 22%, #4d4230 55%, #a48d5c 100%);
+  --ap-line: #a8905c;
+  --ap-line-soft: #6f6144;
+  --ap-ground: linear-gradient(180deg, #1e1913 0%, #15120e 100%);
+  --ap-header-bg: linear-gradient(180deg, #5c2420 0%, #2c1411 100%);
+  --ap-tab-active-bg: linear-gradient(180deg, #1c1310 0%, #722420 100%);
+  --ap-btn-bg: linear-gradient(180deg, #c04b44 0%, #952822 100%);
+  --ap-accent: #9f2a24;
+  --ap-accent-bright: #ee5a4b;
 }
 .hnmo-ap-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 12px;
+  padding: 6px 8px 6px 12px;
   background: var(--ap-header-bg);
-  border-bottom: 1px solid var(--ap-border);
+  border-bottom: 1px solid var(--ap-line);
   flex: 0 0 auto;
 }
 .hnmo-ap-title {
@@ -147,7 +171,7 @@ const HNMO_TABS_CSS = `
   font-size: 18px;
   font-weight: 700;
   color: #ffffff;
-  letter-spacing: 0.2px;
+  text-shadow: 1px 1px 0 #000000, 0 0 3px #000000;
   white-space: nowrap;
 }
 .hnmo-ap-head-right {
@@ -157,55 +181,50 @@ const HNMO_TABS_CSS = `
   flex: 0 0 auto;
 }
 .hnmo-ap-status {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
-  color: var(--ap-muted);
+  color: #ffffff;
   white-space: nowrap;
 }
 .hnmo-ap-status.on {
-  color: #4ade80;
+  color: #8ef06a;
 }
 .hnmo-ap-run-btn {
-  border: 1px solid var(--ap-accent-bright);
-  background: var(--ap-accent);
+  border: 1px solid var(--ap-line);
+  background: var(--ap-btn-bg);
   color: #ffffff;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
-  padding: 4px 12px;
-  border-radius: 3px;
+  padding: 4px 11px;
   cursor: pointer;
   white-space: nowrap;
-}
-.hnmo-ap-run-btn.danger {
-  background: #b91c1c;
-  border-color: #ef4444;
 }
 .hnmo-ap-close-btn {
   border: none;
   background: transparent;
-  color: #cfd8e3;
-  font-size: 16px;
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 700;
   line-height: 1;
-  padding: 2px 5px;
+  padding: 2px 6px;
   cursor: pointer;
 }
 .hnmo-ap-close-btn:hover { color: #ffffff; }
 .hnmo-ap-tabs {
   display: flex;
   align-items: stretch;
-  background: var(--ap-header-bg);
-  border-bottom: 1px solid var(--ap-border);
+  border-bottom: 1px solid var(--ap-line);
   flex: 0 0 auto;
 }
 .hnmo-ap-tab {
   flex: 1 1 0;
   border: none;
-  border-bottom: 2px solid transparent;
+  border-bottom: 3px solid transparent;
   background: transparent;
-  color: var(--ap-muted);
-  font-size: 11px;
+  color: #ffffff;
+  font-size: 11.5px;
   font-weight: 600;
-  padding: 7px 3px;
+  padding: 7px 2px 5px;
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
@@ -230,15 +249,15 @@ const HNMO_TABS_CSS = `
   gap: 8px;
 }
 .hnmo-ap-scroll::-webkit-scrollbar { width: 6px; }
-.hnmo-ap-scroll::-webkit-scrollbar-track { background: var(--ap-header-bg); }
-.hnmo-ap-scroll::-webkit-scrollbar-thumb { background: var(--ap-border); border-radius: 3px; }
+.hnmo-ap-scroll::-webkit-scrollbar-track { background: #0c0b0a; }
+.hnmo-ap-scroll::-webkit-scrollbar-thumb { background: var(--ap-line); }
 .hnmo-sec-title {
   border-left: 3px solid var(--ap-accent-bright);
   padding-left: 7px;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 700;
   color: #ffffff;
-  margin: 2px 0 2px;
+  margin: 2px 0;
 }
 .hnmo-col { display: flex; flex-direction: column; gap: 6px; }
 .hnmo-row {
@@ -258,22 +277,22 @@ const HNMO_TABS_CSS = `
   flex: 1 1 auto;
 }
 .hnmo-label {
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 700;
   color: var(--ap-text);
   word-break: break-word;
 }
 .hnmo-sublabel {
-  font-size: 10px;
+  font-size: 10.5px;
   color: var(--ap-muted);
 }
 .hnmo-switch {
   position: relative;
-  width: 34px;
-  height: 18px;
+  width: 36px;
+  height: 19px;
   border-radius: 999px;
-  background: #2b323d;
-  border: 1px solid #4c5666;
+  background: #2b2622;
+  border: 1px solid #8b857c;
   flex: 0 0 auto;
   transition: background 0.12s, border-color 0.12s;
   box-sizing: border-box;
@@ -283,10 +302,10 @@ const HNMO_TABS_CSS = `
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 12px;
-  height: 12px;
+  width: 13px;
+  height: 13px;
   border-radius: 50%;
-  background: #d5dce6;
+  background: #c9c0b3;
   transition: transform 0.12s, background 0.12s;
 }
 .hnmo-switch.on {
@@ -294,7 +313,7 @@ const HNMO_TABS_CSS = `
   border-color: var(--ap-accent-bright);
 }
 .hnmo-switch.on::after {
-  transform: translateX(16px);
+  transform: translateX(17px);
   background: #ffffff;
 }
 .hnmo-slots-4 {
@@ -321,9 +340,8 @@ const HNMO_TABS_CSS = `
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--ap-header-bg);
-  border: 1px solid var(--ap-border);
-  border-radius: 3px;
+  background: #0a0908;
+  border: 1px solid var(--ap-line);
   color: #ffffff;
   font-size: 18px;
   font-weight: 400;
@@ -368,13 +386,12 @@ const HNMO_TABS_CSS = `
   cursor: pointer;
 }
 #hnmo_autoplay_onepage .hnmo-btn, #hnmo_autoplay_onepage .hnmo-preset-btn, #hnmo_autoplay_onepage .hnmo-seg {
-  border: 1px solid var(--ap-border);
-  background: var(--ap-surface);
+  border: 1px solid var(--ap-line);
+  background: #16130f;
   color: var(--ap-text);
   font-size: 11px;
   font-weight: 600;
   padding: 5px 9px;
-  border-radius: 3px;
   cursor: pointer;
 }
 .hnmo-btn:hover:not(:disabled), .hnmo-preset-btn:hover:not(:disabled), .hnmo-seg:hover:not(:disabled) {
@@ -393,9 +410,8 @@ const HNMO_TABS_CSS = `
 .hnmo-stepper {
   display: inline-flex;
   align-items: center;
-  background: var(--ap-header-bg);
-  border: 1px solid var(--ap-border);
-  border-radius: 3px;
+  background: #0a0908;
+  border: 1px solid var(--ap-line);
   overflow: hidden;
 }
 .hnmo-step-btn {
@@ -418,9 +434,8 @@ const HNMO_TABS_CSS = `
 }
 .hnmo-num, .hnmo-text, .hnmo-sel {
   background: #070b10;
-  border: 1px solid var(--ap-border);
+  border: 1px solid var(--ap-line);
   color: #ffffff;
-  border-radius: 3px;
   font-size: 11.5px;
   padding: 3px 6px;
   box-sizing: border-box;
@@ -435,8 +450,7 @@ const HNMO_TABS_CSS = `
 }
 .hnmo-subbox {
   background: rgba(255, 255, 255, 0.025);
-  border: 1px solid var(--ap-border-soft);
-  border-radius: 3px;
+  border: 1px solid var(--ap-line-soft);
   padding: 6px 8px;
   display: flex;
   flex-direction: column;
@@ -449,8 +463,7 @@ const HNMO_TABS_CSS = `
   max-height: 110px;
   overflow-y: auto;
   background: #070b10;
-  border: 1px solid var(--ap-border-soft);
-  border-radius: 3px;
+  border: 1px solid var(--ap-line-soft);
   padding: 4px;
   display: flex;
   flex-direction: column;
@@ -461,8 +474,7 @@ const HNMO_TABS_CSS = `
   justify-content: space-between;
   align-items: center;
   padding: 2px 6px;
-  background: var(--ap-surface);
-  border-radius: 2px;
+  background: #16130f;
   font-size: 11px;
 }
 .hnmo-extra-chip button {
@@ -485,12 +497,14 @@ const HNMO_TABS_CSS = `
 }
 .hnmo-stat-line span { color: var(--ap-text); }
 .hnmo-stat-line b { color: #ffffff; font-weight: 700; }
+.hnmo-btn-left { align-self: flex-start; }
+.hnmo-onepage button, .hnmo-onepage input, .hnmo-onepage select { font-family: inherit; }
 .hnmo-badge {
+  white-space: nowrap;
   margin-left: 5px;
   font-size: 9px;
   font-weight: 700;
   padding: 1px 4px;
-  border-radius: 2px;
   background: rgba(230, 193, 90, 0.16);
   color: var(--ap-gold);
 }
@@ -501,8 +515,7 @@ const HNMO_TABS_CSS = `
   justify-content: space-between;
   gap: 8px;
   padding: 8px 12px;
-  background: var(--ap-header-bg);
-  border-top: 1px solid var(--ap-border);
+  border-top: 1px solid var(--ap-line);
   flex: 0 0 auto;
 }
 .hnmo-ap-hint {
@@ -519,30 +532,35 @@ const HNMO_TABS_CSS = `
   flex: 0 0 auto;
 }
 .hnmo-ap-btn-ghost {
-  border: 1px solid var(--ap-border);
-  background: var(--ap-surface);
+  border: 1px solid var(--ap-line);
+  background: #16130f;
   color: var(--ap-text);
   font-size: 11.5px;
   font-weight: 600;
   padding: 4px 12px;
-  border-radius: 3px;
   cursor: pointer;
 }
 .hnmo-ap-btn-primary {
-  border: 1px solid var(--ap-accent-bright);
-  background: var(--ap-accent);
+  border: 1px solid var(--ap-line);
+  background: var(--ap-btn-bg);
   color: #ffffff;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
-  padding: 4px 14px;
-  border-radius: 3px;
+  padding: 5px 14px;
   cursor: pointer;
 }
 .hnmo-ap-btn-ghost:hover, .hnmo-ap-btn-primary:hover { filter: brightness(1.1); }
 .hnmo-divider {
-  border-top: 1px solid var(--ap-border-soft);
+  border-top: 1px solid var(--ap-line-soft);
   margin: 4px 0;
 }
+.hnmo-split {
+  display: flex;
+  gap: 6px;
+}
+.hnmo-split label { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; white-space: nowrap; }
+.hnmo-split .hnmo-num { width: 100%; }
+.hnmo-sublabel.hnmo-warn { color: #ffc46b; }
 .hnmo-check-hidden {
   position: absolute;
   opacity: 0;
@@ -562,6 +580,8 @@ export class AutoPlayHnmoTabs {
   private draft: AutoPlayExtrasSettings;
   private extraItemInput = '';
   private activeTab: AutoPlayTabId = 0;
+  /** Shares that don't make 100 yet; only complete ones go to the server. */
+  private splitDraft: AutoPlaySplit | null = null;
 
   constructor(private readonly host: AutoPlayHnmoTabsHost) {
     this.draft = this.cloneSettings();
@@ -657,6 +677,7 @@ export class AutoPlayHnmoTabs {
     this.onePageEl?.remove();
     this.configRoot = this.onePageEl = this.scrollEl = this.panelEl = null;
     this.activeTab = 0;
+    this.splitDraft = null;
   }
 
   syncLabels(): void {}
@@ -685,7 +706,6 @@ export class AutoPlayHnmoTabs {
     }
     const btn = root.querySelector<HTMLElement>('#uap-quick-toggle');
     if (btn) {
-      btn.classList.toggle('danger', active);
       btn.textContent = active ? tx('Stop', 'Dừng') : tx('Start', 'Chạy');
     }
   }
@@ -780,6 +800,7 @@ export class AutoPlayHnmoTabs {
 
     const season = currentSeason();
     const isRedTheme = season === 's9' || season === 'classic';
+    root.classList.toggle('hnmo-theme-classic', season === 'classic');
     root.classList.toggle('hnmo-theme-red', isRedTheme);
     root.classList.toggle('hnmo-theme-blue', !isRedTheme);
 
@@ -808,7 +829,7 @@ export class AutoPlayHnmoTabs {
         <span class="hnmo-ap-title">${tx('Auto Play', 'Tự động chơi')}</span>
         <div class="hnmo-ap-head-right">
           <span class="hnmo-ap-status${active ? ' on' : ''}">${statusText}</span>
-          ${this.host.onToggleActive ? `<button type="button" id="uap-quick-toggle" class="hnmo-ap-run-btn${active ? ' danger' : ''}">${active ? tx('Stop', 'Dừng') : tx('Start', 'Chạy')}</button>` : ''}
+          ${this.host.onToggleActive ? `<button type="button" id="uap-quick-toggle" class="hnmo-ap-run-btn">${active ? tx('Stop', 'Dừng') : tx('Start', 'Chạy')}</button>` : ''}
           <button type="button" id="hnmo-ap-close" class="hnmo-ap-close-btn" title="${tx('Close', 'Đóng')}">×</button>
         </div>
       </div>
@@ -899,9 +920,7 @@ export class AutoPlayHnmoTabs {
         ${feat.skill3 ? this.renderSlotCard(2, tx('Skill 2', 'Kỹ năng 2'), Math.max(0, sel[2]), act2.disabled, act2.tag) : ''}
         ${this.renderSlotCard(3, tx('Support', 'Hỗ trợ'), Math.max(0, sel[3]), buffsB.disabled, buffsB.tag)}
       </div>
-      <button type="button" id="uap-autopick-skills" class="hnmo-btn hnmo-btn-full"${autoPick.disabled ? ' disabled' : ''}>${tx('Auto-Pick Best Skills', 'Tự chọn kỹ năng tốt nhất')}${autoPick.tag}</button>
-      ${cfg ? this.renderSkillCondBlock(1, tx('Skill 1 rule', 'Quy tắc KN 1'), cfg, act1.disabled) : ''}
-      ${cfg && feat.skill3 ? this.renderSkillCondBlock(2, tx('Skill 2 rule', 'Quy tắc KN 2'), cfg, act2.disabled) : ''}
+      <button type="button" id="uap-autopick-skills" class="hnmo-btn hnmo-btn-left"${autoPick.disabled ? ' disabled' : ''}>${tx('Auto-Pick Best Skills', 'Tự chọn kỹ năng tốt nhất')}${autoPick.tag}</button>
     `;
 
     const rangeHtml = cfg ? `
@@ -915,6 +934,18 @@ export class AutoPlayHnmoTabs {
         </div>
       </div>
       ${cfgSwitchRow('returnToOriginalPosition', tx('Return to original spot', 'Về lại chỗ cũ') + retOrig.tag, cfg.returnToOriginalPosition, retOrig.disabled, tx('Return after moving > 8 tiles', 'Quay về sau khi đi xa hơn 8 ô'))}
+      ${cfgSwitchRow('longRangeCounterAttack', tx('Long-distance counter attack', 'Đánh trả quái tầm xa') + longCounter.tag, cfg.longRangeCounterAttack, longCounter.disabled)}
+      <div class="hnmo-divider"></div>
+      ${feat.pet ? `${cfgSwitchRow('useDarkRaven', tx('Use pet', 'Dùng thú cưng') + ravenB.tag, cfg.useDarkRaven, ravenB.disabled, tx('Attack alongside owner', 'Tự đánh cùng chủ'))}
+        <div class="hnmo-segs">
+          <button type="button" class="hnmo-seg${cfg.darkRavenMode === PetAttackMode.CEASE ? ' active' : ''}" data-cfg-raven="${PetAttackMode.CEASE}"${ravenB.disabled ? ' disabled' : ''}>${tx('Cease', 'Ngừng')}</button>
+          <button type="button" class="hnmo-seg${cfg.darkRavenMode === PetAttackMode.AUTO ? ' active' : ''}" data-cfg-raven="${PetAttackMode.AUTO}"${ravenB.disabled ? ' disabled' : ''}>${tx('Auto', 'Tự động')}</button>
+          <button type="button" class="hnmo-seg${cfg.darkRavenMode === PetAttackMode.TOGETHER ? ' active' : ''}" data-cfg-raven="${PetAttackMode.TOGETHER}"${ravenB.disabled ? ' disabled' : ''}>${tx('Together', 'Cùng đánh')}</button>
+        </div>` : ''}
+      ${cfgSwitchRow('useSelfDefense', tx('Self-defense counterattack', 'Tự vệ khi bị người chơi đánh') + selfDef.tag, cfg.useSelfDefense, selfDef.disabled)}
+      ${feat.combo ? cfgSwitchRow('useCombo', tx('Combo', 'Combo') + comboB.tag, cfg.useCombo, comboB.disabled) : ''}
+      ${cfgSwitchRow('fallbackBasicAttack', tx('Basic attack fallback', 'Đánh thường dự phòng') + fallB.tag, cfg.fallbackBasicAttack, fallB.disabled)}
+      <div class="hnmo-divider"></div>
       <label class="hnmo-row${retOrig.disabled ? ' disabled' : ''}">
         <span class="hnmo-lbl-wrap">
           <span class="hnmo-label">${tx('Return after (s)', 'Về chỗ cũ sau (s)')}</span>
@@ -922,16 +953,6 @@ export class AutoPlayHnmoTabs {
         </span>
         <input type="number" class="hnmo-num" data-cfg-num="maxSecondsAway" min="0" max="999" value="${cfg.maxSecondsAway}"${retOrig.disabled ? ' disabled' : ''}/>
       </label>
-      ${cfgSwitchRow('longRangeCounterAttack', tx('Long-distance counter attack', 'Đánh trả quái tầm xa') + longCounter.tag, cfg.longRangeCounterAttack, longCounter.disabled)}
-      ${cfgSwitchRow('useSelfDefense', tx('Self-defense counterattack', 'Tự vệ khi bị người chơi đánh') + selfDef.tag, cfg.useSelfDefense, selfDef.disabled)}
-      ${feat.combo ? cfgSwitchRow('useCombo', tx('Combo', 'Combo') + comboB.tag, cfg.useCombo, comboB.disabled) : ''}
-      ${cfgSwitchRow('fallbackBasicAttack', tx('Basic attack fallback', 'Đánh thường dự phòng') + fallB.tag, cfg.fallbackBasicAttack, fallB.disabled)}
-      ${feat.pet ? `${cfgSwitchRow('useDarkRaven', tx('Use pet', 'Dùng thú cưng') + ravenB.tag, cfg.useDarkRaven, ravenB.disabled, tx('Attack alongside owner', 'Tự đánh cùng chủ'))}
-        <div class="hnmo-segs">
-          <button type="button" class="hnmo-seg${cfg.darkRavenMode === PetAttackMode.CEASE ? ' active' : ''}" data-cfg-raven="${PetAttackMode.CEASE}"${ravenB.disabled ? ' disabled' : ''}>${tx('Cease', 'Ngừng')}</button>
-          <button type="button" class="hnmo-seg${cfg.darkRavenMode === PetAttackMode.AUTO ? ' active' : ''}" data-cfg-raven="${PetAttackMode.AUTO}"${ravenB.disabled ? ' disabled' : ''}>${tx('Auto', 'Tự động')}</button>
-          <button type="button" class="hnmo-seg${cfg.darkRavenMode === PetAttackMode.TOGETHER ? ' active' : ''}" data-cfg-raven="${PetAttackMode.TOGETHER}"${ravenB.disabled ? ' disabled' : ''}>${tx('Together', 'Cùng đánh')}</button>
-        </div>` : ''}
       <div class="hnmo-col" style="gap:3px">
         <span class="hnmo-label">${tx('Target priority', 'Ưu tiên mục tiêu')}${targ.tag}</span>
         <select id="uap-target-priority" class="hnmo-sel"${targ.disabled ? ' disabled' : ''}>
@@ -942,6 +963,8 @@ export class AutoPlayHnmoTabs {
       </div>
       ${uapSwitchRow('sparkleGuide', tx('3D Sparkle Trail & Ring', 'Vệt sáng 3D & Vòng phạm vi') + spark.tag, d.sparkleGuide, spark.disabled)}
       ${uapSwitchRow('bossFocus', tx('World Boss Sparkle Guide', 'Dẫn đường Boss thế giới') + boss.tag, d.bossFocus, boss.disabled)}
+      ${this.renderSkillCondBlock(1, tx('Skill 1 rule', 'Quy tắc KN 1'), cfg, act1.disabled)}
+      ${feat.skill3 ? this.renderSkillCondBlock(2, tx('Skill 2 rule', 'Quy tắc KN 2'), cfg, act2.disabled) : ''}
     ` : '';
 
     return `<div class="hnmo-col" data-ap-section="combat">${skillsHtml}<div class="hnmo-divider"></div>${rangeHtml}</div>`;
@@ -1061,6 +1084,7 @@ export class AutoPlayHnmoTabs {
     const alrt = this.badge('alerts');
     const pat = this.badge('patrol');
     const p = this.host.prefs?.state;
+    const townTrip = d.returnWhenOutOfPotions && d.returnWhenBagFull && d.sellJunk;
 
     const spotsHtml = d.patrolSpots.length === 0
       ? `<span class="hnmo-sublabel">${tx('No patrol spots saved.', 'Chưa lưu điểm tuần tra.')}</span>`
@@ -1068,16 +1092,26 @@ export class AutoPlayHnmoTabs {
 
     return `<div class="hnmo-col">
       <div class="hnmo-sec-title">${tx('Character Self-Care', 'Tự lo cho nhân vật')}</div>
-      ${p ? prefSwitchRow('autoStatEnabled', tx('Auto add stats', 'Tự cộng điểm'), p.autoStatEnabled) : ''}
+      ${p?.allowAutoReset ? prefSwitchRow('autoReset', tx('Auto reset', 'Tự reset'), p.autoReset, tx('When the level and the cost for it are there', 'Khi đủ cấp và đủ chi phí')) : ''}
+      ${p?.allowAutoStat ? prefSwitchRow('autoStatEnabled', tx('Auto add stats', 'Tự cộng điểm'), p.autoStatEnabled, p.autoStatEnabled ? '' : tx('You choose how the points are split', 'Mình chọn tỉ lệ chia điểm')) : ''}
+      ${p?.allowAutoStat && p.autoStatEnabled ? this.renderSplitHtml(p) : ''}
       ${p?.allowAutoMapProgression ? prefSwitchRow('autoMapProgression', tx('Auto change map by level', 'Tự đổi map theo cấp'), p.autoMapProgression) : ''}
+      <div class="hnmo-row${town.disabled ? ' disabled' : ' clickable'}" id="uap-town-trip">
+        <span class="hnmo-lbl-wrap">
+          <span class="hnmo-label">${tx('Trips to town for potions and repairs, sell junk', 'Về làng mua thuốc, sửa và bán đồ')}${town.tag}</span>
+          <span class="hnmo-sublabel">${tx('Never sells jewels, excellent items or items from +7', 'Không bao giờ bán ngọc, đồ excellent, đồ từ +7')}</span>
+        </span>
+        ${switchPill(townTrip)}
+      </div>
       ${extrasNumberRow('stopAfterMinutes', tx('Stop after (minutes, 0 = off)', 'Tự dừng sau (phút, 0 = tắt)') + stopT.tag, d.stopAfterMinutes, 0, 1440, stopT.disabled)}
       <button type="button" id="uap-go-town" class="hnmo-btn hnmo-btn-full"${town.disabled ? ' disabled' : ''}>${tx('Trip to Town Now', 'Về thành ngay')}${town.tag}</button>
       <div class="hnmo-sublabel">${tx('Returns to Potion Girl in Lorencia then comes back.', 'Về chỗ bán Bình Máu ở Lorencia rồi quay lại.')}</div>
 
       <div class="hnmo-divider"></div>
       <div class="hnmo-sec-title" data-ap-section="patrol">${tx('Safety & Events', 'An toàn và sự kiện')}</div>
-      ${p?.allowAutoJoinEvents ? prefSwitchRow('autoJoinEvents', tx('Auto join events', 'Tự vào sự kiện'), p.autoJoinEvents) : ''}
-      ${p ? prefSwitchRow('antiPkRetreat', tx('Avoid attacking players', 'Tránh người chơi đang đánh mình'), p.antiPkRetreat) : ''}
+      ${p?.allowAutoJoinEvents ? prefSwitchRow('autoJoinEvents', tx('Auto join events', 'Tự vào sự kiện'), p.autoJoinEvents, currentSeason() === 'classic' ? 'Blood Castle, Devil Square' : 'Blood Castle, Devil Square, Chaos Castle') : ''}
+      ${p?.allowAntiPkRetreat ? prefSwitchRow('antiPkRetreat', tx('Get away from players who attack me', 'Tránh người chơi đang đánh mình'), p.antiPkRetreat, tx('Retreat when HP falls below 25%', 'Rút về khi máu còn dưới 25%')) : ''}
+      ${p?.allowAfkSummary ? prefSwitchRow('afkSummary', tx('Summary when I come back', 'Tổng kết khi quay lại'), p.afkSummary, tx('Levels, Zen, rare items, deaths', 'Cấp, Zen, đồ hiếm, số lần chết')) : ''}
       ${extrasSwitchRow('alertOnDeath', tx('Alert when character dies', 'Báo khi nhân vật chết') + alrt.tag, Boolean(d.alertOnDeath), alrt.disabled)}
       ${extrasSwitchRow('alertOnBagFull', tx('Alert when bag is full', 'Báo khi túi đồ đầy') + alrt.tag, Boolean(d.alertOnBagFull), alrt.disabled)}
       ${uapSwitchRow('patrolEnabled', tx('Multi-spot patrol', 'Tuần tra nhiều điểm') + pat.tag, d.patrolEnabled, pat.disabled)}
@@ -1093,6 +1127,19 @@ export class AutoPlayHnmoTabs {
       <div id="uap-stats-body" class="hnmo-stats-list">${this.renderStatsHtml()}</div>
       <button type="button" id="uap-reset-stats" class="hnmo-btn hnmo-btn-full">${tx('Reset Stats', 'Đặt lại thống kê')}</button>
     </div>`;
+  }
+
+  private renderSplitHtml(state: Readonly<AutoPlayPrefsState>): string {
+    const split = this.splitDraft ?? state;
+    const labels = [tx('Str', 'Sức mạnh'), tx('Agi', 'Nhanh nhẹn'), tx('Vit', 'Thể lực'), tx('Ene', 'Năng lượng'), tx('Cmd', 'Thống lĩnh')];
+    const keys = AUTO_PLAY_SPLIT_KEYS.filter((key) => key !== 'cmdPercent' || split.cmdPercent > 0 || this.host.features?.pet);
+    const total = keys.reduce((sum, key) => sum + split[key], 0);
+    return `<div class="hnmo-split">
+      ${keys.map((key) => `<label><span class="hnmo-sublabel">${labels[AUTO_PLAY_SPLIT_KEYS.indexOf(key)]}</span><input type="text" inputmode="numeric" maxlength="3" class="hnmo-num" data-pref-split="${key}" value="${split[key]}"/></label>`).join('')}
+    </div>
+    <div class="hnmo-sublabel${total === 100 ? '' : ' hnmo-warn'}" id="uap-split-total">${total === 100
+      ? tx('Shares in percent, 100 together', 'Tỉ lệ phần trăm, cộng lại đủ 100')
+      : tx(`The shares have to make 100, now ${total}. Not saved yet.`, `Cộng lại phải đủ 100, đang là ${total}. Chưa lưu.`)}</div>`;
   }
 
   private renderPresetsTab(): string {
@@ -1193,6 +1240,32 @@ export class AutoPlayHnmoTabs {
         prefs.setSwitch(key, !prefs.state[key]);
       });
     }
+
+    for (const input of root.querySelectorAll<HTMLInputElement>('input[data-pref-split]')) {
+      input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, ''); });
+      input.addEventListener('change', () => {
+        const prefs = this.host.prefs;
+        if (!prefs) return;
+        const { strPercent, agiPercent, vitPercent, enePercent, cmdPercent } = this.splitDraft ?? prefs.state;
+        const split: AutoPlaySplit = { strPercent, agiPercent, vitPercent, enePercent, cmdPercent };
+        split[input.dataset.prefSplit as keyof AutoPlaySplit] = Math.min(100, Number(input.value) || 0);
+        const isComplete = AUTO_PLAY_SPLIT_KEYS.reduce((sum, key) => sum + split[key], 0) === 100;
+        this.captureInputs();
+        this.splitDraft = isComplete ? null : split;
+        if (isComplete) prefs.setSplit(split);
+        else this.render();
+      });
+    }
+    root.querySelector('#uap-town-trip')?.addEventListener('click', () => {
+      if (this.badge('extrasTown').disabled) return;
+      this.captureInputs();
+      const d = this.draft;
+      const next = !(d.returnWhenOutOfPotions && d.returnWhenBagFull && d.sellJunk);
+      d.returnWhenOutOfPotions = d.returnWhenBagFull = d.sellJunk = next;
+      d.preset = 'custom';
+      this.render();
+      this.host.onDraftChange?.();
+    });
 
     const cfg = this.host.config?.();
     if (cfg) {
@@ -1376,9 +1449,12 @@ function switchPill(checked: boolean): string {
   return `<span class="hnmo-switch${checked ? ' on' : ''}" aria-hidden="true"></span>`;
 }
 
-function prefSwitchRow(key: AutoPlayPrefSwitchKey, label: string, checked: boolean): string {
+function prefSwitchRow(key: AutoPlayPrefSwitchKey, label: string, checked: boolean, sublabel = ''): string {
   return `<div class="hnmo-row clickable" data-pref-toggle="${key}">
-    <span class="hnmo-label">${label}</span>
+    <span class="hnmo-lbl-wrap">
+      <span class="hnmo-label">${label}</span>
+      ${sublabel ? `<span class="hnmo-sublabel">${sublabel}</span>` : ''}
+    </span>
     ${switchPill(checked)}
   </div>`;
 }
