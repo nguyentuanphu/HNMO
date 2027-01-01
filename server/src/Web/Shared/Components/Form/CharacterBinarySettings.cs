@@ -6,8 +6,11 @@ namespace HNMO.Web.Shared.Components.Form;
 
 using System;
 using System.Buffers.Binary;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
 
 /// <summary>
 /// Reads and writes <see cref="DataModel.Entities.Character.KeyConfiguration"/> (30-byte client keymap blob).
@@ -334,8 +337,8 @@ public sealed class MuHelperBlobData
         d.BuffSkill1Id = BinaryPrimitives.ReadUInt16LittleEndian(raw.AsSpan(BuffSkill1Offset, 2));
         d.BuffSkill2Id = BinaryPrimitives.ReadUInt16LittleEndian(raw.AsSpan(BuffSkill2Offset, 2));
 
-        d.AutoHealThreshold = (byte)(raw[HpThresholdFlagsOffset] & 0x0F);
-        d.AutoPotionThreshold = (byte)((raw[HpThresholdFlagsOffset] >> 4) & 0x0F);
+        d.AutoPotionThreshold = (byte)(raw[HpThresholdFlagsOffset] & 0x0F);
+        d.AutoHealThreshold = (byte)((raw[HpThresholdFlagsOffset] >> 4) & 0x0F);
         d.PartyHealThreshold = (byte)(raw[PartyDrainThresholdOffset] & 0x0F);
         d.DrainLifeThreshold = (byte)((raw[PartyDrainThresholdOffset] >> 4) & 0x0F);
 
@@ -437,7 +440,7 @@ public sealed class MuHelperBlobData
         BinaryPrimitives.WriteUInt16LittleEndian(raw.AsSpan(BuffSkill0Offset, 2), this.BuffSkill0Id);
         BinaryPrimitives.WriteUInt16LittleEndian(raw.AsSpan(BuffSkill1Offset, 2), this.BuffSkill1Id);
         BinaryPrimitives.WriteUInt16LittleEndian(raw.AsSpan(BuffSkill2Offset, 2), this.BuffSkill2Id);
-        raw[HpThresholdFlagsOffset] = (byte)((Math.Clamp((int)this.AutoPotionThreshold, 0, 15) << 4) | Math.Clamp((int)this.AutoHealThreshold, 0, 15));
+        raw[HpThresholdFlagsOffset] = (byte)((Math.Clamp((int)this.AutoHealThreshold, 0, 15) << 4) | Math.Clamp((int)this.AutoPotionThreshold, 0, 15));
         raw[PartyDrainThresholdOffset] = (byte)((Math.Clamp((int)this.DrainLifeThreshold, 0, 15) << 4) | Math.Clamp((int)this.PartyHealThreshold, 0, 15));
 
         byte behavior = 0;
@@ -557,4 +560,73 @@ public sealed class MuHelperBlobData
 
         return raw;
     }
+}
+
+/// <summary>
+/// Builds localized potion and skill option lists from <see cref="GameConfiguration"/> and <see cref="Character"/>.
+/// </summary>
+public static class CharacterBinaryLookup
+{
+    /// <summary>Returns Group 14 potion items from <paramref name="game"/> ordered by item number.</summary>
+    /// <param name="game">The loaded game configuration.</param>
+    /// <returns>Pairs of item number and localized name.</returns>
+    public static IReadOnlyList<(byte Number, string Name)> GetPotionOptions(GameConfiguration? game)
+    {
+        if (game is null)
+        {
+            return [];
+        }
+
+        return game.Items
+            .Where(i => i.Group == 14 && i.Number is >= 0 and <= 254)
+            .OrderBy(i => i.Number)
+            .Select(i => ((byte)i.Number, FormatName(i.Name.ToString(), i.Number)))
+            .DistinctBy(x => x.Item1)
+            .ToList();
+    }
+
+    /// <summary>Returns skills from <paramref name="game"/> with <paramref name="character"/>'s learned skills listed first.</summary>
+    /// <param name="game">The loaded game configuration.</param>
+    /// <param name="character">The character being edited.</param>
+    /// <returns>Pairs of skill number and localized name.</returns>
+    public static IReadOnlyList<(ushort Number, string Name)> GetSkillOptions(GameConfiguration? game, Character? character)
+    {
+        var result = new List<(ushort Number, string Name)>();
+        var seen = new HashSet<ushort>();
+
+        if (character?.LearnedSkills is { } learned)
+        {
+            foreach (var entry in learned.OrderBy(s => s.Skill?.Name.ToString(), StringComparer.CurrentCultureIgnoreCase))
+            {
+                if (entry.Skill is { } skill && skill.Number >= 0)
+                {
+                    var id = (ushort)skill.Number;
+                    if (seen.Add(id))
+                    {
+                        result.Add((id, FormatName(skill.Name.ToString(), id)));
+                    }
+                }
+            }
+        }
+
+        if (game?.Skills is { } skills)
+        {
+            foreach (var skill in skills.OrderBy(s => s.Name.ToString(), StringComparer.CurrentCultureIgnoreCase))
+            {
+                if (skill.Number >= 0)
+                {
+                    var id = (ushort)skill.Number;
+                    if (seen.Add(id))
+                    {
+                        result.Add((id, FormatName(skill.Name.ToString(), id)));
+                    }
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static string FormatName(string? name, int id) =>
+        string.IsNullOrWhiteSpace(name) ? $"#{id}" : name;
 }

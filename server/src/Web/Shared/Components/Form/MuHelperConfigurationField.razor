@@ -1,15 +1,21 @@
 @using System.Globalization
 @using System.Diagnostics.CodeAnalysis
+@using HNMO.DataModel.Configuration
+@using HNMO.DataModel.Entities
+@using HNMO.Persistence
 
 @inherits NotifyableInputBase<byte[]>
 
 <div class="mb-3" id="char-muhelper-config-editor">
     <FieldLabel Text="@this.Label" ValueExpression="@this.ValueExpression" />
+    <p class="form-text mt-0 mb-2">@L("Auto Play settings. Players change these in-game; only edit while the character is offline.", "Cài đặt Tự động đánh. Người chơi tự đổi trong game; chỉ sửa khi nhân vật đã thoát game.")</p>
     @if (this.Value is null || this.Value.Length < 30)
     {
         <div class="d-flex align-items-center gap-2">
             <span class="text-muted small">@L("No Auto Play settings saved yet.", "Chưa có cài đặt Tự động đánh.")</span>
-            <button type="button" class="btn btn-sm btn-outline-primary" id="char-muhelper-init" @onclick="this.InitializeDefault">
+            <button type="button" class="btn btn-sm btn-outline-primary" id="char-muhelper-init"
+                    title="@L("Create default Auto Play settings", "Khởi tạo cài đặt Tự động đánh mặc định")"
+                    @onclick="this.InitializeDefault">
                 @L("Initialize defaults", "Khởi tạo mặc định")
             </button>
         </div>
@@ -17,6 +23,7 @@
     else
     {
         var d = MuHelperBlobData.Parse(this.Value);
+        var skills = CharacterBinaryLookup.GetSkillOptions(this._game, this.EditContext?.Model as Character);
         <div class="card card-body py-2 px-3">
             <div class="row g-2 mb-2">
                 <div class="col-6 col-sm-3">
@@ -28,12 +35,31 @@
                     <input id="mh-obtain-range" type="number" min="1" max="8" class="form-control form-control-sm" value="@d.ObtainRange" @onchange="e => this.Update(x => x.ObtainRange = ParseByte(e.Value, x.ObtainRange, 1, 8))" />
                 </div>
                 <div class="col-6 col-sm-3">
-                    <label class="form-label small mb-0" for="mh-basic-skill">@L("Basic skill ID", "Kỹ năng chính")</label>
-                    <input id="mh-basic-skill" type="number" min="0" max="65535" class="form-control form-control-sm" value="@d.BasicSkillId" @onchange="e => this.Update(x => x.BasicSkillId = ParseUShort(e.Value, x.BasicSkillId))" />
+                    <label class="form-label small mb-0" for="mh-basic-skill">@L("Main skill", "Kỹ năng chính")</label>
+                    <select id="mh-basic-skill" class="form-select form-select-sm" value="@d.BasicSkillId" @onchange="e => this.Update(x => x.BasicSkillId = ParseUShort(e.Value, x.BasicSkillId))">
+                        <option value="0">@L("None", "Trống")</option>
+                        @foreach (var (number, name) in skills)
+                        {
+                            <option value="@number">@name</option>
+                        }
+                        @if (d.BasicSkillId != 0 && skills.All(s => s.Number != d.BasicSkillId))
+                        {
+                            <option value="@d.BasicSkillId">@string.Format(L("Other ({0})", "Khác ({0})"), d.BasicSkillId)</option>
+                        }
+                    </select>
                 </div>
                 <div class="col-6 col-sm-3">
-                    <label class="form-label small mb-0" for="mh-potion-pct">@L("Auto potion HP (0–10)", "Mức HP bơm máu (0–10)")</label>
-                    <input id="mh-potion-pct" type="number" min="0" max="10" class="form-control form-control-sm" value="@d.AutoPotionThreshold" @onchange="e => this.Update(x => x.AutoPotionThreshold = ParseByte(e.Value, x.AutoPotionThreshold, 0, 10))" />
+                    <label class="form-label small mb-0" for="mh-potion-pct">@L("Auto potion HP", "Mức HP bơm máu")</label>
+                    <select id="mh-potion-pct" class="form-select form-select-sm" value="@d.AutoPotionThreshold" @onchange="e => this.Update(x => x.AutoPotionThreshold = ParseByte(e.Value, x.AutoPotionThreshold, 0, 10))">
+                        @if (d.AutoPotionThreshold == 0)
+                        {
+                            <option value="0">0%</option>
+                        }
+                        @for (var step = 1; step <= 10; step++)
+                        {
+                            <option value="@step">@($"{step * 10}%")</option>
+                        }
+                    </select>
                 </div>
             </div>
             <div class="d-flex flex-wrap gap-3 small mb-2">
@@ -53,9 +79,23 @@
 </div>
 
 @code {
+    private GameConfiguration? _game;
+
+    [Inject]
+    private IDataSource<GameConfiguration>? GameConfigurationSource { get; set; }
+
     /// <summary>Gets or sets the label.</summary>
     [Parameter]
     public string? Label { get; set; }
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        if (this.GameConfigurationSource is not null)
+        {
+            this._game = await this.GameConfigurationSource.GetOwnerAsync().ConfigureAwait(true);
+        }
+    }
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
