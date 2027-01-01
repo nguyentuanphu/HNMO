@@ -233,12 +233,15 @@ public class BotConfiguration
     public int MaximumPurchasesPerDay { get; set; } = 5;
 
     /// <summary>Gets or sets the minimum host price in Zen for a Jewel of Bless sold by a bot.</summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_BlessStorePrice_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_BlessStorePrice_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
     public long BlessStorePrice { get; set; } = 9_000_000;
 
     /// <summary>Gets or sets the minimum host price in Zen for a Jewel of Soul sold by a bot.</summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_SoulStorePrice_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_SoulStorePrice_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
     public long SoulStorePrice { get; set; } = 6_000_000;
 
     /// <summary>Gets or sets the minimum host price in Zen for a Jewel of Chaos sold by a bot.</summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_ChaosStorePrice_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_ChaosStorePrice_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
     public long ChaosStorePrice { get; set; } = 1_000_000;
 
     /// <summary>

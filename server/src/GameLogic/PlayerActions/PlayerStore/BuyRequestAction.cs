@@ -117,7 +117,18 @@ public class BuyRequestAction
         using var botPurchase = Bots.BotStore.BeginPurchase(requestedPlayer, player, item: item);
         if (botPurchase is { IsAllowed: false })
         {
-            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.StoreSellsNoMoreToday), botPurchase.MaximumPerDay).ConfigureAwait(false);
+            if (botPurchase.IsSeasonSoldOut)
+            {
+                var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+                await player.InvokeViewPlugInAsync<IShowMessagePlugIn>(p => p.ShowMessageAsync(
+                    isVi ? "Hôm nay đã bán hết rồi." : "Sold out for today.",
+                    MessageType.BlueNormal)).ConfigureAwait(false);
+            }
+            else
+            {
+                await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.StoreSellsNoMoreToday), botPurchase.MaximumPerDay).ConfigureAwait(false);
+            }
+
             await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.ItemBlock, null)).ConfigureAwait(false);
             return;
         }

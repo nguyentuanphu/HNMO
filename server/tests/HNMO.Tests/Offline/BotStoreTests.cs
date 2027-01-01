@@ -532,6 +532,8 @@ public class BotStoreTests
             using (var p0b = BotStore.BeginPurchase(bot, buyers[0], time, backend, excItem)!)
             {
                 Assert.That(p0b.IsAllowed, Is.False);
+                Assert.That(p0b.MaximumPerDay, Is.EqualTo(1));
+                Assert.That(p0b.IsSeasonSoldOut, Is.False);
             }
 
             // Accounts 1 and 2 take slots 2/3 and 3/3 for the season.
@@ -551,7 +553,14 @@ public class BotStoreTests
             using (var p3Special = BotStore.BeginPurchase(bot, buyers[3], time, backend, excItem)!)
             {
                 Assert.That(p3Special.IsAllowed, Is.False);
+                Assert.That(p3Special.IsSeasonSoldOut, Is.True);
             }
+
+            // Exact JSON wire format test (survives obfuscation).
+            var json = BotStore.SerializePayload(new DateOnly(2026, 12, 29), 2);
+            Assert.That(json, Is.EqualTo("""{"day":"2026-12-29","count":2}"""));
+            Assert.That(BotStore.TryParsePayload(json, out var parsed), Is.True);
+            Assert.That((parsed.Day, parsed.Count), Is.EqualTo((new DateOnly(2026, 12, 29), 2)));
 
             using (var p3Plain = BotStore.BeginPurchase(bot, buyers[3], time, backend, CreateItem())!)
             {

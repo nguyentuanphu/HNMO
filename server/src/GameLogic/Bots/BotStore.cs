@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Bots;
 
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.FunMode;
 using HNMO.GameLogic.NPC;
@@ -226,6 +227,7 @@ internal sealed class BotStore
         var maximum = Math.Max(0, configuration.MaximumPurchasesPerDay);
         var id = account.GetId();
         var reservedScopes = new List<string>();
+        IHnmoVersionedRowBackend? usedBackend = null;
 
         try
         {
@@ -237,6 +239,7 @@ internal sealed class BotStore
                 return new Purchase(seller, null, [], today, maximum, false, null);
             }
 
+            usedBackend = versioned;
             var accountScope = BuildScopeId(id);
             if (!TryIncrementQuota(versioned, accountScope, today, maximum, utcNow))
             {
@@ -251,7 +254,7 @@ internal sealed class BotStore
                 if (!TryIncrementQuota(versioned, specialAccountScope, today, MaximumSpecialPurchasesPerDayPerAccount, utcNow))
                 {
                     ReleaseScopes(versioned, reservedScopes, today);
-                    return new Purchase(seller, null, [], today, maximum, false, null);
+                    return new Purchase(seller, null, [], today, MaximumSpecialPurchasesPerDayPerAccount, false, null);
                 }
 
                 reservedScopes.Add(specialAccountScope);
@@ -260,7 +263,7 @@ internal sealed class BotStore
                 if (!TryIncrementQuota(versioned, specialSeasonScope, today, MaximumSpecialPurchasesPerDayPerSeason, utcNow))
                 {
                     ReleaseScopes(versioned, reservedScopes, today);
-                    return new Purchase(seller, null, [], today, maximum, false, null);
+                    return new Purchase(seller, null, [], today, MaximumSpecialPurchasesPerDayPerSeason, false, null, isSeasonSoldOut: true);
                 }
 
                 reservedScopes.Add(specialSeasonScope);
@@ -271,9 +274,9 @@ internal sealed class BotStore
         catch (Exception ex)
         {
             System.Diagnostics.Trace.TraceWarning($"BotStore: failed to reserve daily purchase ({ex.GetType().Name}: {ex.Message}).");
-            if (reservedScopes.Count > 0 && backendOverride is IHnmoVersionedRowBackend rollbackBackend)
+            if (reservedScopes.Count > 0 && usedBackend is not null)
             {
-                ReleaseScopes(rollbackBackend, reservedScopes, today);
+                ReleaseScopes(usedBackend, reservedScopes, today);
             }
         }
 
@@ -554,7 +557,7 @@ internal sealed class BotStore
                 return false;
             }
 
-            var nextJson = JsonSerializer.Serialize(new PurchaseQuotaPayload(today, currentCount + 1));
+            var nextJson = SerializePayload(today, currentCount + 1);
             if (versioned.TryCommit(
                     new HnmoVersionedWrite(new HnmoFeatureRow(DailyPurchaseFeatureKey, scopeId, nextJson, utcNow), expectedVersion),
                     [],
@@ -586,7 +589,7 @@ internal sealed class BotStore
                         break;
                     }
 
-                    var nextJson = JsonSerializer.Serialize(new PurchaseQuotaPayload(current.Day, current.Count - 1));
+                    var nextJson = SerializePayload(current.Day, current.Count - 1);
                     if (backend.TryCommit(
                             new HnmoVersionedWrite(new HnmoFeatureRow(DailyPurchaseFeatureKey, scopeId, nextJson, DateTime.UtcNow), existing.Version),
                             [],
@@ -603,12 +606,12 @@ internal sealed class BotStore
         }
     }
 
-    private static bool TryParsePayload(string json, out PurchaseQuotaPayload payload)
+    internal static bool TryParsePayload(string json, out PurchaseQuotaPayload payload)
     {
         try
         {
             var parsed = JsonSerializer.Deserialize<PurchaseQuotaPayload>(json);
-            if (parsed is not null && parsed.Count >= 0)
+            if (parsed is not null && parsed.Count >= 0 && parsed.Day != default)
             {
                 payload = parsed;
                 return true;
@@ -619,11 +622,21 @@ internal sealed class BotStore
             // Handled by fail-closed caller.
         }
 
-        payload = default!;
+        payload = null!;
         return false;
     }
 
-    private sealed record PurchaseQuotaPayload(DateOnly Day, int Count);
+    internal static string SerializePayload(DateOnly day, int count)
+        => JsonSerializer.Serialize(new PurchaseQuotaPayload { Day = day, Count = count });
+
+    internal sealed class PurchaseQuotaPayload
+    {
+        [JsonPropertyName("day")]
+        public DateOnly Day { get; set; }
+
+        [JsonPropertyName("count")]
+        public int Count { get; set; }
+    }
 
     private static BotConfiguration? GetConfiguration(Player player)
         => BotFeaturePlugIn.GetConfiguration(player.GameContext) is { PersonalStores: true } configuration ? configuration : null;
@@ -662,7 +675,8 @@ internal sealed class BotStore
             DateOnly day,
             int maximumPerDay,
             bool isAllowed,
-            IHnmoVersionedRowBackend? backend)
+            IHnmoVersionedRowBackend? backend,
+            bool isSeasonSoldOut = false)
         {
             this._seller = seller;
             this._buyerAccount = buyerAccount;
@@ -671,6 +685,7 @@ internal sealed class BotStore
             this.MaximumPerDay = maximumPerDay;
             this.IsAllowed = isAllowed;
             this._backend = backend;
+            this.IsSeasonSoldOut = isSeasonSoldOut;
         }
 
         /// <summary>Gets a value indicating whether the purchase is allowed.</summary>
@@ -678,6 +693,9 @@ internal sealed class BotStore
 
         /// <summary>Gets the number of purchases which an account may make in a day.</summary>
         public int MaximumPerDay { get; }
+
+        /// <summary>Gets a value indicating whether the season-wide daily cap for special wares was reached.</summary>
+        public bool IsSeasonSoldOut { get; }
 
         /// <summary>
         /// Determines whether the bot gives the item away for the price. The merchants may pay more by now than at the
