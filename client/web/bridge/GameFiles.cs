@@ -80,7 +80,20 @@ internal sealed class GameFiles : IDisposable
             return null;
         }
 
-        return File.Exists(candidate) ? candidate : null;
+        if (File.Exists(candidate))
+        {
+            return candidate;
+        }
+
+        // Case-insensitive match on Linux for mixed-case legacy world asset requests.
+        var lowerParts = parts.Select(p => p.ToLowerInvariant()).ToArray();
+        var lowerCandidate = Path.GetFullPath(Path.Combine(overlay, Path.Combine(lowerParts)));
+        if (lowerCandidate.StartsWith(overlay + Path.DirectorySeparatorChar, StringComparison.Ordinal) && File.Exists(lowerCandidate))
+        {
+            return lowerCandidate;
+        }
+
+        return null;
     }
 
     // The web game asks for files that are often not there on purpose: an interface document in the theme's folder

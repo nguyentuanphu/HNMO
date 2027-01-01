@@ -317,7 +317,7 @@ public sealed class WorldEditorDataService : IDisposable
     /// <summary>Rebuilds the map's <c>worldN.hpk</c> pack archive combining existing packed entries with edited loose files.</summary>
     /// <param name="mapNumber">Map number.</param>
     /// <returns>Tuple of pack path and packed entry count.</returns>
-    public (string PackPath, int EntryCount) RebuildWorldPack(short mapNumber)
+    public (string PackPath, int EntryCount) RebuildWorldPack(short mapNumber, string? seasonKey = null)
     {
         var folder = GetWorldFolderNumber(mapNumber);
         var (serverDir, webDir) = this.ResolveDirectories();
@@ -375,6 +375,7 @@ public sealed class WorldEditorDataService : IDisposable
         {
             WriteHpk2Archive(packPath, ordered);
             this.InvalidatePackCache(packsDir);
+            ClearPerSeasonMapOverlay(packRoot, this._isSeasonNine, folder, seasonKey);
             return (packPath, ordered.Count);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -382,7 +383,7 @@ public sealed class WorldEditorDataService : IDisposable
             // On Windows, the running web bridge holds worldN.hpk open with FileShare.Read.
             // Write an isolated per-season overlay folder so changes arrive in the web game immediately without restart
             // and without touching the original pack (allowing clean rollback to original).
-            var overlayDir = WritePerSeasonOverlay(packRoot, this._isSeasonNine, ordered);
+            var overlayDir = WritePerSeasonOverlay(packRoot, this._isSeasonNine, ordered, seasonKey);
             return (overlayDir, ordered.Count);
         }
     }
@@ -400,7 +401,8 @@ public sealed class WorldEditorDataService : IDisposable
 
         foreach (var item in items)
         {
-            var parts = SanitizePathParts(item.OrigPath);
+            // Normalize to lowercase relative path so Linux and Windows lookups always match identically.
+            var parts = SanitizePathParts(item.LowerPath);
             if (parts is null || parts.Length == 0)
             {
                 continue;
@@ -422,6 +424,26 @@ public sealed class WorldEditorDataService : IDisposable
         }
 
         return overlayRoot;
+    }
+
+    /// <summary>Removes a single map's overlay folders (WorldN/ObjectN) after a full pack rebuild succeeds so stale edits never shadow the new pack.</summary>
+    internal static void ClearPerSeasonMapOverlay(string dataRoot, bool isSeasonNine, int worldFolder, string? seasonOverride = null)
+    {
+        var seasonKey = ResolveOverlaySeasonKey(isSeasonNine, seasonOverride);
+        var overlayRoot = Path.GetFullPath(Path.Combine(dataRoot, "editor-overlay", seasonKey));
+        if (!Directory.Exists(overlayRoot))
+        {
+            return;
+        }
+
+        foreach (var sub in new[] { $"world{worldFolder}", $"object{worldFolder}", $"World{worldFolder}", $"Object{worldFolder}" })
+        {
+            var dir = Path.GetFullPath(Path.Combine(overlayRoot, sub));
+            if (dir.StartsWith(overlayRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal) && Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
     }
 
     /// <summary>Removes a per-season editor overlay so the original untouched pack is served again.</summary>
