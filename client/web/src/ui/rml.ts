@@ -891,7 +891,7 @@ const BASE_CSS = `
     touch-action: manipulation;
   }
   /* Only expand touch area on isolated close buttons with no neighbours within reach. */
-  .rml-body :is(#btn_exit, #frame_corner_close, .opt-close):not(.no-touch-expand)::after {
+  .rml-body :is(#frame_corner_close, .opt-close):not(.no-touch-expand)::after {
     content: "";
     position: absolute;
     left: 50%;
@@ -932,6 +932,16 @@ const BASE_CSS = `
     overflow-wrap: break-word;
     overflow: hidden;
   }
+  :host(.rml-gens_ranking):not(:has(.s9-frame)) #gr_level_label {
+    left: 13px !important;
+    width: calc(74px * var(--root-scale, 1)) !important;
+    text-align: left !important;
+  }
+  :host(.rml-gens_ranking):not(:has(.s9-frame)) #gr_title_name {
+    left: 90px !important;
+    width: calc(86px * var(--root-scale, 1)) !important;
+    text-align: right !important;
+  }
   :host(.rml-gens_ranking) #gr_rank_label,
   :host(.rml-gens_ranking) #gr_contrib_label {
     width: calc(108px * var(--root-scale, 1));
@@ -939,6 +949,9 @@ const BASE_CSS = `
   :host(.rml-gens_ranking) #gr_desc_label {
     width: calc(150px * var(--root-scale, 1));
     text-align: left;
+  }
+  :host(.rml-gens_ranking) .gr-desc.scroll-pane {
+    height: calc(114px * var(--root-scale, 1)) !important;
   }
   :host(.rml-my_shop) .shop-notice,
   :host(.rml-purchase_shop) .shop-notice {
@@ -948,9 +961,14 @@ const BASE_CSS = `
   }
   :host(.rml-option_window) .option-tab-row {
     top: 10px !important;
+    height: 26px !important;
+  }
+  :host(.rml-option_window) .option-tab-btn {
+    height: 26px !important;
+    line-height: 24px !important;
   }
   :host(.rml-option_window) .option-tab-scroll {
-    top: 34px !important;
+    top: 38px !important;
   }
 }
 /* A root the web scales as a whole (the 640x480 board stretched to the window, --board-scale): a
