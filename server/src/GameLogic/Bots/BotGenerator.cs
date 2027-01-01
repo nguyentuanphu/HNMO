@@ -675,7 +675,8 @@ internal sealed class BotGenerator
         // and loots its first set like everyone else. Veterans keep the basic set, without which
         // they could not survive the maps their start level puts them on. The gear goes on before the
         // stats are invested, so the investment covers its requirements (see BotGearPlanner).
-        var starterGear = new BotStarterGearEquipper(context, this._gameContext.Configuration, character, starterItemLevel);
+        var tierLevel = BotGearTierHandler.RollStarterLevel(botConfiguration, starterItemLevel);
+        var starterGear = new BotStarterGearEquipper(context, this._gameContext.Configuration, character, tierLevel ?? starterItemLevel);
         starterGear.EquipWeapon();
         if (equipStarterArmor)
         {
@@ -683,6 +684,10 @@ internal sealed class BotGenerator
         }
 
         DistributeStatPoints(character, characterClass, resetConfiguration is not null, this._gameContext.Configuration, level);
+        if (tierLevel is not null)
+        {
+            starterGear.LowerToWearable();
+        }
 
         // Skills survive resets, so a seeded veteran knows everything the highest level of its past
         // cycles unlocked; level-gated skills are checked against that level, not the current one.

@@ -31,6 +31,7 @@ public sealed record BotGearTierProfile(
     string NameEn,
     string NameVi,
     bool OrganicLootOnly,
+    int PresetItemLevelFloor,
     int PresetItemLevelCap,
     int MaxWingTierAllowed,
     bool ExcellentAllowed);
@@ -39,6 +40,7 @@ public sealed record BotGearTierProfile(
 public sealed record BotGearCeilingResult(
     BotGearTierProfile Preset,
     int ClampedMaxBotItemLevel,
+    int EffectiveMinItemLevel,
     int EffectiveMaxItemLevel,
     int EffectiveMaxWingTier,
     bool EffectiveExcellentAllowed);
@@ -66,6 +68,7 @@ public static class BotGearTierPresets
             "Natural (Loot & Upgrade Organically)",
             "Tự nhiên (Nhặt đồ & Nâng cấp dần)",
             OrganicLootOnly: true,
+            PresetItemLevelFloor: MinItemLevel,
             PresetItemLevelCap: MaxItemLevel,
             MaxWingTierAllowed: 3,
             ExcellentAllowed: true),
@@ -76,6 +79,7 @@ public static class BotGearTierPresets
             "Starter (+0 to +6)",
             "Tân thủ (+0 đến +6)",
             OrganicLootOnly: false,
+            PresetItemLevelFloor: MinItemLevel,
             PresetItemLevelCap: 6,
             MaxWingTierAllowed: 1,
             ExcellentAllowed: false),
@@ -86,6 +90,7 @@ public static class BotGearTierPresets
             "Mid Tier (+9 to +11)",
             "Trung cấp (+9 đến +11)",
             OrganicLootOnly: false,
+            PresetItemLevelFloor: 9,
             PresetItemLevelCap: 11,
             MaxWingTierAllowed: 2,
             ExcellentAllowed: false),
@@ -96,6 +101,7 @@ public static class BotGearTierPresets
             "Endgame (+13 to +15)",
             "Cuối mùa (+13 đến +15)",
             OrganicLootOnly: false,
+            PresetItemLevelFloor: 13,
             PresetItemLevelCap: 15,
             MaxWingTierAllowed: 3,
             ExcellentAllowed: true),
@@ -115,6 +121,7 @@ public static class BotGearTierPresets
         return new BotGearCeilingResult(
             preset,
             clampedSlider,
+            Math.Min(preset.PresetItemLevelFloor, effectiveLevel),
             effectiveLevel,
             preset.MaxWingTierAllowed,
             preset.ExcellentAllowed);

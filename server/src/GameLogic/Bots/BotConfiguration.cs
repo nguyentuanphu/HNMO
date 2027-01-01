@@ -168,6 +168,12 @@ public class BotConfiguration
     public bool AllowExcellentGear { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets the gear tier which bots follow (see <see cref="BotGearTierHandler"/>). It never goes above
+    /// <see cref="MaxWearItemLevel"/>, and excellent gear needs <see cref="AllowExcellentGear"/> as well.
+    /// </summary>
+    public HNMO.Interfaces.BotGearTierPresetId GearTier { get; set; } = HNMO.Interfaces.BotGearTierPresetId.Natural;
+
+    /// <summary>
     /// Gets or sets a value indicating whether bots are allowed to equip ancient gear.
     /// </summary>
     [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_AllowAncientGear_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_AllowAncientGear_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
@@ -282,6 +288,17 @@ public class BotConfiguration
     public int GetEffectiveMaxWearItemLevel() => Math.Clamp(this.MaxWearItemLevel, 0, 15);
 
     /// <summary>
+    /// Gets what bots may wear: the chosen <see cref="GearTier"/>, limited by the other settings of the host.
+    /// </summary>
+    /// <returns>The limits.</returns>
+    /// <remarks>Deliberately a method, like <see cref="GetEffectiveCharactersPerAccount"/>.</remarks>
+    public HNMO.Interfaces.BotGearCeilingResult GetGearCeiling()
+    {
+        var ceiling = HNMO.Interfaces.BotGearTierPresets.Evaluate(this.GearTier, this.MaxWearItemLevel);
+        return ceiling with { EffectiveExcellentAllowed = ceiling.EffectiveExcellentAllowed && this.AllowExcellentGear };
+    }
+
+    /// <summary>
     /// Clamps a requested characters-per-account count to <c>[1..MaxCharactersPerAccountLimit]</c> and,
     /// when a positive <see cref="DataModel.Configuration.GameConfiguration.MaximumCharactersPerAccount"/>
     /// is supplied, never above that game configuration limit.
@@ -381,20 +398,6 @@ public class BotConfiguration
         this.MinOnlineSharePercent = Math.Clamp((int)Math.Round(profile.OffPeakMultiplier * 100.0), 10, 100);
         this.EventTimetablePreset = presetId;
         return profile;
-    }
-
-    /// <summary>
-    /// Applies a bot gear tier preset (<see cref="HNMO.Interfaces.BotGearTierPresets"/>) to
-    /// <see cref="MaxWearItemLevel"/> and <see cref="AllowExcellentGear"/>.
-    /// </summary>
-    /// <param name="presetId">The gear tier preset identifier.</param>
-    /// <returns>The resolved ceiling result.</returns>
-    public HNMO.Interfaces.BotGearCeilingResult ApplyGearTierPreset(HNMO.Interfaces.BotGearTierPresetId presetId)
-    {
-        var ceiling = HNMO.Interfaces.BotGearTierPresets.Evaluate(presetId, this.MaxWearItemLevel);
-        this.MaxWearItemLevel = ceiling.EffectiveMaxItemLevel;
-        this.AllowExcellentGear = ceiling.EffectiveExcellentAllowed;
-        return ceiling;
     }
 
     /// <summary>

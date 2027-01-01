@@ -80,10 +80,11 @@ public class Queue5WiringTests
         Assert.That(cfg.PresenceRotation, Is.True);
         Assert.That(cfg.NumberOfAccounts, Is.GreaterThan(0));
 
-        var gear = cfg.ApplyGearTierPreset(BotGearTierPresetId.Starter0To6);
+        cfg.GearTier = BotGearTierPresetId.Starter0To6;
+        var gear = cfg.GetGearCeiling();
         Assert.That(gear.EffectiveMaxItemLevel, Is.EqualTo(6));
-        Assert.That(cfg.MaxWearItemLevel, Is.EqualTo(6));
-        Assert.That(cfg.AllowExcellentGear, Is.False);
+        Assert.That(gear.EffectiveExcellentAllowed, Is.False);
+        Assert.That(cfg.MaxWearItemLevel, Is.EqualTo(15), "the own limit of the host stays");
     }
 
     /// <summary>
