@@ -105,6 +105,259 @@ public static class BrandShortcutService
     }
 
     /// <summary>
+    /// Computes a short deterministic 4-hex tag from a server key to disambiguate identical display names.
+    /// </summary>
+    /// <param name="serverKey">Server key or identifier.</param>
+    /// <returns>4-character lowercase hex string.</returns>
+    public static string BuildShortServerTag(string serverKey)
+    {
+        var normalized = (serverKey ?? string.Empty).Trim().ToLowerInvariant();
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized))).ToLowerInvariant()[..4];
+    }
+
+    /// <summary>
+    /// Formats a single-line IPC message instructing an already-open launcher to select and focus a server.
+    /// </summary>
+    /// <param name="serverKey">Target server key.</param>
+    /// <param name="season">Optional season identifier.</param>
+    /// <returns>Safe ASCII IPC line starting with <c>select:</c>.</returns>
+    public static string FormatSelectServerIpcMessage(string serverKey, string? season)
+    {
+        var encodedKey = Convert.ToBase64String(Encoding.UTF8.GetBytes(serverKey.Trim()));
+        var encodedSeason = string.IsNullOrWhiteSpace(season)
+            ? string.Empty
+            : Convert.ToBase64String(Encoding.UTF8.GetBytes(season.Trim()));
+        return $"select:{encodedKey}|{encodedSeason}";
+    }
+
+    /// <summary>
+    /// Parses a <c>select:</c> IPC message produced by <see cref="FormatSelectServerIpcMessage"/>.
+    /// </summary>
+    /// <param name="line">Raw line received over the launcher IPC pipe.</param>
+    /// <param name="serverKey">Parsed server key when successful.</param>
+    /// <param name="season">Optional parsed season identifier.</param>
+    /// <returns><see langword="true"/> if valid; otherwise <see langword="false"/>.</returns>
+    public static bool TryParseSelectServerIpcMessage(string? line, out string serverKey, out string? season)
+    {
+        serverKey = string.Empty;
+        season = null;
+        if (string.IsNullOrWhiteSpace(line) || !line.StartsWith("select:", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var payload = line["select:".Length..];
+        var sep = payload.IndexOf('|', StringComparison.Ordinal);
+        if (sep < 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            var keyBytes = Convert.FromBase64String(payload[..sep]);
+            var parsedKey = Encoding.UTF8.GetString(keyBytes).Trim();
+            if (string.IsNullOrWhiteSpace(parsedKey))
+            {
+                return false;
+            }
+
+            serverKey = parsedKey;
+            var seasonPart = payload[(sep + 1)..];
+            if (seasonPart.Length > 0)
+            {
+                var parsedSeason = Encoding.UTF8.GetString(Convert.FromBase64String(seasonPart)).Trim();
+                season = string.IsNullOrWhiteSpace(parsedSeason) ? null : parsedSeason;
+            }
+
+            return true;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Extracts the <c>--relaunch-server</c> key from a shortcut's argument string, if present.
+    /// </summary>
+    /// <param name="arguments">Shortcut argument string.</param>
+    /// <returns>The server key, or <see langword="null"/> if absent.</returns>
+    public static string? ExtractRelaunchServerKey(string? arguments)
+    {
+        if (string.IsNullOrWhiteSpace(arguments))
+        {
+            return null;
+        }
+
+        const string flag = "--relaunch-server ";
+        var idx = arguments.IndexOf(flag, StringComparison.OrdinalIgnoreCase);
+        if (idx < 0)
+        {
+            return null;
+        }
+
+        var rest = arguments[(idx + flag.Length)..].TrimStart();
+        if (rest.Length == 0)
+        {
+            return null;
+        }
+
+        if (rest[0] == '"')
+        {
+            var sb = new StringBuilder();
+            for (var i = 1; i < rest.Length; i++)
+            {
+                if (rest[i] == '\\' && i + 1 < rest.Length && rest[i + 1] == '"')
+                {
+                    sb.Append('"');
+                    i++;
+                }
+                else if (rest[i] == '"')
+                {
+                    break;
+                }
+                else
+                {
+                    sb.Append(rest[i]);
+                }
+            }
+
+            return sb.Length > 0 ? sb.ToString() : null;
+        }
+
+        var end = rest.IndexOf(' ', StringComparison.Ordinal);
+        return end < 0 ? rest : rest[..end];
+    }
+
+    /// <summary>
+    /// Resolves a shortcut path that will not overwrite an existing shortcut belonging to a different server.
+    /// </summary>
+    public static string ResolveUniqueShortcutPath(
+        string? rawName,
+        string desktopDirectory,
+        string serverKey,
+        Func<string, string?>? readShortcutArguments = null)
+    {
+        var baseFile = SanitizeShortcutFileName(rawName);
+        var primary = Path.Combine(desktopDirectory.Trim(), baseFile);
+        if (!File.Exists(primary))
+        {
+            return primary;
+        }
+
+        var reader = readShortcutArguments ?? ReadShortcutArguments;
+        var existingKey = ExtractRelaunchServerKey(reader(primary));
+        if (string.Equals(existingKey, serverKey, StringComparison.OrdinalIgnoreCase))
+        {
+            return primary;
+        }
+
+        var stem = Path.GetFileNameWithoutExtension(baseFile);
+        var tagged = $"{stem} ({BuildShortServerTag(serverKey)}).lnk";
+        return Path.Combine(desktopDirectory.Trim(), tagged);
+    }
+
+    /// <summary>
+    /// Finds an existing Desktop shortcut belonging to <paramref name="serverKey"/>, checking both the plain and tagged names.
+    /// </summary>
+    public static string? FindExistingShortcutPath(
+        string? rawName,
+        string desktopDirectory,
+        string serverKey,
+        Func<string, string?>? readShortcutArguments = null)
+    {
+        if (string.IsNullOrWhiteSpace(desktopDirectory) || string.IsNullOrWhiteSpace(serverKey))
+        {
+            return null;
+        }
+
+        var reader = readShortcutArguments ?? ReadShortcutArguments;
+        var baseFile = SanitizeShortcutFileName(rawName);
+        var stem = Path.GetFileNameWithoutExtension(baseFile);
+        var candidates = new[]
+        {
+            Path.Combine(desktopDirectory.Trim(), baseFile),
+            Path.Combine(desktopDirectory.Trim(), $"{stem} ({BuildShortServerTag(serverKey)}).lnk"),
+        };
+
+        foreach (var path in candidates)
+        {
+            if (!File.Exists(path))
+            {
+                continue;
+            }
+
+            var existingKey = ExtractRelaunchServerKey(reader(path));
+            if (string.Equals(existingKey, serverKey, StringComparison.OrdinalIgnoreCase))
+            {
+                return path;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Deletes the Desktop shortcut belonging to <paramref name="serverKey"/> (never removes another server's shortcut).
+    /// </summary>
+    public static bool RemoveDesktopShortcut(
+        string? rawName,
+        string desktopDirectory,
+        string serverKey,
+        Func<string, string?>? readShortcutArguments = null)
+    {
+        try
+        {
+            var existing = FindExistingShortcutPath(rawName, desktopDirectory, serverKey, readShortcutArguments);
+            if (existing is null)
+            {
+                return false;
+            }
+
+            File.Delete(existing);
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Reads the <c>Arguments</c> field of a Windows <c>.lnk</c> file via Shell, returning <see langword="null"/> on failure.
+    /// </summary>
+    public static string? ReadShortcutArguments(string lnkPath)
+    {
+        if (!OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(lnkPath) || !File.Exists(lnkPath))
+        {
+            return null;
+        }
+
+        try
+        {
+            var shellType = Type.GetTypeFromProgID("WScript.Shell");
+            if (shellType is null)
+            {
+                return null;
+            }
+
+            dynamic? shell = Activator.CreateInstance(shellType);
+            if (shell is null)
+            {
+                return null;
+            }
+
+            dynamic shortcut = shell.CreateShortcut(lnkPath);
+            return shortcut.Arguments as string;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Builds command-line arguments that instruct <c>HNMO.exe</c> to open the given server directly.
     /// </summary>
     /// <param name="server">Target saved server entry.</param>

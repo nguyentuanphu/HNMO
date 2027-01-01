@@ -96,6 +96,10 @@ internal static class Program
             {
                 TryForwardJoinUriToPrimary(args[0]);
             }
+            else if (!string.IsNullOrWhiteSpace(relaunchServerKey))
+            {
+                TryForwardJoinUriToPrimary(BrandShortcutService.FormatSelectServerIpcMessage(relaunchServerKey, relaunchSeason));
+            }
 
             return;
         }
@@ -200,26 +204,44 @@ internal static class Program
                 using var reader = new StreamReader(server, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
                 var line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(line)
-                    && UriSchemeRegistrar.TryParseJoinUri(line, out var forwarded)
-                    && forwarded is not null
                     && !cancellationToken.IsCancellationRequested
                     && form.IsHandleCreated
                     && !form.IsDisposed
                     && !form.Disposing)
                 {
-                    try
+                    if (BrandShortcutService.TryParseSelectServerIpcMessage(line, out var serverKey, out var season))
                     {
-                        form.BeginInvoke(() =>
+                        try
                         {
-                            if (!form.IsDisposed && !form.Disposing)
+                            form.BeginInvoke(() =>
                             {
-                                form.ReceiveExternalJoinRequest(forwarded);
-                            }
-                        });
+                                if (!form.IsDisposed && !form.Disposing)
+                                {
+                                    form.ReceiveExternalServerSelection(serverKey, season);
+                                }
+                            });
+                        }
+                        catch (InvalidOperationException)
+                        {
+                            // Primary form handle closed or disposed while forwarding selection.
+                        }
                     }
-                    catch (InvalidOperationException)
+                    else if (UriSchemeRegistrar.TryParseJoinUri(line, out var forwarded) && forwarded is not null)
                     {
-                        // Primary form handle closed or disposed while forwarding join URI.
+                        try
+                        {
+                            form.BeginInvoke(() =>
+                            {
+                                if (!form.IsDisposed && !form.Disposing)
+                                {
+                                    form.ReceiveExternalJoinRequest(forwarded);
+                                }
+                            });
+                        }
+                        catch (InvalidOperationException)
+                        {
+                            // Primary form handle closed or disposed while forwarding join URI.
+                        }
                     }
                 }
             }

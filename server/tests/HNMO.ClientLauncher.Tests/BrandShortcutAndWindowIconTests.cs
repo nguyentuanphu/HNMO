@@ -154,4 +154,62 @@ public sealed class BrandShortcutAndWindowIconTests
         form.ApplyHostServerBrandForTests(plainServer);
         Assert.That(form.HasBrandWindowIconForTests, Is.False);
     }
+
+    /// <summary>Verifies IPC select message round-trips server key and optional season cleanly.</summary>
+    [Test]
+    public void SelectServerIpcMessage_RoundTrips()
+    {
+        var line = BrandShortcutService.FormatSelectServerIpcMessage("host alpha", "s9");
+        Assert.That(BrandShortcutService.TryParseSelectServerIpcMessage(line, out var key, out var season), Is.True);
+        Assert.That(key, Is.EqualTo("host alpha"));
+        Assert.That(season, Is.EqualTo("s9"));
+
+        var noSeason = BrandShortcutService.FormatSelectServerIpcMessage("beta", null);
+        Assert.That(BrandShortcutService.TryParseSelectServerIpcMessage(noSeason, out key, out season), Is.True);
+        Assert.That(key, Is.EqualTo("beta"));
+        Assert.That(season, Is.Null);
+
+        Assert.That(BrandShortcutService.TryParseSelectServerIpcMessage("hnmo://join?host=a", out _, out _), Is.False);
+        Assert.That(BrandShortcutService.TryParseSelectServerIpcMessage("select:!!!invalid!!!|", out _, out _), Is.False);
+    }
+
+    /// <summary>Verifies two servers with the same display name get distinct shortcut paths and removing one never deletes the other.</summary>
+    [Test]
+    public void ResolveUniqueShortcutPath_AndRemove_PreserveOtherServerShortcut()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-n78-uniq-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var primary = Path.Combine(tempDir, "Dragon MU.lnk");
+            File.WriteAllText(primary, "stub");
+            string? Reader(string path) => path == primary
+                ? "--relaunch-server \"server-one\""
+                : "--relaunch-server server-two";
+
+            // Same server reuses primary path.
+            Assert.That(
+                BrandShortcutService.ResolveUniqueShortcutPath("Dragon MU", tempDir, "server-one", Reader),
+                Is.EqualTo(primary));
+
+            // Different server with identical display name gets a tagged path instead of overwriting.
+            var secondPath = BrandShortcutService.ResolveUniqueShortcutPath("Dragon MU", tempDir, "server-two", Reader);
+            Assert.That(secondPath, Is.Not.EqualTo(primary));
+            Assert.That(secondPath, Does.Contain($"({BrandShortcutService.BuildShortServerTag("server-two")}).lnk"));
+
+            File.WriteAllText(secondPath, "stub2");
+
+            // Removing server-two leaves server-one untouched.
+            Assert.That(BrandShortcutService.RemoveDesktopShortcut("Dragon MU", tempDir, "server-two", Reader), Is.True);
+            Assert.That(File.Exists(secondPath), Is.False);
+            Assert.That(File.Exists(primary), Is.True);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
 }
