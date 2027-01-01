@@ -335,12 +335,12 @@ internal sealed class Batch60ActivityLogTests
     public async Task PublicItemTrailEnforcesDoubleGateMaskingCacheValidationAndRateLimitAsync()
     {
         var clock = new ManualClock();
-        var log = new ActivityLogService(new ActivityLogSettings { IsPublicItemTrailEnabled = false, PublicItemTrailMaskCharacters = true }, clock: clock);
+        var log = new ActivityLogService(new ActivityLogSettings { OnlyValuableFloorDropsAndPickups = false, IsPublicItemTrailEnabled = false, PublicItemTrailMaskCharacters = true }, clock: clock);
         var gate = new FakeGate(false);
         using var trail = new PublicItemTrailService(log, gate, clock);
 
         var t0 = clock.UtcNow;
-        log.Enqueue(new ActivityLogEntry { TimestampUtc = t0, Kind = ActivityEventKind.Trade, Account = "secret_acc", Character = "HeroAlpha", PartnerAccount = "secret_b", PartnerCharacter = "BetaHero", ItemSummary = "Sword of " + new string('X', 70) });
+        log.Enqueue(new ActivityLogEntry { TimestampUtc = t0, Kind = ActivityEventKind.FloorPickup, Account = "secret_acc", Character = "HeroAlpha", ItemSummary = "Sword of " + new string('X', 70) });
 
         // Both gates off -> Forbidden.
         Assert.That((await trail.SearchAsync(new PublicItemTrailRequest { Realm = "s9", ClientAddress = "1.1.1.1" }).ConfigureAwait(false)).Status, Is.EqualTo(PublicItemTrailStatus.Forbidden));
@@ -359,23 +359,26 @@ internal sealed class Batch60ActivityLogTests
         Assert.Multiple(async () =>
         {
             Assert.That((await trail.SearchAsync(new PublicItemTrailRequest { Realm = "invalid", ClientAddress = "1.1.1.1" }).ConfigureAwait(false)).Status, Is.EqualTo(PublicItemTrailStatus.BadRequest));
-            Assert.That((await trail.SearchAsync(new PublicItemTrailRequest { Realm = "s6", FromUtc = t0.AddDays(1), ToUtc = t0, ClientAddress = "1.1.1.1" }).ConfigureAwait(false)).Status, Is.EqualTo(PublicItemTrailStatus.BadRequest));
-            Assert.That((await trail.SearchAsync(new PublicItemTrailRequest { Realm = "arena", EventType = "NoSuchEvent", ClientAddress = "1.1.1.1" }).ConfigureAwait(false)).Status, Is.EqualTo(PublicItemTrailStatus.BadRequest));
+            Assert.That((await trail.SearchAsync(new PublicItemTrailRequest { Realm = "s6", StartDate = "2027-01-05", EndDate = "2027-01-01", ClientAddress = "1.1.1.1" }).ConfigureAwait(false)).Status, Is.EqualTo(PublicItemTrailStatus.BadRequest));
+            Assert.That((await trail.SearchAsync(new PublicItemTrailRequest { Realm = "arena", EventCategory = "NoSuchEvent", ClientAddress = "1.1.1.1" }).ConfigureAwait(false)).Status, Is.EqualTo(PublicItemTrailStatus.BadRequest));
             Assert.That(trail.CacheCount, Is.Zero);
         });
 
         // Valid query with masking ON: ignores Character filter, masks names, caps item search at 60 chars, caches 15s.
-        var validReq = new PublicItemTrailRequest { Realm = "classic", Character = "NoSuchChar", ItemSearch = "Sword of " + new string('X', 80), PageSize = 500, ClientAddress = "2.2.2.2" };
+        var validReq = new PublicItemTrailRequest { Realm = "classic", Character = "NoSuchChar", ItemSearch = "Sword of " + new string('X', 80), Limit = 500, ClientAddress = "2.2.2.2" };
         var r1 = await trail.SearchAsync(validReq).ConfigureAwait(false);
         var r2 = await trail.SearchAsync(validReq).ConfigureAwait(false);
         Assert.Multiple(() =>
         {
             Assert.That(r1.Status, Is.EqualTo(PublicItemTrailStatus.Ok));
+            Assert.That(r1.SchemaVersion, Is.EqualTo(1));
+            Assert.That(r1.NamesMasked, Is.True);
             Assert.That(r1.FromCache, Is.False);
-            Assert.That(r1.PageSize, Is.EqualTo(100));
+            Assert.That(r1.Limit, Is.EqualTo(100));
+            Assert.That(r1.Total, Is.EqualTo(1));
             Assert.That(r1.Entries, Has.Count.EqualTo(1));
             Assert.That(r1.Entries[0].Character, Is.EqualTo("H***"));
-            Assert.That(r1.Entries[0].PartnerCharacter, Is.EqualTo("B***"));
+            Assert.That(r1.Entries[0].EventCategory, Is.EqualTo(PublicItemTrailCategories.Pickup));
             Assert.That(r2.FromCache, Is.True);
         });
 

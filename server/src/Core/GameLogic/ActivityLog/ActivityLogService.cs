@@ -42,6 +42,8 @@ public sealed class ActivityLogService
     private readonly IClock _clock;
     private readonly ILogger? _logger;
     private IActivityLogPersistence? _persistence;
+    private PublicItemTrailStore? _publicItemTrailStore;
+    private string _publicItemTrailRealm = PublicItemTrailService.DefaultRealm;
     private long _nextRowId;
     private long _droppedSinceLastFlush;
     private DateTime? _lastArchiveUtc;
@@ -65,6 +67,18 @@ public sealed class ActivityLogService
 
     /// <summary>Gets the active host settings.</summary>
     public ActivityLogSettings Settings { get; }
+
+    /// <summary>Gets the optional bounded public item trail store attached to this service.</summary>
+    public PublicItemTrailStore? PublicItemTrailStore
+    {
+        get
+        {
+            lock (this._gate)
+            {
+                return this._publicItemTrailStore;
+            }
+        }
+    }
 
     /// <summary>Gets the number of events currently waiting in the gameplay queue.</summary>
     public int QueuedCount
@@ -128,6 +142,21 @@ public sealed class ActivityLogService
         }
     }
 
+    /// <summary>Attaches or clears the bounded public item trail store fed asynchronously by this service (zero extra timers).</summary>
+    /// <param name="store">The store instance, or <c>null</c> to detach.</param>
+    /// <param name="realm">The realm key associated with this game context (<c>s6</c>, <c>s9</c>, <c>arena</c>, or <c>classic</c>).</param>
+    public void ConfigurePublicItemTrailStore(PublicItemTrailStore? store, string? realm = null)
+    {
+        var normalized = PublicItemTrailService.TryNormalizeRealm(realm, out var key)
+            ? key
+            : PublicItemTrailService.DefaultRealm;
+        lock (this._gate)
+        {
+            this._publicItemTrailStore = store;
+            this._publicItemTrailRealm = normalized;
+        }
+    }
+
     /// <summary>
     /// Non-blocking gameplay enqueue. Returns immediately without performing storage I/O.
     /// Excess events when the queue is full (<see cref="QueueCapacity"/>) are discarded and counted.
@@ -142,6 +171,9 @@ public sealed class ActivityLogService
             return false;
         }
 
+        PublicItemTrailStore? trailStore;
+        string trailRealm;
+        ActivityLogEntry normalized;
         lock (this._gate)
         {
             if (this._queue.Count >= QueueCapacity)
@@ -150,9 +182,18 @@ public sealed class ActivityLogService
                 return false;
             }
 
-            this._queue.Enqueue(this.NormalizeLocked(entry));
-            return true;
+            normalized = this.NormalizeLocked(entry);
+            this._queue.Enqueue(normalized);
+            trailStore = this._publicItemTrailStore;
+            trailRealm = this._publicItemTrailRealm;
         }
+
+        if (trailStore is not null && PublicItemTrailRecord.TryFromActivityEntry(normalized, trailRealm, out var trailRecord))
+        {
+            trailStore.TryEnqueue(trailRecord);
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -246,6 +287,8 @@ public sealed class ActivityLogService
                 QueueCapacity,
                 dropped);
         }
+
+        this.FlushPublicItemTrailBestEffort();
 
         if (batch.Count == 0)
         {
@@ -367,6 +410,7 @@ public sealed class ActivityLogService
             }
         }
 
+        this.PrunePublicItemTrailBestEffort(effectiveNow);
         return Math.Max(archivedPersisted, prunedCache);
     }
 
@@ -716,6 +760,57 @@ public sealed class ActivityLogService
 #pragma warning restore CA1031
         {
             this._logger?.LogWarning(ex, "Could not scan persisted activity log rows to seed row IDs.");
+        }
+    }
+
+    private void FlushPublicItemTrailBestEffort()
+    {
+        PublicItemTrailStore? trailStore;
+        lock (this._gate)
+        {
+            trailStore = this._publicItemTrailStore;
+        }
+
+        if (trailStore is null)
+        {
+            return;
+        }
+
+        try
+        {
+            trailStore.FlushQueue(FlushBatchSize);
+        }
+#pragma warning disable CA1031 // Public trail disk failure must never stall activity logging or gameplay.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            this._logger?.LogWarning(ex, "Public item trail flush failed; continuing gameplay.");
+        }
+    }
+
+    private void PrunePublicItemTrailBestEffort(DateTime nowUtc)
+    {
+        PublicItemTrailStore? trailStore;
+        lock (this._gate)
+        {
+            trailStore = this._publicItemTrailStore;
+        }
+
+        if (trailStore is null)
+        {
+            return;
+        }
+
+        try
+        {
+            trailStore.RetentionDays = this.Settings.EffectivePublicItemTrailRetentionDays;
+            trailStore.PruneExpired(nowUtc);
+        }
+#pragma warning disable CA1031 // Public trail pruning failure must never stall maintenance ticks.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            this._logger?.LogWarning(ex, "Public item trail retention pruning failed.");
         }
     }
 
