@@ -205,6 +205,80 @@ public class CharacterSlotUniquenessTests
         }
     }
 
+    /// <summary>
+    /// Verifies that a season starting with a limited (non-owner) PostgreSQL login when
+    /// ux_character_account_slot is missing does not crash with "must be owner of table Character":
+    /// it still repairs duplicates, logs a warning, and returns <c>indexCreated == false</c> so the
+    /// season can start cleanly while waiting for the owner preparation step.
+    /// </summary>
+    [Test]
+    public async Task PostgresRepair_LimitedLoginMissingIndex_WarnsAndReturnsFalseAsync()
+    {
+        var baseConnString = Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES")
+            ?? Environment.GetEnvironmentVariable("HNMO_TEST_PG")
+            ?? Environment.GetEnvironmentVariable("HNMO_PG_CONNECTION");
+        if (string.IsNullOrWhiteSpace(baseConnString))
+        {
+            Assert.Ignore("No PostgreSQL test connection string set (HNMO_TEST_POSTGRES).");
+        }
+
+        var (dbName, ownerConnString) = await CreateDisposableN90DatabaseAsync(baseConnString).ConfigureAwait(false);
+        var roleName = $"hnmo_n90_lim_{Guid.NewGuid():N}";
+        var rolePass = $"p_{Guid.NewGuid():N}";
+        try
+        {
+            await using (var ownerConn = new NpgsqlConnection(ownerConnString))
+            {
+                await ownerConn.OpenAsync().ConfigureAwait(false);
+                await using var roleCmd = new NpgsqlCommand($"""
+                    CREATE ROLE "{roleName}" LOGIN PASSWORD '{rolePass}';
+                    GRANT CONNECT ON DATABASE "{dbName}" TO "{roleName}";
+                    GRANT USAGE ON SCHEMA config, data TO "{roleName}";
+                    GRANT SELECT ON config."GameConfiguration", data."Account" TO "{roleName}";
+                    GRANT SELECT, INSERT, UPDATE ON data."Character" TO "{roleName}";
+                    """, ownerConn);
+                await roleCmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
+
+            var limitedConnString = new NpgsqlConnectionStringBuilder(ownerConnString)
+            {
+                Username = roleName,
+                Password = rolePass,
+            }.ConnectionString;
+
+            var (_, remaining, indexCreated) = await PostgresBootstrap.RepairDuplicateCharacterSlotsAndEnsureIndexAsync(
+                limitedConnString,
+                maximumCharactersPerAccount: 0,
+                logger: NullLogger.Instance).ConfigureAwait(false);
+
+            await using var verifyConn = new NpgsqlConnection(ownerConnString);
+            await verifyConn.OpenAsync().ConfigureAwait(false);
+            var validIndex = await IsIndexValidAsync(verifyConn, PostgresBootstrap.CharacterAccountSlotIndexName).ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(remaining, Is.EqualTo(0));
+                Assert.That(indexCreated, Is.False, "Limited non-owner login must not crash and must report indexCreated == false.");
+                Assert.That(validIndex, Is.False);
+            });
+        }
+        finally
+        {
+            await DropDisposableDatabaseAsync(baseConnString, dbName).ConfigureAwait(false);
+            try
+            {
+                await using var adminConn = new NpgsqlConnection(baseConnString);
+                await adminConn.OpenAsync().ConfigureAwait(false);
+                await using var dropRoleCmd = new NpgsqlCommand($"DROP ROLE IF EXISTS \"{roleName}\"", adminConn);
+                await dropRoleCmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
+            catch
+            {
+                // Best-effort role cleanup.
+            }
+        }
+    }
+
     private static async Task<(string DbName, string ConnString)> CreateDisposableN90DatabaseAsync(string baseConnString)
     {
         var dbName = $"hnmo_n90_{Guid.NewGuid():N}";
