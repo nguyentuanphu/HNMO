@@ -120,6 +120,8 @@ private:
     bool StepPendingDeathReturn(std::chrono::steady_clock::time_point now);
     bool StepTrip(std::chrono::steady_clock::time_point now);
     bool TryStartTownTrip(bool bagFull, bool outOfPotions);
+    bool StartTownTripManual();
+    const ConfigData& GetConfig() const { return m_config; }
     int CountHealingPotions() const;
     int CountManaPotions() const;
     bool HasJewelsInBag() const;
@@ -260,6 +262,7 @@ private:
     TripState m_trip;
     PendingDeathReturnState m_pendingDeathReturn;
     HnmoTestHooks m_testHooks;
+    bool BeginTownTrip(bool emitPotionOnlyAlert);
     bool SelectAttackTarget();
     GameLogic::Automation::SkillResult CastSkill(ActionSkillType skill, bool targetRequired, int target);
 

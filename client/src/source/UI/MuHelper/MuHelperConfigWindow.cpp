@@ -169,7 +169,8 @@ namespace
         l.uapSdPct = Tx("SD threshold SD <= (%)", "Uống SD khi SD <= (%)");
         l.uapRetreatHp = Tx("Emergency retreat HP <= %", "Chạy về thành HP <= %");
         l.uapAutoReturn = Tx("Auto-return after death", "Tự quay lại sau khi chết");
-        l.uapShowHud = Tx("Show floating Ultimate HUD bar", "Hiện thanh Ultimate nổi");
+        l.uapAutoReset = Tx("Auto reset", "Tự reset");
+        l.uapAfkSummary = Tx("Summary when I come back", "Tổng kết khi quay lại");
         l.uapSparkle = Tx("3D Sparkle Trail & Ring", "Vệt sáng 3D & Vòng phạm vi");
         l.uapBossFocus = Tx("World Boss Sparkle Guide", "Dẫn đường Boss thế giới");
         l.uapTargetPriority = Tx("Target priority", "Ưu tiên mục tiêu");
@@ -298,6 +299,11 @@ void CMuHelperConfigWindow::Show(bool bShow)
         m_bHnmoInputsDirty = true;
         if (SocketClient && SocketClient->ToGameServer())
             SocketClient->ToGameServer()->SendHnmoUltimateAutoPlayRequest();
+        if (SocketClient != nullptr)
+        {
+            static constexpr BYTE kQueryPrefs[] = {0xC2, 0x00, 0x07, 0xF5, 0x84, '{', '}'};
+            SocketClient->Send(kQueryPrefs, static_cast<int32_t>(sizeof(kQueryPrefs)));
+        }
     }
     else
     {
@@ -371,7 +377,24 @@ void CMuHelperConfigWindow::OnHnmoToggle(const Rml::String& key)
     auto& state = MUHelper::HnmoState();
     const auto& pol = state.Policy();
     auto& s = state.Settings();
-    s.showUltimateHud = false;
+
+    auto sendPrefSwitch = [](const char* field, bool value)
+    {
+        if (SocketClient == nullptr)
+            return;
+        const std::string jsonPayload = std::string("{\"") + field + "\":" + (value ? "true" : "false") + "}";
+        const std::size_t totalLen = 5 + jsonPayload.size();
+        if (totalLen > 0xFFFFu)
+            return;
+        std::vector<BYTE> packet(totalLen);
+        packet[0] = 0xC2;
+        packet[1] = static_cast<BYTE>((totalLen >> 8) & 0xFFu);
+        packet[2] = static_cast<BYTE>(totalLen & 0xFFu);
+        packet[3] = 0xF5;
+        packet[4] = 0x84;
+        std::copy(jsonPayload.begin(), jsonPayload.end(), packet.begin() + 5);
+        SocketClient->Send(packet.data(), static_cast<int32_t>(packet.size()));
+    };
 
     if (key == "return_bag_full")
     {
@@ -425,6 +448,22 @@ void CMuHelperConfigWindow::OnHnmoToggle(const Rml::String& key)
     {
         if (pol.enabled && pol.bossFocus.allowed) s.bossFocus = !s.bossFocus;
     }
+    else if (key == "auto_reset")
+    {
+        if (s.allowAutoReset)
+        {
+            s.autoReset = !s.autoReset;
+            sendPrefSwitch("autoReset", s.autoReset);
+        }
+    }
+    else if (key == "afk_summary")
+    {
+        if (s.allowAfkSummary)
+        {
+            s.afkSummary = !s.afkSummary;
+            sendPrefSwitch("afkSummary", s.afkSummary);
+        }
+    }
 
     s.preset = MUHelper::UltimatePreset::Custom;
 }
@@ -472,7 +511,7 @@ void CMuHelperConfigWindow::OnHnmoAction(const Rml::String& key)
     else if (key == "go_town")
     {
         if (pol.enabled && pol.extrasTown.allowed)
-            state.SetOnTrip(true, Tx("Going to town...", "Đang về thành..."));
+            MUHelper::g_MuHelper.StartTownTripManual();
     }
     else if (key == "start_offlevel")
     {
@@ -1134,7 +1173,10 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     hnmo.RegisterMember("sd_threshold", &MuHelperHnmoModel::sdThreshold);
     hnmo.RegisterMember("retreat_hp", &MuHelperHnmoModel::retreatHp);
     hnmo.RegisterMember("auto_return_death", &MuHelperHnmoModel::autoReturnDeath);
-    hnmo.RegisterMember("show_hud", &MuHelperHnmoModel::showHud);
+    hnmo.RegisterMember("auto_reset", &MuHelperHnmoModel::autoReset);
+    hnmo.RegisterMember("allow_auto_reset", &MuHelperHnmoModel::allowAutoReset);
+    hnmo.RegisterMember("afk_summary", &MuHelperHnmoModel::afkSummary);
+    hnmo.RegisterMember("allow_afk_summary", &MuHelperHnmoModel::allowAfkSummary);
     hnmo.RegisterMember("sparkle_guide", &MuHelperHnmoModel::sparkleGuide);
     hnmo.RegisterMember("boss_focus", &MuHelperHnmoModel::bossFocus);
     hnmo.RegisterMember("target_priority_label", &MuHelperHnmoModel::targetPriorityLabel);
@@ -1239,7 +1281,8 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     labels.RegisterMember("uap_sd_pct", &MuHelperConfigLabels::uapSdPct);
     labels.RegisterMember("uap_retreat_hp", &MuHelperConfigLabels::uapRetreatHp);
     labels.RegisterMember("uap_auto_return", &MuHelperConfigLabels::uapAutoReturn);
-    labels.RegisterMember("uap_show_hud", &MuHelperConfigLabels::uapShowHud);
+    labels.RegisterMember("uap_auto_reset", &MuHelperConfigLabels::uapAutoReset);
+    labels.RegisterMember("uap_afk_summary", &MuHelperConfigLabels::uapAfkSummary);
     labels.RegisterMember("uap_sparkle", &MuHelperConfigLabels::uapSparkle);
     labels.RegisterMember("uap_boss_focus", &MuHelperConfigLabels::uapBossFocus);
     labels.RegisterMember("uap_target_priority", &MuHelperConfigLabels::uapTargetPriority);
@@ -1534,7 +1577,10 @@ void CMuHelperConfigWindow::SyncRmlModel()
     hnmo.useMana = hs.useManaPotion;
     hnmo.useSd = hs.useSdPotion;
     hnmo.autoReturnDeath = hs.autoReturnAfterDeath;
-    hnmo.showHud = false;
+    hnmo.autoReset = hs.autoReset;
+    hnmo.allowAutoReset = hs.allowAutoReset;
+    hnmo.afkSummary = hs.afkSummary;
+    hnmo.allowAfkSummary = hs.allowAfkSummary;
     hnmo.sparkleGuide = hs.sparkleGuide;
     hnmo.bossFocus = hs.bossFocus;
     hnmo.targetPriorityLabel = hs.targetPriority == MUHelper::TargetPriority::AggroFirst

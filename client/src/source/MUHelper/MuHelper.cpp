@@ -1422,22 +1422,38 @@ namespace MUHelper
             return false;
         }
 
+        return BeginTownTrip(!bagFull);
+    }
+
+    bool CMuHelper::StartTownTripManual()
+    {
+        const auto& pol = HnmoState().Policy();
+        if (!pol.enabled || !pol.extrasTown.allowed || m_trip.step != TripStep::None)
+        {
+            return false;
+        }
+
+        return BeginTownTrip(false);
+    }
+
+    bool CMuHelper::BeginTownTrip(bool emitPotionOnlyAlert)
+    {
         if (Hero == nullptr)
         {
             return false;
         }
 
-        if (bagFull)
-        {
-            EmitAlert(
-                L"Bag full: going to town to sell and buy potions.",
-                L"Túi đồ đầy: đang về thành bán đồ và mua bình.");
-        }
-        else
+        if (emitPotionOnlyAlert)
         {
             EmitAlert(
                 L"Out of potions: going to town to buy more.",
                 L"Hết bình máu: đang về thành mua thêm.");
+        }
+        else
+        {
+            EmitAlert(
+                L"Bag full: going to town to sell and buy potions.",
+                L"Túi đồ đầy: đang về thành bán đồ và mua bình.");
         }
 
         StopForTrip();
