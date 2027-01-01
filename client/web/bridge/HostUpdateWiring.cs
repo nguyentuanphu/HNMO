@@ -193,7 +193,13 @@ internal static class HostUpdateWiring
         var service = new HostUpdateService(
             saveDir,
             actions,
-            token => LatestReleaseFile.Url is { Length: > 0 } url
+            token => LatestReleaseFile.ResolveUrl(
+                HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath)?.TrialUpdatesEnabled == true,
+                HNMO.Integrity.BridgeRuntimeFeaturePolicy.EvaluatePersistedPolicy(
+                    saveDir,
+                    DateTimeOffset.UtcNow,
+                    HNMO.Integrity.PlayerLicense.MachineId,
+                    HNMO.Integrity.PlayerLicense.LegacyMachineId).DeveloperMachine == true) is { Length: > 0 } url
                 ? LatestReleaseFile.FetchAsync(clients.CreateClient(HnmoUpdater.DownloadClientName), url, trust, token)
                 : Task.FromResult<(LatestRelease?, string?)>((null, "update checks are off on this server")),
             () => ReadSettings(settingsPath),

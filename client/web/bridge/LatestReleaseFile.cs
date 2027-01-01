@@ -35,6 +35,12 @@ internal static class LatestReleaseFile
     /// <summary>The default address of the latest file.</summary>
     public const string DefaultUrl = "https://download.hnmo.au/latest.json";
 
+    /// <summary>The default address of the developer-only trial release file.</summary>
+    public const string TrialUrl = "https://download.hnmo.au/trial/latest.json";
+
+    /// <summary>Optional test override for <see cref="TrialUrl"/> in Debug builds (or <c>off</c>/<c>none</c>).</summary>
+    public const string TrialUrlVariableName = "HNMO_TRIAL_LATEST_URL";
+
     /// <summary>
     /// The environment variable for the host: "off" (or "none") turns the weekly check off. Another address is taken only
     /// by a Debug build (tests); a Release build ignores any other value and reads the default address.
@@ -79,6 +85,39 @@ internal static class LatestReleaseFile
 
             return HNMO.Interfaces.DeveloperHubAddress.Url.Length == 0 ? string.Empty : DefaultUrl;
         }
+    }
+
+    /// <summary>
+    /// Resolves the release manifest URL: returns the trial URL only when <paramref name="useTrialChannel"/> is enabled
+    /// and <paramref name="isDeveloperComputer"/> is <see langword="true"/>; otherwise returns the standard release <see cref="Url"/>.
+    /// </summary>
+    /// <param name="useTrialChannel">Whether the host opted into trial updates (off by default).</param>
+    /// <param name="isDeveloperComputer">Whether the Hub marked this computer as a developer computer.</param>
+    /// <returns>The resolved manifest URL, or empty when disabled.</returns>
+    public static string ResolveUrl(bool useTrialChannel, bool isDeveloperComputer)
+    {
+        if (!useTrialChannel || !isDeveloperComputer)
+        {
+            return Url;
+        }
+
+        var configured = Environment.GetEnvironmentVariable(TrialUrlVariableName);
+        if (configured is not null)
+        {
+            var trimmed = configured.Trim();
+            if (trimmed.Equals("off", StringComparison.OrdinalIgnoreCase) || trimmed.Equals("none", StringComparison.OrdinalIgnoreCase))
+            {
+                return string.Empty;
+            }
+#if DEBUG
+            if (trimmed.Length > 0)
+            {
+                return trimmed;
+            }
+#endif
+        }
+
+        return HNMO.Interfaces.DeveloperHubAddress.Url.Length == 0 ? string.Empty : TrialUrl;
     }
 
     /// <summary>Checks a latest file: its signature with the trusted keys, then its content.</summary>

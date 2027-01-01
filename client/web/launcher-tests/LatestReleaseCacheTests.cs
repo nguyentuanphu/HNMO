@@ -139,4 +139,37 @@ public class LatestReleaseCacheTests
         Assert.That(calls, Is.EqualTo(2));
         Assert.That(recovered.Client, Is.False);
     }
+
+    [Test]
+    public void TrialVersionChannel_IsOffByDefault_DeveloperOnly_AndChecksSignature()
+    {
+        var defaults = new HNMO.Interfaces.HostSettings();
+        Assert.That(defaults.TrialUpdatesEnabled, Is.False);
+
+        var prevHub = Environment.GetEnvironmentVariable(HNMO.Interfaces.DeveloperHubAddress.EnvironmentVariableName);
+        var prevUrl = Environment.GetEnvironmentVariable(LatestReleaseFile.UrlVariableName);
+        var prevTrialUrl = Environment.GetEnvironmentVariable(LatestReleaseFile.TrialUrlVariableName);
+        try
+        {
+            Environment.SetEnvironmentVariable(HNMO.Interfaces.DeveloperHubAddress.EnvironmentVariableName, "https://hub.example");
+            Environment.SetEnvironmentVariable(LatestReleaseFile.UrlVariableName, null);
+            Environment.SetEnvironmentVariable(LatestReleaseFile.TrialUrlVariableName, null);
+
+            Assert.That(LatestReleaseFile.ResolveUrl(useTrialChannel: false, isDeveloperComputer: false), Is.EqualTo(LatestReleaseFile.DefaultUrl));
+            Assert.That(LatestReleaseFile.ResolveUrl(useTrialChannel: false, isDeveloperComputer: true), Is.EqualTo(LatestReleaseFile.DefaultUrl));
+            Assert.That(LatestReleaseFile.ResolveUrl(useTrialChannel: true, isDeveloperComputer: false), Is.EqualTo(LatestReleaseFile.DefaultUrl));
+            Assert.That(LatestReleaseFile.ResolveUrl(useTrialChannel: true, isDeveloperComputer: true), Is.EqualTo(LatestReleaseFile.TrialUrl));
+
+            var unsignedTrial = "{\"version\":\"1.1.0-trial.1\",\"packageUrl\":\"https://download.hnmo.au/trial/HNMO.zip\",\"manifestUrl\":\"https://download.hnmo.au/trial/manifest.json\"}"u8.ToArray();
+            var parsed = LatestReleaseFile.Check(unsignedTrial, signatureFile: null, UpdateTrust.Embedded, out var problem);
+            Assert.That(parsed, Is.Null);
+            Assert.That(problem, Does.StartWith(LatestReleaseFile.SignatureProblemPrefix));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(HNMO.Interfaces.DeveloperHubAddress.EnvironmentVariableName, prevHub);
+            Environment.SetEnvironmentVariable(LatestReleaseFile.UrlVariableName, prevUrl);
+            Environment.SetEnvironmentVariable(LatestReleaseFile.TrialUrlVariableName, prevTrialUrl);
+        }
+    }
 }

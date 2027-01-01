@@ -541,6 +541,12 @@ public sealed class HostSettings
     /// </summary>
     public bool CloudflaredExposeAdminOptIn { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether developer-marked computers may check the Hub's trial release channel.
+    /// Defaults to <see langword="false"/> (off by default).
+    /// </summary>
+    public bool TrialUpdatesEnabled { get; set; }
+
     /// <summary>Gets or sets a value indicating whether web game bulk assets load from Host's own Cloudflare R2 bucket.</summary>
     public bool R2Enabled { get; set; }
 
