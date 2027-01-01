@@ -3746,6 +3746,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       : null,
     clearPickedItem: () => itemWindows.picked.drop(),
     inventoryStorageId: 0,
+    getBagRect: () => itemWindows.bag.panelRect,
     onAvailabilityChange: () => { itemWindows.refreshEventInventoryButton(); },
   });
   itemWindows.eventInventoryAvailable = () => eventInventory.isAvailable();

@@ -349,6 +349,10 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
 
   get isOpen(): boolean { return Boolean(this.doc); }
 
+  get panelRect(): DOMRect | null {
+    return this.doc ? this.panel.getBoundingClientRect() : null;
+  }
+
   /** The scale the window is drawn at. */
   protected scale = 1;
 
@@ -634,6 +638,13 @@ export class InventoryWindow extends ItemWindow<InventoryModel> {
     this.onOpenEventInventory = onOpenEventInventory;
   }
 
+  protected override get size(): { width: number; height: number; cell: number; unit: number } {
+    const base = super.size;
+    if (!(this.isEventInventoryAvailable?.() ?? false)) return base;
+    if (!this.doc?.seasonNine) return { ...base, height: PANEL.height + 26 };
+    return { ...base, height: Math.max(base.height, 665) };
+  }
+
   override async open(parent: HTMLElement): Promise<void> {
     await super.open(parent);
     if (!this.stopRealmFeatures) {
@@ -659,11 +670,13 @@ export class InventoryWindow extends ItemWindow<InventoryModel> {
         this.eventInvBtn.remove();
         this.eventInvBtn = null;
         if (panel) panel.style.removeProperty('height');
+        if (this.isOpen) this.onOpenChange?.(true);
       }
       return;
     }
     if (!this.eventInvBtn) {
       this.mountEventInventoryButton();
+      if (this.isOpen) this.onOpenChange?.(true);
       return;
     }
     const vi = currentLanguage() === 'vi';
@@ -675,7 +688,7 @@ export class InventoryWindow extends ItemWindow<InventoryModel> {
     const panel = this.doc?.$('#panel');
     if (!panel || this.eventInvBtn) return;
     const isS9 = Boolean(this.doc?.seasonNine || panel.classList.contains('s9-frame'));
-    panel.style.height = isS9 ? '665px' : '455px';
+    panel.style.setProperty('height', isS9 ? '665px' : '455px', 'important');
     for (const sel of ['.bg-fill', '.s6-frame-overlay', '.classic-frame-overlay', '.s9-panel-scrim', '.s9-frame-overlay']) {
       const layer = panel.querySelector<HTMLElement>(sel);
       if (layer) layer.style.height = '100%';

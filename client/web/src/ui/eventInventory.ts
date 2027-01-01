@@ -23,6 +23,7 @@ export interface EventInventoryOptions {
   getPickedItem?: () => PickedInventoryItem | null;
   clearPickedItem?: () => void;
   inventoryStorageId?: number;
+  getBagRect?: () => DOMRect | null;
 }
 
 const STYLE_ID = 'hnmo-event-inventory-style';
@@ -43,24 +44,51 @@ function ensureStyles(): void {
       display: flex;
       flex-direction: column;
       gap: 8px;
-      padding: 14px 20px 18px 20px;
+      padding: 20px 20px 18px 20px;
       z-index: 420;
       overflow-y: auto;
+      background-color: transparent;
       background-size: 100% 100%;
       background-repeat: no-repeat;
+      box-sizing: border-box;
+    }
+    .hnmo-ei-panel::before {
+      content: '';
+      position: absolute;
+      inset: 10px 6px 6px 6px;
+      background: radial-gradient(120% 70% at 50% 42%, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.62)), linear-gradient(180deg, #1b2024 0%, #101417 100%);
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.78);
+      z-index: -1;
+      pointer-events: none;
     }
     .hnmo-ei-header {
+      position: relative;
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 4px 8px;
+      justify-content: center;
+      min-height: 36px;
+      padding: 4px 44px;
       background-size: 100% 100%;
       background-repeat: no-repeat;
+      box-sizing: border-box;
     }
     .hnmo-ei-title {
       font-weight: 700;
       font-size: 14px;
+      text-align: center;
+      line-height: 1.25;
+      color: #f3e0b8;
+      text-shadow: 0 1px 2px #000;
+    }
+    .hnmo-ei-close {
+      position: absolute;
+      right: 6px;
+      top: 50%;
+      transform: translateY(-50%);
+      min-width: 28px;
+      min-height: 28px;
+      padding: 0;
+      line-height: 1;
     }
     .hnmo-ei-msg {
       font-size: 12px;
@@ -78,7 +106,9 @@ function ensureStyles(): void {
     }
     .hnmo-ei-slot {
       position: relative;
-      min-height: 40px;
+      width: 100% !important;
+      min-width: 0 !important;
+      min-height: 36px;
       aspect-ratio: 1 / 1;
       display: flex;
       align-items: center;
@@ -89,6 +119,7 @@ function ensureStyles(): void {
       overflow: hidden;
       background-size: 100% 100%;
       background-repeat: no-repeat;
+      box-sizing: border-box;
     }
     .hnmo-ei-slot.occupied,
     .hnmo-ei-slot.can-drop {
@@ -126,19 +157,20 @@ function ensureStyles(): void {
     }
     @media (max-width: 720px), (max-height: 450px) {
       .hnmo-ei-panel {
-        left: 10px;
-        right: 10px;
         bottom: calc(8px + env(safe-area-inset-bottom, 0px));
-        width: auto;
         max-height: calc(100dvh - 16px);
-        padding: 8px;
+        padding: 10px 12px 12px 12px;
         gap: 6px;
       }
       .hnmo-ei-slot {
-        min-height: 32px;
+        min-height: 30px;
       }
       .hnmo-ei-btn {
-        min-height: 36px;
+        min-height: 34px;
+      }
+      .hnmo-ei-close {
+        min-width: 26px;
+        min-height: 26px;
       }
     }
   `;
@@ -157,6 +189,7 @@ export class EventInventoryPanel {
   private readonly withdrawBtn: HTMLButtonElement;
   private readonly closeBtn: HTMLButtonElement;
   private readonly stopLanguageListener: () => void;
+  private readonly onResize: () => void;
   private state: EventInventoryState = { enabled: false, capacity: 32, entries: [] };
   private selected: EventInventoryEntryView | null = null;
   private disposed = false;
@@ -175,7 +208,7 @@ export class EventInventoryPanel {
     this.titleEl.className = 'hnmo-ei-title';
     this.closeBtn = document.createElement('button');
     this.closeBtn.type = 'button';
-    this.closeBtn.className = 'hnmo-btn hnmo-ei-btn';
+    this.closeBtn.className = 'hnmo-btn hnmo-ei-btn hnmo-ei-close';
     this.closeBtn.textContent = '×';
     this.closeBtn.addEventListener('click', () => this.hide());
     this.headerEl.append(this.titleEl, this.closeBtn);
@@ -211,6 +244,8 @@ export class EventInventoryPanel {
     document.body.appendChild(this.root);
 
     this.stopLanguageListener = onLanguageChange(() => this.render());
+    this.onResize = () => { if (this.isOpen) this.positionPanel(); };
+    window.addEventListener('resize', this.onResize);
     this.render();
   }
 
@@ -289,8 +324,27 @@ export class EventInventoryPanel {
 
   public dispose(): void {
     this.disposed = true;
+    window.removeEventListener('resize', this.onResize);
     this.stopLanguageListener();
     this.root.remove();
+  }
+
+  private positionPanel(): void {
+    const bagRect = this.options.getBagRect?.() ?? null;
+    const compact = window.innerWidth <= 720 || window.innerHeight <= 450;
+    const edgePad = compact ? 8 : 16;
+    if (bagRect && bagRect.width > 0) {
+      const gap = compact ? 8 : 12;
+      const rightPx = Math.max(edgePad, Math.round(window.innerWidth - bagRect.left + gap));
+      const availWidth = Math.max(200, Math.floor(bagRect.left - gap - edgePad));
+      this.root.style.left = 'auto';
+      this.root.style.right = `${rightPx}px`;
+      this.root.style.width = `${Math.min(376, availWidth)}px`;
+    } else {
+      this.root.style.left = 'auto';
+      this.root.style.right = `${edgePad}px`;
+      this.root.style.width = `${Math.min(376, Math.max(200, window.innerWidth - edgePad * 2))}px`;
+    }
   }
 
   private resolveLang(): 'en' | 'vi' {
@@ -305,6 +359,7 @@ export class EventInventoryPanel {
     this.root.dataset.seasonLook = lookSeason;
     this.root.style.backgroundImage = `url("${art.frame}")`;
     this.headerEl.style.backgroundImage = `url("${art.header}")`;
+    this.positionPanel();
 
     this.titleEl.textContent = vi
       ? `Túi đồ sự kiện (${this.state.entries.length}/${this.state.capacity})`
