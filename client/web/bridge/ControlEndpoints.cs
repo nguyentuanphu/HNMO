@@ -586,8 +586,8 @@ internal static class ControlEndpoints
             var arenaEnabled = (hostSettings?.ArenaEnabled ?? options.ArenaEnabled)
                 && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
             var connectBase = hostSettings?.ConnectServerPort is >= 1 and <= 65535
-                ? hostSettings.ConnectServerPort
-                : (options.ConnectServerPort is >= 1 and <= 65535 ? options.ConnectServerPort : 44406);
+                ? DeveloperFolderPortPlanner.ApplyOffset(hostSettings.ConnectServerPort, options.FolderPortOffset)
+                : (options.ConnectServerPort is >= 1 and <= 65535 ? options.ConnectServerPort : DeveloperFolderPortPlanner.ApplyOffset(44406, options.FolderPortOffset));
 
             void AddConfiguredRealmPort(string seasonKey, bool enabled)
             {
@@ -3128,7 +3128,9 @@ internal static class ControlEndpoints
 
         var (s6Enabled, s9Effective, arenaEnabled, classicEnabled) = SeasonsWhichShouldRun(options, live, launcher, seasonNineDataAvailable);
 
-        var connectBase = live?.ConnectServerPort ?? options.ConnectServerPort;
+        var connectBase = live?.ConnectServerPort is >= 1 and <= 65535
+            ? DeveloperFolderPortPlanner.ApplyOffset(live.ConnectServerPort, options.FolderPortOffset)
+            : options.ConnectServerPort;
         var s9Port = connectBase + HnmoSeasonInstance.SeasonNinePortOffset;
         var arenaPort = connectBase + HnmoSeasonInstance.ArenaPortOffset;
         var classicPort = connectBase + HnmoSeasonInstance.ClassicPortOffset;
@@ -3153,7 +3155,7 @@ internal static class ControlEndpoints
 
             if (readiness is null)
             {
-                return DefaultChatServerPortBase + HnmoSeasonInstance.PortOffsetFor(realm);
+                return DeveloperFolderPortPlanner.ApplyOffset(DefaultChatServerPortBase + HnmoSeasonInstance.PortOffsetFor(realm), options.FolderPortOffset);
             }
 
             return readiness.GetChatServerPort(realm) is { } livePort and > 0

@@ -38,6 +38,7 @@ import { setUpGuide, toggleGuideOverlay } from './ui/guide.js';
 import { setUpBuildPlannerOverlay } from './ui/buildPlannerOverlay.js';
 import { cameraLockedOn, loadSettings as loadGameSettings, mapWeatherOn, plainScreensOn, setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
 import { MapWeatherRenderer } from './ui/mapWeatherRenderer.js';
+import { clearCustomVisualsSlice, fetchCustomVisualsSlice } from './ui/customTitlesAndShaderTint.js';
 import { initPwaSupport } from './ui/pwaInstall.js';
 import { setKtx2Renderer, setDataBaseUrl, clearTextureCache, loopKeyCount } from './bmd.js';
 import { FRAME_SECTIONS, PerfRecorder } from './game/perfRecorder.js';
@@ -114,6 +115,7 @@ import { GameSounds } from './game/gameSounds.js';
 import { Party, facingPlayer } from './game/party.js';
 import { PartyList } from './ui/partyList.js';
 import { PartyWindow } from './ui/partyWindow.js';
+import { DEFAULT_PARTY_VOICE_HOST_CONFIG, PartyVoiceManager, type PartyVoiceHostConfig } from './game/partyVoice.js';
 import { PartyOptionsWindow } from './ui/partyOptionsWindow.js';
 import { CommandWindow } from './ui/commandWindow.js';
 import { ChatCommandWindow } from './ui/chatCommandWindow.js';
@@ -126,6 +128,7 @@ import { confirmOpen } from './ui/gameDialogs.js';
 import { chooseInGame } from './ui/mixWindow.js';
 import { installExtraNpcWindows, openClientNpcDialog } from './ui/npcWindows.js';
 import { NpcBuyBackPanel } from './ui/npcBuyBack.js';
+import { EventInventoryPanel } from './ui/eventInventory.js';
 import { QuestWindows } from './ui/questWindows.js';
 import { setUpEvents, type EventSystem } from './ui/eventWindows.js';
 import { setUpInstanceEvents, type InstanceEventSystem } from './ui/instanceEventWindows.js';
@@ -684,6 +687,7 @@ async function loadMapNow(mapNumber: number): Promise<void> {
   setStatus(`Loading ${mapName(mapNumber)}…`, 0.05);
   const data = await loadWorldData(mapNumber);
   await fetchAndApplyMapOverride(mapNumber, currentSeason(), data);
+  void fetchCustomVisualsSlice(currentSeason());
   const world = await createWorld(data, FOG, (progress) => { setStatus('Loading world objects…', 0.1 + progress * 0.8); worldMeter?.progress(progress); });
   const glowBones = await restingBones(data, glowBoneTypes(mapNumber));
   state.world = { ...data, terrain: world.terrain };
@@ -3143,6 +3147,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     isJewel: (item) => itemDefinition(item.group, item.number)?.tags?.includes('jewel') ?? false,
     message: (text) => chat.add(text, 'system'),
     lootFilter: () => loadAutoLootFilter(),
+    allowAncient: () => currentSeason() !== 'classic',
   });
   // The settings: the desktop's defaults until the server's copy arrives (MuHelperConfigurationData).
   let autoPlayConfig: AutoPlayConfig = initialAutoPlayConfig();
@@ -3731,8 +3736,15 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { npcBuyBack.handlePacket(bytes); });
   for (const bytes of earlyPackets) npcBuyBack.handlePacket(bytes);
   itemWindows.shop.onOpenChange = (open) => { if (open) npcBuyBack.onShopOpen(); else npcBuyBack.onShopClose(); };
+  const eventInventory = new EventInventoryPanel({
+    language: () => (navigator.language.toLowerCase().startsWith('vi') ? 'vi' : 'en'),
+    send: (bytes) => connection.sendBytes(bytes),
+  });
+  connection.onPacket((bytes) => { eventInventory.handlePacket(bytes); });
+  for (const bytes of earlyPackets) eventInventory.handlePacket(bytes);
   const prevOnCloseForBuyBack = connection.onClose;
   connection.onClose = () => {
+    eventInventory.dispose();
     npcBuyBack.dispose();
     prevOnCloseForBuyBack?.();
   };
@@ -3881,8 +3893,49 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   window.addEventListener('hnmo-ranking-open', () => { ranking.open(); });
   window.addEventListener('hnmo-add-stats-open', () => { addStats.open(); });
   // The party window (P): docked at the right; opening it closes the inventory and the character window.
+  const sendPartyVoiceFrame = (payload: unknown): void => {
+    const json = new TextEncoder().encode(JSON.stringify(payload));
+    const total = 5 + json.length + 1;
+    if (total > 0xffff) return;
+    const frame = new Uint8Array(total);
+    frame[0] = 0xc2;
+    frame[1] = (total >> 8) & 0xff;
+    frame[2] = total & 0xff;
+    frame[3] = 0xf5;
+    frame[4] = 0x82;
+    frame.set(json, 5);
+    frame[total - 1] = 0;
+    connection.sendBytes(frame);
+  };
+  const partyVoiceHostConfig: PartyVoiceHostConfig = { ...DEFAULT_PARTY_VOICE_HOST_CONFIG };
+  const partyVoice = new PartyVoiceManager({
+    selfName: character.name,
+    hostConfig: () => partyVoiceHostConfig,
+    sendSignal: (signal) => sendPartyVoiceFrame(signal),
+  });
+  connection.onPacket((bytes) => {
+    if (bytes.length < 6 || bytes[0] !== 0xc2 || bytes[3] !== 0xf5 || bytes[4] !== 0x83) return;
+    const end = bytes[bytes.length - 1] === 0 ? bytes.length - 1 : bytes.length;
+    try {
+      const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes.subarray(5, end)));
+      if (parsed && typeof parsed === 'object' && (parsed as { kind?: unknown }).kind === 'config') {
+        const cfg = parsed as { enabled?: unknown; stunUrls?: unknown };
+        partyVoiceHostConfig.enabled = cfg.enabled === true;
+        partyVoiceHostConfig.stunUrls = Array.isArray(cfg.stunUrls)
+          ? cfg.stunUrls.filter((u): u is string => typeof u === 'string' && u.toLowerCase().startsWith('stun:'))
+          : [];
+        partyVoice.syncHostConfig();
+        return;
+      }
+      void partyVoice.handleSignal(parsed);
+    } catch {
+      /* ignore malformed signaling frame */
+    }
+  });
+  // Ask the game server for the current host switch & STUN list (default stays OFF until answered).
+  sendPartyVoiceFrame({ kind: 'config-request' });
   const partyWindow = new PartyWindow({
-    connection, party, heroName: character.name, mapName,
+    connection, party, heroName: character.name, mapName, voice: partyVoice,
     click: () => sounds.click(),
     onOpen: () => coordinator.willOpen('party', true),
     onToggle: (open) => { coordinator.setOpen('party', open, partyWindow.dockedWidth); partyOptions.setPartyWindowOpen(open); state.hud?.setOpenStates({ party: open }); },

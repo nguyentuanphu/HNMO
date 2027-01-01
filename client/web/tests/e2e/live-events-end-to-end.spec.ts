@@ -280,7 +280,10 @@ test('Blood Castle end-to-end @live-qa-only: /startbc -> Archangel -> combat + g
     expect(afterRewardState.money, 'Blood Castle win must grant real Zen reward delta').toBeGreaterThan(beforeRewardState.money);
     expect(rewardDrops.pickedItems + (afterRewardState.exp >= beforeRewardState.exp ? 1 : 0)).toBeGreaterThanOrEqual(1);
 
-    await moveAndSettle(page, 'lorencia');
+    const afterMap = await page.evaluate(() => (window as unknown as LiveGameWindow).__game.mapNumber ?? -1);
+    if (afterMap !== 0) {
+      await moveAndSettle(page, 'lorencia');
+    }
   } finally {
     await moveAndLand(page, 'lorencia').catch(() => undefined);
     await restoreBagExtras(page, bagBefore);
@@ -367,7 +370,10 @@ test('Devil Square end-to-end: /startds -> Charon -> live wave kills -> rank sco
     const dsAfterState = await readMoneyAndExp(page);
     expect(dsAfterState.exp, 'Devil Square experience must stay non-decreasing').toBeGreaterThanOrEqual(dsBeforeState.exp);
 
-    await moveAndSettle(page, 'lorencia');
+    const afterMap = await page.evaluate(() => (window as unknown as LiveGameWindow).__game.mapNumber ?? -1);
+    if (afterMap !== 0) {
+      await moveAndSettle(page, 'lorencia');
+    }
   } finally {
     await moveAndLand(page, 'lorencia').catch(() => undefined);
     await restoreBagExtras(page, bagBefore);

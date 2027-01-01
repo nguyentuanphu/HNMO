@@ -2326,7 +2326,7 @@
     <value>Monster amount per map</value>
   </data>
   <data name="MonsterAmountPlugIn_Description" xml:space="preserve">
-    <value>Multiplies the amount of monsters of maps (×0.5 to ×5) without changing the saved spawn quantities. Set it on the map editor ("Monster amount"); a change counts at once on the running maps.</value>
+    <value>Multiplies the amount of monsters of maps (Ã—0.5 to Ã—5) without changing the saved spawn quantities. Set it on the map editor ("Monster amount"); a change counts at once on the running maps.</value>
   </data>
   <data name="MonsterAmountConfiguration_Maps_Name" xml:space="preserve">
     <value>Maps</value>
@@ -3183,7 +3183,7 @@
     <value>AI Helper (/ask)</value>
   </data>
   <data name="AskAiChatCommandPlugIn_Description" xml:space="preserve">
-    <value>Handles the chat command '/ask question'. Answers player questions using live server configuration (EN/VI).</value>
+    <value>Answers player questions using live server configuration (EN/VI).</value>
   </data>
   <data name="AskAiChatCommandConfiguration_HostEnabled_Name" xml:space="preserve">
     <value>Enable /ask AI Helper</value>
@@ -3214,5 +3214,47 @@
   </data>
   <data name="CustomInvasionAndWeatherPlugIn_Description" xml:space="preserve">
     <value>Spawns signed custom boss invasions with restart-safe cooldowns and applies pack-configured festival weather across all four seasons.</value>
+  </data>
+  <data name="MonsterKillCounterPlugIn_Name" xml:space="preserve">
+    <value>Monster Kill Counter</value>
+  </data>
+  <data name="MonsterKillCounterPlugIn_Description" xml:space="preserve">
+    <value>Counts monsters killed per character and season and saves them with normal character progress.</value>
+  </data>
+  <data name="KillsChatCommandPlugIn_Name" xml:space="preserve">
+    <value>/kills command</value>
+  </data>
+  <data name="KillsChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Shows total monster kills and the top 5 most killed monsters for your character in this season.</value>
+  </data>
+  <data name="MapStudioPkExemptionPlugIn_Name" xml:space="preserve">
+    <value>Map Studio free-PK zone rules</value>
+  </data>
+  <data name="MapStudioPkExemptionPlugIn_Description" xml:space="preserve">
+    <value>Exempts PvP kills inside Map Studio free-PK tiles from outlaw penalties.</value>
+  </data>
+  <data name="MapStudioTileSyncPlugIn_Name" xml:space="preserve">
+    <value>Map Studio server tile overrides</value>
+  </data>
+  <data name="MapStudioTileSyncPlugIn_Description" xml:space="preserve">
+    <value>Applies verified Map Studio safe zone, free-PK, and wall tile overrides to running maps.</value>
+  </data>
+  <data name="EventInventoryFeaturePlugIn_Name" xml:space="preserve">
+    <value>Event Inventory (32 slots)</value>
+  </data>
+  <data name="EventInventoryFeaturePlugIn_Description" xml:space="preserve">
+    <value>Dedicated 32-slot Season 9 event bag backed by AssetOperation rows (off by default).</value>
+  </data>
+  <data name="EventInventorySettings_Enabled_Name" xml:space="preserve">
+    <value>Enabled</value>
+  </data>
+  <data name="EventInventorySettings_Enabled_Description" xml:space="preserve">
+    <value>Turns the 32-slot Event Inventory on or off. Off by default.</value>
+  </data>
+  <data name="EventInventorySettings_SeasonNineOnly_Name" xml:space="preserve">
+    <value>Season 9 only</value>
+  </data>
+  <data name="EventInventorySettings_SeasonNineOnly_Description" xml:space="preserve">
+    <value>When enabled, the Event Inventory is active only on the Season 9 realm.</value>
   </data>
 </root>

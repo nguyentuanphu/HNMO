@@ -4,7 +4,7 @@
 
 import { anchorPath, type FrameArt, type FrameRect, type FrameText, type SeasonNineFrame } from './seasonNineFrame.js';
 import { fittedPanelScale, framedTop } from './nativeText.js';
-import { seasonNineFrame, seasonNinePart } from './seasonNinePictures.js';
+import { seasonNineFrame, seasonNinePart, seasonNinePicture } from './seasonNinePictures.js';
 
 /** The windows the web draws from their frames so far; any other keeps the look it has. */
 const DOCUMENTS = new Set(['my_inventory', 'inventory_extension', 'storage', 'npc_shop', 'trade', 'mix_inventory', 'my_shop', 'purchase_shop', 'character_info', 'main_frame', 'chat_input', 'party_info', 'guild_info', 'guild_make', 'friend_shell', 'move_command', 'generic_confirm_dialog', 'my_quest_info', 'npc_dialogue', 'quest_progress', 'pet_info', 'gens_ranking', 'command_window', 'option_window', 'blood_castle_enter', 'empire_guardian_enter', 'duel_watch', 'mu_helper_config', 'gateman']);
@@ -200,10 +200,9 @@ const WEB_RULES = `.s9-frame .option-label:empty { display: none; }
 .s9w-friend_shell .actions .btn { font-size: 6.875px !important; padding: 0 1px !important; letter-spacing: -0.3px !important; }
 .s9w-move_command #list_box { overflow-y: auto !important; overflow-x: hidden !important; }
 .s9w-generic_confirm_dialog .s9-button:not(.hidden) { display: flex !important; align-items: center !important; justify-content: center !important; padding: 0 !important; }
-.s9w-option_window .opt-nav { flex-wrap: nowrap !important; gap: 2px !important; }
-.s9w-option_window .opt-nav-item { flex: 1 1 0 !important; width: auto !important; min-width: 0 !important; height: 26px !important; line-height: 26px !important; font-size: 9.5px !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
-.s9w-option_window .opt-pane { top: 120px !important; height: 420px !important; }
-.s9w-option_window .opt-close-bar { display: flex !important; position: absolute !important; left: 22px !important; right: 22px !important; bottom: 26px !important; justify-content: center !important; }
+.s9w-option_window .opt-nav { left: 22px !important; top: 82px !important; width: 284px !important; margin: 0 !important; display: flex !important; flex-direction: row !important; flex-wrap: wrap !important; justify-content: center !important; gap: 3px !important; }
+.s9w-option_window .opt-nav-item { flex: 0 0 92px !important; width: 92px !important; height: 26px !important; line-height: 26px !important; margin: 0 !important; padding: 0 2px !important; border: 0 !important; box-sizing: border-box !important; font-size: 11px !important; letter-spacing: 0 !important; text-align: center !important; white-space: nowrap !important; text-transform: none !important; }
+.s9w-option_window .opt-pane { top: 146px !important; height: 418px !important; }
 .s9w-option_window .option-row-label { color: #d8d0c0 !important; font-size: 12px !important; flex: 1 !important; }
 /* The frame's list has no text field to read a size from: the sockets' lines fill it. */
 .s9w-mix_inventory #socket_list { font-size: 11px !important; line-height: normal !important; padding: 0 !important; }
@@ -375,6 +374,19 @@ export async function applySeasonNineFrame(xml: Document, name: string, theme: T
     const words = xml.createElement('span');
     words.className = 's9-caption-words';
     button.append(words);
+  }
+
+  if (name === 'option_window') {
+    rules.push(
+      Promise.all(['btn_s01', 'btn_s02', 'btn_s03', 'btn_select_1'].map(seasonNinePicture)).then(([up, over, down, sel]) =>
+        [
+          `.s9w-option_window .opt-nav-item { color: #d8c8a0 !important; background: url("${up}") 0 0 / 100% 100% no-repeat !important; }`,
+          `.s9w-option_window .opt-nav-item:hover { color: #ffffff !important; background: url("${over}") 0 0 / 100% 100% no-repeat !important; }`,
+          `.s9w-option_window .opt-nav-item:active { color: #ffffff !important; background: url("${down}") 0 0 / 100% 100% no-repeat !important; }`,
+          `.s9w-option_window .opt-nav-item.active-tab { color: #ffffff !important; background: url("${sel}") 0 0 / 100% 100% no-repeat !important; }`,
+        ].join('\n'),
+      ),
+    );
   }
 
   return { width: places.rect.width * dpScale, height: places.rect.height * dpScale, top: (places.rect.y - frame.canvas.y) * dpScale, ...(entry.canvasdp ? { canvasDp: true } : {}), css: [WEB_RULES, ...await Promise.all(rules)].join('\n') };

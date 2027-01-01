@@ -590,14 +590,15 @@ public static class TrayState
             return null;
         }
 
+        var databasePort = ReadHostTopology(rootDir).DatabasePort;
         var joined = string.Join("\n", lines);
         if (joined.Contains("cannot be run as root", StringComparison.OrdinalIgnoreCase)
             || joined.Contains("administrative permissions", StringComparison.OrdinalIgnoreCase)
             || joined.Contains("Windows Administrator or SYSTEM", StringComparison.OrdinalIgnoreCase))
         {
             return L(
-                "PostgreSQL 16 refused to start because HNMO is running as Windows Administrator or SYSTEM. Close HNMO and open it normally as a standard Windows user (without 'Run as administrator').",
-                "PostgreSQL 16 từ chối khởi động vì HNMO đang chạy với quyền Administrator hoặc SYSTEM của Windows. Hãy đóng HNMO và mở lại bằng tài khoản Windows thông thường (không chọn 'Run as administrator').",
+                "PostgreSQL refused to start because HNMO is running as Windows Administrator or SYSTEM. Close HNMO and open it normally as a standard Windows user (without 'Run as administrator').",
+                "PostgreSQL từ chối khởi động vì HNMO đang chạy với quyền Administrator hoặc SYSTEM của Windows. Hãy đóng HNMO và mở lại bằng tài khoản Windows thông thường (không chọn 'Run as administrator').",
                 culture);
         }
 
@@ -606,17 +607,23 @@ public static class TrayState
                 || joined.Contains("another postmaster", StringComparison.OrdinalIgnoreCase)))
         {
             return L(
-                "PostgreSQL 16 could not start because a leftover lock file (postmaster.pid) was found in save/database. Close any old postgres.exe, remove stale postmaster.pid if no PostgreSQL process is alive, and start HNMO again.",
-                "PostgreSQL 16 không thể khởi động vì vẫn còn tệp khóa (postmaster.pid) trong save/database. Hãy tắt postgres.exe cũ nếu có, xóa postmaster.pid cũ khi không còn tiến trình PostgreSQL nào chạy, rồi mở lại HNMO.",
+                "The database could not start because a leftover lock file (postmaster.pid) was found in save/database. Restart the computer, then start HNMO again.",
+                "Cơ sở dữ liệu không thể khởi động vì vẫn còn tệp khóa (postmaster.pid) trong save/database. Hãy khởi động lại máy tính, rồi mở lại HNMO.",
                 culture);
         }
 
-        if (joined.Contains("127.0.0.1:55432", StringComparison.OrdinalIgnoreCase)
-            || joined.Contains("could not bind IPv4 address", StringComparison.OrdinalIgnoreCase))
+        if (lines.Any(line =>
+            line.Contains("could not bind IPv4 address", StringComparison.OrdinalIgnoreCase)
+            || (line.Contains($"127.0.0.1:{databasePort}", StringComparison.OrdinalIgnoreCase)
+                && (line.Contains("FATAL:", StringComparison.OrdinalIgnoreCase)
+                    || line.Contains("could not bind", StringComparison.OrdinalIgnoreCase)
+                    || line.Contains("SocketException", StringComparison.OrdinalIgnoreCase)
+                    || line.Contains("refused", StringComparison.OrdinalIgnoreCase)
+                    || line.Contains("failed", StringComparison.OrdinalIgnoreCase)))))
         {
             return L(
-                "PostgreSQL 16 could not be reached or could not bind 127.0.0.1:55432. Check save/logs/database.log and save/logs/launcher.log, close any leftover postgres.exe, or change DatabasePort in save/hnmo-settings.json.",
-                "Không kết nối được hoặc không mở được PostgreSQL 16 trên 127.0.0.1:55432. Hãy kiểm tra save/logs/database.log và save/logs/launcher.log, tắt postgres.exe còn sót hoặc đổi DatabasePort trong save/hnmo-settings.json.",
+                $"The database could not start or be reached on 127.0.0.1:{databasePort}. Close any leftover postgres.exe, or change DatabasePort in save/hnmo-settings.json.",
+                $"Không mở được hoặc không kết nối được cơ sở dữ liệu trên 127.0.0.1:{databasePort}. Hãy tắt postgres.exe còn sót hoặc đổi DatabasePort trong save/hnmo-settings.json.",
                 culture);
         }
 
@@ -633,8 +640,8 @@ public static class TrayState
             }
 
             return L(
-                $"PostgreSQL 16 failed to start ({summary}). Check save/logs/launcher.log for details.",
-                $"PostgreSQL 16 không khởi động được ({summary}). Xem chi tiết trong save/logs/launcher.log.",
+                $"The database failed to start ({summary}). Check save/logs/launcher.log for details.",
+                $"Cơ sở dữ liệu không khởi động được ({summary}). Xem chi tiết trong save/logs/launcher.log.",
                 culture);
         }
 

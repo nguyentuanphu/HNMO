@@ -118,6 +118,8 @@ export interface AutoPlayWorld {
   message: (text: string) => void;
   /** Quick loot filter ('all' | 'jewels' | 'zen') when set from the touch HUD. */
   lootFilter?: () => 'all' | 'jewels' | 'zen';
+  /** False on Classic 0.97d where Ancient / Set items do not exist. */
+  allowAncient?: () => boolean;
 }
 
 // ComputeDistanceBetween: the distance in whole cells, rounded up.
@@ -547,9 +549,10 @@ export class AutoPlay {
 
   // HelperPickupFilter::ShouldPickUpHelperItem
   private wanted(drop: AutoPlayDrop): boolean {
+    const allowAncient = this.world.allowAncient?.() ?? true;
     const filter = this.world.lootFilter?.() ?? 'all';
     if (filter === 'zen') return !drop.item && drop.zen > 0 && this.allowed('pickZen');
-    if (filter === 'jewels') return !!drop.item && ((this.world.isJewel(drop.item) && this.allowed('pickJewel')) || (drop.item.ancientSet > 0 && this.allowed('pickAncient')) || (drop.item.excellent > 0 && this.allowed('pickExcellent')));
+    if (filter === 'jewels') return !!drop.item && ((this.world.isJewel(drop.item) && this.allowed('pickJewel')) || (allowAncient && drop.item.ancientSet > 0 && this.allowed('pickAncient')) || (drop.item.excellent > 0 && this.allowed('pickExcellent')));
     const config = this.config!;
     if (config.pickAllItems && this.allowed('pickAllItems')) return true;
     if (!config.pickSelectItems || !this.allowed('pickSelectItems')) return false;
@@ -557,7 +560,7 @@ export class AutoPlay {
     if (config.pickZen && this.allowed('pickZen') && !item && drop.zen > 0) return true;
     if (!item) return false;
     if ((config.pickJewel && this.allowed('pickJewel') && this.world.isJewel(item))
-      || (config.pickAncient && this.allowed('pickAncient') && item.ancientSet > 0)
+      || (allowAncient && config.pickAncient && this.allowed('pickAncient') && item.ancientSet > 0)
       || (config.pickExcellent && this.allowed('pickExcellent') && item.excellent > 0)) return true;
     if (config.pickExtraItems && this.allowed('pickExtraItems')) {
       const name = this.world.itemName(item);
