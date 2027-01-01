@@ -380,11 +380,14 @@ internal sealed class PublicServerListService : BackgroundService
         var connectUrl = !string.IsNullOrWhiteSpace(choice.TunnelUrl)
             ? choice.TunnelUrl
             : (!string.IsNullOrWhiteSpace(settings.PublicAddress) ? $"https://{settings.PublicAddress.Trim()}" : string.Empty);
-        var name = HostBrandSettings.SanitizeName(settings.Brand?.Name);
-        if (name.Length == 0)
+        if (!TryResolvePublicServerName(settings, out var name) || !IsPublicDirectoryUrl(connectUrl))
         {
-            var first = this._servers.Servers.OfType<IGameServerContextProvider>().Select(s => s.Context).FirstOrDefault();
-            name = first is null ? GameNameConfiguration.DefaultName : HostSetupReport.GameName(first);
+            return new DeveloperHub.DirectorySyncInput(
+                OptIn: false,
+                Name: string.Empty,
+                ConnectUrl: string.Empty,
+                Code: null,
+                Seasons: []);
         }
 
         return new DeveloperHub.DirectorySyncInput(
@@ -393,6 +396,59 @@ internal sealed class PublicServerListService : BackgroundService
             ConnectUrl: connectUrl,
             Code: string.IsNullOrWhiteSpace(choice.Label) ? null : choice.Label,
             Seasons: running);
+    }
+
+    /// <summary>
+    /// Validates a host's server name for the public directory: must pass <see cref="HostSettingsValidator.ValidateBrand"/>,
+    /// must not be the default name, and must not be the computer's hostname.
+    /// </summary>
+    internal static bool TryResolvePublicServerName(HostSettings settings, out string name)
+    {
+        name = HostBrandSettings.SanitizeName(settings.Brand?.Name);
+        if (name.Length == 0
+            || string.Equals(name, GameNameConfiguration.DefaultName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, Environment.MachineName, StringComparison.OrdinalIgnoreCase)
+            || HostSettingsValidator.ValidateBrand(settings.Brand, requireName: true).Count > 0)
+        {
+            name = string.Empty;
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Returns <c>true</c> only for a public <c>https://</c> URL (rejecting HTTP, credentials, localhost,
+    /// private/loopback IPs, Tailscale CGNAT <c>100.64.0.0/10</c>, and GitHub hosts).
+    /// </summary>
+    internal static bool IsPublicDirectoryUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)
+            || !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri)
+            || uri.Scheme != Uri.UriSchemeHttps
+            || !string.IsNullOrEmpty(uri.UserInfo))
+        {
+            return false;
+        }
+
+        var host = uri.Host.Trim().ToLowerInvariant();
+        if (host.Length == 0
+            || host == "localhost"
+            || host.EndsWith(".localhost", StringComparison.Ordinal)
+            || host.EndsWith(".local", StringComparison.Ordinal)
+            || host.EndsWith(".internal", StringComparison.Ordinal)
+            || host.Contains("github.com", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (System.Net.IPAddress.TryParse(host, out var ip))
+        {
+            return !HostSettingsValidator.IsPrivateOrLoopbackAddress(ip)
+                && !HostSettingsValidator.IsTailscaleIpv4(ip);
+        }
+
+        return true;
     }
 
     private bool MayReport(DeveloperHubState state, int maximumPerHour)
