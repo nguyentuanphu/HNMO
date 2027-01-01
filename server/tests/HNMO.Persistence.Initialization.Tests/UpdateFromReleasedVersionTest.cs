@@ -80,6 +80,7 @@ internal class UpdateFromReleasedVersionTest
         [typeof(DeduplicateMapSpawnsUpdatePlugInSeason6)] = typeof(DeduplicateMapSpawnsUpdatePlugIn097d),
         [typeof(DeduplicatePoisonAndIceEffectsUpdatePlugInSeason6)] = typeof(DeduplicatePoisonAndIceEffectsUpdatePlugIn097d),
         [typeof(Wave2Data110UpdatePlugIn)] = typeof(Wave2Data110UpdatePlugIn097d),
+        [typeof(Row147ExistingServersUpdatePlugInSeason6)] = typeof(Row147ExistingServersUpdatePlugInClassic),
     };
 
     private static readonly Dictionary<Type, string> NotForClassic = new()
