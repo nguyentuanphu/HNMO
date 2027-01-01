@@ -648,18 +648,18 @@ internal sealed class BotStore
         => backendOverride ?? HnmoPlayerStateRowStoreRegistry.GetBackend(
             HnmoStateStore.ResolveStateFilePath(HnmoStateStore.StateFileName) ?? System.IO.Path.GetFullPath(HnmoStateStore.StateFileName));
 
-    private static void EnsureBotSoldItemsLoaded(IHnmoPlayerStateRowBackend? backendOverride = null)
+    private static bool EnsureBotSoldItemsLoaded(IHnmoPlayerStateRowBackend? backendOverride = null)
     {
         if (_botSoldItemsLoaded && backendOverride is null)
         {
-            return;
+            return true;
         }
 
         lock (BotSoldLoadLock)
         {
             if (_botSoldItemsLoaded && backendOverride is null)
             {
-                return;
+                return true;
             }
 
             try
@@ -677,10 +677,13 @@ internal sealed class BotStore
                 {
                     _botSoldItemsLoaded = true;
                 }
+
+                return true;
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Trace.TraceWarning($"BotStore: failed to load bot-sold items ({ex.GetType().Name}: {ex.Message}).");
+                return false;
             }
         }
     }
@@ -732,7 +735,11 @@ internal sealed class BotStore
             return false;
         }
 
-        EnsureBotSoldItemsLoaded(backendOverride);
+        if (!EnsureBotSoldItemsLoaded(backendOverride))
+        {
+            return true;
+        }
+
         return BotSoldItemIds.ContainsKey(id);
     }
 
@@ -766,22 +773,30 @@ internal sealed class BotStore
             BotSoldItemIds.Clear();
             _botSoldItemsLoaded = false;
         }
+
+        lock (StaleCleanupCursorLock)
+        {
+            _staleCleanupCursor = null;
+        }
     }
 
     private static readonly TimeSpan StaleCleanupInterval = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan StaleMinAge = TimeSpan.FromMinutes(10);
     private const int StaleCleanupBatchSize = 100;
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<IGameContext, long> NextStaleCleanupTicksByContext = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IGameContext, System.Runtime.CompilerServices.StrongBox<long>> NextStaleCleanupTicksByContext = new();
+    private static readonly object StaleCleanupCursorLock = new();
+    private static (DateTime UpdatedAtUtc, string ScopeId)? _staleCleanupCursor;
 
     /// <summary>Periodically removes a bounded batch of <c>bot_store_sold_items</c> rows whose items no longer exist.</summary>
     /// <param name="gameContext">The game context.</param>
     /// <returns>The number of deleted rows.</returns>
     public static async ValueTask<int> CleanupStaleBotSoldItemsIfDueAsync(IGameContext gameContext)
     {
+        var box = NextStaleCleanupTicksByContext.GetOrCreateValue(gameContext);
         var nowTicks = DateTime.UtcNow.Ticks;
-        var nextTicks = NextStaleCleanupTicksByContext.GetOrAdd(gameContext, 0L);
+        var nextTicks = System.Threading.Interlocked.Read(ref box.Value);
         if (nowTicks < nextTicks
-            || !NextStaleCleanupTicksByContext.TryUpdate(gameContext, nowTicks + StaleCleanupInterval.Ticks, nextTicks))
+            || System.Threading.Interlocked.CompareExchange(ref box.Value, nowTicks + StaleCleanupInterval.Ticks, nextTicks) != nextTicks)
         {
             return 0;
         }
@@ -818,15 +833,40 @@ internal sealed class BotStore
             HnmoStateOwnership.EnsureFeatureWritableHere(BotSoldItemsFeatureKey);
             var backend = GetRowBackend(backendOverride);
             var cutoff = (utcNow ?? DateTime.UtcNow) - (minAge ?? StaleMinAge);
-            var candidates = backend.LoadAll(BotSoldItemsFeatureKey)
+            var ordered = backend.LoadAll(BotSoldItemsFeatureKey)
                 .Where(r => r.UpdatedAtUtc <= cutoff && Guid.TryParse(r.ScopeId, out var s) && s != Guid.Empty)
                 .OrderBy(r => r.UpdatedAtUtc)
+                .ThenBy(r => r.ScopeId, StringComparer.Ordinal)
+                .ToList();
+
+            (DateTime UpdatedAtUtc, string ScopeId)? cursor;
+            lock (StaleCleanupCursorLock)
+            {
+                cursor = _staleCleanupCursor;
+            }
+
+            var window = cursor is { } c
+                ? ordered.Where(r => r.UpdatedAtUtc > c.UpdatedAtUtc
+                    || (r.UpdatedAtUtc == c.UpdatedAtUtc && string.CompareOrdinal(r.ScopeId, c.ScopeId) > 0)).ToList()
+                : ordered;
+
+            if (window.Count == 0 && cursor is not null)
+            {
+                window = ordered;
+            }
+
+            var candidates = window
                 .Take(maxBatch)
                 .Select(r => (Row: r, Serial: Guid.Parse(r.ScopeId)))
                 .ToList();
 
             if (candidates.Count == 0)
             {
+                lock (StaleCleanupCursorLock)
+                {
+                    _staleCleanupCursor = null;
+                }
+
                 return 0;
             }
 
@@ -834,6 +874,13 @@ internal sealed class BotStore
             if (existing is null)
             {
                 return 0;
+            }
+
+            lock (StaleCleanupCursorLock)
+            {
+                _staleCleanupCursor = window.Count > maxBatch
+                    ? (candidates[^1].Row.UpdatedAtUtc, candidates[^1].Row.ScopeId)
+                    : null;
             }
 
             var deletes = new List<(string Feature, string ScopeId)>();

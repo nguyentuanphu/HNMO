@@ -425,4 +425,95 @@ public class DismantleSalvageTests
             HNMO.GameLogic.Bots.BotStore.ResetBotSoldItemsCacheForTests();
         }
     }
+
+    /// <summary>Verifies cleanup advances its cursor past the oldest batch of still-existing items.</summary>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    [Test]
+    public async Task CleanupStaleBotSoldItems_AdvancesCursorPastExistingBatchAsync()
+    {
+        var backend = new HNMO.Persistence.InMemoryHnmoPlayerStateRowBackend();
+        HNMO.GameLogic.Bots.BotStore.ResetBotSoldItemsCacheForTests();
+        try
+        {
+            var t0 = DateTime.UtcNow.AddHours(-2);
+            var keep1 = Guid.NewGuid();
+            var keep2 = Guid.NewGuid();
+            var stale3 = Guid.NewGuid();
+            backend.UpsertBatch(
+                [
+                    new HNMO.Persistence.HnmoFeatureRow(HNMO.GameLogic.Bots.BotStore.BotSoldItemsFeatureKey, keep1.ToString("D"), "{}", t0),
+                    new HNMO.Persistence.HnmoFeatureRow(HNMO.GameLogic.Bots.BotStore.BotSoldItemsFeatureKey, keep2.ToString("D"), "{}", t0.AddMinutes(1)),
+                    new HNMO.Persistence.HnmoFeatureRow(HNMO.GameLogic.Bots.BotStore.BotSoldItemsFeatureKey, stale3.ToString("D"), "{}", t0.AddMinutes(2)),
+                ],
+                []);
+
+            var existingSet = new System.Collections.Generic.HashSet<Guid> { keep1, keep2 };
+            ValueTask<System.Collections.Generic.IReadOnlySet<Guid>?> Lookup(System.Collections.Generic.IReadOnlyCollection<Guid> serials, System.Threading.CancellationToken _)
+                => ValueTask.FromResult<System.Collections.Generic.IReadOnlySet<Guid>?>(serials.Where(existingSet.Contains).ToHashSet());
+
+            var firstRun = await HNMO.GameLogic.Bots.BotStore.CleanupStaleBotSoldItemsAsync(
+                Lookup,
+                backendOverride: backend,
+                maxBatch: 2,
+                minAge: TimeSpan.Zero,
+                utcNow: DateTime.UtcNow).ConfigureAwait(false);
+            Assert.That(firstRun, Is.EqualTo(0));
+
+            var secondRun = await HNMO.GameLogic.Bots.BotStore.CleanupStaleBotSoldItemsAsync(
+                Lookup,
+                backendOverride: backend,
+                maxBatch: 2,
+                minAge: TimeSpan.Zero,
+                utcNow: DateTime.UtcNow).ConfigureAwait(false);
+            Assert.That(secondRun, Is.EqualTo(1));
+
+            var remaining = backend.LoadAll(HNMO.GameLogic.Bots.BotStore.BotSoldItemsFeatureKey).Select(r => Guid.Parse(r.ScopeId)).ToHashSet();
+            Assert.That(remaining, Is.EquivalentTo(new[] { keep1, keep2 }));
+        }
+        finally
+        {
+            HNMO.GameLogic.Bots.BotStore.ResetBotSoldItemsCacheForTests();
+        }
+    }
+
+    /// <summary>Verifies <see cref="HNMO.GameLogic.Bots.BotStore.IsBotSoldItem"/> fails closed when the sold-items table cannot be loaded.</summary>
+    [Test]
+    public void IsBotSoldItem_WhenLoadFails_TreatsItemAsBotSold()
+    {
+        HNMO.GameLogic.Bots.BotStore.ResetBotSoldItemsCacheForTests();
+        try
+        {
+            var gameContext = GameContextTestHelper.CreateGameContext();
+            var sword = CreateSwordItem(gameContext, level: 9);
+            sword.EnsureSerial();
+            Assert.That(HNMO.GameLogic.Bots.BotStore.IsBotSoldItem(sword, new ThrowingPlayerStateRowBackend()), Is.True);
+        }
+        finally
+        {
+            HNMO.GameLogic.Bots.BotStore.ResetBotSoldItemsCacheForTests();
+        }
+    }
+
+    private sealed class ThrowingPlayerStateRowBackend : HNMO.Persistence.IHnmoPlayerStateRowBackend
+    {
+        public void EnsureSchema()
+            => throw new InvalidOperationException("Simulated backend failure.");
+
+        public System.Collections.Generic.IReadOnlyList<HNMO.Persistence.HnmoFeatureRow> LoadAll(string feature)
+            => throw new InvalidOperationException("Simulated backend failure.");
+
+        public void UpsertBatch(
+            System.Collections.Generic.IReadOnlyList<HNMO.Persistence.HnmoFeatureRow> upserts,
+            System.Collections.Generic.IReadOnlyList<(string Feature, string ScopeId)> deletes)
+            => throw new InvalidOperationException("Simulated backend failure.");
+
+        public int ArchiveExpired(DateTime olderThanUtc, string? feature = null)
+            => throw new InvalidOperationException("Simulated backend failure.");
+
+        public int CountRows(string? feature = null)
+            => throw new InvalidOperationException("Simulated backend failure.");
+
+        public int CountArchivedRows(string? feature = null)
+            => throw new InvalidOperationException("Simulated backend failure.");
+    }
 }
