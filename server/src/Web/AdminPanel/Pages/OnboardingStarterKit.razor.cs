@@ -518,7 +518,7 @@ public partial class OnboardingStarterKit : ComponentBase
             this._gameConfiguration = gameConfiguration;
             this._words = new GameWords(gameConfiguration);
             var creatable = gameConfiguration.CharacterClasses
-                .Where(c => c.CanGetCreated)
+                .Where(c => c.CanGetCreated && c.IsActive)
                 .OrderBy(c => c.Number)
                 .ToList();
             this._classes.AddRange(creatable.Select(c =>

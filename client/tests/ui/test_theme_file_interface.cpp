@@ -2,6 +2,7 @@
 
 #include <doctest.h>
 
+#include "Render/RmlUi/RmlUiRenderInterface.h"
 #include "UI/RmlBridge/ThemeFileInterface.h"
 #include "UI/RmlBridge/ThemeFonts.h"
 #include "UI/RmlBridge/ThemeInheritance.h"
@@ -967,4 +968,46 @@ TEST_CASE("Login and server-select screens render localized developer credit in 
     const UI::RmlBridge::ThemeInheritance s9Theme(rmlRoot / "themes" / "s9");
     CHECK(s9Theme.IsValid());
     CHECK(s9Theme.ResolveFile("credit_win.rcss").has_value());
+}
+
+TEST_CASE("SDL PNG loader handles real PNGs on disk or PAK and leaves missing .png (.OZP) on CGlobalBitmap [ui][rml-theme]")
+{
+    struct ScopedPak
+    {
+        explicit ScopedPak(Data::SeasonData::HnmoPak pak) { Data::SeasonData::SetPakForTests(std::move(pak)); }
+        ~ScopedPak() { Data::SeasonData::ResetPakForTests(); }
+    };
+
+    Fixture fixture;
+    fixture.Write(fixture.Theme("legacy") / "art" / "real_disk.png", "PNG");
+    fixture.Write(fixture.root / "Data_S9" / "Interface" / "GFx" / "NaviMap" / "Navimap01.OZP", "OZP");
+    fixture.ActivateRoot();
+
+    // s9tex:// always uses the SDL PNG loader; non-PNG formats never do.
+    CHECK(RmlUiRenderInterface::ShouldUseSdlPngLoader("s9tex://frame_m.png", "Data_S9/Interface/RmlUi/frame_m.png", &fixture.files));
+    CHECK_FALSE(RmlUiRenderInterface::ShouldUseSdlPngLoader("foo.tga", "Data/Interface/foo.tga", &fixture.files));
+
+    // Real PNG on disk uses SDL; OZP-only `.png` virtual path (MiniMap Navimap01.png) stays on CGlobalBitmap.
+    CHECK(RmlUiRenderInterface::ShouldUseSdlPngLoader(
+        "art/real_disk.png",
+        "Data/Interface/RmlUi/themes/legacy/art/real_disk.png",
+        &fixture.files));
+    CHECK_FALSE(RmlUiRenderInterface::ShouldUseSdlPngLoader(
+        "../../../../../Data_S9/Interface/GFx/NaviMap/Navimap01.png",
+        "Data_S9/Interface/GFx/NaviMap/Navimap01.png",
+        &fixture.files));
+
+    // Inside PAK: a real PNG in PAK uses SDL, while an OZP-only entry in PAK stays on CGlobalBitmap.
+    const ScopedPak scopedPak(Data::SeasonData::HnmoPak::CreateFromEntriesForTests({
+        {"Data/Interface/RmlUi/themes/legacy/art/pak_only.png", "PNG"},
+        {"Data_S9/Interface/GFx/NaviMap/Navimap02.OZP", "OZP"},
+    }));
+    CHECK(RmlUiRenderInterface::ShouldUseSdlPngLoader(
+        "art/pak_only.png",
+        "Data/Interface/RmlUi/themes/legacy/art/pak_only.png",
+        &fixture.files));
+    CHECK_FALSE(RmlUiRenderInterface::ShouldUseSdlPngLoader(
+        "../../../../../Data_S9/Interface/GFx/NaviMap/Navimap02.png",
+        "Data_S9/Interface/GFx/NaviMap/Navimap02.png",
+        &fixture.files));
 }

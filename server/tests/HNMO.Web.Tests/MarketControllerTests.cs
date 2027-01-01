@@ -156,6 +156,85 @@ public class MarketControllerTests
     }
 
     /// <summary>
+    /// The coins of the account are read once the account is held for the purchase. What was spent while the request
+    /// waited for that is still spent, and a purchase which the rest doesn't cover is refused.
+    /// </summary>
+    /// <param name="spentMeanwhile">The coins which are spent while the request waits.</param>
+    /// <param name="result">The expected result.</param>
+    /// <param name="coinsLeft">The coins which are left in the end.</param>
+    /// <returns>Async task.</returns>
+    [TestCase(50, "Bought", 50)]
+    [TestCase(200, "InsufficientFunds", 100)]
+    public async Task CoinsSpentWhileThePurchaseWaitsStaySpentAsync(int spentMeanwhile, string result, int coinsLeft)
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        var gameConfig = new GameConfiguration();
+        var configSource = new Mock<IDataSource<GameConfiguration>>();
+        configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+        var serverProvider = new Mock<IServerProvider>();
+        serverProvider.Setup(s => s.Servers).Returns([]);
+        var marketCfg = new MarketConfiguration { FileName = Path.Combine(this._tempDir, "wait.json"), AllowWebsite = true };
+        using (var plugCtx = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false, gameConfig))
+        {
+            var row = plugCtx.CreateNew<PlugInConfiguration>();
+            row.TypeId = typeof(MarketPlugIn).GUID;
+            row.IsActive = true;
+            row.SetConfiguration(marketCfg, null);
+            await plugCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using (var acctCtx = persistence.CreateNewPlayerContext(gameConfig))
+        {
+            var buyer = acctCtx.CreateNew<Account>();
+            buyer.LoginName = "waiting";
+            buyer.PasswordHash = BCrypt.Net.BCrypt.HashPassword("pass123");
+            buyer.WCoinC = 300;
+            await acctCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var engine = new MarketEngine(marketCfg, MarketStore.Open(marketCfg.FileName), enabled: true);
+        engine.CreateListing("seller", "SellerChar", new MarketItemSnapshot { Group = 14, Number = 13, NameEn = "Jewel of Bless", NameVi = "Ngọc Ước Nguyện" }, MarketCurrency.WCoinC, 200, DateTime.UtcNow, out var listing);
+        engine.GrantAccess("waiting", seller: false);
+
+        // The contexts of the memory share their objects, so the reads are counted instead: one of them has to come after the account is held.
+        var isHeld = false;
+        var readsWhileHeld = 0;
+        var counted = new Mock<IPersistenceContextProvider>();
+        counted.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns((GameConfiguration c) =>
+        {
+            readsWhileHeld += isHeld ? 1 : 0;
+            return persistence.CreateNewPlayerContext(c);
+        });
+        counted.Setup(p => p.CreateNewTypedContext(It.IsAny<Type>(), It.IsAny<bool>(), It.IsAny<GameConfiguration?>())).Returns((Type t, bool b, GameConfiguration? c) => persistence.CreateNewTypedContext(t, b, c));
+        counted.Setup(p => p.CreateNewContext()).Returns(() => persistence.CreateNewContext());
+        var loginServer = new Mock<ILoginServer>();
+        loginServer.Setup(l => l.GetSnapshotAsync()).ReturnsAsync([]);
+        loginServer.Setup(l => l.TryReserveAccountAsync("waiting", It.IsAny<int>())).Returns(async () =>
+        {
+            using var other = persistence.CreateNewPlayerContext(gameConfig);
+            var account = await other.GetAccountByLoginNameAsync("waiting").ConfigureAwait(false);
+            account!.WCoinC -= spentMeanwhile;
+            await other.SaveChangesAsync().ConfigureAwait(false);
+            isHeld = true;
+            return true;
+        });
+
+        var controller = new WebsiteMarketController(counted.Object, configSource.Object, serverProvider.Object, NullLogger<WebsiteMarketController>.Instance, loginServer.Object)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+        var answer = (ContentResult)await controller.BuyAsync(new MarketActionRequest("waiting", "pass123", listing!.Id)).ConfigureAwait(false);
+
+        using var doc = JsonDocument.Parse(answer.Content!);
+        Assert.Multiple(() =>
+        {
+            Assert.That(doc.RootElement.GetProperty("result").GetString(), Is.EqualTo(result));
+            Assert.That(doc.RootElement.GetProperty("coins").GetProperty("wCoinC").GetInt32(), Is.EqualTo(coinsLeft));
+            Assert.That(readsWhileHeld, Is.GreaterThan(0), "the account is read again once it's held");
+        });
+    }
+
+    /// <summary>
     /// K3: a listed item bound since it was listed is not sold on the website, as in game: the buy is refused before
     /// any debit, the buyer keeps the coins, the seller gets no grant, the listing is gone and the item goes to the
     /// seller's claim list. The same item free is sold. Before, the website skipped the check.

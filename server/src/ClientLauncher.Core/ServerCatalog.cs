@@ -84,10 +84,68 @@ public static class ServerCatalog
         UserFile.WriteJson(path, servers, JsonOptions);
     }
 
-    private static bool IsSameServer(SavedServerEntry a, SavedServerEntry b) =>
-        !string.IsNullOrWhiteSpace(a.ServerId) && !string.IsNullOrWhiteSpace(b.ServerId)
-            ? string.Equals(a.ServerId.Trim(), b.ServerId.Trim(), StringComparison.OrdinalIgnoreCase)
-            : string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase) && a.Port == b.Port;
+    /// <summary>Gets the key of a saved login: the website which gets the password and the host which gets the game login.</summary>
+    /// <param name="host">The host of the server.</param>
+    /// <param name="port">The port of the server.</param>
+    /// <param name="websiteUrl">The website of the server, if any.</param>
+    /// <returns>The key.</returns>
+    public static string GetCredentialKey(string host, int port, string? websiteUrl)
+    {
+        var normalizedHost = host.Trim().ToLowerInvariant();
+        return NormalizeWebsiteOrigin(websiteUrl) is { } origin
+            ? $"{origin.ToLowerInvariant()}|{normalizedHost}"
+            : $"{normalizedHost}:{port}";
+    }
+
+    /// <summary>
+    /// Finds the logins which an older launcher saved and which belong to exactly one of the servers; with two servers of
+    /// the same id nobody knows whose login it is.
+    /// </summary>
+    /// <typeparam name="T">The type of a saved server.</typeparam>
+    /// <param name="servers">The servers which were loaded from the disk.</param>
+    /// <param name="oldKey">Gets the key which older launchers used.</param>
+    /// <param name="newKey">Gets the key of today.</param>
+    /// <returns>The old and the new key of each server.</returns>
+    public static IReadOnlyDictionary<T, (string OldKey, string NewKey)> FindMovedLogins<T>(IEnumerable<T> servers, Func<T, string> oldKey, Func<T, string> newKey)
+        where T : class =>
+        servers
+            .GroupBy(oldKey, StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Count() == 1)
+            .Select(group => (Server: group.First(), Old: group.Key))
+            .Where(pair => !string.Equals(pair.Old, newKey(pair.Server), StringComparison.Ordinal))
+            .ToDictionary(pair => pair.Server, pair => (pair.Old, newKey(pair.Server)), (IEqualityComparer<T>)ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// Whether a saved server without a website may get this one from a link: only one of its own host, because the login goes there.
+    /// </summary>
+    /// <param name="origin">The normalized origin of the website, if any.</param>
+    /// <param name="host">The host of the saved server.</param>
+    /// <returns><see langword="true"/> when the website may be taken.</returns>
+    public static bool IsWebsiteOfHost(string? origin, string host) =>
+        origin is null
+        || string.Equals(new Uri(origin).Host.Trim('[', ']'), host.Trim().Trim('[', ']'), StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsSameServer(SavedServerEntry a, SavedServerEntry b)
+    {
+        if (!string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var originA = NormalizeWebsiteOrigin(a.WebsiteUrl);
+        var originB = NormalizeWebsiteOrigin(b.WebsiteUrl);
+        if (originA is not null && originB is not null && !string.Equals(originA, originB, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(a.ServerId) && !string.IsNullOrWhiteSpace(b.ServerId))
+        {
+            return string.Equals(a.ServerId.Trim(), b.ServerId.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        return a.Port == b.Port;
+    }
 
     // The realm stays the one on the screen. A pinned update key which was saved counts more than a new one.
     private static void TakeOver(SavedServerEntry current, SavedServerEntry saved)
@@ -282,9 +340,21 @@ public static class ServerCatalog
         }
 
         var existing = servers.FirstOrDefault(s =>
-            (string.Equals(s.Host, validHost, StringComparison.OrdinalIgnoreCase) &&
-             (!string.IsNullOrWhiteSpace(serverId) && string.Equals(s.ServerId, serverId, StringComparison.OrdinalIgnoreCase))) ||
-            (string.Equals(s.Host, validHost, StringComparison.OrdinalIgnoreCase) && s.Port == port));
+        {
+            if (!string.Equals(s.Host, validHost, StringComparison.OrdinalIgnoreCase) || s.Port != port)
+            {
+                return false;
+            }
+
+            var existingOrigin = NormalizeWebsiteOrigin(s.WebsiteUrl);
+            if (existingOrigin is not null && normalizedWebsite is not null &&
+                !string.Equals(existingOrigin, normalizedWebsite, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            return existingOrigin is not null || IsWebsiteOfHost(normalizedWebsite, s.Host);
+        });
 
         if (existing is not null)
         {
@@ -293,8 +363,7 @@ public static class ServerCatalog
                 existing.Name = name.Trim();
             }
 
-            if (normalizedWebsite is not null &&
-                string.Equals(existing.Host, validHost, StringComparison.OrdinalIgnoreCase))
+            if (normalizedWebsite is not null)
             {
                 existing.WebsiteUrl = normalizedWebsite;
             }

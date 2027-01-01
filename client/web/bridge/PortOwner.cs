@@ -77,11 +77,15 @@ internal static class PortOwner
             return false;
         }
 
+        var saveDir = HnmoUpdater.ResolveDataDir(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
         string[] excluded =
         [
             Path.Combine(folder, "launcher") + Path.DirectorySeparatorChar,
+            Path.Combine(folder, "app", "launcher") + Path.DirectorySeparatorChar,
             Path.Combine(folder, "save") + Path.DirectorySeparatorChar,
+            saveDir,
             Path.Combine(folder, "postgres") + Path.DirectorySeparatorChar,
+            Path.Combine(folder, "app", "postgres") + Path.DirectorySeparatorChar,
         ];
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 

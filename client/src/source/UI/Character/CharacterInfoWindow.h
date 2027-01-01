@@ -118,6 +118,8 @@ namespace mu::ui::window
             Rml::String source;
             // Its LineHint.
             int hint = NoLineHint;
+            Rml::String label;
+            Rml::String value;
         };
 
         void BuildRmlUi();
@@ -144,25 +146,27 @@ namespace mu::ui::window
 
             Rml::String levelText;
             Rml::String levelUpPointText;
-            // The same split into its label and its number, for a theme that sets them apart (Season 9).
-            Rml::String levelUpPointLabel, levelUpPointValue;
-            // The level line ("Level 400 | Resets: 0") as the level's label, its number and the resets part, for
-            // a theme that sets them in fields of their own (Season 9).
-            Rml::String levelLabel, levelValue, resetsText;
-            Rml::String expText;
+            // The same split into its label and its number, for a theme that sets them apart (Season 9 / approved).
+            Rml::String levelUpPointLabel, levelUpPointValue, levelUpPointGrouped;
+            // The level line ("Level 400 | Resets: 0") split into label/number/resets parts.
+            Rml::String levelLabel, levelValue, resetsText, resetsLabel, resetsValue;
+            Rml::String expText, expLabel, expValueText;
+            float expPercent = 0.f;
             Rml::String pointProbabilityText;
             Rml::String pointText;
+            bool showKills = false;
+            Rml::String killsText;
 
             Rml::String language; // of the labels: the Vietnamese ones need wider fields (themes/s9)
             Rml::String strLabel, agiLabel, vitLabel, eneLabel, cmdLabel;
             // *ValueSource is where the attribute's current total comes from -- "potion" while a
             // Secret Potion is up, "boosted" when items or a buff add to it, "base" otherwise.
             // What each of the three looks like is the theme's to decide.
-            Rml::String strValueText, strValueSource;
-            Rml::String agiValueText, agiValueSource;
-            Rml::String vitValueText, vitValueSource;
-            Rml::String eneValueText, eneValueSource;
-            Rml::String cmdValueText, cmdValueSource;
+            Rml::String strValueText, strValueGrouped, strValueSource;
+            Rml::String agiValueText, agiValueGrouped, agiValueSource;
+            Rml::String vitValueText, vitValueGrouped, vitValueSource;
+            Rml::String eneValueText, eneValueGrouped, eneValueSource;
+            Rml::String cmdValueText, cmdValueGrouped, cmdValueSource;
 
             std::vector<StatLine> strLines;
             std::vector<StatLine> agiLines;

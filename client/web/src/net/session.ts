@@ -108,18 +108,18 @@ export function loginResultMessage(code: number): string {
   }
   if (code === LOGIN_CONNECTION_ERROR) {
     return vi
-      ? 'Máy chủ đang bận. Vui lòng thử lại sau.'
-      : 'Server is busy right now. Please try again later.';
+      ? 'Thế giới hiện đang bận. Vui lòng thử lại sau.'
+      : 'The world is busy right now. Please try again later.';
   }
   if (code === LOGIN_NO_CHARGE_INFO) {
     return vi
-      ? 'Máy chủ này chỉ dành cho thành viên VIP.'
-      : 'This server is for VIP members only.';
+      ? 'Season này chỉ dành cho thành viên VIP.'
+      : 'This season is for VIP members only.';
   }
   if (code === LOGIN_SUBSCRIPTION_OVER) {
     return vi
-      ? 'Thời hạn VIP vào máy chủ này đã hết.'
-      : 'Your VIP access for this server has expired.';
+      ? 'Thời hạn VIP của bạn đã hết.'
+      : 'Your VIP access has expired.';
   }
   const message = LOGIN_RESULTS[code];
   if (message) return localText(message);
@@ -173,7 +173,7 @@ export async function withProbeAbort<T>(connection: Connection, signal: AbortSig
       onAbort = () => reject(new DOMException('Aborted', 'AbortError'));
       signal.addEventListener('abort', onAbort, { once: true });
     }
-    if (timeoutMs > 0) timer = setTimeout(() => reject(new ConnectionError('No answer from the game server.')), timeoutMs);
+    if (timeoutMs > 0) timer = setTimeout(() => reject(new ConnectionError('Connection was temporarily interrupted. Please check your network and try again.')), timeoutMs);
   });
   ended.catch(() => undefined);
   const task = work(connection);
@@ -367,11 +367,11 @@ export async function createCharacter(connection: Connection, name: string, clas
     if (result.Success !== true) {
       if (serverReason) {
         throw new Error(currentLanguage() === 'vi'
-          ? `Máy chủ không tạo được nhân vật ${name}: ${serverReason}`
+          ? `Server không tạo được nhân vật ${name}: ${serverReason}`
           : `The server didn't create ${name}: ${serverReason}`);
       }
       throw new Error(currentLanguage() === 'vi'
-        ? `Máy chủ không tạo được nhân vật ${name}: tên có thể đã tồn tại hoặc không được phép, hoặc lớp nhân vật chưa được mở khóa.`
+        ? `Server không tạo được nhân vật ${name}: tên có thể đã tồn tại hoặc không được phép, hoặc lớp nhân vật chưa được mở khóa.`
         : `The server didn't create ${name}: the name may already be taken or not allowed, or the class isn't unlocked yet.`);
     }
     return result;

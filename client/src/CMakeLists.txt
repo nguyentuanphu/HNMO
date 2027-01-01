@@ -506,6 +506,9 @@ target_link_libraries(Main PRIVATE MuClient::MuClient)
 
 add_executable(hnmo_s9_import
   "${CMAKE_CURRENT_SOURCE_DIR}/tools/S9ImportCliMain.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/source/Core/Platform/PathResolve.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/source/Data/SeasonData/HnmoPak.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/source/Data/SeasonData/SeasonDataRoot.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/source/GameLogic/SeasonNine/S9InterfaceImporter.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/source/GameLogic/SeasonNine/S9DdsDecoder.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/source/GameLogic/SeasonNine/S9GfxParser.cpp"
@@ -521,6 +524,7 @@ target_include_directories(hnmo_s9_import PRIVATE
 target_link_libraries(hnmo_s9_import PRIVATE
   MuCryptopp
   OpenSSL::Crypto
+  ZLIB::ZLIB
   SDL3_image::SDL3_image
   SDL3::SDL3
 )

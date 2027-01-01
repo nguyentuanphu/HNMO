@@ -1065,4 +1065,6 @@
   <data name="FixClassicChatServerClientUpdatePlugIn_Description" xml:space="preserve"><value>Cập nhật các điểm cuối máy chủ chat Classic 0.97d hiện có sang định nghĩa client mã nguồn mở (106.3 tiếng Anh) để giải mã gói tin bằng DefaultKeys.Xor32Key.</value></data>
   <data name="RestoreClassicConnectServerUpdatePlugIn_Name" xml:space="preserve"><value>Khôi phục máy chủ kết nối client Windows Classic (44405)</value></data>
   <data name="RestoreClassicConnectServerUpdatePlugIn_Description" xml:space="preserve"><value>Thêm lại máy chủ kết nối cho client Windows Classic ở cổng 44405 nếu thiếu và cập nhật nhãn máy chủ kết nối.</value></data>
+  <data name="Row147ExistingServersUpdatePlugIn_Name" xml:space="preserve"><value>Siết quy tắc vật phẩm Cash Shop và bật mặc định /auction</value></data>
+  <data name="Row147ExistingServersUpdatePlugIn_Description" xml:space="preserve"><value>Chặn bán NPC và vứt bỏ các vật phẩm Cash Shop được bảo vệ (13:125, 14:91, 14:96, 14:162, 14:163, 14:169) và bật /auction nếu vẫn đang ở mặc định cũ.</value></data>
 </root>

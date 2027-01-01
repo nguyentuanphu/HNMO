@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.Services;
 
 using System.Globalization;
 using System.Net;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -370,7 +371,9 @@ public static class ConfigHelperPresetService
         {
             var manaReq = FindConsumeRequirement(skill, Stats.CurrentMana);
             var abilityReq = FindConsumeRequirement(skill, Stats.CurrentAbility);
-            var durationVal = skill.MagicEffectDef?.Duration?.ConstantValue;
+            var durationVal = skill.SkillType == SkillType.Buff
+                ? skill.MagicEffectDef?.Duration?.ConstantValue
+                : null;
 
             if (manaReq is not null)
             {
@@ -411,6 +414,61 @@ public static class ConfigHelperPresetService
         return new SkillPresetPreview(skills.Count, manaCount, abilityCount, durationCount, samples);
     }
 
+    private static readonly ConditionalWeakTable<object, TrackedInt> BaseIntValues = new();
+    private static readonly ConditionalWeakTable<object, TrackedFloat> BaseFloatValues = new();
+
+    private static int GetOrRecordBaseInt(object key, int current)
+    {
+        var entry = BaseIntValues.GetValue(key, k => new TrackedInt(current));
+        if (current != entry.LastWrittenValue)
+        {
+            entry.BaseValue = current;
+        }
+
+        return entry.BaseValue;
+    }
+
+    private static void RecordWrittenInt(object key, int written)
+    {
+        if (BaseIntValues.TryGetValue(key, out var entry))
+        {
+            entry.LastWrittenValue = written;
+        }
+    }
+
+    private static float GetOrRecordBaseFloat(object key, float current)
+    {
+        var entry = BaseFloatValues.GetValue(key, k => new TrackedFloat(current));
+        if (MathF.Abs(current - entry.LastWrittenValue) > 0.0001f)
+        {
+            entry.BaseValue = current;
+        }
+
+        return entry.BaseValue;
+    }
+
+    private static void RecordWrittenFloat(object key, float written)
+    {
+        if (BaseFloatValues.TryGetValue(key, out var entry))
+        {
+            entry.LastWrittenValue = written;
+        }
+    }
+
+    private sealed class TrackedInt(int value)
+    {
+        public int BaseValue { get; set; } = value;
+
+        public int LastWrittenValue { get; set; } = value;
+    }
+
+    private sealed class TrackedFloat(float value)
+    {
+        public float BaseValue { get; set; } = value;
+
+        public float LastWrittenValue { get; set; } = value;
+    }
+
     /// <summary>Applies <paramref name="options"/> safely to <paramref name="skills"/>.</summary>
     /// <param name="skills">The configured skills.</param>
     /// <param name="options">The tuning options.</param>
@@ -430,24 +488,33 @@ public static class ConfigHelperPresetService
         var updatedMana = 0;
         var updatedAbility = 0;
         var updatedDurations = 0;
+        var scaledEffects = new HashSet<MagicEffectDefinition>(ReferenceEqualityComparer.Instance);
 
         foreach (var skill in skills)
         {
             if (FindConsumeRequirement(skill, Stats.CurrentMana) is { MinimumValue: > 0 } manaReq)
             {
-                manaReq.MinimumValue = ScaleResource(manaReq.MinimumValue, options.ManaMultiplier);
+                var baseMana = GetOrRecordBaseInt(manaReq, manaReq.MinimumValue);
+                manaReq.MinimumValue = ScaleResource(baseMana, options.ManaMultiplier);
+                RecordWrittenInt(manaReq, manaReq.MinimumValue);
                 updatedMana++;
             }
 
             if (FindConsumeRequirement(skill, Stats.CurrentAbility) is { MinimumValue: > 0 } abilityReq)
             {
-                abilityReq.MinimumValue = ScaleResource(abilityReq.MinimumValue, options.AbilityMultiplier);
+                var baseAbility = GetOrRecordBaseInt(abilityReq, abilityReq.MinimumValue);
+                abilityReq.MinimumValue = ScaleResource(baseAbility, options.AbilityMultiplier);
+                RecordWrittenInt(abilityReq, abilityReq.MinimumValue);
                 updatedAbility++;
             }
 
-            if (skill.MagicEffectDef?.Duration?.ConstantValue is { Value: > 0f } durationVal)
+            if (skill.SkillType == SkillType.Buff
+                && skill.MagicEffectDef is { Duration.ConstantValue: { Value: > 0f } durationVal } effect
+                && scaledEffects.Add(effect))
             {
-                durationVal.Value = ScaleDuration(durationVal.Value, options.BuffDurationMultiplier);
+                var baseDuration = GetOrRecordBaseFloat(durationVal, durationVal.Value);
+                durationVal.Value = ScaleDuration(baseDuration, options.BuffDurationMultiplier);
+                RecordWrittenFloat(durationVal, durationVal.Value);
                 updatedDurations++;
             }
         }
@@ -887,25 +954,33 @@ public static class ConfigHelperPresetService
             var touched = false;
             if (FindMonsterAttribute(monster, Stats.MaximumHealth) is { Value: > 0f } hpAttr)
             {
-                hpAttr.Value = ScaleMonsterStat(hpAttr.Value, options.HealthMultiplier, MaxMonsterHealth);
+                var baseHp = GetOrRecordBaseFloat(hpAttr, hpAttr.Value);
+                hpAttr.Value = ScaleMonsterStat(baseHp, options.HealthMultiplier, MaxMonsterHealth);
+                RecordWrittenFloat(hpAttr, hpAttr.Value);
                 touched = true;
             }
 
             if (FindMonsterAttribute(monster, Stats.MinimumPhysBaseDmg) is { Value: > 0f } minDmgAttr)
             {
-                minDmgAttr.Value = ScaleMonsterStat(minDmgAttr.Value, options.DamageMultiplier, MaxMonsterDamage);
+                var baseMin = GetOrRecordBaseFloat(minDmgAttr, minDmgAttr.Value);
+                minDmgAttr.Value = ScaleMonsterStat(baseMin, options.DamageMultiplier, MaxMonsterDamage);
+                RecordWrittenFloat(minDmgAttr, minDmgAttr.Value);
                 touched = true;
             }
 
             if (FindMonsterAttribute(monster, Stats.MaximumPhysBaseDmg) is { Value: > 0f } maxDmgAttr)
             {
-                maxDmgAttr.Value = ScaleMonsterStat(maxDmgAttr.Value, options.DamageMultiplier, MaxMonsterDamage);
+                var baseMax = GetOrRecordBaseFloat(maxDmgAttr, maxDmgAttr.Value);
+                maxDmgAttr.Value = ScaleMonsterStat(baseMax, options.DamageMultiplier, MaxMonsterDamage);
+                RecordWrittenFloat(maxDmgAttr, maxDmgAttr.Value);
                 touched = true;
             }
 
             if (FindMonsterAttribute(monster, Stats.DefenseBase) is { Value: > 0f } defAttr)
             {
-                defAttr.Value = ScaleMonsterStat(defAttr.Value, options.DefenseMultiplier, MaxMonsterDefense);
+                var baseDef = GetOrRecordBaseFloat(defAttr, defAttr.Value);
+                defAttr.Value = ScaleMonsterStat(baseDef, options.DefenseMultiplier, MaxMonsterDefense);
+                RecordWrittenFloat(defAttr, defAttr.Value);
                 touched = true;
             }
 

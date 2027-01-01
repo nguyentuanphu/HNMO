@@ -129,6 +129,14 @@ public sealed class SavedServerEntry
     [JsonPropertyName("lastCheckedUtc")]
     public DateTimeOffset? LastCheckedUtc { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether this entry came from the Hub public directory.</summary>
+    [JsonIgnore]
+    public bool IsPublicDirectory { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether this entry was discovered on localhost or LAN.</summary>
+    [JsonIgnore]
+    public bool IsLanDiscovered { get; set; }
+
     /// <summary>Gets or sets values of a newer launcher, which are kept as they are.</summary>
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? MoreValues { get; set; }
@@ -138,6 +146,20 @@ public sealed class SavedServerEntry
     /// </summary>
     /// <returns>Server key string.</returns>
     public string GetStableKey() =>
+        !string.IsNullOrWhiteSpace(this.ServerId)
+            ? $"{this.ServerId.Trim()}@{this.GetCredentialKey()}"
+            : this.GetCredentialKey();
+
+    /// <summary>
+    /// Computes the key of the saved login: the website which gets the password and the host which gets the game login.
+    /// Anybody can write a link with a website that is known and a host of their own, so both count.
+    /// </summary>
+    /// <returns>Origin-scoped credential key.</returns>
+    public string GetCredentialKey() => ServerCatalog.GetCredentialKey(this.Host, this.Port, this.WebsiteUrl);
+
+    /// <summary>Gets the key under which 1.0.9 and older launchers saved a login. It is only for finding such a login.</summary>
+    /// <returns>The old key.</returns>
+    public string GetLegacyCredentialKey() =>
         !string.IsNullOrWhiteSpace(this.ServerId)
             ? this.ServerId.Trim()
             : $"{this.Host.Trim().ToLowerInvariant()}:{this.Port}";

@@ -1,0 +1,98 @@
+<rml>
+	<!-- bound-geometry: an item warning badge sits on its item's slot and is as wide as the item -->
+<head>
+	<title>Trade</title>
+	<link type="text/rcss" href="base.rcss"/>
+	<link type="text/rcss" href="item_grid.rcss"/>
+	<link type="text/rcss" href="trade.rcss"/>
+</head>
+<body data-model="trade">
+	<!-- Season 9 Bronze & Crimson Trade overlaid on GFx mcTrade by S9ThemeLayout. -->
+	<div id="panel" data-style---text-px="text_px + 'px'">
+		<div class="s9-trade-top-scrim"></div>
+		<div class="s9-trade-low-scrim"></div>
+		<div class="s9-frame-overlay"></div>
+		<div class="s9-header-plate"></div>
+		<div class="s9-divider"></div>
+		<div id="frame_corner_close" data-event-click="window_close"></div>
+
+		<div id="partner_grid" class="native-anchor item-grid">
+			<div class="item-grid-cells">
+				<div data-for="c : partner_cells" data-attr-class="'item-cell ' + c.tint + ' ' + c.drop">
+					<div class="item-cell-art"></div><div class="item-cell-drop"></div>
+				</div>
+			</div>
+			<div class="item-grid-frame">
+				<div class="igf igf-t"></div><div class="igf igf-b"></div><div class="igf igf-l"></div><div class="igf igf-r"></div>
+				<div class="igf igf-tl"></div><div class="igf igf-tr"></div><div class="igf igf-bl"></div><div class="igf igf-br"></div>
+			</div>
+		</div>
+		<div id="item_grid" class="native-anchor item-grid">
+			<div class="item-grid-cells">
+				<div data-for="c : grid_cells" data-attr-class="'item-cell ' + c.tint + ' ' + c.drop">
+					<div class="item-cell-art"></div><div class="item-cell-drop"></div>
+				</div>
+			</div>
+			<div class="item-grid-frame">
+				<div class="igf igf-t"></div><div class="igf igf-b"></div><div class="igf igf-l"></div><div class="igf igf-r"></div>
+				<div class="igf igf-tl"></div><div class="igf igf-tr"></div><div class="igf igf-bl"></div><div class="igf igf-br"></div>
+			</div>
+		</div>
+
+		<img id="item_view" class="item-view"/>
+		<div id="partner_grid_counts" class="item-grid-counts">
+			<div class="item-count" data-for="c : partner_cells"><span class="item-count-text counter-scaled" data-if="c.count != ''"
+			     data-style-font-size="text_px + 'px'">{{c.count}}</span></div>
+		</div>
+		<div id="item_grid_counts" class="item-grid-counts">
+			<div class="item-count" data-for="c : grid_cells"><span class="item-count-text counter-scaled" data-if="c.count != ''"
+			     data-style-font-size="text_px + 'px'">{{c.count}}</span></div>
+		</div>
+		<span id="title"><span class="text-fit">{{title}}</span></span>
+
+		<span id="your_guild_name" class="guild-name" data-class-hidden="!your_guild_visible">{{your_guild_name}}</span>
+		<span id="your_id_text" class="id-text id-text-your">{{your_id_text}}</span>
+		<span id="your_level_text" class="level-text"
+		      data-class-level-bucket-10="your_level_bucket == 10"
+		      data-class-level-bucket-50="your_level_bucket == 50"
+		      data-class-level-bucket-100="your_level_bucket == 100"
+		      data-class-level-bucket-200="your_level_bucket == 200"
+		      data-class-level-bucket-300="your_level_bucket == 300"
+		      data-class-level-bucket-400="your_level_bucket == 400">{{your_level_text}}</span>
+
+		<span id="your_gold_text" class="gold-text gold-text-your gold-amount"
+		      data-class-gold-base="your_gold_tier == 'base'"
+		      data-class-gold-hundred-thousand="your_gold_tier == 'hundred-thousand'"
+		      data-class-gold-million="your_gold_tier == 'million'"
+		      data-class-gold-ten-million="your_gold_tier == 'ten-million'">{{your_gold_text}}</span>
+
+		<div id="your_confirm" class="trade-confirm-btn confirm-your" data-class-checked="your_confirm_checked">
+			<span class="confirm-glyph">&#10003;</span>
+		</div>
+
+		<span id="my_id_text" class="id-text id-text-my">{{my_id_text}}</span>
+		<span id="my_gold_text" class="gold-text gold-text-my gold-amount"
+		      data-class-gold-base="my_gold_tier == 'base'"
+		      data-class-gold-hundred-thousand="my_gold_tier == 'hundred-thousand'"
+		      data-class-gold-million="my_gold_tier == 'million'"
+		      data-class-gold-ten-million="my_gold_tier == 'ten-million'">{{my_gold_text}}</span>
+
+		<div id="my_confirm" class="trade-confirm-btn confirm-my"
+		     data-class-waiting="my_confirm_waiting" data-class-checked="my_confirm_checked"
+		     data-event-click="trade_my_confirm_click">
+			<span class="confirm-glyph">&#10003;</span>
+		</div>
+
+		<div id="btn_exit" class="trade-btn trade-btn-exit" data-event-click="trade_exit_click" data-attr-data-hint="close_tooltip"></div>
+		<div id="btn_zen" class="trade-btn trade-btn-zen" data-event-click="trade_zen_click" data-attr-data-hint="zen_tooltip"></div>
+
+		<span id="warning_label" class="warning-label" data-style-opacity="warning_opacity">{{warning_label}}</span>
+		<span id="notice_line1" class="notice-line notice-line1">{{notice_line1}}</span>
+		<span id="notice_line2" class="notice-line notice-line2">{{notice_line2}}</span>
+		<span id="notice_line3" class="notice-line notice-line3">{{notice_line3}}</span>
+
+		<div class="item-warning-badge" data-for="w : item_warning_badges"
+		     data-style-left="w.x + 'px'" data-style-top="w.y + 'px'" data-style-width="w.width + 'px'">{{item_warning_text}}</div>
+	</div>
+</body>
+</rml>

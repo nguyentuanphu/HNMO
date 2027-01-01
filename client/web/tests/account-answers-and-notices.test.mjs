@@ -102,7 +102,7 @@ test('loginResultMessage, createCharacter errors, and Messenger notices follow E
 
     await assert.rejects(
       () => session.createCharacter({ onPacket: () => () => {}, request: async () => ({ Success: false }) }, 'HeroOne', 0),
-      /Máy chủ không tạo được nhân vật HeroOne:/,
+      /Server không tạo được nhân vật HeroOne:/,
     );
 
     let packetHandler = null;

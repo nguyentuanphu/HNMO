@@ -12,6 +12,8 @@ using System.Net.Http.Json;
 using System.Threading;
 using Bunit;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
@@ -253,7 +255,7 @@ public sealed class WorldsPageTests
         Assert.That(result!.StatusCode, Is.EqualTo(200));
     }
 
-    /// <summary>Each world shows its season across all 4 realms, and the season can be chosen when a world is edited.</summary>
+    /// <summary>Worlds only offers this program's season and auto-corrects mismatched world season labels with a host notice.</summary>
     [Test]
     public void ShowsEachWorldsSeasonAndOffersTheChoice()
     {
@@ -264,10 +266,11 @@ public sealed class WorldsPageTests
         var cut = this._context.Render<Worlds>();
 
         var badges = cut.FindAll(".world-season-badge").Select(b => b.TextContent.Trim()).ToList();
-        Assert.That(badges, Is.EquivalentTo(new[] { "S6.3", "S9", "Arena", "Classic 0.97d" }));
+        Assert.That(badges, Is.All.EqualTo("S6.3"));
+        Assert.That(cut.Markup, Does.Contain("Corrected 3 world season label(s)"));
         cut.Find("button[title='Load this world into rate editor']").Click();
         var options = cut.FindAll("#editSeason option").Select(o => o.TextContent.Trim()).ToList();
-        Assert.That(options, Is.EqualTo(new[] { "Season 6.3", "Season 9", "Arena", "Classic 0.97d" }));
+        Assert.That(options, Is.EqualTo(new[] { "Season 6.3" }));
     }
 
     /// <summary>
@@ -385,14 +388,14 @@ public sealed class WorldsPageTests
         Assert.That(byId["unmatched"].CachedOnlinePlayers, Is.EqualTo(7), "negative control: unmatched world keeps prior cached count");
     }
 
-    /// <summary>Verifies <see cref="Worlds"/> includes Classic 0.97d as an explicit selectable season in #editSeason.</summary>
+    /// <summary>Verifies <see cref="Worlds"/> only offers the current program's season in #editSeason.</summary>
     [Test]
     public void WorldsModal_ContainsClassicSeasonOption()
     {
         var cut = this._context.Render<Worlds>();
         cut.Find("button[title='Load this world into rate editor']").Click();
         var editOptions = cut.FindAll("#editSeason option").Select(o => o.GetAttribute("value")).ToArray();
-        Assert.That(editOptions, Does.Contain(nameof(WorldSeason.Classic)));
+        Assert.That(editOptions, Is.EqualTo(new[] { nameof(WorldSeason.Season6) }));
     }
 
     /// <summary>
@@ -545,6 +548,416 @@ public sealed class WorldsPageTests
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         Assert.That(scope.ServiceProvider.GetService<WorldsOperations>(), Is.Not.Null);
+    }
+
+    /// <summary>
+    /// Hosts who already have worlds saved with 1x rates must immediately see live server rates
+    /// (saved via /servers) on /api/website/worlds without touching /worlds.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task LegacyOneXWorldShowsLiveServerRatesSavedFromServersPageWithoutTouchingWorldsAsync()
+    {
+        const byte serverId = 191;
+        var rateStore = GameServerRateStore.OpenDefault();
+        var prevRates = rateStore.GetRates(serverId);
+        try
+        {
+            var provider = new InMemoryPersistenceContextProvider();
+            using (var seed = provider.CreateNewContext())
+            {
+                var gc = seed.CreateNew<GameConfiguration>();
+                gc.ExperienceRate = 1.0f;
+                gc.MasterExperienceRate = 1.0f;
+                var sc = seed.CreateNew<GameServerConfiguration>();
+                sc.MaximumPlayers = 100;
+                var def = seed.CreateNew<GameServerDefinition>();
+                def.ServerID = serverId;
+                def.Description = "Sub 1";
+                def.ExperienceRate = 1.0f;
+                def.ServerConfiguration = sc;
+                def.GameConfiguration = gc;
+                await seed.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var registry = new WorldRegistryService();
+            registry.UpsertWorld(new WorldDefinition
+            {
+                WorldId = "main",
+                NameEn = "World 1",
+                NameVi = "Thế giới 1",
+                Season = WorldSeason.Season6,
+                ServerIds = [serverId],
+                ExperienceMultiplier = 1.0,
+                MasterExperienceMultiplier = 1.0,
+                DropMultiplier = 1.0,
+                ZenMultiplier = 1.0,
+                IsDefault = true,
+            });
+
+            var serverProvider = new Mock<IServerProvider>();
+            serverProvider.SetupGet(p => p.Servers).Returns([]);
+            var serverOps = new ServerSettingsOperations(provider, serverProvider.Object, AdminOperationTestServices.CreateExecutor());
+            var saved = await serverOps.SaveAsync(
+                new ServerSettingsModel
+                {
+                    ServerId = serverId,
+                    Description = "Sub 1",
+                    ExperienceRate = 900.0f,
+                    DropRate = 3.0f,
+                    ZenRate = 1000.0f,
+                    PvpEnabled = true,
+                    MaximumPlayers = 100,
+                },
+                CancellationToken.None).ConfigureAwait(false);
+            Assert.That(saved.ExperienceRate, Is.EqualTo(900.0f));
+
+            var liveServer = CreateLiveServerWithRates(serverId, 900.0f, 900.0f);
+            var controller = new WebsiteController(
+                new Dictionary<int, IGameServer> { [serverId] = liveServer },
+                registry);
+
+            var ok = await controller.GetWorldsAsync().ConfigureAwait(false) as OkObjectResult;
+            Assert.That(ok, Is.Not.Null);
+            var json = System.Text.Json.JsonSerializer.SerializeToElement(ok!.Value, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase });
+            var world = json.GetProperty("worlds")[0];
+            Assert.That(world.GetProperty("experienceMultiplier").GetDouble(), Is.EqualTo(900.0));
+            Assert.That(world.GetProperty("dropMultiplier").GetDouble(), Is.EqualTo(3.0));
+            Assert.That(world.GetProperty("zenMultiplier").GetDouble(), Is.EqualTo(1000.0));
+        }
+        finally
+        {
+            rateStore.SetRates(serverId, prevRates.DropRate, prevRates.ZenRate);
+        }
+    }
+
+    /// <summary>
+    /// /worlds opens with live server rates, and saving only a name or opening date never overwrites any rate.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task SavingOnlyNameOnWorldsPreservesLiveRatesAsync()
+    {
+        const byte s0 = 192;
+        const byte s1 = 193;
+        var rateStore = GameServerRateStore.OpenDefault();
+        var prev0 = rateStore.GetRates(s0);
+        var prev1 = rateStore.GetRates(s1);
+        try
+        {
+            var provider = new InMemoryPersistenceContextProvider();
+            using (var seed = provider.CreateNewContext())
+            {
+                var gc = seed.CreateNew<GameConfiguration>();
+                foreach (var (id, exp) in new[] { (s0, 100.0f), (s1, 900.0f) })
+                {
+                    var def = seed.CreateNew<GameServerDefinition>();
+                    def.ServerID = id;
+                    def.ExperienceRate = exp;
+                    def.GameConfiguration = gc;
+                }
+
+                await seed.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            rateStore.SetRates(s0, 2.0f, 500.0f);
+            rateStore.SetRates(s1, 3.0f, 1000.0f);
+
+            var registry = new WorldRegistryService();
+            registry.UpsertWorld(new WorldDefinition
+            {
+                WorldId = "main",
+                NameEn = "Old Name",
+                NameVi = "Tên cũ",
+                Season = WorldSeason.Season6,
+                ServerIds = [s0, s1],
+                ExperienceMultiplier = 1.0,
+                DropMultiplier = 1.0,
+                ZenMultiplier = 1.0,
+                IsDefault = true,
+            });
+
+            var serverProvider = new Mock<IServerProvider>();
+            serverProvider.SetupGet(p => p.Servers).Returns([]);
+            var ops = new WorldsOperations(registry, serverProvider.Object, provider, AdminOperationTestServices.CreateExecutor());
+
+            var loaded = await ops.GetWorldsAsync().ConfigureAwait(false);
+            var world = loaded.Single(w => w.WorldId == "main");
+            Assert.That(world.ExperienceMultiplier, Is.EqualTo(100.0));
+            Assert.That(world.LiveExperienceMax, Is.EqualTo(900.0));
+            Assert.That(world.DropMultiplier, Is.EqualTo(2.0));
+            Assert.That(world.LiveDropMax, Is.EqualTo(3.0));
+            Assert.That(world.ZenMultiplier, Is.EqualTo(500.0));
+            Assert.That(world.LiveZenMax, Is.EqualTo(1000.0));
+
+            // Save only a name change via bUnit UI.
+            using var ctx = new BunitContext();
+            ctx.AddAdministratorAuthorization();
+            ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+            ctx.Services.AddSingleton(ops);
+            ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+            var cut = ctx.Render<Worlds>();
+            cut.WaitForState(() => cut.Markup.Contains("100x to 900x", StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+            cut.Find("button[title='Load this world into rate editor']").Click();
+            cut.Find("input.form-control").Change("Renamed World");
+            cut.FindAll("button").Single(b => b.TextContent.Trim() == "Save Changes").Click();
+
+            cut.WaitForAssertion(() =>
+            {
+                var updated = registry.GetWorlds().Single(w => w.WorldId == "main");
+                Assert.That(updated.NameEn, Is.EqualTo("Renamed World"));
+            });
+
+            using var check = provider.CreateNewContext();
+            var defs = (await check.GetAsync<GameServerDefinition>().ConfigureAwait(false)).ToDictionary(d => d.ServerID);
+            Assert.That(defs[s0].ExperienceRate, Is.EqualTo(100.0f));
+            Assert.That(defs[s1].ExperienceRate, Is.EqualTo(900.0f));
+            Assert.That(rateStore.GetRates(s0), Is.EqualTo((2.0f, 500.0f)));
+            Assert.That(rateStore.GetRates(s1), Is.EqualTo((3.0f, 1000.0f)));
+
+            // Explicitly editing EXP to 100 (even though it equals min) unifies all servers in the world.
+            cut.Find("button[title='Load this world into rate editor']").Click();
+            cut.Find("input.edit-exp-input").Change("100");
+            cut.FindAll("button").Single(b => b.TextContent.Trim() == "Save Changes").Click();
+
+            cut.WaitForAssertion(() =>
+            {
+                Assert.That(cut.Markup, Does.Contain("EXP 100x"));
+                Assert.That(cut.Markup, Does.Not.Contain("100x to 900x"));
+            });
+
+            using var checkUnified = provider.CreateNewContext();
+            var unifiedDefs = (await checkUnified.GetAsync<GameServerDefinition>().ConfigureAwait(false)).ToDictionary(d => d.ServerID);
+            Assert.That(unifiedDefs[s0].ExperienceRate, Is.EqualTo(100.0f));
+            Assert.That(unifiedDefs[s1].ExperienceRate, Is.EqualTo(100.0f));
+            Assert.That(rateStore.GetRates(s0), Is.EqualTo((2.0f, 500.0f)));
+            Assert.That(rateStore.GetRates(s1), Is.EqualTo((3.0f, 1000.0f)));
+        }
+        finally
+        {
+            rateStore.SetRates(s0, prev0.DropRate, prev0.ZenRate);
+            rateStore.SetRates(s1, prev1.DropRate, prev1.ZenRate);
+        }
+    }
+
+    /// <summary>
+    /// Servers with differing rates expose min/max ranges on <see cref="WebsiteController.GetWorldsAsync"/>,
+    /// and all four realms (s6, s9, arena, classic) report their own live server rates.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task WorldsSnapshotReportsRangesAndAllFourRealmsLiveRatesAsync()
+    {
+        byte[] ids = [194, 195, 196, 197, 198];
+        var rateStore = GameServerRateStore.OpenDefault();
+        var prev = ids.ToDictionary(id => id, id => rateStore.GetRates(id));
+        try
+        {
+            rateStore.SetRates(194, 2.0f, 500.0f);
+            rateStore.SetRates(195, 3.0f, 1000.0f);
+            rateStore.SetRates(196, 4.0f, 200.0f);
+            rateStore.SetRates(197, 5.0f, 300.0f);
+            rateStore.SetRates(198, 1.5f, 50.0f);
+
+            var registry = new WorldRegistryService();
+            registry.UpsertWorld(new WorldDefinition { WorldId = "s6-w", NameEn = "S6", Season = WorldSeason.Season6, ServerIds = [194, 195], ExperienceMultiplier = 1.0, IsDefault = true });
+            registry.UpsertWorld(new WorldDefinition { WorldId = "s9-w", NameEn = "S9", Season = WorldSeason.Season9, ServerIds = [196], ExperienceMultiplier = 1.0 });
+            registry.UpsertWorld(new WorldDefinition { WorldId = "arena-w", NameEn = "Arena", Season = WorldSeason.Arena, ServerIds = [197], ExperienceMultiplier = 1.0 });
+            registry.UpsertWorld(new WorldDefinition { WorldId = "classic-w", NameEn = "Classic", Season = WorldSeason.Classic, ServerIds = [198], ExperienceMultiplier = 1.0 });
+
+            var servers = new Dictionary<int, IGameServer>
+            {
+                [194] = CreateLiveServerWithRates(194, 100.0f, 100.0f),
+                [195] = CreateLiveServerWithRates(195, 900.0f, 900.0f),
+                [196] = CreateLiveServerWithRates(196, 50.0f, 25.0f),
+                [197] = CreateLiveServerWithRates(197, 200.0f, 200.0f),
+                [198] = CreateLiveServerWithRates(198, 5.0f, 5.0f),
+            };
+
+            var settings = new HostSettings
+            {
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+                ArenaEnabled = true,
+                ClassicEnabled = true,
+            };
+            var settingsService = new Mock<IHostSettingsService>();
+            settingsService.Setup(s => s.Load()).Returns(settings);
+
+            var controller = new WebsiteController(servers, registry, hostSettingsService: settingsService.Object);
+            var ok = await controller.GetWorldsAsync().ConfigureAwait(false) as OkObjectResult;
+            Assert.That(ok, Is.Not.Null);
+            var worlds = System.Text.Json.JsonSerializer.SerializeToElement(ok!.Value, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase })
+                .GetProperty("worlds")
+                .EnumerateArray()
+                .ToDictionary(w => w.GetProperty("season").GetString()!);
+
+            Assert.That(worlds.Keys, Is.EquivalentTo(new[] { "s6", "s9", "arena", "classic" }));
+            Assert.That(worlds["s6"].GetProperty("experienceMultiplier").GetDouble(), Is.EqualTo(100.0));
+            Assert.That(worlds["s6"].GetProperty("experienceMultiplierMax").GetDouble(), Is.EqualTo(900.0));
+            Assert.That(worlds["s6"].GetProperty("dropMultiplier").GetDouble(), Is.EqualTo(2.0));
+            Assert.That(worlds["s6"].GetProperty("dropMultiplierMax").GetDouble(), Is.EqualTo(3.0));
+            Assert.That(worlds["s6"].GetProperty("zenMultiplier").GetDouble(), Is.EqualTo(500.0));
+            Assert.That(worlds["s6"].GetProperty("zenMultiplierMax").GetDouble(), Is.EqualTo(1000.0));
+            Assert.That(worlds["s9"].GetProperty("experienceMultiplier").GetDouble(), Is.EqualTo(50.0));
+            Assert.That(worlds["arena"].GetProperty("experienceMultiplier").GetDouble(), Is.EqualTo(200.0));
+            Assert.That(worlds["classic"].GetProperty("experienceMultiplier").GetDouble(), Is.EqualTo(5.0));
+        }
+        finally
+        {
+            foreach (var id in ids)
+            {
+                rateStore.SetRates(id, prev[id].DropRate, prev[id].ZenRate);
+            }
+        }
+    }
+
+    private static IGameServer CreateLiveServerWithRates(byte serverId, float expRate, float masterExpRate)
+    {
+        var context = new Mock<IGameServerContext>();
+        context.SetupGet(c => c.Id).Returns(serverId);
+        context.SetupGet(c => c.ExperienceRate).Returns(expRate);
+        context.SetupGet(c => c.MasterExperienceRate).Returns(masterExpRate);
+
+        var server = new Mock<IGameServer>();
+        server.SetupGet(s => s.Id).Returns(serverId);
+        server.SetupGet(s => s.MaximumConnections).Returns(100);
+        server.SetupGet(s => s.ServerState).Returns(ServerState.Started);
+        server.As<IGameServerContextProvider>().SetupGet(p => p.Context).Returns(context.Object);
+        return server.Object;
+    }
+
+    /// <summary>
+    /// Saving rates, PvP, description, max players, and VIP-only on /servers or /worlds
+    /// updates a real running <see cref="HNMO.GameServer.GameServer"/> immediately without a restart.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task SavingOnServersAndWorldsUpdatesRealRunningGameServerWithoutRestartAsync()
+    {
+        const byte serverId = 199;
+        var rateStore = GameServerRateStore.OpenDefault();
+        var prev = rateStore.GetRates(serverId);
+        try
+        {
+            var mediator = new ConfigurationChangeMediator();
+            var publisher = new Mock<IConfigurationChangePublisher>();
+            publisher
+                .Setup(p => p.ConfigurationChangedAsync(It.IsAny<Type>(), It.IsAny<Guid>(), It.IsAny<object>()))
+                .Returns<Type, Guid, object>((t, id, cfg) => mediator.HandleConfigurationChangedAsync(t, id, cfg).AsTask());
+
+            var persistence = new InMemoryPersistenceContextProvider(publisher.Object);
+            HNMO.DataModel.Configuration.GameServerDefinition serverDef;
+            using (var seed = persistence.CreateNewContext())
+            {
+                var gc = seed.CreateNew<GameConfiguration>();
+                gc.ExperienceRate = 1.0f;
+                gc.MasterExperienceRate = 1.0f;
+                var map = seed.CreateNew<GameMapDefinition>();
+                map.Number = 0;
+                map.Name = "Lorencia";
+                map.TerrainData = new byte[ushort.MaxValue + 3];
+                gc.Maps.Add(map);
+
+                var vipAttr = seed.CreateNew<HNMO.AttributeSystem.AttributeDefinition>();
+                vipAttr.Id = HNMO.GameLogic.Attributes.Stats.IsVip.Id;
+                vipAttr.Designation = "IsVip";
+                gc.Attributes.Add(vipAttr);
+
+                var sc = seed.CreateNew<GameServerConfiguration>();
+                sc.MaximumPlayers = 100;
+                sc.Maps.Add(map);
+
+                serverDef = seed.CreateNew<GameServerDefinition>();
+                serverDef.ServerID = serverId;
+                serverDef.Description = "Sub 1";
+                serverDef.ExperienceRate = 1.0f;
+                serverDef.PvpEnabled = true;
+                serverDef.ServerConfiguration = sc;
+                serverDef.GameConfiguration = gc;
+                await seed.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            await using var gameServer = new HNMO.GameServer.GameServer(
+                serverDef,
+                Mock.Of<IGuildServer>(),
+                Mock.Of<IEventPublisher>(),
+                Mock.Of<ILoginServer>(),
+                persistence,
+                Mock.Of<IFriendServer>(),
+                NullLoggerFactory.Instance,
+                new PlugInManager([], NullLoggerFactory.Instance, null, null),
+                mediator);
+
+            Assert.That(gameServer.Context.ExperienceRate, Is.EqualTo(1.0f));
+            Assert.That(gameServer.Context.MasterExperienceRate, Is.EqualTo(1.0f));
+            Assert.That(gameServer.Description, Is.EqualTo("Sub 1"));
+            Assert.That(gameServer.Context.PvpEnabled, Is.True);
+            Assert.That(GameServerRateStore.IsVipOnly(gameServer.Context), Is.False);
+            Assert.That(gameServer.MaximumConnections, Is.EqualTo(100));
+
+            var serverProvider = new Mock<IServerProvider>();
+            serverProvider.SetupGet(p => p.Servers).Returns([gameServer]);
+
+            var serverOps = new ServerSettingsOperations(persistence, serverProvider.Object, AdminOperationTestServices.CreateExecutor());
+            await serverOps.SaveAsync(
+                new ServerSettingsModel
+                {
+                    ServerId = serverId,
+                    Description = "Sub 1 Live",
+                    VipOnly = true,
+                    ExperienceRate = 900.0f,
+                    DropRate = 3.0f,
+                    ZenRate = 1000.0f,
+                    PvpEnabled = false,
+                    MaximumPlayers = 250,
+                },
+                CancellationToken.None).ConfigureAwait(false);
+
+            Assert.That(gameServer.Context.ExperienceRate, Is.EqualTo(900.0f));
+            Assert.That(gameServer.Context.MasterExperienceRate, Is.EqualTo(900.0f));
+            Assert.That(gameServer.Description, Is.EqualTo("Sub 1 Live"));
+            Assert.That(gameServer.Context.PvpEnabled, Is.False);
+            Assert.That(GameServerRateStore.IsVipOnly(gameServer.Context), Is.True);
+            Assert.That(gameServer.MaximumConnections, Is.EqualTo(250));
+            Assert.That(rateStore.GetRates(serverId), Is.EqualTo((3.0f, 1000.0f)));
+
+            var registry = new WorldRegistryService();
+            registry.UpsertWorld(new WorldDefinition
+            {
+                WorldId = "main",
+                NameEn = "World 1",
+                Season = WorldSeason.Season6,
+                ServerIds = [serverId],
+                ExperienceMultiplier = 900.0,
+                DropMultiplier = 3.0,
+                ZenMultiplier = 1000.0,
+                IsDefault = true,
+            });
+            var worldsOps = new WorldsOperations(registry, serverProvider.Object, persistence, AdminOperationTestServices.CreateExecutor());
+            await worldsOps.SaveWorldAsync(
+                new WorldDefinition
+                {
+                    WorldId = "main",
+                    NameEn = "World 1",
+                    Season = WorldSeason.Season6,
+                    ServerIds = [serverId],
+                    ExperienceMultiplier = 500.0,
+                    DropMultiplier = 3.0,
+                    ZenMultiplier = 1000.0,
+                    IsDefault = true,
+                },
+                CancellationToken.None).ConfigureAwait(false);
+
+            Assert.That(gameServer.Context.ExperienceRate, Is.EqualTo(500.0f));
+            Assert.That(gameServer.Context.MasterExperienceRate, Is.EqualTo(500.0f));
+            Assert.That(rateStore.GetRates(serverId), Is.EqualTo((3.0f, 1000.0f)));
+        }
+        finally
+        {
+            rateStore.SetRates(serverId, prev.DropRate, prev.ZenRate);
+        }
     }
 
     private static BunitContext CreateContextWithoutWorlds(AdminOperationExecutor executor, out WorldRegistryService registry)

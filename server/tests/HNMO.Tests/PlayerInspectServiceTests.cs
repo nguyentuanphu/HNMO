@@ -178,6 +178,21 @@ public sealed class PlayerInspectServiceTests
         Assert.That(altPrivacy.Payload?.HideEquipment, Is.True);
     }
 
+    /// <summary>Hidden equipment stays hidden, however the realm was written when the player hid it.</summary>
+    /// <param name="realm">The realm in the request.</param>
+    /// <returns>The task.</returns>
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("default")]
+    [TestCase(" S6 ")]
+    public async Task HiddenEquipmentIsFoundWithEverySpellingOfTheRealmAsync(string? realm)
+    {
+        var service = new PlayerInspectService(CreateDefaultWorld(), isFeatureEnabled: () => true);
+        service.SetPrivacy(new InspectPrivacyDto { RealmKey = realm!, CharacterName = "KnightDemo", HideEquipment = true }, "acct_target_secret");
+        var outcome = await service.InspectAsync("s6", "acct_req", "Requester", "KnightDemo").ConfigureAwait(false);
+        Assert.That(outcome.Payload?.Status, Is.EqualTo("hidden_by_player"));
+    }
+
     /// <summary>IE-T03: Range (&lt;= 16 tiles), same map, same realm, offline target, and 1/2s + 30/min rate limit.</summary>
     [Test]
     public async Task RangeRealmMapAndRateLimitEnforced()
@@ -281,6 +296,47 @@ public sealed class PlayerInspectServiceTests
             Assert.That(json, Does.Not.Contain("github" + ".com"));
             Assert.That(json, Does.Not.Contain("<script>"));
         });
+    }
+
+    /// <summary>R21 F3: shared StateRow privacy store survives restart across desktop and web in all 4 realms.</summary>
+    [Test]
+    public void StateRowPrivacyStorePersistsAcrossNewStoreInstancesInAllFourRealms()
+    {
+        var sharedBackend = new HNMO.Persistence.InMemoryHnmoPlayerStateRowBackend();
+        foreach (var realm in new[] { "s6", "s9", "arena", "classic" })
+        {
+            var desktopStore = new StateRowPlayerInspectPrivacyStore(sharedBackend);
+            desktopStore.SetHideEquipment(realm, "acct_1", "HeroOne", hideEquipment: true, applyToAccount: false, DateTime.UtcNow);
+
+            // Simulate server restart / separate web store instance on the same database backend.
+            var webStore = new StateRowPlayerInspectPrivacyStore(sharedBackend);
+            Assert.That(webStore.GetHideEquipment(realm, "acct_1", "HeroOne"), Is.True, $"Realm {realm} lost desktop hide flag");
+
+            // Reverse direction: web unhides -> new desktop store sees unhidden.
+            webStore.SetHideEquipment(realm, "acct_1", "HeroOne", hideEquipment: false, applyToAccount: false, DateTime.UtcNow);
+            var restartedDesktopStore = new StateRowPlayerInspectPrivacyStore(sharedBackend);
+            Assert.That(restartedDesktopStore.GetHideEquipment(realm, "acct_1", "HeroOne"), Is.False, $"Realm {realm} lost web unhide flag");
+        }
+    }
+
+    /// <summary>R21 F3: real AddPortalQolServices DI registration shares the same persistent StateRow store as the game socket.</summary>
+    [Test]
+    public void AddPortalQolServicesUsesSharedStateRowPrivacyStoreWithGameSocket()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        var statePath = Path.Combine(AppContext.BaseDirectory, "save", HNMO.GameLogic.PlugIns.HnmoStateStore.StateFileName);
+        var sharedBackend = HNMO.Persistence.HnmoPlayerStateRowStoreRegistry.GetBackend(statePath);
+        Assert.That(sharedBackend, Is.Not.Null);
+
+        var webStore = new StateRowPlayerInspectPrivacyStore(sharedBackend);
+        var gameStore = new StateRowPlayerInspectPrivacyStore(sharedBackend);
+
+        webStore.SetHideEquipment("s9", "acct_shared", "SharedHero", hideEquipment: true, applyToAccount: false, DateTime.UtcNow);
+        Assert.That(gameStore.GetHideEquipment("s9", "acct_shared", "SharedHero"), Is.True);
+
+        gameStore.SetHideEquipment("s9", "acct_shared", "SharedHero", hideEquipment: false, applyToAccount: false, DateTime.UtcNow);
+        Assert.That(webStore.GetHideEquipment("s9", "acct_shared", "SharedHero"), Is.False);
     }
 
     private static HttpContext CreateAuthenticatedContext(string account, string characterName)

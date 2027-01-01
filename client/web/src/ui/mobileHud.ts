@@ -7,7 +7,7 @@
 import type { Chat, ChatKind } from '../game/chat.js';
 import type { Item } from '../game/inventory.js';
 import { skillIconSprite } from '../game/skills.js';
-import { currentLanguage, onLanguageChange } from '../i18n.js';
+import { currentLanguage, onLanguageChange, setLanguage } from '../i18n.js';
 import { CHAT_MAX, isBlocked as chatIsBlocked, loadWindowSize, saveWindowSize, setBlocked as chatSetBlocked, type BoxWindowBounds } from '../game/chatExtras.js';
 import { loadMiniMapData, type MiniMapMarker } from '../game/miniMapData.js';
 import { isWakeLockActive, type HudMode } from '../render/quality.js';
@@ -146,6 +146,7 @@ export interface MobileHudActions {
   isMuted?: () => boolean;
   /** Back to the character list. */
   switchCharacter?: () => void;
+  isEventInventoryAvailable?: () => boolean;
 }
 
 interface Labels {
@@ -326,10 +327,11 @@ function writeValue(key: string, value: string): void {
 }
 
 /** The grouped menu (left: groups, right: buttons); keys and window events as the desktop's keys open them. */
-interface MenuEntry { icon: string; art?: TouchIcon; en: string; vi: string; key?: string; event?: string; run?: (hud: MobileHud) => void; /** The present choice; the entry stays open and shows the next one. */ state?: (hud: MobileHud) => string }
+interface MenuEntry { icon: string; art?: TouchIcon; en: string; vi: string; key?: string; event?: string; run?: (hud: MobileHud) => void; /** The present choice; the entry stays open and shows the next one. */ state?: (hud: MobileHud) => string; visible?: (hud: MobileHud) => boolean }
 const MENU_GROUPS: { id: keyof Labels['groups']; entries: MenuEntry[] }[] = [
   { id: 'character', entries: [
     { icon: 'I', en: 'Bag', vi: 'Túi đồ', key: 'i' },
+    { icon: 'EI', en: 'Event bag', vi: 'Túi sự kiện', event: 'hnmo-event-inventory-open', visible: (hud) => hud.isEventInventoryAvailable() },
     { icon: 'C', en: 'Character', vi: 'Nhân vật', key: 'c' },
     { icon: '+', en: 'Add stats', vi: 'Cộng điểm', event: 'hnmo-add-stats-open' },
     { icon: 'T', en: 'Quests', vi: 'Nhiệm vụ', key: 't' },
@@ -378,9 +380,12 @@ const MENU_GROUPS: { id: keyof Labels['groups']; entries: MenuEntry[] }[] = [
     { icon: 'BT', en: 'Button layout', vi: 'Sắp xếp nút', art: 'settings', run: (hud) => hud.cycleLayout(), state: (hud) => hud.layoutName() },
     { icon: '+', en: 'Set skills & potions', vi: 'Đặt kỹ năng & bình máu', art: 'plus', run: (hud) => hud.startAssigning() },
     { icon: 'Z', en: 'Auto play settings', vi: 'Cài đặt treo máy', key: 'z' },
+    { icon: 'PS', en: 'Power saver', vi: 'Tiết kiệm pin', art: 'lock', event: 'hnmo-power-saver-toggle' },
+    { icon: 'EN', en: 'Language', vi: 'Ngôn ngữ', run: () => { void setLanguage(currentLanguage() === 'vi' ? 'en' : 'vi'); }, state: () => currentLanguage() === 'vi' ? 'VN' : 'EN' },
   ] },
   { id: 'help', entries: [
     { icon: 'i', en: 'Guide', vi: 'Cẩm nang', art: 'guide', run: (hud) => hud.openGuideFromMenu() },
+    { icon: 'BP', en: 'Build planner', vi: 'Bảng tính chỉ số', event: 'hnmo-build-planner-open' },
     { icon: 'Y', en: 'New-player guide', vi: 'Hướng dẫn tân thủ', key: 'y' },
     { icon: 'NEW', en: 'News', vi: 'Tin tức', event: 'hnmo-news-open' },
     { icon: 'CAM', en: 'Screenshot', vi: 'Chụp màn hình', event: 'hnmo-share-open' },
@@ -854,6 +859,7 @@ body.hnmo-no-sd-shield .mh-bar.sd { display: none !important; }
   width: min(600px, 100vw);
   box-sizing: border-box;
   max-height: min(calc(100vh - 20px), 520px);
+  max-height: min(calc(100dvh - 20px), 520px);
   overflow-y: auto;
   background: rgba(12, 11, 9, 0.96);
   border-bottom: 0;
@@ -885,6 +891,19 @@ body.hnmo-no-sd-shield .mh-bar.sd { display: none !important; }
 .mh-menu-links { grid-column: 1 / -1; display: flex; justify-content: center; align-items: center; gap: 8px; padding-top: 6px; border-top: 1px solid rgba(201, 162, 74, 0.2); font-size: 12px; }
 .mh-menu-links a { color: #d4af37; text-decoration: none; }
 .mh-menu-links a:hover, .mh-menu-links a:focus-visible { text-decoration: underline; }
+@media (max-height: 450px) {
+  #mobileHudSheet {
+    max-height: calc(100vh - 8px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 8px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    padding: 6px 10px 8px;
+    gap: 4px;
+  }
+  .mh-sheet-head { padding-bottom: 4px; }
+  .mh-menu { padding-top: 6px; gap: 6px; }
+  .mh-menu-side { gap: 2px; }
+  .mh-menu-group { min-height: 30px; padding: 5px 8px; font-size: 11px; }
+  .mh-menu-links { padding-top: 4px; font-size: 11px; }
+}
 .mh-menu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; align-content: start; }
 .mh-menu-item {
   all: unset;
@@ -988,6 +1007,7 @@ export class MobileHud {
   private mapZoom = 1;
   private mapMarkers: MiniMapMarker[] = [];
   private mapPicture: HTMLCanvasElement | null = null;
+  private mapPictureIsNaviMap = false;
   private readonly mapMarks: Partial<Record<MapMark, HTMLCanvasElement>> = {};
   private loadedMarkerMap: number | null = null;
   private walkPing: { x: number; y: number; until: number } | null = null;
@@ -1273,6 +1293,10 @@ export class MobileHud {
   openGuideFromMenu(): void {
     this.closeSheet();
     this.actions.openGuide();
+  }
+
+  isEventInventoryAvailable(): boolean {
+    return this.actions.isEventInventoryAvailable?.() === true;
   }
 
   /** Back to the character list, after asking. */
@@ -1963,11 +1987,15 @@ export class MobileHud {
       this.loadedMarkerMap = map;
       this.mapMarkers = [];
       this.mapPicture = null;
+      this.mapPictureIsNaviMap = false;
       void loadMiniMapData(snap.mapNumber).then(async (d) => {
-        const picture = d ? (await loadImage(d.pictureUrl)) ?? (d.naviMapUrl ? await loadImage(d.naviMapUrl) : null) : null;
+        const worldPicture = d ? await loadImage(d.pictureUrl) : null;
+        const naviPicture = !worldPicture && d?.naviMapUrl ? await loadImage(d.naviMapUrl) : null;
+        const picture = worldPicture ?? naviPicture;
         if (this.loadedMarkerMap !== map) return;
         this.mapMarkers = d?.markers ?? [];
         this.mapPicture = picture;
+        this.mapPictureIsNaviMap = !worldPicture && naviPicture !== null;
         this.drawMiniMap();
       }).catch(() => undefined);
     }
@@ -1994,6 +2022,11 @@ export class MobileHud {
       const k = cos * scalePx;
       ctx.save();
       ctx.transform(k, -k, k, k, w / 2 - k * (snap.cell.x + snap.cell.y), h / 2 - k * (snap.cell.x - snap.cell.y));
+      if (this.mapPictureIsNaviMap) {
+        ctx.translate(128, 128);
+        ctx.rotate(Math.PI / 2);
+        ctx.translate(-128, -128);
+      }
       ctx.drawImage(this.mapPicture, 0, 0, 256, 256);
       ctx.restore();
     }
@@ -2120,8 +2153,6 @@ export class MobileHud {
         lootBtn.textContent = `${l.lootFilter}: ${l.lootNames[next]}`;
       }, 'mobileQolLootFilter');
     }
-    addAction(l.groups.settings, () => { this.closeSheet(); pressKey('o'); }, 'mobileQolSettings');
-
     this.sheet.append(head, grid, this.buildGroupedMenu());
     this.sheet.classList.add('mh-menu-sheet');
   }
@@ -2153,6 +2184,7 @@ export class MobileHud {
         if (entry.event === 'hnmo-market-open' && cls.contains('hnmo-no-market')) continue;
         if (entry.event === 'hnmo-escrow-open' && cls.contains('hnmo-no-escrow')) continue;
         if (cls.contains('hnmo-classic-realm') && isClassicExcludedMenuEvent(entry.event)) continue;
+        if (entry.visible && !entry.visible(this)) continue;
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'mh-menu-item';

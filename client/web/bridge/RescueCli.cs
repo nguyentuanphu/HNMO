@@ -36,7 +36,7 @@ internal static class RescueCli
     public static async Task<int> RunAsync(string[] args, TextReader input, TextWriter output, TimeSpan? pollEvery = null)
     {
         var saveIndex = Array.FindIndex(args, a => string.Equals(a, "--save", StringComparison.OrdinalIgnoreCase));
-        var saveDir = Path.GetFullPath(saveIndex >= 0 && saveIndex + 1 < args.Length ? args[saveIndex + 1] : Path.Combine(AppContext.BaseDirectory, "..", "save"));
+        var saveDir = Path.GetFullPath(saveIndex >= 0 && saveIndex + 1 < args.Length ? args[saveIndex + 1] : HnmoUpdater.DefaultDataDirFromBaseDirectory());
         var agreed = args.Contains("--yes", StringComparer.OrdinalIgnoreCase);
         var tokenFile = Path.Combine(saveDir, HostSetupSecret.FileName);
         if (!File.Exists(tokenFile))

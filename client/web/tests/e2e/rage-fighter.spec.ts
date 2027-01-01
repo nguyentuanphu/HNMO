@@ -102,12 +102,17 @@ test('the Rage Fighter casts each skill at a monster with the HNMO Phoenix Shot 
     { skill: 262, name: 'Chain Drive', sends: (b, t) => b.some((x) => isRage(x, 262)) && b.filter((x) => isTargeted(x, 262, t)).length >= 2, effects: [] },
     { skill: 265, name: 'Dragon Slasher', sends: (b, t) => b.some((x) => isRage(x, 265)) && b.some((x) => isTargeted(x, 265, t)), effects: ['effect:dragonKickDummy'] },
     { skill: 264, name: 'Dragon Roar', sends: (b) => b.some((x) => isArea(x, 264)), effects: [] },
-    { skill: 269, name: 'Charge', sends: (b, t) => b.some((x) => isTargeted(x, 269, t)), effects: [] },
     { skill: 266, name: 'Ignore Defense', sends: (b) => b.some((x) => isTargeted(x, 266, playerId)), effects: ['effect:windForce'] },
     { skill: 267, name: 'Increase Health', sends: (b) => b.some((x) => isTargeted(x, 267, playerId)), effects: ['effect:windForce'] },
     { skill: 268, name: 'Increase Block', sends: (b) => b.some((x) => isTargeted(x, 268, playerId)), effects: ['effect:windForce'] },
     { skill: 263, name: 'Dark Side', sends: (b) => b.some((x) => isRange(x, 263)) && b.some((x) => isRage(x, 263)), effects: ['effect:eventCloud'] },
   ];
+  // Charge belongs to the Castle Siege: outside a running siege it is refused while the host's switch is off (the default).
+  const chargeMark = sent.length;
+  const chargeTarget = (await nearestMonster(page))!;
+  expect(await page.evaluate((id) => { const g = (window as unknown as Win).__game; return g.combat.cast(g.online.characters.get(id), null, 269); }, chargeTarget.id)).toBe(false);
+  await page.waitForTimeout(1_000);
+  expect(sent.slice(chargeMark).some((x) => isTargeted(x, 269))).toBe(false);
   const results: string[] = [];
   await page.evaluate(() => {
     type Watcher = {

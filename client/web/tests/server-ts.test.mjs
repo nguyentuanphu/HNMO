@@ -116,6 +116,12 @@ const MIGRATED_PAIRS = [
     kind: 'admin-script',
   },
   {
+    ts: 'server/src/Web/AdminPanel/Scripts/setup-preflight.ts',
+    js: 'server/src/Web/AdminPanel/wwwroot/js/setup-preflight.js',
+    config: 'server/src/Web/tsconfig.admin-scripts.json',
+    kind: 'admin-script',
+  },
+  {
     ts: 'server/src/Web/AdminPanel/Scripts/event-calendar.ts',
     js: 'server/src/Web/AdminPanel/wwwroot/js/event-calendar.js',
     config: 'server/src/Web/tsconfig.admin-page-scripts.json',
@@ -253,6 +259,7 @@ test('server Web TypeScript configs pass strict --noEmit and Map tsconfig exclud
     'AdminPanel/Scripts/clipboard.ts',
     'AdminPanel/Scripts/createHostAccount.ts',
     'AdminPanel/Scripts/fold-details.ts',
+    'AdminPanel/Scripts/setup-preflight.ts',
   ]);
   assert.equal('include' in adminScriptsConfig, false);
 });

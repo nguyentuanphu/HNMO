@@ -5,9 +5,13 @@
 namespace HNMO.GameLogic.Offline;
 
 using System.Threading;
+using HNMO.DataModel;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.Bots.TestRuns;
+using HNMO.GameLogic.PlayerActions.Items;
+using HNMO.GameLogic.Views.Inventory;
+using HNMO.GameLogic.MiniGames;
 
 /// <summary>
 /// Server-side intelligence that drives an <see cref="OfflinePlayer"/> after the real
@@ -47,6 +51,13 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
     private EventHandler? _featureGateHandler;
 
     private int _stopRequested;
+    private int _sellCheckTicks;
+    private int _humanLoopCheckTicks;
+    private MuHelper.AfkSessionTracker? _afkSummaryTracker;
+    private (HNMO.DataModel.Configuration.GameMapDefinition Map, byte X, byte Y)? _preEventHuntingSpot;
+
+    /// <summary>Gets the most recent offline AFK summary delivered when this helper stopped (if enabled).</summary>
+    public MuHelper.AfkSessionSummary? LastOfflineSummary { get; private set; }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="OfflinePlayerMuHelper"/> class.
@@ -60,7 +71,10 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         this._buffHandler = new BuffHandler(player, config);
         this._healingHandler = new HealingHandler(player, config);
         this._movementHandler = new MovementHandler(player, config);
-        this._itemPickupHandler = new ItemPickupHandler(player, config, this._movementHandler);
+        this._itemPickupHandler = new ItemPickupHandler(player, config, this._movementHandler)
+        {
+            RareItemPickedUp = name => this._afkSummaryTracker?.RecordRareDrop(name),
+        };
         this._combatHandler = new CombatHandler(player, config, this._movementHandler);
         this._repairHandler = new RepairHandler(player, config);
         this._zenHandler = new ZenConsumptionHandler(player);
@@ -100,6 +114,13 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             HubFeatureGate.Default.FeatureAvailabilityChanged += this._featureGateHandler;
         }
 
+        if (MuHelper.HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(this._player, static c => c.OfflineSummary))
+        {
+            var level = (int)(this._player.Attributes?[Stats.Level] ?? 1);
+            var resets = (int)(this._player.Attributes?[Stats.Resets] ?? 0);
+            this._afkSummaryTracker = new MuHelper.AfkSessionTracker(DateTimeOffset.UtcNow, level, resets, this._player.Money);
+        }
+
         _ = this._petHandler.InitializeAsync();
         this._loopTask = this.RunLoopAsync(this._cts.Token);
     }
@@ -127,6 +148,12 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         }
 
         await this._petHandler.StopAsync().ConfigureAwait(false);
+        if (MuHelper.HumanLoopAutoPlayService.BuildLiveOfflineSummary(this._player, this._afkSummaryTracker, DateTimeOffset.UtcNow) is { } summary)
+        {
+            this.LastOfflineSummary = summary;
+            await MuHelper.HumanLoopAutoPlayService.SavePendingOfflineSummaryAsync(this._player, summary).ConfigureAwait(false);
+        }
+
         await base.DisposeAsyncCore().ConfigureAwait(false);
     }
 
@@ -182,6 +209,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
     {
         this._player.Logger.LogDebug("Offline player '{Name}' died. Killer: {KillerName}.", this._player.Name, e.KillerName);
         this._isDead = true;
+        this._afkSummaryTracker?.RecordDeath();
 
         // Do not cancel the loop here: a bot needs to keep ticking so it can resume after respawning.
         // For a normal offline session the tick stops the session on respawn, which disposes (and cancels) this helper.
@@ -213,7 +241,23 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             // (loot pickup, combat ammo/pet destruction, queued equip/jewel actions) never overlap
             // this bot's periodic progress save, which runs on a separate timer. The tick has no
             // internal delays, so the lock is held only for its brief duration.
-            await this._player.RunPersistenceExclusiveAsync(() => this.TickAsync(cancellationToken)).ConfigureAwait(false);
+            var tickStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            try
+            {
+                await this._player.RunPersistenceExclusiveAsync(() => this.TickAsync(cancellationToken), cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                var elapsed = System.Diagnostics.Stopwatch.GetTimestamp() - tickStart;
+                if (this._player.Account?.IsBot == true)
+                {
+                    HNMO.Interfaces.SeasonCostMeter.RecordBotTicks(elapsed);
+                }
+                else
+                {
+                    HNMO.Interfaces.SeasonCostMeter.RecordPlayerTicks(elapsed);
+                }
+            }
             this._player.OnAiTickSucceeded();
         }
         catch (OperationCanceledException)
@@ -275,6 +319,8 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
 
         await this._repairHandler.PerformRepairsAsync().ConfigureAwait(false);
         await this._petHandler.CheckPetDurabilityAsync().ConfigureAwait(false);
+        await this.TrySellSafeJunkInTownAsync().ConfigureAwait(false);
+        await this.RunHumanLoopHooksAsync().ConfigureAwait(false);
 
         if (this.IsOnSkillCooldown())
         {
@@ -317,6 +363,100 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         }
 
         await this._combatHandler.PerformAttackAsync().ConfigureAwait(false);
+    }
+
+    internal async ValueTask TrySellSafeJunkInTownAsync()
+    {
+        if (this._player is BotPlayer
+            || !this._player.AutoSellSafeJunk
+            || this._player.BackupInventory is not null
+            || this._player.Inventory is not { } inventory
+            || !this._player.IsAtSafezone())
+        {
+            return;
+        }
+
+        if (++this._sellCheckTicks < 20)
+        {
+            return;
+        }
+
+        this._sellCheckTicks = 0;
+        await this._player.RunPersistenceExclusiveAsync(async () =>
+        {
+            if (!this._player.AutoSellSafeJunk
+                || this._player.BackupInventory is not null
+                || this._player.Inventory is not { } currentInventory
+                || !this._player.IsAtSafezone())
+            {
+                return;
+            }
+
+            var extensions = this._player.SelectedCharacter?.InventoryExtensions ?? 0;
+            var junkItems = currentInventory.Items
+                .Where(item => IsSafeOfflineJunk(item, extensions))
+                .ToList();
+            if (junkItems.Count == 0)
+            {
+                return;
+            }
+
+            var calculator = new ItemPriceCalculator();
+            var soldAny = false;
+            foreach (var item in junkItems)
+            {
+                if (ItemCosts.IsLocked(this._player, item))
+                {
+                    continue;
+                }
+
+                var slot = item.ItemSlot;
+                var price = (int)Math.Clamp(calculator.CalculateSellingPrice(item), 0, int.MaxValue);
+                if (price > 0 && !this._player.TryAddMoney(price))
+                {
+                    // Player is already at max Zen: keep the item in the bag so nothing is destroyed unpaid.
+                    continue;
+                }
+
+                await currentInventory.RemoveItemAsync(item).ConfigureAwait(false);
+                if (price > 0)
+                {
+                    this._player.LiveSessionTracker.RecordZenGained(price);
+                }
+
+                await this._player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(slot)).ConfigureAwait(false);
+                await this._player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+                await this._player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+                soldAny = true;
+            }
+
+            if (soldAny)
+            {
+                await this._player.SaveProgressAsync().ConfigureAwait(false);
+            }
+        }).ConfigureAwait(false);
+    }
+
+    internal static bool IsSafeOfflineJunk(Item item, int inventoryExtensions = 0)
+    {
+        var bagEndExclusive = Math.Min(
+            InventoryConstants.GetInventorySize(inventoryExtensions),
+            InventoryConstants.FirstStoreItemSlotIndex);
+        if (item.ItemSlot < InventoryConstants.EquippableSlotsCount
+            || item.ItemSlot >= bagEndExclusive
+            || item.ItemSlot >= InventoryConstants.FirstStoreItemSlotIndex
+            || item.ItemSlot == InventoryConstants.PentagramSlot
+            || item.Definition is not { Group: <= 11 }
+            || item.Level > 6
+            || item.HasSkill
+            || item.SocketCount > 0
+            || item.ItemOptions.Count > 0
+            || item.ItemSetGroups.Count > 0)
+        {
+            return false;
+        }
+
+        return true;
     }
 
     private async ValueTask<bool> HandleDeathAsync()
@@ -364,6 +504,130 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         }
 
         return false;
+    }
+
+    private async ValueTask RunHumanLoopHooksAsync()
+    {
+        if (++this._humanLoopCheckTicks < 20)
+        {
+            return;
+        }
+
+        this._humanLoopCheckTicks = 0;
+        if (this._player is BotPlayer || this._player.CurrentMap is null)
+        {
+            return;
+        }
+
+        // Return to the saved hunting spot after an auto-joined event finishes.
+        if (this._player.CurrentMiniGame is null && this._preEventHuntingSpot is { } spot)
+        {
+            this._preEventHuntingSpot = null;
+            var returnGate = new HNMO.DataModel.Configuration.ExitGate
+            {
+                Map = spot.Map,
+                X1 = spot.X,
+                X2 = spot.X,
+                Y1 = spot.Y,
+                Y2 = spot.Y,
+            };
+            await this._player.WarpToAsync(returnGate).ConfigureAwait(false);
+            return;
+        }
+
+        if (this._player.CurrentMiniGame is null)
+        {
+            var isClassic = HNMO.GameLogic.PlugIns.ClassicRules.Active;
+            var candidates = isClassic ? new[] { "BC", "DS" } : new[] { "BC", "DS", "CC" };
+            var savedMap = this._player.CurrentMap.Definition;
+            var savedPos = this._player.Position;
+            var joined = await MuHelper.HumanLoopAutoPlayService.TryAutoJoinLiveEventAsync(
+                this._player,
+                candidates,
+                hasValidTicket: HasEventTicketInBag,
+                tryEnterEvent: TryEnterEventAsync,
+                isClassicSeason: isClassic).ConfigureAwait(false);
+            if (joined is not null)
+            {
+                this._preEventHuntingSpot = (savedMap, savedPos.X, savedPos.Y);
+                return;
+            }
+        }
+
+        await MuHelper.HumanLoopAutoPlayService.TryProgressLiveMapFromWarpListAsync(this._player).ConfigureAwait(false);
+
+        if (this._player.CurrentMiniGame is null && this._player.CurrentMap is not null)
+        {
+            var savedMap = this._player.CurrentMap.Definition;
+            var savedPos = this._player.Position;
+            var restockResult = await new MuHelper.HumanLoopAutoPlayService().TryRestockAndSellAsync(
+                this._player,
+                alreadyHoldingPersistenceLock: true).ConfigureAwait(false);
+            if (restockResult.Triggered && this._player.IsAlive && this._player.CurrentMap?.Definition != savedMap)
+            {
+                var returnGate = new HNMO.DataModel.Configuration.ExitGate
+                {
+                    Map = savedMap,
+                    X1 = savedPos.X,
+                    X2 = savedPos.X,
+                    Y1 = savedPos.Y,
+                    Y2 = savedPos.Y,
+                };
+                await this._player.WarpToAsync(returnGate).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static bool HasEventTicketInBag(Player player, string eventCode)
+    {
+        if (player.Inventory is null)
+        {
+            return false;
+        }
+
+        return eventCode switch
+        {
+            "BC" => player.Inventory.Items.Any(i => i.Definition is { Group: 13, Number: 18 }),
+            "DS" => player.Inventory.Items.Any(i => i.Definition is { Group: 14, Number: 19 }),
+            "CC" => player.Inventory.Items.Any(i => i.Definition is { Group: 13, Number: 29 }),
+            _ => false,
+        };
+    }
+
+    private static async ValueTask<bool> TryEnterEventAsync(Player player, string eventCode)
+    {
+        if (player.Inventory is null || player.SelectedCharacter?.CharacterClass is null)
+        {
+            return false;
+        }
+
+        var (miniGameType, ticket) = eventCode switch
+        {
+            "BC" => (MiniGameType.BloodCastle, player.Inventory.Items.FirstOrDefault(i => i.Definition is { Group: 13, Number: 18 })),
+            "DS" => (MiniGameType.DevilSquare, player.Inventory.Items.FirstOrDefault(i => i.Definition is { Group: 14, Number: 19 })),
+            "CC" => (MiniGameType.ChaosCastle, player.Inventory.Items.FirstOrDefault(i => i.Definition is { Group: 13, Number: 29 })),
+            _ => (MiniGameType.Undefined, null),
+        };
+        if (miniGameType == MiniGameType.Undefined || ticket is null)
+        {
+            return false;
+        }
+
+        var level = (int)(player.Attributes?[Stats.Level] ?? 1);
+        var isSpecial = player.SelectedCharacter.IsSpecialCharacter();
+        var def = player.GameContext.Configuration.MiniGameDefinitions
+            .FirstOrDefault(d => d.Type == miniGameType
+                && d.Entrance is not null
+                && level >= (isSpecial ? d.MinimumSpecialCharacterLevel : d.MinimumCharacterLevel)
+                && level <= (isSpecial ? d.MaximumSpecialCharacterLevel : d.MaximumCharacterLevel));
+        if (def is null)
+        {
+            return false;
+        }
+
+        var action = new PlayerActions.MiniGames.EnterMiniGameAction();
+        await action.TryEnterMiniGameAsync(player, miniGameType, def.GameLevel, ticket.ItemSlot).ConfigureAwait(false);
+        return player.CurrentMiniGame is not null;
     }
 
     internal static bool IsLowHealthForLooting(Player player)

@@ -183,6 +183,8 @@ internal sealed class Portal(
         app.MapGet("/portal/account/live/stream", (Func<HttpContext, Task>)(context => portal.LiveStreamAsync(context))).RequireRateLimiting("per-visitor");
         app.MapGet("/portal/account/live/spectate", (Func<HttpContext, Task>)(context => portal.LiveSpectateAsync(context))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/account/live/spectate", (Func<HttpContext, Task>)(context => portal.LiveSpectateAsync(context))).RequireRateLimiting("per-visitor");
+        app.MapGet("/portal/afk-companion/status", (Func<HttpContext, Task<IResult>>)(context => portal.AfkCompanionStatusAsync(context))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/afk-companion/action", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteJsonAsync(context, HttpMethod.Post, "portal/afk-companion/action", "AFK companion"))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/gift-box/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/gift-box/state", "Gift box", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/gift-box/collect", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/gift-box/collect", "Gift box", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/register", portal.RegisterWithoutAddressAsync).RequireRateLimiting(authPolicy);
@@ -190,6 +192,18 @@ internal sealed class Portal(
         app.MapMethods("/website/settings", new[] { "GET", "HEAD" }, (Func<HttpContext, Task<IResult>>)portal.WebsiteSettingsAsync);
         app.MapGet("/api/website/launcher-info", (Func<HttpContext, Task<IResult>>)portal.LauncherInfoAsync);
         app.MapGet("/api/website/guide-features", (Func<HttpContext, Task<IResult>>)portal.GuideFeaturesAsync);
+        app.MapGet("/api/item-trail", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteGetAsync(context, "api/website/public/item-trail", requireSession: false))).RequireRateLimiting("per-visitor");
+        app.MapGet("/portal/public/item-trail", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteGetAsync(context, "api/website/public/item-trail", requireSession: false))).RequireRateLimiting("per-visitor");
+        app.MapGet("/portal/maps/{mapId:int}/override.json", (int mapId, HttpContext context) => portal.ForwardWebsiteGetAsync(context, $"api/website/client/maps/{mapId}/override.json", requireSession: false)).RequireRateLimiting("per-visitor");
+        app.MapGet("/portal/custom-visuals", (HttpContext context) => portal.ForwardWebsiteGetAsync(context, "api/website/client/custom-visuals", requireSession: false)).RequireRateLimiting("per-visitor");
+        app.MapGet("/api/events-timetable", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteGetAsync(context, "api/website/events/timetable", requireSession: true))).RequireRateLimiting("per-visitor");
+        app.MapGet("/portal/events/timetable", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteGetAsync(context, "api/website/events/timetable", requireSession: true))).RequireRateLimiting("per-visitor");
+        app.MapGet("/api/player-inspect", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteGetAsync(context, "api/website/inspect", requireSession: true))).RequireRateLimiting("per-visitor");
+        app.MapGet("/portal/inspect", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteGetAsync(context, "api/website/inspect", requireSession: true))).RequireRateLimiting("per-visitor");
+        app.MapGet("/api/player-inspect/privacy", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteGetAsync(context, "api/website/account/inspect-privacy", requireSession: true))).RequireRateLimiting("per-visitor");
+        app.MapPut("/api/player-inspect/privacy", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsitePutJsonAsync(context, "api/website/account/inspect-privacy", "Inspect privacy"))).RequireRateLimiting("per-visitor");
+        app.MapGet("/portal/account/inspect-privacy", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteGetAsync(context, "api/website/account/inspect-privacy", requireSession: true))).RequireRateLimiting("per-visitor");
+        app.MapPut("/portal/account/inspect-privacy", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsitePutJsonAsync(context, "api/website/account/inspect-privacy", "Inspect privacy"))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/login-ticket", (Func<HttpContext, Task<IResult>>)portal.LoginTicketAsync).RequireRateLimiting(authPolicy);
         app.MapPost("/portal/desktop-ticket", (Func<HttpContext, Task<IResult>>)portal.DesktopTicketAsync).RequireRateLimiting(authPolicy);
         app.MapPost("/portal/desktop-ticket/redeem", (Func<HttpContext, Task<IResult>>)portal.DesktopTicketRedeemAsync).RequireRateLimiting("per-visitor");
@@ -3003,6 +3017,172 @@ internal sealed class Portal(
         return string.Equals(seasonKeyPath, primaryKeyPath, StringComparison.OrdinalIgnoreCase)
             ? null
             : ReadValidKey(seasonKeyPath);
+    }
+
+    internal async Task<IResult> AfkCompanionStatusAsync(HttpContext context)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        if (!this._sessions.TryGet(context.Request.Cookies[WebsiteSessions.CookieName], out _))
+        {
+            return Results.Json(new { error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+        }
+
+        if (!this.TryResolveTargetApiBaseUrl(context, allowSecondary: true, out _, out var resolvedSeason, out var seasonError))
+        {
+            return seasonError!;
+        }
+
+        if (string.IsNullOrEmpty(this.ResolveApiKeyForSeason(resolvedSeason)))
+        {
+            return Results.Json(new { enabled = false, feature = "mobile_afk_companion" }, statusCode: StatusCodes.Status200OK);
+        }
+
+        try
+        {
+            var result = await this.ForwardWebsiteGetAsync(context, "portal/afk-companion/status", requireSession: true).ConfigureAwait(false);
+            if (result is IStatusCodeHttpResult statusResult && statusResult.StatusCode is StatusCodes.Status502BadGateway or StatusCodes.Status503ServiceUnavailable)
+            {
+                return Results.Json(new { enabled = false, feature = "mobile_afk_companion" }, statusCode: StatusCodes.Status200OK);
+            }
+
+            return result;
+        }
+        catch
+        {
+            return Results.Json(new { enabled = false, feature = "mobile_afk_companion" }, statusCode: StatusCodes.Status200OK);
+        }
+    }
+
+    internal async Task<IResult> ForwardWebsiteGetAsync(HttpContext context, string apiPath, bool requireSession)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        WebsiteSessions.Session? session = null;
+        if (requireSession && !this._sessions.TryGet(context.Request.Cookies[WebsiteSessions.CookieName], out session))
+        {
+            return Results.Json(new { error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+        }
+
+        if (!this.TryResolveTargetApiBaseUrl(context, allowSecondary: true, out var baseUrlOverride, out var resolvedSeason, out var seasonError))
+        {
+            return seasonError!;
+        }
+
+        var effectiveApiKey = this.ResolveApiKeyForSeason(resolvedSeason);
+        if (requireSession && string.IsNullOrEmpty(effectiveApiKey))
+        {
+            return Results.Json(new { error = "setup" }, statusCode: 503);
+        }
+
+        var targetBaseUrl = baseUrlOverride ?? options.EffectiveApiBaseUrl;
+        var upstreamPath = context.Request.QueryString.HasValue
+            ? apiPath + context.Request.QueryString.Value
+            : apiPath;
+
+        try
+        {
+            using var outbound = this.ApiRequest(HttpMethod.Get, upstreamPath, apiKey: effectiveApiKey, baseUrl: targetBaseUrl);
+            if (session is not null)
+            {
+                outbound.Headers.TryAddWithoutValidation("X-HNMO-Player-Login", session.LoginName);
+                outbound.Headers.TryAddWithoutValidation(WebsiteSessions.AuthMethodHeaderName, session.AuthMethod == WebsiteAuthMethod.Google ? "google" : "password");
+                outbound.Headers.TryAddWithoutValidation(WebsiteSessions.SessionIdHeaderName, session.Id);
+            }
+
+            using var response = await http.SendAsync(outbound, context.RequestAborted).ConfigureAwait(false);
+            var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
+            if (response.StatusCode is HttpStatusCode.OK
+                or HttpStatusCode.Unauthorized
+                or HttpStatusCode.Forbidden
+                or HttpStatusCode.NotFound
+                or HttpStatusCode.Conflict
+                or HttpStatusCode.TooManyRequests
+                or HttpStatusCode.BadRequest && text.StartsWith('{'))
+            {
+                return Results.Content(text, "application/json", statusCode: (int)response.StatusCode);
+            }
+
+            if (response.StatusCode == HttpStatusCode.NotModified)
+            {
+                return Results.StatusCode(StatusCodes.Status304NotModified);
+            }
+
+            return Results.Json(new { error = "server" }, statusCode: 502);
+        }
+        catch (HttpRequestException)
+        {
+            return Results.Json(new { error = "server" }, statusCode: 502);
+        }
+    }
+
+    internal Task<IResult> ForwardWebsitePutJsonAsync(HttpContext context, string apiPath, string label)
+        => this.ForwardWebsiteJsonAsync(context, HttpMethod.Put, apiPath, label);
+
+    internal async Task<IResult> ForwardWebsiteJsonAsync(HttpContext context, HttpMethod method, string apiPath, string label)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        if (!WebsiteSessions.IsSameOrigin(context))
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        if (!this._sessions.TryGet(context.Request.Cookies[WebsiteSessions.CookieName], out var session))
+        {
+            return Results.Json(new { error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+        }
+
+        if (!this.TryResolveTargetApiBaseUrl(context, allowSecondary: true, out var baseUrlOverride, out var resolvedSeason, out var seasonError))
+        {
+            return seasonError!;
+        }
+
+        var effectiveApiKey = this.ResolveApiKeyForSeason(resolvedSeason);
+        if (string.IsNullOrEmpty(effectiveApiKey))
+        {
+            return Results.Json(new { error = "setup" }, statusCode: 503);
+        }
+
+        JsonElement body;
+        try
+        {
+            body = await context.Request.ReadFromJsonAsync<JsonElement>(context.RequestAborted).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException)
+        {
+            return Results.Json(new { error = "request" }, statusCode: 400);
+        }
+
+        var targetBaseUrl = baseUrlOverride ?? options.EffectiveApiBaseUrl;
+        var upstreamPath = context.Request.QueryString.HasValue
+            ? apiPath + context.Request.QueryString.Value
+            : apiPath;
+
+        try
+        {
+            using var outbound = this.ApiRequest(method, upstreamPath, body, apiKey: effectiveApiKey, baseUrl: targetBaseUrl);
+            outbound.Headers.TryAddWithoutValidation("X-HNMO-Player-Login", session.LoginName);
+            outbound.Headers.TryAddWithoutValidation(WebsiteSessions.AuthMethodHeaderName, session.AuthMethod == WebsiteAuthMethod.Google ? "google" : "password");
+            outbound.Headers.TryAddWithoutValidation(WebsiteSessions.SessionIdHeaderName, session.Id);
+
+            using var response = await http.SendAsync(outbound, context.RequestAborted).ConfigureAwait(false);
+            var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
+            if (response.StatusCode is HttpStatusCode.OK
+                or HttpStatusCode.Unauthorized
+                or HttpStatusCode.Forbidden
+                or HttpStatusCode.NotFound
+                or HttpStatusCode.Conflict
+                or HttpStatusCode.TooManyRequests
+                or HttpStatusCode.BadRequest && text.StartsWith('{'))
+            {
+                return Results.Content(text, "application/json", statusCode: (int)response.StatusCode);
+            }
+
+            logger.LogWarning("{Feature} on the website failed: {Status}", label, response.StatusCode);
+            return Results.Json(new { error = "server" }, statusCode: 502);
+        }
+        catch (HttpRequestException)
+        {
+            return Results.Json(new { error = "server" }, statusCode: 502);
+        }
     }
 
     internal async Task<IResult> ForwardSignedJsonAsync(HttpContext context, string apiPath, string label, bool allowSecondary = false)

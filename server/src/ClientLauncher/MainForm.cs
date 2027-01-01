@@ -54,6 +54,12 @@ public partial class MainForm : Form
     private readonly bool _ownsLogoLoader;
     private readonly List<SavedServerEntry> _servers = new();
     private readonly List<SavedServerEntry> _lanServers = new();
+    private readonly List<SavedServerEntry> _publicServers = new();
+    private bool _showPublicDirectory;
+    private bool _serverDirectoryTabsAttached;
+    private FlowLayoutPanel? _serverDirectoryTabsPanel;
+    private Button? _savedServersTabButton;
+    private Button? _communityServersTabButton;
     private readonly HostProfileResult _hostProfile;
     private readonly CancellationTokenSource _lifetimeCts = new();
     private readonly Dictionary<(float Size, FontStyle Style), Font> _fontCache = new();
@@ -72,6 +78,8 @@ public partial class MainForm : Form
     private bool _resourcesDisposed;
     private volatile bool _isClosingOrDisposed;
     private Icon? _ownedLauncherIcon;
+    private bool _hasBrandWindowIcon;
+    private bool _suppressDesktopShortcutEvent;
     private SavedServerEntry? _selectedServer;
     private string _language = "en";
     private string? _pendingTicketUser;
@@ -155,6 +163,7 @@ public partial class MainForm : Form
     {
         ArgumentNullException.ThrowIfNull(logoLoader);
         this.InitializeComponent();
+        this.InitializeServerDirectoryTabs();
         this._catalogPath = ServerCatalog.DefaultPath;
         this._credentialStore = new DpapiCredentialStore();
         this._logoLoader = logoLoader;
@@ -174,6 +183,7 @@ public partial class MainForm : Form
         this.TryLoadLauncherIcon();
         this._hostProfile = HostProfileLoader.Load(this._clientDir);
         this._servers.AddRange(ServerCatalog.Load(this._catalogPath));
+        this._credentialStore.MoveKeys(Core.ServerCatalog.FindMovedLogins(this._servers, s => s.GetLegacyCredentialKey(), s => s.GetCredentialKey()).Values);
 
         if (this._hostProfile.Profile is not null)
         {
@@ -206,6 +216,8 @@ public partial class MainForm : Form
         }
 
         this._bodyScrollHost.SizeChanged += (_, _) => this.RelayoutShellContent();
+        ApplyDarkScrollbarTheme(this._bodyScrollHost);
+        ApplyDarkScrollbarTheme(this._serverCardsPanel);
         this._heroPanel.SizeChanged += (_, _) => this.LayoutHeroActionsRow();
         this._heroActionsPanel.SizeChanged += (_, _) => this.LayoutHeroActionsRow();
         this._newsPreviewCard.SizeChanged += (_, _) => this.LayoutNewsHeaderRow();
@@ -308,6 +320,12 @@ public partial class MainForm : Form
     /// <summary>Gets the current text displayed on the primary CTA button.</summary>
     public string PlayButtonText => this._playButton.Text;
 
+    /// <summary>Gets a value indicating whether the window icon currently shows a host brand logo instead of the default HNMO icon.</summary>
+    internal bool HasBrandWindowIconForTests => this._hasBrandWindowIcon;
+
+    /// <summary>Gets the opt-in desktop shortcut checkbox (for launcher tests).</summary>
+    internal CheckBox DesktopShortcutCheckBoxForTests => this._desktopShortcutCheckBox;
+
     /// <summary>Gets the image currently displayed in the server logo box.</summary>
     public Image? CurrentServerLogoImage => this._serverLogoBox.Image;
 
@@ -396,11 +414,16 @@ public partial class MainForm : Form
     /// <summary>Gets the resolved server catalog file path used by this form (for tests).</summary>
     internal string CatalogPathForTests => this._catalogPath;
 
-    /// <summary>Gets the combined list of saved and deduplicated LAN-discovered servers.</summary>
+    /// <summary>Gets the combined list of saved and deduplicated LAN-discovered servers, or public directory servers when the Community tab is active.</summary>
     internal IReadOnlyList<SavedServerEntry> DisplayedServers
     {
         get
         {
+            if (this._showPublicDirectory)
+            {
+                return this._publicServers;
+            }
+
             var combined = new List<SavedServerEntry>(this._servers.Count + this._lanServers.Count);
             combined.AddRange(this._servers);
             foreach (var lan in this._lanServers)
@@ -412,6 +435,35 @@ public partial class MainForm : Form
             }
 
             return combined;
+        }
+    }
+
+    /// <summary>Gets the currently cached Hub public directory servers (for tests).</summary>
+    internal IReadOnlyList<SavedServerEntry> PublicDirectoryServers => this._publicServers;
+
+    /// <summary>Switches between Saved &amp; Local and Community tabs (for tests).</summary>
+    internal void SetPublicDirectoryModeForTests(bool showPublic)
+    {
+        this._showPublicDirectory = showPublic;
+        this.UpdateServerTabsAppearance();
+        this.RebuildServerCards();
+        this.BindSelectedServer();
+    }
+
+    /// <summary>Sets Hub public directory servers directly (for tests).</summary>
+    internal void SetPublicDirectoryServersForTests(IEnumerable<SavedServerEntry> servers)
+    {
+        this._publicServers.Clear();
+        this._publicServers.AddRange(servers);
+        if (this._publicServers.Count > 0)
+        {
+            this.EnsureServerDirectoryTabsAttached();
+        }
+
+        if (this._showPublicDirectory)
+        {
+            this.RebuildServerCards();
+            this.BindSelectedServer();
         }
     }
 
@@ -495,7 +547,13 @@ public partial class MainForm : Form
     /// <param name="joinRequest">The parsed join request.</param>
     public void ReceiveExternalJoinRequest(JoinRequest joinRequest)
     {
-        var selected = this.StageJoinRequest(joinRequest);
+        if (this.TryStageJoinRequest(joinRequest, confirmUntrustedPublic: true) is not { } selected)
+        {
+            return;
+        }
+
+        this._showPublicDirectory = false;
+        this.UpdateServerTabsAppearance();
         this.RefreshServerList(selected);
         if (this.WindowState == FormWindowState.Minimized)
         {
@@ -1514,14 +1572,61 @@ public partial class MainForm : Form
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool DestroyIcon(IntPtr hIcon);
 
+    [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+    private static extern int SetWindowTheme(IntPtr hWnd, string? pszSubAppName, string? pszSubIdList);
+
+    private static void ApplyDarkScrollbarTheme(Control control)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        void Apply()
+        {
+            try
+            {
+                if (control.IsHandleCreated && !control.IsDisposed)
+                {
+                    _ = SetWindowTheme(control.Handle, "DarkMode_Explorer", null);
+                }
+            }
+            catch (Exception)
+            {
+                // Keep default scrollbar theme if uxtheme is unavailable.
+            }
+        }
+
+        if (control.IsHandleCreated)
+        {
+            Apply();
+        }
+        else
+        {
+            control.HandleCreated += (_, _) => Apply();
+        }
+    }
+
     private static bool AreSameServer(SavedServerEntry a, SavedServerEntry b)
     {
+        if (!string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase) || a.Port != b.Port)
+        {
+            return false;
+        }
+
+        var originA = HNMO.ClientLauncher.Core.ServerCatalog.NormalizeWebsiteOrigin(a.WebsiteUrl);
+        var originB = HNMO.ClientLauncher.Core.ServerCatalog.NormalizeWebsiteOrigin(b.WebsiteUrl);
+        if (originA is not null && originB is not null && !string.Equals(originA, originB, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
         if (!string.IsNullOrWhiteSpace(a.ServerId) && !string.IsNullOrWhiteSpace(b.ServerId))
         {
             return string.Equals(a.ServerId, b.ServerId, StringComparison.OrdinalIgnoreCase);
         }
 
-        return string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase) && a.Port == b.Port;
+        return true;
     }
 
     private static string FormatNoticeTime(string? publishedAt)
@@ -1660,9 +1765,45 @@ public partial class MainForm : Form
         }
     }
 
-    private SavedServerEntry StageJoinRequest(JoinRequest joinRequest)
+    private SavedServerEntry StageJoinRequest(JoinRequest joinRequest) =>
+        this.TryStageJoinRequest(joinRequest, confirmUntrustedPublic: false)
+        ?? ServerCatalog.UpsertFromJoin(this._servers, joinRequest with { Ticket = null, Username = null });
+
+    private SavedServerEntry? TryStageJoinRequest(JoinRequest joinRequest, bool confirmUntrustedPublic)
     {
         var sanitized = joinRequest with { Ticket = null, Username = null };
+        var joinOrigin = HNMO.ClientLauncher.Core.ServerCatalog.NormalizeWebsiteOrigin(sanitized.WebsiteUrl);
+        var alreadySaved = this._servers.Any(s =>
+            string.Equals(s.Host, sanitized.Host, StringComparison.OrdinalIgnoreCase)
+            && s.Port == sanitized.Port
+            && (joinOrigin is null
+                || (HNMO.ClientLauncher.Core.ServerCatalog.NormalizeWebsiteOrigin(s.WebsiteUrl) is { } savedOrigin
+                    ? string.Equals(savedOrigin, joinOrigin, StringComparison.OrdinalIgnoreCase)
+                    : HNMO.ClientLauncher.Core.ServerCatalog.IsWebsiteOfHost(joinOrigin, s.Host))));
+
+        if (confirmUntrustedPublic &&
+            !this.SuppressMessageBoxesForTests &&
+            !alreadySaved &&
+            !HNMO.ClientLauncher.Core.ServerDirectoryClient.IsPrivateOrLoopbackOrLinkLocalHost(sanitized.Host))
+        {
+            var prompt = string.Format(
+                CultureInfo.CurrentCulture,
+                LauncherLocalization.Get("UntrustedJoinPrompt", this._language),
+                string.IsNullOrWhiteSpace(sanitized.Name) ? sanitized.Host : sanitized.Name,
+                sanitized.Host,
+                sanitized.Port);
+            var answer = MessageBox.Show(
+                this,
+                prompt,
+                LauncherLocalization.Get("UntrustedJoinTitle", this._language),
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question);
+            if (answer != DialogResult.Yes)
+            {
+                return null;
+            }
+        }
+
         var selected = ServerCatalog.UpsertFromJoin(this._servers, sanitized);
         if (!this.SkipCatalogSaveForTests)
         {
@@ -1770,6 +1911,50 @@ public partial class MainForm : Form
         }
     }
 
+    /// <summary>Selects the requested server (and optional season) and brings the launcher window to the front.</summary>
+    /// <param name="serverKey">Server key or identifier passed by a second launcher launch (e.g. desktop shortcut).</param>
+    /// <param name="season">Optional season identifier.</param>
+    public void ReceiveExternalServerSelection(string serverKey, string? season)
+    {
+        if (this._isClosingOrDisposed || this.IsDisposed || this.Disposing || string.IsNullOrWhiteSpace(serverKey))
+        {
+            return;
+        }
+
+        var match = this._servers.FirstOrDefault(x =>
+            string.Equals(x.Key, serverKey, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(x.ServerId, serverKey, StringComparison.OrdinalIgnoreCase));
+        if (match is not null)
+        {
+            if (!string.IsNullOrWhiteSpace(season))
+            {
+                match.SelectedSeason = season.Trim();
+            }
+
+            this.RefreshServerList(match);
+        }
+
+        if (this.WindowState == FormWindowState.Minimized)
+        {
+            this.WindowState = FormWindowState.Normal;
+        }
+
+        this.BringToFront();
+        this.Activate();
+    }
+
+    private void ReplaceOwnedLauncherIcon(Icon nextIcon, bool isBrandIcon)
+    {
+        var previous = this._ownedLauncherIcon;
+        this._ownedLauncherIcon = nextIcon;
+        this._hasBrandWindowIcon = isBrandIcon;
+        this.Icon = nextIcon;
+        if (previous is not null && !ReferenceEquals(previous, nextIcon))
+        {
+            previous.Dispose();
+        }
+    }
+
     private void TryLoadLauncherIcon()
     {
         try
@@ -1783,9 +1968,7 @@ public partial class MainForm : Form
                 {
                     using var borrowed = Icon.FromHandle(hIcon);
                     var cloned = (Icon)borrowed.Clone();
-                    this._ownedLauncherIcon?.Dispose();
-                    this._ownedLauncherIcon = cloned;
-                    this.Icon = cloned;
+                    this.ReplaceOwnedLauncherIcon(cloned, isBrandIcon: false);
                 }
                 finally
                 {
@@ -1799,15 +1982,129 @@ public partial class MainForm : Form
                 var extracted = Icon.ExtractAssociatedIcon(exePath);
                 if (extracted is not null)
                 {
-                    this._ownedLauncherIcon?.Dispose();
-                    this._ownedLauncherIcon = extracted;
-                    this.Icon = extracted;
+                    this.ReplaceOwnedLauncherIcon(extracted, isBrandIcon: false);
                 }
             }
         }
         catch (Exception)
         {
             // Keep default icon if embedded resource is missing or unreadable.
+        }
+    }
+
+    private void ApplyWindowIconFromBitmap(Bitmap bitmap)
+    {
+        try
+        {
+            var hIcon = bitmap.GetHicon();
+            try
+            {
+                using var borrowed = Icon.FromHandle(hIcon);
+                var cloned = (Icon)borrowed.Clone();
+                this.ReplaceOwnedLauncherIcon(cloned, isBrandIcon: true);
+            }
+            finally
+            {
+                DestroyIcon(hIcon);
+            }
+        }
+        catch (Exception)
+        {
+            // Keep previous icon if bitmap conversion fails.
+        }
+    }
+
+    private void SyncDesktopShortcutCheckState(SavedServerEntry? server)
+    {
+        this._suppressDesktopShortcutEvent = true;
+        try
+        {
+            if (server is null)
+            {
+                this._desktopShortcutCheckBox.Checked = false;
+                this._desktopShortcutCheckBox.Enabled = false;
+                return;
+            }
+
+            this._desktopShortcutCheckBox.Enabled = true;
+            var serverName = string.IsNullOrWhiteSpace(server.Name)
+                ? (this._hostProfile.Profile?.DisplayName ?? LauncherLocalization.Get("AppTitle", this._language))
+                : server.Name.Trim();
+            var serverKey = !string.IsNullOrWhiteSpace(server.Key) ? server.Key.Trim() : server.ServerId?.Trim() ?? string.Empty;
+            var desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            this._desktopShortcutCheckBox.Checked = BrandShortcutService.FindExistingShortcutPath(serverName, desktopDir, serverKey) is not null;
+        }
+        finally
+        {
+            this._suppressDesktopShortcutEvent = false;
+        }
+    }
+
+    private void DesktopShortcutCheckedChanged(object? sender, EventArgs e)
+    {
+        if (this._suppressDesktopShortcutEvent)
+        {
+            return;
+        }
+
+        var server = this._selectedServer;
+        if (server is null)
+        {
+            return;
+        }
+
+        var serverName = string.IsNullOrWhiteSpace(server.Name)
+            ? (this._hostProfile.Profile?.DisplayName ?? LauncherLocalization.Get("AppTitle", this._language))
+            : server.Name.Trim();
+        var serverKey = !string.IsNullOrWhiteSpace(server.Key) ? server.Key.Trim() : server.ServerId?.Trim() ?? string.Empty;
+        var desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+
+        if (!this._desktopShortcutCheckBox.Checked)
+        {
+            BrandShortcutService.RemoveDesktopShortcut(serverName, desktopDir, serverKey);
+            return;
+        }
+
+        var exePath = Environment.ProcessPath;
+        string? brandIcoPath = null;
+        if (!string.IsNullOrWhiteSpace(server.LogoUrl)
+            && this._logoLoader.TryGetCached(server.LogoUrl!, out var cachedLogo)
+            && cachedLogo is Bitmap logoBitmap)
+        {
+            var candidatePath = BrandShortcutService.ResolveCachedIconPath(server);
+            if (!string.IsNullOrWhiteSpace(candidatePath)
+                && BrandShortcutService.TryWriteBitmapAsIco(logoBitmap, candidatePath))
+            {
+                brandIcoPath = candidatePath;
+            }
+        }
+
+        var args = BrandShortcutService.BuildServerLaunchArguments(server);
+        var uniqueLnkPath = BrandShortcutService.ResolveUniqueShortcutPath(serverName, desktopDir, serverKey);
+        var plan = BrandShortcutService.BuildDesktopShortcutPlan(
+            Path.GetFileNameWithoutExtension(uniqueLnkPath),
+            exePath,
+            desktopDir,
+            brandIcoPath,
+            args,
+            serverName);
+
+        var ok = plan is not null && BrandShortcutService.CreateOrUpdateDesktopShortcut(plan);
+        this._progressLabel.Text = string.Format(
+            CultureInfo.CurrentCulture,
+            LauncherLocalization.Get(ok ? "ShortcutCreatedStatus" : "ShortcutFailedStatus", this._language),
+            serverName);
+        if (!ok)
+        {
+            this._suppressDesktopShortcutEvent = true;
+            try
+            {
+                this._desktopShortcutCheckBox.Checked = false;
+            }
+            finally
+            {
+                this._suppressDesktopShortcutEvent = false;
+            }
         }
     }
 
@@ -1841,14 +2138,61 @@ public partial class MainForm : Form
 
         try
         {
-            var found = await LanServerDiscovery.DiscoverAsync(cancellationToken: ct).ConfigureAwait(true);
+            var savedLocalPorts = this._servers
+                .Where(s => HNMO.ClientLauncher.Core.LanServerDiscovery.IsLoopbackOrUnspecifiedHost(s.Host)
+                            && !string.IsNullOrWhiteSpace(s.WebsiteUrl)
+                            && Uri.TryCreate(s.WebsiteUrl, UriKind.Absolute, out var u))
+                .Select(s => new Uri(s.WebsiteUrl!).Port)
+                .Distinct()
+                .ToList();
+
+            var hasPendingTicket = !string.IsNullOrWhiteSpace(this._pendingTicket);
+            var localProbeTask = hasPendingTicket
+                ? Task.FromResult<IReadOnlyList<SavedServerEntry>>(Array.Empty<SavedServerEntry>())
+                : LanServerDiscovery.ProbeLocalhostAsync(this._httpClient, savedLocalPorts, cancellationToken: ct);
+            var lanProbeTask = LanServerDiscovery.DiscoverAsync(cancellationToken: ct);
+            var publicTask = (hasPendingTicket || this.SuppressMessageBoxesForTests)
+                ? Task.FromResult<IReadOnlyList<HNMO.ClientLauncher.Core.SavedServerEntry>>(Array.Empty<HNMO.ClientLauncher.Core.SavedServerEntry>())
+                : HNMO.ClientLauncher.Core.ServerDirectoryClient.FetchPublicServersAsync(this._httpClient, cancellationToken: ct);
+
+            await Task.WhenAll(localProbeTask, lanProbeTask, publicTask).ConfigureAwait(true);
             if (!this.IsLifetimeAlive(ct))
             {
                 return;
             }
 
+            var localResults = await localProbeTask.ConfigureAwait(true);
+            var lanResults = await lanProbeTask.ConfigureAwait(true);
+            var publicResults = await publicTask.ConfigureAwait(true);
+
             this._lanServers.Clear();
-            this._lanServers.AddRange(found);
+            foreach (var local in localResults)
+            {
+                if (!this._lanServers.Any(x => AreSameServer(x, local)))
+                {
+                    this._lanServers.Add(local);
+                }
+            }
+
+            foreach (var lan in lanResults)
+            {
+                if (!this._lanServers.Any(x => AreSameServer(x, lan)))
+                {
+                    this._lanServers.Add(lan);
+                }
+            }
+
+            if (publicResults.Count > 0)
+            {
+                this._publicServers.Clear();
+                foreach (var pub in publicResults)
+                {
+                    this._publicServers.Add(LanServerDiscovery.MapFromCore(pub));
+                }
+
+                this.EnsureServerDirectoryTabsAttached();
+            }
+
             if (!this._isUpdating)
             {
                 this.RebuildServerCards();
@@ -1857,8 +2201,102 @@ public partial class MainForm : Form
         }
         catch (Exception)
         {
-            // Ignore LAN discovery errors when socket is unavailable or cancelled.
+            // Ignore LAN/directory discovery errors when socket or network is unavailable or cancelled.
         }
+    }
+
+    private void InitializeServerDirectoryTabs()
+    {
+        if (this._serversHeaderTable is null)
+        {
+            return;
+        }
+
+        var tabRow = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            Margin = new Padding(0, 6, 0, 2),
+            BackColor = Color.Transparent,
+        };
+        this._serverDirectoryTabsPanel = tabRow;
+
+        this._savedServersTabButton = new Button
+        {
+            AutoSize = true,
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand,
+            Font = this.GetCachedFont(8.25F, FontStyle.Bold),
+            Text = LauncherLocalization.Get("SavedAndLocalTab", this._language),
+            Margin = new Padding(0, 0, 6, 0),
+            Padding = new Padding(8, 3, 8, 3),
+        };
+        this._savedServersTabButton.FlatAppearance.BorderSize = 1;
+        this._savedServersTabButton.Click += (_, _) =>
+        {
+            this._showPublicDirectory = false;
+            this.UpdateServerTabsAppearance();
+            this.RebuildServerCards();
+            this.BindSelectedServer();
+        };
+
+        this._communityServersTabButton = new Button
+        {
+            AutoSize = true,
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand,
+            Font = this.GetCachedFont(8.25F, FontStyle.Bold),
+            Text = LauncherLocalization.Get("CommunityTab", this._language),
+            Margin = new Padding(0),
+            Padding = new Padding(8, 3, 8, 3),
+        };
+        this._communityServersTabButton.FlatAppearance.BorderSize = 1;
+        this._communityServersTabButton.Click += (_, _) =>
+        {
+            this._showPublicDirectory = true;
+            this.UpdateServerTabsAppearance();
+            this.RebuildServerCards();
+            this.BindSelectedServer();
+        };
+
+        tabRow.Controls.Add(this._savedServersTabButton);
+        tabRow.Controls.Add(this._communityServersTabButton);
+        this.UpdateServerTabsAppearance();
+    }
+
+    private void EnsureServerDirectoryTabsAttached()
+    {
+        if (this._serverDirectoryTabsAttached || this._serversHeaderTable is null || this._serverDirectoryTabsPanel is null)
+        {
+            return;
+        }
+
+        this._serverDirectoryTabsAttached = true;
+        this._serversHeaderTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        this._serversHeaderTable.Controls.Add(this._serverDirectoryTabsPanel, 0, 1);
+        this._serversHeaderTable.SetColumnSpan(this._serverDirectoryTabsPanel, 2);
+        this.UpdateServerTabsAppearance();
+    }
+
+    private void UpdateServerTabsAppearance()
+    {
+        if (this._savedServersTabButton is null || this._communityServersTabButton is null)
+        {
+            return;
+        }
+
+        this._savedServersTabButton.Text = LauncherLocalization.Get("SavedAndLocalTab", this._language);
+        this._communityServersTabButton.Text = LauncherLocalization.Get("CommunityTab", this._language);
+
+        this._savedServersTabButton.BackColor = !this._showPublicDirectory ? this.BgChipSelected : this.BgInner;
+        this._savedServersTabButton.ForeColor = !this._showPublicDirectory ? this.Gold : this.TextMuted;
+        this._savedServersTabButton.FlatAppearance.BorderColor = !this._showPublicDirectory ? this.Gold : this.TextMuted;
+
+        this._communityServersTabButton.BackColor = this._showPublicDirectory ? this.BgChipSelected : this.BgInner;
+        this._communityServersTabButton.ForeColor = this._showPublicDirectory ? this.Gold : this.TextMuted;
+        this._communityServersTabButton.FlatAppearance.BorderColor = this._showPublicDirectory ? this.Gold : this.TextMuted;
     }
 
     internal Task<bool> RefreshServerDetailsAsync(SavedServerEntry entry, bool preserveStatusWhenInfoUnavailable = false) =>
@@ -2008,6 +2446,10 @@ public partial class MainForm : Form
                 && !this._serverLogoBox.IsDisposed)
             {
                 this.SetLogoImage(cached);
+                if (cached is Bitmap cachedBmp)
+                {
+                    this.ApplyWindowIconFromBitmap(cachedBmp);
+                }
             }
 
             return;
@@ -2057,6 +2499,7 @@ public partial class MainForm : Form
 
             this._logoLoader.StoreInCache(logoUrl, bitmap, img => ReferenceEquals(this._serverLogoBox.Image, img));
             this.SetLogoImage(bitmap);
+            this.ApplyWindowIconFromBitmap(bitmap);
         }
         catch (Exception)
         {
@@ -2473,6 +2916,7 @@ public partial class MainForm : Form
         this._passwordUsernameLabel.ForeColor = this.TextMuted;
         this._passwordLabel.ForeColor = this.TextMuted;
         this._rememberMeCheckBox.ForeColor = this.TextLight;
+        this._desktopShortcutCheckBox.ForeColor = this.TextLight;
         this._usernameTextBox.BackColor = this.BgCard;
         this._usernameTextBox.ForeColor = this.TextLight;
         this._passwordTextBox.BackColor = this.BgCard;
@@ -2491,6 +2935,7 @@ public partial class MainForm : Form
     {
         var s = this._selectedServer;
         this.ApplyBrandTheme(s);
+        this.SyncDesktopShortcutCheckState(s);
         if (!ReferenceEquals(s, this._boundLogoServer)
             || !string.Equals(s?.LogoUrl, this._boundLogoUrl, StringComparison.Ordinal))
         {
@@ -2510,6 +2955,10 @@ public partial class MainForm : Form
             this.Text = defaultHostName;
             this._serverNameLabel.Text = defaultHostName;
             this.SetLogoImage(BuildMonogramLogo(defaultHostName));
+            if (this._hasBrandWindowIcon)
+            {
+                this.TryLoadLauncherIcon();
+            }
             this._serverMetaLabel.Text = string.Empty;
             this._serverDescriptionLabel.Text = LauncherLocalization.Get("NoServersYet", this._language);
             this._cachedNewsBadgeLabel.Visible = false;
@@ -2531,10 +2980,18 @@ public partial class MainForm : Form
         if (!string.IsNullOrWhiteSpace(s.LogoUrl) && this._logoLoader.TryGetCached(s.LogoUrl!, out var cachedLogo) && cachedLogo is not null)
         {
             this.SetLogoImage(cachedLogo);
+            if (cachedLogo is Bitmap cachedLogoBmp)
+            {
+                this.ApplyWindowIconFromBitmap(cachedLogoBmp);
+            }
         }
         else
         {
             this.SetLogoImage(BuildMonogramLogo(brandName));
+            if (this._hasBrandWindowIcon)
+            {
+                this.TryLoadLauncherIcon();
+            }
         }
 
         var localInfo = ClientHostUpdater.ReadLocalVersionInfo(this._clientDir);
@@ -2565,7 +3022,7 @@ public partial class MainForm : Form
         this.BindNewsPreview(s);
         this.RebuildRealmChips(s);
 
-        if (this._credentialStore.TryLoad(s.Key, out var user, out var pass))
+        if (this._credentialStore.TryLoad(s.GetCredentialKey(), out var user, out var pass))
         {
             this._rememberMeCheckBox.Checked = true;
             this._usernameTextBox.Text = user;
@@ -2690,8 +3147,18 @@ public partial class MainForm : Form
                 ? resumeTarget.SelectedSeason
                 : resumeTarget.LastPlayedSeason!;
             var seasonName = resumeTarget.Seasons
-                .FirstOrDefault(x => string.Equals(x.Id, seasonId, StringComparison.OrdinalIgnoreCase))?.Name
-                ?? seasonId;
+                .FirstOrDefault(x => string.Equals(x.Id, seasonId, StringComparison.OrdinalIgnoreCase))?.Name;
+            if (string.IsNullOrWhiteSpace(seasonName) || string.Equals(seasonName, seasonId, StringComparison.OrdinalIgnoreCase))
+            {
+                seasonName = seasonId.Trim().ToLowerInvariant() switch
+                {
+                    "s6" => "Season 6.3",
+                    "s9" => "Season 9",
+                    "arena" => "Arena",
+                    "classic" => "Classic 0.97d",
+                    _ => seasonId,
+                };
+            }
             this._isResumeButtonShown = true;
             this._resumeButton.Visible = true;
             this._resumeButton.Tag = resumeTarget;
@@ -3159,6 +3626,7 @@ public partial class MainForm : Form
             this._passwordTextBox.UseSystemPasswordChar ? "ShowPassword" : "HidePassword",
             this._language);
         this._rememberMeCheckBox.Text = LauncherLocalization.Get("RememberMe", this._language);
+        this._desktopShortcutCheckBox.Text = LauncherLocalization.Get("PutShortcutOnDesktop", this._language);
         this._passwordSignInPlayButton.Text = LauncherLocalization.Get("SignInAndPlay", this._language);
         this._serverMenuButton.AccessibleName = LauncherLocalization.Get("ServerActionsMenu", this._language);
         this._repairButton.Text = LauncherLocalization.Get("RepairFiles", this._language);
@@ -4251,7 +4719,7 @@ public partial class MainForm : Form
     {
         try
         {
-            this._credentialStore.Clear(s.Key);
+            this._credentialStore.Clear(s.GetCredentialKey());
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -4298,7 +4766,7 @@ public partial class MainForm : Form
         {
             try
             {
-                this._credentialStore.Save(s.Key, this._usernameTextBox.Text, this._passwordTextBox.Text);
+                this._credentialStore.Save(s.GetCredentialKey(), this._usernameTextBox.Text, this._passwordTextBox.Text);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
@@ -5097,7 +5565,7 @@ public partial class MainForm : Form
         {
             try
             {
-                this._credentialStore.Save(s.Key, loginName, password);
+                this._credentialStore.Save(s.GetCredentialKey(), loginName, password);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {

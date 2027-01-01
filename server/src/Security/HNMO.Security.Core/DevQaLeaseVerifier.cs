@@ -365,6 +365,25 @@ public static class DevQaLeaseVerifier
     {
         ArgumentNullException.ThrowIfNull(context);
 
+        try
+        {
+            return VerifyCore(envelopeUtf8, context);
+        }
+        catch (InvalidOperationException)
+        {
+            // A field has another type than expected (e.g. a text instead of a number), or a text which isn't valid Unicode.
+            return DevQaLeaseValidationResult.Fail(
+                DevQaLeaseStatus.Malformed,
+                "DQB_LEASE_FIELD_INVALID",
+                "Dev/QA lease has a field with an invalid value.",
+                "Giấy phép Dev/QA có trường không hợp lệ.");
+        }
+    }
+
+    private static DevQaLeaseValidationResult VerifyCore(
+        ReadOnlySpan<byte> envelopeUtf8,
+        DevQaLeaseVerificationContext context)
+    {
         if (!context.FeatureSwitchEnabled)
         {
             return DevQaLeaseValidationResult.Fail(
@@ -772,7 +791,7 @@ public static class DevQaLeaseVerifier
         return true;
     }
 
-    private static byte[] SerializeCanonical(JsonElement element)
+    internal static byte[] SerializeCanonical(JsonElement element)
     {
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream, CompactWriterOptions))
@@ -821,7 +840,7 @@ public static class DevQaLeaseVerifier
         }
     }
 
-    private static bool TryDecodeBase64Url(string? base64Url, out byte[] bytes)
+    internal static bool TryDecodeBase64Url(string? base64Url, out byte[] bytes)
     {
         bytes = [];
         if (string.IsNullOrWhiteSpace(base64Url))

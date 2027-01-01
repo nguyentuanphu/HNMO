@@ -479,30 +479,49 @@ public class GuildServer : IGuildServer
         }
 
         var previousRivalries = this.GetRivalGuildPairs();
+        var previousMasterAlliance = masterContainer.Guild.AllianceGuild;
+        var previousTargetAlliance = targetContainer.Guild.AllianceGuild;
         bool isNewAlliance = false;
         try
         {
-            // Set the master guild as alliance master (self-reference)
-            if (masterContainer.Guild.AllianceGuild is null)
-            {
-                masterContainer.Guild.AllianceGuild = masterContainer.Guild;
-                await masterContainer.DatabaseContext.SaveChangesAsync().ConfigureAwait(false);
-                isNewAlliance = true;
-            }
-
-            // In the target guild's context, load the master guild and set the relationship
-            var masterGuildInTargetContext = await targetContainer.DatabaseContext
-                .GetByIdAsync<Guild>(masterContainer.Guild.Id).ConfigureAwait(false);
-            if (masterGuildInTargetContext is null)
+            using var txContext = this._persistenceContextProvider.CreateNewGuildContext();
+            var masterGuildInTx = await txContext.GetByIdAsync<Guild>(masterContainer.Guild.Id).ConfigureAwait(false);
+            var targetGuildInTx = await txContext.GetByIdAsync<Guild>(targetContainer.Guild.Id).ConfigureAwait(false);
+            if (masterGuildInTx is null || targetGuildInTx is null)
             {
                 return AllianceCreationResult.GuildNotFoundInTargetContext;
             }
 
-            targetContainer.Guild.AllianceGuild = masterGuildInTargetContext;
-            await targetContainer.DatabaseContext.SaveChangesAsync().ConfigureAwait(false);
+            if (masterGuildInTx.AllianceGuild is null)
+            {
+                masterGuildInTx.AllianceGuild = masterGuildInTx;
+                isNewAlliance = true;
+            }
+
+            targetGuildInTx.AllianceGuild = masterGuildInTx;
+            if (!await txContext.SaveChangesAsync().ConfigureAwait(false))
+            {
+                masterContainer.Guild.AllianceGuild = previousMasterAlliance;
+                targetContainer.Guild.AllianceGuild = previousTargetAlliance;
+                return AllianceCreationResult.Error;
+            }
+
+            if (isNewAlliance)
+            {
+                masterContainer.Guild.AllianceGuild = masterContainer.Guild;
+            }
+
+            if (!ReferenceEquals(targetGuildInTx, targetContainer.Guild))
+            {
+                var masterGuildInTargetContext = await targetContainer.DatabaseContext
+                    .GetByIdAsync<Guild>(masterContainer.Guild.Id).ConfigureAwait(false);
+                targetContainer.Guild.AllianceGuild = masterGuildInTargetContext ?? masterContainer.Guild;
+            }
         }
         catch (Exception ex)
         {
+            masterContainer.Guild.AllianceGuild = previousMasterAlliance;
+            targetContainer.Guild.AllianceGuild = previousTargetAlliance;
             this._logger.LogError(ex, "Error when creating an alliance.");
             return AllianceCreationResult.Error;
         }
@@ -544,20 +563,49 @@ public class GuildServer : IGuildServer
         }
 
         var masterGuildId = await this.GetGuildIdByNameAsync(allianceMaster).ConfigureAwait(false);
+        var previousTargetAlliance = targetContainer.Guild.AllianceGuild;
+        var hasMaster = this._guildDictionary.TryGetValue(masterGuildId, out var masterContainer);
+        var previousMasterAlliance = hasMaster ? masterContainer!.Guild.AllianceGuild : null;
 
         try
         {
+            var remainingAllianceGuilds = await this.LoadAllianceGuildsCoreAsync(masterGuildId).ConfigureAwait(false);
+            var clearMaster = hasMaster && remainingAllianceGuilds.Count(g => g.Id != targetGuildId) < 2;
+
+            using var txContext = this._persistenceContextProvider.CreateNewGuildContext();
+            var targetGuildInTx = await txContext.GetByIdAsync<Guild>(targetContainer.Guild.Id).ConfigureAwait(false);
+            if (targetGuildInTx is not null)
+            {
+                targetGuildInTx.AllianceGuild = null;
+            }
+
+            if (clearMaster)
+            {
+                var masterGuildInTx = await txContext.GetByIdAsync<Guild>(masterContainer!.Guild.Id).ConfigureAwait(false);
+                if (masterGuildInTx is not null)
+                {
+                    masterGuildInTx.AllianceGuild = null;
+                }
+            }
+
+            if (!await txContext.SaveChangesAsync().ConfigureAwait(false))
+            {
+                targetContainer.Guild.AllianceGuild = previousTargetAlliance;
+                if (hasMaster)
+                {
+                    masterContainer!.Guild.AllianceGuild = previousMasterAlliance;
+                }
+
+                return false;
+            }
+
             targetContainer.Guild.AllianceGuild = null;
-            await targetContainer.DatabaseContext.SaveChangesAsync().ConfigureAwait(false);
             await this._changePublisher.AllianceDisbandedAsync(masterGuildId, targetGuildId).ConfigureAwait(false);
 
-            var remainingAllianceGuilds = await this.LoadAllianceGuildsCoreAsync(masterGuildId).ConfigureAwait(false);
-            if (remainingAllianceGuilds.Count < 2
-                && this._guildDictionary.TryGetValue(masterGuildId, out var masterContainer))
+            if (clearMaster)
             {
                 // No more members in the alliance, clear the master's alliance reference
-                masterContainer.Guild.AllianceGuild = null;
-                await masterContainer.DatabaseContext.SaveChangesAsync().ConfigureAwait(false);
+                masterContainer!.Guild.AllianceGuild = null;
                 await this._changePublisher.AllianceDisbandedAsync(masterGuildId, masterGuildId).ConfigureAwait(false);
             }
 
@@ -566,6 +614,12 @@ public class GuildServer : IGuildServer
         }
         catch (Exception ex)
         {
+            targetContainer.Guild.AllianceGuild = previousTargetAlliance;
+            if (hasMaster)
+            {
+                masterContainer!.Guild.AllianceGuild = previousMasterAlliance;
+            }
+
             this._logger.LogError(ex, "Error when removing a guild from alliance.");
             return false;
         }
@@ -624,39 +678,62 @@ public class GuildServer : IGuildServer
             return false;
         }
 
+        var previousHostilityA = guildContainerA.Guild.Hostility;
+        var previousHostilityB = guildContainerB.Guild.Hostility;
         try
         {
+            using var txContext = this._persistenceContextProvider.CreateNewGuildContext();
+            var guildAInTx = await txContext.GetByIdAsync<Guild>(guildContainerA.Guild.Id).ConfigureAwait(false);
+            var guildBInTx = await txContext.GetByIdAsync<Guild>(guildContainerB.Guild.Id).ConfigureAwait(false);
+            if (guildAInTx is null || guildBInTx is null)
+            {
+                return false;
+            }
+
             if (create)
             {
-                // Load target guild in requester's context to set the hostility FK correctly
-                var guildBInContainerA = await guildContainerA.DatabaseContext
-                    .GetByIdAsync<Guild>(guildContainerB.Guild.Id).ConfigureAwait(false);
-                if (guildBInContainerA is null)
+                guildAInTx.Hostility = guildBInTx;
+                guildBInTx.Hostility = guildAInTx;
+            }
+            else
+            {
+                guildAInTx.Hostility = null;
+                guildBInTx.Hostility = null;
+            }
+
+            if (!await txContext.SaveChangesAsync().ConfigureAwait(false))
+            {
+                guildContainerA.Guild.Hostility = previousHostilityA;
+                guildContainerB.Guild.Hostility = previousHostilityB;
+                return false;
+            }
+
+            if (create)
+            {
+                if (!ReferenceEquals(guildAInTx, guildContainerA.Guild))
                 {
-                    return false;
+                    var guildBInContainerA = await guildContainerA.DatabaseContext
+                        .GetByIdAsync<Guild>(guildContainerB.Guild.Id).ConfigureAwait(false);
+                    guildContainerA.Guild.Hostility = guildBInContainerA ?? guildContainerB.Guild;
                 }
 
-                var guildAInContainerB = await guildContainerB.DatabaseContext
-                    .GetByIdAsync<Guild>(guildContainerA.Guild.Id).ConfigureAwait(false);
-                if (guildAInContainerB is null)
+                if (!ReferenceEquals(guildBInTx, guildContainerB.Guild))
                 {
-                    return false;
+                    var guildAInContainerB = await guildContainerB.DatabaseContext
+                        .GetByIdAsync<Guild>(guildContainerA.Guild.Id).ConfigureAwait(false);
+                    guildContainerB.Guild.Hostility = guildAInContainerB ?? guildContainerA.Guild;
                 }
-
-                guildContainerA.Guild.Hostility = guildBInContainerA;
-                guildContainerB.Guild.Hostility = guildAInContainerB;
             }
             else
             {
                 guildContainerA.Guild.Hostility = null;
                 guildContainerB.Guild.Hostility = null;
             }
-
-            await guildContainerA.DatabaseContext.SaveChangesAsync().ConfigureAwait(false);
-            await guildContainerB.DatabaseContext.SaveChangesAsync().ConfigureAwait(false);
         }
         catch (Exception ex)
         {
+            guildContainerA.Guild.Hostility = previousHostilityA;
+            guildContainerB.Guild.Hostility = previousHostilityB;
             this._logger.LogError(ex, "Error when setting hostility.");
             return false;
         }
@@ -789,16 +866,51 @@ public class GuildServer : IGuildServer
             return false;
         }
 
+        var allianceMembers = this._guildDictionary.Values
+            .Where(g => IsInSameAlliance(g.Guild, masterContainer.Guild))
+            .ToList();
+        var previousAlliances = allianceMembers
+            .Select(m => (Container: m, PreviousAlliance: m.Guild.AllianceGuild))
+            .ToList();
+
         try
         {
-            // Capture all members before clearing the master's self-reference.
-            var allianceMembers = this._guildDictionary.Values
-                .Where(g => IsInSameAlliance(g.Guild, masterContainer.Guild))
-                .ToList();
+            using var txContext = this._persistenceContextProvider.CreateNewGuildContext();
+            var clearedIds = new HashSet<Guid>();
+            var dbAllianceMembers = await txContext.GetAlliancesAsync(masterContainer.Guild.Id).ConfigureAwait(false);
+            foreach (var dbMember in dbAllianceMembers)
+            {
+                dbMember.AllianceGuild = null;
+                clearedIds.Add(dbMember.Id);
+            }
+
+            foreach (var member in allianceMembers)
+            {
+                if (clearedIds.Contains(member.Guild.Id))
+                {
+                    continue;
+                }
+
+                var memberInTx = await txContext.GetByIdAsync<Guild>(member.Guild.Id).ConfigureAwait(false);
+                if (memberInTx is not null)
+                {
+                    memberInTx.AllianceGuild = null;
+                }
+            }
+
+            if (!await txContext.SaveChangesAsync().ConfigureAwait(false))
+            {
+                foreach (var entry in previousAlliances)
+                {
+                    entry.Container.Guild.AllianceGuild = entry.PreviousAlliance;
+                }
+
+                return false;
+            }
+
             foreach (var member in allianceMembers)
             {
                 member.Guild.AllianceGuild = null;
-                await member.DatabaseContext.SaveChangesAsync().ConfigureAwait(false);
             }
 
             this._fullyLoadedAllianceIds.TryRemove(masterContainer.Guild.Id, out _);
@@ -807,6 +919,11 @@ public class GuildServer : IGuildServer
         }
         catch (Exception ex)
         {
+            foreach (var entry in previousAlliances)
+            {
+                entry.Container.Guild.AllianceGuild = entry.PreviousAlliance;
+            }
+
             this._logger.LogError(ex, "Error when disbanding alliance.");
             return false;
         }

@@ -233,19 +233,79 @@ public sealed class PreReleaseStartupGateTests
         Assert.That(revokedResult.Message, Does.StartWith(PreReleaseStartupGate.RestrictedMessagePrefix));
     }
 
-    private byte[] SignLease(byte[] domainPrefix, object payloadObject)
+    /// <summary>
+    /// Verifies cross-repo Hub envelope with unsorted JSON keys in <c>payload</c> is canonicalized before signature verification.
+    /// </summary>
+    [Test]
+    public void PreReleaseBuild_UnsortedPayloadKeys_CanonicalizesAndVerifies()
     {
-        var payloadBytes = JsonSerializer.SerializeToUtf8Bytes(payloadObject);
+        var now = new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero);
+        var hwPath = Path.Combine(this._tempDir, "clock-hw.json");
+        var machineHash = PreReleaseStartupGate.ComputeMachineIdHash("machine-a");
+        var expiresAt = now.AddHours(6).ToString("O");
+
+        // Unsorted keys (z-to-a order) matching what a JSON serializer without key sorting might emit.
+        var unsortedPayloadJson =
+            $$"""{"versionTag":"1.1.0-canary.1","nonce":"nonce-unsorted","machineIdHash":"{{machineHash}}","leaseId":"lease-42","expiresAtUtc":"{{expiresAt}}"}""";
+
+        // Canonical sorted-key UTF-8 JSON expected by HNMO-CANARY-LEASE-V1\n + canonicalJson(payload).
+        var canonicalPayloadJson =
+            $$"""{"expiresAtUtc":"{{expiresAt}}","leaseId":"lease-42","machineIdHash":"{{machineHash}}","nonce":"nonce-unsorted","versionTag":"1.1.0-canary.1"}""";
+
+        var domainPrefix = PreReleaseStartupGate.LeaseDomainPrefix.ToArray();
+        var canonicalBytes = Encoding.UTF8.GetBytes(canonicalPayloadJson);
         var signer = new Ed25519Signer();
         signer.Init(true, (Ed25519PrivateKeyParameters)this._keyPair.Private);
         signer.BlockUpdate(domainPrefix, 0, domainPrefix.Length);
-        signer.BlockUpdate(payloadBytes, 0, payloadBytes.Length);
+        signer.BlockUpdate(canonicalBytes, 0, canonicalBytes.Length);
         var signature = signer.GenerateSignature();
+        var signatureBase64Url = Convert.ToBase64String(signature).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+        var envelopeJson =
+            $$"""{"schemaVersion":1,"domain":"HNMO-CANARY-LEASE-V1","kid":"test-kid-1","signatureBase64Url":"{{signatureBase64Url}}","payload":{{unsortedPayloadJson}}}""";
+
+        var result = PreReleaseStartupGate.Evaluate(
+            "1.1.0-canary.1",
+            Encoding.UTF8.GetBytes(envelopeJson),
+            hwPath,
+            "machine-a",
+            [this._publicKeyPem],
+            now);
+
+        Assert.That(result.Allowed, Is.True);
+        Assert.That(result.ReasonCode, Is.EqualTo("authorized"));
+    }
+
+    private static readonly JsonSerializerOptions CanonicalTestJsonOptions = new()
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    private byte[] SignLease(byte[] domainPrefix, object payloadObject)
+    {
+        var rawPayloadBytes = JsonSerializer.SerializeToUtf8Bytes(payloadObject, CanonicalTestJsonOptions);
+        using var doc = JsonDocument.Parse(rawPayloadBytes);
+        var sorted = new System.Collections.Generic.SortedDictionary<string, JsonElement>(StringComparer.Ordinal);
+        foreach (var prop in doc.RootElement.EnumerateObject())
+        {
+            sorted[prop.Name] = prop.Value.Clone();
+        }
+
+        var canonicalPayloadBytes = JsonSerializer.SerializeToUtf8Bytes(sorted, CanonicalTestJsonOptions);
+        var signer = new Ed25519Signer();
+        signer.Init(true, (Ed25519PrivateKeyParameters)this._keyPair.Private);
+        signer.BlockUpdate(domainPrefix, 0, domainPrefix.Length);
+        signer.BlockUpdate(canonicalPayloadBytes, 0, canonicalPayloadBytes.Length);
+        var signature = signer.GenerateSignature();
+        var signatureBase64Url = Convert.ToBase64String(signature).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
         return JsonSerializer.SerializeToUtf8Bytes(new
         {
-            payload = Convert.ToBase64String(payloadBytes),
-            signature = Convert.ToBase64String(signature),
-        });
+            schemaVersion = 1,
+            domain = "HNMO-CANARY-LEASE-V1",
+            kid = "test-kid-1",
+            signatureBase64Url,
+            payload = sorted,
+        }, CanonicalTestJsonOptions);
     }
 }

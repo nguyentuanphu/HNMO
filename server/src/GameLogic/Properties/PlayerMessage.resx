@@ -244,7 +244,7 @@
     <value>Event map is created on entrance. No fixed time table.</value>
   </data>
   <data name="EventNotImplementedYet" xml:space="preserve">
-    <value>This event is not implemented yet.</value>
+    <value>This event is not available right now.</value>
   </data>
   <data name="AddingMultiplePointsWhileMiniGameNotAllowed" xml:space="preserve">
     <value>Adding multiple points is not allowed when playing a mini game.</value>
@@ -523,7 +523,7 @@
     <value>Killed {0} monster(s).</value>
   </data>
   <data name="TalkingNotImplementedFormat" xml:space="preserve">
-    <value>Talking to this NPC ({0}, {1}) is not implemented yet.</value>
+    <value>This NPC has nothing to say right now.</value>
   </data>
   <data name="IllusionTempleRelicPickedUpFormat" xml:space="preserve">
     <value>{0} has taken the holy relic!</value>
@@ -601,7 +601,7 @@
     <value>Wrong Security Code.</value>
   </data>
   <data name="UsingThisItemNotImplemented" xml:space="preserve">
-    <value>Using this item is not implemented.</value>
+    <value>This item can't be used directly. It is for mixes, quests, events or NPCs.</value>
   </data>
   <data name="ItemUnknown" xml:space="preserve">
     <value>Item Unknown</value>
@@ -713,6 +713,9 @@
   </data>
   <data name="HappyHourEventHasBeenStarted" xml:space="preserve">
     <value>Happy Hour event has been started!</value>
+  </data>
+  <data name="HappyHourEventHasBeenEnded" xml:space="preserve">
+    <value>Happy Hour event has ended!</value>
   </data>
   <data name="SelfDefenseInitiatedFormat" xml:space="preserve">
     <value>Self defense is initiated by {0}'s attack to {1}!</value>
@@ -1105,6 +1108,9 @@ Inventory Extensions: {18}</value>
   <data name="CashShopVaultExtended" xml:space="preserve">
     <value>Your vault has been extended.</value>
   </data>
+  <data name="CharacterCannotEnterWorld" xml:space="preserve">
+    <value>This character can't enter the game because its saved data has a fault. Please tell the host of the server.</value>
+  </data>
   <data name="DatabaseInterruptedLogInAgain" xml:space="preserve">
     <value>The connection to the database was interrupted; please log in again.</value>
   </data>
@@ -1397,5 +1403,44 @@ Inventory Extensions: {18}</value>
   </data>
   <data name="CharacterClassRequiresLevelFormat" xml:space="preserve">
     <value>{0}: a character of level {1} is needed first.</value>
+  </data>
+  <data name="ItemHasNoUsesLeft" xml:space="preserve">
+    <value>{0} has no uses left.</value>
+  </data>
+  <data name="BoostOnlyForMasterExperience" xml:space="preserve">
+    <value>This seal only raises master experience, which your character doesn't earn yet. Keep it for the master levels.</value>
+  </data>
+  <data name="BoostOnlyForNormalExperience" xml:space="preserve">
+    <value>Your character earns master experience now, and this seal only raises normal experience. Use a Master Seal instead.</value>
+  </data>
+  <data name="JewelNeedsAnItem" xml:space="preserve">
+    <value>Drop this jewel on an item in your inventory to use it.</value>
+  </data>
+  <data name="JewelNotOnWornItem" xml:space="preserve">
+    <value>Take the item off first, then use the jewel on it.</value>
+  </data>
+  <data name="JewelDoesNotFitItem" xml:space="preserve">
+    <value>This jewel can't be used on that item. The jewel is kept.</value>
+  </data>
+  <data name="SkillNotAvailableHere" xml:space="preserve">
+    <value>This skill isn't available in this season.</value>
+  </data>
+  <data name="SkillAlreadyLearned" xml:space="preserve">
+    <value>You already know this skill.</value>
+  </data>
+  <data name="SkillNotForYourClass" xml:space="preserve">
+    <value>Your class can't learn this skill.</value>
+  </data>
+  <data name="SkillRequirementsNotMet" xml:space="preserve">
+    <value>You can't learn this skill yet. Needed: {0}.</value>
+  </data>
+  <data name="LifeStoneNotUsableNow" xml:space="preserve">
+    <value>A Life Stone can only be placed during the Castle Siege, by a guild that takes part, and only one per guild.</value>
+  </data>
+  <data name="AlreadyOnThisMap" xml:space="preserve">
+    <value>You are already there.</value>
+  </data>
+  <data name="CharmWorksInInventory" xml:space="preserve">
+    <value>{0} works while it is in your inventory. You don't need to use it.</value>
   </data>
 </root>

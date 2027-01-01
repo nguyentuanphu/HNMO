@@ -18,13 +18,14 @@ import { BaseClass } from '../game/characterCalc.js';
 import { cloneAutoPlayConfig, initialAutoPlayConfig, normalizeExtraItems, PetAttackMode, SkillActivation } from '../game/autoPlayConfig.js';
 import type { AutoPlayConfig } from '../game/autoPlayConfig.js';
 import { defaultExtrasSettings, type AutoPlayExtras } from '../game/autoPlayExtras.js';
-import { onLanguageChange } from '../i18n.js';
+import type { AutoPlayPrefsClient } from '../game/autoPlayPrefs.js';
+import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { AutoPlayHnmoTabs } from './autoPlayHnmoTabs.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import { nativeTextPx, uiScale, hudScale, dockTop } from './nativeText.js';
 import { dockedPanelWidth, placeSeasonNineDocked } from './seasonNineLayout.js';
 
-const PANEL_WIDTH = 280; // unified 1-page panel width in reference px
+const PANEL_WIDTH = 360; // matches classic/legacy mu_helper_config.rcss #panel width since #1490
 const HUD_FRAME_HEIGHT = 51;
 
 function fittedPanelScale(
@@ -151,14 +152,17 @@ function skillDecorator(skill: number): string {
 const textPx = (_scale: number) => nativeTextPx();
 
 interface ConfigLabels {
-  title: string; tab_hunting: string; tab_obtaining: string; tab_other: string; tab_extras: string; tab_ultimate: string;
+  title: string; tab_hunting: string; tab_recovery: string; tab_obtain: string; tab_obtaining: string; tab_other: string; tab_extras: string; tab_ultimate: string; tab_presets: string;
+  sec_combat: string; sec_recovery: string; sec_buffs: string; sec_loot: string; sec_patrol: string; sec_hud: string;
   range: string; distance: string; basic_skill: string; activation_skill1: string; activation_skill2: string; seconds: string;
   extension_used: string; extension_none: string;
-  potion: string; long_distance: string; orig_position: string; delay: string; condition: string; combo: string;
+  potion: string; potion_pct: string; heal_pct: string; party_heal: string; party_heal_pct: string; party_buff_all: string; buff_interval: string;
+  long_distance: string; orig_position: string; delay: string; condition: string; combo: string;
+  cond_near: string; cond_atk: string; cond_2: string; cond_3: string; cond_4: string; cond_5: string;
   fallback: string; buff_duration: string; use_pet: string; party: string; auto_heal: string; drain_life: string;
   raven_cease: string; raven_auto: string; raven_together: string;
   repair: string; pick_all: string; pick_selected: string; pick_jewel: string; pick_ancient: string; pick_zen: string;
-  pick_excellent: string; pick_extra: string; auto_friend: string; auto_guild: string; auto_defend: string;
+  pick_excellent: string; pick_extra: string; extra_filter_count: string; auto_friend: string; auto_guild: string; auto_defend: string;
   setting: string; add: string; remove: string; save: string; init: string; close_tip: string;
 }
 
@@ -177,15 +181,25 @@ interface ExtraItemRow { name: string; selected: boolean; index: number }
 interface ConfigModel extends RmlModel {
   text_px: number;
   active_tab: number;
+  helper_active: boolean;
+  status_text: string;
+  toggle_helper_label: string;
   hunt_range: number;
   pick_range: number;
   raven_mode: number;
+  skill2_sub_con: number;
+  skill3_sub_con: number;
   features: { skill3: boolean; combo: boolean; pet: boolean; party: boolean; auto_heal: boolean; drain_life: boolean; potion_summoner: boolean };
+  policy_flags: { combo_allowed: boolean; offlevel_allowed: boolean };
   checks: ConfigChecks;
   slots: { s0: string; s1: string; s2: string; s3: string; s4: string; s5: string };
   distance_time: string;
   skill2_delay: string;
   skill3_delay: string;
+  potion_pct: string;
+  heal_pct: string;
+  party_heal_pct: string;
+  buff_interval: string;
   item_name: string;
   extra_items: ExtraItemRow[];
   hnmo: Record<string, unknown>;
@@ -193,6 +207,7 @@ interface ConfigModel extends RmlModel {
   muhelper_tab: (tab: number) => void;
   muhelper_toggle: (key: string) => void;
   muhelper_raven_mode: (mode: number) => void;
+  muhelper_skill_sub: (slot: number, subIndex: number) => void;
   muhelper_button: (key: string) => void;
   muhelper_slot: (slot: number) => void;
   muhelper_slot_clear: (slot: number) => void;
@@ -247,17 +262,23 @@ interface PickerModel extends RmlModel {
 
 // The windows' texts (the desktop's English strings).
 const CONFIG_LABELS: ConfigLabels = {
-  title: 'Auto Play', tab_hunting: 'Hunting', tab_obtaining: 'Obtaining', tab_other: 'Other Settings',
-  tab_extras: 'Extras', tab_ultimate: 'Ultimate',
+  title: 'Auto Play', tab_hunting: 'Hunting', tab_recovery: 'Recovery', tab_obtain: 'Obtain',
+  tab_obtaining: 'Obtaining', tab_other: 'Other Settings', tab_extras: 'Extras', tab_ultimate: 'Ultimate', tab_presets: 'Presets',
+  sec_combat: 'Combat & Skills', sec_recovery: 'Recovery', sec_buffs: 'Buffs & Party', sec_loot: 'Loot & Repair', sec_patrol: 'Patrol & Off-Level', sec_hud: 'Session Stats',
   range: 'Range', distance: 'Distance', basic_skill: 'Basic Skill', activation_skill1: 'Activation Skill 1',
   activation_skill2: 'Activation Skill 2', seconds: 's',
   extension_used: 'Used Extension function', extension_none: 'No Extension Function Being Used',
-  potion: 'Potion', long_distance: 'Long-Distance Counter Attack', orig_position: 'Original Position', delay: 'Delay',
-  condition: 'Con', combo: 'Combo', fallback: 'Basic Attack Fallback', buff_duration: 'Buff Duration',
+  potion: 'Potion', potion_pct: 'HP %', heal_pct: 'Heal %', party_heal: 'Party Heal', party_heal_pct: 'Party HP %',
+  party_buff_all: 'Buff All Party', buff_interval: 'Interval (s)',
+  long_distance: 'Long-Distance Counter Attack', orig_position: 'Original Position', delay: 'Delay',
+  condition: 'Con', combo: 'Combo',
+  cond_near: 'Near', cond_atk: 'Attacking', cond_2: '2+', cond_3: '3+', cond_4: '4+', cond_5: '5+',
+  fallback: 'Basic Attack Fallback', buff_duration: 'Buff Duration',
   use_pet: 'Use Dark Spirits', party: 'Party', auto_heal: 'Auto Heal', drain_life: 'Drain Life',
   raven_cease: 'Cease Attack', raven_auto: 'Auto Attack', raven_together: 'Attack Together',
   repair: 'Repair Item', pick_all: 'Pick All Near Items', pick_selected: 'Pick Selected Items', pick_jewel: 'Jewel/Gem',
   pick_ancient: 'Set Item', pick_zen: 'Zen', pick_excellent: 'Excellent Item', pick_extra: 'Add Extra Item',
+  extra_filter_count: '',
   auto_friend: 'Auto accept - Friend', auto_guild: 'Auto accept - Guild Member', auto_defend: 'PVP Counterattack',
   setting: 'Setting', add: 'Add', remove: 'Delete', save: 'Save Setting', init: 'Initialization', close_tip: 'Close',
 };
@@ -296,6 +317,7 @@ export interface AutoPlaySettingsOptions {
   onToggle?: (open: boolean, widthPx: number) => void;
   /** HNMO Extras & Ultimate state shown inside the unified 1-page panel. */
   extras?: AutoPlayExtras;
+  prefs?: AutoPlayPrefsClient;
   isActive?: () => boolean;
   onToggleActive?: () => void;
   mapName?: (map: number) => string;
@@ -352,19 +374,28 @@ export class AutoPlaySettingsWindow {
     this.staged = cloneAutoPlayConfig(initialAutoPlayConfig());
     const features = autoPlayClassFeatures(options.classIndex);
     this.configModel = {
-      text_px: 12, active_tab: 0, hunt_range: 0, pick_range: 0, raven_mode: 0,
+      text_px: 12, active_tab: 0, helper_active: false, status_text: 'Auto Play: OFF', toggle_helper_label: 'Start',
+      hunt_range: 0, pick_range: 0, raven_mode: 0, skill2_sub_con: 0, skill3_sub_con: 0,
       features: {
         skill3: features.skill3, combo: features.combo, pet: features.pet, party: features.party,
         auto_heal: features.autoHeal, drain_life: features.drainLife, potion_summoner: features.potionSummoner,
       },
+      policy_flags: { combo_allowed: features.combo, offlevel_allowed: true },
       checks: this.checks(),
       slots: { s0: 'none', s1: 'none', s2: 'none', s3: 'none', s4: 'none', s5: 'none' },
-      distance_time: '0', skill2_delay: '0', skill3_delay: '0', item_name: '', extra_items: [],
+      distance_time: '0', skill2_delay: '0', skill3_delay: '0',
+      potion_pct: '50', heal_pct: '50', party_heal_pct: '50', buff_interval: '60',
+      item_name: '', extra_items: [],
       hnmo: { uap_section: 0, preset: 3 },
       labels: CONFIG_LABELS,
       muhelper_tab: (tab) => this.selectTab(tab),
       muhelper_toggle: (key) => this.toggleCheck(key),
       muhelper_raven_mode: (mode) => { this.staged.darkRavenMode = Number.isInteger(mode) ? mode : PetAttackMode.CEASE; },
+      muhelper_skill_sub: (slot, subIndex) => {
+        if ((slot !== 1 && slot !== 2) || subIndex < 0 || subIndex >= SUB_CONDITION_BITS.length) return;
+        const cleared = this.staged.skillConditions[slot] & ~SUB_CONDITIONS;
+        this.staged.skillConditions[slot] = cleared | SUB_CONDITION_BITS[subIndex];
+      },
       muhelper_button: (key) => this.button(key),
       muhelper_slot: (slot) => this.slotClick(slot),
       // Mouseup comes for every button; the right one clears a slot.
@@ -416,6 +447,7 @@ export class AutoPlaySettingsWindow {
         drainLife: feat.drainLife,
       },
       extras,
+      prefs: this.options.prefs,
       isActive: this.options.isActive,
       onToggleActive: this.options.onToggleActive,
       mapName: this.options.mapName ?? ((m) => `Map ${m}`),
@@ -458,7 +490,7 @@ export class AutoPlaySettingsWindow {
 
   get dockedWidth(): number {
     if (this.configDoc?.seasonNine) return dockedPanelWidth(this.configDoc, PANEL_WIDTH);
-    return PANEL_WIDTH * (1 + (!this.hnmoTabs && this.detailVisible ? 1 : 0));
+    return this.hnmoTabs ? 280 : PANEL_WIDTH * (1 + (this.detailVisible ? 1 : 0));
   }
 
   async toggle(): Promise<void> {
@@ -579,10 +611,10 @@ export class AutoPlaySettingsWindow {
     this.configDoc = configDoc;
     this.detailDoc = detailDoc;
     this.pickerDoc = pickerDoc;
-    // Docked panels sit at layer 28 above the HUD (20) and touch bar (25); the flyout stays above them (29).
-    configDoc.host.style.zIndex = '28';
-    detailDoc.host.style.zIndex = '28';
-    pickerDoc.host.style.zIndex = '29';
+    // Docked Auto Play sits above HUD (20), chat/system logs (24), touch bar (25), and other docked panels (28).
+    configDoc.host.style.zIndex = '32';
+    detailDoc.host.style.zIndex = '32';
+    pickerDoc.host.style.zIndex = '33';
 
     // Every event refreshes all three: they show the one staged copy.
     for (const doc of [configDoc, detailDoc, pickerDoc]) {
@@ -834,6 +866,7 @@ export class AutoPlaySettingsWindow {
       case 'party_setting': if (features.party) this.toggleDetail(features.partyPage); break;
       case 'save': this.save(); this.close(); break;
       case 'init': this.initConfig(); break;
+      case 'toggle_helper': this.options.onToggleActive?.(); break;
       case 'close': this.close(); break;
       default: break;
     }
@@ -1073,9 +1106,28 @@ export class AutoPlaySettingsWindow {
     const c = this.staged;
     const m = this.configModel;
     m.active_tab = this.activeTab;
+    const isActive = Boolean(this.options.isActive?.());
+    m.helper_active = isActive;
+    const isVi = currentLanguage() === 'vi';
+    m.status_text = isActive
+      ? (isVi ? 'Đang chạy' : 'Auto Play: ON')
+      : (isVi ? 'Đã tắt' : 'Auto Play: OFF');
+    m.toggle_helper_label = isActive
+      ? (isVi ? 'Dừng' : 'Stop')
+      : (isVi ? 'Chạy' : 'Start');
     m.hunt_range = c.huntingRange;
     m.pick_range = c.obtainingRange;
     m.raven_mode = c.darkRavenMode;
+    m.skill2_sub_con = Math.max(0, SUB_CONDITION_BITS.findIndex((bit) => (c.skillConditions[1] & bit) !== 0));
+    m.skill3_sub_con = Math.max(0, SUB_CONDITION_BITS.findIndex((bit) => (c.skillConditions[2] & bit) !== 0));
+    m.potion_pct = String(this.potionLevel * 10);
+    m.heal_pct = String(this.healLevel * 10);
+    m.party_heal_pct = String(this.partyHealLevel * 10);
+    m.buff_interval = String(c.buffCastInterval ?? 60);
+    m.policy_flags = {
+      combo_allowed: autoPlayClassFeatures(this.options.classIndex).combo,
+      offlevel_allowed: Boolean(this.options.extras?.policy?.enabled ?? true),
+    };
     m.checks = this.checks();
     const [s0, s1, s2, s3, s4, s5] = this.selectedSkills.map(skillDecorator);
     m.slots = { s0, s1, s2, s3, s4, s5 };

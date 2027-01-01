@@ -181,20 +181,20 @@ export function screenPointOf(page: Page, name: string): Promise<{ x: number; y:
   }, name);
 }
 
-/** Expands the touch-expandable top tools bar (#hudTools) if currently collapsed to the cog icon. */
-export async function expandHudTools(page: Page): Promise<void> {
-  const toggle = page.locator('#hudToolsToggle');
-  await expect(toggle).toBeVisible({ timeout: 30_000 });
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
-    await toggle.click();
-    await expect(page.locator('#hudToolsDrawer')).toBeVisible();
-  }
-}
+/** No-op after #hudTools removal; kept for specs that previously opened the top tools drawer. */
+export async function expandHudTools(_page: Page): Promise<void> {}
 
-/** Switches UI language via the top expandable tools bar in-world. */
+/** Switches UI language via Menu > System (Esc -> #btn_language) in-world. */
 export async function pickHudLanguage(page: Page, lang: 'en' | 'vi'): Promise<void> {
-  await expandHudTools(page);
-  await page.locator(`#hudToolsDrawer .language-picker button[data-lang="${lang}"]`).click();
+  await page.keyboard.press('Escape');
+  const btn = page.locator('.rml-sys_menu #btn_language');
+  await expect(btn).toBeVisible({ timeout: 30_000 });
+  const text = (await btn.textContent()) ?? '';
+  const isVi = text.includes('VN');
+  if ((lang === 'vi' && !isVi) || (lang === 'en' && isVi)) {
+    await btn.click();
+  }
+  await page.keyboard.press('Escape');
 }
 
 /**
@@ -293,4 +293,63 @@ export async function walkableTapPoint(page: Page, { minCells = 2, maxCells = 4 
     if (!best) throw new Error(`no walkable cell ${minCells}-${maxCells} cells from the hero at (${hero.x}, ${hero.y}) is on screen and picks back to itself`);
     return { x: best.x, y: best.y, cell: best.cell };
   }, { minCells, maxCells });
+}
+
+/** Opens the in-game Help / Guide overlay through the Menu (or #guideButton if present), replacing the removed #hudToolsToggle drawer. */
+export async function openGuideThroughMenu(page: Page): Promise<void> {
+  const guide = page.locator('#guide');
+  if (await guide.isVisible()) return;
+  const guideBtn = page.locator('#guideButton');
+  if (await guideBtn.isVisible().catch(() => false)) {
+    await guideBtn.click();
+    return;
+  }
+  await page.keyboard.press('u');
+  const menuHost = page.locator('.rml-window_menu');
+  if (await menuHost.waitFor({ state: 'attached', timeout: 5_000 }).then(() => true).catch(() => false)) {
+    const clicked = await page.evaluate(() => {
+      const host = document.querySelector('.rml-window_menu');
+      const rows = [...(host?.shadowRoot?.querySelectorAll('.menu-row') ?? [])];
+      const help = rows.find((r) => /Help|F1|Hướng dẫn/i.test(r.textContent ?? ''));
+      if (help instanceof HTMLElement) { help.click(); return true; }
+      return false;
+    });
+    if (clicked) return;
+  }
+  await page.keyboard.press('F1');
+}
+
+/** Toggles the in-game EN/VI language via System Menu (#btn_language), replacing the removed #hudToolsToggle drawer. */
+export async function toggleLanguageThroughMenu(page: Page): Promise<void> {
+  const sysHost = page.locator('.rml-sys_menu');
+  const openedHere = !(await sysHost.isVisible().catch(() => false));
+  if (openedHere) {
+    await page.keyboard.press('u');
+    const menuHost = page.locator('.rml-window_menu');
+    if (await menuHost.waitFor({ state: 'attached', timeout: 5_000 }).then(() => true).catch(() => false)) {
+      await page.evaluate(() => {
+        const host = document.querySelector('.rml-window_menu');
+        const rows = [...(host?.shadowRoot?.querySelectorAll('.menu-row') ?? [])];
+        const sys = rows.find((r) => /System|Hệ thống/i.test(r.textContent ?? ''));
+        if (sys instanceof HTMLElement) sys.click();
+      });
+    } else {
+      await page.keyboard.press('Escape');
+    }
+    await sysHost.waitFor({ state: 'attached', timeout: 5_000 });
+  }
+  await page.evaluate(() => {
+    const btn = document.querySelector('.rml-sys_menu')?.shadowRoot?.getElementById('btn_language');
+    if (btn instanceof HTMLElement) btn.click();
+  });
+  if (openedHere) {
+    await page.evaluate(() => {
+      const close = document.querySelector('.rml-sys_menu')?.shadowRoot?.querySelector<HTMLElement>('[data-event-click="sys_menu_close"], .sys-menu-close, #btn_close');
+      if (close) close.click();
+    });
+    if (await sysHost.isVisible().catch(() => false)) {
+      await page.keyboard.press('Escape');
+    }
+    await sysHost.waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {});
+  }
 }

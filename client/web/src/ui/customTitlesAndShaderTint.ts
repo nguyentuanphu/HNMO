@@ -242,3 +242,255 @@ export function validateShaderTintConfig(rawJson: string): ShaderTintValidationR
     zeroGameplayStatChange: true,
   };
 }
+
+// ---------- Live Custom Visuals Slice (/portal/custom-visuals) ----------
+
+export type CustomVisualsSeason = 's6' | 's9' | 'arena' | 'classic';
+
+export interface CustomTitleSlice {
+  id: string;
+  sourceKind: string;
+  titleEn: string;
+  titleVi: string;
+  colorHex: string;
+  sanitizedEn: SanitizedOverheadTitle;
+  sanitizedVi: SanitizedOverheadTitle;
+  zeroGameplayStatChange: true;
+}
+
+export interface CustomItemTintSlice {
+  itemGroup: number;
+  itemNumber: number;
+  baseTintRgb: string;
+  emissiveRgb: string;
+  emissiveStrength: number;
+  statBonus: 0;
+}
+
+export interface CustomWeatherSlice {
+  enabled: boolean;
+  mapNumber: number;
+  mode: string;
+  intensity: number;
+  labelEn: string;
+  labelVi: string;
+}
+
+export interface CustomRankBadgeSlice {
+  tierIndex: number;
+  pvmDamageBonusPercent: number;
+  pvmDefenseBonusPercent: number;
+  pvmExpBonusPercent: number;
+  pvpDamageBonusPercent: 0;
+  pvpDefenseBonusPercent: 0;
+  pvpExpBonusPercent: 0;
+}
+
+export interface CustomVisualsSlice {
+  enabled: boolean;
+  realmKey: CustomVisualsSeason;
+  revision: number;
+  expiresAtUtc: string | null;
+  zeroGameplayStatChange: true;
+  pvpBonusZero: true;
+  titles: readonly CustomTitleSlice[];
+  tints: readonly CustomItemTintSlice[];
+  weather: readonly CustomWeatherSlice[];
+  rankBadges: readonly CustomRankBadgeSlice[];
+}
+
+const VALID_SEASONS = new Set<CustomVisualsSeason>(['s6', 's9', 'arena', 'classic']);
+const sliceCache = new Map<CustomVisualsSeason, { etag: string | null; slice: CustomVisualsSlice }>();
+let activeSlice: CustomVisualsSlice | null = null;
+
+function normalizeSeason(season: string): CustomVisualsSeason {
+  const lower = String(season ?? '').trim().toLowerCase() as CustomVisualsSeason;
+  return VALID_SEASONS.has(lower) ? lower : 's6';
+}
+
+function isExpired(expiresAtUtc: unknown, nowMs = Date.now()): boolean {
+  if (typeof expiresAtUtc !== 'string' || !expiresAtUtc.trim()) return false;
+  const parsed = Date.parse(expiresAtUtc);
+  return Number.isFinite(parsed) && parsed <= nowMs;
+}
+
+export function parseCustomVisualsSlice(raw: unknown, fallbackSeason: string, nowMs = Date.now()): CustomVisualsSlice | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  if (obj.enabled !== true || isExpired(obj.expiresAtUtc, nowMs)) return null;
+
+  const realmKey = normalizeSeason(typeof obj.realmKey === 'string' ? obj.realmKey : fallbackSeason);
+  const titles: CustomTitleSlice[] = [];
+  if (Array.isArray(obj.titles)) {
+    for (const entry of obj.titles) {
+      if (!entry || typeof entry !== 'object') continue;
+      const t = entry as Record<string, unknown>;
+      const id = stripControlAndBidiChars(String(t.id ?? '')).trim();
+      if (!id) continue;
+      const colorHex = sanitizeHexColor(typeof t.colorHex === 'string' ? t.colorHex : undefined);
+      const sanitizedEn = buildOverheadTitle({ rawText: String(t.titleEn ?? t.titleVi ?? ''), colorHex });
+      const sanitizedVi = buildOverheadTitle({ rawText: String(t.titleVi ?? t.titleEn ?? ''), colorHex });
+      if (!sanitizedEn.visible && !sanitizedVi.visible) continue;
+      titles.push({
+        id,
+        sourceKind: stripControlAndBidiChars(String(t.sourceKind ?? '')).trim(),
+        titleEn: sanitizedEn.text,
+        titleVi: sanitizedVi.text,
+        colorHex,
+        sanitizedEn,
+        sanitizedVi,
+        zeroGameplayStatChange: true,
+      });
+    }
+  }
+
+  const tints: CustomItemTintSlice[] = [];
+  if (Array.isArray(obj.tints)) {
+    for (const entry of obj.tints) {
+      if (!entry || typeof entry !== 'object') continue;
+      const item = entry as Record<string, unknown>;
+      const itemGroup = Math.trunc(Number(item.itemGroup));
+      const itemNumber = Math.trunc(Number(item.itemNumber));
+      if (!Number.isFinite(itemGroup) || !Number.isFinite(itemNumber) || itemGroup < 0 || itemNumber < 0) continue;
+      tints.push({
+        itemGroup,
+        itemNumber,
+        baseTintRgb: sanitizeHexColor(typeof item.baseTintRgb === 'string' ? item.baseTintRgb : undefined, '#FFFFFF'),
+        emissiveRgb: sanitizeHexColor(typeof item.emissiveRgb === 'string' ? item.emissiveRgb : undefined, '#000000'),
+        emissiveStrength: Number(clamp(Number(item.emissiveStrength ?? 0), 0, MAX_EMISSIVE_INTENSITY).toFixed(3)),
+        statBonus: 0,
+      });
+    }
+  }
+
+  const weather: CustomWeatherSlice[] = [];
+  if (Array.isArray(obj.weather)) {
+    for (const entry of obj.weather) {
+      if (!entry || typeof entry !== 'object') continue;
+      const w = entry as Record<string, unknown>;
+      if (w.enabled === false) continue;
+      weather.push({
+        enabled: true,
+        mapNumber: Math.trunc(Number(w.mapNumber ?? 0)),
+        mode: stripControlAndBidiChars(String(w.mode ?? '')).trim(),
+        intensity: Number(clamp(Number(w.intensity ?? 0.5), 0, 1).toFixed(3)),
+        labelEn: stripControlAndBidiChars(String(w.labelEn ?? '')).trim(),
+        labelVi: stripControlAndBidiChars(String(w.labelVi ?? '')).trim(),
+      });
+    }
+  }
+
+  const rankBadges: CustomRankBadgeSlice[] = [];
+  if (Array.isArray(obj.rankBadges)) {
+    for (const entry of obj.rankBadges) {
+      if (!entry || typeof entry !== 'object') continue;
+      const r = entry as Record<string, unknown>;
+      const tierIndex = Math.trunc(Number(r.tierIndex ?? 0));
+      if (tierIndex <= 0) continue;
+      rankBadges.push({
+        tierIndex,
+        pvmDamageBonusPercent: Math.max(0, Math.trunc(Number(r.pvmDamageBonusPercent ?? 0))),
+        pvmDefenseBonusPercent: Math.max(0, Math.trunc(Number(r.pvmDefenseBonusPercent ?? 0))),
+        pvmExpBonusPercent: Math.max(0, Math.trunc(Number(r.pvmExpBonusPercent ?? 0))),
+        pvpDamageBonusPercent: 0,
+        pvpDefenseBonusPercent: 0,
+        pvpExpBonusPercent: 0,
+      });
+    }
+  }
+
+  return {
+    enabled: true,
+    realmKey,
+    revision: Math.max(0, Math.trunc(Number(obj.revision ?? 0))),
+    expiresAtUtc: typeof obj.expiresAtUtc === 'string' ? obj.expiresAtUtc : null,
+    zeroGameplayStatChange: true,
+    pvpBonusZero: true,
+    titles,
+    tints,
+    weather,
+    rankBadges,
+  };
+}
+
+export function activeCustomVisualsSlice(): CustomVisualsSlice | null {
+  if (activeSlice && isExpired(activeSlice.expiresAtUtc)) {
+    activeSlice = null;
+  }
+  return activeSlice;
+}
+
+export function clearCustomVisualsSlice(season?: string): void {
+  if (season) sliceCache.delete(normalizeSeason(season));
+  else sliceCache.clear();
+  activeSlice = null;
+}
+
+export function getActiveCustomTitle(locale: 'en' | 'vi' = 'en', id?: string): SanitizedOverheadTitle | null {
+  const slice = activeCustomVisualsSlice();
+  if (!slice || slice.titles.length === 0) return null;
+  const match = id ? slice.titles.find((t) => t.id === id) : slice.titles[0];
+  if (!match) return null;
+  return locale === 'vi' ? match.sanitizedVi : match.sanitizedEn;
+}
+
+export function getActiveItemTint(itemGroup: number, itemNumber: number): CustomItemTintSlice | null {
+  const slice = activeCustomVisualsSlice();
+  if (!slice) return null;
+  return slice.tints.find((t) => t.itemGroup === itemGroup && t.itemNumber === itemNumber) ?? null;
+}
+
+export function getActiveRankBadge(tierIndex?: number): CustomRankBadgeSlice | null {
+  const slice = activeCustomVisualsSlice();
+  if (!slice || slice.rankBadges.length === 0) return null;
+  return tierIndex !== undefined ? slice.rankBadges.find((b) => b.tierIndex === tierIndex) ?? null : slice.rankBadges[0];
+}
+
+export function formatRankBadgeLabel(badge: CustomRankBadgeSlice, locale: 'en' | 'vi' = 'en'): string {
+  return locale === 'vi' ? `Huy hiệu hạng ${badge.tierIndex} (PvP +0%)` : `Rank ${badge.tierIndex} Badge (PvP +0%)`;
+}
+
+export async function fetchCustomVisualsSlice(
+  season: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<CustomVisualsSlice | null> {
+  const key = normalizeSeason(season);
+  const cached = sliceCache.get(key);
+  const headers: Record<string, string> = {};
+  if (cached?.etag) headers['If-None-Match'] = cached.etag;
+
+  try {
+    const response = await fetchImpl(`/portal/custom-visuals?season=${encodeURIComponent(key)}`, {
+      method: 'GET',
+      cache: 'no-cache',
+      credentials: 'same-origin',
+      headers,
+    });
+
+    if (response.status === 304 && cached && !isExpired(cached.slice.expiresAtUtc)) {
+      activeSlice = cached.slice;
+      return cached.slice;
+    }
+
+    if (response.status === 204 || !response.ok) {
+      sliceCache.delete(key);
+      activeSlice = null;
+      return null;
+    }
+
+    const parsed: unknown = await response.json().catch(() => null);
+    const slice = parseCustomVisualsSlice(parsed, key);
+    if (!slice) {
+      sliceCache.delete(key);
+      activeSlice = null;
+      return null;
+    }
+
+    const etag = response.headers?.get?.('etag') ?? response.headers?.get?.('x-hnmo-sha256') ?? null;
+    sliceCache.set(key, { etag, slice });
+    activeSlice = slice;
+    return slice;
+  } catch {
+    return null;
+  }
+}

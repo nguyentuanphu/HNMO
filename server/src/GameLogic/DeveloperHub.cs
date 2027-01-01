@@ -110,10 +110,20 @@ public static partial class DeveloperHub
         typeof(DeveloperHub).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion?.Split('+')[0]
         ?? typeof(DeveloperHub).Assembly.GetName().Version?.ToString() ?? "unknown";
 
+    static DeveloperHub()
+    {
+        HNMO.Interfaces.ServerIncidentTelemetry.SuppressForDeveloperMachine = IsDeveloperMachineExempt;
+    }
+
     /// <summary>Notes the players in the game now, for the most at once since the last weekly report.</summary>
     /// <param name="count">The players now.</param>
     public static void NotePlayers(int count)
     {
+        if (IsDeveloperMachineExempt())
+        {
+            return;
+        }
+
         int seen;
         do
         {
@@ -495,6 +505,19 @@ public static partial class DeveloperHub
             }
             else
             {
+                if (useSharedCache
+                    && _cachedFeaturePolicy is { } fastCached
+                    && fastCached.Epoch == epochBefore
+                    && utcOffset <= fastCached.ValidUntilUtc
+                    && (Environment.TickCount64 - fastCached.CachedAtTickMs) < 1000
+                    && string.Equals(fastCached.StateFile, file, StringComparison.Ordinal)
+                    && string.Equals(fastCached.MachineId, machineId, StringComparison.Ordinal)
+                    && string.Equals(fastCached.LegacyMachineId, legacyMachineId, StringComparison.Ordinal)
+                    && ReferenceEquals(fastCached.TestKeyPem, overridePem))
+                {
+                    return fastCached.State;
+                }
+
                 try
                 {
                     fileExists = File.Exists(file);
@@ -520,9 +543,6 @@ public static partial class DeveloperHub
 
                     if (!fileExists)
                     {
-                        var key = StateKeyOf(file);
-                        LastVerifiedKillsByStore.Remove(key);
-                        LastVerifiedPoliciesByStore.Remove(key);
                         state = new DeveloperHubState();
                     }
                     else
@@ -593,7 +613,10 @@ public static partial class DeveloperHub
             mergedGlobal,
             mergedDisabled,
             isCorrupt,
-            mergedSeasonSwitches);
+            mergedSeasonSwitches) with
+        {
+            IsLicenceWithdrawn = IsWithdrawn(LicenceFile),
+        };
 
         if (!isCorrupt && (effective.IsVerified || effective.Status == HNMO.Security.Core.FeaturePolicyStatus.Expired))
         {
@@ -642,6 +665,7 @@ public static partial class DeveloperHub
                         legacyMachineId,
                         overridePem,
                         validUntil,
+                        Environment.TickCount64,
                         effective);
                 }
             }
@@ -1033,6 +1057,11 @@ public static partial class DeveloperHub
     public static async Task<(bool Ok, bool Withdrawn, string Error)> SendWeeklyAsync(JsonObject weekly, HttpClient? client = null, Action<IReadOnlySet<Guid>>? acceptAuto = null)
     {
         ArgumentNullException.ThrowIfNull(weekly);
+        if (IsDeveloperMachineExempt())
+        {
+            return (false, false, "developer-machine-excluded");
+        }
+
         AddFolder(weekly);
         var key = weekly["autoErrors"] is JsonArray { Count: > 0 } ? AutomaticErrorForwardingKey() : null;
         if (key is null)
@@ -1512,6 +1541,7 @@ public static partial class DeveloperHub
         string LegacyMachineId,
         byte[]? TestKeyPem,
         DateTimeOffset ValidUntilUtc,
+        long CachedAtTickMs,
         HNMO.Integrity.EffectiveFeaturePolicyState State);
 
     private sealed record PersistedPolicySnapshot(

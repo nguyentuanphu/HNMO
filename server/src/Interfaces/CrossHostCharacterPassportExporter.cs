@@ -81,7 +81,8 @@ public sealed record PassportEquippedItemDescriptor(
     int AncientSetId,
     IReadOnlyList<int> SocketOptionIds,
     int HarmonyOptionId,
-    int HarmonyLevel);
+    int HarmonyLevel,
+    bool IsFunClone = false);
 
 /// <summary>Input character snapshot for <see cref="CrossHostCharacterPassportExporter"/>.</summary>
 public sealed record CrossHostPassportExportInput(
@@ -198,6 +199,7 @@ public static partial class CrossHostCharacterPassportExporter
         }
 
         var equipped = (input.EquippedItems ?? Array.Empty<PassportEquippedItemDescriptor>())
+            .Where(e => !e.IsFunClone)
             .Where(i => i is not null)
             .Take(12)
             .ToArray();

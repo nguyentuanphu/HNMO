@@ -60,6 +60,18 @@ public sealed class SeasonalPackPayload
     /// <summary>Gets or sets the holiday boss/invasion spawns.</summary>
     [JsonPropertyName("holidayInvasions")]
     public List<SignedInvasionDefinition> HolidayInvasions { get; set; } = new();
+
+    /// <summary>Gets or sets the holiday EXP multiplier (1.0 = no change).</summary>
+    [JsonPropertyName("experienceMultiplier")]
+    public double ExperienceMultiplier { get; set; } = 1.0;
+
+    /// <summary>Gets or sets the holiday item drop multiplier (1.0 = no change).</summary>
+    [JsonPropertyName("itemDropMultiplier")]
+    public double ItemDropMultiplier { get; set; } = 1.0;
+
+    /// <summary>Gets or sets the holiday Zen drop multiplier (1.0 = no change).</summary>
+    [JsonPropertyName("zenDropMultiplier")]
+    public double ZenDropMultiplier { get; set; } = 1.0;
 }
 
 /// <summary>
@@ -250,6 +262,17 @@ public sealed class HolidayOptInApplier : ILiveConfigDomainHook
                 "HOLIDAY_OUTSIDE_WINDOW",
                 "Holiday event window has ended or not yet started; reverted to defaults.",
                 "Sự kiện mùa đã kết thúc hoặc chưa bắt đầu; đã khôi phục mặc định.");
+        }
+
+        if (!SignedMapPackVerifier.IsFiniteInRange(payload.ExperienceMultiplier, 0.1, 10.0)
+            || !SignedMapPackVerifier.IsFiniteInRange(payload.ItemDropMultiplier, 0.1, 10.0)
+            || !SignedMapPackVerifier.IsFiniteInRange(payload.ZenDropMultiplier, 0.1, 10.0))
+        {
+            return SignedPackVerificationResult<SeasonalPackPayload>.Fail(
+                SignedEnvelopeStatus.BoundsViolation,
+                "HOLIDAY_RATES_INVALID",
+                "Holiday EXP or drop multipliers are out of bounds; reverted to defaults.",
+                "Hệ số EXP hoặc rơi đồ sự kiện vượt giới hạn; đã khôi phục mặc định.");
         }
 
         var isClassic = LiveConfigReloadService.IsClassicTarget(context.RealmKey)

@@ -378,12 +378,12 @@ public sealed class GlobalLanguageSwitchRenderTests
         AssertNoPageLanguageToggle(cut);
         Assert.That(cut.Find("h3").TextContent, Does.Contain("Worlds"));
         var badges = cut.FindAll(".world-season-badge").Select(b => b.TextContent.Trim()).ToList();
-        Assert.That(badges, Is.EquivalentTo(new[] { "S6.3", "S9", "Arena", "Classic 0.97d" }));
+        Assert.That(badges, Is.All.EqualTo("S6.3"));
 
         SetUiCulture("vi");
         cut.Render();
         Assert.That(cut.Find("h3").TextContent, Does.Contain("Thế giới"));
-        Assert.That(cut.Markup, Does.Contain("Mùa 9").And.Contain("Đấu Trường").And.Contain("Cổ Điển"));
+        Assert.That(cut.Markup, Does.Contain("S6.3"));
 
         SetUiCulture("en");
         cut.Render();

@@ -37,6 +37,7 @@ public sealed partial class MainWindow : Window
     private readonly HttpClient _httpClient;
     private readonly bool _ownsHttpClient;
     private readonly ICredentialStore _credentialStore;
+    private IReadOnlyDictionary<SavedServerEntry, (string OldKey, string NewKey)> _movedLogins = new Dictionary<SavedServerEntry, (string OldKey, string NewKey)>();
     private readonly Func<ProcessStartInfo, Process?> _processStarter;
     private readonly ClientSettings _settings;
     private readonly List<SavedServerEntry> _servers = new();
@@ -310,6 +311,7 @@ public sealed partial class MainWindow : Window
 
         this._selectedServer = entry;
         this._settings.SelectedServerKey = entry.GetStableKey();
+        this.LoadSavedCredentialsForSelectedServer();
         this.PersistCatalog();
         this.RenderAllUi();
 
@@ -640,6 +642,7 @@ public sealed partial class MainWindow : Window
     {
         var saved = ServerCatalog.Load(ServerCatalog.GetCatalogFilePath(this._userDataDir));
         this._servers.AddRange(saved);
+        this._movedLogins = ServerCatalog.FindMovedLogins(saved, s => s.GetLegacyCredentialKey(), s => s.GetCredentialKey());
 
         var profileResult = HostProfileLoader.Load(HostProfileLoader.LauncherDirectory);
         if (profileResult.Status == HostProfileStatus.Loaded && profileResult.Profile is { } profile)
@@ -668,7 +671,8 @@ public sealed partial class MainWindow : Window
         if (this._selectedServer is null && !string.IsNullOrWhiteSpace(this._settings.SelectedServerKey))
         {
             this._selectedServer = this._servers.FirstOrDefault(s =>
-                string.Equals(s.GetStableKey(), this._settings.SelectedServerKey, StringComparison.OrdinalIgnoreCase));
+                string.Equals(s.GetStableKey(), this._settings.SelectedServerKey, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(s.GetLegacyCredentialKey(), this._settings.SelectedServerKey, StringComparison.OrdinalIgnoreCase));
         }
 
         this._selectedServer ??= this._servers.FirstOrDefault();
@@ -1431,14 +1435,27 @@ public sealed partial class MainWindow : Window
 
     private void LoadSavedCredentialsForSelectedServer()
     {
-        if (this._selectedServer is null || this._passwordUsernameBox is null || this._passwordSecretBox is null)
+        if (this._passwordUsernameBox is null || this._passwordSecretBox is null)
+        {
+            return;
+        }
+
+        // What was typed or filled in for another server must not stay in the boxes.
+        this._passwordUsernameBox.Text = string.Empty;
+        this._passwordSecretBox.Text = string.Empty;
+        if (this._passwordRememberCheckBox is not null)
+        {
+            this._passwordRememberCheckBox.IsChecked = false;
+        }
+
+        if (this._selectedServer is null)
         {
             return;
         }
 
         try
         {
-            var saved = this._credentialStore.TryLoad(this._selectedServer.GetStableKey());
+            var saved = this._credentialStore.TryLoad(this._selectedServer.GetCredentialKey()) ?? this.TakeMovedLogin(this._selectedServer);
             if (saved is { } pair && !string.IsNullOrEmpty(pair.Username))
             {
                 this._passwordUsernameBox.Text = pair.Username;
@@ -1453,6 +1470,24 @@ public sealed partial class MainWindow : Window
         {
             // Keychain read failure must never break server selection.
         }
+    }
+
+    // 1.0.9 and older launchers saved the login under the id which the server gave itself.
+    private (string Username, string Password)? TakeMovedLogin(SavedServerEntry server)
+    {
+        if (!this._movedLogins.TryGetValue(server, out var keys)
+            || !string.Equals(keys.NewKey, server.GetCredentialKey(), StringComparison.Ordinal)
+            || this._credentialStore.TryLoad(keys.OldKey) is not { } login)
+        {
+            return null;
+        }
+
+        if (this._credentialStore.Save(keys.NewKey, login.Username, login.Password))
+        {
+            this._credentialStore.Delete(keys.OldKey);
+        }
+
+        return login;
     }
 
     internal async Task SignInWithPasswordAndPlayAsync()
@@ -1492,11 +1527,11 @@ public sealed partial class MainWindow : Window
         {
             if (this._passwordRememberCheckBox?.IsChecked == true)
             {
-                this._credentialStore.Save(server.GetStableKey(), loginName, password);
+                this._credentialStore.Save(server.GetCredentialKey(), loginName, password);
             }
             else
             {
-                this._credentialStore.Delete(server.GetStableKey());
+                this._credentialStore.Delete(server.GetCredentialKey());
             }
         }
         catch (Exception)
@@ -2046,6 +2081,7 @@ public sealed partial class MainWindow : Window
             added.ServerId);
         this._selectedServer = upserted;
         this._settings.SelectedServerKey = upserted.GetStableKey();
+        this.LoadSavedCredentialsForSelectedServer();
         this.PersistCatalog();
         this.RenderAllUi();
         await this.RefreshServerAsync(upserted, ct).ConfigureAwait(true);
@@ -2157,6 +2193,7 @@ public sealed partial class MainWindow : Window
         this._servers.Remove(this._selectedServer);
         this._selectedServer = this._servers.FirstOrDefault();
         this._settings.SelectedServerKey = this._selectedServer?.GetStableKey();
+        this.LoadSavedCredentialsForSelectedServer();
         this.PersistCatalog();
         this.RenderAllUi();
     }

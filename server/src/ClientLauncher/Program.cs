@@ -6,9 +6,11 @@ namespace HNMO.ClientLauncher;
 
 using System.IO;
 using System.IO.Pipes;
+using System.Net.Http;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Windows.Forms;
+using HNMO.ClientLauncher.Core;
 
 /// <summary>
 /// The static main program.
@@ -94,20 +96,61 @@ internal static class Program
             {
                 TryForwardJoinUriToPrimary(args[0]);
             }
+            else if (!string.IsNullOrWhiteSpace(relaunchServerKey))
+            {
+                TryForwardJoinUriToPrimary(BrandShortcutService.FormatSelectServerIpcMessage(relaunchServerKey, relaunchSeason));
+            }
 
             return;
         }
 
-        using var form = new MainForm(joinRequest, null, null, relaunchServerKey, relaunchSeason);
-        using var pipeCts = new System.Threading.CancellationTokenSource();
-        _ = RunJoinPipeServerAsync(form, pipeCts.Token);
+        using var incidentHttp = new HttpClient { Timeout = AutoIncidentReporter.DefaultTimeout };
+        var reporter = AutoIncidentReporter.CreateDefault(incidentHttp);
+        reporter.RegisterUnhandledExceptionHooks();
+        var handoffFlushTask = reporter.StartHandoffSpoolFlush();
         try
         {
-            Application.Run(form);
+            Application.ThreadException += (_, e) =>
+            {
+                _ = reporter.ReportCrashAsync(e.Exception, "P0");
+
+                // Windows Forms shows its own message only as long as nobody listens; without one the fault goes unnoticed.
+                using var dialog = new ThreadExceptionDialog(e.Exception);
+                if (dialog.ShowDialog() == DialogResult.Abort)
+                {
+                    Application.Exit();
+                }
+            };
+
+            var gateResult = LauncherStartupGate.EvaluateDefaultLauncherFolder();
+            if (!gateResult.Allowed)
+            {
+                MessageBox.Show(gateResult.Message, "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            var (sealOk, sealMessage) = LauncherStartupGate.VerifyCopyrightMetadataSeal(typeof(Program).Assembly, null, null, reporter);
+            if (!sealOk)
+            {
+                MessageBox.Show(sealMessage, "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            using var form = new MainForm(joinRequest, null, null, relaunchServerKey, relaunchSeason);
+            using var pipeCts = new System.Threading.CancellationTokenSource();
+            _ = RunJoinPipeServerAsync(form, pipeCts.Token);
+            try
+            {
+                Application.Run(form);
+            }
+            finally
+            {
+                pipeCts.Cancel();
+            }
         }
         finally
         {
-            pipeCts.Cancel();
+            AutoIncidentReporter.WaitForHandoffFlushBestEffort(handoffFlushTask);
         }
     }
 
@@ -161,26 +204,44 @@ internal static class Program
                 using var reader = new StreamReader(server, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
                 var line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(line)
-                    && UriSchemeRegistrar.TryParseJoinUri(line, out var forwarded)
-                    && forwarded is not null
                     && !cancellationToken.IsCancellationRequested
                     && form.IsHandleCreated
                     && !form.IsDisposed
                     && !form.Disposing)
                 {
-                    try
+                    if (BrandShortcutService.TryParseSelectServerIpcMessage(line, out var serverKey, out var season))
                     {
-                        form.BeginInvoke(() =>
+                        try
                         {
-                            if (!form.IsDisposed && !form.Disposing)
+                            form.BeginInvoke(() =>
                             {
-                                form.ReceiveExternalJoinRequest(forwarded);
-                            }
-                        });
+                                if (!form.IsDisposed && !form.Disposing)
+                                {
+                                    form.ReceiveExternalServerSelection(serverKey, season);
+                                }
+                            });
+                        }
+                        catch (InvalidOperationException)
+                        {
+                            // Primary form handle closed or disposed while forwarding selection.
+                        }
                     }
-                    catch (InvalidOperationException)
+                    else if (UriSchemeRegistrar.TryParseJoinUri(line, out var forwarded) && forwarded is not null)
                     {
-                        // Primary form handle closed or disposed while forwarding join URI.
+                        try
+                        {
+                            form.BeginInvoke(() =>
+                            {
+                                if (!form.IsDisposed && !form.Disposing)
+                                {
+                                    form.ReceiveExternalJoinRequest(forwarded);
+                                }
+                            });
+                        }
+                        catch (InvalidOperationException)
+                        {
+                            // Primary form handle closed or disposed while forwarding join URI.
+                        }
                     }
                 }
             }

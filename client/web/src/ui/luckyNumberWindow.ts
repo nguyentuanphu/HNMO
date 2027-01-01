@@ -158,7 +158,7 @@ export class LuckyNumberWindow {
     }
 
     if (!s.enabled) {
-      body.append(el('p', L('Daily Lucky Number is currently turned off on this server.', 'Tính năng Con số may mắn hiện đang tắt trên máy chủ.'), 'hnmo-muted'));
+      body.append(el('p', L('Daily Lucky Number is currently turned off on this server.', 'Tính năng Con số may mắn hiện đang tắt trên server.'), 'hnmo-muted'));
       return;
     }
 

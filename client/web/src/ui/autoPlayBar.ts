@@ -4,6 +4,7 @@
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { uiScale } from './nativeText.js';
 import { onLanguageChange, translate } from '../i18n.js';
+import { applySeasonNineArtStyle } from './seasonNineLook.js';
 
 interface BarModel extends RmlModel {
   position_text: string; mu_helper_active: boolean; config_hint: string; start_hint: string; stop_hint: string;
@@ -39,6 +40,10 @@ export class AutoPlayBar {
     if (this.closed) { doc.close(); return; }
     this.doc = doc;
     this.doc.host.style.zIndex = '25';
+    applySeasonNineArtStyle(doc.root, `
+      #panel { background-image: url("__S9_ART__/header_plate_s9.png") !important; background-size: 100% 100% !important; color: #fffaf2 !important; }
+      #position, .pos-text { color: #ffe2b0 !important; }
+    `);
     const panel = this.doc.$('#panel');
     if (panel) {
       panel.style.pointerEvents = 'auto';

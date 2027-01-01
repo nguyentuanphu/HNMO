@@ -193,6 +193,13 @@ public class BotConfiguration
     public bool LongConversations { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets a value indicating whether bots occasionally post ambient persona chat in safe zones and markets
+    /// (see <see cref="OfflineSmartBotChatEngine"/>).
+    /// </summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_SmartAmbientChat_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_SmartAmbientChat_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public bool SmartAmbientChat { get; set; } = false;
+
+    /// <summary>
     /// Gets or sets a value indicating whether a bot in the party of a player fights the same monster as the player and
     /// waits for the player after a death (see <see cref="BotTeamPlay"/>).
     /// </summary>
@@ -217,13 +224,25 @@ public class BotConfiguration
     /// Gets or sets a value indicating whether bots sell simple gear which they found in a personal store (see <see cref="BotStore"/>).
     /// </summary>
     [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_PersonalStores_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_PersonalStores_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
-    public bool PersonalStores { get; set; }
+    public bool PersonalStores { get; set; } = true;
 
     /// <summary>
     /// Gets or sets the number of items which an account can buy from bots in a day.
     /// </summary>
     [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_MaximumPurchasesPerDay_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_MaximumPurchasesPerDay_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
     public int MaximumPurchasesPerDay { get; set; } = 5;
+
+    /// <summary>Gets or sets the minimum host price in Zen for a Jewel of Bless sold by a bot.</summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_BlessStorePrice_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_BlessStorePrice_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public long BlessStorePrice { get; set; } = 9_000_000;
+
+    /// <summary>Gets or sets the minimum host price in Zen for a Jewel of Soul sold by a bot.</summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_SoulStorePrice_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_SoulStorePrice_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public long SoulStorePrice { get; set; } = 6_000_000;
+
+    /// <summary>Gets or sets the minimum host price in Zen for a Jewel of Chaos sold by a bot.</summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_ChaosStorePrice_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_ChaosStorePrice_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public long ChaosStorePrice { get; set; } = 1_000_000;
 
     /// <summary>
     /// Gets or sets a value indicating whether bots found small guilds of their own and join them
@@ -310,6 +329,48 @@ public class BotConfiguration
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+
+    /// <summary>
+    /// Applies a 1-click bot population preset (<see cref="HNMO.Interfaces.BotPresetsAndAntiKsPolicy"/>)
+    /// bounded safely by <see cref="HNMO.Interfaces.BotPopulationCapacityAdvisor"/>.
+    /// </summary>
+    /// <param name="presetId">The population preset identifier.</param>
+    /// <param name="maxPlayers">Maximum realm player capacity.</param>
+    /// <param name="isHostLinked">Whether the host is linked to Hub.</param>
+    /// <returns>The resolved preset profile.</returns>
+    public HNMO.Interfaces.BotPopulationPresetProfile ApplyPopulationPreset(
+        HNMO.Interfaces.BotPopulationPresetId presetId,
+        int maxPlayers = 200,
+        bool isHostLinked = false)
+    {
+        var profile = HNMO.Interfaces.BotPresetsAndAntiKsPolicy.GetPreset(presetId);
+        var (targetPeak, check) = HNMO.Interfaces.BotPresetsAndAntiKsPolicy.EvaluatePresetForHour(
+            profile,
+            profile.PeakStartHourUtc,
+            maxPlayers,
+            isHostLinked);
+        var charsPerAccount = Math.Clamp(profile.CharsPerAccount, 1, MaxCharactersPerAccountLimit);
+        this.MaxCharactersPerAccount = charsPerAccount;
+        this.NumberOfAccounts = Math.Max(0, (int)Math.Ceiling(Math.Min(profile.BotAccounts * charsPerAccount, Math.Max(0, Math.Max(targetPeak, check.EffectiveAllowedBots))) / (double)charsPerAccount));
+        this.BotCapacityPercent = Math.Clamp((int)Math.Round(profile.BotCapacityPct), 1, 100);
+        this.PresenceRotation = true;
+        this.MinOnlineSharePercent = Math.Clamp((int)Math.Round(profile.OffPeakMultiplier * 100.0), 10, 100);
+        return profile;
+    }
+
+    /// <summary>
+    /// Applies a bot gear tier preset (<see cref="HNMO.Interfaces.BotGearTierPresets"/>) to
+    /// <see cref="MaxWearItemLevel"/> and <see cref="AllowExcellentGear"/>.
+    /// </summary>
+    /// <param name="presetId">The gear tier preset identifier.</param>
+    /// <returns>The resolved ceiling result.</returns>
+    public HNMO.Interfaces.BotGearCeilingResult ApplyGearTierPreset(HNMO.Interfaces.BotGearTierPresetId presetId)
+    {
+        var ceiling = HNMO.Interfaces.BotGearTierPresets.Evaluate(presetId, this.MaxWearItemLevel);
+        this.MaxWearItemLevel = ceiling.EffectiveMaxItemLevel;
+        this.AllowExcellentGear = ceiling.EffectiveExcellentAllowed;
+        return ceiling;
+    }
 
     /// <summary>
     /// Picks a spawn gate on an allowed map when a class's home map is forbidden for bots.

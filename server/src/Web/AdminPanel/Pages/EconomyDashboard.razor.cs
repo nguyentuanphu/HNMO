@@ -80,7 +80,9 @@ public partial class EconomyDashboard : ComponentBase
             this._configuration = JsonSerializer.Deserialize<EconomyConfiguration>(JsonSerializer.Serialize(cfg))
                 ?? new EconomyConfiguration();
 
-            this._snapshots = await this.EconomyOperations.LoadHistoryAsync(this._configuration.FileName, 30, default).ConfigureAwait(true);
+            this._snapshots = this._configuration.Enabled
+                ? await this.EconomyOperations.LoadHistoryAsync(this._configuration.FileName, 30, default).ConfigureAwait(true)
+                : [];
 
             var (_, _, escrowCfgSaved) = await PlugInSettings.ReadStoredAsync<EscrowConfiguration>(
                 this.PersistenceContextProvider,
@@ -108,7 +110,7 @@ public partial class EconomyDashboard : ComponentBase
 
     private async Task CaptureNowAsync()
     {
-        if (this._configuration is not { } cfg)
+        if (this._configuration is not { } cfg || !cfg.Enabled)
         {
             return;
         }

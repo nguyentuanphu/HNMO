@@ -160,3 +160,7 @@
 .attr-lines span.buffed { color: token(accent-gold); }
 /* A line with a hint (the damage, the critical damage rate) shows it while the pointer is over it. */
 .attr-lines span.hinted { pointer-events: auto; }
+
+.kills-text { display: block; position: absolute; left: 16px; top: 376px; width: calc(158px * var(--root-scale)); height: calc(12px * var(--root-scale)); font-size: calc(8.5px * var(--root-scale)); overflow: hidden; text-align: left; color: token(text-primary); white-space: nowrap; }
+.kills-text.hidden { display: none; }
+.kills-text .text-fit { display: block; width: 100%; white-space: nowrap; text-align: left; }

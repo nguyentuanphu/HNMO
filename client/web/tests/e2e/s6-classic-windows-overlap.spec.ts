@@ -13,7 +13,7 @@ const LAYOUT_CHECK_JS = `((panel) => {
     const el = node.parentElement;
     if (!el || el.offsetParent === null) continue;
     const cs = getComputedStyle(el);
-    if (parseFloat(cs.opacity) < 0.1 || cs.visibility === 'hidden') continue;
+    if (parseFloat(cs.opacity) < 0.1 || cs.visibility === 'hidden' || (typeof el.checkVisibility === 'function' && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }))) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
     const r = range.getBoundingClientRect();

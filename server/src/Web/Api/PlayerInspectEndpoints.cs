@@ -35,10 +35,13 @@ public static class PlayerInspectEndpoints
 
         services.TryAddSingleton<IPlayerInspectPrivacyStore>(sp =>
         {
-            var backend = sp.GetService<IHnmoPlayerStateRowBackend>();
-            return backend is not null
-                ? new StateRowPlayerInspectPrivacyStore(backend)
-                : new InMemoryPlayerInspectPrivacyStore();
+            var backend = sp.GetService<IHnmoPlayerStateRowBackend>()
+                ?? HnmoPlayerStateRowStoreRegistry.GetBackend(
+                    System.IO.Path.Combine(
+                        AppContext.BaseDirectory,
+                        "save",
+                        HNMO.GameLogic.PlugIns.HnmoStateStore.StateFileName));
+            return new StateRowPlayerInspectPrivacyStore(backend);
         });
         services.TryAddSingleton<IInspectWorldProvider>(sp =>
             new GameServerInspectWorldProvider(sp.GetService<IDictionary<int, IGameServer>>() ?? new Dictionary<int, IGameServer>()));
@@ -78,7 +81,7 @@ public static class PlayerInspectEndpoints
     {
         httpContext.Response.Headers.CacheControl = "no-store";
 
-        if (!TryGetAuthenticatedPlayer(httpContext.User, out var accountKey, out var requesterCharacterName))
+        if (!TryGetAuthenticatedPlayer(httpContext, out var accountKey, out var requesterCharacterName))
         {
             return Results.Json(new InspectErrorDto { Error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
         }
@@ -109,7 +112,7 @@ public static class PlayerInspectEndpoints
     {
         httpContext.Response.Headers.CacheControl = "no-store";
 
-        if (!TryGetAuthenticatedPlayer(httpContext.User, out var accountKey, out var claimCharacter))
+        if (!TryGetAuthenticatedPlayer(httpContext, out var accountKey, out var claimCharacter))
         {
             return Task.FromResult(Results.Json(new InspectErrorDto { Error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized));
         }
@@ -132,7 +135,7 @@ public static class PlayerInspectEndpoints
     {
         httpContext.Response.Headers.CacheControl = "no-store";
 
-        if (!TryGetAuthenticatedPlayer(httpContext.User, out var accountKey, out var claimCharacter))
+        if (!TryGetAuthenticatedPlayer(httpContext, out var accountKey, out var claimCharacter))
         {
             return Task.FromResult(Results.Json(new InspectErrorDto { Error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized));
         }
@@ -151,24 +154,47 @@ public static class PlayerInspectEndpoints
         return Task.FromResult(Results.Json(outcome.ErrorPayload ?? new InspectErrorDto { Error = "invalid_request" }, statusCode: outcome.StatusCode));
     }
 
-    private static bool TryGetAuthenticatedPlayer(ClaimsPrincipal? user, out string accountKey, out string? characterName)
+    private static bool TryGetAuthenticatedPlayer(HttpContext httpContext, out string accountKey, out string? characterName)
     {
         accountKey = string.Empty;
         characterName = null;
 
+        var user = httpContext.User;
         if (user?.Identity?.IsAuthenticated != true)
         {
             return false;
         }
 
+        // Requests forwarded from the Web Bridge authenticate via X-Api-Key ("HNMO.ApiKey")
+        // and stamp the verified player session login in X-HNMO-Player-Login.
+        var isApiKeyClient = user.HasClaim(c => c.Type == "hnmo:api-client-id")
+            || string.Equals(user.Identity.AuthenticationType, "HNMO.ApiKey", StringComparison.OrdinalIgnoreCase);
+        if (isApiKeyClient)
+        {
+            var bridgeLogin = httpContext.Request.Headers["X-HNMO-Player-Login"].FirstOrDefault()?.Trim();
+            if (string.IsNullOrWhiteSpace(bridgeLogin))
+            {
+                return false;
+            }
+
+            accountKey = bridgeLogin;
+            characterName = httpContext.Request.Headers["X-HNMO-Player-Character"].FirstOrDefault()?.Trim();
+            return true;
+        }
+
         accountKey = user.FindFirstValue("account")
+            ?? user.FindFirstValue("AccountId")
+            ?? user.FindFirstValue("account_id")
+            ?? user.FindFirstValue("PlayerSession")
             ?? user.FindFirstValue(ClaimTypes.NameIdentifier)
             ?? user.FindFirstValue(ClaimTypes.Name)
             ?? user.Identity.Name
             ?? string.Empty;
 
         characterName = user.FindFirstValue("character")
-            ?? user.FindFirstValue("characterName");
+            ?? user.FindFirstValue("characterName")
+            ?? user.FindFirstValue("CharacterName")
+            ?? user.FindFirstValue("character_name");
 
         return !string.IsNullOrWhiteSpace(accountKey);
     }
@@ -202,10 +228,11 @@ public sealed class GameServerInspectWorldProvider(IDictionary<int, IGameServer>
             var match = players.FirstOrDefault(p =>
                 p.IsConnected
                 && p.SelectedCharacter is { } ch
+                && ch.CharacterStatus != HNMO.DataModel.Entities.CharacterStatus.GameMaster
                 && string.Equals(ch.Name, characterName, StringComparison.OrdinalIgnoreCase));
             if (match is not null)
             {
-                return await ToSnapshotAsync(gs, match, realmKey).ConfigureAwait(false);
+                return await ToSnapshotAsync(gs, match).ConfigureAwait(false);
             }
         }
 
@@ -220,25 +247,29 @@ public sealed class GameServerInspectWorldProvider(IDictionary<int, IGameServer>
             var players = await gs.Context.GetPlayersAsync().ConfigureAwait(false);
             var match = players.FirstOrDefault(p =>
                 p.IsConnected
-                && p.SelectedCharacter is not null
+                && p.SelectedCharacter is { } ch
+                && ch.CharacterStatus != HNMO.DataModel.Entities.CharacterStatus.GameMaster
                 && p.Account is { } acc
                 && string.Equals(acc.LoginName, accountKey, StringComparison.OrdinalIgnoreCase));
             if (match is not null)
             {
-                return await ToSnapshotAsync(gs, match, realmKey).ConfigureAwait(false);
+                return await ToSnapshotAsync(gs, match).ConfigureAwait(false);
             }
         }
 
         return null;
     }
 
-    private static async ValueTask<InspectPlayerSnapshot> ToSnapshotAsync(GameServer gs, Player player, string realmKey)
+    private static async ValueTask<InspectPlayerSnapshot> ToSnapshotAsync(GameServer gs, Player player)
     {
         var ch = player.SelectedCharacter!;
         var mapId = player.CurrentMap?.MapId ?? (int)(ch.CurrentMap?.Number ?? 0);
         var pos = player.Position;
         var level = (int)(player.Attributes?[Stats.Level] ?? 1);
         var resets = (int)(player.Attributes?[Stats.Resets] ?? 0);
+        var serverRealm = string.IsNullOrWhiteSpace(HnmoSeasonInstance.Current)
+            ? "s6"
+            : HnmoSeasonInstance.Current.Trim().ToLowerInvariant();
 
         string? guildName = null;
         if (player.GuildStatus is { } guildStatus)
@@ -263,7 +294,7 @@ public sealed class GameServerInspectWorldProvider(IDictionary<int, IGameServer>
 
         return new InspectPlayerSnapshot
         {
-            RealmKey = realmKey,
+            RealmKey = serverRealm,
             AccountKey = player.Account?.LoginName ?? ch.Name,
             CharacterName = ch.Name,
             ClassNumber = ch.CharacterClass?.Number ?? 0,
@@ -274,6 +305,7 @@ public sealed class GameServerInspectWorldProvider(IDictionary<int, IGameServer>
             MapId = mapId,
             PositionX = pos.X,
             PositionY = pos.Y,
+            IsGameMaster = ch.CharacterStatus == HNMO.DataModel.Entities.CharacterStatus.GameMaster,
             EquippedSlots = slots,
         };
     }

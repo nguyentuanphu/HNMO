@@ -136,15 +136,36 @@ test('in the game: reset and relife notices, the character window\'s reset count
   await page.evaluate(() => (window as unknown as Win).__game.resets?.act(5));
   await expect.poll(() => sent(page).then((list) => list.find((s) => s.name === 'HnmoResetsAction')?.fields)).toEqual({ Action: 5 });
 
-  // Vietnamese.
-  if (await page.locator('#hudToolsToggle').isVisible()) await page.locator('#hudToolsToggle').click();
-  await page.locator('.language-picker button[data-lang="vi"]:visible').first().click();
+  // Vietnamese (via in-game System menu -> Language button).
+  const toggleGameLanguage = async () => {
+    const sysHost = page.locator('.rml-sys_menu');
+    if (!(await sysHost.isVisible().catch(() => false))) {
+      await page.keyboard.press('u');
+      const menuHost = page.locator('.rml-window_menu');
+      if (await menuHost.waitFor({ state: 'attached', timeout: 5_000 }).then(() => true).catch(() => false)) {
+        await page.evaluate(() => {
+          const host = document.querySelector('.rml-window_menu');
+          const rows = [...(host?.shadowRoot?.querySelectorAll('.menu-row') ?? [])];
+          const sys = rows.find((r) => /System|Hệ thống/i.test(r.textContent ?? ''));
+          if (sys instanceof HTMLElement) sys.click();
+        });
+      } else {
+        await page.keyboard.press('Escape');
+      }
+      await sysHost.waitFor({ state: 'attached', timeout: 5_000 });
+    }
+    await page.evaluate(() => {
+      const btn = document.querySelector('.rml-sys_menu')?.shadowRoot?.getElementById('btn_language');
+      if (btn instanceof HTMLElement) btn.click();
+    });
+  };
+  await toggleGameLanguage();
   // The Vietnamese texts load after the click: feed again until the notice is in Vietnamese.
   await expect(async () => {
     await feed(page, STATE(CHARACTER(4, 1, 4, { vip: true }), { type: 'reset', result: 'Ok', count: 0 }));
     expect(await chat(page)).toContain('Đã reset lần 4 (VIP). Hôm nay: 4/20 lần reset.');
   }).toPass({ timeout: 60_000 });
-  await page.locator('.language-picker button[data-lang="en"]:visible').first().click();
+  await toggleGameLanguage();
   await page.goto('about:blank');
   await expectNoPageErrors(errors);
 });

@@ -240,16 +240,16 @@ public sealed class MacPlayerLauncherHardeningTests
             Assert.That(LauncherFailureMessages.FormatException(quotaEx, LauncherLanguage.English, logPath), Does.Contain("disk space"));
             Assert.That(LauncherFailureMessages.FormatException(quotaEx, LauncherLanguage.Vietnamese, logPath), Does.Contain("dung lượng trống"));
 
-            Assert.That(LauncherFailureMessages.FormatException(dnsEx, LauncherLanguage.English, logPath), Does.Contain("DNS"));
-            Assert.That(LauncherFailureMessages.FormatException(dnsEx, LauncherLanguage.Vietnamese, logPath), Does.Contain("DNS"));
+            Assert.That(LauncherFailureMessages.FormatException(dnsEx, LauncherLanguage.English, logPath), Does.Contain("game host address"));
+            Assert.That(LauncherFailureMessages.FormatException(dnsEx, LauncherLanguage.Vietnamese, logPath), Does.Contain("server game"));
 
-            Assert.That(LauncherFailureMessages.FormatException(refusedEx, LauncherLanguage.English, logPath), Does.Contain("refused"));
+            Assert.That(LauncherFailureMessages.FormatException(refusedEx, LauncherLanguage.English, logPath), Does.Contain("isn't accepting connections"));
             Assert.That(LauncherFailureMessages.FormatException(refusedEx, LauncherLanguage.Vietnamese, logPath), Does.Contain("chủ server"));
 
             Assert.That(LauncherFailureMessages.FormatException(timeoutEx, LauncherLanguage.English, logPath), Does.Contain("timed out"));
             Assert.That(LauncherFailureMessages.FormatException(timeoutEx, LauncherLanguage.Vietnamese, logPath), Does.Contain("Hết thời gian chờ"));
 
-            Assert.That(LauncherFailureMessages.FormatException(tlsEx, LauncherLanguage.English, logPath), Does.Contain("TLS"));
+            Assert.That(LauncherFailureMessages.FormatException(tlsEx, LauncherLanguage.English, logPath), Does.Contain("secure connection"));
             Assert.That(LauncherFailureMessages.FormatException(tlsEx, LauncherLanguage.Vietnamese, logPath), Does.Contain("chủ server"));
 
             Assert.That(httpUrlEx, Is.InstanceOf<InvalidOperationException>());
@@ -336,6 +336,45 @@ public sealed class MacPlayerLauncherHardeningTests
             Assert.That(official.Host, Is.EqualTo("play.hnmo.example"));
             Assert.That(official.WebsiteUrl, Is.EqualTo("https://hnmo.example"));
         });
+    }
+
+    /// <summary>A link with the website of a saved server but another host never gets the login of that server.</summary>
+    /// <param name="serverId">The id in the link.</param>
+    [TestCase("srv-1")]
+    [TestCase(null)]
+    public void AKnownWebsiteWithAnotherHostHasItsOwnLogin(string? serverId)
+    {
+        var servers = new List<SavedServerEntry>();
+        var saved = ServerCatalog.UpsertServer(servers, "play.home.example", 44406, "Home", "s6", "https://home.example", "srv-1");
+
+        var other = ServerCatalog.UpsertServer(servers, "other.example", 44406, "Home", "s6", "https://home.example", serverId);
+
+        Assert.That(other, Is.Not.SameAs(saved));
+        Assert.That(other.GetCredentialKey(), Is.Not.EqualTo(saved.GetCredentialKey()));
+    }
+
+    /// <summary>The login stays the same one when the realm changes and when the website tells its id.</summary>
+    [Test]
+    public void TheLoginOfAServerStaysItsOwn()
+    {
+        var server = new SavedServerEntry { Host = "Play.Home.example", Port = 44406, WebsiteUrl = "https://home.example/" };
+        var key = server.GetCredentialKey();
+        server.Port = 44506;
+        server.ServerId = "srv-1";
+        Assert.That(server.GetCredentialKey(), Is.EqualTo(key));
+    }
+
+    /// <summary>A login of 1.0.9 is found again when it can belong to one server alone.</summary>
+    [Test]
+    public void OldLoginsAreOnlyMovedWhenTheyAreClear()
+    {
+        var alone = new SavedServerEntry { ServerId = "a", Host = "a.example", Port = 44406, WebsiteUrl = "https://a.example" };
+        var one = new SavedServerEntry { ServerId = "same", Host = "b.example", Port = 44406, WebsiteUrl = "https://b.example" };
+        var two = new SavedServerEntry { ServerId = "SAME", Host = "c.example", Port = 44406, WebsiteUrl = "https://c.example" };
+
+        var moved = ServerCatalog.FindMovedLogins([alone, one, two], s => s.GetLegacyCredentialKey(), s => s.GetCredentialKey());
+
+        Assert.That(moved.Select(pair => (pair.Key, pair.Value)), Is.EqualTo(new[] { (alone, ("a", alone.GetCredentialKey())) }));
     }
 
     [Test]

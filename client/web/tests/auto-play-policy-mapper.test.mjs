@@ -51,7 +51,7 @@ test('clamps VIP tier and evaluates Free, VIP, HigherVIP, and Disabled gates in 
   const disabledVi = evaluateAutoPlayFeature('autoParty', policy, 2, 'vi');
   assert.equal(disabledVi.allowed, false);
   assert.equal(disabledVi.lockedReason, 'disabled-by-host');
-  assert.ok(disabledVi.tooltip.includes('máy chủ tắt'));
+  assert.ok(disabledVi.tooltip.includes('server tắt'));
 
   const allowedHigher = evaluateAutoPlayFeature('offAttack', policy, 2, 'en');
   assert.equal(allowedHigher.allowed, true);
