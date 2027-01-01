@@ -138,13 +138,20 @@ test('AutoPlay fresh-hero defaults OFF and Window 1 single-panel invariants', as
     await expect(win.locator('#tab_0')).toBeHidden();
     await expect(win.locator('#tab_4')).toBeHidden();
     await expect(page.locator('.rml-mu_helper_detail')).toBeHidden();
-    for (const sec of ['combat', 'buffs', 'recovery', 'loot', 'patrol', 'stats']) {
-      await expect(onePage.locator(`[data-ap-section="${sec}"]`)).toHaveCount(1);
+    for (const [tab, expectedSections] of [
+      [0, ['combat']],
+      [1, ['recovery', 'buffs']],
+      [2, ['loot']],
+      [3, ['patrol', 'stats']],
+    ] as const) {
+      await onePage.locator(`[data-ap-tab="${tab}"]`).click();
+      for (const sec of expectedSections) {
+        await expect(onePage.locator(`[data-ap-section="${sec}"]`)).toHaveCount(1);
+      }
     }
     await expect(page.locator('.auto-play-extras')).toHaveCount(0);
     await expect(page.locator('#hnmo-ultimate-autoplay-panel')).toHaveCount(0);
 
-    await onePage.locator('[data-ap-toggle-sec="stats"]').click();
     await expect(onePage.locator('#uap-reset-stats')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(win).toHaveCount(0, { timeout: 20_000 });

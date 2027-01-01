@@ -70,15 +70,16 @@ test('the dialogs are the desktop documents and answer like them', async ({ page
   await expect(page.locator('.mix-method-dialog')).toHaveCount(0);
   await expect.poll(() => answers(page).then((a) => a.slice(6))).toEqual([1, null, null]);
 
-  // The unified 1-page Autoplay panel inside Window 1: Shift+Z (tab 4) expands Loot & Town (Alt+Z, tab 3, is Ultimate: Recovery & Stats).
+  // The unified 5-tab Autoplay panel inside Window 1: Shift+Z opens Loot (tab 2).
   await page.keyboard.press('Shift+Z');
   const helperCfg = page.locator('.rml-mu_helper_config');
   await expect(helperCfg.locator('#panel')).toBeVisible({ timeout: 30_000 });
   await expect(helperCfg.locator('#hnmo_autoplay_onepage')).toBeVisible();
-  await expect(helperCfg.locator('[data-ap-section="loot"]')).not.toHaveClass(/\bcollapsed\b/);
-  await expect(helperCfg.locator('[data-ap-section="loot"] .checkbox-box:visible')).toHaveCount(9);
+  await helperCfg.locator('[data-ap-tab="2"]').click();
+  await expect(helperCfg.locator('[data-ap-section="loot"]')).toBeVisible();
+  await expect(helperCfg.locator('#hnmo-extra-item-input')).toBeVisible();
   await page.screenshot({ path: 'test-results/dialogs-extras.png' });
-  await helperCfg.locator('#btn_exit').click();
+  await helperCfg.locator('#hnmo-ap-close').click();
   await expect(helperCfg).toHaveCount(0);
   await expectNoPageErrors(errors);
 });

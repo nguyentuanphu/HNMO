@@ -99,17 +99,18 @@ test('189, 211, 218, 232: AutoPlayHnmoTabs buttons update config/presets and tri
     hostEl.append(panelEl);
     document.body.append(hostEl);
     tabs.mount(hostEl);
-    // Ensure combat and loot sections are open
-    (hostEl.querySelector('[data-ap-toggle-sec="loot"]') as HTMLElement | null)?.click();
-
-    // 218 + 189: Combat section controls
+    // 218 + 189: Combat section controls (Tab 0)
     (hostEl.querySelector('[data-cfg-step="hunting:1"]') as HTMLButtonElement).click();
     (hostEl.querySelector('[data-cfg-toggle="longRangeCounterAttack"]') as HTMLElement).click();
     (hostEl.querySelector('#uap-autopick-skills') as HTMLButtonElement).click();
-    (hostEl.querySelector('[data-uap-preset="bossHunt"]') as HTMLButtonElement).click();
     (hostEl.querySelector('#uap-quick-toggle') as HTMLButtonElement).click();
 
-    // 232 + 189: Loot section controls
+    // Presets tab (Tab 4)
+    (hostEl.querySelector('[data-ap-tab="4"]') as HTMLButtonElement).click();
+    (hostEl.querySelector('[data-uap-preset="bossHunt"]') as HTMLButtonElement).click();
+
+    // 232 + 189: Loot section controls (Tab 2)
+    (hostEl.querySelector('[data-ap-tab="2"]') as HTMLButtonElement).click();
     (hostEl.querySelector('[data-cfg-step="obtaining:1"]') as HTMLButtonElement).click();
     (hostEl.querySelector('[data-cfg-toggle="repairItem"]') as HTMLElement).click();
     (hostEl.querySelector('[data-cfg-pick="all"]') as HTMLButtonElement).click();
@@ -120,7 +121,8 @@ test('189, 211, 218, 232: AutoPlayHnmoTabs buttons update config/presets and tri
     const afterAdd = [...cfg.extraItems];
     (hostEl.querySelector('[data-cfg-del-item="0"]') as HTMLButtonElement).click();
 
-    // 211: Trigger town trip via button click & step through stepTrip
+    // 211: Trigger town trip via button click (Tab 3) & step through stepTrip
+    (hostEl.querySelector('[data-ap-tab="3"]') as HTMLButtonElement).click();
     (hostEl.querySelector('#uap-go-town') as HTMLButtonElement).click();
     extras.update(16_000); // warpToTown -> /move lorencia
     map = 0;
