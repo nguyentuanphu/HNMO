@@ -127,21 +127,15 @@ public static class HostSettingsStore
             return Path.Combine(parentSave, FileName);
         }
 
-        // Tidy 1.1.0 layout (<root>/app/server/): check <root>/save (upgraded 1.0.9) then <root>/data.
+        // Tidy 1.1.0 layout (<root>/app/server/): always use <root>/save.
         var grandParent = Path.GetFullPath(Path.Combine(baseDirectory, "..", ".."));
         var grandParentSave = Path.Combine(grandParent, "save");
-        if (Directory.Exists(grandParentSave))
+        if (Directory.Exists(grandParentSave)
+            || File.Exists(Path.Combine(grandParent, "HNMO Server.exe"))
+            || File.Exists(Path.Combine(grandParent, "app", "manifest.json"))
+            || File.Exists(Path.Combine(grandParent, "app", "version.json")))
         {
             return Path.Combine(grandParentSave, FileName);
-        }
-
-        var grandParentData = Path.Combine(grandParent, "data");
-        if (Directory.Exists(grandParentData)
-            && (File.Exists(Path.Combine(grandParent, "HNMO Server.exe"))
-                || File.Exists(Path.Combine(grandParent, "app", "manifest.json"))
-                || File.Exists(Path.Combine(grandParent, "app", "version.json"))))
-        {
-            return Path.Combine(grandParentData, FileName);
         }
 
         return Path.GetFullPath(Path.Combine(baseDirectory, "save", FileName));

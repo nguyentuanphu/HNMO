@@ -128,15 +128,11 @@ internal static class LauncherGuard
                 "Hãy giải nén HNMO Server trước khi chạy. Nhấp chuột phải vào tệp nén, chọn Giải nén tất cả, rồi mở HNMO Server.exe.");
         }
 
-        // Support clean 1.1.0 layout (app/ + data/) as well as legacy 1.0.9 root layout during bridge upgrade.
+        // Support clean 1.1.0 layout (app/ + save/) as well as legacy 1.0.9 root layout.
         string appDir = Directory.Exists(Path.Combine(rootDir, "app"))
             ? Path.Combine(rootDir, "app")
             : rootDir;
-        string dataDir = Directory.Exists(Path.Combine(rootDir, "data"))
-            ? Path.Combine(rootDir, "data")
-            : Directory.Exists(Path.Combine(rootDir, "save"))
-                ? Path.Combine(rootDir, "save")
-                : Path.Combine(rootDir, "data");
+        string dataDir = Path.Combine(rootDir, "save");
 
         string updateLock = Path.Combine(dataDir, "updates", "update.lock");
         if (File.Exists(updateLock))
@@ -187,8 +183,8 @@ internal static class LauncherGuard
         {
             return new LauncherPreflightOutcome(
                 LauncherExitCode.MissingDataPacks,
-                "Game data packs are missing. Ensure data/packs or Data/packs is present.",
-                "Thiếu gói dữ liệu trò chơi. Hãy kiểm tra thư mục data/packs hoặc Data/packs.");
+                "Game data packs are missing. Ensure app/Data/packs or Data/packs is present.",
+                "Thiếu gói dữ liệu trò chơi. Hãy kiểm tra thư mục app/Data/packs hoặc Data/packs.");
         }
 
         bool writable = isDirWritable is not null ? isDirWritable(dataDir) : ProbeDirectoryWritable(dataDir);
@@ -219,11 +215,11 @@ internal static class LauncherGuard
                || File.Exists(Path.Combine(appDir, "HNMO Client.exe"));
     }
 
-    /// <summary>Checks whether game data packs exist in <c>data/packs</c>, <c>app/packs</c>, or legacy <c>Data/</c>.</summary>
+    /// <summary>Checks whether game data packs exist in <c>app/Data</c> or legacy <c>Data/</c>.</summary>
     public static bool HasGameDataPacks(string rootDir, string appDir, string dataDir)
     {
-        return Directory.Exists(Path.Combine(dataDir, "packs"))
-               || Directory.Exists(Path.Combine(appDir, "packs"))
+        return Directory.Exists(Path.Combine(appDir, "Data", "packs"))
+               || Directory.Exists(Path.Combine(appDir, "Data", "Monsters"))
                || Directory.Exists(Path.Combine(rootDir, "Data", "packs"))
                || Directory.Exists(Path.Combine(rootDir, "Data", "Monsters"));
     }

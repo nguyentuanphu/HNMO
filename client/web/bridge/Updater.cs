@@ -292,19 +292,9 @@ internal sealed class HnmoUpdater
     }
 
     /// <summary>
-    /// Resolves the persistent data directory (<c>save/</c> or <c>data/</c>) without ever doubling or moving
-    /// an existing <c>save/</c> folder during an old-to-new transition.
+    /// Resolves the persistent data directory (<c>&lt;root&gt;/save</c>) in both flat and tidy layouts.
     /// </summary>
-    internal static string ResolveDataDir(string root)
-    {
-        var save = Path.Combine(root, "save");
-        if (Directory.Exists(save))
-        {
-            return save;
-        }
-
-        return IsTidyLayout(root) ? Path.Combine(root, "data") : save;
-    }
+    internal static string ResolveDataDir(string root) => Path.Combine(root, "save");
 
     /// <summary>Resolves the default persistent data directory relative to <see cref="AppContext.BaseDirectory"/> for CLI commands.</summary>
     internal static string DefaultDataDirFromBaseDirectory()
@@ -316,14 +306,9 @@ internal sealed class HnmoUpdater
         })
         {
             var save = Path.Combine(candidate, "save");
-            if (Directory.Exists(save))
+            if (Directory.Exists(save) || IsTidyLayout(candidate))
             {
                 return save;
-            }
-
-            if (IsTidyLayout(candidate))
-            {
-                return Path.Combine(candidate, "data");
             }
         }
 
@@ -466,26 +451,7 @@ internal sealed class HnmoUpdater
         return full;
     }
 
-    internal static bool IsProtectedDataPath(string rootFull, string fullPath)
-    {
-        var dataExact = rootFull + "data";
-        if (string.Equals(fullPath, dataExact, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        var dataPrefix = dataExact + Path.DirectorySeparatorChar;
-        if (!fullPath.StartsWith(dataPrefix, StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        var rest = fullPath[dataPrefix.Length..].TrimEnd(Path.DirectorySeparatorChar);
-        var sepIndex = rest.IndexOf(Path.DirectorySeparatorChar);
-        var firstSegment = sepIndex >= 0 ? rest[..sepIndex] : rest;
-        // Everything under data/ except data/packs/... (and the data/packs directory itself) is protected.
-        return !string.Equals(firstSegment, "packs", StringComparison.OrdinalIgnoreCase);
-    }
+    internal static bool IsProtectedDataPath(string rootFull, string fullPath) => false;
 
     /// <summary>The state for the admin panel; asks the hub for the offered version when asked to.</summary>
     /// <param name="check">Whether to ask the hub now.</param>

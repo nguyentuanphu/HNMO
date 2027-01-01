@@ -127,10 +127,10 @@ class WriterTests(unittest.TestCase):
             'HNMO Server.exe': 'exe',
             'app/server/HNMO.Startup.dll': 'dll',
             'app/web/wwwroot/index.html': '<html>',
-            'data/packs/a.hpk': 'pack',
-            'data/pgdata/PG_VERSION': '16',
-            'data/hnmo-settings.json': '{"ServerName":"Keep"}',
-            'data/logs/console.log': 'log',
+            'app/Data/packs/a.hpk': 'pack',
+            'save/database/PG_VERSION': '16',
+            'save/hnmo-settings.json': '{"ServerName":"Keep"}',
+            'save/logs/console.log': 'log',
         }.items():
             (folder / rel).parent.mkdir(parents=True, exist_ok=True)
             (folder / rel).write_text(text, encoding='utf-8')
@@ -142,10 +142,10 @@ class WriterTests(unittest.TestCase):
         self.assertIn('HNMO Server.exe', listed)
         self.assertIn('app/server/HNMO.Startup.dll', listed)
         self.assertIn('app/version.json', listed)
-        self.assertIn('data/packs/a.hpk', listed)
-        self.assertNotIn('data/pgdata/PG_VERSION', listed)
-        self.assertNotIn('data/hnmo-settings.json', listed)
-        self.assertNotIn('data/logs/console.log', listed)
+        self.assertIn('app/Data/packs/a.hpk', listed)
+        self.assertNotIn('save/database/PG_VERSION', listed)
+        self.assertNotIn('save/hnmo-settings.json', listed)
+        self.assertNotIn('save/logs/console.log', listed)
         self.assertNotIn('app/manifest.json', listed)
 
     def test_version_json_is_listed_once_with_the_hash_of_its_bytes(self):

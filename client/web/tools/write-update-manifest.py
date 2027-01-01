@@ -26,7 +26,6 @@ import os
 import sys
 
 SKIP_TOP = {'save'}
-SKIP_DATA_SUBDIRS = {'pgdata', 'backups', 'updates', 'logs', 'config'}
 # The update manifest and its detached signature (package-signing.py) are never listed in the manifest itself.
 SKIP_FILES = {'manifest.json', 'manifest.json.sig', 'app/manifest.json', 'app/manifest.json.sig'}
 SKIP_VERSIONS = {'version.json', 'app/version.json'}
@@ -66,9 +65,6 @@ def list_files(folder: str) -> list[dict]:
         rel_root = os.path.relpath(root, folder)
         if rel_root == '.':
             dirs[:] = [d for d in dirs if d not in SKIP_TOP and d != 'app.prev' and not d.startswith('app.failed-')]
-        elif rel_root == 'data':
-            dirs[:] = [d for d in dirs if d.lower() == 'packs']
-            continue
         dirs.sort()
         for name in sorted(names):
             rel = os.path.normpath(os.path.join(rel_root, name)).replace(os.sep, '/')

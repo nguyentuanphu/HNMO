@@ -886,20 +886,13 @@ if [ "${HNMO_BUILD_PGDATA_TEMPLATE:-0}" = 1 ]; then
 fi
 
 if [ "${HNMO_CLEAN_ROOT_LAYOUT:-0}" = 1 ]; then
-  echo "Applying 1.1.0 clean root layout (HNMO Server.exe + app/ + data/)"
-  mkdir -p "$OUT/app" "$OUT/data/pgdata" "$OUT/data/packs" "$OUT/data/backups" "$OUT/data/updates" "$OUT/data/logs" "$OUT/data/config"
-  for item in server web postgres pgdata-template runtime licenses launcher README.txt; do
+  echo "Applying 1.1.0 clean root layout (HNMO Server.exe + app/ + save/)"
+  mkdir -p "$OUT/app"
+  for item in server web postgres pgdata-template runtime licenses launcher README.txt Data; do
     if [ -e "$OUT/$item" ]; then
       mv "$OUT/$item" "$OUT/app/"
     fi
   done
-  if [ -d "$OUT/Data/packs" ]; then
-    mv "$OUT/Data/packs/"* "$OUT/data/packs/" 2>/dev/null || true
-    rmdir "$OUT/Data/packs" 2>/dev/null || true
-  fi
-  if [ -d "$OUT/Data" ]; then
-    mv "$OUT/Data" "$OUT/app/Data"
-  fi
   rm -f "$OUT/Start HNMO.bat"
   if [[ "$RUNTIME" == win-* ]] && [ -f "$WEB/tools/hnmo/launcher-stub/HNMO.Server.Launcher.csproj" ]; then
     dotnet publish "$WEB/tools/hnmo/launcher-stub/HNMO.Server.Launcher.csproj" -c Release -r "$RUNTIME" --no-self-contained -o "$OUT/" -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false

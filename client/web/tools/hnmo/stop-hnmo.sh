@@ -54,12 +54,9 @@ fi
 APP_DIR="."
 if [ -d "$ROOT_PHYSICAL/app/web" ]; then APP_DIR="app"; fi
 DATA_DIR="save"
-if [ ! -d "$ROOT_PHYSICAL/save" ] && [ -d "$ROOT_PHYSICAL/app/web" ]; then DATA_DIR="data"; fi
 DB_PHYSICAL=""
-if [ -d "$ROOT_PHYSICAL/$DATA_DIR/database" ]; then
-  DB_PHYSICAL="$ROOT_PHYSICAL/$DATA_DIR/database"
-elif [ -d "$ROOT_PHYSICAL/$DATA_DIR/pgdata" ]; then
-  DB_PHYSICAL="$ROOT_PHYSICAL/$DATA_DIR/pgdata"
+if [ -d "$ROOT_PHYSICAL/save/database" ]; then
+  DB_PHYSICAL="$ROOT_PHYSICAL/save/database"
 fi
 
 ROOT_LOGICAL_RE="$(regex_escape "$(normalize_path_for_match "$ROOT_LOGICAL")")"

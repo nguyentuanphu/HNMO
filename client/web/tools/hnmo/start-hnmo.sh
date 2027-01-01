@@ -10,8 +10,7 @@ cd "$(dirname "$0")"
 APP_DIR="."
 if [ -d app/web ]; then APP_DIR="app"; fi
 DATA_DIR="save"
-if [ ! -d save ] && [ -d app/web ]; then DATA_DIR="data"; fi
-if [ ! -d Data/Monsters ] && [ ! -d Data/packs ] && [ ! -d app/Data/Monsters ] && [ ! -d app/Data/packs ] && [ ! -d data/packs ]; then
+if [ ! -d Data/Monsters ] && [ ! -d Data/packs ] && [ ! -d app/Data/Monsters ] && [ ! -d app/Data/packs ]; then
   echo "The game data is missing. Copy the Data folder of the game into $(pwd)/Data."
   exit 1
 fi

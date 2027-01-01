@@ -133,17 +133,6 @@ internal static class DataLayoutMigration
         var s9PacksPath = Path.Combine(fullDataPath, PacksFolderName, S9FolderName);
         var s9LoosePath = Path.Combine(fullDataPath, S9FolderName);
         var dataParent = Path.GetDirectoryName(fullDataPath) ?? contentRoot;
-        if (!HasPackFiles(s9PacksPath)
-            && string.Equals(Path.GetFileName(dataParent), "app", StringComparison.OrdinalIgnoreCase)
-            && Path.GetDirectoryName(dataParent) is { } tidyRoot)
-        {
-            var tidyS9Packs = Path.Combine(tidyRoot, "data", PacksFolderName, S9FolderName);
-            if (HasPackFiles(tidyS9Packs))
-            {
-                s9PacksPath = tidyS9Packs;
-            }
-        }
-
         var legacyS9Path = Path.GetFullPath(Path.Combine(dataParent, LegacyS9FolderName));
         var hasLegacyS9 = !string.Equals(legacyS9Path, gameFiles.Root, StringComparison.OrdinalIgnoreCase)
             && HasAnyFiles(legacyS9Path);

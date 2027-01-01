@@ -797,10 +797,7 @@ if (!isToolCommand
 // for whatever the pack doesn't have. The web game asks under the root of the world the player picked, so a
 // Season 9 pack never changes what a Season 6 world shows.
 var dataParentDir = Path.GetDirectoryName(fullDataPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) ?? fullDataPath;
-var tidyPacksDir = tidyDataDir is not null ? Path.Combine(hnmoFolder, "data", "packs") : null;
-var gameFiles = tidyPacksDir is not null && Directory.Exists(tidyPacksDir) && !Directory.Exists(Path.Combine(fullDataPath, "packs"))
-    ? new GameFiles(fullDataPath, tidyPacksDir, app.Logger)
-    : new GameFiles(fullDataPath, app.Logger);
+var gameFiles = new GameFiles(fullDataPath, app.Logger);
 app.Lifetime.ApplicationStopping.Register(gameFiles.Dispose);
 var s9Files = DataLayoutMigration.OpenSeasonNineFiles(fullDataPath, configuredS9Data, contentRoot, gameFiles, app.Logger);
 launcherOptions.SeasonNineDataAvailable = s9Files is not null;
