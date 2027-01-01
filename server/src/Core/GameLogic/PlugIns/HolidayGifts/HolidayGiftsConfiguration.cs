@@ -10,8 +10,8 @@ public sealed class HolidayGiftsConfiguration
     /// <summary>Gets or sets a value indicating whether holiday gift drops are enabled (OFF by default).</summary>
     public bool Enabled { get; set; }
 
-    /// <summary>Gets or sets the IANA or Windows time zone ID used to evaluate inclusive date windows (Sydney fallback when empty).</summary>
-    public string TimeZone { get; set; } = "Australia/Sydney";
+    /// <summary>Gets or sets the IANA or Windows time zone ID used to evaluate inclusive date windows (uses <see cref="TimeZoneInfo.Local"/> when empty).</summary>
+    public string TimeZone { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the ordered list of holiday gift drop rules (all disabled by default).</summary>
     public List<HolidayGiftDropRule> Rules { get; set; } = [];

@@ -11,7 +11,6 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.NPC;
-using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Character;
 using Microsoft.Extensions.Logging;
@@ -58,11 +57,33 @@ public class HolidayGiftsPlugIn :
         return notified;
     }
 
+    /// <summary>Resolves a configured IANA or Windows time zone ID, falling back to the host's local time zone when empty or invalid.</summary>
+    /// <param name="timeZoneId">The configured time zone ID, or empty/whitespace to use <see cref="TimeZoneInfo.Local"/>.</param>
+    /// <returns>The resolved <see cref="TimeZoneInfo"/>.</returns>
+    public static TimeZoneInfo ResolveTimeZone(string? timeZoneId)
+    {
+        if (!string.IsNullOrWhiteSpace(timeZoneId))
+        {
+            try
+            {
+                return TimeZoneInfo.FindSystemTimeZoneById(timeZoneId.Trim());
+            }
+            catch (TimeZoneNotFoundException)
+            {
+            }
+            catch (InvalidTimeZoneException)
+            {
+            }
+        }
+
+        return TimeZoneInfo.Local;
+    }
+
     /// <inheritdoc />
     public object CreateDefaultConfig() => new HolidayGiftsConfiguration
     {
         Enabled = false,
-        TimeZone = "Australia/Sydney",
+        TimeZone = string.Empty,
         Rules = HolidayGiftCatalog.Entries
             .Select(e => new HolidayGiftDropRule
             {
@@ -87,7 +108,7 @@ public class HolidayGiftsPlugIn :
             return;
         }
 
-        if ((killer as Player ?? killer.Owner as Player) is not { } player || BotFairnessRules.IsBot(player))
+        if (killer is null || (killer as Player ?? killer.Owner as Player) is not { } player || BotFairnessRules.IsBot(player))
         {
             return;
         }
@@ -98,7 +119,7 @@ public class HolidayGiftsPlugIn :
             return;
         }
 
-        var tz = BonusEventsPlugIn.ResolveTimeZone(cfg.TimeZone);
+        var tz = ResolveTimeZone(cfg.TimeZone);
         var utcNow = context.Clock.UtcNow;
         if (utcNow.Kind != DateTimeKind.Utc)
         {
