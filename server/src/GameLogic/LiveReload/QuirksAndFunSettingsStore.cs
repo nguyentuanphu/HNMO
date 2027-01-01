@@ -38,6 +38,8 @@ public static class QuirksAndFunSettingsStore
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
 
+    private const long ProbeIntervalMs = 1000;
+
     private static readonly Lock CacheLock = new();
     private static readonly Lock FileLock = new();
     private static string? _settingsPathOverrideForTests;
@@ -45,6 +47,8 @@ public static class QuirksAndFunSettingsStore
     private static bool _cachedExists;
     private static long _cachedWriteTicks;
     private static long _cachedLength;
+    private static long _lastProbeTickMs;
+    private static bool _hasCachedDefault;
     private static QuirksAndFunPersistedDocument _cachedDocument = new();
 
     /// <summary>Gets or sets an optional path override for deterministic unit tests.</summary>
@@ -81,6 +85,8 @@ public static class QuirksAndFunSettingsStore
             _cachedExists = false;
             _cachedWriteTicks = 0;
             _cachedLength = 0;
+            _lastProbeTickMs = 0;
+            _hasCachedDefault = false;
             _cachedDocument = new QuirksAndFunPersistedDocument();
         }
     }
@@ -90,7 +96,21 @@ public static class QuirksAndFunSettingsStore
     /// <returns>The loaded document.</returns>
     public static QuirksAndFunPersistedDocument Load(string? filePath = null)
     {
+        var nowTick = Environment.TickCount64;
+        if (string.IsNullOrWhiteSpace(filePath)
+            && Volatile.Read(ref _hasCachedDefault)
+            && (nowTick - Volatile.Read(ref _lastProbeTickMs)) < ProbeIntervalMs)
+        {
+            return Volatile.Read(ref _cachedDocument);
+        }
+
         var path = string.IsNullOrWhiteSpace(filePath) ? ResolveDefaultSettingsPath() : Path.GetFullPath(filePath);
+        if (string.Equals(Volatile.Read(ref _cachedPath), path, StringComparison.OrdinalIgnoreCase)
+            && (nowTick - Volatile.Read(ref _lastProbeTickMs)) < ProbeIntervalMs)
+        {
+            return Volatile.Read(ref _cachedDocument);
+        }
+
         var (exists, writeTicks, length) = ProbeFile(path);
 
         lock (CacheLock)
@@ -100,6 +120,12 @@ public static class QuirksAndFunSettingsStore
                 && _cachedWriteTicks == writeTicks
                 && _cachedLength == length)
             {
+                Volatile.Write(ref _lastProbeTickMs, nowTick);
+                if (string.IsNullOrWhiteSpace(filePath))
+                {
+                    Volatile.Write(ref _hasCachedDefault, true);
+                }
+
                 return _cachedDocument;
             }
         }
@@ -132,7 +158,12 @@ public static class QuirksAndFunSettingsStore
             _cachedExists = exists;
             _cachedWriteTicks = writeTicks;
             _cachedLength = length;
-            _cachedDocument = loaded;
+            Volatile.Write(ref _lastProbeTickMs, nowTick);
+            Volatile.Write(ref _cachedDocument, loaded);
+            if (string.IsNullOrWhiteSpace(filePath))
+            {
+                Volatile.Write(ref _hasCachedDefault, true);
+            }
         }
 
         return loaded;
