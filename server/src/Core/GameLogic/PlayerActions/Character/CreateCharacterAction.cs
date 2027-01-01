@@ -91,11 +91,18 @@ public class CreateCharacterAction
             return null;
         }
 
-        var slot = Enumerable.Range(0, Math.Min((int)configuration.MaximumCharactersPerAccount, MaximumCharacters)).Select(x => (byte)x)
+        using var slotLease = await AccountSlotLock.AcquireAsync(account.LoginName).ConfigureAwait(false);
+        var maxSlots = Math.Min((int)configuration.MaximumCharactersPerAccount, MaximumCharacters);
+        var slot = Enumerable.Range(0, maxSlots).Select(x => (byte)x)
             .Except(account.Characters.Select(x => x.CharacterSlot)).Cast<byte?>().FirstOrDefault();
         var realm = player.GameContext.Realm;
-        if (slot is null
-            || configuration.CharacterClasses.FirstOrDefault(x => x.Number == classNumber) is not { CanGetCreated: true, IsActive: true, HomeMap: { IsActive: true } home } characterClass
+        if (slot is null)
+        {
+            player.ShowMessage(() => player.GetText("All character slots are full.", "Tất cả ô nhân vật đã đầy."));
+            return null;
+        }
+
+        if (configuration.CharacterClasses.FirstOrDefault(x => x.Number == classNumber) is not { CanGetCreated: true, IsActive: true, HomeMap: { IsActive: true } home } characterClass
             || !rules.IsClassAllowed(realm, characterClass)
             || !rules.IsMapAllowed(realm, home))
         {
