@@ -155,10 +155,15 @@ mu_add_test(
     NAME inventory_move_rules_tests
     SOURCES
         test_inventory_move_rules.cpp
+)
+
+mu_add_test(
     NAME confirm_dialog_line_split_tests
     SOURCES
         test_confirm_dialog_line_split.cpp
 )
+
+mu_add_test(
     NAME ban_notice_store_tests
     SOURCES
         test_ban_notice_store.cpp

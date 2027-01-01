@@ -961,7 +961,7 @@ public sealed class HumanLoopAutoPlayTests
         player.SelectedCharacter!.Id = charId;
         player.IsAlive = true;
         var initialPos = new Point(50, 50);
-        await player.CurrentMap!.MoveAsync(player, initialPos, new object(), MoveType.Instant).ConfigureAwait(false);
+        await player.CurrentMap!.MoveAsync(player, initialPos, new Nito.AsyncEx.AsyncLock(), MoveType.Instant).ConfigureAwait(false);
         player.CurrentMap!.Definition.ExitGates.Add(new HNMO.Persistence.BasicModel.ExitGate
         {
             IsSpawnGate = true,
