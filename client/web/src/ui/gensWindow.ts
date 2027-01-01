@@ -11,7 +11,7 @@ import { loadImage, openDocument, prepareDocument, type RmlDocument, type RmlMod
 import { divideStringByPixel, textWidth } from '../game/questData.js';
 import { GENS_DUPRIAN, GENS_VANERT, GensText, gensMarkCell, gensTitle, type Gens } from '../game/gens.js';
 import type { Character } from '../game/characters.js';
-import { FONT_FAMILY, fitTextPx, fittedDockTop, fittedPanelScale, nativeTextPx, uiScale } from './nativeText.js';
+import { FONT_FAMILY, fitTextPx, fittedDockTop, fittedPanelScale, nativeTextPx, panelTextPx, uiScale } from './nativeText.js';
 import { dockedPanelWidth, placeSeasonNineDocked } from './seasonNineLayout.js';
 import { cachedRect } from './layoutCache.js';
 import { isPlainKey, isTyping } from '../game/windowKeys.js';
@@ -121,23 +121,23 @@ export class GensRankingWindow {
       return { text, text_px: fitTextPx(px, width, box) };
     };
     const m = this.model;
-    m.title = line(GensText.InfoWindow, PANEL_WIDTH, true);
-    m.gens_label = line(GensText.Gens, PANEL_WIDTH, true);
-    m.gens_name = line(gens.familyName);
+    m.title = line(GensText.InfoWindow, PANEL_WIDTH - 24, true);
+    m.gens_label = line(GensText.Gens, PANEL_WIDTH - 24, true);
+    m.gens_name = line(gens.familyName, PANEL_WIDTH - 24);
     m.level_label = line(GensText.Level);
-    m.title_name = line(gensTitle(gens.rank), PANEL_WIDTH - 16);
-    m.rank_label = line(GensText.Ranking, 74, true);
-    m.rank_value = line(gens.ranking, PANEL_WIDTH - 20);
-    m.contrib_label = line(GensText.GainContribution, 74, true);
-    m.contrib_value = line(String(gens.contribution), PANEL_WIDTH - 20);
-    m.desc_label = line(GensText.Description, 58, true);
+    m.title_name = line(gensTitle(gens.rank), PANEL_WIDTH - 24);
+    m.rank_label = line(GensText.Ranking, 56, true);
+    m.rank_value = line(gens.ranking, PANEL_WIDTH - 24);
+    m.contrib_label = line(GensText.GainContribution, 56, true);
+    m.contrib_value = line(String(gens.contribution), PANEL_WIDTH - 24);
+    m.desc_label = line(GensText.Description, 48, true);
     m.promo_lines = gens.nextContribution > 0
-      ? divideStringByPixel(GensText.NextRank.replace('%d', String(gens.nextContribution)), 140, 7).map((text) => line(text, 180)) : [];
+      ? divideStringByPixel(GensText.NextRank.replace('%d', String(gens.nextContribution)), 134, 7).map((text) => line(text, 152)) : [];
     // CTextBox: '#' breaks the line, words wrap to the box.
     m.desc_lines = [GensText.RewardsGivenOut, GensText.RewardsClaimed]
-      .flatMap((text) => text.split('#').flatMap((part) => (part.trim() ? divideStringByPixel(part.trim(), 150, 35, false) : [''])))
-      .map((text) => line(text, 150));
-    m.desc_line_height = px;
+      .flatMap((text) => text.split('#').flatMap((part) => (part.trim() ? divideStringByPixel(part.trim(), 134, 35, false) : [''])))
+      .map((text) => line(text, 146));
+    m.desc_line_height = Math.max(px + 2, 13);
     const cell = gensMarkCell(gens.rank);
     m.mark_sprite = gens.influence === GENS_DUPRIAN && cell >= 0 ? `gens-d-${cell}` : gens.influence === GENS_VANERT && cell >= 0 ? `gens-v-${cell}` : '';
     this.doc?.update();
@@ -157,7 +157,7 @@ export class GensRankingWindow {
     const scale = fittedPanelScale(fitW, 429, uiScale());
     this.doc.setScale(scale);
     Object.assign(panel.style, { left: `${window.innerWidth - (right + PANEL_WIDTH) * scale}px`, top: `${fittedDockTop(429, scale)}px`, transform: `scale(${scale})`, transformOrigin: 'left top' });
-    this.textPx = nativeTextPx();
+    this.textPx = panelTextPx(scale, this.doc.root);
     this.sync();
   }
 }

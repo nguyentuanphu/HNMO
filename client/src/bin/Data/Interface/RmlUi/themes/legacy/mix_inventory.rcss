@@ -126,7 +126,7 @@
 	font-effect: outline(1px #000000);
 }
 .mix-list-line.hidden { display: none; }
-.mix-unwrapped { width: calc(167px * var(--root-scale)); white-space: nowrap; overflow: hidden; }
+.mix-unwrapped { width: calc(156px * var(--root-scale)); white-space: normal; overflow-wrap: break-word; overflow: hidden; }
 .mix-advice { display: block; margin-top: calc(15px * var(--root-scale)); }
 .mix-advice.socket-prompt { margin-top: calc(10px * var(--root-scale)); }
 

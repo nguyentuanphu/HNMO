@@ -80,13 +80,16 @@ button { font-family: "token(font-body)"; font-size: 1rem; color: #f5f8fc; borde
 
 #tabs { position: absolute; left: 0; right: 0; top: 30dp; white-space: nowrap; }
 #tabs .btn {
-	width: 23%;
+	width: 21%;
 	margin-right: 1%;
 	height: 18dp;
 	line-height: 16dp;
 	padding: 0 2dp;
 	box-sizing: border-box;
 	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 9dp;
 	color: #dce6f2;
 	background-color: rgba(20, 28, 40, 230);
 	border: 1dp #4a5a6e;
@@ -97,14 +100,18 @@ button { font-family: "token(font-body)"; font-size: 1rem; color: #f5f8fc; borde
 	position: absolute;
 	right: 0;
 	top: 30dp;
+	max-width: 32%;
 	height: 18dp;
 	line-height: 16dp;
-	padding: 0 5dp;
+	padding: 0 4dp;
 	background-color: rgba(16, 22, 32, 220);
 	border: 1dp #4a5a6e;
 	color: #f5f8fc;
 	box-sizing: border-box;
+	overflow: hidden;
+	text-overflow: ellipsis;
 	white-space: nowrap;
+	font-size: 9dp;
 }
 
 .btn {

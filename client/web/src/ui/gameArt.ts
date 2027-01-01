@@ -141,6 +141,34 @@ body.hnmo-modern-hud .hnmo-vault-pages :is(.hnmo-btn, .hnmo-tab) {
 }
 body.hnmo-modern-hud .hnmo-dock { zoom: 1; min-height: 32px; padding: 4px 10px; white-space: nowrap; }
 body.hnmo-modern-hud .hnmo-modal { bottom: auto; }
+@media (max-width: 820px), (max-height: 520px) {
+  :where(:is(.hnmo-panel, .hnmo-modal) :is(button, [role="button"])) { position: relative; }
+  :is(.hnmo-panel, .hnmo-modal) :is(button, [role="button"]):not(.no-touch-expand)::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    min-width: 56px;
+    min-height: 56px;
+    width: 100%;
+    height: 100%;
+    pointer-events: auto;
+  }
+}
+:where(body.hnmo-modern-hud :is(.hnmo-panel, .hnmo-modal) :is(button, [role="button"])) { position: relative; }
+body.hnmo-modern-hud :is(.hnmo-panel, .hnmo-modal) :is(button, [role="button"]):not(.no-touch-expand)::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  min-width: 44px;
+  min-height: 44px;
+  width: 100%;
+  height: 100%;
+  pointer-events: auto;
+}
 @media (max-width: 480px) {
   .hnmo-panel-title, .hnmo-modal-title { white-space: normal; }
   :is(.hnmo-panel, .hnmo-modal) :is(.hnmo-btn, .hnmo-tab) { max-width: 100%; width: fit-content; white-space: normal; height: auto; min-height: 23px; line-height: 1.3; padding-top: 3px; padding-bottom: 3px; overflow-wrap: anywhere; }

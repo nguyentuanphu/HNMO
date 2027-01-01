@@ -11,7 +11,7 @@
 	height: calc(170px * var(--root-scale));
 	/* Room for a glyph's overhang, such as a J's hook, inside the clip. */
 	padding: 0 calc(2px * var(--root-scale));
-	line-height: 1.1;
+	line-height: 1.28;
 }
 .notice-line {
 	display: block;

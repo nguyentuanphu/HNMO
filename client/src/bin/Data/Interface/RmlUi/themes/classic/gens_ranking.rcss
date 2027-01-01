@@ -165,11 +165,11 @@
 #gr_gens_name { width: calc(190px * var(--root-scale)); }
 #gr_level_label { width: calc(190px * var(--root-scale)); }
 #gr_title_name { width: calc(174px * var(--root-scale)); }
-#gr_rank_label { width: calc(74px * var(--root-scale)); }
+#gr_rank_label { width: calc(108px * var(--root-scale)); }
 #gr_rank_value { width: calc(170px * var(--root-scale)); }
-#gr_contrib_label { width: calc(74px * var(--root-scale)); }
+#gr_contrib_label { width: calc(108px * var(--root-scale)); }
 #gr_contrib_value { width: calc(170px * var(--root-scale)); }
-#gr_desc_label { width: calc(58px * var(--root-scale)); }
+#gr_desc_label { width: calc(150px * var(--root-scale)); text-align: left; }
 .gr-promo-line { width: calc(180px * var(--root-scale)); }
 .gr-desc.scroll-pane { width: calc(165px * var(--root-scale)); height: calc(96px * var(--root-scale)); }
 /* CTextBox's row pitch: a line height + 2. */

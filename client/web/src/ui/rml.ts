@@ -886,6 +886,40 @@ const BASE_CSS = `
   overflow-x: hidden;
   overflow-y: auto;
 }
+@media (max-width: 820px), (max-height: 520px) {
+  :where(.rml-body :is(button, [role="button"], [data-event-click], .btn, .tab, .tab-btn)) { position: relative; }
+  .rml-body :is(button, [role="button"], [data-event-click], .btn, .tab, .tab-btn, input[type="checkbox"], select) {
+    touch-action: manipulation;
+  }
+  .rml-body :is(button, [role="button"], [data-event-click], .btn, .tab, .tab-btn):not(.no-touch-expand)::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    min-width: calc(44px / var(--root-scale, 1));
+    min-height: calc(44px / var(--root-scale, 1));
+    width: 100%;
+    height: 100%;
+    pointer-events: auto;
+  }
+}
+:where(.rml-body.hnmo-modern-hud :is(button, [role="button"], [data-event-click], .btn, .tab, .tab-btn)) { position: relative; }
+.rml-body.hnmo-modern-hud :is(button, [role="button"], [data-event-click], .btn, .tab, .tab-btn, input[type="checkbox"], select) {
+  touch-action: manipulation;
+}
+.rml-body.hnmo-modern-hud :is(button, [role="button"], [data-event-click], .btn, .tab, .tab-btn):not(.no-touch-expand)::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  min-width: calc(44px / var(--panel-scale, var(--root-scale, 1)));
+  min-height: calc(44px / var(--panel-scale, var(--root-scale, 1)));
+  width: 100%;
+  height: 100%;
+  pointer-events: auto;
+}
 /* A root the web scales as a whole (the 640x480 board stretched to the window, --board-scale): a
    .stage / .hud-board inside counter-scales its text by the whole scale, as on the desktop. */
 .rml-body .stage { --root-scale: calc(var(--ui-scale, 1) * var(--board-scale, 1)); }
@@ -1069,6 +1103,7 @@ export async function openDocument(
   root.classList.toggle('hnmo-modern-hud', document.body.classList.contains('hnmo-modern-hud'));
   openRmlRoots.add(root);
   root.style.setProperty('--root-scale', String(scale));
+  root.style.setProperty('--panel-scale', String(scale));
   if (xml.body.id) root.id = xml.body.id;
   for (const child of [...xml.body.childNodes]) root.append(document.importNode(child, true));
   // <body>'s own bindings (e.g. a tooltip's position) go on the root that stands for it.
@@ -1147,7 +1182,10 @@ export async function openDocument(
   return {
     host, root, update, seasonNine,
     $: <E extends HTMLElement = HTMLElement>(selector: string) => shadow.querySelector<E>(selector),
-    setScale(value: number) { root.style.setProperty('--root-scale', String(value)); },
+    setScale(value: number) {
+      root.style.setProperty('--root-scale', String(value));
+      root.style.setProperty('--panel-scale', String(value));
+    },
     close() {
       stopLang?.();
       openRmlRoots.delete(root);

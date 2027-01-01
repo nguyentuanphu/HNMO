@@ -427,6 +427,19 @@ export class SettingsWindow {
     const frame = this.doc?.seasonNine;
     if (frame) {
       const shell = this.doc?.$('#opt_shell') ?? panel;
+      const box = this.doc?.$('#panel');
+      if (box && box !== shell) {
+        Object.assign(box.style, {
+          position: 'fixed', left: '0', top: '0', width: '100vw', height: '100vh',
+          margin: '0', maxWidth: 'none', maxHeight: 'none', transform: 'none', overflow: 'visible',
+        });
+      }
+      if (shell !== panel) {
+        Object.assign(panel.style, {
+          position: 'fixed', left: '0', top: '0', width: '100vw', height: '100vh',
+          margin: '0', maxWidth: 'none', maxHeight: 'none', transform: 'none', overflow: 'visible',
+        });
+      }
       const unit = frame.canvasDp ? 1 : SEASON_NINE_UNIT;
       const width = frame.width * unit;
       const height = frame.height * unit;
@@ -441,6 +454,7 @@ export class SettingsWindow {
         top: scroll ? '50%' : 'calc(50% - 28px)',
         right: 'auto',
         bottom: 'auto',
+        margin: '0',
         maxHeight: scroll ? `${Math.max(200, (window.innerHeight - 20) / effective)}px` : '',
         overflowY: scroll ? 'auto' : '',
         overflowX: scroll ? 'hidden' : '',

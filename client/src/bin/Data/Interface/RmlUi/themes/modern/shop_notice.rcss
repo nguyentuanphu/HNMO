@@ -12,7 +12,7 @@
 	padding: 0 2px;
 	font-family: "token(font-body)";
 	font-size: 12px;
-	line-height: 1.15;
+	line-height: 1.28;
 }
 .notice-line {
 	display: block;
@@ -36,7 +36,7 @@
 	justify-content: center;
 	font-family: "token(font-body)";
 	font-size: 12px;
-	line-height: 1.15;
+	line-height: 1.28;
 	text-align: center;
 	white-space: normal;
 	word-break: break-word;

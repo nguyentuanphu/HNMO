@@ -1591,19 +1591,20 @@ export class ItemWindows {
     const right = this.dockedRight * this.dockedRightWidth();
     // Each window has its own width: a Season 9 frame is wider than the page's own panels.
     const bagWidth = this.bag.dockedWidth;
+    const openBagWidth = this.bag.isOpen ? bagWidth : 0;
     const extWidth = this.extension.isOpen ? this.extension.dockedWidth : 0;
     const secondaryWidth = Math.max(0, ...this.secondary.map((window) => (window.isOpen ? window.dockedWidth : 0)));
-    const totalWidth = right + (this.bag.isOpen ? bagWidth : 0) + extWidth + secondaryWidth;
+    const totalWidth = right + openBagWidth + extWidth + secondaryWidth;
     // The frames beside the bag stand on the bag's line, with room for the tallest of them (and the right-edge window).
     const lines = [this.bag, this.extension, ...this.secondary].map((window) => window.dockedLine).filter((line) => line !== null);
     const rightHeight = this.dockedRight > 0 ? this.dockedRightHeight() : 0;
     const line = lines.length ? { top: lines[0]!.top, height: Math.max(rightHeight, ...lines.map((one) => one.height)) } : null;
     this.bag.place(right, totalWidth, line);
-    this.extension.place(right + bagWidth, totalWidth, line);
-    this.vault.place(right + bagWidth + extWidth, totalWidth, line);
-    this.shop.place(right + bagWidth + extWidth, totalWidth, line);
-    this.trade.place(right + bagWidth + extWidth, totalWidth, line);
-    for (const d of this.docked) { d.window.place(right + bagWidth + extWidth, totalWidth, line); d.window.refresh(); }
+    this.extension.place(right + openBagWidth, totalWidth, line);
+    this.vault.place(right + openBagWidth + extWidth, totalWidth, line);
+    this.shop.place(right + openBagWidth + extWidth, totalWidth, line);
+    this.trade.place(right + openBagWidth + extWidth, totalWidth, line);
+    for (const d of this.docked) { d.window.place(right + openBagWidth + extWidth, totalWidth, line); d.window.refresh(); }
     this.bag.refresh();
     this.extension.refresh();
     this.vault.refresh();
