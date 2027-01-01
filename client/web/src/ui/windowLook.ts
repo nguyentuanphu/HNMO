@@ -236,11 +236,11 @@ const INVENTORY_CSS = `
   overflow: visible !important;
 }
 #panel #title {
-  position: absolute !important; left: 24px !important; right: auto !important; top: 7px !important;
+  position: absolute !important; left: 24px !important; right: auto !important; top: 5px !important;
   display: flex !important; align-items: center !important; justify-content: center !important;
-  width: 142px !important; height: 22px !important; margin: 0 !important; padding: 0 !important;
+  width: 142px !important; height: 20px !important; margin: 0 !important; padding: 0 !important;
   text-align: center !important;
-  color: var(--title) !important; font-size: 15.5px !important; font-weight: 700 !important; line-height: 22px !important;
+  color: var(--title) !important; font-size: 14px !important; font-weight: 700 !important; line-height: 20px !important;
   -webkit-text-stroke: 2.2px #000; paint-order: stroke fill;
   text-shadow: 0 1px 2px #000, 0 2px 4px #000 !important;
   z-index: 5 !important;
@@ -309,7 +309,7 @@ const INVENTORY_CSS = `
   z-index: 4 !important;
 }
 #panel .option-label {
-  top: 32px !important; height: 12px !important; line-height: 12px !important;
+  top: 34px !important; height: 12px !important; line-height: 12px !important;
   color: #ffffff !important; font-weight: 700 !important; font-size: 8.8px !important;
   -webkit-text-stroke: 1.4px #000; paint-order: stroke fill;
   z-index: 4;
