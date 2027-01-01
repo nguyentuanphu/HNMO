@@ -21,11 +21,6 @@
       "kind": "desktop",
       "desktopRml": "mu_helper_bar.rml"
     },
-    "autoPlayExtrasPanel.ts": {
-      "kind": "planned",
-      "group": 1,
-      "targetRml": "mu_helper_detail.rml"
-    },
     "autoPlayHnmoTabs.ts": {
       "kind": "planned",
       "group": 1,
@@ -325,11 +320,6 @@
     "itemWindows.ts": {
       "kind": "helper",
       "note": "Shared inventory/vault item grid helper"
-    },
-    "jewelBankWidget.ts": {
-      "kind": "planned",
-      "group": 4,
-      "targetRml": "jewel_bank_window.rml"
     },
     "jewelBankWindow.ts": {
       "kind": "planned",
