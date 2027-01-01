@@ -59,6 +59,9 @@ public enum RestartRequiredDomain : byte
 
     /// <summary>Reloading static terrain/map grids or applying binary/schema upgrades.</summary>
     MapTerrainOrUpgrade = 3,
+
+    /// <summary>General server, Discord, logging, or game configuration settings.</summary>
+    Settings = 4,
 }
 
 /// <summary>
@@ -101,6 +104,11 @@ public interface IPendingRestartCoordinator
     /// <summary>Clears pending restart flags for <paramref name="realmKey"/>.</summary>
     /// <param name="realmKey">Target realm key.</param>
     void ClearPendingRestarts(string realmKey);
+
+    /// <summary>Clears specific pending restart domains for <paramref name="realmKey"/>.</summary>
+    /// <param name="realmKey">Target realm key.</param>
+    /// <param name="domains">Domains that have been reloaded or restarted.</param>
+    void ClearPendingRestartDomains(string realmKey, params RestartRequiredDomain[] domains);
 
     /// <summary>Triggers a 10-second in-game countdown and graceful restart for <paramref name="realmKey"/>.</summary>
     /// <param name="realmKey">Target realm key.</param>
@@ -191,6 +199,38 @@ public sealed class PendingRestartCoordinator : IPendingRestartCoordinator
                 removed.Clear();
             }
 
+            this.Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <inheritdoc />
+    public void ClearPendingRestartDomains(string realmKey, params RestartRequiredDomain[] domains)
+    {
+        if (domains.Length == 0)
+        {
+            return;
+        }
+
+        var key = NormalizeRealm(realmKey);
+        if (!this._pending.TryGetValue(key, out var set))
+        {
+            return;
+        }
+
+        var changed = false;
+        lock (set)
+        {
+            foreach (var domain in domains)
+            {
+                if (set.Remove(domain))
+                {
+                    changed = true;
+                }
+            }
+        }
+
+        if (changed)
+        {
             this.Changed?.Invoke(this, EventArgs.Empty);
         }
     }

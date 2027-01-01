@@ -116,6 +116,10 @@ public partial class HostSettingsPage
         this._initialPorts = [this._settings.WebPort, this._settings.AdminPort, this._settings.ConnectServerPort, this._settings.DatabasePort];
         this._restartBaseline = HostSettingsRestartRules.GetOrCaptureProcessBaseline(this.SettingsService, () => this._settings);
         this._needsRestart = HostSettingsRestartRules.RequiresRestartChange(this._restartBaseline, this._settings);
+        if (this._needsRestart)
+        {
+            this.ServiceProvider.GetService<IPendingRestartCoordinator>()?.MarkRestartRequired("default", RestartRequiredDomain.NetworkPortsOrDatabase);
+        }
         HostSettingsService.AutoFillAddressesFromDomain(this._settings);
         this._arenaAutoDisabledNotice = this._settings.ArenaAutoDisabledOnLoad
             || HostSettingsStore.HasPendingArenaAutoDisableNotice(this.SettingsService.SettingsFilePath);
@@ -333,6 +337,7 @@ public partial class HostSettingsPage
             if (HostSettingsRestartRules.RequiresRestartChange(this._restartBaseline, toSave, hadNewDbPassword))
             {
                 this._needsRestart = true;
+                this.ServiceProvider.GetService<IPendingRestartCoordinator>()?.MarkRestartRequired("default", RestartRequiredDomain.NetworkPortsOrDatabase);
             }
 
             this._settings = toSave;

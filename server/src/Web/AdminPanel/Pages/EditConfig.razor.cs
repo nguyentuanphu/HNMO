@@ -57,6 +57,9 @@ public sealed partial class EditConfig : EditBase
     };
 
     /// <inheritdoc />
+    protected override RestartRequiredDomain? PendingRestartDomainOnSave => RestartRequiredDomain.Settings;
+
+    /// <inheritdoc />
     protected override bool IsTypeAllowed(Type? type) => RawEditorTypeAllowList.IsAllowed(type);
 
     /// <inheritdoc />

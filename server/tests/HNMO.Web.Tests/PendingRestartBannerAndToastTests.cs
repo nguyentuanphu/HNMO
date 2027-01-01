@@ -140,4 +140,64 @@ public sealed class PendingRestartBannerAndToastTests
             toast.Verify(t => t.ShowSuccess(It.Is<string>(s => s.Contains("Season restarted & new settings active", StringComparison.Ordinal)), It.IsAny<string?>()), Times.Once);
         }
     }
+
+    /// <summary>Verifies default realm pending restart survives a simulated page reload and clears on server restart.</summary>
+    [Test]
+    public void PendingRestartBannerPersistsAcrossReloadAndClearsAfterRestart()
+    {
+        var coordinator = new PendingRestartCoordinator();
+        coordinator.MarkRestartRequired("default", RestartRequiredDomain.NetworkPortsOrDatabase);
+
+        using (var firstCircuit = new BunitContext())
+        {
+            firstCircuit.Services.AddSingleton<IPendingRestartCoordinator>(coordinator);
+            var cut = firstCircuit.Render<PendingRestartBanner>();
+            Assert.That(cut.FindAll("#pending-restart-banner"), Has.Count.EqualTo(1));
+        }
+
+        // Simulated browser reload (new circuit, same singleton coordinator).
+        using (var reloadedCircuit = new BunitContext())
+        {
+            reloadedCircuit.Services.AddSingleton<IPendingRestartCoordinator>(coordinator);
+            var cut = reloadedCircuit.Render<PendingRestartBanner>();
+            Assert.That(cut.FindAll("#pending-restart-banner"), Has.Count.EqualTo(1));
+        }
+
+        // Simulated server restart (fresh coordinator).
+        var afterRestartCoordinator = new PendingRestartCoordinator();
+        using (var postRestartCircuit = new BunitContext())
+        {
+            postRestartCircuit.Services.AddSingleton<IPendingRestartCoordinator>(afterRestartCoordinator);
+            var cut = postRestartCircuit.Render<PendingRestartBanner>();
+            Assert.That(cut.FindAll("#pending-restart-banner"), Is.Empty);
+        }
+    }
+
+    /// <summary>Verifies Settings domain renders localized text and ClearPendingRestartDomains only clears specified domains.</summary>
+    [Test]
+    public void ClearPendingRestartDomainsOnlyClearsReloadedDomains()
+    {
+        var coordinator = new PendingRestartCoordinator();
+        coordinator.MarkRestartRequired("default", RestartRequiredDomain.NetworkPortsOrDatabase);
+        coordinator.MarkRestartRequired("default", RestartRequiredDomain.Settings);
+        coordinator.MarkRestartRequired("default", RestartRequiredDomain.MapTerrainOrUpgrade);
+
+        var originalCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            using var ctx = new BunitContext();
+            ctx.Services.AddSingleton<IPendingRestartCoordinator>(coordinator);
+            var cut = ctx.Render<PendingRestartBanner>();
+            Assert.That(cut.Find("#pending-restart-domains").TextContent, Does.Contain("Cài đặt"));
+
+            coordinator.ClearPendingRestartDomains("default", RestartRequiredDomain.Settings, RestartRequiredDomain.MapTerrainOrUpgrade);
+            Assert.That(coordinator.GetPendingDomains("default"), Is.EqualTo(new[] { RestartRequiredDomain.NetworkPortsOrDatabase }));
+            Assert.That(cut.Find("#pending-restart-domains").TextContent, Does.Not.Contain("Cài đặt").And.Contain("Cổng / CSDL"));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = originalCulture;
+        }
+    }
 }

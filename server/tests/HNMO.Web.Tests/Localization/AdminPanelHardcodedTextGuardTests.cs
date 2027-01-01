@@ -73,8 +73,8 @@ public class AdminPanelHardcodedTextGuardTests
         Assert.That(HardcodedUiTextScanner.ScanRazor(page), Is.Empty, "the page itself is clean");
 
         var changed = page.Replace(
-            "<div class=\"alert alert-warning py-2\">@Resources.HostSettingsRestartNote</div>",
-            "<div class=\"alert alert-warning py-2\">@Resources.HostSettingsRestartNote</div>\n"
+            "<div class=\"alert alert-warning\" id=\"host-settings-host-only\" role=\"alert\">@Resources.HostSettingsHostOnly</div>",
+            "<div class=\"alert alert-warning\" id=\"host-settings-host-only\" role=\"alert\">@Resources.HostSettingsHostOnly</div>\n"
             + "<label class=\"form-label\" title=\"Brand new hint\">Brand new label</label>\n"
             + "<input placeholder=\"Type a name\" aria-label=\"@L(\"Name\", \"Tên\")\" />\n"
             + "@if (this._settings is null)\n{\n    <p>Nothing loaded yet.</p>\n}\n"

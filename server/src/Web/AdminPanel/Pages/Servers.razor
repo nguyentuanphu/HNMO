@@ -343,6 +343,7 @@ else if (this._plainServers.Count > 0)
         try
         {
             await this._settingsOps.SaveAsync(model, default).ConfigureAwait(true);
+            this.ServiceProvider.GetService<IPendingRestartCoordinator>()?.MarkRestartRequired("default", RestartRequiredDomain.Settings);
             this._toastService?.ShowSuccess(L(
                 $"Saved settings for Server #{model.ServerId + 1}.",
                 $"Đã lưu cấu hình cho Server #{model.ServerId + 1}."));
@@ -391,6 +392,10 @@ else if (this._plainServers.Count > 0)
       try
       {
             await this.ServerInstanceManager!.RestartAllAsync(false);
+            this.ServiceProvider.GetService<IPendingRestartCoordinator>()?.ClearPendingRestartDomains(
+                "default",
+                RestartRequiredDomain.Settings,
+                RestartRequiredDomain.MapTerrainOrUpgrade);
             this._toastService?.ShowSuccess(L("All Game Servers reloaded and restarted.", "Đã tải lại cấu hình và khởi động lại tất cả Server Game."));
       }
       catch (RestartInProgressException)

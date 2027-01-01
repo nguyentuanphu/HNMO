@@ -19,6 +19,7 @@ using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.JSInterop;
@@ -319,6 +320,9 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
         return await this.SaveContextAsync(context).ConfigureAwait(true);
     }
 
+    /// <summary>Gets the restart-required domain to mark when this editor saves changes, or <see langword="null"/> if saving does not require a restart.</summary>
+    protected virtual RestartRequiredDomain? PendingRestartDomainOnSave => null;
+
     /// <summary>
     /// Saves the changes.
     /// </summary>
@@ -361,6 +365,11 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
 
                 await this.RemoveEmptyItemsAsync(context).ConfigureAwait(true);
                 var success = await this.SaveContextAsync(context).ConfigureAwait(true);
+                if (success && this.PendingRestartDomainOnSave is { } restartDomain)
+                {
+                    this.ServiceProvider.GetService<IPendingRestartCoordinator>()?.MarkRestartRequired("default", restartDomain);
+                }
+
                 var text = success ? Resources.SavedChanges : Resources.NoChangesToSave;
                 this.ToastService.ShowSuccess(text);
             }
