@@ -71,7 +71,9 @@ internal sealed class ManualClock : IClock
 
     public Task Delay(TimeSpan delay, CancellationToken cancellationToken = default)
     {
-        var source = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Keep default continuation execution: Advance() guarantees delays complete synchronously within Advance(),
+        // and production callers (MagicEffectsList, GuildWarMatch) release locks before cancelling tokens.
+        var source = new TaskCompletionSource();
         lock (this._lock)
         {
             this.Delays.Add(delay.TotalMilliseconds);
