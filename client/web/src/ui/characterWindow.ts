@@ -297,6 +297,7 @@ export class CharacterWindow {
     }
     this.doc = doc;
     if (!doc.seasonNine) addWebStyle(doc, WEB_CSS);
+    else addWebStyle(doc, '#panel.s9-frame .chainfo-btn-masterlevel { left: 204px !important; max-width: 96px !important; padding: 0 3px !important; overflow: hidden !important; text-overflow: ellipsis !important; }');
     doc.host.style.zIndex = '28';
     const panel = doc.$('#panel');
     this.panel = panel;
