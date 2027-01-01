@@ -211,6 +211,41 @@ public sealed class IntegrityAndTelemetryTests
         Assert.That(callCount, Is.EqualTo(0));
     }
 
+    /// <summary>The launcher sends nothing by itself, in no version; only the player can turn it on.</summary>
+    [TestCase("1.1.0")]
+    [TestCase("1.1.0-rc.4")]
+    [TestCase("1.1.0-beta.1")]
+    [TestCase("1.1.0-canary.1")]
+    public void AutoReports_AreOffUntilThePlayerTurnsThemOn(string version)
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(AutoIncidentReporter.IsAutoReportEnabled(version, getEnvironmentVariable: _ => null), Is.False);
+            Assert.That(AutoIncidentReporter.IsAutoReportEnabled(version, getEnvironmentVariable: k => k == "HNMO_TELEMETRY_AUTO_REPORT" ? "1" : null), Is.True);
+        });
+    }
+
+    /// <summary>A report holds no mail address, IP address or folder of the player's computer.</summary>
+    [Test]
+    public void AutoReports_HoldNothingPrivate()
+    {
+        var drive = string.Concat("C", ":");
+        var text = $"player@example.com from 203.0.113.7 and 2001:db8::1 at {drive}\\Users\\John Smith\\game\\x.log and /home/john/x";
+        var json = Encoding.UTF8.GetString(AutoIncidentReporter.BuildRedactedPayloadJson(
+            "a1b2c3d4e5f60718",
+            IncidentCategory.Crash,
+            "P1",
+            "desktop-launcher",
+            "1.1.0",
+            "TEST",
+            text,
+            new Dictionary<string, object?> { ["note"] = text }));
+        foreach (var secret in new[] { "player@", "203.0.113.7", "2001:db8", "John", "Smith", "john" })
+        {
+            Assert.That(json, Does.Not.Contain(secret));
+        }
+    }
+
     /// <summary>1497 follow-up: FlushHandoffSpoolAsync forwards opted-in client handoff JSONs, honors retries/opt-out, and prunes sent/malformed files.</summary>
     [Test]
     public async Task FlushHandoffSpoolAsync_ForwardsValidHandoffs_HonorsOptOutAndTransientRetries()

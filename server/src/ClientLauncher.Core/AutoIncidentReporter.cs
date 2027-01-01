@@ -12,6 +12,7 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -35,9 +36,10 @@ public enum IncidentCategory
 
 /// <summary>
 /// Non-blocking automatic incident reporter (<c>POST /api/telemetry/incident</c>) with strict
-/// PII/secret redaction, <c>&lt;= 64 KB</c> payload cap, <c>&lt;= 4,000 ms</c> timeout, and opt-out controls.
+/// PII/secret redaction, <c>&lt;= 64 KB</c> payload cap, <c>&lt;= 4,000 ms</c> timeout, and only when the
+/// player turned it on (<c>HNMO_TELEMETRY_AUTO_REPORT=1</c>).
 /// </summary>
-public sealed class AutoIncidentReporter
+public sealed partial class AutoIncidentReporter
 {
     /// <summary>Default Hub incident telemetry endpoint.</summary>
     public const string DefaultEndpointUrl = "https://hnmo.au/api/telemetry/incident";
@@ -107,7 +109,7 @@ public sealed class AutoIncidentReporter
 
     /// <summary>
     /// Creates a default <see cref="AutoIncidentReporter"/> using the current assembly version
-    /// and a deterministic anonymous 16-hex <c>installId</c>.
+    /// and a random 16-hex <c>installId</c>, which says nothing about the computer or its user.
     /// </summary>
     public static AutoIncidentReporter CreateDefault(
         HttpClient? httpClient = null,
@@ -117,8 +119,7 @@ public sealed class AutoIncidentReporter
         var resolvedVersion = string.IsNullOrWhiteSpace(version)
             ? ServerCatalog.GetAssemblyVersion(typeof(AutoIncidentReporter).Assembly)
             : version.Trim();
-        var rawInstallSeed = $"{Environment.MachineName}|{Environment.UserName}|hnmo-install";
-        var installId = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(rawInstallSeed)))[..16];
+        var installId = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
         return new AutoIncidentReporter(
             httpClient ?? new HttpClient { Timeout = DefaultTimeout },
             installId,
@@ -158,8 +159,8 @@ public sealed class AutoIncidentReporter
     }
 
     /// <summary>
-    /// Evaluates whether <c>Telemetry:AutoIncidentReport</c> is enabled, honoring
-    /// <c>HNMO_DEVELOPER_HUB=off</c> and <c>HNMO_TELEMETRY_AUTO_REPORT=0</c>.
+    /// Evaluates whether the reports are on: never by themselves, in no version, and never with
+    /// <c>HNMO_DEVELOPER_HUB=off</c> or <c>HNMO_TELEMETRY_AUTO_REPORT=0</c>.
     /// </summary>
     public static bool IsAutoReportEnabled(
         string? version,
@@ -193,13 +194,7 @@ public sealed class AutoIncidentReporter
             }
         }
 
-        if (explicitSetting.HasValue)
-        {
-            return explicitSetting.Value;
-        }
-
-        // Default ON for pre-release channels (-rc/-beta/-canary), opt-in on stable GA unless configured.
-        return IsPreReleaseChannel(version);
+        return explicitSetting == true;
     }
 
     /// <summary>Computes the deterministic lowercase 64-hex SHA-256 deduplication fingerprint.</summary>
@@ -238,7 +233,7 @@ public sealed class AutoIncidentReporter
         IReadOnlyDictionary<string, object?>? context = null,
         DateTimeOffset? occurredAtUtc = null)
     {
-        var sanitizedSummary = ProblemReporter.RedactSensitiveText(summary);
+        var sanitizedSummary = Redact(summary);
         if (sanitizedSummary.Length > MaxSummaryLength)
         {
             sanitizedSummary = sanitizedSummary[..MaxSummaryLength];
@@ -255,7 +250,7 @@ public sealed class AutoIncidentReporter
                 }
 
                 sanitizedContext[kv.Key] = kv.Value is string s
-                    ? ProblemReporter.RedactSensitiveText(s)
+                    ? Redact(s)
                     : kv.Value;
             }
         }
@@ -285,6 +280,21 @@ public sealed class AutoIncidentReporter
         }
 
         return bytes;
+    }
+
+    /// <summary>Removes secrets, mail and IP addresses and the folders of the computer from a text of a report.</summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The text without them.</returns>
+    public static string Redact(string? text)
+    {
+        var result = ProblemReporter.RedactSensitiveText(text);
+        result = EmailRegex().Replace(result, "[REDACTED_EMAIL]");
+        result = IpV4Regex().Replace(result, "[REDACTED_IP]");
+        result = IpV6Regex().Replace(result, "[REDACTED_IP]");
+        result = ProfilePathRegex().Replace(result, "[REDACTED_PATH]");
+        result = WindowsPathRegex().Replace(result, "[REDACTED_PATH]");
+        result = NetworkPathRegex().Replace(result, "[REDACTED_PATH]");
+        return UnixPathRegex().Replace(result, "[REDACTED_PATH]");
     }
 
     /// <summary>Fires a non-blocking incident report without throwing.</summary>
@@ -510,6 +520,30 @@ public sealed class AutoIncidentReporter
 
         return sentCount;
     }
+
+    [GeneratedRegex(@"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b", RegexOptions.CultureInvariant)]
+    private static partial Regex EmailRegex();
+
+    [GeneratedRegex(@"\b(?:(?:25[0-5]|2[0-4]\d|1?\d\d?)\.){3}(?:25[0-5]|2[0-4]\d|1?\d\d?)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex IpV4Regex();
+
+    // "::" or six groups and more; two colons alone are a time of the day.
+    [GeneratedRegex(@"(?<![\w:])(?=[0-9A-Fa-f:]*[0-9A-Fa-f])(?:(?=[0-9A-Fa-f:]*::)[0-9A-Fa-f:]{3,}|(?:[0-9A-Fa-f]{1,4}:){5,7}[0-9A-Fa-f]{1,4})(?:%\w+)?(?![\w:])", RegexOptions.CultureInvariant)]
+    private static partial Regex IpV6Regex();
+
+    // The name of the user is the last part here, so a space doesn't end it.
+    [GeneratedRegex(@"(?i)(?<![A-Z])[A-Z]:[\\/]+Users[\\/]+[^\\/:*?""<>|\r\n]+(?:[\\/]+[^\\/:*?""<>|\r\n]+(?=[\\/]))*(?:[\\/]+[^\s""'<>|:]*)?", RegexOptions.CultureInvariant)]
+    private static partial Regex ProfilePathRegex();
+
+    // Folder names may hold spaces: everything up to the last separator belongs to the path.
+    [GeneratedRegex(@"(?<![A-Za-z])[A-Za-z]:[\\/]+(?:[^\\/:*?""<>|\r\n]+[\\/]+)*[^\s""'<>|:]*", RegexOptions.CultureInvariant)]
+    private static partial Regex WindowsPathRegex();
+
+    [GeneratedRegex(@"\\\\[^\s""'<>|]+", RegexOptions.CultureInvariant)]
+    private static partial Regex NetworkPathRegex();
+
+    [GeneratedRegex(@"/(?:Users|home|var|etc|opt|srv|root|tmp)/[^\s""'<>|]+", RegexOptions.CultureInvariant)]
+    private static partial Regex UnixPathRegex();
 
     private static bool TryParseHandoffPayload(
         string rawJson,
