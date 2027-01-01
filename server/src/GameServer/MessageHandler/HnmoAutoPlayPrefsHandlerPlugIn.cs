@@ -130,19 +130,21 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
 
         var prefs = HumanLoopAutoPlayService.GetCharacterPreferences(characterId);
         var split = prefs.SavedStatSplit;
+        var allowAutoMapProgression = HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(player, static c => c.AutoMapProgression);
+        var allowAutoJoinEvents = HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(player, static c => c.AutoJoinEvents);
         var payload = JsonSerializer.SerializeToUtf8Bytes(
-            new
-            {
-                ok,
-                error,
-                autoStatEnabled = prefs.AutoStatEnabled,
-                strPercent = split?.StrPercent ?? 0,
-                agiPercent = split?.AgiPercent ?? 0,
-                vitPercent = split?.VitPercent ?? 0,
-                enePercent = split?.EnePercent ?? 0,
-                cmdPercent = split?.CmdPercent ?? 0,
-                antiPkRetreat = prefs.AntiPkRetreatEnabled,
-            },
+            new AutoPlayPrefsResponse(
+                Ok: ok,
+                Error: error,
+                AutoStatEnabled: prefs.AutoStatEnabled,
+                StrPercent: split?.StrPercent ?? 0,
+                AgiPercent: split?.AgiPercent ?? 0,
+                VitPercent: split?.VitPercent ?? 0,
+                EnePercent: split?.EnePercent ?? 0,
+                CmdPercent: split?.CmdPercent ?? 0,
+                AntiPkRetreat: prefs.AntiPkRetreatEnabled,
+                AllowAutoMapProgression: allowAutoMapProgression,
+                AllowAutoJoinEvents: allowAutoJoinEvents),
             JsonOptions);
 
         var totalLength = 5 + payload.Length;
@@ -170,6 +172,19 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
             // Ignore disconnected sockets.
         }
     }
+
+    private sealed record AutoPlayPrefsResponse(
+        [property: JsonPropertyName("ok")] bool Ok,
+        [property: JsonPropertyName("error")] string? Error,
+        [property: JsonPropertyName("autoStatEnabled")] bool AutoStatEnabled,
+        [property: JsonPropertyName("strPercent")] int StrPercent,
+        [property: JsonPropertyName("agiPercent")] int AgiPercent,
+        [property: JsonPropertyName("vitPercent")] int VitPercent,
+        [property: JsonPropertyName("enePercent")] int EnePercent,
+        [property: JsonPropertyName("cmdPercent")] int CmdPercent,
+        [property: JsonPropertyName("antiPkRetreat")] bool AntiPkRetreat,
+        [property: JsonPropertyName("allowAutoMapProgression")] bool AllowAutoMapProgression,
+        [property: JsonPropertyName("allowAutoJoinEvents")] bool AllowAutoJoinEvents);
 
     private sealed record AutoPlayPrefsPayload(
         [property: JsonPropertyName("autoStatEnabled")] bool AutoStatEnabled = false,
