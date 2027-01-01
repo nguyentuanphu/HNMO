@@ -7,6 +7,8 @@
 // to the inventory (seals and scrolls work at once).
 
 import { gameName } from '../gameName.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { appendSeasonToUrl, type LaunchSeasonKey } from '../launchSeason.js';
 import { itemDefinition } from '../game/items.js';
 import type { Item } from '../game/inventory.js';
@@ -432,6 +434,7 @@ export class CashShop {
     this.coins = { wCoinC: 0, wCoinP: 0, goblinPoints: 0 };
     this.zoneIndex = 0; this.categoryIndex = 0; this.page = 1;
     this.doc = await openDocument('in_game_shop', this.model, { parent: document.body });
+    if (currentSeason() === 'classic') applyApprovedWindowLook(this.doc, 'menu', 'classic');
     this.doc.host.style.zIndex = '45';
     this.doc.$('#igs_character')?.setAttribute('data-no-i18n', ''); // a player's name
     const fixStyle = document.createElement('style');

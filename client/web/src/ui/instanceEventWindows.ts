@@ -11,6 +11,8 @@
 // setUpInstanceEvents() wires them to game/instanceEvents.ts with one call from main.ts.
 
 import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { ensureGameArt } from './gameArt.js';
 import { fitPx } from './guildWindows.js';
 import { drawItem } from './itemIcons.js';
@@ -150,6 +152,7 @@ class TempleEntryWindow {
     const epoch = ++this.openEpoch;
     const doc = await openDocument('cursed_temple_enter', this.model, { parent: document.body, scale: screenScale() }).finally(() => { this.opening = false; });
     if (epoch !== this.openEpoch || this.doc) { doc.close(); return; }
+    if (currentSeason() === 'classic') applyApprovedWindowLook(doc, 'menu', 'classic');
     this.doc = doc;
     doc.host.style.zIndex = '28';
     stopPointer(doc.$('#panel'));

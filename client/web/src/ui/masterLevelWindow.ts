@@ -7,6 +7,8 @@
 // it (HotKey), Escape and the close button close it. setupMasterLevel wires it into the game.
 
 import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { ItemTooltipView } from './itemTooltipView.js';
 import { confirmInGame, messageInGame } from './confirmDialog.js';
 import type { Connection } from '../net/connection.js';
@@ -153,6 +155,7 @@ export class MasterLevelWindow {
     const band = await openDocument('master_level_band', {}, { parent: this.parent });
     band.host.style.zIndex = '19'; // under the HUD (20), as the desktop shows it behind the bottom HUD
     const doc = await openDocument('master_level', this.model, { parent: this.parent });
+    if (currentSeason() === 'classic') applyApprovedWindowLook(doc, 'menu', 'classic');
     doc.host.style.zIndex = '30';
     this.doc = doc;
     this.band = band;

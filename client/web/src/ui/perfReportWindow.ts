@@ -6,6 +6,8 @@
 // in the game's message box frame (window_shell).
 
 import { onLanguageChange } from '../i18n.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { typographyScale } from './nativeText.js';
 import { tr } from './missionsWindow.js';
@@ -127,6 +129,7 @@ export class PerfReportWindow {
       if (!this.wanted) { doc.close(); return; }
       this.doc = doc;
       doc.host.classList.add('hnmo-perf-report');
+      if (currentSeason() === 'classic') applyApprovedWindowLook(doc, 'menu', 'classic');
       doc.host.setAttribute('role', 'dialog');
       doc.root.addEventListener('pointerdown', (event) => event.stopPropagation());
       doc.root.addEventListener('wheel', (event) => event.stopPropagation());

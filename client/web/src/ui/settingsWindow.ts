@@ -13,6 +13,7 @@
 // and applied when the page loads.
 
 import { ensureGameArt, gameArtStyle, gameButtonLook } from './gameArt.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { currentSeason } from '../dataRoot.js';
 import { audioSystem, MAX_VOLUME_LEVEL } from '../audio/audioSystem.js';
@@ -382,6 +383,7 @@ export class SettingsWindow {
 
   private async openDocument(): Promise<void> {
     const doc = await openDocument('option_window', this.model);
+    if (currentSeason() === 'classic') applyApprovedWindowLook(doc, 'menu', 'classic');
     doc.host.setAttribute('role', 'dialog');
     doc.host.setAttribute('aria-modal', 'true');
     doc.host.setAttribute('aria-label', currentLanguage() === 'vi' ? 'Cài đặt' : 'Settings');
