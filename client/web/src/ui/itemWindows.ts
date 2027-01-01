@@ -268,8 +268,12 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
   /** The window in its own units: reference pixels, or those of its Season 9 frame, `unit` reference pixels each. */
   protected get size(): { width: number; height: number; cell: number; unit: number } {
     const frame = this.doc?.seasonNine;
+    if (!frame) return { ...PANEL, cell: CELL, unit: 1 };
+    const panel = this.doc!.$('#panel');
+    const rawCell = panel ? parseFloat(getComputedStyle(panel).getPropertyValue('--item-cell')) : NaN;
+    const cell = Number.isFinite(rawCell) && rawCell > 0 ? rawCell : S9_CELL;
     // The expanded bag's four pages reach further down than its frame, which has one.
-    return frame ? { ...frame, height: Math.max(frame.height, this.doc!.$('.bg-panel')?.offsetHeight ?? 0), cell: S9_CELL, unit: SEASON_NINE_UNIT } : { ...PANEL, cell: CELL, unit: 1 };
+    return { ...frame, height: Math.max(frame.height, this.doc!.$('.bg-panel')?.offsetHeight ?? 0), cell, unit: SEASON_NINE_UNIT };
   }
 
   /** How wide the window is in the docked row, in reference pixels. */

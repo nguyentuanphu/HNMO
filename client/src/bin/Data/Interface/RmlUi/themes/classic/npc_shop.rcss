@@ -139,6 +139,9 @@
 	font-size: calc(11.0px * var(--root-scale));
 	color: #ffffff;
 }
+.repair-money-value.gold-hundred-thousand { color: #3be052; }
+.repair-money-value.gold-million          { color: #ffaa33; }
+.repair-money-value.gold-ten-million      { color: #ff4d4d; }
 .repair-money.hidden, .repair-money-label.hidden, .repair-money-value.hidden { display: none; }
 
 .shop-btn {

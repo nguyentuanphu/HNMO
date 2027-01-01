@@ -74,7 +74,7 @@
     <value>Không thể tải Kho Thưởng Gremory.</value>
   </data>
   <data name="S9 Gremory Claim Timeout" xml:space="preserve">
-    <value>Máy chủ không trả lời. Hãy xem lại danh sách và thử lại.</value>
+    <value>Chưa nhận được phản hồi. Hãy xem lại danh sách và thử lại.</value>
   </data>
   <data name="S9 Gremory Claim Failed" xml:space="preserve">
     <value>Không nhận được phần thưởng.</value>
@@ -422,7 +422,7 @@
     <value>Hãy chọn gói bạn muốn tặng.</value>
   </data>
   <data name="The host website is not available." xml:space="preserve">
-    <value>Không tìm thấy website của máy chủ.</value>
+    <value>Hiện không mở được trang thông tin.</value>
   </data>
   <data name="Send Gift Items" xml:space="preserve">
     <value>Tặng vật phẩm</value>
@@ -512,7 +512,7 @@
     <value>Tài khoản này đang bị khóa tạm thời. Vui lòng thử lại sau.</value>
   </data>
   <data name="Cannot connect to the server at" xml:space="preserve">
-    <value>Không thể kết nối tới %s:%d. Máy chủ có thể đang tắt.</value>
+    <value>Không thể kết nối lúc này. Vui lòng thử lại sau.</value>
   </data>
   <data name="Credits" xml:space="preserve">
     <value>Tác giả</value>

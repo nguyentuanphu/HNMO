@@ -191,6 +191,29 @@ public static class ClassicQuirksEvaluator
     }
 
     /// <summary>
+    /// Returns whether +12..+15 upgrades and glow are allowed in Classic (stays allowed as in 1.0.9
+    /// unless Hub is open and the host explicitly disables <see cref="ClassicQuirksConfig.ClassicAllowPlus15Items"/>).
+    /// </summary>
+    /// <param name="seasonKey">Optional season key.</param>
+    /// <returns><see langword="true"/> if +15 upgrades and glow are allowed.</returns>
+    public static bool IsCurrentPlus15Allowed(string? seasonKey = null)
+    {
+        if (!IsClassicSeason(seasonKey))
+        {
+            return true;
+        }
+
+        var policy = (PolicyProviderOverride ?? (() => DeveloperHub.EvaluateFeaturePolicy()))();
+        if (!IsHubSwitchEnabled(policy))
+        {
+            return true;
+        }
+
+        var config = HostConfigOverride ?? LiveReload.QuirksAndFunSettingsStore.Load().ClassicQuirks;
+        return config?.ClassicAllowPlus15Items ?? true;
+    }
+
+    /// <summary>
     /// Evaluates Soul Barrier / Mana Shield damage reduction percentage.
     /// Default OFF enforces the 50% cap; when <c>ClassicLegacyManaShield</c> is active, removes the 50% cap
     /// and clamps safely to <c>[0, 0.95]</c> (zero NaN/negative/invulnerability).

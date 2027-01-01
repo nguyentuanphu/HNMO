@@ -42,6 +42,47 @@
     private AdminNavigationPreferences Preferences =>
         this._prefs ??= this.ServiceProvider.GetService<AdminNavigationPreferences>() ?? new AdminNavigationPreferences();
 
+    private bool IsEmbedded => IsEmbeddedUri(this.NavigationManager.Uri);
+
+    /// <summary>Determines whether the current URI requests embedded mode (<c>embedded=1</c>).</summary>
+    /// <param name="uri">The absolute or relative URI.</param>
+    /// <returns><c>true</c> if <c>embedded=1</c> or <c>embedded=true</c> is present in the query string.</returns>
+    internal static bool IsEmbeddedUri(string? uri)
+    {
+        if (string.IsNullOrWhiteSpace(uri))
+        {
+            return false;
+        }
+
+        var queryStart = uri.IndexOf('?', StringComparison.Ordinal);
+        if (queryStart < 0)
+        {
+            return false;
+        }
+
+        var query = uri[(queryStart + 1)..];
+        var hashIndex = query.IndexOf('#', StringComparison.Ordinal);
+        if (hashIndex >= 0)
+        {
+            query = query[..hashIndex];
+        }
+
+        foreach (var pair in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var eq = pair.IndexOf('=', StringComparison.Ordinal);
+            var key = eq >= 0 ? pair[..eq] : pair;
+            var val = eq >= 0 ? pair[(eq + 1)..] : string.Empty;
+            if (string.Equals(Uri.UnescapeDataString(key), "embedded", StringComparison.OrdinalIgnoreCase)
+                && (string.Equals(val, "1", StringComparison.Ordinal)
+                    || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private string CurrentRouteKey =>
         AdminNavigationPreferences.NormalizeRoute(this.NavigationManager.ToBaseRelativePath(this.NavigationManager.Uri));
 
@@ -238,8 +279,8 @@
 
 <div id="hn-nav-progress" class="hn-nav-progress" aria-hidden="true"></div>
 
-<div class="page" data-circuit="@(this.RendererInfo.IsInteractive ? "1" : null)">
-    @if (!this.IsHostBlocked)
+<div class="page @(this.IsEmbedded ? "hn-embedded" : string.Empty)" data-circuit="@(this.RendererInfo.IsInteractive ? "1" : null)" data-embedded="@(this.IsEmbedded ? "1" : null)">
+    @if (!this.IsHostBlocked && !this.IsEmbedded)
     {
         <div class="sidebar">
             <NavMenu />
@@ -247,6 +288,8 @@
     }
 
     <main>
+        @if (!this.IsEmbedded)
+        {
         <header class="main-header navbar navbar-expand border-bottom">
             <div class="container-fluid px-4">
                 @* The header (#506 Phase 2): season switcher, search, EN/VI and the host clock; the admin profile menu
@@ -267,6 +310,7 @@
                 </div>
             </div>
         </header>
+        }
 
         <div class="breadcrumb-bar px-4 py-3">
             <div class="d-flex align-items-center justify-content-between gap-2 w-100">
@@ -559,7 +603,7 @@
     clearPending();
     if (savedScroll !== null) {
       const s = scroller();
-      if (s && Math.abs(s.scrollTop - savedScroll) > 4) {
+      if (s && s.scrollTop < 4 && savedScroll > 4) {
         s.scrollTop = savedScroll;
       }
       savedScroll = null;

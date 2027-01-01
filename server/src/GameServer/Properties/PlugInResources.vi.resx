@@ -3236,4 +3236,22 @@
   <data name="HnmoNpcBuyBackHandlerPlugIn_Description" xml:space="preserve">
     <value>Xử lý danh sách và yêu cầu mua lại vật phẩm từ NPC (F5 7B -&gt; F5 7C).</value>
   </data>
+  <data name="HnmoInspectHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xem trang bị nhân vật</value>
+  </data>
+  <data name="HnmoInspectHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý yêu cầu xem trang bị nhân vật (F5 7D) qua kết nối game.</value>
+  </data>
+  <data name="HnmoInspectPrivacyHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: quyền riêng tư xem trang bị</value>
+  </data>
+  <data name="HnmoInspectPrivacyHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý cài đặt quyền riêng tư xem trang bị (F5 7E) qua kết nối game.</value>
+  </data>
+  <data name="HnmoPartyVoiceSignalHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý tín hiệu thoại party</value>
+  </data>
+  <data name="HnmoPartyVoiceSignalHandlerPlugIn_Description" xml:space="preserve">
+    <value>Chuyển tiếp tín hiệu thoại WebRTC tùy chọn (F5 82 -&gt; F5 83) trong cùng party.</value>
+  </data>
 </root>

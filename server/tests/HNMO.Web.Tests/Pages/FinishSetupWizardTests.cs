@@ -188,6 +188,54 @@ public sealed class FinishSetupWizardTests : IDisposable
     }
 
     /// <summary>
+    /// Renders all 5 wizard steps in both Hub-linked and unlinked states and verifies that
+    /// <c>#wizard-final-launchpad</c> appears 0 times on Steps 1-4, exactly once on Step 5,
+    /// no <c>id</c> appears twice on any rendered step, and the Share Online button targets <c>domain-https</c>.
+    /// </summary>
+    [Test]
+    public void WizardFinalLaunchpadRendersOnceOnlyOnStep5WithUniqueIdsAndDomainHttpsRoute()
+    {
+        foreach (var hubLinked in new[] { false, true })
+        {
+            var host = this.CreateHarness(hubLinked: hubLinked);
+            using var context = this.CreateWizardContext(host);
+            var cut = context.Render<FinishSetup>();
+
+            for (var step = 1; step <= 5; step++)
+            {
+                cut.Find($"#wizard-step-tab-{step}").Click();
+                cut.WaitForElement($"#wizard-step-{step}");
+
+                var launchpadCount = cut.FindAll("#wizard-final-launchpad").Count;
+                Assert.That(
+                    launchpadCount,
+                    Is.EqualTo(step == 5 ? 1 : 0),
+                    $"Step {step} (hubLinked={hubLinked}) must render #wizard-final-launchpad {(step == 5 ? 1 : 0)} time(s).");
+
+                var duplicateIds = cut.FindAll("[id]")
+                    .Select(el => el.GetAttribute("id"))
+                    .Where(id => !string.IsNullOrWhiteSpace(id))
+                    .GroupBy(id => id!, StringComparer.Ordinal)
+                    .Where(g => g.Count() > 1)
+                    .Select(g => $"{g.Key} ({g.Count()})")
+                    .ToList();
+
+                Assert.That(
+                    duplicateIds,
+                    Is.Empty,
+                    $"Step {step} (hubLinked={hubLinked}) has duplicate DOM id(s): {string.Join(", ", duplicateIds)}.");
+
+                if (step == 5)
+                {
+                    Assert.That(cut.Find("#wizard-launchpad-play-web").GetAttribute("href"), Is.EqualTo("/"));
+                    Assert.That(cut.Find("#wizard-launchpad-tunnel-btn").GetAttribute("href"), Is.EqualTo("domain-https"));
+                    Assert.That(cut.Find("#wizard-launchpad-desktop-client").GetAttribute("href"), Is.EqualTo("download"));
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// Verifies Step 1 Free unlinked hosts are capped at 1 active season, linking via the PKCE Hub seam
     /// unlocks all 4 seasons including Classic 0.97d, unlinking clears the badge, and remote callers are blocked.
     /// </summary>

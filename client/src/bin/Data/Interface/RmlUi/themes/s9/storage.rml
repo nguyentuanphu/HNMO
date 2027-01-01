@@ -9,6 +9,11 @@
 	<!-- Season 9 Bronze & Crimson Vault laid out over mcStorageInven by S9ThemeLayout. -->
 	<div id="panel" data-style---text-px="text_px + 'px'">
 		<div class="stor-header-rail"></div>
+		<div class="s9-panel-scrim"></div>
+		<div class="s9-stor-blank-scrim"></div>
+		<div class="s9-frame-overlay"></div>
+		<div class="s9-header-plate"></div>
+		<div class="s9-divider"></div>
 		<div id="frame_corner_close" data-event-click="window_close"></div>
 
 		<div id="item_grid" class="native-anchor item-grid">
@@ -27,7 +32,7 @@
 			<div class="item-count" data-for="c : grid_cells"><span class="item-count-text counter-scaled" data-if="c.count != ''">{{c.count}}</span></div>
 		</div>
 
-		<span class="sharp-text" id="title" data-class-locked="title_locked"><span class="native-fit">{{title}}</span></span>
+		<span class="sharp-text" id="title" data-class-locked="title_locked"><span class="text-fit">{{title}}</span></span>
 
 		<div id="money_bg"></div>
 		<span id="zen_text" class="sharp-text sharp-right gold-amount"

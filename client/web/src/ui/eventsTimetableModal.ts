@@ -22,6 +22,7 @@ export interface TimetableEventEntry {
 
 export interface EventReminderRecord {
   id: string;
+  seasonCode?: string;
   eventId: string;
   eventNameEn: string;
   eventNameVi: string;
@@ -106,13 +107,16 @@ export function buildEventsTableView(input: {
 export function createEventReminder(
   event: TimetableEventEntry,
   leadMinutes: number,
+  seasonCode?: string,
 ): EventReminderRecord | null {
   const startMs = Date.parse(event.nextStartUtc);
   if (!Number.isFinite(startMs)) return null;
   const clampedLead = Math.min(120, Math.max(1, Math.trunc(leadMinutes)));
   const remindAtMs = startMs - clampedLead * 60_000;
+  const seasonPrefix = seasonCode ? `${seasonCode}:` : '';
   return {
-    id: `${event.eventId}@${event.nextStartUtc}@${clampedLead}m`,
+    id: `${seasonPrefix}${event.eventId}@${event.nextStartUtc}@${clampedLead}m`,
+    ...(seasonCode ? { seasonCode } : {}),
     eventId: event.eventId,
     eventNameEn: event.nameEn,
     eventNameVi: event.nameVi,
@@ -125,7 +129,7 @@ export function createEventReminder(
 
 export function parseEventReminders(
   rawJson: string | null | undefined,
-  nowMs: number,
+  nowMs?: number,
 ): EventReminderRecord[] {
   if (typeof rawJson !== 'string' || rawJson.trim().length === 0) return [];
   let parsed: unknown;
@@ -153,9 +157,11 @@ export function parseEventReminders(
       continue;
     }
     const startMs = Date.parse(r.eventStartUtc);
-    if (!Number.isFinite(startMs) || startMs <= nowMs) continue; // prune expired
+    if (!Number.isFinite(startMs)) continue;
+    if (typeof nowMs === 'number' && Number.isFinite(nowMs) && startMs <= nowMs) continue; // prune expired only when server time is known
     out.push({
       id: r.id,
+      ...(typeof r.seasonCode === 'string' && r.seasonCode.length > 0 ? { seasonCode: r.seasonCode } : {}),
       eventId: r.eventId,
       eventNameEn: r.eventNameEn,
       eventNameVi: r.eventNameVi,
@@ -169,6 +175,55 @@ export function parseEventReminders(
   return out;
 }
 
+export function reconcileRemindersWithTimetable(
+  reminders: readonly EventReminderRecord[],
+  input: {
+    seasonCode: string;
+    off?: boolean;
+    entries: readonly { eventId: string; active: boolean; nextStartUtc: string | null }[];
+    effectiveNowMs: number;
+  },
+): EventReminderRecord[] {
+  const byId = new Map(input.entries.map((e) => [e.eventId, e]));
+  const out: EventReminderRecord[] = [];
+
+  for (const r of reminders) {
+    // Keep reminders belonging to other seasons untouched until their own season is active.
+    if (r.seasonCode && r.seasonCode !== input.seasonCode) {
+      out.push({ ...r });
+      continue;
+    }
+    if (input.off) {
+      // Host turned off timetable in this season: drop active-season reminders.
+      continue;
+    }
+    const entry = byId.get(r.eventId);
+    if (!entry || entry.active || !entry.nextStartUtc) {
+      // Event cancelled, removed, or already active.
+      continue;
+    }
+    const entryStartMs = Date.parse(entry.nextStartUtc);
+    if (!Number.isFinite(entryStartMs) || entryStartMs <= input.effectiveNowMs) {
+      continue;
+    }
+    if (entry.nextStartUtc !== r.eventStartUtc) {
+      // Event moved to a new start time: update reminder to the new schedule.
+      const remindAtMs = entryStartMs - r.leadMinutes * 60_000;
+      const seasonPrefix = r.seasonCode ? `${r.seasonCode}:` : '';
+      out.push({
+        ...r,
+        id: `${seasonPrefix}${r.eventId}@${entry.nextStartUtc}@${r.leadMinutes}m`,
+        eventStartUtc: entry.nextStartUtc,
+        remindAtUtc: new Date(remindAtMs).toISOString(),
+        fired: false,
+      });
+    } else {
+      out.push({ ...r });
+    }
+  }
+  return out;
+}
+
 export function serializeEventReminders(reminders: readonly EventReminderRecord[]): string {
   return JSON.stringify(reminders.slice(0, MAX_EVENT_REMINDERS));
 }
@@ -176,25 +231,30 @@ export function serializeEventReminders(reminders: readonly EventReminderRecord[
 export function evaluateDueReminders(
   reminders: readonly EventReminderRecord[],
   effectiveNowMs: number,
-  options: { audioMuted: boolean; notificationGranted: boolean; locale: EventsLocale },
+  options: { audioMuted: boolean; notificationGranted: boolean; locale: EventsLocale; seasonCode?: string },
 ): { updated: EventReminderRecord[]; alerts: DueReminderAlert[] } {
   const isVi = options.locale === 'vi';
   const updated: EventReminderRecord[] = [];
   const alerts: DueReminderAlert[] = [];
 
   for (const r of reminders) {
+    if (options.seasonCode && r.seasonCode && r.seasonCode !== options.seasonCode) {
+      updated.push({ ...r });
+      continue;
+    }
     const remindMs = Date.parse(r.remindAtUtc);
     const startMs = Date.parse(r.eventStartUtc);
     if (!r.fired && Number.isFinite(remindMs) && effectiveNowMs >= remindMs && Number.isFinite(startMs) && effectiveNowMs < startMs) {
       updated.push({ ...r, fired: true });
       const name = isVi ? r.eventNameVi : r.eventNameEn;
+      const minsLeft = Math.max(1, Math.round((startMs - effectiveNowMs) / 60_000));
       alerts.push({
         reminderId: r.id,
         eventId: r.eventId,
         title: isVi ? `Sắp diễn ra: ${name}` : `Starting soon: ${name}`,
         message: isVi
-          ? `${name} sẽ bắt đầu trong ${r.leadMinutes} phút.`
-          : `${name} starts in ${r.leadMinutes} minutes.`,
+          ? `${name} sẽ bắt đầu trong ${minsLeft} phút.`
+          : `${name} starts in ${minsLeft} minutes.`,
         playChime: !options.audioMuted,
         showBrowserNotification: options.notificationGranted,
       });

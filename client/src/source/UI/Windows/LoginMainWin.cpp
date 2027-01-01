@@ -6,7 +6,11 @@
 #include "UI/Windows/LoginMainWin.h"
 
 #include "Core/Input/Input.h"
+#include "Data/GameConfig/GameConfig.h"
+#include "GameLogic/SeasonNine/MetadataEndpoint.h"
+#include "Scenes/SceneCore.h"
 #include "UI/Core/SceneUICoordinator.h"
+#include "UI/RmlBridge/RmlSyncField.h"
 #include "UI/Windows/SysMenuWin.h"
 #include "UI/Windows/CreditWin.h"
 #include "I18N/All.h"
@@ -249,10 +253,63 @@ void CLoginMainWin::Show(bool bShow)
         {
             caption->SetInnerRML(mu_wchar_to_utf8(I18N::Game::Credits));
         }
-        if (bShow) m_RmlView.Document()->Show();
+        if (bShow)
+        {
+            RequestHostBrand();
+            SyncHostBrandModel();
+            m_RmlView.Document()->Show();
+        }
         else if (m_RmlView.Document()->IsVisible())
             m_RmlView.Document()->Hide();
     }
+}
+
+void CLoginMainWin::BindRmlModel(Rml::DataModelConstructor& c, LoginMainRmlModel& model)
+{
+    c.Bind("host_brand_src", &model.hostBrandSrc);
+    c.Bind("host_brand_name", &model.hostBrandName);
+    c.Bind("host_brand_tagline", &model.hostBrandTagline);
+}
+
+void CLoginMainWin::RequestHostBrand()
+{
+    const auto endpoint = GameLogic::SeasonNine::ResolveMetadataEndpoint(
+        GameLogic::SeasonNine::BuildMetadataEndpointSettings(szServerIpAddress, GameConfig::GetInstance()));
+    const std::string server = endpoint.ok ? endpoint.BaseUrl() : std::string{};
+    if (m_HostBrand.SetServer(server))
+        m_HostBrandImage.Set(m_HostBrand.LogoBytes(), m_HostBrand.LogoExt());
+    if (server.empty())
+        return;
+
+    m_HostBrandRequest.Start(server, m_HostBrand.LogoUrl(), m_HostBrand.LogoSha256(),
+                             [endpoint](std::shared_ptr<const std::atomic<bool>> cancelled)
+                             { return GameLogic::SeasonNine::MakeCancelableMetadataFetcher(endpoint, std::move(cancelled)); });
+}
+
+void CLoginMainWin::PollHostBrand()
+{
+    auto answer = m_HostBrandRequest.Poll();
+    if (answer && m_HostBrand.Apply(std::move(*answer)))
+        m_HostBrandImage.Set(m_HostBrand.LogoBytes(), m_HostBrand.LogoExt());
+}
+
+void CLoginMainWin::SyncHostBrandModel()
+{
+    if (!m_RmlView.Document())
+        return;
+    auto& binder = m_RmlView.Binder();
+
+    SyncField(binder, &LoginMainRmlModel::hostBrandSrc, "host_brand_src", Rml::String(m_HostBrandImage.Source()));
+    SyncField(binder, &LoginMainRmlModel::hostBrandName, "host_brand_name", Rml::String(m_HostBrand.ServerName()));
+    SyncField(binder, &LoginMainRmlModel::hostBrandTagline, "host_brand_tagline",
+              Rml::String(m_HostBrand.PickTagline(GameConfig::GetInstance().IsVietnamese())));
+}
+
+bool CLoginMainWin::Update()
+{
+    PollHostBrand();
+    SyncHostBrandModel();
+    return true;
 }
 
 bool CLoginMainWin::UpdateMouseEvent()

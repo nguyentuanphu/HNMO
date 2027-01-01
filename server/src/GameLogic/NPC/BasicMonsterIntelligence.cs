@@ -238,7 +238,15 @@ public class BasicMonsterIntelligence : INpcIntelligence, IDisposable
                 return;
             }
 
-            await this.TickAsync().ConfigureAwait(false);
+            var tickStart = Stopwatch.GetTimestamp();
+            try
+            {
+                await this.TickAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                HNMO.Interfaces.SeasonCostMeter.RecordMonsterTicks(Stopwatch.GetTimestamp() - tickStart);
+            }
         }
         catch (OperationCanceledException)
         {

@@ -26,7 +26,7 @@ internal static class AttackSpeedModel
         {
             var speed = GetSpeed(player, profile.SpeedSource);
             return new AttackSpeedLimit(
-                GetInterval(profile.BaseDelayMs, profile.ScalingFactor, profile.MinimumIntervalMs, speed),
+                ApplyAgilityBreakpoints(player, skill, GetInterval(profile.BaseDelayMs, profile.ScalingFactor, profile.MinimumIntervalMs, speed)),
                 profile.SpeedSource,
                 speed);
         }
@@ -44,9 +44,40 @@ internal static class AttackSpeedModel
         var commonSpeed = GetSpeed(player, speedSource);
 
         return new AttackSpeedLimit(
-            GetInterval(baseDelayMs, scalingFactor, minimumIntervalMs, commonSpeed),
+            ApplyAgilityBreakpoints(player, skill, GetInterval(baseDelayMs, scalingFactor, minimumIntervalMs, commonSpeed)),
             speedSource,
             commonSpeed);
+    }
+
+    private static double ApplyAgilityBreakpoints(Player player, Skill? skill, double intervalMs)
+    {
+        var agility = (int)(player.Attributes?[Stats.BaseAgility] ?? 0);
+        var skillNumber = skill?.Number ?? 0;
+        var isMounted = player.Inventory?.EquippedItems.Any(i => i.Definition is { Group: 13, Number: 2 or 3 }) is true;
+        var ticks = (int)Math.Clamp(Math.Round(intervalMs), 1, 1000);
+
+        if (ClassicRules.Active)
+        {
+            return Classic.ClassicQuirksEvaluator.IsCurrentToggleActive(static c => c.ClassicAgilityBugSimulation)
+                ? Classic.ClassicQuirksEvaluator.EvaluateAgilityBreakpointCadence(agility, skillNumber, ticks, isMounted)
+                : intervalMs;
+        }
+
+        var policy = DeveloperHub.EvaluateFeaturePolicy();
+        var s6S9Cfg = LiveReload.QuirksAndFunSettingsStore.Load().S6S9Quirks;
+        if (SeasonRules.S6S9QuirksEvaluator.IsToggleActive(SeasonRules.S6S9QuirksEvaluator.CurrentSeasonKey, policy, s6S9Cfg, static c => c.LegacyAgilityBreakpoints))
+        {
+            return SeasonRules.S6S9QuirksEvaluator.EvaluateAgilityBreakpointCadence(
+                SeasonRules.S6S9QuirksEvaluator.CurrentSeasonKey,
+                policy,
+                s6S9Cfg,
+                agility,
+                skillNumber,
+                ticks,
+                isMounted);
+        }
+
+        return intervalMs;
     }
 
     private static AttackSpeedProfile? FindProfile(SpeedHackDetectConfiguration config, Skill? skill)

@@ -394,6 +394,9 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
     public bool ReportSecurityAnomaly(string code, string summary, IReadOnlyDictionary<string, string>? context = null, string severity = "P0")
         => this.TryReport(ServerIncidentCategory.SecurityAnomaly, severity, code, summary, code, context);
 
+    /// <summary>Optional callback suppressing telemetry reports for Hub-signed developer machines.</summary>
+    public static Func<bool>? SuppressForDeveloperMachine { get; set; }
+
     /// <summary>
     /// Enqueues a redacted incident report without blocking the caller.
     /// </summary>
@@ -412,7 +415,7 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
         string? topFrameOrRule = null,
         IReadOnlyDictionary<string, string>? context = null)
     {
-        if (!this.IsEnabled || !IsValidCategory(category))
+        if (!this.IsEnabled || !IsValidCategory(category) || SuppressForDeveloperMachine?.Invoke() == true)
         {
             return false;
         }

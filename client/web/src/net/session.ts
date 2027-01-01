@@ -113,13 +113,13 @@ export function loginResultMessage(code: number): string {
   }
   if (code === LOGIN_NO_CHARGE_INFO) {
     return vi
-      ? 'Máy chủ này chỉ dành cho thành viên VIP.'
-      : 'This server is for VIP members only.';
+      ? 'Season này chỉ dành cho thành viên VIP.'
+      : 'This season is for VIP members only.';
   }
   if (code === LOGIN_SUBSCRIPTION_OVER) {
     return vi
-      ? 'Thời hạn VIP vào máy chủ này đã hết.'
-      : 'Your VIP access for this server has expired.';
+      ? 'Thời hạn VIP của bạn đã hết.'
+      : 'Your VIP access has expired.';
   }
   const message = LOGIN_RESULTS[code];
   if (message) return localText(message);

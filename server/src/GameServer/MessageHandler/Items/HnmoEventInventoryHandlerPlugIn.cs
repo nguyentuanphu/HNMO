@@ -219,6 +219,8 @@ internal sealed class HnmoEventInventoryHandlerPlugIn : ISubPacketHandlerPlugIn
         return error switch
         {
             "disabled" => ("Event Inventory is currently turned off.", "Túi đồ sự kiện hiện đang tắt."),
+            "funClone" => ("[Fun/Clone] items cannot be moved into Event Inventory.", "Vật phẩm [Fun/Clone] không thể cất vào Túi đồ sự kiện."),
+            "missingItemParts" => ("This item has missing option data and was kept safely in Event Inventory.", "Vật phẩm thiếu dữ liệu dòng tính năng nên vẫn được giữ an toàn trong Túi đồ sự kiện."),
             "busy" => ("Close trade, vault, or crafting first.", "Hãy đóng giao dịch, rương đồ hoặc ép đồ trước."),
             "full" => ("Event Inventory is full (32/32).", "Túi đồ sự kiện đã đầy (32/32)."),
             "bagFull" => ("Not enough space in your main bag.", "Túi chính không đủ chỗ trống."),
