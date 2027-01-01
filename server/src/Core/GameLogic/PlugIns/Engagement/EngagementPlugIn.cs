@@ -656,7 +656,13 @@ public class EngagementPlugIn :
             }
 
             var policy = this.PolicyVerifier.Verify(realm, EngagementSubsystem.WeeklyRankings, utcNow);
-            var validation = EngagementConfigValidator.Validate(cfg, realm);
+            var validationCfg = realm == RealmKind.Classic
+                && category != EngagementRankingCategory.BossKills
+                && cfg.EligibleBossMonsterNumbers.Count == 0
+                && cfg.IsCategoryEnabled(EngagementRankingCategory.BossKills)
+                ? CloneWithoutBossCategory(cfg)
+                : cfg;
+            var validation = EngagementConfigValidator.Validate(validationCfg, realm);
             string? skipReason = null;
             if (realm == RealmKind.Arena)
             {
@@ -1206,6 +1212,13 @@ public class EngagementPlugIn :
                 existing.FirstActiveAtUtc = member.FirstActiveAtUtc;
             }
         }
+    }
+
+    private static EngagementConfiguration CloneWithoutBossCategory(EngagementConfiguration cfg)
+    {
+        var copy = JsonSerializer.Deserialize<EngagementConfiguration>(JsonSerializer.Serialize(cfg)) ?? new EngagementConfiguration();
+        copy.EnabledRankingCategories[EngagementRankingCategory.BossKills] = false;
+        return copy;
     }
 
     private async ValueTask HandlePlayerDefeatAsync(Player killer, Player victim)

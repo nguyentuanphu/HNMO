@@ -200,6 +200,7 @@ internal sealed class Batch64PublicLeaderboardTests
         });
 
         // Category disabled.
+        cfg.EnabledRankingCategories[EngagementRankingCategory.Guilds] = false;
         var catOffPlugIn = CreateActivePlugIn(cfg, store, MondayAfterUtc);
         var (_, cStatus, cSnap) = catOffPlugIn.TryTakeWeeklySnapshot(RealmKind.SeasonSix, EngagementRankingCategory.Guilds, WeekKey, MondayAfterUtc);
         Assert.Multiple(() =>
