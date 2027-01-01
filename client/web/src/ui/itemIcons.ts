@@ -39,6 +39,10 @@ function getRenderer(): THREE.WebGLRenderer {
     renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
     renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+    renderer.domElement.addEventListener('webglcontextlost', (event) => {
+      event.preventDefault();
+      renderer = null;
+    });
     ensureKtx2Renderer(renderer);
   }
   return renderer;
@@ -47,11 +51,24 @@ function getRenderer(): THREE.WebGLRenderer {
 async function modelOf(item: Item): Promise<AnimatedModel | null> {
   const key = itemKey(item);
   if (!models.has(key)) {
-    models.set(key, createItemModel({
+    const pending = createItemModel({
       group: item.group, number: item.number,
       glowLevel: item.level ?? 0, excellent: Boolean(item.excellent), ancient: Boolean(item.ancientSet),
-    }, 'inventory').then((model) => { if (model) keepGlowSeeThrough(model.group); return model; })
-      .catch((error: Error) => { console.warn('Item model', key, error.message); return null; }));
+    }, 'inventory')
+      .then((model) => {
+        if (model) {
+          keepGlowSeeThrough(model.group);
+          return model;
+        }
+        models.delete(key);
+        return null;
+      })
+      .catch((error: Error) => {
+        console.warn('Item model', key, error.message);
+        models.delete(key);
+        return null;
+      });
+    models.set(key, pending);
   }
   return models.get(key)!;
 }

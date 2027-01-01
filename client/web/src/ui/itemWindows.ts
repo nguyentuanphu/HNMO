@@ -607,7 +607,10 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
         entry.signature = signature;
         canvas.width = Math.round(box.w * scale);
         canvas.height = Math.round(box.h * scale);
-        drawItem(canvas, item, isEquipSlot ? {} : { pixelsPerReference: scale * cell / CELL });
+        const currentEntry = entry;
+        void drawItem(canvas, item, isEquipSlot ? {} : { pixelsPerReference: scale * cell / CELL }).then((ok) => {
+          if (!ok && currentEntry.signature === signature) currentEntry.signature = undefined;
+        });
       }
     }
     for (const [key, entry] of this.canvases) {
