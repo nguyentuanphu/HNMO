@@ -217,8 +217,11 @@ bool mu::ui::window::CPickedItem::GetTargetPos(CInventoryCtrl* pDest, int& iTarg
     {
         const POINT pointer = pDest->PointerPos();
         const POINT itemTopLeft = TopLeftIn(pDest, pointer.x, pointer.y);
+        const auto& geom = pDest->Geometry();
+        const int centerX = itemTopLeft.x + static_cast<int>(std::lround(geom.PitchX() * 0.5f));
+        const int centerY = itemTopLeft.y + static_cast<int>(std::lround(geom.PitchY() * 0.5f));
 
-        return pDest->GetSquarePosAtPt(itemTopLeft.x, itemTopLeft.y, iTargetColumnX, iTargetRowY);
+        return pDest->GetSquarePosAtPt(centerX, centerY, iTargetColumnX, iTargetRowY);
     }
     return false;
 }
@@ -1146,7 +1149,10 @@ void mu::ui::window::CInventoryCtrl::UpdateCells()
     const ITEM_ATTRIBUTE* pItemAttr = &ItemAttribute[pPickItem->Type];
     int iColumnX = 0, iRowY = 0;
     int nItemColumn = pItemAttr->Width, nItemRow = pItemAttr->Height;
-    m_Geometry.CellOf(static_cast<float>(itemTopLeft.x), static_cast<float>(itemTopLeft.y), iColumnX, iRowY);
+    m_Geometry.CellOf(
+        static_cast<float>(itemTopLeft.x) + m_Geometry.PitchX() * 0.5f,
+        static_cast<float>(itemTopLeft.y) + m_Geometry.PitchY() * 0.5f,
+        iColumnX, iRowY);
 
     bool bWarning = false;
     if (iColumnX < 0 && iColumnX >= -nItemColumn)
