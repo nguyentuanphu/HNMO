@@ -127,7 +127,7 @@ export class TopUpMilestonesWindow {
       p.textContent = this.loadTimedOut
         ? L('Top-up milestones are currently unavailable or turned off.', 'Thưởng mốc nạp hiện không khả dụng hoặc đang tắt.')
         : this.requestedOnce
-          ? L('Top-up milestones are currently off or waiting for server response.', 'Thưởng mốc nạp đang tắt hoặc đang chờ máy chủ.')
+          ? L('Top-up milestones are currently off or waiting for server response.', 'Thưởng mốc nạp đang tắt hoặc đang chờ server.')
           : L('Loading milestone progress…', 'Đang tải tiến độ mốc nạp…');
       body.append(p);
       return;

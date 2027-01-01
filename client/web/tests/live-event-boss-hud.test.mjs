@@ -67,5 +67,5 @@ test('strictly hides Cross-Host Event badge unless both Hub and Host enable Cros
     locale: 'vi',
   });
   assert.equal(hudOn.crossHostBadgeVisible, true);
-  assert.equal(hudOn.crossHostBadgeLabel, 'Sự kiện Giao Lưu Liên Máy Chủ');
+  assert.equal(hudOn.crossHostBadgeLabel, 'Sự kiện Giao Lưu Liên Server');
 });

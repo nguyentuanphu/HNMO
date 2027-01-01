@@ -315,7 +315,7 @@ void CPentagramWindow::SyncRmlModel()
     if (!s.loaded)
         next.statusNote = Tx("Loading...", "Đang tải...");
     else if (!s.enabled)
-        next.statusNote = Tx("The pentagram system is off in this realm.", "Hệ thống ngũ hành đang tắt ở máy chủ này.");
+        next.statusNote = Tx("The pentagram system is off in this realm.", "Hệ thống ngũ hành đang tắt ở server này.");
     if (next.ready)
     {
         SyncPlaces(next);

@@ -131,7 +131,7 @@ function applyStaticLabels(): void {
   el('calc-play').textContent = t('Play →', 'Vào game →');
   el('calc-h-char').textContent = t('Character & Base Stats', 'Nhân vật & Điểm cơ bản');
   el('calc-h-items').textContent = t('Equipped Items', 'Trang bị mặc trên người');
-  el('calc-h-out').textContent = t('Computed Server Stats', 'Chỉ số tính bởi máy chủ');
+  el('calc-h-out').textContent = t('Computed Server Stats', 'Chỉ số tính bởi server');
   el('lbl-season').textContent = t('Realm', 'Season');
   el('lbl-class').textContent = t('Class', 'Lớp nhân vật');
   el('lbl-level').textContent = t('Level', 'Cấp độ');
@@ -145,7 +145,7 @@ function applyStaticLabels(): void {
   el('calc-share').textContent = t('Copy Share Link', 'Sao chép liên kết');
   el('calc-help').textContent = t(
     'Pick a class, stats, and items below. Every calculation calls the live server attribute engine so min/max damage, wizardry, defense, speed, HP/MP/SD/AG, and PvM/PvP rates match in-game values.',
-    'Chọn hệ nhân vật, điểm tiềm năng và trang bị. Kết quả được máy chủ tính trực tiếp bằng công thức chuẩn của game (sát thương, phòng thủ, tốc độ đánh, HP/MP/SD/AG, tỷ lệ PvM/PvP).',
+    'Chọn hệ nhân vật, điểm tiềm năng và trang bị. Kết quả được server tính trực tiếp bằng công thức chuẩn của game (sát thương, phòng thủ, tốc độ đánh, HP/MP/SD/AG, tỷ lệ PvM/PvP).',
   );
   if (meta) renderClasses();
   renderSlots();
@@ -373,7 +373,7 @@ async function runCalculation(): Promise<void> {
     renderResult(result);
     showCalculatedFor(result);
   } catch {
-    setStatus(() => t('Server unavailable.', 'Máy chủ không phản hồi.'));
+    setStatus(() => t('Server unavailable.', 'Server không phản hồi.'));
   }
 }
 
@@ -398,7 +398,7 @@ async function init(): Promise<void> {
         await runCalculation();
       }
     } catch {
-      setStatus(() => t('Server metadata unavailable.', 'Chưa tải được dữ liệu máy chủ.'));
+      setStatus(() => t('Server metadata unavailable.', 'Chưa tải được dữ liệu server.'));
     }
   }
 
