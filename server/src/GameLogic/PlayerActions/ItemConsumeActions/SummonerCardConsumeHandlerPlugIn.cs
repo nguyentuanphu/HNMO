@@ -30,8 +30,17 @@ public class SummonerCardConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
             return false;
         }
 
-        if (player.Account is not { } account || account.UnlockedCharacterClasses.Any(c => c.Number == SummonerNumber))
+        if (player.Account is not { } account)
         {
+            return false;
+        }
+
+        if (account.UnlockedCharacterClasses.Any(c => c.Number == SummonerNumber))
+        {
+            var isVi = string.Equals(player.Culture?.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            await player.ShowBlueMessageAsync(isVi
+                ? "Lớp nhân vật này đã được mở khóa trên tài khoản của bạn."
+                : "This character class is already unlocked on your account.").ConfigureAwait(false);
             return false;
         }
 

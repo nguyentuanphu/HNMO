@@ -3299,4 +3299,10 @@
   <data name="BotConfiguration_ChaosStorePrice_Description" xml:space="preserve">
     <value>Minimum Zen price for a single Jewel of Chaos sold in a bot's personal store.</value>
   </data>
+  <data name="GoblinGoldCoinConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Goblin Gold Coin consume handler (14:120)</value>
+  </data>
+  <data name="GoblinGoldCoinConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Grants 1 Goblin Point when using a Goblin Gold Coin from the inventory.</value>
+  </data>
 </root>
