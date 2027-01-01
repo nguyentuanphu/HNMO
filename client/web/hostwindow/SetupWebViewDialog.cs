@@ -99,15 +99,16 @@ internal sealed class SetupWebViewDialog : Window
         bool vi = this.IsVi();
         try
         {
+            var embeddedUri = WithEmbeddedQuery(this._initialUri);
             var view = new NativeWebView
             {
-                Source = this._initialUri,
+                Source = embeddedUri,
             };
             view.NavigationStarted += this.OnNavigationStarted;
             this._webView = view;
             this._host.Children.Clear();
             this._host.Children.Add(view);
-            this._statusText.Text = this._initialUri.ToString();
+            this._statusText.Text = embeddedUri.ToString();
         }
         catch (Exception ex) when (ex is PlatformNotSupportedException or DllNotFoundException or TypeInitializationException or InvalidOperationException or NotSupportedException)
         {
@@ -118,6 +119,17 @@ internal sealed class SetupWebViewDialog : Window
                     : "WebKitGTK is missing or the embedded setup view could not start. Click Open in browser to continue setup without getting stuck.",
                 ex.Message);
         }
+    }
+
+    private static Uri WithEmbeddedQuery(Uri uri)
+    {
+        if (uri.Query.Contains("embedded=1", StringComparison.OrdinalIgnoreCase))
+        {
+            return uri;
+        }
+
+        var separator = string.IsNullOrEmpty(uri.Query) ? "?" : "&";
+        return new Uri($"{uri.Scheme}://{uri.Authority}{uri.AbsolutePath}{uri.Query}{separator}embedded=1{uri.Fragment}");
     }
 
     private void OnNavigationStarted(object? sender, WebViewNavigationStartingEventArgs e)
