@@ -834,6 +834,13 @@ public sealed class CrywolfContext : IEventStateProvider, IDisposable
 
         if (isDefended)
         {
+            // Deliver hero rewards immediately at battle end (not delayed in memory until EndCycleAsync)
+            // so a crash or restart between battle end and cycle end never loses them.
+            foreach (var hero in this._heroes)
+            {
+                await this.DropRewardAsync(hero).ConfigureAwait(false);
+            }
+
             var winners = contractors.Concat(this._heroes).Distinct().ToList();
             var allFinishers = winners.Concat(mapPlayers).Concat(this._scores.Keys).Distinct().ToList();
             await EventExtraPrizeService.GrantForEventAsync(
@@ -846,6 +853,7 @@ public sealed class CrywolfContext : IEventStateProvider, IDisposable
                 hasSeparateWinner: true,
                 "Crywolf Fortress Defense",
                 "Bảo vệ pháo đài Crywolf").ConfigureAwait(false);
+            this._heroes.Clear();
         }
     }
 
@@ -855,15 +863,6 @@ public sealed class CrywolfContext : IEventStateProvider, IDisposable
         await this.ApplyOccupationAsync().ConfigureAwait(false);
         await this.RestoreCommonMonstersAsync().ConfigureAwait(false);
         await this.ShowStateToMapPlayersAsync().ConfigureAwait(false);
-
-        if (this.Occupation == CrywolfOccupationState.Peace)
-        {
-            // Like in the original game, the heroes get their reward at the end of the event.
-            foreach (var hero in this._heroes)
-            {
-                await this.DropRewardAsync(hero).ConfigureAwait(false);
-            }
-        }
 
         this._heroes.Clear();
         this._scores.Clear();
@@ -885,15 +884,102 @@ public sealed class CrywolfContext : IEventStateProvider, IDisposable
 
     private async ValueTask DropRewardAsync(Player player)
     {
-        if (player.CurrentMap is not { } map
-            || this._gameContext.Configuration.Items.FirstOrDefault(item => item.IsActive && item.Group == this._definition.RewardItemGroup && item.Number == this._definition.RewardItemNumber) is not { } definition)
+        if (this._gameContext.Configuration.Items.FirstOrDefault(item => item.IsActive && item.Group == this._definition.RewardItemGroup && item.Number == this._definition.RewardItemNumber) is not { } definition)
         {
             return;
         }
 
-        var item = new TemporaryItem { Definition = definition, Durability = 1 };
-        ItemTraceHelper.RecordFloorDrop(item, HNMO.Interfaces.ItemOriginKinds.Event, "Crywolf reward", map.Definition?.Name.ValueInNeutralLanguage);
-        await map.AddAsync(new DroppedItem(item, player.Position, map, null, player.GetAsEnumerable())).ConfigureAwait(false);
+        // Try the player's bag first so rewards are not lost on the ground or while dead/AFK.
+        if (player.Inventory is { } inventory)
+        {
+            var bagItem = player.PersistenceContext.CreateNew<Item>();
+            bagItem.Definition = definition;
+            bagItem.Durability = 1;
+            if (await inventory.AddItemAsync(bagItem).ConfigureAwait(false))
+            {
+                ItemTraceHelper.RecordOriginFor(bagItem, HNMO.Interfaces.ItemOriginKinds.Event, "Crywolf reward", player.Account?.LoginName, player.SelectedCharacter?.Name);
+                await player.InvokeViewPlugInAsync<HNMO.GameLogic.Views.Inventory.IItemAppearPlugIn>(p => p.ItemAppearAsync(bagItem)).ConfigureAwait(false);
+                return;
+            }
+
+            await player.PersistenceContext.DeleteAsync(bagItem).ConfigureAwait(false);
+        }
+
+        // Full bag (or no inventory): store durably in Gremory Case waiting delivery.
+        if (player.Account is HNMO.Persistence.IIdentifiable accountEntity && accountEntity.Id is var accountId && accountId != Guid.Empty && player.SelectedCharacter is { } character)
+        {
+            var rewardItem = new HNMO.GameLogic.PlugIns.GremoryCase.GremoryCaseItem
+            {
+                Group = definition.Group,
+                Number = definition.Number,
+                Durability = 1,
+            };
+            var addResult = await HNMO.GameLogic.PlugIns.GremoryCase.GremoryCaseStore.AddAsync(
+                this._gameContext.PersistenceContextProvider,
+                this._gameContext.Configuration,
+                accountId,
+                HNMO.GameLogic.PlugIns.GremoryCase.GremoryCaseStorage.Character,
+                character.Id,
+                character.Name,
+                rewardItem,
+                HNMO.GameLogic.PlugIns.GremoryCase.GremoryCaseSource.MiniGame,
+                expiresInDays: 7,
+                gift: null,
+                operationSource: "crywolf_reward",
+                this._logger).ConfigureAwait(false);
+            if (addResult.Added)
+            {
+                if (addResult.Id != Guid.Empty)
+                {
+                    HNMO.Interfaces.ItemTraceRegistry.RecordOrigin(new HNMO.Interfaces.ItemOriginRecord(
+                        Serial: addResult.Id,
+                        SourceKind: HNMO.Interfaces.ItemOriginKinds.Event,
+                        SourceDetail: "Crywolf reward",
+                        MapName: player.CurrentMap?.Definition?.Name.ValueInNeutralLanguage,
+                        MonsterName: null,
+                        AdminUser: null,
+                        GiftId: null,
+                        CreatedAtUtc: DateTimeOffset.UtcNow,
+                        Group: definition.Group,
+                        Number: definition.Number,
+                        Level: 0,
+                        ItemName: definition.Name.ValueInNeutralLanguage ?? string.Empty,
+                        Reason: "Crywolf reward",
+                        OwnerAccount: player.Account?.LoginName,
+                        OwnerCharacter: character.Name));
+                }
+
+                return;
+            }
+
+            if (string.Equals(addResult.Error, HNMO.GameLogic.PlugIns.GremoryCase.GremoryCaseStore.UncertainError, StringComparison.OrdinalIgnoreCase))
+            {
+                this._logger.LogError(
+                    "Crywolf reward for {Player} ({Group}:{Number}) returned uncertain from Gremory Case (reward {RewardId}); not dropping on the ground to avoid duplication. Host should verify.",
+                    player.Name,
+                    definition.Group,
+                    definition.Number,
+                    addResult.Id);
+                await player.ShowBlueMessageAsync(
+                    player.Culture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                        ? "Phần thưởng Crywolf đang chờ kiểm tra, host sẽ xác nhận."
+                        : "Your Crywolf reward is pending verification; the host will check it.").ConfigureAwait(false);
+                return;
+            }
+
+            this._logger.LogError(
+                "Crywolf reward for {Player} could not be stored in Gremory Case ({Error}); dropping it on the ground.",
+                player.Name,
+                addResult.Error);
+        }
+
+        // Last-resort fallback only when no account/character exists (e.g., isolated test context without persistence).
+        if (player.CurrentMap is { } map)
+        {
+            var item = new TemporaryItem { Definition = definition, Durability = 1 };
+            ItemTraceHelper.RecordFloorDrop(item, HNMO.Interfaces.ItemOriginKinds.Event, "Crywolf reward", map.Definition?.Name.ValueInNeutralLanguage);
+            await map.AddAsync(new DroppedItem(item, player.Position, map, null, player.GetAsEnumerable())).ConfigureAwait(false);
+        }
     }
 
     private async ValueTask UpdateAltarsAsync()

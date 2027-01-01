@@ -99,6 +99,9 @@ public class TrayStateTests
         Assert.That(TrayState.DownReasonText("restarting", "vi"), Is.Null);
         Assert.That(TrayState.DownReasonText("port-in-use", "vi"), Does.Contain("cổng"));
         Assert.That(TrayState.DownReasonText("missing-data", "en"), Does.Contain("game files"));
+        Assert.That(TrayState.DownReasonText("several-seasons-disabled", "en"), Does.Contain("several seasons"));
+        Assert.That(TrayState.DownReasonText("several-seasons-disabled", "vi"), Does.Contain("nhiều season"));
+        Assert.That(TrayState.DownReasonText("severalSeasonsDisabled", "en"), Does.Contain("several seasons"));
         Assert.That(TrayState.DownReasonText("some-new-reason", "en"), Is.EqualTo("The season doesn't run. The log says why."), "never a raw code");
         Assert.That(TrayState.DownReasonText("some-new-reason", "vi"), Is.EqualTo("Season này không chạy. Xem lý do trong nhật ký."));
         Assert.That(TrayState.BackupResult("a.zip", true, "en"), Is.EqualTo((true, "Backup created (a.zip) with the players' data.")));

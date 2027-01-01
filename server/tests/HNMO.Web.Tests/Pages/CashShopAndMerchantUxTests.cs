@@ -94,4 +94,31 @@ public sealed class CashShopAndMerchantUxTests
             Assert.That(draft.CanUndo, Is.True);
         });
     }
+
+    /// <summary>R27: Items that do not fit in 8x15 are moved outside (no overlap) and reported via unplacedCount with Undo support.</summary>
+    [Test]
+    public void ShopDraftAutoPlaceAll_ReportsOverflowItemsWithoutOverlappingPlacedItems()
+    {
+        // 8x15 = 120 cells; 16 items of 2x4 (8 cells each = 128 cells) -> 15 fit (3 rows of 4? 8/2=4 across, 15/4=3 rows = 12 items of 2x4 fit = 96 cells; 13th+ overflow).
+        var bigArmor = new ItemDefinition { Group = 8, Number = 1, Width = 2, Height = 4, IsActive = true, Name = "Dragon Armor" };
+        var storage = new ItemStorage();
+        for (var i = 0; i < 14; i++)
+        {
+            storage.Items.Add(new Item { Definition = bigArmor, ItemSlot = 0, Durability = 100 });
+        }
+
+        var draft = new ShopDraft(storage);
+        var moved = draft.AutoPlaceAll(out var unplaced);
+        var issues = draft.InspectSlotIssues();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(moved, Is.GreaterThan(0));
+            Assert.That(unplaced, Is.EqualTo(2));
+            Assert.That(issues.Overlapping, Is.Empty, "Overflow items must not lie on top of placed items.");
+            Assert.That(issues.OutOfBounds, Has.Count.EqualTo(2));
+            Assert.That(draft.IsValid(), Is.False);
+            Assert.That(draft.CanUndo, Is.True);
+        });
+    }
 }

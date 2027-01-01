@@ -1,14 +1,14 @@
 {
- "languages": [
-  {
-   "code": "en",
-   "name": "English",
-   "texts": 3522
-  },
-  {
-   "code": "vi",
-   "name": "Tiếng Việt",
-   "texts": 8911
-  }
- ]
+  "languages": [
+    {
+      "code": "en",
+      "name": "English",
+      "texts": 3522
+    },
+    {
+      "code": "vi",
+      "name": "Tiếng Việt",
+      "texts": 8937
+    }
+  ]
 }

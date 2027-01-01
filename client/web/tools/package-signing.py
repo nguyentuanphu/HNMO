@@ -104,6 +104,7 @@ CREDIT_PUBLIC_HTML = (
     'web/wwwroot/information.html',
     'web/wwwroot/guide.html',
     'web/wwwroot/calculator.html',
+    'web/wwwroot/build-planner.html',
     'web/wwwroot/tracker.html',
     'web/wwwroot/jewel-history.html',
     'web/wwwroot/pvp-history.html',

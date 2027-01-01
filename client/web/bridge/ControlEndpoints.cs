@@ -376,7 +376,9 @@ internal static class ControlEndpoints
 
         var pairedDevices = new PairedDeviceStore(
             Path.Combine(saveDir, ControlOperations.PairedDevicesFileName),
-            isRemoteControlAllowed: () => HNMO.Integrity.SavedHostRules.IsAllowed(HNMO.Integrity.HostFeatureKeys.RemoteControl, saveDir));
+            isRemoteControlAllowed: () =>
+                !HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsHostBlocked(saveDir)
+                && HNMO.Integrity.SavedHostRules.IsAllowed(HNMO.Integrity.HostFeatureKeys.RemoteControl, saveDir));
 
         HostSettings? LoadLiveHostSettings() => LiveHostSettings.Read(options.SettingsFilePath).Settings;
 
@@ -674,6 +676,11 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
             }
 
+            if (HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsHostBlocked(saveDir))
+            {
+                return Results.Json(new { ok = false, status = "failed", messageKey = "hostBlocked", message = "Server is blocked by the Hub. / Máy chủ đang bị Hub khóa." }, statusCode: 403);
+            }
+
             // The host's own Start removes the emergency lock; the updater asks to keep it.
             var keepLock = ctx.Request.Query.ContainsKey(KeepLockQueryName);
             var op = await launcher.BeginControlOperationRichAsync("start", null, ct => keepLock ? launcher.StartGameCoreAsync(ct) : launcher.UnlockAndStartGameAsync(ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
@@ -752,6 +759,11 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { status = "failed", ok = false, message = "Unknown realm.", messageKey = "unknownRealm" });
             }
 
+            if (HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsHostBlocked(saveDir))
+            {
+                return Results.Json(new { ok = false, status = "failed", messageKey = "hostBlocked", message = "Server is blocked by the Hub. / Máy chủ đang bị Hub khóa." }, statusCode: 403);
+            }
+
             var op = await launcher.BeginControlOperationRichAsync("restart", normalized, ct => launcher.RestartRealmCoreAsync(normalized, ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
             if (op.State is "done" or "accepted")
             {
@@ -775,6 +787,11 @@ internal static class ControlEndpoints
             if (!HnmoSeasonInstance.TryParse(season, out var normalized))
             {
                 return Results.BadRequest(new { status = "failed", ok = false, message = "Unknown realm.", messageKey = "unknownRealm" });
+            }
+
+            if (HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsHostBlocked(saveDir))
+            {
+                return Results.Json(new { ok = false, status = "failed", messageKey = "hostBlocked", message = "Server is blocked by the Hub. / Máy chủ đang bị Hub khóa." }, statusCode: 403);
             }
 
             var op = await launcher.BeginControlOperationRichAsync("start", normalized, ct => launcher.UnlockAndStartRealmAsync(normalized, ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
@@ -995,6 +1012,31 @@ internal static class ControlEndpoints
                         (int)Math.Max(0, snap.Elapsed.TotalSeconds),
                         snap.Error),
             });
+        });
+
+        // The launcher's season panel: figures the season's own server measured. Asked only while a panel is open.
+        app.MapGet("/api/control/host-window/season-diagnostics", async (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            if (!HnmoSeasonInstance.TryParse(ctx.Request.Query["realm"].ToString(), out var season))
+            {
+                return Results.BadRequest(new { ok = false, messageKey = "unknownSeason" });
+            }
+
+            // HNMO knows the seasons it starts itself; when the servers are started by hand, only the season itself can tell.
+            var running = options.Enabled ? launcher?.RunningRealmsForControl().Contains(season) : null;
+            JsonElement? measured = null;
+            if (running is not false)
+            {
+                var url = RealmAdminUrl(options, LoadLiveSettings(options, saveDir), season);
+                measured = await ReadSeasonDiagnosticsAsync(http, options, season, url, TimeSpan.FromSeconds(3), ctx.RequestAborted).ConfigureAwait(false);
+            }
+
+            return Results.Ok(new { realm = season, running = running ?? measured is not null, measured });
         });
 
         // Host window "Starts with HNMO" switch per realm (owner 21 Dec 2026, H7): the same checks and the same save + sync
@@ -3054,9 +3096,16 @@ internal static class ControlEndpoints
 
         var arenaEnabled = (live?.ArenaEnabled ?? options.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Effective, classicEnabled);
 
-        // A season which is on but which the start left off (no Hub link) doesn't run, so the list doesn't call it on. The
+        // A season which is on but which the start left off (no Hub link or Hub turned several-seasons off) doesn't run, so the list doesn't call it on. The
         // launcher's note may be older than the settings: a season which may run by now counts as on.
-        bool KeptOff(string season) => launcher?.IsLeftOffAndDown(season) == true && (live is null || !HnmoSeasonInstance.IsPlayableSeason(live, season));
+        var saveDir = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+            ? Path.GetDirectoryName(Path.GetFullPath(options.SettingsFilePath))
+            : null;
+        var isLinked = !string.IsNullOrWhiteSpace(saveDir) && new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked;
+        bool KeptOff(string season) => launcher?.IsLeftOffAndDown(season) == true
+            && (live is null || !(saveDir is not null
+                ? HNMO.Integrity.SavedHostRules.IsPlayableSeason(saveDir, live, isLinked, season)
+                : HnmoSeasonInstance.IsPlayableSeason(live, season)));
         s9Effective = s9Effective && !KeptOff(HnmoSeasonInstance.SeasonNine);
         classicEnabled = classicEnabled && !KeptOff(HnmoSeasonInstance.Classic);
         arenaEnabled = arenaEnabled && !KeptOff(HnmoSeasonInstance.Arena);
@@ -3623,6 +3672,56 @@ internal static class ControlEndpoints
         }
 
         return (snapshots, online);
+    }
+
+    /// <summary>Asks one season's server for its measured figures.</summary>
+    /// <param name="http">The client.</param>
+    /// <param name="options">The launcher options.</param>
+    /// <param name="season">The season.</param>
+    /// <param name="adminUrl">Its admin address.</param>
+    /// <param name="limit">How long it may take.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <returns>The figures, or <see langword="null"/> if that season didn't answer.</returns>
+    private static async Task<JsonElement?> ReadSeasonDiagnosticsAsync(
+        HttpClient http,
+        LauncherOptions options,
+        string season,
+        string adminUrl,
+        TimeSpan limit,
+        CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(limit);
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"{adminUrl.TrimEnd('/')}/api/internal/host-window/diagnostics");
+            if (options.HostSetupToken.Length > 0)
+            {
+                request.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
+            }
+
+            using var response = await http.SendAsync(request, timeout.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
+            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: timeout.Token).ConfigureAwait(false);
+            var root = document.RootElement;
+
+            // Another program on that port must not pass for this season.
+            return root.ValueKind == JsonValueKind.Object
+                && root.TryGetProperty("realm", out var realm)
+                && realm.ValueKind == JsonValueKind.String
+                && string.Equals(realm.GetString(), season, StringComparison.OrdinalIgnoreCase)
+                    ? root.Clone()
+                    : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
     }
 
     internal static (bool S6On, bool S9On, bool ArenaOn, bool ClassicOn, List<(string Season, string Url)> Targets) ResolveEnabledRealmTargets(

@@ -279,6 +279,11 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
     /// <inheritdoc />
     protected override Task StartListenersAsync(CancellationToken cancellationToken)
     {
+        if (HNMO.GameLogic.HostBlockCoordinator.Shared.IsStartRefused)
+        {
+            return Task.CompletedTask;
+        }
+
         List<IConnectServer> snapshot;
         lock (this._syncRoot)
         {
@@ -586,6 +591,12 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
     /// <inheritdoc />
     protected override async Task StartInnerAsync(CancellationToken cancellationToken)
     {
+        if (HNMO.GameLogic.HostBlockCoordinator.Shared.IsStartRefused)
+        {
+            this._logger.LogWarning("Hub host block is active; keeping connect servers closed.");
+            return;
+        }
+
         LicensedPlayerLimit.MaximumChanged -= this.OnLicensedMaximumChanged;
         LicensedPlayerLimit.MaximumChanged += this.OnLicensedMaximumChanged;
         using var persistenceContext = this._persistenceContextProvider.CreateNewConfigurationContext();

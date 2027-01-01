@@ -1,9 +1,14 @@
 import { coinName } from "./coinNames.js";
 import { serverNumber } from "./websiteServerName.js";
+import { formatWorldRateRange, resolveWorldCardRates } from "./websiteWorldRates.js";
 import { getHostTimeZone, setHostTimeZone } from "./hostTimeZone.js";
 import { websiteEventTime } from "./websiteEventTime.js";
 import { loadWebsiteSettings } from "./websiteTheme.js";
 void loadWebsiteSettings();
+import { applyBrandPackToDocument, loadVerifiedBrandPack } from "./ui/hostMediaLoader.js";
+if (typeof document !== "undefined") {
+  void loadVerifiedBrandPack().then((pack) => applyBrandPackToDocument(pack));
+}
 import { mountBonusText, mountTierName, mountTooltip } from "./mountChainText.js";
 import { loadGameName, showCommunityLinks } from "./gameName.js";
 import { appendSeasonToUrl, parseLaunchSeason } from "./launchSeason.js";
@@ -228,6 +233,7 @@ const copy = {
     bossesPoints: "Points",
     bossesCoins: "Coins",
     calculatorNav: "Calculator",
+    buildPlannerNav: "Build Planner",
     phoneNav: "Phone",
     phoneTitle: "Play on your phone",
     phoneIntro: "The game runs in the phone's browser and installs to the home screen like an app; nothing to download.",
@@ -679,8 +685,8 @@ const copy = {
     racesClass4: "Chúa Tể",
     racesClass5: "Thuật Sĩ",
     racesClass6: "Thiết Binh",
-    giftNav: "Gift code",
-    giftTitle: "Gift code",
+    giftNav: "Mã quà tặng",
+    giftTitle: "Mã quà tặng",
     giftHint: "Gift code tặng coin, zen và vật phẩm. Nhập trong game bằng /code MÃ trong khung chat hoặc trong cửa sổ Gift code (cửa sổ cộng đồng K, hoặc menu \"thêm\" trên màn hình cảm ứng), hoặc trên trang tài khoản với tên tài khoản và mật khẩu. Mỗi mã có điều kiện riêng: thời gian (giờ Sydney), số lượt, một lần mỗi tài khoản hoặc mỗi nhân vật, cấp hoặc lớp nhân vật.",
     giftAccountLink: "Nhập mã trên trang tài khoản",
     giftNone: "Hiện chưa có gift code công khai: hãy theo dõi bài đăng cộng đồng.",
@@ -730,6 +736,7 @@ const copy = {
     bossesPoints: "Điểm",
     bossesCoins: "Xu",
     calculatorNav: "Tính chỉ số",
+    buildPlannerNav: "Bảng tính chỉ số",
     phoneNav: "Điện thoại",
     phoneTitle: "Chơi trên điện thoại",
     phoneIntro: "Trò chơi chạy trong trình duyệt của điện thoại và cài lên màn hình chính như một ứng dụng; không cần tải gì.",
@@ -1084,8 +1091,11 @@ interface WorldGroup {
   openingDateUtc: string | null;
   openingDateSydney: string;
   experienceMultiplier: number;
+  experienceMultiplierMax?: number | null;
   dropMultiplier: number;
+  dropMultiplierMax?: number | null;
   zenMultiplier: number;
+  zenMultiplierMax?: number | null;
   eventPresetEn: string;
   eventPresetVi: string;
   totalPlayers: number;
@@ -1416,9 +1426,10 @@ function render(): void {
           : `${t("worldOpensAt")} ${world.openingDateSydney}`,
       );
       header.append(title, badge);
+      const liveRates = resolveWorldCardRates(world, snapshot?.servers);
       const ratesLine = node(
         "small",
-        `EXP ×${world.experienceMultiplier} · Drop ×${world.dropMultiplier} · Zen ×${world.zenMultiplier} · ${language === "vi" ? world.eventPresetVi : world.eventPresetEn}`,
+        `EXP ${formatWorldRateRange(liveRates.expMin, liveRates.expMax, language)} · Drop ${formatWorldRateRange(liveRates.dropMin, liveRates.dropMax, language)} · Zen ${formatWorldRateRange(liveRates.zenMin, liveRates.zenMax, language)} · ${language === "vi" ? world.eventPresetVi : world.eventPresetEn}`,
       );
       const buttons = node("div", "", "world-servers");
       for (const srv of world.servers) {
@@ -2707,7 +2718,7 @@ function renderPublicMilestones(): void {
   }
   section.hidden = false;
   const vi = document.documentElement.lang === "vi";
-  element("topup-milestones-heading").textContent = vi ? "Thưởng mốc nạp" : "Top-up milestones";
+  element("topup-milestones-heading").textContent = vi ? "Mốc nạp" : "Top-up milestones";
   element("topup-milestones-notice").textContent = vi
     ? "Nhận thưởng một lần mỗi mốc khi tổng tiền nạp tích lũy đạt ngưỡng."
     : "Claim each milestone reward once when cumulative confirmed top-ups pass the threshold.";

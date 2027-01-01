@@ -307,7 +307,8 @@ public sealed class GameServerContainer : ServerContainerBase, IGameServerInstan
     }
 
     private bool IsGameServerStartAllowed() =>
-        this.ShouldStartGameServersOverride?.Invoke() ?? Program.ShouldStartGameServersForCurrentSeason();
+        !HostBlockCoordinator.Shared.IsStartRefused
+        && (this.ShouldStartGameServersOverride?.Invoke() ?? Program.ShouldStartGameServersForCurrentSeason());
 
     private IGameServerStateObserver ResolveStateObserver(GameClientDefinition client)
     {

@@ -123,6 +123,7 @@ constexpr DocumentPlacement Placements[] = {
     {"market_window.rml", 6.3f, MainScene},
     {"escrow_window.rml", 6.3f, MainScene},
     {"leftovers_window.rml", 6.3f, MainScene},
+    {"npc_buyback_window.rml", 6.3f, MainScene},
     {"gift_box_window.rml", 6.3f, MainScene},
     {"hnmo_community.rml", 6.3f, MainScene},
     {"hnmo_guild_levels.rml", 6.3f, MainScene},

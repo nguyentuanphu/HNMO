@@ -15,7 +15,7 @@ public sealed record AiGmAssistantPolicy
     /// <summary>
     /// Canonical Hub switch identifier for the AI GM Assistant.
     /// </summary>
-    public const string HubSwitchId = "engagement:ai-gm-assistant";
+    public const string HubSwitchId = HNMO.Integrity.HostFeatureKeys.Assistant;
 
     /// <summary>
     /// Default Hub switch state string (fail-closed off).
@@ -55,7 +55,10 @@ public sealed record AiGmAssistantPolicy
     /// <summary>
     /// Gets a value indicating whether the AI GM Assistant is effectively enabled (fail-closed).
     /// </summary>
-    public bool EffectiveEnabled => this.HubEnabled && this.HostEnabled;
+    public bool EffectiveEnabled =>
+        this.HubEnabled
+        && this.HostEnabled
+        && HNMO.GameLogic.HostFeatureSource.IsAllowed(HNMO.Integrity.HostFeatureKeys.Assistant);
 
     /// <summary>
     /// Creates an <see cref="AiGmAssistantPolicy"/> with explicit switch states (all defaulting to <see langword="false"/>).

@@ -88,8 +88,18 @@ public class RageSkillAttackAction
             explicitTarget = null;
         }
 
-        if (player.SkillList is null || player.SkillList.GetSkill(skillId) is not { Skill: { } usedSkill } skill
-                                     || (explicitTarget is not null && !IsTargetInReach(player.Position, explicitTarget.Position, usedSkill.Range)))
+        if (player.SkillList is null || player.SkillList.GetSkill(skillId) is not { Skill: { } usedSkill } skill)
+        {
+            return;
+        }
+
+        var effectiveRange = (short)SeasonRules.S6S9QuirksEvaluator.EvaluateRfSkillRange(
+            SeasonRules.S6S9QuirksEvaluator.CurrentSeasonKey,
+            DeveloperHub.EvaluateFeaturePolicy(),
+            LiveReload.QuirksAndFunSettingsStore.Load().S6S9Quirks,
+            usedSkill.Number,
+            usedSkill.Range);
+        if (explicitTarget is not null && !IsTargetInReach(player.Position, explicitTarget.Position, effectiveRange))
         {
             return;
         }
@@ -101,7 +111,7 @@ public class RageSkillAttackAction
             player,
             explicitTarget,
             searchCenter,
-            map.GetAttackablesInRange(searchCenter, usedSkill.Range).Where(t => t.IsAlive && !t.IsAtSafezone()));
+            map.GetAttackablesInRange(searchCenter, effectiveRange).Where(t => t.IsAlive && !t.IsAtSafezone()));
 
         await player.InvokeViewPlugInAsync<IShowRageAttackRangePlugIn>(p => p.ShowRageAttackRangeAsync(skillId, targets)).ConfigureAwait(false);
 

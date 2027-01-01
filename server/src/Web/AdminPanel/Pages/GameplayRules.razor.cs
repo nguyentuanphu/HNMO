@@ -59,6 +59,9 @@ public partial class GameplayRules : ComponentBase
     [Inject]
     private ILogger<GameplayRules> Logger { get; set; } = null!;
 
+    [Inject]
+    private HNMO.Interfaces.IServerProvider? ServerProvider { get; set; }
+
     /// <inheritdoc />
     protected override Task OnInitializedAsync() => this.LoadAsync();
 
@@ -170,8 +173,17 @@ public partial class GameplayRules : ComponentBase
         }
     }
 
-    private Task SaveMapRulesAsync() =>
-        this.SavePlugInAsync(this.LoadMapRulesAsync, this._mapEdit, this._mapConfig, this._mapConfig.Enabled, L("Saved per-map rules.", "Đã lưu luật bản đồ."));
+    private async Task SaveMapRulesAsync()
+    {
+        await this.SavePlugInAsync(this.LoadMapRulesAsync, this._mapEdit, this._mapConfig, this._mapConfig.Enabled, L("Saved per-map rules.", "Đã lưu luật bản đồ.")).ConfigureAwait(true);
+        if (this.ServerProvider is not null)
+        {
+            foreach (var server in this.ServerProvider.Servers.OfType<HNMO.GameLogic.IGameServerContext>())
+            {
+                await MapRulesPlugIn.ApplyToMapsAsync(server).ConfigureAwait(true);
+            }
+        }
+    }
 
     private Task SaveBonusEventsAsync() =>
         this.SavePlugInAsync(this.LoadBonusEventsAsync, this._bonusEdit, this._bonusConfig, this._bonusConfig.Enabled, L("Saved bonus event schedule.", "Đã lưu lịch Giờ vàng."));

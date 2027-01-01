@@ -21,6 +21,7 @@ using HNMO.GameLogic.PlugIns.Chat;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.CombiningLeftovers;
 using HNMO.GameLogic.PlugIns.CustomRanks;
+using HNMO.GameLogic.PlugIns.Difficulty;
 using HNMO.GameLogic.PlugIns.DuplicateItems;
 using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.FixedItemOptions;
@@ -276,6 +277,7 @@ public static class FeaturePolicyMap
             [typeof(BonusEventsPlugIn).GUID] = "studio-content:rules-balance",
             [typeof(CombatLimitsPlugIn).GUID] = "studio-content:rules-balance",
             [typeof(MapRulesPlugIn).GUID] = "studio-content:rules-balance",
+            [typeof(DifficultyPlugIn).GUID] = "studio-content:rules-balance",
             [typeof(RateTuningPlugIn).GUID] = "studio-content:rules-balance",
             [typeof(GuildLimitsPlugIn).GUID] = "studio-content:rules-balance",
             [typeof(FixedItemOptionsPlugIn).GUID] = "studio-content:rules-balance",

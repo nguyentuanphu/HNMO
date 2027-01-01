@@ -7352,6 +7352,12 @@ namespace HNMO.GameLogic.Properties {
         /// <summary>Gets the localized Chaos machine rates description.</summary>
         public static string ChaosRatesPlugIn_Description => ResourceManager.GetString("ChaosRatesPlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized server difficulty name.</summary>
+        public static string DifficultyPlugIn_Name => ResourceManager.GetString("DifficultyPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized server difficulty description.</summary>
+        public static string DifficultyPlugIn_Description => ResourceManager.GetString("DifficultyPlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized Combat damage limits name.</summary>
         public static string CombatLimitsPlugIn_Name => ResourceManager.GetString("CombatLimitsPlugIn_Name", resourceCulture)!;
 
@@ -7671,5 +7677,77 @@ namespace HNMO.GameLogic.Properties {
         ///   Looks up a localized string similar to There is no Zen-per-map table editor in this panel yet; this switch only uses a table imported from server files..
         /// </summary>
         public static string RateTuning_ZenTableEnabled_Description => ResourceManager.GetString("RateTuning_ZenTableEnabled_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized NpcBuyBackFeaturePlugIn_Name text.</summary>
+        public static string NpcBuyBackFeaturePlugIn_Name => ResourceManager.GetString("NpcBuyBackFeaturePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized NpcBuyBackFeaturePlugIn_Description text.</summary>
+        public static string NpcBuyBackFeaturePlugIn_Description => ResourceManager.GetString("NpcBuyBackFeaturePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized NpcBuyBackConfig_Enabled_Name text.</summary>
+        public static string NpcBuyBackConfig_Enabled_Name => ResourceManager.GetString("NpcBuyBackConfig_Enabled_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized NpcBuyBackConfig_Enabled_Description text.</summary>
+        public static string NpcBuyBackConfig_Enabled_Description => ResourceManager.GetString("NpcBuyBackConfig_Enabled_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized NpcBuyBackConfig_ClassicOptIn_Name text.</summary>
+        public static string NpcBuyBackConfig_ClassicOptIn_Name => ResourceManager.GetString("NpcBuyBackConfig_ClassicOptIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized NpcBuyBackConfig_ClassicOptIn_Description text.</summary>
+        public static string NpcBuyBackConfig_ClassicOptIn_Description => ResourceManager.GetString("NpcBuyBackConfig_ClassicOptIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized NpcBuyBackConfig_MaxRetainedEntries_Name text.</summary>
+        public static string NpcBuyBackConfig_MaxRetainedEntries_Name => ResourceManager.GetString("NpcBuyBackConfig_MaxRetainedEntries_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized NpcBuyBackConfig_MaxRetainedEntries_Description text.</summary>
+        public static string NpcBuyBackConfig_MaxRetainedEntries_Description => ResourceManager.GetString("NpcBuyBackConfig_MaxRetainedEntries_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized NpcBuyBackConfig_RetentionSeconds_Name text.</summary>
+        public static string NpcBuyBackConfig_RetentionSeconds_Name => ResourceManager.GetString("NpcBuyBackConfig_RetentionSeconds_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized NpcBuyBackConfig_RetentionSeconds_Description text.</summary>
+        public static string NpcBuyBackConfig_RetentionSeconds_Description => ResourceManager.GetString("NpcBuyBackConfig_RetentionSeconds_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized NpcBuyBackConfig_PriceMultiplier_Name text.</summary>
+        public static string NpcBuyBackConfig_PriceMultiplier_Name => ResourceManager.GetString("NpcBuyBackConfig_PriceMultiplier_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized NpcBuyBackConfig_PriceMultiplier_Description text.</summary>
+        public static string NpcBuyBackConfig_PriceMultiplier_Description => ResourceManager.GetString("NpcBuyBackConfig_PriceMultiplier_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized AskAiChatCommandPlugIn_Name text.</summary>
+        public static string AskAiChatCommandPlugIn_Name => ResourceManager.GetString("AskAiChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized AskAiChatCommandPlugIn_Description text.</summary>
+        public static string AskAiChatCommandPlugIn_Description => ResourceManager.GetString("AskAiChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized AskAiChatCommandConfiguration_HostEnabled_Name text.</summary>
+        public static string AskAiChatCommandConfiguration_HostEnabled_Name => ResourceManager.GetString("AskAiChatCommandConfiguration_HostEnabled_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized AskAiChatCommandConfiguration_HostEnabled_Description text.</summary>
+        public static string AskAiChatCommandConfiguration_HostEnabled_Description => ResourceManager.GetString("AskAiChatCommandConfiguration_HostEnabled_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized EngagementPlugIn_Name text.</summary>
+        public static string EngagementPlugIn_Name => ResourceManager.GetString("EngagementPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized EngagementPlugIn_Description text.</summary>
+        public static string EngagementPlugIn_Description => ResourceManager.GetString("EngagementPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized SharedBanDisconnectPlugIn_Name text.</summary>
+        public static string SharedBanDisconnectPlugIn_Name => ResourceManager.GetString("SharedBanDisconnectPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SharedBanDisconnectPlugIn_Description text.</summary>
+        public static string SharedBanDisconnectPlugIn_Description => ResourceManager.GetString("SharedBanDisconnectPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_SmartAmbientChat_Name text.</summary>
+        public static string BotConfiguration_SmartAmbientChat_Name => ResourceManager.GetString("BotConfiguration_SmartAmbientChat_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_SmartAmbientChat_Description text.</summary>
+        public static string BotConfiguration_SmartAmbientChat_Description => ResourceManager.GetString("BotConfiguration_SmartAmbientChat_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized CustomInvasionAndWeatherPlugIn_Name text.</summary>
+        public static string CustomInvasionAndWeatherPlugIn_Name => ResourceManager.GetString("CustomInvasionAndWeatherPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized CustomInvasionAndWeatherPlugIn_Description text.</summary>
+        public static string CustomInvasionAndWeatherPlugIn_Description => ResourceManager.GetString("CustomInvasionAndWeatherPlugIn_Description", resourceCulture)!;
     }
 }

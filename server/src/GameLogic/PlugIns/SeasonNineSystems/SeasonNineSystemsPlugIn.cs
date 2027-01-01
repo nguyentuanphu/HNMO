@@ -11,6 +11,7 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using HNMO.GameLogic;
 using HNMO.GameLogic.DropRules;
+using HNMO.GameLogic.Inspect;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.Properties;
 using HNMO.Interfaces;
@@ -47,6 +48,9 @@ public sealed class SeasonNineSystemsPlugIn :
 
     /// <summary>Gets or sets the default Season 9 check used by static command helpers (overridable in tests).</summary>
     internal static Func<bool> IsSeasonNineRealmDefault { get; set; } = static () => HnmoSeasonInstance.IsSeasonNine;
+
+    /// <summary>Gets or sets the Hub feature policy evaluator used by <see cref="BuildRealmClientStateJson"/> (overridable in tests).</summary>
+    internal static Func<HNMO.Integrity.EffectiveFeaturePolicyState> EvaluateFeaturePolicyOverride { get; set; } = static () => DeveloperHub.EvaluateFeaturePolicy();
 
     /// <summary>Gets or sets the season check (tests); the realm's <see cref="HnmoSeasonInstance.IsSeasonNine"/> by default.</summary>
     internal Func<bool> IsSeasonNineRealm { get; set; } = IsSeasonNineRealmDefault;
@@ -104,6 +108,9 @@ public sealed class SeasonNineSystemsPlugIn :
         var muHelperPlugin = gameContext.FeaturePlugIns.GetPlugIn<MuHelper.MuHelperFeaturePlugIn>();
         var muHelperConfig = muHelperPlugin?.Configuration ?? new MuHelper.MuHelperConfiguration();
         var muHelperPolicy = MuHelper.MuHelperFeaturePolicy.BuildClientPolicyPayload(muHelperConfig, muHelperPlugin is not null, vipLevel);
+        var hubPolicy = EvaluateFeaturePolicyOverride();
+        var eventsTableReminders = PlayerInspectService.IsHubSwitchEnabled("events_table_reminders", hubPolicy);
+        var inspectEquipment = PlayerInspectService.IsHubSwitchEnabled(PlayerInspectService.FeatureSwitchKey, hubPolicy);
         if (Get(gameContext) is { } s9 && s9.IsActive() && s9.Configuration is { } cfg)
         {
             return System.Text.Json.JsonSerializer.Serialize(new
@@ -119,6 +126,8 @@ public sealed class SeasonNineSystemsPlugIn :
                 sdShield = true,
                 gens = gameContext.FeaturePlugIns.GetPlugIn<Gens.GensFeaturePlugIn>() is not null,
                 sockets = true,
+                eventsTableReminders,
+                inspectEquipment,
                 windowsOff,
                 muHelperPolicy,
             });
@@ -141,6 +150,8 @@ public sealed class SeasonNineSystemsPlugIn :
             sdShield = !isClassic,
             gens,
             sockets = !isClassic,
+            eventsTableReminders,
+            inspectEquipment,
             windowsOff,
             muHelperPolicy,
         });

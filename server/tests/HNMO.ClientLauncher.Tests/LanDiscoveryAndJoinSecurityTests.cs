@@ -230,6 +230,19 @@ public sealed class LanDiscoveryAndJoinSecurityTests
             Assert.That(userA, Is.EqualTo("alice"));
             Assert.That(passA, Is.EqualTo("SecretPassA!"));
 
+            // The website of Server A with another host: its own card, and never the login of Server A.
+            var known = HNMO.ClientLauncher.ServerCatalog.UpsertFromJoin(list, joinB with { WebsiteUrl = "https://server-a.example" });
+            Assert.That(known, Is.Not.SameAs(serverA));
+            Assert.That(store.TryLoad(known.GetCredentialKey(), out _, out _), Is.False);
+
+            // A login which 1.0.9 saved under the id moves to the key of today.
+            store.Save("old-id", "bob", "OldPass!");
+            var old = new SavedServerEntry { ServerId = "old-id", Host = "old.example", Port = 44406, WebsiteUrl = "https://old.example" };
+            store.MoveKeys([(old.GetLegacyCredentialKey(), old.GetCredentialKey())]);
+            Assert.That(store.TryLoad(old.GetCredentialKey(), out var movedUser, out _), Is.True);
+            Assert.That(movedUser, Is.EqualTo("bob"));
+            Assert.That(store.TryLoad("old-id", out _, out _), Is.False);
+
             // Same protection in ClientLauncher.Core.ServerCatalog.UpsertServer.
             var coreList = new List<HNMO.ClientLauncher.Core.SavedServerEntry>
             {

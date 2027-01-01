@@ -127,6 +127,7 @@ public static class WebApplicationExtensions
         services.TryAddSingleton<BotAccountTestService>();
         HNMO.Web.Api.PlayerInspectEndpoints.AddPortalQolServices(services);
         HNMO.Web.Api.PublicItemTrailEndpoints.AddPublicItemTrailServices(services);
+        HNMO.Web.Api.MapStudioEndpoints.AddMapStudioServices(services);
         services.AddAdminPanel110Services();
         services.AddHostedService(provider => provider.GetRequiredService<BotAccountTestService>());
         services.TryAddSingleton(_ => WebsiteThemePictures.Resolve());
@@ -270,6 +271,7 @@ public static class WebApplicationExtensions
         HNMO.Web.Api.EventsTimetableEndpoints.MapEventsTimetableEndpoints(app);
         HNMO.Web.Api.PublicItemTrailEndpoints.MapPublicItemTrailEndpoints(app);
         HNMO.Web.Api.DevQaBotStudioEndpoints.MapDevQaBotStudioEndpoints(app);
+        HNMO.Web.Api.MapStudioEndpoints.MapMapStudioEndpoints(app);
 
         AdminPanelEnvironment.IsHostingEmbedded = true;
 
@@ -293,20 +295,38 @@ public static class WebApplicationExtensions
             var saveDir = ResolveSaveDirectory(sp);
             return new QuirksAndFunAdminService(
                 Path.Combine(saveDir, HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.DefaultFileName),
-                () => HNMO.GameLogic.DeveloperHub.EvaluateFeaturePolicy());
+                () => HNMO.GameLogic.DeveloperHub.EvaluateFeaturePolicy(),
+                publicItemTrailStore: sp.GetService<HNMO.GameLogic.ItemTrail.IPublicItemTrailConfigStore>(),
+                purgeService: sp.GetService<HNMO.GameLogic.FunMode.FunClonePurgeService>());
         });
         services.TryAddSingleton(sp =>
         {
             var saveDir = ResolveSaveDirectory(sp);
+            var studioPacksDir = Path.Combine(saveDir, "studio-packs");
+            var verifier = new HNMO.GameLogic.MapStudio.SignedMapPackVerifier();
             return new MapStudioLaunchpadService(
                 Path.Combine(saveDir, "map-studio-status.json"),
-                () => HNMO.GameLogic.DeveloperHub.EvaluateFeaturePolicy());
+                () => HNMO.GameLogic.DeveloperHub.EvaluateFeaturePolicy(),
+                defaultAsyncPullCallback: (isVi, ct) => MapStudioLaunchpadService.FetchSignedMapPackFromHubAsync(
+                    studioPacksDir,
+                    HNMO.GameLogic.DeveloperHub.MachineId,
+                    HNMO.Interfaces.HnmoSeasonInstance.Current,
+                    HNMO.GameLogic.DeveloperHub.Url,
+                    HNMO.GameLogic.DeveloperHub.ReadState().HostAccountToken,
+                    HNMO.GameLogic.DeveloperHub.EvaluateFeaturePolicy(),
+                    DateTimeOffset.UtcNow,
+                    isVi,
+                    verifier: verifier,
+                    cancellationToken: ct));
         });
         services.TryAddSingleton(sp =>
         {
             var saveDir = ResolveSaveDirectory(sp);
             return new HubBrainLaunchpadService(Path.Combine(saveDir, "hub-brain-settings.json"));
         });
+        services.TryAddSingleton(_ => new HubBrainSyncClient(
+            policyProvider: () => HNMO.GameLogic.DeveloperHub.EvaluateFeaturePolicy(),
+            hubBaseUrlProvider: () => HNMO.GameLogic.DeveloperHub.Url));
         HNMO.Web.Api.DevQaBotStudioEndpoints.AddDevQaBotStudioServices(services);
         return services;
     }

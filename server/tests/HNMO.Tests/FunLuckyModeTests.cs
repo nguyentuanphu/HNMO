@@ -16,7 +16,9 @@ using HNMO.GameLogic.LiveReload;
 using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Interfaces.LiveReload;
+using HNMO.Persistence;
 using HNMO.Security.Core;
+using Moq;
 using NUnit.Framework;
 
 /// <summary>
@@ -43,7 +45,7 @@ public sealed class FunLuckyModeTests
             Assert.That(defaultCfg.MaxDailyRitualClonesPerPlayer, Is.EqualTo(3));
         });
 
-        var hubOff = MakePolicy([]);
+        var hubOff = MakePolicy([]) with { DisabledFeatures = [FunLuckyModeService.HubSwitchKey] };
         var hubOn = MakePolicy([FunLuckyModeService.HubSwitchKey]);
         var hostOn = new FunLuckyModeConfig { Enabled = true, LuckyDoubleChancePercent = 20, GmCloneCommandEnabled = true };
         var svc = new FunLuckyModeService();
@@ -227,7 +229,7 @@ public sealed class FunLuckyModeTests
     public void FLD_T07_NostalgicVaultChaosRitual_Respects2SecondWindowCapBindAndPurge()
     {
         var hubOn = MakePolicy([FunLuckyModeService.HubSwitchKey]);
-        var hubOff = MakePolicy([]);
+        var hubOff = MakePolicy([]) with { DisabledFeatures = [FunLuckyModeService.HubSwitchKey] };
         var hostOn = new FunLuckyModeConfig
         {
             Enabled = true,
@@ -325,6 +327,175 @@ public sealed class FunLuckyModeTests
             Assert.That(bonus.ItemOptions.First().Level, Is.EqualTo(3));
             Assert.That(bonus.ItemOptions.First(), Is.Not.SameAs(source.ItemOptions.First()), "each item has its own option links");
         });
+    }
+
+    [Test]
+    public void PurgeAllFunClones_WorksWithNonListICollection()
+    {
+        var normal = MakeClassicSword();
+        var cloned = new FunLuckyModeService().TryRollLuckyDouble(
+            "s6",
+            MakePolicy([FunLuckyModeService.HubSwitchKey]),
+            new FunLuckyModeConfig { Enabled = true, LuckyDoubleChancePercent = 25 },
+            LuckyDoubleTrigger.JewelDrop,
+            normal,
+            0).ClonedItem!;
+
+        var adapter = new HNMO.Persistence.CollectionAdapter<Item, Item>([cloned, normal]);
+        Assert.That(adapter, Is.Not.InstanceOf<IList<Item>>());
+
+        var purgeSvc = new FunClonePurgeService();
+        var result = purgeSvc.PurgeAllFunClones("s6", isAdministrator: true, confirmed: true, "PURGE", "admin", [adapter]);
+
+        Assert.That(result.Succeeded, Is.True);
+        Assert.That(result.PurgedCount, Is.EqualTo(1));
+        Assert.That(adapter, Has.Count.EqualTo(1));
+        Assert.That(adapter.Single(), Is.SameAs(normal));
+    }
+
+    /// <summary>When TryReserveAccountAsync returns false, offline purge skips loading or mutating the account; when true, it always releases in finally.</summary>
+    [Test]
+    public async Task OfflinePurge_WhenAccountIsReserved_SkipsWithoutLoadingOrMutating()
+    {
+        var accountId = Guid.NewGuid();
+        var lookupCtx = new Mock<IPlayerContext>();
+        lookupCtx.Setup(c => c.GetAccountLoginNameByIdAsync(accountId, default)).ReturnsAsync("player1");
+
+        var accountCtx = new Mock<IPlayerContext>();
+        var loginServer = new Mock<ILoginServer>();
+        loginServer.Setup(l => l.TryReserveAccountAsync("player1", It.Is<int>(id => id > 255))).ReturnsAsync(false);
+
+        var (count, skippedReserved) = await FunClonePurgeService.PurgeOfflineAccountWithReservationAsync(
+            accountId,
+            lookupCtx.Object,
+            () => accountCtx.Object,
+            [loginServer.Object],
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            dryRun: false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(skippedReserved, Is.True);
+            Assert.That(count, Is.EqualTo(0));
+            accountCtx.Verify(c => c.GetByIdAsync<Account>(It.IsAny<Guid>(), default), Times.Never);
+            loginServer.Verify(l => l.ReleaseAccountReservationAsync(It.IsAny<string>(), It.IsAny<int>()), Times.Never);
+        });
+
+        // Now verify reservation succeeds -> loads account -> releases in finally even when account is null.
+        loginServer.Setup(l => l.TryReserveAccountAsync("player1", It.Is<int>(id => id > 255))).ReturnsAsync(true);
+        accountCtx.Setup(c => c.GetByIdAsync<Account>(accountId, default)).ReturnsAsync((Account?)null);
+
+        var (count2, skipped2) = await FunClonePurgeService.PurgeOfflineAccountWithReservationAsync(
+            accountId,
+            lookupCtx.Object,
+            () => accountCtx.Object,
+            [loginServer.Object],
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            dryRun: false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(skipped2, Is.False);
+            Assert.That(count2, Is.EqualTo(0));
+            accountCtx.Verify(c => c.GetByIdAsync<Account>(accountId, default), Times.Once);
+            loginServer.Verify(l => l.ReleaseAccountReservationAsync("player1", It.Is<int>(id => id > 255)), Times.Once);
+        });
+    }
+
+    /// <summary>Verifies CountNonEmptyMultiVaultClosedPages counts closed MultiVault snapshot pages with items.</summary>
+    [Test]
+    public void MultiVaultClosedPages_CountsNonEmptySnapshots()
+    {
+        var backend = new InMemoryHnmoPlayerStateRowBackend();
+        backend.UpsertBatch(
+            [
+                new(HNMO.GameLogic.PlugIns.GameplayRules.MultiVaultPlugIn.StorageFeatureKey, "acc1:1", """{"money":0,"items":[{"group":14,"number":13}]}""", DateTime.UtcNow),
+                new(HNMO.GameLogic.PlugIns.GameplayRules.MultiVaultPlugIn.StorageFeatureKey, "acc1:2", """{"money":0,"items":[]}""", DateTime.UtcNow),
+            ],
+            []);
+
+        Assert.That(FunClonePurgeService.CountNonEmptyMultiVaultClosedPages(backend), Is.EqualTo(1));
+    }
+
+    /// <summary>Verifies PurgeOnlineStorageAsync purges clones from Account.Vault even when Player.Vault is closed (null).</summary>
+    [Test]
+    public async Task PurgeOnlinePlayerAsync_WhenVaultClosed_PurgesFromAccountVault()
+    {
+        var persistenceProvider = new HNMO.Persistence.InMemory.InMemoryPersistenceContextProvider();
+        using var inMemCtx = persistenceProvider.CreateNewContext();
+        var cloned = inMemCtx.CreateNew<Item>();
+        cloned.Serial = Guid.NewGuid();
+        var normal = inMemCtx.CreateNew<Item>();
+        normal.Serial = Guid.NewGuid();
+        FunCloneTag.Register(cloned.Serial!.Value, true, "s6", "gm", "test", DateTimeOffset.UtcNow);
+
+        var account = inMemCtx.CreateNew<Account>();
+        account.LoginName = "p_closed_vault";
+        account.Vault = inMemCtx.CreateNew<ItemStorage>();
+        account.Vault.Items.Add(cloned);
+        account.Vault.Items.Add(normal);
+
+        var persistence = new Mock<IPlayerContext>();
+        var saved = false;
+
+        var dryCount = await FunClonePurgeService.PurgeOnlineStorageAsync(
+            [],
+            openVault: null,
+            account.Vault.Items,
+            persistence.Object,
+            _ => ValueTask.CompletedTask,
+            () => { saved = true; return ValueTask.FromResult(true); },
+            dryRun: true);
+        Assert.That(dryCount, Is.EqualTo(1));
+
+        var purged = await FunClonePurgeService.PurgeOnlineStorageAsync(
+            [],
+            openVault: null,
+            account.Vault.Items,
+            persistence.Object,
+            _ => ValueTask.CompletedTask,
+            () => { saved = true; return ValueTask.FromResult(true); },
+            dryRun: false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(purged, Is.EqualTo(1));
+            Assert.That(saved, Is.True);
+            Assert.That(account.Vault.Items, Has.Count.EqualTo(1));
+            Assert.That(account.Vault.Items.Single(), Is.SameAs(normal));
+            persistence.Verify(c => c.DeleteAsync(cloned), Times.Once);
+        });
+    }
+
+    /// <summary>
+    /// Verifies that the common <see cref="HNMO.Persistence.HnmoPlayerStateRowStoreRegistry.GetBackend(string?)"/>
+    /// door returns closed non-empty multi-vault pages for <see cref="FunClonePurgeService.CountNonEmptyMultiVaultClosedPages"/>.
+    /// </summary>
+    [Test]
+    public void CountNonEmptyMultiVaultClosedPages_ViaRegistryBackend_FindsNonEmptyPage()
+    {
+        var tempFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-mv-{Guid.NewGuid():N}.state.json");
+        try
+        {
+            var backend = HNMO.Persistence.HnmoPlayerStateRowStoreRegistry.GetBackend(tempFile);
+            var key = HNMO.GameLogic.PlugIns.GameplayRules.MultiVaultPlugIn.StorageFeatureKey;
+            var now = DateTime.UtcNow;
+            backend.UpsertBatch(
+                [
+                    new HNMO.Persistence.HnmoFeatureRow(key, "acc-1:page-2", """{"items":[{"group":0,"number":1}]}""", now),
+                    new HNMO.Persistence.HnmoFeatureRow(key, "acc-1:page-3", """{"items":[]}""", now),
+                ],
+                []);
+
+            var count = FunClonePurgeService.CountNonEmptyMultiVaultClosedPages(backend);
+            Assert.That(count, Is.EqualTo(1));
+        }
+        finally
+        {
+            if (System.IO.File.Exists(tempFile))
+            {
+                System.IO.File.Delete(tempFile);
+            }
+        }
     }
 
     private static Item MakeClassicSword()

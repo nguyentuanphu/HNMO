@@ -24,7 +24,7 @@ import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.j
 import { nativeTextPx, uiScale, hudScale, dockTop } from './nativeText.js';
 import { dockedPanelWidth, placeSeasonNineDocked } from './seasonNineLayout.js';
 
-const PANEL_WIDTH = 280; // unified 1-page panel width in reference px
+const PANEL_WIDTH = 360; // matches classic/legacy mu_helper_config.rcss #panel width since #1490
 const HUD_FRAME_HEIGHT = 51;
 
 function fittedPanelScale(
@@ -487,7 +487,7 @@ export class AutoPlaySettingsWindow {
 
   get dockedWidth(): number {
     if (this.configDoc?.seasonNine) return dockedPanelWidth(this.configDoc, PANEL_WIDTH);
-    return PANEL_WIDTH * (1 + (!this.hnmoTabs && this.detailVisible ? 1 : 0));
+    return this.hnmoTabs ? 280 : PANEL_WIDTH * (1 + (this.detailVisible ? 1 : 0));
   }
 
   async toggle(): Promise<void> {
@@ -608,10 +608,10 @@ export class AutoPlaySettingsWindow {
     this.configDoc = configDoc;
     this.detailDoc = detailDoc;
     this.pickerDoc = pickerDoc;
-    // Docked panels sit at layer 28 above the HUD (20) and touch bar (25); the flyout stays above them (29).
-    configDoc.host.style.zIndex = '28';
-    detailDoc.host.style.zIndex = '28';
-    pickerDoc.host.style.zIndex = '29';
+    // Docked Auto Play sits above HUD (20), chat/system logs (24), touch bar (25), and other docked panels (28).
+    configDoc.host.style.zIndex = '32';
+    detailDoc.host.style.zIndex = '32';
+    pickerDoc.host.style.zIndex = '33';
 
     // Every event refreshes all three: they show the one staged copy.
     for (const doc of [configDoc, detailDoc, pickerDoc]) {

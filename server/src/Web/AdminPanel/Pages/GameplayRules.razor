@@ -44,13 +44,14 @@ else
                             <th>@L("EXP %", "EXP %")</th>
                             <th>@L("Item drop %", "Rớt đồ %")</th>
                             <th>@L("Zen drop %", "Rớt Zen %")</th>
+                            <th>@L("Speed (x)", "Tốc độ (x)")</th>
                             <th></th>
                         </tr>
                     </thead>
                     <tbody>
                         @if (this._mapConfig.Rules.Count == 0)
                         {
-                            <tr><td colspan="7" class="text-muted text-center py-2">@L("Per-map PvP, PK, and drop rules appear here once added with + Add map rule below.", "Luật PvP, PK và tỷ lệ rơi theo từng bản đồ sẽ hiện ở đây sau khi bạn bấm + Thêm bản đồ bên dưới.")</td></tr>
+                            <tr><td colspan="8" class="text-muted text-center py-2">@L("Per-map PvP, PK, and drop rules appear here once added with + Add map rule below.", "Luật PvP, PK và tỷ lệ rơi theo từng bản đồ sẽ hiện ở đây sau khi bạn bấm + Thêm bản đồ bên dưới.")</td></tr>
                         }
                         @for (var i = 0; i < this._mapConfig.Rules.Count; i++)
                         {
@@ -63,12 +64,14 @@ else
                                 <td><input class="form-control form-control-sm" type="number" @bind="r.ExpBonusPercent" /></td>
                                 <td><input class="form-control form-control-sm" type="number" @bind="r.ItemDropBonusPercent" /></td>
                                 <td><input class="form-control form-control-sm" type="number" @bind="r.ZenDropBonusPercent" /></td>
+                                <td><input class="form-control form-control-sm" type="number" step="0.1" min="0.5" max="3" @bind="r.SpeedMultiplier" title="@L("0.5–3.0x; higher speed increases monster AI and move ticks on this map", "0.5–3.0x; tốc độ cao hơn làm tăng số bước và nhịp xử lý quái trên bản đồ này")" /></td>
                                 <td><button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => this._mapConfig.Rules.RemoveAt(idx)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintDelete">×</button></td>
                             </tr>
                         }
                     </tbody>
                 </table>
             </div>
+            <p class="small text-muted mb-2">@L("Speed (0.5–3.0x, default 1.0 = unchanged): higher values increase monster AI/move ticks on that map.", "Tốc độ (0.5–3.0x, mặc định 1.0 = giữ nguyên): giá trị cao hơn làm tăng số bước và nhịp quái trên bản đồ đó.")</p>
             <div class="d-flex gap-2">
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="gr-map-add" title="@L("Add a new map rule", "Thêm luật bản đồ mới")" @onclick="this.AddMapRule">@L("+ Add map rule", "+ Thêm bản đồ")</button>
                 <button type="button" class="btn btn-sm btn-primary" id="gr-map-save" disabled="@this._isSaving" @onclick="this.SaveMapRulesAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">@L("Save map rules", "Lưu luật bản đồ")</button>
@@ -232,6 +235,33 @@ else
                         <label class="form-check-label" for="gr-mob-top-drop" title="@L("Assign the monster's item drop to the top damage dealer instead of the last hitter.", "Trao quyền nhặt vật phẩm rơi cho người gây sát thương cao nhất thay vì người kết liễu.")">@L("Drop to top damage dealer", "Rớt đồ cho top sát thương")</label>
                     </div>
                 </div>
+                @if (HNMO.Interfaces.HnmoSeasonInstance.IsClassic)
+                {
+                    <div class="col-12">
+                        <p class="small text-muted mb-0" id="gr-mob-boss-classic-note">@L("Boss coin rewards are hidden in Classic because Classic has no coin shop.", "Thưởng xu theo sát thương boss được ẩn ở Classic vì Classic không có cửa hàng xu.")</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="col-md-4 d-flex align-items-center">
+                        <div class="form-check">
+                            <input class="form-check-input" id="gr-mob-boss-reward" type="checkbox" @bind="this._monsterAiConfig.BossDamageRewardEnabled" />
+                            <label class="form-check-label" for="gr-mob-boss-reward" title="@L("Split a coin pool among players/parties by boss damage dealt (off by default; no extra for last hit).", "Chia quỹ xu cho người chơi/tổ đội theo tỉ lệ sát thương lên boss (mặc định tắt; không cộng thêm cho người kết liễu).")">@L("Boss reward by damage", "Thưởng boss theo sát thương")</label>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="gr-mob-boss-coin-type">@L("Boss reward coin", "Loại xu thưởng boss")</label>
+                        <select class="form-select form-select-sm" id="gr-mob-boss-coin-type" @bind="this._monsterAiConfig.BossDamageRewardCoinType">
+                            <option value="@HNMO.DataModel.Configuration.CashShopCoinType.WCoinC">WCoinC</option>
+                            <option value="@HNMO.DataModel.Configuration.CashShopCoinType.WCoinP">WCoinP</option>
+                            <option value="@HNMO.DataModel.Configuration.CashShopCoinType.GoblinPoints">GoblinPoint</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="gr-mob-boss-coins">@L("Boss reward coin pool", "Tổng xu thưởng boss")</label>
+                        <input class="form-control form-control-sm" id="gr-mob-boss-coins" type="number" min="0" max="1000000" @bind="this._monsterAiConfig.BossDamageRewardCoins" />
+                    </div>
+                }
             </div>
             <button type="button" class="btn btn-sm btn-primary" id="gr-monster-ai-save" disabled="@this._isSaving" @onclick="this.SaveMonsterAiAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">@L("Save monster AI rules", "Lưu quy tắc AI quái")</button>
         </div>

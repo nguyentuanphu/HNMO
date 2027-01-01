@@ -64,16 +64,20 @@ public static partial class DeveloperHub
             return (false, string.Empty, string.Empty);
         }
 
+        var brainOptIn = HNMO.GameLogic.HubBrain.HubBrainSettingsStore.TryLoad(
+            HNMO.GameLogic.HubBrain.HubBrainSettingsStore.ResolvePathNextToStateFile(hnmoStateFilePath),
+            out var brain) && brain.DirectoryOptIn;
+
         try
         {
             var stored = HnmoStateStore.OpenShared(hnmoStateFilePath)?.ReadSection<PhoneReachSettingsRecord>(PhoneReachSection, DirectoryJsonOptions);
             return stored is null
-                ? (false, string.Empty, string.Empty)
-                : (stored.PublicDirectoryOptIn, stored.TunnelUrl?.Trim() ?? string.Empty, stored.PublicDirectoryLabel?.Trim() ?? string.Empty);
+                ? (brainOptIn, string.Empty, string.Empty)
+                : (stored.PublicDirectoryOptIn || brainOptIn, stored.TunnelUrl?.Trim() ?? string.Empty, stored.PublicDirectoryLabel?.Trim() ?? string.Empty);
         }
         catch (Exception ex) when (ex is System.IO.IOException or JsonException or System.IO.InvalidDataException or UnauthorizedAccessException)
         {
-            return (false, string.Empty, string.Empty);
+            return (brainOptIn, string.Empty, string.Empty);
         }
     }
 
@@ -87,7 +91,15 @@ public static partial class DeveloperHub
     /// <returns><c>false</c>, when the choice isn't known.</returns>
     public static bool TryReadDirectoryOptIn(string? hnmoStateFilePath, out (bool OptIn, string TunnelUrl, string Label) settings)
     {
+        var brainOk = HNMO.GameLogic.HubBrain.HubBrainSettingsStore.TryLoad(
+            HNMO.GameLogic.HubBrain.HubBrainSettingsStore.ResolvePathNextToStateFile(hnmoStateFilePath),
+            out var brain);
         settings = ReadDirectoryOptIn(hnmoStateFilePath);
+        if (!brainOk && !settings.OptIn)
+        {
+            return false;
+        }
+
         if (settings.OptIn || HnmoStateStore.ResolveSharedStateFilePath(hnmoStateFilePath) is not { } file || !System.IO.File.Exists(file))
         {
             return true;
@@ -142,8 +154,9 @@ public static partial class DeveloperHub
         }
 
         var gate = featureGate ?? HubFeatureGate.Default;
-        var listingAllowed = gate.IsFeatureAllowed("directory:listing");
-        var joinLinksAllowed = gate.IsFeatureAllowed("directory:join-links");
+        var isDeveloperExempt = IsDeveloperMachineExempt(now);
+        var listingAllowed = !isDeveloperExempt && gate.IsFeatureAllowed("directory:listing");
+        var joinLinksAllowed = !isDeveloperExempt && gate.IsFeatureAllowed("directory:join-links");
         var state = ReadState();
 
         // Never a season as a stand-in: an entry without a running season is hidden.
@@ -157,7 +170,8 @@ public static partial class DeveloperHub
         {
             if (!hasEntry)
             {
-                return new DirectorySyncResult(false, false, Status: !listingAllowed ? "feature-disabled" : "not-opted-in");
+                var status = isDeveloperExempt ? "developer-machine-hidden" : !listingAllowed ? "feature-disabled" : "not-opted-in";
+                return new DirectorySyncResult(false, false, Status: status);
             }
 
             if (MachineId.Length == 0 || state.Request is not { Id.Length: > 0, Token.Length: > 0 } delistReq)

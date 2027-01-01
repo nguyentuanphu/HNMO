@@ -116,6 +116,21 @@ public static class ArenaRanking
         return (allTime, thisWeek);
     }
 
+    /// <summary>Summarizes the week's stored Arena matches (from Monday 00:00 Sydney) without player names.</summary>
+    /// <param name="data">The stored data.</param>
+    /// <param name="utcNow">The current UTC time.</param>
+    /// <returns>The Sydney week key and aggregate counts.</returns>
+    public static (string WeekKey, int Matches, int Wins, int Draws, int Score) SummarizeWeek(ArenaStoreData data, DateTime utcNow)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        var week = WeekKey(utcNow);
+        var weekPlayers = data.Players.Values.Where(p => p.WeekKey == week && p.WeekWins + p.WeekLosses > 0).ToList();
+        var wins = weekPlayers.Sum(p => p.WeekWins);
+        var losses = weekPlayers.Sum(p => p.WeekLosses);
+        var matches = Math.Max(wins, (wins + losses) / 2);
+        return (week, matches, wins, 0, wins * 3);
+    }
+
     private static ArenaPlayerRecord Get(ArenaStoreData data, string login, string week)
     {
         var key = login.ToLowerInvariant();

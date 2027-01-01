@@ -1315,7 +1315,7 @@
     <value>Ng</value>
   </data>
   <data name="Obtained %d Exp" xml:space="preserve">
-    <value>Nakuha ang %d Exp</value>
+    <value>Nakuha ang %llu Exp</value>
   </data>
   <data name="Hero" xml:space="preserve">
     <value>Bayani</value>
@@ -4699,7 +4699,7 @@
     <value>Master skill tree (A)</value>
   </data>
   <data name="Master EXP achievement %d" xml:space="preserve">
-    <value>Nakamit ng Master EXP na %d</value>
+    <value>Nakamit ng Master EXP na %llu</value>
   </data>
   <data name="Peace: %d" xml:space="preserve">
     <value>Kapayapaan: %d</value>

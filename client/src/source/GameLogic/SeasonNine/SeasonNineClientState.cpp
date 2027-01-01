@@ -9,6 +9,9 @@
 #include "Network/Server/WSclient.h"
 #include "Render/Effects/ZzzEffect.h"
 #include "UI/Core/WindowSystem.h"
+#include "UI/Hnmo/HnmoInspectBridge.h"
+#include "UI/QoL/EquipmentInspectWindow.h"
+#include "UI/QoL/EventsTimetableWindow.h"
 
 #include "json.hpp"
 
@@ -163,9 +166,13 @@ void SeasonNineClientState::Reset()
     m_sdShieldEnabled = true;
     m_gensEnabled = true;
     m_socketsEnabled = true;
+    m_eventsTableRemindersEnabled = false;
+    m_inspectEquipmentEnabled = false;
     m_windowsOff.clear();
     m_muun = {};
     m_pentagram = {};
+    UI::QoL::GlobalEventsTimetableWindow().SetFeatureEnabled(false);
+    UI::QoL::GlobalEquipmentInspectWindow().SetFeatureEnabled(false);
 }
 
 bool SeasonNineClientState::IsClassicRealm() const
@@ -210,6 +217,16 @@ bool SeasonNineClientState::SocketsEnabled() const
     return m_hasServerFeatures ? m_socketsEnabled : !IsClassicRealm();
 }
 
+bool SeasonNineClientState::EventsTableRemindersEnabled() const
+{
+    return m_hasServerFeatures && m_eventsTableRemindersEnabled;
+}
+
+bool SeasonNineClientState::InspectEquipmentEnabled() const
+{
+    return m_hasServerFeatures && m_inspectEquipmentEnabled;
+}
+
 bool SeasonNineClientState::HnmoWindowOff(std::string_view name) const
 {
     return std::find(m_windowsOff.begin(), m_windowsOff.end(), name) != m_windowsOff.end();
@@ -217,6 +234,7 @@ bool SeasonNineClientState::HnmoWindowOff(std::string_view name) const
 
 void SeasonNineClientState::RequestAllOnce()
 {
+    mu::ui::hnmo::HnmoInspectBridge::Install();
     if (m_requested || SocketClient == nullptr)
     {
         return;
@@ -307,6 +325,10 @@ void SeasonNineClientState::HandleClientSettingsJson(const std::string& jsonText
     m_sdShieldEnabled = parsed.value("sdShield", !m_isClassicRealm);
     m_gensEnabled = parsed.value("gens", !m_isClassicRealm);
     m_socketsEnabled = parsed.value("sockets", !m_isClassicRealm);
+    m_eventsTableRemindersEnabled = parsed.value("eventsTableReminders", false);
+    m_inspectEquipmentEnabled = parsed.value("inspectEquipment", false);
+    UI::QoL::GlobalEventsTimetableWindow().SetFeatureEnabled(m_eventsTableRemindersEnabled);
+    UI::QoL::GlobalEquipmentInspectWindow().SetFeatureEnabled(m_inspectEquipmentEnabled);
     m_windowsOff.clear();
     if (parsed.contains("windowsOff") && parsed["windowsOff"].is_array())
     {

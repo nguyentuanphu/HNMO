@@ -7,18 +7,18 @@
 #include "GameLogic/Combat/SkillExecution.h"
 #include "GameLogic/Items/ItemCategories.h"
 #include "GameLogic/Items/ShopRestrictions.h"
+#include "Engine/Object/ZzzInventory.h"
 
 #include <thread>
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <limits>
 
 #include "Engine/AI/ZzzAI.h"
 #include "Engine/Object/ZzzCharacter.h"
 #include "Engine/Object/ZzzInterface.h"
 #include "Engine/Object/PlayerActionState.h"
-#include "UI/Chat/MessageType.h"
-#include "UI/Core/WindowManager.h"
 #include "UI/Core/WindowSystem.h"
 #include "Core/Utilities/Log/muConsoleDebug.h"
 #include "Character/CharacterManager.h"
@@ -30,6 +30,13 @@
 
 #include "MuHelper.h"
 #include "MuHelperHnmoState.h"
+#include "Data/GameConfig/GameConfig.h"
+#include "Data/GameData/ItemData/ItemDatabase.h"
+#include "Data/GameData/ItemData/ItemTagSet.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "UI/Chat/MessageType.h"
+#include "UI/HUD/MoveCommandWindow.h"
+#include "UI/NPCs/NPCShop.h"
 
 constexpr int MAX_ACTIONABLE_DISTANCE = 10;
 constexpr int DEFAULT_DURABILITY_THRESHOLD = 50;
@@ -113,7 +120,10 @@ namespace MUHelper
 
     void CMuHelper::TriggerStop()
     {
-        SocketClient->ToGameServer()->SendMuHelperStatusChangeRequest(1);
+        if (SocketClient != nullptr && SocketClient->ToGameServer() != nullptr)
+        {
+            SocketClient->ToGameServer()->SendMuHelperStatusChangeRequest(1);
+        }
     }
 
     void CMuHelper::Start()
@@ -134,7 +144,13 @@ namespace MUHelper
         m_iCurrentItem = MAX_ITEMS;
         m_itemRetryAt.clear();
         m_itemPickupRequests.clear();
+        m_rarePickupRequested.clear();
         m_targetRetryAt.clear();
+        m_lastStatsTickAt = std::chrono::steady_clock::now();
+        m_hasLastExp = false;
+        m_lastExp = 0;
+        m_hasLastZen = false;
+        m_lastZen = 0;
         m_posOriginal = { Hero->PositionX, Hero->PositionY };
 
         m_iSecondsElapsed = 0;
@@ -145,11 +161,19 @@ namespace MUHelper
 
         m_bTimerActivatedBuffOngoing = false;
         m_bPetActivated = false;
-        m_bAlertedBagFull = false;
-        m_bAlertedDeath = false;
-        m_iPatrolIdleSeconds = 0;
+        m_nextManaPotionAt = {};
+        m_nextSdPotionAt = {};
+        m_bWasDead = (Hero != nullptr && Hero->Dead != 0);
+        m_bBagFullAlerted = false;
+        m_bSdUnsupportedAlerted = false;
+        m_lastMonsterSeenAt = m_now;
+        m_lastJewelDepositAt = {};
+        m_pendingJewelDeposit = false;
+        m_pendingJewelDepositAt = {};
         m_patrolIndex = 0;
-        MUHelper::HnmoState().SetOnTrip(false, "");
+        m_trip = {};
+        m_pendingDeathReturn = {};
+        HnmoState().SetOnTrip(false);
 
         m_bActive = true;
 
@@ -180,6 +204,7 @@ namespace MUHelper
         m_setItems.clear();
         m_itemRetryAt.clear();
         m_itemPickupRequests.clear();
+        m_rarePickupRequested.clear();
         _itemsLock.unlock();
         m_targetRetryAt.clear();
         m_iCurrentTarget = -1;
@@ -188,50 +213,92 @@ namespace MUHelper
 
     void CMuHelper::Tick(std::chrono::steady_clock::time_point now)
     {
-        if (!m_bActive || Hero == nullptr || SceneFlag != MAIN_SCENE)
+        if (Hero == nullptr || SceneFlag != MAIN_SCENE)
         {
             return;
         }
 
         m_now = now;
 
-        auto& hnmoState = MUHelper::HnmoState();
-        const auto& hnmo = hnmoState.Settings();
-
-        if (Hero->Dead > 0 || !Hero->Object.Live)
+        const bool bIsDead = (Hero->Dead != 0);
+        if (bIsDead && !m_bWasDead && (m_bActive || m_trip.step != TripStep::None))
         {
-            if (hnmo.alertOnDeath && !m_bAlertedDeath && g_pSystemLogBox != nullptr)
+            m_bWasDead = true;
+            const auto& pol = HnmoState().Policy();
+            const auto& hs = HnmoState().Settings();
+            if (pol.enabled && hs.alertOnDeath)
             {
-                g_pSystemLogBox->AddText(L"[Auto Play] Character died.", mu::ui::window::TYPE_ERROR_MESSAGE);
-                m_bAlertedDeath = true;
+                EmitAlert(L"Auto play: your character died.", L"Tự động: nhân vật của bạn đã tử vong.");
             }
-            if (hnmo.autoReturnAfterDeath)
+
+            if (pol.enabled && pol.survival.allowed && hs.autoReturnAfterDeath && m_trip.step == TripStep::None)
             {
-                m_bResumeAfterDeath = true;
+                m_pendingDeathReturn = PendingDeathReturnState{
+                    true,
+                    GetCurrentMapId(),
+                    Hero->PositionX,
+                    Hero->PositionY,
+                    {},
+                };
+                HnmoState().SetOnTrip(true, "pendingDeathReturn");
+                StopForTrip();
             }
+        }
+        else if (!bIsDead)
+        {
+            m_bWasDead = false;
+        }
+
+        if (StepPendingDeathReturn(now))
+        {
             return;
         }
-        m_bAlertedDeath = false;
-        if (m_bResumeAfterDeath && !Hero->SafeZone)
+
+        if (StepTrip(now))
         {
-            m_bResumeAfterDeath = false;
+            return;
         }
 
-        if (hnmoState.OnTrip())
+        if (!m_bActive)
         {
-            hnmoState.SetOnTrip(false, "In town");
-            TriggerTownReturn(L"Trip to town");
             return;
+        }
+
+        if (m_lastStatsTickAt != std::chrono::steady_clock::time_point{} && now > m_lastStatsTickAt)
+        {
+            HnmoState().Stats().elapsedMs += static_cast<uint64_t>(
+                std::chrono::duration_cast<std::chrono::milliseconds>(now - m_lastStatsTickAt).count());
+        }
+        m_lastStatsTickAt = now;
+
+        if (CharacterAttribute != nullptr)
+        {
+            const uint64_t normalExp = CharacterAttribute->Experience;
+            const uint64_t masterExp = Master_Level_Data.lMasterLevel_Experince > 0
+                ? static_cast<uint64_t>(Master_Level_Data.lMasterLevel_Experince)
+                : 0ULL;
+            const uint64_t exp = normalExp + masterExp;
+            if (m_hasLastExp && exp > m_lastExp)
+            {
+                HnmoState().Stats().expGained += (exp - m_lastExp);
+            }
+            m_lastExp = exp;
+            m_hasLastExp = true;
+        }
+
+        if (CharacterMachine != nullptr)
+        {
+            const uint64_t zen = CharacterMachine->Gold;
+            if (m_hasLastZen && zen > m_lastZen)
+            {
+                HnmoState().Stats().zenGained += (zen - m_lastZen);
+            }
+            m_lastZen = zen;
+            m_hasLastZen = true;
         }
 
         if (Hero->SafeZone)
         {
-            if (m_bResumeAfterDeath && hnmo.autoReturnAfterDeath)
-            {
-                if (GameLogic::Automation::WalkTo(m_posOriginal.x, m_posOriginal.y) == GameLogic::Automation::MoveResult::Arrived)
-                    m_bResumeAfterDeath = false;
-                return;
-            }
             g_ConsoleDebug->Write(MCD_NORMAL, L"[MU Helper] Entered safezone. Stopping.");
             TriggerStop();
             return;
@@ -243,35 +310,18 @@ namespace MUHelper
         {
             m_iSecondsElapsed++;
             m_iSecondsAway = bAway ? m_iSecondsAway + 1 : 0;
-            m_iPatrolIdleSeconds = (m_iCurrentTarget == -1 && m_iCurrentItem == MAX_ITEMS) ? (m_iPatrolIdleSeconds + 1) : 0;
             m_nextSecondAt += std::chrono::seconds(1);
         }
-        hnmoState.Stats().elapsedMs = static_cast<uint64_t>(m_iSecondsElapsed) * 1000ULL;
 
-        if (hnmo.stopAfterMinutes > 0 && m_iSecondsElapsed >= hnmo.stopAfterMinutes * 60)
+        const int iStopMinutes = HnmoState().Settings().stopAfterMinutes;
+        if (HnmoState().Policy().enabled && iStopMinutes > 0 && m_iSecondsElapsed >= iStopMinutes * 60)
         {
-            if (g_pSystemLogBox != nullptr)
-                g_pSystemLogBox->AddText(L"[Auto Play] Stop timer reached.", mu::ui::window::TYPE_SYSTEM_MESSAGE);
+            EmitAlert(
+                L"Auto play stopped after " + std::to_wstring(iStopMinutes) + L" minutes.",
+                L"Tự động chơi đã dừng sau " + std::to_wstring(iStopMinutes) + L" phút.");
             TriggerStop();
+            Stop();
             return;
-        }
-
-        if (g_pMyInventory != nullptr && g_pMyInventory->FindEmptySlot(1, 1) == -1)
-        {
-            if (hnmo.alertOnBagFull && !m_bAlertedBagFull && g_pSystemLogBox != nullptr)
-            {
-                g_pSystemLogBox->AddText(L"[Auto Play] Inventory is full.", mu::ui::window::TYPE_ERROR_MESSAGE);
-                m_bAlertedBagFull = true;
-            }
-            if (hnmo.returnWhenBagFull)
-            {
-                TriggerTownReturn(L"Inventory full");
-                return;
-            }
-        }
-        else
-        {
-            m_bAlertedBagFull = false;
         }
 
         Work();
@@ -288,6 +338,69 @@ namespace MUHelper
 
             // Emergency potions never wait behind actions that can.
             ConsumePotion();
+
+            if (CheckLowHpRetreat())
+            {
+                return;
+            }
+
+            CheckBagFullAlert();
+
+            bool full = IsBagFull();
+            if (m_pendingJewelDeposit)
+            {
+                if (!HasJewelsInBag())
+                {
+                    m_pendingJewelDeposit = false;
+                    HnmoState().Stats().jewelDeposits++;
+                    EmitAlert(
+                        L"Auto play: jewels deposited in the Jewel Bank.",
+                        L"Tự động: đã gửi ngọc vào Ngân hàng ngọc.");
+                    if (!full)
+                    {
+                        m_bBagFullAlerted = false;
+                    }
+                }
+                else if ((m_now - m_pendingJewelDepositAt) >= std::chrono::seconds(5))
+                {
+                    m_pendingJewelDeposit = false;
+                }
+            }
+
+            const auto& pol = HnmoState().Policy();
+            const auto& hs = HnmoState().Settings();
+            if (full && !m_pendingJewelDeposit && pol.enabled && pol.jewelDeposit.allowed && hs.autoDepositJewels && HasJewelsInBag()
+                && (m_lastJewelDepositAt == std::chrono::steady_clock::time_point{}
+                    || (m_now - m_lastJewelDepositAt) >= std::chrono::seconds(10)))
+            {
+                m_lastJewelDepositAt = m_now;
+                if (DepositAllJewels())
+                {
+                    if (!HasJewelsInBag())
+                    {
+                        HnmoState().Stats().jewelDeposits++;
+                        EmitAlert(
+                            L"Auto play: jewels deposited in the Jewel Bank.",
+                            L"Tự động: đã gửi ngọc vào Ngân hàng ngọc.");
+                        full = IsBagFull();
+                        if (!full)
+                        {
+                            m_bBagFullAlerted = false;
+                        }
+                    }
+                    else
+                    {
+                        m_pendingJewelDeposit = true;
+                        m_pendingJewelDepositAt = m_now;
+                    }
+                }
+            }
+
+            const bool outOfPotions = (CountHealingPotions() == 0);
+            if (TryStartTownTrip(full, outOfPotions))
+            {
+                return;
+            }
 
             if (!Buff())
             {
@@ -319,27 +432,9 @@ namespace MUHelper
                 return;
             }
 
-            Attack();
+            StepPatrol();
 
-            if (m_iCurrentTarget == -1 && m_iCurrentItem == MAX_ITEMS)
-            {
-                const auto& hnmo = MUHelper::HnmoState().Settings();
-                if (hnmo.patrolEnabled && !hnmo.patrolSpots.empty())
-                {
-                    if (m_patrolIndex >= hnmo.patrolSpots.size())
-                        m_patrolIndex = 0;
-                    const auto& spot = hnmo.patrolSpots[m_patrolIndex];
-                    const int idleLimit = std::max(3, hnmo.patrolIdleSeconds);
-                    if (spot.map == gMapManager.WorldActive && m_iPatrolIdleSeconds >= idleLimit)
-                    {
-                        if (GameLogic::Automation::WalkTo(spot.x, spot.y) == GameLogic::Automation::MoveResult::Arrived)
-                        {
-                            m_patrolIndex = (m_patrolIndex + 1) % hnmo.patrolSpots.size();
-                            m_iPatrolIdleSeconds = 0;
-                        }
-                    }
-                }
-            }
+            Attack();
 
             RepairEquipments();
         }
@@ -464,14 +559,87 @@ namespace MUHelper
         return static_cast<int>(std::ceil(std::sqrt(iDx * iDx + iDy * iDy)));
     }
 
+    int CMuHelper::GetCurrentMapId() const
+    {
+        return m_testHooks.currentMap ? m_testHooks.currentMap() : gMapManager.WorldActive;
+    }
+
+    bool CMuHelper::IsBossMonster(const CHARACTER* pTarget)
+    {
+        if (pTarget == nullptr)
+        {
+            return false;
+        }
+
+        switch (pTarget->MonsterIndex)
+        {
+        case MONSTER_GORGON:
+        case MONSTER_BALROG:
+        case MONSTER_HYDRA:
+        case MONSTER_ZAIKAN:
+        case MONSTER_RED_DRAGON:
+        case MONSTER_ILLUSION_OF_KUNDUN_1:
+        case MONSTER_ILLUSION_OF_KUNDUN_2:
+        case MONSTER_ILLUSION_OF_KUNDUN_3:
+        case MONSTER_ILLUSION_OF_KUNDUN_4:
+        case MONSTER_ILLUSION_OF_KUNDUN_5:
+        case MONSTER_ILLUSION_OF_KUNDUN_6:
+        case MONSTER_ILLUSION_OF_KUNDUN_7:
+        case MONSTER_EROHIM:
+        case MONSTER_HELL_MAINE:
+        case MONSTER_BALGASS:
+        case MONSTER_NIGHTMARE:
+        case MONSTER_MAYA_HAND_LEFT:
+        case MONSTER_MAYA_HAND_RIGHT:
+        case MONSTER_MAYA:
+        case MONSTER_DARK_ELF:
+        case MONSTER_SELUPAN:
+        case MONSTER_MEDUSA:
+        case MONSTER_GOLDEN_GOBLIN:
+        case MONSTER_GOLDEN_TITAN:
+        case MONSTER_GOLDEN_SOLDIER:
+        case MONSTER_GOLDEN_DRAGON:
+        case MONSTER_GOLDEN_LIZARD_KING:
+        case MONSTER_GOLDEN_VEPAR:
+        case MONSTER_GOLDEN_TANTALLOS:
+        case MONSTER_GOLDEN_WHEEL:
+        case MONSTER_GOLDEN_DARK_KNIGHT:
+        case MONSTER_GOLDEN_DEVIL:
+        case MONSTER_GOLDEN_STONE_GOLEM:
+        case MONSTER_GOLDEN_CRUST:
+        case MONSTER_GOLDEN_SATYROS:
+        case MONSTER_GOLDEN_TWIN_TAIL:
+        case MONSTER_GOLDEN_IRON_KNIGHT:
+        case MONSTER_GOLDEN_NAPIN:
+        case MONSTER_GOLDEN_GREAT_DRAGON:
+        case MONSTER_GOLDEN_RABBIT:
+            return true;
+        default:
+            return false;
+        }
+    }
+
     int CMuHelper::GetNearestTarget()
     {
-        int iClosestMonsterId = -1;
-        int iMinDistance = m_iHuntingDistance;
+        const auto& state = HnmoState();
+        const auto& pol = state.Policy();
+        const auto& hs = state.Settings();
+        const TargetPriority priority = (pol.enabled && pol.targetPriority.allowed)
+            ? hs.targetPriority
+            : TargetPriority::Nearest;
+        const bool focusBoss = pol.enabled && pol.bossFocus.allowed && hs.bossFocus;
+
+        int iBestMonsterId = -1;
+        bool bestIsBoss = false;
+        double bestScore = std::numeric_limits<double>::infinity();
+        int bestDistance = m_iHuntingDistance;
+
         std::set<int> setTargets;
+        std::set<int> setAttacking;
         {
             _targetsLock.lock();
             setTargets = m_setTargets;
+            setAttacking = m_setTargetsAttacking;
             _targetsLock.unlock();
         }
 
@@ -485,15 +653,40 @@ namespace MUHelper
                 continue;
             }
 
-            int iDistance = ComputeDistanceFromTarget(pTarget);
-            if (iDistance <= iMinDistance)
+            const int iDistance = ComputeDistanceFromTarget(pTarget);
+            if (iDistance > m_iHuntingDistance)
             {
-                iMinDistance = iDistance;
-                iClosestMonsterId = iMonsterId;
+                continue;
+            }
+
+            const bool isBoss = focusBoss && IsBossMonster(pTarget);
+            double score = static_cast<double>(iDistance);
+            if (priority == TargetPriority::AggroFirst)
+            {
+                score = setAttacking.contains(iMonsterId)
+                    ? static_cast<double>(iDistance)
+                    : 1000.0 + static_cast<double>(iDistance);
+            }
+            else if (priority == TargetPriority::LowestHp)
+            {
+                score = pTarget->HealthStatus >= 0.0f
+                    ? static_cast<double>(pTarget->HealthStatus) * 100.0
+                    : 1000.0 + static_cast<double>(iDistance);
+            }
+
+            const bool better = (iBestMonsterId == -1)
+                || (isBoss && !bestIsBoss)
+                || (isBoss == bestIsBoss && (score < bestScore || (score == bestScore && iDistance < bestDistance)));
+            if (better)
+            {
+                iBestMonsterId = iMonsterId;
+                bestIsBoss = isBoss;
+                bestScore = score;
+                bestDistance = iDistance;
             }
         }
 
-        return iClosestMonsterId;
+        return iBestMonsterId;
     }
 
     int CMuHelper::GetFarthestAttackingTarget()
@@ -723,71 +916,1014 @@ namespace MUHelper
     }
 
 
-    int CMuHelper::ConsumePotion()
+    int CMuHelper::FindHealingPotionSlot() const
     {
-        const auto& hnmo = MUHelper::HnmoState().Settings();
-        int64_t iLife = CharacterAttribute->Life;
-        int64_t iLifeMax = CharacterAttribute->LifeMax;
-
-        if (hnmo.retreatHpPercent > 0 && iLifeMax > 0 && iLife > 0)
+        if (m_testHooks.findHealingPotionSlot)
         {
-            const int64_t iLifePct = (iLife * 100 + iLifeMax - 1) / iLifeMax;
-            if (iLifePct <= hnmo.retreatHpPercent)
+            return m_testHooks.findHealingPotionSlot();
+        }
+
+        return g_pMyInventory != nullptr ? g_pMyInventory->FindHealingItemIndex() : -1;
+    }
+
+    int CMuHelper::FindManaPotionSlot() const
+    {
+        if (m_testHooks.findManaPotionSlot)
+        {
+            return m_testHooks.findManaPotionSlot();
+        }
+
+        return g_pMyInventory != nullptr ? g_pMyInventory->FindManaItemIndex() : -1;
+    }
+
+    int CMuHelper::FindSdPotionSlot() const
+    {
+        if (m_testHooks.findSdPotionSlot)
+        {
+            return m_testHooks.findSdPotionSlot();
+        }
+
+        if (g_pMyInventory == nullptr)
+        {
+            return -1;
+        }
+
+        for (const int itemType : g_ItemDatabase.GetItemTypesWithTagInUseOrder(Data::Items::ItemTag::ShieldPotion))
+        {
+            const int iIndex = g_pMyInventory->FindItemReverseIndex(itemType);
+            if (iIndex != -1)
             {
-                TriggerTownReturn(L"Low HP retreat");
-                return 0;
+                return iIndex;
             }
         }
+
+        return -1;
+    }
+
+    bool CMuHelper::IsBagFull() const
+    {
+        if (m_testHooks.isBagFull)
+        {
+            return m_testHooks.isBagFull();
+        }
+
+        return g_pMyInventory != nullptr && g_pMyInventory->FindEmptySlotIncludingExtensions(1, 1) == -1;
+    }
+
+    void CMuHelper::UsePotionSlot(int iSlot)
+    {
+        if (m_testHooks.usePotionSlot)
+        {
+            m_testHooks.usePotionSlot(iSlot);
+            return;
+        }
+
+        SendRequestUse(iSlot, 0);
+    }
+
+    int CMuHelper::CountHealingPotions() const
+    {
+        if (m_testHooks.countHealingPotions)
+        {
+            return m_testHooks.countHealingPotions();
+        }
+
+        if (g_pMyInventory == nullptr || g_pMyInventory->GetInventoryCtrl() == nullptr)
+        {
+            return FindHealingPotionSlot() != -1 ? 1 : 0;
+        }
+
+        auto* ctrl = g_pMyInventory->GetInventoryCtrl();
+        int total = 0;
+        const size_t n = ctrl->GetNumberOfItems();
+        for (size_t i = 0; i < n; ++i)
+        {
+            const ITEM* item = ctrl->GetItem(static_cast<int>(i));
+            if (item != nullptr && GameLogic::Items::IsHealingPotion(item))
+            {
+                total += (item->Durability > 0 ? item->Durability : 1);
+            }
+        }
+        return total;
+    }
+
+    int CMuHelper::CountManaPotions() const
+    {
+        if (m_testHooks.countManaPotions)
+        {
+            return m_testHooks.countManaPotions();
+        }
+
+        if (g_pMyInventory == nullptr || g_pMyInventory->GetInventoryCtrl() == nullptr)
+        {
+            return FindManaPotionSlot() != -1 ? 1 : 0;
+        }
+
+        auto* ctrl = g_pMyInventory->GetInventoryCtrl();
+        int total = 0;
+        const size_t n = ctrl->GetNumberOfItems();
+        for (size_t i = 0; i < n; ++i)
+        {
+            const ITEM* item = ctrl->GetItem(static_cast<int>(i));
+            if (item != nullptr && GameLogic::Items::IsManaPotionType(item->Type))
+            {
+                total += (item->Durability > 0 ? item->Durability : 1);
+            }
+        }
+        return total;
+    }
+
+    bool CMuHelper::HasJewelsInBag() const
+    {
+        if (m_testHooks.hasJewels)
+        {
+            return m_testHooks.hasJewels();
+        }
+
+        if (g_pMyInventory == nullptr || g_pMyInventory->GetInventoryCtrl() == nullptr)
+        {
+            return false;
+        }
+
+        auto* ctrl = g_pMyInventory->GetInventoryCtrl();
+        const size_t n = ctrl->GetNumberOfItems();
+        for (size_t i = 0; i < n; ++i)
+        {
+            const ITEM* item = ctrl->GetItem(static_cast<int>(i));
+            if (item != nullptr && GameLogic::Items::IsJewelItem(item))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool CMuHelper::DepositAllJewels()
+    {
+        if (m_testHooks.depositAllJewels)
+        {
+            return m_testHooks.depositAllJewels();
+        }
+
+        if (SocketClient == nullptr || SocketClient->ToGameServer() == nullptr)
+        {
+            return false;
+        }
+
+        SocketClient->ToGameServer()->SendHnmoJewelBankCommand(3, 0, 0, u"");
+        return true;
+    }
+
+    bool CMuHelper::TryWarpToMap(int mapId)
+    {
+        if (m_testHooks.warpToMap)
+        {
+            return m_testHooks.warpToMap(mapId);
+        }
+
+        if (mapId == 0)
+        {
+            return TryWarpToTown();
+        }
+
+        if (g_pMoveCommandWindow == nullptr || SocketClient == nullptr || SocketClient->ToGameServer() == nullptr)
+        {
+            return false;
+        }
+
+        const wchar_t* mapName = gMapManager.GetMapName(mapId);
+        if (mapName == nullptr || mapName[0] == L'\0')
+        {
+            return false;
+        }
+
+        const int idx = g_pMoveCommandWindow->GetMapIndexFromMovereq(mapName);
+        if (idx < 0 || !g_pMoveCommandWindow->CanMoveToMap(mapName))
+        {
+            return false;
+        }
+
+        SocketClient->ToGameServer()->SendWarpCommandRequest(
+            g_pMoveCommandWindow->GetMoveCommandKey(),
+            static_cast<uint16_t>(idx));
+        return true;
+    }
+
+    int CMuHelper::WalkToCell(int x, int y)
+    {
+        if (m_testHooks.walkToWithResult)
+        {
+            return m_testHooks.walkToWithResult(x, y);
+        }
+
+        if (m_testHooks.walkTo)
+        {
+            m_testHooks.walkTo(x, y);
+            return 0;
+        }
+
+        return static_cast<int>(GameLogic::Automation::WalkTo(x, y));
+    }
+
+    bool CMuHelper::IsShopOpen() const
+    {
+        if (m_testHooks.isShopOpen)
+        {
+            return m_testHooks.isShopOpen();
+        }
+
+        return g_pNewUISystem != nullptr && g_pNewUISystem->IsVisible(mu::ui::window::INTERFACE_NPCSHOP);
+    }
+
+    bool CMuHelper::IsShopSelling() const
+    {
+        if (m_testHooks.isSelling)
+        {
+            return m_testHooks.isSelling();
+        }
+
+        return g_pNPCShop != nullptr && g_pNPCShop->IsSellingItem();
+    }
+
+    bool CMuHelper::TalkToTownSeller()
+    {
+        if (m_testHooks.talkToSeller)
+        {
+            return m_testHooks.talkToSeller();
+        }
+
+        if (SocketClient == nullptr || SocketClient->ToGameServer() == nullptr)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < MAX_CHARACTERS_CLIENT; ++i)
+        {
+            const CHARACTER& c = CharactersClient[i];
+            if (c.Object.Live && c.MonsterIndex == 253)
+            {
+                SocketClient->ToGameServer()->SendTalkToNpcRequest(c.Key);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool CMuHelper::IsJunkForTownSale(const ITEM* item)
+    {
+        if (item == nullptr || item->Type < 0)
+        {
+            return false;
+        }
+
+        const int group = item->Type / MAX_ITEM_INDEX;
+        if (group < 0 || group > 11)
+        {
+            return false;
+        }
+
+        if (GameLogic::Items::IsAmmunition(item)
+            || GameLogic::Items::IsHighValueItem(item)
+            || GameLogic::Items::IsSellingBan(item)
+            || GameLogic::Items::IsJewelItem(item)
+            || GameLogic::Items::IsWingItem(item)
+            || GameLogic::Items::IsHealingPotion(item)
+            || GameLogic::Items::IsManaPotionType(item->Type))
+        {
+            return false;
+        }
+
+        if (item->Level >= 7
+            || (item->ExcellentFlags & 0x3F) != 0
+            || item->AncientDiscriminator != 0
+            || item->SocketCount > 0
+            || item->Jewel_Of_Harmony_Option != 0
+            || item->option_380)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    int CMuHelper::FindJunkSlot() const
+    {
+        if (m_testHooks.findJunkSlot)
+        {
+            return m_testHooks.findJunkSlot();
+        }
+
+        if (g_pMyInventory == nullptr || g_pMyInventory->GetInventoryCtrl() == nullptr)
+        {
+            return -1;
+        }
+
+        auto* ctrl = g_pMyInventory->GetInventoryCtrl();
+        const size_t n = ctrl->GetNumberOfItems();
+        for (size_t i = 0; i < n; ++i)
+        {
+            const ITEM* item = ctrl->GetItem(static_cast<int>(i));
+            if (IsJunkForTownSale(item))
+            {
+                const int slot = MAX_EQUIPMENT_INDEX + item->y * ctrl->GetNumberOfColumn() + item->x;
+                if (m_trip.skippedSellSlots.count(slot) == 0)
+                {
+                    return slot;
+                }
+            }
+        }
+
+        return -1;
+    }
+
+    void CMuHelper::SellBagSlot(int slot)
+    {
+        if (m_testHooks.sellItem)
+        {
+            m_testHooks.sellItem(slot);
+            return;
+        }
+
+        if (SocketClient != nullptr && SocketClient->ToGameServer() != nullptr && slot >= MAX_EQUIPMENT_INDEX)
+        {
+            SocketClient->ToGameServer()->SendSellItemToNpcRequest(static_cast<BYTE>(slot));
+            if (g_pNPCShop != nullptr)
+            {
+                g_pNPCShop->SetSellingItem(true);
+            }
+        }
+    }
+
+    int CMuHelper::FindShopHealingPotionSlot() const
+    {
+        if (m_testHooks.findShopHealingPotionSlot)
+        {
+            return m_testHooks.findShopHealingPotionSlot();
+        }
+
+        if (g_pNPCShop == nullptr || g_pNPCShop->GetInventoryCtrl() == nullptr)
+        {
+            return -1;
+        }
+
+        auto* ctrl = g_pNPCShop->GetInventoryCtrl();
+        int bestSlot = -1;
+        int bestType = -1;
+        const size_t n = ctrl->GetNumberOfItems();
+        for (size_t i = 0; i < n; ++i)
+        {
+            const ITEM* item = ctrl->GetItem(static_cast<int>(i));
+            if (item != nullptr && GameLogic::Items::IsHealingPotion(item) && item->Type > bestType)
+            {
+                bestType = item->Type;
+                bestSlot = item->y * ctrl->GetNumberOfColumn() + item->x;
+            }
+        }
+        return bestSlot;
+    }
+
+    int CMuHelper::FindShopManaPotionSlot() const
+    {
+        if (m_testHooks.findShopManaPotionSlot)
+        {
+            return m_testHooks.findShopManaPotionSlot();
+        }
+
+        if (g_pNPCShop == nullptr || g_pNPCShop->GetInventoryCtrl() == nullptr)
+        {
+            return -1;
+        }
+
+        auto* ctrl = g_pNPCShop->GetInventoryCtrl();
+        int bestSlot = -1;
+        int bestType = -1;
+        const size_t n = ctrl->GetNumberOfItems();
+        for (size_t i = 0; i < n; ++i)
+        {
+            const ITEM* item = ctrl->GetItem(static_cast<int>(i));
+            if (item != nullptr && GameLogic::Items::IsManaPotionType(item->Type) && item->Type > bestType)
+            {
+                bestType = item->Type;
+                bestSlot = item->y * ctrl->GetNumberOfColumn() + item->x;
+            }
+        }
+        return bestSlot;
+    }
+
+    void CMuHelper::BuyShopSlot(int slot)
+    {
+        if (m_testHooks.buyItem)
+        {
+            m_testHooks.buyItem(slot);
+            return;
+        }
+
+        if (SocketClient != nullptr && SocketClient->ToGameServer() != nullptr && slot >= 0)
+        {
+            SocketClient->ToGameServer()->SendBuyItemFromNpcRequest(static_cast<BYTE>(slot));
+        }
+    }
+
+    void CMuHelper::CloseNpcShop()
+    {
+        if (m_testHooks.closeShop)
+        {
+            m_testHooks.closeShop();
+            return;
+        }
+
+        if (SocketClient != nullptr && SocketClient->ToGameServer() != nullptr)
+        {
+            SocketClient->ToGameServer()->SendCloseNpcRequest();
+        }
+        if (g_pNewUISystem != nullptr)
+        {
+            g_pNewUISystem->Hide(mu::ui::window::INTERFACE_NPCSHOP);
+        }
+    }
+
+    void CMuHelper::StopForTrip()
+    {
+        if (m_testHooks.stopHelper)
+        {
+            m_testHooks.stopHelper();
+            return;
+        }
+
+        TriggerStop();
+        Stop();
+    }
+
+    void CMuHelper::RestartAfterTrip()
+    {
+        if (m_testHooks.restartHelper)
+        {
+            m_testHooks.restartHelper();
+            return;
+        }
+
+        TriggerStart();
+    }
+
+    bool CMuHelper::TryStartTownTrip(bool bagFull, bool outOfPotions)
+    {
+        const auto& pol = HnmoState().Policy();
+        const auto& hs = HnmoState().Settings();
+        if (!pol.enabled || !pol.extrasTown.allowed)
+        {
+            return false;
+        }
+
+        if (!((bagFull && hs.returnWhenBagFull) || (outOfPotions && hs.returnWhenOutOfPotions)))
+        {
+            return false;
+        }
+
+        if (Hero == nullptr)
+        {
+            return false;
+        }
+
+        if (bagFull)
+        {
+            EmitAlert(
+                L"Bag full: going to town to sell and buy potions.",
+                L"Túi đồ đầy: đang về thành bán đồ và mua bình.");
+        }
+        else
+        {
+            EmitAlert(
+                L"Out of potions: going to town to buy more.",
+                L"Hết bình máu: đang về thành mua thêm.");
+        }
+
+        StopForTrip();
+        HnmoState().Stats().townTrips++;
+        m_trip = TripState{
+            TripStep::WarpToTown,
+            GetCurrentMapId(),
+            Hero->PositionX,
+            Hero->PositionY,
+            m_now,
+            {},
+            0,
+            0,
+        };
+        HnmoState().SetOnTrip(true, "warpToTown");
+        return true;
+    }
+
+    bool CMuHelper::StepPendingDeathReturn(std::chrono::steady_clock::time_point now)
+    {
+        if (!m_pendingDeathReturn.active)
+        {
+            return false;
+        }
+
+        if (Hero != nullptr && Hero->Dead == 0)
+        {
+            if (m_pendingDeathReturn.respawnedAt == std::chrono::steady_clock::time_point{})
+            {
+                m_pendingDeathReturn.respawnedAt = now;
+            }
+            else if ((now - m_pendingDeathReturn.respawnedAt) >= std::chrono::seconds(5))
+            {
+                const int map = m_pendingDeathReturn.returnMap;
+                const int x = m_pendingDeathReturn.returnX;
+                const int y = m_pendingDeathReturn.returnY;
+                m_pendingDeathReturn = {};
+                EmitAlert(
+                    L"Auto play: respawned, returning to the hunting spot.",
+                    L"Tự động: đã hồi sinh, đang quay lại bãi săn.");
+                m_trip = TripState{
+                    TripStep::WarpBack,
+                    map,
+                    x,
+                    y,
+                    now,
+                    {},
+                    0,
+                    0,
+                };
+                HnmoState().SetOnTrip(true, "warpBack");
+            }
+        }
+
+        return true;
+    }
+
+    bool CMuHelper::StepTrip(std::chrono::steady_clock::time_point now)
+    {
+        if (m_trip.step == TripStep::None)
+        {
+            return false;
+        }
+
+        if (Hero != nullptr && Hero->Dead != 0)
+        {
+            return true;
+        }
+
+        if ((now - m_trip.since) > std::chrono::seconds(90))
+        {
+            EmitAlert(
+                L"Auto play: the trip to town took too long; stopped.",
+                L"Tự động: chuyến về thành quá lâu; đã dừng.");
+            m_trip = {};
+            HnmoState().SetOnTrip(false);
+            return true;
+        }
+
+        auto due = [this, now](std::chrono::milliseconds interval)
+        {
+            if (m_trip.lastAt != std::chrono::steady_clock::time_point{} && (now - m_trip.lastAt) < interval)
+            {
+                return false;
+            }
+            m_trip.lastAt = now;
+            return true;
+        };
+
+        auto advance = [this](TripStep nextStep, const char* label)
+        {
+            m_trip.step = nextStep;
+            m_trip.lastAt = {};
+            HnmoState().SetOnTrip(true, label);
+        };
+
+        constexpr int kTownMap = 0;
+        constexpr int kSellerX = 127;
+        constexpr int kSellerY = 86;
+        const auto& hs = HnmoState().Settings();
+
+        switch (m_trip.step)
+        {
+        case TripStep::WarpToTown:
+            if (GetCurrentMapId() != kTownMap)
+            {
+                if (due(std::chrono::milliseconds(15000)))
+                {
+                    TryWarpToMap(kTownMap);
+                }
+                return true;
+            }
+            advance(TripStep::WalkToSeller, "walkToSeller");
+            return true;
+
+        case TripStep::WalkToSeller:
+        {
+            const int dx = (Hero != nullptr) ? (Hero->PositionX - kSellerX) : 0;
+            const int dy = (Hero != nullptr) ? (Hero->PositionY - kSellerY) : 0;
+            if ((dx * dx + dy * dy) <= 9)
+            {
+                advance(TripStep::Talk, "talk");
+                return true;
+            }
+            if (due(std::chrono::milliseconds(2000)))
+            {
+                WalkToCell(kSellerX, kSellerY);
+            }
+            return true;
+        }
+
+        case TripStep::Talk:
+            if (IsShopOpen())
+            {
+                advance(hs.sellJunk ? TripStep::Sell : TripStep::Buy, hs.sellJunk ? "sell" : "buy");
+                return true;
+            }
+            if (due(std::chrono::milliseconds(3000)))
+            {
+                TalkToTownSeller();
+            }
+            return true;
+
+        case TripStep::Sell:
+        {
+            if (IsShopSelling())
+            {
+                return true;
+            }
+            const int junkSlot = FindJunkSlot();
+            if (junkSlot >= 0 && m_trip.skippedSellSlots.count(junkSlot) == 0)
+            {
+                if (due(std::chrono::milliseconds(500)))
+                {
+                    if (m_trip.lastSellSlot == junkSlot)
+                    {
+                        m_trip.skippedSellSlots.insert(junkSlot);
+                        m_trip.lastSellSlot = -1;
+                        const int nextSlot = FindJunkSlot();
+                        if (nextSlot >= 0 && m_trip.skippedSellSlots.count(nextSlot) == 0)
+                        {
+                            m_trip.lastSellSlot = nextSlot;
+                            SellBagSlot(nextSlot);
+                            return true;
+                        }
+                        advance(TripStep::Buy, "buy");
+                        return true;
+                    }
+                    m_trip.lastSellSlot = junkSlot;
+                    SellBagSlot(junkSlot);
+                }
+                return true;
+            }
+            advance(TripStep::Buy, "buy");
+            return true;
+        }
+
+        case TripStep::Buy:
+        {
+            const int slot = FindShopHealingPotionSlot();
+            if (slot < 0 || IsBagFull() || CountHealingPotions() >= hs.potionsToBuy
+                || m_trip.bought >= hs.potionsToBuy * 2)
+            {
+                if (hs.manaPotionsToBuy > 0)
+                {
+                    advance(TripStep::BuyMana, "buyMana");
+                }
+                else
+                {
+                    advance(TripStep::Close, "close");
+                }
+                return true;
+            }
+            if (due(std::chrono::milliseconds(400)))
+            {
+                BuyShopSlot(slot);
+                m_trip.bought++;
+            }
+            return true;
+        }
+
+        case TripStep::BuyMana:
+        {
+            const int slot = FindShopManaPotionSlot();
+            if (slot < 0 || IsBagFull() || CountManaPotions() >= hs.manaPotionsToBuy
+                || m_trip.boughtMana >= hs.manaPotionsToBuy * 2)
+            {
+                advance(TripStep::Close, "close");
+                return true;
+            }
+            if (due(std::chrono::milliseconds(400)))
+            {
+                BuyShopSlot(slot);
+                m_trip.boughtMana++;
+            }
+            return true;
+        }
+
+        case TripStep::Close:
+            CloseNpcShop();
+            advance(TripStep::WarpBack, "warpBack");
+            return true;
+
+        case TripStep::WarpBack:
+            if (GetCurrentMapId() != m_trip.returnMap)
+            {
+                if (due(std::chrono::milliseconds(15000)))
+                {
+                    TryWarpToMap(m_trip.returnMap);
+                }
+                return true;
+            }
+            advance(TripStep::WalkBack, "walkBack");
+            return true;
+
+        case TripStep::WalkBack:
+        {
+            const int dx = (Hero != nullptr) ? (Hero->PositionX - m_trip.returnX) : 0;
+            const int dy = (Hero != nullptr) ? (Hero->PositionY - m_trip.returnY) : 0;
+            if ((dx * dx + dy * dy) <= 1)
+            {
+                advance(TripStep::Restart, "restart");
+                return true;
+            }
+            if (due(std::chrono::milliseconds(2000)))
+            {
+                if (WalkToCell(m_trip.returnX, m_trip.returnY) == 2)
+                {
+                    m_trip.walkBackBlockedCount++;
+                    if (m_trip.walkBackBlockedCount >= 3)
+                    {
+                        m_trip = {};
+                        HnmoState().SetOnTrip(false);
+                        EmitAlert(
+                            L"Auto play stopped: path back to the hunting spot is blocked.",
+                            L"Tự động đã dừng: đường quay lại bãi săn bị chặn.");
+                        Stop();
+                    }
+                    return true;
+                }
+                m_trip.walkBackBlockedCount = 0;
+            }
+            return true;
+        }
+
+        case TripStep::Restart:
+            m_trip = {};
+            HnmoState().SetOnTrip(false);
+            EmitAlert(
+                L"Back at the hunting spot: auto play continues.",
+                L"Đã quay lại bãi săn: tự động chơi tiếp tục.");
+            RestartAfterTrip();
+            return true;
+
+        case TripStep::None:
+        default:
+            return false;
+        }
+    }
+
+    bool CMuHelper::TryWarpToTown()
+    {
+        if (m_testHooks.warpToTown)
+        {
+            return m_testHooks.warpToTown();
+        }
+
+        if (g_pMoveCommandWindow == nullptr || SocketClient == nullptr || SocketClient->ToGameServer() == nullptr)
+        {
+            return false;
+        }
+
+        const int townIndex = g_pMoveCommandWindow->GetMapIndexFromMovereq(L"Lorencia");
+        if (townIndex < 0 || !g_pMoveCommandWindow->CanMoveToMap(L"Lorencia"))
+        {
+            return false;
+        }
+
+        SocketClient->ToGameServer()->SendWarpCommandRequest(
+            g_pMoveCommandWindow->GetMoveCommandKey(),
+            static_cast<uint16_t>(townIndex));
+        return true;
+    }
+
+    void CMuHelper::EmitAlert(const std::wstring& en, const std::wstring& vi)
+    {
+        const bool isVi = GameConfig::GetInstance().GetLanguageSelection() == L"Vietnamese";
+        const std::wstring& msg = isVi ? vi : en;
+        if (m_testHooks.onAlert)
+        {
+            m_testHooks.onAlert(msg);
+            return;
+        }
+
+        g_ConsoleDebug->Write(MCD_NORMAL, L"[MU Helper] %ls", msg.c_str());
+        if (g_pSystemLogBox != nullptr)
+        {
+            g_pSystemLogBox->AddText(msg, mu::ui::window::TYPE_SYSTEM_MESSAGE);
+        }
+    }
+
+    bool CMuHelper::CheckLowHpRetreat()
+    {
+        const auto& state = HnmoState();
+        const auto& pol = state.Policy();
+        const auto& hs = state.Settings();
+        if (!pol.enabled || !pol.survival.allowed || hs.retreatHpPercent <= 0)
+        {
+            return false;
+        }
+
+        if (FindHealingPotionSlot() != -1)
+        {
+            return false;
+        }
+
+        const int64_t iLife = CharacterAttribute->Life;
+        const int64_t iLifeMax = CharacterAttribute->LifeMax;
+        if (iLifeMax <= 0 || iLife <= 0)
+        {
+            return false;
+        }
+
+        const int64_t iRemaining = (iLife * 100 + iLifeMax - 1) / iLifeMax;
+        if (iRemaining > hs.retreatHpPercent)
+        {
+            return false;
+        }
+
+        if (TryWarpToTown())
+        {
+            EmitAlert(
+                L"Emergency retreat to town at <= " + std::to_wstring(hs.retreatHpPercent) + L"% HP (out of healing potions).",
+                L"Chạy về thành khẩn cấp khi HP <= " + std::to_wstring(hs.retreatHpPercent) + L"% (hết bình máu).");
+        }
+        else
+        {
+            EmitAlert(
+                L"Emergency retreat: cannot warp to town, stopping auto play.",
+                L"Rút lui khẩn cấp: không thể về thành, đã dừng tự động chơi.");
+        }
+
+        TriggerStop();
+        Stop();
+        return true;
+    }
+
+    bool CMuHelper::HasMonsterWithinRange(int iRange)
+    {
+        std::set<int> setTargets;
+        {
+            _targetsLock.lock();
+            setTargets = m_setTargets;
+            _targetsLock.unlock();
+        }
+
+        for (const int iMonsterId : setTargets)
+        {
+            const int iIndex = FindCharacterIndex(iMonsterId);
+            CHARACTER* pTarget = &CharactersClient[iIndex];
+            if (!IsMonster(pTarget))
+            {
+                continue;
+            }
+
+            if (ComputeDistanceFromTarget(pTarget) <= iRange)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    void CMuHelper::StepPatrol()
+    {
+        const auto& state = HnmoState();
+        const auto& pol = state.Policy();
+        const auto& hs = state.Settings();
+        if (!pol.enabled || !pol.patrol.allowed || !hs.patrolEnabled)
+        {
+            return;
+        }
+
+        const int mapId = GetCurrentMapId();
+        std::vector<PatrolSpot> spots;
+        for (const auto& spot : hs.patrolSpots)
+        {
+            if (spot.map == mapId)
+            {
+                spots.push_back(spot);
+            }
+        }
+
+        if (spots.size() < 2)
+        {
+            return;
+        }
+
+        const int checkRange = std::max(4, m_config.iHuntingRange + 2);
+        if (HasMonsterWithinRange(checkRange))
+        {
+            m_lastMonsterSeenAt = m_now;
+            return;
+        }
+
+        if (Hero->Movement || (m_now - m_lastMonsterSeenAt) < std::chrono::seconds(std::max(0, hs.patrolIdleSeconds)))
+        {
+            return;
+        }
+
+        m_patrolIndex = (m_patrolIndex + 1) % spots.size();
+        const auto& next = spots[m_patrolIndex];
+        m_lastMonsterSeenAt = m_now;
+        m_posOriginal = { next.x, next.y };
+        if (m_testHooks.walkTo)
+        {
+            m_testHooks.walkTo(next.x, next.y);
+        }
+        else
+        {
+            GameLogic::Automation::WalkTo(next.x, next.y);
+        }
+
+        EmitAlert(
+            L"Auto play: patrolling to spot (" + std::to_wstring(next.x) + L", " + std::to_wstring(next.y) + L").",
+            L"Tự động: chuyển sang bãi (" + std::to_wstring(next.x) + L", " + std::to_wstring(next.y) + L").");
+    }
+
+    void CMuHelper::CheckBagFullAlert()
+    {
+        const bool bFull = IsBagFull();
+        if (bFull && !m_bBagFullAlerted && HnmoState().Policy().enabled && HnmoState().Settings().alertOnBagFull)
+        {
+            m_bBagFullAlerted = true;
+            EmitAlert(L"Auto play: your bag is full.", L"Tự động: túi đồ của bạn đã đầy.");
+        }
+        else if (!bFull)
+        {
+            m_bBagFullAlerted = false;
+        }
+    }
+
+    int CMuHelper::ConsumePotion()
+    {
+        int64_t iLife = CharacterAttribute->Life;
+        int64_t iLifeMax = CharacterAttribute->LifeMax;
 
         if (m_config.bUseHealPotion && iLifeMax > 0 && iLife > 0)
         {
             int64_t iRemaining = (iLife * 100 + iLifeMax - 1) / iLifeMax;
             if (iRemaining <= m_config.iPotionThreshold)
             {
-                int iPotionIndex = g_pMyInventory->FindHealingItemIndex();
+                int iPotionIndex = FindHealingPotionSlot();
                 if (iPotionIndex != -1)
                 {
-                    SendRequestUse(iPotionIndex, 0);
-                }
-                else if (hnmo.returnWhenOutOfPotions)
-                {
-                    TriggerTownReturn(L"Out of HP potions");
-                    return 0;
+                    UsePotionSlot(iPotionIndex);
                 }
             }
         }
 
-        if (hnmo.useManaPotion && hnmo.manaThreshold > 0 && CharacterAttribute->ManaMax > 0 && CharacterAttribute->Mana > 0)
+        auto& state = HnmoState();
+        const auto& pol = state.Policy();
+        const auto& hs = state.Settings();
+        if (pol.enabled && pol.manaSdPotions.allowed)
         {
+            constexpr auto POTION_COOLDOWN = std::chrono::milliseconds(600);
+
             const int64_t iMana = CharacterAttribute->Mana;
             const int64_t iManaMax = CharacterAttribute->ManaMax;
-            const int64_t iManaPct = (iMana * 100 + iManaMax - 1) / iManaMax;
-            if (iManaPct <= hnmo.manaThreshold)
+            if (hs.useManaPotion && iManaMax > 0 && m_now >= m_nextManaPotionAt)
             {
-                const int iManaIndex = (g_pMyInventory != nullptr) ? g_pMyInventory->FindManaItemIndex() : -1;
-                if (iManaIndex != -1)
+                const int64_t iManaPct = (iMana * 100 + iManaMax - 1) / iManaMax;
+                if (iManaPct <= hs.manaThreshold)
                 {
-                    SendRequestUse(iManaIndex, 0);
-                }
-                else if (hnmo.returnWhenOutOfPotions)
-                {
-                    TriggerTownReturn(L"Out of Mana potions");
-                    return 0;
+                    const int iManaIndex = FindManaPotionSlot();
+                    if (iManaIndex != -1)
+                    {
+                        UsePotionSlot(iManaIndex);
+                        m_nextManaPotionAt = m_now + POTION_COOLDOWN;
+                        state.Stats().potionsDrunk++;
+                    }
                 }
             }
-        }
 
-        if (hnmo.useSdPotion && hnmo.sdThreshold > 0 && CharacterAttribute->ShieldMax > 0 && CharacterAttribute->Shield > 0)
-        {
-            const int64_t iSd = CharacterAttribute->Shield;
-            const int64_t iSdMax = CharacterAttribute->ShieldMax;
-            const int64_t iSdPct = (iSd * 100 + iSdMax - 1) / iSdMax;
-            if (iSdPct <= hnmo.sdThreshold)
+            const int64_t iShield = CharacterAttribute->Shield;
+            const int64_t iShieldMax = CharacterAttribute->ShieldMax;
+            if (hs.useSdPotion && GameLogic::SeasonNine::ClientState().IsClassicRealm())
             {
-                const int iSdIndex = (g_pMyInventory != nullptr) ? g_pMyInventory->FindShieldPotionItemIndex() : -1;
-                if (iSdIndex != -1)
+                if (!m_bSdUnsupportedAlerted)
                 {
-                    SendRequestUse(iSdIndex, 0);
+                    m_bSdUnsupportedAlerted = true;
+                    EmitAlert(
+                        L"SD potions are not available in Classic 0.97d.",
+                        L"Bình SD không khả dụng ở bản Classic 0.97d.");
+                }
+            }
+            else if (hs.useSdPotion && iShieldMax > 0 && m_now >= m_nextSdPotionAt)
+            {
+                const int64_t iShieldPct = (iShield * 100 + iShieldMax - 1) / iShieldMax;
+                if (iShieldPct <= hs.sdThreshold)
+                {
+                    const int iSdIndex = FindSdPotionSlot();
+                    if (iSdIndex != -1)
+                    {
+                        UsePotionSlot(iSdIndex);
+                        m_nextSdPotionAt = m_now + POTION_COOLDOWN;
+                        state.Stats().potionsDrunk++;
+                    }
                 }
             }
         }
@@ -965,11 +2101,7 @@ namespace MUHelper
         {
             const auto* target = FindCharacterByKey(m_iCurrentTarget);
             if (target == nullptr || !target->Object.Live || target->Dead > 0)
-            {
-                if (target != nullptr)
-                    ++MUHelper::HnmoState().Stats().kills;
                 DeleteTarget(m_iCurrentTarget);
-            }
             else if (IsWithinHuntingRange(m_iCurrentTarget))
             {
                 // A target which is still far and healthy gives way to a monster right next to the hero.
@@ -988,83 +2120,8 @@ namespace MUHelper
         if (m_config.bLongRangeCounterAttack)
             m_iCurrentTarget = GetFarthestAttackingTarget();
         if (m_iCurrentTarget == -1)
-        {
-            const auto& hnmo = MUHelper::HnmoState().Settings();
-            if (hnmo.bossFocus || hnmo.targetPriority != MUHelper::TargetPriority::Nearest)
-                m_iCurrentTarget = SelectPrioritizedTarget();
-            else
-                m_iCurrentTarget = GetNearestTarget();
-        }
+            m_iCurrentTarget = GetNearestTarget();
         return m_iCurrentTarget != -1;
-    }
-
-    int CMuHelper::SelectPrioritizedTarget()
-    {
-        const auto& hnmo = MUHelper::HnmoState().Settings();
-        int bestId = -1;
-        int bestScore = INT_MAX;
-        std::set<int> setTargets;
-        {
-            _targetsLock.lock();
-            setTargets = m_setTargets;
-            _targetsLock.unlock();
-        }
-
-        for (const int& iMonsterId : setTargets)
-        {
-            const int iIndex = FindCharacterIndex(iMonsterId);
-            if (iIndex < 0 || iIndex >= MAX_CHARACTERS_CLIENT)
-                continue;
-            CHARACTER* pTarget = &CharactersClient[iIndex];
-            if (!IsMonster(pTarget) || IsTargetCoolingDown(iMonsterId))
-                continue;
-
-            const int iDistance = ComputeDistanceFromTarget(pTarget);
-            if (iDistance > m_iHuntingDistance)
-                continue;
-
-            int score = iDistance * 10;
-            if (hnmo.bossFocus && pTarget->Level >= 80)
-                score -= 10000;
-            if (hnmo.targetPriority == MUHelper::TargetPriority::AggroFirst &&
-                m_setTargetsAttacking.contains(iMonsterId))
-                score -= 5000;
-            else if (hnmo.targetPriority == MUHelper::TargetPriority::LowestHp &&
-                     pTarget->HealthStatus >= 0.f)
-                score = static_cast<int>(pTarget->HealthStatus * 1000.f) + iDistance;
-
-            if (score < bestScore)
-            {
-                bestScore = score;
-                bestId = iMonsterId;
-            }
-        }
-        return bestId;
-    }
-
-    bool CMuHelper::IsRareDropItem(const ITEM* item) const
-    {
-        if (item == nullptr)
-            return false;
-        return (item->ExcellentFlags != 0) || (item->AncientDiscriminator != 0) ||
-               GameLogic::Items::IsJewelItem(item);
-    }
-
-    void CMuHelper::TriggerTownReturn(const wchar_t* reason)
-    {
-        if (g_pSystemLogBox != nullptr && reason != nullptr)
-        {
-            std::wstring msg = L"[Auto Play] ";
-            msg += reason;
-            msg += L" — returning to town.";
-            g_pSystemLogBox->AddText(msg.c_str(), mu::ui::window::TYPE_SYSTEM_MESSAGE);
-        }
-        if (Hero != nullptr && SocketClient != nullptr)
-        {
-            const std::u16string heroU16(reinterpret_cast<const char16_t*>(Hero->ID));
-            SocketClient->ToGameServer()->SendPublicChatMessage(heroU16.c_str(), u"/move lorencia");
-        }
-        TriggerStop();
     }
 
     int CMuHelper::Attack()
@@ -1289,8 +2346,19 @@ namespace MUHelper
             // The server's removal packet forgets the drop. A refused one (full inventory, someone else's
             // loot) is retried with a doubling delay, then given up so it cannot keep pulling the hero back.
             const int iRequests = ++m_itemPickupRequests[m_iCurrentItem];
+            if (iRequests == 1 && m_iCurrentItem >= 0 && m_iCurrentItem < MAX_ITEMS)
+            {
+                const ITEM& item = Items[m_iCurrentItem].Item;
+                if (GameLogic::Items::IsJewelItem(&item)
+                    || item.AncientDiscriminator != 0
+                    || (item.ExcellentFlags & 0x3F) != 0)
+                {
+                    m_rarePickupRequested.insert(m_iCurrentItem);
+                }
+            }
             if (iRequests >= MAX_PICKUP_REQUESTS)
             {
+                m_rarePickupRequested.erase(m_iCurrentItem);
                 DeleteItem(m_iCurrentItem);
                 return 1;
             }
@@ -1336,12 +2404,36 @@ namespace MUHelper
         _itemsLock.unlock();
     }
 
+    void CMuHelper::RecordOwnKill(int /*targetKey*/)
+    {
+        if (m_bActive)
+        {
+            HnmoState().Stats().kills++;
+        }
+    }
+
+    void CMuHelper::RecordBagItemReceived(const ITEM* item)
+    {
+        if (!m_bActive || item == nullptr)
+        {
+            return;
+        }
+
+        if (GameLogic::Items::IsJewelItem(item)
+            || item->AncientDiscriminator != 0
+            || (item->ExcellentFlags & 0x3F) != 0)
+        {
+            HnmoState().Stats().rarePickups++;
+        }
+    }
+
     void CMuHelper::DeleteItem(int iItemId)
     {
         _itemsLock.lock();
         m_setItems.erase(iItemId);
         m_itemRetryAt.erase(iItemId);
         m_itemPickupRequests.erase(iItemId);
+        m_rarePickupRequested.erase(iItemId);
         _itemsLock.unlock();
 
         if (iItemId == m_iCurrentItem)
@@ -1352,7 +2444,13 @@ namespace MUHelper
 
     int CMuHelper::SelectItemToObtain()
     {
-        int iClosestItemId = MAX_ITEMS;
+        const auto& state = HnmoState();
+        const auto& pol = state.Policy();
+        const auto& hs = state.Settings();
+        const bool preferRare = pol.enabled && pol.targetPriority.allowed && hs.prioritizeRareDrops;
+
+        int iBestItemId = MAX_ITEMS;
+        bool bestRare = false;
         int iMinDistance = m_config.iObtainingRange;
 
         std::set<int> setItems;
@@ -1362,9 +2460,6 @@ namespace MUHelper
             _itemsLock.unlock();
         }
 
-        const bool prioritizeRare = MUHelper::HnmoState().Settings().prioritizeRareDrops;
-        bool bestIsRare = false;
-
         for (const int& iItemId : setItems)
         {
             if (!ShouldObtainItem(iItemId, m_now))
@@ -1372,27 +2467,26 @@ namespace MUHelper
                 continue;
             }
 
-            const bool isRare = prioritizeRare && IsRareDropItem(&Items[iItemId].Item);
             int iItemX = (int)(Items[iItemId].Object.Position[0] / TERRAIN_SCALE);
             int iItemY = (int)(Items[iItemId].Object.Position[1] / TERRAIN_SCALE);
 
             int iDistance = ComputeDistanceBetween({ Hero->PositionX, Hero->PositionY }, { iItemX, iItemY });
-            if (iDistance <= m_config.iObtainingRange)
+            if (iDistance > m_config.iObtainingRange)
             {
-                if (isRare && !bestIsRare)
-                {
-                    bestIsRare = true;
-                    iMinDistance = iDistance;
-                    iClosestItemId = iItemId;
-                }
-                else if (isRare == bestIsRare && iDistance < iMinDistance)
-                {
-                    iMinDistance = iDistance;
-                    iClosestItemId = iItemId;
-                }
+                continue;
+            }
+
+            ITEM* item = &Items[iItemId].Item;
+            const bool rare = preferRare
+                && (GameLogic::Items::IsJewelItem(item) || IsAncientItem(item) || IsExcellentItem(item));
+            if (iBestItemId == MAX_ITEMS || (rare && !bestRare) || (rare == bestRare && iDistance < iMinDistance))
+            {
+                iBestItemId = iItemId;
+                bestRare = rare;
+                iMinDistance = iDistance;
             }
         }
 
-        return iClosestItemId;
+        return iBestItemId;
     }
 }

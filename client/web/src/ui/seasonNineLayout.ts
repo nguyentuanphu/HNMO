@@ -32,13 +32,14 @@ export function placeSeasonNineDocked(
   panel: HTMLElement,
   rightPx = 0,
   fitWidthPx = 0,
+  scrollOnShortLandscape = true,
 ): number | null {
   const frame = doc.seasonNine;
   if (!frame) return null;
   const unit = frame.canvasDp ? 1 : SEASON_NINE_UNIT;
   const width = frame.width * unit;
   const height = frame.height * unit;
-  const scroll = isShortLandscape();
+  const scroll = scrollOnShortLandscape && isShortLandscape();
   const maxRow = Math.max(rightPx + width, fitWidthPx);
   const scrollScale = Math.min(frame.canvasDp ? 1 / SEASON_NINE_UNIT : 1 / unit, window.innerWidth / Math.max(1, maxRow));
   const scale = scroll ? scrollScale : fittedPanelScale(maxRow, height);
@@ -248,10 +249,20 @@ export async function applySeasonNineFrame(xml: Document, name: string, theme: T
     return element;
   };
 
+  const keptCssRaw = theme.get('S9CssOwned')?.get(`${name}.rml`);
+  const keptCssAnchors = keptCssRaw !== undefined ? new Set(keptCssRaw.split(/\s+/).filter(Boolean)) : null;
   const hidden = new Set((theme.get('S9Hidden')?.get(`${name}.rml`) ?? '').split(/\s+/).filter(Boolean));
   const targets = new Map<HTMLElement, FrameRect>();
   const buttons: { target: HTMLElement; rect: FrameRect; states: Map<string, FrameArt[]> }[] = [];
   for (const { key, spec, rect, text } of places.anchors) {
+    if (keptCssAnchors && !keptCssAnchors.has(key)) {
+      // Hide single-target GFx buttons/shapes that CSS now draws cleanly (mirrors S9ThemeLayout.cpp).
+      if (!spec.includes('+')) {
+        const leaf = spec.slice(spec.lastIndexOf('/') + 1);
+        if (leaf && !leaf.startsWith('@')) hidden.add(leaf);
+      }
+      continue;
+    }
     const target = findTarget(xml, panel, key);
     if (!target) throw new Error(`${name}: no element ${key}`);
     targets.set(target, rect);
@@ -302,6 +313,7 @@ export async function applySeasonNineFrame(xml: Document, name: string, theme: T
 
   // Parts of the frame drawn inside an anchored element, which show and hide with it: "<element>=<path>[+<path>...]".
   for (const [key, spec] of theme.get(`S9Art ${name}.rml`) ?? []) {
+    if (keptCssAnchors && !keptCssAnchors.has(key)) continue;
     const target = findTarget(xml, panel, key), rect = target && targets.get(target);
     if (!target || !rect) throw new Error(`${name}: no place for the art of ${key}`);
     const paths = spec.split('+');

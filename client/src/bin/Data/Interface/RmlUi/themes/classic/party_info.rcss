@@ -1,49 +1,88 @@
-/* Classic (0.97) party window (P), from the 0.97 client's 004ef160: the title on its dark box at the top, the seven help
-   lines from y 50 while there is no party, and one 35-unit row per member from y 50 -- the name
-   (white on dark blue for the leader, pale blue for the others), the map and the coordinates in
-   pale orange, the health bar (a 92x5 dark red back, a 90x3 red fill) and "health / max" under
-   it. No group boxes and no leader flag. The frame and Close come from docked_panel_frame.rcss.
-   Text leaves are counter-scaled (base.rcss): widths inside them are times --root-scale. */
+/* Classic (0.97) Brass & Deep Crimson party window (themes/classic/art/ 2x assets over Classic stone).
+   Keeps #panel at 190x433 ref units and Classic Exit_01/Exit_02 button controls. */
+
+@spritesheet classic-frame-sheet        { src: "art/frame_brass_classic.png";   classic-frame:        0px 0px 836px 1906px; }
+@spritesheet classic-header-sheet       { src: "art/header_plate_classic.png";  classic-header:       0px 0px 628px 100px; }
+@spritesheet classic-stat-plate-sheet   { src: "art/stat_plate_classic.png";    classic-stat-plate:   0px 0px 588px 88px; }
+@spritesheet classic-points-plate-sheet { src: "art/points_plate_classic.png";  classic-points-plate: 0px 0px 676px 84px; }
+
+@spritesheet party-classic-kick-sheet  { src: "../../../Classic/Exit_01.jpg"; party-classic-kick:         0px 0px 24px 24px; }
+@spritesheet party-classic-kick2-sheet { src: "../../../Classic/Exit_02.jpg"; party-classic-kick-pressed: 0px 0px 24px 24px; }
 
 .frame-top { decorator: image(docked-bg-top-b); }
 
+.classic-frame-overlay {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 190px;
+	height: 433px;
+	decorator: image(classic-frame);
+	pointer-events: none;
+}
+.classic-header-plate {
+	position: absolute;
+	left: 24px;
+	top: 8px;
+	width: 142px;
+	height: 23px;
+	decorator: image(classic-header);
+	pointer-events: none;
+}
+
 #title {
 	position: absolute;
-	left: 35px;
-	top: 12px;
-	width: calc(120px * var(--root-scale));
+	left: 24px;
+	top: 11px;
+	width: calc(142px * var(--root-scale));
 	text-align: center;
-	color: #dcdcdc;
+	color: #fff3d6;
 	font-weight: bold;
-	font-size: 1em;
+	font-effect: outline(1px #000000);
+	font-size: calc(13px * var(--root-scale));
+	white-space: nowrap;
 	pointer-events: none;
 }
 
 .party-empty-msg {
 	position: absolute;
-	left: 20px;
-	top: 50px;
-	width: calc(160px * var(--root-scale));
-	color: #e6e6e6;
+	left: 16px;
+	top: 52px;
+	width: calc(158px * var(--root-scale));
+	color: #f0e6d2;
 	font-size: 1em;
+	font-effect: outline(1px #000000);
 	text-align: left;
+	line-height: calc(16px * var(--root-scale));
+	white-space: normal;
 }
-.party-empty-msg span { display: block; }
+.party-empty-msg span { display: block; margin-bottom: calc(6px * var(--root-scale)); }
 .party-empty-msg span.paragraph { margin-top: calc(5px * var(--root-scale)); }
-.party-empty-msg { line-height: calc(15px * var(--root-scale)); }
 
-.party-list { position: absolute; left: 0; top: 50px; width: 190px; }
-.party-row { position: relative; display: block; width: 190px; height: 35px; }
+.party-list { position: absolute; left: 10px; top: 44px; width: 170px; }
+.party-row { position: relative; display: block; width: 170px; height: 50px; }
 
 .gbox-title-fill, .gbox-content-fill, .gbox-corner, .gbox-edge, .party-flag { display: none; }
+
+.classic-member-plate {
+	position: absolute;
+	left: 2px;
+	top: 1px;
+	width: 166px;
+	height: 46px;
+	decorator: image(classic-stat-plate);
+	pointer-events: none;
+}
 
 .party-name {
 	display: block;
 	position: absolute;
-	left: 20px;
-	top: 2px;
+	left: 10px;
+	top: 7px;
 	white-space: nowrap;
 	font-size: 1em;
+	font-weight: bold;
+	font-effect: outline(1px #000000);
 	color: rgb(210, 230, 255);
 	pointer-events: none;
 }
@@ -52,20 +91,21 @@
 .party-map, .party-coord {
 	display: block;
 	position: absolute;
-	top: 10px;
+	top: 18px;
 	white-space: nowrap;
 	font-size: 1em;
+	font-effect: outline(1px #000000);
 	color: rgb(255, 230, 210);
 	pointer-events: none;
 }
-.party-map { left: 40px; }
-.party-coord { left: 90px; }
+.party-map { left: 10px; }
+.party-coord { left: 78px; }
 
 .party-hp-bar {
 	position: absolute;
-	left: 39px;
-	top: 19px;
-	width: 92px;
+	left: 10px;
+	top: 29px;
+	width: 118px;
 	height: 5px;
 	background-color: rgb(51, 0, 0);
 	pointer-events: none;
@@ -75,7 +115,7 @@
 	left: 1px;
 	top: 1px;
 	width: 0%;
-	max-width: 90px;
+	max-width: 116px;
 	height: 3px;
 	background-color: rgb(225, 15, 0);
 	pointer-events: none;
@@ -83,21 +123,21 @@
 .party-hp-text {
 	display: block;
 	position: absolute;
-	left: 65px;
-	top: 27px;
+	left: 10px;
+	top: 35px;
+	width: calc(120px * var(--root-scale));
 	white-space: nowrap;
+	text-align: right;
 	font-size: 1em;
+	font-effect: outline(1px #000000);
 	color: #ffffff;
 	pointer-events: none;
 }
 
-/* The leader's kick / a member's leave: the 0.97 Close plate (exit_01, 24x24) at x 140. */
-@spritesheet party-classic-kick-sheet { src: ../../../Classic/Exit_01.jpg; party-classic-kick: 0px 0px 24px 24px; }
-@spritesheet party-classic-kick2-sheet { src: ../../../Classic/Exit_02.jpg; party-classic-kick-pressed: 0px 0px 24px 24px; }
 .party-kick-btn {
 	position: absolute;
-	left: 140px;
-	top: 5px;
+	left: 138px;
+	top: 12px;
 	width: 24px;
 	height: 24px;
 	decorator: image(party-classic-kick);
@@ -106,6 +146,5 @@
 }
 .party-kick-btn:active { decorator: image(party-classic-kick-pressed); }
 
-/* The native text size, counter-scaled out of the panel's scale. (Legacy's rule, which this copy
-   predated.) */
+/* The native text size, counter-scaled out of the panel's scale. */
 #panel { font-size: calc(var(--text-px) / var(--root-scale)); }

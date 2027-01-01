@@ -74,7 +74,7 @@
     <value>Không thể tải Kho Thưởng Gremory.</value>
   </data>
   <data name="S9 Gremory Claim Timeout" xml:space="preserve">
-    <value>Máy chủ không trả lời. Hãy xem lại danh sách và thử lại.</value>
+    <value>Chưa nhận được phản hồi. Hãy xem lại danh sách và thử lại.</value>
   </data>
   <data name="S9 Gremory Claim Failed" xml:space="preserve">
     <value>Không nhận được phần thưởng.</value>
@@ -422,7 +422,7 @@
     <value>Hãy chọn gói bạn muốn tặng.</value>
   </data>
   <data name="The host website is not available." xml:space="preserve">
-    <value>Không tìm thấy website của máy chủ.</value>
+    <value>Hiện không mở được trang thông tin.</value>
   </data>
   <data name="Send Gift Items" xml:space="preserve">
     <value>Tặng vật phẩm</value>
@@ -512,7 +512,7 @@
     <value>Tài khoản này đang bị khóa tạm thời. Vui lòng thử lại sau.</value>
   </data>
   <data name="Cannot connect to the server at" xml:space="preserve">
-    <value>Không thể kết nối tới %s:%d. Máy chủ có thể đang tắt.</value>
+    <value>Không thể kết nối lúc này. Vui lòng thử lại sau.</value>
   </data>
   <data name="Credits" xml:space="preserve">
     <value>Tác giả</value>
@@ -3080,7 +3080,7 @@
     <value>Chào mừng đến với %s</value>
   </data>
   <data name="Obtained %d Exp" xml:space="preserve">
-    <value>Nhận được %d EXP</value>
+    <value>Nhận được %llu EXP</value>
   </data>
   <data name="Hero" xml:space="preserve">
     <value>Anh hùng</value>
@@ -3887,7 +3887,7 @@
     <value>Tên nhân vật không hợp lệ, hoặc tên đã tồn tại</value>
   </data>
   <data name="Master EXP achievement %d" xml:space="preserve">
-    <value>Nhận được %d EXP Master</value>
+    <value>Nhận được %llu EXP Master</value>
   </data>
   <data name="Zen is insufficient." xml:space="preserve">
     <value>Không đủ Zen.</value>
@@ -6767,7 +6767,7 @@
     <value>Đặt trước: Cửa sổ Chat</value>
   </data>
   <data name="ServerMigrationErrorPleaseContactA" xml:space="preserve">
-    <value>Những lỗi phát sinh trong Game sẽ gây ra thiệt hại cho người chơi</value>
+    <value>Lỗi chuyển thế giới: vui lòng liên hệ hỗ trợ để được giúp.</value>
   </data>
   <data name="Reserve : MFGS" xml:space="preserve">
     <value>Đặt trước: MFGS</value>

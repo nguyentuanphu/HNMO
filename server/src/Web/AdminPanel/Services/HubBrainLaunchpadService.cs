@@ -29,13 +29,31 @@ public sealed class HubBrainLaunchpadService
     private readonly object _gate = new();
 
     /// <summary>Initializes a new instance of the <see cref="HubBrainLaunchpadService"/> class.</summary>
-    /// <param name="settingsFilePath">Path to the local Hub Brain settings JSON file.</param>
+    /// <param name="settingsFilePath">Optional path to the local Hub Brain settings JSON file.</param>
     /// <param name="clock">Optional UTC clock.</param>
-    public HubBrainLaunchpadService(string settingsFilePath, Func<DateTimeOffset>? clock = null)
+    public HubBrainLaunchpadService(string? settingsFilePath = null, Func<DateTimeOffset>? clock = null)
     {
-        this._settingsFilePath = settingsFilePath ?? throw new ArgumentNullException(nameof(settingsFilePath));
+        this._settingsFilePath = string.IsNullOrWhiteSpace(settingsFilePath)
+            ? ResolveDefaultPath()
+            : settingsFilePath;
         this._clock = clock ?? (() => DateTimeOffset.UtcNow);
     }
+
+    private static string ResolveDefaultPath()
+    {
+        var stateFile = HNMO.GameLogic.DeveloperHub.StateFile;
+        var directory = !string.IsNullOrWhiteSpace(stateFile) ? Path.GetDirectoryName(stateFile) : null;
+        if (string.IsNullOrWhiteSpace(directory))
+        {
+            directory = Path.Combine(AppContext.BaseDirectory, "save");
+        }
+
+        return Path.Combine(directory, "hub-brain-settings.json");
+    }
+
+    /// <summary>Creates the default singleton instance for DI.</summary>
+    /// <returns>A configured <see cref="HubBrainLaunchpadService"/>.</returns>
+    public static HubBrainLaunchpadService CreateDefault() => new();
 
     /// <summary>Per-host opt-in settings (all DEFAULT OFF).</summary>
     public sealed class HubBrainHostSettings
@@ -103,14 +121,7 @@ public sealed class HubBrainLaunchpadService
     /// <param name="mode">Raw mode.</param>
     /// <returns>Normalized mode (<c>off</c> by default).</returns>
     public static string NormalizeReputationMode(string? mode)
-    {
-        return mode?.Trim().ToLowerInvariant() switch
-        {
-            "warn_only" => "warn_only",
-            "auto_block" => "auto_block",
-            _ => "off",
-        };
-    }
+        => HNMO.GameLogic.HubBrain.HubBrainSettingsStore.NormalizeReputationMode(mode);
 
     /// <summary>Loads the persisted per-host settings (all DEFAULT OFF if absent).</summary>
     /// <returns>The host settings.</returns>
@@ -118,22 +129,17 @@ public sealed class HubBrainLaunchpadService
     {
         lock (this._gate)
         {
-            if (!File.Exists(this._settingsFilePath))
+            if (!HNMO.GameLogic.HubBrain.HubBrainSettingsStore.TryLoad(this._settingsFilePath, out var loaded))
             {
                 return new HubBrainHostSettings();
             }
 
-            try
+            return new HubBrainHostSettings
             {
-                var json = File.ReadAllText(this._settingsFilePath);
-                var parsed = JsonSerializer.Deserialize<HubBrainHostSettings>(json, JsonOptions) ?? new HubBrainHostSettings();
-                parsed.ReputationFeedMode = NormalizeReputationMode(parsed.ReputationFeedMode);
-                return parsed;
-            }
-            catch
-            {
-                return new HubBrainHostSettings();
-            }
+                DirectoryOptIn = loaded.DirectoryOptIn,
+                HolidayOptIn = loaded.HolidayOptIn,
+                ReputationFeedMode = loaded.ReputationFeedMode,
+            };
         }
     }
 
@@ -142,22 +148,16 @@ public sealed class HubBrainLaunchpadService
     public void SaveSettings(HubBrainHostSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        var normalized = new HubBrainHostSettings
-        {
-            DirectoryOptIn = settings.DirectoryOptIn,
-            HolidayOptIn = settings.HolidayOptIn,
-            ReputationFeedMode = NormalizeReputationMode(settings.ReputationFeedMode),
-        };
-
         lock (this._gate)
         {
-            var dir = Path.GetDirectoryName(this._settingsFilePath);
-            if (!string.IsNullOrWhiteSpace(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
-
-            File.WriteAllText(this._settingsFilePath, JsonSerializer.Serialize(normalized, JsonOptions));
+            HNMO.GameLogic.HubBrain.HubBrainSettingsStore.Save(
+                this._settingsFilePath,
+                new HNMO.GameLogic.HubBrain.HubBrainSettingsStore.HubBrainHostSettings
+                {
+                    DirectoryOptIn = settings.DirectoryOptIn,
+                    HolidayOptIn = settings.HolidayOptIn,
+                    ReputationFeedMode = settings.ReputationFeedMode,
+                });
         }
     }
 
@@ -185,5 +185,78 @@ public sealed class HubBrainLaunchpadService
         }
 
         return raw;
+    }
+
+    /// <summary>
+    /// Syncs and applies a seasonal/holiday pack through AF's <see cref="HubBrainSyncClient"/>
+    /// (single switch source and single fetch path), persisting active EXP/drop rates to
+    /// <see cref="HNMO.GameLogic.HubBrain.HolidayRuntimeState"/>.
+    /// </summary>
+    public async System.Threading.Tasks.Task<HNMO.GameLogic.HubBrain.HolidayPackSnapshot> SyncAndApplyHolidayPackAsync(
+        HubBrainSyncClient syncClient,
+        Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<byte[]?>> fetchEnvelopeFromSyncClientAsync,
+        string realmKey,
+        HNMO.Interfaces.SignedStudio.SignedPackVerificationContext context,
+        string? holidayStateFilePath = null,
+        System.Threading.CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(syncClient);
+        ArgumentNullException.ThrowIfNull(fetchEnvelopeFromSyncClientAsync);
+        ArgumentNullException.ThrowIfNull(context);
+
+        var coordinator = new HNMO.GameLogic.HubBrain.HubBrainRuntimeCoordinator(this._settingsFilePath, holidayStateFilePath);
+        HNMO.GameLogic.HubBrain.HolidayPackSnapshot applied = HNMO.GameLogic.HubBrain.HolidayPackSnapshot.Vanilla(
+            realmKey,
+            "Holiday scheduler is disabled by Hub policy; using defaults.",
+            "Lịch sự kiện mùa đang tắt theo chính sách Hub; đang dùng mặc định.");
+
+        if (!syncClient.IsEnabled(HubBrainPackKind.HolidayPack) || !this.LoadSettings().HolidayOptIn)
+        {
+            HNMO.GameLogic.HubBrain.HolidayRuntimeState.ActivateFromVerifiedSnapshot(applied, holidayStateFilePath);
+            return applied;
+        }
+
+        bool fetchedAny = false;
+        await syncClient.SyncPackAsync(
+            HubBrainPackKind.HolidayPack,
+            async ct =>
+            {
+                var envelopeUtf8 = await fetchEnvelopeFromSyncClientAsync(ct).ConfigureAwait(false);
+                if (envelopeUtf8 is null || envelopeUtf8.Length == 0)
+                {
+                    return false;
+                }
+
+                fetchedAny = true;
+                var switches = new Dictionary<string, bool>(context.VerifiedPolicySwitches, StringComparer.Ordinal)
+                {
+                    ["hub-brain:holiday-scheduler"] = syncClient.IsEnabled(HubBrainPackKind.HolidayPack),
+                };
+                context.VerifiedPolicySwitches = switches;
+                applied = coordinator.ApplyHolidayPack(realmKey, envelopeUtf8, context);
+                return applied.IsActive;
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        if (!fetchedAny)
+        {
+            // Transient Hub failure must not stop an already-running holiday.
+            var running = HNMO.GameLogic.HubBrain.HolidayRuntimeState.GetActiveSnapshot(context.NowUtc, holidayStateFilePath, this._settingsFilePath);
+            if (running is not null)
+            {
+                return running.ToUnreachableHubSnapshot();
+            }
+        }
+
+        return applied;
+    }
+
+    /// <summary>Stops any running holiday immediately and turns off <c>HolidayOptIn</c>.</summary>
+    public void StopActiveHoliday(string? holidayStateFilePath = null)
+    {
+        var current = this.LoadSettings();
+        current.HolidayOptIn = false;
+        this.SaveSettings(current);
+        HNMO.GameLogic.HubBrain.HolidayRuntimeState.StopNow(holidayStateFilePath);
     }
 }

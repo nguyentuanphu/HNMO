@@ -56,6 +56,45 @@ public:
     // One helper step at `now`; TimerProc passes the current time.
     void Tick(std::chrono::steady_clock::time_point now);
 
+    // Records a kill confirmed by the server as belonging to Hero while auto play is active.
+    void RecordOwnKill(int targetKey);
+
+    // Records a rare item confirmed by the server as placed into Hero's inventory while auto play is active.
+    void RecordBagItemReceived(const ITEM* item);
+
+    struct HnmoTestHooks
+    {
+        std::function<int()> findHealingPotionSlot;
+        std::function<int()> findManaPotionSlot;
+        std::function<int()> findSdPotionSlot;
+        std::function<bool()> isBagFull;
+        std::function<void(int)> usePotionSlot;
+        std::function<bool()> warpToTown;
+        std::function<int()> currentMap;
+        std::function<void(int, int)> walkTo;
+        std::function<int(int, int)> walkToWithResult;
+        std::function<bool(int)> warpToMap;
+        std::function<int()> countHealingPotions;
+        std::function<int()> countManaPotions;
+        std::function<bool()> hasJewels;
+        std::function<bool()> depositAllJewels;
+        std::function<bool()> isShopOpen;
+        std::function<bool()> isSelling;
+        std::function<bool()> talkToSeller;
+        std::function<int()> findJunkSlot;
+        std::function<void(int)> sellItem;
+        std::function<int()> findShopHealingPotionSlot;
+        std::function<int()> findShopManaPotionSlot;
+        std::function<void(int)> buyItem;
+        std::function<void()> closeShop;
+        std::function<void()> restartHelper;
+        std::function<void()> stopHelper;
+        std::function<void(const std::wstring&)> onAlert;
+    };
+
+    void SetTestHooksForTesting(HnmoTestHooks hooks) { m_testHooks = std::move(hooks); }
+    void ClearTestHooksForTesting() { m_testHooks = {}; }
+
 private:
     void Work();
     int ActivatePet();
@@ -67,6 +106,39 @@ private:
     int HealSelf(ActionSkillType iHealingSkill);
     int DrainLife();
     int ConsumePotion();
+    int FindHealingPotionSlot() const;
+    int FindManaPotionSlot() const;
+    int FindSdPotionSlot() const;
+    bool IsBagFull() const;
+    void UsePotionSlot(int iSlot);
+    bool TryWarpToTown();
+    void EmitAlert(const std::wstring& en, const std::wstring& vi);
+    bool CheckLowHpRetreat();
+    void CheckBagFullAlert();
+    void StepPatrol();
+    bool StepPendingDeathReturn(std::chrono::steady_clock::time_point now);
+    bool StepTrip(std::chrono::steady_clock::time_point now);
+    bool TryStartTownTrip(bool bagFull, bool outOfPotions);
+    int CountHealingPotions() const;
+    int CountManaPotions() const;
+    bool HasJewelsInBag() const;
+    bool DepositAllJewels();
+    bool TryWarpToMap(int mapId);
+    int WalkToCell(int x, int y);
+    bool IsShopOpen() const;
+    bool IsShopSelling() const;
+    bool TalkToTownSeller();
+    int FindJunkSlot() const;
+    void SellBagSlot(int slot);
+    int FindShopHealingPotionSlot() const;
+    int FindShopManaPotionSlot() const;
+    void BuyShopSlot(int slot);
+    void CloseNpcShop();
+    void StopForTrip();
+    void RestartAfterTrip();
+    bool HasMonsterWithinRange(int iRange);
+    int GetCurrentMapId() const;
+    static bool IsBossMonster(const CHARACTER* pTarget);
     int Attack();
     int RepairEquipments();
     int Regroup();
@@ -103,7 +175,13 @@ private:
     std::set<int> m_setItems;
     std::map<int, std::chrono::steady_clock::time_point> m_itemRetryAt;
     std::map<int, int> m_itemPickupRequests;
+    std::set<int> m_rarePickupRequested;
     std::map<int, std::chrono::steady_clock::time_point> m_targetRetryAt;
+    std::chrono::steady_clock::time_point m_lastStatsTickAt{};
+    bool m_hasLastExp = false;
+    uint64_t m_lastExp = 0;
+    bool m_hasLastZen = false;
+    uint64_t m_lastZen = 0;
     int m_iCurrentItem;
     int m_iCurrentTarget;
     int m_iCurrentBuffIndex;
@@ -124,6 +202,59 @@ private:
 
     GameLogic::Automation::AttackSkillRotation m_attackSkills;
     bool IsLowHealthForLooting() const;
+    std::chrono::steady_clock::time_point m_nextManaPotionAt{};
+    std::chrono::steady_clock::time_point m_nextSdPotionAt{};
+    bool m_bWasDead = false;
+    bool m_bBagFullAlerted = false;
+    bool m_bSdUnsupportedAlerted = false;
+    std::chrono::steady_clock::time_point m_lastMonsterSeenAt{};
+    std::chrono::steady_clock::time_point m_lastJewelDepositAt{};
+    bool m_pendingJewelDeposit = false;
+    std::chrono::steady_clock::time_point m_pendingJewelDepositAt{};
+    std::size_t m_patrolIndex = 0;
+
+    enum class TripStep
+    {
+        None,
+        WarpToTown,
+        WalkToSeller,
+        Talk,
+        Sell,
+        Buy,
+        BuyMana,
+        Close,
+        WarpBack,
+        WalkBack,
+        Restart,
+    };
+
+    struct TripState
+    {
+        TripStep step = TripStep::None;
+        int returnMap = 0;
+        int returnX = 0;
+        int returnY = 0;
+        std::chrono::steady_clock::time_point since{};
+        std::chrono::steady_clock::time_point lastAt{};
+        int bought = 0;
+        int boughtMana = 0;
+        int lastSellSlot = -1;
+        int walkBackBlockedCount = 0;
+        std::set<int> skippedSellSlots;
+    };
+
+    struct PendingDeathReturnState
+    {
+        bool active = false;
+        int returnMap = 0;
+        int returnX = 0;
+        int returnY = 0;
+        std::chrono::steady_clock::time_point respawnedAt{};
+    };
+
+    TripState m_trip;
+    PendingDeathReturnState m_pendingDeathReturn;
+    HnmoTestHooks m_testHooks;
     bool SelectAttackTarget();
     int SelectPrioritizedTarget();
     bool IsRareDropItem(const ITEM* item) const;
@@ -137,6 +268,7 @@ private:
     std::size_t m_patrolIndex = 0;
 
 public:
+    static bool IsJunkForTownSale(const ITEM* item);
     ActionSkillType GetCurrentSkill() const
     {
         return m_iCurrentSkill;

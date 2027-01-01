@@ -561,6 +561,138 @@ public class ExperienceRateSplitTest
         return gameServerContext;
     }
 
+    /// <summary>
+    /// Master EXP above the next level boundary loops across multiple master levels unless
+    /// <see cref="GameConfiguration.PreventExperienceOverflow"/> is enabled.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async ValueTask MasterExperienceLoopsPastLevelBoundaryAndHonorsPreventOverflowAsync()
+    {
+        var loopContext = this.CreateGameServerContext(
+            normalExperienceRate: 1.0f,
+            globalMasterExperienceRate: 1.0f,
+            maximumLevel: 10,
+            maximumMasterLevel: 200,
+            preventExperienceOverflow: false);
+        var loopPlayer = await this.CreatePlayerAsync(loopContext, level: 10, totalLevel: 10, isMasterClass: true).ConfigureAwait(false);
+        var level1Req = loopContext.MasterExperienceTable[1];
+        var level2Req = loopContext.MasterExperienceTable[2];
+        var bigGain = (int)(level2Req + 123);
+
+        await loopPlayer.AddMasterExperienceAsync(bigGain, null).ConfigureAwait(false);
+
+        Assert.That(loopPlayer.Attributes![Stats.MasterLevel], Is.GreaterThanOrEqualTo(2));
+        Assert.That(loopPlayer.SelectedCharacter!.MasterExperience, Is.EqualTo(bigGain));
+
+        var capContext = this.CreateGameServerContext(
+            normalExperienceRate: 1.0f,
+            globalMasterExperienceRate: 1.0f,
+            maximumLevel: 10,
+            maximumMasterLevel: 200,
+            preventExperienceOverflow: true);
+        var capPlayer = await this.CreatePlayerAsync(capContext, level: 10, totalLevel: 10, isMasterClass: true).ConfigureAwait(false);
+
+        await capPlayer.AddMasterExperienceAsync(bigGain, null).ConfigureAwait(false);
+
+        Assert.That(capPlayer.Attributes![Stats.MasterLevel], Is.EqualTo(1));
+        Assert.That(capPlayer.SelectedCharacter!.MasterExperience, Is.EqualTo(level1Req));
+    }
+
+    /// <summary>
+    /// Party EXP multiplies by the server rate before rounding to <see langword="int"/>,
+    /// preserving rate 1 values while avoiding fractional truncation loss at rate 900 across all four realms.
+    /// </summary>
+    /// <param name="realm">The realm key.</param>
+    /// <returns>The test task.</returns>
+    [TestCase("s6")]
+    [TestCase("s9")]
+    [TestCase("arena")]
+    [TestCase("classic")]
+    public async ValueTask PartyExperienceMultipliesBeforeRoundingAtRateOneAndNineHundredAsync(string realm)
+    {
+        using var _ = new RealmScope(realm);
+        var ctx1 = this.CreateGameServerContext(normalExperienceRate: 1.0f, globalMasterExperienceRate: 1.0f, maximumLevel: 400, maximumMasterLevel: 200);
+        var ctx900 = this.CreateGameServerContext(normalExperienceRate: 900.0f, globalMasterExperienceRate: 1.0f, maximumLevel: 400, maximumMasterLevel: 200);
+
+        var p1a = await this.CreatePlayerAsync(ctx1, level: 10, totalLevel: 10, isMasterClass: false).ConfigureAwait(false);
+        var p1b = await this.CreatePlayerAsync(ctx1, level: 10, totalLevel: 10, isMasterClass: false).ConfigureAwait(false);
+        var party1 = new Party(new PartyManager(5, new NullLogger<Party>()), 5, new NullLogger<Party>());
+        await party1.AddAsync(p1a).ConfigureAwait(false);
+        await party1.AddAsync(p1b).ConfigureAwait(false);
+        await p1a.AddObserverAsync(p1b).ConfigureAwait(false);
+
+        var p900a = await this.CreatePlayerAsync(ctx900, level: 10, totalLevel: 10, isMasterClass: false).ConfigureAwait(false);
+        var p900b = await this.CreatePlayerAsync(ctx900, level: 10, totalLevel: 10, isMasterClass: false).ConfigureAwait(false);
+        var party900 = new Party(new PartyManager(5, new NullLogger<Party>()), 5, new NullLogger<Party>());
+        await party900.AddAsync(p900a).ConfigureAwait(false);
+        await party900.AddAsync(p900b).ConfigureAwait(false);
+        await p900a.AddObserverAsync(p900b).ConfigureAwait(false);
+
+        var killed = CreateKilledObject(level: 10);
+        var baseExp = killed.Object.CalculateBaseExperience(10);
+        var totalBase = baseExp * 1.6;
+        var expectedAtRate1 = (int)Math.Floor((totalBase / 2.0) + 1e-9);
+        var expectedAtRate900 = (int)Math.Floor((totalBase * 900.0 / 2.0) + 1e-9);
+
+        await party1.DistributeExperienceAfterKillAsync(killed.Object, p1a).ConfigureAwait(false);
+        await party900.DistributeExperienceAfterKillAsync(killed.Object, p900a).ConfigureAwait(false);
+
+        Assert.That(p1a.SelectedCharacter!.Experience, Is.EqualTo(expectedAtRate1));
+        Assert.That(p1b.SelectedCharacter!.Experience, Is.EqualTo(expectedAtRate1));
+        Assert.That(p900a.SelectedCharacter!.Experience, Is.EqualTo(expectedAtRate900));
+        Assert.That(p900b.SelectedCharacter!.Experience, Is.EqualTo(expectedAtRate900));
+        Assert.That(p900a.SelectedCharacter!.Experience, Is.GreaterThan((int)totalBase * 900 / 2));
+    }
+
+    /// <summary>
+    /// Solo normal and master EXP scale accurately between rate 1 and rate 900 across all four realms.
+    /// </summary>
+    /// <param name="realm">The realm key.</param>
+    /// <returns>The test task.</returns>
+    [TestCase("s6")]
+    [TestCase("s9")]
+    [TestCase("arena")]
+    [TestCase("classic")]
+    public async ValueTask SoloNormalAndMasterExperienceAcrossAllFourRealmsAtRateOneAndNineHundredAsync(string realm)
+    {
+        using var _ = new RealmScope(realm);
+        var ctx1 = this.CreateGameServerContext(normalExperienceRate: 1.0f, globalMasterExperienceRate: 1.0f, maximumLevel: 10, maximumMasterLevel: 200);
+        var ctx900 = this.CreateGameServerContext(normalExperienceRate: 900.0f, globalMasterExperienceRate: 1.0f, maximumLevel: 10, maximumMasterLevel: 200);
+
+        var soloNormal1 = await this.CreatePlayerAsync(ctx1, level: 5, totalLevel: 5, isMasterClass: false).ConfigureAwait(false);
+        var soloNormal900 = await this.CreatePlayerAsync(ctx900, level: 5, totalLevel: 5, isMasterClass: false).ConfigureAwait(false);
+        var soloMaster1 = await this.CreatePlayerAsync(ctx1, level: 10, totalLevel: 10, isMasterClass: true).ConfigureAwait(false);
+        var soloMaster900 = await this.CreatePlayerAsync(ctx900, level: 10, totalLevel: 10, isMasterClass: true).ConfigureAwait(false);
+
+        var killed = CreateKilledObject(level: 20);
+        var gainNormal1 = await soloNormal1.AddExpAfterKillAsync(killed.Object).ConfigureAwait(false);
+        var gainNormal900 = await soloNormal900.AddExpAfterKillAsync(killed.Object).ConfigureAwait(false);
+        var gainMaster1 = await soloMaster1.AddExpAfterKillAsync(killed.Object).ConfigureAwait(false);
+        var gainMaster900 = await soloMaster900.AddExpAfterKillAsync(killed.Object).ConfigureAwait(false);
+
+        Assert.That(gainNormal1, Is.GreaterThan(0));
+        Assert.That(gainNormal900, Is.EqualTo(gainNormal1 * 900));
+        Assert.That(gainMaster1, Is.GreaterThan(0));
+        Assert.That(gainMaster900, Is.EqualTo(gainMaster1 * 900));
+    }
+
+    private sealed class RealmScope : IDisposable
+    {
+        private readonly string? _previous;
+
+        public RealmScope(string realm)
+        {
+            this._previous = Environment.GetEnvironmentVariable(HnmoSeasonInstance.EnvironmentVariableName);
+            Environment.SetEnvironmentVariable(HnmoSeasonInstance.EnvironmentVariableName, realm);
+        }
+
+        public void Dispose()
+        {
+            Environment.SetEnvironmentVariable(HnmoSeasonInstance.EnvironmentVariableName, this._previous);
+        }
+    }
+
     [Guid("9D3F1B72-5E8A-4C26-A0B4-7F1E3D5C9A68")]
     private sealed class ExperienceRecordingPlugIn : IPlayerGainedExperiencePlugIn
     {

@@ -8,7 +8,9 @@
 #pragma once
 
 #include "UI/Core/WindowObject.h"
+#include "UI/RmlBridge/RmlMemoryImage.h"
 #include "UI/RmlBridge/RmlThemedView.h"
+#include "GameShop/HostBrandRequest.h"
 
 namespace Rml { class ElementDocument; }
 
@@ -79,10 +81,7 @@ public:
     {
         return true;
     }
-    bool Update() override
-    {
-        return true;
-    }
+    bool Update() override;
     // Claims any click within its own bounding box. Not modal.
     bool UpdateMouseEvent() override;
     bool UpdateKeyEvent() override
@@ -99,9 +98,23 @@ private:
     void OpenCredits();
     void OnRmlBuilt();
     void OnRmlReloaded();
+    void RequestHostBrand();
+    void PollHostBrand();
+    void SyncHostBrandModel();
+
+    struct LoginMainRmlModel
+    {
+        Rml::String hostBrandSrc, hostBrandName, hostBrandTagline;
+    };
+    void BindRmlModel(Rml::DataModelConstructor& c, LoginMainRmlModel& model);
 
     BarLayout m_Layout;
-    UI::RmlBridge::ThemedView<> m_RmlView{{{"Data/Interface/RmlUi/login_main.rml"}},
+    GameShop::HostBrand m_HostBrand;
+    GameShop::HostBrandRequest m_HostBrandRequest;
+    UI::RmlBridge::MemoryImage m_HostBrandImage;
+    UI::RmlBridge::ThemedView<LoginMainRmlModel> m_RmlView{"login_main",
+        [this](Rml::DataModelConstructor& c, LoginMainRmlModel& model) { BindRmlModel(c, model); },
+        {{"Data/Interface/RmlUi/login_main.rml"}},
         {.afterBuild = [this] { OnRmlBuilt(); }, .afterReload = [this] { OnRmlReloaded(); }}};
 };
 

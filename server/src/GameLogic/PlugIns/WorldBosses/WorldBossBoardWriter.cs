@@ -94,8 +94,9 @@ public static class WorldBossBoardWriter
     /// <param name="nowUtc">The time.</param>
     /// <param name="mapName">Gives the name of a map, if known.</param>
     /// <param name="itemName">Gives the name of a reward item, if known.</param>
+    /// <param name="zenOf">Gets the Zen which is given for the Zen in the settings; <c>null</c>, when it's the same.</param>
     /// <returns>The JSON.</returns>
-    public static string WritePublic(WorldBossEngine engine, DateTime nowUtc, Func<short, string?>? mapName = null, Func<short, short, string?>? itemName = null)
+    public static string WritePublic(WorldBossEngine engine, DateTime nowUtc, Func<short, string?>? mapName = null, Func<short, short, string?>? itemName = null, Func<int, int>? zenOf = null)
     {
         var configuration = engine.Configuration;
         var alive = engine.AllAlive();
@@ -139,12 +140,12 @@ public static class WorldBossBoardWriter
                     Alive = current is null ? null : new { current.X, current.Y, SpawnedAt = ToMs(current.SpawnedAtUtc), DespawnAt = ToMs(current.DespawnAtUtc), Fighters = current.Damage.Count },
                     Rewards = new
                     {
-                        Top1 = Reward(boss.Top1, false, itemName),
-                        Top2 = Reward(boss.Top2, false, itemName),
-                        Top3 = Reward(boss.Top3, false, itemName),
-                        Top10 = Reward(boss.Top10, false, itemName),
-                        Participation = Reward(boss.Participation, false, itemName),
-                        LastHit = Reward(boss.LastHit, false, itemName),
+                        Top1 = Reward(boss.Top1, false, itemName, zenOf),
+                        Top2 = Reward(boss.Top2, false, itemName, zenOf),
+                        Top3 = Reward(boss.Top3, false, itemName, zenOf),
+                        Top10 = Reward(boss.Top10, false, itemName, zenOf),
+                        Participation = Reward(boss.Participation, false, itemName, zenOf),
+                        LastHit = Reward(boss.LastHit, false, itemName, zenOf),
                         boss.ParticipationMinimumPercent,
                         boss.ParticipationMinimumDamage,
                     },
@@ -195,9 +196,9 @@ public static class WorldBossBoardWriter
         Top = record.Lines.Take(lines).Select(l => new { l.Rank, l.Name, l.Damage, l.Share }).ToList(),
     };
 
-    private static object Reward(MissionReward reward, bool coinsGiven, Func<short, short, string?>? itemName = null) => new
+    private static object Reward(MissionReward reward, bool coinsGiven, Func<short, short, string?>? itemName = null, Func<int, int>? zenOf = null) => new
     {
-        reward.Zen,
+        Zen = zenOf?.Invoke(reward.Zen) ?? reward.Zen,
         reward.Coins,
         reward.CoinType,
         CoinsGiven = coinsGiven ? true : (bool?)null,

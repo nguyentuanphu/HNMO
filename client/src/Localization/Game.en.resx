@@ -1744,7 +1744,7 @@
     <value>Of</value>
   </data>
   <data name="Obtained %d Exp" xml:space="preserve">
-    <value>Obtained %d Exp</value>
+    <value>Obtained %llu Exp</value>
   </data>
   <data name="Hero" xml:space="preserve">
     <value>Hero</value>
@@ -5131,7 +5131,7 @@
     <value>Master skill tree (A)</value>
   </data>
   <data name="Master EXP achievement %d" xml:space="preserve">
-    <value>Master EXP achievement %d</value>
+    <value>Master EXP achievement %llu</value>
   </data>
   <data name="Peace: %d" xml:space="preserve">
     <value>Peace: %d</value>
@@ -7456,7 +7456,7 @@
     <value>Choose the package you want to give.</value>
   </data>
   <data name="The host website is not available." xml:space="preserve">
-    <value>The host website is not available.</value>
+    <value>The website is not available right now.</value>
   </data>
   <data name="Item: %s" xml:space="preserve">
     <value>Item: %s</value>
@@ -9730,7 +9730,7 @@
     <value>The Gremory Case could not be loaded.</value>
   </data>
   <data name="S9 Gremory Claim Timeout" xml:space="preserve">
-    <value>No answer from the server. Check the list and try again.</value>
+    <value>No answer yet. Check the list and try again.</value>
   </data>
   <data name="S9 Gremory Claim Failed" xml:space="preserve">
     <value>The reward could not be claimed.</value>
@@ -9886,7 +9886,7 @@
     <value>This account is blocked for some time. Please try again later.</value>
   </data>
   <data name="Cannot connect to the server at" xml:space="preserve">
-    <value>Cannot connect to %s:%d. The server may be offline.</value>
+    <value>Cannot connect right now. Please try again later.</value>
   </data>
   <data name="Credits" xml:space="preserve">
     <value>Credits</value>

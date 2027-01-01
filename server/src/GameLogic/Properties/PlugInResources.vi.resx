@@ -3043,6 +3043,12 @@
   <data name="BonusEventsPlugIn_Description" xml:space="preserve">
     <value>Thưởng EXP, tỷ lệ rơi đồ và Zen theo lịch giờ Sydney cho từng bản đồ hoặc toàn server kèm thông báo chat.</value>
   </data>
+  <data name="DifficultyPlugIn_Name" xml:space="preserve">
+    <value>Độ khó của server</value>
+  </data>
+  <data name="DifficultyPlugIn_Description" xml:space="preserve">
+    <value>Dễ, vừa hoặc khó: hệ số kinh nghiệm, rớt đồ, rớt ngọc và Zen, Máy Chaos từ +10 đến +15, và Zen của sự kiện và boss thế giới.</value>
+  </data>
   <data name="ChaosRatesPlugIn_Name" xml:space="preserve">
     <value>Tỷ lệ máy xoay Chaos</value>
   </data>
@@ -3365,5 +3371,77 @@
   </data>
   <data name="RateTuning_ZenTableEnabled_Description" xml:space="preserve">
     <value>Trang quản trị chưa có bảng nhập Zen theo từng bản đồ; công tắc này chỉ dùng bảng được nhập từ tệp server.</value>
+  </data>
+  <data name="NpcBuyBackFeaturePlugIn_Name" xml:space="preserve">
+    <value>Mua lại đồ từ NPC</value>
+  </data>
+  <data name="NpcBuyBackFeaturePlugIn_Description" xml:space="preserve">
+    <value>Cho phép người chơi mua lại vật phẩm vừa bán cho thương nhân NPC (bật/tắt, số lượng giữ lại, thời gian giữ, hệ số giá).</value>
+  </data>
+  <data name="NpcBuyBackConfig_Enabled_Name" xml:space="preserve">
+    <value>Bật</value>
+  </data>
+  <data name="NpcBuyBackConfig_Enabled_Description" xml:space="preserve">
+    <value>Cho phép người chơi mua lại vật phẩm vừa bán cho NPC.</value>
+  </data>
+  <data name="NpcBuyBackConfig_ClassicOptIn_Name" xml:space="preserve">
+    <value>Bật ở Classic 0.97d</value>
+  </data>
+  <data name="NpcBuyBackConfig_ClassicOptIn_Description" xml:space="preserve">
+    <value>Cho phép mua lại đồ từ NPC trên server Classic 0.97d.</value>
+  </data>
+  <data name="NpcBuyBackConfig_MaxRetainedEntries_Name" xml:space="preserve">
+    <value>Số vật phẩm giữ lại tối đa</value>
+  </data>
+  <data name="NpcBuyBackConfig_MaxRetainedEntries_Description" xml:space="preserve">
+    <value>Số lượng vật phẩm đã bán tối đa giữ lại cho mỗi nhân vật (1 đến 50).</value>
+  </data>
+  <data name="NpcBuyBackConfig_RetentionSeconds_Name" xml:space="preserve">
+    <value>Thời gian giữ (giây)</value>
+  </data>
+  <data name="NpcBuyBackConfig_RetentionSeconds_Description" xml:space="preserve">
+    <value>Số giây trước khi vật phẩm đã bán hết hạn khỏi danh sách mua lại (10 đến 86400).</value>
+  </data>
+  <data name="NpcBuyBackConfig_PriceMultiplier_Name" xml:space="preserve">
+    <value>Hệ số giá mua lại</value>
+  </data>
+  <data name="NpcBuyBackConfig_PriceMultiplier_Description" xml:space="preserve">
+    <value>Hệ số nhân lên giá bán cho NPC khi mua lại vật phẩm (từ 1.0 trở lên).</value>
+  </data>
+  <data name="AskAiChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Trợ lý AI (/ask)</value>
+  </data>
+  <data name="AskAiChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/ask câu hỏi'. Trả lời câu hỏi người chơi theo cấu hình server hiện tại (EN/VI).</value>
+  </data>
+  <data name="AskAiChatCommandConfiguration_HostEnabled_Name" xml:space="preserve">
+    <value>Bật trợ lý AI /ask</value>
+  </data>
+  <data name="AskAiChatCommandConfiguration_HostEnabled_Description" xml:space="preserve">
+    <value>Cho phép người chơi hỏi đáp cấu hình trực tiếp qua /ask khi công tắc AI GM của Hub cũng đang bật.</value>
+  </data>
+  <data name="EngagementPlugIn_Name" xml:space="preserve">
+    <value>Bộ tương tác người chơi</value>
+  </data>
+  <data name="EngagementPlugIn_Description" xml:space="preserve">
+    <value>Nhiệm vụ ngày, Thẻ miễn phí và Bảng xếp hạng tuần bật/tắt qua Hub.</value>
+  </data>
+  <data name="SharedBanDisconnectPlugIn_Name" xml:space="preserve">
+    <value>Ngắt kết nối khi tài khoản bị khóa ở mùa khác</value>
+  </data>
+  <data name="SharedBanDisconnectPlugIn_Description" xml:space="preserve">
+    <value>Ngắt kết nối người chơi đang trực tuyến hoặc treo máy ngoại tuyến khi tài khoản dùng chung bị khóa ở mùa khác.</value>
+  </data>
+  <data name="BotConfiguration_SmartAmbientChat_Name" xml:space="preserve">
+    <value>Bot trò chuyện tự nhiên</value>
+  </data>
+  <data name="BotConfiguration_SmartAmbientChat_Description" xml:space="preserve">
+    <value>Bot thỉnh thoảng đăng câu trò chuyện tự nhiên theo tính cách tại khu an toàn và chợ.</value>
+  </data>
+  <data name="CustomInvasionAndWeatherPlugIn_Name" xml:space="preserve">
+    <value>Boss Xâm lăng Tùy chỉnh &amp; Thời tiết Lễ hội</value>
+  </data>
+  <data name="CustomInvasionAndWeatherPlugIn_Description" xml:space="preserve">
+    <value>Triệu hồi Boss xâm lăng tùy chỉnh đã ký với thời gian hồi lưu qua khởi động lại và áp dụng thời tiết lễ hội cho cả bốn mùa.</value>
   </data>
 </root>

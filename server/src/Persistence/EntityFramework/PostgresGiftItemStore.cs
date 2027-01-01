@@ -90,6 +90,24 @@ public sealed class PostgresGiftItemStore(string connectionString) : IGiftItemSt
     }
 
     /// <inheritdoc />
+    public IReadOnlyList<Guid> GetSerialsBySourcePrefix(string sourcePrefix)
+    {
+        this.EnsureTable();
+        var result = new List<Guid>();
+        using var conn = new NpgsqlConnection(connectionString);
+        conn.Open();
+        using var cmd = new NpgsqlCommand("""SELECT "Serial" FROM data."GiftItemTag" WHERE "Source" LIKE @prefix;""", conn);
+        cmd.Parameters.AddWithValue("prefix", sourcePrefix + "%");
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            result.Add(reader.GetGuid(0));
+        }
+
+        return result;
+    }
+
+    /// <inheritdoc />
     public GiftItemTag? TryGet(Guid serial)
     {
         if (this._cache.TryGetValue(serial, out var cached)

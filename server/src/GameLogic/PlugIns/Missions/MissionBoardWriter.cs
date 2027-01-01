@@ -29,7 +29,7 @@ public static class MissionBoardWriter
     /// <param name="nowUtc">The time.</param>
     /// <param name="boardEvent">What happened, if anything.</param>
     /// <returns>The JSON.</returns>
-    public static string WriteBoard(MissionEngine engine, string characterId, string loginName, DateTime nowUtc, MissionBoardEvent? boardEvent)
+    public static string WriteBoard(MissionEngine engine, string characterId, string loginName, DateTime nowUtc, MissionBoardEvent? boardEvent, object? engagement = null)
     {
         var configuration = engine.Configuration;
         var clock = engine.Clock;
@@ -122,6 +122,7 @@ public static class MissionBoardWriter
                 invite.CoinType,
             },
             Event = boardEvent,
+            Engagement = engagement,
         };
         return JsonSerializer.Serialize(board, Options);
     }

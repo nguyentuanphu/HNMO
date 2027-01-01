@@ -1445,6 +1445,15 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Happy Hour event has ended!.
+        /// </summary>
+        public static string HappyHourEventHasBeenEnded {
+            get {
+                return ResourceManager.GetString("HappyHourEventHasBeenEnded", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Invalid level - must be between 1 and {0}..
         /// </summary>
         public static string InvalidCharacterLevel {
@@ -3227,7 +3236,7 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Using this item is not implemented..
+        ///   Looks up a localized string similar to This item can't be used directly. It is for mixes, quests, events or NPCs..
         /// </summary>
         public static string UsingThisItemNotImplemented {
             get {
@@ -3854,5 +3863,70 @@ namespace HNMO.GameLogic.Properties {
         ///   Looks up a localized string similar to {0}: a character of level {1} is needed first..
         /// </summary>
         public static string CharacterClassRequiresLevelFormat => ResourceManager.GetString("CharacterClassRequiresLevelFormat", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} has no uses left..
+        /// </summary>
+        public static string ItemHasNoUsesLeft => ResourceManager.GetString("ItemHasNoUsesLeft", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to This seal only raises master experience, which your character doesn't earn yet. Keep it for the master levels..
+        /// </summary>
+        public static string BoostOnlyForMasterExperience => ResourceManager.GetString("BoostOnlyForMasterExperience", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Your character earns master experience now, and this seal only raises normal experience. Use a Master Seal instead..
+        /// </summary>
+        public static string BoostOnlyForNormalExperience => ResourceManager.GetString("BoostOnlyForNormalExperience", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Drop this jewel on an item in your inventory to use it..
+        /// </summary>
+        public static string JewelNeedsAnItem => ResourceManager.GetString("JewelNeedsAnItem", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Take the item off first, then use the jewel on it..
+        /// </summary>
+        public static string JewelNotOnWornItem => ResourceManager.GetString("JewelNotOnWornItem", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to This jewel can't be used on that item. The jewel is kept..
+        /// </summary>
+        public static string JewelDoesNotFitItem => ResourceManager.GetString("JewelDoesNotFitItem", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to This skill isn't available in this season..
+        /// </summary>
+        public static string SkillNotAvailableHere => ResourceManager.GetString("SkillNotAvailableHere", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to You already know this skill..
+        /// </summary>
+        public static string SkillAlreadyLearned => ResourceManager.GetString("SkillAlreadyLearned", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Your class can't learn this skill..
+        /// </summary>
+        public static string SkillNotForYourClass => ResourceManager.GetString("SkillNotForYourClass", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to You can't learn this skill yet. Needed: {0}..
+        /// </summary>
+        public static string SkillRequirementsNotMet => ResourceManager.GetString("SkillRequirementsNotMet", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to A Life Stone can only be placed during the Castle Siege, by a guild that takes part, and only one per guild..
+        /// </summary>
+        public static string LifeStoneNotUsableNow => ResourceManager.GetString("LifeStoneNotUsableNow", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to You are already there..
+        /// </summary>
+        public static string AlreadyOnThisMap => ResourceManager.GetString("AlreadyOnThisMap", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} works while it is in your inventory. You don't need to use it..
+        /// </summary>
+        public static string CharmWorksInInventory => ResourceManager.GetString("CharmWorksInInventory", resourceCulture)!;
     }
 }

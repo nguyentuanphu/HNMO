@@ -147,6 +147,8 @@ using namespace mu::ui::window;
 #include "UI/Hnmo/HnmoGroup4Windows.h"
 #include "UI/Hnmo/HnmoGroup5Windows.h"
 #include "UI/Hnmo/HnmoGroup6And7Windows.h"
+#include "UI/Hnmo/HnmoInspectBridge.h"
+#include "UI/Hnmo/HnmoNpcBuyBackWindow.h"
 #include "UI/Hnmo/HnmoRankingWindow.h"
 #include "UI/Hnmo/HnmoStatWindows.h"
 #include "Network/Server/ServerListManager.h"
@@ -5763,6 +5765,7 @@ BOOL ReceiveDieExp(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         Hero->Damage = Damage;
         Hero->TargetCharacter = Index;
         CreatePoint(o->Position, Damage, Light);
+        MUHelper::g_MuHelper.RecordOwnKill(Key);
     }
     c->Dead = 1;
     c->Movement = false;
@@ -5796,18 +5799,19 @@ BOOL ReceiveDieExp(const BYTE* ReceiveBuffer, BOOL bEncrypted)
 
     if (Exp > 0)
     {
-        wchar_t Text[100];
+        wchar_t Text[128] = {};
+        const auto expValue = static_cast<unsigned long long>(Exp);
         if (gCharacterManager.IsMasterExperienceActive(CharacterAttribute->Class, CharacterAttribute->Level) == true)
         {
-            mu_swprintf(Text, I18N::Game::MasterEXPAchievementD, Exp);
+            mu_swprintf(Text, I18N::Game::MasterEXPAchievementD, expValue);
         }
         else
-            mu_swprintf(Text, I18N::Game::ObtainedDExp, Exp);
+            mu_swprintf(Text, I18N::Game::ObtainedDExp, expValue);
         UI::Chat::PostSystem(Text, mu::ui::window::TYPE_SYSTEM_MESSAGE);
     }
 
 #ifdef CONSOLE_DEBUG
-    g_ConsoleDebug->Write(MCD_RECEIVE, L"0x16 [ReceiveDieExp : %d]", Exp);
+    g_ConsoleDebug->Write(MCD_RECEIVE, L"0x16 [ReceiveDieExp : %u]", static_cast<unsigned int>(Exp));
 #endif // CONSOLE_DEBUG
 
     return (TRUE);
@@ -5833,6 +5837,7 @@ BOOL ReceiveDieExpLarge(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         Hero->AttackFlag = ATTACK_DIE;
         Hero->Damage = damageOfLastHit;
         Hero->TargetCharacter = Index;
+        MUHelper::g_MuHelper.RecordOwnKill(killedId);
     }
     else
     {
@@ -5858,10 +5863,13 @@ BOOL ReceiveDieExpLarge(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         UI::Chat::PostSystem(L"You already reached maximum master Level.", mu::ui::window::TYPE_SYSTEM_MESSAGE);
         return TRUE;
     case eExperienceType_MonsterLevelTooLowForMasterExperience:
-        // TODO: You need to kill stronger monsters to gain master experience.
-        UI::Chat::PostSystem(L"You need to kill stronger monsters to gain master experience.",
-                                 mu::ui::window::TYPE_SYSTEM_MESSAGE);
+    {
+        const wchar_t* msg = GameConfig::GetInstance().IsVietnamese()
+            ? L"C\u1EA7n ti\u00EAu di\u1EC7t qu\u00E1i m\u1EA1nh h\u01A1n \u0111\u1EC3 nh\u1EADn kinh nghi\u1EC7m Master."
+            : L"You need to kill stronger monsters to gain master experience.";
+        UI::Chat::PostSystem(msg, mu::ui::window::TYPE_SYSTEM_MESSAGE);
         return TRUE;
+    }
     }
 
     if (addedExperience == 0)
@@ -5895,15 +5903,16 @@ BOOL ReceiveDieExpLarge(const BYTE* ReceiveBuffer, BOOL bEncrypted)
 
     if (addedExperience > 0)
     {
-        wchar_t Text[100];
+        wchar_t Text[128] = {};
+        const auto expValue = static_cast<unsigned long long>(addedExperience);
 
         if (experienceType == eExperienceType_Master)
         {
-            mu_swprintf(Text, I18N::Game::MasterEXPAchievementD, addedExperience);
+            mu_swprintf(Text, I18N::Game::MasterEXPAchievementD, expValue);
         }
         else
         {
-            mu_swprintf(Text, I18N::Game::ObtainedDExp, addedExperience);
+            mu_swprintf(Text, I18N::Game::ObtainedDExp, expValue);
         }
 
         UI::Chat::PostSystem(Text, mu::ui::window::TYPE_SYSTEM_MESSAGE);
@@ -6218,6 +6227,10 @@ void ReceiveGetItem(std::span<const BYTE> ReceiveBuffer)
             if (shouldResyncInventory)
             {
                 RequestInventorySync();
+            }
+            else
+            {
+                MUHelper::g_MuHelper.RecordBagItemReceived(pickedItem);
             }
 
             wchar_t szItem[64] = {
@@ -8175,10 +8188,11 @@ void Receive_Master_LevelUp(const BYTE* ReceiveBuffer, int Size)
     }
 
     wchar_t szText[256] = {};
-    DWORD iExp = Master_Level_Data.lNext_MasterLevel_Experince - Master_Level_Data.lMasterLevel_Experince;
-    if (iExp > 0)
+    const __int64 remainingMasterExp =
+        Master_Level_Data.lNext_MasterLevel_Experince - Master_Level_Data.lMasterLevel_Experince;
+    if (remainingMasterExp > 0)
     {
-        mu_swprintf(szText, I18N::Game::MasterEXPAchievementD, iExp);
+        mu_swprintf(szText, I18N::Game::MasterEXPAchievementD, static_cast<unsigned long long>(remainingMasterExp));
         UI::Chat::PostSystem(szText, mu::ui::window::TYPE_SYSTEM_MESSAGE);
     }
 
@@ -14128,6 +14142,18 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         {
             mu::ui::hnmo::CHnmoEscrowWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
         }
+        else if (!bIsC1C3 && subcode == 0x7C)
+        {
+            mu::ui::hnmo::CHnmoNpcBuyBackWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x7D)
+        {
+            mu::ui::hnmo::HnmoInspectBridge::HandleInspectPacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x7E)
+        {
+            mu::ui::hnmo::HnmoInspectBridge::HandlePrivacyPacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
         else if (!bIsC1C3 && subcode == 0x12)
         {
             mu::ui::hnmo::CHnmoGuildLevelsWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
@@ -14212,6 +14238,23 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
                      UI::RmlBridge::GetActiveThemeName() != "s9")
             {
                 UI::RmlBridge::SetActiveThemeName("s9");
+                UI::RmlBridge::BeginAsyncThemeReload();
+                if (UI::RmlBridge::GetActiveThemeName() != "s9")
+                {
+                    const char* locale = I18N::GetCurrentLocale();
+                    const bool vi =
+                        locale != nullptr && (locale[0] == 'v' || locale[0] == 'V') &&
+                        (locale[1] == 'i' || locale[1] == 'I');
+                    UI::Chat::PostSystem(
+                        vi ? L"Không thể tải giao diện Season 9; tạm dùng giao diện mặc định."
+                           : L"Could not load Season 9 interface pictures; using default interface.",
+                        mu::ui::window::TYPE_SYSTEM_MESSAGE);
+                }
+            }
+            else if (wasS9 && !GameLogic::SeasonNine::ClientState().IsSeasonNineRealm() &&
+                     UI::RmlBridge::GetActiveThemeName() == "s9")
+            {
+                UI::RmlBridge::SetActiveThemeName(UI::RmlBridge::ResolveSavedPlayerThemeName());
                 UI::RmlBridge::BeginAsyncThemeReload();
             }
         }

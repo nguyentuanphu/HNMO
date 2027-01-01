@@ -125,9 +125,58 @@ export type TargetPriority = 'nearest' | 'aggroFirst' | 'lowestHp';
 
 export interface UltimateAutoPlayHooks {
   targetPriority?: TargetPriority;
+  bossFocus?: boolean;
   prioritizeRareDrops?: boolean;
   onKill?: () => void;
   onRareDropPicked?: () => void;
+}
+
+/** Monster type numbers matching CMuHelper::IsBossMonster in desktop MuHelper.cpp. */
+export const BOSS_MONSTER_NUMBERS: ReadonlySet<number> = new Set([
+  18, // Gorgon
+  38, // Balrog
+  42, // Red Dragon
+  44, // Golden Dragon
+  49, // Hydra
+  53, // Golden Titan
+  54, // Golden Soldier
+  59, // Zaikan
+  78, // Golden Goblin
+  80, // Golden Lizard King
+  81, // Golden Vepar
+  82, // Golden Tantallos
+  83, // Golden Wheel
+  161, // Illusion of Kundun 1
+  181, // Illusion of Kundun 2
+  189, // Illusion of Kundun 3
+  197, // Illusion of Kundun 4
+  267, // Illusion of Kundun 5
+  275, // Illusion of Kundun 7
+  295, // Erohim
+  309, // Hell Maine
+  338, // Illusion of Kundun 6
+  349, // Balgass
+  361, // Nightmare
+  362, // Maya Hand Left
+  363, // Maya Hand Right
+  364, // Maya
+  440, // Dark Elf
+  459, // Selupan
+  493, // Golden Dark Knight
+  494, // Golden Devil
+  495, // Golden Stone Golem
+  496, // Golden Crust
+  497, // Golden Satyros
+  498, // Golden Twin Tail
+  499, // Golden Iron Knight
+  500, // Golden Napin
+  501, // Golden Great Dragon
+  502, // Golden Rabbit
+  561, // Medusa
+]);
+
+export function isBossMonster(monster: Pick<Character, 'monsterNumber'>): boolean {
+  return monster.monsterNumber !== null && BOSS_MONSTER_NUMBERS.has(monster.monsterNumber);
 }
 
 const distanceBetween = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.ceil(Math.hypot(a.x - b.x, a.y - b.y));
@@ -623,23 +672,30 @@ export class AutoPlay {
     return this.currentTarget;
   }
 
-  // Picks the next monster in hunting range by the configured target priority (nearest by default).
+  // Picks the next monster in hunting range by the configured target priority (nearest by default),
+  // preferring bosses in hunting range first when bossFocus is enabled.
   private prioritizedTarget(now: number, monsters: Character[]): Character | null {
     const priority = this.ultimateHooks.targetPriority ?? 'nearest';
+    const focusBoss = this.ultimateHooks.bossFocus === true;
     const maxDist = this.effectiveHuntingDistance();
-    if (priority === 'nearest') return this.nearestTarget(now, monsters);
+    if (!focusBoss && priority === 'nearest') return this.nearestTarget(now, monsters);
     let best: Character | null = null;
+    let bestIsBoss = false;
     let bestScore = Infinity;
     let bestDistance = maxDist;
     for (const m of monsters) {
       if (this.coolingDown(m.id, now)) continue;
       const d = this.distanceTo(m);
       if (d > maxDist) continue;
+      const boss = focusBoss && isBossMonster(m);
       let score = d;
       if (priority === 'aggroFirst') score = this.attackers.has(m.id) ? d : 1000 + d;
       else if (priority === 'lowestHp') score = m.healthStatus >= 0 ? m.healthStatus * 100 : 1000 + d;
-      if (!best || score < bestScore || (score === bestScore && d < bestDistance)) {
+      if (!best
+        || (boss && !bestIsBoss)
+        || (boss === bestIsBoss && (score < bestScore || (score === bestScore && d < bestDistance)))) {
         best = m;
+        bestIsBoss = boss;
         bestScore = score;
         bestDistance = d;
       }

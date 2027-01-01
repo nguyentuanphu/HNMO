@@ -190,6 +190,16 @@ public sealed class HostSettings
     public bool LauncherEnabled { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether LAN UDP 44409 auto-discovery responder (<c>LanDiscovery:Enabled</c>) is enabled (default ON).
+    /// </summary>
+    public bool LanDiscoveryEnabled { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether this host opts into the Hub Public Server Directory (<c>HubDirectory:PublicListing</c>, default OFF).
+    /// </summary>
+    public bool HubDirectoryPublicListing { get; set; }
+
+    /// <summary>
     /// Gets or sets the PostgreSQL <c>bin</c> directory relative to the bridge folder.
     /// </summary>
     public string PostgresPath { get; set; } = "../postgres/bin";
@@ -271,6 +281,12 @@ public sealed class HostSettings
     /// Defaults to <c>false</c>.
     /// </summary>
     public bool ClassicEnabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether Hub-to-Host Remote Admin Panel control (<c>RemoteAdmin:Enabled</c>, i514) is enabled.
+    /// Defaults to <see langword="false"/> (opt-in consent-once).
+    /// </summary>
+    public bool RemoteAdminEnabled { get; set; }
 
     /// <summary>
     /// Gets or sets canonical season keys (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>) hidden from player-facing

@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions.PlayerStore;
 
+using System.Runtime.CompilerServices;
 using System.Threading;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlayerShopCurrencies;
@@ -155,172 +156,199 @@ public class BuyRequestAction
         }
 
         bool itemSold = false;
-        using (await requestedPlayer.ShopStorage.StoreLock.LockAsync().ConfigureAwait(false))
+        ShopPurchase? completedPurchase = null;
+        var checkedItem = item;
+        // Hold both players' persistence locks in a deterministic order OUTSIDE StoreLock (matching CloseStoreAction and
+        // PlayerStorePendingSaleReconciler), and keep all item/price/space checks + pre-sale save + commit/undo inside StoreLock.
+        var (firstLockPlayer, secondLockPlayer) = OrderPlayersForPersistenceLock(player, requestedPlayer);
+        using var saveTimeout = new CancellationTokenSource(SaveBeforeSaleTimeout);
+        var locksAcquired = false;
+        try
         {
-            if (!requestedPlayer.ShopStorage.StoreOpen)
-            {
-                player.Logger.LogDebug("Store not open anymore, Character {0}", requestedPlayer.SelectedCharacter?.Name);
-                await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.ShopNotOpened, null)).ConfigureAwait(false);
-                return;
-            }
-
-            var checkedItem = item;
-            item = requestedPlayer.ShopStorage.GetItem(slot);
-            if (item is null)
-            {
-                await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.InvalidShopSlot, null)).ConfigureAwait(false);
-                return;
-            }
-
-            if (!ReferenceEquals(item, checkedItem))
-            {
-                // The checks above (sellable, account safety lock, currency) were made for the item which was in the
-                // slot then. The slot holds another item now (the store was closed and opened again meanwhile), so the
-                // buy is refused instead of selling an item which wasn't checked.
-                player.Logger.LogDebug("The item in store slot {0} changed during the buy request.", slot);
-                await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.NameMismatchOrPriceMissing, null)).ConfigureAwait(false);
-                return;
-            }
-
-            if (item.GetStorePrice() is not { } currentPrice || currentPrice.Amount != price.Amount || !currentPrice.HasSameCurrency(price))
-            {
-                // The seller can't change prices while the store is open, but the slot may contain another item by now.
-                player.Logger.LogDebug("The price of the item changed, Slot {0}", slot);
-                await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.NameMismatchOrPriceMissing, null)).ConfigureAwait(false);
-                return;
-            }
-
-            if (botPurchase?.IsPriceAllowed(item, currentPrice) is false)
-            {
-                player.Logger.LogDebug("The merchants pay more for the item in slot {0} by now.", slot);
-                await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.NameMismatchOrPriceMissing, null)).ConfigureAwait(false);
-                return;
-            }
-
-            // K3: bound status is checked again under the lock, right before the payment: the item may have been bound
-            // since the check above (the account editor binds existing items).
-            if (item.IsBoundToOwner())
-            {
-                player.Logger.LogWarning("Player {0} tried to buy {1} from the store of {2}, which is bound now.", player, item, requestedPlayer);
-                await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemCannotBeSoldInPersonalStore)).ConfigureAwait(false);
-                await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.ItemBlock, null)).ConfigureAwait(false);
-                return;
-            }
-
-            // The free slot is checked again for the item read under the lock, right before the payment: the buyer's
-            // inventory may have filled up since the first check (e.g. by a buy at another store at the same time).
-            freeslot = player.Inventory?.CheckInvSpace(item);
-            if (freeslot is null)
-            {
-                await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.MoneyOverflowOrNotEnoughSpace, null)).ConfigureAwait(false);
-                await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.InventoryNotEnoughSpace)).ConfigureAwait(false);
-                return;
-            }
-
-            if (PlayerStorePendingSaleStore.IsItemOrSlotLocked(requestedPlayer, item, slot))
-            {
-                player.Logger.LogDebug("Store item {0} in slot {1} of {2} is locked by a pending purchase.", item, slot, requestedPlayer.SelectedCharacter?.Name);
-                await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.ItemBlock, null)).ConfigureAwait(false);
-                return;
-            }
-
-            // What both have in memory must be in the database before anything changes hands. The own actions of a player whose
-            // changes can't be written stay in memory only, so they must not reach another player.
-            if (!await TrySaveBeforeSaleAsync(requestedPlayer, player).ConfigureAwait(false) || !await TrySaveBeforeSaleAsync(player, player).ConfigureAwait(false))
-            {
-                await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.Undefined, null)).ConfigureAwait(false);
-                return;
-            }
-
-            player.Logger.LogDebug("BuyRequest, Item Price: {0} {1}", price.Amount, price.PriceItem?.ToString() ?? price.CoinType?.ToString() ?? "zen");
-            using var itemContext = requestedPlayer.GameContext.PersistenceContextProvider.CreateNewTradeContext();
-            var purchase = new ShopPurchase(player, requestedPlayer, price, itemContext) { Item = item, ItemSlot = slot };
-            var ownsAttempt = price.Kind == ShopPriceKind.AccountCoin && PlayerStorePendingSaleStore.TryBeginActiveAttempt(purchase.OperationId);
-            try
-            {
-                var paymentResult = await exchange.TryPayAsync(purchase).ConfigureAwait(false);
-                if (paymentResult != ShopPaymentResult.Success)
+            await firstLockPlayer.RunPersistenceExclusiveAsync(
+                () => secondLockPlayer.RunPersistenceExclusiveAsync(async () =>
                 {
-                    await this.ShowPaymentFailedAsync(player, requestedPlayer, price, paymentResult).ConfigureAwait(false);
-                    return;
-                }
-
-                // The item keeps its state: a new item is inserted, and changes which the seller didn't save yet are written.
-                itemContext.TakeOver(item, requestedPlayer.PersistenceContext);
-                await requestedPlayer.ShopStorage.RemoveItemAsync(item).ConfigureAwait(false);
-                item.ItemSlot = (byte)freeslot;
-                item.SetStorePrice(null);
-                if (!await player.Inventory!.AddItemAsync(item).ConfigureAwait(false))
-                {
-                    player.Logger.LogCritical("Bought item {0} didn't fit into the inventory of {1} after the payment.", item, player.Name);
-                }
-
-                var saveOutcome = await SaveSaleWithOutcomeAsync(purchase, item, itemContext).ConfigureAwait(false);
-                if (saveOutcome != SaleSaveOutcome.Saved)
-                {
-                    if (saveOutcome == SaleSaveOutcome.FailedUncertainDisconnected || price.Kind == ShopPriceKind.AccountCoin)
+                    locksAcquired = true;
+                    using (await requestedPlayer.ShopStorage.StoreLock.LockAsync().ConfigureAwait(false))
                     {
-                        // Keep PendingPlayerStoreSale persisted and locked (for AccountCoin) and avoid UndoSaleAsync when
-                        // commit outcome is uncertain; disconnect both sessions without saving so stale state cannot overwrite DB.
-                        if (price.Kind == ShopPriceKind.AccountCoin)
+                        if (!requestedPlayer.ShopStorage.StoreOpen)
                         {
-                            DisconnectCoinSaleSides(purchase);
+                            player.Logger.LogDebug("Store not open anymore, Character {0}", requestedPlayer.SelectedCharacter?.Name);
+                            await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.ShopNotOpened, null)).ConfigureAwait(false);
+                            return;
                         }
 
-                        await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.Undefined, null)).ConfigureAwait(false);
-                        return;
+                        item = requestedPlayer.ShopStorage.GetItem(slot);
+                        if (item is null)
+                        {
+                            await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.InvalidShopSlot, null)).ConfigureAwait(false);
+                            return;
+                        }
+
+                        if (!ReferenceEquals(item, checkedItem))
+                        {
+                            // The checks above (sellable, account safety lock, currency) were made for the item which was in the
+                            // slot then. The slot holds another item now (the store was closed and opened again meanwhile), so the
+                            // buy is refused instead of selling an item which wasn't checked.
+                            player.Logger.LogDebug("The item in store slot {0} changed during the buy request.", slot);
+                            await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.NameMismatchOrPriceMissing, null)).ConfigureAwait(false);
+                            return;
+                        }
+
+                        if (item.GetStorePrice() is not { } currentPrice || currentPrice.Amount != price.Amount || !currentPrice.HasSameCurrency(price))
+                        {
+                            // The seller can't change prices while the store is open, but the slot may contain another item by now.
+                            player.Logger.LogDebug("The price of the item changed, Slot {0}", slot);
+                            await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.NameMismatchOrPriceMissing, null)).ConfigureAwait(false);
+                            return;
+                        }
+
+                        if (botPurchase?.IsPriceAllowed(item, currentPrice) is false)
+                        {
+                            player.Logger.LogDebug("The merchants pay more for the item in slot {0} by now.", slot);
+                            await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.NameMismatchOrPriceMissing, null)).ConfigureAwait(false);
+                            return;
+                        }
+
+                        // K3: bound status is checked again under the lock, right before the payment: the item may have been bound
+                        // since the check above (the account editor binds existing items).
+                        if (item.IsBoundToOwner())
+                        {
+                            player.Logger.LogWarning("Player {0} tried to buy {1} from the store of {2}, which is bound now.", player, item, requestedPlayer);
+                            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemCannotBeSoldInPersonalStore)).ConfigureAwait(false);
+                            await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.ItemBlock, null)).ConfigureAwait(false);
+                            return;
+                        }
+
+                        // The free slot is checked again for the item read under the lock, right before the payment: the buyer's
+                        // inventory may have filled up since the first check (e.g. by a buy at another store at the same time).
+                        freeslot = player.Inventory?.CheckInvSpace(item);
+                        if (freeslot is null)
+                        {
+                            await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.MoneyOverflowOrNotEnoughSpace, null)).ConfigureAwait(false);
+                            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.InventoryNotEnoughSpace)).ConfigureAwait(false);
+                            return;
+                        }
+
+                        if (PlayerStorePendingSaleStore.IsItemOrSlotLocked(requestedPlayer, item, slot))
+                        {
+                            player.Logger.LogDebug("Store item {0} in slot {1} of {2} is locked by a pending purchase.", item, slot, requestedPlayer.SelectedCharacter?.Name);
+                            await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.ItemBlock, null)).ConfigureAwait(false);
+                            return;
+                        }
+
+                        if (!await TrySaveBeforeSaleInsideLockAsync(requestedPlayer, player).ConfigureAwait(false)
+                            || !await TrySaveBeforeSaleInsideLockAsync(player, player).ConfigureAwait(false))
+                        {
+                            await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.Undefined, null)).ConfigureAwait(false);
+                            return;
+                        }
+
+                        player.Logger.LogDebug("BuyRequest, Item Price: {0} {1}", price.Amount, price.PriceItem?.ToString() ?? price.CoinType?.ToString() ?? "zen");
+                        using var itemContext = requestedPlayer.GameContext.PersistenceContextProvider.CreateNewTradeContext();
+                        var purchase = new ShopPurchase(player, requestedPlayer, price, itemContext) { Item = item, ItemSlot = slot };
+                        var ownsAttempt = price.Kind == ShopPriceKind.AccountCoin && PlayerStorePendingSaleStore.TryBeginActiveAttempt(purchase.OperationId);
+                        try
+                        {
+                            var paymentResult = await exchange.TryPayAsync(purchase).ConfigureAwait(false);
+                            if (paymentResult != ShopPaymentResult.Success)
+                            {
+                                await this.ShowPaymentFailedAsync(player, requestedPlayer, price, paymentResult).ConfigureAwait(false);
+                                return;
+                            }
+
+                            // The item keeps its state: a new item is inserted, and changes which the seller didn't save yet are written.
+                            itemContext.TakeOver(item, requestedPlayer.PersistenceContext);
+                            await requestedPlayer.ShopStorage.RemoveItemAsync(item).ConfigureAwait(false);
+                            item.ItemSlot = (byte)freeslot;
+                            item.SetStorePrice(null);
+                            if (!await player.Inventory!.AddItemAsync(item).ConfigureAwait(false))
+                            {
+                                player.Logger.LogCritical("Bought item {0} didn't fit into the inventory of {1} after the payment.", item, player.Name);
+                            }
+
+                            var saveOutcome = await SaveSaleWithOutcomeAsync(purchase, item, itemContext).ConfigureAwait(false);
+                            if (saveOutcome != SaleSaveOutcome.Saved)
+                            {
+                                if (saveOutcome == SaleSaveOutcome.FailedUncertainDisconnected || price.Kind == ShopPriceKind.AccountCoin)
+                                {
+                                    // Keep PendingPlayerStoreSale persisted and locked (for AccountCoin) and avoid UndoSaleAsync when
+                                    // commit outcome is uncertain; disconnect both sessions without saving so stale state cannot overwrite DB.
+                                    if (price.Kind == ShopPriceKind.AccountCoin)
+                                    {
+                                        DisconnectCoinSaleSides(purchase);
+                                    }
+
+                                    await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.Undefined, null)).ConfigureAwait(false);
+                                    return;
+                                }
+
+                                // Nothing of the sale was written: the item goes back into its store slot and the payment back to the buyer.
+                                await UndoSaleAsync(purchase, item, slot).ConfigureAwait(false);
+                                await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.Undefined, null)).ConfigureAwait(false);
+                                return;
+                            }
+
+                            // Right after the save, before any message: the sale is done, also when a message fails.
+                            botPurchase?.Complete(price);
+                            if (price.Kind == ShopPriceKind.AccountCoin)
+                            {
+                                PlayerStorePendingSaleStore.Remove(purchase.OperationId, player.Logger);
+                            }
+                        }
+                        finally
+                        {
+                            if (ownsAttempt)
+                            {
+                                PlayerStorePendingSaleStore.EndActiveAttempt(purchase.OperationId);
+                            }
+                        }
+
+                        player.PersistenceContext.AttachWithoutParent(item);
+                        foreach (var (paymentItem, _) in purchase.PaymentItems)
+                        {
+                            requestedPlayer.PersistenceContext.AttachWithoutParent(paymentItem);
+                        }
+
+                        completedPurchase = purchase;
+                        itemSold = true;
                     }
-
-                    // Nothing of the sale was written: the item goes back into its store slot and the payment back to the buyer.
-                    await UndoSaleAsync(purchase, item, slot).ConfigureAwait(false);
-                    await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.Undefined, null)).ConfigureAwait(false);
-                    return;
-                }
-
-                // Right after the save, before any message: the sale is done, also when a message fails.
-                botPurchase?.Complete(price);
-                if (price.Kind == ShopPriceKind.AccountCoin)
-                {
-                    PlayerStorePendingSaleStore.Remove(purchase.OperationId, player.Logger);
-                }
-            }
-            finally
-            {
-                if (ownsAttempt)
-                {
-                    PlayerStorePendingSaleStore.EndActiveAttempt(purchase.OperationId);
-                }
-            }
-
-            player.PersistenceContext.AttachWithoutParent(item);
-            foreach (var (paymentItem, _) in purchase.PaymentItems)
-            {
-                requestedPlayer.PersistenceContext.AttachWithoutParent(paymentItem);
-            }
-
-            await exchange.NotifySellerAsync(purchase).ConfigureAwait(false);
-            await requestedPlayer.InvokeViewPlugInAsync<IItemSoldByPlayerShopPlugIn>(p => p.ItemSoldByPlayerShopAsync(slot, player)).ConfigureAwait(false);
-            await requestedPlayer.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(slot)).ConfigureAwait(false);
-
-            await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.Success, item)).ConfigureAwait(false);
-            await exchange.NotifyBuyerAsync(purchase).ConfigureAwait(false);
-            itemSold = true;
-
-            player.GameContext.PlugInManager.GetPlugInPoint<IItemSoldToOtherPlayerPlugIn>()?.ItemSold(requestedPlayer, item, player);
-            PlugIns.AccountSafety.AccountSafetyPlugIn.Get(player.GameContext)?.RecordStoreSale(
-                requestedPlayer,
-                player,
-                item,
-                price.Kind == ShopPriceKind.Zen ? price.Amount : 0,
-                price.Kind == ShopPriceKind.Zen ? null : $"{price.Amount} {player.GetCurrencyName(price)}");
-            PlugIns.ActivityLog.ActivityLogPlugIn.Get(player.GameContext)?.RecordPersonalStore(
-                requestedPlayer,
-                player,
-                item,
-                price.Kind == ShopPriceKind.Zen ? price.Amount : 0,
-                price.Kind == ShopPriceKind.Zen ? null : $"{price.Amount} {player.GetCurrencyName(price)}");
-            ItemTraceHelper.RecordMove(item, "PersonalStore", requestedPlayer, player.Account?.LoginName, player.Name, $"Price={price.Amount} {price.Kind}");
+                }, saveTimeout.Token),
+                saveTimeout.Token).ConfigureAwait(false);
         }
+        catch (OperationCanceledException) when (saveTimeout.IsCancellationRequested && !locksAcquired)
+        {
+            player.Logger.LogWarning("Persistence lock timed out for personal store sale between {Buyer} and {Seller}.", player.Name, requestedPlayer.Name);
+            await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.Undefined, null)).ConfigureAwait(false);
+            return;
+        }
+
+        if (!itemSold)
+        {
+            return;
+        }
+
+        await exchange.NotifySellerAsync(completedPurchase!).ConfigureAwait(false);
+        await requestedPlayer.InvokeViewPlugInAsync<IItemSoldByPlayerShopPlugIn>(p => p.ItemSoldByPlayerShopAsync(slot, player)).ConfigureAwait(false);
+        await requestedPlayer.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(slot)).ConfigureAwait(false);
+
+        await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.Success, item)).ConfigureAwait(false);
+        await exchange.NotifyBuyerAsync(completedPurchase!).ConfigureAwait(false);
+
+        player.GameContext.PlugInManager.GetPlugInPoint<IItemSoldToOtherPlayerPlugIn>()?.ItemSold(requestedPlayer, item, player);
+        PlugIns.AccountSafety.AccountSafetyPlugIn.Get(player.GameContext)?.RecordStoreSale(
+            requestedPlayer,
+            player,
+            item,
+            price.Kind == ShopPriceKind.Zen ? price.Amount : 0,
+            price.Kind == ShopPriceKind.Zen ? null : $"{price.Amount} {player.GetCurrencyName(price)}");
+        PlugIns.ActivityLog.ActivityLogPlugIn.Get(player.GameContext)?.RecordPersonalStore(
+            requestedPlayer,
+            player,
+            item,
+            price.Kind == ShopPriceKind.Zen ? price.Amount : 0,
+            price.Kind == ShopPriceKind.Zen ? null : $"{price.Amount} {player.GetCurrencyName(price)}");
+        ItemTraceHelper.RecordMove(item, "PersonalStore", requestedPlayer, player.Account?.LoginName, player.Name, $"Price={price.Amount} {price.Kind}");
 
         if (itemSold)
         {
@@ -526,26 +554,24 @@ public class BuyRequestAction
         }
     }
 
-    /// <summary>
-    /// Saves one side of a sale before anything changes hands.
-    /// </summary>
-    /// <param name="player">The player to save.</param>
-    /// <param name="buyer">The buyer, for the log.</param>
-    /// <returns><c>true</c>, if everything of the player is in the database.</returns>
-    /// <remarks>
-    /// The buyer's request holds the buyer's persistence lock already. Two players who buy from each other at the same time
-    /// would wait for each other's lock, so the wait is limited; the sale is refused then.
-    /// </remarks>
-    private static async ValueTask<bool> TrySaveBeforeSaleAsync(Player player, Player buyer)
+    private static (Player First, Player Second) OrderPlayersForPersistenceLock(Player a, Player b)
     {
-        using var timeout = new CancellationTokenSource(SaveBeforeSaleTimeout);
+        var idA = a.SelectedCharacter?.Id ?? Guid.Empty;
+        var idB = b.SelectedCharacter?.Id ?? Guid.Empty;
+        var cmp = idA.CompareTo(idB);
+        if (cmp == 0)
+        {
+            cmp = RuntimeHelpers.GetHashCode(a).CompareTo(RuntimeHelpers.GetHashCode(b));
+        }
+
+        return cmp <= 0 ? (a, b) : (b, a);
+    }
+
+    private static async ValueTask<bool> TrySaveBeforeSaleInsideLockAsync(Player player, Player buyer)
+    {
         try
         {
-            return await player.RunPersistenceExclusiveAsync(() => player.SaveProgressAsync(), timeout.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
-        {
-            buyer.Logger.LogWarning("{Player} is busy; the personal store sale to {Buyer} is refused.", player.Name, buyer.Name);
+            return await player.SaveProgressAsync().ConfigureAwait(false);
         }
         catch (Exception ex)
         {

@@ -5,9 +5,12 @@
 namespace HNMO.GameLogic.Offline;
 
 using System.Threading;
+using HNMO.DataModel;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.Bots.TestRuns;
+using HNMO.GameLogic.PlayerActions.Items;
+using HNMO.GameLogic.Views.Inventory;
 
 /// <summary>
 /// Server-side intelligence that drives an <see cref="OfflinePlayer"/> after the real
@@ -47,6 +50,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
     private EventHandler? _featureGateHandler;
 
     private int _stopRequested;
+    private int _sellCheckTicks;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="OfflinePlayerMuHelper"/> class.
@@ -213,7 +217,23 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             // (loot pickup, combat ammo/pet destruction, queued equip/jewel actions) never overlap
             // this bot's periodic progress save, which runs on a separate timer. The tick has no
             // internal delays, so the lock is held only for its brief duration.
-            await this._player.RunPersistenceExclusiveAsync(() => this.TickAsync(cancellationToken)).ConfigureAwait(false);
+            var tickStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            try
+            {
+                await this._player.RunPersistenceExclusiveAsync(() => this.TickAsync(cancellationToken)).ConfigureAwait(false);
+            }
+            finally
+            {
+                var elapsed = System.Diagnostics.Stopwatch.GetTimestamp() - tickStart;
+                if (this._player.Account?.IsBot == true)
+                {
+                    HNMO.Interfaces.SeasonCostMeter.RecordBotTicks(elapsed);
+                }
+                else
+                {
+                    HNMO.Interfaces.SeasonCostMeter.RecordPlayerTicks(elapsed);
+                }
+            }
             this._player.OnAiTickSucceeded();
         }
         catch (OperationCanceledException)
@@ -275,6 +295,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
 
         await this._repairHandler.PerformRepairsAsync().ConfigureAwait(false);
         await this._petHandler.CheckPetDurabilityAsync().ConfigureAwait(false);
+        await this.TrySellSafeJunkInTownAsync().ConfigureAwait(false);
 
         if (this.IsOnSkillCooldown())
         {
@@ -317,6 +338,100 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         }
 
         await this._combatHandler.PerformAttackAsync().ConfigureAwait(false);
+    }
+
+    internal async ValueTask TrySellSafeJunkInTownAsync()
+    {
+        if (this._player is BotPlayer
+            || !this._player.AutoSellSafeJunk
+            || this._player.BackupInventory is not null
+            || this._player.Inventory is not { } inventory
+            || !this._player.IsAtSafezone())
+        {
+            return;
+        }
+
+        if (++this._sellCheckTicks < 20)
+        {
+            return;
+        }
+
+        this._sellCheckTicks = 0;
+        await this._player.RunPersistenceExclusiveAsync(async () =>
+        {
+            if (!this._player.AutoSellSafeJunk
+                || this._player.BackupInventory is not null
+                || this._player.Inventory is not { } currentInventory
+                || !this._player.IsAtSafezone())
+            {
+                return;
+            }
+
+            var extensions = this._player.SelectedCharacter?.InventoryExtensions ?? 0;
+            var junkItems = currentInventory.Items
+                .Where(item => IsSafeOfflineJunk(item, extensions))
+                .ToList();
+            if (junkItems.Count == 0)
+            {
+                return;
+            }
+
+            var calculator = new ItemPriceCalculator();
+            var soldAny = false;
+            foreach (var item in junkItems)
+            {
+                if (ItemCosts.IsLocked(this._player, item))
+                {
+                    continue;
+                }
+
+                var slot = item.ItemSlot;
+                var price = (int)Math.Clamp(calculator.CalculateSellingPrice(item), 0, int.MaxValue);
+                if (price > 0 && !this._player.TryAddMoney(price))
+                {
+                    // Player is already at max Zen: keep the item in the bag so nothing is destroyed unpaid.
+                    continue;
+                }
+
+                await currentInventory.RemoveItemAsync(item).ConfigureAwait(false);
+                if (price > 0)
+                {
+                    this._player.LiveSessionTracker.RecordZenGained(price);
+                }
+
+                await this._player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(slot)).ConfigureAwait(false);
+                await this._player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+                await this._player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+                soldAny = true;
+            }
+
+            if (soldAny)
+            {
+                await this._player.SaveProgressAsync().ConfigureAwait(false);
+            }
+        }).ConfigureAwait(false);
+    }
+
+    internal static bool IsSafeOfflineJunk(Item item, int inventoryExtensions = 0)
+    {
+        var bagEndExclusive = Math.Min(
+            InventoryConstants.GetInventorySize(inventoryExtensions),
+            InventoryConstants.FirstStoreItemSlotIndex);
+        if (item.ItemSlot < InventoryConstants.EquippableSlotsCount
+            || item.ItemSlot >= bagEndExclusive
+            || item.ItemSlot >= InventoryConstants.FirstStoreItemSlotIndex
+            || item.ItemSlot == InventoryConstants.PentagramSlot
+            || item.Definition is not { Group: <= 11 }
+            || item.Level > 6
+            || item.HasSkill
+            || item.SocketCount > 0
+            || item.ItemOptions.Count > 0
+            || item.ItemSetGroups.Count > 0)
+        {
+            return false;
+        }
+
+        return true;
     }
 
     private async ValueTask<bool> HandleDeathAsync()
