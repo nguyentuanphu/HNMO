@@ -84,7 +84,7 @@
 .option-labels {
 	position: absolute;
 	left: calc(95px - 78px * var(--root-scale, 1));
-	top: 28px;
+	top: 29px;
 	z-index: 4;
 	width: calc(156px * var(--root-scale, 1));
 	--fit-w: 156px;
