@@ -465,9 +465,26 @@ public static class LicensedPlayerLimit
         }
     }
 
-    /// <summary>A host without a linked account and without a licence has fewer places than the free plan.</summary>
-    private static int BoundForHost(int maximum, bool hasEntitlement)
-        => !hasEntitlement && HostFeatureSource.Current()?.PlayerLimit is { } limit ? Math.Min(maximum, limit) : maximum;
+    /// <summary>
+    /// Applies the signed Hub limits for hosts without a paid licence:
+    /// <see cref="HostFeatureRules.PlayerLimit"/> only ever lowers; <see cref="HostFeatureRules.ReferralPlayerCap"/>
+    /// (separate signed field <c>referralPlayers</c>) raises a free linked host up to at most 25.
+    /// Missing, expired, or invalid signatures return <paramref name="maximum"/> (normal limit).
+    /// </summary>
+    internal static int BoundForHost(int maximum, bool hasEntitlement)
+        => BoundForHostWithRules(maximum, hasEntitlement, HostFeatureSource.Current());
+
+    /// <summary>Pure helper tested directly for all Row 49 referral player limit edge cases.</summary>
+    internal static int BoundForHostWithRules(int maximum, bool hasEntitlement, HostFeatureRules? rules)
+    {
+        if (hasEntitlement || rules is null)
+        {
+            return maximum;
+        }
+
+        var effective = rules.PlayerLimit is { } limit ? Math.Min(maximum, limit) : maximum;
+        return rules.ReferralPlayerCap is { } referralCap ? Math.Max(effective, referralCap) : effective;
+    }
 
     /// <summary>
     /// The limit in force. One that was derived here follows the licence in both directions, so it comes back by itself when the
