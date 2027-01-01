@@ -75,7 +75,7 @@ public sealed class OnboardingEngine
         }
 
         // Without the lock: a round trip to the database.
-        if (claimAccount && this.Store.TryClaim(AccountClaimKey(login), characterId, nowUtc) == OnboardingClaim.HeldByOther)
+        if (claimAccount && this.Store.TryClaimAccount(AccountClaimKey(login), characterId, nowUtc) == OnboardingClaim.HeldByOther)
         {
             return 0;
         }
@@ -378,12 +378,12 @@ public sealed class OnboardingEngine
         // player of this process. The claim rows decide between concurrent logins (also in this process, see
         // OnboardingStore.TryClaim). In this order: a failure in between leaves claims of this character only, which
         // its next login takes up again.
-        if (claimAccount && this.Store.TryClaim(AccountClaimKey(login), characterId, nowUtc) == OnboardingClaim.HeldByOther)
+        if (claimAccount && this.Store.TryClaimAccount(AccountClaimKey(login), characterId, nowUtc) == OnboardingClaim.HeldByOther)
         {
             return null;
         }
 
-        var money = !moneyGivenBefore && (!claimMoney || this.Store.TryClaim(MoneyClaimKey(login), characterId, nowUtc) != OnboardingClaim.HeldByOther);
+        var money = !moneyGivenBefore && (!claimMoney || this.Store.TryClaimAccount(MoneyClaimKey(login), characterId, nowUtc) != OnboardingClaim.HeldByOther);
 
         var reward = new OnboardingOwedReward
         {
@@ -774,7 +774,7 @@ public sealed class OnboardingEngine
 
         var lost = this.Owed(characterId)
             .Where(r => r.Kind is "step" or "final" && r.Login.Length > 0)
-            .Where(r => this.Store.TryClaim(GiftClaimKey(r.Login, r.StepId), characterId, r.EarnedAtUtc) == OnboardingClaim.HeldByOther)
+            .Where(r => this.Store.TryClaimAccount(GiftClaimKey(r.Login, r.StepId), characterId, r.EarnedAtUtc) == OnboardingClaim.HeldByOther)
             .Select(r => r.Reference)
             .ToHashSet(StringComparer.Ordinal);
         if (lost.Count == 0)

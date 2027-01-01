@@ -71,6 +71,8 @@ public sealed class PublicItemTrailWriter : IAsyncDisposable, IDisposable
         "pk",
     };
 
+    private static readonly TimeSpan DisposeDrainTimeout = TimeSpan.FromSeconds(5);
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = false,
@@ -670,14 +672,21 @@ public sealed class PublicItemTrailWriter : IAsyncDisposable, IDisposable
         }
 
         this._writeChannel.Writer.TryComplete();
-        this._disposeCts.Cancel();
         try
         {
-            this._consumerTask.GetAwaiter().GetResult();
+            if (!this._consumerTask.Wait(DisposeDrainTimeout))
+            {
+                this._disposeCts.Cancel();
+                this._consumerTask.GetAwaiter().GetResult();
+            }
         }
         catch (OperationCanceledException)
         {
-            // Expected on dispose.
+            // Expected when drain times out.
+        }
+        catch (AggregateException ex) when (ex.InnerExceptions.All(e => e is OperationCanceledException))
+        {
+            // Expected when drain times out.
         }
 
         this._disposeCts.Dispose();
@@ -692,10 +701,21 @@ public sealed class PublicItemTrailWriter : IAsyncDisposable, IDisposable
         }
 
         this._writeChannel.Writer.TryComplete();
-        await this._disposeCts.CancelAsync().ConfigureAwait(false);
         try
         {
-            await this._consumerTask.ConfigureAwait(false);
+            await this._consumerTask.WaitAsync(DisposeDrainTimeout).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            await this._disposeCts.CancelAsync().ConfigureAwait(false);
+            try
+            {
+                await this._consumerTask.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // Expected when drain times out.
+            }
         }
         catch (OperationCanceledException)
         {

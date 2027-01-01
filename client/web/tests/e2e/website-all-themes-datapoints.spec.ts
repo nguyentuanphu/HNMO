@@ -1102,6 +1102,14 @@ async function installAllWebsiteMocks(
         mix: null,
       },
     }));
+  await page.route('**/website/monster-guide**', (route) =>
+    fulfillJson(route, { enabled: true, guide: { page: 1, pages: 1, monsters: [], monster: null } }));
+  await page.route('**/website/map-guide**', (route) =>
+    fulfillJson(route, { enabled: true, guide: { page: 1, pages: 1, maps: [], map: null } }));
+  await page.route('**/website/public/item-trail**', (route) =>
+    fulfillJson(route, flags.trackerEnabled
+      ? { enabled: true, maskedNames: false, items: [] }
+      : { enabled: false }));
   await page.route('**/website/tracker/item**', (route) =>
     fulfillJson(route, flags.trackerEnabled
       ? {

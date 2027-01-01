@@ -341,7 +341,7 @@ test('5. Cancel checks the website session on its own: ended -> website login bu
   await expect(page.locator('.reconnect-dialog'), 'the box is closed while the check runs').toHaveCount(0, { timeout: 2000 });
   const unreachable = page.locator('.confirm-dialog.reconnect-unreachable');
   await expect(unreachable.locator('#gcd_btn_primary')).toBeVisible({ timeout: 60_000 });
-  await expect(unreachable).toContainText("Can't reach the server.");
+  await expect(unreachable).toContainText("Can't connect right now.");
   await expect(unreachable).not.toContainText('session');
   reachable = true;
   await Promise.all([page.waitForEvent('load', { timeout: 60_000 }), unreachable.locator('#gcd_btn_primary').click()]);

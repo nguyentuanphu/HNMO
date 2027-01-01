@@ -380,8 +380,8 @@ export function mount(root: HTMLElement): void {
     };
     try {
       const [mRes, mapRes] = await Promise.all([
-        fetch(buildUrl('/api/website/monster-guide', monsterPage), { cache: 'no-store' }),
-        fetch(buildUrl('/api/website/map-guide', mapPage), { cache: 'no-store' }),
+        fetch(buildUrl('/website/monster-guide', monsterPage), { cache: 'no-store' }),
+        fetch(buildUrl('/website/map-guide', mapPage), { cache: 'no-store' }),
       ]);
       if (mRes.status === 429 || mapRes.status === 429) {
         rateLimited = true;

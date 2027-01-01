@@ -738,6 +738,11 @@ public class LoginAction
             var active = username is null ? null : this.BanService.FindActiveLoginBlock(username, null, null, now);
             if (active is null && username is not null && this.BanService.HasExpiredAccountBanOnly(username, now))
             {
+                if (HNMO.Persistence.SharedAccountStore.Current is { } sharedStore)
+                {
+                    await sharedStore.SetAccountStateAsync(username, AccountState.Normal).ConfigureAwait(false);
+                }
+
                 return true;
             }
 

@@ -3420,4 +3420,16 @@
   <data name="EngagementPlugIn_Description" xml:space="preserve">
     <value>Nhiệm vụ ngày, Thẻ miễn phí và Bảng xếp hạng tuần bật/tắt qua Hub.</value>
   </data>
+  <data name="SharedBanDisconnectPlugIn_Name" xml:space="preserve">
+    <value>Ngắt kết nối khi tài khoản bị khóa ở mùa khác</value>
+  </data>
+  <data name="SharedBanDisconnectPlugIn_Description" xml:space="preserve">
+    <value>Ngắt kết nối người chơi đang trực tuyến hoặc treo máy ngoại tuyến khi tài khoản dùng chung bị khóa ở mùa khác.</value>
+  </data>
+  <data name="BotConfiguration_SmartAmbientChat_Name" xml:space="preserve">
+    <value>Bot trò chuyện tự nhiên</value>
+  </data>
+  <data name="BotConfiguration_SmartAmbientChat_Description" xml:space="preserve">
+    <value>Bot thỉnh thoảng đăng câu trò chuyện tự nhiên theo tính cách tại khu an toàn và chợ.</value>
+  </data>
 </root>

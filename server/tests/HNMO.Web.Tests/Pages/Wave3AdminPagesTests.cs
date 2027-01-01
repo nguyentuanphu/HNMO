@@ -267,4 +267,202 @@ public sealed class Wave3AdminPagesTests
             }
         }
     }
+
+    private sealed class StubCrossHostHandler : System.Net.Http.HttpMessageHandler
+    {
+        public List<string> Requests { get; } = [];
+
+        public string StandingsJson { get; set; } = "{\"standings\":[{\"serverName\":\"Valiant S6\",\"serverCode\":\"valiant\",\"season\":\"s6\",\"weekKey\":\"2027-W01\",\"matches\":12,\"wins\":8,\"draws\":2,\"score\":26}]}";
+
+        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, System.Threading.CancellationToken cancellationToken)
+        {
+            this.Requests.Add($"{request.Method} {request.RequestUri?.PathAndQuery}");
+            if (request.Method == System.Net.Http.HttpMethod.Get)
+            {
+                return Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                {
+                    Content = new System.Net.Http.StringContent(this.StandingsJson, System.Text.Encoding.UTF8, "application/json"),
+                });
+            }
+
+            return Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new System.Net.Http.StringContent("{\"ok\":true}", System.Text.Encoding.UTF8, "application/json"),
+            });
+        }
+    }
+
+    /// <summary>Verifies Cross-Host weekly preview sanitization, first-send confirmation, and ON vs OFF HTTP gating.</summary>
+    [Test]
+    public async Task CrossHostArena_WeeklyPreview_SanitizesAccountName_And_SeparatesOnVsOff()
+    {
+        var handler = new StubCrossHostHandler();
+        using var httpClient = new System.Net.Http.HttpClient(handler);
+        var now = new DateTimeOffset(2027, 1, 1, 4, 0, 0, TimeSpan.Zero);
+
+        // 1. Account name and email are stripped from serverName.
+        var offService = new CrossHostArenaOptInService(this._crossHostPath, () => false, () => true, () => now, () => "https://hub.example", httpClient);
+        var preview = offService.BuildWeeklyPreview("valiant", "ValiantMU - host@example.com (myacct)", "s6", 10, 7, 1, 22, accountName: "myacct");
+        Assert.That(preview.ServerName, Does.Not.Contain("myacct").IgnoreCase);
+        Assert.That(preview.ServerName, Does.Not.Contain("@"));
+        Assert.That(preview.PayloadJson, Does.Contain("\"displayOnly\": true"));
+
+        // 2. OFF gate makes 0 HTTP calls on both submit and fetch.
+        var offSubmit = await offService.SubmitWeeklyResultAsync(preview, previewConfirmed: true);
+        var offTable = await offService.FetchWeeklyStandingsAsync();
+        Assert.That(offSubmit.Ok, Is.False);
+        Assert.That(offTable, Is.Empty);
+        Assert.That(handler.Requests, Is.Empty);
+
+        // 3. ON + opted-in requires first-preview confirmation before sending.
+        var onService = new CrossHostArenaOptInService(this._crossHostPath, () => true, () => true, () => now, () => "https://hub.example", httpClient);
+        Assert.That(onService.TrySaveOptIn(true, true, out _), Is.True);
+        var unconfirmed = await onService.SubmitWeeklyResultAsync(preview, previewConfirmed: false);
+        Assert.That(unconfirmed.Ok, Is.False);
+        Assert.That(unconfirmed.Code, Is.EqualTo("preview_confirmation_required"));
+        Assert.That(handler.Requests, Is.Empty);
+
+        // 4. Confirmed first send posts once and fetches standings.
+        var sent = await onService.SubmitWeeklyResultAsync(preview, previewConfirmed: true);
+        Assert.That(sent.Ok, Is.True);
+        Assert.That(handler.Requests, Has.Count.EqualTo(1));
+        Assert.That(handler.Requests[0], Is.EqualTo("POST /api/cross-host-arena/weekly"));
+
+        var standings = await onService.FetchWeeklyStandingsAsync();
+        Assert.That(standings, Has.Count.EqualTo(1));
+        Assert.That(standings[0].ServerName, Is.EqualTo("Valiant S6"));
+    }
+
+    /// <summary>Verifies real stored ArenaRanking matches populate multi-realm previews and zero-match realms stay unsendable.</summary>
+    [Test]
+    public async Task CrossHostArena_ReadsRealStoredArenaMatchesPerRealm_AndBlocksZeroMatches()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-arena-real-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var now = new DateTimeOffset(2027, 7, 1, 4, 0, 0, TimeSpan.Zero); // Sydney winter (+10)
+            var s6Store = HNMO.GameLogic.PlugIns.Arena.ArenaStore.Open(Path.Combine(tempDir, "arena-s6.json"));
+            var classicStore = HNMO.GameLogic.PlugIns.Arena.ArenaStore.Open(Path.Combine(tempDir, "arena-classic.json"));
+
+            // Record 2 real duels in s6Store this Sydney week; leave classicStore empty (0 matches).
+            s6Store.Mutate(d =>
+            {
+                HNMO.GameLogic.PlugIns.Arena.ArenaRanking.Record(d, ("acc1", "KnightA", "DK"), ("acc2", "WizB", "DW"), now.UtcDateTime);
+                HNMO.GameLogic.PlugIns.Arena.ArenaRanking.Record(d, ("acc1", "KnightA", "DK"), ("acc3", "ElfC", "FE"), now.UtcDateTime);
+                return (true, 0);
+            });
+
+            var handler = new StubCrossHostHandler();
+            using var httpClient = new System.Net.Http.HttpClient(handler);
+            var service = new CrossHostArenaOptInService(this._crossHostPath, () => true, () => true, () => now, () => "https://hub.example", httpClient);
+            Assert.That(service.TrySaveOptIn(true, true, out _), Is.True);
+
+            var previews = service.BuildWeeklyPreviewsFromRealms(
+            [
+                new CrossHostArenaOptInService.CrossHostRealmArenaSource(1, "Valiant Season 6 #1", "s6", s6Store),
+                new CrossHostArenaOptInService.CrossHostRealmArenaSource(3, "Valiant Season 6 #2", "s6", s6Store),
+                new CrossHostArenaOptInService.CrossHostRealmArenaSource(2, "Valiant Classic", "classic", classicStore),
+            ],
+            brandName: "Valiant myacct",
+            accountName: "myacct");
+
+            // Q1: two game servers of the same season deduplicate into one entry per season.
+            Assert.That(previews, Has.Count.EqualTo(2));
+            Assert.That(previews[0].Season, Is.EqualTo("s6"));
+            Assert.That(previews[0].ServerCode, Is.EqualTo("s6"));
+            Assert.That(previews[0].Matches, Is.EqualTo(2));
+            Assert.That(previews[0].Wins, Is.EqualTo(2));
+            Assert.That(previews[0].Score, Is.EqualTo(6));
+            Assert.That(previews[0].ServerName, Does.Not.Contain("myacct").IgnoreCase);
+
+            Assert.That(previews[1].Season, Is.EqualTo("classic"));
+            Assert.That(previews[1].Matches, Is.EqualTo(0));
+
+            // Zero-match realm refuses submission with 0 HTTP calls.
+            var emptySend = await service.SubmitWeeklyResultAsync(previews[1], previewConfirmed: true);
+            Assert.That(emptySend.Ok, Is.False);
+            Assert.That(emptySend.Code, Is.EqualTo("no_matches"));
+            Assert.That(handler.Requests, Is.Empty);
+
+            // Real-match realm succeeds.
+            var realSend = await service.SubmitWeeklyResultAsync(previews[0], previewConfirmed: true);
+            Assert.That(realSend.Ok, Is.True);
+            Assert.That(handler.Requests, Has.Count.EqualTo(1));
+
+            // Per-season state & same-week update: immediate resend for s6 hits cooldown,
+            // while s9 is NOT blocked by s6's cooldown or week key.
+            var cooldownS6 = await service.SubmitWeeklyResultAsync(previews[0], previewConfirmed: true);
+            Assert.That(cooldownS6.Ok, Is.False);
+            Assert.That(cooldownS6.Code, Is.EqualTo("cooldown"));
+
+            // Q2: shared AdminPanel with 0 IGameServer instances falls back to per-season HnmoStateStore on disk.
+            var saveRoot = new HNMO.GameLogic.PlugIns.HnmoSaveFolder(Path.Combine(tempDir, "shared-save"), [tempDir], tempDir);
+            var s9StatePath = HNMO.GameLogic.PlugIns.HnmoStateStore.ResolveStateFilePath(
+                HNMO.GameLogic.PlugIns.HnmoStateStore.StateFileName,
+                saveRoot,
+                HNMO.Interfaces.HnmoSeasonInstance.SeasonNine)!;
+            var s9Store = HNMO.GameLogic.PlugIns.Arena.ArenaStore.Open(s9StatePath);
+            s9Store.Mutate(d =>
+            {
+                HNMO.GameLogic.PlugIns.Arena.ArenaRanking.Record(d, ("acc4", "MageD", "SM"), ("acc5", "BladeE", "MG"), now.UtcDateTime);
+                return (true, 0);
+            });
+
+            var envPreviews = service.BuildWeeklyPreviewsFromEnvironment(servers: null, saveFolder: saveRoot, brandName: "Valiant", accountName: "myacct");
+            Assert.That(envPreviews, Has.Count.EqualTo(1));
+            Assert.That(envPreviews[0].Season, Is.EqualTo("s9"));
+            Assert.That(envPreviews[0].Matches, Is.EqualTo(1));
+
+            // s9 sends immediately even though s6 just sent at `now`.
+            var s9Send = await service.SubmitWeeklyResultAsync(envPreviews[0], previewConfirmed: true);
+            Assert.That(s9Send.Ok, Is.True);
+            Assert.That(handler.Requests, Has.Count.EqualTo(2));
+
+            // After 1 hour, re-sending s6 updates the Hub row for the same week.
+            var later = now.AddHours(1).AddMinutes(1);
+            var laterService = new CrossHostArenaOptInService(this._crossHostPath, () => true, () => true, () => later, () => "https://hub.example", httpClient);
+            var updatedS6 = await laterService.SubmitWeeklyResultAsync(previews[0], previewConfirmed: true);
+            Assert.That(updatedS6.Ok, Is.True);
+            Assert.That(handler.Requests, Has.Count.EqualTo(3));
+
+            // Legacy saved JSON file (only lastSentWeekKey / lastSentAtUtc) still loads cleanly.
+            var legacyPath = Path.Combine(tempDir, "legacy-opt-in.json");
+            File.WriteAllText(legacyPath, "{\"optedIn\":true,\"disclaimerAccepted\":true,\"firstPreviewConfirmed\":true,\"lastSentWeekKey\":\"2027-W26\",\"lastSentAtUtc\":\"2027-07-01T04:00:00+00:00\"}");
+            var legacyService = new CrossHostArenaOptInService(legacyPath, () => true, () => true, () => now, () => "https://hub.example", httpClient);
+            Assert.That(legacyService.LoadViewModel().State.OptedIn, Is.True);
+            Assert.That(legacyService.LoadViewModel().State.LastSentWeekKey, Is.EqualTo("2027-W26"));
+
+            // Q3: reading via shared AdminPanel sees new matches written by another process and never writes to the file.
+            var bytesBefore = File.ReadAllBytes(s9StatePath);
+            var mtimeBefore = File.GetLastWriteTimeUtc(s9StatePath);
+            var readOnlyPreviews1 = laterService.BuildWeeklyPreviewsFromEnvironment(servers: null, saveFolder: saveRoot, brandName: "Valiant", accountName: "myacct");
+            Assert.That(readOnlyPreviews1[0].Matches, Is.EqualTo(1));
+            Assert.That(File.ReadAllBytes(s9StatePath), Is.EqualTo(bytesBefore));
+            Assert.That(File.GetLastWriteTimeUtc(s9StatePath), Is.EqualTo(mtimeBefore));
+
+            // External writer adds a second match.
+            var externalWriter = HNMO.GameLogic.PlugIns.Arena.ArenaStore.Open(s9StatePath);
+            externalWriter.Mutate(d =>
+            {
+                HNMO.GameLogic.PlugIns.Arena.ArenaRanking.Record(d, ("acc4", "MageD", "SM"), ("acc6", "ElfF", "FE"), now.UtcDateTime);
+                return (true, 0);
+            });
+            var bytesAfterExternal = File.ReadAllBytes(s9StatePath);
+            var mtimeAfterExternal = File.GetLastWriteTimeUtc(s9StatePath);
+
+            // Refresh sees the new match and still never writes.
+            var readOnlyPreviews2 = laterService.BuildWeeklyPreviewsFromEnvironment(servers: null, saveFolder: saveRoot, brandName: "Valiant", accountName: "myacct");
+            Assert.That(readOnlyPreviews2[0].Matches, Is.EqualTo(2));
+            Assert.That(File.ReadAllBytes(s9StatePath), Is.EqualTo(bytesAfterExternal));
+            Assert.That(File.GetLastWriteTimeUtc(s9StatePath), Is.EqualTo(mtimeAfterExternal));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
 }

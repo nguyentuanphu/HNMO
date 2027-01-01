@@ -52,7 +52,7 @@ public class SelectCharacterAction
         }
 
         var now = DateTime.UtcNow;
-        var banService = this._banService ?? BanManagerService.Default;
+        var banService = this._banService ?? BanManagerService.SharedDefault;
         var activeBan = banService.FindActiveCharacterBan(candidate.Name, now);
         var persistedBanned = candidate.CharacterStatus == CharacterStatus.Banned && !banService.HasExpiredCharacterBanOnly(candidate.Name, now);
         if (activeBan is not null || persistedBanned)

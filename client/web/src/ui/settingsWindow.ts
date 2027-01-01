@@ -73,6 +73,8 @@ export interface GameSettings {
   groundNames: boolean;
   /** Prevents right-drag and touch-rotate from turning the camera yaw. */
   cameraLocked: boolean;
+  /** Lightweight per-map weather particles and ambient/fog tint (tracker 67). */
+  mapWeather: boolean;
 }
 
 const DEFAULT_SETTINGS: GameSettings = {
@@ -86,6 +88,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   plainScreens: false,
   groundNames: false,
   cameraLocked: false,
+  mapWeather: true,
 };
 
 function pick<T>(list: readonly T[], value: unknown, fallback: T): T {
@@ -108,6 +111,7 @@ export function loadSettings(): GameSettings {
       plainScreens?: unknown;
       groundNames?: unknown;
       cameraLocked?: unknown;
+      mapWeather?: unknown;
     };
     const q = saved.quality ?? {};
     settings.quality = {
@@ -129,6 +133,7 @@ export function loadSettings(): GameSettings {
     settings.plainScreens = saved.plainScreens === true;
     if (typeof saved.groundNames === 'boolean') settings.groundNames = saved.groundNames;
     if (typeof saved.cameraLocked === 'boolean') settings.cameraLocked = saved.cameraLocked;
+    if (typeof saved.mapWeather === 'boolean') settings.mapWeather = saved.mapWeather;
   } catch {
     /* storage unavailable or damaged: defaults */
   }
@@ -143,6 +148,11 @@ export function plainScreensOn(): boolean {
 /** Whether camera yaw rotation (right-drag / touch rotate) is locked. */
 export function cameraLockedOn(): boolean {
   return loadSettings().cameraLocked;
+}
+
+/** Whether per-map weather particles and atmospheric lighting are enabled. */
+export function mapWeatherOn(): boolean {
+  return loadSettings().mapWeather;
 }
 
 /** Returns the active texture quality setting ('compressed' or 'original'). */
@@ -220,6 +230,8 @@ export interface SettingsActions {
   switchServer?: () => void;
   /** Called when the player locks or unlocks camera yaw rotation. */
   cameraLockedChanged?: (locked: boolean) => void;
+  /** Called when the player toggles per-map weather and atmospheric lighting. */
+  mapWeatherChanged?: (on: boolean) => void;
   /** Resets camera yaw and distance to the default view. */
   resetCamera?: () => void;
   /** Host-only Test mode speed state (hidden off-host, off test mode, or on real accounts). */
@@ -234,7 +246,7 @@ export class SettingsWindow {
   private readonly settings: GameSettings = loadSettings();
   private readonly model: OptionModel;
   private extras: {
-    lowSpec?: HTMLDivElement; batterySaver?: HTMLDivElement; wakeLock?: HTMLDivElement; plainScreens?: HTMLDivElement; perfMode?: HTMLDivElement; hidePlayers?: HTMLDivElement; hideWingsPets?: HTMLDivElement; reducedEffects?: HTMLDivElement; groundNames?: HTMLDivElement; cameraLock?: HTMLDivElement;
+    lowSpec?: HTMLDivElement; batterySaver?: HTMLDivElement; wakeLock?: HTMLDivElement; plainScreens?: HTMLDivElement; perfMode?: HTMLDivElement; hidePlayers?: HTMLDivElement; hideWingsPets?: HTMLDivElement; reducedEffects?: HTMLDivElement; mapWeather?: HTMLDivElement; groundNames?: HTMLDivElement; cameraLock?: HTMLDivElement;
     mute?: HTMLDivElement; viewValue?: HTMLDivElement; viewList?: HTMLDivElement; viewOptions: HTMLDivElement[];
     texValue?: HTMLDivElement; texList?: HTMLDivElement; texOptions: HTMLDivElement[];
     hudValue?: HTMLDivElement; hudList?: HTMLDivElement; hudOptions: HTMLDivElement[];
@@ -606,6 +618,17 @@ export class SettingsWindow {
         this.update();
       });
       reducedEffects.row.id = 'hnmo_reduced_effects';
+      const viGfx = currentLanguage() === 'vi';
+      const mapWeather = checkboxRow(viGfx ? 'Thời tiết & ánh sáng theo bản đồ' : 'Map weather & lighting', () => {
+        this.settings.mapWeather = !this.settings.mapWeather;
+        saveSettings(this.settings);
+        this.actions.mapWeatherChanged?.(this.settings.mapWeather);
+        this.update();
+      });
+      mapWeather.row.id = 'hnmo_map_weather';
+      mapWeather.row.title = viGfx
+        ? 'Hiệu ứng tuyết, mưa, đèn lồng và ánh sáng nhẹ theo từng bản đồ (tự giảm trên điện thoại).'
+        : 'Lightweight snow, rain, festival lanterns and fog tint per map (auto-reduced on phone/low-spec).';
       const groundNames = checkboxRow('Show item and zen names on the ground (Alt)', () => {
         this.setGroundNames(!(this.actions.groundNamesState?.() ?? this.settings.groundNames));
         this.update();
@@ -637,8 +660,8 @@ export class SettingsWindow {
       dropdown.append(value, list);
       row.append(label, dropdown);
       const first = graphics.querySelector(':scope > .option-section');
-      if (first) first.after(lowSpec.row, batterySaver.row, perfMode.row, hidePlayers.row, hideWingsPets.row, reducedEffects.row, groundNames.row, row);
-      else graphics.prepend(lowSpec.row, batterySaver.row, perfMode.row, hidePlayers.row, hideWingsPets.row, reducedEffects.row, groundNames.row, row);
+      if (first) first.after(lowSpec.row, batterySaver.row, perfMode.row, hidePlayers.row, hideWingsPets.row, reducedEffects.row, mapWeather.row, groundNames.row, row);
+      else graphics.prepend(lowSpec.row, batterySaver.row, perfMode.row, hidePlayers.row, hideWingsPets.row, reducedEffects.row, mapWeather.row, groundNames.row, row);
       const tex = this.dropdownRow('Texture quality', TEXTURE_QUALITY_DROPDOWN, TEXTURE_QUALITY_LABELS);
       tex.row.id = 'hnmo_texture_quality';
       row.after(tex.row);
@@ -661,7 +684,7 @@ export class SettingsWindow {
       this.extras = {
         ...this.extras,
         lowSpec: lowSpec.box, batterySaver: batterySaver.box, perfMode: perfMode.box, hidePlayers: hidePlayers.box,
-        hideWingsPets: hideWingsPets.box, reducedEffects: reducedEffects.box, groundNames: groundNames.box,
+        hideWingsPets: hideWingsPets.box, reducedEffects: reducedEffects.box, mapWeather: mapWeather.box, groundNames: groundNames.box,
         viewValue: value, viewList: list, viewOptions: options,
         texValue: tex.value, texList: tex.list, texOptions: tex.options,
       };
@@ -911,6 +934,7 @@ export class SettingsWindow {
     this.extras.hidePlayers?.classList.toggle('checked', q.hideOtherPlayers);
     this.extras.hideWingsPets?.classList.toggle('checked', q.hideWingsPets);
     this.extras.reducedEffects?.classList.toggle('checked', q.reducedEffects);
+    this.extras.mapWeather?.classList.toggle('checked', this.settings.mapWeather);
     this.extras.groundNames?.classList.toggle('checked', this.actions.groundNamesState?.() ?? this.settings.groundNames);
     this.extras.cameraLock?.classList.toggle('checked', this.settings.cameraLocked);
     mute?.classList.toggle('checked', audioSystem().getSettings().muted);

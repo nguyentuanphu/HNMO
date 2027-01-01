@@ -275,6 +275,97 @@ public class HostFeatureRulesTests
         }
     }
 
+    /// <summary>
+    /// A signed Hub policy with <c>developerMachine: true</c> and all host features enabled (including
+    /// <see cref="HostFeatureKeys.SeveralSeasons"/>) opens all four realms including Arena with no Google/Hub link.
+    /// </summary>
+    [Test]
+    public void DeveloperMachineSignedPolicy_AllowsAllFourRealmsAndArenaWithoutHubLink()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-dev-point1-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var generator = new Ed25519KeyPairGenerator();
+            generator.Init(new Ed25519KeyGenerationParameters(new SecureRandom()));
+            var privateKey = (Ed25519PrivateKeyParameters)generator.GenerateKeyPair().Private;
+            var der = SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(privateKey.GeneratePublicKey()).GetDerEncoded();
+            var pubPem = Encoding.ASCII.GetBytes($"-----BEGIN PUBLIC KEY-----\n{Convert.ToBase64String(der)}\n-----END PUBLIC KEY-----\n");
+
+            const string machineId = "0123456789ABCDEF";
+            var allFeatures = new JsonObject();
+            foreach (var feature in HostFeatureRules.All)
+            {
+                allFeatures[feature.Key] = true;
+            }
+
+            var claims = new JsonObject
+            {
+                ["version"] = 1,
+                ["machine"] = machineId,
+                ["enforceFeatureGates"] = false,
+                ["globalDisable"] = new JsonArray(),
+                ["enabledFeatures"] = new JsonArray(),
+                ["disabledFeatures"] = new JsonArray(),
+                ["revision"] = 1,
+                ["issuedAt"] = Now.ToString("O"),
+                ["expiresAt"] = Now.AddDays(14).ToString("O"),
+                ["folderLimitEnforced"] = false,
+                ["developerMachine"] = true,
+                ["hostRules"] = new JsonObject
+                {
+                    ["host"] = new JsonObject { ["features"] = allFeatures },
+                },
+            };
+            var payload = Encoding.UTF8.GetBytes(claims.ToJsonString());
+            byte[] input = [.. FeaturePolicyVerifier.FeaturePolicyDomainPrefix, .. payload];
+            var signer = new Ed25519Signer();
+            signer.Init(true, privateKey);
+            signer.BlockUpdate(input, 0, input.Length);
+            claims["payload"] = Convert.ToBase64String(payload);
+            claims["signature"] = Convert.ToBase64String(signer.GenerateSignature());
+
+            var doc = new JsonObject { ["FeaturePolicy"] = claims };
+            File.WriteAllText(Path.Combine(tempDir, "developer-hub.json"), doc.ToJsonString());
+
+            var unlinked = new HostHubLinkStatus(false, null, null, [], null, "not_linked");
+            var allFourWithArena = new HostSettings
+            {
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+                ArenaEnabled = true,
+                ClassicEnabled = true,
+            };
+
+            Assert.That(SavedHostRules.IsSeveralSeasonsAllowed(tempDir, isLinked: false, Now, machineId, string.Empty, pubPem), Is.True);
+            var rules = SavedHostRules.ReadForAdmission(tempDir, isLinked: false, Now, machineId, string.Empty, pubPem);
+            Assert.That(HostFeatureRules.All.All(f => rules.IsAllowed(f.Key)), Is.True);
+
+            var admission = SeasonAdmissionService.CreateForTests(
+                tempDir,
+                pubPem,
+                linkStatusReader: () => unlinked,
+                machineIdProvider: () => machineId,
+                legacyMachineIdProvider: () => string.Empty);
+
+            var proposed = admission.EvaluateSave(allFourWithArena, current: null, overrideLinkStatus: unlinked);
+            Assert.That(proposed.Allowed, Is.True);
+            Assert.That(proposed.EnabledCount, Is.EqualTo(4));
+            Assert.That(proposed.MaxAllowed, Is.EqualTo(4));
+
+            var arenaStart = admission.EvaluateStart(allFourWithArena, targetSeason: HnmoSeasonInstance.Arena, overrideLinkStatus: unlinked);
+            Assert.That(arenaStart.Allowed, Is.True);
+
+            var bootPlan = admission.EvaluateBoot(allFourWithArena, unlinked);
+            Assert.That(bootPlan.Decision.Allowed, Is.True);
+            Assert.That(bootPlan.PermittedSeasons, Is.EquivalentTo(new[] { "s6", "s9", "arena", "classic" }));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
     private static string FindRepoRoot()
     {
         var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);

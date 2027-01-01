@@ -193,6 +193,13 @@ public class BotConfiguration
     public bool LongConversations { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets a value indicating whether bots occasionally post ambient persona chat in safe zones and markets
+    /// (see <see cref="OfflineSmartBotChatEngine"/>).
+    /// </summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_SmartAmbientChat_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_SmartAmbientChat_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public bool SmartAmbientChat { get; set; } = false;
+
+    /// <summary>
     /// Gets or sets a value indicating whether a bot in the party of a player fights the same monster as the player and
     /// waits for the player after a death (see <see cref="BotTeamPlay"/>).
     /// </summary>

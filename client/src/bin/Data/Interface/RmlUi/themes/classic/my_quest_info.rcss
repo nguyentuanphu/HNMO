@@ -56,7 +56,7 @@
 	padding: 0 2px;
 	box-sizing: border-box;
 	text-align: center;
-	font-size: 0.85em;
+	font-size: 0.72em;
 	font-weight: bold;
 	font-effect: outline(1px #000000);
 	color: #e6dac4;
@@ -80,9 +80,9 @@
 	border: 1px solid #d4b068;
 	decorator: image(myquest-classic-tab fill);
 }
-.tab-btn-quest { left: 0; width: 46px; --fit-w: 42px; }
-.tab-btn-jobchange { left: 46px; width: 52px; --fit-w: 48px; }
-.tab-btn-castletemple { left: 98px; width: 68px; --fit-w: 64px; }
+.tab-btn-quest { left: 0; width: 42px; --fit-w: 38px; }
+.tab-btn-jobchange { left: 43px; width: 54px; --fit-w: 50px; }
+.tab-btn-castletemple { left: 99px; width: 67px; --fit-w: 63px; }
 
 .quest-tab, .jobchange-tab, .castletemple-tab { position: absolute; left: 10px; top: 66px; width: 170px; height: 316px; }
 

@@ -154,6 +154,7 @@ public sealed class AdminPanelConsolidationTests
         Assert.That(page.FindAll("#bots-lifecycle"), Has.Count.EqualTo(1));
         Assert.That(page.FindAll("#bots-maps-poc"), Has.Count.EqualTo(1));
         Assert.That(page.FindAll("#bots-monitor"), Has.Count.EqualTo(1));
+        Assert.That(page.Find("#bots-smart-chat"), Is.Not.Null);
         Assert.That(page.Find("#bots-map-0").GetAttribute("type"), Is.EqualTo("checkbox"));
 
         // The sentence tells the result before anything is saved.

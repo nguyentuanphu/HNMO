@@ -18,6 +18,7 @@
 #include "GameShop/BalanceRefresh.h"
 #include "GameShop/GiftMode.h"
 #include "GameShop/HostBannerRequest.h"
+#include "GameShop/HostBrandRequest.h"
 #include "GameShop/StorageItemSelection.h"
 #include "UI/RmlBridge/RmlMemoryImage.h"
 
@@ -121,6 +122,9 @@ private:
     void RequestHostBanner();
     void PollHostBanner();
     void ShowHostBanner();
+    void RequestHostBrand();
+    void PollHostBrand();
+    void ShowHostBrand();
     // A previewed shop ($preview igs) sends nothing.
     bool SendsRequests() const;
 
@@ -134,6 +138,9 @@ private:
     GameShop::HostBanner m_HostBanner;
     GameShop::HostBannerRequest m_HostBannerRequest;
     UI::RmlBridge::MemoryImage m_HostBannerImage;
+    GameShop::HostBrand m_HostBrand;
+    GameShop::HostBrandRequest m_HostBrandRequest;
+    UI::RmlBridge::MemoryImage m_HostBrandImage;
 
     int m_iStorageTotalItemCnt;
     int m_iStorageCurrentPageItemCnt;
@@ -209,6 +216,7 @@ private:
         bool refreshLocked = false;
         Rml::String bannerSrc, bannerRect;
         bool bannerLinked = false;
+        Rml::String hostBrandSrc, hostBrandName, hostBrandTagline;
         Rml::String scriptVersion, bannerVersion;
     };
     void BindRmlModel(Rml::DataModelConstructor& c, InGameShopRmlModel& model);

@@ -147,6 +147,7 @@ using namespace mu::ui::window;
 #include "UI/Hnmo/HnmoGroup4Windows.h"
 #include "UI/Hnmo/HnmoGroup5Windows.h"
 #include "UI/Hnmo/HnmoGroup6And7Windows.h"
+#include "UI/Hnmo/HnmoInspectBridge.h"
 #include "UI/Hnmo/HnmoNpcBuyBackWindow.h"
 #include "UI/Hnmo/HnmoRankingWindow.h"
 #include "UI/Hnmo/HnmoStatWindows.h"
@@ -5764,6 +5765,7 @@ BOOL ReceiveDieExp(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         Hero->Damage = Damage;
         Hero->TargetCharacter = Index;
         CreatePoint(o->Position, Damage, Light);
+        MUHelper::g_MuHelper.RecordOwnKill(Key);
     }
     c->Dead = 1;
     c->Movement = false;
@@ -5835,6 +5837,7 @@ BOOL ReceiveDieExpLarge(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         Hero->AttackFlag = ATTACK_DIE;
         Hero->Damage = damageOfLastHit;
         Hero->TargetCharacter = Index;
+        MUHelper::g_MuHelper.RecordOwnKill(killedId);
     }
     else
     {
@@ -6224,6 +6227,10 @@ void ReceiveGetItem(std::span<const BYTE> ReceiveBuffer)
             if (shouldResyncInventory)
             {
                 RequestInventorySync();
+            }
+            else
+            {
+                MUHelper::g_MuHelper.RecordBagItemReceived(pickedItem);
             }
 
             wchar_t szItem[64] = {
@@ -14138,6 +14145,14 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         else if (!bIsC1C3 && subcode == 0x7C)
         {
             mu::ui::hnmo::CHnmoNpcBuyBackWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x7D)
+        {
+            mu::ui::hnmo::HnmoInspectBridge::HandleInspectPacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x7E)
+        {
+            mu::ui::hnmo::HnmoInspectBridge::HandlePrivacyPacket(ReceiveBuffer, static_cast<std::size_t>(Size));
         }
         else if (!bIsC1C3 && subcode == 0x12)
         {
