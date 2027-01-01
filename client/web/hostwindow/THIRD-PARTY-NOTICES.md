@@ -3,7 +3,7 @@
 ## Avalonia.Controls.WebView (12.1.2)
 
 - Package: `Avalonia.Controls.WebView` `12.1.2`
-- Source: https://github.com/AvaloniaUI/Avalonia.Controls.WebView
+- Source: NuGet package Avalonia.Controls.WebView, https://www.nuget.org/packages/Avalonia.Controls.WebView
 - License URL: https://www.nuget.org/packages/Avalonia.Controls.WebView/12.1.2/license
 - Copyright: Copyright 2019-2026 © AvaloniaUI OÜ
 
