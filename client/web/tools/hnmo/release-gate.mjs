@@ -50,6 +50,7 @@ export const ADMIN_NAV_ROUTES = Object.freeze([
   'logged-in',
   'economy-dashboard',
   'finish-setup',
+  'download',
   'brand',
   'custom-branding',
   'host-profile',
