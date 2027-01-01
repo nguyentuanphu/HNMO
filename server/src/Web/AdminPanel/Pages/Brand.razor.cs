@@ -185,7 +185,16 @@ public partial class Brand : ComponentBase
             var brandState = this.Services.GetService<HostBrandState>();
             var snapshot = await HostBrandResolver.LoadAsync(settingsService, persistence, brandState, this.FeatureGate).ConfigureAwait(true);
             this._brand = snapshot.Brand.Clone();
-            this._savedBrandName = snapshot.Brand.Name;
+            if (HostBrandSettings.IsDefaultServerName(this._brand.Name) && settingsService is not null)
+            {
+                var persistedName = settingsService.Load().Brand?.Name;
+                if (!HostBrandSettings.IsDefaultServerName(persistedName))
+                {
+                    this._brand.Name = persistedName!;
+                }
+            }
+
+            this._savedBrandName = this._brand.Name;
             if (HostBrandSettings.IsDefaultServerName(this._brand.Name))
             {
                 this._brand.Name = string.Empty;
@@ -313,15 +322,6 @@ public partial class Brand : ComponentBase
     {
         if (this._saving)
         {
-            return;
-        }
-
-        if (!this.IsWhiteLabelAllowed)
-        {
-            var disabledMsg = this.WhiteLabelDisabledMessage;
-            this._errors.Clear();
-            this._errors.Add(disabledMsg);
-            this.ToastService.ShowError(disabledMsg);
             return;
         }
 

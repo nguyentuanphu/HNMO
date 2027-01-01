@@ -394,12 +394,6 @@ public sealed class SetupWizardService : ISetupWizardService
     {
         ArgumentNullException.ThrowIfNull(draft);
 
-        var featureGate = this._services.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
-        if (!featureGate.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId))
-        {
-            return [HostBrandResolver.DescribeWhiteLabelLock(featureGate, isVi).Message];
-        }
-
         var existingBrand = await this.LoadBrandAsync(cancellationToken).ConfigureAwait(false);
         var nameErrors = ValidateCustomServerName(draft.Name, isVi, existingBrand.Name);
         if (nameErrors.Count > 0)
@@ -1553,12 +1547,6 @@ public sealed class SetupWizardService : ISetupWizardService
 
     private async Task<SetupWizardBrandDraft> LoadBrandAsync(CancellationToken cancellationToken)
     {
-        var featureGate = this._services.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
-        if (!featureGate.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId))
-        {
-            return new SetupWizardBrandDraft();
-        }
-
         if (this._services.GetService<ISetupWizardBrandAdapter>() is { } adapter)
         {
             return await adapter.LoadAsync(cancellationToken).ConfigureAwait(false);

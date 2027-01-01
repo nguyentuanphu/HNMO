@@ -712,51 +712,38 @@ public sealed class FinishSetupWizardTests : IDisposable
                 Assert.That(cut.Find("#wizard-brand-host-profile-link").GetAttribute("href"), Is.EqualTo("host-profile"));
                 Assert.That(cut.Find("#wizard-brand-google-step1").GetAttribute("title"), Is.Not.Null.And.Not.Empty);
 
-                // Inputs, /brand link, Save, and Save & Continue are hidden while locked; Back & Skip remain available.
-                Assert.That(cut.FindAll("#wizard-brand-name"), Is.Empty);
+                // White-label extras (description, /brand link) are hidden while locked,
+                // but Server Name, Save, Save & Continue, Back & Skip remain available even without Google.
+                Assert.That(cut.Find("#wizard-brand-name"), Is.Not.Null);
                 Assert.That(cut.FindAll("#wizard-brand-description"), Is.Empty);
                 Assert.That(cut.FindAll("#wizard-brand-page-link"), Is.Empty);
-                Assert.That(cut.FindAll("#wizard-save-step-2"), Is.Empty);
-                Assert.That(cut.FindAll("#wizard-next-2"), Is.Empty);
+                Assert.That(cut.Find("#wizard-save-step-2"), Is.Not.Null);
+                Assert.That(cut.Find("#wizard-next-2"), Is.Not.Null);
                 Assert.That(cut.Find("#wizard-prev-2"), Is.Not.Null);
                 Assert.That(cut.Find("#wizard-skip-step-2"), Is.Not.Null);
+
+                // Saving own server name works without Google/Hub link.
+                cut.Find("#wizard-brand-name").Input("Offline Realm");
+                cut.Find("#wizard-save-step-2").Click();
+                cut.WaitForElement("#wizard-status");
+                Assert.That(cut.Find("#wizard-status").TextContent, Does.Contain(savedToastText));
+                Assert.That(adapter.SaveCalls, Is.EqualTo(1));
+                Assert.That(host.WizardService.LoadChecklist().GameName, Is.True);
 
                 // Clicking Link Google on Step 1 switches cleanly to Step 1.
                 cut.Find("#wizard-brand-google-step1").Click();
                 cut.WaitForElement("#wizard-step-1");
 
-                // Re-render Step 2 and invoke internal SaveStep2BrandAsync via reflection to guarantee no "Brand settings saved." path exists.
-                cut.Find("#wizard-step-tab-2").Click();
-                cut.WaitForElement("#wizard-brand-feature-disabled");
-                var saveMethod = typeof(FinishSetup).GetMethod("SaveStep2BrandAsync", BindingFlags.Instance | BindingFlags.NonPublic);
-                var stateHasChanged = typeof(ComponentBase).GetMethod("StateHasChanged", BindingFlags.Instance | BindingFlags.NonPublic);
-                Assert.That(saveMethod, Is.Not.Null);
-                Assert.That(stateHasChanged, Is.Not.Null);
-                await cut.InvokeAsync(async () =>
-                {
-                    await ((Task)saveMethod!.Invoke(cut.Instance, [false])!).ConfigureAwait(true);
-                    stateHasChanged!.Invoke(cut.Instance, null);
-                }).ConfigureAwait(false);
-                Assert.That(cut.FindAll("#wizard-status"), Is.Empty);
-                Assert.That(cut.Find("#wizard-errors").TextContent, Does.Contain(expectedNotice));
-                Assert.That(cut.Markup, Does.Not.Contain(savedToastText));
-
-                // Service and both brand adapters refuse to save or mark GameName configured while OwnBrand is locked.
+                // Service and both brand adapters allow saving a custom server name even without Google.
                 var wizardErrors = await host.WizardService.SaveStep1BrandAsync(
-                    new SetupWizardBrandDraft { Name = "Locked MU", ShortDescription = "Blocked" },
+                    new SetupWizardBrandDraft { Name = "Offline MU" },
                     isVi).ConfigureAwait(false);
-                Assert.That(wizardErrors, Is.EqualTo(new[] { expectedNotice }));
-                Assert.That(adapter.SaveCalls, Is.EqualTo(0));
-                Assert.That(host.WizardService.LoadChecklist().GameName, Is.False);
-
-                var loadedLockedSnapshot = await host.WizardService.LoadAsync(isHostComputer: true).ConfigureAwait(false);
-                Assert.That(loadedLockedSnapshot.Brand.Name, Is.Empty);
-                Assert.That(loadedLockedSnapshot.Checklist.GameName, Is.False);
+                Assert.That(wizardErrors, Is.Empty);
 
                 var concreteBrandAdapter = new SetupWizardBrandAdapter(host.Persistence, host.Configurations);
                 Assert.That(
-                    await concreteBrandAdapter.SaveAsync(new SetupWizardBrandDraft { Name = "Locked MU" }, isVi).ConfigureAwait(false),
-                    Is.EqualTo(new[] { expectedNotice }));
+                    await concreteBrandAdapter.SaveAsync(new SetupWizardBrandDraft { Name = "Offline MU" }, isVi).ConfigureAwait(false),
+                    Is.Empty);
 
                 var unifiedServices = new ServiceCollection()
                     .AddSingleton<IHostSettingsService>(host.HostSettingsService)
@@ -765,10 +752,10 @@ public sealed class FinishSetupWizardTests : IDisposable
                     .BuildServiceProvider();
                 var unifiedBrandAdapter = new BrandSetupWizardAdapter(unifiedServices);
                 Assert.That(
-                    await unifiedBrandAdapter.SaveAsync(new SetupWizardBrandDraft { Name = "Locked MU" }, isVi).ConfigureAwait(false),
-                    Is.EqualTo(new[] { expectedNotice }));
+                    await unifiedBrandAdapter.SaveAsync(new SetupWizardBrandDraft { Name = "Offline MU" }, isVi).ConfigureAwait(false),
+                    Is.Empty);
 
-                // Negative control: once Google/Hub is linked, Step 2 unlocks and saves cleanly.
+                // Once Google/Hub is linked, full white-label description & /brand link also unlock.
                 HostFeatureSource.Use(now => new HostFeatureRules(isLinked: true, noticeEndsUtc: null, now));
                 using var unlockedContext = this.CreateWizardContext(host);
                 unlockedContext.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
@@ -782,7 +769,6 @@ public sealed class FinishSetupWizardTests : IDisposable
                 unlockedCut.WaitForElement("#wizard-status");
 
                 Assert.That(unlockedCut.Find("#wizard-status").TextContent, Does.Contain(savedToastText));
-                Assert.That(adapter.SaveCalls, Is.EqualTo(1));
                 Assert.That(host.WizardService.LoadChecklist().GameName, Is.True);
             }
         }

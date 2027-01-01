@@ -309,11 +309,17 @@ public partial class Index : IDisposable
                 return;
             }
 
-            var persistence = this.ServiceProvider.GetService<IPersistenceContextProvider>();
-            var brandState = this.ServiceProvider.GetService<HostBrandState>();
-            var gate = this.ServiceProvider.GetService<IHubFeatureGate>();
-            var snapshot = await HostBrandResolver.LoadAsync(settingsService, persistence, brandState, gate).ConfigureAwait(true);
-            this._needsCustomServerName = HostBrandSettings.IsDefaultServerName(snapshot.Brand.Name);
+            var rawName = settingsService.Load().Brand?.Name;
+            if (HostBrandSettings.IsDefaultServerName(rawName))
+            {
+                var persistence = this.ServiceProvider.GetService<IPersistenceContextProvider>();
+                var brandState = this.ServiceProvider.GetService<HostBrandState>();
+                var gate = this.ServiceProvider.GetService<IHubFeatureGate>();
+                var snapshot = await HostBrandResolver.LoadAsync(settingsService, persistence, brandState, gate).ConfigureAwait(true);
+                rawName = snapshot.Brand.Name;
+            }
+
+            this._needsCustomServerName = HostBrandSettings.IsDefaultServerName(rawName);
         }
         catch (Exception ex)
         {

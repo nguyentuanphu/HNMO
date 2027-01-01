@@ -257,7 +257,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
     {
         this._errors.Clear();
         this._statusMessage = null;
-        if (this.IsWhiteLabelAllowed && !this.HasSavedCustomServerName)
+        if (!this.HasSavedCustomServerName)
         {
             this._errors.Add(L(
                 "Save your own server name first before skipping this step.",
@@ -346,16 +346,6 @@ public partial class FinishSetup : ComponentBase, IDisposable
     {
         if (this._busy)
         {
-            return;
-        }
-
-        if (!this.IsWhiteLabelAllowed)
-        {
-            var disabledMsg = this.WhiteLabelDisabledMessage;
-            this._errors.Clear();
-            this._statusMessage = null;
-            this._errors.Add(disabledMsg);
-            this.ToastService?.ShowError(disabledMsg);
             return;
         }
 
