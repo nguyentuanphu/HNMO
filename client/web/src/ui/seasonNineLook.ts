@@ -200,18 +200,52 @@ export const S9_FALLBACK_WINDOW_CSS = `
   background-color: #16100c !important;
   background-image: url("__S9_ART__/panel_scrim_s9.png") !important;
   background-size: 100% 100% !important;
-  border-color: #8a6d3b !important;
+  background-repeat: no-repeat !important;
+  border: 1px solid #8a6d3b !important;
   box-shadow: inset 0 0 0 1px rgba(212, 175, 110, 0.35), inset 0 0 0 2px #5e4724, 0 4px 16px rgba(0, 0, 0, 0.65) !important;
   color: #e6dcc8 !important;
 }
-#panel :is(.title, .panel-title, .dialog-title, #title) {
+/* Hide old legacy/modern stone frames inside the single Season 9 bronze frame (keep #frame flow height). */
+#panel > #back,
+#panel > #frame > #box_top,
+#panel > #frame > #box_bottom,
+#panel > #frame > .box-strip,
+#panel > .msg-frame,
+#panel > .frame,
+#panel > .bg,
+#panel > #frame_up,
+#panel > #frame_down,
+#panel > .frame-middles,
+#panel > .frame-middle {
+  background: none !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+#panel > #frame > #box_top,
+#panel > #frame > #box_bottom,
+#panel > #frame > .box-strip {
+  visibility: hidden !important;
+}
+#panel > .hnmo-title-banner {
+  background-color: transparent !important;
+  background-image: url("__S9_ART__/header_plate_s9.png") !important;
+  background-size: 100% 100% !important;
+  background-repeat: no-repeat !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+#panel :is(.title, .panel-title, .dialog-title, #title, .hnmo-title) {
   color: #ffe0a0 !important;
 }
 #panel :is(button, .btn, .dialog-btn, .box-btn, .entry-btn, .menu-btn, .hnmo-btn, .kanturu-btn, .temple-btn, .igs-btn):not(.close-btn):not(#btn_close):not(#btn_exit):not(.hnmo-close):not(#frame_corner_close):not(#igs_close):not(.tab-btn):not(.hnmo-tab):not(.page-btn):not(.igs-page-btn):not(.igs-storage-page-btn):not(.arrow-btn):not(.icon-btn):not(.igs-icon-btn):not(.modern-icon-btn-px):not(.nq-more-up):not(.nq-more-down) {
   color: #f0e2c0 !important;
+  background-color: transparent !important;
   background-image: url("__S9_ART__/btn_plate_s9.png") !important;
   background-size: 100% 100% !important;
-  border-color: #9e7a43 !important;
+  background-repeat: no-repeat !important;
+  border: 1px solid #9e7a43 !important;
+  box-shadow: none !important;
 }
 #panel :is(button, .btn, .dialog-btn, .box-btn, .entry-btn, .menu-btn, .hnmo-btn, .kanturu-btn, .temple-btn, .igs-btn):not(.close-btn):not(#btn_close):not(#btn_exit):not(.hnmo-close):not(#frame_corner_close):not(#igs_close):not(.tab-btn):not(.hnmo-tab):not(.page-btn):not(.igs-page-btn):not(.igs-storage-page-btn):not(.arrow-btn):not(.icon-btn):not(.igs-icon-btn):not(.modern-icon-btn-px):not(.nq-more-up):not(.nq-more-down):hover:not(:disabled) {
   color: #ffffff !important;

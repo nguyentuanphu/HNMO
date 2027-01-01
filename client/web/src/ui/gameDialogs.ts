@@ -449,6 +449,28 @@ export class MessageBox {
     this.doc = doc;
     doc.host.className = `rml-document rml-message_box_view game-dialog ${tag}`.trim();
     doc.host.style.zIndex = '95';
+    // Lay out generic message_box_view buttons (1, 2, or with input) inside the bottom of #panel
+    // instead of letting position:absolute collapse them onto (0,0).
+    if (!doc.root.querySelector('style[data-msgbox-buttons]')) {
+      const style = document.createElement('style');
+      style.setAttribute('data-msgbox-buttons', '');
+      style.textContent = `
+        #panel:not([data-kind="blood-castle-result"]):not([data-kind="chaos-castle-result"]):not([data-kind="devil-square-rank"]):not([data-kind="gem-disjoint"]):not([data-kind="guild-appoint"]) #buttons {
+          position: absolute; left: 12px; right: 12px; bottom: 18px;
+          display: flex; flex-direction: row; justify-content: center; align-items: center; gap: 8px;
+          pointer-events: none;
+        }
+        #panel:not([data-kind="blood-castle-result"]):not([data-kind="chaos-castle-result"]):not([data-kind="devil-square-rank"]):not([data-kind="gem-disjoint"]):not([data-kind="guild-appoint"]) #buttons .box-btn {
+          position: relative; left: auto; top: auto; right: auto; bottom: auto;
+          min-width: 72px; max-width: 100%; height: 26px; padding: 0 10px; box-sizing: border-box;
+          display: flex; align-items: center; justify-content: center; pointer-events: auto;
+        }
+        #panel:not([data-kind="blood-castle-result"]):not([data-kind="chaos-castle-result"]):not([data-kind="devil-square-rank"]):not([data-kind="gem-disjoint"]):not([data-kind="guild-appoint"]) #buttons .box-label {
+          position: relative; left: auto; top: auto; transform: none !important; white-space: nowrap;
+        }
+      `;
+      doc.root.appendChild(style);
+    }
     doc.$('#panel')?.addEventListener('pointerdown', (event) => event.stopPropagation());
     placeStage(doc);
     window.addEventListener('resize', this.onResize);
