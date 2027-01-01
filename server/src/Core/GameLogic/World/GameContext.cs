@@ -53,6 +53,7 @@ public class GameContext : IGameContext, IAsyncDisposable
     private readonly PeriodicWork _sharedBanCheck;
     private readonly PeriodicWork _duplicateItemScan;
     private readonly PeriodicWork _auctionSettlement;
+    private readonly PeriodicWork _activityLog;
     private readonly TaskCompletionSource _end = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly AsyncLocal<MapInMaking?> _mapInMaking = new();
     private int _waitingForLoginCount;
@@ -103,6 +104,7 @@ public class GameContext : IGameContext, IAsyncDisposable
         this.DuelRules = new CurrentDuelRules(this);
         this.ClearMasterRules = GameLogic.ClearMasterRules.Instance;
         this.EventRules = HnmoEventRules.Instance;
+        this.ActivityLog = new(clock: this.Clock, logger: loggerFactory.CreateLogger<ActivityLog.ActivityLogService>());
         this._tasks = new(this.Clock, this._logger, () => TaskInterval, () => this.PlugInManager.GetPlugInPoint<IPeriodicTaskPlugIn>()?.ExecuteTaskAsync(this) ?? default);
         this._recovery = new(this.Clock, this._logger, this.GetRecoveryInterval, this.RecoverAsync);
         this._eachSecond = new(this.Clock, this._logger, () => TaskInterval, this.PartyManager.UpdateAsync);
@@ -111,6 +113,7 @@ public class GameContext : IGameContext, IAsyncDisposable
         this._sharedBanCheck = new(this.Clock, this._logger, () => GameLogic.AccountBlocks.SharedAccountBanCheckInterval, () => this.AccountBlocks.CheckSharedAccountBansAsync(this.Clock.UtcNow));
         this._duplicateItemScan = new(this.Clock, this._logger, this.GetNextDuplicateScanDelay, this.RunDuplicateItemScanAsync);
         this._auctionSettlement = new(this.Clock, this._logger, () => PlugIns.ItemAuction.ItemAuctionService.SettlementInterval, this.RunAuctionSettlementAsync);
+        this._activityLog = new(this.Clock, this._logger, () => TimeSpan.FromSeconds(5), this.RunActivityLogTickAsync);
         this.WarnAboutMissingKinds();
     }
 
@@ -131,6 +134,9 @@ public class GameContext : IGameContext, IAsyncDisposable
 
     /// <summary>Gets the features which can be switched on and off.</summary>
     public FeaturePlugInContainer FeaturePlugIns { get; }
+
+    /// <summary>Gets the activity log service for this game context.</summary>
+    public ActivityLog.ActivityLogService ActivityLog { get; }
 
     /// <inheritdoc />
     public ILoggerFactory LoggerFactory { get; }
@@ -503,6 +509,7 @@ public class GameContext : IGameContext, IAsyncDisposable
             this._sharedBanCheck.Stop();
             this._duplicateItemScan.Stop();
             this._auctionSettlement.Stop();
+            this._activityLog.Stop();
         }
     }
 
@@ -521,6 +528,7 @@ public class GameContext : IGameContext, IAsyncDisposable
                 this._sharedBanCheck.Start();
                 this._duplicateItemScan.Start();
                 this._auctionSettlement.Start();
+                this._activityLog.Start();
             }
         }
     }
@@ -548,6 +556,7 @@ public class GameContext : IGameContext, IAsyncDisposable
                 this._sharedBanCheck.Stop();
                 this._duplicateItemScan.Stop();
                 this._auctionSettlement.Stop();
+                this._activityLog.Stop();
             }
         }
 
@@ -565,7 +574,7 @@ public class GameContext : IGameContext, IAsyncDisposable
                 await this.WaitForAsync(miniGames.DisposeAsync().AsTask()).ConfigureAwait(false);
             }
 
-            await this.WaitForAsync(Task.WhenAll(this._tasks.End, this._recovery.End, this._eachSecond.End, this._marketRecovery.End, this._guildWarRetry.End, this._sharedBanCheck.End, this._duplicateItemScan.End, this._auctionSettlement.End)).ConfigureAwait(false);
+            await this.WaitForAsync(Task.WhenAll(this._tasks.End, this._recovery.End, this._eachSecond.End, this._marketRecovery.End, this._guildWarRetry.End, this._sharedBanCheck.End, this._duplicateItemScan.End, this._auctionSettlement.End, this._activityLog.End)).ConfigureAwait(false);
             List<Task> maps;
             lock (this._lock)
             {
@@ -834,6 +843,12 @@ public class GameContext : IGameContext, IAsyncDisposable
         {
             this._logger.LogError(exception, "Jewel Bank pending freeze retry failed.");
         }
+    }
+
+    private ValueTask RunActivityLogTickAsync()
+    {
+        this.ActivityLog.Tick(this.Clock.UtcNow);
+        return default;
     }
 
     private sealed record MapInMaking(GameMap Map, TaskCompletionSource<GameMap?> Source, MapInMaking? Outer);

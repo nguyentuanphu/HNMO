@@ -215,6 +215,11 @@ public sealed class GameServerFactory(
                     stateStore,
                     new ItemAuctionConfiguration { FileName = HnmoSaveFolder.DefaultStateFileName },
                     loggerFactory.CreateLogger<ItemAuctionService>()));
+            if (server.Context is GameContext activityGameContext)
+            {
+                activityGameContext.ActivityLog.ConfigurePersistence(
+                    new HNMO.GameLogic.ActivityLog.HnmoStateStoreActivityLogPersistence(stateStore, HnmoSaveFolder.DefaultStateFileName));
+            }
         }
 
         HostFeatureSwitches.SetFor(server.Context, hostSettings.PlanFeatureSwitches);
