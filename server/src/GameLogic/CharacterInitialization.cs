@@ -48,6 +48,17 @@ public static class CharacterInitialization
         return string.IsNullOrWhiteSpace(nameRegex) || Regex.IsMatch(name, nameRegex);
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, System.Threading.SemaphoreSlim> AccountSlotLocks = new();
+
+    /// <summary>
+    /// Gets the process-wide per-account lock shared by game-server and admin-panel character creation
+    /// so both read persisted slots and allocate the next free slot without racing.
+    /// </summary>
+    /// <param name="accountId">The account identifier.</param>
+    /// <returns>The semaphore guarding slot allocation for that account.</returns>
+    public static System.Threading.SemaphoreSlim GetAccountSlotLock(Guid accountId)
+        => AccountSlotLocks.GetOrAdd(accountId, static _ => new System.Threading.SemaphoreSlim(1, 1));
+
     /// <summary>
     /// Gets the first character slot of the account which isn't used by a character.
     /// </summary>
@@ -55,12 +66,37 @@ public static class CharacterInitialization
     /// <param name="configuration">The game configuration, which defines the available slots.</param>
     /// <returns>The free slot; or <c>null</c>, if all slots are used.</returns>
     public static byte? GetFreeCharacterSlot(this Account account, GameConfiguration configuration)
+        => GetFreeCharacterSlot(account.Characters.Select(c => c.CharacterSlot), configuration);
+
+    /// <summary>
+    /// Gets the first free character slot in <c>[0, configuration.MaximumCharactersPerAccount)</c> not present in <paramref name="usedSlots"/>.
+    /// </summary>
+    /// <param name="usedSlots">The slots already occupied.</param>
+    /// <param name="configuration">The game configuration defining <see cref="GameConfiguration.MaximumCharactersPerAccount"/>.</param>
+    /// <returns>The lowest free slot; or <c>null</c> when every allowed slot is used.</returns>
+    public static byte? GetFreeCharacterSlot(IEnumerable<byte> usedSlots, GameConfiguration configuration)
     {
-        var usedSlots = account.Characters.Select(c => (int)c.CharacterSlot);
-        return Enumerable.Range(0, configuration.MaximumCharactersPerAccount)
-            .Except(usedSlots)
-            .Select(slot => (byte?)slot)
-            .FirstOrDefault();
+        var maxSlots = Math.Max(0, configuration.MaximumCharactersPerAccount);
+        if (maxSlots <= 0)
+        {
+            return null;
+        }
+
+        var used = new HashSet<int>();
+        foreach (var slot in usedSlots)
+        {
+            used.Add(slot);
+        }
+
+        for (var slot = 0; slot < maxSlots && slot <= byte.MaxValue; slot++)
+        {
+            if (!used.Contains(slot))
+            {
+                return (byte)slot;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

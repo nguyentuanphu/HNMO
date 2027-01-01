@@ -1590,7 +1590,20 @@ public static class LegacyServerImportEngine
 
             var character = persistenceContext.CreateNew<Character>();
             character.Name = crow.Name;
-            character.CharacterSlot = (byte)Math.Min(4, ownerAccount.Characters.Count);
+            var usedSlots = ownerAccount.Characters.Select(c => (int)c.CharacterSlot).ToHashSet();
+            byte nextSlot = 0;
+            while (usedSlots.Contains(nextSlot) && nextSlot < byte.MaxValue)
+            {
+                nextSlot++;
+            }
+
+            if (usedSlots.Contains(nextSlot))
+            {
+                result.SkippedCount++;
+                continue;
+            }
+
+            character.CharacterSlot = nextSlot;
             persistenceContext.InitializeNewCharacter(character, charClass);
             character.LevelUpPoints = crow.LevelUpPoints;
             character.Experience = crow.Experience;

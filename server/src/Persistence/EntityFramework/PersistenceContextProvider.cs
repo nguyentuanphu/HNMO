@@ -202,6 +202,7 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
 
                 await PostgresBootstrap.EnsureSharedSchemaAsync(connString, bootstrapLogger).ConfigureAwait(false);
                 await PostgresBootstrap.EnsureCaseInsensitiveNameIndexesAsync(connString, bootstrapLogger).ConfigureAwait(false);
+                await PostgresBootstrap.RepairDuplicateCharacterSlotsAndEnsureIndexAsync(connString, logger: bootstrapLogger).ConfigureAwait(false);
                 return;
             }
 
@@ -221,6 +222,9 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
             await PostgresBootstrap.EnsureCaseInsensitiveNameIndexesAsync(
                 connString,
                 this._loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
+            await PostgresBootstrap.RepairDuplicateCharacterSlotsAndEnsureIndexAsync(
+                connString,
+                logger: this._loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
         }
         else
         {

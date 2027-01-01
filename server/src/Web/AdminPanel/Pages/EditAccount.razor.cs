@@ -212,6 +212,11 @@ public partial class EditAccount : EditBase
             before,
             this.ServiceProvider.GetService(typeof(IDataSource<GameConfiguration>)) as IDataSource<GameConfiguration>).ConfigureAwait(true);
 
+        await ValidateCharacterSlotsAsync(
+            context,
+            account,
+            this.ServiceProvider.GetService(typeof(IDataSource<GameConfiguration>)) as IDataSource<GameConfiguration>).ConfigureAwait(true);
+
         var gift = before.GiftsIn(account);
         if (gift.NewItems.Count == 0 && gift.ImprovedItems.Count == 0 && gift.Raised.Count == 0)
         {
@@ -363,6 +368,52 @@ public partial class EditAccount : EditBase
                 throw new HostVisibleException(L(
                     $"A character named '{character.Name}' already exists.",
                     $"Đã có nhân vật tên '{character.Name}'."));
+            }
+        }
+    }
+
+    /// <summary>Validates that no character slot exceeds the configured maximum or collides with another character on the account.</summary>
+    internal static async Task ValidateCharacterSlotsAsync(
+        IContext context,
+        Account account,
+        IDataSource<GameConfiguration>? configSource)
+    {
+        var maxSlots = 5;
+        if (configSource is not null)
+        {
+            var gameConfig = await configSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(true);
+            if (gameConfig is not null && gameConfig.MaximumCharactersPerAccount > 0)
+            {
+                maxSlots = gameConfig.MaximumCharactersPerAccount;
+            }
+        }
+
+        var seenSlots = new HashSet<byte>();
+        foreach (var character in account.Characters)
+        {
+            if (character.CharacterSlot >= maxSlots)
+            {
+                throw new HostVisibleException(L(
+                    $"Character slot {character.CharacterSlot} for '{character.Name}' is outside the allowed range (0–{maxSlots - 1}).",
+                    $"Ô nhân vật {character.CharacterSlot} của '{character.Name}' vượt quá giới hạn cho phép (0–{maxSlots - 1})."));
+            }
+
+            if (!seenSlots.Add(character.CharacterSlot))
+            {
+                throw new HostVisibleException(L(
+                    $"Character slot {character.CharacterSlot} is already used by another character on this account.",
+                    $"Ô nhân vật {character.CharacterSlot} đã được dùng bởi nhân vật khác trong tài khoản này."));
+            }
+
+            if (context is IPlayerContext slotPlayerContext)
+            {
+                var persistedSlots = await slotPlayerContext.GetUsedCharacterSlotsAsync(account.GetId(), character.GetId()).ConfigureAwait(true);
+                if (persistedSlots.Contains(character.CharacterSlot))
+                {
+                    throw new HostVisibleException(L(
+                        $"Character slot {character.CharacterSlot} is already used by another character on this account.",
+                        $"Ô nhân vật {character.CharacterSlot} đã được dùng bởi nhân vật khác trong tài khoản này."));
+                }
             }
         }
     }

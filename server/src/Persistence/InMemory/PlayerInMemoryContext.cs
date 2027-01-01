@@ -486,6 +486,29 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
     }
 
     /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<byte>> GetUsedCharacterSlotsAsync(Guid accountId, Guid? excludeCharacterId = null, CancellationToken cancellationToken = default)
+    {
+        if (accountId == Guid.Empty)
+        {
+            return [];
+        }
+
+        var accounts = await this.Provider.GetRepository<Account>()
+            .GetAllAsync(cancellationToken)
+            .ConfigureAwait(false);
+        var account = accounts.FirstOrDefault(a => a.GetId() == accountId);
+        if (account is null)
+        {
+            return [];
+        }
+
+        return account.Characters
+            .Where(c => excludeCharacterId == null || c.GetId() != excludeCharacterId.Value)
+            .Select(c => c.CharacterSlot)
+            .ToList();
+    }
+
+    /// <inheritdoc />
     public async ValueTask<DataModel.Entities.CharacterStatus?> GetCharacterStatusAsync(string characterName, CancellationToken cancellationToken = default)
     {
         var characters = await this.Provider.GetRepository<Character>()
