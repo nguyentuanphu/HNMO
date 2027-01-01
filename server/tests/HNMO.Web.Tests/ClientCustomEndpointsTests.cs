@@ -7,8 +7,11 @@
 namespace HNMO.Web.Tests;
 
 using System;
+using System.Collections.Generic;
+using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
+using HNMO.GameLogic.CustomModules;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Http;
@@ -61,5 +64,48 @@ public sealed class ClientCustomEndpointsTests
         // Instant revoke -> 204
         sync.Revoke("map-0");
         Assert.That(ClientCustomContentEndpoints.ServeMapOverride(sync, 0, null, now).StatusCode, Is.EqualTo(StatusCodes.Status204NoContent));
+    }
+
+    [Test]
+    public void ServeCustomVisualsSlice_EnforcesETag304_And204WhenOffOrExpired()
+    {
+        var now = DateTimeOffset.Parse("2027-01-01T12:00:00Z");
+        var emptyStore = new CustomModulesPackStore();
+
+        // Off/missing -> 204
+        Assert.That(
+            ClientCustomContentEndpoints.ServeCustomVisualsSlice("s6", null, now, emptyStore).StatusCode,
+            Is.EqualTo(StatusCodes.Status204NoContent));
+
+        var store = new CustomModulesPackStore();
+        var field = typeof(CustomModulesPackStore).GetField("_packsByRealm", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var dict = (Dictionary<string, SignedCustomPackPayload>)field.GetValue(store)!;
+        dict["s6"] = new SignedCustomPackPayload
+        {
+            RealmKey = "s6",
+            Revision = 3,
+            ExpiresAtUtc = now.AddDays(5),
+            Switches = new Dictionary<string, bool> { ["titles"] = true },
+            TitlesConfig = [new SignedTitleDefinition { Id = "t1", TitleText = new LocalizedLabel { En = "Champion", Vi = "Quán quân" } }],
+        };
+
+        // Active -> 200 with ETag & SHA-256
+        var ok200 = ClientCustomContentEndpoints.ServeCustomVisualsSlice("s6", null, now, store);
+        Assert.Multiple(() =>
+        {
+            Assert.That(ok200.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+            Assert.That(ok200.ETag, Is.Not.Null.And.Not.Empty);
+            Assert.That(ok200.Sha256Hex, Is.Not.Null.And.Not.Empty);
+            Assert.That(Encoding.UTF8.GetString(ok200.BodyBytes), Does.Contain("Champion"));
+        });
+
+        // Matching If-None-Match -> 304
+        var notMod304 = ClientCustomContentEndpoints.ServeCustomVisualsSlice("s6", ok200.ETag, now, store);
+        Assert.That(notMod304.StatusCode, Is.EqualTo(StatusCodes.Status304NotModified));
+
+        // Expired -> 204
+        Assert.That(
+            ClientCustomContentEndpoints.ServeCustomVisualsSlice("s6", null, now.AddDays(6), store).StatusCode,
+            Is.EqualTo(StatusCodes.Status204NoContent));
     }
 }
