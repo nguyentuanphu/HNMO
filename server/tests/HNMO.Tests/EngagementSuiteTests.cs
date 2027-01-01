@@ -394,7 +394,7 @@ public sealed class EngagementSuiteTests
     public void DailyQuestProgressAndClaimRefusalReasons_WorkAsExpected()
     {
         var backend = new InMemoryHnmoPlayerStateRowBackend();
-        var svc = new DailyQuestsAndPassService(backend);
+        var svc = new DailyQuestsAndPassService(backend, () => EngagementPolicyHelper.ResolveHostTimeZone(EngagementPolicyHelper.SydneyTimeZoneId));
         var cfg = CreateDailyConfig();
         var policy = CreateValidPolicy(EngagementPolicyHelper.DailyQuestsPassFeatureId);
         var accId = Guid.NewGuid();
@@ -440,12 +440,63 @@ public sealed class EngagementSuiteTests
             ],
             []);
 
-        var svc = new DailyQuestsAndPassService(backend);
+        var svc = new DailyQuestsAndPassService(backend, () => EngagementPolicyHelper.ResolveHostTimeZone(EngagementPolicyHelper.SydneyTimeZoneId));
         var quests = svc.GetDailyQuestProgress(accId, cfg, BaseNow);
         Assert.That(quests.First(q => q.Quest.QuestId == "dq_kills").Current, Is.EqualTo(7));
 
         var passState = svc.GetPassProgress(accId, $"{accId:N}"[..16], cfg);
         Assert.That(passState.Points, Is.EqualTo(42));
         Assert.That(passState.ClaimedTiers, Contains.Item(10));
+    }
+
+    /// <summary>
+    /// Verifies that daily quests/pass date keys and weekly ranking Sunday 23:59 cutovers use the host's configured
+    /// timezone (Viet Nam UTC+7 and USA Eastern with DST) across all four seasons, defaulting to <see cref="TimeZoneInfo.Local"/>.
+    /// </summary>
+    [Test]
+    public void HostTimeZone_AppliesToVietnamAndUsaWithDstAcrossAllFourSeasons()
+    {
+        Assert.That(EngagementPolicyHelper.ResolveHostTimeZone(null).Id, Is.EqualTo(TimeZoneInfo.Local.Id));
+
+        var vnZone = EngagementPolicyHelper.ResolveHostTimeZone("Asia/Ho_Chi_Minh");
+        var usZone = EngagementPolicyHelper.ResolveHostTimeZone("America/New_York");
+
+        // 2026-07-05 17:30 UTC:
+        // - Viet Nam (UTC+7): 2026-07-06 00:30 Monday (already next day, NOT Sunday 23:59)
+        // - USA New York (EDT UTC-4 in July): 2026-07-05 13:30 Sunday
+        var julyMoment = new DateTimeOffset(2026, 7, 5, 17, 30, 0, TimeSpan.Zero);
+        Assert.That(EngagementPolicyHelper.GetDateKey(julyMoment, vnZone), Is.EqualTo("2026-07-06"));
+        Assert.That(EngagementPolicyHelper.GetDateKey(julyMoment, usZone), Is.EqualTo("2026-07-05"));
+        Assert.That(WeeklyRankingsService.IsSundayCutoverWindow(julyMoment, out _, vnZone), Is.False);
+        Assert.That(WeeklyRankingsService.IsSundayCutoverWindow(julyMoment, out _, usZone), Is.False);
+
+        // USA EDT (UTC-4) Sunday 23:59 = Monday 03:59 UTC (2026-07-06T03:59Z); EST (UTC-5) Sunday 23:59 = Monday 04:59 UTC (2026-01-12T04:59Z).
+        var usSummerCutover = new DateTimeOffset(2026, 7, 6, 3, 59, 0, TimeSpan.Zero);
+        var usWinterCutover = new DateTimeOffset(2026, 1, 12, 4, 59, 0, TimeSpan.Zero);
+        Assert.That(WeeklyRankingsService.IsSundayCutoverWindow(usSummerCutover, out _, usZone), Is.True);
+        Assert.That(WeeklyRankingsService.IsSundayCutoverWindow(usWinterCutover, out _, usZone), Is.True);
+
+        // Viet Nam (UTC+7) Sunday 23:59 = Sunday 16:59 UTC.
+        var vnCutover = new DateTimeOffset(2026, 7, 5, 16, 59, 0, TimeSpan.Zero);
+        Assert.That(WeeklyRankingsService.IsSundayCutoverWindow(vnCutover, out _, vnZone), Is.True);
+
+        var backend = new InMemoryHnmoPlayerStateRowBackend();
+        var vnDaily = new DailyQuestsAndPassService(backend, () => vnZone);
+        var usDaily = new DailyQuestsAndPassService(backend, () => usZone);
+        var policy = new EngagementHubPolicyState(
+            FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            ExpiresAt: julyMoment.AddDays(30),
+            EnabledFeatures: [EngagementPolicyHelper.DailyQuestsPassFeatureId]);
+
+        foreach (var realm in new[] { EngagementRealmId.S6, EngagementRealmId.S9, EngagementRealmId.Arena, EngagementRealmId.Classic })
+        {
+            var cfg = CreateDailyConfig(realm);
+            var acc = Guid.NewGuid();
+            var vnRes = vnDaily.RecordProgress(acc, DailyQuestObjectiveKind.MonsterKills, 1, policy, cfg, julyMoment);
+            var usRes = usDaily.RecordProgress(acc, DailyQuestObjectiveKind.MonsterKills, 1, policy, cfg, julyMoment);
+            Assert.That(vnRes.LocalDateKey, Is.EqualTo("2026-07-06"));
+            Assert.That(usRes.LocalDateKey, Is.EqualTo("2026-07-05"));
+        }
     }
 }

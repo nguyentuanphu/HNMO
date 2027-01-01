@@ -52,12 +52,13 @@ public sealed class EngagementPlugIn :
     private readonly Func<EngagementHubPolicyState?>? _policyProvider;
     private readonly Func<DateTimeOffset> _utcNow;
     private readonly object _scoreGate = new();
+    private readonly Func<TimeZoneInfo> _timeZoneProvider;
     private DailyQuestsAndPassService? _dailyService;
     private WeeklyRankingsService? _weeklyService;
 
     /// <summary>Initializes a new instance of the <see cref="EngagementPlugIn"/> class.</summary>
     public EngagementPlugIn()
-        : this(null, null, null)
+        : this(null, null, null, null)
     {
     }
 
@@ -65,14 +66,17 @@ public sealed class EngagementPlugIn :
     /// <param name="backend">Player-state backend.</param>
     /// <param name="policyProvider">Optional Hub policy provider.</param>
     /// <param name="utcNow">Optional UTC clock.</param>
+    /// <param name="timeZoneProvider">Optional host timezone provider.</param>
     internal EngagementPlugIn(
         IHnmoPlayerStateRowBackend? backend,
         Func<EngagementHubPolicyState?>? policyProvider,
-        Func<DateTimeOffset>? utcNow)
+        Func<DateTimeOffset>? utcNow,
+        Func<TimeZoneInfo>? timeZoneProvider = null)
     {
         this._injectedBackend = backend;
         this._policyProvider = policyProvider;
         this._utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
+        this._timeZoneProvider = timeZoneProvider ?? (() => EngagementPolicyHelper.ResolveHostTimeZone());
     }
 
     private IHnmoPlayerStateRowBackend Backend => this._injectedBackend
@@ -80,7 +84,7 @@ public sealed class EngagementPlugIn :
             Path.GetDirectoryName(DeveloperHub.StateFile) is { Length: > 0 } dir ? dir : Path.Combine(AppContext.BaseDirectory, "save"),
             HnmoStateStore.StateFileName));
 
-    private DailyQuestsAndPassService DailyService => this._dailyService ??= new DailyQuestsAndPassService(this.Backend);
+    private DailyQuestsAndPassService DailyService => this._dailyService ??= new DailyQuestsAndPassService(this.Backend, this._timeZoneProvider);
 
     private WeeklyRankingsService WeeklyService => this._weeklyService ??= new WeeklyRankingsService(this.Backend);
 
@@ -218,12 +222,13 @@ public sealed class EngagementPlugIn :
 
         this.FlushDirtyWeeklyScores();
         var now = this._utcNow();
+        var hostZone = this._timeZoneProvider();
         string weekKey;
         var isPrevWeekCheck = false;
-        if (!WeeklyRankingsService.IsSundayCutoverWindow(now, out weekKey))
+        if (!WeeklyRankingsService.IsSundayCutoverWindow(now, out weekKey, hostZone))
         {
-            var (currentWeekKey, _) = EngagementPolicyHelper.GetSydneyWeekInfo(now);
-            var (prevWeekKey, _) = EngagementPolicyHelper.GetSydneyWeekInfo(now.AddDays(-7));
+            var (currentWeekKey, _) = EngagementPolicyHelper.GetWeekInfo(now, hostZone);
+            var (prevWeekKey, _) = EngagementPolicyHelper.GetWeekInfo(now.AddDays(-7), hostZone);
             if (string.Equals(prevWeekKey, currentWeekKey, StringComparison.Ordinal)
                 || string.Equals(this._checkedPrevWeekKey, prevWeekKey, StringComparison.Ordinal))
             {
@@ -685,7 +690,7 @@ public sealed class EngagementPlugIn :
 
     private bool TryRecordDailyPkTarget(Guid killerAccountId, Guid victimAccountId, DateTimeOffset nowUtc)
     {
-        var dayKey = EngagementPolicyHelper.GetSydneyDateKey(nowUtc);
+        var dayKey = EngagementPolicyHelper.GetDateKey(nowUtc, this._timeZoneProvider());
         var scope = $"{DetectRealm().ToSlug()}:{dayKey}";
         lock (this._scoreGate)
         {
@@ -790,7 +795,7 @@ public sealed class EngagementPlugIn :
             return;
         }
 
-        var (weekKey, _) = EngagementPolicyHelper.GetSydneyWeekInfo(nowUtc);
+        var (weekKey, _) = EngagementPolicyHelper.GetWeekInfo(nowUtc, this._timeZoneProvider());
         var catSlug = WeeklyRankingsConfig.CategorySlug(category);
         var accountId = account.GetId();
         var scopeId = $"{realm.ToSlug()}:{catSlug}:{weekKey}:{accountId:N}";
