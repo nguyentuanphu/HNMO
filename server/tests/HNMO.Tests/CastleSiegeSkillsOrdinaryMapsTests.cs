@@ -176,6 +176,9 @@ public sealed class CastleSiegeSkillsOrdinaryMapsTests
         await ((GameContext)server1).AddPlayerAsync(p1).ConfigureAwait(false);
         await ((GameContext)server2).AddPlayerAsync(p2).ConfigureAwait(false);
 
+        await p1.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        await p2.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+
         var received = new List<bool>();
         foreach (var player in new[] { p1, p2 })
         {
