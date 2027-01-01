@@ -19,7 +19,7 @@ using Moq;
 using NUnit.Framework;
 
 /// <summary>
-/// Unit tests for server coverage rows 166–180 (HNMspare#15):
+/// Unit tests for server coverage rows 166–180 (the coverage list):
 /// row 167 (<see cref="PentagramDrops.RollAll"/>),
 /// row 168 (<see cref="TemporaryStorageReturner"/> <c>GetVaultForOverflow</c>),
 /// row 178 (<see cref="LiveViewPlugIn.ItemPickedUp"/>),

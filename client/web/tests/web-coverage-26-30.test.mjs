@@ -1,4 +1,4 @@
-// Covers items 26-30 from HNMspare#15:
+// Covers items 26-30 from the coverage list:
 // 26. cashShop.ts :: fitNames
 // 27. accountVip.ts :: purchase
 // 28. tradeWindow.ts :: checkPartnerItems
