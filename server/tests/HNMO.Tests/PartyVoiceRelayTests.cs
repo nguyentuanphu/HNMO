@@ -85,4 +85,19 @@ public sealed class PartyVoiceRelayTests
         Assert.That(relay.TryValidateAndRewrite("Alice", true, party, """{"kind":"join","kind":"ice"}""", 1000), Is.Null);
         Assert.That(relay.TryValidateAndRewrite("Alice", true, party, """[]""", 1000), Is.Null);
     }
+
+    [Test]
+    public void Relay_RateLimitsConfigRequests_AndClearsOnLeave()
+    {
+        var relay = new PartyVoiceServerRelay();
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.That(relay.TryAllowConfigRequest("Alice", 1000), Is.True);
+        }
+
+        Assert.That(relay.TryAllowConfigRequest("Alice", 1000), Is.False);
+        Assert.That(relay.TryAllowConfigRequest("Alice", 2000), Is.True);
+        relay.OnMemberLeft("Alice");
+        Assert.That(relay.TryAllowConfigRequest("Alice", 2000), Is.True);
+    }
 }

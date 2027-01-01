@@ -130,6 +130,68 @@ public sealed class PartyVoiceServerRelay
     /// <summary>Per-season host settings resolver (OFF by default with empty STUN list until configured by host).</summary>
     public static PartyVoiceHostSettings CurrentSettings { get; set; } = PartyVoiceHostSettings.Load();
 
+    private static readonly object SettingsReloadGate = new();
+    private static long _lastSettingsCheckMs;
+    private static DateTime _lastSettingsWriteUtc = DateTime.MinValue;
+
+    /// <summary>
+    /// Returns live settings, re-reading <c>save/party-voice.json</c> at most once per second if its timestamp changed.
+    /// Ensures AdminPanel saves reach game servers running in separate processes.
+    /// </summary>
+    public static PartyVoiceHostSettings GetLiveSettings(long nowMs, string? path = null)
+    {
+        lock (SettingsReloadGate)
+        {
+            if (nowMs - _lastSettingsCheckMs < 1000)
+            {
+                return CurrentSettings;
+            }
+
+            _lastSettingsCheckMs = nowMs;
+            var file = string.IsNullOrWhiteSpace(path) ? PartyVoiceHostSettings.ResolveDefaultPath() : path;
+            try
+            {
+                if (!File.Exists(file))
+                {
+                    if (_lastSettingsWriteUtc != DateTime.MinValue)
+                    {
+                        _lastSettingsWriteUtc = DateTime.MinValue;
+                        CurrentSettings = new PartyVoiceHostSettings();
+                    }
+
+                    return CurrentSettings;
+                }
+
+                var writeUtc = File.GetLastWriteTimeUtc(file);
+                if (writeUtc != _lastSettingsWriteUtc)
+                {
+                    _lastSettingsWriteUtc = writeUtc;
+                    CurrentSettings = PartyVoiceHostSettings.Load(file);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Keep previous valid in-memory settings on transient read errors.
+            }
+
+            return CurrentSettings;
+        }
+    }
+
+    private readonly ConcurrentDictionary<string, TokenBucket> _configBuckets = new(StringComparer.Ordinal);
+
+    /// <summary>Rate-limits <c>config-request</c> messages per sender (burst 5, 1/s).</summary>
+    public bool TryAllowConfigRequest(string senderName, long nowMs)
+    {
+        if (string.IsNullOrWhiteSpace(senderName))
+        {
+            return false;
+        }
+
+        var bucket = this._configBuckets.GetOrAdd(senderName, _ => new TokenBucket(5.0, nowMs));
+        return bucket.TryTake(1.0, 5.0, nowMs);
+    }
+
     /// <summary>Raised whenever the host updates Party Voice settings in the Admin Panel.</summary>
     public static event Action<PartyVoiceHostSettings>? SettingsChanged;
 
@@ -184,6 +246,7 @@ public sealed class PartyVoiceServerRelay
         if (!string.IsNullOrEmpty(memberName))
         {
             this._buckets.TryRemove(memberName, out _);
+            this._configBuckets.TryRemove(memberName, out _);
         }
     }
 

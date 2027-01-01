@@ -65,18 +65,26 @@ internal sealed class HnmoPartyVoiceSignalHandlerPlugIn : ISubPacketHandlerPlugI
         }
 
         var rawJson = Encoding.UTF8.GetString(payload);
+        var nowMs = Environment.TickCount64;
+        var liveSettings = PartyVoiceServerRelay.GetLiveSettings(nowMs);
 
-        // Allow clients to ask for the current host switch & STUN list even when disabled or solo.
+        // Allow clients to ask for the current host switch & STUN list even when disabled or solo (rate-limited).
         if (rawJson.Contains("\"config-request\"", StringComparison.Ordinal))
         {
-            await SendJsonAsync(player, PartyVoiceServerRelay.BuildConfigJson(PartyVoiceServerRelay.CurrentSettings)).ConfigureAwait(false);
+            if (!PartyVoiceServerRelay.Shared.TryAllowConfigRequest(hero.Name, nowMs))
+            {
+                return;
+            }
+
+            await SendJsonAsync(player, PartyVoiceServerRelay.BuildConfigJson(liveSettings)).ConfigureAwait(false);
             return;
         }
 
-        if (player.Party is not { } party || !PartyVoiceServerRelay.CurrentSettings.Enabled)
+        if (player.Party is not { } party || !liveSettings.Enabled)
         {
             return;
         }
+
         var members = party.PartyList;
         var memberNames = new List<string>(members.Count);
         foreach (var member in members)
@@ -86,10 +94,10 @@ internal sealed class HnmoPartyVoiceSignalHandlerPlugIn : ISubPacketHandlerPlugI
 
         var forward = PartyVoiceServerRelay.Shared.TryValidateAndRewrite(
             hero.Name,
-            PartyVoiceServerRelay.CurrentSettings.Enabled,
+            liveSettings.Enabled,
             memberNames,
             rawJson,
-            Environment.TickCount64);
+            nowMs);
         if (forward is null)
         {
             return;
