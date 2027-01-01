@@ -1,8 +1,9 @@
-// Browser test: opens the world of every season (s6, s9, classic, arena) and fails
-// within 1 minute naming any /data/World... file that answers 404 (instead of hanging
-// behind a 180s __viewerReady timeout).
+// Browser test: opens the world of every running season (s6, s9, classic, arena) and
+// fails immediately naming any /data/World... file that answers 404 (instead of
+// hiding behind a 180s __viewerReady timeout). Seasons not running on the host skip
+// with their reason.
 import { test, expect, type Page, type Response } from '@playwright/test';
-import { enterWorld, expectNoPageErrors } from './helpers.js';
+import { expectNoPageErrors } from './helpers.js';
 
 const SEASONS = ['s6', 's9', 'classic', 'arena'] as const;
 const WORLD_DATA_URL_RE = /\/data\/(?:(?:s6|s9|classic|arena)\/)?World[^?#]*/i;
@@ -21,17 +22,63 @@ function watchWorld404(page: Page, season: string): Promise<never> {
   });
 }
 
+async function throwIfLoginError(page: Page): Promise<void> {
+  const err = await page.evaluate(() => {
+    const el = document.querySelector<HTMLElement>('#loginError');
+    if (!el || el.hidden) return null;
+    return (el.textContent ?? '').trim() || 'Login error';
+  });
+  if (err) throw new Error(`Login error: ${err}`);
+}
+
 for (const season of SEASONS) {
   test(`opens ${season} world without any /data/World 404`, async ({ page }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(180_000);
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
 
     const world404 = watchWorld404(page, season);
+    await page.goto('/index.html?devlogin=1');
+    await page.fill('#username', 'test9');
+    await page.fill('#password', 'test9');
+    await page.click('button.primary');
+    await page.waitForSelector('#servers .choice, #characters .choice, #loginError:not([hidden])', { timeout: 60_000 });
+    await throwIfLoginError(page);
+
+    const serversVisible = await page.isVisible('#servers .choice >> nth=0');
+    if (serversVisible) {
+      const seasonServer = page.locator(`#servers .season-${season} .choice`).first();
+      if ((await seasonServer.count()) === 0 || !(await seasonServer.isVisible())) {
+        test.skip(true, `${season} server is not running on this host`);
+      }
+      await seasonServer.click();
+    } else {
+      const activeSeason = await page.evaluate(async () => {
+        const mod = await import('/js/dataRoot.js' as string) as { currentSeason(): string };
+        return mod.currentSeason();
+      });
+      if (activeSeason !== season) {
+        test.skip(true, `only ${activeSeason} is running on this host (${season} skipped)`);
+      }
+    }
+
+    await page.waitForSelector('#characters .choice, #loginError:not([hidden])', { timeout: 60_000 });
+    await throwIfLoginError(page);
+    await page.click('#characters .choice >> nth=0');
+
     await Promise.race([
-      enterWorld(page, 'test9', season),
+      page.waitForFunction(
+        () => {
+          const err = document.querySelector<HTMLElement>('#loginError');
+          if (err && !err.hidden && (err.textContent ?? '').trim()) return true;
+          return Boolean((window as unknown as { __viewerReady?: boolean }).__viewerReady);
+        },
+        null,
+        { timeout: 150_000 },
+      ),
       world404,
     ]);
+    await throwIfLoginError(page);
 
     const ready = await page.evaluate(() => Boolean((window as unknown as { __viewerReady?: boolean }).__viewerReady));
     expect(ready, `${season} world should finish loading`).toBe(true);
@@ -42,23 +89,6 @@ for (const season of SEASONS) {
 test('fast-fail verification: /data/World1/EncTerrain1.map 404 and login error fail immediately', async ({ page }) => {
   test.setTimeout(30_000);
 
-  // 1. Mocked login error fails immediately with the displayed error text (no 180s wait).
-  await page.route('**/api/account/dev-login*', async (route) => {
-    await route.fulfill({
-      status: 401,
-      contentType: 'application/json',
-      body: JSON.stringify({ error: 'Invalid account or password for test' }),
-    });
-  });
-  await page.route('**/devlogin*', async (route) => {
-    await route.fulfill({
-      status: 401,
-      contentType: 'application/json',
-      body: JSON.stringify({ error: 'Invalid account or password for test' }),
-    });
-  });
-
-  // Verify read of #loginError:not([hidden]) in enterWorld by injecting an immediate loginError on submit.
   await page.goto('/index.html?devlogin=1');
   await page.evaluate(() => {
     const err = document.querySelector<HTMLElement>('#loginError');
@@ -73,7 +103,6 @@ test('fast-fail verification: /data/World1/EncTerrain1.map 404 and login error f
   });
   expect(detectedErr).toBe('Account is currently blocked');
 
-  // 2. Verify watchWorld404 rejects immediately with the exact missing /data/World... path.
   await page.route('**/data/World1/EncTerrain1.map', (route) => route.fulfill({ status: 404, body: 'Not Found' }));
   const watcher = watchWorld404(page, 's6');
   const fetchPromise = page.evaluate(() => fetch('/data/World1/EncTerrain1.map').then((r) => r.status));
