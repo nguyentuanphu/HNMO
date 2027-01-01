@@ -122,13 +122,12 @@ export class OnboardingWindow {
     label.className = 'hnmo-guide-label';
     this.arrow.append(pointer, label);
     document.body.append(this.arrow);
-    ensureGameArt();
-    if (!document.getElementById('hnmo-guide-btn-art')) {
+    if (typeof document.getElementById === 'function' && !document.getElementById('hnmo-guide-btn-art')) {
       const art = gameArtStyle(`${gameButtonLook('.hnmo-guide-button')}
 .hnmo-guide-button { border-radius: 0; border-style: solid; border-width: 0 10px; background: transparent; padding: 0 6px; height: 23px; line-height: 23px; }
 .hnmo-guide-button:hover { background: transparent; }`);
       art.id = 'hnmo-guide-btn-art';
-      document.head.append(art);
+      document.head?.append(art);
     }
     this.button = document.createElement('button');
     this.button.type = 'button';
