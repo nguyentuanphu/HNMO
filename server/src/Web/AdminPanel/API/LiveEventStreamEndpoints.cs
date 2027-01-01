@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.Api;
 
+using System.Text.Json.Serialization;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.LiveEventStream;
 using HNMO.Interfaces;
@@ -20,6 +21,19 @@ public static class LiveEventStreamEndpoints
 {
     /// <summary>Endpoint route path.</summary>
     public const string RoutePath = "/api/events/live";
+
+    /// <summary>Typed error payload with explicit JSON names so obfuscated Release builds keep property names.</summary>
+    public sealed class LiveEventErrorResponse
+    {
+        /// <summary>Gets or sets the error code.</summary>
+        [JsonPropertyName("error")]
+        public string Error { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the maximum viewers limit (when applicable).</summary>
+        [JsonPropertyName("maxViewers")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? MaxViewers { get; set; }
+    }
 
     /// <summary>Single shared viewer tracker for the season so viewer limits cannot be bypassed per call.</summary>
     internal static LiveEventStreamService SharedStreamService { get; } = new();
@@ -45,13 +59,13 @@ public static class LiveEventStreamEndpoints
         var viewerId = ResolveSignedInViewerId(httpContext);
         if (string.IsNullOrWhiteSpace(viewerId))
         {
-            return Results.Json(new { error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+            return Results.Json(new LiveEventErrorResponse { Error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
         }
 
         IReadOnlyList<IGameContext> contexts = gameContextsOverride ?? ResolveRunningGameContexts(httpContext.RequestServices);
         if (contexts.Count == 0)
         {
-            return Results.Json(new { error = "unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+            return Results.Json(new LiveEventErrorResponse { Error = "unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable);
         }
 
         var config = contexts
@@ -60,14 +74,16 @@ public static class LiveEventStreamEndpoints
             ?? new LiveEventStreamConfiguration();
         if (!config.Enabled)
         {
-            return Results.Json(new { error = "disabled" }, statusCode: StatusCodes.Status403Forbidden);
+            return Results.Json(new LiveEventErrorResponse { Error = "disabled" }, statusCode: StatusCodes.Status403Forbidden);
         }
 
         var streamService = streamServiceOverride ?? SharedStreamService;
         var now = DateTimeOffset.UtcNow;
         if (!streamService.TryAcquireViewerSlot(viewerId, config.MaxViewers, now))
         {
-            return Results.Json(new { error = "viewer_limit_reached", maxViewers = config.MaxViewers }, statusCode: StatusCodes.Status429TooManyRequests);
+            return Results.Json(
+                new LiveEventErrorResponse { Error = "viewer_limit_reached", MaxViewers = config.MaxViewers },
+                statusCode: StatusCodes.Status429TooManyRequests);
         }
 
         var allEvents = new List<LiveEventSnapshot>();

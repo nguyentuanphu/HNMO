@@ -8,8 +8,11 @@ using System.Globalization;
 using System.IO;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlugIns.LiveEventStream;
 using HNMO.Interfaces;
+using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
@@ -23,7 +26,15 @@ public partial class LiveView : ComponentBase
     private const int MaxVipLevel = 100;
 
     private LiveViewConfig _config = new();
+    private LiveEventStreamConfiguration _eventStreamConfig = new();
+    private PlugInSettingsEdit? _eventStreamEdit;
     private bool _isLicensed = true;
+
+    [Inject]
+    private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
+
+    [Inject]
+    private PluginOperations PluginOperations { get; set; } = null!;
 
     [Inject]
     private IToastService ToastService { get; set; } = null!;
@@ -46,11 +57,22 @@ public partial class LiveView : ComponentBase
     ];
 
     /// <inheritdoc />
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         // The normalized settings are a copy: nothing changes in the game before it's saved.
         this._config = LiveViewConfigStore.ForRealm(HnmoSeasonInstance.Current).Get().Normalized();
         this._isLicensed = HubFeatureGate.Default.IsFeatureAllowed(FeatureId);
+        var (exists, active, saved) = await PlugInSettings.ReadStoredAsync<LiveEventStreamConfiguration>(this.PersistenceContextProvider, typeof(LiveEventStreamPlugIn), default).ConfigureAwait(true);
+        this._eventStreamConfig = active && saved is not null
+            ? new LiveEventStreamConfiguration
+            {
+                Enabled = saved.Enabled,
+                MaxViewers = saved.MaxViewers,
+                AllowBloodCastle = saved.AllowBloodCastle,
+                AllowDevilSquare = saved.AllowDevilSquare,
+            }
+            : new LiveEventStreamConfiguration();
+        this._eventStreamEdit = PlugInSettingsEdit.Of(typeof(LiveEventStreamPlugIn), saved, !exists || active, this._eventStreamConfig);
     }
 
     private static int ParseNumber(object? value, int previous)
@@ -71,6 +93,11 @@ public partial class LiveView : ComponentBase
             var store = LiveViewConfigStore.ForRealm(HnmoSeasonInstance.Current);
             store.Save(this._config);
             this._config = store.Get().Normalized();
+            if (this._eventStreamEdit is not null)
+            {
+                await this._eventStreamEdit.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, this._eventStreamConfig, isActive: true).ConfigureAwait(true);
+            }
+
             this.ToastService.ShowSuccess(this.L("Saved. The new settings work at once.", "Đã lưu. Cài đặt mới có tác dụng ngay."));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HnmoStateOwnershipException)
