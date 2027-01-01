@@ -57,7 +57,7 @@ public sealed class ServerLauncherGuardTests
     {
         Directory.CreateDirectory(Path.Combine(this._tempDir, "app", "web"));
         Directory.CreateDirectory(Path.Combine(this._tempDir, "data", "packs"));
-        Directory.CreateDirectory(Path.Combine(this._tempDir, "data", "updates"));
+        Directory.CreateDirectory(Path.Combine(this._tempDir, "save", "updates"));
 
         // Missing app/web/HNMO.exe -> 11
         var missingExe = LauncherGuard.Evaluate(this._tempDir);
@@ -66,7 +66,7 @@ public sealed class ServerLauncherGuardTests
         File.WriteAllText(Path.Combine(this._tempDir, "app", "web", "HNMO.exe"), "stub");
 
         // Update lock -> 16
-        string lockPath = Path.Combine(this._tempDir, "data", "updates", "update.lock");
+        string lockPath = Path.Combine(this._tempDir, "save", "updates", "update.lock");
         File.WriteAllText(lockPath, "1.1.0->1.1.1");
         Assert.That(LauncherGuard.Evaluate(this._tempDir).ExitCode, Is.EqualTo(LauncherExitCode.UpdateLocked));
         File.Delete(lockPath);

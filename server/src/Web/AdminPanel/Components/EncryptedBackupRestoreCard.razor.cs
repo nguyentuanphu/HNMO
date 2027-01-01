@@ -210,8 +210,8 @@ public partial class EncryptedBackupRestoreCard : ComponentBase, IDisposable
         {
             var neededGb = Math.Max(0.1, requiredBytes / (1024.0 * 1024.0 * 1024.0));
             this._error = L(
-                $"Not enough free disk space on this drive for this backup. Free at least {neededGb:0.1} GB and try again.",
-                $"Ổ đĩa không còn đủ dung lượng trống cho bản sao lưu này. Hãy dọn trống ít nhất {neededGb:0.1} GB rồi thử lại.");
+                $"Not enough free disk space on this drive for this backup. Free at least {neededGb:0.0} GB and try again.",
+                $"Ổ đĩa không còn đủ dung lượng trống cho bản sao lưu này. Hãy dọn trống ít nhất {neededGb:0.0} GB rồi thử lại.");
             return;
         }
 
