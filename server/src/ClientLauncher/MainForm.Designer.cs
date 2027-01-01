@@ -71,6 +71,7 @@ partial class MainForm
     private Label _passwordUsernameLabel = null!;
     private Label _passwordLabel = null!;
     private CheckBox _rememberMeCheckBox = null!;
+    private CheckBox _desktopShortcutCheckBox = null!;
     private TextBox _usernameTextBox = null!;
     private TextBox _passwordTextBox = null!;
     private Button _showPasswordButton = null!;
@@ -612,6 +613,7 @@ partial class MainForm
         this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         this._serversHeaderTable = new TableLayoutPanel
         {
@@ -1009,6 +1011,19 @@ partial class MainForm
         this._playBoxTable.Controls.Add(this._secondaryWebTable, 0, 9);
         this._playBoxTable.Controls.Add(this._usePasswordButton, 0, 10);
         this._playBoxTable.Controls.Add(this._passwordRowPanel, 0, 11);
+
+        this._desktopShortcutCheckBox = new CheckBox
+        {
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 8, 0, 0),
+            ForeColor = textLight,
+            Text = LauncherLocalization.Get("PutShortcutOnDesktop", "en"),
+            Checked = false,
+            UseMnemonic = false,
+        };
+        this._desktopShortcutCheckBox.CheckedChanged += this.DesktopShortcutCheckedChanged;
+        this._playBoxTable.Controls.Add(this._desktopShortcutCheckBox, 0, 12);
 
         this._playBoxCard.Controls.Add(this._playBoxTable);
 

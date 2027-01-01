@@ -78,6 +78,7 @@ public partial class MainForm : Form
     private bool _resourcesDisposed;
     private volatile bool _isClosingOrDisposed;
     private Icon? _ownedLauncherIcon;
+    private bool _hasBrandWindowIcon;
     private SavedServerEntry? _selectedServer;
     private string _language = "en";
     private string? _pendingTicketUser;
@@ -315,6 +316,12 @@ public partial class MainForm : Form
 
     /// <summary>Gets the current text displayed on the primary CTA button.</summary>
     public string PlayButtonText => this._playButton.Text;
+
+    /// <summary>Gets a value indicating whether the window icon currently shows a host brand logo instead of the default HNMO icon.</summary>
+    internal bool HasBrandWindowIconForTests => this._hasBrandWindowIcon;
+
+    /// <summary>Gets the opt-in desktop shortcut checkbox (for launcher tests).</summary>
+    internal CheckBox DesktopShortcutCheckBoxForTests => this._desktopShortcutCheckBox;
 
     /// <summary>Gets the image currently displayed in the server logo box.</summary>
     public Image? CurrentServerLogoImage => this._serverLogoBox.Image;
@@ -1881,6 +1888,7 @@ public partial class MainForm : Form
                     var cloned = (Icon)borrowed.Clone();
                     this._ownedLauncherIcon?.Dispose();
                     this._ownedLauncherIcon = cloned;
+                    this._hasBrandWindowIcon = false;
                     this.Icon = cloned;
                 }
                 finally
@@ -1897,6 +1905,7 @@ public partial class MainForm : Form
                 {
                     this._ownedLauncherIcon?.Dispose();
                     this._ownedLauncherIcon = extracted;
+                    this._hasBrandWindowIcon = false;
                     this.Icon = extracted;
                 }
             }
@@ -1905,6 +1914,78 @@ public partial class MainForm : Form
         {
             // Keep default icon if embedded resource is missing or unreadable.
         }
+    }
+
+    private void ApplyWindowIconFromBitmap(Bitmap bitmap)
+    {
+        try
+        {
+            var hIcon = bitmap.GetHicon();
+            try
+            {
+                using var borrowed = Icon.FromHandle(hIcon);
+                var cloned = (Icon)borrowed.Clone();
+                this._ownedLauncherIcon?.Dispose();
+                this._ownedLauncherIcon = cloned;
+                this._hasBrandWindowIcon = true;
+                this.Icon = cloned;
+            }
+            finally
+            {
+                DestroyIcon(hIcon);
+            }
+        }
+        catch (Exception)
+        {
+            // Keep previous icon if bitmap conversion fails.
+        }
+    }
+
+    private void DesktopShortcutCheckedChanged(object? sender, EventArgs e)
+    {
+        if (!this._desktopShortcutCheckBox.Checked)
+        {
+            return;
+        }
+
+        var server = this._selectedServer;
+        if (server is null)
+        {
+            return;
+        }
+
+        var serverName = string.IsNullOrWhiteSpace(server.Name)
+            ? (this._hostProfile.Profile?.DisplayName ?? LauncherLocalization.Get("AppTitle", this._language))
+            : server.Name.Trim();
+        var exePath = Environment.ProcessPath;
+        var desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        string? brandIcoPath = null;
+        if (!string.IsNullOrWhiteSpace(server.LogoUrl)
+            && this._logoLoader.TryGetCached(server.LogoUrl!, out var cachedLogo)
+            && cachedLogo is Bitmap logoBitmap)
+        {
+            var candidatePath = BrandShortcutService.ResolveCachedIconPath(server);
+            if (!string.IsNullOrWhiteSpace(candidatePath)
+                && BrandShortcutService.TryWriteBitmapAsIco(logoBitmap, candidatePath))
+            {
+                brandIcoPath = candidatePath;
+            }
+        }
+
+        var args = BrandShortcutService.BuildServerLaunchArguments(server);
+        var plan = BrandShortcutService.BuildDesktopShortcutPlan(
+            serverName,
+            exePath,
+            desktopDir,
+            brandIcoPath,
+            args,
+            serverName);
+
+        var ok = plan is not null && BrandShortcutService.CreateOrUpdateDesktopShortcut(plan);
+        this._progressLabel.Text = string.Format(
+            CultureInfo.CurrentCulture,
+            LauncherLocalization.Get(ok ? "ShortcutCreatedStatus" : "ShortcutFailedStatus", this._language),
+            serverName);
     }
 
     private async Task RefreshSelectedAndDiscoverLanAsync()
@@ -2245,6 +2326,10 @@ public partial class MainForm : Form
                 && !this._serverLogoBox.IsDisposed)
             {
                 this.SetLogoImage(cached);
+                if (cached is Bitmap cachedBmp)
+                {
+                    this.ApplyWindowIconFromBitmap(cachedBmp);
+                }
             }
 
             return;
@@ -2294,6 +2379,7 @@ public partial class MainForm : Form
 
             this._logoLoader.StoreInCache(logoUrl, bitmap, img => ReferenceEquals(this._serverLogoBox.Image, img));
             this.SetLogoImage(bitmap);
+            this.ApplyWindowIconFromBitmap(bitmap);
         }
         catch (Exception)
         {
@@ -2710,6 +2796,7 @@ public partial class MainForm : Form
         this._passwordUsernameLabel.ForeColor = this.TextMuted;
         this._passwordLabel.ForeColor = this.TextMuted;
         this._rememberMeCheckBox.ForeColor = this.TextLight;
+        this._desktopShortcutCheckBox.ForeColor = this.TextLight;
         this._usernameTextBox.BackColor = this.BgCard;
         this._usernameTextBox.ForeColor = this.TextLight;
         this._passwordTextBox.BackColor = this.BgCard;
@@ -2747,6 +2834,10 @@ public partial class MainForm : Form
             this.Text = defaultHostName;
             this._serverNameLabel.Text = defaultHostName;
             this.SetLogoImage(BuildMonogramLogo(defaultHostName));
+            if (this._hasBrandWindowIcon)
+            {
+                this.TryLoadLauncherIcon();
+            }
             this._serverMetaLabel.Text = string.Empty;
             this._serverDescriptionLabel.Text = LauncherLocalization.Get("NoServersYet", this._language);
             this._cachedNewsBadgeLabel.Visible = false;
@@ -2768,10 +2859,18 @@ public partial class MainForm : Form
         if (!string.IsNullOrWhiteSpace(s.LogoUrl) && this._logoLoader.TryGetCached(s.LogoUrl!, out var cachedLogo) && cachedLogo is not null)
         {
             this.SetLogoImage(cachedLogo);
+            if (cachedLogo is Bitmap cachedLogoBmp)
+            {
+                this.ApplyWindowIconFromBitmap(cachedLogoBmp);
+            }
         }
         else
         {
             this.SetLogoImage(BuildMonogramLogo(brandName));
+            if (this._hasBrandWindowIcon)
+            {
+                this.TryLoadLauncherIcon();
+            }
         }
 
         var localInfo = ClientHostUpdater.ReadLocalVersionInfo(this._clientDir);
@@ -3396,6 +3495,7 @@ public partial class MainForm : Form
             this._passwordTextBox.UseSystemPasswordChar ? "ShowPassword" : "HidePassword",
             this._language);
         this._rememberMeCheckBox.Text = LauncherLocalization.Get("RememberMe", this._language);
+        this._desktopShortcutCheckBox.Text = LauncherLocalization.Get("PutShortcutOnDesktop", this._language);
         this._passwordSignInPlayButton.Text = LauncherLocalization.Get("SignInAndPlay", this._language);
         this._serverMenuButton.AccessibleName = LauncherLocalization.Get("ServerActionsMenu", this._language);
         this._repairButton.Text = LauncherLocalization.Get("RepairFiles", this._language);
