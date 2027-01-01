@@ -5396,7 +5396,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Đã lưu cài đặt Season.</value>
   </data>
   <data name="SeasonSixRealmRule" xml:space="preserve">
-    <value>Server Season 6.3. Có thể tắt khi server khác đang bật (không thể tắt khi Đấu trường đang bật).</value>
+    <value>Server Season 6.3. Có thể tắt khi đang bật một season khác (Season 9 hoặc Classic).</value>
   </data>
   <data name="SeasonsRestartRequired" xml:space="preserve">
     <value>Trạng thái bật/tắt Season đã thay đổi. Hãy khởi động lại HNMO để launcher bật hoặc dừng các thế giới tương ứng.</value>

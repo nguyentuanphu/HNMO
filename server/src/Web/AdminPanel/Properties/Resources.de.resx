@@ -2866,7 +2866,7 @@
     <value>Season-Einstellungen gespeichert.</value>
   </data>
   <data name="SeasonSixRealmRule" xml:space="preserve">
-    <value>Season-6.3-Server. Kann deaktiviert werden, solange ein anderer spielbarer Server aktiv ist (kann nicht ausgeschaltet sein, solange Arena aktiv ist).</value>
+    <value>Season-6.3-Server. Kann deaktiviert werden, solange eine andere spielbare Season (Season 9 oder Classic) aktiv ist.</value>
   </data>
   <data name="SeasonsRestartRequired" xml:space="preserve">
     <value>Season-Schalter wurden geändert. Starte HNMO neu, damit der Launcher die aktualisierten Welten startet oder stoppt.</value>
