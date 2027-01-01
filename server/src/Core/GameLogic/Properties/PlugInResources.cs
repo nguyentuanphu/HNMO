@@ -3703,6 +3703,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>ExtraEventPrizesPlugIn_Name</c>.</summary>
     public static string ExtraEventPrizesPlugIn_Name => GetText(nameof(ExtraEventPrizesPlugIn_Name));
 
+    /// <summary>Gets the text <c>HolidayGiftsPlugIn_Description</c>.</summary>
+    public static string HolidayGiftsPlugIn_Description => GetText(nameof(HolidayGiftsPlugIn_Description));
+
+    /// <summary>Gets the text <c>HolidayGiftsPlugIn_Name</c>.</summary>
+    public static string HolidayGiftsPlugIn_Name => GetText(nameof(HolidayGiftsPlugIn_Name));
+
     /// <summary>Gets the text <c>SeasonNineEventsPlugIn_Description</c>.</summary>
     public static string SeasonNineEventsPlugIn_Description => GetText(nameof(SeasonNineEventsPlugIn_Description));
 
