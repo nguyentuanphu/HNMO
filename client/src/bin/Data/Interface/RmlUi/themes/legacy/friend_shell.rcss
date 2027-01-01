@@ -1,9 +1,8 @@
-/* Legacy (Season 6.3 Steel & Blue) theme for the friends shell.
-   Uses shared 2x art in themes/legacy/art/ (same steel frame & title plate family as Quest). */
+/* Legacy (Season 6.3) theme for the friends shell, using the game's own textures. */
 
-@spritesheet s6-frame-sheet  { src: "art/frame_steel_s6.png";  s6-frame:  0px 0px 836px 1904px; }
-@spritesheet s6-header-sheet { src: "art/header_plate_s6.png"; s6-header: 0px 0px 628px 100px; }
 @spritesheet fs-back-sheet   { src: "../../../newui_msgbox_back.jpg"; fs-back: 0px 0px 222px 250px; fs-back-inner: 8px 8px 206px 234px; }
+@spritesheet fs-title-sheet  { src: "../../../newui_Message_03.tga"; fs-title: 0px 0px 230px 67px; }
+@spritesheet fs-btn-sheet    { src: "../../../newui_btn_empty_very_small.tga"; fs-btn-idle: 0px 0px 54px 23px; fs-btn-hover: 0px 23px 54px 23px; }
 @spritesheet fs-size-sheet
 {
 	src: "../../../win_size.jpg";
@@ -17,8 +16,8 @@
 @spritesheet fs-mail-sheet   { src: "../../../win_mail.tga";   fs-mail-unread: 0px 0px 13px 9px; fs-mail-read: 0px 9px 13px 10px; }
 
 .window-shell-sprite-back {
-	decorator: image(s6-frame);
-	background-color: rgba(14, 18, 24, 242);
+	decorator: ninepatch(fs-back, fs-back-inner);
+	background-color: rgb(14, 18, 24);
 }
 .window-shell-sprite-top,
 .window-shell-sprite-middle,
@@ -28,7 +27,7 @@
 	right: 24dp;
 	top: 5dp;
 	height: 21dp;
-	decorator: image(s6-header);
+	decorator: image(fs-title);
 }
 .window-shell-header-title {
 	position: absolute;
@@ -88,8 +87,8 @@ button { font-family: "token(font-body)"; font-size: 1rem; color: #f5f8fc; borde
 	overflow: hidden;
 	color: #dce6f2;
 	background-color: rgba(20, 28, 40, 230);
-	border: 1px solid #4a5a6e;
-	decorator: none;
+	border: 1dp #4a5a6e;
+	decorator: image(fs-btn-idle);
 }
 #tabs .btn:hover { color: #ffffff; }
 #reject {
@@ -100,7 +99,7 @@ button { font-family: "token(font-body)"; font-size: 1rem; color: #f5f8fc; borde
 	line-height: 16dp;
 	padding: 0 5dp;
 	background-color: rgba(16, 22, 32, 220);
-	border: 1px solid #4a5a6e;
+	border: 1dp #4a5a6e;
 	color: #f5f8fc;
 	box-sizing: border-box;
 	white-space: nowrap;
@@ -119,21 +118,21 @@ button { font-family: "token(font-body)"; font-size: 1rem; color: #f5f8fc; borde
 	overflow: hidden;
 	pointer-events: auto;
 	background-color: rgba(28, 40, 56, 235);
-	border: 1px solid #6b7d94;
+	border: 1dp #6b7d94;
 	color: #f5f8fc;
-	decorator: none;
+	decorator: image(fs-btn-idle);
 }
-.btn:hover { filter: brightness(1.2); color: #ffffff; }
-#tabs .selected { color: #ffe08a; font-weight: bold; background-color: rgba(42, 66, 94, 245); border: 1px solid #8fa8c4; }
+.btn:hover { decorator: image(fs-btn-hover); color: #ffffff; }
+#tabs .selected { color: #ffe08a; font-weight: bold; background-color: rgba(42, 66, 94, 245); border: 1dp #8fa8c4; }
 .headers .sorted { color: #ffe08a; font-weight: bold; }
 
-.check { display: inline-block; width: 7dp; height: 7dp; margin-right: 4dp; margin-top: 4dp; box-sizing: border-box; background-color: rgb(32, 44, 60); border: 1px solid #6b7d94; }
+.check { display: inline-block; width: 7dp; height: 7dp; margin-right: 4dp; margin-top: 4dp; box-sizing: border-box; background-color: rgb(32, 44, 60); border: 1dp #6b7d94; }
 .checked .check { decorator: image(fs-check-mark); }
 
 .page { position: absolute; left: 0; right: 0; top: 52dp; bottom: 0; }
-.headers { position: absolute; left: 0; right: 0; top: 0; height: 17dp; line-height: 15dp; white-space: nowrap; background-color: rgba(34, 52, 74, 225); border: 1px solid #4a5a6e; box-sizing: border-box; }
+.headers { position: absolute; left: 0; right: 0; top: 0; height: 17dp; line-height: 15dp; white-space: nowrap; background-color: rgba(34, 52, 74, 225); border: 1dp #4a5a6e; box-sizing: border-box; }
 .headers button { display: inline-block; box-sizing: border-box; height: 15dp; padding: 0 4dp; line-height: 15dp; text-align: left; overflow: hidden; border: 0; background-color: transparent; font-weight: bold; color: #f5f8fc; }
-.scroll-pane { position: absolute; left: 0; right: 0; top: 18dp; bottom: 24dp; overflow: hidden scroll; background-color: rgba(8, 12, 18, 220); border: 1px solid #4a5a6e; box-sizing: border-box; pointer-events: auto; }
+.scroll-pane { position: absolute; left: 0; right: 0; top: 18dp; bottom: 24dp; overflow: hidden scroll; background-color: rgba(8, 12, 18, 220); border: 1dp #4a5a6e; box-sizing: border-box; pointer-events: auto; }
 
 .row { height: 14dp; line-height: 14dp; padding-left: 4dp; white-space: nowrap; overflow: hidden; cursor: pointer; color: #f5f8fc; }
 .row:hover { background-color: rgba(74, 104, 138, 130); }
