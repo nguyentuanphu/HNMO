@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlayerShopCurrencies;
 
 using HNMO.GameLogic.CashShop;
+using HNMO.GameLogic.PlugIns.OfflineTrade;
 using HNMO.Persistence;
 
 /// <summary>
@@ -71,8 +72,9 @@ public sealed class AccountCoinShopCurrencyExchange : IShopCurrencyExchange
                     return ShopPaymentResult.LackOfCurrency;
                 }
 
+                var sellerProceeds = OfflineTradePlugIn.GetSellerProceeds(purchase.Seller, purchase.Price.Amount);
                 var sellerBalance = sellerAccount.GetCashShopCoins(coinType);
-                if ((long)sellerBalance + purchase.Price.Amount > int.MaxValue)
+                if ((long)sellerBalance + sellerProceeds > int.MaxValue)
                 {
                     return ShopPaymentResult.SellerOverflow;
                 }
@@ -97,6 +99,7 @@ public sealed class AccountCoinShopCurrencyExchange : IShopCurrencyExchange
                     ItemSlot = purchase.ItemSlot ?? purchase.Item?.ItemSlot ?? 0,
                     CoinType = coinType,
                     Price = purchase.Price.Amount,
+                    SellerProceeds = sellerProceeds,
                     CreatedAtUtc = DateTime.UtcNow,
                     State = PendingPlayerStoreSaleState.Pending,
                 };
@@ -118,16 +121,20 @@ public sealed class AccountCoinShopCurrencyExchange : IShopCurrencyExchange
                     receipt.Reference = receiptRef;
                 }
 
-                var sellerGrant = CashShopCoinExtensions.CreatePendingCoinGrant(
-                    purchase.Buyer.PersistenceContext,
-                    sellerAccount.GetId(),
-                    coinType,
-                    purchase.Price.Amount,
-                    CashShopBalanceReason.PlayerStoreSale,
-                    GrantedBy,
-                    "playerstore",
-                    purchase.Buyer.SelectedCharacter?.Name,
-                    sellerRef);
+                purchase.SellerProceeds = sellerProceeds;
+
+                var sellerGrant = sellerProceeds > 0
+                    ? CashShopCoinExtensions.CreatePendingCoinGrant(
+                        purchase.Buyer.PersistenceContext,
+                        sellerAccount.GetId(),
+                        coinType,
+                        sellerProceeds,
+                        CashShopBalanceReason.PlayerStoreSale,
+                        GrantedBy,
+                        "playerstore",
+                        purchase.Buyer.SelectedCharacter?.Name,
+                        sellerRef)
+                    : null;
                 bool saved;
                 var uncertain = false;
                 try
@@ -244,7 +251,7 @@ public sealed class AccountCoinShopCurrencyExchange : IShopCurrencyExchange
     {
         return purchase.Seller.ShowLocalizedBlueMessageAsync(
             nameof(PlayerMessage.PlayerShopCoinsReceived),
-            purchase.Price.Amount,
+            purchase.SellerProceeds,
             purchase.Seller.GetCurrencyName(purchase.Price));
     }
 

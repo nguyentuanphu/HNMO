@@ -11,6 +11,7 @@ using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlayerActions.Skills;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.BufferNpc;
+using HNMO.GameLogic.PlugIns.Difficulty;
 using HNMO.GameLogic.PlugIns.FixedItemOptions;
 using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.GameLogic.Resets;
@@ -49,6 +50,7 @@ internal static class BotTestPlugIns
         typeof(BufferNpcPlugIn),
         typeof(ChaosRatesPlugIn),
         typeof(CombatLimitsPlugIn),
+        typeof(DifficultyPlugIn),
         typeof(DurabilityDecayPlugIn),
         typeof(FixedItemOptionsPlugIn),
         typeof(LearnSkillsByLevelPlugIn),

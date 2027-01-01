@@ -77,6 +77,9 @@ public sealed class PendingPlayerStoreSale
     /// <summary>Gets or sets the purchase price in <see cref="CoinType"/>.</summary>
     public int Price { get; set; }
 
+    /// <summary>Gets or sets the net coin proceeds credited to the seller (price less any off-trade sale fee), or <see langword="null"/> for legacy records.</summary>
+    public int? SellerProceeds { get; set; }
+
     /// <summary>Gets or sets the UTC timestamp when the pending sale was created.</summary>
     public DateTime CreatedAtUtc { get; set; }
 

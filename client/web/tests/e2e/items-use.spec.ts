@@ -2,7 +2,7 @@
 // configuration, Ctrl + key over a bag item rebinds), right-clicking a potion in the bag, and the
 // (i) guide.
 import { test, expect, type Page } from '@playwright/test';
-import { BAG, BAG_GRID_ORIGIN, enterWorld, expectNoPageErrors, gridSlotPoint, openInventory } from './helpers.js';
+import { BAG, BAG_GRID_ORIGIN, enterWorld, expectNoPageErrors, gridSlotPoint, openGuideThroughMenu, openInventory } from './helpers.js';
 
 interface UseView {
   inventory: { items: Map<number, { group: number; number: number; durability: number }> };
@@ -83,8 +83,7 @@ test('the (i) button opens the guide', async ({ page }) => {
   await expect(page.locator('#guide iframe')).toBeVisible();
   await page.click('#guide .close');
   await enterWorld(page, 'test300');
-  await page.click('#hudToolsToggle');
-  await page.click('#guideButton');
+  await openGuideThroughMenu(page);
   const guide = page.frameLocator('#guide iframe');
   await expect(guide.locator('h1')).toHaveText(`${configuredName} Guide`, { useInnerText: true });
   await expect(guide.locator('#controls')).toBeVisible();

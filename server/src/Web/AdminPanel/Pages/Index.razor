@@ -377,6 +377,13 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
         </section>
     </div>
 
+    @if (!SharedHost)
+    {
+        <AuthorizeView Policy="@AdminPolicies.Administrator">
+            <HNMO.Web.AdminPanel.Components.AdminInfographics Servers="@this._servers" />
+        </AuthorizeView>
+    }
+
     <div class="dashboard-grid dashboard-details">
         <section class="card h-100">
             <div class="card-header">

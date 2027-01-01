@@ -607,6 +607,88 @@ public sealed class FunLuckyModeTests
         Assert.That(player.Inventory!.Items.Count(i => FunCloneTag.IsFunClone(i)), Is.EqualTo(2));
     }
 
+    /// <summary>Ritual uses host ServerTimeZone even when it differs from the computer's TimeZoneInfo.Local.</summary>
+    [Test]
+    public async Task TalkNpcAction_Ritual_UsesHostServerTimeZone_WhenDifferentFromComputerLocalAsync()
+    {
+        // Choose a host offset guaranteed to differ from TimeZoneInfo.Local so midnight occurs at a different UTC instant.
+        var computerOffset = TimeZoneInfo.Local.GetUtcOffset(new DateTime(2026, 12, 31, 12, 0, 0, DateTimeKind.Utc));
+        var hostOffset = computerOffset == TimeSpan.FromHours(10) ? TimeSpan.FromHours(-5) : TimeSpan.FromHours(10);
+        var hostTz = TimeZoneInfo.CreateCustomTimeZone("TestHostTz", hostOffset, "TestHostTz", "TestHostTz");
+
+        // 23:55 in hostTz (computer local is NOT near midnight).
+        var now = new DateTimeOffset(2026, 12, 31, 23, 55, 0, hostOffset);
+        var svc = new FunLuckyModeService(() => now, System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hnmo-ritual-tz-" + Guid.NewGuid().ToString("N")));
+        var policy = MakePolicy([FunLuckyModeService.HubSwitchKey]);
+        var cfg = new FunLuckyModeConfig
+        {
+            Enabled = true,
+            NostalgicVaultChaosRitualEnabled = true,
+            MaxDailyRitualClonesPerPlayer = 1,
+            BindFunClonesToAccount = true,
+        };
+
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        gameContext.ServerTimeZone = hostTz;
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var playerKey = FunLuckyModeService.ResolveAccountCapKey(player);
+        var sword = new Item
+        {
+            Serial = Guid.NewGuid(),
+            Definition = new ItemDefinition { Group = 0, Number = 5, Width = 1, Height = 1 },
+            Level = 9,
+        };
+
+        // 23:55 hostTz: uses 1/1 on Day 1.
+        svc.BeginVaultChaosRitual(playerKey, VaultOrChaosRitualSource.Vault, sword);
+        now = now.AddSeconds(1);
+        Assert.That(svc.CloseOrCancelVaultChaosRitual(playerKey), Is.True);
+        await HNMO.GameLogic.PlayerActions.TalkNpcAction.TryCompleteVaultChaosRitualAsync(
+            player, VaultOrChaosRitualSource.Vault, svc, cfg, policy, () => ValueTask.FromResult(true)).ConfigureAwait(false);
+        Assert.That(player.Inventory!.Items.Count(i => FunCloneTag.IsFunClone(i)), Is.EqualTo(1));
+
+        // 10 minutes later: 00:05 hostTz (new day in hostTz, same day in computer local) -> fresh 1/1 cap.
+        now = now.AddMinutes(10);
+        svc.BeginVaultChaosRitual(playerKey, VaultOrChaosRitualSource.Vault, sword);
+        now = now.AddSeconds(1);
+        Assert.That(svc.CloseOrCancelVaultChaosRitual(playerKey), Is.True);
+        await HNMO.GameLogic.PlayerActions.TalkNpcAction.TryCompleteVaultChaosRitualAsync(
+            player, VaultOrChaosRitualSource.Vault, svc, cfg, policy, () => ValueTask.FromResult(true)).ConfigureAwait(false);
+        Assert.That(player.Inventory!.Items.Count(i => FunCloneTag.IsFunClone(i)), Is.EqualTo(2));
+    }
+
+    /// <summary>
+    /// Verifies that the common <see cref="HNMO.Persistence.HnmoPlayerStateRowStoreRegistry.GetBackend(string?)"/>
+    /// door returns closed non-empty multi-vault pages for <see cref="FunClonePurgeService.CountNonEmptyMultiVaultClosedPages"/>.
+    /// </summary>
+    [Test]
+    public void CountNonEmptyMultiVaultClosedPages_ViaRegistryBackend_FindsNonEmptyPage()
+    {
+        var tempFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-mv-{Guid.NewGuid():N}.state.json");
+        try
+        {
+            var backend = HNMO.Persistence.HnmoPlayerStateRowStoreRegistry.GetBackend(tempFile);
+            var key = HNMO.GameLogic.PlugIns.GameplayRules.MultiVaultPlugIn.StorageFeatureKey;
+            var now = DateTime.UtcNow;
+            backend.UpsertBatch(
+                [
+                    new HNMO.Persistence.HnmoFeatureRow(key, "acc-1:page-2", """{"items":[{"group":0,"number":1}]}""", now),
+                    new HNMO.Persistence.HnmoFeatureRow(key, "acc-1:page-3", """{"items":[]}""", now),
+                ],
+                []);
+
+            var count = FunClonePurgeService.CountNonEmptyMultiVaultClosedPages(backend);
+            Assert.That(count, Is.EqualTo(1));
+        }
+        finally
+        {
+            if (System.IO.File.Exists(tempFile))
+            {
+                System.IO.File.Delete(tempFile);
+            }
+        }
+    }
+
     private static Item MakeClassicSword()
         => new() { Serial = Guid.NewGuid(), Definition = new ItemDefinition { Group = 0, Number = 5 }, Level = 9 };
 

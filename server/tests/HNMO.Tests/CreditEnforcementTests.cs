@@ -266,7 +266,7 @@ public class CreditEnforcementTests
         string[] expectedCreditHtml =
         [
             "home.html", "index.html", "account.html", "topup.html", "information.html",
-            "guide.html", "calculator.html", "tracker.html", "jewel-history.html", "pvp-history.html",
+            "guide.html", "calculator.html", "build-planner.html", "tracker.html", "jewel-history.html", "pvp-history.html",
         ];
 
         var publicDir = Path.Combine(repoRoot, "client", "web", "public");

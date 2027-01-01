@@ -154,12 +154,6 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
         return false;
     }
 
-    if (mu::ui::window::IsPress(VK_F8) && UI::QoL::GlobalEventsTimetableWindow().HandleToggleHotkeyF8())
-    {
-        PlayBuffer(SOUND_CLICK01);
-        return false;
-    }
-
     if (mu::ui::window::IsPress(VK_ESCAPE) == true)
     {
         if (UI::QoL::GlobalEquipmentInspectWindow().HandleKeyEscape())

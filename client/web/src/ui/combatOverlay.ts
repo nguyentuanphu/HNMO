@@ -19,10 +19,14 @@ const DAMAGE_TEXT_UNITS_PER_SCALE = 0.75;
 export class CombatOverlay {
   private readonly root: HTMLDivElement;
   private readonly name: HTMLDivElement;
+  private readonly nameText: HTMLSpanElement;
+  private readonly inspectButton: HTMLButtonElement;
   private readonly bar: HTMLDivElement;
   private readonly segments: HTMLDivElement[] = [];
   private readonly numbers: { element: HTMLDivElement; anchor: () => THREE.Vector3; text: DamageText; age: number }[] = [];
   private readonly point = new THREE.Vector3();
+  private inspectTargetName: string | null = null;
+  private onInspectPlayer?: (name: string) => void;
 
   // root: the scene node the anchors are given in (the world's root, in the game's units, z up).
   constructor(private readonly camera: THREE.Camera, private readonly canvas: HTMLCanvasElement, private readonly root3d: THREE.Object3D, parent: HTMLElement = document.body) {
@@ -32,7 +36,23 @@ export class CombatOverlay {
     Object.assign(this.name.style, {
       position: 'absolute', left: '50%', transform: 'translateX(-50%)', color: 'rgb(255,230,200)', background: 'rgb(100,0,0)',
       fontFamily: 'Tahoma, Arial, sans-serif', fontWeight: 'bold', padding: '0 4px', whiteSpace: 'nowrap', display: 'none',
+      alignItems: 'center', gap: '6px',
     });
+    this.nameText = document.createElement('span');
+    this.inspectButton = document.createElement('button');
+    this.inspectButton.type = 'button';
+    this.inspectButton.textContent = 'Inspect';
+    Object.assign(this.inspectButton.style, {
+      display: 'none', pointerEvents: 'auto', cursor: 'pointer', fontSize: '10px', lineHeight: '1',
+      padding: '1px 5px', border: '1px solid rgba(255,215,140,.7)', background: 'rgba(20,10,5,.85)',
+      color: '#ffd27a', borderRadius: '2px',
+    });
+    this.inspectButton.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.inspectButton.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.inspectTargetName) this.onInspectPlayer?.(this.inspectTargetName);
+    });
+    this.name.append(this.nameText, this.inspectButton);
     this.bar = document.createElement('div');
     Object.assign(this.bar.style, { position: 'absolute', left: '50%', transform: 'translateX(-50%)', background: '#330000', boxShadow: '1px 1px 0 rgba(0,0,0,.5)', display: 'none' });
     for (let i = 0; i < BAR.steps; i++) {
@@ -47,12 +67,20 @@ export class CombatOverlay {
 
   private get scale(): number { return uiScale(); }
 
+  setInspectHandler(handler: ((playerName: string) => void) | undefined, label = 'Inspect'): void {
+    this.onInspectPlayer = handler;
+    this.inspectButton.textContent = label;
+  }
+
   // The selected monster's name and health bar; null hides them. health < 0: not known yet (full bar).
-  showTarget(target: { name: string; healthStatus: number } | null): void {
-    if (!target) { this.name.style.display = 'none'; this.bar.style.display = 'none'; return; }
+  showTarget(target: { name: string; healthStatus: number; kind?: string } | null): void {
+    if (!target) { this.name.style.display = 'none'; this.bar.style.display = 'none'; this.inspectTargetName = null; return; }
     const s = this.scale;
-    this.name.textContent = target.name;
-    Object.assign(this.name.style, { display: 'block', top: `${BAR.nameTop * s}px`, fontSize: `${TEXT_UNITS * s}px`, lineHeight: `${TEXT_UNITS * s * 1.1}px` });
+    this.nameText.textContent = target.name;
+    const canInspect = target.kind === 'player' && Boolean(this.onInspectPlayer);
+    this.inspectTargetName = canInspect ? target.name : null;
+    this.inspectButton.style.display = canInspect ? 'inline-block' : 'none';
+    Object.assign(this.name.style, { display: 'flex', top: `${BAR.nameTop * s}px`, fontSize: `${TEXT_UNITS * s}px`, lineHeight: `${TEXT_UNITS * s * 1.1}px` });
     const border = BAR.border * s, gap = BAR.gap * s, perStep = (BAR.span * s) / BAR.steps;
     const stepsWidth = BAR.span * s - 2 * gap;
     Object.assign(this.bar.style, { display: 'block', top: `${BAR.barTop * s}px`, width: `${stepsWidth + border * 2}px`, height: `${BAR.height * s}px` });

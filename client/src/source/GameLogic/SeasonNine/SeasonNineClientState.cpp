@@ -9,6 +9,7 @@
 #include "Network/Server/WSclient.h"
 #include "Render/Effects/ZzzEffect.h"
 #include "UI/Core/WindowSystem.h"
+#include "UI/Hnmo/HnmoInspectBridge.h"
 #include "UI/QoL/EquipmentInspectWindow.h"
 #include "UI/QoL/EventsTimetableWindow.h"
 
@@ -233,6 +234,7 @@ bool SeasonNineClientState::HnmoWindowOff(std::string_view name) const
 
 void SeasonNineClientState::RequestAllOnce()
 {
+    mu::ui::hnmo::HnmoInspectBridge::Install();
     if (m_requested || SocketClient == nullptr)
     {
         return;

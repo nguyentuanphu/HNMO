@@ -445,6 +445,29 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
                 if (this.CurrentMap is { } dropMap)
                 {
                     _ = this.DropItemDelayedAsync(dropOwner, experienceShares, dropMap); // don't wait for completion.
+                    if (aiConfig.BossDamageRewardEnabled && aiConfig.BossDamageRewardCoins > 0)
+                    {
+                        var killId = Guid.NewGuid();
+                        var bossPosition = this.Position;
+                        _ = DetachedTask.Run(async () =>
+                        {
+                            try
+                            {
+                                await PlugIns.GameplayRules.MonsterAiPlugIn.AwardBossDamageRewardsAsync(
+                                    this,
+                                    player,
+                                    dropMap,
+                                    bossPosition,
+                                    damagers,
+                                    aiConfig,
+                                    killId).ConfigureAwait(false);
+                            }
+                            catch (Exception ex)
+                            {
+                                player.Logger.LogWarning(ex, "Awarding boss damage rewards for {Npc} failed.", this);
+                            }
+                        });
+                    }
                 }
             }
         }

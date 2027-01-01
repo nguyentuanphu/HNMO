@@ -16,6 +16,7 @@
 				<span class="hnmo-row-sub hnmo-muted">{{r.drops}}</span>
 			</div>
 			<div class="hnmo-row-side" data-class-hnmo-hint="r.active">{{r.status}}</div>
+			<div class="hnmo-btn" data-if="r.next_start > 0" data-event-click="tt_toggle_remind(r.id, r.next_start)">{{r.remind_label}}</div>
 		</div>
 	</div>
 	<div class="hnmo-footer">

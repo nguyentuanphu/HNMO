@@ -125,7 +125,8 @@ public class TalkNpcAction
 
                 if (!eventArgs.HasBeenHandled)
                 {
-                    await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.TalkingNotImplementedFormat), npcStats.Number, npcStats.Designation).ConfigureAwait(false);
+                    player.Logger.LogDebug("Talking to NPC {NpcNumber} ({NpcName}) is not implemented yet.", npcStats.Number, npcStats.Designation);
+                    await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.TalkingNotImplementedFormat)).ConfigureAwait(false);
 
                     await player.EndDialogAsync(dialog, keepNpc: true).ConfigureAwait(false);
                 }
@@ -209,8 +210,7 @@ public class TalkNpcAction
         }
 
         var playerKey = FunMode.FunLuckyModeService.ResolveAccountCapKey(player);
-        var reservedDate = service.GetCurrentLocalDate();
-        var result = service.CompleteVaultChaosRitual(seasonKey, policy, funCfg, playerKey, source, reserveCap: true);
+        var result = service.CompleteVaultChaosRitual(seasonKey, policy, funCfg, playerKey, source, reserveCap: true, timeZone: player.GameContext.ServerTimeZone);
         if (!result.Triggered || result.ClonedItem is not { } clone)
         {
             return;
@@ -219,7 +219,7 @@ public class TalkNpcAction
         var outcome = await FunMode.FunLuckyModeService.TryAddFunCloneToInventoryAndSaveOutcomeAsync(player, clone, saveOverride).ConfigureAwait(false);
         if (outcome == FunMode.FunCloneSaveOutcome.CertainNotSaved)
         {
-            service.ReleaseRitualCount(playerKey, 1, reservedDate);
+            service.ReleaseRitualCount(playerKey, 1, result.ReservedDate);
         }
     }
 

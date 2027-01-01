@@ -33,7 +33,8 @@ internal sealed class HnmoCharacterValuesRequestHandlerPlugIn : ISubPacketHandle
             return;
         }
 
-        var values = CharacterValues.Of(attributes);
+        var kills = HNMO.GameLogic.PlugIns.MonsterKills.MonsterKillCounterPlugIn.GetSnapshot(player)?.Total ?? -1;
+        var values = CharacterValues.Of(attributes) with { MonsterKills = kills };
         await player.InvokeViewPlugInAsync<IHnmoCharacterValuesViewPlugIn>(p => p.ShowCharacterValuesAsync(values)).ConfigureAwait(false);
     }
 }

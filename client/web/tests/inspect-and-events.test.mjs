@@ -132,3 +132,100 @@ test('EV-T01..EV-T03: enforces default OFF, clock-skew countdown, Classic filter
   const pruned = parseEventReminders(serializeEventReminders([rem]), Date.parse('2026-12-30T12:00:00Z'));
   assert.equal(pruned.length, 0);
 });
+
+test('R21: seasonNineClient F5 59 parses inspectEquipment and eventsTableReminders fail-closed', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/game/seasonNineClient.ts', import.meta.url), 'utf8');
+  assert.match(src, /eventsTableReminders:\s*false/);
+  assert.match(src, /inspectEquipment:\s*false/);
+  assert.match(src, /typeof value\.eventsTableReminders === 'boolean'/);
+  assert.match(src, /typeof value\.inspectEquipment === 'boolean'/);
+});
+
+test('R21 AQ2 F2/F4: desktop maps all 4 realms and wires privacy toggle', async () => {
+  const { readFileSync } = await import('node:fs');
+  const quickSrc = readFileSync(
+    new URL('../../src/source/UI/HUD/QuickCommandWindow.cpp', import.meta.url),
+    'utf8',
+  );
+  assert.match(quickSrc, /RealmKey::SeasonNine/);
+  assert.match(quickSrc, /RealmKey::Arena/);
+  assert.match(quickSrc, /season = "s9"/);
+  assert.match(quickSrc, /season = "arena"/);
+
+  const nameSrc = readFileSync(
+    new URL('../../src/source/UI/Character/NameWindow.cpp', import.meta.url),
+    'utf8',
+  );
+  assert.match(nameSrc, /RequestSetPrivacy/);
+  assert.match(nameSrc, /CHnmoInspectWindow::Instance\(\)\.Sync\(\)/);
+
+  // The label and the button stand in the framed window since it replaced the text lines.
+  const inspectSrc = readFileSync(
+    new URL('../../src/source/UI/Hnmo/HnmoInspectWindow.cpp', import.meta.url),
+    'utf8',
+  );
+  assert.match(inspectSrc, /vm\.hideToggleLabel/);
+  assert.match(inspectSrc, /RequestSetPrivacy/);
+  assert.match(inspectSrc, /return "s9"/);
+  assert.match(inspectSrc, /return "arena"/);
+});
+
+test('EV-T04: reminders are season-scoped, reconcile moved/cancelled/off events, preserve ahead-clock on reload, and report true minutes left', async () => {
+  const { reconcileRemindersWithTimetable } = await import('../public/js/ui/eventsTimetableModal.js');
+  const startUtc = '2026-12-30T12:00:00.000Z';
+  const movedUtc = '2026-12-30T12:30:00.000Z';
+  const s6Rem = createEventReminder({
+    eventId: 'bc',
+    nameEn: 'Blood Castle',
+    nameVi: 'Huyết Lâu',
+    nextStartUtc: startUtc,
+    classicEnabled: true,
+  }, 10, 's6');
+  assert.ok(s6Rem.id.startsWith('s6:'));
+
+  const loadedWithoutClock = parseEventReminders(serializeEventReminders([s6Rem]));
+  assert.equal(loadedWithoutClock.length, 1);
+
+  const classicEval = evaluateDueReminders([s6Rem], Date.parse('2026-12-30T11:54:00.000Z'), {
+    audioMuted: false,
+    notificationGranted: false,
+    locale: 'en',
+    seasonCode: 'classic',
+  });
+  assert.equal(classicEval.alerts.length, 0);
+
+  const s6Eval = evaluateDueReminders([s6Rem], Date.parse('2026-12-30T11:54:00.000Z'), {
+    audioMuted: false,
+    notificationGranted: false,
+    locale: 'en',
+    seasonCode: 's6',
+  });
+  assert.equal(s6Eval.alerts.length, 1);
+  assert.match(s6Eval.alerts[0].message, /6 minutes/);
+
+  const moved = reconcileRemindersWithTimetable([s6Rem], {
+    seasonCode: 's6',
+    off: false,
+    entries: [{ eventId: 'bc', active: false, nextStartUtc: movedUtc }],
+    effectiveNowMs: Date.parse('2026-12-30T11:54:00.000Z'),
+  });
+  assert.equal(moved.length, 1);
+  assert.equal(moved[0].eventStartUtc, movedUtc);
+
+  const cancelled = reconcileRemindersWithTimetable([s6Rem], {
+    seasonCode: 's6',
+    off: false,
+    entries: [],
+    effectiveNowMs: Date.parse('2026-12-30T11:54:00.000Z'),
+  });
+  assert.equal(cancelled.length, 0);
+
+  const turnedOff = reconcileRemindersWithTimetable([s6Rem], {
+    seasonCode: 's6',
+    off: true,
+    entries: [{ eventId: 'bc', active: false, nextStartUtc: startUtc }],
+    effectiveNowMs: Date.parse('2026-12-30T11:54:00.000Z'),
+  });
+  assert.equal(turnedOff.length, 0);
+});

@@ -20,7 +20,25 @@ namespace HNMO.Tray;
 /// <param name="ActiveMaps">The maps with at least one of these characters.</param>
 /// <param name="CpuPercent">The share of this computer's processor time.</param>
 /// <param name="RamMb">The memory in megabytes.</param>
-internal sealed record SeasonMeasurement(int Players, int OfflinePlayers, int Bots, int ActiveMaps, double CpuPercent, long RamMb);
+/// <param name="BytesInPerSec">Optional inbound network bytes per second.</param>
+/// <param name="BytesOutPerSec">Optional outbound network bytes per second.</param>
+/// <param name="BotMsPerSec">Optional busy time (including waiting) per second spent on bots.</param>
+/// <param name="MonsterMsPerSec">Optional busy time (including waiting) per second spent on monsters.</param>
+/// <param name="PlayerMsPerSec">Optional busy time (including waiting) per second spent on offline players.</param>
+/// <param name="DbSaveMsPerSec">Optional busy time (including waiting) per second spent saving.</param>
+internal sealed record SeasonMeasurement(
+    int Players,
+    int OfflinePlayers,
+    int Bots,
+    int ActiveMaps,
+    double CpuPercent,
+    long RamMb,
+    long? BytesInPerSec = null,
+    long? BytesOutPerSec = null,
+    double? BotMsPerSec = null,
+    double? MonsterMsPerSec = null,
+    double? PlayerMsPerSec = null,
+    double? DbSaveMsPerSec = null);
 
 /// <summary>The state of a season.</summary>
 /// <param name="Running">Whether its server program runs.</param>
@@ -144,7 +162,25 @@ internal sealed class SeasonDiagnosticsPoller
             && Number(measured, "cpuPercent") is { } cpuPercent
             && Number(measured, "ramMb") is { } ramMb)
         {
-            measurement = new SeasonMeasurement((int)players, (int)offlinePlayers, (int)bots, (int)activeMaps, cpuPercent, (long)ramMb);
+            long? bytesIn = Number(measured, "bytesInPerSec") is { } bi ? (long)bi : null;
+            long? bytesOut = Number(measured, "bytesOutPerSec") is { } bo ? (long)bo : null;
+            double? botMs = Number(measured, "botMsPerSec");
+            double? monsterMs = Number(measured, "monsterMsPerSec");
+            double? playerMs = Number(measured, "playerMsPerSec");
+            double? dbSaveMs = Number(measured, "dbSaveMsPerSec");
+            measurement = new SeasonMeasurement(
+                (int)players,
+                (int)offlinePlayers,
+                (int)bots,
+                (int)activeMaps,
+                cpuPercent,
+                (long)ramMb,
+                bytesIn,
+                bytesOut,
+                botMs,
+                monsterMs,
+                playerMs,
+                dbSaveMs);
         }
 
         return new SeasonDiagnosticsSnapshot(running.GetBoolean(), measurement);
@@ -172,9 +208,38 @@ internal sealed class SeasonDiagnosticsPoller
             return vi ? "Đang chạy, chưa có số liệu." : "Running, no figures yet.";
         }
 
-        return vi
+        string baseText = vi
             ? FormattableString.Invariant($"Đang chạy · {m.Players} người chơi · {m.OfflinePlayers} chơi ngoại tuyến · {m.Bots} bot · {m.ActiveMaps} bản đồ có nhân vật{Environment.NewLine}Chương trình server của season này: CPU {m.CpuPercent:0.0}% của máy này · RAM {m.RamMb} MB")
             : FormattableString.Invariant($"Running · {m.Players} players · {m.OfflinePlayers} playing offline · {m.Bots} bots · {m.ActiveMaps} maps with characters{Environment.NewLine}This season's server program: CPU {m.CpuPercent:0.0}% of this computer · RAM {m.RamMb} MB");
+
+        if (m.BotMsPerSec is { } botMs
+            && m.MonsterMsPerSec is { } monsterMs
+            && m.DbSaveMsPerSec is { } dbSaveMs
+            && m.BytesInPerSec is { } bytesIn
+            && m.BytesOutPerSec is { } bytesOut)
+        {
+            string costLine = vi
+                ? FormattableString.Invariant($"Thời gian bận mỗi giây: Bot {botMs:0.0} ms · Quái {monsterMs:0.0} ms · Lưu {dbSaveMs:0.0} ms · Mạng {FormatRate(bytesIn)} vào / {FormatRate(bytesOut)} ra")
+                : FormattableString.Invariant($"Busy time per second: Bots {botMs:0.0} ms · Monsters {monsterMs:0.0} ms · Saving {dbSaveMs:0.0} ms · Network {FormatRate(bytesIn)} in / {FormatRate(bytesOut)} out");
+            return baseText + Environment.NewLine + costLine;
+        }
+
+        return baseText;
+    }
+
+    private static string FormatRate(long bytesPerSec)
+    {
+        if (bytesPerSec >= 1024 * 1024)
+        {
+            return FormattableString.Invariant($"{bytesPerSec / (1024.0 * 1024.0):0.0} MB/s");
+        }
+
+        if (bytesPerSec >= 1024)
+        {
+            return FormattableString.Invariant($"{bytesPerSec / 1024.0:0.0} KB/s");
+        }
+
+        return FormattableString.Invariant($"{Math.Max(0, bytesPerSec)} B/s");
     }
 
     private static double? Number(JsonElement element, string name)

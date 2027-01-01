@@ -20,6 +20,12 @@ using HNMO.Interfaces;
 /// <param name="ActiveMaps">The maps (event copies included) with at least one of these characters on it.</param>
 /// <param name="CpuPercent">The share of the whole computer's processor time this program used during the measurement.</param>
 /// <param name="RamMb">The memory of this program, in megabytes.</param>
+/// <param name="BytesInPerSec">Measured inbound network bytes per second.</param>
+/// <param name="BytesOutPerSec">Measured outbound network bytes per second.</param>
+/// <param name="BotMsPerSec">Measured milliseconds per second spent on bots.</param>
+/// <param name="MonsterMsPerSec">Measured milliseconds per second spent on monsters.</param>
+/// <param name="PlayerMsPerSec">Measured milliseconds per second spent on offline player ticks.</param>
+/// <param name="DbSaveMsPerSec">Measured milliseconds per second spent saving players to the database.</param>
 public sealed record SeasonDiagnostics(
     string Realm,
     int Players,
@@ -27,7 +33,13 @@ public sealed record SeasonDiagnostics(
     int Bots,
     int ActiveMaps,
     double CpuPercent,
-    long RamMb)
+    long RamMb,
+    long BytesInPerSec = 0,
+    long BytesOutPerSec = 0,
+    double BotMsPerSec = 0,
+    double MonsterMsPerSec = 0,
+    double PlayerMsPerSec = 0,
+    double DbSaveMsPerSec = 0)
 {
     /// <summary>How long the processor time is measured.</summary>
     internal static readonly TimeSpan CpuSampleTime = TimeSpan.FromMilliseconds(500);
@@ -43,6 +55,9 @@ public sealed record SeasonDiagnostics(
         using var process = Process.GetCurrentProcess();
         var cpuBefore = process.TotalProcessorTime;
         var startedAt = Stopwatch.GetTimestamp();
+        var costBefore = SeasonCostMeter.Snapshot();
+        var bytesInBefore = HNMO.Network.Connection.TotalIncomingBytes;
+        var bytesOutBefore = HNMO.Network.Connection.TotalOutgoingBytes;
 
         int players = 0, offlinePlayers = 0, bots = 0;
         var maps = new HashSet<GameMap>(ReferenceEqualityComparer.Instance);
@@ -78,6 +93,12 @@ public sealed record SeasonDiagnostics(
         await Task.Delay(CpuSampleTime, cancellationToken).ConfigureAwait(false);
         process.Refresh();
         var cpuPercent = CalculateCpuPercent(process.TotalProcessorTime - cpuBefore, Stopwatch.GetElapsedTime(startedAt), Environment.ProcessorCount);
+        var costAfter = SeasonCostMeter.Snapshot();
+        var bytesInDelta = Math.Max(0, HNMO.Network.Connection.TotalIncomingBytes - bytesInBefore);
+        var bytesOutDelta = Math.Max(0, HNMO.Network.Connection.TotalOutgoingBytes - bytesOutBefore);
+        var rates = SeasonCostMeter.ComputeRates(
+            costBefore with { BytesIn = 0, BytesOut = 0 },
+            costAfter with { BytesIn = costAfter.BytesIn - costBefore.BytesIn + bytesInDelta, BytesOut = costAfter.BytesOut - costBefore.BytesOut + bytesOutDelta });
         return new SeasonDiagnostics(
             HnmoSeasonInstance.Current,
             players,
@@ -85,7 +106,13 @@ public sealed record SeasonDiagnostics(
             bots,
             maps.Count,
             cpuPercent,
-            process.WorkingSet64 / (1024 * 1024));
+            process.WorkingSet64 / (1024 * 1024),
+            rates.BytesInPerSec,
+            rates.BytesOutPerSec,
+            rates.BotMsPerSec,
+            rates.MonsterMsPerSec,
+            rates.PlayerMsPerSec,
+            rates.DbSaveMsPerSec);
     }
 
     /// <summary>

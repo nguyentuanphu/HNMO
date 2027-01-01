@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Pathfinding;
+using HNMO.Persistence;
 using static HNMO.GameLogic.PlugIns.IItemDropPlugIn;
 
 /// <summary>
@@ -124,17 +125,37 @@ public class DropItemAction
         // We have to save here already. Otherwise, if the item got modified since last
         // save point by the dropper, changes would not be saved by the picking up player!
         var isSaved = false;
+        var conflict = false;
         try
         {
             isSaved = await player.SaveProgressAsync().ConfigureAwait(false);
         }
+        catch (PersistenceConflictException ex)
+        {
+            player.Logger.LogWarning(ex, "Persistence conflict saving before dropping {Item} of {Player}; the drop is cancelled.", item, player);
+            conflict = true;
+        }
         catch (Exception ex)
         {
-            player.Logger.LogError(ex, "Couldn't save before dropping {Item} of {Player}; the drop is cancelled.", item, player);
+            player.Logger.LogError(ex, "Uncertain failure saving before dropping {Item} of {Player}; disconnecting without save.", item, player);
+            player.DisconnectWithoutSave(player.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
+            if (ex is OperationCanceledException)
+            {
+                throw;
+            }
+
+            return;
         }
 
         if (!isSaved)
         {
+            if (!conflict)
+            {
+                player.Logger.LogError("Saving before dropping {Item} returned false for {Player}; disconnecting without save.", item, player);
+                player.DisconnectWithoutSave(player.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
+                return;
+            }
+
             // Without this, the item was gone from the inventory and never reached the floor.
             if (!await player.Inventory!.AddItemAsync(originalSlot, item).ConfigureAwait(false))
             {
@@ -150,7 +171,51 @@ public class DropItemAction
         // give us this information.
         var wasItemPersisted = player.PersistenceContext.Detach(item);
         var droppedItem = new DroppedItem(item, target, player.CurrentMap!, player, owners, wasItemPersisted);
-        await player.CurrentMap!.AddAsync(droppedItem).ConfigureAwait(false);
+        try
+        {
+            await player.CurrentMap!.AddAsync(droppedItem).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            player.Logger.LogError(ex, "Adding dropped {Item} to map failed for {Player}; checking ground claim before restoring.", item, player);
+            if (!await droppedItem.TryClaimForRollbackAsync().ConfigureAwait(false))
+            {
+                player.Logger.LogWarning("Dropped {Item} was already claimed on the ground; skipping bag restore for {Player}.", item, player);
+                return;
+            }
+
+            if (wasItemPersisted)
+            {
+                player.PersistenceContext.Attach(item);
+            }
+
+            if (!await player.Inventory!.AddItemAsync(originalSlot, item).ConfigureAwait(false))
+            {
+                await player.Inventory.AddItemAsync(item).ConfigureAwait(false);
+            }
+
+            var restoredSaved = false;
+            try
+            {
+                restoredSaved = await player.SaveProgressAsync().ConfigureAwait(false);
+            }
+            catch (Exception saveEx)
+            {
+                player.Logger.LogError(saveEx, "Restoring {Item} to bag after failed map add failed to save for {Player}; disconnecting without save.", item, player);
+                player.DisconnectWithoutSave(player.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
+                return;
+            }
+
+            if (!restoredSaved)
+            {
+                player.Logger.LogError("Restoring {Item} to bag after failed map add returned false for {Player}; disconnecting without save.", item, player);
+                player.DisconnectWithoutSave(player.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
+                return;
+            }
+
+            await player.InvokeViewPlugInAsync<IUpdateInventoryListPlugIn>(p => p.UpdateInventoryListAsync()).ConfigureAwait(false);
+            return;
+        }
         ItemTraceHelper.RecordMove(item, HNMO.Interfaces.ItemMoveKinds.Drop, player, details: player.CurrentMap.Definition?.Name.ValueInNeutralLanguage ?? string.Empty);
         activity?.RecordDrop(player, item, player.CurrentMap.Definition?.Name.ValueInNeutralLanguage ?? string.Empty);
         ItemTrail.PublicItemTrailWriter.RecordEvent(player, item, "drop", player.CurrentMap.Definition?.Name.ValueInNeutralLanguage ?? string.Empty);

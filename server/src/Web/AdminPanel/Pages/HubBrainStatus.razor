@@ -1,9 +1,14 @@
 @page "/hub-brain"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using System.Globalization
+@using System.IO
+@using HNMO.DataModel.Configuration
+@using HNMO.Interfaces
+@using HNMO.Persistence
 @using HNMO.Web.AdminPanel.Auth
 @using HNMO.Web.AdminPanel.Services
 @using Microsoft.AspNetCore.Authorization
+@using Microsoft.Extensions.Configuration
 @using Microsoft.Extensions.DependencyInjection
 @inject IServiceProvider ServiceProvider
 
@@ -32,38 +37,52 @@
             <div class="card-body">
                 @if (this._diagnoseResult is { } diag)
                 {
-                    <div class="d-flex align-items-center gap-3 mb-3">
-                        <span class="badge fs-6 @(diag.HealthScore >= 80 ? "text-bg-success" : diag.HealthScore >= 50 ? "text-bg-warning" : "text-bg-danger")" id="hub-brain-health-score">
-                            @($"{diag.HealthScore}/100")
-                        </span>
-                        <span class="small text-body-secondary">
-                            @L("Checked on demand (zero background log upload)", "Kiểm tra theo yêu cầu (không tự động gửi nhật ký nền)")
-                        </span>
-                    </div>
-
-                    @if (diag.Findings.Count == 0)
+                    @if (!diag.IsMeasured)
                     {
-                        <p class="small text-success mb-0" id="hub-brain-no-findings">
-                            @L("No issues detected.", "Không phát hiện sự cố nào.")
-                        </p>
+                        <div class="d-flex align-items-center gap-3 mb-2">
+                            <span class="badge fs-6 text-bg-secondary" id="hub-brain-health-score">
+                                @L("Not checked yet", "Chưa kiểm tra")
+                            </span>
+                            <span class="small text-body-secondary" id="hub-brain-diagnose-unmeasured">
+                                @L("No diagnostic check was run yet (not checked yet).", "Chưa có kiểm tra nào được chạy (chưa kiểm tra).")
+                            </span>
+                        </div>
                     }
                     else
                     {
-                        <ul class="list-group list-group-flush" id="hub-brain-findings-list">
-                            @foreach (var finding in diag.Findings)
-                            {
-                                <li class="list-group-item d-flex align-items-center justify-content-between px-0">
-                                    <span>
-                                        <span class="badge text-bg-secondary me-2">@finding.FindingCode</span>
-                                        @L(finding.SummaryEn, finding.SummaryVi)
-                                    </span>
-                                    <a class="btn btn-outline-secondary btn-sm" id="@($"hub-brain-finding-guide-{finding.VideoGuideId}")"
-                                       href="@($"https://hnmo.au/guides/{finding.VideoGuideId}")" target="_blank" rel="noopener noreferrer">
-                                        @L($"Guide {finding.VideoGuideId}", $"Hướng dẫn {finding.VideoGuideId}")
-                                    </a>
-                                </li>
-                            }
-                        </ul>
+                        <div class="d-flex align-items-center gap-3 mb-3">
+                            <span class="badge fs-6 @(diag.HealthScore >= 80 ? "text-bg-success" : diag.HealthScore >= 50 ? "text-bg-warning" : "text-bg-danger")" id="hub-brain-health-score">
+                                @($"{diag.HealthScore}/100")
+                            </span>
+                            <span class="small text-body-secondary">
+                                @L("Checked on demand (zero background log upload)", "Kiểm tra theo yêu cầu (không tự động gửi nhật ký nền)")
+                            </span>
+                        </div>
+
+                        @if (diag.Findings.Count == 0)
+                        {
+                            <p class="small text-success mb-0" id="hub-brain-no-findings">
+                                @L("No issues detected.", "Không phát hiện sự cố nào.")
+                            </p>
+                        }
+                        else
+                        {
+                            <ul class="list-group list-group-flush" id="hub-brain-findings-list">
+                                @foreach (var finding in diag.Findings)
+                                {
+                                    <li class="list-group-item d-flex align-items-center justify-content-between px-0">
+                                        <span>
+                                            <span class="badge text-bg-secondary me-2">@finding.FindingCode</span>
+                                            @L(finding.SummaryEn, finding.SummaryVi)
+                                        </span>
+                                        <a class="btn btn-outline-secondary btn-sm" id="@($"hub-brain-finding-guide-{finding.VideoGuideId}")"
+                                           href="@($"https://hnmo.au/guides/{finding.VideoGuideId}")" target="_blank" rel="noopener noreferrer">
+                                            @L($"Guide {finding.VideoGuideId}", $"Hướng dẫn {finding.VideoGuideId}")
+                                        </a>
+                                    </li>
+                                }
+                            </ul>
+                        }
                     }
                 }
                 else
@@ -139,8 +158,120 @@
                 <button type="button" class="btn btn-primary btn-sm" id="hub-brain-save-btn" @onclick="this.Save">
                     @L("Save Hub Brain Settings", "Lưu cài đặt Hub Brain")
                 </button>
+
+                @{
+                    var contestStatus = HNMO.GameLogic.PlugIns.HubContests.HubContestStandingPlugIn.LastStatus;
+                }
+                <p class="small text-body-secondary mt-3 mb-0" id="hub-brain-contest-last-status">
+                    @if (contestStatus is { } cs)
+                    {
+                        @L(
+                            $"Last contest standing sent: {cs.ContestId} ({cs.ServerCode}, {cs.FinisherCount}) at {cs.TimestampUtc:yyyy-MM-dd HH:mm} UTC — {cs.Outcome}",
+                            $"Kết quả sự kiện gửi gần nhất: {cs.ContestId} ({cs.ServerCode}, {cs.FinisherCount}) lúc {cs.TimestampUtc:yyyy-MM-dd HH:mm} UTC — {cs.Outcome}")
+                    }
+                    else
+                    {
+                        @L("Last contest standing sent: none yet (default off).", "Kết quả sự kiện gửi gần nhất: chưa gửi lần nào (mặc định tắt).")
+                    }
+                </p>
             </div>
         </section>
+
+        @if (this._presetsHubEnabled)
+        {
+            <section class="card mt-3" id="hub-brain-presets-card">
+                <div class="card-header d-flex align-items-center justify-content-between">
+                    <strong>@L("Hub Preset Library", "Thư viện Preset Hub")</strong>
+                    @if (this._presetRollback is not null)
+                    {
+                        <button type="button" class="btn btn-outline-warning btn-sm" id="hub-brain-preset-rollback-btn" @onclick="this.RollbackPresetAsync">
+                            @L("Go back (Restore previous)", "Quay lại (Khôi phục cũ)")
+                        </button>
+                    }
+                </div>
+                <div class="card-body">
+                    @if (this._presetsHubTimeout)
+                    {
+                        <div class="alert alert-warning py-2 mb-2" id="hub-brain-presets-timeout" role="status">
+                            @L("The Hub preset list is unavailable or could not be verified.", "Danh sách preset từ Hub không khả dụng hoặc không xác minh được chữ ký.")
+                        </div>
+                    }
+                    @if (this._presetStatusMessage is not null)
+                    {
+                        <div class="alert alert-info py-2 mb-2" id="hub-brain-preset-status" role="status">
+                            @this._presetStatusMessage
+                        </div>
+                    }
+                    @if (this._pendingPreset is { } pending)
+                    {
+                        <div class="card border-warning mb-3" id="hub-brain-preset-preview">
+                            <div class="card-header d-flex align-items-center justify-content-between">
+                                <strong>@L($"Confirm changes for '{pending.TitleEn}'", $"Xác nhận thay đổi cho '{pending.TitleVi}'")</strong>
+                                <span class="badge text-bg-secondary">@pending.Realm</span>
+                            </div>
+                            <div class="card-body">
+                                <table class="table table-sm mb-2">
+                                    <thead>
+                                        <tr>
+                                            <th>@L("Setting", "Cài đặt")</th>
+                                            <th>@L("Old value", "Giá trị cũ")</th>
+                                            <th>@L("New value", "Giá trị mới")</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var row in this._pendingDiffs)
+                                        {
+                                            <tr>
+                                                <td>@L(row.LabelEn, row.LabelVi)</td>
+                                                <td>@row.OldValue</td>
+                                                <td><strong>@row.NewValue</strong></td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                                <div class="d-flex gap-2">
+                                    <button type="button" class="btn btn-primary btn-sm" id="hub-brain-preset-confirm-apply-btn" @onclick="this.ConfirmApplyPresetAsync">
+                                        @L("Confirm Apply", "Xác nhận Áp dụng")
+                                    </button>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" id="hub-brain-preset-cancel-preview-btn" @onclick="this.CancelPreview">
+                                        @L("Cancel", "Hủy")
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                    @if (this._presets.Count == 0 && !this._presetsHubTimeout)
+                    {
+                        <p class="small text-body-secondary mb-0" id="hub-brain-presets-empty">
+                            @L("No Hub presets available.", "Chưa có preset nào từ Hub.")
+                        </p>
+                    }
+                    else if (this._presets.Count > 0)
+                    {
+                        <ul class="list-group list-group-flush" id="hub-brain-presets-list">
+                            @foreach (var preset in this._presets)
+                            {
+                                <li class="list-group-item d-flex align-items-center justify-content-between px-0">
+                                    <div>
+                                        <strong>@L(preset.TitleEn, preset.TitleVi)</strong>
+                                        @if (!string.IsNullOrWhiteSpace(preset.Realm))
+                                        {
+                                            <span class="badge text-bg-secondary ms-2">@preset.Realm</span>
+                                        }
+                                    </div>
+                                    <button type="button"
+                                            class="btn btn-outline-primary btn-sm"
+                                            id="@($"hub-brain-preset-apply-{preset.Slug}")"
+                                            @onclick="() => this.ApplyPresetAsync(preset)">
+                                        @L("Apply", "Áp dụng")
+                                    </button>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
+            </section>
+        }
     </div>
 }
 
@@ -151,6 +282,20 @@
     private HubBrainLaunchpadService.QuickDiagnoseResult? _diagnoseResult;
     private HNMO.GameLogic.HubBrain.HolidayRuntimeState.PersistedHolidayState? _activeHoliday;
     private bool _saved;
+    private bool _presetsHubEnabled;
+    private bool _presetsHubTimeout;
+    private IReadOnlyList<HubBrainSyncClient.HubPresetEntry> _presets = [];
+    private HubBrainSyncClient.HubPresetRollbackSnapshot? _presetRollback;
+    private HubBrainSyncClient.HubPresetEntry? _pendingPreset;
+    private IReadOnlyList<HubBrainSyncClient.HubPresetDiffRow> _pendingDiffs = [];
+    private string? _presetStatusMessage;
+
+    /// <summary>Gets or sets the active server season override for tests (defaults to <see cref="HnmoSeasonInstance.Current"/>).</summary>
+    [Parameter]
+    public string? CurrentRealm { get; set; }
+
+    private string CurrentRealmKey => HubBrainSyncClient.NormalizeRealmKey(
+        this.CurrentRealm is not null ? this.CurrentRealm : HnmoSeasonInstance.Current);
 
     /// <summary>Optional callback invoked when clicking Quick Diagnose.</summary>
     [Parameter]
@@ -162,9 +307,9 @@
         || !string.Equals(s.ReputationFeedMode, this._baseline.ReputationFeedMode, StringComparison.Ordinal));
 
     /// <inheritdoc />
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        base.OnInitialized();
+        await base.OnInitializedAsync().ConfigureAwait(false);
         this._service = this.ServiceProvider.GetService<HubBrainLaunchpadService>();
         if (this._service is not null)
         {
@@ -172,6 +317,166 @@
             this._baseline = Clone(this._settings);
             this._activeHoliday = HNMO.GameLogic.HubBrain.HolidayRuntimeState.GetActiveSnapshot();
         }
+
+        var realm = this.CurrentRealmKey;
+        if (string.IsNullOrEmpty(realm))
+        {
+            return;
+        }
+
+        var rollbackDir = this.ResolveRollbackDirectory();
+        if (rollbackDir is not null)
+        {
+            this._presetRollback = HubBrainSyncClient.LoadRollbackSnapshot(rollbackDir, realm);
+        }
+
+        var syncClient = this.ServiceProvider.GetService<HubBrainSyncClient>();
+        if (syncClient is not null)
+        {
+            syncClient.RefreshSwitchesFromPolicy();
+            if (syncClient.IsEnabled(HubBrainPackKind.PresetPack))
+            {
+                this._presetsHubEnabled = true;
+                var loaded = await syncClient.FetchPresetsAsync().ConfigureAwait(false);
+                if (loaded is null)
+                {
+                    this._presetsHubTimeout = true;
+                }
+                else
+                {
+                    this._presets = loaded
+                        .Where(p => string.Equals(HubBrainSyncClient.NormalizeRealmKey(p.Realm), realm, StringComparison.Ordinal))
+                        .ToList();
+                }
+            }
+        }
+    }
+
+    private async Task ApplyPresetAsync(HubBrainSyncClient.HubPresetEntry preset)
+    {
+        var dataSource = this.ServiceProvider.GetService<IDataSource<GameConfiguration>>();
+        if (dataSource is null)
+        {
+            this._presetStatusMessage = L("Game configuration store is unavailable.", "Không tìm thấy cấu hình game.");
+            return;
+        }
+
+        var config = await dataSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(false);
+        if (config is null)
+        {
+            this._presetStatusMessage = L("Game configuration could not be loaded.", "Không thể tải cấu hình game.");
+            return;
+        }
+
+        if (preset.UnknownOrInvalidKeys.Count > 0)
+        {
+            var keys = string.Join(", ", preset.UnknownOrInvalidKeys);
+            this._pendingPreset = null;
+            this._pendingDiffs = [];
+            this._presetStatusMessage = L(
+                $"Preset '{preset.TitleEn}' was refused because it contains unsupported or invalid setting key(s): {keys}.",
+                $"Preset '{preset.TitleVi}' bị từ chối vì chứa khóa cài đặt không hỗ trợ hoặc không hợp lệ: {keys}.");
+            return;
+        }
+
+        this._pendingPreset = preset;
+        this._pendingDiffs = HubBrainSyncClient.PreviewPresetDiff(config, preset);
+        this._presetStatusMessage = null;
+    }
+
+    private void CancelPreview()
+    {
+        this._pendingPreset = null;
+        this._pendingDiffs = [];
+    }
+
+    private async Task ConfirmApplyPresetAsync()
+    {
+        if (this._pendingPreset is not { } preset)
+        {
+            return;
+        }
+
+        var dataSource = this.ServiceProvider.GetService<IDataSource<GameConfiguration>>();
+        if (dataSource is null)
+        {
+            this._presetStatusMessage = L("Game configuration store is unavailable.", "Không tìm thấy cấu hình game.");
+            return;
+        }
+
+        var config = await dataSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(false);
+        if (config is null)
+        {
+            this._presetStatusMessage = L("Game configuration could not be loaded.", "Không thể tải cấu hình game.");
+            return;
+        }
+
+        var result = HubBrainSyncClient.ValidateAndApplyPresetToConfiguration(config, preset, this.CurrentRealmKey);
+        if (!result.Applied || result.Snapshot is null)
+        {
+            this._pendingPreset = null;
+            this._pendingDiffs = [];
+            this._presetStatusMessage = L(result.MessageEn, result.MessageVi);
+            return;
+        }
+
+        var dbContext = await dataSource.GetContextAsync().ConfigureAwait(false);
+        await dbContext.SaveChangesAsync().ConfigureAwait(false);
+
+        this._presetRollback = result.Snapshot;
+        var rollbackDir = this.ResolveRollbackDirectory();
+        if (rollbackDir is not null)
+        {
+            HubBrainSyncClient.SaveRollbackSnapshot(rollbackDir, this._presetRollback);
+        }
+
+        this._pendingPreset = null;
+        this._pendingDiffs = [];
+        this._presetStatusMessage = L(result.MessageEn, result.MessageVi);
+    }
+
+    private async Task RollbackPresetAsync()
+    {
+        if (this._presetRollback is null)
+        {
+            return;
+        }
+
+        var dataSource = this.ServiceProvider.GetService<IDataSource<GameConfiguration>>();
+        if (dataSource is null)
+        {
+            return;
+        }
+
+        var config = await dataSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(false);
+        if (config is null)
+        {
+            return;
+        }
+
+        var outcome = HubBrainSyncClient.RollbackPresetOnConfiguration(config, this._presetRollback);
+        var dbContext = await dataSource.GetContextAsync().ConfigureAwait(false);
+        await dbContext.SaveChangesAsync().ConfigureAwait(false);
+
+        var rollbackDir = this.ResolveRollbackDirectory();
+        if (rollbackDir is not null)
+        {
+            HubBrainSyncClient.DeleteRollbackSnapshot(rollbackDir, this.CurrentRealmKey);
+        }
+
+        this._presetRollback = null;
+        this._presetStatusMessage = L(outcome.MessageEn, outcome.MessageVi);
+    }
+
+    private string? ResolveRollbackDirectory()
+    {
+        var hostSettings = this.ServiceProvider.GetService<IHostSettingsService>();
+        if (hostSettings is not null && !string.IsNullOrWhiteSpace(hostSettings.SettingsFilePath))
+        {
+            return Path.GetDirectoryName(hostSettings.SettingsFilePath);
+        }
+
+        return null;
     }
 
     private void RunDiagnose()

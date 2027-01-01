@@ -3049,6 +3049,12 @@
   <data name="BonusEventsPlugIn_Description" xml:space="preserve">
     <value>Thưởng EXP, tỷ lệ rơi đồ và Zen theo lịch giờ Sydney cho từng bản đồ hoặc toàn server kèm thông báo chat.</value>
   </data>
+  <data name="DifficultyPlugIn_Name" xml:space="preserve">
+    <value>Độ khó của server</value>
+  </data>
+  <data name="DifficultyPlugIn_Description" xml:space="preserve">
+    <value>Dễ, vừa hoặc khó: hệ số kinh nghiệm, rớt đồ, rớt ngọc và Zen, Máy Chaos từ +10 đến +15, và Zen của sự kiện và boss thế giới.</value>
+  </data>
   <data name="ChaosRatesPlugIn_Name" xml:space="preserve">
     <value>Tỷ lệ máy xoay Chaos</value>
   </data>
@@ -3425,5 +3431,71 @@
   </data>
   <data name="EngagementPlugIn_Description" xml:space="preserve">
     <value>Nhiệm vụ ngày, Thẻ miễn phí và Bảng xếp hạng tuần bật/tắt qua Hub.</value>
+  </data>
+  <data name="SharedBanDisconnectPlugIn_Name" xml:space="preserve">
+    <value>Ngắt kết nối khi tài khoản bị khóa ở mùa khác</value>
+  </data>
+  <data name="SharedBanDisconnectPlugIn_Description" xml:space="preserve">
+    <value>Ngắt kết nối người chơi đang trực tuyến hoặc treo máy ngoại tuyến khi tài khoản dùng chung bị khóa ở mùa khác.</value>
+  </data>
+  <data name="BotConfiguration_SmartAmbientChat_Name" xml:space="preserve">
+    <value>Bot trò chuyện tự nhiên</value>
+  </data>
+  <data name="BotConfiguration_SmartAmbientChat_Description" xml:space="preserve">
+    <value>Bot thỉnh thoảng đăng câu trò chuyện tự nhiên theo tính cách tại khu an toàn và chợ.</value>
+  </data>
+  <data name="CustomInvasionAndWeatherPlugIn_Name" xml:space="preserve">
+    <value>Boss Xâm lăng Tùy chỉnh &amp; Thời tiết Lễ hội</value>
+  </data>
+  <data name="CustomInvasionAndWeatherPlugIn_Description" xml:space="preserve">
+    <value>Triệu hồi Boss xâm lăng tùy chỉnh đã ký với thời gian hồi lưu qua khởi động lại và áp dụng thời tiết lễ hội cho cả bốn mùa.</value>
+  </data>
+  <data name="MonsterKillCounterPlugIn_Name" xml:space="preserve">
+    <value>Bộ đếm quái đã tiêu diệt</value>
+  </data>
+  <data name="MonsterKillCounterPlugIn_Description" xml:space="preserve">
+    <value>Đếm số quái mỗi nhân vật tiêu diệt theo từng mùa và lưu cùng lúc lưu nhân vật.</value>
+  </data>
+  <data name="KillsChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh /kills</value>
+  </data>
+  <data name="KillsChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Hiển thị tổng số quái đã tiêu diệt và 5 loại quái bị diệt nhiều nhất trong mùa này.</value>
+  </data>
+  <data name="MapStudioPkExemptionPlugIn_Name" xml:space="preserve">
+    <value>Luật khu PK tự do Map Studio</value>
+  </data>
+  <data name="MapStudioPkExemptionPlugIn_Description" xml:space="preserve">
+    <value>Miễn phạt sát nhân khi hạ gục người chơi trong ô PK tự do của Map Studio.</value>
+  </data>
+  <data name="MapStudioTileSyncPlugIn_Name" xml:space="preserve">
+    <value>Đồng bộ ô bản đồ Map Studio</value>
+  </data>
+  <data name="MapStudioTileSyncPlugIn_Description" xml:space="preserve">
+    <value>Áp dụng các ô an toàn, PK tự do và tường đã xác thực từ Map Studio lên bản đồ đang chạy.</value>
+  </data>
+  <data name="EventInventoryFeaturePlugIn_Name" xml:space="preserve">
+    <value>Túi đồ sự kiện (32 ô)</value>
+  </data>
+  <data name="EventInventoryFeaturePlugIn_Description" xml:space="preserve">
+    <value>Túi đồ sự kiện Season 9 riêng biệt gồm 32 ô, lưu bằng AssetOperation (mặc định tắt).</value>
+  </data>
+  <data name="EventInventorySettings_Enabled_Name" xml:space="preserve">
+    <value>Bật tính năng</value>
+  </data>
+  <data name="EventInventorySettings_Enabled_Description" xml:space="preserve">
+    <value>Bật hoặc tắt Túi đồ sự kiện 32 ô. Mặc định tắt.</value>
+  </data>
+  <data name="EventInventorySettings_SeasonNineOnly_Name" xml:space="preserve">
+    <value>Chỉ Season 9</value>
+  </data>
+  <data name="EventInventorySettings_SeasonNineOnly_Description" xml:space="preserve">
+    <value>Khi bật, Túi đồ sự kiện chỉ hoạt động trên server Season 9.</value>
+  </data>
+  <data name="HubContestStandingPlugIn_Name" xml:space="preserve">
+    <value>Gửi thống kê sự kiện lên Hub</value>
+  </data>
+  <data name="HubContestStandingPlugIn_Description" xml:space="preserve">
+    <value>Gửi số lượt hoàn thành tổng hợp (không có tên người chơi) lên Hub khi sự kiện kết thúc. Mặc định tắt.</value>
   </data>
 </root>

@@ -21,6 +21,13 @@ public sealed partial class SameTextsTests
         "Internet: not set up", "Opened the log.", "HNMO stopped by itself. Open the log to see why?", "The backup failed.",
         // Shown on Linux only when the desktop offers no tray icon area.
         "Open HNMO again to show this window again.",
+        // Linux hostwindow-only UI labels (collapsible quick help, figures toggle, and dynamic community link status).
+        "Quick help | Trợ giúp nhanh",
+        "• Start, restart or stop HNMO and each season independently.",
+        "Loading figures... | Đang tải số liệu...",
+        "▾ Hide figures | ▾ Ẩn số liệu",
+        "▸ Figures | ▸ Số liệu",
+        "Opened {}. | Đã mở {}.",
     ];
 
     [Test]

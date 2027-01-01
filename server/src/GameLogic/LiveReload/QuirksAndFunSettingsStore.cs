@@ -38,6 +38,7 @@ public static class QuirksAndFunSettingsStore
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
 
+    private const long CacheTtlMs = 1000;
     private static readonly Lock CacheLock = new();
     private static readonly Lock FileLock = new();
     private static string? _settingsPathOverrideForTests;
@@ -45,6 +46,7 @@ public static class QuirksAndFunSettingsStore
     private static bool _cachedExists;
     private static long _cachedWriteTicks;
     private static long _cachedLength;
+    private static long _cachedCheckedTickMs;
     private static QuirksAndFunPersistedDocument _cachedDocument = new();
 
     /// <summary>Gets or sets an optional path override for deterministic unit tests.</summary>
@@ -81,6 +83,7 @@ public static class QuirksAndFunSettingsStore
             _cachedExists = false;
             _cachedWriteTicks = 0;
             _cachedLength = 0;
+            _cachedCheckedTickMs = 0;
             _cachedDocument = new QuirksAndFunPersistedDocument();
         }
     }
@@ -90,7 +93,20 @@ public static class QuirksAndFunSettingsStore
     /// <returns>The loaded document.</returns>
     public static QuirksAndFunPersistedDocument Load(string? filePath = null)
     {
-        var path = string.IsNullOrWhiteSpace(filePath) ? ResolveDefaultSettingsPath() : Path.GetFullPath(filePath);
+        var useTtlCache = string.IsNullOrWhiteSpace(filePath);
+        if (useTtlCache)
+        {
+            var nowMs = Environment.TickCount64;
+            lock (CacheLock)
+            {
+                if (_cachedPath is not null && (nowMs - _cachedCheckedTickMs) < CacheTtlMs)
+                {
+                    return _cachedDocument;
+                }
+            }
+        }
+
+        var path = useTtlCache ? ResolveDefaultSettingsPath() : Path.GetFullPath(filePath!);
         var (exists, writeTicks, length) = ProbeFile(path);
 
         lock (CacheLock)
@@ -100,6 +116,11 @@ public static class QuirksAndFunSettingsStore
                 && _cachedWriteTicks == writeTicks
                 && _cachedLength == length)
             {
+                if (useTtlCache)
+                {
+                    _cachedCheckedTickMs = Environment.TickCount64;
+                }
+
                 return _cachedDocument;
             }
         }
@@ -132,6 +153,7 @@ public static class QuirksAndFunSettingsStore
             _cachedExists = exists;
             _cachedWriteTicks = writeTicks;
             _cachedLength = length;
+            _cachedCheckedTickMs = Environment.TickCount64;
             _cachedDocument = loaded;
         }
 

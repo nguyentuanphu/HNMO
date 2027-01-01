@@ -98,7 +98,7 @@
 	font-effect: outline(1px #000000);
 	pointer-events: none;
 }
-.id-text-your { left: 16px; top: 48px; width: calc(74px * var(--root-scale)); overflow: hidden; }
+.id-text-your { left: 16px; top: 48px; width: calc(64px * var(--root-scale)); font-size: 10px; overflow: hidden; }
 .id-text-your .text-fit { display: block; width: 100%; white-space: nowrap; text-align: left; }
 .id-text-my   { left: 20px; top: 253px; width: calc(150px * var(--root-scale)); font-size: 1em; }
 

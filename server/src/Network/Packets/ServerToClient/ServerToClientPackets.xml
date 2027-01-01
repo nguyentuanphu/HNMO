@@ -17438,7 +17438,7 @@
       <Code>F5</Code>
       <SubCode>79</SubCode>
       <Name>HnmoCharacterValues</Name>
-      <Length>48</Length>
+      <Length>56</Length>
       <Direction>ServerToClient</Direction>
       <SentWhen>After HnmoCharacterValuesRequest (F5 78).</SentWhen>
       <CausedReaction>The character window shows the values the server fights with instead of its own calculation.</CausedReaction>
@@ -17508,6 +17508,12 @@
           <Type>IntegerLittleEndian</Type>
           <Name>DefenseRatePvp</Name>
           <Description>The defense rate against players.</Description>
+        </Field>
+        <Field>
+          <Index>48</Index>
+          <Type>LongLittleEndian</Type>
+          <Name>MonsterKills</Name>
+          <Description>Total monsters killed by the character in this season, or -1 when the kill counter is disabled.</Description>
         </Field>
       </Fields>
     </Packet>

@@ -169,10 +169,12 @@ public sealed record FunModeAuditEntry(
 /// <param name="Triggered">Whether a bonus clone was granted.</param>
 /// <param name="ClonedItem">The newly cloned item with a fresh unique serial and <c>FunCloneTag</c>, or <see langword="null"/>.</param>
 /// <param name="ReasonCode">Machine-readable outcome code.</param>
+/// <param name="ReservedDate">Host-local date reserved when <c>reserveCap</c> was set, if any.</param>
 public sealed record LuckyDoubleResult(
     bool Triggered,
     Item? ClonedItem,
-    string ReasonCode);
+    string ReasonCode,
+    DateOnly? ReservedDate = null);
 
 /// <summary>
 /// Result of a GM <c>/dup</c> command invocation.
@@ -308,6 +310,7 @@ public sealed class FunLuckyModeService
     public static readonly TimeSpan NostalgicRitualWindow = TimeSpan.FromSeconds(2);
 
     private readonly Func<DateTimeOffset> _utcNow;
+    private readonly Func<TimeZoneInfo> _timeZone;
     private readonly string? _dailyCapFilePath;
     private readonly Lock _dailyCapGate = new();
     private readonly object _dailyCapLock = new();
@@ -324,9 +327,10 @@ public sealed class FunLuckyModeService
     /// </summary>
     /// <param name="utcNow">Optional UTC clock for deterministic testing.</param>
     /// <param name="dailyCapFilePath">Optional file path for persisting daily caps across restarts.</param>
-    public FunLuckyModeService(Func<DateTimeOffset>? utcNow = null, string? dailyCapFilePath = null)
+    public FunLuckyModeService(Func<DateTimeOffset>? utcNow = null, string? dailyCapFilePath = null, TimeZoneInfo? timeZone = null)
     {
         this._utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
+        this._timeZone = timeZone is not null ? () => timeZone : HostSettings.CurrentTimeZone;
         this._dailyCapFilePath = string.IsNullOrWhiteSpace(dailyCapFilePath) ? null : dailyCapFilePath;
         this.LoadDailyCaps();
     }
@@ -430,16 +434,18 @@ public sealed class FunLuckyModeService
         return group is >= 0 and <= 15;
     }
 
-    /// <summary>Gets the current host-local calendar date using the service clock.</summary>
+    /// <summary>Gets the current host-local calendar date using the service clock and host time zone.</summary>
+    /// <param name="timeZone">Optional explicit host time zone; defaults to <see cref="HostSettings.CurrentTimeZone"/>.</param>
     /// <returns>The host-local <see cref="DateOnly"/>.</returns>
-    public DateOnly GetCurrentLocalDate() => GetSydneyDate(this._utcNow());
+    public DateOnly GetCurrentLocalDate(TimeZoneInfo? timeZone = null) => GetSydneyDate(this._utcNow(), timeZone ?? this._timeZone());
 
     /// <summary>Returns the host's local calendar date for daily cap bucketing (method name retained for compatibility).</summary>
     /// <param name="utcNow">UTC timestamp.</param>
-    /// <returns>The <see cref="DateOnly"/> in <see cref="TimeZoneInfo.Local"/>.</returns>
-    public static DateOnly GetSydneyDate(DateTimeOffset utcNow)
+    /// <param name="timeZone">Optional explicit host time zone; defaults to <see cref="HostSettings.CurrentTimeZone"/>.</param>
+    /// <returns>The <see cref="DateOnly"/> in the host's time zone.</returns>
+    public static DateOnly GetSydneyDate(DateTimeOffset utcNow, TimeZoneInfo? timeZone = null)
     {
-        var local = TimeZoneInfo.ConvertTime(utcNow, TimeZoneInfo.Local);
+        var local = TimeZoneInfo.ConvertTime(utcNow, timeZone ?? HostSettings.CurrentTimeZone());
         return DateOnly.FromDateTime(local.DateTime);
     }
 
@@ -558,7 +564,7 @@ public sealed class FunLuckyModeService
         var actor = string.IsNullOrWhiteSpace(gmActorName) ? "gm" : gmActorName.Trim();
         var dailyCap = Math.Clamp(config.MaxDailyGmClones, 1, MaxDailyGmClonesCap);
         var now = this._utcNow();
-        var sydneyDate = GetSydneyDate(now);
+        var sydneyDate = GetSydneyDate(now, this._timeZone());
         var key = (actor.ToUpperInvariant(), sydneyDate);
 
         int newUsed;
@@ -696,7 +702,8 @@ public sealed class FunLuckyModeService
         FunLuckyModeConfig? config,
         string playerKey,
         VaultOrChaosRitualSource source,
-        bool reserveCap = true)
+        bool reserveCap = true,
+        TimeZoneInfo? timeZone = null)
     {
         if (string.IsNullOrWhiteSpace(playerKey))
         {
@@ -737,7 +744,7 @@ public sealed class FunLuckyModeService
         }
 
         var dailyCap = Math.Clamp(config.MaxDailyRitualClonesPerPlayer, 1, MaxDailyRitualClonesCap);
-        var sydneyDate = GetSydneyDate(now);
+        var sydneyDate = GetSydneyDate(now, timeZone ?? this._timeZone());
         var capKey = (normalized.ToUpperInvariant(), sydneyDate);
         int newUsed;
         bool rejected;
@@ -797,7 +804,7 @@ public sealed class FunLuckyModeService
             remaining,
             now));
 
-        return new LuckyDoubleResult(true, cloned, "granted");
+        return new LuckyDoubleResult(true, cloned, "granted", reserveCap ? sydneyDate : null);
     }
 
     /// <summary>Commits GM <c>/dup</c> daily count after the cloned item(s) have been saved.</summary>
@@ -811,7 +818,7 @@ public sealed class FunLuckyModeService
         }
 
         var actor = string.IsNullOrWhiteSpace(gmActorName) ? "gm" : gmActorName.Trim();
-        var key = (actor.ToUpperInvariant(), GetSydneyDate(this._utcNow()));
+        var key = (actor.ToUpperInvariant(), GetSydneyDate(this._utcNow(), this._timeZone()));
         lock (this._dailyCapLock)
         {
             this._dailyGmCounts.AddOrUpdate(key, quantity, (_, existing) => existing + quantity);
@@ -831,7 +838,7 @@ public sealed class FunLuckyModeService
         }
 
         var actor = string.IsNullOrWhiteSpace(gmActorName) ? "gm" : gmActorName.Trim();
-        var key = (actor.ToUpperInvariant(), reservedDate ?? GetSydneyDate(this._utcNow()));
+        var key = (actor.ToUpperInvariant(), reservedDate ?? GetSydneyDate(this._utcNow(), this._timeZone()));
         lock (this._dailyCapLock)
         {
             this._dailyGmCounts.AddOrUpdate(key, 0, (_, existing) => Math.Max(0, existing - quantity));
@@ -848,7 +855,7 @@ public sealed class FunLuckyModeService
             return;
         }
 
-        var key = (playerKey.Trim().ToUpperInvariant(), GetSydneyDate(this._utcNow()));
+        var key = (playerKey.Trim().ToUpperInvariant(), GetSydneyDate(this._utcNow(), this._timeZone()));
         this._dailyRitualCounts.AddOrUpdate(key, 1, (_, existing) => existing + 1);
         this.SaveDailyCaps();
     }
@@ -864,7 +871,7 @@ public sealed class FunLuckyModeService
             return;
         }
 
-        var key = (playerKey.Trim().ToUpperInvariant(), reservedDate ?? GetSydneyDate(this._utcNow()));
+        var key = (playerKey.Trim().ToUpperInvariant(), reservedDate ?? GetSydneyDate(this._utcNow(), this._timeZone()));
         lock (this._dailyCapLock)
         {
             this._dailyRitualCounts.AddOrUpdate(key, 0, (_, existing) => Math.Max(0, existing - quantity));
@@ -883,7 +890,7 @@ public sealed class FunLuckyModeService
         }
 
         var actor = string.IsNullOrWhiteSpace(gmActorName) ? "gm" : gmActorName.Trim();
-        var key = (actor.ToUpperInvariant(), GetSydneyDate(this._utcNow()));
+        var key = (actor.ToUpperInvariant(), GetSydneyDate(this._utcNow(), this._timeZone()));
         this._dailyGmCounts.AddOrUpdate(key, 0, (_, existing) => Math.Max(0, existing - quantity));
         this.SaveDailyCaps();
     }
@@ -897,7 +904,7 @@ public sealed class FunLuckyModeService
             return;
         }
 
-        var key = (playerKey.Trim().ToUpperInvariant(), GetSydneyDate(this._utcNow()));
+        var key = (playerKey.Trim().ToUpperInvariant(), GetSydneyDate(this._utcNow(), this._timeZone()));
         this._dailyRitualCounts.AddOrUpdate(key, 0, (_, existing) => Math.Max(0, existing - 1));
         this.SaveDailyCaps();
     }

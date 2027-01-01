@@ -294,7 +294,7 @@ export function classifyAttempt(target: Target, obs: Observation): Verdict {
   }
 
   // The system lines are checked for refusals this NPC gives on purpose, and for "not implemented".
-  const notImplemented = obs.chatAfter.find((line) => /not implemented/i.test(line));
+  const notImplemented = obs.chatAfter.find((line) => /not implemented|has nothing to say right now|not available right now/i.test(line));
   const refusal = target.expectedRefusal ? obs.chatAfter.find((line) => (target.expectedRefusal as RegExp).test(line)) : undefined;
   evidence.replies = { objectMessages: mine.length, windows: windows.length, transitions: moved.length };
 

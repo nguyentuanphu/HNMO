@@ -69,3 +69,63 @@ test('particle stepper is deterministic, wraps bounds [0,1), and clamps huge dt 
   const exactStep = stepWeatherParticles([{ x: 0.5, y: 0.5, speedScale: 1, phase: 0, sizeScale: 1 }], profile, 0.1);
   assert.deepEqual(clampedStep, exactStep);
 });
+
+import {
+  applyWeatherFog,
+  defaultWeatherModeForMap,
+  resolveAuthenticWeatherSpec,
+} from '../public/js/ui/mapWeatherRenderer.js';
+
+test('resolveAuthenticWeatherSpec matches ZzzEffectFireLeave.cpp maps and excludes Atlans rain / Noria lanterns', () => {
+  const lorencia = resolveAuthenticWeatherSpec(0);
+  assert.equal(lorencia?.kind, 'lorencia-leaf');
+  assert.equal(lorencia?.glow, false);
+
+  const devias = resolveAuthenticWeatherSpec(2);
+  assert.equal(devias?.kind, 'devias-snow');
+  assert.equal(devias?.glow, true);
+  assert.ok(devias?.secondaryFiles?.includes('leaf02.jpg'));
+
+  const noria = resolveAuthenticWeatherSpec(3);
+  assert.equal(noria?.kind, 'noria-leaf');
+  assert.notEqual(noria?.profileMode, 'festival-lanterns');
+
+  const atlans = resolveAuthenticWeatherSpec(7);
+  assert.equal(atlans?.kind, 'atlans-leaf');
+  assert.equal(atlans?.glow, true);
+  assert.notEqual(atlans?.kind, 'rain');
+
+  const icarus = resolveAuthenticWeatherSpec(10);
+  assert.equal(icarus?.kind, 'rain');
+  assert.ok(icarus?.splashFiles?.includes('rain02.tga'));
+
+  assert.equal(defaultWeatherModeForMap(999), 'clear');
+  assert.equal(resolveAuthenticWeatherSpec(999), null);
+});
+
+test('applyWeatherFog modulates fog when enabled and restores exact base values when clear', () => {
+  const base = { r: 0.04, g: 0.05, b: 0.08 };
+  const fog = {
+    color: {
+      r: 0,
+      g: 0,
+      b: 0,
+      setRGB(r, g, b) { this.r = r; this.g = g; this.b = b; },
+    },
+    near: 0,
+    far: 0,
+  };
+  const snowProfile = resolveWeatherLightingProfile({ enabled: true, mapNumber: 2, mode: 'snow', intensity: 0.85 });
+  applyWeatherFog(fog, base, 2600, 4200, snowProfile);
+  assert.ok(fog.near < 2600);
+  assert.ok(fog.far < 4200);
+  assert.ok(fog.color.b > base.b);
+
+  const clearProfile = resolveWeatherLightingProfile({ enabled: false, mapNumber: 2, mode: 'snow' });
+  applyWeatherFog(fog, base, 2600, 4200, clearProfile);
+  assert.equal(fog.color.r, base.r);
+  assert.equal(fog.color.g, base.g);
+  assert.equal(fog.color.b, base.b);
+  assert.equal(fog.near, 2600);
+  assert.equal(fog.far, 4200);
+});
