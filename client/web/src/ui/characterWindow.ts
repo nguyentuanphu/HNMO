@@ -236,6 +236,13 @@ export class CharacterWindow {
   }
 
   /** The Master Skill Tree button: lit for a master class (IsMasterLevel), opens the tree (RmlClickMasterLevel). */
+  /** Updates the hero's class byte and evolution step after an in-play class change quest (LegacyQuestReward 201/203). */
+  setClass(classNumber: number, classLevel: number): void {
+    this.options.classNumber = classNumber;
+    this.options.classLevel = classLevel;
+    if (this.doc) this.refresh(false);
+  }
+
   setMasterLevel(enabled: () => boolean, open: () => void, level: () => number = () => 0): void {
     this.masterLevelEnabled = enabled;
     this.masterLevel = level;

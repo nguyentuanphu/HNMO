@@ -177,7 +177,7 @@ import { mountRealmBar } from './ui/realmStatusBar.js';
 import { RealmServers } from './net/realmServers.js';
 import { DEFAULT_SERVER_GROUP_NAME, DEFAULT_SERVER_GROUP_NAME_VI, formatCharacterServerTitle, formatSharedChannelLabel, openServerSelect, type ServerSelectGroup, type ServerSelectWindow } from './ui/serverSelectWindow.js';
 import { showConfirm } from './ui/gameDialogs.js';
-import { type ServerListEntry, LoginRefusedError, fetchServerList, fetchGameServerAddress, withProbeAbort, login, loginWithTicket, fetchCharacters, enterWorld, createCharacter, deleteCharacter, creatableClasses, lastUnlockFlags, sanitizeCharacterNameInput, validateCharacterName, classDisplayName, classStepFromNumber, CLASSES } from './net/session.js';
+import { type ServerListEntry, LoginRefusedError, fetchServerList, fetchGameServerAddress, withProbeAbort, login, loginWithTicket, fetchCharacters, enterWorld, createCharacter, deleteCharacter, creatableClasses, lastUnlockFlags, sanitizeCharacterNameInput, validateCharacterName, classDisplayName, classStepFromNumber, thirdClassNumber, CLASSES } from './net/session.js';
 import type { WorldData } from './world.js';
 import type { TerrainMesh } from './terrain.js';
 import type { Character } from './game/characters.js';
@@ -4019,6 +4019,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   // world (and their tests) keep their coin rewards; the script arriving later clears it (ui/cashShop.ts).
   document.body.classList.toggle(NO_CASH_SHOP_CLASS, !(state.cashShop?.available ?? false));
   const hudReady = hud.open();
+  let onHeroClassChanged: ((classNumber: number) => void) | null = null;
   // ReceiveQuestPrize (LegacyQuestReward, C1 A3): the class change quests' rewards — level-up
   // points (200, 202) for the hero; a class change (201-203) salutes; all of them light up the player.
   connection.onPacket((bytes) => {
@@ -4028,6 +4029,11 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     const who = id === online.playerId ? online.hero : online.characters.get(id);
     if (!who) return;
     if (who === online.hero && (reward === 200 || reward === 202)) stats.addLevelUpPoints(count);
+    if (who === online.hero && (reward === 201 || reward === 203)) {
+      const nextClassNumber = reward === 203 ? thirdClassNumber(character.classIndex) : (character.classIndex << 2) | 2;
+      character.classNumber = nextClassNumber;
+      onHeroClassChanged?.(nextClassNumber);
+    }
     if (reward !== 200) who.playOnce(PlayerActions.SALUTE1);
     const owner = ownerFromCharacter(who);
     const up = owner.position.clone();
@@ -4371,6 +4377,11 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   };
   // The master level and skill tree (A, the character window's button; ui/masterLevelWindow.ts).
   const masterLevel = setupMasterLevel({ connection, classNumber: character.classNumber ?? character.classIndex * 4, classIndex: character.classIndex, stats, skills, inventory, hud, characterWindow, earlyPackets, click: () => sounds.click(), closeOthers: () => coordinator.willOpen('master_level', true) });
+  onHeroClassChanged = (nextClassNumber) => {
+    characterWindow.setClass(nextClassNumber, classStepFromNumber(nextClassNumber) + 1);
+    masterLevel.master.setClassNumber(nextClassNumber);
+    if (masterLevel.window.isOpen) masterLevel.window.refresh();
+  };
   coordinator.register('master_level', { isOpen: () => masterLevel.window.isOpen, close: () => masterLevel.window.close() });
   partyList = new PartyList(party, {
     heroName: character.name,
