@@ -221,7 +221,32 @@ internal static class HostUpdateJournal
                 Directory.Move(appDir, appPrevDir);
             }
 
-            Directory.Move(appNextDir, appDir);
+            try
+            {
+                Directory.Move(appNextDir, appDir);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Without this, the folder would be left without any program.
+                if (!Directory.Exists(appDir) && Directory.Exists(appPrevDir))
+                {
+                    Directory.Move(appPrevDir, appDir);
+                }
+
+                WriteJournal(updatesDir, new HostUpdateJournalEntry(
+                    HostUpdateJournalPhases.RolledBack,
+                    fromVersion,
+                    toVersion,
+                    backupPath,
+                    backupSha256,
+                    dbMigrationStarted,
+                    DateTimeOffset.UtcNow,
+                    $"The new version could not be put in place: {ex.GetType().Name}"));
+                const string notPlacedEn = "The new version could not be put in place; the old version is back and your data is unchanged.";
+                const string notPlacedVi = "Không đưa được phiên bản mới vào chỗ; đã trả lại phiên bản cũ, dữ liệu của bạn không đổi.";
+                WriteLastResult(updatesDir, "rolled_back", fromVersion, notPlacedEn, notPlacedVi);
+                return new HostUpdateSwapOutcome(false, true, HostUpdateJournalPhases.RolledBack, notPlacedEn, notPlacedVi);
+            }
 
             WriteJournal(updatesDir, new HostUpdateJournalEntry(
                 HostUpdateJournalPhases.Verifying,
@@ -279,10 +304,26 @@ internal static class HostUpdateJournal
                 Directory.Move(appPrevDir, appDir);
             }
 
-            if (dbMigrationStarted && restoreBackupAsync is not null)
+            // The way back is finished even when the update was cancelled, and only says what really happened to the data.
+            var restored = false;
+            string? restoreError = null;
+            if (dbMigrationStarted)
             {
-                await restoreBackupAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    restored = restoreBackupAsync is not null && await restoreBackupAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    restoreError = ex.GetType().Name;
+                }
             }
+
+            var (rolledBackEn, rolledBackVi) = !dbMigrationStarted
+                ? ("Update rolled back; the old version is back.", "Đã hoàn tác cập nhật; phiên bản cũ đã trở lại.")
+                : restored
+                    ? ("Update rolled back safely; your data was restored.", "Cập nhật đã được hoàn tác an toàn; dữ liệu của bạn đã được khôi phục.")
+                    : ("Update rolled back, but your data could NOT be restored. Restore the backup before you start the server.", "Đã hoàn tác cập nhật nhưng CHƯA khôi phục được dữ liệu. Hãy khôi phục bản sao lưu trước khi mở máy chủ.");
 
             WriteJournal(updatesDir, new HostUpdateJournalEntry(
                 HostUpdateJournalPhases.RolledBack,
@@ -292,17 +333,17 @@ internal static class HostUpdateJournal
                 backupSha256,
                 dbMigrationStarted,
                 DateTimeOffset.UtcNow,
-                "Post-swap readiness check failed."));
+                dbMigrationStarted && !restored ? $"Post-swap readiness check failed; the backup was not restored ({restoreError ?? "no success"})." : "Post-swap readiness check failed."));
             WriteLastResult(updatesDir, "rolled_back", fromVersion,
-                "Update rolled back safely; your data was restored.",
-                "Cập nhật đã được hoàn tác an toàn; dữ liệu của bạn đã được khôi phục.");
+                rolledBackEn,
+                rolledBackVi);
 
             return new HostUpdateSwapOutcome(
                 Succeeded: false,
                 RolledBack: true,
                 HostUpdateJournalPhases.RolledBack,
-                "Update rolled back safely; your data was restored.",
-                "Cập nhật đã được hoàn tác an toàn; dữ liệu của bạn đã được khôi phục.");
+                rolledBackEn,
+                rolledBackVi);
         }
         finally
         {

@@ -84,6 +84,7 @@ public sealed class ServerBootstrapTests
         string pgHba = File.ReadAllText(Path.Combine(pg1, "pg_hba.conf"));
         Assert.That(pgHba, Does.Contain("scram-sha-256"));
         Assert.That(pgHba, Does.Not.Contain("trust"));
+        Assert.That(File.ReadAllBytes(Path.Combine(pg1, "pg_hba.conf"))[0], Is.EqualTo((byte)'#'), "PostgreSQL doesn't start with a byte order mark in this file");
 
         // Existing PG_VERSION must never be overwritten.
         var existingRes = await PgDataTemplateUnpacker.TryUnpackAsync(templateDir, pg1, cfg1, "16.4", 2L * 1024 * 1024 * 1024);
