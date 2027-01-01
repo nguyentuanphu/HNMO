@@ -199,6 +199,8 @@ export class EventInventoryPanel {
   private readonly onResize: () => void;
   private state: EventInventoryState = { enabled: false, capacity: 32, entries: [] };
   private selected: EventInventoryEntryView | null = null;
+  private pending = false;
+  private localError: { en: string; vi: string } | null = null;
   private disposed = false;
 
   constructor(private readonly options: EventInventoryOptions) {
@@ -239,8 +241,8 @@ export class EventInventoryPanel {
     this.withdrawBtn.type = 'button';
     this.withdrawBtn.className = 'hnmo-btn hnmo-ei-btn';
     this.withdrawBtn.addEventListener('click', () => {
-      if (this.selected) {
-        this.options.send(encodeEventInventoryPacket({ action: 'withdraw', entryId: this.selected.entryId }));
+      if (this.selected && !this.pending) {
+        this.requestWithdraw(this.selected.entryId);
       }
     });
     actions.append(this.withdrawBtn);
@@ -278,6 +280,9 @@ export class EventInventoryPanel {
 
   public hide(): void {
     this.root.hidden = true;
+    this.selected = null;
+    this.localError = null;
+    this.renderDetail();
     this.options.onClose?.();
   }
 
@@ -287,7 +292,10 @@ export class EventInventoryPanel {
   }
 
   public depositFromMainBag(mainBagSlot: number, targetSlot?: number): void {
-    if (this.disposed) return;
+    if (this.disposed || this.pending) return;
+    this.pending = true;
+    this.localError = null;
+    this.renderDetail();
     this.options.send(
       encodeEventInventoryPacket(
         typeof targetSlot === 'number'
@@ -295,6 +303,14 @@ export class EventInventoryPanel {
           : { action: 'deposit', mainBagSlot },
       ),
     );
+  }
+
+  private requestWithdraw(entryId: string): void {
+    if (this.disposed || this.pending) return;
+    this.pending = true;
+    this.localError = null;
+    this.renderDetail();
+    this.options.send(encodeEventInventoryPacket({ action: 'withdraw', entryId }));
   }
 
   private getPickedMainBagSlot(): number | null {
@@ -305,8 +321,24 @@ export class EventInventoryPanel {
   }
 
   private tryDepositPicked(targetSlot?: number): boolean {
+    if (this.disposed || this.pending) return false;
     const bagSlot = this.getPickedMainBagSlot();
     if (bagSlot === null) return false;
+    if (!this.state.enabled) {
+      this.localError = { en: 'Event Inventory is currently turned off.', vi: 'Túi đồ sự kiện hiện đang tắt.' };
+      this.render();
+      return false;
+    }
+    if (this.state.entries.length >= this.state.capacity) {
+      this.localError = { en: `Event Inventory is full (${this.state.capacity}/${this.state.capacity}).`, vi: `Túi đồ sự kiện đã đầy (${this.state.capacity}/${this.state.capacity}).` };
+      this.render();
+      return false;
+    }
+    if (typeof targetSlot === 'number' && this.state.entries.some((e) => e.slot === targetSlot)) {
+      this.localError = { en: 'That Event Inventory slot is occupied.', vi: 'Ô Túi đồ sự kiện này đã có vật phẩm.' };
+      this.render();
+      return false;
+    }
     this.depositFromMainBag(bagSlot, targetSlot);
     this.options.clearPickedItem?.();
     return true;
@@ -318,6 +350,8 @@ export class EventInventoryPanel {
       return false;
     }
     const prevAvail = this.isAvailable();
+    this.pending = false;
+    this.localError = null;
     this.state = decoded;
     if (this.selected) {
       this.selected = this.state.entries.find((e) => e.entryId === this.selected!.entryId) ?? null;
@@ -379,7 +413,11 @@ export class EventInventoryPanel {
         : 'Click or drag an item from your Bag into an empty slot to store it. Click an item to withdraw.')
       : '';
 
-    const statusMsg = vi ? this.state.messageVi : this.state.messageEn;
+    const statusMsg = this.localError
+      ? (vi ? this.localError.vi : this.localError.en)
+      : (vi ? this.state.messageVi : this.state.messageEn);
+    const isError = Boolean(this.localError)
+      || (Boolean(this.state.status) && this.state.status !== 'List' && this.state.status !== 'Deposited' && this.state.status !== 'Withdrawn');
     if (statusMsg) {
       this.msgEl.textContent = statusMsg;
     } else if (!this.state.enabled) {
@@ -389,11 +427,14 @@ export class EventInventoryPanel {
     } else {
       this.msgEl.textContent = '';
     }
+    this.msgEl.className = isError ? 'hnmo-ei-msg hnmo-err' : 'hnmo-ei-msg';
     this.msgEl.hidden = !this.msgEl.textContent;
 
     const bySlot = new Map<number, EventInventoryEntryView>();
     for (const entry of this.state.entries) {
-      bySlot.set(entry.slot, entry);
+      if (entry.slot >= 0 && entry.slot < this.state.capacity) {
+        bySlot.set(entry.slot, entry);
+      }
     }
 
     this.gridEl.textContent = '';
@@ -440,12 +481,15 @@ export class EventInventoryPanel {
           cell.appendChild(lvl);
         }
         cell.addEventListener('click', () => {
-          if (this.tryDepositPicked()) return;
+          if (this.getPickedMainBagSlot() !== null) {
+            this.tryDepositPicked(slot);
+            return;
+          }
           this.selected = entry;
           this.renderDetail();
         });
         cell.addEventListener('dblclick', () => {
-          this.options.send(encodeEventInventoryPacket({ action: 'withdraw', entryId: entry.entryId }));
+          this.requestWithdraw(entry.entryId);
         });
       } else {
         cell.setAttribute('aria-label', vi ? `Ô trống ${slot + 1}` : `Empty slot ${slot + 1}`);
@@ -464,6 +508,7 @@ export class EventInventoryPanel {
   }
 
   private renderDetail(): void {
+    this.withdrawBtn.disabled = this.pending;
     if (this.selected) {
       const fullLabel = this.selected.level > 0
         ? `${this.selected.itemName} +${this.selected.level}`
