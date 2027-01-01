@@ -33,4 +33,7 @@ public sealed record CustomModuleSnapshot
 
     /// <summary>Gets the UTC timestamp when this snapshot was loaded.</summary>
     public DateTime LoadedAtUtc { get; init; }
+
+    /// <summary>Gets the optional UTC expiration timestamp of the loaded signed envelope.</summary>
+    public DateTime? ExpiresAtUtc { get; init; }
 }

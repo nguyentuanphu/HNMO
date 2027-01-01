@@ -288,6 +288,124 @@ public sealed class CustomModuleBundleManager
         return new CustomModuleCombatBonuses(dmg, def, exp, ringAllowed);
     }
 
+    /// <summary>Builds the sanitized, bounded client slice for the current snapshot, failing closed to an empty disabled slice when inactive or expired.</summary>
+    /// <param name="nowUtc">Optional UTC timestamp override; defaults to the configured clock.</param>
+    /// <returns>The client slice.</returns>
+    public CustomModuleClientSlice BuildClientSlice(DateTime? nowUtc = null)
+    {
+        var effectiveNow = ToUtc(nowUtc ?? this._clock.UtcNow);
+        var active = this.Current;
+        var realmKey = SeasonRegistry.ToFeatureSeasonKey(this._realm);
+        if (!active.IsLoaded)
+        {
+            return CustomModuleClientSlice.Disabled(realmKey);
+        }
+
+        if (active.ExpiresAtUtc is { } exp && effectiveNow >= ToUtc(exp))
+        {
+            return CustomModuleClientSlice.Disabled(realmKey);
+        }
+
+        var sw = active.EffectiveSwitches;
+        if (!sw.TitlesAndCrestGlow
+            && !sw.ShaderTints
+            && !sw.CustomInvasions
+            && !sw.WeatherAndFestivals
+            && !sw.PvmRanksAndTransformRings)
+        {
+            return CustomModuleClientSlice.Disabled(realmKey);
+        }
+
+        IReadOnlyList<CustomModuleClientTitleSlice> titles = sw.TitlesAndCrestGlow
+            ? active.Data.Titles
+                .Take(MaxTitlesCap)
+                .Select(t => new CustomModuleClientTitleSlice
+                {
+                    Id = t.Id,
+                    SourceKind = "custom_module",
+                    TextEn = CustomModuleTextSanitizer.SanitizeForClientDisplay(t.NameEn),
+                    TextVi = CustomModuleTextSanitizer.SanitizeForClientDisplay(t.NameVi),
+                    ColorHex = CustomModuleTextSanitizer.NormalizeColorOrDefault(t.ColorHex),
+                    ZeroStatChange = true,
+                })
+                .ToArray()
+            : [];
+
+        IReadOnlyList<CustomModuleClientTintSlice> tints = [];
+        if (sw.ShaderTints && active.Data.Tints.Count > 0)
+        {
+            var candidateTints = active.Data.Tints
+                .Take(MaxShaderTintsCap)
+                .Select(t => new CustomModuleClientTintSlice
+                {
+                    ItemGroup = t.ItemGroup,
+                    ItemNumber = t.ItemNumber,
+                    BaseTintHex = CustomModuleTextSanitizer.NormalizeColorOrDefault(t.BaseColorHex, CustomModuleTextSanitizer.DefaultNeutralColorHex),
+                    EmissiveHex = CustomModuleTextSanitizer.NormalizeColorOrDefault(t.EmissiveColorHex, CustomModuleTextSanitizer.DefaultEmissiveColorHex),
+                    EmissiveStrength = Math.Clamp(t.EmissiveStrength, 0.0, 1.5),
+                    StatBonus = 0,
+                })
+                .ToArray();
+
+            // Drop the entire tint list if its serialized UTF-8 size reaches or exceeds 5,120 bytes.
+            if (GetUtf8ByteCount(candidateTints) < 5_120)
+            {
+                tints = candidateTints;
+            }
+        }
+
+        IReadOnlyList<CustomModuleClientWeatherSlice> weather = sw.WeatherAndFestivals
+            ? active.Data.Weather
+                .Take(MaxWeatherEntriesCap)
+                .Select(w => new CustomModuleClientWeatherSlice
+                {
+                    MapNumber = w.MapNumber,
+                    Mode = w.Mode,
+                    Intensity = Math.Clamp(w.Intensity, 0.0, 1.0),
+                    ParticleDensityPercent = Math.Clamp(w.ParticleDensityPercent, 0.0, 100.0),
+                    TransitionDurationSeconds = Math.Clamp(w.TransitionDurationSeconds, 0.0, 300.0),
+                    LabelEn = string.IsNullOrEmpty(w.FestivalLabelEn) ? null : CustomModuleTextSanitizer.SanitizeForClientDisplay(w.FestivalLabelEn, 64),
+                    LabelVi = string.IsNullOrEmpty(w.FestivalLabelVi) ? null : CustomModuleTextSanitizer.SanitizeForClientDisplay(w.FestivalLabelVi, 64),
+                })
+                .ToArray()
+            : [];
+
+        IReadOnlyList<CustomModuleClientRankSlice> ranks = sw.PvmRanksAndTransformRings
+            ? active.Data.PvmRanks
+                .OrderBy(static r => r.MinPvmPoints)
+                .Take(MaxSignedPvmRanks)
+                .Select((r, idx) => new CustomModuleClientRankSlice
+                {
+                    TierIndex = idx + 1,
+                    Id = r.Id,
+                    NameEn = CustomModuleTextSanitizer.SanitizeForClientDisplay(r.NameEn, 32),
+                    NameVi = CustomModuleTextSanitizer.SanitizeForClientDisplay(r.NameVi, 32),
+                    MinPvmPoints = r.MinPvmPoints,
+                    PvmDamageBonusPercent = Math.Clamp(r.PvmDamageBonusPercent, 0, MaxPvmDamageBonusPercent),
+                    PvmDefenseBonusPercent = Math.Clamp(r.PvmDefenseBonusPercent, 0, MaxPvmDefenseBonusPercent),
+                    PvmExperienceBonusPercent = Math.Clamp(r.PvmExperienceBonusPercent, 0, MaxPvmExperienceBonusPercent),
+                    PvpDamageBonusPercent = 0,
+                    PvpDefenseBonusPercent = 0,
+                    PvpExperienceBonusPercent = 0,
+                })
+                .ToArray()
+            : [];
+
+        return new CustomModuleClientSlice
+        {
+            Enabled = true,
+            RealmKey = realmKey,
+            Revision = active.Revision,
+            ExpiresAtUtc = active.ExpiresAtUtc,
+            CosmeticStatChangeAlwaysZero = true,
+            PvpBonusAlwaysZero = true,
+            Titles = titles,
+            Tints = tints,
+            Weather = weather,
+            Ranks = ranks,
+        };
+    }
+
     /// <summary>Gets the PvM points for <paramref name="player"/> using <see cref="PvmPointsProvider"/> (0 when unset).</summary>
     /// <param name="player">The player.</param>
     /// <returns>The player's PvM points.</returns>
@@ -671,6 +789,7 @@ public sealed class CustomModuleBundleManager
                 EffectiveSwitches = effectiveSwitches,
                 Data = data,
                 LoadedAtUtc = nowUtc,
+                ExpiresAtUtc = expiresUtc,
             };
 
             this._consumedNonces.Add(envelope.Nonce);
