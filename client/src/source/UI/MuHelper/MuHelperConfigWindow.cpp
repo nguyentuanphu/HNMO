@@ -109,7 +109,7 @@ namespace
         l.presetBoss = Tx("Boss Hunt", "Săn Boss");
         l.presetResetOff = Tx("Reset All OFF", "Tắt hết");
         l.range = Narrow(I18N::Game::Range);
-        l.distance = Narrow(I18N::Game::Distance);
+        l.distance = Tx("Return after", "Về chỗ cũ sau");
         l.basicSkill = Narrow(I18N::Game::BasicSkill);
         l.activationSkill1 = Narrow(I18N::Game::ActivationSkill1);
         l.activationSkill2 = Narrow(I18N::Game::ActivationSkill2);
