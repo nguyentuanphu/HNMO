@@ -41,7 +41,7 @@ public sealed class CastleSiegeSkillsOrdinaryMapsTests
         player.Attributes[Stats.CurrentMana] = 500;
         player.Attributes[Stats.CurrentAbility] = 500;
 
-        var skill = new Skill { Number = skillNumber, Name = $"CS-{skillNumber}" };
+        var skill = new TestSkill { Number = skillNumber, Name = $"CS-{skillNumber}" };
         skill.ConsumeRequirements.Add(new AttributeRequirement { Attribute = Stats.CurrentMana, MinimumValue = 50 });
         skill.ConsumeRequirements.Add(new AttributeRequirement { Attribute = Stats.CurrentAbility, MinimumValue = 30 });
         var entry = new SkillEntry { Skill = skill };
@@ -77,7 +77,7 @@ public sealed class CastleSiegeSkillsOrdinaryMapsTests
         player.Attributes!.AddElement(new SimpleElement(1000, AggregateType.AddRaw), Stats.MaximumMana);
         player.Attributes[Stats.CurrentMana] = 500;
 
-        var skill = new Skill { Number = 44, Name = "Crescent Moon Slash" };
+        var skill = new TestSkill { Number = 44, Name = "Crescent Moon Slash" };
         skill.ConsumeRequirements.Add(new AttributeRequirement { Attribute = Stats.CurrentMana, MinimumValue = 50 });
         var entry = new SkillEntry { Skill = skill };
 
@@ -110,7 +110,7 @@ public sealed class CastleSiegeSkillsOrdinaryMapsTests
         var context = GameContextTestHelper.CreateGameContext();
         var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
         var rules = new PlayerRulesConfiguration { AllowCastleSiegeSkillsOnOrdinaryMaps = false };
-        var skill = new Skill { Number = 269, Name = "Charge" };
+        var skill = new TestSkill { Number = 269, Name = "Charge" };
 
         var wasClassic = ClassicRules.ActiveOverride;
         try
@@ -136,16 +136,16 @@ public sealed class CastleSiegeSkillsOrdinaryMapsTests
         player.SelectedCharacter!.Id = Guid.NewGuid();
         player.Attributes!.AddElement(new SimpleElement(1000, AggregateType.AddRaw), Stats.MaximumMana);
         player.Attributes[Stats.CurrentMana] = 500;
-        var skill = new Skill { Number = 74, Name = "Fire Blast" };
+        var skill = new TestSkill { Number = 74, Name = "Fire Blast" };
         skill.ConsumeRequirements.Add(new AttributeRequirement { Attribute = Stats.CurrentMana, MinimumValue = 40 });
         var entry = new SkillEntry { Skill = skill };
-        player.SkillList!.AddLearnedSkill(skill);
+        await player.SkillList!.AddLearnedSkillAsync(skill).ConfigureAwait(false);
 
         var wasClassic = ClassicRules.ActiveOverride;
         try
         {
             ClassicRules.ActiveOverride = false;
-            await new AreaSkillAttackAction().AttackAsync(player, 0, new HNMO.Pathfinding.Point(10, 10), 0, false).ConfigureAwait(false);
+            await new AreaSkillAttackAction().AttackAsync(player, 0, 74, new HNMO.Pathfinding.Point(10, 10), 0).ConfigureAwait(false);
             Assert.That(player.Attributes[Stats.CurrentMana], Is.EqualTo(500));
             Assert.That(await player.TryConsumeForSkillAsync(entry).ConfigureAwait(false), Is.False);
         }
@@ -173,14 +173,17 @@ public sealed class CastleSiegeSkillsOrdinaryMapsTests
         var p1 = await PlayerTestHelper.CreatePlayerAsync(server1).ConfigureAwait(false);
         var p2 = await PlayerTestHelper.CreatePlayerAsync(server2).ConfigureAwait(false);
 
-        var received = new List<bool>();
-        var recorder = new Moq.Mock<HNMO.GameLogic.Views.IHnmoCastleSiegeSkillRuleViewPlugIn>();
-        recorder.Setup(r => r.ShowCastleSiegeSkillRuleAsync(Moq.It.IsAny<bool>()))
-            .Callback<bool>(val => received.Add(val))
-            .Returns(ValueTask.CompletedTask);
+        await ((GameContext)server1).AddPlayerAsync(p1).ConfigureAwait(false);
+        await ((GameContext)server2).AddPlayerAsync(p2).ConfigureAwait(false);
 
-        p1.ViewPlugIns.AddPlugIn(recorder.Object, true);
-        p2.ViewPlugIns.AddPlugIn(recorder.Object, true);
+        var received = new List<bool>();
+        foreach (var player in new[] { p1, p2 })
+        {
+            Moq.Mock.Get(player.ViewPlugIns.GetPlugIn<HNMO.GameLogic.Views.IHnmoCastleSiegeSkillRuleViewPlugIn>()!)
+                .Setup(r => r.ShowCastleSiegeSkillRuleAsync(Moq.It.IsAny<bool>()))
+                .Callback<bool>(received.Add)
+                .Returns(ValueTask.CompletedTask);
+        }
 
         var wasClassic = ClassicRules.ActiveOverride;
         try
@@ -192,6 +195,15 @@ public sealed class CastleSiegeSkillsOrdinaryMapsTests
         finally
         {
             ClassicRules.ActiveOverride = wasClassic;
+        }
+    }
+
+    private sealed class TestSkill : Skill
+    {
+        public TestSkill()
+        {
+            this.Requirements = new List<AttributeRequirement>();
+            this.ConsumeRequirements = new List<AttributeRequirement>();
         }
     }
 }
