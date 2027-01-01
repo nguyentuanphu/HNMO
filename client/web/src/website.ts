@@ -1362,6 +1362,8 @@ function render(): void {
     item.textContent = t(resolvedKey);
   }
   (element("search") as HTMLInputElement).placeholder = t("search");
+  element("search").setAttribute("aria-label", t("search"));
+  element("event-ranking").setAttribute("aria-label", t("eventRankings"));
   for (const lang of ["en", "vi"])
     element(lang).setAttribute("aria-pressed", String(language === lang));
   element("connection").textContent = t(snapshot ? "online" : "offline");
