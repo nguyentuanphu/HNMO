@@ -88,7 +88,8 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
             zen = (int)sellingPrice;
         }
 
-        if (config is not null && !hasExcellent && !hasAncient && !hasSocket && IsSoldByMerchant(item, config))
+        if ((config is not null && !hasExcellent && !hasAncient && !hasSocket && IsSoldByMerchant(item, config))
+            || Bots.BotStore.IsBotSoldItem(item))
         {
             jewels.Clear();
         }
@@ -243,6 +244,14 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
             return;
         }
 
+        if (IsBoundOrNonDismantleableBound(item))
+        {
+            await ShowEnViBlueAsync(player,
+                "Bound items cannot be dismantled.",
+                "Không thể tách vật phẩm đã khóa.").ConfigureAwait(false);
+            return;
+        }
+
         if (HNMO.GameLogic.PlayerShopCurrencies.PlayerStorePendingSaleStore.IsItemOrSlotLocked(player, item, slot) || item.StorePrice is > 0)
         {
             await ShowEnViBlueAsync(player, 
@@ -335,17 +344,27 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
         var grantedNames = new List<string>();
         var rolledBack = false;
         var blockedByConcurrentState = false;
+        var blockedByBound = false;
+        var saveConflict = false;
+        var uncertainSaveDisconnect = false;
         await player.RunPersistenceExclusiveAsync(async () =>
         {
-            // Re-verify trade/dialog/store state and item presence under the persistence lock so an open trade
-            // or concurrent move can never double the item.
+            // Re-verify trade/dialog/store state, StorePrice, bound state, and item presence under the persistence lock
+            // so an open trade or concurrent move can never double the item.
             if (IsTradeOrDialogOpen(player)
                 || player.Inventory is null
                 || player.ShopStorage?.StoreOpen is true
                 || !ReferenceEquals(player.Inventory.Items.FirstOrDefault(i => i.ItemSlot == slot), item)
-                || HNMO.GameLogic.PlayerShopCurrencies.PlayerStorePendingSaleStore.IsItemOrSlotLocked(player, item, slot))
+                || HNMO.GameLogic.PlayerShopCurrencies.PlayerStorePendingSaleStore.IsItemOrSlotLocked(player, item, slot)
+                || item.StorePrice is > 0)
             {
                 blockedByConcurrentState = true;
+                return;
+            }
+
+            if (HNMO.GameLogic.FunMode.FunCloneTag.IsFunClone(item) || IsBoundOrNonDismantleableBound(item))
+            {
+                blockedByBound = true;
                 return;
             }
 
@@ -379,27 +398,9 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
                     await player.PersistenceContext.DeleteAsync(added).ConfigureAwait(false);
                 }
 
-                if (!await player.Inventory.AddItemAsync(slot, item).ConfigureAwait(false))
-                {
-                    player.Logger.LogError("Failed to restore item {Item} into slot {Slot} during dismantle rollback for {Player}.", item, slot, player);
-                }
-
+                await RestoreItemWithFallbackAsync(player, slot, item).ConfigureAwait(false);
                 rolledBack = true;
                 return;
-            }
-
-            var boundSource = BoundItemInheritance.FindBound([item]);
-            await player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(slot)).ConfigureAwait(false);
-            await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
-
-            if (boundSource is not null && createdJewels.Count > 0)
-            {
-                BoundItemInheritance.BindResults(boundSource, createdJewels, "Dismantle");
-            }
-
-            foreach (var jewel in createdJewels)
-            {
-                await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(jewel)).ConfigureAwait(false);
             }
 
             if (zen > 0)
@@ -407,8 +408,79 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
                 player.TryAddMoney(zen);
             }
 
-            await player.SaveProgressAsync().ConfigureAwait(false);
+            await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+
+            bool saved;
+            try
+            {
+                saved = await player.SaveProgressAsync().ConfigureAwait(false);
+            }
+            catch (PersistenceConflictException ex)
+            {
+                player.Logger.LogWarning(ex, "Persistence conflict saving dismantle for {Player}.", player);
+                if (zen > 0)
+                {
+                    player.TryAddMoney(-zen);
+                }
+
+                foreach (var added in createdJewels)
+                {
+                    await player.Inventory.RemoveItemAsync(added).ConfigureAwait(false);
+                    await player.PersistenceContext.DeleteAsync(added).ConfigureAwait(false);
+                }
+
+                await RestoreItemWithFallbackAsync(player, slot, item).ConfigureAwait(false);
+                saveConflict = true;
+                return;
+            }
+            catch (Exception ex)
+            {
+                player.Logger.LogError(ex, "Uncertain failure saving dismantle for {Player}; disconnecting without save.", player);
+                player.DisconnectWithoutSave(player.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
+                uncertainSaveDisconnect = true;
+                if (ex is OperationCanceledException)
+                {
+                    throw;
+                }
+
+                return;
+            }
+
+            if (!saved)
+            {
+                player.Logger.LogError("Saving dismantle returned false for {Player}; disconnecting without save.", player);
+                player.DisconnectWithoutSave(player.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
+                uncertainSaveDisconnect = true;
+                return;
+            }
+
+            await player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(slot)).ConfigureAwait(false);
+            foreach (var jewel in createdJewels)
+            {
+                await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(jewel)).ConfigureAwait(false);
+            }
         }).ConfigureAwait(false);
+
+        if (uncertainSaveDisconnect)
+        {
+            return;
+        }
+
+        if (blockedByBound)
+        {
+            await ShowEnViBlueAsync(player,
+                "Bound items cannot be dismantled.",
+                "Không thể tách vật phẩm đã khóa.").ConfigureAwait(false);
+            return;
+        }
+
+        if (saveConflict)
+        {
+            await ShowEnViBlueAsync(player,
+                "Dismantle could not be saved; please try again.",
+                "Không thể lưu tách vật phẩm; vui lòng thử lại.").ConfigureAwait(false);
+            return;
+        }
 
         if (blockedByConcurrentState)
         {
@@ -444,4 +516,21 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
         => player.PlayerState.CurrentState != PlayerState.EnteredWorld
            || player.BackupInventory is not null
            || (player.TemporaryStorage?.Items.Any() ?? false);
+
+    private static bool IsBoundOrNonDismantleableBound(Item item)
+        => item.IsBoundToOwner() || BoundItemInheritance.FindBound([item]) is not null;
+
+    private static async ValueTask RestoreItemWithFallbackAsync(Player player, byte slot, Item item)
+    {
+        if (player.Inventory is null)
+        {
+            return;
+        }
+
+        if (!await player.Inventory.AddItemAsync(slot, item).ConfigureAwait(false)
+            && !await player.Inventory.AddItemAsync(item).ConfigureAwait(false))
+        {
+            player.Logger.LogError("Failed to restore item {Item} into slot {Slot} or any free slot during dismantle rollback for {Player}.", item, slot, player);
+        }
+    }
 }

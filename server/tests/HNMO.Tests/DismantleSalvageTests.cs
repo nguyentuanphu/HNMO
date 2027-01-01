@@ -72,9 +72,9 @@ public class DismantleSalvageTests
         });
     }
 
-    /// <summary>Verifies dismantling a bound item binds every resulting jewel so it cannot be sold.</summary>
+    /// <summary>Verifies dismantling a bound item is refused completely (no Zen, no jewels, item kept).</summary>
     [Test]
-    public async Task BoundItem_ProducesBoundJewels_ThatCannotBeSoldAsync()
+    public async Task BoundItem_IsRefusedCompletelyAsync()
     {
         GiftItemRegistry.ResetForTests();
         try
@@ -100,19 +100,29 @@ public class DismantleSalvageTests
             await cmd.HandleCommandAsync(player, "/dismantle 12").ConfigureAwait(false);
             await cmd.HandleCommandAsync(player, "/dismantle 12").ConfigureAwait(false);
 
-            var jewels = player.Inventory.Items.ToList();
             Assert.Multiple(() =>
             {
-                Assert.That(jewels, Has.Count.EqualTo(1));
-                Assert.That(jewels[0].Definition!.Group, Is.EqualTo(14));
-                Assert.That(jewels[0].Definition!.Number, Is.EqualTo(14)); // Jewel of Soul
-                Assert.That(GiftItemRegistry.IsBound(jewels[0].Serial), Is.True, "resulting jewel must inherit bound status");
+                Assert.That(player.Money, Is.EqualTo(0));
+                Assert.That(player.Inventory.Items.ToList(), Has.Count.EqualTo(1));
+                Assert.That(player.Inventory.GetItem(12), Is.SameAs(sword));
             });
         }
         finally
         {
             GiftItemRegistry.ResetForTests();
         }
+    }
+
+    /// <summary>Verifies an item bought from a bot store yields no jewels when dismantled.</summary>
+    [Test]
+    public void BotSoldItem_YieldsNoJewels()
+    {
+        var def = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 0, Number = 1, Name = "Short Sword", Width = 1, Height = 2 };
+        var item = new HNMO.Persistence.BasicModel.Item { Id = Guid.NewGuid(), Serial = Guid.NewGuid(), Definition = def, Level = 9, Durability = 20 };
+        HNMO.GameLogic.Bots.BotStore.MarkBotSoldItem(item);
+
+        var (_, jewels) = DismantleChatCommandPlugIn.CalculateYield(item);
+        Assert.That(jewels, Is.Empty);
     }
 
     private static IGameContext CreateContext(bool enabled)
