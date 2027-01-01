@@ -513,13 +513,28 @@ internal class PersonalStorePostgreSqlTests
                 SaleFeePercent = 50,
             }),
         };
+        var currenciesPlugInCfg = new PlugInConfiguration
+        {
+            TypeId = typeof(PlayerShopCurrenciesFeaturePlugIn).GUID,
+            IsActive = true,
+            CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(new PlayerShopCurrenciesConfiguration
+            {
+                IsWCoinCAllowed = true,
+            }),
+        };
 
         var prevOverride = OfflineTradePlugIn.IsOffStoreHubEnabledOverride;
         OfflineTradePlugIn.IsOffStoreHubEnabledOverride = static () => true;
         try
         {
-            var seller = await this.LoadAsync("test6", offTradePlugInCfg).ConfigureAwait(false);
-            var buyer = await this.LoadAsync("test7", offTradePlugInCfg).ConfigureAwait(false);
+            var mapInitializer = new MapInitializer(this._configuration, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
+            var plugInManager = new PlugInManager([offTradePlugInCfg, currenciesPlugInCfg], new NullLoggerFactory(), null, null);
+            await using var gameContext = new GameContext(this._configuration, this._contextProvider, mapInitializer, new NullLoggerFactory(), plugInManager, NullDropGenerator.Instance, new ConfigurationChangeMediator());
+            mapInitializer.PlugInManager = gameContext.PlugInManager;
+            mapInitializer.PathFinderPool = gameContext.PathFinderPool;
+
+            var seller = await this.LoadIntoContextAsync(gameContext, "test6").ConfigureAwait(false);
+            var buyer = await this.LoadIntoContextAsync(gameContext, "test7").ConfigureAwait(false);
             await this.ClearStoragesAndReceiptsAsync(seller).ConfigureAwait(false);
             await this.ClearStoragesAndReceiptsAsync(buyer).ConfigureAwait(false);
 
@@ -532,16 +547,18 @@ internal class PersonalStorePostgreSqlTests
             item.Durability = 1;
             item.SetStorePrice(new ShopPrice(1, CoinType: CashShopCoinType.WCoinC));
             Assert.That(await seller.ShopStorage!.AddItemAsync(StoreSlot, item).ConfigureAwait(false), Is.True);
+            seller.ShopStorage.StoreOpen = true;
             Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.True);
 
-            seller.ShopStorage.StoreOpen = true;
             Assert.That(await OfflineTradePlugIn.TryStartAsync(seller).ConfigureAwait(false), Is.True);
-            Assert.That(seller.GameContext.OfflinePlayerManager.TryGetPlayer("test6", out var offSeller), Is.True);
+            Assert.That(gameContext.OfflinePlayerManager.TryGetPlayer("test6", out var offSeller), Is.True);
 
             await offSeller!.AddObserverAsync(buyer).ConfigureAwait(false);
             await new BuyRequestAction().BuyItemAsync(buyer, offSeller, StoreSlot).ConfigureAwait(false);
 
-            var pendingGrants = await seller.PersistenceContext.GetPendingCashShopCoinGrantsAsync(seller.Account!.GetId()).ConfigureAwait(false);
+            var pendingGrants = (await seller.PersistenceContext.GetPendingCashShopCoinGrantsAsync(seller.Account!.GetId()).ConfigureAwait(false))
+                .Where(g => g.Reference?.StartsWith("playerstore:", StringComparison.Ordinal) is true)
+                .ToList();
             Assert.Multiple(() =>
             {
                 Assert.That(buyer.Account.WCoinC, Is.EqualTo(9));
@@ -550,7 +567,7 @@ internal class PersonalStorePostgreSqlTests
             });
             Assert.That(await this.OwnerOfAsync(item.GetId()).ConfigureAwait(false), Is.EqualTo("test7"));
 
-            await seller.GameContext.OfflinePlayerManager.StopAsync("test6").ConfigureAwait(false);
+            await gameContext.OfflinePlayerManager.StopAsync("test6").ConfigureAwait(false);
         }
         finally
         {
@@ -936,6 +953,20 @@ internal class PersonalStorePostgreSqlTests
         return player;
     }
 
+    private async Task<Player> LoadIntoContextAsync(GameContext gameContext, string login)
+    {
+        var player = new TestPlayer(gameContext);
+        player.Account = await player.PersistenceContext.GetAccountByLoginNameAsync(login).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+        var selected = player.Account!.Characters.OrderBy(c => c.Name, StringComparer.Ordinal).First();
+        this._loadedCharacterIds[login] = selected.GetId();
+        await player.SetSelectedCharacterAsync(selected).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        return player;
+    }
+
     private sealed class TestPlayer : Player
     {
         public TestPlayer(IGameContext gameContext)
@@ -943,7 +974,24 @@ internal class PersonalStorePostgreSqlTests
         {
         }
 
-        protected override ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer() => new MockViewPlugInContainer();
+        protected override ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer() => new WithShopCurrenciesViewPlugInContainer();
+    }
+
+    private sealed class WithShopCurrenciesViewPlugInContainer : ICustomPlugInContainer<IViewPlugIn>
+    {
+        private readonly MockViewPlugInContainer _inner = new();
+        private readonly HNMO.GameLogic.Views.PlayerShop.IShowShopCurrenciesPlugIn _shopCurrencies = Moq.Mock.Of<HNMO.GameLogic.Views.PlayerShop.IShowShopCurrenciesPlugIn>();
+
+        public TPlugIn? GetPlugIn<TPlugIn>()
+            where TPlugIn : class, IViewPlugIn
+        {
+            if (typeof(TPlugIn) == typeof(HNMO.GameLogic.Views.PlayerShop.IShowShopCurrenciesPlugIn))
+            {
+                return (TPlugIn)(object)this._shopCurrencies;
+            }
+
+            return this._inner.GetPlugIn<TPlugIn>();
+        }
     }
 
     private sealed class OneDatabaseSettingProvider : IDatabaseConnectionSettingProvider
