@@ -48,21 +48,11 @@ public static class MapStudioEndpoints
     internal static string ResolveStudioPacksDirectory(IServiceProvider sp)
     {
         var settings = sp.GetService<IHostSettingsService>();
-        var saveDir = (settings is not null && !string.IsNullOrWhiteSpace(settings.SettingsFilePath))
-            ? (Path.GetDirectoryName(Path.GetFullPath(settings.SettingsFilePath))
-                ?? Path.Combine(AppContext.BaseDirectory, "save"))
-            : (Path.GetDirectoryName(Path.GetFullPath(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)))
-                ?? Path.Combine(AppContext.BaseDirectory, "save"));
-        return Path.Combine(saveDir, "studio-packs");
+        return MapStudioHostContext.ResolveStudioPacksDirectory(settings?.SettingsFilePath);
     }
 
     internal static Dictionary<string, byte[]> BuildTrustedKeys()
-    {
-        var trustedKeys = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        AddTrustedKey(trustedKeys, IntegrityVerifier.LoadEmbeddedLicenceKeyPem());
-        AddTrustedKey(trustedKeys, IntegrityVerifier.LoadEmbeddedPublicKeyPem());
-        return trustedKeys;
-    }
+        => MapStudioHostContext.BuildTrustedKeys();
 
     /// <summary>
     /// Maps <c>/api/client/maps/{mapId:int}/override.json</c>.
@@ -85,17 +75,11 @@ public static class MapStudioEndpoints
         string? realm = null,
         string? season = null)
     {
-        var effectiveRealm = NormalizeRealmAlias(
+        var effectiveRealm = MapStudioHostContext.NormalizeRealmAlias(
             string.IsNullOrWhiteSpace(realm) ? season : realm);
-        var effectiveSeason = NormalizeSeasonCode(season, effectiveRealm);
+        var context = MapStudioHostContext.CreateVerificationContext(realm, season);
 
-        var policy = DeveloperHub.EvaluateFeaturePolicy();
-        var isEnabled = policy.IsVerified
-            && policy.Status == FeaturePolicyStatus.Valid
-            && policy.IsFeatureAllowed("map-studio:enabled")
-            && policy.EnabledFeatures.Contains("map-studio:enabled", StringComparer.OrdinalIgnoreCase);
-
-        if (!isEnabled)
+        if (context is null)
         {
             return Results.Json(new
             {
@@ -109,29 +93,6 @@ public static class MapStudioEndpoints
                 objectOverrides = Array.Empty<object>(),
             }, JsonOptions);
         }
-
-        var trustedKeys = BuildTrustedKeys();
-
-        var verifiedSwitches = new Dictionary<string, bool>(StringComparer.Ordinal)
-        {
-            ["map-studio:enabled"] = true,
-        };
-        foreach (var feature in policy.EnabledFeatures)
-        {
-            verifiedSwitches[feature] = true;
-        }
-
-        var hostId = ResolveHostId();
-
-        var context = new SignedPackVerificationContext
-        {
-            HostId = hostId,
-            RealmKey = effectiveRealm,
-            SeasonCode = effectiveSeason,
-            NowUtc = DateTimeOffset.UtcNow,
-            TrustedKeysByKid = trustedKeys,
-            VerifiedPolicySwitches = verifiedSwitches,
-        };
 
         var snapshot = store.GetOrLoadFromDisk(mapId, context);
         if (snapshot.IsVanilla || snapshot.Payload is null)
@@ -175,87 +136,5 @@ public static class MapStudioEndpoints
             tileOverrides = payload.TileOverrides,
             objectOverrides = payload.ObjectOverrides,
         }, JsonOptions);
-    }
-
-    private static void AddTrustedKey(Dictionary<string, byte[]> trustedKeys, byte[]? pem)
-    {
-        if (pem is { Length: > 0 } && Ed25519Verifier.ComputeKeyId(pem) is { Length: > 0 } kid)
-        {
-            trustedKeys[kid] = pem;
-        }
-    }
-
-    private static string ResolveHostId()
-    {
-        foreach (var candidate in new[]
-        {
-            DeveloperHub.MachineId,
-            DeveloperHub.LegacyMachineId,
-            HostMachineIdentity.MachineId,
-            HostMachineIdentity.LegacyMachineId,
-        })
-        {
-            if (IsHex16(candidate))
-            {
-                return candidate!.Trim();
-            }
-        }
-
-        return HostMachineIdentity.LegacyMachineId;
-    }
-
-    private static bool IsHex16(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return false;
-        }
-
-        var trimmed = value.Trim();
-        if (trimmed.Length != 16)
-        {
-            return false;
-        }
-
-        foreach (var ch in trimmed)
-        {
-            if (!Uri.IsHexDigit(ch))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static string NormalizeSeasonCode(string? season, string effectiveRealm)
-    {
-        if (string.IsNullOrWhiteSpace(season))
-        {
-            return effectiveRealm;
-        }
-
-        return season.Trim().ToLowerInvariant() switch
-        {
-            "classic097d" or "classic-097d" or "097d" or "0.97d" => "classic",
-            var s => s,
-        };
-    }
-
-    private static string NormalizeRealmAlias(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return "s6";
-        }
-
-        return value.Trim().ToLowerInvariant() switch
-        {
-            "s6" or "season6" or "season-6" or "seasonsix" or "s6.3" or "season6.3" or "season-6.3" or "s63" => "s6",
-            "s9" or "season9" or "season-9" or "seasonnine" or "s9.2" => "s9",
-            "classic" or "classic097d" or "classic-097d" or "097d" or "0.97d" => "classic",
-            "arena" => "arena",
-            _ => "s6",
-        };
     }
 }

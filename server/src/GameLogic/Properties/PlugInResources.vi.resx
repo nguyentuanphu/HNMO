@@ -3456,4 +3456,16 @@
   <data name="KillsChatCommandPlugIn_Description" xml:space="preserve">
     <value>Hiển thị tổng số quái đã tiêu diệt và 5 loại quái bị diệt nhiều nhất trong mùa này.</value>
   </data>
+  <data name="MapStudioPkExemptionPlugIn_Name" xml:space="preserve">
+    <value>Luật khu PK tự do Map Studio</value>
+  </data>
+  <data name="MapStudioPkExemptionPlugIn_Description" xml:space="preserve">
+    <value>Miễn phạt sát nhân khi hạ gục người chơi trong ô PK tự do của Map Studio.</value>
+  </data>
+  <data name="MapStudioTileSyncPlugIn_Name" xml:space="preserve">
+    <value>Đồng bộ ô bản đồ Map Studio</value>
+  </data>
+  <data name="MapStudioTileSyncPlugIn_Description" xml:space="preserve">
+    <value>Áp dụng các ô an toàn, PK tự do và tường đã xác thực từ Map Studio lên bản đồ đang chạy.</value>
+  </data>
 </root>

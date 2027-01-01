@@ -3227,4 +3227,16 @@
   <data name="KillsChatCommandPlugIn_Description" xml:space="preserve">
     <value>Shows total monster kills and the top 5 most killed monsters for your character in this season.</value>
   </data>
+  <data name="MapStudioPkExemptionPlugIn_Name" xml:space="preserve">
+    <value>Map Studio free-PK zone rules</value>
+  </data>
+  <data name="MapStudioPkExemptionPlugIn_Description" xml:space="preserve">
+    <value>Exempts PvP kills inside Map Studio free-PK tiles from outlaw penalties.</value>
+  </data>
+  <data name="MapStudioTileSyncPlugIn_Name" xml:space="preserve">
+    <value>Map Studio server tile overrides</value>
+  </data>
+  <data name="MapStudioTileSyncPlugIn_Description" xml:space="preserve">
+    <value>Applies verified Map Studio safe zone, free-PK, and wall tile overrides to running maps.</value>
+  </data>
 </root>
