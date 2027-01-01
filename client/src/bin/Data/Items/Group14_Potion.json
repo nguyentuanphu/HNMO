@@ -3749,6 +3749,7 @@
       "width": 1,
       "height": 1,
       "tradable": false,
+      "droppable": false,
       "sellable": false,
       "personalShopSellable": false,
       "repairable": false
@@ -3947,6 +3948,7 @@
       "width": 1,
       "height": 1,
       "tradable": false,
+      "droppable": false,
       "sellable": false,
       "personalShopSellable": false,
       "repairable": false,
@@ -5762,6 +5764,10 @@
       },
       "width": 1,
       "height": 1,
+      "tradable": false,
+      "droppable": false,
+      "sellable": false,
+      "personalShopSellable": false,
       "repairable": false
     },
     {
@@ -5776,6 +5782,10 @@
       },
       "width": 1,
       "height": 1,
+      "tradable": false,
+      "droppable": false,
+      "sellable": false,
+      "personalShopSellable": false,
       "repairable": false
     },
     {
@@ -5845,6 +5855,10 @@
       },
       "width": 1,
       "height": 1,
+      "tradable": false,
+      "droppable": false,
+      "sellable": false,
+      "personalShopSellable": false,
       "repairable": false
     },
     {
