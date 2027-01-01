@@ -51,6 +51,8 @@ internal sealed class Batch59HolidayGiftsTests
         Assert.Multiple(() =>
         {
             Assert.That(cfg.Enabled, Is.False);
+            Assert.That(cfg.TimeZone, Is.Empty);
+            Assert.That(HolidayGiftsPlugIn.ResolveTimeZone(cfg.TimeZone), Is.EqualTo(TimeZoneInfo.Local));
             Assert.That(cfg.Rules, Has.Count.EqualTo(18));
             Assert.That(cfg.Rules.All(r => !r.Enabled), Is.True);
             Assert.That(cfg.Rules.All(r => Math.Abs(r.DropChancePercent - 1.0) < 0.0001), Is.True);
@@ -95,6 +97,51 @@ internal sealed class Batch59HolidayGiftsTests
             Assert.That(cfg.ValidationSummaryEn, Is.Not.Empty);
             Assert.That(cfg.ValidationSummaryVi, Is.Not.Empty);
         });
+    }
+
+    /// <summary>Default, empty, whitespace, or invalid time zone values resolve to the host's local time zone, while explicit IDs are honored.</summary>
+    [Test]
+    public void DefaultTimeZoneResolvesToHostLocalTimeZone()
+    {
+        var cfg = new HolidayGiftsConfiguration();
+        Assert.Multiple(() =>
+        {
+            Assert.That(cfg.TimeZone, Is.Empty);
+            Assert.That(HolidayGiftsPlugIn.ResolveTimeZone(cfg.TimeZone), Is.EqualTo(TimeZoneInfo.Local));
+            Assert.That(HolidayGiftsPlugIn.ResolveTimeZone(null), Is.EqualTo(TimeZoneInfo.Local));
+            Assert.That(HolidayGiftsPlugIn.ResolveTimeZone("   "), Is.EqualTo(TimeZoneInfo.Local));
+            Assert.That(HolidayGiftsPlugIn.ResolveTimeZone("Not/A_Real_TimeZone"), Is.EqualTo(TimeZoneInfo.Local));
+            Assert.That(HolidayGiftsPlugIn.ResolveTimeZone("Australia/Sydney"), Is.EqualTo(TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney")));
+        });
+    }
+
+    /// <summary>A null killer skips quietly with zero drops and no exception.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NullKillerSkipsQuietlyAsync()
+    {
+        var world = new PlayerWorld { Realm = RealmKind.SeasonSix };
+        var entry = AddGiftItemDefinition(world, HolidayGiftCatalog.Entries[0]);
+        var monster = CreateRegularMonster(world);
+        var plugIn = new HolidayGiftsPlugIn
+        {
+            Configuration = new HolidayGiftsConfiguration
+            {
+                Enabled = true,
+                Rules =
+                [
+                    new()
+                    {
+                        GiftKey = entry.Key,
+                        Enabled = true,
+                        DropChancePercent = 100,
+                    },
+                ],
+            },
+        };
+
+        await plugIn.AttackableGotKilledAsync(monster, null!).ConfigureAwait(false);
+        Assert.That(world.FirstMap.GetObjects().OfType<DroppedItem>(), Is.Empty);
     }
 
     /// <summary>Inclusive date window is evaluated in the host's configured time zone (Australia/Sydney DST +11).</summary>
