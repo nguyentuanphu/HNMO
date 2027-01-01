@@ -92,8 +92,9 @@ test('openDocument injects S9 art style directly into shadow root (not document.
     assert.match(appended[0].textContent, /#c8c0b0/);
     assert.match(appended[0].textContent, /@media \(max-height:\s*480px\)/);
     assert.match(appended[0].textContent, /max-height:\s*calc\(100dvh - 12px\)\s*!important/);
-    assert.match(appended[0].textContent, /#panel > \.frame-piece/);
-    assert.match(appended[0].textContent, /#panel\[data-model="chat_command"\] #btn_exit/);
+    assert.match(appended[0].textContent, /#panel\[data-model="chat_command"\] > \.frame-piece/);
+    assert.doesNotMatch(appended[0].textContent, /^#panel > \.frame-piece/m);
+    assert.doesNotMatch(appended[0].textContent, /#btn_exit \{\s*display: none/);
     assert.match(appended[0].textContent, /#panel #cc_empty/);
     assert.doesNotMatch(appended[0].textContent, /box\.png|btn_s01\.png|btn_close01\.png/);
     assert.doesNotMatch(appended[0].textContent, /border-width:\s*0\s+8px|border:\s*12px/);

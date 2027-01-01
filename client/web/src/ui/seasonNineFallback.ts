@@ -26,21 +26,18 @@ export const S9_FALLBACK_WINDOW_CSS = `
 #panel > #frame_up,
 #panel > #frame_down,
 #panel > .frame-middles,
-#panel > .frame-middle,
-#panel > .frame-piece {
+#panel > .frame-middle {
   background: none !important;
   background-image: none !important;
   border: 0 !important;
   box-shadow: none !important;
 }
-#panel > .frame-piece {
+/* The close cross of the frame goes with the frame; #btn_exit stays as the only one. */
+#panel[data-model="chat_command"] > .frame-piece {
   display: none !important;
 }
 #panel[data-model="chat_command"] {
   box-sizing: border-box !important;
-}
-#panel[data-model="chat_command"] #btn_exit {
-  display: none !important;
 }
 #panel #cc_empty {
   left: 16px !important;
