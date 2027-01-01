@@ -4,6 +4,7 @@
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 
 #include "Character/CharacterManager.h"
+#include "Core/Utilities/Log/MuLogger.h"
 #include "Core/Utilities/StringUtils.h"
 #include "Data/GameConfig/GameConfig.h"
 #include "Network/Server/WSclient.h"
@@ -250,6 +251,15 @@ void SeasonNineClientState::RequestAllOnce()
     }
 }
 
+void SeasonNineClientState::RequestRealmIdentity()
+{
+    if (SocketClient == nullptr)
+        return;
+
+    mu::log::Get("data")->info("[F5-58] Requesting realm identity after login (before character list)");
+    SocketClient->ToGameServer()->SendHnmoSeasonNineClientRequest();
+}
+
 void SeasonNineClientState::RequestFeatures()
 {
     if (SocketClient == nullptr)
@@ -338,7 +348,9 @@ void SeasonNineClientState::HandleClientSettingsJson(const std::string& jsonText
     }
     if (parsedRealm.has_value())
     {
-        RealmSessionCache::Instance().ApplyRealmFromGameConnection(*parsedRealm);
+        const bool realmChanged = RealmSessionCache::Instance().ApplyRealmFromGameConnection(*parsedRealm);
+        mu::log::Get("data")->info("[F5-59] Game connection announced realm='{}' (changed={})",
+                                   effectiveRealmKey, realmChanged);
     }
 
     const bool hasFeatureFlags =

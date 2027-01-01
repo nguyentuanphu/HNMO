@@ -13421,6 +13421,7 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
                 LogIn = 2;
                 CheckHack();
                 SyncAccountLanguageToGameServer();
+                GameLogic::SeasonNine::ClientState().RequestRealmIdentity();
                 break;
             case 0x00:
                 UI::LoginScene::ShowMessage(RECEIVE_LOG_IN_FAIL_PASSWORD);
@@ -13430,6 +13431,7 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
                 LogIn = 2;
                 CheckHack();
                 SyncAccountLanguageToGameServer();
+                GameLogic::SeasonNine::ClientState().RequestRealmIdentity();
                 break;
             case 0x02:
                 UI::LoginScene::ShowMessage(RECEIVE_LOG_IN_FAIL_ID);
@@ -14293,6 +14295,7 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
             {
                 UI::RmlBridge::SetActiveThemeName("s9");
                 UI::RmlBridge::BeginAsyncThemeReload();
+                mu::log::Get("data")->info("[F5-59] Theme switched to 's9' from game connection");
                 if (UI::RmlBridge::GetActiveThemeName() != "s9")
                 {
                     const char* locale = I18N::GetCurrentLocale();
