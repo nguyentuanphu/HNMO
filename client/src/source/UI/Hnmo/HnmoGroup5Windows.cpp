@@ -1119,7 +1119,7 @@ std::string GuildWarStatus(const nlohmann::json& war)
     std::string signedUp;
     for (const auto& entry : JsonList(war, "guilds"))
         signedUp += (signedUp.empty() ? "" : ", ") + JsonStr(entry, "name") + " (" + Count(entry, "count") + ")";
-    return Fill(Tx("Next: %s Sydney (in %s). Signed up: %s.", "Lần tới: %s giờ Sydney (còn %s). Đã đăng ký: %s."),
+    return Fill(Tx("Next: %s server time (in %s). Signed up: %s.", "Lần tới: %s giờ server (còn %s). Đã đăng ký: %s."),
                 {next, Clock(JsonInt(war, "secondsToStart")), signedUp.empty() ? std::string(Tx("none yet", "chưa có")) : signedUp});
 }
 
@@ -1128,10 +1128,10 @@ ArenaSectionItem GuildWarSection(const nlohmann::json& war)
     ArenaSectionItem section;
     section.head = Tx("Guild war", "Bang chiến");
     section.rules = Fill(
-        Tx("Valley of Loren, %s at %s (Sydney). Members of a guild sign up; a guild needs %s in the Arena at the start. A kill is "
+        Tx("Valley of Loren, %s at %s (server time). Members of a guild sign up; a guild needs %s in the Arena at the start. A kill is "
            "a point; hold a flag alone for %s s to take it, and every held flag keeps giving points. Winners +15 Arena points, "
            "others +4.",
-           "Thung lũng Loren, %s lúc %s (giờ Sydney). Thành viên bang đăng ký; bang cần %s người có mặt trong Đấu trường lúc bắt "
+           "Thung lũng Loren, %s lúc %s (giờ server). Thành viên bang đăng ký; bang cần %s người có mặt trong Đấu trường lúc bắt "
            "đầu. Hạ một người được một điểm; đứng một mình ở cờ %s giây để chiếm, cờ đang giữ liên tục cho điểm. Bang thắng +15 "
            "điểm Đấu trường, bang thua +4."),
         {LocalizeScheduleDays(JsonStr(war, "days"), true), JsonStr(war, "times"), Count(war, "minMembers"), Count(war, "captureSeconds")});
@@ -1155,8 +1155,8 @@ std::string RoyaleStatus(const nlohmann::json& royale)
     {
         const std::string next = LocalizeScheduleDays(JsonStr(royale, "nextSydney"));
         return next.empty() ? std::string(Tx("No match planned.", "Chưa có lịch đấu."))
-            : Fill(Tx("Next match: %s Sydney (in %s). Signed up: %s (at least %s).",
-                      "Trận tiếp theo: %s giờ Sydney (còn %s). Đã đăng ký: %s (tối thiểu %s)."),
+            : Fill(Tx("Next match: %s server time (in %s). Signed up: %s (at least %s).",
+                      "Trận tiếp theo: %s giờ server (còn %s). Đã đăng ký: %s (tối thiểu %s)."),
                    {next, Clock(JsonInt(royale, "secondsToStart")), Count(royale, "signups"), Count(royale, "minPlayers")});
     }
     if (JsonBool(royale, "ended"))
@@ -1187,9 +1187,9 @@ ArenaSectionItem RoyaleSection(const nlohmann::json& royale)
     ArenaSectionItem section;
     section.head = Tx("Battle royale", "Đấu sinh tồn");
     section.rules = Fill(
-        Tx("Lorencia, every day at %s (Sydney). One life, everyone against everyone; the safe zone shrinks and outside it (and in "
+        Tx("Lorencia, every day at %s (server time). One life, everyone against everyone; the safe zone shrinks and outside it (and in "
            "town) you lose health. The last one standing wins 20 Arena points, everyone else 2.",
-           "Lorencia, mỗi ngày lúc %s (giờ Sydney). Một mạng, ai cũng là đối thủ; vùng an toàn thu nhỏ dần, ra ngoài vùng (và "
+           "Lorencia, mỗi ngày lúc %s (giờ server). Một mạng, ai cũng là đối thủ; vùng an toàn thu nhỏ dần, ra ngoài vùng (và "
            "trong thị trấn) sẽ mất máu. Người cuối cùng còn đứng được 20 điểm Đấu trường, những người khác 2."),
         {JsonStr(royale, "times")});
     section.status = RoyaleStatus(royale);
@@ -1264,7 +1264,7 @@ ArenaSectionItem RankedSection(const nlohmann::json& ranked)
             section.lines.push_back({std::to_string(++place) + ". " + JsonStr(row, "name") + " (" + JsonStr(row, "className") + ") - "
                                      + Count(row, "rating") + " - " + Count(row, wins) + "/" + Count(row, losses)});
     };
-    list("week", Tx("This week (Sydney, from Monday)", "Tuần này (giờ Sydney, từ thứ Hai)"), "weekWins", "weekLosses");
+    list("week", Tx("This week (server time, from Monday)", "Tuần này (giờ server, từ thứ Hai)"), "weekWins", "weekLosses");
     list("top", Tx("All time", "Mọi thời điểm"), "wins", "losses");
     const bool inDuel = JsonBool(ranked, "inDuel");
     const bool queued = JsonBool(ranked, "queued");

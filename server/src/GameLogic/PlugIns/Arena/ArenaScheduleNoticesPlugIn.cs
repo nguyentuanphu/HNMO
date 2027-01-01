@@ -63,14 +63,14 @@ public sealed class ArenaScheduleNoticesPlugIn : IPeriodicTaskPlugIn
     /// <summary>The notice for a battle, ten minutes before (<paramref name="starting"/> false) or at the start.</summary>
     /// <param name="entry">The battle.</param>
     /// <param name="starting">Whether it starts now.</param>
-    /// <param name="timeZone">Optional host time zone; defaults to <see cref="ArenaRanking.SydneyTime"/>.</param>
+    /// <param name="timeZone">The host time zone.</param>
     /// <returns>The EN and VI text.</returns>
-    public static (string En, string Vi) NoticeOf(ArenaScheduleEntry entry, bool starting, TimeZoneInfo? timeZone = null)
+    public static (string En, string Vi) NoticeOf(ArenaScheduleEntry entry, bool starting, TimeZoneInfo timeZone)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        var zone = timeZone ?? ArenaRanking.SydneyTime;
+        ArgumentNullException.ThrowIfNull(timeZone);
         var at = entry.NextStartUtc is { } start
-            ? TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(start, DateTimeKind.Utc), zone).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)
+            ? TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(start, DateTimeKind.Utc), timeZone).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)
             : "?";
         return (entry.Kind, starting) switch
         {

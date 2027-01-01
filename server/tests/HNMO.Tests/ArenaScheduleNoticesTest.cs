@@ -19,7 +19,7 @@ public sealed class ArenaScheduleNoticesTest
     [Test]
     public void TheNoticeSaysWhenAndWhere()
     {
-        var (en, vi) = ArenaScheduleNoticesPlugIn.NoticeOf(GuildWar, starting: false);
+        var (en, vi) = ArenaScheduleNoticesPlugIn.NoticeOf(GuildWar, starting: false, ArenaRanking.SydneyTime);
         Assert.That(en, Does.Contain("Guild war at 21:00 (server time)").And.Contain("Valley of Loren").And.Contain("Arena Herald"));
         Assert.That(vi, Does.Contain("Bang chiến lúc 21:00 (giờ server)"));
 
@@ -29,7 +29,7 @@ public sealed class ArenaScheduleNoticesTest
         Assert.That(viHcm, Does.Contain("Bang chiến lúc 17:00 (giờ server)"));
 
         var royale = GuildWar with { Kind = "royale" };
-        Assert.That(ArenaScheduleNoticesPlugIn.NoticeOf(royale, starting: true).En, Does.Contain("battle royale starts now"));
+        Assert.That(ArenaScheduleNoticesPlugIn.NoticeOf(royale, starting: true, ArenaRanking.SydneyTime).En, Does.Contain("battle royale starts now"));
         Assert.That(ArenaScheduleNoticesPlugIn.NoticeOf(royale, starting: false, hcm).En, Does.Contain("Battle royale at 17:00 (server time)"));
     }
 
