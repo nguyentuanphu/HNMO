@@ -13,6 +13,11 @@ namespace Rml
     class ElementDocument;
 }
 
+namespace GameLogic::SeasonNine
+{
+    enum class RealmKey;
+}
+
 // Which RmlUi visual theme is active. A theme is identified purely by NAME (a folder), not
 // hardcoded in C++: just Data/Interface/RmlUi/themes/<name>/<document>.rcss, no manifest file
 // needed. This is deliberate: it's what makes a theme (including one a modder drops in, not just
@@ -51,8 +56,11 @@ namespace UI::RmlBridge
 
     // Validates a saved selection; falls back to legacy, or returns empty if neither is usable.
     std::string ResolveStartupThemeName(const std::string& savedName);
-    // Resolves the player's saved theme from GameConfig, falling back to "legacy" when unset or "s9".
+    // Resolves the player's saved theme from GameConfig, falling back to "legacy" when unset, "s9", or "classic".
     std::string ResolveSavedPlayerThemeName();
+    // Resolves the theme for a realm: "s9" for Season 9, "classic" for Classic, and the player's saved look
+    // (default "legacy") for Season 6.3 and Arena.
+    std::string ResolveThemeForRealm(GameLogic::SeasonNine::RealmKey realm);
 
     // Overwrites the live active-theme cache GetActiveThemeName() reads
     // from (lowercased, same normalization GetActiveThemeName() has always applied). Does not touch

@@ -1115,20 +1115,12 @@ bool CServerSelWin::SwitchRealmByKey(std::string_view realmKey)
 
 void CServerSelWin::QueueThemeForRealm(GameLogic::SeasonNine::RealmKey realm)
 {
-    using GameLogic::SeasonNine::RealmKey;
     const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
     // Defer theme reload to Update() outside RmlUi click dispatch, bound to this generation.
-    if (realm == RealmKey::SeasonNine)
+    const std::string target = UI::RmlBridge::ResolveThemeForRealm(realm);
+    if (!target.empty() && UI::RmlBridge::GetActiveThemeName() != target)
     {
-        if (UI::RmlBridge::GetActiveThemeName() != "s9")
-        {
-            m_pendingThemeName = "s9";
-            m_pendingThemeGeneration = cache.Generation();
-        }
-    }
-    else if (UI::RmlBridge::GetActiveThemeName() == "s9")
-    {
-        m_pendingThemeName = UI::RmlBridge::ResolveSavedPlayerThemeName();
+        m_pendingThemeName = target;
         m_pendingThemeGeneration = cache.Generation();
     }
 }
