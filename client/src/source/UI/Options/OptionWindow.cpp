@@ -1,6 +1,8 @@
 
 #include "stdafx.h"
 #include "UI/Options/OptionWindow.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "Render/Effects/ClassicPlus15Effect.h"
 #include "UI/Core/WindowSystem.h"
 #include "UI/RmlBridge/RmlPointer.h"
@@ -440,6 +442,7 @@ void mu::ui::window::COptionWindow::BindRmlModel(Rml::DataModelConstructor& c, O
     // Graphics tab -- DXP-23's per-system effect-cost toggles.
     c.Bind("office_compat_mode", &model.officeCompatMode);
     c.Bind("office_compat_mode_label", &model.officeCompatModeLabel);
+    c.Bind("show_classic_plus15_effect", &model.showClassicPlus15Effect);
     c.Bind("classic_plus15_effect", &model.classicPlus15Effect);
     c.Bind("classic_plus15_effect_label", &model.classicPlus15EffectLabel);
     c.Bind("visual_profile_value_label", &model.visualProfileValueLabel);
@@ -870,6 +873,11 @@ void mu::ui::window::COptionWindow::SyncImpliedEffectRows(OptionRmlModel& model)
     const bool noBodyShadows = !m_bRenderAllEffects;
     const bool noWingShadow = noBodyShadows || m_bDisableBodyShadows;
     syncFlag(model.officeCompatMode, "office_compat_mode", m_bOfficeCompatMode);
+    const bool isClassicRealm =
+        GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm() ==
+            GameLogic::SeasonNine::RealmKey::Classic ||
+        GameLogic::SeasonNine::SeasonNineClientState::Instance().IsClassicRealm();
+    syncFlag(model.showClassicPlus15Effect, "show_classic_plus15_effect", isClassicRealm);
     syncFlag(model.classicPlus15Effect, "classic_plus15_effect", GameConfig::GetInstance().GetClassicPlus15Effect());
     syncFlag(model.skillEffectModelsLocked, "skill_effect_models_locked", m_bDisableEffects);
     syncFlag(model.boidsLocked, "boids_locked", m_bDisableEffects);
