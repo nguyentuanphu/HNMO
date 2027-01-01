@@ -7,7 +7,11 @@
 # in save/hnmo-settings.json (or HNMO_FOREGROUND=1 / HNMO_WINDOW=1).
 set -euo pipefail
 cd "$(dirname "$0")"
-if [ ! -d Data/Monsters ] && [ ! -d Data/packs ]; then
+APP_DIR="."
+if [ -d app/web ]; then APP_DIR="app"; fi
+DATA_DIR="save"
+if [ ! -d save ] && [ -d app/web ]; then DATA_DIR="data"; fi
+if [ ! -d Data/Monsters ] && [ ! -d Data/packs ] && [ ! -d app/Data/Monsters ] && [ ! -d app/Data/packs ] && [ ! -d data/packs ]; then
   echo "The game data is missing. Copy the Data folder of the game into $(pwd)/Data."
   exit 1
 fi
@@ -34,16 +38,16 @@ for arg in "$@"; do
   esac
 done
 unset HNMO_GUI
-if [ -z "$foreground" ] && [ -f save/hnmo-settings.json ] && grep -qiE '"ConsoleWindow"[[:space:]]*:[[:space:]]*true' save/hnmo-settings.json 2>/dev/null; then
+if [ -z "$foreground" ] && [ -f "$DATA_DIR/hnmo-settings.json" ] && grep -qiE '"ConsoleWindow"[[:space:]]*:[[:space:]]*true' "$DATA_DIR/hnmo-settings.json" 2>/dev/null; then
   foreground=1
 fi
 
 # The admin panel's port: of the season which runs (HNMO writes "s9 8096" there), otherwise from the settings.
 read_admin_port() {
   local port
-  port="$(sed -n 's/^[a-z0-9]* \([0-9][0-9]*\)$/\1/p' save/primary-season 2>/dev/null | head -1 || true)"
+  port="$(sed -n 's/^[a-z0-9]* \([0-9][0-9]*\)$/\1/p' "$DATA_DIR/primary-season" 2>/dev/null | head -1 || true)"
   if [ -z "$port" ]; then
-    port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1 || true)"
+    port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' "$DATA_DIR/hnmo-settings.json" 2>/dev/null | head -1 || true)"
   fi
   echo "${port:-8095}"
 }
@@ -53,8 +57,8 @@ print_host_signup_urls() {
   admin_port="$(read_admin_port)"
   admin_url="http://127.0.0.1:$admin_port/create-host-account"
   token=""
-  if [ -r save/host-setup.token ]; then
-    token="$(tr -d '[:space:]' < save/host-setup.token 2>/dev/null || true)"
+  if [ -r "$DATA_DIR/host-setup.token" ]; then
+    token="$(tr -d '[:space:]' < "$DATA_DIR/host-setup.token" 2>/dev/null || true)"
   fi
   frag=""
   if [ -n "$token" ]; then
@@ -466,7 +470,7 @@ if [ ! -f save/host-account-ready.json ]; then
 fi
 echo
 fi
-cd web
+cd "$APP_DIR/web"
 # The folder for every system: the .NET runtime of this computer's system (runtime/<system>).
 platform="$(uname -s)"
 machine="$(uname -m)"
@@ -483,15 +487,20 @@ case "$platform-$machine" in
   *) rid="" ;;
 esac
 web_dir="$(pwd -P)"
-root_dir="$(cd .. && pwd -P)"
+app_dir="$(cd .. && pwd -P)"
+if [ "$APP_DIR" = "app" ]; then
+  root_dir="$(cd ../.. && pwd -P)"
+else
+  root_dir="$app_dir"
+fi
 if [ -z "${DOTNET_BUNDLE_EXTRACT_BASE_DIR:-}" ]; then
-  mkdir -p "$root_dir/save/bundle-extract"
-  export DOTNET_BUNDLE_EXTRACT_BASE_DIR="$root_dir/save/bundle-extract"
+  mkdir -p "$root_dir/$DATA_DIR/bundle-extract"
+  export DOTNET_BUNDLE_EXTRACT_BASE_DIR="$root_dir/$DATA_DIR/bundle-extract"
 fi
 if [ -f HNMO.dll ]; then
-  if [ -n "$rid" ] && [ -x "$root_dir/runtime/$rid/dotnet" ]; then
-    export DOTNET_ROOT="$root_dir/runtime/$rid"
-    exec "$root_dir/runtime/$rid/dotnet" "$web_dir/HNMO.dll" ${cli:+"$@"}
+  if [ -n "$rid" ] && [ -x "$app_dir/runtime/$rid/dotnet" ]; then
+    export DOTNET_ROOT="$app_dir/runtime/$rid"
+    exec "$app_dir/runtime/$rid/dotnet" "$web_dir/HNMO.dll" ${cli:+"$@"}
   fi
   if command -v dotnet >/dev/null; then exec dotnet "$web_dir/HNMO.dll" ${cli:+"$@"}; fi
   echo "No .NET runtime for $(uname -s) $(uname -m) in this folder (runtime/). Install .NET 10 (https://dot.net) and start again."

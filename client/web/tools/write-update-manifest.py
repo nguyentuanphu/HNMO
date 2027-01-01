@@ -26,11 +26,22 @@ import os
 import sys
 
 SKIP_TOP = {'save'}
+SKIP_DATA_SUBDIRS = {'pgdata', 'backups', 'updates', 'logs', 'config'}
 # The update manifest and its detached signature (package-signing.py) are never listed in the manifest itself.
-SKIP_FILES = {'manifest.json', 'manifest.json.sig'}
+SKIP_FILES = {'manifest.json', 'manifest.json.sig', 'app/manifest.json', 'app/manifest.json.sig'}
+SKIP_VERSIONS = {'version.json', 'app/version.json'}
 TMP_MARK = '.tmp-'
 # The release channel of a signed manifest: official (signed with the authorized key) or development.
 CHANNELS = {'official', 'development'}
+
+
+def _is_tidy_layout(folder: str) -> bool:
+    app_dir = os.path.join(folder, 'app')
+    return os.path.isdir(app_dir) and (
+        os.path.isfile(os.path.join(folder, 'HNMO Server.exe'))
+        or os.path.isfile(os.path.join(app_dir, 'version.json'))
+        or os.path.isdir(os.path.join(app_dir, 'server'))
+    )
 
 
 def _metadata_module():
@@ -54,11 +65,13 @@ def list_files(folder: str) -> list[dict]:
     for root, dirs, names in os.walk(folder):
         rel_root = os.path.relpath(root, folder)
         if rel_root == '.':
-            dirs[:] = [d for d in dirs if d not in SKIP_TOP]
+            dirs[:] = [d for d in dirs if d not in SKIP_TOP and d != 'app.prev' and not d.startswith('app.failed-')]
+        elif rel_root == 'data':
+            dirs[:] = [d for d in dirs if d.lower() not in SKIP_DATA_SUBDIRS]
         dirs.sort()
         for name in sorted(names):
             rel = os.path.normpath(os.path.join(rel_root, name)).replace(os.sep, '/')
-            if rel in SKIP_FILES or rel == 'version.json' or (rel_root == '.' and name.startswith('.') and TMP_MARK in name):
+            if rel in SKIP_FILES or rel in SKIP_VERSIONS or (rel_root == '.' and name.startswith('.') and TMP_MARK in name):
                 continue
             path = os.path.join(root, name)
             mode = os.stat(path).st_mode
@@ -94,9 +107,9 @@ def write_atomic(path: str, data: bytes) -> None:
     os.replace(tmp, path)
 
 
-def write_version(folder: str, version: str, stamp: str, metadata: dict | None) -> bytes:
+def write_version(folder: str, version: str, stamp: str, metadata: dict | None, rel_version: str = 'version.json') -> bytes:
     """Writes version.json (unless it already holds exactly these bytes) and gives back what is on disk."""
-    path = os.path.join(folder, 'version.json')
+    path = os.path.join(folder, rel_version)
     data = version_bytes(version, stamp, metadata)
     current = None
     if os.path.isfile(path):
@@ -112,14 +125,17 @@ def write_outputs(folder: str, version: str, stamp: str, metadata: dict | None, 
                   channel: str | None = None) -> list[dict]:
     if metadata is not None:
         _metadata_module().validate(metadata)
+    tidy = _is_tidy_layout(folder)
+    rel_version = 'app/version.json' if tidy else 'version.json'
+    rel_manifest = 'app/manifest.json' if tidy else 'manifest.json'
     files = [] if version_only else list_files(folder)
-    written = write_version(folder, version, stamp, metadata)
+    written = write_version(folder, version, stamp, metadata, rel_version=rel_version)
     if version_only:
         return []
     # version.json is part of the folder too: listed once, with the hash of the bytes written.
-    files.append({'path': 'version.json', 'size': len(written), 'sha256': hashlib.sha256(written).hexdigest(), 'exec': False})
+    files.append({'path': rel_version, 'size': len(written), 'sha256': hashlib.sha256(written).hexdigest(), 'exec': False})
     files.sort(key=lambda f: f['path'])
-    write_atomic(os.path.join(folder, 'manifest.json'), manifest_bytes(version, stamp, files, metadata, channel))
+    write_atomic(os.path.join(folder, rel_manifest), manifest_bytes(version, stamp, files, metadata, channel))
     return files
 
 
