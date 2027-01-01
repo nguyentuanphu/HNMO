@@ -3721,6 +3721,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>SeasonNineEventsPlugIn_Name</c>.</summary>
     public static string SeasonNineEventsPlugIn_Name => GetText(nameof(SeasonNineEventsPlugIn_Name));
 
+    /// <summary>Gets the text <c>AuctionChatCommandPlugIn_Description</c>.</summary>
+    public static string AuctionChatCommandPlugIn_Description => GetText(nameof(AuctionChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>AuctionChatCommandPlugIn_Name</c>.</summary>
+    public static string AuctionChatCommandPlugIn_Name => GetText(nameof(AuctionChatCommandPlugIn_Name));
+
     /// <summary>Gets the text <c>WerewolfQuarrelNpcPlugIn_Name</c>.</summary>
     public static string WerewolfQuarrelNpcPlugIn_Name => GetText(nameof(WerewolfQuarrelNpcPlugIn_Name));
 

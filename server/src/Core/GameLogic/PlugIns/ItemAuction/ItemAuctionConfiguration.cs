@@ -69,6 +69,12 @@ public sealed class ItemAuctionConfiguration
     /// <summary>Gets or sets a value indicating whether the auction house is closing (blocks new listings and bids while allowing settlement and claims).</summary>
     public bool IsClosing { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether community pages are enabled on the public web host.</summary>
+    public bool CommunityPagesEnabled { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the public auction listing page is enabled.</summary>
+    public bool PublicPageEnabled { get; set; }
+
     /// <summary>Gets or sets banned item keys formatted as <c>group:number</c>.</summary>
     public List<string> BannedItems { get; set; } = [];
 

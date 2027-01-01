@@ -3708,6 +3708,12 @@
   <data name="EngagementPlugIn_Name" xml:space="preserve">
     <value>Hệ thống Nhiệm vụ &amp; Xếp hạng</value>
   </data>
+  <data name="AuctionChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/auction' (list, sell, bid, cancel, claim).</value>
+  </data>
+  <data name="AuctionChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat đấu giá</value>
+  </data>
   <data name="WerewolfQuarrelNpcPlugIn_Name" xml:space="preserve">
     <value>Người sói Quarrel</value>
   </data>

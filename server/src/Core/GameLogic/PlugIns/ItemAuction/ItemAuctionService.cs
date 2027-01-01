@@ -8,7 +8,9 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
+using HNMO.DataModel;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.CashShop;
@@ -38,9 +40,13 @@ public sealed class ItemAuctionService
     /// <summary>Vietnamese notice shown when a coin payout cannot be credited right now.</summary>
     public const string CoinPayoutFailedMessageVi = "Tiền coin đấu giá hiện chưa thể cộng vào tài khoản và vẫn được giữ an toàn để thử lại.";
 
+    /// <summary>Maximum number of active listings returned by the public web response.</summary>
+    public const int MaxPublicListings = 100;
+
     /// <summary>Default periodic settlement interval (15 seconds).</summary>
     public static readonly TimeSpan SettlementInterval = TimeSpan.FromSeconds(15);
 
+    private static readonly int[] IconLevelMapping = [0, 0, 0, 3, 3, 5, 5, 7, 7, 9, 9, 11, 11, 13, 13, 15, 15];
     private static readonly ConditionalWeakTable<IGameContext, ItemAuctionService> ContextServices = new();
 
     /// <summary>Initializes a new instance of the <see cref="ItemAuctionService"/> class.</summary>
@@ -114,6 +120,30 @@ public sealed class ItemAuctionService
         }
     }
 
+    /// <summary>Resolves English and Vietnamese display names for an auctioned item.</summary>
+    /// <param name="snapshot">Optional item snapshot.</param>
+    /// <param name="group">Fallback item group.</param>
+    /// <param name="number">Fallback item number.</param>
+    /// <param name="itemDefinitions">Optional item definition catalog.</param>
+    /// <returns>English and Vietnamese item names.</returns>
+    public static (string NameEn, string NameVi) ResolveItemNames(
+        MarketItemSnapshot? snapshot,
+        byte group,
+        short number,
+        IReadOnlyCollection<ItemDefinition>? itemDefinitions)
+    {
+        var def = FindDefinition(snapshot, group, number, itemDefinitions);
+        if (def is null)
+        {
+            var fallback = $"Item {group}:{number}";
+            return (fallback, fallback);
+        }
+
+        var nameEn = def.Name.GetTranslation(CultureInfo.InvariantCulture) ?? def.Name.ValueInNeutralLanguage ?? $"Item {group}:{number}";
+        var nameVi = def.Name.GetTranslation(CultureInfo.GetCultureInfo("vi")) ?? nameEn;
+        return (nameEn, nameVi);
+    }
+
     /// <summary>
     /// Returns public auction listings without any account data (no seller or bidder login/ID/email).
     /// Character names for both seller and bidder are included ONLY when <see cref="ItemAuctionConfiguration.ShowSellerName"/> is <c>true</c>.
@@ -154,6 +184,70 @@ public sealed class ItemAuctionService
                 Version = a.Version,
             })
             .ToList();
+    }
+
+    /// <summary>Returns active, unexpired auctions where <paramref name="accountLogin"/> is the seller or current highest bidder, ordered soonest-ending first.</summary>
+    /// <param name="accountLogin">The caller's account login.</param>
+    /// <param name="nowUtc">The current UTC timestamp.</param>
+    /// <returns>Matching active auctions.</returns>
+    public IReadOnlyList<ItemAuctionRecord> GetParticipantActiveAuctions(string accountLogin, DateTime nowUtc)
+    {
+        if (string.IsNullOrWhiteSpace(accountLogin))
+        {
+            return [];
+        }
+
+        var cfg = this.Configuration;
+        var state = this.StateStore.Read<ItemAuctionState>(cfg.FileName, SectionKey);
+        if (state is null)
+        {
+            return [];
+        }
+
+        var utc = nowUtc.ToUniversalTime();
+        return state.Auctions
+            .Where(a => a.Status == ItemAuctionStatus.Active
+                && a.EndsAtUtc > utc
+                && (string.Equals(a.SellerLogin, accountLogin, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(a.HighestBidderLogin, accountLogin, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(a => a.EndsAtUtc)
+            .ToList();
+    }
+
+    /// <summary>Builds the redacted, versioned, non-cached public auction listing response.</summary>
+    /// <param name="itemDefinitions">Optional catalog used to resolve English and Vietnamese item names.</param>
+    /// <param name="utcNow">The current UTC timestamp.</param>
+    /// <returns>The public listing response.</returns>
+    public ItemAuctionPublicResponse GetPublicListingResponse(IReadOnlyCollection<ItemDefinition>? itemDefinitions, DateTime utcNow)
+    {
+        var cfg = this.Configuration;
+        var utc = utcNow.Kind == DateTimeKind.Utc ? utcNow : DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        var serverMs = new DateTimeOffset(utc).ToUnixTimeMilliseconds();
+
+        if (!cfg.CommunityPagesEnabled)
+        {
+            return new ItemAuctionPublicResponse(1, false, false, serverMs, false, []);
+        }
+
+        if (!cfg.PublicPageEnabled || !cfg.Enabled)
+        {
+            return new ItemAuctionPublicResponse(1, false, true, serverMs, cfg.ShowSellerName, []);
+        }
+
+        var state = this.StateStore.Read<ItemAuctionState>(cfg.FileName, SectionKey);
+        if (state is null)
+        {
+            return new ItemAuctionPublicResponse(1, true, true, serverMs, cfg.ShowSellerName, []);
+        }
+
+        var entries = state.Auctions
+            .Where(a => a.Status == ItemAuctionStatus.Active && a.EndsAtUtc > utc)
+            .OrderBy(a => a.EndsAtUtc)
+            .Take(MaxPublicListings)
+            .Select(a => BuildPublicEntry(a, cfg.ShowSellerName, itemDefinitions))
+            .ToList();
+
+        return new ItemAuctionPublicResponse(1, true, true, serverMs, cfg.ShowSellerName, entries);
     }
 
     /// <summary>Creates an auction by recording a durable pending create intent first, then escrowing the item and charging the Zen fee atomically with its operation ID.</summary>
@@ -299,6 +393,99 @@ public sealed class ItemAuctionService
         _ = await this.RecoverPendingOperationsAsync(player).ConfigureAwait(false);
         _ = this.SettleEndedAuctions(player.GameContext.Clock.UtcNow, player.Logger);
         return await player.RunPersistenceExclusiveAsync(() => this.ClaimPendingCoreAsync(player)).ConfigureAwait(false);
+    }
+
+    private static ItemDefinition? FindDefinition(
+        MarketItemSnapshot? snapshot,
+        byte group,
+        short number,
+        IReadOnlyCollection<ItemDefinition>? itemDefinitions)
+    {
+        if (itemDefinitions is null || itemDefinitions.Count == 0)
+        {
+            return null;
+        }
+
+        if (snapshot?.DefinitionId is { } id && id != Guid.Empty
+            && itemDefinitions.FirstOrDefault(d => d.GetId() == id) is { } byId)
+        {
+            return byId;
+        }
+
+        return itemDefinitions.FirstOrDefault(d => d.Group == group && d.Number == number);
+    }
+
+    private static string BuildItemIconUrl(
+        MarketItemSnapshot? snapshot,
+        byte group,
+        short number,
+        byte level,
+        IReadOnlyCollection<ItemDefinition>? itemDefinitions)
+    {
+        var def = FindDefinition(snapshot, group, number, itemDefinitions);
+        var isWingOrMount = (def?.IsWing() ?? false) || (group == 13 && number is 4 or 5 or 37);
+        var isWearable = def is not null ? def.ItemSlot is not null : group < 12;
+        var effectLevel = isWingOrMount
+            ? 0
+            : isWearable
+                ? IconLevelMapping[Math.Clamp((int)level, 0, 16)]
+                : level;
+
+        var options = snapshot?.Options ?? [];
+        var hasAncient = (snapshot?.ItemSets.Count ?? 0) > 0
+            || options.Any(o => o.OptionTypeId == ItemOptionTypes.AncientBonus.Id || o.OptionTypeId == ItemOptionTypes.AncientOption.Id);
+        var hasExcellent = group < 12 && options.Any(o => o.OptionTypeId == ItemOptionTypes.Excellent.Id);
+        var suffix = hasAncient ? "_a" : hasExcellent ? "_e" : string.Empty;
+        return $"/item-icons/items/item_{group}_{number}_{effectLevel}{suffix}.png";
+    }
+
+    private static ItemAuctionPublicEntry BuildPublicEntry(
+        ItemAuctionRecord auction,
+        bool showSellerName,
+        IReadOnlyCollection<ItemDefinition>? itemDefinitions)
+    {
+        var snapshot = auction.ItemSnapshot;
+        var options = snapshot?.Options ?? [];
+        var hasLuck = options.Any(o => o.OptionTypeId == ItemOptionTypes.Luck.Id);
+        var optionLevel = options
+            .Where(o => o.OptionTypeId == ItemOptionTypes.Option.Id)
+            .Select(o => o.Level)
+            .DefaultIfEmpty(0)
+            .Max();
+        var excellentMask = 0;
+        foreach (var opt in options)
+        {
+            if ((opt.OptionTypeId == ItemOptionTypes.Excellent.Id || opt.OptionTypeId == ItemOptionTypes.Wing.Id)
+                && opt.Number is >= 1 and <= 31)
+            {
+                excellentMask |= 1 << (opt.Number - 1);
+            }
+        }
+
+        var (nameEn, nameVi) = ResolveItemNames(snapshot, auction.Group, auction.Number, itemDefinitions);
+        var iconUrl = BuildItemIconUrl(snapshot, auction.Group, auction.Number, auction.Level, itemDefinitions);
+        var endUtc = auction.EndsAtUtc.Kind == DateTimeKind.Utc
+            ? auction.EndsAtUtc
+            : DateTime.SpecifyKind(auction.EndsAtUtc, DateTimeKind.Utc);
+        var endMs = new DateTimeOffset(endUtc).ToUnixTimeMilliseconds();
+
+        return new ItemAuctionPublicEntry(
+            auction.Group,
+            auction.Number,
+            auction.Level,
+            snapshot?.HasSkill ?? false,
+            hasLuck,
+            optionLevel,
+            excellentMask,
+            nameEn,
+            nameVi,
+            iconUrl,
+            auction.Currency,
+            auction.StartingPrice,
+            auction.CurrentBid,
+            auction.BidCount,
+            endMs,
+            showSellerName ? auction.SellerCharacterName : string.Empty);
     }
 
     private static bool IsCurrencyAllowed(IGameContext context, ItemAuctionConfiguration cfg, string? currency, out string canonical)
