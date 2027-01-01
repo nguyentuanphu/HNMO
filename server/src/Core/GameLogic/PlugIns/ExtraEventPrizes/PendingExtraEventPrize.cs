@@ -30,6 +30,9 @@ public sealed class PendingExtraEventPrize
     /// <summary>Gets or sets the pending coin currency type.</summary>
     public CashShopCoinType CoinType { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether coins for this mixed prize were already granted so retries deliver remaining Zen/items only.</summary>
+    public bool CoinsAlreadyGranted { get; set; }
+
     /// <summary>Gets or sets the pending item reward entries.</summary>
     public List<HnmoRewardItemConfig> Items { get; set; } = [];
 
