@@ -30,42 +30,71 @@
         <section class="card mb-3" id="hub-brain-health-card">
             <div class="card-header d-flex align-items-center justify-content-between">
                 <strong>@L("Server Health Score (Quick Diagnose)", "Điểm Sức khỏe Server (Chẩn đoán Nhanh)")</strong>
-                <button type="button" class="btn btn-primary btn-sm" id="hub-brain-diagnose-btn" @onclick="this.RunDiagnose">
+                <button type="button" class="btn btn-primary btn-sm" id="hub-brain-diagnose-btn" @onclick="this.RunDiagnoseAsync">
                     @L("Quick Diagnose", "Chẩn đoán Nhanh")
                 </button>
             </div>
             <div class="card-body">
                 @if (this._diagnoseResult is { } diag)
                 {
-                    <div class="d-flex align-items-center gap-3 mb-3">
-                        <span class="badge fs-6 @(diag.HealthScore >= 80 ? "text-bg-success" : diag.HealthScore >= 50 ? "text-bg-warning" : "text-bg-danger")" id="hub-brain-health-score">
-                            @($"{diag.HealthScore}/100")
-                        </span>
-                        <span class="small text-body-secondary">
-                            @L("Checked on demand (zero background log upload)", "Kiểm tra theo yêu cầu (không tự động gửi nhật ký nền)")
-                        </span>
-                    </div>
-
-                    @if (diag.Findings.Count == 0)
+                    @if (!diag.IsMeasured)
                     {
-                        <p class="small text-success mb-0" id="hub-brain-no-findings">
-                            @L("No issues detected.", "Không phát hiện sự cố nào.")
-                        </p>
+                        <div class="d-flex align-items-center gap-3 mb-2">
+                            <span class="badge fs-6 text-bg-secondary" id="hub-brain-health-score">
+                                @L("Not checked yet", "Chưa kiểm tra")
+                            </span>
+                            <span class="small text-body-secondary" id="hub-brain-diagnose-unmeasured">
+                                @L("No diagnostic check was run yet (not checked yet).", "Chưa có kiểm tra nào được chạy (chưa kiểm tra).")
+                            </span>
+                        </div>
                     }
                     else
                     {
-                        <ul class="list-group list-group-flush" id="hub-brain-findings-list">
-                            @foreach (var finding in diag.Findings)
+                        <div class="d-flex align-items-center gap-3 mb-3">
+                            <span class="badge fs-6 @(diag.HealthScore >= 80 ? "text-bg-success" : diag.HealthScore >= 50 ? "text-bg-warning" : "text-bg-danger")" id="hub-brain-health-score">
+                                @($"{diag.HealthScore}/100")
+                            </span>
+                            <span class="small text-body-secondary">
+                                @L("Checked on demand (zero background log upload)", "Kiểm tra theo yêu cầu (không tự động gửi nhật ký nền)")
+                            </span>
+                        </div>
+
+                        @if (diag.Findings.Count == 0)
+                        {
+                            <p class="small text-success mb-0" id="hub-brain-no-findings">
+                                @L("No issues detected.", "Không phát hiện sự cố nào.")
+                            </p>
+                        }
+                        else
+                        {
+                            <ul class="list-group list-group-flush" id="hub-brain-findings-list">
+                                @foreach (var finding in diag.Findings)
+                                {
+                                    <li class="list-group-item d-flex align-items-center justify-content-between px-0">
+                                        <span>
+                                            <span class="badge text-bg-secondary me-2">@finding.FindingCode</span>
+                                            @L(finding.SummaryEn, finding.SummaryVi)
+                                        </span>
+                                        <a class="btn btn-outline-secondary btn-sm" id="@($"hub-brain-finding-guide-{finding.VideoGuideId}")"
+                                           href="@($"https://hnmo.au/guides/{finding.VideoGuideId}")" target="_blank" rel="noopener noreferrer">
+                                            @L($"Guide {finding.VideoGuideId}", $"Hướng dẫn {finding.VideoGuideId}")
+                                        </a>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    }
+
+                    @if (this._healthReport is { Checks.Count: > 0 } report)
+                    {
+                        <ul class="list-group list-group-flush mt-2" id="hub-brain-check-lines">
+                            @foreach (var check in report.Checks)
                             {
-                                <li class="list-group-item d-flex align-items-center justify-content-between px-0">
+                                <li class="list-group-item d-flex align-items-center justify-content-between px-0 py-1 small" data-check-key="@check.Key">
                                     <span>
-                                        <span class="badge text-bg-secondary me-2">@finding.FindingCode</span>
-                                        @L(finding.SummaryEn, finding.SummaryVi)
+                                        <strong>@L(check.LabelEn, check.LabelVi):</strong> @L(check.DetailEn, check.DetailVi)
                                     </span>
-                                    <a class="btn btn-outline-secondary btn-sm" id="@($"hub-brain-finding-guide-{finding.VideoGuideId}")"
-                                       href="@($"https://hnmo.au/guides/{finding.VideoGuideId}")" target="_blank" rel="noopener noreferrer">
-                                        @L($"Guide {finding.VideoGuideId}", $"Hướng dẫn {finding.VideoGuideId}")
-                                    </a>
+                                    <span class="badge @GetCheckBadgeClass(check.Status)">@GetCheckStatusText(check.Status)</span>
                                 </li>
                             }
                         </ul>
@@ -250,6 +279,7 @@
     private HubBrainLaunchpadService.HubBrainHostSettings? _settings;
     private HubBrainLaunchpadService.HubBrainHostSettings _baseline = new();
     private HubBrainLaunchpadService.QuickDiagnoseResult? _diagnoseResult;
+    private HostHealthReport? _healthReport;
     private HNMO.GameLogic.HubBrain.HolidayRuntimeState.PersistedHolidayState? _activeHoliday;
     private bool _saved;
     private bool _presetsHubEnabled;
@@ -449,15 +479,47 @@
         return null;
     }
 
-    private void RunDiagnose()
+    private async Task RunDiagnoseAsync()
     {
         if (this._service is null)
         {
             return;
         }
 
-        this._diagnoseResult = this._service.RunQuickDiagnose(this.DiagnoseCallback);
+        if (this.DiagnoseCallback is not null)
+        {
+            this._healthReport = null;
+            this._diagnoseResult = this._service.RunQuickDiagnose(this.DiagnoseCallback);
+            return;
+        }
+
+        var diagnostics = this.ServiceProvider.GetService<HostHealthDiagnosticsService>();
+        if (diagnostics is null)
+        {
+            this._healthReport = null;
+            this._diagnoseResult = this._service.RunQuickDiagnose(null);
+            return;
+        }
+
+        this._healthReport = await diagnostics.EvaluateAsync().ConfigureAwait(false);
+        this._diagnoseResult = this._service.RunQuickDiagnose(() => this._healthReport.ToQuickDiagnoseResult());
     }
+
+    private static string GetCheckBadgeClass(DiagnosticCheckStatus status) => status switch
+    {
+        DiagnosticCheckStatus.Passed => "text-bg-success",
+        DiagnosticCheckStatus.Warning => "text-bg-warning",
+        DiagnosticCheckStatus.Failed => "text-bg-danger",
+        _ => "text-bg-secondary",
+    };
+
+    private static string GetCheckStatusText(DiagnosticCheckStatus status) => status switch
+    {
+        DiagnosticCheckStatus.Passed => L("OK", "Đạt"),
+        DiagnosticCheckStatus.Warning => L("Warning", "Cảnh báo"),
+        DiagnosticCheckStatus.Failed => L("Failed", "Lỗi"),
+        _ => L("Not checked", "Chưa kiểm tra"),
+    };
 
     private void Save()
     {
