@@ -193,18 +193,23 @@ internal class MapStudioPostgreSqlTests
                 priv);
             File.WriteAllBytes(Path.Combine(s6Dir, "map-0.json"), envelope);
 
-            var walledPlayer = await PlayerTestHelper.CreatePlayerAsync(ctx1).ConfigureAwait(false);
-            await walledPlayer.MoveAsync(wallCell).ConfigureAwait(false);
+            // A character standing on a blocked cell is warped away when entering, and then has no map. So each one starts on its own walkable cell.
+            static async Task<Player> EnterAtAsync(GameContext context, Point cell)
+            {
+                var character = PlayerTestHelper.CreateCharacter(context);
+                character.PositionX = cell.X;
+                character.PositionY = cell.Y;
+                var player = await PlayerTestHelper.CreatePlayerAsync(context, character).ConfigureAwait(false);
+                Assert.That(player.CurrentMap, Is.Not.Null);
+                Assert.That(player.Position, Is.EqualTo(cell));
+                return player;
+            }
 
-            var attacker1 = await PlayerTestHelper.CreatePlayerAsync(ctx1).ConfigureAwait(false);
-            var defender1 = await PlayerTestHelper.CreatePlayerAsync(ctx1).ConfigureAwait(false);
-            await attacker1.MoveAsync(pkCell1).ConfigureAwait(false);
-            await defender1.MoveAsync(pkCell2).ConfigureAwait(false);
-
-            var attacker2 = await PlayerTestHelper.CreatePlayerAsync(ctx2).ConfigureAwait(false);
-            var defender2 = await PlayerTestHelper.CreatePlayerAsync(ctx2).ConfigureAwait(false);
-            await attacker2.MoveAsync(pkCell1).ConfigureAwait(false);
-            await defender2.MoveAsync(pkCell2).ConfigureAwait(false);
+            var walledPlayer = await EnterAtAsync(ctx1, wallCell).ConfigureAwait(false);
+            var attacker1 = await EnterAtAsync(ctx1, pkCell1).ConfigureAwait(false);
+            var defender1 = await EnterAtAsync(ctx1, pkCell2).ConfigureAwait(false);
+            var attacker2 = await EnterAtAsync(ctx2, pkCell1).ConfigureAwait(false);
+            var defender2 = await EnterAtAsync(ctx2, pkCell2).ConfigureAwait(false);
 
             SignedPackVerificationContext CreateContext() => new()
             {
