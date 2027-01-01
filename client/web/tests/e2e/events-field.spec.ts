@@ -127,7 +127,7 @@ test('Kalima, Crywolf and the castle siege', async ({ page }) => {
   const hero = [0, ...name('Hero1', 10), 0, ...u32le(900), 8, 0, 0, 0];
   await feed(page, [0xc1, 5 + hero.length, 0xbd, 0x08, 1, ...hero]);
   await expect(page.locator('.rml-crywolf #rank_table')).toBeVisible(OPEN);
-  await expect.poll(() => game(page, (g) => g.fieldEvents.dialogs.lines[1] ?? ''), { timeout: 180_000 }).toBe('1      Hero1      Elf      900');
+  await expect.poll(() => game(page, (g) => g.fieldEvents.dialogs.lines[1] ?? ''), { timeout: 180_000 }).toBe('1      Hero1      Fairy Elf      900');
   expect(await game(page, (g) => g.fieldEvents.dialogs.lines.slice(-2))).toEqual(['Monster strength decreased 10%.', '5% increase in castle and arena invitation combine rate.']);
   await page.screenshot({ path: 'test-results/field-crywolf-result.png' });
   await closeDialog(page);
