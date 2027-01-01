@@ -349,6 +349,10 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
 
   get isOpen(): boolean { return Boolean(this.doc); }
 
+  get panelRect(): DOMRect | null {
+    return this.doc ? this.panel.getBoundingClientRect() : null;
+  }
+
   /** The scale the window is drawn at. */
   protected scale = 1;
 
@@ -612,9 +616,13 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
 export class InventoryWindow extends ItemWindow<InventoryModel> {
   slotBoxes!: Map<number, Box>; // set by layout()
   private stopRealmFeatures: (() => void) | null = null;
+  private readonly isEventInventoryAvailable?: () => boolean;
+  private readonly onOpenEventInventory?: () => void;
+  private eventInvBtn: HTMLButtonElement | null = null;
 
-  constructor({ inventory, picked, onClose, onExpand, onSelfRepair }: {
+  constructor({ inventory, picked, onClose, onExpand, onSelfRepair, isEventInventoryAvailable, onOpenEventInventory }: {
     inventory: Inventory; picked: PickedItem; onClose: () => void; onExpand?: () => void; onSelfRepair?: () => void;
+    isEventInventoryAvailable?: () => boolean; onOpenEventInventory?: () => void;
   }) {
     const model: InventoryModel = {
       text_px: 12, title: 'Inventory', gold_text: '0', gold_tier: 'base',
@@ -631,6 +639,15 @@ export class InventoryWindow extends ItemWindow<InventoryModel> {
       my_inventory_socket_option_hover() {}, my_inventory_socket_option_unhover() {},
     };
     super({ inventory, picked, documentName: 'my_inventory', grid: BAG, storage: Storage.INVENTORY, model });
+    this.isEventInventoryAvailable = isEventInventoryAvailable;
+    this.onOpenEventInventory = onOpenEventInventory;
+  }
+
+  protected override get size(): { width: number; height: number; cell: number; unit: number } {
+    const base = super.size;
+    if (!(this.isEventInventoryAvailable?.() ?? false)) return base;
+    if (!this.doc?.seasonNine) return { ...base, height: PANEL.height + 26 };
+    return { ...base, height: Math.max(base.height, 665) };
   }
 
   override async open(parent: HTMLElement): Promise<void> {
@@ -639,12 +656,88 @@ export class InventoryWindow extends ItemWindow<InventoryModel> {
       this.stopRealmFeatures = onRealmFeaturesChange(() => this.refresh());
     }
     this.syncSocketLabel();
+    this.mountEventInventoryButton();
   }
 
   override close(): void {
     this.stopRealmFeatures?.();
     this.stopRealmFeatures = null;
+    this.eventInvBtn?.remove();
+    this.eventInvBtn = null;
     super.close();
+  }
+
+  refreshEventInventoryButton(): void {
+    const available = this.isEventInventoryAvailable?.() ?? false;
+    const panel = this.doc?.$('#panel');
+    if (!available) {
+      if (this.eventInvBtn) {
+        this.eventInvBtn.remove();
+        this.eventInvBtn = null;
+        if (panel) panel.style.removeProperty('height');
+        if (this.isOpen) this.onOpenChange?.(true);
+      }
+      return;
+    }
+    if (!this.eventInvBtn) {
+      this.mountEventInventoryButton();
+      if (this.isOpen) this.onOpenChange?.(true);
+      return;
+    }
+    const vi = currentLanguage() === 'vi';
+    this.eventInvBtn.textContent = vi ? 'Túi sự kiện' : 'Event Bag';
+  }
+
+  private mountEventInventoryButton(): void {
+    if (!(this.isEventInventoryAvailable?.() ?? false)) return;
+    const panel = this.doc?.$('#panel');
+    if (!panel || this.eventInvBtn) return;
+    const isS9 = Boolean(this.doc?.seasonNine || panel.classList.contains('s9-frame'));
+    panel.style.setProperty('height', isS9 ? '665px' : '455px', 'important');
+    for (const sel of ['.bg-fill', '.s6-frame-overlay', '.classic-frame-overlay', '.s9-panel-scrim', '.s9-frame-overlay']) {
+      const layer = panel.querySelector<HTMLElement>(sel);
+      if (layer) layer.style.height = '100%';
+    }
+    const season = currentSeason();
+    const palette = season === 'classic'
+      ? { border: '#a48b5c', bg: 'linear-gradient(180deg, #5b2320, #35110f 48%, #1d0807 52%, #35110f)' }
+      : isS9 || season === 's9'
+        ? { border: '#a47747', bg: 'linear-gradient(180deg, #7a2013, #430f08 48%, #220604 52%, #430f08)' }
+        : { border: '#8f9ba4', bg: 'linear-gradient(180deg, #33475a, #1b2835 48%, #0d141b 52%, #1b2835)' };
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'btn_event_inventory';
+    btn.className = 'hnmo-event-bag-btn';
+    const vi = currentLanguage() === 'vi';
+    btn.textContent = vi ? 'Túi sự kiện' : 'Event Bag';
+    Object.assign(btn.style, {
+      position: 'absolute',
+      left: isS9 ? '22px' : '16px',
+      right: isS9 ? '22px' : '16px',
+      width: 'auto',
+      top: 'auto',
+      bottom: isS9 ? '18px' : '10px',
+      zIndex: '4',
+      padding: isS9 ? '3px 10px' : '2px 8px',
+      fontSize: isS9 ? '12px' : '10px',
+      fontWeight: '700',
+      height: isS9 ? '26px' : '22px',
+      lineHeight: isS9 ? '20px' : '16px',
+      textAlign: 'center',
+      color: '#ffffff',
+      textShadow: '0 1px 2px #000',
+      border: `1px solid ${palette.border}`,
+      background: palette.bg,
+      boxShadow: '0 0 0 1px #000, inset 0 1px 0 rgba(255,255,255,0.22)',
+      cursor: 'pointer',
+    });
+    btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.onOpenEventInventory?.();
+    });
+    panel.appendChild(btn);
+    this.eventInvBtn = btn;
   }
 
   private syncSocketLabel(): void {
@@ -1145,6 +1238,14 @@ export class ItemWindows {
   onInspectDrops: ((item: Item) => boolean) | null = null;
   /** Returns true when the host has enabled the live Drop Guide. */
   dropGuideEnabled: () => boolean = () => false;
+  /** Returns true when the host has enabled Event Inventory or stored items remain. */
+  eventInventoryAvailable: () => boolean = () => false;
+  /** Opens/toggles the Event Inventory panel from the bag button. */
+  onOpenEventInventory: (() => void) | null = null;
+  /** Refreshes the bag's Event Inventory button visibility/label. */
+  refreshEventInventoryButton(): void {
+    this.bag.refreshEventInventoryButton();
+  }
   /** Returns true when a bag right-click must be ignored (e.g. own personal shop open). */
   shouldBlockBagRightClick: (() => boolean) | null = null;
   /** The vault window was shown or hidden (HNMO's vault pages follow it). */
@@ -1180,6 +1281,8 @@ export class ItemWindows {
       inventory, picked: this.picked, onClose: () => this.closeAll(),
       onExpand: () => { void this.toggleExtension(); },
       onSelfRepair: () => { if (!this.shop.isOpen) this.selfRepairMode = !this.selfRepairMode; },
+      isEventInventoryAvailable: () => this.eventInventoryAvailable(),
+      onOpenEventInventory: () => this.onOpenEventInventory?.(),
     });
     this.extension = new InventoryExtensionWindow({ inventory, picked: this.picked, extensions, onClose: () => { this.extension.close(); this.placeAll(); } });
     this.vault = new VaultWindow({ inventory, picked: this.picked, onClose: () => this.closeAll(), onMoney: (toVault) => this.askMoney(toVault) });
