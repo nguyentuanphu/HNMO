@@ -253,6 +253,17 @@ public abstract class MapEditorPageBase<TEditor> : ComponentBase, IDisposable
         {
             if (!cancellationToken.IsCancellationRequested)
             {
+                var context = await this.GameConfigurationSource
+                    .GetContextAsync(cancellationToken)
+                    .ConfigureAwait(false);
+                if (context?.HasChanges is true)
+                {
+                    await this.GameConfigurationSource.DiscardChangesAsync().ConfigureAwait(false);
+                    this._context = await this.GameConfigurationSource
+                        .GetContextAsync(cancellationToken)
+                        .ConfigureAwait(false);
+                }
+
                 var gameConfig = await this.GameConfigurationSource
                     .GetOwnerAsync(Guid.Empty, cancellationToken)
                     .ConfigureAwait(false);

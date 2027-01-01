@@ -54,6 +54,39 @@ public class MapEditorRouteTests
         Assert.That(page.FindAll("[role=alert]"), Is.Empty);
     }
 
+    /// <summary>
+    /// Stale uncommitted changes left on the shared data source from before a reload are discarded on load
+    /// so switching maps does not falsely prompt about unsaved changes.
+    /// </summary>
+    [Test]
+    public void StaleChangesFromPreviousSessionAreDiscardedOnLoad()
+    {
+        using var context = new BunitContext();
+        var provider = new InMemoryPersistenceContextProvider();
+        using var setup = provider.CreateNewContext();
+        var configuration = setup.CreateNew<GameConfiguration>();
+        configuration.Maps.Add(setup.CreateNew<GameMapDefinition>());
+        var dirtyContext = new Mock<IContext>();
+        dirtyContext.SetupGet(c => c.HasChanges).Returns(true);
+        var source = new Mock<IDataSource<GameConfiguration>>();
+        source.Setup(data => data.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(configuration);
+        source.Setup(data => data.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(dirtyContext.Object);
+        source.Setup(data => data.DiscardChangesAsync()).Returns(ValueTask.CompletedTask);
+        context.Services.AddSingleton(source.Object);
+        context.Services.AddSingleton(new LoadingOverlayService());
+        context.Services.AddSingleton(Mock.Of<IModalService>());
+        context.Services.AddSingleton(Mock.Of<IToastService>());
+        context.Services.AddSingleton(new AdminPolicyGuard(null!, null!));
+        context.ComponentFactories.AddStub<PageHelp>();
+        context.ComponentFactories.AddStub<Breadcrumb>();
+        context.ComponentFactories.AddStub<MapEditor>(builder => builder.AddMarkupContent(0, "<div class=\"editor-fixture\"></div>"));
+
+        var page = context.Render<EditMap>();
+
+        page.WaitForState(() => page.FindAll(".editor-fixture").Count == 1);
+        source.Verify(s => s.DiscardChangesAsync(), Times.Once);
+    }
+
     private static BunitContext CreateContext()
     {
         var context = new BunitContext();

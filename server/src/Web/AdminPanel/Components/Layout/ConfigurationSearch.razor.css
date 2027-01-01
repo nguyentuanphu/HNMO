@@ -5,6 +5,18 @@
     z-index: 90;
 }
 
+.configuration-search-container {
+    flex-wrap: nowrap;
+}
+
+.configuration-search__input {
+    min-width: 0;
+}
+
+.configuration-search__hint {
+    white-space: nowrap;
+}
+
 .configuration-search__results {
     position: absolute;
     top: calc(100% + 0.15rem);
