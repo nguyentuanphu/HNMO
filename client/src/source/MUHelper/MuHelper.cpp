@@ -1387,7 +1387,8 @@ namespace MUHelper
 
     void CMuHelper::RestartAfterTrip()
     {
-        m_restartAfterTrip = true;
+        // In a safe zone no start is asked for: the next start is then the player's own.
+        m_restartAfterTrip = m_testHooks.restartHelper || (Hero != nullptr && !Hero->SafeZone);
         if (m_testHooks.restartHelper)
         {
             m_testHooks.restartHelper();
@@ -1435,7 +1436,15 @@ namespace MUHelper
             return false;
         }
 
-        return BeginTownTrip(L"Going to town to sell and buy potions.", L"Đang về thành bán đồ và mua bình.");
+        // Auto play which was off stays off after the trip.
+        const bool wasActive = m_bActive;
+        if (!BeginTownTrip(L"Going to town to sell and buy potions.", L"Đang về thành bán đồ và mua bình."))
+        {
+            return false;
+        }
+
+        m_resumeAfterTrip = wasActive;
+        return true;
     }
 
     bool CMuHelper::BeginTownTrip(const wchar_t* textEn, const wchar_t* textVi)
@@ -1447,6 +1456,7 @@ namespace MUHelper
 
         EmitAlert(textEn, textVi);
         StopForTrip();
+        m_resumeAfterTrip = true;
         HnmoState().Stats().townTrips++;
         m_trip = TripState{
             TripStep::WarpToTown,
@@ -1729,6 +1739,12 @@ namespace MUHelper
             m_lastTownTripEndedAt = now;
             m_trip = {};
             HnmoState().SetOnTrip(false);
+            if (!m_resumeAfterTrip)
+            {
+                EmitAlert(L"Back from town.", L"Đã từ thành quay lại.");
+                return true;
+            }
+
             if (didNotHelp)
             {
                 m_townTripBlockedUntilRestart = true;
