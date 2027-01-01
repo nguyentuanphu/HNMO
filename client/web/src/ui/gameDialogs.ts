@@ -11,7 +11,25 @@
 import { openDocument, prepareDocument, REFERENCE_HEIGHT, type RmlDocument, type RmlModel } from './rml.js';
 import { nativeLineHeightPx, nativeTextPx, typographyScale } from './nativeText.js';
 import { drawItem } from './itemIcons.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import type { Item } from '../game/inventory.js';
+
+function normalizeDialogLineColor(color?: string): string {
+  if (!color) return '#c8c0b0';
+  const c = color.trim().toLowerCase();
+  if (
+    c === 'gray' || c === 'grey'
+    || c === '#666' || c === '#666666'
+    || c === '#777' || c === '#777777'
+    || c === '#888' || c === '#888888'
+    || c === '#808080'
+    || c === 'rgb(102, 102, 102)' || c === 'rgb(128, 128, 128)'
+  ) {
+    return '#c8c0b0';
+  }
+  return color;
+}
 
 // ---------- placement ----------
 
@@ -434,7 +452,7 @@ export class MessageBox {
     // The line advance in the box's reference px (the lines are counter-scaled into it).
     m.line_height = nativeLineHeightPx() / scale;
     m.bold_line_height = nativeLineHeightPx() / scale;
-    m.lines = config.lines.map((line) => ({ role: line.role ?? 'message', bold: line.bold ?? false, cells: [{ text: line.text, bold: line.bold ?? false, color: line.color ?? '', text_px: 0 }] }));
+    m.lines = config.lines.map((line) => ({ role: line.role ?? 'message', bold: line.bold ?? false, cells: [{ text: line.text, bold: line.bold ?? false, color: normalizeDialogLineColor(line.color), text_px: 0 }] }));
     m.buttons = config.buttons.map((label, index) => ({ label, index, enabled: true, ok_art: false }));
     this.doc?.update();
   }
@@ -449,6 +467,9 @@ export class MessageBox {
     this.doc = doc;
     doc.host.className = `rml-document rml-message_box_view game-dialog ${tag}`.trim();
     doc.host.style.zIndex = '95';
+    if (currentSeason() === 'classic') {
+      applyApprovedWindowLook(doc, 'menu', 'classic');
+    }
     // Lay out generic message_box_view buttons (1, 2, or with input) inside the bottom of #panel
     // instead of letting position:absolute collapse them onto (0,0).
     if (!doc.root.querySelector('style[data-msgbox-buttons]')) {
@@ -476,22 +497,15 @@ export class MessageBox {
           overflow: visible !important; pointer-events: none !important;
         }
         #panel:not([data-kind="blood-castle-result"]):not([data-kind="chaos-castle-result"]):not([data-kind="devil-square-rank"]):not([data-kind="gem-disjoint"]):not([data-kind="guild-appoint"]) #lines {
-          width: 100% !important; max-width: 100% !important; padding: 0 14px !important; box-sizing: border-box !important;
+          left: 0 !important; right: 0 !important; width: 100% !important; max-width: 100% !important;
+          margin: 0 auto !important; padding: 0 14px !important; box-sizing: border-box !important;
+          text-align: center !important; transform-origin: center top !important;
         }
         #panel:not([data-kind="blood-castle-result"]):not([data-kind="chaos-castle-result"]):not([data-kind="devil-square-rank"]):not([data-kind="gem-disjoint"]):not([data-kind="guild-appoint"]) .box-line,
         #panel:not([data-kind="blood-castle-result"]):not([data-kind="chaos-castle-result"]):not([data-kind="devil-square-rank"]):not([data-kind="gem-disjoint"]):not([data-kind="guild-appoint"]) .box-cell {
-          white-space: normal !important; overflow-wrap: break-word !important; height: auto !important; line-height: 1.35 !important;
+          white-space: normal !important; overflow-wrap: break-word !important; height: auto !important; line-height: 1.35 !important; text-align: center !important;
         }
         #panel .box-line {
-          color: #c8c0b0 !important;
-        }
-        #panel .box-line .box-cell:not([style*="color"]) {
-          color: #c8c0b0 !important;
-        }
-        #panel .box-line .box-cell[style*="#666"],
-        #panel .box-line .box-cell[style*="rgb(102, 102, 102)"],
-        #panel .box-line .box-cell[style*="#777"],
-        #panel .box-line .box-cell[style*="#888"] {
           color: #c8c0b0 !important;
         }
       `;
