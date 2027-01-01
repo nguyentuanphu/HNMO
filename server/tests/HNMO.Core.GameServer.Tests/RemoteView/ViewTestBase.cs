@@ -157,11 +157,16 @@ internal abstract class ViewTestBase
     {
         for (var i = 0; i < 3; i++)
         {
-            await Task.Delay(20).ConfigureAwait(false);
+            await Task.Yield();
+            if (this.World.Clock.RunningDelays == 0)
+            {
+                await Task.Delay(1).ConfigureAwait(false);
+            }
+
             this.World.Clock.Advance(16);
         }
 
-        await Task.Delay(20).ConfigureAwait(false);
+        await Task.Yield();
     }
 
     /// <summary>Something which was killed.</summary>
