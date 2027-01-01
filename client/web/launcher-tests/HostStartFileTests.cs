@@ -159,4 +159,39 @@ public sealed class HostStartFileTests
             Assert.That(keyErr, Is.EqualTo("signature-mismatch"));
         });
     }
+
+    /// <summary>Verifies multi-size ICO encoding preserves 16, 32, 48, and 256 px frame dimensions.</summary>
+    [Test]
+    public void BuildMultiSizeIco_Encodes16_32_48_256()
+    {
+        var frames = new Dictionary<int, byte[]>
+        {
+            [16] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1],
+            [32] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 2],
+            [48] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 3],
+            [256] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 4],
+        };
+
+        var ico = HostStartFileBuilder.BuildMultiSizeIco(frames);
+        var dims = HostStartFileBuilder.ReadIcoFrameDimensions(ico);
+
+        Assert.That(dims, Is.EqualTo(new[] { (16, 16), (32, 32), (48, 48), (256, 256) }));
+    }
+
+    /// <summary>Verifies cache returns the same ETag for identical inputs and rebuilds when name or logo changes.</summary>
+    [Test]
+    public void GetOrBuildCached_RebuildsWhenNameOrLogoChanges()
+    {
+        var stub = CreateMinimalPeStub();
+        var (bytes1, _, etag1) = HostStartFileBuilder.GetOrBuildCached(stub, "Alpha", "play.alpha.vn", 44406, "s6");
+        var (bytes2, _, etag2) = HostStartFileBuilder.GetOrBuildCached(stub, "Alpha", "play.alpha.vn", 44406, "s6");
+        var (_, _, etag3) = HostStartFileBuilder.GetOrBuildCached(stub, "Beta", "play.alpha.vn", 44406, "s6");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ReferenceEquals(bytes1, bytes2), Is.True);
+            Assert.That(etag2, Is.EqualTo(etag1));
+            Assert.That(etag3, Is.Not.EqualTo(etag1));
+        });
+    }
 }

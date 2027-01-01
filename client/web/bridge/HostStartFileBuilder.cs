@@ -20,10 +20,140 @@ public static class HostStartFileBuilder
     /// <summary>Trailing magic marker matching <c>HNMO.HostStart.HostStartProfile.TrailerMagic</c>.</summary>
     public static readonly byte[] TrailerMagic = Encoding.ASCII.GetBytes("HNMOPROF");
 
+    /// <summary>Icon frame sizes embedded when converting a host logo into a multi-size <c>.ico</c>.</summary>
+    public static readonly int[] IconSizes = [16, 32, 48, 256];
+
+    private static readonly object CacheLock = new();
+    private static string? _cachedKey;
+    private static byte[]? _cachedBytes;
+    private static string? _cachedFileName;
+    private static string? _cachedETag;
+
     private static readonly HashSet<string> AllowedSeasons = new(StringComparer.OrdinalIgnoreCase)
     {
         "s6", "s9", "arena", "classic",
     };
+
+    /// <summary>Builds a valid multi-size PNG-in-ICO payload from square PNG frames keyed by pixel size.</summary>
+    public static byte[] BuildMultiSizeIco(IReadOnlyDictionary<int, byte[]> pngFramesBySize)
+    {
+        ArgumentNullException.ThrowIfNull(pngFramesBySize);
+        var ordered = pngFramesBySize
+            .Where(kv => kv.Key is >= 1 and <= 256 && kv.Value is { Length: > 0 })
+            .OrderBy(kv => kv.Key)
+            .ToArray();
+        if (ordered.Length == 0)
+        {
+            throw new ArgumentException("At least one valid PNG frame is required.", nameof(pngFramesBySize));
+        }
+
+        var headerSize = 6 + (ordered.Length * 16);
+        var totalSize = headerSize + ordered.Sum(kv => kv.Value.Length);
+        var ico = new byte[totalSize];
+
+        BinaryPrimitives.WriteUInt16LittleEndian(ico.AsSpan(0, 2), 0); // reserved
+        BinaryPrimitives.WriteUInt16LittleEndian(ico.AsSpan(2, 2), 1); // type = icon
+        BinaryPrimitives.WriteUInt16LittleEndian(ico.AsSpan(4, 2), (ushort)ordered.Length);
+
+        var dataOffset = headerSize;
+        for (var i = 0; i < ordered.Length; i++)
+        {
+            var size = ordered[i].Key;
+            var png = ordered[i].Value;
+            var entryOffset = 6 + (i * 16);
+            var dimByte = size >= 256 ? (byte)0 : (byte)size;
+            ico[entryOffset + 0] = dimByte; // width
+            ico[entryOffset + 1] = dimByte; // height
+            ico[entryOffset + 2] = 0; // palette count
+            ico[entryOffset + 3] = 0; // reserved
+            BinaryPrimitives.WriteUInt16LittleEndian(ico.AsSpan(entryOffset + 4, 2), 1); // planes
+            BinaryPrimitives.WriteUInt16LittleEndian(ico.AsSpan(entryOffset + 6, 2), 32); // bpp
+            BinaryPrimitives.WriteUInt32LittleEndian(ico.AsSpan(entryOffset + 8, 4), (uint)png.Length);
+            BinaryPrimitives.WriteUInt32LittleEndian(ico.AsSpan(entryOffset + 12, 4), (uint)dataOffset);
+            Buffer.BlockCopy(png, 0, ico, dataOffset, png.Length);
+            dataOffset += png.Length;
+        }
+
+        return ico;
+    }
+
+    /// <summary>Reads back the pixel dimensions of every frame inside a Windows <c>.ico</c> payload.</summary>
+    public static (int Width, int Height)[] ReadIcoFrameDimensions(ReadOnlySpan<byte> icoBytes)
+    {
+        if (icoBytes.Length < 6)
+        {
+            return [];
+        }
+
+        var reserved = BinaryPrimitives.ReadUInt16LittleEndian(icoBytes.Slice(0, 2));
+        var type = BinaryPrimitives.ReadUInt16LittleEndian(icoBytes.Slice(2, 2));
+        var count = BinaryPrimitives.ReadUInt16LittleEndian(icoBytes.Slice(4, 2));
+        if (reserved != 0 || type != 1 || count == 0 || icoBytes.Length < 6 + (count * 16))
+        {
+            return [];
+        }
+
+        var result = new (int Width, int Height)[count];
+        for (var i = 0; i < count; i++)
+        {
+            var entryOffset = 6 + (i * 16);
+            var w = icoBytes[entryOffset] == 0 ? 256 : icoBytes[entryOffset];
+            var h = icoBytes[entryOffset + 1] == 0 ? 256 : icoBytes[entryOffset + 1];
+            result[i] = (w, h);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Returns a cached customized host start file, rebuilding automatically whenever the name,
+    /// endpoint, season, or logo bytes change.
+    /// </summary>
+    public static (byte[] ExeBytes, string DownloadFileName, string ETag) GetOrBuildCached(
+        byte[] baseStubExeBytes,
+        string? serverName,
+        string host,
+        int port,
+        string? season = null,
+        string? iconRelativePath = null,
+        byte[]? iconBytes = null)
+    {
+        var iconHash = iconBytes is { Length: > 0 }
+            ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(iconBytes)).ToLowerInvariant()[..16]
+            : "none";
+        var cacheKey = $"{(serverName ?? string.Empty).Trim()}|{host.Trim()}|{port}|{(season ?? string.Empty).Trim().ToLowerInvariant()}|{iconHash}";
+        lock (CacheLock)
+        {
+            if (string.Equals(_cachedKey, cacheKey, StringComparison.Ordinal)
+                && _cachedBytes is not null
+                && _cachedFileName is not null
+                && _cachedETag is not null)
+            {
+                return (_cachedBytes, _cachedFileName, _cachedETag);
+            }
+
+            var (exeBytes, fileName, _) = Build(baseStubExeBytes, serverName, host, port, season, iconRelativePath, iconBytes);
+            var etag = "\"" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(exeBytes)).ToLowerInvariant()[..24] + "\"";
+            _cachedKey = cacheKey;
+            _cachedBytes = exeBytes;
+            _cachedFileName = fileName;
+            _cachedETag = etag;
+            return (exeBytes, fileName, etag);
+        }
+    }
+
+    /// <summary>Finds the packaged <c>HNMO.HostStart.exe</c> base stub next to the web/bridge app.</summary>
+    public static string? ResolveBaseStubPath(string baseDirectory)
+    {
+        var candidates = new[]
+        {
+            Path.Combine(baseDirectory, "player-stub", "HNMO.HostStart.exe"),
+            Path.Combine(baseDirectory, "app", "player-stub", "HNMO.HostStart.exe"),
+            Path.Combine(baseDirectory, "HNMO.HostStart.exe"),
+        };
+
+        return candidates.FirstOrDefault(File.Exists);
+    }
 
     /// <summary>Sanitizes a host display name into a safe `.exe` file name while preserving Vietnamese accents.</summary>
     public static string SanitizeExecutableFileName(string? rawName)

@@ -874,12 +874,20 @@ internal static class ClientDownloadPage
     </div>
 """
             : string.Empty;
+        var safeStartFileHref = selection.SeasonId is { Length: > 0 }
+            ? $"/download/host-start.exe?season={Uri.EscapeDataString(selection.SeasonId)}"
+            : "/download/host-start.exe";
         var actionsHtml = clientEnabled
             ? $"""
     <div class="actions">
       <a id="clientDownloadLink" class="btn primary" href="{safeClientUrl}" rel="noopener" data-i18n="btnDownloadClient">Download HNMO-client.zip</a>{macosButtonHtml}
+      <a id="hostStartDownloadLink" class="btn secondary" href="{safeStartFileHref}" data-i18n="btnDownloadHostStart">Download host start (.exe)</a>
       <a id="profileDownloadLink" class="btn secondary" href="{safeProfileHref}" download="hnmo-server.json" data-i18n="btnDownloadProfile">Download hnmo-server.json</a>
     </div>
+    <p class="os-note" id="hostStartSmartScreenNote">
+      <strong>Windows note:</strong> Your browser or Windows may show an &ldquo;Unknown publisher&rdquo; prompt for the customized host start file. Our official <code>HNMO.exe</code> is verified with Ed25519 before starting.<br>
+      <strong>Lưu ý Windows:</strong> Trình duyệt hoặc Windows có thể hiện cảnh báo &ldquo;Unknown publisher&rdquo; cho tệp khởi động riêng của server. Tệp <code>HNMO.exe</code> chính thức luôn được xác minh Ed25519 trước khi chạy.
+    </p>
 """
             : $"""
     <div class="notice paused" role="status" data-client-paused="true">

@@ -295,6 +295,39 @@ else
 
     <WebsiteBannerPreview Brand="this._brand" LogoUrl="@this.EffectivePreviewLogoUrl" Palette="this._palette" PictureUrl="@this._pictureUrl" />
 
+    <section class="card mt-3" id="brand-host-start-card">
+        <div class="card-header d-flex align-items-center justify-content-between">
+            <strong>@L("Host Start File (.exe)", "Tệp khởi động riêng (.exe)")</strong>
+            <span class="badge text-bg-secondary">@L("16 · 32 · 48 · 256 px", "16 · 32 · 48 · 256 px")</span>
+        </div>
+        <div class="card-body d-flex flex-wrap align-items-center gap-3">
+            <div class="hn-brand-logo-preview" style="--pv-accent:@this.PreviewAccent;--pv-bg:@this.PreviewBackground;--pv-text:@this.PreviewText">
+                @if (!string.IsNullOrWhiteSpace(this.EffectivePreviewLogoUrl))
+                {
+                    <img src="@this.EffectivePreviewLogoUrl" alt="@this.PreviewDisplayName" referrerpolicy="no-referrer" />
+                }
+                else
+                {
+                    <span>@this.PreviewMonogram</span>
+                }
+            </div>
+            <div class="flex-grow-1 min-w-0">
+                <p class="small mb-2">
+                    @L("Share a small start file with your server name and icon. It rebuilds automatically whenever your name or logo changes, verifies the official HNMO.exe with Ed25519 before launching, and keeps the HNMO credit visible.", "Chia sẻ một tệp khởi động nhỏ mang tên và biểu tượng của server. Tệp tự tạo lại mỗi khi bạn đổi tên hoặc logo, xác minh HNMO.exe chính thức bằng Ed25519 trước khi chạy và luôn giữ dòng ghi nhận HNMO.")
+                </p>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <a class="btn btn-primary btn-sm" id="brand-host-start-download-btn" href="/download/host-start.exe">
+                        @L("Download", "Tải xuống")
+                    </a>
+                    <input class="form-control form-control-sm" id="brand-host-start-link" style="max-width: 340px;" readonly value="/download/host-start.exe" aria-label="@L("Start file download link", "Liên kết tải tệp khởi động")" />
+                </div>
+                <div class="form-text mt-1">
+                    @L("Windows may show an 'Unknown publisher' prompt for the customized start file; HNMO.exe itself stays unchanged.", "Windows có thể hiện cảnh báo 'Unknown publisher' cho tệp khởi động riêng; bản thân HNMO.exe không bị chỉnh sửa.")
+                </div>
+            </div>
+        </div>
+    </section>
+
     @if (this._errors.Count > 0)
     {
         <ul class="text-danger small mt-3 mb-0" id="brand-errors" role="alert">

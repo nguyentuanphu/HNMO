@@ -1173,6 +1173,42 @@ app.MapGet("/download/hnmo-server.json", async (HttpContext ctx, IHttpClientFact
     ctx.Response.Headers.ContentDisposition = "attachment; filename=\"hnmo-server.json\"";
     return Results.Text(json, "application/json; charset=utf-8");
 }).RequireRateLimiting("website-read");
+
+app.MapGet("/download/host-start.exe", async (HttpContext ctx, IHttpClientFactory clients) =>
+{
+    await RefreshGameInfoAsync(ctx).ConfigureAwait(false);
+    var stubPath = HNMO.Web.HostStartFileBuilder.ResolveBaseStubPath(AppContext.BaseDirectory);
+    if (stubPath is null)
+    {
+        return Results.NotFound(new { error = "host_start_stub_unavailable" });
+    }
+
+    var http = clients.CreateClient();
+    var metadata = await ClientDownloadPage.FetchMetadataAsync(http, portalOptions.EffectiveApiBaseUrl, ctx.RequestAborted).ConfigureAwait(false);
+    var basePort = metadata.ConnectPort ?? ResolvePrimaryConnectPort();
+    var displayName = !string.IsNullOrWhiteSpace(metadata.GameName) ? metadata.GameName : gameInfo.Item1;
+    var liveDownload = LoadLiveSettings();
+    var (_, gameHost) = ClientDownloadPage.ResolveSplitEndpoint(
+        ctx.Request.Host.Host,
+        liveDownload?.PublicDomainUrl,
+        liveDownload?.GameAddress ?? launcherOptions.GameAddress);
+    var season = ctx.Request.Query["season"].ToString();
+    var stubBytes = await File.ReadAllBytesAsync(stubPath, ctx.RequestAborted).ConfigureAwait(false);
+
+    var (exeBytes, fileName, etag) = HNMO.Web.HostStartFileBuilder.GetOrBuildCached(
+        stubBytes,
+        displayName,
+        gameHost,
+        basePort,
+        string.IsNullOrWhiteSpace(season) ? null : season);
+
+    ctx.Response.Headers.ETag = etag;
+    ctx.Response.Headers.CacheControl = "no-cache";
+    ctx.Response.Headers.XContentTypeOptions = "nosniff";
+    var encodedName = Uri.EscapeDataString(fileName);
+    ctx.Response.Headers.ContentDisposition = $"attachment; filename=\"HNMO.exe\"; filename*=UTF-8''{encodedName}";
+    return Results.File(exeBytes, "application/octet-stream");
+}).RequireRateLimiting("website-read");
 app.MapGet("/download/client", async (HttpContext ctx, IHttpClientFactory clients) =>
 {
     await RefreshGameInfoAsync(ctx).ConfigureAwait(false);
