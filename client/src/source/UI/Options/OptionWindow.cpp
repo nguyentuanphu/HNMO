@@ -10,6 +10,7 @@
 #include "Data/DataHandler/SkillData/SkillDataHandler.h"
 #include "Data/GameConfig/GameConfig.h"
 #include "Data/GameConfig/GameConfigConstants.h"
+#include "Render/Look/HdVisualsProfile.h"
 #include "Render/Look/LookPresetSetting.h"
 #include "Render/Look/LookProfileSetting.h"
 #include "Render/Look/TuningSetting.h"
@@ -438,6 +439,8 @@ void mu::ui::window::COptionWindow::BindRmlModel(Rml::DataModelConstructor& c, O
     // Graphics tab -- DXP-23's per-system effect-cost toggles.
     c.Bind("office_compat_mode", &model.officeCompatMode);
     c.Bind("office_compat_mode_label", &model.officeCompatModeLabel);
+    c.Bind("visual_profile_label", &model.visualProfileLabel);
+    c.Bind("visual_profile_value_label", &model.visualProfileValueLabel);
     c.Bind("disable_effects", &model.disableEffects);
     c.Bind("disable_effects_label", &model.disableEffectsLabel);
     c.Bind("disable_particles", &model.disableParticles);
@@ -586,6 +589,8 @@ void mu::ui::window::COptionWindow::BindRmlModel(Rml::DataModelConstructor& c, O
 
     c.BindEventCallback("option_toggle_office_compat_mode",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { RmlToggleOfficeCompatMode(); });
+    c.BindEventCallback("option_cycle_visual_profile",
+        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { RmlCycleVisualProfile(); });
     c.BindEventCallback("option_toggle_disable_effects",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { RmlToggleDisableEffects(); });
     c.BindEventCallback("option_toggle_disable_particles",
@@ -1074,6 +1079,47 @@ void mu::ui::window::COptionWindow::RmlFpsCapChanged(int index)
     // VSync toggle re-asserts -1 (a pre-existing characteristic of SetTargetFps, not new here).
     SetTargetFps(fps);
     GameConfig::GetInstance().SetFpsCap(fps);
+    GameConfig::GetInstance().Save();
+}
+
+void mu::ui::window::COptionWindow::RmlCycleVisualProfile()
+{
+    using Render::Look::ConsumerSurfaceId;
+    using Render::Look::VisualProfileId;
+
+    const std::wstring current = GameConfig::GetInstance().GetVisualProfile();
+    VisualProfileId nextId = VisualProfileId::Enhanced;
+    std::wstring nextKey = L"enhanced";
+    int nextAniso = 4;
+    int nextAa = 2;
+    if (current == L"classic")
+    {
+        nextId = VisualProfileId::Enhanced;
+        nextKey = L"enhanced";
+        nextAniso = 4;
+        nextAa = 2;
+    }
+    else if (current == L"enhanced")
+    {
+        nextId = VisualProfileId::HD;
+        nextKey = L"hd";
+        nextAniso = 8;
+        nextAa = 4;
+    }
+    else
+    {
+        nextId = VisualProfileId::Classic;
+        nextKey = L"classic";
+        nextAniso = 1;
+        nextAa = 0;
+    }
+
+    const auto profile = Render::Look::DefaultHdVisualsProfile(nextId, ConsumerSurfaceId::DesktopAb);
+    (void)profile;
+    Render::Look::ApplyLookPreset(Render::Look::ToLookPreset(nextId));
+    GameConfig::GetInstance().SetVisualProfile(nextKey);
+    GameConfig::GetInstance().SetAnisotropy(nextAniso);
+    GameConfig::GetInstance().SetAntialiasing(nextAa);
     GameConfig::GetInstance().Save();
 }
 
@@ -1824,6 +1870,16 @@ void mu::ui::window::COptionWindow::SyncRmlModel()
               GameConfig::GetInstance().IsVietnamese()
                   ? L"Chế độ máy văn phòng (giảm hiệu ứng)"
                   : L"Office Compat Mode (low effects)");
+    SyncLabel(model.visualProfileLabel, "visual_profile_label",
+              GameConfig::GetInstance().IsVietnamese() ? L"Mức đồ họa" : L"Graphics level");
+    {
+        const std::wstring profileKey = GameConfig::GetInstance().GetVisualProfile();
+        const bool vi = GameConfig::GetInstance().IsVietnamese();
+        const wchar_t* valueLabel = (profileKey == L"classic")
+            ? (vi ? L"Cổ điển" : L"Classic")
+            : ((profileKey == L"hd") ? L"HD" : (vi ? L"Nâng cao" : L"Enhanced"));
+        SyncLabel(model.visualProfileValueLabel, "visual_profile_value_label", valueLabel);
+    }
     SyncLabel(model.disableEffectsLabel, "disable_effects_label", I18N::Game::DisableEffects);
     SyncLabel(model.disableParticlesLabel, "disable_particles_label", I18N::Game::DisableParticles);
     SyncLabel(model.disableSkillEffectModelsLabel, "disable_skill_effect_models_label",
