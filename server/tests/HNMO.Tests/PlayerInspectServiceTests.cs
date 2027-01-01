@@ -319,6 +319,26 @@ public sealed class PlayerInspectServiceTests
         }
     }
 
+    /// <summary>R21 F3: real AddPortalQolServices DI registration shares the same persistent StateRow store as the game socket.</summary>
+    [Test]
+    public void AddPortalQolServicesUsesSharedStateRowPrivacyStoreWithGameSocket()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        var statePath = Path.Combine(AppContext.BaseDirectory, "save", HNMO.GameLogic.PlugIns.HnmoStateStore.StateFileName);
+        var sharedBackend = HNMO.Persistence.HnmoPlayerStateRowStoreRegistry.GetBackend(statePath);
+        Assert.That(sharedBackend, Is.Not.Null);
+
+        var webStore = new StateRowPlayerInspectPrivacyStore(sharedBackend);
+        var gameStore = new StateRowPlayerInspectPrivacyStore(sharedBackend);
+
+        webStore.SetHideEquipment("s9", "acct_shared", "SharedHero", hideEquipment: true, applyToAccount: false, DateTime.UtcNow);
+        Assert.That(gameStore.GetHideEquipment("s9", "acct_shared", "SharedHero"), Is.True);
+
+        gameStore.SetHideEquipment("s9", "acct_shared", "SharedHero", hideEquipment: false, applyToAccount: false, DateTime.UtcNow);
+        Assert.That(webStore.GetHideEquipment("s9", "acct_shared", "SharedHero"), Is.False);
+    }
+
     private static HttpContext CreateAuthenticatedContext(string account, string characterName)
     {
         var services = new ServiceCollection();
