@@ -5,8 +5,6 @@
 // pointer over a player, with the name in red when the player is too far. Escape and the X close it.
 
 import { addWebStyle, isTouchViewport, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
-import { currentSeason } from '../dataRoot.js';
-import { applyApprovedWindowLook } from './windowLook.js';
 import { panelTextPx, uiScale, fittedDockTop, dockedRowScale } from './nativeText.js';
 import { dockedPanelWidth, placeSeasonNineDocked } from './seasonNineLayout.js';
 import type { Character } from '../game/characters.js';
@@ -117,7 +115,6 @@ export class CommandWindow {
     this.selected = Command.NONE; // OpenningProcess
     const doc = await openDocument('command_window', this.model, { parent: this.options.parent ?? document.body, scale: uiScale() });
     if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
-    applyApprovedWindowLook(doc, 'menu', currentSeason());
     this.doc = doc;
     addWebStyle(doc, WEB_CSS);
     doc.host.style.zIndex = '28';

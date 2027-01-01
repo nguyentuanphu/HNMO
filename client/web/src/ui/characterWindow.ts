@@ -6,7 +6,6 @@
 // damage rate lines, and the close buttons.
 
 import { addWebStyle, openDocument, prepareDocument } from './rml.js';
-import { applyApprovedWindowLook } from './windowLook.js';
 import type { RmlDocument, RmlModel } from './rml.js';
 import { ItemTooltipView } from './itemTooltipView.js';
 import type { Connection } from '../net/connection.js';
@@ -295,7 +294,6 @@ export class CharacterWindow {
       doc.close();
       return;
     }
-    applyApprovedWindowLook(doc, 'character', currentSeason());
     this.doc = doc;
     if (!doc.seasonNine) addWebStyle(doc, WEB_CSS);
     doc.host.style.zIndex = '28';
