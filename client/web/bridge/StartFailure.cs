@@ -48,13 +48,27 @@ internal static class StartFailure
     internal static void Report(string saveDir, string fallbackPath, Exception error, DateTimeOffset utcNow)
     {
         var (en, vi) = Explain(error, saveDir) ?? ($"HNMO stopped because of an error: {error.Message}", $"HNMO dừng vì gặp lỗi: {error.Message}");
+        Report(saveDir, fallbackPath, en, vi, error.ToString(), utcNow);
+    }
+
+    /// <summary>
+    /// Writes a reason in plain words. It never throws: the program ends anyway.
+    /// </summary>
+    /// <param name="saveDir">The save folder.</param>
+    /// <param name="fallbackPath">The file to use when the save folder can't be written.</param>
+    /// <param name="en">The reason in English.</param>
+    /// <param name="vi">The reason in Vietnamese.</param>
+    /// <param name="details">More for the log, or <c>null</c>.</param>
+    /// <param name="utcNow">The time.</param>
+    internal static void Report(string saveDir, string fallbackPath, string en, string vi, string? details, DateTimeOffset utcNow)
+    {
         var logs = Path.Combine(saveDir, "logs");
         Try(() =>
         {
             Directory.CreateDirectory(logs);
             File.AppendAllText(
                 Path.Combine(logs, "launcher.log"),
-                $"{ControlOperations.FormatSydneyTime(utcNow)} {en} / {vi}{Environment.NewLine}{error}{Environment.NewLine}");
+                $"{ControlOperations.FormatSydneyTime(utcNow)} {en} / {vi}{Environment.NewLine}{(details is null ? string.Empty : details + Environment.NewLine)}");
         });
 
         var json = ToJson(en, vi, utcNow);
@@ -66,6 +80,19 @@ internal static class StartFailure
                 File.WriteAllText(fallbackPath, json);
             });
         }
+    }
+
+    /// <summary>
+    /// The reason when another program has the port of the web game, with both ways out.
+    /// </summary>
+    /// <param name="port">The port.</param>
+    /// <param name="owner">The program which has it, or <c>null</c> when that can't be found out.</param>
+    /// <returns>The text in English and Vietnamese.</returns>
+    internal static (string En, string Vi) ExplainTakenWebPort(int port, string? owner)
+    {
+        var program = owner is null ? string.Empty : $": {owner}";
+        return ($"Another program uses port {port}{program}. HNMO needs this port for the web game. Close that program and start HNMO again, or give HNMO another port: change the number {port} in WebPort and WebUrls in save/hnmo-settings.json.",
+            $"Một chương trình khác đang dùng cổng {port}{program}. HNMO cần cổng này cho game trên web. Hãy tắt chương trình đó rồi mở lại HNMO, hoặc đổi cổng của HNMO: sửa số {port} ở WebPort và WebUrls trong save/hnmo-settings.json.");
     }
 
     /// <summary>
@@ -82,6 +109,24 @@ internal static class StartFailure
             {
                 return ($"The disk of {folder} is full. Free some space, then start HNMO again.",
                     $"Ổ đĩa chứa {folder} đã đầy. Hãy giải phóng dung lượng rồi mở lại HNMO.");
+            }
+
+            if (IsWindowsAdminRefusal(ex))
+            {
+                return ("HNMO was started as Windows Administrator or SYSTEM, which PostgreSQL 16 refuses for security. Close HNMO and open it normally as a standard Windows user (without 'Run as administrator').",
+                    "HNMO đang chạy bằng quyền Administrator hoặc SYSTEM của Windows, nên PostgreSQL 16 từ chối khởi động để bảo mật. Hãy đóng HNMO và mở lại bằng tài khoản Windows thông thường (không chọn 'Run as administrator').");
+            }
+
+            if (IsStalePostmasterPid(ex))
+            {
+                return ("PostgreSQL 16 found a leftover lock file (postmaster.pid). Close any old postgres.exe, remove stale postmaster.pid if no PostgreSQL process is alive, and start HNMO again.",
+                    "PostgreSQL 16 phát hiện tệp khóa cũ (postmaster.pid). Hãy tắt postgres.exe cũ nếu có, xóa postmaster.pid cũ khi không còn tiến trình PostgreSQL nào chạy, rồi mở lại HNMO.");
+            }
+
+            if (IsPostgresPortBindFailure(ex))
+            {
+                return ("PostgreSQL 16 could not be reached or could not bind 127.0.0.1:55432. Check save/logs/database.log and save/logs/launcher.log, close any leftover postgres.exe, or change DatabasePort in save/hnmo-settings.json.",
+                    "Không kết nối được hoặc không mở được PostgreSQL 16 trên 127.0.0.1:55432. Hãy kiểm tra save/logs/database.log và save/logs/launcher.log, tắt postgres.exe còn sót hoặc đổi DatabasePort trong save/hnmo-settings.json.");
             }
 
             if (IsAccessDenied(ex))
@@ -103,6 +148,20 @@ internal static class StartFailure
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(folder)))[..16];
         return Path.Combine(Path.GetTempPath(), "HNMO", $"start-error-{hash}.json");
     }
+
+    private static bool IsWindowsAdminRefusal(Exception ex) =>
+        ex.Message.Contains("cannot be run as root", StringComparison.OrdinalIgnoreCase)
+        || ex.Message.Contains("administrative permissions", StringComparison.OrdinalIgnoreCase)
+        || ex.Message.Contains("Windows Administrator or SYSTEM", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsStalePostmasterPid(Exception ex) =>
+        ex.Message.Contains("postmaster.pid", StringComparison.OrdinalIgnoreCase)
+        && (ex.Message.Contains("already exists", StringComparison.OrdinalIgnoreCase)
+            || ex.Message.Contains("another postmaster", StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsPostgresPortBindFailure(Exception ex) =>
+        ex.Message.Contains("127.0.0.1:55432", StringComparison.OrdinalIgnoreCase)
+        || ex.Message.Contains("could not bind IPv4 address", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsAccessDenied(Exception ex) => ex is UnauthorizedAccessException
         || ex is Win32Exception { NativeErrorCode: 5 or 13 }

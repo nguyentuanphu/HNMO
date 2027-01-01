@@ -439,9 +439,11 @@ if (launcherOptions.Enabled && await GameLauncher.IsPortOpenAsync(launcherOption
         return;
     }
 
-    var owner = PortOwner.Describe(launcherOptions.WebPort);
-    Console.Error.WriteLine($"Another program uses port {launcherOptions.WebPort}{(owner is null ? string.Empty : $": {owner}")}. Close it and start HNMO again. / "
-        + $"Một chương trình khác đang dùng cổng {launcherOptions.WebPort}{(owner is null ? string.Empty : $": {owner}")}. Hãy tắt nó rồi mở lại HNMO.");
+    var (portTakenEn, portTakenVi) = HNMO.Web.StartFailure.ExplainTakenWebPort(launcherOptions.WebPort, PortOwner.Describe(launcherOptions.WebPort));
+    Console.Error.WriteLine($"{portTakenEn} / {portTakenVi}");
+
+    // The HNMO window starts HNMO without a console, and there is no log yet: it reads the reason from this file.
+    HNMO.Web.StartFailure.Report(resolvedSaveDir, HNMO.Web.StartFailure.FallbackPath(hnmoFolder), portTakenEn, portTakenVi, null, DateTimeOffset.UtcNow);
     Environment.ExitCode = 1;
     return;
 }
