@@ -10,6 +10,7 @@ using System.Text.Json;
 using System.Threading;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Guild;
@@ -114,6 +115,13 @@ public sealed partial class GameServer
             account.State = AccountState.Banned;
             return default;
         }).ConfigureAwait(false);
+        var now = this._context.Clock.UtcNow;
+        var banRecord = new AccountBlock("Account is banned by the host.", "Tài khoản đã bị chủ máy chủ khóa.", "Host", null)
+        {
+            Kind = BlockKind.Account,
+            IssuedAtUtc = now,
+        };
+        await this.RunLoggedAsync(() => this._context.AccountBlocks.AddRecordAsync(account.LoginName, banRecord, now)).ConfigureAwait(false);
         await player.DisconnectAsync().ConfigureAwait(false);
         return true;
     }

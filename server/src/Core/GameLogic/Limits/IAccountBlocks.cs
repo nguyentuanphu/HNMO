@@ -66,6 +66,34 @@ public interface IAccountBlocks
     /// <returns>The task.</returns>
     ValueTask RemoveAsync(BlockKind kind, string name, AccountBlock block) => default;
 
+    /// <summary>Lifts a moderation record early while preserving its audit history. Both actor and reason are required.</summary>
+    /// <param name="kind">The block kind.</param>
+    /// <param name="name">The login name, character name, address, or device.</param>
+    /// <param name="block">The record to lift.</param>
+    /// <param name="liftedBy">The name of who lifted the record (required, non-blank).</param>
+    /// <param name="liftReason">The reason for lifting early (required, non-blank).</param>
+    /// <param name="nowUtc">The current UTC timestamp.</param>
+    /// <returns><c>true</c> if a matching unlifted record was found and lifted; otherwise <c>false</c>.</returns>
+    ValueTask<bool> LiftAsync(BlockKind kind, string name, AccountBlock block, string liftedBy, string liftReason, DateTime nowUtc) => new(false);
+
+    /// <summary>Gets all moderation records (active, expired, and lifted) for the given key.</summary>
+    /// <param name="kind">The block kind.</param>
+    /// <param name="name">The login name, character name, address, or device.</param>
+    /// <returns>All stored records for the key.</returns>
+    ValueTask<IReadOnlyList<AccountBlock>> GetAllRecordsAsync(BlockKind kind, string name)
+        => new(Array.Empty<AccountBlock>());
+
+    /// <summary>Registers a callback invoked when an active login/entry ban is issued so running sessions are closed.</summary>
+    /// <param name="kicker">The callback receiving the issued ban event.</param>
+    void RegisterSessionKicker(Func<ModerationBanIssued, ValueTask> kicker)
+    {
+    }
+
+    /// <summary>Refreshes shared cross-season account bans and notifies session kickers for any newly active bans.</summary>
+    /// <param name="nowUtc">The current UTC timestamp.</param>
+    /// <returns>The task.</returns>
+    ValueTask CheckSharedAccountBansAsync(DateTime nowUtc) => default;
+
     /// <summary>Gets all currently active blocks for the given key.</summary>
     /// <param name="kind">The block kind.</param>
     /// <param name="name">The login name, character name, address, or device.</param>

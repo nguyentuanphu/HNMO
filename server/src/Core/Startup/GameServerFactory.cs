@@ -19,6 +19,8 @@ using HNMO.GameLogic.PlugIns.ExtraEventPrizes;
 using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.JewelBank;
 using HNMO.GameLogic.PlugIns.MultiVault;
+using HNMO.GameLogic.Views;
+using HNMO.GameLogic.Views.Login;
 using HNMO.GameServer;
 using HNMO.Interfaces;
 using HNMO.Network;
@@ -148,6 +150,45 @@ public sealed class GameServerFactory(
             restrictions: restrictions,
             loginRules: loginRules,
             accountBlocks: accountBlocks);
+        if (accountBlocks is not null)
+        {
+            server.Context.AccountBlocks.RegisterSessionKicker(async issued =>
+            {
+                var players = await server.Context.GetPlayersAsync().ConfigureAwait(false);
+                var notice = server.Context.AccountBlocks.CreateNotice(issued.Block);
+                foreach (var online in players)
+                {
+                    var matched = issued.Kind switch
+                    {
+                        BlockKind.Account => issued.MatchesValue(online.Account?.LoginName),
+                        BlockKind.Character => issued.MatchesValue(online.SelectedCharacter?.Name),
+                        BlockKind.Address => issued.MatchesValue((online as IHasIpAddress)?.IpAddress),
+                        BlockKind.Device => issued.MatchesValue((online as IHasClientMachineId)?.ClientMachineId),
+                        _ => false,
+                    };
+
+                    if (!matched)
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        await online.InvokeViewPlugInAsync<IHnmoBanNoticeViewPlugIn>(v => v.SendBanNoticeAsync(notice.Json)).ConfigureAwait(false);
+                        await online.InvokeViewPlugInAsync<IShowMessagePlugIn>(v => v.ShowMessageAsync(online.GetText(notice.Text, notice.VietnameseText), MessageType.BlueNormal)).ConfigureAwait(false);
+                    }
+#pragma warning disable CA1031 // Best effort notice before disconnecting banned session.
+                    catch (Exception ex)
+#pragma warning restore CA1031
+                    {
+                        startupLogger.LogWarning(ex, "Could not deliver ban notice before disconnecting session.");
+                    }
+
+                    await online.DisconnectAsync().ConfigureAwait(false);
+                }
+            });
+        }
+
         if (miniGameRefundStore is not null)
         {
             MiniGameRefundStore.ConfigureForContext(server.Context, miniGameRefundStore);

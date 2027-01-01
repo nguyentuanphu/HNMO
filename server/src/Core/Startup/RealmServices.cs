@@ -266,9 +266,31 @@ public static class RealmServices
             rules.AllowSameAccountAcrossSeasons = allowAcrossSeasons;
             return rules;
         });
-        services.TryAddSingleton<IAccountBlocks>(x => options.IsDemo
-            ? new AccountBlocks()
-            : AccountBlocks.CreatePersistent(HnmoSaveFolder.DefaultStateFileName, stateStore: x.GetRequiredService<IHnmoStateStore>()));
+        services.TryAddSingleton<IAccountBlocks>(x =>
+        {
+            var hostTimeZone = configuration["Moderation:TimeZone"];
+            if (options.IsDemo)
+            {
+                return new AccountBlocks { HostTimeZoneId = string.IsNullOrWhiteSpace(hostTimeZone) ? AccountBlocks.DefaultHostTimeZoneId : hostTimeZone };
+            }
+
+            var saveRoot = HnmoSaveFolder.GetSaveRoot();
+            var sharedFile = Path.Combine(saveRoot, AccountBlocks.DefaultSharedAccountBansFileName);
+            var keyFile = Path.Combine(saveRoot, AccountBlocks.DefaultHmacKeyFileName);
+            var blocks = AccountBlocks.CreatePersistent(
+                HnmoSaveFolder.DefaultStateFileName,
+                stateStore: x.GetRequiredService<IHnmoStateStore>(),
+                sharedAccountBanStore: new HnmoStateStore(season: null),
+                sharedAccountBanFileName: sharedFile,
+                hmacKeyPath: keyFile,
+                logger: x.GetService<ILoggerFactory>()?.CreateLogger<AccountBlocks>());
+            if (!string.IsNullOrWhiteSpace(hostTimeZone))
+            {
+                blocks.HostTimeZoneId = hostTimeZone;
+            }
+
+            return blocks;
+        });
         services.TryAddSingleton<GiftItemRegistry>(x =>
         {
             var registry = options.IsDemo

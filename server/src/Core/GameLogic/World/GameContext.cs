@@ -50,6 +50,7 @@ public class GameContext : IGameContext, IAsyncDisposable
     private readonly PeriodicWork _eachSecond;
     private readonly PeriodicWork _marketRecovery;
     private readonly PeriodicWork _guildWarRetry;
+    private readonly PeriodicWork _sharedBanCheck;
     private readonly TaskCompletionSource _end = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly AsyncLocal<MapInMaking?> _mapInMaking = new();
     private int _waitingForLoginCount;
@@ -104,6 +105,7 @@ public class GameContext : IGameContext, IAsyncDisposable
         this._eachSecond = new(this.Clock, this._logger, () => TaskInterval, this.PartyManager.UpdateAsync);
         this._marketRecovery = new(this.Clock, this._logger, () => PlugIns.ItemMarket.MarketPlugIn.PendingPurchaseRecheckInterval, this.RunMarketMaintenanceAsync);
         this._guildWarRetry = new(this.Clock, this._logger, this.GetGuildWarVictoryRetryInterval, this.FlushPendingGuildWarVictoriesAsync);
+        this._sharedBanCheck = new(this.Clock, this._logger, () => GameLogic.AccountBlocks.SharedAccountBanCheckInterval, () => this.AccountBlocks.CheckSharedAccountBansAsync(this.Clock.UtcNow));
         this.WarnAboutMissingKinds();
     }
 
@@ -493,6 +495,7 @@ public class GameContext : IGameContext, IAsyncDisposable
             this._eachSecond.Stop();
             this._marketRecovery.Stop();
             this._guildWarRetry.Stop();
+            this._sharedBanCheck.Stop();
         }
     }
 
@@ -508,6 +511,7 @@ public class GameContext : IGameContext, IAsyncDisposable
                 this._eachSecond.Start();
                 this._marketRecovery.Start();
                 this._guildWarRetry.Start();
+                this._sharedBanCheck.Start();
             }
         }
     }
@@ -532,6 +536,7 @@ public class GameContext : IGameContext, IAsyncDisposable
                 this._eachSecond.Stop();
                 this._marketRecovery.Stop();
                 this._guildWarRetry.Stop();
+                this._sharedBanCheck.Stop();
             }
         }
 
@@ -549,7 +554,7 @@ public class GameContext : IGameContext, IAsyncDisposable
                 await this.WaitForAsync(miniGames.DisposeAsync().AsTask()).ConfigureAwait(false);
             }
 
-            await this.WaitForAsync(Task.WhenAll(this._tasks.End, this._recovery.End, this._eachSecond.End, this._marketRecovery.End, this._guildWarRetry.End)).ConfigureAwait(false);
+            await this.WaitForAsync(Task.WhenAll(this._tasks.End, this._recovery.End, this._eachSecond.End, this._marketRecovery.End, this._guildWarRetry.End, this._sharedBanCheck.End)).ConfigureAwait(false);
             List<Task> maps;
             lock (this._lock)
             {
