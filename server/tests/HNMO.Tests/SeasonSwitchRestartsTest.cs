@@ -232,6 +232,30 @@ public class SeasonSwitchRestartsTest
         }
     }
 
+    /// <summary>
+    /// The plans know the four seasons of today only: a further one is neither counted nor given the small pools, so six
+    /// programs are planned with more connections than PostgreSQL has. This documents what has to change for a fifth season.
+    /// </summary>
+    [Test]
+    public void SeasonsThePlansDoNotKnowAreLeftOut()
+    {
+        string[] known = [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena, HnmoSeasonInstance.Classic];
+        string[] unknown = ["fifth", "sixth"];
+        const int limit = DatabaseConnectionLimits.ServerMaxConnections;
+
+        var plan = SeasonSwitchRestarts.PlanStarts(new Dictionary<string, int>(), [.. known, .. unknown], limit);
+        var total = DatabaseConnectionLimits.SharedHostConnectionsFor(limit) + plan.Values.Sum(count => DatabaseConnectionLimits.ProgramConnectionsFor(primary: false, count, limit));
+        var restarts = SeasonSwitchRestarts.Get(known[..3].ToDictionary(s => s, _ => 3), [.. known[..3], .. unknown], limit);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(known.Select(s => DatabaseConnectionLimits.IsCompactForProgramCount(plan[s])), Is.All.True);
+            Assert.That(unknown.Select(s => DatabaseConnectionLimits.IsCompactForProgramCount(plan[s])), Is.All.False);
+            Assert.That(total, Is.EqualTo(407).And.GreaterThan(limit));
+            Assert.That(restarts, Is.Empty);
+        });
+    }
+
     private static IReadOnlyList<string> SwitchOn(Dictionary<string, int> running, string season, int limit, string name)
     {
         var restarts = SeasonSwitchRestarts.Get(running, [.. running.Keys, season], limit);

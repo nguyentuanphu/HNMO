@@ -65,6 +65,43 @@ public class MossGamblePlugInTests
         Mock.Get(player.ViewPlugIns.GetPlugIn<IBuyNpcItemFailedPlugIn>()!).Verify(p => p.BuyNpcItemFailedAsync(), Times.Once);
     }
 
+    /// <summary>A reward which is switched off is never won: with nothing else to win, the player keeps the Zen.</summary>
+    /// <param name="voucherNumber">The gamble voucher item number (71..75).</param>
+    /// <param name="rewardGroup">The group of the only reward.</param>
+    /// <param name="rewardNumber">The number of the only reward.</param>
+    /// <returns>The task.</returns>
+    [TestCase((short)71, (byte)0, (short)0)]
+    [TestCase((short)72, (byte)5, (short)0)]
+    [TestCase((short)73, (byte)4, (short)0)]
+    [TestCase((short)74, (byte)2, (short)8)]
+    [TestCase((short)75, (byte)5, (short)14)]
+    public async Task SwitchedOffRewardIsNeverWonAsync(short voucherNumber, byte rewardGroup, short rewardNumber)
+    {
+        var (player, _, _) = await CreateMossTestHarnessAsync(voucherNumber, rewardGroup, rewardNumber).ConfigureAwait(false);
+        await using var disposePlayer = player;
+        player.GameContext.Configuration.Items.Single(i => i.Group == rewardGroup && i.Number == rewardNumber).IsActive = false;
+        player.Money = 5_000_000;
+
+        await new BuyNpcItemAction().BuyItemAsync(player, 0).ConfigureAwait(false);
+
+        Assert.That(player.Money, Is.EqualTo(5_000_000));
+        Assert.That(player.Inventory!.Items, Is.Empty);
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IBuyNpcItemFailedPlugIn>()!).Verify(p => p.BuyNpcItemFailedAsync(), Times.Once);
+    }
+
+    /// <summary>With one of two rewards switched off, only the other one is won.</summary>
+    [Test]
+    public void OnlySwitchedOnRewardsAreRolled()
+    {
+        var configuration = new HNMO.Persistence.BasicModel.GameConfiguration();
+        configuration.Items.Add(new HNMO.Persistence.BasicModel.ItemDefinition { Group = 0, Number = 0, Durability = 20, IsActive = false });
+        configuration.Items.Add(new HNMO.Persistence.BasicModel.ItemDefinition { Group = 0, Number = 1, Durability = 20 });
+        for (var i = 0; i < 200; i++)
+        {
+            Assert.That(MossGambleCatalog.RollReward(configuration, 71, Rand.GetRandomizer())!.Definition!.Number, Is.EqualTo(1));
+        }
+    }
+
     /// <summary>Insufficient Zen rejects the gamble purchase cleanly.</summary>
     /// <returns>The task.</returns>
     [Test]

@@ -28,6 +28,7 @@ using HNMO.DataModel.Configuration.Items;
 public sealed record CashShopBoughtProduct(string Kind, Guid StorageItemId, byte ItemGroup, short ItemNumber, byte ItemLevel, int Quantity, TimeSpan Duration, int Price, string? Message)
 {
     private const string CurrentKind = "cash-shop-bought-product-v1";
+    private const string ContentStart = $"{{\"{nameof(Kind)}\":\"{CurrentKind}\"";
 
     /// <summary>
     /// Saves the content of the product with the storage item. A message which is already set is kept.
@@ -77,13 +78,15 @@ public sealed record CashShopBoughtProduct(string Kind, Guid StorageItemId, byte
     }
 
     /// <summary>
-    /// Gets the message which the sender of a gift wrote.
+    /// Gets the message which the sender of a gift wrote. A saved content which can't be read (anymore) is no message, so
+    /// it isn't shown to the player.
     /// </summary>
     /// <param name="storageItem">The storage item.</param>
     /// <returns>The message, or an empty text.</returns>
     public static string GetGiftMessage(CashShopStorageItem storageItem)
     {
-        return (Read(storageItem) is { } content ? content.Message : storageItem.GiftMessage) ?? string.Empty;
+        var message = Read(storageItem) is { } content ? content.Message : storageItem.GiftMessage;
+        return message is null || IsOwnContent(storageItem, message) ? string.Empty : message;
     }
 
     /// <summary>
@@ -128,6 +131,19 @@ public sealed record CashShopBoughtProduct(string Kind, Guid StorageItemId, byte
         return configuration?.Packages
             .SelectMany(package => package.Products)
             .FirstOrDefault(p => p.PriceSequence == storageItem.PriceSequence && p.ProductSequence == storageItem.ProductSequence);
+    }
+
+    /// <summary>
+    /// Whether a text is a content which <see cref="Attach"/> wrote for this storage item. A player can't type one, because
+    /// the identifier is created with the purchase, so a message which only looks like a content is still a message. It's
+    /// also asked for the message inside of a content, because <see cref="CashShopWaitingPurchases"/> puts a text which it
+    /// can't read there.
+    /// </summary>
+    private static bool IsOwnContent(CashShopStorageItem storageItem, string text)
+    {
+        var start = $"{ContentStart},\"{nameof(StorageItemId)}\":\"{storageItem.Id}\"";
+        return text.StartsWith(start, StringComparison.Ordinal)
+               || (text.StartsWith(ContentStart, StringComparison.Ordinal) && start.StartsWith(text, StringComparison.Ordinal));
     }
 
     private bool IsItem(ItemDefinition definition) => definition.Group == this.ItemGroup && definition.Number == this.ItemNumber;

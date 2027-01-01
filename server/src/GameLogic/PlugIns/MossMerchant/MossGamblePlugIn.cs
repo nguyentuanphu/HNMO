@@ -52,6 +52,8 @@ public sealed class MossGamblePlugIn :
             config.UseWeightedExcellentSelection);
         if (rolled is null)
         {
+            // Nothing which can be won is switched on: the player pays nothing.
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.MossGambleDisabled)).ConfigureAwait(false);
             eventArgs.Cancel = true;
             return;
         }

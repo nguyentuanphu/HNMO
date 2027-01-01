@@ -26,6 +26,15 @@ public sealed class PlayerRulesConfiguration
     /// <summary>Gets or sets a value indicating whether the <c>/dismantle</c> salvage command is enabled (OFF by default).</summary>
     public bool DismantleCommandEnabled { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether kills in quick succession give more experience (OFF by default).</summary>
+    public bool KillStreakExperienceEnabled { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether a player is warned about a very low price in the own store (OFF by default).</summary>
+    public bool LowStorePriceWarningEnabled { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether players can see their defeated players with <c>/pkcount</c> (OFF by default).</summary>
+    public bool DefeatCountCommandEnabled { get; set; }
+
     /// <summary>Gets or sets a value indicating whether the daily Chaos Castle / Arca Battle entry limit is enabled (OFF by default).</summary>
     public bool EventDailyLimitEnabled { get; set; }
 

@@ -9,6 +9,7 @@ using HNMO.Web.AdminPanel.Services;
 using System.Text.Json;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.Onboarding;
 using HNMO.Persistence;
@@ -40,6 +41,7 @@ public partial class OnboardingStarterKit : ComponentBase
     private OnboardingConfiguration? _configuration;
     private MissionRewardText _finalReward = new();
     private int _previewClassNumber;
+    private bool _isCashShopAvailable = true;
     private PlugInSettingsEdit? _edit;
     private bool _isActive;
     private bool _isLoading = true;
@@ -422,8 +424,9 @@ public partial class OnboardingStarterKit : ComponentBase
     /// <param name="items">The kit's items as edited.</param>
     /// <param name="classNumber">The class.</param>
     /// <param name="isOn">Whether the kit is on, when its switch was changed but not saved yet.</param>
+    /// <param name="gameConfiguration">The game configuration, if known: an item which is switched off gives no buff.</param>
     /// <returns>The rewards.</returns>
-    internal static KitPreview PreviewOf(StarterKitConfiguration kit, IEnumerable<StarterKitItem> items, int classNumber, bool? isOn = null)
+    internal static KitPreview PreviewOf(StarterKitConfiguration kit, IEnumerable<StarterKitItem> items, int classNumber, bool? isOn = null, GameConfiguration? gameConfiguration = null)
     {
         ArgumentNullException.ThrowIfNull(kit);
         if (!(isOn ?? kit.Enabled))
@@ -439,7 +442,10 @@ public partial class OnboardingStarterKit : ComponentBase
             kit.ZenEnabled ? Math.Max(0, kit.Zen) : 0,
             kit.CoinsEnabled ? Math.Max(0, kit.Coins) : 0,
             kit.PointsEnabled ? Math.Max(0, kit.LevelUpPoints) : 0,
-            kit.ExperienceBuff.Enabled ? Math.Max(0, kit.ExperienceBuff.Minutes) : 0);
+            HasBuff(kit.ExperienceBuff, gameConfiguration) ? Math.Max(0, kit.ExperienceBuff.Minutes) : 0);
+
+        static bool HasBuff(StarterKitBuffConfiguration buff, GameConfiguration? configuration)
+            => buff.Enabled && (configuration is null || StarterKitBuffConfiguration.FindEffect(configuration, buff.ItemGroup, buff.ItemNumber) is not null);
     }
 
     // A copy with everything which is in the fields now: the switches, the order of the steps and the items get into the
@@ -517,6 +523,8 @@ public partial class OnboardingStarterKit : ComponentBase
             var gameConfiguration = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(true);
             this._gameConfiguration = gameConfiguration;
             this._words = new GameWords(gameConfiguration);
+            this._isCashShopAvailable = gameConfiguration.CashShopConfiguration is not null
+                && await PlugInSettings.ReadActiveAsync<CashShopSettings>(this.PersistenceContextProvider, typeof(CashShopFeaturePlugIn), () => new CashShopSettings(), default).ConfigureAwait(true) is not null;
             var creatable = gameConfiguration.CharacterClasses
                 .Where(c => c.CanGetCreated && c.IsActive)
                 .OrderBy(c => c.Number)

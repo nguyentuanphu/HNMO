@@ -561,7 +561,11 @@ internal static class Website
             }
 
             var source = new Uri(new Uri(apiBaseUrl), apiPath + query);
-            using var response = await clients.CreateClient().GetAsync(source, timeout.Token).ConfigureAwait(false);
+            using var request = new HttpRequestMessage(HttpMethod.Get, source);
+
+            // The game server limits each visitor; without the address, all visitors of the website would share one limit.
+            request.Headers.TryAddWithoutValidation("X-HNMO-Client-Address", context.Connection.RemoteIpAddress?.ToString());
+            using var response = await clients.CreateClient().SendAsync(request, timeout.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
                 var code = (int)response.StatusCode;

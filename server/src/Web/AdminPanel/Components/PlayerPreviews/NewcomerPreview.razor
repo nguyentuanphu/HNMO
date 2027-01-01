@@ -11,7 +11,7 @@
 @inject IServiceProvider Services
 @{
     var kit = this.Configuration.StarterKit;
-    var steps = this.Configuration.GuideEnabled ? this.Configuration.EnabledSteps().ToList() : [];
+    var steps = this.Configuration.GuideEnabled ? this.Configuration.EnabledSteps().Where(s => this.IsCashShopAvailable || s.Kind != OnboardingStepKind.OpenCashShop).ToList() : [];
     var isArena = AdminPanelSeason.Of(this.Services) == HnmoSeasonInstance.Arena;
 }
 <PlayerPreview Id="newcomer-preview" HiddenReason="@(_ => this.Configuration.GuideEnabled || kit.Enabled ? null : EventText.L("Players don't see a guide or a starter kit now, because both are off.", "Người chơi hiện không thấy hướng dẫn hay quà tân thủ vì cả hai đang tắt."))"
@@ -115,7 +115,7 @@
             {
                 <p>@context.L($"{kit.LevelUpPoints} extra stat points", $"{kit.LevelUpPoints} điểm cộng thêm")</p>
             }
-            @if (kit.ExperienceBuff is { Enabled: true, Minutes: > 0 } buff)
+            @if (kit.ExperienceBuff is { Enabled: true, Minutes: > 0 } buff && (this.GameConfiguration is null || StarterKitBuffConfiguration.FindEffect(this.GameConfiguration, buff.ItemGroup, buff.ItemNumber) is not null))
             {
                 <p>@(PlayerTexts.ItemName(this.GameConfiguration?.Items, buff.ItemGroup, buff.ItemNumber, context) is { } buffName ? context.L($"{buffName} for {buff.Minutes} minutes", $"{buffName} trong {buff.Minutes} phút") : context.L($"An EXP buff for {buff.Minutes} minutes", $"Bùa tăng kinh nghiệm trong {buff.Minutes} phút"))</p>
             }
@@ -172,6 +172,10 @@
     [Parameter]
     public int ClassNumber { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether players can open the cash shop; without it, its step is left out.</summary>
+    [Parameter]
+    public bool IsCashShopAvailable { get; set; } = true;
+
     private static bool HasCount(OnboardingStepKind kind) =>
         kind is OnboardingStepKind.KillMonsters or OnboardingStepKind.UseItem or OnboardingStepKind.UseSkill
             or OnboardingStepKind.LearnSkill or OnboardingStepKind.AddStatPoints or OnboardingStepKind.ReachLevel;
@@ -202,7 +206,7 @@
             parts.Add(view.L($"{kit.LevelUpPoints} stat points", $"{kit.LevelUpPoints} điểm cộng"));
         }
 
-        if (kit.ExperienceBuff is { Enabled: true, Minutes: > 0 } buff)
+        if (kit.ExperienceBuff is { Enabled: true, Minutes: > 0 } buff && (this.GameConfiguration is null || StarterKitBuffConfiguration.FindEffect(this.GameConfiguration, buff.ItemGroup, buff.ItemNumber) is not null))
         {
             parts.Add(view.L($"an EXP buff for {buff.Minutes} minutes", $"bùa tăng kinh nghiệm trong {buff.Minutes} phút"));
         }

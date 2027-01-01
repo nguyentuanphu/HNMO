@@ -11,6 +11,7 @@ using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlayerActions.CashShop;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Views;
@@ -79,6 +80,15 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
         return engine;
     }
 
+    private OnboardingEngine EngineFor(Player player) => this.EngineFor(player.GameContext);
+
+    private OnboardingEngine EngineFor(IGameContext gameContext)
+    {
+        var engine = this.GetEngine();
+        engine.IsCashShopAvailable = CashShopActions.IsAvailableInRealm(gameContext);
+        return engine;
+    }
+
     /// <summary>
     /// Sends the state to the player.
     /// </summary>
@@ -93,9 +103,9 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
             return;
         }
 
-        var engine = this.GetEngine();
+        var engine = this.EngineFor(player);
         var kitNew = requested && engine.TakeKitNotice(characterId);
-        var json = OnboardingStateWriter.WriteState(engine, characterId, FactsOf(player), this.TargetOf(player, engine.CurrentStep(characterId)), kitNew, ClassOf(player), boardEvent);
+        var json = OnboardingStateWriter.WriteState(engine, characterId, FactsOf(player), this.TargetOf(player, engine.CurrentStep(characterId)), kitNew, ClassOf(player), boardEvent, (group, number) => StarterKitBuffConfiguration.FindEffect(player.GameContext.Configuration, group, number) is not null);
         await player.InvokeViewPlugInAsync<IHnmoOnboardingViewPlugIn>(p => p.ShowOnboardingAsync(json, requested)).ConfigureAwait(false);
         this.Save();
     }
@@ -112,7 +122,7 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
             return;
         }
 
-        var skipped = this.GetEngine().Skip(characterId, DateTime.UtcNow);
+        var skipped = this.EngineFor(player).Skip(characterId, DateTime.UtcNow);
         this.Refresh(player);
         if (skipped)
         {
@@ -134,8 +144,8 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
             return;
         }
 
-        var step = this.GetEngine().CurrentStep(characterId);
-        var advance = this.GetEngine().SkipStep(characterId, DateTime.UtcNow);
+        var step = this.EngineFor(player).CurrentStep(characterId);
+        var advance = this.EngineFor(player).SkipStep(characterId, DateTime.UtcNow);
         var skipped = step is { Optional: true };
         await this.SendStateAsync(player, true, new OnboardingBoardEvent("skipStep", skipped ? "Ok" : "NotOptional", step is null ? null : [step.Id])).ConfigureAwait(false);
         if (advance.Finished)
@@ -209,7 +219,7 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
             return;
         }
 
-        var engine = this.GetEngine();
+        var engine = this.EngineFor(player);
         var character = player.SelectedCharacter!;
         engine.See(characterId, login, character.Name, character.CreateDate, player.Level, DateTime.UtcNow);
         OnboardingOwedReward? kit = null;
@@ -271,7 +281,7 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
 
             if (deliver)
             {
-                var engine = this.GetEngine();
+                var engine = this.EngineFor(gameContext);
                 foreach (var player in await gameContext.GetPlayersAsync().ConfigureAwait(false))
                 {
                     if (IsCounted(player) && TryGetKeys(player, out var characterId, out _) && engine.Owed(characterId).Count > 0)
@@ -493,8 +503,7 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
     /// </summary>
     private static async ValueTask ApplyBuffAsync(Player player, OnboardingOwedReward reward)
     {
-        var buffItem = player.GameContext.Configuration.Items.FirstOrDefault(d => d.Group == reward.BuffItemGroup && d.Number == reward.BuffItemNumber);
-        var effectDefinition = buffItem is { IsActive: true } ? buffItem.ConsumeEffect : null;
+        var effectDefinition = StarterKitBuffConfiguration.FindEffect(player.GameContext.Configuration, reward.BuffItemGroup, reward.BuffItemNumber);
         if (effectDefinition is null || player.Attributes is not { } attributes)
         {
             player.Logger.LogWarning("Onboarding: the item {Group} {Number} has no effect; the buff is left out.", reward.BuffItemGroup, reward.BuffItemNumber);
@@ -502,7 +511,7 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
         }
 
         var boosts = effectDefinition.PowerUpDefinitions
-            .Where(def => def.Boost is not null && def.TargetAttribute is not null)
+            .Where(StarterKitBuffConfiguration.HasBoost)
             .Select(def => new MagicEffect.ElementWithTarget(attributes.CreateElement(def), def.TargetAttribute!))
             .ToArray();
         if (boosts.Length == 0)
@@ -549,7 +558,7 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
     /// <summary>Remembers the kind of the player's current step (or forgets the player when the guide doesn't run).</summary>
     private void Refresh(Player player)
     {
-        if (!TryGetKeys(player, out var characterId, out _) || this.GetEngine().CurrentStep(characterId) is not { } step)
+        if (!TryGetKeys(player, out var characterId, out _) || this.EngineFor(player).CurrentStep(characterId) is not { } step)
         {
             this._current.TryRemove(player, out _);
             return;
@@ -567,7 +576,7 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
             return;
         }
 
-        var engine = this.GetEngine();
+        var engine = this.EngineFor(player);
         var before = engine.Progress(characterId, null);
         var advance = engine.Report(characterId, kind, amount, matches, DateTime.UtcNow);
         if (advance.Any)
@@ -594,7 +603,7 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
             return;
         }
 
-        var advance = this.GetEngine().Check(characterId, facts, DateTime.UtcNow);
+        var advance = this.EngineFor(player).Check(characterId, facts, DateTime.UtcNow);
         if (advance.Any)
         {
             await this.AfterAdvanceAsync(player, advance).ConfigureAwait(false);
@@ -639,7 +648,7 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
             return (0, 0);
         }
 
-        var engine = this.GetEngine();
+        var engine = this.EngineFor(player);
         var owed = engine.TakeOwed(characterId);
         var keep = new List<OnboardingOwedReward>();
         var given = 0;
