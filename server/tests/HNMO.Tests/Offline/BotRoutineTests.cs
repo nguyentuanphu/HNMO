@@ -105,6 +105,56 @@ public class BotRoutineTests
         });
     }
 
+    /// <summary>For every real player one bot less, but never less than at the quietest hour.</summary>
+    /// <param name="activity">The activity of the hour.</param>
+    /// <param name="players">The real players.</param>
+    /// <param name="expected">The expected number of bots.</param>
+    [TestCase(1.0, 0, 50)]
+    [TestCase(1.0, 7, 43)]
+    [TestCase(1.0, 500, 30)]
+    [TestCase(0.5, 7, 33)]
+    [TestCase(0.0, 7, 30)]
+    public void BotsMakeRoomForPlayers(double activity, int players, int expected)
+        => Assert.That(BotFeaturePlugIn.GetTargetOnline(50, 0.6, activity, players), Is.EqualTo(expected));
+
+    /// <summary>With the setting on, bots really leave when players are in the game; bots themselves don't count as players.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task BotsLeaveWhenPlayersComeAsync()
+    {
+        var gameContext = (GameContext)GameContextTestHelper.CreateGameContext();
+        await CreateBotAccountsAsync(gameContext, 2).ConfigureAwait(false);
+        var configuration = new BotConfiguration { Enabled = true, NumberOfAccounts = 2, MaxCharactersPerAccount = 1, MinOnlineSharePercent = 0, MakeRoomForPlayers = true };
+        var plugIn = new BotFeaturePlugIn { Configuration = configuration };
+        async Task<int> CountBotsAsync() => (await gameContext.GetPlayersAsync().ConfigureAwait(false)).Count(BotFairnessRules.IsBot);
+        try
+        {
+            await plugIn.ExecuteTaskAsync(gameContext).ConfigureAwait(false);
+            plugIn.ForceStart();
+            await plugIn.ExecuteTaskAsync(gameContext).ConfigureAwait(false);
+            Assert.That(await CountBotsAsync().ConfigureAwait(false), Is.EqualTo(2));
+            Assert.That(await BotFeaturePlugIn.CountRealPlayersAsync(gameContext).ConfigureAwait(false), Is.Zero);
+
+            for (var i = 0; i < 2; i++)
+            {
+                await gameContext.AddPlayerAsync(await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false)).ConfigureAwait(false);
+            }
+
+            Assert.That(await BotFeaturePlugIn.CountRealPlayersAsync(gameContext).ConfigureAwait(false), Is.EqualTo(2));
+            foreach (var left in new[] { 1, 0, 0 })
+            {
+                plugIn.ForceMaintenance();
+                await plugIn.ExecuteTaskAsync(gameContext).ConfigureAwait(false);
+                Assert.That(await CountBotsAsync().ConfigureAwait(false), Is.EqualTo(left));
+            }
+        }
+        finally
+        {
+            configuration.Enabled = false;
+            await plugIn.ExecuteTaskAsync(gameContext).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>A bot which is in a party with a player never leaves for the presence rotation.</summary>
     /// <returns>A task.</returns>
     [Test]

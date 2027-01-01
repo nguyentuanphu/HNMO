@@ -1509,6 +1509,8 @@
   <data name="BotConfiguration_PresenceRotation_Description" xml:space="preserve">
     <value>Bot đăng nhập và thoát trong ngày (ít nhất ban đêm, nhiều nhất buổi tối) thay vì online cả ngày.</value>
   </data>
+  <data name="BotConfiguration_MakeRoomForPlayers_Name" xml:space="preserve"><value>Nhường chỗ cho người chơi</value></data>
+  <data name="BotConfiguration_MakeRoomForPlayers_Description" xml:space="preserve"><value>Mỗi người chơi thật vào game server thì một bot rời đi, người chơi thoát thì bot quay lại. Không bao giờ ít hơn số bot lúc vắng nhất. Cần bật luân phiên online.</value></data>
   <data name="BotConfiguration_MinOnlineSharePercent_Name" xml:space="preserve">
     <value>Tỉ lệ online tối thiểu %</value>
   </data>

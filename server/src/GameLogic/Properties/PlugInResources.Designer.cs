@@ -5221,6 +5221,12 @@ namespace HNMO.GameLogic.Properties {
         /// <summary>Gets the localized BotConfiguration_MaxCharactersPerAccount_Description text.</summary>
         public static string BotConfiguration_MaxCharactersPerAccount_Description => ResourceManager.GetString("BotConfiguration_MaxCharactersPerAccount_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized BotConfiguration_MakeRoomForPlayers_Name text.</summary>
+        public static string BotConfiguration_MakeRoomForPlayers_Name => ResourceManager.GetString("BotConfiguration_MakeRoomForPlayers_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_MakeRoomForPlayers_Description text.</summary>
+        public static string BotConfiguration_MakeRoomForPlayers_Description => ResourceManager.GetString("BotConfiguration_MakeRoomForPlayers_Description", resourceCulture)!;
+
         /// <summary>Gets the localized BotConfiguration_BotCapacityPercent_Name text.</summary>
         public static string BotConfiguration_BotCapacityPercent_Name => ResourceManager.GetString("BotConfiguration_BotCapacityPercent_Name", resourceCulture)!;
 

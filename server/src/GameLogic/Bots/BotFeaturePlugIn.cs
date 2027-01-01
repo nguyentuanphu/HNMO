@@ -952,6 +952,42 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
     }
 
     /// <summary>
+    /// Makes the next maintenance pass due at once (used by tests).
+    /// </summary>
+    internal void ForceMaintenance()
+    {
+        foreach (var state in this._states.Values)
+        {
+            state.NextMaintenanceUtc = DateTime.MinValue;
+        }
+    }
+
+    /// <summary>
+    /// Gets how many bots should be online now: the number of the daily curve, less one for every real player, but never
+    /// less than at the quietest hour.
+    /// </summary>
+    /// <param name="totalPopulation">All bots of this server.</param>
+    /// <param name="minShare">The share which always stays online, from 0 to 1.</param>
+    /// <param name="activity">The activity of the time of day, from 0 to 1.</param>
+    /// <param name="players">The real players for whom bots make room.</param>
+    /// <returns>The number of bots.</returns>
+    internal static int GetTargetOnline(int totalPopulation, double minShare, double activity, int players)
+    {
+        var fewest = (int)Math.Round(totalPopulation * minShare);
+        var ofTheDay = (int)Math.Round(totalPopulation * (minShare + ((1.0 - minShare) * activity)));
+        return Math.Max(fewest, ofTheDay - players);
+    }
+
+    /// <summary>
+    /// Counts the real players in this game server's world; bots and characters which play on offline don't count.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns>The number of real players.</returns>
+    internal static async ValueTask<int> CountRealPlayersAsync(IGameContext gameContext)
+        => (await gameContext.GetPlayersAsync().ConfigureAwait(false))
+            .Count(player => player is not HNMO.GameLogic.Offline.OfflinePlayer && player.SelectedCharacter is not null && !BotFairnessRules.IsBot(player));
+
+    /// <summary>
     /// Rotates the presence of the bots THIS server animates (see <see cref="BotServerPartition"/>):
     /// each server keeps the daily curve within its own share of the population.
     /// </summary>
@@ -972,7 +1008,8 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         var minShare = Math.Clamp(configuration.MinOnlineSharePercent, 0, 100) / 100.0;
 
         var activity = GetPresenceActivity(gameContext, DateTime.UtcNow);
-        var targetOnline = (int)Math.Round(totalPopulation * (minShare + ((1.0 - minShare) * activity)));
+        var players = configuration.MakeRoomForPlayers ? await CountRealPlayersAsync(gameContext).ConfigureAwait(false) : 0;
+        var targetOnline = GetTargetOnline(totalPopulation, minShare, activity, players);
         var online = state.Manager.Bots.Count;
 
         if (online < targetOnline)
