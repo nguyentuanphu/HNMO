@@ -129,6 +129,7 @@ public static class WebApplicationExtensions
         HNMO.Web.Api.PublicItemTrailEndpoints.AddPublicItemTrailServices(services);
         HNMO.Web.Api.MapStudioEndpoints.AddMapStudioServices(services);
         services.AddAdminPanel110Services();
+        HNMO.Web.Api.MobileAfkCompanionEndpoints.AddMobileAfkCompanionServices(services);
         services.AddHostedService(provider => provider.GetRequiredService<BotAccountTestService>());
         services.TryAddSingleton(_ => WebsiteThemePictures.Resolve());
         services.AddSingleton(new LoggingConfigurationService(Path.Combine(Directory.GetCurrentDirectory(), "appsettings.json")));
@@ -272,6 +273,7 @@ public static class WebApplicationExtensions
         HNMO.Web.Api.PublicItemTrailEndpoints.MapPublicItemTrailEndpoints(app);
         HNMO.Web.Api.DevQaBotStudioEndpoints.MapDevQaBotStudioEndpoints(app);
         HNMO.Web.Api.MapStudioEndpoints.MapMapStudioEndpoints(app);
+        HNMO.Web.Api.MobileAfkCompanionEndpoints.MapMobileAfkCompanionEndpoints(app);
 
         AdminPanelEnvironment.IsHostingEmbedded = true;
 
