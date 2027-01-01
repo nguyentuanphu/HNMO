@@ -18,7 +18,7 @@ import type { TooltipCharacter, TooltipLine } from '../game/itemTooltip.js';
 import { isHighValue, isSellingBan } from '../game/itemUse.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import { nativeTextPxInBox, panelTextPx, textScale, uiScale, dockTop, dockedRowScale, fittedDockTop, framedTop } from './nativeText.js';
-import { SEASON_NINE_UNIT } from './seasonNineLayout.js';
+import { isShortLandscape, SEASON_NINE_UNIT, seasonNineScrollScale } from './seasonNineLayout.js';
 import { isPlainKey, isTyping } from '../game/windowKeys.js';
 
 const CELL = 20; // the grid's cell pitch in reference pixels (item_grid.rcss --item-cell)
@@ -358,11 +358,16 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
     if (!this.doc) return;
     const { height, unit } = this.size, frame = this.doc.seasonNine;
     const row = frame && line ? line : { top: 0, height: height * unit };
-    const scale = dockedRowScale(totalWidth, row.height);
+    const scroll = Boolean(frame) && isShortLandscape();
+    const scale = scroll ? seasonNineScrollScale(frame!, Math.max(right + this.dockedWidth, totalWidth)) : dockedRowScale(totalWidth, row.height);
+    const effective = scale * unit;
     Object.assign(this.panel.style, {
       left: `${window.innerWidth - (right + this.dockedWidth) * scale}px`,
-      top: `${frame ? framedTop(row.top, row.height, scale) : fittedDockTop(height, scale)}px`,
-      transform: `scale(${scale * unit})`,
+      top: `${scroll ? 10 : frame ? framedTop(row.top, row.height, scale) : fittedDockTop(height, scale)}px`,
+      maxHeight: scroll ? `${Math.max(200, (window.innerHeight - 20) / effective)}px` : '',
+      overflowY: scroll ? 'auto' : '',
+      overflowX: scroll ? 'hidden' : '',
+      transform: `scale(${effective})`,
       transformOrigin: 'left top',
     });
     // A picture taller than its frame (the four pages of the bag extension): touch screens hide what is outside the panel.
