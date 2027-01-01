@@ -6,6 +6,7 @@ namespace HNMO.Web.Tests;
 
 using System.IO;
 using System.Security.Claims;
+using System.Threading;
 using Bunit;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;

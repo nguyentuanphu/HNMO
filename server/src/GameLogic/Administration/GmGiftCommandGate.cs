@@ -168,6 +168,6 @@ public static class GmGiftCommandGate
         }
 
         const string En = "Only the host's game accounts may use this command.";
-        return (En, isVi ? "Chỉ tài khoản game của chủ phòng mới dùng được lệnh này." : En);
+        return (En, isVi ? "Chỉ tài khoản game của chủ server mới dùng được lệnh này." : En);
     }
 }
