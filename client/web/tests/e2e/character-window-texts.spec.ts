@@ -117,6 +117,9 @@ for (const season of ['s6', 's9', 'arena', 'classic'] as const) {
           for (const classLevel of season === 'classic' ? [1, 2] : [1, 3]) {
             const where = `${width}x${height}, class ${classIndex}, step ${classLevel}`;
             await page.evaluate(([index, level]) => (window as unknown as Win).__open(index, level), [classIndex, classLevel]);
+            if (season === 's9') {
+              await page.waitForFunction(() => Boolean(document.querySelector('.rml-character_info')?.shadowRoot?.querySelector('#btn_pet .s9-caption-words')?.textContent?.trim()));
+            }
             // The theme's font comes with the first window; the window measures its texts again every 100 ms.
             await expect.poll(async () => (await faults(page)).found, { message: where }).toEqual([]);
             const { texts, s9 } = await faults(page);
