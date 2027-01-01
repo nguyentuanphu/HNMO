@@ -11,7 +11,10 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <chrono>
 #include <cmath>
+#include <mutex>
+#include <thread>
 
 namespace Render::Look
 {
@@ -933,6 +936,317 @@ ResolvedRankAndRing CustomVisualsClient::ResolveRankAndRingVisual(
     out.hitboxUnchanged = true;
     out.zeroPvpAdvantage = true;
     return out;
+}
+
+bool CustomVisualsClient::IsFetchBackedOff(std::int64_t nowMs) const noexcept
+{
+    return m_backoffUntilMs > 0 && nowMs < m_backoffUntilMs;
+}
+
+CustomSliceLoadResult CustomVisualsClient::LoadCombinedSliceJson(
+    std::string_view jsonText,
+    std::string_view seasonCode)
+{
+    if (jsonText.empty() || jsonText.size() > kMaxCombinedCustomVisualsBytes)
+    {
+        RevertAllToDefaults();
+        return {false, true, "slice_size_exceeded"};
+    }
+
+    const json doc = json::parse(jsonText.begin(), jsonText.end(), nullptr, false);
+    if (doc.is_discarded() || !doc.is_object())
+    {
+        RevertAllToDefaults();
+        return {false, true, "invalid_json"};
+    }
+
+    if (!doc.contains("enabled") || !doc["enabled"].is_boolean() || !doc["enabled"].get<bool>())
+    {
+        RevertAllToDefaults();
+        return {false, true, "disabled"};
+    }
+
+    // Start from defaults so omitted sections never keep stale data from a previous revision.
+    RevertAllToDefaults();
+
+    if (doc.contains("tints") && doc["tints"].is_array())
+    {
+        json tintsSlice{{"enabled", true}, {"presets", json::array()}};
+        for (const auto& t : doc["tints"])
+        {
+            if (!t.is_object())
+                continue;
+            json entry = t;
+            entry["preservesRealStats"] = true;
+            entry["mutatesItemSerialization"] = false;
+            tintsSlice["presets"].push_back(std::move(entry));
+        }
+        const std::string dumped = tintsSlice.dump();
+        if (dumped.size() <= kMaxClientCustomSliceBytes)
+        {
+            LoadTintsJson(dumped, seasonCode);
+        }
+    }
+
+    if (doc.contains("weather") && doc["weather"].is_array())
+    {
+        json weatherSlice{{"enabled", true}, {"entries", json::array()}};
+        for (const auto& w : doc["weather"])
+        {
+            if (!w.is_object())
+                continue;
+            if (w.contains("enabled") && w["enabled"].is_boolean() && !w["enabled"].get<bool>())
+                continue;
+            json entry;
+            entry["mapId"] = w.contains("mapNumber") && w["mapNumber"].is_number_integer()
+                ? w["mapNumber"].get<int>()
+                : (w.contains("mapId") && w["mapId"].is_number_integer() ? w["mapId"].get<int>() : 0);
+            if (w.contains("mode") && w["mode"].is_string())
+            {
+                std::string mode = w["mode"].get<std::string>();
+                std::replace(mode.begin(), mode.end(), '-', '_');
+                entry["weatherMode"] = mode;
+            }
+            else if (w.contains("weatherMode") && w["weatherMode"].is_string())
+            {
+                std::string mode = w["weatherMode"].get<std::string>();
+                std::replace(mode.begin(), mode.end(), '-', '_');
+                entry["weatherMode"] = mode;
+            }
+            if (w.contains("intensity") && w["intensity"].is_number())
+                entry["intensity"] = w["intensity"].get<double>();
+            weatherSlice["entries"].push_back(std::move(entry));
+        }
+        const std::string dumped = weatherSlice.dump();
+        if (dumped.size() <= kMaxClientCustomSliceBytes)
+        {
+            LoadWeatherJson(dumped, seasonCode);
+        }
+    }
+
+    if (doc.contains("titles") && doc["titles"].is_array())
+    {
+        json titlesSlice{{"enabled", true}, {"titles", json::array()}};
+        for (const auto& t : doc["titles"])
+        {
+            if (!t.is_object())
+                continue;
+            json entry;
+            if (t.contains("id") && t["id"].is_string())
+                entry["titleId"] = t["id"].get<std::string>();
+            else if (t.contains("titleId") && t["titleId"].is_string())
+                entry["titleId"] = t["titleId"].get<std::string>();
+            if (t.contains("titleEn") && t["titleEn"].is_string())
+                entry["en"] = t["titleEn"].get<std::string>();
+            else if (t.contains("en") && t["en"].is_string())
+                entry["en"] = t["en"].get<std::string>();
+            if (t.contains("titleVi") && t["titleVi"].is_string())
+                entry["vi"] = t["titleVi"].get<std::string>();
+            else if (t.contains("vi") && t["vi"].is_string())
+                entry["vi"] = t["vi"].get<std::string>();
+            titlesSlice["titles"].push_back(std::move(entry));
+        }
+        const std::string dumped = titlesSlice.dump();
+        if (dumped.size() <= kMaxClientCustomSliceBytes)
+        {
+            LoadTitlesJson(dumped);
+        }
+    }
+
+    if (doc.contains("rankBadges") && doc["rankBadges"].is_array())
+    {
+        json ranksSlice{{"enabled", true}, {"ranks", json::array()}, {"transformRings", json::array()}};
+        for (const auto& r : doc["rankBadges"])
+        {
+            if (!r.is_object())
+                continue;
+            json entry;
+            const int tierIdx = r.contains("tierIndex") && r["tierIndex"].is_number_integer()
+                ? r["tierIndex"].get<int>()
+                : 0;
+            entry["rankId"] = "tier_" + std::to_string(tierIdx);
+            entry["labelEn"] = "Tier " + std::to_string(tierIdx);
+            entry["labelVi"] = "Bậc " + std::to_string(tierIdx);
+            entry["pvmDamageBonusPercent"] = r.contains("pvmDamageBonusPercent") && r["pvmDamageBonusPercent"].is_number_integer()
+                ? r["pvmDamageBonusPercent"].get<int>()
+                : 0;
+            entry["pvmDefenseBonusPercent"] = r.contains("pvmDefenseBonusPercent") && r["pvmDefenseBonusPercent"].is_number_integer()
+                ? r["pvmDefenseBonusPercent"].get<int>()
+                : 0;
+            entry["pvmExpBonusPercent"] = r.contains("pvmExpBonusPercent") && r["pvmExpBonusPercent"].is_number_integer()
+                ? r["pvmExpBonusPercent"].get<int>()
+                : 0;
+            entry["pvpBonusDisabled"] = true;
+            ranksSlice["ranks"].push_back(std::move(entry));
+        }
+        const std::string dumped = ranksSlice.dump();
+        if (dumped.size() <= kMaxClientCustomSliceBytes)
+        {
+            LoadRanksAndRingsJson(dumped);
+        }
+    }
+
+    return {true, false, ""};
+}
+
+CustomSliceLoadResult CustomVisualsClient::FetchAndApplyForSeason(
+    std::string_view seasonCode,
+    std::string_view serverKey,
+    std::int64_t nowMs)
+{
+    constexpr std::int64_t kFailureBackoffMs = 120000;
+    const std::int64_t currentMs = nowMs >= 0
+        ? nowMs
+        : std::chrono::duration_cast<std::chrono::milliseconds>(
+              std::chrono::steady_clock::now().time_since_epoch())
+              .count();
+
+    const std::string lowerSeason = ToLowerAscii(seasonCode);
+    const std::string nextServer(serverKey);
+    if ((!m_activeSeasonKey.empty() && m_activeSeasonKey != lowerSeason) ||
+        (!m_activeServerKey.empty() && m_activeServerKey != nextServer))
+    {
+        RevertAllToDefaults();
+        m_backoffUntilMs = 0;
+    }
+    m_activeSeasonKey = lowerSeason;
+    m_activeServerKey = nextServer;
+
+    if (!m_fetcher)
+    {
+        RevertAllToDefaults();
+        return {false, true, "no_fetcher"};
+    }
+    if (IsFetchBackedOff(currentMs))
+    {
+        RevertAllToDefaults();
+        return {false, true, "fetch_backoff"};
+    }
+
+    const std::string raw = m_fetcher(seasonCode, "");
+    if (raw.empty())
+    {
+        m_backoffUntilMs = currentMs + kFailureBackoffMs;
+        RevertAllToDefaults();
+        return {false, true, "fetch_empty"};
+    }
+    m_backoffUntilMs = 0;
+    return LoadCombinedSliceJson(raw, seasonCode);
+}
+
+struct CustomVisualsClient::PendingFetchSlot
+{
+    std::mutex mutex;
+    bool hasResult = false;
+    std::uint64_t generation = 0;
+    std::string seasonCode;
+    std::string rawJson;
+    std::int64_t completedMs = 0;
+};
+
+void CustomVisualsClient::RequestAsyncFetchForSeason(
+    std::string_view seasonCode,
+    std::string_view serverKey,
+    std::int64_t nowMs)
+{
+    const std::int64_t currentMs = nowMs >= 0
+        ? nowMs
+        : std::chrono::duration_cast<std::chrono::milliseconds>(
+              std::chrono::steady_clock::now().time_since_epoch())
+              .count();
+
+    const std::string lowerSeason = ToLowerAscii(seasonCode);
+    const std::string nextServer(serverKey);
+    if ((!m_activeSeasonKey.empty() && m_activeSeasonKey != lowerSeason) ||
+        (!m_activeServerKey.empty() && m_activeServerKey != nextServer))
+    {
+        RevertAllToDefaults();
+        m_backoffUntilMs = 0;
+    }
+    m_activeSeasonKey = lowerSeason;
+    m_activeServerKey = nextServer;
+
+    if (!m_fetcher || IsFetchBackedOff(currentMs))
+    {
+        return;
+    }
+
+    if (!m_pendingSlot)
+    {
+        m_pendingSlot = std::make_shared<PendingFetchSlot>();
+    }
+
+    const std::uint64_t gen = ++m_fetchGeneration;
+    CustomVisualsFetchFn fetcherCopy = m_fetcher;
+    std::string seasonCopy(seasonCode);
+    std::shared_ptr<PendingFetchSlot> slot = m_pendingSlot;
+
+    std::thread([fetcherCopy = std::move(fetcherCopy), seasonCopy = std::move(seasonCopy), gen, slot]() mutable {
+        std::string raw;
+        try
+        {
+            raw = fetcherCopy(seasonCopy, "");
+        }
+        catch (...)
+        {
+            raw.clear();
+        }
+        const std::int64_t doneMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                        std::chrono::steady_clock::now().time_since_epoch())
+                                        .count();
+        std::lock_guard<std::mutex> lock(slot->mutex);
+        if (!slot->hasResult || gen >= slot->generation)
+        {
+            slot->hasResult = true;
+            slot->generation = gen;
+            slot->seasonCode = std::move(seasonCopy);
+            slot->rawJson = std::move(raw);
+            slot->completedMs = doneMs;
+        }
+    }).detach();
+}
+
+bool CustomVisualsClient::ApplyPendingFetchResult(std::int64_t nowMs)
+{
+    if (!m_pendingSlot)
+    {
+        return false;
+    }
+
+    std::uint64_t gen = 0;
+    std::string seasonCode;
+    std::string rawJson;
+    std::int64_t doneMs = 0;
+    {
+        std::lock_guard<std::mutex> lock(m_pendingSlot->mutex);
+        if (!m_pendingSlot->hasResult)
+        {
+            return false;
+        }
+        m_pendingSlot->hasResult = false;
+        gen = m_pendingSlot->generation;
+        seasonCode = std::move(m_pendingSlot->seasonCode);
+        rawJson = std::move(m_pendingSlot->rawJson);
+        doneMs = m_pendingSlot->completedMs;
+    }
+
+    // Drop stale response if another map/season change started after this request.
+    if (gen != m_fetchGeneration.load())
+    {
+        return false;
+    }
+
+    constexpr std::int64_t kFailureBackoffMs = 120000;
+    const std::int64_t currentMs = nowMs >= 0 ? nowMs : doneMs;
+    if (rawJson.empty())
+    {
+        m_backoffUntilMs = currentMs + kFailureBackoffMs;
+        RevertAllToDefaults();
+        return true;
+    }
+    m_backoffUntilMs = 0;
+    LoadCombinedSliceJson(rawJson, seasonCode);
+    return true;
 }
 
 CustomVisualsClient& GlobalCustomVisualsClient()
