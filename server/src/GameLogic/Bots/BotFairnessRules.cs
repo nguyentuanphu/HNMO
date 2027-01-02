@@ -8,6 +8,7 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns.MountChain;
 using HNMO.GameLogic.PlugIns.WorldBosses;
 using HNMO.Interfaces;
@@ -230,6 +231,39 @@ public static class BotFairnessRules
     /// <returns>The item number (<see cref="BoltItemNumber"/> or <see cref="ArrowsItemNumber"/>).</returns>
     public static short GetRequiredAmmunitionNumber(ItemDefinition weapon)
         => IsCrossbow(weapon) ? BoltItemNumber : ArrowsItemNumber;
+
+    /// <summary>
+    /// Maximum distance (in cells) within which a party bot relaxes its solo safe-target check to assist a live human party member.
+    /// </summary>
+    public const int HumanPartyAssistRange = 14;
+
+    /// <summary>
+    /// Returns <c>true</c> when <paramref name="bot"/> is in a party with an alive, non-offline human member
+    /// on the same map within <see cref="HumanPartyAssistRange"/> cells.
+    /// </summary>
+    /// <param name="bot">The bot player.</param>
+    /// <returns><c>true</c> when assisting a nearby live human party member.</returns>
+    public static bool IsAssistingHumanPartyMember(Player bot)
+    {
+        if (bot.Party is not { } party || bot.CurrentMap is not { } map)
+        {
+            return false;
+        }
+
+        foreach (var member in party.PartyList)
+        {
+            if (member is Player player
+                && player is not OfflinePlayer
+                && player.IsAlive
+                && ReferenceEquals(player.CurrentMap, map)
+                && player.IsInRange(bot.Position, HumanPartyAssistRange))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Returns the inventory slot where ammunition goes opposite <paramref name="weapon"/>.
