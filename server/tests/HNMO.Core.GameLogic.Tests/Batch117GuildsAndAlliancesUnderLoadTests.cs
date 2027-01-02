@@ -21,6 +21,11 @@ using Model = HNMO.Persistence.BasicModel;
 /// including a red-check, concurrent invites, leave-vs-join races, disband-vs-chat/alliance races,
 /// duplicate guild name creation races, and post-restart snapshot consistency.
 /// </summary>
+/// <remarks>
+/// <c>HNMO.Core.GameLogic.Tests</c> does not reference <c>HNMO.Core.SmallServers</c>, so this fixture uses
+/// an in-file <c>ConcurrentGuildServer</c>. The corresponding real-<c>GuildServer</c> concurrency and restart
+/// tests live in <c>HNMO.Core.SmallServers.Tests/Batch117RealGuildServerUnderLoadTests.cs</c>.
+/// </remarks>
 [TestFixture]
 internal sealed class Batch117GuildsAndAlliancesUnderLoadTests
 {

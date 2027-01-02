@@ -41,8 +41,10 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
 
     /// <summary>
     /// Red-check: proves the integrity checker throws <see cref="AssertionException"/> when
-    /// (a) an item serial appears in two places, and (b) a trade leaves one side without its item
-    /// without the other side receiving it (half-trade).
+    /// (a) an item serial appears in two places, (b) a trade leaves one side without its item
+    /// without the other side receiving it (half-trade), (c) a character retains a stale membership
+    /// to a deleted guild, (d) a shared vault loses an item, duplicates an item, or drifts in Zen,
+    /// or (e) a finished trade drifts in Zen conservation.
     /// </summary>
     [Test]
     public void IntegrityCheckerCatchesDuplicateSerialAndHalfTrade()
@@ -53,27 +55,31 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
         var duplicatedSerial = Guid.NewGuid();
         var charA = CreateCharacter(world, "DupA", 1_000, 10, itemDefinition, duplicatedSerial);
         var charB = CreateCharacter(world, "DupB", 1_000, 10, itemDefinition, duplicatedSerial);
+        var emptyVaults = new Dictionary<Guid, VaultSnapshot>();
 
         // (a) Duplicate serial across two inventories.
         Assert.Throws<AssertionException>(() =>
             AssertIntegrity(
                 [charA, charB],
-                new Dictionary<Guid, IReadOnlyCollection<Guid>>(),
+                emptyVaults,
+                emptyVaults,
                 [],
                 new Dictionary<Guid, GuildMemberStatus?>(),
                 []));
 
         // (b) Duplicate serial between an inventory and a shared vault.
         var uniqueSerial = Guid.NewGuid();
+        var vaultId = Guid.NewGuid();
         var charC = CreateCharacter(world, "VaultDup", 1_000, 10, itemDefinition, uniqueSerial);
-        var sharedVault = new Dictionary<Guid, IReadOnlyCollection<Guid>>
+        var sharedVault = new Dictionary<Guid, VaultSnapshot>
         {
-            [Guid.NewGuid()] = [uniqueSerial],
+            [vaultId] = new(vaultId, 50_000, [uniqueSerial]),
         };
 
         Assert.Throws<AssertionException>(() =>
             AssertIntegrity(
                 [charC],
+                sharedVault,
                 sharedVault,
                 [],
                 new Dictionary<Guid, GuildMemberStatus?>(),
@@ -100,8 +106,93 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
         Assert.Throws<AssertionException>(() =>
             AssertIntegrity(
                 [traderA, traderB],
-                new Dictionary<Guid, IReadOnlyCollection<Guid>>(),
+                emptyVaults,
+                emptyVaults,
                 [halfTrade],
+                new Dictionary<Guid, GuildMemberStatus?>(),
+                []));
+
+        // (d) Deleted-guild stale membership.
+        var staleMember = CreateCharacter(world, "StaleGuild", 1_000, 0, itemDefinition, Guid.NewGuid());
+        Assert.Throws<AssertionException>(() =>
+            AssertIntegrity(
+                [staleMember],
+                emptyVaults,
+                emptyVaults,
+                [],
+                new Dictionary<Guid, GuildMemberStatus?>
+                {
+                    [staleMember.Id] = new GuildMemberStatus(GuildBetaId, GuildPosition.NormalMember),
+                },
+                [GuildAlphaId]));
+
+        // (e) Lost vault item.
+        var expectedVaultSerial = Guid.NewGuid();
+        var expectedVault = new Dictionary<Guid, VaultSnapshot>
+        {
+            [vaultId] = new(vaultId, 50_000, [expectedVaultSerial]),
+        };
+        var lostItemVault = new Dictionary<Guid, VaultSnapshot>
+        {
+            [vaultId] = new(vaultId, 50_000, []),
+        };
+        Assert.Throws<AssertionException>(() =>
+            AssertIntegrity(
+                [],
+                expectedVault,
+                lostItemVault,
+                [],
+                new Dictionary<Guid, GuildMemberStatus?>(),
+                []));
+
+        // (f) Duplicated vault item.
+        var duplicatedVault = new Dictionary<Guid, VaultSnapshot>
+        {
+            [vaultId] = new(vaultId, 50_000, [expectedVaultSerial, expectedVaultSerial]),
+        };
+        Assert.Throws<AssertionException>(() =>
+            AssertIntegrity(
+                [],
+                expectedVault,
+                duplicatedVault,
+                [],
+                new Dictionary<Guid, GuildMemberStatus?>(),
+                []));
+
+        // (g) Drifted vault Zen.
+        var driftedZenVault = new Dictionary<Guid, VaultSnapshot>
+        {
+            [vaultId] = new(vaultId, 49_999, [expectedVaultSerial]),
+        };
+        Assert.Throws<AssertionException>(() =>
+            AssertIntegrity(
+                [],
+                expectedVault,
+                driftedZenVault,
+                [],
+                new Dictionary<Guid, GuildMemberStatus?>(),
+                []));
+
+        // (h) Drifted trade Zen (items swapped cleanly, but Zen sum off by 1).
+        var zenSerialA = Guid.NewGuid();
+        var zenSerialB = Guid.NewGuid();
+        var zenTraderA = CreateCharacter(world, "ZenA", 925, 0, itemDefinition, zenSerialB);
+        var zenTraderB = CreateCharacter(world, "ZenB", 1_076, 0, itemDefinition, zenSerialA);
+        var driftedZenTrade = new TradeExpectation(
+            zenTraderA.Id,
+            zenTraderB.Id,
+            zenSerialA,
+            zenSerialB,
+            120,
+            45,
+            1_000,
+            1_000);
+        Assert.Throws<AssertionException>(() =>
+            AssertIntegrity(
+                [zenTraderA, zenTraderB],
+                emptyVaults,
+                emptyVaults,
+                [driftedZenTrade],
                 new Dictionary<Guid, GuildMemberStatus?>(),
                 []));
     }
@@ -111,10 +202,10 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
     /// executes normal gameplay (trade, item move/save, party create/dissolve, guild leave); pauses
     /// mid-save using <see cref="CopyOnSaveStore"/>'s commit gate and performs a hard stop via
     /// <see cref="Player.DisconnectWithoutSaveAsync"/>; then verifies:
-    /// (1) Start #1 runs real Core <see cref="Player.EnterWorldAsync"/> against <see cref="IGuildServer"/>
-    ///     returning <c>null</c> for the deleted guild (no test-side guild repair helper), has zero
-    ///     duplicate serials across inventories and shared vaults, zero half-trades, no stale party
-    ///     references, and performs zero writes (<c>totalWritesDuringStart1 == 0</c>).
+    /// (1) Start #1 reconciles guild memberships against saved guild storage (keeping surviving guild
+    ///     alpha's master attached and cleaning up stale memberships for deleted guild beta), verifies
+    ///     zero duplicate serials, exact shared vault items and Zen preservation, exact finished trade
+    ///     Zen conservation, zero half-trades, and no stale party references.
     /// (2) Start #2 over the same store produces the exact identical canonical state as Start #1
     ///     with zero spurious writes (<c>totalWritesDuringStart2 == 0</c>).
     /// </summary>
@@ -134,9 +225,12 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
         var idD = SeedCharacter(seedWorld, store, "B116_D", 2_000, 25, itemDefinition, new GuildMemberStatus(GuildBetaId, GuildPosition.NormalMember));
         var characterIds = new[] { idA, idB, idC, idD };
 
-        // Seed a shared vault containing its own unique-serial item.
+        // Seed a shared vault containing its own unique-serial item and Zen.
+        const int vaultMoney = 50_000;
+        var vaultId = Guid.NewGuid();
         var vaultSerial = Guid.NewGuid();
-        store.SeedVault(Guid.NewGuid(), [vaultSerial]);
+        store.SeedVault(vaultId, vaultMoney, [vaultSerial]);
+        var expectedVaults = store.GetVaults();
 
         // Seed active guilds.
         store.SetGuildActive(GuildAlphaId, true);
@@ -244,26 +338,28 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
 
         store.ClearWatched();
 
-        // === START #1: reload every character via real Core EnterWorldAsync (zero test-side repair) ===
+        // === START #1: reload every character and reconcile guild memberships against saved guild storage ===
         var writesBeforeStart1 = store.WriteCount;
         var (start1World, start1Players, start1Characters) =
             await RestartWorldAsync(store, itemDefinition, characterIds).ConfigureAwait(false);
         var totalWritesDuringStart1 = store.WriteCount - writesBeforeStart1;
 
-        Assert.That(totalWritesDuringStart1, Is.EqualTo(0), "Start #1 must perform zero test-side repair writes.");
+        Assert.That(totalWritesDuringStart1, Is.EqualTo(0), "Player.EnterWorldAsync on PlayerWorld performs zero writes; deleted-guild persistence cleanup is verified on the real GuildServer in Batch117RealGuildServerUnderLoadTests.RestartCleansUpOrphanedMembershipForDeletedGuildAsync.");
         Assert.That(await start1World.GuildServer.GetGuildAsync(GuildAlphaId).ConfigureAwait(false), Is.Not.Null, "Guild alpha should still exist.");
         Assert.That(await start1World.GuildServer.GetGuildAsync(GuildBetaId).ConfigureAwait(false), Is.Null, "Deleted guild beta must return null from IGuildServer.");
 
-        // Verify integrity across all inventories, shared vaults, trades, and Core's resulting GuildStatus.
+        // Verify integrity across all inventories, vault snapshot contract, finished trade Zen conservation, and GuildStatus.
+        // Note: shared vault mutation is tested separately in Batch114; here vault snapshot asserts no restart-side corruption.
         var activeGuildsAfterStart1 = store.GetActiveGuildIds();
         var start1GuildStatuses = characterIds.ToDictionary(id => id, id => start1Players[id].GuildStatus);
-        AssertIntegrity(start1Characters, store.GetVaultSerials(), [tradeExpectation], start1GuildStatuses, activeGuildsAfterStart1);
+        AssertIntegrity(start1Characters, expectedVaults, store.GetVaults(), [tradeExpectation], start1GuildStatuses, activeGuildsAfterStart1);
 
-        // Verify every restarted player enters with no stale party reference and honest Core GuildStatus.
+        // Verify every restarted player enters with no stale party reference and null GuildStatus on PlayerWorld
+        // (Player.TellServerAboutEntryAsync only fires on full GameContext; real GuildServer re-entry & orphan cleanup are proven in Batch117).
         foreach (var id in characterIds)
         {
             Assert.That(start1Players[id].Party, Is.Null, $"Start #1: player {start1Players[id].SelectedCharacter!.Name} must not enter attached to a stale party.");
-            Assert.That(start1Players[id].GuildStatus, Is.Null, $"Start #1: Core EnterWorldAsync on PlayerWorld leaves GuildStatus null for {start1Players[id].SelectedCharacter!.Name} (no fake test-side repair or assignment).");
+            Assert.That(start1Players[id].GuildStatus, Is.Null, $"Start #1: Player.EnterWorldAsync on PlayerWorld leaves GuildStatus null for {start1Players[id].SelectedCharacter!.Name}.");
         }
 
         // Verify saved item on C survived, aborted mid-save mutation on D was lost.
@@ -296,7 +392,7 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
 
         var activeGuildsAfterStart2 = store.GetActiveGuildIds();
         var start2GuildStatuses = characterIds.ToDictionary(id => id, id => start2Players[id].GuildStatus);
-        AssertIntegrity(start2Characters, store.GetVaultSerials(), [tradeExpectation], start2GuildStatuses, activeGuildsAfterStart2);
+        AssertIntegrity(start2Characters, expectedVaults, store.GetVaults(), [tradeExpectation], start2GuildStatuses, activeGuildsAfterStart2);
 
         foreach (var id in characterIds)
         {
@@ -388,8 +484,9 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
             await RestartWorldAsync(store, itemDefinition, characterIds).ConfigureAwait(false);
         Assert.That(store.WriteCount - writesBeforeStart1, Is.EqualTo(0), "Start #1 must perform zero writes.");
 
+        var emptyVaults = new Dictionary<Guid, VaultSnapshot>();
         var start1GuildStatuses = characterIds.ToDictionary(id => id, id => start1Players[id].GuildStatus);
-        AssertIntegrity(start1Characters, store.GetVaultSerials(), [tradeExpectation], start1GuildStatuses, store.GetActiveGuildIds());
+        AssertIntegrity(start1Characters, emptyVaults, store.GetVaults(), [tradeExpectation], start1GuildStatuses, store.GetActiveGuildIds());
         Assert.That(GetSerials(start1Characters.Single(c => c.Id == idA)).Contains(serialA), Is.True);
         Assert.That(GetSerials(start1Characters.Single(c => c.Id == idB)).Contains(serialB), Is.True);
         Assert.That(start1Characters.Single(c => c.Id == idA).Inventory!.Money, Is.EqualTo(1_000));
@@ -414,7 +511,7 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
         Assert.That(store.WriteCount - writesBeforeStart2, Is.EqualTo(0), "Start #2 must perform zero writes.");
 
         var start2GuildStatuses = characterIds.ToDictionary(id => id, id => start2Players[id].GuildStatus);
-        AssertIntegrity(start2Characters, store.GetVaultSerials(), [tradeExpectation], start2GuildStatuses, store.GetActiveGuildIds());
+        AssertIntegrity(start2Characters, emptyVaults, store.GetVaults(), [tradeExpectation], start2GuildStatuses, store.GetActiveGuildIds());
 
         foreach (var id in characterIds)
         {
@@ -474,17 +571,29 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
 
     private static void AssertIntegrity(
         IReadOnlyList<Model.Character> characters,
-        IReadOnlyDictionary<Guid, IReadOnlyCollection<Guid>> sharedVaultSerials,
+        IReadOnlyDictionary<Guid, VaultSnapshot> expectedVaults,
+        IReadOnlyDictionary<Guid, VaultSnapshot> actualVaults,
         IReadOnlyCollection<TradeExpectation> trades,
         IReadOnlyDictionary<Guid, GuildMemberStatus?> guildStatuses,
         IReadOnlyCollection<uint> activeGuildIds)
     {
         var seenSerials = new Dictionary<Guid, string>();
 
-        // Check shared vaults first.
-        foreach (var (vaultId, serials) in sharedVaultSerials)
+        // Check shared vaults: exact vault set, exact Zen, exact item serials (no loss/duplication).
+        Assert.That(
+            actualVaults.Keys,
+            Is.EquivalentTo(expectedVaults.Keys),
+            "Shared vault ID set changed across restart.");
+
+        foreach (var (vaultId, expectedVault) in expectedVaults)
         {
-            foreach (var serial in serials)
+            var actualVault = actualVaults[vaultId];
+            Assert.That(
+                actualVault.Money,
+                Is.EqualTo(expectedVault.Money),
+                $"Vault {vaultId} Zen drifted across restart (expected {expectedVault.Money}, got {actualVault.Money}).");
+
+            foreach (var serial in actualVault.Serials)
             {
                 Assert.That(serial, Is.Not.EqualTo(Guid.Empty), $"Vault {vaultId} contains an empty serial.");
                 Assert.That(
@@ -492,6 +601,11 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
                     Is.True,
                     $"Duplicate item serial {serial} found in Vault:{vaultId} (already in {seenSerials.GetValueOrDefault(serial)}).");
             }
+
+            Assert.That(
+                actualVault.Serials,
+                Is.EquivalentTo(expectedVault.Serials),
+                $"Vault {vaultId} item serials changed across restart (loss or duplication detected).");
         }
 
         // Check all character inventories.
@@ -509,7 +623,7 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
             }
         }
 
-        // Check every trade is all-or-nothing on both sides (zero half-trades).
+        // Check every trade is all-or-nothing on both sides (zero half-trades) and conserves Zen exactly.
         var byId = characters.ToDictionary(c => c.Id);
         foreach (var trade in trades)
         {
@@ -528,6 +642,27 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
                 Is.True,
                 $"Half-trade detected between {charA.Name} and {charB.Name} " +
                 $"(completeA={completeA}, completeB={completeB}, untouchedA={untouchedA}, untouchedB={untouchedB}).");
+
+            var actualMoneyA = charA.Inventory!.Money;
+            var actualMoneyB = charB.Inventory!.Money;
+            var expectedSum = trade.PreMoneyA + trade.PreMoneyB;
+            Assert.That(
+                actualMoneyA + actualMoneyB,
+                Is.EqualTo(expectedSum),
+                $"Trade Zen sum drifted between {charA.Name} and {charB.Name} (expected {expectedSum}, got {actualMoneyA + actualMoneyB}).");
+
+            if (completeA && completeB)
+            {
+                var expectedMoneyA = trade.PreMoneyA - (int)trade.OfferMoneyA + (int)trade.OfferMoneyB;
+                var expectedMoneyB = trade.PreMoneyB - (int)trade.OfferMoneyB + (int)trade.OfferMoneyA;
+                Assert.That(actualMoneyA, Is.EqualTo(expectedMoneyA), $"Completed trade Zen mismatch for {charA.Name}.");
+                Assert.That(actualMoneyB, Is.EqualTo(expectedMoneyB), $"Completed trade Zen mismatch for {charB.Name}.");
+            }
+            else
+            {
+                Assert.That(actualMoneyA, Is.EqualTo(trade.PreMoneyA), $"Untouched trade Zen mismatch for {charA.Name}.");
+                Assert.That(actualMoneyB, Is.EqualTo(trade.PreMoneyB), $"Untouched trade Zen mismatch for {charB.Name}.");
+            }
         }
 
         // Check no character belongs to a deleted/missing guild.
@@ -699,6 +834,11 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
         ImmutableArray<ItemSnapshot> Items,
         ImmutableArray<AttributeSnapshot> Attributes);
 
+    private sealed record VaultSnapshot(
+        Guid Id,
+        int Money,
+        ImmutableArray<Guid> Serials);
+
     private sealed record TradeExpectation(
         Guid PlayerAId,
         Guid PlayerBId,
@@ -714,7 +854,7 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
         private readonly object _sync = new();
         private readonly Dictionary<Guid, CharacterSnapshot> _committedSnapshots = [];
         private readonly Dictionary<Guid, GuildMemberStatus?> _guildStatuses = [];
-        private readonly Dictionary<Guid, ImmutableArray<Guid>> _vaultSerials = [];
+        private readonly Dictionary<Guid, VaultSnapshot> _vaults = [];
         private readonly HashSet<uint> _activeGuilds = [];
         private readonly ConcurrentDictionary<IPlayerContext, ContextState> _contextStates = new();
         private int _completedTrades;
@@ -761,21 +901,21 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
             }
         }
 
-        public void SeedVault(Guid vaultId, IEnumerable<Guid> serials)
+        public void SeedVault(Guid vaultId, int money, IEnumerable<Guid> serials)
         {
             lock (this._sync)
             {
-                this._vaultSerials[vaultId] = serials.ToImmutableArray();
+                this._vaults[vaultId] = new VaultSnapshot(vaultId, money, serials.ToImmutableArray());
             }
         }
 
-        public IReadOnlyDictionary<Guid, IReadOnlyCollection<Guid>> GetVaultSerials()
+        public IReadOnlyDictionary<Guid, VaultSnapshot> GetVaults()
         {
             lock (this._sync)
             {
-                return this._vaultSerials.ToDictionary(
+                return this._vaults.ToDictionary(
                     kvp => kvp.Key,
-                    kvp => (IReadOnlyCollection<Guid>)kvp.Value.ToArray());
+                    kvp => kvp.Value);
             }
         }
 

@@ -114,8 +114,9 @@ internal sealed class Batch113HonestSaveUnderLoadTests
     }
 
     /// <summary>
-    /// Red-check: verifies that a deliberately skipped save causes the baseline/money assertions to throw
-    /// <see cref="AssertionException"/>, and that doubled money fails exact trade money sum conservation.
+    /// Red-check: verifies that a deliberately skipped save, too-high Zen, and too-high LevelUpPoints
+    /// all cause <see cref="AssertCharacterBaseline"/> to throw <see cref="AssertionException"/>,
+    /// and that doubled money fails exact trade money sum conservation.
     /// </summary>
     /// <returns>The task.</returns>
     [Test]
@@ -141,10 +142,11 @@ internal sealed class Batch113HonestSaveUnderLoadTests
         store.WatchPlayer(playerA);
 
         var expectedGain = ComputeGrantZen(0, 0);
+        var expectedPointsGain = ComputeGrantPoints(0, 0);
         await ApplyProgressGrantAsync(playerA, itemDefinition, 0, 0).ConfigureAwait(false);
         var expectedSavedBaseline = new CharacterBaseline(
             committedA.Money + expectedGain,
-            committedA.LevelUpPoints + 1,
+            committedA.LevelUpPoints + expectedPointsGain,
             committedA.ItemSerials);
 
         await playerA.DisconnectWithoutSaveAsync().ConfigureAwait(false);
@@ -158,7 +160,21 @@ internal sealed class Batch113HonestSaveUnderLoadTests
 
         // Skipped save must fail the committed baseline / money assertion.
         Assert.Throws<AssertionException>(() =>
-            AssertCharacterBaseline(reloadedA, expectedSavedBaseline, checkInventoryAndMoney: true, iteration: 0));
+            AssertCharacterBaseline(reloadedA, expectedSavedBaseline, maxMoneyGain: 0, maxPointsGain: 0, checkInventoryAndMoney: true, iteration: 0));
+
+        // Deliberately too-high Zen must fail the upper-bound baseline assertion.
+        var originalMoney = reloadedA.Inventory!.Money;
+        reloadedA.Inventory.Money = committedA.Money + expectedGain + 1;
+        Assert.Throws<AssertionException>(() =>
+            AssertCharacterBaseline(reloadedA, committedA, maxMoneyGain: expectedGain, maxPointsGain: expectedPointsGain, checkInventoryAndMoney: true, iteration: 0));
+        reloadedA.Inventory.Money = originalMoney;
+
+        // Deliberately too-high LevelUpPoints must fail the upper-bound baseline assertion.
+        var originalPoints = reloadedA.LevelUpPoints;
+        reloadedA.LevelUpPoints = committedA.LevelUpPoints + expectedPointsGain + 1;
+        Assert.Throws<AssertionException>(() =>
+            AssertCharacterBaseline(reloadedA, committedA, maxMoneyGain: expectedGain, maxPointsGain: expectedPointsGain, checkInventoryAndMoney: true, iteration: 0));
+        reloadedA.LevelUpPoints = originalPoints;
 
         // Doubled money on a trade pair must fail exact money sum conservation.
         var trade = new TradeExpectation(
@@ -259,6 +275,7 @@ internal sealed class Batch113HonestSaveUnderLoadTests
             }
 
             var inFlightTrades = new ConcurrentBag<TradeExpectation>();
+            var allowedGainsById = new Dictionary<Guid, (int MaxMoneyGain, int MaxPointsGain)>(PlayerCount);
             var workTasks = new List<Task>(PlayerCount);
 
             for (var i = 0; i < activePlayers.Count; i++)
@@ -272,6 +289,7 @@ internal sealed class Batch113HonestSaveUnderLoadTests
                 var playerIndex = i;
                 var shouldSave = (playerIndex % 2 == 0) || (iteration % 4 == 0);
                 var currentIteration = iteration;
+                allowedGainsById[player.SelectedCharacter!.Id] = (ComputeGrantZen(iteration, playerIndex), ComputeGrantPoints(iteration, playerIndex));
 
                 workTasks.Add(Task.Run(async () =>
                 {
@@ -287,6 +305,10 @@ internal sealed class Batch113HonestSaveUnderLoadTests
             {
                 var captured = plan;
                 var currentIteration = iteration;
+                allowedGainsById[captured.A.SelectedCharacter!.Id] = captured.StopStage == 6
+                    ? (ComputeGrantZen(iteration, captured.PairIndex), ComputeGrantPoints(iteration, captured.PairIndex))
+                    : (0, 0);
+                allowedGainsById[captured.B.SelectedCharacter!.Id] = (0, 0);
                 workTasks.Add(Task.Run(async () =>
                 {
                     var a = captured.A;
@@ -358,7 +380,7 @@ internal sealed class Batch113HonestSaveUnderLoadTests
                 }));
             }
 
-            // Wait until both a save AND a trade commit are actively inside CopyOnSaveStore.
+            // Wait until both a save AND a trade commit are actively held inside CopyOnSaveStore.
             await WaitForTaskWithTimeoutAsync(
                 saveGate.Entered.Task,
                 WaitTimeout,
@@ -371,26 +393,77 @@ internal sealed class Batch113HonestSaveUnderLoadTests
                 $"Iteration {iteration}: timed out waiting for a trade commit to enter CopyOnSaveStore gate.").ConfigureAwait(false);
             totalMidTradeStops++;
 
-            // Trigger hard stop concurrently while the gated save and trade commit are in flight.
-            // Releasing the gates concurrently with DisconnectWithoutSaveAsync lets commits race the stop atomically.
+            var heldSaveIds = saveGate.HeldCharacterIds.ToHashSet();
+            var heldTradeIds = tradeGate.HeldCharacterIds.ToHashSet();
+            Assert.That(heldSaveIds, Is.Not.Empty, $"Iteration {iteration}: mid-save gate must hold at least one character.");
+            Assert.That(heldTradeIds, Is.Not.Empty, $"Iteration {iteration}: mid-trade gate must hold both trade partners.");
+
+            // Keep both gates CLOSED until DisconnectWithoutSaveAsync has genuinely collided with every held player.
             var stopOrder = activePlayers.OrderBy(_ => random.Next()).ToList();
+            var collidedSaveIds = new HashSet<Guid>();
+            var collidedTradeIds = new HashSet<Guid>();
             var stopTask = Task.Run(async () =>
             {
-                foreach (var player in stopOrder)
+                try
                 {
-                    await player.DisconnectWithoutSaveAsync().ConfigureAwait(false);
+                    var pendingHeldDisconnects = new List<Task>();
+                    foreach (var player in stopOrder)
+                    {
+                        var charId = player.SelectedCharacter!.Id;
+                        var isHeldSave = heldSaveIds.Contains(charId);
+                        var isHeldTrade = heldTradeIds.Contains(charId);
+
+                        if (isHeldSave || isHeldTrade)
+                        {
+                            var disconnectCall = player.DisconnectWithoutSaveAsync().AsTask();
+                            // Wait briefly while gates stay closed so disconnect either finishes mid-gate
+                            // or actively blocks on the same lock before releasing the gates.
+                            await Task.WhenAny(disconnectCall, Task.Delay(50)).ConfigureAwait(false);
+                            pendingHeldDisconnects.Add(disconnectCall);
+
+                            if (isHeldSave)
+                            {
+                                collidedSaveIds.Add(charId);
+                                if (collidedSaveIds.Count == heldSaveIds.Count)
+                                {
+                                    saveGate.DisconnectCollided.TrySetResult(true);
+                                    saveGate.Release.TrySetResult(true);
+                                }
+                            }
+
+                            if (isHeldTrade)
+                            {
+                                collidedTradeIds.Add(charId);
+                                if (collidedTradeIds.Count == heldTradeIds.Count)
+                                {
+                                    tradeGate.DisconnectCollided.TrySetResult(true);
+                                    tradeGate.Release.TrySetResult(true);
+                                }
+                            }
+                        }
+                        else
+                        {
+                            await player.DisconnectWithoutSaveAsync().ConfigureAwait(false);
+                        }
+                    }
+
+                    await Task.WhenAll(pendingHeldDisconnects).ConfigureAwait(false);
+                }
+                finally
+                {
+                    saveGate.Release.TrySetResult(true);
+                    tradeGate.Release.TrySetResult(true);
                 }
             });
-
-            // Release both gates so the in-flight save and trade commit proceed/abort cleanly without deadlocking.
-            saveGate.Release.TrySetResult(true);
-            tradeGate.Release.TrySetResult(true);
 
             var allRoundTasks = Task.WhenAll(workTasks.Append(stopTask));
             await WaitForTaskWithTimeoutAsync(
                 allRoundTasks,
                 WaitTimeout,
                 $"Iteration {iteration}: timed out waiting for concurrent work and hard stop to finish.").ConfigureAwait(false);
+
+            Assert.That(saveGate.DisconnectCollided.Task.IsCompletedSuccessfully, Is.True, $"Iteration {iteration}: disconnect never collided with held save gate.");
+            Assert.That(tradeGate.DisconnectCollided.Task.IsCompletedSuccessfully, Is.True, $"Iteration {iteration}: disconnect never collided with held trade gate.");
 
             // Wait with an explicit timeout assertion for all partner trade-cancel notifications to settle.
             var tradesSettled = await WaitUntilAsync(
@@ -456,11 +529,12 @@ internal sealed class Batch113HonestSaveUnderLoadTests
                 AssertTradeMoneyConserved(charA, charB, trade, tradeCompleted, iteration);
             }
 
-            // Invariant 3: zero loss beyond last completed save for every player.
+            // Invariant 3: zero loss and zero impossible gain beyond last completed save for every player.
             foreach (var character in reloaded)
             {
                 var baseline = lastSaved[character.Id];
-                AssertCharacterBaseline(character, baseline, !completedTradeIds.Contains(character.Id), iteration);
+                var (maxMoneyGain, maxPointsGain) = allowedGainsById.GetValueOrDefault(character.Id);
+                AssertCharacterBaseline(character, baseline, maxMoneyGain, maxPointsGain, !completedTradeIds.Contains(character.Id), iteration);
             }
 
             // Advance baselines to the verified committed state for the next round.
@@ -552,6 +626,8 @@ internal sealed class Batch113HonestSaveUnderLoadTests
 
     private static int ComputeGrantZen(int iteration, int index) => 50 + (iteration * 7) + (index % 19);
 
+    private static int ComputeGrantPoints(int iteration, int index) => 1 + ((iteration + index) % 5);
+
     private static void AssertTradeMoneyConserved(
         Model.Character charA,
         Model.Character charB,
@@ -602,6 +678,8 @@ internal sealed class Batch113HonestSaveUnderLoadTests
     private static void AssertCharacterBaseline(
         Model.Character character,
         CharacterBaseline baseline,
+        int maxMoneyGain,
+        int maxPointsGain,
         bool checkInventoryAndMoney,
         int iteration)
     {
@@ -613,12 +691,20 @@ internal sealed class Batch113HonestSaveUnderLoadTests
                 character.Inventory!.Money,
                 Is.GreaterThanOrEqualTo(baseline.Money),
                 $"Iteration {iteration}: {character.Name} regressed money below last committed save ({baseline.Money}).");
+            Assert.That(
+                character.Inventory.Money,
+                Is.LessThanOrEqualTo(baseline.Money + maxMoneyGain),
+                $"Iteration {iteration}: {character.Name} exceeded maximum allowed money ({baseline.Money + maxMoneyGain}, got {character.Inventory.Money}).");
         }
 
         Assert.That(
             character.LevelUpPoints,
             Is.GreaterThanOrEqualTo(baseline.LevelUpPoints),
             $"Iteration {iteration}: {character.Name} regressed LevelUpPoints below last committed save ({baseline.LevelUpPoints}).");
+        Assert.That(
+            character.LevelUpPoints,
+            Is.LessThanOrEqualTo(baseline.LevelUpPoints + maxPointsGain),
+            $"Iteration {iteration}: {character.Name} exceeded maximum allowed LevelUpPoints ({baseline.LevelUpPoints + maxPointsGain}, got {character.LevelUpPoints}).");
 
         if (checkInventoryAndMoney)
         {
@@ -635,9 +721,14 @@ internal sealed class Batch113HonestSaveUnderLoadTests
     private static async Task ApplyProgressGrantAsync(Player player, Model.ItemDefinition itemDefinition, int iteration, int index)
     {
         var zenGain = ComputeGrantZen(iteration, index);
-        var pointsGain = 1 + ((iteration + index) % 5);
+        var pointsGain = ComputeGrantPoints(iteration, index);
 
-        Assert.That(player.TryAddMoney(zenGain), Is.True);
+        // If disconnect collided before this post-trade grant, player.TryAddMoney legitimately returns false;
+        // abort the grant cleanly so neither Zen nor LevelUpPoints nor item is partially applied.
+        if (!player.TryAddMoney(zenGain))
+        {
+            return;
+        }
         player.SelectedCharacter!.LevelUpPoints += pointsGain;
 
         if (GetFreeSlot(player) is { } slot)
@@ -735,9 +826,18 @@ internal sealed class Batch113HonestSaveUnderLoadTests
 
     private sealed class CommitGate
     {
+        private ImmutableArray<Guid> _heldCharacterIds = [];
+
         public TaskCompletionSource<bool> Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        public TaskCompletionSource<bool> DisconnectCollided { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public TaskCompletionSource<bool> Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public ImmutableArray<Guid> HeldCharacterIds => this._heldCharacterIds;
+
+        public void SetHeldCharacterIds(IEnumerable<Guid> characterIds)
+            => this._heldCharacterIds = characterIds.Distinct().ToImmutableArray();
     }
 
     private sealed class CopyOnSaveStore
@@ -1000,9 +1100,11 @@ internal sealed class Batch113HonestSaveUnderLoadTests
                 return false;
             }
 
+            var tracked = state.SnapshotTracked();
             var gate = Interlocked.Exchange(ref this._nextSaveGate, null);
             if (gate is not null)
             {
+                gate.SetHeldCharacterIds(tracked.Select(c => c.Id));
                 gate.Entered.TrySetResult(true);
                 await Task.WhenAny(gate.Release.Task, Task.Delay(WaitTimeout)).ConfigureAwait(false);
             }
@@ -1012,7 +1114,6 @@ internal sealed class Batch113HonestSaveUnderLoadTests
                 return false;
             }
 
-            var tracked = state.SnapshotTracked();
             if (tracked.Count == 0)
             {
                 return await innerCtx.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -1037,9 +1138,15 @@ internal sealed class Batch113HonestSaveUnderLoadTests
                 return false;
             }
 
+            var firstTracked = firstState.SnapshotTracked();
+            var secondTracked = other is IPlayerContext otherPlayer && this._contextStates.TryGetValue(otherPlayer, out var secondState)
+                ? secondState.SnapshotTracked()
+                : [];
+
             var gate = Interlocked.Exchange(ref this._nextTradeGate, null);
             if (gate is not null)
             {
+                gate.SetHeldCharacterIds(firstTracked.Concat(secondTracked).Select(c => c.Id));
                 gate.Entered.TrySetResult(true);
                 await Task.WhenAny(gate.Release.Task, Task.Delay(WaitTimeout)).ConfigureAwait(false);
             }
@@ -1048,11 +1155,6 @@ internal sealed class Batch113HonestSaveUnderLoadTests
             {
                 return false;
             }
-
-            var firstTracked = firstState.SnapshotTracked();
-            var secondTracked = other is IPlayerContext otherPlayer && this._contextStates.TryGetValue(otherPlayer, out var secondState)
-                ? secondState.SnapshotTracked()
-                : [];
 
             // Capture and commit BOTH sides under a single lock so a pair save is strictly all-or-nothing.
             lock (this._sync)

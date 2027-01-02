@@ -192,8 +192,25 @@ public class GuildServer : IGuildServer, IIdempotentGuildScoreServer
     public async ValueTask<bool> CreateGuildAsync(string name, string masterName, Guid masterId, byte[] logo, byte serverId)
     {
         var store = this._persistenceProvider.CreateNewGuildContext();
+        uint allocatedId;
+        await this._coordinationGate.WaitAsync().ConfigureAwait(false);
         try
         {
+            if (this._guildsByRuntimeId.Values.Any(g => string.Equals(g.Entity.Name, name, StringComparison.OrdinalIgnoreCase))
+                || await store.GuildWithNameExistsAsync(name).ConfigureAwait(false))
+            {
+                this._logger.LogWarning("Cannot create duplicate guild {GuildName}.", name);
+                store.Dispose();
+                return false;
+            }
+
+            if (this._guildsByRuntimeId.Values.Any(g => g.Roster.ContainsKey(masterId)))
+            {
+                this._logger.LogWarning("Character {CharacterId} is already in a guild.", masterId);
+                store.Dispose();
+                return false;
+            }
+
             var entity = store.CreateNew<DataModel.Entities.Guild>();
             entity.Name = name;
             entity.Logo = logo;
@@ -211,31 +228,16 @@ public class GuildServer : IGuildServer, IIdempotentGuildScoreServer
             }
 
             masterMember.GuildId = entity.Id;
-            uint allocatedId;
-            await this._coordinationGate.WaitAsync().ConfigureAwait(false);
-            try
+            allocatedId = (uint)this._runtimeIdAllocator.GenerateId();
+            var record = new ResidentGuildRecord(allocatedId, entity, store);
+            record.Roster[masterId] = new GuildListEntry
             {
-                allocatedId = (uint)this._runtimeIdAllocator.GenerateId();
-                var record = new ResidentGuildRecord(allocatedId, entity, store);
-                record.Roster[masterId] = new GuildListEntry
-                {
-                    PlayerName = masterName,
-                    PlayerPosition = GuildPosition.GuildMaster,
-                    ServerId = serverId,
-                };
-                this._guildsByRuntimeId[allocatedId] = record;
-                this._guildsByPersistentId[entity.Id] = record;
-            }
-            finally
-            {
-                this._coordinationGate.Release();
-            }
-
-            await this._publisher.AssignGuildToPlayerAsync(
-                serverId,
-                masterName,
-                new GuildMemberStatus(allocatedId, GuildPosition.GuildMaster)).ConfigureAwait(false);
-            return true;
+                PlayerName = masterName,
+                PlayerPosition = GuildPosition.GuildMaster,
+                ServerId = serverId,
+            };
+            this._guildsByRuntimeId[allocatedId] = record;
+            this._guildsByPersistentId[entity.Id] = record;
         }
         catch (Exception ex)
         {
@@ -243,6 +245,16 @@ public class GuildServer : IGuildServer, IIdempotentGuildScoreServer
             store.Dispose();
             return false;
         }
+        finally
+        {
+            this._coordinationGate.Release();
+        }
+
+        await this._publisher.AssignGuildToPlayerAsync(
+            serverId,
+            masterName,
+            new GuildMemberStatus(allocatedId, GuildPosition.GuildMaster)).ConfigureAwait(false);
+        return true;
     }
 
     /// <inheritdoc />
@@ -258,9 +270,9 @@ public class GuildServer : IGuildServer, IIdempotentGuildScoreServer
                 return;
             }
 
-            if (record.Roster.ContainsKey(characterId))
+            if (this._guildsByRuntimeId.Values.Any(g => g.Roster.ContainsKey(characterId)))
             {
-                this._logger.LogWarning("Character {CharacterId} is already registered in guild {GuildId}.", characterId, guildId);
+                this._logger.LogWarning("Character {CharacterId} is already registered in a guild (target {GuildId}).", characterId, guildId);
                 return;
             }
 

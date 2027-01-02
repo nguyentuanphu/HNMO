@@ -33,12 +33,13 @@ using Model = HNMO.Persistence.BasicModel;
 /// / copy-on-load backing store, followed by memory-delta and post-crash integrity checks.
 /// </summary>
 [TestFixture]
-[Category("LongRun"), Explicit("Batch 118 long mixed run")]
 internal sealed class Batch118LongMixedRunTests
 {
     private const int PlayerCount = 200;
+    private const int StartingMoney = 10_000;
     private const int MonsterCount = 10;
     private const int SimulatedMinutes = 30;
+    private const int MovesPerMinute = 40;
     private const int ChurnPerMinute = 10;
     private const int TradePairsPerMinute = 5;
     private const int PartyPairsPerMinute = 5;
@@ -48,6 +49,56 @@ internal sealed class Batch118LongMixedRunTests
     private const int MaximumMoney = 2_000_000_000;
 
     /// <summary>
+    /// Red-check (non-Explicit so it runs in the default suite): verifies that
+    /// <see cref="AssertMinuteLimits"/> fails when any per-minute counter is zero, drops remain,
+    /// or heap growth exceeds the limit, and that <see cref="AssertTotalZenConserved"/> fails on
+    /// deliberately too-high or too-low Zen.
+    /// </summary>
+    [Test]
+    public void MinuteLimitsAndZenConservationFailWhenBroken()
+    {
+        var healthy = new MinuteTelemetry(
+            Minute: 16,
+            Moves: MovesPerMinute,
+            Hits: MonsterCount,
+            ExpiredDrops: DropsPerMinute,
+            RemainingMapDrops: 0,
+            PartyCycles: PartyPairsPerMinute,
+            Trades: TradePairsPerMinute,
+            ZenTraded: 200,
+            ChurnCycles: ChurnPerMinute,
+            SavesDelta: PlayerCount,
+            HeapDeltaFromMin15Mb: 2.5);
+
+        Assert.DoesNotThrow(() => AssertMinuteLimits(healthy, checkHeapDelta: true));
+
+        Assert.Throws<AssertionException>(() => AssertMinuteLimits(healthy with { Moves = 0 }, checkHeapDelta: false));
+        Assert.Throws<AssertionException>(() => AssertMinuteLimits(healthy with { Hits = 0 }, checkHeapDelta: false));
+        Assert.Throws<AssertionException>(() => AssertMinuteLimits(healthy with { ExpiredDrops = DropsPerMinute - 1 }, checkHeapDelta: false));
+        Assert.Throws<AssertionException>(() => AssertMinuteLimits(healthy with { RemainingMapDrops = 1 }, checkHeapDelta: false));
+        Assert.Throws<AssertionException>(() => AssertMinuteLimits(healthy with { PartyCycles = 0 }, checkHeapDelta: false));
+        Assert.Throws<AssertionException>(() => AssertMinuteLimits(healthy with { Trades = 0 }, checkHeapDelta: false));
+        Assert.Throws<AssertionException>(() => AssertMinuteLimits(healthy with { ZenTraded = 0 }, checkHeapDelta: false));
+        Assert.Throws<AssertionException>(() => AssertMinuteLimits(healthy with { ChurnCycles = 0 }, checkHeapDelta: false));
+        Assert.Throws<AssertionException>(() => AssertMinuteLimits(healthy with { SavesDelta = 0 }, checkHeapDelta: false));
+        Assert.Throws<AssertionException>(() => AssertMinuteLimits(healthy with { HeapDeltaFromMin15Mb = MaxFinalHalfMemoryDeltaMb + 1.0 }, checkHeapDelta: true));
+
+        var chars = new List<Model.Character>
+        {
+            new() { Name = "Z1", Inventory = new Model.ItemStorage { Money = 10_000 } },
+            new() { Name = "Z2", Inventory = new Model.ItemStorage { Money = 10_000 } },
+        };
+        const long expectedZen = 20_000;
+        Assert.DoesNotThrow(() => AssertTotalZenConserved(chars, expectedZen, "baseline"));
+
+        chars[0].Inventory!.Money = 10_001;
+        Assert.Throws<AssertionException>(() => AssertTotalZenConserved(chars, expectedZen, "zen-too-high"));
+
+        chars[0].Inventory.Money = 9_999;
+        Assert.Throws<AssertionException>(() => AssertTotalZenConserved(chars, expectedZen, "zen-too-low"));
+    }
+
+    /// <summary>
     /// Runs 200 players and 10 monsters across 30 simulated minutes (1 minute per tick via
     /// <see cref="ManualClock"/>), mixing operations from Batches 104–116, logging telemetry
     /// every simulated minute, verifying bounded memory growth across minutes 15–30, and
@@ -55,6 +106,8 @@ internal sealed class Batch118LongMixedRunTests
     /// </summary>
     /// <returns>The task.</returns>
     [Test]
+    [Category("LongRun")]
+    [Explicit("Batch 118 long mixed run")]
     public async Task TwoHundredPlayersThirtySimulatedMinutesStayBoundedAndConsistentAsync()
     {
         var store = new CopyOnSaveStore();
@@ -64,6 +117,7 @@ internal sealed class Batch118LongMixedRunTests
         seedWorld.Configuration.Items.Add(itemDefinition);
         var characterIds = SeedCharacters(seedWorld, store, itemDefinition, PlayerCount);
         var expectedTotalSerials = PlayerCount;
+        const long expectedTotalZen = (long)PlayerCount * StartingMoney;
         Assert.That(characterIds, Has.Count.EqualTo(PlayerCount));
 
         var liveWorld = CreateWorld(store.Provider);
@@ -118,24 +172,36 @@ internal sealed class Batch118LongMixedRunTests
         var tradeButton = new TradeButtonAction();
         var partyKick = new PartyKickAction();
 
-        var activeDrops = new List<DroppedItem>(DropsPerMinute);
         var latestTradesBySerial = new Dictionary<Guid, TradeExpectation>();
+        var totalTrades = 0;
+        var totalZenTraded = 0L;
+        var totalExpiredDrops = 0;
         var heapAtMin15Mb = 0.0;
         var heapAtMin30Mb = 0.0;
 
         for (var minute = 1; minute <= SimulatedMinutes; minute++)
         {
+            var savesBeforeMinute = store.CompletedSaves;
+            var movesThisMinute = 0;
+            var hitsThisMinute = 0;
+            var expiredDropsThisMinute = 0;
+            var partyCyclesThisMinute = 0;
+            var tradesThisMinute = 0;
+            var zenTradedThisMinute = 0L;
+            var churnThisMinute = 0;
+
             // Advance simulated game clock by 1 full minute per iteration.
             liveWorld.Clock.Advance(TimeSpan.FromMinutes(1).TotalMilliseconds);
 
             // 1. Movement: rotate 40 players across walkable coordinates (column 50 is blocked in PlayerWorld).
             var moveOffset = (minute * 17) % PlayerCount;
-            for (var i = 0; i < 40; i++)
+            for (var i = 0; i < MovesPerMinute; i++)
             {
                 var idx = (moveOffset + i) % PlayerCount;
                 var targetX = (byte)(100 + ((idx + minute) % 60));
                 var targetY = (byte)(100 + ((idx / 4) + minute) % 60);
                 await activePlayers[idx].MoveAsync(new Point(targetX, targetY)).ConfigureAwait(false);
+                movesThisMinute++;
             }
 
             // 2. Monster combat & dead-goal checks (Batch 104).
@@ -145,33 +211,35 @@ internal sealed class Batch118LongMixedRunTests
                 var attacker = activePlayers[attackerIdx];
                 await monsters[m].TakeHitAsync(new HitResult(new HitInfo(5, 0, default)), attacker).ConfigureAwait(false);
                 await brains[m].ActAsync().ConfigureAwait(false);
+                hitsThisMinute++;
             }
 
-            // 3. Drops added & expired/removed (Batch 108).
-            foreach (var oldDrop in activeDrops)
-            {
-                await liveWorld.FirstMap.RemoveAsync(oldDrop).ConfigureAwait(false);
-            }
-
-            activeDrops.Clear();
+            // 3. Drops added and allowed to expire BY THEMSELVES via Core's own clock/timer (no manual RemoveAsync).
             for (var d = 0; d < DropsPerMinute; d++)
             {
                 var dropItem = new TemporaryItem { Definition = itemDefinition, Durability = 1 };
                 var dx = (byte)(60 + ((minute + d) % 80));
                 var dy = (byte)(60 + (((minute * 3) + d) % 80));
                 var drop = new DroppedItem(dropItem, new Point(dx, dy), liveWorld.FirstMap, TimeSpan.FromSeconds(10), null, liveWorld.Clock);
+                drop.Expired += () =>
+                {
+                    Interlocked.Increment(ref expiredDropsThisMinute);
+                    return default;
+                };
                 await liveWorld.FirstMap.AddAsync(drop).ConfigureAwait(false);
-                activeDrops.Add(drop);
             }
 
-            // Remove expired drops before telemetry so steady-state mapDrops remains bounded.
+            // Advance past drop lifetime and wait for Core's own expiration to remove all drops from the map.
             liveWorld.Clock.Advance(TimeSpan.FromSeconds(11).TotalMilliseconds);
-            foreach (var drop in activeDrops)
-            {
-                await liveWorld.FirstMap.RemoveAsync(drop).ConfigureAwait(false);
-            }
-
-            activeDrops.Clear();
+            var dropsExpiredNaturally = await WaitUntilAsync(
+                () => Volatile.Read(ref expiredDropsThisMinute) == DropsPerMinute
+                    && !liveWorld.FirstMap.GetObjects().OfType<DroppedItem>().Any(),
+                TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            Assert.That(
+                dropsExpiredNaturally,
+                Is.True,
+                $"Minute {minute}: drops did not expire naturally (expired={expiredDropsThisMinute}/{DropsPerMinute}, remaining={liveWorld.FirstMap.GetObjects().OfType<DroppedItem>().Count()}).");
+            totalExpiredDrops += expiredDropsThisMinute;
 
             // 4. Parties created & dissolved (Batch 108 / 116).
             var partyBase = ((minute - 1) * PartyPairsPerMinute * 2) % (PlayerCount - (PartyPairsPerMinute * 2));
@@ -184,11 +252,12 @@ internal sealed class Batch118LongMixedRunTests
                 await partyKick.KickPlayerAsync(leader, 1).ConfigureAwait(false);
                 Assert.That(leader.Party, Is.Null, $"Minute {minute}, party {p}: leader must have null Party after dissolve.");
                 Assert.That(member.Party, Is.Null, $"Minute {minute}, party {p}: member must have null Party after dissolve.");
+                partyCyclesThisMinute++;
             }
 
             await liveWorld.PartyManager.UpdateAsync().ConfigureAwait(false);
 
-            // 5. Trades between distinct player pairs (unique Guid serials + Zen).
+            // 5. Trades between distinct player pairs (unique Guid serials + exact Zen conservation).
             var tradeBase = (100 + ((minute - 1) * TradePairsPerMinute * 2)) % (PlayerCount - (TradePairsPerMinute * 2));
             for (var t = 0; t < TradePairsPerMinute; t++)
             {
@@ -224,6 +293,18 @@ internal sealed class Batch118LongMixedRunTests
                 await tradeMoney.TradeMoneyAsync(b, offerB).ConfigureAwait(false);
                 await tradeButton.TradeButtonChangedAsync(a, TradeButtonState.Checked).ConfigureAwait(false);
                 await tradeButton.TradeButtonChangedAsync(b, TradeButtonState.Checked).ConfigureAwait(false);
+
+                var postMoneySum = (long)a.Money + b.Money;
+                var preMoneySum = (long)preMoneyA + preMoneyB;
+                Assert.That(
+                    postMoneySum,
+                    Is.EqualTo(preMoneySum),
+                    $"Minute {minute}, trade {t}: Zen sum not conserved between {a.SelectedCharacter!.Name} and {b.SelectedCharacter!.Name} (pre={preMoneySum}, post={postMoneySum}).");
+
+                tradesThisMinute++;
+                zenTradedThisMinute += offerA + offerB;
+                totalTrades++;
+                totalZenTraded += offerA + offerB;
 
                 var expectation = new TradeExpectation(
                     a.SelectedCharacter!.Id,
@@ -262,6 +343,7 @@ internal sealed class Batch118LongMixedRunTests
                 store.WatchPlayer(rejoined);
                 await periodicSave.UpdatePlayerAsync(rejoined).ConfigureAwait(false);
                 activePlayers[idx] = rejoined;
+                churnThisMinute++;
             }
 
             // 7. Periodic saves for all 200 players (Batch 113).
@@ -287,9 +369,7 @@ internal sealed class Batch118LongMixedRunTests
             var mapDrops = liveWorld.FirstMap.GetObjects().OfType<DroppedItem>().Count();
             var openMonsters = brains.Count(b => b.Target is not null);
             var savedChars = store.CommittedCharacterCount;
-
-            TestContext.Progress.WriteLine(
-                $"min={minute,2} heapMB={heapMb:F2} wsMB={wsMb:F2} mapObjects={mapObjects} mapPlayers={mapPlayers} mapDrops={mapDrops} openMonsters={openMonsters} savedChars={savedChars}");
+            var savesDelta = store.CompletedSaves - savesBeforeMinute;
 
             if (minute == 15)
             {
@@ -299,6 +379,26 @@ internal sealed class Batch118LongMixedRunTests
             {
                 heapAtMin30Mb = heapMb;
             }
+
+            var heapDeltaFromMin15Mb = minute > 15 ? heapMb - heapAtMin15Mb : 0.0;
+            var telemetry = new MinuteTelemetry(
+                minute,
+                movesThisMinute,
+                hitsThisMinute,
+                expiredDropsThisMinute,
+                mapDrops,
+                partyCyclesThisMinute,
+                tradesThisMinute,
+                zenTradedThisMinute,
+                churnThisMinute,
+                savesDelta,
+                heapDeltaFromMin15Mb);
+
+            TestContext.Progress.WriteLine(
+                $"min={minute,2} heapMB={heapMb:F2} wsMB={wsMb:F2} mapObjects={mapObjects} mapPlayers={mapPlayers} mapDrops={mapDrops} expiredDrops={expiredDropsThisMinute} moves={movesThisMinute} hits={hitsThisMinute} parties={partyCyclesThisMinute} trades={tradesThisMinute} zenTraded={zenTradedThisMinute} churn={churnThisMinute} savesDelta={savesDelta} openMonsters={openMonsters} savedChars={savedChars}");
+
+            AssertMinuteLimits(telemetry, checkHeapDelta: minute > 15);
+            AssertTotalZenConserved(activePlayers.Select(p => (Model.Character)p.SelectedCharacter!).ToList(), expectedTotalZen, $"Minute {minute}");
         }
 
         // Assert bounded memory growth across the final 15 simulated minutes.
@@ -308,8 +408,14 @@ internal sealed class Batch118LongMixedRunTests
             Is.LessThan(MaxFinalHalfMemoryDeltaMb),
             $"Heap grew by {memoryDeltaMb:F2} MB between min 15 ({heapAtMin15Mb:F2} MB) and min 30 ({heapAtMin30Mb:F2} MB); expected < {MaxFinalHalfMemoryDeltaMb:F2} MB.");
 
-        Assert.That(store.CompletedSaves, Is.GreaterThanOrEqualTo(PlayerCount), "Expected periodic saves to commit.");
-        Assert.That(store.CompletedTrades, Is.GreaterThanOrEqualTo(1), "Expected at least one atomic trade to commit.");
+        Assert.Multiple(() =>
+        {
+            Assert.That(totalExpiredDrops, Is.EqualTo(DropsPerMinute * SimulatedMinutes), "Every drop must expire naturally by itself.");
+            Assert.That(totalTrades, Is.GreaterThanOrEqualTo(SimulatedMinutes), "Expected at least one completed trade per simulated minute.");
+            Assert.That(totalZenTraded, Is.GreaterThan(0), "Trades must exchange non-zero Zen.");
+            Assert.That(store.CompletedSaves, Is.GreaterThanOrEqualTo(PlayerCount * SimulatedMinutes), "Expected periodic saves to commit every minute.");
+            Assert.That(store.CompletedTrades, Is.GreaterThanOrEqualTo(SimulatedMinutes), "Expected atomic trades to commit every minute.");
+        });
 
         // Capture final in-session state for players before simulating hard stop.
         foreach (var player in activePlayers)
@@ -344,6 +450,7 @@ internal sealed class Batch118LongMixedRunTests
 
         var activeTrades = latestTradesBySerial.Values.Distinct().ToArray();
         AssertIntegrity(reload1Characters, activeTrades, expectedTotalSerials);
+        AssertTotalZenConserved(reload1Characters, expectedTotalZen, "Reload #1");
 
         foreach (var id in characterIds)
         {
@@ -372,6 +479,7 @@ internal sealed class Batch118LongMixedRunTests
         Assert.That(totalWritesDuringReload2, Is.EqualTo(0), "Reload #2 must perform 0 spurious writes on already-consistent state.");
 
         AssertIntegrity(reload2Characters, activeTrades, expectedTotalSerials);
+        AssertTotalZenConserved(reload2Characters, expectedTotalZen, "Reload #2");
 
         foreach (var id in characterIds)
         {
@@ -414,6 +522,52 @@ internal sealed class Batch118LongMixedRunTests
         }
 
         return (world, players, characters, repairWrites);
+    }
+
+    private static void AssertMinuteLimits(MinuteTelemetry telemetry, bool checkHeapDelta)
+    {
+        Assert.That(telemetry.Moves, Is.EqualTo(MovesPerMinute), $"Minute {telemetry.Minute}: expected exactly {MovesPerMinute} moves.");
+        Assert.That(telemetry.Hits, Is.EqualTo(MonsterCount), $"Minute {telemetry.Minute}: expected exactly {MonsterCount} monster hits.");
+        Assert.That(telemetry.ExpiredDrops, Is.EqualTo(DropsPerMinute), $"Minute {telemetry.Minute}: expected all {DropsPerMinute} drops to expire naturally.");
+        Assert.That(telemetry.RemainingMapDrops, Is.Zero, $"Minute {telemetry.Minute}: expected 0 drops left on map after natural expiration.");
+        Assert.That(telemetry.PartyCycles, Is.EqualTo(PartyPairsPerMinute), $"Minute {telemetry.Minute}: expected exactly {PartyPairsPerMinute} party create/dissolve cycles.");
+        Assert.That(telemetry.Trades, Is.InRange(1, TradePairsPerMinute), $"Minute {telemetry.Minute}: expected 1..{TradePairsPerMinute} completed trades.");
+        Assert.That(telemetry.ZenTraded, Is.GreaterThan(0), $"Minute {telemetry.Minute}: expected non-zero Zen exchanged across trades.");
+        Assert.That(telemetry.ChurnCycles, Is.EqualTo(ChurnPerMinute), $"Minute {telemetry.Minute}: expected exactly {ChurnPerMinute} churn cycles.");
+        Assert.That(telemetry.SavesDelta, Is.GreaterThanOrEqualTo(PlayerCount), $"Minute {telemetry.Minute}: expected at least {PlayerCount} saves.");
+
+        if (checkHeapDelta)
+        {
+            Assert.That(
+                telemetry.HeapDeltaFromMin15Mb,
+                Is.LessThan(MaxFinalHalfMemoryDeltaMb),
+                $"Minute {telemetry.Minute}: heap grew by {telemetry.HeapDeltaFromMin15Mb:F2} MB since minute 15 (limit < {MaxFinalHalfMemoryDeltaMb:F2} MB).");
+        }
+    }
+
+    private static void AssertTotalZenConserved(IReadOnlyList<Model.Character> characters, long expectedTotalZen, string context)
+    {
+        var actualTotalZen = characters.Sum(c => (long)c.Inventory!.Money);
+        Assert.That(
+            actualTotalZen,
+            Is.EqualTo(expectedTotalZen),
+            $"{context}: total Zen across all {characters.Count} players was not conserved (actual={actualTotalZen}, expected={expectedTotalZen}).");
+    }
+
+    private static async Task<bool> WaitUntilAsync(Func<bool> condition, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (!condition())
+        {
+            if (DateTime.UtcNow >= deadline)
+            {
+                return false;
+            }
+
+            await Task.Delay(5).ConfigureAwait(false);
+        }
+
+        return true;
     }
 
     private static void AssertIntegrity(
@@ -534,7 +688,7 @@ internal sealed class Batch118LongMixedRunTests
                 Inventory = new Model.ItemStorage
                 {
                     Id = Guid.NewGuid(),
-                    Money = 10_000,
+                    Money = StartingMoney,
                 },
                 LevelUpPoints = 0,
             };
@@ -571,6 +725,19 @@ internal sealed class Batch118LongMixedRunTests
 
     private static HashSet<Guid> GetSerials(Model.Character character)
         => character.Inventory?.Items.Where(i => i.Serial.HasValue).Select(i => i.Serial!.Value).ToHashSet() ?? [];
+
+    private sealed record MinuteTelemetry(
+        int Minute,
+        int Moves,
+        int Hits,
+        int ExpiredDrops,
+        int RemainingMapDrops,
+        int PartyCycles,
+        int Trades,
+        long ZenTraded,
+        int ChurnCycles,
+        int SavesDelta,
+        double HeapDeltaFromMin15Mb);
 
     private sealed record CanonicalItem(byte ItemSlot, Guid? Serial, Guid Id, double Durability);
 
