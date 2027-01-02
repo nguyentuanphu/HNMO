@@ -362,6 +362,15 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
         }
     }
 
+    // Keep the printed "Play:" URL aligned with the actual listening port when set via ASPNETCORE_URLS, --urls, or WebUrls.
+    if (launcherOptions.WebPort != 8080
+        && (string.IsNullOrWhiteSpace(launcherOptions.OpenBrowserUrl)
+            || string.Equals(launcherOptions.OpenBrowserUrl.TrimEnd('/'), "http://localhost:8080", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(launcherOptions.OpenBrowserUrl.TrimEnd('/'), "http://127.0.0.1:8080", StringComparison.OrdinalIgnoreCase)))
+    {
+        launcherOptions.OpenBrowserUrl = $"http://localhost:{launcherOptions.WebPort}/";
+    }
+
     var folderOffset = DeveloperFolderPortPlanner.ResolveRuntimePortOffset();
     var baseAdminPort = Uri.TryCreate(launcherOptions.AdminUrl, UriKind.Absolute, out var aUri) ? aUri.Port : 8095;
     if (folderOffset == 0 && launcherOptions.Enabled && !HasArg("--Launcher:WebPort") && !hasCliUrls && !hasEnvUrls)
