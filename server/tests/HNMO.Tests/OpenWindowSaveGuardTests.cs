@@ -61,16 +61,47 @@ public class OpenWindowSaveGuardTests
         plugIn.Configuration = new MultiVaultConfiguration
         {
             Enabled = true,
-            FreeVaults = 2,
+            DefaultVaultCount = 2,
             MaxVaultsPerAccount = 5,
         };
 
+        var vaultBefore = player.Account!.Vault;
         var (ok, message) = await plugIn.SwitchVaultAsync(player, 2).ConfigureAwait(false);
 
         Assert.Multiple(() =>
         {
             Assert.That(ok, Is.False);
             Assert.That(message, Is.EqualTo("Put the items from the other window back into your bag first."));
+            Assert.That(player.Account.Vault, Is.SameAs(vaultBefore), "Refusal must not create a new ItemStorage before the guard.");
         });
+    }
+
+    [Test]
+    public async Task MuunOperations_RefuseWhenMixOrTradeWindowOpenAsync()
+    {
+        var player = await CreatePlayerWithTempMixItemAsync().ConfigureAwait(false);
+        var muunPlugIn = new HNMO.GameLogic.PlugIns.SeasonNineSystems.SeasonNineSystemsPlugIn
+        {
+            Configuration = new HNMO.GameLogic.PlugIns.SeasonNineSystems.SeasonNineSystemsConfiguration { Enabled = true },
+        };
+        var companion = new HNMO.GameLogic.PlugIns.SeasonNineSystems.MuunCompanion(muunPlugIn);
+
+        Assert.That(player.IsEveryItemStored, Is.False);
+        await companion.EvolveAsync(player).ConfigureAwait(false);
+        await companion.ConvertAsync(player, 12).ConfigureAwait(false);
+        await companion.LevelUpAsync(player).ConfigureAwait(false);
+        await companion.FeedDuplicateAsync(player, 12).ConfigureAwait(false);
+        await companion.ExchangeAsync(player, 0).ConfigureAwait(false);
+
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.TradeOpened).ConfigureAwait(false);
+        Assert.That(player.IsEveryItemStored, Is.False);
+
+        await companion.EvolveAsync(player).ConfigureAwait(false);
+        await companion.ConvertAsync(player, 12).ConfigureAwait(false);
+        await companion.LevelUpAsync(player).ConfigureAwait(false);
+        await companion.FeedDuplicateAsync(player, 12).ConfigureAwait(false);
+        await companion.ExchangeAsync(player, 0).ConfigureAwait(false);
     }
 }
