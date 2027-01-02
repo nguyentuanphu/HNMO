@@ -333,7 +333,7 @@ public static class WebApplicationExtensions
             var studioPacksDir = Path.Combine(saveDir, "studio-packs");
             var verifier = new HNMO.GameLogic.MapStudio.SignedMapPackVerifier();
             return new MapStudioLaunchpadService(
-                Path.Combine(saveDir, "map-studio-status.json"),
+                MapStudioLaunchpadService.ResolveSeasonStatusPath(saveDir, HNMO.Interfaces.HnmoSeasonInstance.Current),
                 () => HNMO.GameLogic.DeveloperHub.EvaluateFeaturePolicy(),
                 defaultAsyncPullCallback: (isVi, ct) => MapStudioLaunchpadService.FetchSignedMapPackFromHubAsync(
                     studioPacksDir,
