@@ -340,6 +340,7 @@
 .mhc-slot-row > * + * { margin-left: calc(6px * var(--root-scale)); }
 .mhc-grid { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: space-between; }
 #mhc_body .mhc-grid > .ap-row { flex: 0 0 47%; box-sizing: border-box; justify-content: space-between; align-items: center; }
+#mhc_body .mhc-grid > .ap-row .ap-label { margin-right: calc(4px * var(--root-scale)); font-size: calc(7.2px * var(--root-scale)); white-space: nowrap; }
 .mhc-entry { display: flex; flex-direction: row; align-items: center; width: 100%; box-sizing: border-box; }
 .mhc-entry > .ap-btn, .mhc-entry > .hnmo-btn { margin-left: calc(6px * var(--root-scale)); height: calc(16px * var(--root-scale)); flex: 0 0 auto; position: relative; z-index: 1; }
 #mhc_body .mh-field, #mhc_body #item_name { position: relative; left: auto; top: auto; width: 0; flex: 1 1 0; min-width: 0; height: calc(16px * var(--root-scale)); box-sizing: border-box; padding: calc(2px * var(--root-scale)) calc(6px * var(--root-scale)); font-size: calc(7.5px * var(--root-scale)); color: #ffffff; background-color: #0b0a09; border: 1px #3a3f42; text-align: left; }
@@ -348,7 +349,8 @@
 .mhc-end { display: flex; flex-direction: row; justify-content: flex-end; margin-top: calc(3px * var(--root-scale)); }
 .mhc-end > .ap-btn, .mhc-end > .hnmo-btn { min-width: calc(56px * var(--root-scale)); }
 .mhc-preset-strip { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: space-between; margin-top: calc(3px * var(--root-scale)); }
-.mhc-preset-strip .hnmo-preset { flex: 0 0 48.5%; width: 48.5%; min-width: 0; height: calc(22px * var(--root-scale)); margin: calc(2px * var(--root-scale)) 0; padding: 0 calc(8px * var(--root-scale)); display: flex; align-items: center; justify-content: center; text-align: center; box-sizing: border-box; }
+.mhc-preset-strip .hnmo-preset { flex: 0 0 48.5%; width: 48.5%; min-width: 0; height: calc(22px * var(--root-scale)); margin: calc(2px * var(--root-scale)) 0; padding: 0 calc(4px * var(--root-scale)); display: flex; align-items: center; justify-content: center; text-align: center; box-sizing: border-box; }
+.mhc-preset-strip .hnmo-preset .mh-text { white-space: nowrap; font-size: calc(7.2px * var(--root-scale)); }
 .hnmo-preset { border: 1px #3a3f42; background-color: #1f2326; cursor: pointer; pointer-events: auto; }
 .hnmo-preset.active { border-color: #d9543f; background-color: #a02a1e; }
 .hnmo-preset-off { margin-top: calc(5px * var(--root-scale)); height: calc(22px * var(--root-scale)); display: flex; align-items: center; justify-content: center; }
