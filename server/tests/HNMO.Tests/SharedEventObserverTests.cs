@@ -448,6 +448,149 @@ public sealed class SharedEventObserverTests
         Assert.That(observer.ObservedObjectCount, Is.EqualTo(0));
     }
 
+    [Test]
+    public async Task PvpDelay_LeaveAndRejoinWithin30s_ShowsNothingNewerAndSendsWaitingDelayAsync()
+    {
+        var clock = new DateTimeOffset(2027, 1, 2, 12, 0, 0, TimeSpan.Zero);
+        var room = new SharedEventRoom(
+            new EventRoomKey("s6", SpectatableEventKind.CastleSiege, 0, InstanceIndex: 21, ServerId: 1),
+            mapId: 30,
+            mapName: "Valley of Loren",
+            mapNameVi: "Thung lũng Loren",
+            pvpDelaySeconds: 30,
+            utcNow: () => clock);
+        var hub = new EventSpectatorFanoutHub(enabled: true);
+        hub.OpenRoom(room);
+
+        // First viewer joins, sees waitingDelaySeconds == 30 and no live snapshot packet yet.
+        var v1 = hub.Join("s6", room.Key.RoomId).Subscription!;
+        room.RecordSnapshotFrame(100, C1Packet(0x18, 0x01));
+        var frames1 = await ReadFramesAsync(v1, 1);
+        using (var doc = JsonDocument.Parse(frames1[0].Data))
+        {
+            Assert.That(doc.RootElement.GetProperty("waitingDelaySeconds").GetInt32(), Is.EqualTo(30));
+        }
+
+        Assert.That(room.LiveEntityCount, Is.EqualTo(0), "Delayed room must not expose snapshot before 30s.");
+
+        // Viewer leaves and rejoins 10 seconds later -> buffers cleared on detach / still nothing newer than 30s.
+        v1.Dispose();
+        room.ClearBuffers();
+        clock = clock.AddSeconds(10);
+        var v2 = hub.Join("s6", room.Key.RoomId).Subscription!;
+        room.RecordSnapshotFrame(100, C1Packet(0x18, 0x02));
+        var frames2 = await ReadFramesAsync(v2, 1);
+        using (var doc = JsonDocument.Parse(frames2[0].Data))
+        {
+            Assert.That(doc.RootElement.GetProperty("waitingDelaySeconds").GetInt32(), Is.EqualTo(30));
+        }
+
+        Assert.That(room.LiveEntityCount, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void Detach_ClearsLiveEntitiesAndDelayQueue()
+    {
+        var clock = new DateTimeOffset(2027, 1, 2, 12, 0, 0, TimeSpan.Zero);
+        var room = new SharedEventRoom(
+            new EventRoomKey("s6", SpectatableEventKind.ChaosCastle, 4, InstanceIndex: 22, ServerId: 1),
+            mapId: 21,
+            mapName: "Chaos Castle",
+            mapNameVi: "Hỗn Nguyên Lâu",
+            pvpDelaySeconds: 30,
+            utcNow: () => clock);
+        room.RecordSnapshotFrame(1, C1Packet(0x18, 0x01), immediate: true);
+        room.RecordSnapshotFrame(2, C1Packet(0x18, 0x02), immediate: false);
+        Assert.That(room.LiveEntityCount, Is.EqualTo(1));
+
+        room.ClearBuffers();
+        clock = clock.AddSeconds(60);
+        Assert.That(room.FlushDelayedFrames(), Is.EqualTo(0));
+        Assert.That(room.LiveEntityCount, Is.EqualTo(0));
+    }
+
+    [Test]
+    public async Task ReconcileAttachment_NeverEndsWithViewerAndDetachedObserverAsync()
+    {
+        var states = new List<bool>();
+        var room = new SharedEventRoom(
+            new EventRoomKey("s6", SpectatableEventKind.BloodCastle, 4, InstanceIndex: 23, ServerId: 1),
+            mapId: 14,
+            mapName: "Blood Castle",
+            mapNameVi: "Huyết Lâu",
+            onObserverAttachedChanged: attached => states.Add(attached));
+        var hub = new EventSpectatorFanoutHub(enabled: true);
+        hub.OpenRoom(room);
+
+        // Rapid join/leave churn must always leave observer attached iff ViewerCount > 0.
+        for (var i = 0; i < 20; i++)
+        {
+            var s = hub.Join("s6", room.Key.RoomId).Subscription!;
+            s.Dispose();
+        }
+
+        var final = hub.Join("s6", room.Key.RoomId).Subscription!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.ViewerCount, Is.EqualTo(1));
+            Assert.That(room.IsObserverAttached, Is.True);
+            Assert.That(states.Last(), Is.True);
+        });
+
+        final.Dispose();
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.ViewerCount, Is.EqualTo(0));
+            Assert.That(room.IsObserverAttached, Is.False);
+            Assert.That(states.Last(), Is.False);
+        });
+
+        await Task.CompletedTask;
+    }
+
+    [Test]
+    public async Task SecondViewerJoin_SnapshotRefreshSendsNothingToFirstViewerAsync()
+    {
+        var firstSawExtra = false;
+        SharedEventRoom? roomRef = null;
+        var room = new SharedEventRoom(
+            new EventRoomKey("s6", SpectatableEventKind.BloodCastle, 4, InstanceIndex: 24, ServerId: 1),
+            mapId: 14,
+            mapName: "Blood Castle",
+            mapNameVi: "Huyết Lâu",
+            beforeLateJoinSnapshot: () => roomRef!.RecordSnapshotFrame(55, C1Packet(0x18, 0x09), immediate: true));
+        roomRef = room;
+        var hub = new EventSpectatorFanoutHub(enabled: true);
+        hub.OpenRoom(room);
+
+        var v1 = hub.Join("s6", room.Key.RoomId).Subscription!;
+        _ = await ReadFramesAsync(v1, 1); // hello
+
+        // Second viewer triggers beforeLateJoinSnapshot; v1 must receive NO extra frame.
+        var v2 = hub.Join("s6", room.Key.RoomId).Subscription!;
+        var v2Frames = await ReadFramesAsync(v2, 2); // hello + snapshot packet #55
+
+        // Verify v1 still has nothing queued by checking a timed read.
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(150));
+        try
+        {
+            await foreach (var _ in v1.ReadAllAsync(cts.Token))
+            {
+                firstSawExtra = true;
+                break;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstSawExtra, Is.False, "Late join snapshot refresh must not broadcast to existing viewers.");
+            Assert.That(v2Frames, Has.Count.EqualTo(2));
+        });
+    }
+
     private static async Task<List<LiveSpectatorFrame>> ReadFramesAsync(EventViewerSubscription sub, int count)
     {
         var list = new List<LiveSpectatorFrame>(count);

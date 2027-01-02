@@ -42,6 +42,7 @@ public sealed class SharedEventRoomObserver : IWorldObserver, IAsyncDisposable
     private readonly ConcurrentDictionary<IObservable, byte> _observed = new();
     private readonly AsyncLocal<ushort?> _capturingObjectId = new();
     private readonly AsyncLocal<bool> _capturingImmediate = new();
+    private readonly AsyncLocal<bool> _capturingSnapshotOnly = new();
     private readonly object _attachGate = new();
     private CancellationTokenSource? _flushStop;
     private Task _flushLoop = Task.CompletedTask;
@@ -118,11 +119,12 @@ public sealed class SharedEventRoomObserver : IWorldObserver, IAsyncDisposable
             }
         }
 
-        // Seed initial snapshot immediately so the first viewer sees the current scene right away.
-        // Subsequent live updates still respect DelaySeconds in competitive PvP rooms.
+        // In non-delayed rooms, seed immediately into the snapshot (snapshot-only so we don't double-send).
+        // In delayed rooms (30s anti-ghosting), seed through the delay queue so nothing newer than 30s ever leaves.
         try
         {
-            this.SeedExistingObjectsAsync(immediateSnapshot: true).AsTask().GetAwaiter().GetResult();
+            var isImmediate = this._room.DelaySeconds == 0;
+            this.SeedExistingObjectsAsync(immediateSnapshot: isImmediate, subscribeObservers: true, snapshotOnly: true).AsTask().GetAwaiter().GetResult();
         }
         catch (Exception ex)
         {
@@ -168,6 +170,7 @@ public sealed class SharedEventRoomObserver : IWorldObserver, IAsyncDisposable
         }
 
         this.DetachAllObservedObjectsAsync().AsTask().GetAwaiter().GetResult();
+        this._room.ClearBuffers();
     }
 
     /// <summary>Refreshes snapshot packets for all publicly visible objects currently on the map (used for late joiners in non-delayed rooms).</summary>
@@ -180,7 +183,7 @@ public sealed class SharedEventRoomObserver : IWorldObserver, IAsyncDisposable
 
         try
         {
-            this.SeedExistingObjectsAsync(immediateSnapshot: true, subscribeObservers: false).AsTask().GetAwaiter().GetResult();
+            this.SeedExistingObjectsAsync(immediateSnapshot: true, subscribeObservers: false, snapshotOnly: true).AsTask().GetAwaiter().GetResult();
         }
         catch (Exception ex)
         {
@@ -189,17 +192,17 @@ public sealed class SharedEventRoomObserver : IWorldObserver, IAsyncDisposable
     }
 
     /// <summary>Captures spawn packets for every publicly visible object already on the map so joiners get a full fresh picture.</summary>
-    public async ValueTask SeedExistingObjectsAsync(bool immediateSnapshot = false, bool subscribeObservers = true)
+    public async ValueTask SeedExistingObjectsAsync(bool immediateSnapshot = false, bool subscribeObservers = true, bool snapshotOnly = false)
     {
         foreach (var item in this._map.GetAttackablesInRange(new HNMO.Pathfinding.Point(128, 128), 255))
         {
-            await this.CaptureAndMaybeObserveAsync(item, immediateSnapshot, subscribeObservers).ConfigureAwait(false);
+            await this.CaptureAndMaybeObserveAsync(item, immediateSnapshot, subscribeObservers, snapshotOnly).ConfigureAwait(false);
         }
     }
 
     /// <inheritdoc />
     public ValueTask LocateableAddedAsync(ILocateable item)
-        => this.CaptureAndMaybeObserveAsync(item, immediateSnapshot: false, subscribeObservers: true);
+        => this.CaptureAndMaybeObserveAsync(item, immediateSnapshot: false, subscribeObservers: true, snapshotOnly: false);
 
     /// <inheritdoc />
     public async ValueTask LocateableRemovedAsync(ILocateable item)
@@ -263,7 +266,7 @@ public sealed class SharedEventRoomObserver : IWorldObserver, IAsyncDisposable
         await this._eyes.DisposeAsync().ConfigureAwait(false);
     }
 
-    private async ValueTask CaptureAndMaybeObserveAsync(ILocateable item, bool immediateSnapshot, bool subscribeObservers)
+    private async ValueTask CaptureAndMaybeObserveAsync(ILocateable item, bool immediateSnapshot, bool subscribeObservers, bool snapshotOnly)
     {
         if (!this._attached || !IsPubliclyVisible(item))
         {
@@ -279,8 +282,10 @@ public sealed class SharedEventRoomObserver : IWorldObserver, IAsyncDisposable
         {
             var previousId = this._capturingObjectId.Value;
             var previousImmediate = this._capturingImmediate.Value;
+            var previousSnapshotOnly = this._capturingSnapshotOnly.Value;
             this._capturingObjectId.Value = withId.Id;
             this._capturingImmediate.Value = immediateSnapshot;
+            this._capturingSnapshotOnly.Value = snapshotOnly;
             try
             {
                 var view = this._eyes.ViewPlugIns.GetPlugIn<INewPlayersInScopePlugIn>();
@@ -297,6 +302,7 @@ public sealed class SharedEventRoomObserver : IWorldObserver, IAsyncDisposable
             {
                 this._capturingObjectId.Value = previousId;
                 this._capturingImmediate.Value = previousImmediate;
+                this._capturingSnapshotOnly.Value = previousSnapshotOnly;
             }
         }
     }
@@ -349,7 +355,10 @@ public sealed class SharedEventRoomObserver : IWorldObserver, IAsyncDisposable
             this._room.RecordSnapshotFrame(objectId, packet, immediate: this._capturingImmediate.Value);
         }
 
-        this._room.PublishPacket(packet);
+        if (!this._capturingSnapshotOnly.Value)
+        {
+            this._room.PublishPacket(packet);
+        }
     }
 
     /// <summary>Minimal in-memory connection capturing plaintext server packets for fan-out.</summary>

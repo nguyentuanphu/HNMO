@@ -196,6 +196,7 @@ public sealed class EventViewerSubscription : IDisposable
 public sealed class SharedEventRoom
 {
     private readonly object _gate = new();
+    private readonly object _attachTransitionGate = new();
     private readonly Dictionary<string, EventViewerSubscription> _viewers = new(StringComparer.Ordinal);
     private readonly Dictionary<ushort, byte[]> _liveEntities = new();
     private readonly Queue<(DateTimeOffset ReleaseAtUtc, LiveSpectatorFrame? Frame, Action? SnapshotApply)> _delayQueue = new();
@@ -429,13 +430,22 @@ public sealed class SharedEventRoom
             this.EndsUtc);
     }
 
+    /// <summary>Clears cached snapshot entities and any queued delayed frames (called when the last viewer detaches).</summary>
+    internal void ClearBuffers()
+    {
+        lock (this._gate)
+        {
+            this._liveEntities.Clear();
+            this._delayQueue.Clear();
+        }
+    }
+
     internal EventViewerSubscription? TrySubscribe(int maxPerRoom, out string? errorCode)
     {
         errorCode = null;
-        bool shouldAttach = false;
         EventViewerSubscription sub;
-        List<byte[]> snapshotCopy;
         int viewerCount;
+        bool wasEmpty;
 
         lock (this._gate)
         {
@@ -451,36 +461,30 @@ public sealed class SharedEventRoom
                 return null;
             }
 
+            wasEmpty = this._viewers.Count == 0;
             var viewerId = Guid.NewGuid().ToString("N");
             sub = new EventViewerSubscription(viewerId, this.Key.RoomId, this._viewerQueueCapacity, this.OnViewerClosed);
             this._viewers[viewerId] = sub;
             viewerCount = this._viewers.Count;
-            snapshotCopy = [.. this._liveEntities.Values];
-
-            if (!this._observerAttached)
-            {
-                this._observerAttached = true;
-                Interlocked.Increment(ref this._observerAttachCount);
-                shouldAttach = true;
-            }
         }
 
-        if (shouldAttach)
+        if (wasEmpty)
         {
-            this._onObserverAttachedChanged?.Invoke(true);
+            this.ReconcileObserverAttachment();
         }
         else if (this.DelaySeconds == 0)
         {
-            // Refresh live positions for late joiners in non-delayed rooms so nobody sees stale spawn coords.
+            // Refresh live positions for late joiners in non-delayed rooms without broadcasting to existing viewers.
             this._beforeLateJoinSnapshot?.Invoke();
         }
 
-        // Re-read snapshot after attach/refresh so the joining viewer gets the freshly built scene.
+        List<byte[]> snapshotCopy;
         lock (this._gate)
         {
             snapshotCopy = [.. this._liveEntities.Values];
         }
 
+        var waitingDelaySeconds = this.DelaySeconds > 0 && snapshotCopy.Count == 0 ? this.DelaySeconds : 0;
         var helloBytes = JsonSerializer.SerializeToUtf8Bytes(new
         {
             type = "hello",
@@ -494,6 +498,7 @@ public sealed class SharedEventRoom
             clientVersion = "20404",
             isPvp = this.IsPvp,
             delaySeconds = this.DelaySeconds,
+            waitingDelaySeconds,
             healthHidden = this.HealthHidden,
             viewerCount,
             endsUtc = this.EndsUtc,
@@ -521,22 +526,17 @@ public sealed class SharedEventRoom
     internal void CloseAllViewers(string reason, bool closeRoom)
     {
         List<EventViewerSubscription> snapshot;
-        bool shouldDetach = false;
         lock (this._gate)
         {
             if (closeRoom)
             {
                 this._closed = true;
                 this._delayQueue.Clear();
+                this._liveEntities.Clear();
             }
 
             snapshot = [.. this._viewers.Values];
             this._viewers.Clear();
-            if (this._observerAttached)
-            {
-                this._observerAttached = false;
-                shouldDetach = true;
-            }
         }
 
         foreach (var viewer in snapshot)
@@ -544,10 +544,7 @@ public sealed class SharedEventRoom
             viewer.Close(reason);
         }
 
-        if (shouldDetach)
-        {
-            this._onObserverAttachedChanged?.Invoke(false);
-        }
+        this.ReconcileObserverAttachment();
     }
 
     private static bool TryValidatePublicFrame(ReadOnlySpan<byte> rawPacket, SpectatorPacketDirection direction, bool hideHealth)
@@ -608,20 +605,41 @@ public sealed class SharedEventRoom
 
     private void OnViewerClosed(EventViewerSubscription sub)
     {
-        bool shouldDetach = false;
+        bool shouldReconcile;
         lock (this._gate)
         {
             this._viewers.Remove(sub.ViewerId);
-            if (this._viewers.Count == 0 && this._observerAttached)
-            {
-                this._observerAttached = false;
-                shouldDetach = true;
-            }
+            shouldReconcile = this._viewers.Count == 0 && this._observerAttached;
         }
 
-        if (shouldDetach)
+        if (shouldReconcile)
         {
-            this._onObserverAttachedChanged?.Invoke(false);
+            this.ReconcileObserverAttachment();
+        }
+    }
+
+    /// <summary>Serializes attach/detach transitions and re-checks the current viewer count inside the transition lock.</summary>
+    private void ReconcileObserverAttachment()
+    {
+        lock (this._attachTransitionGate)
+        {
+            bool target;
+            lock (this._gate)
+            {
+                target = !this._closed && this._viewers.Count > 0;
+                if (target == this._observerAttached)
+                {
+                    return;
+                }
+
+                this._observerAttached = target;
+                if (target)
+                {
+                    Interlocked.Increment(ref this._observerAttachCount);
+                }
+            }
+
+            this._onObserverAttachedChanged?.Invoke(target);
         }
     }
 }
