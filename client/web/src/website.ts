@@ -1526,7 +1526,7 @@ async function refreshHighlightsAllLink(): Promise<void> {
   if (!link) return;
 
   try {
-    const response = await fetch(seasonUrl("/website/public-item-trail?limit=1"), {
+    const response = await fetch(seasonUrl("/website/public/item-trail?limit=1"), {
       cache: "no-store",
       signal: AbortSignal.timeout(8000),
     });

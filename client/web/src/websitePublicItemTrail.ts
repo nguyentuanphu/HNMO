@@ -243,7 +243,7 @@ export class PublicItemTrailController {
 
     this.listEl.replaceChildren();
     this.emptyEl.textContent = view.rows.length === 0
-      ? (isVi ? 'Chưa có tin nổi bật nào.' : 'No recent highlights yet.')
+      ? (isVi ? 'Chưa có mục nổi bật gần đây nào.' : 'No recent highlights yet.')
       : '';
 
     view.rows.forEach((row, index) => {
