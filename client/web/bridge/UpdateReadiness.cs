@@ -88,14 +88,15 @@ internal static class UpdateReadiness
             return null;
         }
 
-        int? total = null;
-        foreach (var adminUrl in adminUrls)
+        var urls = adminUrls.Where(u => !string.IsNullOrWhiteSpace(u)).ToArray();
+        if (urls.Length == 0)
         {
-            if (string.IsNullOrWhiteSpace(adminUrl))
-            {
-                continue;
-            }
+            return null;
+        }
 
+        // Probe every realm in parallel so worst-case latency is ~3s instead of N * 3s.
+        var counts = await Task.WhenAll(urls.Select(async adminUrl =>
+        {
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -112,7 +113,7 @@ internal static class UpdateReadiness
                 using var response = await http.SendAsync(request, timeout.Token).ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode)
                 {
-                    continue;
+                    return (int?)null;
                 }
 
                 using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false));
@@ -120,12 +121,23 @@ internal static class UpdateReadiness
                     && playersEl.ValueKind == JsonValueKind.Number
                     && playersEl.TryGetInt32(out var count))
                 {
-                    total = (total ?? 0) + Math.Max(0, count);
+                    return (int?)Math.Max(0, count);
                 }
             }
             catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
             {
                 // Realm may be stopped or unreachable; do not fail readiness for that.
+            }
+
+            return (int?)null;
+        })).ConfigureAwait(false);
+
+        int? total = null;
+        foreach (var count in counts)
+        {
+            if (count.HasValue)
+            {
+                total = (total ?? 0) + count.Value;
             }
         }
 

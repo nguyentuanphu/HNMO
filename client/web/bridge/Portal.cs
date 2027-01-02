@@ -3005,6 +3005,33 @@ internal sealed class Portal(
     /// Returns <c>null</c> when no per-season file exists so <see cref="PortalOptions.SecondaryApiKeys"/>
     /// or the primary key file can apply as fallback.
     /// </summary>
+    /// <summary>
+    /// Maps a default <c>../save</c> or <c>../save/...</c> path to the real root <c>save/</c> folder when running
+    /// inside a tidy 1.1.0 layout (<c>&lt;root&gt;/app/web/</c>). Leaves flat 1.0.9 paths and custom paths unchanged.
+    /// </summary>
+    internal static string ResolveSaveRelativePath(string contentRoot, string? tidyDataDir, string configuredPath)
+    {
+        if (string.IsNullOrWhiteSpace(tidyDataDir) || string.IsNullOrWhiteSpace(configuredPath))
+        {
+            return configuredPath;
+        }
+
+        var trimmed = configuredPath.Trim().Replace('\\', '/');
+        if (string.Equals(trimmed, "../save", StringComparison.OrdinalIgnoreCase))
+        {
+            return Path.GetRelativePath(contentRoot, tidyDataDir);
+        }
+
+        const string prefix = "../save/";
+        if (trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return Path.GetRelativePath(contentRoot, Path.Combine(tidyDataDir, trimmed[prefix.Length..]));
+        }
+
+        return configuredPath;
+    }
+
+    /// <summary>Reads the per-season website API key file next to the primary key (for <c>s9</c>, <c>arena</c>, <c>classic</c>).</summary>
     /// <param name="season">Raw or canonical season key.</param>
     /// <param name="options">Portal options supplying <see cref="PortalOptions.ApiKeyFile"/>.</param>
     /// <param name="contentRoot">Bridge content root directory.</param>
