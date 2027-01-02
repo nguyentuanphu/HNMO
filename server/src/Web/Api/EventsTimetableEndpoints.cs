@@ -11,8 +11,8 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Inspect;
-using HNMO.GameLogic.LiveReload;
 using HNMO.GameLogic.MiniGames;
+using HNMO.GameLogic.LiveReload;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.Timetable;
@@ -330,8 +330,7 @@ public sealed class LivePortalEventsScheduleProvider(
     IPersistenceContextProvider persistence,
     IDataSource<GameConfiguration> gameConfigurationSource,
     IDictionary<int, IGameServer> servers,
-    IHostSettingsService? hostSettings = null,
-    EventsAndRewardsReloadHook? reloadHook = null) : IPortalEventsScheduleProvider
+    IHostSettingsService? hostSettings = null) : IPortalEventsScheduleProvider
 {
     /// <inheritdoc />
     public bool IsFeatureEnabled()
@@ -340,7 +339,7 @@ public sealed class LivePortalEventsScheduleProvider(
     /// <inheritdoc />
     public async ValueTask<PortalEventsScheduleData> GetScheduleAsync(string realmKey, CancellationToken cancellationToken = default)
     {
-        var revision = reloadHook?.Store.GetSnapshot(realmKey)?.Revision ?? 1L;
+        var revision = 1L;
         var utcNow = DateTime.UtcNow;
 
         var (_, isActive, savedConfig) = await PlugInSettings.ReadStoredAsync<TimetableConfiguration>(
