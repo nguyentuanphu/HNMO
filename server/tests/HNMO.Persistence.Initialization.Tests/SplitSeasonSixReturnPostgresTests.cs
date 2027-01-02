@@ -29,13 +29,74 @@ internal class SplitSeasonSixReturnPostgresTests
     private const string WebsiteOnly = "0198aaaa-0000-7000-8000-000000000014";
     private const string Bot = "0198bbbb-0000-7000-8000-000000000015";
 
+    private string? _template;
+
     private string _shared = null!;
 
     private string _realm = null!;
 
     private string _save = null!;
 
-    /// <summary>Creates a shared database with a played world.</summary>
+    /// <summary>Creates the reusable template database once for all tests in this fixture.</summary>
+    /// <returns>The task.</returns>
+    [OneTimeSetUp]
+    public async Task OneTimeSetUpAsync()
+    {
+        if (Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES") != "1")
+        {
+            return;
+        }
+
+        var (template, _) = SplitSeasonSixMigratorPostgresTests.BuildIsolatedDatabasePair();
+        this._template = template;
+        await PostgresBootstrap.CreateDatabaseAsync(this._template, CancellationToken.None).ConfigureAwait(false);
+        await using (var ef = new EntityDataContext { ConnectionStringOverride = this._template })
+        {
+            await ef.Database.MigrateAsync().ConfigureAwait(false);
+        }
+
+        await PostgresBootstrap.EnsureSharedSchemaAsync(this._template).ConfigureAwait(false);
+        await PostgresMissedWelcomeCoins.SkipOnNewDatabaseAsync(this._template).ConfigureAwait(false); // as on every server of 1.0.8
+        await SplitSeasonSixMigratorPostgresTests.SeedSampleLegacyRowsAsync(this._template).ConfigureAwait(false);
+        await RunAsync(
+            this._template,
+            $"""
+             DELETE FROM data."CashShopCoinGrant";
+             DELETE FROM hnmo.shared_plugin_setting;
+             INSERT INTO data."HnmoArenaAccount" ("Login", "Points") VALUES ('legacy1', 77);
+             INSERT INTO config."CharacterClass" SELECT (json_populate_record(NULL::config."CharacterClass", {RowJson("config", "CharacterClass", "'Id', '00000000-0000-0000-0000-0000000000c1', 'GameConfigurationId', '00000000-0000-0000-0000-000000000001'")})).*;
+             """).ConfigureAwait(false);
+        await AddAccountAsync(this._template, Deleted, "deleted").ConfigureAwait(false);
+        await RunAsync(this._template, $"""UPDATE data."Account" SET "VaultId" = '{NewId(Legacy, "a0")}' WHERE "Id" = '{Legacy}';""", $"""INSERT INTO data."ItemStorage" ("Id", "Money") VALUES ('{NewId(Legacy, "a0")}', 500);""").ConfigureAwait(false);
+        await AddCharacterAsync(this._template, Legacy, "Hero", 1000).ConfigureAwait(false);
+        await AddCharacterAsync(this._template, Deleted, "Ghost", 2000).ConfigureAwait(false);
+        await RunAsync(
+            this._template,
+            $"""
+             INSERT INTO guild."Guild" ("Id", "Name", "Score") VALUES ('00000000-0000-0000-0000-0000000000d1', 'Guild', 1);
+             INSERT INTO guild."GuildMember" ("Id", "GuildId", "Status") VALUES ('{NewId(Legacy, "c0")}', '00000000-0000-0000-0000-0000000000d1', 128), ('{NewId(Deleted, "c0")}', '00000000-0000-0000-0000-0000000000d1', 0);
+             INSERT INTO friend."Friend" ("Id", "CharacterId", "FriendId", "Accepted", "RequestOpen") VALUES (gen_random_uuid(), '{NewId(Legacy, "c0")}', '{NewId(Deleted, "c0")}', true, false);
+             INSERT INTO data."LetterHeader" ("Id", "ReceiverId", "CharacterId", "LetterDate", "ReadFlag") VALUES ('00000000-0000-0000-0000-0000000000e1', '{NewId(Deleted, "c0")}', '{NewId(Deleted, "c0")}', now(), false);
+             INSERT INTO data."LetterBody" SELECT (json_populate_record(NULL::data."LetterBody", {RowJson("data", "LetterBody", "'Id', gen_random_uuid(), 'HeaderId', '00000000-0000-0000-0000-0000000000e1', 'SenderAppearanceId', NULL")})).*;
+             """).ConfigureAwait(false);
+        NpgsqlConnection.ClearAllPools();
+    }
+
+    /// <summary>Drops the reusable template database.</summary>
+    /// <returns>The task.</returns>
+    [OneTimeTearDown]
+    public async Task OneTimeTearDownAsync()
+    {
+        if (this._template is null)
+        {
+            return;
+        }
+
+        await SplitSeasonSixMigratorPostgresTests.DropDatabaseIfExistsAsync(this._template).ConfigureAwait(false);
+        this._template = null;
+    }
+
+    /// <summary>Clones a fresh shared database with a played world from the template database.</summary>
     /// <returns>The task.</returns>
     [SetUp]
     public async Task SetUpAsync()
@@ -48,38 +109,24 @@ internal class SplitSeasonSixReturnPostgresTests
         (this._shared, this._realm) = SplitSeasonSixMigratorPostgresTests.BuildIsolatedDatabasePair();
         this._save = Path.Combine(Path.GetTempPath(), "hnmo-return-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(this._save);
-        await PostgresBootstrap.CreateDatabaseAsync(this._shared, CancellationToken.None).ConfigureAwait(false);
-        await using (var ef = new EntityDataContext { ConnectionStringOverride = this._shared })
-        {
-            await ef.Database.MigrateAsync().ConfigureAwait(false);
-        }
-
-        await PostgresBootstrap.EnsureSharedSchemaAsync(this._shared).ConfigureAwait(false);
-        await PostgresMissedWelcomeCoins.SkipOnNewDatabaseAsync(this._shared).ConfigureAwait(false); // as on every server of 1.0.8
-        await SplitSeasonSixMigratorPostgresTests.SeedSampleLegacyRowsAsync(this._shared).ConfigureAwait(false);
-        await RunAsync(
-            this._shared,
-            $"""
-             DELETE FROM data."CashShopCoinGrant";
-             DELETE FROM hnmo.shared_plugin_setting;
-             INSERT INTO data."HnmoArenaAccount" ("Login", "Points") VALUES ('legacy1', 77);
-             INSERT INTO config."CharacterClass" SELECT (json_populate_record(NULL::config."CharacterClass", {RowJson("config", "CharacterClass", "'Id', '00000000-0000-0000-0000-0000000000c1', 'GameConfigurationId', '00000000-0000-0000-0000-000000000001'")})).*;
-             """).ConfigureAwait(false);
-        await AddAccountAsync(this._shared, Deleted, "deleted").ConfigureAwait(false);
-        await RunAsync(this._shared, $"""UPDATE data."Account" SET "VaultId" = '{NewId(Legacy, "a0")}' WHERE "Id" = '{Legacy}';""", $"""INSERT INTO data."ItemStorage" ("Id", "Money") VALUES ('{NewId(Legacy, "a0")}', 500);""").ConfigureAwait(false);
-        await AddCharacterAsync(this._shared, Legacy, "Hero", 1000).ConfigureAwait(false);
-        await AddCharacterAsync(this._shared, Deleted, "Ghost", 2000).ConfigureAwait(false);
-        await RunAsync(
-            this._shared,
-            $"""
-             INSERT INTO guild."Guild" ("Id", "Name", "Score") VALUES ('00000000-0000-0000-0000-0000000000d1', 'Guild', 1);
-             INSERT INTO guild."GuildMember" ("Id", "GuildId", "Status") VALUES ('{NewId(Legacy, "c0")}', '00000000-0000-0000-0000-0000000000d1', 128), ('{NewId(Deleted, "c0")}', '00000000-0000-0000-0000-0000000000d1', 0);
-             INSERT INTO friend."Friend" ("Id", "CharacterId", "FriendId", "Accepted", "RequestOpen") VALUES (gen_random_uuid(), '{NewId(Legacy, "c0")}', '{NewId(Deleted, "c0")}', true, false);
-             INSERT INTO data."LetterHeader" ("Id", "ReceiverId", "CharacterId", "LetterDate", "ReadFlag") VALUES ('00000000-0000-0000-0000-0000000000e1', '{NewId(Deleted, "c0")}', '{NewId(Deleted, "c0")}', now(), false);
-             INSERT INTO data."LetterBody" SELECT (json_populate_record(NULL::data."LetterBody", {RowJson("data", "LetterBody", "'Id', gen_random_uuid(), 'HeaderId', '00000000-0000-0000-0000-0000000000e1', 'SenderAppearanceId', NULL")})).*;
-             """).ConfigureAwait(false);
+        await CloneDatabaseFromTemplateAsync(this._template!, this._shared).ConfigureAwait(false);
         await File.WriteAllTextAsync(Path.Combine(this._save, "hnmo-state.json"), """{ "version": 1, "sections": { "events": { "count": 1 }, "hostPause": { "on": false }, "s9Events": { "x": 1 } } }""").ConfigureAwait(false);
         await File.WriteAllTextAsync(Path.Combine(this._save, "hnmo-worlds.json"), """{ "Worlds": [ "one" ] }""").ConfigureAwait(false);
+    }
+
+    private static async Task CloneDatabaseFromTemplateAsync(string templateConnectionString, string targetConnectionString)
+    {
+        var templateName = Name(templateConnectionString);
+        var targetName = Name(targetConnectionString);
+        var adminConnStr = With(targetConnectionString, "postgres");
+        await using var conn = new NpgsqlConnection(adminConnStr);
+        await conn.OpenAsync().ConfigureAwait(false);
+        await using var killCmd = new NpgsqlCommand(
+            $"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{templateName.Replace("'", "''", StringComparison.Ordinal)}' AND pid <> pg_backend_pid();",
+            conn);
+        await killCmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+        await using var createCmd = new NpgsqlCommand($"CREATE DATABASE \"{targetName}\" TEMPLATE \"{templateName}\";", conn);
+        await createCmd.ExecuteNonQueryAsync().ConfigureAwait(false);
     }
 
     /// <summary>Removes the databases and files.</summary>

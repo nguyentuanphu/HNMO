@@ -51,6 +51,7 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
     private const string TestPassword = "la-pg-test-pw";
 
     private readonly List<string> _createdDatabases = [];
+    private string? _templateDbName;
     private string? _pgTempDir;
     private string? _pgBinDir;
     private string _maintenanceConnString = string.Empty;
@@ -843,9 +844,67 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
         return (new(sharedConn, sharedCfg), new(s9Conn, s9Cfg), new(classicConn, classicCfg));
     }
 
+    private async Task EnsureTemplateDatabaseAsync()
+    {
+        if (this._templateDbName is not null)
+        {
+            return;
+        }
+
+        var templateName = $"hnmo_la_tpl_{Guid.NewGuid():N}"[..24];
+        this._createdDatabases.Add(templateName);
+        await ExecuteScalarAsync(this._maintenanceConnString, $"CREATE DATABASE \"{templateName}\"; SELECT 1;").ConfigureAwait(false);
+        var connStr = new NpgsqlConnectionStringBuilder(this._baseConnString)
+        {
+            Database = templateName,
+            Pooling = false,
+            CommandTimeout = 120,
+        }.ConnectionString;
+
+        var store = new PostgresSharedAccountStore(connStr, NullLoggerFactory.Instance);
+        await store.EnsureSharedSchemaMigratedAsync().ConfigureAwait(false);
+        using (var ctx = OpenDatabaseContext(connStr, out var scope))
+        using (var _ = scope)
+        {
+            var cfg = ctx.CreateNew<GameConfiguration>();
+            cfg.RecoveryInterval = int.MaxValue;
+            cfg.MaximumPartySize = 5;
+            var map = ctx.CreateNew<GameMapDefinition>();
+            map.Number = 0;
+            map.Name = "Lorencia";
+            map.TerrainData = new byte[ushort.MaxValue + 3];
+            cfg.Maps.Add(map);
+
+            var charClass = ctx.CreateNew<CharacterClass>();
+            charClass.Number = 0;
+            charClass.Name = "Dark Wizard";
+            cfg.CharacterClasses.Add(charClass);
+
+            var itemDef = ctx.CreateNew<ItemDefinition>();
+            itemDef.Number = 0;
+            itemDef.Group = 14;
+            itemDef.Name = "Apple";
+            itemDef.Width = 1;
+            itemDef.Height = 1;
+            cfg.Items.Add(itemDef);
+
+            await ctx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        NpgsqlConnection.ClearAllPools();
+        await ExecuteScalarAsync(
+            this._maintenanceConnString,
+            $"SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = '{templateName}' AND pid <> pg_backend_pid();").ConfigureAwait(false);
+        this._templateDbName = templateName;
+    }
+
     private async Task<(string ConnectionString, GameConfiguration Config)> CreateMigratedDatabaseAsync(string dbName)
     {
-        await ExecuteScalarAsync(this._maintenanceConnString, $"CREATE DATABASE \"{dbName}\"; SELECT 1;").ConfigureAwait(false);
+        await this.EnsureTemplateDatabaseAsync().ConfigureAwait(false);
+        await ExecuteScalarAsync(
+            this._maintenanceConnString,
+            $"SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = '{this._templateDbName}' AND pid <> pg_backend_pid();").ConfigureAwait(false);
+        await ExecuteScalarAsync(this._maintenanceConnString, $"CREATE DATABASE \"{dbName}\" TEMPLATE \"{this._templateDbName}\"; SELECT 1;").ConfigureAwait(false);
         var connStr = new NpgsqlConnectionStringBuilder(this._baseConnString)
         {
             Database = dbName,
@@ -853,33 +912,10 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
             CommandTimeout = 120,
         }.ConnectionString;
 
-        var store = new PostgresSharedAccountStore(connStr, NullLoggerFactory.Instance);
-        await store.EnsureSharedSchemaMigratedAsync().ConfigureAwait(false);
-        using var ctx = OpenDatabaseContext(connStr, out var scope);
-        using var _ = scope;
-        var cfg = ctx.CreateNew<GameConfiguration>();
-        cfg.RecoveryInterval = int.MaxValue;
-        cfg.MaximumPartySize = 5;
-        var map = ctx.CreateNew<GameMapDefinition>();
-        map.Number = 0;
-        map.Name = "Lorencia";
-        map.TerrainData = new byte[ushort.MaxValue + 3];
-        cfg.Maps.Add(map);
-
-        var charClass = ctx.CreateNew<CharacterClass>();
-        charClass.Number = 0;
-        charClass.Name = "Dark Wizard";
-        cfg.CharacterClasses.Add(charClass);
-
-        var itemDef = ctx.CreateNew<ItemDefinition>();
-        itemDef.Number = 0;
-        itemDef.Group = 14;
-        itemDef.Name = "Apple";
-        itemDef.Width = 1;
-        itemDef.Height = 1;
-        cfg.Items.Add(itemDef);
-
-        await ctx.SaveChangesAsync().ConfigureAwait(false);
+        using var _ = ConnectionConfigurator.UseTemporarily(new SingleDatabaseSettingProvider(connStr));
+        var provider = new PersistenceContextProvider(NullLoggerFactory.Instance, new NullChangeListener());
+        using var ctx = provider.CreateNewConfigurationContext();
+        var cfg = (await ctx.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
         return (connStr, cfg);
     }
 
