@@ -13,14 +13,27 @@
   <script type="module" src="/js/websiteShellEntry.js"></script>
 </head>
 <body data-website-page="tracker">
-  <main id="item-history" data-no-i18n>
-    <a href="/home.html"><img data-brand-logo alt="" width="48" height="48" hidden><span data-game-name></span></a>
+  <header class="tracker-site-header">
+    <a class="tracker-brand" href="/home.html"><img data-brand-logo alt="" width="36" height="36" hidden><span class="crest">H</span><span data-game-name></span></a>
+    <nav class="tracker-nav" aria-label="Main navigation">
+      <a href="/home.html#realm">Realm</a>
+      <a href="/home.html#news">News</a>
+      <a href="/home.html#rankings">Rankings</a>
+      <a href="/home.html#social">Community</a>
+      <a href="/account.html">Account</a>
+    </nav>
     <span class="tracker-languages" role="group" aria-label="Language / Ngôn ngữ">
       <button type="button" data-site-language="en">English</button>
       <button type="button" data-site-language="vi">Tiếng Việt</button>
     </span>
+  </header>
+  <main id="item-history" data-no-i18n>
     <h1 id="jewel-history-heading">Jewel totals and hunters</h1>
-    <p><a href="/tracker.html" id="jewel-item-link">Item history</a></p>
+    <nav class="tracker-tabs" aria-label="History tabs">
+      <a href="/tracker.html" id="jewel-item-link">Recent highlights</a>
+      <a href="/jewel-history.html" aria-current="page">Jewel totals and hunters</a>
+      <a href="/pvp-history.html">PvP log</a>
+    </nav>
     <p id="jewel-status" role="status"></p>
     <section id="jewel-summary" hidden>
       <h2 id="jewel-total-heading"></h2>

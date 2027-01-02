@@ -469,10 +469,14 @@ public partial class Community : ComponentBase
             await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, configuration, this._isActive).ConfigureAwait(true);
             if (this._highlightsListVisible && this._quirksService is not null && this._highlightsListConfig is not null)
             {
-                if (!this._quirksService.TrySavePublicItemTrail(this._highlightsListConfig, this._effectiveSeason, this.IsVietnamese, out var listError)
-                    && !string.IsNullOrWhiteSpace(listError))
+                if (!this._quirksService.TrySavePublicItemTrail(this._highlightsListConfig, this._effectiveSeason, this.IsVietnamese, out var listError))
                 {
-                    this._errors.Add(listError);
+                    var message = string.IsNullOrWhiteSpace(listError)
+                        ? (this.IsVietnamese ? "Không lưu được cài đặt Nổi bật gần đây." : "Could not save the Recent highlights settings.")
+                        : listError;
+                    this._errors.Add(message);
+                    this.ToastService.ShowError(message);
+                    return;
                 }
             }
 
