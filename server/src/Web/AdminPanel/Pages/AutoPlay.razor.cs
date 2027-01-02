@@ -70,25 +70,47 @@ public partial class AutoPlay : ComponentBase
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
-    private static IReadOnlyList<Function> Functions() =>
+    private static IReadOnlyList<Function> Functions() => FunctionGroups().SelectMany(g => g.Items).ToList();
+
+    private static IReadOnlyList<FunctionGroup> FunctionGroups() =>
     [
-        new("uap-mode-sparkle", L("Glowing trail on the ground", "Vệt sáng trên mặt đất"), L("Shows the way to monsters, quests and world bosses.", "Dẫn tới quái, nhiệm vụ và Boss thế giới."), c => c.SparkleGuide, (c, mode) => c.SparkleGuide = mode),
-        new("uap-mode-extras", L("Trips to town", "Tự về thành"), L("With a full bag or without healing potions the character goes to Lorencia, sells junk and buys potions.", "Khi đầy túi hoặc hết bình máu, nhân vật về Lorencia bán đồ rác và mua bình máu."), c => c.ExtrasTown, (c, mode) => c.ExtrasTown = mode),
-        new("uap-mode-potions", L("Mana and SD potions", "Bình Mana và SD"), L("Drinks them in time and buys new mana potions.", "Tự uống đúng lúc và mua thêm bình Mana."), c => c.ManaSdPotions, (c, mode) => c.ManaSdPotions = mode),
-        new("uap-mode-jewel", L("Jewels into the Jewel Bank", "Gửi ngọc vào Ngân hàng ngọc"), L("Puts the jewels away before the bag is full.", "Cất ngọc trước khi đầy túi."), c => c.JewelDeposit, (c, mode) => c.JewelDeposit = mode),
-        new("uap-mode-target", L("Clever targets and loot", "Chọn mục tiêu và nhặt đồ"), L("First the monster which attacks, first the rare items.", "Ưu tiên quái đang đánh mình và đồ hiếm."), c => c.TargetPriority, (c, mode) => c.TargetPriority = mode),
-        new("uap-mode-patrol", L("Several hunting places", "Nhiều bãi săn"), L("Goes from place to place (2 to 8) when one is empty.", "Đổi giữa 2 đến 8 bãi khi hết quái."), c => c.Patrol, (c, mode) => c.Patrol = mode),
-        new("uap-mode-survival", L("Flight from danger", "Chạy khi nguy hiểm"), L("Flees to Lorencia when nearly dead, and can go back after a death.", "Về Lorencia khi sắp chết và có thể quay lại sau khi chết."), c => c.Survival, (c, mode) => c.Survival = mode),
-        new("uap-mode-boss", L("World bosses and quests", "Boss thế giới và nhiệm vụ"), L("Tells the player when a world boss appears on the map.", "Báo khi Boss thế giới xuất hiện trên bản đồ."), c => c.BossFocus, (c, mode) => c.BossFocus = mode),
-        new("uap-mode-presets", L("Ready-made settings and counters", "Cài đặt có sẵn và bảng đếm"), L("Chooses the skill of the class, frees a stuck character, counts kills and EXP.", "Chọn kỹ năng theo lớp, gỡ nhân vật bị kẹt, đếm quái và EXP."), c => c.PresetsAndStats, (c, mode) => c.PresetsAndStats = mode),
-        new("uap-mode-stoptimer", L("Auto-stop timer", "Hẹn giờ tự dừng"), L("Stops hunting automatically after a set number of minutes.", "Tự dừng đánh sau số phút đã hẹn."), c => c.StopTimer, (c, mode) => c.StopTimer = mode),
-        new("uap-mode-alerts", L("Death and bag-full alerts", "Cảnh báo chết và đầy túi"), L("Shows alerts when the character dies or the inventory is full.", "Báo khi nhân vật chết hoặc túi đồ đã đầy."), c => c.Alerts, (c, mode) => c.Alerts = mode),
-        new("uap-mode-autopick", L("Auto-pick best skills", "Tự chọn kỹ năng tối ưu"), L("One-click best-skill selection for the character class.", "Tự động chọn kỹ năng phù hợp nhất cho lớp nhân vật."), c => c.AutoPickSkills, (c, mode) => c.AutoPickSkills = mode),
-        new("uap-mode-autostat", L("Auto-add stat points", "Tự cộng điểm tiềm năng"), L("Allocates level-up points by percentage split inside the character's max limits.", "Tự động cộng điểm tiềm năng theo tỉ lệ phần trăm trong giới hạn tối đa."), c => c.AutoStat, (c, mode) => c.AutoStat = mode),
-        new("uap-mode-automap", L("Auto map progression", "Tự chuyển bản đồ theo cấp"), L("Warps to the next hunting map bracket as the character levels up.", "Tự chuyển sang bản đồ săn quái phù hợp khi nhân vật tăng cấp."), c => c.AutoMapProgression, (c, mode) => c.AutoMapProgression = mode),
-        new("uap-mode-autoevents", L("Auto-join BC / DS / CC", "Tự vào sự kiện BC / DS / CC"), L("Enters scheduled Blood Castle, Devil Square, or Chaos Castle when eligible.", "Tự vào Huyết Lâu, Quảng Trường Quỷ hoặc Hỗn Nguyên Lâu khi đủ điều kiện."), c => c.AutoJoinEvents, (c, mode) => c.AutoJoinEvents = mode),
-        new("uap-mode-antipkretreat", L("Anti-PK retreat", "Tự lùi về thành khi bị PK"), L("Retreats to the safezone when attacked by another player below HP threshold.", "Tự về khu an toàn khi bị người chơi khác tấn công dưới ngưỡng máu."), c => c.AntiPkRetreat, (c, mode) => c.AntiPkRetreat = mode),
-        new("uap-mode-offlinesummary", L("Offline AFK summary", "Thống kê AFK ngoại tuyến"), L("Tracks levels, resets, Zen, deaths, and rare drops for offline Auto Play sessions.", "Ghi nhận cấp độ, reset, Zen, số lần chết và đồ hiếm cho phiên treo máy ngoại tuyến."), c => c.OfflineSummary, (c, mode) => c.OfflineSummary = mode),
+        new(
+            L("1. Combat", "1. Chiến đấu"),
+            [
+                new("uap-mode-target", L("Clever targets and loot", "Chọn mục tiêu và nhặt đồ"), L("First the monster which attacks, first the rare items.", "Ưu tiên quái đang đánh mình và đồ hiếm."), c => c.TargetPriority, (c, mode) => c.TargetPriority = mode),
+                new("uap-mode-autopick", L("Auto-pick best skills", "Tự chọn kỹ năng tối ưu"), L("One-click best-skill selection for the character class.", "Tự động chọn kỹ năng phù hợp nhất cho lớp nhân vật."), c => c.AutoPickSkills, (c, mode) => c.AutoPickSkills = mode),
+                new("uap-mode-boss", L("World bosses and quests", "Boss thế giới và nhiệm vụ"), L("Tells the player when a world boss appears on the map.", "Báo khi Boss thế giới xuất hiện trên bản đồ."), c => c.BossFocus, (c, mode) => c.BossFocus = mode),
+                new("uap-mode-autostat", L("Auto-add stat points", "Tự cộng điểm tiềm năng"), L("Allocates level-up points by percentage split inside the character's max limits.", "Tự động cộng điểm tiềm năng theo tỉ lệ phần trăm trong giới hạn tối đa."), c => c.AutoStat, (c, mode) => c.AutoStat = mode),
+                new("uap-mode-automap", L("Auto map progression", "Tự chuyển bản đồ theo cấp"), L("Warps to the next hunting map bracket as the character levels up.", "Tự chuyển sang bản đồ săn quái phù hợp khi nhân vật tăng cấp."), c => c.AutoMapProgression, (c, mode) => c.AutoMapProgression = mode),
+                new("uap-mode-autoevents", L("Auto-join Blood Castle / Devil Square / Chaos Castle", "Tự vào Blood Castle / Devil Square / Chaos Castle"), L("Enters scheduled Blood Castle, Devil Square, or Chaos Castle when eligible.", "Tự vào Blood Castle, Devil Square hoặc Chaos Castle khi đủ điều kiện."), c => c.AutoJoinEvents, (c, mode) => c.AutoJoinEvents = mode),
+            ]),
+        new(
+            L("2. Buffs & Recovery", "2. Buff & Hồi phục"),
+            [
+                new("uap-mode-potions", L("Mana and SD potions", "Bình Mana và SD"), L("Drinks them in time and buys new mana potions.", "Tự uống đúng lúc và mua thêm bình Mana."), c => c.ManaSdPotions, (c, mode) => c.ManaSdPotions = mode),
+            ]),
+        new(
+            L("3. Pickup & Repair", "3. Nhặt đồ & Sửa đồ"),
+            [
+                new("uap-mode-jewel", L("Jewels into the Jewel Bank", "Gửi ngọc vào Ngân hàng ngọc"), L("Puts the jewels away before the bag is full.", "Cất ngọc trước khi đầy túi."), c => c.JewelDeposit, (c, mode) => c.JewelDeposit = mode),
+            ]),
+        new(
+            L("4. Town & Survival", "4. Về thành & Sinh tồn"),
+            [
+                new("uap-mode-extras", L("Trips to town", "Tự về thành"), L("With a full bag or without healing potions the character goes to Lorencia, sells junk and buys potions.", "Khi đầy túi hoặc hết bình máu, nhân vật về Lorencia bán đồ rác và mua bình máu."), c => c.ExtrasTown, (c, mode) => c.ExtrasTown = mode),
+                new("uap-mode-survival", L("Flight from danger", "Chạy khi nguy hiểm"), L("Flees to Lorencia when nearly dead, and can go back after a death.", "Về Lorencia khi sắp chết và có thể quay lại sau khi chết."), c => c.Survival, (c, mode) => c.Survival = mode),
+                new("uap-mode-antipkretreat", L("Anti-PK retreat", "Tự lùi về thành khi bị PK"), L("Retreats to the safezone when attacked by another player below HP threshold.", "Tự về khu an toàn khi bị người chơi khác tấn công dưới ngưỡng máu."), c => c.AntiPkRetreat, (c, mode) => c.AntiPkRetreat = mode),
+                new("uap-mode-alerts", L("Death and bag-full alerts", "Cảnh báo chết và đầy túi"), L("Shows alerts when the character dies or the inventory is full.", "Báo khi nhân vật chết hoặc túi đồ đã đầy."), c => c.Alerts, (c, mode) => c.Alerts = mode),
+            ]),
+        new(
+            L("5. Patrol & After leaving", "5. Tuần tra & Khi đã thoát game"),
+            [
+                new("uap-mode-patrol", L("Several hunting places", "Nhiều bãi săn"), L("Goes from place to place (2 to 8) when one is empty.", "Đổi giữa 2 đến 8 bãi khi hết quái."), c => c.Patrol, (c, mode) => c.Patrol = mode),
+                new("uap-mode-sparkle", L("Glowing trail on the ground", "Vệt sáng trên mặt đất"), L("Shows the way to monsters, quests and world bosses.", "Dẫn tới quái, nhiệm vụ và Boss thế giới."), c => c.SparkleGuide, (c, mode) => c.SparkleGuide = mode),
+                new("uap-mode-presets", L("Ready-made settings and counters", "Cài đặt có sẵn và bảng đếm"), L("Chooses the skill of the class, frees a stuck character, counts kills and EXP.", "Chọn kỹ năng theo lớp, gỡ nhân vật bị kẹt, đếm quái và EXP."), c => c.PresetsAndStats, (c, mode) => c.PresetsAndStats = mode),
+                new("uap-mode-stoptimer", L("Auto-stop timer", "Hẹn giờ tự dừng"), L("Stops hunting automatically after a set number of minutes.", "Tự dừng đánh sau số phút đã hẹn."), c => c.StopTimer, (c, mode) => c.StopTimer = mode),
+                new("uap-mode-offlinesummary", L("Auto Play summary after leaving", "Thống kê Tự động chơi khi đã thoát game"), L("Tracks levels, resets, Zen, deaths, and rare drops for Auto Play sessions after you leave the game.", "Ghi nhận cấp độ, reset, Zen, số lần chết và đồ hiếm cho phiên Tự động chơi khi đã thoát game."), c => c.OfflineSummary, (c, mode) => c.OfflineSummary = mode),
+            ]),
     ];
 
     private static IReadOnlyList<HelperFunctionGroup> HelperFunctionGroups() =>
@@ -217,7 +239,7 @@ public partial class AutoPlay : ComponentBase
 
     private static void ResetHelperDefaults(MuHelperConfiguration helper)
     {
-        helper.DefaultHuntingRange = 0;
+        helper.DefaultHuntingRange = 6;
         helper.DefaultLongRangeCounterAttack = false;
         helper.DefaultReturnToOriginalPosition = false;
         helper.DefaultMaxSecondsAway = 0;
@@ -474,7 +496,7 @@ public partial class AutoPlay : ComponentBase
             await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, this._isActive).ConfigureAwait(true);
 
             await this.LoadAsync().ConfigureAwait(true);
-            this.ToastService.ShowSuccess(L("Saved Ultimate Autoplay settings.", "Đã lưu cài đặt Autoplay Toàn Diện."));
+            this.ToastService.ShowSuccess(L("Saved Auto Play settings.", "Đã lưu cài đặt Tự động chơi."));
         }
         catch (AdminOperationException ex)
         {
@@ -482,7 +504,7 @@ public partial class AutoPlay : ComponentBase
         }
         catch (Exception ex)
         {
-            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving Ultimate Autoplay settings."));
+            this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "Error saving Auto Play settings."));
         }
         finally
         {
@@ -526,6 +548,8 @@ public partial class AutoPlay : ComponentBase
     }
 
     private sealed record Function(string Id, string Name, string About, Func<UltimateAutoPlayConfiguration, UltimateFeatureMode> Get, Action<UltimateAutoPlayConfiguration, UltimateFeatureMode> Set);
+
+    private sealed record FunctionGroup(string Title, IReadOnlyList<Function> Items);
 
     private sealed record HelperFunction(string Id, string Name, Func<MuHelperConfiguration, UltimateFeatureMode> Get, Action<MuHelperConfiguration, UltimateFeatureMode> Set);
 

@@ -306,11 +306,13 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         HostSettings? hostSettings,
         IReadOnlyCollection<ConnectServerDefinition> existingDefinitions)
     {
-        var baseWebPort = hostSettings is { ConnectServerPort: > 0 } ? hostSettings.ConnectServerPort : DefaultWebConnectServerPort;
+        var runtimePortOffset = ResolveEffectivePortOffset(hostSettings);
+        var baseWebPort = DeveloperFolderPortPlanner.ApplyOffset(
+            hostSettings is { ConnectServerPort: > 0 } ? hostSettings.ConnectServerPort : DefaultWebConnectServerPort,
+            runtimePortOffset);
         var baseClassicPort = Math.Max(1, baseWebPort - 1);
         var idleTimeout = TimeSpan.FromSeconds(hostSettings is { ConnectionIdleTimeoutSeconds: >= 5 } ? hostSettings.ConnectionIdleTimeoutSeconds : 120);
         var seasonOffset = HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.Current);
-        var runtimePortOffset = Program.RuntimePortsShiftedInMemory ? 0 : DeveloperFolderPortPlanner.ResolveRuntimePortOffset();
         var usedPorts = new HashSet<int>(existingDefinitions.Select(d => ResolveClientListenerPort(d.ClientListenerPort, hostSettings?.ConnectServerPort, seasonOffset, runtimePortOffset)));
         var usedServerIds = new HashSet<int>(existingDefinitions.Select(d => (int)d.ServerId));
         var result = new List<(string Realm, ConnectServerDefinition Definition)>();
@@ -667,6 +669,26 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         }
     }
 
+    internal static int ResolveEffectivePortOffset(HostSettings? hostSettings = null)
+    {
+        if (Program.RuntimePortsShiftedInMemory)
+        {
+            return 0;
+        }
+
+        var offset = DeveloperFolderPortPlanner.ResolveRuntimePortOffset();
+        if (offset == 0)
+        {
+            var settings = hostSettings ?? LoadHostSettings();
+            if (settings?.PortOffset > 0)
+            {
+                offset = settings.PortOffset;
+            }
+        }
+
+        return offset;
+    }
+
     private static HostSettings? LoadHostSettings() => HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
 
     private void Detach(IConnectServer connectServer)
@@ -688,7 +710,7 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         var hostSettings = LoadHostSettings();
         if (!isSynthesizedPort)
         {
-            var runtimePortOffset = Program.RuntimePortsShiftedInMemory ? 0 : DeveloperFolderPortPlanner.ResolveRuntimePortOffset();
+            var runtimePortOffset = ResolveEffectivePortOffset(hostSettings);
             connectServerDefinition.ClientListenerPort = ResolveClientListenerPort(
                 connectServerDefinition.ClientListenerPort,
                 hostSettings?.ConnectServerPort,

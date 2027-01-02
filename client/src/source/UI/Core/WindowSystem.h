@@ -84,7 +84,6 @@
 #include "UI/MuHelper/MuHelperConfigWindow.h"
 #include "UI/MuHelper/MuHelperSkillPicker.h"
 #include "UI/MuHelper/MuHelperDetailWindow.h"
-#include "UI/MuHelper/UltimateAutoPlayWindow.h"
 #include "UI/Dialogs/GenericConfirmDialog.h"
 #include "UI/Dialogs/GenericMenuDialog.h"
 #include "UI/Windows/MuunWindow.h"
@@ -234,7 +233,6 @@ namespace mu::ui::window
         CMuHelperConfigWindow* m_pMuHelperConfig;
         CMuHelperDetailWindow* m_pMuHelperDetail;
         CMuHelperSkillPicker* m_pMuHelperSkillPicker;
-        CUltimateAutoPlayWindow* m_pUltimateAutoPlay;
         CGenericConfirmDialog* m_pGenericConfirmDialog;
         CGenericMenuDialog* m_pGenericMenuDialog;
         CMuunWindow* m_pNewMuunWindow;
@@ -333,7 +331,6 @@ namespace mu::ui::window
         CMuHelperConfigWindow* GetUI_MuHelperConfig() const;
         CMuHelperDetailWindow* GetUI_MuHelperDetail() const;
         CMuHelperSkillPicker* GetUI_MuHelperSkillPicker() const;
-        CUltimateAutoPlayWindow* GetUI_UltimateAutoPlay() const;
     };
 }
 

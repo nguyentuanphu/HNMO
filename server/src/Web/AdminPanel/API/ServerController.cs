@@ -42,16 +42,32 @@ namespace HNMO.Web.AdminPanel.API
         }
 
         /// <summary>Verifies that the caller's API key has at least Operator role and returns its granted roles.</summary>
-        /// <returns>The role list for website key readiness probes, and what a new account gets as welcome coins.</returns>
+        /// <returns>The role list for website key readiness probes, welcome coins, and whether the coin shop is on.</returns>
         [HttpGet("website/key-check")]
         [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.Operator)]
-        public IActionResult WebsiteKeyCheck()
+        public async System.Threading.Tasks.Task<IActionResult> WebsiteKeyCheck()
         {
             var roles = this.User.FindAll(System.Security.Claims.ClaimTypes.Role)
                 .Select(c => c.Value)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
-            return this.Ok(new { ok = true, roles, welcomeCoins = HNMO.Web.AdminPanel.Services.WelcomeCoins.ReadOffer()?.ToString() ?? string.Empty });
+            var cashShopEnabled = false;
+            if (this.HttpContext?.RequestServices?.GetService(typeof(HNMO.Persistence.IPersistenceContextProvider)) is HNMO.Persistence.IPersistenceContextProvider persistence)
+            {
+                var (exists, active, _) = await PlugInSettings.ReadStoredAsync<HNMO.GameLogic.CashShop.CashShopSettings>(
+                    persistence,
+                    typeof(HNMO.GameLogic.CashShop.CashShopFeaturePlugIn),
+                    this.HttpContext.RequestAborted).ConfigureAwait(false);
+                cashShopEnabled = exists && active && HNMO.GameLogic.HubFeatureGate.Default.IsFeatureAllowed("payments-vip:cashshop");
+            }
+
+            return this.Ok(new
+            {
+                ok = true,
+                roles,
+                welcomeCoins = HNMO.Web.AdminPanel.Services.WelcomeCoins.ReadOffer()?.ToString() ?? string.Empty,
+                cashShopEnabled,
+            });
         }
 
         /// <summary>

@@ -81,7 +81,7 @@ public sealed class EngagementPlugIn :
 
     private IHnmoPlayerStateRowBackend Backend => this._injectedBackend
         ?? HnmoPlayerStateRowStoreRegistry.GetBackend(Path.Combine(
-            Path.GetDirectoryName(DeveloperHub.StateFile) is { Length: > 0 } dir ? dir : Path.Combine(AppContext.BaseDirectory, "save"),
+            Path.GetDirectoryName(DeveloperHub.StateFile) is { Length: > 0 } dir ? dir : HnmoSaveFolder.Default.Directory,
             HnmoStateStore.StateFileName));
 
     private DailyQuestsAndPassService DailyService => this._dailyService ??= new DailyQuestsAndPassService(this.Backend, this._timeZoneProvider);
@@ -593,7 +593,7 @@ public sealed class EngagementPlugIn :
             return Path.Combine(dir, "engagement-admin-settings.json");
         }
 
-        return Path.Combine(AppContext.BaseDirectory, "save", "engagement-admin-settings.json");
+        return Path.Combine(HnmoSaveFolder.Default.Directory, "engagement-admin-settings.json");
     }
 
     private DateTimeOffset _cachedSettingsCheckedUtc;

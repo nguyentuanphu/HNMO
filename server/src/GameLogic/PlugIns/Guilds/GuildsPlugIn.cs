@@ -76,6 +76,9 @@ public class GuildsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, IMi
     /// <inheritdoc />
     public GuildsConfiguration? Configuration { get; set; }
 
+    /// <summary>Gets or sets a test hook replacing <see cref="AssetOperationCommitter.CommitAsync"/> during guild goods delivery.</summary>
+    internal Func<Player, HNMO.Persistence.AssetOperationRequest, ValueTask<HNMO.Persistence.AssetCommitStatus?>>? CommitForTests { get; set; }
+
     /// <summary>
     /// Gets the active plug-in of a game context.
     /// </summary>
@@ -692,39 +695,66 @@ public class GuildsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, IMi
     /// <summary>
     /// Gives the waiting rewards of a player (zen and items) when they fit.
     /// </summary>
-    private async ValueTask<(int Given, int Left)> DeliverAsync(Player player)
+    internal ValueTask<(int Given, int Left)> DeliverAsync(Player player)
     {
         if (!TryGetKeys(player, out var characterId, out _))
         {
-            return (0, 0);
+            return ValueTask.FromResult((0, 0));
         }
 
-        var engine = this.GetEngine();
-        var keep = new List<GuildOwedReward>();
-        var given = 0;
-        foreach (var reward in engine.TakeOwed(characterId))
+        return player.RunPersistenceExclusiveAsync(async () =>
         {
-            try
+            var engine = this.GetEngine();
+            var owedList = engine.Owed(characterId);
+            var given = 0;
+            var left = 0;
+            for (var i = 0; i < owedList.Count; i++)
             {
-                if (await GiveGoodsAsync(player, reward.Reward).ConfigureAwait(false))
+                var reward = owedList[i];
+                var owed = new HNMO.GameLogic.PlugIns.GiftCodes.GiftCodeOwedReward
                 {
-                    given++;
-                    player.Logger.LogInformation("Guilds: {Player} got the reward {Reference}.", player, reward.Reference);
+                    Reference = reward.Reference,
+                    Code = reward.Week,
+                    Zen = Math.Max(0, reward.Reward.Zen),
+                    Items = reward.Reward.Items
+                        .Where(item => item.Count > 0)
+                        .Select(item => new HNMO.GameLogic.PlugIns.GiftCodes.GiftCodeItem
+                        {
+                            Group = item.Group,
+                            Number = item.Number,
+                            Level = item.Level,
+                            Count = item.Count,
+                        })
+                        .ToList(),
+                };
+                try
+                {
+                    var outcome = await HNMO.GameLogic.PlugIns.GiftCodes.GiftCodeRewards.GiveGoodsOnceAsync(player, owed, this.CommitForTests).ConfigureAwait(false);
+                    if (outcome == GiveOutcome.Given)
+                    {
+                        engine.CompleteOwed(characterId, reward.Reference);
+                        given++;
+                        player.Logger.LogInformation("Guilds: {Player} got the reward {Reference}.", player, reward.Reference);
+                    }
+                    else if (outcome == GiveOutcome.Unknown)
+                    {
+                        left += owedList.Count - i;
+                        break;
+                    }
+                    else
+                    {
+                        left++;
+                    }
                 }
-                else
+                catch (Exception ex)
                 {
-                    keep.Add(reward);
+                    player.Logger.LogWarning(ex, "Guilds: the reward {Reference} of {Player} wasn't given; it waits.", reward.Reference, player);
+                    left++;
                 }
             }
-            catch (Exception ex)
-            {
-                player.Logger.LogWarning(ex, "Guilds: the reward {Reference} of {Player} wasn't given; it waits.", reward.Reference, player);
-                keep.Add(reward);
-            }
-        }
 
-        engine.ReturnOwed(characterId, keep);
-        return (given, keep.Count);
+            return (given, left);
+        });
     }
 
     private async ValueTask DeliverAndTellAsync(Player player)

@@ -29,6 +29,7 @@ public static class HostSettingsRestartRules
         nameof(HostSettings.AdminPort),
         nameof(HostSettings.ConnectServerPort),
         nameof(HostSettings.DatabasePort),
+        nameof(HostSettings.PortOffset),
         nameof(HostSettings.WebUrls),
         nameof(HostSettings.GameAddress),
         nameof(HostSettings.GameAddressRefreshSeconds),
@@ -159,6 +160,7 @@ public static class HostSettingsRestartRules
         AdminPort = s.AdminPort,
         ConnectServerPort = s.ConnectServerPort,
         DatabasePort = s.DatabasePort,
+        PortOffset = s.PortOffset,
         WebUrls = s.WebUrls,
         GameAddress = s.GameAddress,
         GameAddressRefreshSeconds = s.GameAddressRefreshSeconds,
@@ -221,6 +223,7 @@ public static class HostSettingsRestartRules
             || baseline.AdminPort != saved.AdminPort
             || baseline.ConnectServerPort != saved.ConnectServerPort
             || baseline.DatabasePort != saved.DatabasePort
+            || baseline.PortOffset != saved.PortOffset
             || !string.Equals(baseline.WebUrls, saved.WebUrls, StringComparison.Ordinal)
             || !string.Equals(baseline.GameAddress, saved.GameAddress, StringComparison.OrdinalIgnoreCase)
             || baseline.GameAddressRefreshSeconds != saved.GameAddressRefreshSeconds

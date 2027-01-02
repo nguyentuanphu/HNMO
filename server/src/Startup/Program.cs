@@ -1403,7 +1403,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             .AddTransient<ReferenceHandler, ByDataSourceReferenceHandler>(provider =>
             {
                 var persistenceContextProvider = provider.GetService<IPersistenceContextProvider>();
-                var dataSource = new GameConfigurationDataSource(
+                var dataSource = this.GetOrCreateReferenceHandlerDataSource(
                     provider.GetService<ILogger<GameConfigurationDataSource>>()!,
                     persistenceContextProvider!);
                 using var configurationContext = persistenceContextProvider!.CreateNewConfigurationContext();
@@ -1453,7 +1453,11 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         // load them afterwards. The subscribers are invoked one after another in the order of
         // their registration, so we subscribe before the host is started (and with it, the
         // server containers) to get the plugins ready before the servers are restarted.
-        host.Services.GetRequiredService<SetupService>().DatabaseInitialized += () => OnDatabaseInitializedAsync(host.Services, this._logger);
+        host.Services.GetRequiredService<SetupService>().DatabaseInitialized += async () =>
+        {
+            await this.DiscardReferenceHandlerDataSourceAsync().ConfigureAwait(false);
+            await OnDatabaseInitializedAsync(host.Services, this._logger).ConfigureAwait(false);
+        };
 
         await this.StopStartingAdminHostAsync().ConfigureAwait(false);
 
@@ -1487,6 +1491,41 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         this._logger.Information("Host started, elapsed time: {elapsed}", stopwatch.Elapsed);
         this._logger.Information("Admin Panel bound to urls: {urls}", string.Join("; ", host.Urls));
         return host;
+    }
+
+    private GameConfigurationDataSource? _referenceHandlerDataSource;
+    private readonly object _referenceHandlerDataSourceLock = new();
+
+    private GameConfigurationDataSource GetOrCreateReferenceHandlerDataSource(
+        ILogger<GameConfigurationDataSource> logger,
+        IPersistenceContextProvider persistenceContextProvider)
+    {
+        lock (this._referenceHandlerDataSourceLock)
+        {
+            return this._referenceHandlerDataSource ??= new GameConfigurationDataSource(logger, persistenceContextProvider);
+        }
+    }
+
+    private async ValueTask DiscardReferenceHandlerDataSourceAsync()
+    {
+        GameConfigurationDataSource? existing;
+        lock (this._referenceHandlerDataSourceLock)
+        {
+            existing = this._referenceHandlerDataSource;
+            this._referenceHandlerDataSource = null;
+        }
+
+        if (existing is not null)
+        {
+            try
+            {
+                await existing.ForceDiscardChangesAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                this._logger.Error(ex, "Error when discarding the reference handler game configuration after database initialization.");
+            }
+        }
     }
 
     private sealed class ServerRestartService(IHostApplicationLifetime lifetime, IList<IManageableServer> servers, Serilog.ILogger logger) : IServerRestartService
@@ -1662,10 +1701,16 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 ? envPassword
                 : settings.DatabasePassword;
 
+            var portOffset = DeveloperFolderPortPlanner.ResolveRuntimePortOffset();
+            if (portOffset == 0 && settings.PortOffset > 0)
+            {
+                portOffset = settings.PortOffset;
+            }
+
             var builder = new Npgsql.NpgsqlConnectionStringBuilder
             {
                 Host = HNMO.Persistence.EntityFramework.DatabaseConnectionStringHelper.DialedHost(effectiveHost),
-                Port = settings.DatabasePort,
+                Port = DeveloperFolderPortPlanner.ApplyOffset(settings.DatabasePort, portOffset),
                 Database = settings.DatabaseName,
                 Username = effectiveUser,
                 Password = effectivePassword,
@@ -1745,7 +1790,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         }
 
         var referenceHandler = new ByDataSourceReferenceHandler(
-            new GameConfigurationDataSource(serviceProvider.GetService<ILogger<GameConfigurationDataSource>>()!, persistenceContextProvider));
+            this.GetOrCreateReferenceHandlerDataSource(serviceProvider.GetService<ILogger<GameConfigurationDataSource>>()!, persistenceContextProvider));
 
         // We check if we miss any plugin configurations in the database. If we do, we try to add them.
         var pluginManager = new PlugInManager(null, serviceProvider.GetService<ILoggerFactory>()!, serviceProvider, referenceHandler);
@@ -3228,8 +3273,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         serviceContainer.AddService(typeof(ILoggerFactory), loggerFactory);
         serviceContainer.AddService(typeof(IPersistenceContextProvider), contextProvider);
 
+        // The data doesn't exist yet, so this one is not kept for the start: that one is created with the services of the host.
         var referenceHandler = new ByDataSourceReferenceHandler(
-            new GameConfigurationDataSource(serviceContainer.GetService<ILogger<GameConfigurationDataSource>>()!, contextProvider));
+            new GameConfigurationDataSource(loggerFactory.CreateLogger<GameConfigurationDataSource>(), contextProvider));
 
         var plugInManager = new PlugInManager(null, loggerFactory, serviceContainer, referenceHandler);
         plugInManager.DiscoverAndRegisterPlugInsOf<IDataInitializationPlugIn>();

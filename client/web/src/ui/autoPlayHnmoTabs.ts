@@ -38,6 +38,8 @@ export interface AutoPlayHnmoTabsHost {
   extras: AutoPlayExtras;
   prefs?: AutoPlayPrefsClient;
   isActive?: () => boolean;
+  /** Optional explicit host permission check for /offlevel (Auto Play after leaving). */
+  offLevelAllowed?: () => boolean;
   onToggleActive?: () => void;
   mapName: (map: number) => string;
   onSelectTab?: (tab: number) => void;
@@ -1105,7 +1107,9 @@ export class AutoPlayHnmoTabs {
     const alrt = this.badge('alerts');
     const pat = this.badge('patrol');
     const p = this.host.prefs?.state;
-    const townTrip = d.returnWhenOutOfPotions && d.returnWhenBagFull && d.sellJunk;
+    const offLevelAllowed = Boolean(this.host.extras?.policy?.enabled) && this.host.offLevelAllowed?.() === true;
+    const townTrip = d.returnWhenOutOfPotions || d.returnWhenBagFull || d.sellJunk;
+    const retreatPct = d.retreatHpPercent > 0 ? d.retreatHpPercent : 25;
 
     const spotsHtml = d.patrolSpots.length === 0
       ? `<span class="hnmo-sublabel">${tx('No patrol spots saved.', 'Chưa lưu điểm tuần tra.')}</span>`
@@ -1114,6 +1118,7 @@ export class AutoPlayHnmoTabs {
     return `<div class="hnmo-col">
       <div class="hnmo-sec-title">${tx('Character Self-Care', 'Tự lo cho nhân vật')}</div>
       ${p?.allowAutoReset ? prefSwitchRow('autoReset', tx('Auto reset', 'Tự reset'), p.autoReset, tx('When the level and the cost for it are there', 'Khi đủ cấp và đủ chi phí')) : ''}
+      ${p?.allowAutoReset ? `<label class="hnmo-row"><span class="hnmo-lbl-wrap"><span class="hnmo-label">${p.autoResetStopAt > 0 ? tx(`Stops at reset ${p.autoResetStopAt}`, `Dừng ở lần reset ${p.autoResetStopAt}`) : tx('Stops at reset (0 = no limit)', 'Dừng ở lần reset (0 = không giới hạn)')}</span></span><input type="number" class="hnmo-num" data-pref-num="autoResetStopAt" min="0" value="${p.autoResetStopAt}"/></label>` : ''}
       ${p?.allowAutoStat ? prefSwitchRow('autoStatEnabled', tx('Auto add stats', 'Tự cộng điểm'), p.autoStatEnabled, p.autoStatEnabled ? '' : tx('You choose how the points are split', 'Mình chọn tỉ lệ chia điểm')) : ''}
       ${p?.allowAutoStat && p.autoStatEnabled ? this.renderSplitHtml(p) : ''}
       ${p?.allowAutoMapProgression ? prefSwitchRow('autoMapProgression', tx('Auto change map by level', 'Tự đổi map theo cấp'), p.autoMapProgression) : ''}
@@ -1131,7 +1136,7 @@ export class AutoPlayHnmoTabs {
       <div class="hnmo-divider"></div>
       <div class="hnmo-sec-title" data-ap-section="patrol">${tx('Safety & Events', 'An toàn và sự kiện')}</div>
       ${p?.allowAutoJoinEvents ? prefSwitchRow('autoJoinEvents', tx('Auto join events', 'Tự vào sự kiện'), p.autoJoinEvents, currentSeason() === 'classic' ? 'Blood Castle, Devil Square' : 'Blood Castle, Devil Square, Chaos Castle') : ''}
-      ${p?.allowAntiPkRetreat ? prefSwitchRow('antiPkRetreat', tx('Get away from players who attack me', 'Tránh người chơi đang đánh mình'), p.antiPkRetreat, tx('Retreat when HP falls below 25%', 'Rút về khi máu còn dưới 25%')) : ''}
+      ${p?.allowAntiPkRetreat ? prefSwitchRow('antiPkRetreat', tx('Get away from players who attack me', 'Tránh người chơi đang đánh mình'), p.antiPkRetreat, tx(`Retreat when HP falls below ${retreatPct}%`, `Rút về khi máu còn dưới ${retreatPct}%`)) : ''}
       ${p?.allowAfkSummary ? prefSwitchRow('afkSummary', tx('Summary when I come back', 'Tổng kết khi quay lại'), p.afkSummary, tx('Levels, Zen, rare items, deaths', 'Cấp, Zen, đồ hiếm, số lần chết')) : ''}
       ${extrasSwitchRow('alertOnDeath', tx('Alert when character dies', 'Báo khi nhân vật chết') + alrt.tag, Boolean(d.alertOnDeath), alrt.disabled)}
       ${extrasSwitchRow('alertOnBagFull', tx('Alert when bag is full', 'Báo khi túi đồ đầy') + alrt.tag, Boolean(d.alertOnBagFull), alrt.disabled)}
@@ -1142,6 +1147,13 @@ export class AutoPlayHnmoTabs {
         <button type="button" id="uap-add-spot" class="hnmo-btn"${pat.disabled ? ' disabled' : ''}>${tx('+ Add Spot', '+ Lưu điểm')}</button>
         <button type="button" id="uap-clear-spots" class="hnmo-btn"${pat.disabled ? ' disabled' : ''}>${tx('Clear', 'Xóa điểm')}</button>
       </div>
+
+      ${offLevelAllowed ? `<div class="hnmo-divider"></div>
+      <div class="hnmo-sec-title" data-ap-section="offline">${tx('Auto Play after you leave the game', 'Tự động chơi khi đã thoát game')}</div>
+      <div class="hnmo-sublabel">${tx(
+        'Type /offlevel in chat to keep Auto Play running after you close the game. Your hunting skills, potions, buffs, item pickup, and return-to-spot settings stay active.',
+        'Gõ /offlevel trong chat để tiếp tục Tự động chơi sau khi thoát game. Kỹ năng săn quái, uống thuốc, buff, nhặt đồ và về chỗ cũ vẫn tiếp tục hoạt động.',
+      )}</div>` : ''}
 
       <div class="hnmo-divider"></div>
       <div class="hnmo-sec-title" data-ap-section="stats">${tx('Statistics', 'Thống kê')}</div>
@@ -1259,6 +1271,15 @@ export class AutoPlayHnmoTabs {
       });
     }
 
+    for (const input of root.querySelectorAll<HTMLInputElement>('input[data-pref-num="autoResetStopAt"]')) {
+      input.addEventListener('change', () => {
+        const prefs = this.host.prefs;
+        if (!prefs) return;
+        this.captureInputs();
+        prefs.setAutoResetStopAt(Number(input.value) || 0);
+      });
+    }
+
     for (const input of root.querySelectorAll<HTMLInputElement>('input[data-pref-split]')) {
       input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, ''); });
       input.addEventListener('change', () => {
@@ -1278,8 +1299,10 @@ export class AutoPlayHnmoTabs {
       if (this.badge('extrasTown').disabled) return;
       this.captureInputs();
       const d = this.draft;
-      const next = !(d.returnWhenOutOfPotions && d.returnWhenBagFull && d.sellJunk);
+      const next = !(d.returnWhenOutOfPotions || d.returnWhenBagFull || d.sellJunk);
       d.returnWhenOutOfPotions = d.returnWhenBagFull = d.sellJunk = next;
+      const cfg = this.host.config?.();
+      if (cfg && !this.muhBadge('autoRepair').disabled) cfg.repairItem = next;
       d.preset = 'custom';
       this.render();
       this.host.onDraftChange?.();

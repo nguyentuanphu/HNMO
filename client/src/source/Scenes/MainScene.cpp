@@ -23,6 +23,7 @@
 #include "Engine/Object/ZzzInterface.h"
 #include "Input/Selection.h"
 #include "Render/Effects/ZzzEffect.h"
+#include "MUHelper/MuHelper.h"
 #include "World/MapInfra/MapManager.h"
 #include "UI/Core/SceneUICoordinator.h"
 #include "UI/Core/WindowSystem.h"
@@ -711,6 +712,10 @@ static void RenderGameWorldPass(BYTE& byWaterMap, int width, int height)
         RenderLeaves();
     }
 
+    if (renderEffects)
+    {
+        MUHelper::g_MuHelper.EmitSparkleGuideSprites();
+    }
     { FRAME_PROFILE(Sprites); RenderSprites(); }
     { FRAME_PROFILE(Particles); RenderParticles(); }
 

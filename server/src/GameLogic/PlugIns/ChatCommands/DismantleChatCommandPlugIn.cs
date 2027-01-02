@@ -315,9 +315,11 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
             var expectedJewels = itemDefs.Count > 0
                 ? $" + {string.Join(", ", itemDefs.Select(d => d.Name.ToString()))}"
                 : string.Empty;
+            var noJewelsEn = Bots.BotStore.IsBotSoldItem(item) ? " This item cannot be dismantled into jewels." : string.Empty;
+            var noJewelsVi = Bots.BotStore.IsBotSoldItem(item) ? " Món này không phân giải ra ngọc được." : string.Empty;
             await ShowEnViBlueAsync(player, 
-                $"Confirm dismantle slot {slot}: {itemName} +{item.Level}{optSuffix} -> {zen:N0} Zen{expectedJewels}. Run /dismantle {slot} again within 15s.",
-                $"Xác nhận tách ô {slot}: {itemName} +{item.Level}{optSuffix} -> {zen:N0} Zen{expectedJewels}. Nhập lại /dismantle {slot} trong 15 giây.").ConfigureAwait(false);
+                $"Confirm dismantle slot {slot}: {itemName} +{item.Level}{optSuffix} -> {zen:N0} Zen{expectedJewels}.{noJewelsEn} Run /dismantle {slot} again within 15s.",
+                $"Xác nhận tách ô {slot}: {itemName} +{item.Level}{optSuffix} -> {zen:N0} Zen{expectedJewels}.{noJewelsVi} Nhập lại /dismantle {slot} trong 15 giây.").ConfigureAwait(false);
             return;
         }
 

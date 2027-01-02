@@ -16,6 +16,7 @@ using HNMO.GameLogic.CashShop;
 public sealed partial class NewCoinsGuardTests
 {
     private const string Asks = "new coins: asks GivesNewCoins";
+    private const string GranterAsks = "new coins: only through MissionCoinGranter.GrantRewardAsync, which asks GivesNewCoins";
     private const string Passes = "the writer itself; its callers are listed";
     private const string Moves = "coins change hands, are paid for something or come back";
     private const string Owed = "already owed or paid for before";
@@ -45,9 +46,11 @@ public sealed partial class NewCoinsGuardTests
         ["GameLogic/PlugIns/ItemMarket/MarketReconciler.cs"] = (2, Moves),
         ["GameLogic/PlugIns/LuckyNumber/LuckyNumberPlugIn.cs"] = (1, Asks),
         ["GameLogic/PlugIns/Missions/MissionCoinGranter.cs"] = (1, Asks),
+        ["GameLogic/PlugIns/Missions/MissionsPlugIn.cs"] = (3, GranterAsks),
         ["GameLogic/PlugIns/TopUpMilestones/TopUpMilestonesPlugIn.cs"] = (1, Owed),
         ["GameLogic/PlugIns/Vip/VipDailyCoins.cs"] = (2, Asks),
         ["GameLogic/PlugIns/Vip/VipWallet.cs"] = (4, Moves),
+        ["GameLogic/PlugIns/WorldBosses/WorldBossesPlugIn.cs"] = (1, Asks),
         ["GameLogic/Seasons/SeasonSharedAccounts.cs"] = (3, Passes),
         ["Persistence/EntityFramework/PlayerContext.cs"] = (1, Passes),
         ["Persistence/EntityFramework/PostgresMissedWelcomeCoins.cs"] = (1, Start),

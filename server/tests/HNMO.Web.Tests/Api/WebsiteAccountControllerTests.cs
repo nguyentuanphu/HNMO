@@ -651,6 +651,60 @@ public class WebsiteAccountControllerTests
         Assert.That(disabledSnapshot.GetProperty("cashShopEnabled").GetBoolean(), Is.False);
     }
 
+    /// <summary>Exposes escrowShown, giftCodesEnabled, resetsEnabled, and accountSafetyEnabled and reflects host toggles immediately.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task OverviewExposesEscrowGiftCodesResetsAndSafetyFlagsAsync()
+    {
+        var initial = await this.ReadAsync(0).ConfigureAwait(false);
+        Assert.That(initial.GetProperty("escrowShown").GetBoolean(), Is.False);
+        Assert.That(initial.GetProperty("giftCodesEnabled").GetBoolean(), Is.False);
+        Assert.That(initial.GetProperty("resetsEnabled").GetBoolean(), Is.False);
+        Assert.That(initial.GetProperty("accountSafetyEnabled").GetBoolean(), Is.False);
+
+        using (var setup = this._persistence.CreateNewTypedContext(typeof(HNMO.PlugIns.PlugInConfiguration), false))
+        {
+            foreach (var (type, json) in new[]
+            {
+                (typeof(HNMO.GameLogic.PlugIns.Escrow.EscrowContractsPlugIn), """{"Enabled":true}"""),
+                (typeof(HNMO.GameLogic.PlugIns.GiftCodes.GiftCodesPlugIn), """{}"""),
+                (typeof(HNMO.GameLogic.PlugIns.ResetOptions.ResetOptionsPlugIn), """{}"""),
+                (typeof(HNMO.GameLogic.PlugIns.AccountSafety.AccountSafetyPlugIn), """{}"""),
+            })
+            {
+                var cfg = setup.CreateNew<HNMO.PlugIns.PlugInConfiguration>();
+                cfg.TypeId = type.GUID;
+                cfg.IsActive = true;
+                cfg.CustomConfiguration = json;
+            }
+
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var enabled = await this.ReadAsync(0).ConfigureAwait(false);
+        Assert.That(enabled.GetProperty("escrowShown").GetBoolean(), Is.True);
+        Assert.That(enabled.GetProperty("giftCodesEnabled").GetBoolean(), Is.True);
+        Assert.That(enabled.GetProperty("resetsEnabled").GetBoolean(), Is.True);
+        Assert.That(enabled.GetProperty("accountSafetyEnabled").GetBoolean(), Is.True);
+
+        // Switching Enabled=false on Escrow or IsActive=false on the other three must hide them immediately.
+        using (var update = this._persistence.CreateNewTypedContext(typeof(HNMO.PlugIns.PlugInConfiguration), false))
+        {
+            var rows = (await update.GetAsync<HNMO.PlugIns.PlugInConfiguration>().ConfigureAwait(false)).ToList();
+            rows.First(c => c.TypeId == typeof(HNMO.GameLogic.PlugIns.Escrow.EscrowContractsPlugIn).GUID).CustomConfiguration = """{"Enabled":false}""";
+            rows.First(c => c.TypeId == typeof(HNMO.GameLogic.PlugIns.GiftCodes.GiftCodesPlugIn).GUID).IsActive = false;
+            rows.First(c => c.TypeId == typeof(HNMO.GameLogic.PlugIns.ResetOptions.ResetOptionsPlugIn).GUID).IsActive = false;
+            rows.First(c => c.TypeId == typeof(HNMO.GameLogic.PlugIns.AccountSafety.AccountSafetyPlugIn).GUID).IsActive = false;
+            await update.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var disabled = await this.ReadAsync(0).ConfigureAwait(false);
+        Assert.That(disabled.GetProperty("escrowShown").GetBoolean(), Is.False);
+        Assert.That(disabled.GetProperty("giftCodesEnabled").GetBoolean(), Is.False);
+        Assert.That(disabled.GetProperty("resetsEnabled").GetBoolean(), Is.False);
+        Assert.That(disabled.GetProperty("accountSafetyEnabled").GetBoolean(), Is.False);
+    }
+
     private async ValueTask<JsonElement> ReadAsync(int page)
     {
         var result = (OkObjectResult)await this._controller.OverviewAsync(new("ann", "secret", page)).ConfigureAwait(false);

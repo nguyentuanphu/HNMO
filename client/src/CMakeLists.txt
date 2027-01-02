@@ -1188,17 +1188,42 @@ if (DOTNET_EXECUTABLE)
   # in the build tree only and is consumed by Main via target_sources.
   set(RESXGEN_PROJ "${CMAKE_CURRENT_SOURCE_DIR}/../tools/ResxGen/ResxGen.csproj")
   set(RESX_INPUT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Localization")
+  set(RESX_FILTERED_INPUT_DIR "${CMAKE_BINARY_DIR}/Generated/I18N-input")
   set(RESX_OUTPUT_DIR "${CMAKE_BINARY_DIR}/Generated/I18N")
   file(MAKE_DIRECTORY "${RESX_OUTPUT_DIR}")
 
-  file(GLOB RESX_FILES CONFIGURE_DEPENDS "${RESX_INPUT_DIR}/*.resx")
+  file(GLOB ALL_RESX_FILES CONFIGURE_DEPENDS "${RESX_INPUT_DIR}/*.resx")
+  set(RESX_FILES "")
+  foreach(resx_file IN LISTS ALL_RESX_FILES)
+    get_filename_component(stem "${resx_file}" NAME_WLE)
+    # Keep only English, Vietnamese, and base (<Group>.resx) texts in the installed game build.
+    if (stem MATCHES "\\.(en|vi)$" OR NOT stem MATCHES "\\.")
+      list(APPEND RESX_FILES "${resx_file}")
+    endif()
+  endforeach()
   file(GLOB_RECURSE RESXGEN_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../tools/ResxGen/*.cs")
 
   if (RESX_FILES)
+    # Stage only the kept .resx files into a build-tree directory so ResxGen ignores other locales.
+    file(REMOVE_RECURSE "${RESX_FILTERED_INPUT_DIR}")
+    file(MAKE_DIRECTORY "${RESX_FILTERED_INPUT_DIR}")
+    foreach(resx_file IN LISTS RESX_FILES)
+      file(COPY "${resx_file}" DESTINATION "${RESX_FILTERED_INPUT_DIR}")
+    endforeach()
+
+    # Build-time guard: fail immediately if any non-EN/VI/base .resx file ended up staged.
+    file(GLOB STAGED_RESX_FILES "${RESX_FILTERED_INPUT_DIR}/*.resx")
+    foreach(staged IN LISTS STAGED_RESX_FILES)
+      get_filename_component(staged_stem "${staged}" NAME_WLE)
+      if (NOT (staged_stem MATCHES "\\.(en|vi)$" OR NOT staged_stem MATCHES "\\."))
+        message(FATAL_ERROR "Unexpected non-EN/VI .resx staged for ResxGen: ${staged}")
+      endif()
+    endforeach()
+
     # Compute groups from filenames: Editor.en.resx -> group "Editor".
     set(RESX_GROUPS "")
     foreach(resx_file IN LISTS RESX_FILES)
-      get_filename_component(stem "${resx_file}" NAME_WE)  # Editor.en
+      get_filename_component(stem "${resx_file}" NAME_WLE)  # Editor.en
       string(REGEX REPLACE "\\.[^.]*$" "" group_name "${stem}")
       list(APPEND RESX_GROUPS "${group_name}")
     endforeach()
@@ -1213,7 +1238,7 @@ if (DOTNET_EXECUTABLE)
     endforeach()
 
     mu_native_path("${RESXGEN_PROJ}" RESXGEN_PROJ_NATIVE)
-    mu_native_path("${RESX_INPUT_DIR}" RESX_INPUT_DIR_NATIVE)
+    mu_native_path("${RESX_FILTERED_INPUT_DIR}" RESX_INPUT_DIR_NATIVE)
     mu_native_path("${RESX_OUTPUT_DIR}" RESX_OUTPUT_DIR_NATIVE)
 
     add_custom_command(

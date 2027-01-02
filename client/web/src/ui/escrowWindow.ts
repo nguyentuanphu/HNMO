@@ -366,9 +366,9 @@ export class EscrowWindow {
   private pendingRequestIds = new Map<string, string>();
 
   constructor(private readonly options: EscrowWindowOptions) {
-    this.panel = createHnmoPanel('hnmo-escrow-panel', this.t('Escrow Contracts (Shift+C)', 'Hợp đồng Ký gửi (Shift+C)'));
+    this.panel = createHnmoPanel('hnmo-escrow-panel', this.t('Safe Trades (Shift+C)', 'Giao dịch bảo đảm (Shift+C)'));
     onLanguageChange(() => {
-      this.panel.setTitle(this.t('Escrow Contracts (Shift+C)', 'Hợp đồng Ký gửi (Shift+C)'));
+      this.panel.setTitle(this.t('Safe Trades (Shift+C)', 'Giao dịch bảo đảm (Shift+C)'));
       if (this.panel.isOpen()) this.render();
     });
   }
@@ -533,8 +533,8 @@ export class EscrowWindow {
       return b;
     };
     tabs.append(
-      mkTab('open', `Open Offers (${s?.openContracts?.length ?? 0})`, `Hợp đồng mở (${s?.openContracts?.length ?? 0})`),
-      mkTab('create', 'Create Contract', 'Tạo hợp đồng'),
+      mkTab('open', `Open Offers (${s?.openContracts?.length ?? 0})`, `Giao dịch đang mở (${s?.openContracts?.length ?? 0})`),
+      mkTab('create', 'Create Safe Trade', 'Tạo giao dịch bảo đảm'),
       mkTab('history', `History & Owed (${s?.owedDeliveries?.length ?? 0})`, `Lịch sử & Chờ nhận (${s?.owedDeliveries?.length ?? 0})`),
     );
 
@@ -542,7 +542,7 @@ export class EscrowWindow {
     actions.style.cssText = 'display:flex;gap:6px;align-items:center;';
     if (s?.reputation) {
       const rep = document.createElement('span');
-      rep.title = this.t('Your escrow reputation score (completed / cancelled / lost disputes)', 'Điểm uy tín hợp đồng của bạn');
+      rep.title = this.t('Your safe trade reputation score (completed / cancelled / lost disputes)', 'Điểm uy tín giao dịch bảo đảm của bạn');
       rep.classList.add('hnmo-box', 'hnmo-warn');
       rep.textContent = `${this.t('Rep', 'Uy tín')}: ${s.reputation.score}`;
       actions.append(rep);
@@ -551,7 +551,7 @@ export class EscrowWindow {
     refreshBtn.type = 'button';
     refreshBtn.className = 'hnmo-btn';
     refreshBtn.textContent = this.t('Refresh', 'Làm mới');
-    refreshBtn.title = this.t('Reload live contract state', 'Tải lại danh sách hợp đồng');
+    refreshBtn.title = this.t('Reload live safe trades', 'Tải lại danh sách giao dịch bảo đảm');
     refreshBtn.addEventListener('click', () => this.requestState());
 
     const helpBtn = document.createElement('button');
@@ -559,7 +559,7 @@ export class EscrowWindow {
     helpBtn.className = 'hnmo-btn';
     helpBtn.id = 'escrow-in-game-help-btn';
     helpBtn.textContent = '?';
-    helpBtn.title = this.t('How Escrow Contracts work', 'Hướng dẫn Hợp đồng Ký gửi');
+    helpBtn.title = this.t('How Safe Trades work', 'Hướng dẫn Giao dịch bảo đảm');
     helpBtn.classList.add('hnmo-btn-primary');
     helpBtn.addEventListener('click', () => {
       this.showHelp = !this.showHelp;
@@ -591,14 +591,14 @@ export class EscrowWindow {
 
     if (!s) {
       const loading = document.createElement('p');
-      loading.textContent = this.t('Loading contracts...', 'Đang tải hợp đồng...');
+      loading.textContent = this.t('Loading safe trades...', 'Đang tải giao dịch bảo đảm...');
       root.append(loadingLine(loading));
       return;
     }
 
     if (!s.enabled) {
       const off = document.createElement('p');
-      off.textContent = this.t('Escrow contracts are disabled on this server.', 'Hợp đồng ký gửi đang tạm tắt trên server.');
+      off.textContent = this.t('Safe trades are disabled on this server.', 'Giao dịch bảo đảm đang tạm tắt trên server.');
       root.append(off);
       return;
     }
@@ -620,7 +620,7 @@ export class EscrowWindow {
     filter.type = 'text';
     filter.value = this.filterText;
     filter.placeholder = this.t('Search seller, item, ID...', 'Tìm người bán, món đồ, mã...');
-    filter.title = this.t('Filter open contracts', 'Lọc danh sách hợp đồng');
+    filter.title = this.t('Filter open safe trades', 'Lọc danh sách giao dịch bảo đảm');
     filter.style.cssText = 'flex:1;min-width:160px;';
     filter.addEventListener('input', () => {
       this.filterText = filter.value;
@@ -629,7 +629,7 @@ export class EscrowWindow {
 
     const hvLabel = document.createElement('label');
     hvLabel.style.cssText = 'display:flex;align-items:center;gap:4px;';
-    hvLabel.title = this.t('Confirm high-value contracts before accepting', 'Xác nhận chấp nhận hợp đồng giá trị lớn');
+    hvLabel.title = this.t('Confirm high-value safe trades before accepting', 'Xác nhận chấp nhận giao dịch bảo đảm giá trị lớn');
     const hvCb = document.createElement('input');
     hvCb.type = 'checkbox';
     hvCb.checked = this.confirmHighValue;
@@ -644,7 +644,7 @@ export class EscrowWindow {
       pin.maxLength = 4;
       pin.value = this.pinInput;
       pin.placeholder = 'PIN';
-      pin.title = this.t('4-digit second password required for contracts', 'Mật khẩu cấp 2 (4 chữ số)');
+      pin.title = this.t('4-digit second password required for safe trades', 'Mật khẩu cấp 2 (4 chữ số)');
       pin.style.cssText = 'width:76px;';
       pin.addEventListener('input', () => { this.pinInput = pin.value; });
       controls.append(pin);
@@ -664,7 +664,7 @@ export class EscrowWindow {
     if (list.length === 0) {
       const empty = document.createElement('p');
       empty.classList.add('hnmo-muted');
-      empty.textContent = this.t('No matching open escrow contracts.', 'Không có hợp đồng ký gửi nào đang mở.');
+      empty.textContent = this.t('No matching open safe trades.', 'Không có giao dịch bảo đảm nào đang mở.');
       root.append(empty);
       return;
     }
@@ -792,7 +792,7 @@ export class EscrowWindow {
           const cancelBtn = document.createElement('button');
           cancelBtn.type = 'button';
           cancelBtn.className = 'hnmo-btn';
-          cancelBtn.textContent = this.t('Cancel Contract', 'Hủy hợp đồng');
+          cancelBtn.textContent = this.t('Cancel Safe Trade', 'Hủy giao dịch bảo đảm');
           cancelBtn.classList.add('danger');
           cancelBtn.addEventListener('click', () => this.sendAction(3, { contractId: c.contractId }));
           btns.append(cancelBtn);
@@ -812,7 +812,7 @@ export class EscrowWindow {
           const cancelBtn = document.createElement('button');
           cancelBtn.type = 'button';
           cancelBtn.className = 'hnmo-btn';
-          cancelBtn.textContent = this.t('Cancel Contract', 'Hủy hợp đồng');
+          cancelBtn.textContent = this.t('Cancel Safe Trade', 'Hủy giao dịch bảo đảm');
           cancelBtn.classList.add('danger');
           cancelBtn.addEventListener('click', () => this.sendAction(3, { contractId: c.contractId }));
           btns.append(cancelBtn);
@@ -910,8 +910,8 @@ export class EscrowWindow {
         const cancelBtn = document.createElement('button');
         cancelBtn.type = 'button';
         cancelBtn.className = 'hnmo-btn';
-        cancelBtn.textContent = this.t('Cancel Contract', 'Hủy hợp đồng');
-        cancelBtn.title = this.t('Cancel this open contract and reclaim escrowed goods', 'Hủy hợp đồng để nhận lại đồ');
+        cancelBtn.textContent = this.t('Cancel Safe Trade', 'Hủy giao dịch bảo đảm');
+        cancelBtn.title = this.t('Cancel this open safe trade and reclaim locked goods', 'Hủy giao dịch bảo đảm để nhận lại đồ');
         cancelBtn.disabled = this.actionInFlight || c.frozenByAdmin || st === 'Frozen';
         cancelBtn.classList.add('danger');
         cancelBtn.addEventListener('click', () => this.sendAction(3, { contractId: c.contractId }));
@@ -921,7 +921,7 @@ export class EscrowWindow {
         buyBtn.type = 'button';
         buyBtn.className = 'hnmo-btn';
         buyBtn.textContent = this.t('Accept & Pay', 'Chấp nhận & Trả');
-        buyBtn.title = this.t('Pay asking price + fee share and receive contract goods atomically', 'Thanh toán giá hợp đồng và nhận đồ ngay');
+        buyBtn.title = this.t('Pay asking price + fee share and receive safe trade goods atomically', 'Thanh toán giá giao dịch bảo đảm và nhận đồ ngay');
         buyBtn.disabled = this.actionInFlight || c.frozenByAdmin || st === 'Frozen';
         buyBtn.classList.add('hnmo-btn-primary');
         buyBtn.addEventListener('click', () => {
@@ -966,7 +966,7 @@ export class EscrowWindow {
 
     const bagHeader = document.createElement('div');
     bagHeader.classList.add('hnmo-warn', 'hnmo-strong');
-    bagHeader.textContent = this.t('1. Select bag items to escrow (optional):', '1. Chọn vật phẩm trong túi để ký gửi (tùy chọn):');
+    bagHeader.textContent = this.t('1. Select bag items for safe trade (optional):', '1. Chọn vật phẩm trong túi để giao dịch bảo đảm (tùy chọn):');
     form.append(bagHeader);
 
     const bagGrid = document.createElement('div');
@@ -995,11 +995,11 @@ export class EscrowWindow {
     row2.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;';
 
     const zenWrap = this.labeledInput(
-      this.t('Escrow Zen', 'Zen ký gửi'),
+      this.t('Trade Zen', 'Zen giao dịch'),
       this.escrowedZenInput,
       'number',
       (v) => { this.escrowedZenInput = v; },
-      this.t('Optional Zen placed into escrow', 'Số Zen đưa vào ký gửi'),
+      this.t('Optional Zen placed into this safe trade', 'Số Zen đưa vào giao dịch bảo đảm'),
     );
 
     const jewelWrap = document.createElement('div');
@@ -1049,7 +1049,7 @@ export class EscrowWindow {
         this.priceAmountInput,
         'number',
         (v) => { this.priceAmountInput = v; },
-        this.t('VND price for this contract', 'Số tiền VNĐ của hợp đồng'),
+        this.t('VND price for this safe trade', 'Số tiền VNĐ của giao dịch bảo đảm'),
       );
       row3.append(vndWrap);
       if (this.createMode === 'DirectVnd') {
@@ -1085,17 +1085,17 @@ export class EscrowWindow {
         this.priceAmountInput,
         'number',
         (v) => { this.priceAmountInput = v; },
-        this.t('Contract price paid by buyer', 'Giá người mua cần trả'),
+        this.t('Price paid by buyer', 'Giá người mua cần trả'),
       );
       row3.append(curWrap, amtWrap);
     }
 
     const dlWrap = this.labeledInput(
-      this.t('Deadline (hours)', 'Hạn hợp đồng (giờ)'),
+      this.t('Deadline (hours)', 'Hạn giao dịch (giờ)'),
       this.deadlineHoursInput,
       'number',
       (v) => { this.deadlineHoursInput = v; },
-      this.t('Hours before unaccepted contract auto-returns', 'Số giờ tự hoàn hàng nếu chưa có người nhận'),
+      this.t('Hours before unaccepted trade auto-returns', 'Số giờ tự hoàn hàng nếu chưa có người nhận'),
     );
 
     row3.append(dlWrap);
@@ -1141,7 +1141,7 @@ export class EscrowWindow {
         this.bankAccountNumber,
         'text',
         (v) => { this.bankAccountNumber = v; },
-        this.t('Hidden from buyer until they accept the contract', 'Chỉ hiện cho người mua sau khi họ nhấn nhận hợp đồng'),
+        this.t('Hidden from buyer until they accept the safe trade', 'Chỉ hiện cho người mua sau khi họ nhấn nhận giao dịch bảo đảm'),
       );
       const nameWrap = this.labeledInput(
         this.t('Account Holder', 'Tên chủ TK'),
@@ -1185,13 +1185,13 @@ export class EscrowWindow {
     hvCb.type = 'checkbox';
     hvCb.checked = this.confirmHighValue;
     hvCb.addEventListener('change', () => { this.confirmHighValue = hvCb.checked; });
-    hvLabel.append(hvCb, document.createTextNode(this.t('Confirm high-value escrow contract', 'Xác nhận hợp đồng giá trị cao')));
+    hvLabel.append(hvCb, document.createTextNode(this.t('Confirm high-value safe trade', 'Xác nhận giao dịch bảo đảm giá trị cao')));
 
     const submit = document.createElement('button');
     submit.type = 'button';
     submit.className = 'hnmo-btn';
-    submit.textContent = this.t('Lock Goods & Create Contract', 'Khóa đồ & Tạo hợp đồng');
-    submit.title = this.t('Move selected goods atomically into escrow', 'Chuyển đồ vào trạng thái ký gửi nguyên tử');
+    submit.textContent = this.t('Lock Goods & Create Safe Trade', 'Khóa đồ & Tạo giao dịch bảo đảm');
+    submit.title = this.t('Move selected goods atomically into a safe trade', 'Chuyển đồ vào trạng thái giao dịch bảo đảm an toàn');
     submit.disabled = this.actionInFlight;
     submit.classList.add('hnmo-btn-primary');
     submit.addEventListener('click', () => {
@@ -1358,13 +1358,13 @@ export class EscrowWindow {
     const histTitle = document.createElement('strong');
     histTitle.style.cssText = 'display:block;margin:10px 0 6px;';
     histTitle.classList.add('hnmo-warn');
-    histTitle.textContent = this.t('Recent Closed Contracts', 'Lịch sử hợp đồng gần đây');
+    histTitle.textContent = this.t('Recent Closed Safe Trades', 'Lịch sử giao dịch bảo đảm gần đây');
     root.append(histTitle);
 
     if (!s.historyContracts || s.historyContracts.length === 0) {
       const empty = document.createElement('p');
       empty.classList.add('hnmo-muted');
-      empty.textContent = this.t('No completed or cancelled contracts yet.', 'Chưa có hợp đồng lịch sử.');
+      empty.textContent = this.t('No completed or cancelled safe trades yet.', 'Chưa có lịch sử giao dịch bảo đảm.');
       root.append(empty);
       return;
     }

@@ -20,7 +20,7 @@ import type { ServerPriceList, ShopCategory, ShopPackage } from '../game/cashSho
 import { drawItem } from './itemIcons.js';
 import { openDocument } from './rml.js';
 import type { RmlDocument, RmlModel } from './rml.js';
-import { onLanguageChange, translate } from '../i18n.js';
+import { currentLanguage, onLanguageChange, translate } from '../i18n.js';
 import { fitCentredLines, fitElementLine, fittedPanelScale, measureText, nativeTextPx, themeFontsReady, uiScale } from './nativeText.js';
 import { confirmOpen, dismissConfirm, showConfirm, type DialogLine } from './gameDialogs.js';
 import { ItemTooltipView } from './itemTooltipView.js';
@@ -287,6 +287,8 @@ export class CashShop {
   private paymentsEnabled = false;
   private bannerLink = '';
   /** The gift button is pressed: the next package is chosen to be given, not bought. */
+  private readonly saleEndsAtMs = new Map<number, number>();
+  private saleCountdownTimer: number | null = null;
   private giftMode = false;
   /** Runs while the refresh button is locked. */
   private refreshTimer: number | null = null;
@@ -391,6 +393,10 @@ export class CashShop {
   /** CInGameShop::Close: tells the server and closes. */
   close(): void {
     if (!this.doc) return;
+    if (this.saleCountdownTimer !== null) {
+      window.clearInterval(this.saleCountdownTimer);
+      this.saleCountdownTimer = null;
+    }
     this.send('CashShopOpenState', { IsClosed: true });
     this.cancelChoice();
     this.giftMode = false;
@@ -1008,11 +1014,16 @@ export class CashShop {
     const boxes = [...(this.doc?.root.querySelectorAll<HTMLElement>('.igs-package-item') ?? [])];
     const scale = uiScale();
     boxes.forEach((box, i) => {
-      const code = shown[i]?.itemCode ?? -1;
+      const pack = shown[i];
+      const code = pack?.itemCode ?? -1;
       const signature = `${code}:${scale}`;
-      if (box.dataset.drawn === signature) return;
+      if (box.dataset.drawn === signature) {
+        this.updateSaleBadge(box, pack);
+        return;
+      }
       box.dataset.drawn = signature;
       box.replaceChildren();
+      this.updateSaleBadge(box, pack);
       const item = itemOfCode(code);
       if (!item) return;
       const canvas = document.createElement('canvas');
@@ -1027,6 +1038,7 @@ export class CashShop {
   // ---------- packets (D2) ----------
 
   handle(bytes: Uint8Array): void {
+    if (bytes[0] === 0xc2 && bytes[3] === 0xf5 && bytes[4] === 0x88 && bytes.length >= 7) { this.takeSaleTimers(bytes); return; }
     if (bytes[0] === 0xc2 && bytes[3] === 0xd2 && bytes[4] === 0x16 && bytes.length >= 15) { this.takeServerPrices(read<ServerPriceList>('ServerToClient', 'CashShopPricesExtended', bytes)); return; }
     if (bytes[0] !== 0xc1 || bytes[2] !== 0xd2) return;
     const sub = bytes[3];
@@ -1069,6 +1081,79 @@ export class CashShop {
       });
     } else if (sub === 0x0b) {
       this.useResult(u(bytes, 4));
+    }
+  }
+
+  // The server sends C2 F5 88 right after CashShopPricesExtended with seconds remaining per package (0 = no end).
+  // Track with monotonic performance.now() so a wrong player clock cannot skew the countdown.
+  private takeSaleTimers(bytes: Uint8Array): void {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const count = view.getUint16(5, true);
+    const now = performance.now();
+    this.saleEndsAtMs.clear();
+    for (let i = 0; i < count; i++) {
+      const offset = 7 + i * 8;
+      if (offset + 8 > bytes.length) break;
+      const packageSeq = view.getUint32(offset, true);
+      const secondsLeft = view.getUint32(offset + 4, true);
+      if (secondsLeft > 0) {
+        this.saleEndsAtMs.set(packageSeq, now + secondsLeft * 1000);
+      }
+    }
+    this.ensureSaleCountdownTimer();
+    this.sync();
+  }
+
+  private ensureSaleCountdownTimer(): void {
+    if (this.saleEndsAtMs.size === 0 || !this.doc) {
+      if (this.saleCountdownTimer !== null) {
+        window.clearInterval(this.saleCountdownTimer);
+        this.saleCountdownTimer = null;
+      }
+      return;
+    }
+    if (this.saleCountdownTimer === null) {
+      this.saleCountdownTimer = window.setInterval(() => {
+        if (!this.doc || this.saleEndsAtMs.size === 0) {
+          this.ensureSaleCountdownTimer();
+          return;
+        }
+        const shown = this.displayPackages;
+        const boxes = [...(this.doc.root.querySelectorAll<HTMLElement>('.igs-package-item') ?? [])];
+        boxes.forEach((box, i) => this.updateSaleBadge(box, shown[i]));
+      }, 1000);
+    }
+  }
+
+  private updateSaleBadge(box: HTMLElement, pack: ShopPackage | undefined): void {
+    const card = box.closest<HTMLElement>('.igs-package') ?? box;
+    const existing = card.querySelector<HTMLElement>('.igs-sale-countdown');
+    const endsAt = pack ? this.saleEndsAtMs.get(pack.seq) : undefined;
+    if (!pack || endsAt === undefined) {
+      existing?.remove();
+      return;
+    }
+    const label = formatSaleRemaining(endsAt - performance.now());
+    const line = existing ?? document.createElement('div');
+    line.className = 'igs-sale-countdown';
+    line.textContent = label;
+    if (!existing) {
+      Object.assign(line.style, {
+        position: 'absolute',
+        left: '105px',
+        top: '96px',
+        width: '104px',
+        height: '11px',
+        lineHeight: '11px',
+        fontSize: '9px',
+        textAlign: 'center',
+        whiteSpace: 'nowrap',
+        overflow: 'hidden',
+        color: '#ffd166',
+        pointerEvents: 'none',
+        zIndex: '2',
+      });
+      card.append(line);
     }
   }
 
@@ -1141,4 +1226,18 @@ export class CashShop {
       default: void messageInGame(IGS_TEXT.error2, IGS_TEXT.unknown);
     }
   }
+}
+
+export function formatSaleRemaining(remainingMs: number): string {
+  const isVi = currentLanguage() === 'vi';
+  const totalSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
+  if (totalSeconds === 0) return isVi ? 'Hết hạn' : 'Sale ended';
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  if (days > 0) return isVi ? `Còn ${days}n ${hours}g` : `${days}d ${hours}h left`;
+  if (hours > 0) return isVi ? `Còn ${hours}g ${minutes}p` : `${hours}h ${minutes}m left`;
+  if (minutes > 0) return isVi ? `Còn ${minutes}p ${seconds}s` : `${minutes}m ${seconds}s left`;
+  return isVi ? `Còn ${seconds}s` : `${seconds}s left`;
 }

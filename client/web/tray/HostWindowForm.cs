@@ -101,6 +101,7 @@ internal sealed class HostWindowForm : Form
     private readonly HostSetupPanel _setupPanel;
     private bool _setupOpenedFromSettings;
     private bool _setupCompleted;
+    private bool _fullWindowSetupActive;
     private bool _sawNoHostAccount;
     private Icon? _customWindowIcon;
     private int _selectedSection;
@@ -184,7 +185,7 @@ internal sealed class HostWindowForm : Form
     private TrayStatus _currentStatus = TrayStatus.Starting;
     private JsonElement? _lastSummary;
     private string? _summaryError;
-    private string _gameName = "HenryN Mu Online";
+    private string _gameName = "HNMO";
     private PictureBox? _logoBox;
     private string _logoUrl = string.Empty;
     private Image? _customLogoImage;
@@ -948,6 +949,8 @@ internal sealed class HostWindowForm : Form
             this._setupCompleted = false;
             this.RefreshSetupPanelVisibility(forceShowForNewAccount: true);
         };
+        this._setupPanel.WebViewAvailabilityChanged += (_, _) => this.RefreshSetupPanelVisibility();
+        this._setupPanel.StopServerRequested += async (_, _) => await this.StopHnmoAsync().ConfigureAwait(true);
 
         this.Controls.Add(body);
         this.Controls.Add(this._creditFooterPanel);
@@ -1220,7 +1223,7 @@ internal sealed class HostWindowForm : Form
         this._summaryError = null;
         this._gameName = summary.TryGetProperty("gameName", out var gn) && gn.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(gn.GetString())
             ? gn.GetString()!.Trim()
-            : "HenryN Mu Online";
+            : "HNMO";
         this._lastVersion = summary.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "—" : "—";
         this._serverTitleLabel.Text = this._gameName;
         this.Text = this._gameName;
@@ -1508,7 +1511,9 @@ internal sealed class HostWindowForm : Form
         " · HNMO Developments chỉ phát triển phần mềm; server này do chủ server vận hành.",
         this._tray.Settings.Language);
 
-    private bool HnmoUp => !this._tray.IsStoppedByHost && this._currentStatus is not (TrayStatus.Stopping or TrayStatus.Stopped);
+    private bool HnmoUp => !this._tray.IsStoppedByHost && this._currentStatus == TrayStatus.Ready && !this.StartupFailed;
+
+    private bool HostAnswers => !this._tray.IsStoppedByHost && this._lastSummary is not null && this._summaryError is null && this._currentStatus is not (TrayStatus.Stopping or TrayStatus.Stopped);
 
     private void ApplyLocalization()
     {
@@ -1618,10 +1623,25 @@ internal sealed class HostWindowForm : Form
     /// No host account yet (owner 21 Dec / i349): Admin panel becomes "Sign up" / "Đăng ký", and Players, Connection, Events and
     /// Settings are locked with a hint. Switches back as soon as the summary says the account exists.
     /// </summary>
+    private void ApplyReadyTexts(bool locked)
+    {
+        var effectiveStatus = this.StartupFailed ? TrayStatus.Error : this._currentStatus;
+        var suffixEn = this.HnmoUp ? string.Empty : TrayState.NotReadySuffix(effectiveStatus, "en");
+        var suffixVi = this.HnmoUp ? string.Empty : TrayState.NotReadySuffix(effectiveStatus, "vi");
+        this.SetActionText(
+            "admin-panel",
+            (locked ? "Sign up" : "Admin panel") + suffixEn,
+            (locked ? "Đăng ký" : "Trang quản trị") + suffixVi);
+        this.SetActionText(
+            "web-game",
+            "Web game" + suffixEn,
+            "Mở game web" + suffixVi);
+    }
+
     private void ApplyHostAccountState()
     {
         var locked = this.NoHostAccount;
-        this.SetActionText("admin-panel", locked ? "Sign up" : "Admin panel", locked ? "Đăng ký" : "Trang quản trị");
+        this.ApplyReadyTexts(locked);
         var hintsPresent = this._lockHints.Count > 0;
         foreach (var (page, stack) in this._stacks)
         {
@@ -1685,7 +1705,19 @@ internal sealed class HostWindowForm : Form
         var showSetup = forceShowForNewAccount
             || HostSetupFlow.ShouldShowSetupByItself(!this.NoHostAccount, this._setupCompleted)
             || this._setupOpenedFromSettings;
+        // Only when HNMO is ready, no interrupted restore waits, and the host account doesn't exist yet:
+        // otherwise startup progress, "Get my data back", and Stop/Restart must stay visible.
+        var fullWindowSetup = showSetup
+            && this.NoHostAccount
+            && this._setupPanel.IsWebViewAvailable
+            && this.HnmoUp
+            && !this.HasInterruptedRestore;
+        this._fullWindowSetupActive = fullWindowSetup;
         this._setupPanel.Visible = showSetup;
+        this._headerPanel.Visible = !fullWindowSetup;
+        this._bannersContainer.Visible = !fullWindowSetup;
+        this._creditFooterPanel.Visible = !fullWindowSetup;
+        this._noAccountCard.Visible = this.NoHostAccount && !fullWindowSetup;
         if (!showSetup)
         {
             return;
@@ -1878,6 +1910,13 @@ internal sealed class HostWindowForm : Form
         {
             text = this.T("HNMO is stopped. Press Start HNMO to start it again.", "HNMO đã tắt. Bấm Bật HNMO để chạy lại.");
         }
+        else if (this._currentStatus == TrayStatus.Error || this.StartupFailed)
+        {
+            var reason = TrayState.ReadStartError(this._tray.RootDir, DateTimeOffset.UtcNow.AddDays(-1), new System.Globalization.CultureInfo(this.CurrentLanguage));
+            text = !string.IsNullOrWhiteSpace(reason)
+                ? reason
+                : this.T("HNMO could not start. Press Start HNMO to try again, or open the log.", "HNMO không khởi động được. Bấm Bật HNMO để thử lại hoặc mở nhật ký.");
+        }
         else if (this._summaryError is { } err && this.HnmoUp)
         {
             text = TrayState.SummaryErrorText(err, this.CurrentLanguage);
@@ -1885,16 +1924,36 @@ internal sealed class HostWindowForm : Form
 
         this._statusLineLabel.Text = text ?? string.Empty;
         this._statusLineLabel.Visible = text is not null;
+
+        var isVi = string.Equals(this.CurrentLanguage, "vi", StringComparison.OrdinalIgnoreCase);
+        var isError = this._currentStatus == TrayStatus.Error || this.StartupFailed;
+        var setupStatus = text;
+        if (string.IsNullOrWhiteSpace(setupStatus))
+        {
+            setupStatus = this._currentStatus switch
+            {
+                TrayStatus.Starting => this.T("Starting HNMO…", "Đang khởi động HNMO…"),
+                TrayStatus.Stopping => this.T("Stopping HNMO…", "Đang tắt HNMO…"),
+                TrayStatus.Stopped => this.T("HNMO is stopped.", "HNMO đã tắt."),
+                _ => null,
+            };
+        }
+
+        var stopEnabled = this.IsActionAllowed("stop-hnmo");
+        this._setupPanel.UpdateServerStatus(setupStatus, isError, isVi, stopEnabled);
     }
 
     private void UpdateHeaderBadgeAndBanners()
     {
+        var anySeasonRunning = this._realms.Any(r => IsRealmUp(r.State));
+        var badgeStatus = this.StartupFailed ? TrayStatus.Error : this._currentStatus;
         var (badgeText, tone) = TrayState.ResolveHostBadge(
-            this._currentStatus,
+            badgeStatus,
             this._desktopReady,
             this._webGameReady,
             this._maintenanceMode ?? false,
-            this.CurrentLanguage);
+            this.CurrentLanguage,
+            anySeasonRunning);
 
         var (badgeBack, badgeFore) = ColorsForTone(tone);
         this._statusBadgeLabel.BackColor = badgeBack;
@@ -1997,8 +2056,9 @@ internal sealed class HostWindowForm : Form
         this._interruptedRestoreText.Text = this.T(
             $"The seasons can't start now. Your data from before the restore ({TrayState.FormatOrDash(this._interruptedRestoreTime)}) is safe.",
             $"Hiện chưa bật được season nào. Dữ liệu trước khi khôi phục ({TrayState.FormatOrDash(this._interruptedRestoreTime)}) vẫn còn.");
-        this._noAccountCard.Visible = this.NoHostAccount;
-        this._bannersContainer.Visible = this.HasInterruptedRestore || showStartup || relayWarning || this._countdownActive || this._hasActionError || this.NoHostAccount;
+        this._noAccountCard.Visible = this.NoHostAccount && !this._fullWindowSetupActive;
+        this._bannersContainer.Visible = !this._fullWindowSetupActive
+            && (this.HasInterruptedRestore || showStartup || relayWarning || this._countdownActive || this._hasActionError || this.NoHostAccount);
         var bw = this.BannerWidth();
         foreach (Control banner in this._bannersContainer.Controls)
         {
@@ -3476,15 +3536,16 @@ internal sealed class HostWindowForm : Form
         {
             case "start-hnmo":
                 return this._currentStatus is not TrayStatus.Stopping
-                    && (stoppedByHost || this._currentStatus is TrayStatus.Stopped);
+                    && (stoppedByHost || this._currentStatus is TrayStatus.Stopped or TrayStatus.Error || this.StartupFailed);
             case "restart-hnmo":
-            case "stop-hnmo":
                 return this.HnmoUp;
+            case "stop-hnmo":
+                return !stoppedByHost && this._currentStatus is not (TrayStatus.Stopping or TrayStatus.Stopped);
             case "cancel-restart":
                 return this.HnmoUp && this._countdownActive;
             case "restore-undo":
             case "restore-discard":
-                return this.HnmoUp && this.HasInterruptedRestore && !this._busyActions.Any(k => k.StartsWith("restore", StringComparison.Ordinal));
+                return this.HostAnswers && this.HasInterruptedRestore && !this._busyActions.Any(k => k.StartsWith("restore", StringComparison.Ordinal));
             case "create-account":
             case "create-account-offline":
                 return this.HnmoUp && this.NoHostAccount;
@@ -3494,6 +3555,7 @@ internal sealed class HostWindowForm : Form
             case "hub-link":
                 return this.HnmoUp;
             case "view-logs":
+            case "quick-guide":
             case "open-save-folder":
             case "settings-language":
             case "online-players":
@@ -3529,6 +3591,8 @@ internal sealed class HostWindowForm : Form
 
     private void UpdateButtonStates()
     {
+        // Only the texts: the setup pane must not start before the host has answered.
+        this.ApplyReadyTexts(this.NoHostAccount);
         foreach (var (key, list) in this._actionButtons)
         {
             var enabled = !this._busyActions.Contains(key) && this.IsActionAllowed(key);

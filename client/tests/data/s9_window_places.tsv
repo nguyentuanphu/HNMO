@@ -305,9 +305,6 @@ gold_bowman	GoldArcher	g_mcGoldArcher			0	0	327	639	-	-
 gold_bowman	GoldArcher	g_mcGoldArcher	serial_back	mcGoldArcher/@5	109	433	113	24	-	-
 gold_bowman	GoldArcher	g_mcGoldArcher	serial_field	mcGoldArcher/tiCertifyInput	112	436	105	16.6	12	2
 gold_bowman	GoldArcher	g_mcGoldArcher	frame_corner_close	mcGoldArcher/btnClose	272	42.5	19	19	-	-
-mu_helper_config	MacroMain	g_mcMacroMain/mcMacroMain			690	50	327	639	-	-
-mu_helper_config	MacroMain	g_mcMacroMain/mcMacroMain	title	tfTitle	751.35	94.1	200	17.8	12	2
-mu_helper_config	MacroMain	g_mcMacroMain/mcMacroMain	btn_exit	btnClose	961.8	92.5	19	19	-	-
 quick_command	QuickCommand	g_mcQuickCommand			0	0	145	187	-	-
 quick_command	QuickCommand	g_mcQuickCommand	name	mcQuickCommand/tfTitle	24	11	99	17.8	12	2
 friend_shell	SnsWindow	g_mcSnsWindow			0	0	327	639	-	-

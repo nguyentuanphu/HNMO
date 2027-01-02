@@ -221,7 +221,7 @@ test('183: renderOpenTab shows exact price/fee/total sums and buttons send Actio
     assert.match(txt, /Price: 200,000 VND \| Service Fee: 50/);
     assert.match(txt, /Price: 300,000 VND \| Host Fee: 15,000 VND/);
 
-    win.panel.body.findButtons('Cancel Contract')[0].click();
+    win.panel.body.findButtons('Cancel Safe Trade')[0].click();
     assert.equal(sent[sent.length - 1].Action, 3);
     assert.equal(sent[sent.length - 1].contractId, 'c-coin-mine');
 
@@ -264,7 +264,7 @@ test('185: renderCreateTab computes fee preview sums and sends Actions 1, 5, and
     const txt = win.panel.body.allText();
     assert.ok(txt.includes('Buyer pays: 1,100 | You receive: 1,000'));
 
-    win.panel.body.findButtons('Lock Goods & Create Contract')[0].click();
+    win.panel.body.findButtons('Lock Goods & Create Safe Trade')[0].click();
     assert.equal(sent[0].Action, 1);
     assert.equal(sent[0].priceAmount, 1000);
     assert.equal(sent[0].escrowedZen, 5000);
@@ -278,14 +278,14 @@ test('185: renderCreateTab computes fee preview sums and sends Actions 1, 5, and
     win.bankAccountNumber = '1234';
     win.bankAccountName = 'A';
     win.handlePacket(statePacket(baseState()));
-    win.panel.body.findButtons('Lock Goods & Create Contract')[0].click();
+    win.panel.body.findButtons('Lock Goods & Create Safe Trade')[0].click();
     assert.ok(sent[1], `expected sent[1], messages=${JSON.stringify(messages)}`);
     assert.equal(sent[1].Action, 5);
     assert.equal(sent[1].bankAccountNumber, '1234');
 
     win.createMode = 'HostVnd';
     win.handlePacket(statePacket(baseState()));
-    win.panel.body.findButtons('Lock Goods & Create Contract')[0].click();
+    win.panel.body.findButtons('Lock Goods & Create Safe Trade')[0].click();
     assert.equal(sent[2].Action, 11);
   } finally {
     restore();

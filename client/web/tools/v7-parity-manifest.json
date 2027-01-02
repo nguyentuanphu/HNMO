@@ -403,10 +403,6 @@
       "kind": "desktop",
       "desktopRml": "move_command.rml"
     },
-    "muHelperPanel.ts": {
-      "kind": "helper",
-      "note": "Unified 5-tab AutoPlay / MU Helper + Ultimate & Offline AutoPlay panel model (100% real game art)."
-    },
     "muunWindow.ts": {
       "kind": "desktop",
       "desktopRml": "muun_window.rml"

@@ -62,7 +62,7 @@ public sealed class PartyVoiceHostSettings
     }
 
     /// <summary>Resolves the default per-season settings file (<c>save/party-voice.json</c>).</summary>
-    public static string ResolveDefaultPath() => Path.Combine(AppContext.BaseDirectory, "save", "party-voice.json");
+    public static string ResolveDefaultPath() => Path.Combine(HnmoSaveFolder.Default.Directory, "party-voice.json");
 
     /// <summary>Loads settings from disk, falling back to default OFF with empty STUN list.</summary>
     public static PartyVoiceHostSettings Load(string? path = null)

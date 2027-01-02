@@ -18,6 +18,8 @@ import { dismissConfirm } from './gameDialogs.js';
 export const TRADE_MIN_LEVEL = 6;
 /** How long the own OK button waits after the offer changed (MyTradeWaitAfterChange: 150 frames at 25 per second). */
 const TRADE_WAIT_MS = 6000;
+/** Prevents rapid double/triple OK presses from flipping CHECKED/UNCHECKED while a slow packet is in flight. */
+const TRADE_OK_LOCK_MS = 1500;
 
 const ButtonState = { UNCHECKED: 0, CHECKED: 1, RED: 2 } as const;
 type ButtonState = (typeof ButtonState)[keyof typeof ButtonState];
@@ -103,6 +105,9 @@ export class Trade {
   alert = false;
   /** The zen asked for with SetTradeMoney, until the server confirms it (m_nTempMyTradeGold). */
   private requestedGold = 0;
+  /** Until when the OK button stays locked after a press (cleared early on server RED / close). */
+  private okLockUntil = 0;
+  private okLockTimer: ReturnType<typeof setTimeout> | null = null;
   /** A trade request is waiting for this player's answer. */
   requestPending = false;
   /** Called when a trade opens or ends (for tests and the HUD). */
@@ -229,6 +234,7 @@ export class Trade {
     this.view.partner.clear();
     this.view.warnings.clear();
     this.requestedGold = 0;
+    this.clearOkLock();
     this.active = true;
     this.session++;
     await this.itemWindows.openTrade();
@@ -297,6 +303,7 @@ export class Trade {
       this.view.myConfirmed = false;
       this.view.partnerConfirmed = false;
       this.view.waitUntil = performance.now() + TRADE_WAIT_MS;
+      this.clearOkLock();
     }
     this.itemWindows.trade.refresh();
   }
@@ -320,6 +327,7 @@ export class Trade {
     this.view.warnings.clear();
     this.view.myConfirmed = false;
     this.view.partnerConfirmed = false;
+    this.clearOkLock();
     this.active = false;
     this.session++;
     dismissConfirm('trade-zen-dialog');
@@ -338,10 +346,26 @@ export class Trade {
     this.itemWindows.trade.refresh();
   }
 
-  // CTrade::AlertTrade: the own OK switches.
+  private clearOkLock(): void {
+    this.okLockUntil = 0;
+    if (this.okLockTimer !== null) {
+      clearTimeout(this.okLockTimer);
+      this.okLockTimer = null;
+    }
+  }
+
+  // CTrade::AlertTrade: the own OK switches, locked briefly so rapid triple-clicks don't flip on/off/on.
   private toggleConfirm(): void {
+    if (performance.now() < this.okLockUntil) return;
     this.view.myConfirmed = !this.view.myConfirmed;
     this.alert = true;
+    this.okLockUntil = performance.now() + TRADE_OK_LOCK_MS;
+    if (this.okLockTimer !== null) clearTimeout(this.okLockTimer);
+    this.okLockTimer = setTimeout(() => {
+      this.okLockTimer = null;
+      this.okLockUntil = 0;
+      if (this.isOpen) this.itemWindows.trade.refresh();
+    }, TRADE_OK_LOCK_MS);
     this.send(this.view.myConfirmed ? ButtonState.CHECKED : ButtonState.UNCHECKED);
     this.itemWindows.trade.refresh();
   }
@@ -368,9 +392,9 @@ export class Trade {
     this.toggleConfirm();
   }
 
-  /** The own OK may be pressed: a trade is open, its wait after a change is over and no item is on the cursor. */
+  /** The own OK may be pressed: a trade is open, its wait after a change is over, not locked by a recent press, and no item is on the cursor. */
   private mayConfirm(): boolean {
-    return this.isOpen && performance.now() >= this.view.waitUntil && !this.itemWindows.picked.source;
+    return this.isOpen && performance.now() >= this.view.waitUntil && performance.now() >= this.okLockUntil && !this.itemWindows.picked.source;
   }
 
   // The zen button (trade_zen_click, SendRequestMyGoldInput): an amount up to the money plus what's in already.

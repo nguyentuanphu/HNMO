@@ -95,6 +95,26 @@ public sealed class HnmoSaveFolder
                 return Path.Combine(this.Directory, Path.GetRelativePath(programSave, full));
             }
 
+            // Tidy 1.1.0 layout (<root>/app/server/): default "../save/..." configs resolve to <root>/app/save/...
+            // Map them into <root>/save when this save folder is <root>/save.
+            var parent = Path.GetDirectoryName(program);
+            if (parent is not null
+                && string.Equals(Path.GetFileName(parent), "app", StringComparison.OrdinalIgnoreCase)
+                && Path.GetDirectoryName(parent) is { } grandParent
+                && Same(this.Directory, Path.Combine(grandParent, ProgramSaveName)))
+            {
+                var appSave = Path.Combine(parent, ProgramSaveName);
+                if (Same(full, appSave))
+                {
+                    return this.Directory;
+                }
+
+                if (IsUnder(full, appSave))
+                {
+                    return Path.Combine(this.Directory, Path.GetRelativePath(appSave, full));
+                }
+            }
+
             if (Same(directory, program) && (!rooted || IsStateFileName(fileName)))
             {
                 return Path.Combine(this.Directory, fileName);

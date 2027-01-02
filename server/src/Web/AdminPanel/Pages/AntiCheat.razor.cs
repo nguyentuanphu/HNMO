@@ -5,8 +5,9 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
-using HNMO.Web.AdminPanel.Services;
+using System.IO;
 using System.Text.Json;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns.AntiCheat;
 using HNMO.Persistence;
@@ -63,9 +64,21 @@ public partial class AntiCheat : ComponentBase
 
     private string L(string en, string vi) => IsVi ? vi : en;
 
+    private string AuditStatePath()
+    {
+        if (!string.IsNullOrWhiteSpace(this._configuration?.FileName))
+        {
+            return this._configuration.FileName;
+        }
+
+        var defaultSaveDir = Path.GetDirectoryName(HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))
+            ?? Path.Combine(AppContext.BaseDirectory, "save");
+        return Path.Combine(defaultSaveDir, HNMO.GameLogic.PlugIns.HnmoStateStore.StateFileName);
+    }
+
     private void ReloadAudit()
     {
-        var path = this._configuration?.FileName ?? ("../save/" + HNMO.GameLogic.PlugIns.HnmoStateStore.StateFileName);
+        var path = this.AuditStatePath();
         var store = AntiCheatAuditStore.Open(path);
         this._hostZone = HNMO.GameLogic.PlugIns.HnmoStateStore.ResolveTimeZone(null);
         this._entries = store.ListRecent();
@@ -74,7 +87,7 @@ public partial class AntiCheat : ComponentBase
 
     private void ClearAudit()
     {
-        var path = this._configuration?.FileName ?? ("../save/" + HNMO.GameLogic.PlugIns.HnmoStateStore.StateFileName);
+        var path = this.AuditStatePath();
         AntiCheatAuditStore.Open(path).Clear();
         this._entries = [];
         this._statusIsError = false;
@@ -83,7 +96,7 @@ public partial class AntiCheat : ComponentBase
 
     private void DismissPlayFlag(string id)
     {
-        var path = this._configuration?.FileName ?? ("../save/" + HNMO.GameLogic.PlugIns.HnmoStateStore.StateFileName);
+        var path = this.AuditStatePath();
         AntiCheatAuditStore.Open(path).DismissPlayFlag(id);
 
         // Also when another admin was faster: it's gone from the list either way.

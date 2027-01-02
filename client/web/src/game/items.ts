@@ -5,6 +5,7 @@
 import { loadItemLooks, type ItemPlace, type LookItem } from './itemLooks.js';
 import { drawnItemModel } from './itemVariants.js';
 import { currentLanguage } from '../i18n.js';
+import { translateItemNamesOn } from '../ui/settingsWindow.js';
 import { currentSeason, onSeasonChange, type SeasonKey } from '../dataRoot.js';
 import { appendSeasonToUrl } from '../launchSeason.js';
 
@@ -383,6 +384,7 @@ export function* allItemDefinitions(): Generator<{ group: number; definition: It
 export function localizedItemName(definition: Pick<ItemDefinition, 'name'> | null | undefined, language = currentLanguage()): string {
   const name = definition?.name;
   if (!name) return '';
+  if (!translateItemNamesOn()) return name.en ?? name[language] ?? '';
   return (name[language] || name.en) ?? '';
 }
 

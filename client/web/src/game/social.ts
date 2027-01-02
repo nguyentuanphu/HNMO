@@ -14,6 +14,7 @@ import { Messenger } from './messenger.js';
 import { GuildInfoWindow, GuildMakeWindow, GuildWarScoreHud } from '../ui/guildWindows.js';
 import { FriendWindow } from '../ui/friendWindows.js';
 import { audioSystem } from '../audio/audioSystem.js';
+import { whisperSoundOn } from '../ui/settingsWindow.js';
 import { confirmInGame } from '../ui/confirmDialog.js';
 import type { Connection } from '../net/connection.js';
 import type { Character } from './characters.js';
@@ -130,7 +131,7 @@ export function setupSocial(options: SocialOptions): Social {
       if (chat.blockWhisper) return;
       const decoder = new TextDecoder();
       const cut = (from: number, to: number) => { const raw = bytes.subarray(from, to); const end = raw.indexOf(0); return decoder.decode(end < 0 ? raw : raw.subarray(0, end)); };
-      sound('SOUND_WHISPER');
+      if (whisperSoundOn()) sound('SOUND_WHISPER');
       chat.add(cut(13, bytes.length), 'whisper', cut(3, 13));
     } else if (bytes[2] === 0x0c && bytes.length >= 4 && bytes[3] === 0) {
       // ReceiveChatWhisperResult

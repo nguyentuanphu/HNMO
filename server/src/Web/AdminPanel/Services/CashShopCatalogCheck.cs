@@ -101,7 +101,17 @@ public static class CashShopCatalogCheck
     /// <param name="package">The package.</param>
     /// <param name="classicOnly">Whether Classic 0.97d catalog rules apply.</param>
     /// <returns><c>true</c>, if the package can be bought; otherwise, <c>false</c>.</returns>
-    public static bool IsSellable(CashShopPackage package, bool classicOnly) => package.IsForSale && CanBeSold(package, classicOnly);
+    public static bool IsSellable(CashShopPackage package, bool classicOnly) => IsSellable(package, classicOnly, DateTime.UtcNow);
+
+    /// <summary>
+    /// Determines whether a player can buy the package at <paramref name="utcNow"/>, optionally enforcing Classic 0.97d item limits.
+    /// </summary>
+    /// <param name="package">The package.</param>
+    /// <param name="classicOnly">Whether Classic 0.97d catalog rules apply.</param>
+    /// <param name="utcNow">The current UTC timestamp.</param>
+    /// <returns><c>true</c>, if the package can be bought; otherwise, <c>false</c>.</returns>
+    public static bool IsSellable(CashShopPackage package, bool classicOnly, DateTime utcNow) =>
+        package.IsForSale && package.IsWithinSaleWindow(utcNow) && CanBeSold(package, classicOnly);
 
     /// <summary>
     /// Determines whether a player could buy the package if it was for sale: its products can be
@@ -160,6 +170,13 @@ public static class CashShopCatalogCheck
         if (package.IsBundle && package.Price < 0)
         {
             issues.Add(Resources.CashShopIssueNegativeBundlePrice);
+        }
+
+        if (!package.HasValidSaleWindow())
+        {
+            issues.Add(L(
+                "Sale end time must be after the sale start time.",
+                "Thời gian kết thúc bán phải sau thời gian bắt đầu bán."));
         }
 
         foreach (var product in package.Products.OrderBy(p => p.PriceSequence))
@@ -237,6 +254,22 @@ public static class CashShopCatalogCheck
         if (!package.IsForSale)
         {
             badges.Add(("host-hidden", "text-bg-secondary", L("Host-hidden", "Chủ máy đang ẩn")));
+        }
+
+        switch (package.GetSaleWindowState(DateTime.UtcNow))
+        {
+            case CashShopSaleWindowState.Invalid:
+                badges.Add(("sale-invalid", "text-bg-danger", L("Invalid sale window", "Lịch bán không hợp lệ")));
+                break;
+            case CashShopSaleWindowState.NotStarted:
+                badges.Add(("sale-scheduled", "text-bg-info", L("Scheduled", "Chưa mở bán")));
+                break;
+            case CashShopSaleWindowState.Ended:
+                badges.Add(("sale-ended", "text-bg-secondary", L("Sale ended", "Đã hết hạn bán")));
+                break;
+            case CashShopSaleWindowState.Active:
+                badges.Add(("sale-active", "text-bg-warning", L("Limited time", "Bán có thời hạn")));
+                break;
         }
 
         if (badges.Count == 0 && IsSellable(package, classicOnly))

@@ -203,6 +203,7 @@ namespace mu::ui::window
         int   GetPointedItemIndex() const;
         int   FindManaItemIndex() const;
         int   FindHealingItemIndex() const;
+        int   FindShieldPotionItemIndex() const;
 
         void  SetStandbyItemKey(DWORD dwItemKey);
         DWORD GetStandbyItemKey() const;

@@ -312,7 +312,7 @@ export class MuunWindow {
     }
 
     if (!s.enabled) {
-      note(tx('Muuns are off on this server (Season 9 realms only).', 'Muun đang tắt trên server này (chỉ có ở Season 9).'));
+      note(tx('Muuns are off on this server (Season 9 only).', 'Muun đang tắt trên server này (chỉ có ở Season 9).'));
       return;
     }
 

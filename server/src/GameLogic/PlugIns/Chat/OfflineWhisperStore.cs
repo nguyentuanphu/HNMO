@@ -112,6 +112,65 @@ public sealed class OfflineWhisperStore
     }
 
     /// <summary>
+    /// Lists the waiting whispers of a receiver, oldest first, without removing them.
+    /// </summary>
+    /// <param name="receiver">The receiver's character name.</param>
+    /// <param name="nowUtc">The current time.</param>
+    /// <returns>The whispers which aren't too old.</returns>
+    public IReadOnlyList<OfflineWhisper> Peek(string receiver, DateTime nowUtc)
+    {
+        lock (this._lock)
+        {
+            if (!this._whispers.TryGetValue(receiver, out var list))
+            {
+                return [];
+            }
+
+            return list.Where(w => !this.IsExpired(w, nowUtc)).OrderBy(w => w.SentUtc).ToList();
+        }
+    }
+
+    /// <summary>
+    /// Removes the specified delivered whispers of a receiver and saves.
+    /// </summary>
+    /// <param name="receiver">The receiver's character name.</param>
+    /// <param name="delivered">The whispers that were actually sent.</param>
+    public void Remove(string receiver, IReadOnlyCollection<OfflineWhisper> delivered)
+    {
+        if (delivered.Count == 0)
+        {
+            return;
+        }
+
+        lock (this._lock)
+        {
+            if (!this._whispers.TryGetValue(receiver, out var list))
+            {
+                return;
+            }
+
+            var removed = false;
+            foreach (var w in delivered)
+            {
+                if (list.Remove(w))
+                {
+                    removed = true;
+                }
+            }
+
+            if (list.Count == 0)
+            {
+                this._whispers.Remove(receiver);
+            }
+
+            if (removed)
+            {
+                this.Save();
+            }
+        }
+    }
+
+    /// <summary>
     /// Takes the waiting whispers of a receiver, oldest first; they're removed from the store.
     /// </summary>
     /// <param name="receiver">The receiver's character name.</param>

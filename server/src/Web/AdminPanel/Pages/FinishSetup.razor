@@ -99,11 +99,14 @@ else
                 <h2 class="h5 mb-0" id="wizard-step-1-title">@(this._isFullMode ? L("Step 1 of 5 — Seasons & HNMO Hub", "Bước 1 / 5 — Các season & HNMO Hub") : L("Step 1 of 3 — Seasons & HNMO Hub", "Bước 1 / 3 — Các season & HNMO Hub"))</h2>
                 @if (this._isFullMode)
                 {
-                    <div class="d-flex flex-wrap gap-2">
-                        <a class="btn btn-sm btn-outline-secondary" id="wizard-seasons-link" href="seasons">@L("Seasons & Worlds", "Các Season & Thế giới")</a>
-                        <a class="btn btn-sm btn-outline-secondary" id="wizard-step1-host-settings-link" href="host-settings">@L("Server settings", "Cài đặt server")</a>
-                        <a class="btn btn-sm btn-outline-secondary" id="wizard-website-plugin-link" href="plugins">@L("Website Plug-in", "Plug-in Website")</a>
-                    </div>
+                    <details class="wizard-more-settings" id="wizard-step1-more-settings">
+                        <summary class="small text-body-secondary">@L("More settings (leaves setup)", "Thêm cài đặt (rời khỏi thiết lập)")</summary>
+                        <div class="d-flex flex-wrap gap-2 mt-2">
+                            <a class="btn btn-sm btn-outline-secondary" id="wizard-seasons-link" href="seasons">@L("Seasons & Worlds", "Các Season & Thế giới")</a>
+                            <a class="btn btn-sm btn-outline-secondary" id="wizard-step1-host-settings-link" href="host-settings">@L("Server settings", "Cài đặt server")</a>
+                            <a class="btn btn-sm btn-outline-secondary" id="wizard-website-plugin-link" href="plugins">@L("Website Plug-in", "Plug-in Website")</a>
+                        </div>
+                    </details>
                 }
             </div>
             <div class="card-body">
@@ -118,7 +121,7 @@ else
                 {
                     <div class="alert alert-info mb-3" id="wizard-hub-tier-info">
                         <strong>@L("Community plan season access:", "Quyền chạy season ở gói Cộng đồng:")</strong>
-                        @L(" Without linking an HNMO Hub account, Community hosts can run 1 active season at a time. Linking your Google / HNMO Hub account (100% free) unlocks all 4 seasons at once: Season 6.3, Season 9, Arena, and Classic 0.97d.", " Khi chưa liên kết tài khoản HNMO Hub, server Cộng đồng chỉ chạy 1 season cùng lúc. Liên kết tài khoản Google / HNMO Hub (hoàn toàn miễn phí) sẽ mở khóa cả 4 season cùng lúc: Season 6.3, Season 9, Đấu trường và Classic 0.97d.")
+                        @L(" Without linking an HNMO Hub account, Community hosts can run 1 active season, 3 players, and 10 bots. Linking your Google / HNMO Hub account (100% free) unlocks all 4 seasons at once: Season 6.3, Season 9, Arena, and Classic 0.97d.", " Khi chưa liên kết tài khoản HNMO Hub, server Cộng đồng chỉ chạy 1 season, 3 người chơi và 10 bot. Liên kết tài khoản Google / HNMO Hub (hoàn toàn miễn phí) sẽ mở khóa cả 4 season cùng lúc: Season 6.3, Season 9, Đấu trường và Classic 0.97d.")
                     </div>
                 }
 
@@ -268,7 +271,7 @@ else
                                 <span class="small text-body-secondary">
                                     @(this._snapshot.Seasons.SeasonNineDataAvailable
                                         ? L("Muun, Pentagram, Master 330 & S9 events.", "Muun, Ngũ Hành Pentagram, Master 330 & sự kiện S9.")
-                                        : L("Season 9 data pack (Data/packs/s9) is missing in this folder.", "Thư mục này chưa có gói dữ liệu Season 9 (Data/packs/s9)."))
+                                        : L("The Season 9 pack is missing in this folder.", "Thư mục này chưa có gói dữ liệu Season 9."))
                                 </span>
                             </span>
                         </label>
@@ -341,13 +344,16 @@ else
         <section class="card" id="wizard-step-2" aria-labelledby="wizard-step-2-title">
             <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <h2 class="h5 mb-0" id="wizard-step-2-title">@(this._isFullMode ? L("Step 2 of 5 — Brand", "Bước 2 / 5 — Thương hiệu") : L("Step 2 of 3 — Brand", "Bước 2 / 3 — Thương hiệu"))</h2>
-                <div class="d-flex flex-wrap gap-2">
-                    <a class="btn btn-sm btn-outline-secondary" id="wizard-brand-link" href="host-profile">@L("Host profile & Logo", "Hồ sơ server & Logo")</a>
-                    @if (this.IsWhiteLabelAllowed)
-                    {
-                        <a class="btn btn-sm btn-outline-secondary" id="wizard-brand-page-link" href="brand">@L("Brand & Identity", "Thương hiệu & Nhận diện")</a>
-                    }
-                </div>
+                <details class="wizard-more-settings" id="wizard-step2-more-settings">
+                    <summary class="small text-body-secondary">@L("More settings (leaves setup)", "Thêm cài đặt (rời khỏi thiết lập)")</summary>
+                    <div class="d-flex flex-wrap gap-2 mt-2">
+                        <a class="btn btn-sm btn-outline-secondary" id="wizard-brand-link" href="host-profile">@L("Host profile & Logo", "Hồ sơ server & Logo")</a>
+                        @if (this.IsWhiteLabelAllowed)
+                        {
+                            <a class="btn btn-sm btn-outline-secondary" id="wizard-brand-page-link" href="brand">@L("Brand & Identity", "Thương hiệu & Nhận diện")</a>
+                        }
+                    </div>
+                </details>
             </div>
             <div class="card-body">
                 @if (!this.IsWhiteLabelAllowed)
@@ -470,7 +476,7 @@ else
                             @if (string.Equals(this._defaultSeason, "classic", StringComparison.Ordinal))
                             {
                                 <div class="form-text text-warning" id="wizard-classic-autoplay-note">
-                                    @L("Classic 0.97d locks AutoPlay OFF.", "Classic 0.97d khóa AutoPlay ở trạng thái TẮT.")
+                                    @L("Classic 0.97d turns Auto Play off by default. You can turn it on in Classic settings.", "Classic 0.97d mặc định tắt Tự động chơi. Bạn có thể bật lại trong cài đặt Classic.")
                                 </div>
                             }
                         </div>
@@ -642,14 +648,14 @@ else
                                         @bind:after="this.OnSmtpProviderChanged">
                                     <option value="@SetupWizardSmtpProviders.Gmail">@("Gmail")</option>
                                     <option value="@SetupWizardSmtpProviders.Outlook">@("Outlook")</option>
-                                    <option value="@SetupWizardSmtpProviders.Other">@L("Other (custom SMTP)", "Khác (SMTP tùy chỉnh)")</option>
+                                    <option value="@SetupWizardSmtpProviders.Other">@L("Other (custom mail server)", "Khác (hộp thư tự nhập)")</option>
                                 </select>
                                 @if (!this.IsCustomSmtpProvider)
                                 {
                                     <div class="form-text" id="wizard-smtp-preset-hint">
                                         @(this._snapshot.NetworkAndMail.SmtpProvider == SetupWizardSmtpProviders.Outlook
-                                            ? L("Auto-filled: smtp.office365.com (port 587, STARTTLS). Enter your email and app password.", "Tự điền: smtp.office365.com (cổng 587, STARTTLS). Nhập email và mật khẩu ứng dụng.")
-                                            : L("Auto-filled: smtp.gmail.com (port 587, STARTTLS). Enter your Gmail address and app password.", "Tự điền: smtp.gmail.com (cổng 587, STARTTLS). Nhập địa chỉ Gmail và mật khẩu ứng dụng."))
+                                            ? L("Auto-filled: smtp.office365.com (port 587). Enter your email and app password.", "Tự điền: smtp.office365.com (cổng 587). Nhập email và mật khẩu ứng dụng.")
+                                            : L("Auto-filled: smtp.gmail.com (port 587). Enter your Gmail address and app password.", "Tự điền: smtp.gmail.com (cổng 587). Nhập địa chỉ Gmail và mật khẩu ứng dụng."))
                                     </div>
                                 }
                             </div>

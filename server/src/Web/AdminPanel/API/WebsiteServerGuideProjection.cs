@@ -76,8 +76,17 @@ public static class WebsiteServerGuideProjection
 
     /// <summary>Tells whether the website may list a package at all.</summary>
     /// <param name="package">The package.</param>
-    /// <returns><c>true</c>, when it's for sale for a known coin.</returns>
-    internal static bool IsOffered(CashShopPackage package) => package.IsForSale && Enum.IsDefined(package.CoinType);
+    /// <returns><c>true</c>, when it's for sale for a known coin and inside its sale window.</returns>
+    internal static bool IsOffered(CashShopPackage package) => IsOffered(package, DateTime.UtcNow);
+
+    /// <summary>Tells whether the website may list a package at <paramref name="utcNow"/>.</summary>
+    /// <param name="package">The package.</param>
+    /// <param name="utcNow">The current UTC timestamp.</param>
+    /// <returns><c>true</c>, when it's for sale for a known coin and inside its sale window.</returns>
+    internal static bool IsOffered(CashShopPackage package, DateTime utcNow) =>
+        package.IsForSale
+        && package.IsWithinSaleWindow(utcNow)
+        && Enum.IsDefined(package.CoinType);
 
     /// <summary>Gets the products of a package which the website lists; all or none of a bundle.</summary>
     /// <param name="package">The package.</param>

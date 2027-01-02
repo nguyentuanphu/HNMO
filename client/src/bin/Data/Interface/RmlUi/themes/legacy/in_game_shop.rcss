@@ -77,6 +77,7 @@
 .igs-package-name { top: 34px; height: 17px; color: #ffffff; }
 /* Two lines stand a little lower: the frame's line is right above them, and Vietnamese has marks there. */
 .igs-package-name .fit-wrap { padding-top: 0.22em; }
+.igs-package-sale-time { position: absolute; left: 105px; top: 96px; width: 104px; height: 11px; color: #ffd166; font-size: 9px; text-align: center; pointer-events: none; }
 .igs-package-price { top: 108px; height: 14px; color: #ffeea1; }
 .igs-buy { left: 162px; top: 126px; }
 

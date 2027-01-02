@@ -61,6 +61,9 @@ public static class HostSetupFlow
     /// <summary>Admin route for the post-login setup checklist wizard.</summary>
     public const string FinishSetupPath = "/finish-setup";
 
+    /// <summary>Browser claim route exchanging <c>X-HNMO-Host-Token</c> for the HttpOnly <c>hnmo_admin_host_token</c> cookie.</summary>
+    public const string BrowserClaimPath = "/api/host-setup/claim";
+
     /// <summary>Internal one-time loopback sign-in code exchange route on the local AdminPanel.</summary>
     public const string EmbeddedCodeIssuePath = "/api/host-setup/embedded-code";
 

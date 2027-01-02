@@ -130,6 +130,8 @@ public:
     // Takes a part of the server's prices. When all are here, the windows which show an old one close, and the number of
     // the list is returned: the server waits for it.
     std::optional<std::uint32_t> TakeServerPrices(std::span<const std::uint8_t> message);
+    void SetSaleTimers(std::span<const std::uint8_t> message) { m_ServerPrices.SetSaleTimers(message); }
+    [[nodiscard]] std::optional<std::uint32_t> GetSaleSecondsLeft(std::int32_t packageSeq) const { return m_ServerPrices.SecondsLeft(packageSeq); }
     // Rises with each new list: a confirmation which shows an older price isn't valid any more.
     int GetPriceListRevision() const { return m_iPriceListRevision; }
     void PriceListChanged();

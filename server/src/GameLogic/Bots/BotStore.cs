@@ -433,14 +433,17 @@ internal sealed class BotStore
         return 0;
     }
 
-    private static TimeSpan GetNatureOpenDuration(Player bot)
-        => BotNature.Of(bot)?.Leaning switch
+    internal static TimeSpan GetNatureOpenDuration(Player bot, Random? random = null)
+    {
+        var rng = random ?? Random.Shared;
+        return BotNature.Of(bot)?.Leaning switch
         {
-            BotNature.Leanings.Talking => TimeSpan.FromMinutes(15),
-            BotNature.Leanings.Fighting => TimeSpan.FromMinutes(8),
-            BotNature.Leanings.Training => TimeSpan.FromMinutes(6),
-            _ => OpenDuration,
+            BotNature.Leanings.Talking => TimeSpan.FromMinutes(rng.Next(11, 16)),
+            BotNature.Leanings.Fighting => TimeSpan.FromMinutes(rng.Next(7, 12)),
+            BotNature.Leanings.Training => TimeSpan.FromMinutes(rng.Next(6, 10)),
+            _ => TimeSpan.FromMinutes(rng.Next(6, 16)),
         };
+    }
 
     private static TimeSpan GetNaturePause(Player bot)
         => BotNature.Of(bot)?.Leaning switch

@@ -9,10 +9,11 @@ namespace
 constexpr float BeforeWindowsDepth = 0.5f; // RenderObjectDescription(), RenderInterface()
 constexpr float TooltipDepth = 10.69f;     // just under the message boxes, see below
 constexpr float MessageBoxDepth = 10.7f;   // CNewUIMessageBoxMng
-// UI::Notices::Render(): the original drew the notices after every window. They stay over every window and the
-// options screen but go under the tooltip, so a notice never hides the rows of the tooltip being read (i176), and
-// so under the message boxes too, which draw over the tooltip.
-constexpr float NoticesDepth = 10.68f;
+// UI::Notices::Render(): event/system notices sit above the background chat/system logs and
+// slide notice band, and strictly below every open window (including Auto Play, inventory,
+// character, social windows, HUD, options, tooltips, and message boxes) so notices never
+// cover an open window in any season or theme.
+constexpr float NoticesDepth = 1.97f;
 constexpr float SceneBalloonDepth = 29.0f; // CUIMng::Render(): balloons, then its windows
 constexpr float SceneWindowDepth = 30.0f;
 constexpr float OverSceneWindowsDepth = 30.5f; // a main-scene window opened over CUIMng's windows
@@ -88,7 +89,6 @@ constexpr DocumentPlacement Placements[] = {
     {"lucky_coin_exchange.rml", 4.2f, MainScene},
     {"lucky_coin_registration.rml", 4.2f, MainScene},
     {"mu_helper_bar.rml", 4.3f, MainScene}, // the location bar (CNewUIHeroPositionInfo)
-    {"ultimate_autoplay_window.rml", 4.3f, MainScene}, // floating Ultimate Auto Play HUD pill
     {"guild_make.rml", 4.3f, MainScene},
     {"guild_info.rml", 4.5f, MainScene},
     {"npc_shop.rml", 4.55f, MainScene},

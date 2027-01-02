@@ -51,7 +51,7 @@ internal static class PlugInRegistries
     {
         foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
         {
-            if (Get(assembly) is not { } registry)
+            if (assembly.IsDynamic || Get(assembly) is not { } registry)
             {
                 continue;
             }

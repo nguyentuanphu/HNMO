@@ -74,8 +74,8 @@
                             {
                                 <option value="@BanTargetKind.CharacterMute">@L("Character Chat Mute", "Cấm chat nhân vật")</option>
                             }
-                            <option value="@BanTargetKind.NetworkBan">@L("Network Ban (salted IP hash)", "Khóa IP mạng (mã băm muối)")</option>
-                            <option value="@BanTargetKind.DeviceBan">@L("Device Ban (salted device hash)", "Khóa thiết bị (mã băm muối)")</option>
+                            <option value="@BanTargetKind.NetworkBan">@L("Network Ban (by IP)", "Khóa IP mạng")</option>
+                            <option value="@BanTargetKind.DeviceBan">@L("Device Ban (by device)", "Khóa thiết bị")</option>
                         </select>
                     </div>
 
@@ -84,7 +84,7 @@
                         <input id="ban-target"
                                class="form-control form-control-sm"
                                maxlength="256"
-                               title="@L("Exact account login or character name, or IP/device string (salted hash only is stored for network/device)", "Nhập chính xác tên tài khoản, nhân vật, IP hoặc thiết bị")"
+                               title="@L("Exact account login, character name, IP address, or device", "Nhập chính xác tên tài khoản, nhân vật, IP hoặc thiết bị")"
                                @bind="this._target" />
                     </div>
 

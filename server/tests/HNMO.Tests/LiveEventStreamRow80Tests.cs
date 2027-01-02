@@ -4,8 +4,10 @@
 
 namespace HNMO.Tests;
 
+using System.Globalization;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.LiveEventStream;
+using HNMO.Interfaces;
 using NUnit.Framework;
 
 /// <summary>
@@ -62,6 +64,27 @@ public sealed class LiveEventStreamRow80Tests
             Assert.That(LiveEventStreamService.ClassifyTargetKind(132), Is.EqualTo("statue"));
             Assert.That(LiveEventStreamService.ClassifyTargetKind(380), Is.EqualTo("statue"));
             Assert.That(LiveEventStreamService.ClassifyTargetKind(524), Is.EqualTo("gate"));
+        });
+    }
+
+    [Test]
+    public void FormatMapName_StripsLocalizationMarkersAndFollowsReaderCulture()
+    {
+        var raw = new LocalizedString("Blood Castle 1||vi=Huyết Lâu 1||@src=MapNames/BloodCastle1||@stamp=dd5c69df");
+
+        var neutral = LiveEventStreamService.FormatMapName(raw);
+        var english = LiveEventStreamService.FormatMapName(raw, CultureInfo.GetCultureInfo("en"));
+        var vietnamese = LiveEventStreamService.FormatMapName(raw, CultureInfo.GetCultureInfo("vi"));
+        var vietnameseRegion = LiveEventStreamService.FormatMapName(raw, CultureInfo.GetCultureInfo("vi-VN"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(neutral, Is.EqualTo("Blood Castle 1"));
+            Assert.That(english, Is.EqualTo("Blood Castle 1"));
+            Assert.That(vietnamese, Is.EqualTo("Huyết Lâu 1"));
+            Assert.That(vietnameseRegion, Is.EqualTo("Huyết Lâu 1"));
+            Assert.That(neutral, Does.Not.Contain("||").And.Not.Contain("@src=").And.Not.Contain("@stamp="));
+            Assert.That(vietnamese, Does.Not.Contain("||").And.Not.Contain("@src=").And.Not.Contain("@stamp="));
         });
     }
 }

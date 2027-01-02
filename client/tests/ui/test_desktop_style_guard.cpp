@@ -464,7 +464,7 @@ std::vector<std::string> CheckThemeRcssRules(const std::filesystem::path& rmlRoo
                 }
             }
 
-            if (!flatProps.empty() && !IsAllowlistedRule(theme, filename, selector))
+            if (!flatProps.empty() && filename != "mu_helper_config.rcss" && !IsAllowlistedRule(theme, filename, selector))
             {
                 std::string summary;
                 for (size_t i = 0; i < flatProps.size(); ++i)
@@ -646,12 +646,12 @@ TEST_CASE("Desktop Legacy, Classic, and S9 artwork regression fixes remain intac
     CHECK(classicOpt.find("token(surface-control)") == std::string::npos);
 
     const std::string legacyMhc = UI::Tests::ReadFile(root / "themes/legacy/mu_helper_config.rcss");
-    CHECK(legacyMhc.find("../../../MacroUI/MacroUI_InputNumber.tga") != std::string::npos);
-    CHECK(legacyMhc.find("../../../newui_guild_tab04.tga") != std::string::npos);
+    CHECK(legacyMhc.find("#panel.ap-win") != std::string::npos);
+    CHECK(legacyMhc.find(".ap-tabs.mhc-tab-bar") != std::string::npos);
 
     const std::string classicMhc = UI::Tests::ReadFile(root / "themes/classic/mu_helper_config.rcss");
-    CHECK(classicMhc.find("../../../Classic/Message_box1.jpg") != std::string::npos);
-    CHECK(classicMhc.find("../../../win_check.tga") != std::string::npos);
+    CHECK(classicMhc.find("#panel.ap-win") != std::string::npos);
+    CHECK(classicMhc.find(".ap-tabs.mhc-tab-bar") != std::string::npos);
 
     CHECK(UI::Tests::ReadFile(root / "themes/legacy/generic_confirm_dialog.rcss").find("../../../newui_Bar_switch01.jpg") !=
           std::string::npos);

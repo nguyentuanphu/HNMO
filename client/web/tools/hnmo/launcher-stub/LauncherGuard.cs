@@ -121,11 +121,27 @@ internal static class LauncherGuard
                && normalized.IndexOf(".zip", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
-    /// <summary>Evaluates all first-run safety checks before spawning <c>app/web/HNMO.exe</c>.</summary>
+    /// <summary>
+    /// Returns <see langword="false"/> when launching the desktop launcher window (<c>Start HNMO.exe</c>)
+    /// so <c>HNMO Server.exe</c> exits immediately (allowing updates to replace it and letting a second
+    /// double-click reach the tray's show-window signal).
+    /// </summary>
+    public static bool ShouldWaitForChild(string? targetBinaryPath, bool wantsConsole, bool headless)
+    {
+        if (wantsConsole || headless || string.IsNullOrEmpty(targetBinaryPath))
+        {
+            return true;
+        }
+
+        return !string.Equals(Path.GetFileName(targetBinaryPath), "Start HNMO.exe", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Evaluates all first-run safety checks before spawning <c>app/launcher/Start HNMO.exe</c> (or <c>app/web/HNMO.exe</c> when headless).</summary>
     public static LauncherPreflightOutcome Evaluate(
         string rootDir,
         Func<string, bool>? isNetworkDrive = null,
-        Func<string, bool>? isDirWritable = null)
+        Func<string, bool>? isDirWritable = null,
+        bool preferHeadless = false)
     {
         if (IsUncOrNetworkPath(rootDir, isNetworkDrive))
         {
@@ -166,6 +182,7 @@ internal static class LauncherGuard
                 "Phát hiện tệp Desktop Client nằm chung thư mục với HNMO Server. Hãy chuyển Desktop Client sang thư mục riêng (HNMO-Client trên ổ hệ thống).");
         }
 
+        string trayExe = Path.Combine(appDir, "launcher", "Start HNMO.exe");
         string webDir = Path.Combine(appDir, "web");
         string exePath = Path.Combine(webDir, "HNMO.exe");
         string dllPath = Path.Combine(webDir, "HNMO.dll");
@@ -173,7 +190,11 @@ internal static class LauncherGuard
 
         string? targetBinary = null;
         string? targetDotnet = null;
-        if (File.Exists(portableDotnet) && File.Exists(dllPath))
+        if (!preferHeadless && File.Exists(trayExe))
+        {
+            targetBinary = trayExe;
+        }
+        else if (File.Exists(portableDotnet) && File.Exists(dllPath))
         {
             targetDotnet = portableDotnet;
             targetBinary = dllPath;
@@ -198,8 +219,8 @@ internal static class LauncherGuard
         {
             return new LauncherPreflightOutcome(
                 LauncherExitCode.MissingDataPacks,
-                "Game data packs are missing. Ensure app/Data/packs or Data/packs is present.",
-                "Thiếu gói dữ liệu trò chơi. Hãy kiểm tra thư mục app/Data/packs hoặc Data/packs.");
+                "Game files are missing. Extract the full archive again.",
+                "Thiếu tệp trò chơi. Hãy giải nén lại toàn bộ gói cài đặt.");
         }
 
         bool writable = isDirWritable is not null ? isDirWritable(dataDir) : ProbeDirectoryWritable(dataDir);

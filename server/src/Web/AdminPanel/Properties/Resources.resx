@@ -4799,7 +4799,7 @@
     <value>Ports and public address</value>
   </data>
   <data name="HostSettingsBridgeSection" xml:space="preserve">
-    <value>Web bridge and launcher</value>
+    <value>Web game and launcher</value>
   </data>
   <data name="HostSettingsDatabaseSection" xml:space="preserve">
     <value>Database connection</value>

@@ -443,7 +443,9 @@ internal sealed partial class HostWindow : Window
 
     internal void SetTrayAvailable(bool available) => this._keepRunningHint.IsVisible = !available;
 
-    private bool HnmoUp => !this._session.StoppedByHost && this._session.Status is not (TrayStatus.Stopping or TrayStatus.Stopped);
+    private bool HnmoUp => !this._session.StoppedByHost && this._session.Status == TrayStatus.Ready && !this.StartupFailed;
+
+    private bool HostAnswers => !this._session.StoppedByHost && this._data is not null && this._summaryError is null && this._session.Status is not (TrayStatus.Stopping or TrayStatus.Stopped);
 
     /// <summary>Shows one of the six sections.</summary>
     /// <param name="index">0 Overview to 5 Settings.</param>

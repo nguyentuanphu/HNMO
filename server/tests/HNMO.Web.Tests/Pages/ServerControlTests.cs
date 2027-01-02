@@ -91,7 +91,7 @@ public sealed class ServerControlTests
 
         var card = cut.Find("#server-control-launcher-unavailable");
         Assert.That(card.TextContent, Does.Contain(expectedHeading));
-        Assert.That(card.TextContent, Does.Contain(HostSettingsStore.LauncherWebPortVariableName));
+        Assert.That(card.TextContent, Does.Not.Contain(HostSettingsStore.LauncherWebPortVariableName));
         Assert.That(
             logs.Messages,
             Has.Some.Matches<(LogLevel Level, string Message)>(m => m.Level == LogLevel.Warning),

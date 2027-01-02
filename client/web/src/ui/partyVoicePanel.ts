@@ -64,6 +64,9 @@ const PANEL_LAYOUT_CSS = `
   white-space: nowrap;
   cursor: pointer;
 }
+.hnmo-pv-jump[hidden] {
+  display: none !important;
+}
 .hnmo-pv-jump.active {
   color: #9ef0a6;
   font-weight: bold;
@@ -185,6 +188,7 @@ export class PartyVoicePanel {
   render(): void {
     const vi = currentLanguage() === 'vi';
     const tx = (pair: { en: string; vi: string }) => (vi ? pair.vi : pair.en);
+    this.jumpBtn.hidden = !this.voice.isHostEnabled;
     this.jumpBtn.textContent = this.voice.isJoined
       ? (vi ? 'Thoại ●' : 'Voice ●')
       : (vi ? 'Thoại' : 'Voice');

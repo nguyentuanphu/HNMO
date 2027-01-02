@@ -39,6 +39,16 @@ bool Hidden(const std::string& expression, int tab, const UI::MuHelper::ClassFea
         return expression != "hnmo.uap_section != 0";
     if (expression.starts_with("!hnmo."))
         return false;
+    if (expression == "hnmo.prefs_save_error == ''")
+        return true;
+    if (expression == "!policy_flags.offlevel_allowed")
+        return false;
+    if (expression.starts_with("slots.") && expression.ends_with(" != 'none'"))
+        return false;
+    if (expression == "!has_skill2" || expression.starts_with("!has_skill2 &&"))
+        return true;
+    if (expression == "!features.skill3 || !has_skill3")
+        return !features.skill3;
     if (expression == "policy_flags.buffs_allowed")
         return true;
     const std::map<std::string, bool> flags = {{"skill3", features.skill3}, {"combo", features.combo},

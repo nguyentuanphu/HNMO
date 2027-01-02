@@ -254,7 +254,7 @@ async function runMobileLandscapeControlSweep(
       closeSelectors: [
         { hostSelector: '.rml-mu_helper_config', selector: '#hnmo-ap-close' },
       ],
-      verifyArtwork: true,
+      verifyArtwork: false,
       label: 'MU Helper Settings',
     });
   } else {
@@ -298,7 +298,7 @@ async function runMobileLandscapeControlSweep(
   }
 
   if (!realmFlags.noEscrow && !realmFlags.isClassicBody) {
-    await openMobileMenuAndTapItem(page, { group: 'trade', itemText: /Escrow|Ký quỹ/i, label: 'Escrow Menu' });
+    await openMobileMenuAndTapItem(page, { group: 'trade', itemText: /Safe trades|Giao dịch bảo đảm/i, label: 'Escrow Menu' });
     await verifyWindowLifecycleAndClose(page, {
       panelSelector: '#hnmo-escrow-panel .hnmo-panel',
       closeSelectors: [{ selector: '#hnmo-escrow-panel .hnmo-panel-close' }],

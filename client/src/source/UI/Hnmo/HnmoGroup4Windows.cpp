@@ -1798,9 +1798,9 @@ void CHnmoEscrowWindow::BindModel(Rml::DataModelConstructor& c, EscrowRmlModel& 
 void CHnmoEscrowWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &EscrowRmlModel::title, "title", Tx("Escrow", "Ký quỹ"));
+    SyncField(b, &EscrowRmlModel::title, "title", Tx("Safe trades", "Giao dịch bảo đảm"));
     SyncField(b, &EscrowRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
-    SyncField(b, &EscrowRmlModel::offLabel, "off_label", Tx("Escrow is off on this server.", "Ký quỹ đang tắt trên server này."));
+    SyncField(b, &EscrowRmlModel::offLabel, "off_label", Tx("Safe trades are off on this server.", "Giao dịch bảo đảm đang tắt trên server này."));
     SyncField(b, &EscrowRmlModel::openTab, "open_tab", Tx("Open", "Đang mở"));
     SyncField(b, &EscrowRmlModel::createTab, "create_tab", Tx("New", "Tạo mới"));
     SyncField(b, &EscrowRmlModel::historyTab, "history_tab", Tx("History", "Lịch sử"));

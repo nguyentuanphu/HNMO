@@ -754,28 +754,40 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
     }
 
     /// <summary>
+    /// Gives the coins of a waiting reward once. While the coin shop is off or closing no new coins are made: the coins of
+    /// the reward are left out, and its zen and items are still given.
+    /// </summary>
+    private static async ValueTask<CoinGrantResult> GrantOwedCoinsAsync(IGameContext gameContext, WorldBossOwedReward reward)
+        => MissionCoinGranter.CoinRewardsAllowed(gameContext)
+            ? await MissionCoinGranter.GrantOnceAsync(gameContext, new CoinGrant(reward.Login, reward.Reward.CoinType, reward.Reward.Coins, reward.Reason, reward.Reference), GrantedBy).ConfigureAwait(false)
+            : CoinGrantResult.AlreadyGranted;
+
+    /// <summary>
     /// Gives the coins of the waiting rewards of a character who isn't in the game (the zen and items keep waiting).
     /// </summary>
     private async ValueTask GrantCoinsOnlyAsync(IGameContext gameContext, string characterId)
     {
         var engine = this.GetEngine();
-        var owed = engine.TakeOwed(characterId);
-        var keep = new List<WorldBossOwedReward>();
-        foreach (var reward in owed)
+        foreach (var reward in engine.Owed(characterId))
         {
             if (!reward.CoinsGiven && reward.Reward.Coins > 0)
             {
-                await MissionCoinGranter.GrantRewardAsync(gameContext, new CoinGrant(reward.Login, reward.Reward.CoinType, reward.Reward.Coins, reward.Reason, reward.Reference), GrantedBy).ConfigureAwait(false);
-                reward.CoinsGiven = true;
+                var result = await GrantOwedCoinsAsync(gameContext, reward).ConfigureAwait(false);
+                if (result is CoinGrantResult.Granted or CoinGrantResult.AlreadyGranted)
+                {
+                    engine.MarkCoinsGiven(characterId, reward.Reference);
+                }
+                else
+                {
+                    continue;
+                }
             }
 
-            if (reward.Reward.Zen > 0 || reward.Reward.Items.Any(i => i.Count > 0))
+            if (reward.Reward.Zen <= 0 && !reward.Reward.Items.Any(i => i.Count > 0))
             {
-                keep.Add(reward);
+                engine.CompleteOwed(characterId, reward.Reference);
             }
         }
-
-        engine.ReturnOwed(characterId, keep);
     }
 
     /// <summary>
@@ -789,40 +801,80 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
             return (0, 0);
         }
 
-        var engine = this.GetEngine();
-        var owed = engine.TakeOwed(characterId);
-        var keep = new List<WorldBossOwedReward>();
-        var given = 0;
-        foreach (var reward in owed)
+        return await player.RunPersistenceExclusiveAsync(async () =>
         {
-            try
+            var engine = this.GetEngine();
+            var owedList = engine.Owed(characterId);
+            var given = 0;
+            var left = 0;
+            for (var i = 0; i < owedList.Count; i++)
             {
-                if (!reward.CoinsGiven && reward.Reward.Coins > 0)
+                var reward = owedList[i];
+                try
                 {
-                    await MissionCoinGranter.GrantRewardAsync(player.GameContext, new CoinGrant(reward.Login, reward.Reward.CoinType, reward.Reward.Coins, reward.Reason, reward.Reference), GrantedBy).ConfigureAwait(false);
-                    reward.CoinsGiven = true;
-                }
+                    if (!reward.CoinsGiven && reward.Reward.Coins > 0)
+                    {
+                        var coinResult = await GrantOwedCoinsAsync(player.GameContext, reward).ConfigureAwait(false);
+                        if (coinResult is not (CoinGrantResult.Granted or CoinGrantResult.AlreadyGranted))
+                        {
+                            left++;
+                            continue;
+                        }
 
-                var hasGoods = reward.Reward.Zen > 0 || reward.Reward.Items.Any(i => i.Count > 0);
-                if (!hasGoods || await GiveGoodsAsync(player, reward.Reward).ConfigureAwait(false))
-                {
-                    given++;
-                    player.Logger.LogInformation("World bosses: {Player} got the reward {Reference}.", player, reward.Reference);
+                        engine.MarkCoinsGiven(characterId, reward.Reference);
+                    }
+
+                    var hasGoods = reward.Reward.Zen > 0 || reward.Reward.Items.Any(item => item.Count > 0);
+                    if (!hasGoods)
+                    {
+                        engine.CompleteOwed(characterId, reward.Reference);
+                        given++;
+                        player.Logger.LogInformation("World bosses: {Player} got the reward {Reference}.", player, reward.Reference);
+                        continue;
+                    }
+
+                    var owed = new HNMO.GameLogic.PlugIns.GiftCodes.GiftCodeOwedReward
+                    {
+                        Reference = reward.Reference,
+                        Code = reward.Reason,
+                        Zen = Math.Max(0, reward.Reward.Zen),
+                        Items = reward.Reward.Items
+                            .Where(item => item.Count > 0)
+                            .Select(item => new HNMO.GameLogic.PlugIns.GiftCodes.GiftCodeItem
+                            {
+                                Group = item.Group,
+                                Number = item.Number,
+                                Level = item.Level,
+                                Count = item.Count,
+                            })
+                            .ToList(),
+                    };
+                    var outcome = await HNMO.GameLogic.PlugIns.GiftCodes.GiftCodeRewards.GiveGoodsOnceAsync(player, owed).ConfigureAwait(false);
+                    if (outcome == GiveOutcome.Given)
+                    {
+                        engine.CompleteOwed(characterId, reward.Reference);
+                        given++;
+                        player.Logger.LogInformation("World bosses: {Player} got the reward {Reference}.", player, reward.Reference);
+                    }
+                    else if (outcome == GiveOutcome.Unknown)
+                    {
+                        left += owedList.Count - i;
+                        break;
+                    }
+                    else
+                    {
+                        left++;
+                    }
                 }
-                else
+                catch (Exception ex)
                 {
-                    keep.Add(reward);
+                    player.Logger.LogWarning(ex, "World bosses: the reward {Reference} of {Player} wasn't given; it waits.", reward.Reference, player);
+                    left++;
                 }
             }
-            catch (Exception ex)
-            {
-                player.Logger.LogWarning(ex, "World bosses: the reward {Reference} of {Player} wasn't given; it waits.", reward.Reference, player);
-                keep.Add(reward);
-            }
-        }
 
-        engine.ReturnOwed(characterId, keep);
-        return (given, keep.Count);
+            return (given, left);
+        }).ConfigureAwait(false);
     }
 
     private async ValueTask DeliverAndTellAsync(Player player, bool tellFullBag)

@@ -1244,6 +1244,12 @@ Mở rộng hành trang: {18}</value>
   <data name="CashShopHigherPriceThanShown" xml:space="preserve">
     <value>Món này trên server giá {0} {1}, cao hơn giá game của bạn đang hiện, nên bạn chưa mua gì. Hãy cập nhật game.</value>
   </data>
+  <data name="CashShopSaleNotStarted" xml:space="preserve">
+    <value>Gói này chưa đến giờ mở bán nên bạn chưa mua gì.</value>
+  </data>
+  <data name="CashShopSaleEnded" xml:space="preserve">
+    <value>Gói này đã hết hạn bán nên bạn chưa mua gì.</value>
+  </data>
   <data name="CashShopGoblinPointsReceived" xml:space="preserve">
     <value>Bạn nhận được {0} Goblin Points.</value>
   </data>

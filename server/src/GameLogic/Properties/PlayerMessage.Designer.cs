@@ -3763,6 +3763,24 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to This package is not on sale yet, so nothing was bought..
+        /// </summary>
+        public static string CashShopSaleNotStarted {
+            get {
+                return ResourceManager.GetString("CashShopSaleNotStarted", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to This sale has ended, so nothing was bought..
+        /// </summary>
+        public static string CashShopSaleEnded {
+            get {
+                return ResourceManager.GetString("CashShopSaleEnded", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to You received {0} Goblin Points..
         /// </summary>
         public static string CashShopGoblinPointsReceived {

@@ -17,7 +17,6 @@ for (const width of [375, 820, 1280]) {
     await page.locator('#accountCreateButton').click();
     await page.locator('#loginName').fill('Password');
     await expect(page.locator('#loginName')).toHaveValue('Password');
-    await expect(page.locator('[data-gift-lang="vi"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('[data-reset-lang="vi"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('[data-safety-lang="vi"]')).toHaveAttribute('aria-pressed', 'true');
     await page.locator('[data-site-language="en"]').click();

@@ -347,7 +347,7 @@ export class AccountTransactionHistory {
     if (this.marketError) {
       panel.append(this.node('p', this.t('Item Market state is currently unavailable.', 'Trạng thái chợ hiện chưa thể truy cập.')));
     } else if (state?.enabled === false || this.market?.enabled === false) {
-      panel.append(this.node('p', this.t('Item Market website view is turned off on this realm.', 'Mục Chợ vật phẩm trên web đang tắt ở server này.')));
+      panel.append(this.node('p', this.t('Item Market website view is turned off on this server.', 'Mục Chợ vật phẩm trên web đang tắt ở server này.')));
     }
 
     const pendingZen = state?.pendingZen ?? 0;
@@ -409,7 +409,7 @@ export class AccountTransactionHistory {
     if (this.jewelsError) {
       panel.append(this.node('p', this.t('Jewel Bank is currently unavailable.', 'Ngân hàng Ngọc hiện chưa thể truy cập.')));
     } else if (state?.enabled === false || this.jewels?.enabled === false) {
-      panel.append(this.node('p', this.t('Jewel Bank website view is turned off on this realm.', 'Ngân hàng Ngọc trên web đang tắt ở server này.')));
+      panel.append(this.node('p', this.t('Jewel Bank website view is turned off on this server.', 'Ngân hàng Ngọc trên web đang tắt ở server này.')));
     }
 
     const jewelBalances = asList(state?.jewels);
@@ -490,7 +490,7 @@ export class AccountTransactionHistory {
         MarketAccess: ['Market access fee', 'Phí mở quyền Chợ'],
         ClearMaster: ['Clear master skill points', 'Tẩy điểm Master'],
         Trade: ['Player Coin trade', 'Giao dịch Coin người chơi'],
-        Escrow: ['Escrow contract', 'Hợp đồng ký gửi'],
+        Escrow: ['Safe trade', 'Giao dịch bảo đảm'],
       };
       const pair = map[action];
       const base = pair ? this.t(pair[0], pair[1]) : action;

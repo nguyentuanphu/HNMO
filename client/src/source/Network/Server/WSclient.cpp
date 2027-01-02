@@ -14154,6 +14154,11 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         {
             MUHelper::HnmoState().HandlePrefsPacket(ReceiveBuffer, static_cast<std::size_t>(Size));
         }
+        else if (!bIsC1C3 && subcode == 0x88 && Size >= 7)
+        {
+            // R36: companion sale-timer list (C2 F5 88). Stored on ServerShopPrices using steady_clock.
+            g_InGameShopSystem->SetSaleTimers(received_span);
+        }
         else if (!bIsC1C3 && subcode == 0x09)
         {
             mu::ui::hnmo::CHnmoMissionsWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));

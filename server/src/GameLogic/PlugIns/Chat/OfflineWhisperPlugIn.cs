@@ -168,11 +168,26 @@ public class OfflineWhisperPlugIn : IPlayerStateChangedPlugIn, ISupportCustomCon
             return;
         }
 
-        var whispers = this.GetStore().Take(character.Name, DateTime.UtcNow);
-        var prefix = player.GetLocalizedMessage(nameof(PlayerMessage.OfflineWhisperPrefix));
-        foreach (var whisper in whispers)
+        if (player.ViewPlugIns.GetPlugIn<IChatViewPlugIn>() is not { } chatView)
         {
-            await player.InvokeViewPlugInAsync<IChatViewPlugIn>(p => p.ChatMessageAsync(prefix + whisper.Text, whisper.Sender, ChatMessageType.Whisper)).ConfigureAwait(false);
+            return;
+        }
+
+        var store = this.GetStore();
+        var whispers = store.Peek(character.Name, DateTime.UtcNow);
+        var prefix = player.GetLocalizedMessage(nameof(PlayerMessage.OfflineWhisperPrefix));
+        var delivered = new List<OfflineWhisper>(whispers.Count);
+        try
+        {
+            foreach (var whisper in whispers)
+            {
+                await chatView.ChatMessageAsync(prefix + whisper.Text, whisper.Sender, ChatMessageType.Whisper).ConfigureAwait(false);
+                delivered.Add(whisper);
+            }
+        }
+        finally
+        {
+            store.Remove(character.Name, delivered);
         }
     }
 }

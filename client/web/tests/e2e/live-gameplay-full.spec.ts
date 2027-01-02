@@ -896,7 +896,7 @@ test.fixme('Escrow contracts (Shift+C / /contract) & Trade History settle atomic
     const targetInput = pageA.locator('#hnmo-escrow-panel input[type="text"]').first();
     await targetInput.fill(nameB);
 
-    await pageA.locator('#hnmo-escrow-panel button', { hasText: /Lock Goods & Create Contract|Khóa đồ & Tạo hợp đồng/i }).click();
+    await pageA.locator('#hnmo-escrow-panel button', { hasText: /Lock Goods & Create Safe Trade|Khóa đồ & Tạo giao dịch bảo đảm/i }).click();
     await expect.poll(() => bagCount(pageA), { timeout: 30_000 }).toBe(bagA0.length - 1);
 
     // 3. Player B opens Escrow via Shift+C, refreshes, and accepts contract atomically.

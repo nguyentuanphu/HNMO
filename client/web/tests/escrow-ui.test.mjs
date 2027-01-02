@@ -237,7 +237,7 @@ test('A contract with five items, a price and a buyer fits into the packet, with
     win.pinInput = '1234567890';
     win.confirmHighValue = true;
     win.render();
-    win.panel.body.findButtons('Lock Goods & Create Contract')[0].click();
+    win.panel.body.findButtons('Lock Goods & Create Safe Trade')[0].click();
     assert.equal(sent.length, 1);
     const bytes = packets.write('ClientToServer', sent[0].name, sent[0].fields);
     assert.ok(bytes.length <= 255, `${bytes.length} bytes`);
@@ -268,10 +268,10 @@ test('A command which is too long is not sent, says so, and leaves the buttons u
     // 90 letters, but 270 bytes.
     win.targetPrefill = 'ệ'.repeat(90);
     win.render();
-    win.panel.body.findButtons('Lock Goods & Create Contract')[0].click();
+    win.panel.body.findButtons('Lock Goods & Create Safe Trade')[0].click();
     assert.equal(sent.length, 0);
     assert.match(messages.at(-1), /too long/);
-    assert.equal(win.panel.body.findButtons('Lock Goods & Create Contract')[0].disabled, false);
+    assert.equal(win.panel.body.findButtons('Lock Goods & Create Safe Trade')[0].disabled, false);
 
     // A receipt picture never fits: it's dropped with a message, and the next press goes out without it.
     win.pendingReceiptMime = 'image/png';

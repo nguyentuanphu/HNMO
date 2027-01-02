@@ -17,7 +17,7 @@ test('accountPlay.ts subscribes to onLanguageChange and updates #play live witho
 
 test('account.html keeps Playwright-asserted [data-*-lang] hooks while siteLanguage.ts syncs them', () => {
   const html = readFileSync(new URL('../public/account.html', import.meta.url), 'utf8');
-  for (const attr of ['data-site-language', 'data-play-lang', 'data-gift-lang', 'data-reset-lang', 'data-safety-lang']) {
+  for (const attr of ['data-site-language', 'data-play-lang', 'data-reset-lang', 'data-safety-lang']) {
     assert.ok(html.includes(attr), `expected account.html to keep ${attr}`);
   }
 });

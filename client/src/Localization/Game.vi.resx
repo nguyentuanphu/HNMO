@@ -2291,7 +2291,7 @@
     <value>Số Zen cần thiết: %s (%s)</value>
   </data>
   <data name="Tax rate: %d%% (changed in real-time)" xml:space="preserve">
-    <value>Thuế: %d%% (thay đổi theo thời gian thực)</value>
+    <value>Thuế suất %d%% (theo thời gian thực)</value>
   </data>
   <data name="Required zen for potion: %s(%s)" xml:space="preserve">
     <value>Zen cần cho bình thuốc: %s (%s)</value>

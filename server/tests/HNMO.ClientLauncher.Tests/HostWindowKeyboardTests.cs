@@ -62,7 +62,7 @@ public sealed class HostWindowKeyboardTests
                     }
 
                     var names = visited.Select(c => string.IsNullOrEmpty(c.Text) ? c.GetType().Name : c.Text).ToList();
-                    Assert.That(names, Does.Contain("Admin panel"), $"Section {section} missing header actions.");
+                    Assert.That(names, Does.Contain("■ Stop HNMO"), $"Section {section} missing header actions.");
 
                     var navIndices = expectedNavNames.Select(n => names.IndexOf(n)).ToArray();
                     Assert.That(navIndices, Has.All.GreaterThanOrEqualTo(0), $"Section {section} missing nav buttons: [{string.Join(", ", names)}]");

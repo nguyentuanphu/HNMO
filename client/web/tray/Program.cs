@@ -55,6 +55,32 @@ internal static class Program
 
         return exeDir;
     }
+
+    internal static string ResolveAppDir(string rootDir)
+    {
+        var appDir = Path.Combine(rootDir, "app");
+        if (Directory.Exists(appDir)
+            && (File.Exists(Path.Combine(rootDir, "HNMO Server.exe"))
+                || File.Exists(Path.Combine(appDir, "manifest.json"))
+                || File.Exists(Path.Combine(appDir, "version.json"))
+                || Directory.Exists(Path.Combine(appDir, "web"))))
+        {
+            return appDir;
+        }
+
+        return rootDir;
+    }
+
+    internal static string ResolveShortcutTarget(string rootDir, string? processPath)
+    {
+        var tidyExe = Path.Combine(rootDir, "HNMO Server.exe");
+        if (File.Exists(tidyExe))
+        {
+            return tidyExe;
+        }
+
+        return processPath ?? Path.Combine(ResolveAppDir(rootDir), "launcher", "Start HNMO.exe");
+    }
 }
 
 internal readonly record struct TrayPostResult(bool IsSuccess, int StatusCode, JsonElement? Body, string? ErrorMessage);
@@ -87,6 +113,9 @@ internal sealed class TrayAppContext : ApplicationContext
     private Icon? _currentIcon;
     private Image? _customBrandImage;
 
+    private readonly ToolStripMenuItem _openGameMenuItem;
+    private readonly ToolStripMenuItem _openAdminMenuItem;
+
     public TrayAppContext(string rootDir, EventWaitHandle showEvent)
     {
         this._rootDir = rootDir;
@@ -96,8 +125,9 @@ internal sealed class TrayAppContext : ApplicationContext
         var menu = new ContextMenuStrip();
         this.AddMenuItem(menu, "Host window", "Cửa sổ server", (_, _) => this.ShowControlWindow());
         menu.Items.Add(new ToolStripSeparator());
-        this.AddMenuItem(menu, "Open the game", "Mở game", (_, _) => this.OpenGame());
-        this.AddMenuItem(menu, "Open the admin panel", "Mở trang quản trị", (_, _) => this.OpenAdminPanel());
+        this._openGameMenuItem = this.AddMenuItem(menu, "Open the game", "Mở game", (_, _) => this.OpenGame());
+        this._openAdminMenuItem = this.AddMenuItem(menu, "Open the admin panel", "Mở trang quản trị", (_, _) => this.OpenAdminPanel());
+        this.UpdateReadyMenuItems();
         this.AddMenuItem(menu, "Show the log", "Xem nhật ký", (_, _) => this.OpenLog());
         menu.Items.Add(new ToolStripSeparator());
         this.AddMenuItem(menu, "Restart HNMO", "Khởi động lại HNMO", async (_, _) => await this.RestartAsync().ConfigureAwait(true));
@@ -119,23 +149,14 @@ internal sealed class TrayAppContext : ApplicationContext
         this._notifyIcon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) { this.ShowControlWindow(); } };
 
         this._controlForm = new HostWindowForm(this);
+        _ = this._controlForm.Handle;
 
         this._pollTimer = new System.Windows.Forms.Timer { Interval = 1500 };
         this._pollTimer.Tick += async (_, _) => await this.PollAsync().ConfigureAwait(true);
 
         ThreadPool.RegisterWaitForSingleObject(
             this._showEvent,
-            (_, _) =>
-            {
-                try
-                {
-                    this._controlForm.BeginInvoke(this.ShowControlWindow);
-                }
-                catch
-                {
-                    // Form already disposed.
-                }
-            },
+            (_, _) => this.SignalShowWindow(),
             null,
             -1,
             executeOnlyOnce: false);
@@ -181,13 +202,33 @@ internal sealed class TrayAppContext : ApplicationContext
         {
             this._notifyIcon.Text = TrayState.StatusText(this._status, this._controlForm?.SeasonsNotOpen.Count ?? 0, language);
         }
+
+        this.UpdateReadyMenuItems();
     }
 
-    private void AddMenuItem(ContextMenuStrip menu, string en, string vi, EventHandler onClick)
+    private void UpdateReadyMenuItems()
+    {
+        var ready = this._status == TrayStatus.Ready;
+        var suffix = TrayState.NotReadySuffix(this._status, this.Settings?.Language);
+        if (this._openGameMenuItem is not null)
+        {
+            this._openGameMenuItem.Enabled = ready;
+            this._openGameMenuItem.Text = TrayState.L("Open the game", "Mở game", this.Settings?.Language) + suffix;
+        }
+
+        if (this._openAdminMenuItem is not null)
+        {
+            this._openAdminMenuItem.Enabled = ready;
+            this._openAdminMenuItem.Text = TrayState.L("Open the admin panel", "Mở trang quản trị", this.Settings?.Language) + suffix;
+        }
+    }
+
+    private ToolStripMenuItem AddMenuItem(ContextMenuStrip menu, string en, string vi, EventHandler onClick)
     {
         var item = new ToolStripMenuItem(TrayState.L(en, vi, this.Settings.Language), null, onClick);
         menu.Items.Add(item);
         this.LocalizedMenuItems.Add((item, en, vi));
+        return item;
     }
 
     public async Task PostJsonAsync(string path, object body)
@@ -376,6 +417,38 @@ internal sealed class TrayAppContext : ApplicationContext
     /// <summary>Gets a value indicating whether the host stopped HNMO from the window or tray (the window stays, with Start).</summary>
     public bool IsStoppedByHost => this._hostStopped;
 
+    private const int SwRestore = 9;
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    internal void SignalShowWindow()
+    {
+        try
+        {
+            if (this._controlForm.IsDisposed)
+            {
+                return;
+            }
+
+            if (this._controlForm.InvokeRequired && this._controlForm.IsHandleCreated)
+            {
+                this._controlForm.BeginInvoke(this.ShowControlWindow);
+            }
+            else
+            {
+                this.ShowControlWindow();
+            }
+        }
+        catch
+        {
+            // Form already disposed.
+        }
+    }
+
     public void ShowControlWindow()
     {
         if (!this._controlForm.Visible)
@@ -388,12 +461,35 @@ internal sealed class TrayAppContext : ApplicationContext
             this._controlForm.WindowState = FormWindowState.Normal;
         }
 
+        if (this._controlForm.IsHandleCreated)
+        {
+            ShowWindow(this._controlForm.Handle, SwRestore);
+            SetForegroundWindow(this._controlForm.Handle);
+        }
+
+        this._controlForm.BringToFront();
         this._controlForm.Activate();
     }
 
-    public void OpenGame() => OpenUrl(TrayState.GameUrl(TrayState.ReadPorts(this._rootDir).WebPort));
+    public void OpenGame()
+    {
+        if (this._status != TrayStatus.Ready)
+        {
+            return;
+        }
 
-    public void OpenAdminPanel() => OpenUrl(TrayState.AdminUrl(TrayState.ReadPorts(this._rootDir).AdminPort));
+        OpenUrl(TrayState.GameUrl(TrayState.ReadPorts(this._rootDir).WebPort));
+    }
+
+    public void OpenAdminPanel()
+    {
+        if (this._status != TrayStatus.Ready)
+        {
+            return;
+        }
+
+        OpenUrl(TrayState.AdminUrl(TrayState.ReadPorts(this._rootDir).AdminPort));
+    }
 
     /// <summary>Opens the first-run host account page in AdminPanel (Google-first, or <c>?offline=1</c> for offline host sign-up).</summary>
     public void OpenCreateHostAccountPage(bool offline = false)
@@ -452,7 +548,7 @@ internal sealed class TrayAppContext : ApplicationContext
 
     public void CreateShortcuts()
     {
-        var target = Environment.ProcessPath ?? Path.Combine(this._rootDir, "launcher", "Start HNMO.exe");
+        var target = Program.ResolveShortcutTarget(this._rootDir, Environment.ProcessPath);
         var desktop = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Start HNMO.lnk");
         var startMenuDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "HNMO");
         Directory.CreateDirectory(startMenuDir);
@@ -554,7 +650,13 @@ internal sealed class TrayAppContext : ApplicationContext
     /// <returns><c>true</c> when HNMO is starting or already runs.</returns>
     public async Task<bool> StartHnmoAsync()
     {
-        if (this._lifecycleBusy || this._status is TrayStatus.Stopping || this._process is { HasExited: false })
+        if (this._lifecycleBusy || this._status is TrayStatus.Stopping)
+        {
+            return false;
+        }
+
+        var restartingFailedProcess = this._status is TrayStatus.Error && this._process is { HasExited: false };
+        if (!restartingFailedProcess && this._process is { HasExited: false })
         {
             return false;
         }
@@ -567,11 +669,27 @@ internal sealed class TrayAppContext : ApplicationContext
         this._lifecycleBusy = true;
         try
         {
+            if (restartingFailedProcess)
+            {
+                TrayLog.Write(this._rootDir, "Start HNMO after failure: stopping the previous failed HNMO process first.");
+                this._stopping = true;
+                this.SetStatus(TrayStatus.Stopping);
+                var (shutdownOutcome, httpOutcome) = await this.StopTreeAsync().ConfigureAwait(true);
+                this._stopping = false;
+                if (!await this.ShutdownStoppedAsync(httpOutcome).ConfigureAwait(true))
+                {
+                    this.ReportNotStopped("Start HNMO", TrayState.FormatLastShutdownNotice(shutdownOutcome, this.Settings.Language));
+                    return false;
+                }
+
+                this.DisposeProcess();
+            }
+
             TrayLog.Write(this._rootDir, "Start HNMO asked from the host window/tray.");
             this._hostStopped = false;
             this._readyNotified = false;
             this.SetStatus(TrayStatus.Starting);
-            var alreadyRunning = await this.IsHealthyAsync().ConfigureAwait(true);
+            var alreadyRunning = !restartingFailedProcess && await this.IsHealthyAsync().ConfigureAwait(true);
             this.DisposeProcess();
             if (alreadyRunning)
             {
@@ -795,10 +913,11 @@ internal sealed class TrayAppContext : ApplicationContext
             return;
         }
 
-        var webDir = Path.Combine(this._rootDir, "web");
+        var appDir = Program.ResolveAppDir(this._rootDir);
+        var webDir = Path.Combine(appDir, "web");
         var exe = Path.Combine(webDir, "HNMO.exe");
         var dll = Path.Combine(webDir, "HNMO.dll");
-        var runtimeDir = Path.Combine(this._rootDir, "runtime", "win-x64");
+        var runtimeDir = Path.Combine(appDir, "runtime", "win-x64");
         var dotnet = Path.Combine(runtimeDir, "dotnet.exe");
 
         ProcessStartInfo psi;
@@ -931,9 +1050,10 @@ internal sealed class TrayAppContext : ApplicationContext
             if (await this.IsHealthyAsync().ConfigureAwait(true))
             {
                 await this.RefreshHostWindowSummaryAsync(webPort).ConfigureAwait(true);
-                if (this._controlForm.StartupFailed)
+                if (this._controlForm.StartupFailed || this._lastSummaryError is not null)
                 {
-                    // It answers, but no season runs: the window shows the reason, and nothing says "ready".
+                    // It answers, but either no season runs or status couldn't be read (e.g. HTTP 403):
+                    // the window shows the reason, and nothing says "ready" / green "Host running".
                     this.SetStatus(TrayStatus.Error);
                 }
                 else if (!this._controlForm.IsStartupInProgress)
@@ -1162,6 +1282,7 @@ internal sealed class TrayAppContext : ApplicationContext
         this._notifyIcon.Icon = this._currentIcon;
         this._notifyIcon.Text = TrayState.StatusText(status, this._controlForm.SeasonsNotOpen.Count, this.Settings.Language);
         oldIcon?.Dispose();
+        this.UpdateReadyMenuItems();
         this._controlForm.UpdateStatus(status);
     }
 

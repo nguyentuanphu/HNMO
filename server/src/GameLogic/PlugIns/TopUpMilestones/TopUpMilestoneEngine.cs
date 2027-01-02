@@ -252,6 +252,40 @@ public sealed class TopUpMilestoneEngine
     }
 
     /// <summary>
+    /// Lists waiting bag rewards for an account without removing them.
+    /// </summary>
+    /// <param name="loginName">The login name.</param>
+    /// <returns>The queued rewards.</returns>
+    public List<GiftCodeOwedReward> PeekOwed(string loginName)
+    {
+        var key = loginName.Trim().ToLowerInvariant();
+        lock (this.Store.Lock)
+        {
+            return this.Store.Data.Accounts.TryGetValue(key, out var account)
+                ? account.Owed.ToList()
+                : [];
+        }
+    }
+
+    /// <summary>
+    /// Removes a single delivered bag reward by <paramref name="reference"/> after delivery succeeded.
+    /// </summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="reference">The reward reference.</param>
+    public void CompleteOwed(string loginName, string reference)
+    {
+        var key = loginName.Trim().ToLowerInvariant();
+        lock (this.Store.Lock)
+        {
+            if (this.Store.Data.Accounts.TryGetValue(key, out var account)
+                && account.Owed.RemoveAll(o => string.Equals(o.Reference, reference, StringComparison.Ordinal)) > 0)
+            {
+                this.Store.Changed();
+            }
+        }
+    }
+
+    /// <summary>
     /// Takes and clears waiting bag rewards for an account so they can be delivered.
     /// </summary>
     /// <param name="loginName">The login name.</param>

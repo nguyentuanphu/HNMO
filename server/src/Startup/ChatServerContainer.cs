@@ -66,7 +66,7 @@ public class ChatServerContainer : ServerContainerBase
         var definitions = await persistenceContext.GetAsync<ChatServerDefinition>(cancellationToken).ConfigureAwait(false);
         if (definitions.FirstOrDefault() is { } definition)
         {
-            var runtimePortOffset = Program.RuntimePortsShiftedInMemory ? 0 : DeveloperFolderPortPlanner.ResolveRuntimePortOffset();
+            var runtimePortOffset = ConnectServerContainer.ResolveEffectivePortOffset();
             this._chatServer.Initialize(definition.ConvertToSettings(runtimePortOffset));
             if (this._servers is not null && !this._servers.Contains(this._chatServer))
             {

@@ -1009,6 +1009,8 @@ internal static class ControlV2Endpoints
     {
         IResult? RequireRole(HttpContext ctx, ControlDeviceRole minimumRole) => AuthorizeRole(ctx, minimumRole).Denied;
 
+        var refusalLogger = new ControlRefusalLogger();
+
         (IResult? Denied, ControlDeviceRole? Role) AuthorizeRole(HttpContext ctx, ControlDeviceRole minimumRole)
         {
             var access = ControlAccessPolicy.Authorize(
@@ -1023,6 +1025,8 @@ internal static class ControlV2Endpoints
             {
                 return (null, access.Role);
             }
+
+            refusalLogger.LogRefusal(logger, ctx, access.DenyReason);
 
             var denied = access.DenyReason switch
             {

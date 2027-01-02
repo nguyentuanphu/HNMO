@@ -2635,7 +2635,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   meter.stage(0.05);
   // Scope skill cooldowns by (realm, account, character) before enterWorld and hydrate any server snapshot (C2 F5 62).
   skillCooldowns.setScope(`${columnOf(server)}:${server.id}`, settings.username, character.name);
-  testSpeed.watch(settings.username, columnOf(server));
+  if (devLoginOn()) testSpeed.watch(settings.username, columnOf(server));
   forgetServerSkillRequirements();
   connection.onPacket((bytes) => {
     if (readServerSkillRequirements(bytes)) state.hud?.refreshSkills();
@@ -3584,13 +3584,13 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.equipmentInspect = equipmentInspect;
   overlay.setInspectHandler(
     (playerName) => { void equipmentInspect.inspect(playerName); },
-    currentLanguage() === 'vi' ? 'Xem đồ' : 'Inspect',
+    currentLanguage() === 'vi' ? 'Xem trang bị' : 'Inspect',
   );
   onLanguageChange(() => {
     if (state.equipmentInspect) {
       overlay.setInspectHandler(
         (playerName) => { void equipmentInspect.inspect(playerName); },
-        currentLanguage() === 'vi' ? 'Xem đồ' : 'Inspect',
+        currentLanguage() === 'vi' ? 'Xem trang bị' : 'Inspect',
       );
     }
   });
@@ -3891,6 +3891,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   itemWindows.vault.titleText = (locked) => `${safetyText('Storage')} (${safetyText(locked ? 'Close' : 'Open')})`;
   itemWindows.vault.model.storage_lock_click = () => { void accountSafety.lockButton(); };
   itemWindows.vault.model.lock_tooltip = safetyText('Warehouse Lock/Unlock');
+  onLanguageChange(() => { itemWindows.vault.model.lock_tooltip = safetyText('Warehouse Lock/Unlock'); });
   itemWindows.vault.onItemClick = () => {
     if (!accountSafety.vaultNeedsPin) return false;
     void accountSafety.verifyVaultPin();

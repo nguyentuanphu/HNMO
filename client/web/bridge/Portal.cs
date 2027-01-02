@@ -612,7 +612,7 @@ internal sealed class Portal(
     private async Task<IResult> StatusAsync(HttpContext context)
     {
         var probe = await this.ProbeKeyAsync(this.ApiKey, context.RequestAborted).ConfigureAwait(false);
-        return Results.Json(new { ready = probe.Accepted, startingCoins = probe.WelcomeCoins });
+        return Results.Json(new { ready = probe.Accepted, startingCoins = probe.WelcomeCoins, cashShopEnabled = probe.CashShopEnabled });
     }
 
     // Ready means the game server accepts the saved key with the role the website needs: Operator. The key can't give coins; the
@@ -620,11 +620,14 @@ internal sealed class Portal(
     private async Task<bool> IsKeyAcceptedAsync(CancellationToken cancellationToken)
         => (await this.ProbeKeyAsync(this.ApiKey, cancellationToken).ConfigureAwait(false)).Accepted;
 
-    private async Task<(bool Accepted, bool Temporary, int StatusCode, string? MissingRole, string WelcomeCoins)> ProbeKeyAsync(string? key, CancellationToken cancellationToken)
+    private async Task<(bool Accepted, bool Temporary, int StatusCode, string? MissingRole, string WelcomeCoins, bool CashShopEnabled)> ProbeKeyAsync(CancellationToken cancellationToken)
+        => await this.ProbeKeyAsync(this.ApiKey, cancellationToken).ConfigureAwait(false);
+
+    private async Task<(bool Accepted, bool Temporary, int StatusCode, string? MissingRole, string WelcomeCoins, bool CashShopEnabled)> ProbeKeyAsync(string? key, CancellationToken cancellationToken)
     {
         if (string.IsNullOrEmpty(key))
         {
-            return (false, false, 401, null, string.Empty);
+            return (false, false, 401, null, string.Empty, false);
         }
 
         try
@@ -632,7 +635,7 @@ internal sealed class Portal(
             using var check = await http.SendAsync(this.ApiRequest(HttpMethod.Get, "api/website/key-check", apiKey: key), cancellationToken).ConfigureAwait(false);
             if (!check.IsSuccessStatusCode)
             {
-                return (false, (int)check.StatusCode >= 500, (int)check.StatusCode, null, string.Empty);
+                return (false, (int)check.StatusCode >= 500, (int)check.StatusCode, null, string.Empty, false);
             }
 
             var body = await check.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
@@ -644,14 +647,15 @@ internal sealed class Portal(
             var hasOperator = roles.Contains("Operator") || roles.Contains("Administrator");
             if (!hasOperator)
             {
-                return (false, false, 403, "Operator", string.Empty);
+                return (false, false, 403, "Operator", string.Empty, false);
             }
 
-            return (true, false, 200, null, ReadString(doc.RootElement, "welcomeCoins"));
+            var cashShopEnabled = doc.RootElement.TryGetProperty("cashShopEnabled", out var shopEl) && shopEl.ValueKind == JsonValueKind.True;
+            return (true, false, 200, null, ReadString(doc.RootElement, "welcomeCoins"), cashShopEnabled);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
-            return (false, true, 503, null, string.Empty);
+            return (false, true, 503, null, string.Empty, false);
         }
     }
 
@@ -3175,20 +3179,23 @@ internal sealed class Portal(
             return Results.Json(new { error = "setup" }, statusCode: 503);
         }
 
-        JsonElement body;
-        try
-        {
-            body = await context.Request.ReadFromJsonAsync<JsonElement>(context.RequestAborted).ConfigureAwait(false);
-        }
-        catch (Exception error) when (error is JsonException or InvalidOperationException)
-        {
-            return Results.Json(new { error = "request" }, statusCode: 400);
-        }
-
         var targetBaseUrl = baseUrlOverride ?? options.EffectiveApiBaseUrl;
         var upstreamPath = context.Request.QueryString.HasValue
             ? apiPath + context.Request.QueryString.Value
             : apiPath;
+
+        JsonElement? body = null;
+        if (method != HttpMethod.Delete || context.Request.ContentLength is > 0)
+        {
+            try
+            {
+                body = await context.Request.ReadFromJsonAsync<JsonElement>(context.RequestAborted).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is JsonException or InvalidOperationException)
+            {
+                return Results.Json(new { error = "request" }, statusCode: 400);
+            }
+        }
 
         try
         {

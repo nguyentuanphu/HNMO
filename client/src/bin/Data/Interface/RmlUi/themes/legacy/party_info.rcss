@@ -141,9 +141,9 @@
 .party-coord {
 	display: block;
 	position: absolute;
-	left: 100px;
+	left: 88px;
 	top: 25px;
-	width: calc(60px * var(--root-scale));
+	width: calc(72px * var(--root-scale));
 	text-align: right;
 	font-size: 1em;
 	font-weight: bold;

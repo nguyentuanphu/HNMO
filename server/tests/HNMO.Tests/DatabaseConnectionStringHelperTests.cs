@@ -24,6 +24,7 @@ public sealed class DatabaseConnectionStringHelperTests
     private string? _previousSeason;
     private string? _previousSeasonUser;
     private string? _previousSeasonPassword;
+    private string? _previousPortOffset;
 
     /// <summary>Captures environment variables modified by tests.</summary>
     [SetUp]
@@ -35,6 +36,7 @@ public sealed class DatabaseConnectionStringHelperTests
         this._previousSeason = Environment.GetEnvironmentVariable(HnmoSeasonInstance.EnvironmentVariableName);
         this._previousSeasonUser = Environment.GetEnvironmentVariable(SeasonDatabaseLogins.SeasonUserVariableName);
         this._previousSeasonPassword = Environment.GetEnvironmentVariable(SeasonDatabaseLogins.SeasonPasswordVariableName);
+        this._previousPortOffset = Environment.GetEnvironmentVariable(DeveloperFolderPortPlanner.EnvironmentVariableName);
     }
 
     /// <summary>Restores environment variables after each test.</summary>
@@ -47,6 +49,7 @@ public sealed class DatabaseConnectionStringHelperTests
         Environment.SetEnvironmentVariable(HnmoSeasonInstance.EnvironmentVariableName, this._previousSeason);
         Environment.SetEnvironmentVariable(SeasonDatabaseLogins.SeasonUserVariableName, this._previousSeasonUser);
         Environment.SetEnvironmentVariable(SeasonDatabaseLogins.SeasonPasswordVariableName, this._previousSeasonPassword);
+        Environment.SetEnvironmentVariable(DeveloperFolderPortPlanner.EnvironmentVariableName, this._previousPortOffset);
     }
 
     /// <summary>
@@ -226,5 +229,72 @@ public sealed class DatabaseConnectionStringHelperTests
             Assert.That(applied.Password, Is.EqualTo("season-runtime-secret"));
             Assert.That(applied.Database, Is.EqualTo("hnmo_s9"));
         });
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="HostSettings.PortOffset"/> shifts the database port in
+    /// <see cref="ConfigFileDatabaseConnectionStringProvider.ApplyConfiguration"/> when <c>HNMO_PORT_OFFSET</c> is unset.
+    /// </summary>
+    [Test]
+    public void ConfigProvider_AppliesHostSettingsPortOffsetToDatabasePort()
+    {
+        Environment.SetEnvironmentVariable(DeveloperFolderPortPlanner.EnvironmentVariableName, null);
+
+        var setting = new ConnectionSetting
+        {
+            ContextTypeName = typeof(ConfigurationContext).FullName,
+            ConnectionString = "Server=127.0.0.1;Port=55432;User Id=postgres;Password=admin;Database=hnmo;",
+            DatabaseEngine = DatabaseEngine.Npgsql,
+        };
+
+        ConfigFileDatabaseConnectionStringProvider.ApplyConfiguration(
+            setting,
+            typeof(ConfigurationContext),
+            new HostSettings
+            {
+                DatabaseHost = "127.0.0.1",
+                DatabasePort = 55432,
+                PortOffset = 2000,
+                DatabaseName = "hnmo",
+                DatabaseUser = "postgres",
+                DatabasePassword = "admin",
+            },
+            HnmoSeasonInstance.SeasonSix);
+
+        var applied = new NpgsqlConnectionStringBuilder(setting.ConnectionString!);
+        Assert.That(applied.Port, Is.EqualTo(57432));
+    }
+
+    /// <summary>
+    /// Verifies that <c>HNMO_PORT_OFFSET</c> overrides <see cref="HostSettings.PortOffset"/> without double-shifting.
+    /// </summary>
+    [Test]
+    public void ConfigProvider_EnvPortOffsetOverridesHostSettingsPortOffset()
+    {
+        Environment.SetEnvironmentVariable(DeveloperFolderPortPlanner.EnvironmentVariableName, "3000");
+
+        var setting = new ConnectionSetting
+        {
+            ContextTypeName = typeof(ConfigurationContext).FullName,
+            ConnectionString = "Server=127.0.0.1;Port=55432;User Id=postgres;Password=admin;Database=hnmo;",
+            DatabaseEngine = DatabaseEngine.Npgsql,
+        };
+
+        ConfigFileDatabaseConnectionStringProvider.ApplyConfiguration(
+            setting,
+            typeof(ConfigurationContext),
+            new HostSettings
+            {
+                DatabaseHost = "127.0.0.1",
+                DatabasePort = 55432,
+                PortOffset = 2000,
+                DatabaseName = "hnmo",
+                DatabaseUser = "postgres",
+                DatabasePassword = "admin",
+            },
+            HnmoSeasonInstance.SeasonSix);
+
+        var applied = new NpgsqlConnectionStringBuilder(setting.ConnectionString!);
+        Assert.That(applied.Port, Is.EqualTo(58432));
     }
 }

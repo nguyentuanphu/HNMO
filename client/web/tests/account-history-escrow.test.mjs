@@ -314,7 +314,7 @@ test('Transaction History ledger tab renders VIP, shop purchases, gifts, Coin tr
     assert.match(enTxt, /Shop gift to ElfMate: Panda Pet/);
     assert.match(enTxt, /Reward claim: Launch Reward/);
     assert.match(enTxt, /Player Coin trade \(DKBoss\)/);
-    assert.match(enTxt, /Escrow contract \(ElfSeller\)/);
+    assert.match(enTxt, /Safe trade \(ElfSeller\)/);
     assert.match(enTxt, /Manual host adjustment/);
     assert.match(enTxt, /HNMOABC12/);
 
@@ -327,7 +327,7 @@ test('Transaction History ledger tab renders VIP, shop purchases, gifts, Coin tr
     assert.match(viTxt, /Tặng ElfMate: Thú Gấu Trúc/);
     assert.match(viTxt, /Nhận hộp quà: Quà Khai Trương/);
     assert.match(viTxt, /Giao dịch Coin người chơi \(DKBoss\)/);
-    assert.match(viTxt, /Hợp đồng ký gửi \(ElfSeller\)/);
+    assert.match(viTxt, /Giao dịch bảo đảm \(ElfSeller\)/);
     assert.match(viTxt, /Yêu cầu chuyển khoản ngân hàng/);
   } finally {
     env.restore();

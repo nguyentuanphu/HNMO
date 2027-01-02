@@ -10,8 +10,8 @@
 <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Domain & connection", "Tên miền & kết nối")</h1>
     <ScopeBadge Badge="@AdminNavScopeBadge.Shared" Id="domain-https-scope" />
-    <InfoTip WhatItChangesEn="Binds your custom domain, HTTPS/Cloudflare Tunnel, Cloudflare R2 download mirror, and UPnP port forwarding."
-             WhatItChangesVi="Gắn tên miền riêng, HTTPS/Cloudflare Tunnel, kho tải Cloudflare R2 và mở cổng UPnP."
+    <InfoTip WhatItChangesEn="Binds your custom domain, HTTPS/secure tunnel, Cloudflare R2 download mirror, and automatic router port opening."
+             WhatItChangesVi="Gắn tên miền riêng, HTTPS/đường hầm bảo mật, kho tải Cloudflare R2 và tự động mở cổng router."
              ImpactEn="Controls public web URLs and external reachability; tunnel/port changes may require restarting the host."
              ImpactVi="Điều khiển địa chỉ web công khai và kết nối từ ngoài; đổi tunnel/cổng có thể cần khởi động lại host."
              RequiresRestart="true" />
@@ -87,15 +87,15 @@
                 }
                 @if (this._status?.BinaryVerified == true)
                 {
-                    <span class="badge text-bg-success" id="domain-binary-badge">@L("SHA-256 verified", "Đã xác minh SHA-256")</span>
+                    <span class="badge text-bg-success" id="domain-binary-badge">@L("Verified", "Đã xác minh")</span>
                 }
                 else if (this._status?.Installed == true)
                 {
-                    <span class="badge text-bg-warning" id="domain-binary-badge">@L("Binary unverified", "Chưa xác minh tệp chạy")</span>
+                    <span class="badge text-bg-warning" id="domain-binary-badge">@L("Not verified", "Chưa xác minh")</span>
                 }
                 else
                 {
-                    <span class="badge text-bg-secondary" id="domain-binary-badge">@L("cloudflared not found", "Chưa thấy cloudflared")</span>
+                    <span class="badge text-bg-secondary" id="domain-binary-badge">@L("Not installed", "Chưa cài")</span>
                 }
             </div>
         </div>
@@ -153,7 +153,7 @@
                 @L("Turn off tunnel", "Tắt tunnel")
             </button>
             <button type="button" class="btn btn-outline-secondary" id="btn-tunnel-refresh"
-                    title="@L("Refresh Cloudflare Tunnel and cloudflared status", "Làm mới trạng thái Cloudflare Tunnel và cloudflared")"
+                    title="@L("Refresh secure tunnel status", "Làm mới trạng thái đường hầm bảo mật")"
                     disabled="@this._busy"
                     @onclick="this.RefreshStatusAsync">
                 @L("Refresh status", "Làm mới")
@@ -173,7 +173,7 @@
 
             <details class="mt-2">
                 <summary class="small text-muted" style="cursor:pointer;">
-                    @L("Security & binary pinning options (AdminPanel exposure, path, SHA-256)", "Tùy chọn bảo mật & ghim tệp chạy (mở trang quản trị, đường dẫn, SHA-256)")
+                    @L("Advanced (Admin Panel access, custom program, file check)", "Nâng cao (mở trang quản trị, tệp riêng, kiểm tra tệp)")
                 </summary>
                 <div class="pt-3 row g-3">
                     <div class="col-12">
@@ -187,14 +187,14 @@
                         </div>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="inp-cloudflared-bin">@L("Custom cloudflared binary path (optional)", "Đường dẫn tệp cloudflared riêng (tùy chọn)")</label>
+                        <label class="form-label" for="inp-cloudflared-bin">@L("Custom tunnel program path (optional)", "Đường dẫn chương trình đường hầm riêng (tùy chọn)")</label>
                         <input id="inp-cloudflared-bin" type="text" class="form-control"
                                disabled="@(!this.CanEditOwnDomain)"
                                placeholder="@L("Leave empty for auto-detect", "Để trống để tự tìm")"
                                @bind="this._settings.CloudflaredBinaryPath" />
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="inp-cloudflared-sha">@L("Expected SHA-256 override (optional, 64 hex chars)", "Mã SHA-256 kỳ vọng (tùy chọn, 64 ký tự hex)")</label>
+                        <label class="form-label" for="inp-cloudflared-sha">@L("File check code (optional, 64 characters)", "Mã kiểm tra tệp (tùy chọn, 64 ký tự)")</label>
                         <input id="inp-cloudflared-sha" type="text" class="form-control font-monospace"
                                disabled="@(!this.CanEditOwnDomain)"
                                placeholder="@L("Leave empty to use built-in official table", "Để trống để dùng bảng mã chính thức")"
@@ -270,7 +270,7 @@
 <div class="card mb-3" id="step-3-token">
     <div class="card-body">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
-            <h2 class="h5 mb-0">@L("Step 3 — Save the tunnel token (write-only)", "Bước 3 — Lưu tunnel token (chỉ ghi, không hiển thị lại)")</h2>
+            <h2 class="h5 mb-0">@L("Step 3 — Save the tunnel token (saved securely, not shown again)", "Bước 3 — Lưu tunnel token (đã bảo mật, không hiển thị lại)")</h2>
             @if (this._status?.HasToken == true)
             {
                 <span class="badge text-bg-success" id="token-saved-badge">@L("Saved", "Đã lưu")</span>

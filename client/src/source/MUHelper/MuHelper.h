@@ -65,6 +65,10 @@ public:
     // A town trip the player asked for; returns false when it is not allowed or one is already under way.
     bool StartTownTripManual();
 
+    // Emits additive 3D sparkle trail and hunting-range ring sprites for the current frame
+    // when sparkleGuide is enabled and allowed by server policy (matches web AutoPlaySparkles).
+    void EmitSparkleGuideSprites();
+
     struct HnmoTestHooks
     {
         std::function<int()> findHealingPotionSlot;

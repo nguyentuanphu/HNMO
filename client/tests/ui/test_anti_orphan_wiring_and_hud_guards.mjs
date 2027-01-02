@@ -11,7 +11,6 @@ const KNOWN_PENDING_WEB_MODALS = new Set([
   // Tracked by SCAN 8233771284: pending live import into main.ts / world.ts / website.ts.
   "equipmentInspectModal",
   "eventsTimetableModal",
-  "muHelperPanel",
 ]);
 
 test("Zero-Pill Guard: mu_helper_config.rcss across modern/legacy/classic has 0 rounded pill styles", () => {
@@ -38,7 +37,7 @@ test("Web Live-Import Guard: 1.1.0 Web UI entrypoints introduce zero untracked o
     .map((f) => fs.readFileSync(path.resolve(`client/web/src/${f}`), "utf8"))
     .join("\n");
 
-  const requiredTracked = ["equipmentInspectModal", "eventsTimetableModal", "muHelperPanel"];
+  const requiredTracked = ["equipmentInspectModal", "eventsTimetableModal"];
   for (const mod of requiredTracked) {
     const isLive = entrypoints.includes(mod);
     assert.ok(isLive || KNOWN_PENDING_WEB_MODALS.has(mod), `Web UI modal ${mod} is neither live-imported nor tracked`);

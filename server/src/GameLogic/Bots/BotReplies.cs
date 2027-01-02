@@ -463,6 +463,10 @@ internal static class BotReplies
             ? MaximumAnswers
             : (int)Math.Round(MaximumAnswersOfLongConversations * (BotNature.Of(bot)?.Talkativeness ?? 1));
 
+    /// <summary>Gets a natural human-like pause (2.5 to 7 seconds) before refusing a friend or trade request.</summary>
+    internal static TimeSpan GetNaturalRefusalDelay()
+        => MinimumDelay + TimeSpan.FromMilliseconds(Rand.NextInt(0, (int)(MaximumDelay - MinimumDelay).TotalMilliseconds));
+
     private static TimeSpan GetDelay(string answer)
         => MinimumDelay
            + (TypingTimePerLetter * answer.Length)

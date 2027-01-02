@@ -63,6 +63,38 @@ namespace MUHelper
         return true;
     }
 
+    namespace
+    {
+        std::vector<std::uint8_t> EncodeF5Packet(std::uint8_t subCode, const nlohmann::json& payload)
+        {
+            const std::string jsonText = payload.dump();
+            const std::size_t totalLen = 5 + jsonText.size();
+            std::vector<std::uint8_t> packet(totalLen);
+            packet[0] = 0xC2;
+            packet[1] = static_cast<std::uint8_t>((totalLen >> 8) & 0xFFu);
+            packet[2] = static_cast<std::uint8_t>(totalLen & 0xFFu);
+            packet[3] = 0xF5;
+            packet[4] = subCode;
+            std::copy(jsonText.begin(), jsonText.end(), packet.begin() + 5);
+            return packet;
+        }
+
+        bool ParseAllowedFlag(const nlohmann::json& parsed, const char* primaryKey, const char* altKey, const char* featureKey, bool fallback)
+        {
+            if (parsed.contains(primaryKey) && parsed[primaryKey].is_boolean())
+                return parsed[primaryKey].get<bool>();
+            if (parsed.contains(altKey) && parsed[altKey].is_boolean())
+                return parsed[altKey].get<bool>();
+            if (parsed.contains("features") && parsed["features"].is_object())
+            {
+                const auto& f = parsed["features"];
+                if (f.contains(featureKey) && f[featureKey].is_boolean())
+                    return f[featureKey].get<bool>();
+            }
+            return fallback;
+        }
+    }
+
     bool HnmoAutoPlayState::HandlePrefsPacket(const std::uint8_t* data, std::size_t size)
     {
         if (data == nullptr || size <= 5 || data[0] != 0xC2 || data[3] != 0xF5 || data[4] != 0x85)
@@ -79,16 +111,157 @@ namespace MUHelper
         if (parsed.is_discarded() || !parsed.is_object())
             return false;
 
-        if (parsed.contains("autoReset") && parsed["autoReset"].is_boolean())
-            m_settings.autoReset = parsed["autoReset"].get<bool>();
-        if (parsed.contains("allowAutoReset") && parsed["allowAutoReset"].is_boolean())
-            m_settings.allowAutoReset = parsed["allowAutoReset"].get<bool>();
-        if (parsed.contains("afkSummary") && parsed["afkSummary"].is_boolean())
-            m_settings.afkSummary = parsed["afkSummary"].get<bool>();
-        if (parsed.contains("allowAfkSummary") && parsed["allowAfkSummary"].is_boolean())
-            m_settings.allowAfkSummary = parsed["allowAfkSummary"].get<bool>();
+        const bool ok = parsed.value("ok", true);
+        std::string error;
+        if (parsed.contains("error") && parsed["error"].is_string())
+            error = parsed["error"].get<std::string>();
 
+        const HnmoAutoPlayPrefs& base = ok ? m_prefs : m_confirmedPrefs;
+        HnmoAutoPlayPrefs next = base;
+        next.allowAutoReset = parsed.contains("allowAutoReset") && parsed["allowAutoReset"].is_boolean()
+            ? parsed["allowAutoReset"].get<bool>()
+            : false;
+        next.allowAfkSummary = parsed.contains("allowAfkSummary") && parsed["allowAfkSummary"].is_boolean()
+            ? parsed["allowAfkSummary"].get<bool>()
+            : false;
+        next.allowAutoMapProgression = ParseAllowedFlag(parsed, "allowAutoMapProgression", "autoMapProgressionAllowed", "autoMapProgression", base.allowAutoMapProgression);
+        next.allowAutoJoinEvents = ParseAllowedFlag(parsed, "allowAutoJoinEvents", "autoJoinEventsAllowed", "autoJoinEvents", base.allowAutoJoinEvents);
+
+        auto boolOr = [&](const char* key, bool fallback) {
+            return parsed.contains(key) && parsed[key].is_boolean() ? parsed[key].get<bool>() : fallback;
+        };
+        auto intOr = [&](const char* key, int fallback) {
+            return parsed.contains(key) && parsed[key].is_number_integer() ? parsed[key].get<int>() : fallback;
+        };
+
+        next.autoReset = boolOr("autoReset", base.autoReset);
+        next.autoResetStopAt = std::max(0, intOr("autoResetStopAt", base.autoResetStopAt));
+        next.afkSummary = boolOr("afkSummary", base.afkSummary);
+        next.autoStatEnabled = boolOr("autoStatEnabled", base.autoStatEnabled);
+        next.strPercent = intOr("strPercent", base.strPercent);
+        next.agiPercent = intOr("agiPercent", base.agiPercent);
+        next.vitPercent = intOr("vitPercent", base.vitPercent);
+        next.enePercent = intOr("enePercent", base.enePercent);
+        next.cmdPercent = intOr("cmdPercent", base.cmdPercent);
+        next.antiPkRetreat = boolOr("antiPkRetreat", base.antiPkRetreat);
+        next.autoMapProgression = boolOr("autoMapProgression", base.autoMapProgression);
+        next.autoJoinEvents = boolOr("autoJoinEvents", base.autoJoinEvents);
+
+        m_confirmedPrefs = next;
+        m_prefs = next;
+        if (!ok)
+        {
+            m_prefsSaveErrorCode = error.empty() ? "save_failed" : error;
+        }
+        else
+        {
+            m_prefsSaveErrorCode.clear();
+        }
         return true;
+    }
+
+    std::vector<std::uint8_t> HnmoAutoPlayState::BuildPrefsQueryPacket() const
+    {
+        return EncodeF5Packet(0x84, json{{"queryOnly", true}});
+    }
+
+    std::vector<std::uint8_t> HnmoAutoPlayState::BuildPrefsSavePacket() const
+    {
+        return EncodeF5Packet(0x84, json{
+            {"autoReset", m_prefs.autoReset},
+            {"autoResetStopAt", m_prefs.autoResetStopAt},
+            {"afkSummary", m_prefs.afkSummary},
+            {"autoStatEnabled", m_prefs.autoStatEnabled},
+            {"strPercent", m_prefs.strPercent},
+            {"agiPercent", m_prefs.agiPercent},
+            {"vitPercent", m_prefs.vitPercent},
+            {"enePercent", m_prefs.enePercent},
+            {"cmdPercent", m_prefs.cmdPercent},
+            {"antiPkRetreat", m_prefs.antiPkRetreat},
+            {"autoMapProgression", m_prefs.autoMapProgression},
+            {"autoJoinEvents", m_prefs.autoJoinEvents},
+        });
+    }
+
+    bool HnmoAutoPlayState::ToggleAutoReset(bool enabled)
+    {
+        if (!m_prefs.allowAutoReset)
+            return false;
+        m_prefs.autoReset = enabled;
+        m_prefsSaveErrorCode.clear();
+        return true;
+    }
+
+    bool HnmoAutoPlayState::SetAutoResetStopAt(int limit)
+    {
+        if (!m_prefs.allowAutoReset)
+            return false;
+        m_prefs.autoResetStopAt = std::max(0, limit);
+        m_prefsSaveErrorCode.clear();
+        return true;
+    }
+
+    bool HnmoAutoPlayState::SetStatSplit(int str, int agi, int vit, int ene, int cmd)
+    {
+        if (str < 0 || agi < 0 || vit < 0 || ene < 0 || cmd < 0)
+            return false;
+        if (str + agi + vit + ene + cmd != 100)
+            return false;
+        m_prefs.strPercent = str;
+        m_prefs.agiPercent = agi;
+        m_prefs.vitPercent = vit;
+        m_prefs.enePercent = ene;
+        m_prefs.cmdPercent = cmd;
+        m_prefsSaveErrorCode.clear();
+        return true;
+    }
+
+    bool HnmoAutoPlayState::ToggleAfkSummary(bool enabled)
+    {
+        if (!m_prefs.allowAfkSummary)
+            return false;
+        m_prefs.afkSummary = enabled;
+        m_prefsSaveErrorCode.clear();
+        return true;
+    }
+
+    bool HnmoAutoPlayState::ToggleAutoStat(bool enabled)
+    {
+        m_prefs.autoStatEnabled = enabled;
+        m_prefsSaveErrorCode.clear();
+        return true;
+    }
+
+    bool HnmoAutoPlayState::ToggleAntiPkRetreat(bool enabled)
+    {
+        m_prefs.antiPkRetreat = enabled;
+        m_prefsSaveErrorCode.clear();
+        return true;
+    }
+
+    bool HnmoAutoPlayState::ToggleAutoMapProgression(bool enabled)
+    {
+        if (!m_prefs.allowAutoMapProgression)
+            return false;
+        m_prefs.autoMapProgression = enabled;
+        m_prefsSaveErrorCode.clear();
+        return true;
+    }
+
+    bool HnmoAutoPlayState::ToggleAutoJoinEvents(bool enabled)
+    {
+        if (!m_prefs.allowAutoJoinEvents)
+            return false;
+        m_prefs.autoJoinEvents = enabled;
+        m_prefsSaveErrorCode.clear();
+        return true;
+    }
+
+    void HnmoAutoPlayState::ResetPrefsForTesting()
+    {
+        m_prefs = HnmoAutoPlayPrefs{};
+        m_confirmedPrefs = HnmoAutoPlayPrefs{};
+        m_prefsSaveErrorCode.clear();
     }
 
     void HnmoAutoPlayState::ApplyPreset(UltimatePreset preset)
@@ -139,15 +312,8 @@ namespace MUHelper
 
     void HnmoAutoPlayState::ResetSettingsToDefaults()
     {
-        const bool keepAutoReset = m_settings.autoReset;
-        const bool keepAllowAutoReset = m_settings.allowAutoReset;
-        const bool keepAfkSummary = m_settings.afkSummary;
-        const bool keepAllowAfkSummary = m_settings.allowAfkSummary;
+        // Server-synced prefs (autoReset, afkSummary, etc.) live in m_prefs and are kept across reset.
         m_settings = HnmoAutoPlaySettings{};
-        m_settings.autoReset = keepAutoReset;
-        m_settings.allowAutoReset = keepAllowAutoReset;
-        m_settings.afkSummary = keepAfkSummary;
-        m_settings.allowAfkSummary = keepAllowAfkSummary;
     }
 
     void HnmoAutoPlayState::ResetStats()

@@ -83,11 +83,13 @@ internal sealed partial class HostWindow
         switch (key)
         {
             case "start-hnmo":
-                return this._session.Status != TrayStatus.Stopping && (this._session.StoppedByHost || this._session.Status == TrayStatus.Stopped);
+                return this._session.Status != TrayStatus.Stopping && (this._session.StoppedByHost || this._session.Status is TrayStatus.Stopped or TrayStatus.Error || this.StartupFailed);
+            case "stop-hnmo":
+                return !this._session.StoppedByHost && this._session.Status is not (TrayStatus.Stopping or TrayStatus.Stopped);
             case "cancel-restart":
                 return this.HnmoUp && this._data?.RestartAt is not null;
             case "restore-undo" or "restore-discard":
-                return this.HnmoUp && this.HasInterruptedRestore && !this._busy.Any(k => k.StartsWith("restore", StringComparison.Ordinal));
+                return this.HostAnswers && this.HasInterruptedRestore && !this._busy.Any(k => k.StartsWith("restore", StringComparison.Ordinal));
             case "create-account" or "create-account-offline":
                 return this.HnmoUp && this.NoHostAccount;
             case "copy-internet":
@@ -320,10 +322,13 @@ internal sealed partial class HostWindow
         return (true, this.T($"{name}: still working in the background; watch the season status.", $"{name}: vẫn đang xử lý; hãy theo dõi trạng thái season."));
     }
 
-    internal Task OpenGameFromMenuAsync() =>
-        this.RunLocalAsync("web-game", this.T("Opened the web game.", "Đã mở game web."), () => HostSystem.OpenAsync(this._session.GameUrl));
+    internal Task OpenGameFromMenuAsync() => this._session.Status != TrayStatus.Ready
+        ? Task.CompletedTask
+        : this.RunLocalAsync("web-game", this.T("Opened the web game.", "Đã mở game web."), () => HostSystem.OpenAsync(this._session.GameUrl));
 
-    internal Task OpenAdminPanelFromMenuAsync() => this.OpenAdminPanel();
+    internal Task OpenAdminPanelFromMenuAsync() => this._session.Status != TrayStatus.Ready
+        ? Task.CompletedTask
+        : this.OpenAdminPanel();
 
     internal Task OpenLogFromMenuAsync()
     {

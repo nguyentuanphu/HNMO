@@ -89,6 +89,16 @@ public static class TrayState
     public static string ActionLabel(TrayAction action, CultureInfo? culture = null) =>
         ActionLabel(action, IsVietnamese(culture) ? "vi" : "en");
 
+    /// <summary>Suffix added to Admin panel / Web game actions while HNMO is not ready.</summary>
+    public static string NotReadySuffix(TrayStatus status, string? language) => status switch
+    {
+        TrayStatus.Ready => string.Empty,
+        TrayStatus.Starting => L(" (starting…)", " (đang khởi động…)", language),
+        TrayStatus.Stopping => L(" (stopping…)", " (đang tắt…)", language),
+        TrayStatus.Error => L(" (error)", " (lỗi)", language),
+        _ => L(" (stopped)", " (đã tắt)", language),
+    };
+
     public static string ActionLabel(TrayAction action, string? language) => action switch
     {
         TrayAction.ControlWindow => L("Control window", "Cửa sổ điều khiển", language),
@@ -242,6 +252,7 @@ public static class TrayState
         var baseAdminPort = DefaultAdminPort;
         var baseConnectPort = DefaultConnectServerPort;
         var databasePort = DefaultDatabasePort;
+        var portOffset = ResolveEnvPortOffset();
         var sharedMode = standaloneSharedHostOverride
             ?? string.Equals(Environment.GetEnvironmentVariable("HNMO_HOST_MODE")?.Trim(), "shared", StringComparison.OrdinalIgnoreCase);
         var s6On = true;
@@ -287,6 +298,11 @@ public static class TrayState
                     databasePort = d;
                 }
 
+                if (portOffset == 0 && root.TryGetProperty("PortOffset", out var po) && po.TryGetInt32(out var off) && off > 0)
+                {
+                    portOffset = off;
+                }
+
                 if (standaloneSharedHostOverride is null
                     && root.TryGetProperty("StandaloneSharedHostMode", out var shm)
                     && shm.ValueKind == JsonValueKind.True)
@@ -312,6 +328,11 @@ public static class TrayState
                 classicOn = false;
             }
         }
+
+        webPort = ApplyPortOffset(webPort, portOffset);
+        baseAdminPort = ApplyPortOffset(baseAdminPort, portOffset);
+        baseConnectPort = ApplyPortOffset(baseConnectPort, portOffset);
+        databasePort = ApplyPortOffset(databasePort, portOffset);
 
         var enabled = new List<string>(4);
         var realmAdminPorts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -386,6 +407,14 @@ public static class TrayState
             realmAdminPorts,
             realmGamePortOffsets);
     }
+
+    private static int ResolveEnvPortOffset()
+        => int.TryParse(Environment.GetEnvironmentVariable("HNMO_PORT_OFFSET"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var offset) && offset > 0
+            ? offset
+            : 0;
+
+    private static int ApplyPortOffset(int port, int offset)
+        => offset > 0 && port > 0 && port + offset <= 65535 ? port + offset : port;
 
     private static (string Season, int AdminPort)? ReadPrimarySeason(string rootDir)
     {
@@ -1383,7 +1412,8 @@ public static class TrayState
         bool? desktopReady,
         bool webGame,
         bool maintenanceMode,
-        string? language = null)
+        string? language = null,
+        bool anySeasonRunning = true)
     {
         if (status == TrayStatus.Starting)
         {
@@ -1408,6 +1438,11 @@ public static class TrayState
         if (maintenanceMode)
         {
             return (L("Maintenance", "Đang bảo trì", language), "warn");
+        }
+
+        if (!anySeasonRunning)
+        {
+            return (L("No season running", "Không có season nào đang chạy", language), "warn");
         }
 
         if (desktopReady == true && !webGame)
@@ -1540,7 +1575,7 @@ public static class TrayState
             return (L("Shared Host (0 seasons)", "Chương trình chung (0 season)", language), "healthy");
         }
 
-        return ResolveHostBadge(status, desktopReady, webGame, maintenanceMode, language);
+        return ResolveHostBadge(status, desktopReady, webGame, maintenanceMode, language, anySeasonRunning: enabledRealmCount > 0);
     }
 
     public static string FormatControlError(int statusCode, string? responseBody, string? language = null)

@@ -153,7 +153,7 @@ export class ItemStacks {
 
   private renderButton(): void {
     const vi = this.vi();
-    this.button.textContent = vi ? 'Chồng' : 'Stacks';
+    this.button.textContent = vi ? 'Xếp chồng' : 'Stacks';
     this.button.title = vi ? 'Loại đồ chồng được và mở khoá' : 'Which items stack, and unlocks';
     this.button.hidden = !this.state?.enabled;
   }

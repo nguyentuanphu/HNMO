@@ -492,6 +492,8 @@ internal sealed class BasicModelConverter
         target.Price = source.Price;
         target.CoinType = source.CoinType;
         target.IsForSale = source.IsForSale;
+        target.SaleStartUtc = source.SaleStartUtc;
+        target.SaleEndUtc = source.SaleEndUtc;
         target.IsGiftable = source.IsGiftable;
         target.IsBundle = source.IsBundle;
         if (source.Products is { } productsItems)
