@@ -59,6 +59,10 @@
 {
     <div id="dashboard-timezone-restart-notice" class="alert alert-warning py-2 mb-3" role="status">@timeZoneNotice</div>
 }
+@if (!string.IsNullOrEmpty(this._dashboardSaveError))
+{
+    <div id="dashboard-save-error" class="alert alert-danger py-2 mb-3" role="alert">@this._dashboardSaveError</div>
+}
 @if (!string.IsNullOrEmpty(this._auditChainWarning))
 {
     <div id="dashboard-audit-chain-broken-notice" class="alert alert-danger py-2 mb-3" role="alert">@this._auditChainWarning</div>

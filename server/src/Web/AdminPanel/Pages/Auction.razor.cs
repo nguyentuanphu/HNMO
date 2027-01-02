@@ -16,6 +16,7 @@ using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Logging;
 
 /// <summary>Admin configuration and inspection page for <see cref="ItemAuctionPlugIn"/>.</summary>
 public partial class Auction : ComponentBase
@@ -25,6 +26,7 @@ public partial class Auction : ComponentBase
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
+    private string? _saveError;
     private string _bannedText = string.Empty;
     private List<AuctionRecord> _recent = [];
     private List<DeliveryReviewRow> _reviewDeliveries = [];
@@ -37,6 +39,9 @@ public partial class Auction : ComponentBase
 
     [Inject]
     private IToastService ToastService { get; set; } = null!;
+
+    [Inject]
+    private ILogger<Auction> Logger { get; set; } = null!;
 
     private static bool IsVi =>
         string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
@@ -137,6 +142,7 @@ public partial class Auction : ComponentBase
         }
 
         this._isSaving = true;
+        this._saveError = null;
         try
         {
             this._configuration.BannedItems = this._bannedText
@@ -144,6 +150,14 @@ public partial class Auction : ComponentBase
                 .ToList();
             await this._edit.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, this._configuration, this._isActive).ConfigureAwait(true);
             this.ToastService.ShowSuccess(L("Item auction settings saved.", "Đã lưu cấu hình Đấu giá vật phẩm."));
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "Failed to save item auction settings.");
+            this._saveError = L(
+                "Could not save item auction settings. Your changes are still here; please try again.",
+                "Không thể lưu cấu hình Đấu giá vật phẩm. Thay đổi của bạn vẫn còn ở đây; vui lòng thử lại.");
+            this.ToastService.ShowError(this._saveError);
         }
         finally
         {
