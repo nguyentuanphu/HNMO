@@ -713,7 +713,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
 
             if (charPrefs.JewelsToVault && this._player.IsAtSafezone() && this._player.Inventory is { } inv)
             {
-                var nowUtc = this._timeProvider.GetUtcNow();
+                var nowUtc = this.Clock.GetUtcNow();
                 var jewelCount = CountEligibleJewels(this._player, inv);
                 var waitingAfterFull = this._vaultFullAtUtc is { } fullAt
                     && (nowUtc - fullAt) < VaultFullRetryInterval
