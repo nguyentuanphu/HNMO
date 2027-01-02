@@ -1099,12 +1099,12 @@ void CMuHelperConfigWindow::SaveConfig()
         {
             if (sStr + sAgi + sVit + sEne + sCmd != 100)
             {
-                model.hnmo.prefsSaveError =
+                m_RmlView.GetModel().hnmo.prefsSaveError =
                     Tx("Stat shares must add up to 100%.", "Tổng 5 chỉ số cộng điểm phải bằng 100%.");
             }
             else
             {
-                model.hnmo.prefsSaveError.clear();
+                m_RmlView.GetModel().hnmo.prefsSaveError.clear();
                 prefsDirty = hnmoState.SetStatSplit(sStr, sAgi, sVit, sEne, sCmd) || prefsDirty;
             }
         }
