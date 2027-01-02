@@ -148,7 +148,9 @@ public class ConfigFileDatabaseConnectionStringProvider : IDatabaseConnectionSet
             "|",
             Environment.GetEnvironmentVariable(SeasonDatabaseLogins.SeasonUserVariableName) ?? string.Empty,
             "|",
-            Environment.GetEnvironmentVariable(SeasonDatabaseLogins.SeasonPasswordVariableName) ?? string.Empty);
+            Environment.GetEnvironmentVariable(SeasonDatabaseLogins.SeasonPasswordVariableName) ?? string.Empty,
+            "|",
+            Environment.GetEnvironmentVariable(DeveloperFolderPortPlanner.EnvironmentVariableName) ?? string.Empty);
     }
 
     private static void ApplyHostSettings(ConnectionSetting setting, HostSettings? hostSettings)
@@ -158,10 +160,16 @@ public class ConfigFileDatabaseConnectionStringProvider : IDatabaseConnectionSet
             return;
         }
 
+        var portOffset = DeveloperFolderPortPlanner.ResolveRuntimePortOffset();
+        if (portOffset == 0 && hostSettings.PortOffset > 0)
+        {
+            portOffset = hostSettings.PortOffset;
+        }
+
         var builder = new NpgsqlConnectionStringBuilder(setting.ConnectionString)
         {
             Host = DatabaseConnectionStringHelper.DialedHost(hostSettings.DatabaseHost),
-            Port = hostSettings.DatabasePort,
+            Port = DeveloperFolderPortPlanner.ApplyOffset(hostSettings.DatabasePort, portOffset),
             Database = hostSettings.DatabaseName,
         };
         if (string.IsNullOrEmpty(builder.Username)
