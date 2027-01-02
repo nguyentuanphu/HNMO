@@ -9,6 +9,7 @@
 // Guild chat ("@text"), alliance chat ("@@text") and party chat ("~text") are typed as on the
 // desktop; game/online.ts colours each line by its prefix.
 
+import { localizedTable } from '../i18n.js';
 import { Guild, GuildStatus, markCellColor, type GuildMark } from './guild.js';
 import { Messenger } from './messenger.js';
 import { GuildInfoWindow, GuildMakeWindow, GuildWarScoreHud } from '../ui/guildWindows.js';
@@ -182,7 +183,7 @@ export function setupSocial(options: SocialOptions): Social {
 
 // ---------- the guild over the head (the name box's guild line, Chat.cpp's AddGuildName) ----------
 
-const ROLE_NAMES: Record<number, string> = { [GuildStatus.PERSON]: 'Members', [GuildStatus.MASTER]: 'Master', [GuildStatus.SUB_MASTER]: 'Assist. M.', [GuildStatus.BATTLE_MASTER]: 'Battle M.' };
+const ROLE_NAMES: Record<number, string> = localizedTable({ [GuildStatus.PERSON]: 'Members', [GuildStatus.MASTER]: 'Master', [GuildStatus.SUB_MASTER]: 'Assist. M.', [GuildStatus.BATTLE_MASTER]: 'Battle M.' });
 
 function markCanvas(mark: GuildMark): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
