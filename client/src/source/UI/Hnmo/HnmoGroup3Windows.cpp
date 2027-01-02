@@ -570,6 +570,13 @@ void CHnmoTimetableWindow::Toggle()
         Open();
 }
 
+void CHnmoTimetableWindow::Tick()
+{
+    if (!m_Open)
+        return;
+    UI::QoL::GlobalLiveEventsPortalFetcher().ApplyPendingResult();
+}
+
 void CHnmoTimetableWindow::BindModel(Rml::DataModelConstructor& c, TimetableRmlModel& model)
 {
     auto rowStruct = c.RegisterStruct<TimetableRowItem>();
@@ -806,7 +813,11 @@ bool CHnmoTimetableWindow::HandlePacket(const std::uint8_t* data, std::size_t si
                 row.maps = Tx("Map: ", "Bản đồ: ") + maps;
             if (const std::string drops = JsonBoth(entry, "drops"); !drops.empty())
                 row.drops = Tx("Drops: ", "Rơi đồ: ") + drops;
-            if (UI::QoL::GlobalLiveEvents3dState().IsFeatureEnabled())
+            // Main #8310253763: until the game-server ticket + WebSocket stream +
+            // isolated scene picture work end-to-end, keep "Watch live" hidden so
+            // players never wait forever.
+            constexpr bool kLiveEventsStreamReady = false;
+            if (kLiveEventsStreamReady && UI::QoL::GlobalLiveEvents3dState().IsFeatureEnabled())
             {
                 const std::string eventKind = JsonStr(entry, "eventType", row.id);
                 int eventLevel = 0;

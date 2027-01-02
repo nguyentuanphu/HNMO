@@ -147,6 +147,28 @@ public sealed class PortalLiveEventsTests
                 Assert.That(passwordResponse.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
                 Assert.That(eventsLiveResponse.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
             });
+
+            // Existing Password session cookie must be preserved instead of being downgraded to DesktopSpectate.
+            using var passwordCookies = new HttpClientHandler { CookieContainer = new CookieContainer() };
+            using var passwordClient = new HttpClient(passwordCookies) { BaseAddress = new Uri(address) };
+            passwordClient.DefaultRequestHeaders.Add("X-HNMO-Session", "1");
+            passwordClient.DefaultRequestHeaders.Add("Origin", address);
+            Assert.That((await passwordClient.PostAsJsonAsync("/portal/session", new { loginName = "ann", password = "secret" })).IsSuccessStatusCode, Is.True);
+            var originalCookie = passwordCookies.CookieContainer.GetCookies(new Uri(address))[WebsiteSessions.CookieName]?.Value;
+            Assert.That(originalCookie, Is.Not.Null.And.Not.Empty);
+
+            var existingSessionRedeem = await passwordClient.PostAsJsonAsync("/portal/desktop-ticket/redeem", payload);
+            var preservedCookie = passwordCookies.CookieContainer.GetCookies(new Uri(address))[WebsiteSessions.CookieName]?.Value;
+            var preservedSessionResponse = await passwordClient.GetAsync("/portal/session");
+            var preservedSessionBody = await preservedSessionResponse.Content.ReadAsStringAsync();
+            Assert.Multiple(() =>
+            {
+                Assert.That(existingSessionRedeem.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                Assert.That(existingSessionRedeem.Headers.Contains("Set-Cookie"), Is.False);
+                Assert.That(preservedCookie, Is.EqualTo(originalCookie));
+                Assert.That(preservedSessionResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                Assert.That(preservedSessionBody, Does.Contain("\"authMethod\":\"password\""));
+            });
         }
         finally
         {

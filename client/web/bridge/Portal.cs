@@ -2684,24 +2684,30 @@ internal sealed class Portal(
             {
                 if (response.StatusCode == HttpStatusCode.OK && WebsiteSessions.IsSameOrigin(context))
                 {
-                    try
+                    var existingToken = context.Request.Cookies[WebsiteSessions.CookieName];
+                    var keepExistingSession = this._sessions.TryGet(existingToken, out var existingSession)
+                        && existingSession.AuthMethod is WebsiteAuthMethod.Password or WebsiteAuthMethod.Google;
+                    if (!keepExistingSession)
                     {
-                        using var doc = JsonDocument.Parse(text);
-                        if (doc.RootElement.ValueKind == JsonValueKind.Object
-                            && doc.RootElement.TryGetProperty("loginName", out var loginEl)
-                            && loginEl.ValueKind == JsonValueKind.String
-                            && loginEl.GetString()?.Trim() is { Length: > 0 } redeemedLogin)
+                        try
                         {
-                            var token = this._sessions.Create(redeemedLogin, string.Empty, WebsiteAuthMethod.DesktopSpectate);
-                            if (token is not null)
+                            using var doc = JsonDocument.Parse(text);
+                            if (doc.RootElement.ValueKind == JsonValueKind.Object
+                                && doc.RootElement.TryGetProperty("loginName", out var loginEl)
+                                && loginEl.ValueKind == JsonValueKind.String
+                                && loginEl.GetString()?.Trim() is { Length: > 0 } redeemedLogin)
                             {
-                                this._sessions.Remove(context.Request.Cookies[WebsiteSessions.CookieName]);
-                                WebsiteSessions.SetCookie(context, token);
+                                var token = this._sessions.Create(redeemedLogin, string.Empty, WebsiteAuthMethod.DesktopSpectate);
+                                if (token is not null)
+                                {
+                                    this._sessions.Remove(existingToken);
+                                    WebsiteSessions.SetCookie(context, token);
+                                }
                             }
                         }
-                    }
-                    catch (JsonException)
-                    {
+                        catch (JsonException)
+                        {
+                        }
                     }
                 }
 

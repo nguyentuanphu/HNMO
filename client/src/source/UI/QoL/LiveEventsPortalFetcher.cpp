@@ -16,6 +16,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 
 namespace UI::QoL
 {
@@ -31,7 +32,7 @@ size_t WriteBoundedCallback(char* ptr, size_t size, size_t nmemb, void* userdata
 {
     auto* body = static_cast<BoundedBody*>(userdata);
     const size_t bytes = size * nmemb;
-    if (body->data.size() + bytes > kMaxLiveEventsRoomsBytes)
+    if (bytes > kMaxLiveEventsRoomsBytes - body->data.size())
     {
         body->overflow = true;
         return 0;

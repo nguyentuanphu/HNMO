@@ -162,6 +162,7 @@ public:
     void Open();
     void Close();
     void Toggle();
+    void Tick();
     bool IsOpen() const { return m_Open; }
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
     const TimetableRmlModel& ModelForTesting() const { return m_View.GetModel(); }
