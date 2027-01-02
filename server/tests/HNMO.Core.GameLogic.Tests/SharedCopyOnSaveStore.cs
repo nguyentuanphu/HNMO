@@ -353,7 +353,8 @@ internal sealed class SharedCopyOnSaveStore
                     modelItem.ItemSlot,
                     modelItem.Durability,
                     definitionId,
-                    definition);
+                    definition,
+                    modelItem.StorePrice);
             })
             .ToImmutableArray();
 
@@ -373,7 +374,9 @@ internal sealed class SharedCopyOnSaveStore
             inventory.Money,
             character.LevelUpPoints,
             items,
-            attributes);
+            attributes,
+            character.IsStoreOpened,
+            character.StoreName);
     }
 
     private static Model.Character MaterializeCharacter(CharacterSnapshot snapshot, GameConfiguration? configuration)
@@ -396,6 +399,7 @@ internal sealed class SharedCopyOnSaveStore
                 ItemSlot = itemSnapshot.ItemSlot,
                 Durability = itemSnapshot.Durability,
                 Definition = definition,
+                StorePrice = itemSnapshot.StorePrice,
             });
         }
 
@@ -409,6 +413,8 @@ internal sealed class SharedCopyOnSaveStore
             PositionY = snapshot.PositionY,
             Inventory = inventory,
             LevelUpPoints = snapshot.LevelUpPoints,
+            IsStoreOpened = snapshot.IsStoreOpened,
+            StoreName = snapshot.StoreName,
         };
 
         foreach (var attributeSnapshot in snapshot.Attributes)
@@ -626,13 +632,15 @@ internal sealed class SharedCopyOnSaveStore
     /// <param name="Durability">The item durability.</param>
     /// <param name="DefinitionId">The item definition identifier.</param>
     /// <param name="Definition">The item definition instance.</param>
+    /// <param name="StorePrice">The personal store price, if any.</param>
     internal sealed record ItemSnapshot(
         Guid Id,
         Guid? Serial,
         byte ItemSlot,
         double Durability,
         Guid DefinitionId,
-        ItemDefinition Definition);
+        ItemDefinition Definition,
+        int? StorePrice = null);
 
     /// <summary>
     /// Immutable snapshot of a stored character attribute.
@@ -655,6 +663,8 @@ internal sealed class SharedCopyOnSaveStore
     /// <param name="LevelUpPoints">The committed level-up points.</param>
     /// <param name="Items">The committed inventory items.</param>
     /// <param name="Attributes">The committed character attributes.</param>
+    /// <param name="IsStoreOpened">Whether the character's personal store was open.</param>
+    /// <param name="StoreName">The character's personal store name, if any.</param>
     internal sealed record CharacterSnapshot(
         Guid Id,
         string Name,
@@ -666,7 +676,9 @@ internal sealed class SharedCopyOnSaveStore
         int Money,
         int LevelUpPoints,
         ImmutableArray<ItemSnapshot> Items,
-        ImmutableArray<AttributeSnapshot> Attributes);
+        ImmutableArray<AttributeSnapshot> Attributes,
+        bool IsStoreOpened = false,
+        string? StoreName = null);
 
     /// <summary>
     /// Immutable snapshot of a committed shared vault.
