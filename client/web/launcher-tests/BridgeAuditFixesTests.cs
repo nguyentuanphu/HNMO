@@ -2181,6 +2181,8 @@ public sealed class BridgeAuditFixesTests
                             return 2;
                         }
                         if (openCoinChanges == "silent") Thread.Sleep(60000);
+                        // The list of databases with an open transaction: psql prints no line at all when there is none.
+                        if (openCoinChanges == "0" && cmd.IndexOf("SELECT DISTINCT database", StringComparison.OrdinalIgnoreCase) >= 0) return 0;
                         Console.WriteLine(openCoinChanges);
                         return 0;
                     }
