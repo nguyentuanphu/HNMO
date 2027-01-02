@@ -16,9 +16,10 @@ struct AccountSafetyLockEntry
     bool vault = false;
     int slot = -1;
     std::string name;
-    std::string unlockAt;     // ISO-8601 UTC timestamp when an unlock request is waiting; empty otherwise
-    std::string unlockAtText; // Server-formatted local display text for unlockAt; empty on older servers
-    std::string instantUntil; // ISO-8601 UTC timestamp while immediate unlock (first 10 min) is allowed
+    std::string unlockAt;       // ISO-8601 UTC timestamp when an unlock request is waiting; empty otherwise
+    std::string unlockAtText;   // Server-formatted local display text for unlockAt; empty on older servers
+    std::string unlockAtTextVi; // Server-formatted Vietnamese UTF-8 local display text for unlockAt; optional
+    std::string instantUntil;   // ISO-8601 UTC timestamp while immediate unlock (first 10 min) is allowed
 };
 
 struct AccountSafetyGiftMark

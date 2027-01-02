@@ -72,7 +72,7 @@ TEST_CASE("account safety safely handles wrong JSON field types without throwing
         "itemLock": { "enabled": "true", "waitHours": "24" },
         "locks": [
             { "storage": "inventory", "slot": "12", "name": 999, "instantUntil": 12345 },
-            { "storage": "vault", "slot": 4, "name": "Kris", "unlockAt": false, "unlockAtText": 123, "instantUntil": null },
+            { "storage": "vault", "slot": 4, "name": "Kris", "unlockAt": false, "unlockAtText": 123, "unlockAtTextVi": false, "instantUntil": null },
             "bad-entry"
         ],
         "gifts": [
@@ -92,6 +92,7 @@ TEST_CASE("account safety safely handles wrong JSON field types without throwing
     CHECK(state.Locks()[0].name == "Kris");
     CHECK(state.Locks()[0].unlockAt.empty());
     CHECK(state.Locks()[0].unlockAtText.empty());
+    CHECK(state.Locks()[0].unlockAtTextVi.empty());
     CHECK(state.Locks()[0].instantUntil.empty());
     REQUIRE(state.Gifts().size() == 1);
     CHECK_FALSE(state.Gifts()[0].bound);
@@ -194,8 +195,10 @@ TEST_CASE("account safety builds tooltip lines for locks and gift marks and cons
         "entered": false,
         "itemLock": { "enabled": true, "waitHours": 24 },
         "locks": [
-            { "storage": "vault", "slot": 3, "name": "Dragon Armor", "unlockAt": "2027-01-03T12:00:00Z", "unlockAtText": "Sun, 3 Jan, 23:00" },
-            { "storage": "vault", "slot": 5, "name": "Bronze Shield", "unlockAt": "2027-04-03T16:00:00Z" }
+            { "storage": "vault", "slot": 3, "name": "Dragon Armor", "unlockAt": "2027-01-03T12:00:00Z", "unlockAtText": "Sun, 3 Jan, 23:00", "unlockAtTextVi": "Chủ nhật, 3/1, 23:00" },
+            { "storage": "vault", "slot": 5, "name": "Bronze Shield", "unlockAt": "2027-04-03T16:00:00Z" },
+            { "storage": "vault", "slot": 6, "name": "Leather Boots", "unlockAt": "2027-04-03T16:00:00Z", "unlockAtText": "Sat, 3 Apr, 23:00" },
+            { "storage": "vault", "slot": 7, "name": "Pad Gloves", "unlockAt": "2027-04-03T16:00:00Z", "unlockAtTextVi": "Thứ bảy, 3/4, 23:00" }
         ],
         "gifts": [
             { "storage": "vault", "slot": 3, "bound": true, "funClone": true },
@@ -224,7 +227,21 @@ TEST_CASE("account safety builds tooltip lines for locks and gift marks and cons
 
     const auto viLines = state.BuildTooltipLines(true, 3, true);
     REQUIRE(viLines.size() == 6);
-    CHECK(viLines[5].text == L"M\x1EDF kh\x00F3a l\x00FAc Sun, 3 Jan, 23:00 (gi\x1EDD server)");
+    CHECK(viLines[5].text == L"M\x1EDF kh\x00F3a l\x00FAc Ch\x1EE7 nh\x1EADt, 3/1, 23:00 (gi\x1EDD server)");
+
+    // Fallback when unlockAtTextVi is empty: VI uses unlockAtText.
+    const auto viFallbackToEnText = state.BuildTooltipLines(true, 6, true);
+    REQUIRE(viFallbackToEnText.size() == 3);
+    CHECK(viFallbackToEnText[2].text == L"M\x1EDF kh\x00F3a l\x00FAc Sat, 3 Apr, 23:00 (gi\x1EDD server)");
+
+    // When unlockAtText is empty and only unlockAtTextVi is set: VI uses unlockAtTextVi, EN falls back to UTC.
+    const auto viOnlyText = state.BuildTooltipLines(true, 7, true);
+    REQUIRE(viOnlyText.size() == 3);
+    CHECK(viOnlyText[2].text == L"M\x1EDF kh\x00F3a l\x00FAc Th\x1EE9 b\x1EA3y, 3/4, 23:00 (gi\x1EDD server)");
+
+    const auto enFallbackWhenOnlyVi = state.BuildTooltipLines(true, 7, false);
+    REQUIRE(enFallbackWhenOnlyVi.size() == 3);
+    CHECK(enFallbackWhenOnlyVi[2].text == L"Unlocks at 2027-04-03 16:00 (UTC)");
 
     // Fallback to UTC display when older server replies omit unlockAtText.
     const auto fallbackEn = state.BuildTooltipLines(true, 5, false);

@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "GameLogic/Items/AccountSafetyState.h"
 
+#include "Core/Utilities/StringUtils.h"
 #include "json.hpp"
 
 #include <chrono>
@@ -36,11 +37,6 @@ std::string ReadString(const json& obj, const char* key)
     if (!obj.contains(key) || !obj[key].is_string())
         return {};
     return obj[key].get<std::string>();
-}
-
-std::wstring AsciiToWide(const std::string& text)
-{
-    return std::wstring(text.begin(), text.end());
 }
 
 bool ParseTwoDigits(const std::string& s, std::size_t pos, int& out)
@@ -209,6 +205,7 @@ bool AccountSafetyState::HandleStatePacket(const std::uint8_t* data, std::size_t
             lock.name = ReadString(entry, "name");
             lock.unlockAt = ReadString(entry, "unlockAt");
             lock.unlockAtText = ReadString(entry, "unlockAtText");
+            lock.unlockAtTextVi = ReadString(entry, "unlockAtTextVi");
             lock.instantUntil = ReadString(entry, "instantUntil");
             m_locks.push_back(std::move(lock));
         }
@@ -383,9 +380,11 @@ std::vector<AccountSafetyTooltipLine> AccountSafetyState::BuildTooltipLines(bool
             isVietnamese ? L"\x0110\x00E3 kh\x00F3a (b\x1EA3o v\x1EC7 t\x00E0i kho\x1EA3n)" : L"Locked (account safety)",
             AccountSafetyTooltipColor::Red,
         });
-        if (!lock->unlockAtText.empty())
+        const std::string& displayText =
+            (isVietnamese && !lock->unlockAtTextVi.empty()) ? lock->unlockAtTextVi : lock->unlockAtText;
+        if (!displayText.empty())
         {
-            const std::wstring formatted = AsciiToWide(lock->unlockAtText);
+            const std::wstring formatted = StringUtils::NarrowToWide(displayText);
             lines.push_back({
                 false,
                 isVietnamese
@@ -399,7 +398,7 @@ std::vector<AccountSafetyTooltipLine> AccountSafetyState::BuildTooltipLines(bool
             std::string utcDisplay = FormatUtcIsoDisplay(lock->unlockAt);
             if (utcDisplay.size() >= 4 && utcDisplay.compare(utcDisplay.size() - 4, 4, " UTC") == 0)
                 utcDisplay.erase(utcDisplay.size() - 4);
-            const std::wstring formatted = AsciiToWide(utcDisplay);
+            const std::wstring formatted = StringUtils::NarrowToWide(utcDisplay);
             lines.push_back({
                 false,
                 isVietnamese

@@ -16,6 +16,7 @@
 #include "World/MapInfra/MapManager.h"
 #include "Data/GameConfig/GameConfig.h"
 #include "GameLogic/Items/AccountSafetyState.h"
+#include "Core/Utilities/StringUtils.h"
 #include "GameLogic/Items/MixMgr.h"
 #include "GameLogic/Items/ItemCategories.h"
 #include "GameLogic/Items/ItemStackLimits.h"
@@ -966,7 +967,7 @@ namespace
         if (const auto* lock = GameLogic::Items::AccountSafety().FindLock(vault, slot);
             lock != nullptr && !lock->name.empty())
         {
-            return std::wstring(lock->name.begin(), lock->name.end());
+            return StringUtils::NarrowToWide(lock->name);
         }
         return GameConfig::GetInstance().IsVietnamese() ? L"vật phẩm này" : L"this item";
     }
@@ -1080,7 +1081,8 @@ namespace
         bool vault,
         BYTE slot,
         const std::string& unlockAt,
-        const std::string& unlockAtText)
+        const std::string& unlockAtText,
+        const std::string& unlockAtTextVi)
     {
         if (g_pGenericConfirmDialog == nullptr)
         {
@@ -1090,9 +1092,10 @@ namespace
         const bool isVi = GameConfig::GetInstance().IsVietnamese();
         const std::wstring itemName = ResolveSafetyItemName(vault, slot);
         std::wstring timeDisplay;
-        if (!unlockAtText.empty())
+        const std::string& displayText = (isVi && !unlockAtTextVi.empty()) ? unlockAtTextVi : unlockAtText;
+        if (!displayText.empty())
         {
-            const std::wstring displayW(unlockAtText.begin(), unlockAtText.end());
+            const std::wstring displayW = StringUtils::NarrowToWide(displayText);
             timeDisplay = displayW + (isVi ? L" (gi\x1EDD server)" : L" (server time)");
         }
         else if (!unlockAt.empty())
@@ -1102,7 +1105,7 @@ namespace
             {
                 utcDisplay.erase(utcDisplay.size() - 4);
             }
-            const std::wstring displayW(utcDisplay.begin(), utcDisplay.end());
+            const std::wstring displayW = StringUtils::NarrowToWide(utcDisplay);
             timeDisplay = displayW + L" (UTC)";
         }
 
@@ -1168,7 +1171,8 @@ namespace
                 vault,
                 static_cast<BYTE>(slot),
                 lock != nullptr ? lock->unlockAt : std::string{},
-                lock != nullptr ? lock->unlockAtText : std::string{});
+                lock != nullptr ? lock->unlockAtText : std::string{},
+                lock != nullptr ? lock->unlockAtTextVi : std::string{});
             break;
         }
         case GameLogic::Items::AccountSafetyToggleDecision::SendUnlockNoPin:
