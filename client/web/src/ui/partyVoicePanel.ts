@@ -17,13 +17,18 @@ import { syncSeasonNineLook } from './seasonNineLook.js';
 
 const PANEL_LAYOUT_CSS = `
 .hnmo-pv-box {
-  position: relative;
-  margin: 4px 6px 6px;
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 46px;
+  z-index: 4;
   padding: 5px 6px;
   font-size: 10px;
   line-height: 1.3;
   color: #e6dfd2;
-  background: transparent;
+  background: rgba(16, 20, 24, 0.92);
+  border: 1px solid #566270;
+  border-radius: 3px;
 }
 .hnmo-pv-note {
   color: #d6c8ad;
