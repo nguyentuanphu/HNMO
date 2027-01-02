@@ -219,8 +219,8 @@ internal static class LauncherGuard
         {
             return new LauncherPreflightOutcome(
                 LauncherExitCode.MissingDataPacks,
-                "Game data packs are missing. Ensure app/Data/packs or Data/packs is present.",
-                "Thiếu gói dữ liệu trò chơi. Hãy kiểm tra thư mục app/Data/packs hoặc Data/packs.");
+                "Game files are missing. Extract the full archive again.",
+                "Thiếu tệp trò chơi. Hãy giải nén lại toàn bộ gói cài đặt.");
         }
 
         bool writable = isDirWritable is not null ? isDirWritable(dataDir) : ProbeDirectoryWritable(dataDir);
