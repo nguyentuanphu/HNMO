@@ -2,6 +2,7 @@
 #include "UI/Hnmo/HnmoWindowList.h"
 
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "Render/Look/CustomRanksState.h"
 #include "UI/Hnmo/HnmoDropGuideWindow.h"
 #include "UI/Hnmo/HnmoGiftBoxWindow.h"
 #include "UI/Hnmo/HnmoTeleportNpcWindow.h"
@@ -121,6 +122,7 @@ void ResetHnmoSessions()
     CHnmoEscrowWindow::Instance().ResetSession();
     CHnmoDropGuideWindow::Instance().ResetSession();
     CHnmoTeleportNpcWindow::Instance().ResetSession();
+    Render::Look::GlobalCustomRanksState().Clear();
 }
 
 void KeepOneHnmoWindow()

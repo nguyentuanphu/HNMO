@@ -1255,6 +1255,7 @@ BOOL ReceiveLogOut(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         MUHelper::g_MuHelper.EndSession();
         UI::Windows::HideAllForLogout();
         mu::ui::hnmo::CloseHnmoWindows();
+        Render::Look::GlobalCustomRanksState().Clear();
         g_GuildCache.Reset();
         ReleaseMainData();
         CryWolfMVPInit();
@@ -1609,6 +1610,8 @@ BOOL ReceiveJoinMapServer(std::span<const BYTE> ReceiveBuffer)
     GameLogic::Skills::ServerRequirements().Reset();
     gSkillManager.InvalidateSkillAttributeRequirementsCache();
     SocketClient->ToGameServer()->SendHnmoItemStackCommand(0, 0, 0, 0, u"");
+    Render::Look::GlobalCustomRanksState().Clear();
+    SocketClient->ToGameServer()->SendHnmoCustomRanksCommand(0, u"");
     mu::ui::hnmo::CHnmoDropGuideWindow::Instance().ResetSession();
     mu::ui::hnmo::CHnmoDropGuideWindow::Instance().ProbeEnabled();
     GameLogic::SeasonNine::ClientState().Reset();

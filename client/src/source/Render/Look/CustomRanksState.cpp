@@ -255,6 +255,8 @@ ResolvedOverheadBadge CustomRanksState::ResolvePlayerBadge(
 
     out.color = ParseColorHex(badge->colorHex);
 
+    const std::string packetText = TrimAscii(PickLocalized(locale, badge->titleEn, badge->titleVi));
+
     if (!badge->titleId.empty())
     {
         const ResolvedTitleAndCrest resolvedTitle = visuals.ResolveOverheadTitle(
@@ -264,13 +266,17 @@ ResolvedOverheadBadge CustomRanksState::ResolvePlayerBadge(
             officePcCompatMode,
             lowPower15Fps);
         out.crestGlowActive = resolvedTitle.crestGlowActive;
-        if (resolvedTitle.hasTitle)
+        if (packetText.empty() && resolvedTitle.hasTitle)
         {
             out.titleText = resolvedTitle.sanitizedTitleText;
         }
     }
 
-    if (!badge->rankId.empty())
+    if (!packetText.empty())
+    {
+        out.badgeText = packetText;
+    }
+    else if (!badge->rankId.empty())
     {
         const ResolvedRankAndRing resolvedRank = visuals.ResolveRankAndRingVisual(
             badge->rankId,
@@ -284,17 +290,36 @@ ResolvedOverheadBadge CustomRanksState::ResolvePlayerBadge(
         }
     }
 
-    if (out.titleText.empty() && out.badgeText.empty())
-    {
-        const std::string fallback = TrimAscii(PickLocalized(locale, badge->titleEn, badge->titleVi));
-        if (!fallback.empty())
-        {
-            out.badgeText = fallback;
-        }
-    }
-
     out.visible = !out.titleText.empty() || !out.badgeText.empty();
     return out;
+}
+
+std::string CustomRanksState::ResolveChatPrefix(
+    std::string_view playerName,
+    std::string_view locale) const
+{
+    if (!m_enabled || !m_showInChat || playerName.empty())
+    {
+        return {};
+    }
+
+    const std::string key = ToLowerAscii(playerName);
+    const CustomRankPlayerBadge* badge = nullptr;
+    if (const auto it = m_byName.find(key); it != m_byName.end())
+    {
+        badge = &it->second;
+    }
+    else if (m_hasMe && ToLowerAscii(m_me.name) == key)
+    {
+        badge = &m_me;
+    }
+
+    if (badge == nullptr)
+    {
+        return {};
+    }
+
+    return TrimAscii(PickLocalized(locale, badge->titleEn, badge->titleVi));
 }
 
 CustomRanksState& GlobalCustomRanksState()

@@ -65,8 +65,10 @@ public:
     /// Parses #RRGGBB or RRGGBB; defaults to #ffd166 ({255, 209, 102}) on invalid input.
     [[nodiscard]] static CustomRankColorRgb ParseColorHex(std::string_view hex);
 
-    /// Resolves overhead title/rank display for a player via CustomVisualsClient,
-    /// falling back to server-sent localized titleVi/titleEn when no slice entry matches.
+    /// Resolves overhead title/rank display for a player, preferring the packet's
+    /// localized titleVi/titleEn (matching web customRanks.ts) and falling back to
+    /// CustomVisualsClient when the packet text is empty. Still queries
+    /// ResolveOverheadTitle when titleId is non-empty for crest glow metadata.
     [[nodiscard]] ResolvedOverheadBadge ResolvePlayerBadge(
         std::string_view playerName,
         std::string_view locale,
@@ -76,6 +78,12 @@ public:
         bool inSafezone = false,
         bool officePcCompatMode = false,
         bool lowPower15Fps = false) const;
+
+    /// Returns the trimmed localized packet titleVi/titleEn when enabled and
+    /// showInChat are both true, or empty otherwise (matching web chatPrefix).
+    [[nodiscard]] std::string ResolveChatPrefix(
+        std::string_view playerName,
+        std::string_view locale) const;
 
 private:
     bool m_enabled = false;

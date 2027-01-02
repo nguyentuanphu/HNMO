@@ -208,11 +208,12 @@ TEST_CASE("CustomRanksState ResolvePlayerBadge uses visuals, falls back to serve
         ]
     })"));
 
-    // Resolve `me` with CustomVisualsClient in EN and VI.
+    // Resolve `me`: packet titleEn/titleVi wins over conflicting CustomVisualsClient slice
+    // entries while still keeping crest glow metadata from ResolveOverheadTitle.
     const auto meEn = state.ResolvePlayerBadge("MYHERO", "en", visuals, true, false, true, false, false);
     CHECK(meEn.visible);
-    CHECK(meEn.titleText == "Dawn Hero");
-    CHECK(meEn.badgeText == "Captain");
+    CHECK(meEn.titleText.empty());
+    CHECK(meEn.badgeText == "Server Me EN");
     CHECK(meEn.crestGlowActive);
     CHECK(meEn.color.r == 0x00);
     CHECK(meEn.color.g == 0xFF);
@@ -220,15 +221,21 @@ TEST_CASE("CustomRanksState ResolvePlayerBadge uses visuals, falls back to serve
 
     const auto meVi = state.ResolvePlayerBadge("myhero", "vi", visuals, false, false, true, false, false);
     CHECK(meVi.visible);
-    CHECK(meVi.titleText == "Anh Hung Binh Minh");
-    CHECK(meVi.badgeText == "Dai Uy");
+    CHECK(meVi.titleText.empty());
+    CHECK(meVi.badgeText == "Server Me VI");
     CHECK_FALSE(meVi.crestGlowActive);
 
     // Office compat disables crest glow.
     const auto meOffice = state.ResolvePlayerBadge("myhero", "en", visuals, true, false, true, true, false);
     CHECK_FALSE(meOffice.crestGlowActive);
 
-    // Fallback to server-sent localized titleEn/titleVi when slice has no matching entry.
+    // ResolveChatPrefix returns trimmed localized packet text when enabled && showInChat.
+    CHECK(state.ResolveChatPrefix("MYHERO", "en") == "Server Me EN");
+    CHECK(state.ResolveChatPrefix("myhero", "vi") == "Server Me VI");
+    CHECK(state.ResolveChatPrefix("fallbackplayer", "en") == "Veteran Knight");
+    CHECK(state.ResolveChatPrefix("FallbackPlayer", "vi") == "Hiep Si Ky Cuu");
+
+    // Packet titleEn/titleVi trimmed, invalid colorHex falls back to #ffd166.
     const auto fbEn = state.ResolvePlayerBadge("fallbackplayer", "en", visuals);
     CHECK(fbEn.visible);
     CHECK(fbEn.titleText.empty());
@@ -241,11 +248,44 @@ TEST_CASE("CustomRanksState ResolvePlayerBadge uses visuals, falls back to serve
     CHECK(fbVi.visible);
     CHECK(fbVi.badgeText == "Hiep Si Ky Cuu");
 
-    // Clear resets everything.
+    // When showInChat is false, ResolveChatPrefix returns empty even if enabled is true.
+    REQUIRE(state.ApplyJson(R"({
+        "enabled": true,
+        "showByNameplate": true,
+        "showInChat": false,
+        "players": [
+            { "name": "ChatHidden", "titleEn": "Hidden EN", "titleVi": "Hidden VI" }
+        ]
+    })"));
+    CHECK(state.ResolveChatPrefix("ChatHidden", "en").empty());
+    CHECK(state.ResolveChatPrefix("ChatHidden", "vi").empty());
+
+    // When enabled is false, ResolveChatPrefix returns empty even if showInChat is true.
+    REQUIRE(state.ApplyJson(R"({
+        "enabled": false,
+        "showByNameplate": true,
+        "showInChat": true,
+        "players": [
+            { "name": "ChatDisabled", "titleEn": "Disabled EN", "titleVi": "Disabled VI" }
+        ]
+    })"));
+    CHECK(state.ResolveChatPrefix("ChatDisabled", "en").empty());
+
+    // Re-populate then Clear resets both ResolvePlayerBadge and ResolveChatPrefix.
+    REQUIRE(state.ApplyJson(R"({
+        "enabled": true,
+        "showByNameplate": true,
+        "showInChat": true,
+        "me": { "character": "MyHero", "titleEn": "Me EN", "titleVi": "Me VI" },
+        "players": [ { "name": "FallbackPlayer", "titleEn": "FB EN", "titleVi": "FB VI" } ]
+    })"));
+    REQUIRE(state.ResolveChatPrefix("MyHero", "en") == "Me EN");
     state.Clear();
     CHECK_FALSE(state.IsEnabled());
     CHECK_FALSE(state.ShowByNameplate());
     CHECK_FALSE(state.ShowInChat());
     CHECK_FALSE(state.ResolvePlayerBadge("myhero", "en", visuals).visible);
     CHECK_FALSE(state.ResolvePlayerBadge("FallbackPlayer", "en", visuals).visible);
+    CHECK(state.ResolveChatPrefix("myhero", "en").empty());
+    CHECK(state.ResolveChatPrefix("FallbackPlayer", "en").empty());
 }

@@ -538,7 +538,8 @@ void mu::ui::window::CNameWindow::RenderCustomTitlesAndRanks()
             continue;
 
         vec3_t Position;
-        Vector(o->Position[0], o->Position[1], o->Position[2] + o->BoundingBoxMax[2] + 60.f, Position);
+        // Raise above RenderBooleans() nameplate/guild/shop title anchor (+60.f) to avoid overlap.
+        Vector(o->Position[0], o->Position[1], o->Position[2] + o->BoundingBoxMax[2] + 95.f, Position);
 
         int ScreenX, ScreenY;
         vec3_t transformPos;
