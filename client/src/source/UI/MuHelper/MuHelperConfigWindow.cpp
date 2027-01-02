@@ -175,7 +175,6 @@ namespace
         l.uapSdPct = Tx("Drink SD below (%)", "Uống SD khi còn dưới (%)");
         l.uapRetreatHp = Tx("Return to town below HP (%)", "Về thành khi máu dưới (%)");
         l.uapAutoReturn = Tx("Auto-return after death", "Tự quay lại sau khi chết");
-        l.uapShowHud = Tx("Show floating Ultimate HUD bar", "Hiện thanh Ultimate nổi");
         l.uapSparkle = Tx("3D Sparkle Trail & Ring", "Vệt sáng 3D & Vòng phạm vi");
         l.uapBossFocus = Tx("World Boss Sparkle Guide", "Dẫn đường Boss thế giới");
         l.uapTargetPriority = Tx("Target priority", "Ưu tiên mục tiêu");
@@ -436,7 +435,7 @@ void CMuHelperConfigWindow::OnHnmoAction(const Rml::String& key)
     else if (key == "go_town")
     {
         if (pol.enabled && pol.extrasTown.allowed)
-            state.SetOnTrip(true, Tx("Going to town...", "Đang về thành..."));
+            MUHelper::g_MuHelper.StartTownTripManual();
     }
     else if (key == "start_offlevel")
     {
@@ -1187,7 +1186,6 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     hnmo.RegisterMember("sd_threshold", &MuHelperHnmoModel::sdThreshold);
     hnmo.RegisterMember("retreat_hp", &MuHelperHnmoModel::retreatHp);
     hnmo.RegisterMember("auto_return_death", &MuHelperHnmoModel::autoReturnDeath);
-    hnmo.RegisterMember("show_hud", &MuHelperHnmoModel::showHud);
     hnmo.RegisterMember("sparkle_guide", &MuHelperHnmoModel::sparkleGuide);
     hnmo.RegisterMember("boss_focus", &MuHelperHnmoModel::bossFocus);
     hnmo.RegisterMember("target_priority_label", &MuHelperHnmoModel::targetPriorityLabel);
@@ -1305,7 +1303,6 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     labels.RegisterMember("uap_sd_pct", &MuHelperConfigLabels::uapSdPct);
     labels.RegisterMember("uap_retreat_hp", &MuHelperConfigLabels::uapRetreatHp);
     labels.RegisterMember("uap_auto_return", &MuHelperConfigLabels::uapAutoReturn);
-    labels.RegisterMember("uap_show_hud", &MuHelperConfigLabels::uapShowHud);
     labels.RegisterMember("uap_sparkle", &MuHelperConfigLabels::uapSparkle);
     labels.RegisterMember("uap_boss_focus", &MuHelperConfigLabels::uapBossFocus);
     labels.RegisterMember("uap_target_priority", &MuHelperConfigLabels::uapTargetPriority);
@@ -1629,7 +1626,6 @@ void CMuHelperConfigWindow::SyncRmlModel()
     hnmo.useMana = hs.useManaPotion;
     hnmo.useSd = hs.useSdPotion;
     hnmo.autoReturnDeath = hs.autoReturnAfterDeath;
-    hnmo.showHud = false;
     hnmo.sparkleGuide = hs.sparkleGuide;
     hnmo.bossFocus = hs.bossFocus;
     hnmo.targetPriorityLabel = hs.targetPriority == MUHelper::TargetPriority::AggroFirst

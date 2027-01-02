@@ -78,7 +78,6 @@ namespace MUHelper
         std::vector<PatrolSpot> patrolSpots;
         int retreatHpPercent = 0;
         bool autoReturnAfterDeath = false;
-        bool showUltimateHud = false;
         bool sparkleGuide = false;
         bool bossFocus = false;
     };
