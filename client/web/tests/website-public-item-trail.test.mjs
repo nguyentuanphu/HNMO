@@ -73,13 +73,32 @@ test('PublicItemTrailController stays hidden when host/Hub disables it and suppo
   try {
     const { PublicItemTrailController } = await js('websitePublicItemTrail.js');
 
-    // 1. Disabled -> stays hidden.
+    // 1. Flag missing in /website/tracker/status -> stays hidden, sends NO request to /website/public/item-trail.
+    const missingFlagUrls = [];
+    const missingFlag = new PublicItemTrailController({
+      section: env.section,
+      fetcher: async (url) => {
+        missingFlagUrls.push(url);
+        return { ok: true, status: 200, json: async () => ({ enabled: true }) };
+      },
+    });
+    assert.equal(await missingFlag.refresh(), false);
+    assert.equal(env.section.hidden, true);
+    assert.deepEqual(missingFlagUrls, ['/website/tracker/status']);
+    missingFlag.dispose();
+
+    // 1b. Disabled for realm -> stays hidden, sends NO request to /website/public/item-trail.
+    const disabledUrls = [];
     const disabled = new PublicItemTrailController({
       section: env.section,
-      fetcher: async () => ({ ok: false, status: 403, json: async () => ({ error: 'feature_disabled' }) }),
+      fetcher: async (url) => {
+        disabledUrls.push(url);
+        return { ok: true, status: 200, json: async () => ({ enabled: true, publicItemTrail: { s6: false } }) };
+      },
     });
     assert.equal(await disabled.refresh(), false);
     assert.equal(env.section.hidden, true);
+    assert.deepEqual(disabledUrls, ['/website/tracker/status']);
     disabled.dispose();
 
     // 2. Enabled -> renders all 4 realms, hides resonance in Classic, omits account/IP fields.
@@ -113,6 +132,9 @@ test('PublicItemTrailController stays hidden when host/Hub disables it and suppo
       initialRealm: 'classic',
       fetcher: async (url) => {
         seenUrls.push(url);
+        if (url === '/website/tracker/status') {
+          return { ok: true, status: 200, json: async () => ({ enabled: true, publicItemTrail: { classic: true } }) };
+        }
         return {
           ok: true,
           status: 200,
@@ -122,7 +144,8 @@ test('PublicItemTrailController stays hidden when host/Hub disables it and suppo
     });
     assert.equal(await enabled.refresh(), true);
     assert.equal(env.section.hidden, false);
-    assert.match(seenUrls[0], /realm=classic/);
+    assert.equal(seenUrls[0], '/website/tracker/status');
+    assert.match(seenUrls[1], /\/website\/public\/item-trail\?realm=classic/);
     const text = env.section.textContent;
     assert.match(text, /Sword of Archangel/);
     assert.match(text, /DragonSlayer/);

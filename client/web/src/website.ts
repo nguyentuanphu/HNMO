@@ -1496,17 +1496,25 @@ function render(): void {
 }
 async function refreshItemHistoryLink(): Promise<void> {
   const link = document.getElementById("home-item-history");
-  if (!link) return;
+  const highlightsLink = document.getElementById("social-highlights-all");
+  if (!link && !highlightsLink) return;
 
   try {
     const response = await fetch(seasonUrl("/website/tracker/status"), {
       cache: "no-store",
       signal: AbortSignal.timeout(8000),
     });
-    const status = response.ok ? await response.json() as { enabled?: boolean } | null : null;
-    link.hidden = status?.enabled !== true;
+    const status = response.ok
+      ? await response.json() as { enabled?: boolean; publicItemTrail?: Record<string, boolean> } | null
+      : null;
+    if (link) link.hidden = status?.enabled !== true;
+    if (highlightsLink) {
+      const seasonKey = new URLSearchParams(seasonUrl("/").split("?")[1] ?? "").get("season") ?? "s6";
+      highlightsLink.hidden = status?.publicItemTrail?.[seasonKey] !== true;
+    }
   } catch {
-    link.hidden = true;
+    if (link) link.hidden = true;
+    if (highlightsLink) highlightsLink.hidden = true;
   }
 }
 
@@ -1521,25 +1529,8 @@ async function readMovingData(): Promise<number | null> {
   }
 }
 
-async function refreshHighlightsAllLink(): Promise<void> {
-  const link = document.getElementById("social-highlights-all");
-  if (!link) return;
-
-  try {
-    const response = await fetch(seasonUrl("/website/public/item-trail?limit=1"), {
-      cache: "no-store",
-      signal: AbortSignal.timeout(8000),
-    });
-    const payload = response.ok ? await response.json() as { enabled?: boolean } | null : null;
-    link.hidden = payload?.enabled !== true;
-  } catch {
-    link.hidden = true;
-  }
-}
-
 async function refresh(): Promise<void> {
   const itemHistoryStatus = refreshItemHistoryLink();
-  void refreshHighlightsAllLink();
   (element("refresh") as HTMLButtonElement).disabled = true;
   element("connection").textContent = t("loading");
   const previousSelected = selected;

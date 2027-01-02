@@ -65,7 +65,10 @@ for (const trackerEnabled of [true, false]) {
         fetcher: async (url) => {
           requestedUrls.push(String(url));
           if (String(url).includes('/website/tracker/status')) {
-            return new Response(JSON.stringify({ enabled: trackerEnabled }), { status: 200 });
+            return new Response(
+              JSON.stringify({ enabled: trackerEnabled, publicItemTrail: { s6: trailEnabled } }),
+              { status: 200 },
+            );
           }
           return new Response(
             JSON.stringify(
@@ -81,8 +84,8 @@ for (const trackerEnabled of [true, false]) {
       const ok = await controller.refresh();
       assert.equal(ok, trailEnabled);
       assert.equal(section.hidden, !trailEnabled);
-      assert.equal(requestedUrls.some((u) => u.includes('/website/tracker/status')), false);
-      assert.equal(requestedUrls.some((u) => u.startsWith('/website/public/item-trail?')), true);
+      assert.equal(requestedUrls.some((u) => u.includes('/website/tracker/status')), true);
+      assert.equal(requestedUrls.some((u) => u.startsWith('/website/public/item-trail?')), trailEnabled);
     });
   }
 }
