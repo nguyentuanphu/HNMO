@@ -7,6 +7,7 @@ namespace HNMO.GameServer;
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Channels;
 using HNMO.DataModel.Configuration;
@@ -41,6 +42,21 @@ public readonly record struct EventRoomKey(string RealmKey, SpectatableEventKind
     /// <summary>Gets the compact URL-safe room identifier (unique across realm, game server, event kind, level, and instance).</summary>
     public string RoomId => $"{this.RealmKey.ToLowerInvariant()}-gs{this.ServerId}-{this.Kind.ToString().ToLowerInvariant()}-{this.Level}-{this.InstanceIndex}";
 }
+
+/// <summary>Public room info returned by <c>GET /api/website/live-events/rooms</c> (no host KB/s or MB telemetry).</summary>
+public sealed record EventRoomPublicInfo(
+    [property: JsonPropertyName("roomId")] string RoomId,
+    [property: JsonPropertyName("eventKind")] string EventKind,
+    [property: JsonPropertyName("eventLevel")] int EventLevel,
+    [property: JsonPropertyName("serverId")] int ServerId,
+    [property: JsonPropertyName("mapId")] int MapId,
+    [property: JsonPropertyName("mapName")] string MapName,
+    [property: JsonPropertyName("mapNameVi")] string MapNameVi,
+    [property: JsonPropertyName("viewerCount")] int ViewerCount,
+    [property: JsonPropertyName("isPvp")] bool IsPvp,
+    [property: JsonPropertyName("delaySeconds")] int DelaySeconds,
+    [property: JsonPropertyName("healthHidden")] bool HealthHidden,
+    [property: JsonPropertyName("endsUtc")] DateTimeOffset? EndsUtc);
 
 /// <summary>Snapshot metrics for one live event room.</summary>
 public sealed record EventRoomMetrics(
@@ -369,6 +385,22 @@ public sealed class SharedEventRoom
         return flushed;
     }
 
+    /// <summary>Builds the public room descriptor returned by <c>/rooms</c> (excludes host-only KB/s, MB, and attach count).</summary>
+    public EventRoomPublicInfo GetPublicInfo()
+        => new(
+            this.Key.RoomId,
+            this.Key.Kind.ToString(),
+            this.Key.Level,
+            this.Key.ServerId,
+            this.MapId,
+            this.MapName,
+            this.MapNameVi,
+            this.ViewerCount,
+            this.IsPvp,
+            this.DelaySeconds,
+            this.HealthHidden,
+            this.EndsUtc);
+
     /// <summary>Builds a metrics snapshot for AdminPanel <c>/live-view</c>.</summary>
     public EventRoomMetrics GetMetrics()
     {
@@ -629,6 +661,12 @@ public sealed class EventSpectatorFanoutHub
     /// <summary>Gets an active room by ID.</summary>
     public SharedEventRoom? GetRoom(string roomId)
         => this._rooms.TryGetValue(roomId, out var room) ? room : null;
+
+    /// <summary>Returns all active public room descriptors for a realm (or all realms when <paramref name="realmKey"/> is null).</summary>
+    public IReadOnlyList<EventRoomPublicInfo> GetPublicRooms(string? realmKey = null)
+        => [.. this._rooms.Values
+            .Where(r => realmKey is null || string.Equals(r.Key.RealmKey, realmKey, StringComparison.OrdinalIgnoreCase))
+            .Select(r => r.GetPublicInfo())];
 
     /// <summary>Returns all active room metrics for a realm (or all realms when <paramref name="realmKey"/> is null).</summary>
     public IReadOnlyList<EventRoomMetrics> GetRooms(string? realmKey = null)

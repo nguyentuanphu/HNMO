@@ -20,7 +20,7 @@ public sealed class LiveEvents3dController : ControllerBase
 {
     /// <summary>Lists active live event rooms for a realm.</summary>
     /// <param name="realm">Optional realm key filter (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>).</param>
-    /// <returns>Active room metrics list.</returns>
+    /// <returns>Active public room list (without host-only KB/s or MB numbers).</returns>
     [HttpGet("rooms")]
     [AllowAnonymous]
     public IActionResult GetRooms([FromQuery] string? realm = null)
@@ -32,7 +32,7 @@ public sealed class LiveEvents3dController : ControllerBase
             return this.StatusCode(403, new { error = "feature_disabled" });
         }
 
-        return this.Ok(hub.GetRooms(realm));
+        return this.Ok(hub.GetPublicRooms(realm));
     }
 
     /// <summary>Returns aggregated live event telemetry for <c>/live-view</c>.</summary>

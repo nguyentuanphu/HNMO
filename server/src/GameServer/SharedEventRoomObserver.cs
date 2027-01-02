@@ -5,6 +5,8 @@
 namespace HNMO.GameServer;
 
 using System.Buffers;
+using System.Collections.Concurrent;
+using System.Globalization;
 using System.IO.Pipelines;
 using System.Net;
 using System.Threading;
@@ -38,6 +40,7 @@ public sealed class SharedEventRoomObserver : IWorldObserver, IAsyncDisposable
     private readonly GameMap _map;
     private readonly RemotePlayer _eyes;
     private readonly CancellationTokenSource _stop = new();
+    private readonly AsyncLocal<ushort?> _capturingObjectId = new();
     private Task _flushLoop = Task.CompletedTask;
     private int _disposed;
 
@@ -90,6 +93,27 @@ public sealed class SharedEventRoomObserver : IWorldObserver, IAsyncDisposable
         {
             this._flushLoop = Task.Run(() => this.FlushLoopAsync(this._stop.Token));
         }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await this.SeedExistingObjectsAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                this.Logger.LogDebug(ex, "SharedEventRoomObserver: failed to seed existing objects for {RoomId}.", this._room.Key.RoomId);
+            }
+        });
+    }
+
+    /// <summary>Captures spawn packets for every publicly visible object already on the map so late joiners get a full first picture.</summary>
+    public async ValueTask SeedExistingObjectsAsync()
+    {
+        foreach (var item in this._map.GetAttackablesInRange(new HNMO.Pathfinding.Point(128, 128), 255))
+        {
+            await this.LocateableAddedAsync(item).ConfigureAwait(false);
+        }
     }
 
     /// <inheritdoc />
@@ -107,18 +131,25 @@ public sealed class SharedEventRoomObserver : IWorldObserver, IAsyncDisposable
 
         if (item is ISupportIdUpdate { Id: > 0 } withId)
         {
-            // Forward through the observer's view plug-in so the real packet is captured into both stream and snapshot.
-            var view = this._eyes.ViewPlugIns.GetPlugIn<INewPlayersInScopePlugIn>();
-            if (view is not null && item is Player player)
+            // Capture the real server spawn packet for this object into the room snapshot as well as the live stream.
+            var previous = this._capturingObjectId.Value;
+            this._capturingObjectId.Value = withId.Id;
+            try
             {
-                await view.NewPlayersInScopeAsync([player]).ConfigureAwait(false);
+                var view = this._eyes.ViewPlugIns.GetPlugIn<INewPlayersInScopePlugIn>();
+                if (view is not null && item is Player player)
+                {
+                    await view.NewPlayersInScopeAsync([player]).ConfigureAwait(false);
+                }
+                else if (item is NonPlayerCharacter npc && this._eyes.ViewPlugIns.GetPlugIn<INewNpcsInScopePlugIn>() is { } npcView)
+                {
+                    await npcView.NewNpcsInScopeAsync([npc]).ConfigureAwait(false);
+                }
             }
-            else if (item is NonPlayerCharacter npc && this._eyes.ViewPlugIns.GetPlugIn<INewNpcsInScopePlugIn>() is { } npcView)
+            finally
             {
-                await npcView.NewNpcsInScopeAsync([npc]).ConfigureAwait(false);
+                this._capturingObjectId.Value = previous;
             }
-
-            _ = withId.Id;
         }
     }
 
@@ -204,6 +235,11 @@ public sealed class SharedEventRoomObserver : IWorldObserver, IAsyncDisposable
             return;
         }
 
+        if (this._capturingObjectId.Value is { } objectId)
+        {
+            this._room.RecordSnapshotFrame(objectId, packet);
+        }
+
         this._room.PublishPacket(packet);
     }
 
@@ -266,6 +302,87 @@ public sealed class SharedEventRoomObserver : IWorldObserver, IAsyncDisposable
             }
 
             return ValueTask.CompletedTask;
+        }
+    }
+}
+
+/// <summary>
+/// Automatically creates and disposes a <see cref="SharedEventRoomObserver"/> whenever a real <see cref="MiniGameContext"/>
+/// starts or ends on a <see cref="GameServer"/>.
+/// </summary>
+public static class SharedEventRoomLifecycle
+{
+    private static readonly ConcurrentDictionary<MiniGameContext, SharedEventRoomObserver> Observers = new();
+    private static int _registered;
+
+    /// <summary>Registers the global <see cref="MiniGameContext"/> lifecycle listeners once per process.</summary>
+    public static void EnsureRegistered()
+    {
+        if (Interlocked.Exchange(ref _registered, 1) != 0)
+        {
+            return;
+        }
+
+        MiniGameContext.ContextStarted += OnMiniGameStarted;
+        MiniGameContext.ContextEnded += OnMiniGameEnded;
+    }
+
+    private static string ResolveRealmKey(IGameServerContext gsCtx)
+    {
+        var env = Environment.GetEnvironmentVariable("HNMO_SEASON");
+        if (!string.IsNullOrWhiteSpace(env))
+        {
+            return env.Trim().ToLowerInvariant();
+        }
+
+        return HnmoSeasonInstance.IsClassic ? "classic" : "s6";
+    }
+
+    private static void OnMiniGameStarted(MiniGameContext miniGame)
+    {
+        if (miniGame.GameContext is not IGameServerContext gsCtx)
+        {
+            return;
+        }
+
+        if (SharedEventRoomObserver.ToEventKind(miniGame.Definition.Type) is not { } kind)
+        {
+            return;
+        }
+
+        var realmKey = ResolveRealmKey(gsCtx);
+        if (!EventSpectatorRealmRules.IsEventAllowed(realmKey, kind, miniGame.Definition.GameLevel))
+        {
+            return;
+        }
+
+        var mapNameEn = miniGame.Map.Definition.Name.GetTranslation(CultureInfo.InvariantCulture) ?? miniGame.Definition.Type.ToString();
+        var mapNameVi = miniGame.Map.Definition.Name.GetTranslation(CultureInfo.GetCultureInfo("vi")) ?? mapNameEn;
+        var endsUtc = DateTimeOffset.UtcNow + miniGame.Definition.EnterDuration + miniGame.Definition.GameDuration;
+        var key = new EventRoomKey(realmKey, kind, miniGame.Definition.GameLevel, InstanceIndex: 0, ServerId: gsCtx.Id);
+        var room = new SharedEventRoom(key, miniGame.Map.Definition.Number, mapNameEn, mapNameVi, endsUtc);
+        var observer = new SharedEventRoomObserver(gsCtx, miniGame.Map, room);
+        if (Observers.TryAdd(miniGame, observer))
+        {
+            observer.Start();
+        }
+    }
+
+    private static void OnMiniGameEnded(MiniGameContext miniGame)
+    {
+        if (Observers.TryRemove(miniGame, out var observer))
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await observer.DisposeAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    observer.Logger.LogDebug(ex, "SharedEventRoomObserver: dispose failed for {RoomId}.", miniGame.Key);
+                }
+            });
         }
     }
 }

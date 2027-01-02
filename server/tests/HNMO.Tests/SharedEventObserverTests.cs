@@ -310,6 +310,58 @@ public sealed class SharedEventObserverTests
         });
     }
 
+    [Test]
+    public void PublicRoomsJson_UsesExpectedContractAndExcludesHostTelemetry()
+    {
+        var endsUtc = new DateTimeOffset(2027, 1, 2, 11, 30, 0, TimeSpan.Zero);
+        var room = new SharedEventRoom(
+            new EventRoomKey("s6", SpectatableEventKind.BloodCastle, Level: 4, InstanceIndex: 0, ServerId: 1),
+            mapId: 14,
+            mapName: "Blood Castle",
+            mapNameVi: "Huyết Lâu",
+            endsUtc: endsUtc);
+        var hub = new EventSpectatorFanoutHub(enabled: true);
+        hub.OpenRoom(room);
+
+        var json = JsonSerializer.Serialize(hub.GetPublicRooms("s6"));
+        using var doc = JsonDocument.Parse(json);
+        var item = doc.RootElement[0];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(item.GetProperty("roomId").GetString(), Is.EqualTo("s6-gs1-bloodcastle-4-0"));
+            Assert.That(item.GetProperty("eventKind").GetString(), Is.EqualTo("BloodCastle"));
+            Assert.That(item.GetProperty("eventLevel").GetInt32(), Is.EqualTo(4));
+            Assert.That(item.GetProperty("serverId").GetInt32(), Is.EqualTo(1));
+            Assert.That(item.GetProperty("mapId").GetInt32(), Is.EqualTo(14));
+            Assert.That(item.GetProperty("mapName").GetString(), Is.EqualTo("Blood Castle"));
+            Assert.That(item.GetProperty("mapNameVi").GetString(), Is.EqualTo("Huyết Lâu"));
+            Assert.That(item.GetProperty("viewerCount").GetInt32(), Is.EqualTo(0));
+            Assert.That(item.GetProperty("isPvp").GetBoolean(), Is.False);
+            Assert.That(item.GetProperty("delaySeconds").GetInt32(), Is.EqualTo(0));
+            Assert.That(item.GetProperty("healthHidden").GetBoolean(), Is.True);
+            Assert.That(item.GetProperty("endsUtc").GetDateTimeOffset(), Is.EqualTo(endsUtc));
+            Assert.That(item.TryGetProperty("outboundKbps", out _), Is.False);
+            Assert.That(item.TryGetProperty("sessionMb", out _), Is.False);
+            Assert.That(item.TryGetProperty("observerAttachCount", out _), Is.False);
+        });
+
+        var sample = new HNMO.GameLogic.PlugIns.LiveEventStream.LiveEventSnapshot(
+            EventType: "BloodCastle",
+            GameLevel: 4,
+            State: "Playing",
+            MapNumber: 14,
+            MapName: "Blood Castle",
+            Participants: [],
+            Monsters: [],
+            RemainingSeconds: 600,
+            Targets: [],
+            ServerId: 1);
+        var eventJson = JsonSerializer.Serialize(sample);
+        using var eventDoc = JsonDocument.Parse(eventJson);
+        Assert.That(eventDoc.RootElement.GetProperty("serverId").GetInt32(), Is.EqualTo(1));
+    }
+
     private static async Task<List<LiveSpectatorFrame>> ReadFramesAsync(EventViewerSubscription sub, int count)
     {
         var list = new List<LiveSpectatorFrame>(count);
