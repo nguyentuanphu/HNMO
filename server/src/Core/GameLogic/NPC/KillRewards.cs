@@ -9,7 +9,7 @@ using HNMO.GameLogic.CustomModules;
 using HNMO.GameLogic.PlugIns;
 
 /// <summary>Gives players what they get for a killed monster.</summary>
-/// <remarks>Not here yet: the setting of the host for other party bonuses, see <see cref="PartyBonus"/>.</remarks>
+/// <remarks>Uses <see cref="PartyBonus"/> when set, otherwise the host setting from <see cref="RateBalanceTuningPlugIn.GetPartyBonus"/>.</remarks>
 public sealed class KillRewards
 {
     private readonly IGameContext _gameContext;

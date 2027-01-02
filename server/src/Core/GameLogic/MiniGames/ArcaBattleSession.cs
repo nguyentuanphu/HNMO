@@ -327,6 +327,36 @@ public sealed class ArcaBattleSession
         return state is not null && state.Records.TryGetValue(MakeKey(battleId, characterName), out var rec) ? rec : null;
     }
 
+    /// <summary>
+    /// Recovers records left in <see cref="ArcaBattleRewardStatus.InProgress"/> after a process restart.
+    /// Rule: a record with <see cref="ArcaBattleRewardRecord.GrantedAtUtc"/> set is normalized to <see cref="ArcaBattleRewardStatus.Granted"/>
+    /// (never paid twice); one without <see cref="ArcaBattleRewardRecord.GrantedAtUtc"/> is reset to <see cref="ArcaBattleRewardStatus.Pending"/>
+    /// (never stuck forever) so the next login or retry can deliver it.
+    /// </summary>
+    /// <returns>Number of <see cref="ArcaBattleRewardStatus.InProgress"/> records recovered.</returns>
+    public int RecoverInProgressOnStartup()
+    {
+        var recovered = 0;
+        this._stateStore.Update<ArcaBattleRewardState>(this._stateFile, StateSectionKey, current =>
+        {
+            var next = current ?? new ArcaBattleRewardState();
+            foreach (var rec in next.Records.Values)
+            {
+                if (rec.Status == ArcaBattleRewardStatus.InProgress)
+                {
+                    rec.Status = rec.GrantedAtUtc is not null
+                        ? ArcaBattleRewardStatus.Granted
+                        : ArcaBattleRewardStatus.Pending;
+                    recovered++;
+                }
+            }
+
+            return next;
+        });
+
+        return recovered;
+    }
+
     /// <summary>Resets the in-memory session back to idle without erasing durable reward history.</summary>
     public void Reset()
     {

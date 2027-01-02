@@ -10,7 +10,7 @@ using HNMO.GameLogic.Views.World;
 /// The behaviour of a trap: after each attack delay it hits all its targets.
 /// </summary>
 /// <remarks>
-/// Unconfirmed: it also hits the invisible. Not here yet: traps which only hit those in their lane.
+/// Unconfirmed: it also hits the invisible. Lane-only traps can filter targets with <see cref="IsInLane"/>.
 /// </remarks>
 /// <param name="trap">The trap.</param>
 public abstract class TrapIntelligenceBase(Trap trap) : INpcIntelligence
@@ -57,6 +57,17 @@ public abstract class TrapIntelligenceBase(Trap trap) : INpcIntelligence
     /// <param name="target">The target.</param>
     /// <returns><c>true</c>, if the line of sight is clear.</returns>
     protected bool IsInSight(IAttackable target) => trap.CurrentMap.Terrain.HasLineOfSight(trap.Position, target.Position);
+
+    /// <summary>Determines whether <paramref name="target"/> stands within the trap's horizontal or vertical firing lane.</summary>
+    /// <param name="target">The target.</param>
+    /// <param name="laneHalfWidth">Allowed perpendicular offset in tiles (0 = exact row or column).</param>
+    /// <returns><c>true</c> if the target is aligned with the trap's lane.</returns>
+    protected bool IsInLane(IAttackable target, int laneHalfWidth = 0)
+    {
+        var width = Math.Max(0, laneHalfWidth);
+        return Math.Abs(target.Position.X - trap.Position.X) <= width
+            || Math.Abs(target.Position.Y - trap.Position.Y) <= width;
+    }
 
     /// <summary>Hits some targets.</summary>
     /// <param name="targets">The targets.</param>
