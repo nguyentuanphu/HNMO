@@ -123,7 +123,7 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
                 return;
             }
 
-            Interlocked.CompareExchange(ref this._goal, new(target, true), null);
+            Interlocked.CompareExchange(ref this._goal, new(new WeakReference<IAttackable>(target), true), null);
             if (this.TryWakeFromSleep())
             {
                 monster.WakeUp();
@@ -193,7 +193,7 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
         // A hit or a new life in between counts more.
         if (known != old?.Target)
         {
-            Interlocked.CompareExchange(ref this._goal, known is null ? null : new(known, false), old);
+            Interlocked.CompareExchange(ref this._goal, known is null ? null : new(new WeakReference<IAttackable>(known), false), old);
         }
 
         return known;
@@ -331,5 +331,8 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
         monster.Heal((uint)Math.Min(amount, maxHealth - currentHealth));
     }
 
-    private sealed record Goal(IAttackable Target, bool IsProvoked);
+    private sealed record Goal(WeakReference<IAttackable> TargetRef, bool IsProvoked)
+    {
+        public IAttackable? Target => this.TargetRef.TryGetTarget(out var target) ? target : null;
+    }
 }
