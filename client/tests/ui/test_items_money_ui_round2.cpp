@@ -398,7 +398,7 @@ TEST_CASE("CPentagramWindow renders loading, realm-disabled, and loaded EN/VI st
             window.Update();
             env.rml.Refresh();
             CHECK(ContainsText(CollectTexts(window.GetPlacedDocument(), ".s9-note"),
-                               "The pentagram system is off in this realm."));
+                               "The pentagram system is off on this server."));
         }
         {
             LocaleScope vi(L"vi");

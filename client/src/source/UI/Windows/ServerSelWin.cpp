@@ -986,8 +986,8 @@ bool CServerSelWin::ConnectToServer(CServerInfo* pServerInfo)
     {
         if (g_pSystemLogBox != nullptr)
         {
-            g_pSystemLogBox->AddText(IsVietnameseLocale() ? L"Server đã chọn chưa được xác thực cho cụm server này."
-                                                          : L"Selected server is not validated for the active realm.",
+            g_pSystemLogBox->AddText(IsVietnameseLocale() ? L"Server đã chọn chưa được xác thực cho server này."
+                                                          : L"Selected server is not validated for the active server.",
                                      mu::ui::window::TYPE_SYSTEM_MESSAGE);
         }
         return false;
@@ -1078,8 +1078,8 @@ bool CServerSelWin::SwitchRealmByKey(std::string_view realmKey)
         // No request and no reconnect: the realm stays as it is.
         mu::log::Get("data")->info("[AL-11] SwitchRealm('{}') rejected in 0.0 ms (unsupported on desktop)", realmKey);
         m_RmlView.GetModel().realmStatusText =
-            IsVietnameseLocale() ? "Cụm server này chưa khả dụng trên bản desktop."
-                                 : "This realm is not available in this client.";
+            IsVietnameseLocale() ? "Server này chưa khả dụng trên bản máy tính."
+                                 : "This server is not available in this app.";
         UpdateDisplay();
         return false;
     }
@@ -1287,7 +1287,7 @@ bool CServerSelWin::Update()
             else if (!job->canDial)
             {
                 m_RmlView.GetModel().realmStatusText =
-                    IsVietnameseLocale() ? "Cụm server hiện không khả dụng." : "Realm is unavailable or disabled.";
+                    IsVietnameseLocale() ? "Server hiện không khả dụng." : "Server is unavailable or disabled.";
                 UpdateDisplay();
                 EndRealmSwitchTelemetry(true);
             }
@@ -1306,7 +1306,7 @@ bool CServerSelWin::Update()
                 if (!cache.CanDialConnectEndpoint(job->targetRealm))
                 {
                     m_RmlView.GetModel().realmStatusText =
-                        IsVietnameseLocale() ? "Xác thực cụm server thất bại." : "Realm validation failed.";
+                        IsVietnameseLocale() ? "Xác thực server thất bại." : "Server validation failed.";
                     UpdateDisplay();
                     EndRealmSwitchTelemetry(true);
                 }
@@ -1353,8 +1353,8 @@ bool CServerSelWin::Update()
                     if (ConnectForLogin(szServerIpAddress, job->connectPort, ConnectionKind::ConnectServer) == FALSE)
                     {
                         m_RmlView.GetModel().realmStatusText =
-                            IsVietnameseLocale() ? "Không thể kết nối tới cụm server đã chọn."
-                                                 : "Failed to connect to the selected realm.";
+                            IsVietnameseLocale() ? "Không thể kết nối tới server đã chọn."
+                                                 : "Failed to connect to the selected server.";
                         UpdateDisplay();
                         EndRealmSwitchTelemetry(true);
                     }

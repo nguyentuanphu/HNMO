@@ -669,7 +669,7 @@ void CMuHelperConfigWindow::TriggerOfflineLeveling()
     }
     else
     {
-        m_offlevelStatus = Tx("Offline Leveling armed (connect to realm to start /offlevel).",
+        m_offlevelStatus = Tx("Offline Leveling armed (connect to server to start /offlevel).",
                               "Cày Offline đã sẵn sàng (cần vào server để chạy /offlevel).");
     }
 }

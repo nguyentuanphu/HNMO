@@ -1235,10 +1235,9 @@ std::string DescribeMetadataFailure(RealmFailureKind kind)
                "máy khách không bao giờ đi theo.";
     case RealmFailureKind::Network:
     case RealmFailureKind::Http:
-        return "The server's realm list could not be read. / Không đọc được danh sách realm của server.";
+        return "The server list could not be read. / Không đọc được danh sách server.";
     default:
-        return "The server's realm list is invalid and was refused. / Danh sách realm của server không hợp lệ và bị "
-               "từ chối.";
+        return "The server list is invalid and was refused. / Danh sách server không hợp lệ và bị từ chối.";
     }
 }
 

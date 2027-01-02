@@ -785,7 +785,7 @@ TEST_CASE("ServerSelWin ConnectToServer rejects unvalidated realm in EN and VI a
         g_strSelectedML = L"Eng";
         g_pSystemLogBox->ClearAll();
         CHECK_FALSE(g_ServerSelWin.SelectServer(L"World1", 0));
-        CHECK(g_pSystemLogBox->CheckChatRedundancy(L"Selected server is not validated for the active realm.", 1));
+        CHECK(g_pSystemLogBox->CheckChatRedundancy(L"Selected server is not validated for the active server.", 1));
 
         I18N::SetLocale("vi");
         g_strSelectedML = L"Vie";
