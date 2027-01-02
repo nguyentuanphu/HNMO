@@ -131,14 +131,14 @@
 .s9w-empire_guardian_enter .entry-btn..locked:hover,
 .s9w-doppelganger_enter .entry-btn.locked:hover,
 .s9w-gateman #btn_enter..locked:hover,
-.s9w-my_quest_info .quest-btn-open..locked:active,
-.s9w-my_quest_info .quest-btn-giveup..locked:active,
+.s9w-my_quest_info .quest-btn-open.locked:active,
+.s9w-my_quest_info .quest-btn-giveup.locked:active,
 .s9w-quest_progress #btn_complete..disabled:active,
 .s9w-quest_progress_etc #btn_complete..disabled:active,
 .s9w-npc_quest .nq-btn-complete.disabled:active,
-.s9w-empire_guardian_enter .entry-btn..locked:active,
+.s9w-empire_guardian_enter .entry-btn.locked:active,
 .s9w-doppelganger_enter .entry-btn.locked:active,
-.s9w-gateman #btn_enter..locked:active { color: #706858; background-color: transparent; border-width: 0px; filter: none; opacity: 1; decorator: image(s9tex://btn_l04.png fill); }
+.s9w-gateman #btn_enter.locked:active { color: #706858; background-color: transparent; border-width: 0px; filter: none; opacity: 1; decorator: image(s9tex://btn_l04.png fill); }
 /* 125 x 35 */
 .s9w-guild_make #btn_make,
 .s9w-guild_info #btn_union_create,
@@ -171,7 +171,7 @@
 .s9w-matching_window .s9-card > .s9-btn-row .s9-btn:active { background-color: transparent; decorator: image(s9tex://btn_xl03.png fill); }
 .s9w-gold_bowman .entry-btn..locked,
 .s9w-gold_bowman .entry-btn..locked:hover,
-.s9w-gold_bowman .entry-btn..locked:active { color: #706858; background-color: transparent; border-width: 0px; filter: none; opacity: 1; decorator: image(s9tex://btn_xl04.png fill); }
+.s9w-gold_bowman .entry-btn.locked:active { color: #706858; background-color: transparent; border-width: 0px; filter: none; opacity: 1; decorator: image(s9tex://btn_xl04.png fill); }
 /* 70 x 30 (tabs too) */
 .s9w-my_quest_info .tab-row #tab_quest,
 .s9w-my_quest_info .tab-row #tab_jobchange,
@@ -226,7 +226,7 @@
 .s9w-my_quest_info .tab-row #tab_jobchange.active:hover { color: #ffe0a0; background-color: transparent; border-width: 0px; decorator: image(s9tex://btn_s02.png fill); }
 .s9w-gateman #btn_confirm..locked,
 .s9w-gateman #btn_confirm..locked:hover,
-.s9w-gateman #btn_confirm..locked:active { color: #706858; background-color: transparent; border-width: 0px; filter: none; opacity: 1; decorator: image(s9tex://btn_s04.png fill); }
+.s9w-gateman #btn_confirm.locked:active { color: #706858; background-color: transparent; border-width: 0px; filter: none; opacity: 1; decorator: image(s9tex://btn_s04.png fill); }
 /* 110 x 30 */
 .s9w-my_quest_info .tab-row #tab_castletemple,
 .s9w-event_inventory .s9-btn {
@@ -280,9 +280,9 @@
 .s9w-npc_dialogue .nd-btn-l..locked:hover,
 .s9w-quest_progress .qp-btn-l..locked:hover,
 .s9w-quest_progress_etc .qp-btn-l..locked:hover,
-.s9w-npc_dialogue .nd-btn-l..locked:active,
-.s9w-quest_progress .qp-btn-l..locked:active,
-.s9w-quest_progress_etc .qp-btn-l..locked:active { color: #706858; background-color: transparent; border-width: 0px; filter: none; opacity: 1; decorator: image(s9tex://btn_arrow004.png fill); }
+.s9w-npc_dialogue .nd-btn-l.locked:active,
+.s9w-quest_progress .qp-btn-l.locked:active,
+.s9w-quest_progress_etc .qp-btn-l.locked:active { color: #706858; background-color: transparent; border-width: 0px; filter: none; opacity: 1; decorator: image(s9tex://btn_arrow004.png fill); }
 .s9w-npc_dialogue .nd-btn-r,
 .s9w-quest_progress .qp-btn-r,
 .s9w-quest_progress_etc .qp-btn-r {
@@ -312,9 +312,9 @@
 .s9w-npc_dialogue .nd-btn-r..locked:hover,
 .s9w-quest_progress .qp-btn-r..locked:hover,
 .s9w-quest_progress_etc .qp-btn-r..locked:hover,
-.s9w-npc_dialogue .nd-btn-r..locked:active,
-.s9w-quest_progress .qp-btn-r..locked:active,
-.s9w-quest_progress_etc .qp-btn-r..locked:active { color: #706858; background-color: transparent; border-width: 0px; filter: none; opacity: 1; decorator: image(s9tex://btn_arrow04.png fill); }
+.s9w-npc_dialogue .nd-btn-r.locked:active,
+.s9w-quest_progress .qp-btn-r.locked:active,
+.s9w-quest_progress_etc .qp-btn-r.locked:active { color: #706858; background-color: transparent; border-width: 0px; filter: none; opacity: 1; decorator: image(s9tex://btn_arrow04.png fill); }
 
 /* ---- commands (D): S9 has eleven buttons, HNMO twelve; the armed one stays lit ---- */
 .s9w-command_window #buttons { left: 101px; top: 94px; width: 125px; }
