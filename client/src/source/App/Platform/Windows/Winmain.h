@@ -91,6 +91,7 @@ extern int GetMp3PlayPosition();
 
 extern void DestroyWindow();
 extern void RequestDirectClose();
+extern void ResetAskBeforeClosePrompt();
 [[nodiscard]] extern bool ShouldAskBeforeClose(bool inWorld, bool connected, bool closeConfirmed, bool promptOpen) noexcept;
 extern void DestroySound();
 extern void ReinitializeFonts();
