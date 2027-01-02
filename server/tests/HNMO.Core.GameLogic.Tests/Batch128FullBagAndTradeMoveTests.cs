@@ -154,17 +154,16 @@ internal sealed class Batch128FullBagAndTradeMoveTests
     }
 
     /// <summary>
-    /// Executing a real <see cref="Player.WarpToAsync(ExitGate)"/> move directly on a player in
-    /// an active trade (as an event or game master teleport does, bypassing <see cref="WarpRules"/>)
-    /// is currently blocked by <see cref="PlayerState.TradeOpened"/> lacking a transition to
-    /// <see cref="PlayerState.ChangingMap"/>, leaving the player on the original map with the
-    /// trade session, offered item serial, and Zen completely intact.
+    /// A real <see cref="Player.WarpToAsync(ExitGate)"/> call during an open trade (as used by events
+    /// and GM teleports) cancels the trade first, returns offered items and Zen to both sides, saves
+    /// the cancelled state before moving, and completes the warp cleanly.
     /// </summary>
     /// <returns>The task.</returns>
     [Test]
-    public async Task OpenTradeRealWarpByEventOrGmPreservesTradeAndItemsAsync()
+    public async Task OpenTradeRealWarpByEventOrGmCancelsSavesAndWarpsAsync()
     {
-        var world = new PlayerWorld();
+        var store = new SharedCopyOnSaveStore();
+        var world = new PlayerWorld { PersistenceContextProvider = store.Provider };
         world.Configuration.MaximumInventoryMoney = HighMaxMoney;
 
         var itemDef = ModelBuilder.Definition();
@@ -175,55 +174,64 @@ internal sealed class Batch128FullBagAndTradeMoveTests
         var traderChar = world.Character();
         traderChar.Id = Guid.NewGuid();
         traderChar.Name = "Trader";
-        var (trader, _) = await world.EnterAsync(traderChar).ConfigureAwait(false);
-        await using var traderScope = trader.ConfigureAwait(false);
-        var partnerChar = world.Character();
-        partnerChar.Id = Guid.NewGuid();
-        partnerChar.Name = "Partner";
-        var (partner, _) = await world.EnterAsync(partnerChar).ConfigureAwait(false);
-        await using var partnerScope = partner.ConfigureAwait(false);
-
-        trader.Inventory!.ItemStorage.Money = InitialZen;
+        traderChar.Inventory!.Money = InitialZen;
         var offered = ModelBuilder.Item(itemDef);
         offered.Id = Guid.NewGuid();
         offered.Durability = 1;
         offered.Serial = Guid.NewGuid();
         offered.ItemSlot = BagStart;
         var offeredSerial = offered.Serial.Value;
-        await trader.Inventory.AddItemAsync(BagStart, offered).ConfigureAwait(false);
+        traderChar.Inventory.Items.Add(offered);
+        store.SeedCharacter(traderChar);
+
+        var partnerChar = world.Character();
+        partnerChar.Id = Guid.NewGuid();
+        partnerChar.Name = "Partner";
+        partnerChar.Inventory!.Money = 50_000;
+        var partnerOffered = ModelBuilder.Item(itemDef);
+        partnerOffered.Id = Guid.NewGuid();
+        partnerOffered.Durability = 1;
+        partnerOffered.Serial = Guid.NewGuid();
+        partnerOffered.ItemSlot = BagStart;
+        var partnerSerial = partnerOffered.Serial.Value;
+        partnerChar.Inventory.Items.Add(partnerOffered);
+        store.SeedCharacter(partnerChar);
+
+        var (trader, _) = await world.EnterAsync(store.LoadCharacter(traderChar.Id, world.Configuration)).ConfigureAwait(false);
+        await using var traderScope = trader.ConfigureAwait(false);
+        var (partner, _) = await world.EnterAsync(store.LoadCharacter(partnerChar.Id, world.Configuration)).ConfigureAwait(false);
+        await using var partnerScope = partner.ConfigureAwait(false);
+        store.WatchPlayer(trader);
+        store.WatchPlayer(partner);
 
         Assert.That(await new TradeRequestAction().RequestTradeAsync(trader, partner).ConfigureAwait(false), Is.True);
         await new TradeAcceptAction().HandleTradeAcceptAsync(partner, true).ConfigureAwait(false);
         Assert.That(trader.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeOpened));
 
         await new MoveItemAction().MoveItemAsync(trader, BagStart, Storages.Inventory, 0, Storages.Trade).ConfigureAwait(false);
+        await new MoveItemAction().MoveItemAsync(partner, BagStart, Storages.Inventory, 0, Storages.Trade).ConfigureAwait(false);
         await new TradeMoneyAction().TradeMoneyAsync(trader, OfferedZen).ConfigureAwait(false);
+
+        var savesBeforeWarp = store.CompletedSaves;
 
         // Execute a real WarpToAsync move directly (as GameMasterActions and events do, bypassing WarpRules).
         var warped = await trader.WarpToAsync(PlayerWorld.Gate(world.SecondMap, 100, 100, 100, 100)).ConfigureAwait(false);
+        Assert.That(warped, Is.True, "WarpToAsync must cancel the open trade, save, and then warp.");
+        await trader.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
 
-        var tradeSession = trader.TradeSession;
-        var offeredItems = trader.TemporaryStorage!.Items.ToList();
         Assert.Multiple(() =>
         {
-            Assert.That(warped, Is.False, "Core PlayerState.TradeOpened does not allow transitioning directly to ChangingMap, so WarpToAsync returns false.");
-            Assert.That(trader.CurrentMap, Is.SameAs(world.FirstMap), "Player stays on the original map when WarpToAsync returns false.");
-            Assert.That(trader.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeOpened), "Trade state remains open.");
-            Assert.That(tradeSession, Is.Not.Null, "TradeSession remains intact.");
-            Assert.That(offeredItems.Select(i => i.Serial), Is.EqualTo(new[] { offeredSerial }), "Offered item serial must remain in TemporaryStorage.");
-            Assert.That(trader.TradingMoney, Is.EqualTo(OfferedZen), "Offered Zen must remain reserved.");
-            Assert.That(trader.Inventory.ItemStorage.Money, Is.EqualTo(InitialZen - (int)OfferedZen), "Bag Zen plus offered Zen must stay conserved.");
-        });
-
-        await new TradeCancelAction().CancelTradeAsync(trader).ConfigureAwait(false);
-
-        var returnedItems = trader.Inventory.ItemStorage.Items.ToList();
-        Assert.Multiple(() =>
-        {
-            Assert.That(trader.TradeSession, Is.Null, "TradeSession must clear on cancel.");
-            Assert.That(trader.TemporaryStorage.Items, Is.Empty, "TemporaryStorage must empty on cancel.");
-            Assert.That(returnedItems.Select(i => i.Serial), Is.EqualTo(new[] { offeredSerial }), "Exact offered item serial must return to inventory with zero loss or duplication.");
-            Assert.That(trader.Inventory.ItemStorage.Money, Is.EqualTo(InitialZen), "Full Zen must return to inventory on cancel.");
+            Assert.That(trader.CurrentMap, Is.SameAs(world.SecondMap), "Player must arrive on the destination map.");
+            Assert.That(trader.TradeSession, Is.Null, "Trader TradeSession must be cleared before warping.");
+            Assert.That(partner.TradeSession, Is.Null, "Partner TradeSession must be cleared before warping.");
+            Assert.That(trader.TemporaryStorage!.Items, Is.Empty, "Trader TemporaryStorage must be empty after cancel.");
+            Assert.That(partner.TemporaryStorage!.Items, Is.Empty, "Partner TemporaryStorage must be empty after cancel.");
+            Assert.That(trader.Inventory!.ItemStorage.Items.Select(i => i.Serial), Is.EqualTo(new[] { offeredSerial }), "Trader item serial must return with zero loss or duplication.");
+            Assert.That(partner.Inventory!.ItemStorage.Items.Select(i => i.Serial), Is.EqualTo(new[] { partnerSerial }), "Partner item serial must return with zero loss or duplication.");
+            Assert.That(trader.Inventory.ItemStorage.Money, Is.EqualTo(InitialZen), "Trader full Zen must be restored.");
+            Assert.That(trader.TradingMoney, Is.EqualTo(0), "Trader TradingMoney must reset to zero.");
+            Assert.That(store.CompletedSaves, Is.GreaterThanOrEqualTo(savesBeforeWarp + 2), "Both sides must be saved when the trade is cancelled before warping.");
+            Assert.That(store.GetCommittedSnapshot(traderChar.Id)!.Money, Is.EqualTo(InitialZen), "Committed snapshot for trader must reflect restored full Zen.");
         });
     }
 

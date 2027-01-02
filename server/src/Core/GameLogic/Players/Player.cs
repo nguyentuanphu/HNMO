@@ -1628,6 +1628,29 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             return false;
         }
 
+        // If a living player is in an open trade, cancel it cleanly and finish saving both sides before moving
+        // so event and GM warps do not silently fail while leaving items and Zen offered.
+        // Dead-player respawns skip this so they cannot deadlock against an in-flight trade save.
+        if (!this.IsChangingStoredData && this.IsAlive && this.TradeSession is { } activeTrade)
+        {
+            var partner = activeTrade.GetPartner(this) as Player;
+            await this.CancelTradeAsync().ConfigureAwait(false);
+            if (this.TradeSession is not null)
+            {
+                return false;
+            }
+
+            if (!await this.SaveProgressAsync().ConfigureAwait(false))
+            {
+                return false;
+            }
+
+            if (partner is { IsLeaving: false, IsChangingStoredData: false })
+            {
+                await partner.SaveProgressAsync().ConfigureAwait(false);
+            }
+        }
+
         // Another warp can already have changed the state. Then only that one, or the arrival, changes it back.
         var hasChanged = false;
         var before = this._destination;
@@ -1895,6 +1918,22 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// </remarks>
     private async ValueTask PutBackItemsAsync(Loaded loaded)
     {
+        HashSet<Item>? alreadyNoSlot = null;
+        if (!loaded.IsLeaving)
+        {
+            lock (loaded.Inventory.ItemStorage)
+            {
+                foreach (var existing in loaded.Inventory.ItemStorage.Items)
+                {
+                    if (existing.ItemSlot == StorageLayout.NoSlot)
+                    {
+                        alreadyNoSlot ??= [];
+                        alreadyNoSlot.Add(existing);
+                    }
+                }
+            }
+        }
+
         // The clearing doesn't change the slots of the items.
         List<Item> items = [.. loaded.Temporary.Items];
         loaded.Temporary.Clear();
@@ -1935,13 +1974,14 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
         if (!loaded.IsLeaving)
         {
-            bool anyQueued;
+            bool anyNewlyQueued;
             lock (loaded.Inventory.ItemStorage)
             {
-                anyQueued = hasUnplaced || loaded.Inventory.ItemStorage.Items.Any(i => i.ItemSlot == StorageLayout.NoSlot);
+                anyNewlyQueued = hasUnplaced || loaded.Inventory.ItemStorage.Items.Any(
+                    i => i.ItemSlot == StorageLayout.NoSlot && (alreadyNoSlot is null || !alreadyNoSlot.Contains(i)));
             }
 
-            if (anyQueued)
+            if (anyNewlyQueued)
             {
                 TemporaryStorageReturner.NotifyFullBagSafeKeep(this);
             }
