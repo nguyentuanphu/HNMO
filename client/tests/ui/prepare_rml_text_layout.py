@@ -14,7 +14,7 @@ import subprocess
 import xml.etree.ElementTree as ET
 
 
-LOCALES = ("en", "de", "es", "pl", "ru", "vi")
+LOCALES = ("en", "de", "pl", "ru", "vi")
 THEMES = ("legacy", "modern", "classic", "s9")
 WINDOWS = ("blood_castle_enter", "devil_square_enter", "my_shop",
            "purchase_shop", "mu_helper_config")

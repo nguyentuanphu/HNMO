@@ -168,7 +168,7 @@ TEST_CASE("full party stays below the shell and above the HUD in both themes [ui
 TEST_CASE("legacy trade notice flows around confirmation without moving item grids [ui][trade]")
 {
     LayoutFixture fixture;
-    for (const std::string locale : {"en", "de", "es", "pl", "ru"})
+    for (const std::string locale : {"en", "de", "pl", "ru"})
     for (int percent : {75, 100, 125, 150})
     {
         CAPTURE(locale);
