@@ -2914,9 +2914,6 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             await PostgresBootstrap.EnsureSharedSchemaAsync(connString, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
             await HNMO.Interfaces.ItemTraceRegistry.LoadAdminMadeFlagsAsync().ConfigureAwait(false); // the trace tables exist now
             await this.BringSharedSettingsBackAsync(connString, loggerFactory).ConfigureAwait(false);
-            await HuntingRangeZeroToSixMigration.EnsureAppliedAsync(
-                connString,
-                loggerFactory.CreateLogger(typeof(HuntingRangeZeroToSixMigration))).ConfigureAwait(false);
         }
 
         return contextProvider;

@@ -5,16 +5,18 @@
 namespace HNMO.Tests;
 
 using System;
-using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
+using System.Reflection;
 using HNMO.GameLogic.MuHelper;
 using HNMO.GameLogic.PlugIns.UltimateAutoPlay;
-using HNMO.Startup;
+using HNMO.Persistence.EntityFramework;
+using HNMO.Persistence.EntityFramework.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using NUnit.Framework;
 
 /// <summary>
-/// Unit tests for the one-time 1.1.0 MU Helper hunting range 0 -> 6 upgrade and DB-marker guard.
+/// Unit tests for the one-time 1.1.0 MU Helper hunting range 0 -> 6 upgrade and its EF Core data migration.
 /// </summary>
 [TestFixture]
 public class HuntingRangeZeroToSixTests
@@ -96,67 +98,29 @@ public class HuntingRangeZeroToSixTests
     }
 
     [Test]
-    public async Task DbMarker_SurvivesProgramFolderReplacement_AndPlayerReSettingZeroStaysZeroAsync()
+    public void EfMigration_IsRegisteredOnEntityDataContext_AndContainsExactByteUpdate()
     {
-        // Simulated season DB state (independent of program folder / AppContext.BaseDirectory).
-        var appliedMigrationIds = new HashSet<string>(StringComparer.Ordinal);
-        var blobs = new byte[]?[]
-        {
-            MakeBlob(0, 3),
-            MakeBlob(3, 4),
-            null,
-            new byte[10],
-        };
+        var type = typeof(UpgradeMuHelperHuntingRangeZeroToSix);
+        var dbContextAttr = type.GetCustomAttribute<DbContextAttribute>();
+        var migrationAttr = type.GetCustomAttribute<MigrationAttribute>();
 
-        Task<int> RunInDbTransaction() => HuntingRangeZeroToSixMigration.TryRunSafelyAsync(_ =>
-        {
-            if (appliedMigrationIds.Contains(HuntingRangeZeroToSixMigration.MigrationId))
-            {
-                return Task.FromResult(0);
-            }
-
-            var count = blobs.Count(b => MuHelperBlobCodec.TryUpgradeHuntingRangeZeroToSix(b));
-            appliedMigrationIds.Add(HuntingRangeZeroToSixMigration.MigrationId);
-            return Task.FromResult(count);
-        });
-
-        // First start on 1.1.0: upgrades 0 -> 6 and records DB marker.
-        var first = await RunInDbTransaction().ConfigureAwait(false);
-        Assert.That(first, Is.EqualTo(1));
-        Assert.That(appliedMigrationIds, Does.Contain(HuntingRangeZeroToSixMigration.MigrationId));
-        Assert.That(blobs[0]![MuHelperBlobCodec.RangeFlagsOffset] & 0x0F, Is.EqualTo(6));
-        Assert.That((blobs[0]![MuHelperBlobCodec.RangeFlagsOffset] >> 4) & 0x0F, Is.EqualTo(3));
-        Assert.That(blobs[1]![MuHelperBlobCodec.RangeFlagsOffset] & 0x0F, Is.EqualTo(3));
-
-        // Player explicitly sets hunting range back to 0, then program folder is replaced and server restarts.
-        blobs[0]![MuHelperBlobCodec.RangeFlagsOffset] = (byte)(3 << 4);
-        var second = await RunInDbTransaction().ConfigureAwait(false);
-        Assert.That(second, Is.EqualTo(0));
-        Assert.That(blobs[0]![MuHelperBlobCodec.RangeFlagsOffset] & 0x0F, Is.EqualTo(0));
-    }
-
-    [Test]
-    public async Task TryRunSafelyAsync_FailureDoesNotThrow_AndLeavesNoMarkerAsync()
-    {
-        var appliedMigrationIds = new HashSet<string>(StringComparer.Ordinal);
-        var result = await HuntingRangeZeroToSixMigration.TryRunSafelyAsync(
-            _ => throw new InvalidOperationException("simulated DB failure")).ConfigureAwait(false);
-
-        Assert.That(result, Is.EqualTo(0));
-        Assert.That(appliedMigrationIds, Is.Empty);
-    }
-
-    [Test]
-    public void MigrationSql_UsesSingleDbMarkerTableAndAdvisoryLock()
-    {
         Assert.Multiple(() =>
         {
-            Assert.That(HuntingRangeZeroToSixMigration.AdvisoryLockSql, Does.Contain("pg_advisory_xact_lock"));
-            Assert.That(HuntingRangeZeroToSixMigration.EnsureMarkerTableSql, Does.Contain("OneTimeDataMigrations"));
-            Assert.That(HuntingRangeZeroToSixMigration.CheckMarkerSql, Does.Contain("OneTimeDataMigrations"));
-            Assert.That(HuntingRangeZeroToSixMigration.InsertMarkerSql, Does.Contain("OneTimeDataMigrations"));
-            Assert.That(HuntingRangeZeroToSixMigration.UpdateSql, Does.Contain("set_byte(\"MuHelperConfiguration\", 2,"));
-            Assert.That(HuntingRangeZeroToSixMigration.UpdateSql, Does.Contain("octet_length(\"MuHelperConfiguration\") >= 257"));
+            Assert.That(dbContextAttr?.ContextType, Is.EqualTo(typeof(EntityDataContext)));
+            Assert.That(migrationAttr?.Id, Is.EqualTo("20270103013000_UpgradeMuHelperHuntingRangeZeroToSix"));
+        });
+
+        var migration = new UpgradeMuHelperHuntingRangeZeroToSix();
+        Assert.That(migration.UpOperations, Has.Count.EqualTo(1));
+        Assert.That(migration.DownOperations, Is.Empty);
+
+        var sql = migration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>().Single().Sql;
+        Assert.Multiple(() =>
+        {
+            Assert.That(sql, Does.Contain("UPDATE data.\"Character\""));
+            Assert.That(sql, Does.Contain("set_byte(\"MuHelperConfiguration\", 2, (get_byte(\"MuHelperConfiguration\", 2) & 240) | 6)"));
+            Assert.That(sql, Does.Contain("octet_length(\"MuHelperConfiguration\") >= 257"));
+            Assert.That(sql, Does.Contain("(get_byte(\"MuHelperConfiguration\", 2) & 15) = 0"));
         });
     }
 }
