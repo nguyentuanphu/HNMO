@@ -55,6 +55,17 @@ public class RefusalReplyPacketsTests
         mock.Verify(p => p.RequestedTradeMoneyHasBeenSetAsync(), Times.Never);
     }
 
+    /// <summary>Verifies the exact wire bytes written by RequestedTradeMoneyHasBeenSetPlugIn.WriteRefusedPacket are C1 04 3A 00.</summary>
+    [Test]
+    public void SetTradeMoney_RefusedPacketBytes_AreC1043A00()
+    {
+        var buffer = new byte[4];
+        buffer[3] = 0x01; // seed with success byte to prove it is overwritten with 0x00
+        HNMO.GameServer.RemoteView.Trade.RequestedTradeMoneyHasBeenSetPlugIn.WriteRefusedPacket(buffer);
+
+        Assert.That(buffer, Is.EqualTo(new byte[] { 0xC1, 0x04, 0x3A, 0x00 }));
+    }
+
     /// <summary>TradeCancel when no trade session exists sends TradeFinished(Cancelled).</summary>
     [Test]
     public async ValueTask TradeCancel_WithoutSession_SendsTradeCancelledAsync()

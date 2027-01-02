@@ -31,6 +31,16 @@ public class RequestedTradeMoneyHasBeenSetPlugIn : IRequestedTradeMoneyHasBeenSe
         return this._player.Connection.SendTradeMoneySetResponseAsync();
     }
 
+    /// <summary>Writes the 4-byte refused trade money packet (<c>C1 04 3A 00</c>) into <paramref name="span"/>.</summary>
+    /// <param name="span">Destination buffer of at least 4 bytes.</param>
+    public static void WriteRefusedPacket(Span<byte> span)
+    {
+        span[0] = 0xC1;
+        span[1] = 0x04;
+        span[2] = 0x3A;
+        span[3] = 0x00;
+    }
+
     /// <inheritdoc />
     public async ValueTask RequestedTradeMoneyRefusedAsync()
     {
@@ -42,11 +52,7 @@ public class RequestedTradeMoneyHasBeenSetPlugIn : IRequestedTradeMoneyHasBeenSe
 
         int WritePacket()
         {
-            var span = connection.Output.GetSpan(4)[..4];
-            span[0] = 0xC1;
-            span[1] = 0x04;
-            span[2] = 0x3A;
-            span[3] = 0x00;
+            WriteRefusedPacket(connection.Output.GetSpan(4)[..4]);
             return 4;
         }
 
