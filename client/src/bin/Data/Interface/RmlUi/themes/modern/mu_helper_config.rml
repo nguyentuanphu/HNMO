@@ -127,6 +127,14 @@
 							<div class="ap-row-l"><span class="ap-label">{{labels.fallback}}</span></div>
 							<div class="ap-switch" data-class-checked="checks.fallback"><div class="ap-switch-knob"></div></div>
 						</div>
+						<div class="ap-row clickable" data-class-disabled="!hnmo.boss_allowed" data-event-click="muhelper_hnmo_toggle('boss_focus')">
+							<div class="ap-row-l"><span class="ap-label">{{labels.uap_boss_focus}}</span></div>
+							<div class="ap-switch" data-class-checked="hnmo.boss_focus"><div class="ap-switch-knob"></div></div>
+						</div>
+						<div class="ap-row clickable" data-class-disabled="!hnmo.sparkle_allowed" data-event-click="muhelper_hnmo_toggle('sparkle_guide')">
+							<div class="ap-row-l"><span class="ap-label">{{labels.uap_sparkle}}</span></div>
+							<div class="ap-switch" data-class-checked="hnmo.sparkle_guide"><div class="ap-switch-knob"></div></div>
+						</div>
 					</div>
 				</div>
 
@@ -156,6 +164,10 @@
 						</div>
 						<div class="ap-row" data-class-disabled="!hnmo.extras_town_allowed"><div class="ap-row-l"><span class="ap-label">{{labels.extras_potions_buy}}</span></div><input id="hnmo_potions_buy" type="text" class="hnmo-num" data-value="hnmo.potions_to_buy"/></div>
 						<div class="ap-row" data-class-disabled="!hnmo.survival_allowed"><div class="ap-row-l"><span class="ap-label">{{labels.uap_retreat_hp}}</span></div><input id="hnmo_retreat_hp" type="text" class="hnmo-num" data-value="hnmo.retreat_hp"/></div>
+						<div class="ap-row clickable" data-class-disabled="!hnmo.survival_allowed" data-event-click="muhelper_hnmo_toggle('auto_return_death')">
+							<div class="ap-row-l"><span class="ap-label">{{labels.uap_auto_return}}</span></div>
+							<div class="ap-switch" data-class-checked="hnmo.auto_return_death"><div class="ap-switch-knob"></div></div>
+						</div>
 						<div id="cb_auto_heal" class="ap-row clickable" data-class-hidden="!features.auto_heal" data-event-click="muhelper_toggle('auto_heal')">
 							<div class="ap-row-l"><span class="ap-label">{{labels.auto_heal}}</span></div>
 							<div class="ap-switch" data-class-checked="checks.auto_heal"><div class="ap-switch-knob"></div></div>
@@ -273,6 +285,15 @@
 							<div class="ap-row-l"><span class="ap-label">{{labels.uap_auto_stat}}</span><span class="ap-sub">{{hnmo.auto_stat_desc}}</span></div>
 							<div class="ap-switch" data-class-checked="hnmo.auto_stat_enabled"><div class="ap-switch-knob"></div></div>
 						</div>
+						<div id="hnmo_stat_split_row" class="ap-row" data-class-hidden="!hnmo.auto_stat_enabled">
+							<div class="mhc-inline-ctrl">
+								<span class="ap-sub">STR</span><input id="hnmo_stat_str" type="text" class="hnmo-num" data-value="hnmo.stat_str_pct"/>
+								<span class="ap-sub">AGI</span><input id="hnmo_stat_agi" type="text" class="hnmo-num" data-value="hnmo.stat_agi_pct"/>
+								<span class="ap-sub">VIT</span><input id="hnmo_stat_vit" type="text" class="hnmo-num" data-value="hnmo.stat_vit_pct"/>
+								<span class="ap-sub">ENE</span><input id="hnmo_stat_ene" type="text" class="hnmo-num" data-value="hnmo.stat_ene_pct"/>
+								<span class="ap-sub">CMD</span><input id="hnmo_stat_cmd" type="text" class="hnmo-num" data-value="hnmo.stat_cmd_pct"/>
+							</div>
+						</div>
 						<div id="hnmo_auto_map_progression_row" class="ap-row clickable" data-class-hidden="!hnmo.allow_auto_map_progression" data-event-click="muhelper_hnmo_toggle('auto_map_progression')">
 							<div class="ap-row-l"><span class="ap-label">{{labels.uap_auto_map_progression}}</span></div>
 							<div class="ap-switch" data-class-checked="hnmo.auto_map_progression"><div class="ap-switch-knob"></div></div>
@@ -317,26 +338,14 @@
 						<div class="hnmo-stat-row"><span class="ap-label">{{labels.stat_trips}}</span><span class="ap-label">{{hnmo.stat_trips}}</span></div>
 						<div class="mhc-btn-row"><div id="uap-reset-stats" class="ap-btn" data-event-click="muhelper_hnmo_action('reset_stats')"><span class="mh-text">{{labels.uap_reset_stats}}</span></div></div>
 						<div class="ap-hr"></div>
-						<div id="uap-offlevel" class="ap-btn ap-btn-primary" data-class-disabled="!policy_flags.offlevel_allowed" data-event-click="muhelper_hnmo_action('start_offlevel')"><span class="mh-text">{{labels.offlevel_button}}</span></div>
-						<div id="uap_offlevel_hint" class="ap-sub">{{labels.offlevel_hint}}</div>
-						<div id="uap_offlevel_status" class="ap-sub">{{labels.offlevel_status}}</div>
+						<div id="uap-offlevel" class="ap-btn ap-btn-primary" data-class-hidden="!policy_flags.offlevel_allowed" data-event-click="muhelper_hnmo_action('start_offlevel')"><span class="mh-text">{{labels.offlevel_button}}</span></div>
+						<div id="uap_offlevel_hint" class="ap-sub" data-class-hidden="!policy_flags.offlevel_allowed">{{labels.offlevel_hint}}</div>
+						<div id="uap_offlevel_status" class="ap-sub" data-class-hidden="!policy_flags.offlevel_allowed">{{labels.offlevel_status}}</div>
 						<div class="ap-hr"></div>
 						<div id="mhc_tier" class="ap-label hnmo-tier">{{hnmo.tier_label}}</div>
 						<div id="uap_policy_notice" class="ap-sub">{{labels.policy_disabled_notice}}</div>
 						<div class="ap-row clickable" data-class-disabled="!hnmo.target_allowed" data-event-click="muhelper_hnmo_action('cycle_target_priority')">
 							<div class="ap-row-l"><span class="ap-label">{{labels.uap_target_priority}}: {{hnmo.target_priority_label}}</span></div>
-						</div>
-						<div class="ap-row clickable" data-class-disabled="!hnmo.boss_allowed" data-event-click="muhelper_hnmo_toggle('boss_focus')">
-							<div class="ap-row-l"><span class="ap-label">{{labels.uap_boss_focus}}</span></div>
-							<div class="ap-switch" data-class-checked="hnmo.boss_focus"><div class="ap-switch-knob"></div></div>
-						</div>
-						<div class="ap-row clickable" data-class-disabled="!hnmo.sparkle_allowed" data-event-click="muhelper_hnmo_toggle('sparkle_guide')">
-							<div class="ap-row-l"><span class="ap-label">{{labels.uap_sparkle}}</span></div>
-							<div class="ap-switch" data-class-checked="hnmo.sparkle_guide"><div class="ap-switch-knob"></div></div>
-						</div>
-						<div class="ap-row clickable" data-class-disabled="!hnmo.survival_allowed" data-event-click="muhelper_hnmo_toggle('auto_return_death')">
-							<div class="ap-row-l"><span class="ap-label">{{labels.uap_auto_return}}</span></div>
-							<div class="ap-switch" data-class-checked="hnmo.auto_return_death"><div class="ap-switch-knob"></div></div>
 						</div>
 						<div class="ap-row clickable" data-class-disabled="!hnmo.patrol_allowed" data-event-click="muhelper_hnmo_toggle('patrol_enabled')">
 							<div class="ap-row-l"><span class="ap-label">{{labels.uap_patrol}}</span></div>

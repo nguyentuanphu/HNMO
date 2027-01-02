@@ -201,6 +201,21 @@ namespace MUHelper
         return true;
     }
 
+    bool HnmoAutoPlayState::SetStatSplit(int str, int agi, int vit, int ene, int cmd)
+    {
+        if (str < 0 || agi < 0 || vit < 0 || ene < 0 || cmd < 0)
+            return false;
+        if (str + agi + vit + ene + cmd != 100)
+            return false;
+        m_prefs.strPercent = str;
+        m_prefs.agiPercent = agi;
+        m_prefs.vitPercent = vit;
+        m_prefs.enePercent = ene;
+        m_prefs.cmdPercent = cmd;
+        m_prefsSaveErrorCode.clear();
+        return true;
+    }
+
     bool HnmoAutoPlayState::ToggleAfkSummary(bool enabled)
     {
         if (!m_prefs.allowAfkSummary)

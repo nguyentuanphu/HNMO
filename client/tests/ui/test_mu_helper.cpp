@@ -875,3 +875,34 @@ TEST_CASE("CInventoryCtrl::HasStackRoomFor detects room on existing stack when g
     itemAttr.Height = prevHeight;
     ItemAttribute = prevAttr;
 }
+
+TEST_CASE("HnmoAutoPlayState SetStatSplit validates sum==100 and SetAutoResetStopAt enforces allowAutoReset [ui][muhelper]")
+{
+    auto& state = MUHelper::HnmoState();
+    state.ResetPrefsForTesting();
+
+    // Rejects sum != 100 and negative values.
+    CHECK_FALSE(state.SetStatSplit(50, 20, 10, 10, 0));
+    CHECK_FALSE(state.SetStatSplit(-10, 60, 20, 30, 0));
+    REQUIRE(state.SetStatSplit(40, 30, 20, 10, 0));
+    CHECK(state.Prefs().strPercent == 40);
+    CHECK(state.Prefs().agiPercent == 30);
+    CHECK(state.Prefs().vitPercent == 20);
+    CHECK(state.Prefs().enePercent == 10);
+    CHECK(state.Prefs().cmdPercent == 0);
+
+    // Enforces allowAutoReset gate.
+    CHECK_FALSE(state.SetAutoResetStopAt(25));
+    const std::string allowJson = R"({"ok":true,"allowAutoReset":true,"autoReset":true,"autoResetStopAt":0})";
+    std::vector<std::uint8_t> pkt(5 + allowJson.size(), 0);
+    pkt[0] = 0xC2;
+    pkt[1] = static_cast<std::uint8_t>((pkt.size() >> 8) & 0xFF);
+    pkt[2] = static_cast<std::uint8_t>(pkt.size() & 0xFF);
+    pkt[3] = 0xF5;
+    pkt[4] = 0x85;
+    std::copy(allowJson.begin(), allowJson.end(), pkt.begin() + 5);
+    REQUIRE(state.HandlePrefsPacket(pkt.data(), pkt.size()));
+    REQUIRE(state.SetAutoResetStopAt(25));
+    CHECK(state.Prefs().autoResetStopAt == 25);
+    state.ResetPrefsForTesting();
+}

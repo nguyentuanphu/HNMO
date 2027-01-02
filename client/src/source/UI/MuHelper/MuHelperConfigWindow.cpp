@@ -93,7 +93,7 @@ namespace
         l.title = Tx("Auto Play", "Tự động chơi");
         l.tabHunting = Tx("Combat", "Chiến đấu");
         l.tabRecovery = Tx("Recovery", "Hồi phục");
-        l.tabObtain = Tx("Pick up", "Nhặt đồ");
+        l.tabObtain = Tx("Loot", "Nhặt đồ");
         l.tabUltimate = Tx("Advanced", "Nâng cao");
         l.tabPresets = Tx("Presets", "Mẫu lưu");
         l.secCombat = Tx("Combat & Skills", "Chiến đấu & Kỹ năng");
@@ -227,7 +227,8 @@ namespace
         "distance_time", "skill2_delay", "skill3_delay",
         "potion_pct", "heal_pct", "party_heal_pct", "buff_interval",
         "hnmo_potions_buy", "hnmo_stop_minutes", "hnmo_mana_pct", "hnmo_mana_buy",
-        "hnmo_sd_pct", "hnmo_retreat_hp", "hnmo_patrol_idle", "hnmo_auto_reset_stop_at"
+        "hnmo_sd_pct", "hnmo_retreat_hp", "hnmo_patrol_idle", "hnmo_auto_reset_stop_at",
+        "hnmo_stat_str", "hnmo_stat_agi", "hnmo_stat_vit", "hnmo_stat_ene", "hnmo_stat_cmd"
     };
 
     constexpr uint32_t kSubConditionBits[] = {
@@ -1074,15 +1075,28 @@ void CMuHelperConfigWindow::SaveConfig()
     hs.patrolIdleSeconds = std::clamp(parse(model.hnmo.patrolIdleSeconds), 0, 3600);
     {
         auto& hnmoState = MUHelper::HnmoState();
+        bool prefsDirty = false;
         const int stopAt = std::clamp(parse(model.hnmo.autoResetStopAt), 0, 999999);
         if (hnmoState.Prefs().allowAutoReset && stopAt != hnmoState.Prefs().autoResetStopAt)
         {
-            if (hnmoState.SetAutoResetStopAt(stopAt) && SocketClient != nullptr)
-            {
-                const auto savePkt = hnmoState.BuildPrefsSavePacket();
-                if (!savePkt.empty())
-                    SocketClient->Send(savePkt.data(), static_cast<int32_t>(savePkt.size()));
-            }
+            prefsDirty = hnmoState.SetAutoResetStopAt(stopAt) || prefsDirty;
+        }
+        const int sStr = std::clamp(parse(model.hnmo.statStrPct), 0, 100);
+        const int sAgi = std::clamp(parse(model.hnmo.statAgiPct), 0, 100);
+        const int sVit = std::clamp(parse(model.hnmo.statVitPct), 0, 100);
+        const int sEne = std::clamp(parse(model.hnmo.statEnePct), 0, 100);
+        const int sCmd = std::clamp(parse(model.hnmo.statCmdPct), 0, 100);
+        const auto& cur = hnmoState.Prefs();
+        if (sStr != cur.strPercent || sAgi != cur.agiPercent || sVit != cur.vitPercent ||
+            sEne != cur.enePercent || sCmd != cur.cmdPercent)
+        {
+            prefsDirty = hnmoState.SetStatSplit(sStr, sAgi, sVit, sEne, sCmd) || prefsDirty;
+        }
+        if (prefsDirty && SocketClient != nullptr)
+        {
+            const auto savePkt = hnmoState.BuildPrefsSavePacket();
+            if (!savePkt.empty())
+                SocketClient->Send(savePkt.data(), static_cast<int32_t>(savePkt.size()));
         }
     }
     m_bHnmoInputsDirty = true;
@@ -1231,6 +1245,11 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     hnmo.RegisterMember("allow_auto_reset", &MuHelperHnmoModel::allowAutoReset);
     hnmo.RegisterMember("allow_afk_summary", &MuHelperHnmoModel::allowAfkSummary);
     hnmo.RegisterMember("auto_stat_enabled", &MuHelperHnmoModel::autoStatEnabled);
+    hnmo.RegisterMember("stat_str_pct", &MuHelperHnmoModel::statStrPct);
+    hnmo.RegisterMember("stat_agi_pct", &MuHelperHnmoModel::statAgiPct);
+    hnmo.RegisterMember("stat_vit_pct", &MuHelperHnmoModel::statVitPct);
+    hnmo.RegisterMember("stat_ene_pct", &MuHelperHnmoModel::statEnePct);
+    hnmo.RegisterMember("stat_cmd_pct", &MuHelperHnmoModel::statCmdPct);
     hnmo.RegisterMember("anti_pk_retreat", &MuHelperHnmoModel::antiPkRetreat);
     hnmo.RegisterMember("allow_auto_map_progression", &MuHelperHnmoModel::allowAutoMapProgression);
     hnmo.RegisterMember("allow_auto_join_events", &MuHelperHnmoModel::allowAutoJoinEvents);
@@ -1723,6 +1742,11 @@ void CMuHelperConfigWindow::SyncRmlModel()
         hnmo.retreatHp = std::to_string(hs.retreatHpPercent);
         hnmo.patrolIdleSeconds = std::to_string(hs.patrolIdleSeconds);
         hnmo.autoResetStopAt = std::to_string(prefs.autoResetStopAt);
+        hnmo.statStrPct = std::to_string(prefs.strPercent);
+        hnmo.statAgiPct = std::to_string(prefs.agiPercent);
+        hnmo.statVitPct = std::to_string(prefs.vitPercent);
+        hnmo.statEnePct = std::to_string(prefs.enePercent);
+        hnmo.statCmdPct = std::to_string(prefs.cmdPercent);
     }
 
     m_RmlView.MarkDirty("hnmo");

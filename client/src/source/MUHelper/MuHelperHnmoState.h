@@ -129,6 +129,7 @@ namespace MUHelper
         std::vector<std::uint8_t> BuildPrefsSavePacket() const;
         bool ToggleAutoReset(bool enabled);
         bool SetAutoResetStopAt(int limit);
+        bool SetStatSplit(int str, int agi, int vit, int ene, int cmd);
         bool ToggleAfkSummary(bool enabled);
         bool ToggleAutoStat(bool enabled);
         bool ToggleAntiPkRetreat(bool enabled);

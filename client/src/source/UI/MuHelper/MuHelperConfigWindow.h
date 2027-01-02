@@ -122,6 +122,11 @@ namespace mu::ui::window
         bool allowAutoReset = false;
         bool allowAfkSummary = false;
         bool autoStatEnabled = false;
+        Rml::String statStrPct = "0";
+        Rml::String statAgiPct = "0";
+        Rml::String statVitPct = "0";
+        Rml::String statEnePct = "0";
+        Rml::String statCmdPct = "0";
         bool antiPkRetreat = false;
         bool allowAutoMapProgression = false;
         bool allowAutoJoinEvents = false;
