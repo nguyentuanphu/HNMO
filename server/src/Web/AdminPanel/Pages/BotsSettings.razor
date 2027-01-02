@@ -230,6 +230,35 @@ else
                 </div>
             </div>
 
+            <div class="border rounded p-2 mb-3" id="bots-new-ranges">
+                <div class="small fw-semibold mb-1">@L("Starting level and reset range for new bots", "Khoảng cấp độ và reset cho bot mới tạo")</div>
+                <div class="form-text text-muted mb-2">
+                    @L("Leave empty to keep the default behavior. Values are clamped to the season's limits, and if Min is greater than Max they are swapped automatically. Existing bots do not change — to make new ones with these values, turn on \"Delete all bots and make new ones\" below.", "Để trống để giữ hành vi mặc định. Giá trị được giới hạn theo season, nếu Min lớn hơn Max sẽ tự hoán đổi. Bot hiện có không thay đổi — để tạo bot mới theo khoảng này, hãy bật \"Xóa mọi bot và tạo bot mới\" bên dưới.")
+                </div>
+                <div class="row g-3">
+                    <div class="col-md-3">
+                        <label class="form-label" for="bots-min-level">@string.Format(L("New bot min level (1–{0})", "Cấp tối thiểu bot mới (1–{0})"), this._maxLevel)</label>
+                        <input id="bots-min-level" type="number" min="1" max="@this._maxLevel" class="form-control form-control-sm" placeholder="@L("Default", "Mặc định")" @bind="cfg.MinLevel" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="bots-max-level">@string.Format(L("New bot max level (1–{0})", "Cấp tối đa bot mới (1–{0})"), this._maxLevel)</label>
+                        <input id="bots-max-level" type="number" min="1" max="@this._maxLevel" class="form-control form-control-sm" placeholder="@L("Default", "Mặc định")" @bind="cfg.MaxLevel" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="bots-min-resets">@(this._maxResets > 0 ? string.Format(L("New bot min resets (0–{0})", "Reset tối thiểu bot mới (0–{0})"), this._maxResets) : L("New bot min resets", "Reset tối thiểu bot mới"))</label>
+                        <input id="bots-min-resets" type="number" min="0" max="@(this._maxResets > 0 ? this._maxResets : 100000)" class="form-control form-control-sm" placeholder="@L("Default", "Mặc định")" @bind="cfg.MinResets" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="bots-max-resets">@(this._maxResets > 0 ? string.Format(L("New bot max resets (0–{0})", "Reset tối đa bot mới (0–{0})"), this._maxResets) : L("New bot max resets", "Reset tối đa bot mới"))</label>
+                        <input id="bots-max-resets" type="number" min="0" max="@(this._maxResets > 0 ? this._maxResets : 100000)" class="form-control form-control-sm" placeholder="@L("Default", "Mặc định")" @bind="cfg.MaxResets" />
+                    </div>
+                </div>
+                @if (this._maxResets == 0)
+                {
+                    <div class="form-text text-muted mt-1">@L("Resets are currently disabled or have no reset limit on this season, so newly created bots start with 0 resets.", "Reset hiện đang tắt hoặc không giới hạn ở season này, nên bot mới tạo sẽ bắt đầu với 0 reset.")</div>
+                }
+            </div>
+
             <div class="border rounded p-2 bg-light-subtle">
                 <div class="small fw-semibold mb-2">@L("Once, at the next start of the server:", "Làm một lần, khi server khởi động lần tới:")</div>
                 <div class="d-flex flex-wrap gap-3">
