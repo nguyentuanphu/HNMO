@@ -386,6 +386,15 @@ public sealed class AccountSafetyTest
             Assert.That(waitResult, Is.EqualTo(ItemLockResult.UnlockStarted));
             Assert.That(waitAt, Is.EqualTo(t0.AddMinutes(10).AddHours(24)));
         });
+
+        // Locking again while waiting only cancels the unlock and does NOT grant a new 10-minute instant grace window.
+        Assert.That(engine.Lock("grace", itemId, "Sword", "graceDk", t0.AddMinutes(11)), Is.EqualTo(ItemLockResult.UnlockCancelled));
+        var (waitAgainResult, waitAgainAt) = engine.Unlock("grace", itemId, t0.AddMinutes(12));
+        Assert.Multiple(() =>
+        {
+            Assert.That(waitAgainResult, Is.EqualTo(ItemLockResult.UnlockStarted));
+            Assert.That(waitAgainAt, Is.EqualTo(t0.AddMinutes(12).AddHours(24)));
+        });
     }
 
     private static HNMO.Persistence.BasicModel.Item CreateItem()
