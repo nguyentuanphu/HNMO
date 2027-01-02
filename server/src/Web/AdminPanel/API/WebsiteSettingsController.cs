@@ -59,7 +59,10 @@ public class WebsiteSettingsController : Controller
         var hostTimeZoneId = (this._hostSettings is not null
             ? HostSettings.ResolveTimeZone(this._hostSettings.Load().TimeZoneId)
             : HostSettings.CurrentTimeZone()).Id;
-        return this.Json(new { googleClientId = config.GoogleClientId.Trim(), theme = config.Theme.ToString().ToLowerInvariant(), requireWebsiteLogin = config.RequireWebsiteLogin, name = snapshot.EffectiveName, brand = HostBrandResolver.ToWebsiteBrand(snapshot.Brand, snapshot.WebsiteLogoUrl), vipEnabled = vip is { Enabled: true }, escrowEnabled = escrow is { Enabled: true }, hostTimeZoneId });
+        var isClassic = HNMO.GameLogic.PlugIns.ClassicRules.Active;
+        var vipEnabled = vip is not null && vip.IsActiveForRealm(isClassic);
+        var escrowEnabled = escrow is not null && escrow.IsActiveForRealm(isClassic);
+        return this.Json(new { googleClientId = config.GoogleClientId.Trim(), theme = config.Theme.ToString().ToLowerInvariant(), requireWebsiteLogin = config.RequireWebsiteLogin, name = snapshot.EffectiveName, brand = HostBrandResolver.ToWebsiteBrand(snapshot.Brand, snapshot.WebsiteLogoUrl), vipEnabled, escrowEnabled, hostTimeZoneId });
     }
 
     /// <summary>

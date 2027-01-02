@@ -372,10 +372,8 @@ test('C5-mobile: mobileHud and touchControls hide identical Classic-excluded ent
     .map((m) => m[1])
     .sort();
   assert.deepEqual(touchMatches, [
-    'hnmo-escrow-open',
     'hnmo-jewel-bank-open',
     'hnmo-leftovers-open',
-    'hnmo-market-open',
     'hnmo-marriage-open',
     'hnmo-mount-chain-open',
     'hnmo-season-plan-open',

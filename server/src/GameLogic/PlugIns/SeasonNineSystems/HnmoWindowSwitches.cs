@@ -34,7 +34,8 @@ using HNMO.Interfaces;
 /// </summary>
 public static class HnmoWindowSwitches
 {
-    private static readonly string[] NotInClassic = ["jewelBank", "market", "escrow", "marriage", "seasonPlan", "leftovers", "mountChain", "vip"];
+    // Market, Escrow, and VIP are now controlled individually by each plugin's ClassicOptIn switch (default off).
+    private static readonly string[] NotInClassic = ["jewelBank", "marriage", "seasonPlan", "leftovers", "mountChain"];
 
     /// <summary>Lists the windows which are off.</summary>
     /// <param name="gameContext">The game context.</param>

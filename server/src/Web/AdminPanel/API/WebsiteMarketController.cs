@@ -53,6 +53,11 @@ public sealed class WebsiteMarketController(
             return this.Content("{\"v\":1,\"enabled\":false}", "application/json");
         }
 
+        if (MarketPlugIn.IsClosing || (HNMO.GameLogic.PlugIns.ClassicRules.Active && !engine.Configuration.ClassicOptIn))
+        {
+            return this.Content("{\"v\":1,\"enabled\":false,\"isClosing\":true,\"listings\":[]}", "application/json");
+        }
+
         engine.ExpireDueListings(DateTime.UtcNow);
         return this.Content(MarketStateWriter.WritePublic(engine, DateTime.UtcNow), "application/json");
     }
@@ -100,6 +105,11 @@ public sealed class WebsiteMarketController(
         if (await this.EngineAsync(cancellationToken).ConfigureAwait(false) is not { Configuration.AllowWebsite: true } engine)
         {
             return this.StatusCode(403, new { error = "off" });
+        }
+
+        if (MarketPlugIn.IsClosing || (HNMO.GameLogic.PlugIns.ClassicRules.Active && !engine.Configuration.ClassicOptIn))
+        {
+            return this.StatusCode(403, new { error = "closing" });
         }
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
@@ -739,6 +749,8 @@ public sealed class WebsiteMarketController(
     private async Task<MarketEngine?> EngineAsync(CancellationToken cancellationToken)
     {
         var configuration = await PlugInSettings.ReadActiveOrClosingAsync<MarketConfiguration>(persistence, typeof(MarketPlugIn), () => new MarketConfiguration(), cancellationToken).ConfigureAwait(false);
-        return configuration is null ? null : new MarketEngine(configuration, MarketStore.Open(configuration.FileName), enabled: true);
+        return configuration is null
+            ? null
+            : new MarketEngine(configuration, MarketStore.Open(configuration.FileName), enabled: true);
     }
 }

@@ -264,6 +264,11 @@ public sealed class TeleportNpcPlugIn :
 
     private static int GetVipLevel(Player player)
     {
+        if (!HNMO.GameLogic.PlugIns.Vip.VipPlugIn.ArePerksAllowed(player.GameContext))
+        {
+            return 0;
+        }
+
         var fromAttr = (int)(player.Attributes?[Stats.IsVip] ?? 0f);
         var fromAcct = player.Account is { } acc
             ? (int)acc.GetAccountAttributeValue(Stats.IsVip, DateTime.UtcNow)

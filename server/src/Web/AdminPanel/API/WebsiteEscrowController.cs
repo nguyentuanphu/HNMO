@@ -58,19 +58,23 @@ public sealed class WebsiteEscrowController(
 
         var now = DateTime.UtcNow;
         engine.ExpireDueContracts(now);
+        var isClosing = EscrowContractsPlugIn.IsClosing || (HNMO.GameLogic.PlugIns.ClassicRules.Active && !cfg.ClassicOptIn);
         var snapshot = engine.Store.Read(data =>
         {
-            var open = data.Contracts
-                .Where(c => c.Status == EscrowContractStatus.Open && string.IsNullOrWhiteSpace(c.TargetBuyer))
-                .OrderByDescending(c => c.CreatedAtUtc)
-                .Take(100)
-                .Select(c => ToPublicContractDto(EscrowHostVndEngine.ProjectForViewer(EscrowDirectVndEngine.ProjectForViewer(c, string.Empty, redactForList: true), string.Empty)))
-                .ToList();
+            var open = isClosing
+                ? []
+                : data.Contracts
+                    .Where(c => c.Status == EscrowContractStatus.Open && string.IsNullOrWhiteSpace(c.TargetBuyer))
+                    .OrderByDescending(c => c.CreatedAtUtc)
+                    .Take(100)
+                    .Select(c => ToPublicContractDto(EscrowHostVndEngine.ProjectForViewer(EscrowDirectVndEngine.ProjectForViewer(c, string.Empty, redactForList: true), string.Empty)))
+                    .ToList();
             var feeTotals = engine.GetCumulativeFeeTotals();
             return new
             {
                 v = 1,
                 enabled = true,
+                isClosing,
                 rules = ToRulesDto(cfg),
                 openContracts = open,
                 feeTotals,

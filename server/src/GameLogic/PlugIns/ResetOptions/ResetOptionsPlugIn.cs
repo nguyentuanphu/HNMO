@@ -98,6 +98,11 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
     /// <returns>The value.</returns>
     public static int VipOf(Player player)
     {
+        if (!HNMO.GameLogic.PlugIns.Vip.VipPlugIn.ArePerksAllowed(player.GameContext))
+        {
+            return 0;
+        }
+
         var fromAttributes = (int)(player.Attributes?[Stats.IsVip] ?? 0);
         var fromAccount = player.Account is { } account ? (int)account.GetAccountAttributeValue(Stats.IsVip, DateTime.UtcNow) : 0;
         return Math.Max(fromAttributes, fromAccount);

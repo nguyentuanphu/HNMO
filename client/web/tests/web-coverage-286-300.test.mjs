@@ -888,21 +888,39 @@ test('286. websiteGuide.ts :: drawWindowKeys localizes EN/VI, omits desktop-only
       const headersEn = section.querySelectorAll('thead th').map((th) => th.textContent);
       assert.deepEqual(headersEn, ['Key', 'Window']);
 
+      const jewelBankRow = rowsEn.find((r) => r.dataset.window === 'jewelBank');
       const marketRow = rowsEn.find((r) => r.dataset.window === 'market');
+      const escrowRow = rowsEn.find((r) => r.dataset.window === 'escrow');
+      const vipRow = rowsEn.find((r) => r.dataset.window === 'vip');
       const muunRow = rowsEn.find((r) => r.dataset.window === 'muun');
       const communityRow = rowsEn.find((r) => r.dataset.window === 'community');
-      assert.ok(marketRow && muunRow && communityRow);
-      assert.equal(marketRow.dataset.noClassic, '1');
-      assert.equal(marketRow.hidden, season === 'classic', `${season} market hidden state`);
+      assert.ok(jewelBankRow && marketRow && escrowRow && vipRow && muunRow && communityRow);
+      assert.equal(jewelBankRow.dataset.noClassic, '1');
+      assert.equal(jewelBankRow.hidden, season === 'classic', `${season} jewelBank hidden state`);
+      assert.equal(marketRow.dataset.feature, 'market');
+      assert.equal(escrowRow.dataset.feature, 'escrow');
+      assert.equal(vipRow.dataset.feature, 'vip');
+      assert.equal(marketRow.dataset.noClassic, undefined);
+      assert.equal(marketRow.hidden, false, `${season} market follows host switch`);
       assert.match(muunRow.querySelectorAll('td')[1].textContent, /Season 9 only/);
       assert.match(communityRow.querySelectorAll('td')[1].textContent, /with the inventory closed/);
       assert.equal(communityRow.querySelector('kbd').textContent, 'K');
 
       // Disabled feature hides its mapped row.
-      mod.applyGuideFeatureVisibility({ missions: false });
+      mod.applyGuideFeatureVisibility({ missions: false, market: false, escrow: false, vip: false });
       mod.drawWindowKeys();
       const missionsRow = section.querySelectorAll('tbody tr').find((r) => r.dataset.window === 'missions');
       assert.equal(missionsRow.hidden, true);
+      assert.equal(section.querySelectorAll('tbody tr').find((r) => r.dataset.window === 'market').hidden, true);
+      assert.equal(section.querySelectorAll('tbody tr').find((r) => r.dataset.window === 'escrow').hidden, true);
+      assert.equal(section.querySelectorAll('tbody tr').find((r) => r.dataset.window === 'vip').hidden, true);
+
+      // Enabling host switches shows market, escrow, and vip on every edition including Classic.
+      mod.applyGuideFeatureVisibility({ market: true, escrow: true, vip: true });
+      mod.drawWindowKeys();
+      assert.equal(section.querySelectorAll('tbody tr').find((r) => r.dataset.window === 'market').hidden, false);
+      assert.equal(section.querySelectorAll('tbody tr').find((r) => r.dataset.window === 'escrow').hidden, false);
+      assert.equal(section.querySelectorAll('tbody tr').find((r) => r.dataset.window === 'vip').hidden, false);
 
       // Vietnamese localization.
       await mod.setLanguage('vi');

@@ -96,7 +96,7 @@ public static class MarketStateWriter
         string? messageVi)
     {
         var cfg = engine.Configuration;
-        var isClosing = MarketPlugIn.IsClosing;
+        var isClosing = MarketPlugIn.IsClosing || (ClassicRules.Active && !cfg.ClassicOptIn);
         var data = engine.Store.Read(d => new
         {
             listings = d.Listings
@@ -156,6 +156,7 @@ public static class MarketStateWriter
         {
             v = 1,
             enabled = engine.Enabled,
+            isClosing,
             accessPaid = string.IsNullOrWhiteSpace(loginName) ? (bool?)null : engine.HasAccess(loginName),
             buyerAccessPaid = string.IsNullOrWhiteSpace(loginName) ? (bool?)null : engine.HasBuyerAccess(loginName),
             allowWebsite = cfg.AllowWebsite,

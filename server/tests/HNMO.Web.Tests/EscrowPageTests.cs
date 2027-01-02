@@ -865,6 +865,7 @@ public class EscrowPageTests
             page.WaitForState(() => Saved(plugin).MaxOpenContractsPerAccount == 7, TimeSpan.FromSeconds(10));
 
             cfg.MaxOpenContractsPerAccount = 7;
+            cfg.ClassicOptInMigrated = true;
             Assert.That(JsonSerializer.Serialize(Saved(plugin)), Is.EqualTo(JsonSerializer.Serialize(cfg)));
             Assert.That(plugin.IsActive, Is.True);
         }

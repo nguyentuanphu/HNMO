@@ -14,6 +14,14 @@ public sealed class EscrowConfiguration
     /// <summary>Gets or sets a value indicating whether in-game escrow contracts are enabled.</summary>
     public bool Enabled { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether Escrow contracts are allowed on Classic 0.97d (default <see langword="false"/>).</summary>
+    public bool ClassicOptIn { get; set; } = false;
+
+    /// <summary>Returns whether Escrow contracts are active for the given realm mode.</summary>
+    /// <param name="isClassic"><see langword="true"/> when running Classic 0.97d.</param>
+    /// <returns><see langword="true"/> when enabled and allowed for the realm.</returns>
+    public bool IsActiveForRealm(bool isClassic) => this.Enabled && (!isClassic || this.ClassicOptIn);
+
     /// <summary>Gets or sets escrow state file path.</summary>
     public string FileName { get; set; } = "save/hnmo-escrow.json";
 
@@ -176,4 +184,7 @@ public sealed class EscrowConfiguration
 
     /// <summary>Gets or sets monthly Trade Credit cash-out cap per account (0 = unlimited).</summary>
     public long TradeCreditCashOutMonthlyLimitUnits { get; set; } = 20_000;
+
+    /// <summary>Gets or sets a value indicating whether the one-time Classic opt-in migration has already run.</summary>
+    public bool ClassicOptInMigrated { get; set; }
 }

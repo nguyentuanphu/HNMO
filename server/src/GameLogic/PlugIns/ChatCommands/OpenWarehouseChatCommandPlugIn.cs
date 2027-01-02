@@ -51,7 +51,8 @@ public class OpenWarehouseChatCommandPlugIn : ChatCommandPlugInBase<OpenWarehous
 
         var configuration = this.Configuration ??= (OpenWarehouseChatCommandConfiguration)this.CreateDefaultConfig();
 
-        if (configuration.MinimumVipLevel > 0 && (player.Attributes?[Stats.IsVip] ?? 0) < configuration.MinimumVipLevel)
+        var effectiveVip = HNMO.GameLogic.PlugIns.Vip.VipPlugIn.ArePerksAllowed(player.GameContext) ? (player.Attributes?[Stats.IsVip] ?? 0) : 0;
+        if (configuration.MinimumVipLevel > 0 && effectiveVip < configuration.MinimumVipLevel)
         {
             if (configuration.InsufficientVipLevelMessage.GetTranslation(player.Culture) is { Length: > 0 } message)
             {

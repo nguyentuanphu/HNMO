@@ -71,12 +71,12 @@ public sealed class HnmoWindowSwitchesTests
         Assert.That(HnmoWindowSwitches.Off(game, false), Does.Contain("topUpMilestones"));
     }
 
-    /// <summary>Classic doesn't have these windows, whatever the host switched on.</summary>
+    /// <summary>Classic leaves these windows out by default (Market, Escrow, and VIP are opted in per plugin).</summary>
     [Test]
     public void ClassicLeavesItsMissingWindowsOut()
     {
         var off = HnmoWindowSwitches.Off(GameContextTestHelper.CreateGameContext(), true);
-        Assert.That(new[] { "jewelBank", "market", "escrow", "marriage", "seasonPlan", "leftovers", "mountChain", "vip" }, Is.SubsetOf(off));
+        Assert.That(new[] { "jewelBank", "marriage", "seasonPlan", "leftovers", "mountChain" }, Is.SubsetOf(off));
         Assert.That(off, Is.Unique);
     }
 

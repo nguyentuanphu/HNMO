@@ -657,7 +657,7 @@ public sealed class HumanLoopAutoPlayService
             return false;
         }
 
-        var vip = (int)(player.Attributes?[Stats.IsVip] ?? 0);
+        var vip = HNMO.GameLogic.PlugIns.Vip.VipPlugIn.ArePerksAllowed(player.GameContext) ? (int)(player.Attributes?[Stats.IsVip] ?? 0) : 0;
         return selector(cfg) switch
         {
             UltimateFeatureMode.Free => true,

@@ -78,7 +78,7 @@ public sealed class MultiVaultPlugIn :
         }
 
         var state = this.LoadAccountState(login);
-        var isVip = (player.Attributes?[Stats.IsVip] ?? 0) > 0;
+        var isVip = HNMO.GameLogic.PlugIns.Vip.VipPlugIn.ArePerksAllowed(player.GameContext) && (player.Attributes?[Stats.IsVip] ?? 0) > 0;
         var total = cfg.DefaultVaultCount + (isVip ? cfg.VipExtraVaults : 0) + state.PurchasedExtraVaults;
         return Math.Clamp(total, 1, Math.Max(1, cfg.MaxVaultsPerAccount));
     }

@@ -54,6 +54,9 @@ public sealed class MarketPlugIn :
     /// </summary>
     public static bool IsClosing => HubFeatureGate.Default.IsFeatureClosing("payments-vip:market");
 
+    /// <summary>Gets a value indicating whether Market is closing for this realm (Hub closing OR Classic 0.97d without ClassicOptIn).</summary>
+    public bool IsClosingForCurrentRealm => IsClosing || (ClassicRules.Active && !(this.Configuration ?? new MarketConfiguration()).ClassicOptIn);
+
     /// <summary>Gets the active <see cref="MarketPlugIn"/> for a game context, or <c>null</c> when disabled.</summary>
     /// <param name="gameContext">The game context.</param>
     /// <returns>The active plug-in, or <c>null</c>.</returns>
@@ -423,7 +426,7 @@ public sealed class MarketPlugIn :
     /// <summary>The market takes nothing new while it is being closed: no listing, no purchase, no access fee.</summary>
     private async ValueTask<bool> RefuseWhileClosingAsync(Player player)
     {
-        if (!IsClosing)
+        if (!this.IsClosingForCurrentRealm)
         {
             return false;
         }
