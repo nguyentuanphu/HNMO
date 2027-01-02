@@ -141,7 +141,7 @@
 	decorator: linear-gradient(to bottom, rgba(75, 138, 194, 210), rgba(35, 78, 118, 220));
 	border-bottom: 2px #6db7ee;
 }
-.ap-tabs .mhc-tab .mh-text { color: #e6dcc8; font-size: calc(6.8px * var(--root-scale)); font-weight: normal; white-space: nowrap; }
+.ap-tabs .mhc-tab .mh-text { color: #e6dcc8; font-size: calc(8px * var(--root-scale)); font-weight: normal; white-space: nowrap; }
 .ap-tabs .mhc-tab.active .mh-text { color: #ffffff; font-weight: bold; }
 
 /* Body */
