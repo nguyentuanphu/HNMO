@@ -32,6 +32,12 @@ public static class AutoReportPreference
     /// <summary>Gets the VI hint describing what is sent and what never is.</summary>
     public const string HintVi = "Gửi: phiên bản, hệ thống và nội dung lỗi. Không bao giờ gửi: mật khẩu, email hay tin nhắn chat.";
 
+    /// <summary>Gets the EN message shown when saving the auto-report setting fails.</summary>
+    public const string SaveErrorEn = "Couldn't save this setting. Nothing was changed.";
+
+    /// <summary>Gets the VI message shown when saving the auto-report setting fails.</summary>
+    public const string SaveErrorVi = "Không lưu được cài đặt này. Chưa thay đổi gì.";
+
     /// <summary>Resolves the default preference file path under the per-user HNMO launcher directory.</summary>
     /// <param name="userDataDir">Optional explicit user-data directory override (used by tests).</param>
     /// <returns>Absolute path to <c>auto-report.json</c>.</returns>
@@ -118,5 +124,22 @@ public static class AutoReportPreference
         var json = JsonSerializer.Serialize(new { enabled });
         File.WriteAllText(tmp, json);
         File.Move(tmp, path, overwrite: true);
+    }
+
+    /// <summary>Tries to atomically write the player's choice to <c>auto-report.json</c> without throwing on I/O errors.</summary>
+    /// <param name="enabled">Whether automatic error reports should be sent.</param>
+    /// <param name="userDataDir">Optional explicit user-data directory override.</param>
+    /// <returns><see langword="true"/> if saved; <see langword="false"/> if the file is locked or unwritable.</returns>
+    public static bool TrySave(bool enabled, string? userDataDir = null)
+    {
+        try
+        {
+            Save(enabled, userDataDir);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 }
