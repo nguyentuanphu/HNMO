@@ -1264,7 +1264,7 @@ AutoPlayActivationResult EvaluateAutoPlayClientActivation(const AutoPlayHostPoli
 
     if (!policy.enabled)
         return fail("autoplay_disabled_by_host",
-                    "AutoPlay is disabled on this realm.",
+                    "AutoPlay is disabled on this server.",
                     "AutoPlay hiện đang tắt trên server này.",
                     false);
 
@@ -1273,7 +1273,7 @@ AutoPlayActivationResult EvaluateAutoPlayClientActivation(const AutoPlayHostPoli
         std::find(lim.allowedRealms.begin(), lim.allowedRealms.end(), policy.realmKey) == lim.allowedRealms.end())
     {
         return fail("realm_not_allowed",
-                    "AutoPlay is not enabled for this realm.",
+                    "AutoPlay is not enabled for this server.",
                     "Server hiện tại không cho phép sử dụng AutoPlay.",
                     false);
     }

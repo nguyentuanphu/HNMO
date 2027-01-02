@@ -1209,7 +1209,7 @@ async function loadDashboardRealms(): Promise<void> {
     switcher.id = 'accountRealmSwitcher';
     switcher.className = 'langs';
     switcher.setAttribute('role', 'group');
-    switcher.setAttribute('aria-label', language === 'vi' ? 'Chọn cụm server' : 'Choose server');
+    switcher.setAttribute('aria-label', language === 'vi' ? 'Chọn server' : 'Choose server');
     const currentSeason = getWebsitePortalSeason() ?? 's6';
     syncEnterGameLinks(currentSeason);
     for (const s of seasons) {

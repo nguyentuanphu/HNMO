@@ -347,7 +347,7 @@ export class AccountTransactionHistory {
     if (this.marketError) {
       panel.append(this.node('p', this.t('Item Market state is currently unavailable.', 'Trạng thái chợ hiện chưa thể truy cập.')));
     } else if (state?.enabled === false || this.market?.enabled === false) {
-      panel.append(this.node('p', this.t('Item Market website view is turned off on this realm.', 'Mục Chợ vật phẩm trên web đang tắt ở server này.')));
+      panel.append(this.node('p', this.t('Item Market website view is turned off on this server.', 'Mục Chợ vật phẩm trên web đang tắt ở server này.')));
     }
 
     const pendingZen = state?.pendingZen ?? 0;
@@ -409,7 +409,7 @@ export class AccountTransactionHistory {
     if (this.jewelsError) {
       panel.append(this.node('p', this.t('Jewel Bank is currently unavailable.', 'Ngân hàng Ngọc hiện chưa thể truy cập.')));
     } else if (state?.enabled === false || this.jewels?.enabled === false) {
-      panel.append(this.node('p', this.t('Jewel Bank website view is turned off on this realm.', 'Ngân hàng Ngọc trên web đang tắt ở server này.')));
+      panel.append(this.node('p', this.t('Jewel Bank website view is turned off on this server.', 'Ngân hàng Ngọc trên web đang tắt ở server này.')));
     }
 
     const jewelBalances = asList(state?.jewels);
