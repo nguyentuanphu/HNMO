@@ -27,6 +27,7 @@ internal sealed class BotLifeCycle
     private readonly DateTime _startUtc;
     private BotServerPartition? _partition;
     private DateTime _nextMaintenanceUtc;
+    private DateTime _nextPresenceChangeUtc;
     private DateTime _nextPartiesUtc;
     private bool _hasBegun;
     private int _isBusy;
@@ -188,14 +189,20 @@ internal sealed class BotLifeCycle
         {
             await this.SpawnMissingAsync(settings, partition, int.MaxValue).ConfigureAwait(false);
         }
-        else if (this.GetBots(settings, partition).Count(x => this.Manager.IsActive(x.Login, x.Slot)) > this.GetTarget(settings, partition))
+        else if (this._game.Clock.UtcNow >= this._nextPresenceChangeUtc)
         {
-            var logins = this.GetBots(settings, partition).Select(x => x.Login).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            await this.Manager.StopRandomBotAsync(logins.Contains).ConfigureAwait(false);
-        }
-        else
-        {
-            await this.SpawnMissingAsync(settings, partition, 1).ConfigureAwait(false);
+            var target = await this.GetTargetAsync(settings, partition).ConfigureAwait(false);
+            if (this.GetBots(settings, partition).Count(x => this.Manager.IsActive(x.Login, x.Slot)) > target)
+            {
+                var logins = this.GetBots(settings, partition).Select(x => x.Login).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                await this.Manager.StopRandomBotAsync(logins.Contains).ConfigureAwait(false);
+                this._nextPresenceChangeUtc = this._game.Clock.UtcNow + MaintenanceInterval;
+            }
+            else if (this.GetBots(settings, partition).Count(x => this.Manager.IsActive(x.Login, x.Slot)) < target)
+            {
+                await this.SpawnMissingAsync(settings, partition, 1).ConfigureAwait(false);
+                this._nextPresenceChangeUtc = this._game.Clock.UtcNow + MaintenanceInterval;
+            }
         }
 
         if (this._game.Clock.UtcNow >= this._nextPartiesUtc)
@@ -227,13 +234,24 @@ internal sealed class BotLifeCycle
         return BotServerPartition.ApplyBotLimit(capacity, this.BotLimit);
     }
 
-    private int GetTarget(BotConfiguration settings, BotServerPartition partition)
+    private int GetTarget(BotConfiguration settings, BotServerPartition partition, int realPlayerCount = 0)
     {
         var population = partition.AccountCount * this.GetCharactersPerAccount(settings);
         var desired = settings.PresenceRotation
-            ? BotPresence.GetTarget(population, settings.MinOnlineSharePercent, TimeZoneInfo.ConvertTimeFromUtc(this._game.Clock.UtcNow, this._game.ServerTimeZone).Hour)
+            ? BotPresence.GetTarget(
+                population,
+                settings.MinOnlineSharePercent,
+                TimeZoneInfo.ConvertTimeFromUtc(this._game.Clock.UtcNow, this._game.ServerTimeZone).Hour,
+                realPlayerCount,
+                this.BotLimit)
             : population;
         return BotServerPartition.ApplyBotLimit(desired, this.BotLimit);
+    }
+
+    private async ValueTask<int> GetTargetAsync(BotConfiguration settings, BotServerPartition partition)
+    {
+        var realPlayers = (await this._game.GetPlayersAsync().ConfigureAwait(false)).Count(p => p is not BotPlayer);
+        return this.GetTarget(settings, partition, realPlayers);
     }
 
     /// <summary>Brings bots of this server into the game, in any order, until there are enough.</summary>
@@ -247,7 +265,7 @@ internal sealed class BotLifeCycle
             (missing[i], missing[j]) = (missing[j], missing[i]);
         }
 
-        maximum = Math.Min(maximum, this.GetTarget(settings, partition) - (all.Count - missing.Length));
+        maximum = Math.Min(maximum, await this.GetTargetAsync(settings, partition).ConfigureAwait(false) - (all.Count - missing.Length));
         if (this.BotLimit is { } hardLimit)
         {
             maximum = Math.Min(maximum, Math.Max(0, Math.Max(0, hardLimit) - this.Manager.BotCount));

@@ -30,9 +30,9 @@ public class BotConfiguration
     [Display(Name = nameof(PlugInResources.BotConfiguration_StartAsFreshCharacters_Name), Description = nameof(PlugInResources.BotConfiguration_StartAsFreshCharacters_Description), ResourceType = typeof(PlugInResources))]
     public bool StartAsFreshCharacters { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether the number of bots depends on the time of the day.</summary>
+    /// <summary>Gets or sets a value indicating whether the number of bots depends on the time of the day (off by default).</summary>
     [Display(Name = nameof(PlugInResources.BotConfiguration_PresenceRotation_Name), Description = nameof(PlugInResources.BotConfiguration_PresenceRotation_Description), ResourceType = typeof(PlugInResources))]
-    public bool PresenceRotation { get; set; } = true;
+    public bool PresenceRotation { get; set; }
 
     /// <summary>Gets or sets the part of the bots, in percent, which is always there.</summary>
     [Display(Name = nameof(PlugInResources.BotConfiguration_MinOnlineSharePercent_Name), Description = nameof(PlugInResources.BotConfiguration_MinOnlineSharePercent_Description), ResourceType = typeof(PlugInResources))]
