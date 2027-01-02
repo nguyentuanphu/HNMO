@@ -221,7 +221,13 @@ public sealed record CharacterHumanLoopPreferences(
     bool AutoJoinEventsEnabled = false,
     bool AutoResetEnabled = false,
     bool AfkSummaryEnabled = true,
-    int AutoResetStopAt = 0)
+    int AutoResetStopAt = 0,
+    int RetreatBelowHpPercent = 0,
+    bool ReturnAfterDeath = false,
+    bool TownTripForPotionsAndRepair = false,
+    int AutoStopMinutes = 0,
+    bool JewelsToVault = false,
+    bool UseSdPotion = false)
 {
     /// <summary>Default preferences: no stat split saved and everything OFF, except the summary after coming back.</summary>
     public static CharacterHumanLoopPreferences DefaultOff { get; } = new();

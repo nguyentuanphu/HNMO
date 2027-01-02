@@ -54,8 +54,10 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
     private int _sellCheckTicks;
     private int _humanLoopCheckTicks;
     private DateTime _lastUsageUtc;
+    private DateTimeOffset _sessionStartedUtc;
     private MuHelper.AfkSessionTracker? _afkSummaryTracker;
     private (HNMO.DataModel.Configuration.GameMapDefinition Map, byte X, byte Y)? _preEventHuntingSpot;
+    private (HNMO.DataModel.Configuration.GameMapDefinition Map, byte X, byte Y)? _savedDeathSpot;
 
     /// <summary>Gets or sets the time provider for daily usage tracking (tests may override).</summary>
     internal TimeProvider Clock { get; set; } = TimeProvider.System;
@@ -242,6 +244,11 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
     {
         this._player.Logger.LogDebug("Offline player '{Name}' died. Killer: {KillerName}.", this._player.Name, e.KillerName);
         this._isDead = true;
+        if (this._player.CurrentMap is { } map && this._player.CurrentMiniGame is null)
+        {
+            this._savedDeathSpot = (map.Definition, this._player.Position.X, this._player.Position.Y);
+        }
+
         this._afkSummaryTracker?.RecordDeath();
 
         // Do not cancel the loop here: a bot needs to keep ticking so it can resume after respawning.
@@ -341,6 +348,39 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
 
         if (!this._player.IsOffTrade && this._player.Account?.IsBot != true)
         {
+            if (this._sessionStartedUtc == default)
+            {
+                this._sessionStartedUtc = this.Clock.GetUtcNow();
+            }
+
+            if (this._player.SelectedCharacter is { Id: var charId } && charId != Guid.Empty)
+            {
+                var offPrefs = MuHelper.HumanLoopAutoPlayService.GetCharacterPreferences(charId);
+                if (offPrefs.AutoStopMinutes > 0 && this.Clock.GetUtcNow() >= this._sessionStartedUtc.AddMinutes(offPrefs.AutoStopMinutes))
+                {
+                    this.TriggerStopOfSession(LiveStopReason.TimeUp);
+                    return;
+                }
+
+                if (offPrefs.RetreatBelowHpPercent > 0
+                    && this._player.CurrentMiniGame is null
+                    && !this._player.IsAtSafezone()
+                    && this._player.Attributes is { } hpAttrs
+                    && hpAttrs[Stats.MaximumHealth] > 0
+                    && (hpAttrs[Stats.CurrentHealth] / hpAttrs[Stats.MaximumHealth]) * 100.0 < offPrefs.RetreatBelowHpPercent
+                    && !HasHealingPotion(this._player))
+                {
+                    await this._player.WarpToSafezoneAsync().ConfigureAwait(false);
+                    this.TriggerStopOfSession(LiveStopReason.Unavailable);
+                    return;
+                }
+
+                if (offPrefs.UseSdPotion)
+                {
+                    await this.TryUseSdPotionAsync().ConfigureAwait(false);
+                }
+            }
+
             var helperConfig = this._player.GameContext.FeaturePlugIns.GetPlugIn<MuHelper.MuHelperFeaturePlugIn>()?.Configuration
                                ?? new MuHelper.MuHelperConfiguration();
             if (this._player.CurrentMap?.Definition is { } mapDef && !helperConfig.IsMapAllowed(mapDef.Number))
@@ -550,6 +590,26 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
                 return false;
             }
 
+            if (this._player.SelectedCharacter is { Id: var charId }
+                && charId != Guid.Empty
+                && this._player.CurrentMiniGame is null
+                && MuHelper.HumanLoopAutoPlayService.GetCharacterPreferences(charId).ReturnAfterDeath
+                && this._savedDeathSpot is { } returnSpot)
+            {
+                this._isDead = false;
+                this._savedDeathSpot = null;
+                var gate = new HNMO.DataModel.Configuration.ExitGate
+                {
+                    Map = returnSpot.Map,
+                    X1 = returnSpot.X,
+                    X2 = returnSpot.X,
+                    Y1 = returnSpot.Y,
+                    Y2 = returnSpot.Y,
+                };
+                await this._player.WarpToAsync(gate).ConfigureAwait(false);
+                return false;
+            }
+
             if (this._player.Account?.LoginName is { } loginName)
             {
                 this._player.Logger.LogInformation("Offline player died and successfully respawned. Stopping session for {0}.", loginName);
@@ -625,26 +685,101 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
 
         if (this._player.CurrentMiniGame is null && this._player.CurrentMap is not null)
         {
-            var savedMap = this._player.CurrentMap.Definition;
-            var savedPos = this._player.Position;
-            var effectiveSettings = MuHelper.MuHelperFeaturePolicy.WrapForPlayer(this._player.MuHelperSettings, this._player);
-            var restockResult = await new MuHelper.HumanLoopAutoPlayService().TryRestockAndSellAsync(
-                this._player,
-                alreadyHoldingPersistenceLock: true,
-                buyHp: effectiveSettings?.UseHealPotion ?? true,
-                buyMp: effectiveSettings?.UseManaPotion is true).ConfigureAwait(false);
-            if (restockResult.Triggered && this._player.IsAlive && this._player.CurrentMap?.Definition != savedMap)
+            var charPrefs = this._player.SelectedCharacter is { Id: var pid } && pid != Guid.Empty
+                ? MuHelper.HumanLoopAutoPlayService.GetCharacterPreferences(pid)
+                : MuHelper.CharacterHumanLoopPreferences.DefaultOff;
+
+            if (charPrefs.JewelsToVault && this._player.IsAtSafezone() && this._player.Vault is { } vault && this._player.Inventory is { } inv)
             {
-                var returnGate = new HNMO.DataModel.Configuration.ExitGate
-                {
-                    Map = savedMap,
-                    X1 = savedPos.X,
-                    X2 = savedPos.X,
-                    Y1 = savedPos.Y,
-                    Y2 = savedPos.Y,
-                };
-                await this._player.WarpToAsync(returnGate).ConfigureAwait(false);
+                await TryMoveJewelsToVaultAsync(this._player, inv, vault).ConfigureAwait(false);
             }
+
+            if (charPrefs.TownTripForPotionsAndRepair)
+            {
+                var savedMap = this._player.CurrentMap.Definition;
+                var savedPos = this._player.Position;
+                var effectiveSettings = MuHelper.MuHelperFeaturePolicy.WrapForPlayer(this._player.MuHelperSettings, this._player);
+                var restockResult = await new MuHelper.HumanLoopAutoPlayService().TryRestockAndSellAsync(
+                    this._player,
+                    alreadyHoldingPersistenceLock: true,
+                    buyHp: effectiveSettings?.UseHealPotion ?? true,
+                    buyMp: effectiveSettings?.UseManaPotion is true).ConfigureAwait(false);
+                if (restockResult.Triggered && this._player.IsAlive && this._player.CurrentMap?.Definition != savedMap)
+                {
+                    var returnGate = new HNMO.DataModel.Configuration.ExitGate
+                    {
+                        Map = savedMap,
+                        X1 = savedPos.X,
+                        X2 = savedPos.X,
+                        Y1 = savedPos.Y,
+                        Y2 = savedPos.Y,
+                    };
+                    await this._player.WarpToAsync(returnGate).ConfigureAwait(false);
+                }
+            }
+        }
+    }
+
+    internal static bool HasHealingPotion(Player player)
+        => player.Inventory?.Items.Any(i =>
+            i.Durability > 0
+            && i.Definition is { Group: 14 } def
+            && def.Number is 1 or 2 or 3) == true;
+
+    internal static bool IsJewelForVault(Item item)
+    {
+        if (item.Definition is not { } def)
+        {
+            return false;
+        }
+
+        return (def.Group == 12 && def.Number == 15)
+            || (def.Group == 14 && def.Number is 13 or 14 or 16 or 22 or 31 or 41 or 42 or 43 or 44);
+    }
+
+    private static async ValueTask TryMoveJewelsToVaultAsync(Player player, IInventoryStorage inventory, IStorage vault)
+    {
+        foreach (var item in inventory.Items.Where(i => i.ItemSlot >= InventoryConstants.FirstEquippableItemSlotIndex + 12 && IsJewelForVault(i) && !ItemCosts.IsLocked(player, i)).ToList())
+        {
+            if (vault.CheckInvSpace(item) is not { } targetSlot)
+            {
+                break;
+            }
+
+            if (await vault.AddItemAsync(targetSlot, item).ConfigureAwait(false))
+            {
+                await inventory.RemoveItemAsync(item).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async ValueTask TryUseSdPotionAsync()
+    {
+        if (this._player.Attributes is not { } attrs || attrs[Stats.MaximumShield] <= 0)
+        {
+            return;
+        }
+
+        if ((attrs[Stats.CurrentShield] / attrs[Stats.MaximumShield]) >= 0.5)
+        {
+            return;
+        }
+
+        var sdPotion = this._player.Inventory?.Items.FirstOrDefault(i =>
+            i.Durability > 0
+            && i.Definition is { Group: 14 } def
+            && def.Number is 35 or 36 or 37);
+        if (sdPotion is null)
+        {
+            return;
+        }
+
+        var restoreFraction = sdPotion.Definition!.Number switch { 37 => 0.45, 36 => 0.35, _ => 0.25 };
+        attrs[Stats.CurrentShield] = (float)Math.Min(attrs[Stats.MaximumShield], attrs[Stats.CurrentShield] + (attrs[Stats.MaximumShield] * restoreFraction));
+        sdPotion.Durability -= 1;
+        if (sdPotion.Durability <= 0 && this._player.Inventory is { } inventory)
+        {
+            await inventory.RemoveItemAsync(sdPotion).ConfigureAwait(false);
         }
     }
 
