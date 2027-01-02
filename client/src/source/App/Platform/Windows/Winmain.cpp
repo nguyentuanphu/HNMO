@@ -759,6 +759,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         MessageBox(nullptr, I18N::Game::Error9AHackingToolHasBeen, L"Error", MB_OK);
         if (g_hWnd != nullptr)
         {
+            RequestDirectClose();
             PostMessage(g_hWnd, WM_CLOSE, 0, 0);
         }
         break;
@@ -1568,6 +1569,11 @@ std::atomic<bool> g_AskBeforeCloseOpen{false};
 void RequestDirectClose()
 {
     g_CloseConfirmed.store(true, std::memory_order_relaxed);
+}
+
+void ResetAskBeforeClosePrompt()
+{
+    g_AskBeforeCloseOpen.store(false, std::memory_order_relaxed);
 }
 
 bool ShouldAskBeforeClose(bool inWorld, bool connected, bool closeConfirmed, bool promptOpen) noexcept
