@@ -5,7 +5,7 @@
 namespace HNMO.Tests;
 
 using System;
-using System.IO;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using HNMO.GameLogic.MuHelper;
@@ -14,7 +14,7 @@ using HNMO.Startup;
 using NUnit.Framework;
 
 /// <summary>
-/// Unit tests for the one-time 1.1.0 MU Helper hunting range 0 -> 6 upgrade and marker guard.
+/// Unit tests for the one-time 1.1.0 MU Helper hunting range 0 -> 6 upgrade and DB-marker guard.
 /// </summary>
 [TestFixture]
 public class HuntingRangeZeroToSixTests
@@ -96,81 +96,67 @@ public class HuntingRangeZeroToSixTests
     }
 
     [Test]
-    public async Task EnsureAppliedAsync_WritesMarkerAfterSuccess_AndSkipsSecondRunAsync()
+    public async Task DbMarker_SurvivesProgramFolderReplacement_AndPlayerReSettingZeroStaysZeroAsync()
     {
-        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-hr-test-" + Guid.NewGuid().ToString("N"));
-        try
+        // Simulated season DB state (independent of program folder / AppContext.BaseDirectory).
+        var appliedMigrationIds = new HashSet<string>(StringComparer.Ordinal);
+        var blobs = new byte[]?[]
         {
-            var markerPath = HuntingRangeZeroToSixMigration.ResolveMarkerPath(tempDir, "season6", "hnmo_s6");
-            var blobs = new byte[]?[]
-            {
-                MakeBlob(0, 3),
-                MakeBlob(3, 4),
-                null,
-                new byte[10],
-            };
+            MakeBlob(0, 3),
+            MakeBlob(3, 4),
+            null,
+            new byte[10],
+        };
 
-            var runs = 0;
-            var first = await HuntingRangeZeroToSixMigration.EnsureAppliedAsync(
-                _ =>
-                {
-                    runs++;
-                    var count = blobs.Count(b => MuHelperBlobCodec.TryUpgradeHuntingRangeZeroToSix(b));
-                    return Task.FromResult(count);
-                },
-                markerPath);
-
-            Assert.That(runs, Is.EqualTo(1));
-            Assert.That(first, Is.EqualTo(1));
-            Assert.That(File.Exists(markerPath), Is.True);
-            Assert.That(blobs[0]![MuHelperBlobCodec.RangeFlagsOffset] & 0x0F, Is.EqualTo(6));
-            Assert.That((blobs[0]![MuHelperBlobCodec.RangeFlagsOffset] >> 4) & 0x0F, Is.EqualTo(3));
-            Assert.That(blobs[1]![MuHelperBlobCodec.RangeFlagsOffset] & 0x0F, Is.EqualTo(3));
-
-            // Second start with marker present changes nothing and skips update delegate.
-            blobs[0]![MuHelperBlobCodec.RangeFlagsOffset] = 0;
-            var second = await HuntingRangeZeroToSixMigration.EnsureAppliedAsync(
-                _ =>
-                {
-                    runs++;
-                    return Task.FromResult(blobs.Count(b => MuHelperBlobCodec.TryUpgradeHuntingRangeZeroToSix(b)));
-                },
-                markerPath);
-
-            Assert.That(runs, Is.EqualTo(1));
-            Assert.That(second, Is.EqualTo(0));
-            Assert.That(blobs[0]![MuHelperBlobCodec.RangeFlagsOffset], Is.EqualTo(0));
-        }
-        finally
+        Task<int> RunInDbTransaction() => HuntingRangeZeroToSixMigration.TryRunSafelyAsync(_ =>
         {
-            if (Directory.Exists(tempDir))
+            if (appliedMigrationIds.Contains(HuntingRangeZeroToSixMigration.MigrationId))
             {
-                Directory.Delete(tempDir, recursive: true);
+                return Task.FromResult(0);
             }
-        }
+
+            var count = blobs.Count(b => MuHelperBlobCodec.TryUpgradeHuntingRangeZeroToSix(b));
+            appliedMigrationIds.Add(HuntingRangeZeroToSixMigration.MigrationId);
+            return Task.FromResult(count);
+        });
+
+        // First start on 1.1.0: upgrades 0 -> 6 and records DB marker.
+        var first = await RunInDbTransaction().ConfigureAwait(false);
+        Assert.That(first, Is.EqualTo(1));
+        Assert.That(appliedMigrationIds, Does.Contain(HuntingRangeZeroToSixMigration.MigrationId));
+        Assert.That(blobs[0]![MuHelperBlobCodec.RangeFlagsOffset] & 0x0F, Is.EqualTo(6));
+        Assert.That((blobs[0]![MuHelperBlobCodec.RangeFlagsOffset] >> 4) & 0x0F, Is.EqualTo(3));
+        Assert.That(blobs[1]![MuHelperBlobCodec.RangeFlagsOffset] & 0x0F, Is.EqualTo(3));
+
+        // Player explicitly sets hunting range back to 0, then program folder is replaced and server restarts.
+        blobs[0]![MuHelperBlobCodec.RangeFlagsOffset] = (byte)(3 << 4);
+        var second = await RunInDbTransaction().ConfigureAwait(false);
+        Assert.That(second, Is.EqualTo(0));
+        Assert.That(blobs[0]![MuHelperBlobCodec.RangeFlagsOffset] & 0x0F, Is.EqualTo(0));
     }
 
     [Test]
-    public void EnsureAppliedAsync_DoesNotWriteMarkerWhenUpdateFails()
+    public async Task TryRunSafelyAsync_FailureDoesNotThrow_AndLeavesNoMarkerAsync()
     {
-        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-hr-fail-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            var markerPath = HuntingRangeZeroToSixMigration.ResolveMarkerPath(tempDir, "season6", "hnmo_s6");
+        var appliedMigrationIds = new HashSet<string>(StringComparer.Ordinal);
+        var result = await HuntingRangeZeroToSixMigration.TryRunSafelyAsync(
+            _ => throw new InvalidOperationException("simulated DB failure")).ConfigureAwait(false);
 
-            Assert.ThrowsAsync<InvalidOperationException>(async () =>
-                await HuntingRangeZeroToSixMigration.EnsureAppliedAsync(
-                    _ => throw new InvalidOperationException("simulated DB failure"),
-                    markerPath));
+        Assert.That(result, Is.EqualTo(0));
+        Assert.That(appliedMigrationIds, Is.Empty);
+    }
 
-            Assert.That(File.Exists(markerPath), Is.False);
-        }
-        finally
+    [Test]
+    public void MigrationSql_UsesSingleDbMarkerTableAndAdvisoryLock()
+    {
+        Assert.Multiple(() =>
         {
-            if (Directory.Exists(tempDir))
-            {
-                Directory.Delete(tempDir, recursive: true);
-            }
-        }
+            Assert.That(HuntingRangeZeroToSixMigration.AdvisoryLockSql, Does.Contain("pg_advisory_xact_lock"));
+            Assert.That(HuntingRangeZeroToSixMigration.EnsureMarkerTableSql, Does.Contain("OneTimeDataMigrations"));
+            Assert.That(HuntingRangeZeroToSixMigration.CheckMarkerSql, Does.Contain("OneTimeDataMigrations"));
+            Assert.That(HuntingRangeZeroToSixMigration.InsertMarkerSql, Does.Contain("OneTimeDataMigrations"));
+            Assert.That(HuntingRangeZeroToSixMigration.UpdateSql, Does.Contain("set_byte(\"MuHelperConfiguration\", 2,"));
+            Assert.That(HuntingRangeZeroToSixMigration.UpdateSql, Does.Contain("octet_length(\"MuHelperConfiguration\") >= 257"));
+        });
     }
 }

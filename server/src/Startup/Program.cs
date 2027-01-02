@@ -2916,8 +2916,6 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             await this.BringSharedSettingsBackAsync(connString, loggerFactory).ConfigureAwait(false);
             await HuntingRangeZeroToSixMigration.EnsureAppliedAsync(
                 connString,
-                HnmoSeasonInstance.Current,
-                AppContext.BaseDirectory,
                 loggerFactory.CreateLogger(typeof(HuntingRangeZeroToSixMigration))).ConfigureAwait(false);
         }
 
