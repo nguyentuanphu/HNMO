@@ -116,18 +116,22 @@ public class FriendServer : IFriendServer
     /// <inheritdoc/>
     public async ValueTask DeleteFriendAsync(string playerName, string friendName)
     {
-        if (this.OnlineFriends.TryGetValue(playerName, out var player) && this.OnlineFriends.TryGetValue(friendName, out var friend))
-        {
-            player.RemoveSubscriber(friend);
-            friend.RemoveSubscriber(player);
-        }
-
         // Two players who remove each other at the same time would delete the same rows, and the second save would fail.
         using var l = await this._friendDeletionLock.LockAsync().ConfigureAwait(false);
         using var context = this._persistenceContextProvider.CreateNewFriendServerContext();
         await context.DeleteAsync(playerName, friendName).ConfigureAwait(false);
         await context.DeleteAsync(friendName, playerName).ConfigureAwait(false);
-        await context.SaveChangesAsync().ConfigureAwait(false);
+        if (!await context.SaveChangesAsync().ConfigureAwait(false))
+        {
+            this._logger.LogWarning("Deleting friendship between {PlayerName} and {FriendName} failed to save; keeping online subscriptions.", playerName, friendName);
+            return;
+        }
+
+        if (this.OnlineFriends.TryGetValue(playerName, out var player) && this.OnlineFriends.TryGetValue(friendName, out var friend))
+        {
+            player.RemoveSubscriber(friend);
+            friend.RemoveSubscriber(player);
+        }
     }
 
     /// <inheritdoc/>
@@ -150,8 +154,14 @@ public class FriendServer : IFriendServer
             var responder = await context.GetFriendByNamesAsync(characterName, friendName).ConfigureAwait(false) ?? await context.CreateNewFriendAsync(characterName, friendName).ConfigureAwait(false);
             responder.RequestOpen = false;
             responder.Accepted = true;
-            await context.SaveChangesAsync().ConfigureAwait(false);
-            this.AddSubscriptions(friendName, characterName);
+            if (await context.SaveChangesAsync().ConfigureAwait(false))
+            {
+                this.AddSubscriptions(friendName, characterName);
+            }
+            else
+            {
+                this._logger.LogWarning("Accepting friendship between {CharacterName} and {FriendName} failed to save; not adding online subscriptions.", characterName, friendName);
+            }
         }
         else
         {
