@@ -17,13 +17,10 @@ CMultiLanguage::CMultiLanguage(std::wstring strSelectedML)
     {
         byLanguage = 0;
     }
-    else if (wcsicmp(strSelectedML.c_str(), L"POR") == 0)
+    else if (wcsicmp(strSelectedML.c_str(), L"POR") == 0 || wcsicmp(strSelectedML.c_str(), L"SPN") == 0)
     {
-        byLanguage = 1;
-    }
-    else if (wcsicmp(strSelectedML.c_str(), L"SPN") == 0)
-    {
-        byLanguage = 2;
+        // Portuguese and Spanish data packs were removed in 1.1.0; fall back cleanly to English.
+        byLanguage = 0;
     }
     else
     {
