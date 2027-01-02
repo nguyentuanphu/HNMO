@@ -183,6 +183,8 @@ internal sealed class Portal(
         app.MapGet("/portal/account/live/stream", (Func<HttpContext, Task>)(context => portal.LiveStreamAsync(context))).RequireRateLimiting("per-visitor");
         app.MapGet("/portal/account/live/spectate", (Func<HttpContext, Task>)(context => portal.LiveSpectateAsync(context))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/account/live/spectate", (Func<HttpContext, Task>)(context => portal.LiveSpectateAsync(context))).RequireRateLimiting("per-visitor");
+        app.MapGet("/portal/live-events/rooms", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteGetAsync(context, "api/website/live-events/rooms", requireSession: false))).RequireRateLimiting("per-visitor");
+        app.MapGet("/portal/live-events/spectate", (Func<HttpContext, Task>)(context => portal.LiveEventSpectateAsync(context))).RequireRateLimiting("per-visitor");
         app.MapGet("/portal/afk-companion/status", (Func<HttpContext, Task<IResult>>)(context => portal.AfkCompanionStatusAsync(context))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/afk-companion/action", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteJsonAsync(context, HttpMethod.Post, "portal/afk-companion/action", "AFK companion"))).RequireRateLimiting("per-visitor");
         app.MapGet("/portal/afk-companion/loot-filters", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteGetAsync(context, "portal/afk-companion/loot-filters", requireSession: true))).RequireRateLimiting("per-visitor");
@@ -1252,6 +1254,158 @@ internal sealed class Portal(
     // Read-only watch-live WebSocket. Binary messages are the game's own packets (one per message), text messages are JSON
     // (hello, map, character, end). All refusals are answered before the upgrade. A browser doesn't tell a page why a WebSocket was
     // refused, therefore the page asks with a POST first: it goes through the same checks and gets the reason.
+    internal async Task LiveEventSpectateAsync(HttpContext context)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        if (!context.WebSockets.IsWebSocketRequest)
+        {
+            await AnswerLiveErrorAsync(context, StatusCodes.Status400BadRequest, "websocket_required").ConfigureAwait(false);
+            return;
+        }
+
+        if (!IsBrowserOriginAllowed(context))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+
+        var token = context.Request.Cookies[WebsiteSessions.CookieName];
+        if (token is null || !this._sessions.TryGet(token, out var session))
+        {
+            await AnswerLiveErrorAsync(context, StatusCodes.Status401Unauthorized, "unauthorized").ConfigureAwait(false);
+            return;
+        }
+
+        var realm = context.Request.Query["realm"].ToString().Trim();
+        var roomId = context.Request.Query["roomId"].ToString().Trim();
+        if (string.IsNullOrEmpty(realm) || string.IsNullOrEmpty(roomId))
+        {
+            await AnswerLiveErrorAsync(context, StatusCodes.Status400BadRequest, "invalid_room").ConfigureAwait(false);
+            return;
+        }
+
+        if (!this.TryResolveTargetApiBaseUrl(context, allowSecondary: true, out var baseUrlOverride, out var resolvedSeason, out _))
+        {
+            await AnswerLiveErrorAsync(context, StatusCodes.Status404NotFound, "room_not_found").ConfigureAwait(false);
+            return;
+        }
+
+        var effectiveSeason = string.IsNullOrWhiteSpace(resolvedSeason) ? this.ResolveDefaultRealmKey() : resolvedSeason.Trim().ToLowerInvariant();
+        if (!string.IsNullOrWhiteSpace(realm)
+            && !string.Equals(realm, effectiveSeason, StringComparison.OrdinalIgnoreCase))
+        {
+            await AnswerLiveErrorAsync(context, StatusCodes.Status403Forbidden, "wrong_season").ConfigureAwait(false);
+            return;
+        }
+
+        var apiKey = this.ResolveApiKeyForSeason(resolvedSeason);
+        if (string.IsNullOrEmpty(apiKey))
+        {
+            await AnswerLiveErrorAsync(context, StatusCodes.Status503ServiceUnavailable, LiveErrorCodes.SpectatorStreamUnavailable).ConfigureAwait(false);
+            return;
+        }
+
+        var stopping = context.RequestServices.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
+        using var opening = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, stopping, session.RevokedToken, session.StreamRevokedToken);
+        opening.CancelAfter(TimeSpan.FromSeconds(10));
+        var upstreamUrl = $"api/website/live-events/stream?realm={Uri.EscapeDataString(effectiveSeason)}&roomId={Uri.EscapeDataString(roomId)}";
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(new Uri(baseUrlOverride ?? options.EffectiveApiBaseUrl), upstreamUrl));
+        request.Headers.Add("X-Api-Key", apiKey);
+        request.Headers.Add("X-HNMO-Player-Login", session.LoginName);
+        request.Headers.Add(
+            "X-HNMO-Auth-Method",
+            session.AuthMethod == WebsiteAuthMethod.Google ? "google" : "password");
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, opening.Token).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            await AnswerLiveRefusalAsync(context, response).ConfigureAwait(false);
+            return;
+        }
+
+        await using var frames = await response.Content.ReadAsStreamAsync(context.RequestAborted).ConfigureAwait(false);
+        using var socket = await context.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, stopping, session.RevokedToken, session.StreamRevokedToken);
+        using var sending = new SemaphoreSlim(1, 1);
+
+        var listener = Task.Run(async () =>
+        {
+            var buf = new byte[512];
+            while (socket.State == System.Net.WebSockets.WebSocketState.Open && !stop.IsCancellationRequested)
+            {
+                var recv = await socket.ReceiveAsync(buf, stop.Token).ConfigureAwait(false);
+                if (recv.MessageType == System.Net.WebSockets.WebSocketMessageType.Close)
+                {
+                    await stop.CancelAsync().ConfigureAwait(false);
+                    break;
+                }
+
+                if (!IsAllowedSpectatorClientMessage(recv.MessageType, buf.AsSpan(0, recv.Count)))
+                {
+                    await socket.CloseOutputAsync(System.Net.WebSockets.WebSocketCloseStatus.PolicyViolation, "read_only", CancellationToken.None).ConfigureAwait(false);
+                    await stop.CancelAsync().ConfigureAwait(false);
+                    break;
+                }
+
+                var pong = "{\"type\":\"pong\"}"u8.ToArray();
+                await sending.WaitAsync(stop.Token).ConfigureAwait(false);
+                try
+                {
+                    await socket.SendAsync(pong, System.Net.WebSockets.WebSocketMessageType.Text, true, stop.Token).ConfigureAwait(false);
+                }
+                finally
+                {
+                    sending.Release();
+                }
+            }
+        });
+
+        try
+        {
+            var header = new byte[5];
+            while (await frames.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, stop.Token).ConfigureAwait(false) == header.Length)
+            {
+                var length = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(header.AsSpan(1));
+                if (length is < 0 or > LiveViewConfig.MaxSpectatorFrameLength)
+                {
+                    break;
+                }
+
+                var payload = new byte[length];
+                if (length > 0 && await frames.ReadAtLeastAsync(payload, length, throwOnEndOfStream: false, stop.Token).ConfigureAwait(false) != length)
+                {
+                    break;
+                }
+
+                var msgType = header[0] == (byte)LiveSpectatorFrameKind.Message
+                    ? System.Net.WebSockets.WebSocketMessageType.Text
+                    : System.Net.WebSockets.WebSocketMessageType.Binary;
+                await sending.WaitAsync(stop.Token).ConfigureAwait(false);
+                try
+                {
+                    await socket.SendAsync(payload, msgType, true, stop.Token).ConfigureAwait(false);
+                }
+                finally
+                {
+                    sending.Release();
+                }
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or System.Net.WebSockets.WebSocketException)
+        {
+        }
+        finally
+        {
+            await stop.CancelAsync().ConfigureAwait(false);
+            try
+            {
+                await listener.ConfigureAwait(false);
+            }
+            catch
+            {
+            }
+        }
+    }
+
     internal async Task LiveSpectateAsync(HttpContext context)
     {
         context.Response.Headers.CacheControl = "no-store";

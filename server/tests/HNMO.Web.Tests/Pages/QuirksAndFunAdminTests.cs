@@ -73,7 +73,7 @@ public sealed class QuirksAndFunAdminTests
             Assert.That(c97Open.FindAll("#classic-quirks-page"), Is.Not.Empty);
             Assert.That(s69Open.FindAll("#s69-quirks-page"), Is.Not.Empty);
             Assert.That(fldOpen.FindAll("#fun-lucky-page"), Is.Not.Empty);
-            Assert.That(sitOpen.FindAll("#public-item-trail-page"), Is.Not.Empty);
+            Assert.That(sitOpen.FindAll("#public-item-trail-page"), Is.Empty);
         });
 
         var now = new DateTimeOffset(2026, 12, 30, 11, 30, 0, TimeSpan.Zero);
@@ -335,21 +335,18 @@ public sealed class QuirksAndFunAdminTests
             Assert.That(initial.RetentionDays, Is.EqualTo(7));
         });
 
-        using var ctx = new BunitContext();
-        ctx.AddAuthorization().SetAuthorized("admin").SetRoles(AdminRoles.Administrator);
-        ctx.Services.AddSingleton<NavigationHistory>();
-        ctx.Services.AddSingleton(service);
+        var ok = service.TrySavePublicItemTrail(
+            new QuirksAndFunAdminService.PublicItemTrailConfig
+            {
+                Enabled = true,
+                MaskCharacterNames = true,
+                RetentionDays = 99,
+            },
+            "s6",
+            isVi: false,
+            out var error);
 
-        var cut = ctx.Render<PublicItemTrail>(p => p.Add(x => x.SeasonCode, "s6"));
-        Assert.That(cut.Find("#sit-how-trigger"), Is.Not.Null);
-        Assert.That(cut.Find("#sit-warn-privacy"), Is.Not.Null);
-
-        cut.Find("#sit-enabled").Change(true);
-        cut.Find("#sit-mask-names").Change(true);
-        cut.Find("#sit-retention-days").Change(99);
-        cut.Find("#sit-save-btn").Click();
-
-        Assert.That(cut.Find("#sit-live-apply-toast"), Is.Not.Null);
+        Assert.That(ok, Is.True, error);
         var saved = service.LoadState().PublicItemTrail;
         var shared = trailStore.GetSeasonConfig("s6");
         Assert.Multiple(() =>
@@ -361,6 +358,13 @@ public sealed class QuirksAndFunAdminTests
             Assert.That(shared.MaskCharacterNames, Is.True);
             Assert.That(shared.RetentionDays, Is.EqualTo(30));
         });
+
+        using var ctx = new BunitContext();
+        var cut = ctx.Render<PublicItemTrail>();
+        var nav = ctx.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+        Assert.That(nav.Uri, Does.EndWith(PublicItemTrail.TargetUrl));
+        Assert.That(cut.FindAll("#sit-enabled"), Is.Empty);
+        Assert.That(cut.FindAll("#sit-save-btn"), Is.Empty);
     }
 
     /// <summary>Verifies all 6 Wave 6/7 AdminPanel pages require Administrator authorization and HostSettings defaults LMD toggles safely.</summary>

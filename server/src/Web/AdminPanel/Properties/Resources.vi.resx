@@ -6056,7 +6056,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>{0}: vật phẩm này đang bị tắt trong season này nên không ai nhận được.</value>
   </data>
   <data name="SeasonsBackgroundOnlyNote" xml:space="preserve">
-    <value>Khi tắt Season 6.3, cụm này chỉ chạy nền cho trang quản trị và dịch vụ dùng chung (cổng game đóng).</value>
+    <value>Khi tắt Season 6.3, server này chỉ chạy nền cho trang quản trị và dịch vụ dùng chung (cổng game đóng).</value>
   </data>
   <data name="SeasonsBackgroundBadge" xml:space="preserve">
     <value>Chạy nền</value>

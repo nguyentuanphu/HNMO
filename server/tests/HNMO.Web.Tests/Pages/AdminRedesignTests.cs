@@ -46,6 +46,7 @@ public class AdminRedesignTests
         "not-found",
 
         // The old addresses of pages merged in i045; each opens its merged page (MergedPagesTests).
+        "public-item-trail",
         "host",
         "server-log",
         "logfiles",

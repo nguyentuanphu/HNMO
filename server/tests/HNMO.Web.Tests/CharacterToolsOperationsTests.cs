@@ -922,4 +922,196 @@ public sealed class CharacterToolsOperationsTests
             Assert.That(chHigh.Attributes.FirstOrDefault(a => a.Definition?.Id == Stats.GainHeroStatusQuestCompleted.Id)?.Value, Is.EqualTo(1f));
         }
     }
+
+    /// <summary>
+    /// Season 6.3 / Arena: changing class removes only skills neither the target class nor any later
+    /// NextGenerationClass can use, leaves items and shared skills untouched, and refunds master points
+    /// once when switching between master classes.
+    /// </summary>
+    /// <param name="masterLevelCap">200 for Season 6.3 / Arena, 330 for Season 9.</param>
+    /// <returns>Async test task.</returns>
+    [TestCase(200)]
+    [TestCase(330)]
+    public async Task ChangeClass_KeepsPromotionChainSkills_RefundsMasterPoints_AndKeepsItemsAsync(int masterLevelCap)
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        await new HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization(provider, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        GameConfiguration config;
+        using (var setup = provider.CreateNewContext())
+        {
+            config = (await setup.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+            config.MaximumMasterLevel = (short)masterLevelCap;
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var lorencia = config.Maps.First(m => m.Number == 0);
+        var fairyElf = config.CharacterClasses.Single(c => c.Number == (byte)HNMO.Persistence.Initialization.CharacterClasses.CharacterClassNumber.FairyElf);
+        var museElf = config.CharacterClasses.Single(c => c.Number == (byte)HNMO.Persistence.Initialization.CharacterClasses.CharacterClassNumber.MuseElf);
+        var highElf = config.CharacterClasses.Single(c => c.Number == (byte)HNMO.Persistence.Initialization.CharacterClasses.CharacterClassNumber.HighElf);
+        var magicGladiator = config.CharacterClasses.Single(c => c.Number == (byte)HNMO.Persistence.Initialization.CharacterClasses.CharacterClassNumber.MagicGladiator);
+        var duelMaster = config.CharacterClasses.Single(c => c.Number == (byte)HNMO.Persistence.Initialization.CharacterClasses.CharacterClassNumber.DuelMaster);
+        var infinityArrow = config.Skills.Single(s => s.Number == 77);
+        var elfMasterSkill = config.Skills.First(s => s.MasterDefinition is not null
+            && s.QualifiedCharacters.Any(q => q.GetId() == highElf.GetId())
+            && !s.QualifiedCharacters.Any(q => q.GetId() == duelMaster.GetId()));
+        var anyItem = config.Items.First(i => i.Group == 14 && i.Number == 0);
+
+        using (var pctx = provider.CreateNewPlayerContext(config))
+        {
+            var acc = pctx.CreateNew<Account>();
+            acc.LoginName = "n80swap";
+
+            var elfToMg = CreateCharacter(pctx, acc, "ElfToMg", lorencia, museElf);
+            elfToMg.Attributes.Single(a => a.Definition?.Id == Stats.Level.Id).Value = 220;
+            var e1 = pctx.CreateNew<SkillEntry>();
+            e1.Skill = infinityArrow;
+            elfToMg.LearnedSkills.Add(e1);
+            var potion = pctx.CreateNew<Item>();
+            potion.Definition = anyItem;
+            potion.Durability = 3;
+            elfToMg.Inventory!.Items.Add(potion);
+
+            var museToFairy = CreateCharacter(pctx, acc, "MuseFairy", lorencia, museElf);
+            museToFairy.Attributes.Single(a => a.Definition?.Id == Stats.Level.Id).Value = 220;
+            var e2 = pctx.CreateNew<SkillEntry>();
+            e2.Skill = infinityArrow;
+            museToFairy.LearnedSkills.Add(e2);
+
+            var museToHigh = CreateCharacter(pctx, acc, "MuseHigh", lorencia, museElf);
+            museToHigh.Attributes.Single(a => a.Definition?.Id == Stats.Level.Id).Value = 220;
+            var e3 = pctx.CreateNew<SkillEntry>();
+            e3.Skill = infinityArrow;
+            museToHigh.LearnedSkills.Add(e3);
+
+            var highToDuel = CreateCharacter(pctx, acc, "HighDuel", lorencia, highElf);
+            highToDuel.Attributes.Single(a => a.Definition?.Id == Stats.Level.Id).Value = 400;
+            highToDuel.Attributes.Single(a => a.Definition?.Id == Stats.MasterLevel.Id).Value = 20;
+            highToDuel.MasterLevelUpPoints = 10;
+            var e4 = pctx.CreateNew<SkillEntry>();
+            e4.Skill = elfMasterSkill;
+            e4.Level = 5;
+            highToDuel.LearnedSkills.Add(e4);
+
+            await pctx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var configSource = new Mock<IDataSource<GameConfiguration>>();
+        configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+        var login = new Mock<ILoginServer>();
+        login.Setup(s => s.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+        login.Setup(s => s.TryReserveAccountAsync("n80swap", It.IsAny<int>())).ReturnsAsync(true);
+        login.Setup(s => s.ReleaseAccountReservationAsync("n80swap", It.IsAny<int>())).Returns(ValueTask.CompletedTask);
+        var serverProvider = new Mock<IServerProvider>();
+        serverProvider.SetupGet(s => s.Servers).Returns(new List<IManageableServer>());
+        var ops = new CharacterToolsOperations(provider, configSource.Object, login.Object, serverProvider.Object, AdminOperationTestServices.CreateExecutor(), new AdminWriteSettings { ReadOnly = false })
+        {
+            ActivityLogFileName = this._activityFile,
+        };
+
+        var mgRes = await ops.EditOfflineCharacterAsync(
+            "ElfToMg",
+            new CharacterEditRequest { Level = 220, CharacterClassId = magicGladiator.GetId(), Reason = "Swap to MG" },
+            CancellationToken.None).ConfigureAwait(false);
+        Assert.That(mgRes["classQuestRewardsEn"]?.GetValue<string>(), Does.Contain("Removed skills the new class cannot use:").And.Contain("Infinity Arrow"));
+        Assert.That(mgRes["classQuestRewardsVi"]?.GetValue<string>(), Does.Contain("Đã gỡ kỹ năng lớp mới không dùng được:").And.Contain("Infinity Arrow"));
+
+        var fairyRes = await ops.EditOfflineCharacterAsync(
+            "MuseFairy",
+            new CharacterEditRequest { Level = 220, CharacterClassId = fairyElf.GetId(), Reason = "Set to Fairy Elf" },
+            CancellationToken.None).ConfigureAwait(false);
+        Assert.That(fairyRes["classQuestRewardsEn"]?.GetValue<string>() ?? string.Empty, Does.Not.Contain("Removed skills the new class cannot use:"));
+
+        var heRes = await ops.EditOfflineCharacterAsync(
+            "MuseHigh",
+            new CharacterEditRequest { Level = 220, CharacterClassId = highElf.GetId(), Reason = "Promote to High Elf" },
+            CancellationToken.None).ConfigureAwait(false);
+        Assert.That(heRes["classQuestRewardsEn"]?.GetValue<string>() ?? string.Empty, Does.Not.Contain("Removed skills the new class cannot use:"));
+
+        var dmRes = await ops.EditOfflineCharacterAsync(
+            "HighDuel",
+            new CharacterEditRequest { Level = 400, CharacterClassId = duelMaster.GetId(), Reason = "Master class switch" },
+            CancellationToken.None).ConfigureAwait(false);
+        Assert.That(dmRes["classQuestRewardsEn"]?.GetValue<string>(), Does.Contain("Refunded 5 master skill point(s)."));
+        Assert.That(dmRes["classQuestRewardsVi"]?.GetValue<string>(), Does.Contain("Đã hoàn 5 điểm kỹ năng Master."));
+
+        using (var check = provider.CreateNewPlayerContext(config))
+        {
+            var acc = await check.GetAccountByCharacterNameAsync("ElfToMg").ConfigureAwait(false);
+            var elfToMg = acc!.Characters.Single(c => c.Name == "ElfToMg");
+            Assert.That(elfToMg.LearnedSkills.Any(s => s.Skill?.Number == 77), Is.False);
+            Assert.That(elfToMg.Inventory!.Items.Count, Is.EqualTo(1));
+            Assert.That(acc.Characters.Single(c => c.Name == "MuseFairy").LearnedSkills.Any(s => s.Skill?.Number == 77), Is.True);
+            Assert.That(acc.Characters.Single(c => c.Name == "MuseHigh").LearnedSkills.Any(s => s.Skill?.Number == 77), Is.True);
+            var highToDuel = acc.Characters.Single(c => c.Name == "HighDuel");
+            Assert.That(highToDuel.LearnedSkills.Any(s => s.Skill?.GetId() == elfMasterSkill.GetId()), Is.False);
+            Assert.That(highToDuel.MasterLevelUpPoints, Is.EqualTo(15));
+        }
+    }
+
+    /// <summary>
+    /// Classic 0.97d: changing class removes skills the new class cannot use while keeping items intact.
+    /// </summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task ChangeClass_Classic097d_RemovesUnusableSkillsAndKeepsItemsAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        await new HNMO.Persistence.Initialization.Version097d.DataInitialization(provider, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        GameConfiguration config;
+        using (var setup = provider.CreateNewContext())
+        {
+            config = (await setup.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+        }
+
+        var lorencia = config.Maps.First(m => m.Number == 0);
+        var fairyElf = config.CharacterClasses.Single(c => c.Number == (byte)HNMO.Persistence.Initialization.CharacterClasses.CharacterClassNumber.FairyElf);
+        var darkWizard = config.CharacterClasses.Single(c => c.Number == (byte)HNMO.Persistence.Initialization.CharacterClasses.CharacterClassNumber.DarkWizard);
+        var elfOnlySkill = config.Skills.First(s => s.QualifiedCharacters.Count > 0
+            && s.QualifiedCharacters.Any(q => q.GetId() == fairyElf.GetId())
+            && !s.QualifiedCharacters.Any(q => q.GetId() == darkWizard.GetId()));
+        var anyItem = config.Items.First(i => i.Group == 14 && i.Number == 0);
+
+        using (var pctx = provider.CreateNewPlayerContext(config))
+        {
+            var acc = pctx.CreateNew<Account>();
+            acc.LoginName = "c97swap";
+            var ch = CreateCharacter(pctx, acc, "C97Elf", lorencia, fairyElf);
+            ch.Attributes.Single(a => a.Definition?.Id == Stats.Level.Id).Value = 100;
+            var se = pctx.CreateNew<SkillEntry>();
+            se.Skill = elfOnlySkill;
+            ch.LearnedSkills.Add(se);
+            var item = pctx.CreateNew<Item>();
+            item.Definition = anyItem;
+            item.Durability = 2;
+            ch.Inventory!.Items.Add(item);
+            await pctx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var configSource = new Mock<IDataSource<GameConfiguration>>();
+        configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+        var login = new Mock<ILoginServer>();
+        login.Setup(s => s.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+        login.Setup(s => s.TryReserveAccountAsync("c97swap", It.IsAny<int>())).ReturnsAsync(true);
+        login.Setup(s => s.ReleaseAccountReservationAsync("c97swap", It.IsAny<int>())).Returns(ValueTask.CompletedTask);
+        var serverProvider = new Mock<IServerProvider>();
+        serverProvider.SetupGet(s => s.Servers).Returns(new List<IManageableServer>());
+        var ops = new CharacterToolsOperations(provider, configSource.Object, login.Object, serverProvider.Object, AdminOperationTestServices.CreateExecutor(), new AdminWriteSettings { ReadOnly = false })
+        {
+            ActivityLogFileName = this._activityFile,
+        };
+
+        var res = await ops.EditOfflineCharacterAsync(
+            "C97Elf",
+            new CharacterEditRequest { Level = 100, CharacterClassId = darkWizard.GetId(), Reason = "Classic swap" },
+            CancellationToken.None).ConfigureAwait(false);
+        Assert.That(res["classQuestRewardsEn"]?.GetValue<string>(), Does.Contain("Removed skills the new class cannot use:"));
+
+        using (var check = provider.CreateNewPlayerContext(config))
+        {
+            var acc = await check.GetAccountByCharacterNameAsync("C97Elf").ConfigureAwait(false);
+            var ch = acc!.Characters.Single();
+            Assert.That(ch.LearnedSkills.Any(s => s.Skill?.GetId() == elfOnlySkill.GetId()), Is.False);
+            Assert.That(ch.Inventory!.Items.Count, Is.EqualTo(1));
+        }
+    }
 }

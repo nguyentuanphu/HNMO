@@ -188,7 +188,7 @@ for (const language of ['en', 'vi']) {
 
     // A package that can't be given (the W Coin (C) zone has none that can): said, and the mode stays.
     await buy.first().click();
-    await expect(page.locator(NOTICE)).toContainText(vi ? 'Không thể tặng quà vật phẩm' : 'This item cannot be sent as a gift.');
+    await expect(page.locator(NOTICE)).toContainText(vi ? 'Không thể tặng vật phẩm này.' : 'This item cannot be sent as a gift.');
     await shot(page, `${language}-gift-mode-refused`);
     await expect(page.locator('.rml-igs_send_gift, .rml-igs_buy_package, .rml-igs_buy_select')).toHaveCount(0);
 

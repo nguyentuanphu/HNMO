@@ -212,4 +212,28 @@ public sealed class LearntSkillsKeepAfterResetTests
             Assert.That(on.Energy, Is.EqualTo(off.Energy));
         });
     }
+
+    [Test]
+    public async Task RealClassic097dSkillData_ZeroesLevelOnlyForLearntSkillsAsync()
+    {
+        var gameConfig = await LoadGameConfigurationAsync(p => new HNMO.Persistence.Initialization.Version097d.DataInitialization(p, NullLoggerFactory.Instance)).ConfigureAwait(false);
+        var skillWithLevel = gameConfig.Skills.FirstOrDefault(s =>
+            s.Number > 0
+            && s.QualifiedCharacters.Count > 0
+            && s.Requirements.Any(r => r.Attribute == Stats.Level && r.MinimumValue > 1));
+        Assert.That(skillWithLevel, Is.Not.Null, "Precondition: 0.97d has at least one skill requiring level > 1.");
+
+        var cls = skillWithLevel!.QualifiedCharacters.First();
+        var levelReq = (int)skillWithLevel.Requirements.First(r => r.Attribute == Stats.Level).MinimumValue;
+        var learntIds = new HashSet<int> { skillWithLevel.Number };
+
+        var off = SkillRequirementValues.Of(gameConfig.Skills, cls, liftLearntLevel: false, learntIds).First(v => v.Number == skillWithLevel.Number);
+        var on = SkillRequirementValues.Of(gameConfig.Skills, cls, liftLearntLevel: true, learntIds).First(v => v.Number == skillWithLevel.Number);
+        Assert.Multiple(() =>
+        {
+            Assert.That(off.Level, Is.EqualTo(levelReq));
+            Assert.That(on.Level, Is.EqualTo(0));
+            Assert.That(on.Energy, Is.EqualTo(off.Energy));
+        });
+    }
 }

@@ -48,6 +48,6 @@ test('home.html and website.ts expose bilingual EN/VI realm rule summaries', () 
 
   assert.ok(homeHtml.includes('id="realm-rules"'), 'home.html should include #realm-rules container');
   assert.ok(homeHtml.includes('data-t="realmRulesTitle"'), 'home.html should bind realmRulesTitle');
-  assert.match(websiteTs, /realmRulesTitle:\s*"Key realm rules"/);
+  assert.match(websiteTs, /realmRulesTitle:\s*"Key server rules"/);
   assert.match(websiteTs, /realmRulesTitle:\s*"Quy tắc server chính"/);
 });

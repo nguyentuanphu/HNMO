@@ -89,3 +89,57 @@
 </CollapsibleSection>
 
 <button id="lv-save" type="button" class="btn btn-primary" title="@this.L("Save the settings of this season.", "Lưu cài đặt của season này.")" @onclick="this.SaveAsync">@this.L("Save", "Lưu")</button>
+
+<section class="card mt-3" id="lv-event-telemetry">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h2 class="h5 mb-0">@this.L("Event live rooms & bandwidth", "Phòng sự kiện trực tiếp & băng thông")</h2>
+        <div class="d-flex gap-2">
+            <button id="lv-events-refresh" type="button" class="btn btn-sm btn-outline-secondary" title="@this.L("Read the live rooms and the bandwidth again.", "Đọc lại các phòng đang xem và băng thông.")" @onclick="this.RefreshEventTelemetry">@this.L("Refresh", "Làm mới")</button>
+            <button id="lv-events-disconnect-all" type="button" class="btn btn-sm btn-outline-danger" title="@this.L("End watching for everybody in every room. The event itself goes on.", "Ngắt mọi người đang xem ở mọi phòng. Sự kiện vẫn diễn ra.")" @onclick="this.DisconnectAllEventViewersAsync">@this.L("Disconnect all event viewers", "Ngắt tất cả người xem sự kiện")</button>
+        </div>
+    </div>
+    <div class="card-body">
+        <div class="row g-3 mb-3">
+            <div class="col-md-3"><strong>@this.L("Viewers", "Người xem"):</strong> <span id="lv-events-viewer-count">@this._eventTelemetry.TotalViewers</span></div>
+            <div class="col-md-3"><strong>@this.L("Outbound", "Băng thông ra"):</strong> <span id="lv-events-kbps">@this._eventTelemetry.TotalOutboundKbps.ToString("0.00")</span> @this.L("KB/s", "KB/giây")</div>
+            <div class="col-md-3"><strong>@this.L("Session", "Phiên hiện tại"):</strong> @this._eventTelemetry.TotalSessionMb.ToString("0.000") MB</div>
+            <div class="col-md-3"><strong>@this.L("Dropped slow / cap", "Ngắt chậm / quá tải"):</strong> @this._eventTelemetry.SlowDisconnects / @this._eventTelemetry.CapRejections</div>
+        </div>
+        @if (this._eventTelemetry.Rooms.Count == 0)
+        {
+            <p class="text-muted mb-0">@this.L("No live event rooms are open right now.", "Hiện chưa có phòng sự kiện trực tiếp nào đang mở.")</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>@this.L("Room", "Phòng")</th>
+                            <th>@this.L("Map", "Bản đồ")</th>
+                            <th>@this.L("Viewers", "Người xem")</th>
+                            <th>@this.L("KB/s", "KB/giây")</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var room in this._eventTelemetry.Rooms)
+                        {
+                            <tr>
+                                <td>@room.RoomId</td>
+                                <td>@(IsVi ? room.MapNameVi : room.MapName)</td>
+                                <td>@room.ViewerCount</td>
+                                <td>@room.OutboundKbps.ToString("0.00")</td>
+                                <td class="text-end">
+                                    <button type="button" class="btn btn-sm btn-outline-danger" title="@this.L("End watching for everybody in this room.", "Ngắt mọi người đang xem ở phòng này.")" @onclick="() => this.DisconnectRoomAsync(room.RoomId)">
+                                        @this.L("Disconnect", "Ngắt")
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</section>

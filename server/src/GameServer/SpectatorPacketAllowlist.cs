@@ -7,6 +7,18 @@ namespace HNMO.GameServer;
 using System.Collections.Generic;
 
 /// <summary>
+/// Scope of a spectator stream evaluated by <see cref="SpectatorPacketAllowlist"/>.
+/// </summary>
+public enum SpectatorRoomScope
+{
+    /// <summary>Personal watch-live stream of a player's own character (allows <c>0x27</c> Mana).</summary>
+    CharacterPrivate,
+
+    /// <summary>Public live event room stream (drops <c>0x27</c> Mana and any private character state).</summary>
+    EventPublic,
+}
+
+/// <summary>
 /// Direction of a binary packet frame evaluated by <see cref="SpectatorPacketAllowlist"/>.
 /// </summary>
 public enum SpectatorPacketDirection
@@ -140,6 +152,40 @@ public static class SpectatorPacketAllowlist
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Evaluates whether a packet frame is allowed for the specified <paramref name="scope"/>.
+    /// In <see cref="SpectatorRoomScope.EventPublic"/>, <c>0x27</c> (Mana) is always blocked, and
+    /// when <paramref name="hideHealth"/> is <see langword="true"/> (competitive PvP), <c>0x26</c> (Health/SD) is also blocked.
+    /// </summary>
+    /// <param name="scope">The spectator room scope.</param>
+    /// <param name="direction">Packet direction.</param>
+    /// <param name="packetCode">Primary opcode byte.</param>
+    /// <param name="subCode">Optional subcode byte immediately following <paramref name="packetCode"/>.</param>
+    /// <param name="hideHealth">Whether to drop <c>0x26</c> health/shield updates (competitive PvP anti-ghosting).</param>
+    /// <returns><see langword="true"/> if safe to forward to spectators in <paramref name="scope"/>.</returns>
+    public static bool IsAllowed(
+        SpectatorRoomScope scope,
+        SpectatorPacketDirection direction,
+        byte packetCode,
+        byte? subCode,
+        bool hideHealth = false)
+    {
+        if (scope == SpectatorRoomScope.EventPublic)
+        {
+            if (packetCode == 0x27)
+            {
+                return false;
+            }
+
+            if (hideHealth && packetCode == 0x26)
+            {
+                return false;
+            }
+        }
+
+        return IsAllowed(direction, packetCode, subCode);
     }
 
     /// <summary>Returns the read-only set of allowlisted ServerToClient packet codes.</summary>

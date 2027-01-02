@@ -329,8 +329,8 @@ public sealed class QuirksAndFunAdminService
         if (!this.IsHubEnabled(PublicItemTrailHubKey))
         {
             error = isVi
-                ? "Tính năng Soi Server / Nhật ký Vật phẩm Công khai đang bị khóa bởi Hub."
-                : "Soi Server / Public Item Trail is locked by Hub.";
+                ? "Danh sách tin nổi bật công khai hiện đang tắt."
+                : "The public recent highlights list is currently turned off.";
             return false;
         }
 

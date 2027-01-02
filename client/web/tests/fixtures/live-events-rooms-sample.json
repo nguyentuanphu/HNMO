@@ -1,0 +1,16 @@
+[
+  {
+    "roomId": "s6-gs1-bloodcastle-4-0",
+    "eventKind": "BloodCastle",
+    "eventLevel": 4,
+    "serverId": 1,
+    "mapId": 14,
+    "mapName": "Blood Castle",
+    "mapNameVi": "Huyết Lâu",
+    "viewerCount": 0,
+    "isPvp": false,
+    "delaySeconds": 0,
+    "healthHidden": true,
+    "endsUtc": "2027-01-02T11:30:00+00:00"
+  }
+]

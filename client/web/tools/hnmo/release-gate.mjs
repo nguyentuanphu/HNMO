@@ -117,7 +117,6 @@ export const ADMIN_NAV_ROUTES = Object.freeze([
   'engagement-settings',
   'onboarding-starter-kit',
   'live-view',
-  'public-item-trail',
   'community',
   'guilds-levels-ladder',
   'lucky-number',

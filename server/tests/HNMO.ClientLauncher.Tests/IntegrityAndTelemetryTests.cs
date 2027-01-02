@@ -276,6 +276,18 @@ public sealed class IntegrityAndTelemetryTests
 
             File.WriteAllText(AutoReportPreference.ResolvePath(tempDir), "{broken");
             Assert.That(AutoReportPreference.IsEnabled(tempDir), Is.False);
+
+            // 4. Locked file -> TrySave returns false without throwing.
+            using (var lockStream = new FileStream(AutoReportPreference.ResolvePath(tempDir), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                Assert.That(AutoReportPreference.TrySave(true, tempDir), Is.False);
+            }
+
+            // 5. Mac/shared user-data directory resolves to the exact same file path for save and read.
+            var macDir = HostProfileLoader.GetUserDataDirectory(tempDir);
+            Assert.That(AutoReportPreference.ResolvePath(macDir), Is.EqualTo(Path.Combine(macDir, AutoReportPreference.FileName)));
+            Assert.That(AutoReportPreference.TrySave(false, macDir), Is.True);
+            Assert.That(AutoReportPreference.IsEnabled(macDir), Is.False);
         }
         finally
         {
