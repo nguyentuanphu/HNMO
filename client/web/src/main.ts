@@ -36,7 +36,7 @@ import { Hud } from './ui/hud.js';
 import { hudScale } from './ui/nativeText.js';
 import { setUpGuide, toggleGuideOverlay } from './ui/guide.js';
 import { setUpBuildPlannerOverlay } from './ui/buildPlannerOverlay.js';
-import { cameraLockedOn, loadSettings as loadGameSettings, mapWeatherOn, setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
+import { cameraLockedOn, loadSettings as loadGameSettings, mapWeatherOn, setUpSettings, slideHelpOn, type SettingsWindow } from './ui/settingsWindow.js';
 import { buildPingEchoPacket, NetworkQualityTracker, parsePingEchoPacket } from './ui/networkQualityIndicator.js';
 import { MapWeatherRenderer } from './ui/mapWeatherRenderer.js';
 import { clearCustomVisualsSlice, fetchCustomVisualsSlice } from './ui/customTitlesAndShaderTint.js';
@@ -75,6 +75,7 @@ import { MarketWindow } from './ui/marketWindow.js';
 import { ArenaWindow, savedArenaHome, type ArenaHome, type ArenaRealm } from './ui/arenaWindow.js';
 import { setHomeOnlyWindows } from './ui/serverAnswer.js';
 import { BugReportWindow, installErrorLog } from './ui/bugReportWindow.js';
+import { startSlideHelpLine } from './ui/slideHelpLine.js';
 import { autoErrorScope, installAutoErrorReports, reportAutoError, setAutoErrorSender, setPreAuthAutoErrorSender } from './autoErrors.js';
 import { createWebGLRenderer, handleWebGLContextLost, isWebGLContextLostSuppressed, showWebGLUnavailable } from './webglGuard.js';
 import { EscrowWindow } from './ui/escrowWindow.js';
@@ -3695,6 +3696,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.bugReports = bugReports;
   connection.onPacket((bytes) => { bugReports.handle(bytes); });
   window.addEventListener('hnmo-bug-report-open', () => { bugReports.open(); });
+  startSlideHelpLine(() => stats.level, () => slideHelpOn());
   // VIP shares the website's reviewed offers and stable retry identifier, using the authenticated game session.
   const vip = new VipWindow({ send: (name, fields) => connection.send('ClientToServer', name, fields), message: (text) => chat.add(text, 'system') });
   state.vip = vip;

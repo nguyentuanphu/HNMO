@@ -86,6 +86,8 @@ export interface GameSettings {
   whisperSound: boolean;
   /** Translate item names to the active UI language (off = keep English names). */
   translateItemNames: boolean;
+  /** Desktop-style scrolling help line across the top of the screen. */
+  slideHelp: boolean;
 }
 
 const DEFAULT_SETTINGS: GameSettings = {
@@ -103,6 +105,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   classicPlus15: DEFAULT_CLASSIC_PLUS15_ENABLED,
   whisperSound: true,
   translateItemNames: true,
+  slideHelp: true,
 };
 
 function pick<T>(list: readonly T[], value: unknown, fallback: T): T {
@@ -129,6 +132,7 @@ export function loadSettings(): GameSettings {
       classicPlus15?: unknown;
       whisperSound?: unknown;
       translateItemNames?: unknown;
+      slideHelp?: unknown;
     };
     const q = saved.quality ?? {};
     settings.quality = {
@@ -155,6 +159,7 @@ export function loadSettings(): GameSettings {
     if (typeof saved.classicPlus15 === 'boolean') settings.classicPlus15 = saved.classicPlus15;
     if (typeof saved.whisperSound === 'boolean') settings.whisperSound = saved.whisperSound;
     if (typeof saved.translateItemNames === 'boolean') settings.translateItemNames = saved.translateItemNames;
+    if (typeof saved.slideHelp === 'boolean') settings.slideHelp = saved.slideHelp;
   } catch {
     /* storage unavailable or damaged: defaults */
   }
@@ -174,6 +179,11 @@ export function mapWeatherOn(): boolean {
 /** Whether the Classic 0.97d +15 transparent / chrome-alpha effect is enabled. */
 export function classicPlus15On(): boolean {
   return loadSettings().classicPlus15;
+}
+
+/** Whether the scrolling help line is enabled. */
+export function slideHelpOn(): boolean {
+  return loadSettings().slideHelp;
 }
 
 /** Whether whisper notification sound is enabled. */
@@ -276,7 +286,7 @@ export class SettingsWindow {
   private readonly model: OptionModel;
   private extras: {
     lowSpec?: HTMLDivElement; batterySaver?: HTMLDivElement; wakeLock?: HTMLDivElement; perfMode?: HTMLDivElement; hidePlayers?: HTMLDivElement; hideWingsPets?: HTMLDivElement; reducedEffects?: HTMLDivElement; mapWeather?: HTMLDivElement; classicPlus15?: HTMLDivElement; classicPlus15Row?: HTMLDivElement; groundNames?: HTMLDivElement; cameraLock?: HTMLDivElement;
-    mute?: HTMLDivElement; whisperSound?: HTMLDivElement; translateItemNames?: HTMLDivElement; viewValue?: HTMLDivElement; viewList?: HTMLDivElement; viewOptions: HTMLDivElement[];
+    mute?: HTMLDivElement; whisperSound?: HTMLDivElement; translateItemNames?: HTMLDivElement; slideHelp?: HTMLDivElement; viewValue?: HTMLDivElement; viewList?: HTMLDivElement; viewOptions: HTMLDivElement[];
     texValue?: HTMLDivElement; texList?: HTMLDivElement; texOptions: HTMLDivElement[];
     hdValue?: HTMLDivElement; hdList?: HTMLDivElement; hdOptions: HTMLDivElement[]; hdTiers: HdVisualsTier[];
     hudValue?: HTMLDivElement; hudList?: HTMLDivElement; hudOptions: HTMLDivElement[];
@@ -838,8 +848,16 @@ export class SettingsWindow {
       const vi = currentLanguage() === 'vi';
       const filter = checkboxRow(vi ? 'Ẩn từ ngữ thô tục trong chat' : 'Hide rude words in the chat', () => { setWordFilter(!wordFilterOn()); this.update(); });
       filter.row.id = 'hnmo_word_filter';
-      interfaceTab.append(filter.row);
+      const slideHelp = checkboxRow(vi ? 'Dòng hướng dẫn chạy' : 'Slide help', () => {
+        this.settings.slideHelp = !this.settings.slideHelp;
+        saveSettings(this.settings);
+        window.dispatchEvent(new CustomEvent('hnmo-slide-help-changed', { detail: { enabled: this.settings.slideHelp } }));
+        this.update();
+      });
+      slideHelp.row.id = 'hnmo_slide_help';
+      interfaceTab.append(filter.row, slideHelp.row);
       this.extras.wordFilter = filter.box;
+      this.extras.slideHelp = slideHelp.box;
       if (this.actions.switchCharacter) {
         const row = this.actionRow('hnmo_switch_character', vi ? 'Đổi nhân vật' : 'Switch character', vi ? 'Đổi' : 'Switch', () => {
           this.close();
@@ -1073,6 +1091,7 @@ export class SettingsWindow {
     if (this.extras.classicPlus15Row) this.extras.classicPlus15Row.hidden = !(realmFeatures().isClassic || currentSeason() === 'classic');
     this.extras.classicPlus15?.classList.toggle('checked', this.settings.classicPlus15);
     this.extras.groundNames?.classList.toggle('checked', this.actions.groundNamesState?.() ?? this.settings.groundNames);
+    this.extras.slideHelp?.classList.toggle('checked', this.settings.slideHelp);
     this.extras.whisperSound?.classList.toggle('checked', this.settings.whisperSound);
     this.extras.translateItemNames?.classList.toggle('checked', this.settings.translateItemNames);
     this.extras.cameraLock?.classList.toggle('checked', this.settings.cameraLocked);
