@@ -134,6 +134,7 @@ public class C4LauncherDesktopParityTests
             // Once valid Data/hnmo.pak + signed manifest are restored, launch is permitted.
             var (pakBytes, manifestBytes) = ClientUpdaterHardeningTests.BuildValidPak();
             var sigBytes = ClientUpdaterHardeningTests.SignJsonDetached(keyPair, pubPem, manifestBytes, PakRepairAndUpdater.PakSignDomain);
+            TestClientPacks.WriteOthers(tmpDir);
             File.WriteAllBytes(Path.Combine(tmpDir, "Data", "hnmo.pak"), pakBytes);
             File.WriteAllBytes(Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json"), manifestBytes);
             File.WriteAllBytes(Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json.sig"), sigBytes);

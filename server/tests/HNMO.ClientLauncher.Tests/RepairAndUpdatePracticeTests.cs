@@ -4,7 +4,6 @@
 
 namespace HNMO.ClientLauncher.Tests;
 
-using System.Buffers.Binary;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -282,6 +281,7 @@ public sealed class RepairAndUpdatePracticeTests
     {
         File.WriteAllText(Path.Combine(dir, "HNMO.exe"), "launcher");
         var files = new[] { "HNMO.exe", "game/HNMO-game.exe", "Data/hnmo.pak", "Data/hnmo.pak.manifest.json", "Data/hnmo.pak.manifest.json.sig" }
+            .Concat(TestClientPacks.Others.Keys.Select(name => "Data/" + name))
             .Select(path => new { path, sha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(dir, path)))).ToLowerInvariant() })
             .ToArray();
         var integrity = JsonSerializer.SerializeToUtf8Bytes(new { schemaVersion = 1, artifactType = "hnmo-desktop-client-integrity", files });
@@ -298,23 +298,8 @@ public sealed class RepairAndUpdatePracticeTests
         File.WriteAllBytes(Path.Combine(dir, "game", "HNMO-game.exe"), Encoding.ASCII.GetBytes("MZ-DUMMY-GAME"));
         File.WriteAllText(Path.Combine(dir, "version.txt"), "1.0.9");
 
-        var indexBytes = Encoding.UTF8.GetBytes("{\"files\":[]}");
-        var pakBytes = new byte[24 + indexBytes.Length];
-        Encoding.ASCII.GetBytes("HNMOPAK1").CopyTo(pakBytes, 0);
-        BinaryPrimitives.WriteUInt32LittleEndian(pakBytes.AsSpan(8, 4), 1);
-        BinaryPrimitives.WriteUInt32LittleEndian(pakBytes.AsSpan(12, 4), 1);
-        BinaryPrimitives.WriteUInt64LittleEndian(pakBytes.AsSpan(16, 8), 24);
-        indexBytes.CopyTo(pakBytes, 24);
-
-        var indexSha = Convert.ToHexString(SHA256.HashData(indexBytes)).ToLowerInvariant();
-        var pakManifestBytes = JsonSerializer.SerializeToUtf8Bytes(new
-        {
-            format = "HNMOPAK1",
-            entryCount = 1,
-            indexOffset = 24,
-            indexSha256 = indexSha,
-            pakSize = pakBytes.Length,
-        });
+        TestClientPacks.WriteOthers(dir);
+        var (pakBytes, pakManifestBytes) = ClientUpdaterHardeningTests.BuildValidPak();
         var pakManifestSig = this.Sign(PakRepairAndUpdater.PakSignDomain, pakManifestBytes);
 
         var pakSha = Convert.ToHexString(SHA256.HashData(pakBytes)).ToLowerInvariant();
