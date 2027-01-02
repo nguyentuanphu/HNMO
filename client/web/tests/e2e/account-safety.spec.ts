@@ -134,12 +134,33 @@ test('in the game: the second password box, locked items and the vault lock as o
   await expect.poll(() => lines(0, 12)).toEqual(['', 'Locked (account safety)']);
   expect((await lines(2, 3))[2]).toMatch(/^Unlocks at .+ \(Sydney time\)$/);
   expect(await lines(0, 13)).toEqual([]);
-  await page.evaluate(() => (window as unknown as Win).__game.accountSafety!.toggleLock(0, 20));
+  // Lock asks first: NO packet before clicking "Lock".
+  const actionCount = () => sent(page).then((list) => list.filter((s) => s.name === 'HnmoAccountSafetyAction').length);
+  const beforeLock = await actionCount();
+  void page.evaluate(() => (window as unknown as Win).__game.accountSafety!.toggleLock(0, 20));
+  const lockConfirm = page.locator('.confirm-dialog.hnmo-lock-confirm');
+  await expect(lockConfirm).toBeVisible();
+  expect(await actionCount()).toBe(beforeLock);
+  await lockConfirm.locator('#gcd_btn_primary').click();
   await expect.poll(() => lastSent(page, 'HnmoAccountSafetyAction')).toEqual({ Action: 2, Vault: false, Slot: 20, Pin: 0xffff });
+
+  // Unlock asks PIN.
   void page.evaluate(() => (window as unknown as Win).__game.accountSafety!.toggleLock(0, 12));
   await answerPin(page, '0042');
   await expect.poll(() => lastSent(page, 'HnmoAccountSafetyAction')).toEqual({ Action: 3, Vault: false, Slot: 12, Pin: 42 });
-  await page.evaluate(() => (window as unknown as Win).__game.accountSafety!.toggleLock(2, 3));
+
+  // Clicking while waiting asks "Keep waiting" / "Cancel unlocking": NO packet on "Keep waiting", packet ONLY on "Cancel unlocking".
+  const beforeWaiting = await actionCount();
+  void page.evaluate(() => (window as unknown as Win).__game.accountSafety!.toggleLock(2, 3));
+  const waitingDialog = page.locator('.confirm-dialog.hnmo-lock-waiting');
+  await expect(waitingDialog).toBeVisible();
+  expect(await actionCount()).toBe(beforeWaiting);
+  await waitingDialog.locator('#gcd_btn_primary').click(); // Keep waiting
+  await expect(waitingDialog).toBeHidden();
+  expect(await actionCount()).toBe(beforeWaiting);
+  void page.evaluate(() => (window as unknown as Win).__game.accountSafety!.toggleLock(2, 3));
+  await expect(waitingDialog).toBeVisible();
+  await waitingDialog.locator('#gcd_btn_secondary').click(); // Cancel unlocking
   await expect.poll(() => lastSent(page, 'HnmoAccountSafetyAction')).toEqual({ Action: 2, Vault: true, Slot: 3, Pin: 0xffff });
 
   // The vault's lock: protected and locked → "Storage (Close)", an item click asks the PIN first (UnlockVault).

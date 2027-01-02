@@ -3906,6 +3906,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     send: (name, fields) => connection.send('ClientToServer', name, fields),
     message: (text) => { void confirmInGame(text, true); },
     changed: () => itemWindows.refresh(),
+    itemName: (storage, slot) => {
+      const item = storage === Storage.VAULT ? inventory.vault.get(slot) : inventory.items.get(slot);
+      return item ? itemName(item.group, item.number) : null;
+    },
   });
   state.accountSafety = accountSafety;
   itemWindows.vault.isProtected = () => accountSafety.vaultProtected;
