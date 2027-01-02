@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type { SmallStorage } from './autoErrors.js';
+import { leavePageReload } from './ui/leaveGuard.js';
 
 export const RELOAD_COOLDOWN_MS = 60_000;
 export const RELOAD_STORAGE_KEY = 'hnmo.webgl.lastReloadAt';
@@ -226,7 +227,7 @@ export function showWebGLUnavailable(initialLanguage: string): HTMLElement {
   const reloadBtn = document.createElement('button');
   reloadBtn.type = 'button';
   reloadBtn.className = 'primary';
-  reloadBtn.addEventListener('click', () => window.location.reload());
+  reloadBtn.addEventListener('click', () => leavePageReload());
   actions.append(reloadBtn);
 
   const render = () => {
@@ -277,7 +278,7 @@ export function handleWebGLContextLost(options: ContextLostOptions = {}): { will
   const lang = options.language?.() === 'vi' ? 'vi' : 'en';
   const storage = options.storage !== undefined ? options.storage : sessionStorageOrNull();
   const nowFn = options.now ?? (() => Date.now());
-  const reloadFn = options.reload ?? (() => window.location.reload());
+  const reloadFn = options.reload ?? (() => leavePageReload());
   const delayMs = options.delayMs ?? 1200;
 
   const now = nowFn();

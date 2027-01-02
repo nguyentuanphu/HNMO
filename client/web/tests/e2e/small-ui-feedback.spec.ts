@@ -35,7 +35,14 @@ test('vault and trade zen in-game dialogs and Alt ground-names toggle', async ({
   await page.waitForFunction(() => document.querySelector('.rml-storage'), null, { timeout: 120_000 });
 
   let promptCalled = false;
-  page.on('dialog', () => { promptCalled = true; });
+  page.on('dialog', (dialog) => {
+    if (dialog.type() === 'beforeunload') {
+      void dialog.dismiss();
+      return;
+    }
+    promptCalled = true;
+    void dialog.dismiss();
+  });
   await page.evaluate(() => { void (window as unknown as { __game: UiFeedbackGame }).__game.itemWindows.askMoney(true); });
   await expect(page.locator('.vault-zen-dialog #panel')).toBeVisible({ timeout: 30_000 });
   expect(promptCalled).toBe(false);
