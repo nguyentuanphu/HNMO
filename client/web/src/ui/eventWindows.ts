@@ -138,7 +138,7 @@ export class EventEntryWindow {
       this.doc.update();
       this.layoutEntryPanes(s9Scale);
       const activeDoc = this.doc;
-      void document.fonts?.ready.then(() => {
+      void document.fonts?.ready?.then(() => {
         if (this.doc === activeDoc) this.layoutEntryPanes(s9Scale);
       });
       return;
@@ -153,7 +153,7 @@ export class EventEntryWindow {
     this.doc.update();
     this.layoutEntryPanes(scale);
     const activeDoc = this.doc;
-    void document.fonts?.ready.then(() => {
+    void document.fonts?.ready?.then(() => {
       if (this.doc === activeDoc) this.layoutEntryPanes(scale);
     });
   }
