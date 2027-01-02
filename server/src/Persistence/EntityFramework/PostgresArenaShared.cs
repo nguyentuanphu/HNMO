@@ -32,6 +32,12 @@ public sealed class PostgresArenaShared : IArenaShared
             "EarnedDay" text NOT NULL DEFAULT '',
             "EarnedToday" integer NOT NULL DEFAULT 0,
             "Rating" integer NULL);
+        CREATE TABLE IF NOT EXISTS data."HnmoArenaPurchase" (
+            "Reference" text PRIMARY KEY,
+            "Login" text NOT NULL,
+            "CharacterId" uuid NOT NULL,
+            "Points" integer NOT NULL,
+            "CreatedUtc" timestamp with time zone NOT NULL);
         CREATE TABLE IF NOT EXISTS data."HnmoArenaSchedule" (
             "Kind" text PRIMARY KEY,
             "Days" text NOT NULL DEFAULT '',
@@ -173,6 +179,119 @@ public sealed class PostgresArenaShared : IArenaShared
         command.Parameters.AddWithValue("login", Key(login));
         command.Parameters.AddWithValue("points", points);
         command.ExecuteNonQuery();
+    }
+
+    /// <inheritdoc />
+    public bool TryBeginPurchase(string reference, string login, Guid characterId, int points)
+    {
+        if (points <= 0)
+        {
+            return true;
+        }
+
+        var key = Key(login);
+        using var connection = this.Open();
+        using var transaction = connection.BeginTransaction();
+        using (var spend = new NpgsqlCommand("""UPDATE data."HnmoArenaAccount" SET "Points" = "Points" - @points WHERE "Login" = @login AND "Points" >= @points""", connection, transaction))
+        {
+            spend.Parameters.AddWithValue("login", key);
+            spend.Parameters.AddWithValue("points", points);
+            if (spend.ExecuteNonQuery() != 1)
+            {
+                return false;
+            }
+        }
+
+        using (var record = new NpgsqlCommand(
+            """
+            INSERT INTO data."HnmoArenaPurchase" ("Reference", "Login", "CharacterId", "Points", "CreatedUtc")
+            VALUES (@reference, @login, @characterId, @points, @now)
+            """,
+            connection,
+            transaction))
+        {
+            record.Parameters.AddWithValue("reference", reference);
+            record.Parameters.AddWithValue("login", key);
+            record.Parameters.AddWithValue("characterId", characterId);
+            record.Parameters.AddWithValue("points", points);
+            record.Parameters.AddWithValue("now", DateTime.UtcNow);
+            record.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+        return true;
+    }
+
+    /// <inheritdoc />
+    public void CompletePurchase(string reference)
+    {
+        using var connection = this.Open();
+        using var command = new NpgsqlCommand("""DELETE FROM data."HnmoArenaPurchase" WHERE "Reference" = @reference""", connection);
+        command.Parameters.AddWithValue("reference", reference);
+        command.ExecuteNonQuery();
+    }
+
+    /// <inheritdoc />
+    public void CancelPurchase(string reference, string login, int points)
+    {
+        if (points <= 0)
+        {
+            this.CompletePurchase(reference);
+            return;
+        }
+
+        var key = Key(login);
+        using var connection = this.Open();
+        using var transaction = connection.BeginTransaction();
+        int removed;
+        using (var delete = new NpgsqlCommand("""DELETE FROM data."HnmoArenaPurchase" WHERE "Reference" = @reference""", connection, transaction))
+        {
+            delete.Parameters.AddWithValue("reference", reference);
+            removed = delete.ExecuteNonQuery();
+        }
+
+        if (removed == 1)
+        {
+            const string sql = """
+                INSERT INTO data."HnmoArenaAccount" ("Login", "Points") VALUES (@login, @points)
+                ON CONFLICT ("Login") DO UPDATE SET "Points" = data."HnmoArenaAccount"."Points" + @points
+                """;
+            using var refund = new NpgsqlCommand(sql, connection, transaction);
+            refund.Parameters.AddWithValue("login", key);
+            refund.Parameters.AddWithValue("points", points);
+            refund.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<ArenaPendingPurchase> PendingPurchases(string login, Guid characterId)
+    {
+        using var connection = this.Open();
+        using var command = new NpgsqlCommand(
+            """
+            SELECT "Reference", "Login", "CharacterId", "Points", "CreatedUtc"
+            FROM data."HnmoArenaPurchase"
+            WHERE "Login" = @login AND "CharacterId" = @characterId
+            ORDER BY "CreatedUtc"
+            """,
+            connection);
+        command.Parameters.AddWithValue("login", Key(login));
+        command.Parameters.AddWithValue("characterId", characterId);
+        using var reader = command.ExecuteReader();
+        var result = new List<ArenaPendingPurchase>();
+        while (reader.Read())
+        {
+            result.Add(new ArenaPendingPurchase(
+                reader.GetString(0),
+                reader.GetString(1),
+                reader.GetGuid(2),
+                reader.GetInt32(3),
+                DateTime.SpecifyKind(reader.GetDateTime(4), DateTimeKind.Utc)));
+        }
+
+        return result;
     }
 
     /// <inheritdoc />
@@ -725,6 +844,7 @@ public sealed class PostgresArenaShared : IArenaShared
                         connection,
                         [
                             "data.\"HnmoArenaAccount\"",
+                            "data.\"HnmoArenaPurchase\"",
                             "data.\"HnmoArenaSchedule\"",
                             "data.\"HnmoArenaGuildXp\"",
                             "data.\"HnmoArenaGuildMember\"",

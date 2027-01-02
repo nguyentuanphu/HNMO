@@ -24,6 +24,9 @@ public sealed class ArenaShopPlugIn : IFeaturePlugIn, ISupportCustomConfiguratio
     /// <inheritdoc />
     public ArenaShopConfiguration? Configuration { get; set; }
 
+    /// <summary>Gets or sets an optional test commit delegate replacing <see cref="AssetOperationCommitter.CommitAsync"/>.</summary>
+    internal Func<Player, AssetOperationRequest, ValueTask<AssetCommitStatus?>>? CommitForTests { get; set; }
+
     /// <summary>Gets the active <see cref="ArenaShopPlugIn"/> of a game context.</summary>
     /// <param name="gameContext">The game context.</param>
     /// <returns>The plug-in, or <c>null</c>.</returns>
@@ -64,7 +67,25 @@ public sealed class ArenaShopPlugIn : IFeaturePlugIn, ISupportCustomConfiguratio
         };
     }
 
-    /// <summary>Buys an item: takes the points (in one step in the shared database) and puts the new item in the bag.</summary>
+    /// <summary>
+    /// Reconciles any open Arena shop purchases recorded for <paramref name="player"/> after a crash or unknown save:
+    /// completes ones whose <see cref="AssetOperation"/> proof exists in the character DB, and atomically refunds ones
+    /// that were never committed.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The task.</returns>
+    public async ValueTask RecoverPendingPurchasesAsync(Player player)
+    {
+        if (ArenaRules.Active || ArenaShared.Current is not { } shared || player.Account?.LoginName is not { Length: > 0 } login || player.SelectedCharacter?.GetId() is not { } characterId || characterId == Guid.Empty)
+        {
+            return;
+        }
+
+        await player.RunPersistenceExclusiveAsync(
+            () => RecoverPendingPurchasesCoreAsync(player, shared, login, characterId)).ConfigureAwait(false);
+    }
+
+    /// <summary>Buys an item: takes the points (in one step in the shared database with an open-purchase journal) and commits the new item with its <see cref="AssetOperation"/> proof.</summary>
     /// <param name="player">The player.</param>
     /// <param name="index">The item's index in the shop.</param>
     /// <returns>The EN and VI message.</returns>
@@ -87,37 +108,116 @@ public sealed class ArenaShopPlugIn : IFeaturePlugIn, ISupportCustomConfiguratio
             return ("That item isn't in this server's game data.", "Server không có món này.");
         }
 
-        var temporary = GameMasterItemFactory.CreateItem(definition, new ItemSpecification(entry.Group, entry.Number, Math.Min(entry.Level, definition.MaximumItemLevel)));
-        if (inventory.CheckInvSpace(temporary) is not { } slot)
-        {
-            return ("Free some bag space first.", "Hãy dọn chỗ trong túi đồ trước.");
-        }
+        var characterId = player.SelectedCharacter?.GetId() ?? Guid.Empty;
+        var accountId = player.Account.GetId();
 
-        if (!shared.TrySpendPoints(login, entry.Price))
+        return await player.RunPersistenceExclusiveAsync(async () =>
         {
-            return ($"{entry.NameEn} costs {entry.Price} arena points.", $"{entry.NameVi} cần {entry.Price} điểm Đấu trường.");
-        }
+            if (characterId != Guid.Empty)
+            {
+                await RecoverPendingPurchasesCoreAsync(player, shared, login, characterId).ConfigureAwait(false);
+            }
 
-        var item = temporary.MakePersistent(player.PersistenceContext);
-        if (!await inventory.AddItemAsync(slot, item).ConfigureAwait(false))
-        {
-            player.PersistenceContext.Detach(item);
-            shared.RefundPoints(login, entry.Price);
-            return ("The bag changed; nothing was bought.", "Túi đồ vừa thay đổi; chưa mua gì.");
-        }
+            if (player.SavesDisabled || (accountId != Guid.Empty && AssetOperationCommitter.IsUncertain(accountId, player.Logger)))
+            {
+                return ("Saving is temporarily unavailable; try again in a moment.", "Tạm thời chưa lưu được; hãy thử lại sau ít phút.");
+            }
 
-        if (!await player.SaveProgressAsync().ConfigureAwait(false))
-        {
+            var temporary = GameMasterItemFactory.CreateItem(definition, new ItemSpecification(entry.Group, entry.Number, Math.Min(entry.Level, definition.MaximumItemLevel)));
+            if (inventory.CheckInvSpace(temporary) is not { } slot)
+            {
+                return ("Free some bag space first.", "Hãy dọn chỗ trong túi đồ trước.");
+            }
+
+            var reference = $"{characterId:N}:{Guid.NewGuid():N}";
+            var operationId = Escrow.EscrowContractsPlugIn.DeterministicOperationId($"arena-shop:{reference}");
+
+            if (!shared.TryBeginPurchase(reference, login, characterId, entry.Price))
+            {
+                return ($"{entry.NameEn} costs {entry.Price} arena points.", $"{entry.NameVi} cần {entry.Price} điểm Đấu trường.");
+            }
+
+            var item = temporary.MakePersistent(player.PersistenceContext);
+            if (!await inventory.AddItemAsync(slot, item).ConfigureAwait(false))
+            {
+                player.PersistenceContext.Detach(item);
+                shared.CancelPurchase(reference, login, entry.Price);
+                return ("The bag changed; nothing was bought.", "Túi đồ vừa thay đổi; chưa mua gì.");
+            }
+
+            var payload = $"{reference}|{entry.Group}|{entry.Number}|{entry.Level}|{entry.Price}";
+            var request = new AssetOperationRequest(
+                operationId,
+                accountId,
+                "arena-shop",
+                AssetOperationCommitter.PayloadHash(payload),
+                "game",
+                payload,
+                []);
+            var status = this.CommitForTests is not null
+                ? await this.CommitForTests(player, request).ConfigureAwait(false)
+                : await AssetOperationCommitter.CommitAsync(player, request).ConfigureAwait(false);
+
+            if (status == AssetCommitStatus.Committed || status == AssetCommitStatus.AlreadyCommitted)
+            {
+                shared.CompletePurchase(reference);
+                ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.ArenaShop, $"{entry.NameEn}; {entry.Price} arena points", player);
+                await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
+                player.Logger.LogInformation("Arena shop: {Name} bought {Item} for {Price} arena points.", player.Name, entry.NameEn, entry.Price);
+                return ($"Bought {entry.NameEn} for {entry.Price} arena points.", $"Đã mua {entry.NameVi} với {entry.Price} điểm Đấu trường.");
+            }
+
+            if (status is null)
+            {
+                if (this.CommitForTests is not null)
+                {
+                    AssetOperationCommitter.MarkOutcomeLost(player, request);
+                }
+
+                player.Logger.LogWarning("Arena shop: save outcome unknown for {Reference} ({Name}); keeping pending purchase for recovery.", reference, player.Name);
+                return ("The purchase outcome is being checked; please check again shortly.", "Giao dịch đang được kiểm tra; vui lòng kiểm tra lại sau.");
+            }
+
             await inventory.RemoveItemAsync(item).ConfigureAwait(false);
             player.PersistenceContext.Detach(item);
-            shared.RefundPoints(login, entry.Price);
+            shared.CancelPurchase(reference, login, entry.Price);
             return ("The purchase couldn't be saved; your points are back.", "Không lưu được giao dịch; điểm đã được hoàn lại.");
+        }).ConfigureAwait(false);
+    }
+
+    private static async ValueTask RecoverPendingPurchasesCoreAsync(Player player, IArenaShared shared, string login, Guid characterId)
+    {
+        var accountId = player.Account?.GetId() ?? Guid.Empty;
+        if (player.SavesDisabled || (accountId != Guid.Empty && AssetOperationCommitter.IsUncertain(accountId, player.Logger)))
+        {
+            return;
         }
 
-        ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.ArenaShop, $"{entry.NameEn}; {entry.Price} arena points", player);
-        await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
-        player.Logger.LogInformation("Arena shop: {Name} bought {Item} for {Price} arena points.", player.Name, entry.NameEn, entry.Price);
-        return ($"Bought {entry.NameEn} for {entry.Price} arena points.", $"Đã mua {entry.NameVi} với {entry.Price} điểm Đấu trường.");
+        IReadOnlyList<ArenaPendingPurchase> pending;
+        try
+        {
+            pending = shared.PendingPurchases(login, characterId);
+        }
+        catch (Exception ex)
+        {
+            player.Logger.LogWarning(ex, "Arena shop: couldn't read pending purchases for {Name}.", player.Name);
+            return;
+        }
+
+        foreach (var purchase in pending)
+        {
+            var operationId = Escrow.EscrowContractsPlugIn.DeterministicOperationId($"arena-shop:{purchase.Reference}");
+            if (await player.PersistenceContext.GetAssetOperationAsync(operationId).ConfigureAwait(false) is not null)
+            {
+                shared.CompletePurchase(purchase.Reference);
+                player.Logger.LogInformation("Arena shop: recovered committed purchase {Reference} for {Name}.", purchase.Reference, player.Name);
+            }
+            else
+            {
+                shared.CancelPurchase(purchase.Reference, purchase.Login, purchase.Points);
+                player.Logger.LogInformation("Arena shop: refunded uncommitted purchase {Reference} ({Points} points) for {Name}.", purchase.Reference, purchase.Points, player.Name);
+            }
+        }
     }
 
     /// <summary>Finds the item of an entry, if this realm has it: an item which is switched off isn't sold.</summary>

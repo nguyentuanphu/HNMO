@@ -51,6 +51,7 @@ public sealed class ArenaShopTest
         var (bought, _) = await shop.BuyAsync(player, index).ConfigureAwait(false);
         Assert.That(bought, Does.StartWith("Bought Jewel of Bless"));
         Assert.That(shared.GetPoints("buyer"), Is.EqualTo(30));
+        Assert.That(shared.PendingPurchases("buyer", player.SelectedCharacter!.Id), Is.Empty);
         Assert.That(player.Inventory.Items.Single().Definition!.Number, Is.EqualTo(13));
 
         // The answer below has the whole shop, so this server gets the other items too.
@@ -149,6 +150,64 @@ public sealed class ArenaShopTest
         }
     }
 
+    /// <summary>A crash between taking points and saving the item refunds the points exactly once on recovery.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CrashBeforeSave_NextRecoveryRefundsPointsOnceAsync()
+    {
+        var shared = new FakeShared();
+        ArenaShared.Current = shared;
+        var context = GameContextTestHelper.CreateGameContext([]);
+        var characterId = Guid.NewGuid();
+        var player = await PlayerTestHelper.CreatePlayerAsync(context, characterId).ConfigureAwait(false);
+        player.Account = new HNMO.Persistence.BasicModel.Account { LoginName = "crashbuyer" };
+        shared.AddPoints("crashbuyer", 80, 0, "2027-01-02");
+        var shop = new ArenaShopPlugIn();
+        var reference = $"{characterId:N}:uncommitted";
+
+        Assert.That(shared.TryBeginPurchase(reference, "crashbuyer", characterId, 50), Is.True);
+        Assert.That(shared.GetPoints("crashbuyer"), Is.EqualTo(30));
+
+        await shop.RecoverPendingPurchasesAsync(player).ConfigureAwait(false);
+        await shop.RecoverPendingPurchasesAsync(player).ConfigureAwait(false);
+
+        Assert.That(shared.GetPoints("crashbuyer"), Is.EqualTo(80));
+        Assert.That(shared.PendingPurchases("crashbuyer", characterId), Is.Empty);
+    }
+
+    /// <summary>A crash after the DB commit (proof present) before closing the open purchase keeps the points spent.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CrashAfterCommitBeforeComplete_NextRecoveryKeepsPointsSpentAsync()
+    {
+        var shared = new FakeShared();
+        ArenaShared.Current = shared;
+        var context = GameContextTestHelper.CreateGameContext([]);
+        var characterId = Guid.NewGuid();
+        var player = await PlayerTestHelper.CreatePlayerAsync(context, characterId).ConfigureAwait(false);
+        player.Account = new HNMO.Persistence.BasicModel.Account { LoginName = "committedbuyer" };
+        shared.AddPoints("committedbuyer", 80, 0, "2027-01-02");
+        var shop = new ArenaShopPlugIn();
+        var reference = $"{characterId:N}:committed";
+
+        Assert.That(shared.TryBeginPurchase(reference, "committedbuyer", characterId, 50), Is.True);
+        var operationId = HNMO.GameLogic.PlugIns.Escrow.EscrowContractsPlugIn.DeterministicOperationId($"arena-shop:{reference}");
+        var proof = player.PersistenceContext.CreateNew<HNMO.DataModel.Entities.AssetOperation>();
+        proof.Id = operationId;
+        proof.AccountId = player.Account.GetId();
+        proof.Kind = "arena-shop";
+        proof.PayloadHash = "hash";
+        proof.Source = "game";
+        proof.Detail = "{}";
+        proof.CreatedAt = DateTime.UtcNow;
+        await player.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
+
+        await shop.RecoverPendingPurchasesAsync(player).ConfigureAwait(false);
+
+        Assert.That(shared.GetPoints("committedbuyer"), Is.EqualTo(30));
+        Assert.That(shared.PendingPurchases("committedbuyer", characterId), Is.Empty);
+    }
+
     /// <summary>The arena titles follow the rating: 1300 is Silver and Gold, not Platinum; no ranked duel, no arena title.</summary>
     [Test]
     public void ArenaTitlesFollowTheRating()
@@ -165,6 +224,7 @@ public sealed class ArenaShopTest
     {
         private readonly Dictionary<string, int> _points = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, int> _ratings = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, ArenaPendingPurchase> _pending = new(StringComparer.Ordinal);
 
         public int AddPoints(string login, int points, int dailyCap, string dayKey)
         {
@@ -184,6 +244,33 @@ public sealed class ArenaShopTest
         }
 
         public void RefundPoints(string login, int points) => this._points[login] = this.GetPoints(login) + points;
+
+        public bool TryBeginPurchase(string reference, string login, Guid characterId, int points)
+        {
+            if (!this.TrySpendPoints(login, points))
+            {
+                return false;
+            }
+
+            this._pending[reference] = new ArenaPendingPurchase(reference, login, characterId, points, DateTime.UtcNow);
+            return true;
+        }
+
+        public void CompletePurchase(string reference) => this._pending.Remove(reference);
+
+        public void CancelPurchase(string reference, string login, int points)
+        {
+            if (this._pending.Remove(reference))
+            {
+                this.RefundPoints(login, points);
+            }
+        }
+
+        public IReadOnlyList<ArenaPendingPurchase> PendingPurchases(string login, Guid characterId)
+            => this._pending.Values
+                .Where(p => string.Equals(p.Login, login, StringComparison.OrdinalIgnoreCase) && p.CharacterId == characterId)
+                .OrderBy(p => p.CreatedUtc)
+                .ToList();
 
         public int GetPoints(string login) => this._points.TryGetValue(login, out var p) ? p : 0;
 
