@@ -84,9 +84,9 @@ public sealed class WebsiteRankingsTests
         using var doc = JsonDocument.Parse(json);
         var chars = doc.RootElement.GetProperty("characters").EnumerateArray().ToArray();
         Assert.That(chars, Has.Length.EqualTo(2));
-        Assert.That(chars[0].GetProperty("rank").GetInt32(), Is.EqualTo(1));
-        Assert.That(chars[0].GetProperty("resets").GetInt32(), Is.EqualTo(9));
-        Assert.That(chars[1].GetProperty("rank").GetInt32(), Is.EqualTo(2));
-        Assert.That(chars[1].GetProperty("resets").GetInt32(), Is.EqualTo(2));
+        Assert.That(chars[0].GetProperty("Rank").GetInt32(), Is.EqualTo(1));
+        Assert.That(chars[0].GetProperty("Resets").GetInt32(), Is.EqualTo(9));
+        Assert.That(chars[1].GetProperty("Rank").GetInt32(), Is.EqualTo(2));
+        Assert.That(chars[1].GetProperty("Resets").GetInt32(), Is.EqualTo(2));
     }
 }

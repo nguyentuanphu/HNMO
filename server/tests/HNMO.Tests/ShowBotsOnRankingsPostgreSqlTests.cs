@@ -40,10 +40,18 @@ internal sealed class ShowBotsOnRankingsPostgreSqlTests : PlayerPostgreSqlTestBa
         using var query = this.ContextProvider.CreateNewPlayerContext(this.Configuration);
 
         var overallOff = await query.GetCharacterRankingAsync(Stats.Level.Id, Stats.MasterLevel.Id, Stats.Resets.Id, 50, includeBots: false).ConfigureAwait(false);
-        Assert.That(overallOff.Select(r => r.Name).Where(seeded.Contains), Is.EqualTo(new[] { "RkReal" }));
+        var overallOffMine = overallOff.Where(r => seeded.Contains(r.Name)).ToArray();
+        Assert.That(overallOffMine.Select(r => r.Name), Is.EqualTo(new[] { "RkReal" }));
+        Assert.That(overallOffMine[0].Level, Is.EqualTo(350));
+        Assert.That(overallOffMine[0].Resets, Is.EqualTo(2));
 
         var overallOn = await query.GetCharacterRankingAsync(Stats.Level.Id, Stats.MasterLevel.Id, Stats.Resets.Id, 50, includeBots: true).ConfigureAwait(false);
-        Assert.That(overallOn.Select(r => r.Name).Where(seeded.Contains), Is.EqualTo(new[] { "RkBot", "RkReal" }));
+        var overallOnMine = overallOn.Where(r => seeded.Contains(r.Name)).ToArray();
+        Assert.That(overallOnMine.Select(r => r.Name), Is.EqualTo(new[] { "RkBot", "RkReal" }));
+        Assert.That(overallOnMine[0].Level, Is.EqualTo(400));
+        Assert.That(overallOnMine[0].Resets, Is.EqualTo(8));
+        Assert.That(overallOnMine[1].Level, Is.EqualTo(350));
+        Assert.That(overallOnMine[1].Resets, Is.EqualTo(2));
 
         var classOff = await query.GetCharacterRankingsByClassAsync([classId], Stats.Level.Id, Stats.MasterLevel.Id, Stats.Resets.Id, 50, includeBots: false).ConfigureAwait(false);
         Assert.That(classOff.Select(r => r.Name).Where(seeded.Contains), Is.EqualTo(new[] { "RkReal" }));
@@ -77,9 +85,12 @@ internal sealed class ShowBotsOnRankingsPostgreSqlTests : PlayerPostgreSqlTestBa
         character.Name = charName;
         character.CharacterClass = characterClass;
         character.CharacterStatus = status;
-        character.Attributes.Add(context.CreateNew<StatAttribute>(Stats.Level, level));
-        character.Attributes.Add(context.CreateNew<StatAttribute>(Stats.MasterLevel, masterLevel));
-        character.Attributes.Add(context.CreateNew<StatAttribute>(Stats.Resets, resets));
+        var levelDef = this.Configuration.Attributes.First(a => a.Id == Stats.Level.Id);
+        var masterLevelDef = this.Configuration.Attributes.First(a => a.Id == Stats.MasterLevel.Id);
+        var resetsDef = this.Configuration.Attributes.First(a => a.Id == Stats.Resets.Id);
+        character.Attributes.Add(context.CreateNew<StatAttribute>(levelDef, level));
+        character.Attributes.Add(context.CreateNew<StatAttribute>(masterLevelDef, masterLevel));
+        character.Attributes.Add(context.CreateNew<StatAttribute>(resetsDef, resets));
         account.Characters.Add(character);
     }
 }
