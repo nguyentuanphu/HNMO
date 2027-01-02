@@ -89,3 +89,7 @@ each map shows.
 
 Maps that share an icon share a file's content (both Kalimas, Raklion and its boss, the two
 Balgass maps).
+
+> **Note:** `ornament.py` requires an original MU client's `Data` folder containing `Local/Eng`,
+> `Local/Por`, and `Local/Spn/ImgsMapName`. Portuguese and Spanish data were removed from HNMO in
+> 1.1.0 (Row 162).

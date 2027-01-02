@@ -2304,6 +2304,11 @@ bool StartClient(char* szCmdLine)
     // Apply login settings from INI
     m_RememberMe = GameConfig::GetInstance().GetRememberMe() ? 1 : 0;
     std::wstring langSelection = GameConfig::GetInstance().GetLanguageSelection();
+    if (_wcsicmp(langSelection.c_str(), L"Eng") != 0)
+    {
+        // Only English Data/Local files ship in 1.1.0 (Por/Spn removed in Row 162); fall back before opening any file.
+        langSelection = L"Eng";
+    }
     wcsncpy_s(g_aszMLSelection, langSelection.c_str(), MAX_LANGUAGE_NAME_LENGTH - 1);
     g_strSelectedML = g_aszMLSelection;
     // The legacy "Eng"/"Por"/"Spn" selection that picks the Data/Local files; the UI language comes later.
