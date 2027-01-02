@@ -97,6 +97,7 @@ test('equal keys in vi.json and Game.vi.resx stay in sync (with explicit placeho
     'Jewel of Guardian',
     'Jewel of Chaos',
     'Obtained %d Exp',
+    '<AM> <PM>', // The desktop text keeps the gap between its two columns.
     'Master EXP achievement %d',
     'Combination script does not match. [0x%02X]',
     'Combination window is already open. [0x%02X]',

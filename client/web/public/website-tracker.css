@@ -33,7 +33,7 @@ body[data-website-page="tracker"] { margin: 0; background: var(--bg); color: var
   height: 34px;
   border: 1px solid var(--gold);
   border-radius: 6px;
-  font-family: Georgia, serif;
+  font-family: "Noto Serif", serif;
 }
 .tracker-nav {
   display: flex;
