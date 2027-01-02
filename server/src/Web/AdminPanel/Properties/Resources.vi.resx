@@ -4839,7 +4839,7 @@
     <value>Cổng và địa chỉ công khai</value>
   </data>
   <data name="HostSettingsBridgeSection" xml:space="preserve">
-    <value>Cầu nối web và trình khởi chạy</value>
+    <value>Web game và trình khởi chạy</value>
   </data>
   <data name="HostSettingsDatabaseSection" xml:space="preserve">
     <value>Kết nối cơ sở dữ liệu</value>
