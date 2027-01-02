@@ -176,4 +176,25 @@ public sealed class ClassicMarketEscrowVipTests
             }
         }
     }
+
+    /// <summary>When the host saves VIP/Market/Escrow with ClassicOptIn off, ClassicOptInMigrated = true keeps it off on restart even with active use.</summary>
+    [Test]
+    public void HostSave_WithClassicOptInOff_SetsMigrated_AndStaysOffAfterRestart()
+    {
+        var vip = new VipConfiguration { Enabled = true, ClassicOptIn = false, ClassicOptInMigrated = true };
+        var market = new MarketConfiguration { ClassicOptIn = false, ClassicOptInMigrated = true };
+        var escrow = new EscrowConfiguration { Enabled = true, ClassicOptIn = false, ClassicOptInMigrated = true };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ClassicOptInMigration.ApplyOnce(vip, isClassic: true, hasActiveUse: true), Is.False);
+            Assert.That(vip.ClassicOptIn, Is.False);
+
+            Assert.That(ClassicOptInMigration.ApplyOnce(market, isClassic: true, hasActiveUse: true), Is.False);
+            Assert.That(market.ClassicOptIn, Is.False);
+
+            Assert.That(ClassicOptInMigration.ApplyOnce(escrow, isClassic: true, hasActiveUse: true), Is.False);
+            Assert.That(escrow.ClassicOptIn, Is.False);
+        });
+    }
 }

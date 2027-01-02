@@ -503,6 +503,7 @@ public partial class Market : ComponentBase
         this._isSaving = true;
         try
         {
+            configuration.ClassicOptInMigrated = true;
             await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, configuration, this._isActive).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(L("Saved Item Market settings.", "Đã lưu cài đặt Chợ vật phẩm."));

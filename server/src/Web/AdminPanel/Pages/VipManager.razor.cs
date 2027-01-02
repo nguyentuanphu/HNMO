@@ -318,6 +318,7 @@ public partial class VipManager
         {
             // The switch is saved after the settings, so that a failure of the second step can be told from one of the first.
             var isActive = this._snapshot?.IsActive is true;
+            this._configuration.ClassicOptInMigrated = true;
             await this._edit!.SaveAsync(this.PersistenceContextProvider, this.Plugins, this._configuration, isActive).ConfigureAwait(true);
             settingsSaved = true;
             if (isActive != targetActive)
