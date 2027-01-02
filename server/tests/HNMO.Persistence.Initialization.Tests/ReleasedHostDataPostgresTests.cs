@@ -129,6 +129,34 @@ internal class ReleasedHostDataPostgresTests
         Assert.That(await this.FindSemanticProblemsAsync(database, season).ConfigureAwait(false), Is.Empty, season);
     }
 
+    /// <summary>
+    /// After all four seasons are migrated side by side, nothing from one season has crossed into another.
+    /// Runs with its own longer timeout so it never crowds the per-season tests.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    [Timeout(480_000)]
+    public async Task SchemaMigrationsKeepAllFourSeasonsIsolatedAsync()
+    {
+        this._timeout.Dispose();
+        this._timeout = new CancellationTokenSource(TimeSpan.FromMinutes(8));
+
+        var databases = new Dictionary<string, string>();
+        foreach (var season in ReleasedHostData.Seasons)
+        {
+            var database = await this.CreateSeasonAsync(season).ConfigureAwait(false);
+            databases.Add(season, database);
+            await HostDataUpgradePostgresTests.MigrateAsync(this._check!.ConnectionString(database), HostDataUpgradePostgresTests.OldSchema, this._timeout.Token).ConfigureAwait(false);
+            await HostDataUpgradePostgresTests.MigrateAsync(this._check.ConnectionString(database), null, this._timeout.Token).ConfigureAwait(false);
+        }
+
+        // Cross-season check only: nothing of a season went into another one after all four were migrated.
+        foreach (var (season, database) in databases)
+        {
+            Assert.That(await this.FindSemanticProblemsAsync(database, season).ConfigureAwait(false), Is.Empty, season);
+        }
+    }
+
     /// <summary>The move of the Season 6.3 world brings its own data over, and leaves the database of another season alone.</summary>
     /// <returns>A task.</returns>
     [Test]
