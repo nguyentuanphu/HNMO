@@ -121,6 +121,21 @@ internal static class LauncherGuard
                && normalized.IndexOf(".zip", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
+    /// <summary>
+    /// Returns <see langword="false"/> when launching the desktop launcher window (<c>Start HNMO.exe</c>)
+    /// so <c>HNMO Server.exe</c> exits immediately (allowing updates to replace it and letting a second
+    /// double-click reach the tray's show-window signal).
+    /// </summary>
+    public static bool ShouldWaitForChild(string? targetBinaryPath, bool wantsConsole, bool headless)
+    {
+        if (wantsConsole || headless || string.IsNullOrEmpty(targetBinaryPath))
+        {
+            return true;
+        }
+
+        return !string.Equals(Path.GetFileName(targetBinaryPath), "Start HNMO.exe", StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>Evaluates all first-run safety checks before spawning <c>app/launcher/Start HNMO.exe</c> (or <c>app/web/HNMO.exe</c> when headless).</summary>
     public static LauncherPreflightOutcome Evaluate(
         string rootDir,

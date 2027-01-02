@@ -117,4 +117,17 @@ public sealed class ServerLauncherGuardTests
         Assert.That(headless.CanLaunch, Is.True);
         Assert.That(headless.TargetBinaryPath, Is.EqualTo(webExe));
     }
+
+    [Test]
+    public void ShouldWaitForChild_ReturnsFalseForGuiLauncherAndTrueForHeadlessOrConsole()
+    {
+        string trayExe = Path.Combine(this._tempDir, "app", "launcher", "Start HNMO.exe");
+        string webExe = Path.Combine(this._tempDir, "app", "web", "HNMO.exe");
+
+        Assert.That(LauncherGuard.ShouldWaitForChild(trayExe, wantsConsole: false, headless: false), Is.False);
+        Assert.That(LauncherGuard.ShouldWaitForChild(trayExe, wantsConsole: true, headless: false), Is.True);
+        Assert.That(LauncherGuard.ShouldWaitForChild(trayExe, wantsConsole: false, headless: true), Is.True);
+        Assert.That(LauncherGuard.ShouldWaitForChild(webExe, wantsConsole: false, headless: false), Is.True);
+        Assert.That(LauncherGuard.ShouldWaitForChild(webExe, wantsConsole: false, headless: true), Is.True);
+    }
 }

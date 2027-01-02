@@ -70,6 +70,17 @@ internal static class Program
 
         return rootDir;
     }
+
+    internal static string ResolveShortcutTarget(string rootDir, string? processPath)
+    {
+        var tidyExe = Path.Combine(rootDir, "HNMO Server.exe");
+        if (File.Exists(tidyExe))
+        {
+            return tidyExe;
+        }
+
+        return processPath ?? Path.Combine(ResolveAppDir(rootDir), "launcher", "Start HNMO.exe");
+    }
 }
 
 internal readonly record struct TrayPostResult(bool IsSuccess, int StatusCode, JsonElement? Body, string? ErrorMessage);
@@ -467,7 +478,7 @@ internal sealed class TrayAppContext : ApplicationContext
 
     public void CreateShortcuts()
     {
-        var target = Environment.ProcessPath ?? Path.Combine(Program.ResolveAppDir(this._rootDir), "launcher", "Start HNMO.exe");
+        var target = Program.ResolveShortcutTarget(this._rootDir, Environment.ProcessPath);
         var desktop = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Start HNMO.lnk");
         var startMenuDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "HNMO");
         Directory.CreateDirectory(startMenuDir);
