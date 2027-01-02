@@ -797,10 +797,15 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             return new JewelDepositResult(JewelDepositOutcome.Busy, 0, jewels.Count);
         }
 
-        // Never bypass the vault lock or PIN requirement.
+        // Never bypass the vault lock, PIN requirement, or Arena rules.
         if (player.IsVaultLocked || !string.IsNullOrWhiteSpace(player.Account.VaultPassword))
         {
             return new JewelDepositResult(JewelDepositOutcome.VaultLocked, 0, jewels.Count);
+        }
+
+        if (await PlugIns.Arena.ArenaRules.RefuseAsync(player, PlugIns.Arena.ArenaRules.Action.Vault).ConfigureAwait(false))
+        {
+            return new JewelDepositResult(JewelDepositOutcome.Busy, 0, jewels.Count);
         }
 
         vaultKeeper ??= player.CurrentMap?
@@ -811,20 +816,16 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             return new JewelDepositResult(JewelDepositOutcome.NoVaultKeeper, 0, jewels.Count);
         }
 
-        if (await player.TryOpenDialogAsync(vaultKeeper, advancePlayerState: true).ConfigureAwait(false) is null)
-        {
-            return new JewelDepositResult(JewelDepositOutcome.Busy, 0, jewels.Count);
-        }
-
         var movedCount = 0;
         var vaultFull = false;
         try
         {
-            player.Account.Vault ??= player.PersistenceContext.CreateNew<ItemStorage>();
-            var warehouseSize = player.Account.IsVaultExtended ? InventoryConstants.WarehouseSize * 2 : InventoryConstants.WarehouseSize;
-            var vaultStorage = new Storage(warehouseSize, player.Account.Vault, throwOnOverflow: false);
-            await StorageOverflowHandler.HandleVaultOverflowAsync(player, vaultStorage).ConfigureAwait(false);
-            player.Vault = vaultStorage;
+            // Open the real vault session exactly as a player does at the keeper (no hand-built Storage).
+            await new TalkNpcAction().TalkToNpcAsync(player, vaultKeeper).ConfigureAwait(false);
+            if (player.OpenedNpc?.Definition.NpcWindow != NpcWindow.VaultStorage || player.Vault is not { } vaultStorage)
+            {
+                return new JewelDepositResult(JewelDepositOutcome.Busy, 0, jewels.Count);
+            }
 
             if (player.IsVaultLocked)
             {
@@ -841,11 +842,16 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
                 }
 
                 var sourceSlot = item.ItemSlot;
-                // Use the same atomic move path as a manual drag-and-drop so a failed save never duplicates or loses the jewel.
+                // Use the same atomic move path as a manual drag-and-drop; stop at the first refusal.
                 await moveAction.MoveItemAsync(player, sourceSlot, Storages.Inventory, targetSlot, Storages.Vault).ConfigureAwait(false);
                 if (vaultStorage.GetItem(targetSlot) == item && inventory.GetItem(sourceSlot) != item)
                 {
                     movedCount++;
+                }
+                else
+                {
+                    vaultFull = true;
+                    break;
                 }
             }
 
@@ -856,11 +862,6 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             }
 
             var remaining = jewels.Count - movedCount;
-            if (vaultFull && movedCount == 0)
-            {
-                return new JewelDepositResult(JewelDepositOutcome.VaultFull, 0, remaining);
-            }
-
             if (vaultFull)
             {
                 return new JewelDepositResult(JewelDepositOutcome.VaultFull, movedCount, remaining);
@@ -875,18 +876,11 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         }
         finally
         {
-            await new HNMO.GameLogic.PlayerActions.CloseNpcDialogAction()
-                .CloseNpcDialogAsync(player, saveAfterCrafting: false)
-                .ConfigureAwait(false);
-            if (ReferenceEquals(player.OpenedNpc, vaultKeeper))
+            if (player.OpenedNpc is not null)
             {
-                player.OpenedNpc = null;
-            }
-
-            player.Vault = null;
-            if (player.PlayerState.CurrentState == PlayerState.NpcDialogOpened)
-            {
-                await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+                await new HNMO.GameLogic.PlayerActions.CloseNpcDialogAction()
+                    .CloseNpcDialogAsync(player, saveAfterCrafting: false)
+                    .ConfigureAwait(false);
             }
         }
     }
