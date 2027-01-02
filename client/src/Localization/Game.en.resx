@@ -9894,4 +9894,40 @@
   <data name="Socket Weapon" xml:space="preserve">
     <value>Socket Weapon</value>
   </data>
+  <data name="SlideHelpTip01" xml:space="preserve">
+    <value>Press Q, W, E to use potions, antidotes, or scrolls assigned to those keys.</value>
+  </data>
+  <data name="SlideHelpTip02" xml:space="preserve">
+    <value>Press Space to pick up items on the ground.</value>
+  </data>
+  <data name="SlideHelpTip03" xml:space="preserve">
+    <value>Left-click a monster to attack normally; right-click to use the selected skill.</value>
+  </data>
+  <data name="SlideHelpTip04" xml:space="preserve">
+    <value>Right-click on scrolls or orbs to learn new skills.</value>
+  </data>
+  <data name="SlideHelpTip05" xml:space="preserve">
+    <value>Boots upgraded to +5 or higher allow your character to run faster.</value>
+  </data>
+  <data name="SlideHelpTip06" xml:space="preserve">
+    <value>When poisoned, use an antidote to cure it immediately.</value>
+  </data>
+  <data name="SlideHelpTip07" xml:space="preserve">
+    <value>Visit merchants in town to repair damaged weapons and armor.</value>
+  </data>
+  <data name="SlideHelpTip08" xml:space="preserve">
+    <value>Type '~ message' for party chat and '@ message' for Guild chat.</value>
+  </data>
+  <data name="SlideHelpTip09" xml:space="preserve">
+    <value>Jewel of Chaos is used when combining items at the Chaos Goblin.</value>
+  </data>
+  <data name="SlideHelpTip10" xml:space="preserve">
+    <value>Jewel of Bless and Jewel of Soul can upgrade weapons, armor, and wings.</value>
+  </data>
+  <data name="SlideHelpTip11" xml:space="preserve">
+    <value>Excellent item names are displayed in green.</value>
+  </data>
+  <data name="SlideHelpTip12" xml:space="preserve">
+    <value>Open the move window with the M key to warp to unlocked maps.</value>
+  </data>
 </root>

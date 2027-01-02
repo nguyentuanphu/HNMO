@@ -9271,4 +9271,40 @@
   <data name="Socket Weapon" xml:space="preserve">
     <value>Vũ khí Socket</value>
   </data>
+  <data name="SlideHelpTip01" xml:space="preserve">
+    <value>Nhấn Q, W, E để dùng Bình máu, Bình mana, thuốc giải độc hoặc cuộn giấy đã gán phím.</value>
+  </data>
+  <data name="SlideHelpTip02" xml:space="preserve">
+    <value>Nhấn phím Space để nhặt vật phẩm rơi trên đất.</value>
+  </data>
+  <data name="SlideHelpTip03" xml:space="preserve">
+    <value>Nhấp chuột trái vào quái để đánh thường; chuột phải để dùng kỹ năng đang chọn.</value>
+  </data>
+  <data name="SlideHelpTip04" xml:space="preserve">
+    <value>Nhấp chuột phải vào sách hoặc ngọc kỹ năng để học kỹ năng mới.</value>
+  </data>
+  <data name="SlideHelpTip05" xml:space="preserve">
+    <value>Mang Giày từ +5 trở lên để nhân vật chạy nhanh hơn.</value>
+  </data>
+  <data name="SlideHelpTip06" xml:space="preserve">
+    <value>Khi bị trúng độc, hãy dùng thuốc giải độc để giải ngay.</value>
+  </data>
+  <data name="SlideHelpTip07" xml:space="preserve">
+    <value>Gặp thương nhân trong thành để sửa vũ khí và giáp bị giảm độ bền.</value>
+  </data>
+  <data name="SlideHelpTip08" xml:space="preserve">
+    <value>Gõ '~ nội dung' để chat nhóm và '@ nội dung' để chat Guild.</value>
+  </data>
+  <data name="SlideHelpTip09" xml:space="preserve">
+    <value>Ngọc Hỗn Nguyên dùng để kết hợp vật phẩm tại Chaos Goblin.</value>
+  </data>
+  <data name="SlideHelpTip10" xml:space="preserve">
+    <value>Ngọc Ước Nguyện và Ngọc Tâm Linh dùng để nâng cấp vũ khí, giáp và cánh.</value>
+  </data>
+  <data name="SlideHelpTip11" xml:space="preserve">
+    <value>Tên vật phẩm hoàn hảo được hiển thị bằng màu xanh lá.</value>
+  </data>
+  <data name="SlideHelpTip12" xml:space="preserve">
+    <value>Nhấn phím M để mở danh sách di chuyển tới các bản đồ đã mở.</value>
+  </data>
 </root>

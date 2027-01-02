@@ -31,7 +31,7 @@ export const SLIDE_HELP_TIPS: readonly SlideHelpEntry[] = [
   { maxLevel: 15, en: 'Left-click a monster to attack normally; right-click to use the selected skill.', vi: 'Nhấp chuột trái vào quái để đánh thường; chuột phải để dùng kỹ năng đang chọn.' },
   { maxLevel: 15, en: 'Right-click on scrolls or orbs to learn new skills.', vi: 'Nhấp chuột phải vào sách hoặc ngọc kỹ năng để học kỹ năng mới.' },
   // Group 1 (level <= 30)
-  { maxLevel: 30, en: 'Upgraded Boots allow your character to run faster.', vi: 'Mang Giày đã nâng cấp để nhân vật chạy nhanh hơn.' },
+  { maxLevel: 30, en: 'Boots upgraded to +5 or higher allow your character to run faster.', vi: 'Mang Giày từ +5 trở lên để nhân vật chạy nhanh hơn.' },
   { maxLevel: 30, en: 'When poisoned, use an antidote to cure it immediately.', vi: 'Khi bị trúng độc, hãy dùng thuốc giải độc để giải ngay.' },
   { maxLevel: 30, en: 'Visit merchants in town to repair damaged weapons and armor.', vi: 'Gặp thương nhân trong thành để sửa vũ khí và giáp bị giảm độ bền.' },
   { maxLevel: 30, en: "Type '~ message' for party chat and '@ message' for Guild chat.", vi: "Gõ '~ nội dung' để chat nhóm và '@ nội dung' để chat Guild." },

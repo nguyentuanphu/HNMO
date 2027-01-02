@@ -37,3 +37,30 @@ test('main.ts starts the scrolling help line using slideHelpOn()', () => {
   const src = read('src/main.ts');
   assert.match(src, /startSlideHelpLine/);
 });
+
+test('all 12 EN and VI help tips match identically between web slideHelpLine.ts and desktop Game.{en,vi}.resx', () => {
+  const webSrc = read('src/ui/slideHelpLine.ts');
+  const enResx = fs.readFileSync(path.resolve(root, '..', 'src', 'Localization', 'Game.en.resx'), 'utf8');
+  const viResx = fs.readFileSync(path.resolve(root, '..', 'src', 'Localization', 'Game.vi.resx'), 'utf8');
+
+  const extractWeb = () => {
+    const out = [];
+    const re = /\{\s*maxLevel:\s*\d+,\s*en:\s*(["'])(.*?)\1,\s*vi:\s*(["'])(.*?)\3\s*\}/g;
+    for (const m of webSrc.matchAll(re)) out.push({ en: m[2], vi: m[4] });
+    return out;
+  };
+  const extractResx = (xml) => {
+    const out = [];
+    const re = /<data name="SlideHelpTip(\d+)"[^>]*>\s*<value>(.*?)<\/value>\s*<\/data>/g;
+    for (const m of xml.matchAll(re)) out.push({ idx: Number(m[1]), value: m[2] });
+    return out.sort((a, b) => a.idx - b.idx).map((x) => x.value);
+  };
+
+  const web = extractWeb();
+  const desktopEn = extractResx(enResx);
+  const desktopVi = extractResx(viResx);
+
+  assert.equal(web.length, 12);
+  assert.deepEqual(desktopEn, web.map((t) => t.en));
+  assert.deepEqual(desktopVi, web.map((t) => t.vi));
+});
