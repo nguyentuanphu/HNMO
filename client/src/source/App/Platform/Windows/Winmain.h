@@ -90,6 +90,8 @@ extern bool IsEndMp3();
 extern int GetMp3PlayPosition();
 
 extern void DestroyWindow();
+extern void RequestDirectClose();
+[[nodiscard]] extern bool ShouldAskBeforeClose(bool inWorld, bool connected, bool closeConfirmed, bool promptOpen) noexcept;
 extern void DestroySound();
 extern void ReinitializeFonts();
 extern void UpdateResolutionDependentSystems();

@@ -1,5 +1,6 @@
 // Every HNMO window opens from the window menu (U), or the list says why it doesn't yet.
 
+#include "App/Platform/Windows/Winmain.h"
 #include "App/stdafx.h"
 
 #include <doctest.h>
@@ -272,4 +273,13 @@ TEST_CASE("the HNMO boxes of the window menu stay on the screen in every theme [
         fixture.Refresh();
     }
     fixture.context->RemoveDataModel("window_menu");
+}
+
+TEST_CASE("Ask before close prompts only in-world when connected and unconfirmed [ui][n129]")
+{
+    CHECK(ShouldAskBeforeClose(/*inWorld=*/true, /*connected=*/true, /*closeConfirmed=*/false, /*promptOpen=*/false));
+    CHECK_FALSE(ShouldAskBeforeClose(/*inWorld=*/false, /*connected=*/true, /*closeConfirmed=*/false, /*promptOpen=*/false));
+    CHECK_FALSE(ShouldAskBeforeClose(/*inWorld=*/true, /*connected=*/false, /*closeConfirmed=*/false, /*promptOpen=*/false));
+    CHECK_FALSE(ShouldAskBeforeClose(/*inWorld=*/true, /*connected=*/true, /*closeConfirmed=*/true, /*promptOpen=*/false));
+    CHECK_FALSE(ShouldAskBeforeClose(/*inWorld=*/true, /*connected=*/true, /*closeConfirmed=*/false, /*promptOpen=*/true));
 }

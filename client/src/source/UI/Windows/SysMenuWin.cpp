@@ -110,6 +110,7 @@ void CSysMenuWin::ExitGame()
 {
     g_ErrorReport.Write(L"> Menu - Exit game.");
     g_ErrorReport.WriteCurrentTime();
+    RequestDirectClose();
     ::PostMessage(g_hWnd, WM_CLOSE, 0, 0);
 }
 
