@@ -39,6 +39,7 @@ public class RealmStartingPageTests
         Assert.That(page, Does.Contain("1m 15s").And.Contain("1 phút 15 giây"));
         Assert.That(page, Does.Contain("HNMO has stopped. Open HNMO Server again."));
         Assert.That(page, Does.Contain("HNMO đã dừng. Anh/chị mở lại HNMO Server."));
+        Assert.That(page, Does.Not.Contain("One host account"));
         Assert.That(page, Does.Contain("save/logs/server.log"));
     }
 
