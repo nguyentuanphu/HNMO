@@ -463,6 +463,7 @@ export class AutoPlaySettingsWindow {
       onOpenSkillPicker: (slot) => { this.slotClick(slot); this.refresh(); },
       onClearSkillSlot: (slot) => { this.slotClear(slot); this.refresh(); },
       onResetAll: () => { this.initConfig(); this.refresh(); },
+      onFillEmptyPresetSlots: (cfg) => this.fillEmptyPresetSlots(cfg),
       onAutoPickSkills: this.options.onAutoPickSkills,
       onGoToTown: () => this.close(),
       onClose: () => this.close(),
@@ -1090,6 +1091,31 @@ export class AutoPlaySettingsWindow {
   }
 
   // ---------- the skill picker ----------
+
+  // Fills attack skill slot 1 and buff slot 1 directly on the staged config (MuHelperConfigWindow.cpp:592-675).
+  // No save, no chat message, no object replacement, and never overwrites an already-chosen slot.
+  private fillEmptyPresetSlots(cfg: AutoPlayConfig): void {
+    const needAttack = cfg.skills[0] <= 0 && this.selectedSkills[0] <= 0;
+    const needBuff = cfg.buffs[0] <= 0 && this.selectedSkills[3] <= 0;
+    if (!needAttack && !needBuff) return;
+    let filledAttack = !needAttack;
+    let filledBuff = !needBuff;
+    for (let i = 0; i < MAX_MAGIC && (!filledAttack || !filledBuff); i++) {
+      const skill = this.options.skills.skillAt(i);
+      if (skill === 0 || (skill >= SkillNumber.STUN && skill <= SkillNumber.REMOVAL_BUFF)) continue;
+      const useType = skillInfo(skill)?.useType;
+      if (useType === SkillUseType.MASTER || useType === SkillUseType.MASTERLEVEL) continue;
+      if (!filledAttack && isAttackSkill(skill)) {
+        cfg.skills[0] = skill;
+        this.selectedSkills[0] = skill;
+        filledAttack = true;
+      } else if (!filledBuff && isBuffSkill(skill)) {
+        cfg.buffs[0] = skill;
+        this.selectedSkills[3] = skill;
+        filledBuff = true;
+      }
+    }
+  }
 
   // The learned skills the slot takes, in list order (PrepareSkillsToRender).
   private preparePicker(attack: boolean): void {

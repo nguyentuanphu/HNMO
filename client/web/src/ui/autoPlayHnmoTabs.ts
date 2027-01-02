@@ -49,6 +49,8 @@ export interface AutoPlayHnmoTabsHost {
   onSelectTab?: (tab: number) => void;
   onOpenSkillPicker?: (slot: number) => void;
   onClearSkillSlot?: (slot: number) => void;
+  /** Fills empty attack skill 1 / buff 1 directly on the staged config without saving or messaging. */
+  onFillEmptyPresetSlots?: (cfg: AutoPlayConfig) => void;
   onAutoPickSkills?: () => void;
   onResetAll?: () => void;
   onGoToTown?: () => void;
@@ -1322,7 +1324,7 @@ export class AutoPlayHnmoTabs {
         const cfg = this.host.config?.();
         if (cfg) {
           if (cfg.skills[0] <= 0 || cfg.buffs[0] <= 0) {
-            this.host.onAutoPickSkills?.();
+            this.host.onFillEmptyPresetSlots?.(cfg);
           }
           applyMuHelperPresetConfig(cfg, preset, this.host.features, currentSeason() === 'classic');
           this.host.onApplyConfig?.();
@@ -1488,7 +1490,10 @@ export class AutoPlayHnmoTabs {
           return;
         }
         if (new TextEncoder().encode(name).length > 14) {
-          this.extraItemError = tx('This item name is too long.', 'Tên vật phẩm quá dài.');
+          this.extraItemError = tx(
+            'Type a shorter part of the name, e.g. Harmony.',
+            'Hãy gõ ngắn hơn, chỉ cần một phần tên, ví dụ Harmony.',
+          );
           this.render();
           return;
         }
