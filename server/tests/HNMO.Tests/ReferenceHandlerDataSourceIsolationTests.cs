@@ -4,10 +4,11 @@
 
 namespace HNMO.Tests;
 
+using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.Persistence;
-using HNMO.Persistence.InMemory;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using NUnit.Framework;
 
 /// <summary>
@@ -20,19 +21,23 @@ public sealed class ReferenceHandlerDataSourceIsolationTests
     [Test]
     public async ValueTask DiscardOnReferenceHandlerSource_DoesNotTouchAdminPanelOpenChangesAsync()
     {
-        var persistence = new InMemoryPersistenceContextProvider();
-        using (var seed = persistence.CreateNewContext())
+        var committedExperienceRate = 1.0f;
+        var provider = new Mock<IPersistenceContextProvider>();
+        provider.Setup(p => p.CreateNewContext()).Returns(() =>
         {
-            var cfg = seed.CreateNew<GameConfiguration>();
-            cfg.ExperienceRate = 1.0f;
-            await seed.SaveChangesAsync().ConfigureAwait(false);
-        }
+            var cfg = new GameConfiguration { ExperienceRate = committedExperienceRate };
+            var ctx = new Mock<IContext>();
+            ctx.Setup(c => c.GetAsync<GameConfiguration>(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(() => new[] { cfg });
+            ctx.Setup(c => c.HasChanges).Returns(true);
+            return ctx.Object;
+        });
 
-        var adminSource = new GameConfigurationDataSource(NullLogger<GameConfigurationDataSource>.Instance, persistence);
-        var refHandlerSource = new GameConfigurationDataSource(NullLogger<GameConfigurationDataSource>.Instance, persistence);
+        var adminSource = new GameConfigurationDataSource(NullLogger<GameConfigurationDataSource>.Instance, provider.Object);
+        var refHandlerSource = new GameConfigurationDataSource(NullLogger<GameConfigurationDataSource>.Instance, provider.Object);
 
-        var adminConfig = await adminSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(false);
-        var refConfig = await refHandlerSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(false);
+        var adminConfig = (GameConfiguration)await adminSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(false);
+        var refConfig = (GameConfiguration)await refHandlerSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(false);
 
         Assert.That(refConfig, Is.Not.SameAs(adminConfig));
 
@@ -42,12 +47,14 @@ public sealed class ReferenceHandlerDataSourceIsolationTests
 
         // Force discard on the reference handler's source (as LoadPlugInConfigurationsAsync does).
         await refHandlerSource.ForceDiscardChangesAsync().ConfigureAwait(false);
-        var refConfigAfter = await refHandlerSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(false);
+        var refConfigAfter = (GameConfiguration)await refHandlerSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(false);
 
         Assert.Multiple(() =>
         {
             Assert.That(adminConfig.ExperienceRate, Is.EqualTo(77.0f), "Admin panel's open edit must survive reference handler reload.");
             Assert.That(refConfigAfter.ExperienceRate, Is.EqualTo(1.0f), "Reference handler reload must keep reading committed DB state.");
+            Assert.That(refConfigAfter, Is.Not.SameAs(adminConfig), "Reloaded reference handler config must remain a separate instance.");
+            Assert.That(refConfigAfter, Is.Not.SameAs(refConfig), "ForceDiscardChangesAsync must create a fresh context and graph.");
         });
     }
 }
