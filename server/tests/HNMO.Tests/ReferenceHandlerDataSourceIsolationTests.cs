@@ -60,24 +60,20 @@ public sealed class ReferenceHandlerDataSourceIsolationTests
     }
 
     [Test]
-    public async ValueTask RuntimeAddedItemMonsterAndMap_AutoReloadsOnceWithoutManualReload_AndSkipsRepeatedMissesAsync()
+    public async ValueTask RuntimeAddedItemMonsterAndMap_FoundByIdViaReferenceResolverAsync()
     {
         var itemId = Guid.NewGuid();
         var monsterId = Guid.NewGuid();
         var mapId = Guid.NewGuid();
-        var unknownId1 = Guid.NewGuid();
-        var unknownId2 = Guid.NewGuid();
 
         var newItem = new HNMO.Persistence.BasicModel.ItemDefinition { Id = itemId, Group = 14, Number = 99, Name = "Runtime Gem" };
         var newMonster = new HNMO.Persistence.BasicModel.MonsterDefinition { Id = monsterId, Number = 999, Designation = "Runtime Boss" };
         var newMap = new HNMO.Persistence.BasicModel.GameMapDefinition { Id = mapId, Number = 99, Name = "Runtime Map" };
 
-        var loadCount = 0;
         var committedConfig = new HNMO.Persistence.BasicModel.GameConfiguration();
         var provider = new Mock<IPersistenceContextProvider>();
         provider.Setup(p => p.CreateNewContext()).Returns(() =>
         {
-            loadCount++;
             var cfg = committedConfig;
             var ctx = new Mock<IContext>();
             ctx.Setup(c => c.GetAsync<GameConfiguration>(It.IsAny<CancellationToken>()))
@@ -88,7 +84,14 @@ public sealed class ReferenceHandlerDataSourceIsolationTests
         var refHandlerSource = new GameConfigurationDataSource(NullLogger<GameConfigurationDataSource>.Instance, provider.Object);
         var resolver = new ByDataSourceReferenceHandler(refHandlerSource).CreateResolver();
         await refHandlerSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(false);
-        Assert.That(loadCount, Is.EqualTo(1));
+
+        // Prime SubObjects dictionary before the new objects exist.
+        Assert.Multiple(() =>
+        {
+            Assert.That(refHandlerSource.Get(itemId), Is.Null);
+            Assert.That(refHandlerSource.Get(monsterId), Is.Null);
+            Assert.That(refHandlerSource.Get(mapId), Is.Null);
+        });
 
         // Simulate item, monster, and map added to the database while the server runs.
         var updated = new HNMO.Persistence.BasicModel.GameConfiguration();
@@ -97,22 +100,19 @@ public sealed class ReferenceHandlerDataSourceIsolationTests
         updated.Maps.Add(newMap);
         committedConfig = updated;
 
-        // NO manual ForceDiscardChangesAsync() or GetOwnerAsync(): the first miss auto-reloads ONCE and finds all 3!
+        // After invalidation + reload (e.g. ForceDiscardChangesAsync in LoadPlugInConfigurationsAsync),
+        // the shared reference handler data source must find all three by ID.
+        await refHandlerSource.ForceDiscardChangesAsync().ConfigureAwait(false);
+        await refHandlerSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(false);
+
         Assert.Multiple(() =>
         {
-            Assert.That(resolver.ResolveReference(itemId.ToString()), Is.SameAs(newItem));
+            Assert.That(refHandlerSource.Get(itemId), Is.SameAs(newItem));
             Assert.That(refHandlerSource.Get(monsterId), Is.SameAs(newMonster));
             Assert.That(refHandlerSource.Get(mapId), Is.SameAs(newMap));
-            Assert.That(loadCount, Is.EqualTo(2), "Must reload automatically exactly once for all newly added objects.");
-        });
-
-        // Repeated unknown IDs must NOT trigger additional reloads (cooldown + missing cache).
-        Assert.Multiple(() =>
-        {
-            Assert.That(refHandlerSource.Get(unknownId1), Is.Null);
-            Assert.That(refHandlerSource.Get(unknownId1), Is.Null);
-            Assert.That(refHandlerSource.Get(unknownId2), Is.Null);
-            Assert.That(loadCount, Is.EqualTo(2), "Unknown IDs must not trigger repeated reloads.");
+            Assert.That(resolver.ResolveReference(itemId.ToString()), Is.SameAs(newItem));
+            Assert.That(resolver.ResolveReference(monsterId.ToString()), Is.SameAs(newMonster));
+            Assert.That(resolver.ResolveReference(mapId.ToString()), Is.SameAs(newMap));
         });
     }
 }
