@@ -101,6 +101,7 @@ internal sealed class HostWindowForm : Form
     private readonly HostSetupPanel _setupPanel;
     private bool _setupOpenedFromSettings;
     private bool _setupCompleted;
+    private bool _fullWindowSetupActive;
     private bool _sawNoHostAccount;
     private Icon? _customWindowIcon;
     private int _selectedSection;
@@ -1704,8 +1705,14 @@ internal sealed class HostWindowForm : Form
         var showSetup = forceShowForNewAccount
             || HostSetupFlow.ShouldShowSetupByItself(!this.NoHostAccount, this._setupCompleted)
             || this._setupOpenedFromSettings;
-        // Only until the host account exists: afterwards the host needs Stop and Restart beside an unfinished setup.
-        var fullWindowSetup = showSetup && this.NoHostAccount && this._setupPanel.IsWebViewAvailable;
+        // Only when HNMO is ready, no interrupted restore waits, and the host account doesn't exist yet:
+        // otherwise startup progress, "Get my data back", and Stop/Restart must stay visible.
+        var fullWindowSetup = showSetup
+            && this.NoHostAccount
+            && this._setupPanel.IsWebViewAvailable
+            && this.HnmoUp
+            && !this.HasInterruptedRestore;
+        this._fullWindowSetupActive = fullWindowSetup;
         this._setupPanel.Visible = showSetup;
         this._headerPanel.Visible = !fullWindowSetup;
         this._bannersContainer.Visible = !fullWindowSetup;
@@ -2049,8 +2056,9 @@ internal sealed class HostWindowForm : Form
         this._interruptedRestoreText.Text = this.T(
             $"The seasons can't start now. Your data from before the restore ({TrayState.FormatOrDash(this._interruptedRestoreTime)}) is safe.",
             $"Hiện chưa bật được season nào. Dữ liệu trước khi khôi phục ({TrayState.FormatOrDash(this._interruptedRestoreTime)}) vẫn còn.");
-        this._noAccountCard.Visible = this.NoHostAccount;
-        this._bannersContainer.Visible = this.HasInterruptedRestore || showStartup || relayWarning || this._countdownActive || this._hasActionError || this.NoHostAccount;
+        this._noAccountCard.Visible = this.NoHostAccount && !this._fullWindowSetupActive;
+        this._bannersContainer.Visible = !this._fullWindowSetupActive
+            && (this.HasInterruptedRestore || showStartup || relayWarning || this._countdownActive || this._hasActionError || this.NoHostAccount);
         var bw = this.BannerWidth();
         foreach (Control banner in this._bannersContainer.Controls)
         {
