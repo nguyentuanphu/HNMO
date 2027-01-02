@@ -65,7 +65,7 @@ public static class AdminNavHints
         ["arena"] = ("Arena classes and battles", "Lớp & trận Đấu trường"),
         ["server-logs"] = ("Live log and log files", "Log trực tiếp và tệp log"),
         ["updates"] = ("Update HNMO and game data", "Cập nhật HNMO và dữ liệu game"),
-        ["autoplay"] = ("Auto Play, Z / Alt+Z, /offlevel", "Tự động chơi, Z / Alt+Z, /offlevel"),
+        ["autoplay"] = ("Auto Play, Alt+Z, /offlevel", "Tự động chơi, Alt+Z, /offlevel"),
         ["bots"] = ("AI bots, scale & monitor", "Bot AI, số lượng & theo dõi"),
         ["missions-rewards"] = ("Daily missions, coins", "Nhiệm vụ ngày, coin"),
         ["gift-codes"] = ("Make gift codes", "Tạo mã quà tặng"),

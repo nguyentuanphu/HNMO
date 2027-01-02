@@ -144,9 +144,9 @@ public class AutoPlayPageTests
         });
     }
 
-    /// <summary>Verifies English and Vietnamese labels render cleanly across new MU Helper and Autoplay sections.</summary>
-    [TestCase("en", "Auto-stop timer", "Who may use each MU Helper function")]
-    [TestCase("vi", "Hẹn giờ tự dừng", "Ai được dùng từng chức năng MU Helper")]
+    /// <summary>Verifies English and Vietnamese labels render cleanly across unified Auto Play sections.</summary>
+    [TestCase("en", "Auto-stop timer", "Who may use each Auto Play function")]
+    [TestCase("vi", "Hẹn giờ tự dừng", "Ai được dùng từng chức năng Tự động chơi")]
     public void RendersNewSectionsInEnglishAndVietnamese(string lang, string expectedUltimateText, string expectedHelperText)
     {
         using var page = CreateHelperPage(lang);
