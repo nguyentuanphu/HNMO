@@ -170,6 +170,11 @@ export class Inventory {
   private pendingMoveTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingMoveItem: Item | undefined;
   private timedOutMoves: TimedOutMove[] = [];
+  private movingMoney = false;
+  private movingMoneyTimer: ReturnType<typeof setTimeout> | null = null;
+  private buyingPending = false;
+  private buyingPendingTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly repairPendingSlots = new Map<number, ReturnType<typeof setTimeout>>();
 
   constructor(connection: Connection, { money = 0 }: { money?: number } = {}) {
     this.connection = connection;
@@ -204,6 +209,29 @@ export class Inventory {
     }
     this.pendingMove = null;
     this.pendingMoveItem = undefined;
+  }
+
+  private clearPendingAction(which: 'money' | 'buy'): void {
+    if (which === 'money') {
+      this.movingMoney = false;
+      if (this.movingMoneyTimer !== null) { clearTimeout(this.movingMoneyTimer); this.movingMoneyTimer = null; }
+    } else {
+      this.buyingPending = false;
+      if (this.buyingPendingTimer !== null) { clearTimeout(this.buyingPendingTimer); this.buyingPendingTimer = null; }
+    }
+  }
+
+  private clearRepairPending(slot?: number): void {
+    if (slot === undefined) {
+      for (const timer of this.repairPendingSlots.values()) clearTimeout(timer);
+      this.repairPendingSlots.clear();
+      return;
+    }
+    const timer = this.repairPendingSlots.get(slot);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      this.repairPendingSlots.delete(slot);
+    }
   }
 
   handle(bytes: Uint8Array): void {
@@ -244,9 +272,11 @@ export class Inventory {
       this.openWindow = bytes[data];
       this.changed('window');
     } else if (c1 && code === 0x32 && bytes[data] === 0xff && bytes.length <= 4) {
+      this.clearPendingAction('buy');
       this.changed('buyFailed'); // NpcItemBuyFailed
     } else if (c1 && code === 0x32 && bytes.length > 5) {
       // ItemBought: the bought item's place in the bag
+      this.clearPendingAction('buy');
       this.items.set(bytes[data], decodeItem(bytes, data + 1));
       this.changed('inventory');
     } else if (c3 && code === 0x33) {
@@ -258,9 +288,11 @@ export class Inventory {
       this.changed('money');
     } else if (c1 && code === 0x34) {
       // ItemRepairResponse: the money left after the repair (durabilities come as their own packets)
+      this.clearRepairPending();
       this.money = u32le(bytes, data + 1);
       this.changed('money');
     } else if (c3 && code === 0x22 && bytes[data] === 0xfe) {
+      this.clearRepairPending(0xff);
       this.money = u32be(bytes, data + 1);
       this.changed('money');
     } else if (c3 && code === 0x22 && bytes.length > 5) {
@@ -328,7 +360,9 @@ export class Inventory {
       this.items.delete(bytes[data]);
       this.changed('inventory');
     } else if (c1 && code === 0x2a) {
-      const item = this.items.get(bytes[data]);
+      const slot = bytes[data];
+      this.clearRepairPending(slot);
+      const item = this.items.get(slot);
       if (item) { item.durability = bytes[data + 1]; this.changed('inventory'); }
     } else if (c1 && code === 0xf3 && bytes[data] === 0x14) {
       this.items.set(bytes[data + 1], decodeItem(bytes, data + 2));
@@ -339,10 +373,12 @@ export class Inventory {
       if (item) { item.expiresAt = u32le(bytes, 8); this.changed('inventory'); }
     } else if (c1 && code === 0x81) {
       // VaultMoneyUpdate
+      this.clearPendingAction('money');
       this.vaultMoney = u32le(bytes, data + 1);
       this.money = u32le(bytes, data + 5);
       this.changed('money');
     } else if (c1 && code === 0x82) {
+      this.clearPendingAction('money');
       this.openWindow = null;
       this.vault.clear();
       this.changed('window');
@@ -380,12 +416,20 @@ export class Inventory {
   }
 
   moveMoney(toVault: boolean, amount: number): void {
+    if (this.movingMoney) return;
+    this.movingMoney = true;
+    if (this.movingMoneyTimer !== null) clearTimeout(this.movingMoneyTimer);
+    this.movingMoneyTimer = setTimeout(() => this.clearPendingAction('money'), 6000);
     this.connection.send('ClientToServer', 'VaultMoveMoneyRequest', { Direction: toVault ? 0 : 1, Amount: amount });
   }
 
   // The merchant's window: buying (BuyItemFromNpcRequest), selling (SellItemToNpcRequest), repairing
   // (RepairItemRequest: 0xFF repairs everything; selfRepair is the inventory's own repair button).
   buy(shopSlot: number): void {
+    if (this.buyingPending) return;
+    this.buyingPending = true;
+    if (this.buyingPendingTimer !== null) clearTimeout(this.buyingPendingTimer);
+    this.buyingPendingTimer = setTimeout(() => this.clearPendingAction('buy'), 6000);
     this.connection.send('ClientToServer', 'BuyItemFromNpcRequest', { ItemSlot: shopSlot });
   }
 
@@ -398,6 +442,9 @@ export class Inventory {
   }
 
   repair(slot: number, selfRepair: boolean): void {
+    if (this.repairPendingSlots.has(slot)) return;
+    const timer = setTimeout(() => this.clearRepairPending(slot), 6000);
+    this.repairPendingSlots.set(slot, timer);
     this.connection.send('ClientToServer', 'ItemRepair', { InventoryItemSlot: slot, IsSelfRepair: selfRepair });
   }
 
