@@ -782,12 +782,12 @@ case "$RUNTIME" in
     mkdir -p "$OUT/launcher"
     cp "$WEB/tools/hnmo/launcher/hnmo-tray.ps1" "$WEB/tools/hnmo/launcher/start-hidden.vbs" "$OUT/launcher/"
     if [ "$RUNTIME" = "win-x64" ] || [ "$RUNTIME" = "portable" ]; then
-      dotnet publish "$WEB/tray/HNMO.Tray.csproj" -c Release -r win-x64 --no-self-contained -o "$OUT/launcher/" -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false "${HNMO_PACKAGED_PROPS[@]}" -p:SatelliteResourceLanguages=en%3Bvi
-      rm -f "$OUT/launcher/"*.pdb
+      dotnet publish "$WEB/tray/HNMO.Tray.csproj" -c Release -r win-x64 --self-contained -o "$OUT/launcher/" -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false "${HNMO_PACKAGED_PROPS[@]}" -p:SatelliteResourceLanguages=en%3Bvi
+      rm -f "$OUT/launcher/"*.pdb "$OUT/launcher/"*.xml
       if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ] && [ -f "$OUT/launcher/Start HNMO.dll" ]; then
         echo "Obfuscating tray launcher (Obfuscar)"
         TRAY_SEARCH_FILE="$BUILD_META_DIR/tray-search.txt"
-        (dotnet msbuild "$WEB/tray/HNMO.Tray.csproj" -p:Configuration=Release -p:RuntimeIdentifier=win-x64 -p:SelfContained=false -t:ResolveReferences -getItem:ReferencePath -v:q -nologo \
+        (dotnet msbuild "$WEB/tray/HNMO.Tray.csproj" -p:Configuration=Release -p:RuntimeIdentifier=win-x64 -p:SelfContained=true -t:ResolveReferences -getItem:ReferencePath -v:q -nologo \
           | python3 -c 'import json,os,sys; raw=sys.stdin.read(); i=raw.find("{"); data=json.loads(raw[i:]) if i>=0 else {}; items=data.get("Items",{}).get("ReferencePath",[]); print("\n".join(sorted({os.path.dirname(p["FullPath"]) for p in items if p.get("FullPath")})))' \
           > "$TRAY_SEARCH_FILE") || : > "$TRAY_SEARCH_FILE"
         node "$OBF_RUNNER" --config "$WEB/tools/hnmo/obfuscar-tray.xml.in" --in-dir "$OUT/launcher" --net-major "$NET_MAJOR" --desktop --search-file "$TRAY_SEARCH_FILE"
