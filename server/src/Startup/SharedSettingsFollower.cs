@@ -4,8 +4,10 @@
 
 namespace HNMO.Startup;
 
+using System.Text.Json.Nodes;
 using System.Threading;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.Interfaces;
 using HNMO.PlugIns;
 using Microsoft.Extensions.Hosting;
@@ -59,7 +61,13 @@ internal sealed class SharedSettingsFollower(PlugInManager plugInManager, ILogge
             try
             {
                 var configuration = this.CreateConfiguration(row, plugInType);
-                if (plugInManager.GetConfiguration(row.TypeId) is { } current
+                var current = plugInManager.GetConfiguration(row.TypeId);
+                if (ClassicRules.Active && row.TypeId == typeof(VipPlugIn).GUID && current?.CustomConfiguration is { Length: > 0 } localJson)
+                {
+                    configuration.CustomConfiguration = PreserveLocalClassicOptInIfSharedUnmigrated(configuration.CustomConfiguration, localJson);
+                }
+
+                if (current is not null
                     && current.IsActive == configuration.IsActive
                     && current.CustomConfiguration == configuration.CustomConfiguration)
                 {
@@ -139,5 +147,39 @@ internal sealed class SharedSettingsFollower(PlugInManager plugInManager, ILogge
         }
 
         return configuration;
+    }
+
+    internal static string? PreserveLocalClassicOptInIfSharedUnmigrated(string? sharedJson, string localJson)
+    {
+        if (string.IsNullOrWhiteSpace(sharedJson) || string.IsNullOrWhiteSpace(localJson))
+        {
+            return sharedJson;
+        }
+
+        if (JsonNode.Parse(sharedJson) is not JsonObject sharedObj
+            || JsonNode.Parse(localJson) is not JsonObject localObj)
+        {
+            return sharedJson;
+        }
+
+        var sharedMigrated = sharedObj.FirstOrDefault(p => string.Equals(p.Key, "ClassicOptInMigrated", StringComparison.OrdinalIgnoreCase)).Value?.GetValue<bool>() is true;
+        if (sharedMigrated)
+        {
+            return sharedJson;
+        }
+
+        foreach (var propName in new[] { "ClassicOptIn", "ClassicOptInMigrated" })
+        {
+            var localEntry = localObj.FirstOrDefault(p => string.Equals(p.Key, propName, StringComparison.OrdinalIgnoreCase));
+            if (localEntry.Key is null)
+            {
+                continue;
+            }
+
+            var existingKey = sharedObj.FirstOrDefault(p => string.Equals(p.Key, propName, StringComparison.OrdinalIgnoreCase)).Key ?? propName;
+            sharedObj[existingKey] = localEntry.Value?.DeepClone();
+        }
+
+        return sharedObj.ToJsonString();
     }
 }

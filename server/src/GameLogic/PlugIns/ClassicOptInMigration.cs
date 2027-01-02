@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.Collections.Concurrent;
 using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.Vip;
@@ -15,6 +16,30 @@ using HNMO.GameLogic.PlugIns.Vip;
 /// </summary>
 public static class ClassicOptInMigration
 {
+    private static readonly ConcurrentDictionary<Guid, bool> UncertainPlugIns = new();
+
+    /// <summary>Records whether the startup migration for <paramref name="plugInTypeId"/> failed or was uncertain.</summary>
+    /// <param name="plugInTypeId">The plug-in type GUID.</param>
+    /// <param name="uncertain"><see langword="true"/> when startup check failed/could not persist; <see langword="false"/> to clear.</param>
+    public static void SetUncertain(Guid plugInTypeId, bool uncertain)
+    {
+        if (uncertain)
+        {
+            UncertainPlugIns[plugInTypeId] = true;
+        }
+        else
+        {
+            UncertainPlugIns.TryRemove(plugInTypeId, out _);
+        }
+    }
+
+    /// <summary>Gets whether the startup migration for <paramref name="plugInTypeId"/> failed or was uncertain.</summary>
+    /// <param name="plugInTypeId">The plug-in type GUID.</param>
+    /// <returns><see langword="true"/> if uncertain (fail-open: keep feature ON for this server).</returns>
+    public static bool IsUncertain(Guid plugInTypeId) => UncertainPlugIns.ContainsKey(plugInTypeId);
+
+    /// <summary>Clears all recorded migration uncertainty flags (for tests).</summary>
+    public static void ClearUncertain() => UncertainPlugIns.Clear();
     /// <summary>Applies the one-time migration for Item Market.</summary>
     /// <param name="config">The market configuration.</param>
     /// <param name="isClassic">Whether the realm runs Classic 0.97d.</param>

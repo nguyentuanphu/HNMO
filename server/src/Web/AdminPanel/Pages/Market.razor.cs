@@ -24,6 +24,7 @@ using Microsoft.Extensions.Logging;
 public partial class Market : ComponentBase
 {
     private static readonly TimeZoneInfo SydneyZone = ResolveSydneyZone();
+    private bool _initialClassicOptIn;
     private MarketConfiguration? _configuration;
     private PlugInSettingsEdit? _edit;
     private bool _isActive;
@@ -193,6 +194,7 @@ public partial class Market : ComponentBase
             var configuration = saved ?? new MarketConfiguration();
             configuration = JsonSerializer.Deserialize<MarketConfiguration>(JsonSerializer.Serialize(configuration)) ?? new MarketConfiguration();
             this._configuration = configuration;
+            this._initialClassicOptIn = configuration.ClassicOptIn;
             this._bannedText = string.Join(Environment.NewLine, configuration.BannedItems);
 
             var store = MarketStore.Open(configuration.FileName);
@@ -503,8 +505,9 @@ public partial class Market : ComponentBase
         this._isSaving = true;
         try
         {
-            configuration.ClassicOptInMigrated = true;
+            configuration.ClassicOptInMigrated = configuration.ClassicOptInMigrated || configuration.ClassicOptIn != this._initialClassicOptIn;
             await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, configuration, this._isActive).ConfigureAwait(true);
+            this._initialClassicOptIn = configuration.ClassicOptIn;
 
             this.ToastService.ShowSuccess(L("Saved Item Market settings.", "Đã lưu cài đặt Chợ vật phẩm."));
             await this.LoadAsync().ConfigureAwait(true);

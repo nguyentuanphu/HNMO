@@ -34,6 +34,7 @@ public partial class EscrowContracts : ComponentBase
 {
     private static readonly string[] LedgerKinds = ["TopUp", "CashSaleSpend", "CashSaleProceeds", "ConvertToCoins", "CashOutRequest", "CashOutPaid", "CashOutRefused", "Fee"];
 
+    private bool _initialClassicOptIn;
     private EscrowConfiguration? _configuration;
     private List<EscrowContract> _contracts = [];
     private List<EscrowContract> _hostContracts = [];
@@ -562,6 +563,7 @@ public partial class EscrowContracts : ComponentBase
             var cfg = saved ?? new EscrowConfiguration();
             this._configuration = JsonSerializer.Deserialize<EscrowConfiguration>(JsonSerializer.Serialize(cfg))
                 ?? new EscrowConfiguration();
+            this._initialClassicOptIn = this._configuration.ClassicOptIn;
             if (!exists || !isActive)
             {
                 this._configuration.Enabled = false;
@@ -676,8 +678,9 @@ public partial class EscrowContracts : ComponentBase
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
-            cfg.ClassicOptInMigrated = true;
+            cfg.ClassicOptInMigrated = cfg.ClassicOptInMigrated || cfg.ClassicOptIn != this._initialClassicOptIn;
             await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, cfg.Enabled).ConfigureAwait(true);
+            this._initialClassicOptIn = cfg.ClassicOptIn;
 
             this.ToastService.ShowSuccess(L("Saved escrow settings.", "Đã lưu cấu hình hợp đồng ký gửi."));
             await this.LoadAsync().ConfigureAwait(true);

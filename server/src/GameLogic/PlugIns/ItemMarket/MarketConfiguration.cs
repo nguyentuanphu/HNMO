@@ -104,5 +104,6 @@ public sealed class MarketConfiguration
     public int MaxAuditEntries { get; set; } = 500;
 
     /// <summary>Gets or sets a value indicating whether the one-time Classic opt-in migration has already run.</summary>
+    [System.ComponentModel.Browsable(false)]
     public bool ClassicOptInMigrated { get; set; }
 }

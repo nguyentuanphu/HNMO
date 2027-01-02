@@ -57,10 +57,13 @@ internal static class PlugInDefaults
     /// <returns>Whether they say the same.</returns>
     public static bool IsSame(string? first, string? second) => JsonNode.DeepEquals(Parse(first), Parse(second));
 
-    /// <summary>Tells whether a setting stays when others take the place of the settings: a file holds what players own or were promised, and a secret can't be made again.</summary>
+    /// <summary>Tells whether a setting stays when others take the place of the settings: a file holds what players own or were promised, a secret can't be made again, and Classic opt-in state belongs to this season.</summary>
     /// <param name="property">The setting.</param>
     /// <returns>Whether it stays.</returns>
-    public static bool IsKept(PropertyInfo property) => PanelPlugInState.IsSecret(property) || property.Name.EndsWith("FileName", StringComparison.Ordinal);
+    public static bool IsKept(PropertyInfo property) =>
+        PanelPlugInState.IsSecret(property)
+        || property.Name.EndsWith("FileName", StringComparison.Ordinal)
+        || property.Name is "ClassicOptIn" or "ClassicOptInMigrated";
 
     private static JsonObject? Parse(string? json)
     {

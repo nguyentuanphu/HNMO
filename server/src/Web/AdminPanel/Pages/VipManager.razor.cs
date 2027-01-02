@@ -32,6 +32,7 @@ public partial class VipManager
     private readonly Dictionary<(VipLevel Level, int Index), string> _invalidOfferDays = new();
     private readonly Dictionary<(VipLevel Level, int Index), string> _invalidOfferPrices = new();
     private VipAdminSnapshot? _snapshot;
+    private bool _initialClassicOptIn;
     private VipConfiguration _configuration = new();
     private PlugInSettingsEdit? _edit;
     private List<VipAuditEntry> _auditEntries = [];
@@ -230,6 +231,7 @@ public partial class VipManager
         if (resetEditor)
         {
             this._configuration = JsonSerializer.Deserialize<VipConfiguration>(JsonSerializer.Serialize(this._snapshot.Configuration))!;
+            this._initialClassicOptIn = this._configuration.ClassicOptIn;
             if (!this._snapshot.IsActive)
             {
                 this._configuration.Enabled = false;
@@ -329,8 +331,9 @@ public partial class VipManager
         {
             // The switch is saved after the settings, so that a failure of the second step can be told from one of the first.
             var isActive = this._snapshot?.IsActive is true;
-            this._configuration.ClassicOptInMigrated = true;
+            this._configuration.ClassicOptInMigrated = this._configuration.ClassicOptInMigrated || this._configuration.ClassicOptIn != this._initialClassicOptIn;
             await this._edit!.SaveAsync(this.PersistenceContextProvider, this.Plugins, this._configuration, isActive).ConfigureAwait(true);
+            this._initialClassicOptIn = this._configuration.ClassicOptIn;
             settingsSaved = true;
             if (isActive != targetActive)
             {

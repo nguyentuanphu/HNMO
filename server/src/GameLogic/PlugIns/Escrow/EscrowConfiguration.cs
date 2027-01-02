@@ -186,5 +186,6 @@ public sealed class EscrowConfiguration
     public long TradeCreditCashOutMonthlyLimitUnits { get; set; } = 20_000;
 
     /// <summary>Gets or sets a value indicating whether the one-time Classic opt-in migration has already run.</summary>
+    [System.ComponentModel.Browsable(false)]
     public bool ClassicOptInMigrated { get; set; }
 }

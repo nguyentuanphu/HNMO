@@ -64,11 +64,17 @@ public sealed class ClassicOptInMigrationService(
                 var saved = await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 if (saved)
                 {
+                    ClassicOptInMigration.SetUncertain(typeof(MarketPlugIn).GUID, false);
+                    ClassicOptInMigration.SetUncertain(typeof(EscrowContractsPlugIn).GUID, false);
+                    ClassicOptInMigration.SetUncertain(typeof(VipPlugIn).GUID, false);
                     logger.LogInformation("Applied one-time Classic 0.97d opt-in migration for active Market/Escrow/VIP functions.");
                 }
                 else
                 {
-                    logger.LogWarning("Classic 0.97d opt-in migration did not persist changes (SaveChangesAsync returned false); will retry next start.");
+                    ClassicOptInMigration.SetUncertain(typeof(MarketPlugIn).GUID, true);
+                    ClassicOptInMigration.SetUncertain(typeof(EscrowContractsPlugIn).GUID, true);
+                    ClassicOptInMigration.SetUncertain(typeof(VipPlugIn).GUID, true);
+                    logger.LogWarning("Classic 0.97d opt-in migration did not persist changes (SaveChangesAsync returned false); keeping functions enabled and will retry next start.");
                 }
             }
         }
@@ -78,7 +84,10 @@ public sealed class ClassicOptInMigrationService(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Classic 0.97d opt-in migration failed on startup and will retry at the next start.");
+            ClassicOptInMigration.SetUncertain(typeof(MarketPlugIn).GUID, true);
+            ClassicOptInMigration.SetUncertain(typeof(EscrowContractsPlugIn).GUID, true);
+            ClassicOptInMigration.SetUncertain(typeof(VipPlugIn).GUID, true);
+            logger.LogError(ex, "Classic 0.97d opt-in migration failed on startup; keeping functions enabled and will retry at the next start.");
         }
     }
 
@@ -118,7 +127,8 @@ public sealed class ClassicOptInMigrationService(
                 || d.PendingDeliveries.Count > 0
                 || d.PendingZen.Count > 0
                 || d.PendingCoinPayouts.Count > 0
-                || d.PendingPurchases.Count > 0);
+                || d.PendingPurchases.Count > 0
+                || d.AuditLog.Count > 0);
         }
 
         if (!ClassicOptInMigration.ApplyOnce(cfg, isClassic: true, hasActive))
@@ -149,7 +159,7 @@ public sealed class ClassicOptInMigrationService(
         if (path is not null && File.Exists(path))
         {
             hasActive = EscrowStore.Open(cfg.FileName).Read(d =>
-                d.Contracts.Any(c => c.Status is EscrowContractStatus.Open or EscrowContractStatus.Frozen or EscrowContractStatus.ReservedForPayment or EscrowContractStatus.BuyerMarkedPaid or EscrowContractStatus.Disputed)
+                d.Contracts.Count > 0
                 || d.OwedDeliveries.Count > 0
                 || d.TradeCreditAccounts.Values.Any(c => c.SpendableUnits > 0 || c.LockedCashOutUnits > 0));
         }

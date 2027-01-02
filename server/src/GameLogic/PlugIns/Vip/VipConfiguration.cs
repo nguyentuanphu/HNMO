@@ -16,6 +16,7 @@ public sealed class VipConfiguration
     public bool ClassicOptIn { get; set; } = false;
 
     /// <summary>Gets or sets a value indicating whether the one-time Classic opt-in migration has already run.</summary>
+    [System.ComponentModel.Browsable(false)]
     public bool ClassicOptInMigrated { get; set; }
 
     /// <summary>Returns whether VIP is active for the given realm mode.</summary>

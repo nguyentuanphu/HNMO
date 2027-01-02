@@ -26,7 +26,7 @@ public sealed class VipPlugIn : IPlayerStateChangedPlugIn, IPeriodicTaskPlugIn, 
     public VipConfiguration? Configuration { get; set; }
 
     /// <summary>Gets a value indicating whether VIP is allowed in the current realm (OFF by default on Classic 0.97d).</summary>
-    public bool IsActiveForCurrentRealm => !ClassicRules.Active || (this.Configuration ?? new VipConfiguration()).ClassicOptIn;
+    public bool IsActiveForCurrentRealm => !ClassicRules.Active || ClassicOptInMigration.IsUncertain(typeof(VipPlugIn).GUID) || (this.Configuration ?? new VipConfiguration()).ClassicOptIn;
 
     /// <summary>Gets whether VIP perks are allowed in a game context (always true outside Classic; requires <see cref="VipConfiguration.ClassicOptIn"/> on Classic).</summary>
     /// <param name="context">The game context.</param>
