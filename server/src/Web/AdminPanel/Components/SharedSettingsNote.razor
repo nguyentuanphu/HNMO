@@ -6,10 +6,24 @@
 @using static HNMO.Web.AdminPanel.Components.EasyForm.EventText
 @implements IDisposable
 @inject IServiceProvider Services
+@inject NavigationManager Navigation
 
 @* On the Shared Host, a page with settings of the whole server says when the games don't use them yet: each season
-   keeps its own until the host saves them here for the first time. *@
-@if (this._isUnsaved)
+   keeps its own until the host saves them here for the first time. On a season's panel under the Shared Host,
+   the same component shows one common notice with a button to open that page on the Shared Host. *@
+@if (this._sharedHostUrl is { } sharedUrl)
+{
+    <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2" role="status" id="shared-settings-readonly-note">
+        <span>@(string.Equals(this.Route, "vip", StringComparison.OrdinalIgnoreCase)
+            ? L("VIP settings are shared by all seasons.", "Cài đặt VIP dùng chung cho mọi season.")
+            : L("These settings are shared by all seasons.", "Các cài đặt này dùng chung cho mọi season."))</span>
+        <a class="btn btn-primary btn-sm" id="shared-settings-open-host" href="@sharedUrl" target="_top"
+           title="@L("Open this page on the Shared Host panel to change these settings.", "Mở trang này trên bảng điều khiển Shared Host để đổi các cài đặt này.")">
+            @L("Change them here", "Đổi ở đây")
+        </a>
+    </div>
+}
+else if (this._isUnsaved)
 {
     <div class="alert alert-info" role="status" id="shared-settings-note">
         @L("Each season still uses its own setting until you save here.", "Mỗi season vẫn dùng cài đặt riêng cho đến khi bạn lưu ở đây.")
@@ -18,6 +32,7 @@
 
 @code {
     private bool _isUnsaved;
+    private string? _sharedHostUrl;
     private string? _checkedRoute;
 
     /// <summary>Gets or sets the route of the open page.</summary>
@@ -56,29 +71,42 @@
     private async Task CheckAsync()
     {
         var route = this.Route;
-        var plugIns = SharedPlugInSettingsCatalog.TypeIds.Where(id => string.Equals(PlugInPages.For(id), route, StringComparison.OrdinalIgnoreCase)).ToList();
+        var cleanRoute = route.Trim().TrimStart('/');
+        var plugIns = SharedPlugInSettingsCatalog.TypeIds.Where(id => string.Equals(PlugInPages.For(id), cleanRoute, StringComparison.OrdinalIgnoreCase)).ToList();
         var isUnsaved = false;
-        if (plugIns.Count > 0
-            && SharedPlugInSettingsRegistry.Current is { } store
-            && HnmoSeasonInstance.IsStandaloneSharedHostEnabled())
+        string? sharedHostUrl = null;
+        if (plugIns.Count > 0)
         {
-            try
+            var hostMode = (this.Services.GetService(typeof(AdminWriteSettings)) as AdminWriteSettings)?.HostMode ?? HnmoHostMode.AllInOne;
+            var sharedPanel = SeasonPanels.SharedHostOfSeason(SeasonPanels.ForServices(this.Services, this.Navigation.BaseUri, this.Navigation.Uri));
+            if (sharedPanel?.Url is { } baseUrl
+                && (hostMode == HnmoHostMode.Realm || (hostMode != HnmoHostMode.Shared && HnmoSeasonInstance.IsSplitSeasonSixEnabled())))
             {
-                foreach (var plugIn in plugIns)
-                {
-                    isUnsaved |= await store.GetAsync(plugIn).ConfigureAwait(true) is not { IsSavedByHost: true };
-                }
+                sharedHostUrl = baseUrl + cleanRoute;
             }
-            catch (Exception ex)
+            else if (sharedPanel is null
+                && SharedPlugInSettingsRegistry.Current is { } store
+                && HnmoSeasonInstance.IsStandaloneSharedHostEnabled())
             {
-                // The page itself says when the settings can't be read.
-                this.Services.GetService<ILogger<SharedSettingsNote>>()?.LogWarning(ex, "Can't read whether the shared settings of {Route} were saved.", route);
+                try
+                {
+                    foreach (var plugIn in plugIns)
+                    {
+                        isUnsaved |= await store.GetAsync(plugIn).ConfigureAwait(true) is not { IsSavedByHost: true };
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // The page itself says when the settings can't be read.
+                    this.Services.GetService<ILogger<SharedSettingsNote>>()?.LogWarning(ex, "Can't read whether the shared settings of {Route} were saved.", route);
+                }
             }
         }
 
         if (route == this.Route)
         {
             this._isUnsaved = isUnsaved;
+            this._sharedHostUrl = sharedHostUrl;
         }
     }
 }

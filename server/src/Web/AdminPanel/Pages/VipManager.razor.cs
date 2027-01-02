@@ -11,6 +11,7 @@ using System.Text.Json.Nodes;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Vip;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Components.EasyForm;
@@ -125,6 +126,16 @@ public partial class VipManager
     {
         this._message = message;
         this._messageIsWarning = isWarning && message is not null;
+    }
+
+    private bool IsSharedSettingsReadOnly
+    {
+        get
+        {
+            var hostMode = (this.Services.GetService(typeof(AdminWriteSettings)) as AdminWriteSettings)?.HostMode ?? HnmoHostMode.AllInOne;
+            return hostMode == HnmoHostMode.Realm
+                || (hostMode != HnmoHostMode.Shared && HnmoSeasonInstance.IsSplitSeasonSixEnabled());
+        }
     }
 
     private bool HasOfferInputErrors() => this._invalidOfferDays.Count > 0 || this._invalidOfferPrices.Count > 0;
