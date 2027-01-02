@@ -25,6 +25,25 @@ public sealed class PostgresArcaBattleDeliveryLedger
             created_at_utc timestamptz NOT NULL);
         """;
 
+    /// <summary>Maximum Zen or WCoinC balance enforced during transactional reward payout.</summary>
+    public const int MaxCurrencyBalance = 2_000_000_000;
+
+    /// <summary>Parameterized SQL crediting Zen to the character's inventory <c>ItemStorage</c> row.</summary>
+    public const string CreditZenSql =
+        """
+        UPDATE data."ItemStorage"
+        SET "Money" = LEAST(2000000000, ("Money"::bigint + $1))::integer
+        WHERE "Id" = (SELECT "InventoryId" FROM data."Character" WHERE lower("Name") = lower($2))
+        """;
+
+    /// <summary>Parameterized SQL crediting WCoinC to the account row with the same upper limit as Zen.</summary>
+    public const string CreditCoinsSql =
+        """
+        UPDATE data."Account"
+        SET "WCoinC" = LEAST(2000000000, ("WCoinC"::bigint + $1))::integer
+        WHERE lower("LoginName") = lower($2)
+        """;
+
     private readonly string _connectionString;
 
     /// <summary>Initializes a new instance of the <see cref="PostgresArcaBattleDeliveryLedger"/> class.</summary>
@@ -86,8 +105,11 @@ public sealed class PostgresArcaBattleDeliveryLedger
     }
 
     /// <summary>
-    /// Writes a player's Zen and coin reward on the SAME PostgreSQL connection and transaction as the receipt row.
-    /// Returns <c>false</c> immediately when <paramref name="hasBagRoom"/> is <c>false</c>, causing the caller to roll back both receipt and reward.
+    /// Writes a player's Zen (into <c>data."ItemStorage"."Money"</c> via <c>data."Character"."InventoryId"</c>)
+    /// and WCoinC (into <c>data."Account"."WCoinC"</c>, clamped at <see cref="MaxCurrencyBalance"/>) on the SAME
+    /// PostgreSQL connection and transaction as the receipt row.
+    /// Returns <c>false</c> when <paramref name="hasBagRoom"/> is <c>false</c> OR when a required character/inventory/account
+    /// row is missing (affected rows != 1), causing the caller to roll back both receipt and reward.
     /// </summary>
     /// <param name="connection">Open PostgreSQL connection.</param>
     /// <param name="transaction">Active transaction holding the receipt insert.</param>
@@ -97,7 +119,7 @@ public sealed class PostgresArcaBattleDeliveryLedger
     /// <param name="coinDelta">WCoinC amount to add (&gt;= 0).</param>
     /// <param name="hasBagRoom">Whether the player's bag has room for accompanying item rewards.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns><c>true</c> if rewards were written inside the transaction; <c>false</c> if refused (e.g. full bag).</returns>
+    /// <returns><c>true</c> if all requested rewards updated exactly 1 row each; <c>false</c> to roll back.</returns>
     public static async Task<bool> WritePlayerRewardAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
@@ -115,34 +137,38 @@ public sealed class PostgresArcaBattleDeliveryLedger
             return false;
         }
 
-        if (zenDelta > 0 && !string.IsNullOrWhiteSpace(characterName))
+        if (zenDelta > 0)
         {
-            await using var zenCmd = new NpgsqlCommand(
-                """
-                UPDATE data."Character"
-                SET "Money" = LEAST(2000000000, ("Money"::bigint + $1))::integer
-                WHERE lower("Name") = lower($2)
-                """,
-                connection,
-                transaction);
+            if (string.IsNullOrWhiteSpace(characterName))
+            {
+                return false;
+            }
+
+            await using var zenCmd = new NpgsqlCommand(CreditZenSql, connection, transaction);
             zenCmd.Parameters.Add(new() { Value = (long)zenDelta });
             zenCmd.Parameters.Add(new() { Value = characterName });
-            await zenCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            var zenRows = await zenCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            if (zenRows != 1)
+            {
+                return false;
+            }
         }
 
-        if (coinDelta > 0 && !string.IsNullOrWhiteSpace(accountLogin))
+        if (coinDelta > 0)
         {
-            await using var coinCmd = new NpgsqlCommand(
-                """
-                UPDATE data."Account"
-                SET "WCoinC" = ("WCoinC"::bigint + $1)::integer
-                WHERE lower("LoginName") = lower($2)
-                """,
-                connection,
-                transaction);
+            if (string.IsNullOrWhiteSpace(accountLogin))
+            {
+                return false;
+            }
+
+            await using var coinCmd = new NpgsqlCommand(CreditCoinsSql, connection, transaction);
             coinCmd.Parameters.Add(new() { Value = (long)coinDelta });
             coinCmd.Parameters.Add(new() { Value = accountLogin });
-            await coinCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            var coinRows = await coinCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            if (coinRows != 1)
+            {
+                return false;
+            }
         }
 
         return true;
