@@ -22,6 +22,7 @@ interface WidgetListing {
 
 interface WidgetState {
   enabled: boolean;
+  isClosing?: boolean;
   listings: WidgetListing[];
   deliveries: { Id?: string; id?: string; NameEn?: string; nameEn?: string; NameVi?: string; nameVi?: string }[];
   pendingZen: number;
@@ -49,7 +50,42 @@ export async function mountMarketWidget(container: HTMLElement, creds: MarketCre
     return (await res.json()) as AccountMarketResponse | { error?: string };
   };
 
+  const formatResult = (code: string | undefined): string => {
+    switch (code) {
+      case 'Success':
+      case 'Bought':
+      case 'OK':
+      case undefined:
+      case '':
+        return tx('Purchase complete! Claim your item in-game (Shift+T).', 'Mua thành công! Vào game bấm Shift+T để nhận đồ.');
+      case 'sold':
+      case 'ListingNotFound':
+        return tx('This item is no longer available.', 'Vật phẩm này không còn được bán.');
+      case 'own':
+        return tx('You cannot buy your own listing.', 'Bạn không thể mua vật phẩm do chính mình đăng.');
+      case 'NotEnoughCoins':
+        return tx('Not enough coins.', 'Không đủ coin.');
+      case 'ItemBound':
+        return tx('This item is bound now and was returned to its seller.', 'Vật phẩm đã bị khóa nên đã được trả lại người bán.');
+      case 'zenGameOnly':
+        return tx('Buy Zen listings in-game (Shift+T).', 'Vật phẩm Zen mua trong game (Shift+T).');
+      default:
+        return tx('Purchase updated. Check your escrow list (Shift+T).', 'Đã cập nhật giao dịch. Kiểm tra danh sách nhận đồ (Shift+T).');
+    }
+  };
+
   const render = (data: AccountMarketResponse, notice?: string) => {
+    const closing = data.state.isClosing === true || !data.state.enabled;
+    const visibleListings = closing
+      ? data.state.listings.filter((l) => l.isMine)
+      : data.state.listings;
+    const hasPending = data.state.deliveries.length > 0 || data.state.pendingZen > 0;
+    if (!data.state.enabled && visibleListings.length === 0 && !hasPending) {
+      container.hidden = true;
+      container.replaceChildren();
+      return;
+    }
+    container.hidden = false;
     container.replaceChildren();
     const coins = document.createElement('p');
     coins.className = 'muted';
@@ -71,7 +107,17 @@ export async function mountMarketWidget(container: HTMLElement, creds: MarketCre
       container.append(escrow);
     }
 
-    for (const l of data.state.listings) {
+    if (closing) {
+      const closingNote = document.createElement('p');
+      closingNote.className = 'muted';
+      closingNote.textContent = tx(
+        'Item Market is closing — you can still cancel your listings and claim items in-game (Shift+T).',
+        'Chợ vật phẩm đang đóng — bạn vẫn có thể hủy tin đăng và nhận lại đồ trong game (Shift+T).',
+      );
+      container.append(closingNote);
+    }
+
+    for (const l of visibleListings) {
       const row = document.createElement('div');
       row.className = 'panel';
       row.style.display = 'flex';
@@ -88,25 +134,48 @@ export async function mountMarketWidget(container: HTMLElement, creds: MarketCre
       if (l.isMine) {
         btn.textContent = tx('Cancel', 'Hủy');
         btn.addEventListener('click', async () => {
-          const next = await post('/portal/market/cancel', l.id);
-          if ('state' in next) render(next, tx('Canceled. Claim item in-game (Shift+T).', 'Đã hủy. Vào game bấm Shift+T để nhận lại đồ.'));
+          if (btn.disabled) return;
+          btn.disabled = true;
+          try {
+            const next = await post('/portal/market/cancel', l.id);
+            if ('state' in next) {
+              render(next, tx('Canceled. Claim item in-game (Shift+T).', 'Đã hủy. Vào game bấm Shift+T để nhận lại đồ.'));
+            } else {
+              render(data, tx('Could not cancel right now. Please try again.', 'Chưa thể hủy lúc này. Vui lòng thử lại.'));
+            }
+          } catch {
+            render(data, tx('Could not reach Item Market.', 'Không thể kết nối Chợ vật phẩm.'));
+          } finally {
+            btn.disabled = false;
+          }
         });
       } else {
         btn.textContent = tx('Buy', 'Mua');
         btn.disabled = l.currency === 'Zen';
         btn.title = l.currency === 'Zen' ? tx('Buy Zen listings in-game (Shift+T).', 'Vật phẩm Zen mua trong game (Shift+T).') : '';
         btn.addEventListener('click', async () => {
-          const next = await post('/portal/market/buy', l.id);
-          if ('state' in next) {
-            const msg = next.state ? `${next.result ?? 'OK'}` : '';
-            render(next, msg);
-          } else if (next.error === 'access') {
-            render(data, tx('Unlock buying in the game first (Shift+T): a one-off fee for your account on this season\'s market.', 'Hãy mở quyền mua trong game trước (Shift+T): phí một lần cho tài khoản ở chợ season này.'));
-          } else if (next.error === 'test_speed') {
-            render(data, tx('A test account can\'t buy after the speed-up was used on this server.', 'Tài khoản thử không thể mua sau khi server này đã dùng tăng tốc.'));
-          } else if (next.error === 'online') {
-            // The account is playing: the purchase waits for the game, where it's made with Shift+T.
-            render(data, tx('You are in the game: buy there (Shift+T), or log out first.', 'Bạn đang trong game: hãy mua trong game (Shift+T), hoặc thoát game trước.'));
+          if (btn.disabled) return;
+          btn.disabled = true;
+          try {
+            const next = await post('/portal/market/buy', l.id);
+            if ('state' in next) {
+              render(next, formatResult(next.result));
+            } else if (next.error === 'access') {
+              render(data, tx('Unlock buying in the game first (Shift+T): a one-off fee for your account on this season\'s market.', 'Hãy mở quyền mua trong game trước (Shift+T): phí một lần cho tài khoản ở chợ season này.'));
+            } else if (next.error === 'test_speed') {
+              render(data, tx('A test account can\'t buy after the speed-up was used on this server.', 'Tài khoản thử không thể mua sau khi server này đã dùng tăng tốc.'));
+            } else if (next.error === 'closing') {
+              render(data, tx('Item Market is closing — buying is disabled. You can still cancel your listings and claim items in-game (Shift+T).', 'Chợ vật phẩm đang đóng — đã tắt chức năng mua. Bạn vẫn có thể hủy tin đăng và nhận lại đồ trong game (Shift+T).'));
+            } else if (next.error === 'online') {
+              // The account is playing: the purchase waits for the game, where it's made with Shift+T.
+              render(data, tx('You are in the game: buy there (Shift+T), or log out first.', 'Bạn đang trong game: hãy mua trong game (Shift+T), hoặc thoát game trước.'));
+            } else {
+              render(data, tx('Could not complete purchase right now. Please try again.', 'Chưa thể mua lúc này. Vui lòng thử lại.'));
+            }
+          } catch {
+            render(data, tx('Could not reach Item Market.', 'Không thể kết nối Chợ vật phẩm.'));
+          } finally {
+            btn.disabled = l.currency === 'Zen';
           }
         });
       }
@@ -120,6 +189,9 @@ export async function mountMarketWidget(container: HTMLElement, creds: MarketCre
     const initial = await post('/portal/market/account');
     if ('state' in initial) {
       render(initial);
+    } else if (initial.error === 'off') {
+      container.hidden = true;
+      container.replaceChildren();
     } else {
       container.innerHTML = `<p class="muted">${tx('Item Market is unavailable.', 'Chợ vật phẩm hiện không khả dụng.')}</p>`;
     }
