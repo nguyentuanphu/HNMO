@@ -452,33 +452,7 @@ public partial class AutoPlay : ComponentBase
                     this.PersistenceContextProvider,
                     typeof(MuHelperFeaturePlugIn),
                     default).ConfigureAwait(true);
-                this._muHelperEnabled = helperCfg?.Enabled is true;
-                if (this.Services.GetService<QuirksAndFunAdminService>() is { } quirksService)
-                {
-                    var quirksState = quirksService.LoadState().ClassicQuirks;
-                    var (finalEnabled, shouldPersist) = HNMO.GameLogic.Classic.ClassicQuirksConfig.MigrateClassicAutoPlayOnce(
-                        this._muHelperEnabled,
-                        quirksState.ClassicAllowMuHelperAutoPlay,
-                        quirksState.ClassicAutoPlayMigrated);
-                    if (shouldPersist)
-                    {
-                        if (finalEnabled && helperCfg is not null && !helperCfg.Enabled)
-                        {
-                            var helperEdit = PlugInSettingsEdit.Of(typeof(MuHelperFeaturePlugIn), helperCfg, helperActive);
-                            helperCfg.Enabled = true;
-                            await helperEdit.SaveAsync(
-                                this.PersistenceContextProvider,
-                                this.PluginOperations,
-                                helperCfg,
-                                true).ConfigureAwait(true);
-                        }
-
-                        this._muHelperEnabled = finalEnabled;
-                        quirksState.ClassicAllowMuHelperAutoPlay = false;
-                        quirksState.ClassicAutoPlayMigrated = true;
-                        quirksService.TrySaveClassicQuirks(quirksState, isClassicRealm: true, isVi: false, out _);
-                    }
-                }
+                this._muHelperEnabled = helperActive && helperCfg?.Enabled is true;
             }
 
             var gameConfiguration = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(true);

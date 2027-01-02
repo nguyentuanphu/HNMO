@@ -211,6 +211,24 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
             return;
         }
 
+        if (HNMO.GameLogic.PlugIns.ClassicRules.Active)
+        {
+            try
+            {
+                await HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.TryMigrateClassicAutoPlayAtStartAsync(
+                    this._gameContext.Configuration,
+                    persistAsync: async () =>
+                    {
+                        using var context = this._gameContext.PersistenceContextProvider.CreateNewConfigurationContext();
+                        await context.SaveChangesAsync().ConfigureAwait(false);
+                    }).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                this._logger.LogWarning(ex, "Classic Auto Play one-time migration did not finish at start and will retry on next start.");
+            }
+        }
+
         if (ResolvedItemStatProfile.GetWearableItemsWithoutProfile(this._gameContext.Configuration) is { Count: > 0 } itemsWithoutProfile)
         {
             const int maximumListedItems = 10;

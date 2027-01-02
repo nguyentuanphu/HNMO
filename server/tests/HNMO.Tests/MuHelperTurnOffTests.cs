@@ -370,6 +370,82 @@ public class MuHelperTurnOffTests
         Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.False);
     }
 
+    /// <summary>Verifies the one-time Classic Auto Play migration runs at server start across all combinations, including inactive+Enabled, Hub closed, and idempotent second start.</summary>
+    [TestCase(false, false, false, false)]
+    [TestCase(false, false, true, true)]
+    [TestCase(true, true, false, true)]
+    [TestCase(true, true, true, true)]
+    [TestCase(false, true, true, true)]
+    [TestCase(false, true, false, false)]
+    public async ValueTask ClassicAutoPlayStartMigration_HandlesAllCombinationsAndSecondStartAsync(
+        bool initialActive,
+        bool initialEnabled,
+        bool legacyQuirksOn,
+        bool expectedOn)
+    {
+        var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-c97-mig-{Guid.NewGuid():N}");
+        System.IO.Directory.CreateDirectory(tempDir);
+        var quirksPath = System.IO.Path.Combine(tempDir, "quirks-and-fun.json");
+        try
+        {
+            var initialDoc = new HNMO.GameLogic.LiveReload.QuirksAndFunPersistedDocument();
+            initialDoc.ClassicQuirks.ClassicAllowMuHelperAutoPlay = legacyQuirksOn;
+            initialDoc.ClassicQuirks.ClassicAutoPlayMigrated = false;
+            System.IO.File.WriteAllText(quirksPath, System.Text.Json.JsonSerializer.Serialize(initialDoc));
+
+            var gameConfig = new GameConfiguration();
+            var row = gameConfig.CreateNew<HNMO.PlugIns.PlugInConfiguration>();
+            row.TypeId = typeof(MuHelperFeaturePlugIn).GUID;
+            row.IsActive = initialActive;
+            row.CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(new MuHelperConfiguration { Enabled = initialEnabled });
+            gameConfig.PlugInConfigurations.Add(row);
+
+            var persistCalls = 0;
+            // Note: Hub quirks gate is not consulted (simulates quirks closed by Hub).
+            var migrated = await HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.TryMigrateClassicAutoPlayAtStartAsync(
+                gameConfig,
+                persistAsync: () =>
+                {
+                    persistCalls++;
+                    return ValueTask.CompletedTask;
+                },
+                quirksFilePath: quirksPath,
+                isClassicOverride: true).ConfigureAwait(false);
+
+            Assert.That(migrated, Is.True);
+            var afterCfg = System.Text.Json.JsonSerializer.Deserialize<MuHelperConfiguration>(row.CustomConfiguration!)!;
+            Assert.That(row.IsActive && afterCfg.Enabled, Is.EqualTo(expectedOn));
+            if (expectedOn && (!initialActive || !initialEnabled))
+            {
+                Assert.That(persistCalls, Is.EqualTo(1));
+                Assert.That(row.IsActive, Is.True);
+                Assert.That(afterCfg.Enabled, Is.True);
+            }
+
+            var savedDoc = HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.Load(quirksPath);
+            Assert.That(savedDoc.ClassicQuirks.ClassicAutoPlayMigrated, Is.True);
+            Assert.That(savedDoc.ClassicQuirks.ClassicAllowMuHelperAutoPlay, Is.False);
+
+            // Host turns Auto Play OFF, then a second server start runs — must stay OFF.
+            row.IsActive = false;
+            afterCfg.Enabled = false;
+            row.CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(afterCfg);
+            var secondRun = await HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.TryMigrateClassicAutoPlayAtStartAsync(
+                gameConfig,
+                quirksFilePath: quirksPath,
+                isClassicOverride: true).ConfigureAwait(false);
+            Assert.That(secondRun, Is.False);
+            Assert.That(row.IsActive, Is.False);
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(tempDir))
+            {
+                System.IO.Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
     /// <summary>Classic Auto Play follows /autoplay alone: when MuHelperConfiguration.Enabled is false, legacy ClassicAllowMuHelperAutoPlay no longer starts it.</summary>
     [Test]
     public async ValueTask ClassicAllowMuHelperAutoPlay_AloneDoesNotEnableAutoPlayWhenDisabledAsync()

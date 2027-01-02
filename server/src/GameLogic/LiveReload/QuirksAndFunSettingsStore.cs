@@ -7,9 +7,11 @@ namespace HNMO.GameLogic.LiveReload;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
+using System.Threading.Tasks;
 using HNMO.GameLogic.Classic;
 using HNMO.GameLogic.FunMode;
 using HNMO.GameLogic.ItemTrail;
@@ -252,6 +254,130 @@ public static class QuirksAndFunSettingsStore
         }
 
         InvalidateCache();
+    }
+
+    /// <summary>
+    /// Runs the one-time Classic 0.97d Auto Play switch consolidation directly at server start
+    /// (without waiting for any admin page and without being blocked by the Hub quirks gate).
+    /// "Was ON" means: legacy Quirks toggle ON, OR (<c>MuHelperFeaturePlugIn</c> active AND <c>Enabled == true</c>).
+    /// Saves the plugin configuration first, then atomically writes the migration mark and clears the legacy flag.
+    /// </summary>
+    /// <param name="gameConfiguration">The live game configuration containing <c>PlugInConfigurations</c>.</param>
+    /// <param name="persistAsync">Optional async callback to persist changes to <paramref name="gameConfiguration"/> when mutated.</param>
+    /// <param name="quirksFilePath">Optional explicit path to <c>quirks-and-fun.json</c>.</param>
+    /// <param name="isClassicOverride">Optional Classic realm override for tests.</param>
+    /// <returns><see langword="true"/> if migration ran and persisted its mark; <see langword="false"/> if skipped or failed.</returns>
+    public static async ValueTask<bool> TryMigrateClassicAutoPlayAtStartAsync(
+        HNMO.DataModel.Configuration.GameConfiguration gameConfiguration,
+        Func<ValueTask>? persistAsync = null,
+        string? quirksFilePath = null,
+        bool? isClassicOverride = null)
+    {
+        ArgumentNullException.ThrowIfNull(gameConfiguration);
+        var isClassic = isClassicOverride ?? HNMO.GameLogic.PlugIns.ClassicRules.Active;
+        if (!isClassic)
+        {
+            return false;
+        }
+
+        var path = string.IsNullOrWhiteSpace(quirksFilePath) ? ResolveDefaultSettingsPath() : Path.GetFullPath(quirksFilePath);
+        QuirksAndFunPersistedDocument doc;
+        lock (FileLock)
+        {
+            if (File.Exists(path))
+            {
+                try
+                {
+                    doc = JsonSerializer.Deserialize<QuirksAndFunPersistedDocument>(File.ReadAllText(path), ReadJsonOptions)
+                        ?? new QuirksAndFunPersistedDocument();
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+                {
+                    doc = new QuirksAndFunPersistedDocument();
+                }
+            }
+            else
+            {
+                doc = new QuirksAndFunPersistedDocument();
+            }
+        }
+
+        if (doc.ClassicQuirks.ClassicAutoPlayMigrated)
+        {
+            return false;
+        }
+
+        var plugInId = typeof(HNMO.GameLogic.MuHelper.MuHelperFeaturePlugIn).GUID;
+        var row = gameConfiguration.PlugInConfigurations.FirstOrDefault(c => c.TypeId == plugInId);
+        var rowActive = row?.IsActive is true;
+        HNMO.GameLogic.MuHelper.MuHelperConfiguration? parsedCfg = null;
+        if (!string.IsNullOrWhiteSpace(row?.CustomConfiguration))
+        {
+            try
+            {
+                parsedCfg = JsonSerializer.Deserialize<HNMO.GameLogic.MuHelper.MuHelperConfiguration>(row.CustomConfiguration, ReadJsonOptions);
+            }
+            catch (JsonException)
+            {
+                parsedCfg = null;
+            }
+        }
+
+        var muHelperWasOn = rowActive && parsedCfg?.Enabled is true;
+        var (finalEnabled, _) = ClassicQuirksConfig.MigrateClassicAutoPlayOnce(
+            muHelperWasOn,
+            doc.ClassicQuirks.ClassicAllowMuHelperAutoPlay,
+            alreadyMigrated: false);
+
+        if (finalEnabled)
+        {
+            if (row is null)
+            {
+                // Cannot switch Auto Play ON without its plugin row; leave unmigrated so we retry safely.
+                return false;
+            }
+
+            if (!row.IsActive || parsedCfg?.Enabled is not true)
+            {
+                row.IsActive = true;
+                var updated = parsedCfg ?? new HNMO.GameLogic.MuHelper.MuHelperConfiguration();
+                updated.Enabled = true;
+                row.CustomConfiguration = JsonSerializer.Serialize(updated, WriteJsonOptions);
+                if (persistAsync is not null)
+                {
+                    await persistAsync().ConfigureAwait(false);
+                }
+            }
+        }
+
+        // Write migration mark only after plugin config update succeeded, bypassing Hub gate checks.
+        lock (FileLock)
+        {
+            doc.ClassicQuirks.ClassicAllowMuHelperAutoPlay = false;
+            doc.ClassicQuirks.ClassicAutoPlayMigrated = true;
+            var dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrWhiteSpace(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            var tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                File.WriteAllText(tempPath, JsonSerializer.Serialize(doc, WriteJsonOptions));
+                File.Move(tempPath, path, overwrite: true);
+            }
+            finally
+            {
+                if (File.Exists(tempPath))
+                {
+                    File.Delete(tempPath);
+                }
+            }
+        }
+
+        InvalidateCache();
+        return true;
     }
 
     private static (bool Exists, long WriteTicks, long Length) ProbeFile(string path)

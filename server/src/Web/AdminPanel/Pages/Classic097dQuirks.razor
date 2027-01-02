@@ -100,9 +100,9 @@
     public bool? IsClassicRealm { get; set; }
 
     /// <inheritdoc />
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
-        await base.OnInitializedAsync().ConfigureAwait(true);
+        base.OnInitialized();
         this._service = this.ServiceProvider.GetService<QuirksAndFunAdminService>();
         this._isClassicRealm = this.IsClassicRealm
             ?? string.Equals(AdminPanelSeason.Of(this.ServiceProvider), HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase);
@@ -110,39 +110,6 @@
         {
             this._isVisible = true;
             this._config = this._service.LoadState().ClassicQuirks;
-            if (!this._config.ClassicAutoPlayMigrated
-                && this.ServiceProvider.GetService<HNMO.Persistence.IPersistenceContextProvider>() is { } pcp)
-            {
-                var (_, helperActive, helperCfg) = await HNMO.Web.AdminPanel.API.PlugInSettings
-                    .ReadStoredAsync<HNMO.GameLogic.MuHelper.MuHelperConfiguration>(
-                        pcp,
-                        typeof(HNMO.GameLogic.MuHelper.MuHelperFeaturePlugIn),
-                        default)
-                    .ConfigureAwait(true);
-                var (finalEnabled, shouldPersist) = HNMO.GameLogic.Classic.ClassicQuirksConfig.MigrateClassicAutoPlayOnce(
-                    helperCfg?.Enabled is true,
-                    this._config.ClassicAllowMuHelperAutoPlay,
-                    this._config.ClassicAutoPlayMigrated);
-                if (shouldPersist)
-                {
-                    if (finalEnabled
-                        && helperCfg is not null
-                        && !helperCfg.Enabled
-                        && this.ServiceProvider.GetService<HNMO.Web.AdminPanel.Operations.PluginWriteOperations>() is { } pluginOps)
-                    {
-                        var helperEdit = HNMO.Web.AdminPanel.API.PlugInSettingsEdit.Of(
-                            typeof(HNMO.GameLogic.MuHelper.MuHelperFeaturePlugIn),
-                            helperCfg,
-                            helperActive);
-                        helperCfg.Enabled = true;
-                        await helperEdit.SaveAsync(pcp, pluginOps, helperCfg, true).ConfigureAwait(true);
-                    }
-
-                    this._config.ClassicAllowMuHelperAutoPlay = false;
-                    this._config.ClassicAutoPlayMigrated = true;
-                    this._service.TrySaveClassicQuirks(this._config, isClassicRealm: true, isVi: false, out _);
-                }
-            }
         }
     }
 

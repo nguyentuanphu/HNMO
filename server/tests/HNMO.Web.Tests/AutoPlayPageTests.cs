@@ -196,7 +196,7 @@ public class AutoPlayPageTests
         Assert.That(afterPersist, Is.False);
     }
 
-    /// <summary>Verifies /classic-quirks removes the duplicate Auto Play switch and links to /autoplay, and /autoplay omits the old dual-switch status banner.</summary>
+    /// <summary>Verifies /classic-quirks removes the duplicate Auto Play switch and links to /autoplay, /autoplay omits the old dual-switch status banner, and neither page runs migration on load.</summary>
     [Test]
     public void ClassicAutoPlaySingleSwitchLinksFromClassicQuirksToAutoPlay()
     {
@@ -215,13 +215,14 @@ public class AutoPlayPageTests
             autoPlayCut.WaitForState(() => autoPlayCut.FindAll("#autoplay-mu-helper").Count > 0, TimeSpan.FromSeconds(5));
             Assert.That(autoPlayCut.FindAll("#classic-autoplay-status"), Is.Empty);
 
-            var migrated = quirksService.LoadState().ClassicQuirks;
-            Assert.That(migrated.ClassicAutoPlayMigrated, Is.True);
-            Assert.That(migrated.ClassicAllowMuHelperAutoPlay, Is.False);
-
             var quirksCut = classic.Context.Render<Classic097dQuirks>(p => p.Add(x => x.IsClassicRealm, true));
             Assert.That(quirksCut.FindAll("#c97-muhelper"), Is.Empty);
             Assert.That(quirksCut.Find("#c97-autoplay-link").GetAttribute("href"), Is.EqualTo("/autoplay"));
+
+            // Pages only read; migration runs at server start, not on page load.
+            var afterPageLoad = quirksService.LoadState().ClassicQuirks;
+            Assert.That(afterPageLoad.ClassicAutoPlayMigrated, Is.False);
+            Assert.That(afterPageLoad.ClassicAllowMuHelperAutoPlay, Is.True);
         }
         finally
         {
