@@ -39,9 +39,13 @@ public sealed class SharedEventRoomObserver : IWorldObserver, IAsyncDisposable
     private readonly EventSpectatorFanoutHub _hub;
     private readonly GameMap _map;
     private readonly RemotePlayer _eyes;
-    private readonly CancellationTokenSource _stop = new();
+    private readonly ConcurrentDictionary<IObservable, byte> _observed = new();
     private readonly AsyncLocal<ushort?> _capturingObjectId = new();
+    private readonly AsyncLocal<bool> _capturingImmediate = new();
+    private readonly object _attachGate = new();
+    private CancellationTokenSource? _flushStop;
     private Task _flushLoop = Task.CompletedTask;
+    private volatile bool _attached;
     private int _disposed;
 
     /// <summary>Initializes a new instance of the <see cref="SharedEventRoomObserver"/> class.</summary>
@@ -64,6 +68,12 @@ public sealed class SharedEventRoomObserver : IWorldObserver, IAsyncDisposable
     /// <inheritdoc />
     public ICustomPlugInContainer<IViewPlugIn> ViewPlugIns => this._eyes.ViewPlugIns;
 
+    /// <summary>Gets a value indicating whether the observer is currently attached to the map and objects.</summary>
+    public bool IsAttached => this._attached;
+
+    /// <summary>Gets the number of objects currently observed (for tests/diagnostics).</summary>
+    public int ObservedObjectCount => this._observed.Count;
+
     /// <summary>Returns <see langword="true"/> when <paramref name="obj"/> may be shown in a public live event room.</summary>
     public static bool IsPubliclyVisible(ILocateable obj)
         => obj is not Player player || !IsInvisibleGameMaster(player);
@@ -83,79 +93,130 @@ public sealed class SharedEventRoomObserver : IWorldObserver, IAsyncDisposable
         _ => null,
     };
 
-    /// <summary>Registers the room in the hub, subscribes to map object events, and starts the delayed-frame flush loop.</summary>
-    public void Start()
+    /// <summary>Registers the room in the hub. Does not attach to the map until the first viewer joins.</summary>
+    public void Start() => this._hub.OpenRoom(this._room);
+
+    /// <summary>Attaches to the map, seeds existing visible objects with immediate snapshot frames, and starts the delayed flush loop if needed.</summary>
+    public void Attach()
     {
-        this._hub.OpenRoom(this._room);
-        this._map.ObjectAdded += this.OnObjectAddedAsync;
-        this._map.ObjectRemoved += this.OnObjectRemovedAsync;
-        if (this._room.DelaySeconds > 0)
+        CancellationTokenSource? cts = null;
+        lock (this._attachGate)
         {
-            this._flushLoop = Task.Run(() => this.FlushLoopAsync(this._stop.Token));
+            if (this._attached || Volatile.Read(ref this._disposed) != 0)
+            {
+                return;
+            }
+
+            this._attached = true;
+            this._map.ObjectAdded += this.OnObjectAddedAsync;
+            this._map.ObjectRemoved += this.OnObjectRemovedAsync;
+            if (this._room.DelaySeconds > 0)
+            {
+                cts = new CancellationTokenSource();
+                this._flushStop = cts;
+                this._flushLoop = Task.Run(() => this.FlushLoopAsync(cts.Token));
+            }
         }
 
-        _ = Task.Run(async () =>
+        // Seed initial snapshot immediately so the first viewer sees the current scene right away.
+        // Subsequent live updates still respect DelaySeconds in competitive PvP rooms.
+        try
+        {
+            this.SeedExistingObjectsAsync(immediateSnapshot: true).AsTask().GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogDebug(ex, "SharedEventRoomObserver: failed to seed existing objects for {RoomId}.", this._room.Key.RoomId);
+        }
+    }
+
+    /// <summary>Detaches from the map, stops the flush loop, and removes this observer from every tracked object.</summary>
+    public void Detach()
+    {
+        CancellationTokenSource? cts;
+        Task flushTask;
+        lock (this._attachGate)
+        {
+            if (!this._attached)
+            {
+                return;
+            }
+
+            this._attached = false;
+            this._map.ObjectAdded -= this.OnObjectAddedAsync;
+            this._map.ObjectRemoved -= this.OnObjectRemovedAsync;
+            cts = this._flushStop;
+            this._flushStop = null;
+            flushTask = this._flushLoop;
+            this._flushLoop = Task.CompletedTask;
+        }
+
+        if (cts is not null)
         {
             try
             {
-                await this.SeedExistingObjectsAsync().ConfigureAwait(false);
+                cts.Cancel();
+                flushTask.GetAwaiter().GetResult();
             }
-            catch (Exception ex)
+            catch (OperationCanceledException)
             {
-                this.Logger.LogDebug(ex, "SharedEventRoomObserver: failed to seed existing objects for {RoomId}.", this._room.Key.RoomId);
             }
-        });
-    }
-
-    /// <summary>Captures spawn packets for every publicly visible object already on the map so late joiners get a full first picture.</summary>
-    public async ValueTask SeedExistingObjectsAsync()
-    {
-        foreach (var item in this._map.GetAttackablesInRange(new HNMO.Pathfinding.Point(128, 128), 255))
-        {
-            await this.LocateableAddedAsync(item).ConfigureAwait(false);
+            finally
+            {
+                cts.Dispose();
+            }
         }
+
+        this.DetachAllObservedObjectsAsync().AsTask().GetAwaiter().GetResult();
     }
 
-    /// <inheritdoc />
-    public async ValueTask LocateableAddedAsync(ILocateable item)
+    /// <summary>Refreshes snapshot packets for all publicly visible objects currently on the map (used for late joiners in non-delayed rooms).</summary>
+    public void RefreshSnapshotFromMap()
     {
-        if (!IsPubliclyVisible(item))
+        if (!this._attached || this._room.DelaySeconds > 0)
         {
             return;
         }
 
-        if (item is IObservable observable)
+        try
         {
-            await observable.AddObserverAsync(this).ConfigureAwait(false);
+            this.SeedExistingObjectsAsync(immediateSnapshot: true, subscribeObservers: false).AsTask().GetAwaiter().GetResult();
         }
-
-        if (item is ISupportIdUpdate { Id: > 0 } withId)
+        catch (Exception ex)
         {
-            // Capture the real server spawn packet for this object into the room snapshot as well as the live stream.
-            var previous = this._capturingObjectId.Value;
-            this._capturingObjectId.Value = withId.Id;
-            try
-            {
-                var view = this._eyes.ViewPlugIns.GetPlugIn<INewPlayersInScopePlugIn>();
-                if (view is not null && item is Player player)
-                {
-                    await view.NewPlayersInScopeAsync([player]).ConfigureAwait(false);
-                }
-                else if (item is NonPlayerCharacter npc && this._eyes.ViewPlugIns.GetPlugIn<INewNpcsInScopePlugIn>() is { } npcView)
-                {
-                    await npcView.NewNpcsInScopeAsync([npc]).ConfigureAwait(false);
-                }
-            }
-            finally
-            {
-                this._capturingObjectId.Value = previous;
-            }
+            this.Logger.LogDebug(ex, "SharedEventRoomObserver: failed to refresh snapshot for {RoomId}.", this._room.Key.RoomId);
+        }
+    }
+
+    /// <summary>Captures spawn packets for every publicly visible object already on the map so joiners get a full fresh picture.</summary>
+    public async ValueTask SeedExistingObjectsAsync(bool immediateSnapshot = false, bool subscribeObservers = true)
+    {
+        foreach (var item in this._map.GetAttackablesInRange(new HNMO.Pathfinding.Point(128, 128), 255))
+        {
+            await this.CaptureAndMaybeObserveAsync(item, immediateSnapshot, subscribeObservers).ConfigureAwait(false);
         }
     }
 
     /// <inheritdoc />
+    public ValueTask LocateableAddedAsync(ILocateable item)
+        => this.CaptureAndMaybeObserveAsync(item, immediateSnapshot: false, subscribeObservers: true);
+
+    /// <inheritdoc />
     public async ValueTask LocateableRemovedAsync(ILocateable item)
     {
+        // Always detach from observed objects even if the player became an invisible GM before leaving.
+        if (item is IObservable observable && this._observed.TryRemove(observable, out _))
+        {
+            try
+            {
+                await observable.RemoveObserverAsync(this).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                this.Logger.LogDebug(ex, "SharedEventRoomObserver: failed to detach observer on leave for {RoomId}.", this._room.Key.RoomId);
+            }
+        }
+
         if (!IsPubliclyVisible(item))
         {
             return;
@@ -164,7 +225,7 @@ public sealed class SharedEventRoomObserver : IWorldObserver, IAsyncDisposable
         if (item is ISupportIdUpdate { Id: > 0 } withId)
         {
             this._room.RemoveSnapshotObject(withId.Id);
-            if (this._eyes.ViewPlugIns.GetPlugIn<IObjectsOutOfScopePlugIn>() is { } outView)
+            if (this._attached && this._eyes.ViewPlugIns.GetPlugIn<IObjectsOutOfScopePlugIn>() is { } outView)
             {
                 await outView.ObjectsOutOfScopeAsync([item]).ConfigureAwait(false);
             }
@@ -197,20 +258,68 @@ public sealed class SharedEventRoomObserver : IWorldObserver, IAsyncDisposable
             return;
         }
 
-        await this._stop.CancelAsync().ConfigureAwait(false);
-        try
+        this.Detach();
+        this._hub.CloseRoom(this._room, "room_ended");
+        await this._eyes.DisposeAsync().ConfigureAwait(false);
+    }
+
+    private async ValueTask CaptureAndMaybeObserveAsync(ILocateable item, bool immediateSnapshot, bool subscribeObservers)
+    {
+        if (!this._attached || !IsPubliclyVisible(item))
         {
-            await this._flushLoop.ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
+            return;
         }
 
-        this._map.ObjectAdded -= this.OnObjectAddedAsync;
-        this._map.ObjectRemoved -= this.OnObjectRemovedAsync;
-        this._hub.CloseRoom(this._room.Key.RoomId, "room_ended");
-        await this._eyes.DisposeAsync().ConfigureAwait(false);
-        this._stop.Dispose();
+        if (subscribeObservers && item is IObservable observable && this._observed.TryAdd(observable, 0))
+        {
+            await observable.AddObserverAsync(this).ConfigureAwait(false);
+        }
+
+        if (item is ISupportIdUpdate { Id: > 0 } withId)
+        {
+            var previousId = this._capturingObjectId.Value;
+            var previousImmediate = this._capturingImmediate.Value;
+            this._capturingObjectId.Value = withId.Id;
+            this._capturingImmediate.Value = immediateSnapshot;
+            try
+            {
+                var view = this._eyes.ViewPlugIns.GetPlugIn<INewPlayersInScopePlugIn>();
+                if (view is not null && item is Player player)
+                {
+                    await view.NewPlayersInScopeAsync([player]).ConfigureAwait(false);
+                }
+                else if (item is NonPlayerCharacter npc && this._eyes.ViewPlugIns.GetPlugIn<INewNpcsInScopePlugIn>() is { } npcView)
+                {
+                    await npcView.NewNpcsInScopeAsync([npc]).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                this._capturingObjectId.Value = previousId;
+                this._capturingImmediate.Value = previousImmediate;
+            }
+        }
+    }
+
+    private async ValueTask DetachAllObservedObjectsAsync()
+    {
+        var keys = this._observed.Keys.ToList();
+        foreach (var observable in keys)
+        {
+            if (!this._observed.TryRemove(observable, out _))
+            {
+                continue;
+            }
+
+            try
+            {
+                await observable.RemoveObserverAsync(this).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                this.Logger.LogDebug(ex, "SharedEventRoomObserver: failed to detach observer during teardown for {RoomId}.", this._room.Key.RoomId);
+            }
+        }
     }
 
     private ValueTask OnObjectAddedAsync((GameMap Map, ILocateable Object) args)
@@ -230,14 +339,14 @@ public sealed class SharedEventRoomObserver : IWorldObserver, IAsyncDisposable
 
     private void OnRawPacket(byte[] packet)
     {
-        if (packet.Length < 3)
+        if (!this._attached || packet.Length < 3)
         {
             return;
         }
 
         if (this._capturingObjectId.Value is { } objectId)
         {
-            this._room.RecordSnapshotFrame(objectId, packet);
+            this._room.RecordSnapshotFrame(objectId, packet, immediate: this._capturingImmediate.Value);
         }
 
         this._room.PublishPacket(packet);
@@ -314,10 +423,20 @@ public static class SharedEventRoomLifecycle
 {
     private static readonly ConcurrentDictionary<MiniGameContext, SharedEventRoomObserver> Observers = new();
     private static int _registered;
+    private static int _nextInstanceIndex;
 
-    /// <summary>Registers the global <see cref="MiniGameContext"/> lifecycle listeners once per process.</summary>
-    public static void EnsureRegistered()
+    /// <summary>Registers the global <see cref="MiniGameContext"/> lifecycle listeners once per process and syncs persisted hub settings for <paramref name="gsCtx"/>.</summary>
+    public static void EnsureRegistered(IGameServerContext gsCtx)
     {
+        SyncFromPlugin(gsCtx);
+        gsCtx.PlugInManager.PlugInConfigurationChanged += (_, e) =>
+        {
+            if (e.PlugInType == typeof(HNMO.GameLogic.PlugIns.LiveEventStream.LiveEventStreamPlugIn))
+            {
+                SyncFromPlugin(gsCtx);
+            }
+        };
+
         if (Interlocked.Exchange(ref _registered, 1) != 0)
         {
             return;
@@ -325,6 +444,18 @@ public static class SharedEventRoomLifecycle
 
         MiniGameContext.ContextStarted += OnMiniGameStarted;
         MiniGameContext.ContextEnded += OnMiniGameEnded;
+    }
+
+    private static void SyncFromPlugin(IGameServerContext gsCtx)
+    {
+        var cfg = gsCtx.FeaturePlugIns.GetPlugIn<HNMO.GameLogic.PlugIns.LiveEventStream.LiveEventStreamPlugIn>()?.Configuration;
+        if (cfg is null)
+        {
+            return;
+        }
+
+        EventSpectatorFanoutHub.Default.MaxEventSpectators = Math.Max(1, cfg.MaxViewers);
+        EventSpectatorFanoutHub.Default.SetEnabled(cfg.Enabled);
     }
 
     private static string ResolveRealmKey(IGameServerContext gsCtx)
@@ -359,9 +490,34 @@ public static class SharedEventRoomLifecycle
         var mapNameEn = miniGame.Map.Definition.Name.GetTranslation(CultureInfo.InvariantCulture) ?? miniGame.Definition.Type.ToString();
         var mapNameVi = miniGame.Map.Definition.Name.GetTranslation(CultureInfo.GetCultureInfo("vi")) ?? mapNameEn;
         var endsUtc = DateTimeOffset.UtcNow + miniGame.Definition.EnterDuration + miniGame.Definition.GameDuration;
-        var key = new EventRoomKey(realmKey, kind, miniGame.Definition.GameLevel, InstanceIndex: 0, ServerId: gsCtx.Id);
-        var room = new SharedEventRoom(key, miniGame.Map.Definition.Number, mapNameEn, mapNameVi, endsUtc);
-        var observer = new SharedEventRoomObserver(gsCtx, miniGame.Map, room);
+        var instanceIndex = Interlocked.Increment(ref _nextInstanceIndex);
+        var key = new EventRoomKey(realmKey, kind, miniGame.Definition.GameLevel, InstanceIndex: instanceIndex, ServerId: gsCtx.Id);
+
+        SharedEventRoomObserver? observer = null;
+        var room = new SharedEventRoom(
+            key,
+            miniGame.Map.Definition.Number,
+            mapNameEn,
+            mapNameVi,
+            endsUtc,
+            onObserverAttachedChanged: attached =>
+            {
+                if (observer is null)
+                {
+                    return;
+                }
+
+                if (attached)
+                {
+                    observer.Attach();
+                }
+                else
+                {
+                    observer.Detach();
+                }
+            },
+            beforeLateJoinSnapshot: () => observer?.RefreshSnapshotFromMap());
+        observer = new SharedEventRoomObserver(gsCtx, miniGame.Map, room);
         if (Observers.TryAdd(miniGame, observer))
         {
             observer.Start();

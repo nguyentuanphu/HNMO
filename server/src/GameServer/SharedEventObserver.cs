@@ -200,6 +200,7 @@ public sealed class SharedEventRoom
     private readonly Dictionary<ushort, byte[]> _liveEntities = new();
     private readonly Queue<(DateTimeOffset ReleaseAtUtc, LiveSpectatorFrame? Frame, Action? SnapshotApply)> _delayQueue = new();
     private readonly Action<bool>? _onObserverAttachedChanged;
+    private readonly Action? _beforeLateJoinSnapshot;
     private readonly Func<DateTimeOffset> _utcNow;
     private readonly int _viewerQueueCapacity;
     private readonly DateTimeOffset _startedUtc;
@@ -220,7 +221,8 @@ public sealed class SharedEventRoom
         bool? hideHealthOverride = null,
         int viewerQueueCapacity = 4096,
         Action<bool>? onObserverAttachedChanged = null,
-        Func<DateTimeOffset>? utcNow = null)
+        Func<DateTimeOffset>? utcNow = null,
+        Action? beforeLateJoinSnapshot = null)
     {
         this.Key = key;
         this.MapId = mapId;
@@ -233,6 +235,7 @@ public sealed class SharedEventRoom
         this.HealthHidden = hideHealthOverride ?? true;
         this._viewerQueueCapacity = Math.Max(1, viewerQueueCapacity);
         this._onObserverAttachedChanged = onObserverAttachedChanged;
+        this._beforeLateJoinSnapshot = beforeLateJoinSnapshot;
         this._utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
         this._startedUtc = this._utcNow();
     }
@@ -283,7 +286,7 @@ public sealed class SharedEventRoom
     public long SlowDisconnects => Interlocked.Read(ref this._slowDisconnects);
 
     /// <summary>Upserts the single current public snapshot frame for an alive object (replaces any older frame for <paramref name="objectId"/>).</summary>
-    public bool RecordSnapshotFrame(ushort objectId, ReadOnlySpan<byte> rawPacket, SpectatorPacketDirection direction = SpectatorPacketDirection.ServerToClient)
+    public bool RecordSnapshotFrame(ushort objectId, ReadOnlySpan<byte> rawPacket, SpectatorPacketDirection direction = SpectatorPacketDirection.ServerToClient, bool immediate = false)
     {
         if (!TryValidatePublicFrame(rawPacket, direction, this.HealthHidden))
         {
@@ -294,7 +297,7 @@ public sealed class SharedEventRoom
         var data = rawPacket.ToArray();
         lock (this._gate)
         {
-            if (this._delayQueue.Count > 0 || this.DelaySeconds > 0)
+            if (!immediate && (this._delayQueue.Count > 0 || this.DelaySeconds > 0))
             {
                 this._delayQueue.Enqueue((now.AddSeconds(this.DelaySeconds), null, () => this._liveEntities[objectId] = data));
             }
@@ -465,6 +468,17 @@ public sealed class SharedEventRoom
         if (shouldAttach)
         {
             this._onObserverAttachedChanged?.Invoke(true);
+        }
+        else if (this.DelaySeconds == 0)
+        {
+            // Refresh live positions for late joiners in non-delayed rooms so nobody sees stale spawn coords.
+            this._beforeLateJoinSnapshot?.Invoke();
+        }
+
+        // Re-read snapshot after attach/refresh so the joining viewer gets the freshly built scene.
+        lock (this._gate)
+        {
+            snapshotCopy = [.. this._liveEntities.Values];
         }
 
         var helloBytes = JsonSerializer.SerializeToUtf8Bytes(new
@@ -718,6 +732,18 @@ public sealed class EventSpectatorFanoutHub
         }
 
         return new EventViewerJoinResult(true, sub, null);
+    }
+
+    /// <summary>Ends a running event room cleanly only if it is the exact same room instance.</summary>
+    public bool CloseRoom(SharedEventRoom room, string reason = "room_ended")
+    {
+        if (!this._rooms.TryRemove(new KeyValuePair<string, SharedEventRoom>(room.Key.RoomId, room)))
+        {
+            return false;
+        }
+
+        room.CloseAllViewers(reason, closeRoom: true);
+        return true;
     }
 
     /// <summary>Ends a running event room cleanly and closes all its viewers.</summary>

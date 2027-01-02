@@ -362,6 +362,92 @@ public sealed class SharedEventObserverTests
         Assert.That(eventDoc.RootElement.GetProperty("serverId").GetInt32(), Is.EqualTo(1));
     }
 
+    [Test]
+    public void CloseRoomByInstance_NeverClosesDifferentRoomWithSameId()
+    {
+        var key = new EventRoomKey("s6", SpectatableEventKind.BloodCastle, Level: 4, InstanceIndex: 1, ServerId: 1);
+        var first = new SharedEventRoom(key, 14, "Blood Castle", "Huyết Lâu");
+        var second = new SharedEventRoom(key, 14, "Blood Castle", "Huyết Lâu");
+        var hub = new EventSpectatorFanoutHub(enabled: true);
+        hub.OpenRoom(first);
+        hub.OpenRoom(second);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(hub.CloseRoom(first, "room_ended"), Is.False, "Old room instance must not remove replacement room.");
+            Assert.That(hub.GetRoom(key.RoomId), Is.SameAs(second));
+            Assert.That(hub.CloseRoom(second, "room_ended"), Is.True);
+            Assert.That(hub.GetRoom(key.RoomId), Is.Null);
+        });
+    }
+
+    [Test]
+    public void ObserverAttachAndDetach_OnlyActiveWhileViewersPresent()
+    {
+        var attachEvents = new List<bool>();
+        var room = new SharedEventRoom(
+            new EventRoomKey("s6", SpectatableEventKind.BloodCastle, Level: 4, InstanceIndex: 7, ServerId: 1),
+            mapId: 14,
+            mapName: "Blood Castle",
+            mapNameVi: "Huyết Lâu",
+            onObserverAttachedChanged: attached => attachEvents.Add(attached));
+        var hub = new EventSpectatorFanoutHub(enabled: false);
+        hub.OpenRoom(room);
+
+        // While switched off, joins fail and observer never attaches.
+        Assert.That(hub.Join("s6", room.Key.RoomId).Accepted, Is.False);
+        Assert.That(attachEvents, Is.Empty);
+
+        // When enabled: attaches on first viewer, stays attached on second, detaches on last.
+        hub.SetEnabled(true);
+        var v1 = hub.Join("s6", room.Key.RoomId).Subscription!;
+        var v2 = hub.Join("s6", room.Key.RoomId).Subscription!;
+        Assert.That(attachEvents, Is.EqualTo(new[] { true }));
+
+        v1.Dispose();
+        Assert.That(attachEvents, Is.EqualTo(new[] { true }));
+
+        v2.Dispose();
+        Assert.That(attachEvents, Is.EqualTo(new[] { true, false }));
+    }
+
+    [Test]
+    public async Task SharedEventRoomObserver_DetachesFromObjectOnLeaveAndOnDisposeAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var mapDef = new HNMO.Persistence.BasicModel.GameMapDefinition { Number = 14, Name = "Blood Castle", TerrainData = new byte[256 * 256] };
+        var map = new HNMO.GameLogic.GameMap(mapDef, TimeSpan.FromSeconds(10), 1);
+        var gsMock = new Moq.Mock<HNMO.GameLogic.IGameServerContext>();
+        gsMock.Setup(g => g.LoggerFactory).Returns(Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
+        gsMock.Setup(g => g.Configuration).Returns(player.GameContext.Configuration);
+        gsMock.Setup(g => g.PlugInManager).Returns(player.GameContext.PlugInManager);
+        gsMock.Setup(g => g.FeaturePlugIns).Returns(player.GameContext.FeaturePlugIns);
+        gsMock.Setup(g => g.PersistenceContextProvider).Returns(player.GameContext.PersistenceContextProvider);
+
+        var room = new SharedEventRoom(new EventRoomKey("s6", SpectatableEventKind.BloodCastle, 4, InstanceIndex: 9, ServerId: 1), 14, "Blood Castle", "Huyết Lâu");
+        await using var observer = new SharedEventRoomObserver(gsMock.Object, map, room);
+        observer.Start();
+        observer.Attach();
+
+        await observer.LocateableAddedAsync(player).ConfigureAwait(false);
+        Assert.That(observer.ObservedObjectCount, Is.EqualTo(1));
+
+        // Even if the player leaves while invisible GM, RemoveObserverAsync must still run.
+        player.SelectedCharacter!.CharacterStatus = HNMO.DataModel.Entities.CharacterStatus.GameMaster;
+        player.Attributes![HNMO.GameLogic.Attributes.Stats.IsInvisible] = 1;
+        await observer.LocateableRemovedAsync(player).ConfigureAwait(false);
+        Assert.That(observer.ObservedObjectCount, Is.EqualTo(0));
+
+        // Adding another normal object and disposing the observer must detach it too.
+        player.SelectedCharacter!.CharacterStatus = HNMO.DataModel.Entities.CharacterStatus.Normal;
+        player.Attributes![HNMO.GameLogic.Attributes.Stats.IsInvisible] = 0;
+        await observer.LocateableAddedAsync(player).ConfigureAwait(false);
+        Assert.That(observer.ObservedObjectCount, Is.EqualTo(1));
+
+        await observer.DisposeAsync().ConfigureAwait(false);
+        Assert.That(observer.ObservedObjectCount, Is.EqualTo(0));
+    }
+
     private static async Task<List<LiveSpectatorFrame>> ReadFramesAsync(EventViewerSubscription sub, int count)
     {
         var list = new List<LiveSpectatorFrame>(count);

@@ -100,7 +100,14 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
             this,
             message => this.ShowGoldenMessageAsync(message),
             () => this._elapsedTimeSinceStart?.Elapsed);
-        ContextStarted?.Invoke(this);
+        try
+        {
+            ContextStarted?.Invoke(this);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogDebug(ex, "{context}: ContextStarted listener failed.", this);
+        }
     }
 
     /// <summary>Raised when a mini-game context has created its map so GameServer can attach a shared 3D spectator observer.</summary>
