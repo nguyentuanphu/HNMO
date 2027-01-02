@@ -158,6 +158,7 @@ using namespace mu::ui::window;
 #include "UI/Hnmo/HnmoInspectBridge.h"
 #include "UI/Hnmo/HnmoNpcBuyBackWindow.h"
 #include "UI/Hnmo/HnmoRankingWindow.h"
+#include "Render/Look/CustomRanksState.h"
 #include "UI/Hnmo/HnmoTeleportNpcWindow.h"
 #include "UI/Hnmo/HnmoStatWindows.h"
 #include "Network/Server/ServerListManager.h"
@@ -1255,6 +1256,7 @@ BOOL ReceiveLogOut(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         MUHelper::g_MuHelper.EndSession();
         UI::Windows::HideAllForLogout();
         mu::ui::hnmo::CloseHnmoWindows();
+        Render::Look::GlobalCustomRanksState().Clear();
         g_GuildCache.Reset();
         ReleaseMainData();
         CryWolfMVPInit();
@@ -1614,6 +1616,8 @@ BOOL ReceiveJoinMapServer(std::span<const BYTE> ReceiveBuffer)
     {
         SocketClient->ToGameServer()->SendHnmoAccountSafetyRequest();
     }
+    Render::Look::GlobalCustomRanksState().Clear();
+    SocketClient->ToGameServer()->SendHnmoCustomRanksCommand(0, u"");
     mu::ui::hnmo::CHnmoDropGuideWindow::Instance().ResetSession();
     mu::ui::hnmo::CHnmoDropGuideWindow::Instance().ProbeEnabled();
     GameLogic::SeasonNine::ClientState().Reset();
@@ -14296,6 +14300,10 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         else if (!bIsC1C3 && subcode == 0x47)
         {
             mu::ui::hnmo::CHnmoRankingWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x49)
+        {
+            Render::Look::GlobalCustomRanksState().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
         }
         else if (!bIsC1C3 && subcode == 0x55)
         {

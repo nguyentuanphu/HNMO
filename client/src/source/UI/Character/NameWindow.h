@@ -41,6 +41,7 @@ namespace mu::ui::window
         // drawn natively otherwise.
         void RenderLabels();
         void RenderName();
+        void RenderCustomTitlesAndRanks();
         void RefreshNameTags();
 
         UI::Character::WorldLabelLayer m_labelLayer;
