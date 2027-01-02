@@ -282,4 +282,7 @@ TEST_CASE("Ask before close prompts only in-world when connected and unconfirmed
     CHECK_FALSE(ShouldAskBeforeClose(/*inWorld=*/true, /*connected=*/false, /*closeConfirmed=*/false, /*promptOpen=*/false));
     CHECK_FALSE(ShouldAskBeforeClose(/*inWorld=*/true, /*connected=*/true, /*closeConfirmed=*/true, /*promptOpen=*/false));
     CHECK_FALSE(ShouldAskBeforeClose(/*inWorld=*/true, /*connected=*/true, /*closeConfirmed=*/false, /*promptOpen=*/true));
+
+    ConfigureWindowCloseHint();
+    CHECK_FALSE(SDL_GetHintBoolean(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, true));
 }

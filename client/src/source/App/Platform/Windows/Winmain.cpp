@@ -1581,6 +1581,14 @@ bool ShouldAskBeforeClose(bool inWorld, bool connected, bool closeConfirmed, boo
     return inWorld && connected && !closeConfirmed && !promptOpen;
 }
 
+void ConfigureWindowCloseHint() noexcept
+{
+    // Handle window close requests in SDL_EVENT_WINDOW_CLOSE_REQUESTED so the
+    // ask-before-close prompt can keep the game open instead of SDL sending
+    // SDL_EVENT_QUIT right after the last window's close request.
+    SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
+}
+
 // One SDL event, as SDL_AppEvent hands them over; false once the client should quit.
 bool HandleClientEvent(SDL_Event& event)
 {
@@ -2394,6 +2402,8 @@ bool StartClient(char* szCmdLine)
     // editor stays inside the game window on Wayland.
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11,wayland");
 #endif
+
+    ConfigureWindowCloseHint();
 
     // SDL owns the window; SDL_gpu owns the rendering device.
     bool videoReady = SDL_InitSubSystem(SDL_INIT_VIDEO);

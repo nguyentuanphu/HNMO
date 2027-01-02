@@ -93,6 +93,7 @@ extern void DestroyWindow();
 extern void RequestDirectClose();
 extern void ResetAskBeforeClosePrompt();
 [[nodiscard]] extern bool ShouldAskBeforeClose(bool inWorld, bool connected, bool closeConfirmed, bool promptOpen) noexcept;
+extern void ConfigureWindowCloseHint() noexcept;
 extern void DestroySound();
 extern void ReinitializeFonts();
 extern void UpdateResolutionDependentSystems();
