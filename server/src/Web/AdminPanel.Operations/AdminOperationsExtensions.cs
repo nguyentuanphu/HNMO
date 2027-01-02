@@ -84,6 +84,7 @@ public static class AdminOperationsExtensions
         services.AddHostedService<GiftCodeClaimAuditRegistration>();
         services.AddHostedService<GiftBoxCollectAuditRegistration>();
         services.AddHostedService<MarketStartupReconciliationService>();
+        services.AddHostedService<ClassicOptInMigrationService>();
         return services;
     }
 
