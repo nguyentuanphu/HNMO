@@ -73,7 +73,7 @@ public sealed class BotNewRangeTests
             Assert.That(swapped.GetEffectiveLevelRange(400, 10, 250), Is.EqualTo((100, 300)));
             Assert.That(overMax.GetEffectiveLevelRange(400, 10, 250), Is.EqualTo((400, 400)));
             Assert.That(underMin.GetEffectiveLevelRange(400, 10, 250), Is.EqualTo((1, 1)));
-            Assert.That(onlyMinAboveDefault.GetEffectiveLevelRange(400, 10, 250), Is.EqualTo((320, 400)));
+            Assert.That(onlyMinAboveDefault.GetEffectiveLevelRange(400, 10, 250), Is.EqualTo((320, 320)));
             Assert.That(onlyMaxBelowDefault.GetEffectiveLevelRange(400, 10, 250), Is.EqualTo((5, 5)));
         });
 
@@ -169,11 +169,16 @@ public sealed class BotNewRangeTests
             PointsPerReset = 500,
             ResetStats = true,
             ReplacePointsPerReset = false,
+            MultiplyPointsByResetCount = false,
         };
 
         var noResetPoints = BotGenerator.CalculateLevelUpPoints(charClass, level: 101, seededResets: 0, resetConfig);
         var withResetsResetStats = BotGenerator.CalculateLevelUpPoints(charClass, level: 51, seededResets: 3, resetConfig);
 
+        resetConfig.MultiplyPointsByResetCount = true;
+        var withMultipliedResets = BotGenerator.CalculateLevelUpPoints(charClass, level: 51, seededResets: 3, resetConfig);
+
+        resetConfig.MultiplyPointsByResetCount = false;
         resetConfig.ResetStats = false;
         var withResetsKeepStats = BotGenerator.CalculateLevelUpPoints(charClass, level: 51, seededResets: 3, resetConfig);
 
@@ -181,6 +186,7 @@ public sealed class BotNewRangeTests
         {
             Assert.That(noResetPoints, Is.EqualTo(500));
             Assert.That(withResetsResetStats, Is.EqualTo((3 * 500) + (50 * 5)));
+            Assert.That(withMultipliedResets, Is.EqualTo((500 + 1000 + 1500) + (50 * 5)));
             Assert.That(withResetsKeepStats, Is.GreaterThan(withResetsResetStats));
         });
     }

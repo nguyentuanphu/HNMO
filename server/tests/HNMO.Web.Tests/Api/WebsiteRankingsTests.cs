@@ -5,10 +5,13 @@
 namespace HNMO.Web.Tests.Api;
 
 using System.Text.Json;
+using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameServer;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.API;
@@ -71,8 +74,8 @@ public sealed class WebsiteRankingsTests
                 new CharacterSummary("RealOne", "Dark Wizard", 350, 10, 2),
             ],
             [],
-            [],
-            [],
+            null,
+            null,
             IncludeBots: true);
 
         var json = JsonSerializer.Serialize(await controller.PublishAsync(data, new GameConfiguration(), TimeZoneInfo.Utc).ConfigureAwait(false));
