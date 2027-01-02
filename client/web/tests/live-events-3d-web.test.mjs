@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
   buildEventSpectateUrl,
@@ -9,6 +12,11 @@ import {
   parseStreamMessage,
   SpectatorLink,
 } from '../public/js/live/spectatorLink.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const realRoomsSample = JSON.parse(
+  fs.readFileSync(path.join(here, 'fixtures/live-events-rooms-sample.json'), 'utf8'),
+);
 
 function fakeSocket() {
   const sent = [];
@@ -303,4 +311,31 @@ test('TimetableWindow stops and disposes 3D viewer on close, toggle off, feature
   assert.equal(firstCount(), 1);
   assert.equal(sInst.liveWatchRoomId, 's6-gs1-bloodcastle-4-0');
   sInst.stopLive3D();
+});
+
+test('fetchLiveEventRooms and matchEventRoom work with AE real saved rooms sample JSON', async () => {
+  const res = await fetchLiveEventRooms('s6', async (url) => {
+    assert.equal(url, '/portal/live-events/rooms?realm=s6');
+    return {
+      ok: true,
+      status: 200,
+      async json() {
+        return realRoomsSample;
+      },
+    };
+  });
+
+  assert.equal(res.enabled, true);
+  assert.equal(res.rooms.length, 1);
+  assert.equal(res.rooms[0].roomId, 's6-gs1-bloodcastle-4-0');
+  assert.equal(res.rooms[0].eventKind, 'BloodCastle');
+  assert.equal(res.rooms[0].eventLevel, 4);
+  assert.equal(res.rooms[0].serverId, 1);
+  assert.equal(res.rooms[0].mapId, 14);
+  assert.equal(res.rooms[0].mapName, 'Blood Castle');
+  assert.equal(res.rooms[0].mapNameVi, 'Huyết Lâu');
+
+  const matched = matchEventRoom(res.rooms, { eventType: 'BloodCastle', gameLevel: 4, serverId: 1 });
+  assert.equal(matched?.roomId, 's6-gs1-bloodcastle-4-0');
+  assert.equal(matchEventRoom(res.rooms, { eventType: 'BloodCastle', gameLevel: 4, serverId: 0 }), undefined);
 });
