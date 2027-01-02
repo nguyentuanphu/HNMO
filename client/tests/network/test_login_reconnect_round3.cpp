@@ -586,7 +586,7 @@ TEST_CASE("SyncAccountLanguageToGameServer respects null socket, default locale,
     // Null SocketClient is a safe no-op.
     SocketClient = nullptr;
     GameConfig::GetInstance().SetUILocale(L"vi");
-    CHECK_NOTHROW(SyncAccountLanguageToGameServer());
+    SyncAccountLanguageToGameServer();
 
     LoadManagedLibrary();
     REQUIRE(hnmo_client_library_handle != nullptr);
