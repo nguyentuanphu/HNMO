@@ -236,9 +236,17 @@ public class ExtraEventPrizesPlugIn :
                 }
                 else if (outcome == RewardGrantOutcome.GoodsGrantedCoinsWaiting)
                 {
-                    // Goods were delivered while the shop is off; replace the waiting entry with coins alone.
-                    ledger.KeepCoinsOnlyPending(pending.GrantReference, store, fileName, player.Logger);
-                    ledger.ReleaseInFlight(pending.GrantReference, store, fileName, player.Logger);
+                    // Goods were delivered while the shop is off; replace or create the waiting entry with coins alone.
+                    var persisted = ledger.KeepCoinsOnlyPending(pending, store, fileName, player.Logger);
+                    if (persisted && !player.SavesDisabled)
+                    {
+                        ledger.ReleaseInFlight(pending.GrantReference, store, fileName, player.Logger);
+                    }
+                    else
+                    {
+                        // Persist failed or save outcome unknown: keep durable in-progress mark until next start.
+                        ledger.ReleaseInFlightOnly(pending.GrantReference);
+                    }
                 }
                 else if (outcome == RewardGrantOutcome.CoinAlreadyGranted && pending.Zen == 0 && pending.Items.Count == 0)
                 {
@@ -385,16 +393,24 @@ public class ExtraEventPrizesPlugIn :
             }
             else if (outcome == RewardGrantOutcome.GoodsGrantedCoinsWaiting && staged is not null)
             {
-                // Goods were delivered while the shop is off; keep only the coins waiting for the next login once the shop is on.
-                ledger.KeepCoinsOnlyPending(normalizedRef, store, fileName, player.Logger);
-                ledger.ReleaseInFlight(normalizedRef, store, fileName, player.Logger);
+                // Goods were delivered while the shop is off; keep or create a coins-only waiting entry for the next login.
+                var persisted = ledger.KeepCoinsOnlyPending(staged, store, fileName, player.Logger);
+                if (persisted && !player.SavesDisabled)
+                {
+                    ledger.ReleaseInFlight(normalizedRef, store, fileName, player.Logger);
+                }
+                else
+                {
+                    // Persist failed or save outcome unknown: keep durable in-progress mark until next start.
+                    ledger.ReleaseInFlightOnly(normalizedRef);
+                }
             }
             else if (ShouldQueuePending(outcome) && staged is not null)
             {
-                ledger.QueuePending(staged, store, fileName, player.Logger);
-                if (player.SavesDisabled)
+                var queued = ledger.QueuePending(staged, store, fileName, player.Logger);
+                if (!queued || player.SavesDisabled)
                 {
-                    // Unknown save outcome: keep durable in-progress entry so a restart never pays twice.
+                    // Persist failed or unknown save outcome: keep durable in-progress entry so a restart never pays twice.
                     ledger.ReleaseInFlightOnly(normalizedRef);
                 }
                 else
@@ -797,19 +813,33 @@ public class ExtraEventPrizesPlugIn :
             }
         }
 
-        public void KeepCoinsOnlyPending(string grantRef, IHnmoStateStore? store, string? fileName, ILogger logger)
+        public bool KeepCoinsOnlyPending(PendingExtraEventPrize template, IHnmoStateStore? store, string? fileName, ILogger logger)
         {
             lock (this._gate)
             {
-                if (!this._pending.TryGetValue(grantRef, out var existing))
+                var grantRef = template.GrantReference;
+                var hadPrevious = this._pending.TryGetValue(grantRef, out var previous);
+                var updated = ClonePending(hadPrevious ? previous! : template);
+                updated.Zen = 0;
+                updated.Items = [];
+                updated.CoinsAlreadyGranted = false;
+
+                this._pending[grantRef] = updated;
+                if (!this.PersistPendingLocked(store, fileName, logger))
                 {
-                    return;
+                    if (hadPrevious)
+                    {
+                        this._pending[grantRef] = previous!;
+                    }
+                    else
+                    {
+                        this._pending.Remove(grantRef);
+                    }
+
+                    return false;
                 }
 
-                existing.Zen = 0;
-                existing.Items = [];
-                existing.CoinsAlreadyGranted = false;
-                this.PersistPendingLocked(store, fileName, logger);
+                return true;
             }
         }
 
