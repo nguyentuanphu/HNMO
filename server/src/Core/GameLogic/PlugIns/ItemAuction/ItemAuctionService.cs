@@ -1601,6 +1601,19 @@ public sealed class ItemAuctionService
                     Source = SeasonRegistry.ToFeatureSeasonKey(player.GameContext.Realm),
                     Detail = detail,
                 };
+                if (SharedAccountStore.Current is ICoordinatedSharedCoinStore coordinatedStore)
+                {
+                    var coordinated = await SharedCoinCoordinator.SaveWithCoordinatedCoinsAsync(coordinatedStore, player, request.Source, request).ConfigureAwait(false);
+                    return coordinated.Outcome switch
+                    {
+                        SharedCoinCommitOutcome.Committed => (MarketSaveOutcome.Saved, false),
+                        SharedCoinCommitOutcome.AlreadyCommitted => (MarketSaveOutcome.Saved, true),
+                        SharedCoinCommitOutcome.NoCoinChange => (coordinated.IsSaved ? MarketSaveOutcome.Saved : MarketSaveOutcome.DefinitiveFailure, false),
+                        SharedCoinCommitOutcome.Indeterminate => (MarketSaveOutcome.Unknown, false),
+                        _ => (MarketSaveOutcome.DefinitiveFailure, false),
+                    };
+                }
+
                 var status = await player.PersistenceContext.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false);
                 return status switch
                 {

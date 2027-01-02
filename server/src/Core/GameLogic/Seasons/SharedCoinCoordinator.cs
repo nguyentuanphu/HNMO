@@ -89,10 +89,25 @@ public static class SharedCoinCoordinator
     /// <param name="realmId">An optional explicit realm identifier.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The two-phase commit result.</returns>
+    public static ValueTask<SharedCoinCommitResult> SaveWithCoordinatedCoinsAsync(
+        ICoordinatedSharedCoinStore store,
+        Player player,
+        string? realmId,
+        CancellationToken cancellationToken = default)
+        => SaveWithCoordinatedCoinsAsync(store, player, realmId, assetOperation: null, cancellationToken);
+
+    /// <summary>Saves the player's local progress and coordinates any shared-coin delta using a caller-supplied <see cref="AssetOperationRequest"/> receipt.</summary>
+    /// <param name="store">The coordinated shared account store.</param>
+    /// <param name="player">The player being saved.</param>
+    /// <param name="realmId">The realm/season identifier.</param>
+    /// <param name="assetOperation">Optional caller-supplied asset operation receipt (used by Market/Auction so receipts and coin coordination stay in one commit).</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The two-phase commit result.</returns>
     public static async ValueTask<SharedCoinCommitResult> SaveWithCoordinatedCoinsAsync(
         ICoordinatedSharedCoinStore store,
         Player player,
         string? realmId,
+        AssetOperationRequest? assetOperation,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(store);
@@ -105,6 +120,12 @@ public static class SharedCoinCoordinator
 
         if (player.Account is not { IsBot: false, IsTemplate: false, LoginName.Length: > 0 } account || player.IsTemplatePlayer)
         {
+            if (assetOperation is not null)
+            {
+                var status = await player.PersistenceContext.SaveChangesWithAssetOperationAsync(assetOperation, cancellationToken).ConfigureAwait(false);
+                return MapAssetOnlyResult(status);
+            }
+
             var localOnlySaved = await player.PersistenceContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             return new(SharedCoinCommitOutcome.NoCoinChange, localOnlySaved);
         }
@@ -114,12 +135,18 @@ public static class SharedCoinCoordinator
         var delta = current - baseline;
         if (delta.IsZero)
         {
+            if (assetOperation is not null)
+            {
+                var status = await player.PersistenceContext.SaveChangesWithAssetOperationAsync(assetOperation, cancellationToken).ConfigureAwait(false);
+                return MapAssetOnlyResult(status);
+            }
+
             var saved = await player.PersistenceContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             return new(SharedCoinCommitOutcome.NoCoinChange, saved);
         }
 
         var resolvedRealm = SharedCoinRealm.Resolve(realmId);
-        var operationId = GuidV7.NewGuid();
+        var operationId = assetOperation?.OperationId ?? GuidV7.NewGuid();
         var gid = SharedCoinGid.Create(operationId, resolvedRealm);
         var operationLockKey = SharedCoinGid.OperationLockKey(gid);
 
@@ -152,7 +179,7 @@ public static class SharedCoinCoordinator
             await using (prepared.ConfigureAwait(false))
             {
                 var accountId = account.GetId();
-                var request = new AssetOperationRequest
+                var request = assetOperation ?? new AssetOperationRequest
                 {
                     OperationId = operationId,
                     AccountId = accountId,
@@ -554,6 +581,13 @@ public static class SharedCoinCoordinator
             return false;
         }
     }
+
+    private static SharedCoinCommitResult MapAssetOnlyResult(AssetCommitStatus status) => status switch
+    {
+        AssetCommitStatus.Committed => new(SharedCoinCommitOutcome.NoCoinChange, true),
+        AssetCommitStatus.AlreadyCommitted => new(SharedCoinCommitOutcome.AlreadyCommitted, true),
+        _ => new(SharedCoinCommitOutcome.NoCoinChange, false),
+    };
 
     private static string ComputePayloadHash(string gid, Guid accountId, CoinBalances delta)
     {

@@ -2776,6 +2776,18 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
                     Source = SeasonRegistry.ToFeatureSeasonKey(player.GameContext.Realm),
                     Detail = referenceId,
                 };
+                if (SharedAccountStore.Current is ICoordinatedSharedCoinStore coordinatedStore)
+                {
+                    var coordinated = await SharedCoinCoordinator.SaveWithCoordinatedCoinsAsync(coordinatedStore, player, request.Source, request).ConfigureAwait(false);
+                    return coordinated.Outcome switch
+                    {
+                        SharedCoinCommitOutcome.Committed or SharedCoinCommitOutcome.AlreadyCommitted => MarketSaveOutcome.Saved,
+                        SharedCoinCommitOutcome.NoCoinChange => coordinated.IsSaved ? MarketSaveOutcome.Saved : MarketSaveOutcome.DefinitiveFailure,
+                        SharedCoinCommitOutcome.Indeterminate => MarketSaveOutcome.Unknown,
+                        _ => MarketSaveOutcome.DefinitiveFailure,
+                    };
+                }
+
                 var status = await player.PersistenceContext.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false);
                 return status is AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted
                     ? MarketSaveOutcome.Saved
