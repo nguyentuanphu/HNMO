@@ -7,7 +7,7 @@ import { read } from '../net/packets.js';
 import type { Connection } from '../net/connection.js';
 import { BAG, VAULT, Equipment, Inventory, NpcWindow, Storage, type Item } from './inventory.js';
 import { allItemDefinitions, itemDefinition, type ItemDefinition } from './items.js';
-import { currentLanguage } from '../i18n.js';
+import { currentLanguage, localizedTable } from '../i18n.js';
 
 /** The desktop's item type: group * 512 + number. */
 export const itemType = (group: number, number: number): number => group * MAX_ITEM_INDEX + number;
@@ -289,13 +289,13 @@ export function equipSlotFor(item: Item, equipped: ReadonlyMap<number, Item>, cl
   return alternate !== null && !equipped.has(alternate) ? alternate : null;
 }
 
-const FRUIT_STAT_NAMES: Record<number, string> = {
+const FRUIT_STAT_NAMES: Record<number, string> = localizedTable({
   0: 'Energy',
   1: 'Vitality',
   2: 'Agility',
   3: 'Strength',
   4: 'Command',
-};
+});
 
 /** Maps server FruitConsumptionResponse (C1 2C) to a player-facing status message. */
 export function fruitConsumptionResponseText(result: number, statPoints: number, statType: number): string | null {

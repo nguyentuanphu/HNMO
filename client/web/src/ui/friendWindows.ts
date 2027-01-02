@@ -10,7 +10,7 @@
 
 import { openDocument, prepareDocument, syncOpenPanelState, type RmlDocument, type RmlModel } from './rml.js';
 import { currentSeason } from '../dataRoot.js';
-import { currentLanguage } from '../i18n.js';
+import { currentLanguage, localizedTable } from '../i18n.js';
 import { applyApprovedWindowLook } from './windowLook.js';
 import { askInGame, noticeInGame, promptInGame } from './socialDialogs.js';
 import { keepTypingInside } from './guildWindows.js';
@@ -284,12 +284,12 @@ interface FriendShellModel extends ShellModel {
 }
 
 // FriendShell::BindLabels.
-const LABELS: Record<string, string> = {
+const LABELS: Record<string, string> = localizedTable({
   friends_label: 'Friends List', mail_label: 'Letter Box', windows_label: 'Window List', reject_label: 'Refuse Chat',
   name_label: " Friend's Name", server_label: 'Server', add_label: 'Add Friend', delete_friend_label: 'Delete Friend',
   chat_label: 'Chat', write_label: 'Write', sender_label: ' Sender', date_label: ' Date Rcvd.', title_label: ' Title',
   read_label: 'Read', reply_label: 'Reply', delete_label: 'Delete', window_label: 'Window Title', hide_all_label: 'Hide All', close_label: 'Close',
-};
+});
 
 /** HNMO: a friend playing in another HNMO program (friends across seasons) comes with one of these "servers". */
 const OTHER_SEASONS: Record<number, string> = { 0xe0: 'Season 6.3', 0xe1: 'Season 9', 0xe2: 'Arena' };
