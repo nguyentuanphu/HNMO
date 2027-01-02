@@ -130,12 +130,12 @@ export class EventEntryWindow {
     if (!panel) return;
     const right = this.options.dockRight?.() ?? 0;
     const fitW = Math.max(right + this.dockedWidth, this.options.dockTotalWidth?.() ?? 0);
-    if (placeSeasonNineDocked(this.doc, panel, right, fitW) !== null) {
+    const s9Scale = placeSeasonNineDocked(this.doc, panel, right, fitW);
+    if (s9Scale !== null) {
       panel.style.pointerEvents = 'auto';
       this.model.text_px = nativeTextPx();
       this.model.bold_text_px = nativeTextPx();
       this.doc.update();
-      const s9Scale = Number.parseFloat(getComputedStyle(this.doc.root).getPropertyValue('--root-scale')) || screenScale();
       this.layoutEntryPanes(s9Scale);
       const activeDoc = this.doc;
       void document.fonts?.ready.then(() => {
