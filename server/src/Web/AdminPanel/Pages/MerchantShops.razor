@@ -24,6 +24,7 @@
 </div>
 @if (this._notice.Length > 0) { <div role="status" class="alert alert-info shop-notice">@this._notice</div> }
 @if (this._error.Length > 0) { <div role="alert" class="alert alert-danger shop-error">@this._error</div> }
+@if (this._selected is null) { <ShopPresetPanel Saved="this.LoadAsync" /> }
 @if (this._loading) { <p>@Resources.Loading</p> }
 else if (this._selected is null)
 {

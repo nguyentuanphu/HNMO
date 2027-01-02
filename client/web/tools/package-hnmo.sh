@@ -895,8 +895,8 @@ if [ "${HNMO_CLEAN_ROOT_LAYOUT:-0}" = 1 ]; then
   done
   rm -f "$OUT/Start HNMO.bat"
   if [[ "$RUNTIME" == win-* ]] && [ -f "$WEB/tools/hnmo/launcher-stub/HNMO.Server.Launcher.csproj" ]; then
-    dotnet publish "$WEB/tools/hnmo/launcher-stub/HNMO.Server.Launcher.csproj" -c Release -r "$RUNTIME" --no-self-contained -o "$OUT/" -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false
-    rm -f "$OUT/"*.pdb
+    dotnet publish "$WEB/tools/hnmo/launcher-stub/HNMO.Server.Launcher.csproj" -c Release -o "$OUT/" -p:DebugType=none -p:DebugSymbols=false
+    rm -f "$OUT/"*.pdb "$OUT/HNMO Server.dll" "$OUT/HNMO Server.runtimeconfig.json" "$OUT/HNMO Server.deps.json"
   fi
 fi
 

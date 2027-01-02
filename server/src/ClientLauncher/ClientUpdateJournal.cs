@@ -707,6 +707,11 @@ internal static class ClientUpdateTransactionStore
             case ClientUpdateState.Verified:
             case ClientUpdateState.Failed:
             case ClientUpdateState.Committed:
+                if (journal.State != ClientUpdateState.Committed)
+                {
+                    ClientHostUpdater.KeepFinishedDownloads(fullClientDir, journal.StagingRoot);
+                }
+
                 DeleteJournalIfExists(fullClientDir);
                 CleanupCompletedJobFolders(fullClientDir, preserveJobRoot: null);
                 return new ClientUpdateRecoveryResult(
@@ -792,6 +797,7 @@ internal static class ClientUpdateTransactionStore
                 if (TryRollbackJournal(journal, out var rbError))
                 {
                     WriteLastUpdateStatus(fullClientDir, ok: false, journal.PreviousVersion, journal.LastError ?? "Recovered interrupted update.", ClientUpdateState.Failed);
+                    ClientHostUpdater.KeepFinishedDownloads(fullClientDir, journal.StagingRoot);
                     DeleteJournalIfExists(fullClientDir);
                     CleanupCompletedJobFolders(fullClientDir, preserveJobRoot: null);
                     return new ClientUpdateRecoveryResult(

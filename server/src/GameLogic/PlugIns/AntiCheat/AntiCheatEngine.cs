@@ -97,8 +97,11 @@ public static class AntiCheatEngine
     {
         ArgumentNullException.ThrowIfNull(config);
         var speed = Math.Max(0, attackSpeedStat);
-        var rawMs = Math.Max(config.MinimumAttackIntervalFloorMs, config.BaseMinAttackIntervalMs - (speed * 0.45));
-        return Math.Max(config.MinimumAttackIntervalFloorMs * 0.7, rawMs * config.LatencyToleranceFactor);
+        var effectiveFloor = speed > 200.0
+            ? config.MinimumAttackIntervalFloorMs * (200.0 / speed)
+            : config.MinimumAttackIntervalFloorMs;
+        var rawMs = Math.Max(effectiveFloor, config.BaseMinAttackIntervalMs - (speed * 0.45));
+        return Math.Max(effectiveFloor * 0.7, rawMs * config.LatencyToleranceFactor);
     }
 
     /// <summary>

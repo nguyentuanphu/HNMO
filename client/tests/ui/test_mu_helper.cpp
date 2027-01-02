@@ -440,6 +440,7 @@ TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and 
     scope.fixture.Refresh();
     CHECK((scope.hudWin.Document() == nullptr || !scope.hudWin.Document()->IsVisible()));
 
+    const auto previousRealm = GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm();
     // 3. Classic 0.97d (!MuHelperEnabled()) and outside MAIN_SCENE also keep the HUD suppressed.
     const std::string classicJson = R"({"season":"classic","isClassic":true,"muHelper":false})";
     std::vector<std::uint8_t> settingsPkt(5 + classicJson.size(), 0);
@@ -457,6 +458,7 @@ TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and 
     scope.fixture.Refresh();
     CHECK((scope.hudWin.Document() == nullptr || !scope.hudWin.Document()->IsVisible()));
 
+    GameLogic::SeasonNine::RealmSessionCache::Instance().ApplyRealmFromGameConnection(previousRealm);
     GameLogic::SeasonNine::ClientState().Reset();
     REQUIRE(GameLogic::SeasonNine::ClientState().MuHelperEnabled());
     scope.hudWin.SyncDocVisibility(false);

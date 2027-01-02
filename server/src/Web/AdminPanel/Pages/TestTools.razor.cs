@@ -9,6 +9,7 @@ using System.Text;
 using HNMO.DataModel.Configuration;
 using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Http;
@@ -35,6 +36,7 @@ public partial class TestTools : ComponentBase
     private bool _confirmDelete;
     private string? _message;
     private bool _isHostComputer;
+    private string _devQaGameUrl = string.Empty;
     private int _speedMultiplier = TestModeSpeedController.OffMultiplier;
     private bool _fastClickToMove;
     private TestModeSpeedSnapshot _speedSnapshot = TestModeSpeedController.Default.GetSnapshot();
@@ -53,6 +55,7 @@ public partial class TestTools : ComponentBase
         this._isHostComputer = httpContext is not null
             && HostComputerRequest.IsFromHostComputer(httpContext)
             && !WebsitePrefixMiddleware.IsThroughWebsite(httpContext.Request);
+        this._devQaGameUrl = DevQaGameUrl(httpContext?.Request.Host.Host);
         this.RefreshSpeedState();
 
         var persistence = this.Services.GetService<IPersistenceContextProvider>();
@@ -61,6 +64,14 @@ public partial class TestTools : ComponentBase
             this._service = new TestToolsService(persistence, this.Services.GetService<GameConfiguration>(), sharedPersistence: this.Services.GetService<ISharedPersistenceContextProvider>(), configurationSource: this.Services.GetService<IDataSource<GameConfiguration>>());
         }
     }
+
+    /// <summary>
+    /// Gets the address of the web game with the Dev/QA panel requested. The web game has its own port, so a path alone would stay on the admin panel.
+    /// </summary>
+    /// <param name="host">The host name the admin panel was opened with.</param>
+    /// <returns>The address.</returns>
+    internal static string DevQaGameUrl(string? host) =>
+        $"http://{(string.IsNullOrEmpty(host) ? "localhost" : host)}:{HostSetupEndpoints.ResolveWebGamePort()}/index.html?devqa=1";
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;

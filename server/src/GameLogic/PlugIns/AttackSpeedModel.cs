@@ -131,7 +131,10 @@ internal static class AttackSpeedModel
 
     private static double GetInterval(double baseDelayMs, double scalingFactor, double minimumIntervalMs, double speed)
     {
-        var interval = Math.Max(minimumIntervalMs, baseDelayMs - (speed * scalingFactor));
+        var effectiveFloor = speed > 200.0
+            ? minimumIntervalMs * (200.0 / speed)
+            : minimumIntervalMs;
+        var interval = Math.Max(effectiveFloor, baseDelayMs - (speed * scalingFactor));
         return Math.Max(1.0, interval);
     }
 

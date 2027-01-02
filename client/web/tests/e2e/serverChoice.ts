@@ -42,7 +42,7 @@ export async function openStageWorld(page: Page, season?: string, timeout = 60_0
  */
 export async function pickServerInStage(page: Page, options: { season?: string; serverIndex?: number; timeout?: number } = {}): Promise<boolean> {
   const timeout = options.timeout ?? 120_000;
-  await page.waitForSelector(`${STAGE_GROUPS}, #characters .choice`, { timeout });
+  await page.locator(`${STAGE_GROUPS}, #characters .choice`).filter({ visible: true }).first().waitFor({ state: 'visible', timeout });
   if (!(await page.locator(STAGE_GROUPS).first().isVisible())) return false;
   const rows = await openStageWorld(page, options.season, timeout);
   await rows.nth(options.serverIndex ?? 0).click();

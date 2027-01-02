@@ -25,7 +25,7 @@ public sealed class HnmoStateOwnershipTests
     /// <summary>The state of each season. New state belongs here or in <see cref="HnmoStateOwnership"/>.</summary>
     private static readonly string[] SeasonState =
     [
-        "absentGuildMasters", "accountSafety", "activityLog.entry", "antiCheatAudit", "antiCheatPlayFlags", "arena", "autoplay.dailyUsage", "autoplay.humanLoopPrefs", "bot_store_daily_purchases", "bot_store_sold_items", "bugReports", "catchupCap", "combiningLeftovers", "community",
+        "absentGuildMasters", "accountSafety", "activityLog.entry", "antiCheatAudit", "antiCheatPlayFlags", "arena", "autoplay.dailyUsage", "autoplay.humanLoopPrefs", "autoplay.savedLootFilters", "bot_store_daily_purchases", "bot_store_sold_items", "bugReports", "catchupCap", "combiningLeftovers", "community",
         "customRanks", "duplicateItems", "economy.dailySnapshot", "engagement.dailyPkPairs", "engagement.dailyProgress", "engagement.passClaim", "engagement.passPoints", "engagement.weeklyPayout", "engagement.weeklyScore", "engagement.weeklySnapshot", "escrow", "eventAlerts", "event_daily_entries", "giftBox.activity", "giftBox.coinsHeld", "giftBox.letter",
         "giftBox.send", "giftCodes", "gm.permissions", "gmManager", "guilds", "holidayRuntime", "hostWindow", "itemMarket", "itemStacks.account",
         "jewelBank", "liveViewAlerts", "liveViewConfig", "liveViewHistory", "luckyNumber", "marriage", "missions", "moneyGates", "monster.kills", "mountChain", "multiVault.account", "multiVault.storage",

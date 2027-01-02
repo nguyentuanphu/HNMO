@@ -471,7 +471,7 @@ public static class PakRepairAndUpdater
             allowUnprefixed: false);
 
     /// <summary>
-    /// Verifies local <c>Data/hnmo.pak</c> against <c>Data/hnmo.pak.manifest.json</c> and (by default)
+    /// Verifies the packs of <see cref="ClientPacks"/> against <c>Data/hnmo.pak.manifest.json</c> and (by default)
     /// detached Ed25519 signature <c>Data/hnmo.pak.manifest.json.sig</c> under <see cref="PakManifestDomain"/>.
     /// Supports fast size+mtime caching during Play checks while forcing full SHA-256 verification when
     /// <paramref name="forceFullHash"/> is <c>true</c>.
@@ -492,14 +492,16 @@ public static class PakRepairAndUpdater
         string? userDataDirectory = null)
     {
         var fullRoot = Path.GetFullPath(clientRoot);
-        var pakPath = Path.Combine(fullRoot, "Data", "hnmo.pak");
         var manifestPath = Path.Combine(fullRoot, "Data", "hnmo.pak.manifest.json");
         var sigPath = Path.Combine(fullRoot, "Data", "hnmo.pak.manifest.json.sig");
         var mismatches = new List<string>();
 
-        if (!File.Exists(pakPath))
+        foreach (var name in ClientPacks.Names)
         {
-            mismatches.Add("Data/hnmo.pak (missing)");
+            if (!File.Exists(Path.Combine(fullRoot, "Data", name)))
+            {
+                mismatches.Add($"Data/{name} (missing)");
+            }
         }
 
         if (!File.Exists(manifestPath))
@@ -557,51 +559,17 @@ public static class PakRepairAndUpdater
             }
         }
 
-        try
+        var packs = ClientPacks.TryParseManifest(manifestBytes);
+        if (packs is null)
         {
-            using var doc = JsonDocument.Parse(manifestBytes);
-            var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object)
-            {
-                mismatches.Add("Data/hnmo.pak.manifest.json (invalid manifest)");
-                return new PakVerificationResult(false, 0, UsedCachedHash: false, mismatches, "Pak manifest must be a JSON object.");
-            }
-
-            if (root.TryGetProperty("schemaVersion", out var svEl) &&
-                (svEl.ValueKind != JsonValueKind.Number || !svEl.TryGetInt32(out var sv) || sv != 1))
-            {
-                mismatches.Add("Data/hnmo.pak.manifest.json (unsupported schemaVersion)");
-                return new PakVerificationResult(false, 0, UsedCachedHash: false, mismatches, "Pak manifest schemaVersion is unsupported.");
-            }
-
-            var cachePath = Path.Combine(HostProfileLoader.GetUserDataDirectory(userDataDirectory), PakCacheFileName);
-            var pakInfo = new FileInfo(pakPath);
-            var format = GetOptionalString(root, "format");
-            if (string.Equals(format, "HNMOPAK1", StringComparison.Ordinal))
-            {
-                return await VerifyHnmopak1Async(root, pakPath, pakInfo, cachePath, forceFullHash, cancellationToken)
-                    .ConfigureAwait(false);
-            }
-
-            if (format is not null)
-            {
-                mismatches.Add("Data/hnmo.pak.manifest.json (unsupported format)");
-                return new PakVerificationResult(false, 0, UsedCachedHash: false, mismatches, "Pak manifest format is unsupported.");
-            }
-
-            return await VerifyLegacyPakShaAsync(root, pakPath, pakInfo, cachePath, forceFullHash, cancellationToken)
-                .ConfigureAwait(false);
+            mismatches.Add("Data/hnmo.pak.manifest.json (invalid manifest)");
+            return new PakVerificationResult(false, 0, UsedCachedHash: false, mismatches, "Pak manifest is invalid.");
         }
-        catch (JsonException exception)
-        {
-            mismatches.Add("Data/hnmo.pak.manifest.json (malformed JSON)");
-            return new PakVerificationResult(false, 0, UsedCachedHash: false, mismatches, exception.Message);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            mismatches.Add("Data/hnmo.pak (unreadable)");
-            return new PakVerificationResult(false, 0, UsedCachedHash: false, mismatches, exception.Message);
-        }
+
+        var cachePath = Path.Combine(HostProfileLoader.GetUserDataDirectory(userDataDirectory), PakCacheFileName);
+        return await Task.Run(
+            () => VerifyPacks(Path.Combine(fullRoot, "Data"), packs, cachePath, forceFullHash, cancellationToken),
+            cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -763,6 +731,22 @@ public static class PakRepairAndUpdater
         var partialPath = Path.Combine(resumeCacheDirectory, $"{keyHash}.part");
         var metaPath = Path.Combine(resumeCacheDirectory, $"{keyHash}.etag");
 
+        // Finished in an attempt which another file broke.
+        var finishedPath = ClientUpdateTransactionStore.FinishedDownloadPath(resumeCacheDirectory, expectedSha256);
+        if (File.Exists(finishedPath))
+        {
+            if (new FileInfo(finishedPath).Length == expectedSize &&
+                string.Equals(await ComputeSha256HexAsync(finishedPath, cancellationToken).ConfigureAwait(false), expectedSha256, StringComparison.OrdinalIgnoreCase))
+            {
+                PromoteStagedFile(finishedPath, metaPath, destinationPath);
+                TryDelete(partialPath);
+                progress?.Invoke(expectedSize);
+                return;
+            }
+
+            TryDelete(finishedPath);
+        }
+
         long existingOffset = 0;
         string? storedEtag = null;
         if (File.Exists(partialPath) && File.Exists(metaPath))
@@ -869,13 +853,15 @@ public static class PakRepairAndUpdater
     /// <param name="httpClient">HTTP client used for downloading payloads.</param>
     /// <param name="progress">Optional fractional progress callback (<c>0.0..1.0</c>).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="installedRoot">Optional read-only installation beside <paramref name="clientRoot"/> (the macOS app): what is the same there is copied, not downloaded.</param>
     /// <returns><c>true</c> if applied cleanly.</returns>
     public static async Task<bool> ExecuteUpdateAsync(
         string clientRoot,
         ClientUpdatePlan plan,
         HttpClient httpClient,
         Action<double>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? installedRoot = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(httpClient);
@@ -956,15 +942,19 @@ public static class PakRepairAndUpdater
                 var entry = plan.FilesToUpdate[i];
                 var jf = journalFiles[i];
                 var baseBytes = completedBytes;
-                await DownloadWithResumeAsync(
-                    httpClient,
-                    entry.Url,
-                    jf.StagingFilePath,
-                    entry.Sha256,
-                    entry.Size,
-                    resumeCacheDir,
-                    bytes => progress?.Invoke(Math.Clamp((baseBytes + bytes) / (double)totalBytes, 0.0, 0.92)),
-                    cancellationToken).ConfigureAwait(false);
+                if (!await TryCopyInstalledFileAsync(fullRoot, installedRoot, entry, jf.StagingFilePath, cancellationToken).ConfigureAwait(false))
+                {
+                    await DownloadWithResumeAsync(
+                        httpClient,
+                        entry.Url,
+                        jf.StagingFilePath,
+                        entry.Sha256,
+                        entry.Size,
+                        resumeCacheDir,
+                        bytes => progress?.Invoke(Math.Clamp((baseBytes + bytes) / (double)totalBytes, 0.0, 0.92)),
+                        cancellationToken).ConfigureAwait(false);
+                }
+
                 completedBytes += entry.Size;
             }
 
@@ -1021,11 +1011,54 @@ public static class PakRepairAndUpdater
         {
             journal = journal with { State = ClientUpdateState.RollingBack, LastError = exception.Message, UpdatedUtc = DateTimeOffset.UtcNow };
             ClientUpdateTransactionStore.WriteJournalAtomic(fullRoot, journal);
-            ClientUpdateTransactionStore.RollbackJournal(fullRoot, journal);
+            if (ClientUpdateTransactionStore.RollbackJournal(fullRoot, journal))
+            {
+                ClientUpdateTransactionStore.KeepFinishedDownloads(fullRoot, journal);
+
+                // The backups have served; the old files are in place again.
+                ClientUpdateTransactionStore.CleanupJobDirectorySafe(jobDir);
+            }
+
             ClientUpdateTransactionStore.WriteLastStatus(fullRoot, ClientUpdateState.RolledBack, exception.Message);
             ClientUpdateTransactionStore.DeleteJournal(fullRoot);
             throw;
         }
+    }
+
+    private static async Task<bool> TryCopyInstalledFileAsync(
+        string clientRoot,
+        string? installedRoot,
+        ClientManifestFileEntry entry,
+        string stagingPath,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(installedRoot) || string.Equals(Path.GetFullPath(installedRoot), clientRoot, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        try
+        {
+            var source = ResolveSafeRelativePath(installedRoot, entry.RelativePath);
+            if (!File.Exists(source) || new FileInfo(source).Length != entry.Size)
+            {
+                return false;
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(stagingPath)!);
+            File.Copy(source, stagingPath, overwrite: true);
+            if (string.Equals(await ComputeSha256HexAsync(stagingPath, cancellationToken).ConfigureAwait(false), entry.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Downloaded instead.
+        }
+
+        TryDelete(stagingPath);
+        return false;
     }
 
     private static bool IsMacOsExecutableArtifact(string relativePath) =>
@@ -1259,174 +1292,83 @@ public static class PakRepairAndUpdater
         }
     }
 
-    private static async Task<PakVerificationResult> VerifyHnmopak1Async(
-        JsonElement root,
-        string pakPath,
-        FileInfo pakInfo,
+    /// <summary>Checks every pack and names all which don't match, so that a repair fetches only these.</summary>
+    private static PakVerificationResult VerifyPacks(
+        string dataDirectory,
+        IReadOnlyList<ClientPack> packs,
         string cachePath,
         bool forceFullHash,
         CancellationToken cancellationToken)
     {
-        if (!root.TryGetProperty("entryCount", out var countEl) ||
-            !countEl.TryGetUInt32(out var expectedCount) ||
-            expectedCount == 0 ||
-            !root.TryGetProperty("indexOffset", out var offsetEl) ||
-            !offsetEl.TryGetInt64(out var expectedIndexOffset) ||
-            expectedIndexOffset < 24 ||
-            GetOptionalString(root, "indexSha256") is not { } expectedIndexSha ||
-            !root.TryGetProperty("pakSize", out var pakSizeEl) ||
-            !pakSizeEl.TryGetInt64(out var expectedPakSize) ||
-            expectedPakSize <= expectedIndexOffset)
+        var mismatches = new List<string>();
+        var toHash = new List<(ClientPack Pack, string Path, long LastWriteTicks)>();
+        string? message = null;
+        foreach (var pack in packs)
         {
-            return new PakVerificationResult(
-                false,
-                0,
-                UsedCachedHash: false,
-                new[] { "Data/hnmo.pak.manifest.json (invalid manifest)" },
-                "Pak manifest is invalid.");
-        }
-
-        if (pakInfo.Length != expectedPakSize)
-        {
-            return new PakVerificationResult(
-                false,
-                1,
-                UsedCachedHash: false,
-                new[] { $"Data/hnmo.pak (size mismatch: got {pakInfo.Length}, expected {expectedPakSize})" },
-                "hnmo.pak size mismatch.");
-        }
-
-        await using var fs = new FileStream(pakPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
-        var hdr = new byte[24];
-        var read = await fs.ReadAtLeastAsync(hdr, hdr.Length, throwOnEndOfStream: false, cancellationToken).ConfigureAwait(false);
-        if (read != hdr.Length ||
-            Encoding.ASCII.GetString(hdr, 0, 8) != "HNMOPAK1" ||
-            BinaryPrimitives.ReadUInt32LittleEndian(hdr.AsSpan(8, 4)) != 1 ||
-            BinaryPrimitives.ReadUInt32LittleEndian(hdr.AsSpan(12, 4)) != expectedCount ||
-            BinaryPrimitives.ReadUInt64LittleEndian(hdr.AsSpan(16, 8)) != (ulong)expectedIndexOffset)
-        {
-            return new PakVerificationResult(
-                false,
-                1,
-                UsedCachedHash: false,
-                new[] { "Data/hnmo.pak (header mismatch)" },
-                "hnmo.pak header mismatch.");
-        }
-
-        return await VerifyDigestWithCacheAsync(
-            pakPath,
-            pakInfo,
-            cachePath,
-            forceFullHash,
-            expectedIndexSha,
-            "hnmo.pak index checksum mismatch.",
-            async () =>
+            cancellationToken.ThrowIfCancellationRequested();
+            var path = Path.Combine(dataDirectory, pack.Name);
+            try
             {
-                fs.Position = expectedIndexOffset;
-                var hash = await SHA256.HashDataAsync(fs, cancellationToken).ConfigureAwait(false);
-                return Convert.ToHexString(hash).ToLowerInvariant();
-            }).ConfigureAwait(false);
-    }
-
-    private static async Task<PakVerificationResult> VerifyLegacyPakShaAsync(
-        JsonElement root,
-        string pakPath,
-        FileInfo pakInfo,
-        string cachePath,
-        bool forceFullHash,
-        CancellationToken cancellationToken)
-    {
-        var expectedSha = GetOptionalString(root, "sha256") ?? GetOptionalString(root, "pakSha256");
-        long? expectedSize = root.TryGetProperty("size", out var sizeEl) && sizeEl.TryGetInt64(out var parsedSize)
-            ? parsedSize
-            : null;
-
-        if (string.IsNullOrWhiteSpace(expectedSha) &&
-            root.TryGetProperty("files", out var filesEl) &&
-            filesEl.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var entry in filesEl.EnumerateArray())
-            {
-                var p = GetOptionalString(entry, "path") ?? GetOptionalString(entry, "relativePath");
-                if (p is not null &&
-                    (string.Equals(p, "Data/hnmo.pak", StringComparison.OrdinalIgnoreCase) ||
-                     string.Equals(p, "hnmo.pak", StringComparison.OrdinalIgnoreCase)))
+                var info = new FileInfo(path);
+                if (info.Length != pack.Size)
                 {
-                    expectedSha = GetOptionalString(entry, "sha256");
-                    if (entry.TryGetProperty("size", out var eSize) && eSize.TryGetInt64(out var es))
-                    {
-                        expectedSize = es;
-                    }
-
-                    break;
+                    mismatches.Add($"Data/{pack.Name} (size mismatch: got {info.Length}, expected {pack.Size})");
+                    message ??= $"{pack.Name} size mismatch.";
+                    continue;
                 }
+
+                var ticks = info.LastWriteTimeUtc.Ticks;
+                if (!forceFullHash
+                    && TryReadPakHashCache(cachePath, path) is { } cached
+                    && cached.Size == pack.Size
+                    && cached.LastWriteTimeUtcTicks == ticks
+                    && string.Equals(cached.Sha256, pack.Sha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (ClientPacks.FindQuickMismatch(path, pack) is { } difference)
+                {
+                    mismatches.Add($"Data/{pack.Name} ({difference})");
+                    message ??= $"{pack.Name} {difference}.";
+                    continue;
+                }
+
+                toHash.Add((pack, path, ticks));
             }
-        }
-
-        if (string.IsNullOrWhiteSpace(expectedSha))
-        {
-            return new PakVerificationResult(
-                false,
-                0,
-                UsedCachedHash: false,
-                new[] { "Data/hnmo.pak.manifest.json (invalid manifest)" },
-                "Pak manifest is missing integrity fields.");
-        }
-
-        if (expectedSize.HasValue && pakInfo.Length != expectedSize.Value)
-        {
-            return new PakVerificationResult(
-                false,
-                1,
-                UsedCachedHash: false,
-                new[] { $"Data/hnmo.pak (size mismatch: got {pakInfo.Length}, expected {expectedSize.Value})" },
-                "hnmo.pak size mismatch.");
-        }
-
-        return await VerifyDigestWithCacheAsync(
-            pakPath,
-            pakInfo,
-            cachePath,
-            forceFullHash,
-            expectedSha,
-            "hnmo.pak digest mismatch.",
-            () => ComputeSha256HexAsync(pakPath, cancellationToken)).ConfigureAwait(false);
-    }
-
-    private static async Task<PakVerificationResult> VerifyDigestWithCacheAsync(
-        string pakPath,
-        FileInfo pakInfo,
-        string cachePath,
-        bool forceFullHash,
-        string expectedSha,
-        string mismatchMessage,
-        Func<Task<string>> computeShaAsync)
-    {
-        if (!forceFullHash)
-        {
-            var cached = TryReadPakHashCache(cachePath, pakPath);
-            if (cached is not null &&
-                cached.Size == pakInfo.Length &&
-                cached.LastWriteTimeUtcTicks == pakInfo.LastWriteTimeUtc.Ticks &&
-                string.Equals(cached.Sha256, expectedSha, StringComparison.OrdinalIgnoreCase))
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                return new PakVerificationResult(true, 1, UsedCachedHash: true, Array.Empty<string>());
+                mismatches.Add($"Data/{pack.Name} (unreadable)");
+                message ??= exception.Message;
             }
         }
 
-        var actualSha = await computeShaAsync().ConfigureAwait(false);
-        if (!string.Equals(actualSha, expectedSha, StringComparison.OrdinalIgnoreCase))
+        var hashes = ClientPacks.HashFiles(toHash.Select(entry => entry.Path), cancellationToken);
+        foreach (var (pack, path, ticks) in toHash)
         {
-            return new PakVerificationResult(
-                false,
-                1,
-                UsedCachedHash: false,
-                new[] { "Data/hnmo.pak (SHA-256 mismatch)" },
-                mismatchMessage);
+            var hash = hashes[path];
+            if (hash.Sha256 is null)
+            {
+                mismatches.Add($"Data/{pack.Name} (unreadable)");
+                message ??= hash.Error?.Message;
+            }
+            else if (!string.Equals(hash.Sha256, pack.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                mismatches.Add($"Data/{pack.Name} (SHA-256 mismatch)");
+                message ??= $"{pack.Name} digest mismatch.";
+            }
+            else
+            {
+                WritePakHashCache(cachePath, path, pack.Size, ticks, hash.Sha256);
+            }
         }
 
-        WritePakHashCache(cachePath, pakPath, pakInfo.Length, pakInfo.LastWriteTimeUtc.Ticks, actualSha);
-        return new PakVerificationResult(true, 1, UsedCachedHash: false, Array.Empty<string>());
+        return new PakVerificationResult(
+            mismatches.Count == 0,
+            packs.Count,
+            UsedCachedHash: mismatches.Count == 0 && toHash.Count == 0,
+            mismatches,
+            message);
     }
 
     private static bool VerifyDetachedWithDomain(

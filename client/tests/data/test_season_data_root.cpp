@@ -346,7 +346,7 @@ TEST_CASE("a Season 9 Realm reads the shared files Data_S9 has from there, Seaso
     CHECK(SeasonData::Resolve(L"Data\\Item\\Sword01.bmd") == L"Data\\Item\\Sword01.bmd");
 }
 
-TEST_CASE("packaged game/ subfolder resolves working directory to parent client/ beside Data/hnmo.pak [data][season_data]")
+TEST_CASE("packaged game/ subfolder resolves working directory to parent client/ beside the data packs [data][season_data]")
 {
     const TempFolder root;
     const auto clientDir = root.path / "HNMO-client";
@@ -363,12 +363,19 @@ TEST_CASE("packaged game/ subfolder resolves working directory to parent client/
     WriteFile((root.path / "HNMO-client-upper") / "Data" / "hnmo.pak");
     CHECK(SeasonData::ResolveWorkingDirectory(mixedCaseGame) == (root.path / "HNMO-client-upper"));
 
-    // Dev build folder (e.g. Release/) without ../Data/hnmo.pak stays in the executable folder.
+    // Any single pack marks the folder.
+    const auto damaged = root.path / "HNMO-client-damaged";
+    std::filesystem::create_directories(damaged / "game");
+    WriteFile(damaged / "Data" / "hnmo-season9.pak");
+    CHECK(SeasonData::ResolveWorkingDirectory(damaged / "game") == damaged);
+    CHECK(SeasonData::DetectPackagedClientLayout(damaged / "game"));
+
+    // Dev build folder (e.g. Release/) without packs in ../Data stays in the executable folder.
     const auto releaseDir = root.path / "out" / "Release";
     std::filesystem::create_directories(releaseDir);
     CHECK(SeasonData::ResolveWorkingDirectory(releaseDir) == releaseDir);
 
-    // A game/ folder that already carries its own ./Data/hnmo.pak stays put.
+    // A game/ folder that already carries its own packs stays put.
     const auto selfContainedGame = root.path / "standalone" / "game";
     WriteFile(root.path / "standalone" / "Data" / "hnmo.pak");
     WriteFile(selfContainedGame / "Data" / "hnmo.pak");
@@ -453,7 +460,7 @@ TEST_CASE("packaged layout rejects directory masks, deleted parent pak, and dete
         CHECK(SeasonData::DetectPackagedClientLayout(gameDir));
     }
 
-    // NC-10: parent/Data/hnmo.pak deleted while manifest + HNMO.exe remain resolves up to clientDir and fails closed.
+    // NC-10: the packs in parent/Data deleted while manifest + HNMO.exe remain resolves up to clientDir and fails closed.
     {
         const auto clientDir = root.path / "damaged_packaged_client";
         const auto gameDir = clientDir / "game";
@@ -471,7 +478,7 @@ TEST_CASE("packaged layout rejects directory masks, deleted parent pak, and dete
         CHECK_FALSE(SeasonData::InitializePak(err, clientDir / "Data", true));
         CHECK(err.find("Repair files") != std::string::npos);
 
-        // Even deleting all 3 PAK artifacts still resolves up beside HNMO.exe and requires PAK.
+        // Even deleting everything in Data still resolves up beside HNMO.exe and requires PAK.
         std::filesystem::remove_all(clientDir / "Data");
         std::filesystem::create_directories(clientDir / "Data");
         CHECK(SeasonData::ResolveWorkingDirectory(gameDir) == clientDir);
@@ -500,7 +507,7 @@ TEST_CASE("old loose-file player install with HNMO.exe or version stamp and stal
 {
     const TempFolder root;
 
-    // Case 1: Single-folder old loose install (HNMO.exe next to stale Data/Local, without hnmo.pak).
+    // Case 1: Single-folder old loose install (HNMO.exe next to stale Data/Local, without packs).
     {
         const auto staleRoot = root.path / "stale_single_root";
         WriteFile(staleRoot / "HNMO.exe");
@@ -512,7 +519,7 @@ TEST_CASE("old loose-file player install with HNMO.exe or version stamp and stal
         CHECK(err.find("Repair files") != std::string::npos);
     }
 
-    // Case 2: Shipped client/game layout with parent version stamp + stale game/Data/Local (without hnmo.pak).
+    // Case 2: Shipped client/game layout with parent version stamp + stale game/Data/Local (without packs).
     {
         const auto clientRoot = root.path / "stale_shipped_root";
         const auto gameDir = clientRoot / "game";
@@ -899,7 +906,7 @@ TEST_CASE("standalone test targets compiling SeasonData callers link pak depende
     CHECK(partialResult[0].find("broken_direct_pak_deps") != std::string::npos);
 }
 
-TEST_CASE("ResolveWorkingDirectory walks out of a macOS .app bundle to sibling Data/hnmo.pak [data][season_data]")
+TEST_CASE("ResolveWorkingDirectory walks out of a macOS .app bundle to the sibling data packs [data][season_data]")
 {
     TempFolder root;
     const std::filesystem::path appResources = root.path / "HNMO.app" / "Contents" / "Resources";

@@ -314,8 +314,9 @@ TEST_CASE("Map names: the maps only Season 9 has are named, not unknown [maps]")
     I18N::SetLocale("vi");
     CHECK(NameOf(100) == std::wstring(L"Núi Uruk"));
     CHECK(NameOf(92) == std::wstring(L"Acheron (Chiến trường Arca)"));
+    CHECK(NameOf(102) == std::wstring(L"Quảng Trường Thống Khổ"));
     I18N::SetLocale("de");
-    CHECK(NameOf(102) == std::wstring(L"Tormented Square"));
+    CHECK(NameOf(102) == std::wstring(L"Platz der Qualen"));
     I18N::SetLocale("en");
 }
 

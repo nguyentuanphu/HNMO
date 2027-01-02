@@ -11,6 +11,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using HNMO.ClientLauncher.Core;
+using HNMO.ClientLauncher.Tests;
 using NUnit.Framework;
 
 /// <summary>
@@ -75,17 +76,13 @@ public sealed class UserDataIsolationTests
             Assert.That(reloaded.Count, Is.EqualTo(1));
             Assert.That(reloaded[0].Name, Is.EqualTo("Mac Isolated Test Server"));
 
-            var pakBytes = Encoding.UTF8.GetBytes("ISOLATED-PAK-PAYLOAD");
+            var pakBytes = TestClientPacks.BuildPack(Encoding.UTF8.GetBytes("ISOLATED-PAK-PAYLOAD"));
+            TestClientPacks.WriteOthers(clientDir);
             var pakSha = Convert.ToHexString(SHA256.HashData(pakBytes)).ToLowerInvariant();
             var pakPath = Path.Combine(clientDir, "Data", "hnmo.pak");
             await File.WriteAllBytesAsync(pakPath, pakBytes).ConfigureAwait(false);
 
-            var pakManifestBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
-            {
-                schemaVersion = 1,
-                sha256 = pakSha,
-                size = pakBytes.Length,
-            }));
+            var pakManifestBytes = TestClientPacks.BuildManifest(pakBytes);
             await File.WriteAllBytesAsync(Path.Combine(clientDir, "Data", "hnmo.pak.manifest.json"), pakManifestBytes)
                 .ConfigureAwait(false);
 

@@ -185,8 +185,11 @@ void CheckNothingSelfDrawn(Rml::Element& element)
     CHECK(style.border_top_width() + style.border_right_width() + style.border_bottom_width() +
               style.border_left_width() ==
           doctest::Approx(0.f));
-    // An open list lies over the rows below it: without a ground of its own both texts mix.
-    if (!element.IsClassSet("option-dropdown-list"))
+    // An open list and an item's tooltip lie over other texts: without a ground of their own both texts mix.
+    // The tooltip keeps the game's picture on top of its ground.
+    const bool tooltip = element.IsClassSet("s9w-tooltip");
+    CHECK((!tooltip || HasPicture(element)));
+    if (!element.IsClassSet("option-dropdown-list") && !tooltip)
         CHECK(static_cast<int>(style.background_color().alpha) == 0);
     for (int child = 0; child < element.GetNumChildren(true); ++child)
         CheckNothingSelfDrawn(*element.GetChild(child));

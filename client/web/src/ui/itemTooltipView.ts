@@ -53,6 +53,9 @@ export class ItemTooltipView {
     if (this.doc) return this.doc;
     this.opening ??= openDocument('tooltip', this.model, { parent: this.parent }).then((doc) => {
       doc.host.style.zIndex = '70';
+      const style = document.createElement('style');
+      style.textContent = '.tt-line { font-size: inherit !important; }';
+      doc.host.shadowRoot?.append(style);
       this.doc = doc;
       return doc;
     });

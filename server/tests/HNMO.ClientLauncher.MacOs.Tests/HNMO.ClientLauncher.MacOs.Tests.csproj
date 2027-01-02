@@ -16,6 +16,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\HNMO.ClientLauncher.Tests\TestClientPacks.cs" Link="TestClientPacks.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\ClientLauncher.Core\HNMO.ClientLauncher.Core.csproj" />
     <ProjectReference Include="..\..\src\ClientLauncher.MacOs\HNMO.ClientLauncher.MacOs.csproj" />
     <ProjectReference Include="..\..\src\Integrity\HNMO.Integrity.csproj" />

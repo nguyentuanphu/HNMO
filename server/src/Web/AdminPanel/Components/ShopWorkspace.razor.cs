@@ -257,6 +257,20 @@ public partial class ShopWorkspace
         await this.EditedAsync().ConfigureAwait(true);
     }
 
+    private async Task ApplyPresetAsync(ShopPreset preset)
+    {
+        if (this.Busy)
+        {
+            return;
+        }
+
+        var changed = ShopPresets.Apply(this.Draft, preset);
+        var vi = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        this._error = false;
+        this._message = string.Format(vi ? "{0}: {1} món đã đổi cấp. Bấm Hoàn tác để trả lại." : "{0}: {1} items got another level. Undo puts them back.", ShopPresetButtons.NameOf(preset), changed);
+        await this.NotifyAsync().ConfigureAwait(true);
+    }
+
     private async Task DuplicateAsync()
     {
         if (this.Busy || this._selected is not { Definition: { Width: > 0, Height: > 0 } } original)
