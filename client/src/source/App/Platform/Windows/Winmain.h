@@ -80,6 +80,8 @@ extern int m_RememberMe;
 extern std::atomic<double> CPU_AVG;
 
 extern void CheckHack(void);
+extern bool IsWatchMode();
+extern int GetWatchMapId();
 extern BOOL GetFileNameOfFilePath(wchar_t* lpszFile, const wchar_t* lpszPath, std::size_t cchFile = MAX_PATH);
 extern DWORD GenerateCheckSum(const BYTE* pbyBuffer, DWORD dwSize, WORD wKey);
 extern DWORD GetCheckSum(WORD wKey);

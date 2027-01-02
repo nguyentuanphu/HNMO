@@ -3607,6 +3607,7 @@ void ReceiveMovePosition(const BYTE* ReceiveBuffer);
 void ReceiveMoveCharacter(std::span<const BYTE> ReceiveBuffer);
 
 void ProcessPacketCallback(const PacketInfo* Packet);
+void ProcessWatchModePacket(const BYTE* data, int32_t size);
 void ReceiveJoinServer(const BYTE* ReceiveBuffer);
 
 void InitGame();

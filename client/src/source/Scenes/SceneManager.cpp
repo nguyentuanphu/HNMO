@@ -820,6 +820,10 @@ static void UpdateLoginSceneReconnect()
  */
 static void CheckServerConnection()
 {
+    if (IsWatchMode())
+    {
+        return;
+    }
     if (SocketClient != nullptr && SocketClient->State() != Network::ConnectionState::Closed)
     {
         return;
@@ -1182,7 +1186,7 @@ static void ManageBackgroundMusic()
  */
 static void ManageMainSceneAudio()
 {
-    if (SceneFlag != MAIN_SCENE)
+    if (IsWatchMode() || SceneFlag != MAIN_SCENE)
         return;
 
     {
@@ -1376,8 +1380,11 @@ void RenderScene(HDC hDC)
     // Drive auto-reconnect after the scene loops have advanced this frame. It
     // runs across all scenes because reconnect passes through the login,
     // character and loading scenes on its way back into the game.
-    ReconnectManager::Instance().Update();
-    UpdateLoginSceneReconnect();
+    if (!IsWatchMode())
+    {
+        ReconnectManager::Instance().Update();
+        UpdateLoginSceneReconnect();
+    }
 
     g_frameTiming.MarkFrameRendered();
 

@@ -118,6 +118,9 @@
 #include "Core/Utilities/Log/SdlLogBridge.h"
 #include "UI/Core/SceneUICoordinator.h"
 #include "UI/Placement/WindowPlacement.h"
+#include "UI/QoL/LiveEventsWatchProcess.h"
+#include "UI/QoL/LiveEventsWatchWindow.h"
+#include "UI/QoL/LiveEventsWsClient.h"
 #include "Character/CharMakeWin.h"
 #include "UI/Windows/CreditWin.h"
 #include "UI/Windows/SysMenuWin.h"
@@ -184,6 +187,38 @@ int g_iScreenSaverOldValue = 60 * 15;
 BOOL g_bUseWindowMode = TRUE;
 BOOL g_bUseFullscreenMode = FALSE;
 bool g_bDisableAnimationTaskPool = true;
+bool g_bWatchMode = false;
+int g_iWatchMapId = -1;
+static UI::QoL::WatchModeChildMonitor g_watchChildMonitor;
+static UI::QoL::LiveEventsWsClient g_liveEventsWsClient;
+
+bool IsWatchMode()
+{
+    return g_bWatchMode;
+}
+
+int GetWatchMapId()
+{
+    return g_iWatchMapId;
+}
+
+static bool HasCommandLineFlag(const wchar_t* cmdLine, const wchar_t* flag)
+{
+    if (cmdLine == nullptr || flag == nullptr)
+        return false;
+    const size_t flagLen = std::wcslen(flag);
+    const wchar_t* pos = cmdLine;
+    while ((pos = std::wcsstr(pos, flag)) != nullptr)
+    {
+        const bool validBefore = (pos == cmdLine) || pos[-1] == L' ' || pos[-1] == L'\t' || pos[-1] == L'"';
+        const wchar_t after = pos[flagLen];
+        const bool validAfter = after == L'\0' || after == L' ' || after == L'\t' || after == L'"';
+        if (validBefore && validAfter)
+            return true;
+        pos += flagLen;
+    }
+    return false;
+}
 
 #include "Audio/AudioPlayer.h"
 #include "Render/Text/CUIRenderText.h"
@@ -1654,22 +1689,52 @@ bool IterateClient()
         return !Destroy.load(std::memory_order_relaxed);
     }
 
-    // Process server packets handed over from the network thread. Replaces
-    // the old WM_RECEIVE_BUFFER message round-trip; runs on the main thread.
-    Network::IncomingPacketQueue::Instance().DrainTo(ProcessPacketCallback);
+    if (g_bWatchMode)
+    {
+        static std::vector<UI::QoL::LiveEventsWsFrame> s_watchFrames;
+        s_watchFrames.clear();
+        g_liveEventsWsClient.DrainFrames(s_watchFrames);
+        for (const auto& frame : s_watchFrames)
+        {
+            if (frame.isDisconnect)
+            {
+                Destroy.store(true, std::memory_order_relaxed);
+                break;
+            }
+            if (frame.isBinary && !frame.payload.empty())
+            {
+                std::vector<std::uint8_t> packet(
+                    reinterpret_cast<const std::uint8_t*>(frame.payload.data()),
+                    reinterpret_cast<const std::uint8_t*>(frame.payload.data()) + frame.payload.size());
+                if (UI::QoL::CLiveEventsWatchWindow::NormalizeIncomingPacket(packet))
+                {
+                    ProcessWatchModePacket(packet.data(), static_cast<int32_t>(packet.size()));
+                }
+            }
+        }
+    }
+    else
+    {
+        // Process server packets handed over from the network thread. Replaces
+        // the old WM_RECEIVE_BUFFER message round-trip; runs on the main thread.
+        Network::IncomingPacketQueue::Instance().DrainTo(ProcessPacketCallback);
 
-    // Run a pending reconnect teardown between frames (self-guards on its
-    // pending flag). Replaces the old WM_START_RECONNECT round-trip.
-    ReconnectManager::Instance().Begin();
+        // Run a pending reconnect teardown between frames (self-guards on its
+        // pending flag). Replaces the old WM_START_RECONNECT round-trip.
+        ReconnectManager::Instance().Begin();
+    }
 
     // Fire any due timers. Replaces the Win32 SetTimer/WM_TIMER dispatch.
     Core::Time::FrameTimerScheduler::Instance().Tick();
 
-    // Serve the control socket, after this frame's packets have been
-    // processed so a command sees the newest game state, and before
-    // rendering so an act's step is drawn in the same frame. Does nothing
-    // when the socket was never opened.
-    App::Control::ControlServer::Instance().Poll();
+    if (!g_bWatchMode)
+    {
+        // Serve the control socket, after this frame's packets have been
+        // processed so a command sees the newest game state, and before
+        // rendering so an act's step is drawn in the same frame. Does nothing
+        // when the socket was never opened.
+        App::Control::ControlServer::Instance().Poll();
+    }
 
     if (CheckRenderNextFrame())
     {
@@ -2278,7 +2343,30 @@ bool StartClient(char* szCmdLine)
         g_bDisableAnimationTaskPool = false;
     }
 
-    SelectConnectServer(lpszCommandLine);
+    g_bWatchMode = HasCommandLineFlag(lpszCommandLine, L"--watch");
+    if (g_bWatchMode)
+    {
+        UI::QoL::WatchProcessConfig watchCfg;
+        if (!g_watchChildMonitor.ReadInitialConfig(watchCfg))
+        {
+            return false;
+        }
+        g_iWatchMapId = watchCfg.mapId;
+        g_watchChildMonitor.StartExitWatcher(watchCfg.parentPid,
+                                             [] { Destroy.store(true, std::memory_order_relaxed); });
+        g_liveEventsWsClient.Start(std::move(watchCfg.wsUrl), watchCfg.sessionCookie, std::move(watchCfg.origin));
+        UI::QoL::WipeWatchSecret(watchCfg.sessionCookie);
+        g_teardown.Push(
+            []
+            {
+                g_liveEventsWsClient.Stop();
+                g_watchChildMonitor.Stop();
+            });
+    }
+    else
+    {
+        SelectConnectServer(lpszCommandLine);
+    }
 
     // #ifdef _DEBUG
 
@@ -2302,14 +2390,23 @@ bool StartClient(char* szCmdLine)
     m_MusicOnOff = (GameConfig::GetInstance().GetMusicVolume() > 0) ? 1 : 0;
 
     // Apply login settings from INI
-    m_RememberMe = GameConfig::GetInstance().GetRememberMe() ? 1 : 0;
+    m_RememberMe = g_bWatchMode ? 0 : (GameConfig::GetInstance().GetRememberMe() ? 1 : 0);
     std::wstring langSelection = GameConfig::GetInstance().GetLanguageSelection();
     wcsncpy_s(g_aszMLSelection, langSelection.c_str(), MAX_LANGUAGE_NAME_LENGTH - 1);
     g_strSelectedML = g_aszMLSelection;
     // The legacy "Eng"/"Por"/"Spn" selection that picks the Data/Local files; the UI language comes later.
     g_ErrorReport.Write(L"> Data language = %ls.\r\n", g_aszMLSelection);
 
-    if (m_RememberMe)
+    if (g_bWatchMode)
+    {
+        g_bUseWindowMode = TRUE;
+        g_bUseFullscreenMode = FALSE;
+        WindowWidth = 960;
+        WindowHeight = 600;
+        m_SoundOnOff = 0;
+        m_MusicOnOff = 0;
+    }
+    else if (m_RememberMe)
     {
         GameConfig::GetInstance().DecryptCredentials(m_Username, m_Password, _countof(m_Username),
                                                      _countof(m_Password));
@@ -2708,31 +2805,34 @@ bool StartClient(char* szCmdLine)
         g_ErrorReport.Write(L"WARNING: g_pNewUISystem is null, skipping Create()\r\n");
     }
 
-    // One miniaudio backend owns both music and sound effects on every platform.
-    if (g_platformAudio == nullptr)
+    if (!g_bWatchMode)
     {
-        g_platformAudio = new mu::MiniAudioBackend();
-        if (!g_platformAudio->Initialize())
+        // One miniaudio backend owns both music and sound effects on every platform.
+        if (g_platformAudio == nullptr)
         {
-            mu::log::Get("audio")->error("MiniAudioBackend::Initialize failed; game will run without audio");
+            g_platformAudio = new mu::MiniAudioBackend();
+            if (!g_platformAudio->Initialize())
+            {
+                mu::log::Get("audio")->error("MiniAudioBackend::Initialize failed; game will run without audio");
+            }
         }
-    }
-    AudioPlayer::Initialize();
-    g_teardown.Push([] { DestroySound(); });
+        AudioPlayer::Initialize();
+        g_teardown.Push([] { DestroySound(); });
 
-    {
-        int value = AudioPlayer::ClampVolume(GameConfig::GetInstance().GetSoundVolume());
-        if (g_pOption != nullptr)
         {
-            g_pOption->SetVolumeLevel(value);
+            int value = AudioPlayer::ClampVolume(GameConfig::GetInstance().GetSoundVolume());
+            if (g_pOption != nullptr)
+            {
+                g_pOption->SetVolumeLevel(value);
+            }
+            SetEffectVolumeLevel(value);
         }
-        SetEffectVolumeLevel(value);
-    }
 
-    auto& timers = Core::Time::FrameTimerScheduler::Instance();
-    timers.SetRepeating(HACK_TIMER, 20 * 1000, [] { CheckHack(); });
-    timers.SetRepeating(MUHELPER_TIMER, 250 /* ms */,
-                        [] { MUHelper::CMuHelper::TimerProc(nullptr, 0, MUHELPER_TIMER, 0); });
+        auto& timers = Core::Time::FrameTimerScheduler::Instance();
+        timers.SetRepeating(HACK_TIMER, 20 * 1000, [] { CheckHack(); });
+        timers.SetRepeating(MUHELPER_TIMER, 250 /* ms */,
+                            [] { MUHelper::CMuHelper::TimerProc(nullptr, 0, MUHELPER_TIMER, 0); });
+    }
 
     Random::SeedRand((unsigned)time(nullptr));
 
@@ -2809,12 +2909,15 @@ bool StartClient(char* szCmdLine)
                 SDL_HideWindow(g_sdlWindow);
         });
 
-    // Opened only when the launcher set the path; silent otherwise.
-    App::Control::ControlServer::Instance().Start(
-        Core::Text::ToUtf8(Core::Build::ResolveDisplayVersion(lpszExeVersion)));
-    // Closes the control socket and removes its file, so a later client with
-    // the same name does not find a live-looking socket.
-    g_teardown.Push([] { App::Control::ControlServer::Instance().Stop(); });
+    if (!g_bWatchMode)
+    {
+        // Opened only when the launcher set the path; silent otherwise.
+        App::Control::ControlServer::Instance().Start(
+            Core::Text::ToUtf8(Core::Build::ResolveDisplayVersion(lpszExeVersion)));
+        // Closes the control socket and removes its file, so a later client with
+        // the same name does not find a live-looking socket.
+        g_teardown.Push([] { App::Control::ControlServer::Instance().Stop(); });
+    }
 
     constexpr UINT timerResolution = 1;
     g_preciseTimer = timeBeginPeriod(timerResolution) == TIMERR_NOERROR;

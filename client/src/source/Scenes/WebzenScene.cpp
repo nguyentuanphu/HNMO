@@ -4,8 +4,10 @@
 
 #include "stdafx.h"
 #include "Core/Utilities/Random.h"
+#include "App/Platform/Windows/Winmain.h"
 #include "WebzenScene.h"
 #include "SceneCore.h"
+#include "World/MapInfra/MapManager.h"
 #include "Core/Platform/ScopedSystemCursor.h"
 #include "Core/Utilities/StagedLoad.h"
 #include "Core/Utilities/Log/MuLogger.h"
@@ -182,6 +184,17 @@ void PumpWebzenScene()
         "Startup data loaded {} ms after start; the longest frame of loading spent {} ms on it", SDL_GetTicks(),
         longestPassMs);
     g_ErrorReport.Write(L"> Loading ok.\r\n");
+    if (IsWatchMode())
+    {
+        const int watchMapId = GetWatchMapId();
+        if (watchMapId >= 0)
+        {
+            gMapManager.WorldActive = watchMapId;
+            gMapManager.LoadWorld(gMapManager.WorldActive);
+        }
+        SceneFlag = MAIN_SCENE;
+        return;
+    }
     // Login draws from this frame on, with no empty frame between; the title is released before it begins.
     SceneFlag = LOG_IN_SCENE;
 }

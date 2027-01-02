@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Core/Utilities/Random.h"
+#include "App/Platform/Windows/Winmain.h"
 #include "App/Control/ControlTaps.h"
 #include "Audio/SoundPlaces.h"
 #include "Core/Platform/OneTimeLoginTicket.h"
@@ -15248,6 +15249,27 @@ void ProcessPacketCallback(const PacketInfo* Packet)
     {
         mu::log::Get("network")->error("NET: Packet processing failed, handle={}, bytes={}: unknown exception",
                                        Packet->ConnectionHandle, Packet->Size);
+    }
+}
+
+void ProcessWatchModePacket(const BYTE* data, int32_t size)
+{
+    if (!IsWatchMode() || data == nullptr || size < 3)
+    {
+        return;
+    }
+
+    try
+    {
+        ProcessPacket(data, size);
+    }
+    catch (const std::exception& exception)
+    {
+        mu::log::Get("network")->error("WATCH: Packet processing failed, bytes={}: {}", size, exception.what());
+    }
+    catch (...)
+    {
+        mu::log::Get("network")->error("WATCH: Packet processing failed, bytes={}: unknown exception", size);
     }
 }
 
