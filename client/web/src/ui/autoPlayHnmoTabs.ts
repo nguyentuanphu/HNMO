@@ -1103,6 +1103,7 @@ export class AutoPlayHnmoTabs {
     return `<div class="hnmo-col">
       <div class="hnmo-sec-title">${tx('Character Self-Care', 'Tự lo cho nhân vật')}</div>
       ${p?.allowAutoReset ? prefSwitchRow('autoReset', tx('Auto reset', 'Tự reset'), p.autoReset, tx('When the level and the cost for it are there', 'Khi đủ cấp và đủ chi phí')) : ''}
+      ${p?.allowAutoReset ? `<label class="hnmo-row"><span class="hnmo-lbl-wrap"><span class="hnmo-label">${p.autoResetStopAt > 0 ? tx(`Stops at reset ${p.autoResetStopAt}`, `Dừng ở lần reset ${p.autoResetStopAt}`) : tx('Stops at reset (0 = no limit)', 'Dừng ở lần reset (0 = không giới hạn)')}</span></span><input type="number" class="hnmo-num" data-pref-num="autoResetStopAt" min="0" value="${p.autoResetStopAt}"/></label>` : ''}
       ${p?.allowAutoStat ? prefSwitchRow('autoStatEnabled', tx('Auto add stats', 'Tự cộng điểm'), p.autoStatEnabled, p.autoStatEnabled ? '' : tx('You choose how the points are split', 'Mình chọn tỉ lệ chia điểm')) : ''}
       ${p?.allowAutoStat && p.autoStatEnabled ? this.renderSplitHtml(p) : ''}
       ${p?.allowAutoMapProgression ? prefSwitchRow('autoMapProgression', tx('Auto change map by level', 'Tự đổi map theo cấp'), p.autoMapProgression) : ''}
@@ -1245,6 +1246,15 @@ export class AutoPlayHnmoTabs {
         if (!prefs) return;
         this.captureInputs();
         prefs.setSwitch(key, !prefs.state[key]);
+      });
+    }
+
+    for (const input of root.querySelectorAll<HTMLInputElement>('input[data-pref-num="autoResetStopAt"]')) {
+      input.addEventListener('change', () => {
+        const prefs = this.host.prefs;
+        if (!prefs) return;
+        this.captureInputs();
+        prefs.setAutoResetStopAt(Number(input.value) || 0);
       });
     }
 

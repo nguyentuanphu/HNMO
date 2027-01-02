@@ -220,7 +220,8 @@ public sealed record CharacterHumanLoopPreferences(
     bool AutoMapProgressionEnabled = false,
     bool AutoJoinEventsEnabled = false,
     bool AutoResetEnabled = false,
-    bool AfkSummaryEnabled = true)
+    bool AfkSummaryEnabled = true,
+    int AutoResetStopAt = 0)
 {
     /// <summary>Default preferences: no stat split saved and everything OFF, except the summary after coming back.</summary>
     public static CharacterHumanLoopPreferences DefaultOff { get; } = new();
@@ -250,7 +251,83 @@ public sealed class HumanLoopAutoPlayService
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, CharacterHumanLoopPreferences> CharacterPrefs = new(StringComparer.Ordinal);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, byte> ActiveRetreats = new();
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, (Guid TargetId, DateTimeOffset AtUtc)> LastPvpStrike = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, string> LastAutoResetStopNotice = new();
     private static readonly TimeSpan PvpInitiatorWindow = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Computes the effective auto-reset stop limit from the host limit and the player's own limit
+    /// (<c>0</c> = no limit for either side; returns the lower positive limit, or <c>0</c> if neither is set).
+    /// </summary>
+    public static int ResolveEffectiveAutoResetLimit(int hostLimit, int playerStopAt)
+    {
+        var host = hostLimit > 0 ? hostLimit : 0;
+        var player = playerStopAt > 0 ? playerStopAt : 0;
+        if (host == 0)
+        {
+            return player;
+        }
+
+        if (player == 0)
+        {
+            return host;
+        }
+
+        return Math.Min(host, player);
+    }
+
+    /// <summary>
+    /// Checks whether auto-reset should stop for <paramref name="currentResets"/> given the host limit and
+    /// the player's own <c>autoResetStopAt</c> limit. Returns the lower limit and the reason
+    /// (<c>"host_limit"</c> or <c>"player_limit"</c>).
+    /// </summary>
+    public static bool IsAutoResetLimitReached(int currentResets, int hostLimit, int playerStopAt, out int effectiveLimit, out string reason)
+    {
+        effectiveLimit = ResolveEffectiveAutoResetLimit(hostLimit, playerStopAt);
+        reason = string.Empty;
+        if (effectiveLimit <= 0 || currentResets < effectiveLimit)
+        {
+            return false;
+        }
+
+        var host = hostLimit > 0 ? hostLimit : 0;
+        var player = playerStopAt > 0 ? playerStopAt : 0;
+        reason = host > 0 && (player == 0 || host <= player) ? "host_limit" : "player_limit";
+        return true;
+    }
+
+    /// <summary>Marks a stop notice as sent for this character and returns <c>true</c> only the first time.</summary>
+    public static bool TryMarkAutoResetStopNotified(Guid characterId, int currentResets, int effectiveLimit, string reason)
+    {
+        if (characterId == Guid.Empty)
+        {
+            return false;
+        }
+
+        var token = $"{currentResets}:{effectiveLimit}:{reason}";
+        while (true)
+        {
+            if (LastAutoResetStopNotice.TryGetValue(characterId, out var existing) && existing == token)
+            {
+                return false;
+            }
+
+            if (existing is null
+                ? LastAutoResetStopNotice.TryAdd(characterId, token)
+                : LastAutoResetStopNotice.TryUpdate(characterId, token, existing))
+            {
+                return true;
+            }
+        }
+    }
+
+    /// <summary>Clears the cached auto-reset stop notice so the player is notified again after changing limits.</summary>
+    public static void ClearAutoResetStopNotice(Guid characterId)
+    {
+        if (characterId != Guid.Empty)
+        {
+            LastAutoResetStopNotice.TryRemove(characterId, out _);
+        }
+    }
 
     /// <summary>Feature key for persisted per-character Auto Play preferences in <c>hnmo.player_feature_state</c>.</summary>
     public const string PreferencesFeatureKey = "autoplay.humanLoopPrefs";
