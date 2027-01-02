@@ -1781,6 +1781,7 @@ void CSystem::HideAllForLogout()
     {
         g_pGenericConfirmDialog->ClearAll();
     }
+    ResetAskBeforeClosePrompt();
     if (g_pGenericMenuDialog)
     {
         g_pGenericMenuDialog->ClearAll();

@@ -47,6 +47,7 @@
 #include "GameLogic/Monsters/MonsterNames.h"
 #include "World/GameMaps/MonsterSpawnWorld.h"
 #include "Data/GameConfig/GameConfig.h"
+#include "UI/Dialogs/ConfirmRequest.h"
 #include "UI/Core/UIManager.h"
 #include "Render/Textures/ZzzOpenglUtil.h"
 #include "Render/Textures/ZzzTexture.h"
@@ -758,6 +759,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         MessageBox(nullptr, I18N::Game::Error9AHackingToolHasBeen, L"Error", MB_OK);
         if (g_hWnd != nullptr)
         {
+            RequestDirectClose();
             PostMessage(g_hWnd, WM_CLOSE, 0, 0);
         }
         break;
@@ -1560,7 +1562,32 @@ namespace
 Core::TeardownStack g_teardown;
 std::thread g_cpuUsageRecorder;
 bool g_preciseTimer = false;
+std::atomic<bool> g_CloseConfirmed{false};
+std::atomic<bool> g_AskBeforeCloseOpen{false};
 } // namespace
+
+void RequestDirectClose()
+{
+    g_CloseConfirmed.store(true, std::memory_order_relaxed);
+}
+
+void ResetAskBeforeClosePrompt()
+{
+    g_AskBeforeCloseOpen.store(false, std::memory_order_relaxed);
+}
+
+bool ShouldAskBeforeClose(bool inWorld, bool connected, bool closeConfirmed, bool promptOpen) noexcept
+{
+    return inWorld && connected && !closeConfirmed && !promptOpen;
+}
+
+void ConfigureWindowCloseHint() noexcept
+{
+    // Handle window close requests in SDL_EVENT_WINDOW_CLOSE_REQUESTED so the
+    // ask-before-close prompt can keep the game open instead of SDL sending
+    // SDL_EVENT_QUIT right after the last window's close request.
+    SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
+}
 
 // One SDL event, as SDL_AppEvent hands them over; false once the client should quit.
 bool HandleClientEvent(SDL_Event& event)
@@ -1582,11 +1609,43 @@ bool HandleClientEvent(SDL_Event& event)
         Destroy.store(true, std::memory_order_relaxed);
         break;
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-        // Titlebar X / Alt+F4: request shutdown directly on SDL's close
-        // event, without relying on a subsequent SDL_EVENT_QUIT (#535).
+    {
+        // Titlebar X / Alt+F4: ask before closing while playing in the world (connected).
+        // Login/character screens, intentional menu exits, lost connections, and a second X
+        // while the confirmation box is open all close at once.
+        const bool inWorld = (SceneFlag == MAIN_SCENE);
+        const bool connected = (SocketClient != nullptr && SocketClient->State() != Network::ConnectionState::Closed);
+        if (ShouldAskBeforeClose(
+                inWorld,
+                connected,
+                g_CloseConfirmed.load(std::memory_order_relaxed),
+                g_AskBeforeCloseOpen.load(std::memory_order_relaxed)))
+        {
+            g_AskBeforeCloseOpen.store(true, std::memory_order_relaxed);
+            const bool isVi = GameConfig::GetInstance().IsVietnamese();
+            UI::Dialogs::ConfirmRequest req;
+            req.lines.push_back({ isVi ? L"Thoát game?" : L"Leave the game?", true, 0 });
+            req.acceptLabel = isVi ? L"Có" : L"Yes";
+            req.cancellable = true;
+            req.tag = "ask-before-close";
+            req.onAccept = []()
+            {
+                g_CloseConfirmed.store(true, std::memory_order_relaxed);
+                g_AskBeforeCloseOpen.store(false, std::memory_order_relaxed);
+                SaveOptionsBeforeClose();
+                Destroy.store(true, std::memory_order_relaxed);
+            };
+            req.onCancel = []()
+            {
+                g_AskBeforeCloseOpen.store(false, std::memory_order_relaxed);
+            };
+            UI::Dialogs::ShowConfirm(std::move(req));
+            break;
+        }
         SaveOptionsBeforeClose();
         Destroy.store(true, std::memory_order_relaxed);
         break;
+    }
     case SDL_EVENT_MOUSE_MOTION:
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_UP:
@@ -2343,6 +2402,8 @@ bool StartClient(char* szCmdLine)
     // editor stays inside the game window on Wayland.
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11,wayland");
 #endif
+
+    ConfigureWindowCloseHint();
 
     // SDL owns the window; SDL_gpu owns the rendering device.
     bool videoReady = SDL_InitSubSystem(SDL_INIT_VIDEO);

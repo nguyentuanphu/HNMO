@@ -368,6 +368,7 @@ void mu::ui::window::ShowSystemMenuDialog()
             MUHelper::g_MuHelper.TriggerStop();
             LogOut = true;
             SocketClient->ToGameServer()->SendLogOut(LogOutType::CloseGame);
+            RequestDirectClose();
             PostMessage(g_hWnd, WM_CLOSE, 0, 0);
             g_ConsoleDebug->Write(MCD_SEND, L"0xF1 [SendRequestLogOut] 0");
         }
