@@ -6,6 +6,7 @@ namespace HNMO.Tests;
 
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.Persistence;
 
 /// <summary>
 /// PostgreSQL integration tests for <see cref="Persistence.IPlayerContext.GetCharacterRankingAsync(Guid, Guid, Guid, int, bool, CancellationToken)"/>,
