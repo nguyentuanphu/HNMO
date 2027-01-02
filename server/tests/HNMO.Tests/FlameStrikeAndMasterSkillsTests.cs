@@ -66,8 +66,10 @@ public class FlameStrikeAndMasterSkillsTests
         mapInit.PathFinderPool = gameContext.PathFinderPool;
 
         var map = (await gameContext.GetMapAsync(0).ConfigureAwait(false))!;
-        var spawnTemplate = map.GetAttackablesInRange(new Point(185, 130), 80)
+        // The monsters of the map walk while this runs: read each place once, and use the place which was checked.
+        var (spawnTemplate, place) = map.GetAttackablesInRange(new Point(185, 130), 80)
             .OfType<Monster>()
+            .Select(m => (Monster: m, m.Position))
             .First(m => m.Position.Y >= 2
                 && !map.Terrain.SafezoneMap[m.Position.X, m.Position.Y]
                 && !map.Terrain.SafezoneMap[m.Position.X, m.Position.Y - 2]
@@ -81,7 +83,7 @@ public class FlameStrikeAndMasterSkillsTests
             new NullMonsterIntelligence(),
             gameContext.PlugInManager,
             gameContext.PathFinderPool);
-        monster.Position = spawnTemplate.Position;
+        monster.Position = place;
         monster.Initialize();
         await map.AddAsync(monster).ConfigureAwait(false);
 
