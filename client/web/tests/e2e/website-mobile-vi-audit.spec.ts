@@ -217,6 +217,8 @@ async function stubAccountAuth(page: Page, theme: string): Promise<void> {
   await page.route('**/portal/status', route => route.fulfill({ json: { ready: true } }));
   await page.route('**/portal/session', route => route.fulfill({ json: { authenticated: true } }));
   await page.route('**/portal/afk-companion/**', route => route.fulfill({ json: { enabled: false } }));
+  await page.route('**/portal/lucky-number/**', route => route.fulfill({ status: 404, json: { enabled: false } }));
+  await page.route('**/portal/market/**', route => route.fulfill({ status: 404, json: { state: { enabled: false } } }));
   await page.route('**/portal/account/**', async route => {
     const url = route.request().url();
     if (url.endsWith('/overview')) {
