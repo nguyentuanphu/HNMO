@@ -453,6 +453,45 @@ public sealed class HubStudioLaunchpadTests
             ((Ed25519PublicKeyParameters)pair.Public).GetEncoded());
     }
 
+    /// <summary>Dismissing the moved-directory notice persists only DirectoryOptIn=false and leaves unsaved form edits untouched.</summary>
+    [Test]
+    public void DismissDirectoryMovedNotice_DoesNotSaveOtherUnsavedEdits()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-hb-dismiss-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var service = new HubBrainLaunchpadService(Path.Combine(tempDir, HNMO.GameLogic.HubBrain.HubBrainSettingsStore.DefaultFileName));
+            service.SaveSettings(new HubBrainLaunchpadService.HubBrainHostSettings
+            {
+                DirectoryOptIn = true,
+                HolidayOptIn = false,
+                ReputationFeedMode = "off",
+            });
+
+            using var ctx = new BunitContext();
+            ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+            ctx.Services.AddSingleton(service);
+            ctx.Services.AddSingleton<NavigationHistory>();
+
+            var cut = ctx.Render<HubBrainStatus>();
+            Assert.That(cut.Find("#hub-brain-directory-moved-notice"), Is.Not.Null);
+
+            // Change another field WITHOUT saving, then click "Got it".
+            cut.Find("#hub-brain-holiday-optin").Change(true);
+            cut.Find("#hub-brain-directory-moved-dismiss").Click();
+
+            Assert.That(cut.FindAll("#hub-brain-directory-moved-notice"), Is.Empty);
+            var saved = service.LoadSettings();
+            Assert.That(saved.DirectoryOptIn, Is.False);
+            Assert.That(saved.HolidayOptIn, Is.False);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
     private static byte[] SignTestEnvelope<TPayload>(
         string domain,
         string domainPrefix,
