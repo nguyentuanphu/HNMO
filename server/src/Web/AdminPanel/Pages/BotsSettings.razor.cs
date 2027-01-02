@@ -8,6 +8,7 @@ using System.Globalization;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Bots;
+using HNMO.GameLogic.Resets;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -26,6 +27,8 @@ public partial class BotsSettings : ComponentBase
     private BotConfiguration? _configuration;
     private IReadOnlyList<GameMapDefinition> _availableMaps = [];
     private byte _mostCharactersPerAccount;
+    private int _maxLevel = 400;
+    private int _maxResets;
     private int _maxPlayers = 1000;
     private bool _isActive;
     private bool _savedActive;
@@ -89,6 +92,14 @@ public partial class BotsSettings : ComponentBase
                 .ToList();
 
             this._mostCharactersPerAccount = gameConfiguration?.MaximumCharactersPerAccount ?? 0;
+            this._maxLevel = gameConfiguration?.MaximumLevel is > 0 ? gameConfiguration.MaximumLevel : 400;
+            this._maxResets = 0;
+            var resetRow = gameConfiguration?.PlugInConfigurations.FirstOrDefault(c => c.TypeId == typeof(ResetFeaturePlugIn).GUID);
+            if (resetRow is { IsActive: true })
+            {
+                var resetCfg = resetRow.GetConfiguration<ResetConfiguration>(new ByDataSourceReferenceHandler(this.GameConfigurationSource));
+                this._maxResets = resetCfg?.ResetLimit is > 0 ? resetCfg.ResetLimit.Value : 0;
+            }
             using (var gsContext = this.PersistenceContextProvider.CreateNewTypedContext(typeof(GameServerDefinition), false, gameConfiguration))
             {
                 var serverDefs = await gsContext.GetAsync<GameServerDefinition>().ConfigureAwait(true);
@@ -256,6 +267,36 @@ public partial class BotsSettings : ComponentBase
         cfg.PotionStockCharges = cfg.GetEffectivePotionStockCharges();
         cfg.MaximumPurchasesPerDay = Math.Clamp(cfg.MaximumPurchasesPerDay, 0, 100);
         cfg.MaxWearItemLevel = cfg.GetEffectiveMaxWearItemLevel();
+        if (cfg.MinLevel is { } minLevel)
+        {
+            cfg.MinLevel = Math.Clamp(minLevel, 1, this._maxLevel);
+        }
+
+        if (cfg.MaxLevel is { } maxLevel)
+        {
+            cfg.MaxLevel = Math.Clamp(maxLevel, 1, this._maxLevel);
+        }
+
+        if (cfg.MinLevel is { } effMinLevel && cfg.MaxLevel is { } effMaxLevel && effMinLevel > effMaxLevel)
+        {
+            (cfg.MinLevel, cfg.MaxLevel) = (effMaxLevel, effMinLevel);
+        }
+
+        if (cfg.MinResets is { } minResets)
+        {
+            cfg.MinResets = this._maxResets > 0 ? Math.Clamp(minResets, 0, this._maxResets) : Math.Max(0, minResets);
+        }
+
+        if (cfg.MaxResets is { } maxResets)
+        {
+            cfg.MaxResets = this._maxResets > 0 ? Math.Clamp(maxResets, 0, this._maxResets) : Math.Max(0, maxResets);
+        }
+
+        if (cfg.MinResets is { } effMinResets && cfg.MaxResets is { } effMaxResets && effMinResets > effMaxResets)
+        {
+            (cfg.MinResets, cfg.MaxResets) = (effMaxResets, effMinResets);
+        }
+
         cfg.ProofOfConceptAccounts = cfg.ProofOfConceptAccounts?.Trim() ?? string.Empty;
 
         this._isSaving = true;

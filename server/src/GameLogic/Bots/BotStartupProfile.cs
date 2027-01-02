@@ -39,6 +39,12 @@ internal abstract class BotStartupProfile
     public abstract bool EquipStarterArmor { get; }
 
     /// <summary>
+    /// Gets a value indicating whether newly created bots using this profile should receive
+    /// gear and starting map placement scaled to their chosen level and reset count.
+    /// </summary>
+    public virtual bool UseScaledGearAndMap => false;
+
+    /// <summary>
     /// Creates the startup profile corresponding to the <see cref="BotConfiguration.StartAsFreshCharacters"/>
     /// flag of the bot feature.
     /// </summary>
@@ -46,6 +52,34 @@ internal abstract class BotStartupProfile
     /// <returns>The profile to generate the bot population with.</returns>
     public static BotStartupProfile For(bool startAsFreshCharacters)
         => startAsFreshCharacters ? new FreshStartupProfile() : new VeteranStartupProfile();
+
+    /// <summary>
+    /// Creates the startup profile corresponding to the <see cref="BotConfiguration.StartAsFreshCharacters"/>
+    /// flag and optional level/reset range overrides on <paramref name="configuration"/>.
+    /// When no custom range is configured, returns the exact default profile for <paramref name="startAsFreshCharacters"/>.
+    /// </summary>
+    /// <param name="startAsFreshCharacters">Whether newly generated bots should start as fresh characters.</param>
+    /// <param name="configuration">Optional bot configuration holding level/reset range overrides.</param>
+    /// <returns>The profile to generate the bot population with.</returns>
+    public static BotStartupProfile For(bool startAsFreshCharacters, BotConfiguration? configuration)
+    {
+        var baseProfile = For(startAsFreshCharacters);
+        return configuration is not null && configuration.HasCustomStartRange()
+            ? new RangedStartupProfile(baseProfile, configuration)
+            : baseProfile;
+    }
+
+    /// <summary>
+    /// Resolves the effective <c>(MinLevel, MaxLevel)</c> bounds for this profile against the season's maximum level.
+    /// </summary>
+    /// <param name="maxSeasonLevel">The season's maximum character level.</param>
+    /// <returns>The clamped level bounds.</returns>
+    public virtual (int Min, int Max) ResolveLevelRange(int maxSeasonLevel)
+    {
+        var maxLevel = Math.Min(this.MaxLevel, Math.Max(1, maxSeasonLevel));
+        var minLevel = Math.Clamp(this.MinLevel, 1, maxLevel);
+        return (minLevel, maxLevel);
+    }
 
     /// <summary>
     /// Rolls the character's start level.
@@ -146,6 +180,69 @@ internal abstract class BotStartupProfile
         public override int GetSeededResets(int maxSeededResets)
         {
             return maxSeededResets > 0 ? Rand.NextInt(0, maxSeededResets + 1) : 0;
+        }
+    }
+
+    /// <summary>
+    /// Decorates a base startup profile with explicit level and/or reset ranges from <see cref="BotConfiguration"/>.
+    /// Fields left <c>null</c> fall back to the wrapped profile's behavior.
+    /// </summary>
+    private sealed class RangedStartupProfile : BotStartupProfile
+    {
+        private readonly BotStartupProfile _inner;
+        private readonly BotConfiguration _configuration;
+
+        public RangedStartupProfile(BotStartupProfile inner, BotConfiguration configuration)
+        {
+            this._inner = inner;
+            this._configuration = configuration;
+        }
+
+        /// <inheritdoc />
+        public override int MinLevel => this._configuration.MinLevel ?? this._inner.MinLevel;
+
+        /// <inheritdoc />
+        public override int MaxLevel => this._configuration.MaxLevel ?? this._inner.MaxLevel;
+
+        /// <inheritdoc />
+        public override byte StarterItemLevel => this._inner.StarterItemLevel;
+
+        /// <inheritdoc />
+        public override bool EquipStarterArmor => this._inner.EquipStarterArmor;
+
+        /// <inheritdoc />
+        public override bool UseScaledGearAndMap => true;
+
+        /// <inheritdoc />
+        public override (int Min, int Max) ResolveLevelRange(int maxSeasonLevel)
+            => this._configuration.GetEffectiveLevelRange(maxSeasonLevel, this._inner.MinLevel, this._inner.MaxLevel)
+               ?? this._inner.ResolveLevelRange(maxSeasonLevel);
+
+        /// <inheritdoc />
+        public override int GetStartLevel(int minLevel, int maxLevel)
+        {
+            if (this._configuration.MinLevel is null && this._configuration.MaxLevel is null)
+            {
+                return this._inner.GetStartLevel(minLevel, maxLevel);
+            }
+
+            if (minLevel >= maxLevel)
+            {
+                return Math.Max(1, minLevel);
+            }
+
+            return Rand.NextInt(minLevel, maxLevel + 1);
+        }
+
+        /// <inheritdoc />
+        public override int GetSeededResets(int maxSeededResets)
+        {
+            if (this._configuration.GetEffectiveResetRange(maxSeededResets) is not { } range)
+            {
+                return this._inner.GetSeededResets(maxSeededResets);
+            }
+
+            return range.Min >= range.Max ? range.Min : Rand.NextInt(range.Min, range.Max + 1);
         }
     }
 }

@@ -51,6 +51,34 @@ public class BotConfiguration
     public bool StartAsFreshCharacters { get; set; }
 
     /// <summary>
+    /// Gets or sets the minimum starting level for newly created bots, or <c>null</c> to use the default startup profile.
+    /// Existing bots are not changed.
+    /// </summary>
+    [Range(1, 10000)]
+    public int? MinLevel { get; set; }
+
+    /// <summary>
+    /// Gets or sets the maximum starting level for newly created bots, or <c>null</c> to use the default startup profile.
+    /// Existing bots are not changed.
+    /// </summary>
+    [Range(1, 10000)]
+    public int? MaxLevel { get; set; }
+
+    /// <summary>
+    /// Gets or sets the minimum starting reset count for newly created bots, or <c>null</c> to use the default startup profile.
+    /// Existing bots are not changed.
+    /// </summary>
+    [Range(0, 100000)]
+    public int? MinResets { get; set; }
+
+    /// <summary>
+    /// Gets or sets the maximum starting reset count for newly created bots, or <c>null</c> to use the default startup profile.
+    /// Existing bots are not changed.
+    /// </summary>
+    [Range(0, 100000)]
+    public int? MaxResets { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the bot population rotates its presence over the day:
     /// fewer bots are online at night, most in the evening, with bots smoothly logging in and out -
     /// like a real player base, instead of the same characters being online 24/7.
@@ -328,6 +356,84 @@ public class BotConfiguration
     {
         var ceiling = HNMO.Interfaces.BotGearTierPresets.Evaluate(this.GearTier, this.MaxWearItemLevel);
         return ceiling with { EffectiveExcellentAllowed = ceiling.EffectiveExcellentAllowed && this.AllowExcellentGear };
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether any custom level or reset range is configured for newly created bots.
+    /// </summary>
+    /// <returns><c>true</c> if at least one of <see cref="MinLevel"/>, <see cref="MaxLevel"/>, <see cref="MinResets"/>, or <see cref="MaxResets"/> is set.</returns>
+    /// <remarks>Deliberately a method: a get-only property would end up in the serialized plugin configuration JSON.</remarks>
+    public bool HasCustomStartRange()
+        => this.MinLevel is not null
+           || this.MaxLevel is not null
+           || this.MinResets is not null
+           || this.MaxResets is not null;
+
+    /// <summary>
+    /// Resolves the effective starting level range for newly created bots, clamped to <c>[1..maxSeasonLevel]</c>.
+    /// Returns <c>null</c> when neither <see cref="MinLevel"/> nor <see cref="MaxLevel"/> is configured.
+    /// When both are set and <see cref="MinLevel"/> exceeds <see cref="MaxLevel"/>, the bounds are swapped.
+    /// </summary>
+    /// <param name="maxSeasonLevel">The season's maximum character level.</param>
+    /// <param name="defaultMin">The fallback minimum level when only <see cref="MaxLevel"/> is set.</param>
+    /// <param name="defaultMax">The fallback maximum level when only <see cref="MinLevel"/> is set.</param>
+    /// <returns>The clamped <c>(Min, Max)</c> level range, or <c>null</c> if no custom range is configured.</returns>
+    /// <remarks>Deliberately a method: a get-only property would end up in the serialized plugin configuration JSON.</remarks>
+    public (int Min, int Max)? GetEffectiveLevelRange(int maxSeasonLevel, int defaultMin = 1, int defaultMax = 1)
+    {
+        if (this.MinLevel is null && this.MaxLevel is null)
+        {
+            return null;
+        }
+
+        var ceiling = Math.Max(1, maxSeasonLevel);
+        var min = this.MinLevel is { } configuredMin
+            ? Math.Clamp(configuredMin, 1, ceiling)
+            : (int?)null;
+        var max = this.MaxLevel is { } configuredMax
+            ? Math.Clamp(configuredMax, 1, ceiling)
+            : (int?)null;
+
+        if (min is { } minValue && max is { } maxValue)
+        {
+            return minValue <= maxValue ? (minValue, maxValue) : (maxValue, minValue);
+        }
+
+        if (min is { } onlyMin)
+        {
+            var effectiveMax = Math.Clamp(Math.Max(defaultMax, onlyMin), 1, ceiling);
+            return (onlyMin, effectiveMax);
+        }
+
+        var onlyMax = max!.Value;
+        var effectiveMin = Math.Clamp(Math.Min(defaultMin, onlyMax), 1, onlyMax);
+        return (effectiveMin, onlyMax);
+    }
+
+    /// <summary>
+    /// Resolves the effective starting reset range for newly created bots, clamped to <c>[0..maxSeasonResets]</c>.
+    /// Returns <c>null</c> when neither <see cref="MinResets"/> nor <see cref="MaxResets"/> is configured.
+    /// When both are set and <see cref="MinResets"/> exceeds <see cref="MaxResets"/>, the bounds are swapped.
+    /// </summary>
+    /// <param name="maxSeasonResets">The season's maximum reset count (0 when resets are disabled or unlimited).</param>
+    /// <returns>The clamped <c>(Min, Max)</c> reset range, or <c>null</c> if no custom range is configured.</returns>
+    /// <remarks>Deliberately a method: a get-only property would end up in the serialized plugin configuration JSON.</remarks>
+    public (int Min, int Max)? GetEffectiveResetRange(int maxSeasonResets)
+    {
+        if (this.MinResets is null && this.MaxResets is null)
+        {
+            return null;
+        }
+
+        var ceiling = Math.Max(0, maxSeasonResets);
+        var min = Math.Clamp(this.MinResets ?? 0, 0, ceiling);
+        var max = Math.Clamp(this.MaxResets ?? ceiling, 0, ceiling);
+        if (min > max)
+        {
+            (min, max) = (max, min);
+        }
+
+        return (min, max);
     }
 
     /// <summary>
