@@ -206,7 +206,8 @@ public sealed class HubStudioLaunchpadTests
             var guideLink = cut.Find("#hub-brain-finding-guide-g14");
             Assert.That(guideLink.GetAttribute("href"), Is.EqualTo("https://hnmo.au/guides/g14"));
 
-            cut.Find("#hub-brain-directory-optin").Change(true);
+            Assert.That(cut.FindAll("#hub-brain-directory-optin"), Is.Empty);
+            Assert.That(cut.Find("#hub-brain-directory-link").GetAttribute("href"), Is.EqualTo("host-profile#profile-directory-opt-in"));
             cut.Find("#hub-brain-holiday-optin").Change(true);
             cut.Find("#hub-brain-reputation-mode").Change("warn_only");
             Assert.That(cut.Find("#hub-brain-dirty-badge"), Is.Not.Null);
@@ -217,7 +218,6 @@ public sealed class HubStudioLaunchpadTests
             var saved = service.LoadSettings();
             Assert.Multiple(() =>
             {
-                Assert.That(saved.DirectoryOptIn, Is.True);
                 Assert.That(saved.HolidayOptIn, Is.True);
                 Assert.That(saved.ReputationFeedMode, Is.EqualTo("warn_only"));
                 Assert.That(cut.Markup, Does.Not.Contain("github." + "com").IgnoreCase);

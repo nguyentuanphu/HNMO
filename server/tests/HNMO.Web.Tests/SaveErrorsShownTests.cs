@@ -46,12 +46,12 @@ public class SaveErrorsShownTests
             ctx.Services.AddSingleton<ILogger<HubBrainStatus>>(new RecordingLogger<HubBrainStatus>(errors));
 
             var cut = ctx.Render<HubBrainStatus>();
-            cut.Find("#hub-brain-directory-optin").Change(true);
+            cut.Find("#hub-brain-holiday-optin").Change(true);
             cut.Find("#hub-brain-save-btn").Click();
 
             Assert.That(cut.Find("#hub-brain-save-error").TextContent, Does.Contain("Could not save Hub Brain settings"));
             Assert.That(cut.FindAll("#hub-brain-saved-badge"), Is.Empty);
-            Assert.That(cut.Find("#hub-brain-directory-optin").HasAttribute("checked"), Is.True);
+            Assert.That(cut.Find("#hub-brain-holiday-optin").HasAttribute("checked"), Is.True);
             Assert.That(errors.Count, Is.GreaterThanOrEqualTo(1));
         }
         finally
