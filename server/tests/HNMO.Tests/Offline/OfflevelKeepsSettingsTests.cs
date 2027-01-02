@@ -287,6 +287,7 @@ public sealed class OfflevelKeepsSettingsTests
         Assert.Multiple(() =>
         {
             Assert.That(result.Outcome, Is.EqualTo(OfflinePlayerMuHelper.JewelDepositOutcome.SaveFailed));
+            Assert.That(result.MovedCount, Is.EqualTo(1));
             Assert.That(player.OpenedNpc, Is.Null);
             Assert.That(player.Vault, Is.Null);
             Assert.That(player.PlayerState.CurrentState, Is.EqualTo(HNMO.GameLogic.PlayerState.EnteredWorld));
