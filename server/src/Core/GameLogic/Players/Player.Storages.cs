@@ -364,6 +364,7 @@ public partial class Player
     {
         var result = this.PersistenceContext.CreateNew<Item>();
         result.AssignValues(values);
+        result.EnsureSerial();
         return result;
     }
 

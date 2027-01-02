@@ -427,6 +427,7 @@ public sealed class EventBagService
 
         var created = player.PersistenceContext.CreateNew<Item>();
         snapshot.Restore(created, definition, player.PersistenceContext);
+        created.EnsureSerial();
         var placed = await inventory.AddItemAsync(created).ConfigureAwait(false);
         if (!placed)
         {

@@ -10,14 +10,9 @@ using System.Text.Json;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
-using HNMO.GameLogic.Bridge;
-using HNMO.GameLogic.Limits;
-using HNMO.GameLogic.MiniGames;
-using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Engagement;
 using HNMO.GameLogic.Seasons;
-using HNMO.Persistence;
 using HNMO.Web.AdminPanel;
 using HNMO.Web.AdminPanel.API;
 using Microsoft.AspNetCore.Builder;
@@ -166,13 +161,14 @@ internal sealed class Batch64PublicLeaderboardTests
     }
 
     /// <summary>Disabled globally, host disabled, or category disabled records skipped snapshots with zero payouts.</summary>
+    /// <returns>The task.</returns>
     [Test]
-    public void DisabledOrSkippedSnapshotsPayNothing()
+    public async Task DisabledOrSkippedSnapshotsPayNothingAsync()
     {
         var store = new InMemoryStateStore();
         var cfg = CreateConfig();
         cfg.WeeklyRankRewards = [new() { Coins = 50, Zen = 5_000 }];
-        var world = new StubGameContext(RealmKind.SeasonSix, MondayAfterUtc);
+        await using var world = CreateGameContext(RealmKind.SeasonSix, MondayAfterUtc);
 
         // Missing policy verifier (globally disabled).
         var noPolicyPlugIn = new EngagementPlugIn { Configuration = cfg, StateStore = store };
@@ -315,11 +311,12 @@ internal sealed class Batch64PublicLeaderboardTests
     }
 
     /// <summary>Opt-out supports both hiding publicly while preserving rewards, and excluding from both board and payout.</summary>
+    /// <returns>The task.</returns>
     [Test]
-    public void OptOutModesIntegrityVerificationAndHostTimeZoneCutoverWork()
+    public async Task OptOutModesIntegrityVerificationAndHostTimeZoneCutoverWorkAsync()
     {
         var optedHash = EngagementHashing.HashAccount("optout");
-        var world = new StubGameContext(RealmKind.SeasonSix, MondayAfterUtc);
+        await using var world = CreateGameContext(RealmKind.SeasonSix, MondayAfterUtc);
 
         // Mode 1: HidePublicNameKeepRewards.
         var store1 = new InMemoryStateStore();
@@ -375,9 +372,10 @@ internal sealed class Batch64PublicLeaderboardTests
 
     /// <summary>Guild payouts support both leader gift box and split active members, resuming interrupted payouts without ever paying twice.</summary>
     /// <param name="mode">The guild payout mode.</param>
+    /// <returns>The task.</returns>
     [TestCase(EngagementGuildPayoutMode.LeaderGiftBox)]
     [TestCase(EngagementGuildPayoutMode.SplitActiveMembers)]
-    public void GuildGiftBoxPayoutAndInterruptedResumeNeverDoublePay(EngagementGuildPayoutMode mode)
+    public async Task GuildGiftBoxPayoutAndInterruptedResumeNeverDoublePayAsync(EngagementGuildPayoutMode mode)
     {
         var store = new InMemoryStateStore();
         var cfg = CreateConfig();
@@ -385,7 +383,7 @@ internal sealed class Batch64PublicLeaderboardTests
         cfg.GuildPayoutMode = mode;
         cfg.WeeklyRankRewards = [new() { Zen = 10, Coins = 7, CoinType = CashShopCoinType.GoblinPoints, Items = [new() { Group = 14, Number = 13, Count = 2 }] }];
         var plugIn = CreateActivePlugIn(cfg, store, MondayAfterUtc);
-        var world = new StubGameContext(RealmKind.SeasonSix, MondayAfterUtc);
+        await using var world = CreateGameContext(RealmKind.SeasonSix, MondayAfterUtc);
         var t0 = MondayAfterUtc.AddDays(-3);
 
         plugIn.BufferRankingScore(
@@ -490,88 +488,13 @@ internal sealed class Batch64PublicLeaderboardTests
         }
     }
 
-    private sealed class StubGameContext(RealmKind realm, DateTime utcNow) : IGameContext
-    {
-        public Model.GameConfiguration Configuration { get; } = new() { Id = Guid.NewGuid() };
-
-        GameConfiguration IGameContext.Configuration => this.Configuration;
-
-        public IPersistenceContextProvider PersistenceContextProvider => null!;
-
-        public IItemPowerUpFactory ItemPowerUpFactory => null!;
-
-        public PlugInManager PlugInManager { get; } = new(null, NullLoggerFactory.Instance, EmptyServiceProvider.Instance, null);
-
-        public ILoggerFactory LoggerFactory { get; } = NullLoggerFactory.Instance;
-
-        public IClock Clock { get; } = new FixedClock(utcNow);
-
-        public RealmKind Realm { get; } = realm;
-
-        public ExperienceAward Leveling => null!;
-
-        public ServerExperienceRates ExperienceRates => default;
-
-        public IOutlawRules OutlawRules => null!;
-
-        public DropCatalog DropCatalog => null!;
-
-        public IDropRateSource DropRates => null!;
-
-        public IKillMoney KillMoney => null!;
-
-        public IMoneyDistribution MoneyDistribution => null!;
-
-        public IQuestItemMatcher QuestItemMatcher => null!;
-
-        public SelfDefenseRegister<Player> SelfDefense => null!;
-
-        public IPartyManager PartyManager => null!;
-
-        public DuelRoomManager DuelRoomManager => null!;
-
-        public ITradeSaver TradeSaver => null!;
-
-        public IPlayerRestrictions Restrictions => null!;
-
-        public IItemStatSettings ItemStatSettings => null!;
-
-        public ItemPrices ItemPrices => null!;
-
-        public ICastleSiegeTaxProvider CastleSiegeTaxes => null!;
-
-        public IRateTuning RateTuning => null!;
-
-        public ICharacterRules CharacterRules => null!;
-
-        public IWarpRules WarpRules => null!;
-
-        public ILoginRules LoginRules => null!;
-
-        public OfflinePlayerManager OfflinePlayerManager => null!;
-
-        public ISharedCoins SharedCoins => null!;
-
-        public ISkillRules SkillRules => null!;
-
-        public IGuildRules GuildRules => null!;
-
-        public IQuestRules QuestRules => null!;
-
-        public IMiniGameRules MiniGameRules => null!;
-
-        public IMiniGameManager MiniGames => null!;
-
-        public IChatRules ChatRules => null!;
-
-        public IDuelRules DuelRules => null!;
-
-        public ValueTask<IReadOnlyList<Player>> GetPlayersAsync() => new([]);
-
-        public ValueTask<GameMap?> GetMapAsync(GameMapDefinition definition) => new((GameMap?)null);
-
-        public ValueTask<GameMap?> GetMapForPlaceAsync(GameMapDefinition definition) => new((GameMap?)null);
-    }
+    private static GameContext CreateGameContext(RealmKind realm, DateTime utcNow) => new(
+        new Model.GameConfiguration { Id = Guid.NewGuid() },
+        null!,
+        new PlugInManager(null, NullLoggerFactory.Instance, EmptyServiceProvider.Instance, null),
+        NullLoggerFactory.Instance,
+        realm,
+        new FixedClock(utcNow));
 
     private sealed class FixedClock(DateTime utcNow) : IClock
     {

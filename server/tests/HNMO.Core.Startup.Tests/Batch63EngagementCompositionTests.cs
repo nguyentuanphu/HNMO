@@ -8,15 +8,9 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
 using HNMO.Core.PlugIns;
-using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
-using HNMO.GameLogic.Bridge;
-using HNMO.GameLogic.Limits;
-using HNMO.GameLogic.MiniGames;
-using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Engagement;
-using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -183,7 +177,13 @@ internal sealed class Batch63EngagementCompositionTests
     {
         Assert.That(EngagementHostComposition.ResolveSessionIdentity(null), Is.EqualTo(((string?)null, (string?)null)));
 
-        var context = new StubGameContext();
+        await using var context = new GameContext(
+            new Model.GameConfiguration { Id = Guid.NewGuid() },
+            new InMemoryPersistenceContextProvider(),
+            new PlugInManager(null, NullLoggerFactory.Instance, EmptyServiceProvider.Instance, null),
+            NullLoggerFactory.Instance,
+            RealmKind.SeasonSix,
+            SystemClock.Instance);
         var killer = new IdentityPlayer(context, "198.51.100.10", "pc-a") { Account = new Model.Account { Id = Guid.NewGuid(), LoginName = "killer" } };
         var sameIpVictim = new IdentityPlayer(context, " 198.51.100.10 ", "pc-b") { Account = new Model.Account { Id = Guid.NewGuid(), LoginName = "victim1" } };
         var otherVictim = new IdentityPlayer(context, "198.51.100.11", "pc-c") { Account = new Model.Account { Id = Guid.NewGuid(), LoginName = "victim2" } };
@@ -268,89 +268,6 @@ internal sealed class Batch63EngagementCompositionTests
                 this.Warnings.Add(formatter(state, exception));
             }
         }
-    }
-
-    private sealed class StubGameContext : IGameContext
-    {
-        public Model.GameConfiguration Configuration { get; } = new() { Id = Guid.NewGuid() };
-
-        GameConfiguration IGameContext.Configuration => this.Configuration;
-
-        public IPersistenceContextProvider PersistenceContextProvider { get; } = new InMemoryPersistenceContextProvider();
-
-        public IItemPowerUpFactory ItemPowerUpFactory => null!;
-
-        public PlugInManager PlugInManager { get; } = new(null, NullLoggerFactory.Instance, EmptyServiceProvider.Instance, null);
-
-        public ILoggerFactory LoggerFactory { get; } = NullLoggerFactory.Instance;
-
-        public IClock Clock { get; } = SystemClock.Instance;
-
-        public RealmKind Realm => RealmKind.SeasonSix;
-
-        public ExperienceAward Leveling => null!;
-
-        public ServerExperienceRates ExperienceRates => default;
-
-        public IOutlawRules OutlawRules => null!;
-
-        public DropCatalog DropCatalog => null!;
-
-        public IDropRateSource DropRates => null!;
-
-        public IKillMoney KillMoney => null!;
-
-        public IMoneyDistribution MoneyDistribution => null!;
-
-        public IQuestItemMatcher QuestItemMatcher => null!;
-
-        public SelfDefenseRegister<Player> SelfDefense => null!;
-
-        public IPartyManager PartyManager => null!;
-
-        public DuelRoomManager DuelRoomManager => null!;
-
-        public ITradeSaver TradeSaver => null!;
-
-        public IPlayerRestrictions Restrictions => null!;
-
-        public IItemStatSettings ItemStatSettings => null!;
-
-        public ItemPrices ItemPrices => null!;
-
-        public ICastleSiegeTaxProvider CastleSiegeTaxes => null!;
-
-        public IRateTuning RateTuning => null!;
-
-        public ICharacterRules CharacterRules => null!;
-
-        public IWarpRules WarpRules => null!;
-
-        public ILoginRules LoginRules => null!;
-
-        public OfflinePlayerManager OfflinePlayerManager => null!;
-
-        public ISharedCoins SharedCoins => null!;
-
-        public ISkillRules SkillRules => null!;
-
-        public IGuildRules GuildRules => null!;
-
-        public IQuestRules QuestRules => null!;
-
-        public IMiniGameRules MiniGameRules => null!;
-
-        public IMiniGameManager MiniGames => null!;
-
-        public IChatRules ChatRules => null!;
-
-        public IDuelRules DuelRules => null!;
-
-        public ValueTask<IReadOnlyList<Player>> GetPlayersAsync() => new([]);
-
-        public ValueTask<GameMap?> GetMapAsync(GameMapDefinition definition) => new((GameMap?)null);
-
-        public ValueTask<GameMap?> GetMapForPlaceAsync(GameMapDefinition definition) => new((GameMap?)null);
     }
 
     private sealed class EmptyServiceProvider : IServiceProvider

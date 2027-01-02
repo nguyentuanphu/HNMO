@@ -103,14 +103,12 @@ internal sealed class Batch125TempWindowRestartTests : ActionTestBase
         Assert.That(store.CompletedSaves, Is.EqualTo(1), "MixItemsAsync must commit its save before returning.");
 
         // Capture the live result item from the still-open Chaos Machine window.
-        // Note: SimpleItemCraftingHandler creates the result item with Serial == null until EnsureSerial() is called,
-        // so we assert the exact result Definition + Id alongside the exact Serials of the bag and leftover items.
         var windowItems = player.TemporaryStorage!.Items.ToList();
         Assert.That(windowItems, Has.Count.EqualTo(2), "Result item and leftover item must both remain in the open window.");
         var resultItem = windowItems.Single(i => i.Serial != leftoverSerial);
         var resultDefNumber = resultItem.Definition!.Number;
         Assert.That(((Model.Item)resultItem).Id, Is.Not.EqualTo(Guid.Empty), "Result item must have a valid unique Id.");
-        Assert.That(resultItem.Serial, Is.Null.Or.Not.EqualTo(ingredientSerial), "Result item must not reuse the consumed ingredient serial.");
+        Assert.That(resultItem.Serial, Is.Not.Null.And.Not.EqualTo(Guid.Empty).And.Not.EqualTo(ingredientSerial), "Result item must receive its own serial in the mix save and not reuse the consumed ingredient serial.");
 
         // Simulate a hard stop without closing the Chaos Machine window.
         store.FailSavePredicate = _ => true;

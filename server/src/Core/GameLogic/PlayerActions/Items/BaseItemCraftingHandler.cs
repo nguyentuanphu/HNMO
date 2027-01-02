@@ -274,6 +274,7 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
         var item = player.PersistenceContext.CreateNew<Item>();
         (item.Definition, item.Level) = (definition, level);
         item.Durability = durability ?? player.GameContext.ItemPrices.GetMaximumDurability(item);
+        item.EnsureSerial();
         return item;
     }
 
