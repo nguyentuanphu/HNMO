@@ -127,8 +127,8 @@ test('stays calm when only monster is behind a wall, then attacks once it moves 
   assert.equal(casts[0].id, 1);
 });
 
-test('drops target after 5 s with no damage and skips it for 15 s', () => {
-  const m1 = makeMonster(1, 11, 10, 1.0); // closer, takes no damage
+test('drops target after 5 s with no answer and skips it for 15 s', () => {
+  const m1 = makeMonster(1, 11, 10, 1.0); // closer, no server answer
   const m2 = makeMonster(2, 12, 10, 1.0); // farther, reachable
   const { ap, casts } = makeHarness({
     monsters: [m1, m2],
@@ -136,17 +136,13 @@ test('drops target after 5 s with no damage and skips it for 15 s', () => {
     isRanged: () => true,
   });
 
-  // Start attacking m1 at t=1000
-  ap.update(1000);
+  // Tick every 500 ms so the 1 s attack-pause reset does not trigger.
+  for (let t = 1000; t <= 5500; t += 500) ap.update(t);
   assert.equal(casts[casts.length - 1].id, 1);
 
-  // Still no damage at t=5999 -> still on m1
-  ap.update(5999);
-  assert.equal(casts[casts.length - 1].id, 1);
-
-  // At t=6000 (5000 ms elapsed without HP drop) -> drops m1 for 15 s
+  // At t=6000 (5000 ms with no answer) -> drops m1 for 15 s
   ap.update(6000);
-  ap.update(6100);
+  ap.update(6500);
   assert.equal(casts[casts.length - 1].id, 2);
 
   // Kill m2 so only m1 remains: at t=20500 (14.5 s later) m1 is still excluded
@@ -161,6 +157,45 @@ test('drops target after 5 s with no damage and skips it for 15 s', () => {
   assert.equal(casts[casts.length - 1].id, 1);
 });
 
+test('allows 20 s for misses only (damage === 0), then drops target for 15 s', () => {
+  const m1 = makeMonster(1, 11, 10, 1.0);
+  const m2 = makeMonster(2, 12, 10, 1.0);
+  const { ap, casts } = makeHarness({
+    monsters: [m1, m2],
+    isBlocked: () => false,
+    isRanged: () => true,
+  });
+
+  ap.update(1000);
+  for (let t = 1500; t <= 20500; t += 500) {
+    if (t % 2000 === 0) ap.recordDamage(1, t, 0); // miss answers every 2 s
+    ap.update(t);
+    assert.equal(casts[casts.length - 1].id, 1, `should keep m1 at t=${t}`);
+  }
+  // At t=21000 (20 s of misses only) -> drops m1 and picks m2
+  ap.update(21000);
+  ap.update(21500);
+  assert.equal(casts[casts.length - 1].id, 2);
+});
+
+test('resets no-hit clock when attack pauses longer than 1 s', () => {
+  const m1 = makeMonster(1, 11, 10, 1.0);
+  const m2 = makeMonster(2, 12, 10, 1.0);
+  const { ap, casts } = makeHarness({
+    monsters: [m1, m2],
+    isBlocked: () => false,
+    isRanged: () => true,
+  });
+
+  ap.update(1000);
+  ap.update(1500);
+  // Pause for 1.5 s (e.g. buff/heal/loot) -> clock rests
+  ap.update(3000);
+  ap.update(7500); // wait another > 1 s resets again; check continuous 4.5 s stays on m1
+  for (let t = 8000; t <= 12000; t += 500) ap.update(t);
+  assert.equal(casts[casts.length - 1].id, 1);
+});
+
 test('keeps hitting high-HP boss when real damage hits arrive even if health bar stands still', () => {
   const boss = makeMonster(100, 11, 10, 1.0);
   const other = makeMonster(101, 12, 10, 1.0);
@@ -172,13 +207,11 @@ test('keeps hitting high-HP boss when real damage hits arrive even if health bar
 
   ap.update(1000);
   assert.equal(casts[casts.length - 1].id, 100);
-  // Real hits arrive every 2.5 s while healthStatus stays flat at 1.0
-  ap.recordDamage(100, 3500);
-  ap.update(6000);
-  assert.equal(casts[casts.length - 1].id, 100);
-  ap.recordDamage(100, 8000);
-  ap.update(11000);
-  assert.equal(casts[casts.length - 1].id, 100);
+  for (let t = 1500; t <= 25000; t += 500) {
+    if (t % 2500 === 0) ap.recordDamage(100, t, 42);
+    ap.update(t);
+    assert.equal(casts[casts.length - 1].id, 100);
+  }
 });
 
 test('ranged LOS shoots across NOGROUND holes while melee path avoids them', () => {
