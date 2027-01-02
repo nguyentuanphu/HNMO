@@ -502,6 +502,11 @@ void DropFailedConnection()
 
 BOOL CreateSocket(const wchar_t* IpAddr, unsigned short Port, ConnectionKind kind)
 {
+    if (IsWatchMode())
+    {
+        return FALSE;
+    }
+
     std::string integrityError;
     if (!Data::SeasonData::VerifyPreConnectCreditState(integrityError))
     {
@@ -575,6 +580,11 @@ void SyncAccountLanguageToGameServer()
 
 std::unique_ptr<Connection> OpenConnectionForLater(const wchar_t* IpAddr, unsigned short Port, ConnectionKind kind)
 {
+    if (IsWatchMode())
+    {
+        return nullptr;
+    }
+
     std::string integrityError;
     if (!Data::SeasonData::VerifyPreConnectCreditState(integrityError))
     {
@@ -616,6 +626,11 @@ wchar_t LogInID[MAX_USERNAME_SIZE + 1] = {
 
 BOOL ConnectForLogin(const wchar_t* IpAddr, unsigned short Port, ConnectionKind kind, std::unique_ptr<Connection> opened)
 {
+    if (IsWatchMode())
+    {
+        return FALSE;
+    }
+
     DeleteSocket();
     LogIn = 0;
     CurrentProtocolState = REQUEST_JOIN_SERVER;

@@ -26,6 +26,7 @@
 #include "UI/Dialogs/MessageBox.h"
 #include "UI/Windows/RememberPasswordPrompt.h"
 
+#include "App/Platform/Windows/Winmain.h"
 #include "Network/Server/ClientDeviceId.h"
 #include "Network/Server/ServerListManager.h"
 #ifdef _WIN32
@@ -606,6 +607,9 @@ bool CLoginWin::RejectOversizedCredentials(std::string_view utf8User, std::strin
 
 void CLoginWin::RequestLogin()
 {
+    if (IsWatchMode())
+        return;
+
     Core::Platform::ClearOneTimeLoginTicket();
 
     if (CurrentProtocolState == REQUEST_JOIN_SERVER)
@@ -664,6 +668,9 @@ void CLoginWin::RequestLogin()
 
 void CLoginWin::SubmitCredentials(const wchar_t* pszUsername, const wchar_t* pszPassword)
 {
+    if (IsWatchMode())
+        return;
+
     Core::Platform::ClearOneTimeLoginTicket();
 
     if (CurrentProtocolState != RECEIVE_JOIN_SERVER_SUCCESS)
@@ -735,6 +742,9 @@ void CLoginWin::CancelLogin()
 
 bool CLoginWin::TrySubmitOneTimeTicket()
 {
+    if (IsWatchMode())
+        return false;
+
     if (CurrentProtocolState != RECEIVE_JOIN_SERVER_SUCCESS)
         return false;
 

@@ -202,24 +202,6 @@ int GetWatchMapId()
     return g_iWatchMapId;
 }
 
-static bool HasCommandLineFlag(const wchar_t* cmdLine, const wchar_t* flag)
-{
-    if (cmdLine == nullptr || flag == nullptr)
-        return false;
-    const size_t flagLen = std::wcslen(flag);
-    const wchar_t* pos = cmdLine;
-    while ((pos = std::wcsstr(pos, flag)) != nullptr)
-    {
-        const bool validBefore = (pos == cmdLine) || pos[-1] == L' ' || pos[-1] == L'\t' || pos[-1] == L'"';
-        const wchar_t after = pos[flagLen];
-        const bool validAfter = after == L'\0' || after == L' ' || after == L'\t' || after == L'"';
-        if (validBefore && validAfter)
-            return true;
-        pos += flagLen;
-    }
-    return false;
-}
-
 #include "Audio/AudioPlayer.h"
 #include "Render/Text/CUIRenderText.h"
 #include "Core/Input/ImeInput.h"
@@ -2347,7 +2329,10 @@ bool StartClient(char* szCmdLine)
         g_bDisableAnimationTaskPool = false;
     }
 
-    g_bWatchMode = HasCommandLineFlag(lpszCommandLine, L"--watch");
+    const auto watchArgs =
+        UI::QoL::SplitWatchCommandLine(Core::Text::ToUtf8(lpszCommandLine != nullptr ? lpszCommandLine : L""));
+    const UI::QoL::WatchModePolicy watchPolicy = UI::QoL::EvaluateWatchModePolicy(watchArgs);
+    g_bWatchMode = watchPolicy.isWatchMode;
     if (g_bWatchMode)
     {
         UI::QoL::WatchProcessConfig watchCfg;

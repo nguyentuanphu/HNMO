@@ -805,6 +805,11 @@ static void UpdateDiagnostics()
 static void UpdateLoginSceneReconnect()
 {
     LoginSceneReconnect& reconnect = LoginSceneReconnect::Instance();
+    if (IsWatchMode())
+    {
+        reconnect.Reset();
+        return;
+    }
     if (SceneFlag == LOG_IN_SCENE)
     {
         reconnect.Update();
@@ -1323,6 +1328,10 @@ void PrepareSceneBeforeFrame()
     try
     {
         PumpWebzenScene();
+        if (IsWatchMode() && (SceneFlag == LOG_IN_SCENE || SceneFlag == CHARACTER_SCENE))
+        {
+            SceneFlag = MAIN_SCENE;
+        }
         // Deleting textures inside a frame drops that frame's game draws, so the title goes before it begins.
         if (SceneFlag != WEBZEN_SCENE)
         {
@@ -1333,7 +1342,7 @@ void PrepareSceneBeforeFrame()
             App::SetActiveStartupPhase("StepPendingVisibleThemeReload");
             UI::RmlBridge::StepPendingThemeReload(10.0);
         }
-        else if (SceneFlag == LOG_IN_SCENE && InitLogIn && IsLoginSceneRealmReloadPending())
+        else if (!IsWatchMode() && SceneFlag == LOG_IN_SCENE && InitLogIn && IsLoginSceneRealmReloadPending())
         {
             App::SetActiveStartupPhase("StepLoginSceneRealmReload");
             StepLoginSceneRealmReload(10.0);
@@ -1343,13 +1352,13 @@ void PrepareSceneBeforeFrame()
             App::SetActiveStartupPhase("StepPendingThemeReload");
             UI::RmlBridge::StepPendingThemeReload(10.0);
         }
-        if (SceneFlag == LOG_IN_SCENE && !InitLogIn)
+        if (!IsWatchMode() && SceneFlag == LOG_IN_SCENE && !InitLogIn)
         {
             App::SetActiveStartupPhase("CreateLogInScene");
             InitLogIn = true;
             CreateLogInScene();
         }
-        else if (SceneFlag == CHARACTER_SCENE && !InitCharacterScene &&
+        else if (!IsWatchMode() && SceneFlag == CHARACTER_SCENE && !InitCharacterScene &&
                  CurrentProtocolState >= RECEIVE_CHARACTERS_LIST)
         {
             App::SetActiveStartupPhase("CreateCharacterScene");
@@ -1387,6 +1396,11 @@ void RenderScene(HDC hDC)
     }
 
     g_frameTiming.MarkFrameRendered();
+
+    if (IsWatchMode() && (SceneFlag == LOG_IN_SCENE || SceneFlag == CHARACTER_SCENE))
+    {
+        SceneFlag = MAIN_SCENE;
+    }
 
     try
     {

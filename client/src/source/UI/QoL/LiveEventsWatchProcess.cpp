@@ -250,6 +250,82 @@ std::vector<std::string> BuildWatchChildArgs()
     return {"--watch"};
 }
 
+std::vector<std::string> SplitWatchCommandLine(std::string_view cmdLine)
+{
+    std::vector<std::string> args;
+    std::size_t i = 0;
+    const std::size_t n = cmdLine.size();
+    while (i < n)
+    {
+        while (i < n && (cmdLine[i] == ' ' || cmdLine[i] == '\t' || cmdLine[i] == '\r' || cmdLine[i] == '\n'))
+            ++i;
+        if (i >= n)
+            break;
+
+        std::string token;
+        bool inQuotes = false;
+        while (i < n)
+        {
+            const char c = cmdLine[i++];
+            if (c == '\\')
+            {
+                std::size_t backslashes = 1;
+                while (i < n && cmdLine[i] == '\\')
+                {
+                    ++backslashes;
+                    ++i;
+                }
+                if (i < n && cmdLine[i] == '"')
+                {
+                    token.append(backslashes / 2, '\\');
+                    if ((backslashes & 1u) != 0)
+                    {
+                        token.push_back('"');
+                        ++i;
+                    }
+                    continue;
+                }
+                token.append(backslashes, '\\');
+                continue;
+            }
+            if (c == '"')
+            {
+                inQuotes = !inQuotes;
+                continue;
+            }
+            if (!inQuotes && (c == ' ' || c == '\t' || c == '\r' || c == '\n'))
+                break;
+            token.push_back(c);
+        }
+        if (!token.empty())
+            args.push_back(std::move(token));
+    }
+    return args;
+}
+
+bool ShouldEnterWatchMode(const std::vector<std::string>& args) noexcept
+{
+    for (const auto& arg : args)
+    {
+        if (arg == "--watch")
+            return true;
+    }
+    return false;
+}
+
+WatchModePolicy EvaluateWatchModePolicy(const std::vector<std::string>& args) noexcept
+{
+    WatchModePolicy policy;
+    if (ShouldEnterWatchMode(args))
+    {
+        policy.isWatchMode = true;
+        policy.AllowsGameSocket = false;
+        policy.AllowsLogin = false;
+        policy.AllowsCharacterScene = false;
+    }
+    return policy;
+}
+
 std::string SerializeWatchPipePayload(const WatchProcessConfig& cfg)
 {
     json j = json::object();

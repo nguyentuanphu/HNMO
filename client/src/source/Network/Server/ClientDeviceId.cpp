@@ -3,11 +3,17 @@
 
 #include <string>
 
+#include "App/Platform/Windows/Winmain.h"
 #include "Data/GameConfig/GameConfig.h"
 #include "Network/Server/WSclient.h"
 
 void SendClientDeviceId()
 {
+    if (IsWatchMode())
+    {
+        return;
+    }
+
     if (SocketClient == nullptr || SocketClient->ToGameServer() == nullptr)
     {
         return;

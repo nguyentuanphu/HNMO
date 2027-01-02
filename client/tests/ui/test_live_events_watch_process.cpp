@@ -108,4 +108,110 @@ TEST_CASE("BuildWatchChildArgs contains only --watch [ui][live-events]")
     const std::vector<std::string> args = BuildWatchChildArgs();
     REQUIRE(args.size() == 1);
     CHECK(args[0] == "--watch");
+
+    const std::string& flag = args[0];
+    CHECK(flag.find("cookie") == std::string::npos);
+    CHECK(flag.find("session") == std::string::npos);
+    CHECK(flag.find("token") == std::string::npos);
+    CHECK(flag.find("ws://") == std::string::npos);
+    CHECK(flag.find("wss://") == std::string::npos);
+    CHECK(flag.find("connect") == std::string::npos);
+    CHECK(flag.find("server") == std::string::npos);
+    CHECK(flag.find("login") == std::string::npos);
+    CHECK(flag.find("room") == std::string::npos);
+    CHECK(flag.find("password") == std::string::npos);
+}
+
+TEST_CASE("WatchModePolicy forbids game entry whenever --watch is present [ui][live-events]")
+{
+    // Normal mode (no --watch)
+    {
+        const WatchModePolicy normal = EvaluateWatchModePolicy({});
+        CHECK_FALSE(normal.isWatchMode);
+        CHECK(normal.AllowsGameSocket);
+        CHECK(normal.AllowsLogin);
+        CHECK(normal.AllowsCharacterScene);
+        CHECK_FALSE(ShouldEnterWatchMode({"--connect", "--server=127.0.0.1:44405"}));
+        CHECK_FALSE(ShouldEnterWatchMode({"--watch-something"}));
+        CHECK_FALSE(ShouldEnterWatchMode({"--server=--watch"}));
+    }
+
+    // Standalone --watch
+    {
+        const WatchModePolicy watch = EvaluateWatchModePolicy(BuildWatchChildArgs());
+        CHECK(watch.isWatchMode);
+        CHECK_FALSE(watch.AllowsGameSocket);
+        CHECK_FALSE(watch.AllowsLogin);
+        CHECK_FALSE(watch.AllowsCharacterScene);
+    }
+
+    // --watch combined with any game-connect / login / auto-remember flags
+    const std::vector<std::vector<std::string>> adversarialArgs = {
+        {"--watch", "--connect", "127.0.0.1", "44405"},
+        {"--connect", "127.0.0.1:44405", "--watch"},
+        {"--server=foo.example.test:44405", "--login", "--remember", "--watch"},
+        {"--watch", "--server=foo", "--user=admin", "--pass=secret", "--autologin"},
+        {"/u127.0.0.1", "/p44405", "--watch"},
+    };
+    for (const auto& args : adversarialArgs)
+    {
+        CHECK(ShouldEnterWatchMode(args));
+        const WatchModePolicy policy = EvaluateWatchModePolicy(args);
+        CHECK(policy.isWatchMode);
+        CHECK_FALSE(policy.AllowsGameSocket);
+        CHECK_FALSE(policy.AllowsLogin);
+        CHECK_FALSE(policy.AllowsCharacterScene);
+    }
+
+    // Command-line splitting with quotes and extra whitespace
+    {
+        const auto parsed = SplitWatchCommandLine("  --connect   \"127.0.0.1:44405\"  \"--watch\"  --login  ");
+        REQUIRE(parsed.size() == 4);
+        CHECK(parsed[0] == "--connect");
+        CHECK(parsed[1] == "127.0.0.1:44405");
+        CHECK(parsed[2] == "--watch");
+        CHECK(parsed[3] == "--login");
+        const WatchModePolicy policy = EvaluateWatchModePolicy(parsed);
+        CHECK(policy.isWatchMode);
+        CHECK_FALSE(policy.AllowsGameSocket);
+        CHECK_FALSE(policy.AllowsLogin);
+        CHECK_FALSE(policy.AllowsCharacterScene);
+
+        const auto nonMatch = SplitWatchCommandLine("--server=\"--watch\" --watch-mode");
+        CHECK_FALSE(ShouldEnterWatchMode(nonMatch));
+
+        const auto escapedQuote = SplitWatchCommandLine(R"("--flag=\"x" --watch)");
+        REQUIRE(escapedQuote.size() == 2);
+        CHECK(escapedQuote[0] == "--flag=\"x");
+        CHECK(escapedQuote[1] == "--watch");
+        CHECK(ShouldEnterWatchMode(escapedQuote));
+
+        const auto winTrailingBackslash = SplitWatchCommandLine(R"("C:\Games\HNMO\\" --watch)");
+        REQUIRE(winTrailingBackslash.size() == 2);
+        CHECK(winTrailingBackslash[0] == R"(C:\Games\HNMO\)");
+        CHECK(winTrailingBackslash[1] == "--watch");
+        CHECK(ShouldEnterWatchMode(winTrailingBackslash));
+    }
+}
+
+TEST_CASE("Empty or invalid watch pipe payload fails closed [ui][live-events]")
+{
+    WatchProcessConfig out;
+    out.wsUrl = "wss://stale.example.test/ws";
+    out.sessionCookie = "stale=1";
+    out.roomId = "stale-room";
+    out.mapId = 5;
+    out.parentPid = 999;
+
+    CHECK_FALSE(ParseWatchPipePayload("", out));
+    CHECK_FALSE(ParseWatchPipePayload("   \r\n", out));
+    CHECK_FALSE(ParseWatchPipePayload("{}\n", out));
+    CHECK_FALSE(ParseWatchPipePayload(R"({"wsUrl":"","sessionCookie":"","roomId":"","mapId":-1,"parentPid":0})", out));
+
+    // Original struct must not be overwritten with partial/invalid data.
+    CHECK(out.wsUrl == "wss://stale.example.test/ws");
+    CHECK(out.sessionCookie == "stale=1");
+    CHECK(out.roomId == "stale-room");
+    CHECK(out.mapId == 5);
+    CHECK(out.parentPid == 999);
 }

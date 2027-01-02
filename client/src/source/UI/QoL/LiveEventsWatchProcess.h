@@ -29,6 +29,29 @@ struct WatchProcessConfig
 /// Never includes URLs, cookies, tokens, or room identifiers.
 [[nodiscard]] std::vector<std::string> BuildWatchChildArgs();
 
+/// Security policy derived from command-line arguments.
+/// When watch mode is active, normal game entry paths are strictly forbidden.
+struct WatchModePolicy
+{
+    bool isWatchMode = false;
+    bool AllowsGameSocket = true;
+    bool AllowsLogin = true;
+    bool AllowsCharacterScene = true;
+};
+
+/// Splits a raw command-line string on ASCII whitespace, stripping double quotes
+/// from tokens, suitable for passing to ShouldEnterWatchMode / EvaluateWatchModePolicy.
+[[nodiscard]] std::vector<std::string> SplitWatchCommandLine(std::string_view cmdLine);
+
+/// Returns true if `--watch` is present as a standalone argument in `args`,
+/// regardless of any extra flags such as `--connect`, `--server=...`, or `--login`.
+[[nodiscard]] bool ShouldEnterWatchMode(const std::vector<std::string>& args) noexcept;
+
+/// Evaluates WatchModePolicy for the given command-line arguments.
+/// When `--watch` is present, AllowsGameSocket, AllowsLogin, and AllowsCharacterScene
+/// are all forced to false.
+[[nodiscard]] WatchModePolicy EvaluateWatchModePolicy(const std::vector<std::string>& args) noexcept;
+
 /// Serializes WatchProcessConfig as a single newline-terminated JSON object.
 [[nodiscard]] std::string SerializeWatchPipePayload(const WatchProcessConfig& cfg);
 
