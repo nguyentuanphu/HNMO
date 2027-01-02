@@ -54,7 +54,7 @@ export interface AutoPlayConfig {
 
 export function defaultAutoPlayConfig(): AutoPlayConfig {
   return {
-    huntingRange: 0, longRangeCounterAttack: false, returnToOriginalPosition: false, maxSecondsAway: 0,
+    huntingRange: 6, longRangeCounterAttack: false, returnToOriginalPosition: false, maxSecondsAway: 0,
     skills: [0, 0, 0], skillConditions: [0, 0, 0], skillIntervals: [0, 0, 0], useCombo: false,
     buffs: [0, 0, 0], buffDuration: false, buffDurationParty: false, buffCastInterval: 0,
     autoHeal: false, healThreshold: 0, supportParty: false, autoHealParty: false, healPartyThreshold: 0,

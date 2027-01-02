@@ -35,6 +35,8 @@ export interface AfkCompanionStatus {
   freeBagSlots?: number;
   autoPlayEnabled: boolean;
   offLevelEnabled: boolean;
+  activeLootFilter?: string;
+  savedLootFilters?: readonly string[];
   summary?: {
     durationSeconds?: number;
     levelsGained?: number;
@@ -98,6 +100,12 @@ const TEXTS = {
     actionFailed: 'Action failed.',
     stoppedOk: 'Stopped.',
     safeTownOk: 'Returned to safe town.',
+    lootFilterLabel: 'Loot filter',
+    lootFilterActive: 'Active',
+    lootFilterApply: 'Apply filter',
+    lootFilterSwitching: 'Switching loot filter…',
+    lootFilterSwitchedOk: 'Loot filter updated.',
+    lootFilterEmpty: 'No saved loot filters yet.',
     unreachable: "Can't reach the server. Retrying…",
   },
   vi: {
@@ -133,6 +141,12 @@ const TEXTS = {
     actionFailed: 'Thao tác không thành công.',
     stoppedOk: 'Đã dừng.',
     safeTownOk: 'Đã đưa về thành an toàn.',
+    lootFilterLabel: 'Bộ lọc nhặt đồ',
+    lootFilterActive: 'Đang dùng',
+    lootFilterApply: 'Áp dụng bộ lọc',
+    lootFilterSwitching: 'Đang đổi bộ lọc nhặt đồ…',
+    lootFilterSwitchedOk: 'Đã đổi bộ lọc nhặt đồ.',
+    lootFilterEmpty: 'Chưa có bộ lọc nhặt đồ nào được lưu.',
     unreachable: 'Không kết nối được server. Đang thử lại…',
   },
 } as const;
@@ -291,6 +305,36 @@ export function mountAfkCompanion(host: HTMLElement, options: AccountAfkCompanio
     townBtn.addEventListener('click', () => { void sendAction('SafeTown', 'recalling', 'safeTownOk'); });
     actions.append(stopBtn, townBtn);
 
+    const filterRow = el('div', undefined, 'hnmo-afk-filter-row');
+    const savedFilters = data.savedLootFilters ?? [];
+    if (savedFilters.length > 0) {
+      const filterLabel = el('span', `${txt().lootFilterLabel}${data.activeLootFilter ? ` (${txt().lootFilterActive}: ${data.activeLootFilter})` : ''}:`, 'hnmo-afk-label');
+      const filterSelect = document.createElement('select');
+      filterSelect.className = 'hnmo-afk-filter-select';
+      filterSelect.setAttribute('aria-label', txt().lootFilterLabel);
+      for (const name of savedFilters) {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        if (data.activeLootFilter && data.activeLootFilter.toLowerCase() === name.toLowerCase()) {
+          opt.selected = true;
+        }
+        filterSelect.append(opt);
+      }
+      const applyFilterBtn = el('button', txt().lootFilterApply, 'secondary');
+      applyFilterBtn.type = 'button';
+      applyFilterBtn.disabled = busy;
+      applyFilterBtn.addEventListener('click', () => {
+        const chosen = filterSelect.value.trim();
+        if (chosen) {
+          void sendAction('SwitchLootFilter', 'lootFilterSwitching', 'lootFilterSwitchedOk', chosen);
+        }
+      });
+      filterRow.append(filterLabel, filterSelect, applyFilterBtn);
+    } else {
+      filterRow.append(el('span', `${txt().lootFilterLabel}: ${txt().lootFilterEmpty}`, 'hnmo-afk-loot-meta'));
+    }
+
     const foundHeading = el('h3', txt().foundTitle);
     const items = data.lootFeed ?? [];
     let foundContent: HTMLElement;
@@ -311,7 +355,7 @@ export function mountAfkCompanion(host: HTMLElement, options: AccountAfkCompanio
       foundContent = list;
     }
 
-    const nodes: HTMLElement[] = [badges, grid, actions, foundHeading, foundContent];
+    const nodes: HTMLElement[] = [badges, grid, actions, filterRow, foundHeading, foundContent];
     if (data.alerts && data.alerts.length > 0) {
       nodes.push(el('h3', txt().alertsTitle));
       const alertList = el('ul', undefined, 'hnmo-afk-loot-list');
@@ -422,7 +466,12 @@ export function mountAfkCompanion(host: HTMLElement, options: AccountAfkCompanio
     }
   }
 
-  async function sendAction(action: 'ToggleAutoPlay' | 'ToggleOffLevel' | 'SafeTown', pendingKey: keyof typeof TEXTS.en, okKey: keyof typeof TEXTS.en): Promise<void> {
+  async function sendAction(
+    action: 'ToggleAutoPlay' | 'ToggleOffLevel' | 'SafeTown' | 'SwitchLootFilter',
+    pendingKey: keyof typeof TEXTS.en,
+    okKey: keyof typeof TEXTS.en,
+    lootFilterPreset?: string,
+  ): Promise<void> {
     if (busy) return;
     busy = true;
     renderStatus(lastStatus);
@@ -437,6 +486,7 @@ export function mountAfkCompanion(host: HTMLElement, options: AccountAfkCompanio
           realm: options.getRealm() || 's6',
           characterName: lastStatus?.characterName || charSelect.value.trim() || undefined,
           action,
+          ...(lootFilterPreset ? { lootFilterPreset } : {}),
         }),
       });
       const parsed = await response.json().catch(() => null) as { success?: boolean; error?: string; message?: string } | null;

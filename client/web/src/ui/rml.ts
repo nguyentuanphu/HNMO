@@ -648,6 +648,26 @@ export function applyDecorator(element: HTMLElement, value: unknown): void {
   });
 }
 
+function addRcssBorderStyle(css: string): string {
+  const hasStyle = /\b(none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset)\b/i;
+  const visibleWidth = /border-width\s*:\s*(?!0(?:px)?\s*;)/i;
+  return css
+    .replace(/\b(border(?:-(?:top|right|bottom|left))?)\s*:\s*([^;{}]+);/gi, (all, prop: string, val: string) => {
+      const trimmed = val.trim();
+      if (hasStyle.test(trimmed)) return all;
+      const m = /^(\d+(?:\.\d+)?(?:px|em|rem|dp))\s+(.+)$/i.exec(trimmed);
+      if (!m) return all;
+      return `${prop}: ${m[1]} solid ${m[2]};`;
+    })
+    .replace(/\{([^{}]+)\}/g, (all, body: string) => {
+      if (/border-style\s*:/i.test(body)) return all;
+      if (visibleWidth.test(body) && /border-color\s*:/i.test(body)) {
+        return `{${body} border-style: solid; }`;
+      }
+      return all;
+    });
+}
+
 export async function rcssToCss(rcss: string, sheetUrl: string, sprites: Sprites = new Map(), limit?: RetryLimit, look = theme): Promise<string> {
   const tokenValues = await loadTokens(look);
   let text = rcss.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -688,7 +708,7 @@ export async function rcssToCss(rcss: string, sheetUrl: string, sprites: Sprites
     const drawn = layers.filter(Boolean).join(', ');
     return drawn ? `background: ${drawn};` : '';
   });
-  return text.replace(/decorator:\s*none\s*;/g, 'background-image: none;');
+  return addRcssBorderStyle(text.replace(/decorator:\s*none\s*;/g, 'background-image: none;'));
 }
 
 // ---------- data binding ----------
@@ -886,6 +906,99 @@ const BASE_CSS = `
   overflow-x: hidden;
   overflow-y: auto;
 }
+@media (max-width: 820px), (max-height: 520px) {
+  .rml-body :is(button, [role="button"], [data-event-click], .btn, .tab, .tab-btn, input[type="checkbox"], select) {
+    touch-action: manipulation;
+  }
+  /* Only expand touch area on isolated close buttons with no neighbours within reach. */
+  .rml-body :is(#frame_corner_close, .opt-close):not(.no-touch-expand)::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    min-width: calc(44px / var(--panel-scale, var(--root-scale, 1)));
+    min-height: calc(44px / var(--panel-scale, var(--root-scale, 1)));
+    width: 100%;
+    height: 100%;
+    pointer-events: auto;
+  }
+  :host(.rml-friend_shell) #tabs .btn {
+    width: 21% !important;
+    margin-right: 1% !important;
+    padding: 0 2px !important;
+    font-size: 6.5px !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+  :host(.rml-friend_shell) #reject {
+    max-width: 32% !important;
+    font-size: 8.5px !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+  :host(.rml-friend_shell) .actions .btn {
+    font-size: 7px !important;
+    padding: 0 1px !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+  :host(.rml-mix_inventory) .mix-unwrapped {
+    width: calc(156px * var(--root-scale, 1));
+    white-space: normal;
+    overflow-wrap: break-word;
+    overflow: hidden;
+  }
+  :host(.rml-gens_ranking) #panel:not(.s9-frame) #gr_level_label {
+    left: 13px !important;
+    width: calc(74px * var(--root-scale, 1)) !important;
+    text-align: left !important;
+  }
+  :host(.rml-gens_ranking) #panel:not(.s9-frame) #gr_title_name {
+    left: 90px !important;
+    width: calc(86px * var(--root-scale, 1)) !important;
+    text-align: right !important;
+  }
+  :host(.rml-gens_ranking) #gr_rank_label,
+  :host(.rml-gens_ranking) #gr_contrib_label {
+    width: calc(108px * var(--root-scale, 1));
+  }
+  :host(.rml-gens_ranking) #gr_desc_label {
+    width: calc(150px * var(--root-scale, 1));
+    text-align: left;
+  }
+  :host(.rml-gens_ranking) .gr-desc.scroll-pane {
+    height: calc(114px * var(--root-scale, 1)) !important;
+    overflow-y: auto !important;
+  }
+  :host(.rml-my_shop) .shop-notice,
+  :host(.rml-purchase_shop) .shop-notice {
+    height: calc(126px * var(--root-scale, 1)) !important;
+    line-height: 1.28;
+    overflow-y: auto;
+  }
+  :host(.rml-option_window) .option-tab-row {
+    top: 10px !important;
+    height: 26px !important;
+    align-items: stretch !important;
+  }
+  :host(.rml-option_window) .option-tab-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    box-sizing: border-box !important;
+    height: 26px !important;
+    line-height: 1.2 !important;
+    padding: 0 4px !important;
+    margin: 0 !important;
+  }
+  :host(.rml-option_window) .option-tab-scroll {
+    top: 42px !important;
+  }
+}
 /* A root the web scales as a whole (the 640x480 board stretched to the window, --board-scale): a
    .stage / .hud-board inside counter-scales its text by the whole scale, as on the desktop. */
 .rml-body .stage { --root-scale: calc(var(--ui-scale, 1) * var(--board-scale, 1)); }
@@ -1069,6 +1182,7 @@ export async function openDocument(
   root.classList.toggle('hnmo-modern-hud', document.body.classList.contains('hnmo-modern-hud'));
   openRmlRoots.add(root);
   root.style.setProperty('--root-scale', String(scale));
+  root.style.setProperty('--panel-scale', String(scale));
   if (xml.body.id) root.id = xml.body.id;
   for (const child of [...xml.body.childNodes]) root.append(document.importNode(child, true));
   // <body>'s own bindings (e.g. a tooltip's position) go on the root that stands for it.
@@ -1147,7 +1261,10 @@ export async function openDocument(
   return {
     host, root, update, seasonNine,
     $: <E extends HTMLElement = HTMLElement>(selector: string) => shadow.querySelector<E>(selector),
-    setScale(value: number) { root.style.setProperty('--root-scale', String(value)); },
+    setScale(value: number) {
+      root.style.setProperty('--root-scale', String(value));
+      root.style.setProperty('--panel-scale', String(value));
+    },
     close() {
       stopLang?.();
       openRmlRoots.delete(root);

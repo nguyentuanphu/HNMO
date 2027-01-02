@@ -61,7 +61,7 @@ public sealed class CompactLayoutTests
         Assert.That(script, Does.Not.Contain("-name \"*.xml\""));
     }
 
-    /// <summary>SFC-T04/T07: pack-client-data.py packs Data/ and Data_S9/ into one content-hash deduplicated HNMOPAK1 file.</summary>
+    /// <summary>SFC-T04/T07: pack-client-data.py packs Data/ and Data_S9/ into HNMOPAK1 files, each content-hash deduplicated.</summary>
     [Test]
     public void PackClientDataScript_DeduplicatesIdenticalBlobsAcrossDataAndDataS9()
     {

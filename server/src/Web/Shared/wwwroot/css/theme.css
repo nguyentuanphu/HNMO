@@ -280,7 +280,6 @@ mark, .mark {
 
 .btn.btn-outline-primary {
   --bs-btn-color: var(--hn-brand);
-  color: var(--hn-brand);
   --bs-btn-border-color: rgba(var(--hn-brand-rgb), 0.45);
   --bs-btn-hover-color: var(--hn-brand-contrast);
   --bs-btn-hover-bg: var(--hn-brand);

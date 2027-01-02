@@ -68,6 +68,7 @@ public class UpdateReadinessTests
             Assert.That(result.Blocked, Is.True);
             Assert.That(result.MessageKey, Is.EqualTo("insufficientDiskSpace"));
             Assert.That(result.MessageEn, Does.Contain($"({100.0 / 1024:0.0} GB free; about {600.0 / 1024:0.0} GB needed)"));
+            Assert.That(result.MessageVi, Does.Contain($"(còn {100.0 / 1024:0.0} GB; cần khoảng {600.0 / 1024:0.0} GB)"));
         }
         finally
         {
@@ -128,6 +129,78 @@ public class UpdateReadinessTests
             Assert.That(result.Blocked, Is.False);
             Assert.That(result.DatabaseConfigured, Is.False);
             Assert.That(result.RunningPlayers, Is.Null);
+        }
+        finally
+        {
+            temp.Delete(true);
+        }
+    }
+
+    [Test]
+    public async Task EvaluateAsync_ReportsExplicitMissingDatabaseFolderInsteadOfFallingBack()
+    {
+        var temp = Directory.CreateTempSubdirectory("hnmo-readiness-missing-db-");
+        try
+        {
+            var leftoverDb = Path.Combine(temp.FullName, "database");
+            Directory.CreateDirectory(leftoverDb);
+            await File.WriteAllTextAsync(Path.Combine(leftoverDb, "PG_VERSION"), "16\n");
+            var missingCustomDb = Path.Combine(temp.FullName, "other-drive-db");
+
+            var result = await UpdateReadiness.EvaluateAsync(
+                temp.FullName,
+                downloadBytes: 50L * 1024 * 1024,
+                () => (true, 4L * 1024 * 1024 * 1024),
+                missingCustomDb,
+                _ => Task.FromResult(true),
+                _ => Task.FromResult<int?>(0),
+                restoreInProgress: false,
+                backupInProgress: false,
+                isHostLocked: false,
+                CancellationToken.None);
+
+            Assert.That(result.DatabaseVersion, Is.Null);
+            Assert.That(result.DatabaseConfigured, Is.True);
+            Assert.That(result.DatabaseUp, Is.False);
+            Assert.That(result.Blocked, Is.True);
+            Assert.That(result.MessageKey, Is.EqualTo("backupMissingDb"));
+            Assert.That(result.MessageEn, Does.Contain("configured database folder"));
+            Assert.That(result.MessageVi, Does.Contain("thư mục cơ sở dữ liệu"));
+        }
+        finally
+        {
+            temp.Delete(true);
+        }
+    }
+
+    [Test]
+    public async Task EvaluateAsync_BlocksWhenDatabaseDriveFreeSpaceIsTooLow()
+    {
+        var temp = Directory.CreateTempSubdirectory("hnmo-readiness-db-drive-");
+        try
+        {
+            var pgData = Path.Combine(temp.FullName, "database");
+            Directory.CreateDirectory(pgData);
+            await File.WriteAllTextAsync(Path.Combine(pgData, "PG_VERSION"), "16\n");
+
+            var result = await UpdateReadiness.EvaluateAsync(
+                temp.FullName,
+                downloadBytes: 200L * 1024 * 1024,
+                () => (true, 20L * 1024 * 1024 * 1024),
+                pgData,
+                _ => Task.FromResult(true),
+                _ => Task.FromResult<int?>(0),
+                restoreInProgress: false,
+                backupInProgress: false,
+                isHostLocked: false,
+                CancellationToken.None,
+                databaseFreeSpaceProbe: () => (true, 100L * 1024 * 1024));
+
+            Assert.That(result.Blocked, Is.True);
+            Assert.That(result.MessageKey, Is.EqualTo("insufficientDiskSpace"));
+            Assert.That(result.FreeBytes, Is.EqualTo(100L * 1024 * 1024));
+            Assert.That(result.MessageEn, Does.Contain($"({100.0 / 1024:0.0} GB free; about {600.0 / 1024:0.0} GB needed)"));
+            Assert.That(result.MessageVi, Does.Contain($"(còn {100.0 / 1024:0.0} GB; cần khoảng {600.0 / 1024:0.0} GB)"));
         }
         finally
         {

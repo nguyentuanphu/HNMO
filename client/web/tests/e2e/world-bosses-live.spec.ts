@@ -120,7 +120,7 @@ async function fightBoss(page: Page): Promise<void> {
   });
   await expect.poll(bossId, { timeout: 60_000 }).not.toBeNull();
   const walkToSpot = async () => {
-    for (const goal of [{ x: 150, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }, { x: SPOT.x, y: SPOT.y + 3 }]) {
+    for (const goal of [{ x: 134, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }, { x: SPOT.x, y: SPOT.y + 3 }]) {
       await page.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), goal);
       await expect.poll(() => page.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
     }
@@ -164,7 +164,7 @@ test('a world boss set in the admin panel spawns, is killed in the game and pays
     await spawnBoss(admin);
   }));
   await injectConfigFault('timeout', info);
-  for (const goal of [{ x: 150, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }, { x: SPOT.x, y: SPOT.y + 3 }]) {
+  for (const goal of [{ x: 134, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }, { x: SPOT.x, y: SPOT.y + 3 }]) {
     await page.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), goal);
     await expect.poll(() => page.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
   }

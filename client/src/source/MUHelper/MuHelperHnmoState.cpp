@@ -135,6 +135,7 @@ namespace MUHelper
         };
 
         next.autoReset = boolOr("autoReset", base.autoReset);
+        next.autoResetStopAt = std::max(0, intOr("autoResetStopAt", base.autoResetStopAt));
         next.afkSummary = boolOr("afkSummary", base.afkSummary);
         next.autoStatEnabled = boolOr("autoStatEnabled", base.autoStatEnabled);
         next.strPercent = intOr("strPercent", base.strPercent);
@@ -168,6 +169,7 @@ namespace MUHelper
     {
         return EncodeF5Packet(0x84, json{
             {"autoReset", m_prefs.autoReset},
+            {"autoResetStopAt", m_prefs.autoResetStopAt},
             {"afkSummary", m_prefs.afkSummary},
             {"autoStatEnabled", m_prefs.autoStatEnabled},
             {"strPercent", m_prefs.strPercent},
@@ -186,6 +188,15 @@ namespace MUHelper
         if (!m_prefs.allowAutoReset)
             return false;
         m_prefs.autoReset = enabled;
+        m_prefsSaveErrorCode.clear();
+        return true;
+    }
+
+    bool HnmoAutoPlayState::SetAutoResetStopAt(int limit)
+    {
+        if (!m_prefs.allowAutoReset)
+            return false;
+        m_prefs.autoResetStopAt = std::max(0, limit);
         m_prefsSaveErrorCode.clear();
         return true;
     }

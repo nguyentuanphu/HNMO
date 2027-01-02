@@ -265,6 +265,10 @@
 							<div class="ap-row-l"><span class="ap-label">{{labels.uap_auto_reset}}</span><span class="ap-sub">{{hnmo.auto_reset_desc}}</span></div>
 							<div class="ap-switch" data-class-checked="hnmo.auto_reset"><div class="ap-switch-knob"></div></div>
 						</div>
+						<div id="hnmo_auto_reset_stop_at_row" class="ap-row" data-class-hidden="!hnmo.allow_auto_reset">
+							<div class="ap-row-l"><span class="ap-label">{{labels.uap_auto_reset_stop_at}}</span></div>
+							<input id="hnmo_auto_reset_stop_at" type="text" class="hnmo-num" data-value="hnmo.auto_reset_stop_at"/>
+						</div>
 						<div id="hnmo_auto_stat_row" class="ap-row clickable" data-event-click="muhelper_hnmo_toggle('auto_stat')">
 							<div class="ap-row-l"><span class="ap-label">{{labels.uap_auto_stat}}</span><span class="ap-sub">{{hnmo.auto_stat_desc}}</span></div>
 							<div class="ap-switch" data-class-checked="hnmo.auto_stat_enabled"><div class="ap-switch-knob"></div></div>

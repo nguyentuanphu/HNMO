@@ -119,7 +119,7 @@ namespace UI::RmlBridge
     std::string ThemedDocumentSourceUrl(const char* documentName, const std::string& themeName);
 
     // Reads themed markup from `sourceUrl` (resolved via ThemeInheritance), falling back to `documentPath`
-    // across either hnmo.pak or disk.
+    // across either the data packs or disk.
     std::optional<std::string> ReadThemedMarkup(const std::string& sourceUrl, const char* documentPath);
 
     class ThemedDocuments;

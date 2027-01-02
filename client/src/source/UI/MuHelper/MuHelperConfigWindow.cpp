@@ -187,6 +187,7 @@ namespace
         l.uapPatrol = Tx("Multi-spot patrol", "Tuần tra nhiều điểm");
         l.uapPatrolIdle = Tx("Switch spot idle (s)", "Đổi điểm sau (giây)");
         l.uapAutoReset = Tx("Auto reset", "Tự reset");
+        l.uapAutoResetStopAt = Tx("Stop at reset (0 = no limit)", "Dừng ở lần reset (0 = không giới hạn)");
         l.uapAfkSummary = Tx("Return summary", "Tổng kết khi quay lại");
         l.uapAutoStat = Tx("Auto add stats", "Tự cộng điểm");
         l.uapAntiPkRetreat = Tx("Avoid attackers", "Tránh người chơi đang đánh mình");
@@ -226,7 +227,7 @@ namespace
         "distance_time", "skill2_delay", "skill3_delay",
         "potion_pct", "heal_pct", "party_heal_pct", "buff_interval",
         "hnmo_potions_buy", "hnmo_stop_minutes", "hnmo_mana_pct", "hnmo_mana_buy",
-        "hnmo_sd_pct", "hnmo_retreat_hp", "hnmo_patrol_idle"
+        "hnmo_sd_pct", "hnmo_retreat_hp", "hnmo_patrol_idle", "hnmo_auto_reset_stop_at"
     };
 
     constexpr uint32_t kSubConditionBits[] = {
@@ -1071,6 +1072,19 @@ void CMuHelperConfigWindow::SaveConfig()
     hs.sdThreshold = std::clamp(parse(model.hnmo.sdThreshold), 0, 100);
     hs.retreatHpPercent = std::clamp(parse(model.hnmo.retreatHp), 0, 100);
     hs.patrolIdleSeconds = std::clamp(parse(model.hnmo.patrolIdleSeconds), 0, 3600);
+    {
+        auto& hnmoState = MUHelper::HnmoState();
+        const int stopAt = std::clamp(parse(model.hnmo.autoResetStopAt), 0, 999999);
+        if (hnmoState.Prefs().allowAutoReset && stopAt != hnmoState.Prefs().autoResetStopAt)
+        {
+            if (hnmoState.SetAutoResetStopAt(stopAt) && SocketClient != nullptr)
+            {
+                const auto savePkt = hnmoState.BuildPrefsSavePacket();
+                if (!savePkt.empty())
+                    SocketClient->Send(savePkt.data(), static_cast<int32_t>(savePkt.size()));
+            }
+        }
+    }
     m_bHnmoInputsDirty = true;
 
     for (int i = 0; i < 3; ++i)
@@ -1212,6 +1226,7 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     hnmo.RegisterMember("auto_deposit_jewels", &MuHelperHnmoModel::autoDepositJewels);
     hnmo.RegisterMember("patrol_enabled", &MuHelperHnmoModel::patrolEnabled);
     hnmo.RegisterMember("auto_reset", &MuHelperHnmoModel::autoReset);
+    hnmo.RegisterMember("auto_reset_stop_at", &MuHelperHnmoModel::autoResetStopAt);
     hnmo.RegisterMember("afk_summary", &MuHelperHnmoModel::afkSummary);
     hnmo.RegisterMember("allow_auto_reset", &MuHelperHnmoModel::allowAutoReset);
     hnmo.RegisterMember("allow_afk_summary", &MuHelperHnmoModel::allowAfkSummary);
@@ -1353,6 +1368,7 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     labels.RegisterMember("uap_reset_stats", &MuHelperConfigLabels::uapResetStats);
     labels.RegisterMember("uap_autopick", &MuHelperConfigLabels::uapAutopick);
     labels.RegisterMember("uap_auto_reset", &MuHelperConfigLabels::uapAutoReset);
+    labels.RegisterMember("uap_auto_reset_stop_at", &MuHelperConfigLabels::uapAutoResetStopAt);
     labels.RegisterMember("uap_afk_summary", &MuHelperConfigLabels::uapAfkSummary);
     labels.RegisterMember("uap_auto_stat", &MuHelperConfigLabels::uapAutoStat);
     labels.RegisterMember("uap_anti_pk_retreat", &MuHelperConfigLabels::uapAntiPkRetreat);
@@ -1669,9 +1685,11 @@ void CMuHelperConfigWindow::SyncRmlModel()
     hnmo.allowAutoJoinEvents = prefs.allowAutoJoinEvents;
     hnmo.autoMapProgression = prefs.autoMapProgression;
     hnmo.autoJoinEvents = prefs.autoJoinEvents;
-    hnmo.autoResetDesc = hs.stopAfterMinutes > 0
-        ? Tx("Stop Auto Play after ", "Dừng sau ") + std::to_string(hs.stopAfterMinutes) + Tx(" min", " phút")
-        : Tx("Delegated reset when away (no stop limit)", "Tự reset khi treo máy (không giới hạn phút)");
+    hnmo.autoResetDesc = prefs.autoResetStopAt > 0
+        ? Tx("Stops at reset ", "Dừng ở lần reset ") + std::to_string(prefs.autoResetStopAt)
+        : (hs.stopAfterMinutes > 0
+            ? Tx("Stop Auto Play after ", "Dừng sau ") + std::to_string(hs.stopAfterMinutes) + Tx(" min", " phút")
+            : Tx("Delegated reset when away (no stop limit)", "Tự reset khi treo máy (không giới hạn)"));
     {
         char splitBuf[96];
         std::snprintf(splitBuf, sizeof(splitBuf), "STR %d%% · AGI %d%% · VIT %d%% · ENE %d%% · CMD %d%%",
@@ -1704,6 +1722,7 @@ void CMuHelperConfigWindow::SyncRmlModel()
         hnmo.sdThreshold = std::to_string(hs.sdThreshold);
         hnmo.retreatHp = std::to_string(hs.retreatHpPercent);
         hnmo.patrolIdleSeconds = std::to_string(hs.patrolIdleSeconds);
+        hnmo.autoResetStopAt = std::to_string(prefs.autoResetStopAt);
     }
 
     m_RmlView.MarkDirty("hnmo");

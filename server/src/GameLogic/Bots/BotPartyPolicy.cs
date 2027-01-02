@@ -34,6 +34,11 @@ internal static class BotPartyPolicy
     /// <param name="botCount">The bot count.</param>
     internal static int EstimatePartyCount(int botCount)
     {
+        if (botCount < MinPartySize)
+        {
+            return 0;
+        }
+
         return (int)Math.Ceiling(botCount * PartiedSharePercent / 100.0 / ExpectedPartySize);
     }
 }

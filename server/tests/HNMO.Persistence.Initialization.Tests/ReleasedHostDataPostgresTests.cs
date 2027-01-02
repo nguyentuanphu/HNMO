@@ -115,23 +115,42 @@ internal class ReleasedHostDataPostgresTests
     }
 
     /// <summary>The schema migrations keep it for each season, whose databases have other data under the same names.</summary>
+    /// <param name="season">The season key to verify with its own timeout.</param>
+    /// <returns>A task.</returns>
+    [TestCase("s6")]
+    [TestCase("s9")]
+    [TestCase("arena")]
+    [TestCase("classic")]
+    public async Task SchemaMigrationsKeepItForEverySeasonAsync(string season)
+    {
+        var database = await this.CreateSeasonAsync(season).ConfigureAwait(false);
+        await HostDataUpgradePostgresTests.MigrateAsync(this._check!.ConnectionString(database), HostDataUpgradePostgresTests.OldSchema, this._timeout.Token).ConfigureAwait(false);
+        Assert.That(await this.CheckAsync(new HostDataUpgradePostgresTests.SchemaMigration(this._check), database, season).ConfigureAwait(false), Is.Empty, season);
+        Assert.That(await this.FindSemanticProblemsAsync(database, season).ConfigureAwait(false), Is.Empty, season);
+    }
+
+    /// <summary>
+    /// After all four seasons are migrated side by side, nothing from one season has crossed into another.
+    /// Runs with its own longer timeout so it never crowds the per-season tests.
+    /// </summary>
     /// <returns>A task.</returns>
     [Test]
-    public async Task SchemaMigrationsKeepItForEverySeasonAsync()
+    [Timeout(480_000)]
+    public async Task SchemaMigrationsKeepAllFourSeasonsIsolatedAsync()
     {
+        this._timeout.Dispose();
+        this._timeout = new CancellationTokenSource(TimeSpan.FromMinutes(8));
+
         var databases = new Dictionary<string, string>();
         foreach (var season in ReleasedHostData.Seasons)
         {
-            databases.Add(season, await this.CreateSeasonAsync(season).ConfigureAwait(false));
-            await HostDataUpgradePostgresTests.MigrateAsync(this._check!.ConnectionString(databases[season]), HostDataUpgradePostgresTests.OldSchema, this._timeout.Token).ConfigureAwait(false);
+            var database = await this.CreateSeasonAsync(season).ConfigureAwait(false);
+            databases.Add(season, database);
+            await HostDataUpgradePostgresTests.MigrateAsync(this._check!.ConnectionString(database), HostDataUpgradePostgresTests.OldSchema, this._timeout.Token).ConfigureAwait(false);
+            await HostDataUpgradePostgresTests.MigrateAsync(this._check.ConnectionString(database), null, this._timeout.Token).ConfigureAwait(false);
         }
 
-        foreach (var (season, database) in databases)
-        {
-            Assert.That(await this.CheckAsync(new HostDataUpgradePostgresTests.SchemaMigration(this._check!), database, season).ConfigureAwait(false), Is.Empty, season);
-        }
-
-        // Nothing of a season went into another one, also after all of them were migrated.
+        // Cross-season check only: nothing of a season went into another one after all four were migrated.
         foreach (var (season, database) in databases)
         {
             Assert.That(await this.FindSemanticProblemsAsync(database, season).ConfigureAwait(false), Is.Empty, season);

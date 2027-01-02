@@ -111,6 +111,30 @@ public sealed class OnboardingStarterKitPageTests
     }
 
     /// <summary>
+    /// A ready-made kit is shown first, then taken over into the form, and one button brings the old kit back. The saved
+    /// settings aren't touched by any of it.
+    /// </summary>
+    [Test]
+    public void ReadyMadeKitIsShownTakenOverAndTakenBack()
+    {
+        var saved = this._plugin.CustomConfiguration;
+        var page = this._context.Render<OnboardingStarterKit>();
+        page.WaitForElement(".kit-preset", LoadTimeout);
+        page.Find(".kit-preset[data-preset='Easy']").Click();
+        Assert.That(page.Find(".kit-preset-preview").TextContent, Does.Contain("50,000 → 300,000"));
+        Assert.That(page.Find("#kit-preview-zen").TextContent, Does.Contain("50,000"), "looking changes nothing");
+
+        page.Find(".kit-preset-apply").Click();
+        Assert.That(page.Find("#kit-preview-zen").TextContent, Does.Contain("300,000"));
+        Assert.That(page.FindAll(".kit-preset-notice"), Has.Count.EqualTo(1));
+
+        page.Find(".kit-preset-undo").Click();
+        Assert.That(page.Find("#kit-preview-zen").TextContent, Does.Contain("50,000"));
+        Assert.That(page.FindAll(".kit-preset-undo"), Is.Empty);
+        Assert.That(this._plugin.CustomConfiguration, Is.EqualTo(saved));
+    }
+
+    /// <summary>
     /// The spot of a "walk to" step is chosen on the map; only its two numbers change.
     /// </summary>
     [Test]

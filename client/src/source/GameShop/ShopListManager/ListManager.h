@@ -2,7 +2,7 @@
 #include "Include.h"
 
 // Loads the script of the shop or of its banners: the folder of one version, below a folder of the client's data
-// (hnmo.pak or loose files). Nothing is downloaded, and the files are never changed.
+// (the data packs or loose files). Nothing is downloaded, and the files are never changed.
 class CListManager
 {
 public:

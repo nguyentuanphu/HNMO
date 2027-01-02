@@ -21,11 +21,11 @@ TEST_CASE("SafeFilenameGuard detects path traversal and rooted paths")
 
 TEST_CASE("SafeFilenameGuard strips Windows reserved characters and traversal dots")
 {
-    CHECK(SanitizeSafeFilename("../../evil<file>:name?.png") == "____evil_file__name_.png");
+    CHECK(SanitizeSafeFilename("../../evil<file>:name?.png") == "______evil_file__name_.png");
     CHECK(SanitizeSafeFilename("a\\b/c*d|e\"f") == "a_b_c_d_e_f");
     CHECK(SanitizeSafeFilename("trailing...   ") == "trailing");
     CHECK(SanitizeSafeFilename("   ") == "unnamed");
-    CHECK(SanitizeSafeFilename("..", "fallback") == "__");
+    CHECK(SanitizeSafeFilename("..", "fallback") == "fallback");
 }
 
 TEST_CASE("SafeFilenameGuard neutralizes Windows reserved device names")

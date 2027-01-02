@@ -146,6 +146,8 @@ export class Trade {
   private session = 0;
   /** Counts changes of the offers on both sides: an OK answered on a warning about one offer does nothing to another. */
   private offerRevision = 0;
+  private confirming = false;
+  private askingGold = false;
 
   /** Asks another player (by object id) to trade (TradeRequest); the server forwards it if they are in view. */
   requestTrade(playerId: number): void {
@@ -346,12 +348,18 @@ export class Trade {
 
   // The OK button: not while it waits or an item is on the cursor; with changed partner items it warns first.
   async confirmButton(): Promise<void> {
-    if (!this.mayConfirm()) return;
+    if (!this.mayConfirm() || this.confirming) return;
     if (this.alert && !this.view.myConfirmed) {
+      this.confirming = true;
       const session = this.session;
       const revision = this.offerRevision;
-      const sure = await this.options.confirm('The levels and options of some items have been changed in trade. '
-        + 'Please check whether the item is the same item that you want to trade.');
+      let sure = false;
+      try {
+        sure = await this.options.confirm('The levels and options of some items have been changed in trade. '
+          + 'Please check whether the item is the same item that you want to trade.');
+      } finally {
+        this.confirming = false;
+      }
       if (!sure) return;
       // The warning was about this trade and these offers: after another trade began, or an offer changed while it was
       // open, its OK does nothing (OK has to be pressed again, on what is shown now). The wait and the cursor again too.
@@ -367,10 +375,17 @@ export class Trade {
 
   // The zen button (trade_zen_click, SendRequestMyGoldInput): an amount up to the money plus what's in already.
   async askGold(): Promise<void> {
+    if (this.askingGold || !this.isOpen) return;
+    this.askingGold = true;
     const ask = this.options.prompt ?? ((text: string) => promptInGame(text, { numericOnly: true, maxLength: ZEN_DIGITS, initialText: '' }, 'trade-zen-dialog'));
     const question = 'Enter the amount of Zen you would like to trade.';
     const session = this.session;
-    const text = await ask(translate(question) ?? question);
+    let text: string | null = null;
+    try {
+      text = await ask(translate(question) ?? question);
+    } finally {
+      this.askingGold = false;
+    }
     // The trade it was asked for ended (and maybe another one began) while the box was open.
     if (text === null || session !== this.session || !this.isOpen) return;
     const amount = parseZenAmount(text);

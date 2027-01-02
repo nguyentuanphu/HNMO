@@ -663,6 +663,10 @@
       "kind": "helper",
       "note": "Puts the open windows of the touch HUD away and brings them back"
     },
+    "savedLootFilterSync.ts": {
+      "kind": "helper",
+      "note": "Keeps the loot filters of the web game on the server, per season and character"
+    },
     "partyVoicePanel.ts": {
       "kind": "helper",
       "note": "Opt-in per-session WebRTC party voice controls (IP notice, HTTPS check, Backquote PTT, mute, deafen, 0-100% volume)"

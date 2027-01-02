@@ -62,6 +62,7 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   DataDir: String;
   LegacySaveDir: String;
+  SavedPaths: String;
 begin
   if CurUninstallStep = usPostUninstall then
   begin
@@ -69,13 +70,14 @@ begin
     begin
       DataDir := ExpandConstant('{app}\data');
       LegacySaveDir := ExpandConstant('{app}\save');
-      if DirExists(DataDir) or DirExists(LegacySaveDir) then
+      SavedPaths := '';
+      if DirExists(LegacySaveDir) then
+        SavedPaths := SavedPaths + #13#10 + '  ' + LegacySaveDir;
+      if DirExists(DataDir) then
+        SavedPaths := SavedPaths + #13#10 + '  ' + DataDir;
+      if SavedPaths <> '' then
       begin
-        if MsgBox('Keep my server saves and database (Recommended)?' + #13#10 + 'Click Yes to keep your saves and database, or No to delete all server data.' + #13#10#13#10 + 'Giữ lại dữ liệu lưu và cơ sở dữ liệu server (Khuyên dùng)?' + #13#10 + 'Chọn Yes (Có) để giữ lại dữ liệu lưu và cơ sở dữ liệu, hoặc No (Không) để xóa toàn bộ dữ liệu server.', mbConfirmation, MB_YESNO or MB_DEFBUTTON1) = IDNO then
-        begin
-          if DirExists(DataDir) then DelTree(DataDir, True, True, True);
-          if DirExists(LegacySaveDir) then DelTree(LegacySaveDir, True, True, True);
-        end;
+        MsgBox('Your server saves and database were kept and were not deleted:' + SavedPaths + #13#10#13#10 + 'Dữ liệu lưu và cơ sở dữ liệu server của bạn đã được giữ lại và không bị xóa:' + SavedPaths, mbInformation, MB_OK);
       end;
     end;
   end;

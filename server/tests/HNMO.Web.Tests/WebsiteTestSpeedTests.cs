@@ -216,6 +216,23 @@ public sealed class WebsiteTestSpeedTests
         }
     }
 
+    /// <summary>The button for the Dev/QA panel leads to the port of the web game, not to the one of the admin panel.</summary>
+    [Test]
+    public void TheDevQaButtonLeadsToTheWebGame()
+    {
+        var previousPort = Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName);
+        try
+        {
+            Environment.SetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName, "18080");
+            Assert.That(HNMO.Web.AdminPanel.Pages.TestTools.DevQaGameUrl("127.0.0.1"), Is.EqualTo("http://127.0.0.1:18080/index.html?devqa=1"));
+            Assert.That(HNMO.Web.AdminPanel.Pages.TestTools.DevQaGameUrl(null), Is.EqualTo("http://localhost:18080/index.html?devqa=1"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName, previousPort);
+        }
+    }
+
     private static int? StatusOf(IActionResult result) => (result as ObjectResult)?.StatusCode;
 
     private static void TurnTestModeOn()

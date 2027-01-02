@@ -1,0 +1,27 @@
+@using HNMO.GameLogic.PlugIns.Onboarding
+
+<div class="border rounded p-3 mb-3 kit-presets">
+    <h3 class="h6">@L("Ready-made starter kits", "Bộ quà có sẵn")</h3>
+    <div class="d-flex flex-wrap gap-2" role="group" aria-label="@L("Ready-made starter kits", "Bộ quà có sẵn")">
+        @foreach (var preset in Enum.GetValues<StarterKitPreset>())
+        {
+            <button type="button" class="btn btn-outline-primary btn-sm kit-preset" data-preset="@preset" disabled="@(this.GameConfiguration is null)" title="@AboutOf(preset)" @onclick="() => this.Show(preset)">@NameOf(preset)</button>
+        }
+        @if (this._before is not null)
+        {
+            <button type="button" class="btn btn-outline-secondary btn-sm kit-preset-undo" title="@L("Puts back the kit from before the preset", "Trả lại bộ quà trước khi dùng mẫu")" @onclick="this.UndoAsync">@L("Put the old kit back", "Trả lại bộ quà cũ")</button>
+        }
+    </div>
+    @if (this._taken) { <p role="status" class="small mt-2 mb-0 kit-preset-notice">@L("The kit below is changed. It counts after you save the page.", "Bộ quà bên dưới đã đổi. Có hiệu lực sau khi bạn lưu trang.")</p> }
+    @if (this._plan is { } plan)
+    {
+        <div class="mt-2 kit-preset-preview" aria-live="polite">
+            <strong>@NameOf(plan.Preset)</strong>
+            <ul class="mb-2">
+                @foreach (var line in this.Lines(plan)) { <li>@line</li> }
+            </ul>
+            <button type="button" class="btn btn-primary btn-sm kit-preset-apply" title="@L("Take this over into the kit below; it's saved with the page", "Đưa vào bộ quà bên dưới; lưu cùng với trang")" @onclick="this.ApplyAsync">@L("Use this kit", "Dùng bộ này")</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm kit-preset-cancel" title="@L("Change nothing", "Không đổi gì")" @onclick="() => this._plan = null">@L("Cancel", "Hủy")</button>
+        </div>
+    }
+</div>

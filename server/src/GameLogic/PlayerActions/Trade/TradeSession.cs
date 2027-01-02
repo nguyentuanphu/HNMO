@@ -14,8 +14,17 @@ public sealed class TradeSession
     private const int StatePending = 0;
     private const int StateAccepted = 1;
     private const int StateClosed = 2;
+    private const int StateCommitting = 3;
 
+    private readonly object _sync = new();
     private int _state = StatePending;
+    private TaskCompletionSource? _commitDone;
+
+    /// <summary>
+    /// Gets or sets the maximum time cancellation or shutdown waits for an in-flight commit before
+    /// disconnecting the player without saving.
+    /// </summary>
+    internal static TimeSpan DefaultCommitWaitTimeout { get; set; } = TimeSpan.FromSeconds(10);
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TradeSession"/> class.
@@ -46,12 +55,44 @@ public sealed class TradeSession
     /// <summary>
     /// Gets a value indicating whether this session is still pending acceptance.
     /// </summary>
-    public bool IsPending => Volatile.Read(ref this._state) == StatePending;
+    public bool IsPending
+    {
+        get
+        {
+            lock (this._sync)
+            {
+                return this._state == StatePending;
+            }
+        }
+    }
 
     /// <summary>
     /// Gets a value indicating whether this session has been closed.
     /// </summary>
-    public bool IsClosed => Volatile.Read(ref this._state) == StateClosed;
+    public bool IsClosed
+    {
+        get
+        {
+            lock (this._sync)
+            {
+                return this._state == StateClosed;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether this session is currently committing its items and Zen to storage.
+    /// </summary>
+    public bool IsCommitting
+    {
+        get
+        {
+            lock (this._sync)
+            {
+                return this._state == StateCommitting;
+            }
+        }
+    }
 
     /// <summary>
     /// Gets the other trader in this session for <paramref name="trader"/>, or <c>null</c> if <paramref name="trader"/> does not belong to this session.
@@ -92,19 +133,23 @@ public sealed class TradeSession
             return false;
         }
 
-        if (Interlocked.CompareExchange(ref this._state, StateAccepted, StatePending) != StatePending)
+        lock (this._sync)
         {
-            return false;
-        }
+            if (this._state != StatePending)
+            {
+                return false;
+            }
 
-        if (!ReferenceEquals(this.Requester.TradeSession, this)
-            || !ReferenceEquals(this.InvitedTarget.TradeSession, this))
-        {
-            Interlocked.Exchange(ref this._state, StateClosed);
-            return false;
-        }
+            if (!ReferenceEquals(this.Requester.TradeSession, this)
+                || !ReferenceEquals(this.InvitedTarget.TradeSession, this))
+            {
+                this._state = StateClosed;
+                return false;
+            }
 
-        return true;
+            this._state = StateAccepted;
+            return true;
+        }
     }
 
     /// <summary>
@@ -120,15 +165,120 @@ public sealed class TradeSession
             return false;
         }
 
-        return Interlocked.CompareExchange(ref this._state, StateClosed, StatePending) == StatePending;
+        lock (this._sync)
+        {
+            if (this._state != StatePending)
+            {
+                return false;
+            }
+
+            this._state = StateClosed;
+            return true;
+        }
     }
 
     /// <summary>
-    /// Marks this session as closed. Returns <c>true</c> only for the first caller that closes it.
+    /// Marks this session as closed unless a commit is already in progress.
+    /// Returns <c>true</c> only for the first caller that closes it.
     /// </summary>
-    /// <returns><c>true</c> if this call closed the session; <c>false</c> if it was already closed.</returns>
+    /// <returns><c>true</c> if this call closed the session; <c>false</c> if it was already closed or committing.</returns>
     public bool TryClose()
     {
-        return Interlocked.Exchange(ref this._state, StateClosed) != StateClosed;
+        lock (this._sync)
+        {
+            if (this._state is StateClosed or StateCommitting)
+            {
+                return false;
+            }
+
+            this._state = StateClosed;
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Atomically transitions this session from a non-closed state to committing so concurrent cancellations or
+    /// shutdown hooks cannot return offered items while the trade transaction is in flight. Only the winner sets
+    /// the completion signal.
+    /// </summary>
+    /// <returns><c>true</c> if the commit phase was acquired; <c>false</c> if the session was already closed or committing.</returns>
+    public bool TryBeginCommit()
+    {
+        lock (this._sync)
+        {
+            if (this._state is StateClosed or StateCommitting)
+            {
+                return false;
+            }
+
+            this._state = StateCommitting;
+            this._commitDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Releases the commit phase without closing the session after a pre-commit failure or rollback,
+    /// allowing normal cancellation to return the offered items and Zen.
+    /// </summary>
+    public void AbortCommit()
+    {
+        TaskCompletionSource? tcs = null;
+        lock (this._sync)
+        {
+            if (this._state == StateCommitting)
+            {
+                this._state = StateAccepted;
+                tcs = this._commitDone;
+                this._commitDone = null;
+            }
+        }
+
+        tcs?.TrySetResult();
+    }
+
+    /// <summary>
+    /// Completes the commit phase and closes the session permanently.
+    /// </summary>
+    public void CompleteCommit()
+    {
+        TaskCompletionSource? tcs;
+        lock (this._sync)
+        {
+            this._state = StateClosed;
+            tcs = this._commitDone;
+            this._commitDone = null;
+        }
+
+        tcs?.TrySetResult();
+    }
+
+    /// <summary>
+    /// Waits for an in-flight commit phase to finish, bounded by <paramref name="timeout"/>.
+    /// </summary>
+    /// <param name="timeout">Maximum duration to wait before reporting timeout.</param>
+    /// <returns><c>true</c> if the commit finished (or none was active); <c>false</c> if the timeout elapsed.</returns>
+    public async Task<bool> WaitForCommitCompletionAsync(TimeSpan timeout)
+    {
+        Task? waitTask;
+        lock (this._sync)
+        {
+            waitTask = this._state == StateCommitting ? this._commitDone?.Task : null;
+        }
+
+        if (waitTask is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            await waitTask.WaitAsync(timeout).ConfigureAwait(false);
+            return true;
+        }
+        catch (TimeoutException)
+        {
+            return false;
+        }
     }
 }

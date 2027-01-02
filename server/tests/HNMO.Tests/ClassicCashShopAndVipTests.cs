@@ -7,6 +7,7 @@ namespace HNMO.Tests;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.AttributeSystem;
@@ -25,6 +26,8 @@ using HNMO.Interfaces;
 using HNMO.Network.PlugIns;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
+using HNMO.Persistence.Initialization.Updates;
+using HNMO.Persistence.Initialization.Updates.SeasonNine;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using NUnit.Framework;
@@ -53,6 +56,37 @@ public sealed class ClassicCashShopAndVipTests
     {
         SharedAccountStore.Current = this._previousSharedStore;
         SeasonSharedAccounts.Reset();
+    }
+
+    /// <summary>
+    /// A new Season 6.3 server and a new Season 9 server (the same data with all S9 updates) have the cash shop on by
+    /// default. Classic keeps it off, see the next test.
+    /// </summary>
+    /// <param name="seasonNine">Whether the S9 updates are applied.</param>
+    /// <returns>The test task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task NewSeasonSixAndNineServersHaveTheCashShopOnAsync(bool seasonNine)
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        await new HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization(provider, NullLoggerFactory.Instance).CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        using var context = provider.CreateNewContext();
+        var config = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+        if (seasonNine)
+        {
+            var updates = typeof(SeasonNineUpdatePlugInBase).Assembly.GetTypes()
+                .Where(t => !t.IsAbstract && typeof(SeasonNineUpdatePlugInBase).IsAssignableFrom(t))
+                .Select(t => (IConfigurationUpdatePlugIn)Activator.CreateInstance(t, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public, null, [(Func<bool>)(() => true)], null)!)
+                .ToList();
+            var installed = updates.SelectMany(u => u.DependsOn).Select(d => d.Key).Distinct().Where(k => updates.All(u => u.Key != k)).ToDictionary(k => k, _ => int.MaxValue);
+            foreach (var update in DataUpdateService.OrderByDependencies(updates, installed))
+            {
+                await update.ApplyUpdateAsync(context, config).ConfigureAwait(false);
+            }
+        }
+
+        Assert.That(config.PlugInConfigurations.Single(p => p.TypeId == typeof(CashShopFeaturePlugIn).GUID).IsActive, Is.True);
+        Assert.That(config.CashShopConfiguration?.Packages.Any(p => p.IsForSale), Is.True, "the open shop sells something");
     }
 
     /// <summary>

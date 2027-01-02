@@ -6,10 +6,12 @@ namespace HNMO.Persistence.EntityFramework.Json;
 
 using System.Collections.Concurrent;
 using System.Data;
+using System.Data.Common;
 using System.Text.Json.Serialization;
 using System.Threading;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Storage;
 
 /// <summary>
 /// A class which allows to load objects from the database by using a query provided by the <see cref="JsonQueryBuilder"/>
@@ -69,19 +71,39 @@ public class JsonObjectLoader
         var result = new List<T>();
         var type = context.Model.FindEntityType(typeof(T)) ?? throw new ArgumentException($"{typeof(T)} is not included in the model of the context.");
         var queryString = this.GetQuery(type, false);
-        await using var command = context.Database.GetDbConnection().CreateCommand();
-        command.CommandText = queryString;
-        await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false);
-        if (reader.HasRows)
+        var connection = context.Database.GetDbConnection();
+        var (transaction, ownsTransaction) = await EnsureTransactionAsync(context, connection, cancellationToken).ConfigureAwait(false);
+        try
         {
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            await using var command = connection.CreateCommand();
+            command.CommandText = queryString;
+            command.Transaction = transaction;
+            await using (var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false))
             {
-                await using var textReader = reader.GetStream(2);
-                cancellationToken.ThrowIfCancellationRequested();
-                if (this._deserializer.Deserialize<T>(textReader, this._referenceHandler) is { } item)
+                if (reader.HasRows)
                 {
-                    result.Add(item);
+                    while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                    {
+                        await using var textReader = reader.GetStream(2);
+                        cancellationToken.ThrowIfCancellationRequested();
+                        if (this._deserializer.Deserialize<T>(textReader, this._referenceHandler) is { } item)
+                        {
+                            result.Add(item);
+                        }
+                    }
                 }
+            }
+
+            if (ownsTransaction && transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            if (ownsTransaction && transaction is not null)
+            {
+                await transaction.DisposeAsync().ConfigureAwait(false);
             }
         }
 
@@ -104,21 +126,60 @@ public class JsonObjectLoader
 
         var type = EntityDataContext.CompleteModel.FindEntityType(typeof(T)) ?? throw new ArgumentException($"{typeof(T)} is not included in the model of the context.");
         var queryString = this.GetQuery(type, true);
-        await using var command = context.Database.GetDbConnection().CreateCommand();
-        command.CommandText = queryString;
-        var idParameter = command.CreateParameter();
-        idParameter.ParameterName = "id";
-        idParameter.Value = id;
-
-        command.Parameters.Add(idParameter);
-        await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess | CommandBehavior.SingleResult, cancellationToken).ConfigureAwait(false);
-        if (reader.HasRows && await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        var connection = context.Database.GetDbConnection();
+        var (transaction, ownsTransaction) = await EnsureTransactionAsync(context, connection, cancellationToken).ConfigureAwait(false);
+        try
         {
-            await using var textReader = reader.GetStream(2);
-            return this._deserializer.Deserialize<T>(textReader, this._referenceHandler);
+            T? deserialized = default;
+            await using var command = connection.CreateCommand();
+            command.CommandText = queryString;
+            command.Transaction = transaction;
+            var idParameter = command.CreateParameter();
+            idParameter.ParameterName = "id";
+            idParameter.Value = id;
+
+            command.Parameters.Add(idParameter);
+            await using (var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess | CommandBehavior.SingleResult, cancellationToken).ConfigureAwait(false))
+            {
+                if (reader.HasRows && await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    await using var textReader = reader.GetStream(2);
+                    deserialized = this._deserializer.Deserialize<T>(textReader, this._referenceHandler);
+                }
+            }
+
+            if (ownsTransaction && transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return deserialized;
+        }
+        finally
+        {
+            if (ownsTransaction && transaction is not null)
+            {
+                await transaction.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Ensures the JSON query runs inside a transaction block so <c>SET LOCAL jit = off;</c> takes effect
+    /// without leaking to subsequent queries on the connection and without PostgreSQL emitting a warning.
+    /// </summary>
+    internal static async ValueTask<(DbTransaction? Transaction, bool OwnsTransaction)> EnsureTransactionAsync(
+        DbContext context,
+        DbConnection connection,
+        CancellationToken cancellationToken)
+    {
+        if (context.Database.CurrentTransaction is { } efTransaction)
+        {
+            return (efTransaction.GetDbTransaction(), false);
         }
 
-        return default;
+        var owned = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        return (owned, true);
     }
 
     private string GetQuery(IEntityType entityType, bool byId)

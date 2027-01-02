@@ -223,6 +223,8 @@ else
                 }
             </div>
 
+            <StarterKitPresetPicker @key="kit" Kit="kit" Items="this._kitItems" GameConfiguration="this._gameConfiguration" ItemText="this.FormatKitItemSummary" ClassText="number => KitClassName(this._gameConfiguration, number)" Changed="this.StateHasChanged" />
+
             <div class="d-flex flex-wrap align-items-center gap-3 mb-2">
                 <h3 class="h6 mb-0">@Resources.OnboardingKitItems</h3>
                 <div class="form-check form-switch mb-0">

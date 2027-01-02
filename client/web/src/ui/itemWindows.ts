@@ -52,9 +52,16 @@ const ITEM_STATE_TINT: Record<string, string> = {
   unequipable: '#ff331a',
 };
 
+function usesDurabilityTint(item: Item): boolean {
+  // Matches desktop CInventoryCtrl::CanChangeItemColorState (InventoryCtrl.cpp:380):
+  // consumables, potions, scrolls and jewels (groups 12-15) store stack count or charges in
+  // durability, so applying wear tints turns stacked potions red-brown (#cc4d4d / durability-20).
+  return item.group < 12;
+}
+
 function itemTintFilter(item: Item, stateClass = ''): string {
   const hex = ITEM_STATE_TINT[stateClass]
-    ?? (item.durability === 0 ? ITEM_STATE_TINT.broken : '');
+    ?? (usesDurabilityTint(item) && item.durability === 0 ? ITEM_STATE_TINT.broken : '');
   if (!hex) return '';
   const decl = imageColorCss(hex);
   const m = /^filter:\s*([^;]+);$/.exec(decl);
@@ -62,6 +69,7 @@ function itemTintFilter(item: Item, stateClass = ''): string {
 }
 
 function itemSlotState(item: Item): string {
+  if (!usesDurabilityTint(item)) return '';
   if (item.durability <= 0) return 'broken';
   const maxDurability = itemDefinition(item.group, item.number)?.durability ?? 0;
   if (maxDurability > 0) {
@@ -965,13 +973,21 @@ export class ShopWindow extends ItemWindow<ShopModel> {
       repair_gold_text: '0', repair_gold_tier: 'base',
       window_close: () => onClose(),
       npc_shop_repair_click: () => onRepairMode(),
-      npc_shop_repair_all_click: () => inventory.repair(0xff, false),
+      npc_shop_repair_all_click: () => {
+        const now = Date.now();
+        if (now - this.lastRepairAllAt < 1500) return;
+        this.lastRepairAllAt = now;
+        inventory.repair(0xff, false);
+      },
     };
     super({ inventory, picked, documentName: 'npc_shop', grid: SHOP, storage: SHOP_STORAGE, model });
     this.onSell = onSell;
   }
 
   private readonly onSell: (slot: number, item: Item) => void;
+  private lastBuySlot = -1;
+  private lastBuyAt = 0;
+  private lastRepairAllAt = 0;
 
   // A click buys the item under the mouse; with a bag item on the cursor it sells that item (InventoryProcess).
   override click(event: MouseEvent): void {
@@ -987,7 +1003,13 @@ export class ShopWindow extends ItemWindow<ShopModel> {
       return;
     }
     const slot = this.itemAtGridSlot(this.gridSlotAt(this.pointOf(event)));
-    if (slot !== null) this.inventory.buy(slot);
+    if (slot !== null) {
+      const now = Date.now();
+      if (slot === this.lastBuySlot && now - this.lastBuyAt < 400) return;
+      this.lastBuySlot = slot;
+      this.lastBuyAt = now;
+      this.inventory.buy(slot);
+    }
   }
 
   override updateModel(): void {
@@ -1219,7 +1241,10 @@ export class TradeWindow extends ItemWindow<TradeModel> {
         entry.signature = signature;
         canvas.width = Math.round(box.w * scale);
         canvas.height = Math.round(box.h * scale);
-        void drawItem(canvas, item, { pixelsPerReference: scale * cell / CELL });
+        const currentEntry = entry;
+        void drawItem(canvas, item, { pixelsPerReference: scale * cell / CELL }).then((ok) => {
+          if (!ok && currentEntry.signature === signature) currentEntry.signature = undefined;
+        });
       }
     }
     for (const [slot, entry] of this.partnerCanvases) {
@@ -1591,19 +1616,20 @@ export class ItemWindows {
     const right = this.dockedRight * this.dockedRightWidth();
     // Each window has its own width: a Season 9 frame is wider than the page's own panels.
     const bagWidth = this.bag.dockedWidth;
+    const openBagWidth = this.bag.isOpen ? bagWidth : 0;
     const extWidth = this.extension.isOpen ? this.extension.dockedWidth : 0;
     const secondaryWidth = Math.max(0, ...this.secondary.map((window) => (window.isOpen ? window.dockedWidth : 0)));
-    const totalWidth = right + (this.bag.isOpen ? bagWidth : 0) + extWidth + secondaryWidth;
+    const totalWidth = right + openBagWidth + extWidth + secondaryWidth;
     // The frames beside the bag stand on the bag's line, with room for the tallest of them (and the right-edge window).
     const lines = [this.bag, this.extension, ...this.secondary].map((window) => window.dockedLine).filter((line) => line !== null);
     const rightHeight = this.dockedRight > 0 ? this.dockedRightHeight() : 0;
     const line = lines.length ? { top: lines[0]!.top, height: Math.max(rightHeight, ...lines.map((one) => one.height)) } : null;
     this.bag.place(right, totalWidth, line);
-    this.extension.place(right + bagWidth, totalWidth, line);
-    this.vault.place(right + bagWidth + extWidth, totalWidth, line);
-    this.shop.place(right + bagWidth + extWidth, totalWidth, line);
-    this.trade.place(right + bagWidth + extWidth, totalWidth, line);
-    for (const d of this.docked) { d.window.place(right + bagWidth + extWidth, totalWidth, line); d.window.refresh(); }
+    this.extension.place(right + openBagWidth, totalWidth, line);
+    this.vault.place(right + openBagWidth + extWidth, totalWidth, line);
+    this.shop.place(right + openBagWidth + extWidth, totalWidth, line);
+    this.trade.place(right + openBagWidth + extWidth, totalWidth, line);
+    for (const d of this.docked) { d.window.place(right + openBagWidth + extWidth, totalWidth, line); d.window.refresh(); }
     this.bag.refresh();
     this.extension.refresh();
     this.vault.refresh();
@@ -1644,16 +1670,25 @@ export class ItemWindows {
     this.vaultEnded();
   }
 
+  private askingMoney = false;
+
   async askMoney(toVault: boolean): Promise<void> {
+    if (this.askingMoney || !this.vault.isOpen) return;
+    this.askingMoney = true;
     const question = toVault ? 'How much zen to deposit?' : 'How much zen to withdraw?';
     const session = this.vaultSession;
-    const answer = await showConfirm({
-      title: translate('Vault') ?? 'Vault',
-      lines: [translate(question) ?? question],
-      input: { numericOnly: true, maxLength: 10, initialText: '0' },
-      showCancel: true,
-      tag: 'vault-zen-dialog',
-    });
+    let answer: Awaited<ReturnType<typeof showConfirm>>;
+    try {
+      answer = await showConfirm({
+        title: translate('Vault') ?? 'Vault',
+        lines: [translate(question) ?? question],
+        input: { numericOnly: true, maxLength: 10, initialText: '0' },
+        showCancel: true,
+        tag: 'vault-zen-dialog',
+      });
+    } finally {
+      this.askingMoney = false;
+    }
     // The vault it was asked for closed (and maybe opened again) while the box was open.
     if (answer.button !== 'primary' || session !== this.vaultSession || !this.vault.isOpen) return;
     const amount = Math.floor(Number(answer.text));

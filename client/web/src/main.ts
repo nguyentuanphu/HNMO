@@ -145,6 +145,7 @@ import { inChaosCastle, PlayerActions } from './game/combatLook.js';
 import { installTouchControls, LOBBY_STATE_EVENT } from './ui/touchControls.js';
 import { installWindowFold } from './ui/windowFold.js';
 import { loadAutoLootFilter, MobileHud } from './ui/mobileHud.js';
+import { syncBrowserLootFilterToServer } from './ui/savedLootFilterSync.js';
 import { countJewels, PowerSaverOverlay, type PowerSaverSnapshot } from './ui/powerSaverOverlay.js';
 import { GateWatcher } from './game/gates.js';
 import { Trade } from './ui/tradeWindow.js';
@@ -4700,6 +4701,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   coordinator.register('gate_switch', { slotOrder: 1, isOpen: () => state.fieldEvents?.gateSwitch.isOpen ?? false, dockedWidth: () => state.fieldEvents?.gateSwitch.window.dockedWidth ?? 190, close: (fromPlayer = false) => state.fieldEvents?.gateSwitch.window.close(fromPlayer), place: () => state.fieldEvents?.gateSwitch.window.refresh() });
   coordinator.register('catapult', { slotOrder: 1, isOpen: () => state.fieldEvents?.catapult.isOpen ?? false, dockedWidth: () => state.fieldEvents?.catapult.window.dockedWidth ?? 190, close: (fromPlayer = false) => state.fieldEvents?.catapult.window.close(fromPlayer), place: () => state.fieldEvents?.catapult.window.refresh() });
   chat.add(welcomeMapMessage(mapName(info.MapId)), 'system');
+  void syncBrowserLootFilterToServer({ realm: currentSeason(), characterName: character.name });
   heroClassIndex = character.classIndex;
   installWindowFold(() => document.body.classList.contains('hnmo-modern-hud'));
   const pickNearestDrop = (silentIfEmpty: boolean): boolean => {
@@ -4732,6 +4734,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   });
   state.mobileHud = new MobileHud({
     chat,
+    getRealm: () => currentSeason(),
+    getCharacterName: () => character.name,
     stickMove: (nx, ny) => { stickVector = { nx, ny }; },
     walkToCell: (cell) => {
       state.combat?.cancel();
@@ -5637,6 +5641,36 @@ gameOptionsWindow = settingsWindow = setUpSettings(
 testSpeed.onChange(() => settingsWindow.refreshTestSpeed());
 // The login theme (it starts with the first click or key: browsers hold sound back until then).
 sounds.audio.playMusic(loginMusic(false));
+// Row 134: Dev/QA Bot Studio is strictly opt-in via ?devqa=1; without it, no request is made and no code is loaded.
+if (new URLSearchParams(location.search).get('devqa') === '1') {
+  void import('./devqa/devQaPanelView.js').then(async ({ fetchDevQaStatus, mountDevQaPanel, postDevQaStopAll }) => {
+    const status = await fetchDevQaStatus();
+    if (!status.featureAllowed || !status.leaseValid) return;
+    mountDevQaPanel({
+      host: document.body,
+      gateInput: {
+        masterSwitchEnabled: status.featureAllowed,
+        lease: {
+          leaseId: 'server-verified',
+          domain: 'HNMO-DEV-QA-LEASE-V1',
+          featureSwitch: 'dev-qa:bot-studio',
+          issuedAtUtc: new Date(Date.now() - 1000).toISOString(),
+          expiresAtUtc: new Date(Date.now() + 3600_000).toISOString(),
+          revoked: false,
+          maxVisibleBots: 5,
+          maxSwarmBots: 50,
+          allowIsolatedTestSpeedMultiplier: false,
+          isIsolatedTestMode: false,
+          signatureVerified: status.leaseValid,
+        },
+        nowMs: Date.now(),
+      },
+      locale: currentLanguage() === 'vi' ? 'vi' : 'en',
+      bindF9Hotkey: false, // F9 stays Top races.
+      onStopAll: () => { void postDevQaStopAll(); },
+    });
+  }).catch(() => undefined);
+}
 requestAnimationFrame(frame);
 }
 

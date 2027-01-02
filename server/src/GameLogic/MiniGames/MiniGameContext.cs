@@ -1067,12 +1067,29 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
 
         foreach (var player in players)
         {
-            await player.WarpToSafezoneAsync().ConfigureAwait(false);
+            await this.MoveSinglePlayerToSafezoneAsync(player, static p => p.WarpToSafezoneAsync()).ConfigureAwait(false);
+        }
+    }
 
+    /// <summary>
+    /// Moves a player back to the safezone when this event ends, always clearing <see cref="Player.CurrentMiniGame"/>
+    /// and detaching <see cref="Player.PlayerPickedUpItem"/> if the player still points at <b>this</b> event —
+    /// even when the warp fails. A player who has already entered another event keeps it.
+    /// </summary>
+    internal async ValueTask MoveSinglePlayerToSafezoneAsync(Player player, Func<Player, ValueTask> warpAsync)
+    {
+        try
+        {
+            await warpAsync(player).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Failed to warp player {PlayerName} back to safezone after {MiniGame}.", player.Name, this);
+        }
+        finally
+        {
             if (player.CurrentMiniGame == this)
             {
-                // The player wasn't on the map yet, e.g. it just entered or rejoined and its client
-                // didn't acknowledge the map change yet. So it didn't leave the map, which detaches it otherwise.
                 player.CurrentMiniGame = null;
                 player.PlayerPickedUpItem -= this.OnPlayerPickedUpItemAsync;
             }

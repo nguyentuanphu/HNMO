@@ -743,7 +743,9 @@ export function applyApprovedWindowLook(
     : '';
   addWebStyle(
     doc,
-    `${buildSharedCss(palette)}\n${cssForKind(kind)}${slotRimCss}`,
+    `${buildSharedCss(palette)}\n${cssForKind(kind)}${slotRimCss}\n`
+    + `#panel.hnmo-approved-panel.hnmo-approved-frame-missing{border:2px solid ${palette.m3} !important;outline:2px solid #0b0a09 !important;outline-offset:-5px !important;box-shadow:inset 0 0 0 1px ${palette.m2} !important;background:linear-gradient(180deg, #1b2024 0%, #101417 100%) !important;border-radius:3px !important;}\n`
+    + `.hnmo-approved-frame[hidden],.hnmo-approved-head[hidden]{display:none !important;}`,
   );
   if (typeof panel.insertAdjacentHTML === 'function' && typeof panel.querySelector === 'function' && !panel.querySelector('.hnmo-approved-frame')) {
     const showHeader = kind !== 'menu' || Boolean(doc.$('#title, .title, .sys-title'));
@@ -751,5 +753,22 @@ export function applyApprovedWindowLook(
       'afterbegin',
       `<img class="hnmo-approved-frame" src="${art.frame}" alt="" aria-hidden="true" />${showHeader ? `<img class="hnmo-approved-head" src="${art.header}" alt="" aria-hidden="true" />` : ''}`,
     );
+    const frameImg = panel.querySelector<HTMLImageElement>('.hnmo-approved-frame');
+    if (frameImg) {
+      const onFrameError = () => {
+        frameImg.hidden = true;
+        panel.classList?.add('hnmo-approved-frame-missing');
+      };
+      frameImg.addEventListener('error', onFrameError, { once: true });
+      if (frameImg.complete && frameImg.naturalWidth === 0) onFrameError();
+    }
+    const headImg = panel.querySelector<HTMLImageElement>('.hnmo-approved-head');
+    if (headImg) {
+      const onHeadError = () => {
+        headImg.hidden = true;
+      };
+      headImg.addEventListener('error', onHeadError, { once: true });
+      if (headImg.complete && headImg.naturalWidth === 0) onHeadError();
+    }
   }
 }

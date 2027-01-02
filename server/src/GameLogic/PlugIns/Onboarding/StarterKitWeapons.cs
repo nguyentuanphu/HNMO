@@ -307,6 +307,20 @@ public static class StarterKitWeapons
             return StarterWeaponProblem.WrongSlot;
         }
 
+        return CheckEquipment(configuration, characterClass, definition, specification, attributes);
+    }
+
+    /// <summary>
+    /// Checks whether a character with these attributes can equip an item of any equipment slot as specified.
+    /// </summary>
+    /// <param name="configuration">The game configuration.</param>
+    /// <param name="characterClass">The class of the character.</param>
+    /// <param name="definition">The item definition.</param>
+    /// <param name="specification">The item level and options.</param>
+    /// <param name="attributes">The attributes of the character, see <see cref="CreateNewCharacterAttributes"/>.</param>
+    /// <returns>The first problem; <see cref="StarterWeaponProblem.None"/>, if it can be equipped.</returns>
+    internal static StarterWeaponProblem CheckEquipment(GameConfiguration configuration, CharacterClass characterClass, ItemDefinition definition, ItemSpecification specification, ItemAwareAttributeSystem attributes)
+    {
         if (!definition.QualifiedCharacters.Contains(characterClass))
         {
             return StarterWeaponProblem.WrongClass;
@@ -341,7 +355,10 @@ public static class StarterKitWeapons
     /// <summary>
     /// The attributes of a character of the class which was just created: the base values of its class, without items.
     /// </summary>
-    private static ItemAwareAttributeSystem CreateNewCharacterAttributes(GameConfiguration configuration, CharacterClass characterClass)
+    /// <param name="configuration">The game configuration.</param>
+    /// <param name="characterClass">The class of the new character.</param>
+    /// <returns>The attributes; the caller disposes them.</returns>
+    internal static ItemAwareAttributeSystem CreateNewCharacterAttributes(GameConfiguration configuration, CharacterClass characterClass)
     {
         var character = new NewCharacter { CharacterClass = characterClass };
         foreach (var attribute in characterClass.StatAttributes.DistinctBy(a => a.Attribute))

@@ -358,6 +358,21 @@ else
                     <label class="form-label" for="gr-qol-eventlimit">@L("Daily entries per account (0 = none)", "Số lượt mỗi ngày / tài khoản (0 = không giới hạn)")</label>
                     <input class="form-control form-control-sm" id="gr-qol-eventlimit" type="number" min="0" max="100" @bind="this._eventDailyLimit" />
                 </div>
+                <div class="col-md-4">
+                    <label class="form-label d-inline-flex align-items-center gap-1" for="gr-max-attack-speed">
+                        <span>@L("Max attack & magic speed", "Tốc độ đánh & phép tối đa")</span>
+                        <InfoTip WhatItChangesEn="Sets the maximum Attack Speed and Magic Speed attribute cap for this season (200..65535)."
+                                 WhatItChangesVi="Đặt giới hạn tối đa cho thuộc tính Tốc độ đánh và Tốc độ phép của season này (200..65535)."
+                                 ImpactEn="Allows characters to exceed the classic 200 speed cap; values above 200 speed up attacks and spells beyond classic limits."
+                                 ImpactVi="Cho phép nhân vật vượt mức 200 cổ điển; giá trị trên 200 làm đòn đánh và phép nhanh hơn giới hạn cổ điển."
+                                 RequiresRestart="true" />
+                    </label>
+                    <input class="form-control form-control-sm" id="gr-max-attack-speed" type="number" min="@DefaultMaxAttackSpeed" max="@MaxAttackSpeedLimit" @bind="this._maxAttackSpeed" title="@L("Maximum Attack Speed and Magic Speed (200..65535; 200 is the classic cap, 65535 is the 16-bit packet limit).", "Tốc độ đánh và tốc độ phép tối đa (200..65535; 200 là mức cổ điển, 65535 là giới hạn gói tin 16-bit).")" />
+                    @if (this._maxAttackSpeed > DefaultMaxAttackSpeed)
+                    {
+                        <div class="form-text text-warning-emphasis" id="gr-max-attack-speed-warning">@L("Above 200: characters attack and cast faster than classic MU. Upper limit is 65535 (16-bit packet and client limit). Restart the server after saving so running seasons apply it.", "Trên 200: nhân vật đánh và ra phép nhanh hơn MU cổ điển. Giới hạn trên là 65535 (giới hạn 16-bit của gói tin và client). Cần khởi động lại server sau khi lưu để áp dụng.")</div>
+                    }
+                </div>
             </div>
             @if (!HNMO.GameLogic.PlugIns.ClassicRules.Active)
             {

@@ -133,6 +133,15 @@ bool IsWindowsReservedDeviceName(std::string_view filename) noexcept
 
 std::string SanitizeSafeFilename(std::string_view raw, std::string_view fallback, std::size_t maxBytes)
 {
+    while (!raw.empty() && (raw.back() == '.' || raw.back() == ' '))
+    {
+        raw.remove_suffix(1);
+    }
+    while (!raw.empty() && raw.front() == ' ')
+    {
+        raw.remove_prefix(1);
+    }
+
     std::string out;
     out.reserve(std::min(raw.size(), maxBytes));
 

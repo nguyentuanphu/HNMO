@@ -891,7 +891,12 @@ def verify_pak_manifest(manifest_path: str, sig_path: str, public_keys: list[byt
 
 CLIENT_MUTABLE_FILES = frozenset({'config.ini', 'hnmo-server.json'})
 CLIENT_MUTABLE_DIRS = frozenset({'save', 'logs'})
-CLIENT_PAK_FILES = ('Data/hnmo.pak', 'Data/hnmo.pak.manifest.json', 'Data/hnmo.pak.manifest.json.sig')
+# The data packs (PACKS in hnmo/pack-client-data.py) and the signed manifest that names them all.
+CLIENT_PAK_FILES = (
+    'Data/hnmo.pak', 'Data/hnmo-monster.pak', 'Data/hnmo-character.pak', 'Data/hnmo-map.pak',
+    'Data/hnmo-sound.pak', 'Data/hnmo-season9.pak',
+    'Data/hnmo.pak.manifest.json', 'Data/hnmo.pak.manifest.json.sig',
+)
 # The files each platform's list must name (they carry the role "credit"), relative to the client folder: the unpacked
 # HNMO-client on Windows, HNMO.app/Contents/Resources on macOS (the game is a bundle inside it; the launcher,
 # HNMO.app/Contents/MacOS/HNMO, lies outside and is covered by the signed manifest of the zip). The game requires the

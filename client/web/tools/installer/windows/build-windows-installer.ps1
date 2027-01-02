@@ -30,10 +30,10 @@ if (-not (Test-Path -LiteralPath $SourceDir -PathType Container)) {
 }
 
 $resolvedSource = (Resolve-Path -LiteralPath $SourceDir).Path
-$launcherExe = Join-Path $resolvedSource 'HNMO Server.exe'
+$exePath = Join-Path $resolvedSource 'HNMO Server.exe'
 $appDir = Join-Path $resolvedSource 'app'
-if (-not (Test-Path -LiteralPath $launcherExe -PathType Leaf) -or -not (Test-Path -LiteralPath $appDir -PathType Container)) {
-    throw "SourceDir must contain 'HNMO Server.exe' and 'app\\': $resolvedSource"
+if (-not (Test-Path -LiteralPath $exePath -PathType Leaf) -or -not (Test-Path -LiteralPath $appDir -PathType Container)) {
+    throw "SourceDir must contain 'HNMO Server.exe' and 'app\' (clean 1.1.0 layout). Got: $resolvedSource"
 }
 
 New-Item -ItemType Directory -Path $OutDir -Force | Out-Null

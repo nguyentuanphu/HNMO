@@ -27,34 +27,30 @@ internal static class UpdateReadiness
 
     public static string? ReadDatabaseVersion(string saveDir, string? databaseDirectory = null)
     {
-        var candidates = new List<string>();
-        if (!string.IsNullOrWhiteSpace(databaseDirectory))
+        var path = !string.IsNullOrWhiteSpace(databaseDirectory)
+            ? Path.Combine(databaseDirectory, "PG_VERSION")
+            : !string.IsNullOrWhiteSpace(saveDir)
+                ? Path.Combine(saveDir, "database", "PG_VERSION")
+                : null;
+        if (path is null)
         {
-            candidates.Add(Path.Combine(databaseDirectory, "PG_VERSION"));
+            return null;
         }
 
-        if (!string.IsNullOrWhiteSpace(saveDir))
+        try
         {
-            candidates.Add(Path.Combine(saveDir, "database", "PG_VERSION"));
-        }
-
-        foreach (var path in candidates)
-        {
-            try
+            if (File.Exists(path))
             {
-                if (File.Exists(path))
+                var text = File.ReadAllText(path).Trim();
+                if (text.Length > 0)
                 {
-                    var text = File.ReadAllText(path).Trim();
-                    if (text.Length > 0)
-                    {
-                        return text;
-                    }
+                    return text;
                 }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // Keep probing other candidates.
-            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
 
         return null;
@@ -146,15 +142,42 @@ internal static class UpdateReadiness
         bool restoreInProgress,
         bool backupInProgress,
         bool isHostLocked,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<(bool Ok, long FreeBytes)>? databaseFreeSpaceProbe = null)
     {
         var requiredBytes = ComputeRequiredBytes(downloadBytes);
         var (diskOk, rawFree) = freeSpaceProbe();
         long? freeBytes = diskOk ? rawFree : null;
 
+        long? dbFreeBytes = null;
+        if (databaseFreeSpaceProbe is not null)
+        {
+            var (dbDiskOk, rawDbFree) = databaseFreeSpaceProbe();
+            if (dbDiskOk)
+            {
+                dbFreeBytes = rawDbFree;
+            }
+        }
+
+        var effectiveFreeBytes = (freeBytes, dbFreeBytes) switch
+        {
+            ({ } a, { } b) => Math.Min(a, b),
+            ({ } a, null) => a,
+            (null, { } b) => b,
+            _ => (long?)null,
+        };
+
+        var defaultDbDir = string.IsNullOrWhiteSpace(saveDir) ? null : Path.Combine(saveDir, "database");
+        var explicitCustomDbDir = !string.IsNullOrWhiteSpace(databaseDirectory)
+            && (defaultDbDir is null || !string.Equals(
+                Path.GetFullPath(databaseDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                Path.GetFullPath(defaultDbDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                StringComparison.OrdinalIgnoreCase));
+        var explicitMissingDbDir = explicitCustomDbDir && !Directory.Exists(databaseDirectory!);
+
         var dbVersion = ReadDatabaseVersion(saveDir, databaseDirectory);
-        var dbConfigured = !string.IsNullOrWhiteSpace(dbVersion);
-        var dbUp = dbConfigured && await databaseUpProbe(cancellationToken).ConfigureAwait(false);
+        var dbConfigured = explicitMissingDbDir || !string.IsNullOrWhiteSpace(dbVersion);
+        var dbUp = !explicitMissingDbDir && dbConfigured && await databaseUpProbe(cancellationToken).ConfigureAwait(false);
         var runningPlayers = await runningPlayersProbe(cancellationToken).ConfigureAwait(false);
 
         if (restoreInProgress)
@@ -202,12 +225,12 @@ internal static class UpdateReadiness
                 MessageVi: "HNMO đang bị khóa khẩn cấp. Hãy mở khóa bằng nút Bật rồi cập nhật.");
         }
 
-        if (freeBytes is { } available && available < requiredBytes)
+        if (effectiveFreeBytes is { } available && available < requiredBytes)
         {
             var freeGb = Math.Max(0.0, available / (1024.0 * 1024.0 * 1024.0));
             var needGb = Math.Max(0.1, requiredBytes / (1024.0 * 1024.0 * 1024.0));
             return new UpdateReadinessCheck(
-                freeBytes,
+                effectiveFreeBytes,
                 requiredBytes,
                 dbVersion,
                 dbConfigured,
@@ -219,10 +242,25 @@ internal static class UpdateReadiness
                 MessageVi: $"Ổ đĩa không còn đủ dung lượng trống (còn {freeGb:0.0} GB; cần khoảng {needGb:0.0} GB). Hãy dọn bớt dung lượng rồi thử lại.");
         }
 
+        if (explicitMissingDbDir)
+        {
+            return new UpdateReadinessCheck(
+                effectiveFreeBytes,
+                requiredBytes,
+                dbVersion,
+                dbConfigured,
+                dbUp,
+                runningPlayers,
+                Blocked: true,
+                MessageKey: "backupMissingDb",
+                MessageEn: "The configured database folder could not be found, so the pre-update backup cannot run. Check the database location and try again.",
+                MessageVi: "Không tìm thấy thư mục cơ sở dữ liệu đã cấu hình nên không thể sao lưu trước khi cập nhật. Hãy kiểm tra lại đường dẫn cơ sở dữ liệu rồi thử lại.");
+        }
+
         if (dbConfigured && !dbUp)
         {
             return new UpdateReadinessCheck(
-                freeBytes,
+                effectiveFreeBytes,
                 requiredBytes,
                 dbVersion,
                 dbConfigured,
@@ -235,7 +273,7 @@ internal static class UpdateReadiness
         }
 
         return new UpdateReadinessCheck(
-            freeBytes,
+            effectiveFreeBytes,
             requiredBytes,
             dbVersion,
             dbConfigured,

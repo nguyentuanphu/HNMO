@@ -4,6 +4,11 @@
 
 namespace HNMO.Tests;
 
+using System.Threading;
+using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Views.Inventory;
+using Moq;
+
 using System.IO;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
@@ -791,5 +796,93 @@ public sealed class EventRewardLedgerTests
         var jewel = AddJewel(context);
         var plugIn = new S6EventsPlugIn { Configuration = new S6EventsConfiguration { Enabled = true, FileName = this._file } };
         return (plugIn, player, jewel);
+    }
+
+    /// <summary>Conflict inspection in QueueAsync uses GetAssetOperationAsync and never scans the full AssetOperation table.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task QueueAsyncConflictLookupUsesGetAssetOperationAsyncWithoutFullTableScanAsync()
+    {
+        var (_, player, _) = await this.CreateS6Async().ConfigureAwait(false);
+        var accountId = player.Account!.GetId();
+        var rewardId = Guid.NewGuid();
+        var inner = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration);
+        var mockContext = new Mock<IPlayerContext>();
+        mockContext.Setup(c => c.SaveChangesWithAssetOperationAsync(It.IsAny<AssetOperationRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AssetCommitStatus.Conflict);
+        mockContext.Setup(c => c.GetAssetOperationAsync(rewardId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AssetOperation { Id = rewardId, AccountId = accountId, Kind = "audit-test", PendingKey = "s6rewardtest", Detail = """{"a":1}""" });
+        mockContext.Setup(c => c.GetAsync<AssetOperation>(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new AssertionException("Full-table GetAsync<AssetOperation> must not be called."));
+        var provider = new Mock<IPersistenceContextProvider>();
+        provider.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns(mockContext.Object);
+        var mockGameContext = new Mock<IGameContext>();
+        mockGameContext.SetupGet(c => c.PersistenceContextProvider).Returns(provider.Object);
+        mockGameContext.SetupGet(c => c.LoggerFactory).Returns(Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
+        mockGameContext.SetupGet(c => c.Configuration).Returns(player.GameContext.Configuration);
+        try
+        {
+            var ok = await HNMO.GameLogic.PlugIns.EventRewards.EventRewardLedger.QueueAsync(
+                mockGameContext.Object, accountId, "audit-test", rewardId, "S6RewardTest", """{"a":1}""", player.Logger).ConfigureAwait(false);
+            Assert.That(ok, Is.True);
+            mockContext.Verify(c => c.GetAssetOperationAsync(rewardId, It.IsAny<CancellationToken>()), Times.Once);
+            mockContext.Verify(c => c.GetAsync<AssetOperation>(It.IsAny<CancellationToken>()), Times.Never);
+        }
+        finally
+        {
+            inner.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Extra event prize delivery notifies added items, existing-stack durability changes, and money only after commit;
+    /// an unknown commit result disconnects without saving and sends zero client notifications.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task DeliverPendingAsync_ExtraPrize_NotifiesAfterCommit_AndDisconnectsOnUnknownAsync()
+    {
+        var (_, player, jewel) = await this.CreateS6Async().ConfigureAwait(false);
+        var accountId = player.Account!.GetId();
+        var stackItem = await AddCoinsAsync(player, FirstBagSlot, 2).ConfigureAwait(false);
+
+        var appearMock = Mock.Get(player.ViewPlugIns.GetPlugIn<IItemAppearPlugIn>()!);
+        var durabilityMock = Mock.Get(player.ViewPlugIns.GetPlugIn<IItemDurabilityChangedPlugIn>()!);
+        var moneyMock = Mock.Get(player.ViewPlugIns.GetPlugIn<IUpdateMoneyPlugIn>()!);
+
+        var okRewardId = Guid.NewGuid();
+        Assert.That(
+            await HNMO.GameLogic.PlugIns.EventRewards.EventRewardLedger.QueueAsync(
+                player.GameContext,
+                accountId,
+                HNMO.GameLogic.PlugIns.EventRewards.EventExtraPrizeService.WaitingRewardKind,
+                okRewardId,
+                player.SelectedCharacter!.Name,
+                """{"ok":1}""",
+                player.Logger).ConfigureAwait(false),
+            Is.True);
+
+        var events = new List<string>();
+        appearMock.Setup(p => p.ItemAppearAsync(It.IsAny<Item>())).Callback(() => events.Add("appear")).Returns(ValueTask.CompletedTask);
+        durabilityMock.Setup(p => p.ItemDurabilityChangedAsync(It.IsAny<Item>(), false)).Callback(() => events.Add("durability")).Returns(ValueTask.CompletedTask);
+        moneyMock.Setup(p => p.UpdateMoneyAsync()).Callback(() => events.Add("money")).Returns(ValueTask.CompletedTask);
+
+        await HNMO.GameLogic.PlugIns.EventRewards.EventRewardLedger.DeliverPendingAsync(
+            player,
+            HNMO.GameLogic.PlugIns.EventRewards.EventExtraPrizeService.WaitingRewardKind,
+            async _ =>
+            {
+                events.Add("mutate");
+                stackItem.Durability = 3;
+                var extra = player.PersistenceContext.CreateNew<Item>();
+                extra.Definition = jewel;
+                extra.Durability = 1;
+                await player.Inventory!.AddItemAsync((byte)(FirstBagSlot + 1), extra).ConfigureAwait(false);
+                player.TryAddMoney(50);
+                Assert.That(events, Does.Not.Contain("appear").And.Not.Contain("durability"), "item notifications must wait until commit succeeds");
+                return true;
+            }).ConfigureAwait(false);
+
+        Assert.That(events.TakeLast(3), Is.EqualTo(new[] { "appear", "durability", "money" }));
     }
 }

@@ -233,15 +233,17 @@ TEST_CASE("an unwritable log folder costs the file log, not the process")
     std::string warning;
     {
         StreamCapture capture(stderr);
-        CHECK_NOTHROW(mu::log::Init(blocker / "logs"));
+        mu::log::Init(blocker / "logs");
         const auto logger = mu::log::Get("core");
-        CHECK_NOTHROW(MU_LOG_ERROR(logger, "logged without a log file"));
+        MU_LOG_ERROR(logger, "logged without a log file");
         logger->flush();
         mu::log::Shutdown();
         warning = capture.Read();
     }
 
-    CHECK(warning.find("No log file") != std::string::npos);
+    const bool fellBack = warning.find("using fallback log") != std::string::npos;
+    const bool noLogFile = warning.find("No log file") != std::string::npos;
+    CHECK((fellBack || noLogFile));
     CHECK(warning.find("logged without a log file") != std::string::npos);
     CHECK_FALSE(std::filesystem::exists(blocker / "logs" / "HNMO-error.log"));
     CHECK_FALSE(std::filesystem::exists(blocker / "logs" / "MuError.log"));

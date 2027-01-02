@@ -20,6 +20,7 @@
                 <button type="button" class="btn btn-outline-primary shop-arrange" @onclick="this.ArrangeAsync" title="@Resources.ShopEditorArrangeHint">@Resources.ShopEditorArrange</button>
                 <button type="button" class="btn btn-outline-danger shop-clear" @onclick="this.ClearAsync" title="@Resources.ShopEditorClear">@Resources.ShopEditorClear</button>
             </div>
+            <div class="mb-3"><ShopPresetButtons Disabled="this.Busy" Chosen="this.ApplyPresetAsync" /></div>
             <div class="shop-capacity mb-2">@string.Format(Resources.ShopEditorCapacity, this.CellsUsed, HNMO.DataModel.InventoryConstants.WarehouseSize)</div>
             <progress class="w-100 mb-3" value="@Math.Min(this.CellsUsed, HNMO.DataModel.InventoryConstants.WarehouseSize)" max="@HNMO.DataModel.InventoryConstants.WarehouseSize" title="@string.Format(Resources.ShopEditorCapacity, this.CellsUsed, HNMO.DataModel.InventoryConstants.WarehouseSize)"></progress>
             @if (this._message.Length > 0) { <div role="status" class="alert @(this._error ? "alert-warning" : "alert-info") shop-feedback">@this._message</div> }

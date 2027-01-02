@@ -234,7 +234,7 @@ internal static class DatabaseRestoreCoordinator
             .ToList();
     }
 
-    public static IReadOnlyList<(string Database, string Sql)>? SplitDatabaseDumpSections(string sqlContent)
+    public static IReadOnlyList<(string Database, string Sql)>? SplitDatabaseDumpSections(string sqlContent, string? baseDatabaseName = null)
     {
         var sections = new List<(string Database, string Sql)>();
         var seenDatabases = new HashSet<string>(StringComparer.Ordinal);
@@ -243,7 +243,7 @@ internal static class DatabaseRestoreCoordinator
         using var reader = new StringReader(sqlContent);
         while (reader.ReadLine() is { } line)
         {
-            if (TryHandleDumpMarkerLine(line, seenDatabases, ref currentDb, out var closedDb))
+            if (TryHandleDumpMarkerLine(line, seenDatabases, ref currentDb, out var closedDb, baseDatabaseName))
             {
                 if (closedDb is not null)
                 {
@@ -465,6 +465,8 @@ internal static class DatabaseRestoreCoordinator
                     logger?.LogInformation("Restore: settled {Count} open coin change(s) first.", settled);
                 }
 
+                await EnsureNoOpenPreparedTransactionsAsync(psql, databasePort, databasePassword, toSnapshot, cancellationToken, databaseHost, databaseUsername, baseDatabaseName).ConfigureAwait(false);
+
                 if (toSnapshot.Count > 0)
                 {
                     var dbSnapDir = Path.Combine(runDir, "db");
@@ -485,6 +487,7 @@ internal static class DatabaseRestoreCoordinator
                             databaseHost,
                             databaseUsername,
                             baseDatabaseName).ConfigureAwait(false);
+                        await VerifyCompressedDumpAsync(snapPath, cancellationToken).ConfigureAwait(false);
                         snapshotPaths[db] = snapPath;
                     }
                 }
@@ -1124,7 +1127,61 @@ internal static class DatabaseRestoreCoordinator
         return psi;
     }
 
-    private static bool TryHandleDumpMarkerLine(string line, HashSet<string> seenDatabases, ref string? currentDb, out string? closedDb)
+    private static async Task EnsureNoOpenPreparedTransactionsAsync(
+        string psql,
+        int port,
+        string password,
+        IReadOnlyCollection<string> targetDatabases,
+        CancellationToken cancellationToken,
+        string host,
+        string username,
+        string? baseDatabaseName)
+    {
+        var checkedDbs = targetDatabases
+            .Where(db => IsSafeDatabaseIdentifier(db, baseDatabaseName))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (checkedDbs.Count == 0)
+        {
+            return;
+        }
+
+        var inList = string.Join(", ", checkedDbs.Select(d => $"'{d.Replace("'", "''", StringComparison.Ordinal)}'"));
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(15));
+        string raw;
+        try
+        {
+            raw = await RunPsqlAsync(
+                psql,
+                port,
+                password,
+                "postgres",
+                ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", $"SELECT DISTINCT database FROM pg_prepared_xacts WHERE database IN ({inList}) ORDER BY database;"],
+                limit.Token,
+                host,
+                username).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception or OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            throw new InvalidOperationException(
+                "Could not verify whether the databases have open prepared transactions, so nothing was restored. Restart HNMO, then restore again. / Không kiểm tra được giao dịch dở dang trong các cơ sở dữ liệu nên chưa khôi phục gì. Hãy khởi động lại HNMO rồi khôi phục lại.",
+                ex);
+        }
+
+        var openDbs = raw
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (openDbs.Count > 0)
+        {
+            var list = string.Join(", ", openDbs);
+            throw new InvalidOperationException(
+                $"Restore refused because open prepared transaction(s) remain in: {list}. Nothing was dropped or changed. / Đã từ chối khôi phục vì còn giao dịch dở dang trong: {list}. Chưa xóa hay thay đổi gì.");
+        }
+    }
+
+    private static bool TryHandleDumpMarkerLine(string line, HashSet<string> seenDatabases, ref string? currentDb, out string? closedDb, string? baseDatabaseName = null)
     {
         closedDb = null;
         if (line.StartsWith("-- HNMO_DB_BEGIN ", StringComparison.Ordinal))
@@ -1135,7 +1192,7 @@ internal static class DatabaseRestoreCoordinator
             }
 
             var db = line["-- HNMO_DB_BEGIN ".Length..].Trim();
-            if (!IsSafeDatabaseIdentifier(db))
+            if (!IsSafeDatabaseIdentifier(db, baseDatabaseName))
             {
                 throw new InvalidDataException($"Database identifier '{db}' is not in the HNMO allowlist.");
             }
@@ -1152,7 +1209,7 @@ internal static class DatabaseRestoreCoordinator
         if (line.StartsWith("-- HNMO_DB_END ", StringComparison.Ordinal))
         {
             var db = line["-- HNMO_DB_END ".Length..].Trim();
-            if (currentDb is null || !IsSafeDatabaseIdentifier(db) || !string.Equals(currentDb, db, StringComparison.Ordinal))
+            if (currentDb is null || !IsSafeDatabaseIdentifier(db, baseDatabaseName) || !string.Equals(currentDb, db, StringComparison.Ordinal))
             {
                 throw new InvalidDataException($"Mismatched database dump footer '{db}' (expected '{currentDb ?? "<none>"}').");
             }

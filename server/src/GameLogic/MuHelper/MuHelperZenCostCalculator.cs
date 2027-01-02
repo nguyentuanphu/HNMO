@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.MuHelper;
 
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns.Arena;
 
 /// <summary>
 /// Calculates the Zen cost for the MU Helper and offline player based on the
@@ -14,13 +15,19 @@ public static class MuHelperZenCostCalculator
 {
     /// <summary>
     /// Calculates the Zen amount to charge for the current pay interval.
+    /// In the Arena edition characters have 0 Zen, so Auto Play is free.
     /// </summary>
     /// <param name="player">The player being charged.</param>
     /// <param name="configuration">The MU helper server configuration.</param>
     /// <param name="startTimestamp">The timestamp when the session started, used to determine the current cost stage.</param>
-    /// <returns>The Zen amount to deduct; 0 if the configuration has no cost entries.</returns>
+    /// <returns>The Zen amount to deduct; 0 in Arena or if the configuration has no cost entries.</returns>
     public static int Calculate(Player player, MuHelperConfiguration configuration, DateTime startTimestamp)
     {
+        if (ArenaRules.Active)
+        {
+            return 0;
+        }
+
         long stageCost = 0;
         if (configuration.CostPerStage.Count > 0 && configuration.StageInterval > TimeSpan.Zero)
         {
