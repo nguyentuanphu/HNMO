@@ -55,8 +55,8 @@ public interface IFriendServer
     /// <summary>Deletes a friend.</summary>
     /// <param name="name">The name of the character.</param>
     /// <param name="friendName">The name of the friend.</param>
-    /// <returns>The task.</returns>
-    ValueTask DeleteFriendAsync(string name, string friendName);
+    /// <returns><c>true</c>, if the friendship was deleted and persisted.</returns>
+    ValueTask<bool> DeleteFriendAsync(string name, string friendName);
 
     /// <summary>Creates a chat room for two friends.</summary>
     /// <param name="playerName">The name of the character.</param>

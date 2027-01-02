@@ -152,11 +152,19 @@ public class FriendServer : IFriendServer
     }
 
     /// <inheritdoc />
-    public async ValueTask DeleteFriendAsync(string name, string friendName)
+    public async ValueTask<bool> DeleteFriendAsync(string name, string friendName)
     {
         await this._mutationGate.WaitAsync().ConfigureAwait(false);
         try
         {
+            using var store = this._persistenceProvider.CreateNewFriendServerContext();
+            await store.DeleteAsync(name, friendName).ConfigureAwait(false);
+            await store.DeleteAsync(friendName, name).ConfigureAwait(false);
+            if (!await store.SaveChangesAsync().ConfigureAwait(false))
+            {
+                return false;
+            }
+
             if (this._onlineRoster.TryGetValue(name, out var firstOnline)
                 && this._onlineRoster.TryGetValue(friendName, out var secondOnline))
             {
@@ -164,10 +172,12 @@ public class FriendServer : IFriendServer
                 secondOnline.RemoveSubscriber(firstOnline);
             }
 
-            using var store = this._persistenceProvider.CreateNewFriendServerContext();
-            await store.DeleteAsync(name, friendName).ConfigureAwait(false);
-            await store.DeleteAsync(friendName, name).ConfigureAwait(false);
-            await store.SaveChangesAsync().ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            this._logger.LogError(ex, "Failed to delete friendship between {CharacterName} and {FriendName}.", name, friendName);
+            return false;
         }
         finally
         {

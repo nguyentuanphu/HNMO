@@ -711,6 +711,11 @@ public class GuildServer : IGuildServer, IIdempotentGuildScoreServer
         await this._coordinationGate.WaitAsync().ConfigureAwait(false);
         try
         {
+            if (masterGuildId == targetGuildId)
+            {
+                return AllianceCreationResult.Error;
+            }
+
             if (!this._guildsByRuntimeId.TryGetValue(masterGuildId, out var masterRecord))
             {
                 return AllianceCreationResult.MasterGuildNotFound;
@@ -733,6 +738,7 @@ public class GuildServer : IGuildServer, IIdempotentGuildScoreServer
 
             var priorRivalries = AllianceRivalryEvaluator.CaptureCanonicalRivalPairs(this._guildsByRuntimeId.Values.ToArray());
             var newlyFormedAlliance = !masterRecord.AllianceMasterGuid.HasValue;
+            var masterAllianceSaved = false;
 
             try
             {
@@ -745,6 +751,8 @@ public class GuildServer : IGuildServer, IIdempotentGuildScoreServer
                         await this.ReloadGuildRecordUnlockedAsync(masterRecord).ConfigureAwait(false);
                         return AllianceCreationResult.Error;
                     }
+
+                    masterAllianceSaved = true;
                 }
 
                 targetRecord.Entity.AllianceGuild = await targetRecord.GetOtherGuildAsync(masterRecord).ConfigureAwait(false);
@@ -752,6 +760,11 @@ public class GuildServer : IGuildServer, IIdempotentGuildScoreServer
                 {
                     targetRecord.Entity.AllianceGuild = null;
                     await this.ReloadGuildRecordUnlockedAsync(targetRecord).ConfigureAwait(false);
+                    if (masterAllianceSaved)
+                    {
+                        await this.RollbackMasterAllianceUnlockedAsync(masterRecord).ConfigureAwait(false);
+                    }
+
                     return AllianceCreationResult.Error;
                 }
 
@@ -760,7 +773,15 @@ public class GuildServer : IGuildServer, IIdempotentGuildScoreServer
             catch (Exception ex)
             {
                 this._logger.LogError(ex, "Failed to create alliance between {MasterId} and {TargetId}.", masterGuildId, targetGuildId);
-                await this.ReloadGuildRecordUnlockedAsync(masterRecord).ConfigureAwait(false);
+                if (masterAllianceSaved)
+                {
+                    await this.RollbackMasterAllianceUnlockedAsync(masterRecord).ConfigureAwait(false);
+                }
+                else
+                {
+                    await this.ReloadGuildRecordUnlockedAsync(masterRecord).ConfigureAwait(false);
+                }
+
                 await this.ReloadGuildRecordUnlockedAsync(targetRecord).ConfigureAwait(false);
                 return AllianceCreationResult.Error;
             }
@@ -781,6 +802,24 @@ public class GuildServer : IGuildServer, IIdempotentGuildScoreServer
         finally
         {
             this._coordinationGate.Release();
+        }
+    }
+
+    private async ValueTask RollbackMasterAllianceUnlockedAsync(ResidentGuildRecord masterRecord)
+    {
+        try
+        {
+            masterRecord.Entity.AllianceGuild = null;
+            if (!await masterRecord.Context.SaveChangesAsync().ConfigureAwait(false))
+            {
+                this._logger.LogError("Failed to roll back newly formed alliance for master guild {GuildId}.", masterRecord.RuntimeId);
+                await this.ReloadGuildRecordUnlockedAsync(masterRecord).ConfigureAwait(false);
+            }
+        }
+        catch (Exception rollbackEx)
+        {
+            this._logger.LogError(rollbackEx, "Failed to roll back newly formed alliance for master guild {GuildId}.", masterRecord.RuntimeId);
+            await this.ReloadGuildRecordUnlockedAsync(masterRecord).ConfigureAwait(false);
         }
     }
 

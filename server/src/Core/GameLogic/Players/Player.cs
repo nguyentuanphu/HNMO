@@ -1093,7 +1093,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
     /// <summary>Saves the progress, and tells more about the result.</summary>
     /// <returns><c>false</c> if it wasn't saved; <c>null</c> if nobody knows it.</returns>
-    internal ValueTask<bool?> TrySaveProgressAsync() => this._persistence.TrySaveAsync();
+    public ValueTask<bool?> TrySaveProgressAsync() => this._persistence.TrySaveAsync();
 
     /// <summary>Flushes a previously deferred save once no trade or crafting items remain detached from the bag.</summary>
     /// <returns>The task.</returns>

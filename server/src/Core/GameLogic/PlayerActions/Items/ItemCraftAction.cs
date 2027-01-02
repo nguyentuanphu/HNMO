@@ -106,12 +106,23 @@ public class ItemCraftAction
             player.TrySyncMixBackup(npc);
         }
 
-        player.Show<IShowItemCraftingResultPlugIn>(x => x.ShowResultAsync(result, item));
         if (result is not (CraftingResult.Success or CraftingResult.Failed))
         {
+            player.Show<IShowItemCraftingResultPlugIn>(x => x.ShowResultAsync(result, item));
             return;
         }
 
+        // Save before confirming success/failure, updating client views, announcing, or firing post-craft hooks.
+        var saved = await player.SaveProgressAfterMixAsync().ConfigureAwait(false);
+        if (!saved)
+        {
+            player.ShowMessage(() => player.GetText(
+                "Could not save your crafting result. Please relog before continuing.",
+                "Không thể lưu kết quả ép đồ. Vui lòng đăng nhập lại trước khi tiếp tục."));
+            return;
+        }
+
+        player.Show<IShowItemCraftingResultPlugIn>(x => x.ShowResultAsync(result, item));
         ActivityLogEmitter.EmitCraftingMix(player, mixTypeId, result, beforeMix, item);
 
         var content = window.Items.ToList();
@@ -130,9 +141,6 @@ public class ItemCraftAction
         {
             await player.RunLoggedAsync(() => plugIn.ItemCraftedAsync(player, result)).ConfigureAwait(false);
         }
-
-        // It logs its own errors. TryBackUp already synced the post-mix window contents, so save intentionally.
-        await player.SaveProgressAfterMixAsync().ConfigureAwait(false);
     });
 
     /// <summary>Finds the recipe which fits the items in the window.</summary>

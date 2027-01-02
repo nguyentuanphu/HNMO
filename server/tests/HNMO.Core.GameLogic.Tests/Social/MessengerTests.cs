@@ -59,6 +59,11 @@ internal class MessengerTests : ActionTestBase
     public async Task FriendsAsync()
     {
         Assert.That(this.Player.OnlineAsFriend, Is.True);
+        this.World.Servers.Answers["DeleteFriendAsync"] = _ => false;
+        await new DeleteFriendAction().DeleteFriendAsync(this.Player, "Friend").ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "BlueNormal: The friend couldn't be removed. Please try again." }));
+        Assert.That(this.World.Servers.TakeLog(), Is.EqualTo(new[] { "DeleteFriendAsync A Friend" }));
+        this.World.Servers.Answers["DeleteFriendAsync"] = _ => true;
         await new DeleteFriendAction().DeleteFriendAsync(this.Player, "Friend").ConfigureAwait(false);
         await new ChangeOnlineStateAction().SetOnlineStateAsync(this.Player, false).ConfigureAwait(false);
         Assert.That(this.Player.OnlineAsFriend, Is.False);

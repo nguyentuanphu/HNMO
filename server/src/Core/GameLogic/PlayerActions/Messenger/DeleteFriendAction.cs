@@ -20,7 +20,12 @@ public class DeleteFriendAction
             return;
         }
 
-        await context.FriendServer.DeleteFriendAsync(character.Name, friendName).ConfigureAwait(false);
+        if (!await context.FriendServer.DeleteFriendAsync(character.Name, friendName).ConfigureAwait(false))
+        {
+            player.ShowMessage(() => player.GetText("The friend couldn't be removed. Please try again.", "Không thể xóa bạn. Vui lòng thử lại."));
+            return;
+        }
+
         player.Show<IFriendDeletedPlugIn>(x => x.FriendDeletedAsync(friendName));
     }
 }

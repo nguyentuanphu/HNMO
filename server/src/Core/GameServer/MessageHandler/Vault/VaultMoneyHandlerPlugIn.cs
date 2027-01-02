@@ -29,28 +29,60 @@ public class VaultMoneyHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
     protected override async ValueTask HandleAsync(Player player, Memory<byte> packet)
     {
         VaultMoveMoneyRequest message = packet;
-        if (message.Amount > int.MaxValue)
+        if (message.Amount > int.MaxValue || player.Account?.Vault is null)
         {
-            await player.InvokeViewPlugInAsync<IUpdateVaultMoneyPlugIn>(x => x.UpdateVaultMoneyAsync(true)).ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<IUpdateVaultMoneyPlugIn>(x => x.UpdateVaultMoneyAsync(false)).ConfigureAwait(false);
             return;
         }
 
         var amount = (int)message.Amount;
+        bool isDeposit;
         switch (message.Direction)
         {
             case VaultMoveMoneyRequest.VaultMoneyMoveDirection.InventoryToVault:
-                await player.RunPersistenceExclusiveAsync(() => ValueTask.FromResult(player.TryDepositVaultMoney(amount))).ConfigureAwait(false);
+                isDeposit = true;
                 break;
             case VaultMoveMoneyRequest.VaultMoneyMoveDirection.VaultToInventory when player.IsVaultLocked:
                 await player.ShowBlueMessageAsync(() => PlayerMessage.TheVaultIsLocked).ConfigureAwait(false);
-                break;
+                await player.InvokeViewPlugInAsync<IUpdateVaultMoneyPlugIn>(x => x.UpdateVaultMoneyAsync(false)).ConfigureAwait(false);
+                return;
             case VaultMoveMoneyRequest.VaultMoneyMoveDirection.VaultToInventory:
-                await player.RunPersistenceExclusiveAsync(() => ValueTask.FromResult(player.TryTakeVaultMoney(amount))).ConfigureAwait(false);
+                isDeposit = false;
                 break;
             default:
                 return;
         }
 
-        await player.InvokeViewPlugInAsync<IUpdateVaultMoneyPlugIn>(x => x.UpdateVaultMoneyAsync(true)).ConfigureAwait(false);
+        var outcome = await player.RunPersistenceExclusiveAsync<bool?>(async () =>
+        {
+            var moved = isDeposit
+                ? player.TryDepositVaultMoney(amount)
+                : player.TryTakeVaultMoney(amount);
+            if (!moved)
+            {
+                return false;
+            }
+
+            if (amount == 0)
+            {
+                return true;
+            }
+
+            var saved = await player.TrySaveProgressAsync().ConfigureAwait(false);
+            if (saved is false)
+            {
+                player.TryRollbackVaultMoney(amount, isDeposit);
+            }
+
+            return saved;
+        }).ConfigureAwait(false);
+
+        if (outcome is null)
+        {
+            await player.DisconnectWithoutSaveAsync().ConfigureAwait(false);
+            return;
+        }
+
+        await player.InvokeViewPlugInAsync<IUpdateVaultMoneyPlugIn>(x => x.UpdateVaultMoneyAsync(outcome is true)).ConfigureAwait(false);
     }
 }

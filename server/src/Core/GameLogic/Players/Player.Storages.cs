@@ -100,6 +100,22 @@ public partial class Player
         return moved;
     }
 
+    /// <summary>Reverses a vault money transfer whose save failed, bypassing vault lock and leaving checks.</summary>
+    /// <param name="amount">The amount that was moved.</param>
+    /// <param name="wasDeposit"><c>true</c> if the failed transfer moved money from inventory into the vault; <c>false</c> for the reverse.</param>
+    /// <returns><c>true</c> if the money was restored.</returns>
+    public bool TryRollbackVaultMoney(int amount, bool wasDeposit)
+    {
+        if (this.Vault is not { } vault || this._loaded is not { } loaded)
+        {
+            return false;
+        }
+
+        return wasDeposit
+            ? Storage.TryMoveMoney(vault.ItemStorage, loaded.Inventory.ItemStorage, amount, this.MaximumMoney)
+            : Storage.TryMoveMoney(loaded.Inventory.ItemStorage, vault.ItemStorage, amount, this.GameContext.Configuration.MaximumVaultMoney is > 0 and var maximum ? maximum : int.MaxValue);
+    }
+
     /// <summary>Gets one of the storages.</summary>
     /// <param name="storage">Which one.</param>
     /// <returns>The storage; <c>null</c> if the player can't use it now.</returns>
