@@ -201,7 +201,7 @@ private:
     int m_iCurrentTarget;
     int m_iNoHitTarget = -1;
     std::chrono::steady_clock::time_point m_noHitStartedAt{};
-    std::chrono::steady_clock::time_point m_lastTargetAnswerAt{};
+    std::chrono::steady_clock::time_point m_awaitingAnswerSince{};
     std::chrono::steady_clock::time_point m_lastAttackCallAt{};
     int m_iCurrentBuffIndex;
     int m_iCurrentBuffPartyIndex;
