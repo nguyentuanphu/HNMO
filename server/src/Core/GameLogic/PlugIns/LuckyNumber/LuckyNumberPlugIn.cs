@@ -345,13 +345,25 @@ public class LuckyNumberPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn,
             var item = player.PersistenceContext.CreateNew<HNMO.DataModel.Entities.Item>();
             item.Definition = itemDef;
             item.Durability = Math.Max((byte)1, (byte)Math.Min(entry.Count, itemDef.Durability));
-            if (await player.Inventory.AddItemAsync(item).ConfigureAwait(false))
+            if (!await player.Inventory.AddItemAsync(item).ConfigureAwait(false))
+            {
+                await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+                break;
+            }
+
+            var saved = await HNMO.GameLogic.CashShop.CashShopReceipts.LeaveIfUnknownAsync(player, await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
+            if (saved is true)
             {
                 deliveredIds.Add(entry.Id);
             }
             else
             {
-                await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+                if (saved is false)
+                {
+                    await player.Inventory.RemoveItemAsync(item).ConfigureAwait(false);
+                    await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+                }
+
                 break;
             }
         }

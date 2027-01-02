@@ -358,8 +358,8 @@ public class GuildsPlugIn :
             var claimedIds = new HashSet<string>(StringComparer.Ordinal);
             foreach (var reward in pending)
             {
-                var zenOk = reward.Zen <= 0 || player.TryAddMoney((int)Math.Min(int.MaxValue, reward.Zen));
-                if (!zenOk)
+                var zenAmount = reward.Zen > 0 ? (int)Math.Min(int.MaxValue, reward.Zen) : 0;
+                if (zenAmount > 0 && !player.TryAddMoney(zenAmount))
                 {
                     continue;
                 }
@@ -373,7 +373,25 @@ public class GuildsPlugIn :
                         reward.Coins,
                         $"guild:owed:{account.LoginName}:{reward.Id}",
                         reward.Reason).ConfigureAwait(false);
-                    coinsOk = outcome == CoinGrantOutcome.Granted;
+                    coinsOk = outcome is CoinGrantOutcome.Granted or CoinGrantOutcome.AlreadyGranted;
+                    if (!coinsOk && zenAmount > 0 && !player.SavesDisabled)
+                    {
+                        player.TryRemoveMoney(zenAmount);
+                    }
+                }
+                else if (zenAmount > 0)
+                {
+                    var saved = await HNMO.GameLogic.CashShop.CashShopReceipts.LeaveIfUnknownAsync(player, await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
+                    if (saved is not true)
+                    {
+                        if (saved is false)
+                        {
+                            player.TryRemoveMoney(zenAmount);
+                        }
+
+                        coinsOk = false;
+                        break;
+                    }
                 }
 
                 if (coinsOk)

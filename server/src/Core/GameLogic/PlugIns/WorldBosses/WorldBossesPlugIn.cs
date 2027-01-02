@@ -404,29 +404,57 @@ public class WorldBossesPlugIn :
             return 0;
         }
 
-        return await player.RunPersistenceExclusiveAsync(() =>
+        return await player.RunPersistenceExclusiveAsync(async () =>
         {
             var cfg = this.Configuration ?? new WorldBossesConfiguration();
-            var claimed = 0;
-            this.UpdateState(cfg, state =>
+            var snapshot = this.ReadState(cfg);
+            if (!snapshot.OwedByAccount.TryGetValue(account.LoginName, out var list) || list.Count == 0)
             {
-                if (!state.OwedByAccount.TryGetValue(account.LoginName, out var list) || list.Count == 0)
+                return 0;
+            }
+
+            var claimedIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var owed in list.ToList())
+            {
+                if (owed.Zen <= 0 || !string.IsNullOrEmpty(owed.ItemSpec))
                 {
-                    return;
+                    continue;
                 }
 
-                for (var i = list.Count - 1; i >= 0; i--)
+                var amount = (int)Math.Min(int.MaxValue, owed.Zen);
+                if (!player.TryAddMoney(amount))
                 {
-                    var owed = list[i];
-                    if (owed.Zen > 0 && string.IsNullOrEmpty(owed.ItemSpec) && player.TryAddMoney((int)Math.Min(int.MaxValue, owed.Zen)))
+                    continue;
+                }
+
+                var saved = await HNMO.GameLogic.CashShop.CashShopReceipts.LeaveIfUnknownAsync(player, await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
+                if (saved is true)
+                {
+                    claimedIds.Add(owed.Id);
+                }
+                else
+                {
+                    if (saved is false)
                     {
-                        list.RemoveAt(i);
-                        claimed++;
+                        player.TryRemoveMoney(amount);
                     }
-                }
-            });
 
-            return ValueTask.FromResult(claimed);
+                    break;
+                }
+            }
+
+            if (claimedIds.Count > 0)
+            {
+                this.UpdateState(cfg, state =>
+                {
+                    if (state.OwedByAccount.TryGetValue(account.LoginName, out var owedList))
+                    {
+                        owedList.RemoveAll(o => claimedIds.Contains(o.Id));
+                    }
+                });
+            }
+
+            return claimedIds.Count;
         }).ConfigureAwait(false);
     }
 

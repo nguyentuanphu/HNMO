@@ -256,20 +256,21 @@ internal sealed class Batch56ArenaTests : GameContextTestBase
             Assert.That(views.TakeLog().Any(x => x.Contains("refunded", StringComparison.OrdinalIgnoreCase)), Is.True);
         });
 
-        // Case B1: Exception thrown inside context save is caught by SaveProgressAsync and triggers immediate rollback + refund.
+        // Case B1: Exception thrown inside context save produces an unknown outcome -> holds pending record for recovery refund.
         saves.IsFailing = false;
         saves.Saving = () => throw new InvalidOperationException("simulated save error");
         var (okCrash, errCrash) = await shop.BuyWithStoreAsync(player, "bless", ranking).ConfigureAwait(false);
         saves.Saving = null;
 
+        var pendingAfterCrash = store.Read<ArenaRankingState>("arena-shop-durable.json", ArenaRankingStore.SectionKey)!.PendingPurchases;
         Assert.Multiple(() =>
         {
             Assert.That(okCrash, Is.False);
-            Assert.That(errCrash, Is.EqualTo("saveFailed"));
-            Assert.That(player.Inventory is null || !player.Inventory.Items.Any(), Is.True);
-            Assert.That(ranking.GetPoints("Buyer"), Is.EqualTo(200));
-            Assert.That(store.Read<ArenaRankingState>("arena-shop-durable.json", ArenaRankingStore.SectionKey)!.PendingPurchases, Is.Empty);
+            Assert.That(errCrash, Is.EqualTo("savePending"));
+            Assert.That(ranking.GetPoints("Buyer"), Is.EqualTo(150));
+            Assert.That(pendingAfterCrash, Has.Count.EqualTo(1));
         });
+        ranking.RefundPendingPurchase(pendingAfterCrash[0].ReferenceId, home.Clock.UtcNow);
 
         // Case B2: Process stop between reservation and completion leaves a durable pending record recovered once after restart.
         Assert.That(ranking.TryReservePurchase("Buyer", 50, "bless", home.Clock.UtcNow, out var crashedRef), Is.True);

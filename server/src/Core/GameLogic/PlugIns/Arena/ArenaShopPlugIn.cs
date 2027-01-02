@@ -178,13 +178,20 @@ public class ArenaShopPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Arena
             return (false, "noSpace");
         }
 
-        if (!await player.SaveProgressAsync().ConfigureAwait(false))
+        var saved = await HNMO.GameLogic.CashShop.CashShopReceipts.LeaveIfUnknownAsync(player, await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
+        if (saved is not true)
         {
-            await player.Inventory.RemoveItemAsync(created).ConfigureAwait(false);
-            await player.PersistenceContext.DeleteAsync(created).ConfigureAwait(false);
-            refundPoints?.Invoke(account.LoginName, price);
-            player.ShowMessage(() => player.GetText("Could not save the item. Your Honor Points were refunded.", "Không thể lưu vật phẩm. Điểm Vinh Dự đã được hoàn lại."));
-            return (false, "saveFailed");
+            if (saved is false)
+            {
+                await player.Inventory.RemoveItemAsync(created).ConfigureAwait(false);
+                await player.PersistenceContext.DeleteAsync(created).ConfigureAwait(false);
+                refundPoints?.Invoke(account.LoginName, price);
+                player.ShowMessage(() => player.GetText("Could not save the item. Your Honor Points were refunded.", "Không thể lưu vật phẩm. Điểm Vinh Dự đã được hoàn lại."));
+                return (false, "saveFailed");
+            }
+
+            player.ShowMessage(() => player.GetText("Could not confirm the item save. Please relog to check.", "Chưa thể xác nhận việc lưu vật phẩm. Vui lòng đăng nhập lại để kiểm tra."));
+            return (false, "savePending");
         }
 
         await player.InvokeViewPlugInAsync<HNMO.GameLogic.Views.Inventory.IItemAppearPlugIn>(v => v.ItemAppearAsync(created)).ConfigureAwait(false);
@@ -258,10 +265,10 @@ public class ArenaShopPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Arena
             return (false, "noSpace");
         }
 
-        bool saved;
+        bool? saved;
         try
         {
-            saved = await player.SaveProgressAsync().ConfigureAwait(false);
+            saved = await HNMO.GameLogic.CashShop.CashShopReceipts.LeaveIfUnknownAsync(player, await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
         }
 #pragma warning disable CA1031 // Unknown save state leaves the pending purchase durable for recovery refund.
         catch (Exception ex)
@@ -278,8 +285,15 @@ public class ArenaShopPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Arena
             return (false, "savePending");
         }
 
-        if (!saved)
+        if (saved is not true)
         {
+            if (saved is null)
+            {
+                // Unknown outcome: keep pending purchase durable for recovery reconciliation.
+                player.ShowMessage(() => player.GetText("Could not confirm the item save. Your Honor Points are held until confirmed.", "Chưa thể xác nhận lưu vật phẩm. Điểm Vinh Dự được giữ lại chờ xác nhận."));
+                return (false, "savePending");
+            }
+
             await player.Inventory.RemoveItemAsync(created).ConfigureAwait(false);
             await player.PersistenceContext.DeleteAsync(created).ConfigureAwait(false);
             var refunded = false;
