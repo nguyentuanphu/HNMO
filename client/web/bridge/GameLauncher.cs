@@ -5025,7 +5025,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         bool allowDatabaseRestore,
         CancellationToken cancellationToken = default,
         bool allowMissingRealms = false,
-        bool allowLegacyUnverified = false)
+        bool allowLegacyUnverified = false,
+        bool allowDatabaseNameRemap = false)
     {
         var fullSaveDir = Path.GetFullPath(saveDirectory);
         if (this.IsRestoreBlockedByUpdate(fileName, fullSaveDir))
@@ -5084,7 +5085,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     Error: ex.Message);
             }
 
-            if (allowDatabaseRestore)
+            if (allowDatabaseRestore && !allowDatabaseNameRemap)
             {
                 var mismatch = await DatabaseRestoreCoordinator.CheckBackupDatabaseNameMismatchAsync(
                     fullSaveDir,
@@ -5109,6 +5110,23 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 }
             }
 
+            var hasDatabaseSql = allowDatabaseRestore && ControlOperations.BackupArchiveContainsDatabaseSql(fullSaveDir, fileName);
+            var spaceCheck = DatabaseRestoreCoordinator.CheckRestoreDiskSpace(fullSaveDir, fileName, hasDatabaseSql: hasDatabaseSql);
+            if (spaceCheck.ErrorEn is not null)
+            {
+                logger.LogWarning(
+                    "Refused backup restore of {File}: insufficient disk space (need {Need} B, free {Free} B).",
+                    fileName,
+                    spaceCheck.RequiredBytes,
+                    spaceCheck.AvailableBytes);
+                return new RestoreExecutionOutcome(
+                    Ok: false,
+                    DbRestored: false,
+                    StatusCode: StatusCodes.Status409Conflict,
+                    ErrorKey: "restoreInsufficientDiskSpace",
+                    Error: $"{spaceCheck.ErrorEn} / {spaceCheck.ErrorVi}");
+            }
+
             var stopReport = await this.StopForRestoreUnlockedAsync().ConfigureAwait(false);
             if (!stopReport.AllRealmsExited || this.AnyRealmProcessRunning())
             {
@@ -5125,7 +5143,6 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 return new RestoreExecutionOutcome(false, false, StatusCodes.Status409Conflict, "restoreStopFailed", err);
             }
 
-            var hasDatabaseSql = allowDatabaseRestore && ControlOperations.BackupArchiveContainsDatabaseSql(fullSaveDir, fileName);
             var dbRestored = await DatabaseRestoreCoordinator.ExecuteBackupRestoreAfterStopAsync(
                 fullSaveDir,
                 fileName,
@@ -5143,7 +5160,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 CancellationToken.None,
                 allowMissingRealms: allowMissingRealms,
                 allowLegacyUnverified: allowLegacyUnverified,
-                baseDatabaseName: this.SharedDatabaseName()).ConfigureAwait(false);
+                baseDatabaseName: this.SharedDatabaseName(),
+                allowDatabaseNameRemap: allowDatabaseNameRemap).ConfigureAwait(false);
 
             if (dbRestored)
             {
