@@ -1,0 +1,38 @@
+@using System.Globalization
+@using HNMO.Web.AdminPanel.Operations
+
+<div class="d-flex flex-wrap gap-2" role="group" aria-label="@L("Ready-made shops", "Mẫu shop có sẵn")">
+    @foreach (var preset in Enum.GetValues<ShopPreset>())
+    {
+        <button type="button" class="btn btn-outline-primary shop-preset" data-preset="@preset" disabled="@this.Disabled" title="@AboutOf(preset)" @onclick="() => this.Chosen.InvokeAsync(preset)">@NameOf(preset)</button>
+    }
+</div>
+
+@code {
+    /// <summary>Gets or sets a value indicating whether the buttons are off.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>Gets or sets the callback for the chosen preset.</summary>
+    [Parameter]
+    public EventCallback<ShopPreset> Chosen { get; set; }
+
+    internal static string NameOf(ShopPreset preset) => preset switch
+    {
+        ShopPreset.Original => L("Original +0", "Nguyên bản chưa +"),
+        ShopPreset.Starter => L("Starter +3 to +5", "Khởi đầu +3 đến +5"),
+        ShopPreset.Balanced => L("Balanced +7", "Cân bằng +7"),
+        _ => L("Fun / PK +9", "Vui / PK +9"),
+    };
+
+    private static string AboutOf(ShopPreset preset) => preset switch
+    {
+        ShopPreset.Original => L("Weapons, shields and armor are sold +0", "Bán vũ khí, khiên và giáp ở +0"),
+        ShopPreset.Starter => L("The first items a player can use are sold +3, better ones +4 and +5", "Đồ dùng được sớm bán +3, đồ tốt hơn bán +4 và +5"),
+        ShopPreset.Balanced => L("Weapons, shields and armor are sold +7. They need more stat points and cost more", "Bán vũ khí, khiên và giáp ở +7. Cần nhiều điểm chỉ số hơn và đắt hơn"),
+        _ => L("Weapons, shields and armor are sold +9. They need many more stat points and cost much more", "Bán vũ khí, khiên và giáp ở +9. Cần thêm rất nhiều điểm chỉ số và đắt hơn nhiều"),
+    };
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+}

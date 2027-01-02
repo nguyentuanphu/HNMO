@@ -30,6 +30,8 @@ public static class AdminOperationsExtensions
         services.TryAddSingleton(_ => new SettingsCopyFile());
         services.AddScoped<ConfigurationWriteOperations>();
         services.AddScoped<ShopEditorOperations>();
+        services.TryAddSingleton(_ => new ShopPresetUndoFile());
+        services.AddScoped<ShopPresetOperations>();
         services.AddScoped<PluginWriteOperations>();
         services.AddScoped<VipAdminOperations>();
         services.AddScoped<ContentActivationOperations>();

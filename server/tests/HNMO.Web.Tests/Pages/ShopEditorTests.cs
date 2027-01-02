@@ -5,6 +5,7 @@
 namespace HNMO.Web.Tests.Pages;
 
 using System.Globalization;
+using System.IO;
 using System.Threading;
 using Bunit;
 using HNMO.DataModel.Configuration;
@@ -42,6 +43,8 @@ public sealed class ShopEditorTests
     private List<ItemDefinition> _definitions = null!;
     private List<CharacterClass> _classes = null!;
     private ShopEditorOperations _operations = null!;
+    private ShopPresetOperations _presets = null!;
+    private string _undoFile = null!;
     private CultureInfo _culture = null!;
     private CultureInfo _uiCulture = null!;
 
@@ -92,12 +95,16 @@ public sealed class ShopEditorTests
         this._source.Setup(s => s.GetAll<CharacterClass>()).Returns(this._classes);
         this._source.Setup(s => s.GetAll<MonsterSpawnArea>()).Returns([spawn]);
         this._operations = new ShopEditorOperations(this._source.Object, AdminOperationTestServices.CreateExecutor(), new AdminChangeConfirmation(TimeProvider.System), NullLogger<ShopEditorOperations>.Instance);
+        this._undoFile = Path.Combine(Path.GetTempPath(), $"shop-preset-undo-{Guid.NewGuid():N}.json");
+        this._presets = new ShopPresetOperations(this._source.Object, AdminOperationTestServices.CreateExecutor(), new AdminChangeConfirmation(TimeProvider.System), new ShopPresetUndoFile(this._undoFile), NullLogger<ShopPresetOperations>.Instance);
         this._ui = new BunitContext();
         this._ui.JSInterop.Mode = JSRuntimeMode.Loose;
         this._ui.JSInterop.Setup<bool>("window.confirm", _ => true).SetResult(true);
         this._ui.Services.AddSingleton(this._source.Object);
         this._ui.Services.AddSingleton<IPersistenceContextProvider>(this._provider);
         this._ui.Services.AddSingleton(this._operations);
+        this._ui.Services.AddSingleton(this._presets);
+        this._ui.Services.AddSingleton<ILogger<ShopPresetPanel>>(NullLogger<ShopPresetPanel>.Instance);
         this._ui.Services.AddSingleton<IChangeNotificationService, ChangeNotificationService>();
         this._ui.Services.AddSingleton(Mock.Of<ILookupController>());
         this._ui.Services.AddSingleton<ILogger<MerchantShops>>(NullLogger<MerchantShops>.Instance);
@@ -110,6 +117,7 @@ public sealed class ShopEditorTests
     {
         this._ui.Dispose();
         this._context.Dispose();
+        File.Delete(this._undoFile);
         CultureInfo.CurrentCulture = this._culture;
         CultureInfo.CurrentUICulture = this._uiCulture;
     }
@@ -409,6 +417,100 @@ public sealed class ShopEditorTests
         item.Definition = definition;
         item.ItemSlot = slot;
         merchant.MerchantStore!.Items.Add(item);
+    }
+
+    /// <summary>A preset in the shop editor changes the draft only, and one undo takes it back.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task PresetOfOneShopChangesTheDraftAndCanBeUndoneAsync()
+    {
+        this.MakeWearable();
+        this.Stock(this._merchant, this._definitions[0], 0);
+        this.Stock(this._merchant, this._definitions[4], 4);
+        var draft = new ShopDraft(this._merchant.MerchantStore!);
+        var cut = this._ui.Render<ShopWorkspace>(p => p.Add(c => c.Draft, draft).Add(c => c.Definitions, this._definitions).Add(c => c.Classes, this._classes).Add(c => c.LookupContext, this._context));
+        await cut.Find(".shop-preset[data-preset='Fun']").ClickAsync(new MouseEventArgs());
+        Assert.That(draft.Items.Select(i => (int)i.Level), Is.EquivalentTo(new[] { 9, 0 }), "the potion has no level");
+        Assert.That(draft.Summary.Updated, Is.EqualTo(1));
+        Assert.That(this._merchant.MerchantStore!.Items.All(i => i.Level == 0), Is.True, "nothing is saved yet");
+        await cut.Find(".shop-undo").ClickAsync(new MouseEventArgs());
+        Assert.That(draft.Summary.HasChanges, Is.False);
+    }
+
+    /// <summary>The page shows what changes in all shops, saves it after the button, and puts the old levels back.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task PresetOfAllShopsIsShownSavedAndTakenBackAsync()
+    {
+        this.MakeWearable();
+        this.Stock(this._merchant, this._definitions[0], 0);
+        this.Stock(this._other, this._definitions[2], 0);
+        this._other.MerchantStore!.Items.Single().Level = 2;
+        await this._context.SaveChangesAsync().ConfigureAwait(true);
+        var cut = this._ui.Render<MerchantShops>();
+        await cut.Find(".shop-preset-panel .shop-preset[data-preset='Balanced']").ClickAsync(new MouseEventArgs());
+        Assert.That(cut.Find(".shop-preset-preview").TextContent, Does.Contain("Hannah: 1").And.Contain("Zora: 1"));
+        Assert.That(this.Levels(), Is.EqualTo(new[] { 0, 2 }), "looking changes nothing");
+        await cut.Find(".shop-preset-apply").ClickAsync(new MouseEventArgs());
+        Assert.That(this.Levels(), Is.EqualTo(new[] { 7, 7 }));
+        Assert.That(cut.Find(".shop-preset-notice").TextContent, Does.Contain("2"));
+
+        await cut.Find(".shop-preset-undo").ClickAsync(new MouseEventArgs());
+        await cut.Find(".shop-preset-apply").ClickAsync(new MouseEventArgs());
+        Assert.That(this.Levels(), Is.EqualTo(new[] { 0, 2 }));
+    }
+
+    /// <summary>
+    /// After several presets the levels from before the first one come back, also with a new program; an item changed by
+    /// hand in between keeps its level.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OldLevelsComeBackAfterSeveralPresetsAsync()
+    {
+        this.MakeWearable();
+        this.Stock(this._merchant, this._definitions[0], 0);
+        this.Stock(this._other, this._definitions[2], 0);
+        this._other.MerchantStore!.Items.Single().Level = 2;
+        await this._context.SaveChangesAsync().ConfigureAwait(true);
+        foreach (var preset in new[] { ShopPreset.Fun, ShopPreset.Original, ShopPreset.Balanced })
+        {
+            await this._presets.ApplyAsync(await this._presets.PreviewAsync(preset).ConfigureAwait(true)).ConfigureAwait(true);
+        }
+
+        this._merchant.MerchantStore!.Items.Single().Level = 5;
+        await this._context.SaveChangesAsync().ConfigureAwait(true);
+        var afterRestart = new ShopPresetOperations(this._source.Object, AdminOperationTestServices.CreateExecutor(), new AdminChangeConfirmation(TimeProvider.System), new ShopPresetUndoFile(this._undoFile), NullLogger<ShopPresetOperations>.Instance);
+        await afterRestart.ApplyAsync(await afterRestart.PreviewAsync(null).ConfigureAwait(true)).ConfigureAwait(true);
+        Assert.That(this.Levels(), Is.EqualTo(new[] { 5, 2 }));
+        Assert.That((await afterRestart.PreviewAsync(null).ConfigureAwait(true)).Levels, Is.Empty);
+    }
+
+    /// <summary>A preview of shops which changed since is refused, and nothing is saved.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OldPreviewIsRefusedAsync()
+    {
+        this.MakeWearable();
+        this.Stock(this._merchant, this._definitions[0], 0);
+        await this._context.SaveChangesAsync().ConfigureAwait(true);
+        var preview = await this._presets.PreviewAsync(ShopPreset.Fun).ConfigureAwait(true);
+        this._merchant.MerchantStore!.Items.Single().Level = 1;
+        await this._context.SaveChangesAsync().ConfigureAwait(true);
+        var refused = Assert.ThrowsAsync<AdminOperationException>(async () => await this._presets.ApplyAsync(preview).ConfigureAwait(false));
+        Assert.That(refused!.Kind, Is.EqualTo(AdminOperationErrorKind.Conflict));
+        Assert.That(this.Levels(), Is.EqualTo(new[] { 1 }));
+        Assert.That(File.Exists(this._undoFile), Is.False);
+    }
+
+    private int[] Levels() => new[] { this._merchant, this._other }.SelectMany(m => m.MerchantStore!.Items).Select(i => (int)i.Level).ToArray();
+
+    private void MakeWearable()
+    {
+        foreach (var definition in this._definitions.Where(d => d.Group <= 11))
+        {
+            definition.ItemSlot = this._context.CreateNew<ItemSlotType>();
+        }
     }
 
     /// <summary>Warns without blocking when an item's price exceeds the maximum Zen a player can carry.</summary>
