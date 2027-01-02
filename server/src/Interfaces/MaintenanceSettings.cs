@@ -104,7 +104,8 @@ public sealed class MaintenanceSettings
                 result.AutoRestartOnCrash = ReadBool(obj, nameof(AutoRestartOnCrash), result.AutoRestartOnCrash);
                 result.MaxCrashRestartsPerHour = ReadInt(obj, nameof(MaxCrashRestartsPerHour), result.MaxCrashRestartsPerHour, 1, 60);
                 result.CrashRestartDelaySeconds = ReadInt(obj, nameof(CrashRestartDelaySeconds), result.CrashRestartDelaySeconds, 1, 300);
-                result.AutoIncidentReportEnabled = ReadBool(obj, nameof(AutoIncidentReportEnabled), true);
+                // Key absent -> default ON (true). Key present with a non-boolean value (e.g. "no") -> OFF (false).
+                result.AutoIncidentReportEnabled = ReadStrictBoolDefaultTrue(obj, nameof(AutoIncidentReportEnabled));
             }
         }
         catch (Exception ex) when (ex is IOException or JsonException)
@@ -114,6 +115,21 @@ public sealed class MaintenanceSettings
         }
 
         return result;
+    }
+
+    private static bool ReadStrictBoolDefaultTrue(JsonObject obj, string key)
+    {
+        if (!obj.TryGetPropertyValue(key, out var node) || node is null)
+        {
+            return true;
+        }
+
+        if (node is JsonValue v && v.TryGetValue<bool>(out var b))
+        {
+            return b;
+        }
+
+        return false;
     }
 
     /// <summary>Atomically merges maintenance settings into <c>&lt;saveDir&gt;/host-settings.json</c> without dropping other host settings.</summary>

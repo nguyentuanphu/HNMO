@@ -108,7 +108,13 @@ public partial class CrashWatch : ComponentBase
         }
 
         // Only what this card shows: the page may have been open while the rest was changed elsewhere.
-        var current = MaintenanceSettings.Load(this.SaveDir);
+        var current = MaintenanceSettings.Load(this.SaveDir, out var readFailed);
+        if (readFailed)
+        {
+            this.ToastService.ShowError(this.L("The settings file can't be read; nothing was changed.", "Không đọc được tệp cài đặt; chưa thay đổi gì."));
+            return;
+        }
+
         current.AutoRestartOnCrash = this._settings.AutoRestartOnCrash;
         current.MaxCrashRestartsPerHour = this._settings.MaxCrashRestartsPerHour;
         current.CrashRestartDelaySeconds = this._settings.CrashRestartDelaySeconds;
@@ -126,7 +132,13 @@ public partial class CrashWatch : ComponentBase
 
         try
         {
-            var current = MaintenanceSettings.Load(this.SaveDir);
+            var current = MaintenanceSettings.Load(this.SaveDir, out var readFailed);
+            if (readFailed)
+            {
+                this.ToastService.ShowError(this.L("The settings file can't be read; nothing was changed.", "Không đọc được tệp cài đặt; chưa thay đổi gì."));
+                return;
+            }
+
             current.AutoIncidentReportEnabled = isOn;
             MaintenanceSettings.Save(this.SaveDir, current);
         }

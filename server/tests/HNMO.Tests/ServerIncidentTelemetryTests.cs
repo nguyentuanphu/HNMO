@@ -280,6 +280,13 @@ public sealed class ServerIncidentTelemetryTests
             {
                 Assert.That(reader(), Is.False);
             }
+
+            // Missing key -> ON; non-boolean value ("no") -> OFF (never silently turns on).
+            File.WriteAllText(file, """{"Maintenance":{}}""");
+            Assert.That(MaintenanceSettings.Load(dir).AutoIncidentReportEnabled, Is.True);
+
+            File.WriteAllText(file, """{"Maintenance":{"AutoIncidentReportEnabled":"no"}}""");
+            Assert.That(MaintenanceSettings.Load(dir).AutoIncidentReportEnabled, Is.False);
         }
         finally
         {
