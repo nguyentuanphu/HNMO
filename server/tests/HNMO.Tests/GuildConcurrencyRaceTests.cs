@@ -133,7 +133,7 @@ public class GuildConcurrencyRaceTests : GuildTestBase
             Assert.That(joined, Is.False, "Failed member save must return false.");
             Assert.That(guild.Members.Any(m => m.Id == recruitId), Is.False, "Failed member must be removed from Guild.Members.");
             guildContextMock.Verify(
-                c => c.Detach(Moq.It.Is<object>(o => o is HNMO.DataModel.Entities.GuildMember m && m.Id == recruitId)),
+                c => c.Detach(Moq.It.Is<object>(o => o is HNMO.DataModel.Entities.GuildMember && ((HNMO.DataModel.Entities.GuildMember)o).Id == recruitId)),
                 Moq.Times.Once);
             publisherMock.Verify(
                 p => p.AssignGuildToPlayerAsync(Moq.It.IsAny<byte>(), "Recruit", Moq.It.IsAny<GuildMemberStatus>()),
