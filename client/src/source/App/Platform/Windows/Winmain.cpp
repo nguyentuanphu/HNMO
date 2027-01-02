@@ -2476,6 +2476,18 @@ bool StartClient(char* szCmdLine)
         const std::string sdlErr = rawSdlErr != nullptr ? rawSdlErr : "";
         g_ErrorReport.Write(L"SDL_gpu renderer init failed: %hs\r\n", sdlErr.c_str());
 
+#if defined(__APPLE__)
+        if (sdlErr.find("does not meet the hardware requirements") != std::string::npos)
+        {
+            const bool isVi = StartupLocale() == "vi";
+            const char* tooOldMsg = isVi
+                ? "Chip đồ họa của máy Mac này quá cũ để chạy bản cài đặt. Bạn có thể chơi trên trình duyệt."
+                : "This Mac's graphics chip is too old for the installed game. You can play in the browser.";
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "HNMO", tooOldMsg, nullptr);
+            return false;
+        }
+#endif
+
         if (!GameConfig::GetInstance().GetOfficeCompatMode())
         {
             const bool isVi = StartupLocale() == "vi";

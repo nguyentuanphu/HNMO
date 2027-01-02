@@ -139,6 +139,8 @@ public static class LauncherLocalization
             ["ErrorHostProfileInvalid"] = ("Could not read hnmo-server.json. Ask the server host for a valid server file.", "Không đọc được hnmo-server.json. Hãy hỏi chủ server để lấy tệp server hợp lệ."),
             ["ErrorJoinUriInvalid"] = ("This join link is invalid or incomplete. Open the server website and try again.", "Liên kết vào game không hợp lệ hoặc bị thiếu. Hãy mở lại trang web server rồi thử lại."),
             ["ErrorInvalidHost"] = ("This server address is invalid. Edit or remove the server and try again.", "Địa chỉ server không hợp lệ. Hãy sửa hoặc xóa server này rồi thử lại."),
+            ["ErrorMacGpuTooOld"] = ("This Mac's graphics chip is too old for the installed game. You can play in the browser.", "Chip đồ họa của máy Mac này quá cũ để chạy bản cài đặt. Bạn có thể chơi trên trình duyệt."),
+            ["ActionPlayInBrowser"] = ("Play in the browser", "Chơi trên trình duyệt"),
             ["ErrorOpenBrowserFailed"] = ("Only https:// links can be opened in your browser.", "Chỉ mở được các liên kết https:// trên trình duyệt."),
             ["StatusLanScanEmpty"] = ("No servers found on your local network.", "Không tìm thấy server nào trong mạng nội bộ (LAN)."),
             ["StatusLanScanFound"] = ("Found {0} server(s) on your local network.", "Tìm thấy {0} server trong mạng nội bộ (LAN)."),

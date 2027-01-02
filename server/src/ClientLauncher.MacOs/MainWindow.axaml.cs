@@ -108,6 +108,8 @@ public sealed partial class MainWindow : Window
 
     /// <summary>Optional user config directory override for deterministic tests.</summary>
     internal string? UserConfigRootForTests { get; set; }
+
+    internal Func<bool?>? MacGpuProbeForTests { get; set; }
     private Border? _heroCardBorder;
     private Border? _selectedServerCardBorder;
     private Border? _serverMonogramBorder;
@@ -339,6 +341,13 @@ public sealed partial class MainWindow : Window
     {
         if (this._selectedServer is null)
         {
+            return false;
+        }
+
+        if (OperatingSystem.IsMacOS() && MacGpuSupport.Check(this.MacGpuProbeForTests) == MacGpuCheckResult.TooOld)
+        {
+            this._lastErrorOrInfo = LauncherLocalization.Get("ErrorMacGpuTooOld", this._language);
+            this.RenderAllUi();
             return false;
         }
 
