@@ -52,9 +52,16 @@ const ITEM_STATE_TINT: Record<string, string> = {
   unequipable: '#ff331a',
 };
 
+function usesDurabilityTint(item: Item): boolean {
+  // Matches desktop CInventoryCtrl::CanChangeItemColorState (InventoryCtrl.cpp:380):
+  // consumables, potions, scrolls and jewels (groups 12-15) store stack count or charges in
+  // durability, so applying wear tints turns stacked potions red-brown (#cc4d4d / durability-20).
+  return item.group < 12;
+}
+
 function itemTintFilter(item: Item, stateClass = ''): string {
   const hex = ITEM_STATE_TINT[stateClass]
-    ?? (item.durability === 0 ? ITEM_STATE_TINT.broken : '');
+    ?? (usesDurabilityTint(item) && item.durability === 0 ? ITEM_STATE_TINT.broken : '');
   if (!hex) return '';
   const decl = imageColorCss(hex);
   const m = /^filter:\s*([^;]+);$/.exec(decl);
@@ -62,6 +69,7 @@ function itemTintFilter(item: Item, stateClass = ''): string {
 }
 
 function itemSlotState(item: Item): string {
+  if (!usesDurabilityTint(item)) return '';
   if (item.durability <= 0) return 'broken';
   const maxDurability = itemDefinition(item.group, item.number)?.durability ?? 0;
   if (maxDurability > 0) {
