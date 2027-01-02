@@ -393,7 +393,7 @@ public class MuHelperTurnOffTests
             initialDoc.ClassicQuirks.ClassicAutoPlayMigrated = false;
             System.IO.File.WriteAllText(quirksPath, System.Text.Json.JsonSerializer.Serialize(initialDoc));
 
-            var gameConfig = new GameConfiguration();
+            var gameConfig = new HNMO.DataModel.Configuration.GameConfiguration();
             var row = gameConfig.CreateNew<HNMO.PlugIns.PlugInConfiguration>();
             row.TypeId = typeof(MuHelperFeaturePlugIn).GUID;
             row.IsActive = initialActive;
@@ -457,7 +457,7 @@ public class MuHelperTurnOffTests
         {
             const string corruptContent = "{ not valid json !!!";
             System.IO.File.WriteAllText(quirksPath, corruptContent);
-            var gameConfig = new GameConfiguration();
+            var gameConfig = new HNMO.DataModel.Configuration.GameConfiguration();
 
             var migrated = await HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.TryMigrateClassicAutoPlayAtStartAsync(
                 gameConfig,

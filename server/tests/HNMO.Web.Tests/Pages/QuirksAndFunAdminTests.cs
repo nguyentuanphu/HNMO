@@ -198,8 +198,8 @@ public sealed class QuirksAndFunAdminTests
                 Assert.That(cut.Find("#c97-warn-mana-shield"), Is.Not.Null);
                 Assert.That(cut.FindAll("#c97-agility-bug"), Is.Empty);
                 Assert.That(cut.FindAll("#c97-plus15"), Is.Empty);
-                Assert.That(cut.Find("#c97-how-muhelper"), Is.Not.Null);
-                Assert.That(cut.Find("#c97-warn-muhelper"), Is.Not.Null);
+                Assert.That(cut.FindAll("#c97-muhelper"), Is.Empty);
+                Assert.That(cut.Find("#c97-autoplay-link").GetAttribute("href"), Is.EqualTo("/autoplay"));
                 Assert.That(cut.Find("#c97-how-skills-combo"), Is.Not.Null);
                 Assert.That(cut.Find("#c97-warn-skills-combo"), Is.Not.Null);
                 Assert.That(cut.FindAll("#c97-strict-chaos"), Is.Empty);
