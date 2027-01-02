@@ -160,28 +160,31 @@ const HNMO_TABS_CSS = `
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 6px 8px 6px 12px;
+  gap: 5px;
+  padding: 6px 6px 6px 10px;
   background: var(--ap-header-bg);
   border-bottom: 1px solid var(--ap-line);
   flex: 0 0 auto;
 }
 .hnmo-ap-title {
   font-family: Georgia, 'Times New Roman', serif;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 700;
   color: #ffffff;
   text-shadow: 1px 1px 0 #000000, 0 0 3px #000000;
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .hnmo-ap-head-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 5px;
   flex: 0 0 auto;
 }
 .hnmo-ap-status {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   color: #ffffff;
   white-space: nowrap;
@@ -193,9 +196,9 @@ const HNMO_TABS_CSS = `
   border: 1px solid var(--ap-line);
   background: var(--ap-btn-bg);
   color: #ffffff;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
-  padding: 4px 11px;
+  padding: 4px 9px;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -206,7 +209,8 @@ const HNMO_TABS_CSS = `
   font-size: 18px;
   font-weight: 700;
   line-height: 1;
-  padding: 2px 6px;
+  padding: 2px 4px;
+  flex: 0 0 auto;
   cursor: pointer;
 }
 .hnmo-ap-close-btn:hover { color: #ffffff; }
@@ -243,10 +247,10 @@ const HNMO_TABS_CSS = `
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 9px 12px;
+  padding: 6px 12px 8px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 5px;
 }
 .hnmo-ap-scroll::-webkit-scrollbar { width: 6px; }
 .hnmo-ap-scroll::-webkit-scrollbar-track { background: #0c0b0a; }
