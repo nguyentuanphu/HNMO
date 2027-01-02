@@ -171,7 +171,10 @@ LiveEventError CLiveEventsWatchWindow::OpenWithContext(
     m_Snapshot.Clear();
     if (err != LiveEventError::None)
     {
+        m_Open = false;
+        m_View.Ensure();
         UpdateFromState();
+        UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), true);
         return err;
     }
 
@@ -309,6 +312,8 @@ bool CLiveEventsWatchWindow::HandleBinaryPacket(const std::uint8_t* data, std::s
 
 void CLiveEventsWatchWindow::OnHeroAttacked()
 {
+    if (!m_Open)
+        return;
     State().OnHeroAttacked();
     m_Snapshot.Clear();
     UpdateFromState();

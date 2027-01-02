@@ -2,6 +2,7 @@
 #include "UI/Hnmo/HnmoGroup3Windows.h"
 
 #include "Data/GameConfig/GameConfig.h"
+#include "Engine/Object/ZzzCharacter.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "Network/Server/WSclient.h"
@@ -670,8 +671,10 @@ void CHnmoTimetableWindow::BindModel(Rml::DataModelConstructor& c, TimetableRmlM
         }();
         const bool inSafeZone = (Hero != nullptr && Hero->SafeZone);
         const bool featureEnabled = UI::QoL::GlobalLiveEvents3dState().IsFeatureEnabled();
-        UI::QoL::CLiveEventsWatchWindow::Instance().Open(
+        const auto err = UI::QoL::CLiveEventsWatchWindow::Instance().Open(
             UI::QoL::LiveWatchOriginScene::InWorld, roomId, realm, inSafeZone, featureEnabled);
+        if (err != UI::QoL::LiveEventError::None)
+            return;
     });
     c.BindEventCallback("tt_close", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Close(); });
 }

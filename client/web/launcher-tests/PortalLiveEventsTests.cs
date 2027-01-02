@@ -71,6 +71,90 @@ public sealed class PortalLiveEventsTests
         }
     }
 
+    /// <summary>Desktop ticket redeem only mints a <c>DesktopSpectate</c> cookie for same-origin opt-in requests, and that session cannot hit account endpoints.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task DesktopTicketRedeem_CookieScopeAndRestrictionsAsync()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "hnmo-desktop-ticket-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        await File.WriteAllTextAsync(Path.Combine(folder, "key"), "operator-key");
+
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddRateLimiter(options => options.AddFixedWindowLimiter("per-visitor", limiter => { limiter.PermitLimit = 1000; limiter.Window = TimeSpan.FromMinutes(1); }));
+        await using var app = builder.Build();
+        var backend = new LiveEventsBackend();
+        using var api = new HttpClient(backend);
+        app.UseRouting();
+        app.UseRateLimiter();
+        Portal.Map(app, new Portal(new PortalOptions { ApiBaseUrl = "http://s6.test/", ApiKeyFile = "key" }, folder, api, NullLogger<Portal>.Instance));
+
+        try
+        {
+            await app.StartAsync();
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            var payload = new { loginName = "ann", ticket = "sample-desktop-ticket", serverId = "srv1", season = "s6" };
+
+            // Launcher without X-HNMO-Session: 1 -> 200 JSON, no Set-Cookie.
+            using var launcherClient = new HttpClient(new HttpClientHandler { UseCookies = false }) { BaseAddress = new Uri(address) };
+            var launcherResponse = await launcherClient.PostAsJsonAsync("/portal/desktop-ticket/redeem", payload);
+            Assert.Multiple(() =>
+            {
+                Assert.That(launcherResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                Assert.That(launcherResponse.Headers.Contains("Set-Cookie"), Is.False);
+            });
+
+            // Foreign-origin browser -> 200 JSON, no Set-Cookie.
+            using var foreignClient = new HttpClient(new HttpClientHandler { UseCookies = false }) { BaseAddress = new Uri(address) };
+            foreignClient.DefaultRequestHeaders.Add("X-HNMO-Session", "1");
+            foreignClient.DefaultRequestHeaders.Add("Origin", "https://foreign.example");
+            var foreignResponse = await foreignClient.PostAsJsonAsync("/portal/desktop-ticket/redeem", payload);
+            Assert.Multiple(() =>
+            {
+                Assert.That(foreignResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                Assert.That(foreignResponse.Headers.Contains("Set-Cookie"), Is.False);
+            });
+
+            // Same-origin browser with X-HNMO-Session: 1 -> sets DesktopSpectate session cookie.
+            using var sameOriginCookies = new HttpClientHandler { CookieContainer = new CookieContainer() };
+            using var sameOriginClient = new HttpClient(sameOriginCookies) { BaseAddress = new Uri(address) };
+            sameOriginClient.DefaultRequestHeaders.Add("X-HNMO-Session", "1");
+            sameOriginClient.DefaultRequestHeaders.Add("Origin", address);
+            var redeemResponse = await sameOriginClient.PostAsJsonAsync("/portal/desktop-ticket/redeem", payload);
+            Assert.Multiple(() =>
+            {
+                Assert.That(redeemResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                Assert.That(redeemResponse.Headers.Contains("Set-Cookie"), Is.True);
+            });
+
+            var sessionResponse = await sameOriginClient.GetAsync("/portal/session");
+            var sessionBody = await sessionResponse.Content.ReadAsStringAsync();
+            Assert.Multiple(() =>
+            {
+                Assert.That(sessionResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                Assert.That(sessionBody, Does.Contain("\"authMethod\":\"desktop_spectate\""));
+            });
+
+            // DesktopSpectate session must be refused on account/password endpoints.
+            var overviewResponse = await sameOriginClient.PostAsJsonAsync("/portal/account/overview", new { page = 0 });
+            var passwordResponse = await sameOriginClient.PostAsJsonAsync("/portal/account/password", new { newPassword = "newsecret" });
+            var eventsLiveResponse = await sameOriginClient.GetAsync("/api/events/live");
+            Assert.Multiple(() =>
+            {
+                Assert.That(overviewResponse.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+                Assert.That(passwordResponse.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+                Assert.That(eventsLiveResponse.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            });
+        }
+        finally
+        {
+            await app.StopAsync();
+            Directory.Delete(folder, true);
+        }
+    }
+
     private sealed class LiveEventsBackend : HttpMessageHandler
     {
         public Uri? LastUri { get; set; }
@@ -84,6 +168,14 @@ public sealed class PortalLiveEventsTests
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = JsonContent.Create(new { loginName = "ann", accountId = "acc-1" }),
+                });
+            }
+
+            if (request.RequestUri?.AbsolutePath == "/api/website/login-ticket/desktop/redeem")
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new { loginName = "ann", ok = true }),
                 });
             }
 

@@ -15,6 +15,9 @@ internal enum WebsiteAuthMethod
 
     /// <summary>Signed in with a verified Google ID token in this session.</summary>
     Google,
+
+    /// <summary>Single-purpose desktop ticket session restricted to live-event spectating.</summary>
+    DesktopSpectate,
 }
 
 /// <summary>Short-lived, bounded website sessions. Credentials never leave bridge memory through this API.</summary>
@@ -210,6 +213,13 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
         found?.RotateForPasswordChange(newPassword);
     }
 
+    internal static string AuthMethodHeaderValue(WebsiteAuthMethod method) => method switch
+    {
+        WebsiteAuthMethod.Google => "google",
+        WebsiteAuthMethod.DesktopSpectate => "desktop_spectate",
+        _ => "password",
+    };
+
     /// <summary>Adapts existing password-verified handlers; the server still rechecks password, bans and ownership on every operation.</summary>
     internal async Task InvokeAsync(HttpContext context, Func<Task> next)
     {
@@ -221,8 +231,15 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
         if (!IsSameOrigin(context)) { context.Response.StatusCode = 403; return; }
         var token = context.Request.Cookies[CookieName];
         if (!this.TryGet(token, out var session)) { context.Response.StatusCode = 401; return; }
-        context.Request.Headers[AuthMethodHeaderName] = session.AuthMethod == WebsiteAuthMethod.Google ? "google" : "password";
+        context.Request.Headers[AuthMethodHeaderName] = AuthMethodHeaderValue(session.AuthMethod);
         context.Request.Headers[SessionIdHeaderName] = session.Id;
+        if (session.AuthMethod == WebsiteAuthMethod.DesktopSpectate)
+        {
+            context.Response.StatusCode = 403;
+            context.Response.ContentType = "application/json";
+            await context.Response.WriteAsync("{\"error\":\"forbidden\"}", context.RequestAborted).ConfigureAwait(false);
+            return;
+        }
         if (session.AuthMethod == WebsiteAuthMethod.Google && !IsPasswordlessPath(context.Request.Path))
         {
             // The game server would refuse the empty password as a wrong one. The page has to ask for the password instead.
@@ -255,7 +272,7 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
         context.Response.OnStarting(() =>
         {
             // A session without a password can't have a wrong one: whatever was refused, it stays.
-            if (context.Response.StatusCode == 401 && session.AuthMethod != WebsiteAuthMethod.Google) this.Remove(token);
+            if (context.Response.StatusCode == 401 && session.AuthMethod == WebsiteAuthMethod.Password) this.Remove(token);
             return Task.CompletedTask;
         });
         try { await next().ConfigureAwait(false); }
@@ -318,7 +335,7 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
             CancellationTokenSource previous;
             lock (this._gate)
             {
-                if (!string.IsNullOrEmpty(newPassword) && this.AuthMethod != WebsiteAuthMethod.Google)
+                if (!string.IsNullOrEmpty(newPassword) && this.AuthMethod == WebsiteAuthMethod.Password)
                 {
                     this._password = newPassword;
                 }

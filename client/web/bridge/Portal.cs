@@ -146,7 +146,7 @@ internal sealed class Portal(
             return Results.Json(new
             {
                 authenticated = true,
-                authMethod = activeSession.AuthMethod == WebsiteAuthMethod.Google ? "google" : "password",
+                authMethod = WebsiteSessions.AuthMethodHeaderValue(activeSession.AuthMethod),
             });
         }).RequireRateLimiting("per-visitor");
         app.MapDelete("/portal/session", (HttpContext context) =>
@@ -1159,6 +1159,12 @@ internal sealed class Portal(
             return null;
         }
 
+        if (session.AuthMethod == WebsiteAuthMethod.DesktopSpectate)
+        {
+            await AnswerLiveErrorAsync(context, StatusCodes.Status403Forbidden, "forbidden").ConfigureAwait(false);
+            return null;
+        }
+
         var characterName = context.Request.Query["character"].ToString().Trim();
         if (characterName.Length is 0 or > LiveCharacterViewLimits.MaxCharacterNameLength)
         {
@@ -1235,7 +1241,7 @@ internal sealed class Portal(
             using var request = this.ApiRequest(HttpMethod.Post, path, body, apiKey: apiKey, baseUrl: target.BaseUrl);
             request.Headers.TryAddWithoutValidation(
                 WebsiteSessions.AuthMethodHeaderName,
-                target.Session.AuthMethod == WebsiteAuthMethod.Google ? "google" : "password");
+                WebsiteSessions.AuthMethodHeaderValue(target.Session.AuthMethod));
             request.Headers.TryAddWithoutValidation(WebsiteSessions.SessionIdHeaderName, target.Session.Id);
             return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         }
@@ -1303,8 +1309,8 @@ internal sealed class Portal(
         request.Headers.Add("X-Api-Key", apiKey);
         request.Headers.Add("X-HNMO-Player-Login", session.LoginName);
         request.Headers.Add(
-            "X-HNMO-Auth-Method",
-            session.AuthMethod == WebsiteAuthMethod.Google ? "google" : "password");
+            WebsiteSessions.AuthMethodHeaderName,
+            WebsiteSessions.AuthMethodHeaderValue(session.AuthMethod));
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, opening.Token).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
@@ -1930,7 +1936,7 @@ internal sealed class Portal(
 
                 if (response.StatusCode == HttpStatusCode.Unauthorized)
                 {
-                    if (target.Session.AuthMethod != WebsiteAuthMethod.Google)
+                    if (target.Session.AuthMethod == WebsiteAuthMethod.Password)
                     {
                         this._sessions.Remove(target.Token);
                     }
@@ -2676,7 +2682,7 @@ internal sealed class Portal(
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
             if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest && text.StartsWith('{'))
             {
-                if (response.StatusCode == HttpStatusCode.OK)
+                if (response.StatusCode == HttpStatusCode.OK && WebsiteSessions.IsSameOrigin(context))
                 {
                     try
                     {
@@ -2686,7 +2692,7 @@ internal sealed class Portal(
                             && loginEl.ValueKind == JsonValueKind.String
                             && loginEl.GetString()?.Trim() is { Length: > 0 } redeemedLogin)
                         {
-                            var token = this._sessions.Create(redeemedLogin, string.Empty);
+                            var token = this._sessions.Create(redeemedLogin, string.Empty, WebsiteAuthMethod.DesktopSpectate);
                             if (token is not null)
                             {
                                 this._sessions.Remove(context.Request.Cookies[WebsiteSessions.CookieName]);
@@ -3234,9 +3240,14 @@ internal sealed class Portal(
     internal async Task<IResult> AfkCompanionStatusAsync(HttpContext context)
     {
         context.Response.Headers.CacheControl = "no-store";
-        if (!this._sessions.TryGet(context.Request.Cookies[WebsiteSessions.CookieName], out _))
+        if (!this._sessions.TryGet(context.Request.Cookies[WebsiteSessions.CookieName], out var session))
         {
             return Results.Json(new { error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+        }
+
+        if (session.AuthMethod == WebsiteAuthMethod.DesktopSpectate)
+        {
+            return Results.Json(new { error = "forbidden" }, statusCode: StatusCodes.Status403Forbidden);
         }
 
         if (!this.TryResolveTargetApiBaseUrl(context, allowSecondary: true, out _, out var resolvedSeason, out var seasonError))
@@ -3274,6 +3285,11 @@ internal sealed class Portal(
             return Results.Json(new { error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
         }
 
+        if (requireSession && session is not null && session.AuthMethod == WebsiteAuthMethod.DesktopSpectate)
+        {
+            return Results.Json(new { error = "forbidden" }, statusCode: StatusCodes.Status403Forbidden);
+        }
+
         if (!this.TryResolveTargetApiBaseUrl(context, allowSecondary: true, out var baseUrlOverride, out var resolvedSeason, out var seasonError))
         {
             return seasonError!;
@@ -3299,7 +3315,7 @@ internal sealed class Portal(
             if (session is not null)
             {
                 outbound.Headers.TryAddWithoutValidation("X-HNMO-Player-Login", session.LoginName);
-                outbound.Headers.TryAddWithoutValidation(WebsiteSessions.AuthMethodHeaderName, session.AuthMethod == WebsiteAuthMethod.Google ? "google" : "password");
+                outbound.Headers.TryAddWithoutValidation(WebsiteSessions.AuthMethodHeaderName, WebsiteSessions.AuthMethodHeaderValue(session.AuthMethod));
                 outbound.Headers.TryAddWithoutValidation(WebsiteSessions.SessionIdHeaderName, session.Id);
             }
 
@@ -3345,6 +3361,11 @@ internal sealed class Portal(
             return Results.Json(new { error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
         }
 
+        if (session.AuthMethod == WebsiteAuthMethod.DesktopSpectate)
+        {
+            return Results.Json(new { error = "forbidden" }, statusCode: StatusCodes.Status403Forbidden);
+        }
+
         if (!this.TryResolveTargetApiBaseUrl(context, allowSecondary: true, out var baseUrlOverride, out var resolvedSeason, out var seasonError))
         {
             return seasonError!;
@@ -3378,7 +3399,7 @@ internal sealed class Portal(
         {
             using var outbound = this.ApiRequest(method, upstreamPath, body, apiKey: effectiveApiKey, baseUrl: targetBaseUrl);
             outbound.Headers.TryAddWithoutValidation("X-HNMO-Player-Login", session.LoginName);
-            outbound.Headers.TryAddWithoutValidation(WebsiteSessions.AuthMethodHeaderName, session.AuthMethod == WebsiteAuthMethod.Google ? "google" : "password");
+            outbound.Headers.TryAddWithoutValidation(WebsiteSessions.AuthMethodHeaderName, WebsiteSessions.AuthMethodHeaderValue(session.AuthMethod));
             outbound.Headers.TryAddWithoutValidation(WebsiteSessions.SessionIdHeaderName, session.Id);
 
             using var response = await http.SendAsync(outbound, context.RequestAborted).ConfigureAwait(false);
