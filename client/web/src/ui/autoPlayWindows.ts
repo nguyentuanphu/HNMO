@@ -321,6 +321,8 @@ export interface AutoPlaySettingsOptions {
   isActive?: () => boolean;
   /** Optional explicit host permission check for /offlevel (fail-closed: hidden when omitted). */
   offLevelAllowed?: () => boolean;
+  /** Sends /offlevel after confirming with the player (matching desktop MuHelperConfigWindow.cpp:677). */
+  onSendOffLevel?: () => void;
   onToggleActive?: () => void;
   mapName?: (map: number) => string;
   onRequestPolicy?: () => void;
@@ -452,6 +454,7 @@ export class AutoPlaySettingsWindow {
       prefs: this.options.prefs,
       isActive: this.options.isActive,
       offLevelAllowed: this.options.offLevelAllowed,
+      onSendOffLevel: this.options.onSendOffLevel,
       onToggleActive: this.options.onToggleActive,
       mapName: this.options.mapName ?? ((m) => `Map ${m}`),
       onSelectTab: (tab) => { this.selectTab(tab); this.refresh(); },
