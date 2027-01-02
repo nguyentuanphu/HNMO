@@ -3752,7 +3752,7 @@ void main() {
     height: 100%;
     pointer-events: auto;
   }
-  :host(.rml-friend_shell) #tabs .btn {
+  :host(.rml-friend_shell) #panel:not(.s9-frame) #tabs .btn {
     width: 21% !important;
     margin-right: 1% !important;
     padding: 0 2px !important;
@@ -3761,14 +3761,14 @@ void main() {
     text-overflow: ellipsis !important;
     white-space: nowrap !important;
   }
-  :host(.rml-friend_shell) #reject {
+  :host(.rml-friend_shell) #panel:not(.s9-frame) #reject {
     max-width: 32% !important;
     font-size: 8.5px !important;
     overflow: hidden !important;
     text-overflow: ellipsis !important;
     white-space: nowrap !important;
   }
-  :host(.rml-friend_shell) .actions .btn {
+  :host(.rml-friend_shell) #panel:not(.s9-frame) .actions .btn {
     font-size: 7px !important;
     padding: 0 1px !important;
     overflow: hidden !important;
@@ -3803,8 +3803,8 @@ void main() {
     height: calc(114px * var(--root-scale, 1)) !important;
     overflow-y: auto !important;
   }
-  :host(.rml-my_shop) .shop-notice,
-  :host(.rml-purchase_shop) .shop-notice {
+  :host(.rml-my_shop) #panel:not(.s9-frame) .shop-notice,
+  :host(.rml-purchase_shop) #panel:not(.s9-frame) .shop-notice {
     height: calc(126px * var(--root-scale, 1)) !important;
     line-height: 1.28;
     overflow-y: auto;
