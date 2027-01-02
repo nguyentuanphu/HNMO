@@ -47,6 +47,13 @@
           </StackPanel>
         </Border>
 
+        <Border Background="#191F1B" BorderBrush="#303B32" BorderThickness="1" CornerRadius="10" Padding="12">
+          <StackPanel Spacing="4">
+            <CheckBox x:Name="AutoReportCheckBox" />
+            <TextBlock x:Name="AutoReportHintText" TextWrapping="Wrap" Foreground="#98A29A" FontSize="11" Margin="24,0,0,0" />
+          </StackPanel>
+        </Border>
+
         <StackPanel Spacing="4">
           <TextBlock x:Name="ClientFolderLabel" Foreground="#98A29A" FontSize="12" />
           <TextBox x:Name="ClientFolderBox" IsReadOnly="True" Background="#191F1B" BorderBrush="#303B32" Foreground="#98A29A" FontSize="12" />

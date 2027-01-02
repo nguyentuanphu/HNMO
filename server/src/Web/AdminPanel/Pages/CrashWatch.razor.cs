@@ -21,6 +21,7 @@ public partial class CrashWatch : ComponentBase
     private IReadOnlyList<CrashIncident> _incidents = [];
     private int _unacknowledgedCount;
     private bool _autoReportsOn;
+    private bool _settingsReadFailed;
 
     [Inject]
     private IHostSettingsService HostSettingsService { get; set; } = null!;
@@ -65,7 +66,8 @@ public partial class CrashWatch : ComponentBase
 
     private void Refresh()
     {
-        var loaded = MaintenanceSettings.Load(this.SaveDir);
+        var loaded = MaintenanceSettings.Load(this.SaveDir, out var readFailed);
+        this._settingsReadFailed = readFailed;
         this._settings = new MaintenanceSettings
         {
             MaxLogDays = loaded.MaxLogDays,
@@ -108,7 +110,13 @@ public partial class CrashWatch : ComponentBase
         }
 
         // Only what this card shows: the page may have been open while the rest was changed elsewhere.
-        var current = MaintenanceSettings.Load(this.SaveDir);
+        var current = MaintenanceSettings.Load(this.SaveDir, out var readFailed);
+        if (readFailed)
+        {
+            this.ToastService.ShowError(this.L("The settings file can't be read; nothing was changed.", "Không đọc được tệp cài đặt; chưa thay đổi gì."));
+            return;
+        }
+
         current.AutoRestartOnCrash = this._settings.AutoRestartOnCrash;
         current.MaxCrashRestartsPerHour = this._settings.MaxCrashRestartsPerHour;
         current.CrashRestartDelaySeconds = this._settings.CrashRestartDelaySeconds;
@@ -126,7 +134,13 @@ public partial class CrashWatch : ComponentBase
 
         try
         {
-            var current = MaintenanceSettings.Load(this.SaveDir);
+            var current = MaintenanceSettings.Load(this.SaveDir, out var readFailed);
+            if (readFailed)
+            {
+                this.ToastService.ShowError(this.L("The settings file can't be read; nothing was changed.", "Không đọc được tệp cài đặt; chưa thay đổi gì."));
+                return;
+            }
+
             current.AutoIncidentReportEnabled = isOn;
             MaintenanceSettings.Save(this.SaveDir, current);
         }
@@ -136,8 +150,10 @@ public partial class CrashWatch : ComponentBase
         }
 
         // What is saved counts, not what was clicked.
-        this._autoReportsOn = MaintenanceSettings.Load(this.SaveDir).AutoIncidentReportEnabled;
-        if (this._autoReportsOn == isOn)
+        var reloaded = MaintenanceSettings.Load(this.SaveDir, out var reloadFailed);
+        this._settingsReadFailed = reloadFailed;
+        this._autoReportsOn = !reloadFailed && reloaded.AutoIncidentReportEnabled;
+        if (!reloadFailed && this._autoReportsOn == isOn)
         {
             this.ToastService.ShowSuccess(isOn
                 ? this.L("Automatic error reports are on.", "Đã bật báo lỗi tự động.")
