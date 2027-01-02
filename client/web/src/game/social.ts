@@ -9,7 +9,8 @@
 // Guild chat ("@text"), alliance chat ("@@text") and party chat ("~text") are typed as on the
 // desktop; game/online.ts colours each line by its prefix.
 
-import { localizedTable } from '../i18n.js';
+import { currentLanguage, localizedTable } from '../i18n.js';
+import { formatRankBadgeLabel, getActiveCustomTitle, getActiveRankBadge } from '../ui/customTitlesAndShaderTint.js';
 import { Guild, GuildStatus, markCellColor, type GuildMark } from './guild.js';
 import { Messenger } from './messenger.js';
 import { GuildInfoWindow, GuildMakeWindow, GuildWarScoreHud } from '../ui/guildWindows.js';
@@ -59,6 +60,8 @@ export interface Social { guild: Guild; messenger: Messenger; guildWindow: Guild
 const CSS = `
 .label .guild-tag { display: flex; align-items: center; justify-content: center; gap: 3px; color: #ffe08a; font-size: 11px; }
 .label .guild-tag canvas { width: 12px; height: 12px; image-rendering: pixelated; }
+.label .custom-title-tag { display: block; text-align: center; font-size: 11px; font-weight: 600; line-height: 1.2; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000; }
+.label .custom-rank-tag { font-size: 11px; font-weight: 600; }
 `;
 
 let current: Social | null = null;
@@ -213,14 +216,26 @@ export function decorateLabel(character: Character, element: HTMLElement): void 
   const found = current ? current.guild.guildOf(character.id) : null;
   const text = found ? `[${found.mark.name}] ${ROLE_NAMES[found.player.status] ?? ''}`.trim() : '';
   const alliance = found?.mark.allianceName ? `<${found.mark.allianceName}>` : '';
-  const rank = rankLookup ? rankLookup(character.name) : null;
+  const locale: 'en' | 'vi' = currentLanguage() === 'vi' ? 'vi' : 'en';
+  const activeTitle = getActiveCustomTitle(locale);
+  const titleKey = activeTitle ? `${activeTitle.text}|${activeTitle.colorHex}` : '';
+  const rankFromLookup = rankLookup ? rankLookup(character.name) : null;
+  const activeBadge = rankFromLookup ? null : getActiveRankBadge();
+  const rank = rankFromLookup ?? (activeBadge ? { text: formatRankBadgeLabel(activeBadge, locale), colorHex: '#ffd76a' } : null);
   const rankKey = rank ? `${rank.text}|${rank.colorHex}` : '';
-  // The element may show another player next (the name box over the pointed player): the name and rank are in the key.
-  const key = `${character.name}|${found ? `${text}|${alliance}|${found.mark.cells.join('')}` : ''}|${rankKey}`;
+  // The element may show another player next (the name box over the pointed player): name, title and rank are in the key.
+  const key = `${character.name}|${found ? `${text}|${alliance}|${found.mark.cells.join('')}` : ''}|${titleKey}|${rankKey}`;
   if (element.dataset.guild === key) return;
   element.dataset.guild = key;
-  if (!found && !rank) { element.textContent = character.name; return; }
+  if (!found && !activeTitle && !rank) { element.textContent = character.name; return; }
   const nodes: Node[] = [];
+  if (activeTitle) {
+    const titleEl = document.createElement('span');
+    titleEl.className = 'custom-title-tag';
+    titleEl.textContent = activeTitle.text;
+    titleEl.style.color = activeTitle.colorHex;
+    nodes.push(titleEl);
+  }
   if (found) {
     const tag = document.createElement('span');
     tag.className = 'guild-tag';
