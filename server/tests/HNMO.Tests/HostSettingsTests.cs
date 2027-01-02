@@ -634,4 +634,36 @@ public class HostSettingsTests
         Assert.That(() => HostSettingsStore.LoadOrMigrate(path, null, null), Throws.TypeOf<HostSettingsUnreadableException>());
         Assert.That(File.ReadAllText(path), Is.EqualTo("{ broken"));
     }
+
+    /// <summary>A settings file holding only ports reports <c>LauncherEnabled</c> as absent so the caller keeps the program default.</summary>
+    [Test]
+    public void FileHasPropertyDetectsMissingAndExplicitLauncherEnabled()
+    {
+        var portsOnly = Path.Combine(this._tempDir, "ports-only.json");
+        File.WriteAllText(portsOnly, """
+            {
+              "WebPort": 18480,
+              "AdminPort": 18495,
+              "ConnectServerPort": 45606,
+              "DatabasePort": 15844
+            }
+            """);
+
+        var explicitFalse = Path.Combine(this._tempDir, "explicit-false.json");
+        File.WriteAllText(explicitFalse, """
+            {
+              "WebPort": 18480,
+              "LauncherEnabled": false
+            }
+            """);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(HostSettingsStore.FileHasProperty(portsOnly, nameof(HostSettings.LauncherEnabled)), Is.False);
+            Assert.That(HostSettingsStore.FileHasProperty(portsOnly, "WebPort"), Is.True);
+            Assert.That(HostSettingsStore.FileHasProperty(portsOnly, "webport"), Is.True);
+            Assert.That(HostSettingsStore.FileHasProperty(explicitFalse, nameof(HostSettings.LauncherEnabled)), Is.True);
+            Assert.That(HostSettingsStore.FileHasProperty(Path.Combine(this._tempDir, "missing.json"), nameof(HostSettings.LauncherEnabled)), Is.False);
+        });
+    }
 }

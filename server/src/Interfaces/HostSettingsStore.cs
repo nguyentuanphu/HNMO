@@ -523,6 +523,44 @@ public static class HostSettingsStore
     }
 
     /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="settingsPath"/> exists, parses as a JSON object, and explicitly
+    /// contains a property named <paramref name="propertyName"/> (case-insensitive).
+    /// </summary>
+    /// <param name="settingsPath">The settings file path.</param>
+    /// <param name="propertyName">The JSON property name to check.</param>
+    /// <returns><see langword="true"/> if the property is explicitly present; otherwise <see langword="false"/>.</returns>
+    public static bool FileHasProperty(string settingsPath, string propertyName)
+    {
+        try
+        {
+            if (!File.Exists(settingsPath))
+            {
+                return false;
+            }
+
+            using var doc = JsonDocument.Parse(File.ReadAllText(settingsPath));
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                if (string.Equals(prop.Name, propertyName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Loads the settings to change something in them and save them at once. It waits as long as a save for a file which
     /// another program holds, so that a short lock doesn't make the save impossible.
     /// </summary>

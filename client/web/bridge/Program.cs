@@ -317,7 +317,8 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
     }
 
     launcherOptions.SettingsFilePath = settingsPath;
-    if (!HasArg("--Launcher:Enabled"))
+    if (!HasArg("--Launcher:Enabled")
+        && (isNewSettingsFile || HostSettingsStore.FileHasProperty(settingsPath, nameof(HostSettings.LauncherEnabled))))
     {
         launcherOptions.Enabled = hostSettings.LauncherEnabled;
     }
