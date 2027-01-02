@@ -86,6 +86,69 @@ public sealed class PostgresArcaBattleDeliveryLedger
     }
 
     /// <summary>
+    /// Writes a player's Zen and coin reward on the SAME PostgreSQL connection and transaction as the receipt row.
+    /// Returns <c>false</c> immediately when <paramref name="hasBagRoom"/> is <c>false</c>, causing the caller to roll back both receipt and reward.
+    /// </summary>
+    /// <param name="connection">Open PostgreSQL connection.</param>
+    /// <param name="transaction">Active transaction holding the receipt insert.</param>
+    /// <param name="accountLogin">Account login name.</param>
+    /// <param name="characterName">Winning character name.</param>
+    /// <param name="zenDelta">Zen amount to add (&gt;= 0).</param>
+    /// <param name="coinDelta">WCoinC amount to add (&gt;= 0).</param>
+    /// <param name="hasBagRoom">Whether the player's bag has room for accompanying item rewards.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns><c>true</c> if rewards were written inside the transaction; <c>false</c> if refused (e.g. full bag).</returns>
+    public static async Task<bool> WritePlayerRewardAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        string accountLogin,
+        string characterName,
+        int zenDelta,
+        int coinDelta,
+        bool hasBagRoom,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(transaction);
+        if (!hasBagRoom)
+        {
+            return false;
+        }
+
+        if (zenDelta > 0 && !string.IsNullOrWhiteSpace(characterName))
+        {
+            await using var zenCmd = new NpgsqlCommand(
+                """
+                UPDATE data."Character"
+                SET "Money" = LEAST(2000000000, ("Money"::bigint + $1))::integer
+                WHERE lower("Name") = lower($2)
+                """,
+                connection,
+                transaction);
+            zenCmd.Parameters.Add(new() { Value = (long)zenDelta });
+            zenCmd.Parameters.Add(new() { Value = characterName });
+            await zenCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (coinDelta > 0 && !string.IsNullOrWhiteSpace(accountLogin))
+        {
+            await using var coinCmd = new NpgsqlCommand(
+                """
+                UPDATE data."Account"
+                SET "WCoinC" = ("WCoinC"::bigint + $1)::integer
+                WHERE lower("LoginName") = lower($2)
+                """,
+                connection,
+                transaction);
+            coinCmd.Parameters.Add(new() { Value = (long)coinDelta });
+            coinCmd.Parameters.Add(new() { Value = accountLogin });
+            await coinCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Executes the receipt insert and the player's reward write (items, Zen, or coins) inside ONE PostgreSQL transaction.
     /// Guarantees both-or-neither semantics: if the receipt already exists, returns <c>false</c> without running the reward;
     /// if <paramref name="writeRewardAsync"/> returns <c>false</c> (e.g. full bag) or throws, rolls back the entire transaction.

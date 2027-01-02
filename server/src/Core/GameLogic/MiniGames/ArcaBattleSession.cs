@@ -238,6 +238,110 @@ public sealed class ArcaBattleSession
     }
 
     /// <summary>
+    /// Ends the active battle (if still running), persists <see cref="ArcaBattleRewardStatus.Pending"/> records for every registered winner,
+    /// and delivers each winner through <paramref name="deliverWinnerAsync"/> (typically wired to <c>RealmHost.DeliverArcaBattleRewardAsync</c>).
+    /// Outcomes: <c>true</c> → <see cref="ArcaBattleRewardStatus.Granted"/>, <c>false</c> (e.g. full bag) → <see cref="ArcaBattleRewardStatus.Pending"/>,
+    /// exception (e.g. lost connection before commit) → <see cref="ArcaBattleRewardStatus.Unknown"/>.
+    /// </summary>
+    /// <param name="deliverWinnerAsync">Transactional delivery delegate taking (battleId, characterName, winnerScore, cancellationToken).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Number of winners newly granted during this call.</returns>
+    public async ValueTask<int> CompleteBattleAndPayWinnersAsync(
+        Func<string, string, int, CancellationToken, Task<bool>> deliverWinnerAsync,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(deliverWinnerAsync);
+
+        lock (this._gate)
+        {
+            if (this.Engine.Phase == ArcaBattlePhase.Battle)
+            {
+                this.Engine.TryEndBattle();
+            }
+        }
+
+        this.RecordWinnersPending();
+
+        string battleId;
+        List<(string Name, int Score)> pendingWinners = [];
+        lock (this._gate)
+        {
+            if (this.Engine.Phase != ArcaBattlePhase.Ended
+                || this.Engine.LastResult is not { WinnerGuild: not null })
+            {
+                return 0;
+            }
+
+            battleId = this._battleId;
+        }
+
+        this._stateStore.Update<ArcaBattleRewardState>(this._stateFile, StateSectionKey, current =>
+        {
+            var next = current ?? new ArcaBattleRewardState();
+            foreach (var rec in next.Records.Values)
+            {
+                if (string.Equals(rec.BattleId, battleId, StringComparison.OrdinalIgnoreCase)
+                    && rec.Status == ArcaBattleRewardStatus.Pending)
+                {
+                    rec.Status = ArcaBattleRewardStatus.InProgress;
+                    pendingWinners.Add((rec.CharacterName, rec.WinnerScore));
+                }
+            }
+
+            return next;
+        });
+
+        var grantedCount = 0;
+        for (var i = 0; i < pendingWinners.Count; i++)
+        {
+            var (charName, score) = pendingWinners[i];
+            var key = MakeKey(battleId, charName);
+            bool? delivered;
+            try
+            {
+                delivered = await deliverWinnerAsync(battleId, charName, score, cancellationToken).ConfigureAwait(false);
+            }
+#pragma warning disable CA1031 // Lost connection or uncertain error must stay Unknown (never blind retry).
+            catch
+#pragma warning restore CA1031
+            {
+                delivered = null;
+            }
+
+            var now = this._clock.UtcNow;
+            this._stateStore.Update<ArcaBattleRewardState>(this._stateFile, StateSectionKey, current =>
+            {
+                var next = current ?? new ArcaBattleRewardState();
+                if (next.Records.TryGetValue(key, out var rec))
+                {
+                    switch (delivered)
+                    {
+                        case true:
+                            rec.Status = ArcaBattleRewardStatus.Granted;
+                            rec.GrantedAtUtc = now;
+                            break;
+                        case false:
+                            rec.Status = ArcaBattleRewardStatus.Pending;
+                            break;
+                        default:
+                            rec.Status = ArcaBattleRewardStatus.Unknown;
+                            break;
+                    }
+                }
+
+                return next;
+            });
+
+            if (delivered == true)
+            {
+                grantedCount++;
+            }
+        }
+
+        return grantedCount;
+    }
+
+    /// <summary>
     /// Persists a <see cref="ArcaBattleRewardStatus.Pending"/> record for every registered member of the winning guild
     /// (online or offline), then attempts delivery for online entered winners. Failed or bag-full deliveries stay
     /// <see cref="ArcaBattleRewardStatus.Pending"/> for retry or next login; granted rewards are never paid twice.

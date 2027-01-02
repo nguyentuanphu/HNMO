@@ -129,6 +129,47 @@ public sealed class RealmHost(HostExtensions? extensions = null)
             cancellationToken);
     }
 
+    /// <summary>
+    /// Ends an active Arca Battle and pays every winning member through <see cref="DeliverArcaBattleRewardAsync"/>
+    /// with Zen, coins, and bag-space check running inside the SAME PostgreSQL connection and transaction as the receipt row.
+    /// </summary>
+    /// <param name="session">The Arca Battle session.</param>
+    /// <param name="connectionString">Realm PostgreSQL connection string.</param>
+    /// <param name="resolveReward">Resolves (accountLogin, zenDelta, coinDelta, hasBagRoom) for a winning character name.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Number of winners newly granted.</returns>
+    public static ValueTask<int> CompleteArcaBattleAndPayWinnersAsync(
+        HNMO.GameLogic.MiniGames.ArcaBattleSession session,
+        string connectionString,
+        Func<string, (string AccountLogin, int Zen, int Coins, bool HasBagRoom)> resolveReward,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(resolveReward);
+
+        return session.CompleteBattleAndPayWinnersAsync(
+            (battleId, charName, score, ct) =>
+            {
+                var (accountLogin, zen, coins, hasBagRoom) = resolveReward(charName);
+                return DeliverArcaBattleRewardAsync(
+                    connectionString,
+                    battleId,
+                    charName,
+                    score,
+                    (conn, tx, innerCt) => HNMO.Persistence.EntityFramework.PostgresArcaBattleDeliveryLedger.WritePlayerRewardAsync(
+                        conn,
+                        tx,
+                        accountLogin,
+                        charName,
+                        zen,
+                        coins,
+                        hasBagRoom,
+                        innerCt),
+                    ct);
+            },
+            cancellationToken);
+    }
+
     /// <summary>Verifies that a configured shared account store supports two-phase commit before accepting players.</summary>
     /// <param name="store">The configured shared account store.</param>
     /// <param name="realm">The realm profile.</param>
