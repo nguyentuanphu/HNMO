@@ -22,8 +22,10 @@ internal sealed class Batch97PostgresArcaRewardSqlTests
         {
             Assert.That(PostgresArcaBattleDeliveryLedger.CreditZenSql, Does.Contain("data.\"ItemStorage\""));
             Assert.That(PostgresArcaBattleDeliveryLedger.CreditZenSql, Does.Contain("InventoryId"));
+            Assert.That(PostgresArcaBattleDeliveryLedger.CreditZenSql, Does.Contain("GREATEST(\"Money\""));
             Assert.That(PostgresArcaBattleDeliveryLedger.CreditZenSql, Does.Contain("LEAST(2000000000"));
             Assert.That(PostgresArcaBattleDeliveryLedger.CreditCoinsSql, Does.Contain("data.\"Account\""));
+            Assert.That(PostgresArcaBattleDeliveryLedger.CreditCoinsSql, Does.Contain("GREATEST(\"WCoinC\""));
             Assert.That(PostgresArcaBattleDeliveryLedger.CreditCoinsSql, Does.Contain("LEAST(2000000000"));
         });
     }

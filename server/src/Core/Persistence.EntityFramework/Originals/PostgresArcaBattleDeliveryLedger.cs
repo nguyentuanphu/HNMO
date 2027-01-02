@@ -28,19 +28,19 @@ public sealed class PostgresArcaBattleDeliveryLedger
     /// <summary>Maximum Zen or WCoinC balance enforced during transactional reward payout.</summary>
     public const int MaxCurrencyBalance = 2_000_000_000;
 
-    /// <summary>Parameterized SQL crediting Zen to the character's inventory <c>ItemStorage</c> row.</summary>
+    /// <summary>Parameterized SQL crediting Zen to the character's inventory <c>ItemStorage</c> row without ever lowering an existing balance above the limit.</summary>
     public const string CreditZenSql =
         """
         UPDATE data."ItemStorage"
-        SET "Money" = LEAST(2000000000, ("Money"::bigint + $1))::integer
+        SET "Money" = GREATEST("Money", LEAST(2000000000, ("Money"::bigint + $1))::integer)
         WHERE "Id" = (SELECT "InventoryId" FROM data."Character" WHERE lower("Name") = lower($2))
         """;
 
-    /// <summary>Parameterized SQL crediting WCoinC to the account row with the same upper limit as Zen.</summary>
+    /// <summary>Parameterized SQL crediting WCoinC to the account row without ever lowering an existing balance above the limit.</summary>
     public const string CreditCoinsSql =
         """
         UPDATE data."Account"
-        SET "WCoinC" = LEAST(2000000000, ("WCoinC"::bigint + $1))::integer
+        SET "WCoinC" = GREATEST("WCoinC", LEAST(2000000000, ("WCoinC"::bigint + $1))::integer)
         WHERE lower("LoginName") = lower($2)
         """;
 

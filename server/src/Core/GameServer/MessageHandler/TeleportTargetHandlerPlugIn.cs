@@ -11,6 +11,7 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions;
 using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
+using TeleportTarget = HNMO.Network.Packets.ClientToServer.TeleportTarget;
 
 /// <summary>Brings another member of the party to a place with a skill.</summary>
 [PlugIn]
