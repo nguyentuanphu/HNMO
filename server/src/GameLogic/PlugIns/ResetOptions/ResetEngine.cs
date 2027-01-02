@@ -153,7 +153,8 @@ public sealed class ResetEngine
                 copy.LastAtUtc = record.LastAtUtc;
                 copy.LevelTierPoints = new Dictionary<int, int>(record.LevelTierPoints);
                 copy.DayKey = this.Clock.DayKey(nowUtc);
-                if (record.DayKey == copy.DayKey)
+                var farAhead = !string.IsNullOrEmpty(record.DayKey) && IsClockFarAhead(record.DayKey, copy.DayKey, maxDaysAhead: 2);
+                if (!string.IsNullOrEmpty(record.DayKey) && string.CompareOrdinal(copy.DayKey, record.DayKey) <= 0 && !farAhead)
                 {
                     copy.DayResets = record.DayResets;
                     copy.DayRelifes = record.DayRelifes;
@@ -395,7 +396,13 @@ public sealed class ResetEngine
             var data = this.Store.Data;
             var record = this.RecordLocked(subject);
             var day = this.Clock.DayKey(nowUtc);
-            if (record.DayKey != day)
+            var farAhead = !string.IsNullOrEmpty(record.DayKey) && IsClockFarAhead(record.DayKey, day, maxDaysAhead: 2);
+            if (farAhead)
+            {
+                System.Diagnostics.Trace.TraceWarning($"ResetOptions: stored day {record.DayKey} for {subject.CharacterId} is more than 2 days ahead of {day}; resetting to {day} (wrong clock).");
+            }
+
+            if (string.IsNullOrEmpty(record.DayKey) || string.CompareOrdinal(day, record.DayKey) > 0 || farAhead)
             {
                 record.DayKey = day;
                 record.DayResets = 0;
@@ -628,4 +635,9 @@ public sealed class ResetEngine
 
         return record;
     }
+
+    private static bool IsClockFarAhead(string storedKey, string todayKey, int maxDaysAhead)
+        => DateOnly.TryParseExact(storedKey, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var stored)
+           && DateOnly.TryParseExact(todayKey, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var today)
+           && stored.DayNumber - today.DayNumber > maxDaysAhead;
 }
