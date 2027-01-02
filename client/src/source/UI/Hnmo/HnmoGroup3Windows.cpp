@@ -564,6 +564,8 @@ void CHnmoTimetableWindow::BindModel(Rml::DataModelConstructor& c, TimetableRmlM
     rowStruct.RegisterMember("maps", &TimetableRowItem::maps);
     rowStruct.RegisterMember("drops", &TimetableRowItem::drops);
     rowStruct.RegisterMember("remind_label", &TimetableRowItem::remindLabel);
+    rowStruct.RegisterMember("watch_room_id", &TimetableRowItem::watchRoomId);
+    rowStruct.RegisterMember("watch_label", &TimetableRowItem::watchLabel);
     rowStruct.RegisterMember("next_start", &TimetableRowItem::nextStart);
     rowStruct.RegisterMember("active", &TimetableRowItem::active);
     rowStruct.RegisterMember("reminded", &TimetableRowItem::reminded);

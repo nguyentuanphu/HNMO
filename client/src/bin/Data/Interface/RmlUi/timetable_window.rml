@@ -17,6 +17,7 @@
 			</div>
 			<div class="hnmo-row-side" data-class-hnmo-hint="r.active">{{r.status}}</div>
 			<div class="hnmo-btn" data-if="r.next_start > 0" data-event-click="tt_toggle_remind(r.id, r.next_start)">{{r.remind_label}}</div>
+			<div class="hnmo-btn" data-if="r.watch_room_id != ''" data-event-click="tt_watch_live(r.watch_room_id)">{{r.watch_label}}</div>
 		</div>
 	</div>
 	<div class="hnmo-footer">

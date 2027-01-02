@@ -135,6 +135,8 @@ struct TimetableRowItem
     Rml::String maps;
     Rml::String drops;
     Rml::String remindLabel;
+    Rml::String watchRoomId;
+    Rml::String watchLabel;
     std::int64_t nextStart = 0;
     bool active = false;
     bool reminded = false;
