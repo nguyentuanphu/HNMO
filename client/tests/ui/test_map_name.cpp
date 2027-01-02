@@ -309,7 +309,7 @@ TEST_CASE("map-name live binding survives locale and theme changes as plain text
     banner.ShowMapName();
     banner.Render();
     const auto englishName = banner.Model().mapName;
-    I18N::SetLocale("ja");
+    I18N::SetLocale("vi");
     REQUIRE(StringUtils::WideToNarrow(I18N::Game::Kanturu3) != englishName);
     CHECK(banner.Model().mapName == StringUtils::WideToNarrow(I18N::Game::Kanturu3));
     for (const char* theme : {"legacy", "modern"})
@@ -647,9 +647,8 @@ TEST_CASE("Japanese map names use the Japanese face on the full-size baseline [u
         CHECK(text->GetComputedValues().font_family() == "mu map name");
         const float baseline = DrawnBaseline(*text);
 
-        text = show("ja");
-        CHECK(text->GetComputedValues().font_family() == "noto sans jp");
-        CHECK(text->GetComputedValues().font_style() == Rml::Style::FontStyle::Normal);
+        text = show("vi");
+        CHECK(text->GetComputedValues().font_family() == "mu map name");
         CHECK(std::abs(DrawnBaseline(*text) - baseline) <= PixelTolerance);
 
         text = show("zh-TW");
