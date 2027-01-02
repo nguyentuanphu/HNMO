@@ -339,10 +339,16 @@ internal static class HostUpdatePlanner
         return nowUtc >= last + CheckEvery;
     }
 
-    /// <summary>Whether the optional Hub trial-offer check is due (at most once every <see cref="TrialCheckEvery"/>).</summary>
+    /// <summary>
+    /// Whether the optional Hub trial-offer check is due. Normal hosts check at most once every
+    /// <see cref="TrialCheckEvery"/> (7 days); hosts with a scheduled/ready/countdown trial re-check
+    /// at most once a day (<see cref="CheckEvery"/>) so a withdrawn trial is caught before install.
+    /// </summary>
     public static bool IsTrialCheckDue(HostUpdateState state, DateTime nowUtc) =>
         state.LastTrialCheckUtc is not { } last
-        || nowUtc >= last + TrialCheckEvery
+        || nowUtc >= last + (state.TestVersion && state.Phase is HostUpdatePhases.Scheduled or HostUpdatePhases.Ready or HostUpdatePhases.Countdown
+            ? CheckEvery
+            : TrialCheckEvery)
         || nowUtc < last - TimeSpan.FromDays(1);
 
     /// <summary>

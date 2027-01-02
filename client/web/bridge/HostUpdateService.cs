@@ -369,6 +369,32 @@ internal sealed class HostUpdateService
 
         // The state already says "preparing" or "installing" (saved), so a crash here is handled at the next start.
         var install = run == HostUpdateAction.Install;
+        if (!install
+            && this._readTrial is not null
+            && TunnelEndpoints.ReadSignedHostReceipt(this._saveDir) is not null)
+        {
+            var beforePrepare = Load(this.StatePath);
+            var nowBeforePrepare = this._time.GetUtcNow().UtcDateTime;
+            if (beforePrepare.TestVersion
+                && (beforePrepare.LastTrialCheckUtc is not { } lastTrial || nowBeforePrepare >= lastTrial + HostUpdatePlanner.CheckEvery))
+            {
+                var (trialRelease, tProblem, _) = await this._readTrial(cancellationToken).ConfigureAwait(false);
+                var trialStillOffered = tProblem is null && trialRelease is not null;
+                await this.MutateAsync(
+                    (s, now, _, _, actions) =>
+                    {
+                        s = s with { LastTrialCheckUtc = now };
+                        return trialStillOffered ? s : HostUpdatePlanner.DropWithdrawnTrial(s, actions);
+                    },
+                    cancellationToken).ConfigureAwait(false);
+                if (!trialStillOffered)
+                {
+                    this._logger.LogWarning("Host update: scheduled trial was withdrawn or Hub did not answer before prepare ({Problem}); schedule dropped.", tProblem ?? "no-offer");
+                    return;
+                }
+            }
+        }
+
         HostUpdateOutcome result;
         try
         {
