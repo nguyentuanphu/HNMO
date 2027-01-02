@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlugIns.UltimateAutoPlay;
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Threading;
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Views;
@@ -26,6 +27,7 @@ public sealed class UltimateAutoPlayPlugIn :
 {
     private static readonly TimeSpan VipCheckInterval = TimeSpan.FromSeconds(5);
     private readonly ConcurrentDictionary<Player, int> _lastSentVipLevel = new();
+    private readonly ConcurrentDictionary<Player, (GameMapDefinition Map, byte X, byte Y)> _preEventHuntingSpots = new();
     private IGameContext? _gameContext;
 
     /// <summary>The time of the next run, for each game server: they share this instance.</summary>
@@ -96,6 +98,13 @@ public sealed class UltimateAutoPlayPlugIn :
         if (currentState != PlayerState.EnteredWorld)
         {
             this._lastSentVipLevel.TryRemove(player, out _);
+            if (currentState == PlayerState.Disconnected
+                || currentState == PlayerState.Finished
+                || currentState == PlayerState.CharacterSelection
+                || currentState == PlayerState.Authenticated)
+            {
+                this._preEventHuntingSpots.TryRemove(player, out _);
+            }
         }
     }
 
@@ -126,7 +135,68 @@ public sealed class UltimateAutoPlayPlugIn :
                 var realmJson = SeasonNineSystems.SeasonNineSystemsPlugIn.BuildRealmClientStateJson(gameContext, await SeasonNineSystems.ClosedForPlayer.HiddenAsync(player).ConfigureAwait(false), vipLevel);
                 await player.InvokeViewPlugInAsync<IHnmoSeasonNineClientViewPlugIn>(p => p.ShowSeasonNineClientStateAsync(realmJson)).ConfigureAwait(false);
             }
+
+            await this.RunOnlineAutoPlayTravelHooksAsync(player).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Runs online Auto Play travel hooks (auto-join event + return to hunting spot, and map progression by level)
+    /// for live players with Auto Play active. Offline players and bots handle these in their own loops.
+    /// Does not run town restock/sell online because the desktop and web clients already do that themselves.
+    /// </summary>
+    internal async ValueTask RunOnlineAutoPlayTravelHooksAsync(Player player, IHubFeatureGate? featureGate = null)
+    {
+        if (player is Offline.OfflinePlayer
+            || player is Bots.BotPlayer
+            || player.SelectedCharacter is null
+            || player.CurrentMap is null)
+        {
+            return;
+        }
+
+        // Return to saved hunting spot after an auto-joined event ends.
+        if (player.CurrentMiniGame is null
+            && player.IsAlive
+            && player.PlayerState.CurrentState == PlayerState.EnteredWorld
+            && this._preEventHuntingSpots.TryRemove(player, out var spot))
+        {
+            var returnGate = new ExitGate
+            {
+                Map = spot.Map,
+                X1 = spot.X,
+                X2 = spot.X,
+                Y1 = spot.Y,
+                Y2 = spot.Y,
+            };
+            await player.WarpToAsync(returnGate).ConfigureAwait(false);
+            return;
+        }
+
+        if (!MuHelper.HumanLoopAutoPlayService.IsAutoPlayRunning(player)
+            || MuHelper.HumanLoopAutoPlayService.IsBlockedForAutoTravel(player))
+        {
+            return;
+        }
+
+        var isClassic = ClassicRules.Active;
+        var candidates = isClassic ? new[] { "BC", "DS" } : new[] { "BC", "DS", "CC" };
+        var savedMap = player.CurrentMap.Definition;
+        var savedPos = player.Position;
+        var joined = await MuHelper.HumanLoopAutoPlayService.TryAutoJoinLiveEventAsync(
+            player,
+            candidates,
+            hasValidTicket: MuHelper.HumanLoopAutoPlayService.HasEventTicketInBag,
+            tryEnterEvent: MuHelper.HumanLoopAutoPlayService.TryEnterScheduledMiniGameAsync,
+            isClassicSeason: isClassic,
+            featureGate: featureGate).ConfigureAwait(false);
+        if (joined is not null)
+        {
+            this._preEventHuntingSpots[player] = (savedMap, savedPos.X, savedPos.Y);
+            return;
+        }
+
+        await MuHelper.HumanLoopAutoPlayService.TryProgressLiveMapFromWarpListAsync(player, featureGate).ConfigureAwait(false);
     }
 
     /// <inheritdoc />

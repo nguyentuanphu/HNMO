@@ -412,6 +412,73 @@ public sealed class HumanLoopAutoPlayService
     public static bool IsAutoPlayRunning(Player player)
         => (player.Attributes?[Stats.IsMuHelperActive] ?? 0) > 0;
 
+    /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="player"/> must not be automatically moved to another map or event
+    /// (dead, trading, in a shop/vault/mix window, already in an event or duel, or in a multi-member party).
+    /// </summary>
+    public static bool IsBlockedForAutoTravel(Player player)
+        => !player.IsAlive
+           || player.PlayerState.CurrentState != PlayerState.EnteredWorld
+           || player.OpenedNpc is not null
+           || player.BackupInventory is not null
+           || player.CurrentMiniGame is not null
+           || player.DuelRoom is not null
+           || player.Party is { PartyList.Count: > 1 };
+
+    /// <summary>Checks whether <paramref name="player"/> carries a valid entry ticket for <paramref name="eventCode"/> (<c>BC</c>, <c>DS</c>, or <c>CC</c>).</summary>
+    public static bool HasEventTicketInBag(Player player, string eventCode)
+    {
+        if (player.Inventory is null)
+        {
+            return false;
+        }
+
+        return eventCode switch
+        {
+            "BC" => player.Inventory.Items.Any(i => i.Definition is { Group: 13, Number: 18 }),
+            "DS" => player.Inventory.Items.Any(i => i.Definition is { Group: 14, Number: 19 }),
+            "CC" => player.Inventory.Items.Any(i => i.Definition is { Group: 13, Number: 29 }),
+            _ => false,
+        };
+    }
+
+    /// <summary>Attempts to enter a scheduled <c>BC</c>, <c>DS</c>, or <c>CC</c> mini-game using a matching ticket in the bag.</summary>
+    public static async ValueTask<bool> TryEnterScheduledMiniGameAsync(Player player, string eventCode)
+    {
+        if (player.Inventory is null || player.SelectedCharacter?.CharacterClass is null)
+        {
+            return false;
+        }
+
+        var (miniGameType, ticket) = eventCode switch
+        {
+            "BC" => (MiniGameType.BloodCastle, player.Inventory.Items.FirstOrDefault(i => i.Definition is { Group: 13, Number: 18 })),
+            "DS" => (MiniGameType.DevilSquare, player.Inventory.Items.FirstOrDefault(i => i.Definition is { Group: 14, Number: 19 })),
+            "CC" => (MiniGameType.ChaosCastle, player.Inventory.Items.FirstOrDefault(i => i.Definition is { Group: 13, Number: 29 })),
+            _ => (MiniGameType.Undefined, null),
+        };
+        if (miniGameType == MiniGameType.Undefined || ticket is null)
+        {
+            return false;
+        }
+
+        var level = (int)(player.Attributes?[Stats.Level] ?? 1);
+        var isSpecial = player.SelectedCharacter.IsSpecialCharacter();
+        var def = player.GameContext.Configuration.MiniGameDefinitions
+            .FirstOrDefault(d => d.Type == miniGameType
+                && d.Entrance is not null
+                && level >= (isSpecial ? d.MinimumSpecialCharacterLevel : d.MinimumCharacterLevel)
+                && level <= (isSpecial ? d.MaximumSpecialCharacterLevel : d.MaximumCharacterLevel));
+        if (def is null)
+        {
+            return false;
+        }
+
+        var action = new PlayerActions.MiniGames.EnterMiniGameAction();
+        await action.TryEnterMiniGameAsync(player, miniGameType, def.GameLevel, ticket.ItemSlot).ConfigureAwait(false);
+        return player.CurrentMiniGame is not null;
+    }
+
     /// <summary>Records a PvP attack initiated by <paramref name="attacker"/> against <paramref name="defender"/>.</summary>
     public static void RecordPvpAttack(Player attacker, Player defender)
     {
@@ -999,10 +1066,10 @@ public sealed class HumanLoopAutoPlayService
         IHubFeatureGate? featureGate = null)
     {
         ArgumentNullException.ThrowIfNull(player);
-        if (!player.IsAlive
+        if (IsBlockedForAutoTravel(player)
             || player.SelectedCharacter is not { } character
             || !IsHumanLoopFeatureAllowed(player, static c => c.AutoMapProgression, featureGate)
-            || player.CurrentMiniGame is not null)
+            || !GetCharacterPreferences(character.Id).AutoMapProgressionEnabled)
         {
             return false;
         }
@@ -1011,6 +1078,7 @@ public sealed class HumanLoopAutoPlayService
         var targetWarp = player.GameContext.Configuration.WarpList
             .Where(warp => warp.Gate?.Map is { } map
                 && character.GetEffectiveMoveLevelRequirement(warp.LevelRequirement) <= level
+                && warp.Costs <= player.Money
                 && !map.TryGetRequirementError(player, out _))
             .OrderByDescending(warp => warp.LevelRequirement)
             .FirstOrDefault();
@@ -1021,6 +1089,11 @@ public sealed class HumanLoopAutoPlayService
         }
 
         if (player.CurrentMap?.Definition.Number == gate.Map.Number)
+        {
+            return false;
+        }
+
+        if (targetWarp.Costs > 0 && !player.TryRemoveMoney(targetWarp.Costs))
         {
             return false;
         }
@@ -1202,8 +1275,7 @@ public sealed class HumanLoopAutoPlayService
         ArgumentNullException.ThrowIfNull(hasValidTicket);
         ArgumentNullException.ThrowIfNull(tryEnterEvent);
 
-        if (!player.IsAlive
-            || player.CurrentMiniGame is not null
+        if (IsBlockedForAutoTravel(player)
             || !IsHumanLoopFeatureAllowed(player, static c => c.AutoJoinEvents, featureGate)
             || !GetCharacterPreferences(player.SelectedCharacter?.Id ?? Guid.Empty).AutoJoinEventsEnabled)
         {
