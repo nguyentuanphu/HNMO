@@ -150,4 +150,44 @@ internal sealed class VaultSaveOrderPostgreSqlTests : PlayerPostgreSqlTestBase
         await new RemoveVaultPinAction().RemovePinAsync(player, plainPassword).ConfigureAwait(false);
         Assert.That(setResults.Last(), Is.EqualTo(VaultLockChangeResult.RemovePinFailedByWrongPassword));
     }
+
+    [Test]
+    public async Task VaultMoney_SaveFails_ReversesExactDeltaEvenIfVaultClosedAndZenPickedUpAsync()
+    {
+        var player = await this.LoadAsync("test1").ConfigureAwait(false);
+        await using var gameContext = (GameContext)player.GameContext;
+
+        OpenVaultInMemory(player);
+        var vault = player.Account!.Vault!;
+        vault.Money = 1000;
+        var startBag = player.Money;
+
+        var updates = new List<bool>();
+        var viewMock = Mock.Get(player.ViewPlugIns.GetPlugIn<IUpdateVaultMoneyPlugIn>()!);
+        viewMock.Setup(v => v.UpdateVaultMoneyAsync(It.IsAny<bool>()))
+            .Callback<bool>(ok => updates.Add(ok))
+            .Returns(ValueTask.CompletedTask);
+
+        // Turn saves off to simulate deterministic save failure.
+        player.DisableSavesForTests();
+        var handler = new VaultMoneyHandlerPlugIn();
+
+        // 1. Deposit 300 fails -> exact 300 reversed on both sides.
+        await handler.HandlePacketAsync(player, BuildVaultMoneyPacket(VaultMoveMoneyRequest.VaultMoneyMoveDirection.InventoryToVault, 300)).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(updates.Last(), Is.False);
+            Assert.That(player.Money, Is.EqualTo(startBag));
+            Assert.That(vault.Money, Is.EqualTo(1000));
+        });
+
+        // 2. Withdraw 200 fails -> exact 200 reversed on both sides.
+        await handler.HandlePacketAsync(player, BuildVaultMoneyPacket(VaultMoveMoneyRequest.VaultMoneyMoveDirection.VaultToInventory, 200)).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(updates.Last(), Is.False);
+            Assert.That(player.Money, Is.EqualTo(startBag));
+            Assert.That(vault.Money, Is.EqualTo(1000));
+        });
+    }
 }

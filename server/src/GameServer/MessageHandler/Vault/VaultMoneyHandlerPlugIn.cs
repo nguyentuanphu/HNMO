@@ -36,17 +36,23 @@ internal class VaultMoneyHandlerPlugIn : IPacketHandlerPlugIn
         }
 
         VaultMoveMoneyRequest request = packet;
+        var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
         if (!player.IsEveryItemStored)
         {
+            await player.ShowBlueMessageAsync(isVi
+                ? "Hãy cất vật phẩm ở cửa sổ khác vào túi đồ trước."
+                : "Put the items from the other window back into your bag first.").ConfigureAwait(false);
             await player.InvokeViewPlugInAsync<IUpdateVaultMoneyPlugIn>(p => p.UpdateVaultMoneyAsync(false)).ConfigureAwait(false);
             return;
         }
 
+        // Capture the vault reference before saving so a concurrent dialog close/map change cannot lose Zen during undo.
+        var openedVault = player.Vault;
         bool moved;
         switch (request.Direction)
         {
             case VaultMoveMoneyRequest.VaultMoneyMoveDirection.InventoryToVault:
-                moved = player.TryDepositVaultMoney(request.Amount);
+                moved = player.TryDepositVaultMoney(request.Amount, recordLog: false);
                 break;
             case VaultMoveMoneyRequest.VaultMoneyMoveDirection.VaultToInventory:
                 if (player.IsVaultLocked)
@@ -56,7 +62,7 @@ internal class VaultMoneyHandlerPlugIn : IPacketHandlerPlugIn
                     return;
                 }
 
-                moved = player.TryTakeVaultMoney(request.Amount);
+                moved = player.TryTakeVaultMoney(request.Amount, recordLog: false);
                 break;
             default:
                 return;
@@ -77,25 +83,32 @@ internal class VaultMoneyHandlerPlugIn : IPacketHandlerPlugIn
 
             if (!saved)
             {
-                // Reverse the exact delta on both sides instead of restoring a stale absolute snapshot,
+                // Reverse the exact delta on both sides using the captured vault reference,
                 // so any concurrent Zen gain/spend during SaveProgressAsync is preserved.
                 var amount = (int)request.Amount;
                 if (request.Direction == VaultMoveMoneyRequest.VaultMoneyMoveDirection.InventoryToVault)
                 {
-                    if (player.Vault is { } vault && vault.TryRemoveMoney(amount))
+                    if (openedVault is not null && openedVault.TryRemoveMoney(amount))
                     {
                         player.Money += amount;
                     }
                 }
-                else
+                else if (openedVault is not null && player.TryRemoveMoney(amount))
                 {
-                    if (player.TryRemoveMoney(amount) && player.Vault is { } vault)
-                    {
-                        vault.ItemStorage.Money += amount;
-                    }
+                    openedVault.ItemStorage.Money += amount;
                 }
 
+                await player.ShowBlueMessageAsync(isVi
+                    ? "Không thể lưu thay đổi Zen trong rương đồ. Vui lòng thử lại."
+                    : "Could not save the vault Zen change. Please try again.").ConfigureAwait(false);
                 moved = false;
+            }
+            else if (request.Amount > 0 && player.GameContext is { } gameContext)
+            {
+                var delta = request.Direction == VaultMoveMoneyRequest.VaultMoneyMoveDirection.InventoryToVault
+                    ? -(long)request.Amount
+                    : request.Amount;
+                HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogPlugIn.Get(gameContext)?.RecordVaultZen(player, delta);
             }
         }
 

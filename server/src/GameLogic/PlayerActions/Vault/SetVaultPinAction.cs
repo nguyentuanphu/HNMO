@@ -19,7 +19,17 @@ public class SetVaultPinAction
     /// <param name="accountPassword">The account password.</param>
     public async ValueTask SetPinAsync(Player player, string newPin, string accountPassword)
     {
-        if (player.Account is null || player.IsVaultLocked || !player.IsEveryItemStored)
+        if (!player.IsEveryItemStored)
+        {
+            var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            await player.ShowBlueMessageAsync(isVi
+                ? "Hãy cất vật phẩm ở cửa sổ khác vào túi đồ trước."
+                : "Put the items from the other window back into your bag first.").ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<IShowVaultLockChangeResponse>(p => p.ShowResponseAsync(VaultLockChangeResult.SetPinFailedBecauseLock)).ConfigureAwait(false);
+            return;
+        }
+
+        if (player.Account is null || player.IsVaultLocked)
         {
             await player.InvokeViewPlugInAsync<IShowVaultLockChangeResponse>(p => p.ShowResponseAsync(VaultLockChangeResult.SetPinFailedBecauseLock)).ConfigureAwait(false);
             return;
