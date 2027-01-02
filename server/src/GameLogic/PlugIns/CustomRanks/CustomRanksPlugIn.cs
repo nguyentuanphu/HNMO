@@ -9,9 +9,11 @@ using System.Text;
 using System.Text.Json;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.CustomModules;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Views;
+using HNMO.Interfaces;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -36,7 +38,7 @@ public sealed class CustomRanksPlugIn :
 
     private readonly Dictionary<string, string> _lastResolved = new(StringComparer.OrdinalIgnoreCase);
 
-    private (CustomRankConfiguration Config, CustomRankEngine Engine)? _engine;
+    private (CustomRankConfiguration Config, string PackKey, CustomRankEngine Engine)? _engine;
 
     /// <summary>The time of the next run, for each game server: they share this instance.</summary>
     private readonly PerServerSchedule _schedule = new();
@@ -95,19 +97,24 @@ public sealed class CustomRanksPlugIn :
     /// <inheritdoc />
     public void ForceStart() => this._schedule.ForceStart();
 
-    /// <summary>Gets or creates the engine paired with the active configuration.</summary>
+    /// <summary>Gets or creates the engine paired with the active configuration and current Studio pack slice.</summary>
     /// <returns>The custom rank engine.</returns>
     public CustomRankEngine GetEngine()
     {
         var cfg = this.Configuration ??= new CustomRankConfiguration();
-        if (this._engine is { } cached && ReferenceEquals(cached.Config, cfg))
+        var studioSlice = CustomVisualsSliceBuilder.BuildSlice(ResolveCurrentRealmKey(), DateTimeOffset.UtcNow);
+        var packKey = studioSlice.Enabled
+            ? $"{studioSlice.Revision}:{studioSlice.ExpiresAtUtc?.UtcTicks ?? 0}:{studioSlice.Titles.Count}:{studioSlice.RankBadges.Count}"
+            : "off";
+        if (this._engine is { } cached && ReferenceEquals(cached.Config, cfg) && cached.PackKey == packKey)
         {
             return cached.Engine;
         }
 
         var store = CustomRankStore.Open(cfg.FileName);
-        var engine = new CustomRankEngine(cfg, store);
-        this._engine = (cfg, engine);
+        var effectiveConfig = MergeWithStudioPack(cfg, studioSlice);
+        var engine = new CustomRankEngine(effectiveConfig, store);
+        this._engine = (cfg, packKey, engine);
         return engine;
     }
 
@@ -208,7 +215,8 @@ public sealed class CustomRanksPlugIn :
     public async ValueTask SendStateAsync(Player player, bool requested = true)
     {
         var online = await player.GameContext.GetPlayersAsync().ConfigureAwait(false);
-        var json = this.BuildPayloadJson(player, online);
+        var studioSlice = CustomVisualsSliceBuilder.BuildSlice(ResolveCurrentRealmKey(), DateTimeOffset.UtcNow);
+        var json = this.BuildPayloadJson(player, online, studioSlice);
         await player.InvokeViewPlugInAsync<IHnmoCustomRanksViewPlugIn>(v => v.ShowCustomRanksStateAsync(json, requested)).ConfigureAwait(false);
     }
 
@@ -218,6 +226,7 @@ public sealed class CustomRanksPlugIn :
     public async ValueTask BroadcastSnapshotAsync(IGameContext gameContext)
     {
         var online = await gameContext.GetPlayersAsync().ConfigureAwait(false);
+        var studioSlice = CustomVisualsSliceBuilder.BuildSlice(ResolveCurrentRealmKey(), DateTimeOffset.UtcNow);
         foreach (var viewer in online)
         {
             if (viewer.SelectedCharacter is null)
@@ -225,7 +234,7 @@ public sealed class CustomRanksPlugIn :
                 continue;
             }
 
-            var json = this.BuildPayloadJson(viewer, online);
+            var json = this.BuildPayloadJson(viewer, online, studioSlice);
             await viewer.InvokeViewPlugInAsync<IHnmoCustomRanksViewPlugIn>(v => v.ShowCustomRanksStateAsync(json, requested: false)).ConfigureAwait(false);
         }
     }
@@ -298,22 +307,93 @@ public sealed class CustomRanksPlugIn :
         CustomRankStore.Open(fileName).DeleteCharacter(characterName);
     }
 
+    /// <summary>Merges active Studio pack titles and badges next to configured tiers without mutating <paramref name="config"/>.</summary>
+    /// <param name="config">The host's custom rank configuration.</param>
+    /// <param name="studioSlice">The active Studio visuals slice, or <c>null</c> / disabled when missing or expired.</param>
+    /// <returns>A configuration containing configured tiers plus active Studio pack entries.</returns>
+    public static CustomRankConfiguration MergeWithStudioPack(
+        CustomRankConfiguration config,
+        CustomVisualsSliceBuilder.CustomVisualsSlice? studioSlice)
+    {
+        if (studioSlice is not { Enabled: true } || (studioSlice.Titles.Count == 0 && studioSlice.RankBadges.Count == 0))
+        {
+            return config;
+        }
+
+        var merged = new List<CustomRankTierConfig>(config.Tiers ?? []);
+        var seenIds = new HashSet<string>(
+            merged.Select(t => t.Id).Where(id => !string.IsNullOrWhiteSpace(id)),
+            StringComparer.OrdinalIgnoreCase);
+
+        foreach (var title in studioSlice.Titles)
+        {
+            var sanitizedId = CustomRankStore.SanitizeKey(title.Id);
+            if (sanitizedId is null || !seenIds.Add(sanitizedId))
+            {
+                continue;
+            }
+
+            merged.Add(new CustomRankTierConfig
+            {
+                Id = sanitizedId,
+                Enabled = true,
+                Priority = 100,
+                TitleEn = title.TitleEn,
+                TitleVi = title.TitleVi,
+                ColorHex = title.ColorHex,
+                RequiredAchievementKey = sanitizedId,
+            });
+        }
+
+        foreach (var badge in studioSlice.RankBadges)
+        {
+            var badgeId = $"badge_{badge.TierIndex}";
+            if (!seenIds.Add(badgeId))
+            {
+                continue;
+            }
+
+            merged.Add(new CustomRankTierConfig
+            {
+                Id = badgeId,
+                Enabled = true,
+                Priority = 50 + badge.TierIndex,
+                TitleEn = $"Badge Tier {badge.TierIndex}",
+                TitleVi = $"Huy hiệu bậc {badge.TierIndex}",
+                ColorHex = "#ffd166",
+                RequiredAchievementKey = badgeId,
+            });
+        }
+
+        return new CustomRankConfiguration
+        {
+            Enabled = config.Enabled,
+            ShowByNameplate = config.ShowByNameplate,
+            ShowInChat = config.ShowInChat,
+            FileName = config.FileName,
+            Tiers = merged,
+        };
+    }
+
     /// <summary>Builds the shared JSON state payload delivered to both web and installed game clients (<c>F5 49</c>).</summary>
     /// <param name="config">The custom rank configuration.</param>
     /// <param name="store">The single custom rank store.</param>
     /// <param name="viewer">Optional viewer subject snapshot.</param>
     /// <param name="onlineSubjects">Active online player subjects.</param>
+    /// <param name="studioSlice">Optional active Studio pack visuals slice for the season.</param>
     /// <returns>ASCII-escaped JSON payload.</returns>
     public static string BuildSharedPayloadJson(
         CustomRankConfiguration config,
         CustomRankStore store,
         CustomRankSubject? viewer,
-        IReadOnlyList<CustomRankSubject> onlineSubjects)
+        IReadOnlyList<CustomRankSubject> onlineSubjects,
+        CustomVisualsSliceBuilder.CustomVisualsSlice? studioSlice = null)
     {
-        var engine = new CustomRankEngine(config, store);
+        var effectiveConfig = MergeWithStudioPack(config, studioSlice);
+        var engine = new CustomRankEngine(effectiveConfig, store);
         var activePlayers = new List<object>();
 
-        if (config.Enabled)
+        if (effectiveConfig.Enabled)
         {
             foreach (var sub in onlineSubjects)
             {
@@ -338,8 +418,8 @@ public sealed class CustomRanksPlugIn :
         if (viewer is not null)
         {
             var record = store.GetCharacter(viewer.CharacterName);
-            var unlocked = config.Enabled ? engine.GetUnlockedTiers(viewer) : [];
-            var resolved = config.Enabled ? engine.ResolveActiveTier(viewer) : null;
+            var unlocked = effectiveConfig.Enabled ? engine.GetUnlockedTiers(viewer) : [];
+            var resolved = effectiveConfig.Enabled ? engine.ResolveActiveTier(viewer) : null;
             var grantedIds = record?.AchievementKeys is { Count: > 0 } keys ? keys.ToList() : [];
             var activeId = resolved?.Id ?? string.Empty;
             me = new
@@ -366,7 +446,7 @@ public sealed class CustomRanksPlugIn :
             };
         }
 
-        var tiers = (config.Tiers ?? []).Where(t => t.Enabled).OrderByDescending(t => t.Priority).Select(t => new
+        var tiers = (effectiveConfig.Tiers ?? []).Where(t => t.Enabled).OrderByDescending(t => t.Priority).Select(t => new
         {
             id = t.Id,
             priority = t.Priority,
@@ -395,12 +475,26 @@ public sealed class CustomRanksPlugIn :
         return EscapeNonAscii(JsonSerializer.Serialize(payload, JsonOptions));
     }
 
-    private string BuildPayloadJson(Player viewer, IList<Player> online)
+    /// <summary>Resolves the current server's Studio realm key (<c>s6</c>, <c>s9</c>, <c>arena</c>, or <c>classic</c>).</summary>
+    /// <returns>The normalized realm key.</returns>
+    public static string ResolveCurrentRealmKey()
+    {
+        var instance = HnmoSeasonInstance.Current?.Trim().ToLowerInvariant();
+        return instance switch
+        {
+            "classic-0.97d" or "0.97d" or "classic" => "classic",
+            "s9" or "season9" => "s9",
+            "arena" => "arena",
+            _ => "s6",
+        };
+    }
+
+    private string BuildPayloadJson(Player viewer, IList<Player> online, CustomVisualsSliceBuilder.CustomVisualsSlice studioSlice)
     {
         var cfg = this.Configuration ?? new CustomRankConfiguration();
         var store = CustomRankStore.Open(cfg.FileName);
         var onlineSubjects = online.Where(p => p.SelectedCharacter is not null).Select(BuildSubject).ToList();
         var mySub = viewer.SelectedCharacter is not null ? BuildSubject(viewer) : null;
-        return BuildSharedPayloadJson(cfg, store, mySub, onlineSubjects);
+        return BuildSharedPayloadJson(cfg, store, mySub, onlineSubjects, studioSlice);
     }
 }
