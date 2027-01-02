@@ -82,7 +82,7 @@ public class GuildConcurrencyRaceTests : GuildTestBase
         var recruitId = Guid.NewGuid();
 
         var guildContextMock = new Moq.Mock<HNMO.Persistence.IGuildServerContext>();
-        guildContextMock.Setup(c => c.GuildWithNameExistsAsync(Moq.It.IsAny<string>())).ReturnsAsync(false);
+        guildContextMock.Setup(c => c.GuildWithNameExistsAsync(Moq.It.IsAny<string>())).Returns(ValueTask.FromResult(false));
         guildContextMock.Setup(c => c.CreateNew<HNMO.DataModel.Entities.Guild>()).Returns(guild);
         guildContextMock.Setup(c => c.CreateNew<HNMO.DataModel.Entities.GuildMember>(Moq.It.IsAny<object[]>()))
             .Returns(() => new HNMO.Persistence.BasicModel.GuildMember());
@@ -108,7 +108,7 @@ public class GuildConcurrencyRaceTests : GuildTestBase
 
         var providerMock = new Moq.Mock<HNMO.Persistence.IPersistenceContextProvider>();
         providerMock.Setup(p => p.CreateNewGuildContext()).Returns(guildContextMock.Object);
-        var publisherMock = new Moq.Mock<IGuildChangePublisher>();
+        var publisherMock = new Moq.Mock<HNMO.GuildServer.IGuildChangePublisher>();
         var server = new HNMO.GuildServer.GuildServer(
             publisherMock.Object,
             providerMock.Object,
