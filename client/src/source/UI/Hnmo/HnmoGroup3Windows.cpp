@@ -8,6 +8,7 @@
 #include "UI/Hnmo/HnmoRewards.h"
 #include "UI/Hnmo/HnmoWindowCommon.h"
 #include "UI/QoL/EventsTimetableWindow.h"
+#include "UI/QoL/LiveEventsWatchWindow.h"
 #include "UI/RmlBridge/RmlDocumentVisibility.h"
 #include "UI/RmlBridge/RmlSyncField.h"
 
@@ -647,6 +648,26 @@ void CHnmoTimetableWindow::BindModel(Rml::DataModelConstructor& c, TimetableRmlM
             }
         }
         SyncField(m_View.Binder(), &TimetableRmlModel::rows, "rows", std::move(rows));
+    });
+    c.BindEventCallback("tt_watch_live", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
+        if (args.empty())
+            return;
+        const std::string roomId = args[0].Get<Rml::String>();
+        if (roomId.empty())
+            return;
+        const std::string realm = [&]() -> std::string {
+            const auto& s9State = GameLogic::SeasonNine::SeasonNineClientState::Instance();
+            switch (GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm())
+            {
+            case GameLogic::SeasonNine::RealmKey::Classic: return "classic";
+            case GameLogic::SeasonNine::RealmKey::SeasonNine: return "s9";
+            case GameLogic::SeasonNine::RealmKey::Arena: return "arena";
+            case GameLogic::SeasonNine::RealmKey::SeasonSix:
+            default: return s9State.IsClassicRealm() ? "classic" : (s9State.IsSeasonNineRealm() ? "s9" : "s6");
+            }
+        }();
+        UI::QoL::CLiveEventsWatchWindow::Instance().Open(
+            UI::QoL::LiveWatchOriginScene::InWorld, roomId, realm);
     });
     c.BindEventCallback("tt_close", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Close(); });
 }

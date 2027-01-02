@@ -59,8 +59,8 @@ TEST_CASE("every HNMO window document has an opener in the window menu [ui][hnmo
         if (text.find("template=\"hnmo_window\"") != std::string::npos)
         {
             const std::string stem = file.path().stem().string();
-            // Opened from context menu / NPC shop rather than the U window menu.
-            if (stem == "equipment_inspect_window" || stem == "npc_buyback_window")
+            // Opened from context menu / NPC shop / Timetable rather than the U window menu.
+            if (stem == "equipment_inspect_window" || stem == "npc_buyback_window" || stem == "live_events_watch")
                 continue;
             documents.insert(stem);
         }
