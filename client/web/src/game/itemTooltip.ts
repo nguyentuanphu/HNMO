@@ -18,7 +18,7 @@ import { buxConvert } from '../formats.js';
 import { hellasTooltipLines } from './kalima.js';
 import { pentagramTooltipFor } from './pentagram.js';
 import { talismanTooltipLines } from './talismans.js';
-import { currentLanguage } from '../i18n.js';
+import { currentLanguage, localizedTable } from '../i18n.js';
 import { currentSeason } from '../dataRoot.js';
 import { SOCKET_EMPTY, socketBytes } from './socketBytes.js';
 import { realmFeatures } from './seasonNineClient.js';
@@ -93,7 +93,7 @@ const STATES = new Set(['hasDamage', 'skillBook', 'twoHanded', 'excellent', 'anc
 const HIGHLIGHTS: Record<string, string> = { darkRed: 'white', darkBlue: 'white', darkYellow: 'white', greenBlue: 'green' };
 
 // The desktop's English UI texts the code lines use (Localization/Game.en.resx).
-const T = {
+const T = localizedTable({
   excellent: 'Excellent',
   setItemOptionInfo: 'Set Item option info',
   socketItemOptionInfo: 'Socket Item option info',
@@ -109,10 +109,10 @@ const T = {
     'Defensive skill +%d', 'Max. HP increase +%d', 'Max. SD increase +%d', 'SD auto recovery',
     'SD recovery rate increase +%d%%'] as (string | null)[],
   day: 'Day', hour: 'Hour', minute: 'Minute', second: 'Second', lessThanAMinute: 'Less than 1 minutes',
-};
+});
 
 // The options the code still adds (SetItemAttributes, CalcWingOptions), by their AT_ number's meaning.
-const CODE_OPTION_TEXTS = {
+const CODE_OPTION_TEXTS = localizedTable({
   improveDamage: 'Additional Dmg +%d',
   improveMagic: 'Additional Wizardry Dmg +%d',
   improveCurse: 'Additional Curse Spell +%d',
@@ -130,7 +130,7 @@ const CODE_OPTION_TEXTS = {
   damageAbsorb: 'Absorb %d%% additional damage',
   improveMagicPercent: 'Increase Wizardry Dmg +%d%%',
   improveDamagePercent: 'Increase Damage +%d%%',
-};
+});
 type CodeOption = keyof typeof CODE_OPTION_TEXTS;
 
 // Socket items (CSocketItemMgr::IsSocketItem): weapons and shields by group, and the armour sets 45 to 53.

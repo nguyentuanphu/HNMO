@@ -18,7 +18,7 @@ import type { SocketProblem } from '../game/socketChoice.js';
 import type { Connection } from '../net/connection.js';
 import { BUTTONS, ItemWindow, emptyCells, formatGold } from './itemWindows.js';
 import { prepareDocument } from './rml.js';
-import { currentLanguage } from '../i18n.js';
+import { currentLanguage, localizedTable } from '../i18n.js';
 import { showMenu } from './gameDialogs.js';
 import type { ItemWindowModel, ItemWindows, PickedItem } from './itemWindows.js';
 
@@ -27,7 +27,7 @@ export const MixState = { READY: 0, REQUESTED: 1, FINISHED: 2 } as const;
 export type MixState = (typeof MixState)[keyof typeof MixState];
 
 // The desktop's texts (I18N::Game).
-const TEXT = {
+const TEXT = localizedTable({
   chaos: 'Chaos', regular: 'Regular Combination', chaosWeapon: 'Chaos Weapon Combination', itemOption: 'Item option combination',
   store: 'Store', resurrectSpirit: 'Resurrect spirit', refine: 'Refine', restore: 'Restore', chaosCard: 'Chaos card combination',
   cherry: 'Spirit of Cherry Blossoms', extraction: 'Extraction', assembly: 'Assembly', application: 'Application', destruction: 'Destruction',
@@ -54,24 +54,24 @@ const TEXT = {
   specialItems: 'You can achieve special items with combinations.', golden255: '255 Golden Cherry Blossom Branches',
   sameCherry: 'Only the same type of Cherry Blossoms branches can be uploaded.', selectApplicable: 'Select applicable socket',
   selectDestructible: 'Select destructible socket', castleSenior: ['Brave one,', 'now you have become', 'a lord of the castle.', 'May the blessings', 'of the guardian', 'be upon you.'],
-} as const;
+});
 
 // Why no socket request may be sent (CMixInventory::PrepareSocketMix).
-const SOCKET_PROBLEMS: Record<SocketProblem, string> = {
+const SOCKET_PROBLEMS: Record<SocketProblem, string> = localizedTable({
   sameSphere: 'You cannot apply the same type of Sphere.', selectSocket: 'You must select the socket.',
   alreadyApplied: "It's already applied on the character.", selectDestructible: 'You must select the destructible socket.',
   nothingToDestroy: 'There are no destructible seed spheres.',
-};
+});
 const isSocketMix = (type: MixType): boolean => type === MixType.ATTACH_SOCKET || type === MixType.DETACH_SOCKET;
 
 // The window's title (the former RenderFrame() title switch) and the mix button's tooltip.
-const TITLES: readonly string[] = [TEXT.regular, TEXT.chaosWeapon, TEXT.itemOption, TEXT.store, TEXT.resurrectSpirit, TEXT.refine,
-  TEXT.restore, TEXT.refine, TEXT.chaosCard, TEXT.cherry, TEXT.extraction, TEXT.assembly, TEXT.application, TEXT.destruction];
-const TOOLTIPS: Partial<Record<MixType, string>> = {
+const mixTitle = (type: MixType): string => ([TEXT.regular, TEXT.chaosWeapon, TEXT.itemOption, TEXT.store, TEXT.resurrectSpirit, TEXT.refine,
+  TEXT.restore, TEXT.refine, TEXT.chaosCard, TEXT.cherry, TEXT.extraction, TEXT.assembly, TEXT.application, TEXT.destruction][type] ?? TEXT.chaos);
+const mixTooltip = (type: MixType): string => ({
   [MixType.TRAINER]: TEXT.resurrection, [MixType.OSBOURNE]: TEXT.refine, [MixType.JERRIDON]: TEXT.restore, [MixType.ELPIS]: TEXT.refine,
   [MixType.EXTRACT_SEED]: TEXT.extraction, [MixType.SEED_SPHERE]: TEXT.assembly, [MixType.ATTACH_SOCKET]: TEXT.application,
   [MixType.DETACH_SOCKET]: TEXT.destruction,
-};
+} as Partial<Record<MixType, string>>)[type] ?? TEXT.combining;
 const GOBLIN: MixType[] = [MixType.GOBLIN_NORMAL, MixType.GOBLIN_CHAOSITEM, MixType.GOBLIN_ADD380];
 const SHOWS_SUCCESS: MixType[] = [...GOBLIN, MixType.OSBOURNE, MixType.ELPIS, MixType.TRAINER, MixType.EXTRACT_SEED, MixType.SEED_SPHERE];
 const SHOWS_ZEN: MixType[] = [...GOBLIN, MixType.CASTLE_SENIOR, MixType.TRAINER, MixType.JERRIDON, MixType.EXTRACT_SEED, MixType.SEED_SPHERE,
@@ -231,8 +231,8 @@ export class MixWindow extends ItemWindow<MixModel> {
     this.check();
     const recipes = this.recipes;
     const type = this.mixType;
-    m.title = TITLES[type] ?? TEXT.chaos;
-    m.mix_tooltip = TOOLTIPS[type] ?? TEXT.combining;
+    m.title = mixTitle(type);
+    m.mix_tooltip = mixTooltip(type);
     m.mix_visible = this.state !== MixState.FINISHED;
     m.mix_locked = this.state === MixState.REQUESTED;
     m.show_tax_rate = GOBLIN.includes(type);

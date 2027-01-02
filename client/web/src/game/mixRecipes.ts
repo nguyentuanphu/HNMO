@@ -3,6 +3,7 @@
 // window works out from the items in its grid: which recipe they make, the success rate, the zen it costs, the
 // recipe's ingredients with how far they're met, and the most similar recipe while they make none.
 
+import { localizedTable } from '../i18n.js';
 import { fetchBytes } from '../bmd.js';
 import type { Item } from './inventory.js';
 import { itemDefinition } from './items.js';
@@ -62,7 +63,7 @@ export interface Recipe {
 }
 
 // The text numbers mix.bmd stores in its recipes' names, descriptions and advice (kMixRecipeTexts).
-const RECIPE_TEXTS: Record<number, string> = {
+const RECIPE_TEXTS: Record<number, string> = localizedTable({
   588: 'in case you fail on', 589: 'Please note that', 590: 'the level of items decreases',
   600: 'Item levels must be identical to combine. items are of the same Level', 603: 'create a ticket of Devil Square',
   604: 'Create +10 item', 605: 'Create +11 item', 606: 'During creation of +10 ~ +15 items,', 607: 'notice that there is a possibility',
@@ -77,7 +78,7 @@ const RECIPE_TEXTS: Record<number, string> = {
   2396: 'Scroll of Blood', 2560: 'Cherry Blossoms branches assembly', 2664: 'Seed Extraction', 2665: 'Seed Sphere Assembly',
   2669: 'Seed sphere application', 2670: 'Seed sphere destruction', 2791: 'Complete Secromicon', 2881: 'Golden Box', 2882: 'Silver Box',
   3086: '+14 Item Creation', 3087: '+15 Item Creation', 3758: 'Socket Weapon',
-};
+});
 
 /** GetMixRecipeText: the text of a number in a recipe, empty for one mix.bmd doesn't use. */
 export const recipeText = (id: number): string => RECIPE_TEXTS[id] ?? '';
@@ -296,11 +297,11 @@ function checkItem(r: RecipeItem, s: MixItem): boolean {
 }
 
 /** The texts the source lines put together (I18N::Game). */
-const NAMES = {
+const NAMES = localizedTable({
   rateIncrease: 'Rate increase', level: '+%d', levelAtMost: '+%d or lower', levelAtLeast: '+%d or higher', levelRange: '+%d~%d',
   option: 'option +%d', optionAtMost: 'option +%d or lower', optionAtLeast: 'option +%d or higher', optionRange: 'option +%d~%d',
   count: 'x%d', countAtMost: 'x%d or fewer', countAtLeast: 'x%d or more', countRange: 'x%d~%d',
-};
+});
 
 /** printf's %d / %s, in order. */
 export function format(text: string, ...values: (string | number)[]): string {
