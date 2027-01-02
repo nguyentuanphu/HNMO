@@ -277,9 +277,9 @@ public partial class GameplayRules : ComponentBase
                     magicDef.MaximumValue = targetMaxSpeed;
                 }
 
-                if (await this.ConfigurationSource.GetContextAsync().ConfigureAwait(true) is { } configContext)
+                if (await this.ConfigurationSource.GetContextAsync().ConfigureAwait(true) is { } settingsContext)
                 {
-                    await configContext.SaveChangesAsync().ConfigureAwait(true);
+                    await settingsContext.SaveChangesAsync().ConfigureAwait(true);
                 }
 
                 (this.Services.GetService(typeof(IPendingRestartCoordinator)) as IPendingRestartCoordinator)?.MarkRestartRequired("default", RestartRequiredDomain.Settings);
