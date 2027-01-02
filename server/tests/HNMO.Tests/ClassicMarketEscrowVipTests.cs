@@ -64,9 +64,10 @@ public sealed class ClassicMarketEscrowVipTests
     public void VipUnavailableBenefitsInClassic_NamesCashShopAndLaterSeasonFeatures()
     {
         var unavailable = VipConfiguration.GetUnavailableBenefitsInClassic();
-        Assert.That(unavailable, Does.Contain("DailyCoins"));
-        Assert.That(unavailable, Does.Contain("CashShopDiscounts"));
-        Assert.That(unavailable, Does.Contain("MasterExpBonus"));
-        Assert.That(unavailable, Does.Contain("SocketBonus"));
+        Assert.That(unavailable, Does.Contain("VipLevel.DailyCoins"));
+        Assert.That(unavailable, Does.Contain("ResetVipOptions.CoinsDiscountPercent"));
+        Assert.That(unavailable, Does.Contain("ResetVipOptions.AppliesToRelife"));
+        Assert.That(unavailable, Does.Contain("MultiVaultConfiguration.VipExtraVaults"));
+        Assert.That(unavailable, Does.Contain("MuHelperConfiguration.VipMinLevel"));
     }
 }
