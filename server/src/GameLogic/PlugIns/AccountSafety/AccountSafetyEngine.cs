@@ -442,9 +442,24 @@ public sealed class AccountSafetyEngine
         }
     }
 
+    /// <summary>Grace period after locking during which the owner may reopen the item at once (N127).</summary>
+    public static readonly TimeSpan InstantUnlockGrace = TimeSpan.FromMinutes(10);
+
+    /// <summary>Gets the UTC time until which <paramref name="itemLock"/> can be unlocked immediately, or <c>null</c>.</summary>
+    public static DateTime? InstantUntilOf(SafetyItemLock itemLock, DateTime now)
+    {
+        if (itemLock.UnlockAtUtc is not null)
+        {
+            return null;
+        }
+
+        var until = DateTime.SpecifyKind(itemLock.LockedAtUtc, DateTimeKind.Utc) + InstantUnlockGrace;
+        return now < until ? until : null;
+    }
+
     /// <summary>
-    /// Asks the unlock of an item (the caller checked the second password): at once without a wait, else after
-    /// <see cref="AccountSafetyConfiguration.UnlockWaitHours"/>.
+    /// Asks the unlock of an item (the caller checked the second password): at once without a wait or inside
+    /// <see cref="InstantUnlockGrace"/> (10 minutes after locking), else after <see cref="AccountSafetyConfiguration.UnlockWaitHours"/>.
     /// </summary>
     /// <param name="login">The login name.</param>
     /// <param name="itemId">The item's id.</param>
@@ -477,7 +492,8 @@ public sealed class AccountSafetyEngine
                         return ((ItemLockResult.UnlockWaiting, waiting), pruned);
                     }
 
-                    if (immediate)
+                    var instantGrace = InstantUntilOf(existing, now) is not null;
+                    if (immediate || instantGrace)
                     {
                         record.Locks.Remove(existing);
                         return ((ItemLockResult.Unlocked, null), true);
