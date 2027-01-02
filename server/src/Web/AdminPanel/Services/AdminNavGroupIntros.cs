@@ -14,12 +14,21 @@ public static class AdminNavGroupIntros
 {
     private static readonly IReadOnlyDictionary<string, (string En, string Vi)> Intros = new Dictionary<string, (string En, string Vi)>(StringComparer.Ordinal)
     {
-        ["dashboard"] = (
-            "Dashboard: the state of the host at a glance. It shows players online, the servers and the economy. Look here first when something seems wrong.",
-            "Tổng quan: tình trạng server trong nháy mắt. Hiện người chơi online, các server và kinh tế. Xem ở đây trước khi có gì bất thường."),
-        ["profile"] = (
-            "Host Profile: your server's identity and mail, license plan, money/top-ups/VIP, host control and infrastructure, and team permissions.",
-            "Hồ sơ Host & Kinh doanh: nhận diện và email server, giấy phép, tiền tệ/nạp/VIP, điều hành hạ tầng host và phân quyền đội ngũ."),
+        ["start-here"] = (
+            "Start here: setup wizard, dashboard, seasons, desktop client download, go-online guide, online accounts, and economy overview.",
+            "Bắt đầu: trình hướng dẫn thiết lập, bảng điều khiển, các season, tải client, hướng dẫn mở online, tài khoản online và tổng quan kinh tế."),
+        ["identity-website"] = (
+            "Identity & Website: server name, logo, colors, host profile, website theme, SMTP email, and party voice chat.",
+            "Nhận diện & Web: tên server, logo, màu sắc, hồ sơ server, giao diện website, email SMTP và voice chat party."),
+        ["connection-server"] = (
+            "Connection & Server: server control, domain & HTTPS, host settings, updates, logs, crash watch, diagnostics, and DB log retention.",
+            "Kết nối & Server: điều khiển server, tên miền & HTTPS, cài đặt host, cập nhật, nhật ký, giám sát sự cố, chẩn đoán và dọn nhật ký DB."),
+        ["payments-vip"] = (
+            "Payments & VIP: server plan, payments overview, VietQR bank top-ups, Stripe, top-up milestones, VIP tiers, and coins.",
+            "Thanh toán & VIP: gói server, tổng quan thanh toán, nạp ngân hàng VietQR, Stripe, mốc nạp, gói VIP và tiền tệ."),
+        ["team-access"] = (
+            "Team & Access: team permissions, admin users, 2FA security, API keys, management devices, remote support, audit log, and bug reports.",
+            "Đội ngũ & Quyền: phân quyền nhóm, tài khoản admin, bảo mật 2FA, khóa API, thiết bị quản lý, hỗ trợ từ xa, nhật ký quản trị và báo lỗi."),
         ["shared"] = (
             "Shared (all seasons): player accounts, bans, news and the Discord bridge. They are kept once for every season, so a change here reaches all seasons at once.",
             "Dùng chung (mọi season): tài khoản người chơi, khóa, tin tức và cầu nối Discord. Chúng lưu một lần cho mọi season, nên thay đổi ở đây áp dụng cho tất cả các season cùng lúc."),
@@ -38,9 +47,6 @@ public static class AdminNavGroupIntros
         ["items"] = (
             "Items & crafting: the items of the game, their options, drops and the Chaos Machine mixes. Edits change the game data of this season.",
             "Vật phẩm & chế tạo: vật phẩm trong game, dòng tùy chọn, rớt đồ và công thức Máy Chaos. Sửa ở đây thay đổi dữ liệu game của season này."),
-        ["skills"] = (
-            "Skills & classes: the character classes, their skills and master skill trees. Edits change how every character of this season fights.",
-            "Kỹ năng & lớp: các lớp nhân vật, kỹ năng và cây kỹ năng master. Sửa ở đây thay đổi cách mọi nhân vật của season này chiến đấu."),
         ["world"] = (
             "World & NPCs: maps, monster spawns, NPC shops and helpers, and monster strength. Edits change the world of this season; most count after the map's monsters respawn.",
             "Bản đồ & NPC: bản đồ, điểm xuất hiện quái, cửa hàng và NPC hỗ trợ, và sức mạnh quái. Sửa ở đây thay đổi thế giới của season này; phần lớn có hiệu lực khi quái xuất hiện lại."),
