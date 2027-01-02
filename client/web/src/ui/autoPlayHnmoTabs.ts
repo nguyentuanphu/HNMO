@@ -194,6 +194,7 @@ const HNMO_TABS_CSS = `
 }
 .hnmo-ap-run-btn {
   border: 1px solid var(--ap-line);
+  border-radius: 0 !important;
   background: var(--ap-btn-bg);
   color: #ffffff;
   font-size: 11.5px;
@@ -223,6 +224,7 @@ const HNMO_TABS_CSS = `
 .hnmo-ap-tab {
   flex: 1 1 0;
   border: none;
+  border-radius: 0 !important;
   border-bottom: 3px solid transparent;
   background: transparent;
   color: #ffffff;
@@ -346,6 +348,7 @@ const HNMO_TABS_CSS = `
   justify-content: center;
   background: #0a0908;
   border: 1px solid var(--ap-line);
+  border-radius: 0 !important;
   color: #ffffff;
   font-size: 18px;
   font-weight: 400;
@@ -391,6 +394,7 @@ const HNMO_TABS_CSS = `
 }
 #hnmo_autoplay_onepage .hnmo-btn, #hnmo_autoplay_onepage .hnmo-preset-btn, #hnmo_autoplay_onepage .hnmo-seg {
   border: 1px solid var(--ap-line);
+  border-radius: 0 !important;
   background: #16130f;
   color: var(--ap-text);
   font-size: 11px;
@@ -416,6 +420,7 @@ const HNMO_TABS_CSS = `
   align-items: center;
   background: #0a0908;
   border: 1px solid var(--ap-line);
+  border-radius: 0 !important;
   overflow: hidden;
 }
 .hnmo-step-btn {
@@ -439,6 +444,7 @@ const HNMO_TABS_CSS = `
 .hnmo-num, .hnmo-text, .hnmo-sel {
   background: #070b10;
   border: 1px solid var(--ap-line);
+  border-radius: 0 !important;
   color: #ffffff;
   font-size: 11.5px;
   padding: 3px 6px;
@@ -537,6 +543,7 @@ const HNMO_TABS_CSS = `
 }
 .hnmo-ap-btn-ghost {
   border: 1px solid var(--ap-line);
+  border-radius: 0 !important;
   background: #16130f;
   color: var(--ap-text);
   font-size: 11.5px;
@@ -546,6 +553,7 @@ const HNMO_TABS_CSS = `
 }
 .hnmo-ap-btn-primary {
   border: 1px solid var(--ap-line);
+  border-radius: 0 !important;
   background: var(--ap-btn-bg);
   color: #ffffff;
   font-size: 12px;
