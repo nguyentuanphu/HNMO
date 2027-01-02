@@ -137,7 +137,15 @@
                 }
 
                 <div class="alert alert-light border d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 mb-3">
-                    <span>@L("Public Directory listing (hnmo.au/servers) is controlled in one place on Host Profile.", "Hiển thị trong Danh bạ Công khai (hnmo.au/servers) được điều khiển tại một nơi duy nhất ở Hồ sơ Server.")</span>
+                    <div>
+                        <div>@L("Public Directory listing (hnmo.au/servers) is controlled in one place on Host Profile.", "Hiển thị trong Danh bạ Công khai (hnmo.au/servers) được điều khiển tại một nơi duy nhất ở Hồ sơ Server.")</div>
+                        @if (this._wasListedInOldHubBrain)
+                        {
+                            <div class="text-warning-emphasis fw-semibold mt-1" id="hub-brain-directory-moved-notice">
+                                @L("Your server is no longer listed. Turn it on in Host Profile.", "Server của bạn không còn trong danh bạ. Hãy bật lại ở Hồ sơ Server.")
+                            </div>
+                        }
+                    </div>
                     <a class="btn btn-outline-primary btn-sm" id="hub-brain-directory-link" href="host-profile#profile-directory-opt-in">
                         @L("Open Host Profile", "Mở Hồ sơ Server")
                     </a>
@@ -357,6 +365,7 @@
     private HostHealthReport? _healthReport;
     private HNMO.GameLogic.HubBrain.HolidayRuntimeState.PersistedHolidayState? _activeHoliday;
     private bool _saved;
+    private bool _wasListedInOldHubBrain;
     private string? _saveError;
     private bool _presetsHubEnabled;
     private bool _presetsHubTimeout;
@@ -393,6 +402,9 @@
             this._settings = this._service.LoadSettings();
             this._baseline = Clone(this._settings);
             this._activeHoliday = HNMO.GameLogic.HubBrain.HolidayRuntimeState.GetActiveSnapshot();
+            var saveDir = this.ResolveRollbackDirectory() ?? Path.Combine(AppContext.BaseDirectory, "save");
+            var statePath = Path.Combine(saveDir, HNMO.GameLogic.PlugIns.HnmoStateStore.StateFileName);
+            this._wasListedInOldHubBrain = this._settings.DirectoryOptIn && !HNMO.GameLogic.DeveloperHub.ReadDirectoryOptIn(statePath).OptIn;
         }
 
         var realm = this.CurrentRealmKey;
@@ -687,6 +699,9 @@
             this._settings = this._service.LoadSettings();
             this._baseline = Clone(this._settings);
             this._activeHoliday = HNMO.GameLogic.HubBrain.HolidayRuntimeState.GetActiveSnapshot();
+            var saveDir = this.ResolveRollbackDirectory() ?? Path.Combine(AppContext.BaseDirectory, "save");
+            var statePath = Path.Combine(saveDir, HNMO.GameLogic.PlugIns.HnmoStateStore.StateFileName);
+            this._wasListedInOldHubBrain = this._settings.DirectoryOptIn && !HNMO.GameLogic.DeveloperHub.ReadDirectoryOptIn(statePath).OptIn;
             this._saved = true;
         }
         catch (Exception ex)
