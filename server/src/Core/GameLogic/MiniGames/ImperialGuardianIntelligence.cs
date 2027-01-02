@@ -24,6 +24,9 @@ public class ImperialGuardianIntelligence(Monster monster, ImperialGuardianEvent
     public bool IsFurious { get; private set; }
 
     /// <inheritdoc />
+    protected override bool SleepsWithoutObservers => false;
+
+    /// <inheritdoc />
     public override async ValueTask<TimeSpan> ActAsync()
     {
         await this.CheckRageAsync().ConfigureAwait(false);

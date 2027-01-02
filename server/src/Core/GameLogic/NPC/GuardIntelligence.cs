@@ -18,6 +18,9 @@ public sealed class GuardIntelligence(Monster monster) : BasicMonsterIntelligenc
     protected override bool WalksInSafezone => true;
 
     /// <inheritdoc />
+    protected override bool SleepsWithoutObservers => false;
+
+    /// <inheritdoc />
     protected override bool IsEnemy(IAttackable target)
     {
         return target.Kind switch
