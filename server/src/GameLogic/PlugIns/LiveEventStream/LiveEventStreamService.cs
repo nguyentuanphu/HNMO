@@ -5,10 +5,12 @@
 namespace HNMO.GameLogic.PlugIns.LiveEventStream;
 
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text.Json.Serialization;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.MiniGames;
+using HNMO.Interfaces;
 
 /// <summary>Single visible participant dot on a read-only event map snapshot (no chat, no account login).</summary>
 public sealed record LiveEventParticipant(
@@ -145,7 +147,8 @@ public sealed class LiveEventStreamService
         IGameContext gameContext,
         LiveEventStreamConfiguration config,
         string? eventTypeFilter = null,
-        int? gameLevelFilter = null)
+        int? gameLevelFilter = null,
+        CultureInfo? culture = null)
     {
         ArgumentNullException.ThrowIfNull(gameContext);
         ArgumentNullException.ThrowIfNull(config);
@@ -180,14 +183,20 @@ public sealed class LiveEventStreamService
                 continue;
             }
 
-            result.Add(await BuildSingleSnapshotAsync(running).ConfigureAwait(false));
+            result.Add(await BuildSingleSnapshotAsync(running, culture).ConfigureAwait(false));
         }
 
         return result;
     }
 
+    /// <summary>Returns the map display name in the reader's language without raw localization markers.</summary>
+    public static string FormatMapName(LocalizedString name, CultureInfo? culture = null)
+        => (culture is null
+            ? name.ValueInNeutralLanguage
+            : name.GetTranslation(culture)) ?? string.Empty;
+
     /// <summary>Builds a read-only snapshot of a single event instance, strictly omitting hidden GMs and chat.</summary>
-    public static ValueTask<LiveEventSnapshot> BuildSingleSnapshotAsync(MiniGameContext miniGame)
+    public static ValueTask<LiveEventSnapshot> BuildSingleSnapshotAsync(MiniGameContext miniGame, CultureInfo? culture = null)
     {
         ArgumentNullException.ThrowIfNull(miniGame);
 
@@ -255,7 +264,7 @@ public sealed class LiveEventStreamService
             miniGame.Definition.GameLevel,
             miniGame.State.ToString(),
             miniGame.Map.Definition.Number,
-            miniGame.Map.Definition.Name.Value ?? string.Empty,
+            FormatMapName(miniGame.Map.Definition.Name, culture),
             participants,
             monsters,
             remainingSeconds,
