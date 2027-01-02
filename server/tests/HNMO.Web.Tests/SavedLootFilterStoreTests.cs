@@ -117,4 +117,32 @@ public sealed class SavedLootFilterStoreTests
         var readBack = MuHelperBlobCodec.ReadLootFields(updated);
         Assert.That(readBack.ContentEquals(newLoot), Is.True);
     }
+
+    [Test]
+    public void Normalize_TruncatesExtraItemNamesToMaxUtf8Bytes()
+    {
+        var fields = new SavedLootFilterFields(
+            ObtainRange: 8,
+            PickAllItems: false,
+            PickSelectItems: true,
+            PickJewel: true,
+            PickAncient: true,
+            PickExcellent: true,
+            PickZen: true,
+            PickExtraItems: true,
+            ExtraItemNames:
+            [
+                new string('x', 50),
+                "Ngọc Ước Nguyện Đặc Biệt",
+            ]);
+
+        var normalized = fields.Normalize();
+        Assert.That(normalized.ExtraItemNames, Has.Count.EqualTo(2));
+        foreach (var item in normalized.ExtraItemNames)
+        {
+            Assert.That(System.Text.Encoding.UTF8.GetByteCount(item), Is.LessThanOrEqualTo(SavedLootFilterStore.MaxExtraItemNameBytes));
+        }
+
+        Assert.That(normalized.ExtraItemNames[0], Is.EqualTo(new string('x', SavedLootFilterStore.MaxExtraItemNameBytes)));
+    }
 }

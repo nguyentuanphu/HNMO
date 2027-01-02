@@ -328,6 +328,8 @@ public sealed record SavedLootFilterFields(
         var items = (this.ExtraItemNames ?? [])
             .Select(s => s?.Trim() ?? string.Empty)
             .Where(s => s.Length > 0 && !s.Any(char.IsControl))
+            .Select(s => TruncateToUtf8Bytes(s, SavedLootFilterStore.MaxExtraItemNameBytes))
+            .Where(s => s.Length > 0)
             .Take(SavedLootFilterStore.MaxExtraItems)
             .ToList();
 
@@ -357,6 +359,31 @@ public sealed record SavedLootFilterFields(
             && a.PickZen == b.PickZen
             && a.PickExtraItems == b.PickExtraItems
             && a.ExtraItemNames.SequenceEqual(b.ExtraItemNames, StringComparer.Ordinal);
+    }
+
+    private static string TruncateToUtf8Bytes(string value, int maxBytes)
+    {
+        if (System.Text.Encoding.UTF8.GetByteCount(value) <= maxBytes)
+        {
+            return value;
+        }
+
+        var sb = new System.Text.StringBuilder(value.Length);
+        var bytes = 0;
+        Span<byte> buf = stackalloc byte[4];
+        foreach (var rune in value.EnumerateRunes())
+        {
+            var len = rune.EncodeToUtf8(buf);
+            if (bytes + len > maxBytes)
+            {
+                break;
+            }
+
+            sb.Append(rune.ToString());
+            bytes += len;
+        }
+
+        return sb.ToString();
     }
 }
 

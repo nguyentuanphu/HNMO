@@ -100,8 +100,13 @@ public partial class ImportServer : ComponentBase
         {
             return;
         }
+        var settingsDir = Path.GetDirectoryName(this.HostSettingsService.SettingsFilePath);
         var savePath = this.HostSettingsService.Load().SavePath;
-        this._backupDirectory = Path.GetFullPath(Path.Combine(string.IsNullOrWhiteSpace(savePath) ? "../save" : savePath, "import-backups"));
+        var baseSaveDir = string.IsNullOrWhiteSpace(savePath)
+            || string.Equals(savePath.Trim().Replace('\\', '/'), "../save", StringComparison.OrdinalIgnoreCase)
+            ? (settingsDir ?? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "save")))
+            : savePath;
+        this._backupDirectory = Path.GetFullPath(Path.Combine(baseSaveDir, "import-backups"));
         this.RefreshBackups();
     }
 
