@@ -14,8 +14,8 @@ import subprocess
 import xml.etree.ElementTree as ET
 
 
-LOCALES = ("en", "de", "es", "pl", "ru")
-THEMES = ("legacy", "modern")
+LOCALES = ("en", "de", "es", "pl", "ru", "vi")
+THEMES = ("legacy", "modern", "classic", "s9")
 WINDOWS = ("blood_castle_enter", "devil_square_enter", "my_shop",
            "purchase_shop", "mu_helper_config")
 
@@ -150,8 +150,9 @@ def project_markup(root, state):
 def prepare_document(repo, theme, window, keys, localized, locale="en"):
     assets = repo / "src/bin/Data/Interface/RmlUi"
     themed = assets / "themes" / theme
+    legacy = assets / "themes/legacy"
     path = themed / (window + ".rml")
-    markup = (path if path.exists() else assets / (window + ".rml")).read_text(encoding="utf-8")
+    markup = (path if path.exists() else (legacy / (window + ".rml") if (legacy / (window + ".rml")).exists() else assets / (window + ".rml"))).read_text(encoding="utf-8")
     root = ET.fromstring(re.sub(r'<!--.*?-->', '', markup, flags=re.S))
     sources = {"blood_castle_enter": "Events/BloodCastleEnter.cpp",
                "devil_square_enter": "Events/EnterDevilSquare.cpp",
@@ -171,8 +172,11 @@ def prepare_document(repo, theme, window, keys, localized, locale="en"):
         expand_repeat(root, "b, i : buttons", buttons)
     project_markup(root, state)
     for link in root.findall("./head/link"):
-        path = themed / link.attrib["href"]
-        link.set("href", (path if path.exists() else assets / link.attrib["href"]).as_posix())
+        href = link.attrib["href"]
+        p_theme = themed / href
+        p_legacy = legacy / href
+        resolved = p_theme if p_theme.exists() else (p_legacy if p_legacy.exists() else assets / href)
+        link.set("href", resolved.as_posix())
     return ET.tostring(root, encoding="unicode")
 
 

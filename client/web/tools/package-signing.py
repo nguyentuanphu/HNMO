@@ -77,6 +77,7 @@ CLIENT_INTEGRITY_SIGN_DOMAIN = b'HNMO-CLIENT-INTEGRITY-V1\n'
 CLIENT_INTEGRITY_MANIFEST = 'Data/hnmo.client.integrity.json'
 CLIENT_INTEGRITY_SIG = 'Data/hnmo.client.integrity.json.sig'
 PAK_SIGN_DOMAIN = b'HNMO-PAK-MANIFEST-V1\n'
+FILE_SIGN_DOMAIN = b'HNMO-FILE-V1\n'
 # The host update flow's latest.json (write-latest-file.py) is signed over this prefix + its bytes (hub kind "latest"),
 # so its signature never stands for an integrity list or an update manifest (signed without a prefix), nor the reverse.
 LATEST_SIGN_DOMAIN = b'HNMO-LATEST-V1\n'
@@ -889,6 +890,41 @@ def verify_pak_manifest(manifest_path: str, sig_path: str, public_keys: list[byt
     return {'keyId': kid, 'verified': True}
 
 
+def sign_file(file_path: str, sig_out: str, env: dict[str, str], official: bool, trusted: str | None) -> dict:
+    """Sign a standalone artifact (e.g. an installer .exe) over its SHA-256 hex digest."""
+    if not os.path.isfile(file_path):
+        raise ValueError(f'file not found: {file_path}')
+    digest = sha256_file(file_path)
+    payload = FILE_SIGN_DOMAIN + digest.encode('ascii')
+    with SigningKey(env) as key:
+        if not key.present:
+            if official:
+                raise PolicyError('an official release must be signed: HNMO_SIGNING_KEY or HNMO_SIGNING_KEY_FILE is not set')
+            raise PolicyError('no signing key (HNMO_SIGNING_KEY / HNMO_SIGNING_KEY_FILE)')
+        public = authorized_public_key(key, official, trusted)
+        raw_sig = key.sign(payload)
+    write_atomic(sig_out, signature_file_bytes(raw_sig, public))
+    return verify_file(file_path, sig_out, [public])
+
+
+def verify_file(file_path: str, sig_path: str, public_keys: list[bytes], revoked: set[str] | None = None) -> dict:
+    revoked = revoked or set()
+    trusted = {key_id(k): k for k in public_keys}
+    if not os.path.isfile(file_path):
+        raise VerifyError(f'file missing: {file_path}')
+    with open(sig_path, 'rb') as f:
+        sig_bytes = f.read()
+    kid, signature = parse_signature_file(sig_bytes)
+    if kid in revoked:
+        raise VerifyError(f'{os.path.basename(sig_path)}: key {kid} is revoked')
+    if kid not in trusted:
+        raise VerifyError(f'{os.path.basename(sig_path)}: key {kid} is not a trusted key')
+    digest = sha256_file(file_path)
+    if not verify_signature(FILE_SIGN_DOMAIN + digest.encode('ascii'), signature, trusted[kid]):
+        raise VerifyError(f'{os.path.basename(file_path)}: the signature does not verify')
+    return {'keyId': kid, 'sha256': digest, 'verified': True}
+
+
 CLIENT_MUTABLE_FILES = frozenset({'config.ini', 'hnmo-server.json'})
 CLIENT_MUTABLE_DIRS = frozenset({'save', 'logs'})
 # The data packs (PACKS in hnmo/pack-client-data.py) and the signed manifest that names them all.
@@ -1121,6 +1157,16 @@ def main(argv: list[str]) -> int:
     vp.add_argument('--sig', required=True)
     vp.add_argument('--public-key', action='append', default=[])
     vp.add_argument('--revoked-key-id', action='append', default=[])
+    sf = sub.add_parser('sign-file')
+    sf.add_argument('--file', required=True)
+    sf.add_argument('--sig')
+    sf.add_argument('--trusted-public-key')
+    sf.add_argument('--official', action='store_true')
+    vf = sub.add_parser('verify-file')
+    vf.add_argument('--file', required=True)
+    vf.add_argument('--sig', required=True)
+    vf.add_argument('--public-key', action='append', default=[])
+    vf.add_argument('--revoked-key-id', action='append', default=[])
     sci = sub.add_parser('sign-client-integrity')
     sci.add_argument('--client-dir', required=True)
     sci.add_argument('--version', required=True)
@@ -1193,6 +1239,17 @@ def main(argv: list[str]) -> int:
                 keys = [open(p, 'rb').read() for p in args.public_key]
             result = verify_pak_manifest(args.manifest, args.sig, keys, revoked | {k.lower() for k in args.revoked_key_id})
             print(f"Verified pak manifest (key {result['keyId']})")
+        elif args.command == 'sign-file':
+            official = args.official or truthy('HNMO_OFFICIAL_RELEASE', env)
+            sig_out = args.sig or (args.file + '.sig')
+            result = sign_file(args.file, sig_out, env, official, args.trusted_public_key)
+            print(f"Signed file: {os.path.basename(sig_out)} (key {result['keyId']}, sha256 {result['sha256']})")
+        elif args.command == 'verify-file':
+            keys, revoked = default_trust()
+            if args.public_key:
+                keys = [open(p, 'rb').read() for p in args.public_key]
+            result = verify_file(args.file, args.sig, keys, revoked | {k.lower() for k in args.revoked_key_id})
+            print(f"Verified file: {os.path.basename(args.file)} (key {result['keyId']}, sha256 {result['sha256']})")
         elif args.command == 'sign-client-integrity':
             official = args.official or truthy('HNMO_OFFICIAL_RELEASE', env)
             remote = args.remote_signer or truthy('HNMO_REMOTE_SIGNER', env)

@@ -43,9 +43,9 @@ public sealed class HubBrainWiringTests
         },
     };
 
-    /// <summary>Verifies Row 29: DirectoryOptIn in hub-brain-settings.json is read by DeveloperHub.TryReadDirectoryOptIn.</summary>
+    /// <summary>Verifies N120: only hostPhoneReach.PublicDirectoryOptIn controls public directory listing (not hub-brain-settings.json).</summary>
     [Test]
-    public void DirectoryOptIn_FromHubBrainSettings_IsHonoredByDeveloperHubDirectory()
+    public void DirectoryOptIn_UsesSingleSwitchInHostPhoneReach()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-hb-dir-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
@@ -57,11 +57,13 @@ public sealed class HubBrainWiringTests
             Assert.That(DeveloperHub.TryReadDirectoryOptIn(statePath, out var initial), Is.True);
             Assert.That(initial.OptIn, Is.False);
 
+            // Setting the old Hub Brain flag alone must NOT list the server publicly.
             HubBrainSettingsStore.Save(brainPath, new HubBrainSettingsStore.HubBrainHostSettings { DirectoryOptIn = true });
-            Assert.That(DeveloperHub.TryReadDirectoryOptIn(statePath, out var optedIn), Is.True);
-            Assert.That(optedIn.OptIn, Is.True);
+            Assert.That(DeveloperHub.TryReadDirectoryOptIn(statePath, out var stillOff), Is.True);
+            Assert.That(stillOff.OptIn, Is.False);
 
-            File.WriteAllText(brainPath, "{corrupt");
+            // Corrupt hnmo-state.json still reports unknown (false return).
+            File.WriteAllText(statePath, "{corrupt");
             Assert.That(DeveloperHub.TryReadDirectoryOptIn(statePath, out _), Is.False);
         }
         finally

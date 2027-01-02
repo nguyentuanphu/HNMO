@@ -192,7 +192,14 @@ public partial class DbLogRetention : ComponentBase
                 return;
             }
 
-            var current = MaintenanceSettings.Load(saveDir);
+            var current = MaintenanceSettings.Load(saveDir, out var readFailed);
+            if (readFailed)
+            {
+                this._lastMessage = L("The settings file can't be read; nothing was changed.", "Không đọc được tệp cài đặt; chưa thay đổi gì.");
+                this.ToastService.ShowError(this._lastMessage);
+                return;
+            }
+
             var bridgeReachable = this.Bridge.IsConfigured;
             if (bridgeReachable)
             {

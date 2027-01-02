@@ -69,6 +69,7 @@ internal sealed class RemoteAdminWorker : BackgroundService
     };
 
     private static readonly long StartedAtSeconds = Environment.TickCount64 / 1000;
+    private static readonly TimeSpan PollErrorLogInterval = TimeSpan.FromHours(1);
 
     private readonly Func<bool> _isEnabled;
     private readonly IServerProvider _servers;
@@ -81,6 +82,8 @@ internal sealed class RemoteAdminWorker : BackgroundService
     private readonly IAdminAuditRepository? _audit;
 
     private TimeSpan _currentDelay = ActivePollInterval;
+    private int? _lastPollErrorStatus;
+    private DateTimeOffset _lastPollErrorLoggedAt;
 
     /// <summary>Initializes a new instance of the <see cref="RemoteAdminWorker"/> class.</summary>
     /// <param name="servers">The local server provider.</param>
@@ -146,7 +149,23 @@ internal sealed class RemoteAdminWorker : BackgroundService
         try
         {
             var (status, answer) = await this._send("poll", []).ConfigureAwait(false);
-            pollResponse = status is >= 200 and < 300 ? answer.Deserialize<RemoteAdminPollResponse>(JsonOptions) : null;
+            if (status is >= 200 and < 300)
+            {
+                this._lastPollErrorStatus = null;
+                pollResponse = answer.Deserialize<RemoteAdminPollResponse>(JsonOptions);
+            }
+            else
+            {
+                var now = this._timeProvider.GetUtcNow();
+                if (this._lastPollErrorStatus != status || now - this._lastPollErrorLoggedAt >= PollErrorLogInterval)
+                {
+                    this._lastPollErrorStatus = status;
+                    this._lastPollErrorLoggedAt = now;
+                    this._logger.LogWarning("RemoteAdminWorker: hub poll returned HTTP {StatusCode}.", status);
+                }
+
+                pollResponse = null;
+            }
         }
         catch (JsonException ex)
         {

@@ -5532,6 +5532,9 @@
   <data name="Cannot be decreased under the default stat value." xml:space="preserve">
     <value>Cannot be decreased under the default stat value.</value>
   </data>
+  <data name="Take off the item you wear there first." xml:space="preserve">
+    <value>Take off the item you wear there first.</value>
+  </data>
   <data name="This item cannot be dropped." xml:space="preserve">
     <value>This item cannot be dropped.</value>
   </data>

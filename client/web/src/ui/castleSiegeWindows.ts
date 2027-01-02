@@ -6,6 +6,7 @@
 //   catapult       the siege weapons (CCatapultWindow)
 // and the siege HUD on the Valley of Loren (siege_warfare.rml, CSiegeWarfare). The state is game/castleSiege.ts.
 
+import { localizedTable } from '../i18n.js';
 import { CastleSiege, GATE_NPC, NpcUpgrade, STATUE_NPC, SiegePhase, senatus, type DefenseNpc } from '../game/castleSiege.js';
 import { GuildStatus } from '../game/guild.js';
 import { centreScreen, DockedWindow, format, gold, sizedLine, syncImages, screenScale, type FieldDialogs, type SizedLine } from './fieldEventDocs.js';
@@ -13,7 +14,7 @@ import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from '
 import type { Item } from '../game/inventory.js';
 import { nativeLineHeightPx, nativeTextPx } from './nativeText.js';
 
-const T = {
+const T = localizedTable({
   GuardNPC: 'Guard NPC', OfficialSealOfKingS: 'Official seal of king: %s', None: 'None', AffiliatedGuildS: 'Affiliated guild: %s',
   Status: 'Status', Announce: 'Announce', Register: 'Register', List: 'List', StartingUUUUU: 'Starting %u-%u-%u %u : %u',
   UntillUUUUU: 'untill %u-%u-%u %u : %u', SiegePeriodIsOver: 'Siege period is over.', SiegeRegistrationPeriod: 'Siege registration period.',
@@ -39,8 +40,8 @@ const T = {
   ChaosCombinationGoblinTaxRateD: 'Chaos combination Goblin tax rate %d%%', VariousNPCTaxRateD: 'Various NPC tax rate %d%%', Apply1568: 'Apply?',
   EnterTheWithdrawalAmount: 'Enter the withdrawal amount.', SeniorNPC: 'Senior NPC',
   CastleGate: 'Castle Gate', GuardianStatue: 'Guardian Statue', Tax: 'Tax', Store1640: 'Store', PurchaseAndRepair: 'Purchase and repair',
-  Buy1124: 'Buy', Repair: 'Repair', Improve: 'Improve', DURDD: 'DUR : %s/%s', DPD: 'DP : %d', RRD: 'RR : %d%%', DURD: 'DUR +%s', DPD1564: 'DP +%s',
-  RRD1565: 'RR +%s%%', AdjustTaxRate: 'Adjust tax rate', ChaosCombinationGoblinDD: 'Chaos combination Goblin: %d(%d)%%', NPCDD: 'NPC: %d(%d)%%',
+  Buy1124: 'Buy', Repair: 'Repair', Improve: 'Improve', DURDD: 'DUR : %s/%s', DPD: 'DP : %d', RRD: 'RR : %d%%', DURD: 'DUR +%s', DPD1564: 'DP +%d',
+  RRD1565: 'RR +%d%%', AdjustTaxRate: 'Adjust tax rate', ChaosCombinationGoblinDD: 'Chaos combination Goblin: %d(%d)%%', NPCDD: 'NPC: %d(%d)%%',
   Apply: 'Apply', OnlyTheLordOfTheCastle: 'Only the lord of the castle', CanAdjustTheTaxRate: 'can adjust the tax rate.',
   TaxAdjustmentAvailable: 'Tax adjustment available', DuringTrucePeriod: 'during Truce Period.', MaximumTaxRates3: 'Maximum Tax rates: 3%%',
   NPCsInclude: 'NPCs include', ElfLalaPotionGirl: 'Elf Lala, Potion Girl', WizardArenaGuard: 'Wizard, Arena Guard', AndEtc: 'and etc.', Zen: 'Zen',
@@ -58,7 +59,7 @@ const T = {
   // the catapult
   WeaponForInvadingTeam: 'Weapon for Invading team', WeaponForDefendingTeam: 'Weapon for defending team', DesiredAttackingLocation: 'Desired attacking location',
   SelectTheButtonAndPress: 'Select the button and press', ToShoot: 'To shoot.', Shoot: 'Shoot',
-} as const;
+} as const);
 
 /** What the windows read of the game. */
 export interface SiegeWindowsOptions {

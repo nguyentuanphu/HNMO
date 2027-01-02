@@ -17,6 +17,11 @@ using System.Windows.Forms;
 
 internal static class Program
 {
+    private const uint AsfwAny = 0xFFFFFFFF;
+
+    [DllImport("user32.dll")]
+    private static extern bool AllowSetForegroundWindow(uint dwProcessId);
+
     [STAThread]
     private static void Main(string[] args)
     {
@@ -29,7 +34,19 @@ internal static class Program
 
         if (!createdNew)
         {
-            showEvent.Set();
+            AllowSetForegroundWindow(AsfwAny);
+            if (EventWaitHandle.TryOpenExisting(instanceKey + ".Show", out var existing))
+            {
+                using (existing)
+                {
+                    existing.Set();
+                }
+            }
+            else
+            {
+                showEvent.Set();
+            }
+
             return;
         }
 
@@ -417,6 +434,7 @@ internal sealed class TrayAppContext : ApplicationContext
     /// <summary>Gets a value indicating whether the host stopped HNMO from the window or tray (the window stays, with Start).</summary>
     public bool IsStoppedByHost => this._hostStopped;
 
+    private const int SwShow = 5;
     private const int SwRestore = 9;
 
     [DllImport("user32.dll")]
@@ -451,20 +469,28 @@ internal sealed class TrayAppContext : ApplicationContext
 
     public void ShowControlWindow()
     {
+        var wasMinimized = this._controlForm.WindowState == FormWindowState.Minimized;
         if (!this._controlForm.Visible)
         {
             this._controlForm.Show();
         }
 
-        if (this._controlForm.WindowState == FormWindowState.Minimized)
+        if (wasMinimized)
         {
             this._controlForm.WindowState = FormWindowState.Normal;
         }
 
         if (this._controlForm.IsHandleCreated)
         {
-            ShowWindow(this._controlForm.Handle, SwRestore);
+            ShowWindow(this._controlForm.Handle, wasMinimized ? SwRestore : SwShow);
             SetForegroundWindow(this._controlForm.Handle);
+        }
+
+        var prevTopMost = this._controlForm.TopMost;
+        if (!prevTopMost)
+        {
+            this._controlForm.TopMost = true;
+            this._controlForm.TopMost = false;
         }
 
         this._controlForm.BringToFront();
@@ -1263,7 +1289,10 @@ internal sealed class TrayAppContext : ApplicationContext
         this._customBrandImage = custom is not null ? new Bitmap(custom) : null;
         var oldIcon = this._currentIcon;
         this._currentIcon = CreateStatusIcon(this._status, this._customBrandImage);
-        this._notifyIcon.Icon = this._currentIcon;
+        if (this._notifyIcon is not null)
+        {
+            this._notifyIcon.Icon = this._currentIcon;
+        }
         oldIcon?.Dispose();
     }
 

@@ -880,8 +880,11 @@ python3 "$WEB/tools/hnmo/check-s9-leak.py" --reject-editor-files --require-s9-gf
 if [ "${HNMO_BUILD_PGDATA_TEMPLATE:-0}" = 1 ]; then
   PG_TEMPLATE_BIN="${POSTGRES_DIR:+$POSTGRES_DIR/bin}"
   PG_TEMPLATE_BIN="${PG_TEMPLATE_BIN:-${POSTGRES_BIN:-/usr/lib/postgresql/16/bin}}"
-  if [ -x "$PG_TEMPLATE_BIN/initdb" ]; then
+  if [ -x "$PG_TEMPLATE_BIN/initdb" ] || [ -x "$PG_TEMPLATE_BIN/initdb.exe" ]; then
     bash "$WEB/tools/hnmo/build-pgdata-template.sh" "$PG_TEMPLATE_BIN" "$OUT/pgdata-template" "$HNMO_VERSION"
+  else
+    echo "ERROR: HNMO_BUILD_PGDATA_TEMPLATE=1 but initdb was not found in '$PG_TEMPLATE_BIN'." >&2
+    exit 1
   fi
 fi
 

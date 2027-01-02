@@ -8,7 +8,7 @@
 import { openDocument, REFERENCE_HEIGHT, type RmlDocument, type RmlModel } from './rml.js';
 import { currentSeason } from '../dataRoot.js';
 import { applyApprovedWindowLook } from './windowLook.js';
-import { currentLanguage } from '../i18n.js';
+import { currentLanguage, localizedTable } from '../i18n.js';
 import { nativeTextPx } from './nativeText.js';
 
 function cancelButtonLabel(): string {
@@ -26,13 +26,13 @@ const DIM_ALPHA = 0.45;
 /** What the box says it is doing, in the order of a reconnect. */
 export type ReconnectStep = 'probing' | 'connecting' | 'loggingIn' | 'characters' | 'joining';
 
-const STEP_TEXT: Record<ReconnectStep, string> = {
+const STEP_TEXT: Record<ReconnectStep, string> = localizedTable({
   probing: 'Checking server availability',
   connecting: 'Connecting to the server',
   loggingIn: 'Logging in',
   characters: 'Loading character list',
   joining: 'Entering the game',
-};
+});
 
 /** The gauge's step (of four): looking for the server and connecting share the first (the bar doesn't jump back). */
 const STEP_INDEX: Record<ReconnectStep, number> = { probing: 1, connecting: 1, loggingIn: 2, characters: 3, joining: 4 };

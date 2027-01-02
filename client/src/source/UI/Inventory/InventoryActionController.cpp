@@ -432,6 +432,7 @@ bool CInventoryActionController::TryEquipItem(CInventoryCtrl* targetControl, ITE
         }
         else
         {
+            g_pSystemLogBox->AddText(I18N::Game::TakeOffTheItemYouWearThereFirst, TYPE_ERROR_MESSAGE);
             return true;
         }
     }

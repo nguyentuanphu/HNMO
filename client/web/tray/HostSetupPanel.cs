@@ -172,13 +172,15 @@ internal sealed class HostSetupPanel : Panel
             Dock = DockStyle.Top,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(0, 32),
-            Padding = new Padding(12, 4, 12, 4),
+            MinimumSize = new Size(0, 40),
+            Padding = new Padding(12, 6, 12, 6),
             BackColor = Color.FromArgb(20, 26, 22),
         };
         this._stopServerBtn = MakeToolbarButton("Stop");
+        this._stopServerBtn.MinimumSize = new Size(72, 28);
+        this._stopServerBtn.Padding = new Padding(12, 4, 12, 4);
+        this._stopServerBtn.Margin = new Padding(8, 2, 0, 2);
         this._stopServerBtn.Dock = DockStyle.Right;
-        this._stopServerBtn.Margin = new Padding(8, 0, 0, 0);
         this._stopServerBtn.Click += (_, _) => this.StopServerRequested?.Invoke(this, EventArgs.Empty);
         this._serverStatusLabel = new Label
         {
@@ -554,16 +556,16 @@ internal sealed class HostSetupPanel : Panel
     }
 
     /// <summary>Updates the single status line and Stop button shown in the setup bar while setup fills the window.</summary>
-    public void UpdateServerStatus(string? statusText, bool isError, bool isVietnamese, bool stopEnabled)
+    public void UpdateServerStatus(string? statusText, bool isError, bool isVietnamese, bool showStopButton)
     {
         this._isVietnamese = isVietnamese;
         var hasText = !string.IsNullOrWhiteSpace(statusText);
         this._serverStatusLabel.Text = statusText ?? string.Empty;
         this._serverStatusLabel.ForeColor = isError ? Color.FromArgb(245, 138, 125) : AmberAccent;
         this._stopServerBtn.Text = isVietnamese ? "Tắt HNMO" : "Stop";
-        this._stopServerBtn.Enabled = stopEnabled;
-        this._stopServerBtn.Visible = stopEnabled || isError;
-        this._serverStatusBar.Visible = hasText || stopEnabled;
+        this._stopServerBtn.Enabled = showStopButton;
+        this._stopServerBtn.Visible = showStopButton;
+        this._serverStatusBar.Visible = hasText || showStopButton;
     }
 
     internal bool ShouldRetryHostCookie(bool pageIsUnverified, DateTimeOffset nowUtc)

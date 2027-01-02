@@ -3,6 +3,7 @@
 // ShopListManager/*): the sales zones, the categories of a zone, the packages of a category paged by 9,
 // and the product details (name, quantity, duration, price, item) of a package's price options.
 
+import { localizedTable } from '../i18n.js';
 import { appendSeasonToUrl, type LaunchSeasonKey } from '../launchSeason.js';
 
 /** CShopCategory: a sales zone (root) or a category of one. */
@@ -55,7 +56,7 @@ const seqList = (text: string | undefined): number[] => (text ?? '').split('|').
 const lines = (text: string): string[] => text.split(/\r?\n/).filter((line) => line.trim() !== '');
 
 /** The texts the product details use (I18N::Game). */
-export const UNIT = { day: 'Day', hour: 'Hour', minute: 'Minute', second: 'Second' } as const;
+export const UNIT = localizedTable({ day: 'Day', hour: 'Hour', minute: 'Minute', second: 'Second' });
 
 /** What GetProductInfo* answers: a value and a text (a unit or a name). */
 export interface ProductInfo { value: number; text: string }
@@ -156,7 +157,7 @@ export interface ServerPriceList {
 }
 
 /** The unit the script writes behind the prices of a cash type. */
-const PRICE_UNITS: Record<number, string> = { 508: 'W Coin(C)', 509: 'W Coin(P)', 0: 'Point' };
+const PRICE_UNITS: Record<number, string> = localizedTable({ 508: 'W Coin(C)', 509: 'W Coin(P)', 0: 'Point' });
 
 /**
  * The prices the server charges, which the host may have changed. They are shown instead of the ones of the script as soon

@@ -106,7 +106,7 @@ public sealed class ServerIncidentPayload
 
 /// <summary>
 /// Non-blocking, rate-limited, redacted server auto-incident reporter sending to Hub <c>POST /api/telemetry/incident</c>.
-/// Off unless the host turned it on (<see cref="MaintenanceSettings.AutoIncidentReportEnabled"/>, read again for every
+/// On by default (<see cref="MaintenanceSettings.AutoIncidentReportEnabled"/>, read again for every
 /// report, so the switch acts at once). <c>Telemetry:AutoIncidentReport=false</c>, <c>HNMO_TELEMETRY_AUTO_REPORT=0</c> and
 /// <c>HNMO_DEVELOPER_HUB=off</c> forbid it whatever the switch says; nothing but the switch turns it on.
 /// </summary>
@@ -276,7 +276,7 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
             var info = new FileInfo(file);
             if (!info.Exists)
             {
-                return false;
+                return true;
             }
 
             var known = Volatile.Read(ref last);
@@ -285,9 +285,13 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
                 return known.Item3;
             }
 
-            var isOn = MaintenanceSettings.Load(directory).AutoIncidentReportEnabled;
+            var isOn = MaintenanceSettings.Load(directory, out var readFailed).AutoIncidentReportEnabled;
+            if (readFailed)
+            {
+                return known?.Item3 ?? false;
+            }
 
-            // A file that was just being written reads as off; only a settled one is kept.
+            // A file that was just being written is not cached yet; only a settled one is kept.
             if (DateTime.UtcNow - info.LastWriteTimeUtc > TimeSpan.FromSeconds(2))
             {
                 Volatile.Write(ref last, Tuple.Create(info.LastWriteTimeUtc, info.Length, isOn));

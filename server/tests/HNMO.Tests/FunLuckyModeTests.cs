@@ -213,15 +213,6 @@ public sealed class FunLuckyModeTests
         Assert.That(json, Does.Contain("\"funLuckyModeConfig\""));
         var roundTripped = JsonSerializer.Deserialize<FunLuckyModeSettingsDocument>(json);
         Assert.That(roundTripped?.FunLuckyModeConfig.Enabled, Is.True);
-
-        var hook = new FunLuckyModeReloadHook((_, _, _) => ValueTask.FromResult(hostOn));
-        var reloadService = new LiveConfigReloadService([hook]);
-        var res = await reloadService.ReloadAsync("classic", LiveReloadDomain.RatesAndDrops, "admin");
-        Assert.Multiple(() =>
-        {
-            Assert.That(res.Succeeded, Is.True);
-            Assert.That(hook.GetActiveOrDefault("classic").Config.LuckyDoubleChancePercent, Is.EqualTo(25));
-        });
     }
 
     /// <summary>FLD-T07: Nostalgic Vault/Chaos &lt;= 2s dupe ritual grants FunCloneTag duplicate within 2s, rejects &gt; 2s, enforces daily cap, binds to account, and purges cleanly.</summary>

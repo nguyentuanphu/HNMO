@@ -36,8 +36,8 @@ public enum IncidentCategory
 
 /// <summary>
 /// Non-blocking automatic incident reporter (<c>POST /api/telemetry/incident</c>) with strict
-/// PII/secret redaction, <c>&lt;= 64 KB</c> payload cap, <c>&lt;= 4,000 ms</c> timeout, and only when the
-/// player turned it on (<c>HNMO_TELEMETRY_AUTO_REPORT=1</c>).
+/// PII/secret redaction, <c>&lt;= 64 KB</c> payload cap, <c>&lt;= 4,000 ms</c> timeout, and ON by default unless the
+/// player or environment turned it off (<c>HNMO_TELEMETRY_AUTO_REPORT=0</c>, <c>HNMO_DEVELOPER_HUB=off</c>).
 /// </summary>
 public sealed partial class AutoIncidentReporter
 {
@@ -105,26 +105,38 @@ public sealed partial class AutoIncidentReporter
     }
 
     /// <summary>Gets a value indicating whether automatic incident reporting is enabled.</summary>
-    public bool IsEnabled => this._enabled;
+    public bool IsEnabled => this._enabledProvider?.Invoke() ?? this._enabled;
+
+    private Func<bool>? _enabledProvider;
 
     /// <summary>
     /// Creates a default <see cref="AutoIncidentReporter"/> using the current assembly version
     /// and a random 16-hex <c>installId</c>, which says nothing about the computer or its user.
+    /// Reads <see cref="AutoReportPreference.IsEnabled"/> live unless <paramref name="explicitSetting"/> is supplied.
     /// </summary>
     public static AutoIncidentReporter CreateDefault(
         HttpClient? httpClient = null,
         string? version = null,
-        bool? explicitSetting = null)
+        bool? explicitSetting = null,
+        string? endpointUrl = null,
+        Func<bool>? enabledProvider = null)
     {
         var resolvedVersion = string.IsNullOrWhiteSpace(version)
             ? ServerCatalog.GetAssemblyVersion(typeof(AutoIncidentReporter).Assembly)
             : version.Trim();
         var installId = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
-        return new AutoIncidentReporter(
+        var reporter = new AutoIncidentReporter(
             httpClient ?? new HttpClient { Timeout = DefaultTimeout },
             installId,
             resolvedVersion,
-            explicitSetting);
+            explicitSetting ?? enabledProvider?.Invoke(),
+            endpointUrl: endpointUrl);
+        if (enabledProvider is not null)
+        {
+            reporter._enabledProvider = () => IsAutoReportEnabled(resolvedVersion, enabledProvider());
+        }
+
+        return reporter;
     }
 
     /// <summary>
@@ -159,8 +171,8 @@ public sealed partial class AutoIncidentReporter
     }
 
     /// <summary>
-    /// Evaluates whether the reports are on: never by themselves, in no version, and never with
-    /// <c>HNMO_DEVELOPER_HUB=off</c> or <c>HNMO_TELEMETRY_AUTO_REPORT=0</c>.
+    /// Evaluates whether automatic error reports are on: ON by default when nothing is stored, and always OFF with
+    /// <c>explicitSetting: false</c>, <c>HNMO_DEVELOPER_HUB=off</c>, or <c>HNMO_TELEMETRY_AUTO_REPORT=0</c>.
     /// </summary>
     public static bool IsAutoReportEnabled(
         string? version,
@@ -194,7 +206,7 @@ public sealed partial class AutoIncidentReporter
             }
         }
 
-        return explicitSetting == true;
+        return explicitSetting ?? true;
     }
 
     /// <summary>Computes the deterministic lowercase 64-hex SHA-256 deduplication fingerprint.</summary>
@@ -306,7 +318,7 @@ public sealed partial class AutoIncidentReporter
         string summary,
         IReadOnlyDictionary<string, object?>? context = null)
     {
-        if (!this._enabled)
+        if (!this.IsEnabled)
         {
             return;
         }
@@ -324,7 +336,7 @@ public sealed partial class AutoIncidentReporter
         IReadOnlyDictionary<string, object?>? context = null,
         CancellationToken cancellationToken = default)
     {
-        if (!this._enabled)
+        if (!this.IsEnabled)
         {
             return false;
         }
@@ -371,7 +383,7 @@ public sealed partial class AutoIncidentReporter
     /// <returns>The background flush task.</returns>
     public Task<int> StartHandoffSpoolFlush(string? logDirectory = null)
     {
-        if (!this._enabled)
+        if (!this.IsEnabled)
         {
             return Task.FromResult(0);
         }
@@ -428,7 +440,7 @@ public sealed partial class AutoIncidentReporter
         string? logDirectory = null,
         CancellationToken cancellationToken = default)
     {
-        if (!this._enabled)
+        if (!this.IsEnabled)
         {
             return 0;
         }

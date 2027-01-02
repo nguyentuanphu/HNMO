@@ -249,6 +249,10 @@
       "kind": "helper",
       "note": "Item upgrade glow (+0..+15) and HD Effects visual profile helper."
     },
+    "itemExplanation.ts": {
+      "kind": "desktop",
+      "desktopRml": "item_explanation.rml"
+    },
     "itemWindows.ts": {
       "kind": "helper",
       "note": "Shared inventory/vault item grid helper"
@@ -257,6 +261,10 @@
       "kind": "planned",
       "group": 4,
       "targetRml": "jewel_bank_window.rml"
+    },
+    "juliaMarketWindow.ts": {
+      "kind": "desktop",
+      "desktopRml": "united_market_place.rml"
     },
     "kanturuWindow.ts": {
       "kind": "desktop",
@@ -497,6 +505,10 @@
     "questWindows.ts": {
       "kind": "desktop",
       "desktopRml": "my_quest_info.rml"
+    },
+    "quickCommandWindow.ts": {
+      "kind": "desktop",
+      "desktopRml": "quick_command.rml"
     },
     "rankingWindow.ts": {
       "kind": "desktop",

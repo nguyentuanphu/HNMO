@@ -437,6 +437,13 @@ public sealed class SkillList : ISkillList, IDisposable
         {
             await this._player.InvokeViewPlugInAsync<ISkillListViewPlugIn>(p => p.AddSkillAsync(skill.Skill)).ConfigureAwait(false);
         }
+
+        if (this._player.Attributes is { } attributes
+            && attributes[Stats.Resets] >= 1
+            && PlugIns.ResetOptions.ResetOptionsPlugIn.Get(this._player.GameContext)?.Configuration?.LearntSkillsNeedNoLevelAfterReset is true)
+        {
+            await this._player.SendSkillRequirementsAsync().ConfigureAwait(false);
+        }
     }
 
     private void CreatePassivePowerUps(SkillEntry skillEntry)

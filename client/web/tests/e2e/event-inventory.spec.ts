@@ -66,25 +66,23 @@ test.describe('Event Inventory web panel (S6.3, S9, Classic, 667x375)', () => {
         panel.show();
 
         const emptySlot2 = document.querySelector('.hnmo-ei-slot[data-ei-slot="2"]') as HTMLElement | null;
-        emptySlot2?.click();
-        // Server answers deposit before the next request (double-send guard holds until an answer arrives).
-        panel.handlePacket(makeStatePacket({
-          enabled: true,
-          capacity: 32,
-          entries: [{ entryId: 'e1', slot: 0, group: 14, number: 13, itemName: 'Jewel of Bless', level: 0, durability: 1, source: 'Event' }],
-        }));
         const occSlot0 = document.querySelector('.hnmo-ei-slot[data-ei-slot="0"]') as HTMLElement | null;
         occSlot0?.click();
+        const withdrawBtn = document.querySelector('.hnmo-ei-detail button') as HTMLElement | null;
+        // Deposit starts an in-flight request (list + deposit = 2).
+        emptySlot2?.click();
+        // While awaiting F5 81, Row 29's in-flight guard blocks duplicate deposit/withdraw sends.
+        emptySlot2?.click();
         occSlot0?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+        withdrawBtn?.click();
+        const sentWhilePending = sent.length;
+        // Once F5 81 arrives, pending clears and the next withdraw sends cleanly.
         panel.handlePacket(makeStatePacket({
           enabled: true,
           capacity: 32,
           entries: [{ entryId: 'e1', slot: 0, group: 14, number: 13, itemName: 'Jewel of Bless', level: 0, durability: 1, source: 'Event' }],
         }));
-        const withdrawBtn = document.querySelector('.hnmo-ei-detail button') as HTMLElement | null;
-        withdrawBtn?.click();
-        // While awaiting F5 81, Row 29's in-flight guard blocks duplicate deposit/withdraw sends (list + deposit = 2).
-        const sentWhilePending = sent.length;
+        occSlot0?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
         panel.handlePacket(makeStatePacket({
           enabled: true,
           capacity: 32,

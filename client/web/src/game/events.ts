@@ -16,7 +16,7 @@
 
 import { currentSeason } from '../dataRoot.js';
 import { gameName } from '../gameName.js';
-import { currentLanguage } from '../i18n.js';
+import { currentLanguage, translate } from '../i18n.js';
 import type { Connection } from '../net/connection.js';
 import type { Item } from './inventory.js';
 
@@ -37,47 +37,82 @@ export function eventOfMap(map: number | null): EventKind | null {
   return null;
 }
 
-// The desktop's texts (Localization/Game.en.resx), by their I18N names.
+// The desktop's texts (Localization/Game.en.resx / Game.vi.resx via i18n.ts catalog).
+const tr = (english: string): string => translate(english) ?? english;
+
 export const T = {
-  MessengerOfArchangel: 'Messenger of Archangel',
-  DevilSquare: 'Devil Square', BloodCastle: 'Blood Castle', ChaosCastle: 'Chaos Castle',
-  YourWillToHelpTheArchangel: 'Your will to help the Archangel is appreciated. But be careful, young warrior for Blood Castle is a dangerous place. May God be with you.',
-  CastleDLevelDD: 'Castle %d (level %d-%d)', CastleNoDMasterLevel: 'Castle no. %d (Master Level)',
-  TheDSquareDDLevel: 'The %d Square (%d-%d level)', SquareNoDMasterLevel: 'Square no. %d (Master Level)',
-  DevilSquareLines: [
-    "You've been given a chance to prove your bravery.", 'No one has ever entered the Devil Square yet.', 'No human has ever gone there.',
-    'Do not believe anything you see in there.', 'Only trust your bravery and strength', 'Only your bravery and strength will keep you alive.',
-  ],
-  Close: 'Close',
-  MonsterDD: 'Monster: ( %d/%d )', MagicSkeletonDD: 'Magic Skeleton: ( %d/%d )', CharacterDD: 'Character: ( %d/%d )', TimeLeft: 'Time Left',
-  YouWillEnterDevilSquareDSecondsFromNow: 'You will enter Devil Square (%d seconds from now)',
-  TheGateOfDevilSquareWillCloseDownInDSeconds: 'The gate of Devil Square will close down in %d seconds',
-  TheGateOfDevilSquareIsClosingDownDSecondsRemaining: 'The gate of Devil Square is closing down (%d seconds remaining)',
-  SClosingInDSeconds: '%s Closing (in %d seconds)', SInfiltrationInDSeconds: '%s Infiltration (in %d seconds)',
-  SEventEndsInDSeconds: '%s Event ends (in %d seconds)', SEventShutsDownInDSeconds: '%s Event shuts down (in %d seconds)',
-  SPenetrationInDSeconds: '%s Penetration (in %d seconds)', Congratulations: 'Congratulations!',
-  BloodCastleQuestCompleted: 'Congratulations! You have successfully completed the Blood Castle Quest!',
-  BloodCastleQuestFailed: 'Unfortunately, you have failed to complete the Blood Castle Quest.',
-  RewardedExpD: 'Rewarded Exp: %d', RewardedZenD: 'Rewarded Zen: %d', BloodCastlePointD: 'Blood Castle Point: %d',
-  TheSpiritOfTheGuardHasBeenPurified: 'The spirit of the guard has been purified', QuestCompletedSuccessfully: 'You have successfully completed the quest.',
-  QuestFailedUnfortunately: 'Unfortunately, you have failed the quest.', TryAgainNextTime: 'Try again next time',
-  MonsterKillCountD: 'Monster Kill count: %d', PlayersKillCountD: 'Players Kill count: %d',
-  SYourBraveryIsProvenInDevilSquare: '%s, Your bravery is proven in Devil Square.', Rank: 'Rank', Point: 'point', EXP: 'EXP', Reward: 'Reward', MyInfo: 'My Info',
-  BringTheDevilSInvitationToEnter: "Bring the Devil's invitation to enter.",
-  YouVeComeTooLateToEnterTheDevilSquare: "You've come too late to enter the Devil Square.",
-  YouReUnderestimatingYourselfChooseAnotherSquare: "You're underestimating yourself. Choose another square.",
-  IfYouWishToStayAliveChooseAnotherSquare: 'If you wish to stay alive, choose another square.',
-  DevilSquareIsFull: 'Devil Square is full.', KillersAreRestrictedToEnterS: 'Killers are restricted to enter %s.',
-  TheLevelOfTheCloakOfInvisibilityIsIncorrect: 'The level of the Cloak of Invisibility is incorrect.',
-  TheTimeToEnterSHasPassed: 'The time to enter %s has passed.',
-  TheMaximumCapacityOfSHasBeenReachedTheMaxNumberAllowedIsD: 'The maximum capacity of %s has been reached. The max. number allowed is %d.',
-  YouAreNotAllowedToEnterMoreThanDTimesInOneDay: 'You are not allowed to enter more than %d times in one day.',
-  YouAreShortOfZen: 'You are short of Zen.', YouCanEnterDevilSquareNow: 'You can enter Devil Square now!!',
-  DevilSquareWillOpenInDMinutes: 'Devil Square will open in %d minutes.', YouCanEnterSNow: 'You can enter %s now.',
-  AfterDMinutesYouMayEnterS: 'After %d minutes you may enter %s.', InSCurrentlyDDEntered: 'In %s, Currently [%d/%d] entered.', WhenD: 'when %d',
-  YouCanOnlyUseThisInASafeZone: 'You can only use this in a safe zone.', IncorrectItem: 'Incorrect item',
-  YouCannotEnterChaosCastle: 'You cannot enter Chaos Castle', FromTheMarketInLorencia: 'from the market in Lorencia.',
-} as const;
+  get MessengerOfArchangel(): string { return tr('Messenger of Archangel'); },
+  get DevilSquare(): string { return tr('Devil Square'); },
+  get BloodCastle(): string { return tr('Blood Castle'); },
+  get ChaosCastle(): string { return tr('Chaos Castle'); },
+  get YourWillToHelpTheArchangel(): string { return tr('Your will to help the Archangel is appreciated. But be careful, young warrior for Blood Castle is a dangerous place. May God be with you.'); },
+  get CastleDLevelDD(): string { return tr('Castle %d (level %d-%d)'); },
+  get CastleNoDMasterLevel(): string { return tr('Castle no. %d (Master Level)'); },
+  get TheDSquareDDLevel(): string { return tr('The %d Square (%d-%d level)'); },
+  get SquareNoDMasterLevel(): string { return tr('Square no. %d (Master Level)'); },
+  get DevilSquareLines(): readonly string[] {
+    return [
+      tr("You've been given a chance to prove your bravery."),
+      tr('No one has ever entered the Devil Square yet.'),
+      tr('No human has ever gone there.'),
+      tr('Do not believe anything you see in there.'),
+      tr('Only trust your bravery and strength'),
+      tr('Only your bravery and strength will keep you alive.'),
+    ];
+  },
+  get Close(): string { return tr('Close'); },
+  get MonsterDD(): string { return tr('Monster: ( %d/%d )'); },
+  get MagicSkeletonDD(): string { return tr('Magic Skeleton: ( %d/%d )'); },
+  get CharacterDD(): string { return tr('Character: ( %d/%d )'); },
+  get TimeLeft(): string { return tr('Time Left'); },
+  get YouWillEnterDevilSquareDSecondsFromNow(): string { return tr('You will enter Devil Square (%d seconds from now)'); },
+  get TheGateOfDevilSquareWillCloseDownInDSeconds(): string { return tr('The gate of Devil Square will close down in %d seconds'); },
+  get TheGateOfDevilSquareIsClosingDownDSecondsRemaining(): string { return tr('The gate of Devil Square is closing down (%d seconds remaining)'); },
+  get SClosingInDSeconds(): string { return tr('%s Closing (in %d seconds)'); },
+  get SInfiltrationInDSeconds(): string { return tr('%s Infiltration (in %d seconds)'); },
+  get SEventEndsInDSeconds(): string { return tr('%s Event ends (in %d seconds)'); },
+  get SEventShutsDownInDSeconds(): string { return tr('%s Event shuts down (in %d seconds)'); },
+  get SPenetrationInDSeconds(): string { return tr('%s Penetration (in %d seconds)'); },
+  get Congratulations(): string { return tr('Congratulations!'); },
+  get BloodCastleQuestCompleted(): string { return tr('Congratulations! You have successfully completed the Blood Castle Quest!'); },
+  get BloodCastleQuestFailed(): string { return tr('Unfortunately, you have failed to complete the Blood Castle Quest.'); },
+  get RewardedExpD(): string { return tr('Rewarded Exp: %d'); },
+  get RewardedZenD(): string { return tr('Rewarded Zen: %d'); },
+  get BloodCastlePointD(): string { return tr('Blood Castle Point: %d'); },
+  get TheSpiritOfTheGuardHasBeenPurified(): string { return tr('The spirit of the guard has been purified'); },
+  get QuestCompletedSuccessfully(): string { return tr('You have successfully completed the quest.'); },
+  get QuestFailedUnfortunately(): string { return tr('Unfortunately, you have failed the quest.'); },
+  get TryAgainNextTime(): string { return tr('Try again next time'); },
+  get MonsterKillCountD(): string { return tr('Monster Kill count: %d'); },
+  get PlayersKillCountD(): string { return tr('Players Kill count: %d'); },
+  get SYourBraveryIsProvenInDevilSquare(): string { return tr('%s, Your bravery is proven in Devil Square.'); },
+  get Rank(): string { return tr('Rank'); },
+  get Point(): string { return tr('point'); },
+  get EXP(): string { return tr('EXP'); },
+  get Reward(): string { return tr('Reward'); },
+  get MyInfo(): string { return tr('My Info'); },
+  get BringTheDevilSInvitationToEnter(): string { return tr("Bring the Devil's invitation to enter."); },
+  get YouVeComeTooLateToEnterTheDevilSquare(): string { return tr("You've come too late to enter the Devil Square."); },
+  get YouReUnderestimatingYourselfChooseAnotherSquare(): string { return tr("You're underestimating yourself. Choose another square."); },
+  get IfYouWishToStayAliveChooseAnotherSquare(): string { return tr('If you wish to stay alive, choose another square.'); },
+  get DevilSquareIsFull(): string { return tr('Devil Square is full.'); },
+  get KillersAreRestrictedToEnterS(): string { return tr('Killers are restricted to enter %s.'); },
+  get TheLevelOfTheCloakOfInvisibilityIsIncorrect(): string { return tr('The level of the Cloak of Invisibility is incorrect.'); },
+  get TheTimeToEnterSHasPassed(): string { return tr('The time to enter %s has passed.'); },
+  get TheMaximumCapacityOfSHasBeenReachedTheMaxNumberAllowedIsD(): string { return tr('The maximum capacity of %s has been reached. The max. number allowed is %d.'); },
+  get YouAreNotAllowedToEnterMoreThanDTimesInOneDay(): string { return tr('You are not allowed to enter more than %d times in one day.'); },
+  get YouAreShortOfZen(): string { return tr('You are short of Zen.'); },
+  get YouCanEnterDevilSquareNow(): string { return tr('You can enter Devil Square now!!'); },
+  get DevilSquareWillOpenInDMinutes(): string { return tr('Devil Square will open in %d minutes.'); },
+  get YouCanEnterSNow(): string { return tr('You can enter %s now.'); },
+  get AfterDMinutesYouMayEnterS(): string { return tr('After %d minutes you may enter %s.'); },
+  get InSCurrentlyDDEntered(): string { return tr('In %s, Currently [%d/%d] entered.'); },
+  get WhenD(): string { return tr('when %d'); },
+  get YouCanOnlyUseThisInASafeZone(): string { return tr('You can only use this in a safe zone.'); },
+  get IncorrectItem(): string { return tr('Incorrect item'); },
+  get YouCannotEnterChaosCastle(): string { return tr('You cannot enter Chaos Castle'); },
+  get FromTheMarketInLorencia(): string { return tr('from the market in Lorencia.'); },
+};
 
 // ServerMessageTexts.cpp: the event NPCs' lines (server command 1), Devil Square's from 0 and Blood
 // Castle's from 20.
@@ -575,8 +610,8 @@ export class EventMatches {
     }
   }
 
-  /** RenderMatchTimes + the time window's SyncView: null while it is hidden. */
-  timer(now = performance.now()): TimerView | null {
+  /** RenderMatchTimes + the time window's SyncView: null while it is hidden. Matches C++ WorldTime seconds. */
+  timer(now = performance.now() / 1000): TimerView | null {
     this.syncMap();
     const match = this.match;
     if (!match || match.time <= 0) return null;
