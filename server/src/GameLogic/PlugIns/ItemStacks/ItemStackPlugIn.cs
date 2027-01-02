@@ -83,6 +83,11 @@ public sealed class ItemStackPlugIn : IFeaturePlugIn, ISupportCustomConfiguratio
             return (false, vi ? "Không tách được lúc này (đang giao dịch hoặc mở cửa hàng)." : "You can't split now (trading or a store is open).");
         }
 
+        if (!player.IsEveryItemStored)
+        {
+            return (false, vi ? "Hãy cất vật phẩm ở cửa sổ khác vào túi đồ trước." : "Put the items from the other window back into your bag first.");
+        }
+
         IStorage? storage = inVault ? player.Vault : player.Inventory;
         if (storage is null || (!inVault && slot <= InventoryConstants.LastEquippableItemSlotIndex))
         {

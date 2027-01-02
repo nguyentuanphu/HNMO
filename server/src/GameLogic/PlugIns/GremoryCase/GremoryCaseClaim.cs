@@ -155,6 +155,15 @@ public static class GremoryCaseClaim
             return GremoryCaseClaimError.NoSpace;
         }
 
+        if (!player.IsEveryItemStored)
+        {
+            var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            await player.ShowBlueMessageAsync(isVi
+                ? "Hãy cất vật phẩm ở cửa sổ khác vào túi đồ trước."
+                : "Put the items from the other window back into your bag first.").ConfigureAwait(false);
+            return GremoryCaseClaimError.NotLoaded;
+        }
+
         var activity = ActivityLog.ActivityLogPlugIn.Get(player.GameContext);
         GiftItemTag? giftTag = null;
         if (reward.IsGift)

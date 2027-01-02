@@ -132,6 +132,11 @@ public sealed class ArenaShopPlugIn : IFeaturePlugIn, ISupportCustomConfiguratio
             var reference = $"{characterId:N}:{Guid.NewGuid():N}";
             var operationId = Escrow.EscrowContractsPlugIn.DeterministicOperationId($"arena-shop:{reference}");
 
+            if (!player.IsEveryItemStored)
+            {
+                return ("Put the items from the other window back into your bag first.", "Hãy cất vật phẩm ở cửa sổ khác vào túi đồ trước.");
+            }
+
             if (!shared.TryBeginPurchase(reference, login, characterId, entry.Price))
             {
                 return ($"{entry.NameEn} costs {entry.Price} arena points.", $"{entry.NameVi} cần {entry.Price} điểm Đấu trường.");
