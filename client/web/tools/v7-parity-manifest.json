@@ -258,6 +258,10 @@
       "group": 4,
       "targetRml": "jewel_bank_window.rml"
     },
+    "juliaMarketWindow.ts": {
+      "kind": "desktop",
+      "desktopRml": "united_market_place.rml"
+    },
     "kanturuWindow.ts": {
       "kind": "desktop",
       "desktopRml": "kanturu_enter.rml"
@@ -497,6 +501,10 @@
     "questWindows.ts": {
       "kind": "desktop",
       "desktopRml": "my_quest_info.rml"
+    },
+    "quickCommandWindow.ts": {
+      "kind": "desktop",
+      "desktopRml": "quick_command.rml"
     },
     "rankingWindow.ts": {
       "kind": "desktop",
