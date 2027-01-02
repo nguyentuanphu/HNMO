@@ -398,6 +398,7 @@ public class HostWindowFormTests
         using var form = CreateForm(language, out var tempDir);
         try
         {
+            UseBrowserSetup(form);
             var vi = language == "vi";
             form.UpdateStatus(TrayStatus.Ready);
             form.ApplySummary(CreateSampleSummary());
@@ -1477,6 +1478,7 @@ public class HostWindowFormTests
         using var form = CreateForm(language, out var tempDir);
         try
         {
+            UseBrowserSetup(form);
             var saveDir = Path.Combine(tempDir, "save");
             Directory.CreateDirectory(saveDir);
             File.WriteAllText(Path.Combine(saveDir, "host-setup.token"), "host-secret-xyz");
@@ -1632,6 +1634,13 @@ public class HostWindowFormTests
         form.Location = new Point(-2000, -2000);
         form.Show();
         return form;
+    }
+
+    /// <summary>The cards with the sign-up buttons are the way for a computer without WebView2; otherwise the setup fills the window.</summary>
+    private static void UseBrowserSetup(HostWindowForm form)
+    {
+        var panel = GetPrivateField<HostSetupPanel>(form, "_setupPanel");
+        typeof(HostSetupPanel).GetField("_webViewAvailable", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(panel, false);
     }
 
     private static T GetPrivateField<T>(object target, string fieldName)
