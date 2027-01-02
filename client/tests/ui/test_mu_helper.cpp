@@ -403,7 +403,7 @@ TEST_CASE("New-character Reset defaults pickup on while saved C2 AE zero-pickup 
     CHECK(MUHelper::g_MuHelper.GetConfig().iObtainingRange == 0);
     CHECK_FALSE(MUHelper::g_MuHelper.GetConfig().bPickAllItems);
 
-    // Explicit Reset All OFF clears pickup too, while Initialization restores initial character defaults.
+    // Explicit Reset All OFF clears options while keeping hunting range 6 and pickup range 8.
     UI::Tests::RmlLayoutFixture fixture;
     const std::filesystem::path previousCwd = std::filesystem::current_path();
     const std::string previousTheme = UI::RmlBridge::GetActiveThemeName();
@@ -442,8 +442,13 @@ TEST_CASE("New-character Reset defaults pickup on while saved C2 AE zero-pickup 
     CHECK(UI::MuHelper::StagedConfig().bPickAllItems);
 
     btnResetOff->Click();
-    CHECK(UI::MuHelper::StagedConfig().iObtainingRange == 0);
+    CHECK(UI::MuHelper::StagedConfig().iHuntingRange == 6);
+    CHECK(UI::MuHelper::StagedConfig().iObtainingRange == 8);
     CHECK_FALSE(UI::MuHelper::StagedConfig().bPickAllItems);
+    CHECK_FALSE(UI::MuHelper::StagedConfig().bLongRangeCounterAttack);
+    CHECK_FALSE(UI::MuHelper::StagedConfig().bRepairItem);
+    CHECK_FALSE(UI::MuHelper::StagedConfig().bPickSelectItems);
+    CHECK_FALSE(UI::MuHelper::StagedConfig().bPickZen);
     interactiveWin.Release();
 
     // Restoring state cleanly.
