@@ -138,4 +138,42 @@ public sealed class ClassicMarketEscrowVipTests
             Assert.That(vipUsed.ClassicOptIn, Is.True);
         });
     }
+
+    /// <summary>While closing, ClosedForPlayer keeps the Market window visible for players with a listing and hides it for others.</summary>
+    [Test]
+    public void ClosedForPlayer_HasSomethingIn_KeepsListingOwnerAndExcludesOthers()
+    {
+        var tempFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-mkt-test-{Guid.NewGuid():N}.json");
+        try
+        {
+            var store = MarketStore.Open(tempFile);
+            store.Mutate(d =>
+            {
+                d.Listings.Add(new MarketListing
+                {
+                    Id = "lst-1",
+                    SellerLogin = "seller1",
+                    Item = new MarketItemSnapshot { NameEn = "Sword", NameVi = "Kiem" },
+                    Currency = MarketCurrency.WCoinC,
+                    Price = 100,
+                    ExpiresAtUtc = DateTime.UtcNow.AddDays(1),
+                });
+                return (true, true);
+            });
+            var engine = new MarketEngine(new MarketConfiguration { FileName = tempFile }, store, enabled: true);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(HNMO.GameLogic.PlugIns.SeasonNineSystems.ClosedForPlayer.HasSomethingIn(engine, "seller1"), Is.True);
+                Assert.That(HNMO.GameLogic.PlugIns.SeasonNineSystems.ClosedForPlayer.HasSomethingIn(engine, "other"), Is.False);
+            });
+        }
+        finally
+        {
+            if (System.IO.File.Exists(tempFile))
+            {
+                System.IO.File.Delete(tempFile);
+            }
+        }
+    }
 }
