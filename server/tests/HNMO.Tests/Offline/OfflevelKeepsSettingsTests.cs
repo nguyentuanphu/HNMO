@@ -148,7 +148,7 @@ public sealed class OfflevelKeepsSettingsTests
         accountMock.Setup(a => a.Attributes).Returns(new List<HNMO.AttributeSystem.StatAttribute>());
         accountMock.Setup(a => a.UnlockedCharacterClasses).Returns(new List<HNMO.DataModel.Configuration.CharacterClass>());
         accountMock.Object.Vault = vaultStorage;
-        accountMock.Object.VaultPassword = vaultPassword;
+        accountMock.Object.VaultPassword = vaultPassword ?? string.Empty;
         player.Account = accountMock.Object;
         player.IsVaultLocked = locked;
         await player.PlayerState.TryAdvanceToAsync(HNMO.GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
