@@ -8341,8 +8341,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             logger.LogInformation("{State}. Play: {Play}  Admin panel: {Admin} (this computer only)", closedSeasons.Count == 0 ? "HNMO is ready" : "HNMO is running", playUrl, adminControlUrl);
             var firstRun = !this.HasHostAccountReady();
             var consoleWindow = this.IsConsoleWindow();
-            var opened = firstRun && consoleWindow
-                && this.OpenBrowserForTest(BuildConsoleAdminUrl(primaryAdminUrl, firstRun: true, options.HostSetupToken), logger);
+            // Never open a browser by itself (owner rule): print the exact address without the host token.
+            const bool opened = false;
             // The last lines of the window: the exact addresses (never the host token).
             foreach (var line in ReadyLines(firstRun, firstRun ? adminSetupUrl : adminControlUrl, playUrl, primaryAdminUrl, opened, consoleWindow))
             {
