@@ -178,7 +178,7 @@ public sealed class SharedEventRoom
 {
     private readonly object _gate = new();
     private readonly Dictionary<string, EventViewerSubscription> _viewers = new(StringComparer.Ordinal);
-    private readonly List<byte[]> _sceneSnapshot = [];
+    private readonly Dictionary<ushort, byte[]> _liveEntities = new();
     private readonly Queue<(DateTimeOffset ReleaseAtUtc, LiveSpectatorFrame Frame)> _delayQueue = new();
     private readonly Action<bool>? _onObserverAttachedChanged;
     private readonly Func<DateTimeOffset> _utcNow;
@@ -262,8 +262,8 @@ public sealed class SharedEventRoom
     /// <summary>Gets the number of slow viewers dropped from this room.</summary>
     public long SlowDisconnects => Interlocked.Read(ref this._slowDisconnects);
 
-    /// <summary>Records a validated public scene-snapshot frame (players, monsters, drops) replayed to late joiners.</summary>
-    public bool RecordSnapshotFrame(ReadOnlySpan<byte> rawPacket, SpectatorPacketDirection direction = SpectatorPacketDirection.ServerToClient)
+    /// <summary>Upserts the single current public snapshot frame for an alive object (replaces any older frame for <paramref name="objectId"/>).</summary>
+    public bool RecordSnapshotFrame(ushort objectId, ReadOnlySpan<byte> rawPacket, SpectatorPacketDirection direction = SpectatorPacketDirection.ServerToClient)
     {
         if (!TryValidatePublicFrame(rawPacket, direction, this.HealthHidden))
         {
@@ -272,10 +272,31 @@ public sealed class SharedEventRoom
 
         lock (this._gate)
         {
-            this._sceneSnapshot.Add(rawPacket.ToArray());
+            this._liveEntities[objectId] = rawPacket.ToArray();
         }
 
         return true;
+    }
+
+    /// <summary>Removes an object from the live scene snapshot when it leaves the map or dies.</summary>
+    public void RemoveSnapshotObject(ushort objectId)
+    {
+        lock (this._gate)
+        {
+            this._liveEntities.Remove(objectId);
+        }
+    }
+
+    /// <summary>Gets the current bounded live-entity snapshot count (for diagnostics/tests).</summary>
+    public int LiveEntityCount
+    {
+        get
+        {
+            lock (this._gate)
+            {
+                return this._liveEntities.Count;
+            }
+        }
     }
 
     /// <summary>Publishes one raw game packet from the shared observer to all viewers (after EventPublic filtering and optional PvP delay).</summary>
@@ -378,7 +399,7 @@ public sealed class SharedEventRoom
             sub = new EventViewerSubscription(viewerId, this.Key.RoomId, this._viewerQueueCapacity, this.OnViewerClosed);
             this._viewers[viewerId] = sub;
             viewerCount = this._viewers.Count;
-            snapshotCopy = [.. this._sceneSnapshot];
+            snapshotCopy = [.. this._liveEntities.Values];
 
             if (!this._observerAttached)
             {

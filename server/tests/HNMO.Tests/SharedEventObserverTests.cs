@@ -104,11 +104,24 @@ public sealed class SharedEventObserverTests
         hub.OpenRoom(room);
 
         var snapChar = C1Packet(0x12, 0x01, 0x02);
-        var snapMonster = C1Packet(0x13, 0x05, 0x06);
+        var snapMonsterOld = C1Packet(0x13, 0x05, 0x06);
+        var snapMonsterNew = C1Packet(0x13, 0x05, 0x07);
+        var snapDeadMonster = C1Packet(0x13, 0x09, 0x09);
         var liveMove = C1Packet(0x15, 0x10, 0x11);
-        Assert.That(room.RecordSnapshotFrame(snapChar), Is.True);
-        Assert.That(room.RecordSnapshotFrame(snapMonster), Is.True);
-        Assert.That(room.RecordSnapshotFrame(C1Packet(0x27, 0xFF)), Is.False, "Snapshot must also reject 0x27 Mana");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.RecordSnapshotFrame(1, snapChar), Is.True);
+            Assert.That(room.RecordSnapshotFrame(10, snapMonsterOld), Is.True);
+            // Updating object 10 replaces its previous frame (no unbounded growth).
+            Assert.That(room.RecordSnapshotFrame(10, snapMonsterNew), Is.True);
+            Assert.That(room.RecordSnapshotFrame(11, snapDeadMonster), Is.True);
+            Assert.That(room.LiveEntityCount, Is.EqualTo(3));
+            // Dead or departed object is removed so late joiners never see it.
+            room.RemoveSnapshotObject(11);
+            Assert.That(room.LiveEntityCount, Is.EqualTo(2));
+            Assert.That(room.RecordSnapshotFrame(12, C1Packet(0x27, 0xFF)), Is.False, "Snapshot must also reject 0x27 Mana");
+        });
 
         var lateJoin = hub.Join("s6", room.Key.RoomId);
         Assert.That(lateJoin.Accepted, Is.True);
@@ -119,7 +132,7 @@ public sealed class SharedEventObserverTests
         {
             Assert.That(frames[0].Kind, Is.EqualTo(LiveSpectatorFrameKind.Message));
             Assert.That(frames[1].Data.ToArray(), Is.EqualTo(snapChar));
-            Assert.That(frames[2].Data.ToArray(), Is.EqualTo(snapMonster));
+            Assert.That(frames[2].Data.ToArray(), Is.EqualTo(snapMonsterNew));
             Assert.That(frames[3].Data.ToArray(), Is.EqualTo(liveMove));
         });
     }
