@@ -268,8 +268,11 @@ html.hnmo-native body.hnmo-modern-hud #touchBar {
 html.hnmo-native.hnmo-keyboard-open #mobileChatBox {
   bottom: max(12px, var(--hnmo-keyboard-inset, 0px)) !important;
 }
-html.hnmo-native.hnmo-keyboard-open body[data-website-page] {
+html.hnmo-native.hnmo-keyboard-open body[data-website-page]:not([data-website-page="game"]) {
   padding-bottom: max(80px, var(--hnmo-keyboard-inset, 0px));
+}
+html.hnmo-native.hnmo-keyboard-open body[data-website-page="game"] #login {
+  padding-bottom: max(16px, var(--hnmo-keyboard-inset, 0px));
 }
 `;
 
