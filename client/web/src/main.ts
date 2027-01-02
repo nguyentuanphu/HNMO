@@ -2635,7 +2635,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   meter.stage(0.05);
   // Scope skill cooldowns by (realm, account, character) before enterWorld and hydrate any server snapshot (C2 F5 62).
   skillCooldowns.setScope(`${columnOf(server)}:${server.id}`, settings.username, character.name);
-  testSpeed.watch(settings.username, columnOf(server));
+  if (devLoginOn()) testSpeed.watch(settings.username, columnOf(server));
   forgetServerSkillRequirements();
   connection.onPacket((bytes) => {
     if (readServerSkillRequirements(bytes)) state.hud?.refreshSkills();
