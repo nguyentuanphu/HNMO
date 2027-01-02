@@ -40,6 +40,8 @@ export interface AutoPlayHnmoTabsHost {
   isActive?: () => boolean;
   /** Optional explicit host permission check for /offlevel (Auto Play after leaving). */
   offLevelAllowed?: () => boolean;
+  /** Sends /offlevel after confirming with the player (same flow as desktop MuHelperConfigWindow.cpp:677). */
+  onSendOffLevel?: () => void;
   onToggleActive?: () => void;
   mapName: (map: number) => string;
   onSelectTab?: (tab: number) => void;
@@ -1151,9 +1153,10 @@ export class AutoPlayHnmoTabs {
       ${offLevelAllowed ? `<div class="hnmo-divider"></div>
       <div class="hnmo-sec-title" data-ap-section="offline">${tx('Auto Play after you leave the game', 'Tự động chơi khi đã thoát game')}</div>
       <div class="hnmo-sublabel">${tx(
-        'Type /offlevel in chat to keep Auto Play running after you close the game. Your hunting skills, potions, buffs, item pickup, and return-to-spot settings stay active.',
-        'Gõ /offlevel trong chat để tiếp tục Tự động chơi sau khi thoát game. Kỹ năng săn quái, uống thuốc, buff, nhặt đồ và về chỗ cũ vẫn tiếp tục hoạt động.',
-      )}</div>` : ''}
+        'Keep Auto Play running after you close the game. Your hunting skills, potions, buffs, item pickup, and return-to-spot settings stay active.',
+        'Tiếp tục Tự động chơi sau khi thoát game. Kỹ năng săn quái, uống thuốc, buff, nhặt đồ và về chỗ cũ vẫn tiếp tục hoạt động.',
+      )}</div>
+      <button type="button" id="uap-offlevel-btn" class="hnmo-btn hnmo-btn-full">${tx('Start /offlevel', 'Chạy /offlevel')}</button>` : ''}
 
       <div class="hnmo-divider"></div>
       <div class="hnmo-sec-title" data-ap-section="stats">${tx('Statistics', 'Thống kê')}</div>
@@ -1192,10 +1195,11 @@ export class AutoPlayHnmoTabs {
         ${cfgSwitchRow('autoAcceptGuild', tx('Auto accept - Guild member', 'Tự nhận lời - Người cùng hội') + guB.tag, cfg.autoAcceptGuild, guB.disabled)}
       ` : ''}
       <div class="hnmo-grid-2" style="margin-top:4px">
-        ${presetBtn('balanced', tx('Balanced', 'Cân bằng'))}
-        ${presetBtn('afkFarm', tx('AFK Farm', 'Cày AFK'))}
-        ${presetBtn('bossHunt', tx('Boss Hunt', 'Săn Boss'))}
-        <button type="button" id="uap-reset-all" class="hnmo-preset-btn">${tx('All OFF', 'Tắt hết')}</button>
+        ${presetBtn('balanced', tx('Solo training', 'Tập luyện một mình'))}
+        ${presetBtn('partyBuff', tx('Party buff', 'Buff tổ đội'))}
+        ${presetBtn('bossHunt', tx('Boss hunt', 'Săn Boss'))}
+        ${presetBtn('afkFarm', tx('AFK farm', 'Cày AFK'))}
+        <button type="button" id="uap-reset-all" class="hnmo-preset-btn">${tx('All off', 'Tắt hết')}</button>
       </div>
     </div>`;
   }
@@ -1253,6 +1257,22 @@ export class AutoPlayHnmoTabs {
       btn.addEventListener('click', () => {
         this.captureInputs();
         const preset = btn.dataset.uapPreset as Exclude<UltimatePreset, 'custom'>;
+        const cfg = this.host.config?.();
+        if (cfg && preset === 'partyBuff') {
+          const feat = this.host.features;
+          cfg.supportParty = !!feat?.party;
+          cfg.autoHealParty = !!feat?.autoHeal;
+          cfg.healPartyThreshold = feat?.autoHeal ? 60 : 0;
+          cfg.buffDuration = true;
+          cfg.buffDurationParty = !!feat?.party;
+          cfg.buffCastInterval = 15;
+          cfg.useHealPotion = true;
+          cfg.potionThreshold = 70;
+          cfg.pickAllItems = false;
+          cfg.pickSelectItems = true;
+          cfg.pickJewel = true;
+          cfg.pickZen = true;
+        }
         const applied = this.host.extras.applyPreset(preset);
         this.draft = { ...applied, patrolSpots: [...applied.patrolSpots] };
         this.render();
@@ -1260,6 +1280,7 @@ export class AutoPlayHnmoTabs {
       });
     }
     root.querySelector('#uap-reset-all')?.addEventListener('click', () => this.turnExtrasOff());
+    root.querySelector('#uap-offlevel-btn')?.addEventListener('click', () => this.host.onSendOffLevel?.());
 
     for (const row of root.querySelectorAll<HTMLElement>('[data-pref-toggle]')) {
       row.addEventListener('click', () => {

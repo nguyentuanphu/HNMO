@@ -3346,6 +3346,21 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       autoPlay.setConfig(config);
       connection.send('ClientToServer', 'MuHelperSaveDataRequest', { HelperData: encodeAutoPlayConfig(config) });
     },
+    onSendOffLevel: () => {
+      const vi = currentLanguage() === 'vi';
+      const question = vi
+        ? 'Bắt đầu Tự động chơi khi đã thoát game (/offlevel)?'
+        : 'Start Auto Play after you leave the game (/offlevel)?';
+      void confirmInGame(question).then((yes) => {
+        if (!yes) return;
+        if (!autoPlay.active) {
+          connection.send('ClientToServer', 'MuHelperSaveDataRequest', { HelperData: encodeAutoPlayConfig(autoPlayConfig) });
+          autoPlay.requestStart();
+        }
+        connection.send('ClientToServer', 'PublicChatMessage', { Character: character.name, Message: '/offlevel' });
+        chat.add(vi ? 'Đã gửi lệnh /offlevel an toàn.' : 'Sent /offlevel command cleanly.', 'system');
+      });
+    },
     onApply: (config) => autoPlay.setConfig(config),
     onMessage: (text) => chat.add(text, 'system'),
     dockRight: () => coordinator.rightOffsetFor('mu_helper'),
