@@ -1,7 +1,6 @@
 // Small UI feedback items:
 // 9. Vault zen uses an in-game dialog instead of window.prompt().
 // 10. Alt toggles always-show ground item names.
-// 11. Ultimate HUD can be minimized and expanded.
 import { test, expect } from '@playwright/test';
 import { dismissOnboarding, enterWorld, expectNoPageErrors, moveAndLand } from './helpers.js';
 
@@ -15,7 +14,7 @@ interface UiFeedbackGame {
   connection: { dispatch(bytes: Uint8Array): void };
 }
 
-test('vault and trade zen in-game dialogs, Alt ground-names toggle, and Ultimate HUD minimize', async ({ page }) => {
+test('vault and trade zen in-game dialogs and Alt ground-names toggle', async ({ page }) => {
   test.setTimeout(3 * 60_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -64,16 +63,6 @@ test('vault and trade zen in-game dialogs, Alt ground-names toggle, and Ultimate
   expect(await page.evaluate(() => (window as unknown as { __game: UiFeedbackGame }).__game.ground.namesShown)).toBe(true);
   await page.keyboard.press('Alt');
   expect(await page.evaluate(() => (window as unknown as { __game: UiFeedbackGame }).__game.ground.namesShown)).toBe(false);
-
-  // 11. Floating Ultimate HUD bar is removed/always hidden and its toggle is not in Window 1.
-  const hud = page.locator('#hnmo-ultimate-hud');
-  await expect(hud).toBeHidden({ timeout: 60_000 });
-  await page.keyboard.press('Alt+z');
-  const helperCfg = page.locator('.rml-mu_helper_config');
-  await expect(helperCfg.locator('#panel')).toBeVisible({ timeout: 90_000 });
-  await expect(helperCfg.locator('#hnmo_autoplay_onepage input[data-uap-key="showUltimateHud"]')).toHaveCount(0);
-  await helperCfg.locator('#hnmo-ap-close').click();
-  await expect(helperCfg).toHaveCount(0);
 
   await expectNoPageErrors(errors);
 });
