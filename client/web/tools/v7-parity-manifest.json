@@ -249,6 +249,10 @@
       "kind": "helper",
       "note": "Item upgrade glow (+0..+15) and HD Effects visual profile helper."
     },
+    "itemExplanation.ts": {
+      "kind": "desktop",
+      "desktopRml": "item_explanation.rml"
+    },
     "itemWindows.ts": {
       "kind": "helper",
       "note": "Shared inventory/vault item grid helper"
