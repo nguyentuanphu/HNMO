@@ -160,9 +160,9 @@ export const accountPageTexts = {
   txHistoryNote: ['Browse your active Item Market listings, Coin market ledger, Jewel Bank balances, and Master reset history.', 'Xem vật phẩm đang treo trên Chợ, giao dịch chợ bằng Coin, số dư Ngân hàng Ngọc và lịch sử tẩy điểm Master.'],
   liveView: ['Live character view', 'Xem nhân vật trực tiếp'],
   liveViewHint: ['See your character in the game: state, map, bag, items picked up.', 'Xem nhân vật đang trong game: trạng thái, bản đồ, túi đồ, đồ đã nhặt.'],
-  liveViewNote: ['Shows your character while it is in the game or offline levelling. The page changes nothing in the game, except with the three buttons for an offline character.', 'Hiện nhân vật khi đang trong game hoặc treo máy. Trang này không đổi gì trong game, trừ ba nút dành cho nhân vật đang treo.'],
-  afkCompanion: ['AFK watch', 'Theo dõi treo máy'],
-  afkCompanionNote: ['Check your AFK character on your phone: level, map, health, items found, and stop AutoPlay or Off-Level.', 'Xem nhân vật đang treo máy trên điện thoại: cấp độ, bản đồ, máu, đồ đã nhặt và nút dừng.'],
+  liveViewNote: ['Shows your character while it is in the game or using Auto Play after you leave the game. The page changes nothing in the game, except with the three buttons for a character left running.', 'Hiện nhân vật khi đang trong game hoặc tự động chơi khi đã thoát game. Trang này không đổi gì trong game, trừ ba nút dành cho nhân vật đang chạy.'],
+  afkCompanion: ['Auto Play watch', 'Theo dõi tự động chơi'],
+  afkCompanionNote: ['Check your character on your phone: level, map, health, items found, and stop Auto Play after you leave the game.', 'Xem nhân vật đang tự động chơi trên điện thoại: cấp độ, bản đồ, máu, đồ đã nhặt và nút dừng.'],
 } as const;
 
 export type AccountTextKey = keyof typeof accountPageTexts;

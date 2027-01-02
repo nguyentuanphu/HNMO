@@ -1133,6 +1133,13 @@ export class AutoPlayHnmoTabs {
       </div>
 
       <div class="hnmo-divider"></div>
+      <div class="hnmo-sec-title" data-ap-section="offline">${tx('Auto Play after you leave the game', 'Tự động chơi khi đã thoát game')}</div>
+      <div class="hnmo-sublabel">${tx(
+        'Type /offlevel in chat to keep Auto Play running after you close the game. Your hunting skills, potions, buffs, item pickup, and return-to-spot settings stay active.',
+        'Gõ /offlevel trong chat để tiếp tục Tự động chơi sau khi thoát game. Kỹ năng săn quái, uống thuốc, buff, nhặt đồ và về chỗ cũ vẫn tiếp tục hoạt động.',
+      )}</div>
+
+      <div class="hnmo-divider"></div>
       <div class="hnmo-sec-title" data-ap-section="stats">${tx('Statistics', 'Thống kê')}</div>
       <div id="uap-stats-body" class="hnmo-stats-list">${this.renderStatsHtml()}</div>
       <button type="button" id="uap-reset-stats" class="hnmo-btn hnmo-btn-full">${tx('Reset Stats', 'Đặt lại thống kê')}</button>

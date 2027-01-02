@@ -263,8 +263,8 @@ interface PickerModel extends RmlModel {
 // The windows' texts (the desktop's English strings).
 const CONFIG_LABELS: ConfigLabels = {
   title: 'Auto Play', tab_hunting: 'Hunting', tab_recovery: 'Recovery', tab_obtain: 'Obtain',
-  tab_obtaining: 'Obtaining', tab_other: 'Other Settings', tab_extras: 'Extras', tab_ultimate: 'Ultimate', tab_presets: 'Presets',
-  sec_combat: 'Combat & Skills', sec_recovery: 'Recovery', sec_buffs: 'Buffs & Party', sec_loot: 'Loot & Repair', sec_patrol: 'Patrol & Off-Level', sec_hud: 'Session Stats',
+  tab_obtaining: 'Obtaining', tab_other: 'Other Settings', tab_extras: 'Extras', tab_ultimate: 'Advanced', tab_presets: 'Presets',
+  sec_combat: 'Combat & Skills', sec_recovery: 'Recovery', sec_buffs: 'Buffs & Party', sec_loot: 'Loot & Repair', sec_patrol: 'Patrol & Auto Play after leaving', sec_hud: 'Session Stats',
   range: 'Range', distance: 'Distance', basic_skill: 'Basic Skill', activation_skill1: 'Activation Skill 1',
   activation_skill2: 'Activation Skill 2', seconds: 's',
   extension_used: 'Used Extension function', extension_none: 'No Extension Function Being Used',
