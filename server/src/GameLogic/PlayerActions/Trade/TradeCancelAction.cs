@@ -52,8 +52,20 @@ public class TradeCancelAction : BaseTradeAction
             return;
         }
 
+        if (session.IsCommitting)
+        {
+            await session.WaitForCommitCompletionAsync().ConfigureAwait(false);
+            return;
+        }
+
         if (!session.TryClose())
         {
+            if (session.IsCommitting)
+            {
+                await session.WaitForCommitCompletionAsync().ConfigureAwait(false);
+                return;
+            }
+
             if (ReferenceEquals(trader.TradeSession, session))
             {
                 await this.CancelTradeAsync(trader, expectedSession: session).ConfigureAwait(false);

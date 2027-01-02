@@ -14,8 +14,10 @@ public sealed class TradeSession
     private const int StatePending = 0;
     private const int StateAccepted = 1;
     private const int StateClosed = 2;
+    private const int StateCommitting = 3;
 
     private int _state = StatePending;
+    private TaskCompletionSource? _commitDone;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TradeSession"/> class.
@@ -52,6 +54,11 @@ public sealed class TradeSession
     /// Gets a value indicating whether this session has been closed.
     /// </summary>
     public bool IsClosed => Volatile.Read(ref this._state) == StateClosed;
+
+    /// <summary>
+    /// Gets a value indicating whether this session is currently committing its items and Zen to storage.
+    /// </summary>
+    public bool IsCommitting => Volatile.Read(ref this._state) == StateCommitting;
 
     /// <summary>
     /// Gets the other trader in this session for <paramref name="trader"/>, or <c>null</c> if <paramref name="trader"/> does not belong to this session.
@@ -124,11 +131,81 @@ public sealed class TradeSession
     }
 
     /// <summary>
-    /// Marks this session as closed. Returns <c>true</c> only for the first caller that closes it.
+    /// Marks this session as closed unless a commit is already in progress.
+    /// Returns <c>true</c> only for the first caller that closes it.
     /// </summary>
-    /// <returns><c>true</c> if this call closed the session; <c>false</c> if it was already closed.</returns>
+    /// <returns><c>true</c> if this call closed the session; <c>false</c> if it was already closed or committing.</returns>
     public bool TryClose()
     {
-        return Interlocked.Exchange(ref this._state, StateClosed) != StateClosed;
+        while (true)
+        {
+            var current = Volatile.Read(ref this._state);
+            if (current is StateClosed or StateCommitting)
+            {
+                return false;
+            }
+
+            if (Interlocked.CompareExchange(ref this._state, StateClosed, current) == current)
+            {
+                return true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Atomically transitions this session from accepted to committing so concurrent cancellations or
+    /// shutdown hooks cannot return offered items while the trade transaction is in flight.
+    /// </summary>
+    /// <returns><c>true</c> if the commit phase was acquired; <c>false</c> if the session was already closed or committing.</returns>
+    public bool TryBeginCommit()
+    {
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        while (true)
+        {
+            var current = Volatile.Read(ref this._state);
+            if (current is StateClosed or StateCommitting)
+            {
+                return false;
+            }
+
+            Volatile.Write(ref this._commitDone, tcs);
+            if (Interlocked.CompareExchange(ref this._state, StateCommitting, current) == current)
+            {
+                return true;
+            }
+
+            Interlocked.CompareExchange(ref this._commitDone, null, tcs);
+        }
+    }
+
+    /// <summary>
+    /// Releases the commit phase without closing the session after a pre-commit failure or rollback,
+    /// allowing normal cancellation to return the offered items and Zen.
+    /// </summary>
+    public void AbortCommit()
+    {
+        if (Interlocked.CompareExchange(ref this._state, StateAccepted, StateCommitting) == StateCommitting)
+        {
+            Interlocked.Exchange(ref this._commitDone, null)?.TrySetResult();
+        }
+    }
+
+    /// <summary>
+    /// Completes the commit phase and closes the session permanently.
+    /// </summary>
+    public void CompleteCommit()
+    {
+        Interlocked.Exchange(ref this._state, StateClosed);
+        Interlocked.Exchange(ref this._commitDone, null)?.TrySetResult();
+    }
+
+    /// <summary>
+    /// Waits for an in-flight commit phase to finish, if one is currently active.
+    /// </summary>
+    /// <returns>A task that completes when the commit finishes (or immediately if not committing).</returns>
+    public Task WaitForCommitCompletionAsync()
+    {
+        var tcs = Volatile.Read(ref this._commitDone);
+        return tcs is null ? Task.CompletedTask : tcs.Task;
     }
 }

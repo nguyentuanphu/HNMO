@@ -1818,6 +1818,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <returns><c>true</c>, if it's saved.</returns>
     public async ValueTask<bool> SaveProgressBeforeRestartAsync()
     {
+        if (this.TradeSession is { IsCommitting: true } committingSession)
+        {
+            await committingSession.WaitForCommitCompletionAsync().ConfigureAwait(false);
+        }
+
         if (OfferedItems.IsTrading(this))
         {
             await new PlayerActions.Trade.TradeCancelAction().CancelTradeAsync(this).ConfigureAwait(false);
