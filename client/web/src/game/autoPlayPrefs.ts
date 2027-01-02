@@ -56,7 +56,7 @@ export function defaultAutoPlayPrefsState(): AutoPlayPrefsState {
     afkSummary: true,
     retreatBelowHpPercent: 0,
     returnAfterDeath: false,
-    townTripForPotionsAndRepair: false,
+    townTripForPotionsAndRepair: undefined,
     autoStopMinutes: 0,
     jewelsToVault: false,
     useSdPotion: false,
@@ -89,7 +89,7 @@ export function encodeAutoPlayPrefsQuery(): Uint8Array {
 export interface OffLevelExtrasFields {
   retreatBelowHpPercent: number;
   returnAfterDeath: boolean;
-  townTripForPotionsAndRepair: boolean;
+  townTripForPotionsAndRepair?: boolean;
   autoStopMinutes: number;
   jewelsToVault: boolean;
   useSdPotion: boolean;
@@ -147,7 +147,9 @@ export function decodeAutoPlayPrefsResponse(bytes: Uint8Array, prev: AutoPlayPre
     afkSummary: boolOr('afkSummary', prev.afkSummary),
     retreatBelowHpPercent: Math.max(0, Math.min(95, Math.floor(numOr('retreatBelowHpPercent', prev.retreatBelowHpPercent ?? 0)))),
     returnAfterDeath: boolOr('returnAfterDeath', prev.returnAfterDeath ?? false),
-    townTripForPotionsAndRepair: boolOr('townTripForPotionsAndRepair', prev.townTripForPotionsAndRepair ?? false),
+    townTripForPotionsAndRepair: typeof parsed.townTripForPotionsAndRepair === 'boolean'
+      ? parsed.townTripForPotionsAndRepair
+      : prev.townTripForPotionsAndRepair,
     autoStopMinutes: Math.max(0, Math.min(1440, Math.floor(numOr('autoStopMinutes', prev.autoStopMinutes ?? 0)))),
     jewelsToVault: boolOr('jewelsToVault', prev.jewelsToVault ?? false),
     useSdPotion: boolOr('useSdPotion', prev.useSdPotion ?? false),
@@ -179,6 +181,11 @@ export class AutoPlayPrefsClient {
   private confirmed: AutoPlayPrefsState = defaultAutoPlayPrefsState();
   private draft: AutoPlayPrefsState = { ...this.confirmed };
   private readonly listeners = new Set<() => void>();
+  private hasInitialReply = false;
+
+  get hasServerReply(): boolean {
+    return this.hasInitialReply;
+  }
 
   constructor(
     private readonly sendPacket: (bytes: Uint8Array) => boolean | void,
@@ -217,16 +224,19 @@ export class AutoPlayPrefsClient {
     return this.save(split);
   }
 
-  /** Sends the 6 extra settings that persist across /offlevel (C2 F5 84). */
+  /** Sends the extra settings that persist across /offlevel (C2 F5 84), omitting townTripForPotionsAndRepair when undefined. */
   syncOffLevelSettings(fields: OffLevelExtrasFields): boolean {
-    return this.save({
+    const payload: AutoPlayPrefsChange = {
       retreatBelowHpPercent: Math.max(0, Math.min(95, Math.floor(Number(fields.retreatBelowHpPercent) || 0))),
       returnAfterDeath: Boolean(fields.returnAfterDeath),
-      townTripForPotionsAndRepair: Boolean(fields.townTripForPotionsAndRepair),
       autoStopMinutes: Math.max(0, Math.min(1440, Math.floor(Number(fields.autoStopMinutes) || 0))),
       jewelsToVault: Boolean(fields.jewelsToVault),
       useSdPotion: Boolean(fields.useSdPotion),
-    });
+    };
+    if (typeof fields.townTripForPotionsAndRepair === 'boolean') {
+      payload.townTripForPotionsAndRepair = fields.townTripForPotionsAndRepair;
+    }
+    return this.save(payload);
   }
 
   private save(change: AutoPlayPrefsChange): boolean {
@@ -245,6 +255,7 @@ export class AutoPlayPrefsClient {
   handlePacket(bytes: Uint8Array): boolean {
     const decoded = decodeAutoPlayPrefsResponse(bytes, this.confirmed);
     if (!decoded) return false;
+    this.hasInitialReply = true;
     if (!decoded.ok) {
       this.confirmed = { ...decoded.state };
       this.draft = { ...this.confirmed };

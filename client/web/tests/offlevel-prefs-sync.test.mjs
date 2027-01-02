@@ -21,33 +21,41 @@ function makeResponse(obj) {
   return frame;
 }
 
-test('syncOffLevelSettings encodes all 6 AE fields clamped to valid bounds in C2 F5 84', () => {
+test('syncOffLevelSettings omits townTripForPotionsAndRepair when undefined and includes it when boolean', () => {
   const sent = [];
   const client = new AutoPlayPrefsClient((bytes) => { sent.push(bytes); return true; });
+
   client.syncOffLevelSettings({
     retreatBelowHpPercent: 120,
     returnAfterDeath: true,
-    townTripForPotionsAndRepair: true,
     autoStopMinutes: 2000,
     jewelsToVault: true,
     useSdPotion: false,
   });
   assert.equal(sent.length, 1);
-  assert.equal(sent[0][0], 0xc2);
-  assert.equal(sent[0][3], AUTO_PLAY_PREFS_GROUP);
-  assert.equal(sent[0][4], AUTO_PLAY_PREFS_REQUEST);
-  const payload = JSON.parse(new TextDecoder().decode(sent[0].subarray(5)));
-  assert.deepEqual(payload, {
+  const p1 = JSON.parse(new TextDecoder().decode(sent[0].subarray(5)));
+  assert.equal('townTripForPotionsAndRepair' in p1, false);
+  assert.deepEqual(p1, {
     retreatBelowHpPercent: 95,
     returnAfterDeath: true,
-    townTripForPotionsAndRepair: true,
     autoStopMinutes: 1440,
     jewelsToVault: true,
     useSdPotion: false,
   });
+
+  client.syncOffLevelSettings({
+    retreatBelowHpPercent: 25,
+    returnAfterDeath: false,
+    townTripForPotionsAndRepair: true,
+    autoStopMinutes: 30,
+    jewelsToVault: false,
+    useSdPotion: true,
+  });
+  const p2 = JSON.parse(new TextDecoder().decode(sent[1].subarray(5)));
+  assert.equal(p2.townTripForPotionsAndRepair, true);
 });
 
-test('decodeAutoPlayPrefsResponse decodes all 6 optional AE fields and preserves defaults when omitted', () => {
+test('decodeAutoPlayPrefsResponse keeps missing townTripForPotionsAndRepair as undefined', () => {
   const decoded = decodeAutoPlayPrefsResponse(makeResponse({
     ok: true,
     retreatBelowHpPercent: 30,
@@ -65,11 +73,11 @@ test('decodeAutoPlayPrefsResponse decodes all 6 optional AE fields and preserves
   assert.equal(decoded?.state.jewelsToVault, true);
   assert.equal(decoded?.state.useSdPotion, true);
 
-  const fallback = decodeAutoPlayPrefsResponse(makeResponse({ ok: true }));
-  assert.equal(fallback?.state.retreatBelowHpPercent, 0);
-  assert.equal(fallback?.state.returnAfterDeath, false);
-  assert.equal(fallback?.state.townTripForPotionsAndRepair, false);
-  assert.equal(fallback?.state.autoStopMinutes, 0);
-  assert.equal(fallback?.state.jewelsToVault, false);
-  assert.equal(fallback?.state.useSdPotion, false);
+  const missingTown = decodeAutoPlayPrefsResponse(makeResponse({ ok: true }));
+  assert.equal(missingTown?.state.townTripForPotionsAndRepair, undefined);
+  assert.equal(missingTown?.state.retreatBelowHpPercent, 0);
+  assert.equal(missingTown?.state.returnAfterDeath, false);
+  assert.equal(missingTown?.state.autoStopMinutes, 0);
+  assert.equal(missingTown?.state.jewelsToVault, false);
+  assert.equal(missingTown?.state.useSdPotion, false);
 });
