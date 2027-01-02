@@ -22,6 +22,7 @@ public class OfflineWhispersPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, 
     private readonly Lock _sync = new();
     private Dictionary<string, List<StoredWhisper>> _queues = new(StringComparer.OrdinalIgnoreCase);
     private string? _loadedPath;
+    private bool _loadFailed;
 
     /// <inheritdoc />
     public OfflineWhispersConfiguration? Configuration { get; set; }
@@ -156,9 +157,28 @@ public class OfflineWhispersPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, 
             {
                 this._queues = new(loaded, StringComparer.OrdinalIgnoreCase);
             }
+
+            this._loadFailed = false;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (JsonException)
         {
+            this._loadFailed = true;
+            this._queues = new(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                var stamp = DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmssfff", System.Globalization.CultureInfo.InvariantCulture);
+                File.Move(path, $"{path}.corrupt-{stamp}.bak", overwrite: false);
+                this._loadFailed = false;
+            }
+            catch (Exception moveEx) when (moveEx is IOException or UnauthorizedAccessException)
+            {
+                // Leave file untouched and block SaveLocked from overwriting it with empty data.
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Keep existing file untouched and refuse to overwrite it with empty data.
+            this._loadFailed = true;
             this._queues = new(StringComparer.OrdinalIgnoreCase);
         }
     }
@@ -187,6 +207,11 @@ public class OfflineWhispersPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, 
 
     private void SaveLocked(string? fileName)
     {
+        if (this._loadFailed)
+        {
+            return;
+        }
+
         var path = ResolvePath(fileName);
         if (path is null)
         {
