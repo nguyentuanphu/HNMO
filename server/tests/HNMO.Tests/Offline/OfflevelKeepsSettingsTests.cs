@@ -147,7 +147,7 @@ public sealed class OfflevelKeepsSettingsTests
             player,
             player.Inventory,
             keeper,
-            saveAsync: () => Task.CompletedTask).ConfigureAwait(false);
+            saveAsync: () => Task.FromResult(true)).ConfigureAwait(false);
 
         Assert.Multiple(() =>
         {
@@ -177,10 +177,10 @@ public sealed class OfflevelKeepsSettingsTests
             player,
             player.Inventory,
             keeper,
-            saveAsync: () => Task.CompletedTask).ConfigureAwait(false);
+            saveAsync: () => Task.FromResult(true)).ConfigureAwait(false);
 
         var tracker = new AfkSessionTracker(DateTimeOffset.UtcNow, 100, 0, 0);
-        tracker.RecordNote("Vault is PIN-locked; jewels were kept in the bag.");
+        tracker.RecordNote("vault_locked_jewels_kept");
         var summary = tracker.BuildSummary(DateTimeOffset.UtcNow.AddMinutes(1), 100, 0, 0);
 
         Assert.Multiple(() =>
@@ -193,7 +193,7 @@ public sealed class OfflevelKeepsSettingsTests
             Assert.That(player.OpenedNpc, Is.Null);
             Assert.That(player.Vault, Is.Null);
             Assert.That(player.PlayerState.CurrentState, Is.EqualTo(HNMO.GameLogic.PlayerState.EnteredWorld));
-            Assert.That(summary.Notes, Does.Contain("Vault is PIN-locked; jewels were kept in the bag."));
+            Assert.That(summary.Notes, Does.Contain("vault_locked_jewels_kept"));
         });
     }
 
@@ -219,7 +219,7 @@ public sealed class OfflevelKeepsSettingsTests
             player,
             player.Inventory,
             keeper,
-            saveAsync: () => Task.CompletedTask).ConfigureAwait(false);
+            saveAsync: () => Task.FromResult(true)).ConfigureAwait(false);
 
         Assert.Multiple(() =>
         {
@@ -247,6 +247,30 @@ public sealed class OfflevelKeepsSettingsTests
             player.Inventory,
             keeper,
             saveAsync: () => throw new InvalidOperationException("simulated save error")).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Outcome, Is.EqualTo(OfflinePlayerMuHelper.JewelDepositOutcome.SaveFailed));
+            Assert.That(player.OpenedNpc, Is.Null);
+            Assert.That(player.Vault, Is.Null);
+            Assert.That(player.PlayerState.CurrentState, Is.EqualTo(HNMO.GameLogic.PlayerState.EnteredWorld));
+        });
+    }
+
+    [Test]
+    public async Task TryDepositJewelsViaVaultSession_SaveReturnsFalse_ReportsSaveFailedAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(HNMO.GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+        var jewel = CreateJewel(12, 15); // Chaos
+        await player.Inventory!.AddItemAsync(12, jewel).ConfigureAwait(false);
+        var keeper = CreateVaultKeeper(player);
+
+        var result = await OfflinePlayerMuHelper.TryDepositJewelsViaVaultSessionAsync(
+            player,
+            player.Inventory,
+            keeper,
+            saveAsync: () => Task.FromResult(false)).ConfigureAwait(false);
 
         Assert.Multiple(() =>
         {

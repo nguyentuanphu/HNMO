@@ -1299,6 +1299,14 @@ public sealed class HumanLoopAutoPlayService
         var msg = vi
             ? $"AFK: {summary.DurationSeconds / 60.0:0}p | +{summary.LevelsGained} cấp | +{summary.ZenDelta:N0} Zen | Chết: {summary.Deaths} | Hiếm: {summary.RareDrops.Count}"
             : $"AFK summary: {summary.DurationSeconds / 60.0:0}m | +{summary.LevelsGained} lvl | +{summary.ZenDelta:N0} Zen | Deaths: {summary.Deaths} | Rare: {summary.RareDrops.Count}";
+        if (summary.Notes is { Count: > 0 } notes)
+        {
+            var localizedNotes = notes.Select(note => string.Equals(note, "vault_locked_jewels_kept", StringComparison.Ordinal)
+                ? (vi ? "Rương đang khoá PIN; ngọc được giữ trong túi." : "Vault is PIN-locked; jewels were kept in the bag.")
+                : note);
+            msg += " | " + string.Join(" | ", localizedNotes);
+        }
+
         await player.ShowBlueMessageAsync(msg).ConfigureAwait(false);
         return summary;
     }

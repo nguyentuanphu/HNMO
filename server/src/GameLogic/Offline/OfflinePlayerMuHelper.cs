@@ -60,8 +60,11 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
     private const int MaxReturnAfterDeathCount = 3;
     private DateTime _lastUsageUtc;
     private DateTimeOffset _sessionStartedUtc;
+    private static readonly TimeSpan VaultFullRetryInterval = TimeSpan.FromMinutes(5);
     private MuHelper.AfkSessionTracker? _afkSummaryTracker;
     private bool _reportedLockedVaultForJewels;
+    private DateTimeOffset? _vaultFullAtUtc;
+    private int _vaultFullJewelCount;
     private (HNMO.DataModel.Configuration.GameMapDefinition Map, byte X, byte Y)? _preEventHuntingSpot;
     private (HNMO.DataModel.Configuration.GameMapDefinition Map, byte X, byte Y)? _savedDeathSpot;
 
@@ -710,11 +713,29 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
 
             if (charPrefs.JewelsToVault && this._player.IsAtSafezone() && this._player.Inventory is { } inv)
             {
-                var deposit = await TryDepositJewelsViaVaultSessionAsync(this._player, inv).ConfigureAwait(false);
-                if (deposit.Outcome == JewelDepositOutcome.VaultLocked && !this._reportedLockedVaultForJewels)
+                var nowUtc = this._timeProvider.GetUtcNow();
+                var jewelCount = CountEligibleJewels(this._player, inv);
+                var waitingAfterFull = this._vaultFullAtUtc is { } fullAt
+                    && (nowUtc - fullAt) < VaultFullRetryInterval
+                    && jewelCount == this._vaultFullJewelCount;
+                if (jewelCount > 0 && !waitingAfterFull)
                 {
-                    this._reportedLockedVaultForJewels = true;
-                    this._afkSummaryTracker?.RecordNote("Vault is PIN-locked; jewels were kept in the bag.");
+                    var deposit = await TryDepositJewelsViaVaultSessionAsync(this._player, inv).ConfigureAwait(false);
+                    if (deposit.Outcome == JewelDepositOutcome.VaultLocked && !this._reportedLockedVaultForJewels)
+                    {
+                        this._reportedLockedVaultForJewels = true;
+                        this._afkSummaryTracker?.RecordNote("vault_locked_jewels_kept");
+                    }
+                    else if (deposit.Outcome == JewelDepositOutcome.VaultFull)
+                    {
+                        this._vaultFullAtUtc = nowUtc;
+                        this._vaultFullJewelCount = deposit.RemainingCount;
+                    }
+                    else if (deposit.Outcome == JewelDepositOutcome.Moved)
+                    {
+                        this._vaultFullAtUtc = null;
+                        this._vaultFullJewelCount = 0;
+                    }
                 }
             }
 
@@ -775,11 +796,14 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
 
     internal readonly record struct JewelDepositResult(JewelDepositOutcome Outcome, int MovedCount, int RemainingCount);
 
+    internal static int CountEligibleJewels(Player player, IInventoryStorage inventory)
+        => inventory.Items.Count(i => i.ItemSlot >= InventoryConstants.FirstEquippableItemSlotIndex + 12 && IsJewelForVault(i) && !ItemCosts.IsLocked(player, i));
+
     internal static async ValueTask<JewelDepositResult> TryDepositJewelsViaVaultSessionAsync(
         Player player,
         IInventoryStorage inventory,
         NonPlayerCharacter? vaultKeeper = null,
-        Func<Task>? saveAsync = null)
+        Func<Task<bool>>? saveAsync = null)
     {
         var jewels = inventory.Items
             .Where(i => i.ItemSlot >= InventoryConstants.FirstEquippableItemSlotIndex + 12 && IsJewelForVault(i) && !ItemCosts.IsLocked(player, i))
@@ -858,7 +882,12 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             if (movedCount > 0)
             {
                 var save = saveAsync ?? (() => player.SaveProgressAsync().AsTask());
-                await save().ConfigureAwait(false);
+                var saved = await save().ConfigureAwait(false);
+                if (!saved)
+                {
+                    player.Logger.LogWarning("Offline jewel deposit to vault was not saved for {CharacterName}.", player.Name);
+                    return new JewelDepositResult(JewelDepositOutcome.SaveFailed, movedCount, jewels.Count - movedCount);
+                }
             }
 
             var remaining = jewels.Count - movedCount;
