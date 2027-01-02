@@ -459,12 +459,12 @@ void CMuHelperConfigWindow::OnHnmoToggle(const Rml::String& key)
     bool sendPrefs = false;
 
     if (key == "use_mana" && pol.enabled && pol.manaSdPotions.allowed) flip(s.useManaPotion);
-    else if (key == "use_sd" && pol.enabled && pol.manaSdPotions.allowed) { flip(s.useSdPotion); sendPrefs = true; }
-    else if (key == "return_out_potions" && pol.enabled && pol.extrasTown.allowed) { flip(s.returnWhenOutOfPotions); sendPrefs = true; }
-    else if (key == "auto_deposit_jewels" && pol.enabled && pol.jewelDeposit.allowed) { flip(s.autoDepositJewels); sendPrefs = true; }
+    else if (key == "use_sd" && pol.enabled && pol.manaSdPotions.allowed) { flip(s.useSdPotion); state.MarkOfflevelFieldDirty(MUHelper::OfflevelDirtyBit::UseSdPotion); sendPrefs = true; }
+    else if (key == "return_out_potions" && pol.enabled && pol.extrasTown.allowed) { flip(s.returnWhenOutOfPotions); state.MarkOfflevelFieldDirty(MUHelper::OfflevelDirtyBit::TownTrip); sendPrefs = true; }
+    else if (key == "auto_deposit_jewels" && pol.enabled && pol.jewelDeposit.allowed) { flip(s.autoDepositJewels); state.MarkOfflevelFieldDirty(MUHelper::OfflevelDirtyBit::JewelsToVault); sendPrefs = true; }
     else if (key == "prioritize_rare" && pol.enabled && pol.targetPriority.allowed) flip(s.prioritizeRareDrops);
-    else if (key == "return_bag_full" && pol.enabled && pol.extrasTown.allowed) { flip(s.returnWhenBagFull); sendPrefs = true; }
-    else if (key == "sell_junk" && pol.enabled && pol.extrasTown.allowed) { flip(s.sellJunk); sendPrefs = true; }
+    else if (key == "return_bag_full" && pol.enabled && pol.extrasTown.allowed) { flip(s.returnWhenBagFull); state.MarkOfflevelFieldDirty(MUHelper::OfflevelDirtyBit::TownTrip); sendPrefs = true; }
+    else if (key == "sell_junk" && pol.enabled && pol.extrasTown.allowed) { flip(s.sellJunk); state.MarkOfflevelFieldDirty(MUHelper::OfflevelDirtyBit::TownTrip); sendPrefs = true; }
     else if (key == "town_trip_auto" && pol.enabled && pol.extrasTown.allowed)
     {
         // Combined town-trip switch wired to the existing town trip settings (no second trip loop).
@@ -473,11 +473,12 @@ void CMuHelperConfigWindow::OnHnmoToggle(const Rml::String& key)
         s.returnWhenOutOfPotions = next;
         s.sellJunk = next;
         UI::MuHelper::StagedConfig().bRepairItem = next;
+        state.MarkOfflevelFieldDirty(MUHelper::OfflevelDirtyBit::TownTrip);
         sendPrefs = true;
     }
     else if (key == "boss_focus" && pol.enabled && pol.bossFocus.allowed) flip(s.bossFocus);
     else if (key == "sparkle_guide" && pol.enabled && pol.sparkleGuide.allowed) flip(s.sparkleGuide);
-    else if (key == "auto_return_death" && pol.enabled && pol.survival.allowed) { flip(s.autoReturnAfterDeath); sendPrefs = true; }
+    else if (key == "auto_return_death" && pol.enabled && pol.survival.allowed) { flip(s.autoReturnAfterDeath); state.MarkOfflevelFieldDirty(MUHelper::OfflevelDirtyBit::ReturnAfterDeath); sendPrefs = true; }
     else if (key == "alert_death") flip(s.alertOnDeath);
     else if (key == "alert_bag_full") flip(s.alertOnBagFull);
     else if (key == "patrol_enabled" && pol.enabled && pol.patrol.allowed) flip(s.patrolEnabled);
@@ -1094,16 +1095,26 @@ void CMuHelperConfigWindow::SaveConfig()
     c.iHealPartyThreshold = roundTenPct(model.partyHealPct);
     c.iBuffCastInterval = std::max(0, parse(model.buffInterval));
 
-    auto& hs = MUHelper::HnmoState().Settings();
+    auto& hnmoState = MUHelper::HnmoState();
+    auto& hs = hnmoState.Settings();
     hs.potionsToBuy = std::clamp(parse(model.hnmo.potionsToBuy), 0, 999);
-    hs.stopAfterMinutes = std::clamp(parse(model.hnmo.stopAfterMinutes), 0, 10080);
+    const int nextStopAfterMinutes = std::clamp(parse(model.hnmo.stopAfterMinutes), 0, 10080);
+    if (nextStopAfterMinutes != hs.stopAfterMinutes)
+    {
+        hs.stopAfterMinutes = nextStopAfterMinutes;
+        hnmoState.MarkOfflevelFieldDirty(MUHelper::OfflevelDirtyBit::AutoStopMinutes);
+    }
     hs.manaThreshold = std::clamp(parse(model.hnmo.manaThreshold), 0, 100);
     hs.manaPotionsToBuy = std::clamp(parse(model.hnmo.manaToBuy), 0, 999);
     hs.sdThreshold = std::clamp(parse(model.hnmo.sdThreshold), 0, 100);
-    hs.retreatHpPercent = std::clamp(parse(model.hnmo.retreatHp), 0, 100);
+    const int nextRetreatHp = std::clamp(parse(model.hnmo.retreatHp), 0, 100);
+    if (nextRetreatHp != hs.retreatHpPercent)
+    {
+        hs.retreatHpPercent = nextRetreatHp;
+        hnmoState.MarkOfflevelFieldDirty(MUHelper::OfflevelDirtyBit::RetreatHp);
+    }
     hs.patrolIdleSeconds = std::clamp(parse(model.hnmo.patrolIdleSeconds), 0, 3600);
     {
-        auto& hnmoState = MUHelper::HnmoState();
         const int stopAt = std::clamp(parse(model.hnmo.autoResetStopAt), 0, 999999);
         if (hnmoState.Prefs().allowAutoReset && stopAt != hnmoState.Prefs().autoResetStopAt)
         {
@@ -1129,6 +1140,9 @@ void CMuHelperConfigWindow::SaveConfig()
                 hnmoState.SetStatSplit(sStr, sAgi, sVit, sEne, sCmd);
             }
         }
+        const std::string extrasPath = hnmoState.ExtrasFilePath();
+        if (!extrasPath.empty())
+            hnmoState.SaveExtrasToFile(extrasPath);
         if (SocketClient != nullptr)
         {
             const auto savePkt = hnmoState.BuildPrefsSavePacket();

@@ -4,10 +4,21 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace MUHelper
 {
+    enum OfflevelDirtyBit : std::uint8_t
+    {
+        RetreatHp = 1u << 0,
+        ReturnAfterDeath = 1u << 1,
+        TownTrip = 1u << 2,
+        AutoStopMinutes = 1u << 3,
+        JewelsToVault = 1u << 4,
+        UseSdPotion = 1u << 5,
+    };
+
     enum class UltimatePreset : int
     {
         Balanced = 0,
@@ -152,6 +163,15 @@ namespace MUHelper
         bool PrefsSaveFailed() const { return !m_prefsSaveErrorCode.empty(); }
         const std::string& PrefsSaveErrorCode() const { return m_prefsSaveErrorCode; }
         void ResetPrefs();
+        void MarkOfflevelFieldDirty(std::uint8_t bit);
+        void SetCharacterIdentity(std::string_view season, std::string_view characterName);
+        const std::string& Season() const { return m_season; }
+        const std::string& CharacterName() const { return m_characterName; }
+        std::string ExtrasFilePath() const;
+        std::string SerializeExtrasJson() const;
+        bool ApplyExtrasJson(std::string_view jsonText);
+        bool SaveExtrasToFile(const std::string& path) const;
+        bool LoadExtrasFromFile(const std::string& path);
         void SetPolicyForTesting(const UltimateAutoPlayPolicy& policy) { m_policy = policy; }
         void ApplyPreset(UltimatePreset preset);
         void ResetSettingsToDefaults();
@@ -176,6 +196,9 @@ namespace MUHelper
         ServerOfflevelPrefs m_serverOfflevelPrefs;
         HnmoSessionStats m_stats;
         bool m_onTrip = false;
+        std::uint8_t m_offlevelDirtyMask = 0;
+        std::string m_season;
+        std::string m_characterName;
         std::string m_tripStepLabel;
         std::string m_prefsSaveErrorCode;
     };

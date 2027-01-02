@@ -1134,3 +1134,121 @@ TEST_CASE("HnmoAutoPlayState F5 84/85 offlevel 6 fields roundtrip, clamping, and
 
     state.ResetPrefs();
 }
+
+TEST_CASE("HnmoAutoPlayState first C2 F5 85 reply fills 6 offlevel fields, echoes leave them untouched, dirty edits win, and extras persist per character [ui][muhelper]")
+{
+    auto& state = MUHelper::HnmoState();
+    state.ResetPrefs();
+
+    auto makePrefsResponse = [](const std::string& json) {
+        std::vector<std::uint8_t> pkt(5 + json.size(), 0);
+        pkt[0] = 0xC2;
+        pkt[1] = static_cast<std::uint8_t>((pkt.size() >> 8) & 0xFF);
+        pkt[2] = static_cast<std::uint8_t>(pkt.size() & 0xFF);
+        pkt[3] = 0xF5;
+        pkt[4] = 0x85;
+        std::copy(json.begin(), json.end(), pkt.begin() + 5);
+        return pkt;
+    };
+
+    // 1. Character B has all 6 saved ON/non-zero on server -> ResetPrefs -> first C2 F5 85 reply
+    //    -> BuildPrefsSavePacket sends the exact same 6 (jewels to vault stays ON!).
+    const auto charBServerReply = makePrefsResponse(
+        R"({"ok":true,"retreatBelowHpPercent":35,"returnAfterDeath":true,"townTripForPotionsAndRepair":true,"autoStopMinutes":180,"jewelsToVault":true,"useSdPotion":true})");
+    REQUIRE(state.HandlePrefsPacket(charBServerReply.data(), charBServerReply.size()));
+
+    CHECK(state.Settings().retreatHpPercent == 35);
+    CHECK(state.Settings().autoReturnAfterDeath);
+    CHECK(state.Settings().returnWhenOutOfPotions);
+    CHECK(state.Settings().returnWhenBagFull);
+    CHECK(state.Settings().sellJunk);
+    CHECK(state.Settings().stopAfterMinutes == 180);
+    CHECK(state.Settings().autoDepositJewels);
+    CHECK(state.Settings().useSdPotion);
+
+    const auto saveB = state.BuildPrefsSavePacket();
+    REQUIRE(saveB.size() > 5);
+    const std::string saveBBody(reinterpret_cast<const char*>(saveB.data() + 5), saveB.size() - 5);
+    CHECK(saveBBody.find("\"retreatBelowHpPercent\":35") != std::string::npos);
+    CHECK(saveBBody.find("\"returnAfterDeath\":true") != std::string::npos);
+    CHECK(saveBBody.find("\"townTripForPotionsAndRepair\":true") != std::string::npos);
+    CHECK(saveBBody.find("\"autoStopMinutes\":180") != std::string::npos);
+    CHECK(saveBBody.find("\"jewelsToVault\":true") != std::string::npos);
+    CHECK(saveBBody.find("\"useSdPotion\":true") != std::string::npos);
+
+    // 2. Second C2 F5 85 echo with different values changes NOTHING in m_settings.
+    const auto secondEcho = makePrefsResponse(
+        R"({"ok":true,"retreatBelowHpPercent":10,"returnAfterDeath":false,"townTripForPotionsAndRepair":false,"autoStopMinutes":0,"jewelsToVault":false,"useSdPotion":false})");
+    REQUIRE(state.HandlePrefsPacket(secondEcho.data(), secondEcho.size()));
+    CHECK(state.Settings().retreatHpPercent == 35);
+    CHECK(state.Settings().autoReturnAfterDeath);
+    CHECK(state.Settings().returnWhenOutOfPotions);
+    CHECK(state.Settings().returnWhenBagFull);
+    CHECK(state.Settings().sellJunk);
+    CHECK(state.Settings().stopAfterMinutes == 180);
+    CHECK(state.Settings().autoDepositJewels);
+    CHECK(state.Settings().useSdPotion);
+
+    // 3. Player edits useSdPotion before first reply -> first reply preserves player's useSdPotion
+    //    while applying the other 5.
+    state.ResetPrefs();
+    state.Settings().useSdPotion = false;
+    state.MarkOfflevelFieldDirty(MUHelper::OfflevelDirtyBit::UseSdPotion);
+    REQUIRE(state.HandlePrefsPacket(charBServerReply.data(), charBServerReply.size()));
+    CHECK(state.Settings().retreatHpPercent == 35);
+    CHECK(state.Settings().autoReturnAfterDeath);
+    CHECK(state.Settings().returnWhenOutOfPotions);
+    CHECK(state.Settings().returnWhenBagFull);
+    CHECK(state.Settings().sellJunk);
+    CHECK(state.Settings().stopAfterMinutes == 180);
+    CHECK(state.Settings().autoDepositJewels);
+    CHECK_FALSE(state.Settings().useSdPotion);
+
+    // 4. A -> B -> A via SaveExtrasToFile / LoadExtrasFromFile gives A's extras back,
+    //    and ResetPrefs() resets session stats.
+    const std::filesystem::path tempDir = std::filesystem::temp_directory_path() / "hnmo_autoplay_extras_test";
+    std::filesystem::remove_all(tempDir);
+    std::filesystem::create_directories(tempDir);
+    const std::string pathA = (tempDir / "charA.json").string();
+    const std::string pathB = (tempDir / "charB.json").string();
+
+    state.ResetPrefs();
+    state.SetCharacterIdentity("s9", "CharA");
+    state.Settings().manaPotionsToBuy = 42;
+    state.Settings().potionsToBuy = 77;
+    state.Settings().targetPriority = MUHelper::TargetPriority::LowestHp;
+    state.AddPatrolSpot(0, 125, 130);
+    state.Settings().alertOnDeath = true;
+    state.Settings().bossFocus = true;
+    state.Settings().preset = MUHelper::UltimatePreset::BossHunt;
+    state.Stats().kills = 123;
+    state.Stats().zenGained = 50000;
+    REQUIRE(state.SaveExtrasToFile(pathA));
+
+    // Switch to B: ResetPrefs clears session stats and settings.
+    state.ResetPrefs();
+    CHECK(state.Stats().kills == 0);
+    CHECK(state.Stats().zenGained == 0);
+    state.SetCharacterIdentity("s9", "CharB");
+    state.Settings().manaPotionsToBuy = 5;
+    state.Settings().bossFocus = false;
+    REQUIRE(state.SaveExtrasToFile(pathB));
+
+    // Switch back to A and load A's extras.
+    state.ResetPrefs();
+    state.SetCharacterIdentity("s9", "CharA");
+    REQUIRE(state.LoadExtrasFromFile(pathA));
+    CHECK(state.Settings().manaPotionsToBuy == 42);
+    CHECK(state.Settings().potionsToBuy == 77);
+    CHECK(state.Settings().targetPriority == MUHelper::TargetPriority::LowestHp);
+    REQUIRE(state.Settings().patrolSpots.size() == 1);
+    CHECK(state.Settings().patrolSpots[0].map == 0);
+    CHECK(state.Settings().patrolSpots[0].x == 125);
+    CHECK(state.Settings().patrolSpots[0].y == 130);
+    CHECK(state.Settings().alertOnDeath);
+    CHECK(state.Settings().bossFocus);
+    CHECK(state.Settings().preset == MUHelper::UltimatePreset::BossHunt);
+
+    std::filesystem::remove_all(tempDir);
+    state.ResetPrefs();
+}

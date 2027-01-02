@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Core/Utilities/Random.h"
+#include "Core/Utilities/StringUtils.h"
 #include "App/Control/ControlTaps.h"
 #include "Audio/SoundPlaces.h"
 #include "Core/Platform/OneTimeLoginTicket.h"
@@ -1604,6 +1605,24 @@ BOOL ReceiveJoinMapServer(std::span<const BYTE> ReceiveBuffer)
     GameLogic::Commands::Catalog().RequestOnce();
     GameLogic::Items::StackLimits().Reset();
     MUHelper::HnmoState().ResetPrefs();
+    {
+        const auto activeRealm = GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm();
+        const char* seasonKey = (activeRealm == GameLogic::SeasonNine::RealmKey::SeasonNine) ? "s9"
+            : (activeRealm == GameLogic::SeasonNine::RealmKey::SeasonSix) ? "s6"
+            : (activeRealm == GameLogic::SeasonNine::RealmKey::Arena) ? "arena"
+            : "classic";
+        const std::string charName = StringUtils::WideToNarrow(CharacterAttribute->Name);
+        MUHelper::HnmoState().SetCharacterIdentity(seasonKey, charName);
+        const std::string extrasPath = MUHelper::HnmoState().ExtrasFilePath();
+        if (!extrasPath.empty())
+            MUHelper::HnmoState().LoadExtrasFromFile(extrasPath);
+    }
+    if (SocketClient != nullptr && SocketClient->ToGameServer() != nullptr)
+    {
+        const auto queryPkt = MUHelper::HnmoState().BuildPrefsQueryPacket();
+        if (!queryPkt.empty())
+            SocketClient->Send(queryPkt.data(), static_cast<int32_t>(queryPkt.size()));
+    }
     GameLogic::Skills::ServerRequirements().Reset();
     gSkillManager.InvalidateSkillAttributeRequirementsCache();
     SocketClient->ToGameServer()->SendHnmoItemStackCommand(0, 0, 0, 0, u"");

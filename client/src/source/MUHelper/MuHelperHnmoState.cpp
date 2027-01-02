@@ -4,7 +4,11 @@
 #include "json.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 
 namespace MUHelper
 {
@@ -147,23 +151,52 @@ namespace MUHelper
         next.autoMapProgression = boolOr("autoMapProgression", base.autoMapProgression);
         next.autoJoinEvents = boolOr("autoJoinEvents", base.autoJoinEvents);
 
+        const bool isFirstReply = !m_serverOfflevelPrefs.received;
         ServerOfflevelPrefs serverOfflevel = m_serverOfflevelPrefs;
         serverOfflevel.received = true;
-        if (parsed.contains("retreatBelowHpPercent") && parsed["retreatBelowHpPercent"].is_number_integer())
+        const bool hasRetreatHp = parsed.contains("retreatBelowHpPercent") && parsed["retreatBelowHpPercent"].is_number_integer();
+        const bool hasReturnAfterDeath = parsed.contains("returnAfterDeath") && parsed["returnAfterDeath"].is_boolean();
+        const bool hasTownTrip = parsed.contains("townTripForPotionsAndRepair") && parsed["townTripForPotionsAndRepair"].is_boolean();
+        const bool hasAutoStop = parsed.contains("autoStopMinutes") && parsed["autoStopMinutes"].is_number_integer();
+        const bool hasJewelsToVault = parsed.contains("jewelsToVault") && parsed["jewelsToVault"].is_boolean();
+        const bool hasUseSdPotion = parsed.contains("useSdPotion") && parsed["useSdPotion"].is_boolean();
+
+        if (hasRetreatHp)
             serverOfflevel.retreatBelowHpPercent = std::clamp(parsed["retreatBelowHpPercent"].get<int>(), 0, 95);
-        if (parsed.contains("returnAfterDeath") && parsed["returnAfterDeath"].is_boolean())
+        if (hasReturnAfterDeath)
             serverOfflevel.returnAfterDeath = parsed["returnAfterDeath"].get<bool>();
-        if (parsed.contains("townTripForPotionsAndRepair") && parsed["townTripForPotionsAndRepair"].is_boolean())
+        if (hasTownTrip)
             serverOfflevel.townTripForPotionsAndRepair = parsed["townTripForPotionsAndRepair"].get<bool>();
         else
             serverOfflevel.townTripForPotionsAndRepair = std::nullopt;
-        if (parsed.contains("autoStopMinutes") && parsed["autoStopMinutes"].is_number_integer())
+        if (hasAutoStop)
             serverOfflevel.autoStopMinutes = std::clamp(parsed["autoStopMinutes"].get<int>(), 0, 1440);
-        if (parsed.contains("jewelsToVault") && parsed["jewelsToVault"].is_boolean())
+        if (hasJewelsToVault)
             serverOfflevel.jewelsToVault = parsed["jewelsToVault"].get<bool>();
-        if (parsed.contains("useSdPotion") && parsed["useSdPotion"].is_boolean())
+        if (hasUseSdPotion)
             serverOfflevel.useSdPotion = parsed["useSdPotion"].get<bool>();
         m_serverOfflevelPrefs = serverOfflevel;
+
+        if (isFirstReply)
+        {
+            if (!(m_offlevelDirtyMask & OfflevelDirtyBit::RetreatHp) && hasRetreatHp)
+                m_settings.retreatHpPercent = serverOfflevel.retreatBelowHpPercent;
+            if (!(m_offlevelDirtyMask & OfflevelDirtyBit::ReturnAfterDeath) && hasReturnAfterDeath)
+                m_settings.autoReturnAfterDeath = serverOfflevel.returnAfterDeath;
+            if (!(m_offlevelDirtyMask & OfflevelDirtyBit::TownTrip) && hasTownTrip)
+            {
+                const bool val = *serverOfflevel.townTripForPotionsAndRepair;
+                m_settings.returnWhenOutOfPotions = val;
+                m_settings.returnWhenBagFull = val;
+                m_settings.sellJunk = val;
+            }
+            if (!(m_offlevelDirtyMask & OfflevelDirtyBit::AutoStopMinutes) && hasAutoStop)
+                m_settings.stopAfterMinutes = serverOfflevel.autoStopMinutes;
+            if (!(m_offlevelDirtyMask & OfflevelDirtyBit::JewelsToVault) && hasJewelsToVault)
+                m_settings.autoDepositJewels = serverOfflevel.jewelsToVault;
+            if (!(m_offlevelDirtyMask & OfflevelDirtyBit::UseSdPotion) && hasUseSdPotion)
+                m_settings.useSdPotion = serverOfflevel.useSdPotion;
+        }
 
         m_confirmedPrefs = next;
         m_prefs = next;
@@ -283,12 +316,197 @@ namespace MUHelper
         return true;
     }
 
+    namespace
+    {
+        std::string SanitizeFilenameToken(std::string_view input)
+        {
+            std::string out;
+            out.reserve(input.size());
+            for (unsigned char ch : input)
+            {
+                if (std::isalnum(ch) || ch == '_' || ch == '-')
+                    out.push_back(static_cast<char>(ch));
+                else
+                    out.push_back('_');
+            }
+            return out;
+        }
+    }
+
+    void HnmoAutoPlayState::MarkOfflevelFieldDirty(std::uint8_t bit)
+    {
+        m_offlevelDirtyMask = static_cast<std::uint8_t>(m_offlevelDirtyMask | bit);
+    }
+
+    void HnmoAutoPlayState::SetCharacterIdentity(std::string_view season, std::string_view characterName)
+    {
+        m_season.assign(season.data(), season.size());
+        m_characterName.assign(characterName.data(), characterName.size());
+    }
+
+    std::string HnmoAutoPlayState::ExtrasFilePath() const
+    {
+        if (m_characterName.empty())
+            return {};
+        const std::string seasonToken = m_season.empty() ? "default" : SanitizeFilenameToken(m_season);
+        const std::string nameToken = SanitizeFilenameToken(m_characterName);
+        return "Config/autoplay_extras_" + seasonToken + "_" + nameToken + ".json";
+    }
+
+    std::string HnmoAutoPlayState::SerializeExtrasJson() const
+    {
+        json spots = json::array();
+        const std::size_t count = std::min<std::size_t>(m_settings.patrolSpots.size(), 8);
+        for (std::size_t i = 0; i < count; ++i)
+        {
+            const auto& spot = m_settings.patrolSpots[i];
+            spots.push_back(json{{"map", spot.map}, {"x", spot.x}, {"y", spot.y}});
+        }
+
+        const json payload{
+            {"season", m_season},
+            {"character", m_characterName},
+            {"returnWhenBagFull", m_settings.returnWhenBagFull},
+            {"returnWhenOutOfPotions", m_settings.returnWhenOutOfPotions},
+            {"potionsToBuy", std::clamp(m_settings.potionsToBuy, 0, 999)},
+            {"sellJunk", m_settings.sellJunk},
+            {"stopAfterMinutes", std::clamp(m_settings.stopAfterMinutes, 0, 1440)},
+            {"alertOnDeath", m_settings.alertOnDeath},
+            {"alertOnBagFull", m_settings.alertOnBagFull},
+            {"preset", static_cast<int>(m_settings.preset)},
+            {"useManaPotion", m_settings.useManaPotion},
+            {"manaThreshold", std::clamp(m_settings.manaThreshold, 0, 100)},
+            {"manaPotionsToBuy", std::clamp(m_settings.manaPotionsToBuy, 0, 999)},
+            {"useSdPotion", m_settings.useSdPotion},
+            {"sdThreshold", std::clamp(m_settings.sdThreshold, 0, 100)},
+            {"autoDepositJewels", m_settings.autoDepositJewels},
+            {"targetPriority", static_cast<int>(m_settings.targetPriority)},
+            {"prioritizeRareDrops", m_settings.prioritizeRareDrops},
+            {"patrolEnabled", m_settings.patrolEnabled},
+            {"patrolIdleSeconds", std::clamp(m_settings.patrolIdleSeconds, 0, 3600)},
+            {"patrolSpots", std::move(spots)},
+            {"retreatHpPercent", std::clamp(m_settings.retreatHpPercent, 0, 95)},
+            {"autoReturnAfterDeath", m_settings.autoReturnAfterDeath},
+            {"sparkleGuide", m_settings.sparkleGuide},
+            {"bossFocus", m_settings.bossFocus},
+        };
+        return payload.dump();
+    }
+
+    bool HnmoAutoPlayState::ApplyExtrasJson(std::string_view jsonText)
+    {
+        if (jsonText.empty())
+            return false;
+
+        const json parsed = json::parse(jsonText.begin(), jsonText.end(), nullptr, false);
+        if (parsed.is_discarded() || !parsed.is_object())
+            return false;
+
+        auto readBool = [&](const char* key, bool& target) {
+            if (parsed.contains(key) && parsed[key].is_boolean())
+                target = parsed[key].get<bool>();
+        };
+        auto readInt = [&](const char* key, int minVal, int maxVal, int& target) {
+            if (parsed.contains(key) && parsed[key].is_number_integer())
+                target = std::clamp(parsed[key].get<int>(), minVal, maxVal);
+        };
+
+        readBool("returnWhenBagFull", m_settings.returnWhenBagFull);
+        readBool("returnWhenOutOfPotions", m_settings.returnWhenOutOfPotions);
+        readInt("potionsToBuy", 0, 999, m_settings.potionsToBuy);
+        readBool("sellJunk", m_settings.sellJunk);
+        readInt("stopAfterMinutes", 0, 1440, m_settings.stopAfterMinutes);
+        readBool("alertOnDeath", m_settings.alertOnDeath);
+        readBool("alertOnBagFull", m_settings.alertOnBagFull);
+
+        int presetInt = static_cast<int>(m_settings.preset);
+        readInt("preset", 0, 3, presetInt);
+        m_settings.preset = static_cast<UltimatePreset>(presetInt);
+
+        readBool("useManaPotion", m_settings.useManaPotion);
+        readInt("manaThreshold", 0, 100, m_settings.manaThreshold);
+        readInt("manaPotionsToBuy", 0, 999, m_settings.manaPotionsToBuy);
+        readBool("useSdPotion", m_settings.useSdPotion);
+        readInt("sdThreshold", 0, 100, m_settings.sdThreshold);
+        readBool("autoDepositJewels", m_settings.autoDepositJewels);
+
+        int targetPriorityInt = static_cast<int>(m_settings.targetPriority);
+        readInt("targetPriority", 0, 2, targetPriorityInt);
+        m_settings.targetPriority = static_cast<TargetPriority>(targetPriorityInt);
+
+        readBool("prioritizeRareDrops", m_settings.prioritizeRareDrops);
+        readBool("patrolEnabled", m_settings.patrolEnabled);
+        readInt("patrolIdleSeconds", 0, 3600, m_settings.patrolIdleSeconds);
+
+        if (parsed.contains("patrolSpots") && parsed["patrolSpots"].is_array())
+        {
+            m_settings.patrolSpots.clear();
+            for (const auto& entry : parsed["patrolSpots"])
+            {
+                if (m_settings.patrolSpots.size() >= 8)
+                    break;
+                if (!entry.is_object())
+                    continue;
+                if (!entry.contains("map") || !entry["map"].is_number_integer() ||
+                    !entry.contains("x") || !entry["x"].is_number_integer() ||
+                    !entry.contains("y") || !entry["y"].is_number_integer())
+                    continue;
+                m_settings.patrolSpots.push_back(PatrolSpot{
+                    entry["map"].get<int>(),
+                    entry["x"].get<int>(),
+                    entry["y"].get<int>(),
+                });
+            }
+        }
+
+        readInt("retreatHpPercent", 0, 95, m_settings.retreatHpPercent);
+        readBool("autoReturnAfterDeath", m_settings.autoReturnAfterDeath);
+        readBool("sparkleGuide", m_settings.sparkleGuide);
+        readBool("bossFocus", m_settings.bossFocus);
+        return true;
+    }
+
+    bool HnmoAutoPlayState::SaveExtrasToFile(const std::string& path) const
+    {
+        if (path.empty())
+            return false;
+
+        std::error_code ec;
+        const std::filesystem::path filePath(path);
+        const std::filesystem::path parent = filePath.parent_path();
+        if (!parent.empty())
+            std::filesystem::create_directories(parent, ec);
+
+        std::ofstream out(filePath, std::ios::binary | std::ios::trunc);
+        if (!out.is_open())
+            return false;
+
+        const std::string body = SerializeExtrasJson();
+        out.write(body.data(), static_cast<std::streamsize>(body.size()));
+        return out.good();
+    }
+
+    bool HnmoAutoPlayState::LoadExtrasFromFile(const std::string& path)
+    {
+        if (path.empty())
+            return false;
+
+        std::ifstream in(path, std::ios::binary);
+        if (!in.is_open())
+            return false;
+
+        const std::string body((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        return ApplyExtrasJson(body);
+    }
+
     void HnmoAutoPlayState::ResetPrefs()
     {
         m_prefs = HnmoAutoPlayPrefs{};
         m_confirmedPrefs = HnmoAutoPlayPrefs{};
         m_serverOfflevelPrefs = ServerOfflevelPrefs{};
         m_settings = HnmoAutoPlaySettings{};
+        m_offlevelDirtyMask = 0;
+        ResetStats();
         m_prefsSaveErrorCode.clear();
     }
 
