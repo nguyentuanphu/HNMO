@@ -7,17 +7,23 @@ import { fileURLToPath } from 'node:url';
 const uiDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/ui');
 const readUi = (name) => fs.readFileSync(path.join(uiDir, name), 'utf8');
 
-test('mail LetterWriteWindow stays locked until server reply and never unlocks on a timer', () => {
+test('mail LetterWriteWindow stays locked until server reply and warns after 6s without unlocking', () => {
   const src = readUi('friendWindows.ts');
   assert.ok(src.includes('if (this.model.sending) return;'));
+  assert.ok(src.includes('this.noAnswerTimer = setTimeout('));
+  assert.ok(src.includes('No answer from the server.'));
+  assert.ok(src.includes('this.clearNoAnswerTimer();'));
   assert.equal(src.includes('this.model.sending = false;'), false, 'must not silently unlock sending on a late server answer');
-  assert.equal(src.includes('sendTimer'), false, 'must not auto-unlock mail sending on a timeout');
 });
 
-test('mix ChaosMix guards double confirm and never resets REQUESTED on a timer', () => {
+test('mix ChaosMix guards double confirm and warns after 6s without resetting REQUESTED', () => {
   const src = readUi('mixWindow.ts');
   assert.ok(src.includes('if (this.confirming || window.state !== MixState.READY) return;'));
-  assert.equal(src.includes('requestTimer'), false, 'must not silently reset REQUESTED to READY on a late server answer');
+  assert.ok(src.includes('this.noAnswerTimer = setTimeout('));
+  assert.ok(src.includes('No answer from the server.'));
+  assert.ok(src.includes('this.clearNoAnswerTimer();'));
+  const timerBlock = src.slice(src.indexOf('this.noAnswerTimer = setTimeout('), src.indexOf('}, 6000);'));
+  assert.equal(timerBlock.includes('setState(MixState.READY)'), false, 'timer must not silently reset REQUESTED to READY on a late server answer');
 });
 
 test('vault askMoney guards against overlapping Deposit/Withdraw Zen dialogs', () => {

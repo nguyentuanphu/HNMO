@@ -10,6 +10,7 @@
 
 import { openDocument, prepareDocument, syncOpenPanelState, type RmlDocument, type RmlModel } from './rml.js';
 import { currentSeason } from '../dataRoot.js';
+import { currentLanguage } from '../i18n.js';
 import { applyApprovedWindowLook } from './windowLook.js';
 import { askInGame, noticeInGame, promptInGame } from './socialDialogs.js';
 import { keepTypingInside } from './guildWindows.js';
@@ -628,8 +629,27 @@ export class LetterWriteWindow extends ShellWindow<LetterWriteModel> {
     return (element?.value ?? this.model[name]).trim();
   }
 
+  private noAnswerTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private clearNoAnswerTimer(): void {
+    if (this.noAnswerTimer !== null) { clearTimeout(this.noAnswerTimer); this.noAnswerTimer = null; }
+  }
+
   sending(state: boolean): void {
+    this.clearNoAnswerTimer();
     this.model.sending = state;
+    if (state) {
+      // Never unlock by time alone: a late server answer could let the player send the same letter twice.
+      this.noAnswerTimer = setTimeout(() => {
+        this.noAnswerTimer = null;
+        if (this.model.sending) {
+          const text = currentLanguage() === 'vi'
+            ? 'Chưa có phản hồi từ server. Hãy chờ xác nhận hoặc đóng cửa sổ và kiểm tra thư trước khi gửi lại.'
+            : 'No answer from the server. Wait for confirmation, or close this window and check your letters before sending again.';
+          void noticeInGame(text);
+        }
+      }, 6000);
+    }
     this.refresh();
   }
 
@@ -673,6 +693,7 @@ export class LetterWriteWindow extends ShellWindow<LetterWriteModel> {
   }
 
   protected override onClosed(): void {
+    this.clearNoAnswerTimer();
     this.actions.closed();
   }
 }
