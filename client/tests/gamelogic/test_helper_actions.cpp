@@ -1780,7 +1780,7 @@ TEST_CASE("Pausing Attack for 6 seconds resets timers instead of dropping the ta
 
     // Simulate 6 s of looting/buffing/healing where Attack() is not called.
     fixture.Tick(std::chrono::seconds(6));
-    // Resuming Attack() after > 1 s pause resets the timers and keeps attacking the same target.
+    // Resuming Attack() after > 3 s pause resets the timers and keeps attacking the same target.
     REQUIRE(submittedCasts.size() == 5);
     CHECK(submittedCasts.back().second == 123);
 
@@ -1795,6 +1795,28 @@ TEST_CASE("Pausing Attack for 6 seconds resets timers instead of dropping the ta
     // At 5 s after resuming with still no server answer, drops the target.
     fixture.Tick(std::chrono::seconds(1));
     CHECK(submittedCasts.size() == 9);
+}
+
+TEST_CASE("A 2 second gap between casts does not reset the 5 second no-answer clock [helper_actions]")
+{
+    HelperActionFixture fixture;
+    fixture.Tick(std::chrono::milliseconds(0));
+    REQUIRE(submittedCasts.size() == 1);
+    CHECK(submittedCasts.back().second == 123);
+
+    // 2 s gap (<= 3 s threshold, e.g. between combo casts) keeps the no-answer clock running.
+    fixture.Tick(std::chrono::seconds(2));
+    REQUIRE(submittedCasts.size() == 2);
+    CHECK(submittedCasts.back().second == 123);
+
+    // Another 2 s gap reaches 4 s total without an answer: still attacking.
+    fixture.Tick(std::chrono::seconds(2));
+    REQUIRE(submittedCasts.size() == 3);
+    CHECK(submittedCasts.back().second == 123);
+
+    // At 5 s total with still no server answer, drops the target.
+    fixture.Tick(std::chrono::seconds(1));
+    CHECK(submittedCasts.size() == 3);
 }
 
 TEST_CASE("Unreachable target keeps existing 2 second retry cooldown [helper_actions]")
