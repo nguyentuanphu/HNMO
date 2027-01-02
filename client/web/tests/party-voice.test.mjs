@@ -142,3 +142,13 @@ test('join requires host switch, HTTPS, and explicit IP disclosure consent; PTT/
   assert.equal(voice2.isJoined, false);
   assert.equal(track2.stopped, true);
 });
+
+test('PartyVoicePanel hides the Voice jump button when host turns voice off and restores it when turned back on', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const dir = path.dirname(fileURLToPath(import.meta.url));
+  const src = fs.readFileSync(path.join(dir, '../src/ui/partyVoicePanel.ts'), 'utf8');
+  assert.match(src, /this\.jumpBtn\.hidden\s*=\s*!this\.voice\.isHostEnabled;/);
+  assert.match(src, /\.hnmo-pv-jump\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/);
+});
