@@ -50,7 +50,7 @@ public sealed class ServerControlUnreachableTests
             var page = ctx.Render<ServerControl>();
             var notice = page.Find("#server-control-launcher-unavailable");
             Assert.That(notice.TextContent, Does.Contain(expectedWord).IgnoreCase);
-            Assert.That(notice.TextContent, Does.Contain(expectedEnvVar));
+            Assert.That(notice.TextContent, Does.Not.Contain(expectedEnvVar));
             Assert.That(
                 spyLogger.Entries,
                 Has.Some.Matches<(LogLevel Level, string Message)>(e =>
@@ -92,7 +92,7 @@ public sealed class ServerControlUnreachableTests
             var page = ctx.Render<ServerControl>(ps => ps.Add(p => p.Client, http));
             var notice = page.Find("#server-control-launcher-unavailable");
             Assert.That(notice.TextContent, Does.Contain(expectedWord).IgnoreCase);
-            Assert.That(notice.TextContent, Does.Contain(expectedEnvVar));
+            Assert.That(notice.TextContent, Does.Not.Contain(expectedEnvVar));
             Assert.That(
                 spyLogger.Entries,
                 Has.Some.Matches<(LogLevel Level, string Message)>(e =>

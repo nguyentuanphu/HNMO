@@ -648,14 +648,14 @@ else
                                         @bind:after="this.OnSmtpProviderChanged">
                                     <option value="@SetupWizardSmtpProviders.Gmail">@("Gmail")</option>
                                     <option value="@SetupWizardSmtpProviders.Outlook">@("Outlook")</option>
-                                    <option value="@SetupWizardSmtpProviders.Other">@L("Other (custom SMTP)", "Khác (SMTP tùy chỉnh)")</option>
+                                    <option value="@SetupWizardSmtpProviders.Other">@L("Other (custom mail server)", "Khác (máy chủ email tùy chỉnh)")</option>
                                 </select>
                                 @if (!this.IsCustomSmtpProvider)
                                 {
                                     <div class="form-text" id="wizard-smtp-preset-hint">
                                         @(this._snapshot.NetworkAndMail.SmtpProvider == SetupWizardSmtpProviders.Outlook
-                                            ? L("Auto-filled: smtp.office365.com (port 587, STARTTLS). Enter your email and app password.", "Tự điền: smtp.office365.com (cổng 587, STARTTLS). Nhập email và mật khẩu ứng dụng.")
-                                            : L("Auto-filled: smtp.gmail.com (port 587, STARTTLS). Enter your Gmail address and app password.", "Tự điền: smtp.gmail.com (cổng 587, STARTTLS). Nhập địa chỉ Gmail và mật khẩu ứng dụng."))
+                                            ? L("Auto-filled: smtp.office365.com (port 587). Enter your email and app password.", "Tự điền: smtp.office365.com (cổng 587). Nhập email và mật khẩu ứng dụng.")
+                                            : L("Auto-filled: smtp.gmail.com (port 587). Enter your Gmail address and app password.", "Tự điền: smtp.gmail.com (cổng 587). Nhập địa chỉ Gmail và mật khẩu ứng dụng."))
                                     </div>
                                 }
                             </div>

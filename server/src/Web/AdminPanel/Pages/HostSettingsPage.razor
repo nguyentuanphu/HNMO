@@ -93,12 +93,12 @@
                             <input id="open-browser-url" type="text" class="form-control" @bind="this._settings.OpenBrowserUrl" />
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label" for="game-address" title="@L("The address game clients from the internet are told. Empty: this computer (players are told the address they used). public: asks a public IP service. Or a DNS name or an IPv4 address.", "Địa chỉ báo cho máy chơi game từ internet. Để trống: máy này (người chơi được báo địa chỉ họ đã dùng). public: hỏi một dịch vụ IP công khai. Hoặc một tên miền hay một địa chỉ IPv4.")">@L("Game address (behind a router or cloud NAT)", "Địa chỉ game (sau router hoặc NAT của cloud)")</label>
+                            <label class="form-label" for="game-address" title="@L("The address game clients from the internet use. Empty: this computer (players use the address they connected to). public: detect your public IP automatically. Or enter your domain or public IP address.", "Địa chỉ mà người chơi từ internet dùng để vào game. Để trống: máy này (người chơi dùng địa chỉ họ đã kết nối). public: tự tìm IP công khai. Hoặc nhập tên miền / IP công khai của bạn.")">@L("Game address (when behind a router or cloud)", "Địa chỉ game (khi qua router hoặc cloud)")</label>
                             <input id="game-address" type="text" class="form-control" placeholder="@L("empty = this computer", "trống = máy này")" @bind="this._settings.GameAddress" />
-                            <div class="form-text">@L("Leave it empty when the public IP is on this computer's network card. Behind a router or cloud NAT: your DNS name, your public IPv4, or public. No URL, port or IPv6.", "Để trống khi IP công khai nằm trên card mạng của máy này. Sau router hoặc NAT của cloud: tên miền, IPv4 công khai của bạn, hoặc public. Không ghi URL, cổng hay IPv6.")</div>
+                            <div class="form-text">@L("Leave empty if this computer already has a public IP. Behind a router or cloud: enter your domain, your public IP address, or public.", "Để trống nếu máy này đã có IP công khai. Khi qua router hoặc cloud: nhập tên miền, địa chỉ IP công khai, hoặc public.")</div>
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label" for="game-address-refresh" title="@L("How often a DNS name or public is looked up again, in seconds: 0 (off) or 30 to 86400. A fixed IPv4 is never looked up.", "Bao lâu tra lại tên miền hoặc public một lần, tính bằng giây: 0 (tắt) hoặc từ 30 đến 86400. Một IPv4 cố định thì không tra lại.")">@L("Look up again every (s)", "Tra lại mỗi (giây)")</label>
+                            <label class="form-label" for="game-address-refresh" title="@L("How often a domain name or public IP is checked again, in seconds: 0 (off) or 30 to 86400. A fixed IP address is never checked again.", "Bao lâu kiểm tra lại tên miền hoặc IP công khai một lần (giây): 0 (tắt) hoặc từ 30 đến 86400. IP cố định không cần kiểm tra lại.")">@L("Check again every (s)", "Kiểm tra lại mỗi (giây)")</label>
                             <input id="game-address-refresh" type="number" min="0" max="86400" class="form-control" @bind="this._settings.GameAddressRefreshSeconds" />
                             <div class="form-text">@L("0 = off; 30 to 86400. Default 300.", "0 = tắt; từ 30 đến 86400. Mặc định 300.")</div>
                         </div>
@@ -200,7 +200,9 @@
             <div class="col-md-3">
                 <label class="form-label" for="host-settings-postgres-path" title="@Resources.HostSettingsPostgresPathHint">@L("PostgreSQL folder", "Thư mục PostgreSQL")</label>
                 <input id="host-settings-postgres-path" type="text" class="form-control" @bind="this._settings.PostgresPath" />
-                <div class="form-text">@L("Relative path inside the HNMO folder (e.g. ../postgres/bin) or a standard system PostgreSQL bin folder (e.g. /usr/lib/postgresql/16/bin).", "Đường dẫn tương đối trong thư mục HNMO (ví dụ ../postgres/bin) hoặc thư mục bin PostgreSQL hệ thống chuẩn (ví dụ /usr/lib/postgresql/16/bin).")</div>
+                <div class="form-text">@(OperatingSystem.IsWindows()
+                    ? L("Relative path inside the HNMO folder (e.g. ..\\postgres\\bin) or a PostgreSQL bin folder (e.g. C:\\Program Files\\PostgreSQL\\16\\bin).", "Đường dẫn tương đối trong thư mục HNMO (ví dụ ..\\postgres\\bin) hoặc thư mục bin PostgreSQL (ví dụ C:\\Program Files\\PostgreSQL\\16\\bin).")
+                    : L("Relative path inside the HNMO folder (e.g. ../postgres/bin) or a standard system PostgreSQL bin folder (e.g. /usr/lib/postgresql/16/bin).", "Đường dẫn tương đối trong thư mục HNMO (ví dụ ../postgres/bin) hoặc thư mục bin PostgreSQL hệ thống chuẩn (ví dụ /usr/lib/postgresql/16/bin)."))</div>
             </div>
             <div class="col-md-4">
                 <label class="form-label" title="@Resources.HostSettingsSavePathHint">@L("Save folder", "Thư mục lưu dữ liệu")</label>
@@ -240,7 +242,7 @@
             {
                 <div id="db-env-override-note" class="col-12">
                     <div class="alert alert-info mb-0 py-2 small" role="status">
-                        @L("Active environment variable override(s) in force instead of the saved database settings below:", "Các biến môi trường đang có hiệu lực và thay thế thiết lập cơ sở dữ liệu đã lưu bên dưới:")
+                        @L("Some database settings are currently set outside this page and override the values below:", "Một số cài đặt cơ sở dữ liệu hiện đang được đặt từ bên ngoài trang này và ưu tiên hơn giá trị bên dưới:")
                         <strong>@string.Join("; ", envOverrides)</strong>
                         @if (this.HasExternalDatabasePasswordOverride())
                         {
