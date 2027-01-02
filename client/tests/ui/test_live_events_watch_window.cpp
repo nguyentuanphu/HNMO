@@ -5,9 +5,13 @@
 #include "App/stdafx.h"
 #include "doctest.h"
 
+#include "UI/QoL/LiveEventsPortalFetcher.h"
 #include "UI/QoL/LiveEventsWatchWindow.h"
 
+#include <chrono>
 #include <cstdint>
+#include <future>
+#include <thread>
 #include <vector>
 
 using namespace UI::QoL;
@@ -267,4 +271,107 @@ TEST_CASE("LiveEvents3dState parses serverId, matches rooms, tracks featureEnabl
     // Invalid JSON resets IsFeatureEnabled() to false.
     CHECK_FALSE(state.ParseRoomsJson("{not-json", enabled));
     CHECK_FALSE(state.IsFeatureEnabled());
+}
+
+TEST_CASE("LiveEventsPortalFetcher applies 200 rooms, clears on 403/500, and discards stale generations [ui][live-events]")
+{
+    auto& fetcher = GlobalLiveEventsPortalFetcher();
+    auto& state = GlobalLiveEvents3dState();
+    fetcher.CancelAndClear();
+    fetcher.SetFetcher({});
+    state.ClearRooms();
+
+    auto waitForApply = [&fetcher]() {
+        for (int i = 0; i < 200; ++i)
+        {
+            if (fetcher.ApplyPendingResult())
+                return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        return false;
+    };
+
+    // 200 enabled -> rooms populated.
+    std::string capturedRealm;
+    fetcher.SetFetcher([&capturedRealm](std::string_view realm) -> LiveEventsRoomsFetchResponse {
+        capturedRealm = std::string(realm);
+        return {200, R"({
+            "enabled": true,
+            "rooms": [
+                {
+                    "roomId": "s6-bc-4-srv1",
+                    "realm": "s6",
+                    "eventKind": "BloodCastle",
+                    "eventLevel": 4,
+                    "serverId": 1,
+                    "mapId": 14,
+                    "mapName": "Blood Castle 4"
+                }
+            ]
+        })"};
+    });
+    fetcher.RequestAsyncFetch("s6");
+    REQUIRE(waitForApply());
+    CHECK(capturedRealm == "s6");
+    CHECK(state.IsFeatureEnabled());
+    REQUIRE(state.Rooms().size() == 1);
+    CHECK(state.MatchRoom("BloodCastle", 4, 1) != nullptr);
+
+    // 403 -> rooms cleared.
+    fetcher.SetFetcher([](std::string_view) -> LiveEventsRoomsFetchResponse {
+        return {403, R"({"error":"unauthorized"})"};
+    });
+    fetcher.RequestAsyncFetch("s6");
+    REQUIRE(waitForApply());
+    CHECK_FALSE(state.IsFeatureEnabled());
+    CHECK(state.Rooms().empty());
+
+    // Re-populate, then 500 -> rooms cleared.
+    fetcher.SetFetcher([](std::string_view) -> LiveEventsRoomsFetchResponse {
+        return {200, R"({"enabled":true,"rooms":[{"roomId":"s6-ds-1","realm":"s6","eventKind":"DevilSquare","eventLevel":1,"mapId":9}]})"};
+    });
+    fetcher.RequestAsyncFetch("s6");
+    REQUIRE(waitForApply());
+    REQUIRE(state.Rooms().size() == 1);
+
+    fetcher.SetFetcher([](std::string_view) -> LiveEventsRoomsFetchResponse {
+        return {500, R"({"error":"internal"})"};
+    });
+    fetcher.RequestAsyncFetch("s6");
+    REQUIRE(waitForApply());
+    CHECK_FALSE(state.IsFeatureEnabled());
+    CHECK(state.Rooms().empty());
+
+    // Stale generation after CancelAndClear() is discarded.
+    std::promise<void> started;
+    std::promise<void> release;
+    std::promise<void> finished;
+    auto startedFuture = started.get_future();
+    auto releaseFuture = release.get_future().share();
+    auto finishedFuture = finished.get_future();
+
+    fetcher.SetFetcher([&started, releaseFuture, &finished](std::string_view) -> LiveEventsRoomsFetchResponse {
+        started.set_value();
+        releaseFuture.wait();
+        LiveEventsRoomsFetchResponse resp{
+            200,
+            R"({"enabled":true,"rooms":[{"roomId":"stale-room","realm":"s6","eventKind":"BloodCastle","eventLevel":1,"mapId":11}]})"};
+        finished.set_value();
+        return resp;
+    });
+    fetcher.RequestAsyncFetch("s6");
+    REQUIRE(startedFuture.wait_for(std::chrono::seconds(2)) == std::future_status::ready);
+
+    fetcher.CancelAndClear();
+    release.set_value();
+    REQUIRE(finishedFuture.wait_for(std::chrono::seconds(2)) == std::future_status::ready);
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+
+    CHECK_FALSE(fetcher.ApplyPendingResult());
+    CHECK_FALSE(state.IsFeatureEnabled());
+    CHECK(state.Rooms().empty());
+
+    fetcher.CancelAndClear();
+    fetcher.SetFetcher({});
+    state.ClearRooms();
 }

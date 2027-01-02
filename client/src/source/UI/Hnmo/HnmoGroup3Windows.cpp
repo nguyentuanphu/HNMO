@@ -9,6 +9,7 @@
 #include "UI/Hnmo/HnmoRewards.h"
 #include "UI/Hnmo/HnmoWindowCommon.h"
 #include "UI/QoL/EventsTimetableWindow.h"
+#include "UI/QoL/LiveEventsPortalFetcher.h"
 #include "UI/QoL/LiveEventsWatchWindow.h"
 #include "UI/RmlBridge/RmlDocumentVisibility.h"
 #include "UI/RmlBridge/RmlSyncField.h"
@@ -27,6 +28,19 @@ void RegisterLineItem(Rml::DataModelConstructor& c)
     auto lineStruct = c.RegisterStruct<HnmoLineItem>();
     lineStruct.RegisterMember("line", &HnmoLineItem::line);
     c.RegisterArray<std::vector<HnmoLineItem>>();
+}
+
+std::string ActivePortalRealm()
+{
+    const auto& s9State = GameLogic::SeasonNine::SeasonNineClientState::Instance();
+    switch (GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm())
+    {
+    case GameLogic::SeasonNine::RealmKey::Classic: return "classic";
+    case GameLogic::SeasonNine::RealmKey::SeasonNine: return "s9";
+    case GameLogic::SeasonNine::RealmKey::Arena: return "arena";
+    case GameLogic::SeasonNine::RealmKey::SeasonSix:
+    default: return s9State.IsClassicRealm() ? "classic" : (s9State.IsSeasonNineRealm() ? "s9" : "s6");
+    }
 }
 
 std::filesystem::path EventRemindersPath()
@@ -537,6 +551,7 @@ void CHnmoTimetableWindow::Open()
     m_View.Ensure();
     RefreshLabels();
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), true);
+    UI::QoL::GlobalLiveEventsPortalFetcher().RequestAsyncFetch(ActivePortalRealm());
     if (SocketClient != nullptr)
         SocketClient->ToGameServer()->SendHnmoTimetableCommand(HnmoTimetableActionType::Request, u"");
 }
@@ -582,6 +597,7 @@ void CHnmoTimetableWindow::BindModel(Rml::DataModelConstructor& c, TimetableRmlM
     c.Bind("rows", &model.rows);
 
     c.BindEventCallback("tt_refresh", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+        UI::QoL::GlobalLiveEventsPortalFetcher().RequestAsyncFetch(ActivePortalRealm());
         if (SocketClient != nullptr)
             SocketClient->ToGameServer()->SendHnmoTimetableCommand(HnmoTimetableActionType::Request, u"");
     });
@@ -735,6 +751,7 @@ bool CHnmoTimetableWindow::HandlePacket(const std::uint8_t* data, std::size_t si
         {"serverNowUtc", formatIsoUtc(now)},
         {"events", nlohmann::json::array()},
     };
+    UI::QoL::GlobalLiveEventsPortalFetcher().ApplyPendingResult();
     std::vector<TimetableRowItem> rows;
     if (j.contains("entries") && j["entries"].is_array())
     {
