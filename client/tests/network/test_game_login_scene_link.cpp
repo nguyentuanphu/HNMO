@@ -345,7 +345,7 @@ TEST_SUITE("Game login scene link")
 
         // The override throws before CloseWin can reach reconnect or music-switch side effects.
         bool updateResult = false;
-        CHECK_NOTHROW(updateResult = window.Update());
+        updateResult = window.Update();
         CHECK(updateResult);
         CHECK_FALSE(window.IsVisible());
         CHECK(CInput::Instance().IsKeyDown(VK_ESCAPE));

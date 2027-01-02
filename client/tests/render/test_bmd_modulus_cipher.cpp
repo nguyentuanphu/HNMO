@@ -110,7 +110,7 @@ TEST_CASE("a corrupt version 14 payload decrypts without throwing, whichever cip
                 payload[0] = static_cast<std::uint8_t>(second);
                 payload[1] = static_cast<std::uint8_t>(first);
                 bool decrypted = false;
-                CHECK_NOTHROW(decrypted = DecryptInPlace(payload.data(), payload.size()));
+                decrypted = DecryptInPlace(payload.data(), payload.size());
                 CHECK(decrypted);
             }
         }

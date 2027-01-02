@@ -1317,7 +1317,7 @@ TEST_CASE("Applying a diff takes a new item that lost a field since the comparis
 
     std::vector<ItemDataIssue> issues;
     ItemExchangeFile applied;
-    CHECK_NOTHROW(applied = ApplyItemSyncDiff(sides.client, sides.file, diff, issues));
+    applied = ApplyItemSyncDiff(sides.client, sides.file, diff, issues);
     CHECK(Sides::Find(applied, addedType).durability == 0);
 }
 
@@ -1334,7 +1334,7 @@ TEST_CASE("Applying a diff leaves out a changed item the client no longer has [d
 
     std::vector<ItemDataIssue> issues;
     ItemExchangeFile applied;
-    CHECK_NOTHROW(applied = ApplyItemSyncDiff(sides.client, sides.file, diff, issues));
+    applied = ApplyItemSyncDiff(sides.client, sides.file, diff, issues);
     CHECK(std::ranges::none_of(applied.items, [](const ItemDefinition& item)
                                { return MakeItemType(item.group, item.number) == KrisType; }));
 }
