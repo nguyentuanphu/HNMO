@@ -263,8 +263,8 @@ interface PickerModel extends RmlModel {
 // The windows' texts (the desktop's English strings).
 const CONFIG_LABELS: ConfigLabels = {
   title: 'Auto Play', tab_hunting: 'Hunting', tab_recovery: 'Recovery', tab_obtain: 'Obtain',
-  tab_obtaining: 'Obtaining', tab_other: 'Other Settings', tab_extras: 'Extras', tab_ultimate: 'Ultimate', tab_presets: 'Presets',
-  sec_combat: 'Combat & Skills', sec_recovery: 'Recovery', sec_buffs: 'Buffs & Party', sec_loot: 'Loot & Repair', sec_patrol: 'Patrol & Off-Level', sec_hud: 'Session Stats',
+  tab_obtaining: 'Obtaining', tab_other: 'Other Settings', tab_extras: 'Extras', tab_ultimate: 'Advanced', tab_presets: 'Presets',
+  sec_combat: 'Combat & Skills', sec_recovery: 'Recovery', sec_buffs: 'Buffs & Party', sec_loot: 'Loot & Repair', sec_patrol: 'Patrol & Auto Play after leaving', sec_hud: 'Session Stats',
   range: 'Range', distance: 'Distance', basic_skill: 'Basic Skill', activation_skill1: 'Activation Skill 1',
   activation_skill2: 'Activation Skill 2', seconds: 's',
   extension_used: 'Used Extension function', extension_none: 'No Extension Function Being Used',
@@ -319,6 +319,8 @@ export interface AutoPlaySettingsOptions {
   extras?: AutoPlayExtras;
   prefs?: AutoPlayPrefsClient;
   isActive?: () => boolean;
+  /** Optional explicit host permission check for /offlevel (fail-closed: hidden when omitted). */
+  offLevelAllowed?: () => boolean;
   onToggleActive?: () => void;
   mapName?: (map: number) => string;
   onRequestPolicy?: () => void;
@@ -380,7 +382,7 @@ export class AutoPlaySettingsWindow {
         skill3: features.skill3, combo: features.combo, pet: features.pet, party: features.party,
         auto_heal: features.autoHeal, drain_life: features.drainLife, potion_summoner: features.potionSummoner,
       },
-      policy_flags: { combo_allowed: features.combo, offlevel_allowed: true },
+      policy_flags: { combo_allowed: features.combo, offlevel_allowed: false },
       checks: this.checks(),
       slots: { s0: 'none', s1: 'none', s2: 'none', s3: 'none', s4: 'none', s5: 'none' },
       distance_time: '0', skill2_delay: '0', skill3_delay: '0',
@@ -449,6 +451,7 @@ export class AutoPlaySettingsWindow {
       extras,
       prefs: this.options.prefs,
       isActive: this.options.isActive,
+      offLevelAllowed: this.options.offLevelAllowed,
       onToggleActive: this.options.onToggleActive,
       mapName: this.options.mapName ?? ((m) => `Map ${m}`),
       onSelectTab: (tab) => { this.selectTab(tab); this.refresh(); },
@@ -1129,7 +1132,7 @@ export class AutoPlaySettingsWindow {
     m.buff_interval = String(c.buffCastInterval ?? 60);
     m.policy_flags = {
       combo_allowed: autoPlayClassFeatures(this.options.classIndex).combo,
-      offlevel_allowed: Boolean(this.options.extras?.policy?.enabled ?? true),
+      offlevel_allowed: Boolean(this.options.extras?.policy?.enabled) && this.options.offLevelAllowed?.() === true,
     };
     m.checks = this.checks();
     const [s0, s1, s2, s3, s4, s5] = this.selectedSkills.map(skillDecorator);

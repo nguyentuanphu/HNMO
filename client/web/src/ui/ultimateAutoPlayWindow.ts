@@ -1,5 +1,5 @@
-// Compact floating Ultimate Autoplay HUD pill (#hnmo-ultimate-hud).
-// The full configuration now lives inside Window 1 (mu_helper_config) on its Ultimate tab (Alt+Z).
+// Compatibility shim for Auto Play settings entry points.
+// The full configuration lives inside Window 1 (mu_helper_config) on its Advanced tab (Alt+Z).
 
 import { currentLanguage } from '../i18n.js';
 import type { AutoPlayExtras } from '../game/autoPlayExtras.js';
@@ -45,7 +45,7 @@ export interface UltimateAutoPlayWindowOptions {
   message: (text: string) => void;
   onRequestPolicy?: () => void;
   onAutoPickSkills?: () => boolean;
-  /** Opens Window 1 on its Ultimate tab (Alt+Z). */
+  /** Opens Window 1 on its Advanced tab (Alt+Z). */
   onOpenSettings?: () => void;
 }
 
@@ -64,7 +64,7 @@ export class UltimateAutoPlayWindow {
       active: false,
       on_trip: false,
       is_vip: false,
-      status_text: 'Ultimate: OFF',
+      status_text: 'Auto Play: OFF',
       vip_label: 'VIP',
       kills_label: 'Kills',
       kills: '0',
@@ -76,11 +76,11 @@ export class UltimateAutoPlayWindow {
       uap_toggle: () => this.opts.toggleActive(),
       uap_town: () => {
         if (this.opts.extras.onTrip) {
-          this.opts.message(tx('Ultimate Auto play: already heading to town.', 'Autoplay: đang trên đường về thành.'));
+          this.opts.message(tx('Auto Play: already heading to town.', 'Tự động chơi: đang trên đường về thành.'));
           return;
         }
         this.opts.extras.goToTown();
-        this.opts.message(tx('Ultimate Auto play: returning to Lorencia.', 'Autoplay: đang quay về Lorencia.'));
+        this.opts.message(tx('Auto Play: returning to Lorencia.', 'Tự động chơi: đang quay về Lorencia.'));
       },
       uap_open: () => this.opts.onOpenSettings?.(),
       uap_minimize: () => {
@@ -88,7 +88,6 @@ export class UltimateAutoPlayWindow {
         this.updateHudContent();
       },
     };
-    void this.mountHud();
   }
 
   get isOpen(): boolean { return false; }
@@ -145,8 +144,8 @@ export class UltimateAutoPlayWindow {
     this.model.on_trip = onTrip;
     this.model.is_vip = this.opts.extras.policy.isVip;
     this.model.status_text = onTrip
-      ? tx(`Ultimate: Trip: ${this.opts.extras.tripStepLabel}`, `Ultimate: Về thành: ${this.opts.extras.tripStepLabel}`)
-      : active ? 'Ultimate: ' + tx('ON', 'BẬT') : 'Ultimate: ' + tx('OFF', 'TẮT');
+      ? tx(`Auto Play: Trip: ${this.opts.extras.tripStepLabel}`, `Tự động chơi: Về thành: ${this.opts.extras.tripStepLabel}`)
+      : active ? tx('Auto Play: ON', 'Tự động chơi: BẬT') : tx('Auto Play: OFF', 'Tự động chơi: TẮT');
     this.model.vip_label = (this.opts.extras.policy.vipLevel ?? 0) >= 2 ? 'VIP 2+' : 'VIP';
     this.model.kills_label = tx('Kills', 'Quái');
     this.model.kills = String(stats.kills);
