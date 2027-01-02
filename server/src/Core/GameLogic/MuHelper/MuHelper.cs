@@ -92,6 +92,7 @@ public class MuHelper : IAsyncDisposable
         }
 
         run.Work.Stop();
+        run.FlushWork.Stop();
         run.Attributes.RemoveElement(run.Mark, Stats.IsMuHelperActive);
         AutoPlayDailyTimeTracker.RecordSessionEnd(
             this._player,
@@ -100,6 +101,7 @@ public class MuHelper : IAsyncDisposable
             this._configuration?.TimeZoneId,
             this.DailyTimeStore,
             this.DailyTimeFileName);
+        AutoPlayDailyTimeTracker.ClearPeriodicThrottle(this._player);
         return true;
     }
 
@@ -183,9 +185,15 @@ public class MuHelper : IAsyncDisposable
 
         this.LastPayment = cost;
         Run run = null!;
-        run = new(new(clock, this._player.Logger, () => configuration.PayInterval, () => this.CollectAsync(run, configuration)), start, attributes, new ConstantElement(1));
+        run = new(
+            new(clock, this._player.Logger, () => configuration.PayInterval, () => this.CollectAsync(run, configuration)),
+            new(clock, this._player.Logger, () => AutoPlayDailyTimeTracker.PeriodicFlushInterval, () => this.FlushProgressAsync(run, configuration)),
+            start,
+            attributes,
+            new ConstantElement(1));
         attributes.AddElement(run.Mark, Stats.IsMuHelperActive);
         run.Work.Start();
+        run.FlushWork.Start();
         this._player.Show<IMuHelperStatusUpdatePlugIn>(x => x.StartAsync());
         Volatile.Write(ref this._run, run);
 
@@ -236,10 +244,39 @@ public class MuHelper : IAsyncDisposable
         return this.StopAsync();
     }
 
+    /// <summary>Flushes daily Auto Play usage once a minute for both paid and free runs.</summary>
+    private ValueTask FlushProgressAsync(Run run, MuHelperConfiguration configuration)
+    {
+        lock (this._lock)
+        {
+            if (Volatile.Read(ref this._run) != run)
+            {
+                return default;
+            }
+
+            var now = this._player.GameContext.Clock.UtcNow;
+            var flushed = AutoPlayDailyTimeTracker.RecordPeriodicProgress(
+                this._player,
+                run.LastFlushedUtc,
+                now,
+                configuration.TimeZoneId,
+                this.DailyTimeStore,
+                this.DailyTimeFileName);
+            if (flushed > 0)
+            {
+                run.LastFlushedUtc = now;
+            }
+        }
+
+        return default;
+    }
+
     /// <summary>The time from one start to the next stop.</summary>
-    private sealed class Run(PeriodicWork work, DateTime start, IAttributeSystem attributes, IElement mark)
+    private sealed class Run(PeriodicWork work, PeriodicWork flushWork, DateTime start, IAttributeSystem attributes, IElement mark)
     {
         public PeriodicWork Work { get; } = work;
+
+        public PeriodicWork FlushWork { get; } = flushWork;
 
         public DateTime Start { get; } = start;
 

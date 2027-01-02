@@ -10,6 +10,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Engagement;
+using HNMO.GameLogic.Seasons;
 
 /// <summary>
 /// Single shared Auto Play eligibility check and persistent daily usage tracker.
@@ -189,7 +190,7 @@ public static class AutoPlayDailyTimeTracker
         var endUtc = sessionEndUtc.Kind == DateTimeKind.Utc
             ? sessionEndUtc
             : DateTime.SpecifyKind(sessionEndUtc, DateTimeKind.Utc);
-        LastPeriodicFlushUtcByPlayer[playerKey] = endUtc;
+        LastPeriodicFlushUtcByPlayer[GetThrottleKey(player)] = endUtc;
 
         return slices.Sum(static s => s.Seconds);
     }
@@ -231,8 +232,8 @@ public static class AutoPlayDailyTimeTracker
             return 0;
         }
 
-        var playerKey = GetPlayerKey(player);
-        if (LastPeriodicFlushUtcByPlayer.TryGetValue(playerKey, out var previous)
+        var throttleKey = GetThrottleKey(player);
+        if (LastPeriodicFlushUtcByPlayer.TryGetValue(throttleKey, out var previous)
             && nowUtc >= previous
             && nowUtc - previous < PeriodicFlushInterval)
         {
@@ -242,8 +243,38 @@ public static class AutoPlayDailyTimeTracker
         return RecordSessionEnd(player, fromUtc, nowUtc, timeZoneId, stateStore, fileName);
     }
 
+    /// <summary>Builds the process-wide throttle key scoped by season and character so same-name players never collide.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns>Season-and-character throttle key.</returns>
+    public static string GetThrottleKey(Player player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        var season = SeasonRegistry.ToFeatureSeasonKey(player.GameContext.Realm);
+        var charKey = player.SelectedCharacter is { } character
+            ? character.Id.ToString("N")
+            : GetPlayerKey(player);
+        return $"{season}:{charKey}";
+    }
+
+    /// <summary>Removes the in-memory periodic write throttle entry for <paramref name="player"/> (called on logout).</summary>
+    /// <param name="player">The player logging out.</param>
+    public static void ClearPeriodicThrottle(Player player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        LastPeriodicFlushUtcByPlayer.TryRemove(GetThrottleKey(player), out _);
+    }
+
+    /// <summary>Checks whether a periodic throttle entry is currently tracked for <paramref name="player"/>.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c> if tracked.</returns>
+    public static bool HasPeriodicThrottleEntry(Player player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        return LastPeriodicFlushUtcByPlayer.ContainsKey(GetThrottleKey(player));
+    }
+
     /// <summary>Clears the in-memory periodic write throttle entry for <paramref name="playerKey"/> (useful in tests).</summary>
-    /// <param name="playerKey">The player key.</param>
+    /// <param name="playerKey">The throttle key.</param>
     public static void ResetPeriodicThrottle(string playerKey)
         => LastPeriodicFlushUtcByPlayer.TryRemove(playerKey, out _);
 
