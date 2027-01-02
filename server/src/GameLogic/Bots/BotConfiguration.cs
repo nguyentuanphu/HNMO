@@ -233,6 +233,14 @@ public class BotConfiguration
     public bool IncludeBotsInLoadIndicators { get; set; } = false;
 
     /// <summary>
+    /// Gets or sets a value indicating whether bot characters appear on public level, reset, class, and online ranking boards.
+    /// Off by default. Bots always stay excluded from reward rankings, Top Races, Hall of Fame, guild, gens, duel, PK, and mini-game boards.
+    /// Players are never shown any label or hint that a ranked character is a bot.
+    /// </summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_ShowBotsOnRankings_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_ShowBotsOnRankings_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public bool ShowBotsOnRankings { get; set; } = false;
+
+    /// <summary>
     /// Gets or sets a value indicating whether bots answer private messages and requests for a trade, a duel or a
     /// friendship with a short private message (see <see cref="BotReplies"/>).
     /// </summary>

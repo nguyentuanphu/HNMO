@@ -192,6 +192,14 @@ public static class BotFairnessRules
         => gameContext is not null && (BotFeaturePlugIn.GetConfiguration(gameContext)?.IncludeBotsInLoadIndicators ?? false);
 
     /// <summary>
+    /// Returns whether bots should be shown on public level, reset, class, and online ranking boards.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns><c>true</c> if bots appear on those ranking boards; otherwise <c>false</c>.</returns>
+    public static bool ShouldShowBotsOnRankings(IGameContext? gameContext)
+        => gameContext is not null && (BotFeaturePlugIn.GetConfiguration(gameContext)?.ShowBotsOnRankings ?? false);
+
+    /// <summary>
     /// Returns whether a Group 4 weapon is a Crossbow (LeftHand weapon using Bolts) rather than a Bow (RightHand weapon using Arrows).
     /// </summary>
     /// <param name="weapon">The weapon definition.</param>

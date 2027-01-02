@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
 using System.Runtime.InteropServices;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.PlugIns.PlayerRanking;
 using HNMO.PlugIns;
 
@@ -38,8 +39,9 @@ public sealed class RankingChatCommandPlugIn : IChatCommandPlugIn
         await plugIn.SendStateAsync(player, requested: false).ConfigureAwait(false);
 
         var isVi = player.Culture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        var showBots = BotFairnessRules.ShouldShowBotsOnRankings(player.GameContext);
         using var context = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration);
-        var top5 = await context.GetCharacterRankingAsync(Stats.Level.Id, Stats.MasterLevel.Id, Stats.Resets.Id, 5).ConfigureAwait(false);
+        var top5 = await context.GetCharacterRankingAsync(Stats.Level.Id, Stats.MasterLevel.Id, Stats.Resets.Id, 5, showBots).ConfigureAwait(false);
         if (top5.Count == 0)
         {
             await player.ShowBlueMessageAsync(isVi
