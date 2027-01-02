@@ -139,7 +139,10 @@ public static class RealmStartingPage
                 .banner.stopped { background: var(--stop-bg); border: 1px solid var(--stop-border); color: var(--stop-text); font-weight: 500; }
                 body.state-slow .banner.slow { display: block; }
                 body.state-stopped .banner.stopped { display: block; }
-                .note { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); font-size: .88rem; color: var(--muted); }
+                .h-stopped { display: none; }
+                body.state-stopped .h-starting { display: none; }
+                body.state-stopped .h-stopped { display: inline; }
+                body.state-stopped #why-text { display: none; }
                 html[lang="en"] .lbl-vi { display: none; }
                 html[lang="vi"] .lbl-en { display: none; }
               </style>
@@ -154,8 +157,8 @@ public static class RealmStartingPage
                   </div>
                 </div>
                 <h1 id="heading">
-                  <span class="lbl-en">{{en}} is starting…</span>
-                  <span class="lbl-vi">{{vi}} đang khởi động…</span>
+                  <span class="h-starting"><span class="lbl-en">{{en}} is starting…</span><span class="lbl-vi">{{vi}} đang khởi động…</span></span>
+                  <span class="h-stopped"><span class="lbl-en">HNMO has stopped</span><span class="lbl-vi">HNMO đã dừng</span></span>
                 </h1>
                 {{elapsedHtml}}
                 <div class="banner stopped" id="stopped-banner" role="alert">
@@ -169,10 +172,6 @@ public static class RealmStartingPage
                 <p id="why-text">
                   <span class="lbl-en">{{whyEn}} This page opens the admin panel automatically when ready.</span>
                   <span class="lbl-vi">{{whyVi}} Trang này sẽ tự mở trang quản trị khi sẵn sàng.</span>
-                </p>
-                <p class="note">
-                  <span class="lbl-en">One host account works for HNMO.</span>
-                  <span class="lbl-vi">Một tài khoản chủ máy dùng cho toàn bộ HNMO.</span>
                 </p>
               </main>
               <script>
