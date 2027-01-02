@@ -5,6 +5,8 @@ const SIZES = [
   { width: 1366, height: 768 },
   { width: 1280, height: 720 },
   { width: 1024, height: 640 },
+  { width: 1241, height: 698 }, // 1366x768 at ~110% browser zoom
+  { width: 1092, height: 614 }, // 1366x768 at ~125% browser zoom
   { width: 667, height: 375 },
 ] as const;
 
@@ -51,6 +53,26 @@ test.describe('N128: game page never scrolls past the window', () => {
 
           await new Promise((r) => setTimeout(r, 100));
 
+          // Simulate a right-docked bag and a dragged character window, and try scrolling the page.
+          const bagHost = document.querySelector('.rml-my_inventory') as HTMLElement | null;
+          const bagPanel = bagHost?.shadowRoot?.querySelector('#panel') as HTMLElement | null;
+          const rightLeft = Math.max(0, Math.round(de.clientWidth - Math.round(190 * scale)));
+          if (bagPanel) {
+            bagPanel.style.left = `${rightLeft}px`;
+            bagPanel.style.top = '0px';
+          }
+          const charHost = document.querySelector('.rml-character_info') as HTMLElement | null;
+          const charPanel = charHost?.shadowRoot?.querySelector('#panel') as HTMLElement | null;
+          if (charPanel) {
+            charPanel.style.left = '120px';
+            charPanel.style.top = '60px';
+          }
+          const beforeBagRect = bagPanel?.getBoundingClientRect();
+          const beforeCharRect = charPanel?.getBoundingClientRect();
+          window.scrollTo(500, 500);
+          const afterBagRect = bagPanel?.getBoundingClientRect();
+          const afterCharRect = charPanel?.getBoundingClientRect();
+
           const metrics = {
             htmlOverflowX: htmlStyle.overflowX,
             htmlOverflowY: htmlStyle.overflowY,
@@ -64,6 +86,10 @@ test.describe('N128: game page never scrolls past the window', () => {
             htmlScrollH: de.scrollHeight,
             bodyScrollW: document.body.scrollWidth,
             bodyScrollH: document.body.scrollHeight,
+            scrollX: window.scrollX,
+            scrollY: window.scrollY,
+            bagStayed: !!beforeBagRect && !!afterBagRect && beforeBagRect.left === afterBagRect.left && beforeBagRect.top === afterBagRect.top,
+            charStayed: !!beforeCharRect && !!afterCharRect && beforeCharRect.left === afterCharRect.left && beforeCharRect.top === afterCharRect.top,
           };
 
           bag?.close?.();
@@ -81,6 +107,10 @@ test.describe('N128: game page never scrolls past the window', () => {
         expect(res.htmlScrollH, `${season} ${size.width}x${size.height} html scrollHeight`).toBeLessThanOrEqual(res.clientH);
         expect(res.bodyScrollW, `${season} ${size.width}x${size.height} body scrollWidth`).toBeLessThanOrEqual(res.clientW);
         expect(res.bodyScrollH, `${season} ${size.width}x${size.height} body scrollHeight`).toBeLessThanOrEqual(res.clientH);
+        expect(res.scrollX, `${season} ${size.width}x${size.height} scrollX`).toBe(0);
+        expect(res.scrollY, `${season} ${size.width}x${size.height} scrollY`).toBe(0);
+        expect(res.bagStayed, `${season} ${size.width}x${size.height} right-docked bag stayed`).toBe(true);
+        expect(res.charStayed, `${season} ${size.width}x${size.height} dragged char window stayed`).toBe(true);
       }
     }
   });
