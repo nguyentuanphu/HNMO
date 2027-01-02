@@ -790,7 +790,7 @@ void mu::ui::window::CChatLogWindow::RebuildLineModel()
             const std::string chatPrefix = Render::Look::GlobalCustomRanksState().ResolveChatPrefix(senderUtf8, activeLocale);
             if (!chatPrefix.empty())
             {
-                composed = L"[" + Core::Text::FromUtf8(chatPrefix) + L"] " + pMsgText->GetID() + L" : " + pMsgText->GetText();
+                composed = Core::Text::FromUtf8(chatPrefix) + L" " + pMsgText->GetID() + L" : " + pMsgText->GetText();
             }
             else
             {

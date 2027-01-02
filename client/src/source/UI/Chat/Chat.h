@@ -19,4 +19,5 @@ namespace UI::Chat
     void MoveChat();
     void SetPlayerColor(BYTE PK);
     void RenderBooleans();
+    bool TryGetBooleanTopAnchor(const CHARACTER* owner, int* outCenterX, int* outTopY, int* outLineHeight = nullptr);
 }

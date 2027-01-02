@@ -18,6 +18,7 @@
 #include "UI/HUD/PingDisplay.h"
 #include "UI/HUD/HudStatus.h"
 #include "Network/Server/WSclient.h"
+#include <algorithm>
 #include <chrono>
 #include "World/GameMaps/GMBattleCastle.h"
 #include "World/GameMaps/GMHellas.h"
@@ -538,17 +539,27 @@ void mu::ui::window::CNameWindow::RenderCustomTitlesAndRanks()
         if (!badge.visible)
             continue;
 
-        vec3_t Position;
-        // Raise above RenderBooleans() nameplate/guild/shop title anchor (+60.f) to avoid overlap.
-        Vector(o->Position[0], o->Position[1], o->Position[2] + o->BoundingBoxMax[2] + 95.f, Position);
+        int ScreenX = 0;
+        int ScreenY = 0;
+        int lineHeight = 14;
+        if (!UI::Chat::TryGetBooleanTopAnchor(c, &ScreenX, &ScreenY, &lineHeight))
+        {
+            vec3_t Position;
+            // Match RenderBooleans() head anchor (+60.f) when no nameplate/balloon box is active.
+            Vector(o->Position[0], o->Position[1], o->Position[2] + o->BoundingBoxMax[2] + 60.f, Position);
 
-        int ScreenX, ScreenY;
-        vec3_t transformPos;
-        VectorTransform(Position, g_Camera.Matrix, transformPos);
-        if (transformPos[2] >= 0)
-            continue;
+            vec3_t transformPos;
+            VectorTransform(Position, g_Camera.Matrix, transformPos);
+            if (transformPos[2] >= 0)
+                continue;
 
-        CameraProjection::WorldToScreen(g_Camera, Position, &ScreenX, &ScreenY);
+            CameraProjection::WorldToScreen(g_Camera, Position, &ScreenX, &ScreenY);
+        }
+
+        if (lineHeight <= 0)
+        {
+            lineHeight = 14;
+        }
 
         if (ScreenX < -100 || ScreenY < -100
             || ScreenX > (REFERENCE_WIDTH + 100)
@@ -558,22 +569,25 @@ void mu::ui::window::CNameWindow::RenderCustomTitlesAndRanks()
         g_pRenderText->SetTextColor(badge.color.r, badge.color.g, badge.color.b, 255);
         g_pRenderText->SetBgColor(10, 14, 22, 175);
 
+        const int bottomY = ScreenY - 2;
         if (!badge.titleText.empty() && !badge.badgeText.empty())
         {
             const std::wstring wTitle = Core::Text::FromUtf8(badge.titleText);
             const std::wstring wBadge = Core::Text::FromUtf8(badge.badgeText);
-            g_pRenderText->RenderText(ScreenX, ScreenY - 12, wTitle.c_str(), 0, 0, RT3_WRITE_CENTER);
-            g_pRenderText->RenderText(ScreenX, ScreenY, wBadge.c_str(), 0, 0, RT3_WRITE_CENTER);
+            const int badgeY = std::max(0, bottomY - lineHeight);
+            const int titleY = std::max(0, badgeY - lineHeight);
+            g_pRenderText->RenderText(ScreenX, titleY, wTitle.c_str(), 0, 0, RT3_WRITE_CENTER);
+            g_pRenderText->RenderText(ScreenX, badgeY, wBadge.c_str(), 0, 0, RT3_WRITE_CENTER);
         }
         else if (!badge.titleText.empty())
         {
             const std::wstring wTitle = Core::Text::FromUtf8(badge.titleText);
-            g_pRenderText->RenderText(ScreenX, ScreenY, wTitle.c_str(), 0, 0, RT3_WRITE_CENTER);
+            g_pRenderText->RenderText(ScreenX, std::max(0, bottomY - lineHeight), wTitle.c_str(), 0, 0, RT3_WRITE_CENTER);
         }
         else if (!badge.badgeText.empty())
         {
             const std::wstring wBadge = Core::Text::FromUtf8(badge.badgeText);
-            g_pRenderText->RenderText(ScreenX, ScreenY, wBadge.c_str(), 0, 0, RT3_WRITE_CENTER);
+            g_pRenderText->RenderText(ScreenX, std::max(0, bottomY - lineHeight), wBadge.c_str(), 0, 0, RT3_WRITE_CENTER);
         }
     }
 }

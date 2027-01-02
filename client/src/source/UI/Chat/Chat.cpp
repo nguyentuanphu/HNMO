@@ -675,4 +675,46 @@ void RenderBooleans()
         }
     }
 }
+
+bool TryGetBooleanTopAnchor(const CHARACTER* owner, int* outCenterX, int* outTopY, int* outLineHeight)
+{
+    if (owner == nullptr || outCenterX == nullptr || outTopY == nullptr)
+    {
+        return false;
+    }
+
+    bool found = false;
+    int bestTopY = 0;
+    int bestCenterX = 0;
+    int bestLineHeight = 0;
+    for (int i = 0; i < MAX_CHAT; i++)
+    {
+        const CHAT* ci = &Chat[i];
+        if (ci->Owner != owner || (ci->IDLifeTime <= 0 && ci->LifeTime[0] <= 0))
+        {
+            continue;
+        }
+
+        if (!found || ci->y < bestTopY)
+        {
+            found = true;
+            bestTopY = ci->y;
+            bestCenterX = ci->x + (ci->Width / 2);
+            bestLineHeight = ci->LineHeight;
+        }
+    }
+
+    if (!found)
+    {
+        return false;
+    }
+
+    *outCenterX = bestCenterX;
+    *outTopY = bestTopY;
+    if (outLineHeight != nullptr)
+    {
+        *outLineHeight = bestLineHeight;
+    }
+    return true;
+}
 }
