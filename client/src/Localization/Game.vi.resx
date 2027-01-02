@@ -296,7 +296,7 @@
     <value>Nhân vật này đã bị khóa</value>
   </data>
   <data name="OK" xml:space="preserve">
-    <value>OK</value>
+    <value>Xác nhận</value>
   </data>
   <data name="Cancel" xml:space="preserve">
     <value>Hủy</value>
@@ -2363,7 +2363,7 @@
     <value>Kỹ năng Explosion (Mana: %d)</value>
   </data>
   <data name="Requiem (Mana: %d)" xml:space="preserve">
-    <value>Requiem (Mana: %d)</value>
+    <value>Kỹ năng triệu hồi (Mana: %d)</value>
   </data>
   <data name="Additional Curse Spell +%d" xml:space="preserve">
     <value>Lời nguyền cộng thêm +%d</value>
@@ -2690,7 +2690,7 @@
     <value>Không thể dùng vật phẩm ở vị trí này.</value>
   </data>
   <data name="Socket" xml:space="preserve">
-    <value>Socket</value>
+    <value>Ổ cắm</value>
   </data>
   <data name="No item application" xml:space="preserve">
     <value>Chưa gắn</value>
@@ -2822,10 +2822,10 @@
     <value>Quyền Vương</value>
   </data>
   <data name="Killing Blow (Mana: %d)" xml:space="preserve">
-    <value>Killing Blow (Mana: %d)</value>
+    <value>Kỹ năng Ngọa Hổ (Mana:%d)</value>
   </data>
   <data name="Beast Uppercut (Mana: %d)" xml:space="preserve">
-    <value>Beast Uppercut (Mana: %d)</value>
+    <value>Kỹ năng Mãnh Long (Mana:%d)</value>
   </data>
   <data name="YouCannotUseTheTalismanOf" xml:space="preserve">
     <value>Không thể dùng Bùa Kết Hợp Hỗn Nguyên cùng lúc với Bùa May Mắn.</value>
@@ -2849,7 +2849,7 @@
     <value>Phá hủy: %d</value>
   </data>
   <data name="EXP: %6.2f%%" xml:space="preserve">
-    <value>EXP: %6.2f%%</value>
+    <value>Điểm kinh nghiệm : %6.2f%%</value>
   </data>
   <data name="You need to wear the required equipment to level up this skill." xml:space="preserve">
     <value>Cần mặc trang bị yêu cầu để nâng kỹ năng này.</value>
@@ -3080,7 +3080,7 @@
     <value>Chào mừng đến với %s</value>
   </data>
   <data name="Obtained %d Exp" xml:space="preserve">
-    <value>Nhận được %llu EXP</value>
+    <value>Bạn nhận được %d điểm kinh nghiệm</value>
   </data>
   <data name="Hero" xml:space="preserve">
     <value>Anh hùng</value>
@@ -3887,7 +3887,7 @@
     <value>Tên nhân vật không hợp lệ, hoặc tên đã tồn tại</value>
   </data>
   <data name="Master EXP achievement %d" xml:space="preserve">
-    <value>Nhận được %llu EXP Master</value>
+    <value>Nhận được %d điểm Master</value>
   </data>
   <data name="Zen is insufficient." xml:space="preserve">
     <value>Không đủ Zen.</value>
@@ -4634,7 +4634,7 @@
     <value>Điểm</value>
   </data>
   <data name="EXP" xml:space="preserve">
-    <value>EXP</value>
+    <value>Kinh nghiệm</value>
   </data>
   <data name="Reward" xml:space="preserve">
     <value>Phần thưởng</value>
@@ -4823,7 +4823,7 @@
     <value>Viết</value>
   </data>
   <data name="Re: %s" xml:space="preserve">
-    <value>Re: %s</value>
+    <value>RE: %s</value>
   </data>
   <data name="Are you sure you want to delete the letter?" xml:space="preserve">
     <value>Bạn có chắc muốn xóa thư này?</value>
@@ -5438,7 +5438,7 @@
     <value>Kết hợp ở Chaos Goblin: %d(%d)%%</value>
   </data>
   <data name="NPC: %d(%d)%%" xml:space="preserve">
-    <value>NPC: %d(%d)%%</value>
+    <value>Thuế NPC: %d (%d)%%</value>
   </data>
   <data name="Only the lord of the castle" xml:space="preserve">
     <value>Chỉ chủ thành</value>
@@ -6029,7 +6029,7 @@
     <value>Nguyên tố: %s</value>
   </data>
   <data name="Socket %d: %s" xml:space="preserve">
-    <value>Socket %d: %s</value>
+    <value>Ổ cắm %d: %s</value>
   </data>
   <data name="Bonus socket option" xml:space="preserve">
     <value>Dòng thưởng của socket</value>
@@ -9101,13 +9101,13 @@
     <value>Bạn không có đủ nguyên liệu để nâng cấp.</value>
   </data>
   <data name="Combination window is already open. [0x%02X]" xml:space="preserve">
-    <value>Cửa sổ kết hợp đang mở.</value>
+    <value>Cửa sổ kết hợp đã mở. [0x%02X]</value>
   </data>
   <data name="You cannot combine while personal store is open. [0x%02X]" xml:space="preserve">
-    <value>Bạn không thể kết hợp khi cửa hàng cá nhân đang mở.</value>
+    <value>Bạn không thể kết hợp khi cửa hàng cá nhân đang mở. [0x%02X]</value>
   </data>
   <data name="Combination script does not match. [0x%02X]" xml:space="preserve">
-    <value>Công thức kết hợp không khớp.</value>
+    <value>Tập lệnh kết hợp không khớp. [0x%02X]</value>
   </data>
   <data name="The item properties do not match for combination. Cannot combine items." xml:space="preserve">
     <value>Các thuộc tính mục không phù hợp để kết hợp. Không thể kết hợp các mục.</value>
