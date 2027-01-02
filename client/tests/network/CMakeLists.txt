@@ -103,9 +103,12 @@ mu_add_test(
     NAME test_game_login_scene_link
     SOURCES
         test_game_login_scene_link.cpp
+        ${CMAKE_SOURCE_DIR}/tests/data/ExecutableConfigFile.cpp
         ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
     LINK_LIBS
         MuClient
+    RESOURCE_LOCK
+        ui_executable_config_ini
 )
 
 # The in-game reconnect itself, against a game server on the loopback interface.

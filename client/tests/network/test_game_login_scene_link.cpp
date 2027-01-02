@@ -28,6 +28,7 @@
 #include "UI/Windows/ServerSelWin.h"
 #include "UI/Windows/SysMenuWin.h"
 
+#include "../data/ExecutableConfigFile.h"
 #include "Dotnet/Connection.h"
 #include "Data/GameConfig/GameConfig.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
@@ -1113,22 +1114,13 @@ TEST_SUITE("Game login scene link")
 
         struct ScopedMetadataTestEnv
         {
-            std::filesystem::path configPath = GameConfig::GetInstance().GetConfigPath();
-            bool hadConfig = false;
-            std::string prevConfig;
+            ExecutableConfigFile configFile;
             const wchar_t* prevIp = szServerIpAddress;
 
             explicit ScopedMetadataTestEnv(int testPort)
             {
-                if (std::filesystem::exists(configPath))
-                {
-                    hadConfig = true;
-                    std::ifstream in(configPath, std::ios::binary);
-                    prevConfig.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-                }
-                std::ofstream out(configPath, std::ios::binary | std::ios::trunc);
-                out << "[CONNECTION SETTINGS]\r\nWebScheme=http\r\nLocalWebHttp=1\r\nWebPort=" << testPort << "\r\n";
-                out.close();
+                configFile.Write("[CONNECTION SETTINGS]\r\nWebScheme=http\r\nLocalWebHttp=1\r\nWebPort=" +
+                                 std::to_string(testPort) + "\r\n");
                 GameConfig::GetInstance().Load();
                 szServerIpAddress = L"127.0.0.1";
                 GameLogic::SeasonNine::RealmSessionCache::Instance().ClearAll();
@@ -1140,17 +1132,6 @@ TEST_SUITE("Game login scene link")
                 g_ServerSelWin.ShutdownLauncherInfoFetch();
                 GameLogic::SeasonNine::RealmSessionCache::Instance().ClearAll();
                 szServerIpAddress = prevIp;
-                if (hadConfig)
-                {
-                    std::ofstream out(configPath, std::ios::binary | std::ios::trunc);
-                    out.write(prevConfig.data(), static_cast<std::streamsize>(prevConfig.size()));
-                }
-                else
-                {
-                    std::error_code ec;
-                    std::filesystem::remove(configPath, ec);
-                }
-                GameConfig::GetInstance().Load();
             }
         } env(server.port);
 
@@ -1295,22 +1276,13 @@ TEST_SUITE("Game login scene link")
 
         struct ScopedMetadataTestEnv
         {
-            std::filesystem::path configPath = GameConfig::GetInstance().GetConfigPath();
-            bool hadConfig = false;
-            std::string prevConfig;
+            ExecutableConfigFile configFile;
             const wchar_t* prevIp = szServerIpAddress;
 
             explicit ScopedMetadataTestEnv(int testPort)
             {
-                if (std::filesystem::exists(configPath))
-                {
-                    hadConfig = true;
-                    std::ifstream in(configPath, std::ios::binary);
-                    prevConfig.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-                }
-                std::ofstream out(configPath, std::ios::binary | std::ios::trunc);
-                out << "[CONNECTION SETTINGS]\r\nWebScheme=http\r\nLocalWebHttp=1\r\nWebPort=" << testPort << "\r\n";
-                out.close();
+                configFile.Write("[CONNECTION SETTINGS]\r\nWebScheme=http\r\nLocalWebHttp=1\r\nWebPort=" +
+                                 std::to_string(testPort) + "\r\n");
                 GameConfig::GetInstance().Load();
                 szServerIpAddress = L"127.0.0.1";
                 GameLogic::SeasonNine::RealmSessionCache::Instance().ClearAll();
@@ -1320,17 +1292,6 @@ TEST_SUITE("Game login scene link")
             {
                 GameLogic::SeasonNine::RealmSessionCache::Instance().ClearAll();
                 szServerIpAddress = prevIp;
-                if (hadConfig)
-                {
-                    std::ofstream out(configPath, std::ios::binary | std::ios::trunc);
-                    out.write(prevConfig.data(), static_cast<std::streamsize>(prevConfig.size()));
-                }
-                else
-                {
-                    std::error_code ec;
-                    std::filesystem::remove(configPath, ec);
-                }
-                GameConfig::GetInstance().Load();
             }
         } env(server.port);
 
