@@ -85,6 +85,23 @@ public sealed class CustomServerBrandingService
         return policy.EnabledFeatures.Any(f => string.Equals(f?.Trim(), ReferralMilestone1FeatureId, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>Validates that a custom server game name is 3 to 40 characters without HTML angle brackets or control characters.</summary>
+    /// <param name="rawName">The candidate game name.</param>
+    /// <param name="normalized">The trimmed game name when valid; otherwise empty.</param>
+    /// <returns><c>true</c> if valid; otherwise <c>false</c>.</returns>
+    public static bool IsValidGameName(string? rawName, out string normalized)
+    {
+        var trimmed = (rawName ?? string.Empty).Trim();
+        if (trimmed.Length is < 3 or > 40 || trimmed.IndexOfAny(['<', '>']) >= 0 || trimmed.Any(char.IsControl))
+        {
+            normalized = string.Empty;
+            return false;
+        }
+
+        normalized = trimmed;
+        return true;
+    }
+
     /// <summary>Validates that an optional branding asset URL is empty, a safe relative path (<c>/...</c>), or HTTPS-only.</summary>
     /// <param name="url">The candidate URL.</param>
     /// <returns><c>true</c> if safe; otherwise <c>false</c>.</returns>
@@ -96,7 +113,9 @@ public sealed class CustomServerBrandingService
         }
 
         var trimmed = url.Trim();
-        if (trimmed.Length > 512)
+        if (trimmed.Length > 512
+            || trimmed.Contains('\\', StringComparison.Ordinal)
+            || trimmed.Any(char.IsControl))
         {
             return false;
         }
@@ -137,8 +156,7 @@ public sealed class CustomServerBrandingService
             return false;
         }
 
-        var gameName = (settings.GameName ?? string.Empty).Trim();
-        if (gameName.Length is < 3 or > 40 || gameName.IndexOfAny(['<', '>']) >= 0 || gameName.Any(char.IsControl))
+        if (!IsValidGameName(settings.GameName, out var gameName))
         {
             errorMessage = isVi
                 ? "Tên server phải từ 3 đến 40 ký tự và không chứa ký tự HTML/điều khiển."
@@ -174,7 +192,29 @@ public sealed class CustomServerBrandingService
                 Directory.CreateDirectory(directory);
             }
 
-            File.WriteAllText(this._filePath, JsonSerializer.Serialize(persisted, JsonOptions), Encoding.UTF8);
+            var json = JsonSerializer.Serialize(persisted, JsonOptions);
+            var tempPath = this._filePath + ".tmp-" + Guid.NewGuid().ToString("N");
+            try
+            {
+                File.WriteAllText(tempPath, json, Encoding.UTF8);
+                File.Move(tempPath, this._filePath, overwrite: true);
+            }
+            catch
+            {
+                try
+                {
+                    if (File.Exists(tempPath))
+                    {
+                        File.Delete(tempPath);
+                    }
+                }
+                catch (IOException)
+                {
+                    // Best-effort temp cleanup.
+                }
+
+                throw;
+            }
         }
 
         AdminHostBranding.Invalidate();
@@ -212,8 +252,12 @@ public sealed class CustomServerBrandingService
             try
             {
                 var json = File.ReadAllText(this._filePath, Encoding.UTF8);
-                return JsonSerializer.Deserialize<CustomServerBrandingSettings>(json, JsonOptions)
+                var loaded = JsonSerializer.Deserialize<CustomServerBrandingSettings>(json, JsonOptions)
                     ?? new CustomServerBrandingSettings();
+                loaded.GameName = IsValidGameName(loaded.GameName, out var validName)
+                    ? validName
+                    : string.Empty;
+                return loaded;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
