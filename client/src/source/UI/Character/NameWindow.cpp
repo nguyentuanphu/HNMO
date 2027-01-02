@@ -140,6 +140,38 @@ void mu::ui::window::CNameWindow::Release()
 
 bool mu::ui::window::CNameWindow::UpdateMouseEvent()
 {
+    if (SelectedNpc == -1 && SelectedCharacter != -1 && SelectedCharacter < MAX_CHARACTERS_CLIENT
+        && UI::QoL::GlobalEquipmentInspectWindow().ShouldShowContextMenuAction())
+    {
+        const CHARACTER* c = &CharactersClient[SelectedCharacter];
+        if (c->Object.Live && c->Object.Kind == KIND_PLAYER && c != Hero)
+        {
+            if (mu::ui::window::IsRelease(VK_LBUTTON) && mu::ui::window::CheckMouseIn(260, 1, 120, 18))
+            {
+                const bool isVi = GameConfig::GetInstance().IsVietnamese();
+                const std::string targetName = Core::Text::ToUtf8(c->ID);
+                const std::int64_t nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::steady_clock::now().time_since_epoch()).count();
+                const int dx = static_cast<int>(c->PositionX) - static_cast<int>(Hero->PositionX);
+                const int dy = static_cast<int>(c->PositionY) - static_cast<int>(Hero->PositionY);
+                const int tileDist = static_cast<int>(std::sqrt(static_cast<double>(dx * dx + dy * dy)));
+                const auto& s9State = GameLogic::SeasonNine::SeasonNineClientState::Instance();
+                std::string_view realm = "s6.3";
+                switch (GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm())
+                {
+                case GameLogic::SeasonNine::RealmKey::Classic: realm = "classic"; break;
+                case GameLogic::SeasonNine::RealmKey::SeasonNine: realm = "s9"; break;
+                case GameLogic::SeasonNine::RealmKey::Arena: realm = "arena"; break;
+                case GameLogic::SeasonNine::RealmKey::SeasonSix:
+                default: realm = s9State.IsClassicRealm() ? "classic" : (s9State.IsSeasonNineRealm() ? "s9" : "s6.3"); break;
+                }
+                UI::QoL::TargetProximityContext prox{realm, realm, gMapManager.WorldActive, gMapManager.WorldActive, tileDist, true};
+                UI::QoL::GlobalEquipmentInspectWindow().RequestInspect(targetName, realm, realm, isVi ? "vi" : "en", prox, nowMs);
+                PlayBuffer(SOUND_CLICK01);
+                return false;
+            }
+        }
+    }
     return true;
 }
 
@@ -418,6 +450,17 @@ void mu::ui::window::CNameWindow::RenderName()
                 // Full-width bar centered under the selected monster's name.
                 DrawHealthBar(320, 15, c->HealthStatus, 20, 1.f);
             }
+        }
+        else if (c->Object.Kind == KIND_PLAYER && c != Hero
+                 && UI::QoL::GlobalEquipmentInspectWindow().ShouldShowContextMenuAction())
+        {
+            const bool isVi = GameConfig::GetInstance().IsVietnamese();
+            const wchar_t* label = isVi ? L"Xem trang bị" : L"Inspect";
+            g_pRenderText->SetFont(g_hFontBold);
+            g_pRenderText->SetTextColor(255, 224, 150, 255);
+            g_pRenderText->SetBgColor(18, 28, 42, 220);
+            g_pRenderText->RenderText(320, 2, label, 0, 0, RT3_WRITE_CENTER);
+            g_pRenderText->SetFont(g_hFont);
         }
     }
     else if (SelectedNpc == -1 && SelectedItem != -1)
