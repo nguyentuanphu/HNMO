@@ -5578,6 +5578,11 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     {
         var tool = OperatingSystem.IsWindows() ? "pg_ctl.exe" : "pg_ctl";
         var candidates = new List<string> { this.Full(options.PostgresPath) };
+        if (OperatingSystem.IsWindows())
+        {
+            candidates.Add(this.Full("../postgres/bin"));
+        }
+
         if (!OperatingSystem.IsWindows() && this.CanUseBundledPostgres())
         {
             var family = OperatingSystem.IsMacOS() ? "osx" : "linux";

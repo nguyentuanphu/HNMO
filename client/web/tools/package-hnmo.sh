@@ -907,12 +907,13 @@ fi
 # (owner, 2026-11-21). Written after everything else is in place.
 python3 "$WEB/tools/write-update-manifest.py" "$OUT" "$HNMO_VERSION" "$STAMP" --build-metadata "$BUILD_META"
 
-# In the 1.1.0 tidy layout, ensure app/postgres is present in the generated manifest so self-updates
-# from 1.0.9 never drop postgres/ without installing app/postgres/.
+# In the 1.1.0 tidy layout, ensure app/postgres is present in the generated manifest AND
+# app/web/appsettings.json points Launcher.PostgresPath to "../postgres/bin" (not a Linux path)
+# so self-updates from 1.0.9 never drop postgres/ and Windows starts find the bundled database.
 if [ "${HNMO_CLEAN_ROOT_LAYOUT:-0}" = 1 ] && [ "${HNMO_ALLOW_MISSING_POSTGRES:-0}" != 1 ]; then
   python3 -c '
 import json, sys
-manifest_path = sys.argv[1]
+manifest_path, appsettings_path = sys.argv[1], sys.argv[2]
 with open(manifest_path, encoding="utf-8") as fh:
     data = json.load(fh)
 files = data.get("files") or []
@@ -920,7 +921,13 @@ has_pg = any(isinstance(f, dict) and str(f.get("path", "")).startswith("app/post
 if not has_pg:
     sys.stderr.write("ERROR: tidy layout manifest is missing app/postgres/ entries. Pass POSTGRES_DIR (or POSTGRES_UNIX_DIR), or set HNMO_ALLOW_MISSING_POSTGRES=1 for local tests.\n")
     sys.exit(1)
-' "$OUT/app/manifest.json"
+with open(appsettings_path, encoding="utf-8") as fh:
+    cfg = json.load(fh)
+pg_path = str(((cfg.get("Launcher") or {}).get("PostgresPath")) or "").strip().replace("\\", "/")
+if pg_path != "../postgres/bin":
+    sys.stderr.write(f"ERROR: app/web/appsettings.json Launcher.PostgresPath is {pg_path!r}, expected \"../postgres/bin\". Pass POSTGRES_DIR (or POSTGRES_UNIX_DIR), or set HNMO_ALLOW_MISSING_POSTGRES=1 for local tests.\n")
+    sys.exit(1)
+' "$OUT/app/manifest.json" "$OUT/app/web/appsettings.json"
 fi
 
 # Signing (tools/package-signing.py, Ed25519): the installed integrity manifest (server/HNMO.integrity.json + .sig, the
