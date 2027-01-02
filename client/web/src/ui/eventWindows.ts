@@ -175,6 +175,7 @@ export class EventTimerHud {
     if (!view) { this.hide(); return; }
     if (this.kind !== view.kind) this.hide();
     this.model.kills_text = view.kills;
+    this.model.time_left_text = T.TimeLeft;
     this.model.time_text = view.time;
     this.model.time_state = view.imminent ? 'imminent' : 'normal';
     if (this.doc) { this.doc.update(); return; }
