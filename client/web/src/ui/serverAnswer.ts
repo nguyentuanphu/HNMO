@@ -34,7 +34,8 @@ const notAvailable = (): string => tx('Not available on this server right now.',
 
 /** Marks a window's "Loading…" line: it changes to "not available" when the window still shows it after the wait. */
 export function loadingLine<T extends HTMLElement>(line: T): T {
-  setTimeout(() => { if (line.isConnected) line.textContent = notAvailable(); }, ANSWER_WAIT_MS);
+  const timer = setTimeout(() => { if (line.isConnected) line.textContent = notAvailable(); }, ANSWER_WAIT_MS);
+  (timer as { unref?: () => void }).unref?.();
   return line;
 }
 
