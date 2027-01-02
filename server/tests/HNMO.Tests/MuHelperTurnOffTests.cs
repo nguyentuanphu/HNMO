@@ -394,7 +394,7 @@ public class MuHelperTurnOffTests
             System.IO.File.WriteAllText(quirksPath, System.Text.Json.JsonSerializer.Serialize(initialDoc));
 
             var gameConfig = new HNMO.DataModel.Configuration.GameConfiguration();
-            var row = gameConfig.CreateNew<HNMO.PlugIns.PlugInConfiguration>();
+            var row = new HNMO.PlugIns.PlugInConfiguration();
             row.TypeId = typeof(MuHelperFeaturePlugIn).GUID;
             row.IsActive = initialActive;
             row.CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(new MuHelperConfiguration { Enabled = initialEnabled });
