@@ -197,12 +197,12 @@ public static class HostFaqCatalog
             ["reset", "relife", "points", "tai sinh"]),
         new(
             "mu-helper",
-            "How to configure MU Helper / AutoPlay limits?",
-            "Cấu hình giới hạn MU Helper / Tự đánh ở đâu?",
+            "How to configure Auto Play limits?",
+            "Cấu hình giới hạn Tự động chơi ở đâu?",
             "Open /autoplay to set min/max levels, pay intervals, and VIP overrides.",
             "Mở /autoplay để chỉnh cấp tối thiểu/tối đa, chu kỳ trừ Zen và ưu đãi VIP.",
             "autoplay",
-            ["mu helper", "autoplay", "auto", "tu danh"]),
+            ["mu helper", "autoplay", "auto play", "auto", "tu danh", "tu dong choi"]),
         new(
             "world-bosses",
             "How to schedule World Bosses and Invasions?",

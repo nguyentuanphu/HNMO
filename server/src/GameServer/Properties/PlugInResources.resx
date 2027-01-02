@@ -3146,10 +3146,10 @@
     <value>Handles HNMO top-up milestone requests, claims, and owed item deliveries.</value>
   </data>
   <data name="HnmoUltimateAutoPlayRequestHandlerPlugIn_Name" xml:space="preserve">
-    <value>HNMO Ultimate Autoplay Request Handler</value>
+    <value>HNMO Auto Play Request Handler</value>
   </data>
   <data name="HnmoUltimateAutoPlayRequestHandlerPlugIn_Description" xml:space="preserve">
-    <value>Replies with the player&apos;s Ultimate Autoplay Free vs VIP policy.</value>
+    <value>Replies with the player&apos;s Auto Play Free vs VIP policy.</value>
   </data>
   <data name="HnmoVaultPageCommandHandlerPlugIn_Name" xml:space="preserve">
     <value>HNMO vault pages handler</value>
@@ -3302,10 +3302,10 @@
     <value>Sends HNMO top-up milestones state packets to the client.</value>
   </data>
   <data name="HnmoUltimateAutoPlayViewPlugIn_Name" xml:space="preserve">
-    <value>HNMO Ultimate Autoplay View</value>
+    <value>HNMO Auto Play View</value>
   </data>
   <data name="HnmoUltimateAutoPlayViewPlugIn_Description" xml:space="preserve">
-    <value>Sends Ultimate Autoplay Free vs VIP policy to web clients.</value>
+    <value>Sends Auto Play Free vs VIP policy to web clients.</value>
   </data>
   <data name="HnmoVaultPageViewPlugIn_Name" xml:space="preserve">
     <value>HNMO vault pages view</value>

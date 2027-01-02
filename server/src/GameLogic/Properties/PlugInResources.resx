@@ -1135,7 +1135,7 @@
     <value>Enabled</value>
   </data>
   <data name="MuHelperConfiguration_Enabled_Description" xml:space="preserve">
-    <value>Allow players to start MU Helper.</value>
+    <value>Allow players to start Auto Play.</value>
   </data>
   <data name="MuHelperConfiguration_CostPerStage_Name" xml:space="preserve">
     <value>Cost per stage</value>
@@ -1525,7 +1525,7 @@
     <value>Offline Leveling Command</value>
   </data>
   <data name="OfflineLevelingChatCommandPlugIn_Description" xml:space="preserve">
-    <value>Allows players to start offline leveling with /offlevel. The character stays in the world after the client disconnects and stops when the player logs back in.</value>
+    <value>Allows players to keep Auto Play running after they leave the game with /offlevel. The character stays in the world after the client disconnects and stops when the player logs back in.</value>
   </data>
   <data name="PartyAutoRejoinPlugIn_Name" xml:space="preserve">
     <value>Party Auto-Rejoin</value>
@@ -3087,10 +3087,10 @@
     <value>Rewards accounts once per milestone step when cumulative VND top-ups pass thresholds (OFF by default).</value>
   </data>
   <data name="UltimateAutoPlayPlugIn_Name" xml:space="preserve">
-    <value>HNMO Ultimate Autoplay</value>
+    <value>Auto Play</value>
   </data>
   <data name="UltimateAutoPlayPlugIn_Description" xml:space="preserve">
-    <value>Controls Free vs VIP access and switches for Ultimate Autoplay features.</value>
+    <value>Controls Free vs VIP access and switches for Auto Play features.</value>
   </data>
   <data name="GuildLimitsPlugIn_Name" xml:space="preserve">
     <value>Guild limits</value>

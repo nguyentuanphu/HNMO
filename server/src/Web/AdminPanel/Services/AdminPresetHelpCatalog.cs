@@ -48,10 +48,10 @@ public static class AdminPresetHelpCatalog
             "bots-settings"),
         new(
             "preset-autoplay-host-policy",
-            "AutoPlay Host Policy",
-            "Chính sách AutoPlay của Host",
-            "Controls whether built-in AutoPlay / MU Helper is allowed for Season 6.3, Season 9, and Arena (Classic 0.97d keeps AutoPlay locked off).",
-            "Quy định quyền bật/tắt AutoPlay / MU Helper cho Season 6.3, Season 9 và Arena (riêng Classic 0.97d luôn khóa tắt AutoPlay).",
+            "Auto Play Host Policy",
+            "Chính sách Tự động chơi của Host",
+            "Controls whether Auto Play is allowed for Season 6.3, Season 9, and Arena (Classic 0.97d keeps Auto Play locked off).",
+            "Quy định quyền bật/tắt Tự động chơi cho Season 6.3, Season 9 và Arena (riêng Classic 0.97d luôn khóa tắt Tự động chơi).",
             "autoplay"),
         new(
             "preset-engagement-suite",
