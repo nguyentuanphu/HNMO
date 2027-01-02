@@ -556,7 +556,14 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
             {
                 if (locks.TryGetValue(HNMO.Persistence.ObjectExtensions.GetId(item), out var itemLock))
                 {
-                    slots.Add(new { storage = kind, slot = (int)item.ItemSlot, name = itemLock.Description, unlockAt = Iso(itemLock.UnlockAtUtc) });
+                    slots.Add(new
+                    {
+                        storage = kind,
+                        slot = (int)item.ItemSlot,
+                        name = itemLock.Description,
+                        unlockAt = Iso(itemLock.UnlockAtUtc),
+                        instantUntil = Iso(AccountSafetyEngine.InstantUntilOf(itemLock, now)),
+                    });
                 }
 
                 if (HNMO.Interfaces.GiftItemRegistry.GetTag(item.Serial) is { IsGift: true } giftTag)
