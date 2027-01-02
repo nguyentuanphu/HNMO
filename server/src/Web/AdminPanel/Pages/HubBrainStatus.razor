@@ -136,12 +136,11 @@
                     </div>
                 }
 
-                <div class="form-check form-switch mb-3">
-                    <input class="form-check-input" type="checkbox" id="hub-brain-directory-optin"
-                           @bind="settings.DirectoryOptIn" />
-                    <label class="form-check-label" for="hub-brain-directory-optin">
-                        @L("List this server in the Public Directory (hnmo.au/servers)", "Hiển thị server trong Danh bạ Công khai (hnmo.au/servers)")
-                    </label>
+                <div class="alert alert-light border d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 mb-3">
+                    <span>@L("Public Directory listing (hnmo.au/servers) is controlled in one place on Host Profile.", "Hiển thị trong Danh bạ Công khai (hnmo.au/servers) được điều khiển tại một nơi duy nhất ở Hồ sơ Server.")</span>
+                    <a class="btn btn-outline-primary btn-sm" id="hub-brain-directory-link" href="host-profile#profile-directory-opt-in">
+                        @L("Open Host Profile", "Mở Hồ sơ Server")
+                    </a>
                 </div>
 
                 <div class="form-check form-switch mb-3">
@@ -381,8 +380,7 @@
     public Func<HubBrainLaunchpadService.QuickDiagnoseResult>? DiagnoseCallback { get; set; }
 
     private bool IsDirty => this._settings is { } s && (
-        s.DirectoryOptIn != this._baseline.DirectoryOptIn
-        || s.HolidayOptIn != this._baseline.HolidayOptIn
+        s.HolidayOptIn != this._baseline.HolidayOptIn
         || !string.Equals(s.ReputationFeedMode, this._baseline.ReputationFeedMode, StringComparison.Ordinal));
 
     /// <inheritdoc />

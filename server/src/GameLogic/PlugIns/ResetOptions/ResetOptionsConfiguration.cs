@@ -62,6 +62,9 @@ public class ResetOptionsConfiguration
     /// <summary>Gets or sets a value indicating whether a reset in the game goes back to the character selection.</summary>
     public bool LogOut { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether characters with at least one reset bypass only the level requirement of skills they have already learnt (default <see langword="false"/>).</summary>
+    public bool LearntSkillsNeedNoLevelAfterReset { get; set; }
+
     /// <summary>Gets or sets the tiers; the first tier which covers the reset count counts.</summary>
     public List<ResetTier> Tiers { get; set; } = DefaultTiers();
 

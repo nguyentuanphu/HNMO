@@ -84,8 +84,8 @@ public class CrashWatchMaintenanceEndpointTests
             Assert.That(postJson.GetProperty("maxCrashRestartsPerHour").GetInt32(), Is.EqualTo(6));
             Assert.That(postJson.GetProperty("crashRestartDelaySeconds").GetInt32(), Is.EqualTo(4));
 
-            // Only the Crash Watch page turns the error reports on, not a copy of the settings from elsewhere.
-            Assert.That(postJson.GetProperty("autoIncidentReportEnabled").GetBoolean(), Is.False);
+            // Default is ON; only the Crash Watch page changes it.
+            Assert.That(postJson.GetProperty("autoIncidentReportEnabled").GetBoolean(), Is.True);
 
             var savedJson = await File.ReadAllTextAsync(Path.Combine(save, "host-settings.json"));
             Assert.That(savedJson, Does.Not.Contain("CrashDiscordWebhookUrl"));

@@ -386,6 +386,13 @@ export function mountAfkCompanion(host: HTMLElement, options: AccountAfkCompanio
       });
       const parsed = await response.json().catch(() => null) as (AfkCompanionStatus & { error?: string; feature?: string }) | null;
 
+      if (response.status === 401) {
+        setAvailable(false);
+        stopPolling();
+        lastStatus = null;
+        renderStatus(null);
+        return false;
+      }
       if (response.status === 403 && (parsed?.error === 'feature_disabled' || parsed?.feature === 'mobile_afk_companion')) {
         setAvailable(false);
         stopPolling();
