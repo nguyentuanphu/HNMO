@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Offline;
 
 using System.Collections.Concurrent;
+using System.Threading;
 using HNMO.AttributeSystem;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bots;
@@ -115,7 +116,7 @@ public sealed class CombatHandler
     private int _currentComboStep;
     private int _skillCooldownTicks;
     private int _approachFailures;
-    private Dictionary<ushort, DateTime>? _excludedTargets;
+    private ConcurrentDictionary<ushort, DateTime>? _excludedTargets;
     private List<ushort>? _expiredExclusionScratch;
     private readonly List<IAttackable> _targetsBuffer = new();
     private ushort _noHitTargetId;
@@ -151,6 +152,7 @@ public sealed class CombatHandler
             new ConditionalSkillSlot(config.ActivationSkill2Id, config.Skill2UseTimer, config.DelayMinSkill2, config.Skill2UseCondition, config.Skill2ConditionAttacking, config.Skill2SubCondition),
         ];
         this._player.AttackAnswered = this.RecordAttackAnswer;
+        this._player.IsTargetExcluded = this.IsTargetExcluded;
     }
 
     /// <summary>
@@ -641,12 +643,12 @@ public sealed class CombatHandler
 
     internal bool IsTargetExcluded(ushort targetId, DateTime now)
     {
-        return this._excludedTargets is { Count: > 0 } excluded
+        return Volatile.Read(ref this._excludedTargets) is { IsEmpty: false } excluded
                && excluded.TryGetValue(targetId, out var untilUtc)
                && now < untilUtc;
     }
 
-    internal int ExcludedTargetCount => this._excludedTargets?.Count ?? 0;
+    internal int ExcludedTargetCount => Volatile.Read(ref this._excludedTargets)?.Count ?? 0;
 
     internal void RecordAttackAnswer(ushort targetId, bool isRealDamage)
     {
@@ -732,13 +734,19 @@ public sealed class CombatHandler
 
     private void ExcludeTarget(ushort targetId, TimeSpan duration, DateTime now)
     {
-        this._excludedTargets ??= new Dictionary<ushort, DateTime>();
-        this._excludedTargets[targetId] = now + this.ShortenForTestRun(duration);
+        var excluded = Volatile.Read(ref this._excludedTargets);
+        if (excluded is null)
+        {
+            var created = new ConcurrentDictionary<ushort, DateTime>();
+            excluded = Interlocked.CompareExchange(ref this._excludedTargets, created, null) ?? created;
+        }
+
+        excluded[targetId] = now + this.ShortenForTestRun(duration);
     }
 
     private void PruneExpiredExclusions(DateTime now)
     {
-        if (this._excludedTargets is not { Count: > 0 } excluded)
+        if (Volatile.Read(ref this._excludedTargets) is not { IsEmpty: false } excluded)
         {
             return;
         }
@@ -757,7 +765,7 @@ public sealed class CombatHandler
         {
             for (var i = 0; i < expired.Count; i++)
             {
-                excluded.Remove(expired[i]);
+                excluded.TryRemove(expired[i], out _);
             }
 
             expired.Clear();

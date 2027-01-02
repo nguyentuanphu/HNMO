@@ -222,6 +222,12 @@ public class OfflinePlayer : Player
     internal DateTime LastAttackUtc { get; set; } = DateTime.UtcNow;
 
     /// <summary>
+    /// Gets or sets a predicate wired by <see cref="CombatHandler"/> reporting whether the given
+    /// target id is currently excluded (e.g. unreachable or un-hittable) at the supplied UTC time.
+    /// </summary>
+    internal Func<ushort, DateTime, bool>? IsTargetExcluded { get; set; }
+
+    /// <summary>
     /// Initializes the offline player by loading the account fresh from the database.
     /// </summary>
     /// <param name="loginName">The account login name.</param>
