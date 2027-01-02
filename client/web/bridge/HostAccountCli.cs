@@ -265,6 +265,26 @@ internal static class HostAccountCli
 
     public static bool IsEmail(string? email) => !string.IsNullOrWhiteSpace(email) && email.Length <= 254 && email.Contains('@') && !email.Any(char.IsWhiteSpace);
 
+    public static bool TryReadPortFromUrls(string? urls, out int port)
+    {
+        port = 0;
+        if (string.IsNullOrWhiteSpace(urls))
+        {
+            return false;
+        }
+
+        var firstUrl = urls.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+        if (firstUrl is not null
+            && Uri.TryCreate(firstUrl.Replace("://*:", "://localhost:").Replace("://0.0.0.0:", "://localhost:"), UriKind.Absolute, out var webUri)
+            && webUri.Port is >= 1 and <= 65535)
+        {
+            port = webUri.Port;
+            return true;
+        }
+
+        return false;
+    }
+
     public static bool TryReadWebPort(JsonElement root, out int port)
     {
         var found = false;
@@ -275,16 +295,11 @@ internal static class HostAccountCli
             found = true;
         }
 
-        if (root.TryGetProperty("WebUrls", out var urlsEl) && urlsEl.ValueKind == JsonValueKind.String)
+        if (root.TryGetProperty("WebUrls", out var urlsEl) && urlsEl.ValueKind == JsonValueKind.String
+            && TryReadPortFromUrls(urlsEl.GetString(), out var urlPort))
         {
-            var firstUrl = urlsEl.GetString()?.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
-            if (firstUrl is not null
-                && Uri.TryCreate(firstUrl.Replace("://*:", "://localhost:").Replace("://0.0.0.0:", "://localhost:"), UriKind.Absolute, out var webUri)
-                && webUri.Port is >= 1 and <= 65535)
-            {
-                port = webUri.Port;
-                found = true;
-            }
+            port = urlPort;
+            found = true;
         }
 
         return found;
@@ -292,6 +307,12 @@ internal static class HostAccountCli
 
     public static int ReadWebPort(string settingsFile)
     {
+        // Match Program.cs / stop-hnmo.sh: explicit ASPNETCORE_URLS overrides hnmo-settings.json.
+        if (TryReadPortFromUrls(Environment.GetEnvironmentVariable("ASPNETCORE_URLS"), out var envPort))
+        {
+            return envPort;
+        }
+
         try
         {
             if (File.Exists(settingsFile))
