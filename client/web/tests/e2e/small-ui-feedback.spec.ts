@@ -3,12 +3,14 @@
 // 10. Alt toggles always-show ground item names.
 // 11. Ultimate HUD can be minimized and expanded.
 import { test, expect } from '@playwright/test';
-import { dismissOnboarding, enterWorld, expectNoPageErrors } from './helpers.js';
+import { dismissOnboarding, enterWorld, expectNoPageErrors, moveAndLand } from './helpers.js';
 
 interface UiFeedbackGame {
   hero: { cell: { x: number; y: number } };
   ground: { namesShown: boolean };
-  itemWindows: { askMoney(toVault: boolean): Promise<void> };
+  mapNumber: number;
+  online: { walkTo(cell: { x: number; y: number }): boolean; talkTo(c: unknown): void; characters: Map<number, { name: string }> };
+  itemWindows: { askMoney(toVault: boolean): Promise<void>; closeAll(): void };
   trade: { askGold(): Promise<void> };
   connection: { dispatch(bytes: Uint8Array): void };
 }
@@ -21,7 +23,18 @@ test('vault and trade zen in-game dialogs, Alt ground-names toggle, and Ultimate
   await enterWorld(page, 'test0');
   await dismissOnboarding(page);
 
-  // 9a. Vault zen uses .vault-zen-dialog instead of browser prompt()
+  // 9a. Vault zen uses .vault-zen-dialog instead of browser prompt() (open the vault first, since askMoney requires it)
+  await moveAndLand(page, 'lorencia');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __game: UiFeedbackGame }).__game.mapNumber), { timeout: 60_000 }).toBe(0);
+  await expect.poll(() => page.evaluate(() => {
+    const g = (window as unknown as { __game: UiFeedbackGame }).__game;
+    g.online.walkTo({ x: 144, y: 113 });
+    const keeper = [...g.online.characters.values()].find((c) => /Safety Guardian/.test(c.name));
+    if (keeper) g.online.talkTo(keeper);
+    return keeper !== undefined;
+  }), { timeout: 90_000 }).toBe(true);
+  await page.waitForFunction(() => document.querySelector('.rml-storage'), null, { timeout: 120_000 });
+
   let promptCalled = false;
   page.on('dialog', () => { promptCalled = true; });
   await page.evaluate(() => { void (window as unknown as { __game: UiFeedbackGame }).__game.itemWindows.askMoney(true); });
@@ -29,6 +42,7 @@ test('vault and trade zen in-game dialogs, Alt ground-names toggle, and Ultimate
   expect(promptCalled).toBe(false);
   await page.locator('.vault-zen-dialog #gcd_btn_cancel').click();
   await expect(page.locator('.vault-zen-dialog')).toHaveCount(0);
+  await page.evaluate(() => { (window as unknown as { __game: UiFeedbackGame }).__game.itemWindows.closeAll(); });
 
   // 9b. Trade zen uses .trade-zen-dialog instead of browser prompt()
   await page.evaluate(() => { void (window as unknown as { __game: UiFeedbackGame }).__game.trade.askGold(); });
