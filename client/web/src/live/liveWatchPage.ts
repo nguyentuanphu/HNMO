@@ -11,10 +11,11 @@ import { buildLivePortalUrl } from '../ui/liveCharacterView.js';
 import type { LiveWatchFrame, LiveWatchOptions } from '../ui/liveWatch.js';
 import { createWebGLRenderer, webglUnavailableText } from '../webglGuard.js';
 import { LiveWatchView, WATCH_QUALITY } from './liveWatchView.js';
-import { SpectatorLink, type HelloMessage, type SpectatorEvents } from './spectatorLink.js';
+import { buildEventSpectateUrl, SpectatorLink, type HelloMessage, type SpectatorEvents } from './spectatorLink.js';
 
 /** Out of sight this long, the stream is closed; a short look at another tab doesn't cost a new start. */
 const CLOSE_AFTER_HIDDEN_MS = 10_000;
+const EVENT_PING_INTERVAL_MS = 25_000;
 
 const TEXTS = {
   live: { en: 'Live · watch only', vi: 'Trực tiếp · chỉ xem' },
@@ -25,6 +26,8 @@ const TEXTS = {
   soundOff: { en: 'Turn sound off', vi: 'Tắt tiếng' },
   turn: { en: 'Turn the phone sideways for a wider picture', vi: 'Xoay ngang điện thoại để xem rộng hơn' },
   watchers: { en: 'watching', vi: 'người xem' },
+  pvpDelay: { en: 'Delayed ~{s}s', vi: 'Trễ ~{s}s' },
+  hpHidden: { en: 'HP hidden', vi: 'ẩn HP' },
 } as const;
 const tx = (key: keyof typeof TEXTS): string => TEXTS[key][currentLanguage() === 'vi' ? 'vi' : 'en'];
 
@@ -41,6 +44,8 @@ class LiveWatchPage {
   private loading: { map: number; progress: number } | null = null;
   private inView = true;
   private closeTimer: ReturnType<typeof setTimeout> | undefined;
+  private pingTimer: ReturnType<typeof setInterval> | undefined;
+  private viewerCount: number | undefined;
 
   constructor(private readonly options: LiveWatchOptions, readonly view: LiveWatchView) {
     view.sounds.audio.setSoundOnPage(false);
@@ -99,32 +104,63 @@ class LiveWatchPage {
   }
 
   private connect(): void {
-    const { realm, character } = this.options;
-    const url = new URL(buildLivePortalUrl('stream', { season: realm, characterName: character }).replace('/live/stream', '/live/spectate'), location.href);
-    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+    const { realm, character, mode, roomId } = this.options;
+    const isEvent = mode === 'event' && Boolean(roomId);
+    let wsUrl: string;
+    if (isEvent) {
+      wsUrl = buildEventSpectateUrl(realm, roomId!, location.href);
+    } else {
+      const url = new URL(buildLivePortalUrl('stream', { season: realm, characterName: character }).replace('/live/stream', '/live/spectate'), location.href);
+      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+      wsUrl = url.toString();
+    }
     const events: SpectatorEvents = {
       onHello: async (hello) => {
         this.hello = hello;
+        this.viewerCount = hello.viewerCount ?? hello.watchers;
         this.showTexts();
         await this.view.loadData(realm);
+        if (isEvent && Number.isInteger(hello.mapId) && this.link) {
+          await this.view.enterMap(this.link, {
+            type: 'map',
+            mapId: hello.mapId!,
+            mapName: hello.mapName,
+            mapNameVi: hello.mapNameVi,
+            x: 128,
+            y: 128,
+            objectId: 0,
+          });
+        }
       },
       onMap: (map) => (this.link ? this.view.enterMap(this.link, map) : undefined),
       onCharacter: (message) => this.view.follow(message),
+      onMeta: (meta) => {
+        if (typeof meta.viewerCount === 'number') this.viewerCount = meta.viewerCount;
+        this.showTexts();
+      },
       onEnd: (reason) => {
         this.disconnect();
         this.options.onEnd(reason);
       },
     };
     this.hello = null;
-    this.link = new SpectatorLink(new WebSocket(url), events);
+    this.viewerCount = undefined;
+    this.link = new SpectatorLink(new WebSocket(wsUrl), events);
+    clearInterval(this.pingTimer);
+    if (isEvent) {
+      this.pingTimer = setInterval(() => this.link?.sendPing(), EVENT_PING_INTERVAL_MS);
+    }
     this.showTexts();
   }
 
   private disconnect(): void {
+    clearInterval(this.pingTimer);
+    this.pingTimer = undefined;
     this.view.stop();
     this.link?.close();
     this.link = null;
     this.hello = null;
+    this.viewerCount = undefined;
     this.loading = null;
     this.view.disconnect();
     this.showTexts();
@@ -138,8 +174,22 @@ class LiveWatchPage {
 
   private showTexts(): void {
     const { hello, loading } = this;
-    const count = hello?.watchers !== undefined ? ` · ${hello.watchers}${hello.maxWatchers ? `/${hello.maxWatchers}` : ''} ${tx('watchers')}` : '';
-    this.line.textContent = hello ? tx('live') + count : '';
+    const isVi = currentLanguage() === 'vi';
+    const activeWatchers = this.viewerCount ?? hello?.watchers;
+    const count = activeWatchers !== undefined ? ` · ${activeWatchers}${hello?.maxWatchers ? `/${hello.maxWatchers}` : ''} ${tx('watchers')}` : '';
+    const title = this.options.mode === 'event'
+      ? (isVi ? (hello?.mapNameVi || this.options.eventTitle || hello?.mapName) : (hello?.mapName || this.options.eventTitle))
+      : undefined;
+    const parts: string[] = [];
+    if (hello) {
+      parts.push(title ? `${title} · ${tx('live')}` : tx('live'));
+      if (count) parts.push(count.replace(/^ · /, ''));
+      if (hello.isPvp || (hello.delaySeconds ?? 0) > 0) {
+        parts.push(tx('pvpDelay').replace('{s}', String(hello.delaySeconds ?? 30)));
+      }
+      if (hello.healthHidden) parts.push(tx('hpHidden'));
+    }
+    this.line.textContent = parts.join(' · ');
     byId('liveTurn').textContent = document.fullscreenElement && window.matchMedia('(pointer: coarse) and (orientation: portrait)').matches ? tx('turn') : '';
     this.notice.textContent = !hello ? tx('connecting') : loading ? `${mapName(loading.map)} ${Math.round(loading.progress * 100)}%` : '';
     setLabel(this.fullscreen, document.fullscreenElement ? tx('leaveFullscreen') : tx('fullscreen'));

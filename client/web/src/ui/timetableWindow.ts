@@ -19,7 +19,9 @@ import {
 } from './eventsTimetableModal.js';
 import { currentSeason } from '../dataRoot.js';
 import { loadMiniMapData } from '../game/miniMapData.js';
+import { eventRoomIdOf } from '../live/spectatorLink.js';
 import { HnmoModalPanel } from './hnmoPanel.js';
+import { mountLiveWatch } from './liveWatch.js';
 import {
   buildLiveMapDots,
   fetchLiveEventStream,
@@ -548,6 +550,17 @@ export class TimetableWindow {
     }
   }
 
+  private liveWatchHandle: { dispose(): void } | null = null;
+  private liveWatchRoomId: string | null = null;
+  private liveWatchError: string | null = null;
+
+  private stopLive3D(): void {
+    this.liveWatchHandle?.dispose();
+    this.liveWatchHandle = null;
+    this.liveWatchRoomId = null;
+    this.liveWatchError = null;
+  }
+
   private renderLiveEvents(body: HTMLElement, stream: LiveEventStreamPayload): void {
     const header = el('div', undefined, 'hnmo-card');
     header.append(
@@ -571,6 +584,7 @@ export class TimetableWindow {
     const backBtn = el('button', L('Back to timetable', 'Quay lại lịch'), 'hnmo-btn');
     backBtn.type = 'button';
     backBtn.addEventListener('click', () => {
+      this.stopLive3D();
       this.viewingLiveEvents = false;
       this.stopLiveRefresh();
       this.render();
@@ -619,6 +633,62 @@ export class TimetableWindow {
         info.push(`${m}:${String(s).padStart(2, '0')}`);
       }
       if (info.length > 0) card.append(el('div', info.join(' · '), 'hnmo-muted'));
+      const roomId = eventRoomIdOf(ev.eventType, ev.gameLevel);
+      const btnRow = el('div');
+      Object.assign(btnRow.style, { display: 'flex', gap: '6px', marginTop: '6px', alignItems: 'center' });
+      const watch3dBtn = el(
+        'button',
+        this.liveWatchRoomId === roomId ? L('Watching 3D', 'Đang xem 3D') : L('Watch live (3D)', 'Xem trực tiếp (3D)'),
+        this.liveWatchRoomId === roomId ? 'hnmo-btn hnmo-btn-primary' : 'hnmo-btn',
+      );
+      watch3dBtn.type = 'button';
+      watch3dBtn.addEventListener('click', () => {
+        if (this.liveWatchRoomId === roomId) {
+          this.stopLive3D();
+        } else {
+          this.stopLive3D();
+          this.liveWatchRoomId = roomId;
+          this.liveWatchError = null;
+        }
+        this.render();
+      });
+      btnRow.append(watch3dBtn);
+      card.append(btnRow);
+
+      if (this.liveWatchRoomId === roomId) {
+        const viewerHost = el('div');
+        viewerHost.className = 'hnmo-live-event-3d-host';
+        Object.assign(viewerHost.style, {
+          width: '100%',
+          aspectRatio: '16 / 9',
+          minHeight: '200px',
+          marginTop: '6px',
+          background: '#000',
+          borderRadius: '4px',
+          overflow: 'hidden',
+        });
+        card.append(viewerHost);
+        this.liveWatchHandle?.dispose();
+        this.liveWatchHandle = mountLiveWatch(viewerHost, {
+          realm: currentSeason(),
+          character: '',
+          mode: 'event',
+          roomId,
+          eventTitle: title,
+          getLanguage: () => (currentLanguage() === 'vi' ? 'vi' : 'en'),
+          onEnd: (reason) => {
+            this.liveWatchHandle = null;
+            this.liveWatchRoomId = null;
+            this.liveWatchError = reason ?? 'closed';
+            this.render();
+          },
+        });
+      }
+
+      if (this.liveWatchError && this.liveWatchRoomId === null) {
+        card.append(el('div', `${L('Live 3D ended', 'Đã kết thúc xem 3D')}: ${this.liveWatchError}`, 'hnmo-muted'));
+      }
+
       card.append(this.createLiveMapCanvas(ev, ownName));
       body.append(card);
     }

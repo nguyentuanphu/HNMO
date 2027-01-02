@@ -5,11 +5,32 @@
 
 import type { PacketHandler } from '../net/connection.js';
 
-export interface HelloMessage { type: 'hello'; realm: string; character: string; watchers?: number; maxWatchers?: number }
+export interface HelloMessage {
+  type: 'hello';
+  realm: string;
+  character?: string;
+  watchers?: number;
+  maxWatchers?: number;
+  /** Event-room spectator fields (AE contract: /portal/live-events/spectate). */
+  roomId?: string;
+  eventKind?: string;
+  eventLevel?: number;
+  mapId?: number;
+  mapName?: string;
+  mapNameVi?: string;
+  clientVersion?: string;
+  isPvp?: boolean;
+  delaySeconds?: number;
+  healthHidden?: boolean;
+  viewerCount?: number;
+  endsUtc?: string;
+}
 export interface MapMessage { type: 'map'; mapId: number; mapName?: string; mapNameVi?: string; x: number; y: number; objectId: number }
 export interface CharacterMessage { type: 'character'; objectId: number; x: number; y: number }
+export interface MetaMessage { type: 'meta'; viewerCount?: number }
+export interface PongMessage { type: 'pong' }
 export interface EndMessage { type: 'end'; reason: string }
-export type StreamMessage = HelloMessage | MapMessage | CharacterMessage | EndMessage;
+export type StreamMessage = HelloMessage | MapMessage | CharacterMessage | MetaMessage | PongMessage | EndMessage;
 
 export interface SpectatorEvents {
   onHello: (message: HelloMessage) => Promise<void> | void;
@@ -17,16 +38,41 @@ export interface SpectatorEvents {
   onMap: (message: MapMessage) => Promise<void> | void;
   /** The character is another object on the same map now (it came back, or went on offline). */
   onCharacter: (message: CharacterMessage) => void;
+  /** Optional room metadata update (viewer count). */
+  onMeta?: (message: MetaMessage) => void;
   /** The view is over; called once, never after close(). */
   onEnd: (reason: string) => void;
 }
 
-/** The part of a WebSocket this needs: no send. */
+/** The part of a WebSocket this needs: optional send for event-room heartbeat ping only. */
 export interface ReceiveSocket {
   binaryType: string;
   onmessage: ((event: MessageEvent<ArrayBuffer | string>) => void) | null;
   onclose: ((event: CloseEvent) => void) | null;
+  send?(data: string): void;
   close(): void;
+}
+
+/** Builds the same-origin WebSocket URL for a host-local 3D live event room. */
+export function buildEventSpectateUrl(realm: string, roomId: string, baseHref = 'http://localhost/'): string {
+  const url = new URL('/portal/live-events/spectate', baseHref);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  url.searchParams.set('realm', realm);
+  url.searchParams.set('roomId', roomId);
+  return url.toString();
+}
+
+/** Derives the default event room id (e.g. `bc-4-0`, `ds-2-0`, `cc-1-0`, `it-1-0`) when the list API omits `roomId`. */
+export function eventRoomIdOf(eventType: string, gameLevel: number): string {
+  const key = eventType.trim().toLowerCase();
+  const prefix = key.includes('blood') ? 'bc'
+    : key.includes('devil') ? 'ds'
+      : key.includes('chaos') ? 'cc'
+        : key.includes('illusion') || key.includes('temple') ? 'it'
+          : key.includes('siege') ? 'cs'
+            : key.includes('arena') ? 'arena'
+              : key || 'ev';
+  return `${prefix}-${Math.max(0, Math.floor(gameLevel))}-0`;
 }
 
 /** The stream carries every header as C1 or C2; the game sends these two as C3 and its modules ask for that. */
@@ -46,6 +92,8 @@ export function parseStreamMessage(text: string): StreamMessage | null {
     case 'hello': return typeof message.realm === 'string' ? value as HelloMessage : null;
     case 'map': return numbers('mapId', 'x', 'y', 'objectId') ? value as MapMessage : null;
     case 'character': return numbers('x', 'y', 'objectId') ? value as CharacterMessage : null;
+    case 'meta': return value as MetaMessage;
+    case 'pong': return value as PongMessage;
     case 'end': return typeof message.reason === 'string' ? value as EndMessage : null;
     default: return null;
   }
@@ -83,6 +131,12 @@ export class SpectatorLink {
   /** Watching only: nothing is ever sent. */
   sendBytes(): void { /* see the top of the file */ }
 
+  /** Sends the only permitted read-only client frame (`{"type":"ping"}`) for event rooms. */
+  sendPing(): void {
+    if (this.closed) return;
+    try { this.socket.send?.('{"type":"ping"}'); } catch { /* ignore closed socket */ }
+  }
+
   /** Ends the view from this side; onEnd isn't called. */
   close(): void {
     if (this.closed) return;
@@ -113,6 +167,8 @@ export class SpectatorLink {
         if (item instanceof Uint8Array) { this.dispatch(asSentByGame(item)); continue; }
         if (item.type === 'hello') await this.events.onHello(item);
         else if (item.type === 'character') this.events.onCharacter(item);
+        else if (item.type === 'meta') this.events.onMeta?.(item);
+        else if (item.type === 'pong') { /* keepalive acknowledgement */ }
         else if (item.type === 'end') { this.end(item.reason); return; }
         else await this.events.onMap(this.newestMap(item));
       }
