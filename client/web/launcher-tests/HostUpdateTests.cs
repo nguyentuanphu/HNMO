@@ -159,20 +159,286 @@ public class HostUpdateTests
     }
 
     [Test]
-    public void TheLatestFileIsReadWeeklyAndAFailedReadIsTriedAgainLaterQuietly()
+    public void TheLatestFileIsReadDailyAndAFailedReadIsTriedAgainLaterQuietly()
     {
         var now = Utc("2026-12-12T00:00:00Z");
         Assert.That(HostUpdatePlanner.IsCheckDue(new HostUpdateState(), now), Is.True);
 
         var ok = HostUpdatePlanner.Detected(new HostUpdateState(), Release106, "1.0.6", now, Four, Sydney, []);
-        Assert.That(HostUpdatePlanner.IsCheckDue(ok, now.AddDays(6)), Is.False);
-        Assert.That(HostUpdatePlanner.IsCheckDue(ok, now.AddDays(7)), Is.True);
+        Assert.That(HostUpdatePlanner.IsCheckDue(ok, now.AddHours(23)), Is.False);
+        Assert.That(HostUpdatePlanner.IsCheckDue(ok, now.AddDays(1)), Is.True);
 
         var failed = HostUpdatePlanner.CheckFailed(ok, now, "offline");
         Assert.That(failed.Phase, Is.EqualTo(ok.Phase));
         Assert.That(failed.LastCheckProblem, Is.EqualTo("offline"));
         Assert.That(HostUpdatePlanner.IsCheckDue(failed, now.AddHours(11)), Is.False);
         Assert.That(HostUpdatePlanner.IsCheckDue(failed, now.AddHours(12)), Is.True);
+    }
+
+    [Test]
+    public void DailyOffsetSpreadsServersAndOldSevenDayStateIsDueImmediately()
+    {
+        var offsetA = HostUpdatePlanner.DailyOffset("server-a");
+        var offsetB = HostUpdatePlanner.DailyOffset("server-b");
+        Assert.Multiple(() =>
+        {
+            Assert.That(offsetA, Is.GreaterThanOrEqualTo(TimeSpan.Zero).And.LessThan(TimeSpan.FromDays(1)));
+            Assert.That(offsetB, Is.GreaterThanOrEqualTo(TimeSpan.Zero).And.LessThan(TimeSpan.FromDays(1)));
+            Assert.That(offsetA, Is.Not.EqualTo(offsetB));
+        });
+
+        // A server whose saved state checked 2 days ago under the old 7-day rule must check immediately under the daily rule.
+        var now = Utc("2027-01-02T12:00:00Z");
+        var oldState = new HostUpdateState { LastCheckUtc = now.AddDays(-2), LastCheckOk = true };
+        Assert.That(HostUpdatePlanner.IsCheckDue(oldState, now, offsetA), Is.True);
+
+        // And the optional Hub trial-offer check stays weekly (not called on the daily check).
+        var recentTrial = new HostUpdateState { LastTrialCheckUtc = now.AddDays(-1) };
+        Assert.That(HostUpdatePlanner.IsTrialCheckDue(recentTrial, now), Is.False);
+        Assert.That(HostUpdatePlanner.IsTrialCheckDue(recentTrial, now.AddDays(6)), Is.True);
+    }
+
+    [Test]
+    public void FourteenDaysEveningOnlyComputer_QuietTime0400_ReportsDayByDay()
+    {
+        var startDay = new DateOnly(2027, 1, 1);
+        var state = new HostUpdateState();
+        var totalInstalls = 0;
+        var totalPrepares = 0;
+        var totalNotices = 0;
+        DateOnly? installedOn = null;
+
+        for (var day = 0; day < 14 && totalInstalls == 0; day++)
+        {
+            var date = startDay.AddDays(day);
+            var dayActions = new List<HostUpdateAction>();
+            var atStart = true;
+
+            for (var minute = 18 * 60; minute <= 23 * 60 && totalInstalls == 0; minute++)
+            {
+                var localDt = date.ToDateTime(TimeOnly.FromTimeSpan(TimeSpan.FromMinutes(minute)));
+                var nowUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(localDt, DateTimeKind.Unspecified), Sydney);
+                if (HostUpdatePlanner.IsCheckDue(state, nowUtc))
+                {
+                    state = HostUpdatePlanner.Detected(state, Release106, "1.0.5", nowUtc, Four, Sydney, dayActions);
+                }
+
+                state = Run(state, nowUtc, "1.0.5", Four, Sydney, atStart, null, dayActions);
+                if (state.Phase == HostUpdatePhases.Preparing)
+                {
+                    state = HostUpdatePlanner.Outcome(state, nowUtc, install: false, HostUpdateOutcome.Ok, "1.0.5", Four, Sydney, dayActions);
+                }
+
+                if (dayActions.Any(a => a.Kind == HostUpdateAction.Install))
+                {
+                    installedOn = date;
+                    break;
+                }
+
+                atStart = false;
+            }
+
+            totalPrepares += dayActions.Count(a => a.Kind == HostUpdateAction.Prepare);
+            totalNotices += dayActions.Count(a => a.Kind == HostUpdateAction.Notice);
+            totalInstalls += dayActions.Count(a => a.Kind == HostUpdateAction.Install);
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(installedOn, Is.EqualTo(new DateOnly(2027, 1, 4)), "Evening-only PC must install on day 4 (right after the 3-day deadline).");
+            Assert.That(totalPrepares, Is.EqualTo(1));
+            Assert.That(totalNotices, Is.EqualTo(3), "Players must receive 10, 5, and 1 minute notices before restart.");
+            Assert.That(totalInstalls, Is.EqualTo(1));
+            Assert.That(state.MissedWindows, Is.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public void EverySecondEveningComputer_InstallsOnDay5()
+    {
+        // On days 1, 3, 5, 7... (18:00-23:00 Sydney). Seen day 1, deadline day 4, on again day 5 = 2nd miss -> installs day 5.
+        var startDay = new DateOnly(2027, 1, 1);
+        var state = new HostUpdateState();
+        var totalInstalls = 0;
+        var totalNotices = 0;
+        DateOnly? installedOn = null;
+
+        for (var day = 0; day < 14 && totalInstalls == 0; day += 2)
+        {
+            var date = startDay.AddDays(day);
+            var atStart = true;
+            for (var minute = 18 * 60; minute <= 23 * 60 && totalInstalls == 0; minute++)
+            {
+                var localDt = date.ToDateTime(TimeOnly.FromTimeSpan(TimeSpan.FromMinutes(minute)));
+                var nowUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(localDt, DateTimeKind.Unspecified), Sydney);
+                var actions = new List<HostUpdateAction>();
+                if (HostUpdatePlanner.IsCheckDue(state, nowUtc))
+                {
+                    state = HostUpdatePlanner.Detected(state, Release106, "1.0.5", nowUtc, Four, Sydney, actions);
+                }
+
+                state = Run(state, nowUtc, "1.0.5", Four, Sydney, atStart, null, actions);
+                if (state.Phase == HostUpdatePhases.Preparing)
+                {
+                    state = HostUpdatePlanner.Outcome(state, nowUtc, install: false, HostUpdateOutcome.Ok, "1.0.5", Four, Sydney, actions);
+                }
+
+                totalNotices += actions.Count(a => a.Kind == HostUpdateAction.Notice);
+                if (actions.Any(a => a.Kind == HostUpdateAction.Install))
+                {
+                    totalInstalls++;
+                    installedOn = date;
+                    break;
+                }
+
+                atStart = false;
+            }
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(installedOn, Is.EqualTo(new DateOnly(2027, 1, 5)), "Every-second-evening PC must install on day 5.");
+            Assert.That(totalInstalls, Is.EqualTo(1));
+            Assert.That(totalNotices, Is.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public void WeekendOnlyComputer_QuietTime0400_InstallsNextSaturday()
+    {
+        // Sat 2 Jan & Sun 3 Jan, then Sat 9 Jan. Must install on Sat 9 Jan (next Saturday), not later.
+        var startDay = new DateOnly(2027, 1, 2); // Saturday
+        var state = new HostUpdateState();
+        var totalInstalls = 0;
+        DateOnly? installedOn = null;
+
+        for (var day = 0; day < 21 && totalInstalls == 0; day++)
+        {
+            var date = startDay.AddDays(day);
+            if (date.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))
+            {
+                continue;
+            }
+
+            var atStart = true;
+            for (var minute = 18 * 60; minute <= 23 * 60 && totalInstalls == 0; minute++)
+            {
+                var localDt = date.ToDateTime(TimeOnly.FromTimeSpan(TimeSpan.FromMinutes(minute)));
+                var nowUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(localDt, DateTimeKind.Unspecified), Sydney);
+                var actions = new List<HostUpdateAction>();
+                if (HostUpdatePlanner.IsCheckDue(state, nowUtc))
+                {
+                    state = HostUpdatePlanner.Detected(state, Release106, "1.0.5", nowUtc, Four, Sydney, actions);
+                }
+
+                state = Run(state, nowUtc, "1.0.5", Four, Sydney, atStart, null, actions);
+                if (state.Phase == HostUpdatePhases.Preparing)
+                {
+                    state = HostUpdatePlanner.Outcome(state, nowUtc, install: false, HostUpdateOutcome.Ok, "1.0.5", Four, Sydney, actions);
+                }
+
+                if (actions.Any(a => a.Kind == HostUpdateAction.Install))
+                {
+                    totalInstalls++;
+                    installedOn = date;
+                    break;
+                }
+
+                atStart = false;
+            }
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(installedOn, Is.EqualTo(new DateOnly(2027, 1, 9)), "Weekend-only PC must install on next Saturday.");
+            Assert.That(totalInstalls, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void FortyMinuteSessionComputer_InstallsOnDay4WithFullNotices()
+    {
+        // On 18:00-18:40 every day (40 min < Lead 60 min). Past deadline prepares immediately + 10 min countdown -> installs 18:10 on day 4.
+        var startDay = new DateOnly(2027, 1, 1);
+        var state = new HostUpdateState();
+        var totalInstalls = 0;
+        var totalNotices = 0;
+        DateOnly? installedOn = null;
+
+        for (var day = 0; day < 14 && totalInstalls == 0; day++)
+        {
+            var date = startDay.AddDays(day);
+            var atStart = true;
+            for (var minute = 18 * 60; minute <= 18 * 60 + 40 && totalInstalls == 0; minute++)
+            {
+                var localDt = date.ToDateTime(TimeOnly.FromTimeSpan(TimeSpan.FromMinutes(minute)));
+                var nowUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(localDt, DateTimeKind.Unspecified), Sydney);
+                var actions = new List<HostUpdateAction>();
+                if (HostUpdatePlanner.IsCheckDue(state, nowUtc))
+                {
+                    state = HostUpdatePlanner.Detected(state, Release106, "1.0.5", nowUtc, Four, Sydney, actions);
+                }
+
+                state = Run(state, nowUtc, "1.0.5", Four, Sydney, atStart, null, actions);
+                if (state.Phase == HostUpdatePhases.Preparing)
+                {
+                    state = HostUpdatePlanner.Outcome(state, nowUtc, install: false, HostUpdateOutcome.Ok, "1.0.5", Four, Sydney, actions);
+                }
+
+                totalNotices += actions.Count(a => a.Kind == HostUpdateAction.Notice);
+                if (actions.Any(a => a.Kind == HostUpdateAction.Install))
+                {
+                    totalInstalls++;
+                    installedOn = date;
+                    break;
+                }
+
+                atStart = false;
+            }
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(installedOn, Is.EqualTo(new DateOnly(2027, 1, 4)), "40-minute-session PC must still install on day 4.");
+            Assert.That(totalInstalls, Is.EqualTo(1));
+            Assert.That(totalNotices, Is.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public void DaylightSavingTransition_EveningOnlyComputer_InstallsCleanly()
+    {
+        // Sydney DST fall-back occurs Sunday 2027-04-04 (03:00 -> 02:00).
+        var startDay = new DateOnly(2027, 4, 1);
+        var state = new HostUpdateState();
+        var totalInstalls = 0;
+
+        for (var day = 0; day < 7 && totalInstalls == 0; day++)
+        {
+            var date = startDay.AddDays(day);
+            var atStart = true;
+            for (var minute = 18 * 60; minute <= 23 * 60 && totalInstalls == 0; minute++)
+            {
+                var localDt = date.ToDateTime(TimeOnly.FromTimeSpan(TimeSpan.FromMinutes(minute)));
+                var nowUtc = HostSettings.ConvertToUtc(localDt, Sydney);
+                var actions = new List<HostUpdateAction>();
+                if (HostUpdatePlanner.IsCheckDue(state, nowUtc))
+                {
+                    state = HostUpdatePlanner.Detected(state, Release106, "1.0.5", nowUtc, Four, Sydney, actions);
+                }
+
+                state = Run(state, nowUtc, "1.0.5", Four, Sydney, atStart, null, actions);
+                if (state.Phase == HostUpdatePhases.Preparing)
+                {
+                    state = HostUpdatePlanner.Outcome(state, nowUtc, install: false, HostUpdateOutcome.Ok, "1.0.5", Four, Sydney, actions);
+                }
+
+                totalInstalls += actions.Count(a => a.Kind == HostUpdateAction.Install);
+                atStart = false;
+            }
+        }
+
+        Assert.That(totalInstalls, Is.EqualTo(1), "Evening-only PC across DST fall-back must install cleanly.");
     }
 
     // ---------- countdown and install ----------
