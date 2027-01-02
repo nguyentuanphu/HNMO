@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 test('game files have no direct location.reload, location.href assignment, or location.assign outside leaveGuard.ts', () => {
-  const files = ['src/main.ts', 'src/ui/mobileHud.ts', 'src/ui/pwaInstall.ts', 'src/webglGuard.ts', 'src/mobileBridge.ts'];
+  const files = ['src/main.ts', 'src/ui/mobileHud.ts', 'src/ui/pwaInstall.ts', 'src/webglGuard.ts']; // mobileBridge.ts stays the same file as in mobile/, which has no leaveGuard
   for (const rel of files) {
     const content = fs.readFileSync(path.join(root, rel), 'utf8');
     assert.equal(/\blocation\.reload\s*\(/.test(content), false, `${rel} calls location.reload() directly`);

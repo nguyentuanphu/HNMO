@@ -1,5 +1,3 @@
-import { leavePageTo } from './ui/leaveGuard.js';
-
 /**
  * HNMO 1.0.8+ Mobile Native Bridge (`mobileBridge.ts`)
  *
@@ -764,7 +762,7 @@ export class MobileBridge {
       return;
     }
     const target = this.options.launcherFallbackUrl ?? 'launcher.html';
-    leavePageTo(target);
+    window.location.assign(target);
   }
 
   /** Deterministic Android Hardware Back button handler. */
@@ -957,7 +955,7 @@ export class MobileBridge {
     window.dispatchEvent(new CustomEvent<ParsedDeepLink>('hnmo-deep-link-join', { detail: parsed }));
 
     if (isCrossOrigin || parsed.ticket || (parsed.season && window.location.hash !== target.hash)) {
-      leavePageTo(target.toString());
+      window.location.assign(target.toString());
     }
   }
 
