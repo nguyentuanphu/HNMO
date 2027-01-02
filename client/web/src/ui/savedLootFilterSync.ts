@@ -128,7 +128,7 @@ export async function syncBrowserLootFilterToServer(
 ): Promise<boolean> {
   const storage = options.storage ?? (typeof localStorage !== 'undefined' ? localStorage : undefined);
   const fetchFn = options.fetchFn ?? (typeof fetch === 'function' ? fetch : undefined);
-  if (!storage || !fetchFn) {
+  if (!storage || !fetchFn || !options.realm || options.realm.trim().length === 0) {
     return false;
   }
 
@@ -162,11 +162,11 @@ export async function syncAutoLootModeToServer(
   } = {},
 ): Promise<boolean> {
   const fetchFn = options.fetchFn ?? (typeof fetch === 'function' ? fetch : undefined);
-  if (!fetchFn) {
+  if (!fetchFn || !options.realm || options.realm.trim().length === 0) {
     return false;
   }
 
-  const payload = lootModeToServerPayload(mode, options.realm, options.characterName);
+  const payload = lootModeToServerPayload(mode, options.realm.trim(), options.characterName?.trim());
   return postLootFilterIfChanged(payload, fetchFn);
 }
 

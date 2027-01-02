@@ -596,7 +596,7 @@ public sealed class GameServerAfkCompanionProvider(IDictionary<int, IGameServer>
                 var updatedBlob = MuHelperBlobCodec.ApplyLootFields(selected.MuHelperConfiguration, activated.Preset.ToFields());
                 if (muHelperConfig is not null)
                 {
-                    updatedBlob = MuHelperBlobCodec.SanitizeBlob(updatedBlob, muHelperConfig, vipLevel: 0, vipFeatureAllowed: true);
+                    updatedBlob = MuHelperFeaturePolicy.SanitizeForPlayer(match, updatedBlob);
                 }
 
                 selected.MuHelperConfiguration = updatedBlob;
@@ -820,7 +820,12 @@ public sealed class MobileAfkCompanionService
             return AfkCompanionOutcome.Error(StatusCodes.Status403Forbidden, "forbidden_other_character");
         }
 
-        var normalizedRealm = string.IsNullOrWhiteSpace(request.Realm) ? "s6" : request.Realm.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(request.Realm))
+        {
+            return AfkCompanionOutcome.Error(StatusCodes.Status400BadRequest, "missing_realm");
+        }
+
+        var normalizedRealm = request.Realm.Trim().ToLowerInvariant();
         var targetCharacter = string.IsNullOrWhiteSpace(request.CharacterName) ? claimCharacter : request.CharacterName.Trim();
         var snapshot = await this._provider.GetOwnCharacterAsync(normalizedRealm, accountKey, targetCharacter, cancellationToken).ConfigureAwait(false);
         if (snapshot is null)
@@ -894,7 +899,12 @@ public sealed class MobileAfkCompanionService
             return AfkCompanionOutcome.Error(StatusCodes.Status403Forbidden, "forbidden_other_character");
         }
 
-        var normalizedRealm = string.IsNullOrWhiteSpace(realmKey) ? "s6" : realmKey.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(realmKey))
+        {
+            return AfkCompanionOutcome.Error(StatusCodes.Status400BadRequest, "missing_realm");
+        }
+
+        var normalizedRealm = realmKey.Trim().ToLowerInvariant();
         var targetCharacter = string.IsNullOrWhiteSpace(requestedCharacter) ? claimCharacter : requestedCharacter.Trim();
         var state = await this._provider.GetSavedLootFiltersAsync(normalizedRealm, accountKey, targetCharacter, cancellationToken).ConfigureAwait(false);
         if (state is null)
@@ -934,7 +944,12 @@ public sealed class MobileAfkCompanionService
             return AfkCompanionOutcome.Error(StatusCodes.Status403Forbidden, "forbidden_other_character");
         }
 
-        var normalizedRealm = string.IsNullOrWhiteSpace(request.Realm) ? "s6" : request.Realm.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(request.Realm))
+        {
+            return AfkCompanionOutcome.Error(StatusCodes.Status400BadRequest, "missing_realm");
+        }
+
+        var normalizedRealm = request.Realm.Trim().ToLowerInvariant();
         var targetCharacter = string.IsNullOrWhiteSpace(request.CharacterName) ? claimCharacter : request.CharacterName.Trim();
         var fields = new SavedLootFilterFields(
             request.ObtainRange,
@@ -983,7 +998,12 @@ public sealed class MobileAfkCompanionService
             return AfkCompanionOutcome.Error(StatusCodes.Status403Forbidden, "forbidden_other_character");
         }
 
-        var normalizedRealm = string.IsNullOrWhiteSpace(realmKey) ? "s6" : realmKey.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(realmKey))
+        {
+            return AfkCompanionOutcome.Error(StatusCodes.Status400BadRequest, "missing_realm");
+        }
+
+        var normalizedRealm = realmKey.Trim().ToLowerInvariant();
         var targetCharacter = string.IsNullOrWhiteSpace(requestedCharacter) ? claimCharacter : requestedCharacter.Trim();
         var res = await this._provider.DeleteLootFilterAsync(normalizedRealm, accountKey, targetCharacter, name ?? string.Empty, cancellationToken).ConfigureAwait(false);
         if (!res.Ok)

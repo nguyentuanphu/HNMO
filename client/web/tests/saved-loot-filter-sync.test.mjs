@@ -70,12 +70,13 @@ test('syncAutoLootModeToServer maps all/jewels/zen and deduplicates identical ca
     return { ok: true, status: 200 };
   };
 
-  assert.equal(await syncAutoLootModeToServer('jewels', { fetchFn }), true);
-  assert.equal(await syncAutoLootModeToServer('jewels', { fetchFn }), false);
-  assert.equal(await syncAutoLootModeToServer('zen', { fetchFn }), true);
+  assert.equal(await syncAutoLootModeToServer('jewels', { fetchFn }), false, 'must refuse without season/realm');
+  assert.equal(await syncAutoLootModeToServer('jewels', { fetchFn, realm: 's9', characterName: 'DK' }), true);
+  assert.equal(await syncAutoLootModeToServer('jewels', { fetchFn, realm: 's9', characterName: 'DK' }), false);
+  assert.equal(await syncAutoLootModeToServer('zen', { fetchFn, realm: 'classic', characterName: 'DW' }), true);
   assert.deepEqual(
-    sent.map((p) => p.name),
-    ['Jewels', 'Zen'],
+    sent.map((p) => `${p.realm}:${p.characterName}:${p.name}`),
+    ['s9:DK:Jewels', 'classic:DW:Zen'],
   );
   assert.equal(lootModeToServerPayload('all').pickAllItems, true);
 });

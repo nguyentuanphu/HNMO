@@ -116,25 +116,32 @@ public sealed class MobileAfkCompanionTests
             Assert.That(status.StatusPayload!.Alerts.Count, Is.EqualTo(2));
         });
 
+        // Missing realm/season is refused with 400 (never silently defaults to s6)
+        var missingRealm = await service.ExecuteQuickActionAsync(
+            "acc_missing_realm",
+            "KnightOne",
+            new AfkQuickActionRequestDto { Action = "ToggleOffLevel", CharacterName = "KnightOne" });
+        Assert.That(missingRealm.StatusCode, Is.EqualTo(StatusCodes.Status400BadRequest));
+
         // C2-F5-57 blocks ToggleOffLevel when OffAttack is disabled in HostPolicy
         var offLevelBlocked = await service.ExecuteQuickActionAsync(
             "acc_secret_login",
             "KnightOne",
-            new AfkQuickActionRequestDto { Action = "ToggleOffLevel", CharacterName = "KnightOne" });
+            new AfkQuickActionRequestDto { Realm = "s6", Action = "ToggleOffLevel", CharacterName = "KnightOne" });
         Assert.That(offLevelBlocked.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
 
         // ToggleAutoPlay and SafeTown succeed (2 more requests -> total 3 in window)
-        var r1 = await service.ExecuteQuickActionAsync("acc_secret_login", "KnightOne", new AfkQuickActionRequestDto { Action = "ToggleAutoPlay" });
-        var r2 = await service.ExecuteQuickActionAsync("acc_secret_login", "KnightOne", new AfkQuickActionRequestDto { Action = "SafeTown" });
+        var r1 = await service.ExecuteQuickActionAsync("acc_secret_login", "KnightOne", new AfkQuickActionRequestDto { Realm = "s6", Action = "ToggleAutoPlay" });
+        var r2 = await service.ExecuteQuickActionAsync("acc_secret_login", "KnightOne", new AfkQuickActionRequestDto { Realm = "s6", Action = "SafeTown" });
         // SwitchLootFilter is supported and succeeds with a valid preset (request 4 in window)
-        var r3 = await service.ExecuteQuickActionAsync("acc_secret_login", "KnightOne", new AfkQuickActionRequestDto { Action = "SwitchLootFilter", LootFilterPreset = "jewels_only" });
+        var r3 = await service.ExecuteQuickActionAsync("acc_secret_login", "KnightOne", new AfkQuickActionRequestDto { Realm = "s6", Action = "SwitchLootFilter", LootFilterPreset = "jewels_only" });
         Assert.That(r1.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
         Assert.That(r2.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
         Assert.That(r3.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
         Assert.That(service.AuditEntries.Count, Is.EqualTo(3));
 
         // 5th request in window hits rate limit (429)
-        var r4 = await service.ExecuteQuickActionAsync("acc_secret_login", "KnightOne", new AfkQuickActionRequestDto { Action = "SafeTown" });
+        var r4 = await service.ExecuteQuickActionAsync("acc_secret_login", "KnightOne", new AfkQuickActionRequestDto { Realm = "s6", Action = "SafeTown" });
         Assert.That(r4.StatusCode, Is.EqualTo(StatusCodes.Status429TooManyRequests));
     }
 
@@ -169,7 +176,7 @@ public sealed class MobileAfkCompanionTests
         Assert.That(status.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
         Assert.That(status.StatusPayload!.Alerts.Select(a => a.Type), Is.EqualTo(new[] { "bag_full", "low_potions", "upcoming_event" }));
 
-        var offLevelOk = await service.ExecuteQuickActionAsync("acc2", "ElfTwo", new AfkQuickActionRequestDto { Action = "ToggleOffLevel" });
+        var offLevelOk = await service.ExecuteQuickActionAsync("acc2", "ElfTwo", new AfkQuickActionRequestDto { Realm = "s6", Action = "ToggleOffLevel" });
         Assert.That(offLevelOk.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
         Assert.That(provider.LastAction, Is.EqualTo("ToggleOffLevel"));
     }
@@ -295,7 +302,7 @@ public sealed class MobileAfkCompanionTests
         var allowed = await MobileAfkCompanionEndpoints.HandlePostActionAsync(
             sameOrigin,
             service,
-            new AfkQuickActionRequestDto { Action = "ToggleAutoPlay" });
+            new AfkQuickActionRequestDto { Realm = "s6", Action = "ToggleAutoPlay" });
         Assert.That((allowed as IStatusCodeHttpResult)?.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
     }
 
