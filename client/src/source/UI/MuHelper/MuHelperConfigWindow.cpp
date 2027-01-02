@@ -301,7 +301,7 @@ void CMuHelperConfigWindow::Show(bool bShow)
             SocketClient->ToGameServer()->SendHnmoUltimateAutoPlayRequest();
         if (SocketClient != nullptr)
         {
-            static constexpr BYTE kQueryPrefs[] = {
+            BYTE kQueryPrefs[] = {
                 0xC2, 0x00, 0x17, 0xF5, 0x84,
                 '{', '"', 'q', 'u', 'e', 'r', 'y', 'O', 'n', 'l', 'y', '"', ':', 't', 'r', 'u', 'e', '}'};
             SocketClient->Send(kQueryPrefs, static_cast<int32_t>(sizeof(kQueryPrefs)));
