@@ -18,7 +18,6 @@ public static class AdminNavHints
     private static readonly IReadOnlyDictionary<string, (string En, string Vi)> Hints = new Dictionary<string, (string En, string Vi)>(StringComparer.OrdinalIgnoreCase)
     {
         [""] = ("Players online, health", "Người online, tình trạng"),
-        ["cross-host-arena"] = ("Cross-host PvP arena opt-in", "Tham gia Đấu trường Liên Sv"),
         ["engagement-settings"] = ("Daily quests, weekly rankings", "Nhiệm vụ ngày, BXH tuần"),
         ["map-studio"] = ("Hub Map Studio & pack sync", "Mở Map Studio & đồng bộ gói"),
         ["hub-brain"] = ("Quick Diagnose & Hub opt-ins", "Chẩn đoán & tùy chọn Hub"),

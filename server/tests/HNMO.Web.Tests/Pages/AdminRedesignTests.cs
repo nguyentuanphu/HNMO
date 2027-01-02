@@ -40,7 +40,8 @@ public class AdminRedesignTests
         "login",
         "create-host-account",
         "host-agreement",
-        "custom-branding",
+        "custom-branding", // the old address of Brand & Identity (N124), opens /brand
+        "cross-host-arena", // closed in 1.1.0: not in the menu, the page says that it is not open yet
         "error",
         "access-denied",
         "not-found",

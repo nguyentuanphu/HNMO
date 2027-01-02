@@ -384,6 +384,7 @@ public sealed class AdminRouteAndRealmMenuTests
             .Where(t => !t.IsAbstract
                 && typeof(IComponent).IsAssignableFrom(t)
                 && t != typeof(HNMO.Web.AdminPanel.Pages.PublicItemTrail) // Only leads on to the page Community.
+                && t != typeof(HNMO.Web.AdminPanel.Pages.CustomBrandingEditor) // Only leads on to the page Brand.
                 && t.GetCustomAttributes<RouteAttribute>(inherit: false).Any())
             .OrderBy(t => t.Name, StringComparer.Ordinal)
             .ToList();
