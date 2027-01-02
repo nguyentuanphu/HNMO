@@ -210,6 +210,15 @@ export function buildFfmpegMuxArgs({ videoPath, audioPath, outputPath }) {
   return args;
 }
 
+export function resolveFfmpegBinary(env = process.env) {
+  const localAppData = env.LOCALAPPDATA;
+  if (localAppData) {
+    const wingetCandidate = join(localAppData, 'Microsoft', 'WinGet', 'Links', 'ffmpeg.exe');
+    if (existsSync(wingetCandidate)) return wingetCandidate;
+  }
+  return 'ffmpeg';
+}
+
 export function resolveOptionalAudioFile(audioDir, guideId, lang) {
   if (!audioDir) return null;
   for (const ext of ['.mp3', '.wav', '.m4a', '.ogg']) {
@@ -382,13 +391,17 @@ export async function runRecorder(argv = process.argv.slice(2)) {
             const mp4Out = resolve(opts.out, `${scenario.guideId}-${lang}.mp4`);
             const audioPath = resolveOptionalAudioFile(opts.audioDir, scenario.guideId, lang);
             let finalPath = videoPath;
+            const ffmpegBin = resolveFfmpegBinary(process.env);
             try {
-              execFileSync('ffmpeg', buildFfmpegMuxArgs({ videoPath, audioPath, outputPath: mp4Out }), {
+              execFileSync(ffmpegBin, buildFfmpegMuxArgs({ videoPath, audioPath, outputPath: mp4Out }), {
                 stdio: 'pipe',
               });
               finalPath = mp4Out;
-            } catch {
-              // Keep raw recorded WebM if ffmpeg is unavailable on this host.
+            } catch (err) {
+              const reason = err instanceof Error ? err.message : String(err);
+              console.warn(
+                `[record-admin-guides] WARNING: no MP4 was made for ${scenario.guideId} (${lang}) — keeping raw WebM (${videoPath}). Reason: ${reason}`,
+              );
             }
             digests.set(`${scenario.guideId}:${lang}`, computeFileSha256(finalPath));
           }
