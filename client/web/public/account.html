@@ -209,7 +209,6 @@
     <section class="panel" id="gift" hidden data-no-i18n aria-labelledby="giftTitle">
       <div class="gift-head">
         <h2 id="giftTitle" data-gt="title">Gift code</h2>
-        <div class="langs" role="group" aria-label="Language / Ngôn ngữ"><button type="button" data-gift-lang="en">EN</button> <button type="button" data-gift-lang="vi">VI</button></div>
       </div>
       <p data-gt="intro">Enter a gift code for one of your characters: coins go to the account, zen and items to the character (they arrive in its bag when it's in the game). In the game you can also type /code CODE.</p>
       <p class="message error" id="giftOff" data-gt="off" hidden>Gift codes can't be entered on the website on this server: use /code CODE in the game.</p>
@@ -361,13 +360,17 @@
     }
     function applyLanguage() {
       for (const element of document.querySelectorAll('#gift [data-gt]')) element.textContent = t(element.dataset.gt);
-      for (const button of document.querySelectorAll('[data-gift-lang]')) button.setAttribute('aria-pressed', String(button.dataset.giftLang === lang));
       if (last) say(last.text(), last.ok);
       for (const option of $('giftCharacter').options) option.textContent = option.dataset.name + ` (${t('level')} ${option.dataset.level}, ${t('resets')} ${option.dataset.resets})`;
     }
-    for (const button of document.querySelectorAll('[data-gift-lang]')) {
-      button.addEventListener('click', () => { lang = button.dataset.giftLang; try { localStorage.setItem('hnmo.language', lang); } catch {} applyLanguage(); });
-    }
+    window.addEventListener('hnmo:account-language', (event) => {
+      const next = event.detail;
+      if (next === 'en' || next === 'vi') {
+        lang = next;
+        try { localStorage.setItem('hnmo.language', lang); } catch {}
+        applyLanguage();
+      }
+    });
     async function post(url, body) {
       const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
       const data = await response.json().catch(() => ({}));
@@ -647,7 +650,7 @@
         ruleVault: 'Needed to take things out of the vault.', ruleTrade: 'Needed to trade.', ruleStore: 'Needed to open your personal store.',
         ruleValuable: 'Needed to drop or sell valuable items (excellent, ancient, +%level and above).', ruleOnce: 'In the game enter it once per session: the vault\'s lock, /unlock 1234 or the prompt. %tries wrong tries lock it for %minutes minutes.',
         noPinChange: 'The second password can only be changed in the game here (the vault\'s lock).',
-        itemsNote: 'Locked items can\'t be traded, sold, dropped, put in a store or mixed. An unlock needs your second password and takes %wait. In the game: /lockitem CELL, /unlockitem CELL PIN.',
+        itemsNote: 'Locked items can\'t be traded, sold, dropped, put in a store or mixed. An unlock needs your second password and takes %wait. In the game: /lockitem <slot>, /unlockitem <slot> PIN.',
         itemsOff: 'The item lock is switched off on this server.', atOnce: 'no time (at once)', hours: '%n hours',
         item: 'Item', where: 'Where', state: 'State', time: 'Time', address: 'Address', source: 'From', result: 'Result', what: 'What', with: 'With', gave: 'Gave', got: 'Got',
         equipped: 'worn', bag: 'bag', extension: 'bag extension', store: 'store', vault: 'vault', lockedState: 'locked', unlocksAt: 'unlocks %at', free: 'not locked',

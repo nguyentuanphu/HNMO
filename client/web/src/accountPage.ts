@@ -898,7 +898,8 @@ function translate(): void {
     }
   }
   for (const item of document.querySelectorAll<HTMLElement>('[data-account-language]')) item.setAttribute('aria-pressed', String(item.dataset.accountLanguage === language));
-  for (const prefix of ['gift', 'reset', 'safety', 'play']) document.querySelector<HTMLButtonElement>(`[data-${prefix}-lang="${language}"]`)?.click();
+  for (const prefix of ['reset', 'safety', 'play']) document.querySelector<HTMLButtonElement>(`[data-${prefix}-lang="${language}"]`)?.click();
+  window.dispatchEvent(new CustomEvent('hnmo:account-language', { detail: language }));
   integrations?.refreshLanguage();
   email?.refreshLanguage(snapshot !== null);
   vip?.refreshLanguage(snapshot !== null);
