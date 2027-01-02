@@ -4,6 +4,7 @@
 
 namespace HNMO.Tests;
 
+using HNMO.AttributeSystem;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.Persistence;
@@ -75,9 +76,9 @@ internal sealed class ShowBotsOnRankingsPostgreSqlTests : PlayerPostgreSqlTestBa
         character.Name = charName;
         character.CharacterClass = characterClass;
         character.CharacterStatus = status;
-        character.Attributes.Add(new Persistence.BasicModel.StatAttribute(Stats.Level, level));
-        character.Attributes.Add(new Persistence.BasicModel.StatAttribute(Stats.MasterLevel, masterLevel));
-        character.Attributes.Add(new Persistence.BasicModel.StatAttribute(Stats.Resets, resets));
+        character.Attributes.Add(context.CreateNew<StatAttribute>(Stats.Level, level));
+        character.Attributes.Add(context.CreateNew<StatAttribute>(Stats.MasterLevel, masterLevel));
+        character.Attributes.Add(context.CreateNew<StatAttribute>(Stats.Resets, resets));
         account.Characters.Add(character);
     }
 }
