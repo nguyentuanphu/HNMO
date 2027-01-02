@@ -23,7 +23,17 @@ public sealed record LiveEventMonster(
     [property: JsonPropertyName("x")] byte X,
     [property: JsonPropertyName("y")] byte Y);
 
-/// <summary>Read-only snapshot of a running Blood Castle or Devil Square instance (no chat, no hidden GM names).</summary>
+/// <summary>Single objective target (gate or statue) state on a read-only event map snapshot.</summary>
+public sealed record LiveEventTarget(
+    [property: JsonPropertyName("number")] short Number,
+    [property: JsonPropertyName("kind")] string Kind,
+    [property: JsonPropertyName("x")] byte X,
+    [property: JsonPropertyName("y")] byte Y,
+    [property: JsonPropertyName("hp")] int Hp,
+    [property: JsonPropertyName("maxHp")] int MaxHp,
+    [property: JsonPropertyName("alive")] bool Alive);
+
+/// <summary>Read-only snapshot of a running mini-game event instance (no chat, no hidden GM names).</summary>
 public sealed record LiveEventSnapshot(
     [property: JsonPropertyName("eventType")] string EventType,
     [property: JsonPropertyName("gameLevel")] int GameLevel,
@@ -32,7 +42,8 @@ public sealed record LiveEventSnapshot(
     [property: JsonPropertyName("mapName")] string MapName,
     [property: JsonPropertyName("participants")] IReadOnlyList<LiveEventParticipant> Participants,
     [property: JsonPropertyName("monsters")] IReadOnlyList<LiveEventMonster> Monsters,
-    [property: JsonPropertyName("remainingSeconds")] int? RemainingSeconds = null);
+    [property: JsonPropertyName("remainingSeconds")] int? RemainingSeconds = null,
+    [property: JsonPropertyName("targets")] IReadOnlyList<LiveEventTarget>? Targets = null);
 
 /// <summary>Envelope returned by <c>GET /api/events/live</c>.</summary>
 public sealed record LiveEventStreamResponse(
@@ -42,12 +53,16 @@ public sealed record LiveEventStreamResponse(
     [property: JsonPropertyName("events")] IReadOnlyList<LiveEventSnapshot> Events);
 
 /// <summary>
-/// Builds read-only event map snapshots for Blood Castle and Devil Square (Row 81)
+/// Builds read-only event map snapshots for running mini-game events (Rows 80 &amp; 81)
 /// and enforces the concurrent viewer limit.
 /// </summary>
 public sealed class LiveEventStreamService
 {
     private const int MaxMonstersPerSnapshot = 200;
+    private const int MaxTargetsPerSnapshot = 50;
+    private const short BloodCastleGateNumber = 131;
+    private const short BloodCastleStatueNumber = 132;
+    private const short IllusionTempleStatueNumber = 380;
     private static readonly TimeSpan DefaultViewerLease = TimeSpan.FromSeconds(30);
 
     private readonly object _viewerLock = new();
@@ -102,7 +117,30 @@ public sealed class LiveEventStreamService
         }
     }
 
-    /// <summary>Builds read-only snapshots of active Blood Castle and Devil Square instances.</summary>
+    /// <summary>Returns whether the given mini-game type is enabled in <paramref name="config"/>.</summary>
+    public static bool IsEventTypeAllowed(MiniGameType type, LiveEventStreamConfiguration config)
+        => type switch
+        {
+            MiniGameType.BloodCastle => config.AllowBloodCastle,
+            MiniGameType.DevilSquare => config.AllowDevilSquare,
+            MiniGameType.ChaosCastle => config.AllowChaosCastle,
+            MiniGameType.IllusionTemple => config.AllowIllusionTemple,
+            MiniGameType.Doppelganger => config.AllowDoppelganger,
+            MiniGameType.Kanturu => config.AllowKanturu,
+            MiniGameType.ImperialGuardian => config.AllowImperialGuardian,
+            _ => false,
+        };
+
+    /// <summary>Classifies an objective NPC/destructible number into a stable live-view kind string.</summary>
+    public static string ClassifyTargetKind(short number)
+        => number switch
+        {
+            BloodCastleStatueNumber or IllusionTempleStatueNumber => "statue",
+            BloodCastleGateNumber => "gate",
+            _ => "gate",
+        };
+
+    /// <summary>Builds read-only snapshots of active mini-game event instances.</summary>
     public async ValueTask<IReadOnlyList<LiveEventSnapshot>> BuildSnapshotsAsync(
         IGameContext gameContext,
         LiveEventStreamConfiguration config,
@@ -120,17 +158,7 @@ public sealed class LiveEventStreamService
         var result = new List<LiveEventSnapshot>();
         foreach (var definition in gameContext.Configuration.MiniGameDefinitions)
         {
-            if (definition.Type is not (MiniGameType.BloodCastle or MiniGameType.DevilSquare))
-            {
-                continue;
-            }
-
-            if (definition.Type == MiniGameType.BloodCastle && !config.AllowBloodCastle)
-            {
-                continue;
-            }
-
-            if (definition.Type == MiniGameType.DevilSquare && !config.AllowDevilSquare)
+            if (!IsEventTypeAllowed(definition.Type, config))
             {
                 continue;
             }
@@ -165,6 +193,7 @@ public sealed class LiveEventStreamService
 
         var participants = new List<LiveEventParticipant>();
         var monsters = new List<LiveEventMonster>();
+        var targets = new List<LiveEventTarget>();
 
         foreach (var obj in miniGame.Map.GetAttackablesInRange(new HNMO.Pathfinding.Point(128, 128), 255))
         {
@@ -183,9 +212,38 @@ public sealed class LiveEventStreamService
 
                 participants.Add(new LiveEventParticipant(name, player.Position.X, player.Position.Y, player.IsAlive));
             }
-            else if (obj is NPC.Monster { IsAlive: true } monster && monsters.Count < MaxMonstersPerSnapshot)
+            else if (obj is NPC.Destructible destructible && targets.Count < MaxTargetsPerSnapshot)
             {
-                monsters.Add(new LiveEventMonster(monster.Definition.Number, monster.Position.X, monster.Position.Y));
+                var maxHp = (int)Math.Max(0, destructible.Attributes[Attributes.Stats.MaximumHealth]);
+                var hp = Math.Max(0, destructible.Health);
+                targets.Add(new LiveEventTarget(
+                    destructible.Definition.Number,
+                    ClassifyTargetKind(destructible.Definition.Number),
+                    destructible.Position.X,
+                    destructible.Position.Y,
+                    hp,
+                    maxHp,
+                    destructible.IsAlive));
+            }
+            else if (obj is NPC.Monster monster)
+            {
+                if (monster.Definition.Number == IllusionTempleStatueNumber && targets.Count < MaxTargetsPerSnapshot)
+                {
+                    var maxHp = (int)Math.Max(0, monster.Attributes[Attributes.Stats.MaximumHealth]);
+                    var hp = Math.Max(0, monster.Health);
+                    targets.Add(new LiveEventTarget(
+                        monster.Definition.Number,
+                        "statue",
+                        monster.Position.X,
+                        monster.Position.Y,
+                        hp,
+                        maxHp,
+                        monster.IsAlive));
+                }
+                else if (monster.IsAlive && monsters.Count < MaxMonstersPerSnapshot)
+                {
+                    monsters.Add(new LiveEventMonster(monster.Definition.Number, monster.Position.X, monster.Position.Y));
+                }
             }
         }
 
@@ -200,7 +258,8 @@ public sealed class LiveEventStreamService
             miniGame.Map.Definition.Name.Value ?? string.Empty,
             participants,
             monsters,
-            remainingSeconds);
+            remainingSeconds,
+            targets);
         return ValueTask.FromResult(snapshot);
     }
 

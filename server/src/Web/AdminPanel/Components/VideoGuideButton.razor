@@ -83,6 +83,7 @@
                         }
                         else if (string.Equals(source.Kind, "youtube-unlisted", StringComparison.Ordinal))
                         {
+                            var watchUrl = BuildYouTubeWatchUrl(source.Url);
                             <div class="ratio ratio-16x9 mb-2">
                                 <iframe src="@source.Url"
                                         title="@(IsVi ? active.Title.Vi : active.Title.En)"
@@ -90,6 +91,17 @@
                                         allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
                                         allowfullscreen></iframe>
                             </div>
+                            @if (watchUrl is not null)
+                            {
+                                <div class="mb-2">
+                                    <a class="btn btn-sm btn-outline-secondary"
+                                       href="@watchUrl"
+                                       target="_blank"
+                                       rel="noopener noreferrer">
+                                        @(IsVi ? "Mở trên YouTube" : "Open on YouTube")
+                                    </a>
+                                </div>
+                            }
                         }
                         else
                         {
@@ -203,6 +215,22 @@
     {
         this._isOpen = false;
         this._playRequested = false;
+    }
+
+    private static string? BuildYouTubeWatchUrl(string? embedUrl)
+    {
+        const string prefix = "https://www.youtube-nocookie.com/embed/";
+        if (string.IsNullOrWhiteSpace(embedUrl) || !embedUrl.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var tail = embedUrl[prefix.Length..];
+        var sep = tail.IndexOfAny(['?', '#', '/']);
+        var videoId = sep >= 0 ? tail[..sep] : tail;
+        return videoId.Length is >= 6 and <= 32
+            ? $"https://www.youtube.com/watch?v={videoId}"
+            : null;
     }
 
     private void OnKeyDown(KeyboardEventArgs e)

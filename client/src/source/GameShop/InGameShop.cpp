@@ -695,7 +695,7 @@ bool CInGameShop::IsInGameShopOpen()
     if (Hero->Movement)
         return false;
 
-    if (!(Hero->SafeZone) && !(WD_0LORENCIA == gMapManager.WorldActive && WD_3NORIA == gMapManager.WorldActive && WD_2DEVIAS == gMapManager.WorldActive && WD_51HOME_6TH_CHAR == gMapManager.WorldActive))
+    if (!(Hero->SafeZone) && !(WD_0LORENCIA == gMapManager.WorldActive || WD_3NORIA == gMapManager.WorldActive || WD_2DEVIAS == gMapManager.WorldActive || WD_51HOME_6TH_CHAR == gMapManager.WorldActive))
     {
         CreateOkMessageBoxWithTitle(I18N::Game::Error, I18N::Game::YouCanOnlyOpenTheItemShopInATownOrSafeZone);
         g_ConsoleDebug->Write(MCD_NORMAL, L"InGameShopStatue.Txt Return - false <%ls>", I18N::Game::YouCanOnlyOpenTheItemShopInATownOrSafeZone);

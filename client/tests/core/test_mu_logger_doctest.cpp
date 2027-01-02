@@ -233,9 +233,9 @@ TEST_CASE("an unwritable log folder costs the file log, not the process")
     std::string warning;
     {
         StreamCapture capture(stderr);
-        CHECK_NOTHROW(mu::log::Init(blocker / "logs"));
+        mu::log::Init(blocker / "logs");
         const auto logger = mu::log::Get("core");
-        CHECK_NOTHROW(MU_LOG_ERROR(logger, "logged without a log file"));
+        MU_LOG_ERROR(logger, "logged without a log file");
         logger->flush();
         mu::log::Shutdown();
         warning = capture.Read();

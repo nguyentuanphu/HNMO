@@ -13,9 +13,12 @@ import {
 import {
   CDN_BASE_URL,
   assertLoopbackBaseUrl,
+  buildFfmpegMuxArgs,
   buildManifestFragment,
   computeSha256Hex,
   parseArgs,
+  performGuideStep,
+  resolveOptionalAudioFile,
   scanTextForLeaks,
   scrubScenarioContent,
   validateDurationSeconds,
@@ -93,6 +96,7 @@ test('CLI --guide all --lang both --dry-run validates all 60 EN/VI runs (VG-T05)
       { encoding: 'utf8' },
     );
     assert.match(out, /Validated 30 scenarios \(60 EN\/VI runs\)/);
+    assert.match(out, /viewport 1920x1080/);
     assert.match(out, /HNMO_DEVELOPER_HUB=off/);
     assert.match(out, /HNMO_PORT_OFFSET=3000/);
 
@@ -104,4 +108,55 @@ test('CLI --guide all --lang both --dry-run validates all 60 EN/VI runs (VG-T05)
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('recorder v2 supports --audio-dir, ffmpeg mux args, multi-page nav, and real click/fill/press actions', async () => {
+  const opts = parseArgs(['--guide', 'g01', '--lang', 'vi', '--audio-dir', '/tmp/audio', '--dry-run']);
+  assert.equal(opts.lang, 'vi');
+  assert.ok(opts.audioDir && opts.audioDir.includes('audio'));
+
+  const muxWithAudio = buildFfmpegMuxArgs({ videoPath: 'in.webm', audioPath: 'voice.mp3', outputPath: 'out.mp4' });
+  assert.deepEqual(muxWithAudio.slice(0, 5), ['-y', '-i', 'in.webm', '-i', 'voice.mp3']);
+  assert.ok(muxWithAudio.includes('aac'));
+  assert.ok(muxWithAudio.includes('-shortest'));
+
+  const muxSilent = buildFfmpegMuxArgs({ videoPath: 'in.webm', audioPath: null, outputPath: 'out.mp4' });
+  assert.ok(muxSilent.includes('-an'));
+  assert.equal(resolveOptionalAudioFile(null, 'g01-first-time-setup', 'vi'), null);
+
+  const events = [];
+  const fakePage = {
+    async goto(url) { events.push(`goto:${url}`); },
+    async evaluate(_fn, arg) { events.push(`overlay:${arg.text}:${arg.targetSelector ?? 'none'}`); },
+    locator(sel) {
+      return {
+        first() {
+          return {
+            async scrollIntoViewIfNeeded() { events.push(`scroll:${sel}`); },
+            async click() { events.push(`click:${sel}`); },
+            async fill(val) { events.push(`fill:${sel}:${val}`); },
+            async selectOption(val) { events.push(`select:${sel}:${val}`); },
+            async hover() { events.push(`hover:${sel}`); },
+          };
+        },
+      };
+    },
+    keyboard: { async press(k) { events.push(`press:${k}`); } },
+    async textContent() { return 'Clean admin page text'; },
+    async waitForTimeout(ms) { events.push(`wait:${ms}`); },
+  };
+
+  let route = await performGuideStep(fakePage, 'http://127.0.0.1:8080', { action: 'navigate', route: '/setup', label: 'Open setup', durationMs: 50 }, null);
+  assert.equal(route, '/setup');
+  route = await performGuideStep(fakePage, 'http://127.0.0.1:8080', { action: 'click', route: '/host-settings', selector: '#online-tab', label: 'Click Online', durationMs: 50 }, route);
+  assert.equal(route, '/host-settings');
+  await performGuideStep(fakePage, 'http://127.0.0.1:8080', { action: 'fill', route: '/host-settings', selector: '#server-name', value: 'Demo Realm', label: 'Type name', durationMs: 50 }, route);
+  await performGuideStep(fakePage, 'http://127.0.0.1:8080', { action: 'press', route: '/host-settings', key: 'Enter', label: 'Save', durationMs: 50 }, route);
+
+  assert.ok(events.includes('goto:http://127.0.0.1:8080/setup'));
+  assert.ok(events.includes('goto:http://127.0.0.1:8080/host-settings'));
+  assert.ok(events.includes('click:#online-tab'));
+  assert.ok(events.includes('fill:#server-name:Demo Realm'));
+  assert.ok(events.includes('press:Enter'));
+  assert.ok(events.includes('overlay:Click Online:#online-tab'));
 });

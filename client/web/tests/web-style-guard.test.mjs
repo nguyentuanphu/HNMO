@@ -68,6 +68,7 @@ const ALLOWED_UI_FLAT_STYLE_FILES = new Map([
   ['masterLevelWindow.ts', 'tooltip lines data model (no flat window chrome)'],
   ['buffStrip.ts', 'tooltip lines data model (no flat window chrome)'],
   ['itemCompareTooltip.ts', 'tooltip lines data model (no flat window chrome)'],
+  ['onboardingWindow.ts', 'guide button uses the game button art via gameArtStyle; only the side widths of that picture are set'],
   ['liveWatch.ts', 'black #000 iframe canvas backdrop for account-page live spectator view (live-watch.html)'],
   ['windowLook.ts', 'owner-approved SVG frame/header, dark bevelled panel, stat boxes, and + button styling for web windows'],
 ]);

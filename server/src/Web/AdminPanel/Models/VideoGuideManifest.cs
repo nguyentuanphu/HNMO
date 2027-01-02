@@ -157,7 +157,7 @@ public static class VideoGuideOriginValidator
             || string.IsNullOrWhiteSpace(manifest.CdnBaseUrl)
             || !manifest.CdnBaseUrl.StartsWith("https://download.hnmo.au/guides/", StringComparison.OrdinalIgnoreCase)
             || manifest.Categories is not { Count: 6 }
-            || manifest.Guides is not { Count: 30 })
+            || manifest.Guides is not { Count: 29 or 30 })
         {
             return false;
         }

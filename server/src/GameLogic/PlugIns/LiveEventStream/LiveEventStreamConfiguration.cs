@@ -24,4 +24,19 @@ public sealed class LiveEventStreamConfiguration
 
     /// <summary>Gets or sets a value indicating whether Devil Square instances are included in the stream.</summary>
     public bool AllowDevilSquare { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether Chaos Castle instances are included in the stream.</summary>
+    public bool AllowChaosCastle { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether Illusion Temple instances are included in the stream.</summary>
+    public bool AllowIllusionTemple { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether Doppelganger instances are included in the stream.</summary>
+    public bool AllowDoppelganger { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether Kanturu Refinery Tower instances are included in the stream.</summary>
+    public bool AllowKanturu { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether Imperial Guardian instances are included in the stream.</summary>
+    public bool AllowImperialGuardian { get; set; } = true;
 }

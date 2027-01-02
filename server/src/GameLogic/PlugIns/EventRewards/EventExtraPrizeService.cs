@@ -312,7 +312,7 @@ internal static class EventExtraPrizeService
             player,
             WaitingRewardKind,
             async payload => JsonSerializer.Deserialize<ExtraEventPrizeOwedReward>(payload) is { } reward
-                && await TryDeliverGoodsAsync(player, reward).ConfigureAwait(false)).ConfigureAwait(false);
+                && await TryDeliverGoodsAsync(player, reward, notifyClient: false).ConfigureAwait(false)).ConfigureAwait(false);
 
         if (announce)
         {
@@ -336,8 +336,9 @@ internal static class EventExtraPrizeService
     /// </summary>
     /// <param name="player">The recipient player.</param>
     /// <param name="reward">The pre-rolled reward specification.</param>
+    /// <param name="notifyClient">Whether to send item/money view updates immediately (false when caller notifies after DB commit).</param>
     /// <returns><c>true</c> if delivered cleanly; <c>false</c> if bag space, Zen cap, or backup inventory deferred it.</returns>
-    public static async ValueTask<bool> TryDeliverGoodsAsync(Player player, ExtraEventPrizeOwedReward reward)
+    public static async ValueTask<bool> TryDeliverGoodsAsync(Player player, ExtraEventPrizeOwedReward reward, bool notifyClient = true)
     {
         if (ArenaRules.Active
             || !player.IsConnected
@@ -429,10 +430,13 @@ internal static class EventExtraPrizeService
         foreach (var item in added)
         {
             ItemTraceHelper.RecordOrigin(item, ItemOriginKinds.Event, $"Extra prize: {reward.ReasonEn}", player);
-            await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
+            if (notifyClient)
+            {
+                await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
+            }
         }
 
-        if (zen > 0)
+        if (zen > 0 && notifyClient)
         {
             await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
         }

@@ -201,10 +201,12 @@ public static class S9StoreSearchService
 
                 string name;
                 string mapName;
+                string currencyName;
                 using (CultureHelper.SetTemporaryCulture(player.Culture))
                 {
                     name = definition.GetNameForLevel(item.Level);
                     mapName = seller.CurrentMap?.Definition.Name.ToString() ?? string.Empty;
+                    currencyName = player.GetCurrencyName(price);
                 }
 
                 hits.Add(new S9StoreSearchHit(
@@ -222,7 +224,7 @@ public static class S9StoreSearchService
                     (int)item.Durability,
                     item.IsExcellent(),
                     price.Amount,
-                    player.GetCurrencyName(price)));
+                    currencyName));
             }
         }
 
