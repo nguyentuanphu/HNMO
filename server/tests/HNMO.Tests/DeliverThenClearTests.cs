@@ -10,6 +10,7 @@ using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.GameLogic.PlugIns.Guilds;
 using HNMO.GameLogic.PlugIns.TopUpMilestones;
 using HNMO.GameLogic.Views;
+using HNMO.Persistence;
 using Moq;
 
 /// <summary>
@@ -105,5 +106,91 @@ public class DeliverThenClearTests
         var remaining = engine.Owed("char-1");
         Assert.That(remaining, Has.Count.EqualTo(1));
         Assert.That(remaining[0].Reference, Is.EqualTo("g-ref-2"));
+    }
+
+    /// <summary>
+    /// Two concurrent GuildsPlugIn.DeliverAsync calls give the same reward only once.
+    /// </summary>
+    [Test]
+    public async ValueTask GuildsPlugIn_ConcurrentDeliveries_GiveOnceAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        player.SelectedCharacter!.Id = Guid.NewGuid();
+        player.Account!.LoginName = "guildtest";
+        player.Money = 0;
+
+        var plugin = new GuildsPlugIn { Configuration = new GuildsConfiguration { FileName = string.Empty } };
+        var engine = plugin.GetEngine();
+        var charId = player.SelectedCharacter.Id.ToString();
+        engine.AddOwed(charId, new GuildOwedReward
+        {
+            Reference = "guild-concurrent-" + Guid.NewGuid().ToString("N"),
+            Week = "2027-W01",
+            Rank = 1,
+            Reward = new HNMO.GameLogic.PlugIns.Missions.MissionReward { Zen = 5000 },
+        });
+
+        var committedOps = new HashSet<Guid>();
+        plugin.CommitForTests = (p, req) =>
+        {
+            if (!committedOps.Add(req.OperationId))
+            {
+                return ValueTask.FromResult<HNMO.Persistence.AssetCommitStatus?>(HNMO.Persistence.AssetCommitStatus.AlreadyCommitted);
+            }
+
+            return ValueTask.FromResult<HNMO.Persistence.AssetCommitStatus?>(HNMO.Persistence.AssetCommitStatus.Committed);
+        };
+
+        var results = await Task.WhenAll(
+            plugin.DeliverAsync(player).AsTask(),
+            plugin.DeliverAsync(player).AsTask()).ConfigureAwait(false);
+
+        Assert.That(results.Sum(r => r.Given), Is.EqualTo(1));
+        Assert.That(player.Money, Is.EqualTo(5000));
+        Assert.That(engine.Owed(charId), Is.Empty);
+    }
+
+    /// <summary>
+    /// If the server stops after committing goods (before CompleteOwed), the next delivery does not give the Zen again.
+    /// </summary>
+    [Test]
+    public async ValueTask GuildsPlugIn_StopAfterCommitBeforeClear_GivesNothingMoreAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        player.SelectedCharacter!.Id = Guid.NewGuid();
+        player.Account!.LoginName = "guildtest";
+        player.Money = 0;
+
+        var plugin = new GuildsPlugIn { Configuration = new GuildsConfiguration { FileName = string.Empty } };
+        var engine = plugin.GetEngine();
+        var charId = player.SelectedCharacter.Id.ToString();
+        var reference = "guild-stop-" + Guid.NewGuid().ToString("N");
+        engine.AddOwed(charId, new GuildOwedReward
+        {
+            Reference = reference,
+            Week = "2027-W01",
+            Rank = 1,
+            Reward = new HNMO.GameLogic.PlugIns.Missions.MissionReward { Zen = 7777 },
+        });
+
+        // First attempt commits the AssetOperation proof to persistence, then simulates a crash before CompleteOwed.
+        var opId = HNMO.GameLogic.PlugIns.Escrow.EscrowContractsPlugIn.DeterministicOperationId($"giftcode:goods:{reference}");
+        var op = player.PersistenceContext.CreateNew<HNMO.DataModel.Entities.AssetOperation>();
+        op.Id = opId;
+        op.AccountId = player.Account!.GetId();
+        op.Kind = "giftcode.goods";
+        op.PayloadHash = "test";
+        op.Source = "game";
+        op.CreatedAt = DateTime.UtcNow;
+        await player.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
+
+        // Now deliver again while the reward is still in Owed: proof exists in DB so Zen is NOT given a second time.
+        var (given, left) = await plugin.DeliverAsync(player).ConfigureAwait(false);
+        Assert.That(given, Is.EqualTo(1));
+        Assert.That(left, Is.EqualTo(0));
+        Assert.That(player.Money, Is.EqualTo(0));
+        Assert.That(engine.Owed(charId), Is.Empty);
     }
 }
