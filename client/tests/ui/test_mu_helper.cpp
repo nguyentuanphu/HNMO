@@ -1089,6 +1089,7 @@ TEST_CASE("HnmoAutoPlayState F5 84/85 offlevel 6 fields roundtrip, clamping, and
     CHECK_FALSE(state.ServerOfflevelPrefsState().townTripForPotionsAndRepair.has_value());
 
     // Character A receives a C2 F5 85 reply and has non-default switches.
+    s.returnWhenBagFull = true;
     CHECK(state.ServerOfflevelPrefsState().received);
     CHECK(state.Settings().autoDepositJewels);
     CHECK(state.Settings().useSdPotion);
@@ -1368,11 +1369,11 @@ TEST_CASE("HnmoAutoPlayState SaveExtrasToFile and LoadExtrasFromFile roundtrip u
     state.Settings().potionsToBuy = 88;
     state.Settings().bossFocus = true;
     state.Settings().targetPriority = MUHelper::TargetPriority::AggroFirst;
-    REQUIRE_NOTHROW(CHECK(state.SaveExtrasToFile(filePath)));
+    REQUIRE(state.SaveExtrasToFile(filePath));
 
     state.ResetPrefs();
     state.SetCharacterIdentity("s9", "CharA", "srv1.example");
-    REQUIRE_NOTHROW(CHECK(state.LoadExtrasFromFile(filePath)));
+    REQUIRE(state.LoadExtrasFromFile(filePath));
     CHECK(state.Settings().manaPotionsToBuy == 64);
     CHECK(state.Settings().potionsToBuy == 88);
     CHECK(state.Settings().bossFocus);
