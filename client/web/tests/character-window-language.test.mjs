@@ -386,7 +386,7 @@ test('Season 9 CharacterWindow and PetInfoWindow localize Level, Point, Pet, Que
 
     assert.equal(petWin.model.window_title, 'Thú nuôi');
     assert.equal(petWin.model.dh_level_label, 'Cấp');
-    assert.equal(petWin.model.dh_exp_label, 'Kinh nghiệm');
+    assert.equal(petWin.model.dh_exp_label, 'EXP');
     assert.equal(petWin.model.dh_dmg_label, 'Sát thương');
     assert.equal(petWin.model.dh_atkspeed_label, 'Tốc độ');
     assert.equal(petWin.model.ds_charisma_label, 'Yêu cầu về sức hút');
