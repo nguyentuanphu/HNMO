@@ -473,8 +473,8 @@ internal class MuHelperTests
 
     private void AdvanceInterval()
     {
-        // The next interval only begins after the work of the last one.
-        Assert.That(() => this._world.Clock.RunningDelays, Is.EqualTo(1).After(2000, 5));
+        // Both the payment timer and the 1-minute daily-time flush timer run while active.
+        Assert.That(() => this._world.Clock.RunningDelays, Is.EqualTo(2).After(2000, 5));
         this._world.Clock.Advance(300_000);
     }
 
