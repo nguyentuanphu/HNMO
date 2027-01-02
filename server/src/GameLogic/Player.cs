@@ -1526,7 +1526,16 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <returns><c>true</c>, if the player complies with the requirements; Otherwise, <c>false</c>.</returns>
     public bool CompliesRequirements(Skill skill)
     {
-        return !skill.Requirements.Any(r => r.MinimumValue > this.Attributes![r.Attribute]);
+        var skipLevelRequirement =
+            this.GameContext.PlugInManager.GetActivePlugInsOf<PlugIns.IPlayerStateChangedPlugIn>()
+                .OfType<PlugIns.ResetOptions.ResetOptionsPlugIn>()
+                .FirstOrDefault()?.Configuration?.LearntSkillsNeedNoLevelAfterReset is true
+            && this.Attributes![Stats.Resets] >= 1
+            && this.SkillList?.ContainsSkill((ushort)skill.Number) is true;
+
+        return !skill.Requirements.Any(r =>
+            !(skipLevelRequirement && r.Attribute == Stats.Level)
+            && r.MinimumValue > this.Attributes![r.Attribute]);
     }
 
     /// <summary>
