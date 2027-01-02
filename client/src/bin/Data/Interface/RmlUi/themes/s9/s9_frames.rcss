@@ -53,6 +53,7 @@ body { --item-cell: 26px; }
 .s9-frame .gauge-fill { display: none; }
 .s9-frame #exp_track { background-color: transparent; border-width: 0px; }
 .s9-frame #exp_fill { opacity: 0.6; }
+.s9-frame #exp_digit { overflow: visible; white-space: nowrap; text-align: center; }
 .s9-frame .slot-frame, .s9-frame .slot-fill {
 	background-color: transparent;
 	border-width: 0px;

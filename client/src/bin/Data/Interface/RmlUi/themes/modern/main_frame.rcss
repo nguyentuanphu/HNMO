@@ -156,15 +156,20 @@
 }
 #exp_digit {
 	position: absolute;
-	right: 4dp;
-	top: auto;
-	bottom: 3dp;
-	line-height: 1;
+	right: 2dp;
+	top: -1dp;
+	bottom: auto;
+	height: 8dp;
+	min-width: 8dp;
+	text-align: center;
+	line-height: 8dp;
 	color: #ffffff;
 	font-weight: bold;
 	font-effect: outline(1px #000000);
 	font-family: "token(font-body)";
 	font-size: 7dp;
+	overflow: visible;
+	white-space: nowrap;
 	pointer-events: none;
 }
 
