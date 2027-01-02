@@ -1085,8 +1085,8 @@ namespace
 
         const bool isVi = GameConfig::GetInstance().IsVietnamese();
         const std::wstring itemName = ResolveSafetyItemName(vault, slot);
-        const std::string displayUtc = GameLogic::Items::AccountSafetyState::FormatUtcIsoDisplay(unlockAt);
-        const std::wstring displayW(displayUtc.begin(), displayUtc.end());
+        const std::string displaySydney = GameLogic::Items::AccountSafetyState::FormatSydneyIsoDisplay(unlockAt);
+        const std::wstring displayW(displaySydney.begin(), displaySydney.end());
 
         GenericDialogConfig cfg;
         cfg.title = isVi ? L"Đang chờ mở khóa" : L"Unlock pending";
@@ -1094,8 +1094,8 @@ namespace
         cfg.showCancel = true;
         cfg.cancelLabel = isVi ? L"Tiếp tục chờ" : L"Keep waiting";
         cfg.lines = {
-            { isVi ? (L"\"" + itemName + L"\" sẽ mở khóa lúc " + displayW + L".")
-                   : (L"\"" + itemName + L"\" unlocks at " + displayW + L"."), false },
+            { isVi ? (L"\"" + itemName + L"\" sẽ mở khóa lúc " + displayW + L" (giờ Sydney).")
+                   : (L"\"" + itemName + L"\" unlocks at " + displayW + L" (Sydney time)."), false },
             { isVi ? L"Bạn muốn tiếp tục chờ hay hủy mở khóa?"
                    : L"Keep waiting or cancel unlocking?", false },
         };

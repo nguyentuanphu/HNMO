@@ -2414,20 +2414,56 @@ static ItemTooltipBuild BuildItemTooltipText(const ITEM* ip, bool Sell, int Inve
             }
         };
 
-        if (mu::ui::window::CMyInventory* inventory = g_pMyInventory;
-            inventory != nullptr && inventory->GetInventoryCtrl() != nullptr)
+        bool safetyMatched = false;
+        auto trySafetyInGrid = [&](mu::ui::window::CInventoryCtrl* grid, bool vault)
         {
-            if (const ITEM* found = inventory->GetInventoryCtrl()->FindItemByKey(ip->Key))
+            if (safetyMatched || grid == nullptr)
+                return;
+            if (const ITEM* found = grid->FindItemByKey(ip->Key))
             {
-                appendSafetyLines(false, inventory->GetInventoryCtrl()->GetIndexByItem(found));
+                appendSafetyLines(vault, grid->GetIndexByItem(found));
+                safetyMatched = true;
+            }
+        };
+
+        if (mu::ui::window::CMyInventory* inventory = g_pMyInventory)
+        {
+            trySafetyInGrid(inventory->GetInventoryCtrl(), false);
+        }
+        if (!safetyMatched)
+        {
+            if (mu::ui::window::CInventoryExtension* invExt = g_pMyInventoryExt)
+            {
+                for (int i = 0; i < MAX_INVENTORY_EXT_COUNT && !safetyMatched; ++i)
+                {
+                    trySafetyInGrid(invExt->GetExtension(i), false);
+                }
             }
         }
-        if (mu::ui::window::CStorageInventory* storage = g_pStorageInventory;
-            storage != nullptr && storage->GetInventoryCtrl() != nullptr)
+        if (!safetyMatched)
         {
-            if (const ITEM* found = storage->GetInventoryCtrl()->FindItemByKey(ip->Key))
+            if (mu::ui::window::CStorageInventory* storage = g_pStorageInventory)
             {
-                appendSafetyLines(true, storage->GetInventoryCtrl()->GetIndexByItem(found));
+                trySafetyInGrid(storage->GetInventoryCtrl(), true);
+            }
+        }
+        if (!safetyMatched)
+        {
+            if (mu::ui::window::CStorageInventoryExt* storageExt = g_pStorageInventoryExt)
+            {
+                trySafetyInGrid(storageExt->GetInventoryCtrl(), true);
+            }
+        }
+        if (!safetyMatched && CharacterMachine != nullptr)
+        {
+            for (int i = 0; i < MAX_EQUIPMENT; ++i)
+            {
+                const ITEM& equipped = CharacterMachine->Equipment[i];
+                if (equipped.Type != -1 && (ip == &equipped || (ip->Key != 0 && equipped.Key == ip->Key)))
+                {
+                    appendSafetyLines(false, i);
+                    break;
+                }
             }
         }
     }

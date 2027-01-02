@@ -115,6 +115,10 @@ public:
     /// Formats an ISO-8601 UTC timestamp for display ("YYYY-MM-DD HH:MM UTC", or raw string if invalid).
     static std::string FormatUtcIsoDisplay(const std::string& iso);
 
+    /// Formats an ISO-8601 UTC timestamp in Australia/Sydney local time (AEST/AEDT), matching web AccountSafety.sydney().
+    /// Returns the raw string if invalid.
+    static std::string FormatSydneyIsoDisplay(const std::string& iso);
+
     /// Current wall-clock UTC epoch seconds.
     static std::int64_t CurrentUtcEpochSeconds();
 

@@ -217,8 +217,19 @@ TEST_CASE("account safety builds tooltip lines for locks and gift marks and cons
     CHECK(vaultLines[3].spacer);
     CHECK(vaultLines[4].text == L"Locked (account safety)");
     CHECK(vaultLines[4].color == AccountSafetyTooltipColor::Red);
-    CHECK(vaultLines[5].text == L"Unlocks at 2027-01-03 12:00 UTC");
+    CHECK(vaultLines[5].text == L"Unlocks at Sun, 3 Jan, 23:00 (Sydney time)");
     CHECK(vaultLines[5].color == AccountSafetyTooltipColor::Yellow);
+
+    const auto viLines = state.BuildTooltipLines(true, 3, true);
+    REQUIRE(viLines.size() == 6);
+    CHECK(viLines[5].text == L"M\x1EDF kh\x00F3a l\x00FAc Sun, 3 Jan, 23:00 (gi\x1EDD Sydney)");
+
+    // DST transitions (Australia/Sydney): April fallback (AEDT -> AEST), October spring-forward (AEST -> AEDT).
+    CHECK(AccountSafetyState::FormatSydneyIsoDisplay("2027-04-03T15:59:00Z") == "Sun, 4 Apr, 02:59");
+    CHECK(AccountSafetyState::FormatSydneyIsoDisplay("2027-04-03T16:00:00Z") == "Sun, 4 Apr, 02:00");
+    CHECK(AccountSafetyState::FormatSydneyIsoDisplay("2027-07-01T12:00:00Z") == "Thu, 1 Jul, 22:00");
+    CHECK(AccountSafetyState::FormatSydneyIsoDisplay("2027-10-02T15:59:00Z") == "Sun, 3 Oct, 01:59");
+    CHECK(AccountSafetyState::FormatSydneyIsoDisplay("2027-10-02T16:00:00Z") == "Sun, 3 Oct, 03:00");
 
     const auto invLines = state.BuildTooltipLines(false, 12, false);
     REQUIRE(invLines.size() == 2);
