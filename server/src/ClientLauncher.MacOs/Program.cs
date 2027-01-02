@@ -103,7 +103,8 @@ public static class Program
         }
 
         using var incidentHttp = new HttpClient { Timeout = AutoIncidentReporter.DefaultTimeout };
-        var reporter = AutoIncidentReporter.CreateDefault(incidentHttp, enabledProvider: () => AutoReportPreference.IsEnabled());
+        var userDataDir = HostProfileLoader.GetUserDataDirectory();
+        var reporter = AutoIncidentReporter.CreateDefault(incidentHttp, enabledProvider: () => AutoReportPreference.IsEnabled(userDataDir));
         reporter.RegisterUnhandledExceptionHooks();
         var handoffFlushTask = reporter.StartHandoffSpoolFlush();
         try

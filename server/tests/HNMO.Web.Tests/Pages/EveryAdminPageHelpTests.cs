@@ -81,6 +81,7 @@ public class EveryAdminPageHelpTests
             .GetTypes()
             .Where(t => !t.IsAbstract
                 && typeof(IComponent).IsAssignableFrom(t)
+                && t != typeof(PublicItemTrail) // Only leads on to the page Community.
                 && t.GetCustomAttributes<RouteAttribute>(inherit: false).Any())
             .OrderBy(t => t.Name, StringComparer.Ordinal);
 

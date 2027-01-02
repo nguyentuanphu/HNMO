@@ -1,5 +1,5 @@
-// "Soi Server" / Public Item Trail tab model for the host website (EN/VI).
-// Strictly 2-layer fail-closed (Hub public_item_trail && Host enabled).
+// Recent highlights / public item list model for the host website (EN/VI).
+// Fail-closed (Hub public_item_trail && Host enabled).
 // Zero raw HTML/innerHTML, zero PII/serial exposure, Classic 0.97d purity,
 // sticky desktop tooltip preview & mobile slide-up bottom sheet (>= 44px close).
 // Zero deps, strict TS.
@@ -30,10 +30,7 @@ export const ITEM_TRAIL_CATEGORIES: readonly ItemTrailCategoryPill[] = [
   { id: 'drop', labelEn: 'Drop', labelVi: 'Rơi', classicVisible: true },
   { id: 'box', labelEn: 'Box', labelVi: 'Mở hộp', classicVisible: true },
   { id: 'craft', labelEn: 'Craft', labelVi: 'Ép đồ / Chaos Mix', classicVisible: true },
-  { id: 'upgrade', labelEn: 'Upgrade', labelVi: 'Tiến cấp / Đập ngọc', classicVisible: true },
-  { id: 'resonance', labelEn: 'Resonance', labelVi: 'Cộng hưởng / Socket', classicVisible: false },
   { id: 'boss', labelEn: 'Boss Kill', labelVi: 'Hạ Boss', classicVisible: true },
-  { id: 'pk', labelEn: 'PK', labelVi: 'PK', classicVisible: true },
 ];
 
 export interface ItemTrailSummary {
@@ -131,7 +128,7 @@ export function buildItemTrailView(input: {
     return {
       visible: false,
       navTabRendered: false,
-      title: isVi ? 'Soi Server' : 'Item Trail',
+      title: isVi ? 'Nổi bật gần đây' : 'Recent highlights',
       characterFilterDisabled: input.maskedNames,
       pills: [],
       rows: [],
@@ -190,7 +187,7 @@ export function buildItemTrailView(input: {
   return {
     visible: true,
     navTabRendered: true,
-    title: isVi ? 'Soi Server / Lịch sử vật phẩm' : 'Item Trail / Server Lookup',
+    title: isVi ? 'Nổi bật gần đây' : 'Recent highlights',
     characterFilterDisabled: input.maskedNames,
     pills,
     rows,

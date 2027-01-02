@@ -206,7 +206,8 @@ public sealed class HubStudioLaunchpadTests
             var guideLink = cut.Find("#hub-brain-finding-guide-g14");
             Assert.That(guideLink.GetAttribute("href"), Is.EqualTo("https://hnmo.au/guides/g14"));
 
-            cut.Find("#hub-brain-directory-optin").Change(true);
+            Assert.That(cut.FindAll("#hub-brain-directory-optin"), Is.Empty);
+            Assert.That(cut.Find("#hub-brain-directory-link").GetAttribute("href"), Is.EqualTo("host-profile#profile-directory-opt-in"));
             cut.Find("#hub-brain-holiday-optin").Change(true);
             cut.Find("#hub-brain-reputation-mode").Change("warn_only");
             Assert.That(cut.Find("#hub-brain-dirty-badge"), Is.Not.Null);
@@ -217,7 +218,6 @@ public sealed class HubStudioLaunchpadTests
             var saved = service.LoadSettings();
             Assert.Multiple(() =>
             {
-                Assert.That(saved.DirectoryOptIn, Is.True);
                 Assert.That(saved.HolidayOptIn, Is.True);
                 Assert.That(saved.ReputationFeedMode, Is.EqualTo("warn_only"));
                 Assert.That(cut.Markup, Does.Not.Contain("github." + "com").IgnoreCase);
@@ -451,6 +451,45 @@ public sealed class HubStudioLaunchpadTests
         return (
             ((Ed25519PrivateKeyParameters)pair.Private).GetEncoded(),
             ((Ed25519PublicKeyParameters)pair.Public).GetEncoded());
+    }
+
+    /// <summary>Dismissing the moved-directory notice persists only DirectoryOptIn=false and leaves unsaved form edits untouched.</summary>
+    [Test]
+    public void DismissDirectoryMovedNotice_DoesNotSaveOtherUnsavedEdits()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-hb-dismiss-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var service = new HubBrainLaunchpadService(Path.Combine(tempDir, HNMO.GameLogic.HubBrain.HubBrainSettingsStore.DefaultFileName));
+            service.SaveSettings(new HubBrainLaunchpadService.HubBrainHostSettings
+            {
+                DirectoryOptIn = true,
+                HolidayOptIn = false,
+                ReputationFeedMode = "off",
+            });
+
+            using var ctx = new BunitContext();
+            ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+            ctx.Services.AddSingleton(service);
+            ctx.Services.AddSingleton<NavigationHistory>();
+
+            var cut = ctx.Render<HubBrainStatus>();
+            Assert.That(cut.Find("#hub-brain-directory-moved-notice"), Is.Not.Null);
+
+            // Change another field WITHOUT saving, then click "Got it".
+            cut.Find("#hub-brain-holiday-optin").Change(true);
+            cut.Find("#hub-brain-directory-moved-dismiss").Click();
+
+            Assert.That(cut.FindAll("#hub-brain-directory-moved-notice"), Is.Empty);
+            var saved = service.LoadSettings();
+            Assert.That(saved.DirectoryOptIn, Is.False);
+            Assert.That(saved.HolidayOptIn, Is.False);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
     }
 
     private static byte[] SignTestEnvelope<TPayload>(

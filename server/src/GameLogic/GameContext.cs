@@ -146,6 +146,10 @@ public class GameContext : AsyncDisposable, IGameContext
                 {
                     _ = DetachedTask.Run(() => PlugIns.GameplayRules.MapRulesPlugIn.ApplyToMapsAsync(this).AsTask());
                 }
+                else if (e.PlugInType == typeof(PlugIns.ResetOptions.ResetOptionsPlugIn))
+                {
+                    _ = DetachedTask.Run(() => PlugIns.ResetOptions.ResetOptionsPlugIn.RefreshSkillRequirementsForAllPlayersAsync(this).AsTask());
+                }
             };
             this._mapInitializer = mapInitializer;
             if (mapInitializer is MapInitializer initializer)

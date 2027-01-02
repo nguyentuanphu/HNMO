@@ -69,6 +69,7 @@ import { TimetableWindow } from './ui/timetableWindow.js';
 import { fetchAndApplyMapOverride } from './ui/mapOverrideRenderer.js';
 import { EventAlertsWindow } from './ui/eventAlertsWidget.js';
 import { EquipmentInspectWindow } from './ui/equipmentInspectWindow.js';
+import { leavePageReload, leavePageTo, setLeaveGuardActive } from './ui/leaveGuard.js';
 import { ItemExplanationOverlay } from './ui/itemExplanation.js';
 import { parseInspectCommand } from './ui/equipmentInspectModal.js';
 import { LuckyNumberWindow } from './ui/luckyNumberWindow.js';
@@ -2577,6 +2578,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   };
   /** The connection ended: the tries to come back, or (it was ended on purpose) the question how to go on. */
   const connectionEnded = (): void => {
+    setLeaveGuardActive(false);
     if (leavingPage) return;
     const again = resuming; // lost again on the way back: the next try, not the first
     resuming = null;
@@ -3344,6 +3346,32 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       autoPlay.setConfig(config);
       connection.send('ClientToServer', 'MuHelperSaveDataRequest', { HelperData: encodeAutoPlayConfig(config) });
     },
+    onSendOffLevel: () => {
+      const vi = currentLanguage() === 'vi';
+      if (inSafeZone()) {
+        chat.add(
+          vi
+            ? 'Không thể bật /offlevel trong vùng an toàn. Hãy ra ngoài thành rồi thử lại.'
+            : 'Cannot start /offlevel inside a safe zone. Leave town and try again.',
+          'system',
+        );
+        return;
+      }
+      const question = vi
+        ? 'Bắt đầu Tự động chơi khi đã thoát game (/offlevel)?'
+        : 'Start Auto Play after you leave the game (/offlevel)?';
+      void confirmInGame(question).then((yes) => {
+        if (!yes) return;
+        // Always save the staged window settings first (even if Auto Play is already running),
+        // matching desktop MuHelperConfigWindow.cpp:688-692.
+        settingsWindow.save();
+        if (!autoPlay.active) {
+          autoPlay.requestStart();
+        }
+        connection.send('ClientToServer', 'PublicChatMessage', { Character: character.name, Message: '/offlevel' });
+        chat.add(vi ? 'Đã gửi lệnh /offlevel an toàn.' : 'Sent /offlevel command cleanly.', 'system');
+      });
+    },
     onApply: (config) => autoPlay.setConfig(config),
     onMessage: (text) => chat.add(text, 'system'),
     dockRight: () => coordinator.rightOffsetFor('mu_helper'),
@@ -3696,9 +3724,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     heroCell: () => (state.online ? { ...state.online.hero.cell } : null),
     travel: (account, ticket, to) => {
       leavingPage = true;
+      setLeaveGuardActive(false);
       const params = new URLSearchParams({ account, ticket, go: to });
       location.hash = params.toString();
-      location.reload();
+      leavePageReload();
     },
   });
   state.arena = arena;
@@ -4548,6 +4577,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     void confirmInGame(question).then((yes) => {
       if (!yes) return;
       leavingPage = true; // the server closes the connection after the logout: no reconnect
+      setLeaveGuardActive(false);
       cleanupPing();
       try { connection.send('ClientToServer', 'LogOut', { Type: logOutType }); } catch { /* closing */ }
       if (logOutType === 2) {
@@ -4557,23 +4587,23 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
           .then((entry) => {
             if (entry !== 'signed-out') {
               location.hash = new URLSearchParams({ ticket: entry.ticket, account: entry.loginName }).toString();
-              location.reload();
+              leavePageReload();
               return;
             }
             if (reconnectPassword) {
               savePasswordSwitch(reconnectPassword, false);
-              location.reload();
+              leavePageReload();
               return;
             }
-            location.href = '/index.html?session=ended';
+            leavePageTo('/index.html?session=ended');
           })
           .catch(() => {
             if (reconnectPassword) savePasswordSwitch(reconnectPassword, false);
-            location.reload();
+            leavePageReload();
           });
         return;
       }
-      window.setTimeout(() => window.location.reload(), 120);
+      window.setTimeout(() => leavePageReload(), 120);
     });
   };
   const doSwitchServer = () => leaveWorld(2, currentLanguage() === 'vi' ? 'Quay lại màn hình chọn server?' : 'Return to the server selection screen?');
@@ -4907,6 +4937,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       const switchPlan: ResumePlan = { ...comeBack, character: '', attempt: 0, lostAt: Date.now() };
       saveResumePlan(switchPlan);
       leavingPage = true;
+      setLeaveGuardActive(false);
       try { connection.send('ClientToServer', 'LogOut', { Type: 1 }); } catch { /* closing */ }
       const controller = new AbortController();
       void reconnectTicket(switchPlan, controller.signal)
@@ -4916,11 +4947,11 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
           } else if (reconnectPassword) {
             savePasswordSwitch(reconnectPassword, true);
           }
-          location.reload();
+          leavePageReload();
         })
         .catch(() => {
           if (reconnectPassword) savePasswordSwitch(reconnectPassword, true);
-          location.reload();
+          leavePageReload();
         });
     },
   });
@@ -4928,6 +4959,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.mobileHud.setMode(initialHudMode);
   window.dispatchEvent(new CustomEvent('hnmo-hud-mode', { detail: { mode: initialHudMode } }));
   state.mobileHud.setInWorld(true);
+  if (state.connection === connection && !connection.closed) {
+    setLeaveGuardActive(true);
+  }
 
   const openTouchAssignPicker = (title: string, choices: { label: string; onPick: () => void }[]) => {
     document.getElementById('hnmoTouchAssign')?.remove();
@@ -5074,6 +5108,7 @@ let leavingPage = false;
 window.addEventListener('pagehide', (event) => {
   if (event.persisted) return;
   leavingPage = true;
+  setLeaveGuardActive(false);
   reconnector?.stop();
   returnToChoice?.abort();
 });
@@ -5167,8 +5202,9 @@ function startReconnect(plan: ResumePlan, note = ''): void {
     ticket: reconnectTicket,
     resume: (_plan, entry) => {
       leavingPage = true;
+      setLeaveGuardActive(false);
       location.hash = new URLSearchParams({ ticket: entry.ticket, account: entry.loginName, resume: '1' }).toString();
-      location.reload();
+      leavePageReload();
     },
     signedOut: () => { void askToSignInAgain(plan); },
     gaveUp: (last) => { void askHowToGoOn(last, gaveUpLines(reason)); },
@@ -5284,7 +5320,7 @@ async function backToServerChoice(signal: AbortSignal, signedOutUrl = '/index.ht
       entry = await requestLoginTicket(signal);
     } catch {
       if (over()) return;
-      if (reconnectPassword) { leavingPage = true; location.href = '/index.html'; return; }
+      if (reconnectPassword) { leavingPage = true; leavePageTo('/index.html'); return; }
       const vi = currentLanguage() === 'vi';
       await showConfirm({
         lines: [vi ? 'Không kết nối được. Hãy thử lại.' : "Can't connect right now. Try again."],
@@ -5296,12 +5332,13 @@ async function backToServerChoice(signal: AbortSignal, signedOutUrl = '/index.ht
     }
     if (over()) return;
     leavingPage = true;
+    setLeaveGuardActive(false);
     if (entry !== 'signed-out') {
       location.hash = new URLSearchParams({ ticket: entry.ticket, account: entry.loginName }).toString();
-      location.reload();
+      leavePageReload();
       return;
     }
-    location.href = reconnectPassword ? '/index.html' : signedOutUrl;
+    leavePageTo(reconnectPassword ? '/index.html' : signedOutUrl);
     return;
   }
 }

@@ -20,7 +20,8 @@ const numbers = (text) => (text.replace(NAMED, ' ').replace(PRINTF, ' ').match(/
 // English says these numbers as words.
 const NUMBER_WORDS = /\b(?:one|two|three|third|second|first|fourth|fifth|sixth|January|February|March|April|May|June|July|August|September|October|November|December|Oct|Nov)\b/i;
 // The three servers have numbers instead of names in Vietnamese; the server numbers the first of three equal master skills.
-const NUMBERED = ['Valhalla', 'Helheim', 'Midgard', 'Critical DMG Inc PowUp', 'Dark Spirit Str'];
+// Pre-con/Sub-con use numbered Vietnamese labels ("Đ.kiện 1"/"Đ.kiện 2") matching Game.vi.resx; error2 drops the trailing 2 ("Lỗi").
+const NUMBERED = ['Valhalla', 'Helheim', 'Midgard', 'Critical DMG Inc PowUp', 'Dark Spirit Str', 'Pre-con', 'Sub-con', 'error2'];
 
 test('every value which the game puts into a text is there in Vietnamese too', () => {
   const wrong = Object.entries(texts).filter(([english, vietnamese]) =>
@@ -50,6 +51,7 @@ test('no number of an English text is lost or changed in Vietnamese', () => {
       if (at >= 0) left.splice(at, 1);
       return at < 0;
     });
+    if (english === 'error2' && vietnamese === 'Lỗi') continue;
     if (lost.length || (left.length && !NUMBER_WORDS.test(english) && !NUMBERED.includes(english))) wrong.push([english, vietnamese]);
   }
   assert.deepEqual(wrong, []);
@@ -73,4 +75,41 @@ test('items, monsters and maps have the names of the server', () => {
   }
   assert.ok(compared > 1000, `${compared} names were compared`);
   assert.deepEqual(wrong, []);
+});
+
+test('equal keys in vi.json and Game.vi.resx stay in sync (with explicit placeholder allowlist)', () => {
+  const resxPath = path.resolve(root, '../src/Localization/Game.vi.resx');
+  const unescapeXml = (s) => s
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&apos;', "'")
+    .replaceAll('&amp;', '&');
+  const resxEntries = [...fs.readFileSync(resxPath, 'utf8').matchAll(/<data name="([^"]+)"[^>]*>\s*<value>([\s\S]*?)<\/value>/g)]
+    .map(([, k, v]) => [unescapeXml(k), unescapeXml(v)]);
+
+  // Short explicit allowlist: desktop {item:...} tokens, C++ uint64_t %llu, and combo messages without [0x%02X].
+  const allowed = new Set([
+    'Jewel of Bless',
+    'Jewel of Soul',
+    'Jewel of Life',
+    'Jewel of Creation',
+    'Jewel of Guardian',
+    'Jewel of Chaos',
+    'Obtained %d Exp',
+    '<AM> <PM>', // The desktop text keeps the gap between its two columns.
+    'Master EXP achievement %d',
+    'Combination script does not match. [0x%02X]',
+    'Combination window is already open. [0x%02X]',
+    'You cannot combine while personal store is open. [0x%02X]',
+  ]);
+
+  const drifted = [];
+  for (const [key, resxValue] of resxEntries) {
+    if (allowed.has(key)) continue;
+    if (texts[key] !== undefined && texts[key] !== resxValue) {
+      drifted.push([key, texts[key], resxValue]);
+    }
+  }
+  assert.deepEqual(drifted, []);
 });

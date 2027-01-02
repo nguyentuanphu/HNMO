@@ -469,9 +469,63 @@ public sealed class CharacterToolsOperations(
                             lockedChar.MasterLevelUpPoints += masterPoints;
                         }
 
+                        var removedSkillsEn = new List<string>();
+                        var refundedMasterPoints = 0;
+                        if (classChanged && targetClass is not null)
+                        {
+                            // Keep skills usable by the target class OR any later class in its NextGenerationClass promotion chain.
+                            var allowedClassIds = new HashSet<Guid> { targetClass.GetId() };
+                            var cursor = targetClass;
+                            while (cursor.NextGenerationClass is { } next && allowedClassIds.Add(next.GetId()))
+                            {
+                                cursor = next;
+                            }
+
+                            var unusableSkills = lockedChar.LearnedSkills
+                                .Where(e => e.Skill is { QualifiedCharacters.Count: > 0 } s
+                                    && !s.QualifiedCharacters.Any(qc => allowedClassIds.Contains(qc.GetId())))
+                                .ToList();
+                            var switchingBetweenMasterClasses = !downgradedFromMaster
+                                && beforeClassObj?.IsMasterClass is true
+                                && targetClass.IsMasterClass;
+                            foreach (var entry in unusableSkills)
+                            {
+                                var skillName = entry.Skill!.Name.ToString();
+                                if (!string.IsNullOrWhiteSpace(skillName))
+                                {
+                                    removedSkillsEn.Add(skillName);
+                                }
+
+                                // Match SkillListField.razor.cs: every level of a master skill costs 1 master point.
+                                if (switchingBetweenMasterClasses && entry.Skill.MasterDefinition is not null)
+                                {
+                                    refundedMasterPoints += entry.Level;
+                                }
+
+                                lockedChar.LearnedSkills.Remove(entry);
+                                await edit.DeleteAsync(entry).ConfigureAwait(false);
+                            }
+
+                            if (refundedMasterPoints > 0)
+                            {
+                                lockedChar.MasterLevelUpPoints += refundedMasterPoints;
+                            }
+                        }
+
                         if (classChanged || request.GiveClassQuestRewards)
                         {
                             (rewardNoteEn, rewardNoteVi) = await ApplySkippedClassQuestRewardsAsync(edit, lockedChar, targetClass, config, level).ConfigureAwait(false);
+                        }
+
+                        if (removedSkillsEn.Count > 0)
+                        {
+                            var removedList = string.Join(", ", removedSkillsEn);
+                            var refundEn = refundedMasterPoints > 0 ? $" Refunded {refundedMasterPoints} master skill point(s)." : string.Empty;
+                            var refundVi = refundedMasterPoints > 0 ? $" Đã hoàn {refundedMasterPoints} điểm kỹ năng Master." : string.Empty;
+                            var removedNoteEn = $"Removed skills the new class cannot use: {removedList}.{refundEn}";
+                            var removedNoteVi = $"Đã gỡ kỹ năng lớp mới không dùng được: {removedList}.{refundVi}";
+                            rewardNoteEn = string.IsNullOrEmpty(rewardNoteEn) ? removedNoteEn : $"{removedNoteEn} {rewardNoteEn}";
+                            rewardNoteVi = string.IsNullOrEmpty(rewardNoteVi) ? removedNoteVi : $"{removedNoteVi} {rewardNoteVi}";
                         }
 
                         await AdminChangeExecution.SaveAsync(edit, cancellationToken).ConfigureAwait(false);
@@ -525,6 +579,9 @@ public sealed class CharacterToolsOperations(
 
         var grantedEn = new List<string>();
         var grantedVi = new List<string>();
+        var skippedEn = new List<string>();
+        var skippedVi = new List<string>();
+        var minSkippedLevel = int.MaxValue;
 
         var classQuests = config.Monsters
             .SelectMany(m => m.Quests)
@@ -604,6 +661,36 @@ public sealed class CharacterToolsOperations(
                     grantedVi.Add("Gain Hero Status (+1 điểm/cấp)");
                 }
             }
+            else
+            {
+                foreach (var skillReward in quest.Rewards.Where(r => r.RewardType == QuestRewardType.Skill && r.SkillReward is not null))
+                {
+                    var skill = skillReward.SkillReward!;
+                    if (!ClassicRules.IsSkillAllowed(skill.Number)
+                        || lockedChar.LearnedSkills.Any(e => e.Skill?.Number == skill.Number))
+                    {
+                        continue;
+                    }
+
+                    var skillName = skill.Name.ToString();
+                    if (!string.IsNullOrWhiteSpace(skillName))
+                    {
+                        skippedEn.Add($"{skillName} (from level {quest.MinimumCharacterLevel})");
+                        skippedVi.Add($"{skillName} (từ cấp {quest.MinimumCharacterLevel})");
+                        minSkippedLevel = Math.Min(minSkippedLevel, quest.MinimumCharacterLevel);
+                    }
+                }
+
+                var hasHeroStatusFlag = quest.Rewards.Any(r =>
+                    r.RewardType == QuestRewardType.Attribute
+                    && r.AttributeReward?.Id == Stats.GainHeroStatusQuestCompleted.Id);
+                if (hasHeroStatusFlag && ReadStat(lockedChar, Stats.GainHeroStatusQuestCompleted) < 1)
+                {
+                    skippedEn.Add($"Gain Hero Status (+1 point/level) (from level {quest.MinimumCharacterLevel})");
+                    skippedVi.Add($"Gain Hero Status (+1 điểm/cấp) (từ cấp {quest.MinimumCharacterLevel})");
+                    minSkippedLevel = Math.Min(minSkippedLevel, quest.MinimumCharacterLevel);
+                }
+            }
 
             if (questRewardGranted || isPriorClassQuest)
             {
@@ -629,14 +716,23 @@ public sealed class CharacterToolsOperations(
             }
         }
 
-        if (grantedEn.Count == 0)
+        var notesEn = new List<string>();
+        var notesVi = new List<string>();
+        if (grantedEn.Count > 0)
         {
-            return (string.Empty, string.Empty);
+            notesEn.Add($"Class-quest rewards granted: {string.Join(", ", grantedEn)}.");
+            notesVi.Add($"Đã tặng phần thưởng nhiệm vụ chuyển lớp: {string.Join(", ", grantedVi)}.");
         }
 
-        return (
-            $"Class-quest rewards granted: {string.Join(", ", grantedEn)}.",
-            $"Đã tặng phần thưởng nhiệm vụ chuyển lớp: {string.Join(", ", grantedVi)}.");
+        if (skippedEn.Count > 0)
+        {
+            var retryHintEn = minSkippedLevel < int.MaxValue ? $" Tick this again from level {minSkippedLevel}." : string.Empty;
+            var retryHintVi = minSkippedLevel < int.MaxValue ? $" Hãy tích lại ô này khi nhân vật đạt cấp {minSkippedLevel}." : string.Empty;
+            notesEn.Add($"Not granted (level too low): {string.Join(", ", skippedEn)}.{retryHintEn}");
+            notesVi.Add($"Chưa tặng (chưa đủ cấp): {string.Join(", ", skippedVi)}.{retryHintVi}");
+        }
+
+        return (string.Join(" ", notesEn), string.Join(" ", notesVi));
     }
 
     private static string ValidateCharacterName(string characterName)

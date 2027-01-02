@@ -7,7 +7,7 @@ test('website omits unavailable realm values and the guide remains bilingual', a
 
   await page.goto('/home.html');
   await page.locator('#en').click();
-  await expect(page.locator('#realm-rules-box')).toContainText('Key realm rules');
+  await expect(page.locator('#realm-rules-box')).toContainText('Key server rules');
   await expect(page.locator('#realm-rules')).toContainText('Mini games refuse entry');
   await expect(page.locator('#realm-rules')).not.toContainText(/\d/);
 

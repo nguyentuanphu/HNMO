@@ -827,7 +827,7 @@
     <value>/&lt;tên vật phẩm&gt;: Thông tin vật phẩm</value>
   </data>
   <data name="/warp &lt;world&gt;: Warp to another world" xml:space="preserve">
-    <value>/warp &lt;bản đồ&gt;: Đi đến bản đồ khác</value>
+    <value>/move &lt;bản đồ&gt;: Đi đến bản đồ khác</value>
   </data>
   <data name="/filter word1 word2: View Chats with word" xml:space="preserve">
     <value>/filter từ1 từ2: Chỉ xem tin có các từ này</value>
@@ -1313,7 +1313,7 @@
     <value>Hãy đóng cửa sổ Máy Hỗn Nguyên trước khi thoát trò chơi.</value>
   </data>
   <data name="Charisma Requirement: %d" xml:space="preserve">
-    <value>Yêu cầu Charisma: %d</value>
+    <value>Yêu cầu Mệnh lệnh: %d</value>
   </data>
   <data name="Select method of combination" xml:space="preserve">
     <value>Chọn hình thức Kết hợp</value>
@@ -2852,7 +2852,7 @@
     <value>Phá hủy: %d</value>
   </data>
   <data name="EXP: %6.2f%%" xml:space="preserve">
-    <value>EXP: %6.2f%%</value>
+    <value>Điểm kinh nghiệm : %6.2f%%</value>
   </data>
   <data name="You need to wear the required equipment to level up this skill." xml:space="preserve">
     <value>Cần mặc trang bị yêu cầu để nâng kỹ năng này.</value>
@@ -2915,7 +2915,7 @@
     <value>lập nhóm cùng</value>
   </data>
   <data name="and you can create" xml:space="preserve">
-    <value>và bạn sẽ tạo được</value>
+    <value>và bạn có thể tạo</value>
   </data>
   <data name="a party with them." xml:space="preserve">
     <value>nhóm với họ.</value>
@@ -3527,7 +3527,7 @@
     <value>Trò chuyện</value>
   </data>
   <data name="Letter has been sent (cost: %d zen)" xml:space="preserve">
-    <value>Đã gửi thư (phí: %d Zen)</value>
+    <value>Phí gửi thư: %d Zen</value>
   </data>
   <data name="You cannot add more. Please delete to add." xml:space="preserve">
     <value>Danh sách đã đầy. Hãy xóa bớt để thêm.</value>
@@ -4223,7 +4223,7 @@
     <value>Tự hồi máu</value>
   </data>
   <data name="Drain Life" xml:space="preserve">
-    <value>Hút máu</value>
+    <value>Hút Sinh Lực</value>
   </data>
   <data name="Repair Item" xml:space="preserve">
     <value>Sửa đồ</value>
@@ -4637,7 +4637,7 @@
     <value>Điểm</value>
   </data>
   <data name="EXP" xml:space="preserve">
-    <value>EXP</value>
+    <value>Kinh nghiệm</value>
   </data>
   <data name="Reward" xml:space="preserve">
     <value>Phần thưởng</value>
@@ -5036,7 +5036,7 @@
     <value>Nếu hội kia chưa thuộc</value>
   </data>
   <data name="alliance, opposite alliance should" xml:space="preserve">
-    <value>liên minh nào, hội kia sẽ</value>
+    <value>hội kia sẽ</value>
   </data>
   <data name="be the main alliance for creating" xml:space="preserve">
     <value>là hội đứng đầu khi lập</value>
@@ -5045,7 +5045,7 @@
     <value>liên minh hội. Hãy xin</value>
   </data>
   <data name="registration to opposite alliance," xml:space="preserve">
-    <value>gia nhập liên minh kia</value>
+    <value>gia nhập liên minh kia.</value>
   </data>
   <data name="if the opposite is guild alliance." xml:space="preserve">
     <value>nếu hội kia đã có liên minh.</value>
@@ -5243,7 +5243,7 @@
     <value>Đưa ra khỏi liên minh:</value>
   </data>
   <data name="%s guild from the alliance" xml:space="preserve">
-    <value>hội %s</value>
+    <value>Hội %s trong liên minh</value>
   </data>
   <data name="You have no ability" xml:space="preserve">
     <value>Bạn không có quyền</value>
@@ -5483,10 +5483,10 @@
     <value>Quan Chấp Chính</value>
   </data>
   <data name="Castle Gate" xml:space="preserve">
-    <value>Cổng thành</value>
+    <value>Cổng Thành</value>
   </data>
   <data name="Guardian Statue" xml:space="preserve">
-    <value>Tượng hộ vệ</value>
+    <value>Tượng Hộ Vệ</value>
   </data>
   <data name="Tax" xml:space="preserve">
     <value>Thuế</value>
@@ -5606,7 +5606,7 @@
     <value>Trợ giúp (F1)</value>
   </data>
   <data name="Move (M)" xml:space="preserve">
-    <value>Dịch chuyển (M)</value>
+    <value>Di chuyển (M)</value>
   </data>
   <data name="Square no. %d (Master Level)" xml:space="preserve">
     <value>Quảng Trường số %d (Cấp Master)</value>
@@ -6131,7 +6131,7 @@
     <value>Bỏ nhiệm vụ</value>
   </data>
   <data name="Castle/Temple" xml:space="preserve">
-    <value>Lâu/Đền</value>
+    <value>Thành / Đền</value>
   </data>
   <data name="There are no active quests." xml:space="preserve">
     <value>Không có nhiệm vụ nào đang thực hiện.</value>
@@ -7925,7 +7925,7 @@
     <value>Đây là nguồn sức mạnh bảo vệ Đền Ảo Ảnh.</value>
   </data>
   <data name="&lt;AM&gt; &lt;PM&gt;" xml:space="preserve">
-    <value>&lt;AM&gt;                  &lt;PM&gt;</value>
+    <value>&lt;AM&gt; &lt;PM&gt;</value>
   </data>
   <data name="0:30 Blood Castle 12:30 Blood Castle" xml:space="preserve">
     <value>0:30 Huyết Lâu 12:30 Huyết Lâu</value>

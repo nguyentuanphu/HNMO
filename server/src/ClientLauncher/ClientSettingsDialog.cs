@@ -75,7 +75,42 @@ internal partial class ClientSettingsDialog : Form
         };
         var hintToolTip = new ToolTip();
         hintToolTip.SetToolTip(autoReportCheck, isVi ? AutoReportPreference.HintVi : AutoReportPreference.HintEn);
-        autoReportCheck.CheckedChanged += (_, _) => AutoReportPreference.Save(autoReportCheck.Checked);
+        var lastAutoReportValue = autoReportCheck.Checked;
+        var revertingAutoReport = false;
+        autoReportCheck.CheckedChanged += (_, _) =>
+        {
+            if (revertingAutoReport)
+            {
+                return;
+            }
+
+            if (AutoReportPreference.TrySave(autoReportCheck.Checked))
+            {
+                lastAutoReportValue = autoReportCheck.Checked;
+                return;
+            }
+
+            revertingAutoReport = true;
+            try
+            {
+                autoReportCheck.Checked = lastAutoReportValue;
+            }
+            finally
+            {
+                revertingAutoReport = false;
+            }
+
+            var message = isVi ? AutoReportPreference.SaveErrorVi : AutoReportPreference.SaveErrorEn;
+            var title = isVi ? AutoReportPreference.LabelVi : AutoReportPreference.LabelEn;
+            if (this.WarningNotifier is not null)
+            {
+                this.WarningNotifier(message, title);
+            }
+            else
+            {
+                MessageBox.Show(this, message, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        };
         this.Height += 28;
         this.Controls.Add(autoReportCheck);
     }

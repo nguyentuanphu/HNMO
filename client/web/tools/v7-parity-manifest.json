@@ -274,6 +274,10 @@
       "kind": "helper",
       "note": "RML layout cache utility"
     },
+    "leaveGuard.ts": {
+      "kind": "helper",
+      "note": "Asks before the browser tab with a running game is closed; the browser draws the box."
+    },
     "leftoversWindow.ts": {
       "kind": "planned",
       "group": 4,

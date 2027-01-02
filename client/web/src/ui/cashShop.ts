@@ -677,8 +677,24 @@ export class CashShop {
     const pack = this.displayPackages[index];
     if (!pack || !this.script) return;
     if (this.giftMode) { void this.openGiftFor(pack); return; }
-    if (pack.priceCount === 1) void this.openBuyDialog(pack, null);
-    else if (pack.priceCount > 1) void this.openBuyDialog(pack, this.buyOptions(pack));
+    if (pack.priceCount > 1) {
+      const options = this.buyOptions(pack);
+      if (options.length === 0) {
+        this.notice(IGS_TEXT.purchaseFailed, IGS_TEXT.notAvailable);
+        return;
+      }
+      void this.openBuyDialog(pack, options);
+      return;
+    }
+    if (pack.priceCount === 1 || (pack.priceCount <= 0 && pack.price > 0)) {
+      if (!this.serverPrices.sells(pack, 0)) {
+        this.notice(IGS_TEXT.purchaseFailed, IGS_TEXT.notAvailable);
+        return;
+      }
+      void this.openBuyDialog(pack, null);
+      return;
+    }
+    this.notice(IGS_TEXT.purchaseFailed, IGS_TEXT.notAvailable);
   }
 
   /** The price as the server charges it, or the script's until the server told it, with its coin. */
@@ -717,6 +733,10 @@ export class CashShop {
 
   /** `give`: chosen in gift mode, so its Buy button is off and only Gift goes on. */
   private async openBuyDialog(pack: ShopPackage, options: BuyOption[] | null, give = false): Promise<void> {
+    if (options && options.length === 0) {
+      this.notice(give ? IGS_TEXT.giftFailed : IGS_TEXT.purchaseFailed, IGS_TEXT.notAvailable);
+      return;
+    }
     const only = this.singleOption(pack);
     const giftEnabled = pack.giftFlag === GIFT_ENABLED;
     let selected = options ? options.length - 1 : -1;
@@ -931,10 +951,19 @@ export class CashShop {
   private async openGiftFor(pack: ShopPackage): Promise<void> {
     if (!this.script) return;
     if (pack.giftFlag !== GIFT_ENABLED) { this.cancelChoice(); this.notice(IGS_TEXT.error, IGS_TEXT.notGiftable); return; }
-    if (pack.priceCount === 1) {
+    if (pack.priceCount > 1) {
+      const options = this.buyOptions(pack);
+      if (options.length === 0) { this.notice(IGS_TEXT.giftFailed, IGS_TEXT.notAvailable); return; }
+      await this.openBuyDialog(pack, options, true);
+      return;
+    }
+    if (pack.priceCount === 1 || (pack.priceCount <= 0 && pack.price > 0)) {
+      if (!this.serverPrices.sells(pack, 0)) { this.notice(IGS_TEXT.giftFailed, IGS_TEXT.notAvailable); return; }
       this.endGiftMode();
       await this.sendGift(pack, this.singleOption(pack));
-    } else if (pack.priceCount > 1) await this.openBuyDialog(pack, this.buyOptions(pack), true);
+      return;
+    }
+    this.notice(IGS_TEXT.giftFailed, IGS_TEXT.notAvailable);
   }
 
   /** The host's top-up page. Opened within the click itself, or the browser would block it as a pop-up. */

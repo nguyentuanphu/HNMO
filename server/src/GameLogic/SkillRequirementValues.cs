@@ -27,12 +27,28 @@ public readonly record struct SkillRequirementValues(int Number, int Level, int 
     /// <param name="characterClass">The class of the character.</param>
     /// <returns>The values, one per skill.</returns>
     public static IReadOnlyList<SkillRequirementValues> Of(IEnumerable<Skill> skills, CharacterClass characterClass)
+        => Of(skills, characterClass, liftLearntLevel: false, learnedSkillNumbers: null);
+
+    /// <summary>
+    /// Gets what the skills of a character class ask, as <see cref="Player.CompliesRequirements"/> checks it,
+    /// optionally clearing the required level for already-learnt skills after a reset.
+    /// </summary>
+    /// <param name="skills">All skills of the game.</param>
+    /// <param name="characterClass">The class of the character.</param>
+    /// <param name="liftLearntLevel">When <c>true</c>, skills in <paramref name="learnedSkillNumbers"/> report required level <c>0</c>.</param>
+    /// <param name="learnedSkillNumbers">The skill numbers stored on the character's <see cref="HNMO.DataModel.Entities.Character.LearnedSkills"/>.</param>
+    /// <returns>The values, one per skill.</returns>
+    public static IReadOnlyList<SkillRequirementValues> Of(
+        IEnumerable<Skill> skills,
+        CharacterClass characterClass,
+        bool liftLearntLevel,
+        IReadOnlySet<int>? learnedSkillNumbers)
         => skills
             .Where(skill => skill.Number > 0 && skill.QualifiedCharacters?.Contains(characterClass) == true)
             .DistinctBy(skill => skill.Number)
             .Select(skill => new SkillRequirementValues(
                 skill.Number,
-                Required(skill, Stats.Level),
+                liftLearntLevel && learnedSkillNumbers?.Contains(skill.Number) is true ? 0 : Required(skill, Stats.Level),
                 Required(skill, Stats.TotalStrength),
                 Required(skill, Stats.TotalAgility),
                 Required(skill, Stats.TotalEnergy),

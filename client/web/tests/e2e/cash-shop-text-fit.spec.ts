@@ -138,7 +138,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       if (process.env.SHOTS_DIR) await page.screenshot({ path: path.join(process.env.SHOTS_DIR, `fit-${size}-${language}-storage.png`) });
       expect(rows).toHaveLength(6);
       expect(rows.filter((row) => row.gap < 0 || row.over > 0.6 || row.off > 1 || row.period.endsWith('..'))).toEqual([]);
-      expect(rows[3].period).toBe(language === 'vi' ? '30 Ngày' : '30 Day');
+      expect(rows[3].period).toBe(language === 'vi' ? '30 ngày' : '30 Day');
     });
 
     test(`${size}, ${language}: the option window's description ends above the options`, async ({ page }) => {
@@ -173,7 +173,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
         return out;
       });
       expect(cut).toEqual([]);
-      expect(details[0]).toBe(language === 'vi' ? 'Thời gian: 1 Ngày' : 'Duration: 1 Day');
+      expect(details[0]).toBe(language === 'vi' ? 'Thời gian: 1 ngày' : 'Duration: 1 Day');
     });
 
     test(`${size}, ${language}: the one-price window of every package holds its texts`, async ({ page }) => {

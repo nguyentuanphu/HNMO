@@ -1,0 +1,32 @@
+<rml>
+<head>
+	<title>HNMO Teleport NPC</title>
+	<link type="text/template" href="hnmo_window.rml"/>
+</head>
+<body template="hnmo_window" data-model="teleport_npc_window">
+	<!-- Admin-configured Teleport NPC map warps (CHnmoTeleportNpcWindow, C1 F5 4A / C2 F5 4B). -->
+	<div class="hnmo-close" data-event-click="tp_close"></div>
+	<div class="hnmo-scroll scroll-pane">
+		<div class="hnmo-note" data-if="!enabled">{{disabled_label}}</div>
+		<div class="hnmo-section" data-if="enabled">
+			<div class="hnmo-section-head" data-if="summary != ''">{{summary}}</div>
+			<div class="hnmo-note" data-if="has_event">{{event_text}}</div>
+			<div class="hnmo-note" data-if="is_empty">{{empty_label}}</div>
+			<div class="hnmo-row" data-for="d : destinations">
+				<div class="hnmo-row-text">
+					<span class="hnmo-row-title">{{d.name}}</span>
+					<span class="hnmo-row-sub">{{d.reqs}}</span>
+					<span class="hnmo-row-sub" data-if="d.has_reason">{{d.reason}}</span>
+				</div>
+				<div class="hnmo-row-side">
+					<div class="hnmo-btn hnmo-btn-primary" data-if="d.eligible" data-event-click="tp_warp(d.id, d.eligible)">{{d.warp_label}}</div>
+					<div class="hnmo-btn" data-if="!d.eligible">{{d.warp_label}}</div>
+				</div>
+			</div>
+		</div>
+	</div>
+	<div class="hnmo-footer">
+		<div class="hnmo-btn" data-event-click="tp_close">{{close_label}}</div>
+	</div>
+</body>
+</rml>

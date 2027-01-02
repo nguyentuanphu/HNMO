@@ -124,6 +124,7 @@ const copy = {
     communityCoins: "How to get the coins",
     communityEvents: "Community events",
     communityHighlights: "Recent highlights",
+  communitySeeAll: "See all",
     communityNoEvents: "No community events right now.",
     communityNoHighlights: "Nothing to show yet: rare drops, world boss kills and guild news appear here.",
     communityOffline: "The community section is unavailable: the server didn't answer.",
@@ -279,7 +280,7 @@ const copy = {
     luckyFee: "Fee",
     luckyFree: "Free",
     marriageNav: "Marriage",
-    marriageTitle: "Married couples in the realm.",
+    marriageTitle: "Married couples on the server.",
     marriageOffline: "Marriage is currently turned off or unavailable.",
     marriagePair: "Couple",
     marriageCoupleTitle: "Title",
@@ -367,10 +368,10 @@ const copy = {
     moreNav: "More",
     downloadClient: "Download PC client",
     browser: "Play directly in your browser with the game launcher.",
-    live: "LIVE REALM",
+    live: "LIVE SERVER",
     refresh: "Refresh ↻",
     source: "Direct from the game server",
-    realmTitle: "Know your realm.",
+    realmTitle: "Know your server.",
     server: "Server",
     seasonChoice: "Season",
     seasonAll: "All",
@@ -394,7 +395,7 @@ const copy = {
     choose: "Choose your path",
     chooseText:
       "Sign in on the website and click Play now to go straight to server choice, or open the browser client directly.",
-    download: "Take the realm with you",
+    download: "Take the server with you",
     downloadText:
       "One download for Windows, Ubuntu and macOS. Unzip it and run Start HNMO.bat (Windows), start-hnmo.sh (Ubuntu), or unzip HNMO-macos.zip and open Start HNMO.app (macOS).",
     downloadLink: "Download HNMO →",
@@ -485,7 +486,7 @@ const copy = {
     partySpotsNone: "No hunting spot parties recruiting right now.",
     newsNav: "News",
     newsTitle: "News & announcements",
-    newsHint: "Latest patch notes, maintenance schedules (Sydney time), and realm events posted by staff.",
+    newsHint: "Latest patch notes, maintenance schedules (Sydney time), and server events posted by staff.",
     newsPinned: "Pinned",
     newsEmpty: "No announcements published yet.",
     newsOffline: "News feed is unavailable: the server didn't answer.",
@@ -494,7 +495,7 @@ const copy = {
     footer: "Live game data. English & Tiếng Việt.",
     top: "Back to top ↑",
     unavailable: "Game data is unavailable. Start the game server and refresh.",
-    loading: "Connecting to the realm…",
+    loading: "Connecting to the server…",
     online: "Connected",
     offline: "Unavailable",
     players: "Players online / capacity",
@@ -521,7 +522,7 @@ const copy = {
     nameFallback: "Unnamed",
     noSchedule:
       "Event schedules and global rankings are not supplied by this feed.",
-    realmRulesTitle: "Key realm rules",
+    realmRulesTitle: "Key server rules",
   },
   vi: {
     missionsNav: "Nhiệm vụ",
@@ -628,6 +629,7 @@ const copy = {
     communityCoins: "Cách nhận xu",
     communityEvents: "Sự kiện cộng đồng",
     communityHighlights: "Nổi bật gần đây",
+  communitySeeAll: "Xem tất cả",
     communityNoEvents: "Hiện không có sự kiện cộng đồng nào.",
     communityNoHighlights: "Chưa có gì: đồ hiếm, boss thế giới và tin bang hội sẽ hiện ở đây.",
     communityOffline: "Mục cộng đồng tạm thời không có: server không trả lời.",
@@ -1494,17 +1496,25 @@ function render(): void {
 }
 async function refreshItemHistoryLink(): Promise<void> {
   const link = document.getElementById("home-item-history");
-  if (!link) return;
+  const highlightsLink = document.getElementById("social-highlights-all");
+  if (!link && !highlightsLink) return;
 
   try {
     const response = await fetch(seasonUrl("/website/tracker/status"), {
       cache: "no-store",
       signal: AbortSignal.timeout(8000),
     });
-    const status = response.ok ? await response.json() as { enabled?: boolean } | null : null;
-    link.hidden = status?.enabled !== true;
+    const status = response.ok
+      ? await response.json() as { enabled?: boolean; publicItemTrail?: Record<string, boolean> } | null
+      : null;
+    if (link) link.hidden = status?.enabled !== true;
+    if (highlightsLink) {
+      const seasonKey = new URLSearchParams(seasonUrl("/").split("?")[1] ?? "").get("season") ?? "s6";
+      highlightsLink.hidden = status?.publicItemTrail?.[seasonKey] !== true;
+    }
   } catch {
-    link.hidden = true;
+    if (link) link.hidden = true;
+    if (highlightsLink) highlightsLink.hidden = true;
   }
 }
 

@@ -604,6 +604,14 @@ mu_add_test(
 target_include_directories(inspect_and_events_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
 
 mu_add_test(
+    NAME live_events_3d_tests
+    SOURCES
+        test_live_events_3d.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/UI/QoL/LiveEvents3dState.cpp
+)
+target_include_directories(live_events_3d_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
+
+mu_add_test(
     NAME ping_display_tests
     SOURCES
         test_ping_display.cpp

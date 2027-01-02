@@ -224,7 +224,7 @@ public class CashShopActionsTest
 
         await this._actions.BuyAsync(player, OptionsPackage, 11, CashShopCoinType.WCoinC).ConfigureAwait(false);
 
-        GetView(player).Verify(v => v.ShowBuyResultAsync(It.IsAny<CashShopBuyResult>()), Times.Never);
+        GetView(player).Verify(v => v.ShowBuyResultAsync(CashShopBuyResult.NotForSale), Times.Once);
         Assert.That(player.Account.WCoinC, Is.EqualTo(100));
     }
 
@@ -755,7 +755,7 @@ public class CashShopActionsTest
 
         Assert.That(player.Account.WCoinC, Is.EqualTo(100));
         Assert.That(player.Inventory!.Items, Is.Empty);
-        GetView(player).Verify(v => v.ShowBuyResultAsync(It.IsAny<CashShopBuyResult>()), Times.Never);
+        GetView(player).Verify(v => v.ShowBuyResultAsync(CashShopBuyResult.NotForSale), Times.Once);
         GetView(player).Verify(v => v.ShowUseResultAsync(It.IsAny<CashShopUseResult>()), Times.Never);
     }
 

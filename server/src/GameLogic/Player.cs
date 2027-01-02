@@ -1526,7 +1526,48 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <returns><c>true</c>, if the player complies with the requirements; Otherwise, <c>false</c>.</returns>
     public bool CompliesRequirements(Skill skill)
     {
-        return !skill.Requirements.Any(r => r.MinimumValue > this.Attributes![r.Attribute]);
+        var skipLevelRequirement =
+            this.Attributes![Stats.Resets] >= 1
+            && this.SelectedCharacter?.LearnedSkills?.Any(s => s.Skill?.Number == skill.Number) is true
+            && PlugIns.ResetOptions.ResetOptionsPlugIn.Get(this.GameContext)?.Configuration?.LearntSkillsNeedNoLevelAfterReset is true;
+
+        return !skill.Requirements.Any(r =>
+            !(skipLevelRequirement && r.Attribute == Stats.Level)
+            && r.MinimumValue > this.Attributes![r.Attribute]);
+    }
+
+    /// <summary>
+    /// Sends the current skill requirement values (C2 F5 7A) to the client, zeroing the required level for
+    /// already-learnt skills when <see cref="PlugIns.ResetOptions.ResetOptionsConfiguration.LearntSkillsNeedNoLevelAfterReset"/>
+    /// is enabled and the character has at least one reset.
+    /// </summary>
+    /// <returns>The task.</returns>
+    public ValueTask SendSkillRequirementsAsync()
+    {
+        if (this.SelectedCharacter?.CharacterClass is not { } characterClass)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        var liftLearntLevel =
+            this.Attributes is { } attributes
+            && attributes[Stats.Resets] >= 1
+            && PlugIns.ResetOptions.ResetOptionsPlugIn.Get(this.GameContext)?.Configuration?.LearntSkillsNeedNoLevelAfterReset is true;
+        HashSet<int>? learnedSkillNumbers = null;
+        if (liftLearntLevel && this.SelectedCharacter.LearnedSkills is { Count: > 0 } learned)
+        {
+            learnedSkillNumbers = learned
+                .Where(s => s.Skill is { Number: > 0 })
+                .Select(s => (int)s.Skill!.Number)
+                .ToHashSet();
+        }
+
+        var skillRequirements = SkillRequirementValues.Of(
+            this.GameContext.Configuration.Skills,
+            characterClass,
+            liftLearntLevel && learnedSkillNumbers is { Count: > 0 },
+            learnedSkillNumbers);
+        return this.InvokeViewPlugInAsync<IHnmoSkillRequirementsViewPlugIn>(p => p.ShowSkillRequirementsAsync(skillRequirements));
     }
 
     /// <summary>
@@ -3474,8 +3515,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         await this.InvokeViewPlugInAsync<IUpdateCharacterStatsPlugIn>(p => p.UpdateCharacterStatsAsync()).ConfigureAwait(false);
         await this.InvokeViewPlugInAsync<IUpdateInventoryListPlugIn>(p => p.UpdateInventoryListAsync()).ConfigureAwait(false);
         await this.InvokeViewPlugInAsync<ISkillListViewPlugIn>(p => p.UpdateSkillListAsync()).ConfigureAwait(false);
-        var skillRequirements = SkillRequirementValues.Of(this.GameContext.Configuration.Skills, selectedCharacter.CharacterClass!);
-        await this.InvokeViewPlugInAsync<IHnmoSkillRequirementsViewPlugIn>(p => p.ShowSkillRequirementsAsync(skillRequirements)).ConfigureAwait(false);
+        await this.SendSkillRequirementsAsync().ConfigureAwait(false);
         var activeCooldowns = PlayerActions.Skills.RealmSkillCooldowns.GetActiveCooldowns(this, DateTime.UtcNow, PlayerActions.Skills.CooldownSkillPlugInBase.UtcNow());
         await this.InvokeViewPlugInAsync<ISyncSkillCooldownsPlugIn>(p => p.SyncSkillCooldownsAsync(activeCooldowns)).ConfigureAwait(false);
         await this.InvokeViewPlugInAsync<IApplyKeyConfigurationPlugIn>(p => p.ApplyKeyConfigurationAsync()).ConfigureAwait(false);
