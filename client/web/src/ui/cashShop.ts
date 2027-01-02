@@ -20,7 +20,7 @@ import type { ServerPriceList, ShopCategory, ShopPackage } from '../game/cashSho
 import { drawItem } from './itemIcons.js';
 import { openDocument } from './rml.js';
 import type { RmlDocument, RmlModel } from './rml.js';
-import { currentLanguage, onLanguageChange } from '../i18n.js';
+import { currentLanguage, onLanguageChange, translate } from '../i18n.js';
 import { fitCentredLines, fitElementLine, fittedPanelScale, measureText, nativeTextPx, themeFontsReady, uiScale } from './nativeText.js';
 import { confirmOpen, dismissConfirm, showConfirm, type DialogLine } from './gameDialogs.js';
 import { ItemTooltipView } from './itemTooltipView.js';
@@ -1126,32 +1126,34 @@ export class CashShop {
   }
 
   private updateSaleBadge(box: HTMLElement, pack: ShopPackage | undefined): void {
-    const existing = box.querySelector<HTMLElement>('.igs-sale-countdown');
+    const card = box.closest<HTMLElement>('.igs-package') ?? box;
+    const existing = card.querySelector<HTMLElement>('.igs-sale-countdown');
     const endsAt = pack ? this.saleEndsAtMs.get(pack.seq) : undefined;
     if (!pack || endsAt === undefined) {
       existing?.remove();
       return;
     }
     const label = formatSaleRemaining(endsAt - performance.now());
-    const badge = existing ?? document.createElement('span');
-    badge.className = 'igs-sale-countdown';
-    badge.textContent = label;
+    const line = existing ?? document.createElement('div');
+    line.className = 'igs-sale-countdown';
+    line.textContent = label;
     if (!existing) {
-      Object.assign(badge.style, {
+      Object.assign(line.style, {
         position: 'absolute',
-        right: '2px',
-        bottom: '2px',
-        padding: '1px 4px',
-        borderRadius: '3px',
-        background: 'rgba(0, 0, 0, 0.78)',
+        left: '105px',
+        top: '96px',
+        width: '104px',
+        height: '11px',
+        lineHeight: '11px',
+        fontSize: '9px',
+        textAlign: 'center',
+        whiteSpace: 'nowrap',
+        overflow: 'hidden',
         color: '#ffd166',
-        fontSize: '10px',
-        lineHeight: '1.2',
         pointerEvents: 'none',
         zIndex: '2',
       });
-      if (!box.style.position) box.style.position = 'relative';
-      box.append(badge);
+      card.append(line);
     }
   }
 

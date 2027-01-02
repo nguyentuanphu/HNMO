@@ -35,6 +35,9 @@
 				<div class="igs-package-name" data-if="p.shown">
 					<span class="sharp-text sharp-middle sharp-centre" data-style-font-size="text_px + 'px'"><span class="text-fit fit-line fit-tight">{{p.name}}</span></span>
 				</div>
+				<div class="igs-package-sale-time" data-if="p.shown && p.sale_time != ''">
+					<span class="sharp-text sharp-middle sharp-centre"><span class="text-fit fit-line">{{p.sale_time}}</span></span>
+				</div>
 				<div class="igs-package-price" data-if="p.shown">
 					<span class="sharp-text sharp-middle sharp-centre" data-style-font-size="text_px + 'px'"><span class="text-fit fit-line">{{p.price}}</span></span>
 				</div>
