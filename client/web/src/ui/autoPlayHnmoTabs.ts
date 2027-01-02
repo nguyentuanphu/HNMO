@@ -42,6 +42,8 @@ export interface AutoPlayHnmoTabsHost {
   offLevelAllowed?: () => boolean;
   /** Sends /offlevel after confirming with the player (same flow as desktop MuHelperConfigWindow.cpp:677). */
   onSendOffLevel?: () => void;
+  /** Applies the staged AutoPlayConfig into the running AutoPlay immediately (matching desktop ApplyConfig). */
+  onApplyConfig?: () => void;
   onToggleActive?: () => void;
   mapName: (map: number) => string;
   onSelectTab?: (tab: number) => void;
@@ -54,6 +56,63 @@ export interface AutoPlayHnmoTabsHost {
   onSave?: () => void;
   onMessage?: (msg: string) => void;
   onDraftChange?: () => void;
+}
+
+/** Applies the MU Helper half of a quick preset, matching desktop MuHelperConfigWindow.cpp:592-675 line for line. */
+export function applyMuHelperPresetConfig(
+  cfg: AutoPlayConfig,
+  preset: Exclude<UltimatePreset, 'custom'>,
+  features: ClassFeatureFlags | undefined,
+  isClassic: boolean,
+): void {
+  const comboAllowed = !!features?.combo && !isClassic;
+  cfg.huntingRange = 6;
+  cfg.obtainingRange = 8;
+  cfg.useHealPotion = true;
+  cfg.potionThreshold = 60;
+  cfg.fallbackBasicAttack = true;
+  cfg.useCombo = false;
+
+  switch (preset) {
+    case 'balanced':
+      cfg.pickAllItems = true;
+      cfg.pickSelectItems = false;
+      break;
+    case 'partyBuff':
+      cfg.supportParty = !!features?.party;
+      cfg.autoHealParty = !!features?.autoHeal;
+      cfg.healPartyThreshold = features?.autoHeal ? 60 : 0;
+      cfg.buffDuration = true;
+      cfg.buffDurationParty = !!features?.party;
+      cfg.buffCastInterval = 15;
+      cfg.potionThreshold = 70;
+      cfg.pickAllItems = false;
+      cfg.pickSelectItems = true;
+      cfg.pickJewel = true;
+      cfg.pickZen = true;
+      break;
+    case 'bossHunt':
+      cfg.longRangeCounterAttack = true;
+      cfg.useSelfDefense = true;
+      cfg.potionThreshold = 70;
+      cfg.repairItem = true;
+      cfg.pickAllItems = false;
+      cfg.pickSelectItems = true;
+      cfg.pickJewel = true;
+      cfg.pickExcellent = true;
+      cfg.pickAncient = !isClassic;
+      if (comboAllowed && cfg.skills[0] > 0 && cfg.skills[1] > 0 && cfg.skills[2] > 0) {
+        cfg.useCombo = true;
+      }
+      break;
+    case 'afkFarm':
+      cfg.returnToOriginalPosition = true;
+      cfg.maxSecondsAway = 10;
+      cfg.repairItem = true;
+      cfg.pickAllItems = true;
+      cfg.pickSelectItems = false;
+      break;
+  }
 }
 
 export function formatDuration(ms: number): string {
@@ -1258,20 +1317,12 @@ export class AutoPlayHnmoTabs {
         this.captureInputs();
         const preset = btn.dataset.uapPreset as Exclude<UltimatePreset, 'custom'>;
         const cfg = this.host.config?.();
-        if (cfg && preset === 'partyBuff') {
-          const feat = this.host.features;
-          cfg.supportParty = !!feat?.party;
-          cfg.autoHealParty = !!feat?.autoHeal;
-          cfg.healPartyThreshold = feat?.autoHeal ? 60 : 0;
-          cfg.buffDuration = true;
-          cfg.buffDurationParty = !!feat?.party;
-          cfg.buffCastInterval = 15;
-          cfg.useHealPotion = true;
-          cfg.potionThreshold = 70;
-          cfg.pickAllItems = false;
-          cfg.pickSelectItems = true;
-          cfg.pickJewel = true;
-          cfg.pickZen = true;
+        if (cfg) {
+          if (cfg.skills[0] <= 0 || cfg.buffs[0] <= 0) {
+            this.host.onAutoPickSkills?.();
+          }
+          applyMuHelperPresetConfig(cfg, preset, this.host.features, currentSeason() === 'classic');
+          this.host.onApplyConfig?.();
         }
         const applied = this.host.extras.applyPreset(preset);
         this.draft = { ...applied, patrolSpots: [...applied.patrolSpots] };

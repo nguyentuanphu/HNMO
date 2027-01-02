@@ -455,6 +455,7 @@ export class AutoPlaySettingsWindow {
       isActive: this.options.isActive,
       offLevelAllowed: this.options.offLevelAllowed,
       onSendOffLevel: this.options.onSendOffLevel,
+      onApplyConfig: () => this.options.onApply?.(this.staged),
       onToggleActive: this.options.onToggleActive,
       mapName: this.options.mapName ?? ((m) => `Map ${m}`),
       onSelectTab: (tab) => { this.selectTab(tab); this.refresh(); },
@@ -971,7 +972,7 @@ export class AutoPlaySettingsWindow {
     this.hnmoTabs?.resetToDefaults();
   }
 
-  private save(): void {
+  save(): void {
     const c = this.staged;
     if (this.hnmoTabs) {
       this.hnmoTabs.captureInputs();

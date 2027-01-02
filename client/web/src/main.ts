@@ -3348,13 +3348,24 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     },
     onSendOffLevel: () => {
       const vi = currentLanguage() === 'vi';
+      if (inSafeZone()) {
+        chat.add(
+          vi
+            ? 'Không thể bật /offlevel trong vùng an toàn. Hãy ra ngoài thành rồi thử lại.'
+            : 'Cannot start /offlevel inside a safe zone. Leave town and try again.',
+          'system',
+        );
+        return;
+      }
       const question = vi
         ? 'Bắt đầu Tự động chơi khi đã thoát game (/offlevel)?'
         : 'Start Auto Play after you leave the game (/offlevel)?';
       void confirmInGame(question).then((yes) => {
         if (!yes) return;
+        // Always save the staged window settings first (even if Auto Play is already running),
+        // matching desktop MuHelperConfigWindow.cpp:688-692.
+        settingsWindow.save();
         if (!autoPlay.active) {
-          connection.send('ClientToServer', 'MuHelperSaveDataRequest', { HelperData: encodeAutoPlayConfig(autoPlayConfig) });
           autoPlay.requestStart();
         }
         connection.send('ClientToServer', 'PublicChatMessage', { Character: character.name, Message: '/offlevel' });
