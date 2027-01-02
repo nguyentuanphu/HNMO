@@ -2710,6 +2710,66 @@ public class HostWindowFormTests
         }
     }
 
+    /// <summary>
+    /// Verifies that <see cref="TrayAppContext.SetCustomBrandIcon"/> updates a real <see cref="NotifyIcon"/>
+    /// to show the custom brand image and restores the normal icon pixel-for-pixel when cleared.
+    /// </summary>
+    [Test]
+    public void SetCustomBrandIcon_WithRealNotifyIcon_ShowsBrandAndRestoresNormalOnClear()
+    {
+        var tray = (TrayAppContext)RuntimeHelpers.GetUninitializedObject(typeof(TrayAppContext));
+        using var notifyIcon = new NotifyIcon { Visible = false };
+        typeof(TrayAppContext).GetField("_notifyIcon", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(tray, notifyIcon);
+        typeof(TrayAppContext).GetField("_status", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(tray, TrayStatus.Ready);
+
+        static byte[] RenderPngBytes(Icon icon)
+        {
+            using var bmp = icon.ToBitmap();
+            using var ms = new MemoryStream();
+            bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+            return ms.ToArray();
+        }
+
+        try
+        {
+            // 1. Default normal icon.
+            tray.SetCustomBrandIcon(null);
+            Assert.That(notifyIcon.Icon, Is.Not.Null);
+            var defaultBytes = RenderPngBytes(notifyIcon.Icon!);
+
+            // 2. Apply distinctive custom brand image.
+            using var brand = new Bitmap(32, 32);
+            using (var g = Graphics.FromImage(brand))
+            {
+                g.Clear(Color.FromArgb(255, 220, 40, 180));
+            }
+
+            tray.SetCustomBrandIcon(brand);
+            Assert.That(notifyIcon.Icon, Is.Not.Null);
+            var brandBytes = RenderPngBytes(notifyIcon.Icon!);
+            Assert.That(brandBytes, Is.Not.EqualTo(defaultBytes), "Tray icon must reflect the custom brand image.");
+            using (var renderedBrand = notifyIcon.Icon!.ToBitmap())
+            {
+                var center = renderedBrand.GetPixel(renderedBrand.Width / 2, renderedBrand.Height / 2);
+                Assert.That(center.R, Is.GreaterThan(180), $"Expected custom brand red channel at center, got {center}.");
+                Assert.That(center.B, Is.GreaterThan(140), $"Expected custom brand blue channel at center, got {center}.");
+            }
+
+            // 3. Clearing brand restores the exact normal icon.
+            tray.SetCustomBrandIcon(null);
+            Assert.That(notifyIcon.Icon, Is.Not.Null);
+            var restoredBytes = RenderPngBytes(notifyIcon.Icon!);
+            Assert.That(restoredBytes, Is.EqualTo(defaultBytes), "Clearing custom brand must restore the normal tray icon.");
+        }
+        finally
+        {
+            var currentIcon = (Icon?)typeof(TrayAppContext).GetField("_currentIcon", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(tray);
+            currentIcon?.Dispose();
+            var customImg = (Image?)typeof(TrayAppContext).GetField("_customBrandImage", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(tray);
+            customImg?.Dispose();
+        }
+    }
+
     private sealed class ClaimStubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
