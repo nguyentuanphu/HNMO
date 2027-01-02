@@ -63,4 +63,11 @@ test('all 12 EN and VI help tips match identically between web slideHelpLine.ts 
   assert.equal(web.length, 12);
   assert.deepEqual(desktopEn, web.map((t) => t.en));
   assert.deepEqual(desktopVi, web.map((t) => t.vi));
+
+  // Verify the installed game's SlideTicker.cpp reads all 12 localized keys.
+  const ticker = fs.readFileSync(path.resolve(root, '..', 'src', 'source', 'UI', 'HUD', 'SlideTicker.cpp'), 'utf8');
+  for (let i = 1; i <= 12; i++) {
+    const key = `SlideHelpTip${String(i).padStart(2, '0')}`;
+    assert.match(ticker, new RegExp(`I18N::Game::${key}\\b`), `SlideTicker.cpp missing ${key}`);
+  }
 });

@@ -9,6 +9,7 @@
 #include "UI/Core/WindowCommon.h"
 #include "UI/Options/OptionWindow.h"
 #include "UI/Core/WindowSystem.h"
+#include "Localization/I18N.h"
 
 // Defined in UIWindows.cpp; declared per translation unit across the UI, with no header.
 void SetLineColor(int iType, float fAlphaRate = 1.0f);
@@ -555,6 +556,32 @@ void SlideTicker::ClearSlideText()
 
 const wchar_t* SlideTicker::GetSlideText(int iLevel)
 {
+    static const wchar_t* const* const kLow[] = {
+        &I18N::Game::SlideHelpTip01,
+        &I18N::Game::SlideHelpTip02,
+        &I18N::Game::SlideHelpTip03,
+        &I18N::Game::SlideHelpTip04,
+    };
+    static const wchar_t* const* const kMid[] = {
+        &I18N::Game::SlideHelpTip05,
+        &I18N::Game::SlideHelpTip06,
+        &I18N::Game::SlideHelpTip07,
+        &I18N::Game::SlideHelpTip08,
+    };
+    static const wchar_t* const* const kHigh[] = {
+        &I18N::Game::SlideHelpTip09,
+        &I18N::Game::SlideHelpTip10,
+        &I18N::Game::SlideHelpTip11,
+        &I18N::Game::SlideHelpTip12,
+    };
+
+    const auto* group = (iLevel <= 15) ? kLow : (iLevel <= 30) ? kMid : kHigh;
+    const int pick = Random::Rand() % 4;
+    if (group[pick] != nullptr && *group[pick] != nullptr && (*group[pick])[0] != L'\0')
+    {
+        return *group[pick];
+    }
+
     int iHelpType = -1;
     for (int i = 0; i < SLIDE_LEVEL_MAX; ++i)
     {

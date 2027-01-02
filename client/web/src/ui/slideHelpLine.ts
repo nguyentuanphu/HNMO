@@ -34,7 +34,7 @@ export const SLIDE_HELP_TIPS: readonly SlideHelpEntry[] = [
   { maxLevel: 30, en: 'Boots upgraded to +5 or higher allow your character to run faster.', vi: 'Mang Giày từ +5 trở lên để nhân vật chạy nhanh hơn.' },
   { maxLevel: 30, en: 'When poisoned, use an antidote to cure it immediately.', vi: 'Khi bị trúng độc, hãy dùng thuốc giải độc để giải ngay.' },
   { maxLevel: 30, en: 'Visit merchants in town to repair damaged weapons and armor.', vi: 'Gặp thương nhân trong thành để sửa vũ khí và giáp bị giảm độ bền.' },
-  { maxLevel: 30, en: "Type '~ message' for party chat and '@ message' for Guild chat.", vi: "Gõ '~ nội dung' để chat nhóm và '@ nội dung' để chat Guild." },
+  { maxLevel: 30, en: "Type '~ message' for party chat and '@ message' for Guild chat.", vi: "Gõ '~ nội dung' để chat nhóm và '@ nội dung' để chat hội." },
   // Group 2 (level <= 50)
   { maxLevel: 50, en: 'Jewel of Chaos is used when combining items at the Chaos Goblin.', vi: 'Ngọc Hỗn Nguyên dùng để kết hợp vật phẩm tại Chaos Goblin.' },
   { maxLevel: 50, en: 'Jewel of Bless and Jewel of Soul can upgrade weapons, armor, and wings.', vi: 'Ngọc Ước Nguyện và Ngọc Tâm Linh dùng để nâng cấp vũ khí, giáp và cánh.' },
