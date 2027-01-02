@@ -348,7 +348,18 @@ public static class QuirksAndFunSettingsStore
                     var prevJson = row.CustomConfiguration;
                     row.IsActive = true;
                     row.CustomConfiguration = updatedJson;
-                    var persisted = await persistRowAsync(row).ConfigureAwait(false);
+                    bool persisted;
+                    try
+                    {
+                        persisted = await persistRowAsync(row).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        row.IsActive = prevActive;
+                        row.CustomConfiguration = prevJson;
+                        throw;
+                    }
+
                     if (!persisted)
                     {
                         row.IsActive = prevActive;
