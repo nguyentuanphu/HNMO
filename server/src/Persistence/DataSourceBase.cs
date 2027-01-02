@@ -22,15 +22,23 @@ using Nito.AsyncEx;
 public abstract class DataSourceBase<TOwner> : IDataSource<TOwner>
     where TOwner : class
 {
+    private static readonly TimeSpan MissReloadCooldown = TimeSpan.FromSeconds(5);
+
     private readonly ILogger<DataSourceBase<TOwner>> _logger;
 
     private readonly AsyncLock _loadLock = new();
+
+    private readonly HashSet<Guid> _missingIds = [];
 
     private IContext? _context;
 
     private TOwner? _owner;
 
     private bool _invalidated;
+
+    private Guid _lastOwnerId;
+
+    private DateTime _lastMissReloadUtc = DateTime.MinValue;
 
     private IDictionary<Guid, IIdentifiable>? _subObjects;
 
@@ -153,6 +161,7 @@ public abstract class DataSourceBase<TOwner> : IDataSource<TOwner>
         }
 
         this._owner = owner;
+        this._lastOwnerId = ownerId;
         this._subObjects = null;
         this._logger.LogDebug("Loaded owner in {duration}", stopwatch.Elapsed);
         return owner;
@@ -210,13 +219,53 @@ public abstract class DataSourceBase<TOwner> : IDataSource<TOwner>
     /// <inheritdoc />
     public IIdentifiable? Get(Guid id)
     {
-        using var l = this._loadLock.Lock();
-        if (this.SubObjects.TryGetValue(id, out var obj))
+        Guid ownerId;
+        using (this._loadLock.Lock())
         {
-            return obj;
+            if (this.SubObjects.TryGetValue(id, out var obj))
+            {
+                return obj;
+            }
+
+            if (id == Guid.Empty
+                || this._owner is null
+                || this._context?.HasChanges is true
+                || this._missingIds.Contains(id)
+                || (DateTime.UtcNow - this._lastMissReloadUtc) < MissReloadCooldown)
+            {
+                return null;
+            }
+
+            this._lastMissReloadUtc = DateTime.UtcNow;
+            ownerId = this._lastOwnerId;
+            this.ResetCore(clearMissingIds: false);
         }
 
-        return null;
+        // Reload once outside the lock so newly added objects (item, monster, map) can be resolved by ID.
+        try
+        {
+            this.GetOwnerAsync(ownerId).AsTask().GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            this._logger.LogDebug(ex, "Reload on missing reference id {Id} failed.", id);
+            return null;
+        }
+
+        using (this._loadLock.Lock())
+        {
+            if (this.SubObjects.TryGetValue(id, out var obj))
+            {
+                return obj;
+            }
+
+            if (this._missingIds.Count < 1024)
+            {
+                this._missingIds.Add(id);
+            }
+
+            return null;
+        }
     }
 
     /// <inheritdoc />
@@ -262,12 +311,19 @@ public abstract class DataSourceBase<TOwner> : IDataSource<TOwner>
         return result;
     }
 
-    private void Reset()
+    private void Reset() => this.ResetCore(clearMissingIds: true);
+
+    private void ResetCore(bool clearMissingIds)
     {
         this._invalidated = false;
         this._owner = null;
         this._context?.Dispose();
         this._context = null;
         this._subObjects = null;
+        if (clearMissingIds)
+        {
+            this._missingIds.Clear();
+            this._lastMissReloadUtc = DateTime.MinValue;
+        }
     }
 }
