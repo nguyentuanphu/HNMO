@@ -1752,7 +1752,7 @@ namespace MUHelper
                 m_townTripBlockedUntilRestart = true;
                 EmitAlert(
                     L"Town trip could not restock or free bag space: town trips paused until Auto Play restarts.",
-                    L"Chuyến về thành không bổ sung được: tạm dừng về thành cho đến khi bật lại Tự động đánh.");
+                    L"Chuyến về thành không bổ sung được: tạm dừng về thành cho đến khi bật lại Tự động chơi.");
             }
             else
             {
