@@ -787,6 +787,16 @@ TEST_CASE("CInGameShop IsInGameShopOpen enforces availability, movement, safe zo
         g_InGameShopSystem->SetScriptVersion(512, 2012, 84);
         REQUIRE(g_InGameShopSystem->ScriptDownload());
         CHECK(shop.IsInGameShopOpen());
+
+        // Town fallback maps (Lorencia, Noria) allow opening even when SafeZone is false; hunting map refuses.
+        env.heroStorage.SafeZone = false;
+        gMapManager.WorldActive = WD_0LORENCIA;
+        CHECK(shop.IsInGameShopOpen());
+        gMapManager.WorldActive = WD_3NORIA;
+        CHECK(shop.IsInGameShopOpen());
+        gMapManager.WorldActive = WD_1DUNGEON;
+        CHECK_FALSE(shop.IsInGameShopOpen());
+        env.DrainConfirmDialogs(true);
     }
 
     shop.ClosingProcess();
