@@ -965,6 +965,26 @@ namespace
                 return GetItemNameText(item->Type, (item->Level >> 3) & 0xF, item);
             }
         }
+        if (vault)
+        {
+            if (g_pStorageInventoryExt != nullptr)
+            {
+                if (auto* extGrid = g_pStorageInventoryExt->GetInventoryCtrl())
+                {
+                    if (const ITEM* item = extGrid->FindItem(slot))
+                    {
+                        return GetItemNameText(item->Type, (item->Level >> 3) & 0xF, item);
+                    }
+                }
+            }
+        }
+        else if (g_pMyInventoryExt != nullptr)
+        {
+            if (const ITEM* item = g_pMyInventoryExt->FindItem(slot))
+            {
+                return GetItemNameText(item->Type, (item->Level >> 3) & 0xF, item);
+            }
+        }
         if (const auto* lock = GameLogic::Items::AccountSafety().FindLock(vault, slot);
             lock != nullptr && !lock->name.empty())
         {
@@ -987,21 +1007,21 @@ namespace
         {
             cfg.lines = {
                 { isVi ? L"Mật khẩu cấp 2" : L"Second password", false },
-                { isVi ? L"Nhập mã số gồm 4 chữ số" : L"Choose 4 digits for password", false },
+                { isVi ? L"Nhập mã số gồm 4 chữ số" : L"Enter your 4 digits", false },
             };
         }
         else if (instantUnlock)
         {
             cfg.lines = {
                 { isVi ? L"Mở khóa ngay vật phẩm" : L"Unlock the item immediately", false },
-                { isVi ? L"Nhập mã số gồm 4 chữ số" : L"Choose 4 digits for password", false },
+                { isVi ? L"Nhập mã số gồm 4 chữ số" : L"Enter your 4 digits", false },
             };
         }
         else
         {
             cfg.lines = {
                 { isVi ? L"Mở khóa vật phẩm" : L"Unlock the item", false },
-                { isVi ? L"Nhập mã số nhà kho gồm 4 chữ số" : L"Choose 4 digits for password", false },
+                { isVi ? L"Nhập mã số nhà kho gồm 4 chữ số" : L"Enter your 4 digits", false },
             };
         }
         cfg.input = GenericDialogConfig::InputField{};
