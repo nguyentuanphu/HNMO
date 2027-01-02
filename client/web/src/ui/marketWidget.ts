@@ -22,6 +22,7 @@ interface WidgetListing {
 
 interface WidgetState {
   enabled: boolean;
+  isClosing?: boolean;
   listings: WidgetListing[];
   deliveries: { Id?: string; id?: string; NameEn?: string; nameEn?: string; NameVi?: string; nameVi?: string }[];
   pendingZen: number;
@@ -74,9 +75,10 @@ export async function mountMarketWidget(container: HTMLElement, creds: MarketCre
   };
 
   const render = (data: AccountMarketResponse, notice?: string) => {
-    const visibleListings = data.state.enabled
-      ? data.state.listings
-      : data.state.listings.filter((l) => l.isMine);
+    const closing = data.state.isClosing === true || !data.state.enabled;
+    const visibleListings = closing
+      ? data.state.listings.filter((l) => l.isMine)
+      : data.state.listings;
     const hasPending = data.state.deliveries.length > 0 || data.state.pendingZen > 0;
     if (!data.state.enabled && visibleListings.length === 0 && !hasPending) {
       container.hidden = true;
@@ -105,14 +107,14 @@ export async function mountMarketWidget(container: HTMLElement, creds: MarketCre
       container.append(escrow);
     }
 
-    if (!data.state.enabled) {
-      const closing = document.createElement('p');
-      closing.className = 'muted';
-      closing.textContent = tx(
+    if (closing) {
+      const closingNote = document.createElement('p');
+      closingNote.className = 'muted';
+      closingNote.textContent = tx(
         'Item Market is closing — you can still cancel your listings and claim items in-game (Shift+T).',
         'Chợ vật phẩm đang đóng — bạn vẫn có thể hủy tin đăng và nhận lại đồ trong game (Shift+T).',
       );
-      container.append(closing);
+      container.append(closingNote);
     }
 
     for (const l of visibleListings) {
@@ -162,6 +164,8 @@ export async function mountMarketWidget(container: HTMLElement, creds: MarketCre
               render(data, tx('Unlock buying in the game first (Shift+T): a one-off fee for your account on this season\'s market.', 'Hãy mở quyền mua trong game trước (Shift+T): phí một lần cho tài khoản ở chợ season này.'));
             } else if (next.error === 'test_speed') {
               render(data, tx('A test account can\'t buy after the speed-up was used on this server.', 'Tài khoản thử không thể mua sau khi server này đã dùng tăng tốc.'));
+            } else if (next.error === 'closing') {
+              render(data, tx('Item Market is closing — buying is disabled. You can still cancel your listings and claim items in-game (Shift+T).', 'Chợ vật phẩm đang đóng — đã tắt chức năng mua. Bạn vẫn có thể hủy tin đăng và nhận lại đồ trong game (Shift+T).'));
             } else if (next.error === 'online') {
               // The account is playing: the purchase waits for the game, where it's made with Shift+T.
               render(data, tx('You are in the game: buy there (Shift+T), or log out first.', 'Bạn đang trong game: hãy mua trong game (Shift+T), hoặc thoát game trước.'));
