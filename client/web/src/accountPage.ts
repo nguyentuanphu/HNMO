@@ -1077,7 +1077,7 @@ async function showSignedIn(): Promise<void> {
   element('playLogin').hidden = true; element('playSignedIn').hidden = false; element('playSignedName').textContent = snapshot?.loginName ?? '';
   void ensurePlayModule();
   void ensureIntegrations();
-  void ensureAfkCompanion().then(c => c.probe()).catch(() => {});
+  if (credentials && snapshot?.loginName) void ensureAfkCompanion().then(c => c.probe()).catch(() => {});
   if (new URLSearchParams(location.search).get('play') === '1') { await enterGame().catch(() => showMessage('serverError')); return; }
   await openSection(sectionFromHash());
 }
@@ -1235,7 +1235,7 @@ async function loadDashboardRealms(): Promise<void> {
         txHistory?.reset();
         void refresh(0).then(ok => {
           if (ok && credentials) {
-            void ensureAfkCompanion().then(c => c.probe()).catch(() => {});
+            if (credentials && snapshot?.loginName) void ensureAfkCompanion().then(c => c.probe()).catch(() => {});
             void openSection(active);
           }
         });

@@ -8,7 +8,7 @@ import { completeLater } from './pictureRetry.js';
 import { compileArtSheet } from './rml.js';
 
 /** Where a window's own sheet of the desktop client keeps the cuts of the pictures. */
-const DESKTOP_SHEET = 'hnmo_window.rcss';
+const DESKTOP_SHEET = 'themes/legacy/hnmo_window.rcss';
 
 /** Pictures the desktop client's window sheet doesn't name: the scroll bar (its base.rcss) and the tab in three parts. */
 const MORE_PICTURES = `
