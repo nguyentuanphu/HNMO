@@ -17,7 +17,9 @@ import { isMuHelperFeatureAllowed, type MuHelperFeatureKey } from './seasonNineC
 const PICKUP_RETRY_SECONDS = 1;
 const PICKUP_REQUEST_RETRY_SECONDS = 3;
 const TARGET_RETRY_SECONDS = 15;
-const NO_DAMAGE_DROP_MS = 5000;
+const TARGET_NO_HIT_TIMEOUT_MS = 5000;
+const TARGET_MISS_ONLY_TIMEOUT_MS = 20000;
+const ATTACK_PAUSE_RESET_MS = 1000;
 const MAX_PICKUP_REQUESTS = 3;
 const DEFAULT_DURABILITY_THRESHOLD = 50;
 const MAX_NOT_READY_ATTEMPTS = 4;
@@ -226,7 +228,9 @@ export class AutoPlay {
   private ultimateHooks: UltimateAutoPlayHooks = {};
   private stuckTargetId: number | null = null;
   private stuckTargetHp = -1;
-  private stuckSince = 0;
+  private noHitStartedAt = 0;
+  private lastTargetAnswerAt = 0;
+  private lastAttackCallAt = 0;
 
   constructor(private readonly connection: Connection, private readonly world: AutoPlayWorld) {
     connection.onPacket((bytes) => this.handle(bytes));
@@ -285,13 +289,14 @@ export class AutoPlay {
     this.connection.send('ClientToServer', 'MuHelperStatusChangeRequest', { PauseStatus: true });
   }
 
-  // ReceiveMuHelperStatusUpdate (C1 BF 51) and ObjectHitExtended (C1 11) damage signal for strong bosses.
+  // ReceiveMuHelperStatusUpdate (C1 BF 51) and ObjectHitExtended (C1 11) damage/miss signal for bosses.
   handle(bytes: Uint8Array): void {
     if (bytes[0] === 0xc1 && bytes[2] === 0x11 && this.active && this.currentTarget) {
       try {
         const hit = read<{ ObjectId: number; HealthDamage: number; ShieldDamage: number }>('ServerToClient', 'ObjectHitExtended', bytes);
-        if ((hit.ObjectId & 0x7fff) === this.currentTarget.id && (hit.HealthDamage + hit.ShieldDamage) > 0) {
-          this.recordDamage(this.currentTarget.id);
+        const total = hit.HealthDamage + hit.ShieldDamage;
+        if ((hit.ObjectId & 0x7fff) === this.currentTarget.id && total >= 0) {
+          this.recordDamage(this.currentTarget.id, performance.now(), total);
         }
       } catch { /* ignore truncated hit packets */ }
       return;
@@ -306,12 +311,25 @@ export class AutoPlay {
     }
   }
 
-  /** Records a real server hit (damage > 0) on the target so high-HP bosses aren't dropped while their bar looks flat. */
-  recordDamage(targetId: number, now = performance.now()): void {
-    if (this.currentTarget?.id !== targetId) return;
+  /**
+   * Records a server hit/miss answer on the target (matches desktop CMuHelper::RecordTargetHit):
+   * - damage === 0 (miss): resets the 5 s no-answer clock only (20 s miss-only limit still runs).
+   * - damage > 0: resets both the 5 s no-answer clock and the 20 s miss-only clock.
+   */
+  recordDamage(targetId: number, now = performance.now(), damage = 1): void {
+    if (!this.active || damage < 0 || this.currentTarget?.id !== targetId) return;
     this.stuckTargetId = targetId;
     this.stuckTargetHp = this.currentTarget.healthStatus;
-    this.stuckSince = now;
+    this.lastTargetAnswerAt = now;
+    if (damage > 0) this.noHitStartedAt = now;
+  }
+
+  private resetNoHitTracking(): void {
+    this.stuckTargetId = null;
+    this.stuckTargetHp = -1;
+    this.noHitStartedAt = 0;
+    this.lastTargetAnswerAt = 0;
+    this.lastAttackCallAt = 0;
   }
 
   // Start: a fresh run from where the hero stands.
@@ -389,29 +407,36 @@ export class AutoPlay {
     this.checkAntiStuck(now);
   }
 
-  // Anti-stuck safety net: if no damage is done to the target for 5 s while attacking or walking,
-  // drop it, exclude it for 15 s, and pick the next reachable monster.
+  // Anti-stuck safety net (matches desktop CMuHelper 3d79d046b):
+  // - 5 s without any server answer -> drop target for 15 s
+  // - 20 s with misses only (damage === 0) -> drop target for 15 s
+  // - when no attack is made for > 1 s (loot/buff/heal), the clock rests.
   private checkAntiStuck(now: number): void {
     const target = this.currentTarget;
     if (!target || target.dead) {
-      this.stuckTargetId = null;
-      this.stuckTargetHp = -1;
-      this.stuckSince = now;
+      this.resetNoHitTracking();
       return;
     }
+    const paused = this.lastAttackCallAt === 0 || (now - this.lastAttackCallAt) > ATTACK_PAUSE_RESET_MS;
     const hp = target.healthStatus;
-    if (target.id !== this.stuckTargetId || (hp >= 0 && (this.stuckTargetHp < 0 || hp < this.stuckTargetHp))) {
+    const hpDropped = hp >= 0 && (this.stuckTargetHp >= 0 && hp < this.stuckTargetHp);
+    if (paused || target.id !== this.stuckTargetId || hpDropped) {
       this.stuckTargetId = target.id;
       this.stuckTargetHp = hp;
-      this.stuckSince = now;
+      this.noHitStartedAt = now;
+      this.lastTargetAnswerAt = now;
+      this.lastAttackCallAt = now;
       return;
     }
-    if (now - this.stuckSince >= NO_DAMAGE_DROP_MS) {
+    this.stuckTargetHp = hp;
+    const noAnswer = this.lastTargetAnswerAt > 0 && (now - this.lastTargetAnswerAt) >= TARGET_NO_HIT_TIMEOUT_MS;
+    const missOnly = this.noHitStartedAt > 0 && (now - this.noHitStartedAt) >= TARGET_MISS_ONLY_TIMEOUT_MS;
+    if (noAnswer || missOnly) {
       this.forgetTarget(target, now);
-      this.stuckTargetId = null;
-      this.stuckTargetHp = -1;
-      this.stuckSince = now;
+      this.resetNoHitTracking();
+      return;
     }
+    this.lastAttackCallAt = now;
   }
 
   // Work: the pet, potions, buffs, heals, then the drop being fetched, regrouping, more loot,
