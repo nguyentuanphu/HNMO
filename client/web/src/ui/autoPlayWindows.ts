@@ -638,12 +638,19 @@ export class AutoPlaySettingsWindow {
     this.bindGauges(detailDoc);
 
     const configRoot = configDoc.root;
-    this.hnmoTabs?.mount(configRoot);
-    if (this.hnmoTabs) {
-      detailDoc.host.hidden = true;
+    let hnmoMounted = false;
+    try {
+      if (this.hnmoTabs) {
+        this.hnmoTabs.mount(configRoot);
+        hnmoMounted = true;
+      }
+    } catch (error) {
+      console.error('Auto Play HNMO tabs failed to mount:', error);
+    } finally {
       configDoc.host.hidden = false;
+      detailDoc.host.hidden = hnmoMounted;
     }
-    if (this.activeTab > 2) this.hnmoTabs?.expandForTab(this.activeTab);
+    if (hnmoMounted && this.activeTab > 2) this.hnmoTabs?.expandForTab(this.activeTab);
     configRoot.addEventListener('mouseup', (event) => { this.lastMouseButton = event.button; }, true);
     configRoot.querySelector('#extra_list')?.addEventListener('wheel', (event) => event.stopPropagation());
     for (const id of ['distance_time', 'skill2_delay', 'skill3_delay']) configDoc.$(`#${id}`)?.setAttribute('maxlength', String(MAX_NUMBER_DIGITS));
