@@ -619,7 +619,7 @@ export function decoratorBackground(value: string): Promise<string> {
       : match ? imageCss.call({ sprites: knownSprites, sheetUrl: '/' }, match[2]) : Promise.resolve('background: none;');
     decoratorCss.set(value, pending);
     void pending.then((css) => {
-      if (css === 'background: none;' && pictureFailures !== failuresBefore && decoratorCss.get(value) === pending) decoratorCss.delete(value);
+      if (css === 'background: none;' && (shift || pictureFailures !== failuresBefore) && decoratorCss.get(value) === pending) decoratorCss.delete(value);
     }, () => undefined);
     return pending;
   }
