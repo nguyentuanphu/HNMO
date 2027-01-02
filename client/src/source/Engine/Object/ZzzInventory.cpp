@@ -15,6 +15,8 @@
 #include "Engine/Object/ZzzInterface.h"
 #include "Engine/Object/ZzzInventory.h"
 #include "UI/Inventory/EquipmentMoveLock.h"
+#include "UI/Hnmo/HnmoDropGuideWindow.h"
+#include "Data/GameConfig/GameConfig.h"
 #include "Engine/Object/ItemOptionLines.h"
 #include "Engine/Object/ItemTooltipText.h"
 #include "Engine/Object/ItemTooltipValues.h"
@@ -2427,6 +2429,16 @@ static void RenderItemInfo(const UI::Scaling::Transform& screen, int sx, int sy,
     }
 
     ITEM_ATTRIBUTE* p = &ItemAttribute[ip->Type];
+    if (Inventype == mu::ui::window::TOOLTIP_TYPE_INVENTORY &&
+        mu::ui::hnmo::CHnmoDropGuideWindow::Instance().IsEnabled() && TextNum < 60)
+    {
+        mu_swprintf(TextList[TextNum], L"%ls",
+                    GameConfig::GetInstance().IsVietnamese() ? L"Alt+Nhấp: Xem nguồn rơi"
+                                                             : L"Alt+Click: Where does it drop");
+        TextListColor[TextNum] = TEXT_COLOR_GRAY;
+        TextBold[TextNum] = false;
+        TextNum++;
+    }
     if (!bItemTextListBoxUse)
     {
         SIZE TextSize = { 0, 0 };

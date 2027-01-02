@@ -19,6 +19,7 @@
 #include "GameLogic/Items/ItemStackLimits.h"
 #include "UI/RmlBridge/RmlTooltip.h"
 #include "UI/Tooltip/LegacyTextListTooltip.h"
+#include "UI/Hnmo/HnmoDropGuideWindow.h"
 
 #include <RmlUi/Core/ElementDocument.h>
 
@@ -955,8 +956,19 @@ bool mu::ui::window::CInventoryCtrl::UpdateMouseEvent()
     else if (m_EventState == EVENT_HOVER && mu::ui::window::IsRelease(VK_LBUTTON) && m_iPointedSquareIndex != -1 &&
              nullptr == GetPickedItem() && false == IsLocked() && m_bRepairMode == false)
     {
-        m_EventState = EVENT_PICKING;
         ITEM* pItem = this->FindItem(m_iPointedSquareIndex);
+        if (pItem && pItem->Type >= 0
+            && m_ToolTipType == TOOLTIP_TYPE_INVENTORY
+            && mu::ui::window::IsRepeat(VK_MENU)
+            && mu::ui::hnmo::CHnmoDropGuideWindow::Instance().IsEnabled())
+        {
+            const int group = static_cast<int>(pItem->Type / MAX_ITEM_INDEX);
+            const int number = static_cast<int>(pItem->Type % MAX_ITEM_INDEX);
+            mu::ui::hnmo::CHnmoDropGuideWindow::Instance().OpenForItem(group, number);
+            m_EventState = EVENT_NONE;
+            return false;
+        }
+        m_EventState = EVENT_PICKING;
         if (pItem)
         {
             if (CreatePickedItem(this, pItem, true))
@@ -1504,7 +1516,7 @@ void mu::ui::window::CInventoryCtrl::RenderItemToolTip()
         };
         if (m_ToolTipType == TOOLTIP_TYPE_INVENTORY)
         {
-            itemInfo(false, 0);
+            itemInfo(false, TOOLTIP_TYPE_INVENTORY);
         }
         else if (m_ToolTipType == TOOLTIP_TYPE_REPAIR)
         {

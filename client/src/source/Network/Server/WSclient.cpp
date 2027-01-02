@@ -147,6 +147,7 @@ using namespace mu::ui::window;
 #include "UI/Hnmo/HnmoGroup2Windows.h"
 #include "UI/Hnmo/HnmoGroup3Windows.h"
 #include "Core/Utilities/StringUtils.h"
+#include "UI/Hnmo/HnmoDropGuideWindow.h"
 #include "UI/Hnmo/HnmoGiftBoxWindow.h"
 #include "UI/Hnmo/HnmoWindowList.h"
 #include "UI/Hnmo/HnmoGroup4Windows.h"
@@ -156,6 +157,7 @@ using namespace mu::ui::window;
 #include "UI/Hnmo/HnmoInspectBridge.h"
 #include "UI/Hnmo/HnmoNpcBuyBackWindow.h"
 #include "UI/Hnmo/HnmoRankingWindow.h"
+#include "UI/Hnmo/HnmoTeleportNpcWindow.h"
 #include "UI/Hnmo/HnmoStatWindows.h"
 #include "Network/Server/ServerListManager.h"
 #include "Network/Server/ServerMessageTexts.h"
@@ -1606,6 +1608,8 @@ BOOL ReceiveJoinMapServer(std::span<const BYTE> ReceiveBuffer)
     GameLogic::Skills::ServerRequirements().Reset();
     gSkillManager.InvalidateSkillAttributeRequirementsCache();
     SocketClient->ToGameServer()->SendHnmoItemStackCommand(0, 0, 0, 0, u"");
+    mu::ui::hnmo::CHnmoDropGuideWindow::Instance().ResetSession();
+    mu::ui::hnmo::CHnmoDropGuideWindow::Instance().ProbeEnabled();
     GameLogic::SeasonNine::ClientState().Reset();
     if (GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm() == GameLogic::SeasonNine::RealmKey::SeasonNine)
     {
@@ -14283,6 +14287,14 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         else if (!bIsC1C3 && subcode == 0x55)
         {
             mu::ui::hnmo::CHnmoBugReportWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x8A)
+        {
+            mu::ui::hnmo::CHnmoDropGuideWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x4B)
+        {
+            mu::ui::hnmo::CHnmoTeleportNpcWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
         }
         else if (!bIsC1C3 &&
                  GameLogic::SeasonNine::Features::ClassifyF5(ReceiveBuffer, static_cast<std::size_t>(Size)) !=
