@@ -1313,7 +1313,7 @@
     <value>Hãy đóng cửa sổ Máy Hỗn Nguyên trước khi thoát trò chơi.</value>
   </data>
   <data name="Charisma Requirement: %d" xml:space="preserve">
-    <value>Yêu cầu Charisma: %d</value>
+    <value>Yêu cầu về sức hút: %d</value>
   </data>
   <data name="Select method of combination" xml:space="preserve">
     <value>Chọn hình thức Kết hợp</value>
@@ -1397,7 +1397,7 @@
     <value>Thú nuôi</value>
   </data>
   <data name="Commands" xml:space="preserve">
-    <value>Lệnh</value>
+    <value>Hướng dẫn</value>
   </data>
   <data name="Basic action" xml:space="preserve">
     <value>Bình thường</value>
@@ -2849,7 +2849,7 @@
     <value>Phá hủy: %d</value>
   </data>
   <data name="EXP: %6.2f%%" xml:space="preserve">
-    <value>EXP: %6.2f%%</value>
+    <value>Điểm kinh nghiệm : %6.2f%%</value>
   </data>
   <data name="You need to wear the required equipment to level up this skill." xml:space="preserve">
     <value>Cần mặc trang bị yêu cầu để nâng kỹ năng này.</value>
@@ -3524,7 +3524,7 @@
     <value>Trò chuyện</value>
   </data>
   <data name="Letter has been sent (cost: %d zen)" xml:space="preserve">
-    <value>Đã gửi thư (phí: %d Zen)</value>
+    <value>Phí gửi thư: %d Zen</value>
   </data>
   <data name="You cannot add more. Please delete to add." xml:space="preserve">
     <value>Danh sách đã đầy. Hãy xóa bớt để thêm.</value>
@@ -4634,7 +4634,7 @@
     <value>Điểm</value>
   </data>
   <data name="EXP" xml:space="preserve">
-    <value>EXP</value>
+    <value>Kinh nghiệm</value>
   </data>
   <data name="Reward" xml:space="preserve">
     <value>Phần thưởng</value>
@@ -5603,7 +5603,7 @@
     <value>Trợ giúp (F1)</value>
   </data>
   <data name="Move (M)" xml:space="preserve">
-    <value>Dịch chuyển (M)</value>
+    <value>Di chuyển (M)</value>
   </data>
   <data name="Square no. %d (Master Level)" xml:space="preserve">
     <value>Quảng Trường số %d (Cấp Master)</value>
@@ -6128,7 +6128,7 @@
     <value>Bỏ nhiệm vụ</value>
   </data>
   <data name="Castle/Temple" xml:space="preserve">
-    <value>Lâu/Đền</value>
+    <value>Thành / Đền</value>
   </data>
   <data name="There are no active quests." xml:space="preserve">
     <value>Không có nhiệm vụ nào đang thực hiện.</value>
@@ -9101,13 +9101,13 @@
     <value>Bạn không có đủ nguyên liệu để nâng cấp.</value>
   </data>
   <data name="Combination window is already open. [0x%02X]" xml:space="preserve">
-    <value>Cửa sổ kết hợp đang mở.</value>
+    <value>Cửa sổ kết hợp đã mở. [0x%02X]</value>
   </data>
   <data name="You cannot combine while personal store is open. [0x%02X]" xml:space="preserve">
-    <value>Bạn không thể kết hợp khi cửa hàng cá nhân đang mở.</value>
+    <value>Bạn không thể kết hợp khi cửa hàng cá nhân đang mở. [0x%02X]</value>
   </data>
   <data name="Combination script does not match. [0x%02X]" xml:space="preserve">
-    <value>Công thức kết hợp không khớp.</value>
+    <value>Tập lệnh kết hợp không khớp. [0x%02X]</value>
   </data>
   <data name="The item properties do not match for combination. Cannot combine items." xml:space="preserve">
     <value>Các thuộc tính mục không phù hợp để kết hợp. Không thể kết hợp các mục.</value>

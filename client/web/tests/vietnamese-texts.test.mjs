@@ -20,7 +20,8 @@ const numbers = (text) => (text.replace(NAMED, ' ').replace(PRINTF, ' ').match(/
 // English says these numbers as words.
 const NUMBER_WORDS = /\b(?:one|two|three|third|second|first|fourth|fifth|sixth|January|February|March|April|May|June|July|August|September|October|November|December|Oct|Nov)\b/i;
 // The three servers have numbers instead of names in Vietnamese; the server numbers the first of three equal master skills.
-const NUMBERED = ['Valhalla', 'Helheim', 'Midgard', 'Critical DMG Inc PowUp', 'Dark Spirit Str'];
+// Pre-con/Sub-con use numbered Vietnamese labels ("Đ.kiện 1"/"Đ.kiện 2") matching Game.vi.resx; error2 drops the trailing 2 ("Lỗi").
+const NUMBERED = ['Valhalla', 'Helheim', 'Midgard', 'Critical DMG Inc PowUp', 'Dark Spirit Str', 'Pre-con', 'Sub-con', 'error2'];
 
 test('every value which the game puts into a text is there in Vietnamese too', () => {
   const wrong = Object.entries(texts).filter(([english, vietnamese]) =>
