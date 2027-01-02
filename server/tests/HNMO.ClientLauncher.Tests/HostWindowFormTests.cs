@@ -510,7 +510,7 @@ public class HostWindowFormTests
             }
 
             Assert.That(GetPrivateField<Label>(form, "_kpiOnline").Text, Is.EqualTo("5"));
-            Assert.That(GetPrivateField<Label>(form, "_kpiRealms").Text, Is.EqualTo("2/3"));
+            Assert.That(GetPrivateField<Label>(form, "_kpiRealms").Text, Is.EqualTo("1/3"));
         }
         finally
         {
@@ -1397,7 +1397,7 @@ public class HostWindowFormTests
 
             Assert.That(card.Visible, Is.True);
             Assert.That(notice.Visible, Is.True);
-            Assert.That(notice.Text, Does.Contain(vi ? "5 phút" : "5 minutes"));
+            Assert.That(notice.Text, Does.Contain(vi ? "vài phút" : "a few minutes"));
 
             var startingSummary = JsonSerializer.SerializeToElement(new
             {
