@@ -593,7 +593,7 @@ public sealed class CombatHandler
             return true;
         }
 
-        if (this.IsBot && this.IsAssistingHumanPartyMember())
+        if (this.IsBot && BotFairnessRules.IsAssistingHumanPartyMember(this._player))
         {
             // When assisting a human party member on their chosen map, relax the solo safe-level
             // cap so the party bot fights alongside the player instead of idling and only buffing.
@@ -601,29 +601,6 @@ public sealed class CombatHandler
         }
 
         return IsSafeTarget(this._player, monster.Definition);
-    }
-
-    private bool IsAssistingHumanPartyMember()
-    {
-        if (this._player.Party is not { } party || this._player.CurrentMap is not { } map)
-        {
-            return false;
-        }
-
-        const int humanPartyAssistRange = 14;
-        foreach (var member in party.PartyList)
-        {
-            if (member is Player player
-                && player is not OfflinePlayer
-                && player.IsAlive
-                && ReferenceEquals(player.CurrentMap, map)
-                && player.IsInRange(this._player.Position, humanPartyAssistRange))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static bool HasMoreThanThirtyPercentHealth(Monster monster)

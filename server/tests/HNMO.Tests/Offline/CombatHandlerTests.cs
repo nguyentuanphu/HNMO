@@ -273,6 +273,35 @@ public class CombatHandlerTests
     }
 
     /// <summary>
+    /// N132: non-leader human party member within 14 cells qualifies; beyond 14 cells or all-bot party does not.
+    /// </summary>
+    [Test]
+    public async ValueTask IsAssistingHumanPartyMember_UsesCommonRuleForAllMembersAsync()
+    {
+        var bot = await this.CreateOfflinePlayerAsync().ConfigureAwait(false);
+        bot.Account!.IsBot = true;
+        bot.Position = this._origin;
+
+        var botLeader = await this.CreateOfflinePlayerAsync().ConfigureAwait(false);
+        botLeader.Account!.IsBot = true;
+        botLeader.Position = new Point((byte)(this._origin.X + 1), this._origin.Y);
+
+        var party = new Party(new PartyManager(0, new NullLogger<Party>()), 5, new NullLogger<Party>());
+        await party.AddAsync(botLeader).ConfigureAwait(false);
+        await party.AddAsync(bot).ConfigureAwait(false);
+        Assert.That(BotFairnessRules.IsAssistingHumanPartyMember(bot), Is.False);
+
+        var humanMember = await PlayerTestHelper.CreatePlayerAsync(this._gameContext).ConfigureAwait(false);
+        humanMember.CurrentMap = bot.CurrentMap;
+        humanMember.Position = new Point((byte)(this._origin.X + 20), this._origin.Y);
+        await party.AddAsync(humanMember).ConfigureAwait(false);
+        Assert.That(BotFairnessRules.IsAssistingHumanPartyMember(bot), Is.False);
+
+        humanMember.Position = new Point((byte)(this._origin.X + 12), this._origin.Y);
+        Assert.That(BotFairnessRules.IsAssistingHumanPartyMember(bot), Is.True);
+    }
+
+    /// <summary>
     /// Verifies a party bot assisting a nearby human party member relaxes the solo safe-level cap
     /// and attacks higher-level monsters instead of standing idle only casting buffs.
     /// </summary>
@@ -298,6 +327,8 @@ public class CombatHandlerTests
         var config = new BotMuHelperSettings();
         var clock = new ManualTimeProvider();
         var handler = new CombatHandler(bot, config, new MovementHandler(bot, config), clock);
+
+        Assert.That(BotFairnessRules.IsAssistingHumanPartyMember(bot), Is.True);
 
         await handler.PerformAttackAsync().ConfigureAwait(false);
         Assert.That(handler.CurrentTarget, Is.SameAs(strongMonster));
