@@ -105,8 +105,9 @@ class PackClientDataTests(unittest.TestCase):
 
             write_tree(second, {"Data/Local/Eng/Text.bmd": b"another text" * 50})
             three = mod.pack(second, second / "out")
+            self.assertEqual(len(one["packs"]), len(three["packs"]))
             changed = [
-                new["name"] for old, new in zip(one["packs"], three["packs"], strict=True) if old["sha256"] != new["sha256"]
+                new["name"] for old, new in zip(one["packs"], three["packs"]) if old["sha256"] != new["sha256"]
             ]
             self.assertEqual(changed, ["hnmo.pak"])
 
