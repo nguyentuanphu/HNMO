@@ -109,10 +109,19 @@ export function applyWebsiteBrand(value: unknown): void {
   for (const group of document.querySelectorAll<HTMLElement>('[data-brand-links]')) {
     group.hidden = !brand.websiteLink && !brand.discordLink;
   }
+  const nameEl = typeof document.querySelector === 'function' ? document.querySelector('[data-game-name]') : null;
+  const monogram = brandMonogram(nameEl?.textContent ?? undefined);
+  for (const crest of document.querySelectorAll<HTMLElement>('.crest')) {
+    crest.textContent = monogram;
+    crest.hidden = Boolean(brand.logoUrl);
+  }
   for (const logo of document.querySelectorAll<HTMLImageElement>('img[data-brand-logo]')) {
     logo.hidden = !brand.logoUrl;
     logo.referrerPolicy = 'no-referrer';
-    logo.addEventListener('error', () => { logo.hidden = true; }, { once: true });
+    logo.addEventListener('error', () => {
+      logo.hidden = true;
+      for (const crest of document.querySelectorAll<HTMLElement>('.crest')) crest.hidden = false;
+    }, { once: true });
     if (brand.logoUrl) logo.src = brand.logoUrl; else logo.removeAttribute('src');
   }
   const icons = document.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="shortcut icon"]');
@@ -149,4 +158,12 @@ export function applyWebsiteBrand(value: unknown): void {
     root.style.removeProperty('--theme-art');
     delete root.dataset.brandBackground;
   }
+}
+
+/** First letter or digit of the server's name, uppercased (matching HostBrandSettings.Monogram). */
+export function brandMonogram(name: string | undefined): string {
+  for (const ch of (name ?? '').trim()) {
+    if (/[\p{L}\p{N}]/u.test(ch)) return ch.toUpperCase();
+  }
+  return 'H';
 }
