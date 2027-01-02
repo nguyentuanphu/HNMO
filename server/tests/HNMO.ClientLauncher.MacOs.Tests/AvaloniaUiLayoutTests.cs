@@ -98,6 +98,7 @@ public sealed class AvaloniaUiLayoutTests
                 },
                 autoRefreshOnOpen: false);
 
+            win.MacGpuProbeForTests = () => true;
             win.SwitchLanguage(LauncherLanguage.Vietnamese);
             Assert.That(win.CurrentLanguage, Is.EqualTo(LauncherLanguage.Vietnamese));
 
@@ -227,6 +228,7 @@ public sealed class AvaloniaUiLayoutTests
                 autoRefreshOnOpen: false)
             {
                 UserConfigRootForTests = configDir,
+                MacGpuProbeForTests = () => true,
             };
 
             win.SwitchLanguage(LauncherLanguage.Vietnamese);
@@ -255,6 +257,117 @@ public sealed class AvaloniaUiLayoutTests
                 catch (IOException)
                 {
                 }
+            }
+        }
+    }
+
+    [Test]
+    public void TryLaunchSelectedServer_WhenMacGpuTooOld_DoesNotStartAndShowsExactTextEnVi()
+    {
+        if (ShouldSkipAvaloniaUi())
+        {
+            return;
+        }
+
+        EnsureAvaloniaInitialized();
+
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"hnmo-mac-gpu-{Guid.NewGuid():N}");
+        var clientDir = Path.Combine(tempRoot, "client");
+        var userDir = Path.Combine(tempRoot, "user");
+        Directory.CreateDirectory(Path.Combine(clientDir, "HNMO-game.app", "Contents", "MacOS"));
+        Directory.CreateDirectory(Path.Combine(clientDir, "Data"));
+        Directory.CreateDirectory(userDir);
+        File.WriteAllBytes(Path.Combine(clientDir, "HNMO-game.app", "Contents", "MacOS", "Main"), new byte[] { 1, 2, 3 });
+        File.WriteAllBytes(Path.Combine(clientDir, "Data", "hnmo.pak"), new byte[] { 1 });
+        File.WriteAllText(Path.Combine(clientDir, "version.txt"), "1.0.9\n");
+        try
+        {
+            var startCalls = 0;
+            var win = new MainWindow(
+                initialJoinUri: null,
+                overrideClientRoot: clientDir,
+                overrideUserDataDir: userDir,
+                processStarter: _ =>
+                {
+                    startCalls++;
+                    return null;
+                },
+                autoRefreshOnOpen: false)
+            {
+                MacGpuProbeForTests = () => false,
+            };
+
+            Assert.That(win.HandleIncomingJoinUri("hnmo://join?host=realm.hnmo.vn&port=44406&name=Alpha&season=classic"), Is.True);
+
+            win.SwitchLanguage(LauncherLanguage.English);
+            Assert.That(win.TryLaunchSelectedServer(), Is.False);
+            Assert.That(startCalls, Is.EqualTo(0));
+            var statusText = win.FindControl<Avalonia.Controls.TextBlock>("StatusFeedbackText")?.Text;
+            Assert.That(statusText, Is.EqualTo("This Mac's graphics chip is too old for the installed game. You can play in the browser."));
+
+            win.SwitchLanguage(LauncherLanguage.Vietnamese);
+            Assert.That(win.TryLaunchSelectedServer(), Is.False);
+            Assert.That(startCalls, Is.EqualTo(0));
+            statusText = win.FindControl<Avalonia.Controls.TextBlock>("StatusFeedbackText")?.Text;
+            Assert.That(statusText, Is.EqualTo("Chip đồ họa của máy Mac này quá cũ để chạy bản cài đặt. Bạn có thể chơi trên trình duyệt."));
+
+            win.Close();
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                try { Directory.Delete(tempRoot, recursive: true); } catch (IOException) { }
+            }
+        }
+    }
+
+    [Test]
+    public void TryLaunchSelectedServer_WhenMacGpuCheckFails_StartsGameAsToday()
+    {
+        if (ShouldSkipAvaloniaUi())
+        {
+            return;
+        }
+
+        EnsureAvaloniaInitialized();
+
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"hnmo-mac-gpu-{Guid.NewGuid():N}");
+        var clientDir = Path.Combine(tempRoot, "client");
+        var userDir = Path.Combine(tempRoot, "user");
+        Directory.CreateDirectory(Path.Combine(clientDir, "HNMO-game.app", "Contents", "MacOS"));
+        Directory.CreateDirectory(Path.Combine(clientDir, "Data"));
+        Directory.CreateDirectory(userDir);
+        File.WriteAllBytes(Path.Combine(clientDir, "HNMO-game.app", "Contents", "MacOS", "Main"), new byte[] { 1, 2, 3 });
+        File.WriteAllBytes(Path.Combine(clientDir, "Data", "hnmo.pak"), new byte[] { 1 });
+        File.WriteAllText(Path.Combine(clientDir, "version.txt"), "1.0.9\n");
+        try
+        {
+            System.Diagnostics.ProcessStartInfo? captured = null;
+            var win = new MainWindow(
+                initialJoinUri: null,
+                overrideClientRoot: clientDir,
+                overrideUserDataDir: userDir,
+                processStarter: psi =>
+                {
+                    captured = psi;
+                    return null;
+                },
+                autoRefreshOnOpen: false)
+            {
+                MacGpuProbeForTests = () => null,
+            };
+
+            Assert.That(win.HandleIncomingJoinUri("hnmo://join?host=realm.hnmo.vn&port=44406&name=Alpha&season=classic"), Is.True);
+            Assert.That(win.TryLaunchSelectedServer(), Is.True);
+            Assert.That(captured, Is.Not.Null);
+            win.Close();
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                try { Directory.Delete(tempRoot, recursive: true); } catch (IOException) { }
             }
         }
     }

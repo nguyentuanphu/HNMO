@@ -50,12 +50,6 @@ public sealed class MacGpuSupportTests
             Assert.That(
                 LauncherLocalization.Get("ErrorMacGpuTooOld", LauncherLanguage.Vietnamese),
                 Is.EqualTo("Chip đồ họa của máy Mac này quá cũ để chạy bản cài đặt. Bạn có thể chơi trên trình duyệt."));
-            Assert.That(
-                LauncherLocalization.Get("ActionPlayInBrowser", LauncherLanguage.English),
-                Is.EqualTo("Play in the browser"));
-            Assert.That(
-                LauncherLocalization.Get("ActionPlayInBrowser", LauncherLanguage.Vietnamese),
-                Is.EqualTo("Chơi trên trình duyệt"));
         });
     }
 

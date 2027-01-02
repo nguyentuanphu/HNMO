@@ -1827,6 +1827,13 @@ public sealed partial class MainWindow : Window
                 break;
 
             case PrimaryCtaAction.UpdateAndPlay:
+                if (OperatingSystem.IsMacOS() && MacGpuSupport.Check(this.MacGpuProbeForTests) == MacGpuCheckResult.TooOld)
+                {
+                    this._lastErrorOrInfo = LauncherLocalization.Get("ErrorMacGpuTooOld", this._language);
+                    this.RenderAllUi();
+                    return;
+                }
+
                 if (await this.ApplyAvailableUpdateAsync(ct).ConfigureAwait(true) && !this._isClosed && !ct.IsCancellationRequested)
                 {
                     this.TryLaunchSelectedServer();
@@ -1835,6 +1842,13 @@ public sealed partial class MainWindow : Window
                 break;
 
             case PrimaryCtaAction.DownloadClient:
+                if (OperatingSystem.IsMacOS() && MacGpuSupport.Check(this.MacGpuProbeForTests) == MacGpuCheckResult.TooOld)
+                {
+                    this._lastErrorOrInfo = LauncherLocalization.Get("ErrorMacGpuTooOld", this._language);
+                    this.RenderAllUi();
+                    return;
+                }
+
                 if (this._selectedServer?.SupportLinks?.DownloadUrl is { } dl)
                 {
                     _ = ExternalBrowserOpener.TryOpen(dl);
