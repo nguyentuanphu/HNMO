@@ -6,38 +6,91 @@ namespace HNMO.GameLogic.MiniGames;
 
 using System.Threading;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views;
 using HNMO.Pathfinding;
 
 /// <summary>
 /// Connects <see cref="ArcaBattleEngine"/> to the live game: NPC registration, battle map entry,
-/// player score broadcasts, and exactly-once winner reward payout.
+/// player score broadcasts, and durable per-(battle, player) winner reward payout.
 /// </summary>
 public sealed class ArcaBattleSession
 {
+    /// <summary>Default state file name used with <see cref="IHnmoStateStore"/>.</summary>
+    public const string DefaultStateFile = "arca-battle-rewards.json";
+
+    private const string StateSectionKey = "rewards";
+
     private readonly Lock _gate = new();
     private readonly Dictionary<string, string> _playerGuilds = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Player> _enteredPlayers = new(StringComparer.OrdinalIgnoreCase);
-    private int _rewardsGranted;
+    private readonly IHnmoStateStore _stateStore;
+    private readonly string _stateFile;
+    private readonly IClock _clock;
+    private string _battleId = Guid.NewGuid().ToString("N");
+
+    /// <summary>Initializes a new instance of the <see cref="ArcaBattleSession"/> class with an in-memory reward store.</summary>
+    public ArcaBattleSession()
+        : this(new InMemoryRewardStore(), DefaultStateFile, SystemClock.Instance)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="ArcaBattleSession"/> class with a durable reward store.</summary>
+    /// <param name="stateStore">State store used to persist per-(battle, player) reward records.</param>
+    /// <param name="stateFile">State file name.</param>
+    /// <param name="clock">Clock for timestamps.</param>
+    public ArcaBattleSession(IHnmoStateStore stateStore, string? stateFile = null, IClock? clock = null)
+    {
+        this._stateStore = stateStore ?? throw new ArgumentNullException(nameof(stateStore));
+        this._stateFile = string.IsNullOrWhiteSpace(stateFile) ? DefaultStateFile : stateFile;
+        this._clock = clock ?? SystemClock.Instance;
+    }
 
     /// <summary>Gets the underlying battle engine.</summary>
     public ArcaBattleEngine Engine { get; } = new();
 
+    /// <summary>Gets the current battle identifier.</summary>
+    public string BattleId
+    {
+        get
+        {
+            lock (this._gate)
+            {
+                return this._battleId;
+            }
+        }
+    }
+
     /// <summary>Gets the current phase.</summary>
     public ArcaBattlePhase Phase => this.Engine.Phase;
 
-    /// <summary>Gets a value indicating whether winner rewards have already been granted.</summary>
-    public bool RewardsGranted => Volatile.Read(ref this._rewardsGranted) != 0;
+    /// <summary>Gets a value indicating whether all recorded rewards for the current battle have been granted.</summary>
+    public bool RewardsGranted
+    {
+        get
+        {
+            var battleId = this.BattleId;
+            var state = this._stateStore.Read<ArcaBattleRewardState>(this._stateFile, StateSectionKey);
+            if (state is null)
+            {
+                return false;
+            }
 
-    /// <summary>Opens registration and clears prior participants and reward state.</summary>
+            var matching = state.Records.Values.Where(x => string.Equals(x.BattleId, battleId, StringComparison.OrdinalIgnoreCase)).ToList();
+            return matching.Count > 0 && matching.All(x => x.Status == ArcaBattleRewardStatus.Granted);
+        }
+    }
+
+    /// <summary>Opens registration and clears prior participants for a new battle.</summary>
     /// <param name="duration">Battle duration.</param>
-    public void OpenRegistration(TimeSpan? duration = null)
+    /// <param name="battleId">Optional explicit battle ID (auto-generated when omitted).</param>
+    public void OpenRegistration(TimeSpan? duration = null, string? battleId = null)
     {
         lock (this._gate)
         {
             this._playerGuilds.Clear();
             this._enteredPlayers.Clear();
-            Volatile.Write(ref this._rewardsGranted, 0);
+            this._battleId = string.IsNullOrWhiteSpace(battleId) ? Guid.NewGuid().ToString("N") : battleId;
             this.Engine.OpenRegistration(duration);
         }
     }
@@ -62,6 +115,29 @@ public sealed class ArcaBattleSession
             }
 
             this._playerGuilds[charName] = guildName;
+            return true;
+        }
+    }
+
+    /// <summary>Registers a character by name (including offline members).</summary>
+    /// <param name="characterName">The character name.</param>
+    /// <param name="guildName">The guild name.</param>
+    /// <returns><c>true</c> if registered.</returns>
+    public bool TryRegisterCharacter(string characterName, string guildName)
+    {
+        if (string.IsNullOrWhiteSpace(characterName) || string.IsNullOrWhiteSpace(guildName))
+        {
+            return false;
+        }
+
+        lock (this._gate)
+        {
+            if (!this.Engine.TryRegister(guildName, characterName))
+            {
+                return false;
+            }
+
+            this._playerGuilds[characterName] = guildName;
             return true;
         }
     }
@@ -154,57 +230,250 @@ public sealed class ArcaBattleSession
         return recipients.Length;
     }
 
-    /// <summary>Grants rewards to all entered members of the winning guild exactly once.</summary>
-    /// <param name="grantReward">Callback invoked once per winning participant with the player and final winning score.</param>
-    /// <returns>Number of winners rewarded (0 if already rewarded, no winner, or battle not ended).</returns>
-    public async ValueTask<int> TryGrantWinnerRewardsOnceAsync(Func<Player, int, ValueTask> grantReward)
+    /// <summary>
+    /// Persists a <see cref="ArcaBattleRewardStatus.Pending"/> record for every registered member of the winning guild
+    /// (online or offline), then attempts delivery for online entered winners. Failed or bag-full deliveries stay
+    /// <see cref="ArcaBattleRewardStatus.Pending"/> for retry or next login; granted rewards are never paid twice.
+    /// </summary>
+    /// <param name="grantReward">Callback returning <c>true</c> if the reward was handed over, or <c>false</c> (e.g. bag full) to keep it pending.</param>
+    /// <returns>Number of winners newly granted on this call.</returns>
+    public async ValueTask<int> TryGrantWinnerRewardsOnceAsync(Func<Player, int, ValueTask<bool>> grantReward)
     {
         ArgumentNullException.ThrowIfNull(grantReward);
 
-        List<Player> winners;
-        int winnerScore;
+        this.RecordWinnersPending();
+
+        List<(string Name, Player Player)> onlineWinners;
+        string battleId;
         lock (this._gate)
         {
             if (this.Engine.Phase != ArcaBattlePhase.Ended
-                || this.Engine.LastResult is not { WinnerGuild: { } winnerGuild, WinnerScore: var score })
+                || this.Engine.LastResult is not { WinnerGuild: { } winnerGuild })
             {
                 return 0;
             }
 
-            if (Interlocked.CompareExchange(ref this._rewardsGranted, 1, 0) != 0)
-            {
-                return 0;
-            }
-
-            winnerScore = score;
-            winners = [];
+            battleId = this._battleId;
+            onlineWinners = [];
             foreach (var (charName, player) in this._enteredPlayers)
             {
                 if (this._playerGuilds.TryGetValue(charName, out var guild)
                     && string.Equals(guild, winnerGuild, StringComparison.OrdinalIgnoreCase))
                 {
-                    winners.Add(player);
+                    onlineWinners.Add((charName, player));
                 }
             }
         }
 
-        for (var i = 0; i < winners.Count; i++)
+        var grantedCount = 0;
+        for (var i = 0; i < onlineWinners.Count; i++)
         {
-            await grantReward(winners[i], winnerScore).ConfigureAwait(false);
+            var (name, player) = onlineWinners[i];
+            if (await this.TryDeliverOneAsync(battleId, name, player, grantReward).ConfigureAwait(false))
+            {
+                grantedCount++;
+            }
         }
 
-        return winners.Count;
+        return grantedCount;
     }
 
-    /// <summary>Resets the session back to idle.</summary>
+    /// <summary>Delivers all owed (<see cref="ArcaBattleRewardStatus.Pending"/>) rewards for <paramref name="player"/> across restarts and logins.</summary>
+    /// <param name="player">The player claiming owed rewards.</param>
+    /// <param name="grantReward">Callback returning <c>true</c> if delivered, or <c>false</c> if it must remain pending (e.g. bag full).</param>
+    /// <returns>Number of pending rewards delivered on this call.</returns>
+    public async ValueTask<int> ClaimPendingRewardsOnLoginAsync(Player player, Func<Player, int, ValueTask<bool>> grantReward)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(grantReward);
+
+        var charName = player.SelectedCharacter?.Name;
+        if (string.IsNullOrWhiteSpace(charName))
+        {
+            return 0;
+        }
+
+        var state = this._stateStore.Read<ArcaBattleRewardState>(this._stateFile, StateSectionKey);
+        if (state is null)
+        {
+            return 0;
+        }
+
+        var pendingBattleIds = state.Records.Values
+            .Where(x => string.Equals(x.CharacterName, charName, StringComparison.OrdinalIgnoreCase)
+                && x.Status == ArcaBattleRewardStatus.Pending)
+            .Select(x => x.BattleId)
+            .ToList();
+
+        var grantedCount = 0;
+        for (var i = 0; i < pendingBattleIds.Count; i++)
+        {
+            if (await this.TryDeliverOneAsync(pendingBattleIds[i], charName, player, grantReward).ConfigureAwait(false))
+            {
+                grantedCount++;
+            }
+        }
+
+        return grantedCount;
+    }
+
+    /// <summary>Gets the persisted reward record for a battle and character, if any.</summary>
+    /// <param name="battleId">The battle identifier.</param>
+    /// <param name="characterName">The character name.</param>
+    /// <returns>The record, or <c>null</c>.</returns>
+    public ArcaBattleRewardRecord? GetRewardRecord(string battleId, string characterName)
+    {
+        var state = this._stateStore.Read<ArcaBattleRewardState>(this._stateFile, StateSectionKey);
+        return state is not null && state.Records.TryGetValue(MakeKey(battleId, characterName), out var rec) ? rec : null;
+    }
+
+    /// <summary>Resets the in-memory session back to idle without erasing durable reward history.</summary>
     public void Reset()
     {
         lock (this._gate)
         {
             this._playerGuilds.Clear();
             this._enteredPlayers.Clear();
-            Volatile.Write(ref this._rewardsGranted, 0);
             this.Engine.Reset();
+        }
+    }
+
+    private static string MakeKey(string battleId, string characterName) => $"{battleId}|{characterName}";
+
+    private void RecordWinnersPending()
+    {
+        List<(string BattleId, string CharName, string Guild, int Score)> toRecord = [];
+        var now = this._clock.UtcNow;
+        lock (this._gate)
+        {
+            if (this.Engine.Phase != ArcaBattlePhase.Ended
+                || this.Engine.LastResult is not { WinnerGuild: { } winnerGuild, WinnerScore: var score })
+            {
+                return;
+            }
+
+            foreach (var (charName, guild) in this._playerGuilds)
+            {
+                if (string.Equals(guild, winnerGuild, StringComparison.OrdinalIgnoreCase))
+                {
+                    toRecord.Add((this._battleId, charName, guild, score));
+                }
+            }
+        }
+
+        if (toRecord.Count == 0)
+        {
+            return;
+        }
+
+        this._stateStore.Update<ArcaBattleRewardState>(this._stateFile, StateSectionKey, current =>
+        {
+            var next = current ?? new ArcaBattleRewardState();
+            for (var i = 0; i < toRecord.Count; i++)
+            {
+                var item = toRecord[i];
+                var key = MakeKey(item.BattleId, item.CharName);
+                if (!next.Records.ContainsKey(key))
+                {
+                    next.Records[key] = new ArcaBattleRewardRecord
+                    {
+                        BattleId = item.BattleId,
+                        CharacterName = item.CharName,
+                        GuildName = item.Guild,
+                        WinnerScore = item.Score,
+                        Status = ArcaBattleRewardStatus.Pending,
+                        RecordedAtUtc = now,
+                    };
+                }
+            }
+
+            return next;
+        });
+    }
+
+    private async ValueTask<bool> TryDeliverOneAsync(string battleId, string characterName, Player player, Func<Player, int, ValueTask<bool>> grantReward)
+    {
+        var key = MakeKey(battleId, characterName);
+        var score = 0;
+        var claimed = false;
+
+        this._stateStore.Update<ArcaBattleRewardState>(this._stateFile, StateSectionKey, current =>
+        {
+            var next = current ?? new ArcaBattleRewardState();
+            if (next.Records.TryGetValue(key, out var rec) && rec.Status == ArcaBattleRewardStatus.Pending)
+            {
+                rec.Status = ArcaBattleRewardStatus.InProgress;
+                score = rec.WinnerScore;
+                claimed = true;
+            }
+
+            return next;
+        });
+
+        if (!claimed)
+        {
+            return false;
+        }
+
+        var delivered = false;
+        try
+        {
+            delivered = await grantReward(player, score).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // Leave record Pending so the player can claim it on retry or next login.
+        catch
+#pragma warning restore CA1031
+        {
+            delivered = false;
+        }
+
+        var now = this._clock.UtcNow;
+        this._stateStore.Update<ArcaBattleRewardState>(this._stateFile, StateSectionKey, current =>
+        {
+            var next = current ?? new ArcaBattleRewardState();
+            if (next.Records.TryGetValue(key, out var rec))
+            {
+                if (delivered)
+                {
+                    rec.Status = ArcaBattleRewardStatus.Granted;
+                    rec.GrantedAtUtc = now;
+                }
+                else
+                {
+                    rec.Status = ArcaBattleRewardStatus.Pending;
+                }
+            }
+
+            return next;
+        });
+
+        return delivered;
+    }
+
+    private sealed class InMemoryRewardStore : IHnmoStateStore
+    {
+        private readonly Lock _lock = new();
+        private readonly Dictionary<string, object?> _sections = new(StringComparer.Ordinal);
+
+        public T? Read<T>(string? fileName, string sectionKey)
+            where T : class
+        {
+            lock (this._lock)
+            {
+                return this._sections.TryGetValue($"{fileName}:{sectionKey}", out var value) ? value as T : null;
+            }
+        }
+
+        public T Update<T>(string? fileName, string sectionKey, Func<T?, T> updater)
+            where T : class
+        {
+            lock (this._lock)
+            {
+                var key = $"{fileName}:{sectionKey}";
+                var next = updater(this._sections.TryGetValue(key, out var value) ? value as T : null);
+                this._sections[key] = next;
+                return next;
+            }
         }
     }
 }

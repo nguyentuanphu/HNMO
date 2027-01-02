@@ -104,12 +104,12 @@ internal sealed class Batch83Tests : ActionTestBase
             session.TryGrantWinnerRewardsOnceAsync((p, score) =>
             {
                 Interlocked.Increment(ref payouts);
-                return default;
+                return ValueTask.FromResult(true);
             }).AsTask(),
             session.TryGrantWinnerRewardsOnceAsync((p, score) =>
             {
                 Interlocked.Increment(ref payouts);
-                return default;
+                return ValueTask.FromResult(true);
             }).AsTask()).ConfigureAwait(false);
 
         Assert.Multiple(() =>
