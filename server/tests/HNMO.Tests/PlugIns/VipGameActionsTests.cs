@@ -294,23 +294,31 @@ public class VipGameActionsTests
         var game = this._player.GameContext;
         await game.AddPlayerAsync(this._player).ConfigureAwait(false);
         game.PlugInManager.RegisterPlugIn<IPlayerStateChangedPlugIn, UltimateAutoPlayPlugIn>();
-        game.PlugInManager.RegisterPlugIn<IPeriodicTaskPlugIn, UltimateAutoPlayPlugIn>();
         game.PlugInManager.ActivatePlugIn<UltimateAutoPlayPlugIn>();
         var uapPlugIn = UltimateAutoPlayPlugIn.Get(game)!;
         uapPlugIn.Configuration = new UltimateAutoPlayConfiguration();
 
+        var sentLock = new object();
         var sentPolicies = new List<string>();
         var uapView = this._player.ViewPlugIns.GetPlugIn<IHnmoUltimateAutoPlayViewPlugIn>()!;
         Mock.Get(uapView)
             .Setup(v => v.ShowUltimateAutoPlayPolicyAsync(It.IsAny<string>()))
-            .Callback<string>(sentPolicies.Add)
+            .Callback<string>(json => { lock (sentLock) { sentPolicies.Add(json); } })
             .Returns(ValueTask.CompletedTask);
+
+        (int Count, string Last) SnapshotPolicies()
+        {
+            lock (sentLock)
+            {
+                return (sentPolicies.Count, sentPolicies[^1]);
+            }
+        }
 
         // Initial world entry sends isVip: false.
         await uapPlugIn.PlayerStateChangedAsync(this._player, PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false);
-        var countAfterEntry = sentPolicies.Count;
+        var (countAfterEntry, initialJson) = SnapshotPolicies();
         Assert.That(countAfterEntry, Is.GreaterThanOrEqualTo(1));
-        using (var initialDoc = JsonDocument.Parse(sentPolicies[^1]))
+        using (var initialDoc = JsonDocument.Parse(initialJson))
         {
             Assert.That(initialDoc.RootElement.GetProperty("isVip").GetBoolean(), Is.False);
         }
@@ -318,9 +326,9 @@ public class VipGameActionsTests
         // Buying VIP in-game pushes isVip: true immediately without re-logging or opening Alt+Z.
         var purchase = await this._actions.HandleAsync(this._player, await this.SelectionAsync().ConfigureAwait(false)).ConfigureAwait(false);
         Assert.That(purchase, Is.Not.Null);
-        var countAfterPurchase = sentPolicies.Count;
+        var (countAfterPurchase, vipJson) = SnapshotPolicies();
         Assert.That(countAfterPurchase, Is.GreaterThan(countAfterEntry));
-        using (var vipDoc = JsonDocument.Parse(sentPolicies[^1]))
+        using (var vipDoc = JsonDocument.Parse(vipJson))
         {
             Assert.That(vipDoc.RootElement.GetProperty("isVip").GetBoolean(), Is.True);
         }
@@ -330,16 +338,16 @@ public class VipGameActionsTests
         this._player.RefreshAccountAttributeGrants();
         uapPlugIn.ForceStart();
         await uapPlugIn.ExecuteTaskAsync((GameContext)game).ConfigureAwait(false);
-        var countAfterExpiry = sentPolicies.Count;
+        var (countAfterExpiry, expiredJson) = SnapshotPolicies();
         Assert.That(countAfterExpiry, Is.GreaterThan(countAfterPurchase));
-        using (var expiredDoc = JsonDocument.Parse(sentPolicies[^1]))
+        using (var expiredDoc = JsonDocument.Parse(expiredJson))
         {
             Assert.That(expiredDoc.RootElement.GetProperty("isVip").GetBoolean(), Is.False);
         }
 
         uapPlugIn.ForceStart();
         await uapPlugIn.ExecuteTaskAsync((GameContext)game).ConfigureAwait(false);
-        Assert.That(sentPolicies, Has.Count.EqualTo(countAfterExpiry));
+        Assert.That(SnapshotPolicies().Count, Is.EqualTo(countAfterExpiry));
     }
 
     private async ValueTask<VipGameRequest> SelectionAsync()
