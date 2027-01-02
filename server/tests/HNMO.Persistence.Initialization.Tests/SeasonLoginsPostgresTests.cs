@@ -679,7 +679,7 @@ internal sealed class SeasonLoginsPostgresTests
                 var runtimeLog = this.ReadLogFrom(runtimeLogOffset);
                 Assert.Multiple(() =>
                 {
-                    Assert.That(runtimeLog, Does.Not.Contain("42501"));
+                    Assert.That(ContainsPermissionDeniedErrorCode(runtimeLog), Is.False, "Unexpected SQLSTATE 42501 in PostgreSQL log.");
                     Assert.That(runtimeLog, Does.Not.Contain("permission denied").IgnoreCase);
                     Assert.That(runtimeLog, Does.Not.Contain("CREATE TABLE").IgnoreCase);
                     Assert.That(runtimeLog, Does.Not.Contain("CREATE SCHEMA").IgnoreCase);
@@ -704,6 +704,14 @@ internal sealed class SeasonLoginsPostgresTests
             }
         }
     }
+
+    /// <summary>Checks whether a PostgreSQL log contains SQLSTATE error code <c>42501</c> (not arbitrary digits like timestamps).</summary>
+    /// <param name="log">The PostgreSQL log text.</param>
+    /// <returns><see langword="true"/> when a <c>42501</c> error code is present.</returns>
+    internal static bool ContainsPermissionDeniedErrorCode(string log)
+        => System.Text.RegularExpressions.Regex.IsMatch(
+            log,
+            @"(?i)(?:\bsqlstate\b[\s:=]+|\bcode\b[\s:=]+|\berror\b\s*:\s*|,\s*)42501\b|\b42501\s*:");
 
     /// <summary>
     /// Two different HNMO folders sharing one external PostgreSQL cluster create distinct folder-scoped roles:
