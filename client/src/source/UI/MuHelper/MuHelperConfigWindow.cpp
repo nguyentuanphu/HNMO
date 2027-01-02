@@ -985,7 +985,7 @@ void CMuHelperConfigWindow::ResetConfig(bool allOff)
 {
     ConfigData& c = UI::MuHelper::StagedConfig();
 
-    c.iHuntingRange = allOff ? 0 : std::min(6, MaxHuntingRange);
+    c.iHuntingRange = std::min(6, MaxHuntingRange);
 
     c.iMaxSecondsAway = 0;
     c.bLongRangeCounterAttack = false;
@@ -1014,7 +1014,7 @@ void CMuHelperConfigWindow::ResetConfig(bool allOff)
     c.iDarkRavenMode = PET_ATTACK_CEASE;
     c.bRepairItem = false;
 
-    c.iObtainingRange = allOff ? 0 : 8;
+    c.iObtainingRange = 8;
     c.bPickAllItems = !allOff;
     c.bPickSelectItems = false;
     c.bPickZen = false;
@@ -1679,7 +1679,7 @@ void CMuHelperConfigWindow::SyncRmlModel()
             ? Tx("Tier: Higher VIP (All Unlocked)", "Hạng: VIP cao (Mở toàn bộ)")
             : (pol.vipLevel >= 1
                 ? Tx("Tier: VIP (Extras open, full features need VIP 2+)", "Hạng: VIP (tính năng đầy đủ cần VIP 2+)")
-                : Tx("Tier: Free (Standard only)", "Hạng: Miễn phí (Cơ bản)")));
+                : Rml::String()));
     hnmo.preset = static_cast<int>(hs.preset);
     hnmo.extrasTownAllowed = pol.enabled && pol.extrasTown.allowed;
     hnmo.manaSdAllowed = pol.enabled && pol.manaSdPotions.allowed;
@@ -1724,10 +1724,31 @@ void CMuHelperConfigWindow::SyncRmlModel()
         ? Tx("Stops at reset ", "Dừng ở lần reset ") + std::to_string(prefs.autoResetStopAt)
         : Tx("No stop limit (works in game too)", "Không giới hạn (chạy cả khi đang chơi)");
     {
-        char splitBuf[96];
-        std::snprintf(splitBuf, sizeof(splitBuf), "STR %d%% · AGI %d%% · VIT %d%% · ENE %d%% · CMD %d%%",
-                      prefs.strPercent, prefs.agiPercent, prefs.vitPercent, prefs.enePercent, prefs.cmdPercent);
-        hnmo.autoStatDesc = splitBuf;
+        const int totalSplit = prefs.strPercent + prefs.agiPercent + prefs.vitPercent + prefs.enePercent + prefs.cmdPercent;
+        if (totalSplit <= 0)
+        {
+            hnmo.autoStatDesc.clear();
+        }
+        else
+        {
+            std::string desc;
+            auto addPart = [&](const char* en, const char* vi, int pct)
+            {
+                if (pct <= 0)
+                    return;
+                if (!desc.empty())
+                    desc += ", ";
+                desc += Tx(en, vi);
+                desc += " ";
+                desc += std::to_string(pct);
+            };
+            addPart("Strength", "Sức mạnh", prefs.strPercent);
+            addPart("Agility", "Nhanh nhẹn", prefs.agiPercent);
+            addPart("Vitality", "Thể lực", prefs.vitPercent);
+            addPart("Energy", "Năng lượng", prefs.enePercent);
+            addPart("Command", "Mệnh lệnh", prefs.cmdPercent);
+            hnmo.autoStatDesc = desc;
+        }
     }
     hnmo.antiPkDesc = hs.retreatHpPercent > 0
         ? Tx("Retreat below ", "Rút lui khi máu dưới ") + std::to_string(hs.retreatHpPercent) + "%"

@@ -1156,6 +1156,20 @@ public sealed class HostBrandSettings
             ? (string.IsNullOrWhiteSpace(this.LogoVersion) ? "/website/brand-logo" : $"/website/brand-logo?v={Uri.EscapeDataString(this.LogoVersion.Trim())}")
             : string.Empty;
 
+    /// <summary>Gets the effective public website icon URL for bridge/web consumers, or empty when no uploaded icon is stored.</summary>
+    [JsonIgnore]
+    public string EffectiveWebsiteIconUrl =>
+        !string.IsNullOrWhiteSpace(this.IconFileName)
+            ? (string.IsNullOrWhiteSpace(this.IconVersion) ? "/website/brand-icon" : $"/website/brand-icon?v={Uri.EscapeDataString(this.IconVersion.Trim())}")
+            : string.Empty;
+
+    /// <summary>Gets the effective public website background URL for bridge/web consumers, or empty when no uploaded background is stored.</summary>
+    [JsonIgnore]
+    public string EffectiveWebsiteBackgroundUrl =>
+        !string.IsNullOrWhiteSpace(this.BackgroundFileName)
+            ? (string.IsNullOrWhiteSpace(this.BackgroundVersion) ? "/website/brand-background" : $"/website/brand-background?v={Uri.EscapeDataString(this.BackgroundVersion.Trim())}")
+            : string.Empty;
+
     /// <summary>Gets the effective AdminPanel logo URL, or empty when no uploaded logo is stored.</summary>
     [JsonIgnore]
     public string EffectiveAdminLogoUrl =>

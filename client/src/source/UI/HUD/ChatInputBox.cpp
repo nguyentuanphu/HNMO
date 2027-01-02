@@ -17,7 +17,11 @@
 #include "Engine/Object/ZzzOpenData.h"
 #include "World/MapInfra/MapManager.h"
 #include "Engine/Object/ZzzInterface.h"
+#include "Data/GameConfig/GameConfig.h"
 #include "GameLogic/Items/ItemCategories.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "UI/QoL/EquipmentInspectWindow.h"
 
 #ifdef _EDITOR
 #include "imgui.h"
@@ -374,6 +378,54 @@ bool mu::ui::window::CChatInputBox::UpdateKeyEvent()
 
         if (wcslen(szChatText) != 0)
         {
+            const std::string utf8Chat = StringUtils::WideToNarrow(szChatText);
+            if (utf8Chat == "/inspect" || utf8Chat.rfind("/inspect ", 0) == 0)
+            {
+                auto& inspectWin = UI::QoL::GlobalEquipmentInspectWindow();
+                const bool isVi = GameConfig::GetInstance().IsVietnamese();
+                if (inspectWin.IsFeatureEnabled())
+                {
+                    if (const auto target = inspectWin.ParseInspectSlashCommand(utf8Chat))
+                    {
+                        const auto& s9State = GameLogic::SeasonNine::SeasonNineClientState::Instance();
+                        std::string_view season = "s6.3";
+                        switch (GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm())
+                        {
+                        case GameLogic::SeasonNine::RealmKey::Classic:
+                            season = "classic";
+                            break;
+                        case GameLogic::SeasonNine::RealmKey::SeasonNine:
+                            season = "s9";
+                            break;
+                        case GameLogic::SeasonNine::RealmKey::Arena:
+                            season = "arena";
+                            break;
+                        case GameLogic::SeasonNine::RealmKey::SeasonSix:
+                        default:
+                            season = s9State.IsClassicRealm()
+                                ? "classic"
+                                : (s9State.IsSeasonNineRealm() ? "s9" : "s6.3");
+                            break;
+                        }
+                        const std::int64_t nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                            std::chrono::steady_clock::now().time_since_epoch()).count();
+                        UI::QoL::TargetProximityContext prox{season, season, gMapManager.WorldActive, gMapManager.WorldActive, 0, true};
+                        inspectWin.RequestInspect(*target, season, season, isVi ? "vi" : "en", prox, nowMs);
+                    }
+                    else
+                    {
+                        g_pSystemLogBox->AddText(
+                            isVi ? L"Dùng: /inspect <TênNhânVật> hoặc Alt+Chuột phải vào người chơi."
+                                 : L"Usage: /inspect <CharacterName> or Alt+Right-click a player.",
+                            mu::ui::window::TYPE_SYSTEM_MESSAGE);
+                    }
+                    SetFieldText("chat_field", L"");
+                    m_iCurChatHistory = m_iCurWhisperIDHistory = 0;
+                    SaveIMEStatus();
+                    g_pNewUISystem->Hide(mu::ui::window::INTERFACE_CHATINPUTBOX);
+                    return false;
+                }
+            }
             if (!CheckCommand(szChatText))
             {
                 {

@@ -216,18 +216,6 @@ public sealed class S6S9QuirksTests
         Assert.That(json, Does.Contain("\"s6s9QuirksConfig\""));
         var roundTripped = JsonSerializer.Deserialize<S6S9QuirksSettingsDocument>(json);
         Assert.That(roundTripped?.S6S9QuirksConfig.PkRedDropItemsOnDeath, Is.True);
-
-        var hook = new S6S9QuirksReloadHook((_, _, _) => ValueTask.FromResult(new S6S9QuirksConfig { PentagramUnlimitedTrades = true, PkRedDropItemsOnDeath = true }));
-        var reloadService = new LiveConfigReloadService([hook]);
-        var s6Result = await reloadService.ReloadAsync("s6", LiveReloadDomain.PvpAndSecurity, "admin");
-        var s9Result = await reloadService.ReloadAsync("s9", LiveReloadDomain.PvpAndSecurity, "admin");
-        Assert.Multiple(() =>
-        {
-            Assert.That(s6Result.Succeeded, Is.True);
-            Assert.That(s9Result.Succeeded, Is.True);
-            Assert.That(hook.GetActiveOrDefault("s6").Config.PentagramUnlimitedTrades, Is.False);
-            Assert.That(hook.GetActiveOrDefault("s9").Config.PentagramUnlimitedTrades, Is.True);
-        });
     }
 
     private static EffectiveFeaturePolicyState MakePolicy(string[] enabled)

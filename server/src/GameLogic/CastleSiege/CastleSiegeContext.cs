@@ -693,21 +693,32 @@ public class CastleSiegeContext : IEventStateProvider
 
     /// <summary>
     /// Saves the state and removes the structures, before another game server takes over the siege.
+    /// If the stored siege row no longer exists (for example after reinstalling the database),
+    /// the old context is dropped without saving.
     /// </summary>
+    /// <param name="logger">Optional logger for reporting a dropped siege context.</param>
     /// <returns>A task that represents the asynchronous operation.</returns>
-    internal async ValueTask RetireAsync()
+    internal async ValueTask RetireAsync(ILogger? logger = null)
     {
         await this.ExecutionLock.WaitAsync().ConfigureAwait(false);
         try
         {
             if (this.IsInitialized)
             {
-                if (this.IsEconomyPersistencePending)
+                if (!await this.PersistentStateExistsAsync().ConfigureAwait(false))
                 {
-                    await this.SaveOwnerAsync().ConfigureAwait(false);
+                    logger?.LogInformation("The persistent Castle Siege state no longer exists; dropping the old context without saving.");
+                }
+                else
+                {
+                    if (this.IsEconomyPersistencePending)
+                    {
+                        await this.SaveOwnerAsync().ConfigureAwait(false);
+                    }
+
+                    await this.SaveNpcStatesAsync().ConfigureAwait(false);
                 }
 
-                await this.SaveNpcStatesAsync().ConfigureAwait(false);
                 await this.NpcController.DespawnAllAsync().ConfigureAwait(false);
             }
 
@@ -718,6 +729,17 @@ public class CastleSiegeContext : IEventStateProvider
         {
             this.ExecutionLock.Release();
         }
+    }
+
+    private async ValueTask<bool> PersistentStateExistsAsync()
+    {
+        if (this.SiegeData is null)
+        {
+            return false;
+        }
+
+        using var context = this._gameContext.PersistenceContextProvider.CreateNewTypedContext(typeof(CastleSiegeData), false, this._gameContext.Configuration);
+        return await context.GetByIdAsync<CastleSiegeData>(this.SiegeData.Id).ConfigureAwait(false) is not null;
     }
 
     /// <summary>

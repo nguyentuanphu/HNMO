@@ -163,19 +163,18 @@ public sealed class Wave3AdminPagesTests
 
         using (var ctx = new BunitContext())
         {
+            var gate = new Moq.Mock<HNMO.GameLogic.IHubFeatureGate>();
+            gate.Setup(g => g.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId)).Returns(true);
+            gate.SetupGet(g => g.CurrentPolicy).Returns(validPolicy);
             ctx.Services.AddSingleton<NavigationHistory>();
-            ctx.Services.AddSingleton(unlockedService);
-            var cut = ctx.Render<HNMO.Web.AdminPanel.Components.CustomBrandingSection>();
-            Assert.That(cut.FindAll("#custom-branding-locked-preview"), Is.Empty);
-            Assert.That(cut.Find("#custom-brand-save-btn").HasAttribute("disabled"), Is.False);
-            Assert.That(cut.Find("#custom-brand-game-name").GetAttribute("value"), Is.EqualTo("Saigon MU"));
-
-            // Dirty-form guard & Discard/Restore reset
-            cut.Find("#custom-brand-game-name").Change("Temp Unsaved MU");
-            Assert.That(cut.Find("#custom-brand-dirty-badge"), Is.Not.Null);
-            cut.Find("#custom-brand-discard-btn").Click();
-            Assert.That(cut.FindAll("#custom-brand-dirty-badge"), Is.Empty);
-            Assert.That(cut.Find("#custom-brand-game-name").GetAttribute("value"), Is.EqualTo("Saigon MU"));
+            ctx.Services.AddSingleton(gate.Object);
+            ctx.Services.AddSingleton<HNMO.Web.Shared.Components.Toast.IToastService>(new Moq.Mock<HNMO.Web.Shared.Components.Toast.IToastService>().Object);
+            ctx.Services.AddSingleton<Microsoft.Extensions.Logging.ILogger<Brand>>(Microsoft.Extensions.Logging.Abstractions.NullLogger<Brand>.Instance);
+            ctx.JSInterop.Mode = Bunit.JSRuntimeMode.Loose;
+            var cut = ctx.Render<Brand>();
+            Assert.That(cut.Find("#brand-icon-input"), Is.Not.Null);
+            Assert.That(cut.Find("#brand-bg-input"), Is.Not.Null);
+            Assert.That(cut.FindAll("#custom-branding-editor"), Is.Empty);
         }
 
         // Rejects XSS/HTML chars in GameName
@@ -183,6 +182,74 @@ public sealed class Wave3AdminPagesTests
         {
             GameName = "<script>alert(1)</script>",
         }, out _), Is.False);
+    }
+
+    /// <summary>Verifies /api/website/brand-icon and /api/website/brand-background serve saved PNGs, return 404 when locked, and are copied in backups.</summary>
+    [Test]
+    public void BrandIconAndBackgroundRoutesServeUploadedBytesReturn404WhenLockedAndBackupIncludesThem()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-brand-routes-{Guid.NewGuid():N}");
+        var saveDir = Path.Combine(tempDir, "save");
+        var backupCopyDir = Path.Combine(tempDir, "backup-copy");
+        Directory.CreateDirectory(saveDir);
+        try
+        {
+            var settingsPath = Path.Combine(saveDir, "hnmo-settings.json");
+            // Minimal valid 1x1 PNG.
+            var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+            var iconName = HNMO.Interfaces.HostBrandLogoProcessor.SaveProcessedSlot(settingsPath, "icon", "host-icon.png", png);
+            var bgName = HNMO.Interfaces.HostBrandLogoProcessor.SaveProcessedSlot(settingsPath, "background", "host-background.png", png);
+
+            var settings = new HNMO.Interfaces.HostSettings
+            {
+                Brand = new HNMO.Interfaces.HostBrandSettings
+                {
+                    Name = "Sao Mai MU",
+                    IconFileName = iconName,
+                    IconVersion = "1",
+                    BackgroundFileName = bgName,
+                    BackgroundVersion = "1",
+                },
+            };
+            HNMO.Interfaces.HostSettingsStore.Save(settingsPath, settings);
+
+            var mockSettings = new Moq.Mock<HNMO.Web.AdminPanel.Services.IHostSettingsService>();
+            mockSettings.SetupGet(s => s.SettingsFilePath).Returns(settingsPath);
+            mockSettings.Setup(s => s.Load()).Returns(settings);
+
+            var unlockedGate = new Moq.Mock<HNMO.GameLogic.IHubFeatureGate>();
+            unlockedGate.Setup(g => g.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId)).Returns(true);
+            var controller = new HNMO.Web.AdminPanel.API.WebsiteController(null!, hostSettingsService: mockSettings.Object, featureGate: unlockedGate.Object);
+
+            var iconRes = controller.GetBrandIcon() as Microsoft.AspNetCore.Mvc.FileContentResult;
+            Assert.That(iconRes, Is.Not.Null);
+            Assert.That(iconRes!.ContentType, Is.EqualTo("image/png"));
+            Assert.That(iconRes.FileContents, Is.EqualTo(png));
+
+            var bgRes = controller.GetBrandBackground() as Microsoft.AspNetCore.Mvc.FileContentResult;
+            Assert.That(bgRes, Is.Not.Null);
+            Assert.That(bgRes!.ContentType, Is.EqualTo("image/png"));
+            Assert.That(bgRes.FileContents, Is.EqualTo(png));
+
+            var lockedGate = new Moq.Mock<HNMO.GameLogic.IHubFeatureGate>();
+            lockedGate.Setup(g => g.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId)).Returns(false);
+            var lockedController = new HNMO.Web.AdminPanel.API.WebsiteController(null!, hostSettingsService: mockSettings.Object, featureGate: lockedGate.Object);
+            Assert.That(lockedController.GetBrandIcon(), Is.InstanceOf<Microsoft.AspNetCore.Mvc.NotFoundResult>());
+            Assert.That(lockedController.GetBrandBackground(), Is.InstanceOf<Microsoft.AspNetCore.Mvc.NotFoundResult>());
+
+            // Verify backup copies save/brand/* files.
+            Directory.CreateDirectory(backupCopyDir);
+            HNMO.Interfaces.ControlOperations.CopyBackupFiles(saveDir, backupCopyDir);
+            Assert.That(File.Exists(Path.Combine(backupCopyDir, "brand", "host-icon.png")), Is.True);
+            Assert.That(File.Exists(Path.Combine(backupCopyDir, "brand", "host-background.png")), Is.True);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
     }
 
     /// <summary>Verifies dirty-form tracking and Discard/Restore on CrossHostArenaOptIn.</summary>
@@ -291,6 +358,38 @@ public sealed class Wave3AdminPagesTests
             {
                 Directory.Delete(tempDir, recursive: true);
             }
+        }
+    }
+
+    /// <summary>Verifies file-level validation on load, backslash/control URL rejection, and atomic temp-file writes.</summary>
+    [Test]
+    public void CustomBrandingValidatesGameNameOnLoadRejectsBackslashAndControlUrlsAndWritesAtomically()
+    {
+        Assert.That(CustomServerBrandingService.IsSafeAssetUrl("https://cdn.example.com/a\\b.png"), Is.False);
+        Assert.That(CustomServerBrandingService.IsSafeAssetUrl("/assets\\logo.png"), Is.False);
+        Assert.That(CustomServerBrandingService.IsSafeAssetUrl("https://cdn.example.com/a\nb.png"), Is.False);
+        Assert.That(CustomServerBrandingService.IsSafeAssetUrl("/assets/\tlogo.png"), Is.False);
+        Assert.That(CustomServerBrandingService.IsSafeAssetUrl("/assets/logo.png"), Is.True);
+        Assert.That(CustomServerBrandingService.IsSafeAssetUrl("https://cdn.example.com/logo.png"), Is.True);
+
+        var tempDir = Path.GetDirectoryName(this._brandingPath)!;
+        var service = new CustomServerBrandingService(this._brandingPath, () => true);
+
+        // Save writes via temp file and leaves no leftover .tmp-* files.
+        Assert.That(service.TrySave(new CustomServerBrandingService.CustomServerBrandingSettings
+        {
+            GameName = "Sao Mai MU",
+            LogoUrl = "https://cdn.example.com/logo.png",
+        }, out _), Is.True);
+        Assert.That(Directory.GetFiles(tempDir, "*.tmp-*"), Is.Empty);
+        Assert.That(service.LoadSettings().GameName, Is.EqualTo("Sao Mai MU"));
+
+        // Tampered values on disk are cleared when loaded.
+        foreach (var badName in new[] { "AB", new string('X', 41), "<script>MU</script>", "Bad\nName", "Bad\u0007Name" })
+        {
+            var json = System.Text.Json.JsonSerializer.Serialize(new { gameName = badName, logoUrl = "https://cdn.example.com/logo.png" });
+            File.WriteAllText(this._brandingPath, json);
+            Assert.That(service.LoadSettings().GameName, Is.Empty, $"Expected '{badName}' to be cleared on load.");
         }
     }
 

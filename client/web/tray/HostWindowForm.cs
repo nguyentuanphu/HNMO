@@ -101,6 +101,7 @@ internal sealed class HostWindowForm : Form
     private readonly HostSetupPanel _setupPanel;
     private bool _setupOpenedFromSettings;
     private bool _setupCompleted;
+    private bool _fullWindowSetupActive;
     private bool _sawNoHostAccount;
     private Icon? _customWindowIcon;
     private int _selectedSection;
@@ -401,7 +402,7 @@ internal sealed class HostWindowForm : Form
             this._hasActionError = false;
             this.UpdateHeaderBadgeAndBanners();
         };
-        // i349: Startup progress bar + "first start takes about 5 minutes" notice inside the host launcher window (never a browser /starting page).
+        // i349: Startup progress bar + "first start takes a few minutes" notice inside the host launcher window (never a browser /starting page).
         this._startupProgressCard = new CardPanel(BgCard, BgDark) { Margin = new Padding(0, 4, 0, 10), Padding = new Padding(20, 14, 20, 14), Visible = true };
         this._startupProgressTitle = NewText(string.Empty, 13f, TextLight, bold: true);
         this.Loc(this._startupProgressTitle, "HNMO is starting...", "HNMO đang khởi động...");
@@ -418,8 +419,8 @@ internal sealed class HostWindowForm : Form
         this._startupFirstRunNoticeLabel = NewText(string.Empty, 9.5f, TextMuted);
         this.Loc(
             this._startupFirstRunNoticeLabel,
-            "First start creates the save game database and takes about 5 minutes (later starts take about a minute).",
-            "Lần khởi động đầu tạo cơ sở dữ liệu game và mất khoảng 5 phút (các lần sau mất khoảng 1 phút).");
+            "First start creates the save game database and takes a few minutes (later starts take about a minute).",
+            "Lần khởi động đầu tạo cơ sở dữ liệu game và mất vài phút (các lần sau mất khoảng 1 phút).");
         this._startupProgressCard.AddRow(this._startupProgressTitle);
         this._startupProgressCard.AddRow(this._startupProgressBar);
         this._startupProgressCard.AddRow(this._startupProgressStepLabel);
@@ -1391,7 +1392,7 @@ internal sealed class HostWindowForm : Form
         this._totalOnline = Math.Max(totalOnline, realmOnline);
         this._kpiOnline.Text = this._totalOnline.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-        var activeRealms = this._realms.Count(r => IsRealmUp(r.State));
+        var activeRealms = this._realms.Count(r => string.Equals(r.State, "ready", StringComparison.OrdinalIgnoreCase));
         this._kpiRealms.Text = this._realms.Count > 0 ? $"{activeRealms}/{this._realms.Count}" : "0/0";
         this._kpiRealmsSub.Text = this._realms.Count > 0
             ? string.Join(" · ", this._realms.Select(r => r.Name))
@@ -1701,16 +1702,25 @@ internal sealed class HostWindowForm : Form
 
     private void RefreshSetupPanelVisibility(bool forceShowForNewAccount = false)
     {
-        var showSetup = forceShowForNewAccount
+        var wantsSetup = forceShowForNewAccount
             || HostSetupFlow.ShouldShowSetupByItself(!this.NoHostAccount, this._setupCompleted)
             || this._setupOpenedFromSettings;
-        // Only until the host account exists: afterwards the host needs Stop and Restart beside an unfinished setup.
-        var fullWindowSetup = showSetup && this.NoHostAccount && this._setupPanel.IsWebViewAvailable;
+        // Never show the embedded setup pane before HNMO is Ready: before Ready show only the progress card.
+        var showSetup = wantsSetup && this.HnmoUp;
+        // Only when HNMO is ready, no interrupted restore waits, and the host account doesn't exist yet:
+        // otherwise "Get my data back" and Stop/Restart must stay visible.
+        var fullWindowSetup = showSetup
+            && this.NoHostAccount
+            && this._setupPanel.IsWebViewAvailable
+            && !this.HasInterruptedRestore;
+        var hideNoAccountCard = showSetup && this._setupPanel.IsWebViewAvailable;
+        this._fullWindowSetupActive = fullWindowSetup;
         this._setupPanel.Visible = showSetup;
         this._headerPanel.Visible = !fullWindowSetup;
         this._bannersContainer.Visible = !fullWindowSetup;
         this._creditFooterPanel.Visible = !fullWindowSetup;
-        this._noAccountCard.Visible = this.NoHostAccount && !fullWindowSetup;
+        this._noAccountCard.Visible = this.NoHostAccount && !hideNoAccountCard;
+        this.UpdateStatusLine();
         if (!showSetup)
         {
             return;
@@ -1932,8 +1942,9 @@ internal sealed class HostWindowForm : Form
             };
         }
 
-        var stopEnabled = this.IsActionAllowed("stop-hnmo");
-        this._setupPanel.UpdateServerStatus(setupStatus, isError, isVi, stopEnabled);
+        // Show the setup bar's Stop button ONLY while the header's upper Stop button is hidden (full-window setup).
+        var showSetupStop = this._fullWindowSetupActive && this.IsActionAllowed("stop-hnmo");
+        this._setupPanel.UpdateServerStatus(setupStatus, isError, isVi, showSetupStop);
     }
 
     private void UpdateHeaderBadgeAndBanners()
@@ -2049,8 +2060,10 @@ internal sealed class HostWindowForm : Form
         this._interruptedRestoreText.Text = this.T(
             $"The seasons can't start now. Your data from before the restore ({TrayState.FormatOrDash(this._interruptedRestoreTime)}) is safe.",
             $"Hiện chưa bật được season nào. Dữ liệu trước khi khôi phục ({TrayState.FormatOrDash(this._interruptedRestoreTime)}) vẫn còn.");
-        this._noAccountCard.Visible = this.NoHostAccount;
-        this._bannersContainer.Visible = this.HasInterruptedRestore || showStartup || relayWarning || this._countdownActive || this._hasActionError || this.NoHostAccount;
+        var hideNoAccountCard = this._setupPanel.Visible && this._setupPanel.IsWebViewAvailable;
+        this._noAccountCard.Visible = this.NoHostAccount && !hideNoAccountCard;
+        this._bannersContainer.Visible = !this._fullWindowSetupActive
+            && (this.HasInterruptedRestore || showStartup || relayWarning || this._countdownActive || this._hasActionError || this._noAccountCard.Visible);
         var bw = this.BannerWidth();
         foreach (Control banner in this._bannersContainer.Controls)
         {

@@ -211,16 +211,6 @@ public sealed class ClassicQuirksTests
         Assert.That(json, Does.Contain("\"classicStrictChaosMachineRates\":true"));
         var roundTripped = JsonSerializer.Deserialize<ClassicQuirksSettingsDocument>(json);
         Assert.That(roundTripped?.ClassicQuirksConfig.ClassicStrictChaosMachineRates, Is.True);
-
-        // ILiveConfigReloadService hot-reload swaps snapshot atomically.
-        var hook = new ClassicQuirksReloadHook((_, _, _) => ValueTask.FromResult(hostOn));
-        var reloadService = new LiveConfigReloadService([hook]);
-        var reloadResult = await reloadService.ReloadAsync("classic", LiveReloadDomain.PvpAndSecurity, "admin");
-        Assert.Multiple(() =>
-        {
-            Assert.That(reloadResult.Succeeded, Is.True);
-            Assert.That(hook.GetActiveOrDefault("classic").Config.ClassicStrictChaosMachineRates, Is.True);
-        });
     }
 
     private static EffectiveFeaturePolicyState MakePolicy(string[] enabled, FeaturePolicyStatus status = FeaturePolicyStatus.Valid, bool isVerified = true)

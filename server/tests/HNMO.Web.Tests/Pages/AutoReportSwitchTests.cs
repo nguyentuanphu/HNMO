@@ -64,11 +64,7 @@ public sealed class AutoReportSwitchTests
             autoReportSettingProvider: ServerIncidentTelemetry.HostSwitch(this._saveDir));
         var page = this._context.Render<CrashWatch>();
 
-        Assert.That(page.Find(SwitchId).HasAttribute("checked"), Is.False);
-        Assert.That(reporter.ReportGameplayBug("BEFORE", "before"), Is.False);
-
-        page.Find(SwitchId).Change(true);
-        page.WaitForState(() => page.Find(SwitchId).HasAttribute("checked"));
+        Assert.That(page.Find(SwitchId).HasAttribute("checked"), Is.True);
         Assert.That(reporter.ReportGameplayBug("ON", "on"), Is.True);
         await reporter.FlushAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
         Assert.That(sent, Has.Count.EqualTo(1));
@@ -78,6 +74,12 @@ public sealed class AutoReportSwitchTests
         Assert.That(reporter.ReportGameplayBug("OFF", "off"), Is.False);
         await reporter.FlushAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
         Assert.That(sent, Has.Count.EqualTo(1));
+
+        page.Find(SwitchId).Change(true);
+        page.WaitForState(() => page.Find(SwitchId).HasAttribute("checked"));
+        Assert.That(reporter.ReportGameplayBug("ON2", "on2"), Is.True);
+        await reporter.FlushAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        Assert.That(sent, Has.Count.EqualTo(2));
     }
 
     /// <summary>A switch that was read long ago is read again once the page changed it.</summary>
@@ -103,7 +105,7 @@ public sealed class AutoReportSwitchTests
     {
         MaintenanceSettings.Save(this._saveDir, new MaintenanceSettings { AutoIncidentReportEnabled = true });
         var page = this._context.Render<CrashWatch>();
-        MaintenanceSettings.Save(this._saveDir, new MaintenanceSettings { MaxLogDays = 33 });
+        MaintenanceSettings.Save(this._saveDir, new MaintenanceSettings { MaxLogDays = 33, AutoIncidentReportEnabled = false });
 
         page.Find("#cwMaxHour").Change("9");
         page.Find("button.btn-primary").Click();

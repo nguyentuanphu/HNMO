@@ -8,6 +8,7 @@
 //   - SOUND_KUNDUN_ITEM_SOUND when a Lost Map arrives in the bag (ReceiveInventoryItemChanged, C1 F3 14).
 // No DOM here: ui/fieldEventWindows.ts shows the gate's label.
 
+import { localizedTable } from '../i18n.js';
 import { format } from './textFormat.js';
 import type { Item } from './inventory.js';
 import type { TooltipLine } from './itemTooltip.js';
@@ -24,13 +25,13 @@ export const KALIMA_GATES = [152, 158] as const; // MONSTER_GATE_TO_KALIMA_1 .. 
 export const isKalimaGate = (type: number): boolean => type >= KALIMA_GATES[0] && type <= KALIMA_GATES[1];
 const is = (item: Item, kind: { group: number; number: number }) => item.group === kind.group && item.number === kind.number;
 
-export const KalimaText = {
+export const KalimaText = localizedTable({
   DToKalima: '%d to Kalima', MagicStoneOfOwner: 'Magic stone of %s', SummonedMonsterOwner: '%s of %s',
   CanTBeUsedInTheSafeZone: "Can't be used in the safe zone", Kalima: 'Kalima', Level: 'Level', MinLevel: 'Min. Level',
   MagicStoneWillAppearWhenYouThrowItInTheScreen: 'Magic stone will appear when you throw it in the screen',
   OnlyAboveLevelDCanUse: 'Only above level %d can use.', DD: '%d / %d', CanCreateLostMap: 'Can create lost map.',
   DIsLackingToCreateLostMap: '%d is lacking to create lost map.', LostKalima: 'Lost Kalima',
-} as const;
+} as const);
 
 // g_iKalimaLevel: the minimum level of Kalima 1-7; Magic Gladiator, Dark Lord and Rage Fighter have their own.
 const KALIMA_LEVELS = [[40, 131, 181, 231, 281, 331, 350], [20, 111, 161, 211, 261, 311, 350]];

@@ -61,15 +61,22 @@ public sealed class MaintenanceSettings
 
     /// <summary>
     /// Gets or sets a value indicating whether the server sends automatic error reports to the developer of HNMO
-    /// (<see cref="ServerIncidentTelemetry"/>). Off until the host turns it on; only the Crash Watch page changes it.
+    /// (<see cref="ServerIncidentTelemetry"/>). On by default; only the Crash Watch page changes it.
     /// </summary>
-    public bool AutoIncidentReportEnabled { get; set; }
+    public bool AutoIncidentReportEnabled { get; set; } = true;
 
     /// <summary>Loads maintenance settings from <c>&lt;saveDir&gt;/host-settings.json</c> (preserving any existing keys).</summary>
     /// <param name="saveDirectory">Save folder path.</param>
     /// <returns>Normalized settings.</returns>
-    public static MaintenanceSettings Load(string saveDirectory)
+    public static MaintenanceSettings Load(string saveDirectory) => Load(saveDirectory, out _);
+
+    /// <summary>Loads maintenance settings and reports whether an existing file could not be read or parsed.</summary>
+    /// <param name="saveDirectory">Save folder path.</param>
+    /// <param name="readFailed"><see langword="true"/> if the file exists but threw <see cref="IOException"/> or <see cref="JsonException"/>.</param>
+    /// <returns>Normalized settings.</returns>
+    public static MaintenanceSettings Load(string saveDirectory, out bool readFailed)
     {
+        readFailed = false;
         var path = Path.Combine(saveDirectory, "host-settings.json");
         var result = new MaintenanceSettings();
         if (!File.Exists(path))
@@ -80,8 +87,26 @@ public sealed class MaintenanceSettings
         try
         {
             var root = JsonNode.Parse(File.ReadAllText(path)) as JsonObject;
-            var section = root?["Maintenance"] ?? root?["maintenance"] ?? root;
-            if (section is JsonObject obj)
+            if (root is null)
+            {
+                readFailed = true;
+                return result;
+            }
+
+            JsonObject? obj = root;
+            if (root.TryGetPropertyValue("Maintenance", out var mUpper) || root.TryGetPropertyValue("maintenance", out mUpper))
+            {
+                if (mUpper is not JsonObject mObj)
+                {
+                    readFailed = true;
+                    result.AutoIncidentReportEnabled = false;
+                    return result;
+                }
+
+                obj = mObj;
+            }
+
+            if (obj is not null)
             {
                 result.MaxLogDays = ReadInt(obj, nameof(MaxLogDays), result.MaxLogDays, 1, 3650);
                 result.MaxLogTotalMb = ReadInt(obj, nameof(MaxLogTotalMb), result.MaxLogTotalMb, 10, 100_000);
@@ -97,15 +122,33 @@ public sealed class MaintenanceSettings
                 result.AutoRestartOnCrash = ReadBool(obj, nameof(AutoRestartOnCrash), result.AutoRestartOnCrash);
                 result.MaxCrashRestartsPerHour = ReadInt(obj, nameof(MaxCrashRestartsPerHour), result.MaxCrashRestartsPerHour, 1, 60);
                 result.CrashRestartDelaySeconds = ReadInt(obj, nameof(CrashRestartDelaySeconds), result.CrashRestartDelaySeconds, 1, 300);
-                result.AutoIncidentReportEnabled = ReadBool(obj, nameof(AutoIncidentReportEnabled), false);
+                // Key absent -> default ON (true). Key present with null or non-boolean value -> OFF (false).
+                result.AutoIncidentReportEnabled = ReadStrictBoolDefaultTrue(obj, nameof(AutoIncidentReportEnabled));
             }
         }
-        catch (Exception ex) when (ex is IOException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            // Keep safe defaults if file is mid-write or invalid JSON.
+            // Keep safe defaults for caller; report read failure so HostSwitch preserves last-known value or off.
+            readFailed = true;
+            result.AutoIncidentReportEnabled = false;
         }
 
         return result;
+    }
+
+    private static bool ReadStrictBoolDefaultTrue(JsonObject obj, string key)
+    {
+        if (!obj.TryGetPropertyValue(key, out var node))
+        {
+            return true;
+        }
+
+        if (node is JsonValue v && v.TryGetValue<bool>(out var b))
+        {
+            return b;
+        }
+
+        return false;
     }
 
     /// <summary>Atomically merges maintenance settings into <c>&lt;saveDir&gt;/host-settings.json</c> without dropping other host settings.</summary>

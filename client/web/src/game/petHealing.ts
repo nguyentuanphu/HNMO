@@ -2,6 +2,7 @@
 // price for the worn Dark Horse and Dark Raven, and the repair of the one the player chooses. The server takes the
 // price it works out itself (ItemRepairAction); the texts here only say it beforehand.
 
+import { localizedTable } from '../i18n.js';
 import { Equipment, type Item } from './inventory.js';
 import { calcRepairCost, itemValue, maxDurability } from './itemValue.js';
 import { format } from './mixRecipes.js';
@@ -11,10 +12,10 @@ const STORAGE_INVENTORY = 0;
 /** How long the trainer waits for the levels of the pets, which only the server knows. */
 const ANSWER_WAIT_MS = 3000;
 
-const TEXT = {
+const TEXT = localizedTable({
   choose: 'Select the pet to recover life', close: 'Close', notEquipped: 'Pet is not equipped.', healthy: 'Life has been recovered',
   price: '%s zen is required to recover life.', lacking: '%s zen is lacking to recover life.',
-} as const;
+});
 
 /** The two pets the trainer heals: PetType of the packets, and where they are worn. */
 const PETS = [

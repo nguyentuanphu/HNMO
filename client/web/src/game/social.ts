@@ -9,11 +9,13 @@
 // Guild chat ("@text"), alliance chat ("@@text") and party chat ("~text") are typed as on the
 // desktop; game/online.ts colours each line by its prefix.
 
+import { localizedTable } from '../i18n.js';
 import { Guild, GuildStatus, markCellColor, type GuildMark } from './guild.js';
 import { Messenger } from './messenger.js';
 import { GuildInfoWindow, GuildMakeWindow, GuildWarScoreHud } from '../ui/guildWindows.js';
 import { FriendWindow } from '../ui/friendWindows.js';
 import { audioSystem } from '../audio/audioSystem.js';
+import { whisperSoundOn } from '../ui/settingsWindow.js';
 import { confirmInGame } from '../ui/confirmDialog.js';
 import type { Connection } from '../net/connection.js';
 import type { Character } from './characters.js';
@@ -130,7 +132,7 @@ export function setupSocial(options: SocialOptions): Social {
       if (chat.blockWhisper) return;
       const decoder = new TextDecoder();
       const cut = (from: number, to: number) => { const raw = bytes.subarray(from, to); const end = raw.indexOf(0); return decoder.decode(end < 0 ? raw : raw.subarray(0, end)); };
-      sound('SOUND_WHISPER');
+      if (whisperSoundOn()) sound('SOUND_WHISPER');
       chat.add(cut(13, bytes.length), 'whisper', cut(3, 13));
     } else if (bytes[2] === 0x0c && bytes.length >= 4 && bytes[3] === 0) {
       // ReceiveChatWhisperResult
@@ -181,7 +183,7 @@ export function setupSocial(options: SocialOptions): Social {
 
 // ---------- the guild over the head (the name box's guild line, Chat.cpp's AddGuildName) ----------
 
-const ROLE_NAMES: Record<number, string> = { [GuildStatus.PERSON]: 'Members', [GuildStatus.MASTER]: 'Master', [GuildStatus.SUB_MASTER]: 'Assist. M.', [GuildStatus.BATTLE_MASTER]: 'Battle M.' };
+const ROLE_NAMES: Record<number, string> = localizedTable({ [GuildStatus.PERSON]: 'Members', [GuildStatus.MASTER]: 'Master', [GuildStatus.SUB_MASTER]: 'Assist. M.', [GuildStatus.BATTLE_MASTER]: 'Battle M.' });
 
 function markCanvas(mark: GuildMark): HTMLCanvasElement {
   const canvas = document.createElement('canvas');

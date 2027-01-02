@@ -489,8 +489,8 @@ public static class TrayState
 
     public static string FirstStartNoticeText(string? language) =>
         L(
-            "First start creates the save game database and takes about 5 minutes (later starts take about a minute).",
-            "Lần khởi động đầu tạo cơ sở dữ liệu game và mất khoảng 5 phút (các lần sau mất khoảng 1 phút).",
+            "First start creates the save game database and takes a few minutes (later starts take about a minute).",
+            "Lần khởi động đầu tạo cơ sở dữ liệu game và mất vài phút (các lần sau mất khoảng 1 phút).",
             language);
 
     public static string StartupPhaseText(string? phase, string? fallbackText, string? language) => phase switch

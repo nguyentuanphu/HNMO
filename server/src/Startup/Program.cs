@@ -1453,7 +1453,11 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         // load them afterwards. The subscribers are invoked one after another in the order of
         // their registration, so we subscribe before the host is started (and with it, the
         // server containers) to get the plugins ready before the servers are restarted.
-        host.Services.GetRequiredService<SetupService>().DatabaseInitialized += () => OnDatabaseInitializedAsync(host.Services, this._logger);
+        host.Services.GetRequiredService<SetupService>().DatabaseInitialized += async () =>
+        {
+            await this.DiscardReferenceHandlerDataSourceAsync().ConfigureAwait(false);
+            await OnDatabaseInitializedAsync(host.Services, this._logger).ConfigureAwait(false);
+        };
 
         await this.StopStartingAdminHostAsync().ConfigureAwait(false);
 
@@ -1499,6 +1503,28 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         lock (this._referenceHandlerDataSourceLock)
         {
             return this._referenceHandlerDataSource ??= new GameConfigurationDataSource(logger, persistenceContextProvider);
+        }
+    }
+
+    private async ValueTask DiscardReferenceHandlerDataSourceAsync()
+    {
+        GameConfigurationDataSource? existing;
+        lock (this._referenceHandlerDataSourceLock)
+        {
+            existing = this._referenceHandlerDataSource;
+            this._referenceHandlerDataSource = null;
+        }
+
+        if (existing is not null)
+        {
+            try
+            {
+                await existing.ForceDiscardChangesAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                this._logger.Error(ex, "Error when discarding the reference handler game configuration after database initialization.");
+            }
         }
     }
 
@@ -2251,7 +2277,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         try
         {
-            var gameConfiguration = await this.GetOrCreateReferenceHandlerDataSource(
+            var gameConfiguration = await new GameConfigurationDataSource(
                 Microsoft.Extensions.Logging.Abstractions.NullLogger<GameConfigurationDataSource>.Instance,
                 contextProvider).GetOwnerAsync(Guid.Empty, default).ConfigureAwait(false);
             var report = await HNMO.GameLogic.Seasons.SharedCoinCoordinator.RecoverAsync(
@@ -3247,8 +3273,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         serviceContainer.AddService(typeof(ILoggerFactory), loggerFactory);
         serviceContainer.AddService(typeof(IPersistenceContextProvider), contextProvider);
 
+        // The data doesn't exist yet, so this one is not kept for the start: that one is created with the services of the host.
         var referenceHandler = new ByDataSourceReferenceHandler(
-            this.GetOrCreateReferenceHandlerDataSource(serviceContainer.GetService<ILogger<GameConfigurationDataSource>>()!, contextProvider));
+            new GameConfigurationDataSource(loggerFactory.CreateLogger<GameConfigurationDataSource>(), contextProvider));
 
         var plugInManager = new PlugInManager(null, loggerFactory, serviceContainer, referenceHandler);
         plugInManager.DiscoverAndRegisterPlugInsOf<IDataInitializationPlugIn>();

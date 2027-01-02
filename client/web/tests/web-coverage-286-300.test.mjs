@@ -941,6 +941,7 @@ export function buildGeometries() {
 }
 export async function createMaterial() { return new THREE.MeshBasicMaterial(); }
 export async function loadTexture() { return null; }
+export async function fetchBytes() { return new Uint8Array(); }
 export class AnimatedModel {
   constructor(model, parts, materials) {
     this.group = new THREE.Group();

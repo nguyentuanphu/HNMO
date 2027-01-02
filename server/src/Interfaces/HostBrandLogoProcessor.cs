@@ -168,6 +168,43 @@ public static class HostBrandLogoProcessor
         }
     }
 
+    /// <summary>Reads the active stored file for a brand image slot and returns bytes paired with its magic-byte verified content type.</summary>
+    /// <param name="settingsPathOrBaseDir">Path to settings file or save/base folder.</param>
+    /// <param name="slot">Target slot (<c>logo</c>, <c>icon</c>, or <c>background</c>).</param>
+    /// <param name="fileName">Optional expected file name.</param>
+    /// <returns>The bytes and exact content type, or <c>null</c> if missing or invalid.</returns>
+    public static (byte[] Bytes, string ContentType)? TryLoadSlot(string settingsPathOrBaseDir, string slot, string? fileName = null)
+    {
+        if (string.IsNullOrWhiteSpace(settingsPathOrBaseDir))
+        {
+            return null;
+        }
+
+        var brandDir = Path.GetFullPath(ResolveBrandDirectory(settingsPathOrBaseDir));
+        if (!Directory.Exists(brandDir))
+        {
+            return null;
+        }
+
+        var allowed = SlotFileNames(slot);
+        IEnumerable<string> candidates = IsAllowedSlotFileName(slot, fileName)
+            ? [allowed.First(n => n.Equals(fileName!.Trim(), StringComparison.OrdinalIgnoreCase))]
+            : (string.IsNullOrWhiteSpace(fileName) ? allowed : []);
+
+        foreach (var candidate in candidates)
+        {
+            var full = Path.GetFullPath(Path.Combine(brandDir, candidate));
+            if (full.StartsWith(brandDir + Path.DirectorySeparatorChar, StringComparison.Ordinal) && File.Exists(full))
+            {
+                var bytes = File.ReadAllBytes(full);
+                var contentType = DetectRasterContentType(bytes);
+                return contentType is not null ? (bytes, contentType) : null;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Checks whether a stored file exists for a brand image slot without reading image bytes.</summary>
     /// <param name="settingsPathOrBaseDir">Path to settings file or save/base folder.</param>
     /// <param name="slot">Target slot (<c>logo</c>, <c>icon</c>, or <c>background</c>).</param>

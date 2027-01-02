@@ -10,6 +10,7 @@
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.Extensions.Configuration
 @using Microsoft.Extensions.DependencyInjection
+@using Microsoft.Extensions.Logging
 @inject IServiceProvider ServiceProvider
 
 <AdminPageTitle>@L("Hub Brain & Quick Diagnose", "Hub Brain & Chẩn đoán Nhanh")</AdminPageTitle>
@@ -128,12 +129,18 @@
                     </div>
                 }
 
-                <div class="form-check form-switch mb-3">
-                    <input class="form-check-input" type="checkbox" id="hub-brain-directory-optin"
-                           @bind="settings.DirectoryOptIn" />
-                    <label class="form-check-label" for="hub-brain-directory-optin">
-                        @L("List this server in the Public Directory (hnmo.au/servers)", "Hiển thị server trong Danh bạ Công khai (hnmo.au/servers)")
-                    </label>
+                @if (!string.IsNullOrEmpty(this._saveError))
+                {
+                    <div class="alert alert-danger py-2 mb-3" id="hub-brain-save-error" role="alert">
+                        @this._saveError
+                    </div>
+                }
+
+                <div class="alert alert-light border d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 mb-3">
+                    <span>@L("Public Directory listing (hnmo.au/servers) is controlled in one place on Host Profile.", "Hiển thị trong Danh bạ Công khai (hnmo.au/servers) được điều khiển tại một nơi duy nhất ở Hồ sơ Server.")</span>
+                    <a class="btn btn-outline-primary btn-sm" id="hub-brain-directory-link" href="host-profile#profile-directory-opt-in">
+                        @L("Open Host Profile", "Mở Hồ sơ Server")
+                    </a>
                 </div>
 
                 <div class="form-check form-switch mb-3">
@@ -350,6 +357,7 @@
     private HostHealthReport? _healthReport;
     private HNMO.GameLogic.HubBrain.HolidayRuntimeState.PersistedHolidayState? _activeHoliday;
     private bool _saved;
+    private string? _saveError;
     private bool _presetsHubEnabled;
     private bool _presetsHubTimeout;
     private IReadOnlyList<HubBrainSyncClient.HubPresetEntry> _presets = [];
@@ -372,8 +380,7 @@
     public Func<HubBrainLaunchpadService.QuickDiagnoseResult>? DiagnoseCallback { get; set; }
 
     private bool IsDirty => this._settings is { } s && (
-        s.DirectoryOptIn != this._baseline.DirectoryOptIn
-        || s.HolidayOptIn != this._baseline.HolidayOptIn
+        s.HolidayOptIn != this._baseline.HolidayOptIn
         || !string.Equals(s.ReputationFeedMode, this._baseline.ReputationFeedMode, StringComparison.Ordinal));
 
     /// <inheritdoc />
@@ -672,11 +679,24 @@
             return;
         }
 
-        this._service.SaveSettings(this._settings);
-        this._settings = this._service.LoadSettings();
-        this._baseline = Clone(this._settings);
-        this._activeHoliday = HNMO.GameLogic.HubBrain.HolidayRuntimeState.GetActiveSnapshot();
-        this._saved = true;
+        this._saveError = null;
+        this._saved = false;
+        try
+        {
+            this._service.SaveSettings(this._settings);
+            this._settings = this._service.LoadSettings();
+            this._baseline = Clone(this._settings);
+            this._activeHoliday = HNMO.GameLogic.HubBrain.HolidayRuntimeState.GetActiveSnapshot();
+            this._saved = true;
+        }
+        catch (Exception ex)
+        {
+            this.ServiceProvider.GetService<ILogger<HubBrainStatus>>()?.LogError(ex, "Failed to save Hub Brain settings.");
+            this._saveError = L(
+                "Could not save Hub Brain settings. Your changes are still here; please try again.",
+                "Không thể lưu cài đặt Hub Brain. Thay đổi của bạn vẫn còn ở đây; vui lòng thử lại.");
+            this._saved = false;
+        }
     }
 
     private void StopHolidayNow()
@@ -696,6 +716,7 @@
     private void Discard()
     {
         this._settings = Clone(this._baseline);
+        this._saveError = null;
         this._saved = false;
     }
 

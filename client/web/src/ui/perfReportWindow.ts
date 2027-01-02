@@ -5,7 +5,7 @@
 // It has no desktop window: HNMO's own interface document (public/data/Interface/RmlUi/hnmo_perf_report.rml)
 // in the game's message box frame (window_shell).
 
-import { onLanguageChange } from '../i18n.js';
+import { localizedTable, onLanguageChange } from '../i18n.js';
 import { currentSeason } from '../dataRoot.js';
 import { applyApprovedWindowLook } from './windowLook.js';
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
@@ -23,9 +23,9 @@ interface PerfModel extends RmlModel {
   pr_record: () => void; pr_download: () => void; pr_close: () => void;
 }
 
-const SECTION_NAMES: Record<FrameSection, string> = {
+const SECTION_NAMES: Record<FrameSection, string> = localizedTable({
   characters: 'Characters', combat: 'Combat', effects: 'Effects', interface: 'Interface', camera: 'Camera and names', render: 'Drawing',
-};
+});
 
 function line(text: string, bad = false, muted = false): Line {
   return { text, bad, muted };

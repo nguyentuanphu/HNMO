@@ -2,6 +2,7 @@
 // whether to exchange a ticket for a lucky armor or to refine a lucky armor; the 8 x 4 grid takes one item, the button
 // asks and sends ChaosMachineMixRequest. The server's result names the created item; it sends no item list here.
 
+import { localizedTable } from '../i18n.js';
 import { BAG, MIX, Storage, isMixStorage } from '../game/inventory.js';
 import type { Inventory, Item } from '../game/inventory.js';
 import { itemDefinition } from '../game/items.js';
@@ -26,7 +27,7 @@ export const LUCKY_ITEM_WORKS: Record<LuckyItemWork, { storage: number; mix: num
 };
 
 // The desktop's texts (I18N::Game).
-const TEXT = {
+const TEXT = localizedTable({
   menu: 'Combine Lucky Item', menuLine: 'Can exchange with a Lucky item or refine it.', close: 'Close',
   exchange: 'Exchange Lucky Item', refine: 'Refine Lucky Item', combining: 'Combining', refining: 'Refining',
   successRate: '%s Success rate: %d%%', hasFailed: '%s has failed..', exchanged: 'Exchange has been made.',
@@ -35,7 +36,7 @@ const TEXT = {
   closeFirst: 'Close inventory after moving your items in the inventory.',
   askExchange: ['Exchange Lucky Item', 'Will be exchanged with an item usable for', 'the player character.', 'Do you want to exchange?'],
   askRefine: ['Refine Lucky Item', 'Do you want to combine your items?'],
-} as const;
+});
 
 interface LuckyLine { text: string; color: string; align: string }
 

@@ -152,7 +152,7 @@ export function resolveAutoPlayHostPolicy(
       lockReason:
         locale === 'vi'
           ? 'AutoPlay bị khóa TẮT trên server Classic 0.97d.'
-          : 'AutoPlay is locked OFF on Classic 0.97d realms.',
+          : 'AutoPlay is locked OFF on Classic 0.97d servers.',
     };
   }
 

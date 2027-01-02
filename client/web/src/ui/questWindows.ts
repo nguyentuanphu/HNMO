@@ -1065,7 +1065,11 @@ export class QuestWindows implements QuestEvents {
   closeNpc(): void { this.options.connection.send('ClientToServer', 'CloseNpcRequest', {}); }
   showItem(item: Item, box: { left: number; top: number; width: number; height: number } | null): void { if (box) this.options.showItem?.(item, box); }
   hideItem(): void { this.options.hideItem?.(); }
-  legacyDialog(index: number): LegacyDialog | undefined { return LEGACY_DIALOGS[index]; }
+  legacyDialog(index: number): LegacyDialog | undefined {
+    const dialog = LEGACY_DIALOGS[index];
+    if (!dialog) return undefined;
+    return { ...dialog, text: localText(dialog.text), answers: dialog.answers.map((a) => ({ ...a, text: localText(a.text) })) };
+  }
 
   private kindOf(window?: QuestWindow): QuestWindowKind | undefined {
     if (window === this.myQuest) return 'my_quest';

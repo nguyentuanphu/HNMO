@@ -405,9 +405,10 @@ public static class HostBrandResolver
             if (System.IO.File.Exists(legacyCustomPath))
             {
                 var customBranding = new CustomServerBrandingService(legacyCustomPath, () => true).LoadSettings();
-                if (string.IsNullOrWhiteSpace(brand.Name) && !string.IsNullOrWhiteSpace(customBranding.GameName))
+                if (string.IsNullOrWhiteSpace(brand.Name)
+                    && CustomServerBrandingService.IsValidGameName(customBranding.GameName, out var customGameName))
                 {
-                    brand.Name = HostBrandSettings.SanitizeName(customBranding.GameName);
+                    brand.Name = customGameName;
                 }
 
                 if (string.IsNullOrWhiteSpace(websiteLogo)

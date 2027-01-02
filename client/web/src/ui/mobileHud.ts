@@ -361,7 +361,7 @@ const MENU_GROUPS: { id: keyof Labels['groups']; entries: MenuEntry[] }[] = [
   { id: 'trade', entries: [
     { icon: 'X', en: 'Cash shop', vi: 'Cửa hàng', key: 'x' },
     { icon: 'MKT', en: 'Market', vi: 'Chợ', event: 'hnmo-market-open' },
-    { icon: 'ESC', en: 'Escrow', vi: 'Ký quỹ', event: 'hnmo-escrow-open' },
+    { icon: 'ESC', en: 'Safe trades', vi: 'Giao dịch bảo đảm', event: 'hnmo-escrow-open' },
     { icon: 'JWL', en: 'Jewel bank', vi: 'Ngân hàng ngọc', event: 'hnmo-jewel-bank-open' },
     { icon: 'EXC', en: 'Leftovers', vi: 'Đổi đồ dư', event: 'hnmo-leftovers-open' },
     { icon: 'TOP', en: 'Top-up', vi: 'Nạp', event: 'hnmo-topup-milestones-open' },

@@ -136,6 +136,41 @@ public sealed class WebsiteController(
         return this.File(loaded.Value.Bytes, loaded.Value.ContentType);
     }
 
+    /// <summary>Serves the uploaded host brand icon bytes with validated raster MIME type and nosniff header.</summary>
+    /// <returns>The sanitized icon image, or 404 when white-labeling is disabled or no uploaded icon exists.</returns>
+    [HttpGet("brand-icon")]
+    public IActionResult GetBrandIcon() => this.GetBrandSlot("icon", b => b.IconFileName);
+
+    /// <summary>Serves the uploaded host brand background bytes with validated raster MIME type and nosniff header.</summary>
+    /// <returns>The sanitized background image, or 404 when white-labeling is disabled or no uploaded background exists.</returns>
+    [HttpGet("brand-background")]
+    public IActionResult GetBrandBackground() => this.GetBrandSlot("background", b => b.BackgroundFileName);
+
+    private IActionResult GetBrandSlot(string slot, Func<HostBrandSettings, string?> selectFileName)
+    {
+        if (!(featureGate ?? HubFeatureGate.Default).IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId))
+        {
+            return this.NotFound();
+        }
+
+        var settingsPath = HostBrandResolver.ResolveSettingsPath(hostSettingsService);
+        var settings = HostSettingsStore.TryLoad(settingsPath);
+        var fileName = settings?.Brand is { } brand ? selectFileName(brand) : null;
+        var loaded = HostBrandLogoProcessor.TryLoadSlot(settingsPath, slot, fileName);
+        if (loaded is null)
+        {
+            return this.NotFound();
+        }
+
+        if (this.Response is not null)
+        {
+            this.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            this.Response.Headers.CacheControl = "public, max-age=300";
+        }
+
+        return this.File(loaded.Value.Bytes, loaded.Value.ContentType);
+    }
+
     /// <summary>Determines whether a world summary currently represents an online world.</summary>
     /// <param name="world">The grouped world summary.</param>
     /// <returns><c>true</c> when the world is running and any matched in-process servers are started.</returns>

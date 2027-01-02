@@ -2153,6 +2153,8 @@ internal sealed class Portal(
             description = string.IsNullOrWhiteSpace(brand.EffectiveShortDescription) ? "HNMO — Season 6.3, Season 9, Arena, and Classic 0.97d" : brand.EffectiveShortDescription,
             news = Array.Empty<string>(),
             logoUrl = brand.EffectiveWebsiteLogoUrl,
+            iconUrl = brand.EffectiveWebsiteIconUrl,
+            backgroundUrl = brand.EffectiveWebsiteBackgroundUrl,
             accentColor = brand.AccentColor,
             backgroundColor = brand.BackgroundColor,
             panelColor = brand.PanelColor,

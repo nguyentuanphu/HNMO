@@ -28,6 +28,13 @@ else
 {
     <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" DefaultsOf="[typeof(ItemAuctionPlugIn)]" />
 
+    @if (!string.IsNullOrEmpty(this._saveError))
+    {
+        <div class="alert alert-danger py-2 mb-3" id="auction-save-error" role="alert">
+            @this._saveError
+        </div>
+    }
+
     <EventCard Id="auction" Title="@L("Item auction", "Đấu giá vật phẩm")" About="@L("Timed per-season item auctions with escrow; items wait in the auction list if your bag is full.", "Đấu giá vật phẩm theo season với giữ đồ an toàn; vật phẩm chờ trong danh sách đấu giá khi túi đầy.")" @bind-IsOn="this._isActive" Summary="@Summary(c)">
         <ChildContent>
             <div class="event-fields">

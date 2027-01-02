@@ -4,6 +4,7 @@
 // of the players in view (AssignCharactersToGens F8 05); the answers to joining, leaving and the
 // reward at the stewards (F8 02, F8 04, F8 0A), which the NPC dialogue turns into its next state.
 
+import { localizedTable } from '../i18n.js';
 import { packetCode, read } from '../net/packets.js';
 import type { Connection } from '../net/connection.js';
 
@@ -12,7 +13,7 @@ export const GENS_NONE = 0, GENS_DUPRIAN = 1, GENS_VANERT = 2;
 export const DUPRIAN_STEWARD = 543, VANERT_STEWARD = 544;
 
 // Game.en.resx
-export const GensText = {
+export const GensText = localizedTable({
   InfoWindow: 'Gens Info Window',
   Gens: 'Gens',
   Duprian: 'Duprian',
@@ -27,13 +28,12 @@ export const GensText = {
   NotJoined: 'You have not joined a gens.',
   Titles: 'Grand Duke#Duke#Marquis#Count#Viscount#Baron#Knight Commander#Superior Knight#Knight#Guard Prefect#Officer#Lieutenant#Sergeant#Private',
   Close: 'Close',
-} as const;
-
-const TITLES = GensText.Titles.split('#');
+});
 
 /** GetTitleName: the title of a rank (1 Grand Duke … 14 Private); out of range is the last one. */
 export function gensTitle(rank: number): string {
-  return TITLES[rank >= 1 && rank <= TITLES.length ? rank - 1 : TITLES.length - 1];
+  const titles = GensText.Titles.split('#');
+  return titles[rank >= 1 && rank <= titles.length ? rank - 1 : titles.length - 1];
 }
 
 /** GetImageIndex: the rank's cell of the family's mark sheet (rank 14 is cell 0), -1 for none. */

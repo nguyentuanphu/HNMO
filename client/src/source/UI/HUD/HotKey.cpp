@@ -6,6 +6,7 @@
 #include "UI/Hnmo/HnmoShortcutWindows.h"
 #include "UI/Hnmo/HnmoWindowCommon.h"
 #include "UI/Hnmo/HnmoWindowList.h"
+#include "UI/Hnmo/HnmoGroup3Windows.h"
 #include "UI/Core/WindowSystem.h"
 #include "UI/Core/WindowCommon.h" // ShowSystemMenuDialog
 #include "UI/Dialogs/CommonMessageBox.h"
@@ -151,6 +152,15 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
 {
     if (mu::ui::window::IsPress(VK_F9) && GameLogic::DevQa::GlobalDevQaBotDriver().HandleToggleHotkeyF9())
     {
+        PlayBuffer(SOUND_CLICK01);
+        return false;
+    }
+
+    if (PlainLetterPressed('H')
+        && !g_pChatInputBox->HaveFocus()
+        && UI::QoL::GlobalEventsTimetableWindow().IsFeatureEnabled())
+    {
+        mu::ui::hnmo::CHnmoTimetableWindow::Instance().Toggle();
         PlayBuffer(SOUND_CLICK01);
         return false;
     }

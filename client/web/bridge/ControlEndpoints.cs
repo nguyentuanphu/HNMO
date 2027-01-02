@@ -2157,7 +2157,15 @@ internal static class ControlEndpoints
             }
 
             // Whether error reports are sent is only decided on the Crash Watch page: an older copy must not turn them on.
-            req.AutoIncidentReportEnabled = MaintenanceSettings.Load(saveDir).AutoIncidentReportEnabled;
+            var existing = MaintenanceSettings.Load(saveDir, out var readFailed);
+            if (readFailed)
+            {
+                return Results.Json(
+                    new { error = "The settings file can't be read; nothing was changed.", errorVi = "Không đọc được tệp cài đặt; chưa thay đổi gì." },
+                    statusCode: StatusCodes.Status409Conflict);
+            }
+
+            req.AutoIncidentReportEnabled = existing.AutoIncidentReportEnabled;
             MaintenanceSettings.Save(saveDir, req);
             launcher?.RotateLogsIfNeeded();
             var cfg = MaintenanceSettings.Load(saveDir);

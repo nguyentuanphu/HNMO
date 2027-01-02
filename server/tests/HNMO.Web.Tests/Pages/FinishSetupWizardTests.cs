@@ -1619,7 +1619,7 @@ public sealed class FinishSetupWizardTests : IDisposable
             Assert.That(dash.Find("#finish-setup-done").TextContent, Is.EqualTo("Done"));
             Assert.That(dash.Find("#finish-setup-later").TextContent, Does.Contain("only for online"));
             Assert.That(dash.Find("#chk-safety").HasAttribute("checked"), Is.False);
-            Assert.That(dash.Find("#finish-setup-launch").TextContent, Does.Contain("Open all 5 steps"));
+            Assert.That(dash.Find("#finish-setup-launch").TextContent, Does.Contain("Open all settings"));
         }
     }
 

@@ -36,6 +36,7 @@ public sealed partial class SettingsWindow : Window
     private readonly CheckBox? _musicCheckBox;
     private readonly Slider? _volumeSlider;
     private readonly TextBlock? _volumeValueText;
+    private readonly CheckBox? _autoReportCheckBox;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SettingsWindow"/> class for XAML designer use.
@@ -89,6 +90,7 @@ public sealed partial class SettingsWindow : Window
         this._musicCheckBox = this.FindControl<CheckBox>("MusicCheckBox");
         this._volumeSlider = this.FindControl<Slider>("VolumeSlider");
         this._volumeValueText = this.FindControl<TextBlock>("VolumeValueText");
+        this._autoReportCheckBox = this.FindControl<CheckBox>("AutoReportCheckBox");
 
         this.PopulateLabels();
         this.PopulateControls();
@@ -120,6 +122,7 @@ public sealed partial class SettingsWindow : Window
         this.SetText("LanguageLabel", LauncherLocalization.Get("SettingsLanguage", this._uiLanguage));
         this.SetText("VolumeLabel", LauncherLocalization.Get("SettingsVolume", this._uiLanguage));
         this.SetText("ClientFolderLabel", LauncherLocalization.Get("SettingsClientFolder", this._uiLanguage));
+        this.SetText("AutoReportHintText", this._uiLanguage == LauncherLanguage.Vietnamese ? AutoReportPreference.HintVi : AutoReportPreference.HintEn);
 
         if (this.FindControl<Button>("CancelButton") is { } cancel)
         {
@@ -227,6 +230,14 @@ public sealed partial class SettingsWindow : Window
         if (this._volumeValueText is not null)
         {
             this._volumeValueText.Text = sliderVol.ToString(CultureInfo.InvariantCulture);
+        }
+
+        if (this._autoReportCheckBox is not null)
+        {
+            this._autoReportCheckBox.Content = this._uiLanguage == LauncherLanguage.Vietnamese ? AutoReportPreference.LabelVi : AutoReportPreference.LabelEn;
+            this._autoReportCheckBox.IsChecked = AutoReportPreference.IsEnabled(this._userDataDir);
+            this._autoReportCheckBox.IsCheckedChanged += (_, _) =>
+                AutoReportPreference.Save(this._autoReportCheckBox.IsChecked == true, this._userDataDir);
         }
     }
 
