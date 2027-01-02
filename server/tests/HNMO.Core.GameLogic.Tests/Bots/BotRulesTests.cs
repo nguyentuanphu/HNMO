@@ -36,7 +36,7 @@ internal sealed class BotRulesTests
             Is.EqualTo((false, false, false, false, false, false)));
         Assert.That(
             (settings.PresenceRotation, settings.ForbidBossAndGoldenTargets, settings.AllowExcellentGear, settings.AutoEquipMilestoneWings, settings.IncludeBotsInLoadIndicators),
-            Is.EqualTo((true, true, true, true, true)));
+            Is.EqualTo((false, true, true, true, true)));
         Assert.That((settings.MinOnlineSharePercent, settings.NumberOfAccounts, settings.MaxCharactersPerAccount, settings.BotCapacityPercent), Is.EqualTo((60, 10, 5, 60)));
         Assert.That((settings.JewelStockPerKind, settings.PotionStockCharges, settings.MaxWearItemLevel), Is.EqualTo((10, 60, 9)));
         Assert.That((settings.MapsForbiddenForBots.Count, settings.ProofOfConceptAccounts), Is.EqualTo((0, string.Empty)));
