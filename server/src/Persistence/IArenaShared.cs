@@ -42,6 +42,38 @@ public interface IArenaShared
     /// <param name="points">The points.</param>
     void RefundPoints(string login, int points);
 
+    /// <summary>
+    /// Atomically takes <paramref name="points"/> from <paramref name="login"/> and records an open purchase
+    /// (<paramref name="reference"/>) so a crash before the character DB saves can either complete or refund it once.
+    /// </summary>
+    /// <param name="reference">The unique purchase reference.</param>
+    /// <param name="login">The login name.</param>
+    /// <param name="characterId">The buying character's id.</param>
+    /// <param name="points">The points to take.</param>
+    /// <returns><c>true</c>, if the points were taken and the open purchase was recorded.</returns>
+    bool TryBeginPurchase(string reference, string login, Guid characterId, int points) => this.TrySpendPoints(login, points);
+
+    /// <summary>Marks an open Arena shop purchase as completed (the item and proof were saved in the character DB).</summary>
+    /// <param name="reference">The unique purchase reference.</param>
+    void CompletePurchase(string reference)
+    {
+    }
+
+    /// <summary>
+    /// Atomically closes an open Arena shop purchase and refunds <paramref name="points"/> to <paramref name="login"/>.
+    /// Calling it twice for the same <paramref name="reference"/> refunds only once.
+    /// </summary>
+    /// <param name="reference">The unique purchase reference.</param>
+    /// <param name="login">The login name.</param>
+    /// <param name="points">The points to refund.</param>
+    void CancelPurchase(string reference, string login, int points) => this.RefundPoints(login, points);
+
+    /// <summary>Gets the open Arena shop purchases recorded for <paramref name="login"/> and <paramref name="characterId"/>.</summary>
+    /// <param name="login">The login name.</param>
+    /// <param name="characterId">The character id.</param>
+    /// <returns>The open purchases ordered oldest first.</returns>
+    IReadOnlyList<ArenaPendingPurchase> PendingPurchases(string login, Guid characterId) => [];
+
     /// <summary>Gets an account's points.</summary>
     /// <param name="login">The login name.</param>
     /// <returns>The points.</returns>
