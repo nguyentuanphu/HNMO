@@ -59,7 +59,12 @@ internal static class AttackSpeedModel
         if (ClassicRules.Active)
         {
             return Classic.ClassicQuirksEvaluator.IsCurrentToggleActive(static c => c.ClassicAgilityBugSimulation)
-                ? Classic.ClassicQuirksEvaluator.EvaluateAgilityBreakpointCadence(agility, skillNumber, ticks, isMounted)
+                ? Classic.ClassicQuirksEvaluator.EvaluateAgilityBreakpointCadence(
+                    agility: agility,
+                    skillNumber: skillNumber,
+                    standardCadenceTicks: ticks,
+                    isAgilityBugActive: true,
+                    isMountedOnDinorantOrUniria: isMounted)
                 : intervalMs;
         }
 
@@ -68,13 +73,13 @@ internal static class AttackSpeedModel
         if (SeasonRules.S6S9QuirksEvaluator.IsToggleActive(SeasonRules.S6S9QuirksEvaluator.CurrentSeasonKey, policy, s6S9Cfg, static c => c.LegacyAgilityBreakpoints))
         {
             return SeasonRules.S6S9QuirksEvaluator.EvaluateAgilityBreakpointCadence(
-                SeasonRules.S6S9QuirksEvaluator.CurrentSeasonKey,
-                policy,
-                s6S9Cfg,
-                agility,
-                skillNumber,
-                ticks,
-                isMounted);
+                seasonKey: SeasonRules.S6S9QuirksEvaluator.CurrentSeasonKey,
+                policy: policy,
+                config: s6S9Cfg,
+                agility: agility,
+                skillNumber: skillNumber,
+                standardCadenceTicks: ticks,
+                isMountedOnDinorantOrUniria: isMounted);
         }
 
         return intervalMs;
