@@ -497,7 +497,7 @@ internal sealed partial class HostWindow
     }
 
     private string MetaText() =>
-        $"{this._data?.GameName ?? "HenryN Mu Online"} Host  ·  v{this._data?.Version ?? "—"}  ·  {this.T("Uptime", "Hoạt động")}: {TrayState.FormatDuration(this._data?.Uptime)}  ·  {TrayState.FormatOrDash(this._data?.ServerTime)} {TrayState.TimeZoneText(this._data?.TimeZone)}  ·  ◷ {DateTime.Now:HH:mm:ss}";
+        $"{this._data?.GameName ?? "HNMO"} Host  ·  v{this._data?.Version ?? "—"}  ·  {this.T("Uptime", "Hoạt động")}: {TrayState.FormatDuration(this._data?.Uptime)}  ·  {TrayState.FormatOrDash(this._data?.ServerTime)} {TrayState.TimeZoneText(this._data?.TimeZone)}  ·  ◷ {DateTime.Now:HH:mm:ss}";
 
     private void ShowFacts()
     {

@@ -145,23 +145,14 @@ internal sealed class TrayAppContext : ApplicationContext
         this._notifyIcon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) { this.ShowControlWindow(); } };
 
         this._controlForm = new HostWindowForm(this);
+        _ = this._controlForm.Handle;
 
         this._pollTimer = new System.Windows.Forms.Timer { Interval = 1500 };
         this._pollTimer.Tick += async (_, _) => await this.PollAsync().ConfigureAwait(true);
 
         ThreadPool.RegisterWaitForSingleObject(
             this._showEvent,
-            (_, _) =>
-            {
-                try
-                {
-                    this._controlForm.BeginInvoke(this.ShowControlWindow);
-                }
-                catch
-                {
-                    // Form already disposed.
-                }
-            },
+            (_, _) => this.SignalShowWindow(),
             null,
             -1,
             executeOnlyOnce: false);
@@ -402,6 +393,38 @@ internal sealed class TrayAppContext : ApplicationContext
     /// <summary>Gets a value indicating whether the host stopped HNMO from the window or tray (the window stays, with Start).</summary>
     public bool IsStoppedByHost => this._hostStopped;
 
+    private const int SwRestore = 9;
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    internal void SignalShowWindow()
+    {
+        try
+        {
+            if (this._controlForm.IsDisposed)
+            {
+                return;
+            }
+
+            if (this._controlForm.InvokeRequired && this._controlForm.IsHandleCreated)
+            {
+                this._controlForm.BeginInvoke(this.ShowControlWindow);
+            }
+            else
+            {
+                this.ShowControlWindow();
+            }
+        }
+        catch
+        {
+            // Form already disposed.
+        }
+    }
+
     public void ShowControlWindow()
     {
         if (!this._controlForm.Visible)
@@ -414,6 +437,13 @@ internal sealed class TrayAppContext : ApplicationContext
             this._controlForm.WindowState = FormWindowState.Normal;
         }
 
+        if (this._controlForm.IsHandleCreated)
+        {
+            ShowWindow(this._controlForm.Handle, SwRestore);
+            SetForegroundWindow(this._controlForm.Handle);
+        }
+
+        this._controlForm.BringToFront();
         this._controlForm.Activate();
     }
 
