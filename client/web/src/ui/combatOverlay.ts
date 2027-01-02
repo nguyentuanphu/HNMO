@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import {  } from './rml.js';
 import { damageTextMotion, DAMAGE_TEXT_LIFETIME_SECONDS, type DamageText } from '../game/combatLook.js';
+import { currentLanguage } from '../i18n.js';
 import { uiScale } from './nativeText.js';
 import { cachedRect } from './layoutCache.js';
 
@@ -41,7 +42,7 @@ export class CombatOverlay {
     this.nameText = document.createElement('span');
     this.inspectButton = document.createElement('button');
     this.inspectButton.type = 'button';
-    this.inspectButton.textContent = 'Inspect';
+    this.inspectButton.textContent = currentLanguage() === 'vi' ? 'Xem trang bị' : 'Inspect';
     Object.assign(this.inspectButton.style, {
       display: 'none', pointerEvents: 'auto', cursor: 'pointer', fontSize: '10px', lineHeight: '1',
       padding: '1px 5px', border: '1px solid rgba(255,215,140,.7)', background: 'rgba(20,10,5,.85)',

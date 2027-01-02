@@ -3584,13 +3584,13 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.equipmentInspect = equipmentInspect;
   overlay.setInspectHandler(
     (playerName) => { void equipmentInspect.inspect(playerName); },
-    currentLanguage() === 'vi' ? 'Xem đồ' : 'Inspect',
+    currentLanguage() === 'vi' ? 'Xem trang bị' : 'Inspect',
   );
   onLanguageChange(() => {
     if (state.equipmentInspect) {
       overlay.setInspectHandler(
         (playerName) => { void equipmentInspect.inspect(playerName); },
-        currentLanguage() === 'vi' ? 'Xem đồ' : 'Inspect',
+        currentLanguage() === 'vi' ? 'Xem trang bị' : 'Inspect',
       );
     }
   });
