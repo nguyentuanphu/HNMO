@@ -370,9 +370,9 @@ public class MuHelperTurnOffTests
         Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.False);
     }
 
-    /// <summary>Row 132 (5): ClassicAllowMuHelperAutoPlay survives the first RunLoopAsync tick even when MuHelperConfiguration.Enabled is false.</summary>
+    /// <summary>Classic Auto Play follows /autoplay alone: when MuHelperConfiguration.Enabled is false, legacy ClassicAllowMuHelperAutoPlay no longer starts it.</summary>
     [Test]
-    public async ValueTask ClassicAllowMuHelperAutoPlay_SurvivesFirstTickWhenFeatureDisabledAsync()
+    public async ValueTask ClassicAllowMuHelperAutoPlay_AloneDoesNotEnableAutoPlayWhenDisabledAsync()
     {
         MuHelper.ResetDailyUsageForTests();
         var wasClassic = HNMO.GameLogic.PlugIns.ClassicRules.ActiveOverride;
@@ -393,16 +393,7 @@ public class MuHelperTurnOffTests
                 PayInterval = TimeSpan.FromMinutes(1),
             };
             var (player, _) = await CreatePlayerAsync(config).ConfigureAwait(false);
-            var clock = new PaymentClock();
-            player.MuHelper.Clock = clock;
-
-            Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.True);
-            clock.Advance(TimeSpan.FromMinutes(1));
-            clock.Tick();
-            await Task.Delay(100).ConfigureAwait(false);
-
-            Assert.That(IsRunning(player), Is.True, "MU Helper must stay running past the first tick under ClassicAllowMuHelperAutoPlay.");
-            await player.MuHelper.StopAsync().ConfigureAwait(false);
+            Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.False, "OFF on /autoplay must stay OFF on Classic even when legacy ClassicQuirks flag is true.");
         }
         finally
         {

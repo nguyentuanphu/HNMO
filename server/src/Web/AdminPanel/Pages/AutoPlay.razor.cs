@@ -37,7 +37,6 @@ public partial class AutoPlay : ComponentBase
     private bool _isSaving;
     private bool _isClassicRealm;
     private bool _muHelperEnabled;
-    private bool _classicQuirksAutoPlayEnabled;
 
     /// <summary>Optional test override for Classic realm detection.</summary>
     [Parameter]
@@ -449,13 +448,37 @@ public partial class AutoPlay : ComponentBase
                 ?? string.Equals(AdminPanelSeason.Of(this.Services), HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase);
             if (this._isClassicRealm)
             {
-                var (_, _, helperCfg) = await PlugInSettings.ReadStoredAsync<MuHelperConfiguration>(
+                var (_, helperActive, helperCfg) = await PlugInSettings.ReadStoredAsync<MuHelperConfiguration>(
                     this.PersistenceContextProvider,
                     typeof(MuHelperFeaturePlugIn),
                     default).ConfigureAwait(true);
                 this._muHelperEnabled = helperCfg?.Enabled is true;
-                this._classicQuirksAutoPlayEnabled = this.Services.GetService<QuirksAndFunAdminService>() is { } quirksService
-                    && quirksService.LoadState().ClassicQuirks.ClassicAllowMuHelperAutoPlay;
+                if (this.Services.GetService<QuirksAndFunAdminService>() is { } quirksService)
+                {
+                    var quirksState = quirksService.LoadState().ClassicQuirks;
+                    var (finalEnabled, shouldPersist) = HNMO.GameLogic.Classic.ClassicQuirksConfig.MigrateClassicAutoPlayOnce(
+                        this._muHelperEnabled,
+                        quirksState.ClassicAllowMuHelperAutoPlay,
+                        quirksState.ClassicAutoPlayMigrated);
+                    if (shouldPersist)
+                    {
+                        if (finalEnabled && helperCfg is not null && !helperCfg.Enabled)
+                        {
+                            var helperEdit = PlugInSettingsEdit.Of(typeof(MuHelperFeaturePlugIn), helperCfg, helperActive);
+                            helperCfg.Enabled = true;
+                            await helperEdit.SaveAsync(
+                                this.PersistenceContextProvider,
+                                this.PluginOperations,
+                                helperCfg,
+                                true).ConfigureAwait(true);
+                        }
+
+                        this._muHelperEnabled = finalEnabled;
+                        quirksState.ClassicAllowMuHelperAutoPlay = false;
+                        quirksState.ClassicAutoPlayMigrated = true;
+                        quirksService.TrySaveClassicQuirks(quirksState, isClassicRealm: true, isVi: false, out _);
+                    }
+                }
             }
 
             var gameConfiguration = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(true);

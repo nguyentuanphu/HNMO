@@ -173,15 +173,33 @@ public class AutoPlayPageTests
         Assert.That(JsonSerializer.Serialize(page.PlugIn.GetConfiguration<MuHelperConfiguration>(new ByDataSourceReferenceHandler(page.Context.Services.GetRequiredService<IDataSource<GameConfiguration>>()))), Is.EqualTo(JsonSerializer.Serialize(expected)));
     }
 
-    /// <summary>Verifies Classic Auto Play status line with cross-link renders on Classic only on /autoplay and /classic-quirks.</summary>
-    [Test]
-    public void ClassicAutoPlayCrossLinkShowsOnClassicOnlyAndNamesActiveSwitch()
+    /// <summary>Verifies one-time Classic Auto Play migration across all 4 switch combinations, off-means-off after migration, and link from /classic-quirks to /autoplay.</summary>
+    [TestCase(false, false, false)]
+    [TestCase(false, true, true)]
+    [TestCase(true, false, true)]
+    [TestCase(true, true, true)]
+    public void ClassicAutoPlayOneTimeMigrationHandlesAllFourCombinations(bool muHelperOn, bool legacyQuirksOn, bool expectedEnabled)
     {
-        using var nonClassic = CreateHelperPage();
-        var nonClassicCut = nonClassic.Context.Render<AutoPlay>(p => p.Add(x => x.IsClassicRealm, false));
-        nonClassicCut.WaitForState(() => nonClassicCut.FindAll("#autoplay-mu-helper").Count > 0, TimeSpan.FromSeconds(5));
-        Assert.That(nonClassicCut.FindAll("#classic-autoplay-status"), Is.Empty);
+        var (finalEnabled, shouldPersist) = HNMO.GameLogic.Classic.ClassicQuirksConfig.MigrateClassicAutoPlayOnce(
+            muHelperOn,
+            legacyQuirksOn,
+            alreadyMigrated: false);
+        Assert.That(finalEnabled, Is.EqualTo(expectedEnabled));
+        Assert.That(shouldPersist, Is.True);
 
+        // After migration, OFF means OFF even if a stale legacy flag were passed in.
+        var (afterEnabled, afterPersist) = HNMO.GameLogic.Classic.ClassicQuirksConfig.MigrateClassicAutoPlayOnce(
+            muHelperEnabled: false,
+            classicQuirksAutoPlayEnabled: true,
+            alreadyMigrated: true);
+        Assert.That(afterEnabled, Is.False);
+        Assert.That(afterPersist, Is.False);
+    }
+
+    /// <summary>Verifies /classic-quirks removes the duplicate Auto Play switch and links to /autoplay, and /autoplay omits the old dual-switch status banner.</summary>
+    [Test]
+    public void ClassicAutoPlaySingleSwitchLinksFromClassicQuirksToAutoPlay()
+    {
         var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-classic-autoplay-{Guid.NewGuid():N}");
         System.IO.Directory.CreateDirectory(tempDir);
         try
@@ -194,17 +212,16 @@ public class AutoPlayPageTests
             using var classic = new EasyPageHarness<IFeaturePlugIn, MuHelperFeaturePlugIn, MuHelperConfiguration>(_ => new MuHelperConfiguration { Enabled = false }, "en");
             classic.Context.Services.AddSingleton(quirksService);
             var autoPlayCut = classic.Context.Render<AutoPlay>(p => p.Add(x => x.IsClassicRealm, true));
-            autoPlayCut.WaitForState(() => autoPlayCut.FindAll("#classic-autoplay-status").Count > 0, TimeSpan.FromSeconds(5));
-            var status = autoPlayCut.Find("#classic-autoplay-status");
-            Assert.That(status.TextContent, Does.Contain("Classic Auto Play is ON now").And.Contain("Classic Quirks"));
-            Assert.That(status.TextContent, Does.Not.Contain("MU Helper").IgnoreCase);
-            Assert.That(status.QuerySelector("a")?.GetAttribute("href"), Is.EqualTo("/classic-quirks#c97-muhelper"));
+            autoPlayCut.WaitForState(() => autoPlayCut.FindAll("#autoplay-mu-helper").Count > 0, TimeSpan.FromSeconds(5));
+            Assert.That(autoPlayCut.FindAll("#classic-autoplay-status"), Is.Empty);
+
+            var migrated = quirksService.LoadState().ClassicQuirks;
+            Assert.That(migrated.ClassicAutoPlayMigrated, Is.True);
+            Assert.That(migrated.ClassicAllowMuHelperAutoPlay, Is.False);
 
             var quirksCut = classic.Context.Render<Classic097dQuirks>(p => p.Add(x => x.IsClassicRealm, true));
-            var c97Status = quirksCut.Find("#c97-autoplay-status");
-            Assert.That(c97Status.TextContent, Does.Contain("Classic Auto Play is ON now").And.Contain("Auto Play is OFF"));
-            Assert.That(c97Status.TextContent, Does.Not.Contain("MU Helper").IgnoreCase);
-            Assert.That(c97Status.QuerySelector("a")?.GetAttribute("href"), Is.EqualTo("/autoplay"));
+            Assert.That(quirksCut.FindAll("#c97-muhelper"), Is.Empty);
+            Assert.That(quirksCut.Find("#c97-autoplay-link").GetAttribute("href"), Is.EqualTo("/autoplay"));
         }
         finally
         {
