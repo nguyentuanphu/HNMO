@@ -83,11 +83,13 @@ internal sealed partial class HostWindow
         switch (key)
         {
             case "start-hnmo":
-                return this._session.Status != TrayStatus.Stopping && (this._session.StoppedByHost || this._session.Status == TrayStatus.Stopped);
+                return this._session.Status != TrayStatus.Stopping && (this._session.StoppedByHost || this._session.Status is TrayStatus.Stopped or TrayStatus.Error || this.StartupFailed);
+            case "stop-hnmo":
+                return !this._session.StoppedByHost && this._session.Status is not (TrayStatus.Stopping or TrayStatus.Stopped);
             case "cancel-restart":
                 return this.HnmoUp && this._data?.RestartAt is not null;
             case "restore-undo" or "restore-discard":
-                return this.HnmoUp && this.HasInterruptedRestore && !this._busy.Any(k => k.StartsWith("restore", StringComparison.Ordinal));
+                return this.HostAnswers && this.HasInterruptedRestore && !this._busy.Any(k => k.StartsWith("restore", StringComparison.Ordinal));
             case "create-account" or "create-account-offline":
                 return this.HnmoUp && this.NoHostAccount;
             case "copy-internet":

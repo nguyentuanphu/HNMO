@@ -1508,7 +1508,9 @@ internal sealed class HostWindowForm : Form
         " · HNMO Developments chỉ phát triển phần mềm; server này do chủ server vận hành.",
         this._tray.Settings.Language);
 
-    private bool HnmoUp => !this._tray.IsStoppedByHost && this._currentStatus is not (TrayStatus.Stopping or TrayStatus.Stopped);
+    private bool HnmoUp => !this._tray.IsStoppedByHost && this._currentStatus == TrayStatus.Ready && !this.StartupFailed;
+
+    private bool HostAnswers => !this._tray.IsStoppedByHost && this._lastSummary is not null && this._summaryError is null && this._currentStatus is not (TrayStatus.Stopping or TrayStatus.Stopped);
 
     private void ApplyLocalization()
     {
@@ -1878,6 +1880,13 @@ internal sealed class HostWindowForm : Form
         {
             text = this.T("HNMO is stopped. Press Start HNMO to start it again.", "HNMO đã tắt. Bấm Bật HNMO để chạy lại.");
         }
+        else if (this._currentStatus == TrayStatus.Error || this.StartupFailed)
+        {
+            var reason = TrayState.ReadStartError(this._tray.RootDir, DateTimeOffset.UtcNow.AddDays(-1), new System.Globalization.CultureInfo(this.CurrentLanguage));
+            text = !string.IsNullOrWhiteSpace(reason)
+                ? reason
+                : this.T("HNMO could not start. Press Start HNMO to try again, or open the log.", "HNMO không khởi động được. Bấm Bật HNMO để thử lại hoặc mở nhật ký.");
+        }
         else if (this._summaryError is { } err && this.HnmoUp)
         {
             text = TrayState.SummaryErrorText(err, this.CurrentLanguage);
@@ -1889,12 +1898,15 @@ internal sealed class HostWindowForm : Form
 
     private void UpdateHeaderBadgeAndBanners()
     {
+        var anySeasonRunning = this._realms.Any(r => IsRealmUp(r.State));
+        var badgeStatus = this.StartupFailed ? TrayStatus.Error : this._currentStatus;
         var (badgeText, tone) = TrayState.ResolveHostBadge(
-            this._currentStatus,
+            badgeStatus,
             this._desktopReady,
             this._webGameReady,
             this._maintenanceMode ?? false,
-            this.CurrentLanguage);
+            this.CurrentLanguage,
+            anySeasonRunning);
 
         var (badgeBack, badgeFore) = ColorsForTone(tone);
         this._statusBadgeLabel.BackColor = badgeBack;
@@ -3476,15 +3488,16 @@ internal sealed class HostWindowForm : Form
         {
             case "start-hnmo":
                 return this._currentStatus is not TrayStatus.Stopping
-                    && (stoppedByHost || this._currentStatus is TrayStatus.Stopped);
+                    && (stoppedByHost || this._currentStatus is TrayStatus.Stopped or TrayStatus.Error || this.StartupFailed);
             case "restart-hnmo":
-            case "stop-hnmo":
                 return this.HnmoUp;
+            case "stop-hnmo":
+                return !stoppedByHost && this._currentStatus is not (TrayStatus.Stopping or TrayStatus.Stopped);
             case "cancel-restart":
                 return this.HnmoUp && this._countdownActive;
             case "restore-undo":
             case "restore-discard":
-                return this.HnmoUp && this.HasInterruptedRestore && !this._busyActions.Any(k => k.StartsWith("restore", StringComparison.Ordinal));
+                return this.HostAnswers && this.HasInterruptedRestore && !this._busyActions.Any(k => k.StartsWith("restore", StringComparison.Ordinal));
             case "create-account":
             case "create-account-offline":
                 return this.HnmoUp && this.NoHostAccount;
@@ -3494,6 +3507,7 @@ internal sealed class HostWindowForm : Form
             case "hub-link":
                 return this.HnmoUp;
             case "view-logs":
+            case "quick-guide":
             case "open-save-folder":
             case "settings-language":
             case "online-players":

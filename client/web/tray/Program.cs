@@ -580,7 +580,13 @@ internal sealed class TrayAppContext : ApplicationContext
     /// <returns><c>true</c> when HNMO is starting or already runs.</returns>
     public async Task<bool> StartHnmoAsync()
     {
-        if (this._lifecycleBusy || this._status is TrayStatus.Stopping || this._process is { HasExited: false })
+        if (this._lifecycleBusy || this._status is TrayStatus.Stopping)
+        {
+            return false;
+        }
+
+        var restartingFailedProcess = this._status is TrayStatus.Error && this._process is { HasExited: false };
+        if (!restartingFailedProcess && this._process is { HasExited: false })
         {
             return false;
         }
@@ -593,11 +599,27 @@ internal sealed class TrayAppContext : ApplicationContext
         this._lifecycleBusy = true;
         try
         {
+            if (restartingFailedProcess)
+            {
+                TrayLog.Write(this._rootDir, "Start HNMO after failure: stopping the previous failed HNMO process first.");
+                this._stopping = true;
+                this.SetStatus(TrayStatus.Stopping);
+                var (shutdownOutcome, httpOutcome) = await this.StopTreeAsync().ConfigureAwait(true);
+                this._stopping = false;
+                if (!await this.ShutdownStoppedAsync(httpOutcome).ConfigureAwait(true))
+                {
+                    this.ReportNotStopped("Start HNMO", TrayState.FormatLastShutdownNotice(shutdownOutcome, this.Settings.Language));
+                    return false;
+                }
+
+                this.DisposeProcess();
+            }
+
             TrayLog.Write(this._rootDir, "Start HNMO asked from the host window/tray.");
             this._hostStopped = false;
             this._readyNotified = false;
             this.SetStatus(TrayStatus.Starting);
-            var alreadyRunning = await this.IsHealthyAsync().ConfigureAwait(true);
+            var alreadyRunning = !restartingFailedProcess && await this.IsHealthyAsync().ConfigureAwait(true);
             this.DisposeProcess();
             if (alreadyRunning)
             {

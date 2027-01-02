@@ -815,6 +815,7 @@ public class HostWindowFormTests
             }
             """;
             using var doc = JsonDocument.Parse(classicSummaryJson);
+            form.UpdateStatus(TrayStatus.Ready);
             form.ApplySummary(doc.RootElement.Clone());
 
             Assert.That(kpiRealms.Text, Is.EqualTo("1/1"));
@@ -2291,6 +2292,107 @@ public class HostWindowFormTests
         }
         finally
         {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>Verifies badge tones and button enablement across Starting, Ready (with/without seasons), Error, and Stopped.</summary>
+    [Test]
+    public void StateButtonsAndBadge_CoverAllFourStatesAndInterruptedRestore()
+    {
+        // Direct TrayState.ResolveHostBadge checks for all 4 states + Ready with 0 seasons running.
+        Assert.That(TrayState.ResolveHostBadge(TrayStatus.Starting, false, false, false, "en", anySeasonRunning: false).Tone, Is.EqualTo("warn"));
+        Assert.That(TrayState.ResolveHostBadge(TrayStatus.Error, false, false, false, "en", anySeasonRunning: false).Tone, Is.EqualTo("bad"));
+        Assert.That(TrayState.ResolveHostBadge(TrayStatus.Stopped, false, false, false, "en", anySeasonRunning: false).Tone, Is.EqualTo("neutral"));
+        var readyNoSeason = TrayState.ResolveHostBadge(TrayStatus.Ready, false, false, false, "en", anySeasonRunning: false);
+        Assert.That(readyNoSeason.Tone, Is.EqualTo("warn"));
+        Assert.That(readyNoSeason.Text, Does.Contain("No season running"));
+        var readyWithSeason = TrayState.ResolveHostBadge(TrayStatus.Ready, true, true, false, "en", anySeasonRunning: true);
+        Assert.That(readyWithSeason.Tone, Is.EqualTo("healthy"));
+        Assert.That(readyWithSeason.Text, Does.Contain("Host running"));
+
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            var badge = GetPrivateField<Label>(form, "_statusBadgeLabel");
+
+            // 1. Starting: restart off, Stop stays enabled so host can cancel, logs still open.
+            form.UpdateStatus(TrayStatus.Starting);
+            Assert.That(badge.Text, Does.Contain("Starting"));
+            Assert.That(form.ActionButtons["start-hnmo"][0].Enabled, Is.False);
+            Assert.That(form.ActionButtons["restart-hnmo"][0].Enabled, Is.False);
+            Assert.That(form.ActionButtons["stop-hnmo"][0].Enabled, Is.True);
+            Assert.That(form.ActionButtons["view-logs"][0].Enabled, Is.True);
+
+            // 2. Error with answering host + interrupted restore: Start HNMO enabled, Stop HNMO enabled, Get my data back enabled, Restart off.
+            form.UpdateStatus(TrayStatus.Error);
+            var summary = System.Text.Json.Nodes.JsonNode.Parse(CreateSampleSummary(hostAccountReady: true).GetRawText())!;
+            summary["interruptedRestoreId"] = "20270102T050000000Z-rescue";
+            summary["interruptedRestoreTime"] = "2027-01-02 16:00";
+            form.ApplySummary(JsonSerializer.SerializeToElement(summary));
+            Assert.That(badge.Text, Does.Contain("Error"));
+            Assert.That(form.ActionButtons["start-hnmo"][0].Enabled, Is.True);
+            Assert.That(form.ActionButtons["restart-hnmo"][0].Enabled, Is.False);
+            Assert.That(form.ActionButtons["stop-hnmo"][0].Enabled, Is.True);
+            Assert.That(form.ActionButtons["restore-undo"][0].Enabled, Is.True);
+
+            // 3. Stopped: Start HNMO enabled, server buttons off.
+            form.UpdateStatus(TrayStatus.Stopped);
+            Assert.That(badge.Text, Does.Contain("Stopped"));
+            Assert.That(form.ActionButtons["start-hnmo"][0].Enabled, Is.True);
+            Assert.That(form.ActionButtons["restart-hnmo"][0].Enabled, Is.False);
+            Assert.That(form.ActionButtons["stop-hnmo"][0].Enabled, Is.False);
+
+            // 4. Ready with running season: Host running (green), server buttons on.
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: true));
+            Assert.That(badge.Text, Does.Contain("Host running"));
+            Assert.That(form.ActionButtons["restart-hnmo"][0].Enabled, Is.True);
+            Assert.That(form.ActionButtons["stop-hnmo"][0].Enabled, Is.True);
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>Starting after a failed start while the old process is still alive stops the failed process first.</summary>
+    [Test]
+    public async Task StartHnmo_AfterFailedStartWithRunningProcess_StopsFailedProcessFirstAsync()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        using var failed = StartSleeper();
+        var previousWaitLimit = TrayAppContext.ShutdownWaitLimit;
+        try
+        {
+            TrayAppContext.ShutdownWaitLimit = TimeSpan.FromSeconds(1);
+            var shutdownCalls = 0;
+            var tray = WireTray(form, path =>
+            {
+                if (path.EndsWith("/api/control/shutdown", StringComparison.Ordinal))
+                {
+                    shutdownCalls++;
+                    return (HttpStatusCode.Conflict, """{"ok":false,"state":"refused","error":"still busy"}""");
+                }
+
+                return (HttpStatusCode.OK, "{}");
+            });
+            SetTrayField(tray, "_process", failed);
+            SetTrayField(tray, "_status", TrayStatus.Error);
+
+            // Refused shutdown must NOT launch a duplicate, AND must have attempted to stop the failed process first.
+            var started = await tray.StartHnmoAsync();
+
+            Assert.That(started, Is.False);
+            Assert.That(shutdownCalls, Is.EqualTo(1));
+            Assert.That(GetTrayField<object>(tray, "_process"), Is.SameAs(failed));
+            Assert.That(tray.CurrentStatus, Is.EqualTo(TrayStatus.Error));
+        }
+        finally
+        {
+            TrayAppContext.ShutdownWaitLimit = previousWaitLimit;
+            KillQuietly(failed);
+            DisposeTrayParts(form);
             TryDeleteDir(tempDir);
         }
     }
