@@ -572,15 +572,23 @@ for (const season of ['s6', 'arena', 'classic']) {
   });
 }
 
-async function openMove(page: Page, season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean; rows: number; textFaults: string[] }> {
-  const DATA = path.resolve(FILES, '../..');
-  await page.route('**/data/s9/**', (route) => {
-    const rel = new URL(route.request().url()).pathname.replace(/^\/data\/s9\//, '');
-    const s9File = path.join(FILES, '../..', rel);
-    const baseFile = path.join(DATA, '..', 'Data', rel);
-    const found = existsSync(s9File) ? s9File : existsSync(baseFile) ? baseFile : '';
-    return found ? route.fulfill({ body: readFileSync(found) }) : route.fulfill({ status: 404 });
+async function routeGameData(page: Page): Promise<void> {
+  const s9Data = path.resolve(FILES, '../..');
+  const baseData = path.join(s9Data, '..', 'Data');
+  await page.route('**/data/**', (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    const m = pathname.match(/^\/data\/(?:(s9|arena|classic)\/)?(.+)$/);
+    if (!m) return route.fulfill({ status: 404 });
+    const [, root, rel] = m;
+    const s9File = path.join(s9Data, rel);
+    const baseFile = path.join(baseData, rel);
+    const found = root === 's9' && existsSync(s9File) ? s9File : existsSync(baseFile) ? baseFile : '';
+    return found ? route.fulfill({ body: readFileSync(found) }) : route.fallback();
   });
+}
+
+async function openMove(page: Page, season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean; rows: number; textFaults: string[] }> {
+  await routeGameData(page);
   await page.goto('/index.html');
   return page.evaluate(async ({ season, language, LAYOUT_CHECK_JS }) => {
     const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
@@ -682,10 +690,7 @@ async function openQuestDoc(
   season: string,
   language: string,
 ): Promise<{ isS9: boolean; outOfScreen: boolean; textFaults: string[] }> {
-  await page.route('**/data/s9/Interface/GFx/*', (route) => {
-    const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
-    return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
-  });
+  await routeGameData(page);
   await page.goto('/index.html');
   return page.evaluate(async ({ docName, season, language, LAYOUT_CHECK_JS }) => {
     const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
@@ -696,7 +701,8 @@ async function openQuestDoc(
     const conn = { onPacket: () => {}, send: () => {} };
     const hero = { name: 'Hero', level: 400, classNumber: 0, gens: 0, gensRank: 0, contribution: 100, money: 1000000, bloodCastleTicket: 0, illusionTempleTicket: 0 };
     const qw = new QuestWindows({ connection: conn, hero, message: () => {} });
-    for (let i = 0; i < 40 && !qw.log; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+    await qw.ready;
+    if (!qw.log) throw new Error('QuestWindows.log failed to initialize');
     if (docName === 'my_quest_info') {
       qw.toggleMyQuest();
     } else if (docName === 'npc_dialogue') {
@@ -838,10 +844,7 @@ async function openGroup10Doc(
   season: string,
   language: string,
 ): Promise<{ isS9: boolean; outOfScreen: boolean; textFaults: string[] }> {
-  await page.route('**/data/s9/Interface/GFx/*', (route) => {
-    const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
-    return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
-  });
+  await routeGameData(page);
   await page.goto('/index.html');
   return page.evaluate(async ({ docName, season, language, LAYOUT_CHECK_JS }) => {
     const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
