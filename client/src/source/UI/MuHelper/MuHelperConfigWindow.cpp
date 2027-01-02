@@ -1687,9 +1687,7 @@ void CMuHelperConfigWindow::SyncRmlModel()
     hnmo.autoJoinEvents = prefs.autoJoinEvents;
     hnmo.autoResetDesc = prefs.autoResetStopAt > 0
         ? Tx("Stops at reset ", "Dừng ở lần reset ") + std::to_string(prefs.autoResetStopAt)
-        : (hs.stopAfterMinutes > 0
-            ? Tx("Stop Auto Play after ", "Dừng sau ") + std::to_string(hs.stopAfterMinutes) + Tx(" min", " phút")
-            : Tx("Delegated reset when away (no stop limit)", "Tự reset khi treo máy (không giới hạn)"));
+        : Tx("No stop limit (works in game too)", "Không giới hạn (chạy cả khi đang chơi)");
     {
         char splitBuf[96];
         std::snprintf(splitBuf, sizeof(splitBuf), "STR %d%% · AGI %d%% · VIT %d%% · ENE %d%% · CMD %d%%",
@@ -1699,7 +1697,9 @@ void CMuHelperConfigWindow::SyncRmlModel()
     hnmo.antiPkDesc = hs.retreatHpPercent > 0
         ? Tx("Retreat below ", "Rút lui khi máu dưới ") + std::to_string(hs.retreatHpPercent) + "%"
         : Tx("Retreat limit: 25% HP (default)", "Mức rút lui: 25% HP (mặc định)");
-    hnmo.autoJoinEventsDesc = "Blood Castle, Devil Square, Chaos Castle";
+    hnmo.autoJoinEventsDesc = cs.IsClassicRealm()
+        ? "Blood Castle, Devil Square"
+        : "Blood Castle, Devil Square, Chaos Castle";
     hnmo.afkSummaryDesc = Tx("Time, kills, EXP, Zen, town trips",
                              "Thời gian, quái hạ, EXP, Zen, số lần về thành");
     hnmo.prefsSaveError = hnmoState.PrefsSaveFailed()
