@@ -277,17 +277,23 @@ internal sealed class HostWindowForm : Form
 
         this.FormClosing += async (_, e) =>
         {
-            if (e.CloseReason == CloseReason.UserClosing)
+            if (e.CloseReason is CloseReason.WindowsShutDown or CloseReason.ApplicationExitCall)
             {
-                e.Cancel = true;
-                if (this._tray.Settings.KeepRunningOnClose || this._tray.IsStoppedByHost)
-                {
-                    this.Hide();
-                }
-                else
-                {
-                    await this._tray.ConfirmStopAsync().ConfigureAwait(true);
-                }
+                return;
+            }
+
+            e.Cancel = true;
+            if (this._tray.Settings.KeepRunningOnClose || this._tray.IsStoppedByHost)
+            {
+                this.Hide();
+            }
+            else if (e.CloseReason == CloseReason.UserClosing)
+            {
+                await this._tray.ConfirmStopAsync().ConfigureAwait(true);
+            }
+            else
+            {
+                this.Hide();
             }
         };
 

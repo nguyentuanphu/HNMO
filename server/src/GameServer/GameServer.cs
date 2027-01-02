@@ -99,6 +99,7 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
             var mapInitializer = new GameServerMapInitializer(gameServerDefinition, loggerFactory.CreateLogger<GameServerMapInitializer>(), dropGenerator, changeMediator);
             this._gameContext = new GameServerContext(gameServerDefinition, guildServer, eventPublisher, loginServer, friendServer, persistenceContextProvider, mapInitializer, loggerFactory, plugInManager, dropGenerator, changeMediator, mapHostLocator);
             HNMO.GameLogic.PlugIns.MapStudio.MapStudioTileSyncPlugIn.ConfigureDefaultServer(this._gameContext);
+            SharedEventRoomLifecycle.EnsureRegistered(this._gameContext);
             dropGenerator.GameContext = this._gameContext;
             this._gameContext.GameMapCreated += (_, _) => this.OnPropertyChanged(nameof(this.Context));
             this._gameContext.GameMapRemoved += (_, _) => this.OnPropertyChanged(nameof(this.Context));

@@ -160,6 +160,11 @@ public class CashShopActions
             || player.Account is not { } account
             || player.GameContext.Configuration.CashShopConfiguration is not { } configuration)
         {
+            if (IsAvailableInRealm(player.GameContext))
+            {
+                await player.InvokeViewPlugInAsync<ICashShopViewPlugIn>(p => p.ShowBuyResultAsync(CashShopBuyResult.NotForSale)).ConfigureAwait(false);
+            }
+
             return;
         }
 
@@ -214,6 +219,11 @@ public class CashShopActions
             || player.GameContext.Configuration.CashShopConfiguration is not { } configuration
             || CashShopFeaturePlugIn.GetSettings(player.GameContext) is not { } settings)
         {
+            if (IsAvailableInRealm(player.GameContext))
+            {
+                await player.InvokeViewPlugInAsync<ICashShopViewPlugIn>(p => p.ShowGiftResultAsync(CashShopGiftResult.NotForSale)).ConfigureAwait(false);
+            }
+
             return;
         }
 

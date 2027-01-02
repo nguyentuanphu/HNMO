@@ -132,7 +132,7 @@ test('in the game: the second password box, locked items and the vault lock as o
   // Locked items: the tooltip lines (and the waiting unlock's time); Alt + right click locks or asks the unlock.
   const lines = (storage: number, slot: number) => page.evaluate(([s, i]) => (window as unknown as Win).__game.accountSafety!.tooltipLines(s, i).map((l) => l.text), [storage, slot] as const);
   await expect.poll(() => lines(0, 12)).toEqual(['', 'Locked (account safety)']);
-  expect((await lines(2, 3))[2]).toMatch(/^Unlocks at .+ \(Sydney time\)$/);
+  expect((await lines(2, 3))[2]).toMatch(/^Unlocks at .+ \(server time\)$/);
   expect(await lines(0, 13)).toEqual([]);
   // Lock asks first: NO packet before clicking "Lock".
   const actionCount = () => sent(page).then((list) => list.filter((s) => s.name === 'HnmoAccountSafetyAction').length);

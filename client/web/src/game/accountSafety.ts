@@ -19,7 +19,7 @@ import { showConfirm } from '../ui/gameDialogs.js';
 import type { TooltipLine } from './itemTooltip.js';
 
 /** A locked item of the state. */
-export interface SafetyLock { storage: 'inventory' | 'vault'; slot: number; name: string; unlockAt?: string; instantUntil?: string }
+export interface SafetyLock { storage: 'inventory' | 'vault'; slot: number; name: string; unlockAt?: string; unlockAtText?: string; instantUntil?: string }
 
 /** A gift item marker at a storage slot (K3). */
 export interface GiftMark { storage: 'inventory' | 'vault'; slot: number; bound: boolean; funClone?: boolean }
@@ -63,8 +63,9 @@ export class AccountSafety {
   vaultUnlocked = false;
   /** A PIN box is open (only one at a time). */
   private asking = false;
-  /** First Alt+right-click before the server state arrived; replayed as soon as the state lands. */
+  /** First Alt+right-click before the server state arrived; replayed once C2 F5 21 lands (expires after 3s). */
   private pendingToggle: { storage: number; slot: number } | null = null;
+  private pendingTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly options: AccountSafetyOptions) {}
 
@@ -113,7 +114,8 @@ export class AccountSafety {
       lines[lines.length - 1].spacer = true;
       lines.push(line(text('Locked (account safety)'), 'red'));
       if (itemLock.unlockAt) {
-        lines.push(line(text('Unlocks at %s (Sydney time)').replace('%s', AccountSafety.sydney(itemLock.unlockAt)), 'yellow'));
+        const display = itemLock.unlockAtText || AccountSafety.serverTime(itemLock.unlockAt);
+        lines.push(line(text('Unlocks at %s (server time)').replace('%s', display), 'yellow'));
       } else if (itemLock.instantUntil && Date.parse(itemLock.instantUntil) > Date.now()) {
         lines.push(line(text('Can unlock immediately (10-minute grace)'), 'aqua'));
       }
@@ -141,6 +143,10 @@ export class AccountSafety {
     if (!state.hasPin) { this.vaultProtected = false; this.vaultUnlocked = false; }
     else this.vaultProtected = true;
     this.options.changed();
+    if (this.pendingTimer !== null) {
+      clearTimeout(this.pendingTimer);
+      this.pendingTimer = null;
+    }
     if (this.pendingToggle) {
       const pending = this.pendingToggle;
       this.pendingToggle = null;
@@ -201,7 +207,16 @@ export class AccountSafety {
   async toggleLock(storage: number, slot: number): Promise<void> {
     if (!this.current) {
       // State hasn't arrived from the server yet: remember the click and replay it once C2 F5 21 lands.
+      // If the server has Account Safety turned off (doesn't answer F5 20), drop the click after 3s and tell the player.
       this.pendingToggle = { storage, slot };
+      if (this.pendingTimer !== null) clearTimeout(this.pendingTimer);
+      this.pendingTimer = setTimeout(() => {
+        this.pendingTimer = null;
+        if (!this.current && this.pendingToggle) {
+          this.pendingToggle = null;
+          this.options.message(text('The item lock isn\'t on for this server.'));
+        }
+      }, 3000);
       this.start();
       return;
     }
@@ -230,9 +245,10 @@ export class AccountSafety {
     }
     if (existing.unlockAt) {
       // Never cancel a waiting unlock directly: ask first.
+      const display = existing.unlockAtText || AccountSafety.serverTime(existing.unlockAt);
       const answer = await showConfirm({
         title: text('Unlocking in progress'),
-        lines: [existing.name, text('Unlocks at %s (Sydney time)').replace('%s', AccountSafety.sydney(existing.unlockAt))],
+        lines: [existing.name, text('Unlocks at %s (server time)').replace('%s', display)],
         primaryLabel: text('Keep waiting'),
         secondaryLabel: text('Cancel unlocking'),
         showCancel: false,
@@ -243,23 +259,20 @@ export class AccountSafety {
       return;
     }
     const isInstant = Boolean(existing.instantUntil && Date.parse(existing.instantUntil) > Date.now());
+    const waitNote = isInstant
+      ? text('Within 10 minutes of locking: unlocks immediately.')
+      : this.current.itemLock.waitHours > 0
+        ? text('Unlocking waits %s hours.').replace('%s', String(this.current.itemLock.waitHours))
+        : text('Unlocking takes effect immediately.');
     if (this.current.hasPin) {
-      const lines = isInstant
-        ? [text('Unlock the item'), existing.name, text('Within 10 minutes of locking: unlocks immediately.'), text('Choose 4 digits for password')]
-        : [text('Unlock the item'), existing.name, text('Unlocking waits %s hours.').replace('%s', String(this.current.itemLock.waitHours)), text('Choose 4 digits for password')];
-      const pin = await this.pinBox(lines);
+      const pin = await this.pinBox([text('Unlock the item'), existing.name, waitNote, text('Choose 4 digits for password')]);
       if (pin === null) return;
       this.options.send('HnmoAccountSafetyAction', { Action: SAFETY_ACTION.UnlockItem, Vault: vault, Slot: slot, Pin: Number(pin) });
       return;
     }
     const confirm = await showConfirm({
       title: text('Unlock the item'),
-      lines: [
-        existing.name,
-        isInstant
-          ? text('Within 10 minutes of locking: unlocks immediately.')
-          : text('Unlocking waits %s hours.').replace('%s', String(this.current.itemLock.waitHours)),
-      ],
+      lines: [existing.name, waitNote],
       primaryLabel: text('Unlock'),
       showCancel: true,
       tag: 'hnmo-unlock-confirm',
@@ -283,8 +296,13 @@ export class AccountSafety {
     }
   }
 
-  /** A time in Sydney time. */
-  static sydney(iso: string): string {
+  /** A time in the server's (host's) time zone. */
+  static serverTime(iso: string): string {
     return new Intl.DateTimeFormat(undefined, { timeZone: getHostTimeZone(), weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(Date.parse(iso));
+  }
+
+  /** @deprecated Use serverTime. */
+  static sydney(iso: string): string {
+    return AccountSafety.serverTime(iso);
   }
 }

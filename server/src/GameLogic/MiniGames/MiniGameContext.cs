@@ -100,7 +100,21 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
             this,
             message => this.ShowGoldenMessageAsync(message),
             () => this._elapsedTimeSinceStart?.Elapsed);
+        try
+        {
+            ContextStarted?.Invoke(this);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogDebug(ex, "{context}: ContextStarted listener failed.", this);
+        }
     }
+
+    /// <summary>Raised when a mini-game context has created its map so GameServer can attach a shared 3D spectator observer.</summary>
+    public static event Action<MiniGameContext>? ContextStarted;
+
+    /// <summary>Raised when a mini-game context begins disposing so GameServer can close its shared 3D spectator observer.</summary>
+    public static event Action<MiniGameContext>? ContextEnded;
 
     /// <summary>
     /// Gets the key of this instance, which should be unique within a <see cref="IGameContext"/>.
@@ -454,6 +468,15 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     /// <inheritdoc />
     protected override async ValueTask DisposeAsyncCore()
     {
+        try
+        {
+            ContextEnded?.Invoke(this);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogDebug(ex, "{context}: ContextEnded listener failed.", this);
+        }
+
         try
         {
             this.Logger.LogDebug("{context}: Disposing mini game...", this);
