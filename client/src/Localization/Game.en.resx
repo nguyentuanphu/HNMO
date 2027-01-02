@@ -434,7 +434,7 @@
     <value>/&lt;item name&gt;: item info</value>
   </data>
   <data name="/warp &lt;world&gt;: Warp to another world" xml:space="preserve">
-    <value>/warp &lt;world&gt;: Warp to another world</value>
+    <value>/move &lt;world&gt;: Warp to another world</value>
   </data>
   <data name="/filter word1 word2: View Chats with word" xml:space="preserve">
     <value>/filter word1 word2: View Chats with word</value>
@@ -743,7 +743,7 @@
     <value>/trade</value>
   </data>
   <data name="/warp" xml:space="preserve">
-    <value>/warp</value>
+    <value>/move</value>
   </data>
   <data name="You cannot go to Atlans while riding a Unicorn" xml:space="preserve">
     <value>You cannot go to Atlans while riding a Unicorn</value>

@@ -827,7 +827,7 @@
     <value>/&lt;tên vật phẩm&gt;: Thông tin vật phẩm</value>
   </data>
   <data name="/warp &lt;world&gt;: Warp to another world" xml:space="preserve">
-    <value>/warp &lt;bản đồ&gt;: Đi đến bản đồ khác</value>
+    <value>/move &lt;bản đồ&gt;: Đi đến bản đồ khác</value>
   </data>
   <data name="/filter word1 word2: View Chats with word" xml:space="preserve">
     <value>/filter từ1 từ2: Chỉ xem tin có các từ này</value>
