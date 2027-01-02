@@ -21,15 +21,20 @@ class WindowsInstallerTests(unittest.TestCase):
         self.assertIn("PrivilegesRequired=lowest", text)
         self.assertIn("OutputBaseFilename=HNMO-Server-Setup", text)
         self.assertIn('Source: "{#SourceDir}\\HNMO Server.exe"', text)
-        self.assertIn('Source: "{#SourceDir}\\data\\packs\\*"; DestDir: "{app}\\data\\packs"; Flags: onlyifdoesntexist', text)
+        self.assertNotIn("HNMO Server.dll", text)
+        self.assertNotIn("HNMO Server.runtimeconfig.json", text)
+        self.assertNotIn("HNMO Server.deps.json", text)
+        self.assertIn('Source: "{#SourceDir}\\app\\*"', text)
         self.assertIn("CurUninstallStepChanged", text)
-        self.assertIn("MB_YESNO or MB_DEFBUTTON1", text)
+        self.assertNotIn("DelTree", text)
+        self.assertIn("MB_OK", text)
+        self.assertIn("Your server saves and database were kept and were not deleted:", text)
         self.assertIn("Do not install HNMO Server inside the HNMO Desktop Client folder", text)
         self.assertIn("Tạo biểu tượng trên màn hình nền", text)
         self.assertIn("Cho phép kết nối LAN / trực tiếp", text)
         self.assertIn("Khởi động HNMO Server ngay", text)
         self.assertIn("Không cài đặt HNMO Server bên trong thư mục HNMO Desktop Client", text)
-        self.assertIn("Giữ lại dữ liệu lưu và cơ sở dữ liệu server (Khuyên dùng)?", text)
+        self.assertIn("Dữ liệu lưu và cơ sở dữ liệu server của bạn đã được giữ lại và không bị xóa:", text)
 
     def test_script_rejects_incomplete_source_dir(self) -> None:
         tmp = Path(tempfile.mkdtemp(prefix="hnmo-win-inst-bad-"))
@@ -56,6 +61,20 @@ class WindowsInstallerTests(unittest.TestCase):
             self.assertIn("SourceDir must contain", res.stderr + res.stdout)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_launcher_stub_targets_net48_without_dotnet10(self) -> None:
+        stub_csproj = WIN_DIR.parents[1] / "hnmo" / "launcher-stub" / "HNMO.Server.Launcher.csproj"
+        csproj_text = stub_csproj.read_text(encoding="utf-8")
+        self.assertIn("<TargetFramework>net48</TargetFramework>", csproj_text)
+        self.assertIn("Microsoft.NETFramework.ReferenceAssemblies", csproj_text)
+        self.assertNotIn("net10.0-windows", csproj_text)
+
+        pkg_script = WIN_DIR.parents[1] / "package-hnmo.sh"
+        pkg_text = pkg_script.read_text(encoding="utf-8")
+        launcher_lines = [line for line in pkg_text.splitlines() if "HNMO.Server.Launcher.csproj" in line]
+        self.assertTrue(launcher_lines, "package-hnmo.sh must publish HNMO.Server.Launcher.csproj")
+        for line in launcher_lines:
+            self.assertNotIn("--no-self-contained", line)
 
     def test_script_dry_run_and_mock_iscc_produce_setup_exe(self) -> None:
         tmp = Path(tempfile.mkdtemp(prefix="hnmo-win-inst-ok-"))
