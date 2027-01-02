@@ -1623,7 +1623,17 @@ internal sealed class HostWindowForm : Form
     private void ApplyHostAccountState()
     {
         var locked = this.NoHostAccount;
-        this.SetActionText("admin-panel", locked ? "Sign up" : "Admin panel", locked ? "Đăng ký" : "Trang quản trị");
+        var effectiveStatus = this.StartupFailed ? TrayStatus.Error : this._currentStatus;
+        var suffixEn = this.HnmoUp ? string.Empty : TrayState.NotReadySuffix(effectiveStatus, "en");
+        var suffixVi = this.HnmoUp ? string.Empty : TrayState.NotReadySuffix(effectiveStatus, "vi");
+        this.SetActionText(
+            "admin-panel",
+            (locked ? "Sign up" : "Admin panel") + suffixEn,
+            (locked ? "Đăng ký" : "Trang quản trị") + suffixVi);
+        this.SetActionText(
+            "web-game",
+            "Web game" + suffixEn,
+            "Mở game web" + suffixVi);
         var hintsPresent = this._lockHints.Count > 0;
         foreach (var (page, stack) in this._stacks)
         {
@@ -3543,6 +3553,7 @@ internal sealed class HostWindowForm : Form
 
     private void UpdateButtonStates()
     {
+        this.ApplyHostAccountState();
         foreach (var (key, list) in this._actionButtons)
         {
             var enabled = !this._busyActions.Contains(key) && this.IsActionAllowed(key);

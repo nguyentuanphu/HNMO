@@ -89,6 +89,16 @@ public static class TrayState
     public static string ActionLabel(TrayAction action, CultureInfo? culture = null) =>
         ActionLabel(action, IsVietnamese(culture) ? "vi" : "en");
 
+    /// <summary>Suffix added to Admin panel / Web game actions while HNMO is not ready.</summary>
+    public static string NotReadySuffix(TrayStatus status, string? language) => status switch
+    {
+        TrayStatus.Ready => string.Empty,
+        TrayStatus.Starting => L(" (starting…)", " (đang khởi động…)", language),
+        TrayStatus.Stopping => L(" (stopping…)", " (đang tắt…)", language),
+        TrayStatus.Error => L(" (error)", " (lỗi)", language),
+        _ => L(" (stopped)", " (đã tắt)", language),
+    };
+
     public static string ActionLabel(TrayAction action, string? language) => action switch
     {
         TrayAction.ControlWindow => L("Control window", "Cửa sổ điều khiển", language),
