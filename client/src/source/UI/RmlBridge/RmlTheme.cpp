@@ -161,7 +161,7 @@ namespace UI::RmlBridge
 
     std::string ResolveSavedPlayerThemeName()
     {
-        std::string restored = ResolvePlayerThemeName(NarrowAscii(GameConfig::GetInstance().GetRmlTheme()));
+        std::string restored = ResolveStartupThemeName(NarrowAscii(GameConfig::GetInstance().GetRmlTheme()));
         if (restored.empty() || restored == "s9" || restored == "classic")
         {
             return "legacy";
