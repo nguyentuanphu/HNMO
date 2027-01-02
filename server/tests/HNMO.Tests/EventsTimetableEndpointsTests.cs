@@ -129,6 +129,184 @@ public sealed class EventsTimetableEndpointsTests
         });
     }
 
+    /// <summary>All four realms (s6, s9, arena, classic) are served with valid RealmKey and Classic filtering.</summary>
+    [TestCase("s6", true)]
+    [TestCase("s9", true)]
+    [TestCase("arena", true)]
+    [TestCase("classic", false)]
+    public async Task AllFourRealmsReturnExpectedTimetableAsync(string realm, bool expectsChaosCastle)
+    {
+        var provider = new FakeScheduleProvider { Enabled = true, Revision = 1 };
+        var ctx = CreateContext();
+        await (await EventsTimetableEndpoints.HandleGetAsync(ctx, provider, realm)).ExecuteAsync(ctx);
+        ctx.Response.Body.Position = 0;
+        var dto = await JsonSerializer.DeserializeAsync<PortalEventsTimetableResponseDto>(ctx.Response.Body);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ctx.Response.StatusCode, Is.EqualTo(200));
+            Assert.That(dto?.RealmKey, Is.EqualTo(realm));
+            Assert.That(dto?.Events.Any(e => e.EventId == "chaos_castle"), Is.EqualTo(expectsChaosCastle));
+            Assert.That(dto?.Events.Any(e => e.EventId == "blood_castle"), Is.True);
+            Assert.That(dto?.Events.Any(e => e.EventId == "devil_square"), Is.True);
+        });
+    }
+
+    /// <summary>Midnight rollover keeps late-night events active past 00:00 and picks next-day times accurately.</summary>
+    [Test]
+    public void TimetableEngineHandlesMidnightRolloverCorrectly()
+    {
+        var sydney = TimetableEngine.ResolveTimeZone("Australia/Sydney");
+        var cfg = new TimetableConfiguration { TimeZoneId = "Australia/Sydney" };
+
+        // 2026-12-30 23:50 AEDT (+11) = 2026-12-30T12:50:00Z
+        var beforeMidnightUtc = new DateTime(2026, 12, 30, 12, 50, 0, DateTimeKind.Utc);
+        var sources = new[]
+        {
+            new TimetableSourceItem
+            {
+                Id = "blood_castle",
+                Category = "classic_instance",
+                NameEn = "Blood Castle",
+                DailyTimes = [new TimeOnly(0, 15), new TimeOnly(23, 55)],
+                Duration = TimeSpan.FromMinutes(15),
+            },
+        };
+
+        var snapBefore = TimetableEngine.BuildSnapshot(cfg, enabled: true, beforeMidnightUtc, sources, [], sydney);
+        var expected2355Utc = TimeZoneInfo.ConvertTimeToUtc(new DateTime(2026, 12, 30, 23, 55, 0), sydney);
+        Assert.That(snapBefore.Entries[0].NextStartUtc, Is.EqualTo(expected2355Utc));
+
+        // 2026-12-31 00:05 AEDT (+11) = 2026-12-30T13:05:00Z -> 23:55 event is active, next start is 00:15.
+        var afterMidnightUtc = new DateTime(2026, 12, 30, 13, 5, 0, DateTimeKind.Utc);
+        var snapAfter = TimetableEngine.BuildSnapshot(cfg, enabled: true, afterMidnightUtc, sources, [], sydney);
+        var expected0015Utc = TimeZoneInfo.ConvertTimeToUtc(new DateTime(2026, 12, 31, 0, 15, 0), sydney);
+        Assert.Multiple(() =>
+        {
+            Assert.That(snapAfter.Entries[0].IsActive, Is.True);
+            Assert.That(snapAfter.Entries[0].NextStartUtc, Is.EqualTo(expected0015Utc));
+        });
+    }
+
+    /// <summary>DST spring-forward and fall-back transitions align between TimetableEngine and PeriodicTaskConfiguration.</summary>
+    [Test]
+    public void TimetableAndPeriodicTaskAlignAcrossSydneyDstFallBackAndSpringForward()
+    {
+        var sydney = TimetableEngine.ResolveTimeZone("Australia/Sydney");
+        var cfg = new TimetableConfiguration { TimeZoneId = "Australia/Sydney" };
+
+        // Fall-back: Sunday 2027-04-04 02:30 occurs twice (AEDT +11 = 15:30Z, AEST +10 = 16:30Z).
+        var beforeFallBackUtc = new DateTime(2027, 4, 3, 14, 0, 0, DateTimeKind.Utc);
+        var expectedFirstOccurrenceUtc = new DateTime(2027, 4, 3, 15, 30, 0, DateTimeKind.Utc);
+
+        var sourceFallBack = new TimetableSourceItem
+        {
+            Id = "devil_square",
+            Category = "classic_instance",
+            NameEn = "Devil Square",
+            DailyTimes = [new TimeOnly(2, 30)],
+            Duration = TimeSpan.FromMinutes(15),
+        };
+        var taskFallBack = new HNMO.GameLogic.PlugIns.PeriodicTasks.PeriodicTaskConfiguration
+        {
+            Timetable = [new TimeOnly(2, 30)],
+        };
+
+        var snapFallBack = TimetableEngine.BuildSnapshot(cfg, enabled: true, beforeFallBackUtc, [sourceFallBack], [], sydney);
+        var taskNextFallBack = taskFallBack.GetNextStartUtc(beforeFallBackUtc, sydney);
+        Assert.Multiple(() =>
+        {
+            Assert.That(snapFallBack.Entries[0].NextStartUtc, Is.EqualTo(expectedFirstOccurrenceUtc));
+            Assert.That(taskNextFallBack, Is.EqualTo(expectedFirstOccurrenceUtc));
+        });
+
+        // Spring-forward: Sunday 2026-10-04 02:30 does not exist (jumps 02:00 AEST -> 03:00 AEDT).
+        var beforeSpringUtc = new DateTime(2026, 10, 3, 15, 0, 0, DateTimeKind.Utc);
+        var taskSpring = new HNMO.GameLogic.PlugIns.PeriodicTasks.PeriodicTaskConfiguration
+        {
+            Timetable = [new TimeOnly(2, 30), new TimeOnly(4, 0)],
+        };
+        var expected0400Utc = TimeZoneInfo.ConvertTimeToUtc(new DateTime(2026, 10, 4, 4, 0, 0), sydney);
+        Assert.That(taskSpring.GetNextStartUtc(beforeSpringUtc, sydney), Is.EqualTo(expected0400Utc));
+
+        var snapSpring = TimetableEngine.BuildSnapshot(cfg, enabled: true, beforeSpringUtc, [sourceFallBack], [], sydney);
+        var expected0300Utc = TimeZoneInfo.ConvertTimeToUtc(new DateTime(2026, 10, 4, 3, 0, 0), sydney);
+        Assert.That(snapSpring.Entries[0].NextStartUtc, Is.EqualTo(expected0300Utc));
+    }
+
+    /// <summary>Host editing the timetable without a restart updates NextStartUtc and invalidates ETag immediately.</summary>
+    [Test]
+    public async Task HostScheduleEditWithoutRestartUpdatesNextStartAndInvalidatesETagAsync()
+    {
+        var now = new DateTime(2026, 12, 30, 11, 5, 0, DateTimeKind.Utc);
+        var sydney = TimetableEngine.ResolveTimeZone("Australia/Sydney");
+        var cfg = new TimetableConfiguration { TimeZoneId = "Australia/Sydney" };
+        var provider = new EditableScheduleProvider { Enabled = true, Revision = 10, NowUtc = now, TimeZone = sydney, Config = cfg, BloodCastleTimes = [new TimeOnly(23, 0)] };
+
+        var ctx1 = CreateContext();
+        await (await EventsTimetableEndpoints.HandleGetAsync(ctx1, provider, "s6")).ExecuteAsync(ctx1);
+        var etag1 = ctx1.Response.Headers.ETag.ToString();
+        ctx1.Response.Body.Position = 0;
+        var dto1 = await JsonSerializer.DeserializeAsync<PortalEventsTimetableResponseDto>(ctx1.Response.Body);
+
+        // Host edits Blood Castle schedule from 23:00 to 23:40 without restarting.
+        provider.BloodCastleTimes = [new TimeOnly(23, 40)];
+        provider.Revision = 11;
+
+        var ctx2 = CreateContext(ifNoneMatch: etag1);
+        await (await EventsTimetableEndpoints.HandleGetAsync(ctx2, provider, "s6")).ExecuteAsync(ctx2);
+        var etag2 = ctx2.Response.Headers.ETag.ToString();
+        ctx2.Response.Body.Position = 0;
+        var dto2 = await JsonSerializer.DeserializeAsync<PortalEventsTimetableResponseDto>(ctx2.Response.Body);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ctx2.Response.StatusCode, Is.EqualTo(200));
+            Assert.That(etag2, Is.Not.EqualTo(etag1));
+            Assert.That(dto1?.Events[0].NextStartUtc, Is.EqualTo("2026-12-30T12:00:00Z"));
+            Assert.That(dto2?.Events[0].NextStartUtc, Is.EqualTo("2026-12-30T12:40:00Z"));
+        });
+    }
+
+    private sealed class EditableScheduleProvider : IPortalEventsScheduleProvider
+    {
+        public bool Enabled { get; set; }
+
+        public long Revision { get; set; }
+
+        public DateTime NowUtc { get; set; }
+
+        public TimeZoneInfo TimeZone { get; set; } = TimeZoneInfo.Utc;
+
+        public TimetableConfiguration Config { get; set; } = new();
+
+        public List<TimeOnly> BloodCastleTimes { get; set; } = [];
+
+        public bool IsFeatureEnabled() => this.Enabled;
+
+        public ValueTask<PortalEventsScheduleData> GetScheduleAsync(string realmKey, CancellationToken cancellationToken = default)
+        {
+            var snapshot = TimetableEngine.BuildSnapshot(
+                this.Config,
+                enabled: true,
+                this.NowUtc,
+                [
+                    new TimetableSourceItem
+                    {
+                        Id = "blood_castle",
+                        Category = "classic_instance",
+                        NameEn = "Blood Castle",
+                        NameVi = "Huyết Lâu",
+                        DailyTimes = this.BloodCastleTimes,
+                        Duration = TimeSpan.FromMinutes(15),
+                    },
+                ],
+                [],
+                this.TimeZone);
+            return ValueTask.FromResult(new PortalEventsScheduleData { Snapshot = snapshot, ScheduleRevision = this.Revision });
+        }
+    }
+
     private static HttpContext CreateContext(string? ifNoneMatch = null)
     {
         var services = new ServiceCollection();
