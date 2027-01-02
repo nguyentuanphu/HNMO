@@ -754,6 +754,15 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
     }
 
     /// <summary>
+    /// Gives the coins of a waiting reward once. While the coin shop is off or closing no new coins are made: the coins of
+    /// the reward are left out, and its zen and items are still given.
+    /// </summary>
+    private static async ValueTask<CoinGrantResult> GrantOwedCoinsAsync(IGameContext gameContext, WorldBossOwedReward reward)
+        => MissionCoinGranter.CoinRewardsAllowed(gameContext)
+            ? await MissionCoinGranter.GrantOnceAsync(gameContext, new CoinGrant(reward.Login, reward.Reward.CoinType, reward.Reward.Coins, reward.Reason, reward.Reference), GrantedBy).ConfigureAwait(false)
+            : CoinGrantResult.AlreadyGranted;
+
+    /// <summary>
     /// Gives the coins of the waiting rewards of a character who isn't in the game (the zen and items keep waiting).
     /// </summary>
     private async ValueTask GrantCoinsOnlyAsync(IGameContext gameContext, string characterId)
@@ -763,7 +772,7 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
         {
             if (!reward.CoinsGiven && reward.Reward.Coins > 0)
             {
-                var result = await MissionCoinGranter.GrantOnceAsync(gameContext, new CoinGrant(reward.Login, reward.Reward.CoinType, reward.Reward.Coins, reward.Reason, reward.Reference), GrantedBy).ConfigureAwait(false);
+                var result = await GrantOwedCoinsAsync(gameContext, reward).ConfigureAwait(false);
                 if (result is CoinGrantResult.Granted or CoinGrantResult.AlreadyGranted)
                 {
                     engine.MarkCoinsGiven(characterId, reward.Reference);
@@ -805,7 +814,7 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
                 {
                     if (!reward.CoinsGiven && reward.Reward.Coins > 0)
                     {
-                        var coinResult = await MissionCoinGranter.GrantOnceAsync(player.GameContext, new CoinGrant(reward.Login, reward.Reward.CoinType, reward.Reward.Coins, reward.Reason, reward.Reference), GrantedBy).ConfigureAwait(false);
+                        var coinResult = await GrantOwedCoinsAsync(player.GameContext, reward).ConfigureAwait(false);
                         if (coinResult is not (CoinGrantResult.Granted or CoinGrantResult.AlreadyGranted))
                         {
                             left++;
