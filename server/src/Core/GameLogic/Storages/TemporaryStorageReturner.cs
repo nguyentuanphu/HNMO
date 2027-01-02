@@ -10,6 +10,12 @@ using HNMO.GameLogic.Views.Inventory;
 /// <summary>Returns items left in temporary crafting dialogs to the player's inventory or queues them for next login when full.</summary>
 public static class TemporaryStorageReturner
 {
+    /// <summary>English message shown when items cannot fit in the bag and are kept for the next login.</summary>
+    public const string FullBagSafeKeepMessageEn = "Your inventory is full. Some items were kept safely and will return when you make space and relog.";
+
+    /// <summary>Vietnamese message shown when items cannot fit in the bag and are kept for the next login.</summary>
+    public const string FullBagSafeKeepMessageVi = "Túi đồ đã đầy. Một số vật phẩm đã được giữ an toàn và sẽ trở lại khi bạn dọn chỗ và đăng nhập lại.";
+
     /// <summary>Moves all items from <paramref name="temporary"/> back into <paramref name="player"/>'s inventory: (a) former slot if free, (b) any free slot, or (c) queued with <see cref="StorageLayout.NoSlot"/> for next login.</summary>
     /// <param name="player">The player.</param>
     /// <param name="temporary">Optional temporary storage (defaults to <see cref="Player.TemporaryStorage"/>).</param>
@@ -30,6 +36,7 @@ public static class TemporaryStorageReturner
             return 0;
         }
 
+        var hasUnplaced = false;
         source.Clear();
         foreach (var item in items)
         {
@@ -63,6 +70,13 @@ public static class TemporaryStorageReturner
                     inventory.ItemStorage.Items.Add(item);
                 }
             }
+
+            hasUnplaced = true;
+        }
+
+        if (hasUnplaced)
+        {
+            NotifyFullBagSafeKeep(player);
         }
 
         return items.Count;
@@ -108,6 +122,18 @@ public static class TemporaryStorageReturner
         }
 
         return placed;
+    }
+
+    /// <summary>Notifies a connected player immediately that items were safely kept for the next login because the bag is full.</summary>
+    /// <param name="player">The player to notify.</param>
+    internal static void NotifyFullBagSafeKeep(Player player)
+    {
+        if (player.PlayerState.CurrentState == PlayerState.Disconnected)
+        {
+            return;
+        }
+
+        player.ShowMessage(() => player.GetText(FullBagSafeKeepMessageEn, FullBagSafeKeepMessageVi));
     }
 
     private static void NotifyPlaced(Player player, Item item)

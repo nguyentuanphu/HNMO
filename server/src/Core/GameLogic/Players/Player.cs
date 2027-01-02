@@ -1908,6 +1908,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             items.AddRange(backup.PutAsideBefore);
         }
 
+        var hasUnplaced = false;
         foreach (var item in items)
         {
             lock (loaded.Inventory.ItemStorage)
@@ -1927,6 +1928,22 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
                     item.ItemSlot = StorageLayout.NoSlot;
                     loaded.Inventory.ItemStorage.Items.Add(item);
                 }
+
+                hasUnplaced = true;
+            }
+        }
+
+        if (!loaded.IsLeaving)
+        {
+            bool anyQueued;
+            lock (loaded.Inventory.ItemStorage)
+            {
+                anyQueued = hasUnplaced || loaded.Inventory.ItemStorage.Items.Any(i => i.ItemSlot == StorageLayout.NoSlot);
+            }
+
+            if (anyQueued)
+            {
+                TemporaryStorageReturner.NotifyFullBagSafeKeep(this);
             }
         }
     }
