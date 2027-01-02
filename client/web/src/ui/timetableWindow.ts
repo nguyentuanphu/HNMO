@@ -357,7 +357,15 @@ export class TimetableWindow {
 
   render(): void {
     this.panel.setTitle(L('Event & Boss Timetable (H)', 'Lịch sự kiện & Boss (H)'));
-    const body = this.panel.body;
+    const root = this.panel.body;
+    if (!this.listHost || this.listHost.parentElement !== root) {
+      this.listHost = el('div');
+      root.append(this.listHost);
+    }
+    if (this.liveWatchHost && (!this.viewingLiveEvents || !this.liveWatchRoomId)) {
+      this.liveWatchHost.remove();
+    }
+    const body = this.listHost;
     body.replaceChildren();
 
     const s = this.state;
@@ -550,6 +558,8 @@ export class TimetableWindow {
     }
   }
 
+  private listHost: HTMLElement | null = null;
+  private liveWatchHost: HTMLElement | null = null;
   private liveWatchHandle: { dispose(): void } | null = null;
   private liveWatchRoomId: string | null = null;
   private liveWatchError: string | null = null;
@@ -559,8 +569,54 @@ export class TimetableWindow {
   private stopLive3D(): void {
     this.liveWatchHandle?.dispose();
     this.liveWatchHandle = null;
+    this.liveWatchHost?.remove();
+    this.liveWatchHost = null;
     this.liveWatchRoomId = null;
     this.liveWatchError = null;
+  }
+
+  private ensureLive3DViewer(roomId: string, title: string): void {
+    if (this.liveWatchRoomId === roomId && this.liveWatchHandle && this.liveWatchHost) {
+      // Keep the existing iframe/WebGL/WS mounted untouched across render() refreshes.
+      if (this.liveWatchHost.parentElement !== this.panel.body) {
+        this.panel.body.insertBefore(this.liveWatchHost, this.listHost);
+      }
+      return;
+    }
+    this.stopLive3D();
+    this.liveWatchRoomId = roomId;
+    this.liveWatchError = null;
+    const viewerHost = el('div');
+    viewerHost.className = 'hnmo-live-event-3d-host';
+    Object.assign(viewerHost.style, {
+      width: '100%',
+      aspectRatio: '16 / 9',
+      minHeight: '180px',
+      maxHeight: 'calc(100vh - 110px)',
+      marginTop: '6px',
+      marginBottom: '6px',
+      background: '#000',
+      borderRadius: '4px',
+      overflow: 'hidden',
+    });
+    this.liveWatchHost = viewerHost;
+    this.panel.body.insertBefore(viewerHost, this.listHost);
+    this.liveWatchHandle = mountLiveWatch(viewerHost, {
+      realm: currentSeason(),
+      character: '',
+      mode: 'event',
+      roomId,
+      eventTitle: title,
+      getLanguage: () => (currentLanguage() === 'vi' ? 'vi' : 'en'),
+      onEnd: (reason) => {
+        this.liveWatchHandle = null;
+        this.liveWatchHost?.remove();
+        this.liveWatchHost = null;
+        this.liveWatchRoomId = null;
+        this.liveWatchError = reason ?? 'closed';
+        this.render();
+      },
+    });
   }
 
   private async ensureLiveRooms(): Promise<void> {
@@ -666,45 +722,12 @@ export class TimetableWindow {
           if (this.liveWatchRoomId === roomId) {
             this.stopLive3D();
           } else {
-            this.stopLive3D();
-            this.liveWatchRoomId = roomId;
-            this.liveWatchError = null;
+            this.ensureLive3DViewer(roomId, title);
           }
           this.render();
         });
         btnRow.append(watch3dBtn);
         card.append(btnRow);
-
-        if (this.liveWatchRoomId === roomId) {
-          const viewerHost = el('div');
-          viewerHost.className = 'hnmo-live-event-3d-host';
-          Object.assign(viewerHost.style, {
-            width: '100%',
-            aspectRatio: '16 / 9',
-            minHeight: '180px',
-            maxHeight: 'calc(100vh - 110px)',
-            marginTop: '6px',
-            background: '#000',
-            borderRadius: '4px',
-            overflow: 'hidden',
-          });
-          card.append(viewerHost);
-          this.liveWatchHandle?.dispose();
-          this.liveWatchHandle = mountLiveWatch(viewerHost, {
-            realm: currentSeason(),
-            character: '',
-            mode: 'event',
-            roomId,
-            eventTitle: title,
-            getLanguage: () => (currentLanguage() === 'vi' ? 'vi' : 'en'),
-            onEnd: (reason) => {
-              this.liveWatchHandle = null;
-              this.liveWatchRoomId = null;
-              this.liveWatchError = reason ?? 'closed';
-              this.render();
-            },
-          });
-        }
       }
 
       if (this.liveWatchError && this.liveWatchRoomId === null) {
