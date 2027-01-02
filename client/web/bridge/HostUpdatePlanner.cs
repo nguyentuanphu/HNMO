@@ -591,7 +591,7 @@ internal static class HostUpdatePlanner
 
                     // Two or more quiet times were missed (counting the one that just passed) and the deadline passed:
                     // prepare immediately, then run the normal 10-minute countdown so even short sessions still install.
-                    var restartAt = nowUtc + Countdown;
+                    restartAt = nowUtc + Countdown;
                     actions.Add(HostUpdateAction.LogOf($"The quiet time {FormatLocal(scheduled, zone)} for the update to {latest} was missed {missed} times and its deadline passed; preparing now with {Countdown.TotalMinutes:0} minutes' notice."));
                     actions.Add(new HostUpdateAction(HostUpdateAction.Prepare));
                     return state with
