@@ -52,6 +52,156 @@ public static class HostBrandLogoProcessor
     private const int MaxSourceDimension = 4096;
 
     private static readonly string[] AllowedFileNames = ["host-logo.png", "host-logo.jpg", "host-logo.webp"];
+    private static readonly string[] AllowedIconFileNames = ["host-icon.png", "host-icon.jpg", "host-icon.webp"];
+    private static readonly string[] AllowedBackgroundFileNames = ["host-background.png", "host-background.jpg", "host-background.webp"];
+
+    private static string[] SlotFileNames(string slot) => slot.ToLowerInvariant() switch
+    {
+        "icon" => AllowedIconFileNames,
+        "background" => AllowedBackgroundFileNames,
+        _ => AllowedFileNames,
+    };
+
+    /// <summary>Maps a canonical logo file name returned by <see cref="ProcessUpload"/> to the matching slot file name.</summary>
+    /// <param name="slot">Target slot (<c>logo</c>, <c>icon</c>, or <c>background</c>).</param>
+    /// <param name="logoFileName">Canonical logo file name (e.g. <c>host-logo.png</c>).</param>
+    /// <returns>The slot-specific canonical file name.</returns>
+    public static string MapFileNameForSlot(string slot, string logoFileName)
+    {
+        var ext = Path.GetExtension(logoFileName).ToLowerInvariant();
+        if (ext is not (".png" or ".jpg" or ".webp"))
+        {
+            throw new ArgumentException("Invalid brand image extension.", nameof(logoFileName));
+        }
+
+        return slot.ToLowerInvariant() switch
+        {
+            "icon" => $"host-icon{ext}",
+            "background" => $"host-background{ext}",
+            _ => $"host-logo{ext}",
+        };
+    }
+
+    /// <summary>Determines whether <paramref name="fileName"/> is a valid canonical file name for <paramref name="slot"/>.</summary>
+    /// <param name="slot">Target slot (<c>logo</c>, <c>icon</c>, or <c>background</c>).</param>
+    /// <param name="fileName">Stored file name.</param>
+    /// <returns><c>true</c> if allowed; otherwise <c>false</c>.</returns>
+    public static bool IsAllowedSlotFileName(string slot, string? fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName))
+        {
+            return false;
+        }
+
+        return SlotFileNames(slot).Contains(fileName.Trim(), StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Atomically saves validated bytes for a brand image slot (<c>logo</c>, <c>icon</c>, or <c>background</c>).</summary>
+    /// <param name="settingsPathOrBaseDir">Path to settings file or save/base folder.</param>
+    /// <param name="slot">Target slot (<c>logo</c>, <c>icon</c>, or <c>background</c>).</param>
+    /// <param name="canonicalFileName">Canonical file name for that slot.</param>
+    /// <param name="cleanBytes">Sanitized image bytes.</param>
+    /// <returns>The normalized stored file name.</returns>
+    public static string SaveProcessedSlot(string settingsPathOrBaseDir, string slot, string canonicalFileName, byte[] cleanBytes)
+    {
+        var allowed = SlotFileNames(slot);
+        if (!IsAllowedSlotFileName(slot, canonicalFileName))
+        {
+            throw new ArgumentException($"Invalid canonical brand {slot} file name.", nameof(canonicalFileName));
+        }
+
+        ArgumentNullException.ThrowIfNull(cleanBytes);
+        var brandDir = ResolveBrandDirectory(settingsPathOrBaseDir);
+        Directory.CreateDirectory(brandDir);
+
+        var normalizedName = allowed.First(n => n.Equals(canonicalFileName.Trim(), StringComparison.OrdinalIgnoreCase));
+        var targetPath = Path.GetFullPath(Path.Combine(brandDir, normalizedName));
+        if (!targetPath.StartsWith(Path.GetFullPath(brandDir) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"Resolved brand {slot} path escaped brand directory.");
+        }
+
+        foreach (var existing in allowed)
+        {
+            var oldPath = Path.Combine(brandDir, existing);
+            if (!existing.Equals(normalizedName, StringComparison.Ordinal) && File.Exists(oldPath))
+            {
+                File.Delete(oldPath);
+            }
+        }
+
+        var tempPath = $"{targetPath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllBytes(tempPath, cleanBytes);
+            File.Move(tempPath, targetPath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                File.Delete(tempPath);
+            }
+        }
+
+        return normalizedName;
+    }
+
+    /// <summary>Deletes stored files for a brand image slot (<c>logo</c>, <c>icon</c>, or <c>background</c>).</summary>
+    /// <param name="settingsPathOrBaseDir">Path to settings file or save/base folder.</param>
+    /// <param name="slot">Target slot (<c>logo</c>, <c>icon</c>, or <c>background</c>).</param>
+    public static void DeleteSlot(string settingsPathOrBaseDir, string slot)
+    {
+        var brandDir = ResolveBrandDirectory(settingsPathOrBaseDir);
+        if (!Directory.Exists(brandDir))
+        {
+            return;
+        }
+
+        foreach (var existing in SlotFileNames(slot))
+        {
+            var path = Path.Combine(brandDir, existing);
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+    }
+
+    /// <summary>Checks whether a stored file exists for a brand image slot without reading image bytes.</summary>
+    /// <param name="settingsPathOrBaseDir">Path to settings file or save/base folder.</param>
+    /// <param name="slot">Target slot (<c>logo</c>, <c>icon</c>, or <c>background</c>).</param>
+    /// <param name="fileName">Expected stored file name.</param>
+    /// <returns><c>true</c> if the canonical file exists under <c>save/brand</c>.</returns>
+    public static bool HasSlotFile(string settingsPathOrBaseDir, string slot, string? fileName = null)
+    {
+        if (string.IsNullOrWhiteSpace(settingsPathOrBaseDir))
+        {
+            return false;
+        }
+
+        var brandDir = Path.GetFullPath(ResolveBrandDirectory(settingsPathOrBaseDir));
+        if (!Directory.Exists(brandDir))
+        {
+            return false;
+        }
+
+        var allowed = SlotFileNames(slot);
+        IEnumerable<string> candidates = IsAllowedSlotFileName(slot, fileName)
+            ? [allowed.First(n => n.Equals(fileName!.Trim(), StringComparison.OrdinalIgnoreCase))]
+            : (string.IsNullOrWhiteSpace(fileName) ? allowed : []);
+
+        foreach (var candidate in candidates)
+        {
+            var full = Path.GetFullPath(Path.Combine(brandDir, candidate));
+            if (full.StartsWith(brandDir + Path.DirectorySeparatorChar, StringComparison.Ordinal) && File.Exists(full))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
     private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
     private static readonly HashSet<string> CriticalPngChunks = new(StringComparer.Ordinal)

@@ -1077,6 +1077,18 @@ public sealed class HostBrandSettings
     /// <summary>Gets or sets a cache-busting revision token for the uploaded logo.</summary>
     public string LogoVersion { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets the sanitized uploaded icon file name stored under the brand directory (e.g. <c>host-icon.png</c>).</summary>
+    public string IconFileName { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets a cache-busting revision token for the uploaded icon.</summary>
+    public string IconVersion { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the sanitized uploaded background file name stored under the brand directory (e.g. <c>host-background.png</c>).</summary>
+    public string BackgroundFileName { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets a cache-busting revision token for the uploaded background.</summary>
+    public string BackgroundVersion { get; set; } = string.Empty;
+
     /// <summary>Gets or sets the optional brand accent hex color (<c>#RRGGBB</c>).</summary>
     public string AccentColor { get; set; } = string.Empty;
 
@@ -1246,6 +1258,10 @@ public sealed class HostBrandSettings
         ShortDescription = this.ShortDescription,
         LogoFileName = this.LogoFileName,
         LogoVersion = this.LogoVersion,
+        IconFileName = this.IconFileName,
+        IconVersion = this.IconVersion,
+        BackgroundFileName = this.BackgroundFileName,
+        BackgroundVersion = this.BackgroundVersion,
         AccentColor = this.AccentColor,
         BackgroundColor = this.BackgroundColor,
         PanelColor = this.PanelColor,

@@ -125,9 +125,9 @@ public sealed class Wave3AdminPagesTests
         {
             ctx.Services.AddSingleton<NavigationHistory>();
             ctx.Services.AddSingleton(lockedService);
-            var cut = ctx.Render<CustomBrandingEditor>();
-            Assert.That(cut.Find("#custom-branding-locked-preview"), Is.Not.Null);
-            Assert.That(cut.Find("#custom-brand-save-btn").HasAttribute("disabled"), Is.True);
+            var nav = ctx.Services.GetRequiredService<Bunit.TestDoubles.BunitNavigationManager>();
+            ctx.Render<CustomBrandingEditor>();
+            Assert.That(nav.Uri, Does.EndWith("/brand"));
         }
 
         var now = new DateTimeOffset(2026, 12, 30, 5, 45, 0, TimeSpan.Zero);
@@ -165,7 +165,7 @@ public sealed class Wave3AdminPagesTests
         {
             ctx.Services.AddSingleton<NavigationHistory>();
             ctx.Services.AddSingleton(unlockedService);
-            var cut = ctx.Render<CustomBrandingEditor>();
+            var cut = ctx.Render<HNMO.Web.AdminPanel.Components.CustomBrandingSection>();
             Assert.That(cut.FindAll("#custom-branding-locked-preview"), Is.Empty);
             Assert.That(cut.Find("#custom-brand-save-btn").HasAttribute("disabled"), Is.False);
             Assert.That(cut.Find("#custom-brand-game-name").GetAttribute("value"), Is.EqualTo("Saigon MU"));
@@ -247,16 +247,42 @@ public sealed class Wave3AdminPagesTests
             Assert.That(snap.IconUrl, Is.EqualTo("https://cdn.example.com/hanoi-icon.png"));
             Assert.That(snap.BackgroundUrl, Is.EqualTo("https://cdn.example.com/hanoi-bg.jpg"));
 
-            var lockedPolicy = unlockedPolicy with { EnabledFeatures = [HostBrandResolver.WhiteLabelFeatureId] };
+            // Single lock rule (whitelabel-classic:whitelabel-client):
+            // 1. Referral Milestone 1 absent does NOT lock branding when whitelabel-classic:whitelabel-client is allowed.
+            var withoutMilestonePolicy = unlockedPolicy with { EnabledFeatures = [HostBrandResolver.WhiteLabelFeatureId] };
+            var gateWithoutMilestone = new Moq.Mock<HNMO.GameLogic.IHubFeatureGate>();
+            gateWithoutMilestone.SetupGet(g => g.CurrentPolicy).Returns(withoutMilestonePolicy);
+            gateWithoutMilestone.Setup(g => g.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId)).Returns(true);
+
+            var snapWithoutMilestone = await HostBrandResolver.LoadAsync(null, null, null, gateWithoutMilestone.Object);
+            Assert.That(snapWithoutMilestone.EffectiveName, Is.EqualTo("Hanoi Classic MU"));
+            Assert.That(snapWithoutMilestone.WebsiteLogoUrl, Is.EqualTo("https://cdn.example.com/hanoi-logo.png"));
+            Assert.That(snapWithoutMilestone.IconUrl, Is.EqualTo("https://cdn.example.com/hanoi-icon.png"));
+            Assert.That(snapWithoutMilestone.BackgroundUrl, Is.EqualTo("https://cdn.example.com/hanoi-bg.jpg"));
+            Assert.That(File.Exists(brandingPath), Is.True, "Legacy custom-server-branding.json must be preserved.");
+
+            // 2. When whitelabel-classic:whitelabel-client is disabled (e.g. not linked with Google), logo/icon/background stay locked.
             var gateLocked = new Moq.Mock<HNMO.GameLogic.IHubFeatureGate>();
-            gateLocked.SetupGet(g => g.CurrentPolicy).Returns(lockedPolicy);
-            gateLocked.Setup(g => g.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId)).Returns(true);
+            gateLocked.SetupGet(g => g.CurrentPolicy).Returns(unlockedPolicy);
+            gateLocked.Setup(g => g.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId)).Returns(false);
 
             var lockedSnap = await HostBrandResolver.LoadAsync(null, null, null, gateLocked.Object);
             Assert.That(lockedSnap.EffectiveName, Is.Not.EqualTo("Hanoi Classic MU"));
             Assert.That(lockedSnap.WebsiteLogoUrl, Is.Empty);
             Assert.That(lockedSnap.IconUrl, Is.Empty);
             Assert.That(lockedSnap.BackgroundUrl, Is.Empty);
+
+            // 3. Existing /brand values always win over legacy custom-server-branding.json.
+            var settingsPath = Path.Combine(tempDir, "hnmo-settings.json");
+            var hostSettings = new HNMO.Interfaces.HostSettings { Brand = new HNMO.Interfaces.HostBrandSettings { Name = "Sao Mai MU" } };
+            var mockSettings = new Moq.Mock<HNMO.Web.AdminPanel.Services.IHostSettingsService>();
+            mockSettings.SetupGet(s => s.SettingsFilePath).Returns(settingsPath);
+            mockSettings.Setup(s => s.Load()).Returns(hostSettings);
+
+            var mergedSnap = await HostBrandResolver.LoadAsync(mockSettings.Object, null, null, gateWithoutMilestone.Object);
+            Assert.That(mergedSnap.EffectiveName, Is.EqualTo("Sao Mai MU"));
+            Assert.That(mergedSnap.IconUrl, Is.EqualTo("https://cdn.example.com/hanoi-icon.png"));
+            Assert.That(mergedSnap.BackgroundUrl, Is.EqualTo("https://cdn.example.com/hanoi-bg.jpg"));
         }
         finally
         {

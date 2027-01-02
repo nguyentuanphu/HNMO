@@ -694,8 +694,8 @@ public sealed class FinishSetupWizardTests : IDisposable
     {
         var cases = new[]
         {
-            ("en-US", false, "Sign in with Google to use custom branding. Until linked, the server keeps the default HNMO name and look.", "Brand settings saved."),
-            ("vi-VN", true, "Đăng nhập Google để dùng chức năng thương hiệu riêng. Khi chưa liên kết, server vẫn giữ tên và giao diện HNMO.", "Đã lưu cài đặt thương hiệu."),
+            ("en-US", false, "Your server name is free. Sign in with Google to use your own logo, colours and background.", "Brand settings saved."),
+            ("vi-VN", true, "Tên server dùng tự do. Đăng nhập Google để dùng logo, màu và hình nền riêng.", "Đã lưu cài đặt thương hiệu."),
         };
 
         try

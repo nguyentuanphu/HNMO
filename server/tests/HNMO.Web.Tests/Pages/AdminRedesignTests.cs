@@ -40,6 +40,7 @@ public class AdminRedesignTests
         "login",
         "create-host-account",
         "host-agreement",
+        "custom-branding",
         "error",
         "access-denied",
         "not-found",
