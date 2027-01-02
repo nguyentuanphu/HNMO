@@ -15,6 +15,7 @@ using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.MuHelper;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameServer.RemoteView.MuHelper;
 using HNMO.Pathfinding;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -427,6 +428,426 @@ public class CombatHandlerTests
 
         await handler.PerformAttackAsync().ConfigureAwait(false);
         Assert.That(handler.CurrentTarget, Is.SameAs(monsterA));
+    }
+
+    /// <summary>
+    /// Verifies that an in-range monster behind a wall (<see cref="TerrainAttributeType.Blocked"/>)
+    /// is skipped during target selection using the server's <see cref="GameMapTerrain.HasLineOfSight"/> rule.
+    /// </summary>
+    [Test]
+    public async ValueTask PerformAttackAsync_SkipsInRangeTargetBehindWallAsync()
+    {
+        var player = await this.CreateOfflinePlayerAsync().ConfigureAwait(false);
+        player.Position = this._origin;
+        player.HuntingOrigin = this._origin;
+        var map = player.CurrentMap!;
+        var wallPos = new Point((byte)(this._origin.X + 2), this._origin.Y);
+
+        var walledMonster = await this.CreateMonsterAsync(new Point((byte)(this._origin.X + 4), this._origin.Y)).ConfigureAwait(false);
+        var openMonster = await this.CreateMonsterAsync(new Point(this._origin.X, (byte)(this._origin.Y + 5))).ConfigureAwait(false);
+        await map.AddAsync(walledMonster).ConfigureAwait(false);
+        await map.AddAsync(openMonster).ConfigureAwait(false);
+
+        var config = new MuHelperSettings { HuntingRange = 8 };
+        var clock = new ManualTimeProvider();
+        var handler = new CombatHandler(player, config, new MovementHandler(player, config), clock);
+
+        map.Terrain.ApplyTerrainAttribute(wallPos.X, wallPos.Y, TerrainAttributeType.Blocked, true);
+        try
+        {
+            Assert.That(player.HasLineOfSightTo(walledMonster), Is.False);
+            Assert.That(player.HasLineOfSightTo(openMonster), Is.True);
+
+            await handler.PerformAttackAsync().ConfigureAwait(false);
+            Assert.That(handler.CurrentTarget, Is.SameAs(openMonster));
+
+            await map.RemoveAsync(openMonster).ConfigureAwait(false);
+            await handler.PerformAttackAsync().ConfigureAwait(false);
+            Assert.That(handler.CurrentTarget, Is.Null);
+        }
+        finally
+        {
+            map.Terrain.ApplyTerrainAttribute(wallPos.X, wallPos.Y, TerrainAttributeType.Blocked, false);
+        }
+    }
+
+    /// <summary>
+    /// Verifies that attacking a target for 20 seconds with only misses
+    /// (<see cref="HitInfo.TotalDamage"/> == 0) excludes it for 15 seconds.
+    /// </summary>
+    [Test]
+    public async ValueTask PerformAttackAsync_TwentySecondsOfMisses_ExcludesTargetForFifteenSecondsAsync()
+    {
+        var player = await this.CreateOfflinePlayerAsync().ConfigureAwait(false);
+        player.Position = this._origin;
+        player.HuntingOrigin = this._origin;
+        player.Attributes![Stats.MinimumPhysBaseDmg] = 0;
+        player.Attributes[Stats.MaximumPhysBaseDmg] = 0;
+        player.Attributes[Stats.AttackRatePvm] = 1;
+
+        var monster = await this.CreateMonsterAsync(new Point((byte)(this._origin.X + 1), this._origin.Y), 100, 0, 0, 10000, 10000, 1000).ConfigureAwait(false);
+        monster.Attributes[Stats.DefenseRatePvm] = 10000;
+        monster.Attributes[Stats.DamageReceiveDecrement] = 0;
+        await player.CurrentMap!.AddAsync(monster).ConfigureAwait(false);
+
+        const short missSkillId = 9993;
+        var missSkill = new TestSkill { Number = missSkillId, Range = 6, SkillType = SkillType.DirectHit };
+        await player.SkillList!.AddLearnedSkillAsync(missSkill).ConfigureAwait(false);
+        var missPlugin = new Mock<ITargetedSkillPlugin>();
+        missPlugin.Setup(p => p.Key).Returns(missSkillId);
+        missPlugin.Setup(p => p.PerformSkillAsync(It.IsAny<Player>(), It.IsAny<IAttackable>(), It.IsAny<ushort>()))
+            .Returns((Player p, IAttackable t, ushort _) =>
+            {
+                p.AttackAnswered?.Invoke(t.Id, false);
+                return ValueTask.CompletedTask;
+            });
+        player.GameContext.PlugInManager.RegisterPlugInAtPlugInPoint(missPlugin.Object);
+
+        var config = new MuHelperSettings { HuntingRange = 6, BasicSkillId = missSkillId };
+        var clock = new ManualTimeProvider();
+        var handler = new CombatHandler(player, config, new MovementHandler(player, config), clock);
+
+        await handler.PerformAttackAsync().ConfigureAwait(false);
+        Assert.That(handler.CurrentTarget, Is.SameAs(monster));
+
+        for (var second = 1; second <= 19; second++)
+        {
+            clock.Advance(TimeSpan.FromSeconds(1));
+            await handler.PerformAttackAsync().ConfigureAwait(false);
+            Assert.That(handler.CurrentTarget, Is.SameAs(monster));
+            Assert.That(handler.IsTargetExcluded(monster.Id, clock.GetUtcNow().UtcDateTime), Is.False);
+        }
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await handler.PerformAttackAsync().ConfigureAwait(false);
+        Assert.That(handler.CurrentTarget, Is.Null);
+        Assert.That(handler.IsTargetExcluded(monster.Id, clock.GetUtcNow().UtcDateTime), Is.True);
+
+        // Still excluded just before 15 s expires.
+        clock.Advance(TimeSpan.FromSeconds(14));
+        await handler.PerformAttackAsync().ConfigureAwait(false);
+        Assert.That(handler.CurrentTarget, Is.Null);
+        Assert.That(handler.IsTargetExcluded(monster.Id, clock.GetUtcNow().UtcDateTime), Is.True);
+
+        // Eligible again once the 15 s exclusion expires.
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await handler.PerformAttackAsync().ConfigureAwait(false);
+        Assert.That(handler.CurrentTarget, Is.SameAs(monster));
+        Assert.That(handler.ExcludedTargetCount, Is.EqualTo(0));
+    }
+
+    /// <summary>
+    /// Verifies that receiving no answer at all (neither hit nor miss) for 5 seconds
+    /// excludes the target for 15 seconds.
+    /// </summary>
+    [Test]
+    public async ValueTask PerformAttackAsync_FiveSecondsNoAnswer_ExcludesTargetForFifteenSecondsAsync()
+    {
+        var player = await this.CreateOfflinePlayerAsync().ConfigureAwait(false);
+        player.Position = this._origin;
+        player.HuntingOrigin = this._origin;
+
+        var monster = await this.CreateMonsterAsync(new Point((byte)(this._origin.X + 1), this._origin.Y)).ConfigureAwait(false);
+        await player.CurrentMap!.AddAsync(monster).ConfigureAwait(false);
+
+        const short silentSkillId = 9999;
+        var silentSkill = new TestSkill { Number = silentSkillId, Range = 6, SkillType = SkillType.DirectHit };
+        await player.SkillList!.AddLearnedSkillAsync(silentSkill).ConfigureAwait(false);
+
+        var silentPlugin = new Mock<ITargetedSkillPlugin>();
+        silentPlugin.Setup(p => p.Key).Returns(silentSkillId);
+        silentPlugin.Setup(p => p.PerformSkillAsync(It.IsAny<Player>(), It.IsAny<IAttackable>(), It.IsAny<ushort>()))
+            .Returns(ValueTask.CompletedTask);
+        player.GameContext.PlugInManager.RegisterPlugInAtPlugInPoint(silentPlugin.Object);
+
+        var config = new MuHelperSettings { HuntingRange = 6, BasicSkillId = silentSkillId };
+        var clock = new ManualTimeProvider();
+        var handler = new CombatHandler(player, config, new MovementHandler(player, config), clock);
+
+        await handler.PerformAttackAsync().ConfigureAwait(false);
+        Assert.That(handler.CurrentTarget, Is.SameAs(monster));
+
+        for (var second = 1; second <= 4; second++)
+        {
+            clock.Advance(TimeSpan.FromSeconds(1));
+            await handler.PerformAttackAsync().ConfigureAwait(false);
+            Assert.That(handler.CurrentTarget, Is.SameAs(monster));
+            Assert.That(handler.IsTargetExcluded(monster.Id, clock.GetUtcNow().UtcDateTime), Is.False);
+        }
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await handler.PerformAttackAsync().ConfigureAwait(false);
+        Assert.That(handler.CurrentTarget, Is.Null);
+        Assert.That(handler.IsTargetExcluded(monster.Id, clock.GetUtcNow().UtcDateTime), Is.True);
+
+        clock.Advance(TimeSpan.FromSeconds(14));
+        await handler.PerformAttackAsync().ConfigureAwait(false);
+        Assert.That(handler.CurrentTarget, Is.Null);
+        Assert.That(handler.IsTargetExcluded(monster.Id, clock.GetUtcNow().UtcDateTime), Is.True);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await handler.PerformAttackAsync().ConfigureAwait(false);
+        Assert.That(handler.CurrentTarget, Is.SameAs(monster));
+        Assert.That(handler.ExcludedTargetCount, Is.EqualTo(0));
+    }
+
+    /// <summary>
+    /// Verifies that multiple targets can be excluded simultaneously and expired entries are pruned.
+    /// </summary>
+    [Test]
+    public async ValueTask PerformAttackAsync_TracksMultipleExcludedTargetsSimultaneouslyAsync()
+    {
+        var player = await this.CreateOfflinePlayerAsync().ConfigureAwait(false);
+        player.Position = this._origin;
+        player.HuntingOrigin = this._origin;
+
+        var monsterA = await this.CreateMonsterAsync(new Point((byte)(this._origin.X + 1), this._origin.Y)).ConfigureAwait(false);
+        var monsterB = await this.CreateMonsterAsync(new Point((byte)(this._origin.X + 1), (byte)(this._origin.Y + 1))).ConfigureAwait(false);
+        var monsterC = await this.CreateMonsterAsync(new Point((byte)(this._origin.X + 1), (byte)(this._origin.Y + 2))).ConfigureAwait(false);
+        await player.CurrentMap!.AddAsync(monsterA).ConfigureAwait(false);
+        await player.CurrentMap!.AddAsync(monsterB).ConfigureAwait(false);
+        await player.CurrentMap!.AddAsync(monsterC).ConfigureAwait(false);
+
+        const short silentSkillId = 9998;
+        var silentSkill = new TestSkill { Number = silentSkillId, Range = 6, SkillType = SkillType.DirectHit };
+        await player.SkillList!.AddLearnedSkillAsync(silentSkill).ConfigureAwait(false);
+
+        var silentPlugin = new Mock<ITargetedSkillPlugin>();
+        silentPlugin.Setup(p => p.Key).Returns(silentSkillId);
+        silentPlugin.Setup(p => p.PerformSkillAsync(It.IsAny<Player>(), It.IsAny<IAttackable>(), It.IsAny<ushort>()))
+            .Returns(ValueTask.CompletedTask);
+        player.GameContext.PlugInManager.RegisterPlugInAtPlugInPoint(silentPlugin.Object);
+
+        var config = new MuHelperSettings { HuntingRange = 6, BasicSkillId = silentSkillId };
+        var clock = new ManualTimeProvider();
+        var handler = new CombatHandler(player, config, new MovementHandler(player, config), clock);
+
+        // Exclude monsterA (5 s of no answers).
+        await handler.PerformAttackAsync().ConfigureAwait(false);
+        Assert.That(handler.CurrentTarget, Is.SameAs(monsterA));
+        for (var second = 1; second <= 5; second++)
+        {
+            clock.Advance(TimeSpan.FromSeconds(1));
+            await handler.PerformAttackAsync().ConfigureAwait(false);
+        }
+
+        Assert.That(handler.IsTargetExcluded(monsterA.Id, clock.GetUtcNow().UtcDateTime), Is.True);
+
+        // Next nearest target is monsterB; exclude it too while monsterA is still excluded.
+        await handler.PerformAttackAsync().ConfigureAwait(false);
+        Assert.That(handler.CurrentTarget, Is.SameAs(monsterB));
+        for (var second = 1; second <= 5; second++)
+        {
+            clock.Advance(TimeSpan.FromSeconds(1));
+            await handler.PerformAttackAsync().ConfigureAwait(false);
+        }
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        Assert.That(handler.IsTargetExcluded(monsterA.Id, now), Is.True);
+        Assert.That(handler.IsTargetExcluded(monsterB.Id, now), Is.True);
+        Assert.That(handler.ExcludedTargetCount, Is.EqualTo(2));
+
+        // Both monsterA and monsterB remain excluded, so monsterC is selected.
+        await handler.PerformAttackAsync().ConfigureAwait(false);
+        Assert.That(handler.CurrentTarget, Is.SameAs(monsterC));
+
+        // After 15 s from monsterB's exclusion, both entries are pruned.
+        clock.Advance(TimeSpan.FromSeconds(15));
+        await handler.PerformAttackAsync().ConfigureAwait(false);
+        Assert.That(handler.ExcludedTargetCount, Is.EqualTo(0));
+    }
+
+    /// <summary>
+    /// Verifies that landing a real damage hit resets both timers even on a high-HP boss
+    /// whose health bar percentage barely moves, and that misses alone only exclude after 20 seconds.
+    /// </summary>
+    [Test]
+    public async ValueTask PerformAttackAsync_RealDamageHitResetsFiveSecondTimer_EvenOnHighHpBossAsync()
+    {
+        var player = await this.CreateOfflinePlayerAsync().ConfigureAwait(false);
+        player.Position = this._origin;
+        player.HuntingOrigin = this._origin;
+        player.Attributes![Stats.MinimumPhysBaseDmg] = 0;
+        player.Attributes[Stats.MaximumPhysBaseDmg] = 0;
+        player.Attributes[Stats.AttackRatePvm] = 1;
+
+        var boss = await this.CreateMonsterAsync(new Point((byte)(this._origin.X + 1), this._origin.Y), 100, 0, 0, 10000, 100_000_000, 1000).ConfigureAwait(false);
+        boss.Attributes[Stats.MaximumHealth] = 100_000_000;
+        boss.Attributes[Stats.CurrentHealth] = 100_000_000;
+        boss.Attributes[Stats.DefenseRatePvm] = 10000;
+        boss.Attributes[Stats.DamageReceiveDecrement] = 0;
+        await player.CurrentMap!.AddAsync(boss).ConfigureAwait(false);
+
+        const short missSkillId = 9994;
+        var missSkill = new TestSkill { Number = missSkillId, Range = 6, SkillType = SkillType.DirectHit };
+        await player.SkillList!.AddLearnedSkillAsync(missSkill).ConfigureAwait(false);
+        var missPlugin = new Mock<ITargetedSkillPlugin>();
+        missPlugin.Setup(p => p.Key).Returns(missSkillId);
+        missPlugin.Setup(p => p.PerformSkillAsync(It.IsAny<Player>(), It.IsAny<IAttackable>(), It.IsAny<ushort>()))
+            .Returns((Player p, IAttackable t, ushort _) =>
+            {
+                p.AttackAnswered?.Invoke(t.Id, false);
+                return ValueTask.CompletedTask;
+            });
+        player.GameContext.PlugInManager.RegisterPlugInAtPlugInPoint(missPlugin.Object);
+
+        var config = new MuHelperSettings { HuntingRange = 6, BasicSkillId = missSkillId };
+        var clock = new ManualTimeProvider();
+        var handler = new CombatHandler(player, config, new MovementHandler(player, config), clock);
+
+        // t=0s..10s: 10 seconds of deterministic misses keep the boss locked.
+        await handler.PerformAttackAsync().ConfigureAwait(false);
+        Assert.That(handler.CurrentTarget, Is.SameAs(boss));
+
+        for (var second = 1; second <= 10; second++)
+        {
+            clock.Advance(TimeSpan.FromSeconds(1));
+            await handler.PerformAttackAsync().ConfigureAwait(false);
+            Assert.That(handler.CurrentTarget, Is.SameAs(boss));
+        }
+
+        // t=10s: a tiny real damage number lands (health bar barely changes on 100M HP).
+        boss.Attributes[Stats.CurrentHealth] = 99_999_990;
+        player.AttackAnswered?.Invoke(boss.Id, true);
+
+        // t=11s: starts a fresh 20 s miss-only window after the real hit at t=10s.
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await handler.PerformAttackAsync().ConfigureAwait(false);
+        Assert.That(handler.CurrentTarget, Is.SameAs(boss));
+
+        // t=12s..30s: 19 s since the first miss of the new window -> still targeted.
+        for (var second = 1; second <= 19; second++)
+        {
+            clock.Advance(TimeSpan.FromSeconds(1));
+            await handler.PerformAttackAsync().ConfigureAwait(false);
+            Assert.That(handler.CurrentTarget, Is.SameAs(boss));
+        }
+
+        // t=31s: 20 s with only misses -> excluded for 15 s.
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await handler.PerformAttackAsync().ConfigureAwait(false);
+        Assert.That(handler.CurrentTarget, Is.Null);
+        Assert.That(handler.IsTargetExcluded(boss.Id, clock.GetUtcNow().UtcDateTime), Is.True);
+    }
+
+    /// <summary>
+    /// Verifies that a pause longer than 1 second between attacks resets both timers
+    /// so the target is not dropped immediately upon resuming combat.
+    /// </summary>
+    [Test]
+    public async ValueTask PerformAttackAsync_SixSecondPause_ResetsTimersAndKeepsTargetAsync()
+    {
+        var player = await this.CreateOfflinePlayerAsync().ConfigureAwait(false);
+        player.Position = this._origin;
+        player.HuntingOrigin = this._origin;
+        player.Attributes![Stats.MinimumPhysBaseDmg] = 0;
+        player.Attributes[Stats.MaximumPhysBaseDmg] = 0;
+        player.Attributes[Stats.AttackRatePvm] = 1;
+
+        var monster = await this.CreateMonsterAsync(new Point((byte)(this._origin.X + 1), this._origin.Y), 100, 0, 0, 10000, 10000, 1000).ConfigureAwait(false);
+        monster.Attributes[Stats.DefenseRatePvm] = 10000;
+        monster.Attributes[Stats.DamageReceiveDecrement] = 0;
+        await player.CurrentMap!.AddAsync(monster).ConfigureAwait(false);
+
+        const short missSkillId = 9994;
+        var missSkill = new TestSkill { Number = missSkillId, Range = 6, SkillType = SkillType.DirectHit };
+        await player.SkillList!.AddLearnedSkillAsync(missSkill).ConfigureAwait(false);
+        var missPlugin = new Mock<ITargetedSkillPlugin>();
+        missPlugin.Setup(p => p.Key).Returns(missSkillId);
+        missPlugin.Setup(p => p.PerformSkillAsync(It.IsAny<Player>(), It.IsAny<IAttackable>(), It.IsAny<ushort>()))
+            .Returns((Player p, IAttackable t, ushort _) =>
+            {
+                p.AttackAnswered?.Invoke(t.Id, false);
+                return ValueTask.CompletedTask;
+            });
+        player.GameContext.PlugInManager.RegisterPlugInAtPlugInPoint(missPlugin.Object);
+
+        var config = new MuHelperSettings { HuntingRange = 6, BasicSkillId = missSkillId };
+        var clock = new ManualTimeProvider();
+        var handler = new CombatHandler(player, config, new MovementHandler(player, config), clock);
+
+        await handler.PerformAttackAsync().ConfigureAwait(false);
+        Assert.That(handler.CurrentTarget, Is.SameAs(monster));
+
+        for (var second = 1; second <= 15; second++)
+        {
+            clock.Advance(TimeSpan.FromSeconds(1));
+            await handler.PerformAttackAsync().ConfigureAwait(false);
+        }
+
+        // Pause for 6 seconds (> 1 s gap) -> timers reset fresh, target is kept.
+        clock.Advance(TimeSpan.FromSeconds(6));
+        await handler.PerformAttackAsync().ConfigureAwait(false);
+        Assert.That(handler.CurrentTarget, Is.SameAs(monster));
+        Assert.That(handler.IsTargetExcluded(monster.Id, clock.GetUtcNow().UtcDateTime), Is.False);
+
+        // Fresh 20 s miss-only window starts after the pause.
+        for (var second = 1; second <= 19; second++)
+        {
+            clock.Advance(TimeSpan.FromSeconds(1));
+            await handler.PerformAttackAsync().ConfigureAwait(false);
+            Assert.That(handler.CurrentTarget, Is.SameAs(monster));
+        }
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await handler.PerformAttackAsync().ConfigureAwait(false);
+        Assert.That(handler.CurrentTarget, Is.Null);
+        Assert.That(handler.IsTargetExcluded(monster.Id, clock.GetUtcNow().UtcDateTime), Is.True);
+    }
+
+    /// <summary>
+    /// Lightweight measurement test for target-choice latency with 50 bots.
+    /// Run with: <c>dotnet test --filter Benchmark_TargetSelectionWithFiftyBots_ReportsElapsedAsync</c>
+    /// </summary>
+    [Test]
+    public async ValueTask Benchmark_TargetSelectionWithFiftyBots_ReportsElapsedAsync()
+    {
+        const int botCount = 50;
+        const int iterationsPerBot = 200;
+        const int monsterCount = 20;
+
+        var map = (await this._gameContext.GetMapAsync(0).ConfigureAwait(false))!;
+        for (var i = 0; i < monsterCount; i++)
+        {
+            var monster = await this.CreateMonsterAsync(new Point((byte)(this._origin.X + (i % 5) + 1), (byte)(this._origin.Y + (i / 5)))).ConfigureAwait(false);
+            await map.AddAsync(monster).ConfigureAwait(false);
+        }
+
+        var clock = new ManualTimeProvider();
+        var handlers = new List<CombatHandler>(botCount);
+        for (var i = 0; i < botCount; i++)
+        {
+            var bot = await this.CreateOfflinePlayerAsync().ConfigureAwait(false);
+            bot.Account!.IsBot = true;
+            bot.Position = this._origin;
+            bot.HuntingOrigin = this._origin;
+            var config = new BotMuHelperSettings();
+            handlers.Add(new CombatHandler(bot, config, new MovementHandler(bot, config), clock));
+        }
+
+        var refreshMethod = typeof(CombatHandler).GetMethod("RefreshTarget", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var refresh = refreshMethod.CreateDelegate<Action<CombatHandler>>();
+
+        // Warm-up pass
+        for (var i = 0; i < handlers.Count; i++)
+        {
+            refresh(handlers[i]);
+        }
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        for (var iter = 0; iter < iterationsPerBot; iter++)
+        {
+            for (var i = 0; i < handlers.Count; i++)
+            {
+                refresh(handlers[i]);
+            }
+        }
+
+        sw.Stop();
+        var totalChoices = botCount * iterationsPerBot;
+        var avgMicroseconds = sw.Elapsed.TotalMilliseconds * 1000.0 / totalChoices;
+        TestContext.Out.WriteLine($"50 bots x {iterationsPerBot} target choices ({totalChoices} total, {monsterCount} monsters): {sw.Elapsed.TotalMilliseconds:F2} ms total, {avgMicroseconds:F2} us/choice");
+        Assert.That(totalChoices, Is.EqualTo(10_000));
     }
 
     private async ValueTask<(OfflinePlayer Player, Monster Monster, CombatHandler Handler, ManualTimeProvider Clock)> CreateCounterAttackSetupAsync(bool longRangeCounterAttack, Point monsterPosition)

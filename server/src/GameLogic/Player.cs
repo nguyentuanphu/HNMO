@@ -754,6 +754,13 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     public WeakReference<IAttackable?> LastAttackedTarget { get; } = new(null);
 
     /// <summary>
+    /// Gets or sets a lightweight callback invoked when this player receives an attack answer
+    /// (<c>true</c> when <see cref="HitInfo.TotalDamage"/> &gt; 0, <c>false</c> for a miss/zero-damage answer).
+    /// Used by <see cref="Offline.CombatHandler"/> to distinguish no-answer timeouts from miss-only timeouts.
+    /// </summary>
+    internal Action<ushort, bool>? AttackAnswered { get; set; }
+
+    /// <summary>
     /// Records an active attack attempt by this player against <paramref name="target"/>.
     /// </summary>
     /// <param name="target">The attacked target.</param>
@@ -3632,6 +3639,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <param name="hitInfo">The hit.</param>
     internal async ValueTask ShowHitAsync(IAttackable target, HitInfo hitInfo)
     {
+        this.AttackAnswered?.Invoke(target.Id, hitInfo.TotalDamage > 0);
+
         await this.InvokeViewPlugInAsync<IShowHitPlugIn>(p => p.ShowHitAsync(target, hitInfo)).ConfigureAwait(false);
         foreach (var (watcher, _) in this.HitWatchers)
         {
