@@ -93,7 +93,19 @@ public sealed class WebsiteTrackerController(IPersistenceContextProvider persist
     public async ValueTask<IActionResult> GetStatusAsync()
     {
         this.Response.Headers.CacheControl = "no-store";
-        return this.Ok(new { enabled = await this.ReadActiveTrackerAsync().ConfigureAwait(false) is not null });
+        var itemTrailWriter = this.HttpContext.RequestServices.GetService(typeof(HNMO.GameLogic.ItemTrail.PublicItemTrailWriter)) as HNMO.GameLogic.ItemTrail.PublicItemTrailWriter;
+        var publicItemTrail = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["s6"] = itemTrailWriter?.IsActiveForRealm("s6") == true,
+            ["s9"] = itemTrailWriter?.IsActiveForRealm("s9") == true,
+            ["arena"] = itemTrailWriter?.IsActiveForRealm("arena") == true,
+            ["classic"] = itemTrailWriter?.IsActiveForRealm("classic") == true,
+        };
+        return this.Ok(new
+        {
+            enabled = await this.ReadActiveTrackerAsync().ConfigureAwait(false) is not null,
+            publicItemTrail,
+        });
     }
 
     /// <summary>Reads recent activity for a supplied origin serial, without opening private inventories.</summary>

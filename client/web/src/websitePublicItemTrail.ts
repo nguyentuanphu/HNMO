@@ -153,6 +153,21 @@ export class PublicItemTrailController {
     if (clean.eventType !== 'all') params.set('eventType', clean.eventType);
 
     try {
+      const statusRes = await this.fetcher('/website/tracker/status');
+      if (!statusRes.ok) {
+        this.hostEnabled = false;
+        this.items = [];
+        this.render();
+        return false;
+      }
+      const status = (await statusRes.json()) as { publicItemTrail?: Record<string, boolean> } | null;
+      if (status?.publicItemTrail?.[this.realm] !== true) {
+        this.hostEnabled = false;
+        this.items = [];
+        this.render();
+        return false;
+      }
+
       const res = await this.fetcher(`/website/public/item-trail?${params.toString()}`);
       if (!res.ok) {
         this.hostEnabled = false;
