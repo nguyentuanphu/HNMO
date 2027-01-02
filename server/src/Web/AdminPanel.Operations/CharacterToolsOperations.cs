@@ -525,6 +525,8 @@ public sealed class CharacterToolsOperations(
 
         var grantedEn = new List<string>();
         var grantedVi = new List<string>();
+        var skippedEn = new List<string>();
+        var skippedVi = new List<string>();
 
         var classQuests = config.Monsters
             .SelectMany(m => m.Quests)
@@ -604,8 +606,36 @@ public sealed class CharacterToolsOperations(
                     grantedVi.Add("Gain Hero Status (+1 điểm/cấp)");
                 }
             }
+            else
+            {
+                foreach (var skillReward in quest.Rewards.Where(r => r.RewardType == QuestRewardType.Skill && r.SkillReward is not null))
+                {
+                    var skill = skillReward.SkillReward!;
+                    if (!ClassicRules.IsSkillAllowed(skill.Number)
+                        || lockedChar.LearnedSkills.Any(e => e.Skill?.Number == skill.Number))
+                    {
+                        continue;
+                    }
 
-            if (questRewardGranted || isPriorClassQuest)
+                    var skillName = skill.Name.ToString();
+                    if (!string.IsNullOrWhiteSpace(skillName))
+                    {
+                        skippedEn.Add($"{skillName} (from level {quest.MinimumCharacterLevel})");
+                        skippedVi.Add($"{skillName} (từ cấp {quest.MinimumCharacterLevel})");
+                    }
+                }
+
+                var hasHeroStatusFlag = quest.Rewards.Any(r =>
+                    r.RewardType == QuestRewardType.Attribute
+                    && r.AttributeReward?.Id == Stats.GainHeroStatusQuestCompleted.Id);
+                if (hasHeroStatusFlag && ReadStat(lockedChar, Stats.GainHeroStatusQuestCompleted) < 1)
+                {
+                    skippedEn.Add($"Gain Hero Status (+1 point/level) (from level {quest.MinimumCharacterLevel})");
+                    skippedVi.Add($"Gain Hero Status (+1 điểm/cấp) (từ cấp {quest.MinimumCharacterLevel})");
+                }
+            }
+
+            if (questRewardGranted || (isPriorClassQuest && level >= quest.MinimumCharacterLevel))
             {
                 var questState = lockedChar.QuestStates.FirstOrDefault(s => s.Group == QuestExtensions.ClassQuestGroup);
                 if (questState is null)
@@ -629,14 +659,21 @@ public sealed class CharacterToolsOperations(
             }
         }
 
-        if (grantedEn.Count == 0)
+        var notesEn = new List<string>();
+        var notesVi = new List<string>();
+        if (grantedEn.Count > 0)
         {
-            return (string.Empty, string.Empty);
+            notesEn.Add($"Class-quest rewards granted: {string.Join(", ", grantedEn)}.");
+            notesVi.Add($"Đã tặng phần thưởng nhiệm vụ chuyển lớp: {string.Join(", ", grantedVi)}.");
         }
 
-        return (
-            $"Class-quest rewards granted: {string.Join(", ", grantedEn)}.",
-            $"Đã tặng phần thưởng nhiệm vụ chuyển lớp: {string.Join(", ", grantedVi)}.");
+        if (skippedEn.Count > 0)
+        {
+            notesEn.Add($"Not granted (level too low): {string.Join(", ", skippedEn)}.");
+            notesVi.Add($"Chưa tặng (chưa đủ cấp): {string.Join(", ", skippedVi)}.");
+        }
+
+        return (string.Join(" ", notesEn), string.Join(" ", notesVi));
     }
 
     private static string ValidateCharacterName(string characterName)

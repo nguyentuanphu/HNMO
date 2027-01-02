@@ -830,4 +830,126 @@ public sealed class CharacterToolsOperationsTests
             Assert.That(qsElfDone.LastFinishedQuest?.Number, Is.EqualTo(4));
         }
     }
+
+    /// <summary>
+    /// Row N80: High Elf at level 1 with GiveClassQuestRewards does NOT mark level-220 quests finished
+    /// and reports which rewards were skipped and from which level (EN/VI).
+    /// </summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task HighElfAtLevel1_DoesNotMarkLevel220QuestsFinishedAndReportsSkippedRewardsAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        await new HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization(provider, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        GameConfiguration config;
+        using (var setup = provider.CreateNewContext())
+        {
+            config = (await setup.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+        }
+
+        var lorencia = config.Maps.First(m => m.Number == 0);
+        var highElf = config.CharacterClasses.Single(c => c.Number == (byte)HNMO.Persistence.Initialization.CharacterClasses.CharacterClassNumber.HighElf);
+        using (var pctx = provider.CreateNewPlayerContext(config))
+        {
+            var acc = pctx.CreateNew<Account>();
+            acc.LoginName = "n80elf1";
+            var ch = CreateCharacter(pctx, acc, "N80Elf1", lorencia, highElf);
+            ch.Attributes.Single(a => a.Definition?.Id == Stats.Level.Id).Value = 1;
+            await pctx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var configSource = new Mock<IDataSource<GameConfiguration>>();
+        configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+        var login = new Mock<ILoginServer>();
+        login.Setup(s => s.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+        login.Setup(s => s.TryReserveAccountAsync("n80elf1", It.IsAny<int>())).ReturnsAsync(true);
+        login.Setup(s => s.ReleaseAccountReservationAsync("n80elf1", It.IsAny<int>())).Returns(ValueTask.CompletedTask);
+        var serverProvider = new Mock<IServerProvider>();
+        serverProvider.SetupGet(s => s.Servers).Returns(new List<IManageableServer>());
+        var ops = new CharacterToolsOperations(provider, configSource.Object, login.Object, serverProvider.Object, AdminOperationTestServices.CreateExecutor(), new AdminWriteSettings { ReadOnly = false })
+        {
+            ActivityLogFileName = this._activityFile,
+        };
+
+        var res = await ops.EditOfflineCharacterAsync(
+            "N80Elf1",
+            new CharacterEditRequest { Level = 1, CharacterClassId = highElf.GetId(), GiveClassQuestRewards = true, Reason = "N80 level 1 check" },
+            CancellationToken.None).ConfigureAwait(false);
+
+        var noteEn = res["classQuestRewardsEn"]?.GetValue<string>() ?? string.Empty;
+        var noteVi = res["classQuestRewardsVi"]?.GetValue<string>() ?? string.Empty;
+        Assert.That(noteEn, Does.Contain("Not granted (level too low)"));
+        Assert.That(noteEn, Does.Contain("Infinity Arrow"));
+        Assert.That(noteEn, Does.Contain("from level 220"));
+        Assert.That(noteVi, Does.Contain("Chưa tặng (chưa đủ cấp)"));
+        Assert.That(noteVi, Does.Contain("Infinity Arrow"));
+        Assert.That(noteVi, Does.Contain("từ cấp 220"));
+
+        using (var check = provider.CreateNewPlayerContext(config))
+        {
+            var acc = await check.GetAccountByCharacterNameAsync("N80Elf1").ConfigureAwait(false);
+            var ch = acc!.Characters.Single();
+            Assert.That(ch.LearnedSkills.Any(s => s.Skill?.Number == 77), Is.False);
+            Assert.That(ch.Attributes.FirstOrDefault(a => a.Definition?.Id == Stats.GainHeroStatusQuestCompleted.Id)?.Value ?? 0f, Is.EqualTo(0f));
+            var qs = ch.QuestStates.FirstOrDefault(s => s.Group == HNMO.GameLogic.PlayerActions.Quests.QuestExtensions.ClassQuestGroup);
+            Assert.That(qs?.LastFinishedQuest?.Number ?? -1, Is.LessThan(2));
+        }
+    }
+
+    /// <summary>
+    /// Row N80: High Elf at level 220 with GiveClassQuestRewards grants Infinity Arrow and Gain Hero Status.
+    /// </summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task HighElfAtLevel220_GrantsInfinityArrowAndGainHeroStatusAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        await new HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization(provider, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        GameConfiguration config;
+        using (var setup = provider.CreateNewContext())
+        {
+            config = (await setup.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+        }
+
+        var lorencia = config.Maps.First(m => m.Number == 0);
+        var highElf = config.CharacterClasses.Single(c => c.Number == (byte)HNMO.Persistence.Initialization.CharacterClasses.CharacterClassNumber.HighElf);
+        using (var pctx = provider.CreateNewPlayerContext(config))
+        {
+            var acc = pctx.CreateNew<Account>();
+            acc.LoginName = "n80elf220";
+            var ch = CreateCharacter(pctx, acc, "N80Elf220", lorencia, highElf);
+            ch.Attributes.Single(a => a.Definition?.Id == Stats.Level.Id).Value = 220;
+            await pctx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var configSource = new Mock<IDataSource<GameConfiguration>>();
+        configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+        var login = new Mock<ILoginServer>();
+        login.Setup(s => s.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+        login.Setup(s => s.TryReserveAccountAsync("n80elf220", It.IsAny<int>())).ReturnsAsync(true);
+        login.Setup(s => s.ReleaseAccountReservationAsync("n80elf220", It.IsAny<int>())).Returns(ValueTask.CompletedTask);
+        var serverProvider = new Mock<IServerProvider>();
+        serverProvider.SetupGet(s => s.Servers).Returns(new List<IManageableServer>());
+        var ops = new CharacterToolsOperations(provider, configSource.Object, login.Object, serverProvider.Object, AdminOperationTestServices.CreateExecutor(), new AdminWriteSettings { ReadOnly = false })
+        {
+            ActivityLogFileName = this._activityFile,
+        };
+
+        var res = await ops.EditOfflineCharacterAsync(
+            "N80Elf220",
+            new CharacterEditRequest { Level = 220, CharacterClassId = highElf.GetId(), GiveClassQuestRewards = true, Reason = "N80 level 220 check" },
+            CancellationToken.None).ConfigureAwait(false);
+
+        var noteEn = res["classQuestRewardsEn"]?.GetValue<string>() ?? string.Empty;
+        Assert.That(noteEn, Does.Contain("Class-quest rewards granted:"));
+        Assert.That(noteEn, Does.Contain("Infinity Arrow"));
+
+        using (var check = provider.CreateNewPlayerContext(config))
+        {
+            var acc = await check.GetAccountByCharacterNameAsync("N80Elf220").ConfigureAwait(false);
+            var ch = acc!.Characters.Single();
+            Assert.That(ch.LearnedSkills.Any(s => s.Skill?.Number == 77), Is.True);
+            Assert.That(ch.Attributes.FirstOrDefault(a => a.Definition?.Id == Stats.GainHeroStatusQuestCompleted.Id)?.Value, Is.EqualTo(1f));
+        }
+    }
 }
