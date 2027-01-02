@@ -650,6 +650,7 @@ export function applyDecorator(element: HTMLElement, value: unknown): void {
 
 function addRcssBorderStyle(css: string): string {
   const hasStyle = /\b(none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset)\b/i;
+  const visibleWidth = /border-width\s*:\s*(?!0(?:px)?\s*;)/i;
   return css
     .replace(/\b(border(?:-(?:top|right|bottom|left))?)\s*:\s*([^;{}]+);/gi, (all, prop: string, val: string) => {
       const trimmed = val.trim();
@@ -660,7 +661,7 @@ function addRcssBorderStyle(css: string): string {
     })
     .replace(/\{([^{}]+)\}/g, (all, body: string) => {
       if (/border-style\s*:/i.test(body)) return all;
-      if (/border-width\s*:\s*(?!0(?:px)?\s*;)/i.test(body) && /border-color\s*:/i.test(body)) {
+      if (visibleWidth.test(body) && /border-color\s*:/i.test(body)) {
         return `{${body} border-style: solid; }`;
       }
       return all;
