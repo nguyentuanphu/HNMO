@@ -21,6 +21,12 @@ public class OpenWindowSaveGuardTests
     private static async ValueTask<Player> CreatePlayerWithTempMixItemAsync()
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var accountMock = new Moq.Mock<HNMO.DataModel.Entities.Account>();
+        accountMock.SetupAllProperties();
+        accountMock.Setup(a => a.Attributes).Returns(new System.Collections.Generic.List<HNMO.AttributeSystem.StatAttribute>());
+        accountMock.Setup(a => a.UnlockedCharacterClasses).Returns(new System.Collections.Generic.List<HNMO.DataModel.Configuration.CharacterClass>());
+        accountMock.Object.LoginName = "testlogin";
+        player.Account = accountMock.Object;
         await player.PlayerState.TryAdvanceToAsync(PlayerState.NpcDialogOpened).ConfigureAwait(false);
         var tempItem = new HNMO.Persistence.BasicModel.Item
         {
