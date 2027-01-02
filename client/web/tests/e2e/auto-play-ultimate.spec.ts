@@ -229,7 +229,7 @@ test('Target priority (aggroFirst / lowestHp) and rare-drop priority work', () =
   expect(h.pickups[0]).toBe(51);
 });
 
-test('Anti-stuck watchdog forgets an unreachable target after 8s without progress', () => {
+test('Anti-stuck watchdog drops unanswered target after 5s (15s cooldown) and resets on >3s pause', () => {
   const h = makeAutoPlayHarness();
   const stuckMob = makeChar(20, 'monster', 101, 100);
   const otherMob = makeChar(21, 'monster', 103, 100);
@@ -239,11 +239,30 @@ test('Anti-stuck watchdog forgets an unreachable target after 8s without progres
   h.autoPlay.update(1000);
   expect(h.attacks[0]?.id).toBe(20);
 
-  // 9 seconds later with hero still at (100, 100) and stuckMob still alive -> watchdog forgets 20, next tick attacks 21
+  // A 9 s jump (> 3 s pause) resets the no-hit clock, so it must NOT drop target 20.
   h.autoPlay.update(10_000);
   h.attacks.length = 0;
   h.autoPlay.update(10_100);
+  expect(h.attacks[0]?.id).toBe(20);
+
+  // Continuous ticks (< 3 s gaps) with no server answer for 5 s drop 20 for 15 s and pick 21.
+  for (let t = 11_100; t <= 14_100; t += 1000) h.autoPlay.update(t);
+  expect(h.attacks[h.attacks.length - 1]?.id).toBe(20);
+
+  h.autoPlay.update(15_100); // 5 s elapsed since 10_100 with no answer -> drops 20
+  h.attacks.length = 0;
+  h.autoPlay.update(15_200);
   expect(h.attacks[0]?.id).toBe(21);
+
+  // At 29_600 (14.5 s after drop), 20 is still excluded even when 21 is dead.
+  otherMob.dead = true;
+  h.attacks.length = 0;
+  h.autoPlay.update(29_600);
+  expect(h.attacks.length).toBe(0);
+
+  // At 30_200 (15.1 s after drop), 20 is eligible again.
+  h.autoPlay.update(30_200);
+  expect(h.attacks[0]?.id).toBe(20);
 });
 
 test('i505: F5 59 muHelperPolicy blocks locked classic MU Helper features at runtime', async () => {
