@@ -27,13 +27,6 @@ public sealed record PakVerifyResult(bool IsValid, string Message, IReadOnlyList
 }
 
 /// <summary>
-/// The signed list of all files of a client.
-/// </summary>
-/// <param name="Version">The version of the client.</param>
-/// <param name="Files">The SHA-256 of each relative path.</param>
-internal sealed record ClientIntegrityList(string? Version, IReadOnlyDictionary<string, string> Files);
-
-/// <summary>
 /// Release info read from signed <c>latest.json</c> + <c>latest.json.sig</c>.
 /// </summary>
 public sealed record HubReleaseInfo(string Version, string? ClientUrl, string? ClientManifestUrl);
@@ -113,7 +106,7 @@ public static class PakRepairAndUpdater
     private const string EmbeddedPublicKeyResourceSuffix = "integrity-pub.pem";
     private const string ClientIntegrityManifestRelPath = "Data/hnmo.client.integrity.json";
     private const string ClientIntegritySignatureRelPath = "Data/hnmo.client.integrity.json.sig";
-    internal const string ClientIntegritySignDomain = "HNMO-CLIENT-INTEGRITY-V1\n";
+    internal const string ClientIntegritySignDomain = ClientIntegrityManifest.SignDomain;
 
     private static readonly string[] RequiredClientIntegrityPaths =
     [
@@ -1120,50 +1113,7 @@ public static class PakRepairAndUpdater
     /// <param name="problem">What is wrong with the list, or an empty text.</param>
     /// <returns>The version and the hash of each relative path, or <c>null</c>.</returns>
     internal static ClientIntegrityList? TryReadClientIntegrity(byte[] integrityBytes, out string problem)
-    {
-        problem = "Client integrity manifest format is invalid.";
-        using var doc = JsonDocument.Parse(integrityBytes);
-        var root = doc.RootElement;
-        if (!root.TryGetProperty("schemaVersion", out var schemaProp)
-            || !schemaProp.TryGetInt32(out var schemaVersion)
-            || schemaVersion != 1
-            || !root.TryGetProperty("artifactType", out var typeProp)
-            || !string.Equals(typeProp.GetString(), "hnmo-desktop-client-integrity", StringComparison.Ordinal)
-            || !root.TryGetProperty("files", out var filesProp)
-            || filesProp.ValueKind != JsonValueKind.Array
-            || filesProp.GetArrayLength() == 0)
-        {
-            return null;
-        }
-
-        var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var entry in filesProp.EnumerateArray())
-        {
-            if (!entry.TryGetProperty("path", out var pProp)
-                || !entry.TryGetProperty("sha256", out var hProp))
-            {
-                problem = "Malformed entry in client integrity manifest.";
-                return null;
-            }
-
-            var rel = pProp.GetString();
-            var expectedSha = hProp.GetString();
-            if (string.IsNullOrWhiteSpace(rel) || string.IsNullOrWhiteSpace(expectedSha) || !IsSafeRelativePath(rel))
-            {
-                problem = $"Unsafe path in client integrity manifest: {rel}";
-                return null;
-            }
-
-            if (!files.TryAdd(rel, expectedSha))
-            {
-                problem = $"Duplicate path in client integrity manifest: {rel}";
-                return null;
-            }
-        }
-
-        problem = string.Empty;
-        return new ClientIntegrityList(TryGetFirstString(root, "version"), files);
-    }
+        => ClientIntegrityManifest.TryRead(integrityBytes, out problem);
 
     private static bool IsSafeRelativePath(string rel)
     {

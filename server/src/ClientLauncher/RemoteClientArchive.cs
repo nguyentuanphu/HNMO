@@ -101,8 +101,8 @@ internal sealed class RemoteClientArchive
             var archive = new RemoteClientArchive(http, url, manifest.Size, entries, entityTag, []);
             var list = await archive.ReadSmallFileAsync(listEntry, cancellationToken).ConfigureAwait(false);
             var signature = await archive.ReadSmallFileAsync(signatureEntry, cancellationToken).ConfigureAwait(false);
-            if (!ClientHostUpdater.VerifyDetachedEd25519(list, signature, trustedPublicKeysPem, out _, PakRepairAndUpdater.ClientIntegritySignDomain)
-                || PakRepairAndUpdater.TryReadClientIntegrity(list, out _) is not { } integrity
+            if (!ClientHostUpdater.VerifyDetachedEd25519(list, signature, trustedPublicKeysPem, out _, ClientIntegrityManifest.SignDomain)
+                || ClientIntegrityManifest.TryRead(list, out _) is not { } integrity
                 || !string.Equals(integrity.Version?.Trim(), manifest.Version.Trim(), StringComparison.OrdinalIgnoreCase))
             {
                 return null;
