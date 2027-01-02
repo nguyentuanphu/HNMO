@@ -58,11 +58,14 @@ public class DataUpdateService(IPersistenceContextProvider contextProvider, Plug
     /// <exception cref="InvalidOperationException">There is no configuration, the updates don't fit together, or one couldn't be saved.</exception>
     public async Task ApplyUpdatesAsync(IReadOnlyCollection<IConfigurationUpdatePlugIn> updates, IProgress<(Guid CurrentUpdatingKey, bool IsCompleted)> progress)
     {
-        using var context = contextProvider.CreateNewContext();
-        var installed = GetVersions(await GetInstalledAsync(context).ConfigureAwait(false));
-        var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
-        var sorted = UpdateOrder.Sort(updates, installed);
-        var state = (await context.GetAsync<ConfigurationUpdateState>().ConfigureAwait(false)).FirstOrDefault() ?? context.CreateNew<ConfigurationUpdateState>();
+        Dictionary<Guid, int> installed;
+        List<IConfigurationUpdatePlugIn> sorted;
+        using (var initialContext = contextProvider.CreateNewContext())
+        {
+            installed = GetVersions(await GetInstalledAsync(initialContext).ConfigureAwait(false));
+            _ = (await initialContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+            sorted = [.. UpdateOrder.Sort(updates, installed)];
+        }
 
         var blocked = new List<ConfigurationUpdateBlockedException>();
         var blockedKeys = new HashSet<Guid>();
@@ -82,6 +85,10 @@ public class DataUpdateService(IPersistenceContextProvider contextProvider, Plug
             }
 
             progress.Report((update.Key, false));
+            using var context = contextProvider.CreateNewContext();
+            var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+            var state = OrderStates(await context.GetAsync<ConfigurationUpdateState>().ConfigureAwait(false)).FirstOrDefault()
+                ?? context.CreateNew<ConfigurationUpdateState>();
             try
             {
                 if (update is IUpdatePreflight preflight)
@@ -114,6 +121,9 @@ public class DataUpdateService(IPersistenceContextProvider contextProvider, Plug
         }
     }
 
+    private static IOrderedEnumerable<ConfigurationUpdateState> OrderStates(IEnumerable<ConfigurationUpdateState> states)
+        => states.OrderBy(x => x is IIdentifiable identifiable ? identifiable.Id : Guid.Empty);
+
     private static bool IsBlockedDependency(UpdateDependency dependency, HashSet<Guid> blockedKeys, IReadOnlyDictionary<Guid, int> installed)
         => blockedKeys.Contains(dependency.Key)
             && !(installed.TryGetValue(dependency.Key, out var version) && version >= (dependency.MinVersion ?? version));
@@ -128,7 +138,7 @@ public class DataUpdateService(IPersistenceContextProvider contextProvider, Plug
 
     private static async ValueTask<string> GetInitializationKeyAsync(IContext context)
     {
-        if ((await context.GetAsync<ConfigurationUpdateState>().ConfigureAwait(false)).FirstOrDefault(x => x.InitializationKey is not null) is { InitializationKey: { } key })
+        if (OrderStates(await context.GetAsync<ConfigurationUpdateState>().ConfigureAwait(false)).FirstOrDefault(x => x.InitializationKey is not null) is { InitializationKey: { } key })
         {
             return key;
         }

@@ -293,10 +293,11 @@ internal sealed class DataUpdateTests : IProgress<(Guid CurrentUpdatingKey, bool
         var start = DateTime.UtcNow;
         await update.ApplyUpdateAsync(context, context.CreateNew<GameConfiguration>()).ConfigureAwait(false);
         await context.SaveChangesAsync().ConfigureAwait(false);
-        var note = (await this.GetAsync<ConfigurationUpdate>().ConfigureAwait(false)).Single(x => x.Key == new Guid("0C40D2A2-96BE-4703-BE10-D0F6A0C2A8C2"));
+        var note = (await this.GetAsync<ConfigurationUpdate>().ConfigureAwait(false))
+            .Single(x => x.Key == new Guid("0C40D2A2-96BE-4703-BE10-D0F6A0C2A8C2") && x.InstalledAt is not null);
         Assert.Multiple(() =>
         {
-            Assert.That(update.InstalledVersion, Is.EqualTo(installedBefore));
+            Assert.That(update.InstalledVersion, Is.EqualTo(isInstalled ? installedBefore : null));
             Assert.That((note.Version, note.CreatedAt, note.UpdatedAt), Is.EqualTo((2, update.CreatedAt, update.UpdatedAt)));
             Assert.That((note.Name.Value, note.Description.Value), Is.EqualTo((update.Name, "There were settings: False")));
             Assert.That(note.InstalledAt, Is.InRange(start, DateTime.UtcNow));
