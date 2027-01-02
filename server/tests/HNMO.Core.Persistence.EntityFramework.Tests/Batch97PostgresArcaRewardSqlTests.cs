@@ -47,19 +47,32 @@ internal sealed class Batch97PostgresArcaRewardSqlTests
         await using (var conn = new NpgsqlConnection(connStr))
         {
             await conn.OpenAsync().ConfigureAwait(false);
-            await using var seed = new NpgsqlCommand(
-                """
-                INSERT INTO data."Account" ("Id", "LoginName", "WCoinC") VALUES ($1, $2, 1999999900);
-                INSERT INTO data."ItemStorage" ("Id", "Money") VALUES ($3, 1999999500);
-                INSERT INTO data."Character" ("Id", "Name", "InventoryId") VALUES ($4, $5, $3);
-                """,
-                conn);
-            seed.Parameters.Add(new() { Value = accountId });
-            seed.Parameters.Add(new() { Value = login });
-            seed.Parameters.Add(new() { Value = storageId });
-            seed.Parameters.Add(new() { Value = charId });
-            seed.Parameters.Add(new() { Value = charName });
-            await seed.ExecuteNonQueryAsync().ConfigureAwait(false);
+            await using (var accCmd = new NpgsqlCommand(
+                "INSERT INTO data.\"Account\" (\"Id\", \"LoginName\", \"WCoinC\") VALUES ($1, $2, 1999999900)",
+                conn))
+            {
+                accCmd.Parameters.Add(new() { Value = accountId });
+                accCmd.Parameters.Add(new() { Value = login });
+                await accCmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
+
+            await using (var storageCmd = new NpgsqlCommand(
+                "INSERT INTO data.\"ItemStorage\" (\"Id\", \"Money\") VALUES ($1, 1999999500)",
+                conn))
+            {
+                storageCmd.Parameters.Add(new() { Value = storageId });
+                await storageCmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
+
+            await using (var charCmd = new NpgsqlCommand(
+                "INSERT INTO data.\"Character\" (\"Id\", \"Name\", \"InventoryId\") VALUES ($1, $2, $3)",
+                conn))
+            {
+                charCmd.Parameters.Add(new() { Value = charId });
+                charCmd.Parameters.Add(new() { Value = charName });
+                charCmd.Parameters.Add(new() { Value = storageId });
+                await charCmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
         }
 
         var ledger = new PostgresArcaBattleDeliveryLedger(connStr);

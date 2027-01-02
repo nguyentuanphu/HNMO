@@ -66,8 +66,7 @@ public class WizardTeleportAction
             && !moved.IsInSafezone
             && !player.GameContext.SkillRules.IsTeleportLocked(map.Definition)
             && PlugIns.CastleSiegePlugIn.GetContext(player.GameContext)?.Battle.IsTeleportBlocked(map, moved.Position, target) is not true
-            && map.Terrain.WalkMap[target.X, target.Y]
-            && !map.Terrain.SafezoneMap[target.X, target.Y]
+            && new TeleportTarget(map.Definition.Number, target).IsValidOn(map, allowSafezone: false)
             && SkillUse.IsNear(player.Position, target, skill.Skill!.Range)
             && !IsPrevented(moved, target);
 
