@@ -16,6 +16,7 @@
         <li>@L("Define rank/title tiers earned by character Level, Master Level, Resets, VIP Level, claimed Achievements/Missions, or special granted keys.", "Thiết lập các cấp danh hiệu mở khóa theo Cấp độ, Cấp Master, Reset, cấp VIP, số Thành tựu/Nhiệm vụ đã nhận hoặc mã đặc biệt.")</li>
         <li>@L("The highest Priority unlocked tier shows beside the character's name and/or in chat unless the player picks another unlocked title with /title <id|auto>.", "Cấp có Độ ưu tiên cao nhất đã mở khóa sẽ hiển thị cạnh tên và/hoặc trong chat trừ khi người chơi đổi bằng lệnh /title <id|auto>.")</li>
         <li>@L("CustomRanksPlugIn is OFF by default until you turn it ON and save.", "CustomRanksPlugIn mặc định TẮT cho tới khi bạn bật và lưu ở đây.")</li>
+        <li>@L("Signed Studio pack titles and badges for the selected season appear below and share the same grant store (expired or removed packs hide them without deleting stored grants).", "Danh hiệu và huy hiệu từ gói Studio đã ký của season đã chọn sẽ hiện bên dưới và dùng chung kho trao mã (gói hết hạn hoặc bị gỡ sẽ tạm ẩn nhưng không xóa mã đã trao).")</li>
     </ul>
 </PageHelp>
 </div>
@@ -218,6 +219,89 @@ else if (this._configuration is { } cfg)
             else
             {
                 <div class="text-muted small">@L("No special achievement keys granted yet.", "Chưa có nhân vật nào được trao mã đặc biệt.")</div>
+            }
+        </div>
+    </div>
+
+    <div class="card mt-3" id="custom-ranks-studio-pack">
+        <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <span class="fw-semibold">@L("Studio Pack Titles & Badges", "Danh Hiệu & Huy Hiệu Gói Studio")</span>
+            <div class="btn-group btn-group-sm" role="group" aria-label="@L("Season", "Season")">
+                @foreach (var season in new[] { ("s6", "Season 6.3"), ("s9", "Season 9"), ("arena", "Arena"), ("classic", "Classic") })
+                {
+                    <button type="button"
+                            class="btn @(this._studioRealmKey == season.Item1 ? "btn-primary" : "btn-outline-secondary")"
+                            @onclick="() => this.SelectStudioRealm(season.Item1)">
+                        @season.Item2
+                    </button>
+                }
+            </div>
+        </div>
+        <div class="card-body">
+            @if (this._studioSlice is { Enabled: true } slice && (slice.Titles.Count > 0 || slice.RankBadges.Count > 0))
+            {
+                <div class="text-muted small mb-2">@L("Enter a character name above, then click Grant or Revoke beside any Studio pack title or badge.", "Nhập tên nhân vật ở khung trên, sau đó bấm Trao hoặc Thu Hồi cạnh danh hiệu/huy hiệu gói Studio.")</div>
+                @if (slice.Titles.Count > 0)
+                {
+                    <table class="table table-sm mb-3">
+                        <thead>
+                            <tr>
+                                <th>@L("ID", "Mã")</th>
+                                <th>@L("English", "Tiếng Anh")</th>
+                                <th>@L("Vietnamese", "Tiếng Việt")</th>
+                                <th>@L("Color", "Màu")</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var title in slice.Titles)
+                            {
+                                <tr>
+                                    <td><code>@title.Id</code></td>
+                                    <td>@title.TitleEn</td>
+                                    <td>@title.TitleVi</td>
+                                    <td><span class="d-inline-block rounded border me-1" style="width:12px;height:12px;vertical-align:middle;background:@title.ColorHex"></span><code>@title.ColorHex</code></td>
+                                    <td class="text-end">
+                                        <button type="button" class="btn btn-sm btn-outline-success me-1" @onclick="() => this.GrantStudioKeyAsync(title.Id)">@L("Grant", "Trao")</button>
+                                        <button type="button" class="btn btn-sm btn-outline-warning" @onclick="() => this.RevokeStudioKeyAsync(title.Id)">@L("Revoke", "Thu hồi")</button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                @if (slice.RankBadges.Count > 0)
+                {
+                    <table class="table table-sm mb-0">
+                        <thead>
+                            <tr>
+                                <th>@L("Badge ID", "Mã huy hiệu")</th>
+                                <th>@L("Tier", "Bậc")</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var badge in slice.RankBadges)
+                            {
+                                var badgeId = $"badge_{badge.TierIndex}";
+                                <tr>
+                                    <td><code>@badgeId</code></td>
+                                    <td>@L($"Badge Tier {badge.TierIndex}", $"Huy hiệu bậc {badge.TierIndex}")</td>
+                                    <td class="text-end">
+                                        <button type="button" class="btn btn-sm btn-outline-success me-1" @onclick="() => this.GrantStudioKeyAsync(badgeId)">@L("Grant", "Trao")</button>
+                                        <button type="button" class="btn btn-sm btn-outline-warning" @onclick="() => this.RevokeStudioKeyAsync(badgeId)">@L("Revoke", "Thu hồi")</button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            }
+            else
+            {
+                <div class="text-muted small" id="custom-ranks-studio-empty">
+                    @L("No active signed Studio pack titles or badges for this season (missing or expired). Existing grants remain stored in the table above.", "Chưa có danh hiệu hoặc huy hiệu từ gói Studio đang hoạt động cho season này (chưa cài hoặc đã hết hạn). Các mã đã trao vẫn được lưu ở bảng trên.")
+                </div>
             }
         </div>
     </div>
