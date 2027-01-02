@@ -375,8 +375,8 @@ public sealed class ArcaBattleSession
     /// <summary>
     /// Recovers records left in <see cref="ArcaBattleRewardStatus.InProgress"/> after a process restart.
     /// Rule: a record with <see cref="ArcaBattleRewardRecord.GrantedAtUtc"/> set is normalized to <see cref="ArcaBattleRewardStatus.Granted"/>
-    /// (never paid twice); one without <see cref="ArcaBattleRewardRecord.GrantedAtUtc"/> is reset to <see cref="ArcaBattleRewardStatus.Pending"/>
-    /// (never stuck forever) so the next login or retry can deliver it.
+    /// (never paid twice); one without <see cref="ArcaBattleRewardRecord.GrantedAtUtc"/> is moved to <see cref="ArcaBattleRewardStatus.Unknown"/>
+    /// so it is never retried blindly and can be settled later via <see cref="ResolveUnknownReward"/>.
     /// </summary>
     /// <returns>Number of <see cref="ArcaBattleRewardStatus.InProgress"/> records recovered.</returns>
     public int RecoverInProgressOnStartup()
@@ -391,7 +391,7 @@ public sealed class ArcaBattleSession
                 {
                     rec.Status = rec.GrantedAtUtc is not null
                         ? ArcaBattleRewardStatus.Granted
-                        : ArcaBattleRewardStatus.Pending;
+                        : ArcaBattleRewardStatus.Unknown;
                     recovered++;
                 }
             }
@@ -400,6 +400,40 @@ public sealed class ArcaBattleSession
         });
 
         return recovered;
+    }
+
+    /// <summary>Settles an <see cref="ArcaBattleRewardStatus.Unknown"/> reward after reconciliation.</summary>
+    /// <param name="battleId">The battle identifier.</param>
+    /// <param name="characterName">The character name.</param>
+    /// <param name="wasGiven"><c>true</c> if confirmed delivered (marks <see cref="ArcaBattleRewardStatus.Granted"/>); <c>false</c> to return to <see cref="ArcaBattleRewardStatus.Pending"/>.</param>
+    /// <returns><c>true</c> if the record was in <see cref="ArcaBattleRewardStatus.Unknown"/> and settled.</returns>
+    public bool ResolveUnknownReward(string battleId, string characterName, bool wasGiven)
+    {
+        var key = MakeKey(battleId, characterName);
+        var now = this._clock.UtcNow;
+        var resolved = false;
+        this._stateStore.Update<ArcaBattleRewardState>(this._stateFile, StateSectionKey, current =>
+        {
+            var next = current ?? new ArcaBattleRewardState();
+            if (next.Records.TryGetValue(key, out var rec) && rec.Status == ArcaBattleRewardStatus.Unknown)
+            {
+                if (wasGiven)
+                {
+                    rec.Status = ArcaBattleRewardStatus.Granted;
+                    rec.GrantedAtUtc = now;
+                }
+                else
+                {
+                    rec.Status = ArcaBattleRewardStatus.Pending;
+                }
+
+                resolved = true;
+            }
+
+            return next;
+        });
+
+        return resolved;
     }
 
     /// <summary>Resets the in-memory session back to idle without erasing durable reward history.</summary>
@@ -490,16 +524,16 @@ public sealed class ArcaBattleSession
             return false;
         }
 
-        var delivered = false;
+        bool? delivered;
         try
         {
             delivered = await grantReward(player, score).ConfigureAwait(false);
         }
-#pragma warning disable CA1031 // Leave record Pending so the player can claim it on retry or next login.
+#pragma warning disable CA1031 // Unknown outcome must NEVER reset to Pending (risk of double payout).
         catch
 #pragma warning restore CA1031
         {
-            delivered = false;
+            delivered = null;
         }
 
         var now = this._clock.UtcNow;
@@ -508,21 +542,25 @@ public sealed class ArcaBattleSession
             var next = current ?? new ArcaBattleRewardState();
             if (next.Records.TryGetValue(key, out var rec))
             {
-                if (delivered)
+                switch (delivered)
                 {
-                    rec.Status = ArcaBattleRewardStatus.Granted;
-                    rec.GrantedAtUtc = now;
-                }
-                else
-                {
-                    rec.Status = ArcaBattleRewardStatus.Pending;
+                    case true:
+                        rec.Status = ArcaBattleRewardStatus.Granted;
+                        rec.GrantedAtUtc = now;
+                        break;
+                    case false:
+                        rec.Status = ArcaBattleRewardStatus.Pending;
+                        break;
+                    default:
+                        rec.Status = ArcaBattleRewardStatus.Unknown;
+                        break;
                 }
             }
 
             return next;
         });
 
-        return delivered;
+        return delivered == true;
     }
 
     private sealed class InMemoryRewardStore : IHnmoStateStore

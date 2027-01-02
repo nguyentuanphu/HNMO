@@ -111,7 +111,7 @@ internal sealed class Batch87ArcaRewardTests : ActionTestBase
         });
     }
 
-    /// <summary>A failing delivery call leaves reward Pending; retry succeeds once.</summary>
+    /// <summary>A throwing delivery call becomes Unknown (never blind retry); explicit reconciliation settles it without double payout.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task FailingCallStaysPendingAndRetriesOnceAsync()
@@ -132,15 +132,29 @@ internal sealed class Batch87ArcaRewardTests : ActionTestBase
         var first = await session.TryGrantWinnerRewardsOnceAsync((_, _) =>
         {
             attempts++;
-            throw new InvalidOperationException("transient error");
+            throw new InvalidOperationException("error after possible save");
         }).ConfigureAwait(false);
         Assert.Multiple(() =>
         {
             Assert.That(first, Is.Zero);
             Assert.That(attempts, Is.EqualTo(1));
-            Assert.That(session.GetRewardRecord("battle-fail", charName)!.Status, Is.EqualTo(ArcaBattleRewardStatus.Pending));
+            Assert.That(session.GetRewardRecord("battle-fail", charName)!.Status, Is.EqualTo(ArcaBattleRewardStatus.Unknown));
         });
 
+        // Blind retry does NOT run while Unknown.
+        var blindRetry = await session.TryGrantWinnerRewardsOnceAsync((_, _) =>
+        {
+            attempts++;
+            return ValueTask.FromResult(true);
+        }).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(blindRetry, Is.Zero);
+            Assert.That(attempts, Is.EqualTo(1));
+        });
+
+        // Explicit reconciliation confirming it was NOT given returns it to Pending so retry delivers once.
+        Assert.That(session.ResolveUnknownReward("battle-fail", charName, wasGiven: false), Is.True);
         var second = await session.TryGrantWinnerRewardsOnceAsync((_, _) =>
         {
             attempts++;

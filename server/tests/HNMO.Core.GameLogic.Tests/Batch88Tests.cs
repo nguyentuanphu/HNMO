@@ -61,12 +61,24 @@ internal sealed class Batch88Tests : ActionTestBase
         Assert.Multiple(() =>
         {
             Assert.That(recovered, Is.EqualTo(2));
-            Assert.That(session.GetRewardRecord("b-unpaid", charName)!.Status, Is.EqualTo(ArcaBattleRewardStatus.Pending));
+            Assert.That(session.GetRewardRecord("b-unpaid", charName)!.Status, Is.EqualTo(ArcaBattleRewardStatus.Unknown));
             Assert.That(session.GetRewardRecord("b-paid", charName)!.Status, Is.EqualTo(ArcaBattleRewardStatus.Granted));
         });
 
-        // Next login pays ONLY the unpaid battle, never the already-granted one.
+        // Unknown is held until explicitly reconciled (never retried blindly).
         var payouts = 0;
+        var beforeResolve = await session.ClaimPendingRewardsOnLoginAsync(this.Player, (_, _) =>
+        {
+            payouts++;
+            return ValueTask.FromResult(true);
+        }).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(beforeResolve, Is.Zero);
+            Assert.That(payouts, Is.Zero);
+        });
+
+        Assert.That(session.ResolveUnknownReward("b-unpaid", charName, wasGiven: false), Is.True);
         var claimed = await session.ClaimPendingRewardsOnLoginAsync(this.Player, (_, _) =>
         {
             payouts++;

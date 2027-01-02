@@ -15,6 +15,9 @@ public enum ArcaBattleRewardStatus
 
     /// <summary>Reward has been delivered and must never be granted again.</summary>
     Granted = 2,
+
+    /// <summary>Delivery outcome is unknown (e.g. error after save or crash mid-flight); held for reconciliation and never retried blindly.</summary>
+    Unknown = 3,
 }
 
 /// <summary>Durable per-player, per-battle Arca Battle winner reward record.</summary>
