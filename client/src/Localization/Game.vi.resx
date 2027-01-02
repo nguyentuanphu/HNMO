@@ -4220,7 +4220,7 @@
     <value>Tự hồi máu</value>
   </data>
   <data name="Drain Life" xml:space="preserve">
-    <value>Hút máu</value>
+    <value>Hút Sinh Lực</value>
   </data>
   <data name="Repair Item" xml:space="preserve">
     <value>Sửa đồ</value>
@@ -5480,10 +5480,10 @@
     <value>Quan Chấp Chính</value>
   </data>
   <data name="Castle Gate" xml:space="preserve">
-    <value>Cổng thành</value>
+    <value>Cổng Thành</value>
   </data>
   <data name="Guardian Statue" xml:space="preserve">
-    <value>Tượng hộ vệ</value>
+    <value>Tượng Hộ Vệ</value>
   </data>
   <data name="Tax" xml:space="preserve">
     <value>Thuế</value>
@@ -5612,10 +5612,10 @@
     <value>Huyết Lâu số %d (Cấp Master)</value>
   </data>
   <data name="Jewel of Bless" xml:space="preserve">
-    <value>{item:14,13}</value>
+    <value>Ngọc Ước Nguyện</value>
   </data>
   <data name="Jewel of Soul" xml:space="preserve">
-    <value>{item:14,14}</value>
+    <value>Ngọc Tâm Linh</value>
   </data>
   <data name="I'll be your strength for the journey to become a warrior." xml:space="preserve">
     <value>Tôi sẽ tiếp sức cho bạn trên con đường trở thành chiến binh.</value>
@@ -6368,16 +6368,16 @@
     <value>Vật phẩm không trang bị được thì không kết hợp được.</value>
   </data>
   <data name="Jewel of Life" xml:space="preserve">
-    <value>{item:14,16}</value>
+    <value>Ngọc Sinh Mệnh</value>
   </data>
   <data name="Jewel of Creation" xml:space="preserve">
-    <value>{item:14,22}</value>
+    <value>Ngọc Sáng Tạo</value>
   </data>
   <data name="Jewel of Guardian" xml:space="preserve">
-    <value>{item:14,31}</value>
+    <value>Ngọc Hộ Mệnh</value>
   </data>
   <data name="Jewel of Chaos" xml:space="preserve">
-    <value>{item:12,15}</value>
+    <value>Ngọc Hỗn Nguyên</value>
   </data>
   <data name="Lower Refining Stone" xml:space="preserve">
     <value>{item:14,43}</value>
