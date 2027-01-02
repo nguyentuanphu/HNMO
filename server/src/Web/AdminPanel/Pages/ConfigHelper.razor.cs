@@ -1188,9 +1188,10 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
                 var loadedServers = await serverSettingsOps.LoadAsync(cancellationToken).ConfigureAwait(true);
                 this._serverExpMultipliers = [.. loadedServers.Select(s => (s.ServerId, (double)(s.ExperienceRate > 0f ? s.ExperienceRate : 1f)))];
             }
-            catch
+            catch (Exception ex)
             {
                 // Leave empty; hint falls back to explaining the multiplication.
+                this.Logger?.LogDebug(ex, "Could not load per-server EXP rates for ConfigHelper.");
             }
         }
 
