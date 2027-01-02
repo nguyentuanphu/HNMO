@@ -119,15 +119,25 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
         var change = new Change();
         lock (this._lock)
         {
-            if (!this._entries.TryGetValue(obj, out var entry))
+            if (!this._entries.TryGetValue(obj, out var entry) || entry.IsHidden)
+            {
+                return null;
+            }
+
+            var watchers = this.GetWatchers(entry.Bucket);
+            if (watchers.Count == 0)
             {
                 return null;
             }
 
             var numbered = new NumberedObject(obj);
-            foreach (var watcher in this.GetViewers(entry, entry.Bucket))
+            for (var i = 0; i < watchers.Count; i++)
             {
-                change.Show(watcher, x => numbered.IsCurrent && !watcher.NotShown.Contains(numbered.Id) ? show(x) : default);
+                var watcher = watchers[i];
+                if (watcher != entry)
+                {
+                    change.Show(watcher, x => numbered.IsCurrent && !watcher.NotShown.Contains(numbered.Id) ? show(x) : default);
+                }
             }
 
             return change.Finish(entry.Bucket);
@@ -193,7 +203,11 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
             if (notice != MoveNotice.Nobody)
             {
                 var moved = new NumberedObject(obj);
-                staying.ForEach(watcher => change.Show(watcher, x => watcher == entry || (moved.IsCurrent && !watcher.NotShown.Contains(moved.Id)) ? x.ShowAsync<IObjectMovedPlugIn>(view => view.ObjectMovedAsync(obj, moveType)) : default));
+                for (var i = 0; i < staying.Count; i++)
+                {
+                    var watcher = staying[i];
+                    change.Show(watcher, x => watcher == entry || (moved.IsCurrent && !watcher.NotShown.Contains(moved.Id)) ? x.ShowAsync<IObjectMovedPlugIn>(view => view.ObjectMovedAsync(obj, moveType)) : default);
+                }
             }
 
             return change.Finish(entry.Bucket);
@@ -248,22 +262,77 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
     /// <returns>The objects which they don't see anymore and the ones which they see now, without themselves unless they come or go.</returns>
     private (List<ILocateable> Leaving, List<ILocateable> Entering) Watch(Entry entry, IBucketMapObserver observer, List<Bucket<ILocateable>> buckets)
     {
-        var old = observer.ObservingBuckets.ToList();
-        if (old.SequenceEqual(buckets))
+        var old = observer.ObservingBuckets;
+        if (old.Count == buckets.Count)
         {
-            return ([], []);
+            var same = true;
+            for (var i = 0; i < buckets.Count; i++)
+            {
+                if (!ReferenceEquals(old[i], buckets[i]))
+                {
+                    same = false;
+                    break;
+                }
+            }
+
+            if (same)
+            {
+                return ([], []);
+            }
         }
 
-        var (leaving, entering) = (old.Except(buckets).ToList(), buckets.Except(old).ToList());
-        leaving.ForEach(x => this._watchers[x].Remove(entry));
-        entering.ForEach(x => this.GetWatchers(x).Add(entry));
-        observer.ObservingBuckets.Clear();
-        buckets.ForEach(observer.ObservingBuckets.Add);
+        List<Bucket<ILocateable>> leaving = [];
+        for (var i = 0; i < old.Count; i++)
+        {
+            var b = old[i];
+            if (!buckets.Contains(b))
+            {
+                leaving.Add(b);
+                this._watchers[b].Remove(entry);
+            }
+        }
+
+        List<Bucket<ILocateable>> entering = [];
+        for (var i = 0; i < buckets.Count; i++)
+        {
+            var b = buckets[i];
+            if (!old.Contains(b))
+            {
+                entering.Add(b);
+                this.GetWatchers(b).Add(entry);
+            }
+        }
 
         var staysOnMap = old.Count > 0 && buckets.Count > 0;
+        observer.ObservingBuckets.Clear();
+        for (var i = 0; i < buckets.Count; i++)
+        {
+            observer.ObservingBuckets.Add(buckets[i]);
+        }
+
         return (GetObjects(leaving), GetObjects(entering));
 
-        List<ILocateable> GetObjects(List<Bucket<ILocateable>> from) => [.. from.SelectMany(x => x).Where(x => x == entry.Object ? !staysOnMap : !this._entries[x].IsHidden)];
+        List<ILocateable> GetObjects(List<Bucket<ILocateable>> from)
+        {
+            if (from.Count == 0)
+            {
+                return [];
+            }
+
+            List<ILocateable> objects = [];
+            for (var i = 0; i < from.Count; i++)
+            {
+                foreach (var x in from[i])
+                {
+                    if (x == entry.Object ? !staysOnMap : !this._entries[x].IsHidden)
+                    {
+                        objects.Add(x);
+                    }
+                }
+            }
+
+            return objects;
+        }
     }
 
     private List<Bucket<ILocateable>> GetBucketsAround(Point position, IBucketMapObserver observer)
@@ -359,20 +428,48 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
             }
         }
 
-        private async ValueTask ShowAsync()
+        private ValueTask ShowAsync()
         {
-            this._links.ForEach(x => x.Queue.Start());
+            if (this._links.Count == 0)
+            {
+                for (var i = 0; i < this._queues.Count; i++)
+                {
+                    this._queues[i].Start();
+                }
+
+                return ValueTask.CompletedTask;
+            }
+
+            return this.ShowWithLinksAsync();
+        }
+
+        private async ValueTask ShowWithLinksAsync()
+        {
+            for (var i = 0; i < this._links.Count; i++)
+            {
+                this._links[i].Queue.Start();
+            }
+
             try
             {
                 // This also has to be waited for inside of a view. It's no problem as long as nobody keeps the observer
                 // lock of an object while showing something.
 #pragma warning disable VSTHRD003
-                await Task.WhenAll(this._links.Select(x => x.Done.Task)).ConfigureAwait(false);
+                var tasks = new Task[this._links.Count];
+                for (var i = 0; i < this._links.Count; i++)
+                {
+                    tasks[i] = this._links[i].Done.Task;
+                }
+
+                await Task.WhenAll(tasks).ConfigureAwait(false);
 #pragma warning restore VSTHRD003
             }
             finally
             {
-                this._queues.ForEach(x => x.Start());
+                for (var i = 0; i < this._queues.Count; i++)
+                {
+                    this._queues[i].Start();
+                }
             }
         }
     }

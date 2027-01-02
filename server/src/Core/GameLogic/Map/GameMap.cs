@@ -108,20 +108,37 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
     /// <param name="range">The largest distance.</param>
     /// <returns>Those who are there at the moment.</returns>
     public IReadOnlyList<IAttackable> GetAttackablesInRange(Point center, int range)
-        => [.. this._areaOfInterest.GetObjectsAround(center, range).OfType<IAttackable>().Where(x => (int)center.EuclideanDistanceTo(x.Position) <= range)];
+    {
+        var around = this._areaOfInterest.GetObjectsAround(center, range);
+        if (around.Count == 0)
+        {
+            return [];
+        }
+
+        List<IAttackable> result = [];
+        for (var i = 0; i < around.Count; i++)
+        {
+            if (around[i] is IAttackable attackable && (int)center.EuclideanDistanceTo(attackable.Position) <= range)
+            {
+                result.Add(attackable);
+            }
+        }
+
+        return result;
+    }
 
     /// <summary>Shows a change. Call it without holding a lock.</summary>
     /// <param name="change">The change, if there is one.</param>
     /// <returns><c>false</c> without a change.</returns>
-    internal static async ValueTask<bool> ShowAsync(AreaChange? change)
+    internal static ValueTask<bool> ShowAsync(AreaChange? change)
     {
         if (change is null)
         {
-            return false;
+            return ValueTask.FromResult(false);
         }
 
-        await change.ShowAsync().ConfigureAwait(false);
-        return true;
+        var show = change.ShowAsync();
+        return show.IsCompletedSuccessfully ? ValueTask.FromResult(true) : AwaitShowAsync(show);
     }
 
     /// <summary>Gets what lies around a tile.</summary>
@@ -129,7 +146,24 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
     /// <param name="range">The largest distance, rounded down.</param>
     /// <returns>What is there at the moment.</returns>
     internal IReadOnlyList<MapDrop> GetDropsInRange(Point center, int range)
-        => [.. this._areaOfInterest.GetObjectsAround(center, range).OfType<MapDrop>().Where(x => (int)center.EuclideanDistanceTo(x.Position) <= range)];
+    {
+        var around = this._areaOfInterest.GetObjectsAround(center, range);
+        if (around.Count == 0)
+        {
+            return [];
+        }
+
+        List<MapDrop> result = [];
+        for (var i = 0; i < around.Count; i++)
+        {
+            if (around[i] is MapDrop drop && (int)center.EuclideanDistanceTo(drop.Position) <= range)
+            {
+                result.Add(drop);
+            }
+        }
+
+        return result;
+    }
 
     /// <summary>Ends everything on the map. One which can't end doesn't keep the others.</summary>
     internal void Clear()
@@ -336,6 +370,12 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
     /// not use the map or a walker.</param>
     /// <returns>The change to show; <c>null</c> without a step.</returns>
     internal AreaChange? QueueStep(ILocateable obj, MoveNotice notice, Func<bool> step) => this._areaOfInterest.Step(obj, notice, step);
+
+    private static async ValueTask<bool> AwaitShowAsync(ValueTask show)
+    {
+        await show.ConfigureAwait(false);
+        return true;
+    }
 
     private static async ValueTask ShowAsync(AreaChange change, WorkQueue events, TaskCompletionSource told)
     {

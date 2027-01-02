@@ -60,13 +60,12 @@ internal sealed class WorkQueue
     }
 
     /// <summary>Begins with the work, unless it's already running.</summary>
-    public void Start() => _ = this.RunAsync();
-
-    private async Task RunAsync()
+    public void Start()
     {
+        Entry? first;
         lock (this._lock)
         {
-            if (this._isRunning)
+            if (this._isRunning || !this._entries.TryDequeue(out first))
             {
                 return;
             }
@@ -74,7 +73,12 @@ internal sealed class WorkQueue
             this._isRunning = true;
         }
 
-        while (this.TryTake(out var entry))
+        _ = this.RunAsync(first);
+    }
+
+    private async Task RunAsync(Entry entry)
+    {
+        do
         {
             // The value ends with this method, so that the caller doesn't get it.
             CurrentEntry.Value = entry;
@@ -93,6 +97,7 @@ internal sealed class WorkQueue
                 _ = entry.Done.Task.Exception;
             }
         }
+        while (this.TryTake(out entry!));
     }
 
     private bool TryTake([NotNullWhen(true)] out Entry? entry)
