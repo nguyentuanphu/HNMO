@@ -450,11 +450,26 @@ void CInGameShop::SelectStorageBox(int index)
 
 void CInGameShop::BuyPackage(int index)
 {
+    const bool isVi = GameConfig::GetInstance().IsVietnamese();
     if (index < 0 || index >= g_InGameShopSystem->GetSizePackageAsDisplayPackage())
+    {
+        CreateOkMessageBoxWithTitle(I18N::Game::Error,
+            isVi ? L"Không tìm thấy gói vật phẩm này." : L"This package is no longer available.");
         return;
+    }
     CShopPackage* pPackage = g_InGameShopSystem->GetDisplayPackage(index);
-    if (pPackage == nullptr || !g_InGameShopSystem->IsPackageForSale(*pPackage))
+    if (pPackage == nullptr)
+    {
+        CreateOkMessageBoxWithTitle(I18N::Game::Error,
+            isVi ? L"Không tìm thấy thông tin gói vật phẩm." : L"Could not load this package.");
         return;
+    }
+    if (!g_InGameShopSystem->IsPackageForSale(*pPackage))
+    {
+        CreateOkMessageBoxWithTitle(I18N::Game::Error,
+            isVi ? L"Gói vật phẩm này hiện chưa mở bán." : L"This package is not currently for sale.");
+        return;
+    }
     switch (m_GiftMode.Choose(pPackage->IsGiftable(), pPackage->PriceCount))
     {
     case GameShop::PackageAction::Buy:
@@ -478,6 +493,8 @@ void CInGameShop::BuyPackage(int index)
         CreateOkMessageBoxWithTitle(I18N::Game::Error, I18N::Game::ThisItemCannotBeSentAsAGift);
         break;
     case GameShop::PackageAction::None:
+        CreateOkMessageBoxWithTitle(I18N::Game::Error,
+            isVi ? L"Không thể mua gói vật phẩm này lúc này." : L"This package cannot be purchased right now.");
         break;
     }
 }
