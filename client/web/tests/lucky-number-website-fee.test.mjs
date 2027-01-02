@@ -81,8 +81,8 @@ test('luckyNumberWidget displays the Zen fee before submitting in EN and VI (and
     await new Promise((r) => setImmediate(r));
     let tree = dom.container.textTree();
     assert.match(tree, /Fee:\s*50,000\s*Zen/);
-    assert.match(tree, /A pick costs 50,000 Zen, please pick in the game/);
-    assert.equal(dom.container.findAll((n) => n.tagName === 'BUTTON' || n.tagName === 'FORM').length, 0, 'no pick button when price > 0');
+    assert.match(tree, /Pick number \(50,000 Zen\)/);
+    assert.equal(dom.container.findAll((n) => n.tagName === 'BUTTON').length, 1, 'pick button shown with Zen fee');
     assert.equal(posted.filter((u) => u.endsWith('/pick')).length, 0, 'fee must show before picking');
 
     // Switch to Vietnamese
@@ -90,8 +90,8 @@ test('luckyNumberWidget displays the Zen fee before submitting in EN and VI (and
     await new Promise((r) => setImmediate(r));
     tree = dom.container.textTree();
     assert.match(tree, /Phí:\s*50\.000\s*Zen/);
-    assert.match(tree, /Mỗi lượt chọn tốn 50\.000 Zen, hãy chọn trong game/);
-    assert.equal(dom.container.findAll((n) => n.tagName === 'BUTTON' || n.tagName === 'FORM').length, 0, 'no pick button in VI when price > 0');
+    assert.match(tree, /Chọn số \(50\.000 Zen\)/);
+    assert.equal(dom.container.findAll((n) => n.tagName === 'BUTTON').length, 1, 'pick button shown in VI with Zen fee');
 
     // Zero entry cost shows Free / Miễn phí and keeps the pick form
     payload = makePayload(0);
