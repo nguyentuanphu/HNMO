@@ -66,8 +66,11 @@ test('N115: unused muHelperPanel.ts is removed and ultimateAutoPlayWindow skips 
   assert.match(compatSrc, /Auto Play: ON/);
 });
 
-test('N115: Advanced tab explains /offlevel as Auto Play after you leave the game (EN/VI)', () => {
+test('N115: Advanced tab explains /offlevel only when host allows it (EN/VI)', () => {
   const tabsSrc = readText('src/ui/autoPlayHnmoTabs.ts');
+  assert.match(tabsSrc, /offLevelAllowed\?\:\s*\(\)\s*=>\s*boolean/);
+  assert.match(tabsSrc, /const offLevelAllowed = Boolean\(this\.host\.extras\?\.policy\?\.enabled\) && \(this\.host\.offLevelAllowed\?\.\(\) \?\? true\)/);
+  assert.match(tabsSrc, /\$\{offLevelAllowed \? `<div class="hnmo-divider"><\/div>/);
   assert.match(tabsSrc, /Auto Play after you leave the game/);
   assert.match(tabsSrc, /Tự động chơi khi đã thoát game/);
   assert.match(tabsSrc, /\/offlevel/);

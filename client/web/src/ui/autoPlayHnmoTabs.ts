@@ -38,6 +38,8 @@ export interface AutoPlayHnmoTabsHost {
   extras: AutoPlayExtras;
   prefs?: AutoPlayPrefsClient;
   isActive?: () => boolean;
+  /** Optional explicit host permission check for /offlevel (Auto Play after leaving). */
+  offLevelAllowed?: () => boolean;
   onToggleActive?: () => void;
   mapName: (map: number) => string;
   onSelectTab?: (tab: number) => void;
@@ -1094,6 +1096,7 @@ export class AutoPlayHnmoTabs {
     const alrt = this.badge('alerts');
     const pat = this.badge('patrol');
     const p = this.host.prefs?.state;
+    const offLevelAllowed = Boolean(this.host.extras?.policy?.enabled) && (this.host.offLevelAllowed?.() ?? true);
     const townTrip = d.returnWhenOutOfPotions && d.returnWhenBagFull && d.sellJunk;
 
     const spotsHtml = d.patrolSpots.length === 0
@@ -1132,12 +1135,12 @@ export class AutoPlayHnmoTabs {
         <button type="button" id="uap-clear-spots" class="hnmo-btn"${pat.disabled ? ' disabled' : ''}>${tx('Clear', 'Xóa điểm')}</button>
       </div>
 
-      <div class="hnmo-divider"></div>
+      ${offLevelAllowed ? `<div class="hnmo-divider"></div>
       <div class="hnmo-sec-title" data-ap-section="offline">${tx('Auto Play after you leave the game', 'Tự động chơi khi đã thoát game')}</div>
       <div class="hnmo-sublabel">${tx(
         'Type /offlevel in chat to keep Auto Play running after you close the game. Your hunting skills, potions, buffs, item pickup, and return-to-spot settings stay active.',
         'Gõ /offlevel trong chat để tiếp tục Tự động chơi sau khi thoát game. Kỹ năng săn quái, uống thuốc, buff, nhặt đồ và về chỗ cũ vẫn tiếp tục hoạt động.',
-      )}</div>
+      )}</div>` : ''}
 
       <div class="hnmo-divider"></div>
       <div class="hnmo-sec-title" data-ap-section="stats">${tx('Statistics', 'Thống kê')}</div>
