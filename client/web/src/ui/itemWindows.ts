@@ -2,7 +2,7 @@
 // CMyInventory and CStorageInventory: the equipment slots and the 8 x 8 bag, the vault's 8 x 15
 // grid, the money, and moving items by clicking an item to pick it up and clicking where it goes.
 
-import { currentLanguage, translate } from '../i18n.js';
+import { currentLanguage, onLanguageChange, translate } from '../i18n.js';
 import { currentSeason } from '../dataRoot.js';
 import { buildItemComparisonTooltipLines, dropHintTooltipLine } from './itemCompareTooltip.js';
 import { applyApprovedWindowLook, approvedButtonLook } from './windowLook.js';
@@ -1013,6 +1013,11 @@ export class ShopWindow extends ItemWindow<ShopModel> {
   }
 
   override updateModel(): void {
+    this.model.title = translate('Merchant') ?? 'Merchant';
+    this.model.tax_rate_text = translate('Tax rate 0% (changed in real time)') ?? 'Tax rate 0% (changed in real time)';
+    this.model.repair_tooltip = translate('Repair (L)') ?? 'Repair (L)';
+    this.model.repair_all_tooltip = translate('Repair all (A)') ?? 'Repair all (A)';
+    this.model.repair_all_label = translate('Repair all') ?? 'Repair all';
     this.model.repair_visible = this.repairShop;
     const cost = this.repairAllCost();
     this.model.repair_gold_text = formatGold(cost);
@@ -1364,6 +1369,7 @@ export class ItemWindows {
       if (what === 'window') this.syncVault();
       this.refresh();
     });
+    onLanguageChange(() => this.refresh());
     window.addEventListener('keydown', (event) => {
       if (isTyping(event)) return;
       const key = event.key.toLowerCase();

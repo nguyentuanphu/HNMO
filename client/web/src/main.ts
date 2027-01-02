@@ -3891,6 +3891,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   itemWindows.vault.titleText = (locked) => `${safetyText('Storage')} (${safetyText(locked ? 'Close' : 'Open')})`;
   itemWindows.vault.model.storage_lock_click = () => { void accountSafety.lockButton(); };
   itemWindows.vault.model.lock_tooltip = safetyText('Warehouse Lock/Unlock');
+  onLanguageChange(() => { itemWindows.vault.model.lock_tooltip = safetyText('Warehouse Lock/Unlock'); });
   itemWindows.vault.onItemClick = () => {
     if (!accountSafety.vaultNeedsPin) return false;
     void accountSafety.verifyVaultPin();
