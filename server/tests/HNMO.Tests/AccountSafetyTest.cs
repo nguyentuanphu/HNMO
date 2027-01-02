@@ -120,7 +120,8 @@ public sealed class AccountSafetyTest
         Assert.That(engine.IsLocked("test1", sword, Now), Is.True);
         Assert.That(engine.IsLocked("test2", sword, Now), Is.False, "locks are per account");
 
-        Assert.That(engine.Unlock("test1", sword, Now), Is.EqualTo((ItemLockResult.UnlockStarted, (DateTime?)Now.AddHours(24))));
+        var afterGrace = Now.AddMinutes(11);
+        Assert.That(engine.Unlock("test1", sword, afterGrace), Is.EqualTo((ItemLockResult.UnlockStarted, (DateTime?)afterGrace.AddHours(24))));
         Assert.That(engine.Unlock("test1", sword, Now.AddHours(1)).Result, Is.EqualTo(ItemLockResult.UnlockWaiting));
         Assert.That(engine.IsLocked("test1", sword, Now.AddHours(23)), Is.True, "still locked while the unlock waits");
         Assert.That(engine.Lock("test1", sword, "Kris +7", "test1Dk", Now.AddHours(23)), Is.EqualTo(ItemLockResult.UnlockCancelled));
