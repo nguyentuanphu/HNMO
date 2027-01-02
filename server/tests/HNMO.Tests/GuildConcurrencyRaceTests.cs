@@ -68,4 +68,66 @@ public class GuildConcurrencyRaceTests : GuildTestBase
         Assert.That(results.Count(r => r), Is.EqualTo(1));
         Assert.That(results.Count(r => !r), Is.EqualTo(1));
     }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task CreateGuildMember_WhenSaveFailsOrThrows_RollsBackMemberAndDoesNotAssignAsync(bool shouldThrow)
+    {
+        var guild = new HNMO.Persistence.BasicModel.Guild
+        {
+            Name = "FailSaveGuild",
+            Logo = new byte[32],
+        };
+        var masterId = Guid.NewGuid();
+        var recruitId = Guid.NewGuid();
+
+        var guildContextMock = new Moq.Mock<HNMO.Persistence.IGuildServerContext>();
+        guildContextMock.Setup(c => c.GuildWithNameExistsAsync(Moq.It.IsAny<string>())).ReturnsAsync(false);
+        guildContextMock.Setup(c => c.CreateNew<HNMO.DataModel.Entities.Guild>()).Returns(guild);
+        guildContextMock.Setup(c => c.CreateNew<HNMO.DataModel.Entities.GuildMember>(Moq.It.IsAny<object[]>()))
+            .Returns(() => new HNMO.Persistence.BasicModel.GuildMember());
+        guildContextMock.Setup(c => c.CreateNew<HNMO.DataModel.Entities.GuildMember>())
+            .Returns(() => new HNMO.Persistence.BasicModel.GuildMember());
+
+        var failSaves = false;
+        guildContextMock.Setup(c => c.SaveChangesAsync(Moq.It.IsAny<System.Threading.CancellationToken>()))
+            .Returns(() =>
+            {
+                if (!failSaves)
+                {
+                    return ValueTask.FromResult(true);
+                }
+
+                if (shouldThrow)
+                {
+                    throw new InvalidOperationException("simulated save failure");
+                }
+
+                return ValueTask.FromResult(false);
+            });
+
+        var providerMock = new Moq.Mock<HNMO.Persistence.IPersistenceContextProvider>();
+        providerMock.Setup(p => p.CreateNewGuildContext()).Returns(guildContextMock.Object);
+        var publisherMock = new Moq.Mock<IGuildChangePublisher>();
+        var server = new HNMO.GuildServer.GuildServer(
+            publisherMock.Object,
+            providerMock.Object,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<HNMO.GuildServer.GuildServer>.Instance);
+
+        var created = await server.CreateGuildAsync("FailSaveGuild", "Master", masterId, new byte[32], 0).ConfigureAwait(false);
+        Assert.That(created, Is.True);
+        var guildId = await server.GetGuildIdByNameAsync("FailSaveGuild").ConfigureAwait(false);
+        Assert.That(guildId, Is.Not.Zero);
+
+        failSaves = true;
+        await server.CreateGuildMemberAsync(guildId, recruitId, "Recruit", GuildPosition.NormalMember, 0).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(guild.Members.Any(m => m.Id == recruitId), Is.False, "Failed member must be removed from Guild.Members.");
+            publisherMock.Verify(
+                p => p.AssignGuildToPlayerAsync(Moq.It.IsAny<byte>(), "Recruit", Moq.It.IsAny<GuildMemberStatus>()),
+                Moq.Times.Never);
+        });
+    }
 }

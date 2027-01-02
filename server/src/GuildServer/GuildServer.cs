@@ -231,7 +231,19 @@ public class GuildServer : IGuildServer
                 guildMember.GuildId = guild.Guild.Id;
                 guild.Guild.Members.Add(guildMember);
 
-                if (!await guild.DatabaseContext.SaveChangesAsync().ConfigureAwait(false))
+                bool saved;
+                try
+                {
+                    saved = await guild.DatabaseContext.SaveChangesAsync().ConfigureAwait(false);
+                }
+                catch (Exception saveEx)
+                {
+                    guild.Guild.Members.Remove(guildMember);
+                    this._logger.LogError(saveEx, "Error when saving new guild member {CharacterName} ({CharacterId}) in guild {GuildId}.", characterName, characterId, guildId);
+                    return;
+                }
+
+                if (!saved)
                 {
                     guild.Guild.Members.Remove(guildMember);
                     this._logger.LogWarning("Saving guild member {CharacterName} ({CharacterId}) in guild {GuildId} returned false.", characterName, characterId, guildId);

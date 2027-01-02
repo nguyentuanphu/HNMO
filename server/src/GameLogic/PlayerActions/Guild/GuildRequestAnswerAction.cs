@@ -71,9 +71,12 @@ public class GuildRequestAnswerAction
         if (accept)
         {
             await guildServer.CreateGuildMemberAsync(player.GuildStatus.GuildId, lastGuildRequester.SelectedCharacter.Id, lastGuildRequester.SelectedCharacter.Name, GuildPosition.NormalMember, ((IGameServerContext)player.GameContext).Id).ConfigureAwait(false);
-            if (lastGuildRequester.GuildStatus is { } current && current.GuildId != player.GuildStatus.GuildId)
+            if (lastGuildRequester.GuildStatus?.GuildId != player.GuildStatus.GuildId)
             {
-                await lastGuildRequester.InvokeViewPlugInAsync<IGuildJoinResponsePlugIn>(p => p.ShowGuildJoinResponseAsync(GuildRequestAnswerResult.AlreadyHaveGuild)).ConfigureAwait(false);
+                var refusal = lastGuildRequester.GuildStatus is not null
+                    ? GuildRequestAnswerResult.AlreadyHaveGuild
+                    : GuildRequestAnswerResult.GuildMasterOrRequesterIsBusy;
+                await lastGuildRequester.InvokeViewPlugInAsync<IGuildJoinResponsePlugIn>(p => p.ShowGuildJoinResponseAsync(refusal)).ConfigureAwait(false);
                 return;
             }
         }
