@@ -2397,6 +2397,72 @@ public class HostWindowFormTests
         }
     }
 
+    /// <summary>Owner rule: Admin panel and Web game buttons and tray menu items are disabled with clear status text until Ready.</summary>
+    [TestCase("en", "(starting…)", "(stopped)")]
+    [TestCase("vi", "(đang khởi động…)", "(đã tắt)")]
+    public void AdminAndWebGameButtons_ShowNotReadyReasonAndDisableUntilReady(string language, string startingSuffix, string stoppedSuffix)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            form.UpdateStatus(TrayStatus.Starting);
+            Assert.That(form.ActionButtons["admin-panel"][0].Enabled, Is.False);
+            Assert.That(form.ActionButtons["web-game"][0].Enabled, Is.False);
+            Assert.That(form.ActionButtons["admin-panel"][0].Text, Does.Contain(startingSuffix));
+            Assert.That(form.ActionButtons["web-game"][0].Text, Does.Contain(startingSuffix));
+
+            form.UpdateStatus(TrayStatus.Stopped);
+            Assert.That(form.ActionButtons["admin-panel"][0].Enabled, Is.False);
+            Assert.That(form.ActionButtons["web-game"][0].Enabled, Is.False);
+            Assert.That(form.ActionButtons["admin-panel"][0].Text, Does.Contain(stoppedSuffix));
+            Assert.That(form.ActionButtons["web-game"][0].Text, Does.Contain(stoppedSuffix));
+
+            form.UpdateStatus(TrayStatus.Ready);
+            Assert.That(form.ActionButtons["admin-panel"][0].Enabled, Is.True);
+            Assert.That(form.ActionButtons["web-game"][0].Enabled, Is.True);
+            Assert.That(form.ActionButtons["admin-panel"][0].Text, Does.Not.Contain(startingSuffix));
+            Assert.That(form.ActionButtons["admin-panel"][0].Text, Does.Not.Contain(stoppedSuffix));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>Owner rule: tray menu Open the admin panel / Open the game follow the same Ready guard.</summary>
+    [Test]
+    public void TrayAppContext_OpenAdminPanelAndGame_IgnoredWhenNotReady()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            var tray = WireTray(form, _ => (HttpStatusCode.OK, "{}"));
+            var opened = new List<string>();
+            tray.OpenUrlForTest = url => opened.Add(url);
+
+            SetTrayField(tray, "_status", TrayStatus.Starting);
+            tray.OpenAdminPanel();
+            tray.OpenGame();
+            Assert.That(opened, Is.Empty);
+
+            SetTrayField(tray, "_status", TrayStatus.Stopped);
+            tray.OpenAdminPanel();
+            tray.OpenGame();
+            Assert.That(opened, Is.Empty);
+
+            Assert.That(TrayState.NotReadySuffix(TrayStatus.Starting, "en"), Is.EqualTo(" (starting…)"));
+            Assert.That(TrayState.NotReadySuffix(TrayStatus.Starting, "vi"), Is.EqualTo(" (đang khởi động…)"));
+            Assert.That(TrayState.NotReadySuffix(TrayStatus.Stopped, "en"), Is.EqualTo(" (stopped)"));
+            Assert.That(TrayState.NotReadySuffix(TrayStatus.Stopped, "vi"), Is.EqualTo(" (đã tắt)"));
+            Assert.That(TrayState.NotReadySuffix(TrayStatus.Ready, "en"), Is.Empty);
+        }
+        finally
+        {
+            DisposeTrayParts(form);
+            TryDeleteDir(tempDir);
+        }
+    }
+
     /// <summary>Item 1: claiming the host setup cookie sends X-HNMO-Host-Token in a POST header (never in the URL) and parses Set-Cookie.</summary>
     [Test]
     public async Task HostSetupPanel_ClaimHostCookieFromServer_SendsHeaderAndReturnsCookieAsync()
