@@ -1076,7 +1076,11 @@ namespace
         g_pGenericConfirmDialog->Show(std::move(cfg));
     }
 
-    void ShowConfirmCancelUnlockDialog(bool vault, BYTE slot, const std::string& unlockAt)
+    void ShowConfirmCancelUnlockDialog(
+        bool vault,
+        BYTE slot,
+        const std::string& unlockAt,
+        const std::string& unlockAtText)
     {
         if (g_pGenericConfirmDialog == nullptr)
         {
@@ -1085,8 +1089,22 @@ namespace
 
         const bool isVi = GameConfig::GetInstance().IsVietnamese();
         const std::wstring itemName = ResolveSafetyItemName(vault, slot);
-        const std::string displaySydney = GameLogic::Items::AccountSafetyState::FormatSydneyIsoDisplay(unlockAt);
-        const std::wstring displayW(displaySydney.begin(), displaySydney.end());
+        std::wstring timeDisplay;
+        if (!unlockAtText.empty())
+        {
+            const std::wstring displayW(unlockAtText.begin(), unlockAtText.end());
+            timeDisplay = displayW + (isVi ? L" (gi\x1EDD server)" : L" (server time)");
+        }
+        else if (!unlockAt.empty())
+        {
+            std::string utcDisplay = GameLogic::Items::AccountSafetyState::FormatUtcIsoDisplay(unlockAt);
+            if (utcDisplay.size() >= 4 && utcDisplay.compare(utcDisplay.size() - 4, 4, " UTC") == 0)
+            {
+                utcDisplay.erase(utcDisplay.size() - 4);
+            }
+            const std::wstring displayW(utcDisplay.begin(), utcDisplay.end());
+            timeDisplay = displayW + L" (UTC)";
+        }
 
         GenericDialogConfig cfg;
         cfg.title = isVi ? L"Đang chờ mở khóa" : L"Unlock pending";
@@ -1094,8 +1112,8 @@ namespace
         cfg.showCancel = true;
         cfg.cancelLabel = isVi ? L"Tiếp tục chờ" : L"Keep waiting";
         cfg.lines = {
-            { isVi ? (L"\"" + itemName + L"\" sẽ mở khóa lúc " + displayW + L" (giờ Sydney).")
-                   : (L"\"" + itemName + L"\" unlocks at " + displayW + L" (Sydney time)."), false },
+            { isVi ? (L"\"" + itemName + L"\" sẽ mở khóa lúc " + timeDisplay + L".")
+                   : (L"\"" + itemName + L"\" unlocks at " + timeDisplay + L"."), false },
             { isVi ? L"Bạn muốn tiếp tục chờ hay hủy mở khóa?"
                    : L"Keep waiting or cancel unlocking?", false },
         };
@@ -1146,7 +1164,11 @@ namespace
         case GameLogic::Items::AccountSafetyToggleDecision::ConfirmCancelUnlock:
         {
             const auto* lock = safety.FindLock(vault, slot);
-            ShowConfirmCancelUnlockDialog(vault, static_cast<BYTE>(slot), lock != nullptr ? lock->unlockAt : std::string{});
+            ShowConfirmCancelUnlockDialog(
+                vault,
+                static_cast<BYTE>(slot),
+                lock != nullptr ? lock->unlockAt : std::string{},
+                lock != nullptr ? lock->unlockAtText : std::string{});
             break;
         }
         case GameLogic::Items::AccountSafetyToggleDecision::SendUnlockNoPin:

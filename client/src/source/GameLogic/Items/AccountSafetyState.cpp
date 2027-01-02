@@ -77,55 +77,6 @@ std::int64_t DaysFromCivil(int year, unsigned month, unsigned day)
     const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     return era * 146097 + static_cast<std::int64_t>(doe) - 719468;
 }
-
-// Howard Hinnant's days-to-civil algorithm (Gregorian proleptic calendar).
-void CivilFromDays(std::int64_t z, int& year, unsigned& month, unsigned& day)
-{
-    z += 719468;
-    const std::int64_t era = (z >= 0 ? z : z - 146096) / 146097;
-    const auto doe = static_cast<unsigned>(z - era * 146097);
-    const unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    const std::int64_t y = static_cast<std::int64_t>(yoe) + era * 400;
-    const unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    const unsigned mp = (5 * doy + 2) / 153;
-    const unsigned d = doy - (153 * mp + 2) / 5 + 1;
-    const unsigned m = mp < 10 ? mp + 3 : mp - 9;
-    year = static_cast<int>(y + (m <= 2 ? 1 : 0));
-    month = m;
-    day = d;
-}
-
-// 0 = Sun, 1 = Mon, ..., 6 = Sat
-int WeekdayFromDays(std::int64_t z)
-{
-    return static_cast<int>(z >= -4 ? (z + 4) % 7 : (z + 5) % 7 + 6);
-}
-
-std::int64_t FirstSundayDays(int year, unsigned month)
-{
-    const std::int64_t firstDay = DaysFromCivil(year, month, 1);
-    const int dow = WeekdayFromDays(firstDay);
-    return firstDay + ((7 - dow) % 7);
-}
-
-// Australia/Sydney DST offset (NSW rules since 2008):
-// AEDT (UTC+11) ends first Sunday of April at 03:00 AEDT (Saturday 16:00 UTC),
-// and starts first Sunday of October at 02:00 AEST (Saturday 16:00 UTC).
-int SydneyUtcOffsetSeconds(std::int64_t utcEpochSeconds)
-{
-    const std::int64_t utcDays = utcEpochSeconds >= 0
-        ? utcEpochSeconds / 86400LL
-        : (utcEpochSeconds - 86399LL) / 86400LL;
-    int year = 0;
-    unsigned month = 0;
-    unsigned day = 0;
-    CivilFromDays(utcDays, year, month, day);
-
-    const std::int64_t dstEndUtc = FirstSundayDays(year, 4) * 86400LL - 8 * 3600LL;
-    const std::int64_t dstStartUtc = FirstSundayDays(year, 10) * 86400LL - 8 * 3600LL;
-    const bool isAedt = (utcEpochSeconds < dstEndUtc) || (utcEpochSeconds >= dstStartUtc);
-    return isAedt ? (11 * 3600) : (10 * 3600);
-}
 } // namespace
 
 std::optional<std::int64_t> AccountSafetyState::ParseUtcIsoSeconds(const std::string& iso)
@@ -187,35 +138,6 @@ std::string AccountSafetyState::FormatUtcIsoDisplay(const std::string& iso)
         return iso;
     // "YYYY-MM-DD HH:MM UTC"
     return iso.substr(0, 10) + " " + iso.substr(11, 5) + " UTC";
-}
-
-std::string AccountSafetyState::FormatSydneyIsoDisplay(const std::string& iso)
-{
-    const auto utcSeconds = ParseUtcIsoSeconds(iso);
-    if (!utcSeconds.has_value())
-        return iso;
-
-    const std::int64_t localSeconds = *utcSeconds + SydneyUtcOffsetSeconds(*utcSeconds);
-    const std::int64_t localDays = localSeconds >= 0
-        ? localSeconds / 86400LL
-        : (localSeconds - 86399LL) / 86400LL;
-    const std::int64_t secOfDay = localSeconds - localDays * 86400LL;
-    const int hour = static_cast<int>(secOfDay / 3600LL);
-    const int minute = static_cast<int>((secOfDay % 3600LL) / 60LL);
-
-    int year = 0;
-    unsigned month = 0;
-    unsigned day = 0;
-    CivilFromDays(localDays, year, month, day);
-
-    static constexpr const char* kWeekdays[] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
-    static constexpr const char* kMonths[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
-    const char* wd = kWeekdays[WeekdayFromDays(localDays)];
-    const char* mo = (month >= 1 && month <= 12) ? kMonths[month - 1] : "Jan";
-
-    char buffer[64]{};
-    std::snprintf(buffer, sizeof(buffer), "%s, %u %s, %02d:%02d", wd, day, mo, hour, minute);
-    return buffer;
 }
 
 std::int64_t AccountSafetyState::CurrentUtcEpochSeconds()
@@ -286,6 +208,7 @@ bool AccountSafetyState::HandleStatePacket(const std::uint8_t* data, std::size_t
             lock.slot = slot;
             lock.name = ReadString(entry, "name");
             lock.unlockAt = ReadString(entry, "unlockAt");
+            lock.unlockAtText = ReadString(entry, "unlockAtText");
             lock.instantUntil = ReadString(entry, "instantUntil");
             m_locks.push_back(std::move(lock));
         }
@@ -460,14 +383,28 @@ std::vector<AccountSafetyTooltipLine> AccountSafetyState::BuildTooltipLines(bool
             isVietnamese ? L"\x0110\x00E3 kh\x00F3a (b\x1EA3o v\x1EC7 t\x00E0i kho\x1EA3n)" : L"Locked (account safety)",
             AccountSafetyTooltipColor::Red,
         });
-        if (!lock->unlockAt.empty())
+        if (!lock->unlockAtText.empty())
         {
-            const std::wstring formatted = AsciiToWide(FormatSydneyIsoDisplay(lock->unlockAt));
+            const std::wstring formatted = AsciiToWide(lock->unlockAtText);
             lines.push_back({
                 false,
                 isVietnamese
-                    ? (L"M\x1EDF kh\x00F3a l\x00FAc " + formatted + L" (gi\x1EDD Sydney)")
-                    : (L"Unlocks at " + formatted + L" (Sydney time)"),
+                    ? (L"M\x1EDF kh\x00F3a l\x00FAc " + formatted + L" (gi\x1EDD server)")
+                    : (L"Unlocks at " + formatted + L" (server time)"),
+                AccountSafetyTooltipColor::Yellow,
+            });
+        }
+        else if (!lock->unlockAt.empty())
+        {
+            std::string utcDisplay = FormatUtcIsoDisplay(lock->unlockAt);
+            if (utcDisplay.size() >= 4 && utcDisplay.compare(utcDisplay.size() - 4, 4, " UTC") == 0)
+                utcDisplay.erase(utcDisplay.size() - 4);
+            const std::wstring formatted = AsciiToWide(utcDisplay);
+            lines.push_back({
+                false,
+                isVietnamese
+                    ? (L"M\x1EDF kh\x00F3a l\x00FAc " + formatted + L" (UTC)")
+                    : (L"Unlocks at " + formatted + L" (UTC)"),
                 AccountSafetyTooltipColor::Yellow,
             });
         }
