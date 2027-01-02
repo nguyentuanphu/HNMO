@@ -602,9 +602,10 @@ export class AutoPlaySettingsWindow {
     if (current !== this.loadedFrom) this.load(current);
     const scale = fittedPanelScale(PANEL_WIDTH, 429, uiScale());
     const parent = this.parent;
+    const hideLegacyUntilReady = Boolean(this.hnmoTabs);
     const pending = [
-      openDocument('mu_helper_config', this.configModel, { parent, scale }),
-      openDocument('mu_helper_detail', this.detailModel, { parent, scale }),
+      openDocument('mu_helper_config', this.configModel, { parent, scale, hidden: hideLegacyUntilReady }),
+      openDocument('mu_helper_detail', this.detailModel, { parent, scale, hidden: hideLegacyUntilReady }),
       openDocument('mu_helper_skill_picker', this.pickerModel, { parent, scale }),
     ] as const;
     let configDoc: RmlDocument, detailDoc: RmlDocument, pickerDoc: RmlDocument;
@@ -637,9 +638,19 @@ export class AutoPlaySettingsWindow {
     this.bindGauges(detailDoc);
 
     const configRoot = configDoc.root;
-    this.hnmoTabs?.mount(configRoot);
-    if (this.hnmoTabs) detailDoc.host.hidden = true;
-    if (this.activeTab > 2) this.hnmoTabs?.expandForTab(this.activeTab);
+    let hnmoMounted = false;
+    try {
+      if (this.hnmoTabs) {
+        this.hnmoTabs.mount(configRoot);
+        hnmoMounted = true;
+      }
+    } catch (error) {
+      console.error('Auto Play HNMO tabs failed to mount:', error);
+    } finally {
+      configDoc.host.hidden = false;
+      detailDoc.host.hidden = hnmoMounted;
+    }
+    if (hnmoMounted && this.activeTab > 2) this.hnmoTabs?.expandForTab(this.activeTab);
     configRoot.addEventListener('mouseup', (event) => { this.lastMouseButton = event.button; }, true);
     configRoot.querySelector('#extra_list')?.addEventListener('wheel', (event) => event.stopPropagation());
     for (const id of ['distance_time', 'skill2_delay', 'skill3_delay']) configDoc.$(`#${id}`)?.setAttribute('maxlength', String(MAX_NUMBER_DIGITS));

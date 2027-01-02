@@ -21,13 +21,20 @@ export function mountLuckyNumberWidget(
     }
 
     const vi = creds.language === 'vi';
-    const res = await fetch('/portal/lucky-number/account', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ loginName: creds.loginName, password: creds.password }),
-    });
+    let res: Response;
+    try {
+      res = await fetch('/portal/lucky-number/account', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ loginName: creds.loginName, password: creds.password }),
+      });
+    } catch {
+      container.hidden = true;
+      container.replaceChildren();
+      return;
+    }
     if (!res.ok) {
-      if (res.status === 403) {
+      if (res.status === 403 || res.status === 404 || res.status === 503) {
         container.hidden = true;
         container.replaceChildren();
         return;

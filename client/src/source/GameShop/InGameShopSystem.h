@@ -97,6 +97,7 @@ public:
     int GetSizePackageAsDisplayPackage();
 
     WORD GetPackageItemCode(int iIndex);
+    WORD ResolvePackageItemCode(const CShopPackage& package);
 
     type_listName& GetZoneName();
     type_listName& GetCategoryName();

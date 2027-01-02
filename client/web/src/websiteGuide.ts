@@ -11,6 +11,9 @@ const WINDOW_KEY_FEATURE_MAP: Readonly<Record<string, string>> = {
   giftCodes: 'giftCodes',
   guildLevels: 'guildLevels',
   topUpMilestones: 'topUpMilestones',
+  market: 'market',
+  escrow: 'escrow',
+  vip: 'vip',
 };
 
 export function resolveRequestedGuideSeason(search: string): string | null {

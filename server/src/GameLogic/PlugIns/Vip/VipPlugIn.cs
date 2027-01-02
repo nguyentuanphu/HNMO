@@ -25,11 +25,20 @@ public sealed class VipPlugIn : IPlayerStateChangedPlugIn, IPeriodicTaskPlugIn, 
     /// <inheritdoc />
     public VipConfiguration? Configuration { get; set; }
 
+    /// <summary>Gets a value indicating whether VIP is allowed in the current realm (OFF by default on Classic 0.97d).</summary>
+    public bool IsActiveForCurrentRealm => !ClassicRules.Active || (this.Configuration ?? new VipConfiguration()).ClassicOptIn;
+
+    /// <summary>Gets whether VIP perks are allowed in a game context (always true outside Classic; requires <see cref="VipConfiguration.ClassicOptIn"/> on Classic).</summary>
+    /// <param name="context">The game context.</param>
+    /// <returns><c>true</c> when VIP perks apply; otherwise <c>false</c>.</returns>
+    public static bool ArePerksAllowed(IGameContext? context)
+        => !ClassicRules.Active || (context is not null && Get(context) is not null);
+
     /// <summary>Finds the explicitly enabled VIP plug-in for a game context.</summary>
     /// <param name="context">The game context.</param>
     /// <returns>The active plug-in, if enabled by the host.</returns>
     public static VipPlugIn? Get(IGameContext context)
-        => context.PlugInManager.GetActivePlugInsOf<IPlayerStateChangedPlugIn>().OfType<VipPlugIn>().FirstOrDefault();
+        => context.PlugInManager.GetActivePlugInsOf<IPlayerStateChangedPlugIn>().OfType<VipPlugIn>().FirstOrDefault(p => p.IsActiveForCurrentRealm);
 
     /// <inheritdoc />
     public object CreateDefaultConfig() => new VipConfiguration();
@@ -41,7 +50,7 @@ public sealed class VipPlugIn : IPlayerStateChangedPlugIn, IPeriodicTaskPlugIn, 
     /// <inheritdoc />
     public async ValueTask PlayerStateChangedAsync(Player player, State previousState, State currentState)
     {
-        if (this.Configuration is not null && currentState == PlayerState.EnteredWorld && player.Attributes?[Stats.IsVip] > 0)
+        if (this.Configuration is not null && this.IsActiveForCurrentRealm && currentState == PlayerState.EnteredWorld && player.Attributes?[Stats.IsVip] > 0)
         {
             await this.CheckAsync(player).ConfigureAwait(false);
         }
@@ -50,7 +59,7 @@ public sealed class VipPlugIn : IPlayerStateChangedPlugIn, IPeriodicTaskPlugIn, 
     /// <inheritdoc />
     public async ValueTask ExecuteTaskAsync(GameContext gameContext)
     {
-        if (this.Configuration is null || !this._schedule.TryStartRun(gameContext, TimeSpan.FromMinutes(1)))
+        if (this.Configuration is null || !this.IsActiveForCurrentRealm || !this._schedule.TryStartRun(gameContext, TimeSpan.FromMinutes(1)))
         {
             return;
         }

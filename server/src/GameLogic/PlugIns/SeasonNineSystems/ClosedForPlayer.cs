@@ -40,12 +40,14 @@ public static class ClosedForPlayer
             hidden.Add(CashShop);
         }
 
-        if (MarketPlugIn.IsClosing && (MarketPlugIn.Get(player.GameContext) is not { } market || !HasSomethingIn(market.GetEngine(), login)))
+        var market = MarketPlugIn.Get(player.GameContext);
+        if ((MarketPlugIn.IsClosing || market?.IsClosingForCurrentRealm == true) && (market is null || !HasSomethingIn(market.GetEngine(), login)))
         {
             hidden.Add(Market);
         }
 
-        if (EscrowContractsPlugIn.IsClosing && EscrowContractsPlugIn.Get(player.GameContext)?.HasSomethingFor(login) != true)
+        var escrow = EscrowContractsPlugIn.Get(player.GameContext);
+        if ((EscrowContractsPlugIn.IsClosing || escrow?.IsClosingForCurrentRealm == true) && escrow?.HasSomethingFor(login) != true)
         {
             hidden.Add(Escrow);
         }

@@ -43,6 +43,11 @@ public static class LiveSessionFacts
     /// <returns>The VIP level; 0 without VIP.</returns>
     public static int GetVipLevel(VipConfiguration? settings, Account? account, string loginName, DateTime nowUtc)
     {
+        if (ClassicRules.Active && settings is not { ClassicOptIn: true })
+        {
+            return 0;
+        }
+
         if (settings is { Enabled: true }
             && VipStateStore.OpenHost().GetActiveMembership(loginName, nowUtc) is { LevelId: > 0 } membership)
         {

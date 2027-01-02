@@ -1002,6 +1002,15 @@ public class LoginAction
             return true;
         }
 
+        if (gameServerContext.JoinRequirements.Any(r => r.Attribute == HNMO.GameLogic.Attributes.Stats.IsVip)
+            && HNMO.GameLogic.PlugIns.ClassicRules.Active
+            && !HNMO.GameLogic.PlugIns.Vip.VipPlugIn.ArePerksAllowed(player.GameContext))
+        {
+            player.Logger.LogInformation("Account {Username} denied VIP-only game server {ServerId} because VIP is disabled on Classic.", account.LoginName, gameServerContext.Id);
+            await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.NoChargeInfo)).ConfigureAwait(false);
+            return false;
+        }
+
         if (account.GetFirstUnfulfilledRequirement(gameServerContext.JoinRequirements, DateTime.UtcNow) is not { } requirement)
         {
             return true;

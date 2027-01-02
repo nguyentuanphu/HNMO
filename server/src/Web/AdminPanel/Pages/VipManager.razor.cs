@@ -11,6 +11,7 @@ using System.Text.Json.Nodes;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Vip;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Components.EasyForm;
@@ -125,6 +126,16 @@ public partial class VipManager
     {
         this._message = message;
         this._messageIsWarning = isWarning && message is not null;
+    }
+
+    private bool IsSharedSettingsReadOnly
+    {
+        get
+        {
+            var hostMode = (this.Services.GetService(typeof(AdminWriteSettings)) as AdminWriteSettings)?.HostMode ?? HnmoHostMode.AllInOne;
+            return hostMode == HnmoHostMode.Realm
+                || (hostMode != HnmoHostMode.Shared && HnmoSeasonInstance.IsSplitSeasonSixEnabled());
+        }
     }
 
     private bool HasOfferInputErrors() => this._invalidOfferDays.Count > 0 || this._invalidOfferPrices.Count > 0;
@@ -318,6 +329,7 @@ public partial class VipManager
         {
             // The switch is saved after the settings, so that a failure of the second step can be told from one of the first.
             var isActive = this._snapshot?.IsActive is true;
+            this._configuration.ClassicOptInMigrated = true;
             await this._edit!.SaveAsync(this.PersistenceContextProvider, this.Plugins, this._configuration, isActive).ConfigureAwait(true);
             settingsSaved = true;
             if (isActive != targetActive)
@@ -368,7 +380,7 @@ public partial class VipManager
             }
             else
             {
-                this.SetStatus(exception is AdminOperationException { Kind: AdminOperationErrorKind.Conflict or AdminOperationErrorKind.InvalidInput } ? exception.Message : Resources.VipManagerUnavailable, isWarning: true);
+                this.SetStatus(exception is AdminOperationException { Kind: AdminOperationErrorKind.Conflict or AdminOperationErrorKind.InvalidInput or AdminOperationErrorKind.Forbidden } ? exception.Message : Resources.VipManagerUnavailable, isWarning: true);
             }
         }
         finally

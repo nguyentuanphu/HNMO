@@ -7,6 +7,8 @@
 #include "InGameShopSystem.h"
 #include "GameShop/ScriptText.h"
 #include "Engine/Object/ZzzInventory.h"
+#include "Render/Items/ItemDisplay.h"
+#include "Render/Models/ZzzBMD.h"
 #include "Network/Server/WSclient.h" // SocketClient
 #include "UI/Core/WindowCommon.h"
 #include "UI/Core/WindowSystem.h"
@@ -443,6 +445,46 @@ type_listName& CInGameShopSystem::GetCategoryName()
     return m_listCategoryName;
 }
 
+namespace
+{
+bool HasDrawableItemPicture(int itemCode)
+{
+    if (itemCode <= 0 || itemCode >= MAX_ITEM || Models == nullptr)
+        return false;
+    if (const auto model = Render::Items::Display::FindInventoryModel(itemCode, 0))
+    {
+        const int modelType = model->modelType;
+        if (modelType >= 0 && modelType < MAX_MODELS)
+            return Models[modelType].NumMeshs > 0;
+    }
+    return false;
+}
+} // namespace
+
+WORD CInGameShopSystem::ResolvePackageItemCode(const CShopPackage& package)
+{
+    const int packageItemCode = _wtoi(package.InGamePackageID);
+    if (HasDrawableItemPicture(packageItemCode))
+        return static_cast<WORD>(packageItemCode);
+
+    // Some bundles in IBSPackage.txt carry a placeholder or out-of-range InGamePackageID
+    // (e.g. 8987 or 4544 for the eX700 OBT packages). Fall back to the first contained
+    // product that has a drawable model, matching how the original shop shows a bundle.
+    for (int productSeq : package.ProductSeqs())
+    {
+        int itemCode = -1;
+        wchar_t unit[MAX_TEXT_LENGTH] = {};
+        if (GetProductInfoFromProductSeq(productSeq, IGS_PRODUCT_ATT_TYPE_ITEMCODE, itemCode, unit) &&
+            HasDrawableItemPicture(itemCode))
+        {
+            return static_cast<WORD>(itemCode);
+        }
+    }
+
+    return (packageItemCode > 0 && packageItemCode < MAX_ITEM) ? static_cast<WORD>(packageItemCode)
+                                                               : static_cast<WORD>(-1);
+}
+
 WORD CInGameShopSystem::GetPackageItemCode(int iIndex)
 {
     if (iIndex < 0 || iIndex >= static_cast<int>(m_listDisplayPackage.size()))
@@ -461,7 +503,7 @@ WORD CInGameShopSystem::GetPackageItemCode(int iIndex)
         iterPackage++;
     }
 
-    return _wtoi((*iterPackage).InGamePackageID);
+    return ResolvePackageItemCode(*iterPackage);
 }
 
 void CInGameShopSystem::SetTotalCash(double dTotalCash)

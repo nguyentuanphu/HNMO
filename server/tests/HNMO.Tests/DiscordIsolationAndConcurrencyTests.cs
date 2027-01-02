@@ -193,7 +193,7 @@ public class DiscordIsolationAndConcurrencyTests
         var rankingDbCalls = 0;
         var playerContextMock = new Mock<IPlayerContext> { DefaultValue = DefaultValue.Mock };
         playerContextMock
-            .Setup(c => c.GetCharacterRankingAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(c => c.GetCharacterRankingAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .Returns(async () =>
             {
                 Interlocked.Increment(ref rankingDbCalls);

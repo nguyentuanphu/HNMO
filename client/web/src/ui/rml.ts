@@ -619,7 +619,7 @@ export function decoratorBackground(value: string): Promise<string> {
       : match ? imageCss.call({ sprites: knownSprites, sheetUrl: '/' }, match[2]) : Promise.resolve('background: none;');
     decoratorCss.set(value, pending);
     void pending.then((css) => {
-      if (css === 'background: none;' && pictureFailures !== failuresBefore && decoratorCss.get(value) === pending) decoratorCss.delete(value);
+      if (css === 'background: none;' && (shift || pictureFailures !== failuresBefore) && decoratorCss.get(value) === pending) decoratorCss.delete(value);
     }, () => undefined);
     return pending;
   }
@@ -645,10 +645,28 @@ export function applyDecorator(element: HTMLElement, value: unknown): void {
     return;
   }
   element.dataset.decorator = text;
+  const arg = /^\s*(?:image|additive-image)\((.*)\)\s*$/.exec(text)?.[1].trim();
+  const shift = arg ? shiftedSprites.get(arg) : undefined;
+  let baseShown = false;
+  if (shift) {
+    // Show the unshifted game icon right away while the hue-shifted copy renders (avoids blank slots).
+    const baseText = `image(${shift.base})`;
+    void decoratorBackground(baseText).then((baseCss) => {
+      if (element.dataset.decorator !== text || baseShown || element.style.background.includes('data:image/')) return;
+      if (baseCss !== 'background: none;') {
+        baseShown = true;
+        element.style.background = baseCss.replace(/^background:\s*/, '').replace(/;\s*$/, '');
+      }
+    });
+  }
   void decoratorBackground(text).then((css) => {
     if (element.dataset.decorator !== text) return;
+    if (css === 'background: none;') {
+      if (failureWaits.hasFailed(url)) delete element.dataset.decorator;
+      if (baseShown) return;
+    }
+    baseShown = true;
     element.style.background = css.replace(/^background:\s*/, '').replace(/;\s*$/, '');
-    if (css === 'background: none;' && failureWaits.hasFailed(url)) delete element.dataset.decorator;
   });
 }
 
@@ -1158,6 +1176,8 @@ export interface OpenDocumentOptions {
   sceneWidth?: () => number;
   /** True for non-blocking overlays that must not suppress touch combat controls. */
   passive?: boolean;
+  /** Mount hidden so callers (e.g. Auto Play HNMO tabs) can swap UI before first paint. */
+  hidden?: boolean;
 }
 
 /** Adds rules for the web only to a window whose theme file the desktop reads too. */
@@ -1170,7 +1190,7 @@ export function addWebStyle(doc: RmlDocument, css: string): void {
 export async function openDocument(
   name: string,
   model: RmlModel,
-  { parent = document.body as HTMLElement, scale = 1, sceneWidth, passive = false }: OpenDocumentOptions = {},
+  { parent = document.body as HTMLElement, scale = 1, sceneWidth, passive = false, hidden = false }: OpenDocumentOptions = {},
 ): Promise<RmlDocument> {
   const { xml, css, complete, seasonNine } = await prepareDocument(name, true);
   ensureBodyClassObserver();
@@ -1248,6 +1268,7 @@ export async function openDocument(
   };
   model.__update = update;
   update();
+  if (hidden) host.hidden = true;
   parent.append(host);
   if (seasonNine) void themeFontReady(S9_LOOK).then(schedule);
   // The bottom bar is never closed, so a window that is open gets its missing pictures as well.

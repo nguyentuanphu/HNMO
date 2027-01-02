@@ -1,6 +1,7 @@
 {
   "v": 1,
   "enabled": false,
+  "isClosing": false,
   "accessPaid": null,
   "buyerAccessPaid": null,
   "allowWebsite": true,

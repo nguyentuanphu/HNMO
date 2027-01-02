@@ -36,6 +36,14 @@ public sealed class MarketConfiguration
     /// <summary>Gets or sets a value indicating whether buyers and sellers may browse/buy/cancel on the website.</summary>
     public bool AllowWebsite { get; set; } = true;
 
+    /// <summary>Gets or sets a value indicating whether Item Market is allowed on Classic 0.97d (default <see langword="false"/>).</summary>
+    public bool ClassicOptIn { get; set; } = false;
+
+    /// <summary>Returns whether Item Market is active for the given realm mode.</summary>
+    /// <param name="isClassic"><see langword="true"/> when running Classic 0.97d.</param>
+    /// <returns><see langword="true"/> when allowed.</returns>
+    public bool IsActiveForRealm(bool isClassic) => !isClassic || this.ClassicOptIn;
+
     /// <summary>Gets or sets a value indicating whether Zen listings are permitted.</summary>
     public bool AllowZen { get; set; } = true;
 
@@ -94,4 +102,7 @@ public sealed class MarketConfiguration
     /// <summary>Gets or sets maximum audit entries retained in <c>save/hnmo-state.json</c>.</summary>
     [Range(10, 5000)]
     public int MaxAuditEntries { get; set; } = 500;
+
+    /// <summary>Gets or sets a value indicating whether the one-time Classic opt-in migration has already run.</summary>
+    public bool ClassicOptInMigrated { get; set; }
 }

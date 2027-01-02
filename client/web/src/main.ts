@@ -3376,7 +3376,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     onMessage: (text) => chat.add(text, 'system'),
     dockRight: () => coordinator.rightOffsetFor('mu_helper'),
     dockTotalWidth: () => coordinator.totalRowWidth(),
-    onBeforeOpen: () => coordinator.willOpen('mu_helper', true),
+    onBeforeOpen: () => { state.windowMenu?.close(); coordinator.willOpen('mu_helper', true); },
     onToggle: (open, width) => coordinator.setOpen('mu_helper', open, width),
   });
   coordinator.register('mu_helper', {
@@ -3664,7 +3664,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   });
   state.market = market;
   connection.onPacket((bytes) => { market.handle(bytes); });
-  window.addEventListener('hnmo-market-open', () => { if (!realmFeatures().isClassic && realmHasWindow('market')) market.open(); });
+  window.addEventListener('hnmo-market-open', () => { if (realmHasWindow('market')) market.open(); });
   // HNMO's bigger stacks (F5 50 / 51): counts on every stack kind, Shift + click splits, unlocks from the vault.
   const itemStacks = new ItemStacks({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
@@ -3707,7 +3707,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   for (const bytes of earlyPackets) escrow.handlePacket(bytes);
   let escrowEnabled = true;
   window.addEventListener('hnmo-escrow-open', () => {
-    if (!escrowEnabled || realmFeatures().isClassic || !realmHasWindow('escrow')) return;
+    if (!escrowEnabled || !realmHasWindow('escrow')) return;
     escrow.open();
   });
   state.powerSaver?.dispose();
@@ -3747,9 +3747,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.vip = vip;
   connection.onPacket((bytes) => { vip.handle(bytes); });
   let vipEnabledOverride: boolean | null = null;
-  let vipEnabled = !realmFeatures().isClassic;
+  let vipEnabled = realmHasWindow('vip');
   const applyVipEnabled = () => {
-    vipEnabled = vipEnabledOverride ?? !realmFeatures().isClassic;
+    vipEnabled = vipEnabledOverride ?? realmHasWindow('vip');
     syncVipBodyClass(vipEnabled);
     if (!vipEnabled && vip.isOpen()) vip.close();
   };

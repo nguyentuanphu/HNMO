@@ -997,7 +997,8 @@ public sealed class WebsiteAccountLiveController(
         }
 
         var vipSettings = await PlugInSettings.ReadActiveAsync<VipConfiguration>(persistence, typeof(VipPlugIn), cancellationToken).ConfigureAwait(false);
-        return (LiveSessionFacts.GetVipLevel(vipSettings, realmAccount, account.LoginName, DateTime.UtcNow), null);
+        var effectiveVip = vipSettings is not null && vipSettings.IsActiveForRealm(HNMO.GameLogic.PlugIns.ClassicRules.Active) ? vipSettings : null;
+        return (LiveSessionFacts.GetVipLevel(effectiveVip, realmAccount, account.LoginName, DateTime.UtcNow), null);
     }
 
     private async ValueTask<int> ResolveAccountVipLevelAsync(string loginName, int requiredVipTier, CancellationToken cancellationToken)
@@ -1024,7 +1025,8 @@ public sealed class WebsiteAccountLiveController(
         using var realmCtx = SharedPersistenceResolver.IsSeparateProvider(persistence, shared) ? persistence.CreateNewPlayerContext(config) : null;
         var realmAccount = realmCtx is null ? account : await realmCtx.GetAccountByLoginNameAsync(account.LoginName, cancellationToken).ConfigureAwait(false);
         var vipSettings = await PlugInSettings.ReadActiveAsync<VipConfiguration>(persistence, typeof(VipPlugIn), cancellationToken).ConfigureAwait(false);
-        return LiveSessionFacts.GetVipLevel(vipSettings, realmAccount, account.LoginName, DateTime.UtcNow);
+        var effectiveVip = vipSettings is not null && vipSettings.IsActiveForRealm(HNMO.GameLogic.PlugIns.ClassicRules.Active) ? vipSettings : null;
+        return LiveSessionFacts.GetVipLevel(effectiveVip, realmAccount, account.LoginName, DateTime.UtcNow);
     }
 
     private readonly record struct ControlRateKey(string Ip, string LoginName, string CharacterName);

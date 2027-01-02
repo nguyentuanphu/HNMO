@@ -85,7 +85,8 @@ public class NpcChatCommandPlugIn : ChatCommandPlugInBase<NpcChatCommandPlugIn.A
             return;
         }
 
-        if (configuration.MinimumVipLevel > 0 && (player.Attributes?[Stats.IsVip] ?? 0) < configuration.MinimumVipLevel)
+        var effectiveVip = HNMO.GameLogic.PlugIns.Vip.VipPlugIn.ArePerksAllowed(player.GameContext) ? (player.Attributes?[Stats.IsVip] ?? 0) : 0;
+        if (configuration.MinimumVipLevel > 0 && effectiveVip < configuration.MinimumVipLevel)
         {
             if (configuration.InsufficientVipLevelMessage.GetTranslation(player.Culture) is { Length: > 0 } message)
             {
