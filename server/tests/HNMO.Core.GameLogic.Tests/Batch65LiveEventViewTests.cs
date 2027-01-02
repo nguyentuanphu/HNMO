@@ -89,9 +89,18 @@ internal sealed class Batch65LiveEventViewTests : ActionTestBase
             MaximumPlayerCount = 10,
             Entrance = new ExitGate { Map = this.World.FirstMap.Definition, X1 = 10, X2 = 10, Y1 = 10, Y2 = 10 },
         };
-        var game = new MiniGameContext(bcDef, this.World.FirstMap);
-        this.Player.SelectedCharacter!.Name = "VisibleHero";
-        Assert.That(await game.TryEnterAsync(this.Player).ConfigureAwait(false), Is.EqualTo(EnterResult.Success));
+        await using var gameContext = new GameContext(
+            this.World.Configuration,
+            this.World.PersistenceContextProvider,
+            this.World.PlugInManager,
+            this.World,
+            this.World.Realm,
+            this.World.Clock);
+        var (visible, _) = await this.EnterAsync("VisibleHero").ConfigureAwait(false);
+        await using var ___ = visible.ConfigureAwait(false);
+        var game = await gameContext.MiniGames.GetOrCreateAsync(bcDef, visible).ConfigureAwait(false);
+        Assert.That(game, Is.Not.Null);
+        Assert.That(await game!.TryEnterAsync(visible).ConfigureAwait(false), Is.EqualTo(EnterResult.Success));
 
         var (hiddenGm, _) = await this.EnterAsync("HiddenGM").ConfigureAwait(false);
         hiddenGm.Account!.State = AccountState.GameMasterInvisible;
@@ -108,15 +117,13 @@ internal sealed class Batch65LiveEventViewTests : ActionTestBase
         for (var i = 0; i < 215; i++)
         {
             var area = new Model.MonsterSpawnArea { X1 = 100, X2 = 100, Y1 = 100, Y2 = 100, Quantity = 1 };
-            var monster = new Monster(area, monsterDef, this.World.FirstMap, RealmKind.SeasonSix, clock: this.World.Clock);
+            var monster = new Monster(area, monsterDef, game.Map, RealmKind.SeasonSix, clock: this.World.Clock);
             await monster.SpawnAsync().ConfigureAwait(false);
         }
 
-        // Verify filtering via CollectSnapshots directly against a custom manager stub.
-        var manager = new FakeMiniGameManager(game);
-        var fakeCtx = MiniGameContextProxy.Create(this.World, manager);
-        var bcOnly = LiveEventViewService.CollectSnapshots(fakeCtx, new LiveEventViewOptions { Enabled = true, BloodCastleEnabled = true, DevilSquareEnabled = false });
-        var bcOff = LiveEventViewService.CollectSnapshots(fakeCtx, new LiveEventViewOptions { Enabled = true, BloodCastleEnabled = false, DevilSquareEnabled = true });
+        // Verify filtering via CollectSnapshots directly against the real MiniGameManager on GameContext.
+        var bcOnly = LiveEventViewService.CollectSnapshots(gameContext, new LiveEventViewOptions { Enabled = true, BloodCastleEnabled = true, DevilSquareEnabled = false });
+        var bcOff = LiveEventViewService.CollectSnapshots(gameContext, new LiveEventViewOptions { Enabled = true, BloodCastleEnabled = false, DevilSquareEnabled = true });
 
         Assert.Multiple(() =>
         {
@@ -125,47 +132,5 @@ internal sealed class Batch65LiveEventViewTests : ActionTestBase
             Assert.That(bcOnly[0].Monsters, Has.Count.EqualTo(200));
             Assert.That(bcOff, Is.Empty);
         });
-    }
-
-    private sealed class FakeMiniGameManager(MiniGameContext bloodCastle) : IMiniGameManager
-    {
-        public event EventHandler<GameMap>? GameMapCreated { add { } remove { } }
-
-        public event EventHandler<GameMap>? GameMapRemoved { add { } remove { } }
-
-        public IReadOnlyList<GameMap> Maps => [bloodCastle.Map];
-
-        public ValueTask<MiniGameContext?> GetOrCreateAsync(MiniGameDefinition miniGameDefinition, Player? requester) => new(bloodCastle);
-
-        public MiniGameContext? TryGetRunningMiniGame(MiniGameDefinition miniGameDefinition, Player? requester) => bloodCastle;
-
-        public IReadOnlyList<MiniGameContext> GetRunningMiniGames(MiniGameType miniGameType)
-            => miniGameType == MiniGameType.BloodCastle ? [bloodCastle] : [];
-
-        public ValueTask<bool> TryRejoinAsync(Player player) => new(false);
-
-        public ValueTask<IReadOnlyList<GameMap>> UpdateAsync() => new(this.Maps);
-
-        public ValueTask RemoveAsync(MiniGameContext miniGame) => default;
-    }
-
-    public class MiniGameContextProxy : System.Reflection.DispatchProxy
-    {
-        private IGameContext _inner = null!;
-        private IMiniGameManager _miniGames = null!;
-
-        public static IGameContext Create(IGameContext inner, IMiniGameManager miniGames)
-        {
-            var proxy = Create<IGameContext, MiniGameContextProxy>();
-            var impl = (MiniGameContextProxy)(object)proxy;
-            impl._inner = inner;
-            impl._miniGames = miniGames;
-            return proxy;
-        }
-
-        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args)
-            => targetMethod?.Name == $"get_{nameof(IGameContext.MiniGames)}"
-                ? this._miniGames
-                : targetMethod?.Invoke(this._inner, args);
     }
 }

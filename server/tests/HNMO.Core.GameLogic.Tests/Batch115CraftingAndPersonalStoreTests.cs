@@ -661,16 +661,18 @@ internal sealed class Batch115CraftingAndPersonalStoreTests : ActionTestBase
 
     private sealed class GatedChaosTaxProvider : ICastleSiegeTaxProvider
     {
+        private readonly CastleSiegeTaxProvider _inner = new();
+
         public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public ValueTask<bool> TryPayStoreCostAsync(Player player, long cost)
-            => ValueTask.FromResult(cost >= 0 && cost <= int.MaxValue && player.TryRemoveMoney((int)cost));
+            => this._inner.TryPayStoreCostAsync(player, cost);
 
         public async ValueTask<bool> TryPayChaosCostAsync(Player player, long cost)
         {
-            if (cost < 0 || cost > int.MaxValue || !player.TryRemoveMoney((int)cost))
+            if (!await this._inner.TryPayChaosCostAsync(player, cost).ConfigureAwait(false))
             {
                 return false;
             }
@@ -680,6 +682,7 @@ internal sealed class Batch115CraftingAndPersonalStoreTests : ActionTestBase
             return true;
         }
 
-        public ValueTask<bool> TryPayHuntEntryFeeAsync(Player player) => ValueTask.FromResult(true);
+        public ValueTask<bool> TryPayHuntEntryFeeAsync(Player player)
+            => this._inner.TryPayHuntEntryFeeAsync(player);
     }
 }

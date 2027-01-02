@@ -651,8 +651,14 @@ internal sealed class Batch11CrossBatchSoakTests
             await new TradeCancelAction().CancelTradeAsync(hero).ConfigureAwait(false);
 
             // After trade closes, entering with named expired slot 12 skips it and consumes valid slot 13 instead.
-            var miniGames = new TestMiniGames(world);
-            world.MiniGames = miniGames;
+            await using var miniGameHost = new GameContext(
+                world.Configuration,
+                world.PersistenceContextProvider,
+                world.PlugInManager,
+                world,
+                world.Realm,
+                world.Clock);
+            world.MiniGames = miniGameHost.MiniGames;
             await new EnterMiniGameAction().TryEnterMiniGameAsync(hero, MiniGameType.BloodCastle, 1, 12).ConfigureAwait(false);
             Assert.Multiple(() =>
             {
@@ -732,47 +738,6 @@ internal sealed class Batch11CrossBatchSoakTests
         item.Durability = 1;
         Assert.That(await player.Inventory!.AddItemAsync(slot, item).ConfigureAwait(false), Is.True);
         return item;
-    }
-
-    private sealed class TestMiniGames(PlayerWorld world) : IMiniGameManager
-    {
-        private readonly Dictionary<MiniGameDefinition, MiniGameContext> _games = [];
-
-        public event EventHandler<GameMap>? GameMapCreated;
-
-        public event EventHandler<GameMap>? GameMapRemoved;
-
-        public IReadOnlyList<GameMap> Maps => [.. this._games.Values.Select(x => x.Map)];
-
-        public MiniGameContext? TryGetRunningMiniGame(MiniGameDefinition definition, Player? requester)
-            => this._games.GetValueOrDefault(definition);
-
-        public IReadOnlyList<MiniGameContext> GetRunningMiniGames(MiniGameType miniGameType)
-            => [.. this._games.Where(x => x.Key.Type == miniGameType).Select(x => x.Value)];
-
-        public ValueTask<MiniGameContext?> GetOrCreateAsync(MiniGameDefinition definition, Player? requester)
-        {
-            if (!this._games.TryGetValue(definition, out var game))
-            {
-                game = new MiniGameContext(definition, world.SecondMap);
-                this._games[definition] = game;
-                this.GameMapCreated?.Invoke(this, game.Map);
-            }
-
-            return ValueTask.FromResult<MiniGameContext?>(game);
-        }
-
-        public ValueTask<bool> TryRejoinAsync(Player player) => ValueTask.FromResult(false);
-
-        public ValueTask RemoveAsync(MiniGameContext miniGame)
-        {
-            if (this._games.Remove(miniGame.Definition))
-            {
-                this.GameMapRemoved?.Invoke(this, miniGame.Map);
-            }
-
-            return default;
-        }
     }
 
     private static async Task AdvanceUntilAsync(PlayerWorld world, Func<bool> condition)
