@@ -198,6 +198,66 @@ public class HostUpdateTests
         Assert.That(HostUpdatePlanner.IsTrialCheckDue(recentTrial, now.AddDays(6)), Is.True);
     }
 
+    [Test]
+    public void FourteenDaysEveningOnlyComputer_QuietTime0400_ReportsDayByDay()
+    {
+        var startDay = new DateOnly(2027, 1, 1);
+        var state = new HostUpdateState();
+        var totalInstalls = 0;
+        var totalPrepares = 0;
+        var totalNotices = 0;
+
+        for (var day = 0; day < 14; day++)
+        {
+            var date = startDay.AddDays(day);
+            var dayActions = new List<HostUpdateAction>();
+            var atStart = true;
+
+            for (var minute = 18 * 60; minute <= 23 * 60; minute += 1)
+            {
+                var localDt = date.ToDateTime(TimeOnly.FromTimeSpan(TimeSpan.FromMinutes(minute)));
+                var nowUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(localDt, DateTimeKind.Unspecified), Sydney);
+                if (HostUpdatePlanner.IsCheckDue(state, nowUtc))
+                {
+                    state = HostUpdatePlanner.Detected(state, Release106, "1.0.5", nowUtc, Four, Sydney, dayActions);
+                }
+
+                state = Run(state, nowUtc, "1.0.5", Four, Sydney, atStart, null, dayActions);
+                if (state.Phase == HostUpdatePhases.Preparing)
+                {
+                    state = HostUpdatePlanner.Outcome(state, nowUtc, install: false, HostUpdateOutcome.Ok, "1.0.5", Four, Sydney, dayActions);
+                }
+
+                atStart = false;
+            }
+
+            var prepares = dayActions.Count(a => a.Kind == HostUpdateAction.Prepare);
+            var notices = dayActions.Count(a => a.Kind == HostUpdateAction.Notice);
+            var installs = dayActions.Count(a => a.Kind == HostUpdateAction.Install);
+            totalPrepares += prepares;
+            totalNotices += notices;
+            totalInstalls += installs;
+
+            TestContext.Out.WriteLine(
+                $"DAY {day + 1,2} ({date:yyyy-MM-dd}): phase={state.Phase} missed={state.MissedWindows} "
+                + $"sched={state.ScheduledUtc?.ToString("yyyy-MM-dd HH:mmZ")} deadline={state.DeadlineUtc?.ToString("yyyy-MM-dd HH:mmZ")} "
+                + $"prepare={prepares} notice={notices} install={installs}");
+
+            if (installs > 0)
+            {
+                break;
+            }
+        }
+
+        TestContext.Out.WriteLine($"TOTALS: prepares={totalPrepares} notices={totalNotices} installs={totalInstalls}");
+        Assert.Multiple(() =>
+        {
+            Assert.That(totalPrepares, Is.EqualTo(1));
+            Assert.That(totalNotices, Is.EqualTo(3), "Players must receive 10, 5, and 1 minute notices before restart.");
+            Assert.That(totalInstalls, Is.EqualTo(1), "Evening-only PC must eventually install after missed quiet times.");
+        });
+    }
+
     // ---------- countdown and install ----------
     [Test]
     public void TheCountdownSendsTenFiveAndOneMinuteNoticesThenInstallsOnce()
