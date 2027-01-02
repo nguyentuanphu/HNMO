@@ -9,7 +9,7 @@
 #include "UI/Core/WindowCommon.h"
 #include "UI/Options/OptionWindow.h"
 #include "UI/Core/WindowSystem.h"
-#include "Localization/I18N.h"
+#include "I18N/All.h"
 
 // Defined in UIWindows.cpp; declared per translation unit across the UI, with no header.
 void SetLineColor(int iType, float fAlphaRate = 1.0f);
