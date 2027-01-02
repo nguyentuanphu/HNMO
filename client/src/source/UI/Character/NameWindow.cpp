@@ -146,7 +146,7 @@ bool mu::ui::window::CNameWindow::UpdateMouseEvent()
         const CHARACTER* c = &CharactersClient[SelectedCharacter];
         if (c->Object.Live && c->Object.Kind == KIND_PLAYER && c != Hero)
         {
-            if (mu::ui::window::IsRelease(VK_LBUTTON) && mu::ui::window::CheckMouseIn(260, 1, 120, 18))
+            if (mu::ui::window::IsRelease(VK_LBUTTON) && MouseX >= 260 && MouseX < 380 && MouseY >= 1 && MouseY < 19)
             {
                 const bool isVi = GameConfig::GetInstance().IsVietnamese();
                 const std::string targetName = Core::Text::ToUtf8(c->ID);
