@@ -132,8 +132,9 @@ public sealed class WebsiteAccountController(
             && (HubFeatureGate.Default.IsFeatureAllowed("payments-vip:cashshop")
                 || (CashShopFeaturePlugIn.IsClosing && (wCoinC > 0 || wCoinP > 0 || goblinPoints > 0)));
         var escrowConfig = await PlugInSettings.ReadActiveOrClosingAsync<EscrowConfiguration>(persistence, typeof(EscrowContractsPlugIn), null, cancellationToken).ConfigureAwait(false);
-        var escrowShown = (escrowConfig is { Enabled: true } && !EscrowContractsPlugIn.IsClosing)
-            || (EscrowContractsPlugIn.IsClosing && await this.HasEscrowAsync(account.LoginName, cancellationToken).ConfigureAwait(false));
+        var isClassic = HNMO.GameLogic.PlugIns.ClassicRules.Active;
+        var escrowShown = (escrowConfig is not null && escrowConfig.IsActiveForRealm(isClassic) && !EscrowContractsPlugIn.IsClosing)
+            || await this.HasEscrowAsync(account.LoginName, cancellationToken).ConfigureAwait(false);
         var giftCodesEnabled = await PlugInSettings.ReadActiveAsync<GiftCodesConfiguration>(persistence, typeof(GiftCodesPlugIn), cancellationToken).ConfigureAwait(false) is not null;
         var resetsEnabled = await PlugInSettings.ReadActiveAsync<ResetOptionsConfiguration>(persistence, typeof(ResetOptionsPlugIn), cancellationToken).ConfigureAwait(false) is not null;
         var accountSafetyEnabled = await PlugInSettings.ReadActiveAsync<AccountSafetyConfiguration>(persistence, typeof(AccountSafetyPlugIn), cancellationToken).ConfigureAwait(false) is not null;
@@ -144,7 +145,7 @@ public sealed class WebsiteAccountController(
             accountOnline = online.ContainsKey(account.LoginName),
             balances = new { wCoinC, wCoinP, goblinPoints },
             vipLevel,
-            vipEnabled = vipConfig is { Enabled: true },
+            vipEnabled = vipConfig is not null && vipConfig.IsActiveForRealm(isClassic),
             cashShopEnabled,
             topUpShown = !HubFeatureGate.Default.IsFeatureClosing("payments-vip:bank-topups"),
             escrowShown,
