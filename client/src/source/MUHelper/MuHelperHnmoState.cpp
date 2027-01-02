@@ -139,7 +139,15 @@ namespace MUHelper
 
     void HnmoAutoPlayState::ResetSettingsToDefaults()
     {
+        const bool keepAutoReset = m_settings.autoReset;
+        const bool keepAllowAutoReset = m_settings.allowAutoReset;
+        const bool keepAfkSummary = m_settings.afkSummary;
+        const bool keepAllowAfkSummary = m_settings.allowAfkSummary;
         m_settings = HnmoAutoPlaySettings{};
+        m_settings.autoReset = keepAutoReset;
+        m_settings.allowAutoReset = keepAllowAutoReset;
+        m_settings.afkSummary = keepAfkSummary;
+        m_settings.allowAfkSummary = keepAllowAfkSummary;
     }
 
     void HnmoAutoPlayState::ResetStats()
