@@ -23,7 +23,11 @@ public class MarketPageTests
         using var page = CreatePage();
         var cut = page.Render<Market>("#market-fee");
         cut.Find("#market-fee").Change("7.5");
-        page.SaveAndCompare(cut, "#market-save", c => c.FeePercent = 7.5);
+        page.SaveAndCompare(cut, "#market-save", c =>
+        {
+            c.FeePercent = 7.5;
+            c.ClassicOptInMigrated = true;
+        });
     }
 
     /// <summary>The NPC and the forbidden items are chosen by name; an unknown item stays in the list.</summary>
@@ -39,6 +43,7 @@ public class MarketPageTests
         {
             c.MarketNpcNumber = 547;
             c.BannedItems.Add("0:0");
+            c.ClassicOptInMigrated = true;
         });
     }
 

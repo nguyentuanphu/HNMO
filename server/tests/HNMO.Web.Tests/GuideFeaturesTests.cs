@@ -8,7 +8,11 @@ using System.Text.Json;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.Escrow;
+using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.Missions;
+using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.GameLogic.PlugIns.WorldBosses;
 using HNMO.GameServer;
 using HNMO.Interfaces;
@@ -82,5 +86,74 @@ public class GuideFeaturesTests
                 Assert.That(prop.Value.ValueKind, Is.AnyOf(JsonValueKind.True, JsonValueKind.False), prop.Name);
             }
         });
+    }
+
+    /// <summary>Publishes market, escrow, and vip using the same host switch, closing gate, and Classic opt-in rules as the game.</summary>
+    /// <param name="isClassic">Whether the realm is Classic 0.97d.</param>
+    /// <param name="classicOptIn">Whether Classic opt-in is enabled on each configuration.</param>
+    /// <param name="marketClosing">Whether the Hub gate marks Market as closing.</param>
+    /// <returns>The task.</returns>
+    [TestCase(false, false, false)]
+    [TestCase(true, false, false)]
+    [TestCase(true, true, false)]
+    [TestCase(true, true, true)]
+    public async Task MarketEscrowAndVipFollowHostAndClassicOptInAsync(bool isClassic, bool classicOptIn, bool marketClosing)
+    {
+        var previousOverride = ClassicRules.ActiveOverride;
+        ClassicRules.ActiveOverride = isClassic;
+        try
+        {
+            var provider = new InMemoryPersistenceContextProvider();
+            using (var context = provider.CreateNewContext())
+            {
+                var gameConfig = context.CreateNew<GameConfiguration>();
+
+                var market = context.CreateNew<PlugInConfiguration>();
+                market.TypeId = typeof(MarketPlugIn).GUID;
+                market.IsActive = true;
+                market.CustomConfiguration = JsonSerializer.Serialize(new MarketConfiguration { ClassicOptIn = classicOptIn });
+                gameConfig.PlugInConfigurations.Add(market);
+
+                var escrow = context.CreateNew<PlugInConfiguration>();
+                escrow.TypeId = typeof(EscrowContractsPlugIn).GUID;
+                escrow.IsActive = true;
+                escrow.CustomConfiguration = JsonSerializer.Serialize(new EscrowConfiguration { Enabled = true, ClassicOptIn = classicOptIn });
+                gameConfig.PlugInConfigurations.Add(escrow);
+
+                var vip = context.CreateNew<PlugInConfiguration>();
+                vip.TypeId = typeof(VipPlugIn).GUID;
+                vip.IsActive = true;
+                vip.CustomConfiguration = JsonSerializer.Serialize(new VipConfiguration { Enabled = true, ClassicOptIn = classicOptIn });
+                gameConfig.PlugInConfigurations.Add(vip);
+
+                await context.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var gate = new Mock<IHubFeatureGate>();
+            gate.Setup(g => g.IsFeatureAllowed(It.IsAny<string>())).Returns(true);
+            gate.Setup(g => g.IsFeatureClosing(It.IsAny<string>())).Returns<string>(id => marketClosing && id == "payments-vip:market");
+
+            var controller = new WebsiteController(
+                new Dictionary<int, IGameServer>(),
+                persistence: provider,
+                featureGate: gate.Object);
+
+            var result = await controller.GetGuideFeaturesAsync(CancellationToken.None).ConfigureAwait(false) as OkObjectResult;
+            Assert.That(result, Is.Not.Null);
+
+            using var doc = JsonDocument.Parse(JsonSerializer.Serialize(result!.Value));
+            var features = doc.RootElement.GetProperty("features");
+            var expectedOn = !isClassic || classicOptIn;
+            Assert.Multiple(() =>
+            {
+                Assert.That(features.GetProperty("market").GetBoolean(), Is.EqualTo(expectedOn && !marketClosing));
+                Assert.That(features.GetProperty("escrow").GetBoolean(), Is.EqualTo(expectedOn));
+                Assert.That(features.GetProperty("vip").GetBoolean(), Is.EqualTo(expectedOn));
+            });
+        }
+        finally
+        {
+            ClassicRules.ActiveOverride = previousOverride;
+        }
     }
 }

@@ -13,9 +13,11 @@ using HNMO.GameLogic.PlugIns.BufferNpc;
 using HNMO.GameLogic.PlugIns.Community;
 using HNMO.GameLogic.PlugIns.CustomRanks;
 using HNMO.GameLogic.PlugIns.Difficulty;
+using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.EventAlerts;
 using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.GameLogic.PlugIns.Guilds;
+using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.News;
 using HNMO.GameLogic.PlugIns.OfflineTrade;
@@ -432,6 +434,9 @@ public sealed class WebsiteController(
         var missionsConfig = await ReadGuidePlugInAsync<MissionsConfiguration>(persistence, typeof(MissionsPlugIn), () => new MissionsConfiguration(), gate, cancellationToken).ConfigureAwait(false);
         var eventAlerts = await ReadGuidePlugInAsync<EventAlertsConfiguration>(persistence, typeof(EventAlertsPlugIn), () => new EventAlertsConfiguration(), gate, cancellationToken).ConfigureAwait(false);
         var teleportNpc = await ReadGuidePlugInAsync<TeleportNpcConfiguration>(persistence, typeof(TeleportNpcPlugIn), () => new TeleportNpcConfiguration(), gate, cancellationToken).ConfigureAwait(false);
+        var marketConfig = await ReadGuidePlugInAsync<MarketConfiguration>(persistence, typeof(MarketPlugIn), () => new MarketConfiguration(), gate, cancellationToken).ConfigureAwait(false);
+        var escrowConfig = await ReadGuidePlugInAsync<EscrowConfiguration>(persistence, typeof(EscrowContractsPlugIn), () => new EscrowConfiguration(), gate, cancellationToken).ConfigureAwait(false);
+        var vipConfig = await ReadGuidePlugInAsync<VipConfiguration>(persistence, typeof(VipPlugIn), () => new VipConfiguration(), gate, cancellationToken).ConfigureAwait(false);
 
         var features = new Dictionary<string, bool>(StringComparer.Ordinal)
         {
@@ -452,6 +457,9 @@ public sealed class WebsiteController(
             ["customTitles"] = await ReadGuidePlugInAsync<CustomRankConfiguration>(persistence, typeof(CustomRanksPlugIn), () => new CustomRankConfiguration(), gate, cancellationToken).ConfigureAwait(false) is not null,
             ["helperNpc"] = await ReadGuidePlugInAsync<BufferNpcConfiguration>(persistence, typeof(BufferNpcPlugIn), () => new BufferNpcConfiguration(), gate, cancellationToken).ConfigureAwait(false) is not null,
             ["teleportNpc"] = teleportNpc?.Enabled == true,
+            ["market"] = marketConfig is not null && !gate.IsFeatureClosing("payments-vip:market") && marketConfig.IsActiveForRealm(ClassicRules.Active),
+            ["escrow"] = escrowConfig?.Enabled == true && !gate.IsFeatureClosing("payments-vip:escrow") && (!ClassicRules.Active || escrowConfig.ClassicOptIn),
+            ["vip"] = vipConfig?.Enabled == true && (!ClassicRules.Active || vipConfig.ClassicOptIn),
         };
 
         return this.Ok(new { features });
