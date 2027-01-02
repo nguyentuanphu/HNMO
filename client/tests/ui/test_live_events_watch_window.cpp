@@ -432,8 +432,25 @@ TEST_CASE("LiveEventsPortalFetcher HandleTicketPacket redeems, stores cookie in 
         return {200, R"({"ok":true})", "mem-only-session-cookie"};
     });
 
+    const auto reqPkt = LiveEventsPortalFetcher::BuildTicketRequestPacket();
+    CHECK(reqPkt[0] == 0xC1);
+    CHECK(reqPkt[1] == 0x04);
+    CHECK(reqPkt[2] == 0xF5);
+    CHECK(reqPkt[3] == 0x8B);
+
     const auto okPkt = buildFrame(R"({"ok":true,"loginName":"hero1","ticket":"tkt-secret-1","serverId":"7","season":"s6","expiresInSeconds":60})");
+
+    // Unsolicited F5 8C reply without BeginTicketRequest() must be ignored.
+    CHECK_FALSE(fetcher.IsWaitingForTicket());
+    CHECK_FALSE(fetcher.HandleTicketPacket(okPkt.data(), okPkt.size()));
+    CHECK_FALSE(fetcher.HasSessionCookie());
+    CHECK(gotTicket.empty());
+
+    // After BeginTicketRequest(), first reply is accepted and clears IsWaitingForTicket().
+    fetcher.BeginTicketRequest();
+    CHECK(fetcher.IsWaitingForTicket());
     REQUIRE(fetcher.HandleTicketPacket(okPkt.data(), okPkt.size()));
+    CHECK_FALSE(fetcher.IsWaitingForTicket());
     REQUIRE(waitForRedeem());
     CHECK(gotLogin == "hero1");
     CHECK(gotTicket == "tkt-secret-1");
@@ -443,23 +460,34 @@ TEST_CASE("LiveEventsPortalFetcher HandleTicketPacket redeems, stores cookie in 
     CHECK(fetcher.SessionCookie() == "mem-only-session-cookie");
     CHECK(fetcher.LastTicketError().empty());
 
-    // CancelAndClear wipes the in-memory session cookie.
+    // A second unsolicited F5 8C reply without BeginTicketRequest() must be ignored.
+    CHECK_FALSE(fetcher.HandleTicketPacket(okPkt.data(), okPkt.size()));
+
+    // CancelAndClear clears both the pending request flag and the in-memory session cookie.
+    fetcher.BeginTicketRequest();
+    CHECK(fetcher.IsWaitingForTicket());
     fetcher.CancelAndClear();
+    CHECK_FALSE(fetcher.IsWaitingForTicket());
     CHECK_FALSE(fetcher.HasSessionCookie());
     CHECK(fetcher.SessionCookie().empty());
 
     // Re-populate cookie, then server ok:false clears it and records refusal error code.
+    fetcher.BeginTicketRequest();
     REQUIRE(fetcher.HandleTicketPacket(okPkt.data(), okPkt.size()));
+    CHECK_FALSE(fetcher.IsWaitingForTicket());
     REQUIRE(waitForRedeem());
     REQUIRE(fetcher.HasSessionCookie());
 
     const auto disabledPkt = buildFrame(R"({"ok":false,"error":"disabled"})");
+    fetcher.BeginTicketRequest();
     REQUIRE(fetcher.HandleTicketPacket(disabledPkt.data(), disabledPkt.size()));
+    CHECK_FALSE(fetcher.IsWaitingForTicket());
     CHECK_FALSE(fetcher.HasSessionCookie());
     CHECK(fetcher.SessionCookie().empty());
     CHECK(fetcher.LastTicketError() == "disabled");
 
     // Re-populate cookie, then 401 from redeem endpoint clears it.
+    fetcher.BeginTicketRequest();
     REQUIRE(fetcher.HandleTicketPacket(okPkt.data(), okPkt.size()));
     REQUIRE(waitForRedeem());
     REQUIRE(fetcher.HasSessionCookie());
@@ -468,6 +496,7 @@ TEST_CASE("LiveEventsPortalFetcher HandleTicketPacket redeems, stores cookie in 
                                  -> LiveEventsTicketRedeemResponse {
         return {401, R"({"error":"unauthorized"})", ""};
     });
+    fetcher.BeginTicketRequest();
     REQUIRE(fetcher.HandleTicketPacket(okPkt.data(), okPkt.size()));
     REQUIRE(waitForRedeem());
     CHECK_FALSE(fetcher.HasSessionCookie());

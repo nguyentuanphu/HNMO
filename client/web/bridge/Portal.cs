@@ -213,6 +213,7 @@ internal sealed class Portal(
         app.MapPost("/portal/login-ticket", (Func<HttpContext, Task<IResult>>)portal.LoginTicketAsync).RequireRateLimiting(authPolicy);
         app.MapPost("/portal/desktop-ticket", (Func<HttpContext, Task<IResult>>)portal.DesktopTicketAsync).RequireRateLimiting(authPolicy);
         app.MapPost("/portal/desktop-ticket/redeem", (Func<HttpContext, Task<IResult>>)portal.DesktopTicketRedeemAsync).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/desktop-ticket/watch-redeem", (Func<HttpContext, Task<IResult>>)portal.DesktopWatchTicketRedeemAsync).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/google", portal.GoogleAsync).RequireRateLimiting(authPolicy);
         app.MapPost("/portal/google/session", (Func<HttpContext, Task<IResult>>)portal.GoogleSessionAsync).RequireRateLimiting(authPolicy);
         app.MapPost("/portal/google-ticket", (Func<HttpContext, Task<IResult>>)portal.GoogleTicketAsync).RequireRateLimiting(authPolicy);
@@ -2653,7 +2654,13 @@ internal sealed class Portal(
         }
     }
 
-    private async Task<IResult> DesktopTicketRedeemAsync(HttpContext context)
+    private Task<IResult> DesktopTicketRedeemAsync(HttpContext context) =>
+        this.ForwardDesktopRedeemAsync(context, "api/website/login-ticket/desktop/redeem");
+
+    private Task<IResult> DesktopWatchTicketRedeemAsync(HttpContext context) =>
+        this.ForwardDesktopRedeemAsync(context, "api/website/login-ticket/watch-redeem");
+
+    private async Task<IResult> ForwardDesktopRedeemAsync(HttpContext context, string upstreamPath)
     {
         if (string.IsNullOrEmpty(this.ApiKey))
         {
@@ -2692,7 +2699,7 @@ internal sealed class Portal(
         };
         try
         {
-            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, "api/website/login-ticket/desktop/redeem", payload), context.RequestAborted).ConfigureAwait(false);
+            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, upstreamPath, payload), context.RequestAborted).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
             if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest && text.StartsWith('{'))
             {
@@ -2715,7 +2722,7 @@ internal sealed class Portal(
                                 if (token is not null)
                                 {
                                     this._sessions.Remove(existingToken);
-                                    WebsiteSessions.SetCookie(context, token);
+                                    WebsiteSessions.SetCookie(context, token, WebsiteSessions.SpectateIdleLifetime);
                                 }
                             }
                         }

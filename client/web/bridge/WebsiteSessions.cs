@@ -21,13 +21,16 @@ internal enum WebsiteAuthMethod
 }
 
 /// <summary>Short-lived, bounded website sessions. Credentials never leave bridge memory through this API.</summary>
-internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
+internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000, int spectateCapacity = WebsiteSessions.MaxSpectateSessions)
 {
     internal const string CookieName = "hnmo.website.session";
     internal const string AuthMethodHeaderName = "X-HNMO-Auth-Method";
     internal const string SessionIdHeaderName = "X-HNMO-Session-Id";
+    internal const int MaxSpectateSessions = 256;
+    internal static readonly TimeSpan SpectateIdleLifetime = TimeSpan.FromMinutes(10);
     private readonly object _gate = new();
     private readonly Dictionary<string, Session> _entries = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Session> _spectateEntries = new(StringComparer.Ordinal);
 
     /// <summary>Creates a new random session after the caller has verified the account with the server.</summary>
     internal string? Create(
@@ -39,6 +42,32 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
         lock (this._gate)
         {
             var now = clock.GetUtcNow();
+            if (authMethod == WebsiteAuthMethod.DesktopSpectate)
+            {
+                foreach (var key in this._spectateEntries.Where(pair => pair.Value.IdleUntil <= now || pair.Value.Until <= now).Select(pair => pair.Key).ToArray())
+                {
+                    if (this._spectateEntries.Remove(key, out var expired))
+                    {
+                        expired.Revoke();
+                    }
+                }
+
+                var trimmed = loginName.Trim();
+                foreach (var key in this._spectateEntries.Where(pair => string.Equals(pair.Value.LoginName, trimmed, StringComparison.OrdinalIgnoreCase)).Select(pair => pair.Key).ToArray())
+                {
+                    if (this._spectateEntries.Remove(key, out var previous))
+                    {
+                        previous.Revoke();
+                    }
+                }
+
+                if (this._spectateEntries.Count >= spectateCapacity) return null;
+                var spectateToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+                var expires = now.Add(SpectateIdleLifetime);
+                this._spectateEntries.Add(Hash(spectateToken), new Session(trimmed, password, expires, expires, authMethod, googleVerifiedAtUtc));
+                return spectateToken;
+            }
+
             foreach (var key in this._entries.Where(pair => pair.Value.IdleUntil <= now || pair.Value.Until <= now).Select(pair => pair.Key).ToArray())
             {
                 if (this._entries.Remove(key, out var expired))
@@ -62,9 +91,15 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
         {
             var key = Hash(token);
             var now = clock.GetUtcNow();
-            if (!this._entries.TryGetValue(key, out var found)) return false;
-            if (found.IdleUntil <= now || found.Until <= now) { this._entries.Remove(key); found.Revoke(); return false; }
-            found.IdleUntil = now.AddHours(1);
+            var target = this._entries;
+            if (!target.TryGetValue(key, out var found))
+            {
+                target = this._spectateEntries;
+                if (!target.TryGetValue(key, out found)) return false;
+            }
+
+            if (found.IdleUntil <= now || found.Until <= now) { target.Remove(key); found.Revoke(); return false; }
+            found.IdleUntil = now.Add(found.AuthMethod == WebsiteAuthMethod.DesktopSpectate ? SpectateIdleLifetime : TimeSpan.FromHours(1));
             session = found;
             return true;
         }
@@ -80,7 +115,11 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
         Session? removed;
         lock (this._gate)
         {
-            this._entries.Remove(Hash(token), out removed);
+            var key = Hash(token);
+            if (!this._entries.Remove(key, out removed))
+            {
+                this._spectateEntries.Remove(key, out removed);
+            }
         }
 
         removed?.Revoke();
@@ -97,6 +136,14 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
             foreach (var key in this._entries.Where(pair => string.Equals(pair.Value.LoginName, trimmed, StringComparison.OrdinalIgnoreCase)).Select(pair => pair.Key).ToArray())
             {
                 if (this._entries.Remove(key, out var session))
+                {
+                    revoked.Add(session);
+                }
+            }
+
+            foreach (var key in this._spectateEntries.Where(pair => string.Equals(pair.Value.LoginName, trimmed, StringComparison.OrdinalIgnoreCase)).Select(pair => pair.Key).ToArray())
+            {
+                if (this._spectateEntries.Remove(key, out var session))
                 {
                     revoked.Add(session);
                 }
@@ -279,8 +326,8 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
         finally { context.Request.Body = original; context.Request.ContentLength = originalLength; }
     }
 
-    internal static void SetCookie(HttpContext context, string token) => context.Response.Cookies.Append(CookieName, token,
-        new CookieOptions { HttpOnly = true, Secure = IsSecure(context), SameSite = SameSiteMode.Strict, Path = "/", MaxAge = TimeSpan.FromHours(8), IsEssential = true });
+    internal static void SetCookie(HttpContext context, string token, TimeSpan? maxAge = null) => context.Response.Cookies.Append(CookieName, token,
+        new CookieOptions { HttpOnly = true, Secure = IsSecure(context), SameSite = SameSiteMode.Strict, Path = "/", MaxAge = maxAge ?? TimeSpan.FromHours(8), IsEssential = true });
 
     // Revocation is server-side. A late response for an old token must not erase a newer browser cookie.
 

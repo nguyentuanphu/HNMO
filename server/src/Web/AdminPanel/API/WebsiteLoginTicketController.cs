@@ -244,6 +244,59 @@ public sealed class WebsiteLoginTicketController(
         });
     }
 
+    /// <summary>
+    /// Redeems a watch-only ticket (<c>purpose == "watch"</c>) for live events viewing without issuing a game login ticket.
+    /// Rejects game sign-in tickets.
+    /// </summary>
+    /// <param name="request">The watch ticket redemption payload.</param>
+    /// <returns>Confirmation payload with account metadata, or 401/403 with EN/VI message.</returns>
+    [HttpPost("watch-redeem")]
+    [AllowAnonymous]
+    public async Task<IActionResult> RedeemWatchAsync([FromBody] DesktopRedeemRequest request)
+    {
+        var cancellationToken = this.HttpContext.RequestAborted;
+        var result = WebLoginTicketStore.Shared.TryRedeemWatchTicket(request.LoginName, request.Ticket, request.ServerId, request.Season);
+        if (!result.Ok)
+        {
+            this.Response.Headers.CacheControl = "no-store";
+            return this.Unauthorized(new
+            {
+                error = result.ErrorCode,
+                messageEn = result.MessageEn,
+                messageVi = result.MessageVi,
+            });
+        }
+
+        var loginName = request.LoginName!.Trim();
+        var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
+        using var context = this.SharedPersistence.CreateSharedPlayerContext(configuration);
+        var account = await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
+        if (account is null)
+        {
+            return this.Unauthorized(new
+            {
+                error = "wrong_account",
+                messageEn = "This sign-in link belongs to a different account.",
+                messageVi = "Liên kết đăng nhập này thuộc về tài khoản khác.",
+            });
+        }
+
+        if (this.BuildBlockResponse(account.LoginName, account.State) is { } blocked)
+        {
+            return blocked;
+        }
+
+        this.Response.Headers.CacheControl = "no-store";
+        return this.Ok(new
+        {
+            ok = true,
+            purpose = "watch",
+            loginName = account.LoginName,
+            serverId = request.ServerId!.Trim(),
+            season = request.Season!.Trim(),
+        });
+    }
+
     private IActionResult? BuildBlockResponse(string loginName, AccountState state)
     {
         var service = banRows is not null ? new BanManagerService(banRows) : BanManagerService.SharedDefault;

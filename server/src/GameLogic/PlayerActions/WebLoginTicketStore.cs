@@ -25,6 +25,7 @@ public sealed class WebLoginTicketStore
 
     private readonly ConcurrentDictionary<string, TicketEntry> _tickets = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, ScopedTicketEntry> _scopedTickets = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, ScopedTicketEntry> _watchTickets = new(StringComparer.Ordinal);
     private readonly TimeProvider _time;
 
     /// <summary>
@@ -244,6 +245,58 @@ public sealed class WebLoginTicketStore
     }
 
     /// <summary>
+    /// Issues a single-use watch-only ticket bound to <paramref name="loginName"/>, <paramref name="serverId"/>, and <paramref name="season"/>.
+    /// Watch tickets live in a separate dictionary and are never added to <see cref="Persistence.ISharedLoginTicketStore"/>,
+    /// so game sign-in (<c>LoginAction</c>) can never consume them.
+    /// </summary>
+    /// <param name="loginName">The account login name.</param>
+    /// <param name="serverId">The target host/server identifier.</param>
+    /// <param name="season">The target season identifier (e.g. s6, s9).</param>
+    /// <param name="lifetime">Optional ticket lifetime (30–60s; defaults to <see cref="TicketLifetime"/>).</param>
+    /// <returns>The raw URL-safe ticket string and its UTC expiry time.</returns>
+    public (string Ticket, DateTimeOffset ExpiresAtUtc) IssueWatchTicket(string loginName, string serverId, string season, TimeSpan? lifetime = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(loginName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(serverId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(season);
+
+        var now = this._time.GetUtcNow();
+        this.PruneExpired(now);
+
+        Span<byte> rawBytes = stackalloc byte[TicketRandomBytes];
+        RandomNumberGenerator.Fill(rawBytes);
+        var ticket = Convert.ToBase64String(rawBytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(ticket));
+        var key = Convert.ToHexString(hash);
+        var ttl = lifetime ?? TicketLifetime;
+        if (ttl < TimeSpan.FromSeconds(30))
+        {
+            ttl = TimeSpan.FromSeconds(30);
+        }
+        else if (ttl > TicketLifetime)
+        {
+            ttl = TicketLifetime;
+        }
+
+        var expiresAt = now.Add(ttl);
+        this._watchTickets[key] = new ScopedTicketEntry(hash, loginName.Trim(), serverId.Trim(), season.Trim(), expiresAt);
+        return (ticket, expiresAt);
+    }
+
+    /// <summary>
+    /// Attempts to redeem a watch-only ticket, rejecting game sign-in tickets as well as expired, reused,
+    /// wrong-account, wrong-server, or wrong-season attempts with EN/VI messages.
+    /// </summary>
+    /// <param name="loginName">The account login name.</param>
+    /// <param name="ticket">The raw ticket string.</param>
+    /// <param name="serverId">The server identifier.</param>
+    /// <param name="season">The season identifier.</param>
+    /// <returns>A <see cref="ScopedTicketRedeemResult"/> indicating success or the exact localized failure reason.</returns>
+    public ScopedTicketRedeemResult TryRedeemWatchTicket(string? loginName, string? ticket, string? serverId, string? season) =>
+        this.TryRedeemScopedEntry(this._watchTickets, loginName, ticket, serverId, season);
+
+    /// <summary>
     /// Attempts to redeem a scoped desktop ticket, rejecting expired, reused, wrong-account, wrong-server, or wrong-season attempts with EN/VI messages.
     /// </summary>
     /// <param name="loginName">The account login name.</param>
@@ -251,7 +304,15 @@ public sealed class WebLoginTicketStore
     /// <param name="serverId">The server identifier.</param>
     /// <param name="season">The season identifier.</param>
     /// <returns>A <see cref="ScopedTicketRedeemResult"/> indicating success or the exact localized failure reason.</returns>
-    public ScopedTicketRedeemResult TryRedeemScoped(string? loginName, string? ticket, string? serverId, string? season)
+    public ScopedTicketRedeemResult TryRedeemScoped(string? loginName, string? ticket, string? serverId, string? season) =>
+        this.TryRedeemScopedEntry(this._scopedTickets, loginName, ticket, serverId, season);
+
+    private ScopedTicketRedeemResult TryRedeemScopedEntry(
+        ConcurrentDictionary<string, ScopedTicketEntry> targetStore,
+        string? loginName,
+        string? ticket,
+        string? serverId,
+        string? season)
     {
         if (string.IsNullOrWhiteSpace(ticket)
             || HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(ticket, DeveloperHub.StateFile, out _))
@@ -264,7 +325,7 @@ public sealed class WebLoginTicketStore
 
         var candidateHash = SHA256.HashData(Encoding.UTF8.GetBytes(ticket));
         var key = Convert.ToHexString(candidateHash);
-        if (!this._scopedTickets.TryGetValue(key, out var entry) || !CryptographicOperations.FixedTimeEquals(entry.Hash, candidateHash))
+        if (!targetStore.TryGetValue(key, out var entry) || !CryptographicOperations.FixedTimeEquals(entry.Hash, candidateHash))
         {
             return ScopedTicketRedeemResult.Fail(
                 "invalid_or_reused",
@@ -274,7 +335,7 @@ public sealed class WebLoginTicketStore
 
         if (entry.ExpiresAtUtc <= this._time.GetUtcNow())
         {
-            this._scopedTickets.TryRemove(key, out _);
+            targetStore.TryRemove(key, out _);
             return ScopedTicketRedeemResult.Fail(
                 "expired",
                 "This sign-in link has expired. Please press Play on desktop again.",
@@ -341,6 +402,14 @@ public sealed class WebLoginTicketStore
             if (pair.Value.ExpiresAtUtc <= now.AddMinutes(-2))
             {
                 this._scopedTickets.TryRemove(pair.Key, out _);
+            }
+        }
+
+        foreach (var pair in this._watchTickets)
+        {
+            if (pair.Value.ExpiresAtUtc <= now.AddMinutes(-2))
+            {
+                this._watchTickets.TryRemove(pair.Key, out _);
             }
         }
     }

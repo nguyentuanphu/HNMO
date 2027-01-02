@@ -122,11 +122,33 @@ public sealed class LiveEventTicketHandlerTests
             Assert.That(root.GetProperty("loginName").GetString(), Is.EqualTo("viewer2"));
             Assert.That(root.GetProperty("serverId").GetString(), Is.EqualTo("7"));
             Assert.That(root.GetProperty("season").GetString(), Is.EqualTo("s6"));
-            Assert.That(sharedCalls, Is.EqualTo(1));
+            Assert.That(root.GetProperty("purpose").GetString(), Is.EqualTo("watch"));
+            Assert.That(sharedCalls, Is.Zero);
         });
 
-        var redeem = ticketStore.TryRedeemScoped("viewer2", ticket, "7", "s6");
-        Assert.That(redeem.Ok, Is.True);
+        // Watch ticket MUST be refused by game sign-in stores before watch redeem.
+        Assert.Multiple(() =>
+        {
+            Assert.That(ticketStore.TryRedeemScoped("viewer2", ticket, "7", "s6").Ok, Is.False);
+            Assert.That(ticketStore.TryRedeem("viewer2", ticket!), Is.False);
+        });
+        Assert.That(await ticketStore.TryRedeemAsync("viewer2", ticket!, sharedStore).ConfigureAwait(false), Is.False);
+
+        // Watch redeem succeeds once.
+        Assert.That(ticketStore.TryRedeemWatchTicket("viewer2", ticket, "7", "s6").Ok, Is.True);
+        Assert.That(ticketStore.TryRedeemWatchTicket("viewer2", ticket, "7", "s6").Ok, Is.False);
+
+        // Watch ticket MUST still be refused by game sign-in stores after watch redeem.
+        Assert.Multiple(() =>
+        {
+            Assert.That(ticketStore.TryRedeemScoped("viewer2", ticket, "7", "s6").Ok, Is.False);
+            Assert.That(ticketStore.TryRedeem("viewer2", ticket!), Is.False);
+        });
+        Assert.That(await ticketStore.TryRedeemAsync("viewer2", ticket!, sharedStore).ConfigureAwait(false), Is.False);
+
+        // Game sign-in scoped ticket MUST be refused by watch redeem.
+        var (gameScopedTicket, _) = ticketStore.IssueScoped("viewer2", "7", "s6", TimeSpan.FromSeconds(60));
+        Assert.That(ticketStore.TryRedeemWatchTicket("viewer2", gameScopedTicket, "7", "s6").Ok, Is.False);
 
         var frame = HnmoLiveEventTicketRequestHandlerPlugIn.BuildResponseFrame(capturedJson!);
         Assert.Multiple(() =>

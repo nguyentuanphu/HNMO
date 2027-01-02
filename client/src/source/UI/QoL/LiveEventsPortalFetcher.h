@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -52,6 +53,21 @@ public:
 
     LiveEventsPortalFetcher() = default;
     ~LiveEventsPortalFetcher();
+
+    /// Builds the client-to-server `C1 04 F5 8B` live-event watch ticket request packet.
+    [[nodiscard]] static constexpr std::array<std::uint8_t, 4> BuildTicketRequestPacket() noexcept
+    {
+        return {0xC1, 0x04, 0xF5, 0x8B};
+    }
+
+    /// Marks that a live-event watch ticket reply (`C2 F5 8C`) was requested by the user.
+    void BeginTicketRequest() noexcept { m_waitingForTicket = true; }
+
+    /// Clears the pending watch ticket request flag so unsolicited `F5 8C` packets are ignored.
+    void ClearTicketRequest() noexcept { m_waitingForTicket = false; }
+
+    /// True while awaiting a single `C2 F5 8C` reply after `BeginTicketRequest()`.
+    [[nodiscard]] bool IsWaitingForTicket() const noexcept { return m_waitingForTicket; }
 
     /// Starts an asynchronous background fetch (detached thread) using the injected fetcher or libcurl.
     void RequestAsyncFetch(std::string_view realm);
@@ -105,6 +121,7 @@ private:
     std::shared_ptr<PendingRedeemSlot> m_pendingRedeemSlot;
     std::string m_sessionCookie;
     std::string m_lastTicketError;
+    bool m_waitingForTicket = false;
 };
 
 [[nodiscard]] LiveEventsPortalFetcher& GlobalLiveEventsPortalFetcher();

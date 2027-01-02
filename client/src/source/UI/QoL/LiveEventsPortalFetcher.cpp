@@ -196,7 +196,7 @@ LiveEventsTicketRedeemResponse RedeemTicketViaCurl(
         return {};
     }
 
-    const std::string url = scheme + "://" + host + ":" + std::to_string(port) + "/portal/desktop-ticket/redeem";
+    const std::string url = scheme + "://" + host + ":" + std::to_string(port) + "/portal/desktop-ticket/watch-redeem";
     const std::string originHeader = "Origin: " + BuildOriginHeader(scheme, host, port);
 
     nlohmann::json reqBody = {
@@ -409,6 +409,11 @@ void LiveEventsPortalFetcher::RedeemDesktopTicketAsync(
 
 bool LiveEventsPortalFetcher::HandleTicketPacket(const std::uint8_t* data, std::size_t size)
 {
+    if (!m_waitingForTicket)
+    {
+        return false;
+    }
+
     if (data == nullptr || size < 5 || data[0] != 0xC2 || data[3] != 0xF5 || data[4] != 0x8C)
     {
         return false;
@@ -419,6 +424,8 @@ bool LiveEventsPortalFetcher::HandleTicketPacket(const std::uint8_t* data, std::
     {
         return false;
     }
+
+    m_waitingForTicket = false;
 
     std::size_t jsonLen = packetLen - 5;
     while (jsonLen > 0 && data[5 + jsonLen - 1] == 0)
@@ -577,6 +584,7 @@ void LiveEventsPortalFetcher::CancelAndClear()
 {
     ++m_fetchGeneration;
     ++m_redeemGeneration;
+    m_waitingForTicket = false;
     WipeString(m_sessionCookie);
     m_lastTicketError.clear();
     if (m_pendingSlot)

@@ -112,23 +112,19 @@ internal sealed class HnmoLiveEventTicketRequestHandlerPlugIn : ISubPacketHandle
         var season = this.SeasonProviderOverride?.Invoke() ?? HnmoSeasonInstance.Current;
         var serverId = this.ServerIdProviderOverride?.Invoke(player) ?? ResolveServerId(player);
         var store = this.TicketStoreOverride ?? WebLoginTicketStore.Shared;
-        var shared = this.SharedTicketStoreProviderOverride is { } sp
-            ? sp()
-            : Persistence.SharedLoginTicketStore.Current;
 
-        var (ticket, _) = await store
-            .IssueScopedAsync(login, serverId, season, shared, TimeSpan.FromSeconds(TicketLifetimeSeconds))
-            .ConfigureAwait(false);
+        var (ticket, _) = store.IssueWatchTicket(login, serverId, season, TimeSpan.FromSeconds(TicketLifetimeSeconds));
 
-        return JsonSerializer.Serialize(new
+        return await ValueTask.FromResult(JsonSerializer.Serialize(new
         {
             ok = true,
             loginName = login,
             ticket,
             serverId,
             season,
+            purpose = "watch",
             expiresInSeconds = TicketLifetimeSeconds,
-        });
+        })).ConfigureAwait(false);
     }
 
     /// <summary>Builds a <c>C2 &lt;lenHi&gt; &lt;lenLo&gt; F5 8C &lt;utf8 json&gt;</c> frame.</summary>

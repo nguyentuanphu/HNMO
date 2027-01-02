@@ -169,12 +169,73 @@ public sealed class PortalLiveEventsTests
                 Assert.That(preservedSessionResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
                 Assert.That(preservedSessionBody, Does.Contain("\"authMethod\":\"password\""));
             });
+
+            // A second DesktopSpectate session for the same account replaces the previous one.
+            using var secondWatchCookies = new HttpClientHandler { CookieContainer = new CookieContainer() };
+            using var secondWatchClient = new HttpClient(secondWatchCookies) { BaseAddress = new Uri(address) };
+            secondWatchClient.DefaultRequestHeaders.Add("X-HNMO-Session", "1");
+            secondWatchClient.DefaultRequestHeaders.Add("Origin", address);
+            var secondWatchRedeem = await secondWatchClient.PostAsJsonAsync("/portal/desktop-ticket/watch-redeem", payload);
+            var oldWatchSessionBody = await (await sameOriginClient.GetAsync("/portal/session")).Content.ReadAsStringAsync();
+            var newWatchSessionBody = await (await secondWatchClient.GetAsync("/portal/session")).Content.ReadAsStringAsync();
+            Assert.Multiple(() =>
+            {
+                Assert.That(secondWatchRedeem.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                Assert.That(oldWatchSessionBody, Does.Contain("\"authenticated\":false"));
+                Assert.That(newWatchSessionBody, Does.Contain("\"authenticated\":true"));
+                Assert.That(newWatchSessionBody, Does.Contain("\"authMethod\":\"desktop_spectate\""));
+            });
         }
         finally
         {
             await app.StopAsync();
             Directory.Delete(folder, true);
         }
+    }
+
+    /// <summary>Watch sessions use a separate 10-minute bounded pool and keep at most one session per account.</summary>
+    [Test]
+    public void WebsiteSessions_SpectatePoolIsBoundedAndOnePerAccount()
+    {
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var sessions = new WebsiteSessions(clock, capacity: 2, spectateCapacity: 2);
+
+        var first = sessions.Create("ann", string.Empty, WebsiteAuthMethod.DesktopSpectate);
+        var second = sessions.Create("ann", string.Empty, WebsiteAuthMethod.DesktopSpectate);
+        Assert.Multiple(() =>
+        {
+            Assert.That(first, Is.Not.Null);
+            Assert.That(second, Is.Not.Null);
+            Assert.That(sessions.TryGet(first, out _), Is.False);
+            Assert.That(sessions.TryGet(second, out var active), Is.True);
+            Assert.That(active?.AuthMethod, Is.EqualTo(WebsiteAuthMethod.DesktopSpectate));
+        });
+
+        var bob = sessions.Create("bob", string.Empty, WebsiteAuthMethod.DesktopSpectate);
+        var carol = sessions.Create("carol", string.Empty, WebsiteAuthMethod.DesktopSpectate);
+        var passwordSession = sessions.Create("dave", "pw", WebsiteAuthMethod.Password);
+        Assert.Multiple(() =>
+        {
+            Assert.That(bob, Is.Not.Null);
+            Assert.That(carol, Is.Null);
+            Assert.That(passwordSession, Is.Not.Null);
+        });
+
+        clock.Advance(TimeSpan.FromMinutes(11));
+        Assert.Multiple(() =>
+        {
+            Assert.That(sessions.TryGet(second, out _), Is.False);
+            Assert.That(sessions.TryGet(passwordSession, out _), Is.True);
+        });
+    }
+
+    private sealed class ManualTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        private DateTimeOffset _now = now;
+
+        public override DateTimeOffset GetUtcNow() => this._now;
+
+        public void Advance(TimeSpan delta) => this._now = this._now.Add(delta);
     }
 
     private sealed class LiveEventsBackend : HttpMessageHandler
@@ -193,7 +254,7 @@ public sealed class PortalLiveEventsTests
                 });
             }
 
-            if (request.RequestUri?.AbsolutePath == "/api/website/login-ticket/desktop/redeem")
+            if (request.RequestUri?.AbsolutePath is "/api/website/login-ticket/desktop/redeem" or "/api/website/login-ticket/watch-redeem")
             {
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
                 {

@@ -698,6 +698,13 @@ void CHnmoTimetableWindow::BindModel(Rml::DataModelConstructor& c, TimetableRmlM
             UI::QoL::LiveWatchOriginScene::InWorld, roomId, realm, inSafeZone, featureEnabled);
         if (err != UI::QoL::LiveEventError::None)
             return;
+        auto& fetcher = UI::QoL::GlobalLiveEventsPortalFetcher();
+        if (SocketClient != nullptr && !fetcher.HasSessionCookie() && !fetcher.IsWaitingForTicket())
+        {
+            fetcher.BeginTicketRequest();
+            const auto pkt = UI::QoL::LiveEventsPortalFetcher::BuildTicketRequestPacket();
+            SocketClient->Send(pkt.data(), static_cast<int32_t>(pkt.size()));
+        }
     });
     c.BindEventCallback("tt_close", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Close(); });
 }
