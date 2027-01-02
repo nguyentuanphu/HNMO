@@ -23,15 +23,15 @@ TEST_CASE("CLiveEventsWatchWindow builds room list and spectator WebSocket URLs 
     CHECK(CLiveEventsWatchWindow::BuildRoomsUrl("s6.3") == "/portal/live-events/rooms?realm=s6.3");
 
     CHECK(CLiveEventsWatchWindow::BuildSpectateWsUrl("https://hnmo.example/", "s6", "s6-bc-4-0")
-          == "wss://hnmo.example/portal/live-events/spectate?realm=s6&roomId=s6-bc-4-0");
+          == "wss://hnmo.example/portal/live-events/spectate?realm=s6&season=s6&roomId=s6-bc-4-0");
     CHECK(CLiveEventsWatchWindow::BuildSpectateWsUrl("http://localhost:8080", "s9", "s9-cs-0")
-          == "ws://localhost:8080/portal/live-events/spectate?realm=s9&roomId=s9-cs-0");
+          == "ws://localhost:8080/portal/live-events/spectate?realm=s9&season=s9&roomId=s9-cs-0");
     CHECK(CLiveEventsWatchWindow::BuildSpectateWsUrl("wss://live.hnmo.example", "classic", "classic-ds-1")
-          == "wss://live.hnmo.example/portal/live-events/spectate?realm=classic&roomId=classic-ds-1");
+          == "wss://live.hnmo.example/portal/live-events/spectate?realm=classic&season=classic&roomId=classic-ds-1");
     CHECK(CLiveEventsWatchWindow::BuildSpectateWsUrl("https://hnmo.example", "", "s6-bc-4-0")
           == "wss://hnmo.example/portal/live-events/spectate?roomId=s6-bc-4-0");
     CHECK(CLiveEventsWatchWindow::BuildSpectateWsUrl("https://hnmo.example", "s6", "")
-          == "wss://hnmo.example/portal/live-events/spectate?realm=s6");
+          == "wss://hnmo.example/portal/live-events/spectate?realm=s6&season=s6");
     CHECK(CLiveEventsWatchWindow::BuildSpectateWsUrl("https://hnmo.example", "", "")
           == "wss://hnmo.example/portal/live-events/spectate");
 }
@@ -505,4 +505,81 @@ TEST_CASE("LiveEventsPortalFetcher HandleTicketPacket redeems, stores cookie in 
 
     fetcher.CancelAndClear();
     fetcher.SetRedeemFetcher({});
+}
+
+TEST_CASE("LiveEventsPortalFetcher ticket timeout and 401 retry-once [ui][live-events]")
+{
+    auto& fetcher = GlobalLiveEventsPortalFetcher();
+    fetcher.CancelAndClear();
+    fetcher.SetRedeemFetcher({});
+
+    auto buildFrame = [](std::string_view json) {
+        const std::size_t total = 5 + json.size();
+        std::vector<std::uint8_t> pkt(total);
+        pkt[0] = 0xC2;
+        pkt[1] = static_cast<std::uint8_t>((total >> 8) & 0xFF);
+        pkt[2] = static_cast<std::uint8_t>(total & 0xFF);
+        pkt[3] = 0xF5;
+        pkt[4] = 0x8C;
+        for (std::size_t i = 0; i < json.size(); ++i)
+        {
+            pkt[5 + i] = static_cast<std::uint8_t>(json[i]);
+        }
+        return pkt;
+    };
+
+    auto waitForRedeem = [&fetcher]() {
+        for (int i = 0; i < 200; ++i)
+        {
+            if (fetcher.ApplyPendingRedeemResult())
+                return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        return false;
+    };
+
+    // Ticket request times out after 10 seconds.
+    const auto t0 = std::chrono::steady_clock::now();
+    fetcher.BeginTicketRequest(t0);
+    CHECK(fetcher.IsWaitingForTicket());
+    CHECK_FALSE(fetcher.CheckTicketTimeout(t0 + std::chrono::seconds(9)));
+    CHECK(fetcher.IsWaitingForTicket());
+    CHECK(fetcher.CheckTicketTimeout(t0 + std::chrono::seconds(10)));
+    CHECK_FALSE(fetcher.IsWaitingForTicket());
+    CHECK(fetcher.LastTicketError() == "timeout");
+
+    // First 401 wipes cookie and triggers one fresh ticket request; second 401 does not retry.
+    fetcher.SetRedeemFetcher([](std::string_view, std::string_view, std::string_view, std::string_view)
+                                 -> LiveEventsTicketRedeemResponse {
+        return {200, R"({"ok":true})", "initial-cookie"};
+    });
+    const auto okPkt = buildFrame(R"({"ok":true,"loginName":"hero1","ticket":"tkt-1","serverId":"1","season":"s6"})");
+    fetcher.BeginTicketRequest();
+    REQUIRE(fetcher.HandleTicketPacket(okPkt.data(), okPkt.size()));
+    REQUIRE(waitForRedeem());
+    REQUIRE(fetcher.HasSessionCookie());
+
+    CHECK(fetcher.HandleHttpUnauthorized());
+    CHECK_FALSE(fetcher.HasSessionCookie());
+    CHECK(fetcher.IsWaitingForTicket());
+
+    // Second 401 before a successful 200 redeem must NOT retry again.
+    CHECK_FALSE(fetcher.HandleHttpUnauthorized());
+    CHECK(fetcher.LastTicketError() == "unauthorized");
+
+    // A successful 200 redeem clears the retry-once latch so a later 401 can retry once again.
+    REQUIRE(fetcher.HandleTicketPacket(okPkt.data(), okPkt.size()));
+    REQUIRE(waitForRedeem());
+    REQUIRE(fetcher.HasSessionCookie());
+    CHECK(fetcher.HandleHttpUnauthorized());
+    CHECK_FALSE(fetcher.HasSessionCookie());
+    CHECK(fetcher.IsWaitingForTicket());
+
+    fetcher.CancelAndClear();
+    fetcher.SetRedeemFetcher({});
+}
+
+TEST_CASE("LiveEvents3dState maps spectate_pool_full to CapReached [ui][live-events]")
+{
+    CHECK(LiveEvents3dState::ParseErrorCode("spectate_pool_full") == LiveEventError::CapReached);
 }

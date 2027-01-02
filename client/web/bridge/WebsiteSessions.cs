@@ -63,8 +63,7 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000, 
 
                 if (this._spectateEntries.Count >= spectateCapacity) return null;
                 var spectateToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-                var expires = now.Add(SpectateIdleLifetime);
-                this._spectateEntries.Add(Hash(spectateToken), new Session(trimmed, password, expires, expires, authMethod, googleVerifiedAtUtc));
+                this._spectateEntries.Add(Hash(spectateToken), new Session(trimmed, password, now.AddHours(8), now.Add(SpectateIdleLifetime), authMethod, googleVerifiedAtUtc));
                 return spectateToken;
             }
 
@@ -102,6 +101,26 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000, 
             found.IdleUntil = now.Add(found.AuthMethod == WebsiteAuthMethod.DesktopSpectate ? SpectateIdleLifetime : TimeSpan.FromHours(1));
             session = found;
             return true;
+        }
+    }
+
+    /// <summary>Extends the idle deadline of an active desktop spectate session without extending its absolute lifetime.</summary>
+    internal void TouchSpectate(string? token)
+    {
+        if (token is not { Length: 64 } || !token.All(Uri.IsHexDigit)) return;
+        lock (this._gate)
+        {
+            var key = Hash(token);
+            if (!this._spectateEntries.TryGetValue(key, out var found)) return;
+            var now = clock.GetUtcNow();
+            if (found.IdleUntil <= now || found.Until <= now)
+            {
+                this._spectateEntries.Remove(key);
+                found.Revoke();
+                return;
+            }
+
+            found.IdleUntil = now.Add(SpectateIdleLifetime);
         }
     }
 
@@ -183,6 +202,20 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000, 
                 else if (this._entries.Remove(key, out var other))
                 {
                     revoked.Add(other);
+                }
+            }
+
+            foreach (var key in this._spectateEntries.Keys.ToArray())
+            {
+                var session = this._spectateEntries[key];
+                if (!string.Equals(session.LoginName, trimmed, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (this._spectateEntries.Remove(key, out var watchSession))
+                {
+                    revoked.Add(watchSession);
                 }
             }
         }

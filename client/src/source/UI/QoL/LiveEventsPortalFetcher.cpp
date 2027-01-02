@@ -407,8 +407,47 @@ void LiveEventsPortalFetcher::RedeemDesktopTicketAsync(
     }).detach();
 }
 
+bool LiveEventsPortalFetcher::CheckTicketTimeout(std::chrono::steady_clock::time_point now)
+{
+    if (!m_waitingForTicket)
+    {
+        return false;
+    }
+
+    if (m_ticketRequestSentAt != std::chrono::steady_clock::time_point{}
+        && now - m_ticketRequestSentAt >= kLiveEventsTicketTimeout)
+    {
+        m_waitingForTicket = false;
+        m_ticketRequestSentAt = {};
+        m_lastTicketError = "timeout";
+        return true;
+    }
+
+    return false;
+}
+
+bool LiveEventsPortalFetcher::HandleHttpUnauthorized(bool allowRetry)
+{
+    WipeString(m_sessionCookie);
+    if (allowRetry && !m_retriedAfter401)
+    {
+        m_retriedAfter401 = true;
+        m_lastTicketError.clear();
+        BeginTicketRequest();
+        return true;
+    }
+
+    m_lastTicketError = "unauthorized";
+    return false;
+}
+
 bool LiveEventsPortalFetcher::HandleTicketPacket(const std::uint8_t* data, std::size_t size)
 {
+    if (CheckTicketTimeout())
+    {
+        return false;
+    }
+
     if (!m_waitingForTicket)
     {
         return false;
@@ -426,6 +465,7 @@ bool LiveEventsPortalFetcher::HandleTicketPacket(const std::uint8_t* data, std::
     }
 
     m_waitingForTicket = false;
+    m_ticketRequestSentAt = {};
 
     std::size_t jsonLen = packetLen - 5;
     while (jsonLen > 0 && data[5 + jsonLen - 1] == 0)
@@ -526,11 +566,32 @@ bool LiveEventsPortalFetcher::ApplyPendingRedeemResult()
         WipeString(m_sessionCookie);
         m_sessionCookie = std::move(resp.sessionCookie);
         m_lastTicketError.clear();
+        m_retriedAfter401 = false;
     }
     else
     {
         WipeString(m_sessionCookie);
-        m_lastTicketError = (resp.httpStatus == 401 || resp.httpStatus == 403) ? "unauthorized" : "invalid_payload";
+        if (resp.httpStatus == 401 || resp.httpStatus == 403)
+        {
+            m_lastTicketError = "unauthorized";
+        }
+        else if (resp.httpStatus == 429 || resp.httpStatus == 503)
+        {
+            const nlohmann::json doc = nlohmann::json::parse(resp.body.begin(), resp.body.end(), nullptr, false);
+            if (doc.is_object() && doc.contains("error") && doc["error"].is_string()
+                && doc["error"].get<std::string>() == "spectate_pool_full")
+            {
+                m_lastTicketError = "spectate_pool_full";
+            }
+            else
+            {
+                m_lastTicketError = "invalid_payload";
+            }
+        }
+        else
+        {
+            m_lastTicketError = "invalid_payload";
+        }
     }
 
     WipeString(resp.sessionCookie);
@@ -540,11 +601,12 @@ bool LiveEventsPortalFetcher::ApplyPendingRedeemResult()
 
 bool LiveEventsPortalFetcher::ApplyPendingResult()
 {
+    const bool timedOut = CheckTicketTimeout();
     const bool redeemed = ApplyPendingRedeemResult();
 
     if (!m_pendingSlot)
     {
-        return redeemed;
+        return redeemed || timedOut;
     }
 
     std::uint64_t gen = 0;
@@ -553,7 +615,7 @@ bool LiveEventsPortalFetcher::ApplyPendingResult()
         std::lock_guard<std::mutex> lock(m_pendingSlot->mutex);
         if (!m_pendingSlot->hasResult)
         {
-            return redeemed;
+            return redeemed || timedOut;
         }
         m_pendingSlot->hasResult = false;
         gen = m_pendingSlot->generation;
@@ -563,7 +625,7 @@ bool LiveEventsPortalFetcher::ApplyPendingResult()
     // Discard stale responses from before CancelAndClear() or a newer request.
     if (gen != m_fetchGeneration.load())
     {
-        return redeemed;
+        return redeemed || timedOut;
     }
 
     if (resp.httpStatus == 200 && !resp.body.empty() && resp.body.size() <= kMaxLiveEventsRoomsBytes)
@@ -585,6 +647,8 @@ void LiveEventsPortalFetcher::CancelAndClear()
     ++m_fetchGeneration;
     ++m_redeemGeneration;
     m_waitingForTicket = false;
+    m_ticketRequestSentAt = {};
+    m_retriedAfter401 = false;
     WipeString(m_sessionCookie);
     m_lastTicketError.clear();
     if (m_pendingSlot)

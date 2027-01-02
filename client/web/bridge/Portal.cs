@@ -1333,6 +1333,27 @@ internal sealed class Portal(
         using var socket = await context.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, stopping, session.RevokedToken, session.StreamRevokedToken);
         using var sending = new SemaphoreSlim(1, 1);
+        var lastTouchTicks = Environment.TickCount64;
+        const long touchIntervalMs = 60_000;
+        void TouchSpectateIfDue()
+        {
+            if (session.AuthMethod != WebsiteAuthMethod.DesktopSpectate)
+            {
+                return;
+            }
+
+            var nowTicks = Environment.TickCount64;
+            var previousTicks = Interlocked.Read(ref lastTouchTicks);
+            if (nowTicks - previousTicks < touchIntervalMs)
+            {
+                return;
+            }
+
+            if (Interlocked.CompareExchange(ref lastTouchTicks, nowTicks, previousTicks) == previousTicks)
+            {
+                this._sessions.TouchSpectate(token);
+            }
+        }
 
         var listener = Task.Run(async () =>
         {
@@ -1353,6 +1374,7 @@ internal sealed class Portal(
                     break;
                 }
 
+                TouchSpectateIfDue();
                 var pong = "{\"type\":\"pong\"}"u8.ToArray();
                 await sending.WaitAsync(stop.Token).ConfigureAwait(false);
                 try
@@ -1386,6 +1408,7 @@ internal sealed class Portal(
                 var msgType = header[0] == (byte)LiveSpectatorFrameKind.Message
                     ? System.Net.WebSockets.WebSocketMessageType.Text
                     : System.Net.WebSockets.WebSocketMessageType.Binary;
+                TouchSpectateIfDue();
                 await sending.WaitAsync(stop.Token).ConfigureAwait(false);
                 try
                 {
@@ -2655,18 +2678,13 @@ internal sealed class Portal(
     }
 
     private Task<IResult> DesktopTicketRedeemAsync(HttpContext context) =>
-        this.ForwardDesktopRedeemAsync(context, "api/website/login-ticket/desktop/redeem");
+        this.ForwardDesktopRedeemAsync(context, "api/website/login-ticket/desktop/redeem", allowWatchSession: false);
 
     private Task<IResult> DesktopWatchTicketRedeemAsync(HttpContext context) =>
-        this.ForwardDesktopRedeemAsync(context, "api/website/login-ticket/watch-redeem");
+        this.ForwardDesktopRedeemAsync(context, "api/website/login-ticket/watch-redeem", allowWatchSession: true);
 
-    private async Task<IResult> ForwardDesktopRedeemAsync(HttpContext context, string upstreamPath)
+    private async Task<IResult> ForwardDesktopRedeemAsync(HttpContext context, string upstreamPath, bool allowWatchSession)
     {
-        if (string.IsNullOrEmpty(this.ApiKey))
-        {
-            return Results.Json(new { error = "temporary" }, statusCode: 503);
-        }
-
         if (this.HasRejectedAdminAuthHeader(context))
         {
             return Results.Json(new { error = "login" }, statusCode: 401);
@@ -2697,13 +2715,30 @@ internal sealed class Portal(
             serverId = Field("serverId", 64),
             season = Field("season", 16),
         };
+        string? baseUrlOverride;
+        string? resolvedSeason;
+        IResult? seasonError;
+        var seasonResolved = !string.IsNullOrEmpty(payload.season)
+            ? this.TryResolveSeasonApiBaseUrl(payload.season, out baseUrlOverride, out resolvedSeason, out seasonError)
+            : this.TryResolveTargetApiBaseUrl(context, allowSecondary: true, out baseUrlOverride, out resolvedSeason, out seasonError);
+        if (!seasonResolved)
+        {
+            return seasonError!;
+        }
+
+        var apiKey = this.ResolveApiKeyForSeason(resolvedSeason);
+        if (string.IsNullOrEmpty(apiKey))
+        {
+            return Results.Json(new { error = "temporary" }, statusCode: 503);
+        }
+
         try
         {
-            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, upstreamPath, payload), context.RequestAborted).ConfigureAwait(false);
+            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, upstreamPath, payload, apiKey: apiKey, baseUrl: baseUrlOverride), context.RequestAborted).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
             if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest && text.StartsWith('{'))
             {
-                if (response.StatusCode == HttpStatusCode.OK && WebsiteSessions.IsSameOrigin(context))
+                if (allowWatchSession && response.StatusCode == HttpStatusCode.OK && WebsiteSessions.IsSameOrigin(context))
                 {
                     var existingToken = context.Request.Cookies[WebsiteSessions.CookieName];
                     var keepExistingSession = this._sessions.TryGet(existingToken, out var existingSession)
@@ -2719,11 +2754,21 @@ internal sealed class Portal(
                                 && loginEl.GetString()?.Trim() is { Length: > 0 } redeemedLogin)
                             {
                                 var token = this._sessions.Create(redeemedLogin, string.Empty, WebsiteAuthMethod.DesktopSpectate);
-                                if (token is not null)
+                                if (token is null)
                                 {
-                                    this._sessions.Remove(existingToken);
-                                    WebsiteSessions.SetCookie(context, token, WebsiteSessions.SpectateIdleLifetime);
+                                    context.Response.Headers.CacheControl = "no-store";
+                                    return Results.Json(
+                                        new
+                                        {
+                                            error = "spectate_pool_full",
+                                            messageEn = "Too many people are watching live events right now. Try again shortly.",
+                                            messageVi = "Hi\u1EC7n c\u00F3 qu\u00E1 nhi\u1EC1u ng\u01B0\u1EDDi \u0111ang xem tr\u1EF1c ti\u1EBFp s\u1EF1 ki\u1EC7n. Vui l\u00F2ng th\u1EED l\u1EA1i sau.",
+                                        },
+                                        statusCode: StatusCodes.Status503ServiceUnavailable);
                                 }
+
+                                this._sessions.Remove(existingToken);
+                                WebsiteSessions.SetCookie(context, token, WebsiteSessions.SpectateIdleLifetime);
                             }
                         }
                         catch (JsonException)
@@ -3082,7 +3127,16 @@ internal sealed class Portal(
             return false;
         }
 
-        var raw = seasonValues[0]?.Trim();
+        return this.TryResolveSeasonApiBaseUrl(seasonValues[0], out baseUrlOverride, out resolvedSeason, out errorResult);
+    }
+
+    private bool TryResolveSeasonApiBaseUrl(string? rawSeason, out string? baseUrlOverride, out string? resolvedSeason, out IResult? errorResult)
+    {
+        baseUrlOverride = null;
+        resolvedSeason = null;
+        errorResult = null;
+
+        var raw = rawSeason?.Trim();
         if (string.IsNullOrEmpty(raw))
         {
             return true;

@@ -105,6 +105,7 @@ std::string CLiveEventsWatchWindow::BuildSpectateWsUrl(
         url.append(UrlEncodeComponent(value));
     };
     appendParam("realm", realm);
+    appendParam("season", realm);
     appendParam("roomId", roomId);
     return url;
 }

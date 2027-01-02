@@ -6,6 +6,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -17,6 +18,7 @@ namespace UI::QoL
 {
 inline constexpr std::size_t kMaxLiveEventsRoomsBytes = 65536;        // 64 KB hard cap for /portal/live-events/rooms
 inline constexpr std::size_t kMaxLiveEventsTicketRedeemBytes = 16384; // 16 KB hard cap for /portal/desktop-ticket/redeem
+inline constexpr std::chrono::seconds kLiveEventsTicketTimeout{10};
 
 struct LiveEventsRoomsFetchResponse
 {
@@ -61,13 +63,34 @@ public:
     }
 
     /// Marks that a live-event watch ticket reply (`C2 F5 8C`) was requested by the user.
-    void BeginTicketRequest() noexcept { m_waitingForTicket = true; }
+    void BeginTicketRequest(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) noexcept
+    {
+        m_waitingForTicket = true;
+        m_ticketRequestSentAt = now;
+    }
 
     /// Clears the pending watch ticket request flag so unsolicited `F5 8C` packets are ignored.
-    void ClearTicketRequest() noexcept { m_waitingForTicket = false; }
+    void ClearTicketRequest() noexcept
+    {
+        m_waitingForTicket = false;
+        m_ticketRequestSentAt = {};
+    }
 
-    /// True while awaiting a single `C2 F5 8C` reply after `BeginTicketRequest()`.
-    [[nodiscard]] bool IsWaitingForTicket() const noexcept { return m_waitingForTicket; }
+    /// Checks whether a pending ticket request has exceeded the timeout window (default 10s).
+    /// When timed out, clears `m_waitingForTicket`, sets `m_lastTicketError = "timeout"`, and returns true.
+    bool CheckTicketTimeout(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+
+    /// Handles an HTTP 401 from a live-event request by wiping the in-memory session cookie.
+    /// Triggers one fresh ticket request (`BeginTicketRequest()`) and returns true when retry is allowed.
+    bool HandleHttpUnauthorized(bool allowRetry = true);
+
+    /// True while awaiting a single `C2 F5 8C` reply after `BeginTicketRequest()` and before timeout.
+    [[nodiscard]] bool IsWaitingForTicket() const noexcept
+    {
+        return m_waitingForTicket
+            && (m_ticketRequestSentAt == std::chrono::steady_clock::time_point{}
+                || std::chrono::steady_clock::now() - m_ticketRequestSentAt < kLiveEventsTicketTimeout);
+    }
 
     /// Starts an asynchronous background fetch (detached thread) using the injected fetcher or libcurl.
     void RequestAsyncFetch(std::string_view realm);
@@ -121,7 +144,9 @@ private:
     std::shared_ptr<PendingRedeemSlot> m_pendingRedeemSlot;
     std::string m_sessionCookie;
     std::string m_lastTicketError;
+    std::chrono::steady_clock::time_point m_ticketRequestSentAt{};
     bool m_waitingForTicket = false;
+    bool m_retriedAfter401 = false;
 };
 
 [[nodiscard]] LiveEventsPortalFetcher& GlobalLiveEventsPortalFetcher();

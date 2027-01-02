@@ -63,7 +63,7 @@ LiveEventError LiveEvents3dState::ParseErrorCode(std::string_view code) noexcept
     if (code == "unauthorized") return LiveEventError::Unauthorized;
     if (code == "room_not_found") return LiveEventError::RoomNotFound;
     if (code == "wrong_season") return LiveEventError::WrongSeason;
-    if (code == "cap_reached") return LiveEventError::CapReached;
+    if (code == "cap_reached" || code == "spectate_pool_full") return LiveEventError::CapReached;
     if (code == "too_slow") return LiveEventError::TooSlow;
     if (code == "read_only") return LiveEventError::ReadOnlyViolation;
     if (code == "disconnected") return LiveEventError::Disconnected;

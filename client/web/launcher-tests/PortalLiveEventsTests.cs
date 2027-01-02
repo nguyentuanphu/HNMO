@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using HNMO.Interfaces;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -117,12 +118,20 @@ public sealed class PortalLiveEventsTests
                 Assert.That(foreignResponse.Headers.Contains("Set-Cookie"), Is.False);
             });
 
-            // Same-origin browser with X-HNMO-Session: 1 -> sets DesktopSpectate session cookie.
+            // Same-origin browser with X-HNMO-Session: 1 on launcher /redeem must NOT mint a watch cookie.
             using var sameOriginCookies = new HttpClientHandler { CookieContainer = new CookieContainer() };
             using var sameOriginClient = new HttpClient(sameOriginCookies) { BaseAddress = new Uri(address) };
             sameOriginClient.DefaultRequestHeaders.Add("X-HNMO-Session", "1");
             sameOriginClient.DefaultRequestHeaders.Add("Origin", address);
-            var redeemResponse = await sameOriginClient.PostAsJsonAsync("/portal/desktop-ticket/redeem", payload);
+            var launcherOptInResponse = await sameOriginClient.PostAsJsonAsync("/portal/desktop-ticket/redeem", payload);
+            Assert.Multiple(() =>
+            {
+                Assert.That(launcherOptInResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                Assert.That(launcherOptInResponse.Headers.Contains("Set-Cookie"), Is.False);
+            });
+
+            // Same-origin browser with X-HNMO-Session: 1 on /watch-redeem -> sets DesktopSpectate session cookie.
+            var redeemResponse = await sameOriginClient.PostAsJsonAsync("/portal/desktop-ticket/watch-redeem", payload);
             Assert.Multiple(() =>
             {
                 Assert.That(redeemResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
@@ -229,6 +238,180 @@ public sealed class PortalLiveEventsTests
         });
     }
 
+    /// <summary>TouchSpectate keeps an active stream alive past 10 minutes without eviction when another watcher joins.</summary>
+    [Test]
+    public void WebsiteSessions_TouchSpectateKeepsSessionAlivePastTenMinutes()
+    {
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var sessions = new WebsiteSessions(clock, capacity: 4, spectateCapacity: 2);
+
+        var activeWatcher = sessions.Create("ann", string.Empty, WebsiteAuthMethod.DesktopSpectate);
+        Assert.That(activeWatcher, Is.Not.Null);
+
+        clock.Advance(TimeSpan.FromMinutes(5));
+        sessions.TouchSpectate(activeWatcher);
+        clock.Advance(TimeSpan.FromMinutes(5));
+        sessions.TouchSpectate(activeWatcher);
+        clock.Advance(TimeSpan.FromMinutes(5));
+        sessions.TouchSpectate(activeWatcher);
+
+        // 15 minutes have elapsed since creation; another watcher joining must not evict ann.
+        var secondWatcher = sessions.Create("bob", string.Empty, WebsiteAuthMethod.DesktopSpectate);
+        Assert.Multiple(() =>
+        {
+            Assert.That(secondWatcher, Is.Not.Null);
+            Assert.That(sessions.TryGet(activeWatcher, out var active), Is.True);
+            Assert.That(active?.AuthMethod, Is.EqualTo(WebsiteAuthMethod.DesktopSpectate));
+        });
+
+        // After the 8-hour hard cap, even a touched session expires.
+        clock.Advance(TimeSpan.FromHours(8));
+        Assert.That(sessions.TryGet(activeWatcher, out _), Is.False);
+    }
+
+    /// <summary>Changing an account password revokes its active desktop spectate watch sessions.</summary>
+    [Test]
+    public void WebsiteSessions_OnPasswordChangedRevokesWatchSessions()
+    {
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var sessions = new WebsiteSessions(clock, capacity: 4, spectateCapacity: 4);
+
+        var passwordSession = sessions.Create("ann", "oldpw", WebsiteAuthMethod.Password);
+        var watchSession = sessions.Create("ann", string.Empty, WebsiteAuthMethod.DesktopSpectate);
+        var otherWatchSession = sessions.Create("bob", string.Empty, WebsiteAuthMethod.DesktopSpectate);
+        Assert.Multiple(() =>
+        {
+            Assert.That(sessions.TryGet(watchSession, out var watch), Is.True);
+            Assert.That(watch?.RevokedToken.IsCancellationRequested, Is.False);
+        });
+
+        sessions.TryGet(watchSession, out var annWatch);
+        sessions.OnPasswordChanged("ann", passwordSession, "newpw");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sessions.TryGet(passwordSession, out _), Is.True);
+            Assert.That(sessions.TryGet(watchSession, out _), Is.False);
+            Assert.That(annWatch?.RevokedToken.IsCancellationRequested, Is.True);
+            Assert.That(sessions.TryGet(otherWatchSession, out _), Is.True);
+        });
+    }
+
+    /// <summary>Second-season desktop watch tickets route to that season's base URL and API key.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task DesktopWatchTicketRedeem_RoutesSecondarySeasonToSecondaryBaseUrlAndApiKeyAsync()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "hnmo-watch-season-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        await File.WriteAllTextAsync(Path.Combine(folder, "key"), "s6-key");
+
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddRateLimiter(options => options.AddFixedWindowLimiter("per-visitor", limiter => { limiter.PermitLimit = 1000; limiter.Window = TimeSpan.FromMinutes(1); }));
+        await using var app = builder.Build();
+        var backend = new LiveEventsBackend();
+        using var api = new HttpClient(backend);
+        app.UseRouting();
+        app.UseRateLimiter();
+        var options = new PortalOptions
+        {
+            ApiBaseUrl = "http://s6.test/",
+            ApiKeyFile = "key",
+            SecondaryApiBaseUrls = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                [HnmoSeasonInstance.SeasonNine] = "http://s9.test/",
+            },
+            SecondaryApiKeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                [HnmoSeasonInstance.SeasonNine] = "s9-key",
+            },
+        };
+        Portal.Map(app, new Portal(options, folder, api, NullLogger<Portal>.Instance));
+
+        try
+        {
+            await app.StartAsync();
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            using var cookies = new HttpClientHandler { CookieContainer = new CookieContainer() };
+            using var browser = new HttpClient(cookies) { BaseAddress = new Uri(address) };
+            browser.DefaultRequestHeaders.Add("X-HNMO-Session", "1");
+            browser.DefaultRequestHeaders.Add("Origin", address);
+
+            var payload = new { loginName = "ann", ticket = "s9-ticket", serverId = "srv9", season = "s9" };
+            var response = await browser.PostAsJsonAsync("/portal/desktop-ticket/watch-redeem", payload);
+            Assert.Multiple(() =>
+            {
+                Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                Assert.That(backend.LastUri?.ToString(), Is.EqualTo("http://s9.test/api/website/login-ticket/watch-redeem"));
+                Assert.That(backend.LastApiKey, Is.EqualTo("s9-key"));
+                Assert.That(response.Headers.Contains("Set-Cookie"), Is.True);
+            });
+        }
+        finally
+        {
+            await app.StopAsync();
+            Directory.Delete(folder, true);
+        }
+    }
+
+    /// <summary>When the spectate session pool is full, watch-redeem returns 503 with spectate_pool_full instead of 200 without a cookie.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task DesktopWatchTicketRedeem_Returns503WhenSpectatePoolIsFullAsync()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "hnmo-watch-pool-full-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        await File.WriteAllTextAsync(Path.Combine(folder, "key"), "operator-key");
+
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddRateLimiter(options => options.AddFixedWindowLimiter("per-visitor", limiter => { limiter.PermitLimit = 10000; limiter.Window = TimeSpan.FromMinutes(1); }));
+        await using var app = builder.Build();
+        var backend = new LiveEventsBackend();
+        using var api = new HttpClient(backend);
+        app.UseRouting();
+        app.UseRateLimiter();
+        Portal.Map(app, new Portal(new PortalOptions { ApiBaseUrl = "http://s6.test/", ApiKeyFile = "key" }, folder, api, NullLogger<Portal>.Instance));
+
+        try
+        {
+            await app.StartAsync();
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+
+            for (var i = 0; i < WebsiteSessions.MaxSpectateSessions; i++)
+            {
+                backend.RedeemLoginName = $"u{i}";
+                using var fillClient = new HttpClient(new HttpClientHandler { UseCookies = false }) { BaseAddress = new Uri(address) };
+                fillClient.DefaultRequestHeaders.Add("X-HNMO-Session", "1");
+                fillClient.DefaultRequestHeaders.Add("Origin", address);
+                var fillResponse = await fillClient.PostAsJsonAsync("/portal/desktop-ticket/watch-redeem", new { loginName = $"u{i}", ticket = "tkt", serverId = "srv1", season = "s6" });
+                Assert.That(fillResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            }
+
+            backend.RedeemLoginName = "overflow";
+            using var overflowClient = new HttpClient(new HttpClientHandler { UseCookies = false }) { BaseAddress = new Uri(address) };
+            overflowClient.DefaultRequestHeaders.Add("X-HNMO-Session", "1");
+            overflowClient.DefaultRequestHeaders.Add("Origin", address);
+            var overflowResponse = await overflowClient.PostAsJsonAsync("/portal/desktop-ticket/watch-redeem", new { loginName = "overflow", ticket = "tkt", serverId = "srv1", season = "s6" });
+            var overflowBody = await overflowResponse.Content.ReadAsStringAsync();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(overflowResponse.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+                Assert.That(overflowBody, Does.Contain("\"error\":\"spectate_pool_full\""));
+                Assert.That(overflowResponse.Headers.Contains("Set-Cookie"), Is.False);
+            });
+        }
+        finally
+        {
+            await app.StopAsync();
+            Directory.Delete(folder, true);
+        }
+    }
+
     private sealed class ManualTimeProvider(DateTimeOffset now) : TimeProvider
     {
         private DateTimeOffset _now = now;
@@ -244,8 +427,17 @@ public sealed class PortalLiveEventsTests
 
         public string? LastPlayerLogin { get; set; }
 
+        public string? LastApiKey { get; set; }
+
+        public string RedeemLoginName { get; set; } = "ann";
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            this.LastUri = request.RequestUri;
+            this.LastApiKey = request.Headers.TryGetValues("X-Api-Key", out var apiKeys)
+                ? apiKeys.FirstOrDefault()
+                : null;
+
             if (request.RequestUri?.AbsolutePath == "/api/website/account/overview")
             {
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
@@ -258,11 +450,10 @@ public sealed class PortalLiveEventsTests
             {
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = JsonContent.Create(new { loginName = "ann", ok = true }),
+                    Content = JsonContent.Create(new { loginName = this.RedeemLoginName, ok = true }),
                 });
             }
 
-            this.LastUri = request.RequestUri;
             this.LastPlayerLogin = request.Headers.TryGetValues("X-HNMO-Player-Login", out var values)
                 ? values.FirstOrDefault()
                 : null;
