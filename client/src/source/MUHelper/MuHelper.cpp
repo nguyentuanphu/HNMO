@@ -523,7 +523,7 @@ namespace MUHelper
     {
         m_iNoHitTarget = -1;
         m_noHitStartedAt = {};
-        m_lastTargetAnswerAt = {};
+        m_awaitingAnswerSince = {};
         m_lastAttackCallAt = {};
     }
 
@@ -537,7 +537,7 @@ namespace MUHelper
         {
             m_iNoHitTarget = iTargetId;
             m_noHitStartedAt = m_now;
-            m_lastTargetAnswerAt = m_now;
+            m_awaitingAnswerSince = m_now;
         }
         else
         {
@@ -545,9 +545,9 @@ namespace MUHelper
             {
                 m_noHitStartedAt = m_now;
             }
-            if (m_lastTargetAnswerAt == std::chrono::steady_clock::time_point{})
+            if (m_awaitingAnswerSince == std::chrono::steady_clock::time_point{})
             {
-                m_lastTargetAnswerAt = m_now;
+                m_awaitingAnswerSince = m_now;
             }
         }
     }
@@ -2292,8 +2292,8 @@ namespace MUHelper
         }
         else
         {
-            const bool bNoAnswerTimeout = m_lastTargetAnswerAt != std::chrono::steady_clock::time_point{}
-                                          && (m_now - m_lastTargetAnswerAt) >= TARGET_NO_HIT_TIMEOUT;
+            const bool bNoAnswerTimeout = m_awaitingAnswerSince != std::chrono::steady_clock::time_point{}
+                                          && (m_now - m_awaitingAnswerSince) >= TARGET_NO_HIT_TIMEOUT;
             const bool bMissOnlyTimeout = m_noHitStartedAt != std::chrono::steady_clock::time_point{}
                                           && (m_now - m_noHitStartedAt) >= TARGET_MISS_ONLY_TIMEOUT;
             if (bNoAnswerTimeout || bMissOnlyTimeout)
@@ -2606,7 +2606,7 @@ namespace MUHelper
 
         if (iTargetId == m_iNoHitTarget)
         {
-            m_lastTargetAnswerAt = m_now;
+            m_awaitingAnswerSince = {};
             if (damage > 0)
             {
                 m_noHitStartedAt = m_now;

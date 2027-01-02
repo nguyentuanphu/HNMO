@@ -1884,3 +1884,52 @@ TEST_CASE("Multiple targets can be excluded simultaneously without clobbering ea
     REQUIRE(submittedCasts.size() == castsBeforeDrop124 + 2);
     CHECK(submittedCasts.back().second == 124);
 }
+
+TEST_CASE("Answered target stays selected through 6 seconds of Busy without a new cast [helper_actions]")
+{
+    HelperActionFixture fixture;
+    fixture.Tick(std::chrono::milliseconds(0));
+    REQUIRE(submittedCasts.size() == 1);
+    CHECK(submittedCasts.back().second == 123);
+
+    // Server answers with real damage, clearing the no-answer timer.
+    MUHelper::g_MuHelper.RecordTargetHit(123, 100);
+
+    // 6 s of Busy (ticking every 1 s so Attack() stays active) must NOT drop the target.
+    targetCastResults[123] = GameLogic::Automation::SkillResult::Busy;
+    for (int s = 1; s <= 6; ++s)
+    {
+        fixture.Tick(std::chrono::seconds(1));
+        REQUIRE(submittedCasts.size() == static_cast<std::size_t>(1 + s));
+        CHECK(submittedCasts.back().second == 123);
+    }
+
+    // Resume casting, answer with a miss (damage == 0), then 6 more seconds of Busy: target still stays.
+    targetCastResults.erase(123);
+    fixture.Tick(std::chrono::seconds(1));
+    REQUIRE(submittedCasts.size() == 8);
+    CHECK(submittedCasts.back().second == 123);
+    MUHelper::g_MuHelper.RecordTargetHit(123, 0);
+
+    targetCastResults[123] = GameLogic::Automation::SkillResult::Busy;
+    for (int s = 1; s <= 6; ++s)
+    {
+        fixture.Tick(std::chrono::seconds(1));
+        REQUIRE(submittedCasts.size() == static_cast<std::size_t>(8 + s));
+        CHECK(submittedCasts.back().second == 123);
+    }
+
+    // Once casting resumes with no server answer, the 5 s no-answer timeout starts at that cast.
+    targetCastResults.erase(123);
+    fixture.Tick(std::chrono::seconds(1));
+    REQUIRE(submittedCasts.size() == 15);
+    CHECK(submittedCasts.back().second == 123);
+    for (int s = 1; s <= 4; ++s)
+    {
+        fixture.Tick(std::chrono::seconds(1));
+        REQUIRE(submittedCasts.size() == static_cast<std::size_t>(15 + s));
+        CHECK(submittedCasts.back().second == 123);
+    }
+    fixture.Tick(std::chrono::seconds(1));
+    CHECK(submittedCasts.size() == 19);
+}
