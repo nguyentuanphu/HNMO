@@ -289,6 +289,13 @@ mark, .mark {
   --bs-btn-active-border-color: var(--hn-brand-hover);
 }
 
+.btn.btn-outline-primary:hover,
+.btn.btn-outline-primary:focus-visible,
+.btn.btn-outline-primary:active,
+.btn.btn-outline-primary.active {
+  color: var(--hn-brand-contrast);
+}
+
 /* Warnings (deactivate, pause, reload) are soft amber instead of loud yellow. */
 .btn-warning,
 .btn-outline-warning {
