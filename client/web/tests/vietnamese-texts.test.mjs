@@ -76,3 +76,39 @@ test('items, monsters and maps have the names of the server', () => {
   assert.ok(compared > 1000, `${compared} names were compared`);
   assert.deepEqual(wrong, []);
 });
+
+test('equal keys in vi.json and Game.vi.resx stay in sync (with explicit placeholder allowlist)', () => {
+  const resxPath = path.resolve(root, '../src/Localization/Game.vi.resx');
+  const unescapeXml = (s) => s
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&apos;', "'")
+    .replaceAll('&amp;', '&');
+  const resxEntries = [...fs.readFileSync(resxPath, 'utf8').matchAll(/<data name="([^"]+)"[^>]*>\s*<value>([\s\S]*?)<\/value>/g)]
+    .map(([, k, v]) => [unescapeXml(k), unescapeXml(v)]);
+
+  // Short explicit allowlist: desktop {item:...} tokens, C++ uint64_t %llu, and combo messages without [0x%02X].
+  const allowed = new Set([
+    'Jewel of Bless',
+    'Jewel of Soul',
+    'Jewel of Life',
+    'Jewel of Creation',
+    'Jewel of Guardian',
+    'Jewel of Chaos',
+    'Obtained %d Exp',
+    'Master EXP achievement %d',
+    'Combination script does not match. [0x%02X]',
+    'Combination window is already open. [0x%02X]',
+    'You cannot combine while personal store is open. [0x%02X]',
+  ]);
+
+  const drifted = [];
+  for (const [key, resxValue] of resxEntries) {
+    if (allowed.has(key)) continue;
+    if (texts[key] !== undefined && texts[key] !== resxValue) {
+      drifted.push([key, texts[key], resxValue]);
+    }
+  }
+  assert.deepEqual(drifted, []);
+});
