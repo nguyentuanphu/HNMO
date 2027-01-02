@@ -118,22 +118,32 @@ test('a click on another player attacks only with Ctrl', async ({ browser }) => 
     const heroCellOf = (page: Page) => page.evaluate(() => (window as unknown as { __game: { online?: { hero: { cell: { x: number; y: number } } } } }).__game.online?.hero.cell ?? null);
     const walkOut = async (page: Page) => {
       await expect(async () => {
-        for (const goal of [{ x: 134, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }]) {
+        // Walk just past the Lorencia north gate safe-zone border first (avoiding the deeper Bull Fighter spawns at y=70).
+        for (const goal of [{ x: 134, y: 100 }, { x: 134, y: 94 }, { x: 155, y: 85 }]) {
           await expect(async () => {
             const started = await page.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), goal);
             expect(started).toBe(true);
           }).toPass({ timeout: 30_000 });
           await expect.poll(() => page.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
+          if (!(await isSafeZone(page))) return;
         }
         const safe = await isSafeZone(page);
         const cell = await heroCellOf(page);
         expect(safe, `player still in safe zone at ${JSON.stringify(cell)}`).toBe(false);
       }).toPass({ timeout: 3 * 60_000 });
     };
+    const ensureBothOutsideAndNear = async () => {
+      const [safeA, safeB] = await Promise.all([isSafeZone(a), isSafeZone(b)]);
+      if (safeA || safeB) {
+        await Promise.all([safeA ? walkOut(a) : Promise.resolve(), safeB ? walkOut(b) : Promise.resolve()]);
+        await walkIntoView(a, b);
+        await expect.poll(() => b.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
+      }
+    };
     await Promise.all([walkOut(a), walkOut(b)]);
-    expect(await isSafeZone(a), `attacker must leave safe zone before PvP (at ${JSON.stringify(await heroCellOf(a))})`).toBe(false);
     await walkIntoView(a, b);
     await expect.poll(() => b.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
+    await ensureBothOutsideAndNear();
     expect(await isSafeZone(a), `attacker must stay outside safe zone before PvP (at ${JSON.stringify(await heroCellOf(a))})`).toBe(false);
     expect(await isSafeZone(b), `defender must also be outside safe zone before PvP (at ${JSON.stringify(await heroCellOf(b))})`).toBe(false);
     const enemy = await nameOf(b);
@@ -147,20 +157,12 @@ test('a click on another player attacks only with Ctrl', async ({ browser }) => 
     });
     const id = await a.evaluate((name) => [...(window as unknown as Win).__game.online.characters].find(([, c]) => c.name === name)?.[0], enemy);
 
+    await ensureBothOutsideAndNear();
     const peacePoint = await waitForStandingTargetPoint(a, b, enemy);
     await clickAt(a, peacePoint);
     await a.waitForTimeout(2_000);
     expect(await targetOf(a)).not.toBe(enemy);
     expect(await a.evaluate(() => (window as unknown as Win).__hits)).not.toContain(id);
-
-    const ensureBothOutsideAndNear = async () => {
-      const [safeA, safeB] = await Promise.all([isSafeZone(a), isSafeZone(b)]);
-      if (safeA || safeB) {
-        await Promise.all([safeA ? walkOut(a) : Promise.resolve(), safeB ? walkOut(b) : Promise.resolve()]);
-        await walkIntoView(a, b);
-        await expect.poll(() => b.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
-      }
-    };
 
     await a.keyboard.down('Control');
     await expect(async () => {
