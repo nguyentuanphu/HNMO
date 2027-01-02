@@ -37,6 +37,7 @@ public sealed class PartyManager(GameConfiguration configuration) : IPartyManage
 
         lock (this._lock)
         {
+            this._parties.RemoveAll(x => x.IsClosed);
             this._parties.Add(party);
         }
 
@@ -59,6 +60,13 @@ public sealed class PartyManager(GameConfiguration configuration) : IPartyManage
         else
         {
             party.Remove(player);
+            if (party.IsClosed)
+            {
+                lock (this._lock)
+                {
+                    this._parties.Remove(party);
+                }
+            }
         }
     }
 
