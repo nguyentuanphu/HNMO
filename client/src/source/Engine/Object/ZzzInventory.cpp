@@ -16,6 +16,7 @@
 #include "Engine/Object/ZzzInventory.h"
 #include "UI/Inventory/EquipmentMoveLock.h"
 #include "UI/Hnmo/HnmoDropGuideWindow.h"
+#include "Data/GameConfig/GameConfig.h"
 #include "Engine/Object/ItemOptionLines.h"
 #include "Engine/Object/ItemTooltipText.h"
 #include "Engine/Object/ItemTooltipValues.h"
