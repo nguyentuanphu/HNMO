@@ -206,7 +206,7 @@ public class GuildServer : IGuildServer
     }
 
     /// <inheritdoc/>
-    public async ValueTask CreateGuildMemberAsync(uint guildId, Guid characterId, string characterName, GuildPosition role, byte serverId)
+    public async ValueTask<bool> CreateGuildMemberAsync(uint guildId, Guid characterId, string characterName, GuildPosition role, byte serverId)
     {
         using var relationshipLock = await this._relationshipChangeLock.LockAsync().ConfigureAwait(false);
         try
@@ -222,7 +222,7 @@ public class GuildServer : IGuildServer
                         characterId,
                         existingGuild.Key,
                         guildId);
-                    return;
+                    return false;
                 }
 
                 var guildMember = guild.DatabaseContext.CreateNew<GuildMember>();
@@ -239,25 +239,30 @@ public class GuildServer : IGuildServer
                 catch (Exception saveEx)
                 {
                     guild.Guild.Members.Remove(guildMember);
+                    guild.DatabaseContext.Detach(guildMember);
                     this._logger.LogError(saveEx, "Error when saving new guild member {CharacterName} ({CharacterId}) in guild {GuildId}.", characterName, characterId, guildId);
-                    return;
+                    return false;
                 }
 
                 if (!saved)
                 {
                     guild.Guild.Members.Remove(guildMember);
+                    guild.DatabaseContext.Detach(guildMember);
                     this._logger.LogWarning("Saving guild member {CharacterName} ({CharacterId}) in guild {GuildId} returned false.", characterName, characterId, guildId);
-                    return;
+                    return false;
                 }
 
                 guild.Members.Add(characterId, new GuildListEntry { PlayerName = characterName, PlayerPosition = guildMember.Status, ServerId = serverId });
                 await this._changePublisher.AssignGuildToPlayerAsync(serverId, characterName, new GuildMemberStatus(guildId, guildMember.Status)).ConfigureAwait(false);
+                return true;
             }
+
+            return false;
         }
         catch (Exception ex)
         {
-            // Rollback?
             this._logger.LogError(ex, "Error when creating a guild member.");
+            return false;
         }
     }
 

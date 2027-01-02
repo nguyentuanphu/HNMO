@@ -239,7 +239,7 @@ public sealed class S9MatchingAndStoreSearchTests
                 created.Add((guild, character, name, position));
                 joining!.GuildStatus = new GuildMemberStatus(guild, position);
             })
-            .Returns(ValueTask.CompletedTask);
+            .Returns(ValueTask.FromResult(true));
         var context = CreateGameServer(guildServer.Object);
         var master = await PlayerAsync(context, 200).ConfigureAwait(false);
         master.GuildStatus = new GuildMemberStatus(guildId, GuildPosition.GuildMaster);
@@ -266,6 +266,30 @@ public sealed class S9MatchingAndStoreSearchTests
         Assert.That(applicant.GuildStatus?.GuildId, Is.EqualTo(guildId));
         Assert.That(accepted.Notices.Single(), Is.EqualTo((applicant, "accepted", master.Name)));
         Assert.That(board.ApplicantsOf(master, S9MatchingKind.Guild), Is.Empty);
+    }
+
+    [Test]
+    public async Task AGuildAcceptReturnsBusyWhenGuildServerRefusesOrFailsAsync()
+    {
+        const uint guildId = 78;
+        var guildServer = new Mock<IGuildServer>();
+        guildServer.Setup(g => g.GetGuildAsync(guildId)).ReturnsAsync(new HNMO.Persistence.BasicModel.Guild { Name = "Shield" });
+        guildServer.Setup(g => g.GetGuildListAsync(guildId)).ReturnsAsync(System.Collections.Immutable.ImmutableList.Create(new GuildListEntry { PlayerName = "Master" }));
+        guildServer.Setup(g => g.CreateGuildMemberAsync(It.IsAny<uint>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<GuildPosition>(), It.IsAny<byte>()))
+            .Returns(ValueTask.FromResult(false));
+
+        var context = CreateGameServer(guildServer.Object);
+        var master = await PlayerAsync(context, 200).ConfigureAwait(false);
+        master.GuildStatus = new GuildMemberStatus(guildId, GuildPosition.GuildMaster);
+        var applicant = await PlayerAsync(context, 50).ConfigureAwait(false);
+        var board = S9MatchingBoard.Of(context);
+
+        Assert.That((await board.PostAsync(master, S9MatchingKind.Guild, "Shield recruit", 1, 400).ConfigureAwait(false)).Success, Is.True);
+        var listing = board.ListingOf(master, S9MatchingKind.Guild)!;
+        Assert.That(board.Join(applicant, S9MatchingKind.Guild, listing.Id).Success, Is.True);
+
+        var result = await board.AcceptAsync(master, S9MatchingKind.Guild, applicant.Name).ConfigureAwait(false);
+        Assert.That(result.Error, Is.EqualTo(S9MatchingError.Busy));
     }
 
     /// <summary>A player can post or ask to join once per 3 seconds; the window gets a clear message.</summary>

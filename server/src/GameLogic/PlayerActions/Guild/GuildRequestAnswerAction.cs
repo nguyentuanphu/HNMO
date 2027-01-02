@@ -70,8 +70,8 @@ public class GuildRequestAnswerAction
 
         if (accept)
         {
-            await guildServer.CreateGuildMemberAsync(player.GuildStatus.GuildId, lastGuildRequester.SelectedCharacter.Id, lastGuildRequester.SelectedCharacter.Name, GuildPosition.NormalMember, ((IGameServerContext)player.GameContext).Id).ConfigureAwait(false);
-            if (lastGuildRequester.GuildStatus?.GuildId != player.GuildStatus.GuildId)
+            var joined = await guildServer.CreateGuildMemberAsync(player.GuildStatus.GuildId, lastGuildRequester.SelectedCharacter.Id, lastGuildRequester.SelectedCharacter.Name, GuildPosition.NormalMember, ((IGameServerContext)player.GameContext).Id).ConfigureAwait(false);
+            if (!joined)
             {
                 var refusal = lastGuildRequester.GuildStatus is not null
                     ? GuildRequestAnswerResult.AlreadyHaveGuild

@@ -33,9 +33,12 @@ public class GuildConcurrencyRaceTests : GuildTestBase
         Assert.That(guild2Id, Is.Not.Zero);
         Assert.That(guild1Id, Is.Not.EqualTo(guild2Id));
 
-        await Task.WhenAll(
+        var joinResults = await Task.WhenAll(
             this.GuildServer.CreateGuildMemberAsync(guild1Id, recruitId, "Recruit", GuildPosition.NormalMember, 0).AsTask(),
             this.GuildServer.CreateGuildMemberAsync(guild2Id, recruitId, "Recruit", GuildPosition.NormalMember, 0).AsTask()).ConfigureAwait(false);
+
+        Assert.That(joinResults.Count(r => r), Is.EqualTo(1), "Exactly one guild join must succeed.");
+        Assert.That(joinResults.Count(r => !r), Is.EqualTo(1), "The losing guild join must return false.");
 
         var guild1Members = (await this.GuildServer.GetGuildListAsync(guild1Id).ConfigureAwait(false)).ToList();
         var guild2Members = (await this.GuildServer.GetGuildListAsync(guild2Id).ConfigureAwait(false)).ToList();
@@ -85,7 +88,10 @@ public class GuildConcurrencyRaceTests : GuildTestBase
         guildContextMock.Setup(c => c.GuildWithNameExistsAsync(Moq.It.IsAny<string>())).Returns(ValueTask.FromResult(false));
         guildContextMock.Setup(c => c.CreateNew<HNMO.DataModel.Entities.Guild>()).Returns(guild);
         guildContextMock.Setup(c => c.CreateNew<HNMO.DataModel.Entities.GuildMember>(Moq.It.IsAny<object[]>()))
-            .Returns(() => new HNMO.Persistence.BasicModel.GuildMember());
+            .Returns((object[] args) => new HNMO.Persistence.BasicModel.GuildMember
+            {
+                Id = args.Length > 0 && args[0] is Guid id ? id : Guid.Empty,
+            });
         guildContextMock.Setup(c => c.CreateNew<HNMO.DataModel.Entities.GuildMember>())
             .Returns(() => new HNMO.Persistence.BasicModel.GuildMember());
 
@@ -120,11 +126,15 @@ public class GuildConcurrencyRaceTests : GuildTestBase
         Assert.That(guildId, Is.Not.Zero);
 
         failSaves = true;
-        await server.CreateGuildMemberAsync(guildId, recruitId, "Recruit", GuildPosition.NormalMember, 0).ConfigureAwait(false);
+        var joined = await server.CreateGuildMemberAsync(guildId, recruitId, "Recruit", GuildPosition.NormalMember, 0).ConfigureAwait(false);
 
         Assert.Multiple(() =>
         {
+            Assert.That(joined, Is.False, "Failed member save must return false.");
             Assert.That(guild.Members.Any(m => m.Id == recruitId), Is.False, "Failed member must be removed from Guild.Members.");
+            guildContextMock.Verify(
+                c => c.Detach(Moq.It.Is<object>(o => o is HNMO.DataModel.Entities.GuildMember m && m.Id == recruitId)),
+                Moq.Times.Once);
             publisherMock.Verify(
                 p => p.AssignGuildToPlayerAsync(Moq.It.IsAny<byte>(), "Recruit", Moq.It.IsAny<GuildMemberStatus>()),
                 Moq.Times.Never);
