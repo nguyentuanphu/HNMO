@@ -1667,6 +1667,19 @@ function guardianRates(item: Item, type: number): { guardianAttackRate: number; 
 }
 
 /** What the item gives the character's stats (after loadTooltipData has finished); `level` is the hero's level. */
+/** All loaded ancient set names for the current season (for /<set name> chat lookup). */
+export function listLoadedAncientSets(): Array<{ index: number; name: string; optionCount: number }> {
+  if (!data) return [];
+  const active = currentSeason() === 's9' && data.seasonNine ? data.seasonNine.sets : data.sets;
+  if (!active) return [];
+  const out: Array<{ index: number; name: string; optionCount: number }> = [];
+  for (let i = 0; i < active.sets.length; i++) {
+    const s = active.sets[i];
+    if (s?.name) out.push({ index: i, name: s.name, optionCount: s.optionCount });
+  }
+  return out;
+}
+
 export function itemCombatValues(item: Item, level: number): ItemCombatValues {
   loaded();
   const definition = itemDefinition(item.group, item.number) as TooltipDefinition | null;

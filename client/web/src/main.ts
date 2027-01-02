@@ -68,6 +68,7 @@ import { TimetableWindow } from './ui/timetableWindow.js';
 import { fetchAndApplyMapOverride } from './ui/mapOverrideRenderer.js';
 import { EventAlertsWindow } from './ui/eventAlertsWidget.js';
 import { EquipmentInspectWindow } from './ui/equipmentInspectWindow.js';
+import { ItemExplanationOverlay } from './ui/itemExplanation.js';
 import { parseInspectCommand } from './ui/equipmentInspectModal.js';
 import { LuckyNumberWindow } from './ui/luckyNumberWindow.js';
 import { MarriageWindow } from './ui/marriageWindow.js';
@@ -3581,6 +3582,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       overlay.setInspectHandler(undefined);
     },
   });
+  const itemExplanation = new ItemExplanationOverlay();
+  itemExplanation.setHeroClass(character.classIndex);
   state.equipmentInspect = equipmentInspect;
   overlay.setInspectHandler(
     (playerName) => { void equipmentInspect.inspect(playerName); },
@@ -4414,6 +4417,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   chat.enable((text) => {
     const command = text.trim().toLowerCase();
     if (state.giftCodes?.command(text)) return;
+    if (itemExplanation.command(text)) { sounds.click(); return; }
     if (command === '/party' || command === '/pt') { party.command(online.hero, online.characters.values(), character.name); return; }
     if (state.personalShop?.command(text, () => facingPlayer(online.hero, online.characters.values()))) return;
     if (command === '/trade') {
