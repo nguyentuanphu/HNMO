@@ -134,11 +134,31 @@ public sealed class OfflevelKeepsSettingsTests
         Durability = 1,
     };
 
+    private static async ValueTask<HNMO.GameLogic.Player> CreatePlayerWithVaultAsync(bool locked = false, string? vaultPassword = null, params HNMO.DataModel.Entities.Item[] vaultItems)
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var vaultStorage = new HNMO.Persistence.BasicModel.ItemStorage();
+        foreach (var item in vaultItems)
+        {
+            vaultStorage.Items.Add(item);
+        }
+
+        var accountMock = new Moq.Mock<HNMO.DataModel.Entities.Account>();
+        accountMock.SetupAllProperties();
+        accountMock.Setup(a => a.Attributes).Returns(new List<HNMO.AttributeSystem.StatAttribute>());
+        accountMock.Setup(a => a.UnlockedCharacterClasses).Returns(new List<HNMO.DataModel.Configuration.CharacterClass>());
+        accountMock.Object.Vault = vaultStorage;
+        accountMock.Object.VaultPassword = vaultPassword;
+        player.Account = accountMock.Object;
+        player.IsVaultLocked = locked;
+        await player.PlayerState.TryAdvanceToAsync(HNMO.GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+        return player;
+    }
+
     [Test]
     public async Task TryDepositJewelsViaVaultSession_MovesJewelAndRestoresStateAsync()
     {
-        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
-        await player.PlayerState.TryAdvanceToAsync(HNMO.GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+        var player = await CreatePlayerWithVaultAsync().ConfigureAwait(false);
         var jewel = CreateJewel(14, 13); // Bless
         await player.Inventory!.AddItemAsync(12, jewel).ConfigureAwait(false);
         var keeper = CreateVaultKeeper(player);
@@ -165,10 +185,7 @@ public sealed class OfflevelKeepsSettingsTests
     [Test]
     public async Task TryDepositJewelsViaVaultSession_LockedVault_LeavesJewelAndDoesNotBypassAsync()
     {
-        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
-        await player.PlayerState.TryAdvanceToAsync(HNMO.GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
-        player.IsVaultLocked = true;
-        player.Account!.VaultPassword = "1234";
+        var player = await CreatePlayerWithVaultAsync(locked: true, vaultPassword: "1234").ConfigureAwait(false);
         var jewel = CreateJewel(14, 14); // Soul
         await player.Inventory!.AddItemAsync(12, jewel).ConfigureAwait(false);
         var keeper = CreateVaultKeeper(player);
@@ -200,16 +217,13 @@ public sealed class OfflevelKeepsSettingsTests
     [Test]
     public async Task TryDepositJewelsViaVaultSession_FullVault_LeavesJewelAndRestoresStateAsync()
     {
-        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
-        await player.PlayerState.TryAdvanceToAsync(HNMO.GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
-        player.Account!.Vault ??= player.PersistenceContext.CreateNew<HNMO.DataModel.Entities.ItemStorage>();
         var filler = new HNMO.Persistence.BasicModel.Item
         {
             Definition = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 0, Number = 1, Width = 8, Height = 15, Durability = 1, IsStorable = true },
             Durability = 1,
             ItemSlot = 0,
         };
-        player.Account.Vault.Items.Add(filler);
+        var player = await CreatePlayerWithVaultAsync(vaultItems: filler).ConfigureAwait(false);
 
         var jewel = CreateJewel(14, 16); // Life
         await player.Inventory!.AddItemAsync(12, jewel).ConfigureAwait(false);
@@ -236,8 +250,7 @@ public sealed class OfflevelKeepsSettingsTests
     [Test]
     public async Task TryDepositJewelsViaVaultSession_SaveThrows_ReturnsSaveFailedAndRestoresStateAsync()
     {
-        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
-        await player.PlayerState.TryAdvanceToAsync(HNMO.GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+        var player = await CreatePlayerWithVaultAsync().ConfigureAwait(false);
         var jewel = CreateJewel(12, 15); // Chaos
         await player.Inventory!.AddItemAsync(12, jewel).ConfigureAwait(false);
         var keeper = CreateVaultKeeper(player);
@@ -260,8 +273,7 @@ public sealed class OfflevelKeepsSettingsTests
     [Test]
     public async Task TryDepositJewelsViaVaultSession_SaveReturnsFalse_ReportsSaveFailedAsync()
     {
-        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
-        await player.PlayerState.TryAdvanceToAsync(HNMO.GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+        var player = await CreatePlayerWithVaultAsync().ConfigureAwait(false);
         var jewel = CreateJewel(12, 15); // Chaos
         await player.Inventory!.AddItemAsync(12, jewel).ConfigureAwait(false);
         var keeper = CreateVaultKeeper(player);
