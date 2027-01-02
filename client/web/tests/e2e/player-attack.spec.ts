@@ -39,14 +39,46 @@ async function waitForStandingTargetPoint(attacker: Page, defender: Page, enemy:
     const second = await screenPointOf(attacker, enemy);
     if (!second) return false;
     if (Math.hypot(first.x - second.x, first.y - second.y) > 2) return false;
-    const onCanvas = await attacker.evaluate(({ x, y }) => {
+    const clearOnCanvas = await attacker.evaluate(async ({ x, y }) => {
       const view = document.querySelector('#view');
       if (!view) return false;
       const r = view.getBoundingClientRect();
-      return x >= r.left + 4 && x <= r.right - 4 && y >= r.top + 4 && y <= r.bottom - 4
-        && document.elementFromPoint(x, y) === view;
+      if (x < r.left + 4 || x > r.right - 4 || y < r.top + 4 || y > r.bottom - 4
+        || document.elementFromPoint(x, y) !== view) return false;
+      // Wait until no living monster's pick box covers the point (main.ts pickCharacter gives monsters priority over players).
+      type V3Like = { x: number; y: number; z: number };
+      type V3 = V3Like & { project(c: unknown): V3Like };
+      type Box = { min: V3Like; max: V3Like; isEmpty(): boolean };
+      const g = (window as unknown as {
+        __game: {
+          camera: { updateMatrixWorld(): void };
+          online: { characters: Map<number, { kind: string; dead?: boolean; pickBounds(box: Box): void }> };
+        };
+      }).__game;
+      const THREE = await (new Function('name', 'return import(name)'))('three') as {
+        Vector3: new (x: number, y: number, z: number) => V3;
+        Box3: new () => Box;
+      };
+      g.camera.updateMatrixWorld();
+      const box = new THREE.Box3();
+      const pad = 8;
+      for (const c of g.online.characters.values()) {
+        if (c.kind !== 'monster' || c.dead) continue;
+        c.pickBounds(box);
+        if (box.isEmpty() || ![box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z].every(Number.isFinite)) continue;
+        let left = Infinity, right = -Infinity, upper = Infinity, lower = -Infinity, behind = false;
+        for (let corner = 0; corner < 8 && !behind; corner++) {
+          const v = new THREE.Vector3(corner & 1 ? box.max.x : box.min.x, corner & 2 ? box.max.y : box.min.y, corner & 4 ? box.max.z : box.min.z).project(g.camera);
+          if (v.z < -1 || v.z > 1) { behind = true; break; }
+          const sx = r.left + (v.x + 1) / 2 * r.width, sy = r.top + (1 - v.y) / 2 * r.height;
+          left = Math.min(left, sx); right = Math.max(right, sx); upper = Math.min(upper, sy); lower = Math.max(lower, sy);
+        }
+        if (behind) continue;
+        if (x >= left - pad && x <= right + pad && y >= upper - pad && y <= lower + pad) return false;
+      }
+      return true;
     }, second);
-    if (!onCanvas) return false;
+    if (!clearOnCanvas) return false;
     point = second;
     return true;
   }, { timeout: 60_000 }).toBe(true);
