@@ -441,6 +441,33 @@ public sealed class MissionEngine
     }
 
     /// <summary>
+    /// Returns a grant back to the waiting list after a failed database write (rolling back today's reserved amount),
+    /// so a refused database or server stop never drops earned coins.
+    /// </summary>
+    /// <param name="grant">The grant that failed to persist.</param>
+    /// <param name="nowUtc">The time.</param>
+    public void ReturnOwed(CoinGrant grant, DateTime nowUtc)
+    {
+        lock (this.Store.Lock)
+        {
+            var account = this.AccountToday(grant.LoginName, nowUtc);
+            account.EarnedToday = Math.Max(0, account.EarnedToday - grant.Amount);
+            if (account.Owed.All(o => o.Reference != grant.Reference))
+            {
+                account.Owed.Add(new OwedCoinsState
+                {
+                    Reference = grant.Reference,
+                    Reason = grant.Reason,
+                    Amount = grant.Amount,
+                    CoinType = grant.CoinType,
+                });
+            }
+
+            this.Store.Changed();
+        }
+    }
+
+    /// <summary>
     /// Claims today's day of the login calendar.
     /// </summary>
     /// <param name="loginName">The login name.</param>

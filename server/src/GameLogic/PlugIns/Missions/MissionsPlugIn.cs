@@ -17,6 +17,7 @@ using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.NPC;
 using HNMO.Interfaces;
 using HNMO.Integrity;
+using HNMO.Persistence;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -45,6 +46,12 @@ public class MissionsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
 
     /// <inheritdoc />
     public MissionsConfiguration? Configuration { get; set; }
+
+    /// <summary>Gets or sets an optional test commit delegate replacing <see cref="AssetOperationCommitter.CommitAsync"/>.</summary>
+    internal Func<Player, AssetOperationRequest, ValueTask<AssetCommitStatus?>>? CommitForTests { get; set; }
+
+    /// <summary>Gets or sets an optional test coin grant delegate replacing <see cref="MissionCoinGranter.GrantRewardAsync"/>.</summary>
+    internal Func<CoinGrant, ValueTask<bool>>? GrantCoinsForTests { get; set; }
 
     /// <summary>
     /// Gets the active plug-in of a game context.
@@ -141,13 +148,22 @@ public class MissionsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
 
         var engine = this.GetEngine();
         var now = DateTime.UtcNow;
-        var result = engine.CheckClaim(characterId, missionId, now, out var mission);
-        if (result == MissionClaimResult.Ok && engine.MarkClaimed(characterId, missionId, now, out var reference))
+        MissionDefinition? mission = null;
+        var result = await player.RunPersistenceExclusiveAsync(async () =>
         {
-            result = await GiveRewardAsync(player, login, mission!.Reward, reference, $"Mission \"{mission.TitleEn}\" ({mission.Period})").ConfigureAwait(false);
-            if (result != MissionClaimResult.Ok)
+            var check = engine.CheckClaim(characterId, missionId, now, out mission);
+            if (check != MissionClaimResult.Ok || !engine.MarkClaimed(characterId, missionId, now, out var reference))
             {
-                engine.Unclaim(characterId, missionId, now);
+                return check;
+            }
+
+            var (outcome, keepClaimed) = await this.GiveRewardOnceAsync(player, login, mission!.Reward, reference, $"Mission \"{mission.TitleEn}\" ({mission.Period})", now).ConfigureAwait(false);
+            if (outcome != MissionClaimResult.Ok)
+            {
+                if (!keepClaimed)
+                {
+                    engine.Unclaim(characterId, missionId, now);
+                }
             }
             else if (HNMO.GameLogic.PlugIns.Guilds.GuildsPlugIn.Get(player.GameContext) is { } guilds)
             {
@@ -155,7 +171,8 @@ public class MissionsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
             }
 
             this.Save();
-        }
+            return outcome;
+        }).ConfigureAwait(false);
 
         await this.SendBoardAsync(player, true, new MissionBoardEvent("claim", result.ToString(), [missionId], result == MissionClaimResult.Ok ? mission!.Reward.Coins : 0)).ConfigureAwait(false);
         return result;
@@ -174,17 +191,23 @@ public class MissionsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
         }
 
         var engine = this.GetEngine();
-        var result = MissionClaimResult.NotFinished;
-        if (engine.TakeStreakBonus(characterId, out var reference))
+        var now = DateTime.UtcNow;
+        var result = await player.RunPersistenceExclusiveAsync(async () =>
         {
-            result = await GiveRewardAsync(player, login, engine.Configuration.StreakBonus, reference, "Daily streak bonus").ConfigureAwait(false);
-            if (result != MissionClaimResult.Ok)
+            if (!engine.TakeStreakBonus(characterId, out var reference))
+            {
+                return MissionClaimResult.NotFinished;
+            }
+
+            var (outcome, keepClaimed) = await this.GiveRewardOnceAsync(player, login, engine.Configuration.StreakBonus, reference, "Daily streak bonus", now).ConfigureAwait(false);
+            if (outcome != MissionClaimResult.Ok && !keepClaimed)
             {
                 engine.ReturnStreakBonus(characterId, reference);
             }
 
             this.Save();
-        }
+            return outcome;
+        }).ConfigureAwait(false);
 
         await this.SendBoardAsync(player, true, new MissionBoardEvent("streak", result.ToString(), Coins: result == MissionClaimResult.Ok ? engine.Configuration.StreakBonus.Coins : 0)).ConfigureAwait(false);
         return result;
@@ -211,8 +234,15 @@ public class MissionsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
         {
             if (engine.ReserveOrOwe(grant, now))
             {
-                await MissionCoinGranter.GrantRewardAsync(player.GameContext, grant).ConfigureAwait(false);
-                given = grant.Amount;
+                if (await this.GrantCoinsAsync(player.GameContext, grant).ConfigureAwait(false))
+                {
+                    given = grant.Amount;
+                }
+                else
+                {
+                    engine.ReturnOwed(grant, now);
+                    waits = true;
+                }
             }
             else
             {
@@ -466,87 +496,148 @@ public class MissionsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
 
     private static bool TryGetKeys(Player player, out string characterId, out string login)
     {
-        characterId = player.SelectedCharacter?.Id.ToString() ?? string.Empty;
+        var id = player.SelectedCharacter?.GetId() ?? Guid.Empty;
+        characterId = id == Guid.Empty ? string.Empty : id.ToString();
         login = player.Account?.LoginName ?? string.Empty;
-        return characterId.Length > 0 && login.Length > 0 && player.SelectedCharacter!.Id != Guid.Empty;
+        return characterId.Length > 0 && login.Length > 0;
     }
 
-    private static async ValueTask<MissionClaimResult> GiveRewardAsync(Player player, string login, MissionReward reward, string reference, string reason)
+    private async ValueTask<bool> GrantCoinsAsync(IGameContext gameContext, CoinGrant grant)
+        => this.GrantCoinsForTests is not null
+            ? await this.GrantCoinsForTests(grant).ConfigureAwait(false)
+            : await MissionCoinGranter.GrantRewardAsync(gameContext, grant).ConfigureAwait(false);
+
+    private async ValueTask<(MissionClaimResult Result, bool KeepClaimed)> GiveRewardOnceAsync(Player player, string login, MissionReward reward, string reference, string reason, DateTime nowUtc)
     {
-        if (player.Inventory is not { } inventory)
+        if (reward.Items.Any(i => i.Count > 0) || reward.Zen > 0)
         {
-            return MissionClaimResult.BagFull;
-        }
-
-        if (player.BackupInventory is not null)
-        {
-            // An open trade or crafting dialog brings the bag and the money back to its backup when it's cancelled,
-            // and a reward given now would be gone: it waits.
-            return MissionClaimResult.BagFull;
-        }
-
-        var added = new List<Item>();
-        foreach (var entry in reward.Items.Where(i => i.Count > 0))
-        {
-            var definition = player.GameContext.Configuration.Items.FirstOrDefault(d => d.Group == entry.Group && d.Number == entry.Number);
-            if (definition is null || !definition.IsActive)
+            if (player.Inventory is not { } inventory || player.BackupInventory is not null)
             {
-                player.Logger.LogWarning("Missions: the reward item {Group} {Number} is unavailable in this realm; it's left out.", entry.Group, entry.Number);
-                continue;
+                return (MissionClaimResult.BagFull, false);
             }
 
-            for (var i = 0; i < entry.Count; i++)
+            var accountId = player.Account?.GetId() ?? Guid.Empty;
+            if (player.SavesDisabled || (accountId != Guid.Empty && AssetOperationCommitter.IsUncertain(accountId, player.Logger)))
             {
-                var item = player.PersistenceContext.CreateNew<Item>();
-                item.Definition = definition;
-                item.Level = Math.Min(entry.Level, definition.MaximumItemLevel);
-                item.OpenAllSockets();
-                item.Durability = item.GetMaximumDurabilityOfOnePiece();
-                if (!await inventory.AddItemAsync(item).ConfigureAwait(false))
+                return (MissionClaimResult.BagFull, true);
+            }
+
+            var operationId = Escrow.EscrowContractsPlugIn.DeterministicOperationId($"mission:{reference}");
+            var alreadyProved = await player.PersistenceContext.GetAssetOperationAsync(operationId).ConfigureAwait(false) is not null;
+            if (!alreadyProved)
+            {
+                var added = new List<Item>();
+                foreach (var entry in reward.Items.Where(i => i.Count > 0))
                 {
-                    await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+                    var definition = player.GameContext.Configuration.Items.FirstOrDefault(d => d.Group == entry.Group && d.Number == entry.Number);
+                    if (definition is null || !definition.IsActive)
+                    {
+                        player.Logger.LogWarning("Missions: the reward item {Group} {Number} is unavailable in this realm; it's left out.", entry.Group, entry.Number);
+                        continue;
+                    }
+
+                    for (var i = 0; i < entry.Count; i++)
+                    {
+                        var item = player.PersistenceContext.CreateNew<Item>();
+                        item.Definition = definition;
+                        item.Level = Math.Min(entry.Level, definition.MaximumItemLevel);
+                        item.OpenAllSockets();
+                        item.Durability = item.GetMaximumDurabilityOfOnePiece();
+                        if (!await inventory.AddItemAsync(item).ConfigureAwait(false))
+                        {
+                            await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+                            foreach (var back in added)
+                            {
+                                await inventory.RemoveItemAsync(back).ConfigureAwait(false);
+                                await player.PersistenceContext.DeleteAsync(back).ConfigureAwait(false);
+                            }
+
+                            return (MissionClaimResult.BagFull, false);
+                        }
+
+                        added.Add(item);
+                    }
+                }
+
+                if (reward.Zen > 0 && !player.TryAddMoney(reward.Zen))
+                {
                     foreach (var back in added)
                     {
                         await inventory.RemoveItemAsync(back).ConfigureAwait(false);
                         await player.PersistenceContext.DeleteAsync(back).ConfigureAwait(false);
                     }
 
-                    return MissionClaimResult.BagFull;
+                    return (MissionClaimResult.ZenFull, false);
                 }
 
-                added.Add(item);
-            }
-        }
+                var payload = $"{reference}|{reward.Zen}|{added.Count}";
+                var request = new AssetOperationRequest(
+                    operationId,
+                    accountId,
+                    "mission-reward",
+                    AssetOperationCommitter.PayloadHash(payload),
+                    "game",
+                    payload,
+                    []);
+                var status = this.CommitForTests is not null
+                    ? await this.CommitForTests(player, request).ConfigureAwait(false)
+                    : await AssetOperationCommitter.CommitAsync(player, request).ConfigureAwait(false);
 
-        if (reward.Zen > 0 && !player.TryAddMoney(reward.Zen))
-        {
-            foreach (var back in added)
+                if (status is null)
+                {
+                    if (this.CommitForTests is not null)
+                    {
+                        AssetOperationCommitter.MarkOutcomeLost(player, request);
+                    }
+
+                    player.Logger.LogWarning("Missions: save outcome unknown for {Reference} ({Player}); keeping claimed without double-giving.", reference, player);
+                    return (MissionClaimResult.BagFull, true);
+                }
+
+                if (status is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
+                {
+                    foreach (var back in added)
+                    {
+                        await inventory.RemoveItemAsync(back).ConfigureAwait(false);
+                        await player.PersistenceContext.DeleteAsync(back).ConfigureAwait(false);
+                    }
+
+                    if (reward.Zen > 0)
+                    {
+                        player.TryRemoveMoney(Math.Min(reward.Zen, player.Money));
+                    }
+
+                    return (MissionClaimResult.BagFull, false);
+                }
+
+                foreach (var item in added)
+                {
+                    ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Mission, $"Mission reward {reference}", player);
+                    await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
+                }
+
+                if (reward.Zen > 0)
+                {
+                    await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+                }
+            }
+            else
             {
-                await inventory.RemoveItemAsync(back).ConfigureAwait(false);
-                await player.PersistenceContext.DeleteAsync(back).ConfigureAwait(false);
+                player.Logger.LogInformation("Missions: goods for {Reference} already proved in database; skipping duplicate delivery.", reference);
             }
-
-            return MissionClaimResult.ZenFull;
-        }
-
-        foreach (var item in added)
-        {
-            ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Mission, $"Mission reward {reference}", player);
-            await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
-        }
-
-        if (reward.Zen > 0)
-        {
-            await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
         }
 
         if (reward.Coins > 0)
         {
-            await MissionCoinGranter.GrantRewardAsync(player.GameContext, new CoinGrant(login, reward.CoinType, reward.Coins, reason, reference)).ConfigureAwait(false);
+            var coinGrant = new CoinGrant(login, reward.CoinType, reward.Coins, reason, reference);
+            if (!await this.GrantCoinsAsync(player.GameContext, coinGrant).ConfigureAwait(false))
+            {
+                this.GetEngine().ReturnOwed(coinGrant, nowUtc);
+            }
         }
 
         player.Logger.LogInformation("Missions: {Player} got the reward of {Reference}.", player, reference);
-        return MissionClaimResult.Ok;
+        return (MissionClaimResult.Ok, true);
     }
 
     private async ValueTask CheckLevelRewardsAsync(Player player)
@@ -596,10 +687,17 @@ public class MissionsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
         string? reason = null;
         foreach (var grant in grants)
         {
-            if ((reserved || engine.ReserveOrOwe(grant, now)) && await MissionCoinGranter.GrantRewardAsync(player.GameContext, grant).ConfigureAwait(false))
+            if (reserved || engine.ReserveOrOwe(grant, now))
             {
-                given += grant.Amount;
-                reason = grant.Reason;
+                if (await this.GrantCoinsAsync(player.GameContext, grant).ConfigureAwait(false))
+                {
+                    given += grant.Amount;
+                    reason = grant.Reason;
+                }
+                else
+                {
+                    engine.ReturnOwed(grant, now);
+                }
             }
         }
 
