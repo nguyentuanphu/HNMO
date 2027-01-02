@@ -324,6 +324,8 @@ void CMuHelperConfigWindow::Show(bool bShow)
 {
     if (bShow)
     {
+        if (g_pNewUISystem && g_pNewUISystem->IsVisible(INTERFACE_WINDOW_MENU))
+            g_pNewUISystem->Hide(INTERFACE_WINDOW_MENU);
         SyncNumericFieldsFromStagedConfig();
         m_bHnmoInputsDirty = true;
         if (SocketClient && SocketClient->ToGameServer())
