@@ -5,12 +5,17 @@
 namespace HNMO.Web.AdminPanel.Services;
 
 using System.IO;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.Vip;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using Microsoft.Extensions.Hosting;
@@ -25,6 +30,12 @@ public sealed class ClassicOptInMigrationService(
     ILogger<ClassicOptInMigrationService> logger,
     IPersistenceContextProvider? persistence = null) : IHostedService
 {
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+    };
+
     /// <inheritdoc />
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -39,9 +50,12 @@ public sealed class ClassicOptInMigrationService(
             var configs = (await context.GetAsync<PlugInConfiguration>(cancellationToken).ConfigureAwait(false)).ToList();
             var changed = false;
 
-            changed |= MigrateMarket(configs.FirstOrDefault(c => c.TypeId == typeof(MarketPlugIn).GUID), context);
-            changed |= MigrateEscrow(configs.FirstOrDefault(c => c.TypeId == typeof(EscrowContractsPlugIn).GUID), context);
-            changed |= MigrateVip(configs.FirstOrDefault(c => c.TypeId == typeof(VipPlugIn).GUID), context);
+            changed |= this.MigrateMarket(configs.FirstOrDefault(c => c.TypeId == typeof(MarketPlugIn).GUID));
+            changed |= this.MigrateEscrow(configs.FirstOrDefault(c => c.TypeId == typeof(EscrowContractsPlugIn).GUID));
+            var vipChangedLocal = await this.MigrateVipAsync(
+                configs.FirstOrDefault(c => c.TypeId == typeof(VipPlugIn).GUID),
+                cancellationToken).ConfigureAwait(false);
+            changed |= vipChangedLocal;
 
             if (changed)
             {
@@ -55,21 +69,32 @@ public sealed class ClassicOptInMigrationService(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Classic 0.97d opt-in migration did not complete on startup; will retry next start.");
+            logger.LogError(ex, "Classic 0.97d opt-in migration failed on startup and will retry at the next start.");
         }
     }
 
     /// <inheritdoc />
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    private static bool MigrateMarket(PlugInConfiguration? row, IContext context)
+    /// <summary>Parses stored plug-in JSON, stripping <c>$id</c>/<c>$ref</c>/<c>$values</c> reference wrappers.</summary>
+    /// <typeparam name="T">The configuration type.</typeparam>
+    /// <param name="stored">Raw JSON from database.</param>
+    /// <returns>The parsed configuration, or <see langword="null"/> when empty.</returns>
+    public static T? ParseConfig<T>(string? stored)
+        where T : class =>
+        string.IsNullOrWhiteSpace(stored)
+            ? null
+            : JsonSerializer.Deserialize<T>(WithoutReferences(JsonNode.Parse(stored)), JsonOptions);
+
+    private bool MigrateMarket(PlugInConfiguration? row)
     {
         if (row is null)
         {
+            logger.LogDebug("ClassicOptInMigration: MarketPlugIn row not present yet; will retry next start.");
             return false;
         }
 
-        var cfg = row.GetConfiguration<MarketConfiguration>(null) ?? new MarketConfiguration();
+        var cfg = ParseConfig<MarketConfiguration>(row.CustomConfiguration) ?? new MarketConfiguration();
         if (cfg.ClassicOptInMigrated)
         {
             return false;
@@ -96,14 +121,15 @@ public sealed class ClassicOptInMigrationService(
         return true;
     }
 
-    private static bool MigrateEscrow(PlugInConfiguration? row, IContext context)
+    private bool MigrateEscrow(PlugInConfiguration? row)
     {
         if (row is null)
         {
+            logger.LogDebug("ClassicOptInMigration: EscrowContractsPlugIn row not present yet; will retry next start.");
             return false;
         }
 
-        var cfg = row.GetConfiguration<EscrowConfiguration>(null) ?? new EscrowConfiguration();
+        var cfg = ParseConfig<EscrowConfiguration>(row.CustomConfiguration) ?? new EscrowConfiguration();
         if (cfg.ClassicOptInMigrated)
         {
             return false;
@@ -128,26 +154,95 @@ public sealed class ClassicOptInMigrationService(
         return true;
     }
 
-    private static bool MigrateVip(PlugInConfiguration? row, IContext context)
+    private async Task<bool> MigrateVipAsync(PlugInConfiguration? localRow, CancellationToken cancellationToken)
     {
-        if (row is null)
+        var sharedStore = SharedPlugInSettingsRegistry.Current;
+        var sharedRecord = sharedStore is null
+            ? null
+            : await sharedStore.GetAsync(typeof(VipPlugIn).GUID, cancellationToken).ConfigureAwait(false);
+
+        if (sharedRecord is null && localRow is null)
         {
+            logger.LogDebug("ClassicOptInMigration: VipPlugIn settings row not present yet; will retry next start.");
             return false;
         }
 
-        var cfg = row.GetConfiguration<VipConfiguration>(null) ?? new VipConfiguration();
+        var rawJson = sharedRecord?.CustomConfiguration ?? localRow?.CustomConfiguration;
+        var cfg = ParseConfig<VipConfiguration>(rawJson) ?? new VipConfiguration();
         if (cfg.ClassicOptInMigrated)
         {
             return false;
         }
 
-        var hasActive = VipStateStore.OpenHost().KnownAccountIds(DateTime.UtcNow).Count > 0;
+        var nowUtc = DateTime.UtcNow;
+        var hasActive = VipStateStore.OpenHost().KnownAccountIds(nowUtc).Count > 0
+            || await this.HasActiveIsVipGrantAsync(nowUtc, cancellationToken).ConfigureAwait(false);
+
         if (!ClassicOptInMigration.ApplyOnce(cfg, isClassic: true, hasActive))
         {
             return false;
         }
 
-        row.SetConfiguration(cfg, null);
-        return true;
+        var updatedJson = JsonSerializer.Serialize(cfg, JsonOptions);
+        if (sharedStore is not null && sharedRecord is not null)
+        {
+            await sharedStore.UpsertAsync(sharedRecord with { CustomConfiguration = updatedJson, UpdatedUtc = nowUtc }, cancellationToken).ConfigureAwait(false);
+            if (localRow is null)
+            {
+                return false;
+            }
+        }
+
+        if (localRow is not null)
+        {
+            localRow.SetConfiguration(cfg, null);
+            return true;
+        }
+
+        return false;
+    }
+
+    private async Task<bool> HasActiveIsVipGrantAsync(DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        if (persistence is null)
+        {
+            return false;
+        }
+
+        using var grantContext = persistence.CreateNewTypedContext(typeof(AccountAttributeGrant), false);
+        var grants = await grantContext.GetAsync<AccountAttributeGrant>(cancellationToken).ConfigureAwait(false);
+        return grants.Any(g => g.Attribute?.Id == Stats.IsVip.Id && g.Value > 0 && g.IsValidAt(nowUtc));
+    }
+
+    private static JsonNode? WithoutReferences(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject obj when obj["$values"] is JsonArray values:
+                return WithoutReferences(values.DeepClone());
+            case JsonObject obj:
+                var result = new JsonObject();
+                foreach (var (key, value) in obj)
+                {
+                    if (key is "$id" or "$ref")
+                    {
+                        continue;
+                    }
+
+                    result[key] = WithoutReferences(value?.DeepClone());
+                }
+
+                return result;
+            case JsonArray array:
+                var list = new JsonArray();
+                foreach (var item in array)
+                {
+                    list.Add(WithoutReferences(item?.DeepClone()));
+                }
+
+                return list;
+            default:
+                return node;
+        }
     }
 }
