@@ -24,6 +24,18 @@ test('a reset character casts what the server allows', () => {
   assert.equal(skillRequirementsMet(385, hero(400, 69999), 0), false, 'a strengthened skill has its own values');
   assert.equal(readServerSkillRequirements(new Uint8Array([0xc2, 0, 6, 0xf5, 0x62, 0])), false, 'another message');
   assert.equal(skillRequirement(9, 0).energy, 220);
+
+  // Sending C2 F5 7A a second time returns true (so main.ts calls state.hud?.refreshSkills()) and updates requirements.
+  let iconRefreshes = 0;
+  const onPacket = (bytes) => { if (readServerSkillRequirements(bytes)) iconRefreshes += 1; };
+  onPacket(packet([9, 80, 0, 0, 220, 0]));
+  assert.equal(iconRefreshes, 1);
+  assert.equal(skillRequirementsMet(9, hero(1, 220), 0), false, 'level requirement restored by second packet');
+  assert.equal(skillRequirementsMet(9, hero(80, 220), 0), true);
+  onPacket(packet([9, 0, 0, 0, 220, 0]));
+  assert.equal(iconRefreshes, 2);
+  assert.equal(skillRequirementsMet(9, hero(1, 220), 0), true, 'level 1 with requirement 0 allowed again');
+
   forgetServerSkillRequirements();
   assert.equal(skillRequirement(9, 0), null, 'without the server the own file counts, which is not loaded here');
 });
