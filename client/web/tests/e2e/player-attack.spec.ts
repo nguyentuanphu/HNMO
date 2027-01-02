@@ -153,14 +153,24 @@ test('a click on another player attacks only with Ctrl', async ({ browser }) => 
     expect(await targetOf(a)).not.toBe(enemy);
     expect(await a.evaluate(() => (window as unknown as Win).__hits)).not.toContain(id);
 
+    const ensureBothOutsideAndNear = async () => {
+      const [safeA, safeB] = await Promise.all([isSafeZone(a), isSafeZone(b)]);
+      if (safeA || safeB) {
+        await Promise.all([safeA ? walkOut(a) : Promise.resolve(), safeB ? walkOut(b) : Promise.resolve()]);
+        await walkIntoView(a, b);
+        await expect.poll(() => b.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
+      }
+    };
+
     await a.keyboard.down('Control');
     await expect(async () => {
+      await ensureBothOutsideAndNear();
       if ((await targetOf(a)) !== enemy) {
         const targetPoint = await waitForStandingTargetPoint(a, b, enemy);
         await clickAt(a, targetPoint);
       }
       await expect.poll(() => targetOf(a), { timeout: 5_000 }).toBe(enemy);
-    }).toPass({ timeout: 60_000 });
+    }).toPass({ timeout: 2 * 60_000 });
     try {
       await expect.poll(() => a.evaluate(() => (window as unknown as Win).__hits), { timeout: 30_000 }).toContain(id);
     } catch (err) {
