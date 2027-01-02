@@ -1649,6 +1649,8 @@
   <data name="BotConfiguration_BotGuilds_Description" xml:space="preserve"><value>Bots found small guilds of their own (up to 10 members) and join them over the hours. These guilds take no part in guild wars, alliances or the castle siege, and players can't join them. Guilds which exist already stay when this is switched off.</value></data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve"><value>Count bots as players</value></data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Description" xml:space="preserve"><value>Changes the player count in the server list, admin totals, and Discord.</value></data>
+  <data name="BotConfiguration_ShowBotsOnRankings_Name" xml:space="preserve"><value>Show bots on the rankings</value></data>
+  <data name="BotConfiguration_ShowBotsOnRankings_Description" xml:space="preserve"><value>Shows bot characters on the level, reset, class, and online rankings (website, in-game /rank, and Discord) with no bot label. Bots stay excluded from weekly reward rankings, Top Races, Hall of Fame, guild, gens, duel, PK, and mini-game boards.</value></data>
   <data name="BotSelfDefensePlugIn_Name" xml:space="preserve"><value>Bot self defense</value></data>
   <data name="BotSelfDefensePlugIn_Description" xml:space="preserve"><value>Makes server-side bots fight back when a player attacks them.</value></data>
   <data name="BotRevengePlugIn_Name" xml:space="preserve"><value>Bot revenge</value></data>

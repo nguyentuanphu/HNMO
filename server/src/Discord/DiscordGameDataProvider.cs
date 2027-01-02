@@ -8,6 +8,7 @@ using System.Globalization;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -37,7 +38,7 @@ public sealed class DiscordGameDataProvider : IDiscordGameDataProvider
     private readonly Func<TimeZoneInfo> _getServerTimeZone;
     private readonly System.Threading.SemaphoreSlim _rankingLock = new(1, 1);
 
-    private (DateTime CreatedAtUtc, int Count, IReadOnlyList<CharacterInfo> Ranking)? _rankingCache;
+    private (DateTime CreatedAtUtc, int Count, bool IncludeBots, IReadOnlyList<CharacterInfo> Ranking)? _rankingCache;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DiscordGameDataProvider"/> class.
@@ -141,20 +142,21 @@ public sealed class DiscordGameDataProvider : IDiscordGameDataProvider
     /// </remarks>
     public async ValueTask<IReadOnlyList<CharacterInfo>> GetRankingAsync(int count)
     {
+        var includeBots = this.ShouldIncludeBotsInRankings();
         await this._rankingLock.WaitAsync().ConfigureAwait(false);
         try
         {
             var now = DateTime.UtcNow;
-            if (this._rankingCache is { } cache && cache.Count == count && now - cache.CreatedAtUtc < RankingCacheDuration)
+            if (this._rankingCache is { } cache && cache.Count == count && cache.IncludeBots == includeBots && now - cache.CreatedAtUtc < RankingCacheDuration)
             {
                 return cache.Ranking;
             }
 
             using var context = this.CreatePlayerContext();
-            var ranking = (await context.GetCharacterRankingAsync(Stats.Level.Id, Stats.MasterLevel.Id, Stats.Resets.Id, count).ConfigureAwait(false))
+            var ranking = (await context.GetCharacterRankingAsync(Stats.Level.Id, Stats.MasterLevel.Id, Stats.Resets.Id, count, includeBots).ConfigureAwait(false))
                 .Select(summary => ToInfo(summary, null))
                 .ToList();
-            this._rankingCache = (now, count, ranking);
+            this._rankingCache = (now, count, includeBots, ranking);
             return ranking;
         }
         finally
@@ -162,6 +164,11 @@ public sealed class DiscordGameDataProvider : IDiscordGameDataProvider
             this._rankingLock.Release();
         }
     }
+
+    private bool ShouldIncludeBotsInRankings()
+        => this._serverProvider.Servers
+            .OfType<IGameServerContextProvider>()
+            .Any(provider => BotFairnessRules.ShouldShowBotsOnRankings(provider.Context));
 
     private static CharacterInfo ToInfo(CharacterSummary summary, string? onlineServerName)
         => new(summary.Name, summary.CharacterClassName, summary.Level, summary.MasterLevel, summary.Resets, onlineServerName);

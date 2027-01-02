@@ -1620,6 +1620,12 @@
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Description" xml:space="preserve">
     <value>Thay đổi số người chơi ở danh sách server, tổng quan admin và Discord.</value>
   </data>
+  <data name="BotConfiguration_ShowBotsOnRankings_Name" xml:space="preserve">
+    <value>Hiện bot trên bảng xếp hạng</value>
+  </data>
+  <data name="BotConfiguration_ShowBotsOnRankings_Description" xml:space="preserve">
+    <value>Hiện nhân vật bot trên bảng xếp hạng cấp, reset, hệ phái và online (website, /rank trong game và Discord), không kèm nhãn bot. Bot vẫn bị loại khỏi xếp hạng tuần có thưởng, Đua Top, Bảng Vàng, bang hội, gia tộc, thách đấu, PK và sự kiện mini game.</value>
+  </data>
   <data name="BotSelfDefensePlugIn_Name" xml:space="preserve">
     <value>Bot tự vệ</value>
   </data>

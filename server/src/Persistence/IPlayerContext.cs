@@ -315,6 +315,35 @@ public interface IPlayerContext : IContext
         return owners;
     }
 
+    /// <summary>
+    /// Reads private ownership for a bounded set of level/reset character ranking candidates, optionally including bots.
+    /// Must only be used for the public level/reset ranking board — never for Hall of Fame, prizes, or moderation.
+    /// </summary>
+    /// <param name="characterNames">Character names from the character ranking board.</param>
+    /// <param name="includeBots">Whether bot accounts are included alongside real player accounts.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Character IDs, character names, and private account keys and states.</returns>
+    async ValueTask<IReadOnlyList<(Guid CharacterId, string Character, string Account, AccountState State)>> ReadCharacterRankingOwnersAsync(
+        IEnumerable<string> characterNames, bool includeBots, CancellationToken cancellationToken = default)
+    {
+        if (!includeBots)
+        {
+            return await this.ReadRankingOwnersAsync(characterNames, cancellationToken).ConfigureAwait(false);
+        }
+
+        var owners = new List<(Guid, string, string, AccountState)>();
+        foreach (var name in characterNames.Distinct(StringComparer.OrdinalIgnoreCase).Take(100))
+        {
+            if (await this.GetAccountByCharacterNameAsync(name, cancellationToken).ConfigureAwait(false) is { IsTemplate: false } account)
+            {
+                var characterId = account.Characters.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase))?.Id ?? Guid.Empty;
+                owners.Add((characterId, name, account.LoginName, account.State));
+            }
+        }
+
+        return owners;
+    }
+
     /// <summary>Reads current character names and private ownership for recorded character IDs.</summary>
     /// <param name="characterIds">Character IDs from stored Hall of Fame records.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -647,6 +676,26 @@ public interface IPlayerContext : IContext
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Gets the ranking of characters ordered by resets, master level, level and experience, optionally including bots.
+    /// Characters of templates and game masters are never ranked.
+    /// </summary>
+    /// <param name="levelAttributeId">The identifier of the attribute definition of the level.</param>
+    /// <param name="masterLevelAttributeId">The identifier of the attribute definition of the master level.</param>
+    /// <param name="resetsAttributeId">The identifier of the attribute definition of the resets.</param>
+    /// <param name="count">The maximum number of entries.</param>
+    /// <param name="includeBots">Whether bot accounts are included on the ranking board.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The best characters.</returns>
+    ValueTask<IReadOnlyList<CharacterSummary>> GetCharacterRankingAsync(
+        Guid levelAttributeId,
+        Guid masterLevelAttributeId,
+        Guid resetsAttributeId,
+        int count,
+        bool includeBots,
+        CancellationToken cancellationToken = default)
+        => this.GetCharacterRankingAsync(levelAttributeId, masterLevelAttributeId, resetsAttributeId, count, cancellationToken);
+
+    /// <summary>
     /// Determines whether the tracked entity for <paramref name="accountId"/> has uncommitted coin balance modifications
     /// (<see cref="Account.WCoinC"/>, <see cref="Account.WCoinP"/>, or <see cref="Account.GoblinPoints"/>).
     /// </summary>
@@ -710,6 +759,28 @@ public interface IPlayerContext : IContext
         Guid resetsAttributeId,
         int count,
         CancellationToken cancellationToken = default) => ValueTask.FromResult<IReadOnlyList<CharacterSummary>>([]);
+
+    /// <summary>
+    /// Gets the top characters belonging to any of <paramref name="characterClassIds"/> ordered by resets, master level, and level, optionally including bots.
+    /// Characters of templates and game masters are never ranked.
+    /// </summary>
+    /// <param name="characterClassIds">The persistent class identifiers to match (typically a base class and its evolutions).</param>
+    /// <param name="levelAttributeId">The identifier of the attribute definition of the level.</param>
+    /// <param name="masterLevelAttributeId">The identifier of the attribute definition of the master level.</param>
+    /// <param name="resetsAttributeId">The identifier of the attribute definition of the resets.</param>
+    /// <param name="count">The maximum number of entries.</param>
+    /// <param name="includeBots">Whether bot accounts are included on the class ranking board.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The best characters of the class line.</returns>
+    ValueTask<IReadOnlyList<CharacterSummary>> GetCharacterRankingsByClassAsync(
+        IReadOnlyCollection<Guid> characterClassIds,
+        Guid levelAttributeId,
+        Guid masterLevelAttributeId,
+        Guid resetsAttributeId,
+        int count,
+        bool includeBots,
+        CancellationToken cancellationToken = default)
+        => this.GetCharacterRankingsByClassAsync(characterClassIds, levelAttributeId, masterLevelAttributeId, resetsAttributeId, count, cancellationToken);
 
     /// <summary>
     /// Gets character summaries for <paramref name="characterNames"/>, excluding deleted/banned characters and bots/templates.
