@@ -47,6 +47,7 @@ class CHnmoDropGuideWindow
 public:
     static CHnmoDropGuideWindow& Instance();
     void Open();
+    void OpenForItem(int group, int number);
     void Close();
     void Toggle();
     bool IsOpen() const { return m_Open; }

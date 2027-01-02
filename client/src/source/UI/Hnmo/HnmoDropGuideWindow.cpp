@@ -28,6 +28,12 @@ void CHnmoDropGuideWindow::Open()
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), true);
 }
 
+void CHnmoDropGuideWindow::OpenForItem(int group, int number)
+{
+    Open();
+    SendQuery(group, number, {});
+}
+
 void CHnmoDropGuideWindow::Close()
 {
     m_Open = false;
