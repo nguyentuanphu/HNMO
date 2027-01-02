@@ -188,6 +188,28 @@ else
             <div class="event-fields">
                 <AmountField TValue="int" Id="community-highlights-shown" Label="@L("Posts shown", "Số tin hiện ra")" Min="1" Max="100" @bind-Value="c.HighlightsShown" />
             </div>
+            @if (this._highlightsListVisible && this._highlightsListConfig is { } listCfg)
+            {
+                <div class="mt-3 pt-3 border-top" id="community-highlights-list-settings">
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" id="community-highlights-list-enabled" @bind="listCfg.Enabled" />
+                        <label class="form-check-label fw-semibold" for="community-highlights-list-enabled">@L("Show See all highlights list on the website", "Bật nút Xem tất cả danh sách tin nổi bật trên website")</label>
+                    </div>
+                    <p class="small text-muted mb-2">@L("Players click See all under Recent highlights on the home page to browse notable pickups, drops, box openings, Chaos mixes, and boss kills. Off by default; saved settings are kept.", "Người chơi bấm Xem tất cả dưới mục Nổi bật gần đây trên trang chủ để xem đồ nhặt, đồ rơi, mở hộp, ép đồ và hạ Boss. Mặc định tắt; cài đặt đã lưu được giữ nguyên.")</p>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <div class="form-check form-switch mt-2">
+                                <input class="form-check-input" type="checkbox" id="community-highlights-list-mask" @bind="listCfg.MaskCharacterNames" />
+                                <label class="form-check-label" for="community-highlights-list-mask">@L("Mask character names (e.g. K***o)", "Ẩn tên nhân vật (vd. K***o)")</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="community-highlights-list-days">@L("Days kept (1–30)", "Số ngày lưu (1–30)")</label>
+                            <input class="form-control form-control-sm" id="community-highlights-list-days" type="number" min="1" max="30" @bind="listCfg.RetentionDays" />
+                        </div>
+                    </div>
+                </div>
+            }
         </EventCard>
     </div>
 

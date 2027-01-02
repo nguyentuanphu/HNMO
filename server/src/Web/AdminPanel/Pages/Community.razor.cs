@@ -36,6 +36,10 @@ public partial class Community : ComponentBase
     private CommunityEngine? _engine;
     private string _dropItemsText = string.Empty;
     private string _dropMapsText = string.Empty;
+    private QuirksAndFunAdminService? _quirksService;
+    private QuirksAndFunAdminService.PublicItemTrailConfig? _highlightsListConfig;
+    private bool _highlightsListVisible;
+    private string _effectiveSeason = "s6";
     private PlugInSettingsEdit? _edit;
     private bool _isActive;
     private bool _isLoading = true;
@@ -57,6 +61,9 @@ public partial class Community : ComponentBase
 
     [Inject]
     private ILogger<Community> Logger { get; set; } = null!;
+
+    [Inject]
+    private IServiceProvider Services { get; set; } = null!;
 
     private bool IsVietnamese => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
 
@@ -338,6 +345,18 @@ public partial class Community : ComponentBase
 
     private async Task LoadAsync()
     {
+        this._quirksService = this.Services.GetService(typeof(QuirksAndFunAdminService)) as QuirksAndFunAdminService;
+        this._effectiveSeason = AdminPanelSeason.Of(this.Services);
+        if (this._quirksService is not null && this._quirksService.IsHubEnabled(QuirksAndFunAdminService.PublicItemTrailHubKey))
+        {
+            this._highlightsListVisible = true;
+            this._highlightsListConfig = this._quirksService.LoadPublicItemTrailConfig(this._effectiveSeason);
+        }
+        else
+        {
+            this._highlightsListVisible = false;
+            this._highlightsListConfig = null;
+        }
         this._isLoading = true;
         this._errors.Clear();
         try
@@ -448,6 +467,14 @@ public partial class Community : ComponentBase
         try
         {
             await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, configuration, this._isActive).ConfigureAwait(true);
+            if (this._highlightsListVisible && this._quirksService is not null && this._highlightsListConfig is not null)
+            {
+                if (!this._quirksService.TrySavePublicItemTrail(this._highlightsListConfig, this._effectiveSeason, this.IsVietnamese, out var listError)
+                    && !string.IsNullOrWhiteSpace(listError))
+                {
+                    this._errors.Add(listError);
+                }
+            }
 
             this.Logger.LogInformation("Saved the community configuration: {Events} events, active: {Active}.", configuration.Events.Count, this._isActive);
             this.ToastService.ShowSuccess(Resources.CommunitySaved);

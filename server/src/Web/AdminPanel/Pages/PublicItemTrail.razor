@@ -7,17 +7,22 @@
 @using Microsoft.Extensions.DependencyInjection
 @inject IServiceProvider ServiceProvider
 
-<AdminPageTitle>@L("Soi Server (Public Item Trail)", "Soi Server (Nhật ký Vật phẩm Công khai)")</AdminPageTitle>
-<Breadcrumb IsFirstFromRoot="true" Caption="@L("Soi Server (Public Item Trail)", "Soi Server (Nhật ký Vật phẩm Công khai)")" />
+<AdminPageTitle>@L("Recent highlights list", "Danh sách tin nổi bật")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Recent highlights list", "Danh sách tin nổi bật")" />
 <div class="d-flex align-items-center gap-2 mb-2">
-    <h1 class="h4 mb-0">@L("Soi Server — Public Item Trail", "Soi Server — Nhật ký Vật phẩm Công khai")</h1>
-    <InfoTip WhatItChangesEn="Enables or disables the public high-value item trail on the website, character name masking, and daily JSONL retention (1–30 days)."
-             WhatItChangesVi="Bật hoặc tắt trang Soi Server công khai trên website, ẩn tên nhân vật và số ngày lưu trữ nhật ký (1–30 ngày)."
-             ImpactEn="Applies immediately via LiveApply; zero database migration and zero serial/PII exposure."
-             ImpactVi="Áp dụng ngay qua LiveApply; không đổi cấu trúc CSDL và không lộ serial hay thông tin cá nhân."
+    <h1 class="h4 mb-0">@L("Recent highlights list", "Danh sách tin nổi bật")</h1>
+    <InfoTip WhatItChangesEn="Enables or disables the public recent highlights list on the website, character name masking, and how many days entries are kept (1–30 days)."
+             WhatItChangesVi="Bật hoặc tắt danh sách tin nổi bật trên website, ẩn tên nhân vật và số ngày lưu trữ (1–30 ngày)."
+             ImpactEn="Applies immediately when saved; no database change and no item serial or account ID exposure."
+             ImpactVi="Áp dụng ngay khi lưu; không đổi cấu trúc dữ liệu và không lộ serial hay tài khoản."
              RequiresRestart="false" />
 </div>
-<PageHelp Text="@L("Two-layer fail-closed settings for Soi Server / Public Item Trail (off by default). Records high-value drops, Chaos mixes, box openings, boss kills, and PK drops locally.", "Cài đặt 2 lớp mặc định tắt cho Soi Server / Nhật ký Vật phẩm Công khai. Ghi nhận đồ giá trị cao, quay Chaos, mở hộp, hạ Boss và rớt đồ PK cục bộ.")" />
+<PageHelp Text="@L("These settings now live with the website highlights on the Community page. Saved settings stay intact.", "Các cài đặt này hiện đã chuyển sang mục tin nổi bật ở trang Cộng đồng. Cài đặt đã lưu được giữ nguyên.")" />
+
+<div class="alert alert-info py-2 mb-3" role="note">
+    @L("Manage this list in one place: ", "Quản lý danh sách này tại một nơi duy nhất: ")
+    <a href="/community#community-website" class="alert-link">@L("Community — Recent highlights", "Cộng đồng — Nổi bật gần đây")</a>.
+</div>
 
 @if (this._isVisible && this._config is { } cfg)
 {
@@ -29,7 +34,7 @@
         @if (this._saved)
         {
             <div class="alert alert-success py-2" id="sit-live-apply-toast" role="status">
-                @L("Saved and LiveApplied Soi Server settings.", "Đã lưu và áp dụng ngay (LiveApply) cài đặt Soi Server.")
+                @L("Saved recent highlights list settings.", "Đã lưu cài đặt danh sách tin nổi bật.")
             </div>
         }
 
@@ -37,15 +42,15 @@
             <div class="card-body">
                 <div class="form-check form-switch mb-2">
                     <input class="form-check-input" type="checkbox" id="sit-enabled" @bind="cfg.Enabled" />
-                    <label class="form-check-label fw-semibold" for="sit-enabled">@L("Enable Public Item Trail (Soi Server)", "Bật Soi Server (Nhật ký Vật phẩm Công khai)")</label>
+                    <label class="form-check-label fw-semibold" for="sit-enabled">@L("Enable recent highlights list on the website", "Bật danh sách tin nổi bật trên website")</label>
                 </div>
                 <p class="small mb-2" id="sit-how-trigger">
-                    <strong>@L("How it happens:", "Cách kích hoạt:")</strong>
-                    @L("Players open the Soi Server tab on the website to search high-value drops, Chaos mixes, Box openings, Boss kills, and PK drops without seeing item serials or account IDs.", "Người chơi mở mục Soi Server trên website để tra cứu đồ giá trị cao rơi ra, quay Chaos, mở hộp, hạ Boss và rớt đồ PK mà không lộ serial hay tài khoản.")
+                    <strong>@L("How it works:", "Cách hoạt động:")</strong>
+                    @L("Players click See all under Recent highlights on the home page to browse notable pickups, drops, box openings, Chaos mixes, and boss kills without seeing item serials or account IDs.", "Người chơi bấm Xem tất cả dưới mục Nổi bật gần đây trên trang chủ để xem đồ nhặt được, đồ rơi, mở hộp, ép đồ và hạ Boss mà không lộ serial hay tài khoản.")
                 </p>
                 <div class="alert alert-warning py-2 mb-3 small" id="sit-warn-privacy" role="note">
-                    <strong>@L("Warning:", "Cảnh báo hậu quả:")</strong>
-                    @L("All players can inspect recent high-value item events for this season; turn on Mask Character Names if players prefer privacy.", "Mọi người chơi đều xem được lịch sử vật phẩm giá trị của season này; hãy bật Ẩn tên nhân vật nếu muốn giữ riêng tư.")
+                    <strong>@L("Note:", "Lưu ý:")</strong>
+                    @L("Everyone can see recent notable item events for this season; turn on Mask character names if players prefer privacy.", "Mọi người đều xem được các sự kiện vật phẩm nổi bật gần đây của season này; hãy bật Ẩn tên nhân vật nếu muốn giữ riêng tư.")
                 </div>
 
                 <div class="row g-3 mb-3">
@@ -56,13 +61,13 @@
                         </div>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="sit-retention-days">@L("Retention days (1–30)", "Số ngày lưu nhật ký (1–30)")</label>
+                        <label class="form-label" for="sit-retention-days">@L("Days kept (1–30)", "Số ngày lưu (1–30)")</label>
                         <input class="form-control form-control-sm" id="sit-retention-days" type="number" min="1" max="30" @bind="cfg.RetentionDays" />
                     </div>
                 </div>
 
-                <button type="button" class="btn btn-primary btn-sm" id="sit-save-btn" title="@L("Save Public Item Trail settings and apply immediately", "Lưu cài đặt Nhật ký vật phẩm công khai và áp dụng ngay")" @onclick="this.Save">
-                    @L("Save & LiveApply", "Lưu & Áp dụng ngay")
+                <button type="button" class="btn btn-primary btn-sm" id="sit-save-btn" title="@L("Save recent highlights list settings", "Lưu cài đặt danh sách tin nổi bật")" @onclick="this.Save">
+                    @L("Save", "Lưu")
                 </button>
             </div>
         </div>

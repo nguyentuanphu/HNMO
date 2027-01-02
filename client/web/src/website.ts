@@ -124,6 +124,7 @@ const copy = {
     communityCoins: "How to get the coins",
     communityEvents: "Community events",
     communityHighlights: "Recent highlights",
+  communitySeeAll: "See all",
     communityNoEvents: "No community events right now.",
     communityNoHighlights: "Nothing to show yet: rare drops, world boss kills and guild news appear here.",
     communityOffline: "The community section is unavailable: the server didn't answer.",
@@ -628,6 +629,7 @@ const copy = {
     communityCoins: "Cách nhận xu",
     communityEvents: "Sự kiện cộng đồng",
     communityHighlights: "Nổi bật gần đây",
+  communitySeeAll: "Xem tất cả",
     communityNoEvents: "Hiện không có sự kiện cộng đồng nào.",
     communityNoHighlights: "Chưa có gì: đồ hiếm, boss thế giới và tin bang hội sẽ hiện ở đây.",
     communityOffline: "Mục cộng đồng tạm thời không có: server không trả lời.",
@@ -1519,8 +1521,25 @@ async function readMovingData(): Promise<number | null> {
   }
 }
 
+async function refreshHighlightsAllLink(): Promise<void> {
+  const link = document.getElementById("social-highlights-all");
+  if (!link) return;
+
+  try {
+    const response = await fetch(seasonUrl("/website/public-item-trail?limit=1"), {
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+    const payload = response.ok ? await response.json() as { enabled?: boolean } | null : null;
+    link.hidden = payload?.enabled !== true;
+  } catch {
+    link.hidden = true;
+  }
+}
+
 async function refresh(): Promise<void> {
   const itemHistoryStatus = refreshItemHistoryLink();
+  void refreshHighlightsAllLink();
   (element("refresh") as HTMLButtonElement).disabled = true;
   element("connection").textContent = t("loading");
   const previousSelected = selected;

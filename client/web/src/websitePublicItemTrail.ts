@@ -243,7 +243,7 @@ export class PublicItemTrailController {
 
     this.listEl.replaceChildren();
     this.emptyEl.textContent = view.rows.length === 0
-      ? (isVi ? 'Chưa có hoạt động vật phẩm công khai.' : 'No public item trail records found.')
+      ? (isVi ? 'Chưa có tin nổi bật nào.' : 'No recent highlights yet.')
       : '';
 
     view.rows.forEach((row, index) => {
