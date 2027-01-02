@@ -533,16 +533,17 @@ const HNMO_TABS_CSS = `
 }
 .hnmo-segs { display: flex; flex-wrap: wrap; gap: 4px; }
 .hnmo-seg { padding: 3px 7px; font-size: 10.5px; }
+.hnmo-col[data-ap-section="loot"] { gap: 4px; }
 .hnmo-extra-list {
-  min-height: 76px;
-  max-height: 110px;
+  min-height: 36px;
+  max-height: 96px;
   overflow-y: auto;
   background: #070b10;
   border: 1px solid var(--ap-line-soft);
-  padding: 4px;
+  padding: 3px 4px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 .hnmo-extra-chip {
   display: flex;
@@ -1160,13 +1161,12 @@ export class AutoPlayHnmoTabs {
           ${cfgSwitchRow('pickZen', tx('Zen', 'Zen') + pZen.tag, cfg.pickZen, pZen.disabled)}
           ${cfgSwitchRow('pickExcellent', tx('Excellent', 'Đồ hoàn hảo') + pEx.tag, cfg.pickExcellent, pEx.disabled)}
         </div>
-        ${cfgSwitchRow('pickExtraItems', tx('Add extra item', 'Thêm vật phẩm') + pExtra.tag, cfg.pickExtraItems, pExtra.disabled)}
+        ${cfgSwitchRow('pickExtraItems', tx('Add extra item', 'Thêm vật phẩm') + ` (${cfg.extraItems.length}/12)` + pExtra.tag, cfg.pickExtraItems, pExtra.disabled)}
         <div class="hnmo-row${pExtra.disabled ? ' disabled' : ''}">
           <input type="text" id="hnmo-extra-item-input" class="hnmo-text" maxlength="50" placeholder="${tx('Item name...', 'Tên vật phẩm...')}" value="${escapeHtml(this.extraItemInput)}"${pExtra.disabled ? ' disabled' : ''}/>
           <button type="button" id="hnmo-extra-add" class="hnmo-btn"${pExtra.disabled ? ' disabled' : ''}>${tx('Add', 'Thêm')}</button>
         </div>
         ${this.extraItemError ? `<div class="hnmo-sublabel" id="hnmo-extra-item-error" style="color:#ff8080">${escapeHtml(this.extraItemError)}</div>` : ''}
-        <div class="hnmo-sublabel">${cfg.extraItems.length} / 12</div>
         <div class="hnmo-extra-list">
           ${cfg.extraItems.map((name, i) => `<div class="hnmo-extra-chip"><span>${escapeHtml(name)}</span><button type="button" data-cfg-del-item="${i}"${pExtra.disabled ? ' disabled' : ''}>×</button></div>`).join('')}
         </div>
@@ -1518,6 +1518,7 @@ export class AutoPlayHnmoTabs {
         cfg.extraItems = normalizeExtraItems([...cfg.extraItems, name]);
         this.extraItemInput = '';
         this.render();
+        root.querySelector<HTMLElement>('.hnmo-extra-list')?.scrollIntoView?.({ block: 'nearest' });
       });
       for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-cfg-del-item]')) {
         btn.addEventListener('click', () => {
