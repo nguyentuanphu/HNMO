@@ -149,7 +149,8 @@ public sealed record AfkSessionSummary(
     int ResetsGained,
     IReadOnlyList<string> RareDrops,
     int Deaths,
-    long ZenDelta);
+    long ZenDelta,
+    IReadOnlyList<string>? Notes = null);
 
 /// <summary>
 /// Mutable tracker for <see cref="AfkSessionSummary"/>.
@@ -161,6 +162,7 @@ public sealed class AfkSessionTracker
     private readonly int _initialResets;
     private readonly long _initialZen;
     private readonly List<string> _rareDrops = [];
+    private readonly List<string> _notes = [];
     private int _deaths;
 
     /// <summary>Initializes a new instance of the <see cref="AfkSessionTracker"/> class.</summary>
@@ -184,6 +186,19 @@ public sealed class AfkSessionTracker
     /// <summary>Records a character death.</summary>
     public void RecordDeath() => this._deaths++;
 
+    /// <summary>Records a unique informational note for the offline summary card.</summary>
+    public void RecordNote(string note)
+    {
+        if (!string.IsNullOrWhiteSpace(note))
+        {
+            var trimmed = note.Trim();
+            if (!this._notes.Contains(trimmed, StringComparer.Ordinal))
+            {
+                this._notes.Add(trimmed);
+            }
+        }
+    }
+
     /// <summary>Builds an immutable <see cref="AfkSessionSummary"/> snapshot.</summary>
     public AfkSessionSummary BuildSummary(DateTimeOffset nowUtc, int currentLevel, int currentResets, long currentZen)
     {
@@ -194,7 +209,8 @@ public sealed class AfkSessionTracker
             ResetsGained: Math.Max(0, currentResets - this._initialResets),
             RareDrops: this._rareDrops.ToList(),
             Deaths: this._deaths,
-            ZenDelta: currentZen - this._initialZen);
+            ZenDelta: currentZen - this._initialZen,
+            Notes: this._notes.Count > 0 ? this._notes.ToList() : null);
     }
 }
 

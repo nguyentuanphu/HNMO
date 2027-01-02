@@ -100,4 +100,160 @@ public sealed class OfflevelKeepsSettingsTests
         await player.Inventory.AddItemAsync(13, apple).ConfigureAwait(false);
         Assert.That(OfflinePlayerMuHelper.HasHealingPotion(player), Is.True);
     }
+
+    private static HNMO.GameLogic.NPC.NonPlayerCharacter CreateVaultKeeper(HNMO.GameLogic.Player player)
+    {
+        var def = new HNMO.Persistence.BasicModel.MonsterDefinition
+        {
+            Number = 240,
+            Designation = "Safety Guardian",
+            NpcWindow = HNMO.DataModel.Configuration.NpcWindow.VaultStorage,
+        };
+        var spawn = new HNMO.Persistence.BasicModel.MonsterSpawnArea
+        {
+            MonsterDefinition = def,
+            X1 = player.Position.X,
+            X2 = player.Position.X,
+            Y1 = player.Position.Y,
+            Y2 = player.Position.Y,
+        };
+        return new HNMO.GameLogic.NPC.NonPlayerCharacter(spawn, def, player.CurrentMap!);
+    }
+
+    private static HNMO.Persistence.BasicModel.Item CreateJewel(byte group, short number) => new()
+    {
+        Definition = new HNMO.Persistence.BasicModel.ItemDefinition
+        {
+            Group = group,
+            Number = number,
+            Width = 1,
+            Height = 1,
+            Durability = 1,
+            IsStorable = true,
+        },
+        Durability = 1,
+    };
+
+    [Test]
+    public async Task TryDepositJewelsViaVaultSession_MovesJewelAndRestoresStateAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(HNMO.GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+        var jewel = CreateJewel(14, 13); // Bless
+        await player.Inventory!.AddItemAsync(12, jewel).ConfigureAwait(false);
+        var keeper = CreateVaultKeeper(player);
+
+        var result = await OfflinePlayerMuHelper.TryDepositJewelsViaVaultSessionAsync(
+            player,
+            player.Inventory,
+            keeper,
+            saveAsync: () => Task.CompletedTask).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Outcome, Is.EqualTo(OfflinePlayerMuHelper.JewelDepositOutcome.Moved));
+            Assert.That(result.MovedCount, Is.EqualTo(1));
+            Assert.That(result.RemainingCount, Is.EqualTo(0));
+            Assert.That(player.Inventory.GetItem(12), Is.Null);
+            Assert.That(player.Account!.Vault!.Items, Has.Count.EqualTo(1));
+            Assert.That(player.OpenedNpc, Is.Null);
+            Assert.That(player.Vault, Is.Null);
+            Assert.That(player.PlayerState.CurrentState, Is.EqualTo(HNMO.GameLogic.PlayerState.EnteredWorld));
+        });
+    }
+
+    [Test]
+    public async Task TryDepositJewelsViaVaultSession_LockedVault_LeavesJewelAndDoesNotBypassAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(HNMO.GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+        player.IsVaultLocked = true;
+        player.Account!.VaultPassword = "1234";
+        var jewel = CreateJewel(14, 14); // Soul
+        await player.Inventory!.AddItemAsync(12, jewel).ConfigureAwait(false);
+        var keeper = CreateVaultKeeper(player);
+
+        var result = await OfflinePlayerMuHelper.TryDepositJewelsViaVaultSessionAsync(
+            player,
+            player.Inventory,
+            keeper,
+            saveAsync: () => Task.CompletedTask).ConfigureAwait(false);
+
+        var tracker = new AfkSessionTracker(DateTimeOffset.UtcNow, 100, 0, 0);
+        tracker.RecordNote("Vault is PIN-locked; jewels were kept in the bag.");
+        var summary = tracker.BuildSummary(DateTimeOffset.UtcNow.AddMinutes(1), 100, 0, 0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Outcome, Is.EqualTo(OfflinePlayerMuHelper.JewelDepositOutcome.VaultLocked));
+            Assert.That(result.MovedCount, Is.EqualTo(0));
+            Assert.That(result.RemainingCount, Is.EqualTo(1));
+            Assert.That(player.Inventory.GetItem(12), Is.Not.Null);
+            Assert.That(player.IsVaultLocked, Is.True);
+            Assert.That(player.OpenedNpc, Is.Null);
+            Assert.That(player.Vault, Is.Null);
+            Assert.That(player.PlayerState.CurrentState, Is.EqualTo(HNMO.GameLogic.PlayerState.EnteredWorld));
+            Assert.That(summary.Notes, Does.Contain("Vault is PIN-locked; jewels were kept in the bag."));
+        });
+    }
+
+    [Test]
+    public async Task TryDepositJewelsViaVaultSession_FullVault_LeavesJewelAndRestoresStateAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(HNMO.GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+        player.Account!.Vault ??= player.PersistenceContext.CreateNew<HNMO.DataModel.Entities.ItemStorage>();
+        var filler = new HNMO.Persistence.BasicModel.Item
+        {
+            Definition = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 0, Number = 1, Width = 8, Height = 15, Durability = 1, IsStorable = true },
+            Durability = 1,
+            ItemSlot = 0,
+        };
+        player.Account.Vault.Items.Add(filler);
+
+        var jewel = CreateJewel(14, 16); // Life
+        await player.Inventory!.AddItemAsync(12, jewel).ConfigureAwait(false);
+        var keeper = CreateVaultKeeper(player);
+
+        var result = await OfflinePlayerMuHelper.TryDepositJewelsViaVaultSessionAsync(
+            player,
+            player.Inventory,
+            keeper,
+            saveAsync: () => Task.CompletedTask).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Outcome, Is.EqualTo(OfflinePlayerMuHelper.JewelDepositOutcome.VaultFull));
+            Assert.That(result.MovedCount, Is.EqualTo(0));
+            Assert.That(result.RemainingCount, Is.EqualTo(1));
+            Assert.That(player.Inventory.GetItem(12), Is.Not.Null);
+            Assert.That(player.OpenedNpc, Is.Null);
+            Assert.That(player.Vault, Is.Null);
+            Assert.That(player.PlayerState.CurrentState, Is.EqualTo(HNMO.GameLogic.PlayerState.EnteredWorld));
+        });
+    }
+
+    [Test]
+    public async Task TryDepositJewelsViaVaultSession_SaveThrows_ReturnsSaveFailedAndRestoresStateAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(HNMO.GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+        var jewel = CreateJewel(12, 15); // Chaos
+        await player.Inventory!.AddItemAsync(12, jewel).ConfigureAwait(false);
+        var keeper = CreateVaultKeeper(player);
+
+        var result = await OfflinePlayerMuHelper.TryDepositJewelsViaVaultSessionAsync(
+            player,
+            player.Inventory,
+            keeper,
+            saveAsync: () => throw new InvalidOperationException("simulated save error")).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Outcome, Is.EqualTo(OfflinePlayerMuHelper.JewelDepositOutcome.SaveFailed));
+            Assert.That(player.OpenedNpc, Is.Null);
+            Assert.That(player.Vault, Is.Null);
+            Assert.That(player.PlayerState.CurrentState, Is.EqualTo(HNMO.GameLogic.PlayerState.EnteredWorld));
+        });
+    }
 }

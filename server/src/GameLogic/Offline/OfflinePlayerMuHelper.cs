@@ -6,9 +6,12 @@ namespace HNMO.GameLogic.Offline;
 
 using System.Threading;
 using HNMO.DataModel;
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.Bots.TestRuns;
+using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.MiniGames;
@@ -58,6 +61,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
     private DateTime _lastUsageUtc;
     private DateTimeOffset _sessionStartedUtc;
     private MuHelper.AfkSessionTracker? _afkSummaryTracker;
+    private bool _reportedLockedVaultForJewels;
     private (HNMO.DataModel.Configuration.GameMapDefinition Map, byte X, byte Y)? _preEventHuntingSpot;
     private (HNMO.DataModel.Configuration.GameMapDefinition Map, byte X, byte Y)? _savedDeathSpot;
 
@@ -704,9 +708,14 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
                 ? MuHelper.HumanLoopAutoPlayService.GetCharacterPreferences(pid)
                 : MuHelper.CharacterHumanLoopPreferences.DefaultOff;
 
-            if (charPrefs.JewelsToVault && this._player.IsAtSafezone() && this._player.Vault is { } vault && this._player.Inventory is { } inv)
+            if (charPrefs.JewelsToVault && this._player.IsAtSafezone() && this._player.Inventory is { } inv)
             {
-                await TryMoveJewelsToVaultAsync(this._player, inv, vault).ConfigureAwait(false);
+                var deposit = await TryDepositJewelsViaVaultSessionAsync(this._player, inv).ConfigureAwait(false);
+                if (deposit.Outcome == JewelDepositOutcome.VaultLocked && !this._reportedLockedVaultForJewels)
+                {
+                    this._reportedLockedVaultForJewels = true;
+                    this._afkSummaryTracker?.RecordNote("Vault is PIN-locked; jewels were kept in the bag.");
+                }
             }
 
             // Only skip the town trip if the player explicitly switched it OFF (null = preserve existing host behavior).
@@ -753,23 +762,132 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             || (def.Group == 14 && def.Number is 13 or 14 or 16 or 22 or 31 or 41 or 42 or 43 or 44);
     }
 
-    private static async ValueTask TryMoveJewelsToVaultAsync(Player player, IInventoryStorage inventory, IStorage vault)
+    internal enum JewelDepositOutcome
     {
-        if (player.BackupInventory is not null || player.IsVaultLocked)
+        None,
+        Moved,
+        VaultLocked,
+        VaultFull,
+        NoVaultKeeper,
+        Busy,
+        SaveFailed,
+    }
+
+    internal readonly record struct JewelDepositResult(JewelDepositOutcome Outcome, int MovedCount, int RemainingCount);
+
+    internal static async ValueTask<JewelDepositResult> TryDepositJewelsViaVaultSessionAsync(
+        Player player,
+        IInventoryStorage inventory,
+        NonPlayerCharacter? vaultKeeper = null,
+        Func<Task>? saveAsync = null)
+    {
+        var jewels = inventory.Items
+            .Where(i => i.ItemSlot >= InventoryConstants.FirstEquippableItemSlotIndex + 12 && IsJewelForVault(i) && !ItemCosts.IsLocked(player, i))
+            .ToList();
+        if (jewels.Count == 0)
         {
-            return;
+            return new JewelDepositResult(JewelDepositOutcome.None, 0, 0);
         }
 
-        var moveAction = new MoveItemAction();
-        foreach (var item in inventory.Items.Where(i => i.ItemSlot >= InventoryConstants.FirstEquippableItemSlotIndex + 12 && IsJewelForVault(i) && !ItemCosts.IsLocked(player, i)).ToList())
+        if (player.Account is null
+            || player.BackupInventory is not null
+            || player.OpenedNpc is not null
+            || player.PlayerState.CurrentState != PlayerState.EnteredWorld)
         {
-            if (vault.CheckInvSpace(item) is not { } targetSlot)
+            return new JewelDepositResult(JewelDepositOutcome.Busy, 0, jewels.Count);
+        }
+
+        // Never bypass the vault lock or PIN requirement.
+        if (player.IsVaultLocked || !string.IsNullOrWhiteSpace(player.Account.VaultPassword))
+        {
+            return new JewelDepositResult(JewelDepositOutcome.VaultLocked, 0, jewels.Count);
+        }
+
+        vaultKeeper ??= player.CurrentMap?
+            .GetNpcsInRange(player.Position, 20)
+            .FirstOrDefault(n => n.Definition.NpcWindow == NpcWindow.VaultStorage);
+        if (vaultKeeper is null)
+        {
+            return new JewelDepositResult(JewelDepositOutcome.NoVaultKeeper, 0, jewels.Count);
+        }
+
+        if (await player.TryOpenDialogAsync(vaultKeeper, advancePlayerState: true).ConfigureAwait(false) is null)
+        {
+            return new JewelDepositResult(JewelDepositOutcome.Busy, 0, jewels.Count);
+        }
+
+        var movedCount = 0;
+        var vaultFull = false;
+        try
+        {
+            player.Account.Vault ??= player.PersistenceContext.CreateNew<ItemStorage>();
+            var warehouseSize = player.Account.IsVaultExtended ? InventoryConstants.WarehouseSize * 2 : InventoryConstants.WarehouseSize;
+            var vaultStorage = new Storage(warehouseSize, player.Account.Vault, throwOnOverflow: false);
+            await StorageOverflowHandler.HandleVaultOverflowAsync(player, vaultStorage).ConfigureAwait(false);
+            player.Vault = vaultStorage;
+
+            if (player.IsVaultLocked)
             {
-                break;
+                return new JewelDepositResult(JewelDepositOutcome.VaultLocked, 0, jewels.Count);
             }
 
-            // Use the same atomic move path as a manual drag-and-drop so a failed save never duplicates or loses the jewel.
-            await moveAction.MoveItemAsync(player, item.ItemSlot, Storages.Inventory, targetSlot, Storages.Vault).ConfigureAwait(false);
+            var moveAction = new MoveItemAction();
+            foreach (var item in jewels)
+            {
+                if (vaultStorage.CheckInvSpace(item) is not { } targetSlot)
+                {
+                    vaultFull = true;
+                    break;
+                }
+
+                var sourceSlot = item.ItemSlot;
+                // Use the same atomic move path as a manual drag-and-drop so a failed save never duplicates or loses the jewel.
+                await moveAction.MoveItemAsync(player, sourceSlot, Storages.Inventory, targetSlot, Storages.Vault).ConfigureAwait(false);
+                if (vaultStorage.GetItem(targetSlot) == item && inventory.GetItem(sourceSlot) != item)
+                {
+                    movedCount++;
+                }
+            }
+
+            if (movedCount > 0)
+            {
+                var save = saveAsync ?? (() => player.SaveProgressAsync().AsTask());
+                await save().ConfigureAwait(false);
+            }
+
+            var remaining = jewels.Count - movedCount;
+            if (vaultFull && movedCount == 0)
+            {
+                return new JewelDepositResult(JewelDepositOutcome.VaultFull, 0, remaining);
+            }
+
+            if (vaultFull)
+            {
+                return new JewelDepositResult(JewelDepositOutcome.VaultFull, movedCount, remaining);
+            }
+
+            return new JewelDepositResult(movedCount > 0 ? JewelDepositOutcome.Moved : JewelDepositOutcome.None, movedCount, remaining);
+        }
+        catch (Exception ex)
+        {
+            player.Logger.LogError(ex, "Offline jewel deposit to vault failed for {CharacterName}.", player.Name);
+            return new JewelDepositResult(JewelDepositOutcome.SaveFailed, movedCount, jewels.Count - movedCount);
+        }
+        finally
+        {
+            await new HNMO.GameLogic.PlayerActions.CloseNpcDialogAction()
+                .CloseNpcDialogAsync(player, saveAfterCrafting: false)
+                .ConfigureAwait(false);
+            if (ReferenceEquals(player.OpenedNpc, vaultKeeper))
+            {
+                player.OpenedNpc = null;
+            }
+
+            player.Vault = null;
+            if (player.PlayerState.CurrentState == PlayerState.NpcDialogOpened)
+            {
+                await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+            }
         }
     }
 
