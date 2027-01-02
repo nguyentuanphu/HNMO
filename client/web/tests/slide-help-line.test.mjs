@@ -7,14 +7,13 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 
-test('slideHelpLine exposes level-gated EN/VI tips from slide_eng.bmd and respects hnmo-slide-help-changed', () => {
+test('slideHelpLine renders through slide_notice.rml with SlideTicker timing and notice queue', () => {
   const src = read('src/ui/slideHelpLine.ts');
-  assert.match(src, /export const SLIDE_HELP_TIPS/);
-  assert.match(src, /export function slideHelpTipsForLevel/);
-  assert.match(src, /export function startSlideHelpLine/);
-  assert.match(src, /maxLevel:\s*15/);
-  assert.match(src, /maxLevel:\s*30/);
-  assert.match(src, /maxLevel:\s*50/);
+  assert.match(src, /openDocument\('slide_notice\.rml'/);
+  assert.doesNotMatch(src, /document\.createElement\('style'\)/);
+  assert.match(src, /SLIDE_HELP_SPEED_PX_PER_SEC\s*=\s*2\.5\s*\*\s*25/);
+  assert.match(src, /SLIDE_HELP_CREATE_DELAY_MS\s*=\s*60_000/);
+  assert.match(src, /hnmo-slide-notice/);
   assert.match(src, /hnmo-slide-help-changed/);
 });
 

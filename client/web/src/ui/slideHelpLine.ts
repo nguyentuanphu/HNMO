@@ -1,14 +1,23 @@
 // Scrolling help line matching the desktop's SlideTicker (CSlideHelpMgr / slide_notice.rml).
-// Shows one thin scrolling band across the top of the screen with level-gated beginner tips from
-// slide_eng.bmd (groups <= 15, <= 30, <= 50), controlled by the "Slide help" option in Settings.
+// Uses the game's own RML document (`openDocument('slide_notice.rml', ...)`) with the exact speed
+// (2.5 px per 25 FPS tick = 62.5 px/s) and create delay (60 s) from slide_eng.bmd.
+// Note: the installed game only ships slide_{eng,por,spn}.bmd (no Vietnamese slide_*.bmd), so the
+// Vietnamese entries below are HNMO translations matching the exact English tips.
 
 import { currentLanguage } from '../i18n.js';
+import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 
 export interface SlideHelpEntry {
   maxLevel: number;
   en: string;
   vi: string;
 }
+
+/** Speed from slide_eng.bmd (2.5 px per 25 FPS frame = 62.5 px/s). */
+export const SLIDE_HELP_SPEED_PX_PER_SEC = 2.5 * 25;
+
+/** Wait time between help tips from slide_eng.bmd (iCreateDelay = 60 seconds). */
+export const SLIDE_HELP_CREATE_DELAY_MS = 60_000;
 
 /** Curated level-gated tips taken directly from client/src/bin/Data/Local/Eng/slide_eng.bmd. */
 export const SLIDE_HELP_TIPS: readonly SlideHelpEntry[] = [
@@ -56,129 +65,198 @@ export function slideHelpTipsForLevel(level: number, language = currentLanguage(
 
 export interface SlideHelpController {
   setEnabled(on: boolean): void;
+  enqueueNotice(text: string, color?: string): void;
   dispose(): void;
 }
 
-const STYLE_ID = 'hnmo-slide-help-style';
-const BAR_ID = 'hnmo-slide-help-bar';
+interface SlideNoticeModel extends RmlModel {
+  shown: boolean;
+  root_scale: number;
+  band_top: number;
+  band_height: number;
+  band_color: string;
+  text_x: number;
+  text_top: number;
+  text_px: number;
+  text_color: string;
+  text: string;
+}
+
+const DEFAULT_COLOR = '#f4d38c';
 
 /**
- * Starts the top-of-screen scrolling help ticker, mirroring the desktop's SlideTicker.
+ * Starts the top-of-screen scrolling help line rendered with the desktop's own `slide_notice.rml`.
  * Automatically respects `isEnabled()` and updates on `hnmo-slide-help-changed` events.
+ * Server scrolling notices can be queued via `enqueueNotice(text, color)` or the `hnmo-slide-notice` event.
  */
 export function startSlideHelpLine(
   getLevel: () => number,
   isEnabled: () => boolean,
 ): SlideHelpController {
   if (typeof document === 'undefined') {
-    return { setEnabled() {}, dispose() {} };
+    return { setEnabled() {}, enqueueNotice() {}, dispose() {} };
   }
 
-  if (!document.getElementById(STYLE_ID)) {
-    const style = document.createElement('style');
-    style.id = STYLE_ID;
-    style.textContent = `
-#${BAR_ID} {
-  position: fixed;
-  top: 44px;
-  left: 0;
-  right: 0;
-  height: 22px;
-  line-height: 22px;
-  background: rgba(12, 16, 20, 0.58);
-  color: #f4d38c;
-  font-size: 12px;
-  white-space: nowrap;
-  overflow: hidden;
-  pointer-events: none;
-  z-index: 12;
-  opacity: 0;
-  transition: opacity 0.25s ease;
-}
-#${BAR_ID}.shown { opacity: 1; }
-#${BAR_ID} .hnmo-slide-text {
-  display: inline-block;
-  will-change: transform;
-  padding-left: 100%;
-  animation: hnmo-slide-marquee 18s linear forwards;
-}
-@keyframes hnmo-slide-marquee {
-  from { transform: translateX(0); }
-  to { transform: translateX(-100%); }
-}
-`;
-    document.head.append(style);
-  }
+  const model: SlideNoticeModel = {
+    shown: false,
+    root_scale: 1,
+    band_top: 44,
+    band_height: 22,
+    band_color: 'rgba(12, 16, 20, 0.58)',
+    text_x: typeof window !== 'undefined' ? window.innerWidth : 1024,
+    text_top: 47,
+    text_px: 12,
+    text_color: DEFAULT_COLOR,
+    text: '',
+  };
 
-  const bar = document.createElement('div');
-  bar.id = BAR_ID;
-  bar.setAttribute('role', 'status');
-  bar.setAttribute('aria-live', 'off');
-  const span = document.createElement('span');
-  span.className = 'hnmo-slide-text';
-  bar.append(span);
-  document.body.append(bar);
-
+  let doc: RmlDocument | null = null;
+  let disposed = false;
   let enabled = isEnabled();
-  let index = 0;
-  let timer: ReturnType<typeof setInterval> | null = null;
+  let tipIndex = 0;
+  let rafId: number | null = null;
+  let waitTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastTs = 0;
+  let active = false;
+  const noticeQueue: Array<{ text: string; color: string }> = [];
 
-  const showNext = () => {
+  void openDocument('slide_notice.rml', model, {}).then((opened) => {
+    if (disposed) {
+      opened.close();
+      return;
+    }
+    doc = opened;
+    doc.host.style.pointerEvents = 'none';
+    doc.update(model);
+  }).catch(() => {
+    /* ignore missing RML in headless/test environments */
+  });
+
+  const stopMotion = () => {
+    active = false;
+    model.shown = false;
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    if (waitTimer !== null) {
+      clearTimeout(waitTimer);
+      waitTimer = null;
+    }
+    doc?.update(model);
+  };
+
+  const scheduleNext = () => {
+    if (disposed) return;
+    if (noticeQueue.length > 0) {
+      startNextLine();
+      return;
+    }
     if (!enabled) {
-      bar.classList.remove('shown');
+      stopMotion();
+      return;
+    }
+    if (waitTimer !== null) clearTimeout(waitTimer);
+    waitTimer = setTimeout(() => {
+      waitTimer = null;
+      startNextLine();
+    }, SLIDE_HELP_CREATE_DELAY_MS);
+  };
+
+  const tick = (ts: number) => {
+    if (disposed || !active) return;
+    const dt = lastTs > 0 ? Math.min(0.1, (ts - lastTs) / 1000) : 0;
+    lastTs = ts;
+    model.text_x -= SLIDE_HELP_SPEED_PX_PER_SEC * dt;
+    doc?.update(model);
+    const estWidth = Math.max(120, model.text.length * 7.5);
+    if (model.text_x < -estWidth) {
+      active = false;
+      model.shown = false;
+      doc?.update(model);
+      rafId = null;
+      scheduleNext();
+      return;
+    }
+    rafId = requestAnimationFrame(tick);
+  };
+
+  const startNextLine = () => {
+    if (disposed) return;
+    const queued = noticeQueue.shift();
+    if (queued) {
+      model.text = queued.text;
+      model.text_color = queued.color;
+    } else if (enabled) {
+      const tips = slideHelpTipsForLevel(getLevel());
+      if (tips.length === 0) return;
+      model.text = tips[tipIndex % tips.length];
+      model.text_color = DEFAULT_COLOR;
+      tipIndex++;
+    } else {
+      stopMotion();
       return;
     }
 
-    const tips = slideHelpTipsForLevel(getLevel());
-    if (tips.length === 0) {
-      bar.classList.remove('shown');
-      return;
+    model.text_x = typeof window !== 'undefined' ? window.innerWidth : 1024;
+    model.shown = true;
+    active = true;
+    lastTs = 0;
+    doc?.update(model);
+    if (rafId === null) {
+      rafId = requestAnimationFrame(tick);
     }
-
-    const text = tips[index % tips.length];
-    index++;
-    span.textContent = text;
-    span.style.animation = 'none';
-    // Force reflow so the marquee animation restarts cleanly for the new tip.
-    void span.offsetWidth;
-    span.style.animation = '';
-    bar.classList.add('shown');
   };
 
   const setEnabled = (on: boolean) => {
     enabled = on;
-    if (!enabled) {
-      bar.classList.remove('shown');
-      if (timer !== null) {
-        clearInterval(timer);
-        timer = null;
-      }
+    if (!enabled && noticeQueue.length === 0) {
+      stopMotion();
       return;
     }
-
-    if (timer === null) {
-      showNext();
-      timer = setInterval(showNext, 22_000);
+    if (!active && waitTimer === null) {
+      startNextLine();
     }
   };
 
-  const onEvent = (ev: Event) => {
+  const enqueueNotice = (text: string, color = DEFAULT_COLOR) => {
+    if (!text.trim()) return;
+    noticeQueue.push({ text: text.trim(), color });
+    if (!active) {
+      if (waitTimer !== null) {
+        clearTimeout(waitTimer);
+        waitTimer = null;
+      }
+      startNextLine();
+    }
+  };
+
+  const onToggle = (ev: Event) => {
     const detail = (ev as CustomEvent<{ enabled?: boolean }>).detail;
     setEnabled(typeof detail?.enabled === 'boolean' ? detail.enabled : isEnabled());
   };
 
-  window.addEventListener('hnmo-slide-help-changed', onEvent);
+  const onNotice = (ev: Event) => {
+    const detail = (ev as CustomEvent<{ text?: string; color?: string }>).detail;
+    if (typeof detail?.text === 'string') {
+      enqueueNotice(detail.text, detail.color ?? DEFAULT_COLOR);
+    }
+  };
+
+  window.addEventListener('hnmo-slide-help-changed', onToggle);
+  window.addEventListener('hnmo-slide-notice', onNotice);
   setEnabled(enabled);
 
   return {
     setEnabled,
+    enqueueNotice,
     dispose() {
-      window.removeEventListener('hnmo-slide-help-changed', onEvent);
-      if (timer !== null) {
-        clearInterval(timer);
-        timer = null;
-      }
-      bar.remove();
+      disposed = true;
+      window.removeEventListener('hnmo-slide-help-changed', onToggle);
+      window.removeEventListener('hnmo-slide-notice', onNotice);
+      stopMotion();
+      doc?.close();
+      doc = null;
     },
   };
 }
