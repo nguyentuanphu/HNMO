@@ -195,6 +195,10 @@ public static class ServerDirectoryClient
             seasonKeys.Add(UriSchemeRegistrar.NormalizeSeason(s.GetString()));
         }
 
+        var status = item.TryGetProperty("status", out var st) && st.ValueKind == JsonValueKind.String
+            ? st.GetString() ?? "online"
+            : "online";
+
         var season = seasonKeys.Count > 0 ? seasonKeys[0] : UriSchemeRegistrar.NormalizeSeason(null);
         var fallbackSeasons = ServerCatalog.BuildOfflineFallbackSeasons(port, season, status);
         var seasons = seasonKeys.Count > 0
@@ -210,10 +214,6 @@ public static class ServerDirectoryClient
             : (item.TryGetProperty("serverId", out var sid) && sid.ValueKind == JsonValueKind.String
                 ? sid.GetString()?.Trim() ?? string.Empty
                 : string.Empty);
-
-        var status = item.TryGetProperty("status", out var st) && st.ValueKind == JsonValueKind.String
-            ? st.GetString() ?? "online"
-            : "online";
 
         var tagline = item.TryGetProperty("description", out var d) && d.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(d.GetString())
             ? d.GetString()!.Trim()
