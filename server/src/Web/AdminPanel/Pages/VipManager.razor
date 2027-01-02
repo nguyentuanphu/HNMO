@@ -48,8 +48,9 @@ else if (this._snapshot is { } snapshot)
     <div class="form-check"><input id="vip-classic-optin" class="form-check-input" type="checkbox" @bind="this._configuration.ClassicOptIn" /><label class="form-check-label" for="vip-classic-optin">@this.Name("Allow VIP on Classic 0.97d (off by default)", "Cho phép VIP trên Classic 0.97d (mặc định tắt)")</label></div>
     <div class="form-check mb-2"><input id="vip-badge" class="form-check-input" type="checkbox" title="@Resources.VipManagerChatBadgeHint" @bind="this._configuration.ShowChatBadge" /><label class="form-check-label" for="vip-badge">@Resources.VipManagerChatBadge</label></div>
     <p class="small text-muted mb-3" id="vip-classic-unavailable">
-        @this.Name("Not active on Classic 0.97d:", "Không có tác dụng trên Classic 0.97d:")
-        @string.Join(", ", VipConfiguration.GetUnavailableBenefitsInClassic())
+        @this.Name(
+            "Not active on Classic 0.97d: daily free coins (needs Cash Shop), coin discount on resets, relife discount, extra vault pages, and minimum VIP level for Auto Play (when Auto Play is off).",
+            "Không có tác dụng trên Classic 0.97d: coin miễn phí hằng ngày (cần Cash Shop), giảm giá coin khi reset, giảm giá relife, rương đồ phụ, và hạng VIP tối thiểu cho Tự động chơi (khi tắt Tự động chơi).")
     </p>
     <p class="text-muted small">@this.Name("Click a level to change it.", "Bấm vào hạng để sửa.")</p>
     <div class="edit-rows mb-3" id="vip-levels">

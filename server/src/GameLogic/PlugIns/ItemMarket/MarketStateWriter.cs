@@ -96,7 +96,7 @@ public static class MarketStateWriter
         string? messageVi)
     {
         var cfg = engine.Configuration;
-        var isClosing = MarketPlugIn.IsClosing;
+        var isClosing = MarketPlugIn.IsClosing || (ClassicRules.Active && !cfg.ClassicOptIn);
         var data = engine.Store.Read(d => new
         {
             listings = d.Listings
