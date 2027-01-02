@@ -238,9 +238,24 @@ else if (this._configuration is { } cfg)
             </div>
         </div>
         <div class="card-body">
+            @if (!this._isActive || !cfg.Enabled)
+            {
+                <div class="alert alert-warning py-2 small mb-2" id="custom-ranks-studio-ranks-off">
+                    @L("Studio pack titles show in-game only while Custom Ranks are switched ON above.", "Danh hiệu gói Studio chỉ hiển thị trong game khi Danh Hiệu Tùy Chỉnh được BẬT ở phía trên.")
+                </div>
+            }
             @if (this._studioSlice is { Enabled: true } slice && (slice.Titles.Count > 0 || slice.RankBadges.Count > 0))
             {
-                <div class="text-muted small mb-2">@L("Enter a character name above, then click Grant or Revoke beside any Studio pack title or badge.", "Nhập tên nhân vật ở khung trên, sau đó bấm Trao hoặc Thu Hồi cạnh danh hiệu/huy hiệu gói Studio.")</div>
+                @if (this.IsSelectedStudioRealmCurrent)
+                {
+                    <div class="text-muted small mb-2">@L("Enter a character name above, then click Grant or Revoke beside any Studio pack title or badge.", "Nhập tên nhân vật ở khung trên, sau đó bấm Trao hoặc Thu Hồi cạnh danh hiệu/huy hiệu gói Studio.")</div>
+                }
+                else
+                {
+                    <div class="text-muted small mb-2" id="custom-ranks-studio-other-season">
+                        @L($"Viewing {this._studioRealmKey}. Grant and Revoke are available only for this server's own season ({this._currentServerRealmKey}).", $"Đang xem {this._studioRealmKey}. Chỉ có thể Trao và Thu Hồi cho đúng season của server này ({this._currentServerRealmKey}).")
+                    </div>
+                }
                 @if (slice.Titles.Count > 0)
                 {
                     <table class="table table-sm mb-3">
@@ -262,8 +277,11 @@ else if (this._configuration is { } cfg)
                                     <td>@title.TitleVi</td>
                                     <td><span class="d-inline-block rounded border me-1" style="width:12px;height:12px;vertical-align:middle;background:@title.ColorHex"></span><code>@title.ColorHex</code></td>
                                     <td class="text-end">
-                                        <button type="button" class="btn btn-sm btn-outline-success me-1" @onclick="() => this.GrantStudioKeyAsync(title.Id)">@L("Grant", "Trao")</button>
-                                        <button type="button" class="btn btn-sm btn-outline-warning" @onclick="() => this.RevokeStudioKeyAsync(title.Id)">@L("Revoke", "Thu hồi")</button>
+                                        @if (this.IsSelectedStudioRealmCurrent)
+                                        {
+                                            <button type="button" class="btn btn-sm btn-outline-success me-1" @onclick="() => this.GrantStudioKeyAsync(title.Id)">@L("Grant", "Trao")</button>
+                                            <button type="button" class="btn btn-sm btn-outline-warning" @onclick="() => this.RevokeStudioKeyAsync(title.Id)">@L("Revoke", "Thu hồi")</button>
+                                        }
                                     </td>
                                 </tr>
                             }
@@ -288,8 +306,11 @@ else if (this._configuration is { } cfg)
                                     <td><code>@badgeId</code></td>
                                     <td>@L($"Badge Tier {badge.TierIndex}", $"Huy hiệu bậc {badge.TierIndex}")</td>
                                     <td class="text-end">
-                                        <button type="button" class="btn btn-sm btn-outline-success me-1" @onclick="() => this.GrantStudioKeyAsync(badgeId)">@L("Grant", "Trao")</button>
-                                        <button type="button" class="btn btn-sm btn-outline-warning" @onclick="() => this.RevokeStudioKeyAsync(badgeId)">@L("Revoke", "Thu hồi")</button>
+                                        @if (this.IsSelectedStudioRealmCurrent)
+                                        {
+                                            <button type="button" class="btn btn-sm btn-outline-success me-1" @onclick="() => this.GrantStudioKeyAsync(badgeId)">@L("Grant", "Trao")</button>
+                                            <button type="button" class="btn btn-sm btn-outline-warning" @onclick="() => this.RevokeStudioKeyAsync(badgeId)">@L("Revoke", "Thu hồi")</button>
+                                        }
                                     </td>
                                 </tr>
                             }

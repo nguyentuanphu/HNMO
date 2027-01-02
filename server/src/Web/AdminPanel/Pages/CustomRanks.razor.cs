@@ -32,8 +32,11 @@ public partial class CustomRanks : ComponentBase
     private IReadOnlyList<CustomRankCharacterRecord> _holders = [];
     private string _grantCharacter = string.Empty;
     private string _grantKey = string.Empty;
-    private string _studioRealmKey = "s6";
+    private readonly string _currentServerRealmKey = CustomRanksPlugIn.ResolveCurrentRealmKey();
+    private string _studioRealmKey = CustomRanksPlugIn.ResolveCurrentRealmKey();
     private CustomVisualsSliceBuilder.CustomVisualsSlice? _studioSlice;
+
+    private bool IsSelectedStudioRealmCurrent => string.Equals(this._studioRealmKey, this._currentServerRealmKey, StringComparison.OrdinalIgnoreCase);
 
     [Inject]
     private IServiceProvider ServiceProvider { get; set; } = null!;
@@ -203,7 +206,7 @@ public partial class CustomRanks : ComponentBase
         var keys = this._configuration.Tiers
             .SelectMany(t => new[] { t.RequiredAchievementKey, t.Id });
 
-        if (this._studioSlice is { Enabled: true })
+        if (this._studioSlice is { Enabled: true } && this.IsSelectedStudioRealmCurrent)
         {
             keys = keys
                 .Concat(this._studioSlice.Titles.Select(t => t.Id))

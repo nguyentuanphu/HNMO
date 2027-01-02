@@ -38,7 +38,7 @@ public sealed class CustomRanksPlugIn :
 
     private readonly Dictionary<string, string> _lastResolved = new(StringComparer.OrdinalIgnoreCase);
 
-    private (CustomRankConfiguration Config, CustomRankEngine Engine)? _engine;
+    private (CustomRankConfiguration Config, string PackKey, CustomRankEngine Engine)? _engine;
 
     /// <summary>The time of the next run, for each game server: they share this instance.</summary>
     private readonly PerServerSchedule _schedule = new();
@@ -97,19 +97,24 @@ public sealed class CustomRanksPlugIn :
     /// <inheritdoc />
     public void ForceStart() => this._schedule.ForceStart();
 
-    /// <summary>Gets or creates the engine paired with the active configuration.</summary>
+    /// <summary>Gets or creates the engine paired with the active configuration and current Studio pack slice.</summary>
     /// <returns>The custom rank engine.</returns>
     public CustomRankEngine GetEngine()
     {
         var cfg = this.Configuration ??= new CustomRankConfiguration();
-        if (this._engine is { } cached && ReferenceEquals(cached.Config, cfg))
+        var studioSlice = CustomVisualsSliceBuilder.BuildSlice(ResolveCurrentRealmKey(), DateTimeOffset.UtcNow);
+        var packKey = studioSlice.Enabled
+            ? $"{studioSlice.Revision}:{studioSlice.ExpiresAtUtc?.UtcTicks ?? 0}:{studioSlice.Titles.Count}:{studioSlice.RankBadges.Count}"
+            : "off";
+        if (this._engine is { } cached && ReferenceEquals(cached.Config, cfg) && cached.PackKey == packKey)
         {
             return cached.Engine;
         }
 
         var store = CustomRankStore.Open(cfg.FileName);
-        var engine = new CustomRankEngine(cfg, store);
-        this._engine = (cfg, engine);
+        var effectiveConfig = MergeWithStudioPack(cfg, studioSlice);
+        var engine = new CustomRankEngine(effectiveConfig, store);
+        this._engine = (cfg, packKey, engine);
         return engine;
     }
 
@@ -210,7 +215,8 @@ public sealed class CustomRanksPlugIn :
     public async ValueTask SendStateAsync(Player player, bool requested = true)
     {
         var online = await player.GameContext.GetPlayersAsync().ConfigureAwait(false);
-        var json = this.BuildPayloadJson(player, online);
+        var studioSlice = CustomVisualsSliceBuilder.BuildSlice(ResolveCurrentRealmKey(), DateTimeOffset.UtcNow);
+        var json = this.BuildPayloadJson(player, online, studioSlice);
         await player.InvokeViewPlugInAsync<IHnmoCustomRanksViewPlugIn>(v => v.ShowCustomRanksStateAsync(json, requested)).ConfigureAwait(false);
     }
 
@@ -220,6 +226,7 @@ public sealed class CustomRanksPlugIn :
     public async ValueTask BroadcastSnapshotAsync(IGameContext gameContext)
     {
         var online = await gameContext.GetPlayersAsync().ConfigureAwait(false);
+        var studioSlice = CustomVisualsSliceBuilder.BuildSlice(ResolveCurrentRealmKey(), DateTimeOffset.UtcNow);
         foreach (var viewer in online)
         {
             if (viewer.SelectedCharacter is null)
@@ -227,7 +234,7 @@ public sealed class CustomRanksPlugIn :
                 continue;
             }
 
-            var json = this.BuildPayloadJson(viewer, online);
+            var json = this.BuildPayloadJson(viewer, online, studioSlice);
             await viewer.InvokeViewPlugInAsync<IHnmoCustomRanksViewPlugIn>(v => v.ShowCustomRanksStateAsync(json, requested: false)).ConfigureAwait(false);
         }
     }
@@ -468,7 +475,9 @@ public sealed class CustomRanksPlugIn :
         return EscapeNonAscii(JsonSerializer.Serialize(payload, JsonOptions));
     }
 
-    private static string ResolveCurrentRealmKey()
+    /// <summary>Resolves the current server's Studio realm key (<c>s6</c>, <c>s9</c>, <c>arena</c>, or <c>classic</c>).</summary>
+    /// <returns>The normalized realm key.</returns>
+    public static string ResolveCurrentRealmKey()
     {
         var instance = HnmoSeasonInstance.Current?.Trim().ToLowerInvariant();
         return instance switch
@@ -480,13 +489,12 @@ public sealed class CustomRanksPlugIn :
         };
     }
 
-    private string BuildPayloadJson(Player viewer, IList<Player> online)
+    private string BuildPayloadJson(Player viewer, IList<Player> online, CustomVisualsSliceBuilder.CustomVisualsSlice studioSlice)
     {
         var cfg = this.Configuration ?? new CustomRankConfiguration();
         var store = CustomRankStore.Open(cfg.FileName);
         var onlineSubjects = online.Where(p => p.SelectedCharacter is not null).Select(BuildSubject).ToList();
         var mySub = viewer.SelectedCharacter is not null ? BuildSubject(viewer) : null;
-        var studioSlice = CustomVisualsSliceBuilder.BuildSlice(ResolveCurrentRealmKey(), DateTimeOffset.UtcNow);
         return BuildSharedPayloadJson(cfg, store, mySub, onlineSubjects, studioSlice);
     }
 }
