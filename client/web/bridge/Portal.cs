@@ -956,6 +956,16 @@ internal sealed class Portal(
             result["logoUrl"] = logo;
         }
 
+        if (brand.EffectiveWebsiteIconUrl is { Length: > 0 } icon)
+        {
+            result["iconUrl"] = icon;
+        }
+
+        if (brand.EffectiveWebsiteBackgroundUrl is { Length: > 0 } background)
+        {
+            result["backgroundUrl"] = background;
+        }
+
         if (brand.AccentColor is { Length: 7 } accent)
         {
             result["accentColor"] = accent;
@@ -1001,7 +1011,7 @@ internal sealed class Portal(
         var result = new Dictionary<string, string>();
         if (root.TryGetProperty("brand", out var brand) && brand.ValueKind == JsonValueKind.Object)
         {
-            foreach (var key in new[] { "logoUrl", "accentColor", "backgroundColor", "panelColor", "textColor", "shortDescription", "websiteLink", "discordLink" })
+            foreach (var key in new[] { "logoUrl", "iconUrl", "backgroundUrl", "accentColor", "backgroundColor", "panelColor", "textColor", "shortDescription", "websiteLink", "discordLink" })
             {
                 if (brand.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String && value.GetString() is { } text && text.Length <= MaximumBrandValueLength)
                 {
@@ -2193,6 +2203,8 @@ internal sealed class Portal(
         cached["description"] ??= string.Empty;
         cached["news"] ??= new JsonArray();
         cached["logoUrl"] ??= string.Empty;
+        cached["iconUrl"] ??= string.Empty;
+        cached["backgroundUrl"] ??= string.Empty;
         cached["status"] = "offline";
         cached["maintenanceNote"] = string.Empty;
         cached["playersOnline"] = 0;

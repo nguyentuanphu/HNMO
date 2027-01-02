@@ -1,6 +1,8 @@
 /** Only public host-brand fields may be applied; unknown metadata is ignored. */
 export interface WebsiteBrand {
   logoUrl?: string;
+  iconUrl?: string;
+  backgroundUrl?: string;
   accentColor?: string;
   backgroundColor?: string;
   panelColor?: string;
@@ -17,6 +19,15 @@ const HIDDEN_OR_CONTROL_RE = /[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u20
 /** A link the host chose to show: https only, no credentials, no spaces, hidden unicode, or markup characters. */
 function readHttpsLink(value: unknown): string | undefined {
   if (typeof value !== 'string' || !value || value.length > 200 || /[\s\\<>"'\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(value)) return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : undefined;
+  } catch { return undefined; }
+}
+
+function readBrandAssetUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !value || value.length > 500 || /[\s\\<>"'\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(value)) return undefined;
+  if (value.startsWith('/') && !value.startsWith('//')) return value;
   try {
     const url = new URL(value);
     return url.protocol === 'https:' && !url.username && !url.password ? url.href : undefined;
@@ -40,13 +51,10 @@ export function readWebsiteBrand(value: unknown): WebsiteBrand {
     const link = readHttpsLink(source[key]);
     if (link) brand[key] = link;
   }
-  const logo = source.logoUrl;
-  if (typeof logo !== 'string' || !logo || logo.length > 500 || /[\s\\<>"'\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(logo)) return brand;
-  if (logo.startsWith('/') && !logo.startsWith('//')) { brand.logoUrl = logo; return brand; }
-  try {
-    const url = new URL(logo);
-    if (url.protocol === 'https:' && !url.username && !url.password) brand.logoUrl = url.href;
-  } catch { /* Invalid logos leave the configured game name readable. */ }
+  for (const key of ['logoUrl', 'iconUrl', 'backgroundUrl'] as const) {
+    const asset = readBrandAssetUrl(source[key]);
+    if (asset) brand[key] = asset;
+  }
   return brand;
 }
 
@@ -106,5 +114,39 @@ export function applyWebsiteBrand(value: unknown): void {
     logo.referrerPolicy = 'no-referrer';
     logo.addEventListener('error', () => { logo.hidden = true; }, { once: true });
     if (brand.logoUrl) logo.src = brand.logoUrl; else logo.removeAttribute('src');
+  }
+  const icons = document.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="shortcut icon"]');
+  if (brand.iconUrl) {
+    if (icons.length > 0) {
+      for (const link of icons) {
+        if (link.dataset && !('defaultHref' in link.dataset)) {
+          link.dataset.defaultHref = link.getAttribute('href') ?? '';
+        }
+        link.href = brand.iconUrl;
+      }
+    } else if (document.head && typeof document.createElement === 'function') {
+      const link = document.createElement('link');
+      link.rel = 'icon';
+      link.dataset.brandFavicon = '1';
+      link.href = brand.iconUrl;
+      document.head.appendChild(link);
+    }
+  } else {
+    for (const link of icons) {
+      if (link.dataset?.brandFavicon === '1') {
+        link.remove();
+      } else if (link.dataset && 'defaultHref' in link.dataset) {
+        const original = link.dataset.defaultHref;
+        if (original) link.href = original; else link.removeAttribute('href');
+        delete link.dataset.defaultHref;
+      }
+    }
+  }
+  if (brand.backgroundUrl) {
+    root.style.setProperty('--theme-art', `url("${brand.backgroundUrl.replace(/"/g, '%22')}")`);
+    if (root.dataset) root.dataset.brandBackground = 'custom';
+  } else if (root.dataset?.brandBackground === 'custom') {
+    root.style.removeProperty('--theme-art');
+    delete root.dataset.brandBackground;
   }
 }

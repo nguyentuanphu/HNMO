@@ -121,15 +121,6 @@ public static class HostBrandLogoProcessor
             throw new InvalidOperationException($"Resolved brand {slot} path escaped brand directory.");
         }
 
-        foreach (var existing in allowed)
-        {
-            var oldPath = Path.Combine(brandDir, existing);
-            if (!existing.Equals(normalizedName, StringComparison.Ordinal) && File.Exists(oldPath))
-            {
-                File.Delete(oldPath);
-            }
-        }
-
         var tempPath = $"{targetPath}.{Guid.NewGuid():N}.tmp";
         try
         {
@@ -141,6 +132,15 @@ public static class HostBrandLogoProcessor
             if (File.Exists(tempPath))
             {
                 File.Delete(tempPath);
+            }
+        }
+
+        foreach (var existing in allowed)
+        {
+            var oldPath = Path.Combine(brandDir, existing);
+            if (!existing.Equals(normalizedName, StringComparison.Ordinal) && File.Exists(oldPath))
+            {
+                File.Delete(oldPath);
             }
         }
 
@@ -388,15 +388,6 @@ public static class HostBrandLogoProcessor
             throw new InvalidOperationException("Resolved brand logo path escaped brand directory.");
         }
 
-        foreach (var existing in AllowedFileNames)
-        {
-            var oldPath = Path.Combine(brandDir, existing);
-            if (!existing.Equals(normalizedName, StringComparison.Ordinal) && File.Exists(oldPath))
-            {
-                File.Delete(oldPath);
-            }
-        }
-
         var tempPath = $"{targetPath}.{Guid.NewGuid():N}.tmp";
         try
         {
@@ -408,6 +399,15 @@ public static class HostBrandLogoProcessor
             if (File.Exists(tempPath))
             {
                 File.Delete(tempPath);
+            }
+        }
+
+        foreach (var existing in AllowedFileNames)
+        {
+            var oldPath = Path.Combine(brandDir, existing);
+            if (!existing.Equals(normalizedName, StringComparison.Ordinal) && File.Exists(oldPath))
+            {
+                File.Delete(oldPath);
             }
         }
 

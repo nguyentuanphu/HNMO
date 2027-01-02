@@ -69,8 +69,6 @@ else
         </span>
     </div>
 
-    <SaveBar IsSaving="this._saving" OnSave="this.SaveAsync" />
-
     <p class="hn-brand-summary" id="brand-summary" aria-live="polite">@this.Summary</p>
 
     <div class="row g-3 align-items-start">
@@ -148,6 +146,9 @@ else
                                 <div class="flex-grow-1 min-w-0">
                                     <label class="form-label small fw-semibold mb-1" for="brand-icon-input">@L("Choose a picture: PNG, JPEG, or WebP, up to 2 MB", "Chọn ảnh: PNG, JPEG hoặc WebP, tối đa 2 MB")</label>
                                     <Microsoft.AspNetCore.Components.Forms.InputFile id="brand-icon-input" class="form-control form-control-sm" OnChange="this.OnIconSelectedAsync" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" />
+                                    <div class="form-text mb-0">
+                                        @L("Used as the browser tab icon for your website and web game. The desktop launcher does not use this icon yet.", "Dùng làm biểu tượng tab trình duyệt cho website và game trên web. Launcher PC chưa dùng biểu tượng này.")
+                                    </div>
                                     @if (!string.IsNullOrEmpty(this._iconInfoNote))
                                     {
                                         <div class="small text-success mt-1" id="brand-icon-note">@this._iconInfoNote</div>
@@ -183,6 +184,9 @@ else
                                 <div class="flex-grow-1 min-w-0">
                                     <label class="form-label small fw-semibold mb-1" for="brand-bg-input">@L("Choose a picture: PNG, JPEG, or WebP, up to 2 MB", "Chọn ảnh: PNG, JPEG hoặc WebP, tối đa 2 MB")</label>
                                     <Microsoft.AspNetCore.Components.Forms.InputFile id="brand-bg-input" class="form-control form-control-sm" OnChange="this.OnBackgroundSelectedAsync" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" />
+                                    <div class="form-text mb-0">
+                                        @L("Used as the background picture for your website. The desktop launcher does not use this background yet.", "Dùng làm hình nền cho website. Launcher PC chưa dùng hình nền này.")
+                                    </div>
                                     @if (!string.IsNullOrEmpty(this._bgInfoNote))
                                     {
                                         <div class="small text-success mt-1" id="brand-bg-note">@this._bgInfoNote</div>
