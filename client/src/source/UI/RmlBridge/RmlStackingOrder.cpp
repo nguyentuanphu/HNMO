@@ -118,6 +118,7 @@ constexpr DocumentPlacement Placements[] = {
     {"hnmo_world_bosses.rml", 6.3f, MainScene},
     {"hnmo_top_races.rml", 6.3f, MainScene},
     {"timetable_window.rml", 6.3f, MainScene},
+    {"event_alerts_window.rml", 6.35f, MainScene},
     {"lucky_number_window.rml", 6.3f, MainScene},
     {"hnmo_gift_codes.rml", 6.3f, MainScene},
     {"jewel_bank_window.rml", 6.3f, MainScene},

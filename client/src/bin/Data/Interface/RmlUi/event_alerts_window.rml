@@ -1,0 +1,24 @@
+<rml>
+<head>
+	<title>HNMO Event Alerts</title>
+	<link type="text/template" href="hnmo_window.rml"/>
+</head>
+<body template="hnmo_window" data-model="event_alerts_window">
+	<div class="hnmo-close" data-event-click="ea_close"></div>
+	<div class="hnmo-note">{{intro_text}}</div>
+	<div class="hnmo-scroll scroll-pane">
+		<div class="hnmo-row" data-for="cat : categories" data-event-click="ea_toggle(cat.key)">
+			<div class="hnmo-row-text">
+				<span class="hnmo-row-title">{{cat.label}}</span>
+			</div>
+			<div class="hnmo-btn" data-class-hnmo-hint="cat.enabled">{{cat.state_label}}</div>
+		</div>
+		<div class="hnmo-note hnmo-muted">{{status_text}}</div>
+	</div>
+	<div class="hnmo-footer">
+		<div class="hnmo-btn" data-event-click="ea_enable">{{enable_label}}</div>
+		<div class="hnmo-btn" data-event-click="ea_unsubscribe">{{unsubscribe_label}}</div>
+		<div class="hnmo-btn" data-event-click="ea_close">{{close_label}}</div>
+	</div>
+</body>
+</rml>

@@ -2,6 +2,7 @@
 #include "UI/Hnmo/HnmoWindowList.h"
 
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "UI/Hnmo/HnmoEventAlertsWindow.h"
 #include "UI/Hnmo/HnmoGiftBoxWindow.h"
 #include "UI/Hnmo/HnmoGroup2Windows.h"
 #include "UI/Hnmo/HnmoGroup3Windows.h"
@@ -42,6 +43,7 @@ const HnmoWindow kWindows[] = {
     Entry<CHnmoGiftCodesWindow>("giftCodes", "hnmo_gift_codes", "Gift code", "Mã quà", true, false),
     Entry<CHnmoVipWindow>("vip", "vip_window", "VIP", "VIP", false, false),
     Entry<CHnmoTimetableWindow>("timetable", "timetable_window", "Events", "Sự kiện", true, false),
+    Entry<CHnmoEventAlertsWindow>("eventAlerts", "event_alerts_window", "Event Alerts", "Thông Báo Sự Kiện", true, false),
     Entry<CHnmoWorldBossWindow>("worldBosses", "hnmo_world_bosses", "World bosses", "Boss thế giới", true, false),
     Entry<CHnmoLuckyNumberWindow>("luckyNumber", "lucky_number_window", "Lucky number", "Số may mắn", true, false),
     Entry<CHnmoTopRacesWindow>("topRaces", "hnmo_top_races", "Top races", "Đua top", true, false),
