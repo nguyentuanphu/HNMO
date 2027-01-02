@@ -72,7 +72,7 @@
 							<div class="ap-row-l"><span class="ap-label">{{labels.counter_ranged}}</span></div>
 							<div class="ap-switch" data-class-checked="checks.long_distance"><div class="ap-switch-knob"></div></div>
 						</div>
-						<div class="ap-hr" data-class-hidden="!has_skill2 && (!features.skill3 || !has_skill3)"></div>
+						<div class="ap-hr" data-class-hidden="!has_skill2 &amp;&amp; (!features.skill3 || !has_skill3)"></div>
 						<div class="ap-row" data-class-hidden="!has_skill2">
 							<div id="cb_skill2_delay" class="ap-row-l clickable" data-event-click="muhelper_toggle('skill2_delay')"><span class="ap-label">{{skill2_name}} — {{labels.delay}} ({{labels.seconds}})</span></div>
 							<div class="mhc-inline-ctrl"><div class="ap-switch" data-class-checked="checks.skill2_delay" data-event-click="muhelper_toggle('skill2_delay')"><div class="ap-switch-knob"></div></div><input id="skill2_delay" type="text" class="hnmo-num" data-value="skill2_delay"/></div>
