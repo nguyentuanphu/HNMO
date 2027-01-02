@@ -26,14 +26,21 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
     /// <summary>Minimum elapsed time without a player hit before a leashing monster restores health to full.</summary>
     public static readonly TimeSpan LeashHealCooldown = TimeSpan.FromSeconds(10);
 
+    /// <summary>Sleep interval used when no player observer sees the monster and it has no target.</summary>
+    public static readonly TimeSpan IdleSleepDelay = TimeSpan.FromSeconds(5);
+
     /// <summary>How much further than it sees a monster follows its target.</summary>
     private const int FollowMargin = 2;
 
     private Goal? _goal;
     private long _lastPlayerHitUtcTicks = -1;
+    private int _isSleeping;
 
     /// <summary>Gets the target at the moment.</summary>
     public IAttackable? Target => this._goal?.Target;
+
+    /// <summary>Gets a value indicating whether the monster is currently sleeping with no nearby player observer.</summary>
+    public bool IsSleeping => Volatile.Read(ref this._isSleeping) != 0;
 
     /// <summary>Gets a value indicating whether it also walks into a safezone.</summary>
     protected virtual bool WalksInSafezone => false;
@@ -63,8 +70,17 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
 
         if (this.SelectTarget() is not { } target)
         {
+            if (!monster.HasObservers)
+            {
+                Volatile.Write(ref this._isSleeping, 1);
+                return IdleSleepDelay;
+            }
+
+            Volatile.Write(ref this._isSleeping, 0);
             return await this.ActWithoutTargetAsync().ConfigureAwait(false);
         }
+
+        Volatile.Write(ref this._isSleeping, 0);
 
         if (NpcAttack.IsInRange(monster.Position, target.Position, definition.AttackRange))
         {
@@ -92,6 +108,10 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
             }
 
             Interlocked.CompareExchange(ref this._goal, new(target, true), null);
+            if (this.TryWakeFromSleep())
+            {
+                monster.WakeUp();
+            }
         }
     }
 
@@ -100,6 +120,9 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
 
     /// <summary>Clears the recorded last player hit timestamp on spawn or respawn.</summary>
     internal void ResetLastPlayerHit() => Interlocked.Exchange(ref this._lastPlayerHitUtcTicks, -1);
+
+    /// <summary>Clears the sleeping flag when someone enters reach; returns <c>true</c> if the monster was asleep.</summary>
+    internal bool TryWakeFromSleep() => Interlocked.Exchange(ref this._isSleeping, 0) != 0;
 
     /// <summary>Determines whether it attacks somebody who can be attacked and is in its view.</summary>
     /// <param name="target">The other one.</param>

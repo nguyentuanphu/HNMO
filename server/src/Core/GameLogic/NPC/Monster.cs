@@ -30,6 +30,7 @@ public class Monster : AttackableNpcBase, IAttacker, ISupportWalk, IMovable, IWa
     // The steps which were taken, but not shown yet.
     private readonly ConcurrentQueue<AreaChange> _steps = [];
     private WalkingStep _firstStep;
+    private int _heartbeatStarted;
 
     /// <summary>Initializes a new instance of the <see cref="Monster"/> class.</summary>
     /// <param name="spawnArea">The area where it appears.</param>
@@ -113,6 +114,7 @@ public class Monster : AttackableNpcBase, IAttacker, ISupportWalk, IMovable, IWa
         finally
         {
             // Even if a plug-in fails, it can be on the map. Otherwise this ends by itself.
+            System.Threading.Volatile.Write(ref this._heartbeatStarted, 1);
             this._heartbeat.Start(this.FirstActDelay ?? this.Definition.MoveDelay);
         }
     }
@@ -206,6 +208,24 @@ public class Monster : AttackableNpcBase, IAttacker, ISupportWalk, IMovable, IWa
     /// <param name="skill">The skill.</param>
     /// <returns>The task. An error is logged.</returns>
     internal ValueTask HitAsync(IAttackable target, AttackSkill skill) => NpcAttack.HitAsync(this, target, skill, this._realm, this.Randomizer);
+
+    /// <summary>Wakes a sleeping monster immediately when a player enters its view or hits it.</summary>
+    internal void WakeUp()
+    {
+        if (System.Threading.Volatile.Read(ref this._heartbeatStarted) != 0 && this.IsAlive)
+        {
+            this._heartbeat.Start(TimeSpan.Zero);
+        }
+    }
+
+    /// <inheritdoc />
+    protected override void OnFirstObserverAdded()
+    {
+        if (this._intelligence is BasicMonsterIntelligence basic && basic.TryWakeFromSleep())
+        {
+            this.WakeUp();
+        }
+    }
 
     /// <inheritdoc />
     protected override void OnRevived()

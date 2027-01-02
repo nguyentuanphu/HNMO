@@ -229,6 +229,7 @@ internal class MonsterTests
         this.SetTile(9, 10, 1);
         var map = this.CreateMap();
         var monster = await this.SpawnAsync(map, x => x.MoveRange = 2, new RecordingRandomSource(3)).ConfigureAwait(false);
+        await monster.AddObserverAsync(new WanderObserver()).ConfigureAwait(false);
         var places = new HashSet<Point>();
         for (var i = 0; i < 400; i++)
         {
@@ -246,6 +247,7 @@ internal class MonsterTests
     {
         var map = this.CreateMap();
         var monster = await this.SpawnAsync(map, x => x.MoveRange = 2, new ScriptedRandomSource(1, 0, 1, -1)).ConfigureAwait(false);
+        await monster.AddObserverAsync(new WanderObserver()).ConfigureAwait(false);
         await this.PassAsync(400).ConfigureAwait(false);
         Assert.That(monster.Position, Is.EqualTo(new Point(10, 10)));
         await this.PassAsync(400).ConfigureAwait(false);
@@ -416,6 +418,7 @@ internal class MonsterTests
     {
         var map = this.CreateMap();
         var monster = await this.SpawnAsync(map, x => x.MoveRange = 2, new RecordingRandomSource(3)).ConfigureAwait(false);
+        await monster.AddObserverAsync(new WanderObserver()).ConfigureAwait(false);
         await monster.MoveAsync(new Point(20, 10)).ConfigureAwait(false);
         for (var i = 0; i < 400 && monster.Position.X > 12; i++)
         {
@@ -628,6 +631,7 @@ internal class MonsterTests
         }
 
         var monster = await this.SpawnAsync(this.CreateMap(), x => x.MoveRange = 3).ConfigureAwait(false);
+        await monster.AddObserverAsync(new WanderObserver()).ConfigureAwait(false);
         var places = new HashSet<Point>();
         for (var i = 0; i < 20; i++)
         {
@@ -902,5 +906,14 @@ internal class MonsterTests
         }
 
         public void Forget() => throw new NotSupportedException();
+    }
+
+    private sealed class WanderObserver : IWorldObserver, HNMO.Core.PlugIns.ICustomPlugInContainer<HNMO.Core.PlugIns.IViewPlugIn>
+    {
+        public HNMO.Core.PlugIns.ICustomPlugInContainer<HNMO.Core.PlugIns.IViewPlugIn> ViewPlugIns => this;
+
+        public T? GetPlugIn<T>()
+            where T : class, HNMO.Core.PlugIns.IViewPlugIn
+            => null;
     }
 }
