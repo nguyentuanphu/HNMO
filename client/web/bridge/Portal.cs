@@ -3002,10 +3002,6 @@ internal sealed class Portal(
     /// Returns <c>null</c> when no per-season file exists so <see cref="PortalOptions.SecondaryApiKeys"/>
     /// or the primary key file can apply as fallback.
     /// </summary>
-    /// <param name="season">Raw or canonical season key.</param>
-    /// <param name="options">Portal options supplying <see cref="PortalOptions.ApiKeyFile"/>.</param>
-    /// <param name="contentRoot">Bridge content root directory.</param>
-    /// <returns>The trimmed per-season API key, or <c>null</c>.</returns>
     /// <summary>
     /// Maps a default <c>../save</c> or <c>../save/...</c> path to the real root <c>save/</c> folder when running
     /// inside a tidy 1.1.0 layout (<c>&lt;root&gt;/app/web/</c>). Leaves flat 1.0.9 paths and custom paths unchanged.
@@ -3032,6 +3028,11 @@ internal sealed class Portal(
         return configuredPath;
     }
 
+    /// <summary>Reads the per-season website API key file next to the primary key (for <c>s9</c>, <c>arena</c>, <c>classic</c>).</summary>
+    /// <param name="season">Raw or canonical season key.</param>
+    /// <param name="options">Portal options supplying <see cref="PortalOptions.ApiKeyFile"/>.</param>
+    /// <param name="contentRoot">Bridge content root directory.</param>
+    /// <returns>The trimmed per-season API key, or <c>null</c>.</returns>
     internal static string? ResolveSecondaryApiKeyFile(string? season, PortalOptions options, string contentRoot)
     {
         if (!HnmoSeasonInstance.TryParse(season, out var canonical) || canonical == HnmoSeasonInstance.SeasonSix)
