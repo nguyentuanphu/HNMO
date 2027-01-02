@@ -3176,7 +3176,7 @@
     <value>Enabled in Classic 0.97d</value>
   </data>
   <data name="NpcBuyBackConfig_ClassicOptIn_Description" xml:space="preserve">
-    <value>Allow NPC Buy-Back on Classic 0.97d realms. Both Enabled and this switch must be turned on.</value>
+    <value>Allow NPC Buy-Back on Classic 0.97d servers. Both Enabled and this switch must be turned on.</value>
   </data>
   <data name="NpcBuyBackConfig_MaxRetainedEntries_Name" xml:space="preserve">
     <value>Max retained items</value>
