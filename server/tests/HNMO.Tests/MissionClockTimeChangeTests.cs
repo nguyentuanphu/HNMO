@@ -81,6 +81,34 @@ public sealed class MissionClockTimeChangeTests
         Assert.That(utcEngine.GetCalendar("tz_user", laterUtc).ClaimedDays, Is.EqualTo(2));
     }
 
+    /// <summary>A wrong PC clock far ahead (year 2030) then corrected back to 2027 resets the stored day/week to today without paying sign-in twice.</summary>
+    [Test]
+    public void WrongFutureClock2030_ResetsBackToTodayWithoutDoubleSignIn()
+    {
+        var store = new MissionStore();
+        var engine = NewEngine("Australia/Sydney", store);
+        var year2030 = new DateTime(2030, 5, 10, 12, 0, 0, DateTimeKind.Utc);
+        var backTo2027 = new DateTime(2027, 1, 2, 12, 0, 0, DateTimeKind.Utc);
+        var nextDay2027 = new DateTime(2027, 1, 3, 12, 0, 0, DateTimeKind.Utc);
+
+        // PC clock was in 2030: player claimed calendar, hit daily cap, and completed daily mission.
+        Assert.That(engine.ClaimCalendar("clock_user", year2030, out _), Is.EqualTo(MissionClaimResult.Ok));
+        Assert.That(engine.ReserveOrOwe(new CoinGrant("clock_user", CashShopCoinType.GoblinPoints, 90, "t", "c:2030"), year2030), Is.True);
+        engine.AddProgress("c2030", MissionKind.KillMonsters, 1, null, year2030);
+        Assert.That(engine.MarkClaimed("c2030", "daily-kill", year2030, out _), Is.True);
+
+        // Clock is corrected back to 2027-01-02:
+        // - Sign-in is reset to today (2027-01-02) and does NOT pay twice today.
+        Assert.That(engine.ClaimCalendar("clock_user", backTo2027, out _), Is.EqualTo(MissionClaimResult.AlreadyClaimed));
+        // - Daily cap and daily mission are unlocked back to today (not frozen until 2030).
+        Assert.That(engine.ReserveOrOwe(new CoinGrant("clock_user", CashShopCoinType.GoblinPoints, 50, "t", "c:2027"), backTo2027), Is.True);
+        Assert.That(engine.CheckClaim("c2030", "daily-kill", backTo2027, out _), Is.EqualTo(MissionClaimResult.NotFinished));
+
+        // - Next day (2027-01-03) sign-in works normally again (fresh month 2027-01 starts at day 1).
+        Assert.That(engine.ClaimCalendar("clock_user", nextDay2027, out _), Is.EqualTo(MissionClaimResult.Ok));
+        Assert.That(engine.GetCalendar("clock_user", nextDay2027).ClaimedDays, Is.EqualTo(1));
+    }
+
     private static MissionEngine NewEngine(string timeZone, MissionStore? store = null) => new(
         new MissionsConfiguration
         {

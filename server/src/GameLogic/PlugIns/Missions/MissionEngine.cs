@@ -460,9 +460,20 @@ public sealed class MissionEngine
         {
             var account = this.AccountToday(loginName, nowUtc);
             var today = this.Clock.DayKey(nowUtc);
-            if (!string.IsNullOrEmpty(account.CalendarLastDay) && string.CompareOrdinal(today, account.CalendarLastDay) <= 0)
+            if (!string.IsNullOrEmpty(account.CalendarLastDay))
             {
-                return MissionClaimResult.AlreadyClaimed;
+                if (IsClockFarAhead(account.CalendarLastDay, today, maxDaysAhead: 2))
+                {
+                    System.Diagnostics.Trace.TraceWarning($"Missions: calendar day {account.CalendarLastDay} for {loginName} is more than 2 days ahead of {today}; resetting to {today} (wrong clock).");
+                    account.CalendarLastDay = today;
+                    this.Store.Changed();
+                    return MissionClaimResult.AlreadyClaimed;
+                }
+
+                if (string.CompareOrdinal(today, account.CalendarLastDay) <= 0)
+                {
+                    return MissionClaimResult.AlreadyClaimed;
+                }
             }
 
             var month = this.Clock.MonthKey(nowUtc);
@@ -746,7 +757,13 @@ public sealed class MissionEngine
     {
         var account = this.Store.Account(loginName);
         var today = this.Clock.DayKey(nowUtc);
-        if (string.IsNullOrEmpty(account.DayKey) || string.CompareOrdinal(today, account.DayKey) > 0)
+        var farAhead = !string.IsNullOrEmpty(account.DayKey) && IsClockFarAhead(account.DayKey, today, maxDaysAhead: 2);
+        if (farAhead)
+        {
+            System.Diagnostics.Trace.TraceWarning($"Missions: account day {account.DayKey} for {loginName} is more than 2 days ahead of {today}; resetting to {today} (wrong clock).");
+        }
+
+        if (string.IsNullOrEmpty(account.DayKey) || string.CompareOrdinal(today, account.DayKey) > 0 || farAhead)
         {
             account.DayKey = today;
             account.EarnedToday = 0;
@@ -759,10 +776,21 @@ public sealed class MissionEngine
         return account;
     }
 
+    private static bool IsClockFarAhead(string storedKey, string todayKey, int maxDaysAhead)
+        => MissionClock.Parse(storedKey) is { } stored
+           && MissionClock.Parse(todayKey) is { } today
+           && stored.DayNumber - today.DayNumber > maxDaysAhead;
+
     private void RollPeriods(MissionCharacterState state, DateTime nowUtc)
     {
         var day = this.Clock.DayKey(nowUtc);
-        if (string.IsNullOrEmpty(state.DailyKey) || string.CompareOrdinal(day, state.DailyKey) > 0)
+        var dayFarAhead = !string.IsNullOrEmpty(state.DailyKey) && IsClockFarAhead(state.DailyKey, day, maxDaysAhead: 2);
+        if (dayFarAhead)
+        {
+            System.Diagnostics.Trace.TraceWarning($"Missions: daily key {state.DailyKey} is more than 2 days ahead of {day}; resetting to {day} (wrong clock).");
+        }
+
+        if (string.IsNullOrEmpty(state.DailyKey) || string.CompareOrdinal(day, state.DailyKey) > 0 || dayFarAhead)
         {
             state.DailyKey = day;
             state.Daily.Clear();
@@ -770,7 +798,13 @@ public sealed class MissionEngine
         }
 
         var week = this.Clock.WeekKey(nowUtc);
-        if (string.IsNullOrEmpty(state.WeeklyKey) || string.CompareOrdinal(week, state.WeeklyKey) > 0)
+        var weekFarAhead = !string.IsNullOrEmpty(state.WeeklyKey) && IsClockFarAhead(state.WeeklyKey, week, maxDaysAhead: 14);
+        if (weekFarAhead)
+        {
+            System.Diagnostics.Trace.TraceWarning($"Missions: weekly key {state.WeeklyKey} is more than 14 days ahead of {week}; resetting to {week} (wrong clock).");
+        }
+
+        if (string.IsNullOrEmpty(state.WeeklyKey) || string.CompareOrdinal(week, state.WeeklyKey) > 0 || weekFarAhead)
         {
             state.WeeklyKey = week;
             state.Weekly.Clear();
