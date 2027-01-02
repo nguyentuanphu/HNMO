@@ -160,3 +160,87 @@ test('drops target after 5 s with no damage and skips it for 15 s', () => {
   assert.equal(casts.length, before + 1);
   assert.equal(casts[casts.length - 1].id, 1);
 });
+
+test('keeps hitting high-HP boss when real damage hits arrive even if health bar stands still', () => {
+  const boss = makeMonster(100, 11, 10, 1.0);
+  const other = makeMonster(101, 12, 10, 1.0);
+  const { ap, casts } = makeHarness({
+    monsters: [boss, other],
+    isBlocked: () => false,
+    isRanged: () => true,
+  });
+
+  ap.update(1000);
+  assert.equal(casts[casts.length - 1].id, 100);
+  // Real hits arrive every 2.5 s while healthStatus stays flat at 1.0
+  ap.recordDamage(100, 3500);
+  ap.update(6000);
+  assert.equal(casts[casts.length - 1].id, 100);
+  ap.recordDamage(100, 8000);
+  ap.update(11000);
+  assert.equal(casts[casts.length - 1].id, 100);
+});
+
+test('ranged LOS shoots across NOGROUND holes while melee path avoids them', () => {
+  const isWall = () => false; // no NOMOVE wall
+  const isBlocked = (x, y) => x === 12 && y >= 0 && y <= 20; // NOGROUND hole across middle
+  const acrossHole = makeMonster(5, 14, 10);
+
+  const rangedWorld = {
+    hero: () => ({ id: 999, kind: 'player', name: 'Elf', monsterNumber: null, dead: false, cell: { x: 10, y: 10 }, path: [], healthStatus: 1, isWalking: false, isPlayingOnce: false }),
+    inSafeZone: () => false,
+    monsters: () => [acrossHole],
+    cast: () => true,
+    attack: () => {},
+    busy: () => false,
+    skillUsable: () => true,
+    knowsSkill: () => true,
+    castSupport: () => false,
+    actionBusy: () => false,
+    hasBuff: () => false,
+    party: () => [],
+    life: () => 100,
+    maxLife: () => 100,
+    money: () => 100000,
+    drinkHealingPotion: () => false,
+    drops: () => [],
+    pickUp: () => {},
+    pickingUp: () => false,
+    walkTo: () => true,
+    worn: () => [],
+    repair: () => {},
+    itemName: () => 'Item',
+    isJewel: () => false,
+    message: () => {},
+    isBlocked,
+    isWall,
+    isRanged: () => true,
+  };
+  const apRanged = new AutoPlay(fakeConnection(), rangedWorld);
+  const cfg = initialAutoPlayConfig();
+  cfg.huntingRange = 6;
+  cfg.skills = [24, 0, 0];
+  apRanged.setConfig(cfg);
+  apRanged.active = true;
+  apRanged.update(1000);
+  assert.deepEqual(apRanged.getTargetCell(), { x: 14, y: 10 });
+
+  const apMelee = new AutoPlay(fakeConnection(), { ...rangedWorld, isRanged: () => false });
+  apMelee.setConfig(cfg);
+  apMelee.active = true;
+  apMelee.update(1000);
+  assert.equal(apMelee.getTargetCell(), null);
+});
+
+test('path search with 20 nearby monsters stays fast', () => {
+  const wall = (x, y) => x === 12 && y >= 6 && y <= 14;
+  const monsters = Array.from({ length: 20 }, (_, i) => makeMonster(200 + i, 13 + (i % 4), 6 + (i % 8)));
+  const t0 = performance.now();
+  let reachable = 0;
+  for (const m of monsters) {
+    if (hasWalkablePath({ x: 10, y: 10 }, m.cell, wall, 16)) reachable++;
+  }
+  const ms = performance.now() - t0;
+  console.log(`PERF_20_MONSTERS_MS=${ms.toFixed(3)} reachable=${reachable}`);
+  assert.ok(ms < 100, `Expected <100ms, got ${ms}ms`);
+});

@@ -121,9 +121,11 @@ export interface AutoPlayWorld {
   lootFilter?: () => 'all' | 'jewels' | 'zen';
   /** False on Classic 0.97d where Ancient / Set items do not exist. */
   allowAncient?: () => boolean;
-  /** True when a map cell blocks movement or ranged line of sight (wall / gate / void). */
+  /** True when a map cell blocks movement (wall / gate / hole / void). */
   isBlocked?: (x: number, y: number) => boolean;
-  /** True when the active attacking skill is ranged (checks line of sight instead of melee path). */
+  /** True when a map cell blocks ranged line of sight (wall / gate only; holes and water can be shot across per GameMapTerrain.HasLineOfSight). */
+  isWall?: (x: number, y: number) => boolean;
+  /** True when the active attacking skill or equipped weapon is ranged (bow/crossbow or attacking skill distance > 2). */
   isRanged?: () => boolean;
 }
 
@@ -283,8 +285,17 @@ export class AutoPlay {
     this.connection.send('ClientToServer', 'MuHelperStatusChangeRequest', { PauseStatus: true });
   }
 
-  // ReceiveMuHelperStatusUpdate (C1 BF 51).
+  // ReceiveMuHelperStatusUpdate (C1 BF 51) and ObjectHitExtended (C1 11) damage signal for strong bosses.
   handle(bytes: Uint8Array): void {
+    if (bytes[0] === 0xc1 && bytes[2] === 0x11 && this.active && this.currentTarget) {
+      try {
+        const hit = read<{ ObjectId: number; HealthDamage: number; ShieldDamage: number }>('ServerToClient', 'ObjectHitExtended', bytes);
+        if ((hit.ObjectId & 0x7fff) === this.currentTarget.id && (hit.HealthDamage + hit.ShieldDamage) > 0) {
+          this.recordDamage(this.currentTarget.id);
+        }
+      } catch { /* ignore truncated hit packets */ }
+      return;
+    }
     if (bytes[0] !== 0xc1 || bytes[2] !== 0xbf || bytes[3] !== 0x51 || bytes.length < 16) return;
     const status = read<{ ConsumeMoney: boolean; Money: number; PauseStatus: boolean }>('ServerToClient', 'MuHelperStatusUpdate', bytes);
     if (status.PauseStatus) { this.stop(); return; }
@@ -293,6 +304,14 @@ export class AutoPlay {
       this.totalCost += status.Money;
       this.world.message(`${this.totalCost} zen(s) have been spent in implementing auto play.`);
     }
+  }
+
+  /** Records a real server hit (damage > 0) on the target so high-HP bosses aren't dropped while their bar looks flat. */
+  recordDamage(targetId: number, now = performance.now()): void {
+    if (this.currentTarget?.id !== targetId) return;
+    this.stuckTargetId = targetId;
+    this.stuckTargetHp = this.currentTarget.healthStatus;
+    this.stuckSince = now;
   }
 
   // Start: a fresh run from where the hero stands.
@@ -656,10 +675,13 @@ export class AutoPlay {
   }
 
   private isReachable(target: Character): boolean {
+    const hero = this.world.hero();
+    if (this.world.isRanged?.()) {
+      const wall = this.world.isWall ?? this.world.isBlocked;
+      return wall ? hasLineOfSight(hero.cell, target.cell, wall) : true;
+    }
     const isBlocked = this.world.isBlocked;
     if (!isBlocked) return true;
-    const hero = this.world.hero();
-    if (this.world.isRanged?.()) return hasLineOfSight(hero.cell, target.cell, isBlocked);
     const maxSteps = Math.max(12, Math.min(24, this.effectiveHuntingDistance() * 2));
     return hasWalkablePath(hero.cell, target.cell, isBlocked, maxSteps);
   }
