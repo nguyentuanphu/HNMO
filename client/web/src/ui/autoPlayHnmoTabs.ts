@@ -1156,7 +1156,7 @@ export class AutoPlayHnmoTabs {
         'Keep Auto Play running after you close the game. Your hunting skills, potions, buffs, item pickup, and return-to-spot settings stay active.',
         'Tiếp tục Tự động chơi sau khi thoát game. Kỹ năng săn quái, uống thuốc, buff, nhặt đồ và về chỗ cũ vẫn tiếp tục hoạt động.',
       )}</div>
-      <button type="button" id="uap-offlevel-btn" class="hnmo-btn hnmo-btn-full">${tx('Start /offlevel', 'Chạy /offlevel')}</button>` : ''}
+      <button type="button" id="uap-offlevel-btn" class="hnmo-btn hnmo-btn-full">${tx('Auto Play after you leave the game', 'Tự động chơi khi đã thoát game')}</button>` : ''}
 
       <div class="hnmo-divider"></div>
       <div class="hnmo-sec-title" data-ap-section="stats">${tx('Statistics', 'Thống kê')}</div>
