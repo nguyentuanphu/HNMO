@@ -239,7 +239,7 @@ public partial class AutoPlay : ComponentBase
 
     private static void ResetHelperDefaults(MuHelperConfiguration helper)
     {
-        helper.DefaultHuntingRange = 0;
+        helper.DefaultHuntingRange = 6;
         helper.DefaultLongRangeCounterAttack = false;
         helper.DefaultReturnToOriginalPosition = false;
         helper.DefaultMaxSecondsAway = 0;

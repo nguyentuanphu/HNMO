@@ -439,7 +439,7 @@ for (const mode of [
     expect(layout.initText).toBe(mode.language === 'vi' ? 'Đặt lại' : 'Reset');
     expect(layout.saveText).toBe(mode.language === 'vi' ? 'Lưu' : 'Save');
     expect(layout.scrollOverflowX).toBe(false);
-    expect(layout.isRedTheme).toBe(mode.season === 's9' || mode.season === 'classic');
+    expect(layout.isRedTheme).toBe(mode.season === 's9');
     expect(layout.isClassicTheme).toBe(mode.season === 'classic');
 
     await expectNoPageErrors(errors);

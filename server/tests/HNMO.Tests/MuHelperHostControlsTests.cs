@@ -89,6 +89,7 @@ public class MuHelperHostControlsTests
         Assert.Multiple(() =>
         {
             Assert.That(newPlayer.SelectedCharacter.MuHelperConfiguration, Is.Null, "DB stays null until the player explicitly saves.");
+            Assert.That(newPlayer.MuHelperSettings?.HuntingRange, Is.EqualTo(6));
             Assert.That(newPlayer.MuHelperSettings?.ObtainRange, Is.EqualTo(7));
             Assert.That(newPlayer.MuHelperSettings?.PickAllItems, Is.True);
             Assert.That(newPlayer.MuHelperSettings?.UseHealPotion, Is.True);
@@ -108,6 +109,20 @@ public class MuHelperHostControlsTests
             Assert.That(existingPlayer.MuHelperSettings?.HuntingRange, Is.EqualTo(3));
             Assert.That(existingPlayer.MuHelperSettings?.ObtainRange, Is.EqualTo(1));
             Assert.That(existingPlayer.MuHelperSettings?.PickAllItems, Is.False);
+        });
+
+        // 3. Character with explicit saved huntingRange = 0 stays 0.
+        var zeroSaved = new byte[MuHelperBlobCodec.BlobLength];
+        zeroSaved[2] = 0x80; // HuntingRange=0, ObtainRange=8
+        var zeroPlayer = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        zeroPlayer.SelectedCharacter!.MuHelperConfiguration = zeroSaved;
+        zeroPlayer.MuHelperSettings = null;
+        await initPlugIn.PlayerStateChangedAsync(zeroPlayer, PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(zeroPlayer.MuHelperSettings?.HuntingRange, Is.EqualTo(0));
+            Assert.That(zeroPlayer.MuHelperSettings?.ObtainRange, Is.EqualTo(8));
         });
     }
 
