@@ -830,4 +830,85 @@ public sealed class CharacterToolsOperationsTests
             Assert.That(qsElfDone.LastFinishedQuest?.Number, Is.EqualTo(4));
         }
     }
+
+    /// <summary>
+    /// Changing class removes only skills the new class cannot use and reports them in EN/VI:
+    /// Elf -&gt; Magic Gladiator loses Infinity Arrow; Muse Elf -&gt; High Elf keeps it.
+    /// </summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task ChangeClass_ElfToMgLosesInfinityArrow_MuseToHighElfKeepsItAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        await new HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization(provider, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        GameConfiguration config;
+        using (var setup = provider.CreateNewContext())
+        {
+            config = (await setup.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+        }
+
+        var lorencia = config.Maps.First(m => m.Number == 0);
+        var museElf = config.CharacterClasses.Single(c => c.Number == (byte)HNMO.Persistence.Initialization.CharacterClasses.CharacterClassNumber.MuseElf);
+        var highElf = config.CharacterClasses.Single(c => c.Number == (byte)HNMO.Persistence.Initialization.CharacterClasses.CharacterClassNumber.HighElf);
+        var magicGladiator = config.CharacterClasses.Single(c => c.Number == (byte)HNMO.Persistence.Initialization.CharacterClasses.CharacterClassNumber.MagicGladiator);
+        var infinityArrow = config.Skills.Single(s => s.Number == 77);
+
+        using (var pctx = provider.CreateNewPlayerContext(config))
+        {
+            var acc = pctx.CreateNew<Account>();
+            acc.LoginName = "n80swap";
+
+            var elfToMg = CreateCharacter(pctx, acc, "ElfToMg", lorencia, museElf);
+            elfToMg.Attributes.Single(a => a.Definition?.Id == Stats.Level.Id).Value = 220;
+            var e1 = pctx.CreateNew<SkillEntry>();
+            e1.Skill = infinityArrow;
+            elfToMg.LearnedSkills.Add(e1);
+
+            var museToHigh = CreateCharacter(pctx, acc, "MuseToHigh", lorencia, museElf);
+            museToHigh.Attributes.Single(a => a.Definition?.Id == Stats.Level.Id).Value = 220;
+            var e2 = pctx.CreateNew<SkillEntry>();
+            e2.Skill = infinityArrow;
+            museToHigh.LearnedSkills.Add(e2);
+
+            await pctx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var configSource = new Mock<IDataSource<GameConfiguration>>();
+        configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+        var login = new Mock<ILoginServer>();
+        login.Setup(s => s.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+        login.Setup(s => s.TryReserveAccountAsync("n80swap", It.IsAny<int>())).ReturnsAsync(true);
+        login.Setup(s => s.ReleaseAccountReservationAsync("n80swap", It.IsAny<int>())).Returns(ValueTask.CompletedTask);
+        var serverProvider = new Mock<IServerProvider>();
+        serverProvider.SetupGet(s => s.Servers).Returns(new List<IManageableServer>());
+        var ops = new CharacterToolsOperations(provider, configSource.Object, login.Object, serverProvider.Object, AdminOperationTestServices.CreateExecutor(), new AdminWriteSettings { ReadOnly = false })
+        {
+            ActivityLogFileName = this._activityFile,
+        };
+
+        var mgRes = await ops.EditOfflineCharacterAsync(
+            "ElfToMg",
+            new CharacterEditRequest { Level = 220, CharacterClassId = magicGladiator.GetId(), Reason = "Swap to MG" },
+            CancellationToken.None).ConfigureAwait(false);
+        var mgNoteEn = mgRes["classQuestRewardsEn"]?.GetValue<string>() ?? string.Empty;
+        var mgNoteVi = mgRes["classQuestRewardsVi"]?.GetValue<string>() ?? string.Empty;
+        Assert.That(mgNoteEn, Does.Contain("Removed skills the new class cannot use:"));
+        Assert.That(mgNoteEn, Does.Contain("Infinity Arrow"));
+        Assert.That(mgNoteVi, Does.Contain("Đã gỡ kỹ năng lớp mới không dùng được:"));
+        Assert.That(mgNoteVi, Does.Contain("Infinity Arrow"));
+
+        var heRes = await ops.EditOfflineCharacterAsync(
+            "MuseToHigh",
+            new CharacterEditRequest { Level = 220, CharacterClassId = highElf.GetId(), Reason = "Promote to High Elf" },
+            CancellationToken.None).ConfigureAwait(false);
+        var heNoteEn = heRes["classQuestRewardsEn"]?.GetValue<string>() ?? string.Empty;
+        Assert.That(heNoteEn, Does.Not.Contain("Removed skills the new class cannot use:"));
+
+        using (var check = provider.CreateNewPlayerContext(config))
+        {
+            var acc = await check.GetAccountByCharacterNameAsync("ElfToMg").ConfigureAwait(false);
+            Assert.That(acc!.Characters.Single(c => c.Name == "ElfToMg").LearnedSkills.Any(s => s.Skill?.Number == 77), Is.False);
+            Assert.That(acc.Characters.Single(c => c.Name == "MuseToHigh").LearnedSkills.Any(s => s.Skill?.Number == 77), Is.True);
+        }
+    }
 }

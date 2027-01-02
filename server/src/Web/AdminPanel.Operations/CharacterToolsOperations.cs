@@ -469,9 +469,39 @@ public sealed class CharacterToolsOperations(
                             lockedChar.MasterLevelUpPoints += masterPoints;
                         }
 
+                        var removedSkillsEn = new List<string>();
+                        if (classChanged && targetClass is not null)
+                        {
+                            var targetClassId = targetClass.GetId();
+                            var unusableSkills = lockedChar.LearnedSkills
+                                .Where(e => e.Skill is { QualifiedCharacters.Count: > 0 } s
+                                    && !s.QualifiedCharacters.Any(qc => qc.GetId() == targetClassId))
+                                .ToList();
+                            foreach (var entry in unusableSkills)
+                            {
+                                var skillName = entry.Skill!.Name.ToString();
+                                if (!string.IsNullOrWhiteSpace(skillName))
+                                {
+                                    removedSkillsEn.Add(skillName);
+                                }
+
+                                lockedChar.LearnedSkills.Remove(entry);
+                                await edit.DeleteAsync(entry).ConfigureAwait(false);
+                            }
+                        }
+
                         if (classChanged || request.GiveClassQuestRewards)
                         {
                             (rewardNoteEn, rewardNoteVi) = await ApplySkippedClassQuestRewardsAsync(edit, lockedChar, targetClass, config, level).ConfigureAwait(false);
+                        }
+
+                        if (removedSkillsEn.Count > 0)
+                        {
+                            var removedList = string.Join(", ", removedSkillsEn);
+                            var removedNoteEn = $"Removed skills the new class cannot use: {removedList}.";
+                            var removedNoteVi = $"Đã gỡ kỹ năng lớp mới không dùng được: {removedList}.";
+                            rewardNoteEn = string.IsNullOrEmpty(rewardNoteEn) ? removedNoteEn : $"{removedNoteEn} {rewardNoteEn}";
+                            rewardNoteVi = string.IsNullOrEmpty(rewardNoteVi) ? removedNoteVi : $"{removedNoteVi} {rewardNoteVi}";
                         }
 
                         await AdminChangeExecution.SaveAsync(edit, cancellationToken).ConfigureAwait(false);
