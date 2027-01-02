@@ -574,7 +574,7 @@ internal sealed class PlayerMapTransitions
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)
         {
             // Do not mutate OpenedNpc / Vault / TemporaryStorage without holding the persistence lock while a mix may still run.
-            // ReturnCraftingItemsAfterMapChangeAsync (or the next close/logout) will safely return items under the lock.
+            // EndDialogOfPreviousMapAsync (or the next close/logout) will safely return items under the lock.
             player.Logger.LogWarning("An action of {player} didn't end in time; skipping unlocked NPC window teardown during map change.", player);
         }
     }

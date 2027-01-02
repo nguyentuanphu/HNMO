@@ -100,6 +100,25 @@ public class LetterPostageTest
         Assert.That(player.Money, Is.EqualTo(5_000 - Postage));
     }
 
+    /// <summary>No letter is sent if a trade or crafting window opens before the persistence lock is taken.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NoLetterIsSentIfBackupOpensBeforeLockAsync()
+    {
+        var playerContext = CreateLetterContext();
+        var player = await CreatePlayerAsync(playerContext).ConfigureAwait(false);
+        player.Money = 5_000;
+        playerContext.Setup(c => c.CanSaveLetterAsync(It.IsAny<HNMO.Interfaces.LetterHeader>(), It.IsAny<CancellationToken>()))
+            .Callback(() => player.BackupInventory = new BackupItemStorage(player.Inventory!.ItemStorage))
+            .ReturnsAsync(true);
+
+        await new LetterSendAction().SendLetterAsync(player, "Receiver", "Hello", "Hi", 0, 0, 7).ConfigureAwait(false);
+
+        playerContext.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        Assert.That(player.Money, Is.EqualTo(5_000));
+        VerifyResult(player, LetterSendSuccess.TryAgain);
+    }
+
     private static void VerifyResult(Player player, LetterSendSuccess expected)
     {
         var view = Mock.Get(player.ViewPlugIns.GetPlugIn<ILetterSendResultPlugIn>()!);

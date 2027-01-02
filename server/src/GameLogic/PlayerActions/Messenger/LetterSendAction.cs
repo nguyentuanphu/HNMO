@@ -86,16 +86,58 @@ public class LetterSendAction
                     return;
                 }
 
-                // The postage is taken before the letter is saved, because the zen may have been spent since the first check.
-                isPaid = player.TryRemoveMoney(sendPrice);
-                if (!isPaid)
+                // Take the postage and save the letter under the persistence lock so a concurrent map change,
+                // trade, crafting dialog, or death cannot save against stale money.
+                var lockedOutcome = await player.RunPersistenceExclusiveAsync(async () =>
+                {
+                    if (player.BackupInventory is not null)
+                    {
+                        return "backup";
+                    }
+
+                    isPaid = player.TryRemoveMoney(sendPrice);
+                    if (!isPaid)
+                    {
+                        return "no_money";
+                    }
+
+                    try
+                    {
+                        isSaved = await context.SaveChangesAsync().ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        // Given back without a check of the maximum: it's the player's own zen.
+                        player.Money += sendPrice;
+                        isPaid = false;
+                        throw;
+                    }
+
+                    if (!isSaved)
+                    {
+                        player.Money += sendPrice;
+                        isPaid = false;
+                    }
+
+                    return isSaved ? "saved" : "not_saved";
+                }).ConfigureAwait(false);
+
+                if (lockedOutcome == "backup")
+                {
+                    var vietnamese = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+                    await player.ShowBlueMessageAsync(vietnamese
+                        ? "Hãy đóng cửa sổ giao dịch hoặc ép đồ trước khi gửi thư."
+                        : "Close the trade or crafting window before sending a letter.").ConfigureAwait(false);
+                    await player.InvokeViewPlugInAsync<ILetterSendResultPlugIn>(p => p.LetterSendResultAsync(LetterSendSuccess.TryAgain, letterId)).ConfigureAwait(false);
+                    return;
+                }
+
+                if (lockedOutcome == "no_money")
                 {
                     await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.NotEnoughMoneyToSendLetter)).ConfigureAwait(false);
                     await player.InvokeViewPlugInAsync<ILetterSendResultPlugIn>(p => p.LetterSendResultAsync(LetterSendSuccess.NotEnoughMoney, letterId)).ConfigureAwait(false);
                     return;
                 }
-
-                isSaved = await context.SaveChangesAsync().ConfigureAwait(false);
             }
 
             if (!isSaved)
