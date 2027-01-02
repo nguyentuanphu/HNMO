@@ -893,7 +893,10 @@ if [ "${HNMO_CLEAN_ROOT_LAYOUT:-0}" = 1 ]; then
       mv "$OUT/$item" "$OUT/app/"
     fi
   done
-  rm -f "$OUT/Start HNMO.bat"
+  rm -f "$OUT/Start HNMO.bat" "$OUT/app/launcher/"WebView2*.xml "$OUT/app/launcher/"*.xml
+  if [ -f "$OUT/app/README.txt" ]; then
+    sed -i 's/double-click "Start HNMO.bat"/double-click "HNMO Server.exe"/g; s/Bấm đúp "Start HNMO.bat"/Bấm đúp "HNMO Server.exe"/g' "$OUT/app/README.txt"
+  fi
   if [[ "$RUNTIME" == win-* ]] && [ -f "$WEB/tools/hnmo/launcher-stub/HNMO.Server.Launcher.csproj" ]; then
     dotnet publish "$WEB/tools/hnmo/launcher-stub/HNMO.Server.Launcher.csproj" -c Release -r "$RUNTIME" --no-self-contained -o "$OUT/" -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false
     rm -f "$OUT/"*.pdb

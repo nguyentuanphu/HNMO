@@ -258,12 +258,15 @@ static async Task<bool> AlreadyRunningHnmoAsync(int webPort)
 
 var bridgeRoot = builder.Environment.ContentRootPath;
 var tidyDataDir = HnmoUpdater.IsTidyLayout(hnmoFolder) ? HnmoUpdater.ResolveDataDir(hnmoFolder) : null;
-var configuredSaveDir = tidyDataDir is not null && string.Equals(launcherOptions.SavePath.Trim(), "../save", StringComparison.OrdinalIgnoreCase)
-    ? tidyDataDir
-    : Path.GetFullPath(Path.Combine(bridgeRoot, launcherOptions.SavePath));
-if (tidyDataDir is not null && !HasArg("--Launcher:SavePath") && string.Equals(launcherOptions.SavePath.Trim(), "../save", StringComparison.OrdinalIgnoreCase))
+var configuredSaveDir = Path.GetFullPath(Path.Combine(bridgeRoot, Portal.ResolveSaveRelativePath(bridgeRoot, tidyDataDir, launcherOptions.SavePath)));
+if (!HasArg("--Launcher:SavePath"))
 {
-    launcherOptions.SavePath = Path.GetRelativePath(bridgeRoot, tidyDataDir);
+    launcherOptions.SavePath = Portal.ResolveSaveRelativePath(bridgeRoot, tidyDataDir, launcherOptions.SavePath);
+}
+
+if (!HasArg("--Portal:ApiKeyFile"))
+{
+    portalOptions.ApiKeyFile = Portal.ResolveSaveRelativePath(bridgeRoot, tidyDataDir, portalOptions.ApiKeyFile);
 }
 var settingsFileEnv = Environment.GetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName);
 var settingsPath = !string.IsNullOrWhiteSpace(settingsFileEnv)
@@ -322,9 +325,7 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
     launcherOptions.PostgresPath = hostSettings.PostgresPath;
     if (!HasArg("--Launcher:SavePath"))
     {
-        launcherOptions.SavePath = tidyDataDir is not null && string.Equals(hostSettings.SavePath.Trim(), "../save", StringComparison.OrdinalIgnoreCase)
-            ? Path.GetRelativePath(bridgeRoot, tidyDataDir)
-            : hostSettings.SavePath;
+        launcherOptions.SavePath = Portal.ResolveSaveRelativePath(bridgeRoot, tidyDataDir, hostSettings.SavePath);
     }
 
     launcherOptions.DatabasePort = hostSettings.DatabasePort;

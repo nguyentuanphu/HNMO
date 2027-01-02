@@ -3006,6 +3006,32 @@ internal sealed class Portal(
     /// <param name="options">Portal options supplying <see cref="PortalOptions.ApiKeyFile"/>.</param>
     /// <param name="contentRoot">Bridge content root directory.</param>
     /// <returns>The trimmed per-season API key, or <c>null</c>.</returns>
+    /// <summary>
+    /// Maps a default <c>../save</c> or <c>../save/...</c> path to the real root <c>save/</c> folder when running
+    /// inside a tidy 1.1.0 layout (<c>&lt;root&gt;/app/web/</c>). Leaves flat 1.0.9 paths and custom paths unchanged.
+    /// </summary>
+    internal static string ResolveSaveRelativePath(string contentRoot, string? tidyDataDir, string configuredPath)
+    {
+        if (string.IsNullOrWhiteSpace(tidyDataDir) || string.IsNullOrWhiteSpace(configuredPath))
+        {
+            return configuredPath;
+        }
+
+        var trimmed = configuredPath.Trim().Replace('\\', '/');
+        if (string.Equals(trimmed, "../save", StringComparison.OrdinalIgnoreCase))
+        {
+            return Path.GetRelativePath(contentRoot, tidyDataDir);
+        }
+
+        const string prefix = "../save/";
+        if (trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return Path.GetRelativePath(contentRoot, Path.Combine(tidyDataDir, trimmed[prefix.Length..]));
+        }
+
+        return configuredPath;
+    }
+
     internal static string? ResolveSecondaryApiKeyFile(string? season, PortalOptions options, string contentRoot)
     {
         if (!HnmoSeasonInstance.TryParse(season, out var canonical) || canonical == HnmoSeasonInstance.SeasonSix)
