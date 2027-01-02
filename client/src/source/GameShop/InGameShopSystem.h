@@ -12,7 +12,6 @@
 #include "GameShop/ServerShopPrices.h"
 #include "GameShop/ShopListManager/ShopListManager.h"
 #include "GameShop/ShopListManager/BannerListManager.h"
-#include <chrono>
 
 #define INGAMESHOP_ERROR_ZERO_SIZE (-1)
 #define INGAMESHOP_ERROR_INVALID_INDEX (-2)
@@ -154,11 +153,9 @@ public:
     void InsertEventPackage(int* pPackageSeq);
 
     bool IsShopOpen();
-    static constexpr auto kEventPackageTimeout = std::chrono::seconds(3);
     bool IsRequestEventPackge();
     void SetRequestEventPackge();
     void CancelEventPackageRequest();
-    bool HasEventPackageRequestTimedOut(std::chrono::steady_clock::time_point now) const;
 
     bool IsBanner();
     wchar_t* GetBannerFileName();
@@ -233,7 +230,7 @@ protected:
     double m_dCashPrepaid;
 
     bool m_bIsRequestEventPackage;
-    std::chrono::steady_clock::time_point m_EventPackageRequestStart{};
+    int m_PendingEventCategorySeq = 0;
 
     GameShop::OpenRequest m_OpenRequest;
     GameShop::ServerShopPrices m_ServerPrices;
