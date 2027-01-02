@@ -32,6 +32,9 @@ public sealed class ArcaBattleRewardRecord
     /// <summary>Gets or sets the winning guild name.</summary>
     public string GuildName { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets the fixed idempotent delivery key (<c>arca-reward:{battleId}:{characterName}</c>) saved alongside the reward.</summary>
+    public string DeliveryKey { get; set; } = string.Empty;
+
     /// <summary>Gets or sets the winning guild's final score.</summary>
     public int WinnerScore { get; set; }
 

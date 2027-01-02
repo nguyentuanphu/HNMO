@@ -81,6 +81,12 @@ public sealed class ArcaBattleSession
         }
     }
 
+    /// <summary>Builds the fixed idempotent delivery key stored together with a reward grant.</summary>
+    /// <param name="battleId">The battle identifier.</param>
+    /// <param name="characterName">The character name.</param>
+    /// <returns>The fixed delivery key.</returns>
+    public static string MakeDeliveryKey(string battleId, string characterName) => $"arca-reward:{battleId}:{characterName}";
+
     /// <summary>Opens registration and clears prior participants for a new battle.</summary>
     /// <param name="duration">Battle duration.</param>
     /// <param name="battleId">Optional explicit battle ID (auto-generated when omitted).</param>
@@ -376,7 +382,7 @@ public sealed class ArcaBattleSession
     /// Recovers records left in <see cref="ArcaBattleRewardStatus.InProgress"/> after a process restart.
     /// Rule: a record with <see cref="ArcaBattleRewardRecord.GrantedAtUtc"/> set is normalized to <see cref="ArcaBattleRewardStatus.Granted"/>
     /// (never paid twice); one without <see cref="ArcaBattleRewardRecord.GrantedAtUtc"/> is moved to <see cref="ArcaBattleRewardStatus.Unknown"/>
-    /// so it is never retried blindly and can be settled later via <see cref="ResolveUnknownReward"/>.
+    /// so it is never retried blindly and can be settled later via <see cref="ReconcileUnknownRewards"/> or <see cref="ResolveUnknownReward"/>.
     /// </summary>
     /// <returns>Number of <see cref="ArcaBattleRewardStatus.InProgress"/> records recovered.</returns>
     public int RecoverInProgressOnStartup()
@@ -436,6 +442,75 @@ public sealed class ArcaBattleSession
         return resolved;
     }
 
+    /// <summary>
+    /// Automatically settles <see cref="ArcaBattleRewardStatus.Unknown"/> records by checking whether the fixed
+    /// <see cref="ArcaBattleRewardRecord.DeliveryKey"/> was persisted alongside the reward:
+    /// <c>true</c> → <see cref="ArcaBattleRewardStatus.Granted"/>,
+    /// <c>false</c> → <see cref="ArcaBattleRewardStatus.Pending"/>,
+    /// <c>null</c> or exception → stays <see cref="ArcaBattleRewardStatus.Unknown"/>.
+    /// </summary>
+    /// <param name="hasDeliveryKey">Lookup returning <c>true</c> if the key exists in reward storage, <c>false</c> if absent, or <c>null</c> if unavailable.</param>
+    /// <returns>Number of <see cref="ArcaBattleRewardStatus.Unknown"/> records settled.</returns>
+    public int ReconcileUnknownRewards(Func<string, bool?> hasDeliveryKey)
+    {
+        ArgumentNullException.ThrowIfNull(hasDeliveryKey);
+        var settled = 0;
+        var now = this._clock.UtcNow;
+
+        this._stateStore.Update<ArcaBattleRewardState>(this._stateFile, StateSectionKey, current =>
+        {
+            var next = current ?? new ArcaBattleRewardState();
+            foreach (var rec in next.Records.Values)
+            {
+                if (rec.Status != ArcaBattleRewardStatus.Unknown)
+                {
+                    continue;
+                }
+
+                var deliveryKey = string.IsNullOrWhiteSpace(rec.DeliveryKey)
+                    ? MakeDeliveryKey(rec.BattleId, rec.CharacterName)
+                    : rec.DeliveryKey;
+                bool? found;
+                try
+                {
+                    found = hasDeliveryKey(deliveryKey);
+                }
+#pragma warning disable CA1031 // Lookup failure leaves the record Unknown for safety.
+                catch
+#pragma warning restore CA1031
+                {
+                    found = null;
+                }
+
+                if (found == true)
+                {
+                    rec.Status = ArcaBattleRewardStatus.Granted;
+                    rec.GrantedAtUtc ??= now;
+                    settled++;
+                }
+                else if (found == false)
+                {
+                    rec.Status = ArcaBattleRewardStatus.Pending;
+                    settled++;
+                }
+            }
+
+            return next;
+        });
+
+        return settled;
+    }
+
+    /// <summary>Runs <see cref="RecoverInProgressOnStartup"/> and optionally <see cref="ReconcileUnknownRewards"/> on host startup.</summary>
+    /// <param name="hasDeliveryKey">Optional delivery-key lookup for automatic reconciliation of unknown records.</param>
+    /// <returns>Tuple of recovered <c>InProgress</c> count and settled <c>Unknown</c> count.</returns>
+    public (int Recovered, int Reconciled) RecoverAndReconcileOnStartup(Func<string, bool?>? hasDeliveryKey = null)
+    {
+        var recovered = this.RecoverInProgressOnStartup();
+        var reconciled = hasDeliveryKey is null ? 0 : this.ReconcileUnknownRewards(hasDeliveryKey);
+        return (recovered, reconciled);
+    }
+
     /// <summary>Resets the in-memory session back to idle without erasing durable reward history.</summary>
     public void Reset()
     {
@@ -489,6 +564,7 @@ public sealed class ArcaBattleSession
                         BattleId = item.BattleId,
                         CharacterName = item.CharName,
                         GuildName = item.Guild,
+                        DeliveryKey = MakeDeliveryKey(item.BattleId, item.CharName),
                         WinnerScore = item.Score,
                         Status = ArcaBattleRewardStatus.Pending,
                         RecordedAtUtc = now,
