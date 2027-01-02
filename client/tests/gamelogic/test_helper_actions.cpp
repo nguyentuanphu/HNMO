@@ -1688,59 +1688,113 @@ TEST_CASE("CMuHelper stops immediately with message when warp back is refused [h
     CHECK(warpBackAttempts == 1);
 }
 
-TEST_CASE("Target attacked for 5 seconds without a real hit is excluded for 15 seconds [helper_actions]")
+TEST_CASE("Target with no server answer for 5 seconds is excluded for 15 seconds [helper_actions]")
 {
     HelperActionFixture fixture;
     fixture.Tick(std::chrono::milliseconds(0));
     REQUIRE(submittedCasts.size() == 1);
     CHECK(submittedCasts.back().second == 123);
 
-    // Still under 5 s: continues attacking.
-    fixture.Tick(std::chrono::seconds(4));
-    REQUIRE(submittedCasts.size() == 2);
-    CHECK(submittedCasts.back().second == 123);
+    // Still under 5 s (ticking every 1 s so Attack() stays active): continues attacking.
+    for (int s = 1; s <= 4; ++s)
+    {
+        fixture.Tick(std::chrono::seconds(1));
+        REQUIRE(submittedCasts.size() == static_cast<std::size_t>(1 + s));
+        CHECK(submittedCasts.back().second == 123);
+    }
 
-    // At 5 s with no real hit: drops target and puts it on a 15 s cooldown.
+    // At 5 s with no answer at all: drops target and puts it on a 15 s cooldown.
     fixture.Tick(std::chrono::seconds(1));
-    CHECK(submittedCasts.size() == 2);
+    CHECK(submittedCasts.size() == 5);
 
     // Re-adding from server packets during the 15 s cooldown does not re-target it.
     MUHelper::g_MuHelper.AddTarget(123, false);
     fixture.Tick(std::chrono::seconds(14));
-    CHECK(submittedCasts.size() == 2);
+    CHECK(submittedCasts.size() == 5);
 
     // Once the 15 s cooldown expires, the target can be attacked again.
     MUHelper::g_MuHelper.AddTarget(123, false);
     fixture.Tick(std::chrono::seconds(1));
-    REQUIRE(submittedCasts.size() == 3);
+    REQUIRE(submittedCasts.size() == 6);
     CHECK(submittedCasts.back().second == 123);
 }
 
-TEST_CASE("Real damage hit resets the 5 second no-hit timer while zero damage does not [helper_actions]")
+TEST_CASE("Misses extend timeout to 20 seconds and a real hit keeps the target [helper_actions]")
 {
     HelperActionFixture fixture;
     fixture.Tick(std::chrono::milliseconds(0));
     REQUIRE(submittedCasts.size() == 1);
     CHECK(submittedCasts.back().second == 123);
 
-    // Real hit at 3 s resets the 5 s timer.
-    fixture.Tick(std::chrono::seconds(3));
-    REQUIRE(submittedCasts.size() == 2);
+    // 10 s of misses (damage == 0): server is answering, so target is NOT dropped at 5 s.
+    for (int s = 1; s <= 10; ++s)
+    {
+        fixture.Tick(std::chrono::seconds(1));
+        REQUIRE(submittedCasts.size() == static_cast<std::size_t>(1 + s));
+        CHECK(submittedCasts.back().second == 123);
+        MUHelper::g_MuHelper.RecordTargetHit(123, 0);
+    }
+
+    // A real hit (damage > 0) at 10 s resets both the 5 s no-answer and 20 s miss-only timers.
     MUHelper::g_MuHelper.RecordTargetHit(123, 250);
 
-    // At 6 s total (only 3 s since real hit), target is still attacked.
-    fixture.Tick(std::chrono::seconds(3));
-    REQUIRE(submittedCasts.size() == 3);
+    // 19 s more of misses after the real hit keeps the target.
+    for (int s = 1; s <= 19; ++s)
+    {
+        fixture.Tick(std::chrono::seconds(1));
+        REQUIRE(submittedCasts.size() == static_cast<std::size_t>(11 + s));
+        CHECK(submittedCasts.back().second == 123);
+        MUHelper::g_MuHelper.RecordTargetHit(123, 0);
+    }
+
+    // At 20 s since the last real hit with only misses, target is excluded for 15 s.
+    fixture.Tick(std::chrono::seconds(1));
+    CHECK(submittedCasts.size() == 30);
+
+    // Re-adding during the 15 s cooldown does not re-target it.
+    MUHelper::g_MuHelper.AddTarget(123, false);
+    fixture.Tick(std::chrono::seconds(14));
+    CHECK(submittedCasts.size() == 30);
+
+    // After the 15 s cooldown expires, target can be attacked again.
+    MUHelper::g_MuHelper.AddTarget(123, false);
+    fixture.Tick(std::chrono::seconds(1));
+    REQUIRE(submittedCasts.size() == 31);
+    CHECK(submittedCasts.back().second == 123);
+}
+
+TEST_CASE("Pausing Attack for 6 seconds resets timers instead of dropping the target [helper_actions]")
+{
+    HelperActionFixture fixture;
+    fixture.Tick(std::chrono::milliseconds(0));
+    REQUIRE(submittedCasts.size() == 1);
     CHECK(submittedCasts.back().second == 123);
 
-    // Zero damage (miss) at 7 s (4 s since real hit) must NOT reset the timer.
-    fixture.Tick(std::chrono::seconds(1));
-    REQUIRE(submittedCasts.size() == 4);
-    MUHelper::g_MuHelper.RecordTargetHit(123, 0);
+    // Attack continuously for 3 s without any server answer.
+    for (int s = 1; s <= 3; ++s)
+    {
+        fixture.Tick(std::chrono::seconds(1));
+        REQUIRE(submittedCasts.size() == static_cast<std::size_t>(1 + s));
+        CHECK(submittedCasts.back().second == 123);
+    }
 
-    // At 8 s (5 s since the real hit at 3 s), target is excluded.
+    // Simulate 6 s of looting/buffing/healing where Attack() is not called.
+    fixture.Tick(std::chrono::seconds(6));
+    // Resuming Attack() after > 1 s pause resets the timers and keeps attacking the same target.
+    REQUIRE(submittedCasts.size() == 5);
+    CHECK(submittedCasts.back().second == 123);
+
+    // Continues attacking for 4 more seconds after resuming (fresh 5 s window).
+    for (int s = 1; s <= 4; ++s)
+    {
+        fixture.Tick(std::chrono::seconds(1));
+        REQUIRE(submittedCasts.size() == static_cast<std::size_t>(5 + s));
+        CHECK(submittedCasts.back().second == 123);
+    }
+
+    // At 5 s after resuming with still no server answer, drops the target.
     fixture.Tick(std::chrono::seconds(1));
-    CHECK(submittedCasts.size() == 4);
+    CHECK(submittedCasts.size() == 9);
 }
 
 TEST_CASE("Unreachable target keeps existing 2 second retry cooldown [helper_actions]")
@@ -1780,41 +1834,53 @@ TEST_CASE("Multiple targets can be excluded simultaneously without clobbering ea
     CHECK(submittedCasts.back().second == 123);
 
     // Drop target 123 at t = 5 s (cooldown until t = 20 s).
-    fixture.Tick(std::chrono::seconds(5));
-    CHECK(submittedCasts.size() == 1);
+    for (int s = 1; s <= 4; ++s)
+    {
+        fixture.Tick(std::chrono::seconds(1));
+        CHECK(submittedCasts.back().second == 123);
+    }
+    const std::size_t castsBeforeDrop123 = submittedCasts.size();
+    fixture.Tick(std::chrono::seconds(1));
+    CHECK(submittedCasts.size() == castsBeforeDrop123);
 
     // Attack target 124 at t = 6 s (re-adding 123 must not interrupt 123's cooldown).
     MUHelper::g_MuHelper.AddTarget(123, false);
     fixture.Tick(std::chrono::seconds(1));
-    REQUIRE(submittedCasts.size() == 2);
+    REQUIRE(submittedCasts.size() == castsBeforeDrop123 + 1);
     CHECK(submittedCasts.back().second == 124);
 
     // Drop target 124 at t = 11 s (cooldown until t = 26 s).
-    fixture.Tick(std::chrono::seconds(5));
-    CHECK(submittedCasts.size() == 2);
+    for (int s = 1; s <= 4; ++s)
+    {
+        fixture.Tick(std::chrono::seconds(1));
+        CHECK(submittedCasts.back().second == 124);
+    }
+    const std::size_t castsBeforeDrop124 = submittedCasts.size();
+    fixture.Tick(std::chrono::seconds(1));
+    CHECK(submittedCasts.size() == castsBeforeDrop124);
 
     // Both 123 and 124 are excluded simultaneously at t = 12 s.
     MUHelper::g_MuHelper.AddTarget(123, false);
     MUHelper::g_MuHelper.AddTarget(124, false);
     fixture.Tick(std::chrono::seconds(1));
-    CHECK(submittedCasts.size() == 2);
+    CHECK(submittedCasts.size() == castsBeforeDrop124);
 
     // At t = 20 s, 123's cooldown has expired while 124 is still excluded until t = 26 s.
     MUHelper::g_MuHelper.AddTarget(123, false);
     MUHelper::g_MuHelper.AddTarget(124, false);
     fixture.Tick(std::chrono::seconds(8));
-    REQUIRE(submittedCasts.size() == 3);
+    REQUIRE(submittedCasts.size() == castsBeforeDrop124 + 1);
     CHECK(submittedCasts.back().second == 123);
 
     // Removing 123 confirms 124 is still cooling down at t = 21 s.
     MUHelper::g_MuHelper.DeleteTarget(123);
     MUHelper::g_MuHelper.AddTarget(124, false);
     fixture.Tick(std::chrono::seconds(1));
-    CHECK(submittedCasts.size() == 3);
+    CHECK(submittedCasts.size() == castsBeforeDrop124 + 1);
 
     // At t = 26 s, 124's cooldown expires and it is attacked again.
     MUHelper::g_MuHelper.AddTarget(124, false);
     fixture.Tick(std::chrono::seconds(5));
-    REQUIRE(submittedCasts.size() == 4);
+    REQUIRE(submittedCasts.size() == castsBeforeDrop124 + 2);
     CHECK(submittedCasts.back().second == 124);
 }

@@ -47,7 +47,9 @@ constexpr auto PICKUP_REQUEST_RETRY_DELAY = std::chrono::seconds(3);
 constexpr int MAX_PICKUP_REQUESTS = 3;
 constexpr auto TARGET_RETRY_DELAY = std::chrono::seconds(2);
 constexpr auto TARGET_NO_HIT_TIMEOUT = std::chrono::seconds(5);
+constexpr auto TARGET_MISS_ONLY_TIMEOUT = std::chrono::seconds(20);
 constexpr auto TARGET_NO_HIT_COOLDOWN = std::chrono::seconds(15);
+constexpr auto ATTACK_PAUSE_RESET_THRESHOLD = std::chrono::seconds(1);
 constexpr int LOOTING_HEALTH_PERCENT = 35;
 constexpr int FAR_TARGET_DISTANCE = 5;
 constexpr int MELEE_THREAT_DISTANCE = 2;
@@ -521,6 +523,8 @@ namespace MUHelper
     {
         m_iNoHitTarget = -1;
         m_noHitStartedAt = {};
+        m_lastTargetAnswerAt = {};
+        m_lastAttackCallAt = {};
     }
 
     void CMuHelper::MarkTargetAttacked(int iTargetId)
@@ -533,10 +537,18 @@ namespace MUHelper
         {
             m_iNoHitTarget = iTargetId;
             m_noHitStartedAt = m_now;
+            m_lastTargetAnswerAt = m_now;
         }
-        else if (m_noHitStartedAt == std::chrono::steady_clock::time_point{})
+        else
         {
-            m_noHitStartedAt = m_now;
+            if (m_noHitStartedAt == std::chrono::steady_clock::time_point{})
+            {
+                m_noHitStartedAt = m_now;
+            }
+            if (m_lastTargetAnswerAt == std::chrono::steady_clock::time_point{})
+            {
+                m_lastTargetAnswerAt = m_now;
+            }
         }
     }
 
@@ -2272,18 +2284,27 @@ namespace MUHelper
             return 0;
         }
 
-        if (m_iNoHitTarget != m_iCurrentTarget)
+        const bool bAttackPaused = m_lastAttackCallAt == std::chrono::steady_clock::time_point{}
+                                   || (m_now - m_lastAttackCallAt) > ATTACK_PAUSE_RESET_THRESHOLD;
+        if (bAttackPaused || m_iNoHitTarget != m_iCurrentTarget)
         {
             ResetNoHitTracking();
         }
-        else if (m_noHitStartedAt != std::chrono::steady_clock::time_point{}
-                 && (m_now - m_noHitStartedAt) >= TARGET_NO_HIT_TIMEOUT)
+        else
         {
-            const int iTimedOutTarget = m_iCurrentTarget;
-            ResetNoHitTracking();
-            ForgetTargetWithCooldown(iTimedOutTarget, TARGET_NO_HIT_COOLDOWN);
-            return 0;
+            const bool bNoAnswerTimeout = m_lastTargetAnswerAt != std::chrono::steady_clock::time_point{}
+                                          && (m_now - m_lastTargetAnswerAt) >= TARGET_NO_HIT_TIMEOUT;
+            const bool bMissOnlyTimeout = m_noHitStartedAt != std::chrono::steady_clock::time_point{}
+                                          && (m_now - m_noHitStartedAt) >= TARGET_MISS_ONLY_TIMEOUT;
+            if (bNoAnswerTimeout || bMissOnlyTimeout)
+            {
+                const int iTimedOutTarget = m_iCurrentTarget;
+                ResetNoHitTracking();
+                ForgetTargetWithCooldown(iTimedOutTarget, TARGET_NO_HIT_COOLDOWN);
+                return 0;
+            }
         }
+        m_lastAttackCallAt = m_now;
 
         if (m_config.bUseCombo)
         {
@@ -2578,14 +2599,18 @@ namespace MUHelper
 
     void CMuHelper::RecordTargetHit(int iTargetId, int damage)
     {
-        if (!m_bActive || damage <= 0)
+        if (!m_bActive || damage < 0)
         {
             return;
         }
 
         if (iTargetId == m_iNoHitTarget)
         {
-            m_noHitStartedAt = m_now;
+            m_lastTargetAnswerAt = m_now;
+            if (damage > 0)
+            {
+                m_noHitStartedAt = m_now;
+            }
         }
     }
 

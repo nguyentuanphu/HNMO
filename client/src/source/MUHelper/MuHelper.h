@@ -59,7 +59,8 @@ public:
     // Records a kill confirmed by the server as belonging to Hero while auto play is active.
     void RecordOwnKill(int targetKey);
 
-    // Records a real hit (damage number > 0) received by a target so the 5 s no-hit timer resets.
+    // Records a server damage packet (damage > 0 for a real hit, damage == 0 for a miss) for a target.
+    // A miss proves the server answered (keeps the 5 s no-answer timer alive); a real hit resets both timers.
     void RecordTargetHit(int iTargetId, int damage);
 
     // Records a rare item confirmed by the server as placed into Hero's inventory while auto play is active.
@@ -200,6 +201,8 @@ private:
     int m_iCurrentTarget;
     int m_iNoHitTarget = -1;
     std::chrono::steady_clock::time_point m_noHitStartedAt{};
+    std::chrono::steady_clock::time_point m_lastTargetAnswerAt{};
+    std::chrono::steady_clock::time_point m_lastAttackCallAt{};
     int m_iCurrentBuffIndex;
     int m_iCurrentBuffPartyIndex;
     int m_iCurrentHealPartyIndex;
