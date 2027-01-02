@@ -255,7 +255,7 @@ public class MuHelper : AsyncDisposable
                 {
                     var vietnamese = string.Equals(this._player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
                     await this._player.ShowBlueMessageAsync(vietnamese
-                        ? "Tự động đánh đã dừng: bản đồ này không cho phép tự động đánh."
+                        ? "Tự động chơi đã dừng: bản đồ này không cho phép tự động chơi."
                         : "Auto Play stopped: this map does not allow Auto Play.").ConfigureAwait(false);
                     _ = this.StopAsync().AsTask();
                     return;
@@ -270,7 +270,7 @@ public class MuHelper : AsyncDisposable
                 {
                     var vietnamese = string.Equals(this._player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
                     await this._player.ShowBlueMessageAsync(vietnamese
-                        ? "Tự động đánh đã dừng: bạn đã hết thời gian hôm nay."
+                        ? "Tự động chơi đã dừng: bạn đã hết thời gian hôm nay."
                         : "Auto Play stopped: you have reached today's time limit.").ConfigureAwait(false);
                     _ = this.StopAsync().AsTask();
                     return;
@@ -280,7 +280,7 @@ public class MuHelper : AsyncDisposable
                 {
                     var vietnamese = string.Equals(this._player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
                     await this._player.ShowBlueMessageAsync(vietnamese
-                        ? "Tự động đánh đã dừng: không đủ Zen."
+                        ? "Tự động chơi đã dừng: không đủ Zen."
                         : "Auto Play stopped: not enough Zen.").ConfigureAwait(false);
 
                     // Not awaited, for the same reason as above.
