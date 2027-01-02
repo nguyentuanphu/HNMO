@@ -982,13 +982,20 @@ const BASE_CSS = `
   :host(.rml-option_window) .option-tab-row {
     top: 10px !important;
     height: 26px !important;
+    align-items: stretch !important;
   }
   :host(.rml-option_window) .option-tab-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    box-sizing: border-box !important;
     height: 26px !important;
-    line-height: 24px !important;
+    line-height: 1.2 !important;
+    padding: 0 4px !important;
+    margin: 0 !important;
   }
   :host(.rml-option_window) .option-tab-scroll {
-    top: 40px !important;
+    top: 42px !important;
   }
 }
 /* A root the web scales as a whole (the 640x480 board stretched to the window, --board-scale): a

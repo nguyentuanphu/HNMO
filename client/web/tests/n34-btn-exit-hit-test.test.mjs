@@ -34,5 +34,5 @@ test('N34: RCSS border conversion and phone option/gens rules stay scoped', () =
   assert.ok(rml.includes(':host(.rml-gens_ranking) #panel:not(.s9-frame) #gr_level_label'));
   assert.ok(rml.includes(':host(.rml-gens_ranking) #panel:not(.s9-frame) #gr_title_name'));
   assert.ok(rml.includes('height: 26px !important;'), 'option tab row/buttons need explicit height on phone');
-  assert.ok(rml.includes('top: 40px !important;'), 'option tab scroll area needs clearance below tab row');
+  assert.ok(rml.includes('top: 42px !important;'), 'option tab scroll area needs clearance below tab row');
 });
