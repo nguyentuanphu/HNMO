@@ -792,7 +792,7 @@ TEST_CASE("ServerSelWin ConnectToServer rejects unvalidated realm in EN and VI a
         g_pSystemLogBox->ClearAll();
         CHECK_FALSE(g_ServerSelWin.SelectServer(L"World1", 0));
         CHECK(g_pSystemLogBox->CheckChatRedundancy(
-            L"M\u00E1y ch\u1EE7 \u0111\u00E3 ch\u1ECDn ch\u01B0a \u0111\u01B0\u1EE3c x\u00E1c th\u1EF1c cho c\u1EE5m m\u00E1y ch\u1EE7 n\u00E0y.",
+            L"Server \u0111\u00E3 ch\u1ECDn ch\u01B0a \u0111\u01B0\u1EE3c x\u00E1c th\u1EF1c cho c\u1EE5m server n\u00E0y.",
             1));
     }
 

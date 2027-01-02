@@ -778,8 +778,9 @@ TEST_CASE("CInGameShop IsInGameShopOpen enforces availability, movement, safe zo
         CHECK_FALSE(shop.IsInGameShopOpen());
         REQUIRE(env.confirmDialog.IsVisible());
         env.rml.Refresh();
-        CHECK(ContainsText(CollectTexts(env.FindDocumentByTitle("Generic Confirm Dialog"), ".gcd-line"),
-                           StringUtils::WideToNarrow(I18N::Game::CannotOpenTheItemShopPleaseReconnectToTheGame)));
+        const auto reconnectLines = CollectTexts(env.FindDocumentByTitle("Generic Confirm Dialog"), ".gcd-line");
+        CHECK(ContainsText(reconnectLines, "Cannot open the Item Shop."));
+        CHECK(ContainsText(reconnectLines, "Please reconnect to the game."));
         env.DrainConfirmDialogs(true);
 
         // Unlocked after valid script download -> ready to open.
@@ -880,6 +881,8 @@ TEST_CASE("CInGameShop ToggleGiftMode, BuyPackage branching, storage codes, and 
     env.DrainConfirmDialogs(true);
 
     // Single-price giftable package in gift mode -> opens CMsgBoxIGSSendGift and automatically ends gift mode.
+    singlePkg = g_InGameShopSystem->GetDisplayPackage(0);
+    REQUIRE(singlePkg != nullptr);
     singlePkg->GiftFlag = 184;
     buyButtons[0]->DispatchEvent(Rml::EventId::Click, {});
     shop.Update();

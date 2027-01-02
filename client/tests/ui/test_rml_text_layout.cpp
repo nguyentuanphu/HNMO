@@ -39,6 +39,8 @@ bool Hidden(const std::string& expression, int tab, const UI::MuHelper::ClassFea
         return expression != "hnmo.uap_section != 0";
     if (expression.starts_with("!hnmo."))
         return false;
+    if (expression == "policy_flags.buffs_allowed")
+        return true;
     const std::map<std::string, bool> flags = {{"skill3", features.skill3}, {"combo", features.combo},
         {"pet", features.pet}, {"party", features.party}, {"auto_heal", features.autoHeal},
         {"drain_life", features.drainLife}};
