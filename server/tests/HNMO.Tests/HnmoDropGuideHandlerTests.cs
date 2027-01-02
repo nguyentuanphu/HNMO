@@ -90,4 +90,27 @@ public sealed class HnmoDropGuideHandlerTests
             Assert.That(HnmoDropGuideHandlerPlugIn.ResponseSubCode, Is.EqualTo(0x8A));
         });
     }
+
+    [Test]
+    public void IsItemGuideEnabled_FollowsWebsitePlugInActiveAndFlag()
+    {
+        var emptyConfig = new HNMO.Persistence.BasicModel.GameConfiguration();
+        Assert.That(HnmoDropGuideHandlerPlugIn.IsItemGuideEnabled(emptyConfig), Is.False);
+
+        var plugInConfig = new HNMO.Persistence.BasicModel.PlugInConfiguration
+        {
+            TypeId = typeof(HNMO.GameLogic.PlugIns.WebsitePlugIn).GUID,
+            IsActive = true,
+            CustomConfiguration = "{\"ItemGuideEnabled\":false}",
+        };
+        var disabledConfig = new HNMO.Persistence.BasicModel.GameConfiguration();
+        disabledConfig.PlugInConfigurations.Add(plugInConfig);
+        Assert.That(HnmoDropGuideHandlerPlugIn.IsItemGuideEnabled(disabledConfig), Is.False);
+
+        plugInConfig.CustomConfiguration = "{\"ItemGuideEnabled\":true}";
+        Assert.That(HnmoDropGuideHandlerPlugIn.IsItemGuideEnabled(disabledConfig), Is.True);
+
+        plugInConfig.IsActive = false;
+        Assert.That(HnmoDropGuideHandlerPlugIn.IsItemGuideEnabled(disabledConfig), Is.False);
+    }
 }

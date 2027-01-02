@@ -28,12 +28,6 @@ void CHnmoDropGuideWindow::Open()
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), true);
 }
 
-void CHnmoDropGuideWindow::OpenForItem(int group, int number)
-{
-    Open();
-    SendQuery(group, number, {});
-}
-
 void CHnmoDropGuideWindow::Close()
 {
     m_Open = false;
@@ -106,10 +100,21 @@ bool CHnmoDropGuideWindow::HandlePacket(const std::uint8_t* data, std::size_t si
     if (!ParseF5JsonPacket(data, size, root))
         return true;
 
+    m_View.Ensure();
     auto& m = m_View.GetModel();
     m.loading = false;
     m.results.clear();
     m.rows.clear();
+
+    if (root.contains("enabled") && root["enabled"].is_boolean() && !root["enabled"].get<bool>())
+    {
+        m.hasResults = false;
+        m.itemTitle.clear();
+        m.isEmpty = true;
+        m.emptyLabel = Tx("Drop guide is turned off by the server host.", "Nơi rơi đồ hiện đang được chủ server tắt.");
+        DirtyAll();
+        return true;
+    }
 
     if (root.contains("results") && root["results"].is_array())
     {

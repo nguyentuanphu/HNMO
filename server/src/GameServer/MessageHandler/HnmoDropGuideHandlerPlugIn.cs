@@ -61,6 +61,13 @@ internal sealed class HnmoDropGuideHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
+        var config = player.GameContext.Configuration;
+        if (!IsItemGuideEnabled(config))
+        {
+            await SendResponseAsync(player, new DropGuideResponseDto { Enabled = false }).ConfigureAwait(false);
+            return;
+        }
+
         DropGuideRequestDto? request = null;
         var json = ExtractJsonPayload(packet.Span);
         if (!string.IsNullOrWhiteSpace(json))
@@ -78,6 +85,22 @@ internal sealed class HnmoDropGuideHandlerPlugIn : ISubPacketHandlerPlugIn
 
         var response = BuildResponse(player.GameContext.Configuration, request);
         await SendResponseAsync(player, response).ConfigureAwait(false);
+    }
+
+    /// <summary>Returns whether the host has enabled the item drop guide for this server's <see cref="WebsitePlugIn"/>.</summary>
+    /// <param name="configuration">The running server's game configuration.</param>
+    /// <returns><see langword="true"/> when <see cref="WebsitePlugIn"/> is active and <see cref="WebsiteConfiguration.ItemGuideEnabled"/> is true.</returns>
+    internal static bool IsItemGuideEnabled(GameConfiguration configuration)
+    {
+        var plugIn = configuration.PlugInConfigurations
+            .FirstOrDefault(p => p.TypeId == typeof(WebsitePlugIn).GUID);
+        if (plugIn is null || !plugIn.IsActive)
+        {
+            return false;
+        }
+
+        var websiteConfig = plugIn.GetConfiguration<WebsiteConfiguration>(referenceHandler: null);
+        return websiteConfig is { ItemGuideEnabled: true };
     }
 
     /// <summary>Builds a live drop-guide response from <paramref name="configuration"/>.</summary>
