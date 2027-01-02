@@ -41,7 +41,12 @@ public class GuildRequestAnswerAction
                 return;
             }
 
-            await guilds.CreateGuildMemberAsync(guildId, character.Id, character.Name, GuildPosition.NormalMember, server.Id).ConfigureAwait(false);
+            if (!await guilds.CreateGuildMemberAsync(guildId, character.Id, character.Name, GuildPosition.NormalMember, server.Id).ConfigureAwait(false))
+            {
+                result = requester.GuildStatus is not null
+                    ? GuildRequestAnswerResult.AlreadyHaveGuild
+                    : GuildRequestAnswerResult.Refused;
+            }
         }
 
         requester.Show<IGuildJoinResponsePlugIn>(x => x.ShowGuildJoinResponseAsync(result));

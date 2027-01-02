@@ -138,19 +138,24 @@ internal sealed class Batch117RealGuildServerUnderLoadTests
         Assert.That(guildBId, Is.GreaterThan(0u));
 
         using var barrier = new Barrier(2);
+        var saveStarted = store.ArmSaveGate();
         var taskA = Task.Run(async () =>
         {
             Assert.That(barrier.SignalAndWait(GateTimeout), Is.True, "Invite barrier timed out for A.");
-            await server.CreateGuildMemberAsync(guildAId, targetId, "Target", GuildPosition.NormalMember, GameServerId).ConfigureAwait(false);
+            return await server.CreateGuildMemberAsync(guildAId, targetId, "Target", GuildPosition.NormalMember, GameServerId).ConfigureAwait(false);
         });
 
         var taskB = Task.Run(async () =>
         {
             Assert.That(barrier.SignalAndWait(GateTimeout), Is.True, "Invite barrier timed out for B.");
-            await server.CreateGuildMemberAsync(guildBId, targetId, "Target", GuildPosition.NormalMember, GameServerId).ConfigureAwait(false);
+            return await server.CreateGuildMemberAsync(guildBId, targetId, "Target", GuildPosition.NormalMember, GameServerId).ConfigureAwait(false);
         });
 
-        await Task.WhenAll(taskA, taskB).ConfigureAwait(false);
+        // Wait until the first invite reaches SaveChangesAsync so the second invite overlaps deterministically.
+        await saveStarted.Task.WaitAsync(GateTimeout).ConfigureAwait(false);
+        store.ReleaseSaveGate();
+
+        var results = await Task.WhenAll(taskA, taskB).ConfigureAwait(false);
 
         var listA = await server.GetGuildListAsync(guildAId).ConfigureAwait(false);
         var listB = await server.GetGuildListAsync(guildBId).ConfigureAwait(false);
@@ -159,9 +164,13 @@ internal sealed class Batch117RealGuildServerUnderLoadTests
 
         Assert.Multiple(() =>
         {
+            Assert.That(results.Count(r => r), Is.EqualTo(1), "Exactly one invite must return true.");
+            Assert.That(results.Count(r => !r), Is.EqualTo(1), "The losing invite must return false.");
             Assert.That(inA && inB, Is.False, "Target must never appear in both guilds.");
             Assert.That(inA || inB, Is.True, "Expected one guild invite to win.");
             Assert.That(listA.Count + listB.Count, Is.EqualTo(3), "Total membership across both guilds must equal 2 masters + 1 target.");
+            Assert.That(inA ? results[0] : results[1], Is.True, "The winner result must match the guild containing Target.");
+            Assert.That(inA ? results[1] : results[0], Is.False, "The loser result must be false for the guild not containing Target.");
         });
 
         var snapshot = await store.SnapshotAsync(server, [guildAId, guildBId]).ConfigureAwait(false);
@@ -241,7 +250,7 @@ internal sealed class Batch117RealGuildServerUnderLoadTests
 
         var guildAId = await server.GetGuildIdByNameAsync("Doomed").ConfigureAwait(false);
         var guildBId = await server.GetGuildIdByNameAsync("Partner").ConfigureAwait(false);
-        await server.CreateGuildMemberAsync(guildAId, memberAId, "DelMemberA", GuildPosition.NormalMember, GameServerId).ConfigureAwait(false);
+        Assert.That(await server.CreateGuildMemberAsync(guildAId, memberAId, "DelMemberA", GuildPosition.NormalMember, GameServerId).ConfigureAwait(false), Is.True);
 
         using var barrier = new Barrier(3);
 
@@ -301,6 +310,7 @@ internal sealed class Batch117RealGuildServerUnderLoadTests
         using var barrier = new Barrier(2);
         var succeeded = 0;
         var failed = 0;
+        var saveStarted = store.ArmSaveGate();
 
         var taskA = Task.Run(async () =>
         {
@@ -329,6 +339,9 @@ internal sealed class Batch117RealGuildServerUnderLoadTests
                 Interlocked.Increment(ref failed);
             }
         });
+
+        await saveStarted.Task.WaitAsync(GateTimeout).ConfigureAwait(false);
+        store.ReleaseSaveGate();
 
         await Task.WhenAll(taskA, taskB).ConfigureAwait(false);
 
@@ -451,6 +464,41 @@ internal sealed class Batch117RealGuildServerUnderLoadTests
         });
     }
 
+    /// <summary>
+    /// Verifies that when <see cref="IGuildServerContext.SaveChangesAsync"/> fails while adding a member,
+    /// <see cref="GuildServer.CreateGuildMemberAsync"/> returns <c>false</c>, publishes no assignment,
+    /// and discards all staged changes so the backing store and guild roster remain untouched.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CreateGuildMemberSaveFailureReturnsFalseAndLeavesStoreUntouchedAsync()
+    {
+        var store = new ThreadSafeGuildStore();
+        var server = store.CreateGuildServer();
+
+        var masterId = store.RegisterCharacter("SaveFailMaster");
+        var targetId = store.RegisterCharacter("SaveFailTarget");
+
+        Assert.That(await server.CreateGuildAsync("Alpha", "SaveFailMaster", masterId, Emblem, GameServerId).ConfigureAwait(false), Is.True);
+        var guildId = await server.GetGuildIdByNameAsync("Alpha").ConfigureAwait(false);
+        Assert.That(guildId, Is.GreaterThan(0u));
+
+        store.FailNextSave = true;
+        var added = await server.CreateGuildMemberAsync(guildId, targetId, "SaveFailTarget", GuildPosition.NormalMember, GameServerId).ConfigureAwait(false);
+
+        var list = await server.GetGuildListAsync(guildId).ConfigureAwait(false);
+        var snapshot = await store.SnapshotAsync(server, [guildId]).ConfigureAwait(false);
+        AssertGuildIntegrity(snapshot);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(added, Is.False, "Save failure must return false.");
+            Assert.That(store.HasMember(targetId), Is.False, "Failed save must not commit the new member to the store.");
+            Assert.That(store.GetAssignedStatus("SaveFailTarget"), Is.Null, "Failed save must not publish a guild assignment.");
+            Assert.That(list.Select(x => x.PlayerName), Is.EqualTo(new[] { "SaveFailMaster" }), "Guild roster must remain unchanged.");
+        });
+    }
+
     private static void AssertGuildIntegrity(GuildSnapshot snapshot)
     {
         var guildIdsWithMemberName = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
@@ -542,6 +590,28 @@ internal sealed class Batch117RealGuildServerUnderLoadTests
         private readonly Dictionary<Guid, string> _characterNames = [];
         private readonly Dictionary<string, GuildMemberStatus?> _assignedStatuses = new(StringComparer.OrdinalIgnoreCase);
         private int _saveCallCount;
+        private bool _failNextSave;
+        private TaskCompletionSource<bool>? _saveGate;
+        private TaskCompletionSource<bool>? _saveStarted;
+
+        public bool FailNextSave
+        {
+            get
+            {
+                lock (this._sync)
+                {
+                    return this._failNextSave;
+                }
+            }
+
+            set
+            {
+                lock (this._sync)
+                {
+                    this._failNextSave = value;
+                }
+            }
+        }
 
         public int SaveCallCount
         {
@@ -552,6 +622,29 @@ internal sealed class Batch117RealGuildServerUnderLoadTests
                     return this._saveCallCount;
                 }
             }
+        }
+
+        public TaskCompletionSource<bool> ArmSaveGate()
+        {
+            lock (this._sync)
+            {
+                this._saveGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                this._saveStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                return this._saveStarted;
+            }
+        }
+
+        public void ReleaseSaveGate()
+        {
+            TaskCompletionSource<bool>? gate;
+            lock (this._sync)
+            {
+                gate = this._saveGate;
+                this._saveGate = null;
+                this._saveStarted = null;
+            }
+
+            gate?.TrySetResult(true);
         }
 
         public Guid RegisterCharacter(string name)
@@ -743,27 +836,82 @@ internal sealed class Batch117RealGuildServerUnderLoadTests
 
         private IGuildServerContext CreateGuildContext()
         {
+            var pendingGuildAdds = new List<TestableGuild>();
+            var pendingMemberAdds = new List<DataModel.Entities.GuildMember>();
+            var pendingGuildDeletes = new List<Guid>();
+            var pendingMemberDeletes = new List<Guid>();
+
             var ctx = new Mock<IGuildServerContext>();
-            ctx.Setup(c => c.Dispose());
+            ctx.Setup(c => c.Dispose()).Callback(() =>
+            {
+                pendingGuildAdds.Clear();
+                pendingMemberAdds.Clear();
+                pendingGuildDeletes.Clear();
+                pendingMemberDeletes.Clear();
+            });
             ctx.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
-                .Returns(() =>
+                .Returns(async () =>
                 {
+                    TaskCompletionSource<bool>? gate;
+                    TaskCompletionSource<bool>? started;
                     lock (this._sync)
                     {
                         this._saveCallCount++;
+                        gate = this._saveGate;
+                        started = this._saveStarted;
+                        this._saveStarted = null;
                     }
 
-                    return new ValueTask<bool>(true);
+                    if (gate is not null)
+                    {
+                        started?.TrySetResult(true);
+                        await gate.Task.ConfigureAwait(false);
+                    }
+
+                    lock (this._sync)
+                    {
+                        if (this._failNextSave)
+                        {
+                            this._failNextSave = false;
+                            pendingGuildAdds.Clear();
+                            pendingMemberAdds.Clear();
+                            pendingGuildDeletes.Clear();
+                            pendingMemberDeletes.Clear();
+                            return false;
+                        }
+
+                        foreach (var id in pendingGuildDeletes)
+                        {
+                            this._guilds.Remove(id);
+                        }
+
+                        foreach (var id in pendingMemberDeletes)
+                        {
+                            this._members.Remove(id);
+                        }
+
+                        foreach (var g in pendingGuildAdds)
+                        {
+                            this._guilds[g.Id] = g;
+                        }
+
+                        foreach (var m in pendingMemberAdds)
+                        {
+                            this._members[m.Id] = m;
+                        }
+
+                        pendingGuildAdds.Clear();
+                        pendingMemberAdds.Clear();
+                        pendingGuildDeletes.Clear();
+                        pendingMemberDeletes.Clear();
+                        return true;
+                    }
                 });
             ctx.Setup(c => c.CreateNew<DataModel.Entities.Guild>(It.IsAny<object?[]>()))
                 .Returns(() =>
                 {
                     var g = new TestableGuild();
-                    lock (this._sync)
-                    {
-                        this._guilds[g.Id] = g;
-                    }
-
+                    pendingGuildAdds.Add(g);
                     return g;
                 });
             ctx.Setup(c => c.CreateNew<DataModel.Entities.GuildMember>(It.IsAny<object?[]>()))
@@ -771,11 +919,7 @@ internal sealed class Batch117RealGuildServerUnderLoadTests
                 {
                     var charId = args is { Length: > 0 } && args[0] is Guid g ? g : Guid.NewGuid();
                     var m = new TestableGuildMember(charId);
-                    lock (this._sync)
-                    {
-                        this._members[charId] = m;
-                    }
-
+                    pendingMemberAdds.Add(m);
                     return m;
                 });
             ctx.Setup(c => c.GetByIdAsync<DataModel.Entities.Guild>(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -797,21 +941,13 @@ internal sealed class Batch117RealGuildServerUnderLoadTests
             ctx.Setup(c => c.DeleteAsync(It.IsAny<DataModel.Entities.Guild>()))
                 .Returns<DataModel.Entities.Guild>(g =>
                 {
-                    lock (this._sync)
-                    {
-                        this._guilds.Remove(g.Id);
-                    }
-
+                    pendingGuildDeletes.Add(g.Id);
                     return ValueTask.FromResult(true);
                 });
             ctx.Setup(c => c.DeleteAsync(It.IsAny<DataModel.Entities.GuildMember>()))
                 .Returns<DataModel.Entities.GuildMember>(m =>
                 {
-                    lock (this._sync)
-                    {
-                        this._members.Remove(m.Id);
-                    }
-
+                    pendingMemberDeletes.Add(m.Id);
                     return ValueTask.FromResult(true);
                 });
             ctx.Setup(c => c.GetMemberNamesAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))

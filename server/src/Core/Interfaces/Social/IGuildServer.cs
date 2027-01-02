@@ -69,8 +69,8 @@ public interface IGuildServer
     /// <param name="characterName">The name of the character.</param>
     /// <param name="role">The position.</param>
     /// <param name="serverId">The identifier of the game server of the character.</param>
-    /// <returns>The task.</returns>
-    ValueTask CreateGuildMemberAsync(uint guildId, Guid characterId, string characterName, GuildPosition role, byte serverId);
+    /// <returns><c>true</c>, if the member was added and saved; otherwise, <c>false</c>.</returns>
+    ValueTask<bool> CreateGuildMemberAsync(uint guildId, Guid characterId, string characterName, GuildPosition role, byte serverId);
 
     /// <summary>Changes the position of a member.</summary>
     /// <param name="guildId">The identifier of the guild.</param>

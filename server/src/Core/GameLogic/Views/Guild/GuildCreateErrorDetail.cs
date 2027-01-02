@@ -14,4 +14,7 @@ public enum GuildCreateErrorDetail : byte
 
     /// <summary>There is already a guild with this name. It is also used for all other failures.</summary>
     GuildAlreadyExist,
+
+    /// <summary>The character is already in a guild.</summary>
+    AlreadyInGuild,
 }

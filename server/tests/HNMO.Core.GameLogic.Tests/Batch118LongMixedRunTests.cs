@@ -24,7 +24,6 @@ using HNMO.GameLogic.Tests.Players;
 using HNMO.GameLogic.Views.Trade;
 using HNMO.Pathfinding;
 using HNMO.Persistence;
-using HNMO.Persistence.InMemory;
 using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>
@@ -110,7 +109,7 @@ internal sealed class Batch118LongMixedRunTests
     [Explicit("Batch 118 long mixed run")]
     public async Task TwoHundredPlayersThirtySimulatedMinutesStayBoundedAndConsistentAsync()
     {
-        var store = new CopyOnSaveStore();
+        var store = new SharedCopyOnSaveStore();
         var itemDefinition = CreateItemDefinition();
 
         var seedWorld = CreateWorld(store.Provider);
@@ -501,16 +500,16 @@ internal sealed class Batch118LongMixedRunTests
     }
 
     private static async Task<(PlayerWorld World, Dictionary<Guid, Player> Players, List<Model.Character> Characters, int RepairWrites)> RestartWorldAsync(
-        CopyOnSaveStore store,
+        SharedCopyOnSaveStore store,
         Model.ItemDefinition itemDefinition,
         IReadOnlyList<Guid> characterIds)
     {
+        var writesBeforeReload = store.WriteCount;
         var world = CreateWorld(store.Provider);
         world.Configuration.Items.Add(itemDefinition);
 
         var players = new Dictionary<Guid, Player>(characterIds.Count);
         var characters = new List<Model.Character>(characterIds.Count);
-        var repairWrites = 0;
 
         foreach (var id in characterIds)
         {
@@ -521,6 +520,7 @@ internal sealed class Batch118LongMixedRunTests
             characters.Add(character);
         }
 
+        var repairWrites = store.WriteCount - writesBeforeReload;
         return (world, players, characters, repairWrites);
     }
 
@@ -672,7 +672,7 @@ internal sealed class Batch118LongMixedRunTests
         return world;
     }
 
-    private static List<Guid> SeedCharacters(PlayerWorld seedWorld, CopyOnSaveStore store, Model.ItemDefinition itemDefinition, int count)
+    private static List<Guid> SeedCharacters(PlayerWorld seedWorld, SharedCopyOnSaveStore store, Model.ItemDefinition itemDefinition, int count)
     {
         var ids = new List<Guid>(count);
         for (var i = 0; i < count; i++)
@@ -748,29 +748,6 @@ internal sealed class Batch118LongMixedRunTests
         int LevelUpPoints,
         IReadOnlyList<CanonicalItem> Items);
 
-    private sealed record ItemSnapshot(
-        Guid Id,
-        Guid? Serial,
-        byte ItemSlot,
-        double Durability,
-        Guid DefinitionId,
-        ItemDefinition Definition);
-
-    private sealed record AttributeSnapshot(AttributeDefinition Definition, float Value);
-
-    private sealed record CharacterSnapshot(
-        Guid Id,
-        string Name,
-        CharacterClass CharacterClass,
-        GameMapDefinition CurrentMap,
-        byte PositionX,
-        byte PositionY,
-        Guid InventoryId,
-        int Money,
-        int LevelUpPoints,
-        ImmutableArray<ItemSnapshot> Items,
-        ImmutableArray<AttributeSnapshot> Attributes);
-
     private sealed record TradeExpectation(
         Guid PlayerAId,
         Guid PlayerBId,
@@ -780,337 +757,4 @@ internal sealed class Batch118LongMixedRunTests
         uint OfferMoneyB,
         int PreMoneyA,
         int PreMoneyB);
-
-    private sealed class CopyOnSaveStore
-    {
-        private readonly object _sync = new();
-        private readonly Dictionary<Guid, CharacterSnapshot> _committedSnapshots = [];
-        private readonly ConcurrentDictionary<IPlayerContext, ContextState> _contextStates = new();
-        private int _completedSaves;
-        private int _completedTrades;
-        private int _writeCount;
-
-        public CopyOnSaveStore()
-        {
-            this.Provider = ProxyFactory.Create<IPersistenceContextProvider>((method, args) =>
-            {
-                if (method.Name == nameof(IPersistenceContextProvider.CreateNewPlayerContext))
-                {
-                    var configuration = args is [GameConfiguration gc] ? gc : null;
-                    return this.CreateIsolatedContextProxy(configuration);
-                }
-
-                var fallback = new InMemoryPersistenceContextProvider();
-                return method.Invoke(fallback, args);
-            });
-        }
-
-        public IPersistenceContextProvider Provider { get; }
-
-        public int CompletedSaves => Volatile.Read(ref this._completedSaves);
-
-        public int CompletedTrades => Volatile.Read(ref this._completedTrades);
-
-        public int WriteCount => Volatile.Read(ref this._writeCount);
-
-        public int CommittedCharacterCount
-        {
-            get
-            {
-                lock (this._sync)
-                {
-                    return this._committedSnapshots.Count;
-                }
-            }
-        }
-
-        public void SeedCharacter(Model.Character character)
-        {
-            lock (this._sync)
-            {
-                this._committedSnapshots[character.Id] = CaptureSnapshot(character);
-            }
-        }
-
-        public Model.Character LoadCharacter(Guid characterId, Model.GameConfiguration configuration)
-        {
-            CharacterSnapshot snapshot;
-            lock (this._sync)
-            {
-                if (!this._committedSnapshots.TryGetValue(characterId, out snapshot!))
-                {
-                    throw new InvalidOperationException($"Character {characterId} does not exist in CopyOnSaveStore.");
-                }
-            }
-
-            return MaterializeCharacter(snapshot, configuration);
-        }
-
-        public void WatchPlayer(Player player)
-        {
-            if (GetPersistenceContext(player) is not { } ctx || player.SelectedCharacter is not Model.Character character)
-            {
-                return;
-            }
-
-            if (this._contextStates.TryGetValue(ctx, out var state))
-            {
-                state.Track(character);
-            }
-        }
-
-        public void ClearWatched()
-        {
-            this._contextStates.Clear();
-        }
-
-        private static CharacterSnapshot CaptureSnapshot(Model.Character character)
-        {
-            var inventory = character.Inventory ?? throw new InvalidOperationException($"Character {character.Name} has no inventory.");
-            var items = inventory.Items
-                .Select(i =>
-                {
-                    var modelItem = (Model.Item)i;
-                    var definition = modelItem.Definition ?? throw new InvalidOperationException($"Item {modelItem.Id} has no definition.");
-                    var definitionId = (definition as Model.ItemDefinition)?.Id ?? Guid.Empty;
-                    return new ItemSnapshot(
-                        modelItem.Id,
-                        modelItem.Serial,
-                        modelItem.ItemSlot,
-                        modelItem.Durability,
-                        definitionId,
-                        definition);
-                })
-                .ToImmutableArray();
-
-            var attributes = character.Attributes
-                .Where(a => a.Definition is not null)
-                .Select(a => new AttributeSnapshot(a.Definition!, a.Value))
-                .ToImmutableArray();
-
-            return new CharacterSnapshot(
-                character.Id,
-                character.Name,
-                character.CharacterClass!,
-                character.CurrentMap!,
-                character.PositionX,
-                character.PositionY,
-                ((Model.ItemStorage)inventory).Id,
-                inventory.Money,
-                character.LevelUpPoints,
-                items,
-                attributes);
-        }
-
-        private static Model.Character MaterializeCharacter(CharacterSnapshot snapshot, GameConfiguration? configuration)
-        {
-            var inventory = new Model.ItemStorage
-            {
-                Id = snapshot.InventoryId,
-                Money = snapshot.Money,
-            };
-
-            foreach (var itemSnapshot in snapshot.Items)
-            {
-                var definition = configuration?.Items.FirstOrDefault(d => (d as Model.ItemDefinition)?.Id == itemSnapshot.DefinitionId)
-                    ?? itemSnapshot.Definition;
-
-                inventory.Items.Add(new Model.Item
-                {
-                    Id = itemSnapshot.Id,
-                    Serial = itemSnapshot.Serial,
-                    ItemSlot = itemSnapshot.ItemSlot,
-                    Durability = itemSnapshot.Durability,
-                    Definition = definition,
-                });
-            }
-
-            var character = new Model.Character
-            {
-                Id = snapshot.Id,
-                Name = snapshot.Name,
-                CharacterClass = snapshot.CharacterClass,
-                CurrentMap = snapshot.CurrentMap,
-                PositionX = snapshot.PositionX,
-                PositionY = snapshot.PositionY,
-                Inventory = inventory,
-                LevelUpPoints = snapshot.LevelUpPoints,
-            };
-
-            foreach (var attributeSnapshot in snapshot.Attributes)
-            {
-                character.Attributes.Add(new Model.StatAttribute(attributeSnapshot.Definition, attributeSnapshot.Value)
-                {
-                    Id = Guid.NewGuid(),
-                });
-            }
-
-            return character;
-        }
-
-        private static IPlayerContext? GetPersistenceContext(Player player)
-        {
-            var persistenceField = typeof(Player).GetField("_persistence", BindingFlags.Instance | BindingFlags.NonPublic);
-            if (persistenceField?.GetValue(player) is not { } persistence)
-            {
-                return null;
-            }
-
-            var contextProp = persistence.GetType().GetProperty("Context", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
-            return contextProp?.GetValue(persistence) as IPlayerContext;
-        }
-
-        private IPlayerContext CreateIsolatedContextProxy(GameConfiguration? configuration)
-        {
-            var isolatedProvider = new InMemoryPersistenceContextProvider();
-            var innerCtx = isolatedProvider.CreateNewPlayerContext(configuration ?? new Model.GameConfiguration { Id = Guid.NewGuid() });
-            var state = new ContextState(configuration);
-
-            IPlayerContext? proxy = null;
-            proxy = ProxyFactory.Create<IPlayerContext>((m, a) =>
-            {
-                if (m.Name == nameof(IContext.Attach) && a is [object item])
-                {
-                    if (item is Model.Character attachedCharacter)
-                    {
-                        state.Track(attachedCharacter);
-                    }
-
-                    return m.Invoke(innerCtx, a);
-                }
-
-                if (m.Name == nameof(IContext.SaveChangesAsync) && a is [CancellationToken saveCt])
-                {
-                    return this.SaveSingleAsync(state, innerCtx, saveCt);
-                }
-
-                if (m.Name == nameof(IContext.SavePairAtomicallyAsync) && a is [IContext other, CancellationToken pairCt])
-                {
-                    return this.SavePairAsync(state, other, pairCt);
-                }
-
-                if (m.Name == nameof(IContext.GetByIdAsync)
-                    && m.IsGenericMethod
-                    && m.GetGenericArguments()[0] == typeof(Model.Character)
-                    && a is [Guid id, CancellationToken _])
-                {
-                    return this.GetCharacterByIdAsync(state, id);
-                }
-
-                return m.Invoke(innerCtx, a);
-            });
-
-            this._contextStates[proxy] = state;
-            return proxy;
-        }
-
-        private ValueTask<Model.Character?> GetCharacterByIdAsync(ContextState state, Guid id)
-        {
-            CharacterSnapshot? snapshot;
-            lock (this._sync)
-            {
-                this._committedSnapshots.TryGetValue(id, out snapshot);
-            }
-
-            if (snapshot is null)
-            {
-                return ValueTask.FromResult<Model.Character?>(null);
-            }
-
-            var materialized = MaterializeCharacter(snapshot, state.Configuration);
-            state.Track(materialized);
-            return ValueTask.FromResult<Model.Character?>(materialized);
-        }
-
-        private async ValueTask<bool> SaveSingleAsync(ContextState state, IPlayerContext innerCtx, CancellationToken cancellationToken)
-        {
-            if (cancellationToken.IsCancellationRequested)
-            {
-                return false;
-            }
-
-            var tracked = state.SnapshotTracked();
-            if (tracked.Count == 0)
-            {
-                return await innerCtx.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            lock (this._sync)
-            {
-                foreach (var character in tracked)
-                {
-                    this._committedSnapshots[character.Id] = CaptureSnapshot(character);
-                }
-
-                this._writeCount++;
-            }
-
-            Interlocked.Increment(ref this._completedSaves);
-            return true;
-        }
-
-        private ValueTask<bool> SavePairAsync(ContextState firstState, IContext other, CancellationToken cancellationToken)
-        {
-            if (cancellationToken.IsCancellationRequested)
-            {
-                return ValueTask.FromResult(false);
-            }
-
-            var firstTracked = firstState.SnapshotTracked();
-            var secondTracked = other is IPlayerContext otherPlayer && this._contextStates.TryGetValue(otherPlayer, out var secondState)
-                ? secondState.SnapshotTracked()
-                : [];
-
-            lock (this._sync)
-            {
-                var staged = new List<CharacterSnapshot>(firstTracked.Count + secondTracked.Count);
-                foreach (var character in firstTracked)
-                {
-                    staged.Add(CaptureSnapshot(character));
-                }
-
-                foreach (var character in secondTracked)
-                {
-                    staged.Add(CaptureSnapshot(character));
-                }
-
-                foreach (var snapshot in staged)
-                {
-                    this._committedSnapshots[snapshot.Id] = snapshot;
-                }
-
-                this._writeCount++;
-            }
-
-            Interlocked.Increment(ref this._completedTrades);
-            return ValueTask.FromResult(true);
-        }
-
-        private sealed class ContextState(GameConfiguration? configuration)
-        {
-            private readonly ConcurrentDictionary<Guid, Model.Character> _tracked = new();
-
-            public GameConfiguration? Configuration { get; } = configuration;
-
-            public void Track(Model.Character character) => this._tracked[character.Id] = character;
-
-            public List<Model.Character> SnapshotTracked() => this._tracked.Values.ToList();
-        }
-    }
-
-    private class ProxyFactory : DispatchProxy
-    {
-        private Func<MethodInfo, object?[]?, object?> _handler = null!;
-
-        public static T Create<T>(Func<MethodInfo, object?[]?, object?> handler)
-            where T : class
-        {
-            var proxy = DispatchProxy.Create<T, ProxyFactory>();
-            ((ProxyFactory)(object)proxy)._handler = handler;
-            return proxy;
-        }
-
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
-            => targetMethod is null ? null : this._handler(targetMethod, args);
-    }
 }

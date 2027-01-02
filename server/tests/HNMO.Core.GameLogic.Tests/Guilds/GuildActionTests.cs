@@ -67,7 +67,8 @@ internal class GuildActionTests : ActionTestBase
         this.TakeAll();
         await this.CreateAsync(reason == "empty" ? string.Empty : reason == "blank" ? "  " : "Lions").ConfigureAwait(false);
         string[] text = reason == "level" ? ["BlueNormal: You need level 150 to create a guild."] : [];
-        Assert.That(this.Views.TakeLog(), Is.EqualTo(text.Append("guild GuildAlreadyExist")));
+        var expectedError = reason == "guild" ? "guild AlreadyInGuild" : "guild GuildAlreadyExist";
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(text.Append(expectedError)));
         Assert.That(this.Servers.TakeLog(), Has.Length.EqualTo(reason == "exists" ? 1 : reason == "failed" ? 2 : 0));
     }
 
@@ -257,6 +258,7 @@ internal class GuildActionTests : ActionTestBase
     public async Task JoinAsync(bool isAccepted)
     {
         this.SetLevel(6);
+        this.Servers.Answers["CreateGuildMemberAsync"] = _ => true;
         var (master, views) = await this.EnterMasterAsync().ConfigureAwait(false);
         await using var _ = master.ConfigureAwait(false);
         await AnswerRequestAsync(master, true).ConfigureAwait(false);
@@ -269,6 +271,31 @@ internal class GuildActionTests : ActionTestBase
         Assert.That(this.Servers.TakeLog(), Is.EqualTo(isAccepted ? [$"CreateGuildMemberAsync 9 {this.Player.SelectedCharacter!.Id} A NormalMember 3"] : Array.Empty<string>()));
         await AnswerRequestAsync(master, true).ConfigureAwait(false);
         Assert.That((this.Views.TakeLog(), views.TakeLog(), this.Servers.TakeLog()), Is.EqualTo((Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>())));
+    }
+
+    /// <summary>When the guild server rejects adding the member (e.g. race loser or save failure), the player is not told they were accepted.</summary>
+    /// <param name="alreadyInGuild">Whether the requester already has a guild status when the server rejects.</param>
+    [TestCase(false, "join Refused")]
+    [TestCase(true, "join AlreadyHaveGuild")]
+    public async Task JoinRejectedByServerAsync(bool alreadyInGuild, string expected)
+    {
+        this.SetLevel(6);
+        this.Servers.Answers["CreateGuildMemberAsync"] = _ =>
+        {
+            if (alreadyInGuild)
+            {
+                this.Player.GuildStatus = new(5, GuildPosition.NormalMember);
+            }
+
+            return false;
+        };
+        var (master, _) = await this.EnterMasterAsync().ConfigureAwait(false);
+        await using var _ = master.ConfigureAwait(false);
+        await this.RequestAsync(master).ConfigureAwait(false);
+        this.Views.TakeLog();
+        this.Servers.TakeLog();
+        await AnswerRequestAsync(master, true).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { expected }));
     }
 
     /// <summary>The reasons why nobody is asked, in this order.</summary>

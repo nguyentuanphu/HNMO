@@ -22,7 +22,6 @@ using HNMO.GameLogic.Tests.Players;
 using HNMO.GameLogic.Views.Trade;
 using HNMO.Interfaces;
 using HNMO.Persistence;
-using HNMO.Persistence.InMemory;
 using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>
@@ -49,13 +48,13 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
     [Test]
     public void IntegrityCheckerCatchesDuplicateSerialAndHalfTrade()
     {
-        var world = CreateWorld(new CopyOnSaveStore().Provider);
+        var world = CreateWorld(new SharedCopyOnSaveStore().Provider);
         var itemDefinition = CreateItemDefinition();
 
         var duplicatedSerial = Guid.NewGuid();
         var charA = CreateCharacter(world, "DupA", 1_000, 10, itemDefinition, duplicatedSerial);
         var charB = CreateCharacter(world, "DupB", 1_000, 10, itemDefinition, duplicatedSerial);
-        var emptyVaults = new Dictionary<Guid, VaultSnapshot>();
+        var emptyVaults = new Dictionary<Guid, SharedCopyOnSaveStore.VaultSnapshot>();
 
         // (a) Duplicate serial across two inventories.
         Assert.Throws<AssertionException>(() =>
@@ -71,7 +70,7 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
         var uniqueSerial = Guid.NewGuid();
         var vaultId = Guid.NewGuid();
         var charC = CreateCharacter(world, "VaultDup", 1_000, 10, itemDefinition, uniqueSerial);
-        var sharedVault = new Dictionary<Guid, VaultSnapshot>
+        var sharedVault = new Dictionary<Guid, SharedCopyOnSaveStore.VaultSnapshot>
         {
             [vaultId] = new(vaultId, 50_000, [uniqueSerial]),
         };
@@ -128,11 +127,11 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
 
         // (e) Lost vault item.
         var expectedVaultSerial = Guid.NewGuid();
-        var expectedVault = new Dictionary<Guid, VaultSnapshot>
+        var expectedVault = new Dictionary<Guid, SharedCopyOnSaveStore.VaultSnapshot>
         {
             [vaultId] = new(vaultId, 50_000, [expectedVaultSerial]),
         };
-        var lostItemVault = new Dictionary<Guid, VaultSnapshot>
+        var lostItemVault = new Dictionary<Guid, SharedCopyOnSaveStore.VaultSnapshot>
         {
             [vaultId] = new(vaultId, 50_000, []),
         };
@@ -146,7 +145,7 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
                 []));
 
         // (f) Duplicated vault item.
-        var duplicatedVault = new Dictionary<Guid, VaultSnapshot>
+        var duplicatedVault = new Dictionary<Guid, SharedCopyOnSaveStore.VaultSnapshot>
         {
             [vaultId] = new(vaultId, 50_000, [expectedVaultSerial, expectedVaultSerial]),
         };
@@ -160,7 +159,7 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
                 []));
 
         // (g) Drifted vault Zen.
-        var driftedZenVault = new Dictionary<Guid, VaultSnapshot>
+        var driftedZenVault = new Dictionary<Guid, SharedCopyOnSaveStore.VaultSnapshot>
         {
             [vaultId] = new(vaultId, 49_999, [expectedVaultSerial]),
         };
@@ -200,7 +199,7 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
     /// <summary>
     /// Seeds characters with unique-Serial items, Zen, LevelUpPoints, guild memberships, and a party;
     /// executes normal gameplay (trade, item move/save, party create/dissolve, guild leave); pauses
-    /// mid-save using <see cref="CopyOnSaveStore"/>'s commit gate and performs a hard stop via
+    /// mid-save using <see cref="SharedCopyOnSaveStore"/>'s commit gate and performs a hard stop via
     /// <see cref="Player.DisconnectWithoutSaveAsync"/>; then verifies:
     /// (1) Start #1 reconciles guild memberships against saved guild storage (keeping surviving guild
     ///     alpha's master attached and cleaning up stale memberships for deleted guild beta), verifies
@@ -213,7 +212,7 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
     [Test]
     public async Task RestartAfterHardStopIsConsistentAndSecondStartIsNoOpAsync()
     {
-        var store = new CopyOnSaveStore();
+        var store = new SharedCopyOnSaveStore();
         var itemDefinition = CreateItemDefinition();
 
         var seedWorld = CreateWorld(store.Provider);
@@ -323,7 +322,7 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
 
         var saveGate = store.ArmCommitGate();
         var inFlightSaveD = playerD.SaveProgressAsync().AsTask();
-        await saveGate.Entered.WaitAsync(GateTimeout).ConfigureAwait(false);
+        await saveGate.Entered.Task.WaitAsync(GateTimeout).ConfigureAwait(false);
 
         // Hard stop mid-save before commit is allowed to touch the backing store.
         var disconnectTasks = livePlayers.Values.Select(p => p.DisconnectWithoutSaveAsync().AsTask()).ToArray();
@@ -418,7 +417,7 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
     }
 
     /// <summary>
-    /// Pauses an atomic trade right inside <see cref="CopyOnSaveStore"/>'s pair-commit gate,
+    /// Pauses an atomic trade right inside <see cref="SharedCopyOnSaveStore"/>'s pair-commit gate,
     /// performs a hard stop on both traders before commit, and verifies Start #1 and Start #2
     /// both see zero half-trades, zero duplicate serials, and identical canonical state with
     /// zero writes during Start #2.
@@ -427,7 +426,7 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
     [Test]
     public async Task RestartAfterMidTradeHardStopIsConsistentAndSecondStartIsNoOpAsync()
     {
-        var store = new CopyOnSaveStore();
+        var store = new SharedCopyOnSaveStore();
         var itemDefinition = CreateItemDefinition();
 
         var seedWorld = CreateWorld(store.Provider);
@@ -464,7 +463,7 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
 
         var tradeGate = store.ArmCommitGate();
         var inFlightTrade = new TradeButtonAction().TradeButtonChangedAsync(playerB, TradeButtonState.Checked).AsTask();
-        await tradeGate.Entered.WaitAsync(GateTimeout).ConfigureAwait(false);
+        await tradeGate.Entered.Task.WaitAsync(GateTimeout).ConfigureAwait(false);
 
         // Hard stop right in the middle of the atomic trade pair-save, before commit.
         var disconnectA = playerA.DisconnectWithoutSaveAsync().AsTask();
@@ -484,7 +483,7 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
             await RestartWorldAsync(store, itemDefinition, characterIds).ConfigureAwait(false);
         Assert.That(store.WriteCount - writesBeforeStart1, Is.EqualTo(0), "Start #1 must perform zero writes.");
 
-        var emptyVaults = new Dictionary<Guid, VaultSnapshot>();
+        var emptyVaults = new Dictionary<Guid, SharedCopyOnSaveStore.VaultSnapshot>();
         var start1GuildStatuses = characterIds.ToDictionary(id => id, id => start1Players[id].GuildStatus);
         AssertIntegrity(start1Characters, emptyVaults, store.GetVaults(), [tradeExpectation], start1GuildStatuses, store.GetActiveGuildIds());
         Assert.That(GetSerials(start1Characters.Single(c => c.Id == idA)).Contains(serialA), Is.True);
@@ -532,7 +531,7 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
     }
 
     private static async Task<(PlayerWorld World, Dictionary<Guid, Player> Players, List<Model.Character> Characters)> RestartWorldAsync(
-        CopyOnSaveStore store,
+        SharedCopyOnSaveStore store,
         Model.ItemDefinition itemDefinition,
         IReadOnlyList<Guid> characterIds)
     {
@@ -556,7 +555,7 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
         return (world, players, characters);
     }
 
-    private static void ConfigureGuildServer(PlayerWorld world, CopyOnSaveStore store)
+    private static void ConfigureGuildServer(PlayerWorld world, SharedCopyOnSaveStore store)
     {
         world.Servers.Answers["GetGuildAsync"] = args =>
         {
@@ -571,8 +570,8 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
 
     private static void AssertIntegrity(
         IReadOnlyList<Model.Character> characters,
-        IReadOnlyDictionary<Guid, VaultSnapshot> expectedVaults,
-        IReadOnlyDictionary<Guid, VaultSnapshot> actualVaults,
+        IReadOnlyDictionary<Guid, SharedCopyOnSaveStore.VaultSnapshot> expectedVaults,
+        IReadOnlyDictionary<Guid, SharedCopyOnSaveStore.VaultSnapshot> actualVaults,
         IReadOnlyCollection<TradeExpectation> trades,
         IReadOnlyDictionary<Guid, GuildMemberStatus?> guildStatuses,
         IReadOnlyCollection<uint> activeGuildIds)
@@ -771,7 +770,7 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
 
     private static Guid SeedCharacter(
         PlayerWorld seedWorld,
-        CopyOnSaveStore store,
+        SharedCopyOnSaveStore store,
         string name,
         int money,
         int levelUpPoints,
@@ -811,34 +810,6 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
         uint? GuildId,
         GuildPosition? GuildPosition);
 
-    private sealed record ItemSnapshot(
-        Guid Id,
-        Guid? Serial,
-        byte ItemSlot,
-        double Durability,
-        Guid DefinitionId,
-        ItemDefinition Definition);
-
-    private sealed record AttributeSnapshot(AttributeDefinition Definition, float Value);
-
-    private sealed record CharacterSnapshot(
-        Guid Id,
-        string Name,
-        CharacterClass CharacterClass,
-        GameMapDefinition CurrentMap,
-        byte PositionX,
-        byte PositionY,
-        Guid InventoryId,
-        int Money,
-        int LevelUpPoints,
-        ImmutableArray<ItemSnapshot> Items,
-        ImmutableArray<AttributeSnapshot> Attributes);
-
-    private sealed record VaultSnapshot(
-        Guid Id,
-        int Money,
-        ImmutableArray<Guid> Serials);
-
     private sealed record TradeExpectation(
         Guid PlayerAId,
         Guid PlayerBId,
@@ -848,432 +819,4 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
         uint OfferMoneyB,
         int PreMoneyA,
         int PreMoneyB);
-
-    private sealed class CopyOnSaveStore
-    {
-        private readonly object _sync = new();
-        private readonly Dictionary<Guid, CharacterSnapshot> _committedSnapshots = [];
-        private readonly Dictionary<Guid, GuildMemberStatus?> _guildStatuses = [];
-        private readonly Dictionary<Guid, VaultSnapshot> _vaults = [];
-        private readonly HashSet<uint> _activeGuilds = [];
-        private readonly ConcurrentDictionary<IPlayerContext, ContextState> _contextStates = new();
-        private int _completedTrades;
-        private int _writeCount;
-        private CommitGate? _commitGate;
-
-        public CommitGate ArmCommitGate()
-        {
-            var gate = new CommitGate();
-            Interlocked.Exchange(ref this._commitGate, gate);
-            return gate;
-        }
-
-        private CommitGate? ConsumeCommitGate()
-            => Interlocked.Exchange(ref this._commitGate, null);
-
-        public CopyOnSaveStore()
-        {
-            this.Provider = ProxyFactory.Create<IPersistenceContextProvider>((method, args) =>
-            {
-                if (method.Name == nameof(IPersistenceContextProvider.CreateNewPlayerContext))
-                {
-                    var configuration = args is [GameConfiguration gc] ? gc : null;
-                    return this.CreateIsolatedContextProxy(configuration);
-                }
-
-                var fallback = new InMemoryPersistenceContextProvider();
-                return method.Invoke(fallback, args);
-            });
-        }
-
-        public IPersistenceContextProvider Provider { get; }
-
-        public int CompletedTrades => Volatile.Read(ref this._completedTrades);
-
-        public int WriteCount => Volatile.Read(ref this._writeCount);
-
-        public void SeedCharacter(Model.Character character, GuildMemberStatus? guildStatus)
-        {
-            lock (this._sync)
-            {
-                this._committedSnapshots[character.Id] = CaptureSnapshot(character);
-                this._guildStatuses[character.Id] = guildStatus;
-            }
-        }
-
-        public void SeedVault(Guid vaultId, int money, IEnumerable<Guid> serials)
-        {
-            lock (this._sync)
-            {
-                this._vaults[vaultId] = new VaultSnapshot(vaultId, money, serials.ToImmutableArray());
-            }
-        }
-
-        public IReadOnlyDictionary<Guid, VaultSnapshot> GetVaults()
-        {
-            lock (this._sync)
-            {
-                return this._vaults.ToDictionary(
-                    kvp => kvp.Key,
-                    kvp => kvp.Value);
-            }
-        }
-
-        public void SetGuildActive(uint guildId, bool isActive)
-        {
-            lock (this._sync)
-            {
-                if (isActive)
-                {
-                    this._activeGuilds.Add(guildId);
-                }
-                else
-                {
-                    this._activeGuilds.Remove(guildId);
-                }
-            }
-        }
-
-        public bool IsGuildActive(uint guildId)
-        {
-            lock (this._sync)
-            {
-                return this._activeGuilds.Contains(guildId);
-            }
-        }
-
-        public IReadOnlyCollection<uint> GetActiveGuildIds()
-        {
-            lock (this._sync)
-            {
-                return this._activeGuilds.ToArray();
-            }
-        }
-
-        public GuildMemberStatus? GetCommittedGuildStatus(Guid characterId)
-        {
-            lock (this._sync)
-            {
-                return this._guildStatuses.TryGetValue(characterId, out var status) ? status : null;
-            }
-        }
-
-        public void SetCommittedGuildStatus(Guid characterId, GuildMemberStatus? status)
-        {
-            lock (this._sync)
-            {
-                this._guildStatuses[characterId] = status;
-                this._writeCount++;
-            }
-        }
-
-        public Model.Character LoadCharacter(Guid characterId, Model.GameConfiguration configuration)
-        {
-            CharacterSnapshot snapshot;
-            lock (this._sync)
-            {
-                if (!this._committedSnapshots.TryGetValue(characterId, out snapshot!))
-                {
-                    throw new InvalidOperationException($"Character {characterId} does not exist in CopyOnSaveStore.");
-                }
-            }
-
-            return MaterializeCharacter(snapshot, configuration);
-        }
-
-        public void WatchPlayer(Player player)
-        {
-            if (GetPersistenceContext(player) is not { } ctx || player.SelectedCharacter is not Model.Character character)
-            {
-                return;
-            }
-
-            if (this._contextStates.TryGetValue(ctx, out var state))
-            {
-                state.Track(character);
-            }
-        }
-
-        public void ClearWatched()
-        {
-            this._contextStates.Clear();
-        }
-
-        private static CharacterSnapshot CaptureSnapshot(Model.Character character)
-        {
-            var inventory = character.Inventory ?? throw new InvalidOperationException($"Character {character.Name} has no inventory.");
-            var items = inventory.Items
-                .Select(i =>
-                {
-                    var modelItem = (Model.Item)i;
-                    var definition = modelItem.Definition ?? throw new InvalidOperationException($"Item {modelItem.Id} has no definition.");
-                    var definitionId = (definition as Model.ItemDefinition)?.Id ?? Guid.Empty;
-                    return new ItemSnapshot(
-                        modelItem.Id,
-                        modelItem.Serial,
-                        modelItem.ItemSlot,
-                        modelItem.Durability,
-                        definitionId,
-                        definition);
-                })
-                .ToImmutableArray();
-
-            var attributes = character.Attributes
-                .Where(a => a.Definition is not null)
-                .Select(a => new AttributeSnapshot(a.Definition!, a.Value))
-                .ToImmutableArray();
-
-            return new CharacterSnapshot(
-                character.Id,
-                character.Name,
-                character.CharacterClass!,
-                character.CurrentMap!,
-                character.PositionX,
-                character.PositionY,
-                ((Model.ItemStorage)inventory).Id,
-                inventory.Money,
-                character.LevelUpPoints,
-                items,
-                attributes);
-        }
-
-        private static Model.Character MaterializeCharacter(CharacterSnapshot snapshot, GameConfiguration? configuration)
-        {
-            var inventory = new Model.ItemStorage
-            {
-                Id = snapshot.InventoryId,
-                Money = snapshot.Money,
-            };
-
-            foreach (var itemSnapshot in snapshot.Items)
-            {
-                var definition = configuration?.Items.FirstOrDefault(d => (d as Model.ItemDefinition)?.Id == itemSnapshot.DefinitionId)
-                    ?? itemSnapshot.Definition;
-
-                inventory.Items.Add(new Model.Item
-                {
-                    Id = itemSnapshot.Id,
-                    Serial = itemSnapshot.Serial,
-                    ItemSlot = itemSnapshot.ItemSlot,
-                    Durability = itemSnapshot.Durability,
-                    Definition = definition,
-                });
-            }
-
-            var character = new Model.Character
-            {
-                Id = snapshot.Id,
-                Name = snapshot.Name,
-                CharacterClass = snapshot.CharacterClass,
-                CurrentMap = snapshot.CurrentMap,
-                PositionX = snapshot.PositionX,
-                PositionY = snapshot.PositionY,
-                Inventory = inventory,
-                LevelUpPoints = snapshot.LevelUpPoints,
-            };
-
-            foreach (var attributeSnapshot in snapshot.Attributes)
-            {
-                character.Attributes.Add(new Model.StatAttribute(attributeSnapshot.Definition, attributeSnapshot.Value)
-                {
-                    Id = Guid.NewGuid(),
-                });
-            }
-
-            return character;
-        }
-
-        private static IPlayerContext? GetPersistenceContext(Player player)
-        {
-            var persistenceField = typeof(Player).GetField("_persistence", BindingFlags.Instance | BindingFlags.NonPublic);
-            if (persistenceField?.GetValue(player) is not { } persistence)
-            {
-                return null;
-            }
-
-            var contextProp = persistence.GetType().GetProperty("Context", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
-            return contextProp?.GetValue(persistence) as IPlayerContext;
-        }
-
-        private IPlayerContext CreateIsolatedContextProxy(GameConfiguration? configuration)
-        {
-            var isolatedProvider = new InMemoryPersistenceContextProvider();
-            var innerCtx = isolatedProvider.CreateNewPlayerContext(configuration ?? new Model.GameConfiguration { Id = Guid.NewGuid() });
-            var state = new ContextState(configuration);
-
-            IPlayerContext? proxy = null;
-            proxy = ProxyFactory.Create<IPlayerContext>((m, a) =>
-            {
-                if (m.Name == nameof(IContext.Attach) && a is [object item])
-                {
-                    if (item is Model.Character attachedCharacter)
-                    {
-                        state.Track(attachedCharacter);
-                    }
-
-                    return m.Invoke(innerCtx, a);
-                }
-
-                if (m.Name == nameof(IContext.SaveChangesAsync) && a is [CancellationToken saveCt])
-                {
-                    return this.SaveSingleAsync(state, innerCtx, saveCt);
-                }
-
-                if (m.Name == nameof(IContext.SavePairAtomicallyAsync) && a is [IContext other, CancellationToken pairCt])
-                {
-                    return this.SavePairAsync(state, other, pairCt);
-                }
-
-                if (m.Name == nameof(IContext.GetByIdAsync)
-                    && m.IsGenericMethod
-                    && m.GetGenericArguments()[0] == typeof(Model.Character)
-                    && a is [Guid id, CancellationToken _])
-                {
-                    return this.GetCharacterByIdAsync(state, id);
-                }
-
-                return m.Invoke(innerCtx, a);
-            });
-
-            this._contextStates[proxy] = state;
-            return proxy;
-        }
-
-        private ValueTask<Model.Character?> GetCharacterByIdAsync(ContextState state, Guid id)
-        {
-            CharacterSnapshot? snapshot;
-            lock (this._sync)
-            {
-                this._committedSnapshots.TryGetValue(id, out snapshot);
-            }
-
-            if (snapshot is null)
-            {
-                return ValueTask.FromResult<Model.Character?>(null);
-            }
-
-            var materialized = MaterializeCharacter(snapshot, state.Configuration);
-            state.Track(materialized);
-            return ValueTask.FromResult<Model.Character?>(materialized);
-        }
-
-        private async ValueTask<bool> SaveSingleAsync(ContextState state, IPlayerContext innerCtx, CancellationToken cancellationToken)
-        {
-            if (cancellationToken.IsCancellationRequested)
-            {
-                return false;
-            }
-
-            var tracked = state.SnapshotTracked();
-            if (tracked.Count == 0)
-            {
-                return await innerCtx.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            var staged = tracked.Select(CaptureSnapshot).ToList();
-            if (this.ConsumeCommitGate() is { } gate && !await gate.WaitBeforeCommitAsync().ConfigureAwait(false))
-            {
-                return false;
-            }
-
-            lock (this._sync)
-            {
-                foreach (var snapshot in staged)
-                {
-                    this._committedSnapshots[snapshot.Id] = snapshot;
-                }
-
-                this._writeCount++;
-            }
-
-            return true;
-        }
-
-        private async ValueTask<bool> SavePairAsync(ContextState firstState, IContext other, CancellationToken cancellationToken)
-        {
-            if (cancellationToken.IsCancellationRequested)
-            {
-                return false;
-            }
-
-            var firstTracked = firstState.SnapshotTracked();
-            var secondTracked = other is IPlayerContext otherPlayer && this._contextStates.TryGetValue(otherPlayer, out var secondState)
-                ? secondState.SnapshotTracked()
-                : [];
-
-            var staged = new List<CharacterSnapshot>(firstTracked.Count + secondTracked.Count);
-            foreach (var character in firstTracked)
-            {
-                staged.Add(CaptureSnapshot(character));
-            }
-
-            foreach (var character in secondTracked)
-            {
-                staged.Add(CaptureSnapshot(character));
-            }
-
-            if (this.ConsumeCommitGate() is { } gate && !await gate.WaitBeforeCommitAsync().ConfigureAwait(false))
-            {
-                return false;
-            }
-
-            lock (this._sync)
-            {
-                foreach (var snapshot in staged)
-                {
-                    this._committedSnapshots[snapshot.Id] = snapshot;
-                }
-
-                this._writeCount++;
-            }
-
-            Interlocked.Increment(ref this._completedTrades);
-            return true;
-        }
-
-        public sealed class CommitGate
-        {
-            private readonly TaskCompletionSource _entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            private readonly TaskCompletionSource<bool> _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-            public Task Entered => this._entered.Task;
-
-            public void Abort() => this._release.TrySetResult(false);
-
-            public void AllowCommit() => this._release.TrySetResult(true);
-
-            public async ValueTask<bool> WaitBeforeCommitAsync()
-            {
-                this._entered.TrySetResult();
-                return await this._release.Task.ConfigureAwait(false);
-            }
-        }
-
-        private sealed class ContextState(GameConfiguration? configuration)
-        {
-            private readonly ConcurrentDictionary<Guid, Model.Character> _tracked = new();
-
-            public GameConfiguration? Configuration { get; } = configuration;
-
-            public void Track(Model.Character character) => this._tracked[character.Id] = character;
-
-            public List<Model.Character> SnapshotTracked() => this._tracked.Values.ToList();
-        }
-    }
-
-    private class ProxyFactory : DispatchProxy
-    {
-        private Func<MethodInfo, object?[]?, object?> _handler = null!;
-
-        public static T Create<T>(Func<MethodInfo, object?[]?, object?> handler)
-            where T : class
-        {
-            var proxy = DispatchProxy.Create<T, ProxyFactory>();
-            ((ProxyFactory)(object)proxy)._handler = handler;
-            return proxy;
-        }
-
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
-            => targetMethod is null ? null : this._handler(targetMethod, args);
-    }
 }

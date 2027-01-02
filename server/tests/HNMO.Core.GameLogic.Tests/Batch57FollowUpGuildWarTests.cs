@@ -259,7 +259,7 @@ internal sealed class Batch57FollowUpGuildWarTests
 
         public ValueTask<bool> CreateGuildAsync(string name, string masterName, Guid masterId, byte[] logo, byte serverId) => inner.CreateGuildAsync(name, masterName, masterId, logo, serverId);
 
-        public ValueTask CreateGuildMemberAsync(uint guildId, Guid characterId, string characterName, GuildPosition role, byte serverId) => inner.CreateGuildMemberAsync(guildId, characterId, characterName, role, serverId);
+        public ValueTask<bool> CreateGuildMemberAsync(uint guildId, Guid characterId, string characterName, GuildPosition role, byte serverId) => inner.CreateGuildMemberAsync(guildId, characterId, characterName, role, serverId);
 
         public ValueTask ChangeGuildMemberPositionAsync(uint guildId, Guid characterId, GuildPosition role) => inner.ChangeGuildMemberPositionAsync(guildId, characterId, role);
 

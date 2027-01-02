@@ -196,17 +196,17 @@ public class GuildServer : IGuildServer, IIdempotentGuildScoreServer
         await this._coordinationGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (this._guildsByRuntimeId.Values.Any(g => string.Equals(g.Entity.Name, name, StringComparison.OrdinalIgnoreCase))
-                || await store.GuildWithNameExistsAsync(name).ConfigureAwait(false))
+            if (this._guildsByRuntimeId.Values.Any(g => g.Roster.ContainsKey(masterId)))
             {
-                this._logger.LogWarning("Cannot create duplicate guild {GuildName}.", name);
+                this._logger.LogWarning("Character {CharacterId} is already in a guild.", masterId);
                 store.Dispose();
                 return false;
             }
 
-            if (this._guildsByRuntimeId.Values.Any(g => g.Roster.ContainsKey(masterId)))
+            if (this._guildsByRuntimeId.Values.Any(g => string.Equals(g.Entity.Name, name, StringComparison.OrdinalIgnoreCase))
+                || await store.GuildWithNameExistsAsync(name).ConfigureAwait(false))
             {
-                this._logger.LogWarning("Character {CharacterId} is already in a guild.", masterId);
+                this._logger.LogWarning("Cannot create duplicate guild {GuildName}.", name);
                 store.Dispose();
                 return false;
             }
@@ -258,7 +258,7 @@ public class GuildServer : IGuildServer, IIdempotentGuildScoreServer
     }
 
     /// <inheritdoc />
-    public async ValueTask CreateGuildMemberAsync(uint guildId, Guid characterId, string characterName, GuildPosition role, byte serverId)
+    public async ValueTask<bool> CreateGuildMemberAsync(uint guildId, Guid characterId, string characterName, GuildPosition role, byte serverId)
     {
         var added = false;
         await this._coordinationGate.WaitAsync().ConfigureAwait(false);
@@ -267,13 +267,13 @@ public class GuildServer : IGuildServer, IIdempotentGuildScoreServer
             if (!this._guildsByRuntimeId.TryGetValue(guildId, out var record))
             {
                 this._logger.LogWarning("Cannot add member to unknown runtime guild {GuildId}.", guildId);
-                return;
+                return false;
             }
 
             if (this._guildsByRuntimeId.Values.Any(g => g.Roster.ContainsKey(characterId)))
             {
                 this._logger.LogWarning("Character {CharacterId} is already registered in a guild (target {GuildId}).", characterId, guildId);
-                return;
+                return false;
             }
 
             var createdMember = record.Context.CreateNew<DataModel.Entities.GuildMember>(characterId);
@@ -288,7 +288,7 @@ public class GuildServer : IGuildServer, IIdempotentGuildScoreServer
                 {
                     record.Entity.Members?.Remove(createdMember);
                     await this.ReloadGuildRecordUnlockedAsync(record).ConfigureAwait(false);
-                    return;
+                    return false;
                 }
             }
             catch (Exception ex)
@@ -296,7 +296,7 @@ public class GuildServer : IGuildServer, IIdempotentGuildScoreServer
                 this._logger.LogError(ex, "Failed to save new member {CharacterId} in guild {GuildId}.", characterId, guildId);
                 record.Entity.Members?.Remove(createdMember);
                 await this.ReloadGuildRecordUnlockedAsync(record).ConfigureAwait(false);
-                return;
+                return false;
             }
 
             record.Roster[characterId] = new GuildListEntry
@@ -319,6 +319,8 @@ public class GuildServer : IGuildServer, IIdempotentGuildScoreServer
                 characterName,
                 new GuildMemberStatus(guildId, role)).ConfigureAwait(false);
         }
+
+        return added;
     }
 
     /// <inheritdoc />

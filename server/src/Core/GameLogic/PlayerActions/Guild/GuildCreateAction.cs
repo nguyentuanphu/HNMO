@@ -33,8 +33,13 @@ public class GuildCreateAction
             creator.ShowMessage(() => string.Format(PlayerMessage.Culture, PlayerMessage.GuildCreationNeedsLevel, minimum));
         }
 
-        if (creator.GuildStatus is not null
-            || isLevelTooLow
+        if (creator.GuildStatus is not null)
+        {
+            Show(creator, GuildCreateErrorDetail.AlreadyInGuild);
+            return;
+        }
+
+        if (isLevelTooLow
             || string.IsNullOrWhiteSpace(guildName)
             || !await context.GuildRules.IsNameAllowedAsync(guildName).ConfigureAwait(false))
         {
@@ -60,7 +65,12 @@ public class GuildCreateAction
         // The guild server tells the player its position.
         var isCreated = !await guilds.GuildExistsAsync(guildName).ConfigureAwait(false)
             && await guilds.CreateGuildAsync(guildName, character.Name, character.Id, guildEmblem, server.Id).ConfigureAwait(false);
-        Show(creator, isCreated ? GuildCreateErrorDetail.None : GuildCreateErrorDetail.GuildAlreadyExist);
+        var error = isCreated
+            ? GuildCreateErrorDetail.None
+            : creator.GuildStatus is not null
+                ? GuildCreateErrorDetail.AlreadyInGuild
+                : GuildCreateErrorDetail.GuildAlreadyExist;
+        Show(creator, error);
     }
 
     private static void Show(Player player, GuildCreateErrorDetail result)
