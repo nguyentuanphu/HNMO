@@ -32,21 +32,35 @@ function loadResx(file) {
   );
 }
 
-test('help texts do not advertise /warp (server only handles /move)', () => {
+test('help texts do not advertise /warp (server only handles /move) while command tokens stay intact', () => {
   const enResx = loadResx('Game.en.resx');
   const viResx = loadResx('Game.vi.resx');
   const viJson = JSON.parse(fs.readFileSync(path.join(webRoot, 'public/data/lang/vi.json'), 'utf8')).texts;
   const ovJson = JSON.parse(fs.readFileSync(path.join(webRoot, 'tools/lang/vi-overrides.json'), 'utf8'));
 
-  assert.equal(enResx.get('/warp'), '/move');
+  // Command token compared against typed input in ChatInputBox.cpp:443 MUST stay '/warp'.
+  assert.equal(enResx.get('/warp'), '/warp');
+  // Help lines tell players '/move' because the server command is '/move'.
   assert.equal(enResx.get('/warp <world>: Warp to another world'), '/move <world>: Warp to another world');
   assert.equal(viResx.get('/warp <world>: Warp to another world'), '/move <bản đồ>: Đi đến bản đồ khác');
+  // /exchange is the trade command.
+  assert.equal(viJson['/exchange'], '/trade');
+  assert.equal(ovJson['/exchange'], '/trade');
 
   for (const [k, v] of Object.entries(viJson)) {
     assert.equal(/(^|\s)\/warp(\s|$)/i.test(v), false, `vi.json value for "${k}" still mentions /warp: ${v}`);
   }
   for (const [k, v] of Object.entries(ovJson)) {
     assert.equal(/(^|\s)\/warp(\s|$)/i.test(v), false, `vi-overrides.json value for "${k}" still mentions /warp: ${v}`);
+  }
+
+  // No standalone command key ('/foo') in Game.vi.resx should alter the English command token.
+  for (const [k, enVal] of enResx) {
+    if (!/^\/[a-z0-9]+$/i.test(enVal)) continue;
+    const viVal = viResx.get(k);
+    if (viVal && viVal.startsWith('/') && viVal.toLowerCase() !== enVal.toLowerCase()) {
+      assert.fail(`Game.vi.resx changed command token "${k}": EN="${enVal}" VI="${viVal}"`);
+    }
   }
 });
 

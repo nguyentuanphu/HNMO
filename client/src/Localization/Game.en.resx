@@ -743,7 +743,7 @@
     <value>/trade</value>
   </data>
   <data name="/warp" xml:space="preserve">
-    <value>/move</value>
+    <value>/warp</value>
   </data>
   <data name="You cannot go to Atlans while riding a Unicorn" xml:space="preserve">
     <value>You cannot go to Atlans while riding a Unicorn</value>
