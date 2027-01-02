@@ -458,8 +458,8 @@ public sealed class WebsiteController(
             ["helperNpc"] = await ReadGuidePlugInAsync<BufferNpcConfiguration>(persistence, typeof(BufferNpcPlugIn), () => new BufferNpcConfiguration(), gate, cancellationToken).ConfigureAwait(false) is not null,
             ["teleportNpc"] = teleportNpc?.Enabled == true,
             ["market"] = marketConfig is not null && !gate.IsFeatureClosing("payments-vip:market") && marketConfig.IsActiveForRealm(ClassicRules.Active),
-            ["escrow"] = escrowConfig?.Enabled == true && !gate.IsFeatureClosing("payments-vip:escrow") && (!ClassicRules.Active || escrowConfig.ClassicOptIn),
-            ["vip"] = vipConfig?.Enabled == true && (!ClassicRules.Active || vipConfig.ClassicOptIn),
+            ["escrow"] = escrowConfig?.Enabled == true && !gate.IsFeatureClosing("payments-vip:escrow") && escrowConfig.IsActiveForRealm(ClassicRules.Active),
+            ["vip"] = vipConfig?.Enabled == true && vipConfig.IsActiveForRealm(ClassicRules.Active),
         };
 
         return this.Ok(new { features });

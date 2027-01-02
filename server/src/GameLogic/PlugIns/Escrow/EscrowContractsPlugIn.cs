@@ -63,7 +63,7 @@ public sealed class EscrowContractsPlugIn :
     public static bool IsClosing => HubFeatureGate.Default.IsFeatureClosing("payments-vip:escrow");
 
     /// <summary>Gets a value indicating whether Escrow is closing for this realm (Hub closing OR Classic 0.97d without ClassicOptIn).</summary>
-    public bool IsClosingForCurrentRealm => IsClosing || (ClassicRules.Active && !ClassicOptInMigration.IsUncertain(typeof(EscrowContractsPlugIn).GUID) && !(this.Configuration ?? new EscrowConfiguration()).ClassicOptIn);
+    public bool IsClosingForCurrentRealm => IsClosing || !ClassicOptInMigration.IsAllowedForRealm(this.Configuration, ClassicRules.Active);
 
     /// <summary>Gets the active <see cref="EscrowContractsPlugIn"/> for <paramref name="gameContext"/>, or <c>null</c>.</summary>
     /// <param name="gameContext">Game context.</param>

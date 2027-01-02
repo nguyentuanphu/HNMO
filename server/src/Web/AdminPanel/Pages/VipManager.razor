@@ -45,10 +45,20 @@ else if (this._snapshot is { } snapshot)
     <h2>@Resources.VipManagerSettings</h2>
     <fieldset disabled="@(this._busy || this.IsSharedSettingsReadOnly)">
     <div class="form-check"><input id="vip-enabled" class="form-check-input" type="checkbox" title="@Resources.VipManagerEnabledHint" @bind="this._configuration.Enabled" /><label class="form-check-label" for="vip-enabled">@Resources.VipManagerEnabled</label></div>
-    <div class="form-check"><input id="vip-classic-optin" class="form-check-input" type="checkbox" title="@this.Name("When off on Classic 0.97d, VIP perks and purchases are paused.", "Khi tắt trên Classic 0.97d, quyền lợi và mua VIP sẽ tạm dừng.")" @bind="this._configuration.ClassicOptIn" /><label class="form-check-label" for="vip-classic-optin">@this.Name("Allow VIP on Classic 0.97d (off by default)", "Cho phép VIP trên Classic 0.97d (mặc định tắt)")</label></div>
-    @if (!this._configuration.ClassicOptInMigrated)
+    @if (this._configuration.ClassicOptInMigrated)
     {
-        <p class="small text-muted mb-2" id="vip-classic-unmigrated">@this.Name("Classic 0.97d has not finished its one-time startup check for this switch yet; changing other settings here will not turn VIP off on Classic.", "Classic 0.97d chưa hoàn tất kiểm tra một lần khi khởi động cho công tắc này; lưu cài đặt khác ở đây sẽ không tắt VIP trên Classic.")</p>
+        <div class="form-check"><input id="vip-classic-optin" class="form-check-input" type="checkbox" title="@this.Name("When off on Classic 0.97d, VIP perks and purchases are paused.", "Khi tắt trên Classic 0.97d, quyền lợi và mua VIP sẽ tạm dừng.")" @bind="this._configuration.ClassicOptIn" /><label class="form-check-label" for="vip-classic-optin">@this.Name("Allow VIP on Classic 0.97d (off by default)", "Cho phép VIP trên Classic 0.97d (mặc định tắt)")</label></div>
+    }
+    else
+    {
+        <div class="d-flex align-items-center gap-2 mb-1">
+            <label class="form-label mb-0" for="vip-classic-optin-choice">@this.Name("Classic 0.97d VIP:", "VIP trên Classic 0.97d:")</label>
+            <select class="form-select form-select-sm w-auto" id="vip-classic-optin-choice" title="@this.Name("Choose On or Off to lock in your Classic 0.97d VIP setting in one step.", "Chọn Bật hoặc Tắt để lưu lựa chọn VIP cho Classic 0.97d ngay.")" @bind="this._classicOptInChoice">
+                <option value="">@this.Name("Not chosen yet (stays on if in use)", "Chưa chọn (giữ bật nếu đang dùng)")</option>
+                <option value="on">@this.Name("On", "Bật")</option>
+                <option value="off">@this.Name("Off", "Tắt")</option>
+            </select>
+        </div>
     }
     @if (HNMO.GameLogic.PlugIns.ClassicOptInMigration.IsUncertain(typeof(VipPlugIn).GUID))
     {

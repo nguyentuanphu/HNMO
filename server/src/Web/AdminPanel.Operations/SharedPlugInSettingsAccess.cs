@@ -107,6 +107,23 @@ public static class SharedPlugInSettingsAccess
             var sharedRow = await effectiveStore.GetAsync(pluginId, cancellationToken).ConfigureAwait(false);
             if (sharedRow is not null)
             {
+                if (HNMO.GameLogic.PlugIns.ClassicRules.Active
+                    && pluginId == typeof(HNMO.GameLogic.PlugIns.Vip.VipPlugIn).GUID
+                    && contextProvider is not null)
+                {
+                    using var localContext = contextProvider.CreateNewTypedContext(typeof(PlugInConfiguration), false);
+                    var localRow = localContext is null
+                        ? null
+                        : (await localContext.GetAsync<PlugInConfiguration>(cancellationToken).ConfigureAwait(false)).FirstOrDefault(c => c.TypeId == pluginId);
+                    if (!sharedRow.IsSavedByHost && localRow is not null)
+                    {
+                        return (true, localRow.IsActive, localRow.CustomConfiguration);
+                    }
+
+                    var merged = HNMO.GameLogic.PlugIns.ClassicOptInMigration.PreserveLocalClassicOptInIfSharedUnmigrated(sharedRow.CustomConfiguration, localRow?.CustomConfiguration);
+                    return (true, sharedRow.IsActive, merged);
+                }
+
                 return (true, sharedRow.IsActive, sharedRow.CustomConfiguration);
             }
         }

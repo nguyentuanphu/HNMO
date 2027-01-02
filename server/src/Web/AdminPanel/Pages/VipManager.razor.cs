@@ -33,6 +33,7 @@ public partial class VipManager
     private readonly Dictionary<(VipLevel Level, int Index), string> _invalidOfferPrices = new();
     private VipAdminSnapshot? _snapshot;
     private bool _initialClassicOptIn;
+    private string _classicOptInChoice = string.Empty;
     private VipConfiguration _configuration = new();
     private PlugInSettingsEdit? _edit;
     private List<VipAuditEntry> _auditEntries = [];
@@ -232,6 +233,7 @@ public partial class VipManager
         {
             this._configuration = JsonSerializer.Deserialize<VipConfiguration>(JsonSerializer.Serialize(this._snapshot.Configuration))!;
             this._initialClassicOptIn = this._configuration.ClassicOptIn;
+            this._classicOptInChoice = this._configuration.ClassicOptInMigrated ? (this._configuration.ClassicOptIn ? "on" : "off") : string.Empty;
             if (!this._snapshot.IsActive)
             {
                 this._configuration.Enabled = false;
@@ -331,9 +333,19 @@ public partial class VipManager
         {
             // The switch is saved after the settings, so that a failure of the second step can be told from one of the first.
             var isActive = this._snapshot?.IsActive is true;
-            this._configuration.ClassicOptInMigrated = this._configuration.ClassicOptInMigrated || this._configuration.ClassicOptIn != this._initialClassicOptIn;
+            if (!this._configuration.ClassicOptInMigrated && this._classicOptInChoice is "on" or "off")
+            {
+                this._configuration.ClassicOptIn = this._classicOptInChoice == "on";
+                this._configuration.ClassicOptInMigrated = true;
+            }
+            else
+            {
+                this._configuration.ClassicOptInMigrated = this._configuration.ClassicOptInMigrated || this._configuration.ClassicOptIn != this._initialClassicOptIn;
+            }
+
             await this._edit!.SaveAsync(this.PersistenceContextProvider, this.Plugins, this._configuration, isActive).ConfigureAwait(true);
             this._initialClassicOptIn = this._configuration.ClassicOptIn;
+            this._classicOptInChoice = this._configuration.ClassicOptInMigrated ? (this._configuration.ClassicOptIn ? "on" : "off") : string.Empty;
             settingsSaved = true;
             if (isActive != targetActive)
             {

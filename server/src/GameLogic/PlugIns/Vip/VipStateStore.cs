@@ -45,6 +45,18 @@ public sealed class VipStateStore
     /// <returns>An in-memory store which writes no file.</returns>
     public static VipStateStore CreateInMemory() => new(null);
 
+    /// <summary>Returns whether any VIP membership (including ended ones), audit entry, or purchase reference exists.</summary>
+    /// <returns><see langword="true"/> if VIP was ever used on this host.</returns>
+    public bool HasAnyVipHistory()
+    {
+        lock (this.SyncRoot)
+        {
+            return this.Data.Memberships.Count > 0
+                || this.Data.Audit.Count > 0
+                || this.Data.WalletReferences.Count > 0;
+        }
+    }
+
     /// <summary>Copies known active account identifiers for a host list; callers must verify their database proof.</summary>
     /// <param name="nowUtc">The current UTC instant.</param>
     /// <returns>A bounded-source index ordered by canonical login; identifiers preserve case-sensitive account lookup.</returns>

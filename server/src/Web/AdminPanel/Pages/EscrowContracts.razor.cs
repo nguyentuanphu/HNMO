@@ -35,6 +35,7 @@ public partial class EscrowContracts : ComponentBase
     private static readonly string[] LedgerKinds = ["TopUp", "CashSaleSpend", "CashSaleProceeds", "ConvertToCoins", "CashOutRequest", "CashOutPaid", "CashOutRefused", "Fee"];
 
     private bool _initialClassicOptIn;
+    private string _classicOptInChoice = string.Empty;
     private EscrowConfiguration? _configuration;
     private List<EscrowContract> _contracts = [];
     private List<EscrowContract> _hostContracts = [];
@@ -564,6 +565,7 @@ public partial class EscrowContracts : ComponentBase
             this._configuration = JsonSerializer.Deserialize<EscrowConfiguration>(JsonSerializer.Serialize(cfg))
                 ?? new EscrowConfiguration();
             this._initialClassicOptIn = this._configuration.ClassicOptIn;
+            this._classicOptInChoice = this._configuration.ClassicOptInMigrated ? (this._configuration.ClassicOptIn ? "on" : "off") : string.Empty;
             if (!exists || !isActive)
             {
                 this._configuration.Enabled = false;
@@ -678,9 +680,19 @@ public partial class EscrowContracts : ComponentBase
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
-            cfg.ClassicOptInMigrated = cfg.ClassicOptInMigrated || cfg.ClassicOptIn != this._initialClassicOptIn;
+            if (!cfg.ClassicOptInMigrated && this._classicOptInChoice is "on" or "off")
+            {
+                cfg.ClassicOptIn = this._classicOptInChoice == "on";
+                cfg.ClassicOptInMigrated = true;
+            }
+            else
+            {
+                cfg.ClassicOptInMigrated = cfg.ClassicOptInMigrated || cfg.ClassicOptIn != this._initialClassicOptIn;
+            }
+
             await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, cfg.Enabled).ConfigureAwait(true);
             this._initialClassicOptIn = cfg.ClassicOptIn;
+            this._classicOptInChoice = cfg.ClassicOptInMigrated ? (cfg.ClassicOptIn ? "on" : "off") : string.Empty;
 
             this.ToastService.ShowSuccess(L("Saved escrow settings.", "Đã lưu cấu hình hợp đồng ký gửi."));
             await this.LoadAsync().ConfigureAwait(true);

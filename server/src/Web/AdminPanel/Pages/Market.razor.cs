@@ -25,6 +25,7 @@ public partial class Market : ComponentBase
 {
     private static readonly TimeZoneInfo SydneyZone = ResolveSydneyZone();
     private bool _initialClassicOptIn;
+    private string _classicOptInChoice = string.Empty;
     private MarketConfiguration? _configuration;
     private PlugInSettingsEdit? _edit;
     private bool _isActive;
@@ -195,6 +196,7 @@ public partial class Market : ComponentBase
             configuration = JsonSerializer.Deserialize<MarketConfiguration>(JsonSerializer.Serialize(configuration)) ?? new MarketConfiguration();
             this._configuration = configuration;
             this._initialClassicOptIn = configuration.ClassicOptIn;
+            this._classicOptInChoice = configuration.ClassicOptInMigrated ? (configuration.ClassicOptIn ? "on" : "off") : string.Empty;
             this._bannedText = string.Join(Environment.NewLine, configuration.BannedItems);
 
             var store = MarketStore.Open(configuration.FileName);
@@ -505,9 +507,19 @@ public partial class Market : ComponentBase
         this._isSaving = true;
         try
         {
-            configuration.ClassicOptInMigrated = configuration.ClassicOptInMigrated || configuration.ClassicOptIn != this._initialClassicOptIn;
+            if (!configuration.ClassicOptInMigrated && this._classicOptInChoice is "on" or "off")
+            {
+                configuration.ClassicOptIn = this._classicOptInChoice == "on";
+                configuration.ClassicOptInMigrated = true;
+            }
+            else
+            {
+                configuration.ClassicOptInMigrated = configuration.ClassicOptInMigrated || configuration.ClassicOptIn != this._initialClassicOptIn;
+            }
+
             await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, configuration, this._isActive).ConfigureAwait(true);
             this._initialClassicOptIn = configuration.ClassicOptIn;
+            this._classicOptInChoice = configuration.ClassicOptInMigrated ? (configuration.ClassicOptIn ? "on" : "off") : string.Empty;
 
             this.ToastService.ShowSuccess(L("Saved Item Market settings.", "Đã lưu cài đặt Chợ vật phẩm."));
             await this.LoadAsync().ConfigureAwait(true);

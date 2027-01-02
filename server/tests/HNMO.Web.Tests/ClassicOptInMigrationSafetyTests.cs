@@ -229,6 +229,93 @@ public class ClassicOptInMigrationSafetyTests
         }
     }
 
+    /// <summary>Point 1: Once ClassicOptInMigrated is true, saved Off always wins immediately even while uncertain.</summary>
+    [Test]
+    public void SavedOff_AlwaysWinsImmediately_EvenWhenUncertain()
+    {
+        ClassicRules.ActiveOverride = true;
+        ClassicOptInMigration.SetUncertain(typeof(MarketPlugIn).GUID, true);
+        ClassicOptInMigration.SetUncertain(typeof(EscrowContractsPlugIn).GUID, true);
+        ClassicOptInMigration.SetUncertain(typeof(VipPlugIn).GUID, true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ClassicOptInMigration.IsAllowedForRealm(new MarketConfiguration { ClassicOptIn = false, ClassicOptInMigrated = true }, isClassic: true), Is.False);
+            Assert.That(ClassicOptInMigration.IsAllowedForRealm(new EscrowConfiguration { Enabled = true, ClassicOptIn = false, ClassicOptInMigrated = true }, isClassic: true), Is.False);
+            Assert.That(ClassicOptInMigration.IsAllowedForRealm(new VipConfiguration { Enabled = true, ClassicOptIn = false, ClassicOptInMigrated = true }, isClassic: true), Is.False);
+            // Unmigrated + uncertain stays ON (fail-open).
+            Assert.That(ClassicOptInMigration.IsAllowedForRealm(new MarketConfiguration { ClassicOptIn = false, ClassicOptInMigrated = false }, isClassic: true), Is.True);
+        });
+    }
+
+    /// <summary>Point 3: Shared VIP row without mark preserves Classic's local ON for both game and website; marked OFF wins.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SharedVipUnmigrated_PreservesClassicLocalOn_AndMarkedOffWinsAsync()
+    {
+        ClassicRules.ActiveOverride = true;
+        var localJson = JsonSerializer.Serialize(new VipConfiguration { Enabled = true, ClassicOptIn = true, ClassicOptInMigrated = true });
+        var sharedUnmigrated = JsonSerializer.Serialize(new VipConfiguration { Enabled = true, ClassicOptIn = false, ClassicOptInMigrated = false });
+        var sharedOffMarked = JsonSerializer.Serialize(new VipConfiguration { Enabled = true, ClassicOptIn = false, ClassicOptInMigrated = true });
+
+        var keptJson = ClassicOptInMigration.PreserveLocalClassicOptInIfSharedUnmigrated(sharedUnmigrated, localJson);
+        var keptCfg = JsonSerializer.Deserialize<VipConfiguration>(keptJson!)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(keptCfg.ClassicOptIn, Is.True);
+            Assert.That(keptCfg.ClassicOptInMigrated, Is.True);
+        });
+
+        var offJson = ClassicOptInMigration.PreserveLocalClassicOptInIfSharedUnmigrated(sharedOffMarked, localJson);
+        var offCfg = JsonSerializer.Deserialize<VipConfiguration>(offJson!)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(offCfg.ClassicOptIn, Is.False);
+            Assert.That(offCfg.ClassicOptInMigrated, Is.True);
+        });
+
+        // Verify SharedPlugInSettingsAccess.ReadRawAsync agrees with game on Classic.
+        var provider = new InMemoryPersistenceContextProvider();
+        using (var ctx = provider.CreateNewContext())
+        {
+            var game = ctx.CreateNew<GameConfiguration>();
+            var row = ctx.CreateNew<PlugInConfiguration>();
+            row.TypeId = typeof(VipPlugIn).GUID;
+            row.IsActive = true;
+            row.CustomConfiguration = localJson;
+            game.PlugInConfigurations.Add(row);
+            await ctx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var sharedStore = new Mock<HNMO.Interfaces.ISharedPlugInSettingsStore>();
+        sharedStore.Setup(s => s.GetAsync(typeof(VipPlugIn).GUID, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new HNMO.Interfaces.SharedPlugInSettingRecord(typeof(VipPlugIn).GUID, true, sharedUnmigrated, DateTime.UtcNow));
+
+        var (_, _, webJson) = await SharedPlugInSettingsAccess.ReadRawAsync(provider, typeof(VipPlugIn).GUID, sharedStore.Object, CancellationToken.None).ConfigureAwait(false);
+        var webCfg = JsonSerializer.Deserialize<VipConfiguration>(webJson!)!;
+        Assert.That(webCfg.IsActiveForRealm(isClassic: true), Is.True);
+    }
+
+    /// <summary>Point 4: An ended VIP membership still counts as past use.</summary>
+    [Test]
+    public void EndedVipMembership_CountsAsPastUse()
+    {
+        var stateFile = Path.Combine(Path.GetTempPath(), $"hnmo-vip-ended-{Guid.NewGuid():N}.json");
+        try
+        {
+            var backend = HnmoStateStore.Open(stateFile)!;
+            var state = new VipState();
+            state.Memberships["olduser"] = new VipMembership("olduser", 1, DateTime.UtcNow.AddDays(-60), DateTime.UtcNow.AddDays(-30));
+            backend.WriteSection("vip", state, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+
+            Assert.That(VipStateStore.Open(backend).HasAnyVipHistory(), Is.True);
+        }
+        finally
+        {
+            TryDelete(stateFile);
+        }
+    }
+
     private static void TryDelete(string path)
     {
         if (File.Exists(path))

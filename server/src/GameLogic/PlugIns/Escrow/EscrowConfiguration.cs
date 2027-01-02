@@ -20,7 +20,7 @@ public sealed class EscrowConfiguration
     /// <summary>Returns whether Escrow contracts are active for the given realm mode.</summary>
     /// <param name="isClassic"><see langword="true"/> when running Classic 0.97d.</param>
     /// <returns><see langword="true"/> when enabled and allowed for the realm.</returns>
-    public bool IsActiveForRealm(bool isClassic) => this.Enabled && (!isClassic || this.ClassicOptIn);
+    public bool IsActiveForRealm(bool isClassic) => this.Enabled && ClassicOptInMigration.IsAllowedForRealm(this, isClassic);
 
     /// <summary>Gets or sets escrow state file path.</summary>
     public string FileName { get; set; } = "save/hnmo-escrow.json";

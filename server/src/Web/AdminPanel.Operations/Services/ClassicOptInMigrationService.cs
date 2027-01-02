@@ -197,8 +197,8 @@ public sealed class ClassicOptInMigrationService(
         }
 
         var nowUtc = DateTime.UtcNow;
-        var hasActive = VipStateStore.OpenHost().KnownAccountIds(nowUtc).Count > 0
-            || await this.HasActiveIsVipAsync(nowUtc, cancellationToken).ConfigureAwait(false);
+        var hasActive = VipStateStore.OpenHost().HasAnyVipHistory()
+            || await this.HasAnyIsVipHistoryAsync(cancellationToken).ConfigureAwait(false);
 
         if (!ClassicOptInMigration.ApplyOnce(cfg, isClassic: true, hasActive))
         {
@@ -225,7 +225,7 @@ public sealed class ClassicOptInMigrationService(
         return false;
     }
 
-    private async Task<bool> HasActiveIsVipAsync(DateTime nowUtc, CancellationToken cancellationToken)
+    private async Task<bool> HasAnyIsVipHistoryAsync(CancellationToken cancellationToken)
     {
         if (persistence is null)
         {
@@ -234,7 +234,7 @@ public sealed class ClassicOptInMigrationService(
 
         using var grantContext = persistence.CreateNewTypedContext(typeof(AccountAttributeGrant), false);
         var grants = await grantContext.GetAsync<AccountAttributeGrant>(cancellationToken).ConfigureAwait(false);
-        if (grants.Any(g => g.Attribute?.Id == Stats.IsVip.Id && g.Value > 0 && g.IsValidAt(nowUtc)))
+        if (grants.Any(g => g.Attribute?.Id == Stats.IsVip.Id && g.Value > 0))
         {
             return true;
         }

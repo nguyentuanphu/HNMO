@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns;
 
 using System.Collections.Concurrent;
+using System.Text.Json.Nodes;
 using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.Vip;
@@ -40,6 +41,81 @@ public static class ClassicOptInMigration
 
     /// <summary>Clears all recorded migration uncertainty flags (for tests).</summary>
     public static void ClearUncertain() => UncertainPlugIns.Clear();
+
+    /// <summary>
+    /// Single source of truth for whether a host-toggleable feature is allowed on the given realm.
+    /// Once <paramref name="classicOptInMigrated"/> is <see langword="true"/>, the host's explicit
+    /// <paramref name="classicOptIn"/> choice always wins immediately even if a later startup check fails.
+    /// </summary>
+    /// <param name="plugInTypeId">The plug-in type GUID.</param>
+    /// <param name="isClassic">Whether the realm runs Classic 0.97d.</param>
+    /// <param name="classicOptIn">The stored Classic opt-in flag.</param>
+    /// <param name="classicOptInMigrated">Whether the host explicitly chose or migration completed.</param>
+    /// <returns><see langword="true"/> if allowed on this realm.</returns>
+    public static bool IsAllowedForRealm(Guid plugInTypeId, bool isClassic, bool classicOptIn, bool classicOptInMigrated)
+        => !isClassic || classicOptIn || (!classicOptInMigrated && IsUncertain(plugInTypeId));
+
+    /// <summary>Single source of truth for Item Market on the given realm.</summary>
+    /// <param name="config">The market configuration.</param>
+    /// <param name="isClassic">Whether the realm runs Classic 0.97d.</param>
+    /// <returns><see langword="true"/> if Market is allowed on this realm.</returns>
+    public static bool IsAllowedForRealm(MarketConfiguration? config, bool isClassic)
+        => IsAllowedForRealm(typeof(MarketPlugIn).GUID, isClassic, config?.ClassicOptIn ?? false, config?.ClassicOptInMigrated ?? false);
+
+    /// <summary>Single source of truth for Escrow on the given realm.</summary>
+    /// <param name="config">The escrow configuration.</param>
+    /// <param name="isClassic">Whether the realm runs Classic 0.97d.</param>
+    /// <returns><see langword="true"/> if Escrow is allowed on this realm.</returns>
+    public static bool IsAllowedForRealm(EscrowConfiguration? config, bool isClassic)
+        => IsAllowedForRealm(typeof(EscrowContractsPlugIn).GUID, isClassic, config?.ClassicOptIn ?? false, config?.ClassicOptInMigrated ?? false);
+
+    /// <summary>Single source of truth for VIP on the given realm.</summary>
+    /// <param name="config">The VIP configuration.</param>
+    /// <param name="isClassic">Whether the realm runs Classic 0.97d.</param>
+    /// <returns><see langword="true"/> if VIP is allowed on this realm.</returns>
+    public static bool IsAllowedForRealm(VipConfiguration? config, bool isClassic)
+        => IsAllowedForRealm(typeof(VipPlugIn).GUID, isClassic, config?.ClassicOptIn ?? false, config?.ClassicOptInMigrated ?? false);
+
+    /// <summary>
+    /// When a Classic server reads shared VIP settings whose <c>ClassicOptInMigrated</c> mark is not set yet,
+    /// preserves Classic's own local <c>ClassicOptIn</c> and <c>ClassicOptInMigrated</c> values so the game and website agree.
+    /// </summary>
+    /// <param name="sharedJson">The shared VIP JSON payload.</param>
+    /// <param name="localJson">Classic's local VIP JSON payload.</param>
+    /// <returns>The effective JSON payload for Classic.</returns>
+    public static string? PreserveLocalClassicOptInIfSharedUnmigrated(string? sharedJson, string? localJson)
+    {
+        if (string.IsNullOrWhiteSpace(sharedJson) || string.IsNullOrWhiteSpace(localJson))
+        {
+            return sharedJson;
+        }
+
+        if (JsonNode.Parse(sharedJson) is not JsonObject sharedObj
+            || JsonNode.Parse(localJson) is not JsonObject localObj)
+        {
+            return sharedJson;
+        }
+
+        var sharedMigrated = sharedObj.FirstOrDefault(p => string.Equals(p.Key, "ClassicOptInMigrated", StringComparison.OrdinalIgnoreCase)).Value?.GetValue<bool>() is true;
+        if (sharedMigrated)
+        {
+            return sharedJson;
+        }
+
+        foreach (var propName in new[] { "ClassicOptIn", "ClassicOptInMigrated" })
+        {
+            var localEntry = localObj.FirstOrDefault(p => string.Equals(p.Key, propName, StringComparison.OrdinalIgnoreCase));
+            if (localEntry.Key is null)
+            {
+                continue;
+            }
+
+            var existingKey = sharedObj.FirstOrDefault(p => string.Equals(p.Key, propName, StringComparison.OrdinalIgnoreCase)).Key ?? propName;
+            sharedObj[existingKey] = localEntry.Value?.DeepClone();
+        }
+
+        return sharedObj.ToJsonString();
+    }
     /// <summary>Applies the one-time migration for Item Market.</summary>
     /// <param name="config">The market configuration.</param>
     /// <param name="isClassic">Whether the realm runs Classic 0.97d.</param>

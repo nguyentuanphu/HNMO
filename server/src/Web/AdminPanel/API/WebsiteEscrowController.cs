@@ -58,7 +58,7 @@ public sealed class WebsiteEscrowController(
 
         var now = DateTime.UtcNow;
         engine.ExpireDueContracts(now);
-        var isClosing = EscrowContractsPlugIn.IsClosing || (HNMO.GameLogic.PlugIns.ClassicRules.Active && !cfg.ClassicOptIn);
+        var isClosing = EscrowContractsPlugIn.IsClosing || !HNMO.GameLogic.PlugIns.ClassicOptInMigration.IsAllowedForRealm(cfg, HNMO.GameLogic.PlugIns.ClassicRules.Active);
         var snapshot = engine.Store.Read(data =>
         {
             var open = isClosing

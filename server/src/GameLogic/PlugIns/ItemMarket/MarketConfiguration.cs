@@ -42,7 +42,7 @@ public sealed class MarketConfiguration
     /// <summary>Returns whether Item Market is active for the given realm mode.</summary>
     /// <param name="isClassic"><see langword="true"/> when running Classic 0.97d.</param>
     /// <returns><see langword="true"/> when allowed.</returns>
-    public bool IsActiveForRealm(bool isClassic) => !isClassic || this.ClassicOptIn;
+    public bool IsActiveForRealm(bool isClassic) => ClassicOptInMigration.IsAllowedForRealm(this, isClassic);
 
     /// <summary>Gets or sets a value indicating whether Zen listings are permitted.</summary>
     public bool AllowZen { get; set; } = true;

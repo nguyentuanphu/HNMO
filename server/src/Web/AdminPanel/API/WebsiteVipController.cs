@@ -93,7 +93,7 @@ public sealed class WebsiteVipController(
             var game = await configurations.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
             var saved = await PlugInSettings.ReadStoredAsync<VipConfiguration>(persistence, typeof(VipPlugIn), cancellationToken).ConfigureAwait(false);
             var configuration = saved.Settings ?? new VipConfiguration();
-            if (!saved.IsActive || (HNMO.GameLogic.PlugIns.ClassicRules.Active && !configuration.ClassicOptIn))
+            if (!saved.IsActive || !HNMO.GameLogic.PlugIns.ClassicOptInMigration.IsAllowedForRealm(configuration, HNMO.GameLogic.PlugIns.ClassicRules.Active))
             {
                 configuration.Enabled = false;
             }

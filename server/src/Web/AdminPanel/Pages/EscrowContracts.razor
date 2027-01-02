@@ -141,7 +141,21 @@ else if (this._configuration is { } c)
         <EventCard Id="escrow-settings-card" Title="@L("Escrow contracts", "Hợp đồng ký gửi")" About="@L("In the game and on the website", "Trong game và trên website")" @bind-IsOn="c.Enabled" Summary="@RulesSentence(c)">
             <div class="event-fields">
                 <label class="event-fields__all form-check form-switch" title="@L("The 4 digits which the player has set for the account, asked when making and when accepting a contract.", "4 số người chơi đã đặt cho tài khoản, hỏi khi tạo và khi nhận hợp đồng.")"><input class="form-check-input" id="escrow-require-pin" type="checkbox" role="switch" @bind="c.RequireSecondPassword" /><span class="form-check-label">@L("Ask for the second password (4 digits)", "Hỏi mật khẩu cấp 2 (4 số)")</span></label>
-                <label class="event-fields__all form-check form-switch" title="@L("When off on Classic 0.97d, new contracts are paused while parties can still finish or cancel open ones.", "Khi tắt trên Classic 0.97d, tạm dừng tạo hợp đồng mới; hai bên vẫn có thể hoàn tất hoặc hủy hợp đồng đang mở.")"><input class="form-check-input" id="escrow-classic-optin" type="checkbox" role="switch" title="@L("When off on Classic 0.97d, new contracts are paused while parties can still finish or cancel open ones.", "Khi tắt trên Classic 0.97d, tạm dừng tạo hợp đồng mới; hai bên vẫn có thể hoàn tất hoặc hủy hợp đồng đang mở.")" @bind="c.ClassicOptIn" /><span class="form-check-label">@L("Allow on Classic 0.97d (off by default)", "Cho phép trên Classic 0.97d (mặc định tắt)")</span></label>
+                @if (c.ClassicOptInMigrated)
+                {
+                    <label class="event-fields__all form-check form-switch" title="@L("When off on Classic 0.97d, new contracts are paused while parties can still finish or cancel open ones.", "Khi tắt trên Classic 0.97d, tạm dừng tạo hợp đồng mới; hai bên vẫn có thể hoàn tất hoặc hủy hợp đồng đang mở.")"><input class="form-check-input" id="escrow-classic-optin" type="checkbox" role="switch" title="@L("When off on Classic 0.97d, new contracts are paused while parties can still finish or cancel open ones.", "Khi tắt trên Classic 0.97d, tạm dừng tạo hợp đồng mới; hai bên vẫn có thể hoàn tất hoặc hủy hợp đồng đang mở.")" @bind="c.ClassicOptIn" /><span class="form-check-label">@L("Allow on Classic 0.97d (off by default)", "Cho phép trên Classic 0.97d (mặc định tắt)")</span></label>
+                }
+                else
+                {
+                    <label class="event-fields__all d-flex align-items-center gap-2" for="escrow-classic-optin-choice">
+                        <span>@L("Classic 0.97d:", "Classic 0.97d:")</span>
+                        <select class="form-select form-select-sm w-auto" id="escrow-classic-optin-choice" title="@L("Choose On or Off to lock in your Classic 0.97d setting in one step.", "Chọn Bật hoặc Tắt để lưu lựa chọn cho Classic 0.97d ngay.")" @bind="this._classicOptInChoice">
+                            <option value="">@L("Not chosen yet (stays on if in use)", "Chưa chọn (giữ bật nếu đang dùng)")</option>
+                            <option value="on">@L("On", "Bật")</option>
+                            <option value="off">@L("Off", "Tắt")</option>
+                        </select>
+                    </label>
+                }
                 @if (HNMO.GameLogic.PlugIns.ClassicOptInMigration.IsUncertain(typeof(EscrowContractsPlugIn).GUID))
                 {
                     <p class="event-fields__all small text-warning mb-0" id="escrow-classic-migration-uncertain">@L("Startup check for Classic Escrow did not finish cleanly; Escrow stays ON for safety and will retry next start.", "Kiểm tra Hợp đồng ký gửi trên Classic khi khởi động chưa hoàn tất; tạm giữ BẬT để an toàn và sẽ thử lại lần khởi động sau.")</p>

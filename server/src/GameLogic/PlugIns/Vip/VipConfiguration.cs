@@ -22,7 +22,7 @@ public sealed class VipConfiguration
     /// <summary>Returns whether VIP is active for the given realm mode.</summary>
     /// <param name="isClassic"><see langword="true"/> when running Classic 0.97d.</param>
     /// <returns><see langword="true"/> when enabled and allowed for the realm.</returns>
-    public bool IsActiveForRealm(bool isClassic) => this.Enabled && (!isClassic || this.ClassicOptIn);
+    public bool IsActiveForRealm(bool isClassic) => this.Enabled && ClassicOptInMigration.IsAllowedForRealm(this, isClassic);
 
     /// <summary>Describes which real VIP settings have no effect on Classic 0.97d (Cash Shop and Auto Play off by default).</summary>
     /// <returns>Real setting names unavailable or inapplicable on Classic 0.97d.</returns>
