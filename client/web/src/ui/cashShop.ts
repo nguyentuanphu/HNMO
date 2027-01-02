@@ -642,7 +642,7 @@ export class CashShop {
   private refreshStorage(): void {
     const line = this.selectedRow + 1;
     this.requestCurrentPage = true;
-    if (this.storagePageCount === 1 && this.storageTotalPages > 1) { this.selectedStorageIndex = 1; this.requestStorage(this.storagePage - 1); }
+    if (this.storagePageCount === 1 && this.storageTotalPages > 1) { this.selectedStorageIndex = 1; this.requestStorage(Math.max(1, this.storagePage - 1)); }
     else if (line === 1) { this.selectedStorageIndex = line; this.requestStorage(this.storagePage); }
     else if (this.storagePageCount < 9) { this.selectedStorageIndex = line - 1; this.requestStorage(this.storagePage); }
     else { this.selectedStorageIndex = line; this.requestStorage(this.storagePage); }
@@ -891,7 +891,7 @@ export class CashShop {
         this.closeDialog();
         if (i !== 0) return;
         if (!recipient) { void messageInGame(IGS_TEXT.error, IGS_TEXT.noRecipientId); return; }
-        if (recipient === this.options.heroName) { void messageInGame(IGS_TEXT.error, IGS_TEXT.giftToSelf); return; }
+        if (recipient.toLowerCase() === this.options.heroName.toLowerCase()) { void messageInGame(IGS_TEXT.error, IGS_TEXT.giftToSelf); return; }
         void this.confirmWithItem(IGS_TEXT.giftConfirmation, [{ text: IGS_TEXT.wishToGift }, { text: format(IGS_TEXT.item, name), bold: true },
           { text: format(IGS_TEXT.price, price), bold: true }, { text: format(IGS_TEXT.durationS, period), bold: true }, { text: IGS_TEXT.noReturn }], -1).then((ok) => {
           if (!ok) return;
@@ -1204,7 +1204,7 @@ export class CashShop {
       case 0:
         void messageInGame(IGS_TEXT.purchaseCompleted, IGS_TEXT.purchaseMade);
         this.requestPoints();
-        this.requestStorage(1);
+        if (this.storageBox === 0) this.requestStorage(1);
         break;
       case 1: failed(IGS_TEXT.notEnoughCoins); break;
       case 2: failed(IGS_TEXT.storageFull); break;
