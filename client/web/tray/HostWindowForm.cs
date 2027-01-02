@@ -184,7 +184,7 @@ internal sealed class HostWindowForm : Form
     private TrayStatus _currentStatus = TrayStatus.Starting;
     private JsonElement? _lastSummary;
     private string? _summaryError;
-    private string _gameName = "HenryN Mu Online";
+    private string _gameName = "HNMO";
     private PictureBox? _logoBox;
     private string _logoUrl = string.Empty;
     private Image? _customLogoImage;
@@ -948,6 +948,7 @@ internal sealed class HostWindowForm : Form
             this._setupCompleted = false;
             this.RefreshSetupPanelVisibility(forceShowForNewAccount: true);
         };
+        this._setupPanel.WebViewAvailabilityChanged += (_, _) => this.RefreshSetupPanelVisibility();
 
         this.Controls.Add(body);
         this.Controls.Add(this._creditFooterPanel);
@@ -1220,7 +1221,7 @@ internal sealed class HostWindowForm : Form
         this._summaryError = null;
         this._gameName = summary.TryGetProperty("gameName", out var gn) && gn.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(gn.GetString())
             ? gn.GetString()!.Trim()
-            : "HenryN Mu Online";
+            : "HNMO";
         this._lastVersion = summary.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "—" : "—";
         this._serverTitleLabel.Text = this._gameName;
         this.Text = this._gameName;
@@ -1687,7 +1688,12 @@ internal sealed class HostWindowForm : Form
         var showSetup = forceShowForNewAccount
             || HostSetupFlow.ShouldShowSetupByItself(!this.NoHostAccount, this._setupCompleted)
             || this._setupOpenedFromSettings;
+        var fullWindowSetup = showSetup && this._setupPanel.IsWebViewAvailable;
         this._setupPanel.Visible = showSetup;
+        this._headerPanel.Visible = !fullWindowSetup;
+        this._bannersContainer.Visible = !fullWindowSetup;
+        this._creditFooterPanel.Visible = !fullWindowSetup;
+        this._noAccountCard.Visible = this.NoHostAccount && !fullWindowSetup;
         if (!showSetup)
         {
             return;

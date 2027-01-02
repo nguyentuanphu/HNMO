@@ -67,6 +67,13 @@ internal sealed class HostSetupPanel : Panel
     private SetupWizardStep _currentStep = SetupWizardStep.CreateAccount;
     private Uri? _pendingExternalUri;
     private string? _lastNavigatedUrl;
+    private bool _retriedHostCookie;
+
+    /// <summary>Gets a value indicating whether the embedded WebView2 pane can run on this computer.</summary>
+    public bool IsWebViewAvailable => this._webViewAvailable;
+
+    /// <summary>Raised when WebView2 availability changes (e.g. falls back when missing/broken).</summary>
+    public event EventHandler? WebViewAvailabilityChanged;
 
     /// <summary>Raised when the user completes setup or closes an optional Settings-opened setup pass.</summary>
     public event EventHandler? SetupCompletedOrClosed;
@@ -83,11 +90,13 @@ internal sealed class HostSetupPanel : Panel
         var topBar = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 46,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(0, 44),
             Padding = new Padding(12, 8, 12, 6),
             BackColor = BgCard,
             FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
+            WrapContents = true,
         };
 
         this._titleLabel = new Label
@@ -390,11 +399,22 @@ internal sealed class HostSetupPanel : Panel
             settings.AreDevToolsEnabled = false;
 
             this._webView.CoreWebView2.NavigationStarting += this.OnCoreNavigationStarting;
+            this._webView.CoreWebView2.NavigationCompleted += async (_, args) =>
+            {
+                if (!args.IsSuccess || this._retriedHostCookie || this._webView?.CoreWebView2 is null)
+                {
+                    return;
+                }
+
+                await this.RefreshHostCookieIfUnverifiedAsync().ConfigureAwait(true);
+            };
             this._webView.CoreWebView2.NewWindowRequested += (_, args) =>
             {
                 args.Handled = true;
                 OpenExternal(args.Uri);
             };
+
+            await this.EnsureHostCookieInWebViewAsync().ConfigureAwait(true);
 
             if (!string.IsNullOrWhiteSpace(this._lastNavigatedUrl))
             {
@@ -410,7 +430,125 @@ internal sealed class HostSetupPanel : Panel
     private void SwitchToWebViewFallback()
     {
         this._webViewAvailable = false;
+        this.WebViewAvailabilityChanged?.Invoke(this, EventArgs.Empty);
         this.NavigateToStep(SetupWizardStep.FallbackBrowser, forceReload: false);
+    }
+
+    /// <summary>
+    /// Claims the <c>hnmo_admin_host_token</c> HttpOnly cookie via <c>POST /api/host-setup/claim</c> using the
+    /// <c>X-HNMO-Host-Token</c> header so the launcher secret never appears in a URL, history, log, or message.
+    /// </summary>
+    internal static async Task<string?> ClaimHostCookieFromServerAsync(string adminBaseUrl, string? hostSetupToken, HttpMessageHandler? handler = null)
+    {
+        if (string.IsNullOrWhiteSpace(adminBaseUrl) || string.IsNullOrWhiteSpace(hostSetupToken))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var http = handler is null
+                ? new HttpClient { Timeout = TimeSpan.FromSeconds(5) }
+                : new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(5) };
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"{adminBaseUrl.TrimEnd('/')}{HostSetupFlow.BrowserClaimPath}");
+            req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", hostSetupToken.Trim());
+            using var resp = await http.SendAsync(req).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode || !resp.Headers.TryGetValues("Set-Cookie", out var setCookies))
+            {
+                return null;
+            }
+
+            const string prefix = "hnmo_admin_host_token=";
+            foreach (var header in setCookies)
+            {
+                var firstPart = header.Split(';', 2)[0].Trim();
+                if (firstPart.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    var value = firstPart[prefix.Length..].Trim();
+                    if (value.Length > 0)
+                    {
+                        return value;
+                    }
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // Never log the token or header contents; caller falls back cleanly.
+        }
+
+        return null;
+    }
+
+    private async Task<bool> EnsureHostCookieInWebViewAsync()
+    {
+        if (this._webView?.CoreWebView2 is null || !Uri.TryCreate(this._adminBaseUrl, UriKind.Absolute, out var adminUri))
+        {
+            return false;
+        }
+
+        var token = this._hostSetupToken;
+        if (string.IsNullOrWhiteSpace(token) && !string.IsNullOrWhiteSpace(this._saveDirectory))
+        {
+            var rootDir = Directory.GetParent(this._saveDirectory)?.FullName;
+            if (!string.IsNullOrWhiteSpace(rootDir))
+            {
+                token = TrayState.ReadHostToken(rootDir);
+            }
+        }
+
+        var cookieValue = await ClaimHostCookieFromServerAsync(this._adminBaseUrl, token).ConfigureAwait(true);
+        if (string.IsNullOrWhiteSpace(cookieValue))
+        {
+            return false;
+        }
+
+        try
+        {
+            var manager = this._webView.CoreWebView2.CookieManager;
+            var cookie = manager.CreateCookie("hnmo_admin_host_token", cookieValue, adminUri.Host, "/");
+            cookie.IsHttpOnly = true;
+            cookie.SameSite = CoreWebView2CookieSameSiteKind.Strict;
+            manager.AddOrUpdateCookie(cookie);
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private async Task RefreshHostCookieIfUnverifiedAsync()
+    {
+        if (this._webView?.CoreWebView2 is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var url = this._webView.CoreWebView2.Source;
+            if (string.IsNullOrWhiteSpace(url) || !url.Contains("/create-host-account", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            var html = await this._webView.CoreWebView2.ExecuteScriptAsync("document.body ? document.body.innerText : ''").ConfigureAwait(true);
+            if (!html.Contains("Host verification required", StringComparison.OrdinalIgnoreCase)
+                && !html.Contains("xác minh chủ server", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            this._retriedHostCookie = true;
+            if (await this.EnsureHostCookieInWebViewAsync().ConfigureAwait(true))
+            {
+                this._webView.CoreWebView2.Reload();
+            }
+        }
+        catch (Exception)
+        {
+        }
     }
 
     private void OnCoreNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
@@ -523,12 +661,14 @@ internal sealed class HostSetupPanel : Panel
         {
             Text = text,
             AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(0, 28),
             FlatStyle = FlatStyle.Flat,
             BackColor = BgButton,
             ForeColor = TextLight,
             Font = new Font("Segoe UI", 9f),
-            Padding = new Padding(8, 2, 8, 2),
-            Margin = new Padding(0, 0, 8, 0),
+            Padding = new Padding(10, 4, 10, 4),
+            Margin = new Padding(0, 2, 8, 4),
         };
         btn.FlatAppearance.BorderColor = ButtonBorder;
         btn.FlatAppearance.BorderSize = 1;

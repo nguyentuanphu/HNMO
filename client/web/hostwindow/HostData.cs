@@ -35,7 +35,7 @@ internal sealed record EventRow(string? Time, string Message);
 /// <summary>What the window shows, read from <c>/api/control/host-window/summary</c> with the same rules as the Windows window.</summary>
 internal sealed class HostData
 {
-    public string GameName { get; private init; } = "HenryN Mu Online";
+    public string GameName { get; private init; } = "HNMO";
 
     public string? LogoUrl { get; private init; }
 
@@ -123,7 +123,7 @@ internal sealed class HostData
         var backups = ReadBackups(root);
         var data = new HostData
         {
-            GameName = Text(root, "gameName") is { } name && !string.IsNullOrWhiteSpace(name) ? name.Trim() : "HenryN Mu Online",
+            GameName = Text(root, "gameName") is { } name && !string.IsNullOrWhiteSpace(name) ? name.Trim() : "HNMO",
             LogoUrl = Text(root, "logoUrl"),
             WindowTheme = HNMO.Tray.HostWindowTheme.NormalizePresetKey(Text(root, "windowTheme")),
             HasCustomBrand = Flag(root, "hasCustomBrand") == true,
