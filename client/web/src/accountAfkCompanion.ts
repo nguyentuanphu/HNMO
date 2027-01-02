@@ -191,7 +191,7 @@ export function mountAfkCompanion(host: HTMLElement, options: AccountAfkCompanio
   let lastMessageKey: keyof typeof TEXTS.en | null = null;
   let lastMessageTone: 'neutral' | 'ok' | 'error' = 'neutral';
   let customMessage: string | null = null;
-  let available = true;
+  let available = false;
   let active = false;
   let busy = false;
   let pollTimer: number | null = null;

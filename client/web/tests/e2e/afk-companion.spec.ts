@@ -102,9 +102,9 @@ test('AFK watch shows level, map, health, found items, stop button, EN/VI, and p
   await expect(section).toContainText('Jewel of Bless');
   await expect(section).toContainText('Dragon Armor & Helm +9');
 
-  await section.getByRole('button', { name: 'Stop AutoPlay' }).click();
+  await section.getByRole('button', { name: 'Stop Auto Play' }).click();
   expect(actions).toEqual(['ToggleAutoPlay']);
-  await expect(section).toContainText('AutoPlay: OFF');
+  await expect(section).toContainText('Auto Play: OFF');
 
   await page.locator('header [data-account-language="vi"]').click();
   await expect(section).toContainText('Cấp độ');
