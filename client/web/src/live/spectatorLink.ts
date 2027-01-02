@@ -21,6 +21,7 @@ export interface HelloMessage {
   clientVersion?: string;
   isPvp?: boolean;
   delaySeconds?: number;
+  waitingDelaySeconds?: number;
   healthHidden?: boolean;
   viewerCount?: number;
   endsUtc?: string;

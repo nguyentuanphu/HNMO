@@ -27,6 +27,7 @@ const TEXTS = {
   turn: { en: 'Turn the phone sideways for a wider picture', vi: 'Xoay ngang điện thoại để xem rộng hơn' },
   watchers: { en: 'watching', vi: 'người xem' },
   pvpDelay: { en: 'Delayed ~{s}s', vi: 'Trễ ~{s}s' },
+  startsIn: { en: 'Starts in {s} seconds', vi: 'Bắt đầu sau {s} giây' },
   hpHidden: { en: 'HP hidden', vi: 'ẩn HP' },
 } as const;
 const tx = (key: keyof typeof TEXTS): string => TEXTS[key][currentLanguage() === 'vi' ? 'vi' : 'en'];
@@ -45,6 +46,8 @@ class LiveWatchPage {
   private inView = true;
   private closeTimer: ReturnType<typeof setTimeout> | undefined;
   private pingTimer: ReturnType<typeof setInterval> | undefined;
+  private delayTimer: ReturnType<typeof setInterval> | undefined;
+  private waitingDelayRemaining = 0;
   private viewerCount: number | undefined;
 
   constructor(private readonly options: LiveWatchOptions, readonly view: LiveWatchView) {
@@ -118,6 +121,7 @@ class LiveWatchPage {
       onHello: async (hello) => {
         this.hello = hello;
         this.viewerCount = hello.viewerCount ?? hello.watchers;
+        this.startWaitingDelay(hello.waitingDelaySeconds ?? 0);
         this.showTexts();
         await this.view.loadData(realm);
         if (isEvent && Number.isInteger(hello.mapId) && this.link) {
@@ -153,9 +157,29 @@ class LiveWatchPage {
     this.showTexts();
   }
 
+  private startWaitingDelay(seconds: number): void {
+    clearInterval(this.delayTimer);
+    this.delayTimer = undefined;
+    this.waitingDelayRemaining = seconds > 0 ? Math.ceil(seconds) : 0;
+    if (this.waitingDelayRemaining <= 0) return;
+    this.delayTimer = setInterval(() => {
+      if (this.waitingDelayRemaining <= 1) {
+        this.waitingDelayRemaining = 0;
+        clearInterval(this.delayTimer);
+        this.delayTimer = undefined;
+      } else {
+        this.waitingDelayRemaining--;
+      }
+      this.showTexts();
+    }, 1000);
+  }
+
   private disconnect(): void {
     clearInterval(this.pingTimer);
     this.pingTimer = undefined;
+    clearInterval(this.delayTimer);
+    this.delayTimer = undefined;
+    this.waitingDelayRemaining = 0;
     this.view.stop();
     this.link?.close();
     this.link = null;
@@ -191,7 +215,13 @@ class LiveWatchPage {
     }
     this.line.textContent = parts.join(' · ');
     byId('liveTurn').textContent = document.fullscreenElement && window.matchMedia('(pointer: coarse) and (orientation: portrait)').matches ? tx('turn') : '';
-    this.notice.textContent = !hello ? tx('connecting') : loading ? `${mapName(loading.map)} ${Math.round(loading.progress * 100)}%` : '';
+    this.notice.textContent = !hello
+      ? tx('connecting')
+      : loading
+        ? `${mapName(loading.map)} ${Math.round(loading.progress * 100)}%`
+        : this.waitingDelayRemaining > 0
+          ? tx('startsIn').replace('{s}', String(this.waitingDelayRemaining))
+          : '';
     setLabel(this.fullscreen, document.fullscreenElement ? tx('leaveFullscreen') : tx('fullscreen'));
     setLabel(this.sound, this.soundOn ? tx('soundOff') : tx('soundOn'));
   }

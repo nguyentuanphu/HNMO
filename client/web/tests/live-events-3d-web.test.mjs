@@ -74,6 +74,19 @@ test('parseStreamMessage accepts AE event hello, meta, pong, and end messages', 
   assert.equal(hello?.mapNameVi, 'Huyết Lâu');
   assert.equal(hello?.viewerCount, 3);
 
+  const delayedHello = parseStreamMessage(JSON.stringify({
+    type: 'hello',
+    realm: 's6',
+    roomId: 's6-gs0-castlesiege-0-1',
+    isPvp: true,
+    delaySeconds: 30,
+    waitingDelaySeconds: 30,
+    healthHidden: true,
+  }));
+  assert.equal(delayedHello?.type, 'hello');
+  assert.equal(delayedHello?.waitingDelaySeconds, 30);
+  assert.equal(delayedHello?.delaySeconds, 30);
+
   const meta = parseStreamMessage('{"type":"meta","viewerCount":5}');
   assert.equal(meta?.type, 'meta');
   assert.equal(meta?.viewerCount, 5);
