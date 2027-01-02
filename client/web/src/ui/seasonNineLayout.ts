@@ -7,7 +7,7 @@ import { dockedRowScale, framedTop } from './nativeText.js';
 import { seasonNineFrame, seasonNinePart, seasonNinePicture } from './seasonNinePictures.js';
 
 /** The windows the web draws from their frames so far; any other keeps the look it has. */
-const DOCUMENTS = new Set(['my_inventory', 'inventory_extension', 'storage', 'storage_ext', 'npc_shop', 'trade', 'mix_inventory', 'my_shop', 'purchase_shop', 'character_info', 'main_frame', 'chat_input', 'party_info', 'guild_info', 'guild_make', 'friend_shell', 'move_command', 'generic_confirm_dialog', 'my_quest_info', 'npc_dialogue', 'quest_progress', 'pet_info', 'gens_ranking', 'command_window', 'option_window', 'blood_castle_enter', 'empire_guardian_enter', 'duel_watch', 'duel_window', 'lucky_coin', 'master_level', 'master_level_band', 'mu_helper_config', 'mu_helper_skill_picker', 'pentagram_window', 'server_select', 'sys_menu', 'gateman']);
+const DOCUMENTS = new Set(['my_inventory', 'inventory_extension', 'storage', 'storage_ext', 'npc_shop', 'trade', 'mix_inventory', 'my_shop', 'purchase_shop', 'character_info', 'main_frame', 'chat_input', 'party_info', 'guild_info', 'guild_make', 'friend_shell', 'move_command', 'generic_confirm_dialog', 'my_quest_info', 'npc_dialogue', 'quest_progress', 'pet_info', 'gens_ranking', 'command_window', 'option_window', 'blood_castle_enter', 'empire_guardian_enter', 'duel_watch', 'duel_window', 'lucky_coin', 'master_level', 'master_level_band', 'mu_helper_config', 'mu_helper_skill_picker', 'pentagram_window', 'server_select', 'gateman']);
 
 /** Windows without a dedicated Season 9 RML frame that receive the shared Season 9 look via syncSeasonNineLook. */
 export const SEASON_NINE_LOOK_DOCUMENTS = new Set([
