@@ -333,7 +333,8 @@ bool CHnmoEventAlertsWindow::LoadPrefsFromFile(const std::filesystem::path& file
 
     const json doc = json::parse(text.begin(), text.end(), nullptr, false);
     if (doc.is_discarded() || !doc.is_object() ||
-        !doc.contains("schemaVersion") || doc["schemaVersion"].get<int>() != 1)
+        !doc.contains("schemaVersion") || !doc["schemaVersion"].is_number_integer() ||
+        doc["schemaVersion"].get<int>() != 1)
     {
         return false;
     }
@@ -374,13 +375,13 @@ void CHnmoEventAlertsWindow::ClearManagedReminders(UI::QoL::EventsTimetableWindo
         eventsWin.ClearReminder(k.realmKey, k.eventId, k.occurrenceUnixSeconds, k.offsetMinutes);
     m_ManagedReminders.clear();
 
-    // After a restart, m_ManagedReminders is empty: also clear recurring reminders owned by this realm
-    // while leaving the player's own single-shot (recurring == false) reminders untouched.
+    // After a restart, m_ManagedReminders is empty: also clear alert-category reminders owned by this realm
+    // while leaving the player's own reminders (fromAlertCategory == false) completely untouched.
     const std::string realmKey = ActiveRealmKey();
     std::vector<ManagedReminderKey> toClear;
     for (const auto& r : eventsWin.Reminders())
     {
-        if (!r.recurring || r.realmKey != realmKey)
+        if (!r.fromAlertCategory || r.realmKey != realmKey)
             continue;
         toClear.push_back({r.realmKey, r.eventId, r.occurrenceUnixSeconds, r.offsetMinutes});
     }
@@ -410,7 +411,7 @@ int CHnmoEventAlertsWindow::SyncReminders(
             {
                 continue;
             }
-            if (eventsWin.AddOrUpdateReminder(realmKey, ev.eventId, ev.nextStartUnixSeconds, m_LeadTimeMinutes, true))
+            if (eventsWin.AddOrUpdateReminder(realmKey, ev.eventId, ev.nextStartUnixSeconds, m_LeadTimeMinutes, true, true))
             {
                 m_ManagedReminders.push_back({std::string(realmKey), ev.eventId, ev.nextStartUnixSeconds, m_LeadTimeMinutes});
                 ++scheduled;

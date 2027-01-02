@@ -363,7 +363,7 @@ TEST_CASE("Desktop Event Alerts schedules reminders without duplicates, persists
     CHECK_FALSE(restarted.IsSubscribed());
     CHECK(eventsWin.Reminders().empty());
 
-    // 4. Host OFF hides controls, refuses EnableAlerts, and keeps player's own single reminders.
+    // 4. Host OFF hides controls, refuses EnableAlerts, and keeps player's own reminders (even recurring ones).
     REQUIRE(eventsWin.AddOrUpdateReminder("s6.3", "devil_square", nowSec + 3600, 15, false));
     REQUIRE(restarted.ApplyServerConfigJson(R"({"off":true,"leadTimeMinutes":5,"categories":["blood_castle"]})"));
     CHECK(restarted.IsHostOff());
@@ -372,6 +372,14 @@ TEST_CASE("Desktop Event Alerts schedules reminders without duplicates, persists
     CHECK_FALSE(restarted.IsSubscribed());
     CHECK(eventsWin.Reminders().size() == 1);
     CHECK(eventsWin.Reminders()[0].eventId == "devil_square");
+
+    // 4b. Damaged file with text schemaVersion returns false without throwing.
+    const auto badPrefs = tempDir / "bad-prefs.json";
+    const auto badReminders = tempDir / "bad-reminders.json";
+    REQUIRE(EventsTimetableWindow::SaveTextFileAtomic(badPrefs, R"({"schemaVersion":"oops","subscribed":true})"));
+    REQUIRE(EventsTimetableWindow::SaveTextFileAtomic(badReminders, R"({"schemaVersion":"oops","reminders":[]})"));
+    CHECK_FALSE(restarted.LoadPrefsFromFile(badPrefs));
+    CHECK_FALSE(eventsWin.LoadRemindersFromFile(badReminders, nowSec));
 
     // 5. Login already inside lead time -> fires 1 reminder, not 0 and not 2.
     {

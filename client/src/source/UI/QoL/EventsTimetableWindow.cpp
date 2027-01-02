@@ -333,7 +333,8 @@ bool EventsTimetableWindow::AddOrUpdateReminder(
     std::string_view eventId,
     std::int64_t occurrenceUnixSeconds,
     int offsetMinutes,
-    bool recurring)
+    bool recurring,
+    bool fromAlertCategory)
 {
     if (!m_featureEnabled || realmKey.empty() || eventId.empty() || occurrenceUnixSeconds <= 0)
     {
@@ -349,7 +350,8 @@ bool EventsTimetableWindow::AddOrUpdateReminder(
         if (existing.realmKey == realmKey &&
             existing.eventId == eventId &&
             existing.occurrenceUnixSeconds == occurrenceUnixSeconds &&
-            existing.offsetMinutes == offsetMinutes)
+            existing.offsetMinutes == offsetMinutes &&
+            existing.fromAlertCategory == fromAlertCategory)
         {
             existing.recurring = recurring;
             return true;
@@ -368,6 +370,7 @@ bool EventsTimetableWindow::AddOrUpdateReminder(
         offsetMinutes,
         recurring,
         false,
+        fromAlertCategory,
     });
     return true;
 }
@@ -420,41 +423,13 @@ bool EventsTimetableWindow::SaveRemindersToFile(
             {"offsetMinutes", r.offsetMinutes},
             {"recurring", r.recurring},
             {"firedOnce", r.firedOnce},
+            {"fromAlertCategory", r.fromAlertCategory},
         });
         ++written;
     }
 
     json doc{{"schemaVersion", 1}, {"reminders", std::move(arr)}};
-    std::error_code ec;
-    if (filePath.has_parent_path())
-    {
-        std::filesystem::create_directories(filePath.parent_path(), ec);
-    }
-
-    std::filesystem::path tmpPath = filePath;
-    tmpPath += ".tmp";
-    {
-        std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc);
-        if (!out)
-        {
-            return false;
-        }
-        const std::string text = doc.dump(2);
-        out.write(text.data(), static_cast<std::streamsize>(text.size()));
-        if (!out.good())
-        {
-            return false;
-        }
-    }
-
-    std::filesystem::rename(tmpPath, filePath, ec);
-    if (ec)
-    {
-        std::filesystem::remove(filePath, ec);
-        ec.clear();
-        std::filesystem::rename(tmpPath, filePath, ec);
-    }
-    return !ec;
+    return SaveTextFileAtomic(filePath, doc.dump(2));
 }
 
 bool EventsTimetableWindow::LoadRemindersFromFile(
@@ -472,7 +447,8 @@ bool EventsTimetableWindow::LoadRemindersFromFile(
 
     const json doc = json::parse(text.begin(), text.end(), nullptr, false);
     if (doc.is_discarded() || !doc.is_object() ||
-        !doc.contains("schemaVersion") || doc["schemaVersion"].get<int>() != 1 ||
+        !doc.contains("schemaVersion") || !doc["schemaVersion"].is_number_integer() ||
+        doc["schemaVersion"].get<int>() != 1 ||
         !doc.contains("reminders") || !doc["reminders"].is_array())
     {
         return false;
@@ -499,6 +475,8 @@ bool EventsTimetableWindow::LoadRemindersFromFile(
             r.recurring = item["recurring"].get<bool>();
         if (item.contains("firedOnce") && item["firedOnce"].is_boolean())
             r.firedOnce = item["firedOnce"].get<bool>();
+        if (item.contains("fromAlertCategory") && item["fromAlertCategory"].is_boolean())
+            r.fromAlertCategory = item["fromAlertCategory"].get<bool>();
 
         if (r.offsetMinutes < 0 || r.offsetMinutes > kMaxReminderOffsetMinutes ||
             !EquipmentInspectWindow::IsSafeDisplayText(r.realmKey) ||
@@ -728,20 +706,31 @@ bool EventsTimetableWindow::SaveTextFileAtomic(
             return false;
         }
         out.write(text.data(), static_cast<std::streamsize>(text.size()));
-        if (!out.good())
+        out.flush();
+        out.close();
+        if (out.fail())
         {
+            std::filesystem::remove(tmpPath, ec);
             return false;
         }
     }
 
+#ifdef _WIN32
+    if (MoveFileExW(tmpPath.c_str(), filePath.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != FALSE)
+    {
+        return true;
+    }
+    std::filesystem::remove(tmpPath, ec);
+    return false;
+#else
     std::filesystem::rename(tmpPath, filePath, ec);
     if (ec)
     {
-        std::filesystem::remove(filePath, ec);
-        ec.clear();
-        std::filesystem::rename(tmpPath, filePath, ec);
+        std::filesystem::remove(tmpPath, ec);
+        return false;
     }
-    return !ec;
+    return true;
+#endif
 }
 
 std::string EventsTimetableWindow::LoadTextFile(const std::filesystem::path& filePath)

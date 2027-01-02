@@ -48,6 +48,7 @@ struct SavedEventReminder
     int offsetMinutes = 5; // 5, 10, 15, 30, or custom [0..180]
     bool recurring = false;
     bool firedOnce = false;
+    bool fromAlertCategory = false;
 };
 
 struct DueReminderNotification
@@ -146,7 +147,8 @@ public:
         std::string_view eventId,
         std::int64_t occurrenceUnixSeconds,
         int offsetMinutes,
-        bool recurring);
+        bool recurring,
+        bool fromAlertCategory = false);
 
     bool ClearReminder(
         std::string_view realmKey,

@@ -37,6 +37,7 @@
 #include "Audio/DSPlaySound.h"
 #include <SDL3/SDL_video.h>
 #include <ctime>
+#include <deque>
 
 // DevEditor forward declarations (must be at global scope)
 #ifdef _EDITOR
@@ -421,20 +422,37 @@ void mu::ui::window::CNameWindow::RenderLabels()
                     return UI::QoL::EventsTimetableWindow::TryShowWindowsTrayNotification(
                         g_hWnd, title, body);
                 });
-            static std::string s_EventToastText;
+            static std::deque<std::string> s_EventToastQueue;
+            static std::string s_ActiveEventToast;
             static std::int64_t s_EventToastUntil = 0;
             if (!due.empty())
             {
                 const bool isVi = (activeLocale == "vi");
-                s_EventToastText = isVi ? due.back().toastTextVi : due.back().toastTextEn;
-                s_EventToastUntil = serverNow + 8;
+                for (const auto& note : due)
+                {
+                    if (s_EventToastQueue.size() < 10)
+                        s_EventToastQueue.push_back(isVi ? note.toastTextVi : note.toastTextEn);
+                }
             }
-            if (!s_EventToastText.empty() && serverNow < s_EventToastUntil)
+            if (serverNow >= s_EventToastUntil)
+            {
+                if (!s_EventToastQueue.empty())
+                {
+                    s_ActiveEventToast = std::move(s_EventToastQueue.front());
+                    s_EventToastQueue.pop_front();
+                    s_EventToastUntil = serverNow + 6;
+                }
+                else
+                {
+                    s_ActiveEventToast.clear();
+                }
+            }
+            if (!s_ActiveEventToast.empty() && serverNow < s_EventToastUntil)
             {
                 g_pRenderText->SetFont(g_hFontBold);
                 g_pRenderText->SetTextColor(255, 232, 140, 255);
                 g_pRenderText->SetBgColor(16, 20, 28, 220);
-                const std::wstring wToast = Core::Text::FromUtf8(s_EventToastText);
+                const std::wstring wToast = Core::Text::FromUtf8(s_ActiveEventToast);
                 g_pRenderText->RenderText(320, 44, wToast.c_str(), 0, 0, RT3_WRITE_CENTER);
                 g_pRenderText->SetFont(g_hFont);
             }
