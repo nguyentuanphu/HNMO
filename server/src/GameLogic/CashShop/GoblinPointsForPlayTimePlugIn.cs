@@ -112,7 +112,7 @@ public class GoblinPointsForPlayTimePlugIn : IPeriodicTaskPlugIn, ISupportCustom
             var credit = 0;
             var credited = await player.RunPersistenceExclusiveAsync(async () =>
             {
-                if (player.SavesDisabled || player.PersistenceContext is ISaveBlockingContext { SavesBlocked: true })
+                if (player.SavesDisabled || player.PersistenceContext is ISaveBlockingContext { SavesBlocked: true } || !player.IsEveryItemStored)
                 {
                     return false;
                 }

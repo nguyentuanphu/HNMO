@@ -252,6 +252,11 @@ public sealed class MultiVaultPlugIn :
         await purchaseLock.WaitAsync().ConfigureAwait(false);
         try
         {
+            if (!player.IsEveryItemStored)
+            {
+                return (false, isVi ? "Hãy cất vật phẩm ở cửa sổ khác vào túi đồ trước." : "Put the items from the other window back into your bag first.");
+            }
+
             await this.FinishPendingPurchasesAsync(player, login).ConfigureAwait(false);
             if (this.GetUnlockedVaultCount(player) >= cfg.MaxVaultsPerAccount)
             {
@@ -506,6 +511,11 @@ public sealed class MultiVaultPlugIn :
                 FillFromLegacySnapshot(player, target, legacy);
                 fromLegacy = true;
             }
+        }
+
+        if (!player.IsEveryItemStored)
+        {
+            return (false, isVi ? "Hãy cất vật phẩm ở cửa sổ khác vào túi đồ trước." : "Put the items from the other window back into your bag first.");
         }
 
         // Record both storages before the save, so whichever one the account has afterwards is known.
