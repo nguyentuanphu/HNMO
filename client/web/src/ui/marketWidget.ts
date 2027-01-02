@@ -196,7 +196,6 @@ export async function mountMarketWidget(container: HTMLElement, creds: MarketCre
       container.innerHTML = `<p class="muted">${tx('Item Market is unavailable.', 'Chợ vật phẩm hiện không khả dụng.')}</p>`;
     }
   } catch {
-    container.hidden = true;
-    container.replaceChildren();
+    container.innerHTML = `<p class="muted">${tx('Could not reach Item Market.', 'Không thể kết nối Chợ vật phẩm.')}</p>`;
   }
 }
