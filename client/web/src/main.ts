@@ -145,6 +145,7 @@ import { inChaosCastle, PlayerActions } from './game/combatLook.js';
 import { installTouchControls, LOBBY_STATE_EVENT } from './ui/touchControls.js';
 import { installWindowFold } from './ui/windowFold.js';
 import { loadAutoLootFilter, MobileHud } from './ui/mobileHud.js';
+import { syncBrowserLootFilterToServer } from './ui/savedLootFilterSync.js';
 import { countJewels, PowerSaverOverlay, type PowerSaverSnapshot } from './ui/powerSaverOverlay.js';
 import { GateWatcher } from './game/gates.js';
 import { Trade } from './ui/tradeWindow.js';
@@ -4700,6 +4701,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   coordinator.register('gate_switch', { slotOrder: 1, isOpen: () => state.fieldEvents?.gateSwitch.isOpen ?? false, dockedWidth: () => state.fieldEvents?.gateSwitch.window.dockedWidth ?? 190, close: (fromPlayer = false) => state.fieldEvents?.gateSwitch.window.close(fromPlayer), place: () => state.fieldEvents?.gateSwitch.window.refresh() });
   coordinator.register('catapult', { slotOrder: 1, isOpen: () => state.fieldEvents?.catapult.isOpen ?? false, dockedWidth: () => state.fieldEvents?.catapult.window.dockedWidth ?? 190, close: (fromPlayer = false) => state.fieldEvents?.catapult.window.close(fromPlayer), place: () => state.fieldEvents?.catapult.window.refresh() });
   chat.add(welcomeMapMessage(mapName(info.MapId)), 'system');
+  void syncBrowserLootFilterToServer({ realm: currentSeason(), characterName: character.name });
   heroClassIndex = character.classIndex;
   installWindowFold(() => document.body.classList.contains('hnmo-modern-hud'));
   const pickNearestDrop = (silentIfEmpty: boolean): boolean => {
@@ -4732,6 +4734,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   });
   state.mobileHud = new MobileHud({
     chat,
+    getRealm: () => currentSeason(),
+    getCharacterName: () => character.name,
     stickMove: (nx, ny) => { stickVector = { nx, ny }; },
     walkToCell: (cell) => {
       state.combat?.cancel();

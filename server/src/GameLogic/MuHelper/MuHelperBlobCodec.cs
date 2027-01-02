@@ -428,6 +428,115 @@ public static class MuHelperBlobCodec
         return b;
     }
 
+    /// <summary>Reads only the loot portion from a 257-byte <c>PRECEIVE_MUHELPER_DATA</c> blob.</summary>
+    public static SavedLootFilterFields ReadLootFields(ReadOnlySpan<byte> rawBlob)
+    {
+        var b = new byte[BlobLength];
+        if (!rawBlob.IsEmpty)
+        {
+            rawBlob[..Math.Min(rawBlob.Length, BlobLength)].CopyTo(b);
+        }
+
+        var obtainRange = Math.Clamp((b[RangeFlagsOffset] >> 4) & 0x0F, 0, 8);
+        var pickupFlags = b[PickupFlagsOffset];
+        var skill2Flags = b[Skill2FlagsOffset];
+        var extraItems = new List<string>(ExtraItemSlotCount);
+        for (var i = 0; i < ExtraItemSlotCount; i++)
+        {
+            var slot = b.AsSpan(ExtraItemsOffset + (i * ExtraItemSlotLength), ExtraItemSlotLength);
+            var end = slot.IndexOf((byte)0);
+            var slice = end >= 0 ? slot[..end] : slot;
+            if (!slice.IsEmpty)
+            {
+                var text = Encoding.UTF8.GetString(slice).Trim();
+                if (text.Length > 0)
+                {
+                    extraItems.Add(text);
+                }
+            }
+        }
+
+        return new SavedLootFilterFields(
+            obtainRange,
+            PickAllItems: (skill2Flags & PickAllItemsFlag) != 0,
+            PickSelectItems: (skill2Flags & PickSelectItemsFlag) != 0 && (skill2Flags & PickAllItemsFlag) == 0,
+            PickJewel: (pickupFlags & PickJewelFlag) != 0,
+            PickAncient: (pickupFlags & PickSetItemFlag) != 0,
+            PickExcellent: (pickupFlags & PickExcellentFlag) != 0,
+            PickZen: (pickupFlags & PickZenFlag) != 0,
+            PickExtraItems: (pickupFlags & PickExtraItemFlag) != 0,
+            extraItems);
+    }
+
+    /// <summary>
+    /// Applies ONLY the loot fields of <paramref name="loot"/> onto a copy of <paramref name="rawBlob"/>.
+    /// Hunting range, skills, buffs, potions, party, pet, repair, and helper flags remain untouched.
+    /// </summary>
+    public static byte[] ApplyLootFields(ReadOnlySpan<byte> rawBlob, SavedLootFilterFields loot)
+    {
+        ArgumentNullException.ThrowIfNull(loot);
+        var normalized = loot.Normalize();
+        var b = new byte[BlobLength];
+        if (!rawBlob.IsEmpty)
+        {
+            rawBlob[..Math.Min(rawBlob.Length, BlobLength)].CopyTo(b);
+        }
+
+        // Only replace upper nibble (obtainRange); preserve lower nibble (huntingRange).
+        b[RangeFlagsOffset] = (byte)((b[RangeFlagsOffset] & 0x0F) | ((normalized.ObtainRange & 0x0F) << 4));
+
+        // Only replace pickup bits 3..7.
+        byte pickupFlags = 0;
+        if (normalized.PickJewel)
+        {
+            pickupFlags |= PickJewelFlag;
+        }
+
+        if (normalized.PickAncient)
+        {
+            pickupFlags |= PickSetItemFlag;
+        }
+
+        if (normalized.PickExcellent)
+        {
+            pickupFlags |= PickExcellentFlag;
+        }
+
+        if (normalized.PickZen)
+        {
+            pickupFlags |= PickZenFlag;
+        }
+
+        if (normalized.PickExtraItems)
+        {
+            pickupFlags |= PickExtraItemFlag;
+        }
+
+        b[PickupFlagsOffset] = (byte)((b[PickupFlagsOffset] & 0x07) | pickupFlags);
+
+        // Only replace PickAllItems (bit 6) and PickSelectItems (bit 7); preserve Skill2 (bits 0..4) and RepairItem (bit 5).
+        byte pickModeFlags = 0;
+        if (normalized.PickAllItems)
+        {
+            pickModeFlags |= PickAllItemsFlag;
+        }
+        else if (normalized.PickSelectItems)
+        {
+            pickModeFlags |= PickSelectItemsFlag;
+        }
+
+        b[Skill2FlagsOffset] = (byte)((b[Skill2FlagsOffset] & 0x3F) | pickModeFlags);
+
+        // Replace extra item slots (12 x 15 bytes).
+        Array.Clear(b, ExtraItemsOffset, ExtraItemsEndOffset - ExtraItemsOffset);
+        for (var i = 0; i < normalized.ExtraItemNames.Count && i < ExtraItemSlotCount; i++)
+        {
+            WriteExtraItemSlot(b, i, normalized.ExtraItemNames[i]);
+        }
+
+        return b;
+    }
+
     private static int PercentToTenths(int percent) => Math.Clamp(percent, 0, 100) / 10 & 0x0F;
 
     private static void WriteWord(byte[] blob, int offset, int value)

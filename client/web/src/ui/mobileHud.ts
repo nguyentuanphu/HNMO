@@ -16,6 +16,7 @@ import { iconDecorator } from './buffStrip.js';
 import { applyDecorator, loadImage, syncOpenPanelState } from './rml.js';
 import { ensureTouchArt, touchIcon, windowIcon, type TouchIcon } from './touchArt.js';
 import { isTouchPhone } from './touchControls.js';
+import { syncAutoLootModeToServer } from './savedLootFilterSync.js';
 
 const MACROS_KEY = 'hnmo.chatMacros';
 const LOOT_FILTER_KEY = 'hnmo.autoLootFilter';
@@ -136,6 +137,10 @@ export interface MobileHudActions {
   sellJunk: () => void;
   repairAll: () => void;
   setLootFilter?: (mode: LootFilterMode) => void;
+  /** Current season/realm key (e.g. s6, s9, arena, classic) for server-side loot filter sync. */
+  getRealm?: () => string;
+  /** Current character name for server-side loot filter sync. */
+  getCharacterName?: () => string;
   /** Blocks or unblocks a player's chat (long press on their line). */
   setBlocked?: (name: string, blocked: boolean) => void;
   isBlocked?: (name: string) => boolean;
@@ -985,8 +990,9 @@ export function loadAutoLootFilter(): LootFilterMode {
   }
 }
 
-function saveAutoLootFilter(mode: LootFilterMode): void {
+function saveAutoLootFilter(mode: LootFilterMode, realm?: string, characterName?: string): void {
   try { localStorage.setItem(LOOT_FILTER_KEY, mode); } catch { /* ignore */ }
+  void syncAutoLootModeToServer(mode, { realm, characterName });
 }
 
 /** Draws a touch button's skill icon; runs on every update. One that failed is asked for again after a growing wait. */
@@ -2167,7 +2173,7 @@ export class MobileHud {
       const lootBtn = addAction(`${l.lootFilter}: ${l.lootNames[this.lootFilter]}`, () => {
         const next = LOOT_FILTERS[(LOOT_FILTERS.indexOf(this.lootFilter) + 1) % LOOT_FILTERS.length];
         this.lootFilter = next;
-        saveAutoLootFilter(next);
+        saveAutoLootFilter(next, this.actions.getRealm?.(), this.actions.getCharacterName?.());
         this.actions.setLootFilter?.(next);
         lootBtn.textContent = `${l.lootFilter}: ${l.lootNames[next]}`;
       }, 'mobileQolLootFilter');
