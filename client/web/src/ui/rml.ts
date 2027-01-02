@@ -214,6 +214,7 @@ function pictureFailed(url: string): void {
 async function fetchWithTimeout(url: string, timeoutMs = RML_FETCH_TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new Error(`Timed out fetching ${url}`)), timeoutMs);
+  (timer as { unref?: () => void }).unref?.();
   try {
     return await fetch(url, { signal: controller.signal });
   } finally {
