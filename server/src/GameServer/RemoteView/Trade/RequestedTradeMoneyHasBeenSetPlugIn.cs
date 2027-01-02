@@ -30,4 +30,26 @@ public class RequestedTradeMoneyHasBeenSetPlugIn : IRequestedTradeMoneyHasBeenSe
     {
         return this._player.Connection.SendTradeMoneySetResponseAsync();
     }
+
+    /// <inheritdoc />
+    public async ValueTask RequestedTradeMoneyRefusedAsync()
+    {
+        var connection = this._player.Connection;
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var span = connection.Output.GetSpan(4)[..4];
+            span[0] = 0xC1;
+            span[1] = 0x04;
+            span[2] = 0x3A;
+            span[3] = 0x00;
+            return 4;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
 }

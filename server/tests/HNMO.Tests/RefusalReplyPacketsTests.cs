@@ -43,15 +43,16 @@ public class RefusalReplyPacketsTests
             .Verify(p => p.ShowTradeRequestAnswerAsync(false), Times.Once);
     }
 
-    /// <summary>SetTradeMoney refusal (trade not open / insufficient money) sends response via IRequestedTradeMoneyHasBeenSetPlugIn.</summary>
+    /// <summary>SetTradeMoney refusal (trade not open / insufficient money) sends C1 04 3A 00 via RequestedTradeMoneyRefusedAsync.</summary>
     [Test]
     public async ValueTask SetTradeMoney_Refusal_SendsMoneySetResponseAsync()
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         await new TradeMoneyAction().TradeMoneyAsync(player, 1000).ConfigureAwait(false);
 
-        Mock.Get(player.ViewPlugIns.GetPlugIn<IRequestedTradeMoneyHasBeenSetPlugIn>()!)
-            .Verify(p => p.RequestedTradeMoneyHasBeenSetAsync(), Times.Once);
+        var mock = Mock.Get(player.ViewPlugIns.GetPlugIn<IRequestedTradeMoneyHasBeenSetPlugIn>()!);
+        mock.Verify(p => p.RequestedTradeMoneyRefusedAsync(), Times.Once);
+        mock.Verify(p => p.RequestedTradeMoneyHasBeenSetAsync(), Times.Never);
     }
 
     /// <summary>TradeCancel when no trade session exists sends TradeFinished(Cancelled).</summary>
