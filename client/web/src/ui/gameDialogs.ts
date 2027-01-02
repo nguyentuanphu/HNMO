@@ -298,16 +298,19 @@ interface MenuModel extends RmlModel {
 interface MenuEntry { config: MenuConfig; resolve: (index: number | null) => void }
 
 const CHAOS_MIX_FIT_CSS = `
-@media (max-width: 600px) {
+@media (max-height: 520px), (max-width: 600px) {
   #panel[data-kind="chaos-mix"] {
     box-sizing: border-box !important;
     height: auto !important;
-    min-height: 280px !important;
-    width: min(300px, calc(100% - 16px)) !important;
+    min-height: 0 !important;
+    max-height: calc(100vh - 12px) !important;
+    overflow-y: auto !important;
+    width: min(320px, calc(100% - 16px)) !important;
     max-width: calc(100% - 16px) !important;
-    margin-left: 0 !important;
+    margin: 0 !important;
+    top: 50% !important;
     left: 50% !important;
-    transform: translateX(-50%) !important;
+    transform: translate(-50%, -50%) !important;
   }
   #panel[data-kind="chaos-mix"] .window-shell-content {
     position: relative !important;
@@ -315,7 +318,7 @@ const CHAOS_MIX_FIT_CSS = `
     bottom: auto !important;
     left: auto !important;
     right: auto !important;
-    margin: 28px 14px 18px 14px !important;
+    margin: 22px 14px 12px 14px !important;
     padding: 0 !important;
     width: auto !important;
     display: flex !important;
@@ -326,7 +329,7 @@ const CHAOS_MIX_FIT_CSS = `
     display: flex !important;
     flex-direction: column !important;
     align-items: center !important;
-    gap: 8px !important;
+    gap: 5px !important;
     width: 100% !important;
     overflow: visible !important;
   }
@@ -345,9 +348,9 @@ const CHAOS_MIX_FIT_CSS = `
   #panel[data-kind="chaos-mix"] .gmd-button-cell .gmd-line {
     white-space: normal !important;
     overflow-wrap: break-word !important;
-    line-height: 1.3 !important;
-    font-size: 10.5px !important;
-    margin: 0 0 3px 0 !important;
+    line-height: 1.2 !important;
+    font-size: 10px !important;
+    margin: 0 0 2px 0 !important;
     padding: 0 4px !important;
     box-sizing: border-box !important;
     width: 100% !important;
@@ -360,12 +363,12 @@ const CHAOS_MIX_FIT_CSS = `
   #panel[data-kind="chaos-mix"] .gmd-btn {
     position: relative !important;
     width: auto !important;
-    min-width: 132px !important;
+    min-width: 128px !important;
     max-width: 100% !important;
     height: auto !important;
-    min-height: 29px !important;
-    line-height: 1.25 !important;
-    padding: 5px 14px !important;
+    min-height: 24px !important;
+    line-height: 1.2 !important;
+    padding: 3px 12px !important;
     margin: 2px 0 0 0 !important;
     box-sizing: border-box !important;
     background-size: 100% 100% !important;
@@ -378,8 +381,8 @@ const CHAOS_MIX_FIT_CSS = `
     white-space: normal !important;
     overflow-wrap: break-word !important;
     text-align: center !important;
-    line-height: 1.25 !important;
-    font-size: 11px !important;
+    line-height: 1.2 !important;
+    font-size: 10.5px !important;
     padding: 0 !important;
   }
 }
