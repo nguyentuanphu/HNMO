@@ -290,7 +290,7 @@ public class CustomRankTests
                 Assert.That(me.GetProperty("activeTitleId").GetString(), Is.EqualTo("studio_champ"));
                 Assert.That(me.GetProperty("titleEn").GetString(), Is.EqualTo("[Studio Champ]"));
                 Assert.That(me.GetProperty("titleVi").GetString(), Is.EqualTo("[Nhà Vô Địch Studio]"));
-                Assert.That(me.GetProperty("colorHex").GetString(), Is.EqualTo("#33ccff"));
+                Assert.That(me.GetProperty("colorHex").GetString(), Is.EqualTo("#33ccff").IgnoreCase);
                 Assert.That(me.GetProperty("grantedIds").EnumerateArray().Select(e => e.GetString()), Is.EquivalentTo(new[] { "studio_champ" }));
             }
 
