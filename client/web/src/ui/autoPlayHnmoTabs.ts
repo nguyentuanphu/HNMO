@@ -1096,7 +1096,7 @@ export class AutoPlayHnmoTabs {
     const alrt = this.badge('alerts');
     const pat = this.badge('patrol');
     const p = this.host.prefs?.state;
-    const offLevelAllowed = Boolean(this.host.extras?.policy?.enabled) && (this.host.offLevelAllowed?.() ?? true);
+    const offLevelAllowed = Boolean(this.host.extras?.policy?.enabled) && this.host.offLevelAllowed?.() === true;
     const townTrip = d.returnWhenOutOfPotions && d.returnWhenBagFull && d.sellJunk;
 
     const spotsHtml = d.patrolSpots.length === 0

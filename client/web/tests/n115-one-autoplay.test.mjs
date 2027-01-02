@@ -66,10 +66,15 @@ test('N115: unused muHelperPanel.ts is removed and ultimateAutoPlayWindow skips 
   assert.match(compatSrc, /Auto Play: ON/);
 });
 
-test('N115: Advanced tab explains /offlevel only when host allows it (EN/VI)', () => {
+test('N115: Advanced tab explains /offlevel only when host explicitly allows it (fail-closed, EN/VI)', () => {
   const tabsSrc = readText('src/ui/autoPlayHnmoTabs.ts');
   assert.match(tabsSrc, /offLevelAllowed\?\:\s*\(\)\s*=>\s*boolean/);
-  assert.match(tabsSrc, /const offLevelAllowed = Boolean\(this\.host\.extras\?\.policy\?\.enabled\) && \(this\.host\.offLevelAllowed\?\.\(\) \?\? true\)/);
+  assert.match(tabsSrc, /const offLevelAllowed = Boolean\(this\.host\.extras\?\.policy\?\.enabled\) && this\.host\.offLevelAllowed\?\.\(\) === true/);
+  assert.doesNotMatch(tabsSrc, /offLevelAllowed\?\.\(\) \?\? true/);
+  const winSrc = readText('src/ui/autoPlayWindows.ts');
+  assert.doesNotMatch(winSrc, /offlevel_allowed:\s*true/);
+  assert.doesNotMatch(winSrc, /policy\?\.enabled \?\? true/);
+  assert.match(winSrc, /offLevelAllowed: this\.options\.offLevelAllowed/);
   assert.match(tabsSrc, /\$\{offLevelAllowed \? `<div class="hnmo-divider"><\/div>/);
   assert.match(tabsSrc, /Auto Play after you leave the game/);
   assert.match(tabsSrc, /Tự động chơi khi đã thoát game/);
