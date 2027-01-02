@@ -207,3 +207,24 @@ test('the shop shows only the packages and options the server sells, and follows
   feed('CashShopScriptVersion', { SaleZone: 512, Year: 2012, YearId: 84 });
   assert.deepEqual(shop.categoryPackages, everything, 'a server which tells no prices: the whole script');
 });
+
+test('refreshStorage never asks for page 0, and buyResult(0) does not refresh Gift Inventory', async () => {
+  const { shop, sent, feedBytes, open } = makeShop();
+  await open();
+
+  // On page 1 with 1 item left and totalPages > 1, refreshStorage must request page 1 (never 0).
+  feedBytes(storageInitPacket(2, 1, 2, 1));
+  const sentBeforeRefresh = sent.length;
+  feedBytes(new Uint8Array([0xc1, 0x05, 0xd2, 0x0b, 0x00]));
+  const refreshReq = sent.slice(sentBeforeRefresh).find((s) => s.name === 'CashShopStorageListRequest');
+  assert.ok(refreshReq, 'useResult(0) refreshes storage');
+  assert.equal(refreshReq.fields.PageIndex, 1);
+
+  // While viewing Gift Inventory (storageBox === 1), buyResult(0) updates points without overwriting gifts.
+  shop.storageBox = 1;
+  const sentBeforeBuyInGift = sent.length;
+  feedBytes(new Uint8Array([0xc1, 0x05, 0xd2, 0x03, 0x00]));
+  const afterBuy = sent.slice(sentBeforeBuyInGift);
+  assert.ok(afterBuy.some((s) => s.name === 'CashShopPointInfoRequest'));
+  assert.equal(afterBuy.some((s) => s.name === 'CashShopStorageListRequest'), false);
+});

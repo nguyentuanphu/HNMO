@@ -39,14 +39,46 @@ async function waitForStandingTargetPoint(attacker: Page, defender: Page, enemy:
     const second = await screenPointOf(attacker, enemy);
     if (!second) return false;
     if (Math.hypot(first.x - second.x, first.y - second.y) > 2) return false;
-    const onCanvas = await attacker.evaluate(({ x, y }) => {
+    const clearOnCanvas = await attacker.evaluate(async ({ x, y }) => {
       const view = document.querySelector('#view');
       if (!view) return false;
       const r = view.getBoundingClientRect();
-      return x >= r.left + 4 && x <= r.right - 4 && y >= r.top + 4 && y <= r.bottom - 4
-        && document.elementFromPoint(x, y) === view;
+      if (x < r.left + 4 || x > r.right - 4 || y < r.top + 4 || y > r.bottom - 4
+        || document.elementFromPoint(x, y) !== view) return false;
+      // Wait until no living monster's pick box covers the point (main.ts pickCharacter gives monsters priority over players).
+      type V3Like = { x: number; y: number; z: number };
+      type V3 = V3Like & { project(c: unknown): V3Like };
+      type Box = { min: V3Like; max: V3Like; isEmpty(): boolean };
+      const g = (window as unknown as {
+        __game: {
+          camera: { updateMatrixWorld(): void };
+          online: { characters: Map<number, { kind: string; dead?: boolean; pickBounds(box: Box): void }> };
+        };
+      }).__game;
+      const THREE = await (new Function('name', 'return import(name)'))('three') as {
+        Vector3: new (x: number, y: number, z: number) => V3;
+        Box3: new () => Box;
+      };
+      g.camera.updateMatrixWorld();
+      const box = new THREE.Box3();
+      const pad = 8;
+      for (const c of g.online.characters.values()) {
+        if (c.kind !== 'monster' || c.dead) continue;
+        c.pickBounds(box);
+        if (box.isEmpty() || ![box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z].every(Number.isFinite)) continue;
+        let left = Infinity, right = -Infinity, upper = Infinity, lower = -Infinity, behind = false;
+        for (let corner = 0; corner < 8 && !behind; corner++) {
+          const v = new THREE.Vector3(corner & 1 ? box.max.x : box.min.x, corner & 2 ? box.max.y : box.min.y, corner & 4 ? box.max.z : box.min.z).project(g.camera);
+          if (v.z < -1 || v.z > 1) { behind = true; break; }
+          const sx = r.left + (v.x + 1) / 2 * r.width, sy = r.top + (1 - v.y) / 2 * r.height;
+          left = Math.min(left, sx); right = Math.max(right, sx); upper = Math.min(upper, sy); lower = Math.max(lower, sy);
+        }
+        if (behind) continue;
+        if (x >= left - pad && x <= right + pad && y >= upper - pad && y <= lower + pad) return false;
+      }
+      return true;
     }, second);
-    if (!onCanvas) return false;
+    if (!clearOnCanvas) return false;
     point = second;
     return true;
   }, { timeout: 60_000 }).toBe(true);
@@ -121,14 +153,24 @@ test('a click on another player attacks only with Ctrl', async ({ browser }) => 
     expect(await targetOf(a)).not.toBe(enemy);
     expect(await a.evaluate(() => (window as unknown as Win).__hits)).not.toContain(id);
 
+    const ensureBothOutsideAndNear = async () => {
+      const [safeA, safeB] = await Promise.all([isSafeZone(a), isSafeZone(b)]);
+      if (safeA || safeB) {
+        await Promise.all([safeA ? walkOut(a) : Promise.resolve(), safeB ? walkOut(b) : Promise.resolve()]);
+        await walkIntoView(a, b);
+        await expect.poll(() => b.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
+      }
+    };
+
     await a.keyboard.down('Control');
     await expect(async () => {
+      await ensureBothOutsideAndNear();
       if ((await targetOf(a)) !== enemy) {
         const targetPoint = await waitForStandingTargetPoint(a, b, enemy);
         await clickAt(a, targetPoint);
       }
       await expect.poll(() => targetOf(a), { timeout: 5_000 }).toBe(enemy);
-    }).toPass({ timeout: 60_000 });
+    }).toPass({ timeout: 2 * 60_000 });
     try {
       await expect.poll(() => a.evaluate(() => (window as unknown as Win).__hits), { timeout: 30_000 }).toContain(id);
     } catch (err) {

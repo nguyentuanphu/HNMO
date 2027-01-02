@@ -814,7 +814,7 @@ public sealed class RawEditorsUiSafetyTests
             using (var navCtx = CreateNavMenuContext(HnmoSeasonInstance.SeasonSix, principal, uiPrefs, policy))
             {
                 var menu = navCtx.Render<NavMenu>();
-                menu.WaitForState(() => menu.FindAll("#nav-group-dashboard").Count == 1 && menu.FindAll(".oi-clock").Count == 0, TimeSpan.FromSeconds(10));
+                menu.WaitForState(() => menu.FindAll("#nav-group-start-here").Count == 1 && menu.FindAll(".oi-clock").Count == 0, TimeSpan.FromSeconds(10));
                 OpenAllGroups(menu);
                 Assert.That(menu.FindAll("#nav-show-advanced-tools, #nav-group-advanced-raw, a[href^='edit-config']"), Is.Empty);
             }

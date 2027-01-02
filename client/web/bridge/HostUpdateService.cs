@@ -1,5 +1,5 @@
 // The host update flow's runner in the launcher (decisions: HostUpdatePlanner.cs). It reads the static latest file once
-// a week, keeps the schedule in save/updates/host-update.json (left out of save backups, like all of save/updates, so a
+// a day (spread per server, N134), keeps the schedule in save/updates/host-update.json (left out of save backups, like all of save/updates, so a
 // rollback's restore keeps it), asks the update check (with the licence) and downloads the update before anything is
 // said in the game, then sends the in-game countdown through the admin panel of each game server program, and at its
 // end saves the players and starts the existing updater (backup, apply). Each step is written to save/logs/update.log
@@ -83,6 +83,7 @@ internal sealed class HostUpdateService
     private readonly ILogger _logger;
     private readonly Func<(bool StandaloneSharedHostMode, bool HasPlayableRealms)>? _topology;
     private readonly Func<CancellationToken, Task<(LatestRelease? Release, string? Problem, bool HubAnswered)>>? _readTrial;
+    private readonly TimeSpan _dailyOffset;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private int _started;
 
@@ -112,6 +113,7 @@ internal sealed class HostUpdateService
         this._logger = logger;
         this._topology = topology;
         this._readTrial = readTrial;
+        this._dailyOffset = HostUpdatePlanner.DailyOffset($"{Path.GetFullPath(saveDir)}|{Environment.MachineName}");
     }
 
     /// <summary>Gets the state file's path.</summary>
@@ -292,14 +294,19 @@ internal sealed class HostUpdateService
     public async Task TickAsync(bool atStart, CancellationToken cancellationToken)
     {
         var state = Load(this.StatePath);
-        if (HostUpdatePlanner.IsCheckDue(state, this._time.GetUtcNow().UtcDateTime))
+        var checkNowUtc = this._time.GetUtcNow().UtcDateTime;
+        if (HostUpdatePlanner.IsCheckDue(state, checkNowUtc, this._dailyOffset))
         {
-            // Read outside the lock (a slow network never holds the endpoints).
+            // Daily check reads ONLY the static latest file (outside the lock; no Hub call).
             var (release, problem) = await this._readLatest(cancellationToken).ConfigureAwait(false);
             var dropWithdrawnTrial = false;
+            var trialChecked = false;
             string? trialProblem = null;
-            if (this._readTrial is not null && TunnelEndpoints.ReadSignedHostReceipt(this._saveDir) is not null)
+            if (this._readTrial is not null
+                && HostUpdatePlanner.IsTrialCheckDue(state, checkNowUtc)
+                && TunnelEndpoints.ReadSignedHostReceipt(this._saveDir) is not null)
             {
+                trialChecked = true;
                 var (trialRelease, tProblem, hubAnswered) = await this._readTrial(cancellationToken).ConfigureAwait(false);
                 if (tProblem is not null)
                 {
@@ -321,6 +328,11 @@ internal sealed class HostUpdateService
             await this.MutateAsync(
                 (s, now, quiet, zone, actions) =>
                 {
+                    if (trialChecked)
+                    {
+                        s = s with { LastTrialCheckUtc = now };
+                    }
+
                     if (dropWithdrawnTrial)
                     {
                         s = HostUpdatePlanner.DropWithdrawnTrial(s, actions);
@@ -357,6 +369,32 @@ internal sealed class HostUpdateService
 
         // The state already says "preparing" or "installing" (saved), so a crash here is handled at the next start.
         var install = run == HostUpdateAction.Install;
+        if (!install
+            && this._readTrial is not null
+            && TunnelEndpoints.ReadSignedHostReceipt(this._saveDir) is not null)
+        {
+            var beforePrepare = Load(this.StatePath);
+            var nowBeforePrepare = this._time.GetUtcNow().UtcDateTime;
+            if (beforePrepare.TestVersion
+                && (beforePrepare.LastTrialCheckUtc is not { } lastTrial || nowBeforePrepare >= lastTrial + HostUpdatePlanner.CheckEvery))
+            {
+                var (trialRelease, tProblem, _) = await this._readTrial(cancellationToken).ConfigureAwait(false);
+                var trialStillOffered = tProblem is null && trialRelease is not null;
+                await this.MutateAsync(
+                    (s, now, _, _, actions) =>
+                    {
+                        s = s with { LastTrialCheckUtc = now };
+                        return trialStillOffered ? s : HostUpdatePlanner.DropWithdrawnTrial(s, actions);
+                    },
+                    cancellationToken).ConfigureAwait(false);
+                if (!trialStillOffered)
+                {
+                    this._logger.LogWarning("Host update: scheduled trial was withdrawn or Hub did not answer before prepare ({Problem}); schedule dropped.", tProblem ?? "no-offer");
+                    return;
+                }
+            }
+        }
+
         HostUpdateOutcome result;
         try
         {

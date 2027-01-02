@@ -120,7 +120,8 @@ public sealed class AccountSafetyTest
         Assert.That(engine.IsLocked("test1", sword, Now), Is.True);
         Assert.That(engine.IsLocked("test2", sword, Now), Is.False, "locks are per account");
 
-        Assert.That(engine.Unlock("test1", sword, Now), Is.EqualTo((ItemLockResult.UnlockStarted, (DateTime?)Now.AddHours(24))));
+        var afterGrace = Now.AddMinutes(11);
+        Assert.That(engine.Unlock("test1", sword, afterGrace), Is.EqualTo((ItemLockResult.UnlockStarted, (DateTime?)afterGrace.AddHours(24))));
         Assert.That(engine.Unlock("test1", sword, Now.AddHours(1)).Result, Is.EqualTo(ItemLockResult.UnlockWaiting));
         Assert.That(engine.IsLocked("test1", sword, Now.AddHours(23)), Is.True, "still locked while the unlock waits");
         Assert.That(engine.Lock("test1", sword, "Kris +7", "test1Dk", Now.AddHours(23)), Is.EqualTo(ItemLockResult.UnlockCancelled));
@@ -325,6 +326,29 @@ public sealed class AccountSafetyTest
         var item = CreateItem();
         await player.Inventory!.AddItemAsync(BagSlot, item).ConfigureAwait(false);
         Assert.That(await safety.LockItemAsync(player, false, BagSlot).ConfigureAwait(false), Is.EqualTo(ItemLockResult.Locked));
+        // Confirm instantUntil is present while inside the 10-minute grace window.
+        using (var graceJson = JsonDocument.Parse(safety.WriteState(player, null)))
+        {
+            var graceLocked = graceJson.RootElement.GetProperty("locks")[0];
+            Assert.That(graceLocked.TryGetProperty("instantUntil", out _), Is.True, "Newly locked item must expose instantUntil.");
+        }
+
+        // Move LockedAtUtc past the 10-minute grace period via Store.Update so Unlock reads the persisted backdate.
+        var engine = safety.GetEngine();
+        lock (engine.Store.Lock)
+        {
+            engine.Store.Update(
+                "owner",
+                create: false,
+                record =>
+                {
+                    record.Locks.Single().LockedAtUtc = DateTime.UtcNow.AddMinutes(-11);
+                    return (true, true);
+                },
+                false);
+        }
+        this.Save(engine);
+
         Assert.That(await safety.UnlockItemAsync(player, false, BagSlot, "1111").ConfigureAwait(false), Is.Null, "a wrong second password");
         Assert.That(await safety.UnlockItemAsync(player, false, BagSlot, "4321").ConfigureAwait(false), Is.EqualTo(ItemLockResult.UnlockStarted));
 
@@ -336,7 +360,52 @@ public sealed class AccountSafetyTest
         var locked = root.GetProperty("locks")[0];
         Assert.That((locked.GetProperty("storage").GetString(), locked.GetProperty("slot").GetInt32(), locked.GetProperty("name").GetString()), Is.EqualTo(("inventory", (int)BagSlot, "Kris")));
         Assert.That(locked.TryGetProperty("unlockAt", out _), Is.True);
+        Assert.That(locked.GetProperty("unlockAtText").GetString(), Is.Not.Null.And.Not.Empty);
+        Assert.That(locked.GetProperty("unlockAtTextVi").GetString(), Is.Not.Null.And.Not.Empty);
+        Assert.That(locked.TryGetProperty("instantUntil", out _), Is.False, "Waiting lock must not expose instantUntil.");
         Assert.That(root.GetProperty("event").GetProperty("action").GetString(), Is.EqualTo("trade"));
+    }
+
+    /// <summary>
+    /// Inside the 10-minute grace window after locking, an item unlocks immediately without waiting; after 10 minutes it starts the wait.
+    /// </summary>
+    [Test]
+    public void InstantUnlockGrace_WithinTenMinutesUnlocksImmediately_AfterTenMinutesWaits()
+    {
+        var engine = this.Engine(new AccountSafetyConfiguration { FileName = this._file, UnlockWaitHours = 24, ItemLockEnabled = true });
+        var itemId = Guid.NewGuid();
+        var t0 = new DateTime(2027, 1, 2, 12, 0, 0, DateTimeKind.Utc);
+        Assert.That(engine.Lock("grace", itemId, "Sword", "graceDk", t0), Is.EqualTo(ItemLockResult.Locked));
+
+        var lockEntry = engine.Locks("grace", t0).Single();
+        Assert.That(AccountSafetyEngine.InstantUntilOf(lockEntry, t0.AddMinutes(9)), Is.EqualTo(t0.AddMinutes(10)));
+        Assert.That(AccountSafetyEngine.InstantUntilOf(lockEntry, t0.AddMinutes(10)), Is.Null);
+
+        // Unlock at +9 min succeeds immediately.
+        var (fastResult, fastAt) = engine.Unlock("grace", itemId, t0.AddMinutes(9));
+        Assert.Multiple(() =>
+        {
+            Assert.That(fastResult, Is.EqualTo(ItemLockResult.Unlocked));
+            Assert.That(fastAt, Is.Null);
+        });
+
+        // Lock again; unlock at +10 min starts the normal 24-hour wait.
+        Assert.That(engine.Lock("grace", itemId, "Sword", "graceDk", t0), Is.EqualTo(ItemLockResult.Locked));
+        var (waitResult, waitAt) = engine.Unlock("grace", itemId, t0.AddMinutes(10));
+        Assert.Multiple(() =>
+        {
+            Assert.That(waitResult, Is.EqualTo(ItemLockResult.UnlockStarted));
+            Assert.That(waitAt, Is.EqualTo(t0.AddMinutes(10).AddHours(24)));
+        });
+
+        // Locking again while waiting only cancels the unlock and does NOT grant a new 10-minute instant grace window.
+        Assert.That(engine.Lock("grace", itemId, "Sword", "graceDk", t0.AddMinutes(11)), Is.EqualTo(ItemLockResult.UnlockCancelled));
+        var (waitAgainResult, waitAgainAt) = engine.Unlock("grace", itemId, t0.AddMinutes(12));
+        Assert.Multiple(() =>
+        {
+            Assert.That(waitAgainResult, Is.EqualTo(ItemLockResult.UnlockStarted));
+            Assert.That(waitAgainAt, Is.EqualTo(t0.AddMinutes(12).AddHours(24)));
+        });
     }
 
     private static HNMO.Persistence.BasicModel.Item CreateItem()

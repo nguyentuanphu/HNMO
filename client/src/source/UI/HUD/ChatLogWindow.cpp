@@ -19,7 +19,10 @@
 #include "UI/RmlBridge/RmlWorkspaceParticipant.h"
 #include "UI/Placement/WindowPlacement.h"
 #include "UI/Scaling/UITransform.h"
+#include "Core/Text/Utf8.h"
 #include "Core/Utilities/StringUtils.h"
+#include "Data/GameConfig/GameConfig.h"
+#include "Render/Look/CustomRanksState.h"
 #include "Render/Text/CUIRenderText.h"
 #include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/Element.h>
@@ -779,9 +782,25 @@ void mu::ui::window::CChatLogWindow::RebuildLineModel()
         ChatLogLineEntry entry;
         entry.kind = slug;
         entry.hasId = !pMsgText->GetID().empty();
-        const type_string composed = entry.hasId
-            ? pMsgText->GetID() + L" : " + pMsgText->GetText()
-            : pMsgText->GetText();
+        type_string composed;
+        if (entry.hasId)
+        {
+            const std::string senderUtf8 = Core::Text::ToUtf8(pMsgText->GetID().c_str());
+            const std::string_view activeLocale = GameConfig::GetInstance().IsVietnamese() ? "vi" : "en";
+            const std::string chatPrefix = Render::Look::GlobalCustomRanksState().ResolveChatPrefix(senderUtf8, activeLocale);
+            if (!chatPrefix.empty())
+            {
+                composed = L"[" + Core::Text::FromUtf8(chatPrefix) + L"] " + pMsgText->GetID() + L" : " + pMsgText->GetText();
+            }
+            else
+            {
+                composed = pMsgText->GetID() + L" : " + pMsgText->GetText();
+            }
+        }
+        else
+        {
+            composed = pMsgText->GetText();
+        }
         entry.text = StringUtils::WideToNarrow(composed.c_str());
         model.lines.push_back(std::move(entry));
     }

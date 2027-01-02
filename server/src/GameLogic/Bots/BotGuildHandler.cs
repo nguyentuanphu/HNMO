@@ -209,8 +209,7 @@ internal static class BotGuildHandler
             return false;
         }
 
-        await context.GuildServer.CreateGuildMemberAsync(status.GuildId, character.Id, character.Name, GuildPosition.NormalMember, context.Id).ConfigureAwait(false);
-        return true;
+        return await context.GuildServer.CreateGuildMemberAsync(status.GuildId, character.Id, character.Name, GuildPosition.NormalMember, context.Id).ConfigureAwait(false);
     }
 
     private static async ValueTask<Player?> TryFoundAsync(IGameServerContext context, Player bot)

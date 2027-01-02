@@ -99,6 +99,7 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
             var mapInitializer = new GameServerMapInitializer(gameServerDefinition, loggerFactory.CreateLogger<GameServerMapInitializer>(), dropGenerator, changeMediator);
             this._gameContext = new GameServerContext(gameServerDefinition, guildServer, eventPublisher, loginServer, friendServer, persistenceContextProvider, mapInitializer, loggerFactory, plugInManager, dropGenerator, changeMediator, mapHostLocator);
             HNMO.GameLogic.PlugIns.MapStudio.MapStudioTileSyncPlugIn.ConfigureDefaultServer(this._gameContext);
+            SharedEventRoomLifecycle.EnsureRegistered(this._gameContext);
             dropGenerator.GameContext = this._gameContext;
             this._gameContext.GameMapCreated += (_, _) => this.OnPropertyChanged(nameof(this.Context));
             this._gameContext.GameMapRemoved += (_, _) => this.OnPropertyChanged(nameof(this.Context));
@@ -208,6 +209,33 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
             this._logger.LogError("The game server is not started, because the game configuration has no item stat profile '{profileName}'. Apply the pending configuration updates on the update page of the admin panel, and start the server again after reloading the configuration.", ItemStatProfile.DefaultName);
             this.ServerState = ServerState.Stopped;
             return;
+        }
+
+        if (HNMO.GameLogic.PlugIns.ClassicRules.Active)
+        {
+            try
+            {
+                await HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.TryMigrateClassicAutoPlayAtStartAsync(
+                    this._gameContext.Configuration,
+                    persistRowAsync: async updatedRow =>
+                    {
+                        using var context = this._gameContext.PersistenceContextProvider.CreateNewConfigurationContext();
+                        var dbConfig = (await context.GetAsync<HNMO.DataModel.Configuration.GameConfiguration>().ConfigureAwait(false)).FirstOrDefault();
+                        var dbRow = dbConfig?.PlugInConfigurations.FirstOrDefault(c => c.TypeId == updatedRow.TypeId);
+                        if (dbRow is null)
+                        {
+                            return false;
+                        }
+
+                        dbRow.IsActive = updatedRow.IsActive;
+                        dbRow.CustomConfiguration = updatedRow.CustomConfiguration;
+                        return await context.SaveChangesAsync().ConfigureAwait(false);
+                    }).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                this._logger.LogWarning(ex, "Classic Auto Play one-time migration did not finish at start and will retry on next start.");
+            }
         }
 
         if (ResolvedItemStatProfile.GetWearableItemsWithoutProfile(this._gameContext.Configuration) is { Count: > 0 } itemsWithoutProfile)

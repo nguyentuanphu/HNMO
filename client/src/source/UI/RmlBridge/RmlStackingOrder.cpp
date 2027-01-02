@@ -118,6 +118,7 @@ constexpr DocumentPlacement Placements[] = {
     {"hnmo_world_bosses.rml", 6.3f, MainScene},
     {"hnmo_top_races.rml", 6.3f, MainScene},
     {"timetable_window.rml", 6.3f, MainScene},
+    {"live_events_watch.rml", 6.3f, AnyScene},
     {"lucky_number_window.rml", 6.3f, MainScene},
     {"hnmo_gift_codes.rml", 6.3f, MainScene},
     {"jewel_bank_window.rml", 6.3f, MainScene},
@@ -140,6 +141,8 @@ constexpr DocumentPlacement Placements[] = {
     {"bug_report_window.rml", 6.3f, MainScene},
     {"news_window.rml", 6.3f, MainScene},
     {"settings_window.rml", 6.3f, MainScene},
+    {"drop_guide_window.rml", 6.3f, MainScene},
+    {"teleport_npc_window.rml", 6.3f, MainScene},
     {"item_explanation.rml", 6.5f, MainScene},
     {"set_item_explanation.rml", 6.6f, MainScene},
     // CSlideWindow::GetLayerDepth() is 1.91 -- it sits under the windows, as the band did.

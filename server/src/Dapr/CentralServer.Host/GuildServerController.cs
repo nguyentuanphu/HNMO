@@ -149,7 +149,7 @@ public class GuildServerController : ControllerBase
     /// </summary>
     /// <param name="data">The guild member creation arguments.</param>
     [HttpPost(nameof(IGuildServer.CreateGuildMemberAsync))]
-    public ValueTask CreateGuildMemberAsync([FromBody] GuildMemberCreationArguments data)
+    public ValueTask<bool> CreateGuildMemberAsync([FromBody] GuildMemberCreationArguments data)
     {
         return this._guildServer.CreateGuildMemberAsync(data.GuildId, data.CharacterId, data.CharacterName, data.Role, data.ServerId);
     }

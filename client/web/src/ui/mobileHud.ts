@@ -4,6 +4,7 @@
 // the attack button with five skills on an arc, and a menu sheet (QoL row, grouped menu, the key list) for the
 // rest. It keeps #touchBar and #touchFight (restyled while it shows).
 
+import { leavePageReload } from './leaveGuard.js';
 import type { Chat, ChatKind } from '../game/chat.js';
 import type { Item } from '../game/inventory.js';
 import { skillIconSprite } from '../game/skills.js';
@@ -1315,7 +1316,7 @@ export class MobileHud {
     if (!window.confirm(labels().switchConfirm)) return;
     this.closeSheet();
     if (this.actions.switchCharacter) this.actions.switchCharacter();
-    else location.reload();
+    else leavePageReload();
   }
 
   /** A long press on a player's chat line: block / unblock, or how to report. */

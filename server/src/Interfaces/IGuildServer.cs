@@ -174,7 +174,8 @@ public interface IGuildServer
     /// <param name="characterName">The name.</param>
     /// <param name="role">The role of the member.</param>
     /// <param name="serverId">The identifier of the server on which the guild member is getting created.</param>
-    ValueTask CreateGuildMemberAsync(uint guildId, Guid characterId, string characterName, GuildPosition role, byte serverId);
+    /// <returns><c>true</c> if the member was created and saved; otherwise <c>false</c>.</returns>
+    ValueTask<bool> CreateGuildMemberAsync(uint guildId, Guid characterId, string characterName, GuildPosition role, byte serverId);
 
     /// <summary>
     /// Updates the guild member position.

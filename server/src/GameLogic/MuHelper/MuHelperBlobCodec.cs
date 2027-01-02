@@ -17,8 +17,13 @@ public static class MuHelperBlobCodec
     /// <summary>Fixed byte length of the <c>MuHelperConfigurationData.HelperData</c> payload.</summary>
     public const int BlobLength = 257;
 
+    /// <summary>Byte offset of the packed range byte (low nibble = hunting range, high nibble = obtain/pickup range).</summary>
+    public const int RangeFlagsOffset = 2;
+
+    /// <summary>Default hunting range applied once in 1.1.0 for saved blobs whose hunting range is strictly 0.</summary>
+    public const int UpgradedDefaultHuntingRange = 6;
+
     private const int PickupFlagsOffset = 1;
-    private const int RangeFlagsOffset = 2;
     private const int DistanceMinOffset = 3;
     private const int BasicSkillOffset = 5;
     private const int ActivationSkill1Offset = 7;
@@ -259,6 +264,29 @@ public static class MuHelperBlobCodec
     }
 
     /// <summary>
+    /// Upgrades a saved MU Helper blob once for 1.1.0: if the hunting range (low nibble of
+    /// <see cref="RangeFlagsOffset"/>) is strictly <c>0</c>, sets it to <see cref="UpgradedDefaultHuntingRange"/> (<c>6</c>).
+    /// Leaves <c>1..6</c>, the pickup range (high nibble), and every other byte untouched.
+    /// </summary>
+    /// <param name="blob">The saved blob to upgrade in place.</param>
+    /// <returns><c>true</c> if the byte was changed from <c>0</c> to <c>6</c>; otherwise <c>false</c>.</returns>
+    public static bool TryUpgradeHuntingRangeZeroToSix(byte[]? blob)
+    {
+        if (blob is null || blob.Length < BlobLength)
+        {
+            return false;
+        }
+
+        if ((blob[RangeFlagsOffset] & 0x0F) != 0)
+        {
+            return false;
+        }
+
+        blob[RangeFlagsOffset] = (byte)((blob[RangeFlagsOffset] & 0xF0) | UpgradedDefaultHuntingRange);
+        return true;
+    }
+
+    /// <summary>
     /// Enforces host function permissions (<paramref name="config"/>) and player VIP tier on a raw 257-byte
     /// <c>PRECEIVE_MUHELPER_DATA</c> payload by stripping any disallowed options before storage or activation.
     /// </summary>
@@ -266,8 +294,9 @@ public static class MuHelperBlobCodec
     /// <param name="config">The host's MU Helper configuration.</param>
     /// <param name="vipLevel">Player's effective VIP level (0 = Free, 1 = Bronze, 2+ = Silver/Gold).</param>
     /// <param name="vipFeatureAllowed">Whether Hub <c>payments-vip:vip</c> is allowed.</param>
+    /// <param name="preserveDisallowedHuntingRange">When <c>true</c>, keeps the player's saved hunting range nibble even if currently disallowed (runtime enforcement still clamps it).</param>
     /// <returns>The sanitized 257-byte blob.</returns>
-    public static byte[] SanitizeBlob(ReadOnlySpan<byte> rawBlob, MuHelperConfiguration config, int vipLevel, bool vipFeatureAllowed)
+    public static byte[] SanitizeBlob(ReadOnlySpan<byte> rawBlob, MuHelperConfiguration config, int vipLevel, bool vipFeatureAllowed, bool preserveDisallowedHuntingRange = false)
     {
         ArgumentNullException.ThrowIfNull(config);
         var b = new byte[BlobLength];
@@ -275,7 +304,9 @@ public static class MuHelperBlobCodec
 
         bool Allowed(UltimateFeatureMode mode) => MuHelperFeaturePolicy.IsModeAllowed(mode, config.Enabled, vipLevel, vipFeatureAllowed);
 
-        var huntingRange = Allowed(config.HuntingRangeMode) ? Math.Clamp(b[RangeFlagsOffset] & 0x0F, 0, 6) : 0;
+        var huntingRange = Allowed(config.HuntingRangeMode) || preserveDisallowedHuntingRange
+            ? Math.Clamp(b[RangeFlagsOffset] & 0x0F, 0, 6)
+            : 0;
         var obtainRange = Allowed(config.ObtainRangeMode) ? Math.Clamp((b[RangeFlagsOffset] >> 4) & 0x0F, 0, 8) : 0;
         b[RangeFlagsOffset] = (byte)((huntingRange & 0x0F) | ((obtainRange & 0x0F) << 4));
 
@@ -283,6 +314,10 @@ public static class MuHelperBlobCodec
         {
             b[BehaviorFlagsOffset] = (byte)(b[BehaviorFlagsOffset] & ~ReturnToOriginalFlag);
             WriteWord(b, DistanceMinOffset, 0);
+        }
+        else
+        {
+            WriteWord(b, DistanceMinOffset, Math.Clamp(ReadWord(b, DistanceMinOffset), 0, 999));
         }
 
         if (!Allowed(config.LongRangeCounterAttackMode))
@@ -301,12 +336,20 @@ public static class MuHelperBlobCodec
             WriteWord(b, DelayMinSkill1Offset, 0);
             b[Skill1FlagsOffset] = (byte)(b[Skill1FlagsOffset] & ~Skill1Mask);
         }
+        else
+        {
+            WriteWord(b, DelayMinSkill1Offset, Math.Clamp(ReadWord(b, DelayMinSkill1Offset), 0, 999));
+        }
 
         if (!Allowed(config.ActivationSkill2Mode))
         {
             WriteWord(b, ActivationSkill2Offset, 0);
             WriteWord(b, DelayMinSkill2Offset, 0);
             b[Skill2FlagsOffset] = (byte)(b[Skill2FlagsOffset] & ~Skill2Mask);
+        }
+        else
+        {
+            WriteWord(b, DelayMinSkill2Offset, Math.Clamp(ReadWord(b, DelayMinSkill2Offset), 0, 999));
         }
 
         if (!Allowed(config.ComboMode))
@@ -316,6 +359,7 @@ public static class MuHelperBlobCodec
 
         // Keep BuffSkill0..2, CastingBuffMin, and BuffDurationFlag in the saved blob even when BuffsMode is
         // currently locked/VIP-only; EffectiveMuHelperSettings gates them at runtime without losing player choices.
+        WriteWord(b, CastingBuffMinOffset, Math.Clamp(ReadWord(b, CastingBuffMinOffset), 0, 999));
 
         if (!Allowed(config.PartySupportMode))
         {
@@ -538,6 +582,8 @@ public static class MuHelperBlobCodec
     }
 
     private static int PercentToTenths(int percent) => Math.Clamp(percent, 0, 100) / 10 & 0x0F;
+
+    private static int ReadWord(ReadOnlySpan<byte> blob, int offset) => blob[offset] | (blob[offset + 1] << 8);
 
     private static void WriteWord(byte[] blob, int offset, int value)
     {

@@ -20,7 +20,7 @@
 1. **Back up before upgrading:** Export a `.hnmo` backup and verify your pre-update DB snapshot in `/updates` or `/db-log-retention`.
 2. **Keep folders separate:** Ensure `HNMO Server` and `HNMO-Client` remain in separate writable local folders (never UNC network paths).
 3. **Verify AdminPanel routes & language toggle:** Switch EN/VI in the top bar and confirm `/admin-guide`, `/config-helper`, and `/video-guides` load offline fallback cards cleanly.
-4. **Multi-Season smoke check:** Confirm Season 6.3, Season 9, Arena, and Classic 0.97d start cleanly and AutoPlay stays locked off in Classic 0.97d.
+4. **Multi-Season smoke check:** Confirm Season 6.3, Season 9, Arena, and Classic 0.97d start cleanly and Auto Play on Classic 0.97d is decided on `/autoplay` alone.
 5. **Re-check external keys after PC migration:** If moving to a new machine, re-enter DPAPI-encrypted SMTP, Stripe, or Discord credentials.
 
 ---
@@ -41,5 +41,5 @@
 1. **Sao lưu trước khi nâng cấp:** Xuất bản sao lưu `.hnmo` và kiểm tra bản chụp DB tự động tại `/updates` hoặc `/db-log-retention`.
 2. **Giữ tách biệt thư mục:** Đảm bảo `HNMO Server` và `HNMO-Client` nằm ở hai thư mục cục bộ có quyền ghi riêng (không dùng đường dẫn mạng UNC).
 3. **Kiểm tra AdminPanel & chuyển ngôn ngữ:** Thử chuyển EN/VI ở thanh trên cùng và mở `/admin-guide`, `/config-helper`, `/video-guides` để xác nhận thẻ hướng dẫn ngoại tuyến hiển thị đúng.
-4. **Kiểm tra nhanh 4 phiên bản:** Xác nhận Season 6.3, Season 9, Arena và Classic 0.97d khởi chạy ổn định, riêng Classic 0.97d luôn khóa tắt AutoPlay.
+4. **Kiểm tra nhanh 4 phiên bản:** Xác nhận Season 6.3, Season 9, Arena và Classic 0.97d khởi chạy ổn định; Tự động chơi trên Classic 0.97d chỉ được điều khiển tại `/autoplay`.
 5. **Nhập lại khóa nếu chuyển máy mới:** Nếu khôi phục sang PC khác, nhập lại khóa SMTP, Stripe hoặc Discord (được mã hóa DPAPI theo máy).

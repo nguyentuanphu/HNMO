@@ -45,7 +45,8 @@ public sealed record LiveEventSnapshot(
     [property: JsonPropertyName("participants")] IReadOnlyList<LiveEventParticipant> Participants,
     [property: JsonPropertyName("monsters")] IReadOnlyList<LiveEventMonster> Monsters,
     [property: JsonPropertyName("remainingSeconds")] int? RemainingSeconds = null,
-    [property: JsonPropertyName("targets")] IReadOnlyList<LiveEventTarget>? Targets = null);
+    [property: JsonPropertyName("targets")] IReadOnlyList<LiveEventTarget>? Targets = null,
+    [property: JsonPropertyName("serverId")] int ServerId = 0);
 
 /// <summary>Envelope returned by <c>GET /api/events/live</c>.</summary>
 public sealed record LiveEventStreamResponse(
@@ -268,7 +269,8 @@ public sealed class LiveEventStreamService
             participants,
             monsters,
             remainingSeconds,
-            targets);
+            targets,
+            miniGame.GameContext is IGameServerContext gs ? gs.Id : 0);
         return ValueTask.FromResult(snapshot);
     }
 

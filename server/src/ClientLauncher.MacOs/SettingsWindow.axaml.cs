@@ -234,10 +234,38 @@ public sealed partial class SettingsWindow : Window
 
         if (this._autoReportCheckBox is not null)
         {
-            this._autoReportCheckBox.Content = this._uiLanguage == LauncherLanguage.Vietnamese ? AutoReportPreference.LabelVi : AutoReportPreference.LabelEn;
-            this._autoReportCheckBox.IsChecked = AutoReportPreference.IsEnabled(this._userDataDir);
+            var isVi = this._uiLanguage == LauncherLanguage.Vietnamese;
+            this._autoReportCheckBox.Content = isVi ? AutoReportPreference.LabelVi : AutoReportPreference.LabelEn;
+            var lastAutoReportValue = AutoReportPreference.IsEnabled(this._userDataDir);
+            this._autoReportCheckBox.IsChecked = lastAutoReportValue;
+            var revertingAutoReport = false;
             this._autoReportCheckBox.IsCheckedChanged += (_, _) =>
-                AutoReportPreference.Save(this._autoReportCheckBox.IsChecked == true, this._userDataDir);
+            {
+                if (revertingAutoReport)
+                {
+                    return;
+                }
+
+                var nextValue = this._autoReportCheckBox.IsChecked == true;
+                if (AutoReportPreference.TrySave(nextValue, this._userDataDir))
+                {
+                    lastAutoReportValue = nextValue;
+                    this.SetText("AutoReportHintText", isVi ? AutoReportPreference.HintVi : AutoReportPreference.HintEn);
+                    return;
+                }
+
+                revertingAutoReport = true;
+                try
+                {
+                    this._autoReportCheckBox.IsChecked = lastAutoReportValue;
+                }
+                finally
+                {
+                    revertingAutoReport = false;
+                }
+
+                this.SetText("AutoReportHintText", isVi ? AutoReportPreference.SaveErrorVi : AutoReportPreference.SaveErrorEn);
+            };
         }
     }
 

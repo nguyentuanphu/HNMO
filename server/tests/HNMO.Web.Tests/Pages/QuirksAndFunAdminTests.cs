@@ -73,7 +73,7 @@ public sealed class QuirksAndFunAdminTests
             Assert.That(c97Open.FindAll("#classic-quirks-page"), Is.Not.Empty);
             Assert.That(s69Open.FindAll("#s69-quirks-page"), Is.Not.Empty);
             Assert.That(fldOpen.FindAll("#fun-lucky-page"), Is.Not.Empty);
-            Assert.That(sitOpen.FindAll("#public-item-trail-page"), Is.Not.Empty);
+            Assert.That(sitOpen.FindAll("#public-item-trail-page"), Is.Empty);
         });
 
         var now = new DateTimeOffset(2026, 12, 30, 11, 30, 0, TimeSpan.Zero);
@@ -157,7 +157,7 @@ public sealed class QuirksAndFunAdminTests
 
             enabledKey = QuirksAndFunAdminService.ClassicQuirksHubKey;
             var classic = ctx.Render<Classic097dQuirks>(p => p.Add(x => x.IsClassicRealm, true)).Find("#classic-quirks-page").TextContent;
-            var visibleClassicKeys = new[] { "ClassicLegacyManaShield", "ClassicAllowMuHelperAutoPlay", "ClassicAllowPost097dSkillsAndCombo" };
+            var visibleClassicKeys = new[] { "ClassicLegacyManaShield", "ClassicAllowPost097dSkillsAndCombo" };
             Assert.That(ClassicQuirksHelpEntries.All.Where(e => visibleClassicKeys.Contains(e.Key)).Select(e => Text(e.WhatItChangesEn, e.WhatItChangesVi)), Is.All.Matches<string>(classic.Contains));
 
             enabledKey = QuirksAndFunAdminService.S6S9QuirksHubKey;
@@ -198,8 +198,8 @@ public sealed class QuirksAndFunAdminTests
                 Assert.That(cut.Find("#c97-warn-mana-shield"), Is.Not.Null);
                 Assert.That(cut.FindAll("#c97-agility-bug"), Is.Empty);
                 Assert.That(cut.FindAll("#c97-plus15"), Is.Empty);
-                Assert.That(cut.Find("#c97-how-muhelper"), Is.Not.Null);
-                Assert.That(cut.Find("#c97-warn-muhelper"), Is.Not.Null);
+                Assert.That(cut.FindAll("#c97-muhelper"), Is.Empty);
+                Assert.That(cut.Find("#c97-autoplay-link").GetAttribute("href"), Is.EqualTo("/autoplay"));
                 Assert.That(cut.Find("#c97-how-skills-combo"), Is.Not.Null);
                 Assert.That(cut.Find("#c97-warn-skills-combo"), Is.Not.Null);
                 Assert.That(cut.FindAll("#c97-strict-chaos"), Is.Empty);
@@ -335,21 +335,18 @@ public sealed class QuirksAndFunAdminTests
             Assert.That(initial.RetentionDays, Is.EqualTo(7));
         });
 
-        using var ctx = new BunitContext();
-        ctx.AddAuthorization().SetAuthorized("admin").SetRoles(AdminRoles.Administrator);
-        ctx.Services.AddSingleton<NavigationHistory>();
-        ctx.Services.AddSingleton(service);
+        var ok = service.TrySavePublicItemTrail(
+            new QuirksAndFunAdminService.PublicItemTrailConfig
+            {
+                Enabled = true,
+                MaskCharacterNames = true,
+                RetentionDays = 99,
+            },
+            "s6",
+            isVi: false,
+            out var error);
 
-        var cut = ctx.Render<PublicItemTrail>(p => p.Add(x => x.SeasonCode, "s6"));
-        Assert.That(cut.Find("#sit-how-trigger"), Is.Not.Null);
-        Assert.That(cut.Find("#sit-warn-privacy"), Is.Not.Null);
-
-        cut.Find("#sit-enabled").Change(true);
-        cut.Find("#sit-mask-names").Change(true);
-        cut.Find("#sit-retention-days").Change(99);
-        cut.Find("#sit-save-btn").Click();
-
-        Assert.That(cut.Find("#sit-live-apply-toast"), Is.Not.Null);
+        Assert.That(ok, Is.True, error);
         var saved = service.LoadState().PublicItemTrail;
         var shared = trailStore.GetSeasonConfig("s6");
         Assert.Multiple(() =>
@@ -361,6 +358,13 @@ public sealed class QuirksAndFunAdminTests
             Assert.That(shared.MaskCharacterNames, Is.True);
             Assert.That(shared.RetentionDays, Is.EqualTo(30));
         });
+
+        using var ctx = new BunitContext();
+        var cut = ctx.Render<PublicItemTrail>();
+        var nav = ctx.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+        Assert.That(nav.Uri, Does.EndWith(PublicItemTrail.TargetUrl));
+        Assert.That(cut.FindAll("#sit-enabled"), Is.Empty);
+        Assert.That(cut.FindAll("#sit-save-btn"), Is.Empty);
     }
 
     /// <summary>Verifies all 6 Wave 6/7 AdminPanel pages require Administrator authorization and HostSettings defaults LMD toggles safely.</summary>
@@ -403,14 +407,14 @@ public sealed class QuirksAndFunAdminTests
         ctx.Services.AddAdminPanel110Services();
 
         var cut = ctx.Render<Classic097dQuirks>(p => p.Add(x => x.IsClassicRealm, true));
-        cut.Find("#c97-muhelper").Change(true);
+        cut.Find("#c97-mana-shield").Change(true);
         cut.Find("#c97-save-btn").Click();
 
         Assert.That(cut.Find("#c97-live-apply-toast"), Is.Not.Null);
         var saveDir = Path.GetDirectoryName(Path.GetFullPath(hostSettingsService.SettingsFilePath))!;
         var expectedPath = Path.Combine(saveDir, HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.DefaultFileName);
         var storeDoc = HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.Load(expectedPath);
-        Assert.That(storeDoc.ClassicQuirks.ClassicAllowMuHelperAutoPlay, Is.True);
+        Assert.That(storeDoc.ClassicQuirks.ClassicLegacyManaShield, Is.True);
     }
 
     /// <summary>Verifies FunLuckyMode recognizes AdminRoles.Administrator without test override and PublicItemTrail OFF does not resurrect stale local ON.</summary>

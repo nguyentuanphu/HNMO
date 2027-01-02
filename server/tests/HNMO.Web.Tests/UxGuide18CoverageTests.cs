@@ -35,6 +35,7 @@ public sealed class UxGuide18CoverageTests
         "Servers.razor",
         "RateTuning.razor",
         "Brand.razor",
+        "CustomBrandingEditor.razor", // Only leads on to the page Brand.
         "VaultChaosRewards.razor",
         "CashShopCatalog.razor",
         "AccountSafety.razor",
@@ -64,6 +65,9 @@ public sealed class UxGuide18CoverageTests
         "RankingsSettings.razor",
         "UpdatesPage.razor",
         "LoginLimits.razor",
+
+        // Only leads on to the section "Recent highlights" of the page Community.
+        "PublicItemTrail.razor",
     };
 
     /// <summary>Verifies all remaining AdminPanel pages have InfoTip EN/VI parity and 0 GitHub links (100% total coverage).</summary>

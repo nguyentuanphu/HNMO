@@ -713,6 +713,18 @@ function renderOverview(): void {
     ? ((language === 'vi' ? snapshot.vipNameVi : snapshot.vipNameEn) || `VIP ${snapshot.vipLevel}`)
     : (language === 'vi' ? 'Không' : 'None');
   root.append(node('p', t('lastSeenNote')), node('p', `VIP: ${vipLabel}`));
+  if (credentials) {
+    const marketHost = node('section');
+    marketHost.id = 'account-market';
+    marketHost.hidden = true;
+    const luckyHost = node('section');
+    luckyHost.id = 'account-lucky-number';
+    luckyHost.hidden = true;
+    root.append(marketHost, luckyHost);
+    const activeCreds = { loginName: credentials.loginName, password: credentials.password, language };
+    void import('./ui/marketWidget.js').then(({ mountMarketWidget }) => mountMarketWidget(marketHost, activeCreds)).catch(() => { marketHost.hidden = true; });
+    void import('./ui/luckyNumberWidget.js').then(({ mountLuckyNumberWidget }) => mountLuckyNumberWidget(luckyHost, () => activeCreds)).catch(() => { luckyHost.hidden = true; });
+  }
   if (playPanel) root.append(playPanel);
   if (focusedId) document.getElementById(focusedId)?.focus({ preventScroll: true });
 }

@@ -130,11 +130,17 @@ export class EventEntryWindow {
     if (!panel) return;
     const right = this.options.dockRight?.() ?? 0;
     const fitW = Math.max(right + this.dockedWidth, this.options.dockTotalWidth?.() ?? 0);
-    if (placeSeasonNineDocked(this.doc, panel, right, fitW) !== null) {
+    const s9Scale = placeSeasonNineDocked(this.doc, panel, right, fitW);
+    if (s9Scale !== null) {
       panel.style.pointerEvents = 'auto';
       this.model.text_px = nativeTextPx();
       this.model.bold_text_px = nativeTextPx();
       this.doc.update();
+      this.layoutEntryPanes(s9Scale);
+      const activeDoc = this.doc;
+      void document.fonts?.ready?.then(() => {
+        if (this.doc === activeDoc) this.layoutEntryPanes(s9Scale);
+      });
       return;
     }
     const scale = fittedPanelScale(fitW, 429, screenScale());
@@ -145,6 +151,42 @@ export class EventEntryWindow {
     this.model.text_px = nativeTextPx();
     this.model.bold_text_px = nativeTextPx();
     this.doc.update();
+    this.layoutEntryPanes(scale);
+    const activeDoc = this.doc;
+    void document.fonts?.ready?.then(() => {
+      if (this.doc === activeDoc) this.layoutEntryPanes(scale);
+    });
+  }
+
+  /** Measures the real wrapped height of #entry_description and places #entry_levels directly below it,
+   *  keeping both panes above #btn_exit so the intro text never overlaps the first level button. */
+  private layoutEntryPanes(scale: number): void {
+    const doc = this.doc;
+    if (!doc) return;
+    const desc = doc.$('#entry_description');
+    const levels = doc.$('#entry_levels');
+    if (!desc || !levels) return;
+    desc.style.height = 'auto';
+    desc.style.overflowY = '';
+    levels.style.top = '';
+    levels.style.height = '';
+    levels.style.overflowY = '';
+    const descTop = desc.offsetTop;
+    const exitBtn = doc.$('#btn_exit');
+    const footerTop = exitBtn && exitBtn.offsetTop > descTop + 80 ? exitBtn.offsetTop - 6 : 390;
+    const totalAvailPx = Math.max(0, (footerTop - descTop) * scale);
+    const gapPx = Math.round(6 * scale);
+    const minLevelsPx = Math.min(Math.round(120), Math.round(totalAvailPx * 0.45));
+    const maxDescPx = Math.max(0, totalAvailPx - gapPx - minLevelsPx);
+    const desiredDescPx = Math.ceil(desc.scrollHeight + 2);
+    const descPx = Math.min(desiredDescPx, maxDescPx);
+    desc.style.height = `${descPx}px`;
+    desc.style.overflowY = desiredDescPx > descPx + 0.5 ? 'auto' : 'hidden';
+    const levelsTopUnits = descTop + (descPx + gapPx) / scale;
+    const levelsPx = Math.max(0, (footerTop - levelsTopUnits) * scale);
+    levels.style.top = `${levelsTopUnits}px`;
+    levels.style.height = `${levelsPx}px`;
+    levels.style.overflowY = levels.scrollHeight > levelsPx + 0.5 ? 'auto' : 'hidden';
   }
 }
 

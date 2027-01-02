@@ -153,6 +153,25 @@ export class Trade {
   private offerRevision = 0;
   private confirming = false;
   private askingGold = false;
+  private sendingTradeRequest = false;
+  private sendingTradeRequestTimer: ReturnType<typeof setTimeout> | null = null;
+  private cancelling = false;
+  private cancellingTimer: ReturnType<typeof setTimeout> | null = null;
+  private moneyPending = false;
+  private moneyPendingTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private clearPending(which: 'request' | 'cancel' | 'money'): void {
+    if (which === 'request') {
+      this.sendingTradeRequest = false;
+      if (this.sendingTradeRequestTimer !== null) { clearTimeout(this.sendingTradeRequestTimer); this.sendingTradeRequestTimer = null; }
+    } else if (which === 'cancel') {
+      this.cancelling = false;
+      if (this.cancellingTimer !== null) { clearTimeout(this.cancellingTimer); this.cancellingTimer = null; }
+    } else {
+      this.moneyPending = false;
+      if (this.moneyPendingTimer !== null) { clearTimeout(this.moneyPendingTimer); this.moneyPendingTimer = null; }
+    }
+  }
 
   /** Asks another player (by object id) to trade (TradeRequest); the server forwards it if they are in view. */
   requestTrade(playerId: number): void {
@@ -161,7 +180,10 @@ export class Trade {
       this.options.message('You can use the trade command at character level 6');
       return;
     }
-    if (this.isOpen) return;
+    if (this.isOpen || this.sendingTradeRequest) return;
+    this.sendingTradeRequest = true;
+    if (this.sendingTradeRequestTimer !== null) clearTimeout(this.sendingTradeRequestTimer);
+    this.sendingTradeRequestTimer = setTimeout(() => this.clearPending('request'), 6000);
     this.connection.send('ClientToServer', 'TradeRequest', { PlayerId: playerId });
     const name = this.options.playerName?.(playerId);
     if (name) this.options.message(`You have requested ${name} to trade.`);
@@ -169,6 +191,10 @@ export class Trade {
 
   /** Cancels the open trade (TradeCancel); the server answers with TradeFinished for both players. */
   cancel(): void {
+    if (this.cancelling) return;
+    this.cancelling = true;
+    if (this.cancellingTimer !== null) clearTimeout(this.cancellingTimer);
+    this.cancellingTimer = setTimeout(() => this.clearPending('cancel'), 6000);
     this.alert = false;
     this.connection.send('ClientToServer', 'TradeCancel', {});
   }
@@ -188,20 +214,28 @@ export class Trade {
     else if (!c1) return;
     else if (code === 0x37 && bytes.length >= 4) {
       // TradeRequestAnswer: 0 declined, 1 accepted, 2 not possible now
+      this.clearPending('request');
       const partner = { name: readName(bytes, 4, 10), level: bytes.length >= 16 ? (bytes[14] << 8) | bytes[15] : 0 };
       void this.answered(bytes[3], partner);
     } else if (code === 0x38 && bytes.length >= 4) { this.offerRevision++; this.partnerRemoved(bytes[3]); }
     else if (code === 0x39 && bytes.length >= 9) { this.offerRevision++; this.partnerAdded(bytes[3], decodeItem(bytes, 4)); }
-    else if (code === 0x3a && bytes[3] === 0x01) {
+    else if (code === 0x3a) {
       // TradeMoneySetResponse: the zen asked for is in the trade
-      this.view.myGold = this.requestedGold;
-      this.itemWindows.trade.refresh();
+      this.clearPending('money');
+      if (bytes[3] === 0x01) {
+        this.view.myGold = this.requestedGold;
+        this.itemWindows.trade.refresh();
+      }
     } else if (code === 0x3b && bytes.length >= 8) {
       this.offerRevision++;
       this.view.partnerGold = u32le(bytes, 4);
       this.itemWindows.trade.refresh();
     } else if (code === 0x3c && bytes.length >= 4) this.partnerConfirmChanged(bytes[3]);
-    else if (code === 0x3d && bytes.length >= 4) this.finished(bytes[3]);
+    else if (code === 0x3d && bytes.length >= 4) {
+      this.clearPending('cancel');
+      this.clearPending('money');
+      this.finished(bytes[3]);
+    }
   }
 
   // A player asks to trade (CTrade::ProcessToReceiveTradeRequest): declined at once while the vault is
@@ -419,10 +453,13 @@ export class Trade {
 
   /** Puts an amount of zen into the trade (SetTradeMoney). */
   setGold(amount: number): void {
-    if (!this.isOpen) return;
+    if (!this.isOpen || this.moneyPending) return;
     if (amount > this.inventory.money + this.view.myGold) { this.options.message('You are short of Zen.'); return; }
     if (this.view.myConfirmed) this.uncheck(true);
     if (this.view.myGold > 0) this.view.waitUntil = performance.now() + TRADE_WAIT_MS;
+    this.moneyPending = true;
+    if (this.moneyPendingTimer !== null) clearTimeout(this.moneyPendingTimer);
+    this.moneyPendingTimer = setTimeout(() => this.clearPending('money'), 6000);
     this.requestedGold = amount;
     this.connection.send('ClientToServer', 'SetTradeMoney', { Amount: amount });
     this.itemWindows.trade.refresh();

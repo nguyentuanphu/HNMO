@@ -212,7 +212,7 @@ internal sealed record ControlServiceRequest(string Action);
 
 // InstallId: the host's choice for a backup from another HNMO folder, "takeBackup" or "keepThisFolder" (none: a backup of
 // this folder; a backup from another folder is then refused with 409 installIdChoiceRequired).
-internal sealed record ControlRestoreRequest(string FileName, string? InstallId = null, bool AllowMissingRealms = false, bool AllowLegacyUnverified = false);
+internal sealed record ControlRestoreRequest(string FileName, string? InstallId = null, bool AllowMissingRealms = false, bool AllowLegacyUnverified = false, bool AllowDatabaseNameRemap = false);
 
 internal sealed record ControlSnapshotActionRequest(string SnapshotId, bool Confirm = false);
 
@@ -1542,7 +1542,7 @@ internal static class ControlEndpoints
             });
         }
 
-        // The host update flow (owner, 12 Dec 2026; HostUpdateService.cs): a weekly look at the latest file, the banners and
+        // The host update flow (owner, 12 Dec 2026; daily since 1.1.0; HostUpdateService.cs): a daily look at the latest file, the banners and
         // the popup, and the install by itself at the host's quiet time through this updater.
         var hostUpdate = HostUpdateWiring.Map(app, updater, options, saveDir, HasHostToken, logger);
         var activeHubLink = hubLinkService ?? new HubLinkService(saveDir, () => http, logger, loopbackPortProvider: () => options.WebPort);
@@ -2689,7 +2689,8 @@ internal static class ControlEndpoints
                         allowDatabaseRestore: options.Enabled,
                         CancellationToken.None,
                         allowMissingRealms: req.AllowMissingRealms,
-                        allowLegacyUnverified: req.AllowLegacyUnverified).ConfigureAwait(false);
+                        allowLegacyUnverified: req.AllowLegacyUnverified,
+                        allowDatabaseNameRemap: req.AllowDatabaseNameRemap).ConfigureAwait(false);
                     if (!outcome.Ok)
                     {
                         return Results.Json(

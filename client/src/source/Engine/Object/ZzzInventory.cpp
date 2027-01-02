@@ -15,6 +15,8 @@
 #include "Engine/Object/ZzzInterface.h"
 #include "Engine/Object/ZzzInventory.h"
 #include "UI/Inventory/EquipmentMoveLock.h"
+#include "UI/Hnmo/HnmoDropGuideWindow.h"
+#include "Data/GameConfig/GameConfig.h"
 #include "Engine/Object/ItemOptionLines.h"
 #include "Engine/Object/ItemTooltipText.h"
 #include "Engine/Object/ItemTooltipValues.h"
@@ -51,6 +53,8 @@
 #include <cstring>
 #include "Data/GameData/ItemData/ItemModelSlots.h"
 #include "Data/GameData/ItemData/ItemDatabase.h"
+#include "Data/GameConfig/GameConfig.h"
+#include "GameLogic/Items/AccountSafetyState.h"
 #include "GameLogic/Items/ItemNameParts.h"
 #include "Data/GameData/ItemData/ItemDescriptionPlaceholders.h"
 #include "Data/GameData/ItemData/ItemTooltipLines.h"
@@ -2372,6 +2376,98 @@ static ItemTooltipBuild BuildItemTooltipText(const ITEM* ip, bool Sell, int Inve
         TextNum = g_csItemOption.RenderSetOptionListInItem(ip, TextNum, bThisisEquippedItem);
 
         TextNum = g_SocketItemMgr.AttachToolTipForSocketItem(ip, TextNum);
+
+        auto appendSafetyLines = [&](bool vault, int slot)
+        {
+            if (slot < 0)
+                return;
+            const auto safetyLines = GameLogic::Items::AccountSafety().BuildTooltipLines(
+                vault, slot, GameConfig::GetInstance().IsVietnamese());
+            for (const auto& entry : safetyLines)
+            {
+                if (TextNum >= MaxTextListRows)
+                    break;
+                if (entry.spacer)
+                {
+                    mu_swprintf(TextList[TextNum], L"\n");
+                    TextListColor[TextNum] = TEXT_COLOR_WHITE;
+                    TextBold[TextNum] = false;
+                    ++TextNum;
+                    continue;
+                }
+                mu_swprintf(TextList[TextNum], L"%.*ls", static_cast<int>(std::size(TextList[0]) - 1), entry.text.c_str());
+                switch (entry.color)
+                {
+                case GameLogic::Items::AccountSafetyTooltipColor::Aqua:
+                    TextListColor[TextNum] = TEXT_COLOR_GREEN_BLUE;
+                    break;
+                case GameLogic::Items::AccountSafetyTooltipColor::Yellow:
+                    TextListColor[TextNum] = TEXT_COLOR_YELLOW;
+                    break;
+                case GameLogic::Items::AccountSafetyTooltipColor::Red:
+                    TextListColor[TextNum] = TEXT_COLOR_RED;
+                    break;
+                default:
+                    TextListColor[TextNum] = TEXT_COLOR_WHITE;
+                    break;
+                }
+                TextBold[TextNum] = false;
+                ++TextNum;
+            }
+        };
+
+        bool safetyMatched = false;
+        auto trySafetyInGrid = [&](mu::ui::window::CInventoryCtrl* grid, bool vault)
+        {
+            if (safetyMatched || grid == nullptr)
+                return;
+            if (const ITEM* found = grid->FindItemByKey(ip->Key))
+            {
+                appendSafetyLines(vault, grid->GetIndexByItem(found));
+                safetyMatched = true;
+            }
+        };
+
+        if (mu::ui::window::CMyInventory* inventory = g_pMyInventory)
+        {
+            trySafetyInGrid(inventory->GetInventoryCtrl(), false);
+        }
+        if (!safetyMatched)
+        {
+            if (mu::ui::window::CInventoryExtension* invExt = g_pMyInventoryExt)
+            {
+                for (int i = 0; i < MAX_INVENTORY_EXT_COUNT && !safetyMatched; ++i)
+                {
+                    trySafetyInGrid(invExt->GetExtension(i), false);
+                }
+            }
+        }
+        if (!safetyMatched)
+        {
+            if (mu::ui::window::CStorageInventory* storage = g_pStorageInventory)
+            {
+                trySafetyInGrid(storage->GetInventoryCtrl(), true);
+            }
+        }
+        if (!safetyMatched)
+        {
+            if (mu::ui::window::CStorageInventoryExt* storageExt = g_pStorageInventoryExt)
+            {
+                trySafetyInGrid(storageExt->GetInventoryCtrl(), true);
+            }
+        }
+        if (!safetyMatched && CharacterMachine != nullptr)
+        {
+            for (int i = 0; i < MAX_EQUIPMENT; ++i)
+            {
+                const ITEM& equipped = CharacterMachine->Equipment[i];
+                if (equipped.Type != -1 && (ip == &equipped || (ip->Key != 0 && equipped.Key == ip->Key)))
+                {
+                    appendSafetyLines(false, i);
+                    break;
+                }
+            }
+        }
     }
 
     return ItemTooltipBuild::Lines;
@@ -2427,6 +2523,16 @@ static void RenderItemInfo(const UI::Scaling::Transform& screen, int sx, int sy,
     }
 
     ITEM_ATTRIBUTE* p = &ItemAttribute[ip->Type];
+    if (Inventype == mu::ui::window::TOOLTIP_TYPE_INVENTORY &&
+        mu::ui::hnmo::CHnmoDropGuideWindow::Instance().IsEnabled() && TextNum < 60)
+    {
+        mu_swprintf(TextList[TextNum], L"%ls",
+                    GameConfig::GetInstance().IsVietnamese() ? L"Alt+Nhấp: Xem nguồn rơi"
+                                                             : L"Alt+Click: Where does it drop");
+        TextListColor[TextNum] = TEXT_COLOR_GRAY;
+        TextBold[TextNum] = false;
+        TextNum++;
+    }
     if (!bItemTextListBoxUse)
     {
         SIZE TextSize = { 0, 0 };

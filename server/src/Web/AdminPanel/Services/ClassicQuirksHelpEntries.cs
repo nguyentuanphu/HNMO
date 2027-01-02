@@ -54,12 +54,12 @@ public static class ClassicQuirksHelpEntries
             false),
         new(
             "ClassicAllowMuHelperAutoPlay",
-            "Allow Auto Play in Classic",
-            "Cho phép Tự động chơi ở Classic",
-            "Overrides the default Classic Auto Play = OFF lock so Classic hosts can opt into Auto Play.",
-            "Gỡ khóa tắt mặc định của Tự động chơi trên Classic 0.97d để host tùy chọn bật.",
-            "LiveApply (BotsAndAutoPlay): re-locks immediately to OFF if either Hub or host toggle turns false.",
-            "Áp dụng nóng (BotsAndAutoPlay): tự khóa tắt ngay lập tức nếu công tắc Hub hoặc host tắt.",
+            "Auto Play (moved to /autoplay)",
+            "Tự động chơi (đã chuyển sang /autoplay)",
+            "Auto Play is now controlled in one place for every season, including Classic 0.97d, on the Auto Play page (/autoplay).",
+            "Tự động chơi nay chỉ được điều khiển tại một nơi cho mọi season, gồm cả Classic 0.97d, trên trang Tự động chơi (/autoplay).",
+            "This page only links to /autoplay; turning Auto Play off there turns it off immediately on Classic too.",
+            "Trang này chỉ liên kết sang /autoplay; tắt Tự động chơi tại đó sẽ tắt ngay trên Classic.",
             false),
         new(
             "ClassicAllowPost097dSkillsAndCombo",

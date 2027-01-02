@@ -25,14 +25,17 @@ using Npgsql;
 /// running game. Set <c>HNMO_TEST_POSTGRES</c> to the connection string of a disposable PostgreSQL server, with a user which
 /// may create databases, to run it. It creates a database with a unique name and drops it afterwards.
 /// </summary>
-/// <param name="classic">Whether the data is the one of Classic; otherwise, of Season 6.3.</param>
-[TestFixture(false)]
-[TestFixture(true)]
+/// <param name="season">The season key (<see cref="HnmoSeasonInstance.SeasonSix"/>, <see cref="HnmoSeasonInstance.Classic"/>, <see cref="HnmoSeasonInstance.SeasonNine"/>, or <see cref="HnmoSeasonInstance.Arena"/>).</param>
+[TestFixture(HnmoSeasonInstance.SeasonSix)]
+[TestFixture(HnmoSeasonInstance.Classic)]
+[TestFixture(HnmoSeasonInstance.SeasonNine)]
+[TestFixture(HnmoSeasonInstance.Arena)]
 [NonParallelizable]
-public class RunningGameSettingsPostgresTests(bool classic)
+public class RunningGameSettingsPostgresTests(string season)
 {
     private readonly string _databaseName = "hnmo_running_game_" + Guid.NewGuid().ToString("N");
     private IDisposable? _connectionSettings;
+    private string? _previousSeasonEnv;
     private PersistenceContextProvider _contextProvider = null!;
     private GameConfiguration _running = null!;
 
@@ -61,12 +64,14 @@ public class RunningGameSettingsPostgresTests(bool classic)
         }
 
         // Like the server program: what a page saves goes to the objects which the running game uses.
+        this._previousSeasonEnv = Environment.GetEnvironmentVariable(HnmoSeasonInstance.EnvironmentVariableName);
+        Environment.SetEnvironmentVariable(HnmoSeasonInstance.EnvironmentVariableName, season);
         PersistenceContextProvider? provider = null;
         var listener = new ConfigurationChangeListener(new Lazy<IPersistenceContextProvider>(() => provider!), IConfigurationChangePublisher.None);
         provider = new PersistenceContextProvider(new NullLoggerFactory(), listener);
         this._contextProvider = provider;
         await provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
-        if (classic)
+        if (string.Equals(season, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase))
         {
             await new Version097d.DataInitialization(provider, new NullLoggerFactory()).CreateInitialDataAsync(1, false).ConfigureAwait(false);
         }
@@ -98,6 +103,7 @@ public class RunningGameSettingsPostgresTests(bool classic)
         }
         finally
         {
+            Environment.SetEnvironmentVariable(HnmoSeasonInstance.EnvironmentVariableName, this._previousSeasonEnv);
             this._connectionSettings.Dispose();
         }
     }
@@ -113,7 +119,7 @@ public class RunningGameSettingsPostgresTests(bool classic)
         var siege = this._running.CastleSiegeConfiguration;
         var duel = this._running.DuelConfiguration;
         Assert.That(shop, Is.Not.Null);
-        if (!classic)
+        if (!string.Equals(season, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase))
         {
             Assert.That(siege, Is.Not.Null);
             Assert.That(duel, Is.Not.Null);
@@ -262,7 +268,9 @@ public class RunningGameSettingsPostgresTests(bool classic)
             using (var context = provider.CreateNewContext())
             {
                 var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
-                UpdatePlugInBase update = classic ? new EventMonsterValuesUpdatePlugIn097d() : new EventMonsterValuesUpdatePlugInSeason6();
+                UpdatePlugInBase update = string.Equals(season, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase)
+                    ? new EventMonsterValuesUpdatePlugIn097d()
+                    : new EventMonsterValuesUpdatePlugInSeason6();
                 await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
                 Assert.That(await context.SaveChangesAsync().ConfigureAwait(false), Is.True);
             }

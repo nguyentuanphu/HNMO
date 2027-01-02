@@ -199,13 +199,6 @@ public class MuHelper : AsyncDisposable
 
     private bool IsFeatureAllowed(MuHelperConfiguration configuration)
     {
-        var classicOverride = PlugIns.ClassicRules.Active
-            && Classic.ClassicQuirksEvaluator.IsCurrentToggleActive(static c => c.ClassicAllowMuHelperAutoPlay);
-        if (classicOverride)
-        {
-            return true;
-        }
-
         if (PlugIns.ClassicRules.Active && this._player.GameContext.FeaturePlugIns.GetPlugIn<MuHelperFeaturePlugIn>() is null)
         {
             return false;

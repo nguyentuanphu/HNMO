@@ -154,6 +154,21 @@ public class GuildServer : IGuildServer
         using var relationshipLock = await this._relationshipChangeLock.LockAsync().ConfigureAwait(false);
         var context = this._persistenceContextProvider.CreateNewGuildContext();
 
+        if (this._guildDictionary.Values.Any(g => string.Equals(g.Guild.Name, name, StringComparison.OrdinalIgnoreCase))
+            || await context.GuildWithNameExistsAsync(name).ConfigureAwait(false))
+        {
+            context.Dispose();
+            this._logger.LogInformation("Refused creating duplicate guild name {GuildName} for {MasterName}.", name, masterName);
+            return false;
+        }
+
+        if (this._guildDictionary.Values.Any(g => g.Members.ContainsKey(masterId)))
+        {
+            context.Dispose();
+            this._logger.LogWarning("Refused creating guild {GuildName}: {MasterName} ({MasterId}) is already in a guild.", name, masterName, masterId);
+            return false;
+        }
+
         var guild = context.CreateNew<Guild>();
         guild.Name = name;
         guild.Logo = logo;
@@ -163,8 +178,21 @@ public class GuildServer : IGuildServer
         masterGuildMemberInfo.GuildId = guild.Id;
         guild.Members.Add(masterGuildMemberInfo);
 
-        if (await context.SaveChangesAsync().ConfigureAwait(false))
+        bool saved;
+        try
         {
+            saved = await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            context.Dispose();
+            this._logger.LogWarning(ex, "Saving new guild {GuildName} for {MasterName} failed (possible duplicate name race).", name, masterName);
+            return false;
+        }
+
+        if (saved)
+        {
+            // Ownership of 'context' transfers to GuildContainer.
             var container = this.CreateGuildContainer(guild, context);
             container.SetServerId(masterId, serverId);
             container.Members[masterId].PlayerName = masterName;
@@ -173,21 +201,28 @@ public class GuildServer : IGuildServer
             return true;
         }
 
+        context.Dispose();
         return false;
     }
 
     /// <inheritdoc/>
-    public async ValueTask CreateGuildMemberAsync(uint guildId, Guid characterId, string characterName, GuildPosition role, byte serverId)
+    public async ValueTask<bool> CreateGuildMemberAsync(uint guildId, Guid characterId, string characterName, GuildPosition role, byte serverId)
     {
         using var relationshipLock = await this._relationshipChangeLock.LockAsync().ConfigureAwait(false);
         try
         {
             if (this._guildDictionary.TryGetValue(guildId, out var guild))
             {
-                if (guild.Members.ContainsKey(characterId))
+                var existingGuild = this._guildDictionary.FirstOrDefault(g => g.Value.Members.ContainsKey(characterId));
+                if (existingGuild.Value is not null)
                 {
-                    this._logger.LogWarning("Guildmember already exists: {0}", characterName);
-                    return;
+                    this._logger.LogWarning(
+                        "Guildmember {CharacterName} ({CharacterId}) already belongs to guild {ExistingGuildId}; refusing join to guild {TargetGuildId}.",
+                        characterName,
+                        characterId,
+                        existingGuild.Key,
+                        guildId);
+                    return false;
                 }
 
                 var guildMember = guild.DatabaseContext.CreateNew<GuildMember>();
@@ -196,15 +231,38 @@ public class GuildServer : IGuildServer
                 guildMember.GuildId = guild.Guild.Id;
                 guild.Guild.Members.Add(guildMember);
 
-                await guild.DatabaseContext.SaveChangesAsync().ConfigureAwait(false);
+                bool saved;
+                try
+                {
+                    saved = await guild.DatabaseContext.SaveChangesAsync().ConfigureAwait(false);
+                }
+                catch (Exception saveEx)
+                {
+                    guild.Guild.Members.Remove(guildMember);
+                    guild.DatabaseContext.Detach(guildMember);
+                    this._logger.LogError(saveEx, "Error when saving new guild member {CharacterName} ({CharacterId}) in guild {GuildId}.", characterName, characterId, guildId);
+                    return false;
+                }
+
+                if (!saved)
+                {
+                    guild.Guild.Members.Remove(guildMember);
+                    guild.DatabaseContext.Detach(guildMember);
+                    this._logger.LogWarning("Saving guild member {CharacterName} ({CharacterId}) in guild {GuildId} returned false.", characterName, characterId, guildId);
+                    return false;
+                }
+
                 guild.Members.Add(characterId, new GuildListEntry { PlayerName = characterName, PlayerPosition = guildMember.Status, ServerId = serverId });
                 await this._changePublisher.AssignGuildToPlayerAsync(serverId, characterName, new GuildMemberStatus(guildId, guildMember.Status)).ConfigureAwait(false);
+                return true;
             }
+
+            return false;
         }
         catch (Exception ex)
         {
-            // Rollback?
             this._logger.LogError(ex, "Error when creating a guild member.");
+            return false;
         }
     }
 

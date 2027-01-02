@@ -49,7 +49,7 @@ public sealed class CustomServerBrandingService
         this._filePath = string.IsNullOrWhiteSpace(filePath)
             ? ResolveDefaultPath()
             : filePath;
-        this._entitlementProvider = entitlementProvider ?? (() => IsMilestone1Unlocked(HubFeatureGate.Default.CurrentPolicy));
+        this._entitlementProvider = entitlementProvider ?? (() => HubFeatureGate.Default.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId));
         this._utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
     }
 

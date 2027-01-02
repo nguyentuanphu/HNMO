@@ -235,7 +235,8 @@ export function installAutoErrorReports(onContextLost?: (event: Event) => boolea
     const message = reason instanceof Error ? `${reason.name}: ${reason.message}` : String(reason);
     reportAutoError('rejection', message, reason instanceof Error ? reason.stack ?? '' : '');
   });
-  window.addEventListener('beforeunload', () => { leaving = true; });
+  // Real teardown happens in pagehide: setting leaving=true on beforeunload breaks
+  // error reporting if the user clicks "Stay" on the leave confirmation prompt (N129).
   window.addEventListener('pagehide', () => { leaving = true; });
   window.addEventListener('pageshow', () => { leaving = false; });
   // webglcontextlost doesn't bubble: caught on its way down.

@@ -56,9 +56,12 @@ internal sealed class HnmoBugReportCommandHandlerPlugIn : ISubPacketHandlerPlugI
             {
                 using var document = JsonDocument.Parse(packet.Length > 6 ? request.Json : "{}");
                 var root = document.RootElement;
-                category = Read(root, "category");
-                text = Read(root, "text");
-                info = Read(root, "info");
+                if (root.ValueKind == JsonValueKind.Object)
+                {
+                    category = Read(root, "category");
+                    text = Read(root, "text");
+                    info = Read(root, "info");
+                }
             }
             catch (JsonException)
             {

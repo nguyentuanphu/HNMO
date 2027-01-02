@@ -87,13 +87,13 @@ public class PageHelpTests
             using var context = new BunitContext();
             context.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("logged-in");
             var cut = context.Render<PageHelp>(parameters => parameters.Add(component => component.Text, "Text."));
-            Assert.That(cut.Find(".page-help__intro").TextContent, Is.EqualTo(AdminNavGroupIntros.For("dashboard")));
-            Assert.That(cut.Find(".page-help__intro").TextContent, Does.StartWith(language == "vi" ? "Tổng quan:" : "Dashboard:"));
+            Assert.That(cut.Find(".page-help__intro").TextContent, Is.EqualTo(AdminNavGroupIntros.For("start-here")));
+            Assert.That(cut.Find(".page-help__intro").TextContent, Does.StartWith(language == "vi" ? "Bắt đầu:" : "Start here:"));
 
             context.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("server-control");
             cut = context.Render<PageHelp>(parameters => parameters.Add(component => component.Text, "Text."));
-            Assert.That(cut.Find(".page-help__intro").TextContent, Is.EqualTo(AdminNavGroupIntros.For("profile")));
-            Assert.That(cut.Find(".page-help__intro").TextContent, Does.StartWith(language == "vi" ? "Hồ sơ Host" : "Host Profile:"));
+            Assert.That(cut.Find(".page-help__intro").TextContent, Is.EqualTo(AdminNavGroupIntros.For("connection-server")));
+            Assert.That(cut.Find(".page-help__intro").TextContent, Does.StartWith(language == "vi" ? "Kết nối & Server:" : "Connection & Server:"));
         }
         finally
         {

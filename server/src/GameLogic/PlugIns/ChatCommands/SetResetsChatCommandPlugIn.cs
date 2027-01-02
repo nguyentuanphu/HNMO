@@ -82,6 +82,7 @@ public class SetResetsChatCommandPlugIn : ChatCommandPlugInBase<SetResetsChatCom
         }
 
         targetPlayer.Attributes![Stats.Resets] = checked(arguments.Resets);
+        await targetPlayer.SendSkillRequirementsAsync().ConfigureAwait(false);
         await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.SetResetsResult), arguments.Resets).ConfigureAwait(false);
     }
 

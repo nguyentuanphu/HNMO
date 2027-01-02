@@ -26,6 +26,14 @@
     #liveButtons button:hover span { background-position-y: -29px; }
     #liveButtons button:active span { background-position-y: -58px; }
     #liveButtons button:focus-visible span { outline: 2px solid #e6d2a0; }
+    @media (max-height: 520px) {
+      #liveLine { font-size: 11px; top: max(4px, env(safe-area-inset-top)); max-width: calc(100% - 140px); }
+      #liveButtons { bottom: max(2px, env(safe-area-inset-bottom)); gap: 4px; }
+      #liveButtons button { min-height: 44px; }
+      #liveButtons span { width: 108px; height: 29px; background-size: 108px 87px; }
+      #liveButtons button:hover span { background-position-y: -29px; }
+      #liveButtons button:active span { background-position-y: -58px; }
+    }
   </style>
   <script type="importmap">
     {

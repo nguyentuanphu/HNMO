@@ -1863,9 +1863,10 @@ public static class TrayState
         string fileName,
         string? installId,
         bool allowLegacyUnverified = false,
-        bool allowMissingRealms = false)
+        bool allowMissingRealms = false,
+        bool allowDatabaseNameRemap = false)
     {
-        var body = new Dictionary<string, object>(4) { ["fileName"] = fileName };
+        var body = new Dictionary<string, object>(5) { ["fileName"] = fileName };
         if (!string.IsNullOrWhiteSpace(installId))
         {
             body["installId"] = installId;
@@ -1879,6 +1880,11 @@ public static class TrayState
         if (allowMissingRealms)
         {
             body["allowMissingRealms"] = true;
+        }
+
+        if (allowDatabaseNameRemap)
+        {
+            body["allowDatabaseNameRemap"] = true;
         }
 
         return body;
@@ -1902,9 +1908,18 @@ public static class TrayState
         return string.IsNullOrWhiteSpace(serverMessage) ? headline : $"{headline}\n\n{serverMessage.Trim()}";
     }
 
+    public static string BuildDatabaseNameMismatchRestorePrompt(string fileName, string? serverMessage, string? language = null)
+    {
+        var headline = L(
+            $"'{fileName}' was taken from a different database name. Remap it into this server's configured database?\n\nRestore it anyway?",
+            $"'{fileName}' được tạo từ một tên cơ sở dữ liệu khác. Ánh xạ nó vào cơ sở dữ liệu hiện tại của server này?\n\nVẫn khôi phục?",
+            language);
+        return string.IsNullOrWhiteSpace(serverMessage) ? headline : $"{headline}\n\n{serverMessage.Trim()}";
+    }
+
     /// <summary>
-    /// Posts <c>/api/control/restore</c>, prompting at most once for <c>legacyBackupUnverified</c> and at most once
-    /// for <c>restoreMissingRealms</c> (in either order) and chaining both flags when required.
+    /// Posts <c>/api/control/restore</c>, prompting at most once for <c>legacyBackupUnverified</c>, at most once
+    /// for <c>restoreMissingRealms</c>, and at most once for <c>restoreDatabaseNameMismatch</c> (in any order).
     /// </summary>
     public static async Task<TrayRestoreResponse> PostRestoreWithConfirmationsAsync(
         string fileName,
@@ -1912,13 +1927,15 @@ public static class TrayState
         Func<Dictionary<string, object>, Task<TrayRestoreResponse>> postAsync,
         Func<string?, bool> confirmLegacyUnverified,
         Func<string?, bool> confirmMissingRealms,
-        string? language = null)
+        string? language = null,
+        Func<string?, bool>? confirmDatabaseNameRemap = null)
     {
         var allowLegacyUnverified = false;
         var allowMissingRealms = false;
-        for (var attempt = 0; attempt < 3; attempt++)
+        var allowDatabaseNameRemap = false;
+        for (var attempt = 0; attempt < 4; attempt++)
         {
-            var body = BuildRestoreRequestBody(fileName, installId, allowLegacyUnverified, allowMissingRealms);
+            var body = BuildRestoreRequestBody(fileName, installId, allowLegacyUnverified, allowMissingRealms, allowDatabaseNameRemap);
             var res = await postAsync(body).ConfigureAwait(true);
             if (res.IsSuccess || res.StatusCode != 409)
             {
@@ -1945,6 +1962,17 @@ public static class TrayState
                 }
 
                 allowMissingRealms = true;
+                continue;
+            }
+
+            if (string.Equals(messageKey, "restoreDatabaseNameMismatch", StringComparison.Ordinal) && !allowDatabaseNameRemap && confirmDatabaseNameRemap is not null)
+            {
+                if (!confirmDatabaseNameRemap(res.ErrorMessage))
+                {
+                    return new TrayRestoreResponse(false, res.StatusCode, res.Body, null, Cancelled: true);
+                }
+
+                allowDatabaseNameRemap = true;
                 continue;
             }
 

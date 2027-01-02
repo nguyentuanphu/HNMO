@@ -165,5 +165,5 @@ test('a text with a percent sign is translated, with and without values', async 
     await setLanguage('vi');
     return ['Critical damage rate: 30%', 'Skill Damage: 212%', 'Critical damage rate: 5% (+3%)', 'Defense success rate +10%', 'Defense success rate +10%%'].map(translate);
   });
-  expect(translated).toEqual(['Tỉ lệ chí mạng: 30%', 'Sát thương kỹ năng: 212%', 'Tỉ lệ chí mạng: 5% (+3%)', 'Khả năng tránh đòn +10%', 'Khả năng tránh đòn +10%%']);
+  expect(translated).toEqual(['Tỉ lệ chí mạng: 30%', 'Sát thương kỹ năng: 212%', 'Tỉ lệ chí mạng: 5% (+3%)', 'Tỉ lệ tránh đòn +10%', 'Tỉ lệ tránh đòn +10%%']);
 });

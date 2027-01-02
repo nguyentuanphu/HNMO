@@ -831,6 +831,20 @@ async function installAllWebsiteMocks(
       ],
       findGmWinners: [{ name: 'TrackerGM', map: 'Noria' }],
     }));
+  await page.route('**/portal/lucky-number/account', (route) =>
+    fulfillJson(route, flags.luckyNumberEnabled
+      ? {
+          enabled: true,
+          allowWebsite: true,
+          roundKey: '2026-12-18',
+          minNumber: 0,
+          maxNumber: 99,
+          entryCostZen: 50000,
+          maxPicksPerDay: 2,
+          myPicks: [],
+          event: null,
+        }
+      : { enabled: false, allowWebsite: false, roundKey: '', minNumber: 0, maxNumber: 99, entryCostZen: 0, maxPicksPerDay: 0, myPicks: [], event: null }));
   await page.route('**/website/lucky-number', (route) =>
     fulfillJson(route, flags.luckyNumberEnabled
       ? {

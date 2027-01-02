@@ -155,20 +155,28 @@ internal static class DatabaseRestoreCoordinator
         return new BackupDatabaseNameMismatch(backupBase, configuredBase, combined);
     }
 
+    private static readonly string[] SeasonDatabaseSuffixes = ["_s6", "_s9", "_arena", "_classic"];
+
     private static string InferBaseDatabaseName(IReadOnlyList<string> databases, string fallbackDb)
     {
+        var hasDefaultHnmoPrefix = databases.Any(db =>
+            string.Equals(db, MainDatabaseName, StringComparison.Ordinal)
+            || db.StartsWith(MainDatabaseName + "_", StringComparison.Ordinal));
         foreach (var db in databases)
         {
-            if (!db.EndsWith("_s6", StringComparison.Ordinal)
-                && !db.EndsWith("_s9", StringComparison.Ordinal)
-                && !db.EndsWith("_arena", StringComparison.Ordinal)
-                && !db.EndsWith("_classic", StringComparison.Ordinal))
+            if (string.Equals(db, "classic", StringComparison.Ordinal)
+                && (hasDefaultHnmoPrefix || databases.Count == 1))
+            {
+                return MainDatabaseName;
+            }
+
+            if (!SeasonDatabaseSuffixes.Any(suffix => db.EndsWith(suffix, StringComparison.Ordinal)))
             {
                 return db;
             }
         }
 
-        foreach (var suffix in new[] { "_s6", "_s9", "_arena", "_classic" })
+        foreach (var suffix in SeasonDatabaseSuffixes)
         {
             if (fallbackDb.EndsWith(suffix, StringComparison.Ordinal) && fallbackDb.Length > suffix.Length)
             {
@@ -177,6 +185,118 @@ internal static class DatabaseRestoreCoordinator
         }
 
         return fallbackDb;
+    }
+
+    /// <summary>
+    /// Builds a validated mapping from backup dump section database names to the configured host database names.
+    /// When <paramref name="allowRemap"/> is <see langword="false"/>, only databases already in the configured host's
+    /// allowlist are accepted (preserving the 1.0.9 mismatch guard). When <see langword="true"/>, a backup from another
+    /// single HNMO database family (e.g., <c>hnmo</c> + <c>hnmo_s6</c>/<c>_s9</c>/<c>_arena</c>/<c>_classic</c> or a
+    /// custom base name) is mapped onto the configured host's <c>shared</c> + season databases without collisions.
+    /// </summary>
+    /// <param name="sourceDatabases">Section database names discovered in the backup dump.</param>
+    /// <param name="configuredBaseDatabaseName">Target host base database name.</param>
+    /// <param name="allowRemap">Whether cross-name remapping is permitted.</param>
+    /// <returns>Ordered dictionary mapping each source section name to its target database name.</returns>
+    public static IReadOnlyDictionary<string, string> BuildCrossDatabaseRestoreMap(
+        IReadOnlyList<string> sourceDatabases,
+        string? configuredBaseDatabaseName,
+        bool allowRemap)
+    {
+        ArgumentNullException.ThrowIfNull(sourceDatabases);
+        if (sourceDatabases.Count == 0)
+        {
+            throw new InvalidDataException("Backup dump contains no database sections.");
+        }
+
+        var targetBase = HnmoSeasonInstance.NormalizeBaseDatabaseName(configuredBaseDatabaseName);
+        if (!IsSafeIdentifierSyntax(targetBase))
+        {
+            throw new InvalidDataException($"Configured database name '{targetBase}' is not a valid PostgreSQL identifier.");
+        }
+
+        var targetAllowed = BuildAllowedDatabaseNames(targetBase);
+        var seenSources = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var db in sourceDatabases)
+        {
+            if (!IsSafeIdentifierSyntax(db))
+            {
+                throw new InvalidDataException($"Database identifier '{db}' is not a valid PostgreSQL identifier.");
+            }
+
+            if (!seenSources.Add(db))
+            {
+                throw new InvalidDataException($"Duplicate database dump section for '{db}'.");
+            }
+        }
+
+        if (sourceDatabases.All(targetAllowed.Contains))
+        {
+            return sourceDatabases.ToDictionary(db => db, db => db, StringComparer.Ordinal);
+        }
+
+        if (!allowRemap)
+        {
+            var firstDisallowed = sourceDatabases.First(db => !targetAllowed.Contains(db));
+            throw new InvalidDataException($"Database identifier '{firstDisallowed}' is not in the HNMO allowlist.");
+        }
+
+        var backupBase = InferBaseDatabaseName(sourceDatabases, sourceDatabases[0]);
+        if (!IsSafeIdentifierSyntax(backupBase))
+        {
+            throw new InvalidDataException($"Backup base database name '{backupBase}' is not a valid PostgreSQL identifier.");
+        }
+
+        var sourceAllowed = BuildAllowedDatabaseNames(backupBase);
+        var map = new Dictionary<string, string>(sourceDatabases.Count, StringComparer.Ordinal);
+        var usedTargets = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var sourceDb in sourceDatabases)
+        {
+            if (!sourceAllowed.Contains(sourceDb))
+            {
+                throw new InvalidDataException(
+                    $"Cannot remap database '{sourceDb}': backup sections do not belong to a single HNMO database family ('{backupBase}').");
+            }
+
+            string targetDb;
+            if (string.Equals(sourceDb, backupBase, StringComparison.Ordinal))
+            {
+                targetDb = targetBase;
+            }
+            else if (string.Equals(sourceDb, "classic", StringComparison.Ordinal)
+                && string.Equals(backupBase, MainDatabaseName, StringComparison.Ordinal))
+            {
+                targetDb = string.Equals(targetBase, MainDatabaseName, StringComparison.Ordinal)
+                    ? "classic"
+                    : $"{targetBase}_classic";
+            }
+            else
+            {
+                var matchedSuffix = SeasonDatabaseSuffixes.FirstOrDefault(
+                    suffix => string.Equals(sourceDb, $"{backupBase}{suffix}", StringComparison.Ordinal));
+                if (matchedSuffix is null)
+                {
+                    throw new InvalidDataException($"Cannot map source database '{sourceDb}' to target base '{targetBase}'.");
+                }
+
+                targetDb = $"{targetBase}{matchedSuffix}";
+            }
+
+            if (!IsSafeDatabaseIdentifier(targetDb, targetBase))
+            {
+                throw new InvalidDataException($"Mapped target database identifier '{targetDb}' is not in the HNMO allowlist.");
+            }
+
+            if (!usedTargets.Add(targetDb))
+            {
+                throw new InvalidDataException($"Multiple backup sections map to the same target database '{targetDb}'.");
+            }
+
+            map[sourceDb] = targetDb;
+        }
+
+        return map;
     }
 
     public static async Task<IReadOnlyList<string>> DiscoverHnmoDatabasesAsync(
@@ -268,7 +388,11 @@ internal static class DatabaseRestoreCoordinator
         return sections.Count > 0 ? sections : null;
     }
 
-    public static async Task<IReadOnlyList<string>?> InspectDumpSectionsAsync(Stream stream, CancellationToken cancellationToken, string? baseDatabaseName = null)
+    public static async Task<IReadOnlyList<string>?> InspectDumpSectionsAsync(
+        Stream stream,
+        CancellationToken cancellationToken,
+        string? baseDatabaseName = null,
+        bool allowCrossDatabaseMapping = false)
     {
         var targets = new List<string>();
         var seenDatabases = new HashSet<string>(StringComparer.Ordinal);
@@ -283,7 +407,10 @@ internal static class DatabaseRestoreCoordinator
                     throw new InvalidDataException($"Nested database dump header while inside '{currentDb}'.");
                 }
 
-                if (!IsSafeDatabaseIdentifier(db, baseDatabaseName))
+                var isAllowed = allowCrossDatabaseMapping
+                    ? IsSafeIdentifierSyntax(db)
+                    : IsSafeDatabaseIdentifier(db, baseDatabaseName);
+                if (!isAllowed)
                 {
                     throw new InvalidDataException($"Database identifier '{db}' is not in the HNMO allowlist.");
                 }
@@ -299,7 +426,10 @@ internal static class DatabaseRestoreCoordinator
             },
             onEndSection: db =>
             {
-                if (currentDb is null || !IsSafeDatabaseIdentifier(db, baseDatabaseName) || !string.Equals(currentDb, db, StringComparison.Ordinal))
+                var isAllowed = allowCrossDatabaseMapping
+                    ? IsSafeIdentifierSyntax(db)
+                    : IsSafeDatabaseIdentifier(db, baseDatabaseName);
+                if (currentDb is null || !isAllowed || !string.Equals(currentDb, db, StringComparison.Ordinal))
                 {
                     throw new InvalidDataException($"Mismatched database dump footer '{db}' (expected '{currentDb ?? "<none>"}').");
                 }
@@ -313,6 +443,11 @@ internal static class DatabaseRestoreCoordinator
         if (currentDb is not null)
         {
             throw new InvalidDataException($"Unterminated database dump section '{currentDb}'.");
+        }
+
+        if (targets.Count > 0 && allowCrossDatabaseMapping)
+        {
+            _ = BuildCrossDatabaseRestoreMap(targets, baseDatabaseName, allowRemap: true);
         }
 
         return targets.Count > 0 ? targets : null;
@@ -363,6 +498,116 @@ internal static class DatabaseRestoreCoordinator
         guard.EndSection();
     }
 
+    /// <summary>
+    /// Estimates disk space needed for a restore (backup extraction, recovery snapshot, and new database)
+    /// and returns a bilingual error message if free space is insufficient.
+    /// </summary>
+    public static (long RequiredBytes, long AvailableBytes, string? ErrorEn, string? ErrorVi) CheckRestoreDiskSpace(
+        string fullSaveDir,
+        string fileName,
+        long? freeBytesOverride = null,
+        bool hasDatabaseSql = true)
+    {
+        var backupPath = Path.Combine(fullSaveDir, "backups", fileName);
+        var backupBytes = File.Exists(backupPath) ? new FileInfo(backupPath).Length : 0L;
+        long uncompressedSqlBytes = 0L;
+        var foundSqlEntry = false;
+        if (hasDatabaseSql && File.Exists(backupPath))
+        {
+            try
+            {
+                using var zip = System.IO.Compression.ZipFile.OpenRead(backupPath);
+                var sqlEntry = zip.Entries.FirstOrDefault(e => e.FullName.Equals("database.sql", StringComparison.OrdinalIgnoreCase));
+                if (sqlEntry is not null && sqlEntry.Length > 0)
+                {
+                    uncompressedSqlBytes = sqlEntry.Length;
+                    foundSqlEntry = true;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                // Encrypted or unreadable header: fall back to conservative multiplier below.
+            }
+        }
+
+        var dbBytes = 0L;
+        if (hasDatabaseSql)
+        {
+            var dbDir = Path.Combine(fullSaveDir, "database");
+            if (Directory.Exists(dbDir))
+            {
+                try
+                {
+                    foreach (var file in Directory.EnumerateFiles(dbDir, "*", SearchOption.AllDirectories))
+                    {
+                        try
+                        {
+                            dbBytes += new FileInfo(file).Length;
+                        }
+                        catch (IOException)
+                        {
+                        }
+                        catch (UnauthorizedAccessException)
+                        {
+                        }
+                    }
+                }
+                catch (IOException)
+                {
+                }
+                catch (UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+
+        // Files-only restore skips database snapshot & SQL room.
+        // Database restore counts recovery snapshot + uncompressed SQL/new database (with index/WAL headroom) + backup save files.
+        long requiredBytes;
+        if (!hasDatabaseSql)
+        {
+            requiredBytes = backupBytes;
+        }
+        else if (foundSqlEntry)
+        {
+            requiredBytes = dbBytes + (uncompressedSqlBytes * 2L) + backupBytes;
+        }
+        else
+        {
+            requiredBytes = dbBytes + (backupBytes * 4L);
+        }
+        long availableBytes;
+        if (freeBytesOverride.HasValue)
+        {
+            availableBytes = freeBytesOverride.Value;
+        }
+        else
+        {
+            var fullPath = Path.GetFullPath(fullSaveDir);
+            if (!DiskSpaceHelper.TryGetAvailableFreeBytes(fullPath, out availableBytes))
+            {
+                return (
+                    requiredBytes,
+                    -1L,
+                    $"Could not measure free disk space for '{fullPath}'. Refusing to restore without knowing there is enough space. Nothing was changed.",
+                    $"Không thể kiểm tra dung lượng ổ đĩa trống tại '{fullPath}'. Từ chối khôi phục khi chưa biết có đủ dung lượng trống hay không. Chưa có gì bị thay đổi.");
+            }
+        }
+
+        if (requiredBytes > 0 && availableBytes < requiredBytes)
+        {
+            var needMb = Math.Max(1L, (requiredBytes + (1024L * 1024L) - 1) / (1024L * 1024L));
+            var freeMb = availableBytes / (1024L * 1024L);
+            return (
+                requiredBytes,
+                availableBytes,
+                $"Not enough free disk space to restore safely (need about {needMb} MB for backup, recovery snapshot, and new database; {freeMb} MB free). Nothing was changed.",
+                $"Không đủ dung lượng ổ đĩa trống để khôi phục an toàn (cần khoảng {needMb} MB cho bản sao lưu, ảnh chụp dự phòng và cơ sở dữ liệu mới; còn trống {freeMb} MB). Chưa có gì bị thay đổi.");
+        }
+
+        return (requiredBytes, availableBytes, null, null);
+    }
+
     public static async Task<bool> ExecuteBackupRestoreAfterStopAsync(
         string fullSaveDir,
         string fileName,
@@ -382,10 +627,17 @@ internal static class DatabaseRestoreCoordinator
         string databaseUsername = "postgres",
         bool allowMissingRealms = false,
         bool allowLegacyUnverified = false,
-        string? baseDatabaseName = null)
+        string? baseDatabaseName = null,
+        bool allowDatabaseNameRemap = false)
     {
         var mainDb = HnmoSeasonInstance.NormalizeBaseDatabaseName(baseDatabaseName);
         var s6Db = HnmoSeasonInstance.DatabaseNameFor(HnmoSeasonInstance.SeasonSix, mainDb, splitSeasonSix: true);
+        var spaceCheck = CheckRestoreDiskSpace(fullSaveDir, fileName, hasDatabaseSql: hasDatabaseSql);
+        if (spaceCheck.ErrorEn is not null)
+        {
+            throw new InvalidOperationException($"{spaceCheck.ErrorEn} / {spaceCheck.ErrorVi}");
+        }
+
         var runDir = ControlOperations.CreateRestoreSnapshotRunDirectory(fullSaveDir, out var runId, restrictDirectory);
         onActiveRunChanged?.Invoke(runId);
 
@@ -402,6 +654,7 @@ internal static class DatabaseRestoreCoordinator
             var snapshotPaths = new Dictionary<string, string>(StringComparer.Ordinal);
             var existingSet = new HashSet<string>(StringComparer.Ordinal);
             var isMultiSection = false;
+            IReadOnlyDictionary<string, string>? databaseMap = null;
 
             if (hasDatabaseSql)
             {
@@ -422,7 +675,11 @@ internal static class DatabaseRestoreCoordinator
                     async open =>
                     {
                         await using var s = open();
-                        sectionDatabases = await InspectDumpSectionsAsync(s, cancellationToken, baseDatabaseName).ConfigureAwait(false);
+                        sectionDatabases = await InspectDumpSectionsAsync(
+                            s,
+                            cancellationToken,
+                            baseDatabaseName,
+                            allowCrossDatabaseMapping: allowDatabaseNameRemap).ConfigureAwait(false);
 
                         // Read to its end before anything is changed: only what a dump of an HNMO database consists of.
                         await using var whole = open();
@@ -431,7 +688,12 @@ internal static class DatabaseRestoreCoordinator
                     encryptionKey: null,
                     allowLegacyUnverified: allowLegacyUnverified).ConfigureAwait(false);
                 isMultiSection = sectionDatabases is not null;
-                targets = sectionDatabases ?? [mainDb];
+                databaseMap = sectionDatabases is not null
+                    ? BuildCrossDatabaseRestoreMap(sectionDatabases, baseDatabaseName, allowDatabaseNameRemap)
+                    : null;
+                targets = databaseMap is not null
+                    ? sectionDatabases!.Select(db => databaseMap[db]).Distinct(StringComparer.Ordinal).ToList()
+                    : [mainDb];
                 existingDbs = await DiscoverExistingAllowlistedDatabasesAsync(
                     psql,
                     databasePort,
@@ -533,13 +795,15 @@ internal static class DatabaseRestoreCoordinator
                                 CancellationToken.None,
                                 databaseHost,
                                 databaseUsername,
-                                baseDatabaseName).ConfigureAwait(false);
+                                baseDatabaseName,
+                                databaseMap).ConfigureAwait(false);
                             dbRestored = true;
                         }
                         : null,
                     externalSnapshotRunDirectory: runDir,
                     encryptionKey: null,
-                    allowLegacyUnverified: allowLegacyUnverified).ConfigureAwait(false);
+                    allowLegacyUnverified: allowLegacyUnverified,
+                    preserveLiveDatabaseSettings: allowDatabaseNameRemap).ConfigureAwait(false);
 
                 ControlOperations.WriteRestoreSnapshotManifest(
                     runDir,
@@ -678,7 +942,8 @@ internal static class DatabaseRestoreCoordinator
         CancellationToken cancellationToken,
         string host = "127.0.0.1",
         string username = "postgres",
-        string? baseDatabaseName = null)
+        string? baseDatabaseName = null,
+        IReadOnlyDictionary<string, string>? databaseMap = null)
     {
         var mainDb = HnmoSeasonInstance.NormalizeBaseDatabaseName(baseDatabaseName);
         await using var restoreStream = openSqlStream();
@@ -717,7 +982,8 @@ internal static class DatabaseRestoreCoordinator
                 cancellationToken,
                 host,
                 username,
-                baseDatabaseName).ConfigureAwait(false);
+                baseDatabaseName,
+                databaseMap).ConfigureAwait(false);
         }
     }
 
@@ -732,32 +998,38 @@ internal static class DatabaseRestoreCoordinator
         CancellationToken cancellationToken,
         string host = "127.0.0.1",
         string username = "postgres",
-        string? baseDatabaseName = null)
+        string? baseDatabaseName = null,
+        IReadOnlyDictionary<string, string>? databaseMap = null)
     {
         ActivePsqlSession? activeSession = null;
         try
         {
             await ScanStreamBySectionAsync(
                 stream,
-                onBeginSection: async db =>
+                onBeginSection: async sourceDb =>
                 {
-                    if (!IsSafeDatabaseIdentifier(db, baseDatabaseName))
+                    var targetDb = databaseMap is not null
+                        ? (databaseMap.TryGetValue(sourceDb, out var mapped)
+                            ? mapped
+                            : throw new InvalidOperationException($"No target database mapping found for '{sourceDb}'."))
+                        : sourceDb;
+                    if (!IsSafeDatabaseIdentifier(targetDb, baseDatabaseName))
                     {
-                        throw new InvalidOperationException($"Refused non-allowlisted database name '{db}'.");
+                        throw new InvalidOperationException($"Refused non-allowlisted database name '{targetDb}'.");
                     }
 
-                    if (existingSet.Contains(db))
+                    if (existingSet.Contains(targetDb))
                     {
-                        mutatedExisting.Add(db);
+                        mutatedExisting.Add(targetDb);
                     }
                     else
                     {
-                        createdNew.Add(db);
+                        createdNew.Add(targetDb);
                     }
 
-                    await DropDatabaseIfExistsAsync(psqlPath, port, password, db, cancellationToken, host, username, baseDatabaseName).ConfigureAwait(false);
-                    await RunPsqlAsync(psqlPath, port, password, "postgres", ["-v", "ON_ERROR_STOP=1", "-c", $"CREATE DATABASE \"{db}\";"], cancellationToken, host, username).ConfigureAwait(false);
-                    activeSession = ActivePsqlSession.Start(psqlPath, port, password, db, cancellationToken, host, username);
+                    await DropDatabaseIfExistsAsync(psqlPath, port, password, targetDb, cancellationToken, host, username, baseDatabaseName).ConfigureAwait(false);
+                    await RunPsqlAsync(psqlPath, port, password, "postgres", ["-v", "ON_ERROR_STOP=1", "-c", $"CREATE DATABASE \"{targetDb}\";"], cancellationToken, host, username).ConfigureAwait(false);
+                    activeSession = ActivePsqlSession.Start(psqlPath, port, password, targetDb, cancellationToken, host, username);
                 },
                 onEndSection: async _ =>
                 {

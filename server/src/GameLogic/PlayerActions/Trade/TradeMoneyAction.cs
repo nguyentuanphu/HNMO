@@ -23,6 +23,7 @@ public class TradeMoneyAction
         if (player.PlayerState.CurrentState != PlayerState.TradeOpened)
         {
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.UncheckTradeAcceptButtonFirst)).ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<IRequestedTradeMoneyHasBeenSetPlugIn>(p => p.RequestedTradeMoneyRefusedAsync()).ConfigureAwait(false);
             return;
         }
 
@@ -32,6 +33,7 @@ public class TradeMoneyAction
         var availableMoney = (long)player.Money + player.TradingMoney;
         if (availableMoney < moneyAmount)
         {
+            await player.InvokeViewPlugInAsync<IRequestedTradeMoneyHasBeenSetPlugIn>(p => p.RequestedTradeMoneyRefusedAsync()).ConfigureAwait(false);
             return;
         }
 

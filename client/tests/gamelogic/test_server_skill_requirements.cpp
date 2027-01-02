@@ -35,3 +35,19 @@ TEST_CASE("The server's requirements replace the old ones, also above 65,535")
     requirements.Reset();
     CHECK(requirements.Find(9) == nullptr);
 }
+
+TEST_CASE("A second C2 F5 7A packet with Level = 0 replaces the cached value")
+{
+    ServerSkillRequirements requirements;
+    std::vector<std::uint8_t> first{0xC2, 0, 25, 0xF5, 0x7A, 9, 0, 80, 0};
+    first.resize(25);
+    REQUIRE(requirements.HandlePacket(first.data(), first.size()));
+    REQUIRE(requirements.Find(9) != nullptr);
+    CHECK(requirements.Find(9)->level == 80);
+
+    std::vector<std::uint8_t> second{0xC2, 0, 25, 0xF5, 0x7A, 9, 0, 0, 0};
+    second.resize(25);
+    REQUIRE(requirements.HandlePacket(second.data(), second.size()));
+    REQUIRE(requirements.Find(9) != nullptr);
+    CHECK(requirements.Find(9)->level == 0);
+}
