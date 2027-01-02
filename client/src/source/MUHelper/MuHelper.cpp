@@ -46,6 +46,8 @@ constexpr auto PICKUP_RETRY_DELAY = std::chrono::seconds(1);
 constexpr auto PICKUP_REQUEST_RETRY_DELAY = std::chrono::seconds(3);
 constexpr int MAX_PICKUP_REQUESTS = 3;
 constexpr auto TARGET_RETRY_DELAY = std::chrono::seconds(2);
+constexpr auto TARGET_NO_HIT_TIMEOUT = std::chrono::seconds(5);
+constexpr auto TARGET_NO_HIT_COOLDOWN = std::chrono::seconds(15);
 constexpr int LOOTING_HEALTH_PERCENT = 35;
 constexpr int FAR_TARGET_DISTANCE = 5;
 constexpr int MELEE_THREAT_DISTANCE = 2;
@@ -145,6 +147,7 @@ namespace MUHelper
         m_iCurrentBuffPartyIndex = 0;
         m_iCurrentHealPartyIndex = 0;
         m_iCurrentTarget = -1;
+        ResetNoHitTracking();
         m_iCurrentSkill = (ActionSkillType)m_config.aiSkill[0];
         m_iCurrentItem = MAX_ITEMS;
         m_itemRetryAt.clear();
@@ -204,6 +207,7 @@ namespace MUHelper
     {
         m_bActive = false;
         m_restartAfterTrip = false;
+        ResetNoHitTracking();
         g_ConsoleDebug->Write(MCD_NORMAL, L"[MU Helper] Stopped");
     }
 
@@ -219,6 +223,7 @@ namespace MUHelper
         _itemsLock.unlock();
         m_targetRetryAt.clear();
         m_iCurrentTarget = -1;
+        ResetNoHitTracking();
         m_iCurrentItem = MAX_ITEMS;
     }
 
@@ -506,16 +511,52 @@ namespace MUHelper
         {
             m_iCurrentTarget = -1;
         }
+        if (iTargetId == m_iNoHitTarget)
+        {
+            ResetNoHitTracking();
+        }
+    }
+
+    void CMuHelper::ResetNoHitTracking()
+    {
+        m_iNoHitTarget = -1;
+        m_noHitStartedAt = {};
+    }
+
+    void CMuHelper::MarkTargetAttacked(int iTargetId)
+    {
+        if (iTargetId == -1)
+        {
+            return;
+        }
+        if (m_iNoHitTarget != iTargetId)
+        {
+            m_iNoHitTarget = iTargetId;
+            m_noHitStartedAt = m_now;
+        }
+        else if (m_noHitStartedAt == std::chrono::steady_clock::time_point{})
+        {
+            m_noHitStartedAt = m_now;
+        }
+    }
+
+    void CMuHelper::ForgetTargetWithCooldown(int iTargetId, std::chrono::steady_clock::duration cooldown)
+    {
+        DeleteTarget(iTargetId);
+        m_targetRetryAt[iTargetId] = m_now + cooldown;
     }
 
     // An unreachable monster is re-added by its next packet; the cooldown stops the nearest-target pick from
     // choosing it again on every tick while reachable ones wait.
     void CMuHelper::ForgetTarget(int iTargetId, bool bUnreachable)
     {
-        DeleteTarget(iTargetId);
         if (bUnreachable)
         {
-            m_targetRetryAt[iTargetId] = m_now + TARGET_RETRY_DELAY;
+            ForgetTargetWithCooldown(iTargetId, TARGET_RETRY_DELAY);
+        }
+        else
+        {
+            DeleteTarget(iTargetId);
         }
     }
 
@@ -542,6 +583,8 @@ namespace MUHelper
         m_setTargetsAttacking.clear();
 
         _targetsLock.unlock();
+
+        ResetNoHitTracking();
     }
 
     int CMuHelper::ComputeDistanceByRange(int iRange)
@@ -2223,8 +2266,22 @@ namespace MUHelper
     {
         if (!SelectAttackTarget())
         {
+            ResetNoHitTracking();
             if (m_setTargets.empty())
                 m_iComboState = 0;
+            return 0;
+        }
+
+        if (m_iNoHitTarget != m_iCurrentTarget)
+        {
+            ResetNoHitTracking();
+        }
+        else if (m_noHitStartedAt != std::chrono::steady_clock::time_point{}
+                 && (m_now - m_noHitStartedAt) >= TARGET_NO_HIT_TIMEOUT)
+        {
+            const int iTimedOutTarget = m_iCurrentTarget;
+            ResetNoHitTracking();
+            ForgetTargetWithCooldown(iTimedOutTarget, TARGET_NO_HIT_COOLDOWN);
             return 0;
         }
 
@@ -2241,7 +2298,12 @@ namespace MUHelper
             {
                 const auto result = CastSkill(m_iCurrentSkill, true, m_iCurrentTarget);
                 m_attackSkills.Complete(result);
-                return result == GameLogic::Automation::SkillResult::Cast ? 1 : 0;
+                if (result == GameLogic::Automation::SkillResult::Cast)
+                {
+                    MarkTargetAttacked(m_iCurrentTarget);
+                    return 1;
+                }
+                return 0;
             }
             m_attackSkills.Complete(GameLogic::Automation::SkillResult::Refused);
         }
@@ -2250,7 +2312,12 @@ namespace MUHelper
         {
             if (!Hero->Movement)
             {
-                return SimulateBasicAttack(m_iCurrentTarget);
+                const int attacked = SimulateBasicAttack(m_iCurrentTarget);
+                if (attacked)
+                {
+                    MarkTargetAttacked(m_iCurrentTarget);
+                }
+                return attacked;
             }
         }
 
@@ -2278,6 +2345,7 @@ namespace MUHelper
 
         if (SimulateAttack((ActionSkillType)m_config.aiSkill[m_iComboState]))
         {
+            MarkTargetAttacked(m_iCurrentTarget);
             m_iComboState = (m_iComboState + 1) % 3;
         }
 
@@ -2358,6 +2426,7 @@ namespace MUHelper
         m_iSecondsAway = 0;
         m_iComboState = 0;
         m_iCurrentTarget = -1;
+        ResetNoHitTracking();
 
         return 1;
     }
@@ -2504,6 +2573,19 @@ namespace MUHelper
         if (m_bActive)
         {
             HnmoState().Stats().kills++;
+        }
+    }
+
+    void CMuHelper::RecordTargetHit(int iTargetId, int damage)
+    {
+        if (!m_bActive || damage <= 0)
+        {
+            return;
+        }
+
+        if (iTargetId == m_iNoHitTarget)
+        {
+            m_noHitStartedAt = m_now;
         }
     }
 

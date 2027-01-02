@@ -3831,6 +3831,10 @@ void ReceiveAttackDamageExtended(const BYTE* ReceiveBuffer)
     if (IsMonster(c))
     {
         MUHelper::g_MuHelper.AddTarget(Key, false);
+        if (Damage > 0)
+        {
+            MUHelper::g_MuHelper.RecordTargetHit(Key, static_cast<int>(Damage));
+        }
     }
 
     if (Data->HealthStatus == 0xFF)
