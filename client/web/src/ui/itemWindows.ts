@@ -973,13 +973,21 @@ export class ShopWindow extends ItemWindow<ShopModel> {
       repair_gold_text: '0', repair_gold_tier: 'base',
       window_close: () => onClose(),
       npc_shop_repair_click: () => onRepairMode(),
-      npc_shop_repair_all_click: () => inventory.repair(0xff, false),
+      npc_shop_repair_all_click: () => {
+        const now = Date.now();
+        if (now - this.lastRepairAllAt < 1500) return;
+        this.lastRepairAllAt = now;
+        inventory.repair(0xff, false);
+      },
     };
     super({ inventory, picked, documentName: 'npc_shop', grid: SHOP, storage: SHOP_STORAGE, model });
     this.onSell = onSell;
   }
 
   private readonly onSell: (slot: number, item: Item) => void;
+  private lastBuySlot = -1;
+  private lastBuyAt = 0;
+  private lastRepairAllAt = 0;
 
   // A click buys the item under the mouse; with a bag item on the cursor it sells that item (InventoryProcess).
   override click(event: MouseEvent): void {
@@ -995,7 +1003,13 @@ export class ShopWindow extends ItemWindow<ShopModel> {
       return;
     }
     const slot = this.itemAtGridSlot(this.gridSlotAt(this.pointOf(event)));
-    if (slot !== null) this.inventory.buy(slot);
+    if (slot !== null) {
+      const now = Date.now();
+      if (slot === this.lastBuySlot && now - this.lastBuyAt < 400) return;
+      this.lastBuySlot = slot;
+      this.lastBuyAt = now;
+      this.inventory.buy(slot);
+    }
   }
 
   override updateModel(): void {
@@ -1656,16 +1670,25 @@ export class ItemWindows {
     this.vaultEnded();
   }
 
+  private askingMoney = false;
+
   async askMoney(toVault: boolean): Promise<void> {
+    if (this.askingMoney || !this.vault.isOpen) return;
+    this.askingMoney = true;
     const question = toVault ? 'How much zen to deposit?' : 'How much zen to withdraw?';
     const session = this.vaultSession;
-    const answer = await showConfirm({
-      title: translate('Vault') ?? 'Vault',
-      lines: [translate(question) ?? question],
-      input: { numericOnly: true, maxLength: 10, initialText: '0' },
-      showCancel: true,
-      tag: 'vault-zen-dialog',
-    });
+    let answer: Awaited<ReturnType<typeof showConfirm>>;
+    try {
+      answer = await showConfirm({
+        title: translate('Vault') ?? 'Vault',
+        lines: [translate(question) ?? question],
+        input: { numericOnly: true, maxLength: 10, initialText: '0' },
+        showCancel: true,
+        tag: 'vault-zen-dialog',
+      });
+    } finally {
+      this.askingMoney = false;
+    }
     // The vault it was asked for closed (and maybe opened again) while the box was open.
     if (answer.button !== 'primary' || session !== this.vaultSession || !this.vault.isOpen) return;
     const amount = Math.floor(Number(answer.text));
