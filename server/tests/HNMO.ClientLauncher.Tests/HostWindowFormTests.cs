@@ -2438,7 +2438,8 @@ public class HostWindowFormTests
             var noAccountCard = GetPrivateField<Control>(form, "_noAccountCard");
             var refresh = typeof(HostWindowForm).GetMethod("RefreshSetupPanelVisibility", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
-            // Default: no host account, setup not completed, WebView2 available -> pane IS the whole window.
+            // Default: Ready, no host account, setup not completed, WebView2 available -> pane IS the whole window.
+            form.UpdateStatus(TrayStatus.Ready);
             form.ApplySummary(CreateSampleSummary(hostAccountReady: false));
             refresh.Invoke(form, [false]);
             Assert.That(setupPanel.Visible, Is.True);
@@ -2463,7 +2464,7 @@ public class HostWindowFormTests
             form.ApplySummary(CreateSampleSummary(hostAccountReady: true));
             Assert.That(setupPanel.Visible, Is.False);
             Assert.That(headerPanel.Visible, Is.True);
-            Assert.That(banners.Visible, Is.True);
+            Assert.That(banners.Visible, Is.False);
             Assert.That(footer.Visible, Is.True);
             Assert.That(noAccountCard.Visible, Is.False);
         }
@@ -2536,6 +2537,59 @@ public class HostWindowFormTests
             form.UpdateStatus(TrayStatus.Stopped);
             Assert.That(statusLabel.Text, Does.Contain("stopped"));
             Assert.That(stopBtn.Enabled, Is.False);
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>With WebView2 available, setup only fills the whole window when HNMO is Ready and no interrupted restore waits.</summary>
+    [Test]
+    public void HostWindowForm_WithWebViewAvailable_StartupProgressAndInterruptedRestoreWinOverFullWindowSetup()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            var setupPanel = GetPrivateField<HostSetupPanel>(form, "_setupPanel");
+            var headerPanel = GetPrivateField<Control>(form, "_headerPanel");
+            var banners = GetPrivateField<Control>(form, "_bannersContainer");
+            var footer = GetPrivateField<Control>(form, "_creditFooterPanel");
+            var noAccountCard = GetPrivateField<Control>(form, "_noAccountCard");
+            var startupCard = GetPrivateField<Control>(form, "_startupProgressCard");
+            var restoreCard = GetPrivateField<Control>(form, "_interruptedRestoreCard");
+            var refresh = typeof(HostWindowForm).GetMethod("RefreshSetupPanelVisibility", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+            // Ensure WebView2 is treated as available.
+            typeof(HostSetupPanel).GetField("_webViewAvailable", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(setupPanel, true);
+
+            // 1. Starting (first start progress) + no host account -> banners & header stay visible (do NOT hide progress).
+            form.UpdateStatus(TrayStatus.Starting);
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: false));
+            refresh.Invoke(form, [false]);
+            Assert.That(headerPanel.Visible, Is.True);
+            Assert.That(banners.Visible, Is.True);
+            Assert.That(startupCard.Visible, Is.True);
+
+            // 2. Ready + interrupted restore waiting + no host account -> "Get my data back" wins over full-window setup.
+            form.UpdateStatus(TrayStatus.Ready);
+            var restoreSummary = System.Text.Json.Nodes.JsonNode.Parse(CreateSampleSummary(hostAccountReady: false).GetRawText())!;
+            restoreSummary["interruptedRestoreId"] = "20270102T050000000Z-rescue";
+            restoreSummary["interruptedRestoreTime"] = "2027-01-02 16:00";
+            form.ApplySummary(JsonSerializer.SerializeToElement(restoreSummary));
+            refresh.Invoke(form, [false]);
+            Assert.That(headerPanel.Visible, Is.True);
+            Assert.That(banners.Visible, Is.True);
+            Assert.That(restoreCard.Visible, Is.True);
+
+            // 3. Ready + NO interrupted restore + no host account + WebView2 available -> setup pane IS the whole window.
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: false));
+            refresh.Invoke(form, [false]);
+            Assert.That(setupPanel.Visible, Is.True);
+            Assert.That(headerPanel.Visible, Is.False);
+            Assert.That(banners.Visible, Is.False);
+            Assert.That(footer.Visible, Is.False);
+            Assert.That(noAccountCard.Visible, Is.False);
         }
         finally
         {
