@@ -37,7 +37,7 @@ public enum IncidentCategory
 /// <summary>
 /// Non-blocking automatic incident reporter (<c>POST /api/telemetry/incident</c>) with strict
 /// PII/secret redaction, <c>&lt;= 64 KB</c> payload cap, <c>&lt;= 4,000 ms</c> timeout, and only when the
-/// player turned it on (<c>HNMO_TELEMETRY_AUTO_REPORT=1</c>).
+/// player or environment turned it off (<c>HNMO_TELEMETRY_AUTO_REPORT=0</c>, <c>HNMO_DEVELOPER_HUB=off</c>).
 /// </summary>
 public sealed partial class AutoIncidentReporter
 {
@@ -159,8 +159,8 @@ public sealed partial class AutoIncidentReporter
     }
 
     /// <summary>
-    /// Evaluates whether the reports are on: never by themselves, in no version, and never with
-    /// <c>HNMO_DEVELOPER_HUB=off</c> or <c>HNMO_TELEMETRY_AUTO_REPORT=0</c>.
+    /// Evaluates whether automatic error reports are on: ON by default when nothing is stored, and always OFF with
+    /// <c>explicitSetting: false</c>, <c>HNMO_DEVELOPER_HUB=off</c>, or <c>HNMO_TELEMETRY_AUTO_REPORT=0</c>.
     /// </summary>
     public static bool IsAutoReportEnabled(
         string? version,
@@ -194,7 +194,7 @@ public sealed partial class AutoIncidentReporter
             }
         }
 
-        return explicitSetting == true;
+        return explicitSetting ?? true;
     }
 
     /// <summary>Computes the deterministic lowercase 64-hex SHA-256 deduplication fingerprint.</summary>

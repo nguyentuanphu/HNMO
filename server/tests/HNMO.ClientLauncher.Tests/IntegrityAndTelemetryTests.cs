@@ -216,11 +216,14 @@ public sealed class IntegrityAndTelemetryTests
     [TestCase("1.1.0-rc.4")]
     [TestCase("1.1.0-beta.1")]
     [TestCase("1.1.0-canary.1")]
-    public void AutoReports_AreOffUntilThePlayerTurnsThemOn(string version)
+    public void AutoReports_AreOnByDefaultAndRespectOptOut(string version)
     {
         Assert.Multiple(() =>
         {
-            Assert.That(AutoIncidentReporter.IsAutoReportEnabled(version, getEnvironmentVariable: _ => null), Is.False);
+            Assert.That(AutoIncidentReporter.IsAutoReportEnabled(version, getEnvironmentVariable: _ => null), Is.True);
+            Assert.That(AutoIncidentReporter.IsAutoReportEnabled(version, explicitSetting: false, getEnvironmentVariable: _ => null), Is.False);
+            Assert.That(AutoIncidentReporter.IsAutoReportEnabled(version, getEnvironmentVariable: k => k == "HNMO_TELEMETRY_AUTO_REPORT" ? "0" : null), Is.False);
+            Assert.That(AutoIncidentReporter.IsAutoReportEnabled(version, getEnvironmentVariable: k => k == "HNMO_DEVELOPER_HUB" ? "off" : null), Is.False);
             Assert.That(AutoIncidentReporter.IsAutoReportEnabled(version, getEnvironmentVariable: k => k == "HNMO_TELEMETRY_AUTO_REPORT" ? "1" : null), Is.True);
         });
     }

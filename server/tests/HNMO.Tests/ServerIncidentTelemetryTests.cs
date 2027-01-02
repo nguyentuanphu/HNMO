@@ -240,7 +240,7 @@ public sealed class ServerIncidentTelemetryTests
         using var unreadable = new ServerIncidentTelemetry(hubUrlProvider: () => "https://hub.invalid", autoReportSettingProvider: () => throw new IOException("busy"));
         Assert.Multiple(() =>
         {
-            Assert.That(new MaintenanceSettings().AutoIncidentReportEnabled, Is.False);
+            Assert.That(new MaintenanceSettings().AutoIncidentReportEnabled, Is.True);
             Assert.That(noSwitch.IsEnabled, Is.False);
             Assert.That(switchedOff.IsEnabled, Is.False);
             Assert.That(switchedOff.IsForbidden, Is.False);
