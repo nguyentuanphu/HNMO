@@ -6,7 +6,7 @@
 //   catapult       the siege weapons (CCatapultWindow)
 // and the siege HUD on the Valley of Loren (siege_warfare.rml, CSiegeWarfare). The state is game/castleSiege.ts.
 
-import { translate } from '../i18n.js';
+import { localizedTable } from '../i18n.js';
 import { CastleSiege, GATE_NPC, NpcUpgrade, STATUE_NPC, SiegePhase, senatus, type DefenseNpc } from '../game/castleSiege.js';
 import { GuildStatus } from '../game/guild.js';
 import { centreScreen, DockedWindow, format, gold, sizedLine, syncImages, screenScale, type FieldDialogs, type SizedLine } from './fieldEventDocs.js';
@@ -14,7 +14,7 @@ import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from '
 import type { Item } from '../game/inventory.js';
 import { nativeLineHeightPx, nativeTextPx } from './nativeText.js';
 
-const T = {
+const T = localizedTable({
   GuardNPC: 'Guard NPC', OfficialSealOfKingS: 'Official seal of king: %s', None: 'None', AffiliatedGuildS: 'Affiliated guild: %s',
   Status: 'Status', Announce: 'Announce', Register: 'Register', List: 'List', StartingUUUUU: 'Starting %u-%u-%u %u : %u',
   UntillUUUUU: 'untill %u-%u-%u %u : %u', SiegePeriodIsOver: 'Siege period is over.', SiegeRegistrationPeriod: 'Siege registration period.',
@@ -27,7 +27,7 @@ const T = {
   AnnouncementAndRegistrationPeriod: 'Announcement and registration period', HasEnded: 'has ended.',
   ThisGuildIsNotRegisteredInCastleSiege: 'This guild is not registered in Castle Siege.', AbandonCastleSiege: 'Abandon Castle Siege',
   NAME: 'NAME', NoReg: 'No. Reg.', Stat: 'Stat', Order: 'Order', Camp: 'Camp', Maintain: 'Maintain', Score: 'Score', Failed: 'Failed',
-  Processing: 'Processing', DefendingTeam: 'Defending team', InvadingTeam: 'Invading team', Assist: 'Assist', get Close388() { return translate('Close') ?? 'Close'; },
+  Processing: 'Processing', DefendingTeam: 'Defending team', InvadingTeam: 'Invading team', Assist: 'Assist', Close388: 'Close',
   YouHaveNoAbility: 'You have no ability', ToAttackTheCastle: 'To attack the castle.',
   AreYouReallyWantToQuitTheSiegeWargare: 'Are you really want to quit the Siege Wargare?',
   // the senior
@@ -37,11 +37,11 @@ const T = {
   UpgradingTheDefensivePowerOfSelectedCastleGate: 'Upgrading the defensive power of selected castle gate', ToPurchaseSelectedStatue: 'To purchase selected statue',
   ToRepairSelectedStatue: 'To repair selected statue', UpgradingDurabilityOfSelectedCastleGate: 'Upgrading durability of selected castle gate',
   UpgradingDefensivePowerOfSelectedStatue: 'Upgrading defensive power of selected statue', UpgradingRecoveryPowerOfSelectedStatue: 'Upgrading recovery power of selected statue',
-  ChaosCombinationGoblinTaxRateD: 'Chaos combination Goblin tax rate %d%%', VariousNPCTaxRateD: 'Various NPC tax rate %d%%', get Apply1568() { return translate('Apply?') ?? 'Apply?'; },
+  ChaosCombinationGoblinTaxRateD: 'Chaos combination Goblin tax rate %d%%', VariousNPCTaxRateD: 'Various NPC tax rate %d%%', Apply1568: 'Apply?',
   EnterTheWithdrawalAmount: 'Enter the withdrawal amount.', SeniorNPC: 'Senior NPC',
-  CastleGate: 'Castle Gate', GuardianStatue: 'Guardian Statue', Tax: 'Tax', get Store1640() { return translate('Store') ?? 'Store'; }, PurchaseAndRepair: 'Purchase and repair',
-  get Buy1124() { return translate('Buy') ?? 'Buy'; }, Repair: 'Repair', Improve: 'Improve', DURDD: 'DUR : %s/%s', DPD: 'DP : %d', RRD: 'RR : %d%%', DURD: 'DUR +%s', get DPD1564() { return translate('DP +%d') ?? 'DP +%d'; },
-  get RRD1565() { return translate('RR +%d%%') ?? 'RR +%d%%'; }, AdjustTaxRate: 'Adjust tax rate', ChaosCombinationGoblinDD: 'Chaos combination Goblin: %d(%d)%%', NPCDD: 'NPC: %d(%d)%%',
+  CastleGate: 'Castle Gate', GuardianStatue: 'Guardian Statue', Tax: 'Tax', Store1640: 'Store', PurchaseAndRepair: 'Purchase and repair',
+  Buy1124: 'Buy', Repair: 'Repair', Improve: 'Improve', DURDD: 'DUR : %s/%s', DPD: 'DP : %d', RRD: 'RR : %d%%', DURD: 'DUR +%s', DPD1564: 'DP +%d',
+  RRD1565: 'RR +%d%%', AdjustTaxRate: 'Adjust tax rate', ChaosCombinationGoblinDD: 'Chaos combination Goblin: %d(%d)%%', NPCDD: 'NPC: %d(%d)%%',
   Apply: 'Apply', OnlyTheLordOfTheCastle: 'Only the lord of the castle', CanAdjustTheTaxRate: 'can adjust the tax rate.',
   TaxAdjustmentAvailable: 'Tax adjustment available', DuringTrucePeriod: 'during Truce Period.', MaximumTaxRates3: 'Maximum Tax rates: 3%%',
   NPCsInclude: 'NPCs include', ElfLalaPotionGirl: 'Elf Lala, Potion Girl', WizardArenaGuard: 'Wizard, Arena Guard', AndEtc: 'and etc.', Zen: 'Zen',
@@ -55,11 +55,11 @@ const T = {
   ApprovalFromTheLordOfACastleIsRequired: 'Approval from the lord of a castle is required', ForEntering: 'for entering', PleaseGoBack: 'Please go back',
   // the gate switch
   CastleGateSwitch: 'Castle Gate Switch', CanCommandToOpenOrClose: 'Can command to open or close', TheCastleGateInFront: 'the castle gate in front',
-  BeCarefulItMightBeBeneficialToTheEnemy: 'Be careful! It might be beneficial to the enemy', get Open1107() { return translate('Open') ?? 'Open'; },
+  BeCarefulItMightBeBeneficialToTheEnemy: 'Be careful! It might be beneficial to the enemy', Open1107: 'Open',
   // the catapult
   WeaponForInvadingTeam: 'Weapon for Invading team', WeaponForDefendingTeam: 'Weapon for defending team', DesiredAttackingLocation: 'Desired attacking location',
   SelectTheButtonAndPress: 'Select the button and press', ToShoot: 'To shoot.', Shoot: 'Shoot',
-} as const;
+} as const);
 
 /** What the windows read of the game. */
 export interface SiegeWindowsOptions {
