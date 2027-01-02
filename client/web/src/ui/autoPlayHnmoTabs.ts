@@ -673,6 +673,18 @@ export class AutoPlayHnmoTabs {
     this.draft = this.cloneSettings();
   }
 
+  private syncOffLevelPrefs(): void {
+    const d = this.draft;
+    this.host.prefs?.syncOffLevelSettings({
+      retreatBelowHpPercent: d.retreatHpPercent,
+      returnAfterDeath: d.autoReturnAfterDeath,
+      townTripForPotionsAndRepair: Boolean(d.returnWhenOutOfPotions || d.returnWhenBagFull || d.sellJunk),
+      autoStopMinutes: d.stopAfterMinutes,
+      jewelsToVault: d.autoDepositJewels,
+      useSdPotion: d.useSdPotion,
+    });
+  }
+
   resetToDefaults(): void {
     this.draft = { ...defaultExtrasSettings(), patrolSpots: [] };
     this.extraItemInput = '';
@@ -1313,6 +1325,7 @@ export class AutoPlayHnmoTabs {
     });
     root.querySelector('#hnmo-ap-save')?.addEventListener('click', () => {
       this.captureInputs();
+      this.syncOffLevelPrefs();
       if (this.host.onSave) this.host.onSave();
       else this.configRoot?.querySelector<HTMLElement>('#btn_save')?.click();
     });
@@ -1336,7 +1349,11 @@ export class AutoPlayHnmoTabs {
       });
     }
     root.querySelector('#uap-reset-all')?.addEventListener('click', () => this.turnExtrasOff());
-    root.querySelector('#uap-offlevel-btn')?.addEventListener('click', () => this.host.onSendOffLevel?.());
+    root.querySelector('#uap-offlevel-btn')?.addEventListener('click', () => {
+      this.captureInputs();
+      this.syncOffLevelPrefs();
+      this.host.onSendOffLevel?.();
+    });
 
     for (const row of root.querySelectorAll<HTMLElement>('[data-pref-toggle]')) {
       row.addEventListener('click', () => {
