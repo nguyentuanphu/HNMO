@@ -595,6 +595,7 @@ export class AutoPlayHnmoTabs {
 
   private draft: AutoPlayExtrasSettings;
   private extraItemInput = '';
+  private extraItemError = '';
   private activeTab: AutoPlayTabId = 0;
   /** Shares that don't make 100 yet; only complete ones go to the server. */
   private splitDraft: AutoPlaySplit | null = null;
@@ -614,6 +615,7 @@ export class AutoPlayHnmoTabs {
   resetToDefaults(): void {
     this.draft = { ...defaultExtrasSettings(), patrolSpots: [] };
     this.extraItemInput = '';
+    this.extraItemError = '';
     this.render();
   }
 
@@ -968,7 +970,7 @@ export class AutoPlayHnmoTabs {
           <button type="button" class="hnmo-seg${cfg.darkRavenMode === PetAttackMode.TOGETHER ? ' active' : ''}" data-cfg-raven="${PetAttackMode.TOGETHER}"${ravenB.disabled ? ' disabled' : ''}>${tx('Together', 'Cùng đánh')}</button>
         </div>` : ''}
       ${cfgSwitchRow('useSelfDefense', tx('Self-defense counterattack', 'Tự vệ khi bị người chơi đánh') + selfDef.tag, cfg.useSelfDefense, selfDef.disabled)}
-      ${feat.combo ? cfgSwitchRow('useCombo', tx('Combo', 'Combo') + comboB.tag, cfg.useCombo, comboB.disabled) : ''}
+      ${feat.combo && currentSeason() !== 'classic' ? cfgSwitchRow('useCombo', tx('Combo', 'Combo') + comboB.tag, cfg.useCombo, comboB.disabled) : ''}
       ${cfgSwitchRow('fallbackBasicAttack', tx('Basic attack fallback', 'Đánh thường dự phòng') + fallB.tag, cfg.fallbackBasicAttack, fallB.disabled)}
       <div class="hnmo-divider"></div>
       <label class="hnmo-row${retOrig.disabled ? ' disabled' : ''}">
@@ -1023,8 +1025,8 @@ export class AutoPlayHnmoTabs {
       ${uapSwitchRow('useManaPotion', tx('Auto-drink Mana Potion', 'Tự uống Bình Mana') + pot.tag, d.useManaPotion, pot.disabled)}
       ${uapNumberRow('manaThreshold', tx('Drink mana below (%)', 'Uống mana khi còn dưới (%)'), d.manaThreshold, 0, 99, pot.disabled)}
       ${uapNumberRow('manaPotionsToBuy', tx('Mana potions to buy', 'Số Bình Mana cần mua'), d.manaPotionsToBuy, 0, 255, pot.disabled)}
-      ${uapSwitchRow('useSdPotion', tx('Auto-drink SD Potion', 'Tự uống Bình SD') + pot.tag, d.useSdPotion, pot.disabled)}
-      ${uapNumberRow('sdThreshold', tx('Drink SD below (%)', 'Uống SD khi còn dưới (%)'), d.sdThreshold, 0, 99, pot.disabled)}
+      ${currentSeason() === 'classic' ? '' : uapSwitchRow('useSdPotion', tx('Auto-drink SD Potion', 'Tự uống Bình SD') + pot.tag, d.useSdPotion, pot.disabled)}
+      ${currentSeason() === 'classic' ? '' : uapNumberRow('sdThreshold', tx('Drink SD below (%)', 'Uống SD khi còn dưới (%)'), d.sdThreshold, 0, 99, pot.disabled)}
       ${extrasSwitchRow('returnWhenOutOfPotions', tx('Back to town when out of HP potions', 'Về thành khi hết Bình Máu') + town.tag, d.returnWhenOutOfPotions, town.disabled)}
       ${extrasNumberRow('potionsToBuy', tx('Healing potions to buy', 'Số Bình Máu cần mua'), d.potionsToBuy, 0, 255, town.disabled)}
       ${uapNumberRow('retreatHpPercent', tx('Retreat when HP below (%)', 'Về thành khi máu dưới (%)') + surv.tag, d.retreatHpPercent, 0, 90, surv.disabled)}
@@ -1090,6 +1092,7 @@ export class AutoPlayHnmoTabs {
           <input type="text" id="hnmo-extra-item-input" class="hnmo-text" maxlength="50" placeholder="${tx('Item name...', 'Tên vật phẩm...')}" value="${escapeHtml(this.extraItemInput)}"${pExtra.disabled ? ' disabled' : ''}/>
           <button type="button" id="hnmo-extra-add" class="hnmo-btn"${pExtra.disabled ? ' disabled' : ''}>${tx('Add', 'Thêm')}</button>
         </div>
+        ${this.extraItemError ? `<div class="hnmo-sublabel" id="hnmo-extra-item-error" style="color:#ff8080">${escapeHtml(this.extraItemError)}</div>` : ''}
         <div class="hnmo-sublabel">${cfg.extraItems.length} / 12</div>
         <div class="hnmo-extra-list">
           ${cfg.extraItems.map((name, i) => `<div class="hnmo-extra-chip"><span>${escapeHtml(name)}</span><button type="button" data-cfg-del-item="${i}"${pExtra.disabled ? ' disabled' : ''}>×</button></div>`).join('')}
@@ -1120,7 +1123,7 @@ export class AutoPlayHnmoTabs {
     return `<div class="hnmo-col">
       <div class="hnmo-sec-title">${tx('Character Self-Care', 'Tự lo cho nhân vật')}</div>
       ${p?.allowAutoReset ? prefSwitchRow('autoReset', tx('Auto reset', 'Tự reset'), p.autoReset, tx('When the level and the cost for it are there', 'Khi đủ cấp và đủ chi phí')) : ''}
-      ${p?.allowAutoReset ? `<label class="hnmo-row"><span class="hnmo-lbl-wrap"><span class="hnmo-label">${p.autoResetStopAt > 0 ? tx(`Stops at reset ${p.autoResetStopAt}`, `Dừng ở lần reset ${p.autoResetStopAt}`) : tx('Stops at reset (0 = no limit)', 'Dừng ở lần reset (0 = không giới hạn)')}</span></span><input type="number" class="hnmo-num" data-pref-num="autoResetStopAt" min="0" value="${p.autoResetStopAt}"/></label>` : ''}
+      ${p?.allowAutoReset ? `<label class="hnmo-row"><span class="hnmo-lbl-wrap"><span class="hnmo-label">${p.autoResetStopAt > 0 ? tx(`Stops at reset ${p.autoResetStopAt}`, `Dừng ở lần reset ${p.autoResetStopAt}`) : tx('Stops at reset (0 = no limit)', 'Dừng ở lần reset (0 = không giới hạn)')}</span></span><input type="number" class="hnmo-num" data-pref-num="autoResetStopAt" min="0" max="999999" value="${p.autoResetStopAt}"/></label>` : ''}
       ${p?.allowAutoStat ? prefSwitchRow('autoStatEnabled', tx('Auto add stats', 'Tự cộng điểm'), p.autoStatEnabled, p.autoStatEnabled ? '' : tx('You choose how the points are split', 'Mình chọn tỉ lệ chia điểm')) : ''}
       ${p?.allowAutoStat && p.autoStatEnabled ? this.renderSplitHtml(p) : ''}
       ${p?.allowAutoMapProgression ? prefSwitchRow('autoMapProgression', tx('Auto change map by level', 'Tự đổi map theo cấp'), p.autoMapProgression) : ''}
@@ -1297,7 +1300,7 @@ export class AutoPlayHnmoTabs {
         const prefs = this.host.prefs;
         if (!prefs) return;
         this.captureInputs();
-        prefs.setAutoResetStopAt(Number(input.value) || 0);
+        prefs.setAutoResetStopAt(Math.max(0, Math.min(999999, Math.floor(Number(input.value) || 0))));
       });
     }
 
@@ -1428,6 +1431,17 @@ export class AutoPlayHnmoTabs {
         this.captureInputs();
         const name = this.extraItemInput.trim();
         if (!name) return;
+        if (cfg.extraItems.length >= 12) {
+          this.extraItemError = tx('Maximum 12 extra items reached.', 'Đã đạt tối đa 12 vật phẩm.');
+          this.render();
+          return;
+        }
+        if (new TextEncoder().encode(name).length > 14) {
+          this.extraItemError = tx('Item name must be 14 UTF-8 bytes or fewer.', 'Tên vật phẩm tối đa 14 byte UTF-8.');
+          this.render();
+          return;
+        }
+        this.extraItemError = '';
         cfg.extraItems = normalizeExtraItems([...cfg.extraItems, name]);
         this.extraItemInput = '';
         this.render();
@@ -1437,6 +1451,7 @@ export class AutoPlayHnmoTabs {
           if (btn.disabled) return;
           this.captureInputs();
           cfg.extraItems.splice(Number(btn.dataset.cfgDelItem), 1);
+          this.extraItemError = '';
           this.render();
         });
       }
