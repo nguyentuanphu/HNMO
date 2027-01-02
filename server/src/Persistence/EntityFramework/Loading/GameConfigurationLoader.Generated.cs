@@ -16,7 +16,7 @@ internal sealed partial class GameConfigurationLoader
         "select \"Id\", \"AncientDropLevelBonus\", \"AreaSkillHitsPlayer\", \"CashShopConfigurationId\", \"CastleSiegeConfigurationId\", \"CharacterNameRegex\", \"ClampMoneyOnPickup\", \"DamagePerOneItemDurability\", \"DamagePerOnePetDurability\", \"DuelConfigurationId\", \"ExcellentDropLevelBonus\", \"ExcellentItemDropLevelDelta\", \"ExperienceFormula\", \"ExperienceRate\", \"HitsPerOneItemDurability\", \"InfoRange\", \"ItemDropDuration\", \"LetterSendPrice\", \"MasterExperienceFormula\", \"MasterExperienceRate\", \"MaximumCharactersPerAccount\", \"MaximumInventoryMoney\", \"MaximumItemOptionLevelDrop\", \"MaximumLetters\", \"MaximumLevel\", \"MaximumMasterLevel\", \"MaximumPartySize\", \"MaximumPasswordLength\", \"MaximumVaultMoney\", \"MinimumMonsterLevelForMasterExperience\", \"MoneyDropDuration\", \"PreventExperienceOverflow\", \"RecoveryInterval\", \"ShouldDropMoney\" from config.\"GameConfiguration\"",
         "select \"Id\", \"Description\", \"Designation\", \"GameConfigurationId\", \"MaximumValue\" from config.\"AttributeDefinition\"",
         "select \"Id\", \"BannerSaleZone\", \"BannerYear\", \"BannerYearId\", \"ScriptSaleZone\", \"ScriptYear\", \"ScriptYearId\" from config.\"CashShopConfiguration\"",
-        "select \"Id\", \"CashShopConfigurationId\", \"CoinType\", \"IsBundle\", \"IsForSale\", \"IsGiftable\", \"Name\", \"PackageSequence\", \"Price\" from config.\"CashShopPackage\"",
+        "select \"Id\", \"CashShopConfigurationId\", \"CoinType\", \"IsBundle\", \"IsForSale\", \"IsGiftable\", \"Name\", \"PackageSequence\", \"Price\", \"SaleEndUtc\", \"SaleStartUtc\" from config.\"CashShopPackage\"",
         "select \"Id\", \"CashShopPackageId\", \"Duration\", \"ItemDefinitionId\", \"ItemLevel\", \"Price\", \"PriceSequence\", \"ProductSequence\", \"Quantity\" from config.\"CashShopProduct\"",
         "select \"Id\", \"AttackRespawnAreaId\", \"CastleSiegeMapDefinitionId\", \"CrownHoldTimeSeconds\", \"DefenseRespawnAreaId\", \"Enabled\", \"GateBuyPrice\", \"GateRepairCostPerHealthPoint\", \"GuildScoreCastleSiege\", \"GuildScoreCastleSiegeMembers\", \"LandOfTrialsMapDefinitionId\", \"LordsMixEnabled\", \"LordsMixLimit\", \"LordsMixLimitPeriod\", \"MaxAttackingGuilds\", \"ParticipantRewardMinSeconds\", \"RegisterMinLevel\", \"RegisterMinMembers\", \"RepairCostPerUpgradeLevel\", \"RewardItemDefinitionId\", \"SignOfLordItemDefinitionId\", \"SignOfLordItemLevel\", \"StatueBuyPrice\", \"StatueRepairCostPerHealthPoint\" from config.\"CastleSiegeConfiguration\"",
         "select \"Id\", \"CastleSiegeConfigurationId\", \"CastleSiegeConfigurationId1\", \"X1\", \"X2\", \"Y1\", \"Y2\" from config.\"CastleSiegeZoneDefinition\"",
@@ -456,6 +456,8 @@ internal sealed partial class GameConfigurationLoader
             entity.Name = reader.IsDBNull(6) ? default : new global::HNMO.Interfaces.LocalizedString(reader.GetString(6));
             entity.PackageSequence = reader.GetInt32(7);
             entity.Price = reader.GetInt32(8);
+            if (!reader.IsDBNull(9)) { entity.SaleEndUtc = reader.GetDateTime(9); }
+            if (!reader.IsDBNull(10)) { entity.SaleStartUtc = reader.GetDateTime(10); }
             this._CashShopPackage[entity.Id] = entity;
             this._CashShopPackageRows.Add((entity, reader.IsDBNull(1) ? null : reader.GetGuid(1)));
         }

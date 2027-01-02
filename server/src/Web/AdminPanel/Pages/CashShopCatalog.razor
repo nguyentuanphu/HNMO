@@ -487,6 +487,28 @@
                                 <label class="form-label" for="packageSequence">@Resources.CashShopPackageSequence</label>
                                 <InputNumber class="form-control" id="packageSequence" @bind-Value="package.PackageSequence" disabled="@(!this._numbers.CanEdit(package))" />
                             </div>
+                            <div>
+                                <label class="form-label" for="saleStartLocal">@L("Sale start (optional)", "Bắt đầu bán (tùy chọn)")</label>
+                                <input class="form-control"
+                                       id="saleStartLocal"
+                                       type="datetime-local"
+                                       title="@L("When this package starts being sold, in the host time zone. Leave empty for no start limit.", "Thời điểm gói bắt đầu mở bán theo múi giờ máy chủ. Để trống nếu không giới hạn bắt đầu.")"
+                                       value="@FormatHostLocalInput(package.SaleStartUtc)"
+                                       @onchange="e => this.SetSaleStartLocal(package, e.Value?.ToString())" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="saleEndLocal">@L("Sale end (optional)", "Kết thúc bán (tùy chọn)")</label>
+                                <input class="form-control"
+                                       id="saleEndLocal"
+                                       type="datetime-local"
+                                       title="@L("When this package stops being sold, in the host time zone. Leave empty for no end limit.", "Thời điểm gói ngừng bán theo múi giờ máy chủ. Để trống nếu không giới hạn kết thúc.")"
+                                       value="@FormatHostLocalInput(package.SaleEndUtc)"
+                                       @onchange="e => this.SetSaleEndLocal(package, e.Value?.ToString())" />
+                            </div>
+                            <p class="event-fields__wide small text-muted mb-0" id="cashshop-sale-window-note">
+                                @L($"Leave both empty to keep this package always on sale. Times use the host time zone ({HNMO.Interfaces.HnmoTime.FormatDisplayLabel(HostSaleTimeZone)}) and are stored in UTC.",
+                                    $"Để trống cả hai để gói luôn mở bán. Thời gian theo múi giờ máy chủ ({HNMO.Interfaces.HnmoTime.FormatDisplayLabel(HostSaleTimeZone)}) và lưu theo UTC.")
+                            </p>
                             <p class="event-fields__wide small text-muted mb-0" id="cashshop-number-note">@L("The game client finds the package by this number, which must be the one from the client’s shop files. So a saved number stays the same; only a new package can get another one.", "Client tìm gói theo số này, và nó phải đúng với số trong tệp cửa hàng của client. Vì vậy số đã lưu được giữ nguyên; chỉ gói mới mới đổi được số.")</p>
                         </div>
                     </div>

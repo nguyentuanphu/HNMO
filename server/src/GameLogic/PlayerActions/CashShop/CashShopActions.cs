@@ -32,6 +32,11 @@ public class CashShopActions
     private static readonly ConditionalWeakTable<Player, CashShopPriceState> PriceStates = new();
 
     /// <summary>
+    /// Gets or sets the UTC clock used for timed sale checks. Override only in tests.
+    /// </summary>
+    internal static Func<DateTime> UtcNow { get; set; } = static () => DateTime.UtcNow;
+
+    /// <summary>
     /// The result of a purchase, which is either a buy or a gift.
     /// </summary>
     private enum PurchaseResult
@@ -47,6 +52,8 @@ public class CashShopActions
         RefusedByPlugIn,
         SaveFailed,
         HigherPriceThanShown,
+        SaleNotStarted,
+        SaleEnded,
     }
 
     /// <summary>
@@ -152,7 +159,7 @@ public class CashShopActions
         {
             PurchaseResult.Success => CashShopBuyResult.Success,
             PurchaseResult.NotEnoughCoins => CashShopBuyResult.NotEnoughCoins,
-            PurchaseResult.NotForSale or PurchaseResult.HigherPriceThanShown => CashShopBuyResult.NotForSale,
+            PurchaseResult.NotForSale or PurchaseResult.HigherPriceThanShown or PurchaseResult.SaleNotStarted or PurchaseResult.SaleEnded => CashShopBuyResult.NotForSale,
             PurchaseResult.PackageNotFound => CashShopBuyResult.PackageNotFound,
             PurchaseResult.InvalidPriceOption => CashShopBuyResult.InvalidPriceOption,
             PurchaseResult.WrongCoinType => CashShopBuyResult.WrongCoinType,
@@ -236,7 +243,7 @@ public class CashShopActions
             {
                 PurchaseResult.Success => CashShopGiftResult.Success,
                 PurchaseResult.NotEnoughCoins => CashShopGiftResult.NotEnoughCoins,
-                PurchaseResult.NotForSale or PurchaseResult.HigherPriceThanShown => CashShopGiftResult.NotForSale,
+                PurchaseResult.NotForSale or PurchaseResult.HigherPriceThanShown or PurchaseResult.SaleNotStarted or PurchaseResult.SaleEnded => CashShopGiftResult.NotForSale,
                 PurchaseResult.NotGiftable => CashShopGiftResult.NotGiftable,
                 PurchaseResult.PackageNotFound => CashShopGiftResult.PackageNotFound,
                 PurchaseResult.InvalidPriceOption => CashShopGiftResult.InvalidPriceOption,
@@ -411,6 +418,11 @@ public class CashShopActions
                 return PurchaseResult.NotForSale;
             }
 
+            if (GetSaleWindowRefusal(package, UtcNow()) is { } windowRefusal)
+            {
+                return windowRefusal;
+            }
+
             if (!IsShownItem(package, products, shownItemCode))
             {
                 player.Logger.LogWarning("Cash shop: the client of {player} showed another item than the package {packageSequence} contains, so it can't be bought.", player, packageSequence);
@@ -445,6 +457,11 @@ public class CashShopActions
 
             // The price and the products are read again, because they may have changed during the calls above.
             // Nothing is awaited between this check and the save.
+            if (GetSaleWindowRefusal(package, UtcNow()) is { } lateWindowRefusal)
+            {
+                return lateWindowRefusal;
+            }
+
             if (!package.IsForSale
                 || (initializeGift is not null && !package.IsGiftable)
                 || !configuration.Packages.Contains(package)
@@ -557,7 +574,7 @@ public class CashShopActions
             return false;
         }
 
-        var prices = CashShopPrice.GetOffered(configuration, product => CashShopProductDelivery.CanDeliver(player.GameContext, product));
+        var prices = CashShopPrice.GetOffered(configuration, product => CashShopProductDelivery.CanDeliver(player.GameContext, product), UtcNow());
         await player.InvokeViewPlugInAsync<IShowCashShopPricesPlugIn>(p => p.ShowPricesAsync(listNumber, prices)).ConfigureAwait(false);
         return true;
     }
@@ -568,6 +585,20 @@ public class CashShopActions
     /// </summary>
     private static async ValueTask ExplainRefusalAsync(Player player, CashShopConfiguration configuration, int packageSequence, int priceSequence, PurchaseResult result)
     {
+        if (result == PurchaseResult.SaleNotStarted)
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.CashShopSaleNotStarted)).ConfigureAwait(false);
+            await SendPricesAsync(player, configuration).ConfigureAwait(false);
+            return;
+        }
+
+        if (result == PurchaseResult.SaleEnded)
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.CashShopSaleEnded)).ConfigureAwait(false);
+            await SendPricesAsync(player, configuration).ConfigureAwait(false);
+            return;
+        }
+
         if (result is PurchaseResult.Success or PurchaseResult.SaveFailed
             || !PriceStates.TryGetValue(player, out var state)
             || configuration.Packages.FirstOrDefault(p => p.PackageSequence == packageSequence) is not { } package)
@@ -594,6 +625,14 @@ public class CashShopActions
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.CashShopHigherPriceThanShown), price, GetCoinName(package.CoinType)).ConfigureAwait(false);
         }
     }
+
+    private static PurchaseResult? GetSaleWindowRefusal(CashShopPackage package, DateTime utcNow) => package.GetSaleWindowState(utcNow) switch
+    {
+        CashShopSaleWindowState.NotStarted => PurchaseResult.SaleNotStarted,
+        CashShopSaleWindowState.Ended => PurchaseResult.SaleEnded,
+        CashShopSaleWindowState.Invalid => PurchaseResult.NotForSale,
+        _ => null,
+    };
 
     private static string GetCoinName(CashShopCoinType coinType) => coinType switch
     {

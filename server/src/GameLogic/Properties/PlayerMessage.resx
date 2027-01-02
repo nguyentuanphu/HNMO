@@ -1353,6 +1353,12 @@ Inventory Extensions: {18}</value>
   <data name="CashShopHigherPriceThanShown" xml:space="preserve">
     <value>This costs {0} {1} on this server, more than your game shows, so nothing was bought. Please update your game.</value>
   </data>
+  <data name="CashShopSaleNotStarted" xml:space="preserve">
+    <value>This package is not on sale yet, so nothing was bought.</value>
+  </data>
+  <data name="CashShopSaleEnded" xml:space="preserve">
+    <value>This sale has ended, so nothing was bought.</value>
+  </data>
   <data name="CashShopGoblinPointsReceived" xml:space="preserve">
     <value>You received {0} Goblin Points.</value>
   </data>

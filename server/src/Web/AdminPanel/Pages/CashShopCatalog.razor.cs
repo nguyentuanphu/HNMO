@@ -822,7 +822,7 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
                 return false;
             }
 
-            if ((this.ValidatePricesForSave() ?? this.ValidateNumbersForSave()) is { } validationError)
+            if ((this.ValidatePricesForSave() ?? this.ValidateSaleWindowsForSave() ?? this.ValidateNumbersForSave()) is { } validationError)
             {
                 this._saveValidationError = validationError;
                 this.ToastService.ShowError(validationError);
@@ -840,6 +840,75 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "An unexpected error occurred on saving the cash shop catalog."));
             return false;
         }
+    }
+
+    private static TimeZoneInfo HostSaleTimeZone => HNMO.Interfaces.HnmoTime.ResolveZone(null);
+
+    private static string FormatHostLocalInput(DateTime? utcValue)
+    {
+        if (utcValue is not { } value)
+        {
+            return string.Empty;
+        }
+
+        var utc = value.Kind == DateTimeKind.Utc ? value : DateTime.SpecifyKind(value, DateTimeKind.Utc);
+        var local = TimeZoneInfo.ConvertTimeFromUtc(utc, HostSaleTimeZone);
+        return local.ToString("yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture);
+    }
+
+    private static DateTime? ParseHostLocalInput(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        if (!DateTime.TryParseExact(
+                raw.Trim(),
+                ["yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss"],
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out var local))
+        {
+            return null;
+        }
+
+        return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), HostSaleTimeZone);
+    }
+
+    private void SetSaleStartLocal(CashShopPackage package, string? raw)
+    {
+        package.SaleStartUtc = ParseHostLocalInput(raw);
+    }
+
+    private void SetSaleEndLocal(CashShopPackage package, string? raw)
+    {
+        package.SaleEndUtc = ParseHostLocalInput(raw);
+    }
+
+    private string? ValidateSaleWindowsForSave()
+    {
+        var packages = this._configuration?.Packages
+            .Where(p => !ReferenceEquals(p, this._selectedPackage))
+            .OrderBy(p => p.PackageSequence)
+            .ToList() ?? [];
+
+        if (this._selectedPackage is { } selected)
+        {
+            packages.Insert(0, selected);
+        }
+
+        foreach (var package in packages)
+        {
+            if (!package.HasValidSaleWindow())
+            {
+                return L(
+                    $"Package {package.PackageSequence}: sale end time must be after sale start time.",
+                    $"Gói {package.PackageSequence}: thời gian kết thúc bán phải sau thời gian bắt đầu bán.");
+            }
+        }
+
+        return null;
     }
 
     private string? ValidateNumbersForSave()
