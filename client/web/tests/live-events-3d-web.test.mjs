@@ -153,3 +153,154 @@ test('liveEventEndMessage localizes too_slow, disabled, disconnected, and cap_re
   assert.match(liveEventEndMessage('disconnected', 'vi'), /ngắt kết nối/i);
   assert.match(liveEventEndMessage('cap_reached', 'en'), /limit reached/i);
 });
+
+test('TimetableWindow stops and disposes 3D viewer on close, toggle off, feature off, and room switch', async () => {
+  const { TimetableWindow } = await import('../public/js/ui/timetableWindow.js');
+
+  const makeEl = (tag = 'div') => {
+    const node = {
+      tagName: tag.toUpperCase(),
+      id: '',
+      className: '',
+      textContent: '',
+      style: {},
+      children: [],
+      listeners: new Map(),
+      parentElement: null,
+      append(...items) {
+        for (const it of items) {
+          if (it && typeof it === 'object') {
+            it.parentElement = this;
+            this.children.push(it);
+          }
+        }
+      },
+      insertBefore(item, ref) {
+        item.parentElement = this;
+        const idx = this.children.indexOf(ref);
+        if (idx >= 0) this.children.splice(idx, 0, item);
+        else this.children.push(item);
+      },
+      remove() {
+        if (!this.parentElement) return;
+        this.parentElement.children = this.parentElement.children.filter((c) => c !== this);
+        this.parentElement = null;
+      },
+      replaceChildren() { this.children = []; },
+      addEventListener(ev, fn) { this.listeners.set(ev, fn); },
+      removeEventListener() {},
+      setAttribute() {},
+      getContext() { return null; },
+    };
+    return node;
+  };
+
+  globalThis.document = {
+    visibilityState: 'visible',
+    createElement: (tag) => makeEl(tag),
+    addEventListener() {},
+    removeEventListener() {},
+    getElementById: () => null,
+    body: makeEl('body'),
+  };
+  globalThis.window = {
+    localStorage: { getItem: () => null, setItem() {} },
+    setInterval: () => 1,
+    clearInterval() {},
+    addEventListener() {},
+    removeEventListener() {},
+  };
+
+  const makeInstance = () => {
+    const inst = Object.create(TimetableWindow.prototype);
+    let closeCb = null;
+    inst.panel = {
+      isOpen: true,
+      body: makeEl('div'),
+      setTitle() {},
+      open() { this.isOpen = true; },
+      close() { this.isOpen = false; closeCb?.(); },
+      onClose(cb) { closeCb = cb; },
+    };
+    inst.state = { v: 1, now: Date.now(), timeZone: 'Australia/Sydney', entries: [] };
+    inst.filter = 'all';
+    inst.skew = 0;
+    inst.timer = null;
+    inst.reminders = [];
+    inst.liveStream = { enabled: true, activeViewers: 1, maxViewers: 10, events: [] };
+    inst.viewingLiveEvents = true;
+    inst.liveStreamToken = 0;
+    inst.liveRefreshTimer = null;
+    inst.listHost = null;
+    inst.liveWatchHost = null;
+    inst.liveWatchHandle = null;
+    inst.liveWatchRoomId = null;
+    inst.liveWatchError = null;
+    inst.liveRooms = [];
+    inst.liveRoomsFetched = true;
+    inst.options = { send() {} };
+    inst.onVisibilityChange = () => {};
+    inst.stopLiveRefresh = () => {};
+    inst.panel.onClose(() => {
+      inst.liveStreamToken++;
+      inst.viewingLiveEvents = false;
+      inst.stopLive3D();
+      inst.stopLiveRefresh();
+    });
+    return inst;
+  };
+
+  const attachViewer = (inst, roomId) => {
+    let disposed = 0;
+    inst.liveWatchRoomId = roomId;
+    inst.liveWatchHost = makeEl('div');
+    inst.panel.body.append(inst.liveWatchHost);
+    inst.liveWatchHandle = { dispose: () => { disposed++; } };
+    return () => disposed;
+  };
+
+  // 1. Closing the window disposes the 3D viewer exactly once.
+  const cInst = makeInstance();
+  const cCount = attachViewer(cInst, 's6-gs0-bloodcastle-4-0');
+  cInst.close();
+  assert.equal(cCount(), 1);
+  assert.equal(cInst.liveWatchHandle, null);
+  assert.equal(cInst.liveWatchRoomId, null);
+
+  // 2. Toggling "Watch live" off stops the 3D viewer exactly once; turning it back on starts clean.
+  const tInst = makeInstance();
+  const tCount = attachViewer(tInst, 's6-gs0-bloodcastle-4-0');
+  tInst.render();
+  const watchBtn = tInst.listHost.children
+    .flatMap((c) => c.children)
+    .find((el) => el.id === 'hnmo_timetable_watch_live');
+  assert.ok(watchBtn, 'expected Watch live button');
+  watchBtn.listeners.get('click')();
+  assert.equal(tCount(), 1);
+  assert.equal(tInst.viewingLiveEvents, false);
+  assert.equal(tInst.liveWatchHandle, null);
+  assert.equal(tInst.liveWatchRoomId, null);
+
+  // 3. When the host disables the feature during refreshLiveStream, the 3D viewer disposes exactly once.
+  const fInst = makeInstance();
+  const fCount = attachViewer(fInst, 's6-gs0-bloodcastle-4-0');
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: false, status: 403, async json() { return { error: 'disabled' }; } });
+  try {
+    await fInst.refreshLiveStream();
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+  assert.equal(fCount(), 1);
+  assert.equal(fInst.viewingLiveEvents, false);
+  assert.equal(fInst.liveWatchHandle, null);
+  assert.equal(fInst.liveWatchRoomId, null);
+
+  // 4. Opening a second room disposes the first room's 3D viewer before mounting the second.
+  const sInst = makeInstance();
+  const firstCount = attachViewer(sInst, 's6-gs0-bloodcastle-4-0');
+  sInst.ensureLive3DViewer('s6-gs1-bloodcastle-4-0', 'Blood Castle 4');
+  assert.equal(firstCount(), 1);
+  assert.equal(sInst.liveWatchRoomId, 's6-gs1-bloodcastle-4-0');
+  sInst.stopLive3D();
+});
