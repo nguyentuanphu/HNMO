@@ -15,6 +15,7 @@ export interface AutoPlayPrefsState {
   autoMapProgression: boolean;
   autoJoinEvents: boolean;
   autoReset: boolean;
+  autoResetStopAt: number;
   afkSummary: boolean;
   allowAutoStat: boolean;
   allowAntiPkRetreat: boolean;
@@ -45,6 +46,7 @@ export function defaultAutoPlayPrefsState(): AutoPlayPrefsState {
     autoMapProgression: false,
     autoJoinEvents: false,
     autoReset: false,
+    autoResetStopAt: 0,
     afkSummary: true,
     allowAutoStat: false,
     allowAntiPkRetreat: false,
@@ -72,7 +74,7 @@ export function encodeAutoPlayPrefsQuery(): Uint8Array {
   return encodeF5Packet(AUTO_PLAY_PREFS_REQUEST, { queryOnly: true });
 }
 
-export type AutoPlayPrefsChange = Partial<Pick<AutoPlayPrefsState, AutoPlayPrefSwitchKey> & AutoPlaySplit>;
+export type AutoPlayPrefsChange = Partial<Pick<AutoPlayPrefsState, AutoPlayPrefSwitchKey | 'autoResetStopAt'> & AutoPlaySplit>;
 
 /** Only what the player changed: the server keeps every choice that isn't named. */
 export function encodeAutoPlayPrefsSave(change: AutoPlayPrefsChange): Uint8Array {
@@ -120,6 +122,7 @@ export function decodeAutoPlayPrefsResponse(bytes: Uint8Array, prev: AutoPlayPre
     autoMapProgression: boolOr('autoMapProgression', prev.autoMapProgression),
     autoJoinEvents: boolOr('autoJoinEvents', prev.autoJoinEvents),
     autoReset: boolOr('autoReset', prev.autoReset),
+    autoResetStopAt: Math.max(0, Math.floor(numOr('autoResetStopAt', prev.autoResetStopAt))),
     afkSummary: boolOr('afkSummary', prev.afkSummary),
     allowAutoStat: boolOr('allowAutoStat', prev.allowAutoStat),
     allowAntiPkRetreat: boolOr('allowAntiPkRetreat', prev.allowAntiPkRetreat),
@@ -174,6 +177,12 @@ export class AutoPlayPrefsClient {
 
   setSwitch(key: AutoPlayPrefSwitchKey, next: boolean): boolean {
     return this.save({ [key]: next });
+  }
+
+  /** Sets the player's own auto-reset stop limit (0 = no own limit). */
+  setAutoResetStopAt(limit: number): boolean {
+    const clean = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 0;
+    return this.save({ autoResetStopAt: clean });
   }
 
   /** Saves how the points are split; the five shares have to make 100. */

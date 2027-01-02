@@ -109,6 +109,7 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
             savedSplit ??= HumanLoopAutoPlayService.GetDefaultStatSplit(player);
         }
 
+        var nextStopAt = req.AutoResetStopAt.HasValue ? Math.Max(0, req.AutoResetStopAt.Value) : existing.AutoResetStopAt;
         var prefs = existing with
         {
             AutoStatEnabled = requestedAutoStat && savedSplit is not null,
@@ -117,12 +118,19 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
             AutoMapProgressionEnabled = req.AutoMapProgression ?? existing.AutoMapProgressionEnabled,
             AutoJoinEventsEnabled = req.AutoJoinEvents ?? existing.AutoJoinEventsEnabled,
             AutoResetEnabled = req.AutoReset ?? existing.AutoResetEnabled,
+            AutoResetStopAt = nextStopAt,
             AfkSummaryEnabled = req.AfkSummary ?? existing.AfkSummaryEnabled,
         };
         if (!HumanLoopAutoPlayService.SetCharacterPreferences(character.Id, prefs))
         {
             await SendStateAsync(player, character.Id, ok: false, error: "save_failed").ConfigureAwait(false);
             return;
+        }
+
+        if ((req.AutoResetStopAt.HasValue && nextStopAt != existing.AutoResetStopAt)
+            || (req.AutoReset == true && !existing.AutoResetEnabled))
+        {
+            HumanLoopAutoPlayService.ClearAutoResetStopNotice(character.Id);
         }
 
         if (req.AutoReset is { } autoReset
@@ -182,6 +190,7 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
                 AutoMapProgression = prefs.AutoMapProgressionEnabled,
                 AutoJoinEvents = prefs.AutoJoinEventsEnabled,
                 AutoReset = prefs.AutoResetEnabled,
+                AutoResetStopAt = prefs.AutoResetStopAt,
                 AfkSummary = prefs.AfkSummaryEnabled,
                 AllowAutoStat = allowAutoStat,
                 AllowAntiPkRetreat = allowAntiPkRetreat,
@@ -256,6 +265,9 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
         [JsonPropertyName("autoReset")]
         public bool AutoReset { get; set; }
 
+        [JsonPropertyName("autoResetStopAt")]
+        public int AutoResetStopAt { get; set; }
+
         [JsonPropertyName("afkSummary")]
         public bool AfkSummary { get; set; }
 
@@ -309,6 +321,9 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
 
         [JsonPropertyName("autoReset")]
         public bool? AutoReset { get; set; }
+
+        [JsonPropertyName("autoResetStopAt")]
+        public int? AutoResetStopAt { get; set; }
 
         [JsonPropertyName("afkSummary")]
         public bool? AfkSummary { get; set; }

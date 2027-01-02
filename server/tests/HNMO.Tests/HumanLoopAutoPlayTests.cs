@@ -1325,6 +1325,94 @@ public sealed class HumanLoopAutoPlayTests
         });
     }
 
+    /// <summary>
+    /// Verifies F5 84/85 save &amp; load of <c>autoResetStopAt</c>, clamping negative values to <c>0</c>,
+    /// and that old clients omitting the field keep the saved value.
+    /// </summary>
+    [Test]
+    public async ValueTask AutoResetStopAt_SaveLoadAndOldClientPreservesValueAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        var (remote, output) = await CreatePrefsRemotePlayerAsync(context).ConfigureAwait(false);
+        var handler = CreatePrefsHandler();
+
+        await SendPrefsPacketAsync(handler, remote, "{\"autoReset\":true,\"autoResetStopAt\":10}").ConfigureAwait(false);
+        var savedDoc = ReadLastPrefsResponse(output);
+        Assert.Multiple(() =>
+        {
+            Assert.That(savedDoc.RootElement.GetProperty("ok").GetBoolean(), Is.True);
+            Assert.That(savedDoc.RootElement.GetProperty("autoReset").GetBoolean(), Is.True);
+            Assert.That(savedDoc.RootElement.GetProperty("autoResetStopAt").GetInt32(), Is.EqualTo(10));
+        });
+
+        // Old client sends only antiPkRetreat (omits autoResetStopAt): saved value 10 must be preserved.
+        output.SetLength(0);
+        await SendPrefsPacketAsync(handler, remote, "{\"antiPkRetreat\":true}").ConfigureAwait(false);
+        var oldClientDoc = ReadLastPrefsResponse(output);
+        Assert.Multiple(() =>
+        {
+            Assert.That(oldClientDoc.RootElement.GetProperty("ok").GetBoolean(), Is.True);
+            Assert.That(oldClientDoc.RootElement.GetProperty("antiPkRetreat").GetBoolean(), Is.True);
+            Assert.That(oldClientDoc.RootElement.GetProperty("autoResetStopAt").GetInt32(), Is.EqualTo(10));
+        });
+
+        // Negative values clamp to 0 (no own limit).
+        output.SetLength(0);
+        await SendPrefsPacketAsync(handler, remote, "{\"autoResetStopAt\":-5}").ConfigureAwait(false);
+        var clampedDoc = ReadLastPrefsResponse(output);
+        Assert.That(clampedDoc.RootElement.GetProperty("autoResetStopAt").GetInt32(), Is.EqualTo(0));
+    }
+
+    /// <summary>
+    /// Verifies effective auto-reset limit uses the lower positive limit of host vs player and reports the right reason.
+    /// </summary>
+    [Test]
+    public void AutoResetStopAt_EffectiveLimitPrefersLowerAndReasonsCorrectly()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(HumanLoopAutoPlayService.ResolveEffectiveAutoResetLimit(0, 0), Is.EqualTo(0));
+            Assert.That(HumanLoopAutoPlayService.ResolveEffectiveAutoResetLimit(0, 10), Is.EqualTo(10));
+            Assert.That(HumanLoopAutoPlayService.ResolveEffectiveAutoResetLimit(20, 0), Is.EqualTo(20));
+            Assert.That(HumanLoopAutoPlayService.ResolveEffectiveAutoResetLimit(20, 10), Is.EqualTo(10));
+            Assert.That(HumanLoopAutoPlayService.ResolveEffectiveAutoResetLimit(5, 10), Is.EqualTo(5));
+
+            // Player limit reached first (host limit higher)
+            Assert.That(HumanLoopAutoPlayService.IsAutoResetLimitReached(9, 20, 10, out var eff1, out var r1), Is.False);
+            Assert.That(eff1, Is.EqualTo(10));
+            Assert.That(r1, Is.Empty);
+            Assert.That(HumanLoopAutoPlayService.IsAutoResetLimitReached(10, 20, 10, out var eff2, out var r2), Is.True);
+            Assert.That(eff2, Is.EqualTo(10));
+            Assert.That(r2, Is.EqualTo("player_limit"));
+
+            // Host limit lower than player limit
+            Assert.That(HumanLoopAutoPlayService.IsAutoResetLimitReached(5, 5, 10, out var eff3, out var r3), Is.True);
+            Assert.That(eff3, Is.EqualTo(5));
+            Assert.That(r3, Is.EqualTo("host_limit"));
+
+            // Neither set -> never stops
+            Assert.That(HumanLoopAutoPlayService.IsAutoResetLimitReached(999, 0, 0, out var eff4, out var r4), Is.False);
+            Assert.That(eff4, Is.EqualTo(0));
+            Assert.That(r4, Is.Empty);
+        });
+    }
+
+    /// <summary>
+    /// Verifies auto-reset stop notice fires once per reached limit and clears when the limit changes.
+    /// </summary>
+    [Test]
+    public void AutoResetStopAt_NotifiesOnceAndClearsOnLimitChange()
+    {
+        var charId = Guid.NewGuid();
+        Assert.Multiple(() =>
+        {
+            Assert.That(HumanLoopAutoPlayService.TryMarkAutoResetStopNotified(charId, 10, 10, "player_limit"), Is.True);
+            Assert.That(HumanLoopAutoPlayService.TryMarkAutoResetStopNotified(charId, 10, 10, "player_limit"), Is.False);
+        });
+        HumanLoopAutoPlayService.ClearAutoResetStopNotice(charId);
+        Assert.That(HumanLoopAutoPlayService.TryMarkAutoResetStopNotified(charId, 10, 10, "player_limit"), Is.True);
+    }
+
     private static System.Text.Json.JsonDocument ReadLastPrefsResponse(System.IO.MemoryStream output)
     {
         var bytes = output.ToArray();
