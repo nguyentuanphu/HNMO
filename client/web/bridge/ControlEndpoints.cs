@@ -1934,17 +1934,21 @@ internal static class ControlEndpoints
             var liveSettings = string.IsNullOrWhiteSpace(options.SettingsFilePath) ? null : HostSettingsStore.TryLoad(options.SettingsFilePath);
             var adminUrls = HostUpdateWiring.ResolveAdminUrls(options, liveSettings);
             var probeClient = app.Services.GetRequiredService<IHttpClientFactory>().CreateClient();
+            var dbDir = Path.Combine(saveDir, "database");
             return await UpdateReadiness.EvaluateAsync(
                 saveDir,
                 status.DownloadBytes,
                 () => (TryGetAvailableFreeDiskBytes(saveDir, out var free), free),
-                databaseDirectory: Path.Combine(saveDir, "database"),
+                databaseDirectory: dbDir,
                 token => UpdateReadiness.ProbeDatabaseTcpAsync(options.DatabasePort, token),
                 token => UpdateReadiness.ProbeRunningPlayersAsync(probeClient, adminUrls, options.HostSetupToken, token),
                 restoreInProgress: (launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress || ControlOperations.IsRestoreInProgress,
                 backupInProgress: ControlOperations.IsBackupInProgress,
                 isHostLocked: launcher?.IsHostLocked ?? false,
-                ct).ConfigureAwait(false);
+                ct,
+                databaseFreeSpaceProbe: Directory.Exists(dbDir)
+                    ? () => (TryGetAvailableFreeDiskBytes(dbDir, out var dbFree), dbFree)
+                    : null).ConfigureAwait(false);
         }
 
         app.MapGet("/api/control/update/readiness", async (HttpContext ctx) =>
