@@ -949,6 +949,7 @@ internal sealed class HostWindowForm : Form
             this.RefreshSetupPanelVisibility(forceShowForNewAccount: true);
         };
         this._setupPanel.WebViewAvailabilityChanged += (_, _) => this.RefreshSetupPanelVisibility();
+        this._setupPanel.StopServerRequested += async (_, _) => await this.StopHnmoAsync().ConfigureAwait(true);
 
         this.Controls.Add(body);
         this.Controls.Add(this._creditFooterPanel);
@@ -1900,6 +1901,23 @@ internal sealed class HostWindowForm : Form
 
         this._statusLineLabel.Text = text ?? string.Empty;
         this._statusLineLabel.Visible = text is not null;
+
+        var isVi = string.Equals(this.CurrentLanguage, "vi", StringComparison.OrdinalIgnoreCase);
+        var isError = this._currentStatus == TrayStatus.Error || this.StartupFailed;
+        var setupStatus = text;
+        if (string.IsNullOrWhiteSpace(setupStatus))
+        {
+            setupStatus = this._currentStatus switch
+            {
+                TrayStatus.Starting => this.T("Starting HNMO…", "Đang khởi động HNMO…"),
+                TrayStatus.Stopping => this.T("Stopping HNMO…", "Đang tắt HNMO…"),
+                TrayStatus.Stopped => this.T("HNMO is stopped.", "HNMO đã tắt."),
+                _ => null,
+            };
+        }
+
+        var stopEnabled = this.IsActionAllowed("stop-hnmo");
+        this._setupPanel.UpdateServerStatus(setupStatus, isError, isVi, stopEnabled);
     }
 
     private void UpdateHeaderBadgeAndBanners()

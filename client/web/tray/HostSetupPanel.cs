@@ -36,6 +36,9 @@ internal sealed class HostSetupPanel : Panel
     private static readonly Color AmberAccent = Color.FromArgb(241, 198, 126);
 
     private readonly Label _titleLabel;
+    private readonly Panel _serverStatusBar;
+    private readonly Label _serverStatusLabel;
+    private readonly Button _stopServerBtn;
     private readonly Button _discordBtn;
     private readonly Button _zaloBtn;
     private readonly Button _helpBtn;
@@ -67,13 +70,19 @@ internal sealed class HostSetupPanel : Panel
     private SetupWizardStep _currentStep = SetupWizardStep.CreateAccount;
     private Uri? _pendingExternalUri;
     private string? _lastNavigatedUrl;
+    internal static readonly TimeSpan CookieRetryCooldown = TimeSpan.FromSeconds(10);
+
     private bool _retriedHostCookie;
+    private DateTimeOffset _lastCookieRetryAtUtc = DateTimeOffset.MinValue;
 
     /// <summary>Gets a value indicating whether the embedded WebView2 pane can run on this computer.</summary>
     public bool IsWebViewAvailable => this._webViewAvailable;
 
     /// <summary>Raised when WebView2 availability changes (e.g. falls back when missing/broken).</summary>
     public event EventHandler? WebViewAvailabilityChanged;
+
+    /// <summary>Raised when the host clicks Stop from the setup status line.</summary>
+    public event EventHandler? StopServerRequested;
 
     /// <summary>Raised when the user completes setup or closes an optional Settings-opened setup pass.</summary>
     public event EventHandler? SetupCompletedOrClosed;
@@ -158,6 +167,31 @@ internal sealed class HostSetupPanel : Panel
         this._helpCard.Controls.Add(this._helpBodyLabel);
         this._helpCard.Controls.Add(this._helpHeadingLabel);
 
+        this._serverStatusBar = new Panel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(0, 32),
+            Padding = new Padding(12, 4, 12, 4),
+            BackColor = Color.FromArgb(20, 26, 22),
+        };
+        this._stopServerBtn = MakeToolbarButton("Stop");
+        this._stopServerBtn.Dock = DockStyle.Right;
+        this._stopServerBtn.Margin = new Padding(8, 0, 0, 0);
+        this._stopServerBtn.Click += (_, _) => this.StopServerRequested?.Invoke(this, EventArgs.Empty);
+        this._serverStatusLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            ForeColor = AmberAccent,
+            Font = new Font("Segoe UI", 9f),
+            TextAlign = ContentAlignment.MiddleLeft,
+            Padding = new Padding(0, 4, 8, 2),
+        };
+        this._serverStatusBar.Controls.Add(this._serverStatusLabel);
+        this._serverStatusBar.Controls.Add(this._stopServerBtn);
+
         this._contentHost = new Panel
         {
             Dock = DockStyle.Fill,
@@ -219,6 +253,7 @@ internal sealed class HostSetupPanel : Panel
 
         this.Controls.Add(this._contentHost);
         this.Controls.Add(this._helpCard);
+        this.Controls.Add(this._serverStatusBar);
         this.Controls.Add(topBar);
 
         this._googlePollTimer = new System.Windows.Forms.Timer { Interval = 1500 };
@@ -518,6 +553,37 @@ internal sealed class HostSetupPanel : Panel
         }
     }
 
+    /// <summary>Updates the single status line and Stop button shown in the setup bar while setup fills the window.</summary>
+    public void UpdateServerStatus(string? statusText, bool isError, bool isVietnamese, bool stopEnabled)
+    {
+        this._isVietnamese = isVietnamese;
+        var hasText = !string.IsNullOrWhiteSpace(statusText);
+        this._serverStatusLabel.Text = statusText ?? string.Empty;
+        this._serverStatusLabel.ForeColor = isError ? Color.FromArgb(245, 138, 125) : AmberAccent;
+        this._stopServerBtn.Text = isVietnamese ? "Tắt HNMO" : "Stop";
+        this._stopServerBtn.Enabled = stopEnabled;
+        this._stopServerBtn.Visible = stopEnabled || isError;
+        this._serverStatusBar.Visible = hasText || stopEnabled;
+    }
+
+    internal bool ShouldRetryHostCookie(bool pageIsUnverified, DateTimeOffset nowUtc)
+    {
+        if (!pageIsUnverified)
+        {
+            this._retriedHostCookie = false;
+            return false;
+        }
+
+        if (this._retriedHostCookie && (nowUtc - this._lastCookieRetryAtUtc) < CookieRetryCooldown)
+        {
+            return false;
+        }
+
+        this._retriedHostCookie = true;
+        this._lastCookieRetryAtUtc = nowUtc;
+        return true;
+    }
+
     private async Task RefreshHostCookieIfUnverifiedAsync()
     {
         if (this._webView?.CoreWebView2 is null)
@@ -530,17 +596,18 @@ internal sealed class HostSetupPanel : Panel
             var url = this._webView.CoreWebView2.Source;
             if (string.IsNullOrWhiteSpace(url) || !url.Contains("/create-host-account", StringComparison.OrdinalIgnoreCase))
             {
+                this._retriedHostCookie = false;
                 return;
             }
 
             var html = await this._webView.CoreWebView2.ExecuteScriptAsync("document.body ? document.body.innerText : ''").ConfigureAwait(true);
-            if (!html.Contains("Host verification required", StringComparison.OrdinalIgnoreCase)
-                && !html.Contains("xác minh chủ server", StringComparison.OrdinalIgnoreCase))
+            var isUnverified = html.Contains("Host verification required", StringComparison.OrdinalIgnoreCase)
+                || html.Contains("xác minh chủ server", StringComparison.OrdinalIgnoreCase);
+            if (!this.ShouldRetryHostCookie(isUnverified, DateTimeOffset.UtcNow))
             {
                 return;
             }
 
-            this._retriedHostCookie = true;
             if (await this.EnsureHostCookieInWebViewAsync().ConfigureAwait(true))
             {
                 this._webView.CoreWebView2.Reload();
