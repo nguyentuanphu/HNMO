@@ -1851,7 +1851,7 @@ namespace MUHelper
 
     void CMuHelper::EmitAlert(const std::wstring& en, const std::wstring& vi)
     {
-        const bool isVi = GameConfig::GetInstance().GetLanguageSelection() == L"Vietnamese";
+        const bool isVi = GameConfig::GetInstance().IsVietnamese();
         const std::wstring& msg = isVi ? vi : en;
         if (m_testHooks.onAlert)
         {
