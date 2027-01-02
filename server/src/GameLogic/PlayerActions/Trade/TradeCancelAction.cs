@@ -43,6 +43,11 @@ public class TradeCancelAction : BaseTradeAction
             }
 
             trader.Logger.LogWarning($"Trader {trader?.Name} invoked CancelTrade, but it probably wasn't in a trade (TradeSession = null).");
+            if (trader is not null)
+            {
+                await trader.InvokeViewPlugInAsync<ITradeFinishedPlugIn>(p => p.TradeFinishedAsync(TradeResult.Cancelled)).ConfigureAwait(false);
+            }
+
             return;
         }
 
