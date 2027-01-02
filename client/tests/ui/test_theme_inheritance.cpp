@@ -306,7 +306,7 @@ void AuditDiskIoInDirectories(
 
 TEST_CASE("UI and Render contain no un-vetted disk-only file or directory reads [ui][rml-theme]")
 {
-    static constexpr std::array<AllowedDiskIo, 32> kAllowlist{{
+    static constexpr std::array<AllowedDiskIo, 33> kAllowlist{{
         {"UI/RmlBridge/RmlTheme.cpp", "std::ifstream file(*base, std::ios::binary);", "pak-guarded above via PakContains"},
         {"UI/RmlBridge/RmlTheme.cpp", "std::filesystem::directory_iterator(themesDir, ec)", "pak-guarded below via ListPakSubdirectories"},
         {"UI/RmlBridge/RmlTheme.cpp", "!entry.is_directory()", "inside DiscoverAvailableThemes loop with pak fallback"},
@@ -340,6 +340,7 @@ TEST_CASE("UI and Render contain no un-vetted disk-only file or directory reads 
         {"Render/Textures/ZzzTexture.cpp", "_wfopen(saveFileName.c_str(), L\"wb\")", "write-only texture export"},
         {"UI/QoL/EventsTimetableWindow.cpp", "std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc);", "write-only reminder persistence"},
         {"UI/QoL/EventsTimetableWindow.cpp", "std::ifstream in(filePath, std::ios::binary);", "user reminder persistence file"},
+        {"UI/Hnmo/HnmoGroup3Windows.cpp", "std::filesystem::exists(remindersPath, ec)", "user event reminder persistence file beside client.ini"},
     }};
 
     const std::filesystem::path sourceRoot(MU_CLIENT_SOURCE_DIR);

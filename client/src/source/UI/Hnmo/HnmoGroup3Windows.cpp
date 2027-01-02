@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "UI/Hnmo/HnmoGroup3Windows.h"
 
+#include "Data/GameConfig/GameConfig.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "Network/Server/WSclient.h"
@@ -24,6 +25,24 @@ void RegisterLineItem(Rml::DataModelConstructor& c)
     auto lineStruct = c.RegisterStruct<HnmoLineItem>();
     lineStruct.RegisterMember("line", &HnmoLineItem::line);
     c.RegisterArray<std::vector<HnmoLineItem>>();
+}
+
+std::filesystem::path EventRemindersPath()
+{
+    const auto configDir = GameConfig::GetInstance().GetConfigPath().parent_path();
+    return configDir.empty() ? std::filesystem::path("event-reminders.json") : (configDir / "event-reminders.json");
+}
+
+void EnsureEventRemindersLoaded(UI::QoL::EventsTimetableWindow& eventsWin, std::int64_t serverNow)
+{
+    static bool s_remindersLoaded = false;
+    if (s_remindersLoaded)
+        return;
+    s_remindersLoaded = true;
+    const std::filesystem::path remindersPath = EventRemindersPath();
+    std::error_code ec;
+    if (std::filesystem::exists(remindersPath, ec))
+        eventsWin.LoadRemindersFromFile(remindersPath, serverNow);
 }
 
 std::string TierName(const std::string& tier)
@@ -583,16 +602,9 @@ void CHnmoTimetableWindow::BindModel(Rml::DataModelConstructor& c, TimetableRmlM
             }
         }();
         constexpr int kLeadSteps[] = {5, 10, 15, 30};
-        const std::filesystem::path remindersPath = std::filesystem::path("save") / "event-reminders.json";
+        const std::filesystem::path remindersPath = EventRemindersPath();
         const std::int64_t serverNow = reminders.GetServerAdjustedNowSeconds(static_cast<std::int64_t>(std::time(nullptr)));
-        static bool s_loaded = false;
-        if (!s_loaded)
-        {
-            s_loaded = true;
-            std::error_code ec;
-            if (std::filesystem::exists(remindersPath, ec))
-                reminders.LoadRemindersFromFile(remindersPath, serverNow);
-        }
+        EnsureEventRemindersLoaded(reminders, serverNow);
 
         int currentLead = 0;
         for (const auto& rem : reminders.Reminders())
@@ -686,15 +698,7 @@ bool CHnmoTimetableWindow::HandlePacket(const std::uint8_t* data, std::size_t si
         return std::string(buf);
     };
     auto& eventsWin = UI::QoL::GlobalEventsTimetableWindow();
-    const std::filesystem::path remindersPath = std::filesystem::path("save") / "event-reminders.json";
-    static bool s_loadedOnPacket = false;
-    if (!s_loadedOnPacket)
-    {
-        s_loadedOnPacket = true;
-        std::error_code ec;
-        if (std::filesystem::exists(remindersPath, ec))
-            eventsWin.LoadRemindersFromFile(remindersPath, now);
-    }
+    EnsureEventRemindersLoaded(eventsWin, now);
 
     nlohmann::json normalized{
         {"schemaVersion", 1},

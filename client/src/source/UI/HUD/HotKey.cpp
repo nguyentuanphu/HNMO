@@ -156,7 +156,7 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
         return false;
     }
 
-    if (mu::ui::window::IsPress('H')
+    if (PlainLetterPressed('H')
         && !g_pChatInputBox->HaveFocus()
         && UI::QoL::GlobalEventsTimetableWindow().IsFeatureEnabled())
     {
