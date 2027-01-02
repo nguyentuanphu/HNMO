@@ -340,12 +340,33 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
         }
 
         var now = DateTime.UtcNow;
+        var playerStopAt = charId != Guid.Empty
+            ? MuHelper.HumanLoopAutoPlayService.GetCharacterPreferences(charId).AutoResetStopAt
+            : 0;
         var plan = engine.PlanReset(subject, now, ResetSource.Delegated, CatchupCapPlugIn.GetEffectiveDailyResetCap(player.GameContext, now));
         if (plan.Result != ResetResult.Ok)
         {
             if (plan.Result != ResetResult.LevelTooLow)
             {
                 engine.SetDelegatedBlocked(subject, plan.Result);
+                if (plan.Result is ResetResult.DailyLimit or ResetResult.DelegatedDailyLimit
+                    && MuHelper.HumanLoopAutoPlayService.TryMarkAutoResetStopNotified(charId, subject.Resets, plan.Result == ResetResult.DelegatedDailyLimit ? plan.DelegatedDailyLimit : plan.DailyLimit, "host_limit"))
+                {
+                    await player.ShowBlueMessageAsync(ResetTexts.ResultText(plan, IsVietnamese(player), null)).ConfigureAwait(false);
+                }
+            }
+
+            return false;
+        }
+
+        if (MuHelper.HumanLoopAutoPlayService.IsAutoResetLimitReached(subject.Resets, 0, playerStopAt, out var effectiveLimit, out var stopReason))
+        {
+            if (MuHelper.HumanLoopAutoPlayService.TryMarkAutoResetStopNotified(charId, subject.Resets, effectiveLimit, stopReason))
+            {
+                var vi = IsVietnamese(player);
+                await player.ShowBlueMessageAsync(vi
+                    ? $"Tự reset đã dừng ở lần reset {subject.Resets} (giới hạn của bạn: {effectiveLimit})."
+                    : $"Auto reset stopped at reset {subject.Resets} (your limit: {effectiveLimit}).").ConfigureAwait(false);
             }
 
             return false;
@@ -369,6 +390,12 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
     /// <inheritdoc />
     public ValueTask PlayerStateChangedAsync(Player player, State previousState, State currentState)
     {
+        if (currentState == PlayerState.Disconnected && player.SelectedCharacter is { Id: var cid } && cid != Guid.Empty)
+        {
+            MuHelper.HumanLoopAutoPlayService.ClearAutoResetStopNotice(cid);
+            return ValueTask.CompletedTask;
+        }
+
         if (player is OfflinePlayer || currentState != PlayerState.EnteredWorld || previousState != PlayerState.CharacterSelection || SubjectOf(player) is not { } subject)
         {
             return ValueTask.CompletedTask;
