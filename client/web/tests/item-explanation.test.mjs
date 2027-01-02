@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  explanationClassLines,
+  formatAncientSetOption,
+} from '../public/js/game/itemTooltip.js';
+import {
   buildExplanationColumns,
   canEquipItemInfoRow,
   findItemExplanationByCommand,
@@ -104,4 +108,26 @@ test('Dark Lord sceptre shows pet Attack and Command; Summoner book shows Curse'
   assert.deepEqual(cols.map((c) => c.heading), ['LV', 'Req LV', 'ATK Dmg', 'Attack', 'STR', 'AGI', 'Command']);
   assert.equal(cols[3].cells[0].text, '18%');
   assert.equal(canEquipItemInfoRow(sceptre[0], hero), false);
+});
+
+test('explanationClassLines uses classLevel for 2nd and 3rd class tiers', () => {
+  // classes[1] = 2 means Blade Knight (2nd class) or higher.
+  const bkOnly = [0, 2, 0, 0, 0, 0, 0];
+  assert.deepEqual(explanationClassLines(bkOnly, 1, 1), [{ text: 'Blade Knight', color: 'red' }]);
+  assert.deepEqual(explanationClassLines(bkOnly, 1, 2), [{ text: 'Blade Knight', color: 'white' }]);
+  assert.deepEqual(explanationClassLines(bkOnly, 1, 3), [{ text: 'Blade Knight', color: 'white' }]);
+
+  // classes[1] = 3 means Blade Master (3rd class) only.
+  const bmOnly = [0, 3, 0, 0, 0, 0, 0];
+  assert.deepEqual(explanationClassLines(bmOnly, 1, 2), [{ text: 'Blade Master', color: 'red' }]);
+  assert.deepEqual(explanationClassLines(bmOnly, 1, 3), [{ text: 'Blade Master', color: 'white' }]);
+});
+
+test('formatAncientSetOption matches CSItemOption kSetOptionFormats', () => {
+  assert.equal(formatAncientSetOption(0, 10), 'Increase strength +10');
+  assert.equal(formatAncientSetOption(7, 15), 'Increase Wizardry Dmg +15%');
+  assert.equal(formatAncientSetOption(20, 10), 'Double damage rate 10%');
+  assert.equal(formatAncientSetOption(24, 5), null);
+  assert.equal(formatAncientSetOption(28, 5), null);
+  assert.equal(formatAncientSetOption(29, 12), 'Ice attribute skill increase damage +12');
 });

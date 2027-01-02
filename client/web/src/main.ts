@@ -3590,6 +3590,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     vitality: stats.vitality,
     leadership: stats.leadership,
     classIndex: character.classIndex,
+    classLevel: classStepFromNumber(character.classNumber) + 1,
   }));
   state.equipmentInspect = equipmentInspect;
   overlay.setInspectHandler(

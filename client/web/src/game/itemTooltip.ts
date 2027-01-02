@@ -250,7 +250,18 @@ interface ItemStats {
   ancientDropLevelBonus: number;
 }
 
-interface AncientSet { name: string; optionCount: number }
+export interface AncientSetOptionLine {
+  text: string;
+  color: 'blue' | 'green' | 'yellow';
+}
+
+interface AncientSet {
+  name: string;
+  optionCount: number;
+  standardOptions?: ReadonlyArray<readonly [number, number]>;
+  extOptions?: ReadonlyArray<readonly [number, number]>;
+  fullOptions?: ReadonlyArray<readonly [number, number]>;
+}
 /** The sets, and the sets of an item type (group * ITEMS_PER_GROUP + number) by its ancient kind. */
 interface AncientSets { types: ArrayLike<ArrayLike<number> | undefined>; sets: ArrayLike<AncientSet | undefined> }
 interface HarmonyOption { name: string; levels: number[] }
@@ -397,11 +408,79 @@ const int32 = (bytes: Uint8Array, at: number) => view(bytes).getInt32(at, true);
 const uint16 = (bytes: Uint8Array, at: number) => view(bytes).getUint16(at, true);
 const uint32 = (bytes: Uint8Array, at: number) => view(bytes).getUint32(at, true);
 
-// ItemSetType.bmd (4 bytes per item type: the set of each of its two ancient kinds) and ItemSetOption_Eng.bmd (the
-// sets: name and option count), CSItemOption::OpenItemSetType/OpenItemSetOption.
+// Mirrors kSetOptionFormats in CSItemOption.cpp:56-97 (AT_SET_OPTION_IMPROVE_STRENGTH .. AT_SET_OPTION_WATER_MASTERY).
+const SET_OPTION_FORMATS: readonly (string | null)[] = [
+  'Increase strength +%d',
+  'Increase agility +%d',
+  'Increase energy +%d',
+  'Increase stamina +%d',
+  'Increase command +%d',
+  'Increase min. damage +%d',
+  'Increase max. damage +%d',
+  'Increase Wizardry Dmg +%d%%',
+  'Increase damage +%d',
+  'Increase damage success rate +%d',
+  'Increase defensive skill +%d',
+  'Increase max. life +%d',
+  'Increase max. mana +%d',
+  'Increase max. AG +%d',
+  'Increase AG increase rate +%d',
+  'Increase critical damage rate %d%%',
+  'Increase critical damage +%d',
+  'Increase excellent damage rate %d%%',
+  'Increase excellent damage +%d',
+  'Increase skill attacking rate +%d',
+  'Double damage rate %d%%',
+  'Ignore enemies defensive skill %d%%',
+  'Increase defensive skill when using shield weapons %d%%',
+  'Increase damage when using two handed weapons +%d%%',
+  null, null, null, null, null,
+  'Ice attribute skill increase damage +%d',
+  'Poison attribute skill increase damage +%d',
+  'Lightning attribute skill increase damage +%d',
+  'Fire attribute skill increase damage +%d',
+  'Earth attribute skill increase damage +%d',
+  'Wind attribute skill increase damage +%d',
+  'Water attribute skill increase damage +%d',
+];
+
+export function formatAncientSetOption(option: number, value: number): string | null {
+  const format = SET_OPTION_FORMATS[option];
+  if (!format) return null;
+  return format.replace('%d', String(value)).replace('%%', '%');
+}
+
+// ItemSetType.bmd (4 bytes per item type: the set of each of its two ancient kinds) and ItemSetOption_Eng.bmd
+// (110-byte ITEM_SET_OPTION_FILE layout from CSItemOption.cpp:132-143), CSItemOption::OpenItemSetType/OpenItemSetOption.
 function readItemSets(types: Uint8Array | null, options: Uint8Array | null): TooltipData['sets'] {
   if (!types || !options) return null;
-  const sets = records(options, 110, 64).map((entry) => ({ name: cString(entry, 0, 64), optionCount: entry[92] ?? 0 }));
+  const sets = records(options, 110, 64).map((entry): AncientSet => {
+    const standardOptions: Array<[number, number]> = [];
+    for (let i = 0; i < 12; i++) {
+      const opt = entry[64 + i] ?? 0xFF;
+      const val = entry[76 + i] ?? 0;
+      if (opt !== 0xFF) standardOptions.push([opt, val]);
+    }
+    const extOptions: Array<[number, number]> = [];
+    for (let i = 0; i < 2; i++) {
+      const opt = entry[88 + i] ?? 0xFF;
+      const val = entry[90 + i] ?? 0;
+      if (opt !== 0xFF) extOptions.push([opt, val]);
+    }
+    const fullOptions: Array<[number, number]> = [];
+    for (let i = 0; i < 5; i++) {
+      const opt = entry[93 + i] ?? 0xFF;
+      const val = entry[98 + i] ?? 0;
+      if (opt !== 0xFF) fullOptions.push([opt, val]);
+    }
+    return {
+      name: cString(entry, 0, 64),
+      optionCount: entry[92] ?? 0,
+      standardOptions,
+      extOptions,
+      fullOptions,
+    };
+  });
   return { types: records(types, 4, 16 * ITEMS_PER_GROUP), sets };
 }
 
@@ -1690,15 +1769,29 @@ function textOrKey(key: string): string {
   return key;
 }
 
-/** All loaded ancient set names for the current season (for /<set name> chat lookup). */
-export function listLoadedAncientSets(): Array<{ index: number; name: string; optionCount: number }> {
+/** All loaded ancient sets and formatted option lines for the current season (for /<set name> chat lookup). */
+export function listLoadedAncientSets(): Array<{ index: number; name: string; optionCount: number; options: AncientSetOptionLine[] }> {
   if (!data) return [];
   const active = currentSeason() === 's9' && data.seasonNine ? data.seasonNine.sets : data.sets;
   if (!active) return [];
-  const out: Array<{ index: number; name: string; optionCount: number }> = [];
+  const out: Array<{ index: number; name: string; optionCount: number; options: AncientSetOptionLine[] }> = [];
   for (let i = 0; i < active.sets.length; i++) {
     const s = active.sets[i];
-    if (s?.name) out.push({ index: i, name: s.name, optionCount: s.optionCount });
+    if (!s?.name) continue;
+    const options: AncientSetOptionLine[] = [];
+    for (const [opt, val] of s.standardOptions ?? []) {
+      const text = formatAncientSetOption(opt, val);
+      if (text) options.push({ text, color: 'blue' });
+    }
+    for (const [opt, val] of s.extOptions ?? []) {
+      const text = formatAncientSetOption(opt, val);
+      if (text) options.push({ text, color: 'green' });
+    }
+    for (const [opt, val] of s.fullOptions ?? []) {
+      const text = formatAncientSetOption(opt, val);
+      if (text) options.push({ text, color: 'yellow' });
+    }
+    out.push({ index: i, name: s.name, optionCount: s.optionCount, options });
   }
   return out;
 }

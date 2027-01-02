@@ -17,12 +17,14 @@ export interface ItemExplanationEntry {
   displayName: string;
 }
 
+export type SetOptionLine = string | { text: string; color: 'blue' | 'green' | 'yellow' };
+
 export interface SetExplanationEntry {
   kind: 'set';
   index: number;
   name: string;
   optionCount: number;
-  options?: readonly string[];
+  options?: readonly SetOptionLine[];
 }
 
 export type ExplanationMatch = ItemExplanationEntry | SetExplanationEntry;
@@ -198,7 +200,7 @@ export function findItemExplanationByCommand(
 
 export function findSetExplanationByCommand(
   text: string,
-  sets: readonly { index: number; name: string; optionCount: number; options?: readonly string[] }[],
+  sets: readonly { index: number; name: string; optionCount: number; options?: readonly SetOptionLine[] }[],
 ): SetExplanationEntry | null {
   const needle = normalizeCommand(text);
   if (!needle) return null;
@@ -307,14 +309,20 @@ export class ItemExplanationOverlay {
       if (this.setDoc) this.setDoc.host.hidden = true;
       this.fillItemModel(entry);
       const doc = await this.ensureItemDoc();
-      if (this.current !== entry) return;
+      if (this.current !== entry) {
+        doc.host.hidden = true;
+        return;
+      }
       doc.update();
       doc.host.hidden = false;
     } else {
       if (this.itemDoc) this.itemDoc.host.hidden = true;
       this.fillSetModel(entry);
       const doc = await this.ensureSetDoc();
-      if (this.current !== entry) return;
+      if (this.current !== entry) {
+        doc.host.hidden = true;
+        return;
+      }
       doc.update();
       doc.host.hidden = false;
     }
@@ -357,13 +365,16 @@ export class ItemExplanationOverlay {
     const isVi = currentLanguage() === 'vi';
     const lines: ItemHelpLine[] = [
       BLANK_HALF_LINE,
-      { text: label('Set item option info') !== 'Set item option info' ? label('Set item option info') : entry.name, color: 'blue', bold: true, spacer: '' },
-      { text: entry.name, color: 'white', bold: true, spacer: '' },
+      { text: `${entry.name} ${label('Set')} ${label('Item option info')}`, color: 'yellow', bold: false, spacer: '' },
       BLANK_HALF_LINE,
     ];
     if (entry.options && entry.options.length > 0) {
       for (const opt of entry.options) {
-        lines.push({ text: opt, color: 'green', bold: false, spacer: '' });
+        if (typeof opt === 'string') {
+          lines.push({ text: opt, color: 'blue', bold: false, spacer: '' });
+        } else {
+          lines.push({ text: opt.text, color: opt.color, bold: false, spacer: '' });
+        }
       }
     } else {
       lines.push({
