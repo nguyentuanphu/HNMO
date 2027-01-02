@@ -57,7 +57,7 @@ void CMsgBoxIGSBuySelectItem::Initialize(CShopPackage* pPackage, bool giftOnly)
 {
     int iProductSeq, iPriceSeq;
 
-    m_wItemCode = _wtoi(pPackage->InGamePackageID);
+    m_wItemCode = g_InGameShopSystem->ResolvePackageItemCode(*pPackage);
 
     m_iPackageSeq = pPackage->PackageProductSeq;
     m_iDisplaySeq = pPackage->ProductDisplaySeq;
