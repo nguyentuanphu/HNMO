@@ -15,7 +15,8 @@ const copy = {
   googleNew: ['Choose an account name and password to finish creating your account with Google.', 'Chọn tên tài khoản và mật khẩu để hoàn tất tạo tài khoản bằng Google.'],
   googleKnown: ['This Google account is already linked. Sign in below, or set a new game password with Google.', 'Tài khoản Google này đã liên kết. Đăng nhập bên dưới, hoặc đặt mật khẩu game mới bằng Google.'],
   newPassword: ['New game password', 'Mật khẩu game mới'], setPassword: ['Set password and open profile', 'Đặt mật khẩu và mở hồ sơ'],
-  coinsFailed: ['Your account is ready. Please sign in — welcome coins will be tried again automatically.', 'Tài khoản đã sẵn sàng, mời bạn đăng nhập. Coin chào mừng sẽ được tự động thử lại.'],
+  coinsFailed: ['Your account is ready. Please sign in, or click Try again to receive your welcome coins.', 'Tài khoản đã sẵn sàng, mời bạn đăng nhập, hoặc bấm Thử lại để nhận coin chào mừng.'],
+  retryCoins: ['Try again', 'Thử lại'],
   startingCoins: ['New accounts receive {0} for the coin shop.', 'Tài khoản mới nhận {0} để dùng trong cửa hàng coin.'],
   startingCoinsNoShop: ['New accounts receive {0}.', 'Tài khoản mới nhận {0}.'],
 } as const;
@@ -82,12 +83,41 @@ el('registerForm').addEventListener('submit', event => {
     ...(languageIsoCode ? { languageIsoCode } : {}),
     ...(googleCredential ? { credential: googleCredential } : {}),
   })
-    .then(answer => {
-      // The account exists now: with its password, the next try gives only the coins.
+    .then(async answer => {
+      // The account exists now: retry /portal/register once automatically so welcome coins arrive via Portal.cs:725.
       if (answer.coinsFailed === true) {
         googleCredential = '';
+        const retryAnswer = await post('/portal/register', {
+          loginName,
+          password,
+          ...(languageIsoCode ? { languageIsoCode } : {}),
+        }).catch(() => ({ coinsFailed: true }));
+        if (retryAnswer.coinsFailed !== true) return finish(loginName, password);
         say('registerMessage', 'coinsFailed');
-        return finish(loginName, password).catch(() => {});
+        const msgEl = el('registerMessage');
+        let retryBtn = document.getElementById('registerRetryCoins') as HTMLButtonElement | null;
+        if (!retryBtn) {
+          retryBtn = document.createElement('button');
+          retryBtn.id = 'registerRetryCoins';
+          retryBtn.type = 'button';
+          retryBtn.className = 'secondary';
+          retryBtn.dataset.authText = 'retryCoins';
+          msgEl.after(retryBtn);
+        }
+        retryBtn.textContent = t('retryCoins');
+        retryBtn.hidden = false;
+        retryBtn.onclick = () => {
+          retryBtn!.disabled = true;
+          void post('/portal/register', { loginName, password, ...(languageIsoCode ? { languageIsoCode } : {}) })
+            .then(res => {
+              if (res.coinsFailed === true) { say('registerMessage', 'coinsFailed'); return; }
+              retryBtn!.hidden = true;
+              return finish(loginName, password);
+            })
+            .catch(() => say('registerMessage', 'coinsFailed'))
+            .finally(() => { retryBtn!.disabled = false; });
+        };
+        return;
       }
       return finish(loginName, password);
     }).catch(error => say('registerMessage', error instanceof RegistrationError ? error.key : 'unavailable')).finally(() => { button.disabled = false; });
