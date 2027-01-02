@@ -396,9 +396,9 @@ public class TradeButtonAction : BaseTradeAction
             this.AttachTransferredItemsToPersistenceContext(traderItems, trader.TradingPartner.PersistenceContext);
             this.AttachTransferredItemsToPersistenceContext(tradePartnerItems, trader.PersistenceContext);
             await trader.TradingPartner.InvokeViewPlugInAsync<IChangeTradeButtonStatePlugIn>(p => p.ChangeTradeButtonStateAsync(TradeButtonState.Checked)).ConfigureAwait(false);
-            activeSession.CompleteCommit();
             this.ResetTradeState(trader.TradingPartner);
             this.ResetTradeState(trader);
+            activeSession.CompleteCommit();
             this.CallPlugIn(traderItems, trader, tradingPartner);
             this.CallPlugIn(tradePartnerItems, tradingPartner, trader);
             PlugIns.AccountSafety.AccountSafetyPlugIn.Get(trader.GameContext)?.RecordTrade(trader, tradingPartner, traderItems, tradePartnerItems, traderMoney, partnerMoney);
@@ -429,9 +429,9 @@ public class TradeButtonAction : BaseTradeAction
                     trader.Name,
                     tradingPartner.Name);
                 trader.TradeSession?.TryClose();
-                activeSession.CompleteCommit();
                 this.ResetTradeState(tradingPartner);
                 this.ResetTradeState(trader);
+                activeSession.CompleteCommit();
                 FinishedTrades.Add(1);
                 return TradeResult.Success;
             }
@@ -447,17 +447,23 @@ public class TradeButtonAction : BaseTradeAction
         {
             if (commitAcquired && !itemsCommitted)
             {
-                if (pentagramSnapshots is not null)
+                try
                 {
-                    foreach (var (item, errtels) in pentagramSnapshots)
+                    if (pentagramSnapshots is not null)
                     {
-                        item.PentagramErrtels = errtels;
+                        foreach (var (item, errtels) in pentagramSnapshots)
+                        {
+                            item.PentagramErrtels = errtels;
+                        }
                     }
-                }
 
-                await GiveBackItemsAsync(traderOffer, trader, tradingPartner, itemContext).ConfigureAwait(false);
-                await GiveBackItemsAsync(partnerOffer, tradingPartner, trader, itemContext).ConfigureAwait(false);
-                activeSession.AbortCommit();
+                    await GiveBackItemsAsync(traderOffer, trader, tradingPartner, itemContext).ConfigureAwait(false);
+                    await GiveBackItemsAsync(partnerOffer, tradingPartner, trader, itemContext).ConfigureAwait(false);
+                }
+                finally
+                {
+                    activeSession.AbortCommit();
+                }
             }
             else if (commitAcquired && itemsCommitted)
             {

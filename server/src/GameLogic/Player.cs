@@ -1820,7 +1820,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     {
         if (this.TradeSession is { IsCommitting: true } committingSession)
         {
-            await committingSession.WaitForCommitCompletionAsync().ConfigureAwait(false);
+            if (!await committingSession.WaitForCommitCompletionAsync(PlayerActions.Trade.TradeSession.DefaultCommitWaitTimeout).ConfigureAwait(false))
+            {
+                this.DisconnectWithoutSave(this.Account?.GetId() ?? Guid.Empty, Guid.Empty);
+                return false;
+            }
         }
 
         if (OfferedItems.IsTrading(this))

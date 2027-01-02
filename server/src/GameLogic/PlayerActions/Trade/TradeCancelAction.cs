@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlayerActions.Trade;
 
 using HNMO.GameLogic.Views.Trade;
+using HNMO.Persistence;
 
 /// <summary>
 /// Action to cancel the trade.
@@ -54,7 +55,7 @@ public class TradeCancelAction : BaseTradeAction
 
         if (session.IsCommitting)
         {
-            await session.WaitForCommitCompletionAsync().ConfigureAwait(false);
+            await WaitAndDisconnectIfTimedOutAsync(trader, session).ConfigureAwait(false);
             return;
         }
 
@@ -62,7 +63,7 @@ public class TradeCancelAction : BaseTradeAction
         {
             if (session.IsCommitting)
             {
-                await session.WaitForCommitCompletionAsync().ConfigureAwait(false);
+                await WaitAndDisconnectIfTimedOutAsync(trader, session).ConfigureAwait(false);
                 return;
             }
 
@@ -85,6 +86,15 @@ public class TradeCancelAction : BaseTradeAction
         if (cancelledPartner)
         {
             await tradingPartner.InvokeViewPlugInAsync<ITradeFinishedPlugIn>(p => p.TradeFinishedAsync(TradeResult.Cancelled)).ConfigureAwait(false);
+        }
+    }
+
+    private static async ValueTask WaitAndDisconnectIfTimedOutAsync(ITrader trader, TradeSession session)
+    {
+        if (!await session.WaitForCommitCompletionAsync(TradeSession.DefaultCommitWaitTimeout).ConfigureAwait(false)
+            && trader is Player player)
+        {
+            player.DisconnectWithoutSave(player.Account?.GetId() ?? Guid.Empty, Guid.Empty);
         }
     }
 }

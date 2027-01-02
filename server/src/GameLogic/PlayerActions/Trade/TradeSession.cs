@@ -16,8 +16,15 @@ public sealed class TradeSession
     private const int StateClosed = 2;
     private const int StateCommitting = 3;
 
+    private readonly object _sync = new();
     private int _state = StatePending;
     private TaskCompletionSource? _commitDone;
+
+    /// <summary>
+    /// Gets or sets the maximum time cancellation or shutdown waits for an in-flight commit before
+    /// disconnecting the player without saving.
+    /// </summary>
+    internal static TimeSpan DefaultCommitWaitTimeout { get; set; } = TimeSpan.FromSeconds(10);
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TradeSession"/> class.
@@ -48,17 +55,44 @@ public sealed class TradeSession
     /// <summary>
     /// Gets a value indicating whether this session is still pending acceptance.
     /// </summary>
-    public bool IsPending => Volatile.Read(ref this._state) == StatePending;
+    public bool IsPending
+    {
+        get
+        {
+            lock (this._sync)
+            {
+                return this._state == StatePending;
+            }
+        }
+    }
 
     /// <summary>
     /// Gets a value indicating whether this session has been closed.
     /// </summary>
-    public bool IsClosed => Volatile.Read(ref this._state) == StateClosed;
+    public bool IsClosed
+    {
+        get
+        {
+            lock (this._sync)
+            {
+                return this._state == StateClosed;
+            }
+        }
+    }
 
     /// <summary>
     /// Gets a value indicating whether this session is currently committing its items and Zen to storage.
     /// </summary>
-    public bool IsCommitting => Volatile.Read(ref this._state) == StateCommitting;
+    public bool IsCommitting
+    {
+        get
+        {
+            lock (this._sync)
+            {
+                return this._state == StateCommitting;
+            }
+        }
+    }
 
     /// <summary>
     /// Gets the other trader in this session for <paramref name="trader"/>, or <c>null</c> if <paramref name="trader"/> does not belong to this session.
@@ -99,19 +133,23 @@ public sealed class TradeSession
             return false;
         }
 
-        if (Interlocked.CompareExchange(ref this._state, StateAccepted, StatePending) != StatePending)
+        lock (this._sync)
         {
-            return false;
-        }
+            if (this._state != StatePending)
+            {
+                return false;
+            }
 
-        if (!ReferenceEquals(this.Requester.TradeSession, this)
-            || !ReferenceEquals(this.InvitedTarget.TradeSession, this))
-        {
-            Interlocked.Exchange(ref this._state, StateClosed);
-            return false;
-        }
+            if (!ReferenceEquals(this.Requester.TradeSession, this)
+                || !ReferenceEquals(this.InvitedTarget.TradeSession, this))
+            {
+                this._state = StateClosed;
+                return false;
+            }
 
-        return true;
+            this._state = StateAccepted;
+            return true;
+        }
     }
 
     /// <summary>
@@ -127,7 +165,16 @@ public sealed class TradeSession
             return false;
         }
 
-        return Interlocked.CompareExchange(ref this._state, StateClosed, StatePending) == StatePending;
+        lock (this._sync)
+        {
+            if (this._state != StatePending)
+            {
+                return false;
+            }
+
+            this._state = StateClosed;
+            return true;
+        }
     }
 
     /// <summary>
@@ -137,44 +184,36 @@ public sealed class TradeSession
     /// <returns><c>true</c> if this call closed the session; <c>false</c> if it was already closed or committing.</returns>
     public bool TryClose()
     {
-        while (true)
+        lock (this._sync)
         {
-            var current = Volatile.Read(ref this._state);
-            if (current is StateClosed or StateCommitting)
+            if (this._state is StateClosed or StateCommitting)
             {
                 return false;
             }
 
-            if (Interlocked.CompareExchange(ref this._state, StateClosed, current) == current)
-            {
-                return true;
-            }
+            this._state = StateClosed;
+            return true;
         }
     }
 
     /// <summary>
-    /// Atomically transitions this session from accepted to committing so concurrent cancellations or
-    /// shutdown hooks cannot return offered items while the trade transaction is in flight.
+    /// Atomically transitions this session from a non-closed state to committing so concurrent cancellations or
+    /// shutdown hooks cannot return offered items while the trade transaction is in flight. Only the winner sets
+    /// the completion signal.
     /// </summary>
     /// <returns><c>true</c> if the commit phase was acquired; <c>false</c> if the session was already closed or committing.</returns>
     public bool TryBeginCommit()
     {
-        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        while (true)
+        lock (this._sync)
         {
-            var current = Volatile.Read(ref this._state);
-            if (current is StateClosed or StateCommitting)
+            if (this._state is StateClosed or StateCommitting)
             {
                 return false;
             }
 
-            Volatile.Write(ref this._commitDone, tcs);
-            if (Interlocked.CompareExchange(ref this._state, StateCommitting, current) == current)
-            {
-                return true;
-            }
-
-            Interlocked.CompareExchange(ref this._commitDone, null, tcs);
+            this._state = StateCommitting;
+            this._commitDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            return true;
         }
     }
 
@@ -184,10 +223,18 @@ public sealed class TradeSession
     /// </summary>
     public void AbortCommit()
     {
-        if (Interlocked.CompareExchange(ref this._state, StateAccepted, StateCommitting) == StateCommitting)
+        TaskCompletionSource? tcs = null;
+        lock (this._sync)
         {
-            Interlocked.Exchange(ref this._commitDone, null)?.TrySetResult();
+            if (this._state == StateCommitting)
+            {
+                this._state = StateAccepted;
+                tcs = this._commitDone;
+                this._commitDone = null;
+            }
         }
+
+        tcs?.TrySetResult();
     }
 
     /// <summary>
@@ -195,17 +242,43 @@ public sealed class TradeSession
     /// </summary>
     public void CompleteCommit()
     {
-        Interlocked.Exchange(ref this._state, StateClosed);
-        Interlocked.Exchange(ref this._commitDone, null)?.TrySetResult();
+        TaskCompletionSource? tcs;
+        lock (this._sync)
+        {
+            this._state = StateClosed;
+            tcs = this._commitDone;
+            this._commitDone = null;
+        }
+
+        tcs?.TrySetResult();
     }
 
     /// <summary>
-    /// Waits for an in-flight commit phase to finish, if one is currently active.
+    /// Waits for an in-flight commit phase to finish, bounded by <paramref name="timeout"/>.
     /// </summary>
-    /// <returns>A task that completes when the commit finishes (or immediately if not committing).</returns>
-    public Task WaitForCommitCompletionAsync()
+    /// <param name="timeout">Maximum duration to wait before reporting timeout.</param>
+    /// <returns><c>true</c> if the commit finished (or none was active); <c>false</c> if the timeout elapsed.</returns>
+    public async Task<bool> WaitForCommitCompletionAsync(TimeSpan timeout)
     {
-        var tcs = Volatile.Read(ref this._commitDone);
-        return tcs is null ? Task.CompletedTask : tcs.Task;
+        Task? waitTask;
+        lock (this._sync)
+        {
+            waitTask = this._state == StateCommitting ? this._commitDone?.Task : null;
+        }
+
+        if (waitTask is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            await waitTask.WaitAsync(timeout).ConfigureAwait(false);
+            return true;
+        }
+        catch (TimeoutException)
+        {
+            return false;
+        }
     }
 }
