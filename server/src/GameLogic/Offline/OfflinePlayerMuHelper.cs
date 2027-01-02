@@ -611,8 +611,8 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             var joined = await MuHelper.HumanLoopAutoPlayService.TryAutoJoinLiveEventAsync(
                 this._player,
                 candidates,
-                hasValidTicket: HasEventTicketInBag,
-                tryEnterEvent: TryEnterEventAsync,
+                hasValidTicket: MuHelper.HumanLoopAutoPlayService.HasEventTicketInBag,
+                tryEnterEvent: MuHelper.HumanLoopAutoPlayService.TryEnterScheduledMiniGameAsync,
                 isClassicSeason: isClassic).ConfigureAwait(false);
             if (joined is not null)
             {
@@ -646,58 +646,6 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
                 await this._player.WarpToAsync(returnGate).ConfigureAwait(false);
             }
         }
-    }
-
-    private static bool HasEventTicketInBag(Player player, string eventCode)
-    {
-        if (player.Inventory is null)
-        {
-            return false;
-        }
-
-        return eventCode switch
-        {
-            "BC" => player.Inventory.Items.Any(i => i.Definition is { Group: 13, Number: 18 }),
-            "DS" => player.Inventory.Items.Any(i => i.Definition is { Group: 14, Number: 19 }),
-            "CC" => player.Inventory.Items.Any(i => i.Definition is { Group: 13, Number: 29 }),
-            _ => false,
-        };
-    }
-
-    private static async ValueTask<bool> TryEnterEventAsync(Player player, string eventCode)
-    {
-        if (player.Inventory is null || player.SelectedCharacter?.CharacterClass is null)
-        {
-            return false;
-        }
-
-        var (miniGameType, ticket) = eventCode switch
-        {
-            "BC" => (MiniGameType.BloodCastle, player.Inventory.Items.FirstOrDefault(i => i.Definition is { Group: 13, Number: 18 })),
-            "DS" => (MiniGameType.DevilSquare, player.Inventory.Items.FirstOrDefault(i => i.Definition is { Group: 14, Number: 19 })),
-            "CC" => (MiniGameType.ChaosCastle, player.Inventory.Items.FirstOrDefault(i => i.Definition is { Group: 13, Number: 29 })),
-            _ => (MiniGameType.Undefined, null),
-        };
-        if (miniGameType == MiniGameType.Undefined || ticket is null)
-        {
-            return false;
-        }
-
-        var level = (int)(player.Attributes?[Stats.Level] ?? 1);
-        var isSpecial = player.SelectedCharacter.IsSpecialCharacter();
-        var def = player.GameContext.Configuration.MiniGameDefinitions
-            .FirstOrDefault(d => d.Type == miniGameType
-                && d.Entrance is not null
-                && level >= (isSpecial ? d.MinimumSpecialCharacterLevel : d.MinimumCharacterLevel)
-                && level <= (isSpecial ? d.MaximumSpecialCharacterLevel : d.MaximumCharacterLevel));
-        if (def is null)
-        {
-            return false;
-        }
-
-        var action = new PlayerActions.MiniGames.EnterMiniGameAction();
-        await action.TryEnterMiniGameAsync(player, miniGameType, def.GameLevel, ticket.ItemSlot).ConfigureAwait(false);
-        return player.CurrentMiniGame is not null;
     }
 
     internal static bool IsLowHealthForLooting(Player player)
