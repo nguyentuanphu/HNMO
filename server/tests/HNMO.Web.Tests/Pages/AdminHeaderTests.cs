@@ -197,8 +197,8 @@ public class AdminHeaderTests
     }
 
     /// <summary>
-    /// The profile menu lists the Host Profile pages under Identity &amp; Mail, License &amp; Plan, Money, Top-ups &amp; VIP,
-    /// Host Control &amp; Infrastructure and Team, Access &amp; Support, leaves out pages the person can't open, and ends with sign out.
+    /// The profile menu lists the pages under Identity &amp; Website, Connection &amp; Server, Payments &amp; VIP,
+    /// and Team &amp; Access, leaves out pages the person can't open, and ends with sign out.
     /// </summary>
     /// <returns>The async task.</returns>
     [Test]
@@ -209,11 +209,10 @@ public class AdminHeaderTests
             all.Select(s => s.Name),
             Is.EqualTo(new[]
             {
-                "Identity & Mail",
-                "License & Plan",
-                "Money, Top-ups & VIP",
-                "Host Control & Infrastructure",
-                "Team, Access & Support",
+                "Identity & Website",
+                "Connection & Server",
+                "Payments & VIP",
+                "Team & Access",
             }));
 
         var limited = LoginDisplay.BuildSections(e => AdminNavAccess.PolicyFor(e.Route) is null);

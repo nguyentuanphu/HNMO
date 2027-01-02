@@ -153,19 +153,33 @@ public class AdminRedesignTests
             Assert.That(group.Entries.All(e => e.GroupId == group.Id), Is.True, group.Id);
         }
 
-        var profile = AdminNavCatalog.Groups.Single(g => g.Id == "profile");
         Assert.That(
-            profile.Entries.Where(e => e.SectionEn is not null).Select(e => e.SectionEn),
+            AdminNavCatalog.Groups.Select(g => g.Id),
             Is.EqualTo(new[]
             {
-                "Identity & Mail",
-                "License & Plan",
-                "Money, Top-ups & VIP",
-                "Host Control & Infrastructure",
-                "Team, Access & Support",
+                "start-here",
+                "identity-website",
+                "connection-server",
+                "payments-vip",
+                "team-access",
+                "shared",
+                "players",
+                "shops",
+                "events",
+                "rules",
+                "items",
+                "world",
+                "system",
+                "help",
             }));
-        Assert.That(profile.Entries.Where(e => e.SectionEn is not null).All(e => !string.IsNullOrEmpty(e.SectionVi)), Is.True);
-        Assert.That(AdminNavCatalog.FindGroupOf("team")?.Id, Is.EqualTo("profile"));
+        Assert.That(AdminNavCatalog.Entries.Count, Is.EqualTo(137));
+        Assert.That(AdminNavCatalog.FindGroupOf("finish-setup")?.Id, Is.EqualTo("start-here"));
+        Assert.That(AdminNavCatalog.FindGroupOf("seasons")?.Id, Is.EqualTo("start-here"));
+        Assert.That(AdminNavCatalog.FindGroupOf("online-guide")?.Id, Is.EqualTo("start-here"));
+        Assert.That(AdminNavCatalog.FindGroupOf("brand")?.Id, Is.EqualTo("identity-website"));
+        Assert.That(AdminNavCatalog.FindGroupOf("server-control")?.Id, Is.EqualTo("connection-server"));
+        Assert.That(AdminNavCatalog.FindGroupOf("payments")?.Id, Is.EqualTo("payments-vip"));
+        Assert.That(AdminNavCatalog.FindGroupOf("team")?.Id, Is.EqualTo("team-access"));
         Assert.That(AdminNavCatalog.FindGroupOf("/network-analyzer")?.Id, Is.EqualTo("system"));
         Assert.That(AdminNavCatalog.FindGroupOf("setup")?.Id, Is.EqualTo("system"));
         Assert.That(AdminNavCatalog.FindGroupOf("merchants")?.Id, Is.EqualTo("world"));

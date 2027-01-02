@@ -41,7 +41,7 @@ public class AdminNavScopeTests
     [Test]
     public void SharedGroupsAreSharedExceptPagesSavedPerSeason()
     {
-        foreach (var group in AdminNavCatalog.Groups.Where(g => g.Id is "profile" or "shared" or "help"))
+        foreach (var group in AdminNavCatalog.Groups.Where(g => g.Id is "identity-website" or "connection-server" or "payments-vip" or "team-access" or "shared" or "help"))
         {
             foreach (var entry in group.Entries.Where(e => e.Route is not ("topup-milestones" or "stripe" or "vip" or "coins-currencies" or "updates" or "db-log-retention" or "bug-reports")))
             {
@@ -64,17 +64,12 @@ public class AdminNavScopeTests
     {
         Assert.That(AdminNavCatalog.FindGroupOf("banned-words")!.Id, Is.EqualTo("players"));
         Assert.That(AdminNavCatalog.FindGroupOf("event-alerts")!.Id, Is.EqualTo("events"));
-        Assert.That(AdminNavCatalog.FindGroupOf("topup-milestones")!.Id, Is.EqualTo("profile"));
-        Assert.That(AdminNavCatalog.FindGroupOf("vip")!.Id, Is.EqualTo("profile"));
+        Assert.That(AdminNavCatalog.FindGroupOf("topup-milestones")!.Id, Is.EqualTo("payments-vip"));
+        Assert.That(AdminNavCatalog.FindGroupOf("vip")!.Id, Is.EqualTo("payments-vip"));
         Assert.That(AdminNavCatalog.Groups.Single(g => g.Id == "shared").Entries.Select(e => e.Route), Does.Not.Contain("banned-words").And.Not.Contain("event-alerts"));
 
-        var profile = AdminNavCatalog.Groups.Single(g => g.Id == "profile").Entries.ToList();
-        var money = profile.FindIndex(e => e.SectionEn == "Money, Top-ups & VIP");
-        var milestones = profile.FindIndex(e => e.Route == "topup-milestones");
-        var vip = profile.FindIndex(e => e.Route == "vip");
-        var nextSection = profile.FindIndex(money + 1, e => e.SectionEn is not null);
-        Assert.That(milestones, Is.GreaterThan(money).And.LessThan(nextSection), "in the Money, Top-ups & VIP section");
-        Assert.That(vip, Is.GreaterThan(money).And.LessThan(nextSection), "in the Money, Top-ups & VIP section");
+        var payments = AdminNavCatalog.Groups.Single(g => g.Id == "payments-vip").Entries.Select(e => e.Route).ToList();
+        Assert.That(payments, Does.Contain("topup-milestones").And.Contain("vip"));
 
         foreach (var route in new[] { "banned-words", "event-alerts", "topup-milestones", "vip" })
         {

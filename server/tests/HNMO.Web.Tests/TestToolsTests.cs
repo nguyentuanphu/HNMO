@@ -215,6 +215,23 @@ public sealed class TestToolsTests
         Assert.That(testToolsOn.FindAll("#related-pages-bar a[href='stripe']"), Has.Count.EqualTo(1));
     }
 
+    /// <summary>LoginDisplay.BuildSections builds sections from the real AdminNavCatalog without throwing.</summary>
+    [Test]
+    public void LoginDisplayBuildSections_UsesRealCatalog()
+    {
+        var sections = LoginDisplay.BuildSections(_ => true);
+        Assert.That(sections.Select(s => s.Name), Is.EqualTo(new[]
+        {
+            "Identity & Website",
+            "Connection & Server",
+            "Payments & VIP",
+            "Team & Access",
+        }));
+        var expectedCount = LoginDisplay.ProfileGroupIds
+            .Sum(id => AdminNavCatalog.Groups.Single(g => g.Id == id).Entries.Count);
+        Assert.That(sections.Sum(s => s.Entries.Count), Is.EqualTo(expectedCount));
+    }
+
     /// <summary>LoginDisplay profile menu and ConfigurationSearch hide Stripe when test mode is off and show it when on.</summary>
     /// <returns>Async test task.</returns>
     [Test]

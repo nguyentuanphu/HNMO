@@ -64,8 +64,8 @@ public sealed class FeaturePagesTests
     /// <param name="group">Its menu group.</param>
     /// <param name="policy">The policy it needs.</param>
     /// <param name="shared">Whether it is shared by every season.</param>
-    [TestCase("coins-currencies", "profile", AdminPolicies.Administrator, false)]
-    [TestCase("payments", "profile", AdminPolicies.CashShop, true)]
+    [TestCase("coins-currencies", "payments-vip", AdminPolicies.Administrator, false)]
+    [TestCase("payments", "payments-vip", AdminPolicies.CashShop, true)]
     [TestCase("stat-reset", "rules", AdminPolicies.Administrator, false)]
     [TestCase("monster-strength", "world", AdminPolicies.Administrator, false)]
     [TestCase("server-announcements", "events", AdminPolicies.Administrator, false)]
@@ -80,14 +80,12 @@ public sealed class FeaturePagesTests
         Assert.That(entry.DescriptionVi, Is.Not.Empty.And.Not.EqualTo(entry.DescriptionEn));
     }
 
-    /// <summary>The Money, Top-ups &amp; VIP section holds payments, bank top-ups, Stripe, milestones, VIP and coins.</summary>
+    /// <summary>The Payments &amp; VIP group holds server plan, payments, bank top-ups, Stripe, milestones, VIP and coins.</summary>
     [Test]
     public void MoneySectionOrder()
     {
-        var profile = AdminNavCatalog.Groups.Single(g => g.Id == "profile").Entries.ToList();
-        var money = profile.FindIndex(e => e.SectionEn == "Money, Top-ups & VIP");
-        var next = profile.FindIndex(money + 1, e => e.SectionEn is not null);
-        Assert.That(profile.GetRange(money, next - money).Select(e => e.Route), Is.EqualTo(new[] { "payments", "bank-topups", "stripe", "topup-milestones", "vip", "coins-currencies" }));
+        var payments = AdminNavCatalog.Groups.Single(g => g.Id == "payments-vip").Entries.ToList();
+        Assert.That(payments.Select(e => e.Route), Is.EqualTo(new[] { "server-plan", "payments", "bank-topups", "stripe", "topup-milestones", "vip", "coins-currencies" }));
     }
 
     /// <summary>Every plug-in with its own page maps to a catalogued route; the Plugins list links there.</summary>

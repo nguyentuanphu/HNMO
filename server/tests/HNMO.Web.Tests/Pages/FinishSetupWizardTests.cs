@@ -168,7 +168,7 @@ public sealed class FinishSetupWizardTests : IDisposable
     [Test]
     public void NavCatalogHintsScopeAndAuthorizePolicyMatchRequirements()
     {
-        var dashboardGroup = AdminNavCatalog.Groups.First(g => g.Id == "dashboard");
+        var dashboardGroup = AdminNavCatalog.Groups.First(g => g.Id == "start-here");
         var wizardNav = dashboardGroup.Entries.FirstOrDefault(i => i.Route == "finish-setup");
         Assert.That(wizardNav, Is.Not.Null);
         Assert.That(wizardNav!.Scope, Is.EqualTo(AdminNavScope.Shared));
