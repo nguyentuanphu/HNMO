@@ -35,24 +35,69 @@ internal class VaultMoneyHandlerPlugIn : IPacketHandlerPlugIn
         }
 
         VaultMoveMoneyRequest request = packet;
+        if (player.BackupInventory is not null)
+        {
+            await player.InvokeViewPlugInAsync<IUpdateVaultMoneyPlugIn>(p => p.UpdateVaultMoneyAsync(false)).ConfigureAwait(false);
+            return;
+        }
+
+        bool moved;
         switch (request.Direction)
         {
             case VaultMoveMoneyRequest.VaultMoneyMoveDirection.InventoryToVault:
-                player.TryDepositVaultMoney(request.Amount);
+                moved = player.TryDepositVaultMoney(request.Amount);
                 break;
             case VaultMoveMoneyRequest.VaultMoneyMoveDirection.VaultToInventory:
                 if (player.IsVaultLocked)
                 {
                     await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.TheVaultIsLocked)).ConfigureAwait(false);
-                    break;
+                    await player.InvokeViewPlugInAsync<IUpdateVaultMoneyPlugIn>(p => p.UpdateVaultMoneyAsync(false)).ConfigureAwait(false);
+                    return;
                 }
 
-                player.TryTakeVaultMoney(request.Amount);
+                moved = player.TryTakeVaultMoney(request.Amount);
                 break;
             default:
                 return;
         }
 
-        await player.InvokeViewPlugInAsync<IUpdateVaultMoneyPlugIn>(p => p.UpdateVaultMoneyAsync(true)).ConfigureAwait(false);
+        if (moved)
+        {
+            bool saved;
+            try
+            {
+                saved = await player.SaveProgressAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                player.Logger.LogError(ex, "Saving vault Zen move failed for {Player}.", player.Name);
+                saved = false;
+            }
+
+            if (!saved)
+            {
+                // Reverse the exact delta on both sides instead of restoring a stale absolute snapshot,
+                // so any concurrent Zen gain/spend during SaveProgressAsync is preserved.
+                var amount = (int)request.Amount;
+                if (request.Direction == VaultMoveMoneyRequest.VaultMoneyMoveDirection.InventoryToVault)
+                {
+                    if (player.Vault is { } vault && vault.TryRemoveMoney(amount))
+                    {
+                        player.Money += amount;
+                    }
+                }
+                else
+                {
+                    if (player.TryRemoveMoney(amount) && player.Vault is { } vault)
+                    {
+                        vault.ItemStorage.Money += amount;
+                    }
+                }
+
+                moved = false;
+            }
+        }
+
+        await player.InvokeViewPlugInAsync<IUpdateVaultMoneyPlugIn>(p => p.UpdateVaultMoneyAsync(moved)).ConfigureAwait(false);
     }
 }
