@@ -545,13 +545,23 @@ CHnmoTimetableWindow& CHnmoTimetableWindow::Instance()
     return s_instance;
 }
 
+void SendLiveEventsTicketRequest()
+{
+    if (SocketClient == nullptr)
+        return;
+    const auto pkt = UI::QoL::LiveEventsPortalFetcher::BuildTicketRequestPacket();
+    SocketClient->Send(pkt.data(), static_cast<int32_t>(pkt.size()));
+}
+
 void CHnmoTimetableWindow::Open()
 {
     m_Open = true;
     m_View.Ensure();
     RefreshLabels();
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), true);
-    UI::QoL::GlobalLiveEventsPortalFetcher().RequestAsyncFetch(ActivePortalRealm());
+    auto& fetcher = UI::QoL::GlobalLiveEventsPortalFetcher();
+    fetcher.SetTicketRequestSender(SendLiveEventsTicketRequest);
+    fetcher.RequestAsyncFetch(ActivePortalRealm());
     if (SocketClient != nullptr)
         SocketClient->ToGameServer()->SendHnmoTimetableCommand(HnmoTimetableActionType::Request, u"");
 }
@@ -572,9 +582,14 @@ void CHnmoTimetableWindow::Toggle()
 
 void CHnmoTimetableWindow::Tick()
 {
-    if (!m_Open)
+    auto& fetcher = UI::QoL::GlobalLiveEventsPortalFetcher();
+    const bool watchOpen = UI::QoL::CLiveEventsWatchWindow::Instance().IsOpen();
+    if (!m_Open && !watchOpen)
         return;
-    UI::QoL::GlobalLiveEventsPortalFetcher().ApplyPendingResult();
+    if (fetcher.ApplyPendingResult() && watchOpen)
+    {
+        UI::QoL::CLiveEventsWatchWindow::Instance().UpdateFromState();
+    }
 }
 
 void CHnmoTimetableWindow::BindModel(Rml::DataModelConstructor& c, TimetableRmlModel& model)
@@ -699,11 +714,11 @@ void CHnmoTimetableWindow::BindModel(Rml::DataModelConstructor& c, TimetableRmlM
         if (err != UI::QoL::LiveEventError::None)
             return;
         auto& fetcher = UI::QoL::GlobalLiveEventsPortalFetcher();
+        fetcher.SetTicketRequestSender(SendLiveEventsTicketRequest);
         if (SocketClient != nullptr && !fetcher.HasSessionCookie() && !fetcher.IsWaitingForTicket())
         {
             fetcher.BeginTicketRequest();
-            const auto pkt = UI::QoL::LiveEventsPortalFetcher::BuildTicketRequestPacket();
-            SocketClient->Send(pkt.data(), static_cast<int32_t>(pkt.size()));
+            SendLiveEventsTicketRequest();
         }
     });
     c.BindEventCallback("tt_close", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Close(); });

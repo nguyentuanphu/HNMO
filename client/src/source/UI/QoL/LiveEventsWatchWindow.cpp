@@ -4,6 +4,7 @@
 
 #include "stdafx.h"
 #include "UI/QoL/LiveEventsWatchWindow.h"
+#include "UI/QoL/LiveEventsPortalFetcher.h"
 
 #include "Data/GameConfig/GameConfig.h"
 #include "UI/RmlBridge/RmlDocumentVisibility.h"
@@ -213,7 +214,14 @@ void CLiveEventsWatchWindow::UpdateFromState()
 
     if (!showError)
     {
-        if (status == LiveWatchStatus::Connecting)
+        const std::string_view ticketError = GlobalLiveEventsPortalFetcher().LastTicketError();
+        if (!ticketError.empty())
+        {
+            statusMessage = LiveEvents3dState::LocalizedError(
+                LiveEvents3dState::ParseErrorCode(ticketError), isVi);
+            showError = true;
+        }
+        else if (status == LiveWatchStatus::Connecting)
         {
             statusMessage = isVi ? "Đang chờ khung hình đầu tiên..." : "Waiting for first picture...";
             showError = true;

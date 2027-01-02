@@ -47,6 +47,7 @@ class LiveEventsPortalFetcher
 {
 public:
     using LiveEventsRoomsFetchFn = std::function<LiveEventsRoomsFetchResponse(std::string_view realm)>;
+    using LiveEventsTicketRequestFn = std::function<void()>;
     using LiveEventsTicketRedeemFn = std::function<LiveEventsTicketRedeemResponse(
         std::string_view loginName,
         std::string_view ticket,
@@ -81,7 +82,8 @@ public:
     bool CheckTicketTimeout(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
 
     /// Handles an HTTP 401 from a live-event request by wiping the in-memory session cookie.
-    /// Triggers one fresh ticket request (`BeginTicketRequest()`) and returns true when retry is allowed.
+    /// Triggers one fresh ticket request (`BeginTicketRequest()` and the registered ticket-request sender)
+    /// and returns true when retry is allowed.
     bool HandleHttpUnauthorized(bool allowRetry = true);
 
     /// True while awaiting a single `C2 F5 8C` reply after `BeginTicketRequest()` and before timeout.
@@ -125,6 +127,9 @@ public:
     /// Test hook for POST /portal/desktop-ticket/redeem so unit tests never touch the network.
     void SetRedeemFetcher(LiveEventsTicketRedeemFn fetcher) { m_redeemFetcher = std::move(fetcher); }
 
+    /// Registers the callback used to send `C1 04 F5 8B` when a 401 triggers a fresh ticket retry.
+    void SetTicketRequestSender(LiveEventsTicketRequestFn sender) { m_ticketRequestSender = std::move(sender); }
+
     /// In-memory session cookie (never logged or written to disk).
     [[nodiscard]] std::string_view SessionCookie() const noexcept { return m_sessionCookie; }
     [[nodiscard]] bool HasSessionCookie() const noexcept { return !m_sessionCookie.empty(); }
@@ -138,6 +143,7 @@ private:
 
     LiveEventsRoomsFetchFn m_fetcher;
     LiveEventsTicketRedeemFn m_redeemFetcher;
+    LiveEventsTicketRequestFn m_ticketRequestSender;
     std::atomic<std::uint64_t> m_fetchGeneration{0};
     std::atomic<std::uint64_t> m_redeemGeneration{0};
     std::shared_ptr<PendingFetchSlot> m_pendingSlot;

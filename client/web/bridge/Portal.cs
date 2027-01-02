@@ -2715,21 +2715,23 @@ internal sealed class Portal(
             serverId = Field("serverId", 64),
             season = Field("season", 16),
         };
-        string? baseUrlOverride;
-        string? resolvedSeason;
-        IResult? seasonError;
-        var seasonResolved = !string.IsNullOrEmpty(payload.season)
-            ? this.TryResolveSeasonApiBaseUrl(payload.season, out baseUrlOverride, out resolvedSeason, out seasonError)
-            : this.TryResolveTargetApiBaseUrl(context, allowSecondary: true, out baseUrlOverride, out resolvedSeason, out seasonError);
-        if (!seasonResolved)
+        string? baseUrlOverride = null;
+        string? apiKey = null;
+        if (allowWatchSession)
         {
-            return seasonError!;
-        }
+            var seasonResolved = !string.IsNullOrEmpty(payload.season)
+                ? this.TryResolveSeasonApiBaseUrl(payload.season, out baseUrlOverride, out var resolvedSeason, out var seasonError)
+                : this.TryResolveTargetApiBaseUrl(context, allowSecondary: true, out baseUrlOverride, out resolvedSeason, out seasonError);
+            if (!seasonResolved)
+            {
+                return seasonError!;
+            }
 
-        var apiKey = this.ResolveApiKeyForSeason(resolvedSeason);
-        if (string.IsNullOrEmpty(apiKey))
-        {
-            return Results.Json(new { error = "temporary" }, statusCode: 503);
+            apiKey = this.ResolveApiKeyForSeason(resolvedSeason);
+            if (string.IsNullOrEmpty(apiKey))
+            {
+                return Results.Json(new { error = "temporary" }, statusCode: 503);
+            }
         }
 
         try

@@ -548,7 +548,9 @@ TEST_CASE("LiveEventsPortalFetcher ticket timeout and 401 retry-once [ui][live-e
     CHECK_FALSE(fetcher.IsWaitingForTicket());
     CHECK(fetcher.LastTicketError() == "timeout");
 
-    // First 401 wipes cookie and triggers one fresh ticket request; second 401 does not retry.
+    // First 401 wipes cookie and triggers one fresh ticket request (via sender callback); second 401 does not retry.
+    int ticketRequestSentCount = 0;
+    fetcher.SetTicketRequestSender([&ticketRequestSentCount]() { ++ticketRequestSentCount; });
     fetcher.SetRedeemFetcher([](std::string_view, std::string_view, std::string_view, std::string_view)
                                  -> LiveEventsTicketRedeemResponse {
         return {200, R"({"ok":true})", "initial-cookie"};
@@ -562,24 +564,73 @@ TEST_CASE("LiveEventsPortalFetcher ticket timeout and 401 retry-once [ui][live-e
     CHECK(fetcher.HandleHttpUnauthorized());
     CHECK_FALSE(fetcher.HasSessionCookie());
     CHECK(fetcher.IsWaitingForTicket());
+    CHECK(ticketRequestSentCount == 1);
 
     // Second 401 before a successful 200 redeem must NOT retry again.
     CHECK_FALSE(fetcher.HandleHttpUnauthorized());
     CHECK(fetcher.LastTicketError() == "unauthorized");
+    CHECK(ticketRequestSentCount == 1);
 
     // A successful 200 redeem clears the retry-once latch so a later 401 can retry once again.
     REQUIRE(fetcher.HandleTicketPacket(okPkt.data(), okPkt.size()));
     REQUIRE(waitForRedeem());
     REQUIRE(fetcher.HasSessionCookie());
-    CHECK(fetcher.HandleHttpUnauthorized());
+
+    // HTTP 401 from rooms fetch invokes HandleHttpUnauthorized and triggers the sender callback.
+    fetcher.SetFetcher([](std::string_view) -> LiveEventsRoomsFetchResponse {
+        return {401, R"({"error":"unauthorized"})"};
+    });
+    fetcher.RequestAsyncFetch("s6");
+    bool applied401 = false;
+    for (int i = 0; i < 200; ++i)
+    {
+        if (fetcher.ApplyPendingResult())
+        {
+            applied401 = true;
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    REQUIRE(applied401);
     CHECK_FALSE(fetcher.HasSessionCookie());
     CHECK(fetcher.IsWaitingForTicket());
+    CHECK(ticketRequestSentCount == 2);
 
     fetcher.CancelAndClear();
+    fetcher.SetFetcher({});
     fetcher.SetRedeemFetcher({});
+    fetcher.SetTicketRequestSender({});
 }
 
-TEST_CASE("LiveEvents3dState maps spectate_pool_full to CapReached [ui][live-events]")
+TEST_CASE("LiveEvents3dState maps spectate_pool_full to CapReached and timeout EN/VI text [ui][live-events]")
 {
     CHECK(LiveEvents3dState::ParseErrorCode("spectate_pool_full") == LiveEventError::CapReached);
+    CHECK(LiveEvents3dState::ParseErrorCode("full") == LiveEventError::CapReached);
+    CHECK(LiveEvents3dState::ParseErrorCode("timeout") == LiveEventError::Timeout);
+    CHECK(LiveEvents3dState::ErrorCodeString(LiveEventError::Timeout) == "timeout");
+
+    const std::string en = LiveEvents3dState::LocalizedError(LiveEventError::Timeout, false);
+    const std::string vi = LiveEvents3dState::LocalizedError(LiveEventError::Timeout, true);
+    CHECK_FALSE(en.empty());
+    CHECK_FALSE(vi.empty());
+    CHECK(en != LiveEvents3dState::LocalizedError(LiveEventError::InvalidPayload, false));
+    CHECK(vi != LiveEvents3dState::LocalizedError(LiveEventError::InvalidPayload, true));
+    CHECK(LiveEvents3dState::LocalizedError(LiveEventError::Disabled, true).find("server") != std::string::npos);
+    CHECK(LiveEvents3dState::LocalizedError(LiveEventError::WrongSeason, true).find("server") != std::string::npos);
+    CHECK(LiveEvents3dState::LocalizedError(LiveEventError::MainConnectionLost, true).find("server") != std::string::npos);
+
+    auto& fetcher = GlobalLiveEventsPortalFetcher();
+    fetcher.CancelAndClear();
+    const auto t0 = std::chrono::steady_clock::now();
+    fetcher.BeginTicketRequest(t0);
+    REQUIRE(fetcher.CheckTicketTimeout(t0 + std::chrono::seconds(10)));
+    REQUIRE(fetcher.LastTicketError() == "timeout");
+
+    auto& win = CLiveEventsWatchWindow::Instance();
+    win.Close(LiveEventError::None);
+    win.UpdateFromState();
+    CHECK(win.Model().showError);
+    CHECK(win.Model().statusMessage == en || win.Model().statusMessage == vi);
+
+    fetcher.CancelAndClear();
 }

@@ -63,7 +63,7 @@ LiveEventError LiveEvents3dState::ParseErrorCode(std::string_view code) noexcept
     if (code == "unauthorized") return LiveEventError::Unauthorized;
     if (code == "room_not_found") return LiveEventError::RoomNotFound;
     if (code == "wrong_season") return LiveEventError::WrongSeason;
-    if (code == "cap_reached" || code == "spectate_pool_full") return LiveEventError::CapReached;
+    if (code == "cap_reached" || code == "spectate_pool_full" || code == "full") return LiveEventError::CapReached;
     if (code == "too_slow") return LiveEventError::TooSlow;
     if (code == "read_only") return LiveEventError::ReadOnlyViolation;
     if (code == "disconnected") return LiveEventError::Disconnected;
@@ -72,6 +72,7 @@ LiveEventError LiveEvents3dState::ParseErrorCode(std::string_view code) noexcept
     if (code == "unsafe_zone") return LiveEventError::UnsafeZone;
     if (code == "attacked") return LiveEventError::HeroAttacked;
     if (code == "main_connection_lost") return LiveEventError::MainConnectionLost;
+    if (code == "timeout") return LiveEventError::Timeout;
     return LiveEventError::InvalidPayload;
 }
 
@@ -93,6 +94,7 @@ std::string_view LiveEvents3dState::ErrorCodeString(LiveEventError error) noexce
     case LiveEventError::UnsafeZone: return "unsafe_zone";
     case LiveEventError::HeroAttacked: return "attacked";
     case LiveEventError::MainConnectionLost: return "main_connection_lost";
+    case LiveEventError::Timeout: return "timeout";
     case LiveEventError::InvalidPayload:
     default: return "invalid_payload";
     }
@@ -106,14 +108,14 @@ std::string LiveEvents3dState::LocalizedError(LiveEventError error, bool isVi)
         return {};
     case LiveEventError::FeatureDisabled:
     case LiveEventError::Disabled:
-        return isVi ? "Chủ máy chủ đã tắt xem trực tiếp sự kiện." : "Live event watching is turned off by the host.";
+        return isVi ? "Chủ server đã tắt xem trực tiếp sự kiện." : "Live event watching is turned off by the host.";
     case LiveEventError::Unauthorized:
         return isVi ? "Cần đăng nhập để xem sự kiện này." : "Please sign in to watch this event.";
     case LiveEventError::RoomNotFound:
     case LiveEventError::RoomEnded:
         return isVi ? "Phòng sự kiện đã kết thúc." : "This event room has ended.";
     case LiveEventError::WrongSeason:
-        return isVi ? "Phòng này thuộc máy chủ mùa khác." : "This event room belongs to a different season.";
+        return isVi ? "Phòng này thuộc server mùa khác." : "This event room belongs to a different season.";
     case LiveEventError::CapReached:
         return isVi ? "Phòng xem đã đầy người." : "The viewer limit has been reached.";
     case LiveEventError::TooSlow:
@@ -129,8 +131,11 @@ std::string LiveEvents3dState::LocalizedError(LiveEventError error, bool isVi)
         return isVi ? "Nhân vật đang bị tấn công — đã quay lại game ngay."
                     : "Your character was attacked — returned to the game immediately.";
     case LiveEventError::MainConnectionLost:
-        return isVi ? "Mất kết nối máy chủ — đã đóng chế độ xem."
+        return isVi ? "Mất kết nối server — đã đóng chế độ xem."
                     : "Lost connection to the game server — closed live view.";
+    case LiveEventError::Timeout:
+        return isVi ? "Hết thời gian chờ vé xem trực tiếp. Vui lòng thử lại."
+                    : "Timed out waiting for a live watch ticket. Please try again.";
     case LiveEventError::InvalidPayload:
     default:
         return isVi ? "Không đọc được dữ liệu sự kiện trực tiếp." : "Could not read live event data.";

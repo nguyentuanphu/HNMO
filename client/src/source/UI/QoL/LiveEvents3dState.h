@@ -43,6 +43,7 @@ enum class LiveEventError : std::uint8_t
     UnsafeZone,
     HeroAttacked,
     MainConnectionLost,
+    Timeout,
     InvalidPayload,
 };
 

@@ -434,6 +434,10 @@ bool LiveEventsPortalFetcher::HandleHttpUnauthorized(bool allowRetry)
         m_retriedAfter401 = true;
         m_lastTicketError.clear();
         BeginTicketRequest();
+        if (m_ticketRequestSender)
+        {
+            m_ticketRequestSender();
+        }
         return true;
     }
 
@@ -639,6 +643,10 @@ bool LiveEventsPortalFetcher::ApplyPendingResult()
     }
 
     GlobalLiveEvents3dState().ClearRooms();
+    if (resp.httpStatus == 401)
+    {
+        HandleHttpUnauthorized();
+    }
     return true;
 }
 

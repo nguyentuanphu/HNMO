@@ -356,6 +356,62 @@ public sealed class PortalLiveEventsTests
         }
     }
 
+    /// <summary>Launcher desktop ticket redeem stays on the main season even when payload specifies another season.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task DesktopTicketRedeem_StaysOnMainSeasonWhenSecondaryConfiguredAsync()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "hnmo-redeem-main-season-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        await File.WriteAllTextAsync(Path.Combine(folder, "key"), "s6-key");
+
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddRateLimiter(options => options.AddFixedWindowLimiter("per-visitor", limiter => { limiter.PermitLimit = 1000; limiter.Window = TimeSpan.FromMinutes(1); }));
+        await using var app = builder.Build();
+        var backend = new LiveEventsBackend();
+        using var api = new HttpClient(backend);
+        app.UseRouting();
+        app.UseRateLimiter();
+        var options = new PortalOptions
+        {
+            ApiBaseUrl = "http://s6.test/",
+            ApiKeyFile = "key",
+            SecondaryApiBaseUrls = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                [HnmoSeasonInstance.SeasonNine] = "http://s9.test/",
+            },
+            SecondaryApiKeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                [HnmoSeasonInstance.SeasonNine] = "s9-key",
+            },
+        };
+        Portal.Map(app, new Portal(options, folder, api, NullLogger<Portal>.Instance));
+
+        try
+        {
+            await app.StartAsync();
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            using var launcherClient = new HttpClient(new HttpClientHandler { UseCookies = false }) { BaseAddress = new Uri(address) };
+
+            var payload = new { loginName = "ann", ticket = "s9-launcher-ticket", serverId = "srv9", season = "s9" };
+            var response = await launcherClient.PostAsJsonAsync("/portal/desktop-ticket/redeem", payload);
+            Assert.Multiple(() =>
+            {
+                Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                Assert.That(backend.LastUri?.ToString(), Is.EqualTo("http://s6.test/api/website/login-ticket/desktop/redeem"));
+                Assert.That(backend.LastApiKey, Is.EqualTo("s6-key"));
+                Assert.That(response.Headers.Contains("Set-Cookie"), Is.False);
+            });
+        }
+        finally
+        {
+            await app.StopAsync();
+            Directory.Delete(folder, true);
+        }
+    }
+
     /// <summary>When the spectate session pool is full, watch-redeem returns 503 with spectate_pool_full instead of 200 without a cookie.</summary>
     /// <returns>The test task.</returns>
     [Test]
