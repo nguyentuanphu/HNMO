@@ -369,7 +369,7 @@ public partial class VipManager
             }
             else
             {
-                this.SetStatus(exception is AdminOperationException { Kind: AdminOperationErrorKind.Conflict or AdminOperationErrorKind.InvalidInput } ? exception.Message : Resources.VipManagerUnavailable, isWarning: true);
+                this.SetStatus(exception is AdminOperationException { Kind: AdminOperationErrorKind.Conflict or AdminOperationErrorKind.InvalidInput or AdminOperationErrorKind.Forbidden } ? exception.Message : Resources.VipManagerUnavailable, isWarning: true);
             }
         }
         finally
