@@ -11,7 +11,7 @@
 //    ReceiveQuestResult, ReceiveQuestMonKillInfo, ReceiveQuestLimitResult, ReceiveQuestByEtcEPList).
 // The windows (ui/questWindows.ts) are told through QuestEvents.
 
-import { localText } from '../i18n.js';
+import { localizedTable, localText } from '../i18n.js';
 import { packetCode } from '../net/packets.js';
 import type { Connection } from '../net/connection.js';
 import { decodeItem, type Item } from './inventory.js';
@@ -24,7 +24,7 @@ import { LEGACY_DIALOGS } from './legacyQuestDialog.generated.js';
 import type { LegacyQuest, QuestScripts } from './questData.js';
 
 /** The desktop's texts (Localization/Game.en.resx). */
-export const QT = {
+export const QT = localizedTable({
   None: 'None', Requirements: 'Requirements', Reward: 'Reward', RandomReward: 'Random Reward (%lu different kinds)',
   RewardExp: 'Exp.: %lu', RewardZen: 'Zen: %lu', RewardItem: 'Item: %ls x %lu', RewardBuff: 'Bonus: %ls for %lu minutes', Contribution: 'Contribution: %lu',
   ReqMonster: 'Mon.: %ls x %lu/%lu', ReqItem: 'Item: %ls x %lu/%lu', ReqLevel: 'Level: %lu or higher', ReqZen: 'Zen: %lu', ReqSkill: 'Skill: %ls',
@@ -36,7 +36,7 @@ export const QT = {
   Completed: "You've successfully completed the quest.", ZenLimit: 'You have reached your Zen limit.', InventoryFull: 'Inventory is full.',
   SameItem: 'the same item that you want to trade.', ConversationIsOver: 'Conversation is over',
   CountLimit: ['You cannot accept any more quest.', 'You can proceed maximum 10 quests', 'at the same time.', 'You need to clear at least 1 quest to', 'accept this one.'],
-} as const;
+});
 
 /** mu_swprintf with %lu / %ls / %d / %s. */
 export function formatText(text: string, ...values: (string | number)[]): string {
@@ -541,7 +541,7 @@ export class QuestLog {
   /** ShowDialogText: the dialog page shown (its text and numbered answers come from dialogLines/dialogAnswers). */
   showDialogText(index: number): void { this.dialogIndex = index; }
 
-  dialogText(): string { return LEGACY_DIALOGS[this.dialogIndex]?.text ?? ''; }
+  dialogText(): string { return localText(LEGACY_DIALOGS[this.dialogIndex]?.text ?? ''); }
   dialogAnswers(): string[] {
     const dialog = LEGACY_DIALOGS[this.dialogIndex];
     if (!dialog || dialog.numAnswer === 0) return [`1) ${localText(QT.ConversationIsOver)}`];
