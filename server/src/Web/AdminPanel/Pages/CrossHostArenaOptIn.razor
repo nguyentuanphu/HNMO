@@ -21,7 +21,13 @@
 </div>
 <PageHelp Text="@L("Opt in to the experimental Cross-Host Giao Luu Arena. Requires a verified Google account linked on Host profile and acceptance of the 3-point Host Disclaimer.", "Tham gia Đấu trường Giao lưu Liên Server thử nghiệm. Yêu cầu liên kết tài khoản Google đã xác minh ở Hồ sơ server và đồng ý 3 điều khoản miễn trừ trách nhiệm.")" />
 
-@if (this._vm is { HubEnabled: true } vm)
+<div class="alert alert-info" id="cross-host-arena-closed" role="status">
+    @L(
+        "Cross-Host Giao Luu Arena is not open in 1.1.0. Any previously saved choices remain untouched.",
+        "Đấu trường Giao lưu Liên Server chưa mở trong bản 1.1.0. Mọi lựa chọn đã lưu trước đó vẫn được giữ nguyên.")
+</div>
+
+@if (false && this._vm is { HubEnabled: true } vm)
 {
     <div class="container-fluid px-0" id="cross-host-arena-page">
 
