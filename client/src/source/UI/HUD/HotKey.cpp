@@ -420,9 +420,7 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
         PlayBuffer(SOUND_CLICK01);
         return false;
     }
-    else if (mu::ui::window::IsPress('Z')
-             && !mu::ui::window::IsRepeat(VK_CONTROL)
-             && (mu::ui::window::IsRepeat(VK_MENU) != mu::ui::window::IsRepeat(VK_SHIFT)))
+    else if (mu::ui::window::IsPress('Z') && !mu::ui::window::IsRepeat(VK_CONTROL) && (mu::ui::window::IsRepeat(VK_MENU) != mu::ui::window::IsRepeat(VK_SHIFT)))
     {
         if (!GameLogic::SeasonNine::ClientState().MuHelperEnabled())
         {
