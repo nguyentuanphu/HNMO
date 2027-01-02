@@ -15,9 +15,9 @@ using HNMO.PlugIns;
 /// </summary>
 public sealed class NpcBuyBackSettings
 {
-    /// <summary>Gets or sets a value indicating whether NPC Buy-Back is enabled.</summary>
+    /// <summary>Gets or sets a value indicating whether NPC Buy-Back is enabled (default <see langword="false"/> in all realms).</summary>
     [Display(Name = nameof(PlugInResources.NpcBuyBackConfig_Enabled_Name), Description = nameof(PlugInResources.NpcBuyBackConfig_Enabled_Description), ResourceType = typeof(PlugInResources))]
-    public bool Enabled { get; set; } = true;
+    public bool Enabled { get; set; } = false;
 
     /// <summary>Gets or sets a value indicating whether Classic 0.97d opts in (default <see langword="false"/>).</summary>
     [Display(Name = nameof(PlugInResources.NpcBuyBackConfig_ClassicOptIn_Name), Description = nameof(PlugInResources.NpcBuyBackConfig_ClassicOptIn_Description), ResourceType = typeof(PlugInResources))]

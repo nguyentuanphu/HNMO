@@ -3405,7 +3405,7 @@
     <value>Bật ở Classic 0.97d</value>
   </data>
   <data name="NpcBuyBackConfig_ClassicOptIn_Description" xml:space="preserve">
-    <value>Cho phép mua lại đồ từ NPC trên server Classic 0.97d.</value>
+    <value>Cho phép mua lại đồ từ NPC trên server Classic 0.97d. Cần bật cả mục Bật và mục này.</value>
   </data>
   <data name="NpcBuyBackConfig_MaxRetainedEntries_Name" xml:space="preserve">
     <value>Số vật phẩm giữ lại tối đa</value>

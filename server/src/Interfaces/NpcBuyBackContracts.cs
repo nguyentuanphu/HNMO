@@ -9,9 +9,9 @@ using System.ComponentModel.DataAnnotations;
 /// <summary>Host configuration for NPC Buy-Back (buying back recently sold items).</summary>
 public sealed class NpcBuyBackConfig
 {
-    /// <summary>Gets or sets a value indicating whether NPC Buy-Back is enabled (default <see langword="true"/> for 1.1.0+ hosts).</summary>
+    /// <summary>Gets or sets a value indicating whether NPC Buy-Back is enabled (default <see langword="false"/> in all realms).</summary>
     [Display(Name = "Enabled", Description = "Allow players to buy back items recently sold to NPC merchants.")]
-    public bool Enabled { get; set; } = true;
+    public bool Enabled { get; set; } = false;
 
     /// <summary>Gets or sets a value indicating whether Classic 0.97d opts in (default <see langword="false"/>).</summary>
     [Display(Name = "Enabled in Classic 0.97d", Description = "Allow NPC Buy-Back on Classic 0.97d realms.")]

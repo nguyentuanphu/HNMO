@@ -27,7 +27,7 @@ public class NpcBuyBackTests
     public async ValueTask RecordAndBuyBackRestoresItemWithOptionsAndDeductsZenAsync()
     {
         var now = new DateTimeOffset(2026, 12, 31, 10, 0, 0, TimeSpan.Zero);
-        var service = new NpcBuyBackService(new NpcBuyBackConfig(), () => now);
+        var service = new NpcBuyBackService(new NpcBuyBackConfig { Enabled = true }, () => now);
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         player.Money = 50_000;
         player.OpenedNpc = CreateMerchant(251);
@@ -93,7 +93,7 @@ public class NpcBuyBackTests
         sold.PentagramErrtels = "1:2|3:4|||";
         sold.ExpiresAtUtc = expires;
 
-        var service = new NpcBuyBackService(new NpcBuyBackConfig(), () => now);
+        var service = new NpcBuyBackService(new NpcBuyBackConfig { Enabled = true }, () => now);
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         player.Money = 100_000;
         player.OpenedNpc = CreateMerchant(251);
@@ -136,7 +136,7 @@ public class NpcBuyBackTests
             CreatedAtUtc: DateTimeOffset.UtcNow));
         try
         {
-            var service = new NpcBuyBackService(new NpcBuyBackConfig());
+            var service = new NpcBuyBackService(new NpcBuyBackConfig { Enabled = true });
             var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
             player.Money = 50_000;
             player.OpenedNpc = CreateMerchant(251);
@@ -168,7 +168,7 @@ public class NpcBuyBackTests
     public async ValueTask BuyBackWithInsufficientZenKeepsEntryAsync()
     {
         var now = new DateTimeOffset(2026, 12, 31, 10, 0, 0, TimeSpan.Zero);
-        var service = new NpcBuyBackService(new NpcBuyBackConfig(), () => now);
+        var service = new NpcBuyBackService(new NpcBuyBackConfig { Enabled = true }, () => now);
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         player.Money = 100;
         player.OpenedNpc = CreateMerchant(251);
@@ -190,7 +190,7 @@ public class NpcBuyBackTests
     public async ValueTask BuyBackWhenInventoryFullKeepsEntryAsync()
     {
         var now = new DateTimeOffset(2026, 12, 31, 10, 0, 0, TimeSpan.Zero);
-        var service = new NpcBuyBackService(new NpcBuyBackConfig(), () => now);
+        var service = new NpcBuyBackService(new NpcBuyBackConfig { Enabled = true }, () => now);
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         player.Money = 50_000;
         player.OpenedNpc = CreateMerchant(251);
@@ -216,7 +216,7 @@ public class NpcBuyBackTests
     public async ValueTask ExpiredEntryCannotBeBoughtBackAsync()
     {
         var now = new DateTimeOffset(2026, 12, 31, 10, 0, 0, TimeSpan.Zero);
-        var service = new NpcBuyBackService(new NpcBuyBackConfig { RetentionSeconds = 60 }, () => now);
+        var service = new NpcBuyBackService(new NpcBuyBackConfig { Enabled = true, RetentionSeconds = 60 }, () => now);
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         player.Money = 50_000;
         player.OpenedNpc = CreateMerchant(251);
@@ -279,19 +279,36 @@ public class NpcBuyBackTests
     }
 
     /// <summary>
-    /// Classic 0.97d starts OFF by default while non-Classic realms start ON, and 1.0.9 upgrades without an active
+    /// NPC Buy-Back starts OFF by default in all four realms (S6.3, S9, Arena, Classic),
+    /// Classic requires BOTH Enabled and ClassicOptIn, and upgrades without an active
     /// <see cref="NpcBuyBackFeaturePlugIn"/> fail closed OFF on every realm.
     /// </summary>
     [Test]
-    public void DefaultsStartOffOnClassicAndFailClosedOnUpgrade()
+    public void DefaultsStartOffOnAllRealmsAndFailClosedOnUpgrade()
     {
         var defaults = new NpcBuyBackSettings().ToConfig();
         Assert.Multiple(() =>
         {
-            Assert.That(defaults.Enabled, Is.True);
+            Assert.That(defaults.Enabled, Is.False);
             Assert.That(defaults.ClassicOptIn, Is.False);
-            Assert.That(defaults.IsActiveForRealm(isClassic: false), Is.True);
+            Assert.That(defaults.IsActiveForRealm(isClassic: false), Is.False);
             Assert.That(defaults.IsActiveForRealm(isClassic: true), Is.False);
+        });
+
+        // On Classic, ClassicOptIn alone must not enable buy-back while Enabled is off.
+        var classicOnly = new NpcBuyBackSettings { Enabled = false, ClassicOptIn = true }.ToConfig();
+        Assert.Multiple(() =>
+        {
+            Assert.That(classicOnly.IsActiveForRealm(isClassic: false), Is.False);
+            Assert.That(classicOnly.IsActiveForRealm(isClassic: true), Is.False);
+        });
+
+        // One switch (Enabled = true) enables S6.3, S9, and Arena; Classic needs both.
+        var enabledOnly = new NpcBuyBackSettings { Enabled = true, ClassicOptIn = false }.ToConfig();
+        Assert.Multiple(() =>
+        {
+            Assert.That(enabledOnly.IsActiveForRealm(isClassic: false), Is.True);
+            Assert.That(enabledOnly.IsActiveForRealm(isClassic: true), Is.False);
         });
 
         var upgradeEffective = NpcBuyBackService.Shared.GetEffectiveConfig(gameContext: null);
