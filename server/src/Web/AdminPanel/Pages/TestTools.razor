@@ -233,6 +233,21 @@ else
         </div>
     </section>
 
+    <section class="card mb-3" id="test-tools-events">
+        <div class="card-header"><h2 class="h5 mb-0">@L("Start event now (Test mode)", "Mở sự kiện ngay (chế độ thử)")</h2></div>
+        <div class="card-body">
+            <p class="small text-muted mb-2">@L("Starts a fresh Blood Castle or Devil Square round on the running game server(s) without waiting for the schedule.", "Mở ngay một vòng Blood Castle hoặc Devil Square mới trên các server game đang chạy mà không cần chờ lịch.")</p>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-sm btn-primary" id="test-tools-start-bc" title="@L("Start Blood Castle now", "Mở Blood Castle ngay")" @onclick="() => this.StartMiniGameNowAsync(HNMO.DataModel.Configuration.MiniGameType.BloodCastle)">
+                    @L("Start Blood Castle now", "Mở Blood Castle ngay")
+                </button>
+                <button type="button" class="btn btn-sm btn-primary" id="test-tools-start-ds" title="@L("Start Devil Square now", "Mở Devil Square ngay")" @onclick="() => this.StartMiniGameNowAsync(HNMO.DataModel.Configuration.MiniGameType.DevilSquare)">
+                    @L("Start Devil Square now", "Mở Devil Square ngay")
+                </button>
+            </div>
+        </div>
+    </section>
+
     <section class="card border-danger" id="test-tools-delete">
         <div class="card-body">
             <h2 class="h5 text-danger">@L("Delete all test data", "Xoá toàn bộ dữ liệu thử nghiệm")</h2>

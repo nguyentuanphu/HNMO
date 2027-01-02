@@ -6,7 +6,11 @@ namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
 using System.Text;
+using System.Threading;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic;
+using HNMO.GameLogic.Administration;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Auth;
@@ -244,6 +248,44 @@ public partial class TestTools : ComponentBase
         this._speedMultiplier = this._speedSnapshot.SpeedMultiplier;
         this._fastClickToMove = this._speedSnapshot.FastClickToMove;
         this._speedAudit = TestModeSpeedController.Default.GetAuditEntries();
+    }
+
+    private async Task StartMiniGameNowAsync(MiniGameType miniGameType)
+    {
+        var eventLabel = miniGameType == MiniGameType.BloodCastle ? "Blood Castle" : "Devil Square";
+        try
+        {
+            var contexts = (this.Services.GetService<IList<IManageableServer>>() ?? [])
+                .OfType<IGameServerContextProvider>()
+                .Select(s => (IGameContext)s.Context)
+                .ToList();
+            if (contexts.Count == 0)
+            {
+                this._message = L($"No running game server found for {eventLabel}.", $"Không tìm thấy server game đang chạy cho {eventLabel}.");
+                return;
+            }
+
+            var started = 0;
+            foreach (var context in contexts)
+            {
+                var starter = context.PlugInManager.GetStrategy<MiniGameType, IPeriodicMiniGameStartPlugIn>(miniGameType);
+                if (starter is null || !starter.IsEnabledOn(context))
+                {
+                    continue;
+                }
+
+                await GameMasterEventActions.StartAsync(context, miniGameType, true, CancellationToken.None).ConfigureAwait(true);
+                started++;
+            }
+
+            this._message = started > 0
+                ? L($"{eventLabel} started on {started} server(s).", $"Đã mở {eventLabel} trên {started} server.")
+                : L($"{eventLabel} is disabled or not configured on the running server(s).", $"{eventLabel} đang tắt hoặc chưa được cấu hình trên server đang chạy.");
+        }
+        catch (Exception ex)
+        {
+            this._message = AdminHostError.ForHost(ex, this.Logger, $"TestTools.StartMiniGameNowAsync({eventLabel}) failed");
+        }
     }
 
     private string BuildDownloadUri()
