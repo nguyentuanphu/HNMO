@@ -62,7 +62,7 @@ export class PublicItemTrailController {
   private itemInput!: HTMLInputElement;
   private charInput!: HTMLInputElement;
   private pillsEl!: HTMLDivElement;
-  private listEl!: HTMLOListElement;
+  private listEl!: HTMLUListElement;
   private emptyEl!: HTMLParagraphElement;
   private previewEl!: HTMLDivElement;
 
@@ -80,7 +80,7 @@ export class PublicItemTrailController {
 
     this.headingEl = document.createElement('h2');
     const controls = document.createElement('div');
-    controls.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0;';
+    controls.className = 'trail-controls';
 
     this.realmSelect = document.createElement('select');
     this.realmSelect.id = 'public-item-trail-realm';
@@ -129,7 +129,7 @@ export class PublicItemTrailController {
     this.emptyEl = document.createElement('p');
     this.emptyEl.id = 'public-item-trail-empty';
 
-    this.listEl = document.createElement('ol');
+    this.listEl = document.createElement('ul');
     this.listEl.id = 'public-item-trail-list';
 
     this.previewEl = document.createElement('div');
@@ -196,6 +196,9 @@ export class PublicItemTrailController {
       locale,
     });
 
+    const highlightsTab = typeof document !== 'undefined' ? document.querySelector<HTMLElement>('#tracker-highlights-tab') : null;
+    if (highlightsTab) highlightsTab.textContent = view.title;
+
     if (!view.visible) {
       this.section.hidden = true;
       this.listEl.replaceChildren();
@@ -243,16 +246,24 @@ export class PublicItemTrailController {
 
     this.listEl.replaceChildren();
     this.emptyEl.textContent = view.rows.length === 0
-      ? (isVi ? 'Chưa có hoạt động vật phẩm công khai.' : 'No public item trail records found.')
+      ? (isVi ? 'Chưa có mục nổi bật gần đây nào.' : 'No recent highlights yet.')
       : '';
 
     view.rows.forEach((row, index) => {
       const li = document.createElement('li');
       const btn = document.createElement('button');
       btn.type = 'button';
+      btn.className = 'trail-entry';
       const plus = row.upgradeLevel > 0 ? ` +${row.upgradeLevel}` : '';
       const badge = row.funCloneBadge ? ` ${row.funCloneBadge}` : '';
-      btn.textContent = `${row.itemName}${plus} — ${row.characterName}${badge} · ${row.sourceLabel}`;
+      const titleSpan = document.createElement('span');
+      titleSpan.className = 'trail-entry-title';
+      titleSpan.textContent = `${row.itemName}${plus}${badge}`;
+      const metaSpan = document.createElement('span');
+      metaSpan.className = 'trail-entry-meta';
+      const ago = formatRelativeTime(row.timestampUtc, isVi);
+      metaSpan.textContent = [row.characterName, row.sourceLabel, ago].filter(Boolean).join(' · ');
+      btn.append(titleSpan, metaSpan);
       btn.addEventListener('click', () => {
         this.selectedIndex = index;
         this.render();
@@ -302,6 +313,19 @@ export class PublicItemTrailController {
     this.unsubLang?.();
     this.unsubLang = null;
   }
+}
+
+function formatRelativeTime(iso: string, isVi: boolean): string {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  if (diffSec < 60) return isVi ? 'vừa xong' : 'just now';
+  const min = Math.floor(diffSec / 60);
+  if (min < 60) return isVi ? `${min} phút trước` : `${min}m ago`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return isVi ? `${hr} giờ trước` : `${hr}h ago`;
+  const days = Math.floor(hr / 24);
+  return isVi ? `${days} ngày trước` : `${days}d ago`;
 }
 
 if (typeof document !== 'undefined') {

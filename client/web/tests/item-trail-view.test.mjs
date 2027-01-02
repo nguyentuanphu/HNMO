@@ -55,8 +55,8 @@ const SAMPLE_ITEMS = [
   },
 ];
 
-test('SIT-T01..SIT-T05: enforces 2-layer default OFF, 8 pills, Classic purity, masking, XSS escape, VI search, and mobile bottom sheet', () => {
-  assert.equal(ITEM_TRAIL_CATEGORIES.length, 8);
+test('SIT-T01..SIT-T05: enforces default OFF, 5 recorded pills, Classic purity, masking, XSS escape, VI search, and mobile bottom sheet', () => {
+  assert.equal(ITEM_TRAIL_CATEGORIES.length, 5);
   assert.equal(isItemTrailTabVisible(false, true), false);
   assert.equal(isItemTrailTabVisible(true, false), false);
   assert.equal(isItemTrailTabVisible(true, true), true);
@@ -104,7 +104,7 @@ test('SIT-T01..SIT-T05: enforces 2-layer default OFF, 8 pills, Classic purity, m
     selectedIndex: 0,
     locale: 'vi',
   });
-  assert.equal(classicMobile.pills.length, 7);
+  assert.equal(classicMobile.pills.length, 5);
   assert.equal(classicMobile.characterFilterDisabled, true);
   assert.equal(classicMobile.tooltipMode, 'bottom-sheet');
   assert.equal(classicMobile.closeButtonMinPx, ITEM_TRAIL_CLOSE_MIN_PX);

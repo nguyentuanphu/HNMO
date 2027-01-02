@@ -7,30 +7,148 @@
   --muted: #aeb5c4;
 }
 body[data-website-page="tracker"] { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
-#item-history { width: min(100% - 32px, 760px); margin: 32px auto 80px; }
-#item-history a, #item-history h1 { color: var(--gold); }
-.tracker-languages { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-inline-start: 12px; }
-#item-history-search { padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.tracker-site-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 12px clamp(16px, 4vw, 40px);
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.tracker-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--gold);
+  text-decoration: none;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.tracker-brand .crest {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--gold);
+  border-radius: 6px;
+  font-family: Georgia, serif;
+}
+.tracker-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+.tracker-nav a {
+  color: var(--text);
+  text-decoration: none;
+  font-size: 0.95rem;
+  padding: 6px 4px;
+}
+.tracker-nav a:hover, .tracker-nav a:focus-visible { color: var(--gold); }
+.tracker-languages { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.tracker-languages button {
+  min-height: 36px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--bg);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.tracker-languages button[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
+#item-history, #pvp-history { width: min(100% - 32px, 860px); margin: 28px auto 80px; }
+#item-history a, #item-history h1, #pvp-history a, #pvp-history h1 { color: var(--gold); }
+.tracker-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 20px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.tracker-tabs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  text-decoration: none;
+  font-weight: 600;
+}
+.tracker-tabs a[aria-current="page"] {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+.trail-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: stretch;
+  margin: 8px 0 12px;
+}
+.trail-controls select, .trail-controls input {
+  height: 40px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--panel);
+  font: inherit;
+  box-sizing: border-box;
+}
+.trail-controls input { flex: 1 1 12rem; min-width: 0; }
+#public-item-trail-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+#public-item-trail-list { list-style: none; display: grid; gap: 8px; padding-left: 0; margin: 12px 0 20px; }
+#public-item-trail-list .trail-entry {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  text-align: left;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+}
+.trail-entry-title { font-weight: 600; color: var(--text); }
+.trail-entry-meta { font-size: 0.9rem; color: var(--muted); }
+#public-item-trail-preview {
+  position: relative;
+  margin: 12px 0 20px;
+  padding: 14px;
+  border: 1px solid var(--gold);
+  border-radius: 8px;
+  background: var(--panel);
+}
+#item-history-search { margin-top: 24px; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 #item-history-search > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 #item-serial { flex: 1 1 14rem; min-width: 0; }
-#item-history button, #item-history input { min-height: 40px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; color: inherit; background: var(--bg); font: inherit; box-sizing: border-box; }
+#item-history button, #item-history input, #item-history select { min-height: 40px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; color: inherit; background: var(--panel); font: inherit; box-sizing: border-box; }
 #item-history button { cursor: pointer; }
-#item-history button[aria-pressed="true"] { border-color: var(--gold); }
+#item-history button[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
 #item-history-limits, #item-history-status, #item-history time { color: var(--muted); }
 #item-history-results { display: grid; gap: 8px; padding-left: 20px; }
 #item-history-results li { padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow-wrap: anywhere; }
 #item-history-results h2 { margin: 0; font-size: 1.05rem; }
 #item-history-results p { margin: 4px 0; }
-#pvp-history { width: min(100% - 32px, 760px); margin: 32px auto 80px; }
-#pvp-history a, #pvp-history h1 { color: var(--gold); }
 #pvp-modes:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px; }
 #pvp-history button { min-height: 40px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; color: inherit; background: var(--panel); font: inherit; cursor: pointer; box-sizing: border-box; }
 @media (max-width: 850px), (pointer: coarse) {
-  #item-history button, #item-history input, #pvp-history button { min-height: 44px; }
+  #item-history button, #item-history input, #item-history select, #pvp-history button, .tracker-tabs a, .tracker-languages button { min-height: 44px; height: auto; }
   #item-history button, #pvp-history button { min-width: 44px; }
-  #item-history > a, #item-history > p > a, #pvp-history > a, #pvp-history > p > a { min-height: 44px; display: inline-flex; align-items: center; }
+  .trail-controls select, .trail-controls input { height: 44px; width: 100%; }
 }
-#pvp-history button[aria-pressed="true"] { border-color: var(--gold); }
+#pvp-history button[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
 #pvp-retention, #pvp-status, #pvp-results time { color: var(--muted); }
 #pvp-results { display: grid; gap: 8px; padding-left: 20px; }
 #pvp-results li { padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow-wrap: anywhere; }
