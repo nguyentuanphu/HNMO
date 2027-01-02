@@ -166,6 +166,76 @@ public class TrayStateTests
     }
 
     [Test]
+    public void TrayState_ReadPorts_WithoutPortOffset_KeepsBasePorts()
+    {
+        var previousOffset = Environment.GetEnvironmentVariable("HNMO_PORT_OFFSET");
+        var dir = Path.Combine(Path.GetTempPath(), "hnmo-tray-no-offset-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(dir, "save"));
+        try
+        {
+            Environment.SetEnvironmentVariable("HNMO_PORT_OFFSET", null);
+            File.WriteAllText(
+                Path.Combine(dir, "save", "hnmo-settings.json"),
+                """{"WebPort":8080,"AdminPort":8095,"ConnectServerPort":44406,"DatabasePort":55432}""");
+
+            var topology = TrayState.ReadHostTopology(dir);
+            Assert.Multiple(() =>
+            {
+                Assert.That(TrayState.ReadPorts(dir), Is.EqualTo((8080, 8095)));
+                Assert.That(topology.BaseAdminPort, Is.EqualTo(8095));
+                Assert.That(topology.BaseConnectServerPort, Is.EqualTo(44406));
+                Assert.That(topology.ConnectServerPort, Is.EqualTo(44406));
+                Assert.That(topology.DatabasePort, Is.EqualTo(55432));
+            });
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_PORT_OFFSET", previousOffset);
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Test]
+    public void TrayState_ReadPorts_WithPortOffset_ShiftsAllPortsAndEnvOverridesSettings()
+    {
+        var previousOffset = Environment.GetEnvironmentVariable("HNMO_PORT_OFFSET");
+        var dir = Path.Combine(Path.GetTempPath(), "hnmo-tray-offset-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(dir, "save"));
+        try
+        {
+            Environment.SetEnvironmentVariable("HNMO_PORT_OFFSET", null);
+            File.WriteAllText(
+                Path.Combine(dir, "save", "hnmo-settings.json"),
+                """{"WebPort":8080,"AdminPort":8095,"ConnectServerPort":44406,"DatabasePort":55432,"PortOffset":4000}""");
+
+            var topology = TrayState.ReadHostTopology(dir);
+            Assert.Multiple(() =>
+            {
+                Assert.That(TrayState.ReadPorts(dir), Is.EqualTo((12080, 12095)));
+                Assert.That(topology.BaseAdminPort, Is.EqualTo(12095));
+                Assert.That(topology.BaseConnectServerPort, Is.EqualTo(48406));
+                Assert.That(topology.ConnectServerPort, Is.EqualTo(48406));
+                Assert.That(topology.DatabasePort, Is.EqualTo(59432));
+            });
+
+            // Environment variable overrides hnmo-settings.json without double-shifting.
+            Environment.SetEnvironmentVariable("HNMO_PORT_OFFSET", "2000");
+            var envTopology = TrayState.ReadHostTopology(dir);
+            Assert.Multiple(() =>
+            {
+                Assert.That(TrayState.ReadPorts(dir), Is.EqualTo((10080, 10095)));
+                Assert.That(envTopology.ConnectServerPort, Is.EqualTo(46406));
+                Assert.That(envTopology.DatabasePort, Is.EqualTo(57432));
+            });
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_PORT_OFFSET", previousOffset);
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Test]
     public void HostWindowV2HelpersFormatCountdownBackupDumpBadgeRestoreAndHostBadgeCorrectly()
     {
         Assert.That(TrayState.FormatCountdownClock(295), Is.EqualTo("4:55"));
