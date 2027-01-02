@@ -38,7 +38,9 @@
 					<span class="igs-option-detail">{{o.detail}}</span>
 				</div>
 			</div>
-			<span id="igs_price" class="sharp-text sharp-right sharp-middle" data-style-font-size="text_px + 'px'">{{price}}</span>
+			<div id="igs_price_box" data-style-font-size="text_px + 'px'">
+				<span id="igs_price" class="sharp-text sharp-right sharp-middle text-fit">{{price}}</span>
+			</div>
 			<div class="igs-dialog-buttons">
 				<div class="igs-btn" data-for="b, i : buttons" data-class-disabled="!b.enabled" data-event-click="igs_dialog_button(i)">
 					<span class="sharp-text sharp-middle sharp-centre igs-btn-label" data-style-font-size="text_px + 'px'">{{b.label}}</span>

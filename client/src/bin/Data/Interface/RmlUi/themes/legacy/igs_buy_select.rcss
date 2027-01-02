@@ -33,7 +33,8 @@
 /* The description's lines 10 apart from (15, 118). */
 #igs_description { position: absolute; left: 15px; top: 114px; width: 194px; color: #ffffff; }
 .igs-description-line { position: relative; display: block; height: 10px; }
-#igs_price { right: 20px; top: 292px; color: #ffffff; }
+#igs_price_box { position: absolute; left: 122px; right: 16px; top: 285px; height: 14px; text-align: right; white-space: nowrap; pointer-events: none; }
+#igs_price { position: relative; display: block; width: 100%; color: #ffffff; }
 
 /* Native placed the box at (17, 277) in left-down coordinates, 180 x 100 -- so its top edge is
    277 - 100. The height here is the 3 rows it actually drew. */
