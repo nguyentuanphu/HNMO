@@ -15,14 +15,17 @@ const copy = {
   googleNew: ['Choose an account name and password to finish creating your account with Google.', 'Chọn tên tài khoản và mật khẩu để hoàn tất tạo tài khoản bằng Google.'],
   googleKnown: ['This Google account is already linked. Sign in below, or set a new game password with Google.', 'Tài khoản Google này đã liên kết. Đăng nhập bên dưới, hoặc đặt mật khẩu game mới bằng Google.'],
   newPassword: ['New game password', 'Mật khẩu game mới'], setPassword: ['Set password and open profile', 'Đặt mật khẩu và mở hồ sơ'],
-  coinsFailed: ['Your account is ready, but its welcome coins could not be given. Press "Create account" again to get them, or sign in and play.', 'Tài khoản đã sẵn sàng, nhưng chưa nhận được coin chào mừng. Bấm "Tạo tài khoản" lần nữa để nhận, hoặc đăng nhập và chơi.'],
-  startingCoins: ['New accounts receive {0} for the cash shop.', 'Tài khoản mới nhận {0} để dùng trong cửa hàng coin.'],
+  coinsFailed: ['Your account is ready. Please sign in, or click Try again to receive your welcome coins.', 'Tài khoản đã sẵn sàng, mời bạn đăng nhập, hoặc bấm Thử lại để nhận coin chào mừng.'],
+  retryCoins: ['Try again', 'Thử lại'],
+  startingCoins: ['New accounts receive {0} for the coin shop.', 'Tài khoản mới nhận {0} để dùng trong cửa hàng coin.'],
+  startingCoinsNoShop: ['New accounts receive {0}.', 'Tài khoản mới nhận {0}.'],
 } as const;
 class RegistrationError extends Error { constructor(readonly key: 'error' | 'unavailable' | 'busy' | 'taken') { super(key); } }
 let googleCredential = '';
 let renderGoogle: (() => void) | null = null;
 /** The welcome coins which the host gives a new account, e.g. "1000 WCoinC"; empty when there are none or it isn't known yet. */
 let startingCoins = '';
+let cashShopEnabled = false;
 function vi(): boolean { return document.documentElement.lang === 'vi'; }
 function t(key: keyof typeof copy): string { return copy[key][vi() ? 1 : 0]; }
 function el<T extends HTMLElement>(id: string): T { return document.getElementById(id) as T; }
@@ -30,7 +33,7 @@ function el<T extends HTMLElement>(id: string): T { return document.getElementBy
 function say(id: string, key: keyof typeof copy): void { const node = el(id); node.dataset.authText = key; node.textContent = t(key); }
 function showStartingCoins(): void {
   const node = el('welcomeCoins'); node.hidden = !startingCoins;
-  node.textContent = startingCoins ? t('startingCoins').replace('{0}', startingCoins) : '';
+  node.textContent = startingCoins ? t(cashShopEnabled ? 'startingCoins' : 'startingCoinsNoShop').replace('{0}', startingCoins) : '';
 }
 function view(register: boolean): void {
   el('accountRegistration').hidden = !register;
@@ -80,9 +83,42 @@ el('registerForm').addEventListener('submit', event => {
     ...(languageIsoCode ? { languageIsoCode } : {}),
     ...(googleCredential ? { credential: googleCredential } : {}),
   })
-    .then(answer => {
-      // The account exists now: with its password, the next try gives only the coins.
-      if (answer.coinsFailed === true) { googleCredential = ''; say('registerMessage', 'coinsFailed'); return; }
+    .then(async answer => {
+      // The account exists now: retry /portal/register once automatically so welcome coins arrive via Portal.cs:725.
+      if (answer.coinsFailed === true) {
+        googleCredential = '';
+        const retryAnswer = await post('/portal/register', {
+          loginName,
+          password,
+          ...(languageIsoCode ? { languageIsoCode } : {}),
+        }).catch(() => ({ coinsFailed: true }));
+        if (retryAnswer.coinsFailed !== true) return finish(loginName, password);
+        say('registerMessage', 'coinsFailed');
+        const msgEl = el('registerMessage');
+        let retryBtn = document.getElementById('registerRetryCoins') as HTMLButtonElement | null;
+        if (!retryBtn) {
+          retryBtn = document.createElement('button');
+          retryBtn.id = 'registerRetryCoins';
+          retryBtn.type = 'button';
+          retryBtn.className = 'secondary';
+          retryBtn.dataset.authText = 'retryCoins';
+          msgEl.after(retryBtn);
+        }
+        retryBtn.textContent = t('retryCoins');
+        retryBtn.hidden = false;
+        retryBtn.onclick = () => {
+          retryBtn!.disabled = true;
+          void post('/portal/register', { loginName, password, ...(languageIsoCode ? { languageIsoCode } : {}) })
+            .then(res => {
+              if (res.coinsFailed === true) { say('registerMessage', 'coinsFailed'); return; }
+              retryBtn!.hidden = true;
+              return finish(loginName, password);
+            })
+            .catch(() => say('registerMessage', 'coinsFailed'))
+            .finally(() => { retryBtn!.disabled = false; });
+        };
+        return;
+      }
       return finish(loginName, password);
     }).catch(error => say('registerMessage', error instanceof RegistrationError ? error.key : 'unavailable')).finally(() => { button.disabled = false; });
 });
@@ -119,6 +155,8 @@ reset.onsubmit = event => { event.preventDefault(); save.disabled = true; const 
   if (typeof answer.loginName !== 'string') throw new RegistrationError('error'); return finish(answer.loginName, next);
 }).catch(() => { say('google-message', 'error'); }).finally(() => { password.value = ''; save.disabled = false; }); };
 void setupGoogle();
-void fetch('/portal/status').then(response => response.json()).then((status: { startingCoins?: string }) => {
-  startingCoins = status.startingCoins ?? ''; showStartingCoins();
+void fetch('/portal/status').then(response => response.json()).then((status: { startingCoins?: string; cashShopEnabled?: boolean }) => {
+  startingCoins = status.startingCoins ?? '';
+  cashShopEnabled = status.cashShopEnabled === true;
+  showStartingCoins();
 }).catch(() => {});

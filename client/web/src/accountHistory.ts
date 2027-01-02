@@ -490,7 +490,7 @@ export class AccountTransactionHistory {
         MarketAccess: ['Market access fee', 'Phí mở quyền Chợ'],
         ClearMaster: ['Clear master skill points', 'Tẩy điểm Master'],
         Trade: ['Player Coin trade', 'Giao dịch Coin người chơi'],
-        Escrow: ['Escrow contract', 'Hợp đồng ký gửi'],
+        Escrow: ['Safe trade', 'Giao dịch bảo đảm'],
       };
       const pair = map[action];
       const base = pair ? this.t(pair[0], pair[1]) : action;
