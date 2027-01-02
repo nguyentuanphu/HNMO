@@ -81,6 +81,16 @@ test('N115: Advanced tab explains /offlevel only when host explicitly allows it 
   assert.match(tabsSrc, /\/offlevel/);
 });
 
+test('N115: town-trip switch uses OR across the three flags, toggles repairItem too, and retreat text shows real %', () => {
+  const tabsSrc = readText('src/ui/autoPlayHnmoTabs.ts');
+  assert.match(tabsSrc, /const townTrip = d\.returnWhenOutOfPotions \|\| d\.returnWhenBagFull \|\| d\.sellJunk;/);
+  assert.match(tabsSrc, /const next = !\(d\.returnWhenOutOfPotions \|\| d\.returnWhenBagFull \|\| d\.sellJunk\);/);
+  assert.match(tabsSrc, /if \(cfg && !this\.muhBadge\('autoRepair'\)\.disabled\) cfg\.repairItem = next;/);
+  assert.match(tabsSrc, /const retreatPct = d\.retreatHpPercent > 0 \? d\.retreatHpPercent : 25;/);
+  assert.match(tabsSrc, /Retreat when HP falls below \$\{retreatPct\}%/);
+  assert.match(tabsSrc, /Rút về khi máu còn dưới \$\{retreatPct\}%/);
+});
+
 test('N115: autoPlayWindows uses Advanced tab and Auto Play after leaving section title', () => {
   const winSrc = readText('src/ui/autoPlayWindows.ts');
   assert.match(winSrc, /tab_ultimate:\s*'Advanced'/);

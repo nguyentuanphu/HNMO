@@ -1108,7 +1108,8 @@ export class AutoPlayHnmoTabs {
     const pat = this.badge('patrol');
     const p = this.host.prefs?.state;
     const offLevelAllowed = Boolean(this.host.extras?.policy?.enabled) && this.host.offLevelAllowed?.() === true;
-    const townTrip = d.returnWhenOutOfPotions && d.returnWhenBagFull && d.sellJunk;
+    const townTrip = d.returnWhenOutOfPotions || d.returnWhenBagFull || d.sellJunk;
+    const retreatPct = d.retreatHpPercent > 0 ? d.retreatHpPercent : 25;
 
     const spotsHtml = d.patrolSpots.length === 0
       ? `<span class="hnmo-sublabel">${tx('No patrol spots saved.', 'Chưa lưu điểm tuần tra.')}</span>`
@@ -1135,7 +1136,7 @@ export class AutoPlayHnmoTabs {
       <div class="hnmo-divider"></div>
       <div class="hnmo-sec-title" data-ap-section="patrol">${tx('Safety & Events', 'An toàn và sự kiện')}</div>
       ${p?.allowAutoJoinEvents ? prefSwitchRow('autoJoinEvents', tx('Auto join events', 'Tự vào sự kiện'), p.autoJoinEvents, currentSeason() === 'classic' ? 'Blood Castle, Devil Square' : 'Blood Castle, Devil Square, Chaos Castle') : ''}
-      ${p?.allowAntiPkRetreat ? prefSwitchRow('antiPkRetreat', tx('Get away from players who attack me', 'Tránh người chơi đang đánh mình'), p.antiPkRetreat, tx('Retreat when HP falls below 25%', 'Rút về khi máu còn dưới 25%')) : ''}
+      ${p?.allowAntiPkRetreat ? prefSwitchRow('antiPkRetreat', tx('Get away from players who attack me', 'Tránh người chơi đang đánh mình'), p.antiPkRetreat, tx(`Retreat when HP falls below ${retreatPct}%`, `Rút về khi máu còn dưới ${retreatPct}%`)) : ''}
       ${p?.allowAfkSummary ? prefSwitchRow('afkSummary', tx('Summary when I come back', 'Tổng kết khi quay lại'), p.afkSummary, tx('Levels, Zen, rare items, deaths', 'Cấp, Zen, đồ hiếm, số lần chết')) : ''}
       ${extrasSwitchRow('alertOnDeath', tx('Alert when character dies', 'Báo khi nhân vật chết') + alrt.tag, Boolean(d.alertOnDeath), alrt.disabled)}
       ${extrasSwitchRow('alertOnBagFull', tx('Alert when bag is full', 'Báo khi túi đồ đầy') + alrt.tag, Boolean(d.alertOnBagFull), alrt.disabled)}
@@ -1298,8 +1299,10 @@ export class AutoPlayHnmoTabs {
       if (this.badge('extrasTown').disabled) return;
       this.captureInputs();
       const d = this.draft;
-      const next = !(d.returnWhenOutOfPotions && d.returnWhenBagFull && d.sellJunk);
+      const next = !(d.returnWhenOutOfPotions || d.returnWhenBagFull || d.sellJunk);
       d.returnWhenOutOfPotions = d.returnWhenBagFull = d.sellJunk = next;
+      const cfg = this.host.config?.();
+      if (cfg && !this.muhBadge('autoRepair').disabled) cfg.repairItem = next;
       d.preset = 'custom';
       this.render();
       this.host.onDraftChange?.();
