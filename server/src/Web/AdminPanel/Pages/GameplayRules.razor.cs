@@ -8,6 +8,7 @@ using System.Globalization;
 using HNMO.Web.AdminPanel.Services;
 using System.Text.Json;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -24,6 +25,8 @@ using Microsoft.Extensions.Logging;
 public partial class GameplayRules : ComponentBase
 {
     private const int AllMaps = -1;
+    internal const int DefaultMaxAttackSpeed = 200;
+    internal const int MaxAttackSpeedLimit = ushort.MaxValue;
 
     private MapRulesConfiguration _mapConfig = new();
     private BonusEventsConfiguration _bonusConfig = new();
@@ -45,6 +48,7 @@ public partial class GameplayRules : ComponentBase
     private bool _defeatCountCommandEnabled;
     private bool _eventDailyLimitEnabled;
     private int _eventDailyLimit = 6;
+    private int _maxAttackSpeed = DefaultMaxAttackSpeed;
     private bool _allowCastleSiegeSkillsOnOrdinaryMaps;
     private bool _isLoading = true;
     private bool _isSaving;
@@ -226,6 +230,15 @@ public partial class GameplayRules : ComponentBase
         this._eventDailyLimitEnabled = rules.EventDailyLimitEnabled;
         this._eventDailyLimit = rules.EventDailyLimit;
         this._allowCastleSiegeSkillsOnOrdinaryMaps = rules.AllowCastleSiegeSkillsOnOrdinaryMaps;
+        this._maxAttackSpeed = this.ReadStoredMaxAttackSpeed();
+    }
+
+    private int ReadStoredMaxAttackSpeed()
+    {
+        var attackMax = this._game?.Attributes.FirstOrDefault(a => a.Id == Stats.AttackSpeed.Id)?.MaximumValue;
+        var magicMax = this._game?.Attributes.FirstOrDefault(a => a.Id == Stats.MagicSpeed.Id)?.MaximumValue;
+        var current = Math.Max(attackMax ?? DefaultMaxAttackSpeed, magicMax ?? DefaultMaxAttackSpeed);
+        return Math.Clamp((int)Math.Round(current, MidpointRounding.AwayFromZero), DefaultMaxAttackSpeed, MaxAttackSpeedLimit);
     }
 
     private async Task SavePlayerRulesAsync()
@@ -243,7 +256,37 @@ public partial class GameplayRules : ComponentBase
             rules.AllowCastleSiegeSkillsOnOrdinaryMaps = this._allowCastleSiegeSkillsOnOrdinaryMaps;
         }
 
+        var targetMaxSpeed = Math.Clamp(this._maxAttackSpeed, DefaultMaxAttackSpeed, MaxAttackSpeedLimit);
         await this.SavePlugInAsync(this.LoadPlayerRulesAsync, this._playerRulesEdit, rules, true, L("Saved.", "Đã lưu.")).ConfigureAwait(true);
+
+        if (this._game is { } game)
+        {
+            var attackDef = game.Attributes.FirstOrDefault(a => a.Id == Stats.AttackSpeed.Id);
+            var magicDef = game.Attributes.FirstOrDefault(a => a.Id == Stats.MagicSpeed.Id);
+            var changed = (attackDef is not null && Math.Abs((attackDef.MaximumValue ?? 0) - targetMaxSpeed) > 0.01f)
+                || (magicDef is not null && Math.Abs((magicDef.MaximumValue ?? 0) - targetMaxSpeed) > 0.01f);
+            if (changed)
+            {
+                if (attackDef is not null)
+                {
+                    attackDef.MaximumValue = targetMaxSpeed;
+                }
+
+                if (magicDef is not null)
+                {
+                    magicDef.MaximumValue = targetMaxSpeed;
+                }
+
+                if (await this.ConfigurationSource.GetContextAsync().ConfigureAwait(true) is { } configContext)
+                {
+                    await configContext.SaveChangesAsync().ConfigureAwait(true);
+                }
+
+                (this.Services.GetService(typeof(IPendingRestartCoordinator)) as IPendingRestartCoordinator)?.MarkRestartRequired("default", RestartRequiredDomain.Settings);
+                this._maxAttackSpeed = targetMaxSpeed;
+            }
+        }
+
         if (!HNMO.GameLogic.PlugIns.ClassicRules.Active
             && this.ServerProvider is { } provider)
         {
