@@ -214,6 +214,11 @@ public sealed class ItemStackPlugIn : IFeaturePlugIn, ISupportCustomConfiguratio
             return (false, vi ? $"{name} không mở khoá bằng xu được." : $"{name} can't be unlocked with coins.");
         }
 
+        if (!player.IsEveryItemStored)
+        {
+            return (false, vi ? "Hãy cất vật phẩm ở cửa sổ khác vào túi đồ trước." : "Put the items from the other window back into your bag first.");
+        }
+
         await this._purchaseGate.WaitAsync().ConfigureAwait(false);
         try
         {

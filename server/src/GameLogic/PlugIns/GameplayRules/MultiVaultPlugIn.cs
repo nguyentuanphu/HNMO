@@ -252,6 +252,11 @@ public sealed class MultiVaultPlugIn :
         await purchaseLock.WaitAsync().ConfigureAwait(false);
         try
         {
+            if (!player.IsEveryItemStored)
+            {
+                return (false, isVi ? "Hãy cất vật phẩm ở cửa sổ khác vào túi đồ trước." : "Put the items from the other window back into your bag first.");
+            }
+
             await this.FinishPendingPurchasesAsync(player, login).ConfigureAwait(false);
             if (this.GetUnlockedVaultCount(player) >= cfg.MaxVaultsPerAccount)
             {
@@ -458,6 +463,11 @@ public sealed class MultiVaultPlugIn :
     /// </summary>
     private async ValueTask<(bool Success, string Message)> SwitchVaultCoreAsync(Player player, string login, int targetIndex, bool isVi)
     {
+        if (!player.IsEveryItemStored)
+        {
+            return (false, isVi ? "Hãy cất vật phẩm ở cửa sổ khác vào túi đồ trước." : "Put the items from the other window back into your bag first.");
+        }
+
         var account = player.Account!;
         var state = this.LoadAccountState(login);
         var current = account.Vault;

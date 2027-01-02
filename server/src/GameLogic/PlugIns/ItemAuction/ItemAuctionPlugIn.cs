@@ -818,7 +818,10 @@ public sealed class ItemAuctionPlugIn :
             try
             {
                 await player.PersistenceContext.DeleteAsync(storage).ConfigureAwait(false);
-                await player.SaveProgressAsync().ConfigureAwait(false);
+                if (player.IsEveryItemStored)
+                {
+                    await player.SaveProgressAsync().ConfigureAwait(false);
+                }
             }
             catch (Exception ex)
             {

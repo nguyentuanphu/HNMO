@@ -139,6 +139,22 @@ public sealed partial class MuunCompanion
         await this.SendStateAsync(player, true, "Unequipped", "Your Muun rests in your bag.", "Muun đã về túi đồ.").ConfigureAwait(false);
     }
 
+    private async ValueTask<bool> RefuseIfWindowOpenAsync(Player player)
+    {
+        if (player.IsEveryItemStored)
+        {
+            return false;
+        }
+
+        await this.SendStateAsync(
+            player,
+            true,
+            "WindowOpen",
+            "Put the items from the other window back into your bag first.",
+            "Hãy cất vật phẩm ở cửa sổ khác vào túi đồ trước.").ConfigureAwait(false);
+        return true;
+    }
+
     /// <summary>
     /// Evolves the active Muun at its highest level with one Evolution Stone from the bag: both are taken and the evolved
     /// Muun takes its place, in one save.
@@ -147,7 +163,8 @@ public sealed partial class MuunCompanion
     /// <returns>A task.</returns>
     public async ValueTask EvolveAsync(Player player)
     {
-        if (!await this.EnsureOnAsync(player).ConfigureAwait(false))
+        if (!await this.EnsureOnAsync(player).ConfigureAwait(false)
+            || await this.RefuseIfWindowOpenAsync(player).ConfigureAwait(false))
         {
             return;
         }
@@ -234,7 +251,8 @@ public sealed partial class MuunCompanion
     /// <returns>A task.</returns>
     internal async ValueTask ConvertAsync(Player player, byte slot, Guid? operationId)
     {
-        if (!await this.EnsureOnAsync(player).ConfigureAwait(false))
+        if (!await this.EnsureOnAsync(player).ConfigureAwait(false)
+            || await this.RefuseIfWindowOpenAsync(player).ConfigureAwait(false))
         {
             return;
         }
@@ -305,7 +323,8 @@ public sealed partial class MuunCompanion
     /// <returns>A task.</returns>
     internal async ValueTask LevelUpAsync(Player player, Guid? operationId)
     {
-        if (!await this.EnsureOnAsync(player).ConfigureAwait(false))
+        if (!await this.EnsureOnAsync(player).ConfigureAwait(false)
+            || await this.RefuseIfWindowOpenAsync(player).ConfigureAwait(false))
         {
             return;
         }
@@ -368,7 +387,8 @@ public sealed partial class MuunCompanion
     /// <returns>A task.</returns>
     public async ValueTask FeedDuplicateAsync(Player player, byte slot)
     {
-        if (!await this.EnsureOnAsync(player).ConfigureAwait(false))
+        if (!await this.EnsureOnAsync(player).ConfigureAwait(false)
+            || await this.RefuseIfWindowOpenAsync(player).ConfigureAwait(false))
         {
             return;
         }
