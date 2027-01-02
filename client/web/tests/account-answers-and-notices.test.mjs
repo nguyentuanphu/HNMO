@@ -141,7 +141,7 @@ test('loginResultMessage, createCharacter errors, and Messenger notices follow E
     letterPkt[106] = 2;
     packetHandler(letterPkt);
 
-    assert.equal(messages[0], 'Bạn đang có: 3 thư (tối đa: 50)');
+    assert.equal(messages[0], 'Hộp thư có 3 thư (tối đa: 50)');
     assert.equal(messages[1], viTexts["The friend's status will be displayed as [Offline] until both parties are registered as friends"]);
     assert.equal(messages[2], 'Phí gửi thư: 1000 Zen');
     assert.equal(messages[3], viTexts['New mail has arrived.']);
