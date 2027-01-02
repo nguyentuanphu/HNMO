@@ -880,7 +880,7 @@ internal sealed class Portal(
             return seasonError;
         }
 
-        var (clientId, requireWebsiteLogin, theme, brand, vipEnabled, hostTimeZoneId) =
+        var (clientId, requireWebsiteLogin, theme, brand, vipEnabled, escrowEnabled, hostTimeZoneId) =
             await this.PublicSettingsAsync(context.RequestAborted, targetBase).ConfigureAwait(false);
         var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
             ? options.SettingsFilePath
@@ -897,13 +897,14 @@ internal sealed class Portal(
             theme,
             brand,
             vipEnabled,
+            escrowEnabled,
             hostTimeZoneId,
             assetBaseUrl,
             connectServerPort = options.EffectiveConnectServerPort > 0 ? options.EffectiveConnectServerPort : 44406,
         });
     }
 
-    private async Task<(string? GoogleClientId, bool RequireWebsiteLogin, string Theme, IReadOnlyDictionary<string, string> Brand, bool? VipEnabled, string? HostTimeZoneId)> PublicSettingsAsync(
+    private async Task<(string? GoogleClientId, bool RequireWebsiteLogin, string Theme, IReadOnlyDictionary<string, string> Brand, bool? VipEnabled, bool? EscrowEnabled, string? HostTimeZoneId)> PublicSettingsAsync(
         CancellationToken cancellationToken,
         string? apiBaseUrl = null)
     {
@@ -914,7 +915,7 @@ internal sealed class Portal(
             using var response = await http.GetAsync(new Uri(new Uri(apiBaseUrl ?? options.EffectiveApiBaseUrl), "api/website/settings/public"), timeoutCts.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                return (null, false, "classic", new Dictionary<string, string>(), null, null);
+                return (null, false, "classic", new Dictionary<string, string>(), null, null, null);
             }
 
             using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false));
@@ -925,14 +926,17 @@ internal sealed class Portal(
             bool? vipEnabled = root.TryGetProperty("vipEnabled", out var vip) && vip.ValueKind is JsonValueKind.True or JsonValueKind.False
                 ? vip.GetBoolean()
                 : null;
+            bool? escrowEnabled = root.TryGetProperty("escrowEnabled", out var escrow) && escrow.ValueKind is JsonValueKind.True or JsonValueKind.False
+                ? escrow.GetBoolean()
+                : null;
             var hostTimeZoneId = root.TryGetProperty("hostTimeZoneId", out var tz) && tz.ValueKind == JsonValueKind.String && tz.GetString()?.Trim() is { Length: > 0 and <= 128 } tzId
                 ? tzId
                 : null;
-            return (googleClientId, requireWebsiteLogin, theme ?? "classic", ReadPublicBrand(root), vipEnabled, hostTimeZoneId);
+            return (googleClientId, requireWebsiteLogin, theme ?? "classic", ReadPublicBrand(root), vipEnabled, escrowEnabled, hostTimeZoneId);
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or JsonException || (error is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
-            return (null, false, "classic", this.ReadFallbackBrand(), null, null);
+            return (null, false, "classic", this.ReadFallbackBrand(), null, null, null);
         }
     }
 
