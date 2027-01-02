@@ -519,7 +519,7 @@ public class MissionsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
             var accountId = player.Account?.GetId() ?? Guid.Empty;
             if (player.SavesDisabled || (accountId != Guid.Empty && AssetOperationCommitter.IsUncertain(accountId, player.Logger)))
             {
-                return (MissionClaimResult.BagFull, true);
+                return (MissionClaimResult.BagFull, false);
             }
 
             var operationId = Escrow.EscrowContractsPlugIn.DeterministicOperationId($"mission:{reference}");
@@ -590,8 +590,8 @@ public class MissionsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
                         AssetOperationCommitter.MarkOutcomeLost(player, request);
                     }
 
-                    player.Logger.LogWarning("Missions: save outcome unknown for {Reference} ({Player}); keeping claimed without double-giving.", reference, player);
-                    return (MissionClaimResult.BagFull, true);
+                    player.Logger.LogWarning("Missions: save outcome unknown for {Reference} ({Player}); unclaiming so proof decides on next click.", reference, player);
+                    return (MissionClaimResult.BagFull, false);
                 }
 
                 if (status is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
@@ -632,7 +632,7 @@ public class MissionsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
             var coinGrant = new CoinGrant(login, reward.CoinType, reward.Coins, reason, reference);
             if (!await this.GrantCoinsAsync(player.GameContext, coinGrant).ConfigureAwait(false))
             {
-                this.GetEngine().ReturnOwed(coinGrant, nowUtc);
+                this.GetEngine().ReturnOwed(coinGrant, nowUtc, wasReserved: false);
             }
         }
 

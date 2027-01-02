@@ -116,6 +116,104 @@ public sealed class MissionPayoutSafetyTests
         Assert.That(retry[0].Amount, Is.EqualTo(40));
     }
 
+    /// <summary>An unknown commit that actually wrote its DB proof leaves the mission unclaimed; the next click gives nothing more and marks it claimed.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ClaimMission_UnknownCommitThatCommitted_SecondClickGivesNothingMoreAsync()
+    {
+        var (player, plugIn, characterId, _) = await CreateFixtureAsync().ConfigureAwait(false);
+        var now = DateTime.UtcNow;
+        var cid = characterId.ToString();
+        var engine = plugIn.GetEngine();
+        engine.AddProgress(cid, MissionKind.KillMonsters, 1, null, now);
+        var accountId = player.Account!.GetId();
+        var opId = Guid.Empty;
+
+        plugIn.CommitForTests = async (p, request) =>
+        {
+            opId = request.OperationId;
+            var proof = p.PersistenceContext.CreateNew<AssetOperation>();
+            proof.Id = request.OperationId;
+            proof.AccountId = accountId;
+            proof.Kind = request.Kind;
+            proof.PayloadHash = request.PayloadHash;
+            proof.Source = request.Source;
+            proof.Detail = "{}";
+            proof.CreatedAt = now;
+            await p.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
+            return null;
+        };
+
+        var first = await plugIn.ClaimMissionAsync(player, "daily-kill").ConfigureAwait(false);
+        Assert.That(first, Is.EqualTo(MissionClaimResult.BagFull));
+        Assert.That(player.Money, Is.EqualTo(5000));
+
+        // Simulate reconnect after lost outcome: fresh player session sharing the same DB context (proof already exists).
+        AssetOperationCommitter.ClearUncertain(accountId, opId);
+        var reconnected = await PlayerTestHelper.CreatePlayerAsync(player.GameContext, characterId).ConfigureAwait(false);
+        reconnected.Account = player.Account;
+
+        plugIn.CommitForTests = (_, _) => throw new AssertionException("Second click must not commit again when proof exists.");
+        var second = await plugIn.ClaimMissionAsync(reconnected, "daily-kill").ConfigureAwait(false);
+        Assert.That(second, Is.EqualTo(MissionClaimResult.Ok));
+        Assert.That(reconnected.Money, Is.EqualTo(0));
+    }
+
+    /// <summary>An unknown commit that did NOT write to the DB leaves the mission unclaimed; the next click delivers it.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ClaimMission_UnknownCommitThatDidNotCommit_SecondClickGivesItAsync()
+    {
+        var (player, plugIn, characterId, _) = await CreateFixtureAsync().ConfigureAwait(false);
+        var now = DateTime.UtcNow;
+        var cid = characterId.ToString();
+        var engine = plugIn.GetEngine();
+        engine.AddProgress(cid, MissionKind.KillMonsters, 1, null, now);
+        var accountId = player.Account!.GetId();
+        var opId = Guid.Empty;
+
+        plugIn.CommitForTests = (_, request) =>
+        {
+            opId = request.OperationId;
+            return ValueTask.FromResult<AssetCommitStatus?>(null);
+        };
+
+        var first = await plugIn.ClaimMissionAsync(player, "daily-kill").ConfigureAwait(false);
+        Assert.That(first, Is.EqualTo(MissionClaimResult.BagFull));
+
+        // Simulate reconnect from clean DB (nothing committed) and retry.
+        AssetOperationCommitter.ClearUncertain(accountId, opId);
+        var reconnected = await PlayerTestHelper.CreatePlayerAsync(player.GameContext, characterId).ConfigureAwait(false);
+        reconnected.Account = player.Account;
+        plugIn.CommitForTests = (_, _) => ValueTask.FromResult<AssetCommitStatus?>(AssetCommitStatus.Committed);
+
+        var second = await plugIn.ClaimMissionAsync(reconnected, "daily-kill").ConfigureAwait(false);
+        Assert.That(second, Is.EqualTo(MissionClaimResult.Ok));
+        Assert.That(reconnected.Money, Is.EqualTo(5000));
+    }
+
+    /// <summary>Refusing an unreserved mission/streak coin grant keeps it owed without lowering EarnedToday (daily cap).</summary>
+    [Test]
+    public void ReturnOwed_WhenNotReserved_DoesNotLowerEarnedToday()
+    {
+        var engine = new MissionEngine(
+            new MissionsConfiguration
+            {
+                FileName = string.Empty,
+                EarnedDailyCap = 100,
+                Missions = [],
+            },
+            new MissionStore());
+        var now = DateTime.UtcNow;
+        Assert.That(engine.ReserveOrOwe(new CoinGrant("cap_user", CashShopCoinType.GoblinPoints, 80, "Online", "online:cap:1"), now), Is.True);
+
+        var missionGrant = new CoinGrant("cap_user", CashShopCoinType.GoblinPoints, 50, "Mission", "mission:cap:1");
+        engine.ReturnOwed(missionGrant, now, wasReserved: false);
+
+        // EarnedToday must still be 80, so another 30-coin reserved grant does NOT fit under the 100 cap.
+        Assert.That(engine.ReserveOrOwe(new CoinGrant("cap_user", CashShopCoinType.GoblinPoints, 30, "Online", "online:cap:2"), now), Is.False);
+    }
+
     private static async Task<(Player Player, MissionsPlugIn PlugIn, Guid CharacterId, string Login)> CreateFixtureAsync()
     {
         var characterId = Guid.NewGuid();

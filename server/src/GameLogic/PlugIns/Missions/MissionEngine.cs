@@ -441,17 +441,23 @@ public sealed class MissionEngine
     }
 
     /// <summary>
-    /// Returns a grant back to the waiting list after a failed database write (rolling back today's reserved amount),
-    /// so a refused database or server stop never drops earned coins.
+    /// Returns a grant back to the waiting list after a failed database write (rolling back today's reserved amount
+    /// only when <paramref name="wasReserved"/> is <c>true</c>), so a refused database or server stop never drops
+    /// earned coins or inflates the daily cap.
     /// </summary>
     /// <param name="grant">The grant that failed to persist.</param>
     /// <param name="nowUtc">The time.</param>
-    public void ReturnOwed(CoinGrant grant, DateTime nowUtc)
+    /// <param name="wasReserved">Whether <paramref name="grant"/> was previously added to <c>EarnedToday</c>.</param>
+    public void ReturnOwed(CoinGrant grant, DateTime nowUtc, bool wasReserved = true)
     {
         lock (this.Store.Lock)
         {
             var account = this.AccountToday(grant.LoginName, nowUtc);
-            account.EarnedToday = Math.Max(0, account.EarnedToday - grant.Amount);
+            if (wasReserved)
+            {
+                account.EarnedToday = Math.Max(0, account.EarnedToday - grant.Amount);
+            }
+
             if (account.Owed.All(o => o.Reference != grant.Reference))
             {
                 account.Owed.Add(new OwedCoinsState
