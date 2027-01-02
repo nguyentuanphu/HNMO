@@ -126,4 +126,24 @@ public class ChangeLanguageChatCommandPlugInTest
         player.Account = vietnameseAccount;
         Assert.That(player.Culture.TwoLetterISOLanguageName, Is.EqualTo("vi"));
     }
+
+    /// <summary>
+    /// Verifies that Portuguese display names were removed from <see cref="ChangeLanguageChatCommandPlugIn.FormatLanguageLine"/>.
+    /// </summary>
+    [Test]
+    public void FormatLanguageLine_DoesNotContainRemovedPortugueseNames()
+    {
+        var pt = System.Globalization.CultureInfo.GetCultureInfo("pt");
+        var vi = System.Globalization.CultureInfo.GetCultureInfo("vi");
+        var de = System.Globalization.CultureInfo.GetCultureInfo("de");
+        var en = System.Globalization.CultureInfo.GetCultureInfo("en");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ChangeLanguageChatCommandPlugIn.FormatLanguageLine(pt, vi), Is.EqualTo($"  {pt.Name} - {pt.NativeName}"));
+            Assert.That(ChangeLanguageChatCommandPlugIn.FormatLanguageLine(pt, de), Is.EqualTo($"  {pt.Name} - {pt.NativeName}"));
+            Assert.That(ChangeLanguageChatCommandPlugIn.FormatLanguageLine(pt, pt), Is.EqualTo($"  {pt.Name} - {pt.NativeName}"));
+            Assert.That(ChangeLanguageChatCommandPlugIn.FormatLanguageLine(en, pt), Is.EqualTo($"  {en.Name} - {en.NativeName}"));
+        });
+    }
 }
