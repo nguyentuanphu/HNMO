@@ -660,6 +660,10 @@ export class AutoPlayHnmoTabs {
   private activeTab: AutoPlayTabId = 0;
   /** Shares that don't make 100 yet; only complete ones go to the server. */
   private splitDraft: AutoPlaySplit | null = null;
+  private hydratedFromPrefs = false;
+  private townTouched = false;
+  private readonly touchedOffLevel = new Set<'retreatHpPercent' | 'autoReturnAfterDeath' | 'stopAfterMinutes' | 'autoDepositJewels' | 'useSdPotion'>();
+  private pendingSaveBeforeReply = false;
 
   constructor(private readonly host: AutoPlayHnmoTabsHost) {
     this.draft = this.cloneSettings();
@@ -673,22 +677,85 @@ export class AutoPlayHnmoTabs {
     this.draft = this.cloneSettings();
   }
 
+  private hydrateFromServerPrefsOnce(): void {
+    const prefs = this.host.prefs;
+    if (!prefs || !prefs.hasServerReply || this.hydratedFromPrefs) return;
+    this.hydratedFromPrefs = true;
+    const s = prefs.state;
+    const nextDraft: AutoPlayExtrasSettings = { ...this.draft, patrolSpots: [...this.draft.patrolSpots] };
+    if (!this.touchedOffLevel.has('retreatHpPercent') && typeof s.retreatBelowHpPercent === 'number') {
+      nextDraft.retreatHpPercent = s.retreatBelowHpPercent;
+    }
+    if (!this.touchedOffLevel.has('autoReturnAfterDeath') && typeof s.returnAfterDeath === 'boolean') {
+      nextDraft.autoReturnAfterDeath = s.returnAfterDeath;
+    }
+    if (!this.touchedOffLevel.has('stopAfterMinutes') && typeof s.autoStopMinutes === 'number') {
+      nextDraft.stopAfterMinutes = s.autoStopMinutes;
+    }
+    if (!this.touchedOffLevel.has('autoDepositJewels') && typeof s.jewelsToVault === 'boolean') {
+      nextDraft.autoDepositJewels = s.jewelsToVault;
+    }
+    if (!this.touchedOffLevel.has('useSdPotion') && typeof s.useSdPotion === 'boolean') {
+      nextDraft.useSdPotion = s.useSdPotion;
+    }
+    if (!this.townTouched && typeof s.townTripForPotionsAndRepair === 'boolean') {
+      nextDraft.returnWhenOutOfPotions = s.townTripForPotionsAndRepair;
+      nextDraft.returnWhenBagFull = s.townTripForPotionsAndRepair;
+      nextDraft.sellJunk = s.townTripForPotionsAndRepair;
+    }
+    this.draft = nextDraft;
+    this.host.extras.save?.({ ...nextDraft, patrolSpots: [...nextDraft.patrolSpots] });
+    if (this.pendingSaveBeforeReply) {
+      this.pendingSaveBeforeReply = false;
+      this.syncOffLevelPrefs();
+    }
+  }
+
+  private markOffLevelTouched(key: string): void {
+    if (key === 'returnWhenOutOfPotions' || key === 'returnWhenBagFull' || key === 'sellJunk') {
+      this.townTouched = true;
+    } else if (
+      key === 'retreatHpPercent'
+      || key === 'autoReturnAfterDeath'
+      || key === 'stopAfterMinutes'
+      || key === 'autoDepositJewels'
+      || key === 'useSdPotion'
+    ) {
+      this.touchedOffLevel.add(key);
+    }
+  }
+
   private syncOffLevelPrefs(): void {
+    const prefs = this.host.prefs;
+    if (!prefs) return;
+    if (!prefs.hasServerReply) {
+      this.pendingSaveBeforeReply = true;
+      return;
+    }
     const d = this.draft;
-    this.host.prefs?.syncOffLevelSettings({
+    const fields: Parameters<AutoPlayPrefsClient['syncOffLevelSettings']>[0] = {
       retreatBelowHpPercent: d.retreatHpPercent,
       returnAfterDeath: d.autoReturnAfterDeath,
-      townTripForPotionsAndRepair: Boolean(d.returnWhenOutOfPotions || d.returnWhenBagFull || d.sellJunk),
       autoStopMinutes: d.stopAfterMinutes,
       jewelsToVault: d.autoDepositJewels,
       useSdPotion: d.useSdPotion,
-    });
+    };
+    if (this.townTouched || typeof prefs.state.townTripForPotionsAndRepair === 'boolean') {
+      fields.townTripForPotionsAndRepair = Boolean(d.returnWhenOutOfPotions || d.returnWhenBagFull || d.sellJunk);
+    }
+    prefs.syncOffLevelSettings(fields);
   }
 
   resetToDefaults(): void {
     this.draft = { ...defaultExtrasSettings(), patrolSpots: [] };
     this.extraItemInput = '';
     this.extraItemError = '';
+    if (!this.badge('extrasTown').disabled) this.townTouched = true;
+    this.touchedOffLevel.add('retreatHpPercent');
+    this.touchedOffLevel.add('autoReturnAfterDeath');
+    this.touchedOffLevel.add('stopAfterMinutes');
+    this.touchedOffLevel.add('autoDepositJewels');
+    this.touchedOffLevel.add('useSdPotion');
     this.render();
   }
 
@@ -699,6 +766,12 @@ export class AutoPlayHnmoTabs {
   turnExtrasOff(): void {
     this.captureInputs();
     this.draft = { ...defaultExtrasSettings(), patrolSpots: [...this.draft.patrolSpots] };
+    if (!this.badge('extrasTown').disabled) this.townTouched = true;
+    this.touchedOffLevel.add('retreatHpPercent');
+    this.touchedOffLevel.add('autoReturnAfterDeath');
+    this.touchedOffLevel.add('stopAfterMinutes');
+    this.touchedOffLevel.add('autoDepositJewels');
+    this.touchedOffLevel.add('useSdPotion');
     this.render();
   }
 
@@ -766,7 +839,11 @@ export class AutoPlayHnmoTabs {
     }
     this.onePageEl = onePage;
     this.stopPrefs?.();
-    this.stopPrefs = this.host.prefs?.onChange(() => this.render()) ?? null;
+    this.hydrateFromServerPrefsOnce();
+    this.stopPrefs = this.host.prefs?.onChange(() => {
+      this.hydrateFromServerPrefsOnce();
+      this.render();
+    }) ?? null;
     this.render();
     this.refitFooterLabels();
   }
@@ -1344,6 +1421,12 @@ export class AutoPlayHnmoTabs {
         }
         const applied = this.host.extras.applyPreset(preset);
         this.draft = { ...applied, patrolSpots: [...applied.patrolSpots] };
+        if (!this.badge('extrasTown').disabled) this.townTouched = true;
+        this.touchedOffLevel.add('retreatHpPercent');
+        this.touchedOffLevel.add('autoReturnAfterDeath');
+        this.touchedOffLevel.add('stopAfterMinutes');
+        this.touchedOffLevel.add('autoDepositJewels');
+        this.touchedOffLevel.add('useSdPotion');
         this.render();
         this.host.onMessage?.(tx(`Autoplay preset applied: ${preset}.`, `Đã áp dụng chế độ Autoplay: ${preset}.`));
       });
@@ -1395,6 +1478,7 @@ export class AutoPlayHnmoTabs {
       const d = this.draft;
       const next = !(d.returnWhenOutOfPotions || d.returnWhenBagFull || d.sellJunk);
       d.returnWhenOutOfPotions = d.returnWhenBagFull = d.sellJunk = next;
+      this.townTouched = true;
       const cfg = this.host.config?.();
       if (cfg && !this.muhBadge('autoRepair').disabled) cfg.repairItem = next;
       d.preset = 'custom';
@@ -1539,6 +1623,7 @@ export class AutoPlayHnmoTabs {
         this.captureInputs();
         const key = row.dataset.extrasToggle as keyof AutoPlayExtrasSettings;
         (this.draft as unknown as Record<string, unknown>)[key] = !this.draft[key];
+        this.markOffLevelTouched(key);
         this.draft.preset = 'custom';
         this.render();
         this.host.onDraftChange?.();
@@ -1546,7 +1631,12 @@ export class AutoPlayHnmoTabs {
     }
     for (const input of root.querySelectorAll<HTMLInputElement>('input[data-extras-num]')) {
       input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, ''); });
-      input.addEventListener('change', () => { this.captureInputs(); this.draft.preset = 'custom'; this.host.onDraftChange?.(); });
+      input.addEventListener('change', () => {
+        this.captureInputs();
+        this.markOffLevelTouched(input.dataset.extrasNum ?? '');
+        this.draft.preset = 'custom';
+        this.host.onDraftChange?.();
+      });
     }
     for (const input of root.querySelectorAll<HTMLInputElement>('input[data-uap-key]')) {
       input.addEventListener('input', () => {
@@ -1554,6 +1644,7 @@ export class AutoPlayHnmoTabs {
       });
       input.addEventListener('change', () => {
         this.captureInputs();
+        this.markOffLevelTouched(input.dataset.uapKey ?? '');
         this.draft.preset = 'custom';
         if (input.type === 'checkbox') this.render();
       });
