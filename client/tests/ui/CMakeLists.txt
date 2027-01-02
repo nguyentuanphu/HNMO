@@ -612,6 +612,14 @@ mu_add_test(
 target_include_directories(live_events_3d_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
 
 mu_add_test(
+    NAME live_events_watch_process_tests
+    SOURCES
+        test_live_events_watch_process.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/UI/QoL/LiveEventsWatchProcess.cpp
+)
+target_include_directories(live_events_watch_process_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
+
+mu_add_test(
     NAME live_events_watch_window_tests
     SOURCES
         test_live_events_watch_window.cpp
