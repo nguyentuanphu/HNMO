@@ -333,13 +333,21 @@ public sealed class AccountSafetyTest
             Assert.That(graceLocked.TryGetProperty("instantUntil", out _), Is.True, "Newly locked item must expose instantUntil.");
         }
 
-        // Move LockedAtUtc past the 10-minute grace period so Unlock starts the normal wait.
+        // Move LockedAtUtc past the 10-minute grace period via Store.Update so Unlock reads the persisted backdate.
         var engine = safety.GetEngine();
         lock (engine.Store.Lock)
         {
-            var entry = engine.Store.Data.Accounts["owner"].Locks.Single();
-            entry.LockedAtUtc = DateTime.UtcNow.AddMinutes(-11);
+            engine.Store.Update(
+                "owner",
+                create: false,
+                record =>
+                {
+                    record.Locks.Single().LockedAtUtc = DateTime.UtcNow.AddMinutes(-11);
+                    return (true, true);
+                },
+                false);
         }
+        this.Save(engine);
 
         Assert.That(await safety.UnlockItemAsync(player, false, BagSlot, "1111").ConfigureAwait(false), Is.Null, "a wrong second password");
         Assert.That(await safety.UnlockItemAsync(player, false, BagSlot, "4321").ConfigureAwait(false), Is.EqualTo(ItemLockResult.UnlockStarted));
