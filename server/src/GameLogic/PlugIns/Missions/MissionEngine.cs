@@ -460,7 +460,7 @@ public sealed class MissionEngine
         {
             var account = this.AccountToday(loginName, nowUtc);
             var today = this.Clock.DayKey(nowUtc);
-            if (account.CalendarLastDay == today)
+            if (!string.IsNullOrEmpty(account.CalendarLastDay) && string.CompareOrdinal(today, account.CalendarLastDay) <= 0)
             {
                 return MissionClaimResult.AlreadyClaimed;
             }
@@ -746,7 +746,7 @@ public sealed class MissionEngine
     {
         var account = this.Store.Account(loginName);
         var today = this.Clock.DayKey(nowUtc);
-        if (account.DayKey != today)
+        if (string.IsNullOrEmpty(account.DayKey) || string.CompareOrdinal(today, account.DayKey) > 0)
         {
             account.DayKey = today;
             account.EarnedToday = 0;
@@ -762,7 +762,7 @@ public sealed class MissionEngine
     private void RollPeriods(MissionCharacterState state, DateTime nowUtc)
     {
         var day = this.Clock.DayKey(nowUtc);
-        if (state.DailyKey != day)
+        if (string.IsNullOrEmpty(state.DailyKey) || string.CompareOrdinal(day, state.DailyKey) > 0)
         {
             state.DailyKey = day;
             state.Daily.Clear();
@@ -770,7 +770,7 @@ public sealed class MissionEngine
         }
 
         var week = this.Clock.WeekKey(nowUtc);
-        if (state.WeeklyKey != week)
+        if (string.IsNullOrEmpty(state.WeeklyKey) || string.CompareOrdinal(week, state.WeeklyKey) > 0)
         {
             state.WeeklyKey = week;
             state.Weekly.Clear();
