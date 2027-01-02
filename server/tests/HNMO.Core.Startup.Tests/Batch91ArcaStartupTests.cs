@@ -97,7 +97,7 @@ internal sealed class Batch91ArcaStartupTests
         {
             Assert.That(firstStart, Is.EqualTo(1));
             Assert.That(secondStart, Is.Zero);
-            Assert.That(status, Is.EqualTo(ArcaBattleRewardStatus.Unknown));
+            Assert.That(status, Is.EqualTo(ArcaBattleRewardStatus.Pending));
         });
     }
 

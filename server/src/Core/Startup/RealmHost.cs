@@ -56,14 +56,15 @@ public sealed class RealmHost(HostExtensions? extensions = null)
     /// <param name="store">The configured shared account store.</param>
     /// <param name="realm">The realm profile.</param>
     /// <exception cref="StartupCancelledException">Thrown when <paramref name="store"/> does not implement <see cref="ICoordinatedSharedCoinStore"/>.</exception>
-    /// <summary>Recovers any interrupted Arca Battle reward deliveries once during host startup, before servers accept players.</summary>
+    /// <summary>Recovers any interrupted Arca Battle reward deliveries once during host startup and reconciles Unknown records against the delivery ledger before servers accept players.</summary>
     /// <param name="services">The host service provider.</param>
     /// <param name="logger">The logger.</param>
     /// <returns>The number of <see cref="HNMO.GameLogic.MiniGames.ArcaBattleRewardStatus.InProgress"/> records recovered.</returns>
     public static int RecoverArcaBattleRewardsOnStartup(IServiceProvider services, Microsoft.Extensions.Logging.ILogger logger)
     {
+        var stateStore = services.GetService<HNMO.GameLogic.PlugIns.IHnmoStateStore>();
         var session = services.GetService<HNMO.GameLogic.MiniGames.ArcaBattleSession>();
-        if (session is null && services.GetService<HNMO.GameLogic.PlugIns.IHnmoStateStore>() is { } stateStore)
+        if (session is null && stateStore is not null)
         {
             session = new HNMO.GameLogic.MiniGames.ArcaBattleSession(stateStore);
         }
@@ -73,10 +74,19 @@ public sealed class RealmHost(HostExtensions? extensions = null)
             return 0;
         }
 
-        var recovered = session.RecoverInProgressOnStartup();
-        if (recovered > 0)
+        var ledger = services.GetService<HNMO.GameLogic.MiniGames.IArcaBattleDeliveryLedger>();
+        if (ledger is null && stateStore is not null)
         {
-            logger.LogWarning("Recovered {Count} interrupted Arca Battle reward record(s) to Unknown/Granted before accepting players.", recovered);
+            ledger = new HNMO.GameLogic.MiniGames.StateStoreArcaBattleDeliveryLedger(stateStore);
+        }
+
+        var (recovered, reconciled) = session.RecoverAndReconcileOnStartup(ledger is null ? null : ledger.ContainsKey);
+        if (recovered > 0 || reconciled > 0)
+        {
+            logger.LogWarning(
+                "Recovered {Recovered} interrupted Arca Battle reward record(s) and reconciled {Reconciled} Unknown record(s) before accepting players.",
+                recovered,
+                reconciled);
         }
 
         return recovered;
