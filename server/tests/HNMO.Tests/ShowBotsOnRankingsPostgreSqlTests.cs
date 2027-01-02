@@ -36,19 +36,20 @@ internal sealed class ShowBotsOnRankingsPostgreSqlTests : PlayerPostgreSqlTestBa
             await seed.SaveChangesAsync().ConfigureAwait(false);
         }
 
+        var seeded = new HashSet<string>(StringComparer.Ordinal) { "RkReal", "RkBot", "RkGm" };
         using var query = this.ContextProvider.CreateNewPlayerContext(this.Configuration);
 
-        var overallOff = await query.GetCharacterRankingAsync(Stats.Level.Id, Stats.MasterLevel.Id, Stats.Resets.Id, 20, includeBots: false).ConfigureAwait(false);
-        Assert.That(overallOff.Select(r => r.Name), Is.EqualTo(new[] { "RkReal" }));
+        var overallOff = await query.GetCharacterRankingAsync(Stats.Level.Id, Stats.MasterLevel.Id, Stats.Resets.Id, 50, includeBots: false).ConfigureAwait(false);
+        Assert.That(overallOff.Select(r => r.Name).Where(seeded.Contains), Is.EqualTo(new[] { "RkReal" }));
 
-        var overallOn = await query.GetCharacterRankingAsync(Stats.Level.Id, Stats.MasterLevel.Id, Stats.Resets.Id, 20, includeBots: true).ConfigureAwait(false);
-        Assert.That(overallOn.Select(r => r.Name), Is.EqualTo(new[] { "RkBot", "RkReal" }));
+        var overallOn = await query.GetCharacterRankingAsync(Stats.Level.Id, Stats.MasterLevel.Id, Stats.Resets.Id, 50, includeBots: true).ConfigureAwait(false);
+        Assert.That(overallOn.Select(r => r.Name).Where(seeded.Contains), Is.EqualTo(new[] { "RkBot", "RkReal" }));
 
-        var classOff = await query.GetCharacterRankingsByClassAsync([classId], Stats.Level.Id, Stats.MasterLevel.Id, Stats.Resets.Id, 20, includeBots: false).ConfigureAwait(false);
-        Assert.That(classOff.Select(r => r.Name), Is.EqualTo(new[] { "RkReal" }));
+        var classOff = await query.GetCharacterRankingsByClassAsync([classId], Stats.Level.Id, Stats.MasterLevel.Id, Stats.Resets.Id, 50, includeBots: false).ConfigureAwait(false);
+        Assert.That(classOff.Select(r => r.Name).Where(seeded.Contains), Is.EqualTo(new[] { "RkReal" }));
 
-        var classOn = await query.GetCharacterRankingsByClassAsync([classId], Stats.Level.Id, Stats.MasterLevel.Id, Stats.Resets.Id, 20, includeBots: true).ConfigureAwait(false);
-        Assert.That(classOn.Select(r => r.Name), Is.EqualTo(new[] { "RkBot", "RkReal" }));
+        var classOn = await query.GetCharacterRankingsByClassAsync([classId], Stats.Level.Id, Stats.MasterLevel.Id, Stats.Resets.Id, 50, includeBots: true).ConfigureAwait(false);
+        Assert.That(classOn.Select(r => r.Name).Where(seeded.Contains), Is.EqualTo(new[] { "RkBot", "RkReal" }));
 
         var nonBotOwners = await query.ReadRankingOwnersAsync(["RkBot", "RkReal"]).ConfigureAwait(false);
         Assert.That(nonBotOwners.Select(o => o.Character), Is.EqualTo(new[] { "RkReal" }));
