@@ -2549,7 +2549,7 @@ public class HostWindowFormTests
         }
     }
 
-    /// <summary>Item 4: second double-click signal restores a hidden and minimized control window.</summary>
+    /// <summary>Second double-click signal restores and raises a hidden, minimized, or already-open control window.</summary>
     [Test]
     public void TrayAppContext_SignalShowWindow_RestoresHiddenAndMinimizedWindow()
     {
@@ -2558,14 +2558,28 @@ public class HostWindowFormTests
         {
             var tray = WireTray(form, _ => (HttpStatusCode.OK, "{}"));
             _ = form.Handle;
-            form.WindowState = FormWindowState.Minimized;
+
+            // 1. Hidden in tray -> becomes visible and normal.
+            form.WindowState = FormWindowState.Normal;
             form.Hide();
             Assert.That(form.Visible, Is.False);
-
             tray.SignalShowWindow();
-
             Assert.That(form.Visible, Is.True);
             Assert.That(form.WindowState, Is.EqualTo(FormWindowState.Normal));
+            Assert.That(form.TopMost, Is.False);
+
+            // 2. Minimized -> restored to normal.
+            form.WindowState = FormWindowState.Minimized;
+            tray.SignalShowWindow();
+            Assert.That(form.Visible, Is.True);
+            Assert.That(form.WindowState, Is.EqualTo(FormWindowState.Normal));
+            Assert.That(form.TopMost, Is.False);
+
+            // 3. Already open -> stays visible and normal (brought to front, not left TopMost).
+            tray.SignalShowWindow();
+            Assert.That(form.Visible, Is.True);
+            Assert.That(form.WindowState, Is.EqualTo(FormWindowState.Normal));
+            Assert.That(form.TopMost, Is.False);
         }
         finally
         {
