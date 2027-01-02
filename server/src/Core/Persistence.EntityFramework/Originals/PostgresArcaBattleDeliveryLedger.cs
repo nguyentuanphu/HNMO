@@ -1,0 +1,157 @@
+// <copyright file="PostgresArcaBattleDeliveryLedger.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Persistence.EntityFramework;
+
+using System.Threading;
+using Npgsql;
+
+/// <summary>
+/// PostgreSQL receipt store persisting unique delivery keys in <c>hnmo.arca_battle_receipt</c>
+/// inside the same transaction as the player's item, Zen, or coin reward.
+/// </summary>
+public sealed class PostgresArcaBattleDeliveryLedger
+{
+    /// <summary>SQL creating the unique-key receipt table if it does not already exist.</summary>
+    public const string EnsureTableSql =
+        """
+        CREATE SCHEMA IF NOT EXISTS hnmo;
+        CREATE TABLE IF NOT EXISTS hnmo.arca_battle_receipt (
+            delivery_key text PRIMARY KEY,
+            battle_id text NOT NULL,
+            character_name text NOT NULL,
+            score integer NOT NULL DEFAULT 0,
+            created_at_utc timestamptz NOT NULL);
+        """;
+
+    private readonly string _connectionString;
+
+    /// <summary>Initializes a new instance of the <see cref="PostgresArcaBattleDeliveryLedger"/> class.</summary>
+    /// <param name="connectionString">PostgreSQL connection string for the realm database.</param>
+    public PostgresArcaBattleDeliveryLedger(string connectionString)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        this._connectionString = connectionString;
+    }
+
+    /// <summary>Normalizes a delivery key consistently across reads and writes.</summary>
+    /// <param name="deliveryKey">The raw key.</param>
+    /// <returns>The trimmed lowercase key.</returns>
+    public static string NormalizeKey(string deliveryKey) => (deliveryKey ?? string.Empty).Trim().ToLowerInvariant();
+
+    /// <summary>
+    /// Inserts a unique receipt row inside the caller's PostgreSQL transaction so the receipt and the
+    /// player's item/Zen/coin reward commit or roll back atomically together.
+    /// </summary>
+    /// <param name="connection">Open PostgreSQL connection.</param>
+    /// <param name="transaction">Active transaction containing the reward write.</param>
+    /// <param name="deliveryKey">Fixed delivery key (<see cref="ArcaBattleSession.MakeDeliveryKey"/>).</param>
+    /// <param name="battleId">Battle identifier.</param>
+    /// <param name="characterName">Winning character name.</param>
+    /// <param name="score">Winning score.</param>
+    /// <param name="createdAtUtc">UTC timestamp.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns><c>true</c> if newly inserted; <c>false</c> if the unique key already existed.</returns>
+    public static async Task<bool> InsertReceiptAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        string deliveryKey,
+        string battleId,
+        string characterName,
+        int score,
+        DateTimeOffset createdAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(transaction);
+        var normalized = NormalizeKey(deliveryKey);
+
+        await using var cmd = new NpgsqlCommand(
+            """
+            INSERT INTO hnmo.arca_battle_receipt (delivery_key, battle_id, character_name, score, created_at_utc)
+            VALUES ($1, $2, $3, $4, $5)
+            ON CONFLICT (delivery_key) DO NOTHING
+            """,
+            connection,
+            transaction);
+        cmd.Parameters.Add(new() { Value = normalized });
+        cmd.Parameters.Add(new() { Value = battleId ?? string.Empty });
+        cmd.Parameters.Add(new() { Value = characterName ?? string.Empty });
+        cmd.Parameters.Add(new() { Value = score });
+        cmd.Parameters.Add(new() { Value = createdAtUtc.ToUniversalTime() });
+
+        var rows = await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        return rows == 1;
+    }
+
+    /// <summary>Checks whether <paramref name="deliveryKey"/> exists in <c>hnmo.arca_battle_receipt</c>.</summary>
+    /// <param name="deliveryKey">The fixed delivery key.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns><c>true</c> if present, <c>false</c> if absent, or <c>null</c> if lookup failed.</returns>
+    public async Task<bool?> ContainsKeyAsync(string deliveryKey, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(deliveryKey))
+        {
+            return false;
+        }
+
+        var normalized = NormalizeKey(deliveryKey);
+        try
+        {
+            await using var connection = new NpgsqlConnection(this._connectionString);
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var cmd = new NpgsqlCommand(
+                "SELECT 1 FROM hnmo.arca_battle_receipt WHERE delivery_key = $1 LIMIT 1",
+                connection);
+            cmd.Parameters.Add(new() { Value = normalized });
+            return await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not null;
+        }
+#pragma warning disable CA1031 // Lookup failure must return null so Unknown records stay Unknown.
+        catch
+#pragma warning restore CA1031
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Checks whether <paramref name="deliveryKey"/> exists in <c>hnmo.arca_battle_receipt</c>.</summary>
+    /// <param name="deliveryKey">The fixed delivery key.</param>
+    /// <returns><c>true</c> if present, <c>false</c> if absent, or <c>null</c> if lookup failed.</returns>
+    public bool? ContainsKey(string deliveryKey)
+#pragma warning disable VSTHRD002 // Synchronous lookup bridge for startup reconciliation.
+        => this.ContainsKeyAsync(deliveryKey).GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
+
+    /// <summary>Persists <paramref name="deliveryKey"/> inside a PostgreSQL transaction alongside <paramref name="saveReward"/>.</summary>
+    /// <param name="deliveryKey">The fixed delivery key.</param>
+    /// <param name="saveReward">Callback writing the reward; return <c>true</c> to commit or <c>false</c> to roll back.</param>
+    /// <returns><c>true</c> if the receipt and reward committed together.</returns>
+    public bool SaveRewardWithKey(string deliveryKey, Func<bool> saveReward)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(deliveryKey);
+        ArgumentNullException.ThrowIfNull(saveReward);
+
+        var normalized = NormalizeKey(deliveryKey);
+        using var connection = new NpgsqlConnection(this._connectionString);
+        connection.Open();
+        using var tx = connection.BeginTransaction();
+#pragma warning disable VSTHRD002 // Sync interface wrapper around the transactional insert.
+        var inserted = InsertReceiptAsync(connection, tx, normalized, string.Empty, string.Empty, 0, DateTimeOffset.UtcNow).GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
+        if (!inserted)
+        {
+            tx.Rollback();
+            return false;
+        }
+
+        if (!saveReward())
+        {
+            tx.Rollback();
+            return false;
+        }
+
+        tx.Commit();
+        return true;
+    }
+}

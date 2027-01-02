@@ -70,13 +70,23 @@ public sealed class RealmHost(HostExtensions? extensions = null)
             return 0;
         }
 
-        var ledger = services.GetService<HNMO.GameLogic.MiniGames.IArcaBattleDeliveryLedger>();
-        if (ledger is null && stateStore is not null)
+        Func<string, bool?>? lookup = null;
+        if (services.GetService<HNMO.GameLogic.MiniGames.IArcaBattleDeliveryLedger>() is { } diLedger)
         {
-            ledger = new HNMO.GameLogic.MiniGames.StateStoreArcaBattleDeliveryLedger(stateStore);
+            lookup = diLedger.ContainsKey;
+        }
+        else if (TryGetRealmConnectionString() is { Length: > 0 } connStr)
+        {
+            var pgLedger = new HNMO.Persistence.EntityFramework.PostgresArcaBattleDeliveryLedger(connStr);
+            lookup = pgLedger.ContainsKey;
+        }
+        else if (stateStore is not null)
+        {
+            var storeLedger = new HNMO.GameLogic.MiniGames.StateStoreArcaBattleDeliveryLedger(stateStore);
+            lookup = storeLedger.ContainsKey;
         }
 
-        var (recovered, reconciled) = session.RecoverAndReconcileOnStartup(ledger is null ? null : ledger.ContainsKey);
+        var (recovered, reconciled) = session.RecoverAndReconcileOnStartup(lookup);
         if (recovered > 0 || reconciled > 0)
         {
             logger.LogWarning(
