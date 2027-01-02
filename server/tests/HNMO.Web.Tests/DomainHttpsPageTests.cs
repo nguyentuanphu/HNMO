@@ -242,12 +242,12 @@ public sealed class DomainHttpsPageTests
     [Test]
     public void AdminNavCatalog_DomainAndConnection_PlacementAndKeywords()
     {
-        var profile = AdminNavCatalog.Groups.Single(g => g.Id == "profile").Entries.ToList();
-        var seasonsIdx = profile.FindIndex(e => e.Route == "seasons");
-        var domainIdx = profile.FindIndex(e => e.Route == "domain-https");
-        Assert.That(domainIdx, Is.EqualTo(seasonsIdx + 1), "domain-https sits directly after seasons");
+        var conn = AdminNavCatalog.Groups.Single(g => g.Id == "connection-server").Entries.ToList();
+        var serverControlIdx = conn.FindIndex(e => e.Route == "server-control");
+        var domainIdx = conn.FindIndex(e => e.Route == "domain-https");
+        Assert.That(domainIdx, Is.EqualTo(serverControlIdx + 1), "domain-https sits directly after server-control in connection-server");
 
-        var entry = profile[domainIdx];
+        var entry = conn[domainIdx];
         Assert.That(entry.TitleEn, Is.EqualTo("Domain & connection"));
         Assert.That(entry.TitleVi, Is.EqualTo("Tên miền & kết nối"));
         foreach (var kw in new[] { "tên miền", "domain", "cloudflare", "https", "cổng", "port", "upnp" })

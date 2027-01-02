@@ -28,17 +28,19 @@ using HNMO.Web.Tests.NetworkAnalyzer;
 [TestFixture]
 public class NavMenuTests
 {
-    /// <summary>The menu groups in the order the owner decided (#506 Phase 2, "Menu order").</summary>
+    /// <summary>The menu groups in the order decided for 1.1.0.</summary>
     private static readonly string[] MenuOrder =
     [
-        "dashboard", "profile", "shared", "players", "shops", "events", "rules",
-        "items", "skills", "world", "system", "help",
+        "start-here", "identity-website", "connection-server", "payments-vip", "team-access",
+        "shared", "players", "shops", "events", "rules",
+        "items", "world", "system", "help",
     ];
 
-    /// <summary>The non-empty rendered menu groups when raw editors are hidden (Skills &amp; classes hides cleanly).</summary>
+    /// <summary>The non-empty rendered menu groups when raw editors are hidden.</summary>
     private static readonly string[] RenderedMenuOrderWithoutAdvanced =
     [
-        "dashboard", "profile", "shared", "players", "shops", "events", "rules",
+        "start-here", "identity-website", "connection-server", "payments-vip", "team-access",
+        "shared", "players", "shops", "events", "rules",
         "items", "world", "system", "help",
     ];
 
@@ -159,7 +161,9 @@ public class NavMenuTests
 
         var shown = menu.FindAll("li[data-nav-group]").Select(li => li.GetAttribute("data-nav-group")).ToList();
         Assert.That(shown, Is.EqualTo(RenderedMenuOrderWithoutAdvanced));
-        Assert.That(menu.Find("#nav-group-profile").TextContent, Does.Contain("Host Profile"));
+        Assert.That(menu.Find("#nav-group-identity-website").TextContent, Does.Contain("Identity & Website"));
+        Assert.That(menu.Find("#nav-group-payments-vip").TextContent, Does.Contain("Payments & VIP"));
+        Assert.That(menu.Find("#nav-group-team-access").TextContent, Does.Contain("Team & Access"));
         Assert.That(menu.FindAll("#nav-group-advanced, [data-nav-group='advanced'], #nav-group-advanced-raw"), Is.Empty);
         Assert.That(menu.FindAll(".hn-nav-group__name").Select(n => n.TextContent.Trim()), Has.None.EqualTo("Advanced"));
         Assert.That(menu.FindAll("a[href^='edit-config'], .hn-nav-raw"), Is.Empty);
@@ -234,13 +238,14 @@ public class NavMenuTests
     public void ARawEditorOpensItsGroup()
     {
         var groups = AdminNavCatalog.Groups.Select(g => g.Id).ToList();
+        var rawAreas = ConfigNavMenu.RawEditorAreas.Select(a => a.AreaId).ToList();
         var id = Guid.NewGuid();
         Assert.That(ConfigNavMenu.GroupOf("edit-config-grid/hnmo.datamodel.entities.letterbody", groups, id), Is.EqualTo("players"));
         Assert.That(ConfigNavMenu.GroupOf("edit-config-grid/hnmo.datamodel.entities.character", groups, id), Is.Null);
         Assert.That(ConfigNavMenu.GroupOf("edit-config/hnmo.datamodel.configuration.items.itemdefinition/" + Guid.NewGuid(), groups, id), Is.EqualTo("items"));
         Assert.That(ConfigNavMenu.GroupOf($"edit-config/hnmo.datamodel.configuration.gameconfiguration/{id}/hide-collections", groups, id), Is.EqualTo("rules"));
         Assert.That(ConfigNavMenu.GroupOf("edit-config/hnmo.datamodel.configuration.gameconfiguration", groups, id), Is.EqualTo("system"));
-        Assert.That(ConfigNavMenu.GroupOf("edit-config-grid/hnmo.datamodel.configuration.skill", groups, id), Is.EqualTo("skills"));
+        Assert.That(ConfigNavMenu.GroupOf("edit-config-grid/hnmo.datamodel.configuration.skill", rawAreas, id), Is.EqualTo("skills"));
         Assert.That(ConfigNavMenu.GroupOf("accounts", groups, id), Is.Null);
     }
 
@@ -261,10 +266,16 @@ public class NavMenuTests
         OpenAllGroups(menu);
         Assert.That(menu.FindAll("li.dropdown, .dropdown-item"), Is.Empty);
 
-        var profile = menu.Find("#nav-group-items-profile");
-        foreach (var route in new[] { "team", "users", "api-keys", "account/security", "audit", "bank-topups", "topup-milestones" })
+        var teamAccess = menu.Find("#nav-group-items-team-access");
+        foreach (var route in new[] { "team", "users", "api-keys", "account/security", "audit" })
         {
-            Assert.That(profile.QuerySelectorAll($"a[href='{route}']"), Has.Length.EqualTo(1), route);
+            Assert.That(teamAccess.QuerySelectorAll($"a[href='{route}']"), Has.Length.EqualTo(1), route);
+        }
+
+        var payments = menu.Find("#nav-group-items-payments-vip");
+        foreach (var route in new[] { "bank-topups", "topup-milestones" })
+        {
+            Assert.That(payments.QuerySelectorAll($"a[href='{route}']"), Has.Length.EqualTo(1), route);
         }
 
         var system = menu.Find("#nav-group-items-system");
@@ -294,7 +305,7 @@ public class NavMenuTests
         using var context = CreateContext(loaded: true, AllPolicies);
         var menu = RenderLoaded(context);
 
-        Assert.That(menu.Find("#nav-group-dashboard").GetAttribute("aria-expanded"), Is.EqualTo("true"));
+        Assert.That(menu.Find("#nav-group-start-here").GetAttribute("aria-expanded"), Is.EqualTo("true"));
         Assert.That(menu.FindAll("a[href='logged-in']"), Has.Count.EqualTo(1));
         Assert.That(menu.Find("#nav-group-players").GetAttribute("aria-expanded"), Is.EqualTo("false"));
         Assert.That(menu.FindAll("a[href='guilds']"), Is.Empty);
@@ -306,7 +317,7 @@ public class NavMenuTests
         await Click(menu, "#nav-group-players").ConfigureAwait(false);
         Assert.That(menu.FindAll("a[href='guilds']"), Is.Empty);
 
-        await Click(menu, "#nav-group-dashboard").ConfigureAwait(false);
+        await Click(menu, "#nav-group-start-here").ConfigureAwait(false);
         Assert.That(menu.FindAll("a[href='logged-in']"), Is.Empty);
     }
 

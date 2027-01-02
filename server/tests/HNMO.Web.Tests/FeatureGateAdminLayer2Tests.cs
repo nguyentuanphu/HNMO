@@ -286,7 +286,8 @@ public sealed class FeatureGateAdminLayer2Tests
         using var navCtx = CreateNavMenuContext();
         var menu = navCtx.Render<NavMenu>();
         menu.WaitForState(() => menu.FindAll("#nav-group-players").Count == 1, TimeSpan.FromSeconds(10));
-        await menu.Find("#nav-group-profile").ClickAsync().ConfigureAwait(false);
+        await menu.Find("#nav-group-payments-vip").ClickAsync().ConfigureAwait(false);
+        await menu.Find("#nav-group-team-access").ClickAsync().ConfigureAwait(false);
         Assert.That(menu.FindAll("a[href='vip']"), Is.Empty);
         Assert.That(menu.FindAll("a[href='users']"), Is.Empty);
         Assert.That(menu.FindAll("a[href='server-plan']"), Has.Count.EqualTo(1));
@@ -611,12 +612,15 @@ public sealed class FeatureGateAdminLayer2Tests
             {
                 var menu = navCtx.Render<NavMenu>();
                 menu.WaitForState(
-                    () => menu.FindAll("#nav-scope-legend").Count == 1 && menu.FindAll("#nav-group-profile").Count == 1,
+                    () => menu.FindAll("#nav-scope-legend").Count == 1 && menu.FindAll("#nav-group-payments-vip").Count == 1,
                     TimeSpan.FromSeconds(10));
-                if (menu.FindAll("#nav-group-items-profile").Count == 0)
+                foreach (var gid in new[] { "connection-server", "payments-vip", "team-access" })
                 {
-                    await menu.Find("#nav-group-profile").ClickAsync().ConfigureAwait(false);
-                    menu.WaitForState(() => menu.FindAll("#nav-group-items-profile").Count == 1, TimeSpan.FromSeconds(10));
+                    if (menu.FindAll($"#nav-group-items-{gid}").Count == 0)
+                    {
+                        await menu.Find($"#nav-group-{gid}").ClickAsync().ConfigureAwait(false);
+                        menu.WaitForState(() => menu.FindAll($"#nav-group-items-{gid}").Count == 1, TimeSpan.FromSeconds(10));
+                    }
                 }
 
                 Assert.That(menu.FindAll("a[href='server-plan']"), Has.Count.EqualTo(1), $"{regimeLabel}: /server-plan missing from NavMenu.");
