@@ -159,20 +159,43 @@ public class HostUpdateTests
     }
 
     [Test]
-    public void TheLatestFileIsReadWeeklyAndAFailedReadIsTriedAgainLaterQuietly()
+    public void TheLatestFileIsReadDailyAndAFailedReadIsTriedAgainLaterQuietly()
     {
         var now = Utc("2026-12-12T00:00:00Z");
         Assert.That(HostUpdatePlanner.IsCheckDue(new HostUpdateState(), now), Is.True);
 
         var ok = HostUpdatePlanner.Detected(new HostUpdateState(), Release106, "1.0.6", now, Four, Sydney, []);
-        Assert.That(HostUpdatePlanner.IsCheckDue(ok, now.AddDays(6)), Is.False);
-        Assert.That(HostUpdatePlanner.IsCheckDue(ok, now.AddDays(7)), Is.True);
+        Assert.That(HostUpdatePlanner.IsCheckDue(ok, now.AddHours(23)), Is.False);
+        Assert.That(HostUpdatePlanner.IsCheckDue(ok, now.AddDays(1)), Is.True);
 
         var failed = HostUpdatePlanner.CheckFailed(ok, now, "offline");
         Assert.That(failed.Phase, Is.EqualTo(ok.Phase));
         Assert.That(failed.LastCheckProblem, Is.EqualTo("offline"));
         Assert.That(HostUpdatePlanner.IsCheckDue(failed, now.AddHours(11)), Is.False);
         Assert.That(HostUpdatePlanner.IsCheckDue(failed, now.AddHours(12)), Is.True);
+    }
+
+    [Test]
+    public void DailyOffsetSpreadsServersAndOldSevenDayStateIsDueImmediately()
+    {
+        var offsetA = HostUpdatePlanner.DailyOffset("server-a");
+        var offsetB = HostUpdatePlanner.DailyOffset("server-b");
+        Assert.Multiple(() =>
+        {
+            Assert.That(offsetA, Is.GreaterThanOrEqualTo(TimeSpan.Zero).And.LessThan(TimeSpan.FromDays(1)));
+            Assert.That(offsetB, Is.GreaterThanOrEqualTo(TimeSpan.Zero).And.LessThan(TimeSpan.FromDays(1)));
+            Assert.That(offsetA, Is.Not.EqualTo(offsetB));
+        });
+
+        // A server whose saved state checked 2 days ago under the old 7-day rule must check immediately under the daily rule.
+        var now = Utc("2027-01-02T12:00:00Z");
+        var oldState = new HostUpdateState { LastCheckUtc = now.AddDays(-2), LastCheckOk = true };
+        Assert.That(HostUpdatePlanner.IsCheckDue(oldState, now, offsetA), Is.True);
+
+        // And the optional Hub trial-offer check stays weekly (not called on the daily check).
+        var recentTrial = new HostUpdateState { LastTrialCheckUtc = now.AddDays(-1) };
+        Assert.That(HostUpdatePlanner.IsTrialCheckDue(recentTrial, now), Is.False);
+        Assert.That(HostUpdatePlanner.IsTrialCheckDue(recentTrial, now.AddDays(6)), Is.True);
     }
 
     // ---------- countdown and install ----------

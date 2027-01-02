@@ -1,4 +1,4 @@
-// The host update flow (owner's decisions, 12 Dec 2026): a weekly look at the static "latest" file on the download
+// The host update flow (owner's decisions, 12 Dec 2026; daily check since 1.1.0, 2 Jan 2027): a daily look at the static "latest" file on the download
 // storage tells the host that a newer HNMO exists (admin panel banner and one-time popup, control page banner, tray
 // balloon), and every update is then installed by itself at the host's quiet time (04:00 in the host's timezone unless
 // the host set another time), at most three days after it was seen: when the quiet time keeps being missed (the computer
@@ -86,10 +86,13 @@ internal sealed record HostUpdateState
     public string? PopupShownVersion { get; init; }
 
     /// <summary>
-    /// Gets when the latest file is read again before the weekly read: soon after a signature that didn't match (the
+    /// Gets when the latest file is read again before the daily read: soon after a signature that didn't match (the
     /// storage's cache served a new file with an old signature), or 12 hours after the update check had no offer yet.
     /// </summary>
     public DateTime? NextCheckUtc { get; init; }
+
+    /// <summary>Gets when the optional Hub trial-offer check was last performed (kept at most weekly).</summary>
+    public DateTime? LastTrialCheckUtc { get; init; }
 
     /// <summary>Gets how many quick re-reads followed one another after signatures that didn't match.</summary>
     public int QuickRetries { get; init; }
@@ -205,8 +208,14 @@ internal static class HostUpdatePlanner
     /// <summary>The least time between the detection and the first quiet time (the host sees the banner first).</summary>
     public static readonly TimeSpan Lead = TimeSpan.FromHours(1);
 
-    /// <summary>The latest file is read once a week (owner, 12 Dec 2026).</summary>
-    public static readonly TimeSpan CheckEvery = TimeSpan.FromDays(7);
+    /// <summary>The latest file is read once a day (1.1.0, owner decision 2 Jan 2027).</summary>
+    public static readonly TimeSpan CheckEvery = TimeSpan.FromDays(1);
+
+    /// <summary>The optional Hub trial-offer check stays at most once a week so the daily look only reads the static file.</summary>
+    public static readonly TimeSpan TrialCheckEvery = TimeSpan.FromDays(7);
+
+    /// <summary>Minimum spacing before the next daily time-of-day slot after a successful read.</summary>
+    private static readonly TimeSpan MinDailySpacing = TimeSpan.FromHours(12);
 
     /// <summary>After a failed read (offline, 404, bad file) it is tried again after this, quietly.</summary>
     public static readonly TimeSpan RetryCheckAfter = TimeSpan.FromHours(12);
@@ -273,15 +282,68 @@ internal static class HostUpdatePlanner
         return after.AddDays(1); // not reached: one of five days always has the time after 'after'
     }
 
+    /// <summary>Computes a deterministic daily time-of-day offset in <c>[0, 24h)</c> for spreading servers across the day.</summary>
+    /// <param name="serverKey">Stable per-server identifier.</param>
+    /// <returns>The offset from UTC midnight.</returns>
+    public static TimeSpan DailyOffset(string? serverKey)
+    {
+        if (string.IsNullOrEmpty(serverKey))
+        {
+            return TimeSpan.Zero;
+        }
+
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(serverKey));
+        var minuteOfDay = BitConverter.ToUInt32(hash, 0) % (24u * 60u);
+        return TimeSpan.FromMinutes(minuteOfDay);
+    }
+
+    /// <summary>Computes the next daily check slot at <paramref name="dailyOffset"/> at least 12 hours after <paramref name="lastCheckUtc"/>.</summary>
+    public static DateTime NextDailyCheckUtc(DateTime lastCheckUtc, TimeSpan dailyOffset)
+    {
+        var last = DateTime.SpecifyKind(lastCheckUtc, DateTimeKind.Utc);
+        var normalizedOffset = TimeSpan.FromMinutes(((int)dailyOffset.TotalMinutes % (24 * 60) + (24 * 60)) % (24 * 60));
+        var candidate = last.Date.Add(normalizedOffset);
+        while (candidate < last + MinDailySpacing)
+        {
+            candidate = candidate.AddDays(1);
+        }
+
+        return candidate;
+    }
+
     /// <summary>When the latest file is read next.</summary>
     /// <param name="state">The state.</param>
     /// <param name="nowUtc">Now.</param>
+    /// <param name="dailyOffset">Optional per-server UTC time-of-day offset to spread daily checks across 24 hours.</param>
     /// <returns>Whether it is due.</returns>
-    public static bool IsCheckDue(HostUpdateState state, DateTime nowUtc) =>
-        state.LastCheckUtc is not { } last
-        || (state.NextCheckUtc is { } next && nowUtc >= next)
-        || nowUtc >= last + (state.LastCheckOk ? CheckEvery : RetryCheckAfter)
-        || nowUtc < last - TimeSpan.FromDays(1); // the clock went back a lot: read again
+    public static bool IsCheckDue(HostUpdateState state, DateTime nowUtc, TimeSpan? dailyOffset = null)
+    {
+        if (state.LastCheckUtc is not { } last
+            || (state.NextCheckUtc is { } next && nowUtc >= next)
+            || nowUtc < last - TimeSpan.FromDays(1)) // the clock went back a lot: read again
+        {
+            return true;
+        }
+
+        if (!state.LastCheckOk)
+        {
+            return nowUtc >= last + RetryCheckAfter;
+        }
+
+        if (dailyOffset is { } offset)
+        {
+            // Spread checks to the server's daily slot, while never exceeding the 1-day max for old 7-day saved states.
+            return nowUtc >= NextDailyCheckUtc(last, offset) || nowUtc >= last + CheckEvery;
+        }
+
+        return nowUtc >= last + CheckEvery;
+    }
+
+    /// <summary>Whether the optional Hub trial-offer check is due (at most once every <see cref="TrialCheckEvery"/>).</summary>
+    public static bool IsTrialCheckDue(HostUpdateState state, DateTime nowUtc) =>
+        state.LastTrialCheckUtc is not { } last
+        || nowUtc >= last + TrialCheckEvery
+        || nowUtc < last - TimeSpan.FromDays(1);
 
     /// <summary>
     /// Notes a read of the latest file that didn't work (offline, 404, bad JSON, bad signature): nothing else changes. A
