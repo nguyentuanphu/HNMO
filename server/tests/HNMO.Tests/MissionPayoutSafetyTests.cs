@@ -128,10 +128,12 @@ public sealed class MissionPayoutSafetyTests
         engine.AddProgress(cid, MissionKind.KillMonsters, 1, null, now);
         var accountId = player.Account!.GetId();
         var opId = Guid.Empty;
+        var moneyBeforeDisconnect = 0;
 
         plugIn.CommitForTests = async (p, request) =>
         {
             opId = request.OperationId;
+            moneyBeforeDisconnect = p.Money;
             var proof = p.PersistenceContext.CreateNew<AssetOperation>();
             proof.Id = request.OperationId;
             proof.AccountId = accountId;
@@ -146,7 +148,8 @@ public sealed class MissionPayoutSafetyTests
 
         var first = await plugIn.ClaimMissionAsync(player, "daily-kill").ConfigureAwait(false);
         Assert.That(first, Is.EqualTo(MissionClaimResult.BagFull));
-        Assert.That(player.Money, Is.EqualTo(5000));
+        Assert.That(moneyBeforeDisconnect, Is.EqualTo(5000));
+        Assert.That(player.SavesDisabled, Is.True);
 
         // Simulate reconnect after lost outcome: fresh player session sharing the same DB context (proof already exists).
         AssetOperationCommitter.ClearUncertain(accountId, opId);
