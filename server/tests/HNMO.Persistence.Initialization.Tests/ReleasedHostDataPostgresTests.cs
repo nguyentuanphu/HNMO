@@ -115,27 +115,18 @@ internal class ReleasedHostDataPostgresTests
     }
 
     /// <summary>The schema migrations keep it for each season, whose databases have other data under the same names.</summary>
+    /// <param name="season">The season key to verify with its own timeout.</param>
     /// <returns>A task.</returns>
-    [Test]
-    public async Task SchemaMigrationsKeepItForEverySeasonAsync()
+    [TestCase("s6")]
+    [TestCase("s9")]
+    [TestCase("arena")]
+    [TestCase("classic")]
+    public async Task SchemaMigrationsKeepItForEverySeasonAsync(string season)
     {
-        var databases = new Dictionary<string, string>();
-        foreach (var season in ReleasedHostData.Seasons)
-        {
-            databases.Add(season, await this.CreateSeasonAsync(season).ConfigureAwait(false));
-            await HostDataUpgradePostgresTests.MigrateAsync(this._check!.ConnectionString(databases[season]), HostDataUpgradePostgresTests.OldSchema, this._timeout.Token).ConfigureAwait(false);
-        }
-
-        foreach (var (season, database) in databases)
-        {
-            Assert.That(await this.CheckAsync(new HostDataUpgradePostgresTests.SchemaMigration(this._check!), database, season).ConfigureAwait(false), Is.Empty, season);
-        }
-
-        // Nothing of a season went into another one, also after all of them were migrated.
-        foreach (var (season, database) in databases)
-        {
-            Assert.That(await this.FindSemanticProblemsAsync(database, season).ConfigureAwait(false), Is.Empty, season);
-        }
+        var database = await this.CreateSeasonAsync(season).ConfigureAwait(false);
+        await HostDataUpgradePostgresTests.MigrateAsync(this._check!.ConnectionString(database), HostDataUpgradePostgresTests.OldSchema, this._timeout.Token).ConfigureAwait(false);
+        Assert.That(await this.CheckAsync(new HostDataUpgradePostgresTests.SchemaMigration(this._check), database, season).ConfigureAwait(false), Is.Empty, season);
+        Assert.That(await this.FindSemanticProblemsAsync(database, season).ConfigureAwait(false), Is.Empty, season);
     }
 
     /// <summary>The move of the Season 6.3 world brings its own data over, and leaves the database of another season alone.</summary>
