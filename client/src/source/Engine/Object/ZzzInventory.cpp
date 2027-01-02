@@ -2428,7 +2428,8 @@ static void RenderItemInfo(const UI::Scaling::Transform& screen, int sx, int sy,
     }
 
     ITEM_ATTRIBUTE* p = &ItemAttribute[ip->Type];
-    if (mu::ui::hnmo::CHnmoDropGuideWindow::Instance().IsEnabled() && TextNum < 60)
+    if (Inventype == mu::ui::window::TOOLTIP_TYPE_INVENTORY &&
+        mu::ui::hnmo::CHnmoDropGuideWindow::Instance().IsEnabled() && TextNum < 60)
     {
         mu_swprintf(TextList[TextNum], L"%ls",
                     GameConfig::GetInstance().IsVietnamese() ? L"Alt+Nhấp: Xem nguồn rơi"

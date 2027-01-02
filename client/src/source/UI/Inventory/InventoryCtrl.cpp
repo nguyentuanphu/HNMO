@@ -958,6 +958,7 @@ bool mu::ui::window::CInventoryCtrl::UpdateMouseEvent()
     {
         ITEM* pItem = this->FindItem(m_iPointedSquareIndex);
         if (pItem && pItem->Type >= 0
+            && m_ToolTipType == TOOLTIP_TYPE_INVENTORY
             && mu::ui::window::IsRepeat(VK_MENU)
             && mu::ui::hnmo::CHnmoDropGuideWindow::Instance().IsEnabled())
         {
@@ -1515,7 +1516,7 @@ void mu::ui::window::CInventoryCtrl::RenderItemToolTip()
         };
         if (m_ToolTipType == TOOLTIP_TYPE_INVENTORY)
         {
-            itemInfo(false, 0);
+            itemInfo(false, TOOLTIP_TYPE_INVENTORY);
         }
         else if (m_ToolTipType == TOOLTIP_TYPE_REPAIR)
         {
