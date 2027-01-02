@@ -176,6 +176,7 @@ private:
     {
         Rml::String name;
         Rml::String price;
+        Rml::String saleTime;
         bool shown = false;
 
         bool operator==(const PackageEntry&) const = default;

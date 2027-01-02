@@ -47,6 +47,16 @@ public partial class CashShopPackage
     public bool IsForSale { get; set; }
 
     /// <summary>
+    /// Gets or sets the UTC time when the package starts being sold, or <c>null</c> for no start limit.
+    /// </summary>
+    public DateTime? SaleStartUtc { get; set; }
+
+    /// <summary>
+    /// Gets or sets the UTC time when the package stops being sold (exclusive), or <c>null</c> for no end limit.
+    /// </summary>
+    public DateTime? SaleEndUtc { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the package can be sent as gift to another player.
     /// </summary>
     public bool IsGiftable { get; set; }

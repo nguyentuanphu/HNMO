@@ -25,7 +25,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForEntityDataContext
                 "HNMO.Persistence.EntityFramework.Model.CashShopPackage",
                 typeof(HNMO.Persistence.EntityFramework.Model.CashShopPackage),
                 baseEntityType,
-                propertyCount: 9,
+                propertyCount: 11,
                 navigationCount: 1,
                 foreignKeyCount: 1,
                 unnamedIndexCount: 1,
@@ -106,6 +106,22 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForEntityDataContext
                 fieldInfo: typeof(HNMO.DataModel.Configuration.CashShopPackage).GetField("<Price>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
                 sentinel: 0);
             price.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+            var saleEndUtc = runtimeEntityType.AddProperty(
+                "SaleEndUtc",
+                typeof(DateTime?),
+                propertyInfo: typeof(HNMO.DataModel.Configuration.CashShopPackage).GetProperty("SaleEndUtc", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(HNMO.DataModel.Configuration.CashShopPackage).GetField("<SaleEndUtc>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                nullable: true);
+            saleEndUtc.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+            var saleStartUtc = runtimeEntityType.AddProperty(
+                "SaleStartUtc",
+                typeof(DateTime?),
+                propertyInfo: typeof(HNMO.DataModel.Configuration.CashShopPackage).GetProperty("SaleStartUtc", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(HNMO.DataModel.Configuration.CashShopPackage).GetField("<SaleStartUtc>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                nullable: true);
+            saleStartUtc.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
             var key = runtimeEntityType.AddKey(
                 new[] { id });

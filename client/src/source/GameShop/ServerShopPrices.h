@@ -1,9 +1,11 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <map>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace GameShop
@@ -27,7 +29,12 @@ public:
 
     // Takes a message with a part of a list. Returns the number of the list when it is whole: it is shown from then on.
     std::optional<std::uint32_t> Add(std::span<const std::uint8_t> message);
+    // Takes companion packet C2 F5 88 (seconds left per package, using monotonic steady_clock).
+    void SetSaleTimers(std::span<const std::uint8_t> message);
     void Clear();
+
+    [[nodiscard]] std::optional<std::uint32_t> SecondsLeft(std::int32_t packageSeq) const;
+    [[nodiscard]] static std::wstring FormatRemaining(std::uint32_t secondsLeft, bool isVietnamese);
 
     [[nodiscard]] bool HasCatalog() const { return m_HasCatalog; }
     [[nodiscard]] bool ContainsPackage(std::int32_t packageSeq) const;
@@ -68,6 +75,7 @@ private:
 
     std::map<std::int32_t, OptionPrices> m_Shown;
     std::map<std::int32_t, OptionPrices> m_Coming;
+    std::map<std::int32_t, std::chrono::steady_clock::time_point> m_SaleEndsAt;
     bool m_HasCatalog = false;
     std::optional<std::uint32_t> m_ListNumber;
     std::size_t m_Received = 0;

@@ -27,7 +27,20 @@ public class ShowCashShopPricesExtendedPlugIn : IShowCashShopPricesPlugIn
     /// </summary>
     internal const int PricesPerMessage = 200;
 
+    /// <summary>
+    /// The sub-code of the companion sale-timer packet (<c>C2 F5 88</c>).
+    /// </summary>
+    internal const byte SaleTimersGroupCode = 0xF5;
+
+    /// <summary>
+    /// The sub-code of the companion sale-timer packet (<c>C2 F5 88</c>).
+    /// </summary>
+    internal const byte SaleTimersSubCode = 0x88;
+
+    private const int MaxSaleTimersPerMessage = 8000;
+
     private readonly RemotePlayer _player;
+    private bool _sentSaleTimers;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ShowCashShopPricesExtendedPlugIn"/> class.
@@ -76,5 +89,69 @@ public class ShowCashShopPricesExtendedPlugIn : IShowCashShopPricesPlugIn
 
             await connection.SendAsync(Write).ConfigureAwait(false);
         }
+
+        // Companion packet F5 88: sends seconds remaining per package (0 = no end) so old clients ignore it safely
+        // and wrong client clocks never affect the displayed countdown. Only emit an empty list when clearing prior timers.
+        await this.SendSaleTimersAsync(connection, prices, HNMO.GameLogic.PlayerActions.CashShop.CashShopActions.UtcNow()).ConfigureAwait(false);
+    }
+
+    internal ValueTask SendSaleTimersAsync(IConnection connection, IReadOnlyList<CashShopPrice> prices, DateTime utcNow)
+    {
+        var entries = new List<(uint PackageSequence, uint SecondsLeft)>();
+        var seen = new HashSet<int>();
+        foreach (var price in prices)
+        {
+            if (!seen.Add(price.PackageSequence) || price.SaleEndUtc is not { } endUtc)
+            {
+                continue;
+            }
+
+            var end = endUtc.Kind == DateTimeKind.Utc ? endUtc : DateTime.SpecifyKind(endUtc, DateTimeKind.Utc);
+            var remainingSeconds = (end - utcNow).TotalSeconds;
+            var secondsLeft = remainingSeconds <= 0
+                ? 0u
+                : remainingSeconds >= uint.MaxValue
+                    ? uint.MaxValue
+                    : (uint)Math.Ceiling(remainingSeconds);
+            if (secondsLeft > 0)
+            {
+                entries.Add(((uint)price.PackageSequence, secondsLeft));
+            }
+
+            if (entries.Count >= MaxSaleTimersPerMessage)
+            {
+                break;
+            }
+        }
+
+        if (entries.Count == 0 && !this._sentSaleTimers)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        this._sentSaleTimers = entries.Count > 0;
+
+        int WriteTimers()
+        {
+            var count = entries.Count;
+            var size = 7 + (count * 8);
+            var span = connection.Output.GetSpan(size)[..size];
+            span[0] = 0xC2;
+            span[1] = (byte)((size >> 8) & 0xFF);
+            span[2] = (byte)(size & 0xFF);
+            span[3] = SaleTimersGroupCode;
+            span[4] = SaleTimersSubCode;
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(5, 2), (ushort)count);
+            for (var i = 0; i < count; i++)
+            {
+                var offset = 7 + (i * 8);
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(offset, 4), entries[i].PackageSequence);
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(offset + 4, 4), entries[i].SecondsLeft);
+            }
+
+            return size;
+        }
+
+        return connection.SendAsync(WriteTimers);
     }
 }

@@ -152,6 +152,7 @@ void CInGameShop::BindRmlModel(Rml::DataModelConstructor& c, InGameShopRmlModel&
     auto package = c.RegisterStruct<PackageEntry>();
     package.RegisterMember("name", &PackageEntry::name);
     package.RegisterMember("price", &PackageEntry::price);
+    package.RegisterMember("sale_time", &PackageEntry::saleTime);
     package.RegisterMember("shown", &PackageEntry::shown);
     c.RegisterArray<std::vector<PackageEntry>>();
     auto wallet = c.RegisterStruct<WalletEntry>();
@@ -306,8 +307,15 @@ void CInGameShop::SyncRmlModel()
         CShopPackage* pPackage = g_InGameShopSystem->GetDisplayPackage(i);
         if (pPackage == nullptr)
             continue;
+        const std::wstring priceText = g_InGameShopSystem->GetShownPrice(*pPackage).text;
+        std::wstring saleTimeText;
+        if (const auto secsLeft = g_InGameShopSystem->GetSaleSecondsLeft(pPackage->PackageProductSeq))
+        {
+            saleTimeText = GameShop::ServerShopPrices::FormatRemaining(*secsLeft, GameConfig::GetInstance().IsVietnamese());
+        }
         packages[i] = {Narrow(CInGameShopSystem::ScriptText(pPackage->PackageProductName).c_str()),
-                       Narrow(g_InGameShopSystem->GetShownPrice(*pPackage).text.c_str()),
+                       Narrow(priceText.c_str()),
+                       Narrow(saleTimeText.c_str()),
                        true};
     }
     SyncField(binder, &InGameShopRmlModel::packages, "packages", std::move(packages));
