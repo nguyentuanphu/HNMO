@@ -399,3 +399,11 @@ mu_add_test(
         OpenSSL::Crypto
 )
 target_include_directories(dev_qa_bot_studio_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
+
+mu_add_test(
+    NAME account_safety_state_tests
+    SOURCES
+        test_account_safety_state.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Items/AccountSafetyState.cpp
+)
+target_include_directories(account_safety_state_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
