@@ -412,6 +412,45 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
 
     private static readonly ConcurrentDictionary<string, IReadOnlyList<string>> LastResetFailedBySeason = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, byte> ResetInProgressSeasons = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, byte> GenerationInProgressSeasons = new(StringComparer.OrdinalIgnoreCase);
+    private const int MaxGenerationWaitAttempts = 12;
+
+    /// <summary>Gets whether a bot account generation pass is currently running for the given season.</summary>
+    internal static bool IsGenerationInProgress(string? seasonKey = null)
+    {
+        var key = string.IsNullOrWhiteSpace(seasonKey) ? HNMO.Interfaces.HnmoSeasonInstance.Current : seasonKey;
+        return GenerationInProgressSeasons.ContainsKey(key);
+    }
+
+    /// <summary>Gets whether a non-generator game server should wait before spawning bots because accounts are being generated.</summary>
+    internal static bool ShouldWaitForGeneration(bool isGenerator, string? seasonKey = null)
+        => !isGenerator && IsGenerationInProgress(seasonKey);
+
+    /// <summary>Marks or clears the per-season bot generation in-progress flag (used by startup coordination and tests).</summary>
+    internal static void SetGenerationInProgress(bool inProgress, string? seasonKey = null)
+    {
+        var key = string.IsNullOrWhiteSpace(seasonKey) ? HNMO.Interfaces.HnmoSeasonInstance.Current : seasonKey;
+        if (inProgress)
+        {
+            GenerationInProgressSeasons[key] = 1;
+        }
+        else
+        {
+            GenerationInProgressSeasons.TryRemove(key, out _);
+        }
+    }
+
+    /// <summary>Gets whether a buffer shortage warning should be logged for this server's online bot slice.</summary>
+    internal static bool ShouldLogBufferShortage(int online, int buffers)
+    {
+        if (online < BotPartyPolicy.MinPartySize)
+        {
+            return false;
+        }
+
+        var needed = BotPartyPolicy.EstimatePartyCount(online);
+        return needed > 0 && buffers < needed;
+    }
 
     /// <summary>Login names of bot accounts that could not be deleted during the most recent one-shot reset for the current season.</summary>
     public static IReadOnlyList<string> LastResetFailedAccounts
@@ -581,8 +620,17 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
 
         var charactersPerAccount = configuration.GetEffectiveCharactersPerAccount(gameContext.Configuration.MaximumCharactersPerAccount);
 
+        var seasonKey = HNMO.Interfaces.HnmoSeasonInstance.Current;
+        if (ShouldWaitForGeneration(partition.IsGenerator, seasonKey))
+        {
+            logger.LogInformation("Waiting for another game server to finish generating bot accounts before spawning.");
+            state.NextRunUtc = DateTime.UtcNow + ResetPollInterval;
+            return false;
+        }
+
         if (partition.IsGenerator)
         {
+            SetGenerationInProgress(true, seasonKey);
             try
             {
                 // Generate the persistent bot population if it is not there yet (idempotent). Only this
@@ -598,6 +646,10 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
             catch (Exception ex)
             {
                 logger.LogError(ex, "Failed to generate the bot population.");
+            }
+            finally
+            {
+                SetGenerationInProgress(false, seasonKey);
             }
         }
 
@@ -669,6 +721,22 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
             }
         }
 
+        if (!partition.IsGenerator && started == 0 && total > 0 && state.GenerationWaitAttempts < MaxGenerationWaitAttempts)
+        {
+            state.GenerationWaitAttempts++;
+            while (state.PendingRespawns.TryDequeue(out _))
+            {
+            }
+
+            logger.LogInformation(
+                "Bot accounts for this game server are not ready yet (attempt {Attempt}/{Max}); retrying in {Seconds}s.",
+                state.GenerationWaitAttempts,
+                MaxGenerationWaitAttempts,
+                (int)ResetPollInterval.TotalSeconds);
+            state.NextRunUtc = DateTime.UtcNow + ResetPollInterval;
+            return false;
+        }
+
         logger.LogInformation("Bot feature started {Started} of {Total} bots.", started, total);
         state.HasLateStartupBots = !state.PendingRespawns.IsEmpty;
         state.LateStartupBotsArrived = false;
@@ -696,9 +764,9 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
     {
         var online = state.Manager.BotCount;
         var buffers = state.Manager.Bots.Count(BotBuild.IsSupportElf);
-        var needed = BotPartyPolicy.EstimatePartyCount(online);
-        if (online > 0 && buffers < needed)
+        if (ShouldLogBufferShortage(online, buffers))
         {
+            var needed = BotPartyPolicy.EstimatePartyCount(online);
             logger.LogWarning(
                 "Only {Buffers} of {Online} bots are buffers, but parties need about {Needed}. Set Reset bots to regenerate the population.",
                 buffers,
@@ -1339,6 +1407,12 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         /// reset; <c>null</c> when it doesn't wait.
         /// </summary>
         public DateTime? ResetWaitStartUtc { get; set; }
+
+        /// <summary>
+        /// Gets or sets how many times this non-generator server has retried spawning while waiting
+        /// for initial bot accounts to be created.
+        /// </summary>
+        public int GenerationWaitAttempts { get; set; }
 
         /// <summary>
         /// Gets or sets the time of the next warning about a long wait for a reset.
