@@ -29,7 +29,7 @@ export const WINDOW_KEYS: readonly WindowKey[] = [
   { name: 'luckyNumber', key: 'L', en: 'Lucky number', vi: 'Số may mắn', classic: true, bagClosed: true },
   { name: 'chatCommands', key: 'Shift+J', en: 'Chat commands', vi: 'Lệnh chat', classic: true },
   { name: 'market', key: 'Shift+T', en: 'Market', vi: 'Chợ', classic: false },
-  { name: 'escrow', key: 'Shift+C', en: 'Escrow', vi: 'Ký quỹ', classic: false },
+  { name: 'escrow', key: 'Shift+C', en: 'Safe trades', vi: 'Giao dịch bảo đảm', classic: false },
   { name: 'jewelBank', key: 'Shift+B', en: 'Jewel bank', vi: 'Ngân hàng ngọc', classic: false },
   { name: 'seasonPlan', key: 'Shift+V', en: 'Season plan', vi: 'Lộ trình mùa', classic: false },
   { name: 'topRaces', key: 'Shift+D', en: 'Top races', vi: 'Đua top', classic: true },
