@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 
 import {
   buildEventSpectateUrl,
-  eventRoomIdOf,
   fetchLiveEventRooms,
   liveEventEndMessage,
+  matchEventRoom,
   parseStreamMessage,
   SpectatorLink,
 } from '../public/js/live/spectatorLink.js';
@@ -35,13 +35,15 @@ test('buildEventSpectateUrl builds same-origin ws/wss URLs with encoded params',
   );
 });
 
-test('eventRoomIdOf maps event types to AE room ID prefixes', () => {
-  assert.equal(eventRoomIdOf('BloodCastle', 4), 'bc-4-0');
-  assert.equal(eventRoomIdOf('DevilSquare', 2), 'ds-2-0');
-  assert.equal(eventRoomIdOf('ChaosCastle', 1), 'cc-1-0');
-  assert.equal(eventRoomIdOf('IllusionTemple', 3), 'it-3-0');
-  assert.equal(eventRoomIdOf('CastleSiege', 0), 'cs-0-0');
-  assert.equal(eventRoomIdOf('Arena5v5', 0), 'arena-0-0');
+test('matchEventRoom compares serverId when both room and event specify it', () => {
+  const rooms = [
+    { roomId: 's6-gs0-bloodcastle-4-0', eventKind: 'BloodCastle', eventLevel: 4, serverId: 0 },
+    { roomId: 's6-gs1-bloodcastle-4-0', eventKind: 'BloodCastle', eventLevel: 4, serverId: 1 },
+  ];
+  assert.equal(matchEventRoom(rooms, { eventType: 'BloodCastle', gameLevel: 4, serverId: 1 })?.roomId, 's6-gs1-bloodcastle-4-0');
+  assert.equal(matchEventRoom(rooms, { eventType: 'BloodCastle', gameLevel: 4, serverId: 0 })?.roomId, 's6-gs0-bloodcastle-4-0');
+  assert.equal(matchEventRoom(rooms, { eventType: 'BloodCastle', gameLevel: 4, serverId: 2 }), undefined);
+  assert.equal(matchEventRoom(rooms, { eventType: 'BloodCastle', gameLevel: 4 })?.roomId, 's6-gs0-bloodcastle-4-0');
 });
 
 test('parseStreamMessage accepts AE event hello, meta, pong, and end messages', () => {

@@ -19,7 +19,7 @@ import {
 } from './eventsTimetableModal.js';
 import { currentSeason } from '../dataRoot.js';
 import { loadMiniMapData } from '../game/miniMapData.js';
-import { fetchLiveEventRooms, liveEventEndMessage, type EventRoomSummary } from '../live/spectatorLink.js';
+import { fetchLiveEventRooms, liveEventEndMessage, matchEventRoom, type EventRoomSummary } from '../live/spectatorLink.js';
 import { HnmoModalPanel } from './hnmoPanel.js';
 import { mountLiveWatch } from './liveWatch.js';
 import {
@@ -139,6 +139,7 @@ export class TimetableWindow {
     this.panel.onClose(() => {
       this.liveStreamToken++;
       this.viewingLiveEvents = false;
+      this.stopLive3D();
       this.stopLiveRefresh();
       document.removeEventListener('visibilitychange', this.onVisibilityChange);
       if (this.timer !== null) {
@@ -321,6 +322,7 @@ export class TimetableWindow {
     // Keep the button visible and show the limit message on HTTP 429; hide on any other disabled state.
     if (!payload.enabled && payload.error !== 'viewer_limit_reached') {
       this.viewingLiveEvents = false;
+      this.stopLive3D();
       this.stopLiveRefresh();
     }
     this.render();
@@ -432,6 +434,7 @@ export class TimetableWindow {
           void this.refreshLiveStream();
           this.startLiveRefresh();
         } else {
+          this.stopLive3D();
           this.stopLiveRefresh();
         }
         this.render();
@@ -707,7 +710,7 @@ export class TimetableWindow {
         info.push(`${m}:${String(s).padStart(2, '0')}`);
       }
       if (info.length > 0) card.append(el('div', info.join(' · '), 'hnmo-muted'));
-      const matchedRoom = this.liveRooms.find((r) => r.eventKind === ev.eventType && r.eventLevel === ev.gameLevel);
+      const matchedRoom = matchEventRoom(this.liveRooms, ev as LiveEventSnapshotDto & { serverId?: number });
       const roomId = matchedRoom?.roomId ?? null;
       if (roomId) {
         const btnRow = el('div');

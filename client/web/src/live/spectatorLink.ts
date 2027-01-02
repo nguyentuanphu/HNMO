@@ -62,24 +62,12 @@ export function buildEventSpectateUrl(realm: string, roomId: string, baseHref = 
   return url.toString();
 }
 
-/** Derives the default event room id (e.g. `bc-4-0`, `ds-2-0`, `cc-1-0`, `it-1-0`) when the list API omits `roomId`. */
-export function eventRoomIdOf(eventType: string, gameLevel: number): string {
-  const key = eventType.trim().toLowerCase();
-  const prefix = key.includes('blood') ? 'bc'
-    : key.includes('devil') ? 'ds'
-      : key.includes('chaos') ? 'cc'
-        : key.includes('illusion') || key.includes('temple') ? 'it'
-          : key.includes('siege') ? 'cs'
-            : key.includes('arena') ? 'arena'
-              : key || 'ev';
-  return `${prefix}-${Math.max(0, Math.floor(gameLevel))}-0`;
-}
-
 /** Room summary returned by `GET /portal/live-events/rooms?realm={realm}` (AE contract). */
 export interface EventRoomSummary {
   roomId: string;
   eventKind: string;
   eventLevel?: number;
+  serverId?: number;
   mapId?: number;
   mapName?: string;
   mapNameVi?: string;
@@ -88,6 +76,20 @@ export interface EventRoomSummary {
   delaySeconds?: number;
   healthHidden?: boolean;
   endsUtc?: string;
+}
+
+/** Matches an event snapshot to a live 3D room from `/portal/live-events/rooms`, comparing `serverId` when both specify it. */
+export function matchEventRoom(
+  rooms: readonly EventRoomSummary[],
+  ev: { eventType: string; gameLevel: number; serverId?: number },
+): EventRoomSummary | undefined {
+  return rooms.find((r) => {
+    if (r.eventKind !== ev.eventType || r.eventLevel !== ev.gameLevel) return false;
+    if (typeof ev.serverId === 'number' && typeof r.serverId === 'number') {
+      return r.serverId === ev.serverId;
+    }
+    return true;
+  });
 }
 
 /** Fetches the live 3D event room list from the host-local `/portal/live-events/rooms` endpoint. */
