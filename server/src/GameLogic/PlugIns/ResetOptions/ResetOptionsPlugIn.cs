@@ -390,6 +390,12 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
     /// <inheritdoc />
     public ValueTask PlayerStateChangedAsync(Player player, State previousState, State currentState)
     {
+        if (currentState == PlayerState.Disconnected && player.SelectedCharacter is { Id: var cid } && cid != Guid.Empty)
+        {
+            MuHelper.HumanLoopAutoPlayService.ClearAutoResetStopNotice(cid);
+            return ValueTask.CompletedTask;
+        }
+
         if (player is OfflinePlayer || currentState != PlayerState.EnteredWorld || previousState != PlayerState.CharacterSelection || SubjectOf(player) is not { } subject)
         {
             return ValueTask.CompletedTask;

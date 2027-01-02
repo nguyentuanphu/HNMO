@@ -1398,10 +1398,10 @@ public sealed class HumanLoopAutoPlayTests
     }
 
     /// <summary>
-    /// Verifies auto-reset stop notice fires once per reached limit and clears when the limit changes.
+    /// Verifies auto-reset stop notice fires once per reached limit and clears when the limit changes or the player leaves.
     /// </summary>
     [Test]
-    public void AutoResetStopAt_NotifiesOnceAndClearsOnLimitChange()
+    public async ValueTask AutoResetStopAt_NotifiesOnceAndClearsOnLimitChangeAndDisconnectAsync()
     {
         var charId = Guid.NewGuid();
         Assert.Multiple(() =>
@@ -1410,6 +1410,13 @@ public sealed class HumanLoopAutoPlayTests
             Assert.That(HumanLoopAutoPlayService.TryMarkAutoResetStopNotified(charId, 10, 10, "player_limit"), Is.False);
         });
         HumanLoopAutoPlayService.ClearAutoResetStopNotice(charId);
+        Assert.That(HumanLoopAutoPlayService.TryMarkAutoResetStopNotified(charId, 10, 10, "player_limit"), Is.True);
+
+        var context = GameContextTestHelper.CreateGameContext();
+        var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        player.SelectedCharacter!.Id = charId;
+        var plugIn = new HNMO.GameLogic.PlugIns.ResetOptions.ResetOptionsPlugIn();
+        await plugIn.PlayerStateChangedAsync(player, PlayerState.EnteredWorld, PlayerState.Disconnected).ConfigureAwait(false);
         Assert.That(HumanLoopAutoPlayService.TryMarkAutoResetStopNotified(charId, 10, 10, "player_limit"), Is.True);
     }
 
