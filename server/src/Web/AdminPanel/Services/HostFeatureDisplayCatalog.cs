@@ -33,7 +33,7 @@ public static class HostFeatureDisplayCatalog
         [HostFeatureKeys.CommunityPages] = new("Community Pages", "Trang cộng đồng", "news"),
         [HostFeatureKeys.ItemAuction] = new("Item Auction", "Đấu giá vật phẩm", "auction"),
         [HostFeatureKeys.WebMarket] = new("Web Market", "Chợ web", "market"),
-        [HostFeatureKeys.OwnBrand] = new("Custom Server Branding", "Thương hiệu server riêng", "custom-branding"),
+        [HostFeatureKeys.OwnBrand] = new("Brand & Identity", "Thương hiệu & Nhận diện", "brand"),
         [HostFeatureKeys.ActivityHistory] = new("Activity History", "Lịch sử hoạt động", "audit"),
         [HostFeatureKeys.DuplicateItemsPage] = new("Duplicate Items Check", "Kiểm tra đồ trùng", "duplicate-items"),
         [HostFeatureKeys.Charts] = new("Statistics Charts", "Biểu đồ thống kê", "economy-dashboard"),

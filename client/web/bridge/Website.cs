@@ -179,9 +179,69 @@ internal static class Website
         Forward(app, "/website/news", "api/website/news", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/items", "api/website/items", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         MapBrandLogo(app, options, clients);
+        MapBrandSlot(app, options, clients, "/website/brand-icon", "api/website/brand-icon", "icon", b => b.IconFileName);
+        MapBrandSlot(app, options, clients, "/website/brand-background", "api/website/brand-background", "background", b => b.BackgroundFileName);
         MapGamePictures(app, options, clients, resolveBySeason, readPolicy);
         CashShopBannerRoutes.Map(app, options, clients, readPolicy);
         HostMediaRoutes.Map(app, options, readPolicy);
+    }
+
+    private static void MapBrandSlot(
+        WebApplication app,
+        PortalOptions options,
+        IHttpClientFactory clients,
+        string publicPath,
+        string upstreamPath,
+        string slot,
+        Func<HNMO.Interfaces.HostBrandSettings, string?> selectFileName)
+    {
+        app.MapGet(publicPath, async (HttpContext context) =>
+        {
+            var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? options.SettingsFilePath
+                : HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+            if (!HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsFeatureAllowed("whitelabel-classic:whitelabel-client", Path.GetDirectoryName(settingsPath)))
+            {
+                return Results.NotFound();
+            }
+
+            var settings = HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath);
+            var fileName = settings?.Brand is { } brand ? selectFileName(brand) : null;
+            var localAsset = HNMO.Interfaces.HostBrandLogoProcessor.TryLoadSlot(settingsPath, slot, fileName);
+            if (localAsset is { } stored)
+            {
+                context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+                context.Response.Headers.CacheControl = "public, max-age=300";
+                return Results.File(stored.Bytes, stored.ContentType);
+            }
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            try
+            {
+                var target = new Uri(new Uri(options.EffectiveApiBaseUrl), upstreamPath);
+                using var response = await clients.CreateClient().GetAsync(target, timeout.Token).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                {
+                    return Results.NotFound();
+                }
+
+                var bytes = await response.Content.ReadAsByteArrayAsync(timeout.Token).ConfigureAwait(false);
+                var safeType = HNMO.Interfaces.HostBrandLogoProcessor.DetectRasterContentType(bytes);
+                if (safeType is null)
+                {
+                    return Results.NotFound();
+                }
+
+                context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+                context.Response.Headers.CacheControl = "public, max-age=300";
+                return Results.File(bytes, safeType);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
+            {
+                return Results.NotFound();
+            }
+        });
     }
 
     private static void MapBrandLogo(WebApplication app, PortalOptions options, IHttpClientFactory clients)

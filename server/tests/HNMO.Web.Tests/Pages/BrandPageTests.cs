@@ -361,7 +361,7 @@ public sealed class BrandPageTests
         var entry = AdminNavCatalog.FindByRoute("brand");
         Assert.That(entry, Is.Not.Null);
         Assert.That(entry!.Scope, Is.EqualTo(AdminNavScope.Shared));
-        Assert.That(entry.GroupId, Is.EqualTo("profile"));
+        Assert.That(entry.GroupId, Is.EqualTo("identity-website"));
     }
 
     /// <summary>Logo serving endpoint sets exact image <c>Content-Type</c> and <c>X-Content-Type-Options: nosniff</c>.</summary>

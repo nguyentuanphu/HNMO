@@ -292,9 +292,6 @@ struct LootPickupDecision
 [[nodiscard]] std::optional<AutoPlayHostPolicy> ParseAutoPlayHostPolicyJson(std::string_view jsonText,
                                                                             AutoPlayPolicyValidationResult* outResult = nullptr);
 
-/// Enforces Classic 0.97d lock regardless of incoming policy state (defense in depth).
-[[nodiscard]] AutoPlayHostPolicy EnforceClassicAutoPlayGuard(const AutoPlayHostPolicy& policy);
-
 /// Evaluates whether AutoPlay UI and runtime/Off-Attack activation are permitted on the client.
 [[nodiscard]] AutoPlayActivationResult EvaluateAutoPlayClientActivation(const AutoPlayHostPolicy& policy,
                                                                         int currentMapId,

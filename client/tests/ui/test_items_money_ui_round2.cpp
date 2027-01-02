@@ -635,13 +635,28 @@ TEST_CASE("CInGameShopSystem script download, missing-version lock, zones, pagin
     g_InGameShopSystem->SetIsRequestShopOpenning(false);
     CHECK_FALSE(g_InGameShopSystem->GetIsRequestShopOpenning());
 
+    // Matching event package response fills the list and clears the pending flag.
+    g_InGameShopSystem->BeginEventPackageRequest(42);
+    CHECK_FALSE(g_InGameShopSystem->IsRequestEventPackge());
     g_InGameShopSystem->InitEventPackage(0);
     CHECK(g_InGameShopSystem->IsRequestEventPackge());
+
+    g_InGameShopSystem->BeginEventPackageRequest(42);
     g_InGameShopSystem->InitEventPackage(2);
     int eventSeqs[INGAMESHOP_DISPLAY_ITEMLIST_SIZE] = {260, 258};
     g_InGameShopSystem->InsertEventPackage(eventSeqs);
-    g_InGameShopSystem->SetRequestEventPackge();
     CHECK(g_InGameShopSystem->IsRequestEventPackge());
+    CHECK(g_InGameShopSystem->GetSizePackageAsDisplayPackage() == 2);
+
+    // Switching back to a normal category cancels the pending request; late replies must not overwrite it.
+    g_InGameShopSystem->BeginEventPackageRequest(42);
+    REQUIRE(g_InGameShopSystem->SelectCategory(0));
+    const int normalCount = g_InGameShopSystem->GetSizePackageAsDisplayPackage();
+    CHECK(normalCount > 0);
+    CHECK(g_InGameShopSystem->IsRequestEventPackge());
+    g_InGameShopSystem->InitEventPackage(0);
+    g_InGameShopSystem->InsertEventPackage(eventSeqs);
+    CHECK(g_InGameShopSystem->GetSizePackageAsDisplayPackage() == normalCount);
 }
 
 TEST_CASE("CInGameShopSystem TakeServerPrices, GetShownPrice, ScriptText, and package periods across EN/VI [ui][ingameshop][system]")
@@ -1144,4 +1159,79 @@ TEST_CASE("ItemStackMenu renders EN/VI kinds, handles offline SocketClient safel
     env.DrainConfirmDialogs(true);
     mu::ui::window::ShowItemStackAnswer();
     CHECK_FALSE(env.confirmDialog.IsVisible());
+}
+
+TEST_CASE("in_game_shop.rml hit-test reaches every zone, category, page arrow, and Buy button across legacy/modern/classic [ui][ingameshop][hittest]")
+{
+    auto isSelfOrDescendant = [](Rml::Element* root, Rml::Element* node) -> bool {
+        for (Rml::Element* cur = node; cur != nullptr; cur = cur->GetParentNode())
+        {
+            if (cur == root)
+                return true;
+        }
+        return false;
+    };
+
+    for (const char* theme : {"legacy", "modern", "classic"})
+    {
+        CAPTURE(theme);
+        UiRound2Env env;
+        UI::RmlBridge::SetActiveThemeName(theme);
+        g_InGameShopSystem->SetScriptVersion(512, 2012, 84);
+        g_InGameShopSystem->SetBannerVersion(583, 2011, 1);
+        REQUIRE(g_InGameShopSystem->LoadChangedFiles());
+        g_InGameShopSystem->Initalize();
+        REQUIRE(g_InGameShopSystem->SelectZone(0));
+        REQUIRE(g_InGameShopSystem->SelectCategory(0));
+
+        auto* shop = env.rml.LoadMarkup(UI::Tests::AssetMarkup(theme, "in_game_shop", true));
+        REQUIRE(shop != nullptr);
+        shop->Show();
+        env.rml.Refresh();
+        env.rml.Refresh();
+
+        auto checkClickable = [&](Rml::Element* el, const char* kind, std::size_t idx) {
+            REQUIRE(el != nullptr);
+            const auto pos = el->GetAbsoluteOffset(Rml::BoxArea::Border);
+            const auto size = el->GetBox().GetSize(Rml::BoxArea::Border);
+            if (size.x <= 1.0f || size.y <= 1.0f)
+                return;
+            const int cx = static_cast<int>(pos.x + size.x * 0.5f);
+            const int cy = static_cast<int>(pos.y + size.y * 0.5f);
+            env.rml.context->ProcessMouseMove(cx, cy, 0);
+            Rml::Element* hit = env.rml.context->GetHoverElement();
+            CAPTURE(kind);
+            CAPTURE(idx);
+            CAPTURE(cx);
+            CAPTURE(cy);
+            const std::string hitDesc = hit
+                ? ("<" + hit->GetTagName() + " id='" + hit->GetId() + "' class='" + hit->GetClassNames() + "'>")
+                : std::string("(null)");
+            CAPTURE(hitDesc);
+            CHECK(hit != nullptr);
+            if (hit != nullptr)
+                CHECK(isSelfOrDescendant(el, hit));
+        };
+
+        Rml::ElementList zones;
+        shop->QuerySelectorAll(zones, ".igs-zone");
+        for (std::size_t i = 0; i < zones.size(); ++i)
+            checkClickable(zones[i], "zone", i);
+
+        Rml::ElementList categories;
+        shop->QuerySelectorAll(categories, ".igs-category");
+        for (std::size_t i = 0; i < categories.size(); ++i)
+            checkClickable(categories[i], "category", i);
+
+        checkClickable(shop->GetElementById("igs_page_prev"), "page_prev", 0);
+        checkClickable(shop->GetElementById("igs_page_next"), "page_next", 0);
+
+        Rml::ElementList buys;
+        shop->QuerySelectorAll(buys, ".igs-buy");
+        for (std::size_t i = 0; i < buys.size(); ++i)
+            checkClickable(buys[i], "buy", i);
+
+        shop->Close();
+        env.rml.Refresh();
+    }
 }

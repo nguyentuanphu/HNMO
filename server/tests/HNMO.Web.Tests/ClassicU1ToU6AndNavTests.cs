@@ -557,8 +557,9 @@ public sealed class ClassicU1ToU6AndNavTests
     {
         var expectedGroups = new[]
         {
-            "dashboard", "profile", "shared", "players", "shops", "events",
-            "rules", "items", "skills", "world", "system", "help",
+            "start-here", "identity-website", "connection-server", "payments-vip", "team-access",
+            "shared", "players", "shops", "events",
+            "rules", "items", "world", "system", "help",
         };
         Assert.That(AdminNavCatalog.Groups.Select(g => g.Id), Is.EqualTo(expectedGroups));
 
@@ -589,11 +590,12 @@ public sealed class ClassicU1ToU6AndNavTests
 
             var expectedRenderedGroups = new[]
             {
-                "dashboard", "profile", "shared", "players", "shops", "events",
+                "start-here", "identity-website", "connection-server", "payments-vip", "team-access",
+                "shared", "players", "shops", "events",
                 "rules", "items", "world", "system", "help",
             };
             var renderedGroups = menu.FindAll("[data-nav-group]").Select(e => e.GetAttribute("data-nav-group")).ToList();
-            Assert.That(renderedGroups, Is.EqualTo(expectedRenderedGroups), $"All 11 non-empty groups must appear in {season}");
+            Assert.That(renderedGroups, Is.EqualTo(expectedRenderedGroups), $"All 14 groups must appear in {season}");
 
             var renderedLinks = menu.FindAll("a.nav-link")
                 .Select(a => AdminNavigationPreferences.NormalizeRoute(a.GetAttribute("href")))

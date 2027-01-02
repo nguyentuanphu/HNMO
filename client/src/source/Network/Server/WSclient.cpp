@@ -142,6 +142,7 @@ using namespace mu::ui::window;
 
 #include "Dotnet/Connection.h"
 
+#include "GameLogic/Items/AccountSafetyState.h"
 #include "MUHelper/MuHelper.h"
 #include "MUHelper/MuHelperHnmoState.h"
 #include "UI/Hnmo/HnmoGroup2Windows.h"
@@ -157,6 +158,7 @@ using namespace mu::ui::window;
 #include "UI/Hnmo/HnmoInspectBridge.h"
 #include "UI/Hnmo/HnmoNpcBuyBackWindow.h"
 #include "UI/Hnmo/HnmoRankingWindow.h"
+#include "Render/Look/CustomRanksState.h"
 #include "UI/Hnmo/HnmoTeleportNpcWindow.h"
 #include "UI/Hnmo/HnmoStatWindows.h"
 #include "Network/Server/ServerListManager.h"
@@ -1254,6 +1256,7 @@ BOOL ReceiveLogOut(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         MUHelper::g_MuHelper.EndSession();
         UI::Windows::HideAllForLogout();
         mu::ui::hnmo::CloseHnmoWindows();
+        Render::Look::GlobalCustomRanksState().Clear();
         g_GuildCache.Reset();
         ReleaseMainData();
         CryWolfMVPInit();
@@ -1605,9 +1608,16 @@ BOOL ReceiveJoinMapServer(std::span<const BYTE> ReceiveBuffer)
     GameLogic::Commands::Catalog().Reset();
     GameLogic::Commands::Catalog().RequestOnce();
     GameLogic::Items::StackLimits().Reset();
+    GameLogic::Items::AccountSafety().Reset();
     GameLogic::Skills::ServerRequirements().Reset();
     gSkillManager.InvalidateSkillAttributeRequirementsCache();
     SocketClient->ToGameServer()->SendHnmoItemStackCommand(0, 0, 0, 0, u"");
+    if (SocketClient != nullptr && SocketClient->ToGameServer() != nullptr)
+    {
+        SocketClient->ToGameServer()->SendHnmoAccountSafetyRequest();
+    }
+    Render::Look::GlobalCustomRanksState().Clear();
+    SocketClient->ToGameServer()->SendHnmoCustomRanksCommand(0, u"");
     mu::ui::hnmo::CHnmoDropGuideWindow::Instance().ResetSession();
     mu::ui::hnmo::CHnmoDropGuideWindow::Instance().ProbeEnabled();
     GameLogic::SeasonNine::ClientState().Reset();
@@ -14110,6 +14120,13 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         {
             GameLogic::Commands::Catalog().AddFromPacket(ReceiveBuffer, Size);
         }
+        else if (!bIsC1C3 && subcode == 0x21)
+        {
+            if (GameLogic::Items::AccountSafety().HandleStatePacket(ReceiveBuffer, static_cast<std::size_t>(Size)))
+            {
+                mu::ui::window::HandleAccountSafetyStateUpdated();
+            }
+        }
         else if (!bIsC1C3 && subcode == 0x29)
         {
             GameLogic::Login::BanNoticeStore::Instance().SetFromPacket(
@@ -14283,6 +14300,10 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         else if (!bIsC1C3 && subcode == 0x47)
         {
             mu::ui::hnmo::CHnmoRankingWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x49)
+        {
+            Render::Look::GlobalCustomRanksState().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
         }
         else if (!bIsC1C3 && subcode == 0x55)
         {

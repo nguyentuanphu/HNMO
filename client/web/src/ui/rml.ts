@@ -214,6 +214,7 @@ function pictureFailed(url: string): void {
 async function fetchWithTimeout(url: string, timeoutMs = RML_FETCH_TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new Error(`Timed out fetching ${url}`)), timeoutMs);
+  (timer as { unref?: () => void }).unref?.();
   try {
     return await fetch(url, { signal: controller.signal });
   } finally {
@@ -883,7 +884,7 @@ async function themeFontReady(look: string): Promise<void> {
 }
 
 const BASE_CSS = `
-:host { all: initial; position: absolute; left: 0; top: 0; width: 0; height: 0; }
+:host { all: initial; position: fixed; left: 0; top: 0; width: 0; height: 0; }
 .rml-body { position: absolute; left: 0; top: 0; color: #fff; font-family: ${FONT_FAMILY}, sans-serif; font-size: calc(12px * var(--hnmo-text-scale, 1)); line-height: 1.2; text-rendering: ${TEXT_RENDERING}; }
 :where(.rml-body) :where(div, p, h1, h2, h3) { display: block; margin: 0; padding: 0; box-sizing: content-box; }
 :where(.rml-body) :where(img) { display: block; }

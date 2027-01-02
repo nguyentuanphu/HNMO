@@ -118,12 +118,13 @@ public sealed class LuckyNumberControllerTests
             var paidActionResult = await paidController.PickAsync(new LuckyNumberPickRequest("ann", "secret", 25)).ConfigureAwait(false);
             Assert.That(paidActionResult, Is.InstanceOf<ObjectResult>());
             var refused = (ObjectResult)paidActionResult;
-            Assert.That(refused.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
+            Assert.That(refused.StatusCode, Is.EqualTo(StatusCodes.Status503ServiceUnavailable));
 
             using (var errorDoc = JsonDocument.Parse(JsonSerializer.Serialize(refused.Value)))
             {
-                Assert.That(errorDoc.RootElement.GetProperty("messageEn").GetString(), Is.EqualTo("A pick costs 50,000 Zen, please pick in the game"));
-                Assert.That(errorDoc.RootElement.GetProperty("messageVi").GetString(), Is.EqualTo("Mỗi lượt chọn tốn 50.000 Zen, hãy chọn trong game"));
+                Assert.That(errorDoc.RootElement.GetProperty("error").GetString(), Is.EqualTo("unavailable"));
+                Assert.That(errorDoc.RootElement.GetProperty("messageEn").GetString(), Is.EqualTo("Paid website picks are unavailable right now. Please pick in the game."));
+                Assert.That(errorDoc.RootElement.GetProperty("messageVi").GetString(), Is.EqualTo("Chưa thể chọn số có phí trên website lúc này. Hãy chọn trong game."));
             }
 
             var accountResult = await paidController.AccountAsync(new LuckyNumberAccountRequest("ann", "secret")).ConfigureAwait(false) as ContentResult;

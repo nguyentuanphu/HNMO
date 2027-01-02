@@ -62,7 +62,8 @@ public sealed class AdminRouteAndRealmMenuTests
 {
     private static readonly string[] ExpectedRenderedGroupOrderWithoutAdvanced =
     [
-        "dashboard", "profile", "shared", "players", "shops", "events", "rules",
+        "start-here", "identity-website", "connection-server", "payments-vip", "team-access",
+        "shared", "players", "shops", "events", "rules",
         "items", "world", "system", "help",
     ];
 
@@ -216,12 +217,13 @@ public sealed class AdminRouteAndRealmMenuTests
         Assert.That(Legacy107Routes, Has.Length.EqualTo(108));
         Assert.That(Legacy107Routes, Is.Unique);
 
-        // All 12 navigation groups are retained in exact menu order and 1.0.8 holds >= 108 catalog entries.
-        Assert.That(AdminNavCatalog.Groups, Has.Count.EqualTo(12));
+        // All 14 navigation groups are retained in exact menu order and 1.1.0 holds >= 108 catalog entries.
+        Assert.That(AdminNavCatalog.Groups, Has.Count.EqualTo(14));
         Assert.That(AdminNavCatalog.Groups.Select(g => g.Id), Is.EqualTo(new[]
         {
-            "dashboard", "profile", "shared", "players", "shops", "events", "rules",
-            "items", "skills", "world", "system", "help",
+            "start-here", "identity-website", "connection-server", "payments-vip", "team-access",
+            "shared", "players", "shops", "events", "rules",
+            "items", "world", "system", "help",
         }));
         Assert.That(AdminNavCatalog.Entries, Has.Count.GreaterThanOrEqualTo(108));
 
@@ -334,14 +336,20 @@ public sealed class AdminRouteAndRealmMenuTests
         menu.WaitForState(() => menu.FindAll("#nav-group-players").Count == 1 && menu.FindAll(".oi-clock").Count == 0, TimeSpan.FromSeconds(15));
         OpenAllGroups(menu);
 
-        // The 11 non-empty navigation groups stay rendered on every realm (empty Skills & classes hides cleanly when raw editors are off).
+        // The 14 navigation groups stay rendered on every realm.
         var renderedGroups = menu.FindAll("li[data-nav-group]").Select(li => li.GetAttribute("data-nav-group")).ToList();
         Assert.That(renderedGroups, Is.EqualTo(ExpectedRenderedGroupOrderWithoutAdvanced));
 
-        // Shared and Host Profile groups remain intact regardless of active realm.
-        var profileHrefs = menu.Find("#nav-group-items-profile").QuerySelectorAll("a.nav-link[href]")
+        // Shared and split host groups remain intact regardless of active realm.
+        var identityHrefs = menu.Find("#nav-group-items-identity-website").QuerySelectorAll("a.nav-link[href]")
             .Select(a => a.GetAttribute("href")).ToList();
-        Assert.That(profileHrefs, Does.Contain("host-profile").And.Contain("website-appearance").And.Contain("server-control").And.Contain("seasons"));
+        Assert.That(identityHrefs, Does.Contain("host-profile").And.Contain("website-appearance"));
+        var connectionHrefs = menu.Find("#nav-group-items-connection-server").QuerySelectorAll("a.nav-link[href]")
+            .Select(a => a.GetAttribute("href")).ToList();
+        Assert.That(connectionHrefs, Does.Contain("server-control"));
+        var startHereHrefs = menu.Find("#nav-group-items-start-here").QuerySelectorAll("a.nav-link[href]")
+            .Select(a => a.GetAttribute("href")).ToList();
+        Assert.That(startHereHrefs, Does.Contain("seasons"));
         var sharedHrefs = menu.Find("#nav-group-items-shared").QuerySelectorAll("a.nav-link[href]")
             .Select(a => a.GetAttribute("href")).ToList();
         Assert.That(sharedHrefs, Does.Contain("accounts").And.Contain("bans").And.Contain("news"));
@@ -376,6 +384,7 @@ public sealed class AdminRouteAndRealmMenuTests
             .Where(t => !t.IsAbstract
                 && typeof(IComponent).IsAssignableFrom(t)
                 && t != typeof(HNMO.Web.AdminPanel.Pages.PublicItemTrail) // Only leads on to the page Community.
+                && t != typeof(HNMO.Web.AdminPanel.Pages.CustomBrandingEditor) // Only leads on to the page Brand.
                 && t.GetCustomAttributes<RouteAttribute>(inherit: false).Any())
             .OrderBy(t => t.Name, StringComparer.Ordinal)
             .ToList();

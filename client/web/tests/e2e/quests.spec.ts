@@ -156,15 +156,38 @@ test('talks to an NPC, accepts a quest and finds it in the quest window', async 
     if (spider && !spider.dead) g.combat.attack(spider);
   }, spiderId);
 
-  await expect.poll(async () => page.evaluate((id) => {
-    const g = (window as unknown as Win).__game;
-    const spider = g.online.characters.get(id);
-    if (!spider || spider.dead) return false;
-    g.combat.attack(spider);
-    return true;
-  }, spiderId), { timeout: 45_000, intervals: [1_000] }).toBe(false);
+  // Wait until the open quest window actually updates to 1/10; if the current spider dies or leaves view
+  // without crediting the kill, pick the next living spider (or patrol waypoints) and keep attacking.
+  let currentSpiderId: number | null = spiderId;
+  let killPollStep = 0;
+  await expect.poll(async () => {
+    const rows = await texts(page, '.rml-my_quest_info .quest-content-row');
+    if (rows.some((r) => /Mon\.: Spider x (?:[1-9]\d*)\/10/.test(r))) return true;
+    const step = killPollStep++;
+    currentSpiderId = await page.evaluate(({ id, s }) => {
+      const g = (window as unknown as Win).__game;
+      const { online } = g;
+      const current = id !== null ? online.characters.get(id) : undefined;
+      if (current && !current.dead) {
+        g.combat.attack(current);
+        return current.id;
+      }
+      const { x, y } = online.hero.cell;
+      const spiders = [...online.characters.values()].filter((c) => c.monsterNumber === 3 && !c.dead);
+      spiders.sort((a, b) => Math.hypot(a.cell.x - x, a.cell.y - y) - Math.hypot(b.cell.x - x, b.cell.y - y));
+      if (spiders[0]) {
+        g.combat.attack(spiders[0]);
+        return spiders[0].id;
+      }
+      const waypoints = [{ x: 185, y: 128 }, { x: 196, y: 128 }, { x: 196, y: 140 }, { x: 182, y: 140 }];
+      const wp = waypoints[Math.floor(s / 3) % waypoints.length]!;
+      online.walkTo(wp);
+      return null;
+    }, { id: currentSpiderId, s: step });
+    return false;
+  }, { timeout: 90_000, intervals: [1_000] }).toBe(true);
 
-  await expect.poll(() => texts(page, '.rml-my_quest_info .quest-content-row'), { timeout: 30_000 })
+  await expect.poll(() => texts(page, '.rml-my_quest_info .quest-content-row'), { timeout: 10_000 })
     .toContain('Mon.: Spider x 1/10');
   await page.screenshot({ path: 'test-results/quests-info-after-kill.png' });
 

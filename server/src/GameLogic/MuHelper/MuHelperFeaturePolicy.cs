@@ -85,7 +85,7 @@ public static class MuHelperFeaturePolicy
         var gate = featureGate ?? HubFeatureGate.Default;
         var vipLevel = UltimateAutoPlayPlugIn.GetVipLevel(player);
         var vipAllowed = gate.IsFeatureAllowed("payments-vip:vip");
-        return MuHelperBlobCodec.SanitizeBlob(rawBlob, config, vipLevel, vipAllowed);
+        return MuHelperBlobCodec.SanitizeBlob(rawBlob, config, vipLevel, vipAllowed, preserveDisallowedHuntingRange: true);
     }
 
     /// <summary>Wraps <paramref name="raw"/> with live host/VIP enforcement for human players (bots pass through unchanged).</summary>

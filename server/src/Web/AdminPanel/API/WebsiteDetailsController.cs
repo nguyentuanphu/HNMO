@@ -9,6 +9,7 @@ using System.Threading;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Bots;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Moderation;
@@ -41,7 +42,7 @@ public sealed class WebsiteDetailsController(
     private const int RankingSize = 20;
     private static readonly TimeSpan CacheTime = TimeSpan.FromSeconds(15);
     private static readonly SemaphoreSlim Refresh = new(1, 1);
-    private static (DateTime At, DetailsData Value)? _cache;
+    private static (DateTime At, bool IncludeBots, DetailsData Value)? _cache;
 
     /// <summary>Gets the rankings, upcoming events and drop groups.</summary>
     /// <returns>The details, or 503 while no game server runs.</returns>
@@ -54,8 +55,9 @@ public sealed class WebsiteDetailsController(
             return this.StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
 
+        var includeBots = ShouldIncludeBotsInRankings(running[0]);
         this.Response.Headers.CacheControl = "no-store";
-        if (_cache is { } cached && DateTime.UtcNow - cached.At < CacheTime)
+        if (_cache is { } cached && cached.IncludeBots == includeBots && DateTime.UtcNow - cached.At < CacheTime)
         {
             return this.Ok(await this.PublishAsync(cached.Value, running[0].Context.Configuration, running[0].Context.ServerTimeZone).ConfigureAwait(false));
         }
@@ -64,14 +66,14 @@ public sealed class WebsiteDetailsController(
         await Refresh.WaitAsync(this.HttpContext.RequestAborted).ConfigureAwait(false);
         try
         {
-            if (_cache is { } fresh && DateTime.UtcNow - fresh.At < CacheTime)
+            if (_cache is { } fresh && fresh.IncludeBots == includeBots && DateTime.UtcNow - fresh.At < CacheTime)
             {
                 value = fresh.Value;
             }
             else
             {
-                value = await this.ReadAsync(running).ConfigureAwait(false);
-                _cache = (DateTime.UtcNow, value);
+                value = await this.ReadAsync(running, includeBots).ConfigureAwait(false);
+                _cache = (DateTime.UtcNow, includeBots, value);
             }
         }
         finally
@@ -82,14 +84,23 @@ public sealed class WebsiteDetailsController(
         return this.Ok(await this.PublishAsync(value, running[0].Context.Configuration, running[0].Context.ServerTimeZone).ConfigureAwait(false));
     }
 
-    private async Task<DetailsData> ReadAsync(GameServer[] running)
+    private static bool ShouldIncludeBotsInRankings(GameServer server)
+        => BotFairnessRules.ShouldShowBotsOnRankings(server.Context);
+
+    private async Task<DetailsData> ReadAsync(GameServer[] running, bool includeBots)
     {
         var cancellationToken = this.HttpContext.RequestAborted;
+        var characters = await this.TryAsync("character ranking", () => this.CharactersAsync(running[0].Context.Configuration, includeBots, cancellationToken)).ConfigureAwait(false);
+        var realCharacters = includeBots
+            ? await this.TryAsync("real character ranking", () => this.CharactersAsync(running[0].Context.Configuration, false, cancellationToken)).ConfigureAwait(false)
+            : null;
         return new(
-            await this.TryAsync("character ranking", () => this.CharactersAsync(running[0].Context.Configuration, cancellationToken)).ConfigureAwait(false),
+            characters,
             await this.TryAsync("event rankings", () => this.EventRankingsAsync(cancellationToken)).ConfigureAwait(false),
             await this.TryAsync("event schedule", () => Task.FromResult(Upcoming(running))).ConfigureAwait(false),
-            await this.TryAsync("drop groups", () => Task.FromResult(Drops(running[0]))).ConfigureAwait(false));
+            await this.TryAsync("drop groups", () => Task.FromResult(Drops(running[0]))).ConfigureAwait(false),
+            includeBots,
+            realCharacters);
     }
 
     /// <summary>What the website gets of the data; without the rankings while the host doesn't have the community pages.</summary>
@@ -147,34 +158,51 @@ public sealed class WebsiteDetailsController(
             .Concat(hofEntries.Select(entry => entry.Name))
             .Concat(hofOwnersById.Select(owner => owner.Character));
         var owners = await context.ReadRankingOwnersAsync(names, cancellationToken).ConfigureAwait(false);
+        var rankingOwners = data.IncludeBots && data.Characters is { Count: > 0 }
+            ? await context.ReadCharacterRankingOwnersAsync(data.Characters.Select(entry => entry.Name), includeBots: true, cancellationToken).ConfigureAwait(false)
+            : owners;
         var privacy = WebsiteTrackerPrivacyStore.Open();
-        var blocked = privacy.ReadOptOuts(owners.Select(owner => owner.Account).Concat(hofOwnersById.Select(owner => owner.Account)));
+        var blocked = privacy.ReadOptOuts(
+            owners.Select(owner => owner.Account)
+                .Concat(rankingOwners.Select(owner => owner.Account))
+                .Concat(hofOwnersById.Select(owner => owner.Account)));
         var visible = owners.GroupBy(owner => owner.Character, StringComparer.OrdinalIgnoreCase)
             .Where(group => group.Count() == 1)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
+        var visibleForBoard = data.IncludeBots
+            ? rankingOwners.GroupBy(owner => owner.Character, StringComparer.OrdinalIgnoreCase)
+                .Where(group => group.Count() == 1)
+                .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase)
+            : visible;
 
         bool CanPublish(string character, bool ranking) => visible.TryGetValue(character, out var owner)
             && IsPublicCandidate(character, owner.Account, owner.State, blocked, ranking);
 
-        var eligibleCharacters = data.Characters?.Select((entry, index) => (Entry: entry, Rank: index + 1))
-                .Where(row => CanPublish(row.Entry.Name, true))
-                .ToArray();
-        if (eligibleCharacters is [{ Entry: var champion }, ..])
+        bool CanPublishOnCharacterBoard(string character) => visibleForBoard.TryGetValue(character, out var owner)
+            && IsPublicCandidate(character, owner.Account, owner.State, blocked, true);
+
+        // Hall of Fame champion MUST always be a real player (checked against non-bot owners and non-bot rows).
+        var realChampion = (data.RealCharacters ?? data.Characters)?.FirstOrDefault(entry => CanPublish(entry.Name, true));
+        if (realChampion is not null)
         {
-            var championId = visible.TryGetValue(champion.Name, out var championOwner) && championOwner.CharacterId != Guid.Empty
+            var championId = visible.TryGetValue(realChampion.Name, out var championOwner) && championOwner.CharacterId != Guid.Empty
                 ? championOwner.CharacterId
                 : (Guid?)null;
             WebsiteHallOfFameStore.TryRecordCurrentMonthSafely(
                 now,
                 new WebsiteHallOfFameStore.HallOfFameCandidate(
-                    champion.Name,
-                    champion.CharacterClassName,
-                    champion.Level,
-                    champion.MasterLevel,
-                    champion.Resets,
+                    realChampion.Name,
+                    realChampion.CharacterClassName,
+                    realChampion.Level,
+                    realChampion.MasterLevel,
+                    realChampion.Resets,
                     championId),
                 serverTimeZone);
         }
+
+        var eligibleCharacters = data.Characters?.Select((entry, index) => (Entry: entry, Rank: index + 1))
+                .Where(row => CanPublishOnCharacterBoard(row.Entry.Name))
+                .ToArray();
 
         var currentNamesById = hofOwnersById.ToDictionary(owner => owner.CharacterId, owner => owner.Character);
         var hallOfFame = WebsiteHallOfFameStore.ReadAllSafely(
@@ -222,10 +250,10 @@ public sealed class WebsiteDetailsController(
         }
     }
 
-    private async Task<IReadOnlyList<CharacterSummary>> CharactersAsync(GameConfiguration configuration, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<CharacterSummary>> CharactersAsync(GameConfiguration configuration, bool includeBots, CancellationToken cancellationToken)
     {
         using var context = persistence.CreateNewPlayerContext(configuration);
-        return await context.GetCharacterRankingAsync(Stats.Level.Id, Stats.MasterLevel.Id, Stats.Resets.Id, RankingSize, cancellationToken).ConfigureAwait(false);
+        return await context.GetCharacterRankingAsync(Stats.Level.Id, Stats.MasterLevel.Id, Stats.Resets.Id, RankingSize, includeBots, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<IReadOnlyList<EventRanking>> EventRankingsAsync(CancellationToken cancellationToken)
@@ -254,7 +282,7 @@ public sealed class WebsiteDetailsController(
     internal sealed record PublicCharacterBan(string Name, string ReasonEn, string ReasonVi, DateTime? ExpiresAtUtc);
 
     /// <summary>The data as it was read, before the visibility rules.</summary>
-    internal sealed record DetailsData(IReadOnlyList<CharacterSummary>? Characters, IReadOnlyList<EventRanking>? EventRankings, object? Upcoming, object? Drops);
+    internal sealed record DetailsData(IReadOnlyList<CharacterSummary>? Characters, IReadOnlyList<EventRanking>? EventRankings, object? Upcoming, object? Drops, bool IncludeBots = false, IReadOnlyList<CharacterSummary>? RealCharacters = null);
 
     private static object Upcoming(GameServer[] running)
     {

@@ -17,7 +17,10 @@ export async function retryQuickFailures<T>(load: () => Promise<T>, options: Pic
   const waits = options.waits ?? [250, 1000];
   const withinMs = options.withinMs ?? 4000;
   const now = options.now ?? (() => performance.now());
-  const sleep = options.sleep ?? ((ms) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }));
+  const sleep = options.sleep ?? ((ms) => new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    (timer as { unref?: () => void }).unref?.();
+  }));
   const start = now();
   for (let attempt = 0; ; attempt++) {
     try {
@@ -43,7 +46,10 @@ export interface RetryLimit {
 
 export function createRetryLimit(limitMs = 1500, options: Pick<PictureRetryOptions, 'now' | 'sleep'> = {}): RetryLimit {
   const now = options.now ?? (() => performance.now());
-  const sleep = options.sleep ?? ((ms) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }));
+  const sleep = options.sleep ?? ((ms) => new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    (timer as { unref?: () => void }).unref?.();
+  }));
   const late = Symbol('late');
   let deadline: number | undefined;
   let gaveUp = false;
@@ -98,7 +104,10 @@ export async function completeLater<T extends { complete: boolean }>(
   apply: (result: T) => void,
   options: { firstMs?: number; longestMs?: number; sleep?: (ms: number) => Promise<void> } = {},
 ): Promise<void> {
-  const sleep = options.sleep ?? ((ms) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }));
+  const sleep = options.sleep ?? ((ms) => new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    (timer as { unref?: () => void }).unref?.();
+  }));
   const longestMs = options.longestMs ?? 60_000;
   for (let waitMs = options.firstMs ?? 3000; ; waitMs = Math.min(waitMs * 2, longestMs)) {
     await sleep(waitMs);
