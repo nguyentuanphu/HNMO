@@ -1289,7 +1289,10 @@ internal sealed class TrayAppContext : ApplicationContext
         this._customBrandImage = custom is not null ? new Bitmap(custom) : null;
         var oldIcon = this._currentIcon;
         this._currentIcon = CreateStatusIcon(this._status, this._customBrandImage);
-        this._notifyIcon.Icon = this._currentIcon;
+        if (this._notifyIcon is not null)
+        {
+            this._notifyIcon.Icon = this._currentIcon;
+        }
         oldIcon?.Dispose();
     }
 
