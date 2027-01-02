@@ -14,12 +14,12 @@
 import { read, type PacketValues } from '../net/packets.js';
 import { getHostTimeZone } from '../hostTimeZone.js';
 import { Storage } from './inventory.js';
-import { translate } from '../i18n.js';
+import { currentLanguage, translate } from '../i18n.js';
 import { showConfirm } from '../ui/gameDialogs.js';
 import type { TooltipLine } from './itemTooltip.js';
 
 /** A locked item of the state. */
-export interface SafetyLock { storage: 'inventory' | 'vault'; slot: number; name: string; unlockAt?: string; unlockAtText?: string; instantUntil?: string }
+export interface SafetyLock { storage: 'inventory' | 'vault'; slot: number; name: string; unlockAt?: string; unlockAtText?: string; unlockAtTextVi?: string; instantUntil?: string }
 
 /** A gift item marker at a storage slot (K3). */
 export interface GiftMark { storage: 'inventory' | 'vault'; slot: number; bound: boolean; funClone?: boolean }
@@ -114,7 +114,7 @@ export class AccountSafety {
       lines[lines.length - 1].spacer = true;
       lines.push(line(text('Locked (account safety)'), 'red'));
       if (itemLock.unlockAt) {
-        const display = itemLock.unlockAtText || AccountSafety.serverTime(itemLock.unlockAt);
+        const display = AccountSafety.formatUnlockAt(itemLock);
         lines.push(line(text('Unlocks at %s (server time)').replace('%s', display), 'yellow'));
       } else if (itemLock.instantUntil && Date.parse(itemLock.instantUntil) > Date.now()) {
         lines.push(line(text('Can unlock immediately (10-minute grace)'), 'aqua'));
@@ -245,7 +245,7 @@ export class AccountSafety {
     }
     if (existing.unlockAt) {
       // Never cancel a waiting unlock directly: ask first.
-      const display = existing.unlockAtText || AccountSafety.serverTime(existing.unlockAt);
+      const display = AccountSafety.formatUnlockAt(existing);
       const answer = await showConfirm({
         title: text('Unlocking in progress'),
         lines: [existing.name, text('Unlocks at %s (server time)').replace('%s', display)],
@@ -294,6 +294,13 @@ export class AccountSafety {
     } finally {
       this.asking = false;
     }
+  }
+
+  /** Formats a lock's unlock time using the server-provided localized text (VI preferred when active, fallback to EN, then local host-zone formatting). */
+  static formatUnlockAt(itemLock: SafetyLock, language: string = currentLanguage()): string {
+    if (language === 'vi' && itemLock.unlockAtTextVi) return itemLock.unlockAtTextVi;
+    if (itemLock.unlockAtText) return itemLock.unlockAtText;
+    return itemLock.unlockAt ? AccountSafety.serverTime(itemLock.unlockAt) : '';
   }
 
   /** A time in the server's (host's) time zone. */
