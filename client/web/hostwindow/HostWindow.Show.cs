@@ -468,7 +468,9 @@ internal sealed partial class HostWindow
 
     private void ShowHeader()
     {
-        var (badge, tone) = TrayState.ResolveHostBadge(this._session.Status, this._data?.DesktopReady, this._data?.WebGameReady == true, this._data?.Maintenance == true, this.Language);
+        var anySeasonRunning = this._data?.Realms.Any(r => r.IsUp) == true;
+        var badgeStatus = this.StartupFailed ? TrayStatus.Error : this._session.Status;
+        var (badge, tone) = TrayState.ResolveHostBadge(badgeStatus, this._data?.DesktopReady, this._data?.WebGameReady == true, this._data?.Maintenance == true, this.Language, anySeasonRunning);
         var (back, fore) = Ui.Tone(tone, this._theme);
         this._badge.Set("●  " + badge, back, fore);
         if (this._data is null)

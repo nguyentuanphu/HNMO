@@ -1383,7 +1383,8 @@ public static class TrayState
         bool? desktopReady,
         bool webGame,
         bool maintenanceMode,
-        string? language = null)
+        string? language = null,
+        bool anySeasonRunning = true)
     {
         if (status == TrayStatus.Starting)
         {
@@ -1408,6 +1409,11 @@ public static class TrayState
         if (maintenanceMode)
         {
             return (L("Maintenance", "Đang bảo trì", language), "warn");
+        }
+
+        if (!anySeasonRunning)
+        {
+            return (L("No season running", "Không có season nào đang chạy", language), "warn");
         }
 
         if (desktopReady == true && !webGame)
@@ -1540,7 +1546,7 @@ public static class TrayState
             return (L("Shared Host (0 seasons)", "Chương trình chung (0 season)", language), "healthy");
         }
 
-        return ResolveHostBadge(status, desktopReady, webGame, maintenanceMode, language);
+        return ResolveHostBadge(status, desktopReady, webGame, maintenanceMode, language, anySeasonRunning: enabledRealmCount > 0);
     }
 
     public static string FormatControlError(int statusCode, string? responseBody, string? language = null)
