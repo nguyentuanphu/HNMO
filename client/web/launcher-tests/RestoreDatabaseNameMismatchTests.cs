@@ -211,6 +211,62 @@ public sealed class RestoreDatabaseNameMismatchTests : IDisposable
             hasDatabaseSql: true);
         Assert.That(zipCheck.RequiredBytes, Is.EqualTo((3L * 1024L * 1024L) + (2L * 6L * 1024L * 1024L) + zipSize));
         Assert.That(zipCheck.ErrorEn, Is.Not.Null);
+
+        // Real DriveInfo measurement (no override) reports a positive, finite free-space count for this folder's mount.
+        var realCheck = DatabaseRestoreCoordinator.CheckRestoreDiskSpace(
+            this.tempDir,
+            zipName,
+            freeBytesOverride: null,
+            hasDatabaseSql: true);
+        Assert.That(realCheck.AvailableBytes, Is.GreaterThan(0L).And.LessThan(long.MaxValue));
+    }
+
+    [Test]
+    public async Task RestoreBackupFiles_PreserveLiveDatabaseSettings_StripsKeysAbsentOnLiveOrWhenNoLiveFile()
+    {
+        var backupsDir = Path.Combine(this.tempDir, "backups");
+        var zipName = "settings-strip.zip";
+        var zipPath = Path.Combine(backupsDir, zipName);
+        using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+        {
+            var entry = zip.CreateEntry("save/hnmo-settings.json");
+            using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false));
+            writer.Write("""{"DatabaseName":"beta_target","SharedHostDatabaseName":"beta_target","WebPort":9999,"Theme":"dark"}""");
+        }
+
+        // Case 1: no live hnmo-settings.json -> target-local DB/port keys are stripped, non-local keys kept.
+        var settingsPath = Path.Combine(this.tempDir, "hnmo-settings.json");
+        Assert.That(File.Exists(settingsPath), Is.False);
+        await ControlOperations.RestoreBackupFilesAndStreamSqlAsync(
+            this.tempDir,
+            zipName,
+            InstallIdChoice.KeepThisFolder,
+            onOpenDatabaseSql: null,
+            externalSnapshotRunDirectory: null,
+            encryptionKey: null,
+            allowLegacyUnverified: true,
+            preserveLiveDatabaseSettings: true).ConfigureAwait(false);
+        var noLiveJson = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(settingsPath))!.AsObject();
+        Assert.That(noLiveJson.ContainsKey("DatabaseName"), Is.False);
+        Assert.That(noLiveJson.ContainsKey("SharedHostDatabaseName"), Is.False);
+        Assert.That(noLiveJson.ContainsKey("WebPort"), Is.False);
+        Assert.That(noLiveJson["Theme"]!.GetValue<string>(), Is.EqualTo("dark"));
+
+        // Case 2: live file omits DatabaseName (uses default) and sets WebPort=8181 -> DatabaseName removed, WebPort kept.
+        File.WriteAllText(settingsPath, """{"WebPort":8181}""");
+        await ControlOperations.RestoreBackupFilesAndStreamSqlAsync(
+            this.tempDir,
+            zipName,
+            InstallIdChoice.KeepThisFolder,
+            onOpenDatabaseSql: null,
+            externalSnapshotRunDirectory: null,
+            encryptionKey: null,
+            allowLegacyUnverified: true,
+            preserveLiveDatabaseSettings: true).ConfigureAwait(false);
+        var liveJson = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(settingsPath))!.AsObject();
+        Assert.That(liveJson.ContainsKey("DatabaseName"), Is.False);
+        Assert.That(liveJson.ContainsKey("SharedHostDatabaseName"), Is.False);
+        Assert.That(liveJson["WebPort"]!.GetValue<int>(), Is.EqualTo(8181));
     }
 
     private static void WriteTestBackupZip(string zipPath, string[]? contentsDatabases, string? sqlText)

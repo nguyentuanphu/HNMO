@@ -583,19 +583,14 @@ internal static class DatabaseRestoreCoordinator
         }
         else
         {
-            var root = Path.GetPathRoot(Path.GetFullPath(fullSaveDir));
-            if (string.IsNullOrEmpty(root))
+            var fullPath = Path.GetFullPath(fullSaveDir);
+            if (!DiskSpaceHelper.TryGetAvailableFreeBytes(fullPath, out availableBytes))
             {
-                return (requiredBytes, long.MaxValue, null, null);
-            }
-
-            try
-            {
-                availableBytes = new DriveInfo(root).AvailableFreeSpace;
-            }
-            catch (IOException)
-            {
-                return (requiredBytes, long.MaxValue, null, null);
+                return (
+                    requiredBytes,
+                    -1L,
+                    $"Could not measure free disk space for '{fullPath}'. Refusing to restore without knowing there is enough space. Nothing was changed.",
+                    $"Không thể kiểm tra dung lượng ổ đĩa trống tại '{fullPath}'. Từ chối khôi phục khi chưa biết có đủ dung lượng trống hay không. Chưa có gì bị thay đổi.");
             }
         }
 

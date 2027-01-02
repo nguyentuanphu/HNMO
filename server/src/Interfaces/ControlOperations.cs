@@ -2223,7 +2223,26 @@ public static class ControlOperations
 
         if (!hasLiveFile && lastRead is null)
         {
-            return restoredBytes;
+            if (!preserveLiveDatabaseSettings)
+            {
+                return restoredBytes;
+            }
+
+            var stripped = false;
+            foreach (var propName in LiveDatabaseAndPortPropertyNames)
+            {
+                var restoredKey = restoredObj.Select(kv => kv.Key)
+                    .FirstOrDefault(k => string.Equals(k, propName, StringComparison.OrdinalIgnoreCase));
+                if (restoredKey is not null)
+                {
+                    restoredObj.Remove(restoredKey);
+                    stripped = true;
+                }
+            }
+
+            return stripped
+                ? Encoding.UTF8.GetBytes(restoredObj.ToJsonString(new JsonSerializerOptions { WriteIndented = true }))
+                : restoredBytes;
         }
 
         byte[] liveBytes = [];
@@ -2277,13 +2296,19 @@ public static class ControlOperations
                 {
                     var liveKey = sourceObj.Select(kv => kv.Key)
                         .FirstOrDefault(k => string.Equals(k, propName, StringComparison.OrdinalIgnoreCase));
+                    var restoredKey = restoredObj.Select(kv => kv.Key)
+                        .FirstOrDefault(k => string.Equals(k, propName, StringComparison.OrdinalIgnoreCase));
                     if (liveKey is null || sourceObj[liveKey] is not { } liveVal)
                     {
+                        if (restoredKey is not null)
+                        {
+                            restoredObj.Remove(restoredKey);
+                            changed = true;
+                        }
+
                         continue;
                     }
 
-                    var restoredKey = restoredObj.Select(kv => kv.Key)
-                        .FirstOrDefault(k => string.Equals(k, propName, StringComparison.OrdinalIgnoreCase));
                     restoredObj[restoredKey ?? propName] = liveVal.DeepClone();
                     changed = true;
                 }
