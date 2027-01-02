@@ -1608,6 +1608,8 @@ BOOL ReceiveJoinMapServer(std::span<const BYTE> ReceiveBuffer)
     GameLogic::Skills::ServerRequirements().Reset();
     gSkillManager.InvalidateSkillAttributeRequirementsCache();
     SocketClient->ToGameServer()->SendHnmoItemStackCommand(0, 0, 0, 0, u"");
+    mu::ui::hnmo::CHnmoDropGuideWindow::Instance().ResetSession();
+    mu::ui::hnmo::CHnmoDropGuideWindow::Instance().ProbeEnabled();
     GameLogic::SeasonNine::ClientState().Reset();
     if (GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm() == GameLogic::SeasonNine::RealmKey::SeasonNine)
     {
