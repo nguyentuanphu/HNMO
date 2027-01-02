@@ -901,6 +901,7 @@ public class PlugInManager
     private IEnumerable<PlugInRegistration> DiscoverAllPlugIns()
     {
         return AppDomain.CurrentDomain.GetAssemblies()
+            .Where(assembly => !assembly.IsDynamic)
             .Where(assembly => assembly.FullName is not null)
             .Where(assembly => !assembly.FullName!.StartsWith("System"))
             .Where(assembly => !assembly.FullName!.StartsWith("Microsoft"))
