@@ -10,6 +10,7 @@ using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Vault;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.PlugIns;
+using Microsoft.Extensions.Logging;
 using PlugInResources = HNMO.GameServer.Properties.PlugInResources;
 
 /// <summary>
@@ -35,7 +36,7 @@ internal class VaultMoneyHandlerPlugIn : IPacketHandlerPlugIn
         }
 
         VaultMoveMoneyRequest request = packet;
-        if (player.BackupInventory is not null)
+        if (!player.IsEveryItemStored)
         {
             await player.InvokeViewPlugInAsync<IUpdateVaultMoneyPlugIn>(p => p.UpdateVaultMoneyAsync(false)).ConfigureAwait(false);
             return;

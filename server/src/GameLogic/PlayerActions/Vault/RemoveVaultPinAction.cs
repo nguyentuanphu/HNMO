@@ -18,7 +18,7 @@ public class RemoveVaultPinAction
     /// <param name="accountPassword">The account password.</param>
     public async ValueTask RemovePinAsync(Player player, string accountPassword)
     {
-        if (player.BackupInventory is not null)
+        if (!player.IsEveryItemStored)
         {
             await player.InvokeViewPlugInAsync<IShowVaultLockChangeResponse>(p => p.ShowResponseAsync(VaultLockChangeResult.RemovePinFailedByWrongPassword)).ConfigureAwait(false);
             return;

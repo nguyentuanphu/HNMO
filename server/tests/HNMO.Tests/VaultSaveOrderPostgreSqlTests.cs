@@ -115,7 +115,7 @@ internal sealed class VaultSaveOrderPostgreSqlTests : PlayerPostgreSqlTestBase
     }
 
     [Test]
-    public async Task VaultPin_RefusedWhileTradeOrMixWindowOpenAsync()
+    public async Task VaultPin_RefusedWhileMixResultStillInTemporaryStorageAsync()
     {
         var player = await this.LoadAsync("test3").ConfigureAwait(false);
         await using var gameContext = (GameContext)player.GameContext;
@@ -123,7 +123,16 @@ internal sealed class VaultSaveOrderPostgreSqlTests : PlayerPostgreSqlTestBase
         var plainPassword = "secret-password";
         player.Account!.PasswordHash = BCrypt.Net.BCrypt.HashPassword(plainPassword);
         player.Account.VaultPassword = string.Empty;
-        player.BackupInventory = new BackupItemStorage(player.Inventory!.ItemStorage);
+
+        // Simulate post-mix state: BackupInventory is already null, but the result item still sits in TemporaryStorage.
+        Assert.That(await player.PlayerState.TryAdvanceToAsync(PlayerState.NpcDialogOpened).ConfigureAwait(false), Is.True);
+        var tempItem = player.PersistenceContext.CreateNew<HNMO.DataModel.Entities.Item>();
+        tempItem.Definition = this.Configuration.Items.First(i => i.Group == 14 && i.Number == 13);
+        tempItem.Durability = 1;
+        player.TemporaryStorage = new Storage(32, new HNMO.Persistence.BasicModel.ItemStorage(), throwOnOverflow: false);
+        Assert.That(await player.TemporaryStorage.AddItemAsync(0, tempItem).ConfigureAwait(false), Is.True);
+        Assert.That(player.BackupInventory, Is.Null);
+        Assert.That(player.IsEveryItemStored, Is.False);
 
         var setResults = new List<VaultLockChangeResult>();
         var viewMock = new Mock<IShowVaultLockChangeResponse>();
@@ -133,9 +142,13 @@ internal sealed class VaultSaveOrderPostgreSqlTests : PlayerPostgreSqlTestBase
         ((MockViewPlugInContainer)player.ViewPlugIns).RegisterPlugIn<IShowVaultLockChangeResponse>(viewMock.Object);
 
         await new SetVaultPinAction().SetPinAsync(player, "4321", plainPassword).ConfigureAwait(false);
-        Assert.That(setResults.Last(), Is.EqualTo(VaultLockChangeResult.SetPinFailedBecauseLock));
-        Assert.That(player.Account.VaultPassword, Is.Empty);
+        Assert.Multiple(() =>
+        {
+            Assert.That(setResults.Last(), Is.EqualTo(VaultLockChangeResult.SetPinFailedBecauseLock));
+            Assert.That(player.Account.VaultPassword, Is.Empty);
+        });
 
-        player.BackupInventory = null;
+        await new RemoveVaultPinAction().RemovePinAsync(player, plainPassword).ConfigureAwait(false);
+        Assert.That(setResults.Last(), Is.EqualTo(VaultLockChangeResult.RemovePinFailedByWrongPassword));
     }
 }

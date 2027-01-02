@@ -1892,7 +1892,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             async () => this.IsEveryItemStored && await this.SaveProgressAsync(cancellationToken).ConfigureAwait(false),
             cancellationToken);
 
-    private bool IsEveryItemStored
+    /// <summary>
+    /// Gets a value indicating whether every item of the player is in a stored slot (no open trade,
+    /// backup inventory, or temporary mix-window item that would be lost on an intermediate save).
+    /// </summary>
+    public bool IsEveryItemStored
     {
         get
         {

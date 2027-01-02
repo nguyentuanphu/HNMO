@@ -19,7 +19,7 @@ public class SetVaultPinAction
     /// <param name="accountPassword">The account password.</param>
     public async ValueTask SetPinAsync(Player player, string newPin, string accountPassword)
     {
-        if (player.Account is null || player.IsVaultLocked || player.BackupInventory is not null)
+        if (player.Account is null || player.IsVaultLocked || !player.IsEveryItemStored)
         {
             await player.InvokeViewPlugInAsync<IShowVaultLockChangeResponse>(p => p.ShowResponseAsync(VaultLockChangeResult.SetPinFailedBecauseLock)).ConfigureAwait(false);
             return;
