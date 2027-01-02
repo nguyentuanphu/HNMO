@@ -1,0 +1,72 @@
+// <copyright file="ClassicMarketEscrowVipTests.cs" company="HNMO">
+// Proprietary and confidential. All rights reserved. Unauthorized copying, modification, or distribution is prohibited.
+// </copyright>
+
+namespace HNMO.Tests;
+
+using HNMO.GameLogic.PlugIns.Escrow;
+using HNMO.GameLogic.PlugIns.ItemMarket;
+using HNMO.GameLogic.PlugIns.Vip;
+using NUnit.Framework;
+
+/// <summary>
+/// Unit tests for N131: Market, Escrow, and VIP Classic 0.97d opt-in switches (default OFF, unchanged on other realms).
+/// </summary>
+[TestFixture]
+public sealed class ClassicMarketEscrowVipTests
+{
+    /// <summary>Classic 0.97d defaults to OFF for Market, Escrow, and VIP.</summary>
+    [Test]
+    public void ClassicDefaults_AreOff_AndOtherRealmsAreUnchanged()
+    {
+        var market = new MarketConfiguration();
+        var escrow = new EscrowConfiguration { Enabled = true };
+        var vip = new VipConfiguration { Enabled = true };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(market.ClassicOptIn, Is.False);
+            Assert.That(market.IsActiveForRealm(isClassic: true), Is.False);
+            Assert.That(market.IsActiveForRealm(isClassic: false), Is.True);
+
+            Assert.That(escrow.ClassicOptIn, Is.False);
+            Assert.That(escrow.IsActiveForRealm(isClassic: true), Is.False);
+            Assert.That(escrow.IsActiveForRealm(isClassic: false), Is.True);
+
+            Assert.That(vip.ClassicOptIn, Is.False);
+            Assert.That(vip.IsActiveForRealm(isClassic: true), Is.False);
+            Assert.That(vip.IsActiveForRealm(isClassic: false), Is.True);
+        });
+    }
+
+    /// <summary>Enabling ClassicOptIn allows each feature on Classic while keeping disabled Escrow/VIP off.</summary>
+    [Test]
+    public void ClassicOptInOn_AllowsEachFeature_WhenFeatureItselfIsEnabled()
+    {
+        var marketOn = new MarketConfiguration { ClassicOptIn = true };
+        var escrowOff = new EscrowConfiguration { Enabled = false, ClassicOptIn = true };
+        var escrowOn = new EscrowConfiguration { Enabled = true, ClassicOptIn = true };
+        var vipOff = new VipConfiguration { Enabled = false, ClassicOptIn = true };
+        var vipOn = new VipConfiguration { Enabled = true, ClassicOptIn = true };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(marketOn.IsActiveForRealm(isClassic: true), Is.True);
+            Assert.That(escrowOff.IsActiveForRealm(isClassic: true), Is.False);
+            Assert.That(escrowOn.IsActiveForRealm(isClassic: true), Is.True);
+            Assert.That(vipOff.IsActiveForRealm(isClassic: true), Is.False);
+            Assert.That(vipOn.IsActiveForRealm(isClassic: true), Is.True);
+        });
+    }
+
+    /// <summary>VIP explicitly reports benefits unavailable in Classic 0.97d.</summary>
+    [Test]
+    public void VipUnavailableBenefitsInClassic_NamesCashShopAndLaterSeasonFeatures()
+    {
+        var unavailable = VipConfiguration.GetUnavailableBenefitsInClassic();
+        Assert.That(unavailable, Does.Contain("DailyCoins"));
+        Assert.That(unavailable, Does.Contain("CashShopDiscounts"));
+        Assert.That(unavailable, Does.Contain("MasterExpBonus"));
+        Assert.That(unavailable, Does.Contain("SocketBonus"));
+    }
+}

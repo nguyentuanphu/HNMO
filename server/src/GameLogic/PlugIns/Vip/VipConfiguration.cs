@@ -12,6 +12,24 @@ public sealed class VipConfiguration
     /// <summary>Gets or sets a value indicating whether VIP rules may authorize new activity.</summary>
     public bool Enabled { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether VIP is allowed on Classic 0.97d (default <see langword="false"/>).</summary>
+    public bool ClassicOptIn { get; set; } = false;
+
+    /// <summary>Returns whether VIP is active for the given realm mode.</summary>
+    /// <param name="isClassic"><see langword="true"/> when running Classic 0.97d.</param>
+    /// <returns><see langword="true"/> when enabled and allowed for the realm.</returns>
+    public bool IsActiveForRealm(bool isClassic) => this.Enabled && (!isClassic || this.ClassicOptIn);
+
+    /// <summary>Describes which VIP benefits apply in Classic 0.97d (Cash Shop stays off).</summary>
+    /// <returns>List of benefit keys that are unavailable on Classic 0.97d.</returns>
+    public static IReadOnlyList<string> GetUnavailableBenefitsInClassic() =>
+    [
+        "DailyCoins",
+        "CashShopDiscounts",
+        "MasterExpBonus",
+        "SocketBonus",
+    ];
+
     /// <summary>Gets or sets a value indicating whether active VIP characters receive a mark in local game chat.</summary>
     public bool ShowChatBadge { get; set; } = true;
 

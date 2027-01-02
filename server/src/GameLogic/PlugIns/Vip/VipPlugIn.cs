@@ -25,11 +25,14 @@ public sealed class VipPlugIn : IPlayerStateChangedPlugIn, IPeriodicTaskPlugIn, 
     /// <inheritdoc />
     public VipConfiguration? Configuration { get; set; }
 
+    /// <summary>Gets a value indicating whether VIP is allowed in the current realm (OFF by default on Classic 0.97d).</summary>
+    public bool IsActiveForCurrentRealm => !ClassicRules.Active || (this.Configuration ?? new VipConfiguration()).ClassicOptIn;
+
     /// <summary>Finds the explicitly enabled VIP plug-in for a game context.</summary>
     /// <param name="context">The game context.</param>
     /// <returns>The active plug-in, if enabled by the host.</returns>
     public static VipPlugIn? Get(IGameContext context)
-        => context.PlugInManager.GetActivePlugInsOf<IPlayerStateChangedPlugIn>().OfType<VipPlugIn>().FirstOrDefault();
+        => context.PlugInManager.GetActivePlugInsOf<IPlayerStateChangedPlugIn>().OfType<VipPlugIn>().FirstOrDefault(p => p.IsActiveForCurrentRealm);
 
     /// <inheritdoc />
     public object CreateDefaultConfig() => new VipConfiguration();

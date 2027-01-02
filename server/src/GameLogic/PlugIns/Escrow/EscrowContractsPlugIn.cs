@@ -62,11 +62,14 @@ public sealed class EscrowContractsPlugIn :
     /// </summary>
     public static bool IsClosing => HubFeatureGate.Default.IsFeatureClosing("payments-vip:escrow");
 
+    /// <summary>Gets a value indicating whether Escrow contracts are allowed in the current realm (OFF by default on Classic 0.97d).</summary>
+    public bool IsActiveForCurrentRealm => !ClassicRules.Active || (this.Configuration ?? new EscrowConfiguration()).ClassicOptIn;
+
     /// <summary>Gets the active <see cref="EscrowContractsPlugIn"/> for <paramref name="gameContext"/>, or <c>null</c>.</summary>
     /// <param name="gameContext">Game context.</param>
     /// <returns>Active plug-in instance or <c>null</c>.</returns>
     public static EscrowContractsPlugIn? Get(IGameContext? gameContext) =>
-        gameContext?.PlugInManager.GetActivePlugInsOf<IPlayerStateChangedPlugIn>().OfType<EscrowContractsPlugIn>().FirstOrDefault();
+        gameContext?.PlugInManager.GetActivePlugInsOf<IPlayerStateChangedPlugIn>().OfType<EscrowContractsPlugIn>().FirstOrDefault(p => p.IsActiveForCurrentRealm);
 
     /// <summary>
     /// Whether an account still has something in escrow: a contract which isn't over, goods to collect, trade credit or a
