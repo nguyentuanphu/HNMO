@@ -645,10 +645,28 @@ export function applyDecorator(element: HTMLElement, value: unknown): void {
     return;
   }
   element.dataset.decorator = text;
+  const arg = /^\s*(?:image|additive-image)\((.*)\)\s*$/.exec(text)?.[1].trim();
+  const shift = arg ? shiftedSprites.get(arg) : undefined;
+  let baseShown = false;
+  if (shift) {
+    // Show the unshifted game icon right away while the hue-shifted copy renders (avoids blank slots).
+    const baseText = `image(${shift.base})`;
+    void decoratorBackground(baseText).then((baseCss) => {
+      if (element.dataset.decorator !== text || baseShown || element.style.background.includes('data:image/')) return;
+      if (baseCss !== 'background: none;') {
+        baseShown = true;
+        element.style.background = baseCss.replace(/^background:\s*/, '').replace(/;\s*$/, '');
+      }
+    });
+  }
   void decoratorBackground(text).then((css) => {
     if (element.dataset.decorator !== text) return;
+    if (css === 'background: none;') {
+      if (failureWaits.hasFailed(url)) delete element.dataset.decorator;
+      if (baseShown) return;
+    }
+    baseShown = true;
     element.style.background = css.replace(/^background:\s*/, '').replace(/;\s*$/, '');
-    if (css === 'background: none;' && failureWaits.hasFailed(url)) delete element.dataset.decorator;
   });
 }
 

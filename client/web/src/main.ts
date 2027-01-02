@@ -3376,7 +3376,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     onMessage: (text) => chat.add(text, 'system'),
     dockRight: () => coordinator.rightOffsetFor('mu_helper'),
     dockTotalWidth: () => coordinator.totalRowWidth(),
-    onBeforeOpen: () => coordinator.willOpen('mu_helper', true),
+    onBeforeOpen: () => { state.windowMenu?.close(); coordinator.willOpen('mu_helper', true); },
     onToggle: (open, width) => coordinator.setOpen('mu_helper', open, width),
   });
   coordinator.register('mu_helper', {
