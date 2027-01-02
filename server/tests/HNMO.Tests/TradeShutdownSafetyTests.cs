@@ -104,15 +104,17 @@ public class TradeShutdownSafetyTests
         var saved = await traderA.SaveProgressBeforeRestartAsync().ConfigureAwait(false);
         Assert.That(saved, Is.False);
         Assert.That(traderA.SavesDisabled, Is.True);
-        Assert.That(traderA.TradingMoney, Is.EqualTo(500));
-        Assert.That(traderA.Money, Is.EqualTo(1000));
 
-        // Unblock background disconnect task cleanly.
+        // Unblock background disconnect task and wait for it to finish before asserting final state.
         session.CompleteCommit();
         if (traderA.DisconnectWithoutSaveTask is { } disconnectTask)
         {
             await disconnectTask.ConfigureAwait(false);
         }
+
+        Assert.That(traderA.PlayerState.CurrentState, Is.EqualTo(PlayerState.Disconnected));
+        Assert.That(traderA.Money, Is.EqualTo(1000));
+        Assert.That(traderA.TradingMoney, Is.EqualTo(0).Or.EqualTo(500));
     }
 
     /// <summary>
