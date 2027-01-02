@@ -80,7 +80,8 @@ internal sealed class HostBlockHostedService(IServiceProvider services, ILogger<
         try
         {
             var dir = Path.GetDirectoryName(DeveloperHub.StateFile);
-            var path = Path.Combine(string.IsNullOrWhiteSpace(dir) ? Path.Combine(AppContext.BaseDirectory, "save") : dir, "host-block-state.json");
+            var fallbackDir = Path.GetDirectoryName(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)) ?? Path.Combine(AppContext.BaseDirectory, "save");
+            var path = Path.Combine(string.IsNullOrWhiteSpace(dir) ? fallbackDir : dir, "host-block-state.json");
             if (!File.Exists(path))
             {
                 return null;

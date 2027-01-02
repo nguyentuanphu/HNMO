@@ -288,7 +288,7 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
 
         var safeRealm = realmKey.Trim().ToLowerInvariant();
         var serverTag = ResolveServerTag(gameContext);
-        return Path.Combine(AppContext.BaseDirectory, "save", $"custom-invasion-state-{safeRealm}-{serverTag}.json");
+        return Path.Combine(HnmoSaveFolder.Default.Directory, $"custom-invasion-state-{safeRealm}-{serverTag}.json");
     }
 
     private void EnsureStateLoaded(ServerState state, IGameContext gameContext, string realmKey, ILogger logger)
