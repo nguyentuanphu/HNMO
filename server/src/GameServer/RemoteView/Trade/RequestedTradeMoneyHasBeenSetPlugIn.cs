@@ -6,6 +6,7 @@ namespace HNMO.GameServer.RemoteView.Trade;
 
 using System.Runtime.InteropServices;
 using HNMO.GameLogic.Views.Trade;
+using HNMO.Network;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.PlugIns;
 
