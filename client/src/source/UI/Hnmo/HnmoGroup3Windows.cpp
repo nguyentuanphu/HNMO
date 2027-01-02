@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "UI/Hnmo/HnmoGroup3Windows.h"
 
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "Network/Server/WSclient.h"
 #include "UI/Hnmo/HnmoRewards.h"
 #include "UI/Hnmo/HnmoWindowCommon.h"
@@ -9,6 +11,9 @@
 #include "UI/RmlBridge/RmlSyncField.h"
 
 #include <charconv>
+#include <cstdio>
+#include <ctime>
+#include <filesystem>
 
 namespace mu::ui::hnmo
 {
@@ -561,34 +566,72 @@ void CHnmoTimetableWindow::BindModel(Rml::DataModelConstructor& c, TimetableRmlM
         if (args.size() < 2)
             return;
         const std::string eventId = args[0].Get<Rml::String>();
-        const std::int64_t nextStart = args[1].Get<std::int64_t>();
+        const std::int64_t nextStart = args[1].Get<Rml::String>().empty() ? 0 : args[1].Get<std::int64_t>();
         if (eventId.empty() || nextStart <= 0)
             return;
+
         auto& reminders = UI::QoL::GlobalEventsTimetableWindow();
-        bool alreadySet = false;
+        const std::string realmKey = [&]() -> std::string {
+            const auto& s9State = GameLogic::SeasonNine::SeasonNineClientState::Instance();
+            switch (GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm())
+            {
+            case GameLogic::SeasonNine::RealmKey::Classic: return "classic";
+            case GameLogic::SeasonNine::RealmKey::SeasonNine: return "s9";
+            case GameLogic::SeasonNine::RealmKey::Arena: return "arena";
+            case GameLogic::SeasonNine::RealmKey::SeasonSix:
+            default: return s9State.IsClassicRealm() ? "classic" : (s9State.IsSeasonNineRealm() ? "s9" : "s6.3");
+            }
+        }();
+        constexpr int kLeadSteps[] = {5, 10, 15, 30};
+        const std::filesystem::path remindersPath = std::filesystem::path("save") / "event-reminders.json";
+        const std::int64_t serverNow = reminders.GetServerAdjustedNowSeconds(static_cast<std::int64_t>(std::time(nullptr)));
+        static bool s_loaded = false;
+        if (!s_loaded)
+        {
+            s_loaded = true;
+            std::error_code ec;
+            if (std::filesystem::exists(remindersPath, ec))
+                reminders.LoadRemindersFromFile(remindersPath, serverNow);
+        }
+
+        int currentLead = 0;
         for (const auto& rem : reminders.Reminders())
         {
-            if (rem.eventId == eventId && rem.occurrenceUnixSeconds == nextStart && !rem.firedOnce)
+            if (rem.realmKey == realmKey && rem.eventId == eventId && rem.occurrenceUnixSeconds == nextStart && !rem.firedOnce)
             {
-                alreadySet = true;
+                currentLead = rem.offsetMinutes;
                 break;
             }
         }
-        bool ok = false;
-        if (alreadySet)
-            ok = reminders.ClearReminder("default", eventId, nextStart, 5);
+        int nextLead = 0;
+        if (currentLead == 0)
+            nextLead = kLeadSteps[0];
+        else if (currentLead == 5)
+            nextLead = 10;
+        else if (currentLead == 10)
+            nextLead = 15;
+        else if (currentLead == 15)
+            nextLead = 30;
         else
-            ok = reminders.AddOrUpdateReminder("default", eventId, nextStart, 5, false);
-        if (!ok)
-            return;
+            nextLead = 0;
+
+        for (const int step : kLeadSteps)
+            reminders.ClearReminder(realmKey, eventId, nextStart, step);
+        if (nextLead > 0)
+            reminders.AddOrUpdateReminder(realmKey, eventId, nextStart, nextLead, false);
+        std::error_code dirEc;
+        std::filesystem::create_directories(remindersPath.parent_path(), dirEc);
+        reminders.SaveRemindersToFile(remindersPath, serverNow);
 
         auto rows = m_View.GetModel().rows;
         for (auto& row : rows)
         {
             if (row.id == eventId && row.nextStart == nextStart)
             {
-                row.reminded = !alreadySet;
-                row.remindLabel = row.reminded ? Tx("Reminded", "Đã hẹn") : Tx("Remind 5m", "Nhắc 5p");
+                row.reminded = nextLead > 0;
+                row.remindLabel = nextLead > 0
+                    ? (Tx("Remind ", "Nhắc ") + std::to_string(nextLead) + Tx("m", "p"))
+                    : std::string(Tx("Remind", "Hẹn nhắc"));
             }
         }
         SyncField(m_View.Binder(), &TimetableRmlModel::rows, "rows", std::move(rows));
@@ -617,6 +660,49 @@ bool CHnmoTimetableWindow::HandlePacket(const std::uint8_t* data, std::size_t si
 
     // "now" is the server's clock: this computer's may be wrong.
     const std::int64_t now = JsonLong(j, "now");
+    const std::string realmKey = [&]() -> std::string {
+        const auto& s9State = GameLogic::SeasonNine::SeasonNineClientState::Instance();
+        switch (GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm())
+        {
+        case GameLogic::SeasonNine::RealmKey::Classic: return "classic";
+        case GameLogic::SeasonNine::RealmKey::SeasonNine: return "s9";
+        case GameLogic::SeasonNine::RealmKey::Arena: return "arena";
+        case GameLogic::SeasonNine::RealmKey::SeasonSix:
+        default: return s9State.IsClassicRealm() ? "classic" : (s9State.IsSeasonNineRealm() ? "s9" : "s6.3");
+        }
+    }();
+    auto formatIsoUtc = [](std::int64_t unixSec) -> std::string {
+        std::time_t tt = static_cast<std::time_t>(unixSec);
+        std::tm utc{};
+#ifdef _WIN32
+        gmtime_s(&utc, &tt);
+#else
+        gmtime_r(&tt, &utc);
+#endif
+        char buf[32]{};
+        std::snprintf(buf, sizeof(buf), "%04d-%02d-%02dT%02d:%02d:%02dZ",
+                      utc.tm_year + 1900, utc.tm_mon + 1, utc.tm_mday,
+                      utc.tm_hour, utc.tm_min, utc.tm_sec);
+        return std::string(buf);
+    };
+    auto& eventsWin = UI::QoL::GlobalEventsTimetableWindow();
+    const std::filesystem::path remindersPath = std::filesystem::path("save") / "event-reminders.json";
+    static bool s_loadedOnPacket = false;
+    if (!s_loadedOnPacket)
+    {
+        s_loadedOnPacket = true;
+        std::error_code ec;
+        if (std::filesystem::exists(remindersPath, ec))
+            eventsWin.LoadRemindersFromFile(remindersPath, now);
+    }
+
+    nlohmann::json normalized{
+        {"schemaVersion", 1},
+        {"realmKey", realmKey},
+        {"scheduleRevision", now},
+        {"serverNowUtc", formatIsoUtc(now)},
+        {"events", nlohmann::json::array()},
+    };
     std::vector<TimetableRowItem> rows;
     if (j.contains("entries") && j["entries"].is_array())
     {
@@ -631,16 +717,36 @@ bool CHnmoTimetableWindow::HandlePacket(const std::uint8_t* data, std::size_t si
             row.nextStart = start;
             if (start > 0)
             {
-                row.time = Tx("Next: ", "Lần tới: ") + LocalTimeOf(start);
-                for (const auto& rem : UI::QoL::GlobalEventsTimetableWindow().Reminders())
+                std::string nameEn = row.name;
+                std::string nameVi = row.name;
+                if (entry.contains("name") && entry["name"].is_object())
                 {
-                    if (rem.eventId == row.id && rem.occurrenceUnixSeconds == start && !rem.firedOnce)
+                    if (entry["name"].contains("en") && entry["name"]["en"].is_string())
+                        nameEn = entry["name"]["en"].get<std::string>();
+                    if (entry["name"].contains("vi") && entry["name"]["vi"].is_string())
+                        nameVi = entry["name"]["vi"].get<std::string>();
+                }
+                normalized["events"].push_back({
+                    {"eventId", row.id},
+                    {"mapId", static_cast<int>(JsonLong(entry, "mapId"))},
+                    {"title", {{"en", nameEn}, {"vi", nameVi}}},
+                    {"nextStartUtc", formatIsoUtc(start)},
+                    {"status", row.active ? "open_now" : "upcoming"},
+                });
+                row.time = Tx("Next: ", "Lần tới: ") + LocalTimeOf(start);
+                int matchedLead = 0;
+                for (const auto& rem : eventsWin.Reminders())
+                {
+                    if (rem.realmKey == realmKey && rem.eventId == row.id && rem.occurrenceUnixSeconds == start && !rem.firedOnce)
                     {
-                        row.reminded = true;
+                        matchedLead = rem.offsetMinutes;
                         break;
                     }
                 }
-                row.remindLabel = row.reminded ? Tx("Reminded", "Đã hẹn") : Tx("Remind 5m", "Nhắc 5p");
+                row.reminded = matchedLead > 0;
+                row.remindLabel = matchedLead > 0
+                    ? (Tx("Remind ", "Nhắc ") + std::to_string(matchedLead) + Tx("m", "p"))
+                    : std::string(Tx("Remind", "Hẹn nhắc"));
             }
             if (row.active)
                 row.status = end > now ? Tx("Open, ", "Đang mở, còn ") + TimeLeft(end - now) + Tx(" left", "")
@@ -659,6 +765,12 @@ bool CHnmoTimetableWindow::HandlePacket(const std::uint8_t* data, std::size_t si
         rows.clear();
         SyncField(b, &TimetableRmlModel::emptyLabel, "empty_label",
                   Tx("The host has switched the timetable off.", "Server đang tắt lịch sự kiện."));
+    }
+
+    if (!normalized["events"].empty() && !JsonBool(j, "off"))
+    {
+        const std::int64_t clientNow = static_cast<std::int64_t>(std::time(nullptr));
+        eventsWin.LoadTimetableJson(normalized.dump(), clientNow, realmKey);
     }
 
     SyncField(b, &TimetableRmlModel::loading, "loading", false);
