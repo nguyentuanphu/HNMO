@@ -39,6 +39,11 @@ public class CloseNpcDialogAction
             {
                 // Not only for an NPC which has craftings now: the host may have removed them while the dialog was open.
                 await TemporaryStorageReturner.EndDialogAsync(player).ConfigureAwait(false);
+                if (player.IsEveryItemStored)
+                {
+                    await PlugIns.EventRewards.EventExtraPrizeService.DeliverWaitingAsync(player, announce: true).ConfigureAwait(false);
+                }
+
                 while (player.PendingLuckyMixBonusItems.TryDequeue(out var pendingBonusItem))
                 {
                     await FunMode.FunLuckyModeService.TryAddFunCloneToInventoryAndSaveAsync(player, pendingBonusItem).ConfigureAwait(false);

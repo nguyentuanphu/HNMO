@@ -219,10 +219,20 @@ internal static class EventExtraPrizeService
             var delivered = await DeliverWaitingAsync(player, announce: false).ConfigureAwait(false);
             if (!delivered.Contains(rewardId))
             {
-                await SendLocalizedBlueAsync(
-                    player,
-                    "Bag full or Zen capped — your extra event prize has been saved and will deliver automatically once space is free.",
-                    "Túi đầy hoặc kịch Zen — quà tặng thêm sự kiện đã được lưu chờ nhận và sẽ tự phát khi còn chỗ trống.").ConfigureAwait(false);
+                if (!player.IsEveryItemStored)
+                {
+                    await SendLocalizedBlueAsync(
+                        player,
+                        "Your extra event prize is waiting and will be delivered once you close the open window.",
+                        "Quà tặng thêm sự kiện đang chờ và sẽ được phát khi bạn đóng cửa sổ đang mở.").ConfigureAwait(false);
+                }
+                else
+                {
+                    await SendLocalizedBlueAsync(
+                        player,
+                        "Bag full or Zen capped — your extra event prize has been saved and will deliver automatically once space is free.",
+                        "Túi đầy hoặc kịch Zen — quà tặng thêm sự kiện đã được lưu chờ nhận và sẽ tự phát khi còn chỗ trống.").ConfigureAwait(false);
+                }
             }
         }
     }
