@@ -141,8 +141,14 @@
                         <div>@L("Public Directory listing (hnmo.au/servers) is controlled in one place on Host Profile.", "Hiển thị trong Danh bạ Công khai (hnmo.au/servers) được điều khiển tại một nơi duy nhất ở Hồ sơ Server.")</div>
                         @if (this._wasListedInOldHubBrain)
                         {
-                            <div class="text-warning-emphasis fw-semibold mt-1" id="hub-brain-directory-moved-notice">
-                                @L("Your server is no longer listed. Turn it on in Host Profile.", "Server của bạn không còn trong danh bạ. Hãy bật lại ở Hồ sơ Server.")
+                            <div class="d-flex flex-wrap align-items-center gap-2 mt-1" id="hub-brain-directory-moved-notice">
+                                <span class="text-warning-emphasis fw-semibold">
+                                    @L("Your server is no longer listed. Turn it on in Host Profile.", "Server của bạn không còn trong danh bạ. Hãy bật lại ở Hồ sơ Server.")
+                                </span>
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0" id="hub-brain-directory-moved-dismiss"
+                                        title="@L("Dismiss this notice", "Ẩn thông báo này")" @onclick="this.DismissDirectoryMovedNotice">
+                                    @L("Got it", "Đã hiểu")
+                                </button>
                             </div>
                         }
                     </div>
@@ -404,7 +410,9 @@
             this._activeHoliday = HNMO.GameLogic.HubBrain.HolidayRuntimeState.GetActiveSnapshot();
             var saveDir = this.ResolveRollbackDirectory() ?? Path.Combine(AppContext.BaseDirectory, "save");
             var statePath = Path.Combine(saveDir, HNMO.GameLogic.PlugIns.HnmoStateStore.StateFileName);
-            this._wasListedInOldHubBrain = this._settings.DirectoryOptIn && !HNMO.GameLogic.DeveloperHub.ReadDirectoryOptIn(statePath).OptIn;
+            this._wasListedInOldHubBrain = this._settings.DirectoryOptIn
+                && HNMO.GameLogic.DeveloperHub.TryReadDirectoryOptIn(statePath, out var dirChoice)
+                && !dirChoice.OptIn;
         }
 
         var realm = this.CurrentRealmKey;
@@ -701,7 +709,9 @@
             this._activeHoliday = HNMO.GameLogic.HubBrain.HolidayRuntimeState.GetActiveSnapshot();
             var saveDir = this.ResolveRollbackDirectory() ?? Path.Combine(AppContext.BaseDirectory, "save");
             var statePath = Path.Combine(saveDir, HNMO.GameLogic.PlugIns.HnmoStateStore.StateFileName);
-            this._wasListedInOldHubBrain = this._settings.DirectoryOptIn && !HNMO.GameLogic.DeveloperHub.ReadDirectoryOptIn(statePath).OptIn;
+            this._wasListedInOldHubBrain = this._settings.DirectoryOptIn
+                && HNMO.GameLogic.DeveloperHub.TryReadDirectoryOptIn(statePath, out var dirChoice)
+                && !dirChoice.OptIn;
             this._saved = true;
         }
         catch (Exception ex)
@@ -733,6 +743,26 @@
         this._settings = Clone(this._baseline);
         this._saveError = null;
         this._saved = false;
+    }
+
+    private void DismissDirectoryMovedNotice()
+    {
+        this._wasListedInOldHubBrain = false;
+        if (this._service is null || this._settings is null || !this._settings.DirectoryOptIn)
+        {
+            return;
+        }
+
+        try
+        {
+            this._settings.DirectoryOptIn = false;
+            this._baseline.DirectoryOptIn = false;
+            this._service.SaveSettings(this._settings);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            this.ServiceProvider.GetService<ILogger<HubBrainStatus>>()?.LogError(ex, "Failed to dismiss Hub Brain directory notice.");
+        }
     }
 
     private static HubBrainLaunchpadService.HubBrainHostSettings Clone(HubBrainLaunchpadService.HubBrainHostSettings s) => new()
