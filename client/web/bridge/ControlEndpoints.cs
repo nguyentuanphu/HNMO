@@ -391,6 +391,8 @@ internal static class ControlEndpoints
 
         IResult? RequireControlAdmin(HttpContext ctx) => AuthorizeControlAdmin(ctx).Denied;
 
+        var refusalLogger = new ControlRefusalLogger();
+
         (IResult? Denied, AuthenticatedControlDevice? Device) AuthorizeControlAdmin(HttpContext ctx)
         {
             var access = ControlAccessPolicy.Authorize(
@@ -405,6 +407,8 @@ internal static class ControlEndpoints
             {
                 return (null, access.Device);
             }
+
+            refusalLogger.LogRefusal(logger, ctx, access.DenyReason);
 
             var denied = access.DenyReason switch
             {
