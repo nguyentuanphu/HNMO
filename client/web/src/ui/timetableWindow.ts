@@ -598,8 +598,6 @@ export class TimetableWindow {
       maxHeight: 'calc(100vh - 110px)',
       marginTop: '6px',
       marginBottom: '6px',
-      background: '#000',
-      borderRadius: '4px',
       overflow: 'hidden',
     });
     this.liveWatchHost = viewerHost;
