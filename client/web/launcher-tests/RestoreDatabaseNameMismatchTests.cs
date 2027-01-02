@@ -160,6 +160,34 @@ public sealed class RestoreDatabaseNameMismatchTests : IDisposable
             DatabaseRestoreCoordinator.BuildCrossDatabaseRestoreMap(["bad-db!"], "mycustom", allowRemap: true));
     }
 
+    [Test]
+    public void CheckRestoreDiskSpace_RefusesWhenInsufficientAndAllowsWhenEnough()
+    {
+        var fileName = "space-check.zip";
+        var zipPath = Path.Combine(this.tempDir, "backups", fileName);
+        File.WriteAllBytes(zipPath, new byte[4 * 1024 * 1024]); // 4 MB backup
+
+        var dbDir = Path.Combine(this.tempDir, "database");
+        Directory.CreateDirectory(dbDir);
+        File.WriteAllBytes(Path.Combine(dbDir, "pg.bin"), new byte[3 * 1024 * 1024]); // 3 MB current DB
+
+        // Required = 3 + (4 * 2) = 11 MB
+        var refused = DatabaseRestoreCoordinator.CheckRestoreDiskSpace(
+            this.tempDir,
+            fileName,
+            freeBytesOverride: 5 * 1024 * 1024);
+        Assert.That(refused.RequiredBytes, Is.EqualTo(11L * 1024L * 1024L));
+        Assert.That(refused.ErrorEn, Does.Contain("11 MB").And.Contain("Nothing was changed"));
+        Assert.That(refused.ErrorVi, Does.Contain("11 MB").And.Contain("Chưa có gì bị thay đổi"));
+
+        var allowed = DatabaseRestoreCoordinator.CheckRestoreDiskSpace(
+            this.tempDir,
+            fileName,
+            freeBytesOverride: 12 * 1024 * 1024);
+        Assert.That(allowed.ErrorEn, Is.Null);
+        Assert.That(allowed.ErrorVi, Is.Null);
+    }
+
     private static void WriteTestBackupZip(string zipPath, string[]? contentsDatabases, string? sqlText)
     {
         using var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create);

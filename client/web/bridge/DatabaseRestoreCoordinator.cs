@@ -500,6 +500,84 @@ internal static class DatabaseRestoreCoordinator
         guard.EndSection();
     }
 
+    /// <summary>
+    /// Estimates disk space needed for a restore (backup extraction, recovery snapshot, and new database)
+    /// and returns a bilingual error message if free space is insufficient.
+    /// </summary>
+    public static (long RequiredBytes, long AvailableBytes, string? ErrorEn, string? ErrorVi) CheckRestoreDiskSpace(
+        string fullSaveDir,
+        string fileName,
+        long? freeBytesOverride = null)
+    {
+        var backupPath = Path.Combine(fullSaveDir, "backups", fileName);
+        var backupBytes = File.Exists(backupPath) ? new FileInfo(backupPath).Length : 0L;
+        var dbBytes = 0L;
+        var dbDir = Path.Combine(fullSaveDir, "database");
+        if (Directory.Exists(dbDir))
+        {
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(dbDir, "*", SearchOption.AllDirectories))
+                {
+                    try
+                    {
+                        dbBytes += new FileInfo(file).Length;
+                    }
+                    catch (IOException)
+                    {
+                    }
+                    catch (UnauthorizedAccessException)
+                    {
+                    }
+                }
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+
+        // Recovery snapshot (current database) + extracted backup + new restored database.
+        var requiredBytes = dbBytes + (backupBytes * 2L);
+        long availableBytes;
+        if (freeBytesOverride.HasValue)
+        {
+            availableBytes = freeBytesOverride.Value;
+        }
+        else
+        {
+            var root = Path.GetPathRoot(Path.GetFullPath(fullSaveDir));
+            if (string.IsNullOrEmpty(root))
+            {
+                return (requiredBytes, long.MaxValue, null, null);
+            }
+
+            try
+            {
+                availableBytes = new DriveInfo(root).AvailableFreeSpace;
+            }
+            catch (IOException)
+            {
+                return (requiredBytes, long.MaxValue, null, null);
+            }
+        }
+
+        if (requiredBytes > 0 && availableBytes < requiredBytes)
+        {
+            var needMb = Math.Max(1L, (requiredBytes + (1024L * 1024L) - 1) / (1024L * 1024L));
+            var freeMb = availableBytes / (1024L * 1024L);
+            return (
+                requiredBytes,
+                availableBytes,
+                $"Not enough free disk space to restore safely (need about {needMb} MB for backup, recovery snapshot, and new database; {freeMb} MB free). Nothing was changed.",
+                $"Không đủ dung lượng ổ đĩa trống để khôi phục an toàn (cần khoảng {needMb} MB cho bản sao lưu, ảnh chụp dự phòng và cơ sở dữ liệu mới; còn trống {freeMb} MB). Chưa có gì bị thay đổi.");
+        }
+
+        return (requiredBytes, availableBytes, null, null);
+    }
+
     public static async Task<bool> ExecuteBackupRestoreAfterStopAsync(
         string fullSaveDir,
         string fileName,
@@ -524,6 +602,12 @@ internal static class DatabaseRestoreCoordinator
     {
         var mainDb = HnmoSeasonInstance.NormalizeBaseDatabaseName(baseDatabaseName);
         var s6Db = HnmoSeasonInstance.DatabaseNameFor(HnmoSeasonInstance.SeasonSix, mainDb, splitSeasonSix: true);
+        var spaceCheck = CheckRestoreDiskSpace(fullSaveDir, fileName);
+        if (spaceCheck.ErrorEn is not null)
+        {
+            throw new InvalidOperationException($"{spaceCheck.ErrorEn} / {spaceCheck.ErrorVi}");
+        }
+
         var runDir = ControlOperations.CreateRestoreSnapshotRunDirectory(fullSaveDir, out var runId, restrictDirectory);
         onActiveRunChanged?.Invoke(runId);
 
