@@ -899,8 +899,8 @@ public class HostSettingsPageTests
             Assert.That(note, Does.Contain("DB_HOST = db.internal").And.Contain("DB_ADMIN_USER = hnmo_admin").And.Contain("DB_ADMIN_PW"));
             Assert.That(note, Does.Not.Contain("super-secret-override"));
             Assert.That(note, culture == "vi"
-                ? Does.Contain("đang có hiệu lực").And.Contain("khởi động lại HNMO")
-                : Does.Contain("in force").And.Contain("restart HNMO"));
+                ? Does.Contain("bên ngoài trang này").And.Contain("khởi động lại HNMO")
+                : Does.Contain("outside this page").And.Contain("restart HNMO"));
         }
         finally
         {

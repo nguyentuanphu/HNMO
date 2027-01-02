@@ -54,8 +54,7 @@ else
         <div class="card-body">
             <p class="mb-2">@L("Real-time season controls, backups, ports, and services require the HNMO desktop launcher on this host.", "Các nút điều khiển season, sao lưu, cổng mạng và dịch vụ cần trình khởi chạy HNMO trên máy này.")</p>
             <p class="small text-muted mb-0">
-                @L("Start the server through the HNMO launcher and ensure the control port environment variable is set:", "Hãy mở server qua trình khởi chạy HNMO và bảo đảm biến môi trường cổng điều khiển đã được đặt:")
-                <code>@HostSettingsStore.LauncherWebPortVariableName</code>
+                @L("Close this page and start the server with the HNMO launcher on this computer to enable these controls.", "Hãy đóng trang này và mở server bằng trình khởi chạy HNMO trên máy này để dùng các nút điều khiển.")
             </p>
         </div>
     </section>
@@ -141,7 +140,8 @@ else
                         </div>
                         @if (sw.Until is { } until)
                         {
-                            <span class="small text-muted">@L($"Until: {until.ToUniversalTime():yyyy-MM-dd HH:mm} UTC", $"Đến: {until.ToUniversalTime():yyyy-MM-dd HH:mm} UTC")</span>
+                            var localUntil = HNMO.Interfaces.HostSettings.ConvertFromUtc(until.UtcDateTime);
+                            <span class="small text-muted">@L($"Until: {localUntil:yyyy-MM-dd HH:mm}", $"Đến: {localUntil:yyyy-MM-dd HH:mm}")</span>
                         }
                     </div>
                 </div>
