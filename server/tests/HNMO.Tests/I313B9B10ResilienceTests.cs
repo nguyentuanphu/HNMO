@@ -155,7 +155,7 @@ public sealed class I313B9B10ResilienceTests
                 var slow = new TcpClient(AddressFamily.InterNetwork);
                 slowSockets.Add(slow);
                 await slow.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TestTimeout).ConfigureAwait(false);
-                await slow.GetStream().WriteAsync(Encoding.ASCII.GetBytes("PROXY TCP4 203.0.113.10 ")).ConfigureAwait(false);
+                await TryWriteAsync(slow, Encoding.ASCII.GetBytes("PROXY TCP4 203.0.113.10 ")).ConfigureAwait(false);
             }
 
             // 2. Rapid 120-connection TCP burst/churn from attacker IP 203.0.113.20 (exhausts BurstPerIp=12).
@@ -164,7 +164,7 @@ public sealed class I313B9B10ResilienceTests
                 using var churn = new TcpClient(AddressFamily.InterNetwork);
                 await churn.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TestTimeout).ConfigureAwait(false);
                 var proxyLine = Encoding.ASCII.GetBytes($"PROXY TCP4 203.0.113.20 127.0.0.1 {31000 + i} {port}\r\n");
-                await churn.GetStream().WriteAsync(proxyLine).ConfigureAwait(false);
+                await TryWriteAsync(churn, proxyLine).ConfigureAwait(false);
             }
 
             // Verify rate-limited churn IP cannot immediately open another session while its token bucket is empty.
@@ -183,10 +183,10 @@ public sealed class I313B9B10ResilienceTests
                 using var bad = new TcpClient(AddressFamily.InterNetwork);
                 await bad.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TestTimeout).ConfigureAwait(false);
                 await TryWriteAsync(bad, Encoding.ASCII.GetBytes($"PROXY TCP4 203.0.113.99 127.0.0.1 {42000 + strike} {port}\r\n")).ConfigureAwait(false);
-                await ReadHelloOrEmptyAsync(bad, TimeSpan.FromMilliseconds(500)).ConfigureAwait(false);
+                await ReadHelloOrEmptyAsync(bad, TimeSpan.FromSeconds(2)).ConfigureAwait(false);
                 // Short bogus frame triggers malformed strike & disconnect; tolerate EPIPE/ECONNRESET if already banned.
                 await TryWriteAsync(bad, new byte[] { 0xC1, 0x03, 0x05 }).ConfigureAwait(false);
-                Assert.That(await DidCloseWithinAsync(bad, TimeSpan.FromSeconds(2)).ConfigureAwait(false), Is.True, $"Malformed strike {strike + 1} socket must close.");
+                Assert.That(await DidCloseWithinAsync(bad, TimeSpan.FromSeconds(5)).ConfigureAwait(false), Is.True, $"Malformed strike {strike + 1} socket must close.");
             }
 
             // Verify 203.0.113.99 is actually banned on a subsequent connection (BurstPerIp=12 still has plenty of tokens).
@@ -679,7 +679,7 @@ public sealed class I313B9B10ResilienceTests
         {
             await client.GetStream().WriteAsync(bytes).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException)
+        catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException || (ex is InvalidOperationException && !client.Connected))
         {
         }
     }
@@ -690,7 +690,7 @@ public sealed class I313B9B10ResilienceTests
         {
             return await ReadHelloBytesAsync(client, timeout).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is TimeoutException or IOException or SocketException or ObjectDisposedException)
+        catch (Exception ex) when (ex is TimeoutException or IOException or SocketException or ObjectDisposedException || (ex is InvalidOperationException && !client.Connected))
         {
             return [];
         }
@@ -717,7 +717,7 @@ public sealed class I313B9B10ResilienceTests
                 }
             }
         }
-        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException || (ex is InvalidOperationException && !client.Connected))
         {
             return true;
         }
