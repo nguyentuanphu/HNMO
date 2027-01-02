@@ -703,11 +703,23 @@ export class CashShop {
     return { price: `${convertGold(price)} ${local(unit)}`, cashType };
   }
 
+  /** Returns the package's own item code when valid, or the first valid product item code (for multi-item bundles). */
+  private packageItemCode(pack: ShopPackage | undefined): number {
+    if (!pack) return -1;
+    if (itemOfCode(pack.itemCode)) return pack.itemCode;
+    if (!this.script) return -1;
+    for (const productSeq of pack.productSeqs) {
+      const candidate = this.script.infoByProduct(productSeq, 'itemCode')?.value ?? -1;
+      if (itemOfCode(candidate)) return candidate;
+    }
+    return -1;
+  }
+
   /** What a package with one price costs and gives (CMsgBoxIGSBuyPackageItem). */
   private singleOption(pack: ShopPackage): BuyOption {
     const period = this.script!.infoByProduct(pack.productSeqs[0] ?? 0, 'period');
     return {
-      priceSeq: 0, itemCode: pack.itemCode, name: pack.name, ...this.priceOf(pack),
+      priceSeq: 0, itemCode: this.packageItemCode(pack), name: pack.name, ...this.priceOf(pack),
       period: period && period.value > 0 ? `${period.value} ${local(period.text)}` : '-',
       detail: '',
     };
@@ -1044,7 +1056,7 @@ export class CashShop {
     const scale = uiScale();
     boxes.forEach((box, i) => {
       const pack = shown[i];
-      const code = pack?.itemCode ?? -1;
+      const code = this.packageItemCode(pack);
       const signature = `${code}:${scale}`;
       if (box.dataset.drawn === signature) {
         this.updateSaleBadge(box, pack);
