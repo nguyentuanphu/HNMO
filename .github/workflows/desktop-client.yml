@@ -152,6 +152,9 @@ jobs:
         env:
           LIBS_DIR: ${{ runner.temp }}/macos-x64-libs
         run: |
+          openssl genpkey -algorithm ed25519 -out "$RUNNER_TEMP/trial-pak-priv.pem"
+          openssl pkey -in "$RUNNER_TEMP/trial-pak-priv.pem" -pubout -out "$RUNNER_TEMP/trial-pak-pub.pem"
+          chmod 600 "$RUNNER_TEMP/trial-pak-priv.pem"
           export PKG_CONFIG_PATH="$LIBS_DIR/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
           if command -v ninja >/dev/null 2>&1; then
             echo "Using Ninja Multi-Config generator (preset macos-x64)"
@@ -159,7 +162,8 @@ jobs:
               "-DCMAKE_PREFIX_PATH=$LIBS_DIR" \
               -DOPENSSL_USE_STATIC_LIBS=TRUE \
               "-DOPENSSL_ROOT_DIR=$LIBS_DIR" \
-              "-DTURBOJPEG_LIBRARY=$LIBS_DIR/lib/libturbojpeg.a"
+              "-DTURBOJPEG_LIBRARY=$LIBS_DIR/lib/libturbojpeg.a" \
+              "-DMU_TEST_PAK_PUBLIC_KEY_PEM=$RUNNER_TEMP/trial-pak-pub.pem"
             cmake --build --preset macos-x64-release -- -v
             echo "GAME_BIN_DIR=client/out/build/macos-x64/src/Release" >> "$GITHUB_ENV"
           else
@@ -168,16 +172,34 @@ jobs:
               "-DCMAKE_PREFIX_PATH=$LIBS_DIR" \
               -DOPENSSL_USE_STATIC_LIBS=TRUE \
               "-DOPENSSL_ROOT_DIR=$LIBS_DIR" \
-              "-DTURBOJPEG_LIBRARY=$LIBS_DIR/lib/libturbojpeg.a"
+              "-DTURBOJPEG_LIBRARY=$LIBS_DIR/lib/libturbojpeg.a" \
+              "-DMU_TEST_PAK_PUBLIC_KEY_PEM=$RUNNER_TEMP/trial-pak-pub.pem"
             cmake --build out/build/macos-x64 --parallel -- VERBOSE=1
             echo "GAME_BIN_DIR=client/out/build/macos-x64/src" >> "$GITHUB_ENV"
           fi
       - name: Launcher and HNMO.app
         run: |
+          trap 'rm -f "$RUNNER_TEMP/trial-pak-priv.pem"' EXIT
           dotnet publish server/src/ClientLauncher.MacOs/HNMO.ClientLauncher.MacOs.csproj -c Release -r osx-x64 --self-contained \
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:ci=true -o "$RUNNER_TEMP/launcher"
           client/web/tools/hnmo/package-client-macos.sh -b "$GAME_BIN_DIR" -l "$RUNNER_TEMP/launcher" \
-            -v "$(tr -d '[:space:]' < VERSION)" -o "$RUNNER_TEMP/out" -z "$RUNNER_TEMP/out/HNMO-client-macos-x64-unsigned.zip"
+            -v "$(tr -d '[:space:]' < VERSION)" -o "$RUNNER_TEMP/out"
+          HNMO_SIGNING_KEY_FILE="$RUNNER_TEMP/trial-pak-priv.pem" \
+            python3 client/web/tools/package-signing.py sign-pak \
+              --manifest "$RUNNER_TEMP/out/HNMO.app/Contents/Resources/Data/hnmo.pak.manifest.json" \
+              --sig "$RUNNER_TEMP/out/HNMO.app/Contents/Resources/Data/hnmo.pak.manifest.json.sig" \
+              --trusted-public-key "$RUNNER_TEMP/trial-pak-pub.pem"
+          python3 client/web/tools/package-signing.py verify-pak \
+            --manifest "$RUNNER_TEMP/out/HNMO.app/Contents/Resources/Data/hnmo.pak.manifest.json" \
+            --sig "$RUNNER_TEMP/out/HNMO.app/Contents/Resources/Data/hnmo.pak.manifest.json.sig" \
+            --public-key "$RUNNER_TEMP/trial-pak-pub.pem"
+          rm -f "$RUNNER_TEMP/trial-pak-priv.pem"
+          printf '\nNote: trial, test key (throwaway Ed25519 key for Intel Mac smoke testing only; not an official release).\n' \
+            >> "$RUNNER_TEMP/out/HNMO.app/Contents/Resources/README.txt"
+          codesign --force --sign - "$RUNNER_TEMP/out/HNMO.app/Contents/Resources/HNMO-game.app"
+          codesign --force --sign - "$RUNNER_TEMP/out/HNMO.app"
+          codesign --verify --strict --deep "$RUNNER_TEMP/out/HNMO.app"
+          (cd "$RUNNER_TEMP/out" && ditto -c -k --keepParent HNMO.app HNMO-client-macos-x64-unsigned.zip)
       - name: Nothing in the app needs a library of the build machine
         run: |
           app="$RUNNER_TEMP/out/HNMO.app"
