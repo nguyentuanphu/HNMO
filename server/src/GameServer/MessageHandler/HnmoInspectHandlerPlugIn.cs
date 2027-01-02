@@ -96,15 +96,18 @@ internal sealed class HnmoInspectHandlerPlugIn : ISubPacketHandlerPlugIn
             try
             {
                 using var doc = JsonDocument.Parse(jsonText);
-                if (doc.RootElement.TryGetProperty("targetName", out var targetEl) && targetEl.ValueKind == JsonValueKind.String)
+                if (doc.RootElement.ValueKind == JsonValueKind.Object)
                 {
-                    targetName = (targetEl.GetString() ?? string.Empty).Trim();
-                }
+                    if (doc.RootElement.TryGetProperty("targetName", out var targetEl) && targetEl.ValueKind == JsonValueKind.String)
+                    {
+                        targetName = (targetEl.GetString() ?? string.Empty).Trim();
+                    }
 
-                if (doc.RootElement.TryGetProperty("lang", out var langEl) && langEl.ValueKind == JsonValueKind.String)
-                {
-                    var rawLang = (langEl.GetString() ?? "en").Trim().ToLowerInvariant();
-                    lang = rawLang == "vi" ? "vi" : "en";
+                    if (doc.RootElement.TryGetProperty("lang", out var langEl) && langEl.ValueKind == JsonValueKind.String)
+                    {
+                        var rawLang = (langEl.GetString() ?? "en").Trim().ToLowerInvariant();
+                        lang = rawLang == "vi" ? "vi" : "en";
+                    }
                 }
             }
             catch (JsonException)

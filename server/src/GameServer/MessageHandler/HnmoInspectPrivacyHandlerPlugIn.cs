@@ -97,19 +97,22 @@ internal sealed class HnmoInspectPrivacyHandlerPlugIn : ISubPacketHandlerPlugIn
             try
             {
                 using var doc = JsonDocument.Parse(jsonText);
-                if (doc.RootElement.TryGetProperty("action", out var actEl) && actEl.ValueKind == JsonValueKind.String)
+                if (doc.RootElement.ValueKind == JsonValueKind.Object)
                 {
-                    action = (actEl.GetString() ?? "get").Trim().ToLowerInvariant();
-                }
+                    if (doc.RootElement.TryGetProperty("action", out var actEl) && actEl.ValueKind == JsonValueKind.String)
+                    {
+                        action = (actEl.GetString() ?? "get").Trim().ToLowerInvariant();
+                    }
 
-                if (doc.RootElement.TryGetProperty("hideEquipment", out var hideEl) && (hideEl.ValueKind == JsonValueKind.True || hideEl.ValueKind == JsonValueKind.False))
-                {
-                    hideEquipment = hideEl.GetBoolean();
-                }
+                    if (doc.RootElement.TryGetProperty("hideEquipment", out var hideEl) && (hideEl.ValueKind == JsonValueKind.True || hideEl.ValueKind == JsonValueKind.False))
+                    {
+                        hideEquipment = hideEl.GetBoolean();
+                    }
 
-                if (doc.RootElement.TryGetProperty("applyToAccount", out var accEl) && (accEl.ValueKind == JsonValueKind.True || accEl.ValueKind == JsonValueKind.False))
-                {
-                    applyToAccount = accEl.GetBoolean();
+                    if (doc.RootElement.TryGetProperty("applyToAccount", out var accEl) && (accEl.ValueKind == JsonValueKind.True || accEl.ValueKind == JsonValueKind.False))
+                    {
+                        applyToAccount = accEl.GetBoolean();
+                    }
                 }
             }
             catch (JsonException)
