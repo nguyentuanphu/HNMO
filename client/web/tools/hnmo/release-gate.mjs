@@ -111,7 +111,6 @@ export const ADMIN_NAV_ROUTES = Object.freeze([
   's6-events',
   's9-events',
   'arena',
-  'cross-host-arena',
   'world-bosses-rankings',
   'top-races',
   'missions-rewards',

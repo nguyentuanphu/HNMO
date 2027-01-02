@@ -58,7 +58,7 @@ public sealed class Wave3AdminPagesTests
         {
             ctx.Services.AddSingleton<NavigationHistory>();
             ctx.Services.AddSingleton(hubOff);
-            var cut = ctx.Render<CrossHostArenaOptIn>();
+            var cut = ctx.Render<CrossHostArenaOptIn>(p => p.Add(x => x.OpenInThisReleaseOverride, true));
             Assert.That(cut.FindAll("#cross-host-arena-page"), Is.Empty);
         }
 
@@ -69,10 +69,23 @@ public sealed class Wave3AdminPagesTests
         {
             ctx.Services.AddSingleton<NavigationHistory>();
             ctx.Services.AddSingleton(unlinked);
-            var cut = ctx.Render<CrossHostArenaOptIn>();
+            var cut = ctx.Render<CrossHostArenaOptIn>(p => p.Add(x => x.OpenInThisReleaseOverride, true));
             Assert.That(cut.Find("#cross-host-google-required"), Is.Not.Null);
             Assert.That(cut.FindAll("#cross-host-disclaimer-box"), Is.Empty);
         }
+    }
+
+    /// <summary>Cross-Host Arena stays closed in 1.1.0 even when the Hub switch is ON and Google is linked.</summary>
+    [Test]
+    public void CrossHostArenaStaysClosedIn110EvenWhenHubIsOnAndGoogleLinked()
+    {
+        var hubOnAndLinked = new CrossHostArenaOptInService(this._crossHostPath, () => true, () => true);
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<NavigationHistory>();
+        ctx.Services.AddSingleton(hubOnAndLinked);
+        var cut = ctx.Render<CrossHostArenaOptIn>();
+        Assert.That(cut.Find("#cross-host-arena-closed"), Is.Not.Null);
+        Assert.That(cut.FindAll("#cross-host-arena-page"), Is.Empty);
     }
 
     /// <summary>Cross-Host Arena requires 3-point disclaimer checkbox consent and persists version and UTC timestamp.</summary>
@@ -105,7 +118,7 @@ public sealed class Wave3AdminPagesTests
             using var ctx = new BunitContext();
             ctx.Services.AddSingleton<NavigationHistory>();
             ctx.Services.AddSingleton(reloaded);
-            var cut = ctx.Render<CrossHostArenaOptIn>();
+            var cut = ctx.Render<CrossHostArenaOptIn>(p => p.Add(x => x.OpenInThisReleaseOverride, true));
             Assert.That(cut.Find("#cross-host-consent-stamp").TextContent, Does.Contain(CrossHostArenaOptInService.HostDisclaimerVersion));
         }
         finally
@@ -194,7 +207,7 @@ public sealed class Wave3AdminPagesTests
         ctx.Services.AddSingleton<NavigationHistory>();
         ctx.Services.AddSingleton(service);
 
-        var cut = ctx.Render<CrossHostArenaOptIn>();
+        var cut = ctx.Render<CrossHostArenaOptIn>(p => p.Add(x => x.OpenInThisReleaseOverride, true));
         Assert.That(cut.FindAll("#cross-host-dirty-badge"), Is.Empty);
 
         cut.Find("#cross-host-disclaimer-check").Change(true);
