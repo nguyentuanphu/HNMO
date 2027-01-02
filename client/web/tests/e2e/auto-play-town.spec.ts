@@ -24,7 +24,7 @@ test('auto play goes to town for potions and comes back to hunt', async ({ page 
   await enterWorld(page, 'test8');
   await page.evaluate(() => (window as unknown as Win).__game.online.say('/move lorencia'));
   await page.waitForTimeout(8_000);
-  for (const goal of [{ x: 150, y: 100 }, { x: 155, y: 88 }]) {
+  for (const goal of [{ x: 134, y: 100 }, { x: 155, y: 88 }]) {
     await page.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), goal);
     await expect.poll(() => page.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
   }

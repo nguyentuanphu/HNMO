@@ -28,7 +28,7 @@ test('sparkles: the hunting ring and the trail show while auto play hunts', asyn
   await page.evaluate(() => (window as unknown as Win).__game.online.say('/move lorencia'));
   await page.waitForTimeout(8_000);
   // Out of town to the spiders (the safe zone stops auto play); if none are in range, step to the nearest living monster.
-  for (const goal of [{ x: 150, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }]) {
+  for (const goal of [{ x: 134, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }]) {
     await page.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), goal);
     await expect.poll(() => page.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
   }
