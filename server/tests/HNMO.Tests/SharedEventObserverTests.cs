@@ -591,6 +591,70 @@ public sealed class SharedEventObserverTests
         });
     }
 
+    [Test]
+    public async Task DelayedRoom_FirstViewerGetsWholeSceneAt30s_SecondViewerAt40sGetsSnapshotAsync()
+    {
+        var clock = new DateTimeOffset(2027, 1, 2, 12, 0, 0, TimeSpan.Zero);
+        var room = new SharedEventRoom(
+            new EventRoomKey("s6", SpectatableEventKind.ChaosCastle, 4, InstanceIndex: 31, ServerId: 1),
+            mapId: 21,
+            mapName: "Chaos Castle",
+            mapNameVi: "Hỗn Nguyên Lâu",
+            pvpDelaySeconds: 30,
+            utcNow: () => clock);
+        var hub = new EventSpectatorFanoutHub(enabled: true);
+        hub.OpenRoom(room);
+
+        // First viewer joins at t=0. Seed queues BOTH snapshot update and frame through the 30s delay queue.
+        var v1 = hub.Join("s6", room.Key.RoomId).Subscription!;
+        var v1Hello = await ReadFramesAsync(v1, 1);
+        using (var doc = JsonDocument.Parse(v1Hello[0].Data))
+        {
+            Assert.That(doc.RootElement.GetProperty("waitingDelaySeconds").GetInt32(), Is.EqualTo(30));
+        }
+
+        var obj1Pkt = C1Packet(0x18, 0x11);
+        var obj2Pkt = C1Packet(0x18, 0x22);
+        room.RecordSnapshotFrame(101, obj1Pkt, immediate: false);
+        room.PublishPacket(obj1Pkt);
+        room.RecordSnapshotFrame(102, obj2Pkt, immediate: false);
+        room.PublishPacket(obj2Pkt);
+
+        // Before 30s: nothing released yet.
+        clock = clock.AddSeconds(29);
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.FlushDelayedFrames(), Is.EqualTo(0));
+            Assert.That(room.LiveEntityCount, Is.EqualTo(0));
+        });
+
+        // At 30s: both objects released once to v1 AND stored in snapshot.
+        clock = clock.AddSeconds(1);
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.FlushDelayedFrames(), Is.EqualTo(2));
+            Assert.That(room.LiveEntityCount, Is.EqualTo(2));
+        });
+
+        var v1Scene = await ReadFramesAsync(v1, 2);
+        Assert.Multiple(() =>
+        {
+            Assert.That(v1Scene[0].Data.ToArray(), Is.EqualTo(obj1Pkt));
+            Assert.That(v1Scene[1].Data.ToArray(), Is.EqualTo(obj2Pkt));
+        });
+
+        // At 40s: second viewer immediately gets hello + both snapshot objects.
+        clock = clock.AddSeconds(10);
+        var v2 = hub.Join("s6", room.Key.RoomId).Subscription!;
+        var v2Frames = await ReadFramesAsync(v2, 3);
+        using (var doc = JsonDocument.Parse(v2Frames[0].Data))
+        {
+            Assert.That(doc.RootElement.GetProperty("waitingDelaySeconds").GetInt32(), Is.EqualTo(0));
+        }
+
+        Assert.That(v2Frames.Count, Is.EqualTo(3));
+    }
+
     private static async Task<List<LiveSpectatorFrame>> ReadFramesAsync(EventViewerSubscription sub, int count)
     {
         var list = new List<LiveSpectatorFrame>(count);

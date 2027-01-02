@@ -119,12 +119,13 @@ public sealed class SharedEventRoomObserver : IWorldObserver, IAsyncDisposable
             }
         }
 
-        // In non-delayed rooms, seed immediately into the snapshot (snapshot-only so we don't double-send).
-        // In delayed rooms (30s anti-ghosting), seed through the delay queue so nothing newer than 30s ever leaves.
+        // In non-delayed rooms, seed snapshot-only immediately so we don't double-send to the first viewer.
+        // In delayed rooms (30s anti-ghosting), seed through the delay queue AND publish through the same queue
+        // so the first viewer gets the whole scene at 30s (nothing before 30s), while later viewers get it on join.
         try
         {
             var isImmediate = this._room.DelaySeconds == 0;
-            this.SeedExistingObjectsAsync(immediateSnapshot: isImmediate, subscribeObservers: true, snapshotOnly: true).AsTask().GetAwaiter().GetResult();
+            this.SeedExistingObjectsAsync(immediateSnapshot: isImmediate, subscribeObservers: true, snapshotOnly: isImmediate).AsTask().GetAwaiter().GetResult();
         }
         catch (Exception ex)
         {
