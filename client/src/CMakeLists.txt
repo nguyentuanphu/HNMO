@@ -1254,6 +1254,9 @@ if (DOTNET_EXECUTABLE)
       # C++ source content never actually depended on which .NET config built the *generator*, so
       # pinning it to one fixed config removes the config-dependence entirely instead of fixing it
       # per-config (which would just duplicate identical output under Debug/Release subdirs).
+      COMMAND ${CMAKE_COMMAND} -E rm -rf "${RESX_FILTERED_INPUT_DIR}"
+      COMMAND ${CMAKE_COMMAND} -E make_directory "${RESX_FILTERED_INPUT_DIR}"
+      COMMAND ${CMAKE_COMMAND} -E copy ${RESX_FILES} "${RESX_FILTERED_INPUT_DIR}"
       COMMAND ${CMAKE_COMMAND} -E env
               --unset=Platform
               "NUGET_PACKAGES=${DOTNET_NUGET_DIR_NATIVE}"
