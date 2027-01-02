@@ -2498,6 +2498,51 @@ public class HostWindowFormTests
         }
     }
 
+    /// <summary>Follow-up 1: cookie retry resets after a clean page load and enforces a cooldown pause between retries.</summary>
+    [Test]
+    public void HostSetupPanel_ShouldRetryHostCookie_ResetsAfterCleanLoadAndUsesCooldown()
+    {
+        using var panel = new HostSetupPanel();
+        var t0 = new DateTimeOffset(2027, 1, 2, 6, 40, 0, TimeSpan.Zero);
+
+        Assert.That(panel.ShouldRetryHostCookie(pageIsUnverified: true, t0), Is.True);
+        Assert.That(panel.ShouldRetryHostCookie(pageIsUnverified: true, t0.AddSeconds(2)), Is.False, "Must pause inside cooldown window");
+        Assert.That(panel.ShouldRetryHostCookie(pageIsUnverified: true, t0.Add(HostSetupPanel.CookieRetryCooldown)), Is.True, "May retry again after cooldown");
+
+        // A clean page load resets the retry flag so a later server restart can immediately re-claim.
+        Assert.That(panel.ShouldRetryHostCookie(pageIsUnverified: false, t0.AddSeconds(11)), Is.False);
+        Assert.That(panel.ShouldRetryHostCookie(pageIsUnverified: true, t0.AddSeconds(12)), Is.True);
+    }
+
+    /// <summary>Follow-up 2: while setup fills the window, one line shows starting/error state and the Stop button.</summary>
+    [Test]
+    public void HostWindowForm_SetupStatusBar_ShowsStartingErrorAndStopButton()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            var setupPanel = GetPrivateField<HostSetupPanel>(form, "_setupPanel");
+            var statusLabel = GetPrivateField<Label>(setupPanel, "_serverStatusLabel");
+            var stopBtn = GetPrivateField<Button>(setupPanel, "_stopServerBtn");
+
+            form.UpdateStatus(TrayStatus.Starting);
+            Assert.That(statusLabel.Text, Does.Contain("Starting"));
+            Assert.That(stopBtn.Enabled, Is.True);
+
+            form.UpdateStatus(TrayStatus.Error);
+            Assert.That(statusLabel.Text, Is.Not.Empty);
+            Assert.That(stopBtn.Enabled, Is.True);
+
+            form.UpdateStatus(TrayStatus.Stopped);
+            Assert.That(statusLabel.Text, Does.Contain("stopped"));
+            Assert.That(stopBtn.Enabled, Is.False);
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
     private sealed class ClaimStubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
