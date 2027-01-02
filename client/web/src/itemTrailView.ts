@@ -128,7 +128,7 @@ export function buildItemTrailView(input: {
     return {
       visible: false,
       navTabRendered: false,
-      title: isVi ? 'Tin nổi bật' : 'Recent highlights',
+      title: isVi ? 'Nổi bật gần đây' : 'Recent highlights',
       characterFilterDisabled: input.maskedNames,
       pills: [],
       rows: [],
@@ -187,7 +187,7 @@ export function buildItemTrailView(input: {
   return {
     visible: true,
     navTabRendered: true,
-    title: isVi ? 'Tin nổi bật' : 'Recent highlights',
+    title: isVi ? 'Nổi bật gần đây' : 'Recent highlights',
     characterFilterDisabled: input.maskedNames,
     pills,
     rows,
