@@ -755,9 +755,11 @@
 
         try
         {
-            this._settings.DirectoryOptIn = false;
+            var toSave = Clone(this._baseline);
+            toSave.DirectoryOptIn = false;
+            this._service.SaveSettings(toSave);
             this._baseline.DirectoryOptIn = false;
-            this._service.SaveSettings(this._settings);
+            this._settings.DirectoryOptIn = false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
