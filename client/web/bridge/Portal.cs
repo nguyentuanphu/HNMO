@@ -2676,6 +2676,29 @@ internal sealed class Portal(
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
             if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest && text.StartsWith('{'))
             {
+                if (response.StatusCode == HttpStatusCode.OK)
+                {
+                    try
+                    {
+                        using var doc = JsonDocument.Parse(text);
+                        if (doc.RootElement.ValueKind == JsonValueKind.Object
+                            && doc.RootElement.TryGetProperty("loginName", out var loginEl)
+                            && loginEl.ValueKind == JsonValueKind.String
+                            && loginEl.GetString()?.Trim() is { Length: > 0 } redeemedLogin)
+                        {
+                            var token = this._sessions.Create(redeemedLogin, string.Empty);
+                            if (token is not null)
+                            {
+                                this._sessions.Remove(context.Request.Cookies[WebsiteSessions.CookieName]);
+                                WebsiteSessions.SetCookie(context, token);
+                            }
+                        }
+                    }
+                    catch (JsonException)
+                    {
+                    }
+                }
+
                 context.Response.Headers.CacheControl = "no-store";
                 return Results.Content(text, "application/json", statusCode: (int)response.StatusCode);
             }

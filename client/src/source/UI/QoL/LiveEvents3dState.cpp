@@ -42,6 +42,8 @@ LiveEventRoom ParseRoomObject(const json& obj)
     r.realm = SafeStr(obj, "realm");
     r.eventKind = SafeStr(obj, "eventKind");
     r.eventLevel = SafeInt(obj, "eventLevel", 0);
+    if (obj.contains("serverId") && obj["serverId"].is_number_integer())
+        r.serverId = obj["serverId"].get<int>();
     r.mapId = SafeInt(obj, "mapId", -1);
     r.mapName = SafeStr(obj, "mapName");
     r.mapNameVi = SafeStr(obj, "mapNameVi", r.mapName);
@@ -248,6 +250,7 @@ void LiveEvents3dState::OnMainConnectionLost()
 bool LiveEvents3dState::ParseRoomsJson(std::string_view jsonText, bool& outEnabled)
 {
     outEnabled = false;
+    m_featureEnabled = false;
     const json parsed = json::parse(jsonText.begin(), jsonText.end(), nullptr, false);
     if (parsed.is_discarded() || !parsed.is_object())
     {
@@ -256,6 +259,7 @@ bool LiveEvents3dState::ParseRoomsJson(std::string_view jsonText, bool& outEnabl
     }
 
     outEnabled = SafeBool(parsed, "enabled", true);
+    m_featureEnabled = outEnabled;
     m_rooms.clear();
     if (!outEnabled)
     {
@@ -277,6 +281,28 @@ bool LiveEvents3dState::ParseRoomsJson(std::string_view jsonText, bool& outEnabl
     }
     m_lastError = LiveEventError::None;
     return true;
+}
+
+void LiveEvents3dState::ClearRooms()
+{
+    m_rooms.clear();
+    m_featureEnabled = false;
+}
+
+const LiveEventRoom* LiveEvents3dState::MatchRoom(
+    std::string_view eventKind,
+    int eventLevel,
+    std::optional<int> serverId) const
+{
+    for (const auto& r : m_rooms)
+    {
+        if (r.eventKind != eventKind || r.eventLevel != eventLevel)
+            continue;
+        if (serverId.has_value() && r.serverId.has_value() && *r.serverId != *serverId)
+            continue;
+        return &r;
+    }
+    return nullptr;
 }
 
 bool LiveEvents3dState::HandleStreamTextFrame(std::string_view jsonText)

@@ -191,3 +191,80 @@ TEST_CASE("CLiveEventsWatchWindow handles Open, real stream contract, binary pac
     CHECK(win.Snapshot().mapId == -1);
     CHECK(win.Snapshot().packetCount == 0);
 }
+
+TEST_CASE("LiveEvents3dState parses serverId, matches rooms, tracks featureEnabled, and clears rooms [ui][live-events]")
+{
+    LiveEvents3dState state;
+    CHECK_FALSE(state.IsFeatureEnabled());
+    CHECK(state.Rooms().empty());
+
+    bool enabled = false;
+    const std::string roomsJson = R"({
+        "enabled": true,
+        "rooms": [
+            {
+                "roomId": "s6-bc-4-srv1",
+                "realm": "s6",
+                "eventKind": "BloodCastle",
+                "eventLevel": 4,
+                "serverId": 1,
+                "mapId": 14,
+                "mapName": "Blood Castle 4"
+            },
+            {
+                "roomId": "s6-ds-2-any",
+                "realm": "s6",
+                "eventKind": "DevilSquare",
+                "eventLevel": 2,
+                "mapId": 9,
+                "mapName": "Devil Square 2"
+            }
+        ]
+    })";
+    REQUIRE(state.ParseRoomsJson(roomsJson, enabled));
+    CHECK(enabled);
+    CHECK(state.IsFeatureEnabled());
+    REQUIRE(state.Rooms().size() == 2);
+    REQUIRE(state.Rooms()[0].serverId.has_value());
+    CHECK(*state.Rooms()[0].serverId == 1);
+    CHECK_FALSE(state.Rooms()[1].serverId.has_value());
+
+    // Exact kind/level + matching serverId.
+    const auto* m1 = state.MatchRoom("BloodCastle", 4, 1);
+    REQUIRE(m1 != nullptr);
+    CHECK(m1->roomId == "s6-bc-4-srv1");
+
+    // Mismatching serverId fails to match.
+    CHECK(state.MatchRoom("BloodCastle", 4, 2) == nullptr);
+
+    // Omitted query serverId matches room with serverId.
+    const auto* m2 = state.MatchRoom("BloodCastle", 4);
+    REQUIRE(m2 != nullptr);
+    CHECK(m2->roomId == "s6-bc-4-srv1");
+
+    // Room without serverId matches even when query specifies serverId.
+    const auto* m3 = state.MatchRoom("DevilSquare", 2, 7);
+    REQUIRE(m3 != nullptr);
+    CHECK(m3->roomId == "s6-ds-2-any");
+
+    // Mismatching kind or level returns nullptr.
+    CHECK(state.MatchRoom("BloodCastle", 5, 1) == nullptr);
+    CHECK(state.MatchRoom("ChaosCastle", 4, 1) == nullptr);
+
+    // ClearRooms resets both list and feature flag.
+    state.ClearRooms();
+    CHECK(state.Rooms().empty());
+    CHECK_FALSE(state.IsFeatureEnabled());
+    CHECK(state.MatchRoom("BloodCastle", 4, 1) == nullptr);
+
+    // Disabled payload sets IsFeatureEnabled() to false.
+    enabled = true;
+    REQUIRE(state.ParseRoomsJson(R"({"enabled": false, "rooms": []})", enabled));
+    CHECK_FALSE(enabled);
+    CHECK_FALSE(state.IsFeatureEnabled());
+    CHECK(state.Rooms().empty());
+
+    // Invalid JSON resets IsFeatureEnabled() to false.
+    CHECK_FALSE(state.ParseRoomsJson("{not-json", enabled));
+    CHECK_FALSE(state.IsFeatureEnabled());
+}

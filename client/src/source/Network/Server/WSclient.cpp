@@ -157,6 +157,7 @@ using namespace mu::ui::window;
 #include "UI/Hnmo/HnmoNpcBuyBackWindow.h"
 #include "UI/Hnmo/HnmoRankingWindow.h"
 #include "UI/Hnmo/HnmoStatWindows.h"
+#include "UI/QoL/LiveEventsWatchWindow.h"
 #include "Network/Server/ServerListManager.h"
 #include "Network/Server/ServerMessageTexts.h"
 #include "Network/Server/GuildRelationshipRequest.h"
@@ -1252,6 +1253,7 @@ BOOL ReceiveLogOut(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         MUHelper::g_MuHelper.EndSession();
         UI::Windows::HideAllForLogout();
         mu::ui::hnmo::CloseHnmoWindows();
+        UI::QoL::CLiveEventsWatchWindow::Instance().OnMainConnectionLost();
         g_GuildCache.Reset();
         ReleaseMainData();
         CryWolfMVPInit();
@@ -1305,6 +1307,7 @@ BOOL ReceiveLogOut(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         GameLogic::Skills::CooldownMemory().SetScope(L"", L"");
         mu::ui::hnmo::CloseHnmoWindows();
         mu::ui::hnmo::ResetHnmoSessions();
+        UI::QoL::CLiveEventsWatchWindow::Instance().OnMainConnectionLost();
         g_csMapServer.Init();
         InitGame();
         break;
@@ -3502,6 +3505,10 @@ void ReceiveDamage(const BYTE* ReceiveBuffer)
         CharacterAttribute->Shield = 0;
 
     App::Control::Events::RecordAttackDamage(AttackPlayer, HeroKey, Damage, ShieldDamage, 0);
+    if (Hero != nullptr)
+    {
+        UI::QoL::CLiveEventsWatchWindow::Instance().OnHeroAttacked();
+    }
 }
 
 void ReceiveAttackDamageCastle(CHARACTER* c, OBJECT* o, const bool success, const int key, const int damage,

@@ -12,6 +12,7 @@
 #include "UI/Hnmo/HnmoShortcuts.h"
 #include "UI/Hnmo/HnmoStatWindows.h"
 #include "UI/Hnmo/HnmoWindowCommon.h"
+#include "UI/QoL/LiveEventsWatchWindow.h"
 
 namespace mu::ui::hnmo
 {
@@ -107,6 +108,8 @@ void ResetHnmoSessions()
     CHnmoPartyOptionsWindow::Instance().ResetSession();
     CHnmoMarketWindow::Instance().ResetSession();
     CHnmoEscrowWindow::Instance().ResetSession();
+    UI::QoL::CLiveEventsWatchWindow::Instance().Close(UI::QoL::LiveEventError::None);
+    UI::QoL::GlobalLiveEvents3dState().ClearRooms();
 }
 
 void KeepOneHnmoWindow()

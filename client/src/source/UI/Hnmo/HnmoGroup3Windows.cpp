@@ -668,8 +668,10 @@ void CHnmoTimetableWindow::BindModel(Rml::DataModelConstructor& c, TimetableRmlM
             default: return s9State.IsClassicRealm() ? "classic" : (s9State.IsSeasonNineRealm() ? "s9" : "s6");
             }
         }();
+        const bool inSafeZone = (Hero != nullptr && Hero->SafeZone);
+        const bool featureEnabled = UI::QoL::GlobalLiveEvents3dState().IsFeatureEnabled();
         UI::QoL::CLiveEventsWatchWindow::Instance().Open(
-            UI::QoL::LiveWatchOriginScene::InWorld, roomId, realm);
+            UI::QoL::LiveWatchOriginScene::InWorld, roomId, realm, inSafeZone, featureEnabled);
     });
     c.BindEventCallback("tt_close", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Close(); });
 }
@@ -784,6 +786,23 @@ bool CHnmoTimetableWindow::HandlePacket(const std::uint8_t* data, std::size_t si
                 row.maps = Tx("Map: ", "Bản đồ: ") + maps;
             if (const std::string drops = JsonBoth(entry, "drops"); !drops.empty())
                 row.drops = Tx("Drops: ", "Rơi đồ: ") + drops;
+            if (UI::QoL::GlobalLiveEvents3dState().IsFeatureEnabled())
+            {
+                const std::string eventKind = JsonStr(entry, "eventType", row.id);
+                int eventLevel = 0;
+                if (entry.contains("gameLevel") && entry["gameLevel"].is_number_integer())
+                    eventLevel = entry["gameLevel"].get<int>();
+                else if (entry.contains("level") && entry["level"].is_number_integer())
+                    eventLevel = entry["level"].get<int>();
+                std::optional<int> serverId;
+                if (entry.contains("serverId") && entry["serverId"].is_number_integer())
+                    serverId = entry["serverId"].get<int>();
+                if (const auto* match = UI::QoL::GlobalLiveEvents3dState().MatchRoom(eventKind, eventLevel, serverId))
+                {
+                    row.watchRoomId = match->roomId;
+                    row.watchLabel = Tx("Watch live", "Xem tr\u1EF1c ti\u1EBFp");
+                }
+            }
             rows.push_back(std::move(row));
         }
     }

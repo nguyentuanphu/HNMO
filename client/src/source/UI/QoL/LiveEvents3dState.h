@@ -52,6 +52,7 @@ struct LiveEventRoom
     std::string realm;
     std::string eventKind;
     int eventLevel = 0;
+    std::optional<int> serverId;
     int mapId = -1;
     std::string mapName;
     std::string mapNameVi;
@@ -113,8 +114,14 @@ public:
     void OnMainConnectionLost();
 
     bool ParseRoomsJson(std::string_view jsonText, bool& outEnabled);
+    void ClearRooms();
+    [[nodiscard]] const LiveEventRoom* MatchRoom(
+        std::string_view eventKind,
+        int eventLevel,
+        std::optional<int> serverId = std::nullopt) const;
     bool HandleStreamTextFrame(std::string_view jsonText);
 
+    [[nodiscard]] bool IsFeatureEnabled() const noexcept { return m_featureEnabled; }
     [[nodiscard]] LiveWatchStatus Status() const noexcept { return m_status; }
     [[nodiscard]] bool IsWatching() const noexcept { return m_status == LiveWatchStatus::Watching || m_status == LiveWatchStatus::Connecting; }
     [[nodiscard]] LiveWatchOriginScene OriginScene() const noexcept { return m_origin; }
@@ -129,6 +136,7 @@ private:
     LiveWatchStatus m_status = LiveWatchStatus::Idle;
     LiveWatchOriginScene m_origin = LiveWatchOriginScene::CharacterSelect;
     LiveEventError m_lastError = LiveEventError::None;
+    bool m_featureEnabled = false;
     std::optional<LiveEventRoom> m_activeRoom;
     std::vector<LiveEventRoom> m_rooms;
 };
