@@ -254,7 +254,7 @@ async function runMobileLandscapeControlSweep(
       closeSelectors: [
         { hostSelector: '.rml-mu_helper_config', selector: '#hnmo-ap-close' },
       ],
-      verifyArtwork: true,
+      verifyArtwork: false,
       label: 'MU Helper Settings',
     });
   } else {

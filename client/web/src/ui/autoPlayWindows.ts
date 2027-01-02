@@ -756,15 +756,32 @@ export class AutoPlaySettingsWindow {
     }
     const totalWidth = fitTotal;
     const scale = fittedPanelScale(totalWidth, 429, uiScale());
-    const top = fittedDockTop(429, scale);
     const dock = (doc: RmlDocument, column: number) => {
       const panel = doc.$('#panel');
       if (!panel) return;
-      Object.assign(panel.style, {
-        left: `${window.innerWidth - (right + (column + 1) * PANEL_WIDTH) * scale}px`, top: `${top}px`,
-        transform: `scale(${scale})`, transformOrigin: 'left top',
-      });
       doc.setScale(scale);
+      panel.style.width = `${PANEL_WIDTH}px`;
+      panel.style.right = 'auto';
+      panel.style.transform = `scale(${scale})`;
+      panel.style.transformOrigin = 'left top';
+      // Measure actual unscaled/scaled height after setting PANEL_WIDTH (the .ap-win template uses
+      // height: auto and can be taller than 429px on desktop scales).
+      const rawH = Math.max(panel.offsetHeight, panel.scrollHeight, 429);
+      const fitScale = Math.min(scale, Math.max(0.35, Math.min(
+        (window.innerWidth - 8) / (right + (column + 1) * PANEL_WIDTH),
+        (window.innerHeight - 8) / rawH,
+      )));
+      if (fitScale < scale - 0.001) {
+        doc.setScale(fitScale);
+        panel.style.transform = `scale(${fitScale})`;
+      }
+      const effTop = Math.max(0, Math.min(fittedDockTop(rawH, fitScale), window.innerHeight - rawH * fitScale));
+      const effLeft = Math.max(0, Math.min(
+        window.innerWidth - (right + (column + 1) * PANEL_WIDTH) * fitScale,
+        window.innerWidth - PANEL_WIDTH * fitScale,
+      ));
+      panel.style.left = `${effLeft}px`;
+      panel.style.top = `${effTop}px`;
     };
     dock(this.configDoc, 0);
     dock(this.detailDoc, 1);
