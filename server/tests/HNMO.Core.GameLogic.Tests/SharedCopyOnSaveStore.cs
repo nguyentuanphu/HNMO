@@ -30,6 +30,7 @@ internal sealed class SharedCopyOnSaveStore
     private readonly Dictionary<Guid, VaultSnapshot> _vaults = [];
     private readonly HashSet<uint> _activeGuilds = [];
     private readonly ConcurrentDictionary<IPlayerContext, ContextState> _contextStates = new();
+    private readonly InMemoryPersistenceContextProvider _fallback = new();
     private CommitGate? _nextSaveGate;
     private CommitGate? _nextTradeGate;
     private CommitGate? _commitGate;
@@ -55,8 +56,7 @@ internal sealed class SharedCopyOnSaveStore
                 return this.CreateIsolatedContextProxy(configuration);
             }
 
-            var fallback = new InMemoryPersistenceContextProvider();
-            return method.Invoke(fallback, args);
+            return method.Invoke(this._fallback, args);
         });
     }
 

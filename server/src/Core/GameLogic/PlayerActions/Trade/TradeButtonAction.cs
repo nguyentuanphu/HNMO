@@ -228,6 +228,12 @@ public class TradeButtonAction : BaseTradeAction
                 return Outcome.Success;
             }
 
+            if (!isKept)
+            {
+                first.ShowMessage(() => first.GetText("Trade couldn't be saved. Nothing was exchanged.", "Không thể lưu giao dịch. Không có gì bị thay đổi."));
+                second.ShowMessage(() => second.GetText("Trade couldn't be saved. Nothing was exchanged.", "Không thể lưu giao dịch. Không có gì bị thay đổi."));
+            }
+
             return isKept ? Outcome.Unknown : Outcome.Cancelled;
         }
         finally

@@ -339,14 +339,15 @@ public class MissionsPlugIn :
                     return (false, preCheckError);
                 }
 
-                if (!await HnmoRewardHelper.TryGrantRewardsAsync(
+                var outcome = await HnmoRewardHelper.TryGrantRewardsDetailedAsync(
                         player,
                         def.Reward.Zen,
                         cappedCoins,
                         def.Reward.CoinType,
                         def.Reward.Items,
                         coinReference: $"mission:{account.LoginName}:{slotKey}",
-                        coinReason: $"Mission {def.Id}").ConfigureAwait(false))
+                        coinReason: $"Mission {def.Id}").ConfigureAwait(false);
+                if (outcome != RewardGrantOutcome.Granted)
                 {
                     if (!player.SavesDisabled && cappedCoins > 0)
                     {
@@ -359,9 +360,18 @@ public class MissionsPlugIn :
                         });
                     }
 
-                    var full = player.GetText("Make space in your inventory before claiming.", "Hãy dọn trống hành trang trước khi nhận.");
-                    await this.SendStateAsync(player, requested: true, success: false, full).ConfigureAwait(false);
-                    return (false, full);
+                    var error = outcome switch
+                    {
+                        RewardGrantOutcome.InventoryFull => player.GetText("Make space in your inventory before claiming.", "Hãy dọn trống hành trang trước khi nhận."),
+                        RewardGrantOutcome.ZenLimit => player.GetText("Zen limit reached. Free some Zen before claiming.", "Đã đạt giới hạn Zen. Hãy giảm bớt Zen trước khi nhận."),
+                        RewardGrantOutcome.CoinLimit => player.GetText("Coin balance limit reached. Spend some coins before claiming.", "Đã đạt giới hạn xu. Hãy chi bớt xu trước khi nhận."),
+                        RewardGrantOutcome.CoinAlreadyGranted => player.GetText("Mission reward coin grant was already issued.", "Xu thưởng của nhiệm vụ này đã được cấp trước đó."),
+                        RewardGrantOutcome.SaveUnknown => player.GetText("Could not confirm saving your reward. Please relog before retrying.", "Không thể xác nhận việc lưu phần thưởng. Vui lòng đăng nhập lại trước khi thử lại."),
+                        RewardGrantOutcome.SaveFailed => player.GetText("Failed to save your reward. Please try again later.", "Lưu phần thưởng thất bại. Vui lòng thử lại sau."),
+                        _ => player.GetText("Could not grant mission reward right now.", "Không thể trao phần thưởng nhiệm vụ lúc này."),
+                    };
+                    await this.SendStateAsync(player, requested: true, success: false, error).ConfigureAwait(false);
+                    return (false, error);
                 }
 
                 var streakBonusCoins = 0;

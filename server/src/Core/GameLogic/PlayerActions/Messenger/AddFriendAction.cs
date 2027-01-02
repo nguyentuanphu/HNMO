@@ -42,6 +42,9 @@ public class AddFriendAction
         if (await context.FriendServer.FriendRequestAsync(character.Name, friendName).ConfigureAwait(false))
         {
             player.Show<IFriendAddedPlugIn>(x => x.FriendAddedAsync(friendName));
+            return;
         }
+
+        player.ShowMessage(() => player.GetText("The friend request couldn't be sent. Please try again.", "Không thể gửi lời mời kết bạn. Vui lòng thử lại."));
     }
 }

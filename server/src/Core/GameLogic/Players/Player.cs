@@ -843,6 +843,10 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         }
     }
 
+    /// <summary>Saves the progress, and tells more about the result.</summary>
+    /// <returns><c>false</c> if it wasn't saved; <c>null</c> if nobody knows it.</returns>
+    public ValueTask<bool?> TrySaveProgressAsync() => this._persistence.TrySaveAsync();
+
     /// <summary>Records the most recent attack target so party bots can prioritize assisting it.</summary>
     /// <param name="target">The attacked target.</param>
     internal void RecordLastAttackTarget(IAttackable target)
@@ -1090,10 +1094,6 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <summary>Records that the coin baseline for <paramref name="account"/> was established explicitly during login or load.</summary>
     /// <param name="account">The account whose baseline is known.</param>
     internal void MarkCoinBaselineKnown(Account account) => this._baselineAccount = account;
-
-    /// <summary>Saves the progress, and tells more about the result.</summary>
-    /// <returns><c>false</c> if it wasn't saved; <c>null</c> if nobody knows it.</returns>
-    public ValueTask<bool?> TrySaveProgressAsync() => this._persistence.TrySaveAsync();
 
     /// <summary>Flushes a previously deferred save once no trade or crafting items remain detached from the bag.</summary>
     /// <returns>The task.</returns>

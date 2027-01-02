@@ -34,7 +34,7 @@ internal class MessengerTests : ActionTestBase
         Assert.That((this.Views.TakeLog(), this.World.Servers.TakeLog()), Is.EqualTo((new[] { "friend Friend" }, new[] { "FriendRequestAsync A Friend" })));
         this.World.Servers.Answers["FriendRequestAsync"] = _ => false;
         await action.AddFriendAsync(this.Player, "Friend").ConfigureAwait(false);
-        Assert.That((this.Views.TakeLog(), this.World.Servers.TakeLog()), Is.EqualTo((Array.Empty<string>(), new[] { "FriendRequestAsync A Friend" })));
+        Assert.That((this.Views.TakeLog(), this.World.Servers.TakeLog()), Is.EqualTo((new[] { "BlueNormal: The friend request couldn't be sent. Please try again." }, new[] { "FriendRequestAsync A Friend" })));
         await action.AddFriendAsync(this.Player, "Bot").ConfigureAwait(false);
         Assert.That((this.Views.TakeLog(), this.World.Servers.TakeLog()), Is.EqualTo((Array.Empty<string>(), Array.Empty<string>())));
         await action.AddFriendAsync(this.Player, "Nobody").ConfigureAwait(false);
@@ -216,6 +216,7 @@ internal class MessengerTests : ActionTestBase
         await this.SendAsync("Friend").ConfigureAwait(false);
         Assert.That((this.Views.TakeLog(), money, this.Player.Money), Is.EqualTo((new[] { "money 300", "money 500", "BlueNormal: The letter couldn't be sent.", "letter 70000 TryAgain" }, 300, 500)));
         Assert.That(this.World.Servers.TakeLog(), Is.Empty);
+        this.World.Logger.Errors.Clear();
         provider.IsFailing = false;
     }
 

@@ -50,20 +50,23 @@ public class LetterSendAction
         player.Show<ILetterSendResultPlugIn>(x => x.LetterSendResultAsync(result, letterId));
     }
 
-    private static async ValueTask<LetterHeader?> SaveAsync(Player player, IPlayerContext storage, (string Sender, string Receiver, string Message, string Title, byte Rotation, byte Animation) content)
+    private static async ValueTask<(LetterHeader? Header, LetterBody? Body, bool Saved, bool OutcomeUnknown)> SaveWithSenderProgressAsync(Player player, (string Sender, string Receiver, string Message, string Title, byte Rotation, byte Animation) content)
     {
-        var letter = storage.CreateNew<LetterHeader>();
+        var letter = player.PersistenceContext.CreateNew<LetterHeader>();
         (letter.SenderName, letter.ReceiverName, letter.Subject) = (content.Sender, content.Receiver, content.Title);
         letter.LetterDate = player.GameContext.Clock.UtcNow;
-        if (!await storage.CanSaveLetterAsync(letter).ConfigureAwait(false))
+        if (!await player.PersistenceContext.CanSaveLetterAsync(letter).ConfigureAwait(false))
         {
-            return null;
+            return (letter, null, false, false);
         }
 
-        var body = storage.CreateNew<LetterBody>();
+        var body = player.PersistenceContext.CreateNew<LetterBody>();
         (body.Header, body.Message, body.Rotation, body.Animation) = (letter, content.Message, content.Rotation, content.Animation);
-        body.SenderAppearance = CharacterAppearance.CreateFor(player, storage);
-        return await storage.SaveChangesAsync().ConfigureAwait(false) ? letter : null;
+        body.SenderAppearance = CharacterAppearance.CreateFor(player, player.PersistenceContext);
+
+        // Save the letter and the sender's Zen deduction together in the sender's persistence context.
+        var saveResult = await player.TrySaveProgressAsync().ConfigureAwait(false);
+        return (letter, body, saveResult == true, saveResult is null);
     }
 
     /// <summary>Takes the money, which the client is shown, saves the letter and tells the receiver.</summary>
@@ -112,19 +115,35 @@ public class LetterSendAction
             }
 
             LetterHeader? letter = null;
+            LetterBody? body = null;
+            var saved = false;
+            var outcomeUnknown = false;
             try
             {
-                letter = await SaveAsync(player, storage, content).ConfigureAwait(false);
+                (letter, body, saved, outcomeUnknown) = await SaveWithSenderProgressAsync(player, content).ConfigureAwait(false);
             }
             finally
             {
-                if (letter is null && !player.TryAddMoney(price))
+                if (!saved && !outcomeUnknown)
                 {
-                    player.Logger.LogWarning("The price of a letter couldn't be given back.");
+                    if (body is not null)
+                    {
+                        await player.PersistenceContext.DeleteAsync(body).ConfigureAwait(false);
+                    }
+
+                    if (letter is not null)
+                    {
+                        await player.PersistenceContext.DeleteAsync(letter).ConfigureAwait(false);
+                    }
+
+                    if (!player.TryAddMoney(price))
+                    {
+                        player.Logger.LogWarning("The price of a letter couldn't be given back.");
+                    }
                 }
             }
 
-            if (letter is null)
+            if (!saved || letter is null)
             {
                 return ShowFailure(player);
             }

@@ -195,11 +195,13 @@ public class GiftCodesPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISuppo
                 }
 
                 var coinRef = $"giftcode:{codeKey}:{account.LoginName}:{reservedSeq}";
-                var granted = deferParcel
-                    ? (entry.Coins <= 0 || await HnmoRewardHelper.TryGrantRewardsAsync(player, 0, entry.Coins, entry.CoinType, null, coinRef, $"Gift code {codeKey}").ConfigureAwait(false))
-                    : await HnmoRewardHelper.TryGrantRewardsAsync(player, entry.Zen, entry.Coins, entry.CoinType, entry.Items, coinRef, $"Gift code {codeKey}").ConfigureAwait(false);
+                var outcome = deferParcel
+                    ? (entry.Coins <= 0
+                        ? RewardGrantOutcome.Granted
+                        : await HnmoRewardHelper.TryGrantRewardsDetailedAsync(player, 0, entry.Coins, entry.CoinType, null, coinRef, $"Gift code {codeKey}").ConfigureAwait(false))
+                    : await HnmoRewardHelper.TryGrantRewardsDetailedAsync(player, entry.Zen, entry.Coins, entry.CoinType, entry.Items, coinRef, $"Gift code {codeKey}").ConfigureAwait(false);
 
-                if (!granted)
+                if (outcome != RewardGrantOutcome.Granted)
                 {
                     if (!player.SavesDisabled)
                     {
@@ -229,9 +231,18 @@ public class GiftCodesPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISuppo
                         });
                     }
 
-                    var bagFull = player.GetText("Make space in your inventory before redeeming this gift code.", "Hãy dọn trống hành trang trước khi nhận gift code này.");
-                    await this.SendStateAsync(player, requested: true, success: false, bagFull).ConfigureAwait(false);
-                    return (false, bagFull);
+                    var error = outcome switch
+                    {
+                        RewardGrantOutcome.InventoryFull => player.GetText("Make space in your inventory before redeeming this gift code.", "Hãy dọn trống hành trang trước khi nhận gift code này."),
+                        RewardGrantOutcome.ZenLimit => player.GetText("Zen limit reached. Free some Zen before redeeming this gift code.", "Đã đạt giới hạn Zen. Hãy giảm bớt Zen trước khi nhận gift code này."),
+                        RewardGrantOutcome.CoinLimit => player.GetText("Coin balance limit reached. Spend some coins before redeeming this gift code.", "Đã đạt giới hạn xu. Hãy chi bớt xu trước khi nhận gift code này."),
+                        RewardGrantOutcome.CoinAlreadyGranted => player.GetText("This gift code coin grant was already issued.", "Xu thưởng của gift code này đã được cấp trước đó."),
+                        RewardGrantOutcome.SaveUnknown => player.GetText("Could not confirm saving your gift code reward. Please relog before retrying.", "Không thể xác nhận việc lưu phần thưởng gift code. Vui lòng đăng nhập lại trước khi thử lại."),
+                        RewardGrantOutcome.SaveFailed => player.GetText("Failed to save your gift code reward. Please try again later.", "Lưu phần thưởng gift code thất bại. Vui lòng thử lại sau."),
+                        _ => player.GetText("Could not redeem this gift code right now.", "Không thể nhận gift code này lúc này."),
+                    };
+                    await this.SendStateAsync(player, requested: true, success: false, error).ConfigureAwait(false);
+                    return (false, error);
                 }
 
                 this.StateStore.Update<GiftCodesState>(settings.FileName, SectionKey, current =>

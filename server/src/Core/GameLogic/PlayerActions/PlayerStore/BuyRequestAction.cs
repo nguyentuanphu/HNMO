@@ -229,6 +229,11 @@ public class BuyRequestAction
                     await new CloseStoreAction().CloseStoreAsync(seller).ConfigureAwait(false);
                 }
             }
+            else if (!isKept)
+            {
+                buyer.ShowMessage(() => buyer.GetText("Purchase couldn't be saved. Nothing was exchanged.", "Không thể lưu giao dịch mua. Không có gì bị thay đổi."));
+                seller.ShowMessage(() => seller.GetText("Purchase couldn't be saved. Nothing was exchanged.", "Không thể lưu giao dịch mua. Không có gì bị thay đổi."));
+            }
 
             return saved switch
             {

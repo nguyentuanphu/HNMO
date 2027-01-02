@@ -805,24 +805,6 @@ public class GuildServer : IGuildServer, IIdempotentGuildScoreServer
         }
     }
 
-    private async ValueTask RollbackMasterAllianceUnlockedAsync(ResidentGuildRecord masterRecord)
-    {
-        try
-        {
-            masterRecord.Entity.AllianceGuild = null;
-            if (!await masterRecord.Context.SaveChangesAsync().ConfigureAwait(false))
-            {
-                this._logger.LogError("Failed to roll back newly formed alliance for master guild {GuildId}.", masterRecord.RuntimeId);
-                await this.ReloadGuildRecordUnlockedAsync(masterRecord).ConfigureAwait(false);
-            }
-        }
-        catch (Exception rollbackEx)
-        {
-            this._logger.LogError(rollbackEx, "Failed to roll back newly formed alliance for master guild {GuildId}.", masterRecord.RuntimeId);
-            await this.ReloadGuildRecordUnlockedAsync(masterRecord).ConfigureAwait(false);
-        }
-    }
-
     /// <inheritdoc />
     public async ValueTask<bool> RemoveAllianceAsync(uint targetGuildId)
     {
@@ -1474,6 +1456,24 @@ public class GuildServer : IGuildServer, IIdempotentGuildScoreServer
         }
 
         return true;
+    }
+
+    private async ValueTask RollbackMasterAllianceUnlockedAsync(ResidentGuildRecord masterRecord)
+    {
+        try
+        {
+            masterRecord.Entity.AllianceGuild = null;
+            if (!await masterRecord.Context.SaveChangesAsync().ConfigureAwait(false))
+            {
+                this._logger.LogError("Failed to roll back newly formed alliance for master guild {GuildId}.", masterRecord.RuntimeId);
+                await this.ReloadGuildRecordUnlockedAsync(masterRecord).ConfigureAwait(false);
+            }
+        }
+        catch (Exception rollbackEx)
+        {
+            this._logger.LogError(rollbackEx, "Failed to roll back newly formed alliance for master guild {GuildId}.", masterRecord.RuntimeId);
+            await this.ReloadGuildRecordUnlockedAsync(masterRecord).ConfigureAwait(false);
+        }
     }
 
     private ValueTask ReloadGuildRecordUnlockedAsync(ResidentGuildRecord record)
