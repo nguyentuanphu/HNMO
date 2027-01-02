@@ -100,7 +100,7 @@ TEST_CASE("each realm offers its own HNMO windows [ui][hnmo]")
 {
     const std::set<std::string> all{"missions", "giftBox", "community", "guildLevels", "partyOptions", "marriage",
                                     "giftCodes", "vip", "timetable", "worldBosses", "luckyNumber", "topRaces",
-                                    "seasonPlan", "arena", "news", "guide", "onboarding", "bugReport", "jewelBank", "market",
+                                    "seasonPlan", "arena", "news", "guide", "dropGuide", "onboarding", "bugReport", "jewelBank", "market",
                                     "leftovers", "mountChain", "escrow", "rankings", "addStats", "topUpMilestones"};
     CHECK(Offered(RealmKey::SeasonSix) == all);
     CHECK(Offered(RealmKey::SeasonNine) == all);
@@ -108,7 +108,7 @@ TEST_CASE("each realm offers its own HNMO windows [ui][hnmo]")
     for (const char* name : {"marriage", "vip", "seasonPlan", "jewelBank", "market", "leftovers", "mountChain", "escrow"})
         classic.erase(name);
     CHECK(Offered(RealmKey::Classic) == classic);
-    CHECK(Offered(RealmKey::Arena) == std::set<std::string>{"arena", "guide", "bugReport"});
+    CHECK(Offered(RealmKey::Arena) == std::set<std::string>{"arena", "guide", "dropGuide", "bugReport"});
     for (const HnmoWindow& window : HnmoWindows())
         CHECK_FALSE(Offers(window, RealmKey::SeasonSix, true));
 }
