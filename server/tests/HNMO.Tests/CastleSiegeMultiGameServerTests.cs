@@ -160,6 +160,39 @@ public sealed class CastleSiegeMultiGameServerTests
     }
 
     /// <summary>
+    /// When the stored Castle Siege row is deleted (for example after reinstalling the database),
+    /// retiring the old context drops it without throwing or saving, and a new siege is created.
+    /// </summary>
+    [Test]
+    public async Task DeletedSiegeRowDropsOldContextAndStartsFreshAsync()
+    {
+        var fixture = await CreateFixtureAsync().ConfigureAwait(false);
+        await fixture.PlugIn.ExecuteTaskAsync((IGameContext)fixture.SiegeServer).ConfigureAwait(false);
+        var oldSiege = fixture.PlugIn.GetContext(fixture.SiegeServer)!;
+        var oldId = oldSiege.SiegeData.Id;
+        oldSiege.IsEconomyPersistencePending = true;
+
+        using (var context = fixture.Persistence.CreateNewTypedContext(typeof(BasicModel.CastleSiegeData), false, fixture.SiegeServer.Configuration))
+        {
+            var existing = await context.GetByIdAsync<BasicModel.CastleSiegeData>(oldId).ConfigureAwait(false);
+            Assert.That(existing, Is.Not.Null);
+            await context.DeleteAsync(existing!).ConfigureAwait(false);
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        // Simulate a handover / reinstall where the old context is retired after the row was wiped.
+        await oldSiege.RetireAsync(NullLogger.Instance).ConfigureAwait(false);
+        Assert.That(oldSiege.IsRetired, Is.True);
+
+        // Next tick sees the old context is retired and creates a brand new siege with a new row.
+        await fixture.PlugIn.ExecuteTaskAsync((IGameContext)fixture.SiegeServer).ConfigureAwait(false);
+        var newSiege = fixture.PlugIn.GetContext(fixture.SiegeServer)!;
+        Assert.That(newSiege, Is.Not.Null);
+        Assert.That(newSiege.SiegeData.Id, Is.Not.EqualTo(oldId));
+        Assert.That(newSiege.IsRetired, Is.False);
+    }
+
+    /// <summary>
     /// A participant reward reaches a player who is online on the other game server, and a pending reward
     /// is delivered when that character enters the world on the other game server.
     /// </summary>
