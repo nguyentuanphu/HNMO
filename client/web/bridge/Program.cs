@@ -1951,8 +1951,7 @@ internal partial class Program
     internal static IReadOnlyList<RealmSource> BuildRealmSources(HostSettings? live, LauncherOptions launcherOptions, Func<int, int?, string> adminAt, GameLauncher? launcher = null)
     {
         var standalone = live?.StandaloneSharedHostMode ?? launcherOptions.StandaloneSharedHostMode;
-        var baseConnectPort = live?.ConnectServerPort ?? launcherOptions.ConnectServerPort;
-        var connectPort = DeveloperFolderPortPlanner.ApplyOffset(baseConnectPort, launcherOptions.FolderPortOffset);
+        var connectPort = GameLauncher.ResolveConnectServerPort(live, launcherOptions);
         var (s6, s9, arena, classic) = ControlEndpoints.SeasonsWhichShouldRun(launcherOptions, live, launcher, launcherOptions.SeasonNineDataAvailable);
         RealmSource Source(string season, bool enabled) => new(
             season,
@@ -1979,7 +1978,7 @@ internal partial class Program
                 RealmEndpointCatalog.SharedHostKey,
                 adminAt(0, live?.AdminPort),
                 true,
-                DeveloperFolderPortPlanner.ApplyOffset(live?.ConnectServerPort ?? launcherOptions.ConnectServerPort, launcherOptions.FolderPortOffset))
+                GameLauncher.ResolveConnectServerPort(live, launcherOptions))
             : null;
 
     internal static string? ResolveArenaAdminUrl(

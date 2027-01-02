@@ -1589,6 +1589,16 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         }
     }
 
+    /// <summary>
+    /// Resolves this start's effective ConnectServer port: <paramref name="live"/> holds the unshifted saved port
+    /// (so <see cref="DeveloperFolderPortPlanner.ApplyOffset"/> applies), whereas <paramref name="options"/>.<see cref="LauncherOptions.ConnectServerPort"/>
+    /// is already shifted by <see cref="LauncherOptions.FolderPortOffset"/> when loaded.
+    /// </summary>
+    internal static int ResolveConnectServerPort(HostSettings? live, LauncherOptions options)
+        => live is { ConnectServerPort: > 0 }
+            ? DeveloperFolderPortPlanner.ApplyOffset(live.ConnectServerPort, options.FolderPortOffset)
+            : options.ConnectServerPort;
+
     private DetailedLifecycleOutcome BuildPortInUseOutcome(int connectPort)
     {
         var owner = PortOwner.Describe(connectPort);
@@ -3385,8 +3395,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                         logger.LogWarning("Season 6.3 had already exited without confirming saved player progress (realmsSaved=false); proceeding with restart.");
                     }
 
-                    var rawConnectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
-            var connectPort = DeveloperFolderPortPlanner.ApplyOffset(rawConnectPort, options.FolderPortOffset);
+                    var connectPort = ResolveConnectServerPort(LoadLiveHostSettings(options), options);
                     var adminPort = Uri.TryCreate(this.SeasonSixAdminUrl(), UriKind.Absolute, out var aUri) ? aUri.Port : 0;
                     if (hadPrimaryProcess && !await this.WaitForPortsClosedAfterStopAsync(connectPort, adminPort, cancellationToken).ConfigureAwait(false))
                     {
@@ -4447,8 +4456,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 }
                 else
                 {
-                    var rawConnectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
-            var connectPort = DeveloperFolderPortPlanner.ApplyOffset(rawConnectPort, options.FolderPortOffset);
+                    var connectPort = ResolveConnectServerPort(LoadLiveHostSettings(options), options);
                     var adminPort = Uri.TryCreate(this.SeasonSixAdminUrl(), UriKind.Absolute, out var s6PostAdminUri) ? s6PostAdminUri.Port : 0;
                     await InstallerAdminPort.ReleaseAsync(adminPort).ConfigureAwait(false);
                     if (await IsAnyPortOpenAsync(connectPort, adminPort, cancellationToken).ConfigureAwait(false))
@@ -7870,8 +7878,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             var standalone = this.IsStandaloneSharedHostMode();
             var s6Enabled = this.IsSeasonSixEnabled();
             var s9Enabled = this.IsSeasonNineEnabled();
-            var rawConnectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
-            var connectPort = DeveloperFolderPortPlanner.ApplyOffset(rawConnectPort, options.FolderPortOffset);
+            var connectPort = ResolveConnectServerPort(LoadLiveHostSettings(options), options);
             progress.SetPhase(LaunchPhase.Preparing, "Preparing");
             StepDone("reading the settings");
             var liveSettings = this.EffectiveHostSettings();
@@ -9246,8 +9253,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                         $"Tiến trình {label} chưa thoát."));
             }
 
-            var rawConnectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
-            var connectPort = DeveloperFolderPortPlanner.ApplyOffset(rawConnectPort, options.FolderPortOffset);
+            var connectPort = ResolveConnectServerPort(LoadLiveHostSettings(options), options);
             var adminPort = Uri.TryCreate(standalone ? this.SharedHostAdminUrl() : this.SeasonSixAdminUrl(), UriKind.Absolute, out var aUri) ? aUri.Port : 0;
             _ = await this.WaitForPortsClosedAfterStopAsync(connectPort, adminPort, cancellationToken).ConfigureAwait(false);
             restartPrimary = true;
@@ -9427,8 +9433,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         {
             try
             {
-                var rawConnectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
-            var connectPort = DeveloperFolderPortPlanner.ApplyOffset(rawConnectPort, options.FolderPortOffset);
+                var connectPort = ResolveConnectServerPort(LoadLiveHostSettings(options), options);
                 await this.StopLeftoverPidFileAsync(this.ServerPidFile, connectPort, label, linked.Token).ConfigureAwait(false);
                 if (await IsPortOpenAsync(connectPort, linked.Token).ConfigureAwait(false))
                 {
@@ -9648,7 +9653,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
         start.Environment["ASPNETCORE_URLS"] = adminUrl;
         start.Environment[HostSettingsStore.LauncherWebPortVariableName] = options.WebPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        if (options.FolderPortOffset > 0 && !start.Environment.ContainsKey(DeveloperFolderPortPlanner.EnvironmentVariableName))
+        if (options.FolderPortOffset > 0)
         {
             start.Environment[DeveloperFolderPortPlanner.EnvironmentVariableName] = options.FolderPortOffset.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }

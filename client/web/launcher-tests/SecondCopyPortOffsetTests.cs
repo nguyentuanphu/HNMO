@@ -57,4 +57,26 @@ public sealed class SecondCopyPortOffsetTests
         Assert.That(DeveloperFolderPortPlanner.ApplyOffset(45980, custom.PortOffset), Is.EqualTo(47980));
         Assert.That(DeveloperFolderPortPlanner.ApplyOffset(45901, defaults.PortOffset), Is.EqualTo(45901));
     }
+
+    [Test]
+    public void ResolveConnectServerPort_WhenLiveIsNull_DoesNotDoubleShiftAlreadyShiftedOptions()
+    {
+        var alreadyShiftedOptions = new LauncherOptions
+        {
+            ConnectServerPort = 46406,
+            FolderPortOffset = 2000,
+            StandaloneSharedHostMode = true,
+        };
+        string AdminAt(int offset, int? port) => $"http://127.0.0.1:{(port ?? 8095) + offset}";
+
+        var s6 = Program.BuildRealmSources(live: null, alreadyShiftedOptions, AdminAt).Single(r => r.Realm == HnmoSeasonInstance.SeasonSix);
+        var shared = Program.BuildSharedHostSource(live: null, alreadyShiftedOptions, AdminAt)!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GameLauncher.ResolveConnectServerPort(live: null, alreadyShiftedOptions), Is.EqualTo(46406));
+            Assert.That(s6.ConnectServerPort, Is.EqualTo(46406));
+            Assert.That(shared.ConnectServerPort, Is.EqualTo(46406));
+        });
+    }
 }
