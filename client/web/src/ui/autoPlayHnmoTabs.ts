@@ -1488,7 +1488,7 @@ export class AutoPlayHnmoTabs {
           return;
         }
         if (new TextEncoder().encode(name).length > 14) {
-          this.extraItemError = tx('Item name must be 14 UTF-8 bytes or fewer.', 'Tên vật phẩm tối đa 14 byte UTF-8.');
+          this.extraItemError = tx('This item name is too long.', 'Tên vật phẩm quá dài.');
           this.render();
           return;
         }
