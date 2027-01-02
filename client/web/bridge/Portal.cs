@@ -1280,6 +1280,14 @@ internal sealed class Portal(
             return;
         }
 
+        var effectiveSeason = string.IsNullOrWhiteSpace(resolvedSeason) ? this.ResolveDefaultRealmKey() : resolvedSeason.Trim().ToLowerInvariant();
+        if (!string.IsNullOrWhiteSpace(realm)
+            && !string.Equals(realm, effectiveSeason, StringComparison.OrdinalIgnoreCase))
+        {
+            await AnswerLiveErrorAsync(context, StatusCodes.Status403Forbidden, "wrong_season").ConfigureAwait(false);
+            return;
+        }
+
         var apiKey = this.ResolveApiKeyForSeason(resolvedSeason);
         if (string.IsNullOrEmpty(apiKey))
         {
@@ -1288,9 +1296,9 @@ internal sealed class Portal(
         }
 
         var stopping = context.RequestServices.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
-        using var opening = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, stopping);
+        using var opening = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, stopping, session.RevokedToken, session.StreamRevokedToken);
         opening.CancelAfter(TimeSpan.FromSeconds(10));
-        var upstreamUrl = $"api/website/live-events/stream?realm={Uri.EscapeDataString(realm)}&roomId={Uri.EscapeDataString(roomId)}";
+        var upstreamUrl = $"api/website/live-events/stream?realm={Uri.EscapeDataString(effectiveSeason)}&roomId={Uri.EscapeDataString(roomId)}";
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(new Uri(baseUrlOverride ?? options.EffectiveApiBaseUrl), upstreamUrl));
         request.Headers.Add("X-Api-Key", apiKey);
         request.Headers.Add("X-HNMO-Player-Login", session.LoginName);
@@ -1306,7 +1314,7 @@ internal sealed class Portal(
 
         await using var frames = await response.Content.ReadAsStreamAsync(context.RequestAborted).ConfigureAwait(false);
         using var socket = await context.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, stopping);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, stopping, session.RevokedToken, session.StreamRevokedToken);
         using var sending = new SemaphoreSlim(1, 1);
 
         var listener = Task.Run(async () =>

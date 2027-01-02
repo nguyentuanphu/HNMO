@@ -244,6 +244,35 @@ public sealed class SharedEventObserverTests
         });
     }
 
+    [Test]
+    public async Task ConcurrentJoins_NeverExceedMaxEventSpectators_AndWrongSeasonRefusedAsync()
+    {
+        var s6Room = new SharedEventRoom(new EventRoomKey("s6", SpectatableEventKind.BloodCastle, 4), 14, "Blood Castle", "Huyết Lâu");
+        var s9Room = new SharedEventRoom(new EventRoomKey("s9", SpectatableEventKind.BloodCastle, 4), 14, "Blood Castle", "Huyết Lâu");
+        var hub = new EventSpectatorFanoutHub(enabled: true, maxEventSpectators: 3, maxSpectatorsPerRoom: 3);
+        hub.OpenRoom(s6Room);
+        hub.OpenRoom(s9Room);
+
+        // Session asking for s9 room with s6 realm key is refused.
+        var wrongSeason = hub.Join("s6", s9Room.Key.RoomId);
+        Assert.Multiple(() =>
+        {
+            Assert.That(wrongSeason.Accepted, Is.False);
+            Assert.That(wrongSeason.ErrorCode, Is.EqualTo("room_not_found"));
+        });
+
+        // 10 parallel joins against global cap 3 must admit strictly 3 viewers.
+        var results = await Task.WhenAll(Enumerable.Range(0, 10).Select(i =>
+            Task.Run(() => hub.Join(i % 2 == 0 ? "s6" : "s9", i % 2 == 0 ? s6Room.Key.RoomId : s9Room.Key.RoomId))));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(results.Count(r => r.Accepted), Is.EqualTo(3));
+            Assert.That(results.Count(r => !r.Accepted && r.ErrorCode == "cap_reached"), Is.EqualTo(7));
+            Assert.That(s6Room.ViewerCount + s9Room.ViewerCount, Is.EqualTo(3));
+        });
+    }
+
     private static async Task<List<LiveSpectatorFrame>> ReadFramesAsync(EventViewerSubscription sub, int count)
     {
         var list = new List<LiveSpectatorFrame>(count);

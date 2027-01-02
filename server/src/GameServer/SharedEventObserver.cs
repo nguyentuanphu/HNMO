@@ -39,7 +39,7 @@ public enum SpectatableEventKind
 public readonly record struct EventRoomKey(string RealmKey, SpectatableEventKind Kind, int Level, int InstanceIndex = 0)
 {
     /// <summary>Gets the compact URL-safe room identifier.</summary>
-    public string RoomId => $"{this.Kind.ToString().ToLowerInvariant()}-{this.Level}-{this.InstanceIndex}";
+    public string RoomId => $"{this.RealmKey.ToLowerInvariant()}-{this.Kind.ToString().ToLowerInvariant()}-{this.Level}-{this.InstanceIndex}";
 }
 
 /// <summary>Snapshot metrics for one live event room.</summary>
@@ -559,6 +559,7 @@ public sealed class EventSpectatorFanoutHub
     /// <summary>Gets the shared host-local hub instance used by GameServer and AdminPanel <c>/live-view</c>.</summary>
     public static EventSpectatorFanoutHub Default { get; } = new();
 
+    private readonly object _joinGate = new();
     private readonly ConcurrentDictionary<string, SharedEventRoom> _rooms = new(StringComparer.OrdinalIgnoreCase);
     private volatile bool _enabled;
     private long _capRejections;
@@ -625,22 +626,27 @@ public sealed class EventSpectatorFanoutHub
             return new EventViewerJoinResult(false, null, "room_not_found");
         }
 
-        var totalViewers = this._rooms.Values.Sum(r => r.ViewerCount);
-        if (totalViewers >= this.MaxEventSpectators)
+        EventViewerSubscription? sub;
+        string? err;
+        lock (this._joinGate)
         {
-            Interlocked.Increment(ref this._capRejections);
-            return new EventViewerJoinResult(false, null, "cap_reached");
-        }
-
-        var sub = room.TrySubscribe(this.MaxSpectatorsPerRoom, out var err);
-        if (sub is null)
-        {
-            if (err == "cap_reached")
+            var totalViewers = this._rooms.Values.Sum(r => r.ViewerCount);
+            if (totalViewers >= this.MaxEventSpectators)
             {
                 Interlocked.Increment(ref this._capRejections);
+                return new EventViewerJoinResult(false, null, "cap_reached");
             }
 
-            return new EventViewerJoinResult(false, null, err ?? "room_not_found");
+            sub = room.TrySubscribe(this.MaxSpectatorsPerRoom, out err);
+            if (sub is null)
+            {
+                if (err == "cap_reached")
+                {
+                    Interlocked.Increment(ref this._capRejections);
+                }
+
+                return new EventViewerJoinResult(false, null, err ?? "room_not_found");
+            }
         }
 
         return new EventViewerJoinResult(true, sub, null);
