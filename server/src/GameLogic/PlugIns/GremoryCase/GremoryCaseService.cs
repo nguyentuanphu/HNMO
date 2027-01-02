@@ -257,6 +257,7 @@ public static class GremoryCaseService
     public static string ErrorCode(GremoryCaseClaimError error) => error switch
     {
         GremoryCaseClaimError.NotLoaded => "notLoaded",
+        GremoryCaseClaimError.WindowOpen => "windowOpen",
         GremoryCaseClaimError.NotFound => "notFound",
         GremoryCaseClaimError.Gone => "gone",
         GremoryCaseClaimError.NoSpace => "noSpace",
@@ -307,6 +308,7 @@ public static class GremoryCaseService
     {
         GremoryCaseClaimError.None => Text(player, "The reward is in your bag.", "Phần thưởng đã vào túi đồ."),
         GremoryCaseClaimError.NotLoaded => Text(player, "The Gremory Case isn't loaded yet. Open it again.", "Kho Thưởng Gremory chưa được tải. Hãy mở lại."),
+        GremoryCaseClaimError.WindowOpen => Text(player, "Put the items from the other window back into your bag first.", "Hãy cất vật phẩm ở cửa sổ khác vào túi đồ trước."),
         GremoryCaseClaimError.NotFound => Text(player, "This reward wasn't found.", "Không tìm thấy phần thưởng này."),
         GremoryCaseClaimError.Gone => Text(player, "This reward no longer exists (claimed, removed or expired).", "Phần thưởng này không còn (đã nhận, đã xoá hoặc hết hạn)."),
         GremoryCaseClaimError.NoSpace => Text(player, "Not enough space in your bag.", "Túi đồ không đủ chỗ."),

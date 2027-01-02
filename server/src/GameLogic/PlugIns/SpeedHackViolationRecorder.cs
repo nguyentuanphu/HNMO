@@ -97,7 +97,7 @@ internal sealed class SpeedHackViolationRecorder
         if (sanction.BanAccount)
         {
             await SeasonSharedAccounts.TryChangeSharedAccountAsync(player, static account => account.State = AccountState.Banned).ConfigureAwait(false);
-            await player.SaveProgressAsync().ConfigureAwait(false);
+            await player.SaveProgressOnceNothingIsOfferedAsync().ConfigureAwait(false);
         }
 
         if (sanction.BanAccount || sanction.DisconnectPlayer)

@@ -166,7 +166,7 @@ internal static class EventRewardLedger
     private static async ValueTask<IReadOnlyList<(Guid Id, string Payload)>> DeliverLockedAsync(Player player, Guid accountId, string kind, Func<string, ValueTask<bool>> give)
     {
         var delivered = new List<(Guid Id, string Payload)>();
-        if (AssetOperationCommitter.IsUncertain(accountId))
+        if (AssetOperationCommitter.IsUncertain(accountId) || !player.IsEveryItemStored)
         {
             return delivered;
         }

@@ -33,6 +33,9 @@ public enum GremoryCaseClaimError
 
     /// <summary>The database didn't take the claim; nothing changed (or the outcome is still being checked).</summary>
     SaveFailed,
+
+    /// <summary>Another window still holds unstored items (e.g. mix window after closing backup).</summary>
+    WindowOpen,
 }
 
 /// <summary>
@@ -153,6 +156,11 @@ public static class GremoryCaseClaim
         if (inventory.CheckInvSpace(temporary) is not { } slot)
         {
             return GremoryCaseClaimError.NoSpace;
+        }
+
+        if (!player.IsEveryItemStored)
+        {
+            return GremoryCaseClaimError.WindowOpen;
         }
 
         var activity = ActivityLog.ActivityLogPlugIn.Get(player.GameContext);

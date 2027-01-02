@@ -1116,6 +1116,15 @@ public class CastleSiegeContext : IEventStateProvider
     /// <returns>Whether the registration still exists, and the updated mark count; <see langword="null"/> if it wasn't changed.</returns>
     internal async ValueTask<(bool IsRegistered, int? Marks)> IncrementMarksAsync(CastleSiegeGuildRegistration registration, Player player, Func<ValueTask> takeItem)
     {
+        if (!player.IsEveryItemStored)
+        {
+            var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            await player.ShowBlueMessageAsync(isVi
+                ? "Hãy cất vật phẩm ở cửa sổ khác vào túi đồ trước."
+                : "Put the items from the other window back into your bag first.").ConfigureAwait(false);
+            return (true, null);
+        }
+
         // What the player did before is saved first. So a refused mark costs nothing but itself.
         if (player.Account is not { } account || !await player.SaveProgressAsync().ConfigureAwait(false))
         {
