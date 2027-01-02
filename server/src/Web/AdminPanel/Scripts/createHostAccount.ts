@@ -445,6 +445,7 @@ async function checkStatus(): Promise<void> {
     }
     const data = (await res.json()) as StatusResponse;
     if (data.hostAccountReady || (data.databaseReady && !data.needsFirstAccount)) {
+      clearDraft();
       location.replace('/login');
       return;
     }
@@ -549,6 +550,7 @@ async function handleGoogleStart(event: Event): Promise<void> {
 
     const data = (await res.json().catch(() => ({}))) as CreateAccountResponse;
     if (res.ok && typeof data.redirectUrl === 'string' && isSafeRedirectUrl(data.redirectUrl)) {
+      clearDraft();
       location.assign(data.redirectUrl);
       return;
     }
@@ -661,6 +663,7 @@ async function handleSubmit(event: Event): Promise<void> {
         ? data.redirectUrl
         : '/finish-setup';
       window.setTimeout(() => {
+        clearDraft();
         location.assign(target);
       }, siteKey === 'haWebsiteManual' ? 6000 : 800);
       return;
@@ -726,6 +729,64 @@ async function runCookiePreflight(): Promise<void> {
   }
 }
 
+const DRAFT_KEY = 'hnmo.createHostDraft';
+
+interface CreateHostDraft {
+  serverName?: string;
+  loginName?: string;
+  disclaimerChecked?: boolean;
+  offlineOpen?: boolean;
+}
+
+function saveDraft(): void {
+  try {
+    const serverName = byId<HTMLInputElement>('haServerName')?.value ?? '';
+    const loginName = byId<HTMLInputElement>('haName')?.value ?? '';
+    const disclaimerChecked = byId<HTMLInputElement>('haDisclaimerCheck')?.checked === true;
+    const section = byId('haOfflineSection');
+    const offlineOpen = section ? !section.classList.contains('d-none') : false;
+    const draft: CreateHostDraft = { serverName, loginName, disclaimerChecked, offlineOpen };
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+  } catch {
+    // Storage unavailable (e.g. private browsing).
+  }
+}
+
+function restoreDraft(): void {
+  try {
+    const raw = sessionStorage.getItem(DRAFT_KEY);
+    if (!raw) return;
+    const draft = JSON.parse(raw) as CreateHostDraft;
+    const serverEl = byId<HTMLInputElement>('haServerName');
+    if (serverEl && typeof draft.serverName === 'string' && draft.serverName.length > 0 && serverEl.value === '') {
+      serverEl.value = draft.serverName;
+    }
+    const nameEl = byId<HTMLInputElement>('haName');
+    if (nameEl && typeof draft.loginName === 'string' && draft.loginName.length > 0) {
+      nameEl.value = draft.loginName;
+    }
+    if (draft.offlineOpen) {
+      setOfflineExpanded(true);
+    }
+    const checkEl = byId<HTMLInputElement>('haDisclaimerCheck');
+    if (checkEl && draft.disclaimerChecked === true) {
+      agreementOpened = true;
+      checkEl.checked = true;
+      setActionButtonsEnabled();
+    }
+  } catch {
+    // Ignore damaged draft data.
+  }
+}
+
+function clearDraft(): void {
+  try {
+    sessionStorage.removeItem(DRAFT_KEY);
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
 export function initCreateHostAccount(): void {
   if (initialized) return;
   initialized = true;
@@ -749,11 +810,16 @@ export function initCreateHostAccount(): void {
   }
 
   initAgreement();
+  restoreDraft();
+  byId('haServerName')?.addEventListener('input', saveDraft);
+  byId('haName')?.addEventListener('input', saveDraft);
+  byId('haDisclaimerCheck')?.addEventListener('change', saveDraft);
 
   byId('haOfflineToggle')?.addEventListener('click', () => {
     const section = byId('haOfflineSection');
     const isHidden = section ? section.classList.contains('d-none') : true;
     setOfflineExpanded(isHidden);
+    saveDraft();
     if (isHidden) {
       byId<HTMLInputElement>('haName')?.focus();
     }
