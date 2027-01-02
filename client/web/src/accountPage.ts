@@ -47,6 +47,9 @@ interface AccountSnapshot {
   vipEnabled?: boolean;
   cashShopEnabled?: boolean;
   escrowShown?: boolean;
+  giftCodesEnabled?: boolean;
+  resetsEnabled?: boolean;
+  accountSafetyEnabled?: boolean;
   topUpShown?: boolean;
   vipNameEn?: string;
   vipNameVi?: string;
@@ -106,7 +109,7 @@ let liveView: LiveCharacterViewHandle | null = null;
 let liveViewPromise: Promise<LiveCharacterViewHandle> | null = null;
 let afkCompanion: AccountAfkCompanionHandle | null = null;
 let afkCompanionPromise: Promise<AccountAfkCompanionHandle> | null = null;
-let afkCompanionHidden = false;
+let afkCompanionHidden = true;
 let txHistory: AccountTransactionHistory | null = null;
 
 const failedModuleLoads = new Map<string, number>();
@@ -911,8 +914,26 @@ function translate(): void {
   if (pwdForm) pwdForm.hidden = !snapshot;
 }
 
+function sectionIsHidden(id: string): boolean {
+  if (id === 'vip' && snapshot?.vipEnabled === false) return true;
+  if (id === 'escrow' && snapshot?.escrowShown === false) return true;
+  if (id === 'resets' && snapshot?.resetsEnabled === false) return true;
+  if (id === 'security' && snapshot?.accountSafetyEnabled === false) return true;
+  if (id === 'afk-companion' && afkCompanionHidden) return true;
+  return false;
+}
+
 function visibleAccountSections() {
-  return accountSections().filter(s => !(s.id === 'vip' && snapshot?.vipEnabled === false) && !(s.id === 'afk-companion' && afkCompanionHidden));
+  return accountSections().filter(s => !sectionIsHidden(s.id));
+}
+
+function applyLegacySectionVisibility(): void {
+  const giftEl = document.getElementById('gift');
+  if (giftEl) giftEl.hidden = !snapshot || snapshot.giftCodesEnabled === false;
+  const resetsEl = document.getElementById('resets');
+  if (resetsEl) resetsEl.hidden = !snapshot || snapshot.resetsEnabled === false;
+  const safetyEl = document.getElementById('safety');
+  if (safetyEl) safetyEl.hidden = !snapshot || snapshot.accountSafetyEnabled === false;
 }
 
 function renderNavigation(): void {
@@ -920,20 +941,20 @@ function renderNavigation(): void {
   nav.hidden = !snapshot; nav.replaceChildren();
   const sections = accountSections();
   const visibleSections = visibleAccountSections();
-  const vipHidden = snapshot?.vipEnabled === false;
   if (!visibleSections.some(s => s.id === active)) active = visibleSections[0]?.id ?? 'overview';
   for (const section of sections) {
     if (section.element.parentElement !== element('accountPanels')) element('accountPanels').append(section.element);
     section.element.dataset.accountPanel = section.id;
     const item = node('button', section.label[language]); item.type = 'button'; item.title = t('sectionHint');
     item.dataset.accountSection = section.id;
-    const isHidden = (section.id === 'vip' && vipHidden) || (section.id === 'afk-companion' && afkCompanionHidden);
+    const isHidden = sectionIsHidden(section.id);
     item.hidden = isHidden;
     item.setAttribute('aria-controls', section.element.id);
     item.setAttribute('aria-current', String(section.id === active));
     item.addEventListener('click', () => { void openSection(section.id); }); nav.append(item);
     section.element.hidden = !snapshot || section.id !== active || isHidden;
   }
+  applyLegacySectionVisibility();
   mobileNavigation.update(visibleSections, active, snapshot !== null);
 }
 
@@ -1049,7 +1070,8 @@ async function refresh(page = 0): Promise<boolean> {
     for (const escrowTab of document.querySelectorAll<HTMLElement>('[data-account-section="escrow"], [data-mobile-section="escrow"]')) {
       escrowTab.hidden = escrowHidden;
     }
-    if (escrowHidden && active === 'escrow') active = 'overview';
+    if (sectionIsHidden(active)) active = 'overview';
+    applyLegacySectionVisibility();
     void loadDashboardRealms();
     translate(); return true;
   } catch (error) {
@@ -1064,13 +1086,18 @@ async function refresh(page = 0): Promise<boolean> {
 
 function sectionFromHash(): string {
   const hash = isLiveAddress() ? 'live-view' : location.hash.slice(1);
-  const requested = ({ gift: 'rewards', safety: 'security', play: 'overview' } as Readonly<Record<string, string>>)[hash] ?? hash;
+  const querySection = (() => {
+    try { return (new URLSearchParams(location.search).get('section') ?? '').trim().toLowerCase(); } catch { return ''; }
+  })();
+  const raw = hash || querySection;
+  const requested = ({ gift: 'rewards', safety: 'security', play: 'overview' } as Readonly<Record<string, string>>)[raw] ?? raw;
   return visibleAccountSections().some(s => s.id === requested) ? requested : 'overview';
 }
 
 async function showSignedIn(): Promise<void> {
   element('accountLoginPanel').hidden = true; element('accountRegistration').hidden = true;
-  for (const id of ['play', 'gift', 'resets', 'safety']) element(id).hidden = false;
+  element('play').hidden = false;
+  applyLegacySectionVisibility();
   element('accountDashboard').hidden = false; element('accountPanels').hidden = false; element('accountToolbar').hidden = false;
   element('accountDashboard').classList.add('authenticated');
   element('registerForm').hidden = true;
