@@ -13,8 +13,8 @@
     <h1 class="mb-0">@L("Auto Play", "Tự động chơi")</h1>
     <InfoTip WhatItChangesEn="Controls who can use Auto Play (Z / Alt+Z) and Auto Play after you leave the game (/offlevel), plus Zen costs."
              WhatItChangesVi="Chọn ai được dùng Tự động chơi (Z / Alt+Z) và Tự động chơi khi đã thoát game (/offlevel), cùng mức phí Zen."
-             ImpactEn="Applies immediately to player Auto Play eligibility; on Classic 0.97d, the host can switch it on here or in Classic Quirks."
-             ImpactVi="Áp dụng ngay cho quyền dùng Tự động chơi của người chơi; ở Classic 0.97d, chủ server có thể bật ở đây hoặc trong Quirk Classic."
+             ImpactEn="Applies immediately to player Auto Play eligibility on every season, including Classic 0.97d."
+             ImpactVi="Áp dụng ngay cho quyền dùng Tự động chơi ở mọi season, gồm cả Classic 0.97d."
              RequiresRestart="false" />
 </div>
 <PageHelp Text="@L("Decide who may let a character fight by itself, and what it costs.", "Chọn ai được để nhân vật tự đánh và mức phí.")">
@@ -25,28 +25,6 @@
 </PageHelp>
 
 <p class="text-muted" id="autoplay-default-off-note">@L("Players start Auto Play themselves in the game. Here you decide who may.", "Người chơi tự bật Tự động chơi trong game. Ở đây bạn chọn ai được dùng.")</p>
-
-@if (this._isClassicRealm && !this._isLoading)
-{
-    <p class="small mb-2" id="classic-autoplay-status">
-        @if (this._muHelperEnabled && this._classicQuirksAutoPlayEnabled)
-        {
-            @L("Classic Auto Play is ON now (via both this page and ", "Tự động chơi ở Classic hiện đang BẬT (do cả trang này và ")<a href="/classic-quirks#c97-muhelper">@L("Classic Quirks", "Quirk Classic")</a>@L(").", ").")
-        }
-        else if (this._muHelperEnabled)
-        {
-            @L("Classic Auto Play is ON now (via this page; ", "Tự động chơi ở Classic hiện đang BẬT (do trang này; ")<a href="/classic-quirks#c97-muhelper">@L("Classic Quirks", "Quirk Classic")</a>@L(" is OFF).", " đang TẮT).")
-        }
-        else if (this._classicQuirksAutoPlayEnabled)
-        {
-            @L("Classic Auto Play is ON now (via ", "Tự động chơi ở Classic hiện đang BẬT (do ")<a href="/classic-quirks#c97-muhelper">@L("Classic Quirks", "Quirk Classic")</a>@L(").", ").")
-        }
-        else
-        {
-            @L("Classic Auto Play is OFF now (both this page and ", "Tự động chơi ở Classic hiện đang TẮT (cả trang này và ")<a href="/classic-quirks#c97-muhelper">@L("Classic Quirks", "Quirk Classic")</a>@L(" are OFF).", " đều TẮT).")
-        }
-    </p>
-}
 
 @if (this._isLoading || this._configuration is not { } cfg)
 {

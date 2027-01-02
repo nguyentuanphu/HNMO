@@ -12,6 +12,7 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlayerActions.Character;
@@ -125,16 +126,24 @@ public sealed class PlayerRankingPlugIn :
             return;
         }
 
+        var showBots = BotFairnessRules.ShouldShowBotsOnRankings(player.GameContext);
         var snapshot = cfg.EnableRankings
-            ? await this.GetOrRefreshSnapshotAsync(player.GameContext, cfg, topCount).ConfigureAwait(false)
-            : new CachedSnapshot(DateTimeOffset.UtcNow, topCount, false, false, false, false, false, [], [], [], [], [], []);
+            ? await this.GetOrRefreshSnapshotAsync(player.GameContext, cfg, topCount, showBots).ConfigureAwait(false)
+            : new CachedSnapshot(DateTimeOffset.UtcNow, topCount, false, false, false, false, false, false, [], [], [], [], [], []);
 
         var onlinePlayers = await player.GameContext.GetPlayersAsync().ConfigureAwait(false);
-        var onlineNames = new HashSet<string>(
+        var realOnlineNames = new HashSet<string>(
             onlinePlayers
                 .Where(p => p.SelectedCharacter is not null && p.Account?.IsBot != true)
                 .Select(p => p.SelectedCharacter!.Name),
             StringComparer.OrdinalIgnoreCase);
+        var rankingOnlineNames = showBots
+            ? new HashSet<string>(
+                onlinePlayers
+                    .Where(p => p.SelectedCharacter is not null)
+                    .Select(p => p.SelectedCharacter!.Name),
+                StringComparer.OrdinalIgnoreCase)
+            : realOnlineNames;
 
         var characters = snapshot.Characters.Select((c, index) => new
         {
@@ -144,7 +153,7 @@ public sealed class PlayerRankingPlugIn :
             level = c.Level,
             masterLevel = c.MasterLevel,
             resets = c.Resets,
-            online = cfg.ShowOnlineStatus && onlineNames.Contains(c.Name),
+            online = cfg.ShowOnlineStatus && rankingOnlineNames.Contains(c.Name),
         }).ToList();
 
         var byClass = cfg.ShowClassRankings
@@ -159,7 +168,7 @@ public sealed class PlayerRankingPlugIn :
                     level = c.Level,
                     masterLevel = c.MasterLevel,
                     resets = c.Resets,
-                    online = cfg.ShowOnlineStatus && onlineNames.Contains(c.Name),
+                    online = cfg.ShowOnlineStatus && rankingOnlineNames.Contains(c.Name),
                 }).ToList(),
             }).ToList()
             : [];
@@ -174,7 +183,7 @@ public sealed class PlayerRankingPlugIn :
                 masterLevel = c.MasterLevel,
                 resets = c.Resets,
                 defeatedPlayers = c.DefeatedPlayers,
-                online = cfg.ShowOnlineStatus && onlineNames.Contains(c.Name),
+                online = cfg.ShowOnlineStatus && realOnlineNames.Contains(c.Name),
             }).ToList()
             : [];
 
@@ -188,12 +197,12 @@ public sealed class PlayerRankingPlugIn :
                 masterLevel = c.MasterLevel,
                 resets = c.Resets,
                 playMinutes = c.PlayMinutes,
-                online = cfg.ShowOnlineStatus && onlineNames.Contains(c.Name),
+                online = cfg.ShowOnlineStatus && realOnlineNames.Contains(c.Name),
             }).ToList()
             : [];
 
         var online = cfg.ShowOnlineLeaderboard
-            ? PlayerRankingEngine.BuildOnlineRanking(onlinePlayers, topCount, excludeBots: true)
+            ? PlayerRankingEngine.BuildOnlineRanking(onlinePlayers, topCount, excludeBots: !showBots)
             : [];
 
         var myName = player.SelectedCharacter?.Name ?? string.Empty;
@@ -499,7 +508,8 @@ public sealed class PlayerRankingPlugIn :
     private static async ValueTask<IReadOnlyList<ClassBoardEntry>> LoadByClassRankingsAsync(
         IGameContext gameContext,
         IPlayerContext context,
-        int perClassCount)
+        int perClassCount,
+        bool includeBots)
     {
         var allClasses = gameContext.Configuration.CharacterClasses.ToList();
         var activeById = allClasses
@@ -547,7 +557,8 @@ public sealed class PlayerRankingPlugIn :
                 Stats.Level.Id,
                 Stats.MasterLevel.Id,
                 Stats.Resets.Id,
-                perClassCount).ConfigureAwait(false);
+                perClassCount,
+                includeBots).ConfigureAwait(false);
             var entries = rows
                 .Select(c => new CharacterEntry(c.Name, c.CharacterClassName, c.Level, c.MasterLevel, c.Resets))
                 .ToList();
@@ -608,19 +619,20 @@ public sealed class PlayerRankingPlugIn :
         return (defeated, playTime);
     }
 
-    private async Task<CachedSnapshot> GetOrRefreshSnapshotAsync(IGameContext gameContext, PlayerRankingConfiguration cfg, int topCount)
+    private async Task<CachedSnapshot> GetOrRefreshSnapshotAsync(IGameContext gameContext, PlayerRankingConfiguration cfg, int topCount, bool showBots)
     {
-        static bool Matches(CachedSnapshot s, PlayerRankingConfiguration cfg, int topCount) =>
+        static bool Matches(CachedSnapshot s, PlayerRankingConfiguration cfg, int topCount, bool showBots) =>
             s.TopCount == topCount
             && s.ShowByClass == cfg.ShowClassRankings
             && s.ShowDefeated == cfg.ShowDefeatedRankings
             && s.ShowPlayTime == cfg.ShowPlayTimeRankings
             && s.ShowGuilds == cfg.ShowGuildRankings
-            && s.ShowEvents == cfg.ShowEventRankings;
+            && s.ShowEvents == cfg.ShowEventRankings
+            && s.ShowBots == showBots;
 
         var cacheSpan = TimeSpan.FromSeconds(Math.Clamp(cfg.CacheSeconds, 0, 300));
         var now = DateTimeOffset.UtcNow;
-        if (this._cached is { } existing && Matches(existing, cfg, topCount) && cacheSpan > TimeSpan.Zero && now - existing.UpdatedAtUtc < cacheSpan)
+        if (this._cached is { } existing && Matches(existing, cfg, topCount, showBots) && cacheSpan > TimeSpan.Zero && now - existing.UpdatedAtUtc < cacheSpan)
         {
             return existing;
         }
@@ -628,19 +640,19 @@ public sealed class PlayerRankingPlugIn :
         await this._cacheLock.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (this._cached is { } fresh && Matches(fresh, cfg, topCount) && cacheSpan > TimeSpan.Zero && DateTimeOffset.UtcNow - fresh.UpdatedAtUtc < cacheSpan)
+            if (this._cached is { } fresh && Matches(fresh, cfg, topCount, showBots) && cacheSpan > TimeSpan.Zero && DateTimeOffset.UtcNow - fresh.UpdatedAtUtc < cacheSpan)
             {
                 return fresh;
             }
 
             using var context = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration);
-            var charRows = await context.GetCharacterRankingAsync(Stats.Level.Id, Stats.MasterLevel.Id, Stats.Resets.Id, topCount).ConfigureAwait(false);
+            var charRows = await context.GetCharacterRankingAsync(Stats.Level.Id, Stats.MasterLevel.Id, Stats.Resets.Id, topCount, showBots).ConfigureAwait(false);
             var characters = charRows
                 .Select(c => new CharacterEntry(c.Name, c.CharacterClassName, c.Level, c.MasterLevel, c.Resets))
                 .ToList();
 
             var byClass = cfg.ShowClassRankings
-                ? await LoadByClassRankingsAsync(gameContext, context, Math.Min(10, topCount)).ConfigureAwait(false)
+                ? await LoadByClassRankingsAsync(gameContext, context, Math.Min(10, topCount), showBots).ConfigureAwait(false)
                 : [];
 
             var statsStore = this.GetStatsStore(cfg);
@@ -664,6 +676,7 @@ public sealed class PlayerRankingPlugIn :
                 cfg.ShowPlayTimeRankings,
                 cfg.ShowGuildRankings,
                 cfg.ShowEventRankings,
+                showBots,
                 characters,
                 byClass,
                 defeated,
@@ -689,6 +702,7 @@ public sealed class PlayerRankingPlugIn :
         bool ShowPlayTime,
         bool ShowGuilds,
         bool ShowEvents,
+        bool ShowBots,
         IReadOnlyList<CharacterEntry> Characters,
         IReadOnlyList<ClassBoardEntry> ByClass,
         IReadOnlyList<DefeatedEntry> Defeated,

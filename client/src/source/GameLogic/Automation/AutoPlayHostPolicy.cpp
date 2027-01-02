@@ -1220,27 +1220,6 @@ std::optional<AutoPlayHostPolicy> ParseAutoPlayHostPolicyJson(std::string_view j
     return policy;
 }
 
-AutoPlayHostPolicy EnforceClassicAutoPlayGuard(const AutoPlayHostPolicy& policy)
-{
-    AutoPlayHostPolicy guarded = policy;
-    guarded.classicAutoPlayLockedOff = true;
-    guarded.unifiedSingleWindow = true;
-    guarded.paidLockActive = false;
-    guarded.enforceFeatureGates = false;
-    guarded.smartLootFilter.neverDropProtectedItems = true;
-
-    if (IsClassicRealmOrTier(guarded))
-    {
-        guarded.tierMode = AutoPlayTierMode::Classic;
-        guarded.enabled = false;
-        guarded.offAttack.enabled = false;
-    }
-
-    auto& allowed = guarded.hostLimits.allowedRealms;
-    allowed.erase(std::remove(allowed.begin(), allowed.end(), std::string("classic")), allowed.end());
-    return guarded;
-}
-
 AutoPlayActivationResult EvaluateAutoPlayClientActivation(const AutoPlayHostPolicy& policy,
                                                           int currentMapId,
                                                           int characterLevel,
@@ -1255,12 +1234,6 @@ AutoPlayActivationResult EvaluateAutoPlayClientActivation(const AutoPlayHostPoli
     const auto validation = ValidateAutoPlayHostPolicy(policy);
     if (!validation.valid)
         return fail(validation.reasonCode, validation.errorEn, validation.errorVi, false);
-
-    if (IsClassicRealmOrTier(policy))
-        return fail("classic_autoplay_locked_off",
-                    "AutoPlay is permanently disabled on Classic 0.97d.",
-                    "AutoPlay bị khóa vĩnh viễn trên server Classic 0.97d.",
-                    false);
 
     if (!policy.enabled)
         return fail("autoplay_disabled_by_host",

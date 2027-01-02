@@ -35,6 +35,7 @@ public sealed class UxGuide18CoverageTests
         "Servers.razor",
         "RateTuning.razor",
         "Brand.razor",
+        "CustomBrandingEditor.razor", // Only leads on to the page Brand.
         "VaultChaosRewards.razor",
         "CashShopCatalog.razor",
         "AccountSafety.razor",

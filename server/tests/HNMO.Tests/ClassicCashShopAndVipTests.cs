@@ -208,8 +208,11 @@ public sealed class ClassicCashShopAndVipTests
             await actions.UseStorageItemAsync(player, 0, 1).ConfigureAwait(false);
 
             Assert.That(account.WCoinC, Is.EqualTo(500));
-            viewMock.Verify(v => v.ShowBuyResultAsync(It.IsAny<CashShopBuyResult>()), Times.Never);
-            viewMock.Verify(v => v.ShowGiftResultAsync(It.IsAny<CashShopGiftResult>()), Times.Never);
+            // A refusal gets an answer, so that the client doesn't wait; nothing is sold.
+            viewMock.Verify(v => v.ShowBuyResultAsync(CashShopBuyResult.NotForSale), Times.Once);
+            viewMock.Verify(v => v.ShowBuyResultAsync(It.IsAny<CashShopBuyResult>()), Times.Once);
+            viewMock.Verify(v => v.ShowGiftResultAsync(CashShopGiftResult.NotForSale), Times.Once);
+            viewMock.Verify(v => v.ShowGiftResultAsync(It.IsAny<CashShopGiftResult>()), Times.Once);
             viewMock.Verify(v => v.ShowPointsAsync(It.IsAny<Account>()), Times.Never);
             viewMock.Verify(v => v.ShowStorageAsync(It.IsAny<IReadOnlyList<CashShopStorageItem>>(), It.IsAny<int>(), It.IsAny<bool>()), Times.Never);
             viewMock.Verify(v => v.ShowUseResultAsync(It.IsAny<CashShopUseResult>()), Times.Never);

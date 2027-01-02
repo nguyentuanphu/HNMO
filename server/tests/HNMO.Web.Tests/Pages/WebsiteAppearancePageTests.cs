@@ -301,9 +301,9 @@ public sealed class WebsiteAppearancePageTests
     {
         var entry = AdminNavCatalog.FindByRoute("website-appearance")!;
         Assert.That(entry, Is.Not.Null);
-        Assert.That(entry.GroupId, Is.EqualTo("profile"));
-        var profile = AdminNavCatalog.Groups.Single(g => g.Id == "profile").Entries.ToList();
-        Assert.That(profile.IndexOf(entry), Is.EqualTo(profile.FindIndex(e => e.Route == "host-profile") + 1), "right after Host profile, in the Brand section");
+        Assert.That(entry.GroupId, Is.EqualTo("identity-website"));
+        var identity = AdminNavCatalog.Groups.Single(g => g.Id == "identity-website").Entries.ToList();
+        Assert.That(identity.IndexOf(entry), Is.EqualTo(identity.FindIndex(e => e.Route == "host-profile") + 1), "right after Host profile, in Identity & Website");
         Assert.That(AdminNavAccess.PolicyFor("website-appearance"), Is.EqualTo(AdminPolicies.Administrator));
         Assert.That(AdminNavHints.For(entry), Is.Not.Null.And.Not.Empty);
     }

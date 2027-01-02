@@ -68,7 +68,7 @@ public partial class NavMenu : IDisposable
 
     private const string SystemGroupId = "system";
 
-    private const string DashboardGroupId = "dashboard";
+    private const string DashboardGroupId = "start-here";
 
     private const string AdvancedRawGroupId = "advanced-raw";
 

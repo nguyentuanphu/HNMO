@@ -20,6 +20,7 @@ import type { AutoPlayConfig } from '../game/autoPlayConfig.js';
 import { defaultExtrasSettings, type AutoPlayExtras } from '../game/autoPlayExtras.js';
 import type { AutoPlayPrefsClient } from '../game/autoPlayPrefs.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
+import { currentSeason } from '../dataRoot.js';
 import { AutoPlayHnmoTabs } from './autoPlayHnmoTabs.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import { nativeTextPx, uiScale, hudScale, dockTop } from './nativeText.js';
@@ -321,6 +322,8 @@ export interface AutoPlaySettingsOptions {
   isActive?: () => boolean;
   /** Optional explicit host permission check for /offlevel (fail-closed: hidden when omitted). */
   offLevelAllowed?: () => boolean;
+  /** Sends /offlevel after confirming with the player (matching desktop MuHelperConfigWindow.cpp:677). */
+  onSendOffLevel?: () => void;
   onToggleActive?: () => void;
   mapName?: (map: number) => string;
   onRequestPolicy?: () => void;
@@ -379,14 +382,14 @@ export class AutoPlaySettingsWindow {
       text_px: 12, active_tab: 0, helper_active: false, status_text: 'Auto Play: OFF', toggle_helper_label: 'Start',
       hunt_range: 0, pick_range: 0, raven_mode: 0, skill2_sub_con: 0, skill3_sub_con: 0,
       features: {
-        skill3: features.skill3, combo: features.combo, pet: features.pet, party: features.party,
+        skill3: features.skill3, combo: features.combo && currentSeason() !== 'classic', pet: features.pet, party: features.party,
         auto_heal: features.autoHeal, drain_life: features.drainLife, potion_summoner: features.potionSummoner,
       },
-      policy_flags: { combo_allowed: features.combo, offlevel_allowed: false },
+      policy_flags: { combo_allowed: features.combo && currentSeason() !== 'classic', offlevel_allowed: false },
       checks: this.checks(),
       slots: { s0: 'none', s1: 'none', s2: 'none', s3: 'none', s4: 'none', s5: 'none' },
       distance_time: '0', skill2_delay: '0', skill3_delay: '0',
-      potion_pct: '50', heal_pct: '50', party_heal_pct: '50', buff_interval: '60',
+      potion_pct: '0', heal_pct: '0', party_heal_pct: '0', buff_interval: '0',
       item_name: '', extra_items: [],
       hnmo: { uap_section: 0, preset: 3 },
       labels: CONFIG_LABELS,
@@ -442,7 +445,7 @@ export class AutoPlaySettingsWindow {
       selectedSkills: () => this.selectedSkills,
       features: {
         skill3: feat.skill3,
-        combo: feat.combo,
+        combo: feat.combo && currentSeason() !== 'classic',
         pet: feat.pet,
         party: feat.party,
         autoHeal: feat.autoHeal,
@@ -452,12 +455,15 @@ export class AutoPlaySettingsWindow {
       prefs: this.options.prefs,
       isActive: this.options.isActive,
       offLevelAllowed: this.options.offLevelAllowed,
+      onSendOffLevel: this.options.onSendOffLevel,
+      onApplyConfig: () => this.options.onApply?.(this.staged),
       onToggleActive: this.options.onToggleActive,
       mapName: this.options.mapName ?? ((m) => `Map ${m}`),
       onSelectTab: (tab) => { this.selectTab(tab); this.refresh(); },
       onOpenSkillPicker: (slot) => { this.slotClick(slot); this.refresh(); },
       onClearSkillSlot: (slot) => { this.slotClear(slot); this.refresh(); },
       onResetAll: () => { this.initConfig(); this.refresh(); },
+      onFillEmptyPresetSlots: (cfg) => this.fillEmptyPresetSlots(cfg),
       onAutoPickSkills: this.options.onAutoPickSkills,
       onGoToTown: () => this.close(),
       onClose: () => this.close(),
@@ -596,9 +602,10 @@ export class AutoPlaySettingsWindow {
     if (current !== this.loadedFrom) this.load(current);
     const scale = fittedPanelScale(PANEL_WIDTH, 429, uiScale());
     const parent = this.parent;
+    const hideLegacyUntilReady = Boolean(this.hnmoTabs);
     const pending = [
-      openDocument('mu_helper_config', this.configModel, { parent, scale }),
-      openDocument('mu_helper_detail', this.detailModel, { parent, scale }),
+      openDocument('mu_helper_config', this.configModel, { parent, scale, hidden: hideLegacyUntilReady }),
+      openDocument('mu_helper_detail', this.detailModel, { parent, scale, hidden: hideLegacyUntilReady }),
       openDocument('mu_helper_skill_picker', this.pickerModel, { parent, scale }),
     ] as const;
     let configDoc: RmlDocument, detailDoc: RmlDocument, pickerDoc: RmlDocument;
@@ -632,7 +639,10 @@ export class AutoPlaySettingsWindow {
 
     const configRoot = configDoc.root;
     this.hnmoTabs?.mount(configRoot);
-    if (this.hnmoTabs) detailDoc.host.hidden = true;
+    if (this.hnmoTabs) {
+      detailDoc.host.hidden = true;
+      configDoc.host.hidden = false;
+    }
     if (this.activeTab > 2) this.hnmoTabs?.expandForTab(this.activeTab);
     configRoot.addEventListener('mouseup', (event) => { this.lastMouseButton = event.button; }, true);
     configRoot.querySelector('#extra_list')?.addEventListener('wheel', (event) => event.stopPropagation());
@@ -874,7 +884,7 @@ export class AutoPlaySettingsWindow {
       case 'hunt_add': c.huntingRange = Math.min(c.huntingRange + 1, MAX_HUNTING_RANGE); break;
       case 'hunt_minus': c.huntingRange = Math.max(c.huntingRange - 1, 0); break;
       case 'pick_add': c.obtainingRange = Math.min(c.obtainingRange + 1, MAX_OBTAINING_RANGE); break;
-      case 'pick_minus': c.obtainingRange = Math.max(c.obtainingRange - 1, 1); break;
+      case 'pick_minus': c.obtainingRange = Math.max(c.obtainingRange - 1, 0); break;
       case 'add_item': this.addExtraItem(); break;
       case 'delete_item': this.removeExtraItem(); break;
       case 'skill2_setting': case 'skill3_setting': {
@@ -968,7 +978,7 @@ export class AutoPlaySettingsWindow {
     this.hnmoTabs?.resetToDefaults();
   }
 
-  private save(): void {
+  save(): void {
     const c = this.staged;
     if (this.hnmoTabs) {
       this.hnmoTabs.captureInputs();
@@ -1086,6 +1096,31 @@ export class AutoPlaySettingsWindow {
 
   // ---------- the skill picker ----------
 
+  // Fills attack skill slot 1 and buff slot 1 directly on the staged config (MuHelperConfigWindow.cpp:592-675).
+  // No save, no chat message, no object replacement, and never overwrites an already-chosen slot.
+  private fillEmptyPresetSlots(cfg: AutoPlayConfig): void {
+    const needAttack = cfg.skills[0] <= 0 && this.selectedSkills[0] <= 0;
+    const needBuff = cfg.buffs[0] <= 0 && this.selectedSkills[3] <= 0;
+    if (!needAttack && !needBuff) return;
+    let filledAttack = !needAttack;
+    let filledBuff = !needBuff;
+    for (let i = 0; i < MAX_MAGIC && (!filledAttack || !filledBuff); i++) {
+      const skill = this.options.skills.skillAt(i);
+      if (skill === 0 || (skill >= SkillNumber.STUN && skill <= SkillNumber.REMOVAL_BUFF)) continue;
+      const useType = skillInfo(skill)?.useType;
+      if (useType === SkillUseType.MASTER || useType === SkillUseType.MASTERLEVEL) continue;
+      if (!filledAttack && isAttackSkill(skill)) {
+        cfg.skills[0] = skill;
+        this.selectedSkills[0] = skill;
+        filledAttack = true;
+      } else if (!filledBuff && isBuffSkill(skill)) {
+        cfg.buffs[0] = skill;
+        this.selectedSkills[3] = skill;
+        filledBuff = true;
+      }
+    }
+  }
+
   // The learned skills the slot takes, in list order (PrepareSkillsToRender).
   private preparePicker(attack: boolean): void {
     this.pickerAttack = attack;
@@ -1148,7 +1183,7 @@ export class AutoPlaySettingsWindow {
     m.party_heal_pct = String(this.partyHealLevel * 10);
     m.buff_interval = String(c.buffCastInterval ?? 60);
     m.policy_flags = {
-      combo_allowed: autoPlayClassFeatures(this.options.classIndex).combo,
+      combo_allowed: autoPlayClassFeatures(this.options.classIndex).combo && currentSeason() !== 'classic',
       offlevel_allowed: Boolean(this.options.extras?.policy?.enabled) && this.options.offLevelAllowed?.() === true,
     };
     m.checks = this.checks();

@@ -67,25 +67,28 @@ internal sealed class HnmoEventInventoryHandlerPlugIn : ISubPacketHandlerPlugIn
             {
                 using var doc = JsonDocument.Parse(jsonText);
                 var root = doc.RootElement;
-                if (root.TryGetProperty("action", out var actEl) && actEl.ValueKind == JsonValueKind.String)
+                if (root.ValueKind == JsonValueKind.Object)
                 {
-                    action = actEl.GetString()?.Trim().ToLowerInvariant() ?? "list";
-                }
+                    if (root.TryGetProperty("action", out var actEl) && actEl.ValueKind == JsonValueKind.String)
+                    {
+                        action = actEl.GetString()?.Trim().ToLowerInvariant() ?? "list";
+                    }
 
-                if (root.TryGetProperty("entryId", out var idEl) && idEl.ValueKind == JsonValueKind.String)
-                {
-                    _ = Guid.TryParse(idEl.GetString(), out entryId);
-                }
+                    if (root.TryGetProperty("entryId", out var idEl) && idEl.ValueKind == JsonValueKind.String)
+                    {
+                        _ = Guid.TryParse(idEl.GetString(), out entryId);
+                    }
 
-                if (root.TryGetProperty("mainBagSlot", out var bagEl) && bagEl.ValueKind == JsonValueKind.Number && bagEl.TryGetByte(out var parsedBag))
-                {
-                    mainBagSlot = parsedBag;
-                    hasMainBagSlot = true;
-                }
+                    if (root.TryGetProperty("mainBagSlot", out var bagEl) && bagEl.ValueKind == JsonValueKind.Number && bagEl.TryGetByte(out var parsedBag))
+                    {
+                        mainBagSlot = parsedBag;
+                        hasMainBagSlot = true;
+                    }
 
-                if (root.TryGetProperty("slot", out var slotEl) && slotEl.ValueKind == JsonValueKind.Number && slotEl.TryGetInt32(out var parsedSlot))
-                {
-                    targetEventSlot = parsedSlot;
+                    if (root.TryGetProperty("slot", out var slotEl) && slotEl.ValueKind == JsonValueKind.Number && slotEl.TryGetInt32(out var parsedSlot))
+                    {
+                        targetEventSlot = parsedSlot;
+                    }
                 }
             }
             catch (JsonException)

@@ -41,6 +41,18 @@ public partial class Brand : ComponentBase
     private (string FileName, byte[] Bytes)? _pendingUpload;
     private string _pendingLogoPreviewUrl = string.Empty;
     private bool _removeStoredLogo;
+    private string _existingIconUrl = string.Empty;
+    private (string FileName, byte[] Bytes)? _pendingIconUpload;
+    private string _pendingIconPreviewUrl = string.Empty;
+    private bool _removeStoredIcon;
+    private string? _iconError;
+    private string? _iconInfoNote;
+    private string _existingBackgroundUrl = string.Empty;
+    private (string FileName, byte[] Bytes)? _pendingBackgroundUpload;
+    private string _pendingBackgroundPreviewUrl = string.Empty;
+    private bool _removeStoredBackground;
+    private string? _bgError;
+    private string? _bgInfoNote;
     private bool _migratedBanner;
     private string? _logoError;
     private string? _logoInfoNote;
@@ -111,6 +123,18 @@ public partial class Brand : ComponentBase
     private bool HasAnyLogo => this.HasStoredOrPendingUpload;
 
     private bool IsRemoveLogoDisabled => !this.HasAnyLogo || this._saving;
+
+    private bool IsRemoveIconDisabled =>
+        this._saving || this._removeStoredIcon || (this._pendingIconUpload is null && string.IsNullOrWhiteSpace(this._brand.IconFileName) && string.IsNullOrWhiteSpace(this._existingIconUrl));
+
+    private bool IsRemoveBackgroundDisabled =>
+        this._saving || this._removeStoredBackground || (this._pendingBackgroundUpload is null && string.IsNullOrWhiteSpace(this._brand.BackgroundFileName) && string.IsNullOrWhiteSpace(this._existingBackgroundUrl));
+
+    private string EffectivePreviewIconUrl =>
+        !string.IsNullOrEmpty(this._pendingIconPreviewUrl) ? this._pendingIconPreviewUrl : (!this._removeStoredIcon ? this._existingIconUrl : string.Empty);
+
+    private string EffectivePreviewBackgroundUrl =>
+        !string.IsNullOrEmpty(this._pendingBackgroundPreviewUrl) ? this._pendingBackgroundPreviewUrl : (!this._removeStoredBackground ? this._existingBackgroundUrl : string.Empty);
 
     private string RemoveLogoTitle => L("Take the logo away and show the first letter of the name instead", "Bỏ logo và hiển thị chữ cái đầu của tên");
 
@@ -201,6 +225,8 @@ public partial class Brand : ComponentBase
             }
 
             this._existingAdminLogoUrl = !string.IsNullOrWhiteSpace(snapshot.Brand.LogoFileName) ? snapshot.AdminLogoUrl : string.Empty;
+            this._existingIconUrl = snapshot.IconUrl;
+            this._existingBackgroundUrl = snapshot.BackgroundUrl;
             this._migratedBanner = snapshot.MigratedFromSeasonSix;
             await this.LoadThemeAsync(persistence).ConfigureAwait(true);
         }
@@ -272,6 +298,91 @@ public partial class Brand : ComponentBase
         this._removeStoredLogo = true;
         this._logoError = null;
         this._logoInfoNote = null;
+    }
+
+    private void ClearIcon()
+    {
+        this._pendingIconUpload = null;
+        this._pendingIconPreviewUrl = string.Empty;
+        this._existingIconUrl = string.Empty;
+        this._brand.IconFileName = string.Empty;
+        this._brand.IconVersion = string.Empty;
+        this._removeStoredIcon = true;
+        this._iconError = null;
+        this._iconInfoNote = null;
+    }
+
+    private void ClearBackground()
+    {
+        this._pendingBackgroundUpload = null;
+        this._pendingBackgroundPreviewUrl = string.Empty;
+        this._existingBackgroundUrl = string.Empty;
+        this._brand.BackgroundFileName = string.Empty;
+        this._brand.BackgroundVersion = string.Empty;
+        this._removeStoredBackground = true;
+        this._bgError = null;
+        this._bgInfoNote = null;
+    }
+
+    private async Task OnIconSelectedAsync(InputFileChangeEventArgs args)
+    {
+        var (ok, upload, previewUrl, error, info) = await this.ProcessSlotUploadAsync(args.File).ConfigureAwait(true);
+        this._iconError = error;
+        this._iconInfoNote = info;
+        if (ok && upload is { } u)
+        {
+            this._pendingIconUpload = u;
+            this._removeStoredIcon = false;
+            this._brand.IconFileName = HostBrandLogoProcessor.MapFileNameForSlot("icon", u.FileName);
+            this._pendingIconPreviewUrl = previewUrl;
+        }
+    }
+
+    private async Task OnBackgroundSelectedAsync(InputFileChangeEventArgs args)
+    {
+        var (ok, upload, previewUrl, error, info) = await this.ProcessSlotUploadAsync(args.File).ConfigureAwait(true);
+        this._bgError = error;
+        this._bgInfoNote = info;
+        if (ok && upload is { } u)
+        {
+            this._pendingBackgroundUpload = u;
+            this._removeStoredBackground = false;
+            this._brand.BackgroundFileName = HostBrandLogoProcessor.MapFileNameForSlot("background", u.FileName);
+            this._pendingBackgroundPreviewUrl = previewUrl;
+        }
+    }
+
+    private async Task<(bool Ok, (string FileName, byte[] Bytes)? Upload, string PreviewUrl, string? Error, string? Info)> ProcessSlotUploadAsync(IBrowserFile file)
+    {
+        if (file.Size > HostBrandLogoProcessor.MaxUploadBytes)
+        {
+            return (false, null, string.Empty, L(
+                $"Image is too large ({file.Size / 1024} KB). Maximum upload size is {HostBrandLogoProcessor.MaxUploadBytes / 1024} KB.",
+                $"Ảnh quá lớn ({file.Size / 1024} KB). Tối đa cho phép tải lên là {HostBrandLogoProcessor.MaxUploadBytes / 1024} KB."), null);
+        }
+
+        byte[] rawBytes;
+        try
+        {
+            await using var stream = file.OpenReadStream(HostBrandLogoProcessor.MaxUploadBytes);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms).ConfigureAwait(true);
+            rawBytes = ms.ToArray();
+        }
+        catch (IOException)
+        {
+            return (false, null, string.Empty, L("Could not read the selected image file.", "Không thể đọc tệp ảnh đã chọn."), null);
+        }
+
+        var processed = HostBrandLogoProcessor.ProcessUpload(rawBytes, file.Name, file.ContentType, this.IsVi);
+        if (!processed.Ok)
+        {
+            return (false, null, string.Empty, processed.Error, null);
+        }
+
+        return (true, (processed.FileName, processed.Data), $"data:{processed.ContentType};base64,{Convert.ToBase64String(processed.Data)}", null, L(
+            $"The picture is fine ({processed.Width}×{processed.Height}, {Math.Max(1, processed.Data.Length / 1024)} KB). Save to use it.",
+            $"Ảnh dùng được ({processed.Width}×{processed.Height}, {Math.Max(1, processed.Data.Length / 1024)} KB). Bấm Lưu để sử dụng."));
     }
 
     private async Task OnLogoSelectedAsync(InputFileChangeEventArgs args)
@@ -365,13 +476,25 @@ public partial class Brand : ComponentBase
                 this._brand,
                 this._pendingUpload,
                 this._removeStoredLogo,
+                this._pendingIconUpload,
+                this._removeStoredIcon,
+                this._pendingBackgroundUpload,
+                this._removeStoredBackground,
                 notifier).ConfigureAwait(true);
 
             this._brand = snapshot.Brand.Clone();
             this._existingAdminLogoUrl = !string.IsNullOrWhiteSpace(snapshot.Brand.LogoFileName) ? snapshot.AdminLogoUrl : string.Empty;
+            this._existingIconUrl = snapshot.IconUrl;
+            this._existingBackgroundUrl = snapshot.BackgroundUrl;
             this._pendingUpload = null;
             this._pendingLogoPreviewUrl = string.Empty;
             this._removeStoredLogo = false;
+            this._pendingIconUpload = null;
+            this._pendingIconPreviewUrl = string.Empty;
+            this._removeStoredIcon = false;
+            this._pendingBackgroundUpload = null;
+            this._pendingBackgroundPreviewUrl = string.Empty;
+            this._removeStoredBackground = false;
             this._migratedBanner = false;
 
             this.ToastService.ShowSuccess(L(

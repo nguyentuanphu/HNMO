@@ -14,11 +14,16 @@
 #include "Network/Server/SocketSystem.h"
 #include "UI/Scaling/UITransform.h"
 #include "World/MapInfra/MapManager.h"
+#include "Data/GameConfig/GameConfig.h"
+#include "GameLogic/Items/AccountSafetyState.h"
+#include "Core/Utilities/StringUtils.h"
 #include "GameLogic/Items/MixMgr.h"
 #include "GameLogic/Items/ItemCategories.h"
 #include "GameLogic/Items/ItemStackLimits.h"
+#include "UI/Dialogs/GenericConfirmDialog.h"
 #include "UI/RmlBridge/RmlTooltip.h"
 #include "UI/Tooltip/LegacyTextListTooltip.h"
+#include "UI/Hnmo/HnmoDropGuideWindow.h"
 
 #include <RmlUi/Core/ElementDocument.h>
 
@@ -946,8 +951,314 @@ int mu::ui::window::CInventoryCtrl::GetEmptySlotCount()
     return iResult;
 }
 
+namespace
+{
+    std::wstring ResolveSafetyItemName(bool vault, int slot)
+    {
+        auto* grid = vault
+            ? (g_pStorageInventory != nullptr ? g_pStorageInventory->GetInventoryCtrl() : nullptr)
+            : (g_pMyInventory != nullptr ? g_pMyInventory->GetInventoryCtrl() : nullptr);
+        if (grid != nullptr)
+        {
+            if (const ITEM* item = grid->FindItem(slot))
+            {
+                return GetItemNameText(item->Type, (item->Level >> 3) & 0xF, item);
+            }
+        }
+        if (vault)
+        {
+            if (g_pStorageInventoryExt != nullptr)
+            {
+                if (auto* extGrid = g_pStorageInventoryExt->GetInventoryCtrl())
+                {
+                    if (const ITEM* item = extGrid->FindItem(slot))
+                    {
+                        return GetItemNameText(item->Type, (item->Level >> 3) & 0xF, item);
+                    }
+                }
+            }
+        }
+        else if (g_pMyInventoryExt != nullptr)
+        {
+            if (const ITEM* item = g_pMyInventoryExt->FindItem(slot))
+            {
+                return GetItemNameText(item->Type, (item->Level >> 3) & 0xF, item);
+            }
+        }
+        if (const auto* lock = GameLogic::Items::AccountSafety().FindLock(vault, slot);
+            lock != nullptr && !lock->name.empty())
+        {
+            return StringUtils::NarrowToWide(lock->name);
+        }
+        return GameConfig::GetInstance().IsVietnamese() ? L"vật phẩm này" : L"this item";
+    }
+
+    void ShowAccountSafetyPinDialog(HnmoAccountSafetyActionType action, bool vault, BYTE slot, bool instantUnlock)
+    {
+        if (g_pGenericConfirmDialog == nullptr)
+        {
+            return;
+        }
+
+        const bool isVi = GameConfig::GetInstance().IsVietnamese();
+        GenericDialogConfig cfg;
+        cfg.showCancel = true;
+        if (action == HnmoAccountSafetyActionType::EnterPin)
+        {
+            cfg.lines = {
+                { isVi ? L"Mật khẩu cấp 2" : L"Second password", false },
+                { isVi ? L"Nhập mã số gồm 4 chữ số" : L"Enter your 4 digits", false },
+            };
+        }
+        else if (instantUnlock)
+        {
+            cfg.lines = {
+                { isVi ? L"Mở khóa ngay vật phẩm" : L"Unlock the item immediately", false },
+                { isVi ? L"Nhập mã số gồm 4 chữ số" : L"Enter your 4 digits", false },
+            };
+        }
+        else
+        {
+            cfg.lines = {
+                { isVi ? L"Mở khóa vật phẩm" : L"Unlock the item", false },
+                { isVi ? L"Nhập mã số nhà kho gồm 4 chữ số" : L"Enter your 4 digits", false },
+            };
+        }
+        cfg.input = GenericDialogConfig::InputField{};
+        cfg.input->mode = GenericDialogConfig::InputField::Mode::NumericKeypad;
+        cfg.input->maxLength = 4;
+        cfg.tallPanel = true;
+        cfg.tag = "hnmo-safety-pin";
+        cfg.onPrimary = [action, vault, slot]
+        {
+            const std::wstring strText = g_pGenericConfirmDialog->GetInputText();
+            if (strText.size() != 4 ||
+                strText.find_first_not_of(L"0123456789") != std::wstring::npos)
+            {
+                g_pGenericConfirmDialog->KeepOpen();
+                return;
+            }
+            if (SocketClient != nullptr && SocketClient->ToGameServer() != nullptr)
+            {
+                const auto pin = static_cast<uint16_t>(_wtoi(strText.c_str()));
+                SocketClient->ToGameServer()->SendHnmoAccountSafetyAction(
+                    action,
+                    vault ? 1 : 0,
+                    slot,
+                    pin);
+            }
+        };
+        g_pGenericConfirmDialog->Show(std::move(cfg));
+    }
+
+    void ShowConfirmLockItemDialog(bool vault, BYTE slot, int waitHours)
+    {
+        if (g_pGenericConfirmDialog == nullptr)
+        {
+            return;
+        }
+
+        const bool isVi = GameConfig::GetInstance().IsVietnamese();
+        const std::wstring itemName = ResolveSafetyItemName(vault, slot);
+        const std::wstring waitText = std::to_wstring(waitHours);
+
+        GenericDialogConfig cfg;
+        cfg.title = isVi ? L"Khóa vật phẩm" : L"Lock item";
+        cfg.primaryLabel = isVi ? L"Khóa" : L"Lock";
+        cfg.showCancel = true;
+        cfg.cancelLabel = isVi ? L"Hủy" : L"Cancel";
+        if (waitHours > 0)
+        {
+            cfg.lines = {
+                { isVi ? (L"Bạn muốn khóa \"" + itemName + L"\"?")
+                       : (L"Lock \"" + itemName + L"\"?"), false },
+                { isVi ? (L"Sau 10 phút đầu, mở khóa sẽ phải chờ " + waitText + L" giờ.")
+                       : (L"After the first 10 minutes, unlocking takes " + waitText + L" hour(s)."), false },
+            };
+        }
+        else
+        {
+            cfg.lines = {
+                { isVi ? (L"Bạn muốn khóa \"" + itemName + L"\"?")
+                       : (L"Lock \"" + itemName + L"\"?"), false },
+            };
+        }
+        cfg.tag = "hnmo-safety-lock-confirm";
+        cfg.onPrimary = [vault, slot]
+        {
+            if (SocketClient != nullptr && SocketClient->ToGameServer() != nullptr)
+            {
+                SocketClient->ToGameServer()->SendHnmoAccountSafetyAction(
+                    HnmoAccountSafetyActionType::LockItem,
+                    vault ? 1 : 0,
+                    slot,
+                    0xFFFF);
+            }
+        };
+        g_pGenericConfirmDialog->Show(std::move(cfg));
+    }
+
+    void ShowConfirmCancelUnlockDialog(
+        bool vault,
+        BYTE slot,
+        const std::string& unlockAt,
+        const std::string& unlockAtText,
+        const std::string& unlockAtTextVi)
+    {
+        if (g_pGenericConfirmDialog == nullptr)
+        {
+            return;
+        }
+
+        const bool isVi = GameConfig::GetInstance().IsVietnamese();
+        const std::wstring itemName = ResolveSafetyItemName(vault, slot);
+        std::wstring timeDisplay;
+        const std::string& displayText = (isVi && !unlockAtTextVi.empty()) ? unlockAtTextVi : unlockAtText;
+        if (!displayText.empty())
+        {
+            const std::wstring displayW = StringUtils::NarrowToWide(displayText);
+            timeDisplay = displayW + (isVi ? L" (gi\x1EDD server)" : L" (server time)");
+        }
+        else if (!unlockAt.empty())
+        {
+            std::string utcDisplay = GameLogic::Items::AccountSafetyState::FormatUtcIsoDisplay(unlockAt);
+            if (utcDisplay.size() >= 4 && utcDisplay.compare(utcDisplay.size() - 4, 4, " UTC") == 0)
+            {
+                utcDisplay.erase(utcDisplay.size() - 4);
+            }
+            const std::wstring displayW = StringUtils::NarrowToWide(utcDisplay);
+            timeDisplay = displayW + L" (UTC)";
+        }
+
+        GenericDialogConfig cfg;
+        cfg.title = isVi ? L"Đang chờ mở khóa" : L"Unlock pending";
+        cfg.primaryLabel = isVi ? L"Hủy mở khóa" : L"Cancel unlocking";
+        cfg.showCancel = true;
+        cfg.cancelLabel = isVi ? L"Tiếp tục chờ" : L"Keep waiting";
+        cfg.lines = {
+            { isVi ? (L"\"" + itemName + L"\" sẽ mở khóa lúc " + timeDisplay + L".")
+                   : (L"\"" + itemName + L"\" unlocks at " + timeDisplay + L"."), false },
+            { isVi ? L"Bạn muốn tiếp tục chờ hay hủy mở khóa?"
+                   : L"Keep waiting or cancel unlocking?", false },
+        };
+        cfg.tag = "hnmo-safety-cancel-unlock";
+        cfg.onPrimary = [vault, slot]
+        {
+            if (SocketClient != nullptr && SocketClient->ToGameServer() != nullptr)
+            {
+                SocketClient->ToGameServer()->SendHnmoAccountSafetyAction(
+                    HnmoAccountSafetyActionType::LockItem,
+                    vault ? 1 : 0,
+                    slot,
+                    0xFFFF);
+            }
+        };
+        g_pGenericConfirmDialog->Show(std::move(cfg));
+    }
+
+    void HandleAccountSafetyAltRightClick(STORAGE_TYPE storageType, int slot)
+    {
+        if (slot < 0 || slot > 255)
+        {
+            return;
+        }
+
+        const bool vault = (storageType == STORAGE_TYPE::VAULT);
+        auto& safety = GameLogic::Items::AccountSafety();
+        const auto decision = safety.DecideToggle(vault, slot);
+        switch (decision)
+        {
+        case GameLogic::Items::AccountSafetyToggleDecision::RequestState:
+            safety.QueuePendingToggle(vault, slot);
+            if (SocketClient != nullptr && SocketClient->ToGameServer() != nullptr)
+            {
+                SocketClient->ToGameServer()->SendHnmoAccountSafetyRequest();
+            }
+            break;
+        case GameLogic::Items::AccountSafetyToggleDecision::FeatureOff:
+        {
+            const bool isVi = GameConfig::GetInstance().IsVietnamese();
+            mu::ui::window::CreateOkMessageBox(
+                isVi ? L"Server này chưa bật khóa vật phẩm." : L"The item lock isn't on for this server.");
+            break;
+        }
+        case GameLogic::Items::AccountSafetyToggleDecision::ConfirmLock:
+            ShowConfirmLockItemDialog(vault, static_cast<BYTE>(slot), safety.ItemLockWaitHours());
+            break;
+        case GameLogic::Items::AccountSafetyToggleDecision::ConfirmCancelUnlock:
+        {
+            const auto* lock = safety.FindLock(vault, slot);
+            ShowConfirmCancelUnlockDialog(
+                vault,
+                static_cast<BYTE>(slot),
+                lock != nullptr ? lock->unlockAt : std::string{},
+                lock != nullptr ? lock->unlockAtText : std::string{},
+                lock != nullptr ? lock->unlockAtTextVi : std::string{});
+            break;
+        }
+        case GameLogic::Items::AccountSafetyToggleDecision::SendUnlockNoPin:
+        case GameLogic::Items::AccountSafetyToggleDecision::SendUnlockInstantNoPin:
+            if (SocketClient != nullptr && SocketClient->ToGameServer() != nullptr)
+            {
+                SocketClient->ToGameServer()->SendHnmoAccountSafetyAction(
+                    HnmoAccountSafetyActionType::UnlockItem,
+                    vault ? 1 : 0,
+                    static_cast<BYTE>(slot),
+                    0xFFFF);
+            }
+            break;
+        case GameLogic::Items::AccountSafetyToggleDecision::PromptPinThenUnlock:
+            ShowAccountSafetyPinDialog(HnmoAccountSafetyActionType::UnlockItem, vault, static_cast<BYTE>(slot), false);
+            break;
+        case GameLogic::Items::AccountSafetyToggleDecision::PromptPinThenUnlockInstant:
+            ShowAccountSafetyPinDialog(HnmoAccountSafetyActionType::UnlockItem, vault, static_cast<BYTE>(slot), true);
+            break;
+        }
+    }
+} // namespace
+
+void mu::ui::window::HandleAccountSafetyStateUpdated()
+{
+    auto& safety = GameLogic::Items::AccountSafety();
+    if (safety.ConsumePromptEvent())
+    {
+        ShowAccountSafetyPinDialog(HnmoAccountSafetyActionType::EnterPin, false, 0, false);
+    }
+    if (const auto pending = safety.TakePendingToggle(); pending.has_value())
+    {
+        HandleAccountSafetyAltRightClick(
+            pending->vault ? STORAGE_TYPE::VAULT : STORAGE_TYPE::INVENTORY,
+            pending->slot);
+    }
+}
+
 bool mu::ui::window::CInventoryCtrl::UpdateMouseEvent()
 {
+    if ((m_StorageType == STORAGE_TYPE::INVENTORY || m_StorageType == STORAGE_TYPE::VAULT) &&
+        m_iPointedSquareIndex != -1 &&
+        nullptr == GetPickedItem() &&
+        mu::ui::window::IsRepeat(VK_MENU))
+    {
+        if (mu::ui::window::IsPress(VK_RBUTTON))
+        {
+            // Keep KEY_RELEASE intact so the release below triggers the toggle, while stopping
+            // parent windows from auto-moving or equipping the item on mouse-down.
+            return false;
+        }
+        if (mu::ui::window::IsRelease(VK_RBUTTON))
+        {
+            ITEM* pItem = this->FindItem(m_iPointedSquareIndex);
+            if (pItem != nullptr)
+            {
+                MouseRButton = false;
+                MouseRButtonPop = false;
+                MouseRButtonPush = false;
+                HandleAccountSafetyAltRightClick(m_StorageType, this->GetIndexByItem(pItem));
+                return false;
+            }
+        }
+    }
+
     if (m_EventState == EVENT_NONE && mu::ui::window::IsNone(VK_LBUTTON) && m_iPointedSquareIndex != -1)
     {
         m_EventState = EVENT_HOVER;
@@ -955,8 +1266,19 @@ bool mu::ui::window::CInventoryCtrl::UpdateMouseEvent()
     else if (m_EventState == EVENT_HOVER && mu::ui::window::IsRelease(VK_LBUTTON) && m_iPointedSquareIndex != -1 &&
              nullptr == GetPickedItem() && false == IsLocked() && m_bRepairMode == false)
     {
-        m_EventState = EVENT_PICKING;
         ITEM* pItem = this->FindItem(m_iPointedSquareIndex);
+        if (pItem && pItem->Type >= 0
+            && m_ToolTipType == TOOLTIP_TYPE_INVENTORY
+            && mu::ui::window::IsRepeat(VK_MENU)
+            && mu::ui::hnmo::CHnmoDropGuideWindow::Instance().IsEnabled())
+        {
+            const int group = static_cast<int>(pItem->Type / MAX_ITEM_INDEX);
+            const int number = static_cast<int>(pItem->Type % MAX_ITEM_INDEX);
+            mu::ui::hnmo::CHnmoDropGuideWindow::Instance().OpenForItem(group, number);
+            m_EventState = EVENT_NONE;
+            return false;
+        }
+        m_EventState = EVENT_PICKING;
         if (pItem)
         {
             if (CreatePickedItem(this, pItem, true))
@@ -1504,7 +1826,7 @@ void mu::ui::window::CInventoryCtrl::RenderItemToolTip()
         };
         if (m_ToolTipType == TOOLTIP_TYPE_INVENTORY)
         {
-            itemInfo(false, 0);
+            itemInfo(false, TOOLTIP_TYPE_INVENTORY);
         }
         else if (m_ToolTipType == TOOLTIP_TYPE_REPAIR)
         {

@@ -424,6 +424,25 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
     }
 
     /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<(Guid CharacterId, string Character, string Account, DataModel.Entities.AccountState State)>> ReadCharacterRankingOwnersAsync(
+        IEnumerable<string> characterNames, bool includeBots, CancellationToken cancellationToken = default)
+    {
+        if (!includeBots)
+        {
+            return await this.ReadRankingOwnersAsync(characterNames, cancellationToken).ConfigureAwait(false);
+        }
+
+        var names = characterNames.Distinct(StringComparer.OrdinalIgnoreCase).Take(100).ToArray();
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        var owners = await this.Context.Set<Account>().AsNoTracking()
+            .Where(account => !account.IsTemplate)
+            .SelectMany(account => account.RawCharacters.Where(character => names.Contains(character.Name)),
+                (account, character) => new { character.Id, character.Name, account.LoginName, account.State })
+            .Take(100).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return owners.Select(owner => (owner.Id, owner.Name, owner.LoginName, owner.State)).ToArray();
+    }
+
+    /// <inheritdoc />
     public async ValueTask<IReadOnlyList<(Guid CharacterId, string Character, string Account, DataModel.Entities.AccountState State)>> ReadCharactersByIdsAsync(
         IEnumerable<Guid> characterIds, CancellationToken cancellationToken = default)
     {
@@ -1189,17 +1208,27 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
     }
 
     /// <inheritdoc />
-    public async ValueTask<IReadOnlyList<CharacterSummary>> GetCharacterRankingAsync(
+    public ValueTask<IReadOnlyList<CharacterSummary>> GetCharacterRankingAsync(
         Guid levelAttributeId,
         Guid masterLevelAttributeId,
         Guid resetsAttributeId,
         int count,
         CancellationToken cancellationToken = default)
+        => this.GetCharacterRankingAsync(levelAttributeId, masterLevelAttributeId, resetsAttributeId, count, includeBots: false, cancellationToken);
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<CharacterSummary>> GetCharacterRankingAsync(
+        Guid levelAttributeId,
+        Guid masterLevelAttributeId,
+        Guid resetsAttributeId,
+        int count,
+        bool includeBots,
+        CancellationToken cancellationToken = default)
     {
         using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
         using (this.RepositoryProvider.ContextStack.UseContext(this))
         {
-            var entries = await CreateCharacterRankingQuery(this.Context.Set<Account>(), levelAttributeId, masterLevelAttributeId, resetsAttributeId, count)
+            var entries = await CreateCharacterRankingQuery(this.Context.Set<Account>(), levelAttributeId, masterLevelAttributeId, resetsAttributeId, count, includeBots)
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
 
@@ -1240,12 +1269,23 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
     }
 
     /// <inheritdoc />
+    public ValueTask<IReadOnlyList<CharacterSummary>> GetCharacterRankingsByClassAsync(
+        IReadOnlyCollection<Guid> characterClassIds,
+        Guid levelAttributeId,
+        Guid masterLevelAttributeId,
+        Guid resetsAttributeId,
+        int count,
+        CancellationToken cancellationToken = default)
+        => this.GetCharacterRankingsByClassAsync(characterClassIds, levelAttributeId, masterLevelAttributeId, resetsAttributeId, count, includeBots: false, cancellationToken);
+
+    /// <inheritdoc />
     public async ValueTask<IReadOnlyList<CharacterSummary>> GetCharacterRankingsByClassAsync(
         IReadOnlyCollection<Guid> characterClassIds,
         Guid levelAttributeId,
         Guid masterLevelAttributeId,
         Guid resetsAttributeId,
         int count,
+        bool includeBots,
         CancellationToken cancellationToken = default)
     {
         if (characterClassIds.Count == 0 || count <= 0)
@@ -1256,7 +1296,7 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
         using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
         using (this.RepositoryProvider.ContextStack.UseContext(this))
         {
-            var entries = await CreateCharacterRankingByClassQuery(this.Context.Set<Account>(), characterClassIds, levelAttributeId, masterLevelAttributeId, resetsAttributeId, count)
+            var entries = await CreateCharacterRankingByClassQuery(this.Context.Set<Account>(), characterClassIds, levelAttributeId, masterLevelAttributeId, resetsAttributeId, count, includeBots)
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
 
@@ -1552,17 +1592,19 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
     /// <param name="masterLevelAttributeId">The identifier of the attribute definition of the master level.</param>
     /// <param name="resetsAttributeId">The identifier of the attribute definition of the resets.</param>
     /// <param name="count">The maximum number of entries.</param>
+    /// <param name="includeBots">Whether bot accounts are included on the ranking board.</param>
     /// <returns>The query.</returns>
     internal static IQueryable<CharacterRankingRow> CreateCharacterRankingQuery(
         IQueryable<Account> accounts,
         Guid levelAttributeId,
         Guid masterLevelAttributeId,
         Guid resetsAttributeId,
-        int count)
+        int count,
+        bool includeBots = false)
     {
         // EF can't order by the members of the projected record, so the ordering happens before the projection.
         var characters = accounts
-            .Where(account => !account.IsBot && !account.IsTemplate)
+            .Where(account => !account.IsTemplate && (includeBots || !account.IsBot))
             .SelectMany(account => account.RawCharacters)
             .Where(character => character.CharacterStatus == DataModel.Entities.CharacterStatus.Normal)
             .OrderByDescending(character => character.RawAttributes.Where(a => a.DefinitionId == resetsAttributeId).Select(a => (float?)a.Value).FirstOrDefault() ?? 0f)
@@ -1584,6 +1626,7 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
     /// <param name="masterLevelAttributeId">The identifier of the attribute definition of the master level.</param>
     /// <param name="resetsAttributeId">The identifier of the attribute definition of the resets.</param>
     /// <param name="count">The maximum number of entries.</param>
+    /// <param name="includeBots">Whether bot accounts are included on the class ranking board.</param>
     /// <returns>The query.</returns>
     internal static IQueryable<CharacterRankingRow> CreateCharacterRankingByClassQuery(
         IQueryable<Account> accounts,
@@ -1591,10 +1634,11 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
         Guid levelAttributeId,
         Guid masterLevelAttributeId,
         Guid resetsAttributeId,
-        int count)
+        int count,
+        bool includeBots = false)
     {
         var characters = accounts
-            .Where(account => !account.IsBot && !account.IsTemplate)
+            .Where(account => !account.IsTemplate && (includeBots || !account.IsBot))
             .SelectMany(account => account.RawCharacters)
             .Where(character => character.CharacterStatus == DataModel.Entities.CharacterStatus.Normal
                 && character.CharacterClassId != null

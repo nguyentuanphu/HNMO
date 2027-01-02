@@ -14,4 +14,9 @@ public interface IRequestedTradeMoneyHasBeenSetPlugIn : IViewPlugIn
     /// has been successfully placed into the trade.
     /// </summary>
     ValueTask RequestedTradeMoneyHasBeenSetAsync();
+
+    /// <summary>
+    /// Notifies the client that setting the requested trade money amount was refused (<c>C1 04 3A 00</c>).
+    /// </summary>
+    ValueTask RequestedTradeMoneyRefusedAsync() => ValueTask.CompletedTask;
 }

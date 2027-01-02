@@ -43,8 +43,8 @@ test('home shows the dashboard with servers, players, accounts and shortcuts', a
   await expect(page.locator('.dashboard-statistics .card')).toHaveCount(4);
   await expect(page.locator('.list-group-item').first()).toBeVisible();
   await expect(page.locator('.quick-link')).not.toHaveCount(0);
-  // The menu groups of #506 Phase 2 (i043), updated for consolidation (Host Profile).
-  for (const section of ['Dashboard', 'Host Profile', 'Players', 'Game rules', 'System', 'Help']) {
+  // The menu groups by the order of a host's work (N130).
+  for (const section of ['Start here', 'Identity & Website', 'Connection & Server', 'Payments & VIP', 'Team & Access', 'Shared (all seasons)', 'Players (this season)', 'Shops & trading', 'Events & rewards', 'Game rules', 'Items & crafting', 'World & NPCs', 'System', 'Help']) {
     await expect(page.locator('.sidebar .nav-section', { hasText: section })).toBeVisible();
   }
   // There is no Advanced group any more (owner decision, 6 Dec): its pages are in the groups they belong to.

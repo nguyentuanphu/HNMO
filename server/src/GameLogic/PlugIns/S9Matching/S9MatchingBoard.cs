@@ -553,8 +553,8 @@ public sealed class S9MatchingBoard
             return S9MatchingError.Denied;
         }
 
-        await guildServer.CreateGuildMemberAsync(master.GuildStatus.GuildId, applicant.SelectedCharacter.Id, applicant.SelectedCharacter.Name, GuildPosition.NormalMember, ((IGameServerContext)master.GameContext).Id).ConfigureAwait(false);
-        return S9MatchingError.None;
+        var joined = await guildServer.CreateGuildMemberAsync(master.GuildStatus.GuildId, applicant.SelectedCharacter.Id, applicant.SelectedCharacter.Name, GuildPosition.NormalMember, ((IGameServerContext)master.GameContext).Id).ConfigureAwait(false);
+        return joined ? S9MatchingError.None : S9MatchingError.Busy;
     }
 
     private S9MatchingListing? ListingOfLocked(Player player, S9MatchingKind kind)

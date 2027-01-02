@@ -1009,6 +1009,7 @@ type QuestWindow = NpcDialogueWindow | QuestProgressWindow | MyQuestWindow | Npc
 /** The quest windows and their packets; `handle` takes every packet (also the ones that came before it was made). */
 export class QuestWindows implements QuestEvents {
   log: QuestLog | null = null;
+  readonly ready: Promise<void>;
   private readonly dialogue: NpcDialogueWindow;
   private readonly progress: QuestProgressWindow;
   private readonly progressEtc: QuestProgressWindow;
@@ -1036,7 +1037,7 @@ export class QuestWindows implements QuestEvents {
     wireView(this.myQuest, 'my_quest');
     wireView(this.npcQuest, 'npc_quest');
     options.connection.onPacket((bytes) => this.handle(bytes));
-    void Promise.all([loadQuestScripts(), loadTooltipData()]).then(([scripts]) => {
+    this.ready = Promise.all([loadQuestScripts(), loadTooltipData()]).then(([scripts]) => {
       this.log = new QuestLog(options.connection, scripts, options.hero, this);
       for (const bytes of this.pending.splice(0)) this.log.handle(bytes);
     }).catch((error: unknown) => console.warn('Quest data', error));

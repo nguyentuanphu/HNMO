@@ -1,0 +1,35 @@
+<rml>
+<head>
+	<title>HNMO Drop Guide</title>
+	<link type="text/template" href="hnmo_window.rml"/>
+</head>
+<body template="hnmo_window" data-model="drop_guide_window">
+	<!-- Where an item drops (CHnmoDropGuideWindow, F5 89 / F5 8A). -->
+	<div class="hnmo-close" data-event-click="dg_close"></div>
+	<div class="hnmo-section">
+		<input type="text" class="hnmo-input" data-value="query" maxlength="64"/>
+		<div class="hnmo-btn hnmo-btn-primary" data-event-click="dg_search">{{search_label}}</div>
+	</div>
+	<div class="hnmo-scroll scroll-pane">
+		<div class="hnmo-section" data-if="has_results">
+			<div class="hnmo-row hnmo-offer" data-for="it : results" data-event-click="dg_pick(it.group, it.number)">
+				<div class="hnmo-row-text">
+					<span class="hnmo-row-title">{{it.name}}</span>
+				</div>
+			</div>
+		</div>
+		<div class="hnmo-section-head" data-if="item_title != ''">{{item_title}}</div>
+		<div class="hnmo-note" data-if="is_empty">{{empty_label}}</div>
+		<div class="hnmo-row" data-for="r : rows">
+			<div class="hnmo-row-text">
+				<span class="hnmo-row-title">{{r.title}}</span>
+				<span class="hnmo-row-sub">{{r.sub}}</span>
+			</div>
+			<div class="hnmo-row-side">{{r.badge}}</div>
+		</div>
+	</div>
+	<div class="hnmo-footer">
+		<div class="hnmo-btn" data-event-click="dg_close">{{close_label}}</div>
+	</div>
+</body>
+</rml>

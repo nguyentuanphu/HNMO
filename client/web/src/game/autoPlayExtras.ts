@@ -17,7 +17,7 @@ import { currentLanguage } from '../i18n.js';
 
 const tx = (en: string, vi: string): string => (currentLanguage() === 'vi' ? vi : en);
 
-export type UltimatePreset = 'balanced' | 'afkFarm' | 'bossHunt' | 'custom';
+export type UltimatePreset = 'balanced' | 'partyBuff' | 'afkFarm' | 'bossHunt' | 'custom';
 
 export interface PatrolSpot {
   map: number;
@@ -154,6 +154,23 @@ export function defaultExtrasSettings(): AutoPlayExtrasSettings {
 export const ULTIMATE_PRESETS: Record<Exclude<UltimatePreset, 'custom'>, Partial<AutoPlayExtrasSettings>> = {
   balanced: {
     preset: 'balanced',
+    returnWhenBagFull: true,
+    returnWhenOutOfPotions: true,
+    potionsToBuy: 20,
+    manaPotionsToBuy: 10,
+    sellJunk: true,
+    useManaPotion: true,
+    manaThreshold: 30,
+    useSdPotion: false,
+    autoDepositJewels: true,
+    targetPriority: 'nearest',
+    prioritizeRareDrops: true,
+    patrolEnabled: false,
+    retreatHpPercent: 15,
+    autoReturnAfterDeath: false,
+  },
+  partyBuff: {
+    preset: 'partyBuff',
     returnWhenBagFull: true,
     returnWhenOutOfPotions: true,
     potionsToBuy: 20,

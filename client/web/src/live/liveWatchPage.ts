@@ -28,6 +28,7 @@ const TEXTS = {
   watchers: { en: 'watching', vi: 'người xem' },
   pvpDelay: { en: 'Delayed ~{s}s', vi: 'Trễ ~{s}s' },
   startsIn: { en: 'Starts in {s} seconds', vi: 'Bắt đầu sau {s} giây' },
+  waitingPicture: { en: 'Waiting for the first picture...', vi: 'Đang chờ hình ảnh đầu tiên...' },
   hpHidden: { en: 'HP hidden', vi: 'ẩn HP' },
 } as const;
 const tx = (key: keyof typeof TEXTS): string => TEXTS[key][currentLanguage() === 'vi' ? 'vi' : 'en'];
@@ -48,6 +49,7 @@ class LiveWatchPage {
   private pingTimer: ReturnType<typeof setInterval> | undefined;
   private delayTimer: ReturnType<typeof setInterval> | undefined;
   private waitingDelayRemaining = 0;
+  private waitingForFirstPicture = false;
   private viewerCount: number | undefined;
 
   constructor(private readonly options: LiveWatchOptions, readonly view: LiveWatchView) {
@@ -81,6 +83,7 @@ class LiveWatchPage {
 
   shown(): void {
     this.loading = null;
+    this.waitingForFirstPicture = false;
     this.showTexts();
     if (this.seen) this.view.start();
   }
@@ -137,7 +140,11 @@ class LiveWatchPage {
         }
       },
       onMap: (map) => (this.link ? this.view.enterMap(this.link, map) : undefined),
-      onCharacter: (message) => this.view.follow(message),
+      onCharacter: (message) => {
+        this.waitingForFirstPicture = false;
+        this.showTexts();
+        return this.view.follow(message);
+      },
       onMeta: (meta) => {
         if (typeof meta.viewerCount === 'number') this.viewerCount = meta.viewerCount;
         this.showTexts();
@@ -161,6 +168,7 @@ class LiveWatchPage {
     clearInterval(this.delayTimer);
     this.delayTimer = undefined;
     this.waitingDelayRemaining = seconds > 0 ? Math.ceil(seconds) : 0;
+    this.waitingForFirstPicture = this.waitingDelayRemaining > 0;
     if (this.waitingDelayRemaining <= 0) return;
     this.delayTimer = setInterval(() => {
       if (this.waitingDelayRemaining <= 1) {
@@ -180,6 +188,7 @@ class LiveWatchPage {
     clearInterval(this.delayTimer);
     this.delayTimer = undefined;
     this.waitingDelayRemaining = 0;
+    this.waitingForFirstPicture = false;
     this.view.stop();
     this.link?.close();
     this.link = null;
@@ -221,7 +230,9 @@ class LiveWatchPage {
         ? `${mapName(loading.map)} ${Math.round(loading.progress * 100)}%`
         : this.waitingDelayRemaining > 0
           ? tx('startsIn').replace('{s}', String(this.waitingDelayRemaining))
-          : '';
+          : this.waitingForFirstPicture
+            ? tx('waitingPicture')
+            : '';
     setLabel(this.fullscreen, document.fullscreenElement ? tx('leaveFullscreen') : tx('fullscreen'));
     setLabel(this.sound, this.soundOn ? tx('soundOff') : tx('soundOn'));
   }

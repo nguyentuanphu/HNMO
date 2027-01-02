@@ -2,7 +2,10 @@
 #include "UI/Hnmo/HnmoWindowList.h"
 
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "Render/Look/CustomRanksState.h"
+#include "UI/Hnmo/HnmoDropGuideWindow.h"
 #include "UI/Hnmo/HnmoGiftBoxWindow.h"
+#include "UI/Hnmo/HnmoTeleportNpcWindow.h"
 #include "UI/Hnmo/HnmoGroup2Windows.h"
 #include "UI/Hnmo/HnmoGroup3Windows.h"
 #include "UI/Hnmo/HnmoGroup4Windows.h"
@@ -97,6 +100,16 @@ bool CloseHnmoWindows()
         window.close();
         closed = true;
     }
+    if (CHnmoDropGuideWindow::Instance().IsOpen())
+    {
+        CHnmoDropGuideWindow::Instance().Close();
+        closed = true;
+    }
+    if (CHnmoTeleportNpcWindow::Instance().IsOpen())
+    {
+        CHnmoTeleportNpcWindow::Instance().Close();
+        closed = true;
+    }
     return closed;
 }
 
@@ -112,18 +125,31 @@ void ResetHnmoSessions()
     UI::QoL::GlobalLiveEventsPortalFetcher().CancelAndClear();
     UI::QoL::CLiveEventsWatchWindow::Instance().Close(UI::QoL::LiveEventError::None);
     UI::QoL::GlobalLiveEvents3dState().ClearRooms();
+    CHnmoDropGuideWindow::Instance().ResetSession();
+    CHnmoTeleportNpcWindow::Instance().ResetSession();
+    Render::Look::GlobalCustomRanksState().Clear();
 }
 
 void KeepOneHnmoWindow()
 {
-    static const HnmoWindow* s_Shown = nullptr;
-    const HnmoWindow* newest = nullptr;
+    static const void* s_Shown = nullptr;
+    const void* newest = nullptr;
     for (const HnmoWindow& window : kWindows)
         if (window.isOpen() && (newest == nullptr || newest == s_Shown))
             newest = &window;
+    const void* const dropGuideKey = &CHnmoDropGuideWindow::Instance();
+    const void* const teleportNpcKey = &CHnmoTeleportNpcWindow::Instance();
+    if (CHnmoDropGuideWindow::Instance().IsOpen() && (newest == nullptr || newest == s_Shown))
+        newest = dropGuideKey;
+    if (CHnmoTeleportNpcWindow::Instance().IsOpen() && (newest == nullptr || newest == s_Shown))
+        newest = teleportNpcKey;
     for (const HnmoWindow& window : kWindows)
         if (&window != newest && window.isOpen())
             window.close();
+    if (dropGuideKey != newest && CHnmoDropGuideWindow::Instance().IsOpen())
+        CHnmoDropGuideWindow::Instance().Close();
+    if (teleportNpcKey != newest && CHnmoTeleportNpcWindow::Instance().IsOpen())
+        CHnmoTeleportNpcWindow::Instance().Close();
     s_Shown = newest;
 }
 } // namespace mu::ui::hnmo

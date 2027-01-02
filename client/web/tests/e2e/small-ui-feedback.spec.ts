@@ -22,8 +22,10 @@ test('vault and trade zen in-game dialogs and Alt ground-names toggle', async ({
   await enterWorld(page, 'test0');
   await dismissOnboarding(page);
 
-  // 9a. Vault zen uses .vault-zen-dialog instead of browser prompt() (open the vault first, since askMoney requires it)
-  await moveAndLand(page, 'lorencia');
+  // 9a. Vault zen uses .vault-zen-dialog instead of browser prompt() (open the vault first, since askMoney requires it).
+  // test0 starts at level 1 in Lorencia (map 0), and /move lorencia requires level 10 and 2000 Zen (VersionSeasonSix/Gates.cs:54).
+  const onLorencia = await page.evaluate(() => (window as unknown as { __game: UiFeedbackGame }).__game.mapNumber === 0);
+  if (!onLorencia) await moveAndLand(page, 'lorencia');
   await expect.poll(() => page.evaluate(() => (window as unknown as { __game: UiFeedbackGame }).__game.mapNumber), { timeout: 60_000 }).toBe(0);
   await expect.poll(() => page.evaluate(() => {
     const g = (window as unknown as { __game: UiFeedbackGame }).__game;

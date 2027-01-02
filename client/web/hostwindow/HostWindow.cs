@@ -169,7 +169,7 @@ internal sealed partial class HostWindow : Window
             Ui.Flow(
                 this.Action("restore-undo", "Get my data back", "Lấy lại dữ liệu", this.UndoRestoreAsync, ButtonKind.Primary),
                 this.Action("restore-discard", "Delete the rescue copy", "Xóa bản cứu", this.DeleteRescueCopyAsync, ButtonKind.Danger)));
-        this.Localize(this._firstRun, "First start creates the save game database and takes about 5 minutes (later starts take about a minute).", "Lần khởi động đầu tạo cơ sở dữ liệu game và mất khoảng 5 phút (các lần sau mất khoảng 1 phút).");
+        this.Localize(this._firstRun, "First start creates the save game database and takes a few minutes (later starts take about a minute).", "Lần khởi động đầu tạo cơ sở dữ liệu game và mất vài phút (các lần sau mất khoảng 1 phút).");
         this._startCard = Ui.CardOf(
             Ui.Card,
             this._startTitle = this.Say("HNMO is starting...", "HNMO đang khởi động...", 17, null, true),

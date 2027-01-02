@@ -24,17 +24,20 @@ public class ItemRepairAction
         if (slot == InventoryConstants.PetSlot && player.OpenedNpc is null)
         {
             player.Logger.LogWarning("Cheater Warning: Player tried to repair pet slot, without opened NPC. Character: [{0}], Account: [{1}]", player.SelectedCharacter?.Name, player.Account?.LoginName);
+            await SendUnchangedMoneyAsync(player).ConfigureAwait(false);
             return;
         }
 
         // The repair in the inventory (without NPC) stays possible for outlaws.
         if (player.OpenedNpc is not null && await OutlawNpcShopRule.RefuseAsync(player).ConfigureAwait(false))
         {
+            await SendUnchangedMoneyAsync(player).ConfigureAwait(false);
             return;
         }
 
         if (await RefuseDuringTradeAsync(player).ConfigureAwait(false))
         {
+            await SendUnchangedMoneyAsync(player).ConfigureAwait(false);
             return;
         }
 
@@ -43,6 +46,7 @@ public class ItemRepairAction
         {
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.NoItemToRepair)).ConfigureAwait(false);
             player.Logger.LogWarning("RepairItem: Player {0}, Itemslot {1} not filled", player.SelectedCharacter?.Name, slot);
+            await SendUnchangedMoneyAsync(player).ConfigureAwait(false);
             return;
         }
 
@@ -53,11 +57,13 @@ public class ItemRepairAction
                 player,
                 item);
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemCannotBeRepaired)).ConfigureAwait(false);
+            await SendUnchangedMoneyAsync(player).ConfigureAwait(false);
             return;
         }
 
         if (item.Durability() == item.GetMaximumDurabilityOfOnePiece())
         {
+            await SendUnchangedMoneyAsync(player).ConfigureAwait(false);
             return;
         }
 
@@ -75,8 +81,12 @@ public class ItemRepairAction
         else
         {
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.NotEnoughMoneyToRepair)).ConfigureAwait(false);
+            await SendUnchangedMoneyAsync(player).ConfigureAwait(false);
         }
     }
+
+    private static ValueTask SendUnchangedMoneyAsync(Player player) =>
+        player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync());
 
     /// <summary>
     /// Repairs all equipped items.

@@ -40,11 +40,17 @@ export interface AutoPlayHnmoTabsHost {
   isActive?: () => boolean;
   /** Optional explicit host permission check for /offlevel (Auto Play after leaving). */
   offLevelAllowed?: () => boolean;
+  /** Sends /offlevel after confirming with the player (same flow as desktop MuHelperConfigWindow.cpp:677). */
+  onSendOffLevel?: () => void;
+  /** Applies the staged AutoPlayConfig into the running AutoPlay immediately (matching desktop ApplyConfig). */
+  onApplyConfig?: () => void;
   onToggleActive?: () => void;
   mapName: (map: number) => string;
   onSelectTab?: (tab: number) => void;
   onOpenSkillPicker?: (slot: number) => void;
   onClearSkillSlot?: (slot: number) => void;
+  /** Fills empty attack skill 1 / buff 1 directly on the staged config without saving or messaging. */
+  onFillEmptyPresetSlots?: (cfg: AutoPlayConfig) => void;
   onAutoPickSkills?: () => void;
   onResetAll?: () => void;
   onGoToTown?: () => void;
@@ -52,6 +58,63 @@ export interface AutoPlayHnmoTabsHost {
   onSave?: () => void;
   onMessage?: (msg: string) => void;
   onDraftChange?: () => void;
+}
+
+/** Applies the MU Helper half of a quick preset, matching desktop MuHelperConfigWindow.cpp:592-675 line for line. */
+export function applyMuHelperPresetConfig(
+  cfg: AutoPlayConfig,
+  preset: Exclude<UltimatePreset, 'custom'>,
+  features: ClassFeatureFlags | undefined,
+  isClassic: boolean,
+): void {
+  const comboAllowed = !!features?.combo && !isClassic;
+  cfg.huntingRange = 6;
+  cfg.obtainingRange = 8;
+  cfg.useHealPotion = true;
+  cfg.potionThreshold = 60;
+  cfg.fallbackBasicAttack = true;
+  cfg.useCombo = false;
+
+  switch (preset) {
+    case 'balanced':
+      cfg.pickAllItems = true;
+      cfg.pickSelectItems = false;
+      break;
+    case 'partyBuff':
+      cfg.supportParty = !!features?.party;
+      cfg.autoHealParty = !!features?.autoHeal;
+      cfg.healPartyThreshold = features?.autoHeal ? 60 : 0;
+      cfg.buffDuration = true;
+      cfg.buffDurationParty = !!features?.party;
+      cfg.buffCastInterval = 15;
+      cfg.potionThreshold = 70;
+      cfg.pickAllItems = false;
+      cfg.pickSelectItems = true;
+      cfg.pickJewel = true;
+      cfg.pickZen = true;
+      break;
+    case 'bossHunt':
+      cfg.longRangeCounterAttack = true;
+      cfg.useSelfDefense = true;
+      cfg.potionThreshold = 70;
+      cfg.repairItem = true;
+      cfg.pickAllItems = false;
+      cfg.pickSelectItems = true;
+      cfg.pickJewel = true;
+      cfg.pickExcellent = true;
+      cfg.pickAncient = !isClassic;
+      if (comboAllowed && cfg.skills[0] > 0 && cfg.skills[1] > 0 && cfg.skills[2] > 0) {
+        cfg.useCombo = true;
+      }
+      break;
+    case 'afkFarm':
+      cfg.returnToOriginalPosition = true;
+      cfg.maxSecondsAway = 10;
+      cfg.repairItem = true;
+      cfg.pickAllItems = true;
+      cfg.pickSelectItems = false;
+      break;
+  }
 }
 
 export function formatDuration(ms: number): string {
@@ -470,16 +533,17 @@ const HNMO_TABS_CSS = `
 }
 .hnmo-segs { display: flex; flex-wrap: wrap; gap: 4px; }
 .hnmo-seg { padding: 3px 7px; font-size: 10.5px; }
+.hnmo-col[data-ap-section="loot"] { gap: 4px; }
 .hnmo-extra-list {
-  min-height: 76px;
-  max-height: 110px;
+  min-height: 36px;
+  max-height: 96px;
   overflow-y: auto;
   background: #070b10;
   border: 1px solid var(--ap-line-soft);
-  padding: 4px;
+  padding: 3px 4px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 .hnmo-extra-chip {
   display: flex;
@@ -593,9 +657,14 @@ export class AutoPlayHnmoTabs {
 
   private draft: AutoPlayExtrasSettings;
   private extraItemInput = '';
+  private extraItemError = '';
   private activeTab: AutoPlayTabId = 0;
   /** Shares that don't make 100 yet; only complete ones go to the server. */
   private splitDraft: AutoPlaySplit | null = null;
+  private hydratedFromPrefs = false;
+  private townTouched = false;
+  private readonly touchedOffLevel = new Set<'retreatHpPercent' | 'autoReturnAfterDeath' | 'stopAfterMinutes' | 'autoDepositJewels' | 'useSdPotion'>();
+  private pendingSaveBeforeReply = false;
 
   constructor(private readonly host: AutoPlayHnmoTabsHost) {
     this.draft = this.cloneSettings();
@@ -609,9 +678,85 @@ export class AutoPlayHnmoTabs {
     this.draft = this.cloneSettings();
   }
 
+  private hydrateFromServerPrefsOnce(): void {
+    const prefs = this.host.prefs;
+    if (!prefs || !prefs.hasServerReply || this.hydratedFromPrefs) return;
+    this.hydratedFromPrefs = true;
+    const s = prefs.state;
+    const nextDraft: AutoPlayExtrasSettings = { ...this.draft, patrolSpots: [...this.draft.patrolSpots] };
+    if (!this.touchedOffLevel.has('retreatHpPercent') && typeof s.retreatBelowHpPercent === 'number') {
+      nextDraft.retreatHpPercent = s.retreatBelowHpPercent;
+    }
+    if (!this.touchedOffLevel.has('autoReturnAfterDeath') && typeof s.returnAfterDeath === 'boolean') {
+      nextDraft.autoReturnAfterDeath = s.returnAfterDeath;
+    }
+    if (!this.touchedOffLevel.has('stopAfterMinutes') && typeof s.autoStopMinutes === 'number') {
+      nextDraft.stopAfterMinutes = s.autoStopMinutes;
+    }
+    if (!this.touchedOffLevel.has('autoDepositJewels') && typeof s.jewelsToVault === 'boolean') {
+      nextDraft.autoDepositJewels = s.jewelsToVault;
+    }
+    if (!this.touchedOffLevel.has('useSdPotion') && typeof s.useSdPotion === 'boolean') {
+      nextDraft.useSdPotion = s.useSdPotion;
+    }
+    if (!this.townTouched && typeof s.townTripForPotionsAndRepair === 'boolean') {
+      nextDraft.returnWhenOutOfPotions = s.townTripForPotionsAndRepair;
+      nextDraft.returnWhenBagFull = s.townTripForPotionsAndRepair;
+      nextDraft.sellJunk = s.townTripForPotionsAndRepair;
+    }
+    this.draft = nextDraft;
+    this.host.extras.save?.({ ...nextDraft, patrolSpots: [...nextDraft.patrolSpots] });
+    if (this.pendingSaveBeforeReply) {
+      this.pendingSaveBeforeReply = false;
+      this.syncOffLevelPrefs();
+    }
+  }
+
+  private markOffLevelTouched(key: string): void {
+    if (key === 'returnWhenOutOfPotions' || key === 'returnWhenBagFull' || key === 'sellJunk') {
+      this.townTouched = true;
+    } else if (
+      key === 'retreatHpPercent'
+      || key === 'autoReturnAfterDeath'
+      || key === 'stopAfterMinutes'
+      || key === 'autoDepositJewels'
+      || key === 'useSdPotion'
+    ) {
+      this.touchedOffLevel.add(key);
+    }
+  }
+
+  private syncOffLevelPrefs(): void {
+    const prefs = this.host.prefs;
+    if (!prefs) return;
+    if (!prefs.hasServerReply) {
+      this.pendingSaveBeforeReply = true;
+      return;
+    }
+    const d = this.draft;
+    const fields: Parameters<AutoPlayPrefsClient['syncOffLevelSettings']>[0] = {
+      retreatBelowHpPercent: d.retreatHpPercent,
+      returnAfterDeath: d.autoReturnAfterDeath,
+      autoStopMinutes: d.stopAfterMinutes,
+      jewelsToVault: d.autoDepositJewels,
+      useSdPotion: d.useSdPotion,
+    };
+    if (this.townTouched || typeof prefs.state.townTripForPotionsAndRepair === 'boolean') {
+      fields.townTripForPotionsAndRepair = Boolean(d.returnWhenOutOfPotions || d.returnWhenBagFull || d.sellJunk);
+    }
+    prefs.syncOffLevelSettings(fields);
+  }
+
   resetToDefaults(): void {
     this.draft = { ...defaultExtrasSettings(), patrolSpots: [] };
     this.extraItemInput = '';
+    this.extraItemError = '';
+    if (!this.badge('extrasTown').disabled) this.townTouched = true;
+    this.touchedOffLevel.add('retreatHpPercent');
+    this.touchedOffLevel.add('autoReturnAfterDeath');
+    this.touchedOffLevel.add('stopAfterMinutes');
+    this.touchedOffLevel.add('autoDepositJewels');
+    this.touchedOffLevel.add('useSdPotion');
     this.render();
   }
 
@@ -622,6 +767,12 @@ export class AutoPlayHnmoTabs {
   turnExtrasOff(): void {
     this.captureInputs();
     this.draft = { ...defaultExtrasSettings(), patrolSpots: [...this.draft.patrolSpots] };
+    if (!this.badge('extrasTown').disabled) this.townTouched = true;
+    this.touchedOffLevel.add('retreatHpPercent');
+    this.touchedOffLevel.add('autoReturnAfterDeath');
+    this.touchedOffLevel.add('stopAfterMinutes');
+    this.touchedOffLevel.add('autoDepositJewels');
+    this.touchedOffLevel.add('useSdPotion');
     this.render();
   }
 
@@ -689,7 +840,11 @@ export class AutoPlayHnmoTabs {
     }
     this.onePageEl = onePage;
     this.stopPrefs?.();
-    this.stopPrefs = this.host.prefs?.onChange(() => this.render()) ?? null;
+    this.hydrateFromServerPrefsOnce();
+    this.stopPrefs = this.host.prefs?.onChange(() => {
+      this.hydrateFromServerPrefsOnce();
+      this.render();
+    }) ?? null;
     this.render();
     this.refitFooterLabels();
   }
@@ -966,7 +1121,7 @@ export class AutoPlayHnmoTabs {
           <button type="button" class="hnmo-seg${cfg.darkRavenMode === PetAttackMode.TOGETHER ? ' active' : ''}" data-cfg-raven="${PetAttackMode.TOGETHER}"${ravenB.disabled ? ' disabled' : ''}>${tx('Together', 'Cùng đánh')}</button>
         </div>` : ''}
       ${cfgSwitchRow('useSelfDefense', tx('Self-defense counterattack', 'Tự vệ khi bị người chơi đánh') + selfDef.tag, cfg.useSelfDefense, selfDef.disabled)}
-      ${feat.combo ? cfgSwitchRow('useCombo', tx('Combo', 'Combo') + comboB.tag, cfg.useCombo, comboB.disabled) : ''}
+      ${feat.combo && currentSeason() !== 'classic' ? cfgSwitchRow('useCombo', tx('Combo', 'Combo') + comboB.tag, cfg.useCombo, comboB.disabled) : ''}
       ${cfgSwitchRow('fallbackBasicAttack', tx('Basic attack fallback', 'Đánh thường dự phòng') + fallB.tag, cfg.fallbackBasicAttack, fallB.disabled)}
       <div class="hnmo-divider"></div>
       <label class="hnmo-row${retOrig.disabled ? ' disabled' : ''}">
@@ -1021,8 +1176,8 @@ export class AutoPlayHnmoTabs {
       ${uapSwitchRow('useManaPotion', tx('Auto-drink Mana Potion', 'Tự uống Bình Mana') + pot.tag, d.useManaPotion, pot.disabled)}
       ${uapNumberRow('manaThreshold', tx('Drink mana below (%)', 'Uống mana khi còn dưới (%)'), d.manaThreshold, 0, 99, pot.disabled)}
       ${uapNumberRow('manaPotionsToBuy', tx('Mana potions to buy', 'Số Bình Mana cần mua'), d.manaPotionsToBuy, 0, 255, pot.disabled)}
-      ${uapSwitchRow('useSdPotion', tx('Auto-drink SD Potion', 'Tự uống Bình SD') + pot.tag, d.useSdPotion, pot.disabled)}
-      ${uapNumberRow('sdThreshold', tx('Drink SD below (%)', 'Uống SD khi còn dưới (%)'), d.sdThreshold, 0, 99, pot.disabled)}
+      ${currentSeason() === 'classic' ? '' : uapSwitchRow('useSdPotion', tx('Auto-drink SD Potion', 'Tự uống Bình SD') + pot.tag, d.useSdPotion, pot.disabled)}
+      ${currentSeason() === 'classic' ? '' : uapNumberRow('sdThreshold', tx('Drink SD below (%)', 'Uống SD khi còn dưới (%)'), d.sdThreshold, 0, 99, pot.disabled)}
       ${extrasSwitchRow('returnWhenOutOfPotions', tx('Back to town when out of HP potions', 'Về thành khi hết Bình Máu') + town.tag, d.returnWhenOutOfPotions, town.disabled)}
       ${extrasNumberRow('potionsToBuy', tx('Healing potions to buy', 'Số Bình Máu cần mua'), d.potionsToBuy, 0, 255, town.disabled)}
       ${uapNumberRow('retreatHpPercent', tx('Retreat when HP below (%)', 'Về thành khi máu dưới (%)') + surv.tag, d.retreatHpPercent, 0, 90, surv.disabled)}
@@ -1083,17 +1238,17 @@ export class AutoPlayHnmoTabs {
           ${cfgSwitchRow('pickZen', tx('Zen', 'Zen') + pZen.tag, cfg.pickZen, pZen.disabled)}
           ${cfgSwitchRow('pickExcellent', tx('Excellent', 'Đồ hoàn hảo') + pEx.tag, cfg.pickExcellent, pEx.disabled)}
         </div>
-        ${cfgSwitchRow('pickExtraItems', tx('Add extra item', 'Thêm vật phẩm') + pExtra.tag, cfg.pickExtraItems, pExtra.disabled)}
+        ${cfgSwitchRow('pickExtraItems', tx('Add extra item', 'Thêm vật phẩm') + ` (${cfg.extraItems.length}/12)` + pExtra.tag, cfg.pickExtraItems, pExtra.disabled)}
         <div class="hnmo-row${pExtra.disabled ? ' disabled' : ''}">
           <input type="text" id="hnmo-extra-item-input" class="hnmo-text" maxlength="50" placeholder="${tx('Item name...', 'Tên vật phẩm...')}" value="${escapeHtml(this.extraItemInput)}"${pExtra.disabled ? ' disabled' : ''}/>
           <button type="button" id="hnmo-extra-add" class="hnmo-btn"${pExtra.disabled ? ' disabled' : ''}>${tx('Add', 'Thêm')}</button>
         </div>
-        <div class="hnmo-sublabel">${cfg.extraItems.length} / 12</div>
+        ${this.extraItemError ? `<div class="hnmo-sublabel" id="hnmo-extra-item-error" style="color:#ff8080">${escapeHtml(this.extraItemError)}</div>` : ''}
         <div class="hnmo-extra-list">
           ${cfg.extraItems.map((name, i) => `<div class="hnmo-extra-chip"><span>${escapeHtml(name)}</span><button type="button" data-cfg-del-item="${i}"${pExtra.disabled ? ' disabled' : ''}>×</button></div>`).join('')}
         </div>
       ` : ''}
-      ${uapSwitchRow('autoDepositJewels', tx('Auto-deposit Jewels (Shift+B)', 'Tự gửi Ngọc (Shift+B)') + jwl.tag, d.autoDepositJewels, jwl.disabled)}
+      ${uapSwitchRow('autoDepositJewels', tx('Auto-deposit Jewels (Shift+B; /offlevel: safe zone only)', 'Tự gửi Ngọc (Shift+B; /offlevel: chỉ ở khu an toàn)') + jwl.tag, d.autoDepositJewels, jwl.disabled)}
       ${uapSwitchRow('prioritizeRareDrops', tx('Prioritize Rare Drops', 'Ưu tiên nhặt đồ hiếm') + targ.tag, d.prioritizeRareDrops, targ.disabled)}
       ${extrasSwitchRow('returnWhenBagFull', tx('Back to town when bag is full', 'Về thành khi túi đồ đầy') + town.tag, d.returnWhenBagFull, town.disabled)}
       ${extrasSwitchRow('sellJunk', tx('Sell junk in town', 'Bán đồ rác ở thành') + town.tag, d.sellJunk, town.disabled)}
@@ -1118,7 +1273,7 @@ export class AutoPlayHnmoTabs {
     return `<div class="hnmo-col">
       <div class="hnmo-sec-title">${tx('Character Self-Care', 'Tự lo cho nhân vật')}</div>
       ${p?.allowAutoReset ? prefSwitchRow('autoReset', tx('Auto reset', 'Tự reset'), p.autoReset, tx('When the level and the cost for it are there', 'Khi đủ cấp và đủ chi phí')) : ''}
-      ${p?.allowAutoReset ? `<label class="hnmo-row"><span class="hnmo-lbl-wrap"><span class="hnmo-label">${p.autoResetStopAt > 0 ? tx(`Stops at reset ${p.autoResetStopAt}`, `Dừng ở lần reset ${p.autoResetStopAt}`) : tx('Stops at reset (0 = no limit)', 'Dừng ở lần reset (0 = không giới hạn)')}</span></span><input type="number" class="hnmo-num" data-pref-num="autoResetStopAt" min="0" value="${p.autoResetStopAt}"/></label>` : ''}
+      ${p?.allowAutoReset ? `<label class="hnmo-row"><span class="hnmo-lbl-wrap"><span class="hnmo-label">${p.autoResetStopAt > 0 ? tx(`Stops at reset ${p.autoResetStopAt}`, `Dừng ở lần reset ${p.autoResetStopAt}`) : tx('Stops at reset (0 = no limit)', 'Dừng ở lần reset (0 = không giới hạn)')}</span></span><input type="number" class="hnmo-num" data-pref-num="autoResetStopAt" min="0" max="999999" value="${p.autoResetStopAt}"/></label>` : ''}
       ${p?.allowAutoStat ? prefSwitchRow('autoStatEnabled', tx('Auto add stats', 'Tự cộng điểm'), p.autoStatEnabled, p.autoStatEnabled ? '' : tx('You choose how the points are split', 'Mình chọn tỉ lệ chia điểm')) : ''}
       ${p?.allowAutoStat && p.autoStatEnabled ? this.renderSplitHtml(p) : ''}
       ${p?.allowAutoMapProgression ? prefSwitchRow('autoMapProgression', tx('Auto change map by level', 'Tự đổi map theo cấp'), p.autoMapProgression) : ''}
@@ -1151,9 +1306,10 @@ export class AutoPlayHnmoTabs {
       ${offLevelAllowed ? `<div class="hnmo-divider"></div>
       <div class="hnmo-sec-title" data-ap-section="offline">${tx('Auto Play after you leave the game', 'Tự động chơi khi đã thoát game')}</div>
       <div class="hnmo-sublabel">${tx(
-        'Type /offlevel in chat to keep Auto Play running after you close the game. Your hunting skills, potions, buffs, item pickup, and return-to-spot settings stay active.',
-        'Gõ /offlevel trong chat để tiếp tục Tự động chơi sau khi thoát game. Kỹ năng săn quái, uống thuốc, buff, nhặt đồ và về chỗ cũ vẫn tiếp tục hoạt động.',
-      )}</div>` : ''}
+        'Keep Auto Play running after you close the game. Your hunting skills, potions, buffs, item pickup, and return-to-spot settings stay active.',
+        'Tiếp tục Tự động chơi sau khi thoát game. Kỹ năng săn quái, uống thuốc, buff, nhặt đồ và về chỗ cũ vẫn tiếp tục hoạt động.',
+      )}</div>
+      <button type="button" id="uap-offlevel-btn" class="hnmo-btn hnmo-btn-full">${tx('Auto Play after you leave the game', 'Tự động chơi khi đã thoát game')}</button>` : ''}
 
       <div class="hnmo-divider"></div>
       <div class="hnmo-sec-title" data-ap-section="stats">${tx('Statistics', 'Thống kê')}</div>
@@ -1192,10 +1348,11 @@ export class AutoPlayHnmoTabs {
         ${cfgSwitchRow('autoAcceptGuild', tx('Auto accept - Guild member', 'Tự nhận lời - Người cùng hội') + guB.tag, cfg.autoAcceptGuild, guB.disabled)}
       ` : ''}
       <div class="hnmo-grid-2" style="margin-top:4px">
-        ${presetBtn('balanced', tx('Balanced', 'Cân bằng'))}
-        ${presetBtn('afkFarm', tx('AFK Farm', 'Cày AFK'))}
-        ${presetBtn('bossHunt', tx('Boss Hunt', 'Săn Boss'))}
-        <button type="button" id="uap-reset-all" class="hnmo-preset-btn">${tx('All OFF', 'Tắt hết')}</button>
+        ${presetBtn('balanced', tx('Solo training', 'Tập luyện một mình'))}
+        ${presetBtn('partyBuff', tx('Party buff', 'Buff tổ đội'))}
+        ${presetBtn('bossHunt', tx('Boss hunt', 'Săn Boss'))}
+        ${presetBtn('afkFarm', tx('AFK farm', 'Cày AFK'))}
+        <button type="button" id="uap-reset-all" class="hnmo-preset-btn">${tx('All off', 'Tắt hết')}</button>
       </div>
     </div>`;
   }
@@ -1245,6 +1402,7 @@ export class AutoPlayHnmoTabs {
     });
     root.querySelector('#hnmo-ap-save')?.addEventListener('click', () => {
       this.captureInputs();
+      this.syncOffLevelPrefs();
       if (this.host.onSave) this.host.onSave();
       else this.configRoot?.querySelector<HTMLElement>('#btn_save')?.click();
     });
@@ -1253,13 +1411,32 @@ export class AutoPlayHnmoTabs {
       btn.addEventListener('click', () => {
         this.captureInputs();
         const preset = btn.dataset.uapPreset as Exclude<UltimatePreset, 'custom'>;
+        const cfg = this.host.config?.();
+        if (cfg) {
+          if (cfg.skills[0] <= 0 || cfg.buffs[0] <= 0) {
+            this.host.onFillEmptyPresetSlots?.(cfg);
+          }
+          applyMuHelperPresetConfig(cfg, preset, this.host.features, currentSeason() === 'classic');
+          this.host.onApplyConfig?.();
+        }
         const applied = this.host.extras.applyPreset(preset);
         this.draft = { ...applied, patrolSpots: [...applied.patrolSpots] };
+        if (!this.badge('extrasTown').disabled) this.townTouched = true;
+        this.touchedOffLevel.add('retreatHpPercent');
+        this.touchedOffLevel.add('autoReturnAfterDeath');
+        this.touchedOffLevel.add('stopAfterMinutes');
+        this.touchedOffLevel.add('autoDepositJewels');
+        this.touchedOffLevel.add('useSdPotion');
         this.render();
         this.host.onMessage?.(tx(`Autoplay preset applied: ${preset}.`, `Đã áp dụng chế độ Autoplay: ${preset}.`));
       });
     }
     root.querySelector('#uap-reset-all')?.addEventListener('click', () => this.turnExtrasOff());
+    root.querySelector('#uap-offlevel-btn')?.addEventListener('click', () => {
+      this.captureInputs();
+      this.syncOffLevelPrefs();
+      this.host.onSendOffLevel?.();
+    });
 
     for (const row of root.querySelectorAll<HTMLElement>('[data-pref-toggle]')) {
       row.addEventListener('click', () => {
@@ -1276,7 +1453,7 @@ export class AutoPlayHnmoTabs {
         const prefs = this.host.prefs;
         if (!prefs) return;
         this.captureInputs();
-        prefs.setAutoResetStopAt(Number(input.value) || 0);
+        prefs.setAutoResetStopAt(Math.max(0, Math.min(999999, Math.floor(Number(input.value) || 0))));
       });
     }
 
@@ -1301,6 +1478,7 @@ export class AutoPlayHnmoTabs {
       const d = this.draft;
       const next = !(d.returnWhenOutOfPotions || d.returnWhenBagFull || d.sellJunk);
       d.returnWhenOutOfPotions = d.returnWhenBagFull = d.sellJunk = next;
+      this.townTouched = true;
       const cfg = this.host.config?.();
       if (cfg && !this.muhBadge('autoRepair').disabled) cfg.repairItem = next;
       d.preset = 'custom';
@@ -1407,15 +1585,31 @@ export class AutoPlayHnmoTabs {
         this.captureInputs();
         const name = this.extraItemInput.trim();
         if (!name) return;
+        if (cfg.extraItems.length >= 12) {
+          this.extraItemError = tx('Maximum 12 extra items reached.', 'Đã đạt tối đa 12 vật phẩm.');
+          this.render();
+          return;
+        }
+        if (new TextEncoder().encode(name).length > 14) {
+          this.extraItemError = tx(
+            'Type a shorter part of the name, e.g. Harmony.',
+            'Hãy gõ ngắn hơn, chỉ cần một phần tên, ví dụ Harmony.',
+          );
+          this.render();
+          return;
+        }
+        this.extraItemError = '';
         cfg.extraItems = normalizeExtraItems([...cfg.extraItems, name]);
         this.extraItemInput = '';
         this.render();
+        root.querySelector<HTMLElement>('.hnmo-extra-list')?.scrollIntoView?.({ block: 'nearest' });
       });
       for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-cfg-del-item]')) {
         btn.addEventListener('click', () => {
           if (btn.disabled) return;
           this.captureInputs();
           cfg.extraItems.splice(Number(btn.dataset.cfgDelItem), 1);
+          this.extraItemError = '';
           this.render();
         });
       }
@@ -1430,6 +1624,7 @@ export class AutoPlayHnmoTabs {
         this.captureInputs();
         const key = row.dataset.extrasToggle as keyof AutoPlayExtrasSettings;
         (this.draft as unknown as Record<string, unknown>)[key] = !this.draft[key];
+        this.markOffLevelTouched(key);
         this.draft.preset = 'custom';
         this.render();
         this.host.onDraftChange?.();
@@ -1437,7 +1632,12 @@ export class AutoPlayHnmoTabs {
     }
     for (const input of root.querySelectorAll<HTMLInputElement>('input[data-extras-num]')) {
       input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, ''); });
-      input.addEventListener('change', () => { this.captureInputs(); this.draft.preset = 'custom'; this.host.onDraftChange?.(); });
+      input.addEventListener('change', () => {
+        this.captureInputs();
+        this.markOffLevelTouched(input.dataset.extrasNum ?? '');
+        this.draft.preset = 'custom';
+        this.host.onDraftChange?.();
+      });
     }
     for (const input of root.querySelectorAll<HTMLInputElement>('input[data-uap-key]')) {
       input.addEventListener('input', () => {
@@ -1445,6 +1645,7 @@ export class AutoPlayHnmoTabs {
       });
       input.addEventListener('change', () => {
         this.captureInputs();
+        this.markOffLevelTouched(input.dataset.uapKey ?? '');
         this.draft.preset = 'custom';
         if (input.type === 'checkbox') this.render();
       });

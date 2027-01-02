@@ -214,6 +214,7 @@ function pictureFailed(url: string): void {
 async function fetchWithTimeout(url: string, timeoutMs = RML_FETCH_TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new Error(`Timed out fetching ${url}`)), timeoutMs);
+  (timer as { unref?: () => void }).unref?.();
   try {
     return await fetch(url, { signal: controller.signal });
   } finally {
@@ -618,7 +619,7 @@ export function decoratorBackground(value: string): Promise<string> {
       : match ? imageCss.call({ sprites: knownSprites, sheetUrl: '/' }, match[2]) : Promise.resolve('background: none;');
     decoratorCss.set(value, pending);
     void pending.then((css) => {
-      if (css === 'background: none;' && pictureFailures !== failuresBefore && decoratorCss.get(value) === pending) decoratorCss.delete(value);
+      if (css === 'background: none;' && (shift || pictureFailures !== failuresBefore) && decoratorCss.get(value) === pending) decoratorCss.delete(value);
     }, () => undefined);
     return pending;
   }
@@ -883,7 +884,7 @@ async function themeFontReady(look: string): Promise<void> {
 }
 
 const BASE_CSS = `
-:host { all: initial; position: absolute; left: 0; top: 0; width: 0; height: 0; }
+:host { all: initial; position: fixed; left: 0; top: 0; width: 0; height: 0; }
 .rml-body { position: absolute; left: 0; top: 0; color: #fff; font-family: ${FONT_FAMILY}, sans-serif; font-size: calc(12px * var(--hnmo-text-scale, 1)); line-height: 1.2; text-rendering: ${TEXT_RENDERING}; }
 :where(.rml-body) :where(div, p, h1, h2, h3) { display: block; margin: 0; padding: 0; box-sizing: content-box; }
 :where(.rml-body) :where(img) { display: block; }
@@ -1157,6 +1158,8 @@ export interface OpenDocumentOptions {
   sceneWidth?: () => number;
   /** True for non-blocking overlays that must not suppress touch combat controls. */
   passive?: boolean;
+  /** Mount hidden so callers (e.g. Auto Play HNMO tabs) can swap UI before first paint. */
+  hidden?: boolean;
 }
 
 /** Adds rules for the web only to a window whose theme file the desktop reads too. */
@@ -1169,7 +1172,7 @@ export function addWebStyle(doc: RmlDocument, css: string): void {
 export async function openDocument(
   name: string,
   model: RmlModel,
-  { parent = document.body as HTMLElement, scale = 1, sceneWidth, passive = false }: OpenDocumentOptions = {},
+  { parent = document.body as HTMLElement, scale = 1, sceneWidth, passive = false, hidden = false }: OpenDocumentOptions = {},
 ): Promise<RmlDocument> {
   const { xml, css, complete, seasonNine } = await prepareDocument(name, true);
   ensureBodyClassObserver();
@@ -1247,6 +1250,7 @@ export async function openDocument(
   };
   model.__update = update;
   update();
+  if (hidden) host.hidden = true;
   parent.append(host);
   if (seasonNine) void themeFontReady(S9_LOOK).then(schedule);
   // The bottom bar is never closed, so a window that is open gets its missing pictures as well.

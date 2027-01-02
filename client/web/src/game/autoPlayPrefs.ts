@@ -17,6 +17,12 @@ export interface AutoPlayPrefsState {
   autoReset: boolean;
   autoResetStopAt: number;
   afkSummary: boolean;
+  retreatBelowHpPercent?: number;
+  returnAfterDeath?: boolean;
+  townTripForPotionsAndRepair?: boolean;
+  autoStopMinutes?: number;
+  jewelsToVault?: boolean;
+  useSdPotion?: boolean;
   allowAutoStat: boolean;
   allowAntiPkRetreat: boolean;
   allowAutoMapProgression: boolean;
@@ -48,6 +54,12 @@ export function defaultAutoPlayPrefsState(): AutoPlayPrefsState {
     autoReset: false,
     autoResetStopAt: 0,
     afkSummary: true,
+    retreatBelowHpPercent: 0,
+    returnAfterDeath: false,
+    townTripForPotionsAndRepair: undefined,
+    autoStopMinutes: 0,
+    jewelsToVault: false,
+    useSdPotion: false,
     allowAutoStat: false,
     allowAntiPkRetreat: false,
     allowAutoMapProgression: false,
@@ -74,7 +86,16 @@ export function encodeAutoPlayPrefsQuery(): Uint8Array {
   return encodeF5Packet(AUTO_PLAY_PREFS_REQUEST, { queryOnly: true });
 }
 
-export type AutoPlayPrefsChange = Partial<Pick<AutoPlayPrefsState, AutoPlayPrefSwitchKey | 'autoResetStopAt'> & AutoPlaySplit>;
+export interface OffLevelExtrasFields {
+  retreatBelowHpPercent: number;
+  returnAfterDeath: boolean;
+  townTripForPotionsAndRepair?: boolean;
+  autoStopMinutes: number;
+  jewelsToVault: boolean;
+  useSdPotion: boolean;
+}
+
+export type AutoPlayPrefsChange = Partial<Pick<AutoPlayPrefsState, AutoPlayPrefSwitchKey | 'autoResetStopAt'> & AutoPlaySplit & OffLevelExtrasFields>;
 
 /** Only what the player changed: the server keeps every choice that isn't named. */
 export function encodeAutoPlayPrefsSave(change: AutoPlayPrefsChange): Uint8Array {
@@ -124,6 +145,14 @@ export function decodeAutoPlayPrefsResponse(bytes: Uint8Array, prev: AutoPlayPre
     autoReset: boolOr('autoReset', prev.autoReset),
     autoResetStopAt: Math.max(0, Math.floor(numOr('autoResetStopAt', prev.autoResetStopAt))),
     afkSummary: boolOr('afkSummary', prev.afkSummary),
+    retreatBelowHpPercent: Math.max(0, Math.min(95, Math.floor(numOr('retreatBelowHpPercent', prev.retreatBelowHpPercent ?? 0)))),
+    returnAfterDeath: boolOr('returnAfterDeath', prev.returnAfterDeath ?? false),
+    townTripForPotionsAndRepair: typeof parsed.townTripForPotionsAndRepair === 'boolean'
+      ? parsed.townTripForPotionsAndRepair
+      : prev.townTripForPotionsAndRepair,
+    autoStopMinutes: Math.max(0, Math.min(1440, Math.floor(numOr('autoStopMinutes', prev.autoStopMinutes ?? 0)))),
+    jewelsToVault: boolOr('jewelsToVault', prev.jewelsToVault ?? false),
+    useSdPotion: boolOr('useSdPotion', prev.useSdPotion ?? false),
     allowAutoStat: boolOr('allowAutoStat', prev.allowAutoStat),
     allowAntiPkRetreat: boolOr('allowAntiPkRetreat', prev.allowAntiPkRetreat),
     allowAutoMapProgression: allowMap,
@@ -152,6 +181,11 @@ export class AutoPlayPrefsClient {
   private confirmed: AutoPlayPrefsState = defaultAutoPlayPrefsState();
   private draft: AutoPlayPrefsState = { ...this.confirmed };
   private readonly listeners = new Set<() => void>();
+  private hasInitialReply = false;
+
+  get hasServerReply(): boolean {
+    return this.hasInitialReply;
+  }
 
   constructor(
     private readonly sendPacket: (bytes: Uint8Array) => boolean | void,
@@ -190,6 +224,21 @@ export class AutoPlayPrefsClient {
     return this.save(split);
   }
 
+  /** Sends the extra settings that persist across /offlevel (C2 F5 84), omitting townTripForPotionsAndRepair when undefined. */
+  syncOffLevelSettings(fields: OffLevelExtrasFields): boolean {
+    const payload: AutoPlayPrefsChange = {
+      retreatBelowHpPercent: Math.max(0, Math.min(95, Math.floor(Number(fields.retreatBelowHpPercent) || 0))),
+      returnAfterDeath: Boolean(fields.returnAfterDeath),
+      autoStopMinutes: Math.max(0, Math.min(1440, Math.floor(Number(fields.autoStopMinutes) || 0))),
+      jewelsToVault: Boolean(fields.jewelsToVault),
+      useSdPotion: Boolean(fields.useSdPotion),
+    };
+    if (typeof fields.townTripForPotionsAndRepair === 'boolean') {
+      payload.townTripForPotionsAndRepair = fields.townTripForPotionsAndRepair;
+    }
+    return this.save(payload);
+  }
+
   private save(change: AutoPlayPrefsChange): boolean {
     this.draft = { ...this.draft, ...change };
     this.emit();
@@ -206,6 +255,7 @@ export class AutoPlayPrefsClient {
   handlePacket(bytes: Uint8Array): boolean {
     const decoded = decodeAutoPlayPrefsResponse(bytes, this.confirmed);
     if (!decoded) return false;
+    this.hasInitialReply = true;
     if (!decoded.ok) {
       this.confirmed = { ...decoded.state };
       this.draft = { ...this.confirmed };

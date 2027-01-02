@@ -27,11 +27,13 @@ public class TradeRequestAction
     {
         if (ReferenceEquals(player, partner))
         {
+            await SendRefusedAsync(player).ConfigureAwait(false);
             return false;
         }
 
         if (player is Player arenaPlayer && await PlugIns.Arena.ArenaRules.RefuseAsync(arenaPlayer, PlugIns.Arena.ArenaRules.Action.Trade).ConfigureAwait(false))
         {
+            await SendRefusedAsync(player).ConfigureAwait(false);
             return false;
         }
 
@@ -52,6 +54,7 @@ public class TradeRequestAction
                 _ = Bots.BotReplies.DeclineAsync(requestingPlayer, partnerPlayer, Bots.BotReplies.Topic.Trade, delay);
             }
 
+            await SendRefusedAsync(player).ConfigureAwait(false);
             return false;
         }
 
@@ -66,12 +69,14 @@ public class TradeRequestAction
                     : "Test accounts cannot trade with real players.").ConfigureAwait(false);
             }
 
+            await SendRefusedAsync(player).ConfigureAwait(false);
             return false;
         }
 
         if (TestModeGameSpeed.MustNotExchangeGoods(player as Player, partner as Player))
         {
             await TestModeGameSpeed.ShowExchangeRefusedAsync((Player)player).ConfigureAwait(false);
+            await SendRefusedAsync(player).ConfigureAwait(false);
             return false;
         }
 
@@ -84,6 +89,7 @@ public class TradeRequestAction
                     : $"{partner.Name} has disabled incoming requests (/requests off).").ConfigureAwait(false);
             }
 
+            await SendRefusedAsync(player).ConfigureAwait(false);
             return false;
         }
 
@@ -92,6 +98,7 @@ public class TradeRequestAction
         {
             if (player is Player requester && await safety.RefuseAsync(requester, PlugIns.AccountSafety.SafetyAction.Trade).ConfigureAwait(false))
             {
+                await SendRefusedAsync(player).ConfigureAwait(false);
                 return false;
             }
 
@@ -104,12 +111,14 @@ public class TradeRequestAction
                         : $"{partner.Name} has to enter their second password before trading.").ConfigureAwait(false);
                 }
 
+                await SendRefusedAsync(player).ConfigureAwait(false);
                 return false;
             }
         }
 
         if (!isTestRun && (player.ViewPlugIns.GetPlugIn<IShowTradeRequestPlugIn>() is null || partner.ViewPlugIns.GetPlugIn<IShowTradeRequestAnswerPlugIn>() is null))
         {
+            await SendRefusedAsync(player).ConfigureAwait(false);
             return false;
         }
 
@@ -120,6 +129,7 @@ public class TradeRequestAction
         {
             firstContext.Allowed = false;
             secondContext.Allowed = false;
+            await SendRefusedAsync(player).ConfigureAwait(false);
             return false;
         }
 
@@ -131,6 +141,9 @@ public class TradeRequestAction
         await partner.InvokeViewPlugInAsync<IShowTradeRequestPlugIn>(p => p.ShowTradeRequestAsync(player)).ConfigureAwait(false);
         return true;
     }
+
+    private static ValueTask SendRefusedAsync(ITrader player) =>
+        player.InvokeViewPlugInAsync<IShowTradeRequestAnswerPlugIn>(p => p.ShowTradeRequestAnswerAsync(false));
 
     private static (ITrader First, ITrader Second) InLockOrder(ITrader trader, ITrader partner)
     {

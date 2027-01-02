@@ -795,6 +795,7 @@ internal sealed class BotNavigator : AsyncDisposable
         var attackables = map.GetAttackablesInRange(position, MonsterSeekRadius);
         var candidates = new List<(Monster Monster, double Distance)>();
         var judge = new SafeTargetJudge(this._player);
+        var assistingHumanParty = BotFairnessRules.IsAssistingHumanPartyMember(this._player);
         foreach (var attackable in attackables)
         {
             if (attackable is not Monster { SummonedBy: null } monster
@@ -810,7 +811,7 @@ internal sealed class BotNavigator : AsyncDisposable
                 continue;
             }
 
-            if (!judge.IsSafe(monster.Definition)
+            if ((!assistingHumanParty && !judge.IsSafe(monster.Definition))
                 || !BotFairnessRules.IsTargetAllowedForBot(this._player, monster.Definition, monster))
             {
                 // Too dangerous (judged by its real damage, not its level) - leave it and let the warp /
@@ -997,7 +998,7 @@ internal sealed class BotNavigator : AsyncDisposable
             return;
         }
 
-        var assistingHumanParty = leader is not OfflinePlayer && leader.IsAlive;
+        var assistingHumanParty = BotFairnessRules.IsAssistingHumanPartyMember(this._player);
         var judge = new SafeTargetJudge(this._player);
         var monsterNearLeader = map.GetAttackablesInRange(leader.Position, HuntingRange)
             .OfType<Monster>()
