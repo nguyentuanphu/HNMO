@@ -57,10 +57,64 @@ std::optional<std::uint32_t> ServerShopPrices::Add(std::span<const std::uint8_t>
     return listNumber;
 }
 
+void ServerShopPrices::SetSaleTimers(std::span<const std::uint8_t> message)
+{
+    constexpr std::size_t kCountAt = 5;
+    constexpr std::size_t kEntriesAt = 7;
+    constexpr std::size_t kEntrySize = 8;
+    if (message.size() < kEntriesAt)
+        return;
+
+    const std::size_t count = Read(message, kCountAt, 2);
+    const auto now = std::chrono::steady_clock::now();
+    m_SaleEndsAt.clear();
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        const std::size_t at = kEntriesAt + i * kEntrySize;
+        if (at + kEntrySize > message.size())
+            break;
+        const auto packageSeq = static_cast<std::int32_t>(Read(message, at, 4));
+        const std::uint32_t secondsLeft = Read(message, at + 4, 4);
+        if (secondsLeft > 0)
+            m_SaleEndsAt[packageSeq] = now + std::chrono::seconds(secondsLeft);
+    }
+}
+
+std::optional<std::uint32_t> ServerShopPrices::SecondsLeft(std::int32_t packageSeq) const
+{
+    const auto it = m_SaleEndsAt.find(packageSeq);
+    if (it == m_SaleEndsAt.end())
+        return std::nullopt;
+    const auto remaining = std::chrono::duration_cast<std::chrono::seconds>(it->second - std::chrono::steady_clock::now()).count();
+    return remaining > 0 ? static_cast<std::uint32_t>(remaining) : 0u;
+}
+
+std::wstring ServerShopPrices::FormatRemaining(std::uint32_t secondsLeft, bool isVietnamese)
+{
+    if (secondsLeft == 0)
+        return isVietnamese ? L"Hết hạn" : L"Sale ended";
+    const std::uint32_t days = secondsLeft / 86400;
+    const std::uint32_t hours = (secondsLeft % 86400) / 3600;
+    const std::uint32_t minutes = (secondsLeft % 3600) / 60;
+    const std::uint32_t seconds = secondsLeft % 60;
+    if (days > 0)
+        return isVietnamese ? (L"Còn " + std::to_wstring(days) + L"n " + std::to_wstring(hours) + L"g")
+                            : (std::to_wstring(days) + L"d " + std::to_wstring(hours) + L"h left");
+    if (hours > 0)
+        return isVietnamese ? (L"Còn " + std::to_wstring(hours) + L"g " + std::to_wstring(minutes) + L"p")
+                            : (std::to_wstring(hours) + L"h " + std::to_wstring(minutes) + L"m left");
+    if (minutes > 0)
+        return isVietnamese ? (L"Còn " + std::to_wstring(minutes) + L"p " + std::to_wstring(seconds) + L"s")
+                            : (std::to_wstring(minutes) + L"m " + std::to_wstring(seconds) + L"s left");
+    return isVietnamese ? (L"Còn " + std::to_wstring(seconds) + L"s")
+                        : (std::to_wstring(seconds) + L"s left");
+}
+
 void ServerShopPrices::Clear()
 {
     m_Shown.clear();
     m_Coming.clear();
+    m_SaleEndsAt.clear();
     m_HasCatalog = false;
     m_ListNumber.reset();
     m_Received = 0;

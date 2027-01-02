@@ -306,8 +306,13 @@ void CInGameShop::SyncRmlModel()
         CShopPackage* pPackage = g_InGameShopSystem->GetDisplayPackage(i);
         if (pPackage == nullptr)
             continue;
+        std::wstring priceText = g_InGameShopSystem->GetShownPrice(*pPackage).text;
+        if (const auto secsLeft = g_InGameShopSystem->GetSaleSecondsLeft(pPackage->PackageProductSeq))
+        {
+            priceText += L" (" + GameShop::ServerShopPrices::FormatRemaining(*secsLeft, GameConfig::GetInstance().IsVietnamese()) + L")";
+        }
         packages[i] = {Narrow(CInGameShopSystem::ScriptText(pPackage->PackageProductName).c_str()),
-                       Narrow(g_InGameShopSystem->GetShownPrice(*pPackage).text.c_str()),
+                       Narrow(priceText.c_str()),
                        true};
     }
     SyncField(binder, &InGameShopRmlModel::packages, "packages", std::move(packages));

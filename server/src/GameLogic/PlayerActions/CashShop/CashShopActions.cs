@@ -34,7 +34,7 @@ public class CashShopActions
     /// <summary>
     /// Gets or sets the UTC clock used for timed sale checks. Override only in tests.
     /// </summary>
-    internal static Func<DateTime> UtcNow { get; set; } = static () => DateTime.UtcNow;
+    public static Func<DateTime> UtcNow { get; set; } = static () => DateTime.UtcNow;
 
     /// <summary>
     /// The result of a purchase, which is either a buy or a gift.

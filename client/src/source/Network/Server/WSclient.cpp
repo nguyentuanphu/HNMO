@@ -20,8 +20,6 @@
 #include "UI/Windows/LoginSceneUpdates.h"
 #include "UI/Core/WindowAccess.h"
 #include "UI/Social/SocialUpdates.h"
-#include <chrono>
-#include <cstdint>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -14134,38 +14132,8 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         }
         else if (!bIsC1C3 && subcode == 0x88 && Size >= 7)
         {
-            // R36: companion sale-timer list (C2 F5 88). Uses steady_clock so a wrong PC clock cannot skew it.
-            struct CashShopSaleTimerEntry
-            {
-                std::uint32_t PackageSequence;
-                std::chrono::steady_clock::time_point EndsAt;
-            };
-            static std::vector<CashShopSaleTimerEntry> s_cashShopSaleTimers;
-            const std::uint16_t count = static_cast<std::uint16_t>(ReceiveBuffer[5] | (ReceiveBuffer[6] << 8));
-            const auto now = std::chrono::steady_clock::now();
-            s_cashShopSaleTimers.clear();
-            for (std::uint16_t i = 0; i < count; ++i)
-            {
-                const int offset = 7 + (static_cast<int>(i) * 8);
-                if (offset + 8 > Size)
-                {
-                    break;
-                }
-                const std::uint32_t pkgSeq =
-                    static_cast<std::uint32_t>(ReceiveBuffer[offset])
-                    | (static_cast<std::uint32_t>(ReceiveBuffer[offset + 1]) << 8)
-                    | (static_cast<std::uint32_t>(ReceiveBuffer[offset + 2]) << 16)
-                    | (static_cast<std::uint32_t>(ReceiveBuffer[offset + 3]) << 24);
-                const std::uint32_t secondsLeft =
-                    static_cast<std::uint32_t>(ReceiveBuffer[offset + 4])
-                    | (static_cast<std::uint32_t>(ReceiveBuffer[offset + 5]) << 8)
-                    | (static_cast<std::uint32_t>(ReceiveBuffer[offset + 6]) << 16)
-                    | (static_cast<std::uint32_t>(ReceiveBuffer[offset + 7]) << 24);
-                if (secondsLeft > 0)
-                {
-                    s_cashShopSaleTimers.push_back({ pkgSeq, now + std::chrono::seconds(secondsLeft) });
-                }
-            }
+            // R36: companion sale-timer list (C2 F5 88). Stored on ServerShopPrices using steady_clock.
+            g_InGameShopSystem->SetSaleTimers(received_span);
         }
         else if (!bIsC1C3 && subcode == 0x09)
         {

@@ -92,7 +92,7 @@ public class ShowCashShopPricesExtendedPlugIn : IShowCashShopPricesPlugIn
 
         // Companion packet F5 88: sends seconds remaining per package (0 = no end) so old clients ignore it safely
         // and wrong client clocks never affect the displayed countdown. Only emit an empty list when clearing prior timers.
-        await this.SendSaleTimersAsync(connection, prices, DateTime.UtcNow).ConfigureAwait(false);
+        await this.SendSaleTimersAsync(connection, prices, HNMO.GameLogic.PlayerActions.CashShop.CashShopActions.UtcNow()).ConfigureAwait(false);
     }
 
     internal ValueTask SendSaleTimersAsync(IConnection connection, IReadOnlyList<CashShopPrice> prices, DateTime utcNow)

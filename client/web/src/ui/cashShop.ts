@@ -20,7 +20,7 @@ import type { ServerPriceList, ShopCategory, ShopPackage } from '../game/cashSho
 import { drawItem } from './itemIcons.js';
 import { openDocument } from './rml.js';
 import type { RmlDocument, RmlModel } from './rml.js';
-import { onLanguageChange, translate } from '../i18n.js';
+import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { fitCentredLines, fitElementLine, fittedPanelScale, measureText, nativeTextPx, themeFontsReady, uiScale } from './nativeText.js';
 import { confirmOpen, dismissConfirm, showConfirm, type DialogLine } from './gameDialogs.js';
 import { ItemTooltipView } from './itemTooltipView.js';
@@ -1227,14 +1227,15 @@ export class CashShop {
 }
 
 export function formatSaleRemaining(remainingMs: number): string {
+  const isVi = currentLanguage() === 'vi';
   const totalSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
-  if (totalSeconds === 0) return translate('Sale ended', 'Hết hạn');
+  if (totalSeconds === 0) return isVi ? 'Hết hạn' : 'Sale ended';
   const days = Math.floor(totalSeconds / 86400);
   const hours = Math.floor((totalSeconds % 86400) / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
-  if (days > 0) return translate(`${days}d ${hours}h left`, `Còn ${days}n ${hours}g`);
-  if (hours > 0) return translate(`${hours}h ${minutes}m left`, `Còn ${hours}g ${minutes}p`);
-  if (minutes > 0) return translate(`${minutes}m ${seconds}s left`, `Còn ${minutes}p ${seconds}s`);
-  return translate(`${seconds}s left`, `Còn ${seconds}s`);
+  if (days > 0) return isVi ? `Còn ${days}n ${hours}g` : `${days}d ${hours}h left`;
+  if (hours > 0) return isVi ? `Còn ${hours}g ${minutes}p` : `${hours}h ${minutes}m left`;
+  if (minutes > 0) return isVi ? `Còn ${minutes}p ${seconds}s` : `${minutes}m ${seconds}s left`;
+  return isVi ? `Còn ${seconds}s` : `${seconds}s left`;
 }
