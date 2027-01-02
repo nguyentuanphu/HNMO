@@ -203,6 +203,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
     private bool _progressionDirty;
 
     private double _progExperienceRate = 1.0;
+    private List<(int ServerId, double ExperienceRate)> _serverExpMultipliers = [];
     private double _progMasterExperienceRate = 1.0;
     private int _progMaximumLevel = 400;
     private int _progMaximumMasterLevel = 200;
@@ -1114,6 +1115,38 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             isError: false);
     }
 
+    private string EffectiveExpSummary
+    {
+        get
+        {
+            var baseRate = this._progExperienceRate > 0 ? this._progExperienceRate : 1.0;
+            if (this._serverExpMultipliers.Count == 0)
+            {
+                return L(
+                    "Multiplies with each server's EXP rate in Servers.",
+                    "Nhân với hệ số EXP riêng của từng server ở trang Server.");
+            }
+
+            if (this._serverExpMultipliers.Count == 1)
+            {
+                var srv = this._serverExpMultipliers[0];
+                var srvRate = srv.ExperienceRate > 0 ? srv.ExperienceRate : 1.0;
+                var total = Math.Round(baseRate * srvRate, 2);
+                var expr = $"{baseRate.ToString("0.##", CultureInfo.InvariantCulture)} × {srvRate.ToString("0.##", CultureInfo.InvariantCulture)} = {total.ToString("0.##", CultureInfo.InvariantCulture)}×";
+                return L($"Players get: {expr}", $"Thực nhận: {expr}");
+            }
+
+            var parts = this._serverExpMultipliers.Select(srv =>
+            {
+                var srvRate = srv.ExperienceRate > 0 ? srv.ExperienceRate : 1.0;
+                var total = Math.Round(baseRate * srvRate, 2);
+                return $"#{srv.ServerId + 1}: {baseRate.ToString("0.##", CultureInfo.InvariantCulture)} × {srvRate.ToString("0.##", CultureInfo.InvariantCulture)} = {total.ToString("0.##", CultureInfo.InvariantCulture)}×";
+            });
+            var joined = string.Join(" · ", parts);
+            return L($"Players get: {joined}", $"Thực nhận: {joined}");
+        }
+    }
+
     private IEnumerable<ConfigHelperPresetService.ClassProgressionRow> VisibleProgressionClassRows =>
         this.IsClassicSeason
             ? this._progClassRows.Where(r => !ConfigHelperPresetService.IsClassicHiddenClassLine(r.ClassLine))
@@ -1145,6 +1178,20 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
                 ResetOptions = new ResetOptionsConfiguration(),
                 RateTuning = this._pvpSiegeState.RateTuning ?? new RateTuningConfiguration(),
             };
+        }
+
+        this._serverExpMultipliers = [];
+        if (this.Services?.GetService(typeof(ServerSettingsOperations)) is ServerSettingsOperations serverSettingsOps)
+        {
+            try
+            {
+                var loadedServers = await serverSettingsOps.LoadAsync(cancellationToken).ConfigureAwait(true);
+                this._serverExpMultipliers = [.. loadedServers.Select(s => (s.ServerId, (double)(s.ExperienceRate > 0f ? s.ExperienceRate : 1f)))];
+            }
+            catch
+            {
+                // Leave empty; hint falls back to explaining the multiplication.
+            }
         }
 
         this.SyncProgressionFieldsFromState();
