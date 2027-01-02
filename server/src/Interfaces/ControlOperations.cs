@@ -848,7 +848,8 @@ public static class ControlOperations
         Func<Func<Stream>, Task>? onOpenDatabaseSql,
         string? externalSnapshotRunDirectory,
         byte[]? encryptionKey,
-        bool allowLegacyUnverified = false)
+        bool allowLegacyUnverified = false,
+        bool preserveLiveDatabaseSettings = false)
     {
         var fullSaveDir = Path.GetFullPath(saveDirectory);
         var zipPath = BackupPath(fullSaveDir, backupFileName);
@@ -872,7 +873,7 @@ public static class ControlOperations
         var rolledBackCleanly = false;
         try
         {
-            var dbEntry = RestoreBackupFilesCore(fullSaveDir, backupFileName, installId, zip);
+            var dbEntry = RestoreBackupFilesCore(fullSaveDir, backupFileName, installId, zip, preserveLiveDatabaseSettings);
             if (dbEntry is null || onOpenDatabaseSql is null)
             {
                 failed = false;
@@ -1326,7 +1327,8 @@ public static class ControlOperations
         string fullSaveDir,
         string backupFileName,
         InstallIdChoice installId,
-        ZipArchive zip)
+        ZipArchive zip,
+        bool preserveLiveDatabaseSettings = false)
     {
         var origin = OriginOf(fullSaveDir, zip);
         if (origin.FromOtherFolder && installId == InstallIdChoice.NotGiven)
@@ -1393,7 +1395,7 @@ public static class ControlOperations
                 byte[]? merged = null;
                 try
                 {
-                    merged = MergePreservedLiveCredentials(entryBytes, dest);
+                    merged = MergePreservedLiveCredentials(entryBytes, dest, preserveLiveDatabaseSettings);
                     WriteWhole(dest, merged);
                 }
                 finally
@@ -2174,7 +2176,31 @@ public static class ControlOperations
         }
     }
 
-    private static byte[] MergePreservedLiveCredentials(byte[] restoredBytes, string liveSettingsPath)
+    private static readonly string[] LiveDatabaseAndPortPropertyNames =
+    [
+        "DatabaseName",
+        "SharedHostDatabaseName",
+        "StandaloneSharedHostMode",
+        "DatabaseHost",
+        "DatabasePort",
+        "DatabaseUser",
+        "DatabasePassword",
+        "WebPort",
+        "AdminPort",
+        "ConnectServerPort",
+        "ManagementControlPort",
+        "WebUrls",
+        "OpenBrowserUrl",
+        "PublicAddress",
+        "GameAddress",
+        "PublicDomainUrl",
+        "PostgresPath",
+        "SavePath",
+        "ServerPath",
+        "DataPath",
+    ];
+
+    private static byte[] MergePreservedLiveCredentials(byte[] restoredBytes, string liveSettingsPath, bool preserveLiveDatabaseSettings = false)
     {
         // The credentials are the live file's. When it is damaged or gone, HNMO still knows the ones it last read.
         var lastRead = HostSettingsStore.GetLastRead(liveSettingsPath) is { } text ? JsonNode.Parse(text) as JsonObject : null;
@@ -2240,6 +2266,28 @@ public static class ControlOperations
         if (!liveIsReadable)
         {
             changed |= RestoreEmptyCredentials(restoredObj, lastRead!, insideConnectionStrings: false);
+        }
+
+        if (preserveLiveDatabaseSettings)
+        {
+            var sourceObj = liveObj ?? lastRead;
+            if (sourceObj is not null)
+            {
+                foreach (var propName in LiveDatabaseAndPortPropertyNames)
+                {
+                    var liveKey = sourceObj.Select(kv => kv.Key)
+                        .FirstOrDefault(k => string.Equals(k, propName, StringComparison.OrdinalIgnoreCase));
+                    if (liveKey is null || sourceObj[liveKey] is not { } liveVal)
+                    {
+                        continue;
+                    }
+
+                    var restoredKey = restoredObj.Select(kv => kv.Key)
+                        .FirstOrDefault(k => string.Equals(k, propName, StringComparison.OrdinalIgnoreCase));
+                    restoredObj[restoredKey ?? propName] = liveVal.DeepClone();
+                    changed = true;
+                }
+            }
         }
 
         if (changed)

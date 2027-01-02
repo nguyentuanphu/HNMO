@@ -365,6 +365,11 @@ public sealed class CustomDatabaseNameRealPostgresTests
             Assert.That(await QueryScalarAsync(bin, dbPort, "beta_target_s9", "SELECT v FROM probe_s9;").ConfigureAwait(false), Is.EqualTo("from_hnmo_s9"));
             Assert.That(await QueryScalarAsync(bin, dbPort, "beta_target_arena", "SELECT v FROM probe_arena;").ConfigureAwait(false), Is.EqualTo("from_hnmo_arena"));
             Assert.That(await QueryScalarAsync(bin, dbPort, "beta_target_classic", "SELECT v FROM probe_classic;").ConfigureAwait(false), Is.EqualTo("from_hnmo_classic"));
+            var afterBeta = HostSettingsStore.TryLoad(settingsPath)!;
+            Assert.That(afterBeta.DatabaseName, Is.EqualTo("beta_target"));
+            Assert.That(afterBeta.DatabasePort, Is.EqualTo(dbPort));
+            Assert.That(afterBeta.AdminPort, Is.EqualTo(adminPort));
+            Assert.That(afterBeta.ConnectServerPort, Is.EqualTo(connectPort));
 
             // 5. Take a backup of "beta_target*", switch to "gamma_target", and remap custom -> different custom.
             var betaDumpPath = Path.Combine(folder, "beta-dump.sql");
@@ -406,10 +411,16 @@ public sealed class CustomDatabaseNameRealPostgresTests
             Assert.That(await QueryScalarAsync(bin, dbPort, "gamma_target_s9", "SELECT v FROM probe_s9;").ConfigureAwait(false), Is.EqualTo("from_hnmo_s9"));
             Assert.That(await QueryScalarAsync(bin, dbPort, "gamma_target_arena", "SELECT v FROM probe_arena;").ConfigureAwait(false), Is.EqualTo("from_hnmo_arena"));
             Assert.That(await QueryScalarAsync(bin, dbPort, "gamma_target_classic", "SELECT v FROM probe_classic;").ConfigureAwait(false), Is.EqualTo("from_hnmo_classic"));
+            var afterGamma = HostSettingsStore.TryLoad(settingsPath)!;
+            Assert.That(afterGamma.DatabaseName, Is.EqualTo("gamma_target"));
+            Assert.That(afterGamma.DatabasePort, Is.EqualTo(dbPort));
+            Assert.That(afterGamma.AdminPort, Is.EqualTo(adminPort));
+            Assert.That(afterGamma.ConnectServerPort, Is.EqualTo(connectPort));
 
             // 6. Start after cross-DB restore succeeds on "gamma_target".
             var (restartedOk, restartErr) = await launcher.StartGameDetailedAsync(CancellationToken.None).ConfigureAwait(false);
             Assert.That(restartedOk, Is.True, restartErr);
+            Assert.That(HostSettingsStore.TryLoad(settingsPath)!.DatabaseName, Is.EqualTo("gamma_target"));
             await launcher.StopGameAsync(CancellationToken.None).ConfigureAwait(false);
         }
         finally

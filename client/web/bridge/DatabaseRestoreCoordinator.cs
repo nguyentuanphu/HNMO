@@ -306,8 +306,7 @@ internal static class DatabaseRestoreCoordinator
         CancellationToken cancellationToken,
         string host = "127.0.0.1",
         string username = "postgres",
-        string? baseDatabaseName = null,
-        IReadOnlyDictionary<string, string>? databaseMap = null)
+        string? baseDatabaseName = null)
     {
         var mainDb = HnmoSeasonInstance.NormalizeBaseDatabaseName(baseDatabaseName);
         if (!File.Exists(psqlPath))
@@ -333,8 +332,7 @@ internal static class DatabaseRestoreCoordinator
         CancellationToken cancellationToken,
         string host = "127.0.0.1",
         string username = "postgres",
-        string? baseDatabaseName = null,
-        IReadOnlyDictionary<string, string>? databaseMap = null)
+        string? baseDatabaseName = null)
     {
         var mainDb = HnmoSeasonInstance.NormalizeBaseDatabaseName(baseDatabaseName);
         var allowed = BuildAllowedDatabaseNames(mainDb).Where(IsSafeIdentifierSyntax).ToList();
@@ -507,40 +505,77 @@ internal static class DatabaseRestoreCoordinator
     public static (long RequiredBytes, long AvailableBytes, string? ErrorEn, string? ErrorVi) CheckRestoreDiskSpace(
         string fullSaveDir,
         string fileName,
-        long? freeBytesOverride = null)
+        long? freeBytesOverride = null,
+        bool hasDatabaseSql = true)
     {
         var backupPath = Path.Combine(fullSaveDir, "backups", fileName);
         var backupBytes = File.Exists(backupPath) ? new FileInfo(backupPath).Length : 0L;
-        var dbBytes = 0L;
-        var dbDir = Path.Combine(fullSaveDir, "database");
-        if (Directory.Exists(dbDir))
+        long uncompressedSqlBytes = 0L;
+        var foundSqlEntry = false;
+        if (hasDatabaseSql && File.Exists(backupPath))
         {
             try
             {
-                foreach (var file in Directory.EnumerateFiles(dbDir, "*", SearchOption.AllDirectories))
+                using var zip = System.IO.Compression.ZipFile.OpenRead(backupPath);
+                var sqlEntry = zip.Entries.FirstOrDefault(e => e.FullName.Equals("database.sql", StringComparison.OrdinalIgnoreCase));
+                if (sqlEntry is not null && sqlEntry.Length > 0)
                 {
-                    try
-                    {
-                        dbBytes += new FileInfo(file).Length;
-                    }
-                    catch (IOException)
-                    {
-                    }
-                    catch (UnauthorizedAccessException)
-                    {
-                    }
+                    uncompressedSqlBytes = sqlEntry.Length;
+                    foundSqlEntry = true;
                 }
             }
-            catch (IOException)
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
             {
-            }
-            catch (UnauthorizedAccessException)
-            {
+                // Encrypted or unreadable header: fall back to conservative multiplier below.
             }
         }
 
-        // Recovery snapshot (current database) + extracted backup + new restored database.
-        var requiredBytes = dbBytes + (backupBytes * 2L);
+        var dbBytes = 0L;
+        if (hasDatabaseSql)
+        {
+            var dbDir = Path.Combine(fullSaveDir, "database");
+            if (Directory.Exists(dbDir))
+            {
+                try
+                {
+                    foreach (var file in Directory.EnumerateFiles(dbDir, "*", SearchOption.AllDirectories))
+                    {
+                        try
+                        {
+                            dbBytes += new FileInfo(file).Length;
+                        }
+                        catch (IOException)
+                        {
+                        }
+                        catch (UnauthorizedAccessException)
+                        {
+                        }
+                    }
+                }
+                catch (IOException)
+                {
+                }
+                catch (UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+
+        // Files-only restore skips database snapshot & SQL room.
+        // Database restore counts recovery snapshot + uncompressed SQL/new database (with index/WAL headroom) + backup save files.
+        long requiredBytes;
+        if (!hasDatabaseSql)
+        {
+            requiredBytes = backupBytes;
+        }
+        else if (foundSqlEntry)
+        {
+            requiredBytes = dbBytes + (uncompressedSqlBytes * 2L) + backupBytes;
+        }
+        else
+        {
+            requiredBytes = dbBytes + (backupBytes * 4L);
+        }
         long availableBytes;
         if (freeBytesOverride.HasValue)
         {
@@ -602,7 +637,7 @@ internal static class DatabaseRestoreCoordinator
     {
         var mainDb = HnmoSeasonInstance.NormalizeBaseDatabaseName(baseDatabaseName);
         var s6Db = HnmoSeasonInstance.DatabaseNameFor(HnmoSeasonInstance.SeasonSix, mainDb, splitSeasonSix: true);
-        var spaceCheck = CheckRestoreDiskSpace(fullSaveDir, fileName);
+        var spaceCheck = CheckRestoreDiskSpace(fullSaveDir, fileName, hasDatabaseSql: hasDatabaseSql);
         if (spaceCheck.ErrorEn is not null)
         {
             throw new InvalidOperationException($"{spaceCheck.ErrorEn} / {spaceCheck.ErrorVi}");
@@ -769,7 +804,8 @@ internal static class DatabaseRestoreCoordinator
                         : null,
                     externalSnapshotRunDirectory: runDir,
                     encryptionKey: null,
-                    allowLegacyUnverified: allowLegacyUnverified).ConfigureAwait(false);
+                    allowLegacyUnverified: allowLegacyUnverified,
+                    preserveLiveDatabaseSettings: allowDatabaseNameRemap).ConfigureAwait(false);
 
                 ControlOperations.WriteRestoreSnapshotManifest(
                     runDir,

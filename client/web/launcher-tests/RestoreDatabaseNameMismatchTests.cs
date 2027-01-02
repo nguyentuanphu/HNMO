@@ -171,21 +171,46 @@ public sealed class RestoreDatabaseNameMismatchTests : IDisposable
         Directory.CreateDirectory(dbDir);
         File.WriteAllBytes(Path.Combine(dbDir, "pg.bin"), new byte[3 * 1024 * 1024]); // 3 MB current DB
 
-        // Required = 3 + (4 * 2) = 11 MB
+        // Non-zip fallback: Required = 3 + (4 * 4) = 19 MB
         var refused = DatabaseRestoreCoordinator.CheckRestoreDiskSpace(
             this.tempDir,
             fileName,
-            freeBytesOverride: 5 * 1024 * 1024);
-        Assert.That(refused.RequiredBytes, Is.EqualTo(11L * 1024L * 1024L));
-        Assert.That(refused.ErrorEn, Does.Contain("11 MB").And.Contain("Nothing was changed"));
-        Assert.That(refused.ErrorVi, Does.Contain("11 MB").And.Contain("Chưa có gì bị thay đổi"));
+            freeBytesOverride: 5 * 1024 * 1024,
+            hasDatabaseSql: true);
+        Assert.That(refused.RequiredBytes, Is.EqualTo(19L * 1024L * 1024L));
+        Assert.That(refused.ErrorEn, Does.Contain("19 MB").And.Contain("Nothing was changed"));
+        Assert.That(refused.ErrorVi, Does.Contain("19 MB").And.Contain("Chưa có gì bị thay đổi"));
 
         var allowed = DatabaseRestoreCoordinator.CheckRestoreDiskSpace(
             this.tempDir,
             fileName,
-            freeBytesOverride: 12 * 1024 * 1024);
+            freeBytesOverride: 20 * 1024 * 1024,
+            hasDatabaseSql: true);
         Assert.That(allowed.ErrorEn, Is.Null);
         Assert.That(allowed.ErrorVi, Is.Null);
+
+        // Files-only restore skips database size & SQL room.
+        var filesOnly = DatabaseRestoreCoordinator.CheckRestoreDiskSpace(
+            this.tempDir,
+            fileName,
+            freeBytesOverride: 5 * 1024 * 1024,
+            hasDatabaseSql: false);
+        Assert.That(filesOnly.RequiredBytes, Is.EqualTo(4L * 1024L * 1024L));
+        Assert.That(filesOnly.ErrorEn, Is.Null);
+
+        // Real zip uses uncompressed database.sql entry size + headroom.
+        var zipName = "compressed.zip";
+        var compressedZipPath = Path.Combine(this.tempDir, "backups", zipName);
+        var sqlBytes = new string('A', 6 * 1024 * 1024); // 6 MB uncompressed, compresses tiny
+        WriteTestBackupZip(compressedZipPath, ["hnmo"], sqlBytes);
+        var zipSize = new FileInfo(compressedZipPath).Length;
+        var zipCheck = DatabaseRestoreCoordinator.CheckRestoreDiskSpace(
+            this.tempDir,
+            zipName,
+            freeBytesOverride: 1 * 1024 * 1024,
+            hasDatabaseSql: true);
+        Assert.That(zipCheck.RequiredBytes, Is.EqualTo((3L * 1024L * 1024L) + (2L * 6L * 1024L * 1024L) + zipSize));
+        Assert.That(zipCheck.ErrorEn, Is.Not.Null);
     }
 
     private static void WriteTestBackupZip(string zipPath, string[]? contentsDatabases, string? sqlText)
