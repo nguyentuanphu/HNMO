@@ -1,4 +1,3 @@
-#include "stdafx.h"
 #include "GameLogic/Items/AccountSafetyState.h"
 
 #include "Core/Utilities/StringUtils.h"

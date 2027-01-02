@@ -1,7 +1,5 @@
 // Desktop account safety state parsing (C2 F5 21), safe JSON typing, instantUntil window,
 // confirmation decisions, pending toggle replay, prompt event, and tooltip lines (N127).
-#include "stdafx.h"
-
 #include "doctest.h"
 
 #include "GameLogic/Items/AccountSafetyState.h"
