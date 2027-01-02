@@ -3175,20 +3175,23 @@ internal sealed class Portal(
             return Results.Json(new { error = "setup" }, statusCode: 503);
         }
 
-        JsonElement body;
-        try
-        {
-            body = await context.Request.ReadFromJsonAsync<JsonElement>(context.RequestAborted).ConfigureAwait(false);
-        }
-        catch (Exception error) when (error is JsonException or InvalidOperationException)
-        {
-            return Results.Json(new { error = "request" }, statusCode: 400);
-        }
-
         var targetBaseUrl = baseUrlOverride ?? options.EffectiveApiBaseUrl;
         var upstreamPath = context.Request.QueryString.HasValue
             ? apiPath + context.Request.QueryString.Value
             : apiPath;
+
+        JsonElement? body = null;
+        if (method != HttpMethod.Delete || context.Request.ContentLength is > 0)
+        {
+            try
+            {
+                body = await context.Request.ReadFromJsonAsync<JsonElement>(context.RequestAborted).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is JsonException or InvalidOperationException)
+            {
+                return Results.Json(new { error = "request" }, statusCode: 400);
+            }
+        }
 
         try
         {
