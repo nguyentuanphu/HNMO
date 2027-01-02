@@ -18,6 +18,7 @@ import type { SocketProblem } from '../game/socketChoice.js';
 import type { Connection } from '../net/connection.js';
 import { BUTTONS, ItemWindow, emptyCells, formatGold } from './itemWindows.js';
 import { prepareDocument } from './rml.js';
+import { currentLanguage } from '../i18n.js';
 import { showMenu } from './gameDialogs.js';
 import type { ItemWindowModel, ItemWindows, PickedItem } from './itemWindows.js';
 
@@ -116,7 +117,7 @@ function fitScale(text: string, box: number): number {
   if (!measure || !text) return 1;
   measure.font = 'bold 12px sans-serif';
   const width = measure.measureText(text).width;
-  return width <= box ? 1 : Math.max(box / width, 0.75);
+  return width <= box ? 1 : Math.max(box / width, 0.55);
 }
 
 export const line = (text: string, kind: string, row = 0, alignLeft = false, box = 0): MixLine =>
@@ -272,13 +273,13 @@ export class MixWindow extends ItemWindow<MixModel> {
       for (let i = 0; i < 8; i++) {
         const source = recipes.sourceName(i, this.mixItems, this.mixInit);
         if (source.status === SourceStatus.ERROR) break;
-        sources.push(line(source.text, source.status === SourceStatus.NO ? 'missing' : source.status === SourceStatus.PARTIALLY ? 'partial' : 'ready'));
+        sources.push(line(source.text, source.status === SourceStatus.NO ? 'missing' : source.status === SourceStatus.PARTIALLY ? 'partial' : 'ready', 0, false, 156));
       }
-    } else if (this.mixInit) status.push(line(TEXT.upload, 'missing'));
-    else { status.push(line(format(TEXT.prediction, ' '), 'missing')); status.push(line(TEXT.improper, 'missing')); }
+    } else if (this.mixInit) status.push(line(TEXT.upload, 'missing', 0, false, 156));
+    else { status.push(line(format(TEXT.prediction, ' '), 'missing', 0, false, 156)); status.push(line(TEXT.improper, 'missing', 0, false, 156)); }
     // The recipe's description when ready, else the advice of the most similar one.
     const texts = ready ? current?.descriptions : similar?.advice;
-    for (const id of texts ?? []) if (id > 0) advice.push(line(recipeText(id), 'missing'));
+    for (const id of texts ?? []) if (id > 0) advice.push(line(recipeText(id), 'missing', 0, false, 156));
     m.source_lines = sources;
     m.status_lines = status;
     m.advice_lines = advice;
@@ -472,8 +473,17 @@ export class ChaosMachine {
     return this.ended();
   }
 
+  private confirming = false;
+  private noAnswerTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private clearNoAnswerTimer(): void {
+    if (this.noAnswerTimer !== null) { clearTimeout(this.noAnswerTimer); this.noAnswerTimer = null; }
+  }
+
   /** The dialog is over, also when the server ended it (the hero died): it then returns what lay in the grid. */
   private ended(): boolean {
+    this.clearNoAnswerTimer();
+    this.confirming = false;
     const { inventory } = this.options;
     this.window.close();
     this.window.recipes?.clear();
@@ -488,6 +498,7 @@ export class ChaosMachine {
   async mix(): Promise<void> {
     const { inventory, itemWindows, message, level, play } = this.options;
     const window = this.window;
+    if (this.confirming || window.state !== MixState.READY) return;
     window.check();
     play?.('SOUND_CLICK01');
     const recipes = window.recipes;
@@ -507,13 +518,30 @@ export class ChaosMachine {
     const socketProblem = window.socketProblem();
     if (socketProblem) { message(SOCKET_PROBLEMS[socketProblem]); return; }
     const type = window.mixType, id = recipe.id, socket = window.socketChoice.selected ?? 0;
-    if (!(await this.options.confirm(`${recipeName(recipe)}\n${TEXT.wantToCombine}`))) return;
+    this.confirming = true;
+    let accepted = false;
+    try {
+      accepted = await this.options.confirm(`${recipeName(recipe)}\n${TEXT.wantToCombine}`);
+    } finally {
+      this.confirming = false;
+    }
+    if (!accepted) return;
     // ConfirmMix: only when nothing changed while asking.
     if (!window.isOpen || window.state !== MixState.READY) return;
     window.check();
     if (window.mixType !== type || window.recipes?.currentMixId !== id) return;
     if (isSocketMix(type) && (window.socketChoice.selected !== socket || window.socketProblem())) return;
     window.state = MixState.REQUESTED;
+    this.clearNoAnswerTimer();
+    // Never reset REQUESTED to READY by time alone: a late server answer could allow a second mix.
+    this.noAnswerTimer = setTimeout(() => {
+      this.noAnswerTimer = null;
+      if (this.window.isOpen && this.window.state === MixState.REQUESTED) {
+        this.options.message(currentLanguage() === 'vi'
+          ? 'Chưa có phản hồi từ server. Hãy chờ hoặc kiểm tra túi đồ trước khi thử lại.'
+          : 'No answer from the server. Wait or check your bag before trying again.');
+      }
+    }, 6000);
     const request = mixRequest(id, socket);
     this.options.connection.send('ClientToServer', request.name, request.fields);
     itemWindows.refresh();
@@ -533,6 +561,7 @@ export class ChaosMachine {
   }
 
   private setState(state: MixState): void {
+    this.clearNoAnswerTimer();
     this.window.state = state;
     this.options.itemWindows.refresh();
   }

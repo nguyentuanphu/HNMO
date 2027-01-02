@@ -357,6 +357,8 @@ bool IsAllowlistedRule(const std::string& theme, const std::string& file, const 
         AllowEntry{"char_sel_main.rcss", ".info-bar", "plain character summary bar"},
         AllowEntry{"char_sel_main.rcss", ".line", "native divider line"},
         AllowEntry{"item_help.rcss", ".tip-line--hl-", "native item tooltip line highlights"},
+        AllowEntry{"item_help.rcss", "#tip_box", "dark ground under the tooltip picture, so that text stays readable over a bright map"},
+        AllowEntry{"s9_windows.rcss", "#tooltip_panel.s9w-tooltip", "dark ground under the tooltip picture, so that text stays readable over a bright map"},
         AllowEntry{"notices.rcss", ".notice-text", "screen center notice text plate"},
         AllowEntry{"s9_frames.rcss", ".s9-frame .item-cell.tint-normal", "inventory slot occupied tint"},
         AllowEntry{"s9_frames.rcss", ".s9-frame #skill_slots .selected", "selected skill slot tint"},

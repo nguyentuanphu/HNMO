@@ -230,5 +230,30 @@ public class SmartDiagnosticsUiTests
             var parsed = HostHealthDiagnosticsService.TryParseSydneyTimestamp("2027-01-01 17:00", hostTz);
             Assert.That(parsed, Is.EqualTo(expectedUtc), $"Host zone {hostTz} must not shift Sydney backup timestamp");
         }
+
+        // 4. Prerelease behind final release (1.1.0-rc1 < 1.1.0) is Warning, and a fourth part of zero is the same version.
+        var preVer = HostHealthDiagnosticsService.EvaluateSnapshot(new HostHealthSnapshotInput(
+            DatabaseUp: true,
+            FreeDiskBytes: 20L * 1024 * 1024 * 1024,
+            BackupCheckAvailable: true,
+            LastBackupCreatedUtc: now.AddHours(-1),
+            Seasons: [new HostSeasonState("s6", Enabled: true, Running: true)],
+            CurrentVersion: "1.1.0-rc1",
+            LatestKnown: true,
+            LatestVersion: "1.1.0",
+            CheckedAtUtc: now));
+        Assert.That(preVer.Checks.Single(c => c.Key == "version").Status, Is.EqualTo(DiagnosticCheckStatus.Warning));
+
+        var fourPart = HostHealthDiagnosticsService.EvaluateSnapshot(new HostHealthSnapshotInput(
+            DatabaseUp: true,
+            FreeDiskBytes: 20L * 1024 * 1024 * 1024,
+            BackupCheckAvailable: true,
+            LastBackupCreatedUtc: now.AddHours(-1),
+            Seasons: [new HostSeasonState("s6", Enabled: true, Running: true)],
+            CurrentVersion: "1.1.0",
+            LatestKnown: true,
+            LatestVersion: "1.1.0" + ".0",
+            CheckedAtUtc: now));
+        Assert.That(fourPart.Checks.Single(c => c.Key == "version").Status, Is.EqualTo(DiagnosticCheckStatus.Passed));
     }
 }

@@ -175,7 +175,7 @@ else
             </div>
 
             @{
-                var preview = PreviewOf(kit, this._kitItems, this._previewClassNumber, this._kit.IsOn);
+                var preview = PreviewOf(kit, this._kitItems, this._previewClassNumber, this._kit.IsOn, this._gameConfiguration);
             }
             <div class="kit-preview mb-3" id="kit-preview">
                 <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
@@ -222,6 +222,8 @@ else
                     </div>
                 }
             </div>
+
+            <StarterKitPresetPicker @key="kit" Kit="kit" Items="this._kitItems" GameConfiguration="this._gameConfiguration" ItemText="this.FormatKitItemSummary" ClassText="number => KitClassName(this._gameConfiguration, number)" Changed="this.StateHasChanged" />
 
             <div class="d-flex flex-wrap align-items-center gap-3 mb-2">
                 <h3 class="h6 mb-0">@Resources.OnboardingKitItems</h3>
@@ -366,7 +368,7 @@ else
         </div>
     </CollapsibleSection>
 
-    <NewcomerPreview Configuration="this.ConfigurationForPreview(c)" GameConfiguration="this._gameConfiguration" ClassNumber="this._previewClassNumber" />
+    <NewcomerPreview Configuration="this.ConfigurationForPreview(c)" GameConfiguration="this._gameConfiguration" ClassNumber="this._previewClassNumber" IsCashShopAvailable="this._isCashShopAvailable" />
 
     <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.Onboarding.OnboardingPlugIn)]" Id="onboarding-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
         <button title="@HelpResources.PageHelpHintRefresh" type="button" class="btn btn-outline-secondary" disabled="@this._isSaving" @onclick="this.LoadAsync">@Resources.OnboardingReload</button>

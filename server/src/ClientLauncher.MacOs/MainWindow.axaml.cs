@@ -1903,7 +1903,8 @@ public sealed partial class MainWindow : Window
                         this.SetProgress(frac, LauncherLocalization.Get("ProgressDownloading", this._language, (int)Math.Round(frac * 100)));
                     }
                 }),
-                cancellationToken).ConfigureAwait(true);
+                cancellationToken,
+                this._clientRoot).ConfigureAwait(true);
             if (this._isClosed || cancellationToken.IsCancellationRequested)
             {
                 return false;
@@ -2120,34 +2121,12 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private string ResolveActiveClientRoot()
-    {
-        if (!string.Equals(this._updateRoot, this._clientRoot, StringComparison.Ordinal) &&
-            (File.Exists(System.IO.Path.Combine(this._updateRoot, "Data", "hnmo.pak")) ||
-             Directory.Exists(System.IO.Path.Combine(this._updateRoot, "HNMO-game.app"))))
-        {
-            return this._updateRoot;
-        }
-
-        return this._clientRoot;
-    }
+    private string ResolveActiveClientRoot() => ClientHostUpdater.ResolveActiveRoot(this._clientRoot, this._updateRoot);
 
     private string? ResolveActiveGameExecutable() =>
-        GameLauncher.LocateGameExecutable(this._updateRoot) ?? GameLauncher.LocateGameExecutable(this._clientRoot);
+        GameLauncher.LocateGameExecutable(this.ResolveActiveClientRoot()) ?? GameLauncher.LocateGameExecutable(this._clientRoot);
 
-    private string ReadActiveInstalledVersion()
-    {
-        if (!string.Equals(this._updateRoot, this._clientRoot, StringComparison.Ordinal))
-        {
-            var updatedVer = PakRepairAndUpdater.ReadInstalledClientVersion(this._updateRoot);
-            if (!string.Equals(updatedVer, "0.0.0", StringComparison.Ordinal))
-            {
-                return updatedVer;
-            }
-        }
-
-        return PakRepairAndUpdater.ReadInstalledClientVersion(this._clientRoot);
-    }
+    private string ReadActiveInstalledVersion() => PakRepairAndUpdater.ReadInstalledClientVersion(this.ResolveActiveClientRoot());
 
     private string LocalizePakVerificationError(PakVerificationResult result)
     {

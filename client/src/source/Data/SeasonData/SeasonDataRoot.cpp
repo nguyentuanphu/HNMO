@@ -7,7 +7,7 @@
 #include <cstring>
 #include <fstream>
 #include "json.hpp"
-#include <set>
+#include <map>
 #include <system_error>
 #include <utility>
 
@@ -338,6 +338,49 @@ bool TryFindMatchingPakKey(
     return false;
 }
 
+// What stays loose beside the pak, as pak keys; a key ending in '/' is a folder. The same list with the reasons is
+// LOOSE_FILES in web/tools/hnmo/pack-client-data.py (its test compares the two).
+constexpr std::string_view LooseBesidePak[] = {
+    "data/hnmo.pak",
+    "data/hnmo-monster.pak",
+    "data/hnmo-character.pak",
+    "data/hnmo-map.pak",
+    "data/hnmo-sound.pak",
+    "data/hnmo-season9.pak",
+    "data/hnmo.pak.manifest.json",
+    "data/hnmo.pak.manifest.json.sig",
+    "data/hnmo.client.integrity.json",
+    "data/hnmo.client.integrity.json.sig",
+    "data/macro.txt",
+    "data/texturepacks/",
+    "data/ingameshopscript/",
+    "data/ingameshopbanner/",
+};
+constexpr std::string_view ThemesKey = "data/interface/rmlui/themes/";
+
+bool StaysLooseBesidePak(const HnmoPak& pak, const PakKeyCandidate& candidate)
+{
+    if (candidate.seasonNine)
+    {
+        return false;
+    }
+    const std::string_view key = candidate.key;
+    for (const std::string_view loose : LooseBesidePak)
+    {
+        if (loose.back() == '/' ? key.starts_with(loose) : key == loose)
+        {
+            return true;
+        }
+    }
+    // A theme folder the release does not have is the player's own (docs/rmlui-ui-system/theming-and-modding.md).
+    if (key.starts_with(ThemesKey))
+    {
+        const std::size_t end = key.find('/', ThemesKey.size());
+        return end != std::string_view::npos && !pak.DirectoryExists(std::string(key.substr(0, end)), false);
+    }
+    return false;
+}
+
 bool IsRegularFile(const std::filesystem::path& path)
 {
     std::error_code ec;
@@ -346,16 +389,21 @@ bool IsRegularFile(const std::filesystem::path& path)
 
 bool HasAnyPakArtifact(const std::filesystem::path& dataDir)
 {
-    for (const wchar_t* name : {L"hnmo.pak", L"hnmo.pak.manifest.json", L"hnmo.pak.manifest.json.sig"})
+    const auto isPresent = [&dataDir](std::string_view name)
     {
         std::error_code ec;
         const auto type = std::filesystem::symlink_status(dataDir / name, ec).type();
-        if (!ec && type != std::filesystem::file_type::not_found)
-        {
-            return true;
-        }
-    }
-    return false;
+        return !ec && type != std::filesystem::file_type::not_found;
+    };
+    return std::any_of(HnmoPak::PackNames.begin(), HnmoPak::PackNames.end(), isPresent) ||
+           isPresent(HnmoPak::ManifestName) || isPresent(HnmoPak::SignatureName);
+}
+
+// True when the folder below the client root holds a pack file (not a folder of that name).
+bool HasPackFile(const std::filesystem::path& dataDir)
+{
+    const auto isFile = [&dataDir](std::string_view name) { return IsRegularFile(dataDir / name); };
+    return std::any_of(HnmoPak::PackNames.begin(), HnmoPak::PackNames.end(), isFile);
 }
 
 bool HasLooseDevAssets(const std::filesystem::path& clientRoot)
@@ -562,55 +610,32 @@ std::size_t SeasonRootFileCount()
     return CurrentRoot()->Count();
 }
 
-bool InitializePak(std::string& errorOut, const std::filesystem::path& dataDir, bool requirePak)
+bool InitializePak(
+    std::string& errorOut,
+    const std::filesystem::path& dataDir,
+    bool requirePak,
+    std::string_view publicKeyPem)
 {
-    const auto pakPath = dataDir / L"hnmo.pak";
-    const auto manifestPath = dataDir / L"hnmo.pak.manifest.json";
-    const auto sigPath = dataDir / L"hnmo.pak.manifest.json.sig";
-
-    const auto statusType = [](const std::filesystem::path& path, std::error_code& outEc) {
-        outEc.clear();
-        return std::filesystem::symlink_status(path, outEc).type();
-    };
-    const auto isPresent = [](std::filesystem::file_type type, const std::error_code& ec) {
-        return !ec && type != std::filesystem::file_type::not_found;
-    };
-
-    std::error_code pakEc;
-    std::error_code manifestEc;
-    std::error_code sigEc;
-    const bool hasPak = isPresent(statusType(pakPath, pakEc), pakEc);
-    const bool hasManifest = isPresent(statusType(manifestPath, manifestEc), manifestEc);
-    const bool hasSig = isPresent(statusType(sigPath, sigEc), sigEc);
-    if (!hasPak && !hasManifest && !hasSig)
     {
+        // Nothing stays active from an earlier call unless this one succeeds.
         std::lock_guard<std::mutex> lock(s_pakMutex);
         s_pak.reset();
         s_pakRoots.clear();
+    }
+
+    if (!HasAnyPakArtifact(dataDir))
+    {
         if (requirePak)
         {
-            errorOut = "Data files missing (Data/hnmo.pak is required). Please run Repair files in HNMO Launcher.";
+            errorOut = "Data files missing (the data packs in Data are required). Please run Repair files in HNMO Launcher.";
             return false;
         }
         return true;
     }
 
-    if (!IsRegularFile(pakPath) || !IsRegularFile(manifestPath) || !IsRegularFile(sigPath))
-    {
-        std::lock_guard<std::mutex> lock(s_pakMutex);
-        s_pak.reset();
-        s_pakRoots.clear();
-        errorOut =
-            "Data files failed verification (incomplete or non-regular hnmo.pak set). Please run Repair files in HNMO Launcher.";
-        return false;
-    }
-
-    auto opened = HnmoPak::Open(pakPath, manifestPath, sigPath, DefaultPakPublicKeyPem, errorOut);
+    auto opened = HnmoPak::Open(dataDir, publicKeyPem, errorOut);
     if (!opened)
     {
-        std::lock_guard<std::mutex> lock(s_pakMutex);
-        s_pak.reset();
-        s_pakRoots.clear();
         return false;
     }
 
@@ -625,18 +650,31 @@ bool InitializePak(std::string& errorOut, const std::filesystem::path& dataDir, 
     const auto absData = std::filesystem::weakly_canonical(dataDir, parentEc);
     const auto rootDir = !parentEc && absData.has_parent_path() ? absData.parent_path() : lexRoot;
 
-    if (hasSig)
+    // Every pack is hashed once as a whole: with all other files of the installation when its signed list is there
+    // (always in a release), else against the manifest of the packs.
+    std::error_code ec;
+    if (std::filesystem::exists(dataDir / L"hnmo.client.integrity.json", ec) ||
+        std::filesystem::exists(dataDir / L"hnmo.client.integrity.json.sig", ec))
     {
-        const auto detachedManifest = dataDir / L"hnmo.client.integrity.json";
-        const auto detachedSig = dataDir / L"hnmo.client.integrity.json.sig";
-        std::error_code ec;
-        if (std::filesystem::exists(detachedManifest, ec) || std::filesystem::exists(detachedSig, ec))
+        if (!VerifyClientIntegrity(errorOut, rootDir, publicKeyPem, &*opened))
         {
-            if (!VerifyClientIntegrity(errorOut, rootDir, DefaultPakPublicKeyPem))
+            return false;
+        }
+    }
+    else
+    {
+        std::vector<std::filesystem::path> paths;
+        for (const PackFile& file : opened->Packs())
+        {
+            paths.push_back(dataDir / file.name);
+        }
+        const std::vector<std::string> hashes = HnmoPak::ComputeFileSha256Hex(paths);
+        for (std::size_t i = 0; i < paths.size(); ++i)
+        {
+            if (hashes[i] != opened->Packs()[i].sha256)
             {
-                std::lock_guard<std::mutex> lock(s_pakMutex);
-                s_pak.reset();
-                s_pakRoots.clear();
+                errorOut = "Data files failed verification (" + opened->Packs()[i].name +
+                           ": content changed). Please run Repair files in HNMO Launcher.";
                 return false;
             }
         }
@@ -764,6 +802,24 @@ std::vector<std::string> ListPakSubdirectories(const std::filesystem::path& dire
     return snapshot.pak->ListSubdirectories(prefix, seasonNine);
 }
 
+bool IsHiddenByPak(std::wstring_view path)
+{
+    const auto snapshot = CurrentPakSnapshot();
+    // Without a known client folder (tests that only set a pak) nothing tells an installed file from another one.
+    if (!snapshot.pak || snapshot.roots.empty() || PakContains(path))
+    {
+        return false;
+    }
+    // "Data\\Item\\..\\x" names a file below Data as well.
+    std::wstring slashes(path);
+    std::replace(slashes.begin(), slashes.end(), L'\\', L'/');
+    const std::vector<PakKeyCandidate> candidates =
+        ExtractPakKeyCandidates(std::filesystem::path(slashes).lexically_normal().wstring(), snapshot.roots);
+    return !candidates.empty() &&
+           std::none_of(candidates.begin(), candidates.end(), [&snapshot](const PakKeyCandidate& candidate)
+                        { return StaysLooseBesidePak(*snapshot.pak, candidate); });
+}
+
 bool ReadPakOrDiskBytes(
     std::wstring_view path,
     std::vector<uint8_t>& outBytes,
@@ -787,6 +843,14 @@ bool ReadPakOrDiskBytes(
                 *errorOut = std::move(err);
             }
             return ok;
+        }
+        if (IsHiddenByPak(path))
+        {
+            if (errorOut)
+            {
+                *errorOut = "File not found.";
+            }
+            return false;
         }
     }
 
@@ -915,6 +979,10 @@ FILE* OpenReadPakOrDisk(const wchar_t* path)
             return fp;
 #endif
         }
+        if (IsHiddenByPak(path))
+        {
+            return nullptr;
+        }
     }
 #ifdef _WIN32
     return _wfopen(path, L"rb");
@@ -932,7 +1000,7 @@ std::filesystem::path ResolveWorkingDirectory(const std::filesystem::path& baseD
     }
 
     const auto hasPakAt = [](const std::filesystem::path& candidate) -> bool {
-        return !candidate.empty() && IsRegularFile(candidate / DataFolder / L"hnmo.pak");
+        return !candidate.empty() && HasPackFile(candidate / DataFolder);
     };
 
     if (hasPakAt(dir))
@@ -945,8 +1013,7 @@ std::filesystem::path ResolveWorkingDirectory(const std::filesystem::path& baseD
         const std::filesystem::path parentDir = dir.parent_path();
         if (parentDir != dir)
         {
-            const bool localHasValidPak = IsRegularFile(dir / DataFolder / L"hnmo.pak");
-            if (!localHasValidPak && !HasLooseDevAssets(dir))
+            if (!HasLooseDevAssets(dir))
             {
                 const std::filesystem::path parentData = parentDir / DataFolder;
                 if (HasAnyPakArtifact(parentData) || IsRegularFile(parentDir / L"HNMO.exe"))
@@ -998,7 +1065,8 @@ std::string_view DefaultPublicKeyPem()
 bool VerifyClientIntegrity(
     std::string& errorOut,
     const std::filesystem::path& rootDir,
-    std::string_view publicKeyPem)
+    std::string_view publicKeyPem,
+    const HnmoPak* pak)
 {
     std::error_code ec;
     const auto effectiveRoot = rootDir.empty() ? std::filesystem::current_path(ec) : rootDir;
@@ -1097,7 +1165,14 @@ bool VerifyClientIntegrity(
         return s;
     };
 
-    std::set<std::string> seenLower;
+    struct ListedFile
+    {
+        std::string rel;
+        std::string sha256;
+    };
+    std::vector<ListedFile> listed;
+    std::vector<std::filesystem::path> listedPaths;
+    std::map<std::string, std::string> shaByLowerPath;
     for (const auto& entry : doc["files"])
     {
         if (!entry.is_object() || !entry.contains("path") || !entry.contains("sha256")
@@ -1115,7 +1190,7 @@ bool VerifyClientIntegrity(
             return false;
         }
 
-        if (!seenLower.insert(toLower(rel)).second)
+        if (!shaByLowerPath.emplace(toLower(rel), expectedSha).second)
         {
             errorOut = "Duplicate path in client integrity manifest.";
             return false;
@@ -1135,30 +1210,53 @@ bool VerifyClientIntegrity(
             pos = next + 1;
         }
 
-        bool hashOk = false;
-        const std::string actualSha = HnmoPak::ComputeFileSha256Hex(effectiveRoot / relFs, hashOk);
-        if (!hashOk || actualSha != expectedSha)
-        {
-            errorOut = "Client file failed integrity verification (" + rel + "). Please run Repair files in HNMO Launcher.";
-            return false;
-        }
+        listed.push_back({rel, expectedSha});
+        listedPaths.push_back(effectiveRoot / relFs);
     }
 
     // The files each platform's package must list. On macOS the root is HNMO.app/Contents/Resources: the game is a bundle
     // inside it, and the launcher (HNMO.app/Contents/MacOS/HNMO) lies outside the root. Same lists as CLIENT_LAYOUTS in
     // client/web/tools/package-signing.py.
 #ifdef __APPLE__
-    static constexpr const char* RequiredFiles[] = {
-        "hnmo-game.app/contents/macos/main", "data/hnmo.pak", "data/hnmo.pak.manifest.json", "data/hnmo.pak.manifest.json.sig"};
+    std::vector<std::string> required = {"hnmo-game.app/contents/macos/main"};
 #else
-    static constexpr const char* RequiredFiles[] = {
-        "hnmo.exe", "game/hnmo-game.exe", "data/hnmo.pak", "data/hnmo.pak.manifest.json", "data/hnmo.pak.manifest.json.sig"};
+    std::vector<std::string> required = {"hnmo.exe", "game/hnmo-game.exe"};
 #endif
-    for (const char* req : RequiredFiles)
+    for (const std::string_view name : HnmoPak::PackNames)
     {
-        if (seenLower.count(req) == 0)
+        required.push_back("data/" + std::string(name));
+    }
+    required.push_back("data/" + std::string(HnmoPak::ManifestName));
+    required.push_back("data/" + std::string(HnmoPak::SignatureName));
+    for (const std::string& req : required)
+    {
+        if (shaByLowerPath.count(req) == 0)
         {
-            errorOut = std::string("Client integrity manifest missing required entry: ") + req;
+            errorOut = "Client integrity manifest missing required entry: " + req +
+                       ". Please run Repair files in HNMO Launcher.";
+            return false;
+        }
+    }
+    if (pak)
+    {
+        for (const PackFile& file : pak->Packs())
+        {
+            if (shaByLowerPath["data/" + file.name] != file.sha256)
+            {
+                errorOut = "Data files failed verification (" + file.name +
+                           ": pack of another release). Please run Repair files in HNMO Launcher.";
+                return false;
+            }
+        }
+    }
+
+    const std::vector<std::string> actual = HnmoPak::ComputeFileSha256Hex(listedPaths);
+    for (std::size_t i = 0; i < listed.size(); ++i)
+    {
+        if (actual[i] != listed[i].sha256)
+        {
+            errorOut = "Client file failed integrity verification (" + listed[i].rel +
+                       "). Please run Repair files in HNMO Launcher.";
             return false;
         }
     }
@@ -1184,7 +1282,7 @@ bool VerifyPreConnectCreditState(
         return true;
     }
 
-    if (!VerifyClientIntegrity(errorOut, effectiveRoot, publicKeyPem))
+    if (!VerifyClientIntegrity(errorOut, effectiveRoot, publicKeyPem, pak.get()))
     {
         return false;
     }

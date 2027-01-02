@@ -379,7 +379,7 @@ if [ -z "$GAME_ASSET_ROOT" ]; then
   fi
 fi
 
-# 4. Stage data and fonts to prepare Data/hnmo.pak (converting .wav -> .ogg when ffmpeg is present).
+# 4. Stage data and fonts to prepare the data packs (converting .wav -> .ogg when ffmpeg is present).
 PACK_STAGE="$STAGING_DIR/pack-stage"
 mkdir -p "$PACK_STAGE/Data"
 cp -R "$GAME_ASSET_ROOT/Data/." "$PACK_STAGE/Data/"
@@ -403,7 +403,7 @@ elif [ -d "$REPO_ROOT/client/src/bin/fonts" ]; then
 fi
 
 if [ -z "$FONT_SRC" ]; then
-  echo "ERROR: Could not locate bundled fonts/ directory for Data/hnmo.pak." >&2
+  echo "ERROR: Could not locate bundled fonts/ directory for the data packs." >&2
   exit 1
 fi
 
@@ -464,7 +464,8 @@ if command -v ffmpeg >/dev/null 2>&1; then
   while IFS= read -r -d '' wav_file; do
     ogg_file="${wav_file%.*}.ogg"
     if [ ! -f "$ogg_file" ]; then
-      if ffmpeg -nostdin -hide_banner -loglevel error -y -i "$wav_file" -c:a libvorbis -q:a 4 "$ogg_file" </dev/null; then
+      # Bit-exact: without these flags every file gets a random stream number, and the sound pack changes with every build.
+      if ffmpeg -nostdin -hide_banner -loglevel error -y -i "$wav_file" -map_metadata -1 -fflags +bitexact -flags:a +bitexact -c:a libvorbis -q:a 4 "$ogg_file" </dev/null; then
         if [ -s "$ogg_file" ]; then
           rm -f "$wav_file"
         else
@@ -493,10 +494,10 @@ fi
 mkdir -p "$RESOURCES_DIR/Data"
 "$PYTHON_BIN" "$TOOLS_DIR/pack-client-data.py" pack \
   --client-dir "$PACK_STAGE" \
-  --out-pak "$RESOURCES_DIR/Data/hnmo.pak" \
-  --out-manifest "$RESOURCES_DIR/Data/hnmo.pak.manifest.json"
+  --out-data-dir "$RESOURCES_DIR/Data" \
+  --require-s9-interface
 
-# Copy shaders/ alongside Data/hnmo.pak inside HNMO.app/Contents/Resources/. Data_S9 is only inside hnmo.pak, as in the
+# Copy shaders/ alongside Data/ inside HNMO.app/Contents/Resources/. Data_S9 is only inside its pack, as in the
 # Windows package: loose Season 9 files are refused by check-s9-leak.py.
 if [ -d "$GAME_ASSET_ROOT/shaders" ]; then
   mkdir -p "$RESOURCES_DIR/shaders"
@@ -639,7 +640,7 @@ macOS asks only once. Later you open HNMO with a normal double-click.
 Support & Maintenance
 ---------------------
 - Settings: adjust resolution, windowed mode, graphics quality, sound/music volume, and language.
-- Support -> Verify & repair game files: re-hashes Data/hnmo.pak against its signed manifest.
+- Support -> Verify & repair game files: checks every data pack in Data/ against the signed list and downloads only what is damaged.
 - Support -> Export problem report (.zip): creates a redacted diagnostic archive without passwords/tickets.
 
 
@@ -679,7 +680,7 @@ macOS chỉ hỏi một lần. Những lần sau bạn chỉ cần nhấp đúp 
 Hỗ trợ & Bảo trì
 ----------------
 - Cài đặt: chỉnh độ phân giải, chế độ cửa sổ, chất lượng đồ họa, âm lượng và ngôn ngữ.
-- Hỗ trợ -> Sửa lỗi tệp game: kiểm tra lại mã băm Data/hnmo.pak theo tệp kê khai đã ký.
+- Hỗ trợ -> Sửa lỗi tệp game: kiểm tra từng gói dữ liệu trong Data/ theo danh sách đã ký và chỉ tải lại phần bị hỏng.
 - Hỗ trợ -> Xuất báo lỗi (.zip): tạo tệp chẩn đoán đã ẩn mật khẩu và vé đăng nhập.
 """
 with Path(out_path).open("w", encoding="utf-8", newline="\n") as fh:

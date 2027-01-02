@@ -1,5 +1,6 @@
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -345,7 +346,7 @@ TEST_CASE("a Season 9 Realm reads the shared files Data_S9 has from there, Seaso
     CHECK(SeasonData::Resolve(L"Data\\Item\\Sword01.bmd") == L"Data\\Item\\Sword01.bmd");
 }
 
-TEST_CASE("packaged game/ subfolder resolves working directory to parent client/ beside Data/hnmo.pak [data][season_data]")
+TEST_CASE("packaged game/ subfolder resolves working directory to parent client/ beside the data packs [data][season_data]")
 {
     const TempFolder root;
     const auto clientDir = root.path / "HNMO-client";
@@ -362,12 +363,19 @@ TEST_CASE("packaged game/ subfolder resolves working directory to parent client/
     WriteFile((root.path / "HNMO-client-upper") / "Data" / "hnmo.pak");
     CHECK(SeasonData::ResolveWorkingDirectory(mixedCaseGame) == (root.path / "HNMO-client-upper"));
 
-    // Dev build folder (e.g. Release/) without ../Data/hnmo.pak stays in the executable folder.
+    // Any single pack marks the folder.
+    const auto damaged = root.path / "HNMO-client-damaged";
+    std::filesystem::create_directories(damaged / "game");
+    WriteFile(damaged / "Data" / "hnmo-season9.pak");
+    CHECK(SeasonData::ResolveWorkingDirectory(damaged / "game") == damaged);
+    CHECK(SeasonData::DetectPackagedClientLayout(damaged / "game"));
+
+    // Dev build folder (e.g. Release/) without packs in ../Data stays in the executable folder.
     const auto releaseDir = root.path / "out" / "Release";
     std::filesystem::create_directories(releaseDir);
     CHECK(SeasonData::ResolveWorkingDirectory(releaseDir) == releaseDir);
 
-    // A game/ folder that already carries its own ./Data/hnmo.pak stays put.
+    // A game/ folder that already carries its own packs stays put.
     const auto selfContainedGame = root.path / "standalone" / "game";
     WriteFile(root.path / "standalone" / "Data" / "hnmo.pak");
     WriteFile(selfContainedGame / "Data" / "hnmo.pak");
@@ -452,7 +460,7 @@ TEST_CASE("packaged layout rejects directory masks, deleted parent pak, and dete
         CHECK(SeasonData::DetectPackagedClientLayout(gameDir));
     }
 
-    // NC-10: parent/Data/hnmo.pak deleted while manifest + HNMO.exe remain resolves up to clientDir and fails closed.
+    // NC-10: the packs in parent/Data deleted while manifest + HNMO.exe remain resolves up to clientDir and fails closed.
     {
         const auto clientDir = root.path / "damaged_packaged_client";
         const auto gameDir = clientDir / "game";
@@ -470,7 +478,7 @@ TEST_CASE("packaged layout rejects directory masks, deleted parent pak, and dete
         CHECK_FALSE(SeasonData::InitializePak(err, clientDir / "Data", true));
         CHECK(err.find("Repair files") != std::string::npos);
 
-        // Even deleting all 3 PAK artifacts still resolves up beside HNMO.exe and requires PAK.
+        // Even deleting everything in Data still resolves up beside HNMO.exe and requires PAK.
         std::filesystem::remove_all(clientDir / "Data");
         std::filesystem::create_directories(clientDir / "Data");
         CHECK(SeasonData::ResolveWorkingDirectory(gameDir) == clientDir);
@@ -499,7 +507,7 @@ TEST_CASE("old loose-file player install with HNMO.exe or version stamp and stal
 {
     const TempFolder root;
 
-    // Case 1: Single-folder old loose install (HNMO.exe next to stale Data/Local, without hnmo.pak).
+    // Case 1: Single-folder old loose install (HNMO.exe next to stale Data/Local, without packs).
     {
         const auto staleRoot = root.path / "stale_single_root";
         WriteFile(staleRoot / "HNMO.exe");
@@ -511,7 +519,7 @@ TEST_CASE("old loose-file player install with HNMO.exe or version stamp and stal
         CHECK(err.find("Repair files") != std::string::npos);
     }
 
-    // Case 2: Shipped client/game layout with parent version stamp + stale game/Data/Local (without hnmo.pak).
+    // Case 2: Shipped client/game layout with parent version stamp + stale game/Data/Local (without packs).
     {
         const auto clientRoot = root.path / "stale_shipped_root";
         const auto gameDir = clientRoot / "game";
@@ -898,7 +906,7 @@ TEST_CASE("standalone test targets compiling SeasonData callers link pak depende
     CHECK(partialResult[0].find("broken_direct_pak_deps") != std::string::npos);
 }
 
-TEST_CASE("ResolveWorkingDirectory walks out of a macOS .app bundle to sibling Data/hnmo.pak [data][season_data]")
+TEST_CASE("ResolveWorkingDirectory walks out of a macOS .app bundle to the sibling data packs [data][season_data]")
 {
     TempFolder root;
     const std::filesystem::path appResources = root.path / "HNMO.app" / "Contents" / "Resources";
@@ -1056,4 +1064,84 @@ TEST_CASE("pak key resolution handles ancestor data/data_s9/shaders folders, nes
         CHECK_FALSE(SeasonData::PakContains(winPath(L"data\\HNMO-client\\Data\\..\\fonts\\DejaVuSans.ttf")));
         CHECK_FALSE(SeasonData::PakContains(L"Data_S9/../fonts/DejaVuSans.ttf"));
     }
+}
+
+TEST_CASE("the installed game reads no loose file an older installation left behind [data][season_data]")
+{
+    struct ResetPak
+    {
+        ~ResetPak() { SeasonData::ResetPakForTests(); }
+    } resetPak;
+    const TempFolder client;
+    const auto root = client.path;
+    const std::vector<std::filesystem::path> leftovers = {
+        root / "Data" / "Item" / "removed.bmd",
+        root / "Data_S9" / "World96" / "removed.map",
+        root / "shaders" / "removed.vert",
+        root / "fonts" / "removed.ttf",
+        // Files put into a theme of the release.
+        root / "Data" / "Interface" / "RmlUi" / "themes" / "legacy" / "extra.rcss",
+        root / "Data_S9" / "Macro.txt",
+    };
+    const std::vector<std::filesystem::path> staysLoose = {
+        root / "Data" / "Macro.txt",
+        root / "Data" / "TexturePacks" / "upscaled" / "Item" / "sword.OZJ",
+        root / "Data" / "InGameShopScript" / "512.2030.001" / "IBSProduct.txt",
+        root / "Data" / "InGameShopBanner" / "512.2030.001" / "IBSBanner.txt",
+        root / "Data" / "hnmo.client.integrity.json",
+        root / "Data" / "Interface" / "RmlUi" / "themes" / "my-own" / "base.rcss",
+        root / "client.ini",
+    };
+    for (const auto* files : {&leftovers, &staysLoose})
+    {
+        for (const auto& file : *files)
+        {
+            WriteFile(file);
+        }
+    }
+    WriteFile(root / "Data" / "Item" / "sword.bmd");
+
+    std::vector<std::uint8_t> bytes;
+    // A developer's folder has no pak: every loose file is read.
+    for (const auto& file : leftovers)
+    {
+        CAPTURE(file.generic_string());
+        CHECK_FALSE(SeasonData::IsHiddenByPak(file.wstring()));
+        CHECK(SeasonData::ReadPakOrDiskBytes(file.wstring(), bytes));
+    }
+
+    SeasonData::SetPakForTests(SeasonData::HnmoPak::CreateFromEntriesForTests({
+        {"data/item/sword.bmd", "release"},
+        {"data/interface/rmlui/themes/legacy/base.rcss", "body {}"},
+    }));
+    SeasonData::SetPakRootForTests(root);
+
+    REQUIRE(SeasonData::ReadPakOrDiskBytes((root / "Data" / "Item" / "sword.bmd").wstring(), bytes));
+    CHECK(std::string(bytes.begin(), bytes.end()) == "release");
+    CHECK_FALSE(SeasonData::IsHiddenByPak((root / "Data" / "Item" / "sword.bmd").wstring()));
+    for (const auto& file : leftovers)
+    {
+        CAPTURE(file.generic_string());
+        CHECK(SeasonData::IsHiddenByPak(file.wstring()));
+        CHECK_FALSE(SeasonData::ReadPakOrDiskBytes(file.wstring(), bytes));
+        CHECK(SeasonData::OpenReadPakOrDisk(file.wstring().c_str()) == nullptr);
+    }
+    for (const auto& file : staysLoose)
+    {
+        CAPTURE(file.generic_string());
+        CHECK_FALSE(SeasonData::IsHiddenByPak(file.wstring()));
+        CHECK(SeasonData::ReadPakOrDiskBytes(file.wstring(), bytes));
+        std::FILE* const opened = SeasonData::OpenReadPakOrDisk(file.wstring().c_str());
+        REQUIRE(opened != nullptr);
+        std::fclose(opened);
+    }
+    // The same files as the game names them, and around the check with "..".
+    CHECK(SeasonData::IsHiddenByPak(L"Data\\Item\\removed.bmd"));
+    CHECK(SeasonData::IsHiddenByPak((root / "Data" / "TexturePacks" / ".." / "Item" / "sword.bmd").wstring()));
+    CHECK_FALSE(SeasonData::IsHiddenByPak(L"Data\\Macro.txt"));
+    // A file outside the client folder is none of the pak's business (a system font, a developer's overlay).
+    const TempFolder other;
+    WriteFile(other.path / "fonts" / "arial.ttf");
+    CHECK_FALSE(SeasonData::IsHiddenByPak((other.path / "fonts" / "arial.ttf").wstring()));
+    CHECK(SeasonData::ReadPakOrDiskBytes((other.path / "fonts" / "arial.ttf").wstring(), bytes));
 }

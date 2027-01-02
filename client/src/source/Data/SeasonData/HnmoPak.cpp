@@ -1,10 +1,14 @@
 #include "Data/SeasonData/HnmoPak.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cstring>
 #include <fstream>
+#include <numeric>
 #include <set>
+#include <system_error>
+#include <thread>
 #include "json.hpp"
 #include <openssl/bio.h>
 #include <openssl/evp.h>
@@ -16,6 +20,12 @@ namespace Data::SeasonData
 {
 namespace
 {
+// Every refusal names what is wrong and ends with the same way out.
+std::string DataError(std::string_view reason)
+{
+    return "Data files failed verification (" + std::string(reason) + "). Please run Repair files in HNMO Launcher.";
+}
+
 std::vector<uint8_t> ReadAllBytes(const std::filesystem::path& p, bool& ok)
 {
     std::error_code ec;
@@ -227,25 +237,64 @@ bool HnmoPak::IsSafeKey(std::string_view path)
     return true;
 }
 
+std::size_t HnmoPak::PackOfEntry(uint8_t layer, std::string_view key)
+{
+    struct Group
+    {
+        std::string_view folder;
+        bool prefix; // object1, object2, ... instead of one name
+        std::size_t pack;
+    };
+    static constexpr Group Groups[] = {
+        {"monster", false, 1},
+        {"npc", false, 1},
+        {"item", false, 2},
+        {"player", false, 2},
+        {"object", true, 3},
+        {"world", true, 3},
+        {"music", false, 4},
+        {"sound", false, 4},
+    };
+    if (layer == 1)
+    {
+        return 5;
+    }
+    constexpr std::string_view DataPrefix = "data/";
+    if (key.starts_with(DataPrefix))
+    {
+        const std::string_view rest = key.substr(DataPrefix.size());
+        if (const std::size_t slash = rest.find('/'); slash != std::string_view::npos)
+        {
+            const std::string_view folder = rest.substr(0, slash);
+            for (const Group& group : Groups)
+            {
+                if (group.prefix ? folder.starts_with(group.folder) : folder == group.folder)
+                {
+                    return group.pack;
+                }
+            }
+        }
+    }
+    return 0;
+}
+
 std::optional<HnmoPak> HnmoPak::Open(
-    const std::filesystem::path& pakPath,
-    const std::filesystem::path& manifestPath,
-    const std::filesystem::path& sigPath,
+    const std::filesystem::path& dataDir,
     std::string_view publicKeyPem,
     std::string& errorOut)
 {
     bool ok = false;
-    auto manifestBytes = ReadAllBytes(manifestPath, ok);
+    const auto manifestBytes = ReadAllBytes(dataDir / ManifestName, ok);
     if (!ok || manifestBytes.empty())
     {
-        errorOut = "Data files failed verification (missing manifest). Please run Repair files in HNMO Launcher.";
+        errorOut = DataError("missing manifest");
         return std::nullopt;
     }
 
-    auto sigBytes = ReadAllBytes(sigPath, ok);
+    const auto sigBytes = ReadAllBytes(dataDir / SignatureName, ok);
     if (!ok || sigBytes.empty())
     {
-        errorOut = "Data files failed verification (missing signature). Please run Repair files in HNMO Launcher.";
+        errorOut = DataError("missing signature");
         return std::nullopt;
     }
 
@@ -254,47 +303,94 @@ std::optional<HnmoPak> HnmoPak::Open(
         return std::nullopt;
     }
 
-    std::string expectedIndexSha;
-    uint32_t expectedCount = 0;
-    uint64_t expectedIndexOffset = 0;
+    HnmoPak pak;
     try
     {
-        auto mjson = nlohmann::json::parse(manifestBytes.begin(), manifestBytes.end());
-        expectedCount = mjson.at("entryCount").get<uint32_t>();
-        expectedIndexOffset = mjson.at("indexOffset").get<uint64_t>();
-        expectedIndexSha = mjson.at("indexSha256").get<std::string>();
+        const auto manifest = nlohmann::json::parse(manifestBytes.begin(), manifestBytes.end());
+        if (manifest.at("schemaVersion").get<uint32_t>() != ManifestSchemaVersion ||
+            manifest.at("format").get<std::string>() != ManifestFormat)
+        {
+            errorOut = DataError("manifest of another version");
+            return std::nullopt;
+        }
+        // The manifest of 1.0.9 and older names no packs and is refused here: its data is another release's.
+        const auto& packs = manifest.at("packs");
+        if (!packs.is_array() || packs.size() != PackNames.size())
+        {
+            errorOut = DataError("incomplete manifest");
+            return std::nullopt;
+        }
+        for (std::size_t i = 0; i < PackNames.size(); ++i)
+        {
+            const auto& line = packs[i];
+            PackFile file{
+                line.at("name").get<std::string>(), line.at("size").get<uint64_t>(), line.at("sha256").get<std::string>()};
+            if (file.name != PackNames[i] || file.sha256.size() != SHA256_DIGEST_LENGTH * 2)
+            {
+                errorOut = DataError("incomplete manifest");
+                return std::nullopt;
+            }
+            pak.m_packs.push_back(std::move(file));
+            if (!pak.OpenPack(
+                    dataDir / PackNames[i],
+                    i,
+                    line.at("entryCount").get<uint32_t>(),
+                    line.at("indexOffset").get<uint64_t>(),
+                    line.at("indexSha256").get<std::string>(),
+                    errorOut))
+            {
+                return std::nullopt;
+            }
+        }
     }
-    catch (...)
+    catch (const nlohmann::json::exception&)
     {
-        errorOut = "Data files failed verification (corrupt manifest). Please run Repair files in HNMO Launcher.";
+        errorOut = DataError("corrupt manifest");
         return std::nullopt;
+    }
+    return pak;
+}
+
+bool HnmoPak::OpenPack(
+    const std::filesystem::path& pakPath,
+    std::size_t pack,
+    uint32_t expectedCount,
+    uint64_t expectedIndexOffset,
+    const std::string& expectedIndexSha,
+    std::string& errorOut)
+{
+    const std::string name(PackNames[pack]);
+    std::error_code ec;
+    std::ifstream pakIn;
+    if (std::filesystem::is_regular_file(pakPath, ec) && !ec)
+    {
+        pakIn.open(pakPath, std::ios::binary);
+    }
+    if (!pakIn.is_open())
+    {
+        errorOut = DataError("missing " + name);
+        return false;
     }
 
-    std::error_code pakEc;
-    if (!std::filesystem::is_regular_file(pakPath, pakEc) || pakEc)
+    pakIn.seekg(0, std::ios::end);
+    const auto fileSize = static_cast<uint64_t>(pakIn.tellg());
+    pakIn.seekg(0, std::ios::beg);
+    if (!pakIn || fileSize != m_packs[pack].size)
     {
-        errorOut = "Data files failed verification (missing hnmo.pak). Please run Repair files in HNMO Launcher.";
-        return std::nullopt;
-    }
-
-    std::ifstream pakIn(pakPath, std::ios::binary);
-    if (!pakIn)
-    {
-        errorOut = "Data files failed verification (missing hnmo.pak). Please run Repair files in HNMO Launcher.";
-        return std::nullopt;
+        errorOut = DataError(name + ": wrong size");
+        return false;
     }
 
     uint8_t hdr[24]{};
     if (!pakIn.read(reinterpret_cast<char*>(hdr), sizeof(hdr)))
     {
-        errorOut = "Data files failed verification (truncated header). Please run Repair files in HNMO Launcher.";
-        return std::nullopt;
+        errorOut = DataError(name + ": truncated header");
+        return false;
     }
-
     if (std::memcmp(hdr, Magic.data(), Magic.size()) != 0)
     {
-        errorOut = "Data files failed verification (invalid pack magic). Please run Repair files in HNMO Launcher.";
-        return std::nullopt;
+        errorOut = DataError(name + ": invalid pack magic");
+        return false;
     }
 
     const uint32_t version = ReadLE<uint32_t>(hdr + 8);
@@ -302,16 +398,13 @@ std::optional<HnmoPak> HnmoPak::Open(
     const uint64_t indexOffset = ReadLE<uint64_t>(hdr + 16);
     if (version != FormatVersion || count != expectedCount || indexOffset != expectedIndexOffset)
     {
-        errorOut = "Data files failed verification (header mismatch). Please run Repair files in HNMO Launcher.";
-        return std::nullopt;
+        errorOut = DataError(name + ": header mismatch");
+        return false;
     }
-
-    pakIn.seekg(0, std::ios::end);
-    const auto fileSize = static_cast<uint64_t>(pakIn.tellg());
     if (indexOffset > fileSize)
     {
-        errorOut = "Data files failed verification (invalid index offset). Please run Repair files in HNMO Launcher.";
-        return std::nullopt;
+        errorOut = DataError(name + ": invalid index offset");
+        return false;
     }
 
     const auto indexSize = static_cast<std::size_t>(fileSize - indexOffset);
@@ -319,20 +412,17 @@ std::optional<HnmoPak> HnmoPak::Open(
     pakIn.seekg(static_cast<std::streamoff>(indexOffset), std::ios::beg);
     if (indexSize > 0 && !pakIn.read(reinterpret_cast<char*>(indexBuf.data()), static_cast<std::streamsize>(indexSize)))
     {
-        errorOut = "Data files failed verification (cannot read index). Please run Repair files in HNMO Launcher.";
-        return std::nullopt;
+        errorOut = DataError(name + ": cannot read index");
+        return false;
     }
 
     uint8_t digest[SHA256_DIGEST_LENGTH]{};
     SHA256(indexBuf.data(), indexBuf.size(), digest);
     if (ToLowerHex(digest, SHA256_DIGEST_LENGTH) != expectedIndexSha)
     {
-        errorOut = "Data files failed verification (index tampered). Please run Repair files in HNMO Launcher.";
-        return std::nullopt;
+        errorOut = DataError(name + ": index tampered");
+        return false;
     }
-
-    HnmoPak pak;
-    pak.m_pakPath = pakPath;
 
     std::size_t pos = 0;
     constexpr std::size_t FixedEntrySize = 1 + 1 + 2 + 8 + 8 + 8 + 32;
@@ -340,8 +430,8 @@ std::optional<HnmoPak> HnmoPak::Open(
     {
         if (pos + FixedEntrySize > indexBuf.size())
         {
-            errorOut = "Data files failed verification (corrupt index). Please run Repair files in HNMO Launcher.";
-            return std::nullopt;
+            errorOut = DataError(name + ": corrupt index");
+            return false;
         }
         const uint8_t layer = indexBuf[pos];
         const uint8_t flags = indexBuf[pos + 1];
@@ -355,46 +445,63 @@ std::optional<HnmoPak> HnmoPak::Open(
 
         if (pos + pathLen > indexBuf.size())
         {
-            errorOut = "Data files failed verification (corrupt path in index). Please run Repair files in HNMO Launcher.";
-            return std::nullopt;
+            errorOut = DataError(name + ": corrupt path in index");
+            return false;
         }
         std::string key(reinterpret_cast<const char*>(indexBuf.data() + pos), pathLen);
         pos += pathLen;
         if (!IsSafeKey(key))
         {
-            errorOut = "Data files failed verification (invalid path in index). Please run Repair files in HNMO Launcher.";
-            return std::nullopt;
+            errorOut = DataError(name + ": invalid path in index");
+            return false;
         }
         std::string normalizedKey = NormalizeKey(key);
 
-        PakEntry entry{layer, (flags & 1u) != 0, offset, compSize, rawSize, sha};
-        if (layer == 1)
+        if (layer > 1 || PackOfEntry(layer, normalizedKey) != pack)
         {
-            pak.m_layer1[std::move(normalizedKey)] = entry;
+            errorOut = DataError(name + ": entry of another pack");
+            return false;
         }
-        else
+
+        auto& entries = layer == 1 ? m_layer1 : m_layer0;
+        const PakEntry entry{layer, (flags & 1u) != 0, offset, compSize, rawSize, sha, static_cast<uint8_t>(pack)};
+        if (!entries.emplace(std::move(normalizedKey), entry).second)
         {
-            pak.m_layer0[std::move(normalizedKey)] = entry;
+            errorOut = DataError(name + ": entry twice");
+            return false;
         }
     }
+    if (pos != indexBuf.size())
+    {
+        errorOut = DataError(name + ": corrupt index");
+        return false;
+    }
 
-    pak.m_ioState->stream = std::move(pakIn);
-    pak.m_ioState->stream.clear();
-    return pak;
+    pakIn.clear();
+    auto io = std::make_unique<IoState>();
+    io->path = pakPath;
+    io->stream = std::move(pakIn);
+    m_ioStates.push_back(std::move(io));
+    return true;
 }
 
 bool HnmoPak::HasOpenStream() const
 {
-    std::lock_guard<std::mutex> lock(m_ioState->mutex);
-    return m_ioState->stream.is_open();
+    return std::any_of(m_ioStates.begin(), m_ioStates.end(), [](const auto& io) {
+        std::lock_guard<std::mutex> lock(io->mutex);
+        return io->stream.is_open();
+    });
 }
 
 void HnmoPak::CloseCachedStream() const
 {
-    std::lock_guard<std::mutex> lock(m_ioState->mutex);
-    if (m_ioState->stream.is_open())
+    for (const auto& io : m_ioStates)
     {
-        m_ioState->stream.close();
+        std::lock_guard<std::mutex> lock(io->mutex);
+        if (io->stream.is_open())
+        {
+            io->stream.close();
+        }
     }
 }
 
@@ -555,13 +662,19 @@ bool HnmoPak::ReadEntry(
     }
     if (!entry)
     {
-        errorOut = "Entry not found in hnmo.pak.";
+        errorOut = "Entry not found in the data packs.";
         return false;
     }
 
+    if (entry->pack >= m_ioStates.size())
+    {
+        errorOut = DataError("read failed");
+        return false;
+    }
+    IoState& io = *m_ioStates[entry->pack];
     std::vector<uint8_t> payload(static_cast<std::size_t>(entry->compressedSize));
     {
-        std::lock_guard<std::mutex> lock(m_ioState->mutex);
+        std::lock_guard<std::mutex> lock(io.mutex);
         auto readSlice = [&](std::ifstream& in) -> bool
         {
             in.clear();
@@ -574,19 +687,18 @@ bool HnmoPak::ReadEntry(
                 || static_cast<bool>(in.read(reinterpret_cast<char*>(payload.data()), static_cast<std::streamsize>(payload.size())));
         };
 
-        bool readOk = m_ioState->stream.is_open() && readSlice(m_ioState->stream);
+        bool readOk = io.stream.is_open() && readSlice(io.stream);
         if (!readOk)
         {
-            m_ioState->stream.close();
-            m_ioState->stream.open(m_pakPath, std::ios::binary);
-            readOk = m_ioState->stream.is_open() && readSlice(m_ioState->stream);
+            io.stream.close();
+            io.stream.open(io.path, std::ios::binary);
+            readOk = io.stream.is_open() && readSlice(io.stream);
         }
 
         if (!readOk)
         {
-            errorOut = m_ioState->stream.is_open()
-                ? "Data files failed verification (read failed). Please run Repair files in HNMO Launcher."
-                : "Data files failed verification (cannot open hnmo.pak). Please run Repair files in HNMO Launcher.";
+            const std::string name = io.path.filename().string();
+            errorOut = DataError((io.stream.is_open() ? "read failed: " : "cannot open ") + name);
             return false;
         }
     }
@@ -598,7 +710,7 @@ bool HnmoPak::ReadEntry(
         if (uncompress(outBytes.data(), &destLen, payload.data(), static_cast<uLong>(payload.size())) != Z_OK
             || destLen != entry->uncompressedSize)
         {
-            errorOut = "Data files failed verification (decompression failed). Please run Repair files in HNMO Launcher.";
+            errorOut = DataError("decompression failed");
             return false;
         }
     }
@@ -612,7 +724,7 @@ bool HnmoPak::ReadEntry(
     if (std::memcmp(digest, entry->sha256.data(), 32) != 0)
     {
         outBytes.clear();
-        errorOut = "Data files failed verification (entry tampered). Please run Repair files in HNMO Launcher.";
+        errorOut = DataError("entry tampered");
         return false;
     }
 
@@ -685,10 +797,11 @@ std::string HnmoPak::ComputeFileSha256Hex(const std::filesystem::path& filePath,
         return {};
     }
 
-    char buf[65536];
-    while (in.read(buf, sizeof(buf)) || in.gcount() > 0)
+    // Large reads, so that several files hashed at once do not send a hard disk back and forth for every 64 KB.
+    std::vector<char> buf(std::size_t{4} * 1024 * 1024);
+    while (in.read(buf.data(), static_cast<std::streamsize>(buf.size())) || in.gcount() > 0)
     {
-        if (SHA256_Update(&ctx, buf, static_cast<std::size_t>(in.gcount())) != 1)
+        if (SHA256_Update(&ctx, buf.data(), static_cast<std::size_t>(in.gcount())) != 1)
         {
             ok = false;
             return {};
@@ -710,5 +823,63 @@ std::string HnmoPak::ComputeFileSha256Hex(const std::filesystem::path& filePath,
 
     ok = true;
     return ToLowerHex(digest, SHA256_DIGEST_LENGTH);
+}
+
+std::vector<std::string> HnmoPak::ComputeFileSha256Hex(const std::vector<std::filesystem::path>& filePaths)
+{
+    // The largest files first, so that no thread is left with a large one at the end.
+    std::vector<uintmax_t> sizes(filePaths.size());
+    for (std::size_t i = 0; i < filePaths.size(); ++i)
+    {
+        std::error_code ec;
+        const auto size = std::filesystem::file_size(filePaths[i], ec);
+        sizes[i] = ec ? 0 : size;
+    }
+    std::vector<std::size_t> order(filePaths.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return sizes[a] > sizes[b]; });
+
+    std::vector<std::string> hashes(filePaths.size());
+    std::atomic<std::size_t> next{0};
+    const auto work = [&]()
+    {
+        for (std::size_t i = next++; i < order.size(); i = next++)
+        {
+            try
+            {
+                bool ok = false;
+                std::string hash = ComputeFileSha256Hex(filePaths[order[i]], ok);
+                if (ok)
+                {
+                    hashes[order[i]] = std::move(hash);
+                }
+            }
+            catch (const std::exception&)
+            {
+                // No hash: the file counts as not readable.
+            }
+        }
+    };
+
+    constexpr std::size_t MaxThreads = 4;
+    const std::size_t threadCount = std::min({MaxThreads, filePaths.size(), std::size_t{std::max(1u, std::thread::hardware_concurrency())}});
+    std::vector<std::thread> threads;
+    for (std::size_t i = 1; i < threadCount; ++i)
+    {
+        try
+        {
+            threads.emplace_back(work);
+        }
+        catch (const std::system_error&)
+        {
+            break; // No more threads to be had: this one does the rest.
+        }
+    }
+    work();
+    for (std::thread& thread : threads)
+    {
+        thread.join();
+    }
+    return hashes;
 }
 } // namespace Data::SeasonData

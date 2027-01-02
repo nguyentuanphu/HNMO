@@ -146,6 +146,33 @@ public sealed class AdminUserExternalLoginPostgresTests
         }
     }
 
+    /// <summary>An API key made before the end date existed goes on working; an expired one is refused.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ApiKeys_EndIsKeptAndOldKeysHaveNoneAsync()
+    {
+        await using (var context = new AdminPanelContext())
+        {
+            var migrator = Microsoft.EntityFrameworkCore.Infrastructure.AccessorExtensions.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>(context.Database);
+            await migrator.MigrateAsync("AddAdminUserExternalLogins").ConfigureAwait(false);
+            await ExecAsync(this._dbConn, "INSERT INTO admin.\"ApiKey\" (\"Id\", \"Name\", \"KeyHash\", \"KeyPrefix\", \"Roles\", \"IsDisabled\", \"CreatedAt\") VALUES (gen_random_uuid(), 'old', 'old', 'old', 'Viewer', false, now())").ConfigureAwait(false);
+            await migrator.MigrateAsync().ConfigureAwait(false);
+        }
+
+        var keys = new ApiKeyRepository(new StorageReadyUsers());
+        var old = await keys.GetEnabledByHashAsync("old").ConfigureAwait(false);
+        Assert.That(old, Is.Not.Null);
+        Assert.That(old!.ExpiresAt, Is.Null);
+
+        old.ExpiresAt = DateTime.UtcNow.AddMinutes(5);
+        await keys.UpdateAsync(old).ConfigureAwait(false);
+        Assert.That(await keys.GetEnabledByHashAsync("old").ConfigureAwait(false), Is.Not.Null);
+        old.ExpiresAt = DateTime.UtcNow.AddSeconds(-1);
+        await keys.UpdateAsync(old).ConfigureAwait(false);
+        Assert.That(await keys.GetEnabledByHashAsync("old").ConfigureAwait(false), Is.Null);
+        await keys.DeleteAsync(old).ConfigureAwait(false);
+    }
+
     /// <summary>
     /// Concurrent invite claims with different Google subjects allow exactly one winner under
     /// <c>pg_advisory_xact_lock</c> and write one-time consumption timestamps without duplicate rows.

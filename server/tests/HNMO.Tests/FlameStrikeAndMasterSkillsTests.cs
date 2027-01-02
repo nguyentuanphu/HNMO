@@ -66,14 +66,26 @@ public class FlameStrikeAndMasterSkillsTests
         mapInit.PathFinderPool = gameContext.PathFinderPool;
 
         var map = (await gameContext.GetMapAsync(0).ConfigureAwait(false))!;
-        var monster = map.GetAttackablesInRange(new Point(185, 130), 80)
+        // The monsters of the map walk while this runs: read each place once, and use the place which was checked.
+        var (spawnTemplate, place) = map.GetAttackablesInRange(new Point(185, 130), 80)
             .OfType<Monster>()
-            .First(m => m.IsAlive
-                && m.Position.Y >= 2
+            .Select(m => (Monster: m, m.Position))
+            .First(m => m.Position.Y >= 2
                 && !map.Terrain.SafezoneMap[m.Position.X, m.Position.Y]
                 && !map.Terrain.SafezoneMap[m.Position.X, m.Position.Y - 2]
                 && map.Terrain.WalkMap[m.Position.X, m.Position.Y - 2]);
-        await monster.StopWalkingAsync().ConfigureAwait(false);
+        // Use a stationary monster so background BasicMonsterIntelligence cannot walk it out of the Flame Strike frustum mid-test.
+        var monster = new Monster(
+            spawnTemplate.SpawnArea,
+            spawnTemplate.Definition,
+            map,
+            NullDropGenerator.Instance,
+            new NullMonsterIntelligence(),
+            gameContext.PlugInManager,
+            gameContext.PathFinderPool);
+        monster.Position = place;
+        monster.Initialize();
+        await map.AddAsync(monster).ConfigureAwait(false);
 
         var characterClass = this._configuration.CharacterClasses.First(c => c.Number == 13); // Duel Master (MG)
         var character = PlayerTestHelper.CreateCharacter(gameContext);

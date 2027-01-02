@@ -221,9 +221,23 @@ public sealed class VideoGuideCatalogClient : IVideoGuideCatalogClient
                 return false;
             }
 
+            // Public Hub manifests omit admin-only g21; keep it from the bundled catalog for signed-in hosts.
+            var merged = parsed!;
+            if (!merged.Guides.Any(g => string.Equals(g.GuideId, "g21-ai-player-bots", StringComparison.Ordinal)))
+            {
+                var bundledG21 = VideoGuideBundledCatalog.Guides.FirstOrDefault(
+                    g => string.Equals(g.GuideId, "g21-ai-player-bots", StringComparison.Ordinal));
+                if (bundledG21 is not null)
+                {
+                    var guides = merged.Guides.ToList();
+                    guides.Add(bundledG21);
+                    merged = merged with { Guides = guides };
+                }
+            }
+
             lock (this._gate)
             {
-                this._cachedManifest = parsed;
+                this._cachedManifest = merged;
                 this._etag = resp.Headers.ETag?.Tag ?? knownEtag;
                 this._lastCheckedUtc = now;
             }

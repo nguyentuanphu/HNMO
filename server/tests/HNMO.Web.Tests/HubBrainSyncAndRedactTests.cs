@@ -209,7 +209,7 @@ public sealed class HubBrainSyncAndRedactTests
         ctx.Services.AddSingleton<NavigationHistory>();
         ctx.Services.AddSingleton(client);
 
-        var cut = ctx.Render<SmartDiagnostics>();
+        var cut = ctx.Render<SmartDiagnostics>(p => p.Add(page => page.HealthScore, 90)); // measured here; without that the Hub is not asked
         Assert.That(cut.Find("#smart-diagnostics-hub-notice").TextContent, Does.Contain("redacted preview text"));
         var displayedPayload = cut.Find("#redacted-payload-preview").TextContent;
         cut.Find("#quick-diagnose-btn").Click();
@@ -255,7 +255,7 @@ public sealed class HubBrainSyncAndRedactTests
         ctx.Services.AddSingleton<NavigationHistory>();
         ctx.Services.AddSingleton(client);
 
-        var cut = ctx.Render<SmartDiagnostics>();
+        var cut = ctx.Render<SmartDiagnostics>(p => p.Add(page => page.HealthScore, 90)); // measured here; without that the Hub is not asked
         await cut.Find("#quick-diagnose-btn").ClickAsync();
 
         cut.WaitForAssertion(() =>

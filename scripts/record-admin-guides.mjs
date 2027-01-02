@@ -10,9 +10,10 @@
  * - Never commits recorded .mp4/.webm binaries into the HNMO repository.
  */
 
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   GUIDE_CATEGORIES,
@@ -22,7 +23,7 @@ import {
 } from './guides-scenarios.mjs';
 
 export const CDN_BASE_URL = 'https://download.hnmo.au/guides/';
-export const VIEWPORT = Object.freeze({ width: 1280, height: 720 });
+export const VIEWPORT = Object.freeze({ width: 1920, height: 1080 });
 export const MIN_DURATION_SEC = 20;
 export const MAX_DURATION_SEC = 75;
 export const REQUIRED_ENV = Object.freeze({
@@ -47,6 +48,7 @@ export function parseArgs(argv) {
     lang: 'both',
     out: resolve(process.cwd(), 'artifacts/admin-guides'),
     baseUrl: 'http://127.0.0.1:8080',
+    audioDir: null,
     dryRun: false,
   };
 
@@ -60,6 +62,8 @@ export function parseArgs(argv) {
       opts.lang = argv[++i].toLowerCase();
     } else if (arg === '--out' && i + 1 < argv.length) {
       opts.out = isAbsolute(argv[i + 1]) ? argv[++i] : resolve(process.cwd(), argv[++i]);
+    } else if (arg === '--audio-dir' && i + 1 < argv.length) {
+      opts.audioDir = isAbsolute(argv[i + 1]) ? argv[++i] : resolve(process.cwd(), argv[++i]);
     } else if (arg === '--base-url' && i + 1 < argv.length) {
       opts.baseUrl = argv[++i];
     } else {
@@ -191,6 +195,121 @@ export function enforceSafetyEnv(env = process.env) {
   return env;
 }
 
+export function buildFfmpegMuxArgs({ videoPath, audioPath, outputPath }) {
+  const args = ['-y', '-i', videoPath];
+  if (audioPath) {
+    args.push('-i', audioPath);
+  }
+  args.push('-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart');
+  if (audioPath) {
+    args.push('-c:a', 'aac', '-b:a', '128k', '-shortest');
+  } else {
+    args.push('-an');
+  }
+  args.push(outputPath);
+  return args;
+}
+
+export function resolveFfmpegBinary(env = process.env) {
+  const localAppData = env.LOCALAPPDATA;
+  if (localAppData) {
+    const wingetCandidate = join(localAppData, 'Microsoft', 'WinGet', 'Links', 'ffmpeg.exe');
+    if (existsSync(wingetCandidate)) return wingetCandidate;
+  }
+  return 'ffmpeg';
+}
+
+export function resolveOptionalAudioFile(audioDir, guideId, lang) {
+  if (!audioDir) return null;
+  for (const ext of ['.mp3', '.wav', '.m4a', '.ogg']) {
+    const candidate = join(audioDir, `${guideId}-${lang}${ext}`);
+    if (existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+export async function applyStepOverlay(page, { caption, selector }) {
+  await page.evaluate(
+    ({ text, targetSelector }) => {
+      let bar = document.getElementById('hnmo-guide-caption-bar');
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'hnmo-guide-caption-bar';
+        bar.style.cssText =
+          'position:fixed;left:50%;bottom:36px;transform:translateX(-50%);max-width:88%;padding:14px 28px;' +
+          'border-radius:14px;background:rgba(15,23,42,0.94);border:2px solid rgba(56,189,248,0.8);' +
+          'color:#f8fafc;font:700 30px/1.35 system-ui,-apple-system,Segoe UI,sans-serif;' +
+          'z-index:2147483647;pointer-events:none;box-shadow:0 12px 32px rgba(0,0,0,0.52);text-align:center;';
+        document.body.appendChild(bar);
+      }
+      bar.textContent = text || '';
+      bar.style.display = text ? 'block' : 'none';
+
+      let ring = document.getElementById('hnmo-guide-ring');
+      if (!ring) {
+        ring = document.createElement('div');
+        ring.id = 'hnmo-guide-ring';
+        ring.style.cssText =
+          'position:fixed;border:5px solid #38bdf8;border-radius:12px;' +
+          'box-shadow:0 0 0 7px rgba(56,189,248,0.34);pointer-events:none;z-index:2147483646;' +
+          'transition:all 200ms ease;';
+        document.body.appendChild(ring);
+      }
+      const el = targetSelector ? document.querySelector(targetSelector) : null;
+      if (el instanceof HTMLElement) {
+        const rect = el.getBoundingClientRect();
+        ring.style.left = `${Math.max(0, rect.left - 8)}px`;
+        ring.style.top = `${Math.max(0, rect.top - 8)}px`;
+        ring.style.width = `${rect.width + 16}px`;
+        ring.style.height = `${rect.height + 16}px`;
+        ring.style.display = 'block';
+      } else {
+        ring.style.display = 'none';
+      }
+    },
+    { text: String(caption ?? ''), targetSelector: selector ?? null },
+  );
+}
+
+export async function performGuideStep(page, baseUrl, step, currentRoute) {
+  let nextRoute = currentRoute;
+  if (step.route && (step.action === 'navigate' || step.route !== currentRoute)) {
+    await page.goto(`${baseUrl}${step.route}`, { waitUntil: 'domcontentloaded' });
+    nextRoute = step.route;
+  }
+
+  const target = step.selector ? page.locator(step.selector).first() : null;
+  if (target && step.action !== 'navigate') {
+    await target.scrollIntoViewIfNeeded().catch(() => {});
+  }
+
+  await applyStepOverlay(page, { caption: step.label, selector: step.selector ?? null });
+
+  if (target) {
+    if (step.action === 'click') {
+      await target.click({ timeout: 5000 });
+    } else if (step.action === 'fill') {
+      await target.fill(String(step.value ?? ''), { timeout: 5000 });
+    } else if (step.action === 'select') {
+      await target.selectOption(String(step.value ?? ''), { timeout: 5000 });
+    } else if (step.action === 'hover') {
+      await target.hover({ timeout: 5000 });
+    }
+  }
+  if (step.action === 'press' && step.key) {
+    await page.keyboard.press(String(step.key));
+  }
+
+  const visibleText = await page.textContent('body');
+  const domHits = scanTextForLeaks(visibleText);
+  if (domHits.length > 0) {
+    throw new Error(`DOM PII/GitHub leak: ${domHits.join(', ')}`);
+  }
+
+  await page.waitForTimeout(step.durationMs);
+  return nextRoute;
+}
+
 export async function runRecorder(argv = process.argv.slice(2)) {
   const opts = parseArgs(argv);
   enforceSafetyEnv(process.env);
@@ -257,17 +376,10 @@ export async function runRecorder(argv = process.argv.slice(2)) {
           recordVideo: { dir: opts.out, size: VIEWPORT },
         });
         const page = await context.newPage();
+        let currentRoute = null;
         const startedAt = Date.now();
         for (const step of scenario.steps[lang]) {
-          if (step.action === 'navigate') {
-            await page.goto(`${baseUrl}${step.route}`, { waitUntil: 'domcontentloaded' });
-          }
-          const visibleText = await page.textContent('body');
-          const domHits = scanTextForLeaks(visibleText);
-          if (domHits.length > 0) {
-            throw new Error(`DOM PII/GitHub leak on ${scenario.guideId} (${lang}): ${domHits.join(', ')}`);
-          }
-          await page.waitForTimeout(step.durationMs);
+          currentRoute = await performGuideStep(page, baseUrl, step, currentRoute);
         }
         const elapsedSec = (Date.now() - startedAt) / 1000;
         validateDurationSeconds(elapsedSec);
@@ -276,7 +388,22 @@ export async function runRecorder(argv = process.argv.slice(2)) {
         if (video) {
           const videoPath = await video.path();
           if (existsSync(videoPath)) {
-            digests.set(`${scenario.guideId}:${lang}`, computeFileSha256(videoPath));
+            const mp4Out = resolve(opts.out, `${scenario.guideId}-${lang}.mp4`);
+            const audioPath = resolveOptionalAudioFile(opts.audioDir, scenario.guideId, lang);
+            let finalPath = videoPath;
+            const ffmpegBin = resolveFfmpegBinary(process.env);
+            try {
+              execFileSync(ffmpegBin, buildFfmpegMuxArgs({ videoPath, audioPath, outputPath: mp4Out }), {
+                stdio: 'pipe',
+              });
+              finalPath = mp4Out;
+            } catch (err) {
+              const reason = err instanceof Error ? err.message : String(err);
+              console.warn(
+                `[record-admin-guides] WARNING: no MP4 was made for ${scenario.guideId} (${lang}) — keeping raw WebM (${videoPath}). Reason: ${reason}`,
+              );
+            }
+            digests.set(`${scenario.guideId}:${lang}`, computeFileSha256(finalPath));
           }
         }
       }

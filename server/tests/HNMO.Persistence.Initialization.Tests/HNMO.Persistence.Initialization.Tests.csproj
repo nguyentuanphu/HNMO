@@ -22,6 +22,7 @@
     <Compile Include="..\..\src\SharedGlobalUsings.cs" Link="SharedGlobalUsings.cs" />
     <Compile Include="..\SharedTestUsings.cs" Link="SharedTestUsings.cs" />
     <Compile Include="..\CloseLeftGameContextsAttribute.cs" Link="CloseLeftGameContextsAttribute.cs" />
+    <Compile Include="..\PostgresToolLocatorBase.cs" Link="PostgresToolLocatorBase.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -54,5 +55,6 @@
     <ProjectReference Include="..\..\src\Persistence\InMemory\HNMO.Persistence.InMemory.csproj" />
     <ProjectReference Include="..\..\src\Persistence\HNMO.Persistence.csproj" />
     <ProjectReference Include="..\..\src\Persistence\EntityFramework\HNMO.Persistence.EntityFramework.csproj" />
+    <ProjectReference Include="..\HNMO.RealmProbe\HNMO.RealmProbe.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

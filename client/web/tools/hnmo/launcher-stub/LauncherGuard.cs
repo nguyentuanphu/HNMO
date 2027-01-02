@@ -9,7 +9,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
-namespace HNMO.ServerLauncher;
+namespace HNMO.ServerLauncher
+{
 
 /// <summary>Deterministic exit codes for <c>HNMO Server.exe</c>.</summary>
 internal enum LauncherExitCode
@@ -64,18 +65,18 @@ internal static class LauncherGuard
     /// <summary>Checks whether <paramref name="path"/> is a UNC or network-share path (e.g. Parallels <c>\\Mac\Home\Downloads\...</c>).</summary>
     public static bool IsUncOrNetworkPath(string? path, Func<string, bool>? isNetworkDrive = null)
     {
-        if (string.IsNullOrWhiteSpace(path))
+        if (path is null || string.IsNullOrWhiteSpace(path))
         {
             return false;
         }
 
-        string trimmed = path.Trim();
+        string trimmed = path!.Trim();
         if (trimmed.StartsWith(@"\\", StringComparison.Ordinal) || trimmed.StartsWith("//", StringComparison.Ordinal))
         {
             return true;
         }
 
-        if (!Path.IsPathFullyQualified(trimmed))
+        if (!IsPathFullyQualifiedCompat(trimmed))
         {
             return true;
         }
@@ -93,17 +94,31 @@ internal static class LauncherGuard
         return false;
     }
 
-    /// <summary>Checks whether the folder looks like an unextracted Windows Explorer zip temp directory.</summary>
-    public static bool IsInsideUnextractedZip(string? rootDir)
+    private static bool IsPathFullyQualifiedCompat(string path)
     {
-        if (string.IsNullOrWhiteSpace(rootDir))
+#if NETFRAMEWORK
+        if (path.Length >= 3 && char.IsLetter(path[0]) && path[1] == ':' && (path[2] == '\\' || path[2] == '/'))
         {
             return true;
         }
 
-        string normalized = rootDir.Replace('/', '\\');
-        return normalized.Contains(@"\Temp\Temp", StringComparison.OrdinalIgnoreCase)
-               && normalized.Contains(".zip", StringComparison.OrdinalIgnoreCase);
+        return path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal);
+#else
+        return Path.IsPathFullyQualified(path);
+#endif
+    }
+
+    /// <summary>Checks whether the folder looks like an unextracted Windows Explorer zip temp directory.</summary>
+    public static bool IsInsideUnextractedZip(string? rootDir)
+    {
+        if (rootDir is null || string.IsNullOrWhiteSpace(rootDir))
+        {
+            return true;
+        }
+
+        string normalized = rootDir!.Replace('/', '\\');
+        return normalized.IndexOf(@"\Temp\Temp", StringComparison.OrdinalIgnoreCase) >= 0
+               && normalized.IndexOf(".zip", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     /// <summary>Evaluates all first-run safety checks before spawning <c>app/web/HNMO.exe</c>.</summary>
@@ -128,15 +143,11 @@ internal static class LauncherGuard
                 "Hãy giải nén HNMO Server trước khi chạy. Nhấp chuột phải vào tệp nén, chọn Giải nén tất cả, rồi mở HNMO Server.exe.");
         }
 
-        // Support clean 1.1.0 layout (app/ + data/) as well as legacy 1.0.9 root layout during bridge upgrade.
+        // Support clean 1.1.0 layout (app/ + save/) as well as legacy 1.0.9 root layout.
         string appDir = Directory.Exists(Path.Combine(rootDir, "app"))
             ? Path.Combine(rootDir, "app")
             : rootDir;
-        string dataDir = Directory.Exists(Path.Combine(rootDir, "data"))
-            ? Path.Combine(rootDir, "data")
-            : Directory.Exists(Path.Combine(rootDir, "save"))
-                ? Path.Combine(rootDir, "save")
-                : Path.Combine(rootDir, "data");
+        string dataDir = Path.Combine(rootDir, "save");
 
         string updateLock = Path.Combine(dataDir, "updates", "update.lock");
         if (File.Exists(updateLock))
@@ -187,8 +198,8 @@ internal static class LauncherGuard
         {
             return new LauncherPreflightOutcome(
                 LauncherExitCode.MissingDataPacks,
-                "Game data packs are missing. Ensure data/packs or Data/packs is present.",
-                "Thiếu gói dữ liệu trò chơi. Hãy kiểm tra thư mục data/packs hoặc Data/packs.");
+                "Game data packs are missing. Ensure app/Data/packs or Data/packs is present.",
+                "Thiếu gói dữ liệu trò chơi. Hãy kiểm tra thư mục app/Data/packs hoặc Data/packs.");
         }
 
         bool writable = isDirWritable is not null ? isDirWritable(dataDir) : ProbeDirectoryWritable(dataDir);
@@ -219,11 +230,11 @@ internal static class LauncherGuard
                || File.Exists(Path.Combine(appDir, "HNMO Client.exe"));
     }
 
-    /// <summary>Checks whether game data packs exist in <c>data/packs</c>, <c>app/packs</c>, or legacy <c>Data/</c>.</summary>
+    /// <summary>Checks whether game data packs exist in <c>app/Data</c> or legacy <c>Data/</c>.</summary>
     public static bool HasGameDataPacks(string rootDir, string appDir, string dataDir)
     {
-        return Directory.Exists(Path.Combine(dataDir, "packs"))
-               || Directory.Exists(Path.Combine(appDir, "packs"))
+        return Directory.Exists(Path.Combine(appDir, "Data", "packs"))
+               || Directory.Exists(Path.Combine(appDir, "Data", "Monsters"))
                || Directory.Exists(Path.Combine(rootDir, "Data", "packs"))
                || Directory.Exists(Path.Combine(rootDir, "Data", "Monsters"));
     }
@@ -284,3 +295,13 @@ internal static class LauncherGuard
         }
     }
 }
+}
+
+#if NETFRAMEWORK
+namespace System.Runtime.CompilerServices
+{
+    internal static class IsExternalInit
+    {
+    }
+}
+#endif

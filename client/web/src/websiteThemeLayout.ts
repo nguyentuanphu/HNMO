@@ -9,7 +9,7 @@ export function mountWebsiteThemeLayout(): void {
   const anchor = document.createComment('website content'); page.before(anchor);
   let structure: HTMLElement | null = null;
   const labels = {
-    world: ['The realm', 'Lục địa'], adventure: ['Your next adventure', 'Hành trình tiếp theo'], community: ['Life in the realm', 'Nhịp sống lục địa'],
+    world: ['The server', 'Lục địa'], adventure: ['Your next adventure', 'Hành trình tiếp theo'], community: ['Life on the server', 'Nhịp sống lục địa'],
   } as const;
   function node(tag: 'div' | 'aside', className: string): HTMLElement { const result = document.createElement(tag); result.className = className; return result; }
   function heading(key: keyof typeof labels): HTMLElement { const title = document.createElement('h2'); title.dataset.themeLabel = key; return title; }

@@ -90,7 +90,7 @@ else if (this._plainServers.Count > 0)
                         <th>@L("ID", "Mã")</th>
                         <th>@L("Name", "Tên server")</th>
                         <th id="srv-col-vip">@L("VIP only", "Chỉ VIP")</th>
-                        <th id="srv-col-exp">@L("EXP ×", "EXP ×")</th>
+                        <th id="srv-col-exp" title="@L("Per-server EXP multiplier. Multiplies with the global EXP rate in Config Helper.", "Hệ số EXP riêng của server. Nhân với hệ số EXP gốc trong Cấu hình nhanh.")">@L("EXP ×", "EXP ×")</th>
                         <th id="srv-col-drop">@L("Drop ×", "Drop ×")</th>
                         <th id="srv-col-zen">@L("Zen ×", "Zen ×")</th>
                         <th id="srv-col-pvp">@L("PvP", "PvP")</th>
@@ -112,8 +112,9 @@ else if (this._plainServers.Count > 0)
                                     <input class="form-check-input server-vip-toggle" type="checkbox" aria-labelledby="@($"srv-row-{entry.ServerId} srv-col-vip")" @bind="entry.VipOnly" />
                                 </div>
                             </td>
-                            <td style="width:92px">
-                                <input class="form-control form-control-sm server-exp-input" style="min-width: 4.5rem;" type="number" step="0.1" min="0.1" aria-labelledby="@($"srv-row-{entry.ServerId} srv-col-exp")" title="@L("EXP rate multiplier for this server.", "Hệ số EXP riêng của server.")" @bind="entry.ExperienceRate" />
+                            <td style="width:128px">
+                                <input class="form-control form-control-sm server-exp-input" style="min-width: 4.5rem;" type="number" step="0.1" min="0.1" aria-labelledby="@($"srv-row-{entry.ServerId} srv-col-exp")" title="@L("EXP rate multiplier for this server. Multiplies with the global EXP rate in Config Helper.", "Hệ số EXP riêng của server. Nhân với hệ số EXP gốc trong Cấu hình nhanh.")" @bind="entry.ExperienceRate" />
+                                <small class="d-block text-muted text-nowrap server-effective-exp" title="@L("Effective rate players receive (global EXP × server EXP).", "Tỉ lệ thực người chơi nhận được (EXP gốc × EXP server).")">@this.FormatEffectiveExp(entry.ExperienceRate)</small>
                             </td>
                             <td style="width:92px">
                                 <input class="form-control form-control-sm server-drop-input" style="min-width: 4.5rem;" type="number" step="0.1" min="0.1" aria-labelledby="@($"srv-row-{entry.ServerId} srv-col-drop")" title="@L("Item drop rate multiplier for this server.", "Hệ số rơi vật phẩm riêng của server.")" @bind="entry.DropRate" />
@@ -213,6 +214,7 @@ else if (this._plainServers.Count > 0)
 
     private IList<IManageableServer>? _servers;
     private List<ServerSettingsModel> _plainServers = [];
+    private double _baseExpRate = 1.0;
     private bool _isRestarting;
     private bool _isSavingPlain;
 
@@ -283,6 +285,14 @@ else if (this._plainServers.Count > 0)
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
+    private string FormatEffectiveExp(float serverRate)
+    {
+        var baseRate = this._baseExpRate > 0 ? this._baseExpRate : 1.0;
+        var srvRate = serverRate > 0 ? serverRate : 1.0;
+        var product = Math.Round(baseRate * srvRate, 2);
+        return $"{baseRate.ToString("0.##", CultureInfo.InvariantCulture)} × {srvRate.ToString("0.##", CultureInfo.InvariantCulture)} = {product.ToString("0.##", CultureInfo.InvariantCulture)}×";
+    }
+
     private async Task LoadPlainServersAsync()
     {
         if (this._settingsOps is null || this._disposed)
@@ -298,6 +308,23 @@ else if (this._plainServers.Count > 0)
         try
         {
             var loaded = await this._settingsOps.LoadAsync(default).ConfigureAwait(true);
+            var worldsOps = this.ServiceProvider.GetService<WorldsOperations>();
+            if (worldsOps is not null)
+            {
+                try
+                {
+                    var baseRate = await worldsOps.GetBaseExperienceRateAsync(default).ConfigureAwait(true);
+                    if (baseRate > 0)
+                    {
+                        this._baseExpRate = baseRate;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    this.Logger.LogDebug(ex, "Could not load base experience rate for Servers page.");
+                }
+            }
+
             if (this._disposed)
             {
                 return;

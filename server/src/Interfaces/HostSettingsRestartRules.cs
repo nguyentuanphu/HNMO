@@ -79,6 +79,7 @@ public static class HostSettingsRestartRules
         nameof(HostSettings.PublicAddress),
         nameof(HostSettings.UpnpEnabled),
         nameof(HostSettings.ShowTailscaleToPlayers),
+        nameof(HostSettings.HubRemoteControlUntilUtc),
         nameof(HostSettings.WindowTheme),
         nameof(HostSettings.UpnpIncludeWebPort),
         nameof(HostSettings.UpnpIncludeGamePorts),

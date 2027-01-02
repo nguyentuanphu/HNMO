@@ -206,7 +206,7 @@ class ClientIntegrityManifestTests(unittest.TestCase):
         for rel, body in (
             ('HNMO.exe', b'launcher-exe-bytes'),
             ('game/HNMO-game.exe', b'game-exe-bytes'),
-            ('Data/hnmo.pak', b'HNMOPAK1' + b'\x00' * 32),
+            *((path, b'HNMOPAK1' + path.encode()) for path in ps.CLIENT_PAK_FILES if path.endswith('.pak')),
             ('Data/hnmo.pak.manifest.json', b'{"schemaVersion":1,"format":"HNMOPAK1"}'),
             ('Data/hnmo.pak.manifest.json.sig', b'{"schemaVersion":1,"algorithm":"Ed25519","keyId":"0000000000000000","signature":"AAAA"}'),
             ('README.txt', b'HNMO readme'),
@@ -239,9 +239,7 @@ class ClientIntegrityManifestTests(unittest.TestCase):
         for credit_path in (
             'HNMO.exe',
             'game/HNMO-game.exe',
-            'Data/hnmo.pak',
-            'Data/hnmo.pak.manifest.json',
-            'Data/hnmo.pak.manifest.json.sig',
+            *ps.CLIENT_PAK_FILES,
         ):
             self.assertIn(credit_path, by_path)
             self.assertEqual(by_path[credit_path].get('role'), 'credit')
@@ -268,6 +266,16 @@ class ClientIntegrityManifestTests(unittest.TestCase):
             f.write(b'tampered-game-exe')
         with self.assertRaises(ps.VerifyError):
             ps.verify_client_integrity(self.client_dir, [self.pub1], expected_version='1.0.8')
+
+    def test_client_integrity_needs_every_pack(self) -> None:
+        for rel in ps.CLIENT_PAK_FILES:
+            full = os.path.join(self.client_dir, rel)
+            os.rename(full, full + '.away')
+            with self.assertRaises(ps.VerifyError, msg=rel):
+                ps.sign_client_integrity(
+                    self.client_dir, '1.0.8', 'abc1234', self.env1, official=False, trusted=self.pub1_path,
+                )
+            os.rename(full + '.away', full)
 
     def test_client_integrity_rejects_loose_fonts_and_icons(self) -> None:
         for rel in ('fonts/arial.ttf', 'HNMOIcon.png', 'HNMO.ico'):

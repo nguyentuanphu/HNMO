@@ -35,6 +35,16 @@ public class NewcomerPreviewTests
         Assert.That(cut.Find("#newcomer-preview-website").TextContent, Does.Contain("Mọi lớp: Táo x3 (chồng 3)"));
     }
 
+    /// <summary>The preview tells of no buff when its item is switched off, because then players don't get one.</summary>
+    [Test]
+    public void SaysNothingOfABuffWhichIsNotGiven()
+    {
+        using var harness = new PreviewHarness();
+        var cut = Render(harness, CreateConfiguration(), isBuffItemActive: false);
+        Assert.That(cut.Find("#newcomer-preview-chat").TextContent, Is.EqualTo("Welcome! Your starter kit: Apple x9 · 50,000 zen · 20 Goblin Points."));
+        Assert.That(cut.Find("#newcomer-preview-website").TextContent, Does.Not.Contain("60 minutes"));
+    }
+
     /// <summary>Items of another class aren't in the chat line of the chosen class, but on the website.</summary>
     [Test]
     public void TheChatLineIsForTheChosenClass()
@@ -114,11 +124,14 @@ public class NewcomerPreviewTests
         StarterKit = new StarterKitConfiguration { Items = [new StarterKitItem { Group = 14, Number = 0, Count = 3, Durability = 3 }] },
     };
 
-    private static IRenderedComponent<NewcomerPreview> Render(PreviewHarness harness, OnboardingConfiguration configuration, int classNumber = 0)
+    private static IRenderedComponent<NewcomerPreview> Render(PreviewHarness harness, OnboardingConfiguration configuration, int classNumber = 0, bool isBuffItemActive = true)
     {
         var game = new BasicModel.GameConfiguration();
         game.Items.Add(new BasicModel.ItemDefinition { Group = 14, Number = 0, Name = "Apple||vi=Táo" });
         game.Items.Add(new BasicModel.ItemDefinition { Group = 0, Number = 1, Name = "Sword||vi=Kiếm" });
+        var effect = new BasicModel.MagicEffectDefinition();
+        effect.PowerUpDefinitions.Add(new BasicModel.PowerUpDefinition { TargetAttribute = HNMO.GameLogic.Attributes.Stats.ExperienceRate, Boost = new BasicModel.PowerUpDefinitionValue() });
+        game.Items.Add(new BasicModel.ItemDefinition { Group = 13, Number = 43, Name = "Seal", IsActive = isBuffItemActive, ConsumeEffect = effect });
         game.CharacterClasses.Add(new BasicModel.CharacterClass { Number = 4, Name = "Dark Knight" });
         return harness.Context.Render<NewcomerPreview>(p => p
             .Add(c => c.Configuration, configuration)

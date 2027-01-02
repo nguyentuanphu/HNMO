@@ -69,7 +69,8 @@ test('A2: all 16 Autoplay character toggles/values default OFF (false / 0 / cust
   assert.equal(initCfg.buffDurationParty, false);
   assert.equal(initCfg.fallbackBasicAttack, false);
   assert.equal(defCfg.fallbackBasicAttack, false);
-  assert.equal(initCfg.huntingRange, 0);
+  assert.equal(initCfg.huntingRange, 6);
+  assert.equal(cfgMod.decodeAutoPlayConfig(cfgMod.encodeAutoPlayConfig({ ...defCfg, huntingRange: 4 })).huntingRange, 4);
   assert.equal(initCfg.obtainingRange, 8);
   assert.equal(initCfg.pickAllItems, true);
   assert.equal(defCfg.obtainingRange, 8);

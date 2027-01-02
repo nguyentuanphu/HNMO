@@ -1774,7 +1774,7 @@ public class SpeedHackAntiCheatTests
         return offlinePlayer;
     }
 
-    private static async ValueTask<Player> CreatePlayerWithSpeedAttributesAsync(List<Item>? inventoryItems = null, TimeProvider? timeProvider = null)
+    private static async ValueTask<Player> CreatePlayerWithSpeedAttributesAsync(List<Item>? inventoryItems = null, TimeProvider? timeProvider = null, AttributeDefinition? attackSpeedDefinition = null)
     {
         var gameConfig = new Mock<GameConfiguration>();
         gameConfig.SetupAllProperties();
@@ -1830,7 +1830,7 @@ public class SpeedHackAntiCheatTests
                 new(Stats.CurrentMana, 100, false),
                 new(Stats.CurrentShield, 100, false),
                 new(Stats.Resets, 0, false),
-                new(Stats.AttackSpeed, 20, false), // Added Stats.AttackSpeed to StatAttributes
+                new(attackSpeedDefinition ?? Stats.AttackSpeed, 20, false), // Added Stats.AttackSpeed to StatAttributes
                 new(Stats.MagicSpeed, 0, false),
                 new(Stats.MovementSpeed, 0, false),
                 new(Stats.MovementSpeedUnderwater, 0, false),
@@ -2116,5 +2116,57 @@ public class SpeedHackAntiCheatTests
 
         /// <inheritdoc />
         public override long GetTimestamp() => this._timestamp;
+    }
+
+    /// <summary>
+    /// Verifies that default attack/magic speed caps stay 200, raising MaximumValue lets characters reach higher speed,
+    /// and both server speed checks scale above 200 without flagging honest players.
+    /// </summary>
+    [Test]
+    public async Task TestRaisedMaxAttackAndMagicSpeedReachesCharacterAndSpeedChecksAgreeAsync()
+    {
+        Assert.That(Stats.AttackSpeed.MaximumValue, Is.EqualTo(200));
+        Assert.That(Stats.MagicSpeed.MaximumValue, Is.EqualTo(200));
+
+        var defaultPlayer = await CreatePlayerWithSpeedAttributesAsync().ConfigureAwait(false);
+        defaultPlayer.Attributes![Stats.AttackSpeed] = 500;
+        defaultPlayer.Attributes![Stats.MagicSpeed] = 500;
+        Assert.That(defaultPlayer.Attributes[Stats.AttackSpeed], Is.EqualTo(200));
+        Assert.That(defaultPlayer.Attributes[Stats.MagicSpeed], Is.EqualTo(200));
+
+        var raisedAttackDef = new AttributeDefinition(Stats.AttackSpeed.Id, Stats.AttackSpeed.Designation!, Stats.AttackSpeed.Description!) { MaximumValue = 1000 };
+        var raisedMagicDef = new AttributeDefinition(Stats.MagicSpeed.Id, Stats.MagicSpeed.Designation!, Stats.MagicSpeed.Description!) { MaximumValue = 1000 };
+        var raisedAttributes = new AttributeSystem(
+            [
+                new StatAttribute(raisedAttackDef, 1000),
+                new StatAttribute(raisedMagicDef, 1000),
+                new StatAttribute(Stats.BaseAgility, 10000),
+            ],
+            [],
+            []);
+        Assert.That(raisedAttributes[Stats.AttackSpeed], Is.EqualTo(1000));
+        Assert.That(raisedAttributes[Stats.MagicSpeed], Is.EqualTo(1000));
+
+        var antiCheatConfig = new HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatConfiguration { Enabled = true };
+        var defaultMin = HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatEngine.ComputeMinAttackIntervalMs(antiCheatConfig, 200);
+        var highMin = HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatEngine.ComputeMinAttackIntervalMs(antiCheatConfig, 1000);
+        Assert.That(defaultMin, Is.EqualTo(231.0).Within(0.01));
+        Assert.That(highMin, Is.LessThan(20.0));
+
+        var strikes = new List<DateTime>();
+        var eval = HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatEngine.EvaluateAttack(
+            antiCheatConfig,
+            elapsedMs: 25.0,
+            attackSpeedStat: 1000,
+            agilityStat: 10000,
+            strikes,
+            DateTime.UtcNow);
+        Assert.That(eval.IsViolation, Is.False);
+
+        var speedPlayer = await CreatePlayerWithSpeedAttributesAsync(attackSpeedDefinition: raisedAttackDef).ConfigureAwait(false);
+        speedPlayer.Attributes![Stats.AttackSpeed] = 1000;
+        Assert.That(speedPlayer.Attributes[Stats.AttackSpeed], Is.EqualTo(1000));
+        var highLimit = AttackSpeedModel.Resolve(new SpeedHackDetectConfiguration(), speedPlayer, null);
+        Assert.That(highLimit.IntervalMs, Is.LessThan(20.0));
     }
 }

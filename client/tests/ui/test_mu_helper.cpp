@@ -190,7 +190,6 @@ TEST_CASE("All 16+ MU Helper & Ultimate Autoplay character settings default OFF 
     CHECK(hnmo.patrolIdleSeconds == 0);
     CHECK(hnmo.retreatHpPercent == 0);
     CHECK_FALSE(hnmo.autoReturnAfterDeath);
-    CHECK_FALSE(hnmo.showUltimateHud);
     CHECK_FALSE(hnmo.sparkleGuide);
     CHECK_FALSE(hnmo.bossFocus);
 
@@ -326,8 +325,7 @@ TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and 
     CHECK(scope.manager.FindUIObj(mu::ui::window::INTERFACE_ULTIMATE_AUTOPLAY) == &scope.hudWin);
     CHECK(g_pNewUISystem->IsImpossibleHideInterface(mu::ui::window::INTERFACE_ULTIMATE_AUTOPLAY));
 
-    // 1. Default OFF (showUltimateHud == false) -> HUD stays hidden.
-    CHECK_FALSE(MUHelper::HnmoState().Settings().showUltimateHud);
+    // 1. The floating HUD stays hidden.
     scope.hudWin.SyncDocVisibility(true);
     scope.manager.Update();
     scope.fixture.Refresh();
@@ -372,6 +370,14 @@ TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and 
         hiddenLiveEls,
         "#sec_hud_stats .hnmo-row.hidden, #sec_recovery .hnmo-row.hidden, "
         "#sec_patrol_social .hnmo-row.hidden, .hnmo-preset.hidden");
+    // These two rows wait for the server to allow them (F5 85), so without an answer they stay hidden.
+    for (auto it = hiddenLiveEls.begin(); it != hiddenLiveEls.end();)
+    {
+        const auto click = (*it)->GetAttribute<Rml::String>("data-event-click", "");
+        const bool waitsForServer =
+            click == "muhelper_hnmo_toggle('auto_reset')" || click == "muhelper_hnmo_toggle('afk_summary')";
+        it = waitsForServer ? hiddenLiveEls.erase(it) : it + 1;
+    }
     CHECK(hiddenLiveEls.empty());
     for (const char* wiredAction : {
              "muhelper_hnmo_action('cycle_target_priority')",
@@ -428,13 +434,13 @@ TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and 
         CHECK(matchedVisible);
     }
 
-    MUHelper::HnmoState().Settings().showUltimateHud = true;
     scope.manager.ShowInterface(mu::ui::window::INTERFACE_MUHELPER, false);
     scope.hudWin.SyncDocVisibility(true);
     scope.manager.Update();
     scope.fixture.Refresh();
     CHECK((scope.hudWin.Document() == nullptr || !scope.hudWin.Document()->IsVisible()));
 
+    const auto previousRealm = GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm();
     // 3. Classic 0.97d (!MuHelperEnabled()) and outside MAIN_SCENE also keep the HUD suppressed.
     const std::string classicJson = R"({"season":"classic","isClassic":true,"muHelper":false})";
     std::vector<std::uint8_t> settingsPkt(5 + classicJson.size(), 0);
@@ -452,6 +458,7 @@ TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and 
     scope.fixture.Refresh();
     CHECK((scope.hudWin.Document() == nullptr || !scope.hudWin.Document()->IsVisible()));
 
+    GameLogic::SeasonNine::RealmSessionCache::Instance().ApplyRealmFromGameConnection(previousRealm);
     GameLogic::SeasonNine::ClientState().Reset();
     REQUIRE(GameLogic::SeasonNine::ClientState().MuHelperEnabled());
     scope.hudWin.SyncDocVisibility(false);

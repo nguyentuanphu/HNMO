@@ -43,7 +43,14 @@ internal static class Program
         var name = Path.GetFileName(exeDir);
         if (string.Equals(name, "launcher", StringComparison.OrdinalIgnoreCase))
         {
-            return Directory.GetParent(exeDir)?.FullName ?? exeDir;
+            var parent = Directory.GetParent(exeDir)?.FullName ?? exeDir;
+            if (string.Equals(Path.GetFileName(parent), "app", StringComparison.OrdinalIgnoreCase)
+                && Directory.GetParent(parent) is { } grandParent)
+            {
+                return grandParent.FullName;
+            }
+
+            return parent;
         }
 
         return exeDir;

@@ -312,10 +312,21 @@ public class TradeButtonAction : BaseTradeAction
         }
 
         var itemsCommitted = false;
+        var commitAcquired = false;
         var (traderInventory, partnerInventory) = (ActualStorageOf(trader.Inventory?.ItemStorage), ActualStorageOf(tradingPartner.Inventory?.ItemStorage));
         List<(Item Item, string? PentagramErrtels)>? pentagramSnapshots = null;
         try
         {
+            if (!activeSession.TryBeginCommit())
+            {
+                // A graceful shutdown or concurrent cancel closed this session before commit started.
+                context.Allowed = false;
+                partnerContext.Allowed = false;
+                return null;
+            }
+
+            commitAcquired = true;
+
             // The items keep their state: a new item is inserted, and changes which their owner didn't save yet are written.
             TakeOverItems(traderItems, itemContext, trader.PersistenceContext);
             TakeOverItems(tradePartnerItems, itemContext, tradingPartner.PersistenceContext);
@@ -385,9 +396,9 @@ public class TradeButtonAction : BaseTradeAction
             this.AttachTransferredItemsToPersistenceContext(traderItems, trader.TradingPartner.PersistenceContext);
             this.AttachTransferredItemsToPersistenceContext(tradePartnerItems, trader.PersistenceContext);
             await trader.TradingPartner.InvokeViewPlugInAsync<IChangeTradeButtonStatePlugIn>(p => p.ChangeTradeButtonStateAsync(TradeButtonState.Checked)).ConfigureAwait(false);
-            trader.TradeSession?.TryClose();
             this.ResetTradeState(trader.TradingPartner);
             this.ResetTradeState(trader);
+            activeSession.CompleteCommit();
             this.CallPlugIn(traderItems, trader, tradingPartner);
             this.CallPlugIn(tradePartnerItems, tradingPartner, trader);
             PlugIns.AccountSafety.AccountSafetyPlugIn.Get(trader.GameContext)?.RecordTrade(trader, tradingPartner, traderItems, tradePartnerItems, traderMoney, partnerMoney);
@@ -420,6 +431,7 @@ public class TradeButtonAction : BaseTradeAction
                 trader.TradeSession?.TryClose();
                 this.ResetTradeState(tradingPartner);
                 this.ResetTradeState(trader);
+                activeSession.CompleteCommit();
                 FinishedTrades.Add(1);
                 return TradeResult.Success;
             }
@@ -433,18 +445,29 @@ public class TradeButtonAction : BaseTradeAction
         }
         finally
         {
-            if (!itemsCommitted)
+            if (commitAcquired && !itemsCommitted)
             {
-                if (pentagramSnapshots is not null)
+                try
                 {
-                    foreach (var (item, errtels) in pentagramSnapshots)
+                    if (pentagramSnapshots is not null)
                     {
-                        item.PentagramErrtels = errtels;
+                        foreach (var (item, errtels) in pentagramSnapshots)
+                        {
+                            item.PentagramErrtels = errtels;
+                        }
                     }
-                }
 
-                await GiveBackItemsAsync(traderOffer, trader, tradingPartner, itemContext).ConfigureAwait(false);
-                await GiveBackItemsAsync(partnerOffer, tradingPartner, trader, itemContext).ConfigureAwait(false);
+                    await GiveBackItemsAsync(traderOffer, trader, tradingPartner, itemContext).ConfigureAwait(false);
+                    await GiveBackItemsAsync(partnerOffer, tradingPartner, trader, itemContext).ConfigureAwait(false);
+                }
+                finally
+                {
+                    activeSession.AbortCommit();
+                }
+            }
+            else if (commitAcquired && itemsCommitted)
+            {
+                activeSession.CompleteCommit();
             }
         }
     }

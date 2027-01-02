@@ -137,6 +137,7 @@ public static class ClientHostUpdater
 
     private const string StagingFolderName = ClientUpdateTransactionStore.StagingFolderName;
     private const string FileHashCacheFileName = "file-hashes.json";
+    private const string PartMetaSuffix = ".part.meta.json";
     private const int MaxDownloadAttempts = 3;
     private const long MaxArchiveExtractedBytes = 4L * 1024 * 1024 * 1024;
     private const long MaxSingleArchiveEntryBytes = 2L * 1024 * 1024 * 1024;
@@ -1432,6 +1433,11 @@ public static class ClientHostUpdater
                 ClientUpdateTransactionStore.DeleteJournalIfExists(rootFull);
             }
 
+            if (!keepStaging)
+            {
+                KeepFinishedDownloads(rootFull, stagingRoot);
+            }
+
             throw;
         }
         finally
@@ -1470,6 +1476,7 @@ public static class ClientHostUpdater
             relaunchArgs,
             relaunchServerKey: null,
             relaunchSeason: null,
+            trustedPublicKeysPem: null,
             lockTimeout: null,
             cancellationToken);
 
@@ -1484,6 +1491,7 @@ public static class ClientHostUpdater
         string? relaunchArgs,
         string? relaunchServerKey,
         string? relaunchSeason,
+        IReadOnlyList<byte[]>? trustedPublicKeysPem,
         TimeSpan? lockTimeout = null,
         CancellationToken cancellationToken = default)
     {
@@ -1514,9 +1522,26 @@ public static class ClientHostUpdater
         var versionBackupDir = Path.Combine(stagingRoot, "backup-versions");
         var stagedZipPath = Path.Combine(stagingRoot, "HNMO-client.zip");
         Directory.CreateDirectory(stagedFilesDir);
+        PruneDownloadResumeCache(rootFull);
 
-        var requiredBytes = Math.Max(0L, manifest.Size) * 3L + ClientUpdateTransactionStore.MinimumFreeSpaceReserveBytes;
-        ClientUpdateTransactionStore.EnsureSufficientDiskSpace(rootFull, requiredBytes);
+        // Only the files which changed, if the download site and the archive allow it; otherwise the whole archive.
+        var remoteArchive = onlyChangedFiles
+            ? await RemoteClientArchive.TryOpenAsync(http, archiveUrl, manifest, trustedPublicKeysPem, cancellationToken).ConfigureAwait(false)
+            : null;
+        var changedFiles = remoteArchive is null
+            ? []
+            : PlanUpdate(
+                new ClientUpdateManifest(manifest.Version, MinVersion: null, ForceUpdate: false, BrandName: null, remoteArchive.Files),
+                rootFull,
+                previousVersion,
+                allowDowngrade: true,
+                bypassHashCache: true).FilesToDownload;
+        var requiredBytes = remoteArchive is null
+            ? Math.Max(0L, manifest.Size) * 3L
+            : changedFiles.Sum(file => file.Size) + Math.Max(
+                changedFiles.Select(file => remoteArchive.DownloadSizeOf([file])).DefaultIfEmpty().Max(),
+                changedFiles.Sum(file => LengthOrZero(Path.Combine(rootFull, file.Path))));
+        ClientUpdateTransactionStore.EnsureSufficientDiskSpace(rootFull, requiredBytes + ClientUpdateTransactionStore.MinimumFreeSpaceReserveBytes);
 
         var journal = new ClientUpdateJournal(
             ClientUpdateTransactionStore.JournalSchemaVersion,
@@ -1543,12 +1568,20 @@ public static class ClientHostUpdater
         {
             ClientUpdateTransactionStore.FaultInjectionForTests?.Invoke(ClientUpdateCheckpoint.BeforeDownload, rootFull);
 
-            progress?.Report(new ClientUpdateProgress(0, 2, manifest.File));
-            await StreamDownloadAndVerifyAsync(http, archiveUrl, stagedZipPath, manifest.Sha256, manifest.Size, cancellationToken, resumeCacheDir).ConfigureAwait(false);
-            progress?.Report(new ClientUpdateProgress(1, 2, manifest.File));
+            List<ClientApplyPlanFile> stagedEntries;
+            if (remoteArchive is not null)
+            {
+                stagedEntries = await StageChangedFilesAsync(remoteArchive, changedFiles, rootFull, stagedFilesDir, resumeCacheDir, progress, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                progress?.Report(new ClientUpdateProgress(0, 2, manifest.File));
+                await StreamDownloadAndVerifyAsync(http, archiveUrl, stagedZipPath, manifest.Sha256, manifest.Size, cancellationToken, resumeCacheDir).ConfigureAwait(false);
+                progress?.Report(new ClientUpdateProgress(1, 2, manifest.File));
+                stagedEntries = ExtractAndStageArchiveEntries(stagedZipPath, rootFull, stagedFilesDir, onlyChangedFiles, cancellationToken);
+                TryDeleteFile(stagedZipPath);
+            }
 
-            var stagedEntries = ExtractAndStageArchiveEntries(stagedZipPath, rootFull, stagedFilesDir, onlyChangedFiles, cancellationToken);
-            TryDeleteFile(stagedZipPath);
             ClientUpdateTransactionStore.FaultInjectionForTests?.Invoke(ClientUpdateCheckpoint.AfterDownload, rootFull);
 
             journal = journal with { State = ClientUpdateState.Staged };
@@ -1569,7 +1602,8 @@ public static class ClientHostUpdater
                 cancellationToken).ConfigureAwait(false);
             InvalidateHashCacheForTargets(rootFull, stagedEntries.Select(e => e.TargetPath));
             keepStaging = apply.RestartRequired || ClientUpdateTransactionStore.IsRecoveryRequired(rootFull);
-            progress?.Report(new ClientUpdateProgress(2, 2, manifest.File));
+            var steps = remoteArchive is null ? 2 : Math.Max(1, changedFiles.Count);
+            progress?.Report(new ClientUpdateProgress(steps, steps, manifest.File));
             return new ClientArchiveApplyResult(apply, stagedEntries.Count);
         }
         catch
@@ -1582,6 +1616,11 @@ public static class ClientHostUpdater
             else if (latest is { State: ClientUpdateState.Downloading or ClientUpdateState.Staged or ClientUpdateState.Verified })
             {
                 ClientUpdateTransactionStore.DeleteJournalIfExists(rootFull);
+            }
+
+            if (!keepStaging)
+            {
+                KeepFinishedDownloads(rootFull, stagingRoot);
             }
 
             throw;
@@ -1667,6 +1706,96 @@ public static class ClientHostUpdater
 
         CommitStagedFilesWithJournal(journal, stagedEntries, completeHealthCheckImmediately: true);
         return new ClientApplyResult(AppliedImmediately: true, RestartRequired: false, PlanPath: null, RunnerPid: null, FinalState: ClientUpdateState.Committed);
+    }
+
+    /// <summary>Downloads the changed files of a release one by one out of its archive.</summary>
+    private static async Task<List<ClientApplyPlanFile>> StageChangedFilesAsync(
+        RemoteClientArchive archive,
+        IReadOnlyList<ClientManifestFile> changedFiles,
+        string rootFull,
+        string stagedFilesDir,
+        string resumeCacheDir,
+        IProgress<ClientUpdateProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        var stagedEntries = new List<ClientApplyPlanFile>(changedFiles.Count);
+        foreach (var file in changedFiles)
+        {
+            progress?.Report(new ClientUpdateProgress(stagedEntries.Count, changedFiles.Count, file.Path));
+            var relative = file.Path.Replace('/', Path.DirectorySeparatorChar);
+            var stagedPath = Path.GetFullPath(Path.Combine(stagedFilesDir, relative));
+            var tempMeta = stagedPath + PartMetaSuffix;
+            if (!TryRestoreFinishedDownload(resumeCacheDir, file, stagedPath))
+            {
+                await archive.DownloadAsync(file, stagedPath, resumeCacheDir, cancellationToken).ConfigureAwait(false);
+            }
+
+            TryWriteDownloadResumeMeta(tempMeta, new DownloadResumeMeta(string.Empty, file.Size, file.Sha256, ETag: null, LastModified: null));
+            stagedEntries.Add(new ClientApplyPlanFile(stagedPath, file.Path, Path.GetFullPath(Path.Combine(rootFull, relative)), file.Sha256, file.Size));
+        }
+
+        return stagedEntries;
+    }
+
+    private static bool TryRestoreFinishedDownload(string resumeCacheDir, ClientManifestFile file, string stagedPath)
+    {
+        var cacheDataPath = Path.Combine(resumeCacheDir, file.Sha256.ToLowerInvariant() + ".resume");
+        var tempPart = stagedPath + ".part";
+        var tempMeta = stagedPath + PartMetaSuffix;
+        Directory.CreateDirectory(Path.GetDirectoryName(stagedPath)!);
+        RestoreCachedResumeFile(cacheDataPath, Path.Combine(resumeCacheDir, file.Sha256.ToLowerInvariant() + ".meta.json"), tempPart, tempMeta, string.Empty, file.Size, file.Sha256);
+        return TryPromoteCompletedPart(tempPart, stagedPath, file.Sha256, file.Size);
+    }
+
+    private static long LengthOrZero(string path) => File.Exists(path) ? new FileInfo(path).Length : 0L;
+
+    /// <summary>
+    /// Moves what an update had downloaded before it stopped into the resume cache, so that the next attempt fetches only
+    /// the rest. The hash is checked again before a file is used.
+    /// </summary>
+    /// <param name="clientDir">Client installation directory.</param>
+    /// <param name="stagingRoot">The folder of the update which stopped.</param>
+    internal static void KeepFinishedDownloads(string clientDir, string stagingRoot)
+    {
+        try
+        {
+            var container = ClientUpdateTransactionStore.StagingContainerDir(clientDir);
+            var root = Path.GetFullPath(stagingRoot);
+            var filesDir = Path.Combine(root, "files");
+            var cacheDir = Path.Combine(container, DownloadResumeCacheFolderName);
+            if (!ClientUpdateTransactionStore.IsPathInsideDirectory(container, root) || !Directory.Exists(root))
+            {
+                return;
+            }
+
+            ClientUpdateTransactionStore.ThrowIfReparsePointInTree(clientDir, root);
+            ClientUpdateTransactionStore.ThrowIfReparsePointInTree(clientDir, cacheDir);
+            var metas = Directory.EnumerateFiles(root, "*" + PartMetaSuffix, SearchOption.TopDirectoryOnly)
+                .Concat(Directory.Exists(filesDir) ? Directory.EnumerateFiles(filesDir, "*" + PartMetaSuffix, SearchOption.AllDirectories) : [])
+                .ToList();
+            foreach (var metaPath in metas)
+            {
+                ClientUpdateTransactionStore.ThrowIfReparsePointInTree(clientDir, metaPath);
+                var finished = metaPath[..^PartMetaSuffix.Length];
+                var data = File.Exists(finished) ? finished : finished + ".part";
+                if (!File.Exists(data)
+                    || JsonSerializer.Deserialize<DownloadResumeMeta>(File.ReadAllText(metaPath, Encoding.UTF8)) is not { } meta
+                    || !IsValidSha256Hex(meta.ExpectedSha256)
+                    || new FileInfo(data).Length is var length && (length == 0 || length > meta.ExpectedSize))
+                {
+                    continue;
+                }
+
+                Directory.CreateDirectory(cacheDir);
+                var cached = Path.Combine(cacheDir, meta.ExpectedSha256.ToLowerInvariant());
+                File.Move(data, cached + ".resume", overwrite: true);
+                File.Move(metaPath, cached + ".meta.json", overwrite: true);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+        {
+            Trace.TraceWarning($"Finished downloads could not be kept: {exception.Message}");
+        }
     }
 
     private static List<ClientApplyPlanFile> ExtractAndStageArchiveEntries(
@@ -1814,7 +1943,7 @@ public static class ClientHostUpdater
         }
     }
 
-    private static bool IsVersionStampRelativePath(string rel) =>
+    internal static bool IsVersionStampRelativePath(string rel) =>
         rel.Equals(VersionFileName, StringComparison.OrdinalIgnoreCase)
         || rel.Equals(LegacyClientVersionFileName, StringComparison.OrdinalIgnoreCase)
         || rel.Equals(ReleaseVersionFileName, StringComparison.OrdinalIgnoreCase)
@@ -2130,7 +2259,8 @@ public static class ClientHostUpdater
             var cap = Math.Max(0, maxEntries);
             if (keepResumePaths.Count > cap)
             {
-                foreach (var excess in keepResumePaths.OrderByDescending(x => x.LastWriteUtc).Skip(cap))
+                // The large ones are worth keeping: the data packs, not the licence texts beside them.
+                foreach (var excess in keepResumePaths.OrderByDescending(x => LengthOrZero(x.ResumePath)).ThenByDescending(x => x.LastWriteUtc).Skip(cap))
                 {
                     ClientUpdateTransactionStore.ThrowIfReparsePointInTree(fullClientDir, excess.ResumePath);
                     ClientUpdateTransactionStore.ThrowIfReparsePointInTree(fullClientDir, excess.MetaPath);
@@ -2188,7 +2318,7 @@ public static class ClientHostUpdater
 
         Directory.CreateDirectory(Path.GetDirectoryName(stagedPath)!);
         var tempPart = stagedPath + ".part";
-        var tempMeta = stagedPath + ".part.meta.json";
+        var tempMeta = stagedPath + PartMetaSuffix;
         string? cacheDataPath = null;
         string? cacheMetaPath = null;
         if (!string.IsNullOrWhiteSpace(resumeCacheDir) && IsValidSha256Hex(expectedSha256))
@@ -2201,7 +2331,7 @@ public static class ClientHostUpdater
 
         if (TryPromoteCompletedPart(tempPart, stagedPath, expectedSha256, expectedSize))
         {
-            TryDeleteFile(tempMeta);
+            FinishMeta();
             TryDeleteResumeCache(cacheDataPath, cacheMetaPath);
             return;
         }
@@ -2225,7 +2355,7 @@ public static class ClientHostUpdater
 
                 if (TryPromoteCompletedPart(tempPart, stagedPath, expectedSha256, expectedSize))
                 {
-                    TryDeleteFile(tempMeta);
+                    FinishMeta();
                     TryDeleteResumeCache(cacheDataPath, cacheMetaPath);
                     return;
                 }
@@ -2431,7 +2561,7 @@ public static class ClientHostUpdater
                     }
 
                     File.Move(tempPart, stagedPath, overwrite: true);
-                    TryDeleteFile(tempMeta);
+                    FinishMeta();
                     TryDeleteResumeCache(cacheDataPath, cacheMetaPath);
                     return;
                 }
@@ -2472,6 +2602,19 @@ public static class ClientHostUpdater
         finally
         {
             ArrayPool<byte>.Shared.Return(buffer);
+        }
+
+        // With a cache, the description stays beside the finished file, for KeepFinishedDownloads.
+        void FinishMeta()
+        {
+            if (cacheDataPath is null)
+            {
+                TryDeleteFile(tempMeta);
+            }
+            else
+            {
+                TryWriteDownloadResumeMeta(tempMeta, new DownloadResumeMeta(fileUrl, expectedSize, expectedSha256, ETag: null, LastModified: null));
+            }
         }
     }
 
@@ -2816,22 +2959,23 @@ public static class ClientHostUpdater
                 return;
             }
 
-            var meta = TryReadDownloadResumeMeta(cacheMetaPath, url, expectedSize, expectedSha256);
-            if (meta is null)
+            // A finished file is the same wherever it came from; a part is continued only at its own address.
+            var len = new FileInfo(cacheDataPath).Length;
+            if (len != expectedSize && TryReadDownloadResumeMeta(cacheMetaPath, url, expectedSize, expectedSha256) is null)
             {
                 TryDeleteResumeCache(cacheDataPath, cacheMetaPath);
                 return;
             }
 
-            var len = new FileInfo(cacheDataPath).Length;
             if (len <= 0 || len > expectedSize)
             {
                 TryDeleteResumeCache(cacheDataPath, cacheMetaPath);
                 return;
             }
 
-            File.Copy(cacheDataPath, tempPart, overwrite: true);
-            File.Copy(cacheMetaPath, tempMeta, overwrite: true);
+            // Moved, not copied: the packs are large, and KeepFinishedDownloads brings them back if this attempt stops too.
+            File.Move(cacheMetaPath, tempMeta, overwrite: true);
+            File.Move(cacheDataPath, tempPart, overwrite: true);
         }
         catch
         {
@@ -2863,9 +3007,7 @@ public static class ClientHostUpdater
             Directory.CreateDirectory(Path.GetDirectoryName(cacheDataPath)!);
             var existingMeta = TryReadDownloadResumeMeta(tempMeta, url, expectedSize, expectedSha256)
                 ?? new DownloadResumeMeta(url, expectedSize, expectedSha256, ETag: null, LastModified: null);
-            var tmpData = cacheDataPath + ".tmp";
-            File.Copy(tempPart, tmpData, overwrite: true);
-            File.Move(tmpData, cacheDataPath, overwrite: true);
+            File.Move(tempPart, cacheDataPath, overwrite: true);
             WriteAtomicText(cacheMetaPath, JsonSerializer.Serialize(existingMeta));
         }
         catch

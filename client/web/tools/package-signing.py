@@ -223,11 +223,31 @@ def _is_single_file_target(target: str) -> bool:
     return target.startswith(('win-', 'linux-', 'osx-'))
 
 
+def _layout_paths(folder: str) -> tuple[str, str, str, str, str, str]:
+    """Returns (app_prefix, integrity_json, integrity_sig, manifest, manifest_sig, version_json)."""
+    app_dir = os.path.join(folder, 'app')
+    if os.path.isdir(app_dir) and (
+        os.path.isdir(os.path.join(app_dir, 'server'))
+        or os.path.isfile(os.path.join(folder, 'HNMO Server.exe'))
+        or os.path.isfile(os.path.join(app_dir, 'version.json'))
+    ):
+        return (
+            'app/',
+            'app/server/HNMO.integrity.json',
+            'app/server/HNMO.integrity.sig',
+            'app/manifest.json',
+            'app/manifest.json.sig',
+            'app/version.json',
+        )
+    return ('', INTEGRITY_JSON, INTEGRITY_SIG, MANIFEST, MANIFEST_SIG, 'version.json')
+
+
 def _validate_single_file_server_layout(folder: str, target: str) -> None:
     """Fail closed if a single-file package contains loose DLLs (other than win-* native) or startup JSONs."""
     if not _is_single_file_target(target):
         return
-    server_dir = os.path.join(folder, 'server')
+    app_prefix = _layout_paths(folder)[0]
+    server_dir = os.path.join(folder, app_prefix + 'server')
     if not os.path.isdir(server_dir):
         return
     for root, _dirs, filenames in os.walk(server_dir, followlinks=False):
@@ -236,7 +256,7 @@ def _validate_single_file_server_layout(folder: str, target: str) -> None:
             rel = os.path.relpath(full, folder).replace('\\', '/')
             low = rel.lower()
             if low.endswith('.dll'):
-                if target.startswith('win-') and rel == 'server/HNMO.Security.Native.dll':
+                if target.startswith('win-') and rel == f'{app_prefix}server/HNMO.Security.Native.dll':
                     continue
                 raise VerifyError(f'loose DLL is forbidden in single-file package {target}: {rel}')
             if os.path.basename(low) in ('hnmo.startup.deps.json', 'hnmo.startup.runtimeconfig.json'):
@@ -245,31 +265,39 @@ def _validate_single_file_server_layout(folder: str, target: str) -> None:
 
 def integrity_files(folder: str, target: str) -> list[str]:
     """The security-sensitive immutable files of the folder, exact paths, sorted; raises on a missing or colliding one."""
-    names = {d: entries_of(folder, d) for d in ('', 'server', 'web', 'launcher', 'web/wwwroot', 'web/wwwroot/js')}
+    app_prefix, _, _, _, _, version_rel = _layout_paths(folder)
+    names = {
+        '': entries_of(folder, ''),
+        'server': entries_of(folder, app_prefix + 'server'),
+        'web': entries_of(folder, app_prefix + 'web'),
+        'launcher': entries_of(folder, app_prefix + 'launcher'),
+        'web/wwwroot': entries_of(folder, app_prefix + 'web/wwwroot'),
+        'web/wwwroot/js': entries_of(folder, app_prefix + 'web/wwwroot/js'),
+    }
 
     def exists(rel: str) -> bool:
         d, _, n = rel.rpartition('/')
-        return n in names.get(d, entries_of(folder, d))
+        return n in names.get(d, entries_of(folder, app_prefix + d))
 
-    required = required_files(target)
-    missing = [r for r in required if not exists(r)]
+    required = [app_prefix + r for r in required_files(target)]
+    missing = [r for r in required if not os.path.isfile(os.path.join(folder, r))]
     if missing:
         raise VerifyError(f'required program files missing for {target}: {", ".join(missing)}')
     _validate_single_file_server_layout(folder, target)
     files = list(required)
     native_lib_names = ('HNMO.Security.Native.dll', 'libHNMO.Security.Native.so', 'libHNMO.Security.Native.dylib')
-    files += [f'server/{n}' for n in sorted(names['server']) if (n.startswith('HNMO.') and n.endswith('.dll')) or n in native_lib_names]
+    files += [f'{app_prefix}server/{n}' for n in sorted(names['server']) if (n.startswith('HNMO.') and n.endswith('.dll')) or n in native_lib_names]
     files += _culture_resource_files(
         folder,
-        'server',
+        app_prefix + 'server',
         ('wwwroot', 'runtimes'),
         lambda n: n.startswith('HNMO.') and n.endswith('.resources.dll'),
     )
-    files += [f'server/{n}' for n in OPTIONAL_SERVER if n in names['server'] and f'server/{n}' not in files]
+    files += [f'{app_prefix}server/{n}' for n in OPTIONAL_SERVER if n in names['server'] and f'{app_prefix}server/{n}' not in files]
     for rel in CREDIT_SERVER_STATIC:
         if exists(rel):
-            files.append(rel)
-    runtimes_dir = os.path.join(folder, 'server', 'runtimes')
+            files.append(app_prefix + rel)
+    runtimes_dir = os.path.join(folder, app_prefix + 'server', 'runtimes')
     if os.path.isdir(runtimes_dir):
         for rid_name in sorted(os.listdir(runtimes_dir)):
             native_dir = os.path.join(runtimes_dir, rid_name, 'native')
@@ -278,34 +306,34 @@ def integrity_files(folder: str, target: str) -> list[str]:
             for native_name in native_lib_names:
                 candidate = os.path.join(native_dir, native_name)
                 if os.path.isfile(candidate):
-                    rel_native = f'server/runtimes/{rid_name}/native/{native_name}'
+                    rel_native = f'{app_prefix}server/runtimes/{rid_name}/native/{native_name}'
                     if rel_native not in files:
                         files.append(rel_native)
-    files += [f'web/{n}' for n in OPTIONAL_WEB if n in names['web']]
-    files += [n for n in OPTIONAL_TOP if n in names['']]
-    files += [rel for rel in CREDIT_LAUNCHER_BINARIES if exists(rel)]
+    files += [f'{app_prefix}web/{n}' for n in OPTIONAL_WEB if n in names['web']]
+    files += [n for n in OPTIONAL_TOP + ('HNMO Server.exe',) if n in names['']]
+    files += [app_prefix + rel for rel in CREDIT_LAUNCHER_BINARIES if exists(rel)]
     files += _culture_resource_files(
         folder,
-        'launcher',
+        app_prefix + 'launcher',
         (),
         lambda n: n == 'Start HNMO.resources.dll',
     )
-    files += [f'launcher/{n}' for n in sorted(names['launcher']) if n.lower().endswith(LAUNCHER_SUFFIXES)]
+    files += [f'{app_prefix}launcher/{n}' for n in sorted(names['launcher']) if n.lower().endswith(LAUNCHER_SUFFIXES)]
     for rel in CREDIT_PUBLIC_HTML + CREDIT_WEB_CSS:
         if exists(rel):
-            files.append(rel)
+            files.append(app_prefix + rel)
     bundle = next((b for b in MAIN_BUNDLES if exists(b)), None)
     if bundle is None:
         raise VerifyError('the web client bundle (web/wwwroot/js/main.min.js or main.js) is missing')
-    files.append(bundle)
+    files.append(app_prefix + bundle)
     files += [
-        f'web/wwwroot/js/{n}'
+        f'{app_prefix}web/wwwroot/js/{n}'
         for n in sorted(names['web/wwwroot/js'])
         if n.endswith('.min.js') or (n.startswith('chunk-') and n.endswith('.js'))
     ]
-    if not exists('version.json'):
-        raise VerifyError('version.json is missing')
-    files.append('version.json')
+    if not os.path.isfile(os.path.join(folder, version_rel)):
+        raise VerifyError(f'{version_rel} is missing')
+    files.append(version_rel)
     return check_unique(files)
 
 
@@ -614,16 +642,17 @@ def remote_public_key(official: bool, trusted: str | None) -> bytes:
 def sign_folder(folder: str, target: str, env: dict[str, str], official: bool, trusted: str | None,
                 remote: bool = False, tag: str | None = None) -> dict:
     writer = _writer()
-    version_path = os.path.join(folder, 'version.json')
+    _app_prefix, integrity_json, integrity_sig, manifest_rel, manifest_sig_rel, version_rel = _layout_paths(folder)
+    version_path = os.path.join(folder, version_rel)
     if not os.path.isfile(version_path):
-        raise VerifyError('version.json is missing: write it before signing')
-    version_raw = read(folder, 'version.json')
+        raise VerifyError(f'{version_rel} is missing: write it before signing')
+    version_raw = read(folder, version_rel)
     version_doc = json.loads(version_raw.decode('utf-8'))
     version, stamp, metadata = version_doc.get('version'), version_doc.get('build'), version_doc.get('buildMetadata')
     if not isinstance(version, str) or not isinstance(stamp, str):
-        raise VerifyError('version.json needs "version" and "build"')
+        raise VerifyError(f'{version_rel} needs "version" and "build"')
     if metadata is not None and metadata.get('packageTarget') != target:
-        raise VerifyError(f'version.json was built for {metadata.get("packageTarget")!r}, not {target!r}')
+        raise VerifyError(f'{version_rel} was built for {metadata.get("packageTarget")!r}, not {target!r}')
     project_id = stamp.split('-', 1)[1].rsplit('-', 1)[0] if stamp.count('-') >= 2 else ''
 
     def write_signed(sign, public: bytes) -> list[str]:
@@ -631,14 +660,14 @@ def sign_folder(folder: str, target: str, env: dict[str, str], official: bool, t
         files = integrity_files(folder, target)
         created = _dt.datetime.now(_dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
         integrity = integrity_bytes(folder, files, project_id, stamp, created)
-        write_atomic(os.path.join(folder, INTEGRITY_JSON), integrity)
-        write_atomic(os.path.join(folder, INTEGRITY_SIG), base64.b64encode(sign('integrity', integrity)))
+        write_atomic(os.path.join(folder, integrity_json), integrity)
+        write_atomic(os.path.join(folder, integrity_sig), base64.b64encode(sign('integrity', integrity)))
         channel = 'official' if official else 'development'
         writer.write_outputs(folder, version, stamp, metadata, channel=channel)
-        if read(folder, 'version.json') != version_raw:
-            raise VerifyError('version.json changed while signing')
-        manifest = read(folder, MANIFEST)
-        write_atomic(os.path.join(folder, MANIFEST_SIG), signature_file_bytes(sign('manifest', manifest), public))
+        if read(folder, version_rel) != version_raw:
+            raise VerifyError(f'{version_rel} changed while signing')
+        manifest = read(folder, manifest_rel)
+        write_atomic(os.path.join(folder, manifest_sig_rel), signature_file_bytes(sign('manifest', manifest), public))
         return files
 
     if remote:
@@ -665,10 +694,11 @@ def verify_folder(folder: str, target: str, public_keys: list[bytes], revoked: s
     """Checks both signatures and every hash, size and flag; raises VerifyError on the first problem."""
     revoked = revoked or set()
     trusted = {key_id(k): k for k in public_keys}
+    app_prefix, integrity_json, integrity_sig_rel, manifest_rel, manifest_sig_rel, version_rel = _layout_paths(folder)
     # Installed integrity manifest.
     try:
-        integrity = read(folder, INTEGRITY_JSON)
-        integrity_sig = base64.b64decode(read(folder, INTEGRITY_SIG).strip(), validate=True)
+        integrity = read(folder, integrity_json)
+        integrity_sig = base64.b64decode(read(folder, integrity_sig_rel).strip(), validate=True)
     except FileNotFoundError as e:
         raise VerifyError(f'missing {e.filename}') from e
     except ValueError as e:
@@ -682,51 +712,51 @@ def verify_folder(folder: str, target: str, public_keys: list[bytes], revoked: s
             raise VerifyError(f'HNMO.integrity.json lists {entry["path"]}, which is not in the folder')
         if sha256_file(path) != entry['sha256']:
             raise VerifyError(f'{entry["path"]} does not match HNMO.integrity.json')
-    for req in required_files(target) + ['version.json']:
+    for req in [app_prefix + r for r in required_files(target)] + [version_rel]:
         if req not in listed:
             raise VerifyError(f'HNMO.integrity.json does not list the required file {req}')
     check_unique(listed)
     _validate_single_file_server_layout(folder, target)
     # Signed update manifest.
     try:
-        manifest = read(folder, MANIFEST)
-        kid, signature = parse_signature_file(read(folder, MANIFEST_SIG))
+        manifest = read(folder, manifest_rel)
+        kid, signature = parse_signature_file(read(folder, manifest_sig_rel))
     except FileNotFoundError as e:
         raise VerifyError(f'missing {e.filename}') from e
     if kid in revoked:
-        raise VerifyError(f'{MANIFEST_SIG}: key {kid} is revoked')
+        raise VerifyError(f'{manifest_sig_rel}: key {kid} is revoked')
     if kid not in trusted:
-        raise VerifyError(f'{MANIFEST_SIG}: key {kid} is not a trusted key')
+        raise VerifyError(f'{manifest_sig_rel}: key {kid} is not a trusted key')
     if not verify_signature(manifest, signature, trusted[kid]):
-        raise VerifyError(f'{MANIFEST}: the signature does not verify')
+        raise VerifyError(f'{manifest_rel}: the signature does not verify')
     doc = json.loads(manifest.decode('utf-8'))
     meta = doc.get('buildMetadata')
     if isinstance(meta, dict) and meta.get('packageTarget') != target:
-        raise VerifyError(f'{MANIFEST} is for {meta.get("packageTarget")!r}, not {target!r}')
+        raise VerifyError(f'{manifest_rel} is for {meta.get("packageTarget")!r}, not {target!r}')
     entries = doc.get('files')
     if not isinstance(entries, list) or not entries:
-        raise VerifyError(f'{MANIFEST} lists no files')
+        raise VerifyError(f'{manifest_rel} lists no files')
     paths = [f.get('path') for f in entries]
     if len(set(paths)) != len(paths):
-        raise VerifyError(f'{MANIFEST} lists a path twice')
+        raise VerifyError(f'{manifest_rel} lists a path twice')
     check_unique(paths)
     for f in entries:
         rel = f['path']
         if rel.startswith('/') or '\\' in rel or ':' in rel or any(p in ('', '.', '..') for p in rel.split('/')):
-            raise VerifyError(f'unsafe path in {MANIFEST}: {rel}')
+            raise VerifyError(f'unsafe path in {manifest_rel}: {rel}')
         full = os.path.join(folder, rel)
         if not os.path.isfile(full):
-            raise VerifyError(f'{MANIFEST} lists {rel}, which is not in the folder')
+            raise VerifyError(f'{manifest_rel} lists {rel}, which is not in the folder')
         if os.path.getsize(full) != f['size'] or sha256_file(full) != f['sha256']:
-            raise VerifyError(f'{rel} does not match {MANIFEST}')
+            raise VerifyError(f'{rel} does not match {manifest_rel}')
         if os.name != 'nt' and bool(os.stat(full).st_mode & 0o111) != bool(f.get('exec')):
-            raise VerifyError(f'{rel}: executable flag differs from {MANIFEST}')
+            raise VerifyError(f'{rel}: executable flag differs from {manifest_rel}')
     # The complete authorized file set: every file of the folder (but the save folder and the manifest pair) is listed.
-    on_disk = {f['path'] for f in _writer().list_files(folder)} | {'version.json'}
-    on_disk.discard(MANIFEST_SIG)
+    on_disk = {f['path'] for f in _writer().list_files(folder)} | {version_rel}
+    on_disk.discard(manifest_sig_rel)
     extra = sorted(on_disk - set(paths))
     if extra:
-        raise VerifyError(f'files in the folder that {MANIFEST} does not list: {", ".join(extra[:10])}')
+        raise VerifyError(f'files in the folder that {manifest_rel} does not list: {", ".join(extra[:10])}')
     return {'integrityCount': len(listed), 'manifestCount': len(entries), 'keyId': kid,
             'version': doc.get('version'), 'channel': doc.get('channel')}
 
@@ -861,7 +891,12 @@ def verify_pak_manifest(manifest_path: str, sig_path: str, public_keys: list[byt
 
 CLIENT_MUTABLE_FILES = frozenset({'config.ini', 'hnmo-server.json'})
 CLIENT_MUTABLE_DIRS = frozenset({'save', 'logs'})
-CLIENT_PAK_FILES = ('Data/hnmo.pak', 'Data/hnmo.pak.manifest.json', 'Data/hnmo.pak.manifest.json.sig')
+# The data packs (PACKS in hnmo/pack-client-data.py) and the signed manifest that names them all.
+CLIENT_PAK_FILES = (
+    'Data/hnmo.pak', 'Data/hnmo-monster.pak', 'Data/hnmo-character.pak', 'Data/hnmo-map.pak',
+    'Data/hnmo-sound.pak', 'Data/hnmo-season9.pak',
+    'Data/hnmo.pak.manifest.json', 'Data/hnmo.pak.manifest.json.sig',
+)
 # The files each platform's list must name (they carry the role "credit"), relative to the client folder: the unpacked
 # HNMO-client on Windows, HNMO.app/Contents/Resources on macOS (the game is a bundle inside it; the launcher,
 # HNMO.app/Contents/MacOS/HNMO, lies outside and is covered by the signed manifest of the zip). The game requires the

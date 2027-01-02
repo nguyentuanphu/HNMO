@@ -78,7 +78,10 @@ namespace MUHelper
         std::vector<PatrolSpot> patrolSpots;
         int retreatHpPercent = 0;
         bool autoReturnAfterDeath = false;
-        bool showUltimateHud = false;
+        bool autoReset = false;
+        bool allowAutoReset = false;
+        bool afkSummary = true;
+        bool allowAfkSummary = false;
         bool sparkleGuide = false;
         bool bossFocus = false;
     };
@@ -105,6 +108,7 @@ namespace MUHelper
         const HnmoSessionStats& Stats() const { return m_stats; }
 
         bool HandlePolicyPacket(const std::uint8_t* data, std::size_t size);
+        bool HandlePrefsPacket(const std::uint8_t* data, std::size_t size);
         void SetPolicyForTesting(const UltimateAutoPlayPolicy& policy) { m_policy = policy; }
         void ApplyPreset(UltimatePreset preset);
         void ResetSettingsToDefaults();

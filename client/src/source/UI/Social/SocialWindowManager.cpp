@@ -1069,6 +1069,20 @@ void CFriendList::ClearFriendList()
     m_FriendListIter = m_FriendList.begin();
 }
 
+bool CFriendList::HasFriend(const wchar_t* pszID) const
+{
+    if (pszID == nullptr || pszID[0] == L'\0')
+        return false;
+
+    for (const auto& entry : m_FriendList)
+    {
+        if (wcsncmp(entry.m_szID, pszID, MAX_USERNAME_SIZE) == 0)
+            return true;
+    }
+
+    return false;
+}
+
 int CFriendList::UpdateFriendList(std::deque<GUILDLIST_TEXT>& pDestData, const wchar_t* pszID)
 {
     pDestData.clear();

@@ -65,7 +65,8 @@ std::vector<std::filesystem::path> FindJsonFiles(const std::filesystem::path& di
     std::error_code error;
     for (const auto& entry : std::filesystem::directory_iterator(directory, error))
     {
-        if (entry.is_regular_file() && IsFileNamed(entry.path().extension().string(), JsonExtension))
+        if (entry.is_regular_file() && IsFileNamed(entry.path().extension().string(), JsonExtension) &&
+            !Data::SeasonData::IsHiddenByPak(entry.path().wstring()))
         {
             byLowerName.emplace(LowerAscii(entry.path().filename().string()), entry.path());
         }
@@ -466,7 +467,7 @@ ItemNameCasesLoadResult LoadItemNameCasesFile(const std::filesystem::path& file)
     ItemNameCasesLoadResult result;
     std::error_code error;
     const bool inPak = Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(file.wstring());
-    if (!inPak && !std::filesystem::exists(file, error))
+    if (!inPak && (Data::SeasonData::IsHiddenByPak(file.wstring()) || !std::filesystem::exists(file, error)))
     {
         return result;
     }
@@ -623,6 +624,10 @@ bool ModelFileExists(const std::string& file)
     if (Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(pakPath.wstring()))
     {
         return true;
+    }
+    if (Data::SeasonData::IsHiddenByPak(pakPath.wstring()))
+    {
+        return false;
     }
 #ifdef _WIN32
     const std::filesystem::path path = pakPath;

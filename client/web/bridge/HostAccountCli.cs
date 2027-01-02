@@ -1,5 +1,5 @@
 // The host account commands for a computer without a browser, run through the start script:
-//   start-hnmo.sh --create-admin --email <address> [--name <login>] [--language en|vi] [--accept-disclaimer]
+//   start-hnmo.sh --create-admin --email <address> --server-name "<name of your server>" [--name <login>] [--language en|vi] [--accept-disclaimer]
 //   start-hnmo.sh --reset-admin-password [--name <login>]
 // They talk to the HNMO that is running on this computer (the same /api/control/host-account the control page uses),
 // ask for the password without showing it (or read HNMO_ADMIN_PASSWORD), and never print it.
@@ -8,7 +8,7 @@ using System.Text;
 using System.Text.Json;
 using HNMO.Interfaces;
 
-internal sealed record HostAccountCliArguments(bool Create, bool Reset, string Name, string? Email, string? SaveDir, bool AcceptDisclaimer = false, string? Language = null)
+internal sealed record HostAccountCliArguments(bool Create, bool Reset, string Name, string? Email, string? SaveDir, bool AcceptDisclaimer = false, string? Language = null, string? ServerName = null)
 {
     public static HostAccountCliArguments? Parse(string[] args)
     {
@@ -26,7 +26,7 @@ internal sealed record HostAccountCliArguments(bool Create, bool Reset, string N
         }
 
         var acceptDisclaimer = args.Contains("--accept-disclaimer", StringComparer.OrdinalIgnoreCase);
-        return new HostAccountCliArguments(create, reset, Value("--name") ?? (create ? "admin" : string.Empty), Value("--email"), Value("--save"), acceptDisclaimer, Value("--language"));
+        return new HostAccountCliArguments(create, reset, Value("--name") ?? (create ? "admin" : string.Empty), Value("--email"), Value("--save"), acceptDisclaimer, Value("--language"), Value("--server-name") ?? (create ? Environment.GetEnvironmentVariable("HNMO_SERVER_NAME") : null));
     }
 
     public static bool IsHostAccountCommand(string[] args)
@@ -40,7 +40,7 @@ internal static class HostAccountCli
         var parsed = HostAccountCliArguments.Parse(args);
         if (parsed is null)
         {
-            await output.WriteLineAsync("Use --create-admin --email <address> [--name <login>] [--language en|vi], or --reset-admin-password [--name <login>].").ConfigureAwait(false);
+            await output.WriteLineAsync("Use --create-admin --email <address> --server-name \"<name of your server>\" [--name <login>] [--language en|vi], or --reset-admin-password [--name <login>].").ConfigureAwait(false);
             return 2;
         }
 
@@ -59,6 +59,13 @@ internal static class HostAccountCli
         // The language the agreement is shown in; it is recorded with the acceptance.
         var agreement = HostAgreement.Text(parsed.Language ?? SystemLanguage());
         var isVi = agreement.Language == HostAgreement.Vietnamese;
+        var serverName = parsed.ServerName;
+        if (parsed.Create && serverName is not null && !IsServerName(ref serverName, isVi, out var nameError))
+        {
+            await output.WriteLineAsync("--server-name: " + nameError).ConfigureAwait(false);
+            return 2;
+        }
+
         var saveDir = Path.GetFullPath(parsed.SaveDir ?? HnmoUpdater.DefaultDataDirFromBaseDirectory());
         var port = ReadWebPort(Path.Combine(saveDir, "hnmo-settings.json"));
         var baseUrl = $"http://127.0.0.1:{port}";
@@ -114,6 +121,19 @@ internal static class HostAccountCli
             }
         }
 
+        if (parsed.Create && serverName is null)
+        {
+            // Every server has a name of its own; without one the account isn't made.
+            await output.WriteAsync(isVi ? "Tên server của bạn: " : "Name of your server: ").ConfigureAwait(false);
+            serverName = input.ReadLine();
+            await output.WriteLineAsync().ConfigureAwait(false);
+            if (!IsServerName(ref serverName, isVi, out var typedNameError))
+            {
+                await output.WriteLineAsync(typedNameError + " (--server-name)").ConfigureAwait(false);
+                return 2;
+            }
+        }
+
         var password = Environment.GetEnvironmentVariable("HNMO_ADMIN_PASSWORD");
         string? confirmation;
         if (!string.IsNullOrEmpty(password))
@@ -138,6 +158,7 @@ internal static class HostAccountCli
                 {
                     name = parsed.Name,
                     email = parsed.Email,
+                    serverName,
                     password,
                     confirmation,
                     disclaimerAccepted = parsed.Create,
@@ -178,6 +199,13 @@ internal static class HostAccountCli
         }
     }
 
+    private static bool IsServerName(ref string? name, bool isVi, out string error)
+    {
+        var isValid = HostSettingsValidator.ValidateServerName(name, isVi, out _, out _, out error, out var normalized);
+        name = normalized;
+        return isValid;
+    }
+
     /// <summary>The language of the computer; the packaged launcher runs without culture data, then LANG says it.</summary>
     internal static string? SystemLanguage()
         => System.Globalization.CultureInfo.CurrentUICulture.Name is { Length: > 0 } name
@@ -200,6 +228,7 @@ internal static class HostAccountCli
         "NotAllowed" => parsed.Reset ? "No such Administrator (give --name <login>)." : "An admin account exists already.",
         "DatabaseNotReady" => "The database isn't ready yet. Wait a minute and try again.",
         "InvalidName" => "The name needs 3 to 100 characters: letters without accents, digits and - . _ @ +, no spaces. / Tên cần từ 3 đến 100 ký tự: chữ không dấu, số và các ký tự - . _ @ +, không có dấu cách.",
+        "InvalidServerName" => "The name of the server isn't accepted; give another one with --server-name. / Tên server không dùng được; hãy đặt tên khác bằng --server-name.",
         "InvalidEmail" => "The e-mail address doesn't look like an address.",
         "WeakPassword" => "The password needs 12 to 100 characters.",
         "PasswordsDiffer" => "The two passwords differ.",

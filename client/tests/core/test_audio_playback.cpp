@@ -15,6 +15,8 @@
 #undef private
 
 #include "Audio/SoundNumbers.h"
+#include "Data/SeasonData/HnmoPak.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "Scenes/SceneCore.h"
 #ifdef _EDITOR
 #include "Audio/DSPlaySound.h"
@@ -871,5 +873,54 @@ TEST_CASE("CL120c uninitialized or disabled MiniAudioBackend degrades silently w
 
     // Repeated Shutdown() on a disabled/uninitialized backend must be safe.
     backend->Shutdown();
+    backend->Shutdown();
+}
+
+// The package has a sound as .ogg; the loose installations before it had the .wav, which an update leaves on disk.
+TEST_CASE("the installed game plays the sound of its pak, not a .wav left behind [audio][pak]")
+{
+    const auto root = std::filesystem::temp_directory_path() / "mu_audio_pak_leftover";
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root / "Data" / "Sound");
+    std::ofstream(root / "Data" / "Sound" / "click.wav", std::ios::binary) << "not a sound";
+    struct Cleanup
+    {
+        std::filesystem::path root;
+        ~Cleanup()
+        {
+            Data::SeasonData::ResetPakForTests();
+            std::filesystem::remove_all(root);
+        }
+    } cleanup{root};
+
+    // A 16 bit mono WAV of 64 samples; the decoder goes by the content, not by the name.
+    const auto number = [](std::uint32_t value, int size)
+    {
+        std::string text;
+        for (int i = 0; i < size; ++i)
+            text += static_cast<char>((value >> (8 * i)) & 0xFFu);
+        return text;
+    };
+    const std::string sound = "RIFF" + number(36 + 128, 4) + "WAVEfmt " + number(16, 4) + number(1, 2) + number(1, 2) +
+                              number(48000, 4) + number(96000, 4) + number(2, 2) + number(16, 2) + "data" +
+                              number(128, 4) + std::string(128, '\x11');
+    Data::SeasonData::SetPakForTests(
+        Data::SeasonData::HnmoPak::CreateFromEntriesForTests({{"Data/Sound/click.ogg", sound}}));
+    Data::SeasonData::SetPakRootForTests(root);
+
+    auto backend = std::make_unique<mu::MiniAudioBackend>();
+    if (!backend->Initialize())
+    {
+        MESSAGE("no audio device");
+        return;
+    }
+    const std::wstring file = (root / "Data" / "Sound" / "click.wav").wstring();
+    backend->LoadSound(SOUND_CLICK01, file.c_str(), 1, false);
+    CHECK(backend->m_soundLoaded[static_cast<int>(SOUND_CLICK01)]);
+
+    // A sound the release does not have any more is not played from the old folder either.
+    std::ofstream(root / "Data" / "Sound" / "removed.wav", std::ios::binary) << sound;
+    backend->LoadSound(SOUND_CLICK01, (root / "Data" / "Sound" / "removed.wav").wstring().c_str(), 1, false);
+    CHECK_FALSE(backend->m_soundLoaded[static_cast<int>(SOUND_CLICK01)]);
     backend->Shutdown();
 }

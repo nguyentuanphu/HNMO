@@ -9,7 +9,8 @@
 	top: 0px;
 	padding: calc(4px * var(--root-scale)) calc(6px * var(--root-scale));
 	border-width: 0px;
-	background-color: transparent;
+	border-radius: 4px;
+	background-color: rgba(7, 11, 20, 235);
 	text-align: center;
 	decorator: tiled-box(s9tex://tooltip_bg01.png, s9tex://tooltip_bg02.png, s9tex://tooltip_bg03.png,
 		s9tex://tooltip_bg04.png, s9tex://tooltip_bg05.png, s9tex://tooltip_bg06.png,

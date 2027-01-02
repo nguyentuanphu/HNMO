@@ -133,7 +133,7 @@ ACCOUNTS AND COINS
        on Linux or portable macOS HNMO.zip, open the sign-up link printed in your terminal (run ./start-hnmo.sh to print it) to create the host account:
        sign in with Google first, or use the offline link for a name and password of 12 or more characters. Nothing is made for you.
        Once created, it signs you in and opens the setup wizard (http://127.0.0.1:8095/finish-setup), where e-mail, contact, game address, and server brand are configured.
-       No browser on this computer? With HNMO running, run the command in the HNMO folder (on macOS Start HNMO.app: ~/Library/Application Support/HNMO): ./start-hnmo.sh --create-admin --email you@example.com
+       No browser on this computer? With HNMO running, run the command in the HNMO folder (on macOS Start HNMO.app: ~/Library/Application Support/HNMO): ./start-hnmo.sh --create-admin --email you@example.com --server-name "My Server"
        (Start HNMO.bat --create-admin --email ... on Windows); it shows the host agreement
        (--language vi for Vietnamese), asks whether you accept it, then asks for the password. A lost password:
        ./start-hnmo.sh --reset-admin-password (only works on this computer, as the user that started HNMO).

@@ -63,6 +63,34 @@ namespace MUHelper
         return true;
     }
 
+    bool HnmoAutoPlayState::HandlePrefsPacket(const std::uint8_t* data, std::size_t size)
+    {
+        if (data == nullptr || size <= 5 || data[0] != 0xC2 || data[3] != 0xF5 || data[4] != 0x85)
+            return false;
+
+        const char* start = reinterpret_cast<const char*>(data + 5);
+        const std::size_t maxLen = size - 5;
+        const void* nul = std::memchr(start, '\0', maxLen);
+        const std::size_t len = nul != nullptr ? static_cast<std::size_t>(static_cast<const char*>(nul) - start) : maxLen;
+        if (len == 0)
+            return false;
+
+        const json parsed = json::parse(start, start + len, nullptr, false);
+        if (parsed.is_discarded() || !parsed.is_object())
+            return false;
+
+        if (parsed.contains("autoReset") && parsed["autoReset"].is_boolean())
+            m_settings.autoReset = parsed["autoReset"].get<bool>();
+        if (parsed.contains("allowAutoReset") && parsed["allowAutoReset"].is_boolean())
+            m_settings.allowAutoReset = parsed["allowAutoReset"].get<bool>();
+        if (parsed.contains("afkSummary") && parsed["afkSummary"].is_boolean())
+            m_settings.afkSummary = parsed["afkSummary"].get<bool>();
+        if (parsed.contains("allowAfkSummary") && parsed["allowAfkSummary"].is_boolean())
+            m_settings.allowAfkSummary = parsed["allowAfkSummary"].get<bool>();
+
+        return true;
+    }
+
     void HnmoAutoPlayState::ApplyPreset(UltimatePreset preset)
     {
         m_settings.preset = preset;
@@ -111,7 +139,15 @@ namespace MUHelper
 
     void HnmoAutoPlayState::ResetSettingsToDefaults()
     {
+        const bool keepAutoReset = m_settings.autoReset;
+        const bool keepAllowAutoReset = m_settings.allowAutoReset;
+        const bool keepAfkSummary = m_settings.afkSummary;
+        const bool keepAllowAfkSummary = m_settings.allowAfkSummary;
         m_settings = HnmoAutoPlaySettings{};
+        m_settings.autoReset = keepAutoReset;
+        m_settings.allowAutoReset = keepAllowAutoReset;
+        m_settings.afkSummary = keepAfkSummary;
+        m_settings.allowAfkSummary = keepAllowAfkSummary;
     }
 
     void HnmoAutoPlayState::ResetStats()

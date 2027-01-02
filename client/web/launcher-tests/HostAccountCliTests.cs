@@ -82,13 +82,14 @@ public sealed class HostAccountCliTests
         Environment.SetEnvironmentVariable("HNMO_ADMIN_PASSWORD", "a long enough host password");
         var output = new StringWriter();
 
-        var code = await HostAccountCli.RunAsync(["--create-admin", "--accept-disclaimer", "--email", "me@example.com", "--save", this._save], TextReader.Null, output);
+        var code = await HostAccountCli.RunAsync(["--create-admin", "--accept-disclaimer", "--server-name", "My  Server", "--email", "me@example.com", "--save", this._save], TextReader.Null, output);
 
         Assert.That(code, Is.Zero);
         Assert.That(output.ToString(), Does.Contain("was created").And.Not.Contain("a long enough host password"));
         using var body = JsonDocument.Parse(server.LastBody!);
         Assert.That(body.RootElement.GetProperty("name").GetString(), Is.EqualTo("admin"));
         Assert.That(body.RootElement.GetProperty("email").GetString(), Is.EqualTo("me@example.com"));
+        Assert.That(body.RootElement.GetProperty("serverName").GetString(), Is.EqualTo("My Server"));
         Assert.That(body.RootElement.GetProperty("confirmation").GetString(), Is.EqualTo("a long enough host password"));
         Assert.That(body.RootElement.GetProperty("disclaimerAccepted").GetBoolean(), Is.True);
         Assert.That(server.LastPath, Is.EqualTo("/api/control/host-account"));
@@ -121,7 +122,7 @@ public sealed class HostAccountCliTests
         var output = new StringWriter();
         string[] args = ["--create-admin", "--language", language, "--email", "me@example.com", "--save", this._save];
 
-        var code = await HostAccountCli.RunAsync(acceptedByOption ? [.. args, "--accept-disclaimer"] : args, new StringReader("y\n"), output);
+        var code = await HostAccountCli.RunAsync(acceptedByOption ? [.. args, "--accept-disclaimer"] : args, new StringReader(acceptedByOption ? "Typed Server\n" : "y\nTyped Server\n"), output);
 
         Assert.That(code, Is.Zero);
         var agreement = HNMO.Interfaces.HostAgreement.Text(language);
@@ -131,6 +132,23 @@ public sealed class HostAccountCliTests
         using var body = JsonDocument.Parse(server.LastBody!);
         Assert.That(body.RootElement.GetProperty("disclaimerVersion").GetString(), Is.EqualTo(HNMO.Interfaces.HostAgreement.Version));
         Assert.That(body.RootElement.GetProperty("language").GetString(), Is.EqualTo(language));
+        Assert.That(body.RootElement.GetProperty("serverName").GetString(), Is.EqualTo("Typed Server"));
+    }
+
+    /// <summary>The server takes no account without a name of its own, so the command says it before anything is sent.</summary>
+    [TestCase("--server-name", "HNMO")]
+    [TestCase("--server-name", "ab")]
+    [TestCase("--accept-disclaimer", "")]
+    public async Task ANameOfTheServerIsNeeded(string option, string value)
+    {
+        using var server = new FakeLauncher(needsFirstAccount: true, postStatus: "Done");
+        File.WriteAllText(Path.Combine(this._save, "hnmo-settings.json"), $"{{ \"WebPort\": {server.Port} }}");
+        Environment.SetEnvironmentVariable("HNMO_ADMIN_PASSWORD", "a long enough host password");
+        var output = new StringWriter();
+        var code = await HostAccountCli.RunAsync(["--create-admin", "--accept-disclaimer", "--email", "me@example.com", "--save", this._save, option, value], TextReader.Null, output);
+        Assert.That(code, Is.EqualTo(2));
+        Assert.That(output.ToString(), Does.Contain("--server-name"));
+        Assert.That(server.LastBody, Is.Null);
     }
 
     [Test]
@@ -150,7 +168,7 @@ public sealed class HostAccountCliTests
         Environment.SetEnvironmentVariable("HNMO_ADMIN_PASSWORD", "a long enough host password");
         var output = new StringWriter();
 
-        var code = await HostAccountCli.RunAsync(["--create-admin", "--accept-disclaimer", "--email", "me@example.com", "--save", this._save], TextReader.Null, output);
+        var code = await HostAccountCli.RunAsync(["--create-admin", "--accept-disclaimer", "--server-name", "My  Server", "--email", "me@example.com", "--save", this._save], TextReader.Null, output);
 
         Assert.That(code, Is.Zero);
         Assert.That(server.LastPath, Is.EqualTo("/api/control/host-account"));

@@ -111,6 +111,30 @@ public sealed class OnboardingStarterKitPageTests
     }
 
     /// <summary>
+    /// A ready-made kit is shown first, then taken over into the form, and one button brings the old kit back. The saved
+    /// settings aren't touched by any of it.
+    /// </summary>
+    [Test]
+    public void ReadyMadeKitIsShownTakenOverAndTakenBack()
+    {
+        var saved = this._plugin.CustomConfiguration;
+        var page = this._context.Render<OnboardingStarterKit>();
+        page.WaitForElement(".kit-preset", LoadTimeout);
+        page.Find(".kit-preset[data-preset='Easy']").Click();
+        Assert.That(page.Find(".kit-preset-preview").TextContent, Does.Contain("50,000 → 300,000"));
+        Assert.That(page.Find("#kit-preview-zen").TextContent, Does.Contain("50,000"), "looking changes nothing");
+
+        page.Find(".kit-preset-apply").Click();
+        Assert.That(page.Find("#kit-preview-zen").TextContent, Does.Contain("300,000"));
+        Assert.That(page.FindAll(".kit-preset-notice"), Has.Count.EqualTo(1));
+
+        page.Find(".kit-preset-undo").Click();
+        Assert.That(page.Find("#kit-preview-zen").TextContent, Does.Contain("50,000"));
+        Assert.That(page.FindAll(".kit-preset-undo"), Is.Empty);
+        Assert.That(this._plugin.CustomConfiguration, Is.EqualTo(saved));
+    }
+
+    /// <summary>
     /// The spot of a "walk to" step is chosen on the map; only its two numbers change.
     /// </summary>
     [Test]
@@ -188,6 +212,36 @@ public sealed class OnboardingStarterKitPageTests
         cut.Find("#kit-enabled").Change(false);
         Assert.That(cut.FindAll("#newcomer-preview-kit-off"), Has.Count.EqualTo(1));
         Assert.That(this._plugin.CustomConfiguration, Is.EqualTo(before), "Nothing is saved.");
+    }
+
+    /// <summary>
+    /// The previews of the page show the buff and the cash shop step only when players get them.
+    /// </summary>
+    /// <param name="isOn">Whether the item of the buff and the cash shop are switched on.</param>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ThePreviewsLeaveOutWhatIsSwitchedOffAsync([Values] bool isOn)
+    {
+        var effect = new HNMO.Persistence.BasicModel.MagicEffectDefinition();
+        effect.PowerUpDefinitions.Add(new HNMO.Persistence.BasicModel.PowerUpDefinition { TargetAttribute = HNMO.GameLogic.Attributes.Stats.TotalStrength, Boost = new HNMO.Persistence.BasicModel.PowerUpDefinitionValue() });
+        this._config.Items.Add(new HNMO.Persistence.BasicModel.ItemDefinition { Group = 13, Number = 43, Name = "Seal", IsActive = isOn, ConsumeEffect = effect });
+        this._config.CashShopConfiguration = new HNMO.Persistence.BasicModel.CashShopConfiguration();
+        using (var context = this._context.Services.GetRequiredService<IPersistenceContextProvider>().CreateNewContext())
+        {
+            var shop = context.CreateNew<PlugInConfiguration>();
+            shop.TypeId = typeof(HNMO.GameLogic.CashShop.CashShopFeaturePlugIn).GUID;
+            shop.IsActive = isOn;
+            this._config.PlugInConfigurations.Add(shop);
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var cut = this._context.Render<OnboardingStarterKit>();
+        cut.WaitForState(() => cut.FindAll("#newcomer-preview-website").Count > 0, LoadTimeout);
+
+        Assert.That(cut.FindAll("#kit-preview-buff"), Has.Count.EqualTo(isOn ? 1 : 0));
+        Assert.That(cut.Find("#newcomer-preview-website").TextContent.Contains("Open the cash shop", StringComparison.Ordinal), Is.EqualTo(isOn));
+        Assert.That(cut.Find("#newcomer-preview-website").TextContent.Contains("Seal for 60 minutes", StringComparison.Ordinal), Is.EqualTo(isOn));
+        Assert.That(cut.Find("[data-step='open-cash-shop']"), Is.Not.Null, "The host can still edit the step.");
     }
 
     /// <summary>

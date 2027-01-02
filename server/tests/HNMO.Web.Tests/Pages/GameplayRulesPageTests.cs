@@ -11,8 +11,10 @@ using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Moq;
+using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
@@ -22,6 +24,7 @@ using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Pages;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Tests.Mcp;
 
@@ -40,6 +43,10 @@ public sealed class GameplayRulesPageTests
     private PlugInConfiguration _combatPlugin = null!;
     private PlugInConfiguration _guildLimitsPlugin = null!;
     private PlugInConfiguration _playerRulesPlugin = null!;
+    private GameConfiguration _config = null!;
+    private Mock<IDataSource<GameConfiguration>> _configSource = null!;
+    private Mock<IContext> _settingsContext = null!;
+    private Mock<IPendingRestartCoordinator> _restartCoordinator = null!;
     private Mock<IServerProvider> _serverProvider = null!;
 
     /// <summary>Sets up bUnit context and plugin configurations.</summary>
@@ -81,11 +88,22 @@ public sealed class GameplayRulesPageTests
             config.PlugInConfigurations.Add(this._bonusPlugin);
             config.PlugInConfigurations.Add(this._combatPlugin);
             config.PlugInConfigurations.Add(this._guildLimitsPlugin);
+            var attackSpeedDef = setup.CreateNew<AttributeDefinition>(Stats.AttackSpeed.Id, "Attack Speed", string.Empty);
+            attackSpeedDef.MaximumValue = 200;
+            var magicSpeedDef = setup.CreateNew<AttributeDefinition>(Stats.MagicSpeed.Id, "Magic Speed", string.Empty);
+            magicSpeedDef.MaximumValue = 200;
+            config.Attributes.Add(attackSpeedDef);
+            config.Attributes.Add(magicSpeedDef);
             await setup.SaveChangesAsync().ConfigureAwait(false);
         }
 
-        var source = new Mock<IDataSource<GameConfiguration>>();
-        source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+        this._config = config;
+        this._settingsContext = new Mock<IContext>();
+        this._settingsContext.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        this._configSource = new Mock<IDataSource<GameConfiguration>>();
+        this._configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+        this._configSource.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(this._settingsContext.Object);
+        var source = this._configSource;
         var manager = new PlugInManager([], Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance, null, null);
         manager.RegisterPlugIn<IPlayerAttackRestrictionPlugIn, MapRulesPlugIn>();
         manager.RegisterPlugIn<IPeriodicTaskPlugIn, BonusEventsPlugIn>();
@@ -108,6 +126,8 @@ public sealed class GameplayRulesPageTests
         this._context.Services.AddSingleton(writes);
         this._context.Services.AddSingleton(source.Object);
         this._context.Services.AddSingleton(this._serverProvider.Object);
+        this._restartCoordinator = new Mock<IPendingRestartCoordinator>();
+        this._context.Services.AddSingleton(this._restartCoordinator.Object);
         this._context.Services.AddSingleton(Mock.Of<IToastService>());
         this._context.Services.AddSingleton(Mock.Of<ILogger<GameplayRules>>());
         this._context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
@@ -135,6 +155,27 @@ public sealed class GameplayRulesPageTests
             var saved = this._playerRulesPlugin.GetConfiguration<PlayerRulesConfiguration>(null)!;
             Assert.That(saved.RespawnSeconds, Is.EqualTo(12));
             Assert.That(saved.DisabledSkills, Is.EqualTo(new short[] { 41 }));
+        }, LoadTimeout);
+    }
+
+    /// <summary>The functions for players are off until the host switches them on, each for itself.</summary>
+    [Test]
+    public void SavesTheSwitchesOfThePlayerFunctions()
+    {
+        var cut = this._context.Render<GameplayRules>();
+        cut.WaitForAssertion(() => Assert.That(cut.Find("#gr-qol-killstreak").HasAttribute("checked"), Is.False), LoadTimeout);
+        Assert.That(cut.Find("#gr-qol-lowprice").HasAttribute("checked"), Is.False);
+        Assert.That(cut.Find("#gr-qol-pkcount").HasAttribute("checked"), Is.False);
+
+        cut.Find("#gr-qol-killstreak").Change(true);
+        cut.Find("#gr-qol-pkcount").Change(true);
+        cut.Find("#gr-player-save").Click();
+        cut.WaitForAssertion(() =>
+        {
+            var saved = this._playerRulesPlugin.GetConfiguration<PlayerRulesConfiguration>(null)!;
+            Assert.That(saved.KillStreakExperienceEnabled, Is.True);
+            Assert.That(saved.LowStorePriceWarningEnabled, Is.False);
+            Assert.That(saved.DefeatCountCommandEnabled, Is.True);
         }, LoadTimeout);
     }
 
@@ -252,6 +293,27 @@ public sealed class GameplayRulesPageTests
         {
             this._serverProvider.VerifyGet(p => p.Servers, Times.AtLeastOnce);
             serverMock.Verify(s => s.GetMapsAsync(), Times.AtLeastOnce);
+        }, LoadTimeout);
+    }
+
+    /// <summary>Defaults max attack &amp; magic speed to 200 without warning, and saving a higher value updates both AttributeDefinitions and flags restart required.</summary>
+    [Test]
+    public void SavesMaxAttackAndMagicSpeedAndMarksRestartRequired()
+    {
+        var cut = this._context.Render<GameplayRules>();
+        cut.WaitForAssertion(() => Assert.That(cut.Find("#gr-max-attack-speed").GetAttribute("value"), Is.EqualTo("200")), LoadTimeout);
+        Assert.That(cut.FindAll("#gr-max-attack-speed-warning"), Is.Empty);
+
+        cut.Find("#gr-max-attack-speed").Change("500");
+        cut.WaitForAssertion(() => Assert.That(cut.Find("#gr-max-attack-speed-warning"), Is.Not.Null), LoadTimeout);
+
+        cut.Find("#gr-player-save").Click();
+        cut.WaitForAssertion(() =>
+        {
+            Assert.That(this._config.Attributes.Single(a => a.Id == Stats.AttackSpeed.Id).MaximumValue, Is.EqualTo(500));
+            Assert.That(this._config.Attributes.Single(a => a.Id == Stats.MagicSpeed.Id).MaximumValue, Is.EqualTo(500));
+            this._settingsContext.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+            this._restartCoordinator.Verify(r => r.MarkRestartRequired("default", RestartRequiredDomain.Settings), Times.Once);
         }, LoadTimeout);
     }
 }

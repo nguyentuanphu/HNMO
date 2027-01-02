@@ -134,6 +134,11 @@ internal sealed class GameFiles : IDisposable
     {
     }
 
+    public GameFiles(string root, string? packsDirectory, ILogger? logger = null, GameFiles? baseFiles = null)
+        : this(root, string.IsNullOrWhiteSpace(packsDirectory) ? Path.Combine(Path.GetFullPath(root), "packs") : Path.GetFullPath(packsDirectory), logger, baseFiles, enumerateLoose: true, allowLooseFallback: false)
+    {
+    }
+
     private GameFiles(
         string root,
         string packsDirectory,

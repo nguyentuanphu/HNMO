@@ -86,21 +86,8 @@ public class ClientUpdaterHardeningTests
 
     internal static (byte[] PakBytes, byte[] ManifestBytes) BuildValidPak(byte[]? payloadOverride = null)
     {
-        var payload = payloadOverride ?? Encoding.UTF8.GetBytes("s6-sword-payload");
-        var indexBytes = Encoding.UTF8.GetBytes("INDEX-RECORD-BYTES");
-        var indexOffset = 24L + payload.Length;
-        var pakBytes = new byte[indexOffset + indexBytes.Length];
-        Encoding.ASCII.GetBytes("HNMOPAK1").CopyTo(pakBytes, 0);
-        BinaryPrimitives.WriteUInt32LittleEndian(pakBytes.AsSpan(8, 4), 1);
-        BinaryPrimitives.WriteUInt32LittleEndian(pakBytes.AsSpan(12, 4), 1);
-        BinaryPrimitives.WriteUInt64LittleEndian(pakBytes.AsSpan(16, 8), (ulong)indexOffset);
-        payload.CopyTo(pakBytes, 24);
-        indexBytes.CopyTo(pakBytes, (int)indexOffset);
-
-        var indexSha = Convert.ToHexString(SHA256.HashData(indexBytes)).ToLowerInvariant();
-        var manifestBytes = Encoding.UTF8.GetBytes(
-            $"{{\"schemaVersion\":1,\"format\":\"HNMOPAK1\",\"entryCount\":1,\"indexOffset\":{indexOffset},\"indexSha256\":\"{indexSha}\",\"pakSize\":{pakBytes.Length}}}");
-        return (pakBytes, manifestBytes);
+        var pakBytes = TestClientPacks.BuildPack(payloadOverride ?? Encoding.UTF8.GetBytes("s6-sword-payload"));
+        return (pakBytes, TestClientPacks.BuildManifest(pakBytes));
     }
 
     [Test]
@@ -455,6 +442,8 @@ public class ClientUpdaterHardeningTests
         var (goodPakBytes, goodPakManifestBytes) = BuildValidPak();
         var goodPakSigBytes = SignJsonDetached(_keyPair, _pubKeyPem, goodPakManifestBytes, PakRepairAndUpdater.PakSignDomain);
 
+        TestClientPacks.WriteOthers(clientDir);
+
         // Damage Data/hnmo.pak and delete Data/hnmo.pak.manifest.json.sig
         File.WriteAllBytes(Path.Combine(clientDir, "Data", "hnmo.pak"), "corrupt-pak"u8.ToArray());
         File.WriteAllBytes(Path.Combine(clientDir, "Data", "hnmo.pak.manifest.json"), goodPakManifestBytes);
@@ -743,6 +732,7 @@ public class ClientUpdaterHardeningTests
         try
         {
             // 1. Corrupt local pak & delete .sig -> Repair against real R2 hub layout with NO game server up (websiteUrl = null).
+            TestClientPacks.WriteOthers(clientDir);
             File.WriteAllBytes(Path.Combine(clientDir, "Data", "hnmo.pak"), "broken"u8.ToArray());
             var repairRes = await PakRepairAndUpdater.RepairAndVerifyAsync(
                 http,
@@ -757,6 +747,17 @@ public class ClientUpdaterHardeningTests
 
             // 2. Game server down or unsigned host transition (500, 404 .sig, 503 .sig, HttpRequestException, TaskCanceledException) -> all fall back cleanly to signed hub 1.0.9 zip!
             activeHubVersion = "1.0.9";
+
+            // Loose data of an installation from before the pak, and files of the player beside it. The update deletes
+            // none of them: the game reads the pak only (IsHiddenByPak in SeasonDataRoot.cpp) and the player's own files.
+            var besidePak = new[] { "Data/Item/old.bmd", "Data_S9/World96/old.map", "Data/Macro.txt", "Data/TexturePacks/mine/a.OZJ" };
+            foreach (var rel in besidePak)
+            {
+                var path = Path.Combine(clientDir, rel);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, rel);
+            }
+
             foreach (var failureMode in new[] { "500", "404-sig", "503-sig", "http-ex", "timeout" })
             {
                 File.WriteAllText(Path.Combine(clientDir, "version.txt"), "1.0.8");
@@ -773,6 +774,12 @@ public class ClientUpdaterHardeningTests
                 Assert.That(File.ReadAllBytes(Path.Combine(clientDir, "Data", "patch9.bin")), Is.EqualTo(patch9Bytes));
                 Assert.That(ClientHostUpdater.ReadLocalVersion(clientDir), Is.EqualTo("1.0.9"));
                 Assert.That(File.ReadAllText(Path.Combine(clientDir, "release-version.txt")), Is.EqualTo("1.0.9"));
+            }
+
+            Assert.That(File.ReadAllBytes(Path.Combine(clientDir, "Data", "hnmo.pak")), Is.EqualTo(pak9));
+            foreach (var rel in besidePak)
+            {
+                Assert.That(File.ReadAllText(Path.Combine(clientDir, rel)), Is.EqualTo(rel));
             }
 
             // 2b. RepairAndVerifyAsync with host manifest.json (200) + missing .sig (404) ALSO falls back cleanly to signed hub!

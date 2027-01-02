@@ -9,6 +9,8 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -16,7 +18,66 @@ namespace HNMO.ServerLauncher;
 
 internal static class Program
 {
-    private const string MutexName = @"Local\HNMO.Server.Launcher";
+    internal static string SingleInstanceMutexName(string rootDir)
+    {
+        var normalized = Path.GetFullPath(rootDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).ToLowerInvariant();
+        byte[] digest;
+        using (var sha = SHA256.Create())
+        {
+            digest = sha.ComputeHash(Encoding.UTF8.GetBytes(normalized));
+        }
+
+        var hash = BitConverter.ToString(digest, 0, 8).Replace("-", string.Empty);
+        return $@"Local\HNMO.Server.Launcher.{hash}";
+    }
+
+    internal static string QuoteWindowsArgument(string arg)
+    {
+        if (string.IsNullOrEmpty(arg))
+        {
+            return "\"\"";
+        }
+
+        if (arg.IndexOfAny(new[] { ' ', '\t', '\n', '\v', '"' }) < 0)
+        {
+            return arg;
+        }
+
+        var sb = new StringBuilder();
+        sb.Append('"');
+        int backslashes = 0;
+        foreach (char c in arg)
+        {
+            if (c == '\\')
+            {
+                backslashes++;
+            }
+            else if (c == '"')
+            {
+                sb.Append('\\', (backslashes * 2) + 1);
+                sb.Append('"');
+                backslashes = 0;
+            }
+            else
+            {
+                if (backslashes > 0)
+                {
+                    sb.Append('\\', backslashes);
+                    backslashes = 0;
+                }
+
+                sb.Append(c);
+            }
+        }
+
+        if (backslashes > 0)
+        {
+            sb.Append('\\', backslashes * 2);
+        }
+
+        sb.Append('"');
+        return sb.ToString();
+    }
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool AllocConsole();
@@ -31,13 +92,12 @@ internal static class Program
             AllocConsole();
         }
 
-        using var singleInstance = new Mutex(initiallyOwned: true, MutexName, out bool createdNew);
+        string rootDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        using var singleInstance = new Mutex(initiallyOwned: true, SingleInstanceMutexName(rootDir), out bool createdNew);
         if (!createdNew && !LauncherGuard.IsPassthroughCliCommand(args))
         {
             return (int)LauncherExitCode.Ok;
         }
-
-        string rootDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var outcome = LauncherGuard.Evaluate(
             rootDir,
             isNetworkDrive: path =>
@@ -74,16 +134,24 @@ internal static class Program
                 CreateNoWindow = !wantsConsole,
             };
 
+            var arguments = new StringBuilder();
             if (outcome.TargetDotnetPath is not null)
             {
-                psi.ArgumentList.Add(outcome.TargetBinaryPath!);
-                psi.Environment["DOTNET_ROOT"] = Path.GetDirectoryName(outcome.TargetDotnetPath)!;
+                arguments.Append(QuoteWindowsArgument(outcome.TargetBinaryPath!));
+                psi.EnvironmentVariables["DOTNET_ROOT"] = Path.GetDirectoryName(outcome.TargetDotnetPath)!;
             }
 
             foreach (string arg in args)
             {
-                psi.ArgumentList.Add(arg);
+                if (arguments.Length > 0)
+                {
+                    arguments.Append(' ');
+                }
+
+                arguments.Append(QuoteWindowsArgument(arg));
             }
+
+            psi.Arguments = arguments.ToString();
 
             using var child = Process.Start(psi);
             if (child is null)

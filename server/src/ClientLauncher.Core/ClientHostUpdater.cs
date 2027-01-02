@@ -54,6 +54,25 @@ public static class ClientHostUpdater
     }
 
     /// <summary>
+    /// Returns the folder whose game is played: the updated files beside a macOS app, or the app itself if there are none
+    /// or if the player has installed a newer app since.
+    /// </summary>
+    /// <param name="installedRoot">The client folder inside the app.</param>
+    /// <param name="updateRoot">The folder of the updated files.</param>
+    /// <returns>One of the two folders.</returns>
+    public static string ResolveActiveRoot(string installedRoot, string updateRoot)
+    {
+        var hasUpdatedFiles = !string.Equals(updateRoot, installedRoot, StringComparison.Ordinal)
+            && (File.Exists(Path.Combine(updateRoot, "Data", ClientPacks.Names[0])) || Directory.Exists(Path.Combine(updateRoot, "HNMO-game.app")));
+        return hasUpdatedFiles
+            && PakRepairAndUpdater.CompareVersions(
+                PakRepairAndUpdater.ReadInstalledClientVersion(updateRoot),
+                PakRepairAndUpdater.ReadInstalledClientVersion(installedRoot)) >= 0
+                ? updateRoot
+                : installedRoot;
+    }
+
+    /// <summary>
     /// Builds the manifest query URL for the current OS and CPU architecture (<c>platform=macos&amp;arch=arm64|x64</c>).
     /// </summary>
     /// <param name="server">Selected server entry.</param>
@@ -321,15 +340,17 @@ public static class ClientHostUpdater
     /// <param name="httpClient">HTTP client used for downloading payloads.</param>
     /// <param name="progress">Optional progress callback (<c>0..1</c>).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="installedRoot">Optional read-only installation beside <paramref name="clientRoot"/>, from which unchanged files are copied.</param>
     /// <returns><c>true</c> if update and optional bundle re-signing succeeded.</returns>
     public static async Task<bool> ApplyAndResealAsync(
         string clientRoot,
         ClientUpdatePlan plan,
         HttpClient httpClient,
         Action<double>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? installedRoot = null)
     {
-        var applied = await PakRepairAndUpdater.ExecuteUpdateAsync(clientRoot, plan, httpClient, progress, cancellationToken)
+        var applied = await PakRepairAndUpdater.ExecuteUpdateAsync(clientRoot, plan, httpClient, progress, cancellationToken, installedRoot)
             .ConfigureAwait(false);
 
         if (applied && OperatingSystem.IsMacOS())

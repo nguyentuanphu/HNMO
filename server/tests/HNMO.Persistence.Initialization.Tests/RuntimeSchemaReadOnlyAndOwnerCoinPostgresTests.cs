@@ -116,6 +116,7 @@ internal sealed class RuntimeSchemaReadOnlyAndOwnerCoinPostgresTests
     /// </summary>
     /// <returns>The task.</returns>
     [Test]
+    [Timeout(180_000)]
     public async Task RuntimeStores_NonOwnerRoleExecutesZeroDdlAndZero42501AfterOwnerBootstrapAsync()
     {
         HNMO.PlugIns.JsonConverterRegistry.RegisterConverter(new HNMO.Persistence.EntityFramework.Json.BinaryAsHexJsonConverter());
@@ -235,6 +236,7 @@ internal sealed class RuntimeSchemaReadOnlyAndOwnerCoinPostgresTests
     /// </summary>
     /// <returns>The task.</returns>
     [Test]
+    [Timeout(180_000)]
     public async Task RuntimeStores_MissingTables_NonOwnerRefusesBeforeExecutingForbiddenDdlAsync()
     {
         var dbName = $"hnmo_miss_{Guid.NewGuid():N}"[..24];
@@ -292,6 +294,7 @@ internal sealed class RuntimeSchemaReadOnlyAndOwnerCoinPostgresTests
     /// </summary>
     /// <returns>The task.</returns>
     [Test]
+    [Timeout(180_000)]
     public async Task CoinLeftovers_CrashBetweenPrepareAndCommit_OldLoginVsSeasonLogin_BothDirectionsAsync()
     {
         HNMO.PlugIns.JsonConverterRegistry.RegisterConverter(new HNMO.Persistence.EntityFramework.Json.BinaryAsHexJsonConverter());
@@ -475,9 +478,28 @@ internal sealed class RuntimeSchemaReadOnlyAndOwnerCoinPostgresTests
         }
 
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Could not start {exe}.");
-        var stdout = proc.StandardOutput.ReadToEnd();
-        var stderr = proc.StandardError.ReadToEnd();
-        if (!proc.WaitForExit(60_000) || proc.ExitCode != 0)
+        // Drain stdout/stderr concurrently with a bounded wait: on Windows, pg_ctl's background
+        // postgres.exe grandchild can inherit redirected pipe handles and cause synchronous ReadToEnd()
+        // to block indefinitely after pg_ctl itself exits.
+        var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+        var stderrTask = proc.StandardError.ReadToEndAsync();
+        if (!proc.WaitForExit(60_000))
+        {
+            try
+            {
+                proc.Kill(entireProcessTree: true);
+            }
+            catch (InvalidOperationException)
+            {
+            }
+
+            throw new TimeoutException($"{toolName} did not exit within 60s.");
+        }
+
+        _ = Task.WhenAll(stdoutTask, stderrTask).Wait(5_000);
+        var stdout = stdoutTask.IsCompletedSuccessfully ? stdoutTask.Result : string.Empty;
+        var stderr = stderrTask.IsCompletedSuccessfully ? stderrTask.Result : string.Empty;
+        if (proc.ExitCode != 0)
         {
             throw new InvalidOperationException($"{toolName} exited with {proc.ExitCode}: {stdout}\n{stderr}");
         }

@@ -641,4 +641,32 @@ public sealed class S9MatchingAndStoreSearchTests
             return this._tags.GetValueOrDefault(serial);
         }
     }
+
+    /// <summary>Currency name lookup runs inside <see cref="CultureHelper.SetTemporaryCulture"/> with the searching player's culture.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task StoreSearchResolvesCurrencyNameWithPlayerCultureAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        var bless = new BasicModel.ItemDefinition { Name = "Jewel of Bless", Group = 14, Number = 13, Width = 1, Height = 1, Durability = 1 };
+        context.Configuration.Items.Add(bless);
+        var seller = await PlayerAsync(context, 100).ConfigureAwait(false);
+        var buyer = await PlayerAsync(context, 100).ConfigureAwait(false);
+        buyer.Culture = System.Globalization.CultureInfo.GetCultureInfo("vi");
+        await AddForSaleAsync(seller, bless, InventoryConstants.FirstStoreItemSlotIndex, 10).ConfigureAwait(false);
+        seller.ShopStorage!.StoreOpen = true;
+
+        var previousCulture = System.Globalization.CultureInfo.CurrentUICulture;
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("en");
+        try
+        {
+            var (hits, total) = await S9StoreSearchService.SearchAsync(buyer, "bless").ConfigureAwait(false);
+            Assert.That(total, Is.EqualTo(1));
+            Assert.That(hits[0].Currency, Is.Not.Empty);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = previousCulture;
+        }
+    }
 }

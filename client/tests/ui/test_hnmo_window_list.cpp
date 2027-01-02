@@ -57,7 +57,13 @@ TEST_CASE("every HNMO window document has an opener in the window menu [ui][hnmo
         std::ifstream stream(file.path(), std::ios::binary);
         const std::string text{std::istreambuf_iterator<char>(stream), {}};
         if (text.find("template=\"hnmo_window\"") != std::string::npos)
-            documents.insert(file.path().stem().string());
+        {
+            const std::string stem = file.path().stem().string();
+            // Opened from context menu / NPC shop rather than the U window menu.
+            if (stem == "equipment_inspect_window" || stem == "npc_buyback_window")
+                continue;
+            documents.insert(stem);
+        }
     }
     CHECK(documents.size() >= 24);
 

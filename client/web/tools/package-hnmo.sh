@@ -782,12 +782,12 @@ case "$RUNTIME" in
     mkdir -p "$OUT/launcher"
     cp "$WEB/tools/hnmo/launcher/hnmo-tray.ps1" "$WEB/tools/hnmo/launcher/start-hidden.vbs" "$OUT/launcher/"
     if [ "$RUNTIME" = "win-x64" ] || [ "$RUNTIME" = "portable" ]; then
-      dotnet publish "$WEB/tray/HNMO.Tray.csproj" -c Release -r win-x64 --no-self-contained -o "$OUT/launcher/" -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false "${HNMO_PACKAGED_PROPS[@]}" -p:SatelliteResourceLanguages=en%3Bvi
-      rm -f "$OUT/launcher/"*.pdb
+      dotnet publish "$WEB/tray/HNMO.Tray.csproj" -c Release -r win-x64 --self-contained -o "$OUT/launcher/" -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false "${HNMO_PACKAGED_PROPS[@]}" -p:SatelliteResourceLanguages=en%3Bvi
+      rm -f "$OUT/launcher/"*.pdb "$OUT/launcher/"*.xml
       if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ] && [ -f "$OUT/launcher/Start HNMO.dll" ]; then
         echo "Obfuscating tray launcher (Obfuscar)"
         TRAY_SEARCH_FILE="$BUILD_META_DIR/tray-search.txt"
-        (dotnet msbuild "$WEB/tray/HNMO.Tray.csproj" -p:Configuration=Release -p:RuntimeIdentifier=win-x64 -p:SelfContained=false -t:ResolveReferences -getItem:ReferencePath -v:q -nologo \
+        (dotnet msbuild "$WEB/tray/HNMO.Tray.csproj" -p:Configuration=Release -p:RuntimeIdentifier=win-x64 -p:SelfContained=true -t:ResolveReferences -getItem:ReferencePath -v:q -nologo \
           | python3 -c 'import json,os,sys; raw=sys.stdin.read(); i=raw.find("{"); data=json.loads(raw[i:]) if i>=0 else {}; items=data.get("Items",{}).get("ReferencePath",[]); print("\n".join(sorted({os.path.dirname(p["FullPath"]) for p in items if p.get("FullPath")})))' \
           > "$TRAY_SEARCH_FILE") || : > "$TRAY_SEARCH_FILE"
         node "$OBF_RUNNER" --config "$WEB/tools/hnmo/obfuscar-tray.xml.in" --in-dir "$OUT/launcher" --net-major "$NET_MAJOR" --desktop --search-file "$TRAY_SEARCH_FILE"
@@ -874,6 +874,35 @@ fi
 # HNMO.zip and HNMO-macos.zip are made by the workflow, which should run this same script on them.
 python3 "$WEB/tools/hnmo/check-s9-leak.py" --reject-editor-files --require-s9-gfx "$OUT"
 
+# Optional 1.1.0 clean root layout (SO-HVR-02) and pre-seeded pgdata-template (SO-HVR-04) — applied BEFORE
+# manifest generation and signing so manifest.json, HNMO.integrity.json, and signatures match the final paths.
+# Default stays off (HNMO_CLEAN_ROOT_LAYOUT=0) until switched on.
+if [ "${HNMO_BUILD_PGDATA_TEMPLATE:-0}" = 1 ]; then
+  PG_TEMPLATE_BIN="${POSTGRES_DIR:+$POSTGRES_DIR/bin}"
+  PG_TEMPLATE_BIN="${PG_TEMPLATE_BIN:-${POSTGRES_BIN:-/usr/lib/postgresql/16/bin}}"
+  if [ -x "$PG_TEMPLATE_BIN/initdb" ]; then
+    bash "$WEB/tools/hnmo/build-pgdata-template.sh" "$PG_TEMPLATE_BIN" "$OUT/pgdata-template" "$HNMO_VERSION"
+  fi
+fi
+
+if [ "${HNMO_CLEAN_ROOT_LAYOUT:-0}" = 1 ]; then
+  echo "Applying 1.1.0 clean root layout (HNMO Server.exe + app/ + save/)"
+  mkdir -p "$OUT/app"
+  for item in server web postgres pgdata-template runtime licenses launcher README.txt Data; do
+    if [ -e "$OUT/$item" ]; then
+      mv "$OUT/$item" "$OUT/app/"
+    fi
+  done
+  rm -f "$OUT/Start HNMO.bat" "$OUT/app/launcher/"WebView2*.xml "$OUT/app/launcher/"*.xml
+  if [ -f "$OUT/app/README.txt" ]; then
+    sed -i 's/double-click "Start HNMO.bat"/double-click "HNMO Server.exe"/g; s/Bấm đúp "Start HNMO.bat"/Bấm đúp "HNMO Server.exe"/g' "$OUT/app/README.txt"
+  fi
+  if [[ "$RUNTIME" == win-* ]] && [ -f "$WEB/tools/hnmo/launcher-stub/HNMO.Server.Launcher.csproj" ]; then
+    dotnet publish "$WEB/tools/hnmo/launcher-stub/HNMO.Server.Launcher.csproj" -c Release -o "$OUT/" -p:DebugType=none -p:DebugSymbols=false
+    rm -f "$OUT/"*.pdb "$OUT/HNMO Server.dll" "$OUT/HNMO Server.runtimeconfig.json" "$OUT/HNMO Server.deps.json"
+  fi
+fi
+
 # The update manifest (every file with its size and SHA-256), for the updater: it downloads only the files that changed
 # (owner, 2026-11-21). Written after everything else is in place.
 python3 "$WEB/tools/write-update-manifest.py" "$OUT" "$HNMO_VERSION" "$STAMP" --build-metadata "$BUILD_META"
@@ -925,34 +954,4 @@ TOTAL_FILES="$(find "$OUT" -type f | wc -l | tr -d ' ')"
 TOTAL_MB="$(du -sm "$OUT" | awk '{print $1}')"
 printf '  %-16s %10s %10s\n' "TOTAL" "$TOTAL_FILES" "${mb:-$TOTAL_MB} MB"
 
-# Optional 1.1.0 clean root layout (SO-HVR-02) and pre-seeded pgdata-template (SO-HVR-04).
-if [ "${HNMO_BUILD_PGDATA_TEMPLATE:-0}" = 1 ]; then
-  PG_TEMPLATE_BIN="${POSTGRES_DIR:+$POSTGRES_DIR/bin}"
-  PG_TEMPLATE_BIN="${PG_TEMPLATE_BIN:-${POSTGRES_BIN:-/usr/lib/postgresql/16/bin}}"
-  if [ -x "$PG_TEMPLATE_BIN/initdb" ]; then
-    bash "$WEB/tools/hnmo/build-pgdata-template.sh" "$PG_TEMPLATE_BIN" "$OUT/pgdata-template" "$HNMO_VERSION"
-  fi
-fi
-
-if [ "${HNMO_CLEAN_ROOT_LAYOUT:-0}" = 1 ]; then
-  echo "Applying 1.1.0 clean root layout (HNMO Server.exe + app/ + data/)"
-  mkdir -p "$OUT/app" "$OUT/data/pgdata" "$OUT/data/packs" "$OUT/data/backups" "$OUT/data/updates" "$OUT/data/logs" "$OUT/data/config"
-  for item in server web postgres pgdata-template runtime licenses launcher manifest.json manifest.json.sig version.json README.txt; do
-    if [ -e "$OUT/$item" ]; then
-      mv "$OUT/$item" "$OUT/app/"
-    fi
-  done
-  if [ -d "$OUT/Data/packs" ]; then
-    mv "$OUT/Data/packs/"* "$OUT/data/packs/" 2>/dev/null || true
-    rmdir "$OUT/Data/packs" 2>/dev/null || true
-  fi
-  if [ -d "$OUT/Data" ]; then
-    mv "$OUT/Data" "$OUT/app/Data"
-  fi
-  rm -f "$OUT/Start HNMO.bat"
-  if [ -f "$WEB/tools/hnmo/launcher-stub/HNMO.Server.Launcher.csproj" ]; then
-    dotnet publish "$WEB/tools/hnmo/launcher-stub/HNMO.Server.Launcher.csproj" -c Release -r win-x64 --no-self-contained -o "$OUT/" -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false
-    rm -f "$OUT/"*.pdb
-  fi
-fi
 echo "Done: $OUT"

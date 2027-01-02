@@ -137,6 +137,31 @@ internal class FinalAccountDeletionPostgreSqlTests : PlayerPostgreSqlTestBase
         Assert.That(await this.ScalarAsync(season, "SELECT count(*) FROM hnmo.player_feature_state WHERE feature <> 'gm.permissions'").ConfigureAwait(false), Is.EqualTo(3), "the rows of test01");
     }
 
+    /// <summary>A login which may not open the database of another season gets told so, and nothing is deleted.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task RefusedAccessIsToldApartFromADatabaseWhichIsAwayAsync()
+    {
+        var role = "hnmo_refused_" + Guid.NewGuid().ToString("N")[..8];
+        var password = Guid.NewGuid().ToString("N");
+        await ExecuteAsync(this.Server, $"CREATE ROLE {role} LOGIN PASSWORD '{password}' IN ROLE CURRENT_USER; REVOKE CONNECT ON DATABASE \"{this.NameOf(HnmoSeasonInstance.Classic)}\" FROM PUBLIC, CURRENT_USER;").ConfigureAwait(false);
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(this.ConnectionOf(null)) { Username = role, Password = password }.ConnectionString;
+            var result = await new PostgresFinalAccountDeletion(connection, NullLogger<PostgresFinalAccountDeletion>.Instance).DeleteAsync(Login).ConfigureAwait(false);
+
+            Assert.That((result.Obstacle, result.HasDeleted), Is.EqualTo((FinalAccountDeletionObstacle.AccessRefused, false)));
+            foreach (var season in Seasons.Append(null))
+            {
+                Assert.That(await this.HasAccountAsync(season).ConfigureAwait(false), Is.True);
+            }
+        }
+        finally
+        {
+            await ExecuteAsync(this.Server, $"DROP ROLE {role}").ConfigureAwait(false);
+        }
+    }
+
     /// <summary>When a later season can't be changed, the shared account stays, and the next try goes on.</summary>
     /// <returns>A task.</returns>
     [Test]

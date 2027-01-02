@@ -4,6 +4,7 @@
 
 #include "Core/Math/ZzzMathLib.h"
 #include "Core/Utilities/Log/MuLogger.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "Render/Models/Gltf/SkinnedModel.h"
 #include "Render/Models/ZzzBMD.h"
 
@@ -364,6 +365,8 @@ private:
     BMD& model_;
     const std::filesystem::path& file_;
     const std::map<int, Data::Models::ActionClip>& actions_;
+    // The file's bytes, which data_ points into: they must outlive it.
+    std::vector<std::uint8_t> bytes_;
     std::unique_ptr<cgltf_data, CgltfDeleter> data_;
     const cgltf_skin* skin_ = nullptr;
     std::shared_ptr<SkinnedModel> skinned_ = std::make_shared<SkinnedModel>();
@@ -378,10 +381,10 @@ private:
 
     bool Parse(std::string& reason)
     {
-        const std::string path = file_.string();
         cgltf_options options{};
         cgltf_data* data = nullptr;
-        if (cgltf_parse_file(&options, path.c_str(), &data) != cgltf_result_success)
+        if (!Data::SeasonData::ReadPakOrDiskBytes(file_.wstring(), bytes_) || bytes_.empty() ||
+            cgltf_parse(&options, bytes_.data(), bytes_.size(), &data) != cgltf_result_success)
         {
             reason = "it is no glTF file that can be read";
             return false;
@@ -396,7 +399,7 @@ private:
                 return false;
             }
         }
-        if (cgltf_load_buffers(&options, data, path.c_str()) != cgltf_result_success)
+        if (cgltf_load_buffers(&options, data, nullptr) != cgltf_result_success)
         {
             reason = "its buffers cannot be read";
             return false;

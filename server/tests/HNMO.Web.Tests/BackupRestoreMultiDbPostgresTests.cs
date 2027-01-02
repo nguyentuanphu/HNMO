@@ -45,8 +45,18 @@ public sealed class BackupRestoreMultiDbPostgresTests
         this._port = builder.Port > 0 ? builder.Port : 5432;
         this._username = string.IsNullOrWhiteSpace(builder.Username) ? "postgres" : builder.Username;
         this._password = builder.Password ?? string.Empty;
-        this._psql = ResolvePostgresBinary("psql");
-        this._pgDump = ResolvePostgresBinary("pg_dump");
+        var (binFolder, skipReason) = HNMO.Tests.PostgresToolLocator
+            .FindProgramsAsync(baseConn, requirePsql: true)
+            .GetAwaiter()
+            .GetResult();
+        if (binFolder is null)
+        {
+            HNMO.Tests.PostgresToolLocator.FailOnCiOrIgnore(skipReason);
+        }
+
+        var ext = OperatingSystem.IsWindows() ? ".exe" : string.Empty;
+        this._psql = Path.Combine(binFolder!, "psql" + ext);
+        this._pgDump = Path.Combine(binFolder!, "pg_dump" + ext);
     }
 
     /// <summary>
@@ -309,37 +319,111 @@ public sealed class BackupRestoreMultiDbPostgresTests
         }
     }
 
-    private static string ResolvePostgresBinary(string tool)
+    /// <summary>
+    /// Verifies that an open prepared transaction in a season database (<c>hnmo_classic</c>) causes restore to refuse
+    /// before anything is dropped or overwritten.
+    /// </summary>
+    /// <returns>The async test task.</returns>
+    [Test]
+    public async Task OpenPreparedTransactionInSeasonDb_RefusesRestoreBeforeDroppingAnythingAsync()
     {
-        var fileName = OperatingSystem.IsWindows() ? tool + ".exe" : tool;
-        var envBin = Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES_BIN");
-        if (!string.IsNullOrWhiteSpace(envBin))
+        var workDir = Path.Combine(Path.GetTempPath(), "hnmo-web-pg-open-xact-" + Guid.NewGuid().ToString("N"));
+        var saveDir = Path.Combine(workDir, "save");
+        Directory.CreateDirectory(saveDir);
+        const string Gid = "hnmo_test_open_classic_row56";
+
+        try
         {
-            var explicitPath = Path.Combine(envBin, fileName);
-            if (File.Exists(explicitPath))
+            await this.RecreateCleanDatabasesAsync(["hnmo", "hnmo_classic"], dropOnly: ["hnmo_s9", "hnmo_arena", "classic"]).ConfigureAwait(false);
+            await this.ExecSqlAsync("hnmo", "CREATE TABLE s6_state (id INT PRIMARY KEY, label TEXT); INSERT INTO s6_state VALUES (1, 'LIVE_S6');").ConfigureAwait(false);
+            await this.ExecSqlAsync("hnmo_classic", "CREATE TABLE classic_state (id INT PRIMARY KEY, label TEXT); INSERT INTO classic_state VALUES (1, 'LIVE_CLASSIC');").ConfigureAwait(false);
+
+            var liveMarker = Path.Combine(saveDir, "live-marker.txt");
+            await File.WriteAllTextAsync(liveMarker, "BACKUP_SAVE").ConfigureAwait(false);
+            var dump = Path.Combine(workDir, "valid-multi.sql");
+            await File.WriteAllTextAsync(
+                dump,
+                """
+                -- HNMO_DB_BEGIN hnmo
+                CREATE TABLE s6_state (id INT PRIMARY KEY, label TEXT);
+                INSERT INTO s6_state VALUES (1, 'FROM_BACKUP_S6');
+                -- HNMO_DB_END hnmo
+                -- HNMO_DB_BEGIN hnmo_classic
+                CREATE TABLE classic_state (id INT PRIMARY KEY, label TEXT);
+                INSERT INTO classic_state VALUES (1, 'FROM_BACKUP_CLASSIC');
+                -- HNMO_DB_END hnmo_classic
+                """).ConfigureAwait(false);
+            var backup = ControlOperations.CreateBackupZip(saveDir, dump, utcNow: new DateTimeOffset(2026, 12, 17, 6, 20, 0, TimeSpan.Zero));
+            File.Delete(dump);
+            await File.WriteAllTextAsync(liveMarker, "LIVE_SAVE").ConfigureAwait(false);
+
+            await this.ExecSqlAsync("hnmo_classic", $"BEGIN; UPDATE classic_state SET label = 'PENDING' WHERE id = 1; PREPARE TRANSACTION '{Gid}';").ConfigureAwait(false);
+
+            var thrown = await CatchExceptionAsync(() =>
+                DatabaseRestoreCoordinator.ExecuteBackupRestoreAfterStopAsync(
+                    saveDir,
+                    backup.FileName,
+                    InstallIdChoice.KeepThisFolder,
+                    hasDatabaseSql: true,
+                    this._psql,
+                    this._pgDump,
+                    ensureDatabaseRunningAsync: null,
+                    this._port,
+                    this._password,
+                    restrictDirectory: null,
+                    restrictFile: null,
+                    onActiveRunChanged: null,
+                    NullLogger.Instance,
+                    CancellationToken.None,
+                    this._host,
+                    this._username)).ConfigureAwait(false);
+
+            Assert.That(thrown, Is.TypeOf<InvalidOperationException>());
+            Assert.That(thrown!.Message, Does.Contain("hnmo_classic"));
+            Assert.That(await File.ReadAllTextAsync(liveMarker).ConfigureAwait(false), Is.EqualTo("LIVE_SAVE"));
+            Assert.That(await this.QueryScalarAsync("hnmo", "SELECT label FROM s6_state;").ConfigureAwait(false), Is.EqualTo("LIVE_S6"));
+            Assert.That(await this.QueryScalarAsync("hnmo_classic", "SELECT label FROM classic_state;").ConfigureAwait(false), Is.EqualTo("LIVE_CLASSIC"));
+        }
+        finally
+        {
+            try
             {
-                return explicitPath;
+                await this.ExecSqlAsync("hnmo_classic", $"ROLLBACK PREPARED '{Gid}';").ConfigureAwait(false);
+            }
+            catch
+            {
+            }
+
+            await this.RecreateCleanDatabasesAsync([], dropOnly: ["hnmo", "hnmo_classic"]).ConfigureAwait(false);
+            try
+            {
+                Directory.Delete(workDir, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
             }
         }
+    }
 
-        if (OperatingSystem.IsLinux())
-        {
-            foreach (var version in new[] { "17", "16", "15", "14" })
-            {
-                var p = Path.Combine($"/usr/lib/postgresql/{version}/bin", fileName);
-                if (File.Exists(p))
-                {
-                    return p;
-                }
-            }
+    /// <summary>
+    /// Verifies that <see cref="DatabaseRestoreCoordinator.SplitDatabaseDumpSections"/> accepts custom <c>baseDatabaseName</c>
+    /// allowlists when passed explicitly.
+    /// </summary>
+    [Test]
+    public void SplitDatabaseDumpSections_AcceptsCustomBaseDatabaseName()
+    {
+        const string Dump = """
+            -- HNMO_DB_BEGIN myhost
+            SELECT 1;
+            -- HNMO_DB_END myhost
+            -- HNMO_DB_BEGIN myhost_classic
+            SELECT 2;
+            -- HNMO_DB_END myhost_classic
+            """;
 
-            if (File.Exists($"/usr/bin/{fileName}"))
-            {
-                return $"/usr/bin/{fileName}";
-            }
-        }
-
-        return fileName;
+        var sections = DatabaseRestoreCoordinator.SplitDatabaseDumpSections(Dump, baseDatabaseName: "myhost");
+        Assert.That(sections?.Select(s => s.Database), Is.EqualTo(new[] { "myhost", "myhost_classic" }));
+        Assert.Throws<InvalidDataException>(() => DatabaseRestoreCoordinator.SplitDatabaseDumpSections(Dump));
     }
 
     private static async Task<Exception?> CatchExceptionAsync(Func<Task> action)

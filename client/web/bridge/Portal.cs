@@ -185,6 +185,9 @@ internal sealed class Portal(
         app.MapPost("/portal/account/live/spectate", (Func<HttpContext, Task>)(context => portal.LiveSpectateAsync(context))).RequireRateLimiting("per-visitor");
         app.MapGet("/portal/afk-companion/status", (Func<HttpContext, Task<IResult>>)(context => portal.AfkCompanionStatusAsync(context))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/afk-companion/action", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteJsonAsync(context, HttpMethod.Post, "portal/afk-companion/action", "AFK companion"))).RequireRateLimiting("per-visitor");
+        app.MapGet("/portal/afk-companion/loot-filters", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteGetAsync(context, "portal/afk-companion/loot-filters", requireSession: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/afk-companion/loot-filters", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteJsonAsync(context, HttpMethod.Post, "portal/afk-companion/loot-filters", "AFK companion loot filters"))).RequireRateLimiting("per-visitor");
+        app.MapDelete("/portal/afk-companion/loot-filters", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteJsonAsync(context, HttpMethod.Delete, "portal/afk-companion/loot-filters", "AFK companion loot filters"))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/gift-box/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/gift-box/state", "Gift box", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/gift-box/collect", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/gift-box/collect", "Gift box", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/register", portal.RegisterWithoutAddressAsync).RequireRateLimiting(authPolicy);
@@ -3002,6 +3005,33 @@ internal sealed class Portal(
     /// Returns <c>null</c> when no per-season file exists so <see cref="PortalOptions.SecondaryApiKeys"/>
     /// or the primary key file can apply as fallback.
     /// </summary>
+    /// <summary>
+    /// Maps a default <c>../save</c> or <c>../save/...</c> path to the real root <c>save/</c> folder when running
+    /// inside a tidy 1.1.0 layout (<c>&lt;root&gt;/app/web/</c>). Leaves flat 1.0.9 paths and custom paths unchanged.
+    /// </summary>
+    internal static string ResolveSaveRelativePath(string contentRoot, string? tidyDataDir, string configuredPath)
+    {
+        if (string.IsNullOrWhiteSpace(tidyDataDir) || string.IsNullOrWhiteSpace(configuredPath))
+        {
+            return configuredPath;
+        }
+
+        var trimmed = configuredPath.Trim().Replace('\\', '/');
+        if (string.Equals(trimmed, "../save", StringComparison.OrdinalIgnoreCase))
+        {
+            return Path.GetRelativePath(contentRoot, tidyDataDir);
+        }
+
+        const string prefix = "../save/";
+        if (trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return Path.GetRelativePath(contentRoot, Path.Combine(tidyDataDir, trimmed[prefix.Length..]));
+        }
+
+        return configuredPath;
+    }
+
+    /// <summary>Reads the per-season website API key file next to the primary key (for <c>s9</c>, <c>arena</c>, <c>classic</c>).</summary>
     /// <param name="season">Raw or canonical season key.</param>
     /// <param name="options">Portal options supplying <see cref="PortalOptions.ApiKeyFile"/>.</param>
     /// <param name="contentRoot">Bridge content root directory.</param>
@@ -3082,6 +3112,9 @@ internal sealed class Portal(
         try
         {
             using var outbound = this.ApiRequest(HttpMethod.Get, upstreamPath, apiKey: effectiveApiKey, baseUrl: targetBaseUrl);
+
+            // The game server limits each visitor; without the address, all visitors of the website would share one limit.
+            outbound.Headers.TryAddWithoutValidation("X-HNMO-Client-Address", context.Connection.RemoteIpAddress?.ToString());
             if (session is not null)
             {
                 outbound.Headers.TryAddWithoutValidation("X-HNMO-Player-Login", session.LoginName);

@@ -186,7 +186,7 @@ const game = <T>(page: Page, read: (g: EffectsGame) => T): Promise<T> => page.ev
 
 async function goHunting(page: Page): Promise<void> {
   await moveAndLand(page, 'lorencia');
-  for (const goal of [{ x: 150, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 72 }]) {
+  for (const goal of [{ x: 134, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 72 }]) {
     await page.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), goal);
     await expect.poll(() => game(page, (g) => g.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
   }

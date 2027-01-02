@@ -391,7 +391,8 @@ LookProfileLoadResult LoadLookProfileFile(const std::filesystem::path& file)
     // checked (an inaccessible folder) is read, and the read reports the failure.
     const bool inPak = Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(file.wstring());
     std::error_code error;
-    if (!inPak && !std::filesystem::exists(file, error) && !error)
+    if (!inPak && (Data::SeasonData::IsHiddenByPak(file.wstring()) ||
+                   (!std::filesystem::exists(file, error) && !error)))
     {
         IssueList(source, result.issues).Warning("", "not found, the built-in values apply");
         return result;

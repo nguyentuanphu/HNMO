@@ -174,29 +174,65 @@ public static class ServerDirectoryClient
             ? n.GetString()!.Trim()
             : host;
 
-        var season = UriSchemeRegistrar.NormalizeSeason(
-            item.TryGetProperty("season", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null);
+        var seasonKeys = new List<string>();
+        if (item.TryGetProperty("seasons", out var seasonsArr) && seasonsArr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var sEl in seasonsArr.EnumerateArray())
+            {
+                if (sEl.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(sEl.GetString()))
+                {
+                    var norm = UriSchemeRegistrar.NormalizeSeason(sEl.GetString());
+                    if (!seasonKeys.Contains(norm, StringComparer.OrdinalIgnoreCase))
+                    {
+                        seasonKeys.Add(norm);
+                    }
+                }
+            }
+        }
+
+        if (seasonKeys.Count == 0 && item.TryGetProperty("season", out var s) && s.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(s.GetString()))
+        {
+            seasonKeys.Add(UriSchemeRegistrar.NormalizeSeason(s.GetString()));
+        }
 
         var status = item.TryGetProperty("status", out var st) && st.ValueKind == JsonValueKind.String
             ? st.GetString() ?? "online"
             : "online";
 
+        var season = seasonKeys.Count > 0 ? seasonKeys[0] : UriSchemeRegistrar.NormalizeSeason(null);
+        var fallbackSeasons = ServerCatalog.BuildOfflineFallbackSeasons(port, season, status);
+        var seasons = seasonKeys.Count > 0
+            ? fallbackSeasons.FindAll(opt => seasonKeys.Contains(UriSchemeRegistrar.NormalizeSeason(opt.Key), StringComparer.OrdinalIgnoreCase))
+            : fallbackSeasons;
+        if (seasons.Count == 0)
+        {
+            seasons = fallbackSeasons;
+        }
+
+        var serverId = item.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(idEl.GetString())
+            ? idEl.GetString()!.Trim()
+            : (item.TryGetProperty("serverId", out var sid) && sid.ValueKind == JsonValueKind.String
+                ? sid.GetString()?.Trim() ?? string.Empty
+                : string.Empty);
+
+        var tagline = item.TryGetProperty("description", out var d) && d.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(d.GetString())
+            ? d.GetString()!.Trim()
+            : (item.TryGetProperty("region", out var r) && r.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(r.GetString())
+                ? r.GetString()!.Trim()
+                : null);
+
         return new SavedServerEntry
         {
-            ServerId = item.TryGetProperty("serverId", out var sid) && sid.ValueKind == JsonValueKind.String
-                ? sid.GetString()?.Trim() ?? string.Empty
-                : string.Empty,
+            ServerId = serverId,
             Name = name,
             Host = host,
             Port = port,
             WebsiteUrl = websiteUrl,
             SelectedSeason = season,
             Status = status,
-            Tagline = item.TryGetProperty("description", out var d) && d.ValueKind == JsonValueKind.String
-                ? d.GetString()?.Trim()
-                : null,
+            Tagline = tagline,
             IsPublicDirectory = true,
-            Seasons = ServerCatalog.BuildOfflineFallbackSeasons(port, season, status),
+            Seasons = seasons,
         };
     }
 

@@ -314,8 +314,8 @@ TEST_CASE("ITL-T06 a transport or folder which fails does not throw into the cra
         4000,
         nullptr,
         [](std::string_view) -> std::optional<std::string> { throw 42; });
-    CHECK_NOTHROW(CHECK(!handoff.RecordCrashHandoff(0xC0000409u, "render", "boom")));
-    CHECK_NOTHROW(CHECK(!handoff.RecordIncident(Diagnostics::IncidentCategory::Crash, "P0", "C", "boom")));
+    CHECK(!handoff.RecordCrashHandoff(0xC0000409u, "render", "boom"));
+    CHECK(!handoff.RecordIncident(Diagnostics::IncidentCategory::Crash, "P0", "C", "boom"));
 }
 
 TEST_CASE("ITL-T06 names of people and computers are removed, the place of the fault stays [itl]")

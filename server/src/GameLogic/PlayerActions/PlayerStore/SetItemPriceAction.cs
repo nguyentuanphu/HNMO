@@ -101,6 +101,15 @@ public class SetItemPriceAction
         }
 
         item.SetStorePrice(price);
+        if (PlugIns.GameplayRules.PlayerRulesPlugIn.For(player.GameContext).LowStorePriceWarningEnabled
+            && LowStorePrice.IsSuspicious(item, price))
+        {
+            var isVi = string.Equals(player.Culture?.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            await player.ShowBlueMessageAsync(isVi
+                ? $"Giá {price.Amount:N0} rất thấp so với vật phẩm này. Hãy xem lại trước khi mở cửa hàng."
+                : $"The price of {price.Amount:N0} is very low for this item. Check it before you open your store.").ConfigureAwait(false);
+        }
+
         return ItemPriceResult.Success;
     }
 }

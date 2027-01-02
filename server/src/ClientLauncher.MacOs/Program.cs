@@ -182,7 +182,7 @@ public static class Program
                 .ConfigureAwait(false);
             if (plan.FilesToUpdate.Count > 0)
             {
-                await ClientHostUpdater.ApplyAndResealAsync(updateRoot, plan, http).ConfigureAwait(false);
+                await ClientHostUpdater.ApplyAndResealAsync(updateRoot, plan, http, installedRoot: clientRoot).ConfigureAwait(false);
             }
 
             return 0;

@@ -392,7 +392,7 @@ public sealed class WorldEditorDataService : IDisposable
         var ordered = entries.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => (kv.Key, kv.Value.OrigPath, kv.Value.Payload, kv.Value.ContentCode)).ToList();
         // Always write to the isolated, update-safe per-season overlay — never mutate the shared worldN.hpk pack.
         // Same behavior whether or not the running web bridge holds the pack open on Windows.
-        var overlayDir = WritePerSeasonOverlay(packRoot, this._isSeasonNine, ordered, seasonKey);
+        var overlayDir = this.WritePerSeasonOverlayForHost(packRoot, ordered, seasonKey);
         return (overlayDir, ordered.Count);
     }
 
@@ -402,7 +402,37 @@ public sealed class WorldEditorDataService : IDisposable
         var seasonKey = ResolveOverlaySeasonKey(isSeasonNine, seasonOverride);
         var fullData = Path.GetFullPath(dataRoot);
         var parent = Path.GetDirectoryName(fullData.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) ?? fullData;
+        if (string.Equals(Path.GetFileName(parent), "app", StringComparison.OrdinalIgnoreCase)
+            && Path.GetDirectoryName(parent) is { } tidyRoot)
+        {
+            parent = tidyRoot;
+        }
+
         return Path.GetFullPath(Path.Combine(parent, "save", "editor-overlay", seasonKey));
+    }
+
+    private string ResolveHostOverlayRoot(string dataRoot, string? seasonOverride = null)
+    {
+        if (!string.IsNullOrWhiteSpace(this._hostSettings?.SettingsFilePath))
+        {
+            var saveDir = Path.GetDirectoryName(Path.GetFullPath(this._hostSettings.SettingsFilePath));
+            if (!string.IsNullOrWhiteSpace(saveDir))
+            {
+                return Path.GetFullPath(Path.Combine(saveDir, "editor-overlay", ResolveOverlaySeasonKey(this._isSeasonNine, seasonOverride)));
+            }
+        }
+
+        return ResolveOverlayRoot(dataRoot, this._isSeasonNine, seasonOverride);
+    }
+
+    private string WritePerSeasonOverlayForHost(
+        string dataRoot,
+        IReadOnlyList<(string LowerPath, string OrigPath, byte[] Payload, byte ContentCode)> items,
+        string? seasonOverride = null)
+    {
+        var overlayRoot = this.ResolveHostOverlayRoot(dataRoot, seasonOverride);
+        WriteOverlayItems(overlayRoot, items);
+        return overlayRoot;
     }
 
     /// <summary>Writes edited world entries to an isolated per-season overlay folder (zero file locking).</summary>
@@ -413,6 +443,14 @@ public sealed class WorldEditorDataService : IDisposable
         string? seasonOverride = null)
     {
         var overlayRoot = ResolveOverlayRoot(dataRoot, isSeasonNine, seasonOverride);
+        WriteOverlayItems(overlayRoot, items);
+        return overlayRoot;
+    }
+
+    private static void WriteOverlayItems(
+        string overlayRoot,
+        IReadOnlyList<(string LowerPath, string OrigPath, byte[] Payload, byte ContentCode)> items)
+    {
         Directory.CreateDirectory(overlayRoot);
 
         foreach (var item in items)
@@ -438,8 +476,6 @@ public sealed class WorldEditorDataService : IDisposable
 
             WriteAtomic(target, item.Payload);
         }
-
-        return overlayRoot;
     }
 
     /// <summary>Removes a single map's overlay folders (WorldN/ObjectN) after a full pack rebuild succeeds so stale edits never shadow the new pack.</summary>

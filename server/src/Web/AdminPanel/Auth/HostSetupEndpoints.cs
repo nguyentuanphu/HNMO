@@ -902,11 +902,17 @@ public static class HostSetupEndpoints
             return Results.StatusCode(StatusCodes.Status403Forbidden);
         }
 
-        var port = int.TryParse(Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName), out var given) && given is > 0 and <= 65535
+        return Results.Redirect($"http://{context.Request.Host.Host}:{ResolveWebGamePort()}{HostPlayerLink.Path}?code={HostPlayerLink.CreateCode(secret, DateTimeOffset.UtcNow)}");
+    }
+
+    /// <summary>
+    /// Gets the port of the web game, which is another one than the port of the admin panel.
+    /// </summary>
+    /// <returns>The port the launcher started the web game on, or the one of the host's settings.</returns>
+    internal static int ResolveWebGamePort() =>
+        int.TryParse(Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName), out var given) && given is > 0 and <= 65535
             ? given
             : HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.WebPort ?? 8080;
-        return Results.Redirect($"http://{context.Request.Host.Host}:{port}{HostPlayerLink.Path}?code={HostPlayerLink.CreateCode(secret, DateTimeOffset.UtcNow)}");
-    }
 
     private static async Task<bool> IsOfflineHostAccountAsync(IServiceProvider services, System.Threading.CancellationToken cancellationToken)
     {

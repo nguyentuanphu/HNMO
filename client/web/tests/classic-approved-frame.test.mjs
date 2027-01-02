@@ -13,7 +13,7 @@ function makeMockDoc() {
     },
     hasAttribute: () => false,
     style: { backgroundImage: '' },
-    querySelector: (sel) => (sel === '.hnmo-approved-frame' ? inserted.find((s) => s.includes('hnmo-approved-frame')) ?? null : null),
+    querySelector: (sel) => (sel === '.hnmo-approved-frame' ? (inserted.some((s) => s.includes('hnmo-approved-frame')) ? { addEventListener() {}, complete: false, hidden: false } : null) : null),
     insertAdjacentHTML: (_pos, html) => { inserted.push(html); },
   };
   const shadowRoot = {

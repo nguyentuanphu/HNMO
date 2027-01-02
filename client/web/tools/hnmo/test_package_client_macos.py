@@ -57,6 +57,7 @@ class PackageClientMacOsTests(unittest.TestCase):
         (main_macos / "Data_S9" / "Gate.bmd").write_bytes(b"s9-gate")
         (main_macos / "Data_S9" / "Interface" / "GFx" / "fonts").mkdir(parents=True)
         (main_macos / "Data_S9" / "Interface" / "GFx" / "fonts" / "fonts_eng.swf").write_bytes(b"swf")
+        (main_macos / "Data_S9" / "Interface" / "GFx" / "MainFrame.ozg").write_bytes(b"ozg")
         (main_macos / "Data_S9.same-as-Data.txt").write_text("marker\n", encoding="utf-8")
         (main_macos / "fonts" / "DejaVuSans.ttf").write_bytes(b"TTF-DUMMY")
         (main_macos / "fonts" / "DejaVuSans-LICENSE").write_text("DejaVu license\n", encoding="utf-8")
@@ -200,12 +201,13 @@ exit 1""")
         self.assertTrue((game_app / "Contents" / "MacOS" / "Main").is_file())
         self.assertTrue((game_app / "Contents" / "MacOS" / "HNMO.Client.Library.dylib").is_file())
 
-        # Verify packed Data/hnmo.pak + manifest + licenses + shaders + version markers + README (no loose config.ini, fonts, or icons).
+        # Verify the data packs + manifest + licenses + shaders + version markers + README (no loose config.ini, fonts, or icons).
         res = app_dir / "Contents" / "Resources"
-        self.assertTrue((res / "Data" / "hnmo.pak").is_file())
+        packs = ["hnmo.pak", "hnmo-monster.pak", "hnmo-character.pak", "hnmo-map.pak", "hnmo-sound.pak", "hnmo-season9.pak"]
+        self.assertEqual(sorted(p.name for p in (res / "Data").glob("*.pak")), sorted(packs))
         self.assertTrue((res / "Data" / "hnmo.pak.manifest.json").is_file())
         self.assertFalse((res / "fonts").exists())
-        self.assertFalse((res / "Data_S9").exists(), "Season 9's files belong into hnmo.pak only")
+        self.assertFalse((res / "Data_S9").exists(), "Season 9's files belong into their pack only")
         self.assertTrue((res / "licenses" / "DejaVuSans-LICENSE").is_file())
         self.assertTrue((res / "licenses" / "MuMapName-NOTICE").is_file())
         self.assertTrue((res / "shaders" / "sprite.frag.msl").is_file())
@@ -234,18 +236,18 @@ exit 1""")
         self.assertNotIn("@MIN_MACOS@", readme)
         self.assertNotRegex(readme.lower(), r"right-click|control-click|github")
 
-        # Verify fonts/dejavusans.ttf IS inside hnmo.pak and licences are NOT.
+        # Verify fonts/dejavusans.ttf IS inside a pack and licences are NOT.
         import struct
-        pak_bytes = (res / "Data" / "hnmo.pak").read_bytes()
-        _magic, _ver, count, idx_off = struct.unpack_from("<8sIIQ", pak_bytes, 0)
         entry_struct = struct.Struct("<BBHQQQ32s")
-        pos = idx_off
         pak_keys = set()
-        for _ in range(count):
-            layer, _flags, plen, _off, _csz, _rsz, _sha = entry_struct.unpack_from(pak_bytes, pos)
-            pos += entry_struct.size
-            pak_keys.add((layer, pak_bytes[pos : pos + plen].decode("utf-8")))
-            pos += plen
+        for pack_name in packs:
+            pak_bytes = (res / "Data" / pack_name).read_bytes()
+            _magic, _ver, count, pos = struct.unpack_from("<8sIIQ", pak_bytes, 0)
+            for _ in range(count):
+                layer, _flags, plen, _off, _csz, _rsz, _sha = entry_struct.unpack_from(pak_bytes, pos)
+                pos += entry_struct.size
+                pak_keys.add((layer, pak_bytes[pos : pos + plen].decode("utf-8")))
+                pos += plen
         self.assertIn((0, "fonts/dejavusans.ttf"), pak_keys)
         self.assertIn((1, "data/gate.bmd"), pak_keys)
         self.assertIn((1, "data/interface/gfx/fonts/fonts_eng.swf"), pak_keys)

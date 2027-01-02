@@ -15,7 +15,7 @@ using Microsoft.EntityFrameworkCore.Metadata;
 /// <summary>
 /// Context for all types of the data model.
 /// </summary>
-public class EntityDataContext : ExtendedTypeContext
+public partial class EntityDataContext : ExtendedTypeContext
 {
     private static readonly Lazy<IModel> CompleteModelValue = new(
         () =>

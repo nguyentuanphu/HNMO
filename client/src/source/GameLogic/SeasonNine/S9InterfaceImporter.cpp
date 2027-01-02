@@ -767,7 +767,12 @@ S9ImportResult ImportS9InterfaceAssets(const S9ImportOptions& options)
 
     const std::filesystem::path cacheRoot = options.cacheRoot.empty() ? DefaultS9CacheRoot() : options.cacheRoot;
     std::error_code rootEc;
-    const bool hasDiskRoot = !IsSymlinkOrReparsePoint(options.sourceRoot) &&
+    // The verified pak first: a Data_S9 folder an older installation left behind must not give another look.
+    const bool hiddenByPak =
+        Data::SeasonData::IsHiddenByPak((options.sourceRoot / "Interface" / "GFx" / "MainFrame.ozg").wstring());
+    const bool hasPakRoot = Data::SeasonData::IsPakActive() &&
+                            (hiddenByPak || Data::SeasonData::PakDirectoryExists(options.sourceRoot));
+    const bool hasDiskRoot = !hasPakRoot && !IsSymlinkOrReparsePoint(options.sourceRoot) &&
                              std::filesystem::is_directory(options.sourceRoot, rootEc);
     bool usePak = false;
     std::filesystem::path gfxRoot = options.sourceRoot;
@@ -1460,12 +1465,14 @@ S9ImportResult RunEnsureS9BundleUncached(
 {
     S9ImportResult res;
     std::error_code ec;
-    const bool hasLooseLocal =
-        !localDataS9Dir.empty() && std::filesystem::is_directory(localDataS9Dir / "Interface" / "GFx", ec);
     const std::filesystem::path pakLocalS9Dir =
         localDataS9Dir.empty() ? std::filesystem::path("Data_S9") : localDataS9Dir;
-    const bool hasPakLocal = !hasLooseLocal && Data::SeasonData::IsPakActive() &&
+    const bool hasPakLocal = Data::SeasonData::IsPakActive() &&
                              Data::SeasonData::PakDirectoryExists(pakLocalS9Dir / "Interface" / "GFx");
+    const bool hasLooseLocal =
+        !hasPakLocal && !localDataS9Dir.empty() &&
+        !Data::SeasonData::IsHiddenByPak((localDataS9Dir / "Interface" / "GFx" / "MainFrame.ozg").wstring()) &&
+        std::filesystem::is_directory(localDataS9Dir / "Interface" / "GFx", ec);
     if (hasLooseLocal || hasPakLocal)
     {
         S9ImportOptions opts;

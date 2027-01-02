@@ -3232,6 +3232,12 @@
   <data name="BotConfiguration_SmartAmbientChat_Description" xml:space="preserve">
     <value>Bots occasionally post persona-based ambient chat in safe zones and markets.</value>
   </data>
+  <data name="DefeatCountChatCommandPlugIn_Name" xml:space="preserve">
+    <value>/pkcount chat command</value>
+  </data>
+  <data name="DefeatCountChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Shows players how many others they defeated. Works when it is switched on under Gameplay Rules &amp; Happy Hours.</value>
+  </data>
   <data name="DismantleChatCommandPlugIn_Name" xml:space="preserve">
     <value>/dismantle chat command</value>
   </data>

@@ -29,3 +29,17 @@ test('bmd.fetchBytes evicts rejected fetches so loadModel retry actually hits th
   const src = fs.readFileSync(path.join(root, 'src/bmd.ts'), 'utf8');
   assert.match(src, /fileCache\.delete\(resolved\)/, 'fetchBytes must evict rejected promises from fileCache');
 });
+
+test('itemIcons clears caches on season change, guards zero-sized canvases and lost WebGL context, and cleans up in finally', () => {
+  const src = fs.readFileSync(path.join(root, 'src/ui/itemIcons.ts'), 'utf8');
+  assert.match(src, /onSeasonChange\(\(\) => \{\s*models\.clear\(\);\s*modelFailures\.clear\(\);\s*\}\);/, 'season switch must clear item icon caches');
+  assert.match(src, /canvas\.width <= 0 \|\| canvas\.height <= 0/, 'drawItem must refuse zero-sized canvases instead of caching blank icons');
+  assert.match(src, /isContextLost\?\.\(\) === true/, 'itemIcons must detect lost WebGL contexts before returning true');
+  assert.match(src, /\} finally \{\s*holder\.remove\(model\.group\);/, 'drawItem must always detach and reset model.group');
+});
+
+test('TradeWindow partner grid clears entry.signature when drawItem fails', () => {
+  const src = fs.readFileSync(path.join(root, 'src/ui/itemWindows.ts'), 'utf8');
+  const matches = src.match(/currentEntry\.signature = undefined;/g) ?? [];
+  assert.ok(matches.length >= 2, `expected both ItemWindow and TradeWindow partner grid to clear signature on failed draw, found ${matches.length}`);
+});
