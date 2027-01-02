@@ -23,7 +23,7 @@ import {
 } from './guides-scenarios.mjs';
 
 export const CDN_BASE_URL = 'https://download.hnmo.au/guides/';
-export const VIEWPORT = Object.freeze({ width: 1280, height: 720 });
+export const VIEWPORT = Object.freeze({ width: 1920, height: 1080 });
 export const MIN_DURATION_SEC = 20;
 export const MAX_DURATION_SEC = 75;
 export const REQUIRED_ENV = Object.freeze({
@@ -236,10 +236,10 @@ export async function applyStepOverlay(page, { caption, selector }) {
         bar = document.createElement('div');
         bar.id = 'hnmo-guide-caption-bar';
         bar.style.cssText =
-          'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:86%;padding:10px 18px;' +
-          'border-radius:10px;background:rgba(15,23,42,0.92);border:1px solid rgba(56,189,248,0.65);' +
-          'color:#f8fafc;font:600 18px/1.35 system-ui,-apple-system,Segoe UI,sans-serif;' +
-          'z-index:2147483647;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,0.45);text-align:center;';
+          'position:fixed;left:50%;bottom:36px;transform:translateX(-50%);max-width:88%;padding:14px 28px;' +
+          'border-radius:14px;background:rgba(15,23,42,0.94);border:2px solid rgba(56,189,248,0.8);' +
+          'color:#f8fafc;font:700 30px/1.35 system-ui,-apple-system,Segoe UI,sans-serif;' +
+          'z-index:2147483647;pointer-events:none;box-shadow:0 12px 32px rgba(0,0,0,0.52);text-align:center;';
         document.body.appendChild(bar);
       }
       bar.textContent = text || '';
@@ -250,18 +250,18 @@ export async function applyStepOverlay(page, { caption, selector }) {
         ring = document.createElement('div');
         ring.id = 'hnmo-guide-ring';
         ring.style.cssText =
-          'position:fixed;border:3px solid #38bdf8;border-radius:10px;' +
-          'box-shadow:0 0 0 4px rgba(56,189,248,0.28);pointer-events:none;z-index:2147483646;' +
+          'position:fixed;border:5px solid #38bdf8;border-radius:12px;' +
+          'box-shadow:0 0 0 7px rgba(56,189,248,0.34);pointer-events:none;z-index:2147483646;' +
           'transition:all 200ms ease;';
         document.body.appendChild(ring);
       }
       const el = targetSelector ? document.querySelector(targetSelector) : null;
       if (el instanceof HTMLElement) {
         const rect = el.getBoundingClientRect();
-        ring.style.left = `${Math.max(0, rect.left - 6)}px`;
-        ring.style.top = `${Math.max(0, rect.top - 6)}px`;
-        ring.style.width = `${rect.width + 12}px`;
-        ring.style.height = `${rect.height + 12}px`;
+        ring.style.left = `${Math.max(0, rect.left - 8)}px`;
+        ring.style.top = `${Math.max(0, rect.top - 8)}px`;
+        ring.style.width = `${rect.width + 16}px`;
+        ring.style.height = `${rect.height + 16}px`;
         ring.style.display = 'block';
       } else {
         ring.style.display = 'none';

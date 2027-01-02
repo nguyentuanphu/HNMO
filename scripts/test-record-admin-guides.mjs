@@ -96,6 +96,7 @@ test('CLI --guide all --lang both --dry-run validates all 60 EN/VI runs (VG-T05)
       { encoding: 'utf8' },
     );
     assert.match(out, /Validated 30 scenarios \(60 EN\/VI runs\)/);
+    assert.match(out, /viewport 1920x1080/);
     assert.match(out, /HNMO_DEVELOPER_HUB=off/);
     assert.match(out, /HNMO_PORT_OFFSET=3000/);
 
