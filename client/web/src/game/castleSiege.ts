@@ -18,6 +18,7 @@
 //   B9 01-05       a life stone being built, the castle owner's guild mark, the gatekeeper and its hunting zone
 // No DOM here: the windows are ui/castleSiegeWindows.ts.
 
+import { localizedTable } from '../i18n.js';
 import { read } from '../net/packets.js';
 import { format, gold } from './textFormat.js';
 import type { Connection } from '../net/connection.js';
@@ -34,7 +35,7 @@ const MAX_GUILDS = 100;
 const GATE_LOCATIONS = [[67, 114], [93, 114], [119, 114], [81, 161], [107, 161], [93, 204]];
 const FIRST_CROWN_SWITCH = 217;
 
-export const SiegeText = {
+export const SiegeText = localizedTable({
   CastleInformationFailed: 'Castle information failed', UnusualCastleInformation: 'Unusual castle information',
   CastleGuildIsDisappeared: 'Castle guild is disappeared', FailedToRegisterForCastleSiege: 'Failed to register for Castle Siege',
   CastleSiegeRegistrationIsSuccessful: 'Castle Siege registration is successful', AlreadyRegisteredInCastleSiege: 'Already registered in Castle Siege.',
@@ -59,7 +60,7 @@ export const SiegeText = {
   ShieldOfTheCrownHasBeenRemoved: 'Shield of the crown has been removed', ShieldOfTheCrownHasBeenActivated: 'Shield of the crown has been activated',
   SAllianceIsTryingToRegisterTheOfficialSealNow: '%s alliance is trying to register the official seal now',
   SGuildHasRegisteredTheOfficialSealSuccessfully: '%s guild has registered the official seal successfully',
-} as const;
+} as const);
 
 export interface SiegeDate { year: number; month: number; day: number; hour: number; minute: number }
 export interface Declaration { name: string; markCount: number; gaveUp: boolean; order: number }
