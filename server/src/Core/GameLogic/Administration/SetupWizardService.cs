@@ -579,7 +579,9 @@ public static class SetupWizardService
 
         if (address.AddressFamily == AddressFamily.InterNetwork)
         {
-            return IsPublicIpv4(address.GetAddressBytes());
+            Span<byte> v4 = stackalloc byte[4];
+            address.TryWriteBytes(v4, out _);
+            return IsPublicIpv4(v4);
         }
 
         if (address.AddressFamily == AddressFamily.InterNetworkV6)
@@ -589,7 +591,8 @@ public static class SetupWizardService
                 return false;
             }
 
-            var b = address.GetAddressBytes();
+            Span<byte> b = stackalloc byte[16];
+            address.TryWriteBytes(b, out _);
 
             // Unique local fc00::/7
             if ((b[0] & 0xFE) == 0xFC)
@@ -610,7 +613,7 @@ public static class SetupWizardService
                 && b[4] == 0 && b[5] == 0 && b[6] == 0 && b[7] == 0
                 && b[8] == 0xFF && b[9] == 0xFF && b[10] == 0 && b[11] == 0)
             {
-                return IsPublicIpv4(b.AsSpan(12, 4));
+                return IsPublicIpv4(b.Slice(12, 4));
             }
 
             // NAT64 local-use prefix (64:ff9b:1::/48)
@@ -624,7 +627,7 @@ public static class SetupWizardService
                 && b[4] == 0 && b[5] == 0 && b[6] == 0 && b[7] == 0
                 && b[8] == 0 && b[9] == 0 && b[10] == 0 && b[11] == 0)
             {
-                return IsPublicIpv4(b.AsSpan(12, 4));
+                return IsPublicIpv4(b.Slice(12, 4));
             }
 
             // Documentation (2001:db8::/32)
@@ -642,7 +645,7 @@ public static class SetupWizardService
             // 6to4 tunneling (2002::/16) embeds IPv4 in bytes 2..5
             if (b[0] == 0x20 && b[1] == 0x02)
             {
-                return IsPublicIpv4(b.AsSpan(2, 4));
+                return IsPublicIpv4(b.Slice(2, 4));
             }
 
             // Discard-only (0100::/64)
