@@ -19,7 +19,7 @@ import {
 } from './eventsTimetableModal.js';
 import { currentSeason } from '../dataRoot.js';
 import { loadMiniMapData } from '../game/miniMapData.js';
-import { eventRoomIdOf, fetchLiveEventRooms, liveEventEndMessage, type EventRoomSummary } from '../live/spectatorLink.js';
+import { fetchLiveEventRooms, liveEventEndMessage, type EventRoomSummary } from '../live/spectatorLink.js';
 import { HnmoModalPanel } from './hnmoPanel.js';
 import { mountLiveWatch } from './liveWatch.js';
 import {
@@ -652,57 +652,59 @@ export class TimetableWindow {
       }
       if (info.length > 0) card.append(el('div', info.join(' · '), 'hnmo-muted'));
       const matchedRoom = this.liveRooms.find((r) => r.eventKind === ev.eventType && r.eventLevel === ev.gameLevel);
-      const roomId = matchedRoom?.roomId ?? eventRoomIdOf(ev.eventType, ev.gameLevel);
-      const btnRow = el('div');
-      Object.assign(btnRow.style, { display: 'flex', gap: '6px', marginTop: '6px', alignItems: 'center' });
-      const watch3dBtn = el(
-        'button',
-        this.liveWatchRoomId === roomId ? L('Watching 3D', 'Đang xem 3D') : L('Watch live (3D)', 'Xem trực tiếp (3D)'),
-        this.liveWatchRoomId === roomId ? 'hnmo-btn hnmo-btn-primary' : 'hnmo-btn',
-      );
-      watch3dBtn.type = 'button';
-      watch3dBtn.addEventListener('click', () => {
-        if (this.liveWatchRoomId === roomId) {
-          this.stopLive3D();
-        } else {
-          this.stopLive3D();
-          this.liveWatchRoomId = roomId;
-          this.liveWatchError = null;
-        }
-        this.render();
-      });
-      btnRow.append(watch3dBtn);
-      card.append(btnRow);
+      const roomId = matchedRoom?.roomId ?? null;
+      if (roomId) {
+        const btnRow = el('div');
+        Object.assign(btnRow.style, { display: 'flex', gap: '6px', marginTop: '6px', alignItems: 'center' });
+        const watch3dBtn = el(
+          'button',
+          this.liveWatchRoomId === roomId ? L('Watching 3D', 'Đang xem 3D') : L('Watch live (3D)', 'Xem trực tiếp (3D)'),
+          this.liveWatchRoomId === roomId ? 'hnmo-btn hnmo-btn-primary' : 'hnmo-btn',
+        );
+        watch3dBtn.type = 'button';
+        watch3dBtn.addEventListener('click', () => {
+          if (this.liveWatchRoomId === roomId) {
+            this.stopLive3D();
+          } else {
+            this.stopLive3D();
+            this.liveWatchRoomId = roomId;
+            this.liveWatchError = null;
+          }
+          this.render();
+        });
+        btnRow.append(watch3dBtn);
+        card.append(btnRow);
 
-      if (this.liveWatchRoomId === roomId) {
-        const viewerHost = el('div');
-        viewerHost.className = 'hnmo-live-event-3d-host';
-        Object.assign(viewerHost.style, {
-          width: '100%',
-          aspectRatio: '16 / 9',
-          minHeight: '180px',
-          maxHeight: 'calc(100vh - 110px)',
-          marginTop: '6px',
-          background: '#000',
-          borderRadius: '4px',
-          overflow: 'hidden',
-        });
-        card.append(viewerHost);
-        this.liveWatchHandle?.dispose();
-        this.liveWatchHandle = mountLiveWatch(viewerHost, {
-          realm: currentSeason(),
-          character: '',
-          mode: 'event',
-          roomId,
-          eventTitle: title,
-          getLanguage: () => (currentLanguage() === 'vi' ? 'vi' : 'en'),
-          onEnd: (reason) => {
-            this.liveWatchHandle = null;
-            this.liveWatchRoomId = null;
-            this.liveWatchError = reason ?? 'closed';
-            this.render();
-          },
-        });
+        if (this.liveWatchRoomId === roomId) {
+          const viewerHost = el('div');
+          viewerHost.className = 'hnmo-live-event-3d-host';
+          Object.assign(viewerHost.style, {
+            width: '100%',
+            aspectRatio: '16 / 9',
+            minHeight: '180px',
+            maxHeight: 'calc(100vh - 110px)',
+            marginTop: '6px',
+            background: '#000',
+            borderRadius: '4px',
+            overflow: 'hidden',
+          });
+          card.append(viewerHost);
+          this.liveWatchHandle?.dispose();
+          this.liveWatchHandle = mountLiveWatch(viewerHost, {
+            realm: currentSeason(),
+            character: '',
+            mode: 'event',
+            roomId,
+            eventTitle: title,
+            getLanguage: () => (currentLanguage() === 'vi' ? 'vi' : 'en'),
+            onEnd: (reason) => {
+              this.liveWatchHandle = null;
+              this.liveWatchRoomId = null;
+              this.liveWatchError = reason ?? 'closed';
+              this.render();
+            },
+          });
+        }
       }
 
       if (this.liveWatchError && this.liveWatchRoomId === null) {
