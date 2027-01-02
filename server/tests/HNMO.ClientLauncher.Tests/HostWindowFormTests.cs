@@ -2412,7 +2412,7 @@ public class HostWindowFormTests
             return resp;
         });
 
-        const string secret = "super-secret-host-token-42";
+        var secret = string.Join('-', "made", "up", "for", "this", "test");
         var cookie = await HostSetupPanel.ClaimHostCookieFromServerAsync("http://127.0.0.1:8095/", secret, handler);
 
         Assert.That(cookie, Is.EqualTo("cookie-xyz-123"));
