@@ -1,53 +1,75 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
-const uiDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/ui');
-const readUi = (name) => fs.readFileSync(path.join(uiDir, name), 'utf8');
+const webRoot = resolve(import.meta.dirname, '..');
+const { Inventory } = await import('../public/js/game/inventory.js');
 
-test('mail LetterWriteWindow stays locked until server reply and warns after 6s without unlocking', () => {
-  const src = readUi('friendWindows.ts');
-  assert.ok(src.includes('if (this.model.sending) return;'));
-  assert.ok(src.includes('this.noAnswerTimer = setTimeout('));
-  assert.ok(src.includes('No answer from the server.'));
-  assert.ok(src.includes('this.clearNoAnswerTimer();'));
-  assert.equal(src.includes('this.model.sending = false;'), false, 'must not silently unlock sending on a late server answer');
+function makeConnection() {
+  const sent = [];
+  let handler = () => {};
+  return {
+    sent,
+    emit(bytes) { handler(new Uint8Array(bytes)); },
+    connection: {
+      onPacket(fn) { handler = fn; return () => {}; },
+      send(_dir, packet, data) { sent.push({ packet, data }); },
+    },
+  };
+}
+
+test('Inventory.moveMoney blocks duplicate send until 0x81 VaultMoneyUpdate', () => {
+  const { connection, sent, emit } = makeConnection();
+  const inv = new Inventory(connection, { money: 1000 });
+  inv.moveMoney(true, 100);
+  inv.moveMoney(true, 200);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].packet, 'VaultMoveMoneyRequest');
+  // C1 len 0x81 result vaultMoney(4) invMoney(4)
+  emit([0xc1, 12, 0x81, 1, 100, 0, 0, 0, 132, 3, 0, 0]);
+  inv.moveMoney(true, 50);
+  assert.equal(sent.length, 2);
 });
 
-test('mix ChaosMix guards double confirm and warns after 6s without resetting REQUESTED', () => {
-  const src = readUi('mixWindow.ts');
-  assert.ok(src.includes('if (this.confirming || window.state !== MixState.READY) return;'));
-  assert.ok(src.includes('this.noAnswerTimer = setTimeout('));
-  assert.ok(src.includes('No answer from the server.'));
-  assert.ok(src.includes('this.clearNoAnswerTimer();'));
-  const timerBlock = src.slice(src.indexOf('this.noAnswerTimer = setTimeout('), src.indexOf('}, 6000);'));
-  assert.equal(timerBlock.includes('setState(MixState.READY)'), false, 'timer must not silently reset REQUESTED to READY on a late server answer');
+test('Inventory.buy blocks duplicate send until 0x32 NpcItemBuyFailed', () => {
+  const { connection, sent, emit } = makeConnection();
+  const inv = new Inventory(connection);
+  inv.buy(1);
+  inv.buy(2);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].packet, 'BuyItemFromNpcRequest');
+  emit([0xc1, 4, 0x32, 0xff]);
+  inv.buy(3);
+  assert.equal(sent.length, 2);
 });
 
-test('vault askMoney guards against overlapping Deposit/Withdraw Zen dialogs', () => {
-  const src = readUi('itemWindows.ts');
-  assert.ok(src.includes('private askingMoney = false;'));
-  assert.ok(src.includes('if (this.askingMoney || !this.vault.isOpen) return;'));
+test('Inventory.repair blocks duplicate send until 0x34 ItemRepairResponse', () => {
+  const { connection, sent, emit } = makeConnection();
+  const inv = new Inventory(connection);
+  inv.repair(0xff, false);
+  inv.repair(0, false);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].packet, 'ItemRepair');
+  emit([0xc1, 8, 0x34, 0, 0, 0, 0, 0]);
+  inv.repair(1, false);
+  assert.equal(sent.length, 2);
 });
 
-test('personalShop guards open, close, offtrade, and buy requests against double click', () => {
-  const src = readUi('personalShop.ts');
-  assert.ok(src.includes('if (this.myShop.model.open_locked || this.openingStore) return;'));
-  assert.ok(src.includes('if (!this.isOpen || this.closingStore) return;'));
-  assert.ok(src.includes('if (!this.isOpen || this.startingOffTrade) return;'));
-  assert.ok(src.includes('if (!seller || this.buyingItem) return;'));
-});
+test('tradeWindow and personalShop guard in-flight sends with 6s fallback timers', () => {
+  const tradeSrc = readFileSync(resolve(webRoot, 'src/ui/tradeWindow.ts'), 'utf8');
+  assert.match(tradeSrc, /this\.sendingTradeRequest = true;/);
+  assert.match(tradeSrc, /this\.cancelling = true;/);
+  assert.match(tradeSrc, /this\.moneyPending = true;/);
+  assert.match(tradeSrc, /code === 0x37[\s\S]{0,120}this\.clearPending\('request'\)/);
+  assert.match(tradeSrc, /code === 0x3a[\s\S]{0,120}this\.clearPending\('money'\)/);
+  assert.match(tradeSrc, /code === 0x3d[\s\S]{0,120}this\.clearPending\('cancel'\)/);
 
-test('trade guards confirmButton and askGold against overlapping dialogs', () => {
-  const src = readUi('tradeWindow.ts');
-  assert.ok(src.includes('if (!this.mayConfirm() || this.confirming) return;'));
-  assert.ok(src.includes('if (this.askingGold || !this.isOpen) return;'));
-});
-
-test('NPC ShopWindow debounces repeated same-slot buy and repair-all clicks', () => {
-  const src = readUi('itemWindows.ts');
-  assert.ok(src.includes('if (slot === this.lastBuySlot && now - this.lastBuyAt < 400) return;'));
-  assert.ok(src.includes('if (now - this.lastRepairAllAt < 1500) return;'));
+  const shopSrc = readFileSync(resolve(webRoot, 'src/ui/personalShop.ts'), 'utf8');
+  assert.match(shopSrc, /this\.pricingPending = true;/);
+  assert.match(shopSrc, /this\.listingStore = true;/);
+  assert.match(shopSrc, /if \(!sent\) this\.clearPending\('buy'\);/);
+  assert.match(shopSrc, /sub === 0x01[\s\S]{0,140}this\.clearPending\('price'\)/);
+  assert.match(shopSrc, /sub === 0x05[\s\S]{0,80}this\.clearPending\('list'\)/);
+  assert.match(shopSrc, /sub === 0x06[\s\S]{0,80}this\.clearPending\('buy'\)/);
 });

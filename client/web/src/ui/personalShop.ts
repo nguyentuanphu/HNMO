@@ -508,6 +508,24 @@ export class PersonalShop {
   private startingOffTrade = false;
   private closingStore = false;
   private buyingItem = false;
+  private buyingItemTimer: ReturnType<typeof setTimeout> | null = null;
+  private pricingPending = false;
+  private pricingPendingTimer: ReturnType<typeof setTimeout> | null = null;
+  private listingStore = false;
+  private listingStoreTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private clearPending(which: 'buy' | 'price' | 'list'): void {
+    if (which === 'buy') {
+      this.buyingItem = false;
+      if (this.buyingItemTimer !== null) { clearTimeout(this.buyingItemTimer); this.buyingItemTimer = null; }
+    } else if (which === 'price') {
+      this.pricingPending = false;
+      if (this.pricingPendingTimer !== null) { clearTimeout(this.pricingPendingTimer); this.pricingPendingTimer = null; }
+    } else {
+      this.listingStore = false;
+      if (this.listingStoreTimer !== null) { clearTimeout(this.listingStoreTimer); this.listingStoreTimer = null; }
+    }
+  }
 
   constructor(options: PersonalShopOptions) {
     this.options = options;
@@ -718,6 +736,7 @@ export class PersonalShop {
 
   // MyShopInventoryProcess: a bag or worn item put on the store grid asks its price first.
   private place(from: { storage: number; slot: number; item: Item }, target: number): boolean {
+    if (this.pricingPending) return true;
     if (isPersonalShopBan(from.item)) { this.options.message(SHOP_TEXT.notAllowed); return true; }
     this.pricingTarget = target;
     void this.askPrice(from.item).then((res) => {
@@ -734,6 +753,7 @@ export class PersonalShop {
 
   // A right click on a store item: a new price for it.
   private async changePrice(slot: number): Promise<void> {
+    if (this.pricingPending) return;
     const item = this.options.inventory.items.get(slot);
     if (!item) return;
     this.pricingTarget = -1;
@@ -766,6 +786,9 @@ export class PersonalShop {
   }
 
   private sendPrice(slot: number, price: number, currency: ShopCurrencyOption = ZEN_OPTION): void {
+    this.pricingPending = true;
+    if (this.pricingPendingTimer !== null) clearTimeout(this.pricingPendingTimer);
+    this.pricingPendingTimer = setTimeout(() => this.clearPending('price'), 6000);
     if (currency.kind === 'zen' || currency.type === 0) {
       this.options.connection.send('ClientToServer', 'PlayerShopSetItemPrice', { ItemSlot: slot, Price: price });
       return;
@@ -781,9 +804,13 @@ export class PersonalShop {
 
   /** Asks for a player's store (PlayerShopItemListRequest). */
   requestList(id: number): void {
+    if (this.listingStore) return;
     const character = this.options.characters().get(id);
     if (!character) return;
     if (!this.canOpenMyShop() && !this.purchase.isOpen) { this.options.message(SHOP_TEXT.cantBeOpened); return; }
+    this.listingStore = true;
+    if (this.listingStoreTimer !== null) clearTimeout(this.listingStoreTimer);
+    this.listingStoreTimer = setTimeout(() => this.clearPending('list'), 6000);
     this.options.connection.send('ClientToServer', 'PlayerShopItemListRequest', { PlayerId: id, PlayerName: character.name });
   }
 
@@ -793,12 +820,16 @@ export class PersonalShop {
     if (!seller || this.buyingItem) return;
     this.buyingItem = true;
     this.buyingSlot = slot;
+    let sent = false;
     try {
       if (!(await this.options.confirm(`${SHOP_TEXT.wantToBuy}\n${itemNameOf(item)}`))) return;
       if (this.seller?.id !== seller.id || !this.purchase.stock.has(slot)) return;
+      sent = true;
+      if (this.buyingItemTimer !== null) clearTimeout(this.buyingItemTimer);
+      this.buyingItemTimer = setTimeout(() => this.clearPending('buy'), 6000);
       this.options.connection.send('ClientToServer', 'PlayerShopItemBuyRequest', { PlayerId: seller.id, PlayerName: seller.name, ItemSlot: slot });
     } finally {
-      this.buyingItem = false;
+      if (!sent) this.clearPending('buy');
     }
   }
 
@@ -874,9 +905,11 @@ export class PersonalShop {
         this.showTitle(id, shop.StoreName);
       }
     } else if (c2 && (sub === 0x05 || sub === 0x13)) {
+      if (sub === 0x05) this.clearPending('list');
       this.itemList(bytes, sub === 0x05);
     } else if (sub === 0x01) {
       // PlayerShopSetItemPriceResponse (ReceiveSetPriceResult): refused prices go back to what they were.
+      this.clearPending('price');
       const result = bytes[4], slot = bytes[5];
       if (result === 1) { if (this.replaced?.slot === slot) this.replaced = null; return; }
       if (this.replaced?.slot === slot) {
@@ -891,7 +924,7 @@ export class PersonalShop {
       // PlayerShopClosed (ReceiveDestroyPersonalShop).
       if (bytes[4] !== 1) return;
       const id = ((bytes[5] << 8) | bytes[6]) & 0x7fff;
-      if (id === options.heroId()) { this.isOpen = false; this.syncButtons(); }
+      if (id === options.heroId()) { this.isOpen = false; this.closingStore = false; this.syncButtons(); }
       this.titles.remove(id);
     } else if (sub === 0x0a) {
       // PlayerShopPriceTypesExtended: server advertises non-Zen allowed currencies (Coins + Jewels).
@@ -906,6 +939,7 @@ export class PersonalShop {
       }
       this.myShop.syncCurrencyOptions(allowed);
     } else if (sub === 0x06) {
+      this.clearPending('buy');
       this.buyResult(bytes);
     } else if (sub === 0x08) {
       // PlayerShopItemSoldToPlayer (NotifySoldItem).
