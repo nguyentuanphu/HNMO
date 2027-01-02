@@ -257,7 +257,10 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                 committed = true;
                 (this.Context as EntityDataContext)?.CoinsSaved();
-                this.Context.ChangeTracker.AcceptAllChanges();
+                if (this._changeListener is null)
+                {
+                    this.Context.ChangeTracker.AcceptAllChanges();
+                }
                 if (!ownTransaction)
                 {
                     this._configurationEditTransaction = null;
@@ -303,6 +306,10 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
             if (args is not null)
             {
                 await this.OnSavedChangesAsync(sender, args).ConfigureAwait(false);
+            }
+            else if (this._changeListener is not null)
+            {
+                this.Context.ChangeTracker.AcceptAllChanges();
             }
 
             return true;
@@ -922,6 +929,10 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
             {
                 await this.OnSavedChangesAsync(sender, args).ConfigureAwait(false);
             }
+            else if (this._changeListener is not null)
+            {
+                this.Context.ChangeTracker.AcceptAllChanges();
+            }
         }
         finally
         {
@@ -1137,19 +1148,33 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
                 return;
             }
 
-            var changedEntries = this.Context.ChangeTracker.Entries()
+            var trackedEntries = this.Context.ChangeTracker.Entries().ToList();
+            var trackedEntriesById = this.GetTrackedEntriesById();
+            var merchantStoresByItemId = trackedEntries
+                .Where(entry => entry.Entity is MonsterDefinition { MerchantStore: not null })
+                .Select(entry => ((MonsterDefinition)entry.Entity).MerchantStore!)
+                .DistinctBy(store => store.GetId())
+                .SelectMany(store => store.Items.Select(item => (ItemId: item.GetId(), Store: store)))
+                .GroupBy(pair => pair.ItemId)
+                .ToDictionary(group => group.Key, group => group.First().Store);
+
+            var changedEntries = trackedEntries
                 .Where(entity => entity.State != EntityState.Unchanged
-                                 && PublishesConfigurationChanges(entity.Metadata))
+                                 && (PublishesConfigurationChanges(entity.Metadata)
+                                     || (entity.Entity is HNMO.DataModel.Entities.Item && merchantStoresByItemId.ContainsKey(entity.Entity.GetId()))))
                 .ToList();
             if (changedEntries.Count == 0)
             {
                 return;
             }
 
-            var trackedEntriesById = this.GetTrackedEntriesById();
             foreach (var entry in changedEntries)
             {
                 var (parent, parentCollectionNavigation) = this.GetParentInformation(entry, trackedEntriesById);
+                if (parent is null && entry.Entity is HNMO.DataModel.Entities.Item && merchantStoresByItemId.TryGetValue(entry.Entity.GetId(), out var owningStore))
+                {
+                    parent = owningStore;
+                }
 
                 switch (entry.State)
                 {
