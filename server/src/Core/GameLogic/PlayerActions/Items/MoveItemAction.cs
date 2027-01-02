@@ -261,6 +261,13 @@ public class MoveItemAction
         {
             await moved.ItemMovedAsync(player, item).ConfigureAwait(false);
         }
+
+        if (move.FromStorage == Storages.Inventory
+            && move.ToStorage != Storages.Inventory
+            && move.ToStorage is not (Storages.Trade or Storages.ChaosMachine))
+        {
+            await TemporaryStorageReturner.TryPlacePendingItemsLiveAsync(player).ConfigureAwait(false);
+        }
     }
 
     private static async ValueTask StackAsync(Move move, Storage target, Item other)
@@ -314,6 +321,14 @@ public class MoveItemAction
         if (player.GameContext.PlugInManager.GetPlugInPoint<IItemStackedPlugIn>() is { } stacked)
         {
             await stacked.ItemStackedAsync(player, item, other).ConfigureAwait(false);
+        }
+
+        if (kind == StackKind.Full
+            && move.FromStorage == Storages.Inventory
+            && move.ToStorage != Storages.Inventory
+            && move.ToStorage is not (Storages.Trade or Storages.ChaosMachine))
+        {
+            await TemporaryStorageReturner.TryPlacePendingItemsLiveAsync(player).ConfigureAwait(false);
         }
     }
 

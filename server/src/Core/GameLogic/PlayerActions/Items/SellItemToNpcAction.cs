@@ -78,6 +78,7 @@ public class SellItemToNpcAction
             await plugIn.ItemSoldAsync(player, copy, merchant).ConfigureAwait(false);
         }
 
+        await TemporaryStorageReturner.TryPlacePendingItemsLiveAsync(player).ConfigureAwait(false);
         return true;
     }
 }

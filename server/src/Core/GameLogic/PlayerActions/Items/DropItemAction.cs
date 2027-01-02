@@ -98,6 +98,10 @@ public class DropItemAction
         }
 
         ShowResult(args.Success);
+        if (args.Success)
+        {
+            await TemporaryStorageReturner.TryPlacePendingItemsLiveAsync(player).ConfigureAwait(false);
+        }
     });
 
     private static async ValueTask<Item?> DropAsync(Player player, Item item, GameMap map, Point target, int? amount)

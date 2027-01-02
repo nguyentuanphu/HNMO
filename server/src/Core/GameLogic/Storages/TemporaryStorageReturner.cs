@@ -124,6 +124,71 @@ public static class TemporaryStorageReturner
         return placed;
     }
 
+    /// <summary>Places any unplaced items (<see cref="StorageLayout.NoSlot"/>) queued from a full bag into free inventory slots while the player is still online.</summary>
+    /// <param name="player">The player whose inventory just freed space.</param>
+    /// <returns>The number of queued items successfully placed.</returns>
+    public static async ValueTask<int> TryPlacePendingItemsLiveAsync(Player player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        if (player.Inventory is not Storage inventory
+            || player.BackupInventory is not null
+            || player.TradeSession is not null
+            || player.PlayerState.CurrentState == PlayerState.Disconnected
+            || !player.IsAlive)
+        {
+            return 0;
+        }
+
+        List<Item>? pending = null;
+        lock (inventory.ItemStorage)
+        {
+            foreach (var item in inventory.ItemStorage.Items)
+            {
+                if (item.ItemSlot == StorageLayout.NoSlot)
+                {
+                    pending ??= [];
+                    pending.Add(item);
+                }
+            }
+        }
+
+        if (pending is null)
+        {
+            return 0;
+        }
+
+        var placed = 0;
+        foreach (var item in pending)
+        {
+            lock (inventory.ItemStorage)
+            {
+                if (item.ItemSlot != StorageLayout.NoSlot || !inventory.ItemStorage.Items.Remove(item))
+                {
+                    continue;
+                }
+            }
+
+            if (await inventory.AddItemAsync(item).ConfigureAwait(false))
+            {
+                NotifyPlaced(player, item);
+                placed++;
+            }
+            else
+            {
+                lock (inventory.ItemStorage)
+                {
+                    item.ItemSlot = StorageLayout.NoSlot;
+                    if (!inventory.ItemStorage.Items.Contains(item))
+                    {
+                        inventory.ItemStorage.Items.Add(item);
+                    }
+                }
+            }
+        }
+
+        return placed;
+    }
+
     /// <summary>Notifies a connected player immediately that items were safely kept for the next login because the bag is full.</summary>
     /// <param name="player">The player to notify.</param>
     internal static void NotifyFullBagSafeKeep(Player player)

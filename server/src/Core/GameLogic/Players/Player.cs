@@ -96,7 +96,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             Store = () => gameContext.SharedCoins.SaveAsync(this, () => this.PersistenceContext.SaveChangesAsync()),
             HasUnsavedSharedCoins = this.HasUnsavedSharedCoinChanges,
             PairSaveRefusedForCoins = () => this.ShowMessage(() => PlayerMessage.SharedCoinsMustSyncBeforeTrade),
-            ShouldDeferSave = () => this._loaded?.Temporary.Items.Count > 0,
+            ShouldDeferSave = () => this._loaded?.Temporary.Items.Count > 0 || this.TradingMoney > 0,
             PrepareSave = this.AttachTemporaryItemsForSave,
             SaveDeferred = () => Interlocked.Exchange(ref this._savePendingWhileOffered, 1),
             UnknownSaveOutcome = () =>
