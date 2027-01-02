@@ -165,7 +165,7 @@
                                 <th>@L("Account", "Tài khoản")</th>
                                 <th>@L("Reason", "Lý do")</th>
                                 <th>@L("By", "Bởi")</th>
-                                <th>@L("Deleted (UTC)", "Ngày xóa (UTC)")</th>
+                                <th>@L("Deleted", "Ngày xóa")</th>
                                 <th>@L("Permanent delete after", "Xóa vĩnh viễn sau")</th>
                                 <th>@Resources.Action</th>
                             </tr>
@@ -177,8 +177,8 @@
                                     <td>@rec.LoginName</td>
                                     <td>@rec.Reason</td>
                                     <td>@rec.DeletedBy</td>
-                                    <td>@rec.DeletedAtUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</td>
-                                    <td>@rec.PurgeAfterUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</td>
+                                    <td>@HNMO.Interfaces.HostSettings.ConvertFromUtc(rec.DeletedAtUtc).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</td>
+                                    <td>@HNMO.Interfaces.HostSettings.ConvertFromUtc(rec.PurgeAfterUtc).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</td>
                                     <td>
                                         @if (rec.FinalDeletionStartedAtUtc is null)
                                         {
