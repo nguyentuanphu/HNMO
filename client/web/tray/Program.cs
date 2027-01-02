@@ -958,9 +958,10 @@ internal sealed class TrayAppContext : ApplicationContext
             if (await this.IsHealthyAsync().ConfigureAwait(true))
             {
                 await this.RefreshHostWindowSummaryAsync(webPort).ConfigureAwait(true);
-                if (this._controlForm.StartupFailed)
+                if (this._controlForm.StartupFailed || this._lastSummaryError is not null)
                 {
-                    // It answers, but no season runs: the window shows the reason, and nothing says "ready".
+                    // It answers, but either no season runs or status couldn't be read (e.g. HTTP 403):
+                    // the window shows the reason, and nothing says "ready" / green "Host running".
                     this.SetStatus(TrayStatus.Error);
                 }
                 else if (!this._controlForm.IsStartupInProgress)
