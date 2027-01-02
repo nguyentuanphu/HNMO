@@ -106,12 +106,13 @@ internal sealed class TrayAppContext : ApplicationContext
 {
     private readonly string _rootDir;
     private readonly EventWaitHandle _showEvent;
+    private readonly RegisteredWaitHandle _showEventRegistration;
     // Each call sets its own time limit (TrayTimeouts): /health stays short, the host window summary gets 10 s (H2).
     private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
     private readonly NotifyIcon _notifyIcon;
     private readonly ToolStripMenuItem _creditMenuItem;
     private readonly System.Windows.Forms.Timer _pollTimer;
-    private readonly HostWindowForm _controlForm;
+    private HostWindowForm _controlForm;
     private readonly Dictionary<string, string> _lastRealmStates = new(StringComparer.OrdinalIgnoreCase);
     private Process? _process;
     private TrayStatus _status = TrayStatus.Starting;
@@ -171,7 +172,7 @@ internal sealed class TrayAppContext : ApplicationContext
         this._pollTimer = new System.Windows.Forms.Timer { Interval = 1500 };
         this._pollTimer.Tick += async (_, _) => await this.PollAsync().ConfigureAwait(true);
 
-        ThreadPool.RegisterWaitForSingleObject(
+        this._showEventRegistration = ThreadPool.RegisterWaitForSingleObject(
             this._showEvent,
             (_, _) => this.SignalShowWindow(),
             null,
@@ -461,14 +462,20 @@ internal sealed class TrayAppContext : ApplicationContext
                 this.ShowControlWindow();
             }
         }
-        catch
+        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException)
         {
-            // Form already disposed.
+            Console.Error.WriteLine($"SignalShowWindow failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
     public void ShowControlWindow()
     {
+        if (this._controlForm.IsDisposed)
+        {
+            this._controlForm = new HostWindowForm(this);
+            _ = this._controlForm.Handle;
+        }
+
         var wasMinimized = this._controlForm.WindowState == FormWindowState.Minimized;
         if (!this._controlForm.Visible)
         {
@@ -922,6 +929,7 @@ internal sealed class TrayAppContext : ApplicationContext
         {
             this._pollTimer.Stop();
             this._pollTimer.Dispose();
+            this._showEventRegistration.Unregister(this._showEvent);
             this._notifyIcon.Visible = false;
             this._notifyIcon.Dispose();
             this._currentIcon?.Dispose();
