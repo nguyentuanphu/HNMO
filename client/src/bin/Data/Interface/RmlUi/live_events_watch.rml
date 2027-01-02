@@ -1,0 +1,18 @@
+<rml>
+<head>
+	<title>Live Event Watch</title>
+	<link type="text/template" href="hnmo_window.rml"/>
+</head>
+<body template="hnmo_window" data-model="live_events_watch" data-panel="360">
+	<div class="hnmo-close" data-event-click="lew_leave"></div>
+	<div class="hnmo-note">{{window_title}}</div>
+	<div class="hnmo-row-sub" data-if="map_label != ''">{{map_label}}</div>
+	<div class="hnmo-row-sub" data-if="show_delay_badge">{{delay_badge}}</div>
+	<div class="hnmo-row-sub" data-if="show_health_badge">{{health_badge}}</div>
+	<div class="hnmo-row-sub">{{viewer_label}}</div>
+	<div class="hnmo-note hnmo-hint" data-if="show_error">{{status_message}}</div>
+	<div class="hnmo-footer">
+		<div class="hnmo-btn" data-event-click="lew_leave">{{leave_label}}</div>
+	</div>
+</body>
+</rml>
