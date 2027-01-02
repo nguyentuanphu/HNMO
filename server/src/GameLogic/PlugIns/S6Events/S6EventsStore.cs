@@ -222,7 +222,13 @@ public sealed class S6EventsStore
 
             if (giftsPerDay > 0)
             {
-                if (!string.Equals(state.XMasGiftDay, day, StringComparison.Ordinal))
+                var farAhead = !string.IsNullOrEmpty(state.XMasGiftDay) && IsClockFarAhead(state.XMasGiftDay, day, maxDaysAhead: 2);
+                if (farAhead)
+                {
+                    System.Diagnostics.Trace.TraceWarning($"S6Events: XMas gift day {state.XMasGiftDay} is more than 2 days ahead of {day}; resetting to {day} (wrong clock).");
+                }
+
+                if (string.IsNullOrEmpty(state.XMasGiftDay) || string.CompareOrdinal(day, state.XMasGiftDay) > 0 || farAhead)
                 {
                     state.XMasGiftDay = day;
                     state.XMasGiftsOfDayByAccount.Clear();
@@ -297,4 +303,9 @@ public sealed class S6EventsStore
             this._stateStore.WriteSection(SectionKey, state, JsonOptions);
         }
     }
+
+    private static bool IsClockFarAhead(string storedKey, string todayKey, int maxDaysAhead)
+        => DateOnly.TryParseExact(storedKey, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var stored)
+           && DateOnly.TryParseExact(todayKey, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var today)
+           && stored.DayNumber - today.DayNumber > maxDaysAhead;
 }
