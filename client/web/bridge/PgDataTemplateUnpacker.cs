@@ -42,6 +42,7 @@ internal sealed record PgDataUnpackResult(
 /// </summary>
 internal static class PgDataTemplateUnpacker
 {
+    public const string ReadyMarkerFileName = "hnmo-template.ready";
     private const long ExtraSafetyMarginBytes = 256L * 1024 * 1024;
 
     // PostgreSQL doesn't start when pg_hba.conf begins with a byte order mark.
@@ -109,9 +110,12 @@ internal static class PgDataTemplateUnpacker
         string configDir,
         string expectedPostgresVersion,
         long availableFreeBytes,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? overridePassword = null,
+        Func<string, string, CancellationToken, Task>? rotatePasswordAsync = null)
     {
-        if (File.Exists(Path.Combine(pgDataDir, "PG_VERSION")))
+        if (File.Exists(Path.Combine(pgDataDir, "PG_VERSION"))
+            || (Directory.Exists(pgDataDir) && Directory.EnumerateFileSystemEntries(pgDataDir).Any()))
         {
             return new PgDataUnpackResult(
                 UsedTemplate: false,
@@ -195,9 +199,21 @@ internal static class PgDataTemplateUnpacker
         try
         {
             await ExtractTarZstAsync(archivePath, stagingDir, meta.UncompressedBytes, cancellationToken).ConfigureAwait(false);
-            string freshPassword = GenerateFreshPassword();
+            string freshPassword = !string.IsNullOrEmpty(overridePassword) ? overridePassword : GenerateFreshPassword();
             string installId = Guid.NewGuid().ToString("N");
+            if (rotatePasswordAsync is not null)
+            {
+                await rotatePasswordAsync(stagingDir, freshPassword, cancellationToken).ConfigureAwait(false);
+            }
+
             await WriteHardenedConfigAsync(stagingDir, configDir, freshPassword, installId, cancellationToken).ConfigureAwait(false);
+
+            // Write the finish marker LAST inside staging so a power cut mid-setup falls back to clean initdb.
+            await File.WriteAllTextAsync(
+                Path.Combine(stagingDir, ReadyMarkerFileName),
+                DateTimeOffset.UtcNow.ToString("O"),
+                Utf8WithoutBom,
+                cancellationToken).ConfigureAwait(false);
 
             string? parent = Path.GetDirectoryName(pgDataDir);
             if (!string.IsNullOrEmpty(parent))
@@ -236,6 +252,63 @@ internal static class PgDataTemplateUnpacker
             return Fallback(
                 $"Pre-seeded unpack failed ({ex.Message}); falling back to live initialization.",
                 $"Giải nén dữ liệu mẫu thất bại ({ex.Message}); chuyển sang khởi tạo trực tiếp.");
+        }
+    }
+
+    /// <summary>
+    /// Sets the bootstrap superuser password using PostgreSQL single-user mode (<c>postgres --single</c>),
+    /// so no network port is opened and trust auth is never enabled. Never logs or prints the password.
+    /// </summary>
+    public static async Task RotateRolePasswordSingleUserAsync(
+        string postgresExe,
+        string pgDataDir,
+        string newPassword,
+        CancellationToken cancellationToken = default)
+    {
+        var escapedPassword = newPassword.Replace("'", "''", StringComparison.Ordinal);
+        var rotatedTemplatePw = GenerateFreshPassword().Replace("'", "''", StringComparison.Ordinal);
+        var sql =
+            $"ALTER USER hnmo_bootstrap WITH PASSWORD '{rotatedTemplatePw}';\n" +
+            $"CREATE ROLE postgres WITH SUPERUSER CREATEDB CREATEROLE LOGIN PASSWORD '{escapedPassword}';\n";
+
+        var psi = new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = postgresExe,
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+        psi.ArgumentList.Add("--single");
+        psi.ArgumentList.Add("-D");
+        psi.ArgumentList.Add(pgDataDir);
+        psi.ArgumentList.Add("postgres");
+
+        using var proc = System.Diagnostics.Process.Start(psi)
+            ?? throw new InvalidOperationException("Could not start postgres --single to rotate template password.");
+        try
+        {
+            await proc.StandardInput.WriteAsync(sql).ConfigureAwait(false);
+            proc.StandardInput.Close();
+            var stderrTask = proc.StandardError.ReadToEndAsync(cancellationToken);
+            var stdoutTask = proc.StandardOutput.ReadToEndAsync(cancellationToken);
+            await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            _ = await stdoutTask.ConfigureAwait(false);
+            var stderr = await stderrTask.ConfigureAwait(false);
+            if (proc.ExitCode != 0
+                || stderr.Contains("ERROR:", StringComparison.Ordinal)
+                || stderr.Contains("FATAL:", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException($"postgres --single failed (exit {proc.ExitCode}): {stderr.Trim()}");
+            }
+        }
+        finally
+        {
+            if (!proc.HasExited)
+            {
+                try { proc.Kill(entireProcessTree: true); } catch { }
+            }
         }
     }
 
@@ -316,7 +389,9 @@ internal static class PgDataTemplateUnpacker
             rotatedUtc = DateTimeOffset.UtcNow,
         });
         string credsPath = Path.Combine(configDir, "pg-credentials.json");
-        await File.WriteAllTextAsync(credsPath, creds, Utf8WithoutBom, cancellationToken).ConfigureAwait(false);
+        string credsTmp = credsPath + ".tmp";
+        await File.WriteAllTextAsync(credsTmp, creds, Utf8WithoutBom, cancellationToken).ConfigureAwait(false);
+        File.Move(credsTmp, credsPath, overwrite: true);
 
         if (!OperatingSystem.IsWindows())
         {

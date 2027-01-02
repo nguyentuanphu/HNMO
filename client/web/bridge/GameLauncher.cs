@@ -8453,6 +8453,58 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 ?? throw new InvalidOperationException($"Invalid database directory '{this.DatabaseDirectory}'.");
             Directory.CreateDirectory(databaseParent);
             FolderRights.EnsureForCurrentUser(databaseParent, logger);
+
+            var templateDir = Path.Combine(AppContext.BaseDirectory, "..", "pgdata-template");
+            var usedTemplate = false;
+            if (File.Exists(Path.Combine(templateDir, "pgdata-template.meta.json"))
+                && DiskSpaceHelper.TryGetAvailableFreeBytes(databaseParent, out var templateFreeBytes))
+            {
+                try
+                {
+                    var pgExe = this.PostgresTool("postgres");
+                    var verPsi = new ProcessStartInfo(pgExe, "--version")
+                    {
+                        UseShellExecute = false,
+                        RedirectStandardOutput = true,
+                        CreateNoWindow = true,
+                    };
+                    string verText;
+                    using (var verProc = Process.Start(verPsi) ?? throw new InvalidOperationException("Could not run postgres --version."))
+                    {
+                        verText = await verProc.StandardOutput.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+                        await verProc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+                    }
+                    var verParts = verText.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    var verRaw = verParts.Length >= 3 ? verParts[2] : string.Empty;
+                    var dotParts = verRaw.Split('.');
+                    var pgMajorMinor = dotParts.Length >= 2 ? $"{dotParts[0]}.{dotParts[1]}" : verRaw;
+                    var unpackRes = await PgDataTemplateUnpacker.TryUnpackAsync(
+                        templateDir,
+                        this.DatabaseDirectory,
+                        this.Full(options.SavePath),
+                        pgMajorMinor,
+                        templateFreeBytes,
+                        cancellationToken,
+                        overridePassword: this.CurrentDatabasePassword(),
+                        rotatePasswordAsync: (dir, pw, ct) => PgDataTemplateUnpacker.RotateRolePasswordSingleUserAsync(pgExe, dir, pw, ct)).ConfigureAwait(false);
+                    if (unpackRes.UsedTemplate)
+                    {
+                        logger.LogInformation("Pre-seeded database unpacked and password rotated via single-user mode.");
+                        usedTemplate = true;
+                    }
+                    else if (unpackRes.FallbackToLiveInit)
+                    {
+                        logger.LogWarning("Template unpack skipped ({Reason}); falling back to live initdb.", unpackRes.MessageEn);
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogWarning(ex, "Template unpack/rotation failed; falling back to live initdb.");
+                }
+            }
+
+            if (!usedTemplate)
+            {
             var stagingDir = Path.Combine(databaseParent, $"database.init-{Guid.NewGuid():N}");
             Directory.CreateDirectory(stagingDir);
 
@@ -8493,6 +8545,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 {
                     logger.LogWarning(cleanupEx, "Could not clean temporary database password file.");
                 }
+            }
             }
         }
 

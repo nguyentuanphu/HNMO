@@ -80,6 +80,7 @@ public sealed class ServerBootstrapTests
         Assert.That(res2.UsedTemplate, Is.True);
         Assert.That(res1.GeneratedAppPassword, Is.Not.Null.And.Not.EqualTo(res2.GeneratedAppPassword));
         Assert.That(File.ReadAllText(Path.Combine(pg1, "PG_VERSION")).Trim(), Is.EqualTo("16"));
+        Assert.That(File.Exists(Path.Combine(pg1, PgDataTemplateUnpacker.ReadyMarkerFileName)), Is.True);
 
         string pgHba = File.ReadAllText(Path.Combine(pg1, "pg_hba.conf"));
         Assert.That(pgHba, Does.Contain("scram-sha-256"));
