@@ -211,9 +211,9 @@ namespace
         l.usePetDesc = Tx("Fights beside you", "Tự đánh cùng chủ");
         l.policyDisabledNotice = Tx("Advanced features follow host server policy.",
                                     "Tính năng nâng cao tuân theo cấu hình server.");
-        l.offlevelButton = Tx("Start Offline Leveling", "Bật Cày Offline");
-        l.offlevelHint = Tx("Disconnects safely while keeping AutoPlay running offline.",
-                            "Ngắt kết nối an toàn và tiếp tục tự cày trên server.");
+        l.offlevelButton = Tx("Auto Play after you leave the game", "Tự động chơi khi đã thoát game");
+        l.offlevelHint = Tx("Disconnects safely while keeping Auto Play running after you leave the game (/offlevel).",
+                            "Ngắt kết nối an toàn và tiếp tục Tự động chơi khi đã thoát game (/offlevel).");
         l.extraFilterCount = Tx("0 / 12", "0 / 12");
         l.offlevelStatus = Tx("Ready", "Sẵn sàng");
     }
@@ -658,8 +658,8 @@ void CMuHelperConfigWindow::TriggerOfflineLeveling()
     const auto& pol = MUHelper::HnmoState().Policy();
     if (!pol.enabled || !cs.MuHelperEnabled())
     {
-        m_offlevelStatus = Tx("Offline Leveling is disabled by server policy.",
-                              "Cày Offline hiện bị khóa theo cấu hình server.");
+        m_offlevelStatus = Tx("Auto Play after you leave the game is disabled by server policy.",
+                              "Tự động chơi khi đã thoát game hiện bị khóa theo cấu hình server.");
         return;
     }
 
@@ -681,8 +681,8 @@ void CMuHelperConfigWindow::TriggerOfflineLeveling()
     }
     else
     {
-        m_offlevelStatus = Tx("Offline Leveling armed (connect to realm to start /offlevel).",
-                              "Cày Offline đã sẵn sàng (cần vào server để chạy /offlevel).");
+        m_offlevelStatus = Tx("Auto Play after you leave the game is armed (connect to server to run /offlevel).",
+                              "Tự động chơi khi đã thoát game đã sẵn sàng (cần vào server để chạy /offlevel).");
     }
 }
 
@@ -1477,7 +1477,7 @@ void CMuHelperConfigWindow::SyncRmlModel()
     const ConfigData& c = UI::MuHelper::StagedConfig();
     {
         MuHelperConfigLabels& l = model.labels;
-        const std::string expectedTitle = Narrow(I18N::Game::OfficialMUHelper);
+        const std::string expectedTitle = Tx("Auto Play", "Tự động chơi");
         const std::string expectedCombat = Tx("Combat & Skills", "Chiến đấu & Kỹ năng");
         const std::string expectedCount =
             std::to_string(c.aExtraItems.size()) + " / " + std::to_string(MaxExtraItemTags);
@@ -1606,7 +1606,7 @@ void CMuHelperConfigWindow::SyncRmlModel()
         : (pol.vipLevel >= 2
             ? Tx("Tier: Higher VIP (All Unlocked)", "Hạng: VIP cao (Mở toàn bộ)")
             : (pol.vipLevel >= 1
-                ? Tx("Tier: VIP (Extras open, Ultimate needs VIP 2+)", "Hạng: VIP (Ultimate cần VIP 2+)")
+                ? Tx("Tier: VIP (Extras open, full features need VIP 2+)", "Hạng: VIP (tính năng đầy đủ cần VIP 2+)")
                 : Tx("Tier: Free (Standard only)", "Hạng: Miễn phí (Cơ bản)")));
     hnmo.preset = static_cast<int>(hs.preset);
     hnmo.extrasTownAllowed = pol.enabled && pol.extrasTown.allowed;
