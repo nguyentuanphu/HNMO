@@ -133,6 +133,9 @@ public class QuestCompletionAction
         }
 
         // Complete the quest, take required items, grant all rewards, clear state, and save ONCE under the persistence lock.
+        // Client notifications and rare Gremory Case fallbacks are deferred until AFTER the save succeeds.
+        var afterSaveActions = new List<Func<ValueTask>>();
+        var fallbackGremoryItems = new List<GremoryCaseItem>();
         var saveOutcome = await player.RunPersistenceExclusiveAsync(async () =>
         {
             if (!ReferenceEquals(questState!.ActiveQuest, activeQuest))
@@ -152,7 +155,7 @@ public class QuestCompletionAction
             var boundSource = BoundItemInheritance.FindBound(requiredPieces.Select(p => p.Item));
             foreach (var reward in activeQuest.Rewards)
             {
-                await AddRewardAsync(player, reward, activeQuest, boundSource).ConfigureAwait(false);
+                await AddRewardAsync(player, reward, activeQuest, boundSource, afterSaveActions, fallbackGremoryItems).ConfigureAwait(false);
             }
 
             await questState.ClearAsync(player.PersistenceContext).ConfigureAwait(false);
@@ -195,11 +198,54 @@ public class QuestCompletionAction
 
         if (saveOutcome == "save_failed")
         {
-            var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
-            await player.ShowBlueMessageAsync(isVi
-                ? "Không thể lưu hoàn thành nhiệm vụ. Vui lòng thử lại."
-                : "Could not save quest completion. Please try again.").ConfigureAwait(false);
+            // Never leave a mutated bag/quest state in memory where a later save could write it or tell the client it worked.
+            player.DisconnectWithoutSave(player.Account?.GetId() ?? Guid.Empty, player.SelectedCharacter?.GetId() ?? Guid.Empty);
             return;
+        }
+
+        // Only after the save succeeded: queue any rare fallback items into Gremory Case and notify the client.
+        var activity = PlugIns.ActivityLog.ActivityLogPlugIn.Get(player.GameContext);
+        foreach (var fallbackItem in fallbackGremoryItems)
+        {
+            var queued = false;
+            if (player.Account is { } account && player.SelectedCharacter is { } character)
+            {
+                var accountId = account.GetId();
+                if (accountId != Guid.Empty)
+                {
+                    var addResult = await GremoryCaseStore.AddAsync(
+                        player.GameContext.PersistenceContextProvider,
+                        player.GameContext.Configuration,
+                        accountId,
+                        GremoryCaseStorage.Character,
+                        character.GetId(),
+                        character.Name,
+                        fallbackItem,
+                        GremoryCaseSource.Other,
+                        expiresInDays: 0,
+                        gift: null,
+                        operationSource: "quest-reward",
+                        logger: player.Logger).ConfigureAwait(false);
+                    queued = addResult.Added;
+                }
+            }
+
+            if (queued)
+            {
+                var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+                await player.ShowBlueMessageAsync(isVi
+                    ? "Túi đồ đầy nên vật phẩm thưởng nhiệm vụ đã được gửi vào Hộp thư quà (Gremory Case)."
+                    : "Your bag was full, so the quest reward item was sent to your Gremory Case.").ConfigureAwait(false);
+            }
+            else
+            {
+                player.Logger.LogWarning("Quest reward item ({Group}:{Number}) of player {Player} could not be placed in bag or Gremory Case after save.", fallbackItem.Group, fallbackItem.Number, player);
+            }
+        }
+
+        foreach (var action in afterSaveActions)
+        {
+            await action().ConfigureAwait(false);
         }
 
         await player.InvokeViewPlugInAsync<IQuestCompletionResponsePlugIn>(p => p.QuestCompletedAsync(activeQuest)).ConfigureAwait(false);
@@ -212,10 +258,6 @@ public class QuestCompletionAction
         }
     }
 
-    /// <summary>
-    /// Gets a reward which can't be given to the player because of the configuration or the class of the character:
-    /// an item reward without item, or a class evolution of a character which is already in its last class.
-    /// </summary>
     /// <summary>
     /// Simulates placing all quest reward items in their real dimensions onto a copy of the player's bag
     /// (including unlocked inventory extensions) before any required item is taken or state is mutated.
@@ -310,7 +352,13 @@ public class QuestCompletionAction
         player.ApplyCharacterClassChange(previousClass);
     }
 
-    private static async ValueTask AddRewardAsync(Player player, QuestReward reward, QuestDefinition quest, HNMO.Interfaces.GiftItemTag? boundSource)
+    private static async ValueTask AddRewardAsync(
+        Player player,
+        QuestReward reward,
+        QuestDefinition quest,
+        HNMO.Interfaces.GiftItemTag? boundSource,
+        List<Func<ValueTask>> afterSaveActions,
+        List<GremoryCaseItem> fallbackGremoryItems)
     {
         switch (reward.RewardType)
         {
@@ -335,7 +383,8 @@ public class QuestCompletionAction
                     player.SelectedCharacter.LevelUpPoints += Math.Max(0, playerLevel - quest.MinimumCharacterLevel) * reward.Value;
                 }
 
-                await player.InvokeViewPlugInAsync<ILegacyQuestRewardPlugIn>(p => p.ShowAsync(player, QuestRewardType.Attribute, reward.Value, attribute.Definition)).ConfigureAwait(false);
+                var capturedAttribute = attribute;
+                afterSaveActions.Add(() => player.InvokeViewPlugInAsync<ILegacyQuestRewardPlugIn>(p => p.ShowAsync(player, QuestRewardType.Attribute, reward.Value, capturedAttribute.Definition)));
                 break;
             case QuestRewardType.Item:
                 if (reward.ItemReward?.Definition is { IsActive: false })
@@ -353,83 +402,55 @@ public class QuestCompletionAction
                 var activity = PlugIns.ActivityLog.ActivityLogPlugIn.Get(player.GameContext);
                 if (await player.Inventory!.AddItemAsync(item).ConfigureAwait(false))
                 {
-                    activity?.RecordGrant(player, item, $"Quest={quest.Name.ValueInNeutralLanguage}");
-                    ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Quest, quest.Name.ValueInNeutralLanguage ?? string.Empty, player);
-                    await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
+                    afterSaveActions.Add(async () =>
+                    {
+                        activity?.RecordGrant(player, item, $"Quest={quest.Name.ValueInNeutralLanguage}");
+                        ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Quest, quest.Name.ValueInNeutralLanguage ?? string.Empty, player);
+                        await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
+                    });
                 }
                 else
                 {
-                    // Never drop quest reward items on the ground or lose them: keep them in Gremory Case for the player.
-                    var queued = false;
-                    if (player.Account is { } account && player.SelectedCharacter is { } character)
-                    {
-                        var accountId = account.GetId();
-                        if (accountId != Guid.Empty)
-                        {
-                            var addResult = await GremoryCaseStore.AddAsync(
-                                player.GameContext.PersistenceContextProvider,
-                                player.GameContext.Configuration,
-                                accountId,
-                                GremoryCaseStorage.Character,
-                                character.GetId(),
-                                character.Name,
-                                GremoryCaseItem.From(item),
-                                GremoryCaseSource.Other,
-                                expiresInDays: 0,
-                                gift: null,
-                                operationSource: "quest-reward",
-                                logger: player.Logger).ConfigureAwait(false);
-                            queued = addResult.Added;
-                        }
-                    }
-
+                    // Never drop quest reward items on the ground or lose them: defer Gremory Case queueing until after the save succeeds.
+                    fallbackGremoryItems.Add(GremoryCaseItem.From(item));
                     player.PersistenceContext.Detach(item);
-                    if (queued)
-                    {
-                        activity?.RecordGrant(player, item, $"Quest={quest.Name.ValueInNeutralLanguage} (GremoryCase)");
-                        var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
-                        await player.ShowBlueMessageAsync(isVi
-                            ? "Túi đồ đầy nên vật phẩm thưởng nhiệm vụ đã được gửi vào Hộp thư quà (Gremory Case)."
-                            : "Your bag was full, so the quest reward item was sent to your Gremory Case.").ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        player.Logger.LogWarning("Quest reward item {Item} of player {Player} could not be placed in bag or Gremory Case.", item, player);
-                    }
                 }
 
                 break;
             case QuestRewardType.LevelUpPoints:
                 player.SelectedCharacter!.LevelUpPoints += reward.Value;
-                await player.InvokeViewPlugInAsync<ILegacyQuestRewardPlugIn>(p => p.ShowAsync(player, QuestRewardType.LevelUpPoints, reward.Value, null)).ConfigureAwait(false);
+                afterSaveActions.Add(() => player.InvokeViewPlugInAsync<ILegacyQuestRewardPlugIn>(p => p.ShowAsync(player, QuestRewardType.LevelUpPoints, reward.Value, null)));
                 break;
             case QuestRewardType.CharacterEvolutionFirstToSecond:
                 EvolveCharacterClass(player);
-                await player.ForEachWorldObserverAsync<ILegacyQuestRewardPlugIn>(
+                afterSaveActions.Add(() => player.ForEachWorldObserverAsync<ILegacyQuestRewardPlugIn>(
                     p => p.ShowAsync(
                         player,
                         QuestRewardType.CharacterEvolutionFirstToSecond,
                         reward.Value,
                         null),
-                    true).ConfigureAwait(false);
+                    true));
                 break;
             case QuestRewardType.CharacterEvolutionSecondToThird:
                 EvolveCharacterClass(player);
-                await player.ForEachWorldObserverAsync<ILegacyQuestRewardPlugIn>(
-                    p => p.ShowAsync(
-                        player,
-                        QuestRewardType.CharacterEvolutionSecondToThird,
-                        reward.Value,
-                        null),
-                    true).ConfigureAwait(false);
-                await player.InvokeViewPlugInAsync<IUpdateMasterStatsPlugIn>(p => p.SendMasterStatsAsync()).ConfigureAwait(false);
+                afterSaveActions.Add(async () =>
+                {
+                    await player.ForEachWorldObserverAsync<ILegacyQuestRewardPlugIn>(
+                        p => p.ShowAsync(
+                            player,
+                            QuestRewardType.CharacterEvolutionSecondToThird,
+                            reward.Value,
+                            null),
+                        true).ConfigureAwait(false);
+                    await player.InvokeViewPlugInAsync<IUpdateMasterStatsPlugIn>(p => p.SendMasterStatsAsync()).ConfigureAwait(false);
+                });
                 break;
             case QuestRewardType.Experience:
                 await player.AddExperienceAsync(reward.Value, null).ConfigureAwait(false);
                 break;
             case QuestRewardType.Money:
                 player.TryAddMoney(reward.Value);
-                await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+                afterSaveActions.Add(() => player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()));
                 break;
             case QuestRewardType.GensAttribution:
                 if (reward.Value <= 0)
@@ -453,8 +474,12 @@ public class QuestCompletionAction
 
                 if (gainedGens > 0)
                 {
-                    await player.ShowChangedGensAsync().ConfigureAwait(false);
-                    await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.GensContributionGainedFormat), gainedGens).ConfigureAwait(false);
+                    var capturedGens = gainedGens;
+                    afterSaveActions.Add(async () =>
+                    {
+                        await player.ShowChangedGensAsync().ConfigureAwait(false);
+                        await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.GensContributionGainedFormat), capturedGens).ConfigureAwait(false);
+                    });
                 }
 
                 break;
@@ -474,7 +499,7 @@ public class QuestCompletionAction
                 if (!skillList.ContainsSkill(skill.Number.ToUnsigned()))
                 {
                     await skillList.AddLearnedSkillAsync(skill).ConfigureAwait(false);
-                    await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.SkillLearned), skill.Name.GetTranslation(player.Culture)).ConfigureAwait(false);
+                    afterSaveActions.Add(() => player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.SkillLearned), skill.Name.GetTranslation(player.Culture)));
                 }
                 else
                 {

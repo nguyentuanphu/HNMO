@@ -14,7 +14,12 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions.Quests;
+using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.Quest;
+using HNMO.Persistence;
+using HNMO.Persistence.InMemory;
+using HNMO.PlugIns;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using NUnit.Framework;
 using BasicModel = HNMO.Persistence.BasicModel;
@@ -128,9 +133,7 @@ public class QuestRewardSpaceAndSaveTests
     [Test]
     public async Task EnoughSpace_SavesOnceAndCompletesAsync()
     {
-        var (player, quest, _) = await CreatePlayerWithQuestAsync().ConfigureAwait(false);
-        var contextMock = Mock.Get(player.PersistenceContext);
-        contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var (player, quest, _, contextMock) = await CreatePlayerWithMockedContextAsync(saveResult: true).ConfigureAwait(false);
         var required = await AddRequiredItemAsync(player, quest, slot: 12).ConfigureAwait(false);
         quest.Rewards.Add(new BasicModel.QuestReward { RewardType = QuestRewardType.Item, ItemReward = MakeItem(2, 3) });
 
@@ -138,22 +141,25 @@ public class QuestRewardSpaceAndSaveTests
 
         Assert.That(player.Inventory!.Items, Does.Not.Contain(required));
         contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IItemAppearPlugIn>()!)
+            .Verify(v => v.ItemAppearAsync(It.IsAny<Item>()), Times.Once);
         Mock.Get(player.ViewPlugIns.GetPlugIn<IQuestCompletionResponsePlugIn>()!)
             .Verify(v => v.QuestCompletedAsync(quest), Times.Once);
     }
 
     [Test]
-    public async Task SaveFailure_DoesNotSendCompletedViewAsync()
+    public async Task SaveFailure_DisconnectsWithoutSaveAndSendsNoRewardViewsAsync()
     {
-        var (player, quest, _) = await CreatePlayerWithQuestAsync().ConfigureAwait(false);
-        var contextMock = Mock.Get(player.PersistenceContext);
-        contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        var (player, quest, _, contextMock) = await CreatePlayerWithMockedContextAsync(saveResult: false).ConfigureAwait(false);
         await AddRequiredItemAsync(player, quest, slot: 12).ConfigureAwait(false);
         quest.Rewards.Add(new BasicModel.QuestReward { RewardType = QuestRewardType.Item, ItemReward = MakeItem(2, 2) });
 
         await new QuestCompletionAction().CompleteQuestAsync(player, Group, Number).ConfigureAwait(false);
 
+        Assert.That(player.SavesDisabled, Is.True, "Save failure must call DisconnectWithoutSave so mutated bag is never saved.");
         contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IItemAppearPlugIn>()!)
+            .Verify(v => v.ItemAppearAsync(It.IsAny<Item>()), Times.Never);
         Mock.Get(player.ViewPlugIns.GetPlugIn<IQuestCompletionResponsePlugIn>()!)
             .Verify(v => v.QuestCompletedAsync(It.IsAny<HNMO.DataModel.Configuration.Quests.QuestDefinition>()), Times.Never);
     }
@@ -195,5 +201,29 @@ public class QuestRewardSpaceAndSaveTests
         Mock.Get(player.SelectedCharacter!).Setup(c => c.QuestStates).Returns(new List<CharacterQuestState> { state });
         player.OpenedNpc = new NonPlayerCharacter(new BasicModel.MonsterSpawnArea(), npc, player.CurrentMap!);
         return (player, quest, state);
+    }
+
+    private static async ValueTask<(Player Player, BasicModel.QuestDefinition Quest, CharacterQuestState State, Mock<IPlayerContext> ContextMock)> CreatePlayerWithMockedContextAsync(bool saveResult)
+    {
+        var contextMock = new Mock<IPlayerContext> { DefaultValue = DefaultValue.Mock };
+        contextMock.Setup(c => c.CreateNew<Item>()).Returns(() => new BasicModel.Item());
+        contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(saveResult);
+        var providerMock = new Mock<IPersistenceContextProvider> { DefaultValue = DefaultValue.Mock };
+        providerMock.Setup(p => p.CreateNewPlayerContext(It.IsAny<HNMO.DataModel.Configuration.GameConfiguration>())).Returns(contextMock.Object);
+
+        var gameConfiguration = PlayerTestHelper.CreateGameConfiguration();
+        var mapInitializer = new MapInitializer(gameConfiguration, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
+        var gameContext = new GameContext(gameConfiguration, providerMock.Object, mapInitializer, new NullLoggerFactory(), new PlugInManager(null, new NullLoggerFactory(), null, null), NullDropGenerator.Instance, new ConfigurationChangeMediator());
+        mapInitializer.PlugInManager = gameContext.PlugInManager;
+        mapInitializer.PathFinderPool = gameContext.PathFinderPool;
+
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var npc = new BasicModel.MonsterDefinition { Number = 257, Designation = "Quest NPC" };
+        var quest = new BasicModel.QuestDefinition { Group = Group, Number = Number, Name = "Test", QuestGiver = npc };
+        npc.Quests.Add(quest);
+        var state = new BasicModel.CharacterQuestState { Group = Group, ActiveQuest = quest };
+        Mock.Get(player.SelectedCharacter!).Setup(c => c.QuestStates).Returns(new List<CharacterQuestState> { state });
+        player.OpenedNpc = new NonPlayerCharacter(new BasicModel.MonsterSpawnArea(), npc, player.CurrentMap!);
+        return (player, quest, state, contextMock);
     }
 }
