@@ -30,6 +30,8 @@
 
 #include "MuHelper.h"
 #include "MuHelperHnmoState.h"
+#include "Render/Effects/ZzzEffect.h"
+#include "Render/Terrain/ZzzLodTerrain.h"
 #include "Data/GameConfig/GameConfig.h"
 #include "Data/GameData/ItemData/ItemDatabase.h"
 #include "Data/GameData/ItemData/ItemTagSet.h"
@@ -2581,5 +2583,111 @@ namespace MUHelper
         }
 
         return iBestItemId;
+    }
+
+    void CMuHelper::EmitSparkleGuideSprites()
+    {
+        const auto& pol = HnmoState().Policy();
+        const auto& hs = HnmoState().Settings();
+        if (!pol.enabled || !pol.sparkleGuide.allowed || !hs.sparkleGuide || Hero == nullptr)
+        {
+            return;
+        }
+
+        const auto nowMs = static_cast<double>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count());
+        const double t = nowMs * 0.0022;
+
+        // 1. Hunting-range ring around Auto Play origin (gold: 0xf4d06f).
+        if (m_bActive)
+        {
+            const float ox = (static_cast<float>(m_posOriginal.x) + 0.5f) * TERRAIN_SCALE;
+            const float oy = (static_cast<float>(m_posOriginal.y) + 0.5f) * TERRAIN_SCALE;
+            const float radius = static_cast<float>(std::max(1, m_iHuntingDistance)) * TERRAIN_SCALE;
+            constexpr int kRingPoints = 24;
+            vec3_t ringLight{0.55f, 0.45f, 0.16f};
+            for (int i = 0; i < kRingPoints; ++i)
+            {
+                const double angle = (static_cast<double>(i) / kRingPoints) * 6.28318530718 + t * 0.15;
+                vec3_t p;
+                p[0] = ox + static_cast<float>(std::cos(angle)) * radius;
+                p[1] = oy + static_cast<float>(std::sin(angle)) * radius;
+                p[2] = RequestTerrainHeight(p[0], p[1]) + 18.f;
+                CreateSprite(BITMAP_LIGHT, p, 0.42f, ringLight, nullptr, 0.f, 0);
+            }
+        }
+
+        // 2. Choose active goal: monster target > drop item.
+        bool hasGoal = false;
+        float gx = 0.f;
+        float gy = 0.f;
+        vec3_t goalLight{0.96f, 0.82f, 0.44f}; // gold (autoplay)
+
+        if (m_bActive && m_iCurrentTarget > 0)
+        {
+            if (CHARACTER* target = FindCharacterByKey(m_iCurrentTarget); target != nullptr && target->Object.Live)
+            {
+                gx = target->Object.Position[0];
+                gy = target->Object.Position[1];
+                hasGoal = true;
+                if (pol.bossFocus.allowed && hs.bossFocus)
+                {
+                    // Crimson tint when boss focus mode highlights the active target.
+                    goalLight[0] = 0.96f;
+                    goalLight[1] = 0.25f;
+                    goalLight[2] = 0.37f;
+                }
+            }
+        }
+        else if (m_bActive && m_iCurrentItem >= 0 && m_iCurrentItem < MAX_ITEMS && Items[m_iCurrentItem].Object.Live)
+        {
+            gx = Items[m_iCurrentItem].Object.Position[0];
+            gy = Items[m_iCurrentItem].Object.Position[1];
+            hasGoal = true;
+        }
+
+        if (!hasGoal)
+        {
+            return;
+        }
+
+        // 3. Animated 3D sparkle trail from Hero to goal.
+        const float hx = Hero->Object.Position[0];
+        const float hy = Hero->Object.Position[1];
+        const float dx = gx - hx;
+        const float dy = gy - hy;
+        const float dist = std::sqrt(dx * dx + dy * dy);
+        if (dist < 40.f)
+        {
+            return;
+        }
+
+        const int count = std::clamp(static_cast<int>(dist / 90.f) + 6, 8, 28);
+        for (int i = 0; i < count; ++i)
+        {
+            const double frac = std::fmod((static_cast<double>(i) / count) + std::fmod(t, 1.0), 1.0);
+            const float f = static_cast<float>(frac);
+            const float jitter = static_cast<float>(std::sin(t * 3.0 + i * 1.7)) * 16.f;
+            const float bob = 20.f + static_cast<float>(std::abs(std::sin(t * 4.0 + i))) * 26.f;
+            vec3_t p;
+            p[0] = hx + dx * f + jitter;
+            p[1] = hy + dy * f - jitter * 0.6f;
+            p[2] = RequestTerrainHeight(p[0], p[1]) + bob;
+            CreateSprite(BITMAP_LIGHT, p, 0.55f, goalLight, nullptr, 0.f, 0);
+        }
+
+        // 4. Pulsing destination ring.
+        const float pulse = 55.f + static_cast<float>(std::sin(nowMs * 0.006)) * 14.f;
+        constexpr int kDestPoints = 10;
+        for (int i = 0; i < kDestPoints; ++i)
+        {
+            const double angle = (static_cast<double>(i) / kDestPoints) * 6.28318530718 - t * 0.4;
+            vec3_t p;
+            p[0] = gx + static_cast<float>(std::cos(angle)) * pulse;
+            p[1] = gy + static_cast<float>(std::sin(angle)) * pulse;
+            p[2] = RequestTerrainHeight(p[0], p[1]) + 16.f;
+            CreateSprite(BITMAP_LIGHT, p, 0.48f, goalLight, nullptr, 0.f, 0);
+        }
     }
 }

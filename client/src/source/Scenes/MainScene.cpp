@@ -711,6 +711,10 @@ static void RenderGameWorldPass(BYTE& byWaterMap, int width, int height)
         RenderLeaves();
     }
 
+    if (renderEffects)
+    {
+        MUHelper::g_MuHelper.EmitSparkleGuideSprites();
+    }
     { FRAME_PROFILE(Sprites); RenderSprites(); }
     { FRAME_PROFILE(Particles); RenderParticles(); }
 

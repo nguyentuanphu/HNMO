@@ -204,10 +204,13 @@ TEST_CASE("a Season 9 window's own parts are the game's pictures, inside its fra
         Rml::ElementDocument* document = LoadWindow(fixture, window.document);
         // The friends window is one of the shells whose frame is the document itself.
         Rml::Element* frame = document->IsClassSet("s9-frame") ? document : document->QuerySelector(".s9-frame");
+        // Owner-approved exception: Auto Play (mu_helper_config.rml) uses our custom-drawn compact .ap-win frame.
+        const bool isAutoPlay = (std::string(window.document) == "mu_helper_config" ||
+                                 std::string(window.document) == "mu_helper_config.rml");
+        if (frame == nullptr && isAutoPlay)
+            frame = document->QuerySelector(".ap-win");
         REQUIRE(frame != nullptr);
-        // Owner-approved exception: Auto Play (mu_helper_config.rml) uses our custom-drawn compact UI.
-        if (std::string(window.document) != "mu_helper_config" &&
-            std::string(window.document) != "mu_helper_config.rml")
+        if (!isAutoPlay)
             CheckNothingSelfDrawn(*document);
 
         const Rml::Vector2f corner = frame->GetAbsoluteOffset(Rml::BoxArea::Border);

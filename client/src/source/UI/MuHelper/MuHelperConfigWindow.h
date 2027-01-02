@@ -91,6 +91,7 @@ namespace mu::ui::window
         Rml::String autoFriend, autoGuild, autoDefend;
         Rml::String add, remove, save, init, closeTip;
         Rml::String extrasBagFull, extrasOutPotions, extrasPotionsBuy, extrasSellJunk, tripToTown;
+        Rml::String extrasTownAuto, extrasTownNote;
         Rml::String extrasStopMinutes, extrasAlertDeath, extrasAlertBagFull, extrasHint;
         Rml::String uapUseMana, uapManaPct, uapManaBuy, uapUseSd, uapSdPct, uapRetreatHp, uapAutoReturn;
         Rml::String uapSparkle, uapBossFocus, uapTargetPriority, uapRareDrops, uapDepositJewels;
@@ -128,6 +129,12 @@ namespace mu::ui::window
         Rml::String prefsSaveError;
         bool returnBagFull = false;
         bool returnOutPotions = false;
+        bool townTripAuto = false;
+        Rml::String autoResetDesc;
+        Rml::String autoStatDesc;
+        Rml::String antiPkDesc;
+        Rml::String autoJoinEventsDesc;
+        Rml::String afkSummaryDesc;
         Rml::String potionsToBuy = "0";
         bool sellJunk = false;
         Rml::String stopAfterMinutes = "0";

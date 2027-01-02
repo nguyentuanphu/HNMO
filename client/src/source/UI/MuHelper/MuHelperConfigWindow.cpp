@@ -163,6 +163,10 @@ namespace
         l.extrasOutPotions = Tx("Back to town when out of potions", "Về thành khi hết Bình Máu");
         l.extrasPotionsBuy = Tx("Healing potions to buy", "Số Bình Máu cần mua");
         l.extrasSellJunk = Tx("Sell junk in town", "Bán đồ rác ở thành");
+        l.extrasTownAuto = Tx("Go to town to buy potions, repair and sell",
+                              "Về làng mua thuốc, sửa và bán đồ");
+        l.extrasTownNote = Tx("Never sells jewels, excellent items or items from +7.",
+                              "Không bao giờ bán ngọc, đồ hoàn hảo hoặc đồ từ +7.");
         l.tripToTown = Tx("Trip to Town Now", "Về thành ngay");
         l.extrasStopMinutes = Tx("Stop after (min, 0 = never)", "Tự dừng sau (phút, 0 = tắt)");
         l.extrasAlertDeath = Tx("Alert when character dies", "Báo khi nhân vật chết");
@@ -457,6 +461,15 @@ void CMuHelperConfigWindow::OnHnmoToggle(const Rml::String& key)
     else if (key == "prioritize_rare" && pol.enabled && pol.targetPriority.allowed) flip(s.prioritizeRareDrops);
     else if (key == "return_bag_full" && pol.enabled && pol.extrasTown.allowed) flip(s.returnWhenBagFull);
     else if (key == "sell_junk" && pol.enabled && pol.extrasTown.allowed) flip(s.sellJunk);
+    else if (key == "town_trip_auto" && pol.enabled && pol.extrasTown.allowed)
+    {
+        // Combined town-trip switch wired to the existing town trip settings (no second trip loop).
+        const bool next = !(s.returnWhenBagFull || s.returnWhenOutOfPotions || s.sellJunk);
+        s.returnWhenBagFull = next;
+        s.returnWhenOutOfPotions = next;
+        s.sellJunk = next;
+        UI::MuHelper::StagedConfig().bRepairItem = next;
+    }
     else if (key == "boss_focus" && pol.enabled && pol.bossFocus.allowed) flip(s.bossFocus);
     else if (key == "sparkle_guide" && pol.enabled && pol.sparkleGuide.allowed) flip(s.sparkleGuide);
     else if (key == "auto_return_death" && pol.enabled && pol.survival.allowed) flip(s.autoReturnAfterDeath);
@@ -1174,6 +1187,12 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     hnmo.RegisterMember("patrol_allowed", &MuHelperHnmoModel::patrolAllowed);
     hnmo.RegisterMember("return_bag_full", &MuHelperHnmoModel::returnBagFull);
     hnmo.RegisterMember("return_out_potions", &MuHelperHnmoModel::returnOutPotions);
+    hnmo.RegisterMember("town_trip_auto", &MuHelperHnmoModel::townTripAuto);
+    hnmo.RegisterMember("auto_reset_desc", &MuHelperHnmoModel::autoResetDesc);
+    hnmo.RegisterMember("auto_stat_desc", &MuHelperHnmoModel::autoStatDesc);
+    hnmo.RegisterMember("anti_pk_desc", &MuHelperHnmoModel::antiPkDesc);
+    hnmo.RegisterMember("auto_join_events_desc", &MuHelperHnmoModel::autoJoinEventsDesc);
+    hnmo.RegisterMember("afk_summary_desc", &MuHelperHnmoModel::afkSummaryDesc);
     hnmo.RegisterMember("potions_to_buy", &MuHelperHnmoModel::potionsToBuy);
     hnmo.RegisterMember("sell_junk", &MuHelperHnmoModel::sellJunk);
     hnmo.RegisterMember("stop_after_minutes", &MuHelperHnmoModel::stopAfterMinutes);
@@ -1291,6 +1310,8 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     labels.RegisterMember("extras_out_potions", &MuHelperConfigLabels::extrasOutPotions);
     labels.RegisterMember("extras_potions_buy", &MuHelperConfigLabels::extrasPotionsBuy);
     labels.RegisterMember("extras_sell_junk", &MuHelperConfigLabels::extrasSellJunk);
+    labels.RegisterMember("extras_town_auto", &MuHelperConfigLabels::extrasTownAuto);
+    labels.RegisterMember("extras_town_note", &MuHelperConfigLabels::extrasTownNote);
     labels.RegisterMember("trip_to_town", &MuHelperConfigLabels::tripToTown);
     labels.RegisterMember("extras_stop_minutes", &MuHelperConfigLabels::extrasStopMinutes);
     labels.RegisterMember("extras_alert_death", &MuHelperConfigLabels::extrasAlertDeath);
@@ -1620,6 +1641,7 @@ void CMuHelperConfigWindow::SyncRmlModel()
     hnmo.patrolAllowed = pol.enabled && pol.patrol.allowed;
     hnmo.returnBagFull = hs.returnWhenBagFull;
     hnmo.returnOutPotions = hs.returnWhenOutOfPotions;
+    hnmo.townTripAuto = hs.returnWhenBagFull || hs.returnWhenOutOfPotions || hs.sellJunk;
     hnmo.sellJunk = hs.sellJunk;
     hnmo.alertDeath = hs.alertOnDeath;
     hnmo.alertBagFull = hs.alertOnBagFull;
@@ -1647,6 +1669,21 @@ void CMuHelperConfigWindow::SyncRmlModel()
     hnmo.allowAutoJoinEvents = prefs.allowAutoJoinEvents;
     hnmo.autoMapProgression = prefs.autoMapProgression;
     hnmo.autoJoinEvents = prefs.autoJoinEvents;
+    hnmo.autoResetDesc = hs.stopAfterMinutes > 0
+        ? Tx("Stop Auto Play after ", "Dừng sau ") + std::to_string(hs.stopAfterMinutes) + Tx(" min", " phút")
+        : Tx("Delegated reset when away (no stop limit)", "Tự reset khi treo máy (không giới hạn phút)");
+    {
+        char splitBuf[96];
+        std::snprintf(splitBuf, sizeof(splitBuf), "STR %d%% · AGI %d%% · VIT %d%% · ENE %d%% · CMD %d%%",
+                      prefs.strPercent, prefs.agiPercent, prefs.vitPercent, prefs.enePercent, prefs.cmdPercent);
+        hnmo.autoStatDesc = splitBuf;
+    }
+    hnmo.antiPkDesc = hs.retreatHpPercent > 0
+        ? Tx("Retreat below ", "Rút lui khi máu dưới ") + std::to_string(hs.retreatHpPercent) + "%"
+        : Tx("Retreat limit: 25% HP (default)", "Mức rút lui: 25% HP (mặc định)");
+    hnmo.autoJoinEventsDesc = "Blood Castle, Devil Square, Chaos Castle";
+    hnmo.afkSummaryDesc = Tx("Time, kills, EXP, Zen, town trips",
+                             "Thời gian, quái hạ, EXP, Zen, số lần về thành");
     hnmo.prefsSaveError = hnmoState.PrefsSaveFailed()
         ? Tx("Could not save setting.", "Không lưu được cài đặt.")
         : Rml::String();
