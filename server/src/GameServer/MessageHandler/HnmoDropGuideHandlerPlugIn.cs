@@ -21,21 +21,21 @@ using HNMO.Network.PlugIns;
 using HNMO.PlugIns;
 
 /// <summary>
-/// Handles in-game Drop Guide queries (<c>C2 F5 87</c> request / <c>C2 F5 88</c> response)
+/// Handles in-game Drop Guide queries (<c>C2 F5 89</c> request / <c>C2 F5 8A</c> response)
 /// backed strictly by the running server's live <see cref="GameConfiguration"/> (no static wiki tables).
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Drop Guide Handler", Description = "Answers in-game Drop Guide queries (F5 87 / F5 88) from live GameConfiguration.")]
+[Display(Name = "HNMO Drop Guide Handler", Description = "Answers in-game Drop Guide queries (F5 89 / F5 8A) from live GameConfiguration.")]
 [Guid("B7A3F218-9E4C-4D62-8A1F-3C5E7B9D0412")]
 [MinimumClient(0, 0, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]
 internal sealed class HnmoDropGuideHandlerPlugIn : ISubPacketHandlerPlugIn
 {
-    /// <summary>Client-to-server request subcode (<c>F5 87</c>).</summary>
-    public const byte RequestSubCode = 0x87;
+    /// <summary>Client-to-server request subcode (<c>F5 89</c>).</summary>
+    public const byte RequestSubCode = 0x89;
 
-    /// <summary>Server-to-client response subcode (<c>F5 88</c>).</summary>
-    public const byte ResponseSubCode = 0x88;
+    /// <summary>Server-to-client response subcode (<c>F5 8A</c>).</summary>
+    public const byte ResponseSubCode = 0x8A;
 
     private const int MaxSources = 30;
     private const int MaxWorldPools = 20;

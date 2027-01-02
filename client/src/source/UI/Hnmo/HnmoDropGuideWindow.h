@@ -40,7 +40,7 @@ struct DropGuideRmlModel
     std::vector<DropGuideRowItem> rows;
 };
 
-// In-game Drop Guide window (C2 F5 87 / C2 F5 88), 1:1 with web dropGuideWindow.ts.
+// In-game Drop Guide window (C2 F5 89 / C2 F5 8A), 1:1 with web dropGuideWindow.ts.
 // Uses the shared hnmo_window.rml template and strictly live server GameConfiguration answers.
 class CHnmoDropGuideWindow
 {

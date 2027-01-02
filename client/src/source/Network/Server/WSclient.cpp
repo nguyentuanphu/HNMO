@@ -14291,7 +14291,7 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         {
             mu::ui::hnmo::CHnmoBugReportWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
         }
-        else if (!bIsC1C3 && subcode == 0x88)
+        else if (!bIsC1C3 && subcode == 0x8A)
         {
             mu::ui::hnmo::CHnmoDropGuideWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
         }

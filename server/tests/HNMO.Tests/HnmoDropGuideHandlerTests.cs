@@ -80,4 +80,14 @@ public sealed class HnmoDropGuideHandlerTests
             Assert.That(empty.WorldPools, Is.Empty);
         });
     }
+
+    [Test]
+    public void SubCodes_UseReservedF5_89_And_8A()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(HnmoDropGuideHandlerPlugIn.RequestSubCode, Is.EqualTo(0x89));
+            Assert.That(HnmoDropGuideHandlerPlugIn.ResponseSubCode, Is.EqualTo(0x8A));
+        });
+    }
 }

@@ -10,8 +10,8 @@ namespace mu::ui::hnmo
 {
 namespace
 {
-constexpr std::uint8_t kRequestSubCode = 0x87;
-constexpr std::uint8_t kResponseSubCode = 0x88;
+constexpr std::uint8_t kRequestSubCode = 0x89;
+constexpr std::uint8_t kResponseSubCode = 0x8A;
 } // namespace
 
 CHnmoDropGuideWindow& CHnmoDropGuideWindow::Instance()
