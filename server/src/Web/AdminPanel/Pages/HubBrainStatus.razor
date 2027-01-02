@@ -10,6 +10,7 @@
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.Extensions.Configuration
 @using Microsoft.Extensions.DependencyInjection
+@using Microsoft.Extensions.Logging
 @inject IServiceProvider ServiceProvider
 
 <AdminPageTitle>@L("Hub Brain & Quick Diagnose", "Hub Brain & Chẩn đoán Nhanh")</AdminPageTitle>
@@ -125,6 +126,13 @@
                         <button type="button" class="btn btn-outline-secondary btn-sm" id="hub-brain-discard-btn" title="@L("Discard unsaved Hub Brain changes", "Hoàn tác các thay đổi Hub Brain chưa lưu")" @onclick="this.Discard">
                             @L("Discard changes", "Hoàn tác thay đổi")
                         </button>
+                    </div>
+                }
+
+                @if (!string.IsNullOrEmpty(this._saveError))
+                {
+                    <div class="alert alert-danger py-2 mb-3" id="hub-brain-save-error" role="alert">
+                        @this._saveError
                     </div>
                 }
 
@@ -350,6 +358,7 @@
     private HostHealthReport? _healthReport;
     private HNMO.GameLogic.HubBrain.HolidayRuntimeState.PersistedHolidayState? _activeHoliday;
     private bool _saved;
+    private string? _saveError;
     private bool _presetsHubEnabled;
     private bool _presetsHubTimeout;
     private IReadOnlyList<HubBrainSyncClient.HubPresetEntry> _presets = [];
@@ -672,11 +681,24 @@
             return;
         }
 
-        this._service.SaveSettings(this._settings);
-        this._settings = this._service.LoadSettings();
-        this._baseline = Clone(this._settings);
-        this._activeHoliday = HNMO.GameLogic.HubBrain.HolidayRuntimeState.GetActiveSnapshot();
-        this._saved = true;
+        this._saveError = null;
+        this._saved = false;
+        try
+        {
+            this._service.SaveSettings(this._settings);
+            this._settings = this._service.LoadSettings();
+            this._baseline = Clone(this._settings);
+            this._activeHoliday = HNMO.GameLogic.HubBrain.HolidayRuntimeState.GetActiveSnapshot();
+            this._saved = true;
+        }
+        catch (Exception ex)
+        {
+            this.ServiceProvider.GetService<ILogger<HubBrainStatus>>()?.LogError(ex, "Failed to save Hub Brain settings.");
+            this._saveError = L(
+                "Could not save Hub Brain settings. Your changes are still here; please try again.",
+                "Không thể lưu cài đặt Hub Brain. Thay đổi của bạn vẫn còn ở đây; vui lòng thử lại.");
+            this._saved = false;
+        }
     }
 
     private void StopHolidayNow()
@@ -696,6 +718,7 @@
     private void Discard()
     {
         this._settings = Clone(this._baseline);
+        this._saveError = null;
         this._saved = false;
     }
 
