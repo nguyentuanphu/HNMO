@@ -69,6 +69,40 @@ public class HnmoSaveFolderTests
         });
     }
 
+    /// <summary>In the tidy 1.1.0 layout (<c>&lt;root&gt;/app/server/</c>), default <c>../save/…</c> paths resolve into <c>&lt;root&gt;/save/</c>, not <c>&lt;root&gt;/app/save/</c>.</summary>
+    [Test]
+    public void TidyLayoutParentSavePathsLeadIntoRootSaveFolder()
+    {
+        var tidyRoot = Path.Combine(this._root, "tidy");
+        var tidyServer = Path.Combine(tidyRoot, "app", "server");
+        var tidySave = Path.Combine(tidyRoot, "save");
+        Directory.CreateDirectory(tidyServer);
+        Directory.CreateDirectory(tidySave);
+        var tidyFolder = new HnmoSaveFolder(tidySave, [tidyServer], tidyServer);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                HnmoStateStore.ResolveStateFilePath("../save/gift-codes.json", tidyFolder, "s6", splitSeasonSix: false),
+                Is.EqualTo(Path.Combine(tidySave, "hnmo-state.json")));
+            Assert.That(
+                HnmoStateStore.ResolveStateFilePath("../save/hnmo-state.json", tidyFolder, "s6", splitSeasonSix: false),
+                Is.EqualTo(Path.Combine(tidySave, "hnmo-state.json")));
+            Assert.That(
+                HnmoStateStore.ResolveStateFilePath("../save/onboarding.json", tidyFolder, "s9", splitSeasonSix: false),
+                Is.EqualTo(Path.Combine(tidySave, "s9", "hnmo-state.json")));
+            Assert.That(
+                tidyFolder.MapPath("../save"),
+                Is.EqualTo(tidySave));
+            Assert.That(
+                tidyFolder.MapPath("../save/custom-file.json"),
+                Is.EqualTo(Path.Combine(tidySave, "custom-file.json")));
+            Assert.That(
+                Directory.Exists(Path.Combine(tidyRoot, "app", "save")),
+                Is.False);
+        });
+    }
+
     /// <summary>Season 9 and the Arena keep their files in <c>save/s9/</c> and <c>save/arena/</c>.</summary>
     [Test]
     public void SeasonNineAndTheArenaKeepTheirOwnFolders()
