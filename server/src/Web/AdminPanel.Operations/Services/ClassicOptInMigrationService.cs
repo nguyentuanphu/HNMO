@@ -170,13 +170,16 @@ public sealed class ClassicOptInMigrationService(
             ? null
             : await sharedStore.GetAsync(typeof(VipPlugIn).GUID, cancellationToken).ConfigureAwait(false);
 
-        if (sharedRecord is null && localRow is null)
+        // Only use and update the shared VIP row when the host actually saved it (UpdatedUtc > UnixEpoch).
+        // Otherwise leave the shared row untouched and migrate Classic's own local row only.
+        var hostSavedShared = sharedRecord is { IsSavedByHost: true } ? sharedRecord : null;
+        if (hostSavedShared is null && localRow is null)
         {
             logger.LogDebug("ClassicOptInMigration: VipPlugIn settings row not present yet; will retry next start.");
             return false;
         }
 
-        var rawJson = sharedRecord?.CustomConfiguration ?? localRow?.CustomConfiguration;
+        var rawJson = hostSavedShared?.CustomConfiguration ?? localRow?.CustomConfiguration;
         var cfg = ParseConfig<VipConfiguration>(rawJson) ?? new VipConfiguration();
         if (cfg.ClassicOptInMigrated)
         {
@@ -194,9 +197,9 @@ public sealed class ClassicOptInMigrationService(
 
         // Write with default options (numeric enums) to match PlugInConfiguration.SetConfiguration / SharedSettingsFollower.
         var updatedJson = JsonSerializer.Serialize(cfg, WriteJsonOptions);
-        if (sharedStore is not null && sharedRecord is not null)
+        if (sharedStore is not null && hostSavedShared is not null)
         {
-            await sharedStore.UpsertAsync(sharedRecord with { CustomConfiguration = updatedJson, UpdatedUtc = nowUtc }, cancellationToken).ConfigureAwait(false);
+            await sharedStore.UpsertAsync(hostSavedShared with { CustomConfiguration = updatedJson, UpdatedUtc = nowUtc }, cancellationToken).ConfigureAwait(false);
             if (localRow is null)
             {
                 return false;
