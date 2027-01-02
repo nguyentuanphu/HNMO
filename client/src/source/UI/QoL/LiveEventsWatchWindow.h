@@ -4,6 +4,7 @@
 #pragma once
 
 #include "UI/QoL/LiveEvents3dState.h"
+#include "UI/QoL/LiveEventsWatchProcess.h"
 #include "UI/RmlBridge/RmlThemedView.h"
 
 #include <RmlUi/Core/Types.h>
@@ -90,6 +91,7 @@ public:
     bool HandleBinaryPacket(const std::uint8_t* data, std::size_t size);
     void SetBinaryPacketSink(BinaryPacketSink sink);
     void OnHeroAttacked();
+    void OnHeroDied();
     void OnMainConnectionLost();
 
     [[nodiscard]] static bool NormalizeIncomingPacket(std::vector<std::uint8_t>& packet) noexcept;
@@ -112,10 +114,21 @@ public:
     [[nodiscard]] const LiveEvents3dState& State() const noexcept { return GlobalLiveEvents3dState(); }
 
 private:
+    enum class HeroNotice : std::uint8_t
+    {
+        None,
+        Attacked,
+        Died,
+    };
+
     CLiveEventsWatchWindow() = default;
+    ~CLiveEventsWatchWindow();
     void BindModel(Rml::DataModelConstructor& c, LiveEventsWatchRmlModel& model);
 
     bool m_Open = false;
+    HeroNotice m_HeroNotice = HeroNotice::None;
+    std::string m_LaunchError;
+    WatchProcessLauncher m_WatchProcess;
     SpectatorWorldSnapshot m_Snapshot;
     BinaryPacketSink m_BinaryPacketSink;
     UI::RmlBridge::ThemedView<LiveEventsWatchRmlModel> m_View{

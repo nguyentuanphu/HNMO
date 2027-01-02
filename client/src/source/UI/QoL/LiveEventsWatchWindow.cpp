@@ -66,6 +66,11 @@ int SafeJsonInt(const json& obj, const char* key, int fallback = 0)
 }
 } // namespace
 
+CLiveEventsWatchWindow::~CLiveEventsWatchWindow()
+{
+    m_WatchProcess.Stop();
+}
+
 CLiveEventsWatchWindow& CLiveEventsWatchWindow::Instance()
 {
     static CLiveEventsWatchWindow s_instance;
@@ -171,6 +176,8 @@ LiveEventError CLiveEventsWatchWindow::OpenWithContext(
 {
     const LiveEventError err = State().TryEnterRoomById(ctx, roomId, realm);
     m_Snapshot.Clear();
+    m_HeroNotice = HeroNotice::None;
+    m_LaunchError.clear();
     if (err != LiveEventError::None)
     {
         m_Open = false;
@@ -192,6 +199,9 @@ LiveEventError CLiveEventsWatchWindow::OpenWithContext(
 
 void CLiveEventsWatchWindow::Close(LiveEventError reason)
 {
+    m_WatchProcess.Stop();
+    m_HeroNotice = HeroNotice::None;
+    m_LaunchError.clear();
     State().LeaveWatch(reason);
     m_Snapshot.Clear();
     m_Open = false;
@@ -201,6 +211,47 @@ void CLiveEventsWatchWindow::Close(LiveEventError reason)
 
 void CLiveEventsWatchWindow::UpdateFromState()
 {
+    if (m_Open && !m_WatchProcess.IsRunning() && m_LaunchError.empty()
+        && GlobalLiveEventsPortalFetcher().HasSessionCookie())
+    {
+        if (const auto& active = State().ActiveRoom();
+            active.has_value() && !active->roomId.empty() && active->mapId >= 0)
+        {
+            const auto& gameCfg = GameConfig::GetInstance();
+            const std::string host = gameCfg.GetEffectiveWebHostUtf8();
+            const std::string scheme = gameCfg.GetEffectiveWebSchemeUtf8();
+            const int port = gameCfg.GetEffectiveWebPort();
+            if (host.empty() || port <= 0)
+            {
+                m_LaunchError = "missing_origin";
+            }
+            else
+            {
+                const bool isDefaultPort =
+                    (scheme == "https" && port == 443) || (scheme == "http" && port == 80);
+                const std::string origin = isDefaultPort
+                    ? (scheme + "://" + host)
+                    : (scheme + "://" + host + ":" + std::to_string(port));
+
+                WatchProcessConfig watchCfg;
+                watchCfg.wsUrl = BuildSpectateWsUrl(origin, active->realm, active->roomId);
+                watchCfg.sessionCookie = std::string(GlobalLiveEventsPortalFetcher().SessionCookie());
+                watchCfg.origin = origin;
+                watchCfg.realm = active->realm;
+                watchCfg.roomId = active->roomId;
+                watchCfg.mapId = active->mapId;
+                watchCfg.parentPid = 0;
+
+                std::string launchErr;
+                if (!m_WatchProcess.Launch(watchCfg, &launchErr))
+                {
+                    m_LaunchError = launchErr.empty() ? "launch_failed" : std::move(launchErr);
+                }
+                WipeWatchSecret(watchCfg.sessionCookie);
+            }
+        }
+    }
+
     const bool isVi = IsViLocale();
     const LiveWatchOverlayModel overlay = State().BuildOverlayModel(isVi);
     const LiveWatchStatus status = State().Status();
@@ -215,10 +266,28 @@ void CLiveEventsWatchWindow::UpdateFromState()
     if (!showError)
     {
         const std::string_view ticketError = GlobalLiveEventsPortalFetcher().LastTicketError();
-        if (!ticketError.empty())
+        if (!m_LaunchError.empty())
+        {
+            statusMessage = isVi ? "Không thể mở cửa sổ xem trực tiếp."
+                                 : "Could not launch the live watch window.";
+            showError = true;
+        }
+        else if (!ticketError.empty())
         {
             statusMessage = LiveEvents3dState::LocalizedError(
                 LiveEvents3dState::ParseErrorCode(ticketError), isVi);
+            showError = true;
+        }
+        else if (m_HeroNotice == HeroNotice::Attacked)
+        {
+            statusMessage = isVi ? "Nhân vật của bạn đang bị tấn công."
+                                 : "Your character is under attack.";
+            showError = true;
+        }
+        else if (m_HeroNotice == HeroNotice::Died)
+        {
+            statusMessage = isVi ? "Nhân vật của bạn đã gục ngã."
+                                 : "Your character died.";
             showError = true;
         }
         else if (status == LiveWatchStatus::Connecting)
@@ -323,13 +392,22 @@ void CLiveEventsWatchWindow::OnHeroAttacked()
 {
     if (!m_Open)
         return;
-    State().OnHeroAttacked();
-    m_Snapshot.Clear();
+    m_HeroNotice = HeroNotice::Attacked;
+    UpdateFromState();
+}
+
+void CLiveEventsWatchWindow::OnHeroDied()
+{
+    if (!m_Open)
+        return;
+    m_HeroNotice = HeroNotice::Died;
     UpdateFromState();
 }
 
 void CLiveEventsWatchWindow::OnMainConnectionLost()
 {
+    m_WatchProcess.Stop();
+    m_HeroNotice = HeroNotice::None;
     State().OnMainConnectionLost();
     m_Snapshot.Clear();
     UpdateFromState();

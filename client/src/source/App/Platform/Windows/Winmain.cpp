@@ -1711,6 +1711,10 @@ bool IterateClient()
                     ProcessWatchModePacket(packet.data(), static_cast<int32_t>(packet.size()));
                 }
             }
+            else if (!frame.isBinary && !frame.payload.empty())
+            {
+                UI::QoL::CLiveEventsWatchWindow::Instance().HandleStreamTextFrame(frame.payload);
+            }
         }
     }
     else

@@ -160,19 +160,28 @@ TEST_CASE("CLiveEventsWatchWindow handles Open, real stream contract, binary pac
     CHECK(win.Snapshot().followedY == 0);
     CHECK(win.Snapshot().actors.empty());
 
-    // Re-open, receive packet, then hero attacked exits immediately and clears snapshot.
+    // Re-open, receive packet, then hero attacked and died show notice lines only without closing.
     REQUIRE(win.Open(LiveWatchOriginScene::CharacterSelect, "s6-cs-1", "s6")
             == LiveEventError::None);
     REQUIRE(win.HandleBinaryPacket(c1Other, sizeof(c1Other)));
     REQUIRE(win.Snapshot().packetCount == 1);
     win.OnHeroAttacked();
-    CHECK_FALSE(win.State().IsWatching());
-    CHECK(win.State().LastError() == LiveEventError::HeroAttacked);
-    CHECK(win.State().Status() == LiveWatchStatus::Ended);
-    CHECK(win.Snapshot().actors.empty());
-    CHECK(win.Snapshot().packetCount == 0);
-    CHECK(win.Snapshot().followedObjectId == -1);
+    CHECK(win.IsOpen());
+    CHECK(win.State().IsWatching());
+    CHECK(win.State().LastError() == LiveEventError::None);
+    CHECK(win.Snapshot().packetCount == 1);
     CHECK(win.Model().showError);
+    CHECK((win.Model().statusMessage == "Your character is under attack."
+           || win.Model().statusMessage == "Nhân vật của bạn đang bị tấn công."));
+
+    win.OnHeroDied();
+    CHECK(win.IsOpen());
+    CHECK(win.State().IsWatching());
+    CHECK(win.State().LastError() == LiveEventError::None);
+    CHECK(win.Snapshot().packetCount == 1);
+    CHECK(win.Model().showError);
+    CHECK((win.Model().statusMessage == "Your character died."
+           || win.Model().statusMessage == "Nhân vật của bạn đã gục ngã."));
 
     // Re-open and lose main connection.
     REQUIRE(win.Open(LiveWatchOriginScene::InWorld, "s6-cs-1", "s6", true, true)

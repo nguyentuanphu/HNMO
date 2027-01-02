@@ -3522,7 +3522,7 @@ void ReceiveDamage(const BYTE* ReceiveBuffer)
         CharacterAttribute->Shield = 0;
 
     App::Control::Events::RecordAttackDamage(AttackPlayer, HeroKey, Damage, ShieldDamage, 0);
-    if (Hero != nullptr)
+    if (Hero != nullptr && !IsWatchMode())
     {
         UI::QoL::CLiveEventsWatchWindow::Instance().OnHeroAttacked();
     }
@@ -6067,6 +6067,10 @@ void ReceiveDie(const BYTE* ReceiveBuffer, int Size)
     if (c == Hero)
     {
         MUHelper::g_MuHelper.TriggerStop();
+        if (!IsWatchMode())
+        {
+            UI::QoL::CLiveEventsWatchWindow::Instance().OnHeroDied();
+        }
     }
 
     g_ConsoleDebug->Write(MCD_RECEIVE, L"0x17 [ReceiveDie(%d)]", Key);
