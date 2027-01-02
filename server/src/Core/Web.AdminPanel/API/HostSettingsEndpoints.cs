@@ -462,40 +462,72 @@ public static class HostSettingsEndpoints
                 statusCode: StatusCodes.Status409Conflict);
         }
 
+        var token = restartCts?.Token ?? System.Threading.CancellationToken.None;
+        Task<PlannedRestartResult> RunRestartAsync() => HostRestartTracker.ExecutePlannedRestartSafeAsync(
+            request,
+            operatorName,
+            () => HostRestartTracker.SaveAllPlayersReturningFailuresAsync(contexts),
+            (en, vi) => HostRestartTracker.BroadcastNoticeAsync(contexts, en, vi),
+            async () =>
+            {
+                foreach (var ctx in contexts)
+                {
+                    foreach (var player in await ctx.GetPlayersAsync().ConfigureAwait(false))
+                    {
+                        await player.DisconnectAsync().ConfigureAwait(false);
+                    }
+                }
+            },
+            async () =>
+            {
+                if (customRestart is not null)
+                {
+                    await customRestart().ConfigureAwait(false);
+                }
+                else
+                {
+                    lifetime?.StopApplication();
+                }
+            },
+            onRestartCompleted: null,
+            activityLog,
+            delayAsync: null,
+            token).AsTask();
+
+        if (request.MinutesUntilRestart is > 0 and var minutes)
+        {
+            // Return immediately so the web request never hangs for the countdown; notices and cancel continue in the background.
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await RunRestartAsync().ConfigureAwait(false);
+                }
+                finally
+                {
+                    if (tracker is not null && restartCts is not null)
+                    {
+                        tracker.EndPlannedRestart(restartCts);
+                    }
+                }
+            });
+
+            return Results.Accepted(
+                HnmoWebRoutes.HostPlannedRestartCancel,
+                new
+                {
+                    started = true,
+                    minutesUntilRestart = minutes,
+                    noticeEn = $"Planned restart countdown started ({minutes} min).",
+                    noticeVi = $"Đã bắt đầu đếm ngược khởi động lại theo kế hoạch ({minutes} phút).",
+                });
+        }
+
         PlannedRestartResult result;
         try
         {
             // Never clear the restart banner when stop is requested; it clears only when the new process starts.
-            result = await HostRestartTracker.ExecutePlannedRestartSafeAsync(
-                request,
-                operatorName,
-                () => HostRestartTracker.SaveAllPlayersReturningFailuresAsync(contexts),
-                (en, vi) => HostRestartTracker.BroadcastNoticeAsync(contexts, en, vi),
-                async () =>
-                {
-                    foreach (var ctx in contexts)
-                    {
-                        foreach (var player in await ctx.GetPlayersAsync().ConfigureAwait(false))
-                        {
-                            await player.DisconnectAsync().ConfigureAwait(false);
-                        }
-                    }
-                },
-                async () =>
-                {
-                    if (customRestart is not null)
-                    {
-                        await customRestart().ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        lifetime?.StopApplication();
-                    }
-                },
-                onRestartCompleted: null,
-                activityLog,
-                delayAsync: null,
-                restartCts?.Token ?? System.Threading.CancellationToken.None).ConfigureAwait(false);
+            result = await RunRestartAsync().ConfigureAwait(false);
         }
         finally
         {
