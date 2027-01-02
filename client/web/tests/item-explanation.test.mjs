@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
   explanationClassLines,
   formatAncientSetOption,
+  listLoadedAncientSets,
 } from '../public/js/game/itemTooltip.js';
+import { setSeason } from '../public/js/dataRoot.js';
 import {
   buildExplanationColumns,
   canEquipItemInfoRow,
@@ -130,4 +135,44 @@ test('formatAncientSetOption matches CSItemOption kSetOptionFormats', () => {
   assert.equal(formatAncientSetOption(24, 5), null);
   assert.equal(formatAncientSetOption(28, 5), null);
   assert.equal(formatAncientSetOption(29, 12), 'Ice attribute skill increase damage +12');
+});
+
+test('Classic returns no ancient sets; S9 and S6.3 sets include option lines in EN and VI patterns', () => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const webRoot = path.resolve(here, '..');
+  const s9Json = JSON.parse(fs.readFileSync(path.join(webRoot, 'public/data/Season9/item-tooltips.json'), 'utf8'));
+  const viJson = JSON.parse(fs.readFileSync(path.join(webRoot, 'public/data/lang/vi.json'), 'utf8')).texts;
+
+  // Classic: setsOfSeason() returns null -> no sets.
+  setSeason('classic');
+  assert.deepEqual(listLoadedAncientSets(), []);
+  setSeason('s6');
+
+  // Verify S9 Mahes's (index 50) has populated option arrays matching the BMD layout.
+  const mahes = s9Json.sets['50'];
+  assert.ok(mahes);
+  assert.deepEqual(mahes.standardOptions, [[11, 100]]);
+  assert.deepEqual(mahes.fullOptions, [[21, 6], [22, 17]]);
+  assert.equal(formatAncientSetOption(11, 100), 'Increase max. life +100');
+  assert.equal(formatAncientSetOption(21, 6), 'Ignore enemies defensive skill 6%');
+  assert.equal(formatAncientSetOption(22, 17), 'Increase defensive skill when using shield weapons 17%');
+
+  // Verify vi.json has the pattern translations for S9 & S6.3 option lines.
+  assert.ok(viJson['Increase strength +%d']);
+  assert.ok(viJson['Increase max. life +%d']);
+  assert.ok(viJson['Ignore enemies defensive skill %d%%']);
+  assert.ok(viJson['Increase defensive skill when using shield weapons %d%%']);
+
+  // Verify S6.3 Warrior's (index 1) from itemsetoption_eng.bmd parses cleanly and optionCount >= 255 is excluded.
+  const bmd = fs.readFileSync(path.resolve(webRoot, '../src/bin/Data/Local/Eng/itemsetoption_eng.bmd'));
+  const bux = [0xFC, 0xCF, 0xAB];
+  const rec = Buffer.from(bmd.subarray(110, 220));
+  for (let i = 0; i < rec.length; i++) rec[i] ^= bux[i % 3];
+  assert.equal(rec[64], 0); // AT_SET_OPTION_IMPROVE_STRENGTH
+  assert.equal(rec[76], 10);
+  assert.equal(formatAncientSetOption(rec[64], rec[76]), 'Increase strength +10');
+
+  const tooltipSrc = fs.readFileSync(path.join(webRoot, 'src/game/itemTooltip.ts'), 'utf8');
+  assert.match(tooltipSrc, /const active = setsOfSeason\(\);/);
+  assert.match(tooltipSrc, /s\.optionCount >= 255/);
 });

@@ -1772,12 +1772,12 @@ function textOrKey(key: string): string {
 /** All loaded ancient sets and formatted option lines for the current season (for /<set name> chat lookup). */
 export function listLoadedAncientSets(): Array<{ index: number; name: string; optionCount: number; options: AncientSetOptionLine[] }> {
   if (!data) return [];
-  const active = currentSeason() === 's9' && data.seasonNine ? data.seasonNine.sets : data.sets;
+  const active = setsOfSeason();
   if (!active) return [];
   const out: Array<{ index: number; name: string; optionCount: number; options: AncientSetOptionLine[] }> = [];
   for (let i = 0; i < active.sets.length; i++) {
     const s = active.sets[i];
-    if (!s?.name) continue;
+    if (!s?.name || s.optionCount >= 255) continue;
     const options: AncientSetOptionLine[] = [];
     for (const [opt, val] of s.standardOptions ?? []) {
       const text = formatAncientSetOption(opt, val);
