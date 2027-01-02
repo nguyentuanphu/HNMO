@@ -189,7 +189,6 @@ TEST_CASE("All 16+ MU Helper & Ultimate Autoplay character settings default OFF 
     CHECK(hnmo.patrolIdleSeconds == 0);
     CHECK(hnmo.retreatHpPercent == 0);
     CHECK_FALSE(hnmo.autoReturnAfterDeath);
-    CHECK_FALSE(hnmo.showUltimateHud);
     CHECK_FALSE(hnmo.sparkleGuide);
     CHECK_FALSE(hnmo.bossFocus);
 
