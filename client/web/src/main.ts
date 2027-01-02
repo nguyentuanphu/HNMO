@@ -3582,8 +3582,15 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       overlay.setInspectHandler(undefined);
     },
   });
-  const itemExplanation = new ItemExplanationOverlay();
-  itemExplanation.setHeroClass(character.classIndex);
+  const itemExplanation = new ItemExplanationOverlay(document.body, () => ({
+    level: stats.level,
+    strength: stats.strength,
+    dexterity: stats.agility,
+    energy: stats.energy,
+    vitality: stats.vitality,
+    leadership: stats.leadership,
+    classIndex: character.classIndex,
+  }));
   state.equipmentInspect = equipmentInspect;
   overlay.setInspectHandler(
     (playerName) => { void equipmentInspect.inspect(playerName); },

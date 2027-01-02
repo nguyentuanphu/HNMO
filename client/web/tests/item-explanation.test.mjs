@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  buildExplanationColumns,
+  canEquipItemInfoRow,
   findItemExplanationByCommand,
   findSetExplanationByCommand,
   isSupportedExplanationGroup,
+  magicColumnKind,
 } from '../public/js/ui/itemExplanation.js';
 
 const sampleItems = [
@@ -13,9 +16,31 @@ const sampleItems = [
 ];
 
 const sampleSets = [
-  { index: 0, name: 'Warrior', optionCount: 7 },
-  { index: 1, name: 'Hyon', optionCount: 6 },
+  { index: 0, name: 'Warrior', optionCount: 7, options: ['Strength +10', 'Skill Damage +10'] },
+  { index: 1, name: 'Hyon', optionCount: 6, options: ['Defense +25', 'Double Damage Rate +10%'] },
 ];
+
+const dummyStats = (overrides = {}) => ({
+  type: 0,
+  weaponKind: null,
+  tags: [],
+  wingTier: null,
+  baseDurability: 30,
+  baseMagicDurability: 0,
+  damageMin: 0,
+  damageMax: 0,
+  magicPower: 0,
+  blockRate: 0,
+  defense: 0,
+  require: { level: 0, strength: 0, dexterity: 0, energy: 0, vitality: 0, leadership: 0 },
+  classes: [1, 1, 1, 1, 1, 1, 1],
+  options: [],
+  raisesWizardry: false,
+  harmony: null,
+  ...overrides,
+});
+
+const hero = { level: 100, strength: 150, dexterity: 80, energy: 200, vitality: 50, leadership: 60, classIndex: 0 };
 
 test('matches /<item name> case-insensitively in EN and VI', () => {
   const en = findItemExplanationByCommand('/lightning sword', sampleItems);
@@ -36,10 +61,47 @@ test('ignores unsupported groups and zero-width items', () => {
   assert.equal(findItemExplanationByCommand('Lightning Sword', sampleItems), null);
 });
 
-test('matches /<ancient set name> case-insensitively', () => {
+test('matches /<ancient set name> case-insensitively and preserves option lines', () => {
   const hit = findSetExplanationByCommand('/hyon', sampleSets);
   assert.ok(hit);
   assert.equal(hit.index, 1);
   assert.equal(hit.optionCount, 6);
+  assert.deepEqual(hit.options, ['Defense +25', 'Double Damage Rate +10%']);
   assert.equal(findSetExplanationByCommand('/unknown', sampleSets), null);
+});
+
+test('staff shows WIZ Dmg, omits DEF/Command, and colors can_equip per level', () => {
+  const perLevel = [
+    dummyStats({ weaponKind: 'staff', damageMin: 20, damageMax: 25, magicPower: 35, require: { level: 50, strength: 40, dexterity: 20, energy: 120, vitality: 0, leadership: 0 } }),
+    dummyStats({ weaponKind: 'staff', damageMin: 23, damageMax: 28, magicPower: 37, require: { level: 50, strength: 40, dexterity: 20, energy: 250, vitality: 0, leadership: 0 } }),
+  ];
+  const cols = buildExplanationColumns(5, 0, perLevel, hero, (k) => k);
+  assert.deepEqual(cols.map((c) => c.heading), ['LV', 'Req LV', 'ATK Dmg', 'WIZ Dmg', 'STR', 'AGI', 'ENG']);
+  assert.equal(cols[3].cells[0].text, '35%');
+  assert.equal(cols[0].cells[0].can_equip, true);
+  assert.equal(cols[0].cells[1].can_equip, false);
+});
+
+test('shield shows DEF and DEF Rate and omits ATK/WIZ', () => {
+  const perLevel = [
+    dummyStats({ defense: 12, blockRate: 28, require: { level: 0, strength: 70, dexterity: 30, energy: 0, vitality: 0, leadership: 0 } }),
+  ];
+  const cols = buildExplanationColumns(6, 0, perLevel, hero, (k) => k);
+  assert.deepEqual(cols.map((c) => c.heading), ['LV', 'DEF', 'DEF Rate', 'STR', 'AGI']);
+  assert.equal(cols[1].cells[0].text, '12');
+  assert.equal(cols[2].cells[0].text, '28');
+});
+
+test('Dark Lord sceptre shows pet Attack and Command; Summoner book shows Curse', () => {
+  assert.equal(magicColumnKind(2, 8, 'scepter'), 'pet_attack');
+  assert.equal(magicColumnKind(5, 21, 'book'), 'curse');
+  assert.equal(magicColumnKind(5, 0, 'staff'), 'magic');
+
+  const sceptre = [
+    dummyStats({ weaponKind: 'scepter', damageMin: 40, damageMax: 50, magicPower: 18, require: { level: 80, strength: 90, dexterity: 40, energy: 0, vitality: 0, leadership: 100 } }),
+  ];
+  const cols = buildExplanationColumns(2, 8, sceptre, hero, (k) => k);
+  assert.deepEqual(cols.map((c) => c.heading), ['LV', 'Req LV', 'ATK Dmg', 'Attack', 'STR', 'AGI', 'Command']);
+  assert.equal(cols[3].cells[0].text, '18%');
+  assert.equal(canEquipItemInfoRow(sceptre[0], hero), false);
 });

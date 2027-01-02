@@ -1,11 +1,11 @@
 // Web counterpart to CItemExplanationWindow (item_explanation.rml) and CSetItemExplanation
 // (set_item_explanation.rml). Opened 1:1 from chat via `/<item name>` or `/<ancient set name>`
 // (ZzzInterface.cpp:2672-2694, CSItemOption.cpp:1170-1187) through the game's own RML documents
-// (openDocument), matching the installed game's rows and closing on Escape or F1.
+// (openDocument), matching ItemExplanationWindow.cpp:155-216 and ZzzInventory.cpp:705-769.
 
-import { currentLanguage } from '../i18n.js';
+import { currentLanguage, translate } from '../i18n.js';
 import { allItemDefinitions, localizedItemName, type ItemDefinition } from '../game/items.js';
-import { explanationClassLines, itemCombatValues, listLoadedAncientSets } from '../game/itemTooltip.js';
+import { explanationClassLines, itemCombatValues, listLoadedAncientSets, type ItemCombatValues } from '../game/itemTooltip.js';
 import type { Item } from '../game/inventory.js';
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 
@@ -22,9 +22,21 @@ export interface SetExplanationEntry {
   index: number;
   name: string;
   optionCount: number;
+  options?: readonly string[];
 }
 
 export type ExplanationMatch = ItemExplanationEntry | SetExplanationEntry;
+
+export interface ItemInfoHeroStats {
+  level: number;
+  strength: number;
+  dexterity: number;
+  energy: number;
+  vitality: number;
+  leadership: number;
+  classIndex: number;
+  classLevel?: number;
+}
 
 export interface ItemHelpLine {
   text: string;
@@ -64,6 +76,21 @@ export interface SetItemExplanationModel {
 
 const BLANK_HALF_LINE: ItemHelpLine = { text: '', color: 'white', bold: false, spacer: 'half' };
 
+const DEFAULT_HERO: ItemInfoHeroStats = {
+  level: 0,
+  strength: 0,
+  dexterity: 0,
+  energy: 0,
+  vitality: 0,
+  leadership: 0,
+  classIndex: 0,
+  classLevel: 1,
+};
+
+function label(key: string): string {
+  return translate(key) ?? key;
+}
+
 function normalizeCommand(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed.startsWith('/') || trimmed.length < 2) return null;
@@ -73,6 +100,75 @@ function normalizeCommand(raw: string): string | null {
 export function isSupportedExplanationGroup(group: number): boolean {
   // Mirrors ItemExplanationWindow.cpp:100-104 (weapons, staves, shields, armor sets, etc.).
   return group >= 0 && group <= 15 && group !== 12 && group !== 13 && group !== 14;
+}
+
+export function magicColumnKind(
+  group: number,
+  number: number,
+  weaponKind?: string | null,
+): 'curse' | 'pet_attack' | 'magic' {
+  // Mirrors ZzzInventory.cpp:707-718 (GetItemInfoMagicColumn).
+  if (weaponKind === 'book' || (group === 5 && number >= 21 && number <= 23)) {
+    return 'curse';
+  }
+  if (weaponKind === 'scepter' || (group === 2 && ((number >= 8 && number <= 15) || number === 17 || number === 18))) {
+    return 'pet_attack';
+  }
+  return 'magic';
+}
+
+export function canEquipItemInfoRow(stats: ItemCombatValues, hero: ItemInfoHeroStats): boolean {
+  // Mirrors ZzzInventory.cpp:721-726 (CanEquipItemInfoRow).
+  return stats.require.strength <= hero.strength
+    && stats.require.dexterity <= hero.dexterity
+    && stats.require.energy <= hero.energy
+    && stats.require.vitality <= hero.vitality
+    && stats.require.leadership <= hero.leadership
+    && stats.require.level <= hero.level;
+}
+
+/** Pure builder matching CItemExplanationWindow::BuildLevelsTable (ItemExplanationWindow.cpp:155-216). */
+export function buildExplanationColumns(
+  group: number,
+  number: number,
+  perLevel: readonly ItemCombatValues[],
+  hero: ItemInfoHeroStats,
+  textFn: (key: string) => string = label,
+): ItemHelpColumn[] {
+  const etc = group === 15;
+  const zero = perLevel[0];
+  if (!zero) return [];
+  const maxLevel = etc ? 0 : perLevel.length - 1;
+  const magicCol = magicColumnKind(group, number, zero.weaponKind);
+  const canEquip = perLevel.map((s) => canEquipItemInfoRow(s, hero));
+  const table: ItemHelpColumn[] = [];
+
+  const pushColumn = (heading: string, fmt: (s: ItemCombatValues, lv: number) => string) => {
+    const cells: ItemHelpCell[] = [];
+    for (let lv = 0; lv <= maxLevel; lv++) {
+      cells.push({ text: fmt(perLevel[lv]!, lv), can_equip: canEquip[lv]! });
+    }
+    table.push({ heading, cells });
+  };
+
+  if (!etc) pushColumn(textFn('LV'), (_, lv) => `+${lv}`);
+  if (zero.require.level > 0) pushColumn(textFn('Req LV'), (s) => `${s.require.level}`);
+  if (zero.damageMin > 0 && !etc) {
+    const withMax = zero.damageMax > 0;
+    pushColumn(textFn('ATK Dmg'), (s) => (withMax ? `${s.damageMin}~${s.damageMax}` : `${s.damageMin}~`));
+  }
+  if (zero.magicPower > 0 && magicCol === 'magic') pushColumn(textFn('WIZ Dmg'), (s) => `${s.magicPower}%`);
+  if (zero.magicPower > 0 && magicCol === 'curse') pushColumn(textFn('Curse'), (s) => `${s.magicPower}%`);
+  if (zero.magicPower > 0 && magicCol === 'pet_attack') pushColumn(textFn('Attack'), (s) => `${s.magicPower}%`);
+  if (zero.defense > 0) pushColumn(textFn('DEF'), (s) => `${s.defense}`);
+  if (zero.blockRate > 0) pushColumn(textFn('DEF Rate'), (s) => `${s.blockRate}`);
+  if (zero.require.strength > 0) pushColumn(textFn('STR'), (s) => `${s.require.strength}`);
+  if (zero.require.dexterity > 0 || group < 15) pushColumn(textFn('AGI'), (s) => `${s.require.dexterity}`);
+  if (zero.require.vitality > 0) pushColumn(textFn('STA'), (s) => `${s.require.vitality}`);
+  if (zero.require.energy > 0) pushColumn(textFn('ENG'), (s) => `${s.require.energy}`);
+  if (zero.require.leadership > 0) pushColumn(textFn('Command'), (s) => `${s.require.leadership}`);
+
+  return table;
 }
 
 export function findItemExplanationByCommand(
@@ -102,13 +198,13 @@ export function findItemExplanationByCommand(
 
 export function findSetExplanationByCommand(
   text: string,
-  sets: readonly { index: number; name: string; optionCount: number }[],
+  sets: readonly { index: number; name: string; optionCount: number; options?: readonly string[] }[],
 ): SetExplanationEntry | null {
   const needle = normalizeCommand(text);
   if (!needle) return null;
   for (const set of sets) {
     if (set.name && set.name.trim().toLowerCase() === needle) {
-      return { kind: 'set', index: set.index, name: set.name, optionCount: set.optionCount };
+      return { kind: 'set', index: set.index, name: set.name, optionCount: set.optionCount, options: set.options };
     }
   }
   return null;
@@ -141,7 +237,7 @@ export class ItemExplanationOverlay {
   private itemOpening: Promise<RmlDocument> | null = null;
   private setOpening: Promise<RmlDocument> | null = null;
   private current: ExplanationMatch | null = null;
-  private heroClassIndex = 0;
+  private heroStatsFn: () => ItemInfoHeroStats;
   private readonly itemModel: ItemExplanationModel = {
     text_px: 12,
     bold_text_px: 12,
@@ -160,7 +256,11 @@ export class ItemExplanationOverlay {
     tail_lines: [],
   };
 
-  constructor(private readonly parent: HTMLElement = document.body) {
+  constructor(
+    private readonly parent: HTMLElement = document.body,
+    heroStats?: () => ItemInfoHeroStats,
+  ) {
+    this.heroStatsFn = heroStats ?? (() => DEFAULT_HERO);
     this.keyHandler = (event: KeyboardEvent) => {
       if (!this.isOpen) return;
       if (event.key === 'Escape' || event.key === 'F1') {
@@ -177,8 +277,13 @@ export class ItemExplanationOverlay {
   }
 
   setHeroClass(classIndex: number): void {
-    this.heroClassIndex = classIndex;
+    const prev = this.heroStatsFn;
+    this.heroStatsFn = () => ({ ...prev(), classIndex });
     if (this.current) void this.show(this.current);
+  }
+
+  setHeroStatsProvider(fn: () => ItemInfoHeroStats): void {
+    this.heroStatsFn = fn;
   }
 
   /** Returns true when chat text matched an item (`/<item>`) or ancient set (`/<set>`). */
@@ -250,60 +355,47 @@ export class ItemExplanationOverlay {
 
   private fillSetModel(entry: SetExplanationEntry): void {
     const isVi = currentLanguage() === 'vi';
-    this.setModel.lines = [
+    const lines: ItemHelpLine[] = [
       BLANK_HALF_LINE,
-      { text: isVi ? 'Thông tin bộ thần' : 'Ancient set info', color: 'blue', bold: true, spacer: '' },
+      { text: label('Set item option info') !== 'Set item option info' ? label('Set item option info') : entry.name, color: 'blue', bold: true, spacer: '' },
       { text: entry.name, color: 'white', bold: true, spacer: '' },
       BLANK_HALF_LINE,
-      {
+    ];
+    if (entry.options && entry.options.length > 0) {
+      for (const opt of entry.options) {
+        lines.push({ text: opt, color: 'green', bold: false, spacer: '' });
+      }
+    } else {
+      lines.push({
         text: isVi ? `Số dòng tùy chọn của bộ: ${entry.optionCount}` : `Set option count: ${entry.optionCount}`,
         color: 'yellow',
         bold: false,
         spacer: '',
-      },
-    ];
+      });
+    }
+    this.setModel.lines = lines;
     this.setModel.tail_lines = [BLANK_HALF_LINE];
   }
 
   private fillItemModel(entry: ItemExplanationEntry): void {
-    const isVi = currentLanguage() === 'vi';
+    const hero = this.heroStatsFn();
     const itemName = localizedItemName(entry.definition, currentLanguage()) || entry.displayName;
     this.itemModel.lines = [
       BLANK_HALF_LINE,
-      { text: isVi ? 'Thông tin vật phẩm' : 'Item info', color: 'blue', bold: true, spacer: '' },
+      { text: label('Item info'), color: 'blue', bold: true, spacer: '' },
       { text: itemName, color: 'white', bold: true, spacer: '' },
       BLANK_HALF_LINE,
     ];
 
     const maxLevel = entry.group === 15 ? 0 : 15;
-    const headings = isVi
-      ? ['Cấp', 'Công', 'Thủ', 'Cấp YC', 'SM', 'NN', 'NL']
-      : ['Lv', 'Dmg', 'Def', 'Req Lv', 'Str', 'Agi', 'Ene'];
-    const columns: ItemHelpColumn[] = maxLevel > 0 ? headings.map((heading) => ({ heading, cells: [] })) : [];
-
-    let classes: readonly number[] = [];
+    const perLevel: ItemCombatValues[] = [];
     for (let lv = 0; lv <= maxLevel; lv++) {
-      const stats = itemCombatValues(makeDummyItem(entry, lv), lv);
-      if (lv === 0) classes = stats.classes;
-      if (maxLevel === 0) break;
-      const canEquip = true;
-      const values = [
-        `+${lv}`,
-        stats.damageMax > 0 ? `${stats.damageMin}~${stats.damageMax}` : '-',
-        stats.defense > 0 ? `${stats.defense}` : '-',
-        stats.require.level > 0 ? `${stats.require.level}` : '-',
-        stats.require.strength > 0 ? `${stats.require.strength}` : '-',
-        stats.require.dexterity > 0 ? `${stats.require.dexterity}` : '-',
-        stats.require.energy > 0 ? `${stats.require.energy}` : '-',
-      ];
-      values.forEach((text, idx) => {
-        columns[idx]!.cells.push({ text, can_equip: canEquip });
-      });
+      perLevel.push(itemCombatValues(makeDummyItem(entry, lv), lv));
     }
 
-    this.itemModel.columns = columns;
+    this.itemModel.columns = buildExplanationColumns(entry.group, entry.number, perLevel, hero);
     this.itemModel.tail_lines = [
-      ...explanationClassLines(classes, this.heroClassIndex).map((line) => ({
+      ...explanationClassLines(perLevel[0]?.classes ?? [], hero.classIndex, hero.classLevel ?? 1).map((line) => ({
         text: line.text,
         color: line.color,
         bold: false,
