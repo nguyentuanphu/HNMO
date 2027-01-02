@@ -88,4 +88,33 @@ public sealed class ServerLauncherGuardTests
         Assert.That(ok.ExitCode, Is.EqualTo(LauncherExitCode.Ok));
         Assert.That(ok.TargetBinaryPath, Is.EqualTo(Path.Combine(this._tempDir, "app", "web", "HNMO.exe")));
     }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void Evaluate_PrefersLauncherWindowWhenPresentAndFallsBackWhenHeadless(bool tidyLayout)
+    {
+        string appDir = tidyLayout ? Path.Combine(this._tempDir, "app") : this._tempDir;
+        string launcherDir = Path.Combine(appDir, "launcher");
+        string webDir = Path.Combine(appDir, "web");
+        string packsDir = Path.Combine(appDir, "Data", "packs");
+        Directory.CreateDirectory(launcherDir);
+        Directory.CreateDirectory(webDir);
+        Directory.CreateDirectory(packsDir);
+        Directory.CreateDirectory(Path.Combine(this._tempDir, "save"));
+
+        string trayExe = Path.Combine(launcherDir, "Start HNMO.exe");
+        string webExe = Path.Combine(webDir, "HNMO.exe");
+        File.WriteAllText(trayExe, "tray");
+        File.WriteAllText(webExe, "web");
+        File.WriteAllText(Path.Combine(packsDir, "core.hpk"), "pack");
+
+        var gui = LauncherGuard.Evaluate(this._tempDir, isDirWritable: _ => true, preferHeadless: false);
+        Assert.That(gui.CanLaunch, Is.True);
+        Assert.That(gui.TargetBinaryPath, Is.EqualTo(trayExe));
+        Assert.That(gui.TargetDotnetPath, Is.Null);
+
+        var headless = LauncherGuard.Evaluate(this._tempDir, isDirWritable: _ => true, preferHeadless: true);
+        Assert.That(headless.CanLaunch, Is.True);
+        Assert.That(headless.TargetBinaryPath, Is.EqualTo(webExe));
+    }
 }

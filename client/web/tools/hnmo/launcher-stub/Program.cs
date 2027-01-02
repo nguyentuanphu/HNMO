@@ -111,7 +111,8 @@ internal static class Program
                 {
                     return false;
                 }
-            });
+            },
+            preferHeadless: headless || wantsConsole || !Environment.UserInteractive);
 
         if (!outcome.CanLaunch)
         {

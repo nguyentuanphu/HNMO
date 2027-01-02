@@ -121,11 +121,12 @@ internal static class LauncherGuard
                && normalized.IndexOf(".zip", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
-    /// <summary>Evaluates all first-run safety checks before spawning <c>app/web/HNMO.exe</c>.</summary>
+    /// <summary>Evaluates all first-run safety checks before spawning <c>app/launcher/Start HNMO.exe</c> (or <c>app/web/HNMO.exe</c> when headless).</summary>
     public static LauncherPreflightOutcome Evaluate(
         string rootDir,
         Func<string, bool>? isNetworkDrive = null,
-        Func<string, bool>? isDirWritable = null)
+        Func<string, bool>? isDirWritable = null,
+        bool preferHeadless = false)
     {
         if (IsUncOrNetworkPath(rootDir, isNetworkDrive))
         {
@@ -166,6 +167,7 @@ internal static class LauncherGuard
                 "Phát hiện tệp Desktop Client nằm chung thư mục với HNMO Server. Hãy chuyển Desktop Client sang thư mục riêng (HNMO-Client trên ổ hệ thống).");
         }
 
+        string trayExe = Path.Combine(appDir, "launcher", "Start HNMO.exe");
         string webDir = Path.Combine(appDir, "web");
         string exePath = Path.Combine(webDir, "HNMO.exe");
         string dllPath = Path.Combine(webDir, "HNMO.dll");
@@ -173,7 +175,11 @@ internal static class LauncherGuard
 
         string? targetBinary = null;
         string? targetDotnet = null;
-        if (File.Exists(portableDotnet) && File.Exists(dllPath))
+        if (!preferHeadless && File.Exists(trayExe))
+        {
+            targetBinary = trayExe;
+        }
+        else if (File.Exists(portableDotnet) && File.Exists(dllPath))
         {
             targetDotnet = portableDotnet;
             targetBinary = dllPath;
