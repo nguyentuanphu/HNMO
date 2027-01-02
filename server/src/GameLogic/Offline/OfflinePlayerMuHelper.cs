@@ -53,6 +53,8 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
     private int _stopRequested;
     private int _sellCheckTicks;
     private int _humanLoopCheckTicks;
+    private int _returnAfterDeathCount;
+    private const int MaxReturnAfterDeathCount = 3;
     private DateTime _lastUsageUtc;
     private DateTimeOffset _sessionStartedUtc;
     private MuHelper.AfkSessionTracker? _afkSummaryTracker;
@@ -244,9 +246,15 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
     {
         this._player.Logger.LogDebug("Offline player '{Name}' died. Killer: {KillerName}.", this._player.Name, e.KillerName);
         this._isDead = true;
-        if (this._player.CurrentMap is { } map && this._player.CurrentMiniGame is null)
+        var killedByPlayer = !string.IsNullOrEmpty(e.KillerName)
+            && this._player.CurrentMap?.GetPlayers().Any(p => string.Equals(p.Name, e.KillerName, StringComparison.Ordinal)) == true;
+        if (this._player.CurrentMap is { } map && this._player.CurrentMiniGame is null && !killedByPlayer)
         {
             this._savedDeathSpot = (map.Definition, this._player.Position.X, this._player.Position.Y);
+        }
+        else
+        {
+            this._savedDeathSpot = null;
         }
 
         this._afkSummaryTracker?.RecordDeath();
@@ -594,10 +602,12 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
                 && charId != Guid.Empty
                 && this._player.CurrentMiniGame is null
                 && MuHelper.HumanLoopAutoPlayService.GetCharacterPreferences(charId).ReturnAfterDeath
-                && this._savedDeathSpot is { } returnSpot)
+                && this._savedDeathSpot is { } returnSpot
+                && this._returnAfterDeathCount < MaxReturnAfterDeathCount)
             {
                 this._isDead = false;
                 this._savedDeathSpot = null;
+                this._returnAfterDeathCount++;
                 var gate = new HNMO.DataModel.Configuration.ExitGate
                 {
                     Map = returnSpot.Map,
@@ -608,6 +618,11 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
                 };
                 await this._player.WarpToAsync(gate).ConfigureAwait(false);
                 return false;
+            }
+
+            if (this._returnAfterDeathCount >= MaxReturnAfterDeathCount)
+            {
+                this._player.Logger.LogInformation("Offline player '{Name}' reached max return-after-death limit ({Limit}); stopping session.", this._player.Name, MaxReturnAfterDeathCount);
             }
 
             if (this._player.Account?.LoginName is { } loginName)
@@ -694,7 +709,8 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
                 await TryMoveJewelsToVaultAsync(this._player, inv, vault).ConfigureAwait(false);
             }
 
-            if (charPrefs.TownTripForPotionsAndRepair)
+            // Only skip the town trip if the player explicitly switched it OFF (null = preserve existing host behavior).
+            if (charPrefs.TownTripForPotionsAndRepair != false)
             {
                 var savedMap = this._player.CurrentMap.Definition;
                 var savedPos = this._player.Position;
@@ -723,8 +739,8 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
     internal static bool HasHealingPotion(Player player)
         => player.Inventory?.Items.Any(i =>
             i.Durability > 0
-            && i.Definition is { Group: 14 } def
-            && def.Number is 1 or 2 or 3) == true;
+            && i.Definition is { } def
+            && HealingHandler.HealthPotionPriority.Any(p => p.Group == def.Group && p.Number == def.Number)) == true;
 
     internal static bool IsJewelForVault(Item item)
     {
@@ -739,6 +755,12 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
 
     private static async ValueTask TryMoveJewelsToVaultAsync(Player player, IInventoryStorage inventory, IStorage vault)
     {
+        if (player.BackupInventory is not null || player.IsVaultLocked)
+        {
+            return;
+        }
+
+        var moveAction = new MoveItemAction();
         foreach (var item in inventory.Items.Where(i => i.ItemSlot >= InventoryConstants.FirstEquippableItemSlotIndex + 12 && IsJewelForVault(i) && !ItemCosts.IsLocked(player, i)).ToList())
         {
             if (vault.CheckInvSpace(item) is not { } targetSlot)
@@ -746,10 +768,8 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
                 break;
             }
 
-            if (await vault.AddItemAsync(targetSlot, item).ConfigureAwait(false))
-            {
-                await inventory.RemoveItemAsync(item).ConfigureAwait(false);
-            }
+            // Use the same atomic move path as a manual drag-and-drop so a failed save never duplicates or loses the jewel.
+            await moveAction.MoveItemAsync(player, item.ItemSlot, Storages.Inventory, targetSlot, Storages.Vault).ConfigureAwait(false);
         }
     }
 
@@ -774,13 +794,10 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             return;
         }
 
-        var restoreFraction = sdPotion.Definition!.Number switch { 37 => 0.45, 36 => 0.35, _ => 0.25 };
-        attrs[Stats.CurrentShield] = (float)Math.Min(attrs[Stats.MaximumShield], attrs[Stats.CurrentShield] + (attrs[Stats.MaximumShield] * restoreFraction));
-        sdPotion.Durability -= 1;
-        if (sdPotion.Durability <= 0 && this._player.Inventory is { } inventory)
-        {
-            await inventory.RemoveItemAsync(sdPotion).ConfigureAwait(false);
-        }
+        // Route through the game's own consume action (cooldown, exact restore percentage, and messages).
+        await new HNMO.GameLogic.PlayerActions.ItemConsumeActions.ItemConsumeAction()
+            .HandleConsumeRequestAsync(this._player, sdPotion.ItemSlot, 0, HNMO.GameLogic.PlayerActions.ItemConsumeActions.FruitUsage.Undefined)
+            .ConfigureAwait(false);
     }
 
     internal static bool IsLowHealthForLooting(Player player)

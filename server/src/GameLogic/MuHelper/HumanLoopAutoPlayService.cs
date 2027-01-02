@@ -224,7 +224,7 @@ public sealed record CharacterHumanLoopPreferences(
     int AutoResetStopAt = 0,
     int RetreatBelowHpPercent = 0,
     bool ReturnAfterDeath = false,
-    bool TownTripForPotionsAndRepair = false,
+    bool? TownTripForPotionsAndRepair = null,
     int AutoStopMinutes = 0,
     bool JewelsToVault = false,
     bool UseSdPotion = false)

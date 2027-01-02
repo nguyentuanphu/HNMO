@@ -24,7 +24,7 @@ public sealed class OfflevelKeepsSettingsTests
         {
             Assert.That(defaults.RetreatBelowHpPercent, Is.EqualTo(0));
             Assert.That(defaults.ReturnAfterDeath, Is.False);
-            Assert.That(defaults.TownTripForPotionsAndRepair, Is.False);
+            Assert.That(defaults.TownTripForPotionsAndRepair, Is.Null, "Unset must stay null so existing AutoRestockAndSellEnabled hosts keep town trips.");
             Assert.That(defaults.AutoStopMinutes, Is.EqualTo(0));
             Assert.That(defaults.JewelsToVault, Is.False);
             Assert.That(defaults.UseSdPotion, Is.False);
@@ -90,5 +90,14 @@ public sealed class OfflevelKeepsSettingsTests
 
         potion.Durability = 0;
         Assert.That(OfflinePlayerMuHelper.HasHealingPotion(player), Is.False);
+
+        // Apple (14/0) is in HealingHandler.HealthPotionPriority and must also count.
+        var apple = new HNMO.Persistence.BasicModel.Item
+        {
+            Definition = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 14, Number = 0, Width = 1, Height = 1, Durability = 3 },
+            Durability = 1,
+        };
+        await player.Inventory.AddItemAsync(13, apple).ConfigureAwait(false);
+        Assert.That(OfflinePlayerMuHelper.HasHealingPotion(player), Is.True);
     }
 }

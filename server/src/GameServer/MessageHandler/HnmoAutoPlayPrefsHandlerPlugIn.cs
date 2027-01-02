@@ -292,7 +292,7 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
         public bool ReturnAfterDeath { get; set; }
 
         [JsonPropertyName("townTripForPotionsAndRepair")]
-        public bool TownTripForPotionsAndRepair { get; set; }
+        public bool? TownTripForPotionsAndRepair { get; set; }
 
         [JsonPropertyName("autoStopMinutes")]
         public int AutoStopMinutes { get; set; }
