@@ -146,7 +146,15 @@ internal sealed class RemoteAdminWorker : BackgroundService
         try
         {
             var (status, answer) = await this._send("poll", []).ConfigureAwait(false);
-            pollResponse = status is >= 200 and < 300 ? answer.Deserialize<RemoteAdminPollResponse>(JsonOptions) : null;
+            if (status is >= 200 and < 300)
+            {
+                pollResponse = answer.Deserialize<RemoteAdminPollResponse>(JsonOptions);
+            }
+            else
+            {
+                this._logger.LogWarning("RemoteAdminWorker: hub poll returned HTTP {StatusCode}.", status);
+                pollResponse = null;
+            }
         }
         catch (JsonException ex)
         {

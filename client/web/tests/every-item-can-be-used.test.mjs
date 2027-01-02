@@ -18,13 +18,13 @@ await loadItemCatalog();
 const NOBODY = { level: 1, strength: 0, energy: 0, safeZone: false, classIndex: 0 };
 const itemOf = (group, number, level = 0) => ({ group, number, level, durability: 1, sockets: [], harmony: 0, excellent: 0, ancientSet: 0 });
 
-/** What a right click does, with an empty equipment. */
-function click(item) {
+/** What a right click does, with an empty equipment unless the worn items are given. */
+function click(item, worn = new Map()) {
   const did = [];
   rightClickBagItem(20, item, {
     ...NOBODY,
     message: (text) => did.push(`message ${text}`),
-    inventory: { openWindow: null, items: new Map(), move: () => did.push('wear'), dropToGround: () => did.push('drop') },
+    inventory: { openWindow: null, items: worn, move: () => did.push('wear'), dropToGround: () => did.push('drop') },
     user: { use: () => did.push('use') },
     heroCell: () => ({ x: 1, y: 1 }),
     confirm: async () => { did.push('ask'); return false; },
@@ -78,4 +78,11 @@ test('a Talisman of Resurrection without a place of death asks the server', () =
   const talismans = new Talismans({ onPacket: () => {} }, { place: () => ({ map: 0, x: 1, y: 1 }), confirm: async () => false, message: () => {}, use: (slot) => used.push(slot) });
   assert.equal(talismans.tryUse(20, itemOf(13, 69)), true);
   assert.deepEqual(used, [20]);
+});
+
+test('an item whose place is taken says what to do', () => {
+  const pet = itemOf(13, 80), ring = itemOf(13, 107);
+  const full = new Map([[8, pet], [10, ring], [11, ring]]);
+  assert.deepEqual(click(pet), ['wear']);
+  for (const item of [pet, ring]) assert.deepEqual(click(item, full), ['message Take off the item you wear there first.']);
 });

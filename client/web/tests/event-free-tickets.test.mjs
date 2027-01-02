@@ -5,6 +5,7 @@ import { EventMatches } from '../public/js/game/events.js';
 function createHarness({ safeZone = true, map = 0, level = 200, classIndex = 0, master = false } = {}) {
   const sent = [];
   const oks = [];
+  const asked = [];
   const connection = {
     onPacket() {},
     send(dir, name, values) {
@@ -18,7 +19,7 @@ function createHarness({ safeZone = true, map = 0, level = 200, classIndex = 0, 
     hero: () => ({ level, classIndex, master }),
     safeZone: () => safeZone,
     ok: (text) => oks.push(text),
-    confirm: async () => false,
+    confirm: async (lines) => { asked.push(lines); return false; },
     message: () => {},
     openEntry: () => {},
     closeWindows: () => {},
@@ -27,7 +28,7 @@ function createHarness({ safeZone = true, map = 0, level = 200, classIndex = 0, 
     stop: () => {},
   };
   const events = new EventMatches(connection, actions);
-  return { events, sent, oks };
+  return { events, sent, oks, asked };
 }
 
 test('useTicket handles free tickets 13:46 (Devil Square), 13:47 (Blood Castle), and 13:121 (Chaos Castle)', () => {
@@ -79,4 +80,11 @@ test('useTicket sends Master band (DS 6, BC 7) for Master level 400 character', 
     name: 'MiniGameOpeningStateRequest',
     values: { EventType: 2, EventLevel: 7 },
   });
+});
+
+test('the Chaos Castle ticket tells the whole wait cleanly instead of "when %d"', () => {
+  const { events, asked } = createHarness();
+  events.openingState(4, 0, 0, 197);
+  events.openingState(4, 1, 0, 4); // the wait has two bytes
+  assert.deepEqual(asked, [['Chaos Castle will open in 3h 17m.'], ['Chaos Castle will open in 4h 20m.']]);
 });

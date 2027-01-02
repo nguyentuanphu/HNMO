@@ -436,8 +436,8 @@ export function rightClickBagItem(slot: number, item: Item, context: RightClickC
   if (typeof equipSlot === 'number') { inventory.move(Storage.INVENTORY, slot, Storage.INVENTORY, equipSlot); return; }
   if (equipSlot === null) {
     context.message(currentLanguage() === 'vi'
-      ? 'Vị trí trang bị đó đã có đồ. Hãy tháo món đang mang trước.'
-      : 'That equipment slot is already occupied. Unequip the current item first.');
+      ? 'Hãy cất món bạn đang mặc ở ô đó trước.'
+      : 'Take off the item you wear there first.');
     return;
   }
   // Can't be worn or put on the ground: the server uses it, or tells what it's for.

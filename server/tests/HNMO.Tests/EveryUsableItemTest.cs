@@ -154,6 +154,27 @@ public class EveryUsableItemTest
         Assert.That(player.MagicEffectList.TryGetEffect(definition.ConsumeEffect!.Number, out _), Is.EqualTo(isUsed));
     }
 
+    /// <summary>The Potion of Bless and the Potion of Soul, which the players mix for the Castle Siege, give their effect.</summary>
+    /// <param name="level">The level of the item.</param>
+    /// <param name="effectNumber">The number of the effect.</param>
+    /// <returns>The task.</returns>
+    [TestCase(0, 10)]
+    [TestCase(1, 11)]
+    public async Task SiegePotionGivesItsEffectAsync(byte level, short effectNumber)
+    {
+        await using var context = await CreateGameAsync(World.Main).ConfigureAwait(false);
+        if (context.Configuration.Items.FirstOrDefault(d => d.Group == 14 && d.Number == 7 && d.IsActive) is not { } potion)
+        {
+            Assert.Ignore("This season has no siege potions.");
+            return;
+        }
+
+        var player = await CreatePlayerAsync(context, true).ConfigureAwait(false);
+        var result = await UseAsync(player, potion, level, 10).ConfigureAwait(false);
+        Assert.That(result.IsUsed, Is.True, result.Text);
+        Assert.That(player.MagicEffectList.TryGetEffect(effectNumber, out _), Is.True);
+    }
+
     private static bool IsUsedFromTheBag(ItemDefinition definition) => definition.IsActive && (definition.ItemSlot is null || definition.ConsumeEffect is not null);
 
     private static async Task<Result> UseAsync(Player player, ItemDefinition definition, byte level, byte durability)

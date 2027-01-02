@@ -2479,6 +2479,9 @@
   <data name="To decrease the fruit, weapons, armors and others must be removed." xml:space="preserve">
     <value>Phải tháo vũ khí, áo giáp và trang bị khác trước khi dùng Trái Cây để giảm điểm.</value>
   </data>
+  <data name="Take off the item you wear there first." xml:space="preserve">
+    <value>Hãy cất món bạn đang mặc ở ô đó trước.</value>
+  </data>
   <data name="This item cannot be dropped." xml:space="preserve">
     <value>Không thể vứt vật phẩm này.</value>
   </data>
