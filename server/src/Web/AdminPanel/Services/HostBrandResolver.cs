@@ -389,9 +389,10 @@ public static class HostBrandResolver
         if (!string.IsNullOrWhiteSpace(customDir)
             && CustomServerBrandingService.TryLoadUnlockedForSaveDir(customDir, (featureGate ?? HubFeatureGate.Default).CurrentPolicy) is { } customBranding)
         {
-            if (string.IsNullOrWhiteSpace(brand.Name) && !string.IsNullOrWhiteSpace(customBranding.GameName))
+            if (string.IsNullOrWhiteSpace(brand.Name)
+                && CustomServerBrandingService.IsValidGameName(customBranding.GameName, out var customGameName))
             {
-                brand.Name = customBranding.GameName;
+                brand.Name = customGameName;
             }
 
             if (string.IsNullOrWhiteSpace(websiteLogo)

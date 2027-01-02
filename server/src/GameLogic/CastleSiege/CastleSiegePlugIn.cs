@@ -526,7 +526,7 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
     private async ValueTask<CastleSiegeContext?> GetOrCreateSiegeAsync(IGameContext gameContext, CastleSiegeConfiguration configuration, ILogger logger)
     {
         var isChosen = this.IsChosenGameServer(gameContext);
-        if (this._siege is { } running && running.IsRunningOn(gameContext) && (isChosen || IsBattlePhase(running)))
+        if (this._siege is { } running && running.IsRunningOn(gameContext) && !running.IsRetired && (isChosen || IsBattlePhase(running)))
         {
             return running;
         }
@@ -541,7 +541,7 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
         {
             if (this._siege is { } previous)
             {
-                if (isChosen && previous.IsRunningOn(gameContext))
+                if (isChosen && previous.IsRunningOn(gameContext) && !previous.IsRetired)
                 {
                     return previous;
                 }
@@ -553,7 +553,7 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
                     return null;
                 }
 
-                await previous.RetireAsync().ConfigureAwait(false);
+                await previous.RetireAsync(logger).ConfigureAwait(false);
                 this._siege = null;
             }
 

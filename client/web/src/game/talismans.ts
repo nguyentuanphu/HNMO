@@ -2,16 +2,17 @@
 // client remembers, the questions before they're used and the tooltip line with the place. The server remembers the
 // places on its own and decides; both forget them when the character leaves the game.
 
+import { localizedTable } from '../i18n.js';
 import type { Connection } from '../net/connection.js';
 import { mapName } from '../mapNames.js';
 import type { Item } from './inventory.js';
 
-const T = {
+const T = localizedTable({
   save: 'Would you like to save the location?',
   notHere: 'You cannot use the item at certain applicable locations.',
   inUse: "This item cannot be used along with an item that's already in use.",
   moveByClick: 'Move by a right-mouse-click.',
-} as const;
+});
 
 const HELPER_GROUP = 13, RESURRECTION = 69, MOBILITY = 70;
 const FORGET_DEATH = 60, FORGET_SAVED = 61;

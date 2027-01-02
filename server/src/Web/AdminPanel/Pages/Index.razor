@@ -59,6 +59,10 @@
 {
     <div id="dashboard-timezone-restart-notice" class="alert alert-warning py-2 mb-3" role="status">@timeZoneNotice</div>
 }
+@if (!string.IsNullOrEmpty(this._dashboardSaveError))
+{
+    <div id="dashboard-save-error" class="alert alert-danger py-2 mb-3" role="alert">@this._dashboardSaveError</div>
+}
 @if (!string.IsNullOrEmpty(this._auditChainWarning))
 {
     <div id="dashboard-audit-chain-broken-notice" class="alert alert-danger py-2 mb-3" role="alert">@this._auditChainWarning</div>
@@ -292,7 +296,7 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                 </span>
                 <div class="d-flex flex-wrap gap-2 ms-auto">
                     <a class="btn btn-sm btn-outline-secondary" id="finish-setup-launch" href="finish-setup?full=1">
-                        @(isVi ? "Mở đủ 5 bước" : "Open all 5 steps")
+                        @(isVi ? "Mở toàn bộ thiết lập" : "Open all settings")
                     </a>
                     <button type="button"
                             class="btn btn-sm btn-outline-secondary"

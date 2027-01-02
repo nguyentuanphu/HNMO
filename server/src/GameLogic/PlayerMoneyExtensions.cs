@@ -34,7 +34,8 @@ public static class PlayerMoneyExtensions
     /// <returns><c>True</c>, if the player inventory had space to add money; Otherwise, <c>false</c>.</returns>
     public static bool TryAddMoney(this Player player, int value)
     {
-        if (value < 0 || value >= 1_000_000_000)
+        // Normal vault withdrawals/trades can legitimately move up to 2,000,000,000 Zen (max inventory cap).
+        if (value < 0 || value > 2_000_000_000)
         {
             HNMO.Interfaces.ServerIncidentTelemetry.Default.ReportSecurityAnomaly(
                 "ECONOMY_ZEN_SPIKE",

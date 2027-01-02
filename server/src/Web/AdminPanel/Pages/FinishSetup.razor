@@ -3,7 +3,7 @@
 @implements IDisposable
 @using HNMO.Web.AdminPanel.Services
 
-<AdminPageTitle>@(this._isFullMode ? L("Finish setup (5 steps)", "Hoàn tất thiết lập (5 bước)") : L("Finish setup (3 steps)", "Hoàn tất thiết lập (3 bước)"))</AdminPageTitle>
+<AdminPageTitle>@(this._isFullMode ? L("All settings", "Toàn bộ thiết lập") : L("Finish setup (3 steps)", "Hoàn tất thiết lập (3 bước)"))</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Finish setup", "Hoàn tất thiết lập")" />
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
@@ -21,9 +21,9 @@
             <button type="button"
                     class="btn btn-sm btn-outline-primary"
                     id="wizard-open-full-btn"
-                    title="@L("Show all 5 steps including address, email, and player Google sign-in", "Mở đủ 5 bước gồm địa chỉ, email và đăng nhập Google cho người chơi")"
+                    title="@L("Show all settings including address, email, and player Google sign-in", "Mở toàn bộ thiết lập gồm địa chỉ, email và đăng nhập Google cho người chơi")"
                     @onclick="() => this.EnableFullModeAtStep(this._currentStep)">
-                @L("Open all 5 steps", "Mở đủ 5 bước")
+                @L("Open all settings", "Mở toàn bộ thiết lập")
             </button>
         }
         <button type="button"

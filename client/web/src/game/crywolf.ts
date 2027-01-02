@@ -13,6 +13,7 @@
 // An elf clicking an altar during Ready or Start asks to contract it (CrywolfContractRequest) instead
 // of talking to it. No DOM here: the HUD is ui/fieldEventWindows.ts.
 
+import { localizedTable } from '../i18n.js';
 import { format } from './textFormat.js';
 import type { Connection } from '../net/connection.js';
 
@@ -22,7 +23,7 @@ export const CrywolfState = { NONE: 0, NOTIFY_1: 1, NOTIFY_2: 2, READY: 3, START
 const ALTAR_CONTRACTED = 1;
 const ALTARS = [205, 209] as const; // Wolf Altar 1-5
 
-export const CrywolfText = {
+export const CrywolfText = localizedTable({
   Rank: 'Rank', Character: 'Character', Class: 'Class', Score: 'Score',
   MonsterStrengthDecreased10: 'Monster strength decreased 10%%.',
   _5IncreaseInCastleAndArenaInvitationCombineRate: '5%% increase in castle and arena invitation combine rate.',
@@ -39,7 +40,7 @@ export const CrywolfText = {
   WeNeedAGuardianToProtectTheWolf: 'We need a guardian to protect the wolf.',
   FurtherContractCanTBeDoneSinceTheAltarHasBeenDestroyed: "Further contract can't be done since the altar has been destroyed.",
   ContractIsOngoingThereforeDualCompactIsNotPossible: 'Contract is ongoing therefore dual compact is not possible.',
-} as const;
+});
 
 // The ready-state notice board: four pages of four lines from the page before the first.
 const NOTICE_LINES = [

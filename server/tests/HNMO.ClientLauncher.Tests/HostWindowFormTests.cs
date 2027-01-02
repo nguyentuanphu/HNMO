@@ -398,6 +398,7 @@ public class HostWindowFormTests
         using var form = CreateForm(language, out var tempDir);
         try
         {
+            UseBrowserSetup(form);
             var vi = language == "vi";
             form.UpdateStatus(TrayStatus.Ready);
             form.ApplySummary(CreateSampleSummary());
@@ -509,7 +510,7 @@ public class HostWindowFormTests
             }
 
             Assert.That(GetPrivateField<Label>(form, "_kpiOnline").Text, Is.EqualTo("5"));
-            Assert.That(GetPrivateField<Label>(form, "_kpiRealms").Text, Is.EqualTo("2/3"));
+            Assert.That(GetPrivateField<Label>(form, "_kpiRealms").Text, Is.EqualTo("1/3"));
         }
         finally
         {
@@ -1396,7 +1397,7 @@ public class HostWindowFormTests
 
             Assert.That(card.Visible, Is.True);
             Assert.That(notice.Visible, Is.True);
-            Assert.That(notice.Text, Does.Contain(vi ? "5 phút" : "5 minutes"));
+            Assert.That(notice.Text, Does.Contain(vi ? "vài phút" : "a few minutes"));
 
             var startingSummary = JsonSerializer.SerializeToElement(new
             {
@@ -1477,6 +1478,7 @@ public class HostWindowFormTests
         using var form = CreateForm(language, out var tempDir);
         try
         {
+            UseBrowserSetup(form);
             var saveDir = Path.Combine(tempDir, "save");
             Directory.CreateDirectory(saveDir);
             File.WriteAllText(Path.Combine(saveDir, "host-setup.token"), "host-secret-xyz");
@@ -1632,6 +1634,13 @@ public class HostWindowFormTests
         form.Location = new Point(-2000, -2000);
         form.Show();
         return form;
+    }
+
+    /// <summary>The cards with the sign-up buttons are the way for a computer without WebView2; otherwise the setup fills the window.</summary>
+    private static void UseBrowserSetup(HostWindowForm form)
+    {
+        var panel = GetPrivateField<HostSetupPanel>(form, "_setupPanel");
+        typeof(HostSetupPanel).GetField("_webViewAvailable", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(panel, false);
     }
 
     private static T GetPrivateField<T>(object target, string fieldName)
@@ -2504,7 +2513,8 @@ public class HostWindowFormTests
             var noAccountCard = GetPrivateField<Control>(form, "_noAccountCard");
             var refresh = typeof(HostWindowForm).GetMethod("RefreshSetupPanelVisibility", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
-            // Default: no host account, setup not completed, WebView2 available -> pane IS the whole window.
+            // Default: Ready, no host account, setup not completed, WebView2 available -> pane IS the whole window.
+            form.UpdateStatus(TrayStatus.Ready);
             form.ApplySummary(CreateSampleSummary(hostAccountReady: false));
             refresh.Invoke(form, [false]);
             Assert.That(setupPanel.Visible, Is.True);
@@ -2529,7 +2539,7 @@ public class HostWindowFormTests
             form.ApplySummary(CreateSampleSummary(hostAccountReady: true));
             Assert.That(setupPanel.Visible, Is.False);
             Assert.That(headerPanel.Visible, Is.True);
-            Assert.That(banners.Visible, Is.True);
+            Assert.That(banners.Visible, Is.False);
             Assert.That(footer.Visible, Is.True);
             Assert.That(noAccountCard.Visible, Is.False);
         }
@@ -2539,7 +2549,7 @@ public class HostWindowFormTests
         }
     }
 
-    /// <summary>Item 4: second double-click signal restores a hidden and minimized control window.</summary>
+    /// <summary>Second double-click signal restores and raises a hidden, minimized, or already-open control window.</summary>
     [Test]
     public void TrayAppContext_SignalShowWindow_RestoresHiddenAndMinimizedWindow()
     {
@@ -2548,14 +2558,28 @@ public class HostWindowFormTests
         {
             var tray = WireTray(form, _ => (HttpStatusCode.OK, "{}"));
             _ = form.Handle;
-            form.WindowState = FormWindowState.Minimized;
+
+            // 1. Hidden in tray -> becomes visible and normal.
+            form.WindowState = FormWindowState.Normal;
             form.Hide();
             Assert.That(form.Visible, Is.False);
-
             tray.SignalShowWindow();
-
             Assert.That(form.Visible, Is.True);
             Assert.That(form.WindowState, Is.EqualTo(FormWindowState.Normal));
+            Assert.That(form.TopMost, Is.False);
+
+            // 2. Minimized -> restored to normal.
+            form.WindowState = FormWindowState.Minimized;
+            tray.SignalShowWindow();
+            Assert.That(form.Visible, Is.True);
+            Assert.That(form.WindowState, Is.EqualTo(FormWindowState.Normal));
+            Assert.That(form.TopMost, Is.False);
+
+            // 3. Already open -> stays visible and normal (brought to front, not left TopMost).
+            tray.SignalShowWindow();
+            Assert.That(form.Visible, Is.True);
+            Assert.That(form.WindowState, Is.EqualTo(FormWindowState.Normal));
+            Assert.That(form.TopMost, Is.False);
         }
         finally
         {
@@ -2580,7 +2604,7 @@ public class HostWindowFormTests
         Assert.That(panel.ShouldRetryHostCookie(pageIsUnverified: true, t0.AddSeconds(12)), Is.True);
     }
 
-    /// <summary>Follow-up 2: while setup fills the window, one line shows starting/error state and the Stop button.</summary>
+    /// <summary>Before Ready, setup pane stays hidden; Stop inside the setup bar only shows while the header Stop button is hidden.</summary>
     [Test]
     public void HostWindowForm_SetupStatusBar_ShowsStartingErrorAndStopButton()
     {
@@ -2588,24 +2612,161 @@ public class HostWindowFormTests
         try
         {
             var setupPanel = GetPrivateField<HostSetupPanel>(form, "_setupPanel");
+            var headerPanel = GetPrivateField<Control>(form, "_headerPanel");
             var statusLabel = GetPrivateField<Label>(setupPanel, "_serverStatusLabel");
             var stopBtn = GetPrivateField<Button>(setupPanel, "_stopServerBtn");
+            var noAccountCard = GetPrivateField<Control>(form, "_noAccountCard");
+            var refresh = typeof(HostWindowForm).GetMethod("RefreshSetupPanelVisibility", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
+            typeof(HostSetupPanel).GetField("_webViewAvailable", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(setupPanel, true);
+
+            // Starting: setup pane stays hidden, header is visible -> no duplicate Stop button in setup bar.
             form.UpdateStatus(TrayStatus.Starting);
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: false));
+            refresh.Invoke(form, [false]);
+            Assert.That(setupPanel.Visible, Is.False);
+            Assert.That(headerPanel.Visible, Is.True);
             Assert.That(statusLabel.Text, Does.Contain("Starting"));
-            Assert.That(stopBtn.Enabled, Is.True);
+            Assert.That(stopBtn.Visible, Is.False);
 
+            // Error: setup pane stays hidden, header is visible -> no duplicate Stop button in setup bar.
             form.UpdateStatus(TrayStatus.Error);
+            refresh.Invoke(form, [false]);
+            Assert.That(setupPanel.Visible, Is.False);
             Assert.That(statusLabel.Text, Is.Not.Empty);
-            Assert.That(stopBtn.Enabled, Is.True);
+            Assert.That(stopBtn.Visible, Is.False);
 
+            // Ready with no host account -> full-window setup hides header and shows its own Stop button; noAccountCard stays hidden.
+            form.UpdateStatus(TrayStatus.Ready);
+            refresh.Invoke(form, [false]);
+            Assert.That(setupPanel.Visible, Is.True);
+            Assert.That(headerPanel.Visible, Is.False);
+            Assert.That(noAccountCard.Visible, Is.False);
+            Assert.That(stopBtn.Visible, Is.True);
+
+            // Stopped: setup pane hidden, Stop disabled/hidden.
             form.UpdateStatus(TrayStatus.Stopped);
+            refresh.Invoke(form, [false]);
+            Assert.That(setupPanel.Visible, Is.False);
             Assert.That(statusLabel.Text, Does.Contain("stopped"));
-            Assert.That(stopBtn.Enabled, Is.False);
+            Assert.That(stopBtn.Visible, Is.False);
         }
         finally
         {
             TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>With WebView2 available, setup only fills the whole window when HNMO is Ready and no interrupted restore waits.</summary>
+    [Test]
+    public void HostWindowForm_WithWebViewAvailable_StartupProgressAndInterruptedRestoreWinOverFullWindowSetup()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            var setupPanel = GetPrivateField<HostSetupPanel>(form, "_setupPanel");
+            var headerPanel = GetPrivateField<Control>(form, "_headerPanel");
+            var banners = GetPrivateField<Control>(form, "_bannersContainer");
+            var footer = GetPrivateField<Control>(form, "_creditFooterPanel");
+            var noAccountCard = GetPrivateField<Control>(form, "_noAccountCard");
+            var startupCard = GetPrivateField<Control>(form, "_startupProgressCard");
+            var restoreCard = GetPrivateField<Control>(form, "_interruptedRestoreCard");
+            var refresh = typeof(HostWindowForm).GetMethod("RefreshSetupPanelVisibility", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+            // Ensure WebView2 is treated as available.
+            typeof(HostSetupPanel).GetField("_webViewAvailable", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(setupPanel, true);
+
+            // 1. Starting (first start progress) + no host account -> banners & header stay visible (do NOT hide progress).
+            form.UpdateStatus(TrayStatus.Starting);
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: false));
+            refresh.Invoke(form, [false]);
+            Assert.That(headerPanel.Visible, Is.True);
+            Assert.That(banners.Visible, Is.True);
+            Assert.That(startupCard.Visible, Is.True);
+
+            // 2. Ready + interrupted restore waiting + no host account -> "Get my data back" wins over full-window setup.
+            form.UpdateStatus(TrayStatus.Ready);
+            var restoreSummary = System.Text.Json.Nodes.JsonNode.Parse(CreateSampleSummary(hostAccountReady: false).GetRawText())!;
+            restoreSummary["interruptedRestoreId"] = "20270102T050000000Z-rescue";
+            restoreSummary["interruptedRestoreTime"] = "2027-01-02 16:00";
+            form.ApplySummary(JsonSerializer.SerializeToElement(restoreSummary));
+            refresh.Invoke(form, [false]);
+            Assert.That(headerPanel.Visible, Is.True);
+            Assert.That(banners.Visible, Is.True);
+            Assert.That(restoreCard.Visible, Is.True);
+
+            // 3. Ready + NO interrupted restore + no host account + WebView2 available -> setup pane IS the whole window.
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: false));
+            refresh.Invoke(form, [false]);
+            Assert.That(setupPanel.Visible, Is.True);
+            Assert.That(headerPanel.Visible, Is.False);
+            Assert.That(banners.Visible, Is.False);
+            Assert.That(footer.Visible, Is.False);
+            Assert.That(noAccountCard.Visible, Is.False);
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="TrayAppContext.SetCustomBrandIcon"/> updates a real <see cref="NotifyIcon"/>
+    /// to show the custom brand image and restores the normal icon pixel-for-pixel when cleared.
+    /// </summary>
+    [Test]
+    public void SetCustomBrandIcon_WithRealNotifyIcon_ShowsBrandAndRestoresNormalOnClear()
+    {
+        var tray = (TrayAppContext)RuntimeHelpers.GetUninitializedObject(typeof(TrayAppContext));
+        using var notifyIcon = new NotifyIcon { Visible = false };
+        typeof(TrayAppContext).GetField("_notifyIcon", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(tray, notifyIcon);
+        typeof(TrayAppContext).GetField("_status", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(tray, TrayStatus.Ready);
+
+        static byte[] RenderPngBytes(Icon icon)
+        {
+            using var bmp = icon.ToBitmap();
+            using var ms = new MemoryStream();
+            bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+            return ms.ToArray();
+        }
+
+        try
+        {
+            // 1. Default normal icon.
+            tray.SetCustomBrandIcon(null);
+            Assert.That(notifyIcon.Icon, Is.Not.Null);
+            var defaultBytes = RenderPngBytes(notifyIcon.Icon!);
+
+            // 2. Apply distinctive custom brand image.
+            using var brand = new Bitmap(32, 32);
+            using (var g = Graphics.FromImage(brand))
+            {
+                g.Clear(Color.FromArgb(255, 220, 40, 180));
+            }
+
+            tray.SetCustomBrandIcon(brand);
+            Assert.That(notifyIcon.Icon, Is.Not.Null);
+            var brandBytes = RenderPngBytes(notifyIcon.Icon!);
+            Assert.That(brandBytes, Is.Not.EqualTo(defaultBytes), "Tray icon must reflect the custom brand image.");
+            using (var renderedBrand = notifyIcon.Icon!.ToBitmap())
+            {
+                var center = renderedBrand.GetPixel(renderedBrand.Width / 2, renderedBrand.Height / 2);
+                Assert.That(center.R, Is.GreaterThan(180), $"Expected custom brand red channel at center, got {center}.");
+                Assert.That(center.B, Is.GreaterThan(140), $"Expected custom brand blue channel at center, got {center}.");
+            }
+
+            // 3. Clearing brand restores the exact normal icon.
+            tray.SetCustomBrandIcon(null);
+            Assert.That(notifyIcon.Icon, Is.Not.Null);
+            var restoredBytes = RenderPngBytes(notifyIcon.Icon!);
+            Assert.That(restoredBytes, Is.EqualTo(defaultBytes), "Clearing custom brand must restore the normal tray icon.");
+        }
+        finally
+        {
+            var currentIcon = (Icon?)typeof(TrayAppContext).GetField("_currentIcon", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(tray);
+            currentIcon?.Dispose();
+            var customImg = (Image?)typeof(TrayAppContext).GetField("_customBrandImage", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(tray);
+            customImg?.Dispose();
         }
     }
 

@@ -23,7 +23,7 @@ async function setPotions(admin: Page, mode: string): Promise<void> {
   const input = admin.locator(potions);
   if (await input.inputValue() !== mode) {
     await input.selectOption(mode);
-    await saveAdmin(admin, saveButton, /Saved Ultimate Autoplay settings|Đã lưu cài đặt Autoplay Toàn Diện/i);
+    await saveAdmin(admin, saveButton, /Saved Auto Play settings\.|Đã lưu cài đặt Tự động chơi\./);
   }
   await openAdmin(admin, autoplayPath, potions);
   await expect(admin.locator(potions)).toHaveValue(mode);

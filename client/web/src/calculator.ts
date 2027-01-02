@@ -127,6 +127,7 @@ function applyStaticLabels(): void {
   el('calc-lang-en').setAttribute('aria-pressed', String(lang === 'en'));
   el('calc-lang-vi').setAttribute('aria-pressed', String(lang === 'vi'));
   el('calc-title').textContent = t('Stats & Build Calculator', 'Bảng Tính Chỉ Số & Trang Bị');
+  el('calc-planner').textContent = t('Offline Planner', 'Bảng tính ngoại tuyến');
   el('calc-home').textContent = t('Home', 'Trang chủ');
   el('calc-play').textContent = t('Play →', 'Vào game →');
   el('calc-h-char').textContent = t('Character & Base Stats', 'Nhân vật & Điểm cơ bản');

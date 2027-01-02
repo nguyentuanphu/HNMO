@@ -414,6 +414,7 @@ async function checkStatus() {
         }
         const data = (await res.json());
         if (data.hostAccountReady || (data.databaseReady && !data.needsFirstAccount)) {
+            clearDraft();
             location.replace('/login');
             return;
         }
@@ -513,6 +514,7 @@ async function handleGoogleStart(event) {
         });
         const data = (await res.json().catch(() => ({})));
         if (res.ok && typeof data.redirectUrl === 'string' && isSafeRedirectUrl(data.redirectUrl)) {
+            clearDraft();
             location.assign(data.redirectUrl);
             return;
         }
@@ -619,6 +621,7 @@ async function handleSubmit(event) {
                 ? data.redirectUrl
                 : '/finish-setup';
             window.setTimeout(() => {
+                clearDraft();
                 location.assign(target);
             }, siteKey === 'haWebsiteManual' ? 6000 : 800);
             return;
@@ -683,6 +686,57 @@ async function runCookiePreflight() {
         // Network/preflight probe failure should not block the page.
     }
 }
+const DRAFT_KEY = 'hnmo.createHostDraft';
+function saveDraft() {
+    try {
+        const serverName = byId('haServerName')?.value ?? '';
+        const loginName = byId('haName')?.value ?? '';
+        const disclaimerChecked = byId('haDisclaimerCheck')?.checked === true;
+        const section = byId('haOfflineSection');
+        const offlineOpen = section ? !section.classList.contains('d-none') : false;
+        const draft = { serverName, loginName, disclaimerChecked, offlineOpen };
+        sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    }
+    catch {
+        // Storage unavailable (e.g. private browsing).
+    }
+}
+function restoreDraft() {
+    try {
+        const raw = sessionStorage.getItem(DRAFT_KEY);
+        if (!raw)
+            return;
+        const draft = JSON.parse(raw);
+        const serverEl = byId('haServerName');
+        if (serverEl && typeof draft.serverName === 'string' && draft.serverName.length > 0 && serverEl.value === '') {
+            serverEl.value = draft.serverName;
+        }
+        const nameEl = byId('haName');
+        if (nameEl && typeof draft.loginName === 'string' && draft.loginName.length > 0) {
+            nameEl.value = draft.loginName;
+        }
+        if (draft.offlineOpen) {
+            setOfflineExpanded(true);
+        }
+        const checkEl = byId('haDisclaimerCheck');
+        if (checkEl && draft.disclaimerChecked === true) {
+            agreementOpened = true;
+            checkEl.checked = true;
+            setActionButtonsEnabled();
+        }
+    }
+    catch {
+        // Ignore damaged draft data.
+    }
+}
+function clearDraft() {
+    try {
+        sessionStorage.removeItem(DRAFT_KEY);
+    }
+    catch {
+        // Ignore storage errors.
+    }
+}
 export function initCreateHostAccount() {
     if (initialized)
         return;
@@ -703,10 +757,15 @@ export function initCreateHostAccount() {
         setOfflineExpanded(true);
     }
     initAgreement();
+    restoreDraft();
+    byId('haServerName')?.addEventListener('input', saveDraft);
+    byId('haName')?.addEventListener('input', saveDraft);
+    byId('haDisclaimerCheck')?.addEventListener('change', saveDraft);
     byId('haOfflineToggle')?.addEventListener('click', () => {
         const section = byId('haOfflineSection');
         const isHidden = section ? section.classList.contains('d-none') : true;
         setOfflineExpanded(isHidden);
+        saveDraft();
         if (isHidden) {
             byId('haName')?.focus();
         }

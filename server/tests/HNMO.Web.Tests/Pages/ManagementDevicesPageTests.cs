@@ -113,7 +113,7 @@ public sealed class ManagementDevicesPageTests
 
         var card = cut.Find("#management-devices-launcher-unavailable");
         Assert.That(card.TextContent, Does.Contain(expectedHeading));
-        Assert.That(card.TextContent, Does.Contain(HostSettingsStore.LauncherWebPortVariableName));
+        Assert.That(card.TextContent, Does.Not.Contain(HostSettingsStore.LauncherWebPortVariableName), "No technical names for the host");
         Assert.That(cut.Markup, Does.Not.Contain("super-secret-device-token"));
         Assert.That(logs.Messages.Select(m => m.Message), Has.None.Contains("super-secret-device-token"));
     }

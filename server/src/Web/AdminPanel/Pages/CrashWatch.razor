@@ -70,12 +70,15 @@
     <div class="card-body">
         <div class="form-check form-switch">
             <input class="form-check-input" type="checkbox" role="switch" id="cwAutoIncidentReport"
+                   disabled="@this._settingsReadFailed"
                    @bind:get="this._autoReportsOn" @bind:set="this.SetAutoReportsAsync"
                    title="@L("Send errors of this server to the HNMO developer, or stop sending them. Saved and applied at once.", "Gửi lỗi của server này cho nhà phát triển HNMO, hoặc ngừng gửi. Lưu và áp dụng ngay.")" />
             <label class="form-check-label" for="cwAutoIncidentReport" id="cw-auto-reports-state">
-                @(this._autoReportsOn
-                    ? L("On: errors are sent to the HNMO developer", "Đang bật: lỗi được gửi cho nhà phát triển HNMO")
-                    : L("Off: nothing is sent", "Đang tắt: không gửi gì"))
+                @(this._settingsReadFailed
+                    ? L("Unknown: settings file can't be read", "Không rõ: không đọc được tệp cài đặt")
+                    : this._autoReportsOn
+                        ? L("On: errors are sent to the HNMO developer", "Đang bật: lỗi được gửi cho nhà phát triển HNMO")
+                        : L("Off: nothing is sent", "Đang tắt: không gửi gì"))
             </label>
         </div>
         @if (HNMO.Interfaces.ServerIncidentTelemetry.Default.IsForbidden)
@@ -87,7 +90,7 @@
         <ul class="small text-muted mt-2 mb-0">
             <li>@L("The switch acts at once for every season of this server; no restart is needed.", "Công tắc có tác dụng ngay cho mọi mùa của server này; không cần khởi động lại.")</li>
             <li>@L("A report holds the kind of error, where in the program it happened, the time, the HNMO version, the season and the system. It holds no account or character names, mail addresses, IP addresses or folders.", "Báo cáo gồm loại lỗi, vị trí trong chương trình, thời gian, phiên bản HNMO, mùa và hệ điều hành. Không có tên tài khoản hay nhân vật, địa chỉ email, địa chỉ IP hay thư mục.")</li>
-            <li>@L("It is only for this server. Players' computers don't follow this switch and send nothing unless the player sets that up there.", "Chỉ dành cho server này. Máy của người chơi không theo công tắc này và không gửi gì trừ khi người chơi tự bật trên máy họ.")</li>
+            <li>@L("On by default. This switch is only for this server; players have their own switch in the player launcher.", "Mặc định bật. Công tắc này chỉ dành cho server này; người chơi có công tắc riêng trong trình khởi chạy game.")</li>
         </ul>
     </div>
 </div>

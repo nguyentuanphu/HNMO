@@ -66,6 +66,7 @@ else
             <div class="event-fields__all d-flex flex-wrap gap-4">
                 <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="resets-move-home" @bind="c.MoveHome" /><span class="form-check-label">@T("A reset moves the character to its home town", "Reset đưa nhân vật về thành chính")</span></label>
                 <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="resets-log-out" @bind="c.LogOut" /><span class="form-check-label">@T("After a reset in the game the player chooses the character again", "Sau khi reset trong game, người chơi chọn lại nhân vật")</span></label>
+                <label class="form-check form-switch" title="@T("Takes effect immediately (no restart). Characters with at least 1 reset bypass only the Level requirement of already-learnt skills. Energy, Leadership, class, mana, AG, and learning new skills stay unchanged.", "Có hiệu lực ngay (không cần khởi động lại). Nhân vật có từ 1 lần reset bỏ qua riêng yêu cầu Cấp của skill đã học. Energy, Leadership, lớp nhân vật, mana, AG và học skill mới giữ nguyên.")"><input class="form-check-input" type="checkbox" role="switch" id="resets-learnt-skills-keep" @bind="c.LearntSkillsNeedNoLevelAfterReset" /><span class="form-check-label">@T("Learnt skills need no level after a reset", "Skill đã học dùng được ngay sau reset")</span></label>
             </div>
         </div>
     </EventCard>

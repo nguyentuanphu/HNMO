@@ -895,6 +895,33 @@ class CreditAllowlistTests(unittest.TestCase):
         res = ps.verify_folder(str(folder), 'portable', [self.pub.read_bytes()])
         self.assertEqual(res['version'], '1.0.3')
 
+    def test_sign_file_and_verify_file_roundtrip_and_tamper_refusal(self):
+        target = self.root / 'HNMO-Server-Setup.exe'
+        sig = self.root / 'HNMO-Server-Setup.exe.sig'
+        target.write_bytes(b'MZ-fake-installer-payload')
+        res = quiet(ps.sign_file, str(target), str(sig),
+                    {'HNMO_SIGNING_KEY_FILE': str(self.key)},
+                    official=False, trusted=str(self.pub))
+        self.assertTrue(res['verified'])
+        self.assertEqual(res['sha256'], ps.sha256_file(str(target)))
+        verified = ps.verify_file(str(target), str(sig), [self.pub.read_bytes()])
+        self.assertTrue(verified['verified'])
+        self.assertEqual(verified['keyId'], res['keyId'])
+
+        # Tampering the file fails verification.
+        target.write_bytes(b'MZ-tampered-installer-payload')
+        with self.assertRaises(ps.VerifyError):
+            ps.verify_file(str(target), str(sig), [self.pub.read_bytes()])
+
+        # A pak-manifest signature cannot pass as a file signature (domain separation).
+        target.write_bytes(b'MZ-fake-installer-payload')
+        pak_sig = self.root / 'pak.sig'
+        quiet(ps.sign_pak, str(target), str(pak_sig),
+              {'HNMO_SIGNING_KEY_FILE': str(self.key)},
+              official=False, trusted=str(self.pub))
+        with self.assertRaises(ps.VerifyError):
+            ps.verify_file(str(target), str(pak_sig), [self.pub.read_bytes()])
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=1)

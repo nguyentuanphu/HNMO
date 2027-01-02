@@ -289,3 +289,13 @@ export function welcomeMapMessage(place: string, language: Language = currentLan
     ? `Chào mừng đến ${place}. Thử /move devias hoặc /move noria.`
     : `Welcome to ${place}. Try /move devias or /move noria.`;
 }
+
+/** Wraps a string table so every string property goes through translate() on read (keeping getters/arrays). */
+export function localizedTable<T extends Record<string, unknown>>(table: T): T {
+  return new Proxy(table, {
+    get(target, prop, receiver) {
+      const value = Reflect.get(target, prop, receiver);
+      return typeof value === 'string' ? (translate(value) ?? value) : value;
+    },
+  });
+}

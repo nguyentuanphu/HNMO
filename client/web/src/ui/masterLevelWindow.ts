@@ -6,6 +6,7 @@
 // (CheckAttributeArea); the server's answer updates the tree, the skill list and the HUD. A opens and closes
 // it (HotKey), Escape and the close button close it. setupMasterLevel wires it into the game.
 
+import { localizedTable } from '../i18n.js';
 import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { currentSeason } from '../dataRoot.js';
 import { applyApprovedWindowLook } from './windowLook.js';
@@ -28,13 +29,13 @@ import { textWidth } from '../game/questData.js';
 import { isPlainKey, isTyping } from '../game/windowKeys.js';
 
 // The desktop's texts (Localization/Game.en.resx).
-const T = {
+const T = localizedTable({
   MasterLevelD: 'Master level: %d', LevelPointD: 'Level point: %d', EXP62f: 'EXP: %6.2f%%', Close: 'Close',
   NextLevel: '# #Next Level:#', Requirements: '# #Requirements:#',
   CantRaise: "You can't raise any more levels.", WearEquipment: 'You need to wear the required equipment to level up this skill.',
   MeetRequirements: 'You must meet all skill requirements.', Strengthen: 'Would you like to strengthen the skill?',
   PointRequirementD: 'Master level point requirement: %d',
-};
+});
 
 // MasterTreeHeaderTexts by base class: the master class's name and the columns' point formats.
 const HEADERS: { name: string; columns: [string, string, string] }[] = [

@@ -306,11 +306,13 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         HostSettings? hostSettings,
         IReadOnlyCollection<ConnectServerDefinition> existingDefinitions)
     {
-        var baseWebPort = hostSettings is { ConnectServerPort: > 0 } ? hostSettings.ConnectServerPort : DefaultWebConnectServerPort;
+        var runtimePortOffset = ResolveEffectivePortOffset(hostSettings);
+        var baseWebPort = DeveloperFolderPortPlanner.ApplyOffset(
+            hostSettings is { ConnectServerPort: > 0 } ? hostSettings.ConnectServerPort : DefaultWebConnectServerPort,
+            runtimePortOffset);
         var baseClassicPort = Math.Max(1, baseWebPort - 1);
         var idleTimeout = TimeSpan.FromSeconds(hostSettings is { ConnectionIdleTimeoutSeconds: >= 5 } ? hostSettings.ConnectionIdleTimeoutSeconds : 120);
         var seasonOffset = HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.Current);
-        var runtimePortOffset = ResolveEffectivePortOffset(hostSettings);
         var usedPorts = new HashSet<int>(existingDefinitions.Select(d => ResolveClientListenerPort(d.ClientListenerPort, hostSettings?.ConnectServerPort, seasonOffset, runtimePortOffset)));
         var usedServerIds = new HashSet<int>(existingDefinitions.Select(d => (int)d.ServerId));
         var result = new List<(string Realm, ConnectServerDefinition Definition)>();

@@ -7,7 +7,7 @@ import { read } from '../net/packets.js';
 import type { Connection } from '../net/connection.js';
 import { BAG, VAULT, Equipment, Inventory, NpcWindow, Storage, type Item } from './inventory.js';
 import { allItemDefinitions, itemDefinition, type ItemDefinition } from './items.js';
-import { currentLanguage } from '../i18n.js';
+import { currentLanguage, localizedTable } from '../i18n.js';
 
 /** The desktop's item type: group * 512 + number. */
 export const itemType = (group: number, number: number): number => group * MAX_ITEM_INDEX + number;
@@ -289,13 +289,13 @@ export function equipSlotFor(item: Item, equipped: ReadonlyMap<number, Item>, cl
   return alternate !== null && !equipped.has(alternate) ? alternate : null;
 }
 
-const FRUIT_STAT_NAMES: Record<number, string> = {
+const FRUIT_STAT_NAMES: Record<number, string> = localizedTable({
   0: 'Energy',
   1: 'Vitality',
   2: 'Agility',
   3: 'Strength',
   4: 'Command',
-};
+});
 
 /** Maps server FruitConsumptionResponse (C1 2C) to a player-facing status message. */
 export function fruitConsumptionResponseText(result: number, statPoints: number, statType: number): string | null {
@@ -436,8 +436,8 @@ export function rightClickBagItem(slot: number, item: Item, context: RightClickC
   if (typeof equipSlot === 'number') { inventory.move(Storage.INVENTORY, slot, Storage.INVENTORY, equipSlot); return; }
   if (equipSlot === null) {
     context.message(currentLanguage() === 'vi'
-      ? 'Vị trí trang bị đó đã có đồ. Hãy tháo món đang mang trước.'
-      : 'That equipment slot is already occupied. Unequip the current item first.');
+      ? 'Hãy cất món bạn đang mặc ở ô đó trước.'
+      : 'Take off the item you wear there first.');
     return;
   }
   // Can't be worn or put on the ground: the server uses it, or tells what it's for.

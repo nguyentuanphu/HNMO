@@ -54,6 +54,10 @@ public partial class Index : IDisposable
 
     private bool _timeZoneSaved;
     private bool _timeZoneSaveFailed;
+    private string? _dashboardSaveError;
+
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
 
     private string? TimeZoneNotice => this._timeZoneSaveFailed
         ? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
@@ -435,18 +439,23 @@ public partial class Index : IDisposable
                     if (!await ctx.SaveChangesAsync().ConfigureAwait(true))
                     {
                         this.Logger.LogWarning("Could not persist Banned Words notice dismissal.");
+                        this._dashboardSaveError = IsVi
+                            ? "Không thể lưu việc ẩn thông báo Từ cấm. Vui lòng thử lại."
+                            : "Could not save dismissing the Banned Words notice. Please try again.";
                         return;
                     }
                 }
             }
+
+            this._dashboardSaveError = null;
+            this._showBannedWordsMigrationNotice = false;
         }
         catch (Exception ex)
         {
             this.Logger.LogWarning(ex, "Could not persist Banned Words notice dismissal.");
-        }
-        finally
-        {
-            this._showBannedWordsMigrationNotice = false;
+            this._dashboardSaveError = IsVi
+                ? "Không thể lưu việc ẩn thông báo Từ cấm. Vui lòng thử lại."
+                : "Could not save dismissing the Banned Words notice. Please try again.";
         }
     }
 
@@ -947,6 +956,9 @@ public partial class Index : IDisposable
         catch (Exception ex)
         {
             this.Logger.LogWarning(ex, "Couldn't save the finish-setup checklist.");
+            this._dashboardSaveError = IsVi
+                ? "Không thể lưu tiến độ danh sách hoàn tất thiết lập. Vui lòng thử lại."
+                : "Could not save the finish-setup checklist progress. Please try again.";
         }
     }
 

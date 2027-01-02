@@ -584,7 +584,7 @@ public class ItemConsumptionTest
 
         var success = await consumeHandler.ConsumeItemAsync(player, item, null, FruitUsage.Undefined).ConfigureAwait(false);
 
-        // The default effect has no power-ups, so the consumption only succeeds with the configured effect.
+        // The default effect has no duration, so the consumption only succeeds with the configured effect.
         Assert.That(success, Is.True);
     }
 

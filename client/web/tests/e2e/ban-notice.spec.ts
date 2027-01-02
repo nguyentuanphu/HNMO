@@ -5,7 +5,7 @@ for (const language of ['en', 'vi'] as const) {
     await page.addInitScript(lang => localStorage.setItem('hnmo.language', lang), language);
     await page.route('**/ban-notice-fixture.html', route => route.fulfill({
       contentType: 'text/html',
-      body: `<!doctype html><html><meta charset="utf-8"><body>
+      body: `<!doctype html><html><head><meta charset="utf-8"><script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/":"/vendor/three/"}}</script></head><body>
         <div id="out"></div>
         <script type="module">
           import { setLanguage } from '/js/i18n.js';

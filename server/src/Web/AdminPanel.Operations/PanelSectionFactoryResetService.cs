@@ -229,7 +229,7 @@ public sealed class PanelSectionFactoryResetService
             "/autoplay",
             Guid.Parse("10000000-0000-0000-0000-000000000004"),
             "AutoPlay",
-            "Tự động đánh",
+            "Tự động chơi",
             new PanelPlugInState(true, "{\"Enabled\":true,\"OfflineMaxHours\":12}")),
     ];
 }

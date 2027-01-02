@@ -132,7 +132,17 @@ public class PeriodicTaskConfiguration
                     continue;
                 }
 
-                var startUtc = TimeZoneInfo.ConvertTimeToUtc(startLocal, serverTimeZone);
+                DateTime startUtc;
+                if (serverTimeZone.IsAmbiguousTime(startLocal))
+                {
+                    // Pick the first occurrence during fall-back DST, matching TimetableEngine.ToUtcWallClock.
+                    var firstOffset = serverTimeZone.GetAmbiguousTimeOffsets(startLocal).Max();
+                    startUtc = DateTime.SpecifyKind(startLocal - firstOffset, DateTimeKind.Utc);
+                }
+                else
+                {
+                    startUtc = TimeZoneInfo.ConvertTimeToUtc(startLocal, serverTimeZone);
+                }
                 if (startUtc > utcNow && (result is null || startUtc < result))
                 {
                     result = startUtc;

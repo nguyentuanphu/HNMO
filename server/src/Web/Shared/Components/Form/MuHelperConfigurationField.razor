@@ -8,13 +8,13 @@
 
 <div class="mb-3" id="char-muhelper-config-editor">
     <FieldLabel Text="@this.Label" ValueExpression="@this.ValueExpression" />
-    <p class="form-text mt-0 mb-2">@L("Auto Play settings. Players change these in-game; only edit while the character is offline.", "Cài đặt Tự động đánh. Người chơi tự đổi trong game; chỉ sửa khi nhân vật đã thoát game.")</p>
+    <p class="form-text mt-0 mb-2">@L("Auto Play settings. Players change these in-game; only edit while the character is offline.", "Cài đặt Tự động chơi. Người chơi tự đổi trong game; chỉ sửa khi nhân vật đã thoát game.")</p>
     @if (this.Value is null || this.Value.Length < 30)
     {
         <div class="d-flex align-items-center gap-2">
-            <span class="text-muted small">@L("No Auto Play settings saved yet.", "Chưa có cài đặt Tự động đánh.")</span>
+            <span class="text-muted small">@L("No Auto Play settings saved yet.", "Chưa có cài đặt Tự động chơi.")</span>
             <button type="button" class="btn btn-sm btn-outline-primary" id="char-muhelper-init"
-                    title="@L("Create default Auto Play settings", "Khởi tạo cài đặt Tự động đánh mặc định")"
+                    title="@L("Create default Auto Play settings", "Khởi tạo cài đặt Tự động chơi mặc định")"
                     @onclick="this.InitializeDefault">
                 @L("Initialize defaults", "Khởi tạo mặc định")
             </button>

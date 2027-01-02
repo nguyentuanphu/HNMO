@@ -3405,7 +3405,7 @@
     <value>Bật ở Classic 0.97d</value>
   </data>
   <data name="NpcBuyBackConfig_ClassicOptIn_Description" xml:space="preserve">
-    <value>Cho phép mua lại đồ từ NPC trên server Classic 0.97d.</value>
+    <value>Cho phép mua lại đồ từ NPC trên server Classic 0.97d. Cần bật cả mục Bật và mục này.</value>
   </data>
   <data name="NpcBuyBackConfig_MaxRetainedEntries_Name" xml:space="preserve">
     <value>Số vật phẩm giữ lại tối đa</value>
@@ -3444,7 +3444,7 @@
     <value>Nhiệm vụ ngày, Thẻ miễn phí và Bảng xếp hạng tuần bật/tắt qua Hub.</value>
   </data>
   <data name="HnmoAutoPlayPrefsHandlerPlugIn_Name" xml:space="preserve">
-    <value>Tùy chọn Tự động đánh (F5 84/85)</value>
+    <value>Tùy chọn Tự động chơi (F5 84/85)</value>
   </data>
   <data name="HnmoAutoPlayPrefsHandlerPlugIn_Description" xml:space="preserve">
     <value>Lưu và trả về tùy chọn chia điểm tiềm năng và tự lùi khi bị PK cho từng nhân vật.</value>

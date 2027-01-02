@@ -16,6 +16,7 @@
 //   C1 F7 02 / 04 / 06  Imperial Guardian: entry result, the timer, the result
 // No DOM here: the windows are ui/instanceEventWindows.ts.
 
+import { localizedTable } from '../i18n.js';
 import { gameName } from '../gameName.js';
 import type { Connection } from '../net/connection.js';
 import type { Item } from './inventory.js';
@@ -28,7 +29,7 @@ export const DOPPELGANGER_MAPS = [65, 66, 67, 68];
 export const IMPERIAL_GUARDIAN_MAPS = [69, 70, 71, 72];
 
 // The desktop's texts (Localization/Game.en.resx), by their I18N names.
-export const T = {
+export const T = localizedTable({
   DoYouWishToGoToTheIllusionTemple: 'Do you wish to go to the Illusion Temple?', Enter: 'Enter', Close: 'Close',
   TheDIllusionTemple: 'The %d Illusion Temple', MasterLevel: 'Master Level', LevelDD: 'Level %d-%d',
   EntranceEnabled: 'Entrance enabled.', EntranceDisabled: 'Entrance disabled.', CurrentMembersD: 'Current members: %d',
@@ -76,7 +77,7 @@ export const T = {
   YouHaveFailedToConquerThe: 'You have failed to conquer the', FortressOfEmpireGuardians: 'Fortress of Empire Guardians.',
   FortressOfEmpireGuardiansRoundD: 'Fortress of Empire Guardians Round %d', ZoneDCleared: 'Zone %d cleared', HasBeenCleared: 'has been cleared.',
   RewardedExpD: 'Rewarded Exp: %d', RoundDZoneD: 'Round %d (Zone %d)', StandbyTime: 'Standby Time', RemainingMonsters: 'Remaining Monsters',
-} as const;
+} as const);
 
 const u16 = (bytes: Uint8Array, at: number) => bytes[at] | (bytes[at + 1] << 8);
 const u16be = (bytes: Uint8Array, at: number) => (bytes[at] << 8) | bytes[at + 1];

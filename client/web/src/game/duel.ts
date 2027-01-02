@@ -3,6 +3,7 @@
 // the colosseums Doorkeeper Titus lists and the spectators of a watched duel. The windows (the score
 // window, the questions, Titus's list, the spectator HUD) are in ui/duelWindows.ts.
 
+import { localizedTable } from '../i18n.js';
 import { packetCode, read } from '../net/packets.js';
 import type { Connection } from '../net/connection.js';
 import type { Character } from './characters.js';
@@ -14,7 +15,7 @@ export const DUEL_WATCH_BUFF = 98;
 const ROOM_COUNT = 4;
 
 // Game.en.resx, the lines the desktop shows.
-export const DuelText = {
+export const DuelText = localizedTable({
   Challenged: 'You are challenged to a duel.',
   AcceptQuestion: 'Would you like to accept the challenge?',
   Accepted: '%s has accepted your challenge.',
@@ -39,7 +40,7 @@ export const DuelText = {
   Colosseum: 'Colosseum # %d',
   NoDuelOn: 'No duel on.',
   Watch: 'Watch',
-} as const;
+});
 
 /** mu_swprintf with %s / %d. */
 export function fill(text: string, ...values: (string | number)[]): string {

@@ -178,7 +178,11 @@ public class BotStoreTests
         Assert.That(item.GetStorePrice()?.Amount, Is.EqualTo(BotStore.GetPrice(item)));
         Assert.That(await store.StayAsync().ConfigureAwait(false), Is.True);
 
-        time.Advance(BotStore.OpenDuration);
+        time.Advance(TimeSpan.FromMinutes(5));
+        Assert.That(await store.StayAsync().ConfigureAwait(false), Is.True, "stays open within minimum 6-minute window");
+
+        // GetNatureOpenDuration picks 6..15 minutes when OwnNature is off; advance past the 15-minute ceiling.
+        time.Advance(TimeSpan.FromMinutes(10));
         Assert.That(await store.StayAsync().ConfigureAwait(false), Is.False);
         Assert.That(bot.ShopStorage.StoreOpen, Is.False);
         Assert.That(await store.TryOpenAsync().ConfigureAwait(false), Is.False, "not again at once");

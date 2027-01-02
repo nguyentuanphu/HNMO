@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { TERRAIN_SCALE, TERRAIN_SIZE, TerrainFlag } from './formats.js';
 import { sampleHeight, sampleLight, setTerrainLights } from './terrain.js';
 import { drawsGround, objectMatrix, restingBones, skyColor, loadWorldData, createWorld, mapName, updateIndoorFade, type IndoorFade } from './world.js';
+import { mapNameEn } from './mapNames.js';
 import { objectFires, tickObjectFires, type ObjectFire } from './game/objectFires.js';
 import { ObjectGlows, objectGlows, glowBoneTypes } from './game/objectGlows.js';
 import { MarkerEffects, markerEmitters, FULL_BUDGET, REDUCED_BUDGET } from './game/markerEffects.js';
@@ -68,6 +69,7 @@ import { TimetableWindow } from './ui/timetableWindow.js';
 import { fetchAndApplyMapOverride } from './ui/mapOverrideRenderer.js';
 import { EventAlertsWindow } from './ui/eventAlertsWidget.js';
 import { EquipmentInspectWindow } from './ui/equipmentInspectWindow.js';
+import { ItemExplanationOverlay } from './ui/itemExplanation.js';
 import { parseInspectCommand } from './ui/equipmentInspectModal.js';
 import { LuckyNumberWindow } from './ui/luckyNumberWindow.js';
 import { MarriageWindow } from './ui/marriageWindow.js';
@@ -138,6 +140,7 @@ import { KanturuGateway } from './ui/kanturuWindow.js';
 import { setUpDuelAndGens, type DuelAndGens } from './ui/duelAndGens.js';
 import { setUpFieldEvents, type FieldEvents } from './ui/fieldEventWindows.js';
 import { RightDockCoordinator, type DockWindowId } from './ui/rightDockCoordinator.js';
+import { QuickCommandWindow } from './ui/quickCommandWindow.js';
 import { MiniMap } from './ui/miniMap.js';
 import { SysMenu, WindowMenu } from './ui/menuWindows.js';
 import { isNewSkill, playNewSkillEffect } from './game/newSkills.js';
@@ -407,6 +410,7 @@ export interface GameState {
   partyWindow?: PartyWindow;
   partyOptions?: PartyOptionsWindow;
   commandWindow?: CommandWindow;
+  quickCommand?: QuickCommandWindow;
   events?: EventSystem;
   instanceEvents?: InstanceEventSystem;
   social?: Social;
@@ -1025,16 +1029,18 @@ window.addEventListener('pointerup', (event) => {
     if (state.commandWindow?.rightClick(event)) { view.dragging = false; return; }
     readAttackKeys(event);
     const target = pickCastTarget(event);
+    // Alt + Right-click on a player (outside Chaos Castle) opens Quick Command without casting.
+    const player = target?.kind === 'monster' ? null : pickCharacter(event, ['player']);
+    if (event.altKey && player && eventOfMap(state.mapNumber ?? null) !== 'chaosCastle') {
+      if (state.quickCommand) void state.quickCommand.open(player, event.clientX, event.clientY);
+      else void state.equipmentInspect?.inspect(player.name);
+      view.dragging = false;
+      return;
+    }
     state.combat.cast(target, target ? { ...target.cell } : pickCell(event));
     // A right click on a player puts the name in the chat's whisper box (UpdateWhisperTargetFromRightClick; not in Chaos Castle).
-    // Alt + Right-click opens Equipment Inspect for that player.
-    const player = target?.kind === 'monster' ? null : pickCharacter(event, ['player']);
     if (player && eventOfMap(state.mapNumber ?? null) !== 'chaosCastle') {
-      if (event.altKey) {
-        void state.equipmentInspect?.inspect(player.name);
-      } else {
-        chat.setWhisperTarget(player.name);
-      }
+      chat.setWhisperTarget(player.name);
     }
   }
   view.dragging = false;
@@ -3061,6 +3067,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     onPacket: (listener) => connection.onPacket(listener),
     message: (text) => chat.add(text, 'system'),
     loadItemNames: loadTooltipData,
+    mapNumber: () => state.mapNumber ?? null,
+    click: () => sounds.click(),
     itemName: (group, number) => { const item = itemOfCode(group * 512 + number); return item ? itemNameText(item) : ''; },
   });
   // The personal store: the own store (S, /personalshop), others' stores (/purchase), the titles over the heads.
@@ -3412,7 +3420,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   };
   const autoPlayExtras = new AutoPlayExtras(character.name, {
     active: () => autoPlay.active, start: () => autoPlay.requestStart(), stop: () => { autoPlay.requestStop(); autoPlay.stop(); },
-    hero: () => online.hero, mapNumber: () => state.mapNumber, mapWarpName: (map) => mapName(map).toLowerCase(),
+    hero: () => online.hero, mapNumber: () => state.mapNumber, mapWarpName: (map) => mapNameEn(map).toLowerCase(),
     say: (text) => online.say(text), walkTo: (cell) => online.walkTo(cell),
     npcs: () => [...online.characters.values()].filter((c) => c.kind === 'npc'), talkTo: (npc) => online.talkTo(npc),
     shopOpen: () => itemWindows.shop.isOpen && inventory.shop.size > 0, shopItems: () => inventory.shop,
@@ -3581,16 +3589,26 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       overlay.setInspectHandler(undefined);
     },
   });
+  const itemExplanation = new ItemExplanationOverlay(document.body, () => ({
+    level: stats.level,
+    strength: stats.strength,
+    dexterity: stats.agility,
+    energy: stats.energy,
+    vitality: stats.vitality,
+    leadership: stats.leadership,
+    classIndex: character.classIndex,
+    classLevel: classStepFromNumber(character.classNumber) + 1,
+  }));
   state.equipmentInspect = equipmentInspect;
   overlay.setInspectHandler(
     (playerName) => { void equipmentInspect.inspect(playerName); },
-    currentLanguage() === 'vi' ? 'Xem đồ' : 'Inspect',
+    currentLanguage() === 'vi' ? 'Xem trang bị' : 'Inspect',
   );
   onLanguageChange(() => {
     if (state.equipmentInspect) {
       overlay.setInspectHandler(
         (playerName) => { void equipmentInspect.inspect(playerName); },
-        currentLanguage() === 'vi' ? 'Xem đồ' : 'Inspect',
+        currentLanguage() === 'vi' ? 'Xem trang bị' : 'Inspect',
       );
     }
   });
@@ -4253,7 +4271,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       trade: (player) => state.trade?.requestTrade(player.id),
       purchase: (player) => state.personalShop?.requestList(player.id),
       party: (player) => {
-        if (party.members.length > 0 && party.members[0].name !== character.name) { say('You are already in a party', 'error'); return; }
+        if (party.members.length > 0 && party.members[0].name !== character.name) { say(translate('You are already in a party') ?? 'You are already in a party', 'error'); return; }
         party.invite(player);
       },
       whisper: (player) => chat.setWhisperTarget(player.name),
@@ -4272,6 +4290,28 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       addFriend: (player) => { if (state.social?.messenger.serverEnabled) state.social.messenger.addFriend(player.name); },
       follow: (player) => { online.followId = player.id; },
       duel: (player) => state.duelAndGens?.duel.challenge(player),
+    },
+  });
+  state.quickCommand = new QuickCommandWindow({
+    heroCell: () => online.hero.cell,
+    click: () => sounds.click(),
+    onDistanceError: (text) => say(text, 'error'),
+    canInspect: () => Boolean(state.equipmentInspect),
+    actions: {
+      trade: (target) => state.trade?.requestTrade(target.id),
+      buy: (target) => state.personalShop?.requestList(target.id),
+      party: (target) => {
+        const player = online.characters.get(target.id);
+        if (!player) return;
+        if (party.members.length > 0 && party.members[0].name !== character.name) { say(translate('You are already in a party') ?? 'You are already in a party', 'error'); return; }
+        party.invite(player);
+      },
+      follow: (target) => { online.followId = target.id; },
+      duel: (target) => {
+        const player = online.characters.get(target.id);
+        if (player) state.duelAndGens?.duel.challenge(player);
+      },
+      inspect: (target) => { void state.equipmentInspect?.inspect(target.name); },
     },
   });
   coordinator.register('command', {
@@ -4414,6 +4454,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   chat.enable((text) => {
     const command = text.trim().toLowerCase();
     if (state.giftCodes?.command(text)) return;
+    if (itemExplanation.command(text)) { sounds.click(); return; }
     if (command === '/party' || command === '/pt') { party.command(online.hero, online.characters.values(), character.name); return; }
     if (state.personalShop?.command(text, () => facingPlayer(online.hero, online.characters.values()))) return;
     if (command === '/trade') {

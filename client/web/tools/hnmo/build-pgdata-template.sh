@@ -10,6 +10,11 @@ OUT_DIR="${2:?Specify output directory (e.g. app/pgdata-template)}"
 HNMO_VERSION="${3:-1.1.0}"
 SEED_SQL_DIR="${4:-}"
 
+if ! command -v zstd >/dev/null 2>&1; then
+  echo "ERROR: zstd is required to build pgdata-template.tar.zst (install zstd or unset HNMO_BUILD_PGDATA_TEMPLATE=1)." >&2
+  exit 1
+fi
+
 WORK_DIR="$(mktemp -d)"
 trap 'if [ -f "$WORK_DIR/pgdata/postmaster.pid" ]; then "$PG_BIN/pg_ctl" -D "$WORK_DIR/pgdata" stop -m fast >/dev/null 2>&1 || true; fi; rm -rf "$WORK_DIR"' EXIT
 
@@ -26,7 +31,15 @@ mkdir -p "$PGDATA" "$OUT_DIR"
   --auth-host=scram-sha-256 >/dev/null
 
 PORT="${HNMO_TEMPLATE_PG_PORT:-55499}"
-"$PG_BIN/pg_ctl" -D "$PGDATA" -l "$WORK_DIR/pg.log" -o "-p $PORT -k $WORK_DIR -c listen_addresses=127.0.0.1" start >/dev/null
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*)
+    PG_OPTS="-p $PORT -c listen_addresses=127.0.0.1"
+    ;;
+  *)
+    PG_OPTS="-p $PORT -k $WORK_DIR -c listen_addresses=127.0.0.1"
+    ;;
+esac
+"$PG_BIN/pg_ctl" -D "$PGDATA" -l "$WORK_DIR/pg.log" -o "$PG_OPTS" start >/dev/null
 
 for db in hnmo hnmo_s9 hnmo_arena hnmo_classic; do
   "$PG_BIN/createdb" -h 127.0.0.1 -p "$PORT" -U hnmo_bootstrap "$db"

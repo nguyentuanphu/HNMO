@@ -9,7 +9,7 @@
 import type { Connection } from '../net/connection.js';
 import { decodeServerMessage } from '../net/session.js';
 import type { Character } from './characters.js';
-import { currentLanguage } from '../i18n.js';
+import { currentLanguage, localizedTable } from '../i18n.js';
 import { facingPlayer } from './party.js';
 
 /** The hero's and other players' place in a guild (GUILD_STATUS). */
@@ -40,7 +40,7 @@ export interface GuildMember {
 export interface PlayerGuild { guildId: number; status: number; type: number; relationship: number }
 
 // ReceiveGuildResult's messages (Localization/Game.en.resx).
-const JOIN_RESULTS: Record<number, string> = {
+const JOIN_RESULTS: Record<number, string> = localizedTable({
   0: 'Guild master has refused your request to join the guild.',
   1: 'You have just joined the guild.',
   2: 'The guild is full.',
@@ -52,41 +52,41 @@ const JOIN_RESULTS: Record<number, string> = {
   0xa1: 'The guild master has not joined the gens.',
   0xa2: 'The guild master is with a different gens.',
   0xa3: 'You must belong to the same gens as the guild master in order to join the guild.',
-};
+});
 
 // ReceiveGuildLeave's messages.
-const LEAVE_RESULTS: Record<number, string> = {
+const LEAVE_RESULTS: Record<number, string> = localizedTable({
   0: 'The password you have entered is incorrect.',
   1: 'You have left the guild.',
   2: 'Only a guild master can disband a guild.',
   3: 'You have failed from the guild',
   4: 'The guild has been dissolved',
   5: 'guild member has been withdrawn.',
-};
+});
 
 // ReceiveCreateGuildResult's messages.
-const CREATE_RESULTS: Record<number, string> = {
+const CREATE_RESULTS: Record<number, string> = localizedTable({
   0: 'The guild name already exists',
   2: 'Guild name must be at least 4 characters',
   3: 'You are already in a guild.',
   4: 'No space allowed in guild names',
   5: 'No symbols allowed in guild names',
   6: 'Reserved name',
-};
+});
 
 // ReceiveGuildAssign's messages.
-const ASSIGN_DONE: Record<number, string> = { 1: 'Appointed', 2: 'Changed', 3: 'Cancelled' };
-const ASSIGN_FAILED: Record<number, string> = { 0x10: 'That guild does not exist.', 0x11: 'No authorization', 0x12: 'Can no longer be appointed', 0x13: 'Wrong appointment' };
+const ASSIGN_DONE: Record<number, string> = localizedTable({ 1: 'Appointed', 2: 'Changed', 3: 'Cancelled' });
+const ASSIGN_FAILED: Record<number, string> = localizedTable({ 0x10: 'That guild does not exist.', 0x11: 'No authorization', 0x12: 'Can no longer be appointed', 0x13: 'Wrong appointment' });
 
 // GuildRelationshipResultText's failures.
-const RELATIONSHIP_FAILED: Record<number, string> = {
+const RELATIONSHIP_FAILED: Record<number, string> = localizedTable({
   0x00: 'Failed', 0x10: 'Alliance function will be restricted due to the Castle Siege.', 0x11: 'No authorization',
   0x15: 'Alliance guild.', 0x16: 'Hostile guild.', 0x17: 'Guild alliance exists.', 0x18: 'Hostile guild exists.',
   0x19: 'Guild alliance does not exist.', 0x1a: 'Hostile guild does not exist.', 0x1b: 'Not a master of guild alliance',
   0x1c: 'Income', 0x1d: 'Incomplete requirements for creating a guild alliance', 0x1e: 'Maximum no. of guild alliance is 7.',
   0x20: 'Request has been cancelled.', 0xa1: 'The alliance master has not joined the gens.',
   0xa2: 'The guild master has not joined the gens.', 0xa3: 'You are with a different gens than the alliance master.',
-};
+});
 
 const WAR_REQUEST_RESULTS_EN: Record<number, string> = {
   0: 'That guild does not exist.',
