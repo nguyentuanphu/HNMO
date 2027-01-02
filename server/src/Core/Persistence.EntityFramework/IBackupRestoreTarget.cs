@@ -28,6 +28,12 @@ public interface IBackupRestoreTarget
     /// <returns>The task.</returns>
     Task BlockConnectionsAsync(string databaseName, CancellationToken cancellationToken);
 
+    /// <summary>Terminates any still-open connections on <paramref name="databaseName"/> before renaming.</summary>
+    /// <param name="databaseName">The database name.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The task.</returns>
+    Task TerminateConnectionsAsync(string databaseName, CancellationToken cancellationToken);
+
     /// <summary>Allows connections again on <paramref name="databaseName"/>.</summary>
     /// <param name="databaseName">The database name.</param>
     /// <param name="cancellationToken">The cancellation token.</param>

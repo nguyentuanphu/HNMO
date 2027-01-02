@@ -328,6 +328,51 @@ public sealed class ArcaBattleSession
     }
 
     /// <summary>
+    /// Atomically delivers a reward AND persists <see cref="ArcaBattleRewardStatus.Granted"/> + <see cref="ArcaBattleRewardRecord.GrantedAtUtc"/>
+    /// in a single <see cref="IHnmoStateStore.Update{T}"/> step so a crash cannot leave a handed-over reward unmarked.
+    /// </summary>
+    /// <param name="battleId">The battle identifier.</param>
+    /// <param name="characterName">The character name.</param>
+    /// <param name="grantAction">Synchronous reward handoff executed inside the same atomic store update; return <c>true</c> only if handed over.</param>
+    /// <returns><c>true</c> if the reward was granted and marked atomically.</returns>
+    public bool TryGrantAndMarkAtomically(string battleId, string characterName, Func<int, bool> grantAction)
+    {
+        ArgumentNullException.ThrowIfNull(grantAction);
+        if (string.IsNullOrWhiteSpace(battleId) || string.IsNullOrWhiteSpace(characterName))
+        {
+            return false;
+        }
+
+        var key = MakeKey(battleId, characterName);
+        var now = this._clock.UtcNow;
+        var granted = false;
+
+        this._stateStore.Update<ArcaBattleRewardState>(this._stateFile, StateSectionKey, current =>
+        {
+            var next = current ?? new ArcaBattleRewardState();
+            if (!next.Records.TryGetValue(key, out var rec) || rec.Status == ArcaBattleRewardStatus.Granted)
+            {
+                return next;
+            }
+
+            if (grantAction(rec.WinnerScore))
+            {
+                rec.Status = ArcaBattleRewardStatus.Granted;
+                rec.GrantedAtUtc = now;
+                granted = true;
+            }
+            else
+            {
+                rec.Status = ArcaBattleRewardStatus.Pending;
+            }
+
+            return next;
+        });
+
+        return granted;
+    }
+
+    /// <summary>
     /// Recovers records left in <see cref="ArcaBattleRewardStatus.InProgress"/> after a process restart.
     /// Rule: a record with <see cref="ArcaBattleRewardRecord.GrantedAtUtc"/> set is normalized to <see cref="ArcaBattleRewardStatus.Granted"/>
     /// (never paid twice); one without <see cref="ArcaBattleRewardRecord.GrantedAtUtc"/> is reset to <see cref="ArcaBattleRewardStatus.Pending"/>

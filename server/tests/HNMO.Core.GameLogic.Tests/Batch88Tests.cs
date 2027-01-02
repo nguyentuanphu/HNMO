@@ -80,6 +80,53 @@ internal sealed class Batch88Tests : ActionTestBase
         });
     }
 
+    /// <summary>TryGrantAndMarkAtomically writes the reward and Granted mark in one single state-store update step.</summary>
+    [Test]
+    public void TryGrantAndMarkAtomicallyCommitsRewardAndMarkTogether()
+    {
+        var store = new SharedStore();
+        var charName = this.Player.SelectedCharacter!.Name;
+        var now = this.World.Clock.UtcNow;
+        store.Update<ArcaBattleRewardState>("arca-atomic.json", "rewards", _ => new ArcaBattleRewardState
+        {
+            Records =
+            {
+                [$"b-1|{charName}"] = new ArcaBattleRewardRecord
+                {
+                    BattleId = "b-1",
+                    CharacterName = charName,
+                    GuildName = "Win",
+                    WinnerScore = 80,
+                    Status = ArcaBattleRewardStatus.Pending,
+                    RecordedAtUtc = now,
+                },
+            },
+        });
+
+        var session = new ArcaBattleSession(store, "arca-atomic.json", this.World.Clock);
+        var paid = 0;
+        var first = session.TryGrantAndMarkAtomically("b-1", charName, score =>
+        {
+            paid += score;
+            return true;
+        });
+        var second = session.TryGrantAndMarkAtomically("b-1", charName, score =>
+        {
+            paid += score;
+            return true;
+        });
+
+        var rec = session.GetRewardRecord("b-1", charName)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(first, Is.True);
+            Assert.That(second, Is.False);
+            Assert.That(paid, Is.EqualTo(80));
+            Assert.That(rec.Status, Is.EqualTo(ArcaBattleRewardStatus.Granted));
+            Assert.That(rec.GrantedAtUtc, Is.Not.Null);
+        });
+    }
+
     /// <summary>KillRewards uses RateBalanceTuningPlugIn host setting when KillRewards.PartyBonus is not overridden.</summary>
     [Test]
     public void HostPartyBonusSettingIsProvidedToKillRewards()

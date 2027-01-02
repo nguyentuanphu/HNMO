@@ -78,6 +78,29 @@ internal sealed class Batch84BackupRestoreTests
         });
     }
 
+    /// <summary>A failing drop of the temporary copy after rollback still reports RolledBack = true and CleanupSucceeded = false.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CleanupFailureAfterRollbackReportsBothSeparatelyAsync()
+    {
+        var originalData = "original-live-data"u8.ToArray();
+        var backupData = "new-backup-data"u8.ToArray();
+        var manifest = BackupService.CreateManifest(DbName, backupData, DateTimeOffset.UtcNow);
+        var target = new FakeRestoreTarget(DbName, originalData) { FailOn = "rename-filled", FailDrop = true };
+
+        var result = await BackupService.RestoreDatabaseAsync(DbName, backupData, manifest.Sha256Hex, target).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Succeeded, Is.False);
+            Assert.That(result.RolledBack, Is.True);
+            Assert.That(result.CleanupSucceeded, Is.False);
+            Assert.That(result.CleanupError, Is.Not.Null.And.Not.Empty);
+            Assert.That(target.Databases[DbName], Is.EqualTo(originalData));
+            Assert.That(target.AcceptsConnections[DbName], Is.True);
+            Assert.That(target.TerminatedBeforeRename, Is.GreaterThanOrEqualTo(2));
+        });
+    }
+
     private sealed class FakeRestoreTarget : IBackupRestoreTarget
     {
         private bool _failedOnce;
@@ -93,6 +116,10 @@ internal sealed class Batch84BackupRestoreTests
         public Dictionary<string, bool> AcceptsConnections { get; } = new(StringComparer.Ordinal);
 
         public string? FailOn { get; init; }
+
+        public bool FailDrop { get; init; }
+
+        public int TerminatedBeforeRename { get; private set; }
 
         public Task CreateDatabaseAsync(string databaseName, CancellationToken cancellationToken)
         {
@@ -113,6 +140,12 @@ internal sealed class Batch84BackupRestoreTests
         {
             this.MaybeFail("block");
             this.AcceptsConnections[databaseName] = false;
+            return Task.CompletedTask;
+        }
+
+        public Task TerminateConnectionsAsync(string databaseName, CancellationToken cancellationToken)
+        {
+            this.TerminatedBeforeRename++;
             return Task.CompletedTask;
         }
 
@@ -143,6 +176,11 @@ internal sealed class Batch84BackupRestoreTests
 
         public Task DropDatabaseIfExistsAsync(string databaseName, CancellationToken cancellationToken)
         {
+            if (this.FailDrop)
+            {
+                throw new InvalidOperationException("Simulated drop failure.");
+            }
+
             this.Databases.Remove(databaseName);
             this.AcceptsConnections.Remove(databaseName);
             return Task.CompletedTask;

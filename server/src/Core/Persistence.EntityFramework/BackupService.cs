@@ -93,11 +93,13 @@ public static class BackupService
             await target.CreateDatabaseAsync(filledName, cancellationToken).ConfigureAwait(false);
             await target.LoadPayloadAsync(filledName, payload, cancellationToken).ConfigureAwait(false);
 
-            // Stage 2: swap under connection block.
+            // Stage 2: block new connections AND terminate open sessions before renaming.
             await target.BlockConnectionsAsync(databaseName, cancellationToken).ConfigureAwait(false);
             blocked = true;
+            await target.TerminateConnectionsAsync(databaseName, cancellationToken).ConfigureAwait(false);
             await target.RenameDatabaseAsync(databaseName, oldName, cancellationToken).ConfigureAwait(false);
             movedOld = true;
+            await target.TerminateConnectionsAsync(filledName, cancellationToken).ConfigureAwait(false);
             await target.RenameDatabaseAsync(filledName, databaseName, cancellationToken).ConfigureAwait(false);
             movedFilled = true;
             await target.AllowConnectionsAsync(databaseName, cancellationToken).ConfigureAwait(false);
@@ -111,11 +113,13 @@ public static class BackupService
             {
                 if (movedFilled)
                 {
+                    await target.TerminateConnectionsAsync(databaseName, CancellationToken.None).ConfigureAwait(false);
                     await target.RenameDatabaseAsync(databaseName, filledName, CancellationToken.None).ConfigureAwait(false);
                 }
 
                 if (movedOld)
                 {
+                    await target.TerminateConnectionsAsync(oldName, CancellationToken.None).ConfigureAwait(false);
                     await target.RenameDatabaseAsync(oldName, databaseName, CancellationToken.None).ConfigureAwait(false);
                 }
 
@@ -124,7 +128,6 @@ public static class BackupService
                     await target.AllowConnectionsAsync(databaseName, CancellationToken.None).ConfigureAwait(false);
                 }
 
-                await target.DropDatabaseIfExistsAsync(filledName, CancellationToken.None).ConfigureAwait(false);
                 rolledBack = true;
             }
 #pragma warning disable CA1031 // Preserve the original failure reason; RestoreCopies.RecoverAsync handles leftovers on next start.
@@ -133,20 +136,34 @@ public static class BackupService
             {
             }
 
-            return new BackupRestoreResult(false, rolledBack, ex.Message);
+            var cleanupSucceeded = true;
+            string? cleanupError = null;
+            try
+            {
+                await target.DropDatabaseIfExistsAsync(filledName, CancellationToken.None).ConfigureAwait(false);
+            }
+#pragma warning disable CA1031 // Cleanup failure must never overwrite RolledBack status.
+            catch (Exception cleanupEx)
+#pragma warning restore CA1031
+            {
+                cleanupSucceeded = false;
+                cleanupError = cleanupEx.Message;
+            }
+
+            return new BackupRestoreResult(false, rolledBack, ex.Message, cleanupSucceeded, cleanupError);
         }
 
         // Best-effort cleanup of the old copy only after the new database is live and accepting connections.
         try
         {
             await target.DropDatabaseIfExistsAsync(oldName, CancellationToken.None).ConfigureAwait(false);
+            return new BackupRestoreResult(true, false, null, CleanupSucceeded: true, CleanupError: null);
         }
 #pragma warning disable CA1031 // Cleanup is best effort; RestoreCopies.CleanUpAsync removes leftovers later.
-        catch
+        catch (Exception cleanupEx)
 #pragma warning restore CA1031
         {
+            return new BackupRestoreResult(true, false, null, CleanupSucceeded: false, CleanupError: cleanupEx.Message);
         }
-
-        return new BackupRestoreResult(true, false, null);
     }
 }
