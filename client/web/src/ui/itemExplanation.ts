@@ -1,11 +1,13 @@
 // Web counterpart to CItemExplanationWindow (item_explanation.rml) and CSetItemExplanation
 // (set_item_explanation.rml). Opened 1:1 from chat via `/<item name>` or `/<ancient set name>`
-// (ZzzInterface.cpp:2672-2694, CSItemOption.cpp:1170-1187). Closed with Escape, F1, or ×.
+// (ZzzInterface.cpp:2672-2694, CSItemOption.cpp:1170-1187) through the game's own RML documents
+// (openDocument), matching the installed game's rows and closing on Escape or F1.
 
 import { currentLanguage } from '../i18n.js';
 import { allItemDefinitions, localizedItemName, type ItemDefinition } from '../game/items.js';
-import { itemCombatValues, listLoadedAncientSets } from '../game/itemTooltip.js';
+import { explanationClassLines, itemCombatValues, listLoadedAncientSets } from '../game/itemTooltip.js';
 import type { Item } from '../game/inventory.js';
+import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 
 export interface ItemExplanationEntry {
   kind: 'item';
@@ -24,8 +26,43 @@ export interface SetExplanationEntry {
 
 export type ExplanationMatch = ItemExplanationEntry | SetExplanationEntry;
 
-const CLASS_LABELS_EN = ['Dark Wizard', 'Dark Knight', 'Fairy Elf', 'Magic Gladiator', 'Dark Lord', 'Summoner', 'Rage Fighter'];
-const CLASS_LABELS_VI = ['Phù thủy', 'Chiến binh', 'Tiên nữ', 'Đấu sĩ phép', 'Chúa tể', 'Triệu hồi sư', 'Thiết binh'];
+export interface ItemHelpLine {
+  text: string;
+  color: string;
+  bold: boolean;
+  spacer: string;
+}
+
+export interface ItemHelpCell {
+  text: string;
+  can_equip: boolean;
+}
+
+export interface ItemHelpColumn {
+  heading: string;
+  cells: ItemHelpCell[];
+}
+
+export interface ItemExplanationModel {
+  text_px: number;
+  bold_text_px: number;
+  line_height: number;
+  bold_line_height: number;
+  lines: ItemHelpLine[];
+  columns: ItemHelpColumn[];
+  tail_lines: ItemHelpLine[];
+}
+
+export interface SetItemExplanationModel {
+  text_px: number;
+  bold_text_px: number;
+  line_height: number;
+  bold_line_height: number;
+  lines: ItemHelpLine[];
+  tail_lines: ItemHelpLine[];
+}
+
+const BLANK_HALF_LINE: ItemHelpLine = { text: '', color: 'white', bold: false, spacer: 'half' };
 
 function normalizeCommand(raw: string): string | null {
   const trimmed = raw.trim();
@@ -98,47 +135,32 @@ function makeDummyItem(entry: ItemExplanationEntry, level: number): Item {
 }
 
 export class ItemExplanationOverlay {
-  private readonly root: HTMLDivElement;
-  private readonly box: HTMLDivElement;
   private readonly keyHandler: (event: KeyboardEvent) => void;
+  private itemDoc: RmlDocument | null = null;
+  private setDoc: RmlDocument | null = null;
+  private itemOpening: Promise<RmlDocument> | null = null;
+  private setOpening: Promise<RmlDocument> | null = null;
   private current: ExplanationMatch | null = null;
   private heroClassIndex = 0;
+  private readonly itemModel: ItemExplanationModel = {
+    text_px: 12,
+    bold_text_px: 12,
+    line_height: 16,
+    bold_line_height: 16,
+    lines: [],
+    columns: [],
+    tail_lines: [],
+  };
+  private readonly setModel: SetItemExplanationModel = {
+    text_px: 12,
+    bold_text_px: 12,
+    line_height: 16,
+    bold_line_height: 16,
+    lines: [],
+    tail_lines: [],
+  };
 
-  constructor(parent: HTMLElement = document.body) {
-    this.root = document.createElement('div');
-    this.root.id = 'hnmo-item-explanation';
-    this.root.setAttribute('role', 'dialog');
-    this.root.setAttribute('aria-modal', 'false');
-    Object.assign(this.root.style, {
-      position: 'fixed',
-      inset: '0',
-      display: 'none',
-      alignItems: 'center',
-      justifyContent: 'center',
-      pointerEvents: 'none',
-      zIndex: '1200',
-    });
-
-    this.box = document.createElement('div');
-    this.box.id = 'tip_box';
-    Object.assign(this.box.style, {
-      pointerEvents: 'auto',
-      maxWidth: 'min(92vw, 560px)',
-      maxHeight: '80vh',
-      overflow: 'auto',
-      padding: '12px 16px',
-      border: '1px solid #d6b66e',
-      borderRadius: '6px',
-      background: 'rgba(10, 12, 18, 0.94)',
-      color: '#f2f2f2',
-      font: '12px/1.45 Tahoma, Arial, sans-serif',
-      boxShadow: '0 10px 28px rgba(0, 0, 0, 0.55)',
-      textAlign: 'center',
-    });
-
-    this.root.appendChild(this.box);
-    parent.appendChild(this.root);
-
+  constructor(private readonly parent: HTMLElement = document.body) {
     this.keyHandler = (event: KeyboardEvent) => {
       if (!this.isOpen) return;
       if (event.key === 'Escape' || event.key === 'F1') {
@@ -151,154 +173,143 @@ export class ItemExplanationOverlay {
   }
 
   get isOpen(): boolean {
-    return this.current !== null && this.root.style.display !== 'none';
+    return this.current !== null;
   }
 
   setHeroClass(classIndex: number): void {
     this.heroClassIndex = classIndex;
-    if (this.isOpen && this.current) this.render(this.current);
+    if (this.current) void this.show(this.current);
   }
 
   /** Returns true when chat text matched an item (`/<item>`) or ancient set (`/<set>`). */
   command(text: string): boolean {
     const itemMatch = findItemExplanationByCommand(text, allItemDefinitions());
     if (itemMatch) {
-      this.show(itemMatch);
+      void this.show(itemMatch);
       return true;
     }
     const setMatch = findSetExplanationByCommand(text, listLoadedAncientSets());
     if (setMatch) {
-      this.show(setMatch);
+      void this.show(setMatch);
       return true;
     }
     return false;
   }
 
-  show(entry: ExplanationMatch): void {
+  async show(entry: ExplanationMatch): Promise<void> {
     this.current = entry;
-    this.root.style.display = 'flex';
-    this.render(entry);
+    if (entry.kind === 'item') {
+      if (this.setDoc) this.setDoc.host.hidden = true;
+      this.fillItemModel(entry);
+      const doc = await this.ensureItemDoc();
+      if (this.current !== entry) return;
+      doc.update();
+      doc.host.hidden = false;
+    } else {
+      if (this.itemDoc) this.itemDoc.host.hidden = true;
+      this.fillSetModel(entry);
+      const doc = await this.ensureSetDoc();
+      if (this.current !== entry) return;
+      doc.update();
+      doc.host.hidden = false;
+    }
   }
 
   close(): void {
     this.current = null;
-    this.root.style.display = 'none';
-    this.box.replaceChildren();
+    if (this.itemDoc) this.itemDoc.host.hidden = true;
+    if (this.setDoc) this.setDoc.host.hidden = true;
   }
 
   dispose(): void {
     window.removeEventListener('keydown', this.keyHandler, true);
-    this.root.remove();
+    this.close();
+    this.itemDoc?.close();
+    this.setDoc?.close();
+    this.itemDoc = null;
+    this.setDoc = null;
   }
 
-  private render(entry: ExplanationMatch): void {
-    const isVi = currentLanguage() === 'vi';
-    this.box.replaceChildren();
-
-    const closeBtn = document.createElement('button');
-    closeBtn.type = 'button';
-    closeBtn.textContent = '×';
-    closeBtn.setAttribute('aria-label', isVi ? 'Đóng' : 'Close');
-    Object.assign(closeBtn.style, {
-      float: 'right',
-      minWidth: '28px',
-      minHeight: '28px',
-      border: '1px solid #4a5162',
-      borderRadius: '4px',
-      background: 'transparent',
-      color: '#d6b66e',
-      cursor: 'pointer',
-      fontSize: '16px',
-      lineHeight: '1',
+  private ensureItemDoc(): Promise<RmlDocument> {
+    if (this.itemDoc) return Promise.resolve(this.itemDoc);
+    this.itemOpening ??= openDocument('item_explanation', this.itemModel as unknown as RmlModel, { parent: this.parent }).then((doc) => {
+      this.itemDoc = doc;
+      return doc;
     });
-    closeBtn.addEventListener('click', () => this.close());
-    this.box.appendChild(closeBtn);
+    return this.itemOpening;
+  }
 
-    if (entry.kind === 'set') {
-      const head = document.createElement('div');
-      head.style.cssText = 'color:#69a9ff;font-weight:bold;margin-bottom:4px;';
-      head.textContent = isVi ? 'Thông tin bộ thần' : 'Ancient set info';
-      const title = document.createElement('div');
-      title.style.cssText = 'color:#ffffff;font-weight:bold;font-size:13px;margin-bottom:8px;';
-      title.textContent = entry.name;
-      const meta = document.createElement('div');
-      meta.style.cssText = 'color:#e6d090;';
-      meta.textContent = isVi
-        ? `Số dòng tùy chọn của bộ: ${entry.optionCount}`
-        : `Set option count: ${entry.optionCount}`;
-      const hint = document.createElement('div');
-      hint.style.cssText = 'color:#9aa3b2;margin-top:8px;font-size:11px;';
-      hint.textContent = isVi ? 'Nhấn Esc hoặc F1 để đóng.' : 'Press Esc or F1 to close.';
-      this.box.append(head, title, meta, hint);
-      return;
-    }
+  private ensureSetDoc(): Promise<RmlDocument> {
+    if (this.setDoc) return Promise.resolve(this.setDoc);
+    this.setOpening ??= openDocument('set_item_explanation', this.setModel as unknown as RmlModel, { parent: this.parent }).then((doc) => {
+      this.setDoc = doc;
+      return doc;
+    });
+    return this.setOpening;
+  }
 
-    const head = document.createElement('div');
-    head.style.cssText = 'color:#69a9ff;font-weight:bold;margin-bottom:2px;';
-    head.textContent = isVi ? 'Thông tin vật phẩm' : 'Item info';
-    const title = document.createElement('div');
-    title.style.cssText = 'color:#ffffff;font-weight:bold;font-size:13px;margin-bottom:8px;';
-    title.textContent = localizedItemName(entry.definition, currentLanguage()) || entry.displayName;
-    this.box.append(head, title);
+  private fillSetModel(entry: SetExplanationEntry): void {
+    const isVi = currentLanguage() === 'vi';
+    this.setModel.lines = [
+      BLANK_HALF_LINE,
+      { text: isVi ? 'Thông tin bộ thần' : 'Ancient set info', color: 'blue', bold: true, spacer: '' },
+      { text: entry.name, color: 'white', bold: true, spacer: '' },
+      BLANK_HALF_LINE,
+      {
+        text: isVi ? `Số dòng tùy chọn của bộ: ${entry.optionCount}` : `Set option count: ${entry.optionCount}`,
+        color: 'yellow',
+        bold: false,
+        spacer: '',
+      },
+    ];
+    this.setModel.tail_lines = [BLANK_HALF_LINE];
+  }
+
+  private fillItemModel(entry: ItemExplanationEntry): void {
+    const isVi = currentLanguage() === 'vi';
+    const itemName = localizedItemName(entry.definition, currentLanguage()) || entry.displayName;
+    this.itemModel.lines = [
+      BLANK_HALF_LINE,
+      { text: isVi ? 'Thông tin vật phẩm' : 'Item info', color: 'blue', bold: true, spacer: '' },
+      { text: itemName, color: 'white', bold: true, spacer: '' },
+      BLANK_HALF_LINE,
+    ];
 
     const maxLevel = entry.group === 15 ? 0 : 15;
-    let classes: readonly number[] = [];
-    if (maxLevel > 0) {
-      const table = document.createElement('table');
-      table.style.cssText = 'width:100%;border-collapse:collapse;margin:6px 0 10px;font-size:11px;';
-      const thead = document.createElement('thead');
-      const hr = document.createElement('tr');
-      const cols = isVi
-        ? ['Cấp', 'Công', 'Thủ', 'Cấp YC', 'SM', 'NN', 'NL']
-        : ['Lv', 'Dmg', 'Def', 'Req Lv', 'Str', 'Agi', 'Ene'];
-      for (const c of cols) {
-        const th = document.createElement('th');
-        th.textContent = c;
-        th.style.cssText = 'padding:2px 5px;border-bottom:1px solid #3c4352;color:#d6b66e;';
-        hr.appendChild(th);
-      }
-      thead.appendChild(hr);
-      table.appendChild(thead);
+    const headings = isVi
+      ? ['Cấp', 'Công', 'Thủ', 'Cấp YC', 'SM', 'NN', 'NL']
+      : ['Lv', 'Dmg', 'Def', 'Req Lv', 'Str', 'Agi', 'Ene'];
+    const columns: ItemHelpColumn[] = maxLevel > 0 ? headings.map((heading) => ({ heading, cells: [] })) : [];
 
-      const tbody = document.createElement('tbody');
-      for (let lv = 0; lv <= maxLevel; lv++) {
-        const stats = itemCombatValues(makeDummyItem(entry, lv), lv);
-        if (lv === 0) classes = stats.classes;
-        const tr = document.createElement('tr');
-        const vals = [
-          `+${lv}`,
-          stats.damageMax > 0 ? `${stats.damageMin}~${stats.damageMax}` : '-',
-          stats.defense > 0 ? `${stats.defense}` : '-',
-          stats.require.level > 0 ? `${stats.require.level}` : '-',
-          stats.require.strength > 0 ? `${stats.require.strength}` : '-',
-          stats.require.dexterity > 0 ? `${stats.require.dexterity}` : '-',
-          stats.require.energy > 0 ? `${stats.require.energy}` : '-',
-        ];
-        for (const v of vals) {
-          const td = document.createElement('td');
-          td.textContent = v;
-          td.style.cssText = 'padding:2px 5px;border-bottom:1px solid rgba(255,255,255,0.06);';
-          tr.appendChild(td);
-        }
-        tbody.appendChild(tr);
-      }
-      table.appendChild(tbody);
-      this.box.appendChild(table);
+    let classes: readonly number[] = [];
+    for (let lv = 0; lv <= maxLevel; lv++) {
+      const stats = itemCombatValues(makeDummyItem(entry, lv), lv);
+      if (lv === 0) classes = stats.classes;
+      if (maxLevel === 0) break;
+      const canEquip = true;
+      const values = [
+        `+${lv}`,
+        stats.damageMax > 0 ? `${stats.damageMin}~${stats.damageMax}` : '-',
+        stats.defense > 0 ? `${stats.defense}` : '-',
+        stats.require.level > 0 ? `${stats.require.level}` : '-',
+        stats.require.strength > 0 ? `${stats.require.strength}` : '-',
+        stats.require.dexterity > 0 ? `${stats.require.dexterity}` : '-',
+        stats.require.energy > 0 ? `${stats.require.energy}` : '-',
+      ];
+      values.forEach((text, idx) => {
+        columns[idx]!.cells.push({ text, can_equip: canEquip });
+      });
     }
 
-    const classesWrap = document.createElement('div');
-    classesWrap.style.cssText = 'display:grid;gap:2px;margin-top:6px;';
-    const labels = isVi ? CLASS_LABELS_VI : CLASS_LABELS_EN;
-    classes.forEach((tier, i) => {
-      if (tier <= 0) return;
-      const line = document.createElement('div');
-      line.textContent = labels[i] ?? `Class ${i}`;
-      line.style.color = i === this.heroClassIndex ? '#ffffff' : '#ff4d4d';
-      classesWrap.appendChild(line);
-    });
-    const hint = document.createElement('div');
-    hint.style.cssText = 'color:#9aa3b2;margin-top:8px;font-size:11px;';
-    hint.textContent = isVi ? 'Nhấn Esc hoặc F1 để đóng.' : 'Press Esc or F1 to close.';
-    this.box.append(classesWrap, hint);
+    this.itemModel.columns = columns;
+    this.itemModel.tail_lines = [
+      ...explanationClassLines(classes, this.heroClassIndex).map((line) => ({
+        text: line.text,
+        color: line.color,
+        bold: false,
+        spacer: '',
+      })),
+      BLANK_HALF_LINE,
+    ];
   }
 }

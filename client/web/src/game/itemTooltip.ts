@@ -1667,6 +1667,29 @@ function guardianRates(item: Item, type: number): { guardianAttackRate: number; 
 }
 
 /** What the item gives the character's stats (after loadTooltipData has finished); `level` is the hero's level. */
+/** Class requirement lines for item_explanation.rml using the shared CLASS_NAMES catalog and i18n. */
+export function explanationClassLines(
+  classes: readonly number[],
+  heroClassIndex: number,
+  heroClassLevel = 1,
+): Array<{ text: string; color: 'white' | 'red' }> {
+  const out: Array<{ text: string; color: 'white' | 'red' }> = [];
+  classes.forEach((needed, characterClass) => {
+    if (!needed) return;
+    const raw = (CLASS_NAMES[characterClass] ?? []).slice(Math.max(needed, 1) - 1).find((name) => name !== null);
+    if (!raw) return;
+    const canEquip = characterClass === heroClassIndex && needed <= heroClassLevel;
+    out.push({ text: textOrKey(raw), color: canEquip ? 'white' : 'red' });
+  });
+  return out;
+}
+
+function textOrKey(key: string): string {
+  const t = data?.texts[key];
+  if (t) return (currentLanguage() === 'vi' ? (t.vi || t.en) : t.en) ?? key;
+  return key;
+}
+
 /** All loaded ancient set names for the current season (for /<set name> chat lookup). */
 export function listLoadedAncientSets(): Array<{ index: number; name: string; optionCount: number }> {
   if (!data) return [];
