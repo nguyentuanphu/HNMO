@@ -9,6 +9,7 @@ using System.IO;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns.LiveEventStream;
+using HNMO.GameServer;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.API;
@@ -28,6 +29,7 @@ public partial class LiveView : ComponentBase
 
     private LiveViewConfig _config = new();
     private LiveEventStreamConfiguration _eventStreamConfig = new();
+    private EventLiveTelemetrySnapshot _eventTelemetry = EventSpectatorFanoutHub.Default.GetTelemetry();
     private PlugInSettingsEdit? _eventStreamEdit;
     private bool _isLicensed = true;
 
@@ -74,6 +76,36 @@ public partial class LiveView : ComponentBase
             }
             : new LiveEventStreamConfiguration();
         this._eventStreamEdit = PlugInSettingsEdit.Of(typeof(LiveEventStreamPlugIn), saved, !exists || active, this._eventStreamConfig);
+        this.RefreshEventTelemetry();
+    }
+
+    private void RefreshEventTelemetry()
+        => this._eventTelemetry = EventSpectatorFanoutHub.Default.GetTelemetry();
+
+    private async Task DisconnectRoomAsync(string roomId)
+    {
+        if (!await this.PolicyGuard.IsAuthorizedAsync(AdminPolicies.Administrator).ConfigureAwait(true))
+        {
+            this.ToastService.ShowError(this.L("You may not disconnect event viewers.", "Bạn không có quyền ngắt người xem sự kiện."));
+            return;
+        }
+
+        EventSpectatorFanoutHub.Default.DisconnectRoomViewers(roomId);
+        this.RefreshEventTelemetry();
+        this.ToastService.ShowSuccess(this.L($"Disconnected viewers in room {roomId}.", $"Đã ngắt người xem ở phòng {roomId}."));
+    }
+
+    private async Task DisconnectAllEventViewersAsync()
+    {
+        if (!await this.PolicyGuard.IsAuthorizedAsync(AdminPolicies.Administrator).ConfigureAwait(true))
+        {
+            this.ToastService.ShowError(this.L("You may not disconnect event viewers.", "Bạn không có quyền ngắt người xem sự kiện."));
+            return;
+        }
+
+        EventSpectatorFanoutHub.Default.DisconnectAllViewers();
+        this.RefreshEventTelemetry();
+        this.ToastService.ShowSuccess(this.L("Disconnected all event viewers.", "Đã ngắt tất cả người xem sự kiện."));
     }
 
     private static int ParseNumber(object? value, int previous)
@@ -97,6 +129,8 @@ public partial class LiveView : ComponentBase
             if (this._eventStreamEdit is not null)
             {
                 await this._eventStreamEdit.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, this._eventStreamConfig, true).ConfigureAwait(true);
+                EventSpectatorFanoutHub.Default.SetEnabled(this._eventStreamConfig.Enabled);
+                this.RefreshEventTelemetry();
             }
 
             this.ToastService.ShowSuccess(this.L("Saved. The new settings work at once.", "Đã lưu. Cài đặt mới có tác dụng ngay."));
