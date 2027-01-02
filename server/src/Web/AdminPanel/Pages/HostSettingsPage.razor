@@ -343,9 +343,9 @@ else
             <dl class="row mb-2">
                 <dt class="col-sm-4">@Resources.HostSettingsPublicAddress</dt>
                 <dd class="col-sm-8"><code id="remote-public-address">@(string.IsNullOrWhiteSpace(this._settings.PublicAddress) ? "localhost" : this._settings.PublicAddress)</code></dd>
-                <dt class="col-sm-4">@L("Game address (behind a router or cloud NAT)", "Địa chỉ game (sau router hoặc NAT của cloud)")</dt>
-                <dd class="col-sm-8"><code id="remote-game-address">@(string.IsNullOrWhiteSpace(this._settings.GameAddress) ? L("Local echo (NIC / loopback)", "Tự động theo server (NIC / loopback)") : this._settings.GameAddress)</code></dd>
-                <dt class="col-sm-4">@L("Look up again every (s)", "Tra lại mỗi (giây)")</dt>
+                <dt class="col-sm-4">@L("Game address (when behind a router or cloud)", "Địa chỉ game (khi qua router hoặc cloud)")</dt>
+                <dd class="col-sm-8"><code id="remote-game-address">@(string.IsNullOrWhiteSpace(this._settings.GameAddress) ? L("This computer", "Máy này") : this._settings.GameAddress)</code></dd>
+                <dt class="col-sm-4">@L("Check again every (s)", "Kiểm tra lại mỗi (giây)")</dt>
                 <dd class="col-sm-8"><code id="remote-game-address-refresh">@(this._settings.GameAddressRefreshSeconds <= 0 ? L("Off", "Tắt") : L($"{this._settings.GameAddressRefreshSeconds}s", $"{this._settings.GameAddressRefreshSeconds} giây"))</code></dd>
             </dl>
             <div class="small text-muted">
