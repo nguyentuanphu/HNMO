@@ -264,9 +264,14 @@ public sealed class ChaosCastleContext : MiniGameContext
         if (this._highScoreTable is { } table
             && this._gameStates.TryGetValue(player.Name, out var state))
         {
+            var entry = table.FirstOrDefault(t => t.Name == player.Name);
+            if (entry.Name is null)
+            {
+                return;
+            }
+
             var isWinner = this._winner == player;
-            var (name, _, bonusExp, _) = table.First(t => t.Name == player.Name);
-            await player.InvokeViewPlugInAsync<IChaosCastleScoreTableViewPlugin>(p => p.ShowScoreTableAsync(isWinner, name, state.MonsterKillCount, state.PlayerKillCount, bonusExp)).ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<IChaosCastleScoreTableViewPlugin>(p => p.ShowScoreTableAsync(isWinner, entry.Name, state.MonsterKillCount, state.PlayerKillCount, entry.BonusExp)).ConfigureAwait(false);
         }
     }
 
