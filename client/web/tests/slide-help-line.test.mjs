@@ -7,14 +7,22 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 
-test('slideHelpLine renders through slide_notice.rml with SlideTicker timing and notice queue', () => {
+test('slideHelpLine opens slide_notice (without .rml) and logs errors instead of swallowing them', () => {
   const src = read('src/ui/slideHelpLine.ts');
-  assert.match(src, /openDocument\('slide_notice\.rml'/);
-  assert.doesNotMatch(src, /document\.createElement\('style'\)/);
+  assert.match(src, /openDocument\('slide_notice',/);
+  assert.doesNotMatch(src, /openDocument\('slide_notice\.rml'/);
+  assert.match(src, /console\.warn\('\[slideHelpLine\]/);
   assert.match(src, /SLIDE_HELP_SPEED_PX_PER_SEC\s*=\s*2\.5\s*\*\s*25/);
   assert.match(src, /SLIDE_HELP_CREATE_DELAY_MS\s*=\s*60_000/);
   assert.match(src, /hnmo-slide-notice/);
   assert.match(src, /hnmo-slide-help-changed/);
+});
+
+test('slideHelpLine template slide_notice.rml exists in desktop RmlUi folder', () => {
+  const rmlPath = path.resolve(root, '..', 'src', 'bin', 'Data', 'Interface', 'RmlUi', 'slide_notice.rml');
+  assert.equal(fs.existsSync(rmlPath), true, `Missing ${rmlPath}`);
+  const rml = fs.readFileSync(rmlPath, 'utf8');
+  assert.match(rml, /data-model="slide_notice"/);
 });
 
 test('settingsWindow defines, persists, and dispatches slideHelp toggle', () => {

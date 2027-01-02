@@ -1,5 +1,5 @@
 // Scrolling help line matching the desktop's SlideTicker (CSlideHelpMgr / slide_notice.rml).
-// Uses the game's own RML document (`openDocument('slide_notice.rml', ...)`) with the exact speed
+// Uses the game's own RML document (`openDocument('slide_notice', ...)`) with the exact speed
 // (2.5 px per 25 FPS tick = 62.5 px/s) and create delay (60 s) from slide_eng.bmd.
 // Note: the installed game only ships slide_{eng,por,spn}.bmd (no Vietnamese slide_*.bmd), so the
 // Vietnamese entries below are HNMO translations matching the exact English tips.
@@ -120,7 +120,7 @@ export function startSlideHelpLine(
   let active = false;
   const noticeQueue: Array<{ text: string; color: string }> = [];
 
-  void openDocument('slide_notice.rml', model, {}).then((opened) => {
+  void openDocument('slide_notice', model, {}).then((opened) => {
     if (disposed) {
       opened.close();
       return;
@@ -128,8 +128,8 @@ export function startSlideHelpLine(
     doc = opened;
     doc.host.style.pointerEvents = 'none';
     doc.update(model);
-  }).catch(() => {
-    /* ignore missing RML in headless/test environments */
+  }).catch((err: unknown) => {
+    console.warn('[slideHelpLine] Failed to open slide_notice:', err);
   });
 
   const stopMotion = () => {
