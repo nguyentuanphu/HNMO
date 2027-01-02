@@ -544,7 +544,14 @@ void CMuHelperConfigWindow::OnRavenMode(int mode)
 void CMuHelperConfigWindow::SelectTab(int tabIndex)
 {
     BlurFocusedField();
-    m_activeTab = std::clamp(tabIndex, 0, TabCount - 1);
+    const int nextTab = std::clamp(tabIndex, 0, TabCount - 1);
+    if (nextTab != m_activeTab)
+    {
+        if (auto* doc = m_RmlView.Document())
+            if (auto* body = doc->GetElementById("mhc_body"))
+                body->SetScrollTop(0.0f);
+    }
+    m_activeTab = nextTab;
 }
 
 std::string CMuHelperConfigWindow::SanitizeExtraItemTag(std::string_view raw, std::size_t maxLen)
