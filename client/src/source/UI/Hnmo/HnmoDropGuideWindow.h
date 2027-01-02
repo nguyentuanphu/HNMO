@@ -59,10 +59,13 @@ private:
     CHnmoDropGuideWindow() = default;
     void BindModel(Rml::DataModelConstructor& c, DropGuideRmlModel& model);
     void RefreshLabels();
+    void DirtyAll();
     void SendQuery(int group, int number, const std::string& q);
 
-    UI::RmlBridge::RmlThemedView<DropGuideRmlModel> m_View{"drop_guide_window", "drop_guide_window",
-                                                           [this](auto& c, auto& m) { BindModel(c, m); }};
+    UI::RmlBridge::ThemedView<DropGuideRmlModel> m_View{
+        "drop_guide_window",
+        [this](Rml::DataModelConstructor& c, DropGuideRmlModel& m) { BindModel(c, m); },
+        {{"Data/Interface/RmlUi/drop_guide_window.rml"}}};
     bool m_Open = false;
 };
 } // namespace mu::ui::hnmo

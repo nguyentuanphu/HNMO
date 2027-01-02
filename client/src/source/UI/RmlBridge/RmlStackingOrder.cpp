@@ -139,6 +139,7 @@ constexpr DocumentPlacement Placements[] = {
     {"bug_report_window.rml", 6.3f, MainScene},
     {"news_window.rml", 6.3f, MainScene},
     {"settings_window.rml", 6.3f, MainScene},
+    {"drop_guide_window.rml", 6.3f, MainScene},
     {"item_explanation.rml", 6.5f, MainScene},
     {"set_item_explanation.rml", 6.6f, MainScene},
     // CSlideWindow::GetLayerDepth() is 1.91 -- it sits under the windows, as the band did.

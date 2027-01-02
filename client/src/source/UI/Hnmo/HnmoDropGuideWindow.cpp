@@ -59,7 +59,7 @@ void CHnmoDropGuideWindow::ResetSession()
     m.hasResults = false;
     m.isEmpty = true;
     m.loading = false;
-    m_View.DirtyAll();
+    DirtyAll();
 }
 
 void CHnmoDropGuideWindow::SendQuery(int group, int number, const std::string& q)
@@ -94,7 +94,7 @@ void CHnmoDropGuideWindow::SendQuery(int group, int number, const std::string& q
 
     auto& m = m_View.GetModel();
     m.loading = true;
-    m_View.DirtyAll();
+    DirtyAll();
 }
 
 bool CHnmoDropGuideWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -168,8 +168,22 @@ bool CHnmoDropGuideWindow::HandlePacket(const std::uint8_t* data, std::size_t si
     }
 
     m.isEmpty = m.rows.empty();
-    m_View.DirtyAll();
+    DirtyAll();
     return true;
+}
+
+void CHnmoDropGuideWindow::DirtyAll()
+{
+    m_View.MarkDirty("is_empty");
+    m_View.MarkDirty("has_results");
+    m_View.MarkDirty("title");
+    m_View.MarkDirty("query");
+    m_View.MarkDirty("search_label");
+    m_View.MarkDirty("item_title");
+    m_View.MarkDirty("empty_label");
+    m_View.MarkDirty("close_label");
+    m_View.MarkDirty("results");
+    m_View.MarkDirty("rows");
 }
 
 void CHnmoDropGuideWindow::RefreshLabels()
@@ -179,7 +193,7 @@ void CHnmoDropGuideWindow::RefreshLabels()
     m.searchLabel = Tx("Search", "Tìm");
     m.emptyLabel = Tx("Search an item to see where it drops.", "Tìm tên vật phẩm để xem nơi rơi.");
     m.closeLabel = Tx("Close", "Đóng");
-    m_View.DirtyAll();
+    DirtyAll();
 }
 
 void CHnmoDropGuideWindow::BindModel(Rml::DataModelConstructor& c, DropGuideRmlModel& model)
@@ -196,7 +210,6 @@ void CHnmoDropGuideWindow::BindModel(Rml::DataModelConstructor& c, DropGuideRmlM
     resStruct.RegisterMember("name", &DropGuideResultItem::name);
     c.RegisterArray<std::vector<DropGuideResultItem>>();
 
-    c.Bind("loading", &model.loading);
     c.Bind("is_empty", &model.isEmpty);
     c.Bind("has_results", &model.hasResults);
     c.Bind("title", &model.title);
