@@ -1618,7 +1618,8 @@ BOOL ReceiveJoinMapServer(std::span<const BYTE> ReceiveBuffer)
             : (activeRealm == GameLogic::SeasonNine::RealmKey::Arena) ? "arena"
             : "classic";
         const std::string charName = StringUtils::WideToNarrow(CharacterAttribute->Name);
-        MUHelper::HnmoState().SetCharacterIdentity(seasonKey, charName);
+        const std::string serverAddr = StringUtils::WideToNarrow(GameConfig::GetInstance().GetServerIP().c_str());
+        MUHelper::HnmoState().SetCharacterIdentity(seasonKey, charName, serverAddr);
         const std::string extrasPath = MUHelper::HnmoState().ExtrasFilePath();
         if (!extrasPath.empty())
             MUHelper::HnmoState().LoadExtrasFromFile(extrasPath);
@@ -14187,7 +14188,21 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         }
         else if (!bIsC1C3 && subcode == 0x85)
         {
-            MUHelper::HnmoState().HandlePrefsPacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+            auto& hnmoState = MUHelper::HnmoState();
+            if (hnmoState.HandlePrefsPacket(ReceiveBuffer, static_cast<std::size_t>(Size)))
+            {
+                UI::MuHelper::RefreshHnmoInputs();
+                if (hnmoState.NeedsPendingSaveAfterFirstReply())
+                {
+                    hnmoState.ClearPendingSaveAfterFirstReply();
+                    if (SocketClient != nullptr)
+                    {
+                        const auto savePkt = hnmoState.BuildPrefsSavePacket();
+                        if (!savePkt.empty())
+                            SocketClient->Send(savePkt.data(), static_cast<int32_t>(savePkt.size()));
+                    }
+                }
+            }
         }
         else if (!bIsC1C3 && subcode == 0x88 && Size >= 7)
         {

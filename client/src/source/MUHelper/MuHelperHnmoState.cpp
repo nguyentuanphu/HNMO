@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "MUHelper/MuHelperHnmoState.h"
 
+#include "Core/Utilities/Log/MuLogger.h"
+#include "Data/GameConfig/ClientConfigPath.h"
 #include "json.hpp"
 
 #include <algorithm>
@@ -196,6 +198,8 @@ namespace MUHelper
                 m_settings.autoDepositJewels = serverOfflevel.jewelsToVault;
             if (!(m_offlevelDirtyMask & OfflevelDirtyBit::UseSdPotion) && hasUseSdPotion)
                 m_settings.useSdPotion = serverOfflevel.useSdPotion;
+            if (m_offlevelDirtyMask != 0)
+                m_pendingSaveAfterFirstReply = true;
         }
 
         m_confirmedPrefs = next;
@@ -220,7 +224,7 @@ namespace MUHelper
     {
         if (!m_serverOfflevelPrefs.received)
             return {};
-        return EncodeF5Packet(0x84, json{
+        json payload{
             {"autoReset", m_prefs.autoReset},
             {"autoResetStopAt", m_prefs.autoResetStopAt},
             {"afkSummary", m_prefs.afkSummary},
@@ -235,11 +239,17 @@ namespace MUHelper
             {"autoJoinEvents", m_prefs.autoJoinEvents},
             {"retreatBelowHpPercent", std::clamp(m_settings.retreatHpPercent, 0, 95)},
             {"returnAfterDeath", m_settings.autoReturnAfterDeath},
-            {"townTripForPotionsAndRepair", m_settings.returnWhenOutOfPotions || m_settings.returnWhenBagFull || m_settings.sellJunk},
             {"autoStopMinutes", std::clamp(m_settings.stopAfterMinutes, 0, 1440)},
             {"jewelsToVault", m_settings.autoDepositJewels},
             {"useSdPotion", m_settings.useSdPotion},
-        });
+        };
+        if (m_serverOfflevelPrefs.townTripForPotionsAndRepair.has_value() ||
+            (m_offlevelDirtyMask & OfflevelDirtyBit::TownTrip) != 0)
+        {
+            payload["townTripForPotionsAndRepair"] =
+                m_settings.returnWhenOutOfPotions || m_settings.returnWhenBagFull || m_settings.sellJunk;
+        }
+        return EncodeF5Packet(0x84, payload);
     }
 
     bool HnmoAutoPlayState::ToggleAutoReset(bool enabled)
@@ -318,16 +328,15 @@ namespace MUHelper
 
     namespace
     {
-        std::string SanitizeFilenameToken(std::string_view input)
+        std::string HexEncodeLower(std::string_view input)
         {
+            static constexpr char kHex[] = "0123456789abcdef";
             std::string out;
-            out.reserve(input.size());
+            out.reserve(input.size() * 2);
             for (unsigned char ch : input)
             {
-                if (std::isalnum(ch) || ch == '_' || ch == '-')
-                    out.push_back(static_cast<char>(ch));
-                else
-                    out.push_back('_');
+                out.push_back(kHex[(ch >> 4) & 0x0Fu]);
+                out.push_back(kHex[ch & 0x0Fu]);
             }
             return out;
         }
@@ -338,19 +347,24 @@ namespace MUHelper
         m_offlevelDirtyMask = static_cast<std::uint8_t>(m_offlevelDirtyMask | bit);
     }
 
-    void HnmoAutoPlayState::SetCharacterIdentity(std::string_view season, std::string_view characterName)
+    void HnmoAutoPlayState::SetCharacterIdentity(std::string_view season, std::string_view characterName, std::string_view serverAddress)
     {
         m_season.assign(season.data(), season.size());
         m_characterName.assign(characterName.data(), characterName.size());
+        m_serverAddress.assign(serverAddress.data(), serverAddress.size());
     }
 
     std::string HnmoAutoPlayState::ExtrasFilePath() const
     {
         if (m_characterName.empty())
             return {};
-        const std::string seasonToken = m_season.empty() ? "default" : SanitizeFilenameToken(m_season);
-        const std::string nameToken = SanitizeFilenameToken(m_characterName);
-        return "Config/autoplay_extras_" + seasonToken + "_" + nameToken + ".json";
+        const std::filesystem::path configDir = Data::Config::GetUserConfigDirectory();
+        if (configDir.empty())
+            return {};
+        const std::string seasonToken = HexEncodeLower(m_season.empty() ? std::string_view("default") : std::string_view(m_season));
+        const std::string serverToken = HexEncodeLower(m_serverAddress.empty() ? std::string_view("default") : std::string_view(m_serverAddress));
+        const std::string nameToken = HexEncodeLower(m_characterName);
+        return (configDir / ("autoplay_extras_" + seasonToken + "_" + serverToken + "_" + nameToken + ".json")).string();
     }
 
     std::string HnmoAutoPlayState::SerializeExtrasJson() const
@@ -366,6 +380,7 @@ namespace MUHelper
         const json payload{
             {"season", m_season},
             {"character", m_characterName},
+            {"server", m_serverAddress},
             {"returnWhenBagFull", m_settings.returnWhenBagFull},
             {"returnWhenOutOfPotions", m_settings.returnWhenOutOfPotions},
             {"potionsToBuy", std::clamp(m_settings.potionsToBuy, 0, 999)},
@@ -401,6 +416,20 @@ namespace MUHelper
         const json parsed = json::parse(jsonText.begin(), jsonText.end(), nullptr, false);
         if (parsed.is_discarded() || !parsed.is_object())
             return false;
+
+        auto matchesIdentity = [&](const char* key, const std::string& current) {
+            if (current.empty())
+                return true;
+            if (!parsed.contains(key) || !parsed[key].is_string())
+                return false;
+            return parsed[key].get<std::string>() == current;
+        };
+        if (!matchesIdentity("season", m_season) ||
+            !matchesIdentity("character", m_characterName) ||
+            !matchesIdentity("server", m_serverAddress))
+        {
+            return false;
+        }
 
         auto readBool = [&](const char* key, bool& target) {
             if (parsed.contains(key) && parsed[key].is_boolean())
@@ -475,15 +504,50 @@ namespace MUHelper
         const std::filesystem::path filePath(path);
         const std::filesystem::path parent = filePath.parent_path();
         if (!parent.empty())
+        {
             std::filesystem::create_directories(parent, ec);
+            if (ec)
+            {
+                MU_LOG_WARN(mu::log::Get("muhelper"), "Failed to create autoplay extras dir '{}': {}",
+                            parent.string(), ec.message());
+                return false;
+            }
+        }
 
-        std::ofstream out(filePath, std::ios::binary | std::ios::trunc);
-        if (!out.is_open())
+        const std::filesystem::path tmpPath(path + ".tmp");
+        {
+            std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc);
+            if (!out.is_open())
+            {
+                MU_LOG_WARN(mu::log::Get("muhelper"), "Failed to open temp autoplay extras file '{}'",
+                            tmpPath.string());
+                return false;
+            }
+
+            const std::string body = SerializeExtrasJson();
+            out.write(body.data(), static_cast<std::streamsize>(body.size()));
+            out.flush();
+            if (!out.good())
+            {
+                out.close();
+                std::error_code rmEc;
+                std::filesystem::remove(tmpPath, rmEc);
+                MU_LOG_WARN(mu::log::Get("muhelper"), "Failed to write temp autoplay extras file '{}'",
+                            tmpPath.string());
+                return false;
+            }
+        }
+
+        std::filesystem::rename(tmpPath, filePath, ec);
+        if (ec)
+        {
+            std::error_code rmEc;
+            std::filesystem::remove(tmpPath, rmEc);
+            MU_LOG_WARN(mu::log::Get("muhelper"), "Failed to rename autoplay extras '{}' -> '{}': {}",
+                        tmpPath.string(), filePath.string(), ec.message());
             return false;
-
-        const std::string body = SerializeExtrasJson();
-        out.write(body.data(), static_cast<std::streamsize>(body.size()));
-        return out.good();
+        }
+        return true;
     }
 
     bool HnmoAutoPlayState::LoadExtrasFromFile(const std::string& path)
@@ -506,6 +570,7 @@ namespace MUHelper
         m_serverOfflevelPrefs = ServerOfflevelPrefs{};
         m_settings = HnmoAutoPlaySettings{};
         m_offlevelDirtyMask = 0;
+        m_pendingSaveAfterFirstReply = false;
         ResetStats();
         m_prefsSaveErrorCode.clear();
     }

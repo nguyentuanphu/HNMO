@@ -679,8 +679,16 @@ void CMuHelperConfigWindow::ApplyQuickPreset(int presetIndex)
 
     if (pol.enabled && pol.presetsStats.allowed)
     {
-        MUHelper::HnmoState().ApplyPreset(hnmoPreset);
-        MUHelper::HnmoState().Settings().preset = hnmoPreset;
+        auto& hnmoState = MUHelper::HnmoState();
+        hnmoState.ApplyPreset(hnmoPreset);
+        hnmoState.Settings().preset = hnmoPreset;
+        hnmoState.MarkOfflevelFieldDirty(MUHelper::OfflevelDirtyBit::RetreatHp);
+        hnmoState.MarkOfflevelFieldDirty(MUHelper::OfflevelDirtyBit::ReturnAfterDeath);
+        hnmoState.MarkOfflevelFieldDirty(MUHelper::OfflevelDirtyBit::AutoStopMinutes);
+        hnmoState.MarkOfflevelFieldDirty(MUHelper::OfflevelDirtyBit::JewelsToVault);
+        hnmoState.MarkOfflevelFieldDirty(MUHelper::OfflevelDirtyBit::UseSdPotion);
+        if (pol.extrasTown.allowed)
+            hnmoState.MarkOfflevelFieldDirty(MUHelper::OfflevelDirtyBit::TownTrip);
     }
 
     ApplyConfig();
@@ -1053,7 +1061,16 @@ void CMuHelperConfigWindow::ResetConfig(bool allOff)
     c.bAutoAcceptGuild = false;
     c.bFallbackBasicAttack = false;
 
-    MUHelper::HnmoState().ResetSettingsToDefaults();
+    auto& hnmoState = MUHelper::HnmoState();
+    const auto& pol = hnmoState.Policy();
+    hnmoState.ResetSettingsToDefaults();
+    hnmoState.MarkOfflevelFieldDirty(MUHelper::OfflevelDirtyBit::RetreatHp);
+    hnmoState.MarkOfflevelFieldDirty(MUHelper::OfflevelDirtyBit::ReturnAfterDeath);
+    hnmoState.MarkOfflevelFieldDirty(MUHelper::OfflevelDirtyBit::AutoStopMinutes);
+    hnmoState.MarkOfflevelFieldDirty(MUHelper::OfflevelDirtyBit::JewelsToVault);
+    hnmoState.MarkOfflevelFieldDirty(MUHelper::OfflevelDirtyBit::UseSdPotion);
+    if (pol.extrasTown.allowed)
+        hnmoState.MarkOfflevelFieldDirty(MUHelper::OfflevelDirtyBit::TownTrip);
     ApplyConfig();
 }
 

@@ -1036,7 +1036,8 @@ TEST_CASE("HnmoAutoPlayState F5 84/85 offlevel 6 fields roundtrip, clamping, and
     const std::string saveBody(reinterpret_cast<const char*>(save.data() + 5), save.size() - 5);
     CHECK(saveBody.find("\"retreatBelowHpPercent\":95") != std::string::npos);
     CHECK(saveBody.find("\"returnAfterDeath\":true") != std::string::npos);
-    CHECK(saveBody.find("\"townTripForPotionsAndRepair\":true") != std::string::npos);
+    // Reply omitted townTripForPotionsAndRepair and TownTrip is not dirty, so save must omit it.
+    CHECK(saveBody.find("\"townTripForPotionsAndRepair\"") == std::string::npos);
     CHECK(saveBody.find("\"autoStopMinutes\":1440") != std::string::npos);
     CHECK(saveBody.find("\"jewelsToVault\":true") != std::string::npos);
     CHECK(saveBody.find("\"useSdPotion\":true") != std::string::npos);
@@ -1127,7 +1128,7 @@ TEST_CASE("HnmoAutoPlayState F5 84/85 offlevel 6 fields roundtrip, clamping, and
     const std::string charBSaveBody(reinterpret_cast<const char*>(charBSave.data() + 5), charBSave.size() - 5);
     CHECK(charBSaveBody.find("\"retreatBelowHpPercent\":0") != std::string::npos);
     CHECK(charBSaveBody.find("\"returnAfterDeath\":false") != std::string::npos);
-    CHECK(charBSaveBody.find("\"townTripForPotionsAndRepair\":false") != std::string::npos);
+    CHECK(charBSaveBody.find("\"townTripForPotionsAndRepair\"") == std::string::npos);
     CHECK(charBSaveBody.find("\"autoStopMinutes\":0") != std::string::npos);
     CHECK(charBSaveBody.find("\"jewelsToVault\":false") != std::string::npos);
     CHECK(charBSaveBody.find("\"useSdPotion\":false") != std::string::npos);
@@ -1250,5 +1251,102 @@ TEST_CASE("HnmoAutoPlayState first C2 F5 85 reply fills 6 offlevel fields, echoe
     CHECK(state.Settings().preset == MUHelper::UltimatePreset::BossHunt);
 
     std::filesystem::remove_all(tempDir);
+    state.ResetPrefs();
+}
+
+TEST_CASE("HnmoAutoPlayState omits unset townTrip until dirty and uses distinct hex-encoded identity-checked extras files [ui][muhelper]")
+{
+    auto& state = MUHelper::HnmoState();
+    state.ResetPrefs();
+
+    auto makePrefsResponse = [](const std::string& json) {
+        std::vector<std::uint8_t> pkt(5 + json.size(), 0);
+        pkt[0] = 0xC2;
+        pkt[1] = static_cast<std::uint8_t>((pkt.size() >> 8) & 0xFF);
+        pkt[2] = static_cast<std::uint8_t>(pkt.size() & 0xFF);
+        pkt[3] = 0xF5;
+        pkt[4] = 0x85;
+        std::copy(json.begin(), json.end(), pkt.begin() + 5);
+        return pkt;
+    };
+
+    // 1. Reply without townTripForPotionsAndRepair, then toggle Auto reset -> save packet omits townTripForPotionsAndRepair.
+    const auto replyNoTown = makePrefsResponse(R"({"ok":true,"allowAutoReset":true,"autoReset":false})");
+    REQUIRE(state.HandlePrefsPacket(replyNoTown.data(), replyNoTown.size()));
+    REQUIRE(state.ToggleAutoReset(true));
+    const auto saveNoTown = state.BuildPrefsSavePacket();
+    REQUIRE(saveNoTown.size() > 5);
+    const std::string saveNoTownBody(reinterpret_cast<const char*>(saveNoTown.data() + 5), saveNoTown.size() - 5);
+    CHECK(saveNoTownBody.find("\"autoReset\":true") != std::string::npos);
+    CHECK(saveNoTownBody.find("\"townTripForPotionsAndRepair\"") == std::string::npos);
+
+    // 2. Touch the town row -> save packet includes townTripForPotionsAndRepair.
+    state.Settings().returnWhenBagFull = true;
+    state.MarkOfflevelFieldDirty(MUHelper::OfflevelDirtyBit::TownTrip);
+    const auto saveWithTown = state.BuildPrefsSavePacket();
+    REQUIRE(saveWithTown.size() > 5);
+    const std::string saveWithTownBody(reinterpret_cast<const char*>(saveWithTown.data() + 5), saveWithTown.size() - 5);
+    CHECK(saveWithTownBody.find("\"townTripForPotionsAndRepair\":true") != std::string::npos);
+
+    // 3. Pending save flag is set when dirty edits happened before the first reply.
+    state.ResetPrefs();
+    state.MarkOfflevelFieldDirty(MUHelper::OfflevelDirtyBit::UseSdPotion);
+    REQUIRE(state.HandlePrefsPacket(replyNoTown.data(), replyNoTown.size()));
+    CHECK(state.NeedsPendingSaveAfterFirstReply());
+    state.ClearPendingSaveAfterFirstReply();
+    CHECK_FALSE(state.NeedsPendingSaveAfterFirstReply());
+
+    // 4. Names A# vs A$ and Hero vs hero get distinct ExtrasFilePath() values; different servers too.
+    state.SetCharacterIdentity("s9", "A#", "srv1.example");
+    const std::string pathHash = state.ExtrasFilePath();
+    state.SetCharacterIdentity("s9", "A$", "srv1.example");
+    const std::string pathDollar = state.ExtrasFilePath();
+    if (!pathHash.empty() || !pathDollar.empty())
+    {
+        CHECK(pathHash != pathDollar);
+    }
+
+    state.SetCharacterIdentity("s9", "Hero", "srv1.example");
+    const std::string pathUpper = state.ExtrasFilePath();
+    state.SetCharacterIdentity("s9", "hero", "srv1.example");
+    const std::string pathLower = state.ExtrasFilePath();
+    if (!pathUpper.empty() || !pathLower.empty())
+    {
+        CHECK(pathUpper != pathLower);
+    }
+
+    state.SetCharacterIdentity("s9", "Hero", "srv2.example");
+    const std::string pathOtherServer = state.ExtrasFilePath();
+    if (!pathUpper.empty() || !pathOtherServer.empty())
+    {
+        CHECK(pathUpper != pathOtherServer);
+    }
+
+    // 5. Loading extras belonging to another character/season/server is refused without mutating m_settings.
+    state.ResetPrefs();
+    state.SetCharacterIdentity("s9", "CharA", "srv1.example");
+    state.Settings().manaPotionsToBuy = 77;
+    state.Settings().potionsToBuy = 33;
+    const std::string jsonCharA = state.SerializeExtrasJson();
+
+    state.ResetPrefs();
+    state.SetCharacterIdentity("s9", "CharB", "srv1.example");
+    state.Settings().manaPotionsToBuy = 11;
+    CHECK_FALSE(state.ApplyExtrasJson(jsonCharA));
+    CHECK(state.Settings().manaPotionsToBuy == 11);
+
+    state.SetCharacterIdentity("s6", "CharA", "srv1.example");
+    CHECK_FALSE(state.ApplyExtrasJson(jsonCharA));
+    CHECK(state.Settings().manaPotionsToBuy == 11);
+
+    state.SetCharacterIdentity("s9", "CharA", "srv2.example");
+    CHECK_FALSE(state.ApplyExtrasJson(jsonCharA));
+    CHECK(state.Settings().manaPotionsToBuy == 11);
+
+    state.SetCharacterIdentity("s9", "CharA", "srv1.example");
+    REQUIRE(state.ApplyExtrasJson(jsonCharA));
+    CHECK(state.Settings().manaPotionsToBuy == 77);
+    CHECK(state.Settings().potionsToBuy == 33);
+
     state.ResetPrefs();
 }

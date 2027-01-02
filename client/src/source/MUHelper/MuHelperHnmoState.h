@@ -164,9 +164,12 @@ namespace MUHelper
         const std::string& PrefsSaveErrorCode() const { return m_prefsSaveErrorCode; }
         void ResetPrefs();
         void MarkOfflevelFieldDirty(std::uint8_t bit);
-        void SetCharacterIdentity(std::string_view season, std::string_view characterName);
+        void SetCharacterIdentity(std::string_view season, std::string_view characterName, std::string_view serverAddress = {});
         const std::string& Season() const { return m_season; }
         const std::string& CharacterName() const { return m_characterName; }
+        const std::string& ServerAddress() const { return m_serverAddress; }
+        bool NeedsPendingSaveAfterFirstReply() const noexcept { return m_pendingSaveAfterFirstReply; }
+        void ClearPendingSaveAfterFirstReply() noexcept { m_pendingSaveAfterFirstReply = false; }
         std::string ExtrasFilePath() const;
         std::string SerializeExtrasJson() const;
         bool ApplyExtrasJson(std::string_view jsonText);
@@ -196,9 +199,11 @@ namespace MUHelper
         ServerOfflevelPrefs m_serverOfflevelPrefs;
         HnmoSessionStats m_stats;
         bool m_onTrip = false;
+        bool m_pendingSaveAfterFirstReply = false;
         std::uint8_t m_offlevelDirtyMask = 0;
         std::string m_season;
         std::string m_characterName;
+        std::string m_serverAddress;
         std::string m_tripStepLabel;
         std::string m_prefsSaveErrorCode;
     };
