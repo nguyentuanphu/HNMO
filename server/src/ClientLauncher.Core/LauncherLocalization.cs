@@ -23,7 +23,7 @@ public static class LauncherLocalization
             ["BtnOptions"] = ("Settings", "Cài đặt"),
             ["BtnSupport"] = ("Support", "Hỗ trợ"),
             ["BtnOk"] = ("OK", "OK"),
-            ["HeroEyebrow"] = ("HNMO REALMS", "HNMO • SERVER"),
+            ["HeroEyebrow"] = ("HNMO SERVERS", "HNMO • SERVER"),
             ["HeroHeadlineDefault"] = ("Step back into Lorencia", "Trở lại lục địa Lorencia"),
             ["ViewServerNews"] = ("View server news ›", "Xem tin server ›"),
             ["ResumePrefix"] = ("↻ Resume", "↻ Vào lại"),
@@ -109,7 +109,7 @@ public static class LauncherLocalization
             ["AddServerPlaceholder"] = ("https://example.com or 127.0.0.1:44406", "https://example.com hoặc 127.0.0.1:44406"),
             ["AddServerButton"] = ("Add server", "Thêm server"),
             ["UpdateModalTitle"] = ("Update game", "Cập nhật game"),
-            ["UpdateModalMessage"] = ("Version {0} is available ({1}). Install now before joining the realm?", "Phiên bản {0} đã sẵn sàng ({1}). Cập nhật ngay trước khi vào game?"),
+            ["UpdateModalMessage"] = ("Version {0} is available ({1}). Install now before joining the server?", "Phiên bản {0} đã sẵn sàng ({1}). Cập nhật ngay trước khi vào game?"),
             ["UpdateModalProceed"] = ("Update and play", "Cập nhật rồi chơi"),
             ["ErrorGameMissing"] = ("Game binary (HNMO-game.app / Main) was not found in the client folder. Run Repair files or reinstall the client.", "Không tìm thấy tệp chạy game (HNMO-game.app / Main) trong thư mục client. Hãy chạy Sửa lỗi tệp game hoặc cài lại client."),
             ["ErrorSaveFailed"] = (

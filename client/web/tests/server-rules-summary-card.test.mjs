@@ -71,7 +71,7 @@ test('normalizes unknown difficulty presets to Custom and clamps extreme numeric
     },
     'en',
   );
-  assert.equal(card.title, 'HNMO Realm');
+  assert.equal(card.title, 'HNMO Server');
   assert.equal(card.difficultyPreset, 'Custom');
   assert.equal(card.ratesSummary, 'EXP: x99999 · Drop: 100%');
   assert.equal(card.resetSummary, 'Reset: Enabled (unlimited)');
