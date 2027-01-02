@@ -61,6 +61,23 @@ internal partial class ClientSettingsDialog : Form
         config.Load();
         this.ReadConfig(config);
         this.LoadIniOverrides();
+
+        var isVi = string.Equals(this._language, "vi", StringComparison.OrdinalIgnoreCase);
+        var autoReportCheck = new CheckBox
+        {
+            Name = "autoReportCheckBox",
+            Text = isVi ? AutoReportPreference.LabelVi : AutoReportPreference.LabelEn,
+            Checked = AutoReportPreference.IsEnabled(),
+            AutoSize = true,
+            ForeColor = Color.FromArgb(232, 232, 232),
+            Location = new Point(16, this.ClientSize.Height - 72),
+            AccessibleName = isVi ? AutoReportPreference.LabelVi : AutoReportPreference.LabelEn,
+        };
+        var hintToolTip = new ToolTip();
+        hintToolTip.SetToolTip(autoReportCheck, isVi ? AutoReportPreference.HintVi : AutoReportPreference.HintEn);
+        autoReportCheck.CheckedChanged += (_, _) => AutoReportPreference.Save(autoReportCheck.Checked);
+        this.Height += 28;
+        this.Controls.Add(autoReportCheck);
     }
 
     /// <summary>Gets or sets what shows the warning (text, title) when saving failed; a message box when null.</summary>

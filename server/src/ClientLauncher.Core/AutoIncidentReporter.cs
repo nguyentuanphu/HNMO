@@ -105,26 +105,38 @@ public sealed partial class AutoIncidentReporter
     }
 
     /// <summary>Gets a value indicating whether automatic incident reporting is enabled.</summary>
-    public bool IsEnabled => this._enabled;
+    public bool IsEnabled => this._enabledProvider?.Invoke() ?? this._enabled;
+
+    private Func<bool>? _enabledProvider;
 
     /// <summary>
     /// Creates a default <see cref="AutoIncidentReporter"/> using the current assembly version
     /// and a random 16-hex <c>installId</c>, which says nothing about the computer or its user.
+    /// Reads <see cref="AutoReportPreference.IsEnabled"/> live unless <paramref name="explicitSetting"/> is supplied.
     /// </summary>
     public static AutoIncidentReporter CreateDefault(
         HttpClient? httpClient = null,
         string? version = null,
-        bool? explicitSetting = null)
+        bool? explicitSetting = null,
+        string? endpointUrl = null,
+        Func<bool>? enabledProvider = null)
     {
         var resolvedVersion = string.IsNullOrWhiteSpace(version)
             ? ServerCatalog.GetAssemblyVersion(typeof(AutoIncidentReporter).Assembly)
             : version.Trim();
         var installId = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
-        return new AutoIncidentReporter(
+        var reporter = new AutoIncidentReporter(
             httpClient ?? new HttpClient { Timeout = DefaultTimeout },
             installId,
             resolvedVersion,
-            explicitSetting);
+            explicitSetting ?? enabledProvider?.Invoke(),
+            endpointUrl: endpointUrl);
+        if (enabledProvider is not null)
+        {
+            reporter._enabledProvider = () => IsAutoReportEnabled(resolvedVersion, enabledProvider());
+        }
+
+        return reporter;
     }
 
     /// <summary>
@@ -306,7 +318,7 @@ public sealed partial class AutoIncidentReporter
         string summary,
         IReadOnlyDictionary<string, object?>? context = null)
     {
-        if (!this._enabled)
+        if (!this.IsEnabled)
         {
             return;
         }
@@ -324,7 +336,7 @@ public sealed partial class AutoIncidentReporter
         IReadOnlyDictionary<string, object?>? context = null,
         CancellationToken cancellationToken = default)
     {
-        if (!this._enabled)
+        if (!this.IsEnabled)
         {
             return false;
         }
@@ -371,7 +383,7 @@ public sealed partial class AutoIncidentReporter
     /// <returns>The background flush task.</returns>
     public Task<int> StartHandoffSpoolFlush(string? logDirectory = null)
     {
-        if (!this._enabled)
+        if (!this.IsEnabled)
         {
             return Task.FromResult(0);
         }
@@ -428,7 +440,7 @@ public sealed partial class AutoIncidentReporter
         string? logDirectory = null,
         CancellationToken cancellationToken = default)
     {
-        if (!this._enabled)
+        if (!this.IsEnabled)
         {
             return 0;
         }

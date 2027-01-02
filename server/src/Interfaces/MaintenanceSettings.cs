@@ -87,8 +87,26 @@ public sealed class MaintenanceSettings
         try
         {
             var root = JsonNode.Parse(File.ReadAllText(path)) as JsonObject;
-            var section = root?["Maintenance"] ?? root?["maintenance"] ?? root;
-            if (section is JsonObject obj)
+            if (root is null)
+            {
+                readFailed = true;
+                return result;
+            }
+
+            JsonObject? obj = root;
+            if (root.TryGetPropertyValue("Maintenance", out var mUpper) || root.TryGetPropertyValue("maintenance", out mUpper))
+            {
+                if (mUpper is not JsonObject mObj)
+                {
+                    readFailed = true;
+                    result.AutoIncidentReportEnabled = false;
+                    return result;
+                }
+
+                obj = mObj;
+            }
+
+            if (obj is not null)
             {
                 result.MaxLogDays = ReadInt(obj, nameof(MaxLogDays), result.MaxLogDays, 1, 3650);
                 result.MaxLogTotalMb = ReadInt(obj, nameof(MaxLogTotalMb), result.MaxLogTotalMb, 10, 100_000);
@@ -104,14 +122,15 @@ public sealed class MaintenanceSettings
                 result.AutoRestartOnCrash = ReadBool(obj, nameof(AutoRestartOnCrash), result.AutoRestartOnCrash);
                 result.MaxCrashRestartsPerHour = ReadInt(obj, nameof(MaxCrashRestartsPerHour), result.MaxCrashRestartsPerHour, 1, 60);
                 result.CrashRestartDelaySeconds = ReadInt(obj, nameof(CrashRestartDelaySeconds), result.CrashRestartDelaySeconds, 1, 300);
-                // Key absent -> default ON (true). Key present with a non-boolean value (e.g. "no") -> OFF (false).
+                // Key absent -> default ON (true). Key present with null or non-boolean value -> OFF (false).
                 result.AutoIncidentReportEnabled = ReadStrictBoolDefaultTrue(obj, nameof(AutoIncidentReportEnabled));
             }
         }
-        catch (Exception ex) when (ex is IOException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             // Keep safe defaults for caller; report read failure so HostSwitch preserves last-known value or off.
             readFailed = true;
+            result.AutoIncidentReportEnabled = false;
         }
 
         return result;
@@ -119,7 +138,7 @@ public sealed class MaintenanceSettings
 
     private static bool ReadStrictBoolDefaultTrue(JsonObject obj, string key)
     {
-        if (!obj.TryGetPropertyValue(key, out var node) || node is null)
+        if (!obj.TryGetPropertyValue(key, out var node))
         {
             return true;
         }

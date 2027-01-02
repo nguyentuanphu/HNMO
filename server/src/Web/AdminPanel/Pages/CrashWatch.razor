@@ -70,12 +70,15 @@
     <div class="card-body">
         <div class="form-check form-switch">
             <input class="form-check-input" type="checkbox" role="switch" id="cwAutoIncidentReport"
+                   disabled="@this._settingsReadFailed"
                    @bind:get="this._autoReportsOn" @bind:set="this.SetAutoReportsAsync"
                    title="@L("Send errors of this server to the HNMO developer, or stop sending them. Saved and applied at once.", "Gửi lỗi của server này cho nhà phát triển HNMO, hoặc ngừng gửi. Lưu và áp dụng ngay.")" />
             <label class="form-check-label" for="cwAutoIncidentReport" id="cw-auto-reports-state">
-                @(this._autoReportsOn
-                    ? L("On: errors are sent to the HNMO developer", "Đang bật: lỗi được gửi cho nhà phát triển HNMO")
-                    : L("Off: nothing is sent", "Đang tắt: không gửi gì"))
+                @(this._settingsReadFailed
+                    ? L("Unknown: settings file can't be read", "Không rõ: không đọc được tệp cài đặt")
+                    : this._autoReportsOn
+                        ? L("On: errors are sent to the HNMO developer", "Đang bật: lỗi được gửi cho nhà phát triển HNMO")
+                        : L("Off: nothing is sent", "Đang tắt: không gửi gì"))
             </label>
         </div>
         @if (HNMO.Interfaces.ServerIncidentTelemetry.Default.IsForbidden)

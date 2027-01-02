@@ -281,12 +281,21 @@ public sealed class ServerIncidentTelemetryTests
                 Assert.That(reader(), Is.False);
             }
 
-            // Missing key -> ON; non-boolean value ("no") -> OFF (never silently turns on).
+            // Missing key -> ON; non-boolean or null value -> OFF; non-object Maintenance -> readFailed & OFF.
             File.WriteAllText(file, """{"Maintenance":{}}""");
-            Assert.That(MaintenanceSettings.Load(dir).AutoIncidentReportEnabled, Is.True);
+            Assert.That(MaintenanceSettings.Load(dir, out var missingReadFailed).AutoIncidentReportEnabled, Is.True);
+            Assert.That(missingReadFailed, Is.False);
 
             File.WriteAllText(file, """{"Maintenance":{"AutoIncidentReportEnabled":"no"}}""");
             Assert.That(MaintenanceSettings.Load(dir).AutoIncidentReportEnabled, Is.False);
+
+            File.WriteAllText(file, """{"Maintenance":{"AutoIncidentReportEnabled":null}}""");
+            Assert.That(MaintenanceSettings.Load(dir).AutoIncidentReportEnabled, Is.False);
+
+            File.WriteAllText(file, """{"Maintenance":"broken"}""");
+            var nonObjectSettings = MaintenanceSettings.Load(dir, out var nonObjectFailed);
+            Assert.That(nonObjectFailed, Is.True);
+            Assert.That(nonObjectSettings.AutoIncidentReportEnabled, Is.False);
         }
         finally
         {

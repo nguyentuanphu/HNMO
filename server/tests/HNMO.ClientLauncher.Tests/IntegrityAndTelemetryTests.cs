@@ -228,6 +228,61 @@ public sealed class IntegrityAndTelemetryTests
         });
     }
 
+    /// <summary>End-to-end against a local stand-in: ON = exactly 1 cleaned report arrives; OFF or damaged file = 0.</summary>
+    [Test]
+    public async Task AutoReports_EndToEnd_OnSendsOnceCleaned_OffAndDamagedSendNothingAsync()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-autorep-e2e-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var received = new List<string>();
+            using var handler = new CaptureHandler(req =>
+            {
+                received.Add(req.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+                return new HttpResponseMessage(HttpStatusCode.Accepted);
+            });
+            using var http = new HttpClient(handler);
+            var reporter = AutoIncidentReporter.CreateDefault(
+                http,
+                version: "1.1.0",
+                endpointUrl: "https://hnmo.au/api/telemetry/incident",
+                enabledProvider: () => AutoReportPreference.IsEnabled(tempDir));
+
+            // 1. Missing file (default ON) -> sends exactly 1 cleaned report.
+            Assert.That(reporter.IsEnabled, Is.True);
+            var ok = await reporter.ReportAsync(
+                IncidentCategory.Crash,
+                "P0",
+                "desktop-launcher",
+                "InvalidOperationException",
+                "Crash for alice@example.com from 203.0.113.7");
+            Assert.That(ok, Is.True);
+            Assert.That(received, Has.Count.EqualTo(1));
+            Assert.That(received[0], Does.Not.Contain("alice@example.com"));
+            Assert.That(received[0], Does.Not.Contain("203.0.113.7"));
+
+            // 2. Switched OFF -> acts at once, sends nothing.
+            AutoReportPreference.Save(false, tempDir);
+            Assert.That(reporter.IsEnabled, Is.False);
+            var offOk = await reporter.ReportAsync(IncidentCategory.Crash, "P0", "desktop-launcher", "BOOM", "boom");
+            Assert.That(offOk, Is.False);
+            Assert.That(received, Has.Count.EqualTo(1));
+
+            // 3. Damaged / null / wrong-kind file -> fail closed (OFF), sends nothing.
+            File.WriteAllText(AutoReportPreference.ResolvePath(tempDir), """{"enabled":"no"}""");
+            Assert.That(AutoReportPreference.IsEnabled(tempDir), Is.False);
+            Assert.That(reporter.IsEnabled, Is.False);
+
+            File.WriteAllText(AutoReportPreference.ResolvePath(tempDir), "{broken");
+            Assert.That(AutoReportPreference.IsEnabled(tempDir), Is.False);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
     /// <summary>A report holds no mail address, IP address or folder of the player's computer.</summary>
     [Test]
     public void AutoReports_HoldNothingPrivate()

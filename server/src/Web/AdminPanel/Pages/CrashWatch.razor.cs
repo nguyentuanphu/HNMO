@@ -21,6 +21,7 @@ public partial class CrashWatch : ComponentBase
     private IReadOnlyList<CrashIncident> _incidents = [];
     private int _unacknowledgedCount;
     private bool _autoReportsOn;
+    private bool _settingsReadFailed;
 
     [Inject]
     private IHostSettingsService HostSettingsService { get; set; } = null!;
@@ -65,7 +66,8 @@ public partial class CrashWatch : ComponentBase
 
     private void Refresh()
     {
-        var loaded = MaintenanceSettings.Load(this.SaveDir);
+        var loaded = MaintenanceSettings.Load(this.SaveDir, out var readFailed);
+        this._settingsReadFailed = readFailed;
         this._settings = new MaintenanceSettings
         {
             MaxLogDays = loaded.MaxLogDays,
@@ -148,8 +150,10 @@ public partial class CrashWatch : ComponentBase
         }
 
         // What is saved counts, not what was clicked.
-        this._autoReportsOn = MaintenanceSettings.Load(this.SaveDir).AutoIncidentReportEnabled;
-        if (this._autoReportsOn == isOn)
+        var reloaded = MaintenanceSettings.Load(this.SaveDir, out var reloadFailed);
+        this._settingsReadFailed = reloadFailed;
+        this._autoReportsOn = !reloadFailed && reloaded.AutoIncidentReportEnabled;
+        if (!reloadFailed && this._autoReportsOn == isOn)
         {
             this.ToastService.ShowSuccess(isOn
                 ? this.L("Automatic error reports are on.", "Đã bật báo lỗi tự động.")
