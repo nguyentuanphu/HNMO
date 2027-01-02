@@ -63,6 +63,35 @@ public sealed class ClassicQuirksConfig
     [JsonPropertyName("classicStrictChaosMachineRates")]
     public bool ClassicStrictChaosMachineRates { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the legacy <see cref="ClassicAllowMuHelperAutoPlay"/> toggle
+    /// has been migrated once into <c>/autoplay</c> (<c>MuHelperConfiguration.Enabled</c>).
+    /// </summary>
+    [JsonPropertyName("classicAutoPlayMigrated")]
+    public bool ClassicAutoPlayMigrated { get; set; }
+
+    /// <summary>
+    /// Applies the one-time Classic Auto Play switch consolidation:
+    /// if either <c>/autoplay</c> or legacy <c>/classic-quirks</c> was ON, keeps Auto Play ON in <c>/autoplay</c>.
+    /// After migration runs once, <c>/autoplay</c> alone decides and OFF means OFF.
+    /// </summary>
+    /// <param name="muHelperEnabled">Current <c>MuHelperConfiguration.Enabled</c> value.</param>
+    /// <param name="classicQuirksAutoPlayEnabled">Legacy <see cref="ClassicAllowMuHelperAutoPlay"/> value.</param>
+    /// <param name="alreadyMigrated">Whether the one-time migration has already run.</param>
+    /// <returns>The resulting <c>MuHelperConfiguration.Enabled</c> value and whether state must be persisted.</returns>
+    public static (bool FinalMuHelperEnabled, bool ShouldPersist) MigrateClassicAutoPlayOnce(
+        bool muHelperEnabled,
+        bool classicQuirksAutoPlayEnabled,
+        bool alreadyMigrated)
+    {
+        if (alreadyMigrated)
+        {
+            return (muHelperEnabled, false);
+        }
+
+        return (muHelperEnabled || classicQuirksAutoPlayEnabled, true);
+    }
+
     /// <summary>Creates a fresh default-OFF <see cref="ClassicQuirksConfig"/> instance.</summary>
     /// <returns>A new <see cref="ClassicQuirksConfig"/> with all toggles set to <see langword="false"/>.</returns>
     public static ClassicQuirksConfig CreateDefault() => new();
@@ -76,6 +105,7 @@ public sealed class ClassicQuirksConfig
         ClassicAgilityBugSimulation = this.ClassicAgilityBugSimulation,
         ClassicAllowPlus15Items = this.ClassicAllowPlus15Items,
         ClassicAllowMuHelperAutoPlay = this.ClassicAllowMuHelperAutoPlay,
+        ClassicAutoPlayMigrated = this.ClassicAutoPlayMigrated,
         ClassicAllowPost097dSkillsAndCombo = this.ClassicAllowPost097dSkillsAndCombo,
         ClassicStrictChaosMachineRates = this.ClassicStrictChaosMachineRates,
     };

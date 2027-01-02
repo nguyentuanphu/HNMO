@@ -53,38 +53,11 @@
                     </div>
                 </div>
 
-                <div class="border rounded p-3">
-                    <div class="form-check form-switch mb-2">
-                        <input class="form-check-input" type="checkbox" id="c97-muhelper" @bind="cfg.ClassicAllowMuHelperAutoPlay" />
-                        <label class="form-check-label fw-semibold" for="c97-muhelper">@L("4. Classic Allow Auto Play", "4. Cho phép Tự động chơi ở Classic")</label>
-                        @Help("ClassicAllowMuHelperAutoPlay")
-                    </div>
-                    <p class="small mb-2" id="c97-how-muhelper">
-                        <strong>@L("How it happens:", "Cách kích hoạt:")</strong>
-                        @L("Players press Z / Alt+Z or /offlevel in-game to run automated hunting on Classic 0.97d.", "Người chơi nhấn Z / Alt+Z hoặc /offlevel trong game để tự động đánh quái trên Classic 0.97d.")
+                <div class="border rounded p-3" id="c97-autoplay-moved-card">
+                    <div class="fw-semibold mb-1">@L("4. Auto Play", "4. Tự động chơi")</div>
+                    <p class="small mb-0" id="c97-autoplay-status">
+                        @L("Auto Play is now controlled in one place for every season, including Classic 0.97d: ", "Tự động chơi nay chỉ được điều khiển tại một nơi cho mọi season, gồm cả Classic 0.97d: ")<a id="c97-autoplay-link" href="/autoplay">@L("Auto Play", "Tự động chơi")</a>.
                     </p>
-                    <p class="small mb-2" id="c97-autoplay-status">
-                        @if (cfg.ClassicAllowMuHelperAutoPlay && this._muHelperAutoPlayEnabled)
-                        {
-                            @L("Classic Auto Play is ON now (via both this switch and ", "Tự động chơi ở Classic hiện đang BẬT (do cả công tắc này và ")<a href="/autoplay">@L("Auto Play", "Tự động chơi")</a>@L(").", ").")
-                        }
-                        else if (cfg.ClassicAllowMuHelperAutoPlay)
-                        {
-                            @L("Classic Auto Play is ON now (via this switch; ", "Tự động chơi ở Classic hiện đang BẬT (do công tắc này; ")<a href="/autoplay">@L("Auto Play", "Tự động chơi")</a>@L(" is OFF).", " đang TẮT).")
-                        }
-                        else if (this._muHelperAutoPlayEnabled)
-                        {
-                            @L("Classic Auto Play is ON now (via ", "Tự động chơi ở Classic hiện đang BẬT (do ")<a href="/autoplay">@L("Auto Play", "Tự động chơi")</a>@L(").", ").")
-                        }
-                        else
-                        {
-                            @L("Classic Auto Play is OFF now (both this switch and ", "Tự động chơi ở Classic hiện đang TẮT (cả công tắc này và ")<a href="/autoplay">@L("Auto Play", "Tự động chơi")</a>@L(" are OFF).", " đều TẮT).")
-                        }
-                    </p>
-                    <div class="alert alert-warning py-2 mb-0 small" id="c97-warn-muhelper" role="note">
-                        <strong>@L("Warning:", "Cảnh báo hậu quả:")</strong>
-                        @L("Changes Classic manual-grind feel and accelerates Zen/Jewel farming.", "Thay đổi trải nghiệm cày tay Classic và tăng tốc độ farm Zen/Ngọc.")
-                    </div>
                 </div>
 
                 <div class="border rounded p-3">
@@ -121,16 +94,15 @@
     private string? _error;
 
     private bool _isClassicRealm;
-    private bool _muHelperAutoPlayEnabled;
 
     /// <summary>Optional test override for Classic realm detection.</summary>
     [Parameter]
     public bool? IsClassicRealm { get; set; }
 
     /// <inheritdoc />
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
-        await base.OnInitializedAsync().ConfigureAwait(true);
+        base.OnInitialized();
         this._service = this.ServiceProvider.GetService<QuirksAndFunAdminService>();
         this._isClassicRealm = this.IsClassicRealm
             ?? string.Equals(AdminPanelSeason.Of(this.ServiceProvider), HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase);
@@ -138,16 +110,6 @@
         {
             this._isVisible = true;
             this._config = this._service.LoadState().ClassicQuirks;
-            if (this.ServiceProvider.GetService<HNMO.Persistence.IPersistenceContextProvider>() is { } pcp)
-            {
-                var (_, _, helperCfg) = await HNMO.Web.AdminPanel.API.PlugInSettings
-                    .ReadStoredAsync<HNMO.GameLogic.MuHelper.MuHelperConfiguration>(
-                        pcp,
-                        typeof(HNMO.GameLogic.MuHelper.MuHelperFeaturePlugIn),
-                        default)
-                    .ConfigureAwait(true);
-                this._muHelperAutoPlayEnabled = helperCfg?.Enabled is true;
-            }
         }
     }
 

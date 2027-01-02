@@ -37,7 +37,6 @@ public partial class AutoPlay : ComponentBase
     private bool _isSaving;
     private bool _isClassicRealm;
     private bool _muHelperEnabled;
-    private bool _classicQuirksAutoPlayEnabled;
 
     /// <summary>Optional test override for Classic realm detection.</summary>
     [Parameter]
@@ -449,13 +448,11 @@ public partial class AutoPlay : ComponentBase
                 ?? string.Equals(AdminPanelSeason.Of(this.Services), HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase);
             if (this._isClassicRealm)
             {
-                var (_, _, helperCfg) = await PlugInSettings.ReadStoredAsync<MuHelperConfiguration>(
+                var (_, helperActive, helperCfg) = await PlugInSettings.ReadStoredAsync<MuHelperConfiguration>(
                     this.PersistenceContextProvider,
                     typeof(MuHelperFeaturePlugIn),
                     default).ConfigureAwait(true);
-                this._muHelperEnabled = helperCfg?.Enabled is true;
-                this._classicQuirksAutoPlayEnabled = this.Services.GetService<QuirksAndFunAdminService>() is { } quirksService
-                    && quirksService.LoadState().ClassicQuirks.ClassicAllowMuHelperAutoPlay;
+                this._muHelperEnabled = helperActive && helperCfg?.Enabled is true;
             }
 
             var gameConfiguration = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(true);

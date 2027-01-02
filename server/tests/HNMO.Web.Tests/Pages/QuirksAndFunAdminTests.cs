@@ -157,7 +157,7 @@ public sealed class QuirksAndFunAdminTests
 
             enabledKey = QuirksAndFunAdminService.ClassicQuirksHubKey;
             var classic = ctx.Render<Classic097dQuirks>(p => p.Add(x => x.IsClassicRealm, true)).Find("#classic-quirks-page").TextContent;
-            var visibleClassicKeys = new[] { "ClassicLegacyManaShield", "ClassicAllowMuHelperAutoPlay", "ClassicAllowPost097dSkillsAndCombo" };
+            var visibleClassicKeys = new[] { "ClassicLegacyManaShield", "ClassicAllowPost097dSkillsAndCombo" };
             Assert.That(ClassicQuirksHelpEntries.All.Where(e => visibleClassicKeys.Contains(e.Key)).Select(e => Text(e.WhatItChangesEn, e.WhatItChangesVi)), Is.All.Matches<string>(classic.Contains));
 
             enabledKey = QuirksAndFunAdminService.S6S9QuirksHubKey;
@@ -198,8 +198,8 @@ public sealed class QuirksAndFunAdminTests
                 Assert.That(cut.Find("#c97-warn-mana-shield"), Is.Not.Null);
                 Assert.That(cut.FindAll("#c97-agility-bug"), Is.Empty);
                 Assert.That(cut.FindAll("#c97-plus15"), Is.Empty);
-                Assert.That(cut.Find("#c97-how-muhelper"), Is.Not.Null);
-                Assert.That(cut.Find("#c97-warn-muhelper"), Is.Not.Null);
+                Assert.That(cut.FindAll("#c97-muhelper"), Is.Empty);
+                Assert.That(cut.Find("#c97-autoplay-link").GetAttribute("href"), Is.EqualTo("/autoplay"));
                 Assert.That(cut.Find("#c97-how-skills-combo"), Is.Not.Null);
                 Assert.That(cut.Find("#c97-warn-skills-combo"), Is.Not.Null);
                 Assert.That(cut.FindAll("#c97-strict-chaos"), Is.Empty);
@@ -407,14 +407,14 @@ public sealed class QuirksAndFunAdminTests
         ctx.Services.AddAdminPanel110Services();
 
         var cut = ctx.Render<Classic097dQuirks>(p => p.Add(x => x.IsClassicRealm, true));
-        cut.Find("#c97-muhelper").Change(true);
+        cut.Find("#c97-mana-shield").Change(true);
         cut.Find("#c97-save-btn").Click();
 
         Assert.That(cut.Find("#c97-live-apply-toast"), Is.Not.Null);
         var saveDir = Path.GetDirectoryName(Path.GetFullPath(hostSettingsService.SettingsFilePath))!;
         var expectedPath = Path.Combine(saveDir, HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.DefaultFileName);
         var storeDoc = HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.Load(expectedPath);
-        Assert.That(storeDoc.ClassicQuirks.ClassicAllowMuHelperAutoPlay, Is.True);
+        Assert.That(storeDoc.ClassicQuirks.ClassicLegacyManaShield, Is.True);
     }
 
     /// <summary>Verifies FunLuckyMode recognizes AdminRoles.Administrator without test override and PublicItemTrail OFF does not resurrect stale local ON.</summary>
