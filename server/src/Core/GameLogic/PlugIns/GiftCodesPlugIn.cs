@@ -318,7 +318,8 @@ public class GiftCodesPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISuppo
                 {
                     var owed = targets[i];
 
-                    // Step 1 (mark): keep the owed entry intact and persist an in-progress marker BEFORE delivery.
+                    // Step 1 (mark): keep the owed entry intact and persist an account-scoped in-progress marker BEFORE delivery.
+                    var inProgressKey = BuildInProgressOwedKey(account.LoginName, owed.Id);
                     var marked = false;
                     var alreadyInProgress = false;
                     try
@@ -333,12 +334,14 @@ public class GiftCodesPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISuppo
                                 return next;
                             }
 
-                            if (!next.InProgressOwedIds.Add(owed.Id))
+                            // Respect both new account-scoped keys and legacy unscoped bare IDs saved by older builds.
+                            if (next.InProgressOwedIds.Contains(inProgressKey) || next.InProgressOwedIds.Contains(owed.Id))
                             {
                                 alreadyInProgress = true;
                                 return next;
                             }
 
+                            next.InProgressOwedIds.Add(inProgressKey);
                             marked = true;
                             return next;
                         });
@@ -368,7 +371,7 @@ public class GiftCodesPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISuppo
                     var outcome = await HnmoRewardHelper.TryGrantRewardsDetailedAsync(player, owed.Zen, 0, CashShopCoinType.GoblinPoints, owed.Items).ConfigureAwait(false);
                     if (outcome == RewardGrantOutcome.Granted)
                     {
-                        // Step 4 (clear): remove owed entry and in-progress mark only after delivery was saved.
+                        // Step 4 (clear): remove owed entry and this account's in-progress mark only after delivery was saved.
                         this.StateStore.Update<GiftCodesState>(settings.FileName, SectionKey, current =>
                         {
                             var next = current ?? new();
@@ -381,7 +384,7 @@ public class GiftCodesPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISuppo
                                 }
                             }
 
-                            next.InProgressOwedIds?.Remove(owed.Id);
+                            next.InProgressOwedIds?.Remove(inProgressKey);
                             return next;
                         });
 
@@ -395,11 +398,11 @@ public class GiftCodesPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISuppo
                     }
                     else
                     {
-                        // Clean failure (nothing saved to player): clear in-progress mark while keeping owed entry intact.
+                        // Clean failure (nothing saved to player): clear this account's in-progress mark while keeping owed entry intact.
                         this.StateStore.Update<GiftCodesState>(settings.FileName, SectionKey, current =>
                         {
                             var next = current ?? new();
-                            next.InProgressOwedIds?.Remove(owed.Id);
+                            next.InProgressOwedIds?.Remove(inProgressKey);
                             return next;
                         });
                         remainingCount += targets.Count - i;
@@ -503,6 +506,9 @@ public class GiftCodesPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISuppo
 
     internal static GiftCodesPlugIn? Find(IGameContext context)
         => new FeaturePlugInContainer(context.PlugInManager).GetPlugIn<GiftCodesPlugIn>();
+
+    private static string BuildInProgressOwedKey(string accountLogin, string owedId)
+        => $"{accountLogin.Trim().ToLowerInvariant()}|{owedId}";
 
     private static string NormalizeCode(string? raw) => (raw ?? string.Empty).Trim().ToUpperInvariant();
 

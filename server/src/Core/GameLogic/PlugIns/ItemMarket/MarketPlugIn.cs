@@ -2505,6 +2505,21 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
                 {
                     state.PendingCoinsByAccount.Remove(account.LoginName);
                 }
+
+                if (takenCoins.WCoinC > 0 || takenCoins.WCoinP > 0 || takenCoins.GoblinPoints > 0)
+                {
+                    state.PendingCoinClaims.Add(new MarketPendingCoinClaim
+                    {
+                        ReferenceId = claimRef,
+                        AccountLogin = account.LoginName,
+                        WCoinC = takenCoins.WCoinC,
+                        WCoinP = takenCoins.WCoinP,
+                        GoblinPoints = takenCoins.GoblinPoints,
+                        Claiming = true,
+                        Paid = false,
+                        CreatedAtUtc = now,
+                    });
+                }
             }
 
             return state;
@@ -2562,16 +2577,23 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
             return;
         }
 
-        if (takenZen > 0)
+        if (takenZen > 0 || takenCoins.WCoinC > 0 || takenCoins.WCoinP > 0 || takenCoins.GoblinPoints > 0)
         {
             this.StateStore.Update<MarketState>(cfg.FileName, SectionKey, existing =>
             {
                 var state = existing ?? new MarketState();
-                var claim = state.PendingZenClaims.FirstOrDefault(c => string.Equals(c.ReferenceId, claimRef, StringComparison.Ordinal));
-                if (claim is not null)
+                var zenClaim = state.PendingZenClaims.FirstOrDefault(c => string.Equals(c.ReferenceId, claimRef, StringComparison.Ordinal));
+                if (zenClaim is not null)
                 {
-                    claim.Claiming = false;
-                    claim.Paid = true;
+                    zenClaim.Claiming = false;
+                    zenClaim.Paid = true;
+                }
+
+                var coinClaim = state.PendingCoinClaims.FirstOrDefault(c => string.Equals(c.ReferenceId, claimRef, StringComparison.Ordinal));
+                if (coinClaim is not null)
+                {
+                    coinClaim.Claiming = false;
+                    coinClaim.Paid = true;
                 }
 
                 state.AppliedOperationRefs.Add(claimRef);
@@ -2633,6 +2655,7 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
                 if (removeClaim)
                 {
                     state.PendingZenClaims.RemoveAll(c => string.Equals(c.ReferenceId, claimRef, StringComparison.Ordinal));
+                    state.PendingCoinClaims.RemoveAll(c => string.Equals(c.ReferenceId, claimRef, StringComparison.Ordinal));
                 }
 
                 if (zenAmount > 0)
@@ -2844,6 +2867,8 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
 
         /// <summary>Gets or sets durable Zen claim records tracking Claiming/Paid state.</summary>
         public List<MarketPendingZenClaim> PendingZenClaims { get; set; } = [];
+
+        public List<MarketPendingCoinClaim> PendingCoinClaims { get; set; } = [];
 
         /// <summary>Gets or sets non-purchased bound items set aside for host settlement when no holder is recorded.</summary>
         public List<MarketBoundHold> BoundHolds { get; set; } = [];

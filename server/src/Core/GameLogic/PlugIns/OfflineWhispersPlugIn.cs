@@ -39,7 +39,8 @@ public class OfflineWhispersPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, 
             return default;
         }
 
-        List<StoredWhisper>? pending;
+        List<StoredWhisper> pending;
+        var key = name.Trim();
         var now = player.GameContext.Clock.UtcNow;
         var settings = this.Configuration ??= new();
         var cutoff = now - TimeSpan.FromDays(Math.Clamp(settings.MaximumAgeDays, 1, 90));
@@ -48,18 +49,35 @@ public class OfflineWhispersPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, 
         {
             this.EnsureLoadedLocked(settings.FileName);
             this.PruneExpiredLocked(cutoff);
-            if (!this._queues.Remove(name.Trim(), out pending) || pending.Count == 0)
+            if (!this._queues.TryGetValue(key, out var queued) || queued.Count == 0)
             {
                 return default;
             }
 
-            this.SaveLocked(settings.FileName);
+            pending = [.. queued];
         }
 
+        var deliveredCount = 0;
         foreach (var entry in pending)
         {
             var text = $"{PlayerMessage.OfflineWhisperPrefix} {entry.Message}";
             player.Show<IChatViewPlugIn>(x => x.ChatMessageAsync(text, entry.SenderName, ChatMessageType.Whisper));
+            deliveredCount++;
+        }
+
+        lock (this._sync)
+        {
+            if (this._queues.TryGetValue(key, out var current) && deliveredCount > 0)
+            {
+                var toRemove = Math.Min(deliveredCount, current.Count);
+                current.RemoveRange(0, toRemove);
+                if (current.Count == 0)
+                {
+                    this._queues.Remove(key);
+                }
+
+                this.SaveLocked(settings.FileName);
+            }
         }
 
         return default;
@@ -70,7 +88,7 @@ public class OfflineWhispersPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, 
     /// <param name="receiverName">The target character name.</param>
     /// <param name="message">The whisper message.</param>
     /// <returns><c>true</c> if handled (stored or rejected as full).</returns>
-    internal bool TryStore(Player sender, string receiverName, string message)
+    public bool TryStore(Player sender, string receiverName, string message)
     {
         if (string.IsNullOrWhiteSpace(receiverName))
         {

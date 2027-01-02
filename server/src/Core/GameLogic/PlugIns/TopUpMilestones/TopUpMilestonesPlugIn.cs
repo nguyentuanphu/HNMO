@@ -188,7 +188,7 @@ public class TopUpMilestonesPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
                         reward.Coins,
                         $"milestone:owed:{account.LoginName}:{reward.Id}",
                         $"TopUpMilestoneOwed:{reward.StepId}").ConfigureAwait(false);
-                    coinsOk = outcome == CoinGrantOutcome.Granted;
+                    coinsOk = outcome is CoinGrantOutcome.Granted or CoinGrantOutcome.AlreadyGranted;
                 }
 
                 if (coinsOk)

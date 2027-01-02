@@ -10,6 +10,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Inventory;
 
@@ -132,30 +133,30 @@ public class GremoryCaseSessionPlugIn : IPlayerStateChangedPlugIn
         GremoryCaseEntry? entry;
         lock (this._sync)
         {
-            var idx = this._pending.FindIndex(e => e.RewardId == rewardId && MatchesPlayer(e, player));
-            if (idx < 0)
+            entry = this._pending.FirstOrDefault(e => e.RewardId == rewardId && MatchesPlayer(e, player));
+            if (entry is null)
             {
                 return (false, "not_found");
             }
-
-            entry = this._pending[idx];
-            this._pending.RemoveAt(idx);
         }
 
         if (entry.ExpiresAtUtc <= now)
         {
+            lock (this._sync)
+            {
+                this._pending.RemoveAll(e => e.RewardId == rewardId);
+            }
+
             return (false, "expired");
         }
 
         if (entry.AuthCode != 0 && entry.AuthCode != authCode)
         {
-            this.RestoreEntry(entry);
             return (false, "invalid_auth");
         }
 
         if (player.Inventory is not { } inventory)
         {
-            this.RestoreEntry(entry);
             return (false, "no_inventory");
         }
 
@@ -163,7 +164,6 @@ public class GremoryCaseSessionPlugIn : IPlayerStateChangedPlugIn
             i => i.Group == entry.ItemGroup && i.Number == entry.ItemNumber);
         if (definition is null)
         {
-            this.RestoreEntry(entry);
             return (false, "missing_definition");
         }
 
@@ -175,8 +175,25 @@ public class GremoryCaseSessionPlugIn : IPlayerStateChangedPlugIn
         if (!await inventory.AddItemAsync(item).ConfigureAwait(false))
         {
             await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
-            this.RestoreEntry(entry);
             return (false, "no_space");
+        }
+
+        // Only remove from _pending AFTER the item has been saved.
+        var saved = await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
+        if (saved is not true)
+        {
+            if (saved is false)
+            {
+                await inventory.RemoveItemAsync(item).ConfigureAwait(false);
+                await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+            }
+
+            return (false, saved is null ? "save_unknown" : "save_failed");
+        }
+
+        lock (this._sync)
+        {
+            this._pending.RemoveAll(e => e.RewardId == rewardId);
         }
 
         player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item));
@@ -205,16 +222,5 @@ public class GremoryCaseSessionPlugIn : IPlayerStateChangedPlugIn
         var characterMatch = string.IsNullOrEmpty(entry.CharacterName)
             || string.Equals(entry.CharacterName, characterName, StringComparison.OrdinalIgnoreCase);
         return accountMatch && characterMatch;
-    }
-
-    private void RestoreEntry(GremoryCaseEntry entry)
-    {
-        lock (this._sync)
-        {
-            if (this._pending.All(e => e.RewardId != entry.RewardId))
-            {
-                this._pending.Add(entry);
-            }
-        }
     }
 }
