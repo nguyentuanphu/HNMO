@@ -522,6 +522,7 @@ public static class PostgresBootstrap
         "public.hnmo_login_ticket",
         "hnmo.one_time_job",
         "data.\"HnmoArenaAccount\"",
+        "data.\"HnmoArenaPurchase\"",
         "data.\"HnmoArenaSchedule\"",
         "data.\"HnmoArenaGuildXp\"",
         "data.\"HnmoArenaGuildMember\"",
