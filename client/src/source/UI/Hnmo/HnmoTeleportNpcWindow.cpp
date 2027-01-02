@@ -35,8 +35,8 @@ std::string FormatWithCommas(std::int64_t value)
 
 std::string PickLocalized(const nlohmann::json& obj, const char* keyEn, const char* keyVi)
 {
-    const std::string en = JsonString(obj, keyEn);
-    const std::string vi = JsonString(obj, keyVi);
+    const std::string en = JsonStr(obj, keyEn);
+    const std::string vi = JsonStr(obj, keyVi);
     return IsVietnamese() ? (vi.empty() ? en : vi) : (en.empty() ? vi : en);
 }
 } // namespace
@@ -81,7 +81,7 @@ void CHnmoTeleportNpcWindow::ResetSession()
     m.summary.clear();
     m.eventText.clear();
     m.destinations.clear();
-    m_View.DirtyAll();
+    DirtyAll();
 }
 
 void CHnmoTeleportNpcWindow::SendCommand(std::uint8_t action, const std::string& destinationId)
@@ -209,7 +209,7 @@ bool CHnmoTeleportNpcWindow::HandlePacket(const std::uint8_t* data, std::size_t 
 
             const std::string reason = eligible ? std::string{} : PickLocalized(dest, "reasonEn", "reasonVi");
             m.destinations.push_back({
-                JsonString(dest, "id"),
+                JsonStr(dest, "id"),
                 PickLocalized(dest, "nameEn", "nameVi"),
                 reqLine,
                 reason,
@@ -221,8 +221,22 @@ bool CHnmoTeleportNpcWindow::HandlePacket(const std::uint8_t* data, std::size_t 
     }
 
     m.isEmpty = m.destinations.empty();
-    m_View.DirtyAll();
+    DirtyAll();
     return true;
+}
+
+void CHnmoTeleportNpcWindow::DirtyAll()
+{
+    m_View.MarkDirty("enabled");
+    m_View.MarkDirty("has_event");
+    m_View.MarkDirty("is_empty");
+    m_View.MarkDirty("title");
+    m_View.MarkDirty("summary");
+    m_View.MarkDirty("event_text");
+    m_View.MarkDirty("empty_label");
+    m_View.MarkDirty("disabled_label");
+    m_View.MarkDirty("close_label");
+    m_View.MarkDirty("destinations");
 }
 
 void CHnmoTeleportNpcWindow::RefreshLabels()
@@ -232,7 +246,7 @@ void CHnmoTeleportNpcWindow::RefreshLabels()
     m.emptyLabel = Tx("No destinations configured yet.", "Chưa có điểm dịch chuyển nào.");
     m.disabledLabel = Tx("Teleport NPC is not available right now.", "NPC Dịch Chuyển hiện đang tạm khóa.");
     m.closeLabel = Tx("Close", "Đóng");
-    m_View.DirtyAll();
+    DirtyAll();
 }
 
 void CHnmoTeleportNpcWindow::BindModel(Rml::DataModelConstructor& c, TeleportNpcRmlModel& model)
@@ -249,7 +263,6 @@ void CHnmoTeleportNpcWindow::BindModel(Rml::DataModelConstructor& c, TeleportNpc
 
     c.Bind("enabled", &model.enabled);
     c.Bind("has_event", &model.hasEvent);
-    c.Bind("event_ok", &model.eventOk);
     c.Bind("is_empty", &model.isEmpty);
     c.Bind("title", &model.title);
     c.Bind("summary", &model.summary);

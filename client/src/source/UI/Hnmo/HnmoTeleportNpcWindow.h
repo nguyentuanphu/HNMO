@@ -54,10 +54,13 @@ private:
     CHnmoTeleportNpcWindow() = default;
     void BindModel(Rml::DataModelConstructor& c, TeleportNpcRmlModel& model);
     void RefreshLabels();
+    void DirtyAll();
     void SendCommand(std::uint8_t action, const std::string& destinationId);
 
-    UI::RmlBridge::RmlThemedView<TeleportNpcRmlModel> m_View{"teleport_npc_window", "teleport_npc_window",
-                                                             [this](auto& c, auto& m) { BindModel(c, m); }};
+    UI::RmlBridge::ThemedView<TeleportNpcRmlModel> m_View{
+        "teleport_npc_window",
+        [this](Rml::DataModelConstructor& c, TeleportNpcRmlModel& m) { BindModel(c, m); },
+        {{"Data/Interface/RmlUi/teleport_npc_window.rml"}}};
     bool m_Open = false;
 };
 } // namespace mu::ui::hnmo
