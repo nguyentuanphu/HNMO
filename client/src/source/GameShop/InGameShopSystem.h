@@ -149,6 +149,7 @@ public:
     bool GetProductInfoFromProductSeq(int iProductSeq, int iAttrType, OUT int& iValue, OUT wchar_t* pszUnitName);
 
     void SetNormalPackage();
+    void BeginEventPackageRequest(int categorySeq);
     void InitEventPackage(int iTotalEventPackage);
     void InsertEventPackage(int* pPackageSeq);
 

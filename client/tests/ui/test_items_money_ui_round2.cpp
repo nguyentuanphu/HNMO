@@ -635,13 +635,28 @@ TEST_CASE("CInGameShopSystem script download, missing-version lock, zones, pagin
     g_InGameShopSystem->SetIsRequestShopOpenning(false);
     CHECK_FALSE(g_InGameShopSystem->GetIsRequestShopOpenning());
 
+    // Matching event package response fills the list and clears the pending flag.
+    g_InGameShopSystem->BeginEventPackageRequest(42);
+    CHECK_FALSE(g_InGameShopSystem->IsRequestEventPackge());
     g_InGameShopSystem->InitEventPackage(0);
     CHECK(g_InGameShopSystem->IsRequestEventPackge());
+
+    g_InGameShopSystem->BeginEventPackageRequest(42);
     g_InGameShopSystem->InitEventPackage(2);
     int eventSeqs[INGAMESHOP_DISPLAY_ITEMLIST_SIZE] = {260, 258};
     g_InGameShopSystem->InsertEventPackage(eventSeqs);
-    g_InGameShopSystem->SetRequestEventPackge();
     CHECK(g_InGameShopSystem->IsRequestEventPackge());
+    CHECK(g_InGameShopSystem->GetSizePackageAsDisplayPackage() == 2);
+
+    // Switching back to a normal category cancels the pending request; late replies must not overwrite it.
+    g_InGameShopSystem->BeginEventPackageRequest(42);
+    REQUIRE(g_InGameShopSystem->SelectCategory(0));
+    const int normalCount = g_InGameShopSystem->GetSizePackageAsDisplayPackage();
+    CHECK(normalCount > 0);
+    CHECK(g_InGameShopSystem->IsRequestEventPackge());
+    g_InGameShopSystem->InitEventPackage(0);
+    g_InGameShopSystem->InsertEventPackage(eventSeqs);
+    CHECK(g_InGameShopSystem->GetSizePackageAsDisplayPackage() == normalCount);
 }
 
 TEST_CASE("CInGameShopSystem TakeServerPrices, GetShownPrice, ScriptText, and package periods across EN/VI [ui][ingameshop][system]")

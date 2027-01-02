@@ -276,11 +276,8 @@ bool CInGameShopSystem::SelectCategory(int iIndex)
     {
         if (m_SelectedZone.EventFlag == 199 && m_SelectedCategory.EventFlag == 199)
         {
-            m_bSelectEventCategory = true;
-            m_plistSelectPackage = &m_listEventPackage;
-            m_PendingEventCategorySeq = m_SelectedCategory.ProductDisplaySeq;
+            BeginEventPackageRequest(m_SelectedCategory.ProductDisplaySeq);
             SocketClient->ToGameServer()->SendCashShopEventItemListRequest(m_SelectedCategory.ProductDisplaySeq);
-            m_bIsRequestEventPackage = true;
         }
         else
         {
@@ -354,6 +351,15 @@ void CInGameShopSystem::SetNormalPackage()
         m_listNormalPackage.push_back(Package);
     }
     BeginPage();
+}
+
+void CInGameShopSystem::BeginEventPackageRequest(int categorySeq)
+{
+    m_bSelectEventCategory = true;
+    m_plistSelectPackage = &m_listEventPackage;
+    m_SelectedCategory.ProductDisplaySeq = categorySeq;
+    m_PendingEventCategorySeq = categorySeq;
+    m_bIsRequestEventPackage = true;
 }
 
 void CInGameShopSystem::InitEventPackage(int iTotalEventPackage)
