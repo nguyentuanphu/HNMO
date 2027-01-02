@@ -2580,6 +2580,26 @@ public class HostWindowFormTests
             Assert.That(form.Visible, Is.True);
             Assert.That(form.WindowState, Is.EqualTo(FormWindowState.Normal));
             Assert.That(form.TopMost, Is.False);
+
+            // 4. External close (CloseReason.None / WM_CLOSE) hides instead of destroying; signal restores.
+            var closeMethod = typeof(Form).GetMethod("OnFormClosing", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            var closeArgs = new FormClosingEventArgs(CloseReason.None, cancel: false);
+            closeMethod.Invoke(form, [closeArgs]);
+            Assert.That(closeArgs.Cancel, Is.True);
+            Assert.That(form.IsDisposed, Is.False);
+            Assert.That(form.Visible, Is.False);
+            tray.SignalShowWindow();
+            Assert.That(form.Visible, Is.True);
+
+            // 5. If the form was disposed somehow, SignalShowWindow recreates it and makes it visible.
+            form.Dispose();
+            Assert.That(form.IsDisposed, Is.True);
+            tray.SignalShowWindow();
+            var controlField = typeof(TrayAppContext).GetField("_controlForm", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            var recreated = (HostWindowForm)controlField.GetValue(tray)!;
+            Assert.That(recreated.IsDisposed, Is.False);
+            Assert.That(recreated.Visible, Is.True);
+            recreated.Dispose();
         }
         finally
         {

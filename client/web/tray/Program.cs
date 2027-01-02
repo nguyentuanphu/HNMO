@@ -107,6 +107,7 @@ internal sealed class TrayAppContext : ApplicationContext
     private readonly string _rootDir;
     private readonly EventWaitHandle _showEvent;
     private readonly RegisteredWaitHandle _showEventRegistration;
+    private readonly SynchronizationContext? _uiContext;
     // Each call sets its own time limit (TrayTimeouts): /health stays short, the host window summary gets 10 s (H2).
     private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
     private readonly NotifyIcon _notifyIcon;
@@ -166,6 +167,7 @@ internal sealed class TrayAppContext : ApplicationContext
         this._notifyIcon.DoubleClick += (_, _) => this.ShowControlWindow();
         this._notifyIcon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) { this.ShowControlWindow(); } };
 
+        this._uiContext = SynchronizationContext.Current;
         this._controlForm = new HostWindowForm(this);
         _ = this._controlForm.Handle;
 
@@ -450,12 +452,32 @@ internal sealed class TrayAppContext : ApplicationContext
         {
             if (this._controlForm.IsDisposed)
             {
+                if (this._uiContext is not null)
+                {
+                    this._uiContext.Post(_ => this.ShowControlWindow(), null);
+                }
+                else
+                {
+                    this.ShowControlWindow();
+                }
+
                 return;
             }
 
-            if (this._controlForm.InvokeRequired && this._controlForm.IsHandleCreated)
+            if (this._controlForm.InvokeRequired)
             {
-                this._controlForm.BeginInvoke(this.ShowControlWindow);
+                if (this._controlForm.IsHandleCreated)
+                {
+                    this._controlForm.BeginInvoke(this.ShowControlWindow);
+                }
+                else if (this._uiContext is not null)
+                {
+                    this._uiContext.Post(_ => this.ShowControlWindow(), null);
+                }
+                else
+                {
+                    this.ShowControlWindow();
+                }
             }
             else
             {
@@ -464,7 +486,27 @@ internal sealed class TrayAppContext : ApplicationContext
         }
         catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException)
         {
-            Console.Error.WriteLine($"SignalShowWindow failed: {ex.GetType().Name}: {ex.Message}");
+            this.AppendShowWindowLog($"SignalShowWindow failed: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    private void AppendShowWindowLog(string message)
+    {
+        try
+        {
+            var logDir = Path.Combine(this._rootDir, "save", "logs");
+            Directory.CreateDirectory(logDir);
+            File.AppendAllText(
+                Path.Combine(logDir, "launcher-crash.log"),
+                $"[{DateTimeOffset.UtcNow:O}] {message}{Environment.NewLine}");
+        }
+        catch (IOException)
+        {
+            // Best-effort diagnostic log.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Best-effort diagnostic log.
         }
     }
 
@@ -929,7 +971,7 @@ internal sealed class TrayAppContext : ApplicationContext
         {
             this._pollTimer.Stop();
             this._pollTimer.Dispose();
-            this._showEventRegistration.Unregister(this._showEvent);
+            this._showEventRegistration.Unregister(null);
             this._notifyIcon.Visible = false;
             this._notifyIcon.Dispose();
             this._currentIcon?.Dispose();
