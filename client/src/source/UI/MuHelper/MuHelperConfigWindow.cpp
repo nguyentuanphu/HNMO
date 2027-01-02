@@ -1157,7 +1157,7 @@ void CMuHelperConfigWindow::SaveConfig()
                 hnmoState.SetStatSplit(sStr, sAgi, sVit, sEne, sCmd);
             }
         }
-        const std::string extrasPath = hnmoState.ExtrasFilePath();
+        const std::filesystem::path extrasPath = hnmoState.ExtrasFilePath();
         if (!extrasPath.empty())
             hnmoState.SaveExtrasToFile(extrasPath);
         if (SocketClient != nullptr)

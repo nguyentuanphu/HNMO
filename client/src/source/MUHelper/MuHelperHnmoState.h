@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -170,11 +171,11 @@ namespace MUHelper
         const std::string& ServerAddress() const { return m_serverAddress; }
         bool NeedsPendingSaveAfterFirstReply() const noexcept { return m_pendingSaveAfterFirstReply; }
         void ClearPendingSaveAfterFirstReply() noexcept { m_pendingSaveAfterFirstReply = false; }
-        std::string ExtrasFilePath() const;
+        std::filesystem::path ExtrasFilePath() const;
         std::string SerializeExtrasJson() const;
         bool ApplyExtrasJson(std::string_view jsonText);
-        bool SaveExtrasToFile(const std::string& path) const;
-        bool LoadExtrasFromFile(const std::string& path);
+        bool SaveExtrasToFile(const std::filesystem::path& path) const;
+        bool LoadExtrasFromFile(const std::filesystem::path& path);
         void SetPolicyForTesting(const UltimateAutoPlayPolicy& policy) { m_policy = policy; }
         void ApplyPreset(UltimatePreset preset);
         void ResetSettingsToDefaults();

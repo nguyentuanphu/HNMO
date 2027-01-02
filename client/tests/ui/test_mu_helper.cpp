@@ -1210,8 +1210,8 @@ TEST_CASE("HnmoAutoPlayState first C2 F5 85 reply fills 6 offlevel fields, echoe
     const std::filesystem::path tempDir = std::filesystem::temp_directory_path() / "hnmo_autoplay_extras_test";
     std::filesystem::remove_all(tempDir);
     std::filesystem::create_directories(tempDir);
-    const std::string pathA = (tempDir / "charA.json").string();
-    const std::string pathB = (tempDir / "charB.json").string();
+    const std::filesystem::path pathA = tempDir / "charA.json";
+    const std::filesystem::path pathB = tempDir / "charB.json";
 
     state.ResetPrefs();
     state.SetCharacterIdentity("s9", "CharA");
@@ -1298,25 +1298,25 @@ TEST_CASE("HnmoAutoPlayState omits unset townTrip until dirty and uses distinct 
 
     // 4. Names A# vs A$ and Hero vs hero get distinct ExtrasFilePath() values; different servers too.
     state.SetCharacterIdentity("s9", "A#", "srv1.example");
-    const std::string pathHash = state.ExtrasFilePath();
+    const std::filesystem::path pathHash = state.ExtrasFilePath();
     state.SetCharacterIdentity("s9", "A$", "srv1.example");
-    const std::string pathDollar = state.ExtrasFilePath();
+    const std::filesystem::path pathDollar = state.ExtrasFilePath();
     if (!pathHash.empty() || !pathDollar.empty())
     {
         CHECK(pathHash != pathDollar);
     }
 
     state.SetCharacterIdentity("s9", "Hero", "srv1.example");
-    const std::string pathUpper = state.ExtrasFilePath();
+    const std::filesystem::path pathUpper = state.ExtrasFilePath();
     state.SetCharacterIdentity("s9", "hero", "srv1.example");
-    const std::string pathLower = state.ExtrasFilePath();
+    const std::filesystem::path pathLower = state.ExtrasFilePath();
     if (!pathUpper.empty() || !pathLower.empty())
     {
         CHECK(pathUpper != pathLower);
     }
 
     state.SetCharacterIdentity("s9", "Hero", "srv2.example");
-    const std::string pathOtherServer = state.ExtrasFilePath();
+    const std::filesystem::path pathOtherServer = state.ExtrasFilePath();
     if (!pathUpper.empty() || !pathOtherServer.empty())
     {
         CHECK(pathUpper != pathOtherServer);
@@ -1348,5 +1348,36 @@ TEST_CASE("HnmoAutoPlayState omits unset townTrip until dirty and uses distinct 
     CHECK(state.Settings().manaPotionsToBuy == 77);
     CHECK(state.Settings().potionsToBuy == 33);
 
+    state.ResetPrefs();
+}
+
+TEST_CASE("HnmoAutoPlayState SaveExtrasToFile and LoadExtrasFromFile roundtrip under Unicode folder path [ui][muhelper]")
+{
+    auto& state = MUHelper::HnmoState();
+    state.ResetPrefs();
+
+    const std::filesystem::path baseTemp = std::filesystem::temp_directory_path() / "hnmo_unicode_extras_test";
+    const std::filesystem::path unicodeDir = baseTemp / std::filesystem::path(u"Nguy\u1EC5n");
+    const std::filesystem::path filePath = unicodeDir / "charA.json";
+
+    std::error_code ec;
+    std::filesystem::remove_all(baseTemp, ec);
+
+    state.SetCharacterIdentity("s9", "CharA", "srv1.example");
+    state.Settings().manaPotionsToBuy = 64;
+    state.Settings().potionsToBuy = 88;
+    state.Settings().bossFocus = true;
+    state.Settings().targetPriority = MUHelper::TargetPriority::AggroFirst;
+    REQUIRE_NOTHROW(CHECK(state.SaveExtrasToFile(filePath)));
+
+    state.ResetPrefs();
+    state.SetCharacterIdentity("s9", "CharA", "srv1.example");
+    REQUIRE_NOTHROW(CHECK(state.LoadExtrasFromFile(filePath)));
+    CHECK(state.Settings().manaPotionsToBuy == 64);
+    CHECK(state.Settings().potionsToBuy == 88);
+    CHECK(state.Settings().bossFocus);
+    CHECK(state.Settings().targetPriority == MUHelper::TargetPriority::AggroFirst);
+
+    std::filesystem::remove_all(baseTemp, ec);
     state.ResetPrefs();
 }

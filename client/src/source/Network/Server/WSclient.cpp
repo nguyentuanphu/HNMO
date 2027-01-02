@@ -1620,7 +1620,7 @@ BOOL ReceiveJoinMapServer(std::span<const BYTE> ReceiveBuffer)
         const std::string charName = StringUtils::WideToNarrow(CharacterAttribute->Name);
         const std::string serverAddr = StringUtils::WideToNarrow(GameConfig::GetInstance().GetServerIP().c_str());
         MUHelper::HnmoState().SetCharacterIdentity(seasonKey, charName, serverAddr);
-        const std::string extrasPath = MUHelper::HnmoState().ExtrasFilePath();
+        const std::filesystem::path extrasPath = MUHelper::HnmoState().ExtrasFilePath();
         if (!extrasPath.empty())
             MUHelper::HnmoState().LoadExtrasFromFile(extrasPath);
     }
@@ -14189,9 +14189,11 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         else if (!bIsC1C3 && subcode == 0x85)
         {
             auto& hnmoState = MUHelper::HnmoState();
+            const bool wasFirstReply = !hnmoState.ServerOfflevelPrefsState().received;
             if (hnmoState.HandlePrefsPacket(ReceiveBuffer, static_cast<std::size_t>(Size)))
             {
-                UI::MuHelper::RefreshHnmoInputs();
+                if (wasFirstReply || !hnmoState.PrefsSaveErrorCode().empty())
+                    UI::MuHelper::RefreshHnmoInputs();
                 if (hnmoState.NeedsPendingSaveAfterFirstReply())
                 {
                     hnmoState.ClearPendingSaveAfterFirstReply();

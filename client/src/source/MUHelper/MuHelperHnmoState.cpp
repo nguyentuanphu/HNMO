@@ -340,6 +340,12 @@ namespace MUHelper
             }
             return out;
         }
+
+        std::string PathToUtf8(const std::filesystem::path& path)
+        {
+            const auto u8 = path.u8string();
+            return std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
+        }
     }
 
     void HnmoAutoPlayState::MarkOfflevelFieldDirty(std::uint8_t bit)
@@ -354,7 +360,7 @@ namespace MUHelper
         m_serverAddress.assign(serverAddress.data(), serverAddress.size());
     }
 
-    std::string HnmoAutoPlayState::ExtrasFilePath() const
+    std::filesystem::path HnmoAutoPlayState::ExtrasFilePath() const
     {
         if (m_characterName.empty())
             return {};
@@ -364,7 +370,7 @@ namespace MUHelper
         const std::string seasonToken = HexEncodeLower(m_season.empty() ? std::string_view("default") : std::string_view(m_season));
         const std::string serverToken = HexEncodeLower(m_serverAddress.empty() ? std::string_view("default") : std::string_view(m_serverAddress));
         const std::string nameToken = HexEncodeLower(m_characterName);
-        return (configDir / ("autoplay_extras_" + seasonToken + "_" + serverToken + "_" + nameToken + ".json")).string();
+        return configDir / ("autoplay_extras_" + seasonToken + "_" + serverToken + "_" + nameToken + ".json");
     }
 
     std::string HnmoAutoPlayState::SerializeExtrasJson() const
@@ -495,32 +501,32 @@ namespace MUHelper
         return true;
     }
 
-    bool HnmoAutoPlayState::SaveExtrasToFile(const std::string& path) const
+    bool HnmoAutoPlayState::SaveExtrasToFile(const std::filesystem::path& path) const
     {
         if (path.empty())
             return false;
 
         std::error_code ec;
-        const std::filesystem::path filePath(path);
-        const std::filesystem::path parent = filePath.parent_path();
+        const std::filesystem::path parent = path.parent_path();
         if (!parent.empty())
         {
             std::filesystem::create_directories(parent, ec);
             if (ec)
             {
                 MU_LOG_WARN(mu::log::Get("muhelper"), "Failed to create autoplay extras dir '{}': {}",
-                            parent.string(), ec.message());
+                            PathToUtf8(parent), ec.message());
                 return false;
             }
         }
 
-        const std::filesystem::path tmpPath(path + ".tmp");
+        std::filesystem::path tmpPath = path;
+        tmpPath += ".tmp";
         {
             std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc);
             if (!out.is_open())
             {
                 MU_LOG_WARN(mu::log::Get("muhelper"), "Failed to open temp autoplay extras file '{}'",
-                            tmpPath.string());
+                            PathToUtf8(tmpPath));
                 return false;
             }
 
@@ -533,24 +539,24 @@ namespace MUHelper
                 std::error_code rmEc;
                 std::filesystem::remove(tmpPath, rmEc);
                 MU_LOG_WARN(mu::log::Get("muhelper"), "Failed to write temp autoplay extras file '{}'",
-                            tmpPath.string());
+                            PathToUtf8(tmpPath));
                 return false;
             }
         }
 
-        std::filesystem::rename(tmpPath, filePath, ec);
+        std::filesystem::rename(tmpPath, path, ec);
         if (ec)
         {
             std::error_code rmEc;
             std::filesystem::remove(tmpPath, rmEc);
             MU_LOG_WARN(mu::log::Get("muhelper"), "Failed to rename autoplay extras '{}' -> '{}': {}",
-                        tmpPath.string(), filePath.string(), ec.message());
+                        PathToUtf8(tmpPath), PathToUtf8(path), ec.message());
             return false;
         }
         return true;
     }
 
-    bool HnmoAutoPlayState::LoadExtrasFromFile(const std::string& path)
+    bool HnmoAutoPlayState::LoadExtrasFromFile(const std::filesystem::path& path)
     {
         if (path.empty())
             return false;
