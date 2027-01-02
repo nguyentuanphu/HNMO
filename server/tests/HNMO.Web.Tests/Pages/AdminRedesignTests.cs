@@ -40,6 +40,7 @@ public class AdminRedesignTests
         "login",
         "create-host-account",
         "host-agreement",
+        "custom-branding",
         "error",
         "access-denied",
         "not-found",
@@ -172,7 +173,7 @@ public class AdminRedesignTests
                 "system",
                 "help",
             }));
-        Assert.That(AdminNavCatalog.Entries.Count, Is.EqualTo(136));
+        Assert.That(AdminNavCatalog.Entries.Count, Is.EqualTo(134));
         Assert.That(AdminNavCatalog.FindGroupOf("finish-setup")?.Id, Is.EqualTo("start-here"));
         Assert.That(AdminNavCatalog.FindGroupOf("seasons")?.Id, Is.EqualTo("start-here"));
         Assert.That(AdminNavCatalog.FindGroupOf("online-guide")?.Id, Is.EqualTo("start-here"));

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readWebsiteBrand } from '../public/js/websiteBrand.js';
+import { applyWebsiteBrand, readWebsiteBrand } from '../public/js/websiteBrand.js';
 import { loadGameName } from '../public/js/gameName.js';
 
 test('host colors and logo are a narrow validated public projection', () => {
@@ -52,5 +52,49 @@ test('Must-Fix #3: website footer brand and description strip bidi, zero-width, 
   } finally {
     globalThis.document = prevDoc;
     globalThis.fetch = prevFetch;
+  }
+});
+
+test('N124: iconUrl updates favicon and backgroundUrl updates --theme-art, then both restore when cleared', () => {
+  assert.deepEqual(
+    readWebsiteBrand({ iconUrl: '/website/brand-icon?v=1', backgroundUrl: 'https://example.test/bg.png' }),
+    { iconUrl: '/website/brand-icon?v=1', backgroundUrl: 'https://example.test/bg.png' },
+  );
+  assert.deepEqual(
+    readWebsiteBrand({ iconUrl: 'javascript:alert(1)', backgroundUrl: '//evil.test/bg.png' }),
+    {},
+  );
+
+  const props = new Map();
+  const dataset = {};
+  const iconLink = {
+    href: '/default-icon.png',
+    dataset: {},
+    getAttribute(k) { return k === 'href' ? this.href : null; },
+    removeAttribute(k) { if (k === 'href') this.href = ''; },
+  };
+  const prevDoc = globalThis.document;
+  globalThis.document = {
+    documentElement: {
+      dataset,
+      style: {
+        setProperty: (k, v) => props.set(k, v),
+        removeProperty: (k) => props.delete(k),
+      },
+    },
+    querySelectorAll: (sel) => (sel.includes('link[rel="icon"]') ? [iconLink] : []),
+  };
+  try {
+    applyWebsiteBrand({ iconUrl: '/website/brand-icon?v=2', backgroundUrl: '/website/brand-background?v=3' });
+    assert.equal(iconLink.href, '/website/brand-icon?v=2');
+    assert.equal(props.get('--theme-art'), 'url("/website/brand-background?v=3")');
+    assert.equal(dataset.brandBackground, 'custom');
+
+    applyWebsiteBrand({});
+    assert.equal(iconLink.href, '/default-icon.png');
+    assert.equal(props.has('--theme-art'), false);
+    assert.equal(dataset.brandBackground, undefined);
+  } finally {
+    globalThis.document = prevDoc;
   }
 });

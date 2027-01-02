@@ -222,8 +222,8 @@ public static class HostBrandResolver
             WhiteLabelLockReason.None => string.Empty,
             WhiteLabelLockReason.NeedsGoogle => L(
                 isVi,
-                "Sign in with Google to use custom branding. Until linked, the server keeps the default HNMO name and look.",
-                "Đăng nhập Google để dùng chức năng thương hiệu riêng. Khi chưa liên kết, server vẫn giữ tên và giao diện HNMO."),
+                "Your server name is free. Sign in with Google to use your own logo, colours and background.",
+                "Tên server dùng tự do. Đăng nhập Google để dùng logo, màu và hình nền riêng."),
             WhiteLabelLockReason.HostPaused => L(
                 isVi,
                 "Paused by you (Server settings).",
@@ -380,44 +380,61 @@ public static class HostBrandResolver
             ? (string.IsNullOrWhiteSpace(brand.LogoVersion) ? "/website/brand-logo" : $"/website/brand-logo?v={Uri.EscapeDataString(brand.LogoVersion.Trim())}")
             : (!hasHostSettings && legacy is not null ? SafeLegacyLogoUrl(legacy.LogoUrl) : string.Empty);
 
-        var iconUrl = string.Empty;
-        var backgroundUrl = string.Empty;
+        var hasStoredIcon = hasHostSettings
+            && !string.IsNullOrWhiteSpace(brand.IconFileName)
+            && HostBrandLogoProcessor.HasSlotFile(settingsPath, "icon", brand.IconFileName);
+        var hasStoredBackground = hasHostSettings
+            && !string.IsNullOrWhiteSpace(brand.BackgroundFileName)
+            && HostBrandLogoProcessor.HasSlotFile(settingsPath, "background", brand.BackgroundFileName);
+
+        var iconUrl = hasStoredIcon
+            ? (string.IsNullOrWhiteSpace(brand.IconVersion) ? "/api/website/brand-icon" : $"/api/website/brand-icon?v={Uri.EscapeDataString(brand.IconVersion.Trim())}")
+            : string.Empty;
+        var backgroundUrl = hasStoredBackground
+            ? (string.IsNullOrWhiteSpace(brand.BackgroundVersion) ? "/api/website/brand-background" : $"/api/website/brand-background?v={Uri.EscapeDataString(brand.BackgroundVersion.Trim())}")
+            : string.Empty;
 
         var customDir = hasHostSettings
             ? System.IO.Path.GetDirectoryName(settingsPath)
             : (!string.IsNullOrWhiteSpace(DeveloperHub.StateFile) ? System.IO.Path.GetDirectoryName(DeveloperHub.StateFile) : null);
-        if (!string.IsNullOrWhiteSpace(customDir)
-            && CustomServerBrandingService.TryLoadUnlockedForSaveDir(customDir, (featureGate ?? HubFeatureGate.Default).CurrentPolicy) is { } customBranding)
+        // Single lock rule (whitelabel-classic:whitelabel-client already verified at entry):
+        // Carry over legacy custom-server-branding.json values without deleting the file; existing /brand values always win.
+        if (!string.IsNullOrWhiteSpace(customDir))
         {
-            if (string.IsNullOrWhiteSpace(brand.Name)
-                && CustomServerBrandingService.IsValidGameName(customBranding.GameName, out var customGameName))
+            var legacyCustomPath = System.IO.Path.Combine(customDir, "custom-server-branding.json");
+            if (System.IO.File.Exists(legacyCustomPath))
             {
-                brand.Name = customGameName;
-            }
-
-            if (string.IsNullOrWhiteSpace(websiteLogo)
-                && !string.IsNullOrWhiteSpace(customBranding.LogoUrl)
-                && CustomServerBrandingService.IsSafeAssetUrl(customBranding.LogoUrl))
-            {
-                websiteLogo = customBranding.LogoUrl;
-                if (string.IsNullOrWhiteSpace(adminLogo))
+                var customBranding = new CustomServerBrandingService(legacyCustomPath, () => true).LoadSettings();
+                if (string.IsNullOrWhiteSpace(brand.Name)
+                    && CustomServerBrandingService.IsValidGameName(customBranding.GameName, out var customGameName))
                 {
-                    adminLogo = customBranding.LogoUrl;
+                    brand.Name = customGameName;
                 }
-            }
 
-            if (string.IsNullOrWhiteSpace(iconUrl)
-                && !string.IsNullOrWhiteSpace(customBranding.IconUrl)
-                && CustomServerBrandingService.IsSafeAssetUrl(customBranding.IconUrl))
-            {
-                iconUrl = customBranding.IconUrl;
-            }
+                if (string.IsNullOrWhiteSpace(websiteLogo)
+                    && !string.IsNullOrWhiteSpace(customBranding.LogoUrl)
+                    && CustomServerBrandingService.IsSafeAssetUrl(customBranding.LogoUrl))
+                {
+                    websiteLogo = customBranding.LogoUrl;
+                    if (string.IsNullOrWhiteSpace(adminLogo))
+                    {
+                        adminLogo = customBranding.LogoUrl;
+                    }
+                }
 
-            if (string.IsNullOrWhiteSpace(backgroundUrl)
-                && !string.IsNullOrWhiteSpace(customBranding.BackgroundUrl)
-                && CustomServerBrandingService.IsSafeAssetUrl(customBranding.BackgroundUrl))
-            {
-                backgroundUrl = customBranding.BackgroundUrl;
+                if (string.IsNullOrWhiteSpace(iconUrl)
+                    && !string.IsNullOrWhiteSpace(customBranding.IconUrl)
+                    && CustomServerBrandingService.IsSafeAssetUrl(customBranding.IconUrl))
+                {
+                    iconUrl = customBranding.IconUrl;
+                }
+
+                if (string.IsNullOrWhiteSpace(backgroundUrl)
+                    && !string.IsNullOrWhiteSpace(customBranding.BackgroundUrl)
+                    && CustomServerBrandingService.IsSafeAssetUrl(customBranding.BackgroundUrl))
+                {
+                    backgroundUrl = customBranding.BackgroundUrl;
+                }
             }
         }
 
@@ -477,6 +494,32 @@ public static class HostBrandResolver
     /// <param name="notifier">Optional singleton brand cache and notifier.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The updated <see cref="HostBrandSnapshot"/>.</returns>
+    public static Task<HostBrandSnapshot> SaveAsync(
+        IHostSettingsService? hostSettingsService,
+        IPersistenceContextProvider? persistence,
+        PluginWriteOperations? pluginOperations,
+        HostBrandSettings updatedBrand,
+        (string FileName, byte[] Bytes)? pendingUploadedLogo,
+        bool removeUploadedLogo,
+        HostBrandState? notifier = null,
+        CancellationToken cancellationToken = default) =>
+        SaveAsync(
+            hostSettingsService,
+            persistence,
+            pluginOperations,
+            updatedBrand,
+            pendingUploadedLogo,
+            removeUploadedLogo,
+            pendingUploadedIcon: null,
+            removeUploadedIcon: false,
+            pendingUploadedBackground: null,
+            removeUploadedBackground: false,
+            notifier,
+            cancellationToken);
+
+    /// <summary>
+    /// Saves updated unified brand settings including optional checked icon and background picture uploads.
+    /// </summary>
     public static async Task<HostBrandSnapshot> SaveAsync(
         IHostSettingsService? hostSettingsService,
         IPersistenceContextProvider? persistence,
@@ -484,6 +527,10 @@ public static class HostBrandResolver
         HostBrandSettings updatedBrand,
         (string FileName, byte[] Bytes)? pendingUploadedLogo,
         bool removeUploadedLogo,
+        (string FileName, byte[] Bytes)? pendingUploadedIcon,
+        bool removeUploadedIcon,
+        (string FileName, byte[] Bytes)? pendingUploadedBackground,
+        bool removeUploadedBackground,
         HostBrandState? notifier = null,
         CancellationToken cancellationToken = default)
     {
@@ -510,6 +557,8 @@ public static class HostBrandResolver
         target.TextColor = HostBrandSettings.SanitizeHexColor(target.TextColor);
         target.MigratedFromSeasonSix = true;
 
+        var nowVersion = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
+
         if (removeUploadedLogo)
         {
             if (hasHostSettings)
@@ -524,7 +573,41 @@ public static class HostBrandResolver
         {
             var savedFileName = HostBrandLogoProcessor.SaveProcessedLogo(settingsPath, upload.FileName, upload.Bytes);
             target.LogoFileName = savedFileName;
-            target.LogoVersion = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
+            target.LogoVersion = nowVersion;
+        }
+
+        if (removeUploadedIcon)
+        {
+            if (hasHostSettings)
+            {
+                HostBrandLogoProcessor.DeleteSlot(settingsPath, "icon");
+            }
+
+            target.IconFileName = string.Empty;
+            target.IconVersion = string.Empty;
+        }
+        else if (pendingUploadedIcon is { Bytes.Length: > 0 } iconUpload && hasHostSettings)
+        {
+            var iconFileName = HostBrandLogoProcessor.MapFileNameForSlot("icon", iconUpload.FileName);
+            target.IconFileName = HostBrandLogoProcessor.SaveProcessedSlot(settingsPath, "icon", iconFileName, iconUpload.Bytes);
+            target.IconVersion = nowVersion;
+        }
+
+        if (removeUploadedBackground)
+        {
+            if (hasHostSettings)
+            {
+                HostBrandLogoProcessor.DeleteSlot(settingsPath, "background");
+            }
+
+            target.BackgroundFileName = string.Empty;
+            target.BackgroundVersion = string.Empty;
+        }
+        else if (pendingUploadedBackground is { Bytes.Length: > 0 } bgUpload && hasHostSettings)
+        {
+            var bgFileName = HostBrandLogoProcessor.MapFileNameForSlot("background", bgUpload.FileName);
+            target.BackgroundFileName = HostBrandLogoProcessor.SaveProcessedSlot(settingsPath, "background", bgFileName, bgUpload.Bytes);
+            target.BackgroundVersion = nowVersion;
         }
 
         settings.Brand = target;
