@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.API;
 using HNMO.GameServer;
 using HNMO.Web.AdminPanel.Auth;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 /// <summary>
@@ -69,5 +70,52 @@ public sealed class LiveEvents3dController : ControllerBase
         this.Response.Headers.CacheControl = "no-store";
         EventSpectatorFanoutHub.Default.DisconnectAllViewers();
         return this.Ok(new { ok = true });
+    }
+
+    /// <summary>Streams read-only 3D live event frames using the exact 5-byte header format as <c>WebsiteAccountLiveController</c>.</summary>
+    /// <param name="realm">The realm key (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>).</param>
+    /// <param name="roomId">The active room ID.</param>
+    /// <returns>Framed binary/JSON stream or refusal status code.</returns>
+    [HttpGet("stream")]
+    [AllowAnonymous]
+    public async Task StreamAsync([FromQuery] string realm, [FromQuery] string roomId)
+    {
+        this.Response.Headers.CacheControl = "no-store";
+        var isAuthenticated = this.User?.Identity?.IsAuthenticated == true
+            || !string.IsNullOrWhiteSpace(this.Request.Headers["X-HNMO-Player-Login"].FirstOrDefault());
+        var isLinked = HNMO.GameLogic.HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:live-view");
+        var join = EventSpectatorFanoutHub.Default.Join(realm ?? string.Empty, roomId ?? string.Empty, isAuthenticated, isLinked);
+        if (!join.Accepted || join.Subscription is null)
+        {
+            this.Response.StatusCode = join.ErrorCode switch
+            {
+                "feature_disabled" => 403,
+                "unauthorized" => 401,
+                "cap_reached" => 429,
+                _ => 404,
+            };
+            await this.Response.WriteAsJsonAsync(new { error = join.ErrorCode ?? "room_not_found" }, this.HttpContext.RequestAborted).ConfigureAwait(false);
+            return;
+        }
+
+        using var sub = join.Subscription;
+        this.Response.StatusCode = 200;
+        this.Response.ContentType = "application/octet-stream";
+        var header = new byte[5];
+        try
+        {
+            await foreach (var frame in sub.ReadAllAsync(this.HttpContext.RequestAborted).ConfigureAwait(false))
+            {
+                header[0] = (byte)frame.Kind;
+                System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(1), frame.Data.Length);
+                await this.Response.Body.WriteAsync(header, this.HttpContext.RequestAborted).ConfigureAwait(false);
+                await this.Response.Body.WriteAsync(frame.Data, this.HttpContext.RequestAborted).ConfigureAwait(false);
+                await this.Response.Body.FlushAsync(this.HttpContext.RequestAborted).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Viewer disconnected.
+        }
     }
 }
