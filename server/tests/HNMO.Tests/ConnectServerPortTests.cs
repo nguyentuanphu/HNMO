@@ -47,4 +47,33 @@ public class ConnectServerPortTests
         // Season 9's database before its first-start move still has 44406: that one is not Season 9's web port.
         Assert.That(ConnectServerContainer.ResolveClientListenerPort(44406, 44436, s9), Is.EqualTo(44406));
     }
+
+    /// <summary>Synthesized Shared Host ConnectServer definitions apply <see cref="HostSettings.PortOffset"/> without touching the database.</summary>
+    [Test]
+    public void BuildSharedHostDefinitions_AppliesPortOffsetToSynthesizedListeners()
+    {
+        var previousEnv = Environment.GetEnvironmentVariable(DeveloperFolderPortPlanner.EnvironmentVariableName);
+        try
+        {
+            Environment.SetEnvironmentVariable(DeveloperFolderPortPlanner.EnvironmentVariableName, null);
+
+            var withoutOffset = ConnectServerContainer.BuildSharedHostDefinitions(
+                new HostSettings { ConnectServerPort = 44406, PortOffset = 0, SeasonSixEnabled = true },
+                []);
+            Assert.That(
+                withoutOffset.Select(d => d.Definition.ClientListenerPort).OrderBy(p => p),
+                Is.EqualTo(new[] { 44405, 44406 }));
+
+            var withOffset = ConnectServerContainer.BuildSharedHostDefinitions(
+                new HostSettings { ConnectServerPort = 44406, PortOffset = 4000, SeasonSixEnabled = true },
+                []);
+            Assert.That(
+                withOffset.Select(d => d.Definition.ClientListenerPort).OrderBy(p => p),
+                Is.EqualTo(new[] { 48405, 48406 }));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(DeveloperFolderPortPlanner.EnvironmentVariableName, previousEnv);
+        }
+    }
 }
