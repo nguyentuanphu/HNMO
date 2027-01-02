@@ -10,6 +10,7 @@ import type { Inventory } from '../game/inventory.js';
 import { askJewelMix } from '../game/jewelMixer.js';
 import { confirmInGame } from './confirmDialog.js';
 import { chooseInGame } from './mixWindow.js';
+import { JuliaMarketWindow } from './juliaMarketWindow.js';
 
 export const EXTRA_NPC_WINDOW = {
   LAHAP: 0x09,
@@ -36,6 +37,8 @@ export interface NpcWindowCoordinatorOptions {
   loadItemNames?: () => Promise<unknown>;
   confirm?: (text: string) => Promise<boolean>;
   choose?: (title: string, options: { label: string; lines: readonly string[] }[], cancelLabel: string) => Promise<number | null>;
+  mapNumber?: () => number | null;
+  click?: () => void;
 }
 
 interface EventChipResultPacket {
@@ -101,19 +104,32 @@ export function installExtraNpcWindows(options: NpcWindowCoordinatorOptions): ()
     send('CloseNpcRequest', {});
     inventory.openWindow = null;
   };
+  const juliaWindow = new JuliaMarketWindow({
+    mapNumber: () => options.mapNumber?.() ?? null,
+    click: options.click,
+    onWarp: () => {
+      send('EnterMarketPlaceRequest', {});
+      inventory.openWindow = null;
+    },
+    onClose: () => closeNpc(),
+  });
 
   const handleExtraWindow = async (kind: number) => {
     if (busy) return;
     busy = true;
     try {
       if (kind === EXTRA_NPC_WINDOW.JULIA) {
-        const ok = await confirm('Market Union Member Julia\n\nWarp to Loren Market?');
-        if (ok) {
-          send('EnterMarketPlaceRequest', {});
-          inventory.openWindow = null;
-        } else {
-          closeNpc();
+        if (options.confirm) {
+          const ok = await options.confirm('Market Union Member Julia\n\nWarp to Loren Market?');
+          if (ok) {
+            send('EnterMarketPlaceRequest', {});
+            inventory.openWindow = null;
+          } else {
+            closeNpc();
+          }
+          return;
         }
+        await juliaWindow.open();
         return;
       }
 

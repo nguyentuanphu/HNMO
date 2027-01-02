@@ -3061,6 +3061,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     onPacket: (listener) => connection.onPacket(listener),
     message: (text) => chat.add(text, 'system'),
     loadItemNames: loadTooltipData,
+    mapNumber: () => state.mapNumber ?? null,
+    click: () => sounds.click(),
     itemName: (group, number) => { const item = itemOfCode(group * 512 + number); return item ? itemNameText(item) : ''; },
   });
   // The personal store: the own store (S, /personalshop), others' stores (/purchase), the titles over the heads.
