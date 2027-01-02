@@ -268,6 +268,38 @@ public sealed class Wave3AdminPagesTests
         }
     }
 
+    /// <summary>Verifies file-level validation on load, backslash/control URL rejection, and atomic temp-file writes.</summary>
+    [Test]
+    public void CustomBrandingValidatesGameNameOnLoadRejectsBackslashAndControlUrlsAndWritesAtomically()
+    {
+        Assert.That(CustomServerBrandingService.IsSafeAssetUrl("https://cdn.example.com/a\\b.png"), Is.False);
+        Assert.That(CustomServerBrandingService.IsSafeAssetUrl("/assets\\logo.png"), Is.False);
+        Assert.That(CustomServerBrandingService.IsSafeAssetUrl("https://cdn.example.com/a\nb.png"), Is.False);
+        Assert.That(CustomServerBrandingService.IsSafeAssetUrl("/assets/\tlogo.png"), Is.False);
+        Assert.That(CustomServerBrandingService.IsSafeAssetUrl("/assets/logo.png"), Is.True);
+        Assert.That(CustomServerBrandingService.IsSafeAssetUrl("https://cdn.example.com/logo.png"), Is.True);
+
+        var tempDir = Path.GetDirectoryName(this._brandingPath)!;
+        var service = new CustomServerBrandingService(this._brandingPath, () => true);
+
+        // Save writes via temp file and leaves no leftover .tmp-* files.
+        Assert.That(service.TrySave(new CustomServerBrandingService.CustomServerBrandingSettings
+        {
+            GameName = "Sao Mai MU",
+            LogoUrl = "https://cdn.example.com/logo.png",
+        }, out _), Is.True);
+        Assert.That(Directory.GetFiles(tempDir, "*.tmp-*"), Is.Empty);
+        Assert.That(service.LoadSettings().GameName, Is.EqualTo("Sao Mai MU"));
+
+        // Tampered values on disk are cleared when loaded.
+        foreach (var badName in new[] { "AB", new string('X', 41), "<script>MU</script>", "Bad\nName", "Bad\u0007Name" })
+        {
+            var json = System.Text.Json.JsonSerializer.Serialize(new { gameName = badName, logoUrl = "https://cdn.example.com/logo.png" });
+            File.WriteAllText(this._brandingPath, json);
+            Assert.That(service.LoadSettings().GameName, Is.Empty, $"Expected '{badName}' to be cleared on load.");
+        }
+    }
+
     private sealed class StubCrossHostHandler : System.Net.Http.HttpMessageHandler
     {
         public List<string> Requests { get; } = [];
