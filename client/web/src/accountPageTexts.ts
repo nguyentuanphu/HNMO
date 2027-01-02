@@ -147,7 +147,7 @@ export const accountPageTexts = {
   loginError: ['The account name or password is incorrect, or the account is unavailable.', 'Tên tài khoản hoặc mật khẩu không đúng, hoặc tài khoản hiện không thể sử dụng.'],
   serverError: ['The account service is unavailable. Try again later.', 'Dịch vụ tài khoản chưa sẵn sàng. Vui lòng thử lại sau.'],
   serverBusy: ['The server is busy. Please try again.', 'Server đang bận. Vui lòng thử lại.'],
-  setupError: ['The website connection is not set up yet. The host: finish first-run setup or open the admin panel and use API keys to create an Operator key.', 'Kết nối website chưa được thiết lập. Chủ server: hoàn tất thiết lập lần đầu hoặc mở trang quản trị và dùng mục API keys để tạo khóa Operator.'],
+  setupError: ['The website connection is not set up yet. Ask the host to finish first-run setup or connect the website in the admin panel.', 'Kết nối website chưa được thiết lập. Hãy nhờ chủ server hoàn tất thiết lập lần đầu hoặc kết nối trang web trong trang quản trị.'],
   rateError: ['Too many requests. Please try again shortly.', 'Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.'],
   busy: ['Loading…', 'Đang tải…'],
   giftBoxHistoryReason: ['Gift collected: {0}', 'Đã nhận quà: {0}'],
