@@ -375,3 +375,105 @@ TEST_CASE("LiveEventsPortalFetcher applies 200 rooms, clears on 403/500, and dis
     fetcher.SetFetcher({});
     state.ClearRooms();
 }
+
+TEST_CASE("ExtractSessionCookieFromHeader parses Set-Cookie headers strictly [ui][live-events]")
+{
+    CHECK(ExtractSessionCookieFromHeader("Set-Cookie: hnmo.website.session=tok_abc123; Path=/; HttpOnly; SameSite=Lax\r\n")
+          == "tok_abc123");
+    CHECK(ExtractSessionCookieFromHeader("set-cookie:   hnmo.website.session=xyz789\r\n") == "xyz789");
+    CHECK(ExtractSessionCookieFromHeader("Set-Cookie: other.cookie=foo; Path=/") == "");
+    CHECK(ExtractSessionCookieFromHeader("Set-Cookie: other.cookie=foo; Path=/", "other.cookie") == "foo");
+    CHECK(ExtractSessionCookieFromHeader("Content-Type: application/json") == "");
+    CHECK(ExtractSessionCookieFromHeader("Set-Cookie: hnmo.website.session=") == "");
+    CHECK(ExtractSessionCookieFromHeader("Set-Cookie: hnmo.website.session") == "");
+}
+
+TEST_CASE("LiveEventsPortalFetcher HandleTicketPacket redeems, stores cookie in memory, and wipes on error or cancel [ui][live-events]")
+{
+    auto& fetcher = GlobalLiveEventsPortalFetcher();
+    fetcher.CancelAndClear();
+    fetcher.SetRedeemFetcher({});
+
+    auto buildFrame = [](std::string_view json) {
+        const std::size_t total = 5 + json.size();
+        std::vector<std::uint8_t> pkt(total);
+        pkt[0] = 0xC2;
+        pkt[1] = static_cast<std::uint8_t>((total >> 8) & 0xFF);
+        pkt[2] = static_cast<std::uint8_t>(total & 0xFF);
+        pkt[3] = 0xF5;
+        pkt[4] = 0x8C;
+        for (std::size_t i = 0; i < json.size(); ++i)
+        {
+            pkt[5 + i] = static_cast<std::uint8_t>(json[i]);
+        }
+        return pkt;
+    };
+
+    auto waitForRedeem = [&fetcher]() {
+        for (int i = 0; i < 200; ++i)
+        {
+            if (fetcher.ApplyPendingRedeemResult())
+                return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        return false;
+    };
+
+    std::string gotLogin;
+    std::string gotTicket;
+    std::string gotServerId;
+    std::string gotSeason;
+    fetcher.SetRedeemFetcher([&](std::string_view login, std::string_view ticket, std::string_view serverId, std::string_view season)
+                                 -> LiveEventsTicketRedeemResponse {
+        gotLogin = std::string(login);
+        gotTicket = std::string(ticket);
+        gotServerId = std::string(serverId);
+        gotSeason = std::string(season);
+        return {200, R"({"ok":true})", "mem-only-session-cookie"};
+    });
+
+    const auto okPkt = buildFrame(R"({"ok":true,"loginName":"hero1","ticket":"tkt-secret-1","serverId":"7","season":"s6","expiresInSeconds":60})");
+    REQUIRE(fetcher.HandleTicketPacket(okPkt.data(), okPkt.size()));
+    REQUIRE(waitForRedeem());
+    CHECK(gotLogin == "hero1");
+    CHECK(gotTicket == "tkt-secret-1");
+    CHECK(gotServerId == "7");
+    CHECK(gotSeason == "s6");
+    CHECK(fetcher.HasSessionCookie());
+    CHECK(fetcher.SessionCookie() == "mem-only-session-cookie");
+    CHECK(fetcher.LastTicketError().empty());
+
+    // CancelAndClear wipes the in-memory session cookie.
+    fetcher.CancelAndClear();
+    CHECK_FALSE(fetcher.HasSessionCookie());
+    CHECK(fetcher.SessionCookie().empty());
+
+    // Re-populate cookie, then server ok:false clears it and records refusal error code.
+    REQUIRE(fetcher.HandleTicketPacket(okPkt.data(), okPkt.size()));
+    REQUIRE(waitForRedeem());
+    REQUIRE(fetcher.HasSessionCookie());
+
+    const auto disabledPkt = buildFrame(R"({"ok":false,"error":"disabled"})");
+    REQUIRE(fetcher.HandleTicketPacket(disabledPkt.data(), disabledPkt.size()));
+    CHECK_FALSE(fetcher.HasSessionCookie());
+    CHECK(fetcher.SessionCookie().empty());
+    CHECK(fetcher.LastTicketError() == "disabled");
+
+    // Re-populate cookie, then 401 from redeem endpoint clears it.
+    REQUIRE(fetcher.HandleTicketPacket(okPkt.data(), okPkt.size()));
+    REQUIRE(waitForRedeem());
+    REQUIRE(fetcher.HasSessionCookie());
+
+    fetcher.SetRedeemFetcher([](std::string_view, std::string_view, std::string_view, std::string_view)
+                                 -> LiveEventsTicketRedeemResponse {
+        return {401, R"({"error":"unauthorized"})", ""};
+    });
+    REQUIRE(fetcher.HandleTicketPacket(okPkt.data(), okPkt.size()));
+    REQUIRE(waitForRedeem());
+    CHECK_FALSE(fetcher.HasSessionCookie());
+    CHECK(fetcher.SessionCookie().empty());
+    CHECK(fetcher.LastTicketError() == "unauthorized");
+
+    fetcher.CancelAndClear();
+    fetcher.SetRedeemFetcher({});
+}

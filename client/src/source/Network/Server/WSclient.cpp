@@ -157,6 +157,7 @@ using namespace mu::ui::window;
 #include "UI/Hnmo/HnmoNpcBuyBackWindow.h"
 #include "UI/Hnmo/HnmoRankingWindow.h"
 #include "UI/Hnmo/HnmoStatWindows.h"
+#include "UI/QoL/LiveEventsPortalFetcher.h"
 #include "UI/QoL/LiveEventsWatchWindow.h"
 #include "Network/Server/ServerListManager.h"
 #include "Network/Server/ServerMessageTexts.h"
@@ -14159,6 +14160,10 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         {
             // R36: companion sale-timer list (C2 F5 88). Stored on ServerShopPrices using steady_clock.
             g_InGameShopSystem->SetSaleTimers(received_span);
+        }
+        else if (!bIsC1C3 && subcode == 0x8C)
+        {
+            UI::QoL::GlobalLiveEventsPortalFetcher().HandleTicketPacket(ReceiveBuffer, static_cast<std::size_t>(Size));
         }
         else if (!bIsC1C3 && subcode == 0x09)
         {
