@@ -1195,7 +1195,7 @@ if (DOTNET_EXECUTABLE)
   file(GLOB ALL_RESX_FILES CONFIGURE_DEPENDS "${RESX_INPUT_DIR}/*.resx")
   set(RESX_FILES "")
   foreach(resx_file IN LISTS ALL_RESX_FILES)
-    get_filename_component(stem "${resx_file}" NAME_WE)
+    get_filename_component(stem "${resx_file}" NAME_WLE)
     # Keep only English, Vietnamese, and base (<Group>.resx) texts in the installed game build.
     if (stem MATCHES "\\.(en|vi)$" OR NOT stem MATCHES "\\.")
       list(APPEND RESX_FILES "${resx_file}")
@@ -1211,10 +1211,19 @@ if (DOTNET_EXECUTABLE)
       file(COPY "${resx_file}" DESTINATION "${RESX_FILTERED_INPUT_DIR}")
     endforeach()
 
+    # Build-time guard: fail immediately if any non-EN/VI/base .resx file ended up staged.
+    file(GLOB STAGED_RESX_FILES "${RESX_FILTERED_INPUT_DIR}/*.resx")
+    foreach(staged IN LISTS STAGED_RESX_FILES)
+      get_filename_component(staged_stem "${staged}" NAME_WLE)
+      if (NOT (staged_stem MATCHES "\\.(en|vi)$" OR NOT staged_stem MATCHES "\\."))
+        message(FATAL_ERROR "Unexpected non-EN/VI .resx staged for ResxGen: ${staged}")
+      endif()
+    endforeach()
+
     # Compute groups from filenames: Editor.en.resx -> group "Editor".
     set(RESX_GROUPS "")
     foreach(resx_file IN LISTS RESX_FILES)
-      get_filename_component(stem "${resx_file}" NAME_WE)  # Editor.en
+      get_filename_component(stem "${resx_file}" NAME_WLE)  # Editor.en
       string(REGEX REPLACE "\\.[^.]*$" "" group_name "${stem}")
       list(APPEND RESX_GROUPS "${group_name}")
     endforeach()
