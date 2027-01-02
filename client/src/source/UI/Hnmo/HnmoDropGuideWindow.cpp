@@ -59,7 +59,13 @@ void CHnmoDropGuideWindow::ResetSession()
     m.hasResults = false;
     m.isEmpty = true;
     m.loading = false;
+    m_Enabled = false;
     DirtyAll();
+}
+
+void CHnmoDropGuideWindow::ProbeEnabled()
+{
+    SendQuery(-1, -1, {});
 }
 
 void CHnmoDropGuideWindow::SendQuery(int group, int number, const std::string& q)
@@ -112,15 +118,21 @@ bool CHnmoDropGuideWindow::HandlePacket(const std::uint8_t* data, std::size_t si
     m.results.clear();
     m.rows.clear();
 
-    if (root.contains("enabled") && root["enabled"].is_boolean() && !root["enabled"].get<bool>())
+    if (root.contains("enabled") && root["enabled"].is_boolean())
     {
-        m.hasResults = false;
-        m.itemTitle.clear();
-        m.isEmpty = true;
-        m.emptyLabel = Tx("Drop guide is turned off by the server host.", "Nơi rơi đồ hiện đang được chủ server tắt.");
-        DirtyAll();
-        return true;
+        m_Enabled = root["enabled"].get<bool>();
+        if (!m_Enabled)
+        {
+            m.hasResults = false;
+            m.itemTitle.clear();
+            m.isEmpty = true;
+            m.emptyLabel = Tx("Drop guide is turned off by the server host.", "Nơi rơi đồ hiện đang được chủ server tắt.");
+            DirtyAll();
+            return true;
+        }
     }
+
+    m.emptyLabel = Tx("Search an item to see where it drops.", "Tìm tên vật phẩm để xem nơi rơi.");
 
     if (root.contains("results") && root["results"].is_array())
     {
@@ -178,7 +190,27 @@ bool CHnmoDropGuideWindow::HandlePacket(const std::uint8_t* data, std::size_t si
         }
     }
 
+    if (root.contains("foundInBoxes") && root["foundInBoxes"].is_array())
+    {
+        for (const auto& box : root["foundInBoxes"])
+        {
+            const int lvl = JsonInt(box, "level");
+            std::string name = JsonBoth(box, "name");
+            if (lvl > 0)
+                name += " +" + std::to_string(lvl);
+            m.rows.push_back({
+                Tx("Box / event", "Hộp / sự kiện"),
+                name,
+                Tx("Open box", "Mở hộp"),
+            });
+        }
+    }
+
     m.isEmpty = m.rows.empty();
+    if (m.isEmpty && !m.itemTitle.empty())
+    {
+        m.emptyLabel = Tx("No active drop sources found.", "Không tìm thấy nguồn rơi đang hoạt động.");
+    }
     DirtyAll();
     return true;
 }

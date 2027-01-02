@@ -957,7 +957,9 @@ bool mu::ui::window::CInventoryCtrl::UpdateMouseEvent()
              nullptr == GetPickedItem() && false == IsLocked() && m_bRepairMode == false)
     {
         ITEM* pItem = this->FindItem(m_iPointedSquareIndex);
-        if (pItem && pItem->Type >= 0 && mu::ui::window::IsRepeat(VK_MENU))
+        if (pItem && pItem->Type >= 0
+            && mu::ui::window::IsRepeat(VK_MENU)
+            && mu::ui::hnmo::CHnmoDropGuideWindow::Instance().IsEnabled())
         {
             const int group = static_cast<int>(pItem->Type / MAX_ITEM_INDEX);
             const int number = static_cast<int>(pItem->Type % MAX_ITEM_INDEX);

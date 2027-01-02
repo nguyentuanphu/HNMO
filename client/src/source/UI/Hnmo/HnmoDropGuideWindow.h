@@ -51,7 +51,9 @@ public:
     void Close();
     void Toggle();
     bool IsOpen() const { return m_Open; }
+    bool IsEnabled() const { return m_Enabled; }
     void ResetSession();
+    void ProbeEnabled();
 
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
 
@@ -67,5 +69,6 @@ private:
         [this](Rml::DataModelConstructor& c, DropGuideRmlModel& m) { BindModel(c, m); },
         {{"Data/Interface/RmlUi/drop_guide_window.rml"}}};
     bool m_Open = false;
+    bool m_Enabled = false;
 };
 } // namespace mu::ui::hnmo

@@ -238,6 +238,46 @@ internal sealed class HnmoDropGuideHandlerPlugIn : ISubPacketHandlerPlugIn
             }
         }
 
+        // Boxes / event rewards containing the selected item (matches WebsiteItemGuideCatalogue.foundInBoxes).
+        var seenBoxes = new HashSet<(byte Group, short Number, byte Level)>();
+        foreach (var box in configuration.Items)
+        {
+            if (!box.IsActive)
+            {
+                continue;
+            }
+
+            foreach (var pool in box.DropItems)
+            {
+                if (pool.Chance <= 0 || pool.PossibleItems.All(i => i.Group != selectedItem.Group || i.Number != selectedItem.Number))
+                {
+                    continue;
+                }
+
+                if (!seenBoxes.Add((box.Group, box.Number, pool.SourceItemLevel)))
+                {
+                    continue;
+                }
+
+                response.FoundInBoxes.Add(new DropGuideBoxSourceDto
+                {
+                    NameEn = GetEn(box.Name),
+                    NameVi = GetViOrEn(box.Name),
+                    Level = pool.SourceItemLevel,
+                });
+
+                if (response.FoundInBoxes.Count >= MaxWorldPools)
+                {
+                    break;
+                }
+            }
+
+            if (response.FoundInBoxes.Count >= MaxWorldPools)
+            {
+                break;
+            }
+        }
+
         return response;
     }
 
@@ -330,8 +370,23 @@ internal sealed class HnmoDropGuideHandlerPlugIn : ISubPacketHandlerPlugIn
         [JsonPropertyName("worldPools")]
         public List<DropGuideWorldPoolDto> WorldPools { get; set; } = [];
 
+        [JsonPropertyName("foundInBoxes")]
+        public List<DropGuideBoxSourceDto> FoundInBoxes { get; set; } = [];
+
         [JsonPropertyName("results")]
         public List<DropGuideItemSummaryDto> Results { get; set; } = [];
+    }
+
+    internal sealed class DropGuideBoxSourceDto
+    {
+        [JsonPropertyName("nameEn")]
+        public string NameEn { get; set; } = string.Empty;
+
+        [JsonPropertyName("nameVi")]
+        public string NameVi { get; set; } = string.Empty;
+
+        [JsonPropertyName("level")]
+        public int Level { get; set; }
     }
 
     internal sealed class DropGuideItemSummaryDto

@@ -113,4 +113,30 @@ public sealed class HnmoDropGuideHandlerTests
         plugInConfig.IsActive = false;
         Assert.That(HnmoDropGuideHandlerPlugIn.IsItemGuideEnabled(disabledConfig), Is.False);
     }
+
+    [Test]
+    public void BuildResponse_ReportsFoundInBoxes_AndEmptySourcesWhenNoDropExists()
+    {
+        var config = new HNMO.Persistence.BasicModel.GameConfiguration();
+        var boxedItem = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 12, Number = 15, Name = "Jewel of Chaos", IsActive = true };
+        var box = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 14, Number = 11, Name = "Box of Luck", IsActive = true };
+        var pool = new HNMO.Persistence.BasicModel.ItemDropItemGroup { SourceItemLevel = 1, Chance = 0.5 };
+        pool.PossibleItems.Add(boxedItem);
+        box.DropItems.Add(pool);
+        var orphanItem = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 0, Number = 99, Name = "Unobtainable Test Sword", IsActive = true };
+        config.Items.Add(boxedItem);
+        config.Items.Add(box);
+        config.Items.Add(orphanItem);
+
+        var fromBox = HnmoDropGuideHandlerPlugIn.BuildResponse(config, new HnmoDropGuideHandlerPlugIn.DropGuideRequestDto { Group = 12, Number = 15 });
+        Assert.That(fromBox.FoundInBoxes, Has.Count.EqualTo(1));
+        Assert.That(fromBox.FoundInBoxes[0].NameEn, Is.EqualTo("Box of Luck"));
+        Assert.That(fromBox.FoundInBoxes[0].Level, Is.EqualTo(1));
+
+        var noSource = HnmoDropGuideHandlerPlugIn.BuildResponse(config, new HnmoDropGuideHandlerPlugIn.DropGuideRequestDto { Group = 0, Number = 99 });
+        Assert.That(noSource.Item?.NameEn, Is.EqualTo("Unobtainable Test Sword"));
+        Assert.That(noSource.Sources, Is.Empty);
+        Assert.That(noSource.WorldPools, Is.Empty);
+        Assert.That(noSource.FoundInBoxes, Is.Empty);
+    }
 }
