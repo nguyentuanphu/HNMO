@@ -694,7 +694,8 @@ function saveDraft() {
         const disclaimerChecked = byId('haDisclaimerCheck')?.checked === true;
         const section = byId('haOfflineSection');
         const offlineOpen = section ? !section.classList.contains('d-none') : false;
-        sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ serverName, loginName, disclaimerChecked, offlineOpen }));
+        const draft = { serverName, loginName, disclaimerChecked, offlineOpen };
+        sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
     }
     catch {
         // Storage unavailable (e.g. private browsing).
