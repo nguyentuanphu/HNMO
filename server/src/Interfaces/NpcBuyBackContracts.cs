@@ -14,7 +14,7 @@ public sealed class NpcBuyBackConfig
     public bool Enabled { get; set; } = false;
 
     /// <summary>Gets or sets a value indicating whether Classic 0.97d opts in (default <see langword="false"/>).</summary>
-    [Display(Name = "Enabled in Classic 0.97d", Description = "Allow NPC Buy-Back on Classic 0.97d realms.")]
+    [Display(Name = "Enabled in Classic 0.97d", Description = "Allow NPC Buy-Back on Classic 0.97d servers.")]
     public bool ClassicOptIn { get; set; } = false;
 
     /// <summary>Gets or sets maximum recently sold items retained per character.</summary>
