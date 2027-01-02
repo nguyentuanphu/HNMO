@@ -581,13 +581,14 @@ internal static class HostUpdatePlanner
             string text;
             if (nowUtc >= deadline && nowUtc >= scheduled + Window)
             {
-                if (state.MissedWindows >= 3)
+                var missed = state.MissedWindows + 1;
+                if (missed >= 3)
                 {
-                    // Three or more quiet times were missed and the deadline passed (the computer is never on at quiet time):
-                    // schedule during the current session after the normal lead notice so it prepares and counts down cleanly.
+                    // Three or more quiet times were missed (counting the one that just passed) and the deadline passed:
+                    // schedule during the current session after the normal lead notice so it installs on day 3/4 with normal notices.
                     var installAt = nowUtc + Lead;
-                    actions.Add(HostUpdateAction.LogOf($"The quiet time {FormatLocal(scheduled, zone)} for the update to {latest} was missed {state.MissedWindows + 1} times and its deadline passed; installing at {FormatLocal(installAt, zone)} with normal notice."));
-                    return Plan(state with { MissedWindows = state.MissedWindows + 1, DeadlineUtc = installAt }, installAt, quiet, zone);
+                    actions.Add(HostUpdateAction.LogOf($"The quiet time {FormatLocal(scheduled, zone)} for the update to {latest} was missed {missed} times and its deadline passed; installing at {FormatLocal(installAt, zone)} with normal notice."));
+                    return Plan(state with { MissedWindows = missed, DeadlineUtc = installAt }, installAt, quiet, zone);
                 }
 
                 // Past the deadline and the quiet time was missed (the computer was off or asleep):
@@ -595,7 +596,7 @@ internal static class HostUpdatePlanner
                 var freshDeadline = nowUtc + TimeSpan.FromDays(1);
                 var next = Min(NextQuietTime(nowUtc + Lead, quiet, zone), freshDeadline);
                 actions.Add(HostUpdateAction.LogOf($"The quiet time {FormatLocal(scheduled, zone)} for the update to {latest} was missed and its deadline passed (HNMO was not running); fresh window: {FormatLocal(next, zone)} (deadline {FormatLocal(freshDeadline, zone)})."));
-                return Plan(state with { MissedWindows = state.MissedWindows + 1, DeadlineUtc = freshDeadline }, next, quiet, zone);
+                return Plan(state with { MissedWindows = missed, DeadlineUtc = freshDeadline }, next, quiet, zone);
             }
             else if (nowUtc >= scheduled + Window)
             {
