@@ -201,7 +201,7 @@ public class GiftCodesPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISuppo
                         : await HnmoRewardHelper.TryGrantRewardsDetailedAsync(player, 0, entry.Coins, entry.CoinType, null, coinRef, $"Gift code {codeKey}").ConfigureAwait(false))
                     : await HnmoRewardHelper.TryGrantRewardsDetailedAsync(player, entry.Zen, entry.Coins, entry.CoinType, entry.Items, coinRef, $"Gift code {codeKey}").ConfigureAwait(false);
 
-                if (outcome != RewardGrantOutcome.Granted)
+                if (outcome is not (RewardGrantOutcome.Granted or RewardGrantOutcome.GoodsGrantedCoinsWaiting))
                 {
                     if (!player.SavesDisabled)
                     {
@@ -269,11 +269,19 @@ public class GiftCodesPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISuppo
                     return next;
                 });
 
-                var ok = deferParcel
-                    ? player.GetText(
-                        $"Redeemed gift code '{codeKey}'! Pending Zen/items are owed and can be claimed in-game.",
-                        $"Đã nhận gift code '{codeKey}'! Zen/vật phẩm đang chờ nhận trong game.")
-                    : player.GetText($"Redeemed gift code '{codeKey}'!", $"Đã nhận thành công gift code '{codeKey}'!");
+                var ok = outcome == RewardGrantOutcome.GoodsGrantedCoinsWaiting
+                    ? (deferParcel
+                        ? player.GetText(
+                            $"Redeemed gift code '{codeKey}'! Pending Zen/items are owed and coins are waiting until the shop is back on.",
+                            $"Đã nhận gift code '{codeKey}'! Zen/vật phẩm đang chờ nhận và phần xu đang chờ đến khi cửa hàng mở lại.")
+                        : player.GetText(
+                            $"Redeemed gift code '{codeKey}'! Your items/Zen were delivered; the coins are waiting until the shop is back on.",
+                            $"Đã nhận gift code '{codeKey}'! Vật phẩm/Zen đã được trao; phần xu đang chờ đến khi cửa hàng mở lại."))
+                    : deferParcel
+                        ? player.GetText(
+                            $"Redeemed gift code '{codeKey}'! Pending Zen/items are owed and can be claimed in-game.",
+                            $"Đã nhận gift code '{codeKey}'! Zen/vật phẩm đang chờ nhận trong game.")
+                        : player.GetText($"Redeemed gift code '{codeKey}'!", $"Đã nhận thành công gift code '{codeKey}'!");
                 await this.SendStateAsync(player, requested: true, success: true, ok).ConfigureAwait(false);
                 return (true, ok);
             }).ConfigureAwait(false);
@@ -325,6 +333,7 @@ public class GiftCodesPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISuppo
                 var deliveredCount = 0;
                 var remainingCount = 0;
                 var skippedInProgress = 0;
+                RewardGrantOutcome? lastFailureOutcome = null;
                 for (var i = 0; i < targets.Count; i++)
                 {
                     var owed = targets[i];
@@ -404,12 +413,14 @@ public class GiftCodesPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISuppo
                     else if (outcome == RewardGrantOutcome.SaveUnknown || player.SavesDisabled)
                     {
                         // Unknown save outcome: keep BOTH owed entry and in-progress mark so a restart never pays twice.
+                        lastFailureOutcome = outcome;
                         remainingCount += targets.Count - i;
                         break;
                     }
                     else
                     {
                         // Clean failure (nothing saved to player): clear this account's in-progress mark while keeping owed entry intact.
+                        lastFailureOutcome = outcome;
                         this.StateStore.Update<GiftCodesState>(settings.FileName, SectionKey, current =>
                         {
                             var next = current ?? new();
@@ -423,11 +434,18 @@ public class GiftCodesPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISuppo
 
                 if (deliveredCount == 0)
                 {
-                    var full = skippedInProgress > 0
+                    var error = skippedInProgress > 0
                         ? player.GetText("A previous gift code claim is recovering; please contact an administrator if it persists.", "Một lượt nhận gift code trước đó đang khôi phục; vui lòng liên hệ quản trị nếu vẫn tiếp diễn.")
-                        : player.GetText("Make space in your inventory before claiming pending rewards.", "Hãy dọn trống hành trang trước khi nhận phần thưởng đang chờ.");
-                    await this.SendStateAsync(player, requested: true, success: false, full).ConfigureAwait(false);
-                    return (false, full);
+                        : lastFailureOutcome switch
+                        {
+                            RewardGrantOutcome.ZenLimit => player.GetText("Zen limit reached. Free some Zen before claiming pending rewards.", "Đã đạt giới hạn Zen. Hãy giảm bớt Zen trước khi nhận phần thưởng đang chờ."),
+                            RewardGrantOutcome.CoinLimit => player.GetText("Coin balance limit reached. Spend some coins before claiming pending rewards.", "Đã đạt giới hạn xu. Hãy chi bớt xu trước khi nhận phần thưởng đang chờ."),
+                            RewardGrantOutcome.SaveUnknown => player.GetText("Could not confirm saving your pending gift code reward. Please relog before retrying.", "Không thể xác nhận việc lưu phần thưởng gift code đang chờ. Vui lòng đăng nhập lại trước khi thử lại."),
+                            RewardGrantOutcome.SaveFailed => player.GetText("Failed to save your pending gift code reward. Please try again later.", "Lưu phần thưởng gift code đang chờ thất bại. Vui lòng thử lại sau."),
+                            _ => player.GetText("Make space in your inventory before claiming pending rewards.", "Hãy dọn trống hành trang trước khi nhận phần thưởng đang chờ."),
+                        };
+                    await this.SendStateAsync(player, requested: true, success: false, error).ConfigureAwait(false);
+                    return (false, error);
                 }
 
                 var ok = remainingCount > 0

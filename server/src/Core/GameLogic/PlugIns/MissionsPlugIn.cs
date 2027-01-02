@@ -328,6 +328,15 @@ public class MissionsPlugIn :
                         return next;
                     }
 
+                    acc.InProgressSlots ??= new(StringComparer.OrdinalIgnoreCase);
+                    if (acc.InProgressSlots.Contains(slotKey))
+                    {
+                        preCheckError = player.GetText("A previous mission claim is recovering; please contact an administrator if it persists.", "Một lượt nhận thưởng nhiệm vụ trước đó đang khôi phục; vui lòng liên hệ quản trị nếu vẫn tiếp diễn.");
+                        return next;
+                    }
+
+                    // Persist a write-ahead marker BEFORE calling TryGrantRewardsDetailedAsync so a stop before commit cannot double-grant.
+                    acc.InProgressSlots.Add(slotKey);
                     cappedCoins = this.GetRemainingDailyCoins(acc, now, settings, def.Reward.Coins);
                     RecordEarnedCoins(acc, dayKey, cappedCoins);
                     return next;
@@ -347,15 +356,20 @@ public class MissionsPlugIn :
                         def.Reward.Items,
                         coinReference: $"mission:{account.LoginName}:{slotKey}",
                         coinReason: $"Mission {def.Id}").ConfigureAwait(false);
-                if (outcome != RewardGrantOutcome.Granted)
+                if (outcome is not (RewardGrantOutcome.Granted or RewardGrantOutcome.GoodsGrantedCoinsWaiting))
                 {
-                    if (!player.SavesDisabled && cappedCoins > 0)
+                    if (outcome != RewardGrantOutcome.SaveUnknown && !player.SavesDisabled)
                     {
                         this.StateStore.Update<MissionsState>(settings.FileName, SectionKey, current =>
                         {
                             var next = current ?? new();
                             var acc = GetOrCreateAccount(next, account.LoginName);
-                            RevertEarnedCoins(acc, dayKey, cappedCoins);
+                            acc.InProgressSlots?.Remove(slotKey);
+                            if (cappedCoins > 0)
+                            {
+                                RevertEarnedCoins(acc, dayKey, cappedCoins);
+                            }
+
                             return next;
                         });
                     }
@@ -381,6 +395,7 @@ public class MissionsPlugIn :
                 {
                     var next = current ?? new();
                     var entry = GetOrCreateAccount(next, account.LoginName);
+                    entry.InProgressSlots?.Remove(slotKey);
                     entry.ClaimedSlots.Add(slotKey);
                     entry.TotalMissionsClaimed++;
                     totalClaimed = entry.TotalMissionsClaimed;
@@ -411,16 +426,18 @@ public class MissionsPlugIn :
                     return next;
                 });
 
+                string? streakMessage = null;
                 if (streakBonusReady)
                 {
-                    if (await HnmoRewardHelper.TryGrantRewardsAsync(
-                            player,
-                            settings.StreakBonus.Zen,
-                            streakBonusCoins,
-                            settings.StreakBonus.CoinType,
-                            settings.StreakBonus.Items,
-                            coinReference: $"streak:{account.LoginName}:{dayKey}",
-                            coinReason: "Mission streak bonus").ConfigureAwait(false))
+                    var streakOutcome = await HnmoRewardHelper.TryGrantRewardsDetailedAsync(
+                        player,
+                        settings.StreakBonus.Zen,
+                        streakBonusCoins,
+                        settings.StreakBonus.CoinType,
+                        settings.StreakBonus.Items,
+                        coinReference: $"streak:{account.LoginName}:{dayKey}",
+                        coinReason: "Mission streak bonus").ConfigureAwait(false);
+                    if (streakOutcome is RewardGrantOutcome.Granted or RewardGrantOutcome.GoodsGrantedCoinsWaiting)
                     {
                         this.StateStore.Update<MissionsState>(settings.FileName, SectionKey, current =>
                         {
@@ -428,15 +445,36 @@ public class MissionsPlugIn :
                             GetOrCreateAccount(next, account.LoginName).StreakBonusClaimed = true;
                             return next;
                         });
-                    }
-                    else if (!player.SavesDisabled && streakBonusCoins > 0)
-                    {
-                        this.StateStore.Update<MissionsState>(settings.FileName, SectionKey, current =>
+
+                        if (streakOutcome == RewardGrantOutcome.GoodsGrantedCoinsWaiting)
                         {
-                            var next = current ?? new();
-                            RevertEarnedCoins(GetOrCreateAccount(next, account.LoginName), dayKey, streakBonusCoins);
-                            return next;
-                        });
+                            streakMessage = player.GetText(
+                                "Streak bonus items/Zen were delivered; the coins are waiting until the shop is back on.",
+                                "Vật phẩm/Zen thưởng chuỗi đã được trao; phần xu đang chờ đến khi cửa hàng mở lại.");
+                        }
+                    }
+                    else
+                    {
+                        if (!player.SavesDisabled && streakOutcome != RewardGrantOutcome.SaveUnknown && streakBonusCoins > 0)
+                        {
+                            this.StateStore.Update<MissionsState>(settings.FileName, SectionKey, current =>
+                            {
+                                var next = current ?? new();
+                                RevertEarnedCoins(GetOrCreateAccount(next, account.LoginName), dayKey, streakBonusCoins);
+                                return next;
+                            });
+                        }
+
+                        streakMessage = streakOutcome switch
+                        {
+                            RewardGrantOutcome.InventoryFull => player.GetText("Streak bonus waiting: make space in your inventory.", "Thưởng chuỗi đang chờ: hãy dọn trống hành trang."),
+                            RewardGrantOutcome.ZenLimit => player.GetText("Streak bonus waiting: Zen limit reached.", "Thưởng chuỗi đang chờ: đã đạt giới hạn Zen."),
+                            RewardGrantOutcome.CoinLimit => player.GetText("Streak bonus waiting: coin balance limit reached.", "Thưởng chuỗi đang chờ: đã đạt giới hạn xu."),
+                            RewardGrantOutcome.CoinAlreadyGranted => player.GetText("Streak bonus coin grant was already issued.", "Xu thưởng chuỗi đã được cấp trước đó."),
+                            RewardGrantOutcome.SaveUnknown => player.GetText("Streak bonus could not be confirmed saved; please relog before retrying.", "Không thể xác nhận việc lưu thưởng chuỗi; vui lòng đăng nhập lại trước khi thử lại."),
+                            RewardGrantOutcome.SaveFailed => player.GetText("Failed to save your streak bonus. Please try again later.", "Lưu thưởng chuỗi thất bại. Vui lòng thử lại sau."),
+                            _ => player.GetText("Could not grant streak bonus right now.", "Không thể trao thưởng chuỗi lúc này."),
+                        };
                     }
                 }
 
@@ -447,7 +485,16 @@ public class MissionsPlugIn :
 
                 CustomRanksPlugIn.Find(player.GameContext)?.UpdateProgress(character.Name, missionsClaimed: totalClaimed);
 
-                var ok = player.GetText($"Claimed reward for '{def.TitleEn}'.", $"Đã nhận thưởng nhiệm vụ '{def.TitleVi}'.");
+                var ok = outcome == RewardGrantOutcome.GoodsGrantedCoinsWaiting
+                    ? player.GetText(
+                        $"Claimed reward for '{def.TitleEn}'! Your items/Zen were delivered; the coins are waiting until the shop is back on.",
+                        $"Đã nhận thưởng nhiệm vụ '{def.TitleVi}'! Vật phẩm/Zen đã được trao; phần xu đang chờ đến khi cửa hàng mở lại.")
+                    : player.GetText($"Claimed reward for '{def.TitleEn}'.", $"Đã nhận thưởng nhiệm vụ '{def.TitleVi}'.");
+                if (streakMessage is not null)
+                {
+                    ok = $"{ok} {streakMessage}";
+                }
+
                 await this.SendStateAsync(player, requested: true, success: true, ok).ConfigureAwait(false);
                 return (true, ok);
             }).ConfigureAwait(false);
@@ -1030,6 +1077,8 @@ public class MissionsPlugIn :
         public Dictionary<string, int> ProgressBySlot { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
         public HashSet<string> ClaimedSlots { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public HashSet<string> InProgressSlots { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
         public int TotalMissionsClaimed { get; set; }
 
