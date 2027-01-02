@@ -158,7 +158,7 @@ test('texts name the keys of the list', () => {
 test('Classic opens no window it does not have, by key or by menu event', () => {
   assert.match(main, /return \(classic \|\| !realmFeatures\(\)\.isClassic\) && \(!season9 \|\| currentSeason\(\) === 's9'\);/);
   const lines = main.split('\n');
-  for (const name of ['market', 'escrow', 'jewelBank', 'marriage', 'seasonPlan', 'leftovers', 'mountChain']) {
+  for (const name of ['jewelBank', 'marriage', 'seasonPlan', 'leftovers', 'mountChain']) {
     assert.equal(WINDOW_KEYS.find((entry) => entry.name === name).classic, false);
     const uses = lines.flatMap((line, index) => line.includes(`${name}.open()`) ? [index] : []);
     assert.ok(uses.length >= 1, `${name}: no opener found`);

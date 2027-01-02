@@ -402,8 +402,6 @@ const MENU_GROUPS: { id: keyof Labels['groups']; entries: MenuEntry[] }[] = [
 ];
 const CLASSIC_EXCLUDED_MENU_EVENTS = new Set([
   'hnmo-jewel-bank-open',
-  'hnmo-market-open',
-  'hnmo-escrow-open',
   'hnmo-marriage-open',
   'hnmo-season-plan-open',
   'hnmo-leftovers-open',

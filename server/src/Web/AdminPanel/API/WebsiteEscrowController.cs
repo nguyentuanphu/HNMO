@@ -495,6 +495,11 @@ public sealed class WebsiteEscrowController(
 
         var (_, _, saved) = await PlugInSettings.ReadStoredAsync<EscrowConfiguration>(persistence, typeof(EscrowContractsPlugIn), cancellationToken).ConfigureAwait(false);
         var cfg = saved ?? new EscrowConfiguration();
+        if (HNMO.GameLogic.PlugIns.ClassicRules.Active && !cfg.ClassicOptIn)
+        {
+            cfg.Enabled = false;
+        }
+
         return (cfg, new EscrowEngine(cfg, EscrowStore.Open(cfg.FileName)));
     }
 

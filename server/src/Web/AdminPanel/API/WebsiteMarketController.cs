@@ -739,6 +739,8 @@ public sealed class WebsiteMarketController(
     private async Task<MarketEngine?> EngineAsync(CancellationToken cancellationToken)
     {
         var configuration = await PlugInSettings.ReadActiveOrClosingAsync<MarketConfiguration>(persistence, typeof(MarketPlugIn), () => new MarketConfiguration(), cancellationToken).ConfigureAwait(false);
-        return configuration is null ? null : new MarketEngine(configuration, MarketStore.Open(configuration.FileName), enabled: true);
+        return configuration is null || !configuration.IsActiveForRealm(HNMO.GameLogic.PlugIns.ClassicRules.Active)
+            ? null
+            : new MarketEngine(configuration, MarketStore.Open(configuration.FileName), enabled: true);
     }
 }
