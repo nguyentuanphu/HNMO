@@ -1,4 +1,4 @@
-// HNMO's own windows (jewel bank, market, VIP, news, ...) and the Ultimate Auto Play bar are drawn from the game's own
+// HNMO's own windows (jewel bank, market, VIP, news, ...) are drawn from the game's own
 // pictures in every theme. They all share one frame, the template hnmo_window.rml: RmlUi has no @import rule, and the
 // windows that shared their look through one were shown without any frame.
 #include "stdafx.h"
@@ -283,22 +283,6 @@ TEST_CASE("the new-player guide keeps its place at the right edge, the guild lev
     }
 }
 
-TEST_CASE("the Ultimate Auto Play bar is drawn from the game's pictures in every theme [ui][styling][data]")
-{
-    UI::Tests::RmlLayoutFixture fixture;
-    fixture.Configure({1024, 768}, 100);
-    for (const char* theme : Themes)
-    {
-        CAPTURE(std::string(theme));
-        Rml::ElementDocument* document = fixture.Load(theme, AutoplayBar);
-        CheckNothingSelfDrawn(*document);
-        CheckPictures(*document, "#hnmo-ultimate-hud");
-        CheckPictures(*document, ".uap-btn");
-        document->Close();
-        fixture.Refresh();
-    }
-}
-
 TEST_CASE("every picture of the HNMO windows is in the Season 6.3 and the Season 9 data [ui][styling][data]")
 {
     const std::filesystem::path data = RmlRoot().parent_path().parent_path();
@@ -306,7 +290,7 @@ TEST_CASE("every picture of the HNMO windows is in the Season 6.3 and the Season
     for (const auto& entry : std::filesystem::directory_iterator(data / "Interface"))
         seasonSix.insert("interface/" + UI::Tests::Lower(entry.path().filename().string()));
     const std::regex source(R"rcss(src:\s*"\.\./\.\./\.\./([^"]+)\.(tga|jpg)")rcss");
-    for (const char* sheet : {"hnmo_window.rcss", "ultimate_autoplay_window.rcss"})
+    for (const char* sheet : {"hnmo_window.rcss"})
     {
         CAPTURE(std::string(sheet));
         const std::string text = UI::Tests::ReadFile(RmlRoot() / "themes" / "legacy" / sheet);
@@ -341,7 +325,7 @@ TEST_CASE("every colour the shared HNMO sheets name is a token of the theme they
 {
     const std::regex token(R"(token\(([\w-]+)\))");
     const UI::RmlBridge::ThemeInheritance legacy(RmlRoot() / "themes" / "legacy");
-    for (const char* sheet : {"hnmo_window.rcss", "ultimate_autoplay_window.rcss"})
+    for (const char* sheet : {"hnmo_window.rcss"})
     {
         const std::string text = UI::Tests::ReadFile(RmlRoot() / "themes" / "legacy" / sheet);
         for (auto it = std::sregex_iterator(text.begin(), text.end(), token); it != std::sregex_iterator(); ++it)
@@ -355,7 +339,7 @@ TEST_CASE("every colour the shared HNMO sheets name is a token of the theme they
 TEST_CASE("the modern theme's copies of the HNMO templates keep the legacy theme's markup [ui][styling][data]")
 {
     const std::filesystem::path themes = RmlRoot() / "themes";
-    for (const char* name : {"hnmo_window.rml", "autoplay_bar.rml"})
+    for (const char* name : {"hnmo_window.rml"})
     {
         CAPTURE(std::string(name));
         CHECK(Body(themes / "modern" / name) == Body(themes / "legacy" / name));

@@ -173,9 +173,9 @@ public class MuHelperConfiguration
     [Display(ResourceType = typeof(PlugInResources), Name = nameof(PlugInResources.MuHelperConfiguration_AutoAcceptGuildMode_Name))]
     public PlugIns.UltimateAutoPlay.UltimateFeatureMode AutoAcceptGuildMode { get; set; } = PlugIns.UltimateAutoPlay.UltimateFeatureMode.Free;
 
-    /// <summary>Gets or sets default hunting range (0-6) for new characters.</summary>
+    /// <summary>Gets or sets default hunting range (0-6) for new characters (agreed default: 6).</summary>
     [Display(ResourceType = typeof(PlugInResources), Name = nameof(PlugInResources.MuHelperConfiguration_DefaultHuntingRange_Name))]
-    public int DefaultHuntingRange { get; set; }
+    public int DefaultHuntingRange { get; set; } = 6;
 
     /// <summary>Gets or sets default Long-Distance Counterattack for new characters.</summary>
     [Display(ResourceType = typeof(PlugInResources), Name = nameof(PlugInResources.MuHelperConfiguration_DefaultLongRangeCounterAttack_Name))]

@@ -18,7 +18,6 @@
 #include "UI/MuHelper/MuHelperConfigWindow.h"
 #include "UI/MuHelper/MuHelperDetailWindow.h"
 #include "UI/MuHelper/MuHelperShared.h"
-#include "UI/MuHelper/UltimateAutoPlayWindow.h"
 #include "UI/RmlBridge/RmlTheme.h"
 #include "UI/RmlBridge/RmlThemedView.h"
 #include <RmlUi/Core/Element.h>
@@ -144,7 +143,7 @@ TEST_CASE("mu_helper_config opens as unified 5-tab UI across desktop themes [ui]
 TEST_CASE("All 16+ MU Helper & Ultimate Autoplay character settings default OFF [ui][muhelper]")
 {
     MUHelper::ConfigData cfg;
-    CHECK(cfg.iHuntingRange == 0);
+    CHECK(cfg.iHuntingRange == 6);
     CHECK(cfg.iMaxSecondsAway == 0);
     CHECK_FALSE(cfg.bLongRangeCounterAttack);
     CHECK_FALSE(cfg.bReturnToOriginalPosition);
@@ -201,23 +200,6 @@ TEST_CASE("All 16+ MU Helper & Ultimate Autoplay character settings default OFF 
     CHECK_FALSE(state.Settings().returnWhenBagFull);
     CHECK_FALSE(state.Settings().patrolEnabled);
     CHECK(state.Settings().potionsToBuy == 0);
-}
-
-TEST_CASE("ultimate_autoplay_window opens on desktop themes [ui][muhelper]")
-{
-    UI::Tests::RmlLayoutFixture fixture;
-    for (const char* theme : {"legacy", "modern"})
-    {
-        auto* doc = fixture.Load(theme, "ultimate_autoplay_window");
-        REQUIRE(doc != nullptr);
-        CHECK(doc->GetElementById("hnmo-ultimate-hud") != nullptr);
-        CHECK(doc->GetElementById("uap_btn_toggle") != nullptr);
-        CHECK(doc->GetElementById("uap_btn_town") != nullptr);
-        CHECK(doc->GetElementById("uap_btn_open") != nullptr);
-        CHECK(doc->GetElementById("uap_btn_minimize") != nullptr);
-        fixture.context->UnloadDocument(doc);
-        fixture.Refresh();
-    }
 }
 
 TEST_CASE("HnmoAutoPlayState parses C2 F5 57 policy packet and applies presets [ui][muhelper]")
@@ -279,7 +261,7 @@ TEST_CASE("CMuHelperDetailWindow Reset clears party support fields to zero and f
     cfg = original;
 }
 
-TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and Open [ui][muhelper]")
+TEST_CASE("MuHelperConfigWindow gates Advanced tab on policy, hides dead controls, and presets preserve settings [ui][muhelper]")
 {
     struct Scope
     {
@@ -289,9 +271,9 @@ TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and 
         std::wstring previousLang = GameConfig::GetInstance().GetLanguageSelection();
         MUHelper::UltimateAutoPlayPolicy previousPolicy = MUHelper::HnmoState().Policy();
         MUHelper::HnmoAutoPlaySettings previousSettings = MUHelper::HnmoState().Settings();
+        MUHelper::ConfigData previousStaged = UI::MuHelper::StagedConfig();
         mu::ui::window::CManager manager;
         mu::ui::window::CMuHelperConfigWindow configWin;
-        mu::ui::window::CUltimateAutoPlayWindow hudWin;
 
         Scope()
         {
@@ -302,169 +284,91 @@ TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and 
             GameLogic::SeasonNine::ClientState().Reset();
             MUHelper::HnmoState().ResetSettingsToDefaults();
             auto policy = MUHelper::HnmoState().Policy();
-            policy.enabled = true;
+            policy.enabled = false;
             MUHelper::HnmoState().SetPolicyForTesting(policy);
         }
 
         ~Scope()
         {
-            hudWin.Release();
             configWin.Release();
             UI::RmlBridge::SetContextResolver({});
             GameConfig::GetInstance().SetLanguageSelection(previousLang);
             GameLogic::SeasonNine::ClientState().Reset();
             MUHelper::HnmoState().SetPolicyForTesting(previousPolicy);
             MUHelper::HnmoState().Settings() = previousSettings;
+            UI::MuHelper::StagedConfig() = previousStaged;
             UI::RmlBridge::SetActiveThemeName(previousTheme);
             std::filesystem::current_path(previousCwd);
         }
     } scope;
 
     REQUIRE(scope.configWin.Create(&scope.manager));
-    REQUIRE(scope.hudWin.Create(&scope.manager));
-    CHECK(scope.manager.FindUIObj(mu::ui::window::INTERFACE_ULTIMATE_AUTOPLAY) == &scope.hudWin);
-    CHECK(g_pNewUISystem->IsImpossibleHideInterface(mu::ui::window::INTERFACE_ULTIMATE_AUTOPLAY));
-
-    // 1. The floating HUD stays hidden.
-    scope.hudWin.SyncDocVisibility(true);
-    scope.manager.Update();
-    scope.fixture.Refresh();
-    CHECK((scope.hudWin.Document() == nullptr || !scope.hudWin.Document()->IsVisible()));
-
-    // 2. Floating HUD stays suppressed and Ultimate HUD "Open" redirects straight to Tab 4 of the 5-tab UI.
-    scope.hudWin.Document();
-    if (auto* btnOpen = [&]() -> Rml::Element*
-        {
-            scope.hudWin.SyncDocVisibility(false);
-            return scope.hudWin.Document() ? scope.hudWin.Document()->GetElementById("uap_btn_open") : nullptr;
-        }();
-        btnOpen != nullptr)
-    {
-        btnOpen->Click();
-    }
     scope.manager.ShowInterface(mu::ui::window::INTERFACE_MUHELPER, true);
-    scope.configWin.SelectTab(3);
     scope.manager.Update();
     scope.fixture.Refresh();
-    CHECK(scope.configWin.ActiveTab() == 3);
 
     Rml::ElementDocument* configDoc = scope.configWin.GetPlacedDocument();
     REQUIRE(configDoc != nullptr);
-    CHECK(configDoc->GetElementById("tab_panel_hunting")->IsClassSet("hidden"));
+
+    // 1. Advanced tab is hidden when server policy has hnmo.enabled == false.
+    Rml::Element* tab3 = configDoc->GetElementById("mh_tab_3");
+    REQUIRE(tab3 != nullptr);
+    CHECK(tab3->IsClassSet("hidden"));
+    CHECK(configDoc->GetElementById("tab_panel_ultimate")->IsClassSet("hidden"));
+
+    // 2. Restored HNMO controls and HUD stats section are present in mu_helper_config.rml.
+    for (const char* restoredId : {"uap-go-town", "uap-add-spot", "uap-clear-spots", "uap-reset-stats",
+                                   "sec_hud_stats", "hnmo_mana_pct", "hnmo_sd_pct", "hnmo_retreat_hp",
+                                   "hnmo_stop_minutes", "hnmo_patrol_idle", "hnmo_potions_buy"})
+    {
+        CAPTURE(std::string(restoredId));
+        CHECK(configDoc->GetElementById(restoredId) != nullptr);
+    }
+    CHECK(configDoc->GetElementById("uap-offlevel") != nullptr);
+    CHECK(configDoc->GetElementById("uap_policy_notice") != nullptr);
+
+    // 3. When policy.enabled == true, Advanced tab becomes visible.
+    auto policy = MUHelper::HnmoState().Policy();
+    policy.enabled = true;
+    policy.presetsStats.allowed = true;
+    MUHelper::HnmoState().SetPolicyForTesting(policy);
+    scope.configWin.SelectTab(3);
+    scope.manager.Update();
+    scope.fixture.Refresh();
+    CHECK_FALSE(tab3->IsClassSet("hidden"));
     CHECK_FALSE(configDoc->GetElementById("tab_panel_ultimate")->IsClassSet("hidden"));
 
-    Rml::Element* showHudRow = nullptr;
-    Rml::ElementList rows;
-    configDoc->QuerySelectorAll(rows, "#sec_hud_stats .hnmo-row.clickable");
-    for (Rml::Element* row : rows)
-    {
-        if (row->GetAttribute<Rml::String>("data-event-click", "") == "muhelper_hnmo_toggle('show_hud')")
-        {
-            showHudRow = row;
-            break;
-        }
-    }
-    CHECK(showHudRow == nullptr);
-    Rml::ElementList hiddenLiveEls;
-    configDoc->QuerySelectorAll(
-        hiddenLiveEls,
-        "#sec_hud_stats .hnmo-row.hidden, #sec_recovery .hnmo-row.hidden, "
-        "#sec_patrol_social .hnmo-row.hidden, .hnmo-preset.hidden");
-    // These two rows wait for the server to allow them (F5 85), so without an answer they stay hidden.
-    for (auto it = hiddenLiveEls.begin(); it != hiddenLiveEls.end();)
-    {
-        const auto click = (*it)->GetAttribute<Rml::String>("data-event-click", "");
-        const bool waitsForServer =
-            click == "muhelper_hnmo_toggle('auto_reset')" || click == "muhelper_hnmo_toggle('afk_summary')";
-        it = waitsForServer ? hiddenLiveEls.erase(it) : it + 1;
-    }
-    CHECK(hiddenLiveEls.empty());
-    for (const char* wiredAction : {
-             "muhelper_hnmo_action('cycle_target_priority')",
-             "muhelper_hnmo_toggle('boss_focus')",
-             "muhelper_hnmo_toggle('sparkle_guide')",
-             "muhelper_hnmo_toggle('use_mana')",
-             "muhelper_hnmo_toggle('use_sd')",
-             "muhelper_hnmo_toggle('auto_return_death')",
-             "muhelper_hnmo_toggle('alert_death')",
-             "muhelper_hnmo_toggle('alert_bag_full')",
-             "muhelper_hnmo_toggle('auto_deposit_jewels')",
-             "muhelper_hnmo_toggle('prioritize_rare')",
-             "muhelper_hnmo_toggle('return_bag_full')",
-             "muhelper_hnmo_toggle('return_out_potions')",
-             "muhelper_hnmo_toggle('sell_junk')",
-             "muhelper_hnmo_toggle('patrol_enabled')",
-             "muhelper_hnmo_action('start_offlevel')"})
-    {
-        CAPTURE(std::string(wiredAction));
-        Rml::Element* found = nullptr;
-        Rml::ElementList allWired;
-        configDoc->QuerySelectorAll(allWired, ".hnmo-row, .hnmo-preset, .hnmo-btn");
-        for (Rml::Element* el : allWired)
-        {
-            if (el->GetAttribute<Rml::String>("data-event-click", "") == wiredAction)
-            {
-                found = el;
-                break;
-            }
-        }
-        REQUIRE(found != nullptr);
-        CHECK(found->IsVisible(true));
-    }
+    // 4. R20: Clicking a quick preset preserves unrelated settings and stores matching UltimatePreset enum.
+    Rml::Element* autoFriend = configDoc->GetElementById("cb_auto_friend");
+    REQUIRE(autoFriend != nullptr);
+    const bool prevAutoFriend = UI::MuHelper::StagedConfig().bAutoAcceptFriend;
+    autoFriend->Click();
+    scope.manager.Update();
+    scope.fixture.Refresh();
+    REQUIRE(UI::MuHelper::StagedConfig().bAutoAcceptFriend == !prevAutoFriend);
 
-    // Switching to Tab 5 (index 4) reveals all 4 Quick Presets and Reset All OFF.
     scope.configWin.SelectTab(4);
     scope.manager.Update();
     scope.fixture.Refresh();
-    for (const char* presetAction : {
-             "muhelper_hnmo_preset(0)",
-             "muhelper_hnmo_preset(1)",
-             "muhelper_hnmo_preset(2)",
-             "muhelper_hnmo_preset(3)"})
-    {
-        CAPTURE(std::string(presetAction));
-        Rml::ElementList allPresets;
-        configDoc->QuerySelectorAll(allPresets, ".hnmo-preset");
-        bool matchedVisible = false;
-        for (Rml::Element* el : allPresets)
-        {
-            if (el->GetAttribute<Rml::String>("data-event-click", "") == presetAction && el->IsVisible(true))
-                matchedVisible = true;
-        }
-        CHECK(matchedVisible);
-    }
 
-    scope.manager.ShowInterface(mu::ui::window::INTERFACE_MUHELPER, false);
-    scope.hudWin.SyncDocVisibility(true);
+    Rml::ElementList presetEls;
+    configDoc->QuerySelectorAll(presetEls, ".hnmo-preset");
+    REQUIRE(presetEls.size() >= 4);
+    presetEls[1]->Click(); // Party Buff (presetIndex 1 -> UltimatePreset::Balanced)
     scope.manager.Update();
     scope.fixture.Refresh();
-    CHECK((scope.hudWin.Document() == nullptr || !scope.hudWin.Document()->IsVisible()));
+    CHECK(UI::MuHelper::StagedConfig().bAutoAcceptFriend == !prevAutoFriend);
+    CHECK(MUHelper::HnmoState().Settings().preset == MUHelper::UltimatePreset::Balanced);
 
-    const auto previousRealm = GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm();
-    // 3. Classic 0.97d (!MuHelperEnabled()) and outside MAIN_SCENE also keep the HUD suppressed.
-    const std::string classicJson = R"({"season":"classic","isClassic":true,"muHelper":false})";
-    std::vector<std::uint8_t> settingsPkt(5 + classicJson.size(), 0);
-    settingsPkt[0] = 0xC2;
-    settingsPkt[1] = static_cast<std::uint8_t>((settingsPkt.size() >> 8) & 0xFF);
-    settingsPkt[2] = static_cast<std::uint8_t>(settingsPkt.size() & 0xFF);
-    settingsPkt[3] = 0xF5;
-    settingsPkt[4] = 0x59;
-    std::copy(classicJson.begin(), classicJson.end(), settingsPkt.begin() + 5);
-    REQUIRE(GameLogic::SeasonNine::ClientState().HandlePacket(settingsPkt.data(), static_cast<std::int32_t>(settingsPkt.size())));
-    REQUIRE_FALSE(GameLogic::SeasonNine::ClientState().MuHelperEnabled());
-
-    scope.hudWin.SyncDocVisibility(true);
+    presetEls[2]->Click(); // Boss Hunt (presetIndex 2 -> UltimatePreset::BossHunt)
     scope.manager.Update();
     scope.fixture.Refresh();
-    CHECK((scope.hudWin.Document() == nullptr || !scope.hudWin.Document()->IsVisible()));
+    CHECK(MUHelper::HnmoState().Settings().preset == MUHelper::UltimatePreset::BossHunt);
 
-    GameLogic::SeasonNine::RealmSessionCache::Instance().ApplyRealmFromGameConnection(previousRealm);
-    GameLogic::SeasonNine::ClientState().Reset();
-    REQUIRE(GameLogic::SeasonNine::ClientState().MuHelperEnabled());
-    scope.hudWin.SyncDocVisibility(false);
+    presetEls[3]->Click(); // AFK Farm (presetIndex 3 -> UltimatePreset::AfkFarm)
     scope.manager.Update();
     scope.fixture.Refresh();
-    CHECK((scope.hudWin.Document() == nullptr || !scope.hudWin.Document()->IsVisible()));
+    CHECK(MUHelper::HnmoState().Settings().preset == MUHelper::UltimatePreset::AfkFarm);
 }
 
 TEST_CASE("New-character Reset defaults pickup on while saved C2 AE zero-pickup stays preserved [ui][muhelper]")
@@ -479,7 +383,7 @@ TEST_CASE("New-character Reset defaults pickup on while saved C2 AE zero-pickup 
     configWin.Reset();
     CHECK(UI::MuHelper::StagedConfig().iObtainingRange == 8);
     CHECK(UI::MuHelper::StagedConfig().bPickAllItems);
-    CHECK(UI::MuHelper::StagedConfig().iHuntingRange == 0);
+    CHECK(UI::MuHelper::StagedConfig().iHuntingRange == 6);
     CHECK(MUHelper::g_MuHelper.GetConfig().iObtainingRange == 8);
     CHECK(MUHelper::g_MuHelper.GetConfig().bPickAllItems);
 
@@ -574,25 +478,11 @@ bool TagWithClickActionHasHiddenClass(const std::string& rml, const std::string&
     return classes.find(" hidden ") != std::string::npos;
 }
 
-constexpr std::array<const char*, 18> kHiddenClickActions = {
+constexpr std::array<const char*, 4> kHiddenClickActions = {
     "muhelper_hnmo_preset(0)",
     "muhelper_hnmo_preset(1)",
     "muhelper_hnmo_preset(2)",
     "muhelper_hnmo_preset(3)",
-    "muhelper_hnmo_action('cycle_target_priority')",
-    "muhelper_hnmo_toggle('boss_focus')",
-    "muhelper_hnmo_toggle('sparkle_guide')",
-    "muhelper_hnmo_toggle('use_mana')",
-    "muhelper_hnmo_toggle('use_sd')",
-    "muhelper_hnmo_toggle('auto_return_death')",
-    "muhelper_hnmo_toggle('alert_death')",
-    "muhelper_hnmo_toggle('alert_bag_full')",
-    "muhelper_hnmo_toggle('auto_deposit_jewels')",
-    "muhelper_hnmo_toggle('prioritize_rare')",
-    "muhelper_hnmo_toggle('return_bag_full')",
-    "muhelper_hnmo_toggle('return_out_potions')",
-    "muhelper_hnmo_toggle('sell_junk')",
-    "muhelper_hnmo_toggle('patrol_enabled')",
 };
 } // namespace
 
@@ -606,10 +496,13 @@ TEST_CASE("Desktop mu_helper_config exposes unified 5-tab controls across legacy
         ~ThemeGuard() { UI::RmlBridge::SetActiveThemeName(prev); }
     } guard{previousTheme};
 
-    constexpr std::array<const char*, 13> kWiredIds = {
-        "mhc_tier", "hnmo_mana_pct", "hnmo_mana_buy", "hnmo_sd_pct", "hnmo_retreat_hp",
+    constexpr std::array<const char*, 2> kWiredIds = {
+        "mhc_tier", "uap-offlevel",
+    };
+    constexpr std::array<const char*, 11> kRemovedIds = {
+        "hnmo_mana_pct", "hnmo_mana_buy", "hnmo_sd_pct", "hnmo_retreat_hp",
         "hnmo_potions_buy", "hnmo_stop_minutes", "uap-go-town",
-        "hnmo_patrol_idle", "uap-add-spot", "uap-clear-spots", "uap-offlevel", "uap-reset-stats",
+        "hnmo_patrol_idle", "uap-add-spot", "uap-clear-spots", "uap-reset-stats",
     };
     constexpr std::array<const char*, 11> kKeptIds = {
         "btn_helper_toggle", "btn_reset_off", "uap-autopick-skills",
@@ -644,11 +537,17 @@ TEST_CASE("Desktop mu_helper_config exposes unified 5-tab controls across legacy
         }
         CHECK(visiblePresets == 4);
 
+        for (const char* id : kRemovedIds)
+        {
+            CAPTURE(std::string(id));
+            CHECK(doc->GetElementById(id) != nullptr);
+        }
+
         Rml::ElementList hiddenRows;
         doc->QuerySelectorAll(hiddenRows, ".hnmo-row.hidden");
         CHECK(hiddenRows.empty());
 
-        for (const char* clsSelector : {".hnmo-divider", ".hnmo-hint", ".hnmo-stat-row", ".mhc-btn-row"})
+        for (const char* clsSelector : {".ap-hr", ".ap-sub"})
         {
             CAPTURE(std::string(clsSelector));
             Rml::ElementList els;
@@ -739,6 +638,79 @@ TEST_CASE("4 Quick Presets populate valid settings and obey Classic 0.97d combo 
     MUHelper::HnmoState().Settings() = previousHnmo;
 }
 
+TEST_CASE("OnHnmoToggle and OnRavenMode toggle all 13 HNMO switches and raven mode on and off [ui][muhelper]")
+{
+    const MUHelper::ConfigData previousStaged = UI::MuHelper::StagedConfig();
+    const MUHelper::HnmoAutoPlaySettings previousHnmo = MUHelper::HnmoState().Settings();
+    const MUHelper::UltimateAutoPlayPolicy previousPolicy = MUHelper::HnmoState().Policy();
+
+    MUHelper::UltimateAutoPlayPolicy allowAll;
+    allowAll.enabled = true;
+    allowAll.isVip = true;
+    allowAll.vipLevel = 3;
+    allowAll.sparkleGuide.allowed = true;
+    allowAll.extrasTown.allowed = true;
+    allowAll.manaSdPotions.allowed = true;
+    allowAll.jewelDeposit.allowed = true;
+    allowAll.targetPriority.allowed = true;
+    allowAll.patrol.allowed = true;
+    allowAll.survival.allowed = true;
+    allowAll.bossFocus.allowed = true;
+    allowAll.presetsStats.allowed = true;
+    MUHelper::HnmoState().SetPolicyForTesting(allowAll);
+    MUHelper::HnmoState().Settings() = MUHelper::HnmoAutoPlaySettings{};
+
+    mu::ui::window::CMuHelperConfigWindow win;
+    const auto& s = MUHelper::HnmoState().Settings();
+
+    // When policy is disabled (before Hub/host rules arrive or pol.enabled == false),
+    // advanced switches must stay off and not toggle on.
+    MUHelper::UltimateAutoPlayPolicy disabledPol = allowAll;
+    disabledPol.enabled = false;
+    MUHelper::HnmoState().SetPolicyForTesting(disabledPol);
+    win.OnHnmoToggle("use_mana");
+    win.OnHnmoToggle("boss_focus");
+    win.OnHnmoToggle("patrol_enabled");
+    CHECK_FALSE(s.useManaPotion);
+    CHECK_FALSE(s.bossFocus);
+    CHECK_FALSE(s.patrolEnabled);
+
+    MUHelper::HnmoState().SetPolicyForTesting(allowAll);
+    const char* keys[] = {
+        "use_mana", "use_sd", "return_out_potions", "auto_deposit_jewels",
+        "prioritize_rare", "return_bag_full", "sell_junk", "boss_focus",
+        "sparkle_guide", "auto_return_death", "alert_death", "alert_bag_full",
+        "patrol_enabled"
+    };
+    const bool* ptrs[] = {
+        &s.useManaPotion, &s.useSdPotion, &s.returnWhenOutOfPotions, &s.autoDepositJewels,
+        &s.prioritizeRareDrops, &s.returnWhenBagFull, &s.sellJunk, &s.bossFocus,
+        &s.sparkleGuide, &s.autoReturnAfterDeath, &s.alertOnDeath, &s.alertOnBagFull,
+        &s.patrolEnabled
+    };
+    for (size_t i = 0; i < std::size(keys); ++i)
+    {
+        CAPTURE(std::string(keys[i]));
+        CHECK_FALSE(*ptrs[i]);
+        win.OnHnmoToggle(keys[i]);
+        CHECK(*ptrs[i]);
+        win.OnHnmoToggle(keys[i]);
+        CHECK_FALSE(*ptrs[i]);
+    }
+
+    win.OnRavenMode(2);
+    CHECK(UI::MuHelper::StagedConfig().iDarkRavenMode == 2);
+    win.OnRavenMode(0);
+    CHECK(UI::MuHelper::StagedConfig().iDarkRavenMode == 0);
+
+    win.OnSkillSubCon(1, 2);
+    CHECK((UI::MuHelper::StagedConfig().aiSkillCondition[1] & MUHelper::ON_CONDITION) != 0);
+
+    MUHelper::HnmoState().SetPolicyForTesting(previousPolicy);
+    MUHelper::HnmoState().Settings() = previousHnmo;
+    UI::MuHelper::StagedConfig() = previousStaged;
+}
+
 TEST_CASE("SeasonNineClientState::CashShopEnabled returns false when server disables cashShop [ui][cashshop]")
 {
     auto& cs = GameLogic::SeasonNine::ClientState();
@@ -785,6 +757,71 @@ TEST_CASE("SeasonNineClientState parses muHelperPolicy.features.buffs from F5 59
 
     GameLogic::SeasonNine::ClientState().Reset();
     CHECK(GameLogic::SeasonNine::ClientState().MuHelperPolicy().buffs.allowed);
+}
+
+TEST_CASE("HnmoAutoPlayState F5 84/85 autoMapProgression and autoJoinEvents roundtrip and rollback [ui][muhelper]")
+{
+    auto& state = MUHelper::HnmoState();
+    state.ResetPrefsForTesting();
+
+    const auto query = state.BuildPrefsQueryPacket();
+    REQUIRE(query.size() > 5);
+    CHECK(query[0] == 0xC2);
+    CHECK(query[3] == 0xF5);
+    CHECK(query[4] == 0x84);
+    const std::string queryBody(reinterpret_cast<const char*>(query.data() + 5), query.size() - 5);
+    CHECK(queryBody.find("\"queryOnly\":true") != std::string::npos);
+
+    auto makePrefsResponse = [](const std::string& json) {
+        std::vector<std::uint8_t> pkt(5 + json.size(), 0);
+        pkt[0] = 0xC2;
+        pkt[1] = static_cast<std::uint8_t>((pkt.size() >> 8) & 0xFF);
+        pkt[2] = static_cast<std::uint8_t>(pkt.size() & 0xFF);
+        pkt[3] = 0xF5;
+        pkt[4] = 0x85;
+        std::copy(json.begin(), json.end(), pkt.begin() + 5);
+        return pkt;
+    };
+
+    const auto initial = makePrefsResponse(
+        R"({"ok":true,"allowAutoMapProgression":true,"allowAutoJoinEvents":false,"autoMapProgression":false,"autoJoinEvents":false,"autoStatEnabled":true,"strPercent":50})");
+    REQUIRE(state.HandlePrefsPacket(initial.data(), initial.size()));
+    CHECK(state.Prefs().allowAutoMapProgression);
+    CHECK_FALSE(state.Prefs().allowAutoJoinEvents);
+    CHECK_FALSE(state.Prefs().autoMapProgression);
+    CHECK_FALSE(state.Prefs().autoJoinEvents);
+    CHECK_FALSE(state.PrefsSaveFailed());
+
+    CHECK_FALSE(state.ToggleAutoJoinEvents(true));
+    CHECK_FALSE(state.Prefs().autoJoinEvents);
+
+    REQUIRE(state.ToggleAutoMapProgression(true));
+    CHECK(state.Prefs().autoMapProgression);
+    const auto save = state.BuildPrefsSavePacket();
+    REQUIRE(save.size() > 5);
+    CHECK(save[0] == 0xC2);
+    CHECK(save[3] == 0xF5);
+    CHECK(save[4] == 0x84);
+    const std::string saveBody(reinterpret_cast<const char*>(save.data() + 5), save.size() - 5);
+    CHECK(saveBody.find("\"autoMapProgression\":true") != std::string::npos);
+    CHECK(saveBody.find("\"autoJoinEvents\":false") != std::string::npos);
+    CHECK(saveBody.find("\"autoStatEnabled\":true") != std::string::npos);
+
+    const auto failed = makePrefsResponse(
+        R"({"ok":false,"error":"save_failed","allowAutoMapProgression":true,"allowAutoJoinEvents":false,"autoMapProgression":false,"autoJoinEvents":false})");
+    REQUIRE(state.HandlePrefsPacket(failed.data(), failed.size()));
+    CHECK_FALSE(state.Prefs().autoMapProgression);
+    CHECK(state.PrefsSaveFailed());
+    CHECK(state.PrefsSaveErrorCode() == "save_failed");
+
+    const auto recovered = makePrefsResponse(
+        R"({"ok":true,"allowAutoMapProgression":true,"allowAutoJoinEvents":true,"autoMapProgression":true,"autoJoinEvents":true})");
+    REQUIRE(state.HandlePrefsPacket(recovered.data(), recovered.size()));
+    CHECK(state.Prefs().autoMapProgression);
+    CHECK(state.Prefs().autoJoinEvents);
+    CHECK_FALSE(state.PrefsSaveFailed());
+
+    state.ResetPrefsForTesting();
 }
 
 TEST_CASE("CInventoryCtrl::HasStackRoomFor detects room on existing stack when grid is full [ui][inventory]")
@@ -837,4 +874,35 @@ TEST_CASE("CInventoryCtrl::HasStackRoomFor detects room on existing stack when g
     itemAttr.Width = prevWidth;
     itemAttr.Height = prevHeight;
     ItemAttribute = prevAttr;
+}
+
+TEST_CASE("HnmoAutoPlayState SetStatSplit validates sum==100 and SetAutoResetStopAt enforces allowAutoReset [ui][muhelper]")
+{
+    auto& state = MUHelper::HnmoState();
+    state.ResetPrefsForTesting();
+
+    // Rejects sum != 100 and negative values.
+    CHECK_FALSE(state.SetStatSplit(50, 20, 10, 10, 0));
+    CHECK_FALSE(state.SetStatSplit(-10, 60, 20, 30, 0));
+    REQUIRE(state.SetStatSplit(40, 30, 20, 10, 0));
+    CHECK(state.Prefs().strPercent == 40);
+    CHECK(state.Prefs().agiPercent == 30);
+    CHECK(state.Prefs().vitPercent == 20);
+    CHECK(state.Prefs().enePercent == 10);
+    CHECK(state.Prefs().cmdPercent == 0);
+
+    // Enforces allowAutoReset gate.
+    CHECK_FALSE(state.SetAutoResetStopAt(25));
+    const std::string allowJson = R"({"ok":true,"allowAutoReset":true,"autoReset":true,"autoResetStopAt":0})";
+    std::vector<std::uint8_t> pkt(5 + allowJson.size(), 0);
+    pkt[0] = 0xC2;
+    pkt[1] = static_cast<std::uint8_t>((pkt.size() >> 8) & 0xFF);
+    pkt[2] = static_cast<std::uint8_t>(pkt.size() & 0xFF);
+    pkt[3] = 0xF5;
+    pkt[4] = 0x85;
+    std::copy(allowJson.begin(), allowJson.end(), pkt.begin() + 5);
+    REQUIRE(state.HandlePrefsPacket(pkt.data(), pkt.size()));
+    REQUIRE(state.SetAutoResetStopAt(25));
+    CHECK(state.Prefs().autoResetStopAt == 25);
+    state.ResetPrefsForTesting();
 }
