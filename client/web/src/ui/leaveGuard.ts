@@ -35,8 +35,27 @@ export function leavePageReload(): void {
   window.location.reload();
 }
 
-/** Disarms the leave prompt and navigates to `url` (intentional redirect / session end). */
+/** Disarms the leave prompt and navigates to `url` (intentional redirect / session end).
+ * If `url` only changes the `#hash` on the same page, the document is not unloaded, so the guard is re-armed if it was active. */
 export function leavePageTo(url: string): void {
+  const wasActive = active;
+  let sameDocumentHashOnly = false;
+  if (typeof window !== 'undefined' && window.location) {
+    try {
+      const current = new URL(window.location.href);
+      const next = new URL(url, current.href);
+      sameDocumentHashOnly =
+        current.origin === next.origin &&
+        current.pathname === next.pathname &&
+        current.search === next.search &&
+        current.hash !== next.hash;
+    } catch {
+      sameDocumentHashOnly = false;
+    }
+  }
   setLeaveGuardActive(false);
   window.location.href = url;
+  if (sameDocumentHashOnly && wasActive) {
+    setLeaveGuardActive(true);
+  }
 }

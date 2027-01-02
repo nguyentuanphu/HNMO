@@ -51,7 +51,13 @@ test('leaveGuard arms and disarms beforeunload and prevents default when active'
     assert.equal(isLeaveGuardActive(), false);
     assert.equal(listeners.has('beforeunload'), false);
 
+    globalThis.window.location.href = 'https://hnmo.example/index.html';
     setLeaveGuardActive(true);
+    leavePageTo('https://hnmo.example/index.html#ticket=abc');
+    assert.equal(globalThis.window.location.href, 'https://hnmo.example/index.html#ticket=abc');
+    assert.equal(isLeaveGuardActive(), true);
+    assert.equal(listeners.has('beforeunload'), true);
+
     leavePageTo('/index.html?session=ended');
     assert.equal(globalThis.window.location.href, '/index.html?session=ended');
     assert.equal(isLeaveGuardActive(), false);
