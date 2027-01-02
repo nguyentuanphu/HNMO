@@ -138,6 +138,7 @@ import { KanturuGateway } from './ui/kanturuWindow.js';
 import { setUpDuelAndGens, type DuelAndGens } from './ui/duelAndGens.js';
 import { setUpFieldEvents, type FieldEvents } from './ui/fieldEventWindows.js';
 import { RightDockCoordinator, type DockWindowId } from './ui/rightDockCoordinator.js';
+import { QuickCommandWindow } from './ui/quickCommandWindow.js';
 import { MiniMap } from './ui/miniMap.js';
 import { SysMenu, WindowMenu } from './ui/menuWindows.js';
 import { isNewSkill, playNewSkillEffect } from './game/newSkills.js';
@@ -407,6 +408,7 @@ export interface GameState {
   partyWindow?: PartyWindow;
   partyOptions?: PartyOptionsWindow;
   commandWindow?: CommandWindow;
+  quickCommand?: QuickCommandWindow;
   events?: EventSystem;
   instanceEvents?: InstanceEventSystem;
   social?: Social;
@@ -1025,16 +1027,18 @@ window.addEventListener('pointerup', (event) => {
     if (state.commandWindow?.rightClick(event)) { view.dragging = false; return; }
     readAttackKeys(event);
     const target = pickCastTarget(event);
+    // Alt + Right-click on a player (outside Chaos Castle) opens Quick Command without casting.
+    const player = target?.kind === 'monster' ? null : pickCharacter(event, ['player']);
+    if (event.altKey && player && eventOfMap(state.mapNumber ?? null) !== 'chaosCastle') {
+      if (state.quickCommand) void state.quickCommand.open(player, event.clientX, event.clientY);
+      else void state.equipmentInspect?.inspect(player.name);
+      view.dragging = false;
+      return;
+    }
     state.combat.cast(target, target ? { ...target.cell } : pickCell(event));
     // A right click on a player puts the name in the chat's whisper box (UpdateWhisperTargetFromRightClick; not in Chaos Castle).
-    // Alt + Right-click opens Equipment Inspect for that player.
-    const player = target?.kind === 'monster' ? null : pickCharacter(event, ['player']);
     if (player && eventOfMap(state.mapNumber ?? null) !== 'chaosCastle') {
-      if (event.altKey) {
-        void state.equipmentInspect?.inspect(player.name);
-      } else {
-        chat.setWhisperTarget(player.name);
-      }
+      chat.setWhisperTarget(player.name);
     }
   }
   view.dragging = false;
@@ -4253,7 +4257,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       trade: (player) => state.trade?.requestTrade(player.id),
       purchase: (player) => state.personalShop?.requestList(player.id),
       party: (player) => {
-        if (party.members.length > 0 && party.members[0].name !== character.name) { say('You are already in a party', 'error'); return; }
+        if (party.members.length > 0 && party.members[0].name !== character.name) { say(translate('You are already in a party') ?? 'You are already in a party', 'error'); return; }
         party.invite(player);
       },
       whisper: (player) => chat.setWhisperTarget(player.name),
@@ -4272,6 +4276,28 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       addFriend: (player) => { if (state.social?.messenger.serverEnabled) state.social.messenger.addFriend(player.name); },
       follow: (player) => { online.followId = player.id; },
       duel: (player) => state.duelAndGens?.duel.challenge(player),
+    },
+  });
+  state.quickCommand = new QuickCommandWindow({
+    heroCell: () => online.hero.cell,
+    click: () => sounds.click(),
+    onDistanceError: (text) => say(text, 'error'),
+    canInspect: () => Boolean(state.equipmentInspect),
+    actions: {
+      trade: (target) => state.trade?.requestTrade(target.id),
+      buy: (target) => state.personalShop?.requestList(target.id),
+      party: (target) => {
+        const player = online.characters.get(target.id);
+        if (!player) return;
+        if (party.members.length > 0 && party.members[0].name !== character.name) { say(translate('You are already in a party') ?? 'You are already in a party', 'error'); return; }
+        party.invite(player);
+      },
+      follow: (target) => { online.followId = target.id; },
+      duel: (target) => {
+        const player = online.characters.get(target.id);
+        if (player) state.duelAndGens?.duel.challenge(player);
+      },
+      inspect: (target) => { void state.equipmentInspect?.inspect(target.name); },
     },
   });
   coordinator.register('command', {
