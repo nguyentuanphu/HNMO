@@ -316,6 +316,70 @@ public class ClassicOptInMigrationSafetyTests
         }
     }
 
+    /// <summary>Guard test: nobody outside <see cref="ClassicOptInMigration"/> and the three admin pages reads <c>.ClassicOptIn</c> directly.</summary>
+    [Test]
+    public void NoDirectClassicOptInReadsOutsideHelperAndPages()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "server", "src")))
+        {
+            dir = dir.Parent;
+        }
+
+        Assert.That(dir, Is.Not.Null, "Could not locate repository root.");
+        var serverSrc = Path.Combine(dir!.FullName, "server", "src");
+        var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "server/src/GameLogic/PlugIns/ClassicOptInMigration.cs",
+            "server/src/GameLogic/PlayerActions/Items/NpcBuyBackFeaturePlugIn.cs",
+            "server/src/Interfaces/NpcBuyBackContracts.cs",
+            "server/src/Web/AdminPanel/Pages/Market.razor",
+            "server/src/Web/AdminPanel/Pages/Market.razor.cs",
+            "server/src/Web/AdminPanel/Pages/EscrowContracts.razor",
+            "server/src/Web/AdminPanel/Pages/EscrowContracts.razor.cs",
+            "server/src/Web/AdminPanel/Pages/VipManager.razor",
+            "server/src/Web/AdminPanel/Pages/VipManager.razor.cs",
+        };
+
+        var offenders = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(serverSrc, "*.*", SearchOption.AllDirectories))
+        {
+            if (file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                || file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && !file.EndsWith(".razor", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var rel = Path.GetRelativePath(dir.FullName, file).Replace('\\', '/');
+            if (allowed.Contains(rel))
+            {
+                continue;
+            }
+
+            var lines = File.ReadAllLines(file);
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var line = lines[i].Trim();
+                if (line.StartsWith("//", StringComparison.Ordinal) || line.StartsWith("///", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (System.Text.RegularExpressions.Regex.IsMatch(line, @"\.ClassicOptIn\b"))
+                {
+                    offenders.Add($"{rel}:{i + 1}: {line}");
+                }
+            }
+        }
+
+        Assert.That(offenders, Is.Empty, "Use ClassicOptInMigration.IsAllowedForRealm(...) instead of reading .ClassicOptIn directly.");
+    }
+
     private static void TryDelete(string path)
     {
         if (File.Exists(path))
