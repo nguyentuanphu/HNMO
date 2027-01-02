@@ -41,6 +41,7 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
 
     /// <summary>The time of the next run, for each game server: they share this instance.</summary>
     private readonly PerServerSchedule _schedule = new(TimeSpan.FromSeconds(15));
+    private readonly ConcurrentDictionary<string, byte> _resetsInFlight = new(StringComparer.Ordinal);
 
     private int _running;
     private (ResetOptionsConfiguration Configuration, ResetEngine Engine)? _engine;
@@ -352,6 +353,23 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
             return false;
         }
 
+        if (!this._resetsInFlight.TryAdd(subject.CharacterId, 1))
+        {
+            return false;
+        }
+
+        try
+        {
+            return await this.TryDelegatedResetCoreAsync(player, subject, isOnline).ConfigureAwait(false);
+        }
+        finally
+        {
+            this._resetsInFlight.TryRemove(subject.CharacterId, out _);
+        }
+    }
+
+    private async ValueTask<bool> TryDelegatedResetCoreAsync(Player player, ResetSubject subject, bool isOnline)
+    {
         var engine = this.GetEngine();
         var charId = player.SelectedCharacter?.Id ?? Guid.Empty;
 
@@ -553,6 +571,25 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
             return false;
         }
 
+        if (!this._resetsInFlight.TryAdd(subject.CharacterId, 1))
+        {
+            await Show(vietnamese ? "Đang thực hiện reset, vui lòng đợi." : "A reset is already in progress.").ConfigureAwait(false);
+            return false;
+        }
+
+        try
+        {
+            return await this.RunCoreAsync(player, subject, character, relife, vietnamese, Show).ConfigureAwait(false);
+        }
+        finally
+        {
+            this._resetsInFlight.TryRemove(subject.CharacterId, out _);
+        }
+    }
+
+    private async ValueTask<bool> RunCoreAsync(Player player, ResetSubject subject, Character character, bool relife, bool vietnamese, Func<string, ValueTask> show)
+    {
+        var Show = show;
         var engine = this.GetEngine();
         var names = GiftCodesPlugIn.ItemNames(player.GameContext.Configuration);
         var now = DateTime.UtcNow;

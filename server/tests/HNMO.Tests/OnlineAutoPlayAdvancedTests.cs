@@ -306,4 +306,57 @@ public sealed class OnlineAutoPlayAdvancedTests
             HumanLoopAutoPlayService.HubFeatureGateOverrideForTests = null;
         }
     }
+
+    [Test]
+    [Timeout(30_000)]
+    public async ValueTask OnlineAutoReset_ConcurrentWithManualResetOrItself_ResetsAndChargesOnlyOnceAsync()
+    {
+        var (ctx, player, _, gate) = CreateSetup();
+        player.Account!.LoginName = "tester";
+        var cid = player.SelectedCharacter!.Id;
+        player.Attributes!.AddElement(new ConstantElement(1), Stats.IsMuHelperActive);
+        player.Attributes[Stats.Level] = 400;
+        player.Attributes[Stats.Resets] = 0;
+        player.Money = 10_000;
+
+        HumanLoopAutoPlayService.HubFeatureGateOverrideForTests = gate.Object;
+        HumanLoopAutoPlayService.SetCharacterPreferences(cid, new CharacterHumanLoopPreferences(AutoResetEnabled: true));
+        var tempFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-autoreset-race-{Guid.NewGuid():N}.json");
+        var resetPlugIn = new HNMO.GameLogic.PlugIns.ResetOptions.ResetOptionsPlugIn
+        {
+            Configuration = new HNMO.GameLogic.PlugIns.ResetOptions.ResetOptionsConfiguration
+            {
+                FileName = tempFile,
+                MoveHome = false,
+                Tiers = [new HNMO.GameLogic.PlugIns.ResetOptions.ResetTier { FromResets = 0, RequiredLevel = 400, Zen = 3_000 }],
+                Delegated = new HNMO.GameLogic.PlugIns.ResetOptions.DelegatedResetOptions
+                {
+                    Enabled = true,
+                    CheckSeconds = 5,
+                },
+            },
+        };
+        ctx.PlugInManager.RegisterPlugInAtPlugInPoint<HNMO.GameLogic.PlugIns.IPlayerStateChangedPlugIn>(resetPlugIn);
+
+        try
+        {
+            // Fire two Auto Resets and one manual /reset simultaneously.
+            var t1 = resetPlugIn.TryDelegatedResetAsync(player).AsTask();
+            var t2 = resetPlugIn.TryDelegatedResetAsync(player).AsTask();
+            var t3 = resetPlugIn.ResetAsync(player, npc: null).AsTask();
+            var results = await Task.WhenAll(t1, t2, t3).ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(results.Count(r => r), Is.EqualTo(1), "Exactly one reset must succeed when Auto Reset and /reset collide.");
+                Assert.That(player.Attributes[Stats.Resets], Is.EqualTo(1), "Character must only gain 1 reset.");
+                Assert.That(player.Money, Is.EqualTo(7_000), "Zen must only be charged once.");
+                Assert.That(HumanLoopAutoPlayService.IsAutoPlayRunning(player), Is.True);
+            });
+        }
+        finally
+        {
+            HumanLoopAutoPlayService.HubFeatureGateOverrideForTests = null;
+        }
+    }
 }
