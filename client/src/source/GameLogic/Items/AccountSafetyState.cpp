@@ -3,7 +3,9 @@
 
 #include "json.hpp"
 
+#include <chrono>
 #include <cstring>
+#include <limits>
 
 namespace GameLogic::Items
 {
@@ -11,11 +13,21 @@ namespace
 {
 using nlohmann::json;
 
+bool ReadBool(const json& obj, const char* key, bool fallback)
+{
+    if (!obj.contains(key) || !obj[key].is_boolean())
+        return fallback;
+    return obj[key].get<bool>();
+}
+
 int ReadInt(const json& obj, const char* key, int fallback)
 {
-    if (!obj.contains(key) || !obj[key].is_number())
+    if (!obj.contains(key) || !obj[key].is_number_integer())
         return fallback;
-    return obj[key].get<int>();
+    const auto value = obj[key].get<std::int64_t>();
+    if (value < std::numeric_limits<int>::min() || value > std::numeric_limits<int>::max())
+        return fallback;
+    return static_cast<int>(value);
 }
 
 std::string ReadString(const json& obj, const char* key)
@@ -24,7 +36,114 @@ std::string ReadString(const json& obj, const char* key)
         return {};
     return obj[key].get<std::string>();
 }
+
+std::wstring AsciiToWide(const std::string& text)
+{
+    return std::wstring(text.begin(), text.end());
+}
+
+bool ParseTwoDigits(const std::string& s, std::size_t pos, int& out)
+{
+    if (pos + 2 > s.size() || s[pos] < '0' || s[pos] > '9' || s[pos + 1] < '0' || s[pos + 1] > '9')
+        return false;
+    out = (s[pos] - '0') * 10 + (s[pos + 1] - '0');
+    return true;
+}
+
+bool ParseFourDigits(const std::string& s, std::size_t pos, int& out)
+{
+    if (pos + 4 > s.size())
+        return false;
+    int value = 0;
+    for (std::size_t i = 0; i < 4; ++i)
+    {
+        const char ch = s[pos + i];
+        if (ch < '0' || ch > '9')
+            return false;
+        value = value * 10 + (ch - '0');
+    }
+    out = value;
+    return true;
+}
+
+// Howard Hinnant's civil-to-days algorithm (UTC, Gregorian proleptic calendar).
+std::int64_t DaysFromCivil(int year, unsigned month, unsigned day)
+{
+    year -= (month <= 2) ? 1 : 0;
+    const std::int64_t era = (year >= 0 ? year : year - 399) / 400;
+    const auto yoe = static_cast<unsigned>(year - era * 400);
+    const unsigned doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;
+    const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + static_cast<std::int64_t>(doe) - 719468;
+}
 } // namespace
+
+std::optional<std::int64_t> AccountSafetyState::ParseUtcIsoSeconds(const std::string& iso)
+{
+    // Minimum form: "YYYY-MM-DDTHH:MM:SSZ" (20 chars)
+    if (iso.size() < 19 || iso[4] != '-' || iso[7] != '-' || (iso[10] != 'T' && iso[10] != 't' && iso[10] != ' ') ||
+        iso[13] != ':' || iso[16] != ':')
+    {
+        return std::nullopt;
+    }
+
+    int year = 0;
+    int month = 0;
+    int day = 0;
+    int hour = 0;
+    int minute = 0;
+    int second = 0;
+    if (!ParseFourDigits(iso, 0, year) || !ParseTwoDigits(iso, 5, month) || !ParseTwoDigits(iso, 8, day) ||
+        !ParseTwoDigits(iso, 11, hour) || !ParseTwoDigits(iso, 14, minute) || !ParseTwoDigits(iso, 17, second))
+    {
+        return std::nullopt;
+    }
+
+    if (month < 1 || month > 12 || day < 1 || day > 31 || hour < 0 || hour > 23 || minute < 0 || minute > 59 ||
+        second < 0 || second > 59)
+    {
+        return std::nullopt;
+    }
+
+    // Require UTC suffix ("Z" / "z" or "+00:00" / "-00:00"), skipping optional fractional seconds.
+    std::size_t pos = 19;
+    if (pos < iso.size() && iso[pos] == '.')
+    {
+        ++pos;
+        const std::size_t fracStart = pos;
+        while (pos < iso.size() && iso[pos] >= '0' && iso[pos] <= '9')
+            ++pos;
+        if (pos == fracStart)
+            return std::nullopt;
+    }
+    if (pos < iso.size())
+    {
+        const std::string tz = iso.substr(pos);
+        if (tz != "Z" && tz != "z" && tz != "+00:00" && tz != "-00:00")
+            return std::nullopt;
+    }
+    else
+    {
+        return std::nullopt;
+    }
+
+    const std::int64_t days = DaysFromCivil(year, static_cast<unsigned>(month), static_cast<unsigned>(day));
+    return days * 86400LL + hour * 3600LL + minute * 60LL + second;
+}
+
+std::string AccountSafetyState::FormatUtcIsoDisplay(const std::string& iso)
+{
+    if (!ParseUtcIsoSeconds(iso).has_value())
+        return iso;
+    // "YYYY-MM-DD HH:MM UTC"
+    return iso.substr(0, 10) + " " + iso.substr(11, 5) + " UTC";
+}
+
+std::int64_t AccountSafetyState::CurrentUtcEpochSeconds()
+{
+    const auto now = std::chrono::system_clock::now();
+    return std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count();
+}
 
 void AccountSafetyState::Reset()
 {
@@ -33,9 +152,11 @@ void AccountSafetyState::Reset()
     m_entered = false;
     m_itemLockEnabled = false;
     m_itemLockWaitHours = 0;
-    m_graceSeconds = 0;
-    m_graceUntil.clear();
+    m_promptPending = false;
     m_locks.clear();
+    m_gifts.clear();
+    m_event.reset();
+    m_pendingToggle.reset();
 }
 
 bool AccountSafetyState::HandleStatePacket(const std::uint8_t* data, std::size_t size)
@@ -55,32 +176,17 @@ bool AccountSafetyState::HandleStatePacket(const std::uint8_t* data, std::size_t
         return false;
 
     m_received = true;
-    m_hasPin = parsed.value("hasPin", false);
-    m_entered = parsed.value("entered", false);
+    m_hasPin = ReadBool(parsed, "hasPin", false);
+    m_entered = ReadBool(parsed, "entered", false);
 
     m_itemLockEnabled = false;
     m_itemLockWaitHours = 0;
     if (parsed.contains("itemLock") && parsed["itemLock"].is_object())
     {
         const auto& itemLock = parsed["itemLock"];
-        m_itemLockEnabled = itemLock.value("enabled", false);
+        m_itemLockEnabled = ReadBool(itemLock, "enabled", false);
         m_itemLockWaitHours = ReadInt(itemLock, "waitHours", 0);
-        m_graceSeconds = ReadInt(itemLock, "graceSeconds", 0);
     }
-    else
-    {
-        m_graceSeconds = 0;
-    }
-
-    // Additive grace-window fields at top level (ignored when absent on the legacy packet).
-    if (parsed.contains("graceSeconds"))
-        m_graceSeconds = ReadInt(parsed, "graceSeconds", m_graceSeconds);
-    else if (parsed.contains("graceWindowSeconds"))
-        m_graceSeconds = ReadInt(parsed, "graceWindowSeconds", m_graceSeconds);
-
-    m_graceUntil = ReadString(parsed, "graceUntil");
-    if (m_graceUntil.empty())
-        m_graceUntil = ReadString(parsed, "pinGraceUntil");
 
     m_locks.clear();
     if (parsed.contains("locks") && parsed["locks"].is_array())
@@ -101,7 +207,50 @@ bool AccountSafetyState::HandleStatePacket(const std::uint8_t* data, std::size_t
             lock.slot = slot;
             lock.name = ReadString(entry, "name");
             lock.unlockAt = ReadString(entry, "unlockAt");
+            lock.instantUntil = ReadString(entry, "instantUntil");
             m_locks.push_back(std::move(lock));
+        }
+    }
+
+    m_gifts.clear();
+    if (parsed.contains("gifts") && parsed["gifts"].is_array())
+    {
+        for (const auto& entry : parsed["gifts"])
+        {
+            if (!entry.is_object())
+                continue;
+            const std::string storage = ReadString(entry, "storage");
+            if (storage != "vault" && storage != "inventory")
+                continue;
+            const int slot = ReadInt(entry, "slot", -1);
+            if (slot < 0 || slot > 255)
+                continue;
+
+            AccountSafetyGiftMark gift;
+            gift.vault = (storage == "vault");
+            gift.slot = slot;
+            gift.bound = ReadBool(entry, "bound", false);
+            gift.funClone = ReadBool(entry, "funClone", false);
+            m_gifts.push_back(gift);
+        }
+    }
+
+    m_event.reset();
+    m_promptPending = false;
+    if (parsed.contains("event") && parsed["event"].is_object())
+    {
+        const auto& evObj = parsed["event"];
+        AccountSafetyEvent ev;
+        ev.type = ReadString(evObj, "type");
+        ev.action = ReadString(evObj, "action");
+        ev.result = ReadString(evObj, "result");
+        ev.triesLeft = ReadInt(evObj, "triesLeft", 0);
+        ev.until = ReadString(evObj, "until");
+        ev.name = ReadString(evObj, "name");
+        if (!ev.type.empty())
+        {
+            m_promptPending = (ev.type == "prompt" && !m_entered);
+            m_event = std::move(ev);
         }
     }
 
@@ -118,7 +267,39 @@ const AccountSafetyLockEntry* AccountSafetyState::FindLock(bool vault, int slot)
     return nullptr;
 }
 
-AccountSafetyToggleDecision AccountSafetyState::DecideToggle(bool vault, int slot) const
+const AccountSafetyGiftMark* AccountSafetyState::FindGift(bool vault, int slot) const
+{
+    for (const auto& gift : m_gifts)
+    {
+        if (gift.vault == vault && gift.slot == slot)
+            return &gift;
+    }
+    return nullptr;
+}
+
+void AccountSafetyState::QueuePendingToggle(bool vault, int slot)
+{
+    if (slot < 0 || slot > 255)
+        return;
+    m_pendingToggle = PendingAccountSafetyToggle{ vault, slot };
+}
+
+std::optional<PendingAccountSafetyToggle> AccountSafetyState::TakePendingToggle()
+{
+    auto pending = m_pendingToggle;
+    m_pendingToggle.reset();
+    return pending;
+}
+
+bool AccountSafetyState::ConsumePromptEvent()
+{
+    if (!m_promptPending)
+        return false;
+    m_promptPending = false;
+    return true;
+}
+
+AccountSafetyToggleDecision AccountSafetyState::DecideToggle(bool vault, int slot, std::int64_t nowEpochSeconds) const
 {
     if (!m_received)
         return AccountSafetyToggleDecision::RequestState;
@@ -128,15 +309,90 @@ AccountSafetyToggleDecision AccountSafetyState::DecideToggle(bool vault, int slo
         return AccountSafetyToggleDecision::FeatureOff;
 
     if (lock == nullptr)
-        return AccountSafetyToggleDecision::SendLock;
+        return AccountSafetyToggleDecision::ConfirmLock;
 
     if (!lock->unlockAt.empty())
-        return AccountSafetyToggleDecision::SendCancelUnlock;
+        return AccountSafetyToggleDecision::ConfirmCancelUnlock;
+
+    bool instantAvailable = false;
+    if (!lock->instantUntil.empty())
+    {
+        const auto instantEpoch = ParseUtcIsoSeconds(lock->instantUntil);
+        if (instantEpoch.has_value() && *instantEpoch > nowEpochSeconds)
+            instantAvailable = true;
+    }
+
+    if (instantAvailable)
+        return m_hasPin ? AccountSafetyToggleDecision::PromptPinThenUnlockInstant
+                        : AccountSafetyToggleDecision::SendUnlockInstantNoPin;
 
     if (m_hasPin)
         return AccountSafetyToggleDecision::PromptPinThenUnlock;
 
     return AccountSafetyToggleDecision::SendUnlockNoPin;
+}
+
+AccountSafetyToggleDecision AccountSafetyState::DecideToggle(bool vault, int slot) const
+{
+    return DecideToggle(vault, slot, CurrentUtcEpochSeconds());
+}
+
+std::vector<AccountSafetyTooltipLine> AccountSafetyState::BuildTooltipLines(bool vault, int slot, bool isVietnamese) const
+{
+    const AccountSafetyLockEntry* lock = FindLock(vault, slot);
+    const AccountSafetyGiftMark* gift = FindGift(vault, slot);
+    if (lock == nullptr && gift == nullptr)
+        return {};
+
+    std::vector<AccountSafetyTooltipLine> lines;
+    if (gift != nullptr)
+    {
+        lines.push_back({ true, L"\n", AccountSafetyTooltipColor::White });
+        if (gift->funClone)
+        {
+            lines.push_back({ false, L"[Fun/Clone]", AccountSafetyTooltipColor::Aqua });
+        }
+        if (!gift->funClone || gift->bound)
+        {
+            if (gift->bound)
+            {
+                lines.push_back({
+                    false,
+                    isVietnamese ? L"Qu\x00E0 t\x1EB7ng (kh\x00F3a)" : L"Gift (bound)",
+                    AccountSafetyTooltipColor::Yellow,
+                });
+            }
+            else
+            {
+                lines.push_back({
+                    false,
+                    isVietnamese ? L"Qu\x00E0 t\x1EB7ng" : L"Gift",
+                    AccountSafetyTooltipColor::Aqua,
+                });
+            }
+        }
+    }
+
+    if (lock != nullptr)
+    {
+        lines.push_back({ true, L"\n", AccountSafetyTooltipColor::White });
+        lines.push_back({
+            false,
+            isVietnamese ? L"\x0110\x00E3 kh\x00F3a (b\x1EA3o v\x1EC7 t\x00E0i kho\x1EA3n)" : L"Locked (account safety)",
+            AccountSafetyTooltipColor::Red,
+        });
+        if (!lock->unlockAt.empty())
+        {
+            const std::wstring formatted = AsciiToWide(FormatUtcIsoDisplay(lock->unlockAt));
+            lines.push_back({
+                false,
+                (isVietnamese ? L"M\x1EDF kh\x00F3a l\x00FAc " : L"Unlocks at ") + formatted,
+                AccountSafetyTooltipColor::Yellow,
+            });
+        }
+    }
+
+    return lines;
 }
 
 AccountSafetyState& AccountSafety()

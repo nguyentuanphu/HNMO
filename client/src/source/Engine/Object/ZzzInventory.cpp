@@ -51,6 +51,8 @@
 #include <cstring>
 #include "Data/GameData/ItemData/ItemModelSlots.h"
 #include "Data/GameData/ItemData/ItemDatabase.h"
+#include "Data/GameConfig/GameConfig.h"
+#include "GameLogic/Items/AccountSafetyState.h"
 #include "GameLogic/Items/ItemNameParts.h"
 #include "Data/GameData/ItemData/ItemDescriptionPlaceholders.h"
 #include "Data/GameData/ItemData/ItemTooltipLines.h"
@@ -2372,6 +2374,62 @@ static ItemTooltipBuild BuildItemTooltipText(const ITEM* ip, bool Sell, int Inve
         TextNum = g_csItemOption.RenderSetOptionListInItem(ip, TextNum, bThisisEquippedItem);
 
         TextNum = g_SocketItemMgr.AttachToolTipForSocketItem(ip, TextNum);
+
+        auto appendSafetyLines = [&](bool vault, int slot)
+        {
+            if (slot < 0)
+                return;
+            const auto safetyLines = GameLogic::Items::AccountSafety().BuildTooltipLines(
+                vault, slot, GameConfig::GetInstance().IsVietnamese());
+            for (const auto& entry : safetyLines)
+            {
+                if (TextNum >= MaxTextListRows)
+                    break;
+                if (entry.spacer)
+                {
+                    mu_swprintf(TextList[TextNum], L"\n");
+                    TextListColor[TextNum] = TEXT_COLOR_WHITE;
+                    TextBold[TextNum] = false;
+                    ++TextNum;
+                    continue;
+                }
+                mu_swprintf(TextList[TextNum], L"%.*ls", static_cast<int>(std::size(TextList[0]) - 1), entry.text.c_str());
+                switch (entry.color)
+                {
+                case GameLogic::Items::AccountSafetyTooltipColor::Aqua:
+                    TextListColor[TextNum] = TEXT_COLOR_GREEN_BLUE;
+                    break;
+                case GameLogic::Items::AccountSafetyTooltipColor::Yellow:
+                    TextListColor[TextNum] = TEXT_COLOR_YELLOW;
+                    break;
+                case GameLogic::Items::AccountSafetyTooltipColor::Red:
+                    TextListColor[TextNum] = TEXT_COLOR_RED;
+                    break;
+                default:
+                    TextListColor[TextNum] = TEXT_COLOR_WHITE;
+                    break;
+                }
+                TextBold[TextNum] = false;
+                ++TextNum;
+            }
+        };
+
+        if (mu::ui::window::CMyInventory* inventory = g_pMyInventory;
+            inventory != nullptr && inventory->GetInventoryCtrl() != nullptr)
+        {
+            if (const ITEM* found = inventory->GetInventoryCtrl()->FindItemByKey(ip->Key))
+            {
+                appendSafetyLines(false, inventory->GetInventoryCtrl()->GetIndexByItem(found));
+            }
+        }
+        if (mu::ui::window::CStorageInventory* storage = g_pStorageInventory;
+            storage != nullptr && storage->GetInventoryCtrl() != nullptr)
+        {
+            if (const ITEM* found = storage->GetInventoryCtrl()->FindItemByKey(ip->Key))
+            {
+                appendSafetyLines(true, storage->GetInventoryCtrl()->GetIndexByItem(found));
+            }
+        }
     }
 
     return ItemTooltipBuild::Lines;

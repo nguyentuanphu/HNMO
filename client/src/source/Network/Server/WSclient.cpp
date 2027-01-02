@@ -14114,7 +14114,10 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         }
         else if (!bIsC1C3 && subcode == 0x21)
         {
-            GameLogic::Items::AccountSafety().HandleStatePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+            if (GameLogic::Items::AccountSafety().HandleStatePacket(ReceiveBuffer, static_cast<std::size_t>(Size)))
+            {
+                mu::ui::window::HandleAccountSafetyStateUpdated();
+            }
         }
         else if (!bIsC1C3 && subcode == 0x29)
         {

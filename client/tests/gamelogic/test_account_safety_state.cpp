@@ -1,4 +1,5 @@
-// Desktop account safety state parsing (C2 F5 21) and Alt+RIGHT click toggle decisions (N127).
+// Desktop account safety state parsing (C2 F5 21), safe JSON typing, instantUntil window,
+// confirmation decisions, pending toggle replay, prompt event, and tooltip lines (N127).
 #include "stdafx.h"
 
 #include "doctest.h"
@@ -13,6 +14,7 @@ namespace
 {
 using GameLogic::Items::AccountSafetyState;
 using GameLogic::Items::AccountSafetyToggleDecision;
+using GameLogic::Items::AccountSafetyTooltipColor;
 
 std::vector<std::uint8_t> StatePacket(const std::string& json)
 {
@@ -30,15 +32,73 @@ std::vector<std::uint8_t> StatePacket(const std::string& json)
 }
 } // namespace
 
-TEST_CASE("account safety toggle asks for state before first snapshot")
+TEST_CASE("account safety queues pending toggle before first snapshot and replays after state arrives")
 {
     AccountSafetyState state;
     CHECK_FALSE(state.HasState());
     CHECK(state.DecideToggle(false, 12) == AccountSafetyToggleDecision::RequestState);
     CHECK(state.DecideToggle(true, 0) == AccountSafetyToggleDecision::RequestState);
+
+    state.QueuePendingToggle(true, 7);
+    REQUIRE(state.HasPendingToggle());
+
+    const auto packet = StatePacket(R"({
+        "v": 1,
+        "enabled": true,
+        "hasPin": true,
+        "entered": false,
+        "itemLock": { "enabled": true, "waitHours": 24 },
+        "locks": []
+    })");
+    REQUIRE(state.HandleStatePacket(packet.data(), packet.size()));
+
+    const auto pending = state.TakePendingToggle();
+    REQUIRE(pending.has_value());
+    CHECK(pending->vault);
+    CHECK(pending->slot == 7);
+    CHECK_FALSE(state.HasPendingToggle());
+    CHECK_FALSE(state.TakePendingToggle().has_value());
+
+    CHECK(state.DecideToggle(pending->vault, pending->slot) == AccountSafetyToggleDecision::ConfirmLock);
 }
 
-TEST_CASE("account safety parses legacy C2 F5 21 state and decides toggles")
+TEST_CASE("account safety safely handles wrong JSON field types without throwing")
+{
+    AccountSafetyState state;
+    const auto packet = StatePacket(R"({
+        "v": "1",
+        "hasPin": "yes",
+        "entered": 123,
+        "itemLock": { "enabled": "true", "waitHours": "24" },
+        "locks": [
+            { "storage": "inventory", "slot": "12", "name": 999, "instantUntil": 12345 },
+            { "storage": "vault", "slot": 4, "name": "Kris", "unlockAt": false, "instantUntil": null },
+            "bad-entry"
+        ],
+        "gifts": [
+            { "storage": "vault", "slot": 4, "bound": "yes", "funClone": 1 }
+        ],
+        "event": { "type": 42, "triesLeft": "3" }
+    })");
+
+    REQUIRE(state.HandleStatePacket(packet.data(), packet.size()));
+    CHECK(state.HasState());
+    CHECK_FALSE(state.HasPin());
+    CHECK_FALSE(state.PinEntered());
+    CHECK_FALSE(state.IsItemLockEnabled());
+    CHECK(state.ItemLockWaitHours() == 0);
+    REQUIRE(state.Locks().size() == 1);
+    CHECK(state.Locks()[0].slot == 4);
+    CHECK(state.Locks()[0].name == "Kris");
+    CHECK(state.Locks()[0].unlockAt.empty());
+    CHECK(state.Locks()[0].instantUntil.empty());
+    REQUIRE(state.Gifts().size() == 1);
+    CHECK_FALSE(state.Gifts()[0].bound);
+    CHECK_FALSE(state.Gifts()[0].funClone);
+    CHECK_FALSE(state.ConsumePromptEvent());
+}
+
+TEST_CASE("account safety parses C2 F5 21 state and requires confirmation for lock and cancel-unlock")
 {
     AccountSafetyState state;
     const auto packet = StatePacket(R"({
@@ -59,15 +119,50 @@ TEST_CASE("account safety parses legacy C2 F5 21 state and decides toggles")
     CHECK_FALSE(state.PinEntered());
     CHECK(state.IsItemLockEnabled());
     CHECK(state.ItemLockWaitHours() == 24);
-    CHECK(state.GraceWindowSeconds() == 0);
-    CHECK(state.GraceUntil().empty());
 
-    // Unlocked item -> LockItem
-    CHECK(state.DecideToggle(false, 13) == AccountSafetyToggleDecision::SendLock);
+    // Unlocked item -> confirm with item name + waitHours before sending LockItem
+    CHECK(state.DecideToggle(false, 13) == AccountSafetyToggleDecision::ConfirmLock);
     // Locked item with PIN -> prompt 4-digit PIN then UnlockItem
     CHECK(state.DecideToggle(false, 12) == AccountSafetyToggleDecision::PromptPinThenUnlock);
-    // Locked item with pending unlockAt -> LockItem again cancels waiting unlock
-    CHECK(state.DecideToggle(true, 3) == AccountSafetyToggleDecision::SendCancelUnlock);
+    // Locked item with pending unlockAt -> confirm "Keep waiting" / "Cancel unlocking" before LockItem
+    CHECK(state.DecideToggle(true, 3) == AccountSafetyToggleDecision::ConfirmCancelUnlock);
+}
+
+TEST_CASE("account safety handles instantUntil within and past first 10 minutes")
+{
+    const auto nowOpt = AccountSafetyState::ParseUtcIsoSeconds("2027-01-02T12:05:00Z");
+    const auto afterOpt = AccountSafetyState::ParseUtcIsoSeconds("2027-01-02T12:15:00Z");
+    REQUIRE(nowOpt.has_value());
+    REQUIRE(afterOpt.has_value());
+
+    AccountSafetyState withPin;
+    const auto pinPacket = StatePacket(R"({
+        "v": 1,
+        "hasPin": true,
+        "itemLock": { "enabled": true, "waitHours": 24 },
+        "locks": [
+            { "storage": "inventory", "slot": 12, "name": "Kris", "instantUntil": "2027-01-02T12:10:00Z" },
+            { "storage": "vault", "slot": 3, "name": "Shield", "unlockAt": "2027-01-03T12:00:00Z", "instantUntil": "2027-01-02T12:10:00Z" }
+        ]
+    })");
+    REQUIRE(withPin.HandleStatePacket(pinPacket.data(), pinPacket.size()));
+    CHECK(withPin.DecideToggle(false, 12, *nowOpt) == AccountSafetyToggleDecision::PromptPinThenUnlockInstant);
+    CHECK(withPin.DecideToggle(false, 12, *afterOpt) == AccountSafetyToggleDecision::PromptPinThenUnlock);
+    // unlockAt takes precedence over instantUntil.
+    CHECK(withPin.DecideToggle(true, 3, *nowOpt) == AccountSafetyToggleDecision::ConfirmCancelUnlock);
+
+    AccountSafetyState noPin;
+    const auto noPinPacket = StatePacket(R"({
+        "v": 1,
+        "hasPin": false,
+        "itemLock": { "enabled": true, "waitHours": 24 },
+        "locks": [
+            { "storage": "inventory", "slot": 12, "name": "Kris", "instantUntil": "2027-01-02T12:10:00Z" }
+        ]
+    })");
+    REQUIRE(noPin.HandleStatePacket(noPinPacket.data(), noPinPacket.size()));
+    CHECK(noPin.DecideToggle(false, 12, *nowOpt) == AccountSafetyToggleDecision::SendUnlockInstantNoPin);
+    CHECK(noPin.DecideToggle(false, 12, *afterOpt) == AccountSafetyToggleDecision::SendUnlockNoPin);
 }
 
 TEST_CASE("account safety allows unlocking without PIN and reports feature off")
@@ -89,29 +184,54 @@ TEST_CASE("account safety allows unlocking without PIN and reports feature off")
     CHECK(state.DecideToggle(true, 7) == AccountSafetyToggleDecision::SendUnlockNoPin);
 }
 
-TEST_CASE("account safety accepts additive grace-window fields without breaking legacy shape")
+TEST_CASE("account safety builds tooltip lines for locks and gift marks and consumes prompt event")
 {
     AccountSafetyState state;
     const auto packet = StatePacket(R"({
-        "v": 2,
+        "v": 1,
         "hasPin": true,
-        "entered": true,
-        "graceWindowSeconds": 300,
-        "pinGraceUntil": "2027-01-02T12:15:00Z",
-        "itemLock": { "enabled": true, "waitHours": 12 },
-        "locks": []
+        "entered": false,
+        "itemLock": { "enabled": true, "waitHours": 24 },
+        "locks": [
+            { "storage": "vault", "slot": 3, "name": "Dragon Armor", "unlockAt": "2027-01-03T12:00:00Z" }
+        ],
+        "gifts": [
+            { "storage": "vault", "slot": 3, "bound": true, "funClone": true },
+            { "storage": "inventory", "slot": 12, "bound": false }
+        ],
+        "event": { "type": "prompt", "action": "trade" }
     })");
 
     REQUIRE(state.HandleStatePacket(packet.data(), packet.size()));
-    CHECK(state.PinEntered());
-    CHECK(state.GraceWindowSeconds() == 300);
-    CHECK(state.GraceUntil() == "2027-01-02T12:15:00Z");
+    CHECK(state.ConsumePromptEvent());
+    CHECK_FALSE(state.ConsumePromptEvent());
+
+    const auto vaultLines = state.BuildTooltipLines(true, 3, false);
+    // spacer, [Fun/Clone], Gift (bound), spacer, Locked (account safety), Unlocks at ...
+    REQUIRE(vaultLines.size() == 6);
+    CHECK(vaultLines[0].spacer);
+    CHECK(vaultLines[1].text == L"[Fun/Clone]");
+    CHECK(vaultLines[1].color == AccountSafetyTooltipColor::Aqua);
+    CHECK(vaultLines[2].text == L"Gift (bound)");
+    CHECK(vaultLines[2].color == AccountSafetyTooltipColor::Yellow);
+    CHECK(vaultLines[3].spacer);
+    CHECK(vaultLines[4].text == L"Locked (account safety)");
+    CHECK(vaultLines[4].color == AccountSafetyTooltipColor::Red);
+    CHECK(vaultLines[5].text == L"Unlocks at 2027-01-03 12:00 UTC");
+    CHECK(vaultLines[5].color == AccountSafetyTooltipColor::Yellow);
+
+    const auto invLines = state.BuildTooltipLines(false, 12, false);
+    REQUIRE(invLines.size() == 2);
+    CHECK(invLines[0].spacer);
+    CHECK(invLines[1].text == L"Gift");
+    CHECK(invLines[1].color == AccountSafetyTooltipColor::Aqua);
 
     state.Reset();
     CHECK_FALSE(state.HasState());
     CHECK(state.Locks().empty());
-    CHECK(state.GraceWindowSeconds() == 0);
-    CHECK(state.GraceUntil().empty());
+    CHECK(state.Gifts().empty());
+    CHECK_FALSE(state.HasPendingToggle());
+    CHECK_FALSE(state.ConsumePromptEvent());
 }
 
 TEST_CASE("account safety rejects invalid packets")

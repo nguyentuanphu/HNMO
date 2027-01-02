@@ -951,7 +951,27 @@ int mu::ui::window::CInventoryCtrl::GetEmptySlotCount()
 
 namespace
 {
-    void ShowItemLockPinDialog(bool vault, BYTE slot)
+    std::wstring ResolveSafetyItemName(bool vault, int slot)
+    {
+        auto* grid = vault
+            ? (g_pStorageInventory != nullptr ? g_pStorageInventory->GetInventoryCtrl() : nullptr)
+            : (g_pMyInventory != nullptr ? g_pMyInventory->GetInventoryCtrl() : nullptr);
+        if (grid != nullptr)
+        {
+            if (const ITEM* item = grid->FindItem(slot))
+            {
+                return GetItemNameText(item->Type, (item->Level >> 3) & 0xF, item);
+            }
+        }
+        if (const auto* lock = GameLogic::Items::AccountSafety().FindLock(vault, slot);
+            lock != nullptr && !lock->name.empty())
+        {
+            return std::wstring(lock->name.begin(), lock->name.end());
+        }
+        return GameConfig::GetInstance().IsVietnamese() ? L"vật phẩm này" : L"this item";
+    }
+
+    void ShowAccountSafetyPinDialog(HnmoAccountSafetyActionType action, bool vault, BYTE slot, bool instantUnlock)
     {
         if (g_pGenericConfirmDialog == nullptr)
         {
@@ -961,16 +981,33 @@ namespace
         const bool isVi = GameConfig::GetInstance().IsVietnamese();
         GenericDialogConfig cfg;
         cfg.showCancel = true;
-        cfg.lines = {
-            { isVi ? L"Mở khóa vật phẩm" : L"Unlock the item", false },
-            { isVi ? L"Nhập mã số nhà kho gồm 4 chữ số" : L"Choose 4 digits for password", false },
-        };
+        if (action == HnmoAccountSafetyActionType::EnterPin)
+        {
+            cfg.lines = {
+                { isVi ? L"Mật khẩu cấp 2" : L"Second password", false },
+                { isVi ? L"Nhập mã số gồm 4 chữ số" : L"Choose 4 digits for password", false },
+            };
+        }
+        else if (instantUnlock)
+        {
+            cfg.lines = {
+                { isVi ? L"Mở khóa ngay vật phẩm" : L"Unlock the item immediately", false },
+                { isVi ? L"Nhập mã số gồm 4 chữ số" : L"Choose 4 digits for password", false },
+            };
+        }
+        else
+        {
+            cfg.lines = {
+                { isVi ? L"Mở khóa vật phẩm" : L"Unlock the item", false },
+                { isVi ? L"Nhập mã số nhà kho gồm 4 chữ số" : L"Choose 4 digits for password", false },
+            };
+        }
         cfg.input = GenericDialogConfig::InputField{};
         cfg.input->mode = GenericDialogConfig::InputField::Mode::NumericKeypad;
         cfg.input->maxLength = 4;
         cfg.tallPanel = true;
         cfg.tag = "hnmo-safety-pin";
-        cfg.onPrimary = [vault, slot]
+        cfg.onPrimary = [action, vault, slot]
         {
             const std::wstring strText = g_pGenericConfirmDialog->GetInputText();
             if (strText.size() != 4 ||
@@ -983,10 +1020,95 @@ namespace
             {
                 const auto pin = static_cast<uint16_t>(_wtoi(strText.c_str()));
                 SocketClient->ToGameServer()->SendHnmoAccountSafetyAction(
-                    HnmoAccountSafetyActionType::UnlockItem,
+                    action,
                     vault ? 1 : 0,
                     slot,
                     pin);
+            }
+        };
+        g_pGenericConfirmDialog->Show(std::move(cfg));
+    }
+
+    void ShowConfirmLockItemDialog(bool vault, BYTE slot, int waitHours)
+    {
+        if (g_pGenericConfirmDialog == nullptr)
+        {
+            return;
+        }
+
+        const bool isVi = GameConfig::GetInstance().IsVietnamese();
+        const std::wstring itemName = ResolveSafetyItemName(vault, slot);
+        const std::wstring waitText = std::to_wstring(waitHours);
+
+        GenericDialogConfig cfg;
+        cfg.title = isVi ? L"Khóa vật phẩm" : L"Lock item";
+        cfg.primaryLabel = isVi ? L"Khóa" : L"Lock";
+        cfg.showCancel = true;
+        cfg.cancelLabel = isVi ? L"Hủy" : L"Cancel";
+        if (waitHours > 0)
+        {
+            cfg.lines = {
+                { isVi ? (L"Bạn muốn khóa \"" + itemName + L"\"?")
+                       : (L"Lock \"" + itemName + L"\"?"), false },
+                { isVi ? (L"Sau 10 phút đầu, mở khóa sẽ phải chờ " + waitText + L" giờ.")
+                       : (L"After the first 10 minutes, unlocking takes " + waitText + L" hour(s)."), false },
+            };
+        }
+        else
+        {
+            cfg.lines = {
+                { isVi ? (L"Bạn muốn khóa \"" + itemName + L"\"?")
+                       : (L"Lock \"" + itemName + L"\"?"), false },
+            };
+        }
+        cfg.tag = "hnmo-safety-lock-confirm";
+        cfg.onPrimary = [vault, slot]
+        {
+            if (SocketClient != nullptr && SocketClient->ToGameServer() != nullptr)
+            {
+                SocketClient->ToGameServer()->SendHnmoAccountSafetyAction(
+                    HnmoAccountSafetyActionType::LockItem,
+                    vault ? 1 : 0,
+                    slot,
+                    0xFFFF);
+            }
+        };
+        g_pGenericConfirmDialog->Show(std::move(cfg));
+    }
+
+    void ShowConfirmCancelUnlockDialog(bool vault, BYTE slot, const std::string& unlockAt)
+    {
+        if (g_pGenericConfirmDialog == nullptr)
+        {
+            return;
+        }
+
+        const bool isVi = GameConfig::GetInstance().IsVietnamese();
+        const std::wstring itemName = ResolveSafetyItemName(vault, slot);
+        const std::string displayUtc = GameLogic::Items::AccountSafetyState::FormatUtcIsoDisplay(unlockAt);
+        const std::wstring displayW(displayUtc.begin(), displayUtc.end());
+
+        GenericDialogConfig cfg;
+        cfg.title = isVi ? L"Đang chờ mở khóa" : L"Unlock pending";
+        cfg.primaryLabel = isVi ? L"Hủy mở khóa" : L"Cancel unlocking";
+        cfg.showCancel = true;
+        cfg.cancelLabel = isVi ? L"Tiếp tục chờ" : L"Keep waiting";
+        cfg.lines = {
+            { isVi ? (L"\"" + itemName + L"\" sẽ mở khóa lúc " + displayW + L".")
+                   : (L"\"" + itemName + L"\" unlocks at " + displayW + L"."), false },
+            { isVi ? L"Bạn muốn tiếp tục chờ hay hủy mở khóa?"
+                   : L"Keep waiting or cancel unlocking?", false },
+        };
+        cfg.tag = "hnmo-safety-cancel-unlock";
+        cfg.onPrimary = [vault, slot]
+        {
+            if (SocketClient != nullptr && SocketClient->ToGameServer() != nullptr)
+            {
+                SocketClient->ToGameServer()->SendHnmoAccountSafetyAction(
+                    HnmoAccountSafetyActionType::LockItem,
+                    vault ? 1 : 0,
+                    slot,
+                    0xFFFF);
             }
         };
         g_pGenericConfirmDialog->Show(std::move(cfg));
@@ -1000,10 +1122,12 @@ namespace
         }
 
         const bool vault = (storageType == STORAGE_TYPE::VAULT);
-        const auto decision = GameLogic::Items::AccountSafety().DecideToggle(vault, slot);
+        auto& safety = GameLogic::Items::AccountSafety();
+        const auto decision = safety.DecideToggle(vault, slot);
         switch (decision)
         {
         case GameLogic::Items::AccountSafetyToggleDecision::RequestState:
+            safety.QueuePendingToggle(vault, slot);
             if (SocketClient != nullptr && SocketClient->ToGameServer() != nullptr)
             {
                 SocketClient->ToGameServer()->SendHnmoAccountSafetyRequest();
@@ -1016,18 +1140,17 @@ namespace
                 isVi ? L"Server này chưa bật khóa vật phẩm." : L"The item lock isn't on for this server.");
             break;
         }
-        case GameLogic::Items::AccountSafetyToggleDecision::SendLock:
-        case GameLogic::Items::AccountSafetyToggleDecision::SendCancelUnlock:
-            if (SocketClient != nullptr && SocketClient->ToGameServer() != nullptr)
-            {
-                SocketClient->ToGameServer()->SendHnmoAccountSafetyAction(
-                    HnmoAccountSafetyActionType::LockItem,
-                    vault ? 1 : 0,
-                    static_cast<BYTE>(slot),
-                    0xFFFF);
-            }
+        case GameLogic::Items::AccountSafetyToggleDecision::ConfirmLock:
+            ShowConfirmLockItemDialog(vault, static_cast<BYTE>(slot), safety.ItemLockWaitHours());
             break;
+        case GameLogic::Items::AccountSafetyToggleDecision::ConfirmCancelUnlock:
+        {
+            const auto* lock = safety.FindLock(vault, slot);
+            ShowConfirmCancelUnlockDialog(vault, static_cast<BYTE>(slot), lock != nullptr ? lock->unlockAt : std::string{});
+            break;
+        }
         case GameLogic::Items::AccountSafetyToggleDecision::SendUnlockNoPin:
+        case GameLogic::Items::AccountSafetyToggleDecision::SendUnlockInstantNoPin:
             if (SocketClient != nullptr && SocketClient->ToGameServer() != nullptr)
             {
                 SocketClient->ToGameServer()->SendHnmoAccountSafetyAction(
@@ -1038,11 +1161,29 @@ namespace
             }
             break;
         case GameLogic::Items::AccountSafetyToggleDecision::PromptPinThenUnlock:
-            ShowItemLockPinDialog(vault, static_cast<BYTE>(slot));
+            ShowAccountSafetyPinDialog(HnmoAccountSafetyActionType::UnlockItem, vault, static_cast<BYTE>(slot), false);
+            break;
+        case GameLogic::Items::AccountSafetyToggleDecision::PromptPinThenUnlockInstant:
+            ShowAccountSafetyPinDialog(HnmoAccountSafetyActionType::UnlockItem, vault, static_cast<BYTE>(slot), true);
             break;
         }
     }
 } // namespace
+
+void mu::ui::window::HandleAccountSafetyStateUpdated()
+{
+    auto& safety = GameLogic::Items::AccountSafety();
+    if (safety.ConsumePromptEvent())
+    {
+        ShowAccountSafetyPinDialog(HnmoAccountSafetyActionType::EnterPin, false, 0, false);
+    }
+    if (const auto pending = safety.TakePendingToggle(); pending.has_value())
+    {
+        HandleAccountSafetyAltRightClick(
+            pending->vault ? STORAGE_TYPE::VAULT : STORAGE_TYPE::INVENTORY,
+            pending->slot);
+    }
+}
 
 bool mu::ui::window::CInventoryCtrl::UpdateMouseEvent()
 {
