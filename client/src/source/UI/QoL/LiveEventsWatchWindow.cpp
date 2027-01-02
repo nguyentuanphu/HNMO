@@ -52,24 +52,15 @@ std::string SafeJsonStr(const json& obj, const char* key, const std::string& fal
     return fallback;
 }
 
+bool HasJsonInt(const json& obj, const char* key)
+{
+    return obj.contains(key) && obj[key].is_number_integer();
+}
+
 int SafeJsonInt(const json& obj, const char* key, int fallback = 0)
 {
-    if (obj.contains(key) && obj[key].is_number_integer())
+    if (HasJsonInt(obj, key))
         return obj[key].get<int>();
-    return fallback;
-}
-
-float SafeJsonFloat(const json& obj, const char* key, float fallback = 0.f)
-{
-    if (obj.contains(key) && obj[key].is_number())
-        return obj[key].get<float>();
-    return fallback;
-}
-
-bool SafeJsonBool(const json& obj, const char* key, bool fallback = false)
-{
-    if (obj.contains(key) && obj[key].is_boolean())
-        return obj[key].get<bool>();
     return fallback;
 }
 } // namespace
@@ -87,6 +78,7 @@ std::string CLiveEventsWatchWindow::BuildRoomsUrl(std::string_view realm)
     return "/portal/live-events/rooms?realm=" + UrlEncodeComponent(realm);
 }
 
+// Note: `/portal/live-events/spectate` requires the authenticated website session cookie and same-origin header.
 std::string CLiveEventsWatchWindow::BuildSpectateWsUrl(
     std::string_view baseUrl,
     std::string_view realm,
@@ -101,10 +93,41 @@ std::string CLiveEventsWatchWindow::BuildSpectateWsUrl(
     else if (origin.rfind("http://", 0) == 0)
         origin.replace(0, 7, "ws://");
 
-    std::string url = origin + "/portal/live-events/rooms/" + UrlEncodeComponent(roomId) + "/stream";
-    if (!realm.empty())
-        url += "?realm=" + UrlEncodeComponent(realm);
+    std::string url = origin + "/portal/live-events/spectate";
+    bool hasQuery = false;
+    auto appendParam = [&](std::string_view key, std::string_view value) {
+        if (value.empty())
+            return;
+        url.push_back(hasQuery ? '&' : '?');
+        hasQuery = true;
+        url.append(key);
+        url.push_back('=');
+        url.append(UrlEncodeComponent(value));
+    };
+    appendParam("realm", realm);
+    appendParam("roomId", roomId);
     return url;
+}
+
+bool CLiveEventsWatchWindow::NormalizeIncomingPacket(std::vector<std::uint8_t>& packet) noexcept
+{
+    if (packet.size() < 3)
+        return false;
+
+    const std::uint8_t header = packet[0];
+    if (header != 0xC1 && header != 0xC2 && header != 0xC3 && header != 0xC4)
+        return false;
+
+    // Matches `asSentByGame` in client/web/src/live/spectatorLink.ts.
+    if (header == 0xC1 && (packet[2] == 0x19 || packet[2] == 0x1E))
+        packet[0] = 0xC3;
+
+    return true;
+}
+
+void CLiveEventsWatchWindow::SetBinaryPacketSink(BinaryPacketSink sink)
+{
+    m_BinaryPacketSink = std::move(sink);
 }
 
 void CLiveEventsWatchWindow::BindModel(Rml::DataModelConstructor& c, LiveEventsWatchRmlModel& model)
@@ -191,7 +214,7 @@ void CLiveEventsWatchWindow::UpdateFromState()
             statusMessage = isVi ? "Đang chờ khung hình đầu tiên..." : "Waiting for first picture...";
             showError = true;
         }
-        else if (status == LiveWatchStatus::Watching && m_Snapshot.frameCount == 0)
+        else if (status == LiveWatchStatus::Watching && m_Snapshot.packetCount == 0)
         {
             statusMessage = isVi ? "Đã kết nối, đang chờ hình ảnh..." : "Connected, waiting for picture...";
             showError = true;
@@ -239,34 +262,48 @@ bool CLiveEventsWatchWindow::HandleStreamTextFrame(std::string_view jsonText)
         return false;
 
     const std::string type = SafeJsonStr(parsed, "type");
-    if (type != "frame" && type != "snapshot")
+    if (type == "map")
+    {
+        if (!HasJsonInt(parsed, "mapId") || !HasJsonInt(parsed, "objectId")
+            || !HasJsonInt(parsed, "x") || !HasJsonInt(parsed, "y"))
+            return false;
+        m_Snapshot.mapId = SafeJsonInt(parsed, "mapId", m_Snapshot.mapId);
+        m_Snapshot.followedObjectId = SafeJsonInt(parsed, "objectId", -1);
+        m_Snapshot.followedX = SafeJsonInt(parsed, "x", 0);
+        m_Snapshot.followedY = SafeJsonInt(parsed, "y", 0);
+        m_Snapshot.actors.clear();
+        UpdateFromState();
+        return true;
+    }
+    if (type == "character")
+    {
+        if (!HasJsonInt(parsed, "objectId") || !HasJsonInt(parsed, "x") || !HasJsonInt(parsed, "y"))
+            return false;
+        m_Snapshot.followedObjectId = SafeJsonInt(parsed, "objectId", -1);
+        m_Snapshot.followedX = SafeJsonInt(parsed, "x", 0);
+        m_Snapshot.followedY = SafeJsonInt(parsed, "y", 0);
+        UpdateFromState();
+        return true;
+    }
+    return false;
+}
+
+bool CLiveEventsWatchWindow::HandleBinaryPacket(const std::uint8_t* data, std::size_t size)
+{
+    if (!State().IsWatching() || data == nullptr || size < 3)
         return false;
 
-    if (parsed.contains("mapId") && parsed["mapId"].is_number_integer())
-        m_Snapshot.mapId = SafeJsonInt(parsed, "mapId", m_Snapshot.mapId);
+    std::vector<std::uint8_t> packet(data, data + size);
+    if (!NormalizeIncomingPacket(packet))
+        return false;
 
-    const bool showHp = State().ShouldRenderHealthBars();
-    if (parsed.contains("actors") && parsed["actors"].is_array())
-    {
-        std::vector<SpectatorActorSnapshot> actors;
-        actors.reserve(parsed["actors"].size());
-        for (const auto& entry : parsed["actors"])
-        {
-            if (!entry.is_object())
-                continue;
-            SpectatorActorSnapshot actor;
-            actor.id = SafeJsonStr(entry, "id");
-            actor.name = SafeJsonStr(entry, "name");
-            actor.x = SafeJsonFloat(entry, "x", 0.f);
-            actor.y = SafeJsonFloat(entry, "y", 0.f);
-            actor.hpPercent = showHp ? std::clamp(SafeJsonInt(entry, "hpPercent", 100), 0, 100) : -1;
-            actor.visible = SafeJsonBool(entry, "visible", true);
-            actors.push_back(std::move(actor));
-        }
-        m_Snapshot.actors = std::move(actors);
-    }
-    ++m_Snapshot.frameCount;
-    UpdateFromState();
+    ++m_Snapshot.packetCount;
+    if (m_BinaryPacketSink)
+        m_BinaryPacketSink(packet.data(), packet.size());
+
+    if (m_Snapshot.packetCount == 1)
+        UpdateFromState();
+
     return true;
 }
 

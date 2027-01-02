@@ -8,7 +8,9 @@
 
 #include <RmlUi/Core/Types.h>
 
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -31,13 +33,19 @@ struct SpectatorActorSnapshot
 struct SpectatorWorldSnapshot
 {
     int mapId = -1;
-    std::uint64_t frameCount = 0;
+    std::uint64_t packetCount = 0;
+    int followedObjectId = -1;
+    int followedX = 0;
+    int followedY = 0;
     std::vector<SpectatorActorSnapshot> actors;
 
     void Clear() noexcept
     {
         mapId = -1;
-        frameCount = 0;
+        packetCount = 0;
+        followedObjectId = -1;
+        followedX = 0;
+        followedY = 0;
         actors.clear();
     }
 };
@@ -75,12 +83,18 @@ public:
         std::string_view realm);
     void Close(LiveEventError reason = LiveEventError::None);
 
+    using BinaryPacketSink = std::function<void(const std::uint8_t*, std::size_t)>;
+
     void UpdateFromState();
     bool HandleStreamTextFrame(std::string_view jsonText);
+    bool HandleBinaryPacket(const std::uint8_t* data, std::size_t size);
+    void SetBinaryPacketSink(BinaryPacketSink sink);
     void OnHeroAttacked();
     void OnMainConnectionLost();
 
+    [[nodiscard]] static bool NormalizeIncomingPacket(std::vector<std::uint8_t>& packet) noexcept;
     [[nodiscard]] static std::string BuildRoomsUrl(std::string_view realm);
+    /// Note: `/portal/live-events/spectate` requires the authenticated website session cookie and same-origin header.
     [[nodiscard]] static std::string BuildSpectateWsUrl(
         std::string_view baseUrl,
         std::string_view realm,
@@ -103,6 +117,7 @@ private:
 
     bool m_Open = false;
     SpectatorWorldSnapshot m_Snapshot;
+    BinaryPacketSink m_BinaryPacketSink;
     UI::RmlBridge::ThemedView<LiveEventsWatchRmlModel> m_View{
         "live_events_watch",
         [this](Rml::DataModelConstructor& c, LiveEventsWatchRmlModel& m) { BindModel(c, m); },
