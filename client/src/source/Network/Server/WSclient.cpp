@@ -142,6 +142,7 @@ using namespace mu::ui::window;
 
 #include "Dotnet/Connection.h"
 
+#include "GameLogic/Items/AccountSafetyState.h"
 #include "MUHelper/MuHelper.h"
 #include "MUHelper/MuHelperHnmoState.h"
 #include "UI/Hnmo/HnmoGroup2Windows.h"
@@ -1603,9 +1604,14 @@ BOOL ReceiveJoinMapServer(std::span<const BYTE> ReceiveBuffer)
     GameLogic::Commands::Catalog().Reset();
     GameLogic::Commands::Catalog().RequestOnce();
     GameLogic::Items::StackLimits().Reset();
+    GameLogic::Items::AccountSafety().Reset();
     GameLogic::Skills::ServerRequirements().Reset();
     gSkillManager.InvalidateSkillAttributeRequirementsCache();
     SocketClient->ToGameServer()->SendHnmoItemStackCommand(0, 0, 0, 0, u"");
+    if (SocketClient != nullptr && SocketClient->ToGameServer() != nullptr)
+    {
+        SocketClient->ToGameServer()->SendHnmoAccountSafetyRequest();
+    }
     GameLogic::SeasonNine::ClientState().Reset();
     if (GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm() == GameLogic::SeasonNine::RealmKey::SeasonNine)
     {
@@ -14105,6 +14111,10 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         if (subcode == 0x01)
         {
             GameLogic::Commands::Catalog().AddFromPacket(ReceiveBuffer, Size);
+        }
+        else if (!bIsC1C3 && subcode == 0x21)
+        {
+            GameLogic::Items::AccountSafety().HandleStatePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
         }
         else if (!bIsC1C3 && subcode == 0x29)
         {
