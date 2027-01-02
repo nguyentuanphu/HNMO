@@ -86,8 +86,7 @@ internal static class EventRewardLedger
             {
                 // Point A: accept AlreadyCommitted/Conflict only when the existing row belongs to this account, kind,
                 // and character and carries the same semantic reward payload (e.g. retry with a different timestamp).
-                var existing = await context.GetByIdAsync<AssetOperation>(rewardId).ConfigureAwait(false)
-                    ?? (await context.GetAsync<AssetOperation>().ConfigureAwait(false)).FirstOrDefault(row => row.Id == rewardId);
+                var existing = await context.GetByIdAsync<AssetOperation>(rewardId).ConfigureAwait(false);
                 if (existing is not null
                     && existing.AccountId == accountId
                     && string.Equals(existing.Kind, kind, StringComparison.Ordinal)
@@ -206,12 +205,26 @@ internal static class EventRewardLedger
             var status = await AssetOperationCommitter.CommitAsync(player, request).ConfigureAwait(false);
             if (status is null)
             {
-                // The outcome is unknown: the account's asset operations wait until it is known.
+                // The outcome is unknown: disconnect without saving so the player reloads authoritative DB state.
+                player.DisconnectWithoutSave(accountId, request.OperationId);
                 return delivered;
             }
 
             if (status == AssetCommitStatus.Committed)
             {
+                if (string.Equals(kind, EventExtraPrizeService.WaitingRewardKind, StringComparison.Ordinal))
+                {
+                    foreach (var added in player.Inventory!.Items.Where(i => !durabilityBefore.ContainsKey(i)).ToList())
+                    {
+                        await player.InvokeViewPlugInAsync<Views.Inventory.IItemAppearPlugIn>(p => p.ItemAppearAsync(added)).ConfigureAwait(false);
+                    }
+
+                    if (player.Money != moneyBefore)
+                    {
+                        await player.InvokeViewPlugInAsync<Views.Inventory.IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+                    }
+                }
+
                 delivered.Add((row.Id, payload));
                 continue;
             }
