@@ -26,7 +26,7 @@ int ReadInt(const json& obj, const char* key, int fallback)
     if (!obj.contains(key) || !obj[key].is_number_integer())
         return fallback;
     const auto value = obj[key].get<std::int64_t>();
-    if (value < std::numeric_limits<int>::min() || value > std::numeric_limits<int>::max())
+    if (value < (std::numeric_limits<int>::min)() || value > (std::numeric_limits<int>::max)())
         return fallback;
     return static_cast<int>(value);
 }
