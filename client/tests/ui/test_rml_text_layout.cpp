@@ -51,6 +51,8 @@ bool Hidden(const std::string& expression, int tab, const UI::MuHelper::ClassFea
         return !features.skill3;
     if (expression == "policy_flags.buffs_allowed")
         return true;
+    if (expression == "!policy_flags.pick_ancient_allowed")
+        return false;
     const std::map<std::string, bool> flags = {{"skill3", features.skill3}, {"combo", features.combo},
         {"pet", features.pet}, {"party", features.party}, {"auto_heal", features.autoHeal},
         {"drain_life", features.drainLife}};

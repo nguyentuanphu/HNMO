@@ -51,6 +51,7 @@ namespace mu::ui::window
     struct MuHelperPolicyFlags
     {
         bool comboAllowed = true;
+        bool pickAncientAllowed = true;
         bool offlevelAllowed = true;
         bool buffsAllowed = true;
         Rml::String buffsNotice;
@@ -245,6 +246,7 @@ namespace mu::ui::window
         void LoadSavedConfig(const MUHelper::ConfigData& config);
         void Reset();
         void OnHnmoToggle(const Rml::String& key);
+        void RefreshHnmoInputs() { m_bHnmoInputsDirty = true; }
         void OnRavenMode(int mode);
         void OnSkillSubCon(int skillIndex, int subIdx);
         void SelectTab(int tabIndex);

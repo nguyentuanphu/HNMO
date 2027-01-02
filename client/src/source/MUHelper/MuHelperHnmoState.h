@@ -2,11 +2,24 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace MUHelper
 {
+    enum OfflevelDirtyBit : std::uint8_t
+    {
+        RetreatHp = 1u << 0,
+        ReturnAfterDeath = 1u << 1,
+        TownTrip = 1u << 2,
+        AutoStopMinutes = 1u << 3,
+        JewelsToVault = 1u << 4,
+        UseSdPotion = 1u << 5,
+    };
+
     enum class UltimatePreset : int
     {
         Balanced = 0,
@@ -102,6 +115,17 @@ namespace MUHelper
         bool allowAutoJoinEvents = false;
     };
 
+    struct ServerOfflevelPrefs
+    {
+        bool received = false;
+        int retreatBelowHpPercent = 0;
+        bool returnAfterDeath = false;
+        std::optional<bool> townTripForPotionsAndRepair;
+        int autoStopMinutes = 0;
+        bool jewelsToVault = false;
+        bool useSdPotion = false;
+    };
+
     struct HnmoSessionStats
     {
         uint64_t elapsedMs = 0;
@@ -136,9 +160,22 @@ namespace MUHelper
         bool ToggleAutoMapProgression(bool enabled);
         bool ToggleAutoJoinEvents(bool enabled);
         const HnmoAutoPlayPrefs& Prefs() const { return m_prefs; }
+        const ServerOfflevelPrefs& ServerOfflevelPrefsState() const { return m_serverOfflevelPrefs; }
         bool PrefsSaveFailed() const { return !m_prefsSaveErrorCode.empty(); }
         const std::string& PrefsSaveErrorCode() const { return m_prefsSaveErrorCode; }
-        void ResetPrefsForTesting();
+        void ResetPrefs();
+        void MarkOfflevelFieldDirty(std::uint8_t bit);
+        void SetCharacterIdentity(std::string_view season, std::string_view characterName, std::string_view serverAddress = {});
+        const std::string& Season() const { return m_season; }
+        const std::string& CharacterName() const { return m_characterName; }
+        const std::string& ServerAddress() const { return m_serverAddress; }
+        bool NeedsPendingSaveAfterFirstReply() const noexcept { return m_pendingSaveAfterFirstReply; }
+        void ClearPendingSaveAfterFirstReply() noexcept { m_pendingSaveAfterFirstReply = false; }
+        std::filesystem::path ExtrasFilePath() const;
+        std::string SerializeExtrasJson() const;
+        bool ApplyExtrasJson(std::string_view jsonText);
+        bool SaveExtrasToFile(const std::filesystem::path& path) const;
+        bool LoadExtrasFromFile(const std::filesystem::path& path);
         void SetPolicyForTesting(const UltimateAutoPlayPolicy& policy) { m_policy = policy; }
         void ApplyPreset(UltimatePreset preset);
         void ResetSettingsToDefaults();
@@ -160,8 +197,14 @@ namespace MUHelper
         HnmoAutoPlaySettings m_settings;
         HnmoAutoPlayPrefs m_prefs;
         HnmoAutoPlayPrefs m_confirmedPrefs;
+        ServerOfflevelPrefs m_serverOfflevelPrefs;
         HnmoSessionStats m_stats;
         bool m_onTrip = false;
+        bool m_pendingSaveAfterFirstReply = false;
+        std::uint8_t m_offlevelDirtyMask = 0;
+        std::string m_season;
+        std::string m_characterName;
+        std::string m_serverAddress;
         std::string m_tripStepLabel;
         std::string m_prefsSaveErrorCode;
     };

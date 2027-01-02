@@ -59,6 +59,10 @@ public:
     // Records a kill confirmed by the server as belonging to Hero while auto play is active.
     void RecordOwnKill(int targetKey);
 
+    // Records a server damage packet (damage > 0 for a real hit, damage == 0 for a miss) for a target.
+    // A miss proves the server answered (keeps the 5 s no-answer timer alive); a real hit resets both timers.
+    void RecordTargetHit(int iTargetId, int damage);
+
     // Records a rare item confirmed by the server as placed into Hero's inventory while auto play is active.
     void RecordBagItemReceived(const ITEM* item);
 
@@ -161,6 +165,9 @@ private:
     void CleanupTargets();
     bool IsWithinHuntingRange(int iTargetId);
     void ForgetTarget(int iTargetId, bool bUnreachable);
+    void ForgetTargetWithCooldown(int iTargetId, std::chrono::steady_clock::duration cooldown);
+    void ResetNoHitTracking();
+    void MarkTargetAttacked(int iTargetId);
     bool IsTargetCoolingDown(int iTargetId);
     int ComputeDistanceByRange(int iRange);
     int ComputeDistanceFromTarget(CHARACTER* pTarget);
@@ -192,6 +199,10 @@ private:
     uint64_t m_lastZen = 0;
     int m_iCurrentItem;
     int m_iCurrentTarget;
+    int m_iNoHitTarget = -1;
+    std::chrono::steady_clock::time_point m_noHitStartedAt{};
+    std::chrono::steady_clock::time_point m_lastTargetAnswerAt{};
+    std::chrono::steady_clock::time_point m_lastAttackCallAt{};
     int m_iCurrentBuffIndex;
     int m_iCurrentBuffPartyIndex;
     int m_iCurrentHealPartyIndex;

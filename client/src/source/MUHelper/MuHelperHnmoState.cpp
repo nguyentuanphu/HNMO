@@ -1,10 +1,16 @@
 #include "stdafx.h"
 #include "MUHelper/MuHelperHnmoState.h"
 
+#include "Core/Utilities/Log/MuLogger.h"
+#include "Data/GameConfig/ClientConfigPath.h"
 #include "json.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 
 namespace MUHelper
 {
@@ -147,6 +153,55 @@ namespace MUHelper
         next.autoMapProgression = boolOr("autoMapProgression", base.autoMapProgression);
         next.autoJoinEvents = boolOr("autoJoinEvents", base.autoJoinEvents);
 
+        const bool isFirstReply = !m_serverOfflevelPrefs.received;
+        ServerOfflevelPrefs serverOfflevel = m_serverOfflevelPrefs;
+        serverOfflevel.received = true;
+        const bool hasRetreatHp = parsed.contains("retreatBelowHpPercent") && parsed["retreatBelowHpPercent"].is_number_integer();
+        const bool hasReturnAfterDeath = parsed.contains("returnAfterDeath") && parsed["returnAfterDeath"].is_boolean();
+        const bool hasTownTrip = parsed.contains("townTripForPotionsAndRepair") && parsed["townTripForPotionsAndRepair"].is_boolean();
+        const bool hasAutoStop = parsed.contains("autoStopMinutes") && parsed["autoStopMinutes"].is_number_integer();
+        const bool hasJewelsToVault = parsed.contains("jewelsToVault") && parsed["jewelsToVault"].is_boolean();
+        const bool hasUseSdPotion = parsed.contains("useSdPotion") && parsed["useSdPotion"].is_boolean();
+
+        if (hasRetreatHp)
+            serverOfflevel.retreatBelowHpPercent = std::clamp(parsed["retreatBelowHpPercent"].get<int>(), 0, 95);
+        if (hasReturnAfterDeath)
+            serverOfflevel.returnAfterDeath = parsed["returnAfterDeath"].get<bool>();
+        if (hasTownTrip)
+            serverOfflevel.townTripForPotionsAndRepair = parsed["townTripForPotionsAndRepair"].get<bool>();
+        else
+            serverOfflevel.townTripForPotionsAndRepair = std::nullopt;
+        if (hasAutoStop)
+            serverOfflevel.autoStopMinutes = std::clamp(parsed["autoStopMinutes"].get<int>(), 0, 1440);
+        if (hasJewelsToVault)
+            serverOfflevel.jewelsToVault = parsed["jewelsToVault"].get<bool>();
+        if (hasUseSdPotion)
+            serverOfflevel.useSdPotion = parsed["useSdPotion"].get<bool>();
+        m_serverOfflevelPrefs = serverOfflevel;
+
+        if (isFirstReply)
+        {
+            if (!(m_offlevelDirtyMask & OfflevelDirtyBit::RetreatHp) && hasRetreatHp)
+                m_settings.retreatHpPercent = serverOfflevel.retreatBelowHpPercent;
+            if (!(m_offlevelDirtyMask & OfflevelDirtyBit::ReturnAfterDeath) && hasReturnAfterDeath)
+                m_settings.autoReturnAfterDeath = serverOfflevel.returnAfterDeath;
+            if (!(m_offlevelDirtyMask & OfflevelDirtyBit::TownTrip) && hasTownTrip)
+            {
+                const bool val = *serverOfflevel.townTripForPotionsAndRepair;
+                m_settings.returnWhenOutOfPotions = val;
+                m_settings.returnWhenBagFull = val;
+                m_settings.sellJunk = val;
+            }
+            if (!(m_offlevelDirtyMask & OfflevelDirtyBit::AutoStopMinutes) && hasAutoStop)
+                m_settings.stopAfterMinutes = serverOfflevel.autoStopMinutes;
+            if (!(m_offlevelDirtyMask & OfflevelDirtyBit::JewelsToVault) && hasJewelsToVault)
+                m_settings.autoDepositJewels = serverOfflevel.jewelsToVault;
+            if (!(m_offlevelDirtyMask & OfflevelDirtyBit::UseSdPotion) && hasUseSdPotion)
+                m_settings.useSdPotion = serverOfflevel.useSdPotion;
+            if (m_offlevelDirtyMask != 0)
+                m_pendingSaveAfterFirstReply = true;
+        }
+
         m_confirmedPrefs = next;
         m_prefs = next;
         if (!ok)
@@ -167,7 +222,9 @@ namespace MUHelper
 
     std::vector<std::uint8_t> HnmoAutoPlayState::BuildPrefsSavePacket() const
     {
-        return EncodeF5Packet(0x84, json{
+        if (!m_serverOfflevelPrefs.received)
+            return {};
+        json payload{
             {"autoReset", m_prefs.autoReset},
             {"autoResetStopAt", m_prefs.autoResetStopAt},
             {"afkSummary", m_prefs.afkSummary},
@@ -180,7 +237,19 @@ namespace MUHelper
             {"antiPkRetreat", m_prefs.antiPkRetreat},
             {"autoMapProgression", m_prefs.autoMapProgression},
             {"autoJoinEvents", m_prefs.autoJoinEvents},
-        });
+            {"retreatBelowHpPercent", std::clamp(m_settings.retreatHpPercent, 0, 95)},
+            {"returnAfterDeath", m_settings.autoReturnAfterDeath},
+            {"autoStopMinutes", std::clamp(m_settings.stopAfterMinutes, 0, 1440)},
+            {"jewelsToVault", m_settings.autoDepositJewels},
+            {"useSdPotion", m_settings.useSdPotion},
+        };
+        if (m_serverOfflevelPrefs.townTripForPotionsAndRepair.has_value() ||
+            (m_offlevelDirtyMask & OfflevelDirtyBit::TownTrip) != 0)
+        {
+            payload["townTripForPotionsAndRepair"] =
+                m_settings.returnWhenOutOfPotions || m_settings.returnWhenBagFull || m_settings.sellJunk;
+        }
+        return EncodeF5Packet(0x84, payload);
     }
 
     bool HnmoAutoPlayState::ToggleAutoReset(bool enabled)
@@ -257,10 +326,258 @@ namespace MUHelper
         return true;
     }
 
-    void HnmoAutoPlayState::ResetPrefsForTesting()
+    namespace
+    {
+        std::string HexEncodeLower(std::string_view input)
+        {
+            static constexpr char kHex[] = "0123456789abcdef";
+            std::string out;
+            out.reserve(input.size() * 2);
+            for (unsigned char ch : input)
+            {
+                out.push_back(kHex[(ch >> 4) & 0x0Fu]);
+                out.push_back(kHex[ch & 0x0Fu]);
+            }
+            return out;
+        }
+
+        std::string PathToUtf8(const std::filesystem::path& path)
+        {
+            const auto u8 = path.u8string();
+            return std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
+        }
+    }
+
+    void HnmoAutoPlayState::MarkOfflevelFieldDirty(std::uint8_t bit)
+    {
+        m_offlevelDirtyMask = static_cast<std::uint8_t>(m_offlevelDirtyMask | bit);
+    }
+
+    void HnmoAutoPlayState::SetCharacterIdentity(std::string_view season, std::string_view characterName, std::string_view serverAddress)
+    {
+        m_season.assign(season.data(), season.size());
+        m_characterName.assign(characterName.data(), characterName.size());
+        m_serverAddress.assign(serverAddress.data(), serverAddress.size());
+    }
+
+    std::filesystem::path HnmoAutoPlayState::ExtrasFilePath() const
+    {
+        if (m_characterName.empty())
+            return {};
+        const std::filesystem::path configDir = Data::Config::GetUserConfigDirectory();
+        if (configDir.empty())
+            return {};
+        const std::string seasonToken = HexEncodeLower(m_season.empty() ? std::string_view("default") : std::string_view(m_season));
+        const std::string serverToken = HexEncodeLower(m_serverAddress.empty() ? std::string_view("default") : std::string_view(m_serverAddress));
+        const std::string nameToken = HexEncodeLower(m_characterName);
+        return configDir / ("autoplay_extras_" + seasonToken + "_" + serverToken + "_" + nameToken + ".json");
+    }
+
+    std::string HnmoAutoPlayState::SerializeExtrasJson() const
+    {
+        json spots = json::array();
+        const std::size_t count = std::min<std::size_t>(m_settings.patrolSpots.size(), 8);
+        for (std::size_t i = 0; i < count; ++i)
+        {
+            const auto& spot = m_settings.patrolSpots[i];
+            spots.push_back(json{{"map", spot.map}, {"x", spot.x}, {"y", spot.y}});
+        }
+
+        const json payload{
+            {"season", m_season},
+            {"character", m_characterName},
+            {"server", m_serverAddress},
+            {"returnWhenBagFull", m_settings.returnWhenBagFull},
+            {"returnWhenOutOfPotions", m_settings.returnWhenOutOfPotions},
+            {"potionsToBuy", std::clamp(m_settings.potionsToBuy, 0, 999)},
+            {"sellJunk", m_settings.sellJunk},
+            {"stopAfterMinutes", std::clamp(m_settings.stopAfterMinutes, 0, 1440)},
+            {"alertOnDeath", m_settings.alertOnDeath},
+            {"alertOnBagFull", m_settings.alertOnBagFull},
+            {"preset", static_cast<int>(m_settings.preset)},
+            {"useManaPotion", m_settings.useManaPotion},
+            {"manaThreshold", std::clamp(m_settings.manaThreshold, 0, 100)},
+            {"manaPotionsToBuy", std::clamp(m_settings.manaPotionsToBuy, 0, 999)},
+            {"useSdPotion", m_settings.useSdPotion},
+            {"sdThreshold", std::clamp(m_settings.sdThreshold, 0, 100)},
+            {"autoDepositJewels", m_settings.autoDepositJewels},
+            {"targetPriority", static_cast<int>(m_settings.targetPriority)},
+            {"prioritizeRareDrops", m_settings.prioritizeRareDrops},
+            {"patrolEnabled", m_settings.patrolEnabled},
+            {"patrolIdleSeconds", std::clamp(m_settings.patrolIdleSeconds, 0, 3600)},
+            {"patrolSpots", std::move(spots)},
+            {"retreatHpPercent", std::clamp(m_settings.retreatHpPercent, 0, 95)},
+            {"autoReturnAfterDeath", m_settings.autoReturnAfterDeath},
+            {"sparkleGuide", m_settings.sparkleGuide},
+            {"bossFocus", m_settings.bossFocus},
+        };
+        return payload.dump();
+    }
+
+    bool HnmoAutoPlayState::ApplyExtrasJson(std::string_view jsonText)
+    {
+        if (jsonText.empty())
+            return false;
+
+        const json parsed = json::parse(jsonText.begin(), jsonText.end(), nullptr, false);
+        if (parsed.is_discarded() || !parsed.is_object())
+            return false;
+
+        auto matchesIdentity = [&](const char* key, const std::string& current) {
+            if (current.empty())
+                return true;
+            if (!parsed.contains(key) || !parsed[key].is_string())
+                return false;
+            return parsed[key].get<std::string>() == current;
+        };
+        if (!matchesIdentity("season", m_season) ||
+            !matchesIdentity("character", m_characterName) ||
+            !matchesIdentity("server", m_serverAddress))
+        {
+            return false;
+        }
+
+        auto readBool = [&](const char* key, bool& target) {
+            if (parsed.contains(key) && parsed[key].is_boolean())
+                target = parsed[key].get<bool>();
+        };
+        auto readInt = [&](const char* key, int minVal, int maxVal, int& target) {
+            if (parsed.contains(key) && parsed[key].is_number_integer())
+                target = std::clamp(parsed[key].get<int>(), minVal, maxVal);
+        };
+
+        readBool("returnWhenBagFull", m_settings.returnWhenBagFull);
+        readBool("returnWhenOutOfPotions", m_settings.returnWhenOutOfPotions);
+        readInt("potionsToBuy", 0, 999, m_settings.potionsToBuy);
+        readBool("sellJunk", m_settings.sellJunk);
+        readInt("stopAfterMinutes", 0, 1440, m_settings.stopAfterMinutes);
+        readBool("alertOnDeath", m_settings.alertOnDeath);
+        readBool("alertOnBagFull", m_settings.alertOnBagFull);
+
+        int presetInt = static_cast<int>(m_settings.preset);
+        readInt("preset", 0, 3, presetInt);
+        m_settings.preset = static_cast<UltimatePreset>(presetInt);
+
+        readBool("useManaPotion", m_settings.useManaPotion);
+        readInt("manaThreshold", 0, 100, m_settings.manaThreshold);
+        readInt("manaPotionsToBuy", 0, 999, m_settings.manaPotionsToBuy);
+        readBool("useSdPotion", m_settings.useSdPotion);
+        readInt("sdThreshold", 0, 100, m_settings.sdThreshold);
+        readBool("autoDepositJewels", m_settings.autoDepositJewels);
+
+        int targetPriorityInt = static_cast<int>(m_settings.targetPriority);
+        readInt("targetPriority", 0, 2, targetPriorityInt);
+        m_settings.targetPriority = static_cast<TargetPriority>(targetPriorityInt);
+
+        readBool("prioritizeRareDrops", m_settings.prioritizeRareDrops);
+        readBool("patrolEnabled", m_settings.patrolEnabled);
+        readInt("patrolIdleSeconds", 0, 3600, m_settings.patrolIdleSeconds);
+
+        if (parsed.contains("patrolSpots") && parsed["patrolSpots"].is_array())
+        {
+            m_settings.patrolSpots.clear();
+            for (const auto& entry : parsed["patrolSpots"])
+            {
+                if (m_settings.patrolSpots.size() >= 8)
+                    break;
+                if (!entry.is_object())
+                    continue;
+                if (!entry.contains("map") || !entry["map"].is_number_integer() ||
+                    !entry.contains("x") || !entry["x"].is_number_integer() ||
+                    !entry.contains("y") || !entry["y"].is_number_integer())
+                    continue;
+                m_settings.patrolSpots.push_back(PatrolSpot{
+                    entry["map"].get<int>(),
+                    entry["x"].get<int>(),
+                    entry["y"].get<int>(),
+                });
+            }
+        }
+
+        readInt("retreatHpPercent", 0, 95, m_settings.retreatHpPercent);
+        readBool("autoReturnAfterDeath", m_settings.autoReturnAfterDeath);
+        readBool("sparkleGuide", m_settings.sparkleGuide);
+        readBool("bossFocus", m_settings.bossFocus);
+        return true;
+    }
+
+    bool HnmoAutoPlayState::SaveExtrasToFile(const std::filesystem::path& path) const
+    {
+        if (path.empty())
+            return false;
+
+        std::error_code ec;
+        const std::filesystem::path parent = path.parent_path();
+        if (!parent.empty())
+        {
+            std::filesystem::create_directories(parent, ec);
+            if (ec)
+            {
+                MU_LOG_WARN(mu::log::Get("muhelper"), "Failed to create autoplay extras dir '{}': {}",
+                            PathToUtf8(parent), ec.message());
+                return false;
+            }
+        }
+
+        std::filesystem::path tmpPath = path;
+        tmpPath += ".tmp";
+        {
+            std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc);
+            if (!out.is_open())
+            {
+                MU_LOG_WARN(mu::log::Get("muhelper"), "Failed to open temp autoplay extras file '{}'",
+                            PathToUtf8(tmpPath));
+                return false;
+            }
+
+            const std::string body = SerializeExtrasJson();
+            out.write(body.data(), static_cast<std::streamsize>(body.size()));
+            out.flush();
+            if (!out.good())
+            {
+                out.close();
+                std::error_code rmEc;
+                std::filesystem::remove(tmpPath, rmEc);
+                MU_LOG_WARN(mu::log::Get("muhelper"), "Failed to write temp autoplay extras file '{}'",
+                            PathToUtf8(tmpPath));
+                return false;
+            }
+        }
+
+        std::filesystem::rename(tmpPath, path, ec);
+        if (ec)
+        {
+            std::error_code rmEc;
+            std::filesystem::remove(tmpPath, rmEc);
+            MU_LOG_WARN(mu::log::Get("muhelper"), "Failed to rename autoplay extras '{}' -> '{}': {}",
+                        PathToUtf8(tmpPath), PathToUtf8(path), ec.message());
+            return false;
+        }
+        return true;
+    }
+
+    bool HnmoAutoPlayState::LoadExtrasFromFile(const std::filesystem::path& path)
+    {
+        if (path.empty())
+            return false;
+
+        std::ifstream in(path, std::ios::binary);
+        if (!in.is_open())
+            return false;
+
+        const std::string body((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        return ApplyExtrasJson(body);
+    }
+
+    void HnmoAutoPlayState::ResetPrefs()
     {
         m_prefs = HnmoAutoPlayPrefs{};
         m_confirmedPrefs = HnmoAutoPlayPrefs{};
+        m_serverOfflevelPrefs = ServerOfflevelPrefs{};
+        m_settings = HnmoAutoPlaySettings{};
+        m_offlevelDirtyMask = 0;
+        m_pendingSaveAfterFirstReply = false;
+        ResetStats();
         m_prefsSaveErrorCode.clear();
     }
 
@@ -273,36 +590,61 @@ namespace MUHelper
             m_settings.returnWhenBagFull = true;
             m_settings.returnWhenOutOfPotions = true;
             m_settings.potionsToBuy = 20;
+            m_settings.sellJunk = true;
             m_settings.useManaPotion = true;
             m_settings.manaThreshold = 30;
-            m_settings.manaPotionsToBuy = 15;
+            m_settings.manaPotionsToBuy = 10;
+            m_settings.useSdPotion = false;
+            m_settings.sdThreshold = 0;
             m_settings.autoDepositJewels = true;
             m_settings.targetPriority = TargetPriority::Nearest;
             m_settings.prioritizeRareDrops = true;
+            m_settings.patrolEnabled = false;
+            m_settings.patrolIdleSeconds = 0;
+            m_settings.retreatHpPercent = 15;
+            m_settings.autoReturnAfterDeath = false;
+            m_settings.sparkleGuide = false;
+            m_settings.bossFocus = false;
             break;
         case UltimatePreset::AfkFarm:
+            m_settings.returnWhenBagFull = true;
+            m_settings.returnWhenOutOfPotions = true;
+            m_settings.potionsToBuy = 40;
+            m_settings.sellJunk = true;
+            m_settings.useManaPotion = true;
+            m_settings.manaThreshold = 35;
+            m_settings.manaPotionsToBuy = 20;
+            m_settings.useSdPotion = true;
+            m_settings.sdThreshold = 40;
+            m_settings.autoDepositJewels = true;
+            m_settings.targetPriority = TargetPriority::Nearest;
+            m_settings.prioritizeRareDrops = true;
+            m_settings.patrolEnabled = true;
+            m_settings.patrolIdleSeconds = 15;
+            m_settings.retreatHpPercent = 20;
+            m_settings.autoReturnAfterDeath = true;
+            m_settings.sparkleGuide = false;
+            m_settings.bossFocus = false;
+            break;
+        case UltimatePreset::BossHunt:
             m_settings.returnWhenBagFull = true;
             m_settings.returnWhenOutOfPotions = true;
             m_settings.potionsToBuy = 30;
             m_settings.sellJunk = true;
             m_settings.useManaPotion = true;
-            m_settings.manaThreshold = 35;
-            m_settings.manaPotionsToBuy = 25;
-            m_settings.useSdPotion = true;
-            m_settings.sdThreshold = 40;
-            m_settings.autoDepositJewels = true;
-            m_settings.patrolEnabled = true;
-            m_settings.autoReturnAfterDeath = true;
-            break;
-        case UltimatePreset::BossHunt:
-            m_settings.useManaPotion = true;
             m_settings.manaThreshold = 40;
+            m_settings.manaPotionsToBuy = 20;
             m_settings.useSdPotion = true;
-            m_settings.sdThreshold = 55;
+            m_settings.sdThreshold = 50;
+            m_settings.autoDepositJewels = true;
             m_settings.targetPriority = TargetPriority::AggroFirst;
             m_settings.prioritizeRareDrops = true;
+            m_settings.patrolEnabled = false;
+            m_settings.patrolIdleSeconds = 0;
+            m_settings.retreatHpPercent = 15;
+            m_settings.autoReturnAfterDeath = false;
+            m_settings.sparkleGuide = true;
             m_settings.bossFocus = true;
-            m_settings.retreatHpPercent = 20;
             break;
         case UltimatePreset::Custom:
         default:

@@ -29,8 +29,10 @@
 #endif // KJH_ADD_INGAMESHOP_UI_SYSTEM
 
 #include "MUHelper/MuHelper.h"
+#include "MUHelper/MuHelperHnmoState.h"
 #include "GameLogic/DevQa/DevQaBotStudio.h"
 #include "Render/RmlUi/RmlUiRuntime.h"
+#include "UI/MuHelper/MuHelperConfigWindow.h"
 #include "UI/QoL/EquipmentInspectWindow.h"
 #include "UI/QoL/EventsTimetableWindow.h"
 
@@ -415,6 +417,38 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
             return false;
 
         MUHelper::g_MuHelper.Toggle();
+        PlayBuffer(SOUND_CLICK01);
+        return false;
+    }
+    else if (mu::ui::window::IsPress('Z') && !mu::ui::window::IsRepeat(VK_CONTROL) && (mu::ui::window::IsRepeat(VK_MENU) != mu::ui::window::IsRepeat(VK_SHIFT)))
+    {
+        if (!GameLogic::SeasonNine::ClientState().MuHelperEnabled())
+        {
+            const std::wstring msg = mu::ui::hnmo::IsVietnamese()
+                ? L"Ch\u1EE7 server \u0111\u00E3 t\u1EAFt T\u1EF1 \u0111\u1ED9ng \u0111\u00E1nh."
+                : L"The host has switched Auto Play off.";
+            if (g_pSystemLogBox && g_pSystemLogBox->CheckChatRedundancy(msg) == FALSE)
+                g_pSystemLogBox->AddText(msg, mu::ui::window::TYPE_SYSTEM_MESSAGE);
+            return false;
+        }
+
+        const int targetTab = mu::ui::window::IsRepeat(VK_MENU) ? 3 : 2;
+        if (targetTab == 3 && !MUHelper::HnmoState().Policy().enabled)
+            return false;
+
+        if (g_pMuHelperConfig != nullptr)
+        {
+            if (g_pNewUISystem->IsVisible(mu::ui::window::INTERFACE_MUHELPER)
+                && g_pMuHelperConfig->ActiveTab() == targetTab)
+            {
+                g_pNewUISystem->Hide(mu::ui::window::INTERFACE_MUHELPER);
+            }
+            else
+            {
+                g_pMuHelperConfig->SelectTab(targetTab);
+                g_pNewUISystem->Show(mu::ui::window::INTERFACE_MUHELPER);
+            }
+        }
         PlayBuffer(SOUND_CLICK01);
         return false;
     }

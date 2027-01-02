@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Core/Utilities/Random.h"
+#include "Core/Utilities/StringUtils.h"
 #include "App/Control/ControlTaps.h"
 #include "Audio/SoundPlaces.h"
 #include "Core/Platform/OneTimeLoginTicket.h"
@@ -1609,6 +1610,26 @@ BOOL ReceiveJoinMapServer(std::span<const BYTE> ReceiveBuffer)
     GameLogic::Commands::Catalog().RequestOnce();
     GameLogic::Items::StackLimits().Reset();
     GameLogic::Items::AccountSafety().Reset();
+    MUHelper::HnmoState().ResetPrefs();
+    {
+        const auto activeRealm = GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm();
+        const char* seasonKey = (activeRealm == GameLogic::SeasonNine::RealmKey::SeasonNine) ? "s9"
+            : (activeRealm == GameLogic::SeasonNine::RealmKey::SeasonSix) ? "s6"
+            : (activeRealm == GameLogic::SeasonNine::RealmKey::Arena) ? "arena"
+            : "classic";
+        const std::string charName = StringUtils::WideToNarrow(CharacterAttribute->Name);
+        const std::string serverAddr = StringUtils::WideToNarrow(GameConfig::GetInstance().GetServerIP().c_str());
+        MUHelper::HnmoState().SetCharacterIdentity(seasonKey, charName, serverAddr);
+        const std::filesystem::path extrasPath = MUHelper::HnmoState().ExtrasFilePath();
+        if (!extrasPath.empty())
+            MUHelper::HnmoState().LoadExtrasFromFile(extrasPath);
+    }
+    if (SocketClient != nullptr && SocketClient->ToGameServer() != nullptr)
+    {
+        const auto queryPkt = MUHelper::HnmoState().BuildPrefsQueryPacket();
+        if (!queryPkt.empty())
+            SocketClient->Send(queryPkt.data(), static_cast<int32_t>(queryPkt.size()));
+    }
     GameLogic::Skills::ServerRequirements().Reset();
     gSkillManager.InvalidateSkillAttributeRequirementsCache();
     SocketClient->ToGameServer()->SendHnmoItemStackCommand(0, 0, 0, 0, u"");
@@ -3831,6 +3852,7 @@ void ReceiveAttackDamageExtended(const BYTE* ReceiveBuffer)
     if (IsMonster(c))
     {
         MUHelper::g_MuHelper.AddTarget(Key, false);
+        MUHelper::g_MuHelper.RecordTargetHit(Key, static_cast<int>(Damage));
     }
 
     if (Data->HealthStatus == 0xFF)
@@ -14167,7 +14189,23 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         }
         else if (!bIsC1C3 && subcode == 0x85)
         {
-            MUHelper::HnmoState().HandlePrefsPacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+            auto& hnmoState = MUHelper::HnmoState();
+            const bool wasFirstReply = !hnmoState.ServerOfflevelPrefsState().received;
+            if (hnmoState.HandlePrefsPacket(ReceiveBuffer, static_cast<std::size_t>(Size)))
+            {
+                if (wasFirstReply || !hnmoState.PrefsSaveErrorCode().empty())
+                    UI::MuHelper::RefreshHnmoInputs();
+                if (hnmoState.NeedsPendingSaveAfterFirstReply())
+                {
+                    hnmoState.ClearPendingSaveAfterFirstReply();
+                    if (SocketClient != nullptr)
+                    {
+                        const auto savePkt = hnmoState.BuildPrefsSavePacket();
+                        if (!savePkt.empty())
+                            SocketClient->Send(savePkt.data(), static_cast<int32_t>(savePkt.size()));
+                    }
+                }
+            }
         }
         else if (!bIsC1C3 && subcode == 0x88 && Size >= 7)
         {

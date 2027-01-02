@@ -11,4 +11,10 @@ void LoadSavedConfig(const MUHelper::ConfigData& config)
 {
     g_pMuHelperConfig->LoadSavedConfig(config);
 }
+
+void RefreshHnmoInputs()
+{
+    if (g_pMuHelperConfig != nullptr && g_pMuHelperConfig->IsVisible())
+        g_pMuHelperConfig->RefreshHnmoInputs();
+}
 }
