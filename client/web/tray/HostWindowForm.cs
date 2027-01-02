@@ -1622,9 +1622,8 @@ internal sealed class HostWindowForm : Form
     /// No host account yet (owner 21 Dec / i349): Admin panel becomes "Sign up" / "Đăng ký", and Players, Connection, Events and
     /// Settings are locked with a hint. Switches back as soon as the summary says the account exists.
     /// </summary>
-    private void ApplyHostAccountState()
+    private void ApplyReadyTexts(bool locked)
     {
-        var locked = this.NoHostAccount;
         var effectiveStatus = this.StartupFailed ? TrayStatus.Error : this._currentStatus;
         var suffixEn = this.HnmoUp ? string.Empty : TrayState.NotReadySuffix(effectiveStatus, "en");
         var suffixVi = this.HnmoUp ? string.Empty : TrayState.NotReadySuffix(effectiveStatus, "vi");
@@ -1636,6 +1635,12 @@ internal sealed class HostWindowForm : Form
             "web-game",
             "Web game" + suffixEn,
             "Mở game web" + suffixVi);
+    }
+
+    private void ApplyHostAccountState()
+    {
+        var locked = this.NoHostAccount;
+        this.ApplyReadyTexts(locked);
         var hintsPresent = this._lockHints.Count > 0;
         foreach (var (page, stack) in this._stacks)
         {
@@ -3578,7 +3583,8 @@ internal sealed class HostWindowForm : Form
 
     private void UpdateButtonStates()
     {
-        this.ApplyHostAccountState();
+        // Only the texts: the setup pane must not start before the host has answered.
+        this.ApplyReadyTexts(this.NoHostAccount);
         foreach (var (key, list) in this._actionButtons)
         {
             var enabled = !this._busyActions.Contains(key) && this.IsActionAllowed(key);
