@@ -1943,7 +1943,17 @@ public sealed class SeasonNineEventsPlugIn :
         var delivered = await this.DeliverWaitingGoodsAsync(player, cfg, announce: false).ConfigureAwait(false);
         if (!delivered.Contains(rewardId))
         {
-            await this.SendLocalizedBlueAsync(player, "Bag full or Zen capped — your Season 9 reward is waiting and will be delivered when there is room.", "Túi đầy hoặc kịch Zen — phần thưởng Season 9 đang chờ và sẽ được phát khi còn chỗ.").ConfigureAwait(false);
+            if (!player.IsEveryItemStored)
+            {
+                await this.SendLocalizedBlueAsync(
+                    player,
+                    "Your Season 9 reward is waiting and will be delivered once you close the open window.",
+                    "Phần thưởng Season 9 đang chờ và sẽ được phát khi bạn đóng cửa sổ đang mở.").ConfigureAwait(false);
+            }
+            else
+            {
+                await this.SendLocalizedBlueAsync(player, "Bag full or Zen capped — your Season 9 reward is waiting and will be delivered when there is room.", "Túi đầy hoặc kịch Zen — phần thưởng Season 9 đang chờ và sẽ được phát khi còn chỗ.").ConfigureAwait(false);
+            }
         }
     }
 
