@@ -827,7 +827,7 @@
     <value>/&lt;tên vật phẩm&gt;: Thông tin vật phẩm</value>
   </data>
   <data name="/warp &lt;world&gt;: Warp to another world" xml:space="preserve">
-    <value>/warp &lt;bản đồ&gt;: Đi đến bản đồ khác</value>
+    <value>/move &lt;bản đồ&gt;: Đi đến bản đồ khác</value>
   </data>
   <data name="/filter word1 word2: View Chats with word" xml:space="preserve">
     <value>/filter từ1 từ2: Chỉ xem tin có các từ này</value>
@@ -1313,7 +1313,7 @@
     <value>Hãy đóng cửa sổ Máy Hỗn Nguyên trước khi thoát trò chơi.</value>
   </data>
   <data name="Charisma Requirement: %d" xml:space="preserve">
-    <value>Yêu cầu về sức hút: %d</value>
+    <value>Yêu cầu Mệnh lệnh: %d</value>
   </data>
   <data name="Select method of combination" xml:space="preserve">
     <value>Chọn hình thức Kết hợp</value>
@@ -1397,7 +1397,7 @@
     <value>Thú nuôi</value>
   </data>
   <data name="Commands" xml:space="preserve">
-    <value>Hướng dẫn</value>
+    <value>Lệnh</value>
   </data>
   <data name="Basic action" xml:space="preserve">
     <value>Bình thường</value>
@@ -2915,7 +2915,7 @@
     <value>lập nhóm cùng</value>
   </data>
   <data name="and you can create" xml:space="preserve">
-    <value>và bạn sẽ tạo được</value>
+    <value>và bạn có thể tạo</value>
   </data>
   <data name="a party with them." xml:space="preserve">
     <value>nhóm với họ.</value>
@@ -5036,7 +5036,7 @@
     <value>Nếu hội kia chưa thuộc</value>
   </data>
   <data name="alliance, opposite alliance should" xml:space="preserve">
-    <value>liên minh nào, hội kia sẽ</value>
+    <value>hội kia sẽ</value>
   </data>
   <data name="be the main alliance for creating" xml:space="preserve">
     <value>là hội đứng đầu khi lập</value>
@@ -5045,7 +5045,7 @@
     <value>liên minh hội. Hãy xin</value>
   </data>
   <data name="registration to opposite alliance," xml:space="preserve">
-    <value>gia nhập liên minh kia</value>
+    <value>gia nhập liên minh kia.</value>
   </data>
   <data name="if the opposite is guild alliance." xml:space="preserve">
     <value>nếu hội kia đã có liên minh.</value>
@@ -5243,7 +5243,7 @@
     <value>Đưa ra khỏi liên minh:</value>
   </data>
   <data name="%s guild from the alliance" xml:space="preserve">
-    <value>hội %s</value>
+    <value>Hội %s trong liên minh</value>
   </data>
   <data name="You have no ability" xml:space="preserve">
     <value>Bạn không có quyền</value>
@@ -9104,13 +9104,13 @@
     <value>Bạn không có đủ nguyên liệu để nâng cấp.</value>
   </data>
   <data name="Combination window is already open. [0x%02X]" xml:space="preserve">
-    <value>Cửa sổ kết hợp đã mở. [0x%02X]</value>
+    <value>Cửa sổ kết hợp đang mở.</value>
   </data>
   <data name="You cannot combine while personal store is open. [0x%02X]" xml:space="preserve">
-    <value>Bạn không thể kết hợp khi cửa hàng cá nhân đang mở. [0x%02X]</value>
+    <value>Bạn không thể kết hợp khi cửa hàng cá nhân đang mở.</value>
   </data>
   <data name="Combination script does not match. [0x%02X]" xml:space="preserve">
-    <value>Tập lệnh kết hợp không khớp. [0x%02X]</value>
+    <value>Công thức kết hợp không khớp.</value>
   </data>
   <data name="The item properties do not match for combination. Cannot combine items." xml:space="preserve">
     <value>Các thuộc tính mục không phù hợp để kết hợp. Không thể kết hợp các mục.</value>
