@@ -127,3 +127,34 @@ TEST_CASE("LiveEvents3dState parses rooms, hello, meta, end, and badges [ui][liv
     CHECK_FALSE(state.IsWatching());
     CHECK(state.LastError() == LiveEventError::RoomEnded);
 }
+
+TEST_CASE("LiveEvents3dState enforces room-list lookup and season prefix matching [ui][live-events]")
+{
+    LiveEvents3dState state;
+    bool enabled = false;
+    const std::string roomsJson = R"({
+        "enabled": true,
+        "rooms": [
+            { "roomId": "s6-bloodcastle-4-0", "realm": "s6", "eventKind": "BloodCastle", "mapId": 14, "mapName": "Blood Castle", "mapNameVi": "Huyết Lâu" },
+            { "roomId": "s9-bloodcastle-4-0", "realm": "s9", "eventKind": "BloodCastle", "mapId": 14, "mapName": "Blood Castle", "mapNameVi": "Huyết Lâu" }
+        ]
+    })";
+    REQUIRE(state.ParseRoomsJson(roomsJson, enabled));
+    CHECK(enabled);
+
+    // Unlisted / forged room id is refused.
+    CHECK(state.TryEnterRoomById({true, LiveWatchOriginScene::CharacterSelect, false}, "s6-forged-99", "s6")
+          == LiveEventError::RoomNotFound);
+
+    // Season 6 asking for Season 9 room is refused with wrong_season.
+    CHECK(state.TryEnterRoomById({true, LiveWatchOriginScene::CharacterSelect, false}, "s9-bloodcastle-4-0", "s6")
+          == LiveEventError::WrongSeason);
+    CHECK(LiveEvents3dState::LocalizedError(LiveEventError::WrongSeason, true) == "Phòng này thuộc máy chủ mùa khác.");
+    CHECK(LiveEvents3dState::LocalizedError(LiveEventError::WrongSeason, false) == "This event room belongs to a different season.");
+
+    // Matching season + listed room id succeeds.
+    CHECK(state.TryEnterRoomById({true, LiveWatchOriginScene::CharacterSelect, false}, "s6-bloodcastle-4-0", "s6")
+          == LiveEventError::None);
+    CHECK(state.IsWatching());
+    CHECK(state.ActiveRoom()->roomId == "s6-bloodcastle-4-0");
+}

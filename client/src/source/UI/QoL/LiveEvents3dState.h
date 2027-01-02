@@ -33,6 +33,7 @@ enum class LiveEventError : std::uint8_t
     FeatureDisabled,
     Unauthorized,
     RoomNotFound,
+    WrongSeason,
     CapReached,
     TooSlow,
     ReadOnlyViolation,
@@ -102,6 +103,11 @@ public:
     static bool ShouldPlayMusic(int musicVolumeLevel) noexcept { return musicVolumeLevel > 0; }
 
     LiveEventError TryEnterWatch(const LiveWatchEntryContext& ctx, const LiveEventRoom& room);
+    /// Looks up `roomId` strictly from the parsed `/portal/live-events/rooms` list and verifies `expectedRealm`.
+    LiveEventError TryEnterRoomById(
+        const LiveWatchEntryContext& ctx,
+        std::string_view roomId,
+        std::string_view expectedRealm);
     void LeaveWatch(LiveEventError reason = LiveEventError::None);
     void OnHeroAttacked();
     void OnMainConnectionLost();

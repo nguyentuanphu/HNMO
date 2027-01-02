@@ -60,6 +60,7 @@ LiveEventError LiveEvents3dState::ParseErrorCode(std::string_view code) noexcept
     if (code == "feature_disabled") return LiveEventError::FeatureDisabled;
     if (code == "unauthorized") return LiveEventError::Unauthorized;
     if (code == "room_not_found") return LiveEventError::RoomNotFound;
+    if (code == "wrong_season") return LiveEventError::WrongSeason;
     if (code == "cap_reached") return LiveEventError::CapReached;
     if (code == "too_slow") return LiveEventError::TooSlow;
     if (code == "read_only") return LiveEventError::ReadOnlyViolation;
@@ -80,6 +81,7 @@ std::string_view LiveEvents3dState::ErrorCodeString(LiveEventError error) noexce
     case LiveEventError::FeatureDisabled: return "feature_disabled";
     case LiveEventError::Unauthorized: return "unauthorized";
     case LiveEventError::RoomNotFound: return "room_not_found";
+    case LiveEventError::WrongSeason: return "wrong_season";
     case LiveEventError::CapReached: return "cap_reached";
     case LiveEventError::TooSlow: return "too_slow";
     case LiveEventError::ReadOnlyViolation: return "read_only";
@@ -108,6 +110,8 @@ std::string LiveEvents3dState::LocalizedError(LiveEventError error, bool isVi)
     case LiveEventError::RoomNotFound:
     case LiveEventError::RoomEnded:
         return isVi ? "Phòng sự kiện đã kết thúc." : "This event room has ended.";
+    case LiveEventError::WrongSeason:
+        return isVi ? "Phòng này thuộc máy chủ mùa khác." : "This event room belongs to a different season.";
     case LiveEventError::CapReached:
         return isVi ? "Phòng xem đã đầy người." : "The viewer limit has been reached.";
     case LiveEventError::TooSlow:
@@ -181,6 +185,41 @@ LiveEventError LiveEvents3dState::TryEnterWatch(const LiveWatchEntryContext& ctx
     m_lastError = LiveEventError::None;
     m_status = LiveWatchStatus::Connecting;
     return LiveEventError::None;
+}
+
+LiveEventError LiveEvents3dState::TryEnterRoomById(
+    const LiveWatchEntryContext& ctx,
+    std::string_view roomId,
+    std::string_view expectedRealm)
+{
+    if (!ctx.featureEnabled)
+    {
+        m_lastError = LiveEventError::FeatureDisabled;
+        return m_lastError;
+    }
+    const auto it = std::find_if(m_rooms.begin(), m_rooms.end(), [&](const LiveEventRoom& r) {
+        return r.roomId == roomId;
+    });
+    if (it == m_rooms.end())
+    {
+        m_lastError = LiveEventError::RoomNotFound;
+        return m_lastError;
+    }
+    if (!expectedRealm.empty() && !it->realm.empty() && it->realm != expectedRealm)
+    {
+        m_lastError = LiveEventError::WrongSeason;
+        return m_lastError;
+    }
+    if (!expectedRealm.empty())
+    {
+        const std::string expectedPrefix = std::string(expectedRealm) + "-";
+        if (it->roomId.rfind(expectedPrefix, 0) != 0)
+        {
+            m_lastError = LiveEventError::WrongSeason;
+            return m_lastError;
+        }
+    }
+    return TryEnterWatch(ctx, *it);
 }
 
 void LiveEvents3dState::LeaveWatch(LiveEventError reason)
