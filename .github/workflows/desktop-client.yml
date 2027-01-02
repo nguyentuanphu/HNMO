@@ -178,7 +178,10 @@ jobs:
             echo "GAME_BIN_DIR=client/out/build/macos-x64/src" >> "$GITHUB_ENV"
           fi
       - name: Launcher and HNMO.app
+        env:
+          LIBS_DIR: ${{ runner.temp }}/macos-x64-libs
         run: |
+          export PATH="$LIBS_DIR/bin:$(brew --prefix openssl@3 2>/dev/null || echo /usr/local/opt/openssl@3)/bin:$PATH"
           trap 'rm -f "$RUNNER_TEMP/trial-pak-priv.pem"' EXIT
           dotnet publish server/src/ClientLauncher.MacOs/HNMO.ClientLauncher.MacOs.csproj -c Release -r osx-x64 --self-contained \
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:ci=true -o "$RUNNER_TEMP/launcher"
