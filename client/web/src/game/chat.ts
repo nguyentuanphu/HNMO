@@ -582,12 +582,38 @@ export class Chat {
   }
 
   // Season 9: the tabs stand right over the first line shown, however few there are.
+  // On short viewports (e.g. 667x375), keep the downward-growing system_log above #hnmo_tabs.
   private placeTabs(): void {
     const bar = this.tabBar, panel = this.log?.$('#panel'), first = this.log?.$('.chat-line');
-    if (!this.seasonNine || !bar || bar.hidden || !panel) return;
-    const box = panel.getBoundingClientRect(), scale = box.height / (panel.offsetHeight || 1);
-    const top = first && !this.logModel.show_frame ? Math.max(box.top, first.getBoundingClientRect().top) : box.top;
-    bar.style.bottom = scale > 0 ? `${(box.bottom - top) / scale}px` : '100%';
+    if (this.seasonNine && bar && !bar.hidden && panel) {
+      const box = panel.getBoundingClientRect(), scale = box.height / (panel.offsetHeight || 1);
+      const top = first && !this.logModel.show_frame ? Math.max(box.top, first.getBoundingClientRect().top) : box.top;
+      bar.style.bottom = scale > 0 ? `${(box.bottom - top) / scale}px` : '100%';
+    }
+    this.fitSystemLogAboveTabs();
+  }
+
+  private fitSystemLogAboveTabs(): void {
+    const sysPanel = this.systemLog?.$('#panel');
+    if (!sysPanel || !sysPanel.style) return;
+    sysPanel.style.maxHeight = '';
+    sysPanel.style.minHeight = '';
+    sysPanel.style.overflowY = '';
+    const bar = this.tabBar;
+    if (!bar || bar.hidden || this.log?.host.hidden || this.systemLog?.host.hidden) return;
+    if (typeof sysPanel.getBoundingClientRect !== 'function' || typeof bar.getBoundingClientRect !== 'function') return;
+    const sysRect = sysPanel.getBoundingClientRect();
+    const tabRect = bar.getBoundingClientRect();
+    if (tabRect.height <= 0 || sysRect.height <= 0) return;
+    // Only clamp when system_log overlaps the chat tabs vertically and horizontally.
+    const overlapsX = sysRect.right > tabRect.left && sysRect.left < tabRect.right;
+    if (!overlapsX || sysRect.top >= tabRect.top - 2 || sysRect.bottom <= tabRect.top - 2) return;
+    const scale = sysPanel.offsetHeight > 0 ? sysRect.height / sysPanel.offsetHeight : (hudScale() || 1);
+    const limitPx = Math.max(0, (tabRect.top - sysRect.top - 2) / (scale || 1));
+    sysPanel.style.minHeight = '0px';
+    sysPanel.style.maxHeight = `${Math.floor(limitPx)}px`;
+    sysPanel.style.overflowY = 'hidden';
+    sysPanel.scrollTop = sysPanel.scrollHeight;
   }
 
   private openMenu(name: string, x: number, y: number): void {
