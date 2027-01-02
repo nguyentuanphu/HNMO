@@ -24,12 +24,14 @@ public class StoreItemListRequestAction
         if (!await BuyRequestAction.SeesTheStoreAsync(player, requestedPlayer).ConfigureAwait(false))
         {
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.PlayerStoreNotOpen)).ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<IShowShopItemListPlugIn>(p => p.ShowShopItemListFailedAsync(requestedPlayer)).ConfigureAwait(false);
             return;
         }
 
         if (!(requestedPlayer.ShopStorage?.StoreOpen ?? false))
         {
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.PlayerStoreNotOpen)).ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<IShowShopItemListPlugIn>(p => p.ShowShopItemListFailedAsync(requestedPlayer)).ConfigureAwait(false);
             return;
         }
 

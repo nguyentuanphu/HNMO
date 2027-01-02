@@ -15,4 +15,10 @@ public interface IShowShopItemListPlugIn : IViewPlugIn
     /// <param name="requestedPlayer">The requested player.</param>
     /// <param name="isUpdate">If set to <c>true</c>, the sent list is an update of an already received list, e.g. after an item has been sold.</param>
     ValueTask ShowShopItemListAsync(Player requestedPlayer, bool isUpdate);
+
+    /// <summary>
+    /// Informs the requesting client that the store item list request was refused or the store is closed.
+    /// </summary>
+    /// <param name="requestedPlayer">The requested player.</param>
+    ValueTask ShowShopItemListFailedAsync(Player requestedPlayer) => ValueTask.CompletedTask;
 }
