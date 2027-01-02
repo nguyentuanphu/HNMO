@@ -20,9 +20,9 @@
 
 .igs-dialog-line { position: absolute; left: 0; width: 198px; height: 1px; font-weight: bold; }
 #igs_title { top: 10px; color: token(text-primary); }
-#igs_name { top: 100px; color: token(accent-gold); }
-#igs_price_box { position: absolute; left: 14px; right: 14px; top: 229px; height: 14px; text-align: right; white-space: nowrap; pointer-events: none; }
-#igs_price { position: relative; display: block; width: 100%; color: token(text-warm); }
+#igs_name { position: absolute; left: 14px; top: 96px; width: 170px; height: 22px; --fit-w: 170px; color: token(accent-gold); }
+#igs_name .fit-wrap { padding-top: 0.15em; }
+#igs_price_box { position: absolute; left: 14px; top: 227px; width: 170px; height: 16px; --fit-w: 170px; color: token(text-warm); pointer-events: none; }
 
 /* Native placed the box at (14, 216) in left-down coordinates, 175 x 95 -- so its top edge is
    216 - 95. The height here is the 7 rows it actually drew. */
