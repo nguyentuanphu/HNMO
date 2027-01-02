@@ -154,6 +154,21 @@ public class GuildServer : IGuildServer
         using var relationshipLock = await this._relationshipChangeLock.LockAsync().ConfigureAwait(false);
         var context = this._persistenceContextProvider.CreateNewGuildContext();
 
+        if (this._guildDictionary.Values.Any(g => string.Equals(g.Guild.Name, name, StringComparison.OrdinalIgnoreCase))
+            || await context.GuildWithNameExistsAsync(name).ConfigureAwait(false))
+        {
+            context.Dispose();
+            this._logger.LogInformation("Refused creating duplicate guild name {GuildName} for {MasterName}.", name, masterName);
+            return false;
+        }
+
+        if (this._guildDictionary.Values.Any(g => g.Members.ContainsKey(masterId)))
+        {
+            context.Dispose();
+            this._logger.LogWarning("Refused creating guild {GuildName}: {MasterName} ({MasterId}) is already in a guild.", name, masterName, masterId);
+            return false;
+        }
+
         var guild = context.CreateNew<Guild>();
         guild.Name = name;
         guild.Logo = logo;
@@ -163,8 +178,21 @@ public class GuildServer : IGuildServer
         masterGuildMemberInfo.GuildId = guild.Id;
         guild.Members.Add(masterGuildMemberInfo);
 
-        if (await context.SaveChangesAsync().ConfigureAwait(false))
+        bool saved;
+        try
         {
+            saved = await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            context.Dispose();
+            this._logger.LogWarning(ex, "Saving new guild {GuildName} for {MasterName} failed (possible duplicate name race).", name, masterName);
+            return false;
+        }
+
+        if (saved)
+        {
+            // Ownership of 'context' transfers to GuildContainer.
             var container = this.CreateGuildContainer(guild, context);
             container.SetServerId(masterId, serverId);
             container.Members[masterId].PlayerName = masterName;
@@ -173,6 +201,7 @@ public class GuildServer : IGuildServer
             return true;
         }
 
+        context.Dispose();
         return false;
     }
 
@@ -184,9 +213,15 @@ public class GuildServer : IGuildServer
         {
             if (this._guildDictionary.TryGetValue(guildId, out var guild))
             {
-                if (guild.Members.ContainsKey(characterId))
+                var existingGuild = this._guildDictionary.FirstOrDefault(g => g.Value.Members.ContainsKey(characterId));
+                if (existingGuild.Value is not null)
                 {
-                    this._logger.LogWarning("Guildmember already exists: {0}", characterName);
+                    this._logger.LogWarning(
+                        "Guildmember {CharacterName} ({CharacterId}) already belongs to guild {ExistingGuildId}; refusing join to guild {TargetGuildId}.",
+                        characterName,
+                        characterId,
+                        existingGuild.Key,
+                        guildId);
                     return;
                 }
 
@@ -196,7 +231,13 @@ public class GuildServer : IGuildServer
                 guildMember.GuildId = guild.Guild.Id;
                 guild.Guild.Members.Add(guildMember);
 
-                await guild.DatabaseContext.SaveChangesAsync().ConfigureAwait(false);
+                if (!await guild.DatabaseContext.SaveChangesAsync().ConfigureAwait(false))
+                {
+                    guild.Guild.Members.Remove(guildMember);
+                    this._logger.LogWarning("Saving guild member {CharacterName} ({CharacterId}) in guild {GuildId} returned false.", characterName, characterId, guildId);
+                    return;
+                }
+
                 guild.Members.Add(characterId, new GuildListEntry { PlayerName = characterName, PlayerPosition = guildMember.Status, ServerId = serverId });
                 await this._changePublisher.AssignGuildToPlayerAsync(serverId, characterName, new GuildMemberStatus(guildId, guildMember.Status)).ConfigureAwait(false);
             }
