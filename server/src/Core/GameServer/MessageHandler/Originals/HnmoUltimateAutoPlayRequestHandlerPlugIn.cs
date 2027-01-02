@@ -77,6 +77,8 @@ public class HnmoUltimateAutoPlayRequestHandlerPlugIn : ISubPacketHandlerPlugIn
                 enabled = cfg.Enabled,
                 isVip,
                 vipLevel,
+                autoResetAllowed = cfg.Enabled && cfg.AllowAutoReset,
+                returnSummaryAllowed = cfg.Enabled && cfg.AllowReturnSummary,
                 features,
                 defaults,
             },

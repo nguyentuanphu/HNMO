@@ -49,6 +49,12 @@ public class MuHelperConfiguration
     /// <summary>Gets or sets the host time zone ID used for daily Auto Play resets (empty uses local time).</summary>
     public string TimeZoneId { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets a value indicating whether players may turn on Auto Play's automatic reset option.</summary>
+    public bool AllowAutoReset { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether players may turn on Auto Play's return-summary option.</summary>
+    public bool AllowReturnSummary { get; set; }
+
     /// <summary>Gets or sets the 27 per-feature access modes for Auto-Play.</summary>
     public AutoPlayFeatureModes FeatureModes { get; set; } = new();
 
