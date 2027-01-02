@@ -527,6 +527,7 @@ public sealed class CharacterToolsOperations(
         var grantedVi = new List<string>();
         var skippedEn = new List<string>();
         var skippedVi = new List<string>();
+        var minSkippedLevel = int.MaxValue;
 
         var classQuests = config.Monsters
             .SelectMany(m => m.Quests)
@@ -622,6 +623,7 @@ public sealed class CharacterToolsOperations(
                     {
                         skippedEn.Add($"{skillName} (from level {quest.MinimumCharacterLevel})");
                         skippedVi.Add($"{skillName} (từ cấp {quest.MinimumCharacterLevel})");
+                        minSkippedLevel = Math.Min(minSkippedLevel, quest.MinimumCharacterLevel);
                     }
                 }
 
@@ -632,10 +634,11 @@ public sealed class CharacterToolsOperations(
                 {
                     skippedEn.Add($"Gain Hero Status (+1 point/level) (from level {quest.MinimumCharacterLevel})");
                     skippedVi.Add($"Gain Hero Status (+1 điểm/cấp) (từ cấp {quest.MinimumCharacterLevel})");
+                    minSkippedLevel = Math.Min(minSkippedLevel, quest.MinimumCharacterLevel);
                 }
             }
 
-            if (questRewardGranted || (isPriorClassQuest && level >= quest.MinimumCharacterLevel))
+            if (questRewardGranted || isPriorClassQuest)
             {
                 var questState = lockedChar.QuestStates.FirstOrDefault(s => s.Group == QuestExtensions.ClassQuestGroup);
                 if (questState is null)
@@ -669,8 +672,10 @@ public sealed class CharacterToolsOperations(
 
         if (skippedEn.Count > 0)
         {
-            notesEn.Add($"Not granted (level too low): {string.Join(", ", skippedEn)}.");
-            notesVi.Add($"Chưa tặng (chưa đủ cấp): {string.Join(", ", skippedVi)}.");
+            var retryHintEn = minSkippedLevel < int.MaxValue ? $" Tick this again from level {minSkippedLevel}." : string.Empty;
+            var retryHintVi = minSkippedLevel < int.MaxValue ? $" Hãy tích lại ô này khi nhân vật đạt cấp {minSkippedLevel}." : string.Empty;
+            notesEn.Add($"Not granted (level too low): {string.Join(", ", skippedEn)}.{retryHintEn}");
+            notesVi.Add($"Chưa tặng (chưa đủ cấp): {string.Join(", ", skippedVi)}.{retryHintVi}");
         }
 
         return (string.Join(" ", notesEn), string.Join(" ", notesVi));
