@@ -3490,8 +3490,9 @@ internal sealed class HostWindowForm : Form
                 return this._currentStatus is not TrayStatus.Stopping
                     && (stoppedByHost || this._currentStatus is TrayStatus.Stopped or TrayStatus.Error || this.StartupFailed);
             case "restart-hnmo":
-            case "stop-hnmo":
                 return this.HnmoUp;
+            case "stop-hnmo":
+                return !stoppedByHost && this._currentStatus is not (TrayStatus.Stopping or TrayStatus.Stopped);
             case "cancel-restart":
                 return this.HnmoUp && this._countdownActive;
             case "restore-undo":

@@ -84,6 +84,8 @@ internal sealed partial class HostWindow
         {
             case "start-hnmo":
                 return this._session.Status != TrayStatus.Stopping && (this._session.StoppedByHost || this._session.Status is TrayStatus.Stopped or TrayStatus.Error || this.StartupFailed);
+            case "stop-hnmo":
+                return !this._session.StoppedByHost && this._session.Status is not (TrayStatus.Stopping or TrayStatus.Stopped);
             case "cancel-restart":
                 return this.HnmoUp && this._data?.RestartAt is not null;
             case "restore-undo" or "restore-discard":

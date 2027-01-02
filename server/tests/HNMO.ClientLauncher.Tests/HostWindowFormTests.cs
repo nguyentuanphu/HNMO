@@ -2316,15 +2316,15 @@ public class HostWindowFormTests
         {
             var badge = GetPrivateField<Label>(form, "_statusBadgeLabel");
 
-            // 1. Starting: server buttons off, logs still open.
+            // 1. Starting: restart off, Stop stays enabled so host can cancel, logs still open.
             form.UpdateStatus(TrayStatus.Starting);
             Assert.That(badge.Text, Does.Contain("Starting"));
             Assert.That(form.ActionButtons["start-hnmo"][0].Enabled, Is.False);
             Assert.That(form.ActionButtons["restart-hnmo"][0].Enabled, Is.False);
-            Assert.That(form.ActionButtons["stop-hnmo"][0].Enabled, Is.False);
+            Assert.That(form.ActionButtons["stop-hnmo"][0].Enabled, Is.True);
             Assert.That(form.ActionButtons["view-logs"][0].Enabled, Is.True);
 
-            // 2. Error with answering host + interrupted restore: Start HNMO enabled, Get my data back enabled, server buttons off.
+            // 2. Error with answering host + interrupted restore: Start HNMO enabled, Stop HNMO enabled, Get my data back enabled, Restart off.
             form.UpdateStatus(TrayStatus.Error);
             var summary = System.Text.Json.Nodes.JsonNode.Parse(CreateSampleSummary(hostAccountReady: true).GetRawText())!;
             summary["interruptedRestoreId"] = "20270102T050000000Z-rescue";
@@ -2333,7 +2333,7 @@ public class HostWindowFormTests
             Assert.That(badge.Text, Does.Contain("Error"));
             Assert.That(form.ActionButtons["start-hnmo"][0].Enabled, Is.True);
             Assert.That(form.ActionButtons["restart-hnmo"][0].Enabled, Is.False);
-            Assert.That(form.ActionButtons["stop-hnmo"][0].Enabled, Is.False);
+            Assert.That(form.ActionButtons["stop-hnmo"][0].Enabled, Is.True);
             Assert.That(form.ActionButtons["restore-undo"][0].Enabled, Is.True);
 
             // 3. Stopped: Start HNMO enabled, server buttons off.
@@ -2341,6 +2341,7 @@ public class HostWindowFormTests
             Assert.That(badge.Text, Does.Contain("Stopped"));
             Assert.That(form.ActionButtons["start-hnmo"][0].Enabled, Is.True);
             Assert.That(form.ActionButtons["restart-hnmo"][0].Enabled, Is.False);
+            Assert.That(form.ActionButtons["stop-hnmo"][0].Enabled, Is.False);
 
             // 4. Ready with running season: Host running (green), server buttons on.
             form.UpdateStatus(TrayStatus.Ready);
@@ -2351,6 +2352,47 @@ public class HostWindowFormTests
         }
         finally
         {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>Starting after a failed start while the old process is still alive stops the failed process first.</summary>
+    [Test]
+    public async Task StartHnmo_AfterFailedStartWithRunningProcess_StopsFailedProcessFirstAsync()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        using var failed = StartSleeper();
+        var previousWaitLimit = TrayAppContext.ShutdownWaitLimit;
+        try
+        {
+            TrayAppContext.ShutdownWaitLimit = TimeSpan.FromSeconds(1);
+            var shutdownCalls = 0;
+            var tray = WireTray(form, path =>
+            {
+                if (path.EndsWith("/api/control/shutdown", StringComparison.Ordinal))
+                {
+                    shutdownCalls++;
+                    return (HttpStatusCode.Conflict, """{"ok":false,"state":"refused","error":"still busy"}""");
+                }
+
+                return (HttpStatusCode.OK, "{}");
+            });
+            SetTrayField(tray, "_process", failed);
+            SetTrayField(tray, "_status", TrayStatus.Error);
+
+            // Refused shutdown must NOT launch a duplicate, AND must have attempted to stop the failed process first.
+            var started = await tray.StartHnmoAsync();
+
+            Assert.That(started, Is.False);
+            Assert.That(shutdownCalls, Is.EqualTo(1));
+            Assert.That(GetTrayField<object>(tray, "_process"), Is.SameAs(failed));
+            Assert.That(tray.CurrentStatus, Is.EqualTo(TrayStatus.Error));
+        }
+        finally
+        {
+            TrayAppContext.ShutdownWaitLimit = previousWaitLimit;
+            KillQuietly(failed);
+            DisposeTrayParts(form);
             TryDeleteDir(tempDir);
         }
     }
