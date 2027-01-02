@@ -339,6 +339,88 @@ public sealed class PlayerInspectServiceTests
         Assert.That(webStore.GetHideEquipment("s9", "acct_shared", "SharedHero"), Is.False);
     }
 
+    /// <summary>Inspecting a bot target returns the exact same shape as a real player with zero bot indicators.</summary>
+    [Test]
+    public async Task InspectBotTarget_DoesNotRevealBotStatusAsync()
+    {
+        var world = CreateDefaultWorld();
+        world.Add(new InspectPlayerSnapshot
+        {
+            RealmKey = "s6",
+            AccountKey = "acct_bot_internal",
+            CharacterName = "MinhAnh",
+            ClassNumber = 6,
+            Level = 380,
+            ResetCount = 12,
+            MasterResetCount = 2,
+            GuildName = "Valiant",
+            MapId = 0,
+            PositionX = 104,
+            PositionY = 104,
+            EquippedSlots = new Dictionary<int, InspectEquippedItem>
+            {
+                [0] = new InspectEquippedItem
+                {
+                    ItemGroup = 0,
+                    ItemNumber = 19,
+                    NameEn = "Sword of Destruction",
+                    NameVi = "Kiếm Hủy Diệt",
+                    UpgradeLevel = 13,
+                    HasSkill = true,
+                    HasLuck = true,
+                    AdditionalOptionLevel = 4,
+                    ExcellentOptions = ["exc_rate_10pct"],
+                },
+            },
+        });
+
+        var service = new PlayerInspectService(world, isFeatureEnabled: () => true);
+        var outcome = await service.InspectAsync("s6", "acct_req", "Requester", "MinhAnh");
+        var json = JsonSerializer.Serialize(outcome.Payload);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.StatusCode, Is.EqualTo(200));
+            Assert.That(outcome.Payload?.Status, Is.EqualTo("ok"));
+            Assert.That(outcome.Payload?.Character?.CharacterName, Is.EqualTo("MinhAnh"));
+            Assert.That(outcome.Payload?.Slots, Has.Count.EqualTo(12));
+            Assert.That(json, Does.Not.Contain("isBot").IgnoreCase);
+            Assert.That(json, Does.Not.Contain("acct_bot_internal"));
+            Assert.That(json, Does.Not.Contain("\"bot\"").IgnoreCase);
+        });
+    }
+
+    /// <summary>Sliding 1-minute window allows exactly 30 requests per minute and rejects the 31st with 429.</summary>
+    [Test]
+    public async Task ThirtyRequestsPerMinuteLimitEnforcedAsync()
+    {
+        var now = new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero);
+        var service = new PlayerInspectService(CreateDefaultWorld(), isFeatureEnabled: () => true, utcNow: () => now);
+
+        for (var i = 0; i < 30; i++)
+        {
+            var ok = await service.InspectAsync("s6", "acct_req", "Requester", "KnightDemo");
+            Assert.That(ok.StatusCode, Is.EqualTo(200), $"Request #{i + 1} should succeed");
+            now = now.AddSeconds(2);
+        }
+
+        // At t=+60s, the very first request is aged out; back-to-back check with 1.9s spacing inside the window hits 429.
+        var burstNow = new DateTimeOffset(2026, 12, 30, 12, 5, 0, TimeSpan.Zero);
+        var service2 = new PlayerInspectService(CreateDefaultWorld(), isFeatureEnabled: () => true, utcNow: () => burstNow);
+        for (var i = 0; i < 30; i++)
+        {
+            var res = await service2.InspectAsync("s6", "acct_req2", "Requester", "KnightDemo");
+            Assert.That(res.StatusCode, Is.EqualTo(200), $"Window request #{i + 1} should succeed");
+            burstNow = burstNow.AddMilliseconds(2000);
+        }
+
+        // Move clock back inside the 60s window after 29 entries by checking a fresh exact 30/min count:
+        // Total elapsed after 30 requests spaced 2000ms = 58s for #1..#30; #31 at +59.999s is within 60s -> 429.
+        burstNow = burstNow.AddMilliseconds(-1);
+        var thirtyFirst = await service2.InspectAsync("s6", "acct_req2", "Requester", "KnightDemo");
+        Assert.That(thirtyFirst.StatusCode, Is.EqualTo(429));
+    }
+
     private static HttpContext CreateAuthenticatedContext(string account, string characterName)
     {
         var services = new ServiceCollection();
