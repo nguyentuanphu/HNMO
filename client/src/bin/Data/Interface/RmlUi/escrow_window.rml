@@ -1,6 +1,6 @@
 <rml>
 <head>
-	<title>HNMO Escrow</title>
+	<title>Safe trades</title>
 	<link type="text/template" href="hnmo_window.rml"/>
 </head>
 <body template="hnmo_window" data-model="escrow_window" data-panel="390">

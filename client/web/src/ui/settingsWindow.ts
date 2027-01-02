@@ -82,6 +82,10 @@ export interface GameSettings {
   mapWeather: boolean;
   /** Classic 0.97d +15 transparent / chrome-alpha effect (default OFF). */
   classicPlus15: boolean;
+  /** Play sound when receiving a whisper message. */
+  whisperSound: boolean;
+  /** Translate item names to the active UI language (off = keep English names). */
+  translateItemNames: boolean;
 }
 
 const DEFAULT_SETTINGS: GameSettings = {
@@ -97,6 +101,8 @@ const DEFAULT_SETTINGS: GameSettings = {
   cameraLocked: false,
   mapWeather: true,
   classicPlus15: DEFAULT_CLASSIC_PLUS15_ENABLED,
+  whisperSound: true,
+  translateItemNames: true,
 };
 
 function pick<T>(list: readonly T[], value: unknown, fallback: T): T {
@@ -121,6 +127,8 @@ export function loadSettings(): GameSettings {
       cameraLocked?: unknown;
       mapWeather?: unknown;
       classicPlus15?: unknown;
+      whisperSound?: unknown;
+      translateItemNames?: unknown;
     };
     const q = saved.quality ?? {};
     settings.quality = {
@@ -145,6 +153,8 @@ export function loadSettings(): GameSettings {
     if (typeof saved.cameraLocked === 'boolean') settings.cameraLocked = saved.cameraLocked;
     if (typeof saved.mapWeather === 'boolean') settings.mapWeather = saved.mapWeather;
     if (typeof saved.classicPlus15 === 'boolean') settings.classicPlus15 = saved.classicPlus15;
+    if (typeof saved.whisperSound === 'boolean') settings.whisperSound = saved.whisperSound;
+    if (typeof saved.translateItemNames === 'boolean') settings.translateItemNames = saved.translateItemNames;
   } catch {
     /* storage unavailable or damaged: defaults */
   }
@@ -164,6 +174,16 @@ export function mapWeatherOn(): boolean {
 /** Whether the Classic 0.97d +15 transparent / chrome-alpha effect is enabled. */
 export function classicPlus15On(): boolean {
   return loadSettings().classicPlus15;
+}
+
+/** Whether whisper notification sound is enabled. */
+export function whisperSoundOn(): boolean {
+  return loadSettings().whisperSound;
+}
+
+/** Whether item names are translated into the active UI language. */
+export function translateItemNamesOn(): boolean {
+  return loadSettings().translateItemNames;
 }
 
 /** Returns the active texture quality setting ('compressed' or 'original'). */
@@ -256,7 +276,7 @@ export class SettingsWindow {
   private readonly model: OptionModel;
   private extras: {
     lowSpec?: HTMLDivElement; batterySaver?: HTMLDivElement; wakeLock?: HTMLDivElement; perfMode?: HTMLDivElement; hidePlayers?: HTMLDivElement; hideWingsPets?: HTMLDivElement; reducedEffects?: HTMLDivElement; mapWeather?: HTMLDivElement; classicPlus15?: HTMLDivElement; classicPlus15Row?: HTMLDivElement; groundNames?: HTMLDivElement; cameraLock?: HTMLDivElement;
-    mute?: HTMLDivElement; viewValue?: HTMLDivElement; viewList?: HTMLDivElement; viewOptions: HTMLDivElement[];
+    mute?: HTMLDivElement; whisperSound?: HTMLDivElement; translateItemNames?: HTMLDivElement; viewValue?: HTMLDivElement; viewList?: HTMLDivElement; viewOptions: HTMLDivElement[];
     texValue?: HTMLDivElement; texList?: HTMLDivElement; texOptions: HTMLDivElement[];
     hdValue?: HTMLDivElement; hdList?: HTMLDivElement; hdOptions: HTMLDivElement[]; hdTiers: HdVisualsTier[];
     hudValue?: HTMLDivElement; hudList?: HTMLDivElement; hudOptions: HTMLDivElement[];
@@ -924,14 +944,35 @@ export class SettingsWindow {
           this.actionRow('hnmo_s9_store_search', vi ? 'Tìm Cửa Hàng Cá Nhân' : 'Personal Store Search', vi ? 'Mở' : 'Open', s9Open('hnmo-store-search-open')),
         );
       }
+      interfaceTab.append(
+        this.actionRow('hnmo_report_bug', vi ? 'Báo lỗi' : 'Report a bug', vi ? 'Mở' : 'Open', () => {
+          this.close();
+          window.dispatchEvent(new CustomEvent('hnmo-bug-report-open'));
+        }),
+      );
+      const translateItems = checkboxRow(vi ? 'Dịch tên vật phẩm' : 'Translate item names', () => {
+        this.settings.translateItemNames = !this.settings.translateItemNames;
+        saveSettings(this.settings);
+        this.update();
+      });
+      translateItems.row.id = 'hnmo_translate_item_names';
+      interfaceTab.append(translateItems.row);
+      this.extras.translateItemNames = translateItems.box;
       interfaceTab.append(linksRow);
     }
     if (audio) {
       const viAudio = currentLanguage() === 'vi';
       const mute = checkboxRow(viAudio ? 'Tắt toàn bộ âm thanh' : 'Mute all sound', () => { this.setMuted(!audioSystem().getSettings().muted); this.update(); });
       mute.row.id = 'hnmo_mute';
-      audio.append(mute.row);
+      const whisper = checkboxRow(viAudio ? 'Âm thanh tin nhắn mật' : 'Whisper sound', () => {
+        this.settings.whisperSound = !this.settings.whisperSound;
+        saveSettings(this.settings);
+        this.update();
+      });
+      whisper.row.id = 'hnmo_whisper_sound';
+      audio.append(mute.row, whisper.row);
       this.extras.mute = mute.box;
+      this.extras.whisperSound = whisper.box;
     }
   }
 
@@ -1032,6 +1073,8 @@ export class SettingsWindow {
     if (this.extras.classicPlus15Row) this.extras.classicPlus15Row.hidden = !(realmFeatures().isClassic || currentSeason() === 'classic');
     this.extras.classicPlus15?.classList.toggle('checked', this.settings.classicPlus15);
     this.extras.groundNames?.classList.toggle('checked', this.actions.groundNamesState?.() ?? this.settings.groundNames);
+    this.extras.whisperSound?.classList.toggle('checked', this.settings.whisperSound);
+    this.extras.translateItemNames?.classList.toggle('checked', this.settings.translateItemNames);
     this.extras.cameraLock?.classList.toggle('checked', this.settings.cameraLocked);
     mute?.classList.toggle('checked', audioSystem().getSettings().muted);
     const index = VIEW_DISTANCES.indexOf(q.viewDistance);

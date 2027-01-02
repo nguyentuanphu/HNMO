@@ -118,7 +118,7 @@ export function mountEscrowContractsSection(container: HTMLElement, options: Esc
       const data = await post<{ messageEn?: string; messageVi?: string; error?: string }>('cancel', { contractId });
       statusNotice = t(data.messageEn ?? data.error ?? '', data.messageVi ?? data.error ?? '');
     } catch {
-      statusNotice = t('Network error while cancelling.', 'Lỗi mạng khi hủy hợp đồng.');
+      statusNotice = t('Network error while cancelling.', 'Lỗi mạng khi hủy giao dịch bảo đảm.');
     } finally {
       busy = false;
     }
@@ -240,7 +240,7 @@ export function mountEscrowContractsSection(container: HTMLElement, options: Esc
     if (owed.length > 0) {
       const owedHead = document.createElement('h4');
       owedHead.className = 'hnmo-escrow-owed-title';
-      owedHead.textContent = t('Owed Escrow Deliveries (delivered when entering the game)', 'Tài sản ký gửi chờ nhận (vào túi khi đăng nhập game)');
+      owedHead.textContent = t('Owed Safe Trade Deliveries (delivered when entering the game)', 'Tài sản giao dịch bảo đảm chờ nhận (vào túi khi đăng nhập game)');
       wrap.append(owedHead);
       for (const item of owed) {
         const owedRow = document.createElement('div');

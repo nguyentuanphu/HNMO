@@ -535,13 +535,7 @@ if (launcherOptions.Enabled && await GameLauncher.IsPortOpenAsync(launcherOption
             ? $"{adminBase}/create-host-account"
             : adminControl;
         Console.WriteLine($"HNMO is already running: {targetUrl} / HNMO đang chạy rồi: {targetUrl}");
-        if (!headlessNoBrowser && !noBrowser && !Console.IsOutputRedirected)
-        {
-            var token = !hostAccountReady ? HostSetupSecret.TryRead(resolvedSaveDir) : null;
-            var openUrl = GameLauncher.BuildConsoleAdminUrl(adminBase, !hostAccountReady, token);
-            GameLauncher.OpenBrowser(openUrl);
-        }
-        else if (!hostAccountReady && !OperatingSystem.IsWindows())
+        if (!hostAccountReady && !OperatingSystem.IsWindows())
         {
             Console.WriteLine("Run ./start-hnmo.sh to print the sign-up URL with the host token on your terminal.");
         }

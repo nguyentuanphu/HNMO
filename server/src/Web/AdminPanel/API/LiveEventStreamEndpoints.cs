@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.Api;
 
+using System.Globalization;
 using System.Text.Json.Serialization;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.LiveEventStream;
@@ -103,10 +104,11 @@ public static class LiveEventStreamEndpoints
                 statusCode: StatusCodes.Status429TooManyRequests);
         }
 
+        var readerCulture = ResolveReaderCulture(httpContext);
         var allEvents = new List<LiveEventSnapshot>();
         foreach (var (context, serverConfig) in enabledServers)
         {
-            var events = await streamService.BuildSnapshotsAsync(context, serverConfig, type, level).ConfigureAwait(false);
+            var events = await streamService.BuildSnapshotsAsync(context, serverConfig, type, level, readerCulture).ConfigureAwait(false);
             allEvents.AddRange(events);
         }
 
@@ -126,6 +128,40 @@ public static class LiveEventStreamEndpoints
 
         return servers.OfType<IGameServerContextProvider>().Select(gs => gs.Context).ToList();
     }
+
+    /// <summary>
+    /// Resolves the reader's culture from optional <c>?lang=</c> query param or <c>Accept-Language</c> header.
+    /// Defaults to neutral English (<see cref="CultureInfo.InvariantCulture"/>).
+    /// </summary>
+    internal static CultureInfo ResolveReaderCulture(HttpContext httpContext)
+    {
+        var queryLang = httpContext.Request.Query["lang"].FirstOrDefault()?.Trim();
+        if (IsVietnameseTag(queryLang))
+        {
+            return CultureInfo.GetCultureInfo("vi");
+        }
+
+        if (!string.IsNullOrEmpty(queryLang))
+        {
+            return CultureInfo.InvariantCulture;
+        }
+
+        var acceptLanguage = httpContext.Request.Headers["Accept-Language"].FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(acceptLanguage))
+        {
+            var first = acceptLanguage.Split(',')[0].Split(';')[0].Trim();
+            if (IsVietnameseTag(first))
+            {
+                return CultureInfo.GetCultureInfo("vi");
+            }
+        }
+
+        return CultureInfo.InvariantCulture;
+    }
+
+    private static bool IsVietnameseTag(string? tag)
+        => !string.IsNullOrWhiteSpace(tag)
+           && tag.StartsWith("vi", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Resolves a signed-in viewer ID matching the website-bridge auth contract:

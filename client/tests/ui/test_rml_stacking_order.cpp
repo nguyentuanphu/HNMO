@@ -150,11 +150,17 @@ TEST_CASE("documents stack as the original's windows did [ui][stacking]")
     // TODO 44: the message box over the tooltip; the tooltip over every window.
     CHECK(Depth("message_box_view.rml") > Depth("tooltip.rml"));
     CHECK(Depth("tooltip.rml") > Depth("chat_command.rml"));
-    // Notices over every window and the options screen, under the tooltip (a notice must not hide the tooltip
-    // being read, i176), so under the message boxes too; under the loading screen and the scene windows.
-    CHECK(Depth("notices.rml") > Depth("main_frame.rml"));
-    CHECK(Depth("notices.rml") > Depth("chat_command.rml"));
-    CHECK(Depth("notices.rml") > Depth("option_window.rml"));
+    // Notices sit above background logs and slide notices, and strictly under every open window,
+    // HUD, options, tooltip, message boxes, loading screen, and scene windows.
+    CHECK(Depth("notices.rml") > Depth("slide_notice.rml"));
+    CHECK(Depth("notices.rml") > Depth("system_log.rml"));
+    CHECK(Depth("notices.rml") > Depth("chat_log.rml"));
+    CHECK(Depth("notices.rml") < Depth("quick_command.rml"));
+    CHECK(Depth("notices.rml") < Depth("mu_helper_config.rml"));
+    CHECK(Depth("notices.rml") < Depth("my_inventory.rml"));
+    CHECK(Depth("notices.rml") < Depth("main_frame.rml"));
+    CHECK(Depth("notices.rml") < Depth("chat_command.rml"));
+    CHECK(Depth("notices.rml") < Depth("option_window.rml"));
     CHECK(Depth("notices.rml") < Depth("tooltip.rml"));
     CHECK(Depth("notices.rml") < Depth("message_box_view.rml"));
     CHECK(Depth("notices.rml") < Depth("generic_confirm_dialog.rml"));

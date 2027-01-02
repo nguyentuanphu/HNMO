@@ -322,10 +322,13 @@ internal sealed partial class HostWindow
         return (true, this.T($"{name}: still working in the background; watch the season status.", $"{name}: vẫn đang xử lý; hãy theo dõi trạng thái season."));
     }
 
-    internal Task OpenGameFromMenuAsync() =>
-        this.RunLocalAsync("web-game", this.T("Opened the web game.", "Đã mở game web."), () => HostSystem.OpenAsync(this._session.GameUrl));
+    internal Task OpenGameFromMenuAsync() => this._session.Status != TrayStatus.Ready
+        ? Task.CompletedTask
+        : this.RunLocalAsync("web-game", this.T("Opened the web game.", "Đã mở game web."), () => HostSystem.OpenAsync(this._session.GameUrl));
 
-    internal Task OpenAdminPanelFromMenuAsync() => this.OpenAdminPanel();
+    internal Task OpenAdminPanelFromMenuAsync() => this._session.Status != TrayStatus.Ready
+        ? Task.CompletedTask
+        : this.OpenAdminPanel();
 
     internal Task OpenLogFromMenuAsync()
     {

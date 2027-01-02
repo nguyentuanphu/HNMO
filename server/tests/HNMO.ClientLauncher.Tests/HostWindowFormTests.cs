@@ -398,6 +398,7 @@ public class HostWindowFormTests
         using var form = CreateForm(language, out var tempDir);
         try
         {
+            UseBrowserSetup(form);
             var vi = language == "vi";
             form.UpdateStatus(TrayStatus.Ready);
             form.ApplySummary(CreateSampleSummary());
@@ -1477,6 +1478,7 @@ public class HostWindowFormTests
         using var form = CreateForm(language, out var tempDir);
         try
         {
+            UseBrowserSetup(form);
             var saveDir = Path.Combine(tempDir, "save");
             Directory.CreateDirectory(saveDir);
             File.WriteAllText(Path.Combine(saveDir, "host-setup.token"), "host-secret-xyz");
@@ -1632,6 +1634,13 @@ public class HostWindowFormTests
         form.Location = new Point(-2000, -2000);
         form.Show();
         return form;
+    }
+
+    /// <summary>The cards with the sign-up buttons are the way for a computer without WebView2; otherwise the setup fills the window.</summary>
+    private static void UseBrowserSetup(HostWindowForm form)
+    {
+        var panel = GetPrivateField<HostSetupPanel>(form, "_setupPanel");
+        typeof(HostSetupPanel).GetField("_webViewAvailable", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(panel, false);
     }
 
     private static T GetPrivateField<T>(object target, string fieldName)
@@ -2395,5 +2404,277 @@ public class HostWindowFormTests
             DisposeTrayParts(form);
             TryDeleteDir(tempDir);
         }
+    }
+
+    /// <summary>Owner rule: Admin panel and Web game buttons and tray menu items are disabled with clear status text until Ready.</summary>
+    [TestCase("en", "(starting…)", "(stopped)")]
+    [TestCase("vi", "(đang khởi động…)", "(đã tắt)")]
+    public void AdminAndWebGameButtons_ShowNotReadyReasonAndDisableUntilReady(string language, string startingSuffix, string stoppedSuffix)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            form.UpdateStatus(TrayStatus.Starting);
+            Assert.That(form.ActionButtons["admin-panel"][0].Enabled, Is.False);
+            Assert.That(form.ActionButtons["web-game"][0].Enabled, Is.False);
+            Assert.That(form.ActionButtons["admin-panel"][0].Text, Does.Contain(startingSuffix));
+            Assert.That(form.ActionButtons["web-game"][0].Text, Does.Contain(startingSuffix));
+
+            form.UpdateStatus(TrayStatus.Stopped);
+            Assert.That(form.ActionButtons["admin-panel"][0].Enabled, Is.False);
+            Assert.That(form.ActionButtons["web-game"][0].Enabled, Is.False);
+            Assert.That(form.ActionButtons["admin-panel"][0].Text, Does.Contain(stoppedSuffix));
+            Assert.That(form.ActionButtons["web-game"][0].Text, Does.Contain(stoppedSuffix));
+
+            form.UpdateStatus(TrayStatus.Ready);
+            Assert.That(form.ActionButtons["admin-panel"][0].Enabled, Is.True);
+            Assert.That(form.ActionButtons["web-game"][0].Enabled, Is.True);
+            Assert.That(form.ActionButtons["admin-panel"][0].Text, Does.Not.Contain(startingSuffix));
+            Assert.That(form.ActionButtons["admin-panel"][0].Text, Does.Not.Contain(stoppedSuffix));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>Owner rule: tray menu Open the admin panel / Open the game follow the same Ready guard.</summary>
+    [Test]
+    public void TrayAppContext_OpenAdminPanelAndGame_IgnoredWhenNotReady()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            var tray = WireTray(form, _ => (HttpStatusCode.OK, "{}"));
+            var opened = new List<string>();
+            tray.OpenUrlForTest = url => opened.Add(url);
+
+            SetTrayField(tray, "_status", TrayStatus.Starting);
+            tray.OpenAdminPanel();
+            tray.OpenGame();
+            Assert.That(opened, Is.Empty);
+
+            SetTrayField(tray, "_status", TrayStatus.Stopped);
+            tray.OpenAdminPanel();
+            tray.OpenGame();
+            Assert.That(opened, Is.Empty);
+
+            Assert.That(TrayState.NotReadySuffix(TrayStatus.Starting, "en"), Is.EqualTo(" (starting…)"));
+            Assert.That(TrayState.NotReadySuffix(TrayStatus.Starting, "vi"), Is.EqualTo(" (đang khởi động…)"));
+            Assert.That(TrayState.NotReadySuffix(TrayStatus.Stopped, "en"), Is.EqualTo(" (stopped)"));
+            Assert.That(TrayState.NotReadySuffix(TrayStatus.Stopped, "vi"), Is.EqualTo(" (đã tắt)"));
+            Assert.That(TrayState.NotReadySuffix(TrayStatus.Ready, "en"), Is.Empty);
+        }
+        finally
+        {
+            DisposeTrayParts(form);
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>Item 1: claiming the host setup cookie sends X-HNMO-Host-Token in a POST header (never in the URL) and parses Set-Cookie.</summary>
+    [Test]
+    public async Task HostSetupPanel_ClaimHostCookieFromServer_SendsHeaderAndReturnsCookieAsync()
+    {
+        HttpRequestMessage? captured = null;
+        string? capturedHeader = null;
+        var handler = new ClaimStubHttpHandler(req =>
+        {
+            captured = req;
+            capturedHeader = req.Headers.TryGetValues("X-HNMO-Host-Token", out var vals) ? vals.FirstOrDefault() : null;
+            var resp = new HttpResponseMessage(HttpStatusCode.OK);
+            resp.Headers.TryAddWithoutValidation("Set-Cookie", "hnmo_admin_host_token=cookie-xyz-123; Path=/; HttpOnly; SameSite=Strict");
+            return resp;
+        });
+
+        var secret = string.Join('-', "made", "up", "for", "this", "test");
+        var cookie = await HostSetupPanel.ClaimHostCookieFromServerAsync("http://127.0.0.1:8095/", secret, handler);
+
+        Assert.That(cookie, Is.EqualTo("cookie-xyz-123"));
+        Assert.That(captured, Is.Not.Null);
+        Assert.That(captured!.Method, Is.EqualTo(HttpMethod.Post));
+        Assert.That(captured.RequestUri!.AbsolutePath, Is.EqualTo(HostSetupFlow.BrowserClaimPath));
+        Assert.That(captured.RequestUri.Query, Is.Empty);
+        Assert.That(captured.RequestUri.ToString(), Does.Not.Contain(secret));
+        Assert.That(capturedHeader, Is.EqualTo(secret));
+    }
+
+    /// <summary>Item 2: while setup is not finished and WebView2 is available, the embedded pane is the whole window; chrome returns when done or WebView2 falls back.</summary>
+    [Test]
+    public void HostWindowForm_SetupInsideLauncher_HidesOuterChromeUntilFinishedOrFallback()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            var setupPanel = GetPrivateField<HostSetupPanel>(form, "_setupPanel");
+            var headerPanel = GetPrivateField<Control>(form, "_headerPanel");
+            var banners = GetPrivateField<Control>(form, "_bannersContainer");
+            var footer = GetPrivateField<Control>(form, "_creditFooterPanel");
+            var noAccountCard = GetPrivateField<Control>(form, "_noAccountCard");
+            var refresh = typeof(HostWindowForm).GetMethod("RefreshSetupPanelVisibility", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+            // Default: Ready, no host account, setup not completed, WebView2 available -> pane IS the whole window.
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: false));
+            refresh.Invoke(form, [false]);
+            Assert.That(setupPanel.Visible, Is.True);
+            Assert.That(headerPanel.Visible, Is.False);
+            Assert.That(banners.Visible, Is.False);
+            Assert.That(footer.Visible, Is.False);
+            Assert.That(noAccountCard.Visible, Is.False);
+
+            // Fallback (WebView2 unavailable) -> outer chrome is restored so host isn't stuck.
+            typeof(HostSetupPanel).GetField("_webViewAvailable", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(setupPanel, false);
+            refresh.Invoke(form, [false]);
+            Assert.That(headerPanel.Visible, Is.True);
+            Assert.That(banners.Visible, Is.True);
+            Assert.That(footer.Visible, Is.True);
+            Assert.That(noAccountCard.Visible, Is.True);
+
+            // Setup complete + WebView2 available -> setup pane hides, outer chrome stays visible.
+            typeof(HostSetupPanel).GetField("_webViewAvailable", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(setupPanel, true);
+            var saveDir = Path.Combine(tempDir, "save");
+            Directory.CreateDirectory(saveDir);
+            File.WriteAllText(Path.Combine(saveDir, "host-setup-checklist.json"), """{"WizardCompleted":true}""");
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: true));
+            Assert.That(setupPanel.Visible, Is.False);
+            Assert.That(headerPanel.Visible, Is.True);
+            Assert.That(banners.Visible, Is.False);
+            Assert.That(footer.Visible, Is.True);
+            Assert.That(noAccountCard.Visible, Is.False);
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>Item 4: second double-click signal restores a hidden and minimized control window.</summary>
+    [Test]
+    public void TrayAppContext_SignalShowWindow_RestoresHiddenAndMinimizedWindow()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            var tray = WireTray(form, _ => (HttpStatusCode.OK, "{}"));
+            _ = form.Handle;
+            form.WindowState = FormWindowState.Minimized;
+            form.Hide();
+            Assert.That(form.Visible, Is.False);
+
+            tray.SignalShowWindow();
+
+            Assert.That(form.Visible, Is.True);
+            Assert.That(form.WindowState, Is.EqualTo(FormWindowState.Normal));
+        }
+        finally
+        {
+            DisposeTrayParts(form);
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>Follow-up 1: cookie retry resets after a clean page load and enforces a cooldown pause between retries.</summary>
+    [Test]
+    public void HostSetupPanel_ShouldRetryHostCookie_ResetsAfterCleanLoadAndUsesCooldown()
+    {
+        using var panel = new HostSetupPanel();
+        var t0 = new DateTimeOffset(2027, 1, 2, 6, 40, 0, TimeSpan.Zero);
+
+        Assert.That(panel.ShouldRetryHostCookie(pageIsUnverified: true, t0), Is.True);
+        Assert.That(panel.ShouldRetryHostCookie(pageIsUnverified: true, t0.AddSeconds(2)), Is.False, "Must pause inside cooldown window");
+        Assert.That(panel.ShouldRetryHostCookie(pageIsUnverified: true, t0.Add(HostSetupPanel.CookieRetryCooldown)), Is.True, "May retry again after cooldown");
+
+        // A clean page load resets the retry flag so a later server restart can immediately re-claim.
+        Assert.That(panel.ShouldRetryHostCookie(pageIsUnverified: false, t0.AddSeconds(11)), Is.False);
+        Assert.That(panel.ShouldRetryHostCookie(pageIsUnverified: true, t0.AddSeconds(12)), Is.True);
+    }
+
+    /// <summary>Follow-up 2: while setup fills the window, one line shows starting/error state and the Stop button.</summary>
+    [Test]
+    public void HostWindowForm_SetupStatusBar_ShowsStartingErrorAndStopButton()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            var setupPanel = GetPrivateField<HostSetupPanel>(form, "_setupPanel");
+            var statusLabel = GetPrivateField<Label>(setupPanel, "_serverStatusLabel");
+            var stopBtn = GetPrivateField<Button>(setupPanel, "_stopServerBtn");
+
+            form.UpdateStatus(TrayStatus.Starting);
+            Assert.That(statusLabel.Text, Does.Contain("Starting"));
+            Assert.That(stopBtn.Enabled, Is.True);
+
+            form.UpdateStatus(TrayStatus.Error);
+            Assert.That(statusLabel.Text, Is.Not.Empty);
+            Assert.That(stopBtn.Enabled, Is.True);
+
+            form.UpdateStatus(TrayStatus.Stopped);
+            Assert.That(statusLabel.Text, Does.Contain("stopped"));
+            Assert.That(stopBtn.Enabled, Is.False);
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>With WebView2 available, setup only fills the whole window when HNMO is Ready and no interrupted restore waits.</summary>
+    [Test]
+    public void HostWindowForm_WithWebViewAvailable_StartupProgressAndInterruptedRestoreWinOverFullWindowSetup()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            var setupPanel = GetPrivateField<HostSetupPanel>(form, "_setupPanel");
+            var headerPanel = GetPrivateField<Control>(form, "_headerPanel");
+            var banners = GetPrivateField<Control>(form, "_bannersContainer");
+            var footer = GetPrivateField<Control>(form, "_creditFooterPanel");
+            var noAccountCard = GetPrivateField<Control>(form, "_noAccountCard");
+            var startupCard = GetPrivateField<Control>(form, "_startupProgressCard");
+            var restoreCard = GetPrivateField<Control>(form, "_interruptedRestoreCard");
+            var refresh = typeof(HostWindowForm).GetMethod("RefreshSetupPanelVisibility", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+            // Ensure WebView2 is treated as available.
+            typeof(HostSetupPanel).GetField("_webViewAvailable", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(setupPanel, true);
+
+            // 1. Starting (first start progress) + no host account -> banners & header stay visible (do NOT hide progress).
+            form.UpdateStatus(TrayStatus.Starting);
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: false));
+            refresh.Invoke(form, [false]);
+            Assert.That(headerPanel.Visible, Is.True);
+            Assert.That(banners.Visible, Is.True);
+            Assert.That(startupCard.Visible, Is.True);
+
+            // 2. Ready + interrupted restore waiting + no host account -> "Get my data back" wins over full-window setup.
+            form.UpdateStatus(TrayStatus.Ready);
+            var restoreSummary = System.Text.Json.Nodes.JsonNode.Parse(CreateSampleSummary(hostAccountReady: false).GetRawText())!;
+            restoreSummary["interruptedRestoreId"] = "20270102T050000000Z-rescue";
+            restoreSummary["interruptedRestoreTime"] = "2027-01-02 16:00";
+            form.ApplySummary(JsonSerializer.SerializeToElement(restoreSummary));
+            refresh.Invoke(form, [false]);
+            Assert.That(headerPanel.Visible, Is.True);
+            Assert.That(banners.Visible, Is.True);
+            Assert.That(restoreCard.Visible, Is.True);
+
+            // 3. Ready + NO interrupted restore + no host account + WebView2 available -> setup pane IS the whole window.
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: false));
+            refresh.Invoke(form, [false]);
+            Assert.That(setupPanel.Visible, Is.True);
+            Assert.That(headerPanel.Visible, Is.False);
+            Assert.That(banners.Visible, Is.False);
+            Assert.That(footer.Visible, Is.False);
+            Assert.That(noAccountCard.Visible, Is.False);
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    private sealed class ClaimStubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(responder(request));
     }
 }

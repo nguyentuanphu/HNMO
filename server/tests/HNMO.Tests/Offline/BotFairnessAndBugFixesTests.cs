@@ -489,13 +489,13 @@ public class BotFairnessAndBugFixesTests
         // 3. AddFriend vs bot refuses without hitting IFriendServer
         await new AddFriendAction().AddFriendAsync(human, "BotHero").ConfigureAwait(false);
 
-        // 4. LetterSend vs bot refuses without deducting Zen
+        // 4. A letter to a bot is accepted like a letter to a player who is away, and costs the same
         await new LetterSendAction().SendLetterAsync(human, "BotHero", "Body", "Subject", 0, 0, 99).ConfigureAwait(false);
         Assert.Multiple(() =>
         {
-            Assert.That(human.Money, Is.EqualTo(5000), "human keeps Zen when mailing a bot is refused");
+            Assert.That(human.Money, Is.EqualTo(4000), "a letter to a bot costs what every letter costs");
             Mock.Get(human.ViewPlugIns.GetPlugIn<ILetterSendResultPlugIn>()!)
-                .Verify(v => v.LetterSendResultAsync(LetterSendSuccess.MailboxFull, 99), Times.Once);
+                .Verify(v => v.LetterSendResultAsync(LetterSendSuccess.Success, 99), Times.Once);
         });
     }
 
@@ -713,7 +713,7 @@ public class BotFairnessAndBugFixesTests
         await duelActions.HandleDuelRequestAsync(human, bot).ConfigureAwait(false);
         var botDuelMessages = humanMessages.ToList();
 
-        // 2. Mail: mailing a human with full mailbox vs mailing a bot must match (MailboxFull, no custom blue text, no Zen lost).
+        // 2. Mail: a full mailbox refuses, a bot's mailbox takes the letter; neither shows a custom blue text.
         var mailResults = new List<LetterSendSuccess>();
         Mock.Get(human.ViewPlugIns.GetPlugIn<ILetterSendResultPlugIn>()!)
             .Setup(v => v.LetterSendResultAsync(It.IsAny<LetterSendSuccess>(), It.IsAny<uint>()))
@@ -824,8 +824,8 @@ public class BotFairnessAndBugFixesTests
 
             Assert.That(botMailMessages, Is.EqualTo(humanMailMessages));
             Assert.That(botMailMessages, Is.Empty);
-            Assert.That(human.Money, Is.EqualTo(5000));
-            Assert.That(mailResults, Is.EqualTo(new[] { LetterSendSuccess.MailboxFull, LetterSendSuccess.MailboxFull }));
+            Assert.That(human.Money, Is.EqualTo(4000));
+            Assert.That(mailResults, Is.EqualTo(new[] { LetterSendSuccess.MailboxFull, LetterSendSuccess.Success }));
 
             Assert.That(storedBot, Is.False);
             Assert.That(botWhisperStoreCount, Is.Zero);

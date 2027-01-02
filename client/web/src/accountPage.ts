@@ -898,7 +898,8 @@ function translate(): void {
     }
   }
   for (const item of document.querySelectorAll<HTMLElement>('[data-account-language]')) item.setAttribute('aria-pressed', String(item.dataset.accountLanguage === language));
-  for (const prefix of ['gift', 'reset', 'safety', 'play']) document.querySelector<HTMLButtonElement>(`[data-${prefix}-lang="${language}"]`)?.click();
+  for (const prefix of ['reset', 'safety', 'play']) document.querySelector<HTMLButtonElement>(`[data-${prefix}-lang="${language}"]`)?.click();
+  window.dispatchEvent(new CustomEvent('hnmo:account-language', { detail: language }));
   integrations?.refreshLanguage();
   email?.refreshLanguage(snapshot !== null);
   vip?.refreshLanguage(snapshot !== null);
@@ -1104,7 +1105,11 @@ async function showSignedIn(): Promise<void> {
   element('playLogin').hidden = true; element('playSignedIn').hidden = false; element('playSignedName').textContent = snapshot?.loginName ?? '';
   void ensurePlayModule();
   void ensureIntegrations();
-  if (credentials && snapshot?.loginName) void ensureAfkCompanion().then(c => c.probe()).catch(() => {});
+  const wantsAfkCompanion = /^#afk-companion(\/|$)/.test(location.hash) || new URLSearchParams(location.search).get('section') === 'afk-companion';
+  const afkProbe = (credentials && snapshot?.loginName)
+    ? ensureAfkCompanion().then(c => c.probe()).catch(() => {})
+    : null;
+  if (wantsAfkCompanion && afkProbe) await afkProbe;
   if (new URLSearchParams(location.search).get('play') === '1') { await enterGame().catch(() => showMessage('serverError')); return; }
   await openSection(sectionFromHash());
 }

@@ -113,6 +113,9 @@ internal sealed class TrayAppContext : ApplicationContext
     private Icon? _currentIcon;
     private Image? _customBrandImage;
 
+    private readonly ToolStripMenuItem _openGameMenuItem;
+    private readonly ToolStripMenuItem _openAdminMenuItem;
+
     public TrayAppContext(string rootDir, EventWaitHandle showEvent)
     {
         this._rootDir = rootDir;
@@ -122,8 +125,9 @@ internal sealed class TrayAppContext : ApplicationContext
         var menu = new ContextMenuStrip();
         this.AddMenuItem(menu, "Host window", "Cửa sổ server", (_, _) => this.ShowControlWindow());
         menu.Items.Add(new ToolStripSeparator());
-        this.AddMenuItem(menu, "Open the game", "Mở game", (_, _) => this.OpenGame());
-        this.AddMenuItem(menu, "Open the admin panel", "Mở trang quản trị", (_, _) => this.OpenAdminPanel());
+        this._openGameMenuItem = this.AddMenuItem(menu, "Open the game", "Mở game", (_, _) => this.OpenGame());
+        this._openAdminMenuItem = this.AddMenuItem(menu, "Open the admin panel", "Mở trang quản trị", (_, _) => this.OpenAdminPanel());
+        this.UpdateReadyMenuItems();
         this.AddMenuItem(menu, "Show the log", "Xem nhật ký", (_, _) => this.OpenLog());
         menu.Items.Add(new ToolStripSeparator());
         this.AddMenuItem(menu, "Restart HNMO", "Khởi động lại HNMO", async (_, _) => await this.RestartAsync().ConfigureAwait(true));
@@ -145,23 +149,14 @@ internal sealed class TrayAppContext : ApplicationContext
         this._notifyIcon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) { this.ShowControlWindow(); } };
 
         this._controlForm = new HostWindowForm(this);
+        _ = this._controlForm.Handle;
 
         this._pollTimer = new System.Windows.Forms.Timer { Interval = 1500 };
         this._pollTimer.Tick += async (_, _) => await this.PollAsync().ConfigureAwait(true);
 
         ThreadPool.RegisterWaitForSingleObject(
             this._showEvent,
-            (_, _) =>
-            {
-                try
-                {
-                    this._controlForm.BeginInvoke(this.ShowControlWindow);
-                }
-                catch
-                {
-                    // Form already disposed.
-                }
-            },
+            (_, _) => this.SignalShowWindow(),
             null,
             -1,
             executeOnlyOnce: false);
@@ -207,13 +202,33 @@ internal sealed class TrayAppContext : ApplicationContext
         {
             this._notifyIcon.Text = TrayState.StatusText(this._status, this._controlForm?.SeasonsNotOpen.Count ?? 0, language);
         }
+
+        this.UpdateReadyMenuItems();
     }
 
-    private void AddMenuItem(ContextMenuStrip menu, string en, string vi, EventHandler onClick)
+    private void UpdateReadyMenuItems()
+    {
+        var ready = this._status == TrayStatus.Ready;
+        var suffix = TrayState.NotReadySuffix(this._status, this.Settings?.Language);
+        if (this._openGameMenuItem is not null)
+        {
+            this._openGameMenuItem.Enabled = ready;
+            this._openGameMenuItem.Text = TrayState.L("Open the game", "Mở game", this.Settings?.Language) + suffix;
+        }
+
+        if (this._openAdminMenuItem is not null)
+        {
+            this._openAdminMenuItem.Enabled = ready;
+            this._openAdminMenuItem.Text = TrayState.L("Open the admin panel", "Mở trang quản trị", this.Settings?.Language) + suffix;
+        }
+    }
+
+    private ToolStripMenuItem AddMenuItem(ContextMenuStrip menu, string en, string vi, EventHandler onClick)
     {
         var item = new ToolStripMenuItem(TrayState.L(en, vi, this.Settings.Language), null, onClick);
         menu.Items.Add(item);
         this.LocalizedMenuItems.Add((item, en, vi));
+        return item;
     }
 
     public async Task PostJsonAsync(string path, object body)
@@ -402,6 +417,38 @@ internal sealed class TrayAppContext : ApplicationContext
     /// <summary>Gets a value indicating whether the host stopped HNMO from the window or tray (the window stays, with Start).</summary>
     public bool IsStoppedByHost => this._hostStopped;
 
+    private const int SwRestore = 9;
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    internal void SignalShowWindow()
+    {
+        try
+        {
+            if (this._controlForm.IsDisposed)
+            {
+                return;
+            }
+
+            if (this._controlForm.InvokeRequired && this._controlForm.IsHandleCreated)
+            {
+                this._controlForm.BeginInvoke(this.ShowControlWindow);
+            }
+            else
+            {
+                this.ShowControlWindow();
+            }
+        }
+        catch
+        {
+            // Form already disposed.
+        }
+    }
+
     public void ShowControlWindow()
     {
         if (!this._controlForm.Visible)
@@ -414,12 +461,35 @@ internal sealed class TrayAppContext : ApplicationContext
             this._controlForm.WindowState = FormWindowState.Normal;
         }
 
+        if (this._controlForm.IsHandleCreated)
+        {
+            ShowWindow(this._controlForm.Handle, SwRestore);
+            SetForegroundWindow(this._controlForm.Handle);
+        }
+
+        this._controlForm.BringToFront();
         this._controlForm.Activate();
     }
 
-    public void OpenGame() => OpenUrl(TrayState.GameUrl(TrayState.ReadPorts(this._rootDir).WebPort));
+    public void OpenGame()
+    {
+        if (this._status != TrayStatus.Ready)
+        {
+            return;
+        }
 
-    public void OpenAdminPanel() => OpenUrl(TrayState.AdminUrl(TrayState.ReadPorts(this._rootDir).AdminPort));
+        OpenUrl(TrayState.GameUrl(TrayState.ReadPorts(this._rootDir).WebPort));
+    }
+
+    public void OpenAdminPanel()
+    {
+        if (this._status != TrayStatus.Ready)
+        {
+            return;
+        }
+
+        OpenUrl(TrayState.AdminUrl(TrayState.ReadPorts(this._rootDir).AdminPort));
+    }
 
     /// <summary>Opens the first-run host account page in AdminPanel (Google-first, or <c>?offline=1</c> for offline host sign-up).</summary>
     public void OpenCreateHostAccountPage(bool offline = false)
@@ -1212,6 +1282,7 @@ internal sealed class TrayAppContext : ApplicationContext
         this._notifyIcon.Icon = this._currentIcon;
         this._notifyIcon.Text = TrayState.StatusText(status, this._controlForm.SeasonsNotOpen.Count, this.Settings.Language);
         oldIcon?.Dispose();
+        this.UpdateReadyMenuItems();
         this._controlForm.UpdateStatus(status);
     }
 

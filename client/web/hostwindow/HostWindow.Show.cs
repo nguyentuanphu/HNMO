@@ -484,7 +484,16 @@ internal sealed partial class HostWindow
             : this._summaryError is { } error && this.HnmoUp ? TrayState.SummaryErrorText(error, this.Language) : string.Empty;
         this._statusLine.IsVisible = this._statusLine.Text.Length > 0;
         var locked = this.NoHostAccount;
-        this.SetText("admin-panel", locked ? "Sign up" : "Admin panel", locked ? "Đăng ký" : "Trang quản trị");
+        var suffixEn = this.HnmoUp ? string.Empty : TrayState.NotReadySuffix(this._session.Status, "en");
+        var suffixVi = this.HnmoUp ? string.Empty : TrayState.NotReadySuffix(this._session.Status, "vi");
+        this.SetText(
+            "admin-panel",
+            (locked ? "Sign up" : "Admin panel") + suffixEn,
+            (locked ? "Đăng ký" : "Trang quản trị") + suffixVi);
+        this.SetText(
+            "web-game",
+            "Web game" + suffixEn,
+            "Mở game web" + suffixVi);
         foreach (var hint in this._lockHints)
         {
             hint.IsVisible = locked;
@@ -497,7 +506,7 @@ internal sealed partial class HostWindow
     }
 
     private string MetaText() =>
-        $"{this._data?.GameName ?? "HenryN Mu Online"} Host  ·  v{this._data?.Version ?? "—"}  ·  {this.T("Uptime", "Hoạt động")}: {TrayState.FormatDuration(this._data?.Uptime)}  ·  {TrayState.FormatOrDash(this._data?.ServerTime)} {TrayState.TimeZoneText(this._data?.TimeZone)}  ·  ◷ {DateTime.Now:HH:mm:ss}";
+        $"{this._data?.GameName ?? "HNMO"} Host  ·  v{this._data?.Version ?? "—"}  ·  {this.T("Uptime", "Hoạt động")}: {TrayState.FormatDuration(this._data?.Uptime)}  ·  {TrayState.FormatOrDash(this._data?.ServerTime)} {TrayState.TimeZoneText(this._data?.TimeZone)}  ·  ◷ {DateTime.Now:HH:mm:ss}";
 
     private void ShowFacts()
     {

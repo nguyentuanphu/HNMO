@@ -273,9 +273,14 @@ public sealed class BloodCastleContext : MiniGameContext
     {
         if (this._highScoreTable is { } table)
         {
+            var entry = table.FirstOrDefault(t => t.Name == player.Name);
+            if (entry.Name is null)
+            {
+                return;
+            }
+
             var isSuccessful = this._winner is not null;
-            var (name, score, bonusExp, bonusMoney) = table.First(t => t.Name == player.Name);
-            await player.InvokeViewPlugInAsync<IBloodCastleScoreTableViewPlugin>(p => p.ShowScoreTableAsync(isSuccessful, name, score, bonusExp, bonusMoney)).ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<IBloodCastleScoreTableViewPlugin>(p => p.ShowScoreTableAsync(isSuccessful, entry.Name, entry.Score, entry.BonusExp, entry.BonusMoney)).ConfigureAwait(false);
         }
     }
 

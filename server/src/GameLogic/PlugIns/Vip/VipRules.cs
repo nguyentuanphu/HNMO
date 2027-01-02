@@ -225,7 +225,17 @@ public sealed class VipRules(VipConfiguration configuration, VipStateStore store
                 return false;
             }
 
-            return string.CompareOrdinal(store.Data.DailyClaims.GetValueOrDefault(name), LocalDay(nowUtc, zone)) < 0;
+            var today = LocalDay(nowUtc, zone);
+            var lastDay = store.Data.DailyClaims.GetValueOrDefault(name);
+            if (!string.IsNullOrEmpty(lastDay) && IsClockFarAhead(lastDay, today, maxDaysAhead: 2))
+            {
+                System.Diagnostics.Trace.TraceWarning($"VIP: daily claim day {lastDay} for {name} is more than 2 days ahead of {today}; resetting to {today} (wrong clock).");
+                store.Data.DailyClaims[name] = today;
+                store.Save();
+                return false;
+            }
+
+            return string.CompareOrdinal(lastDay, today) < 0;
         }
     }
 
@@ -311,4 +321,9 @@ public sealed class VipRules(VipConfiguration configuration, VipStateStore store
             throw new InvalidOperationException("The confirmed VIP quote is stale or no longer matches the configured offer.");
         }
     }
+
+    private static bool IsClockFarAhead(string storedKey, string todayKey, int maxDaysAhead)
+        => DateOnly.TryParseExact(storedKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var stored)
+           && DateOnly.TryParseExact(todayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var today)
+           && stored.DayNumber - today.DayNumber > maxDaysAhead;
 }
