@@ -20,6 +20,7 @@
 #include "UI/Windows/LoginSceneUpdates.h"
 #include "UI/Core/WindowAccess.h"
 #include "UI/Social/SocialUpdates.h"
+#include "UI/Social/FriendWindow.h"
 #include <memory>
 #include <utility>
 #include <vector>
@@ -7370,6 +7371,25 @@ void ReceiveParty(const BYTE* ReceiveBuffer)
     auto Data = (LPPHEADER_DEFAULT_KEY)ReceiveBuffer;
     PartyKey = ((int)(Data->KeyH) << 8) + Data->KeyL;
 
+    const int partyIdx = FindCharacterIndex(PartyKey);
+    if (MUHelper::g_MuHelper.IsActive() && partyIdx >= 0 && partyIdx < MAX_CHARACTERS_CLIENT)
+    {
+        const auto& mhCfg = MUHelper::g_MuHelper.GetConfig();
+        const auto& requester = CharactersClient[partyIdx];
+        const bool isFriend = mhCfg.bAutoAcceptFriend && g_pFriendList != nullptr && g_pFriendList->HasFriend(requester.ID);
+        const bool isGuild = mhCfg.bAutoAcceptGuild
+            && Hero != nullptr
+            && Hero->GuildMarkIndex >= 0
+            && requester.GuildMarkIndex >= 0
+            && wcscmp(GuildMark[Hero->GuildMarkIndex].GuildName, GuildMark[requester.GuildMarkIndex].GuildName) == 0;
+        if (isFriend || isGuild)
+        {
+            SocketClient->ToGameServer()->SendPartyInviteResponse(true, PartyKey);
+            App::Control::Events::RecordPartyInvited(PartyKey);
+            return;
+        }
+    }
+
     UI::Dialogs::ConfirmRequest cfg;
     cfg.cancellable = true;
     cfg.lines = {
@@ -14294,29 +14314,27 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
             {
                 g_ConsoleDebug->Write(MCD_RECEIVE, L"Recv [0xF5][0x%02x] (unknown)", subcode);
             }
-            else if (GameLogic::SeasonNine::ClientState().IsSeasonNineRealm() &&
-                     UI::RmlBridge::GetActiveThemeName() != "s9")
+            else
             {
-                UI::RmlBridge::SetActiveThemeName("s9");
-                UI::RmlBridge::BeginAsyncThemeReload();
-                mu::log::Get("data")->info("[F5-59] Theme switched to 's9' from game connection");
-                if (!wasS9 && UI::RmlBridge::GetActiveThemeName() != "s9")
+                const auto activeRealm = GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm();
+                const std::string targetTheme = UI::RmlBridge::ResolveThemeForRealm(activeRealm);
+                if (!targetTheme.empty() && UI::RmlBridge::GetActiveThemeName() != targetTheme)
                 {
-                    const char* locale = I18N::GetCurrentLocale();
-                    const bool vi =
-                        locale != nullptr && (locale[0] == 'v' || locale[0] == 'V') &&
-                        (locale[1] == 'i' || locale[1] == 'I');
-                    UI::Chat::PostSystem(
-                        vi ? L"Không thể tải giao diện Season 9; tạm dùng giao diện mặc định."
-                           : L"Could not load Season 9 interface pictures; using default interface.",
-                        mu::ui::window::TYPE_SYSTEM_MESSAGE);
+                    UI::RmlBridge::SetActiveThemeName(targetTheme);
+                    UI::RmlBridge::BeginAsyncThemeReload();
+                    mu::log::Get("data")->info("[F5-59] Theme switched to '{}' from game connection", targetTheme);
+                    if (targetTheme == "s9" && !wasS9 && UI::RmlBridge::GetActiveThemeName() != "s9")
+                    {
+                        const char* locale = I18N::GetCurrentLocale();
+                        const bool vi =
+                            locale != nullptr && (locale[0] == 'v' || locale[0] == 'V') &&
+                            (locale[1] == 'i' || locale[1] == 'I');
+                        UI::Chat::PostSystem(
+                            vi ? L"Không thể tải giao diện Season 9; tạm dùng giao diện mặc định."
+                               : L"Could not load Season 9 interface pictures; using default interface.",
+                            mu::ui::window::TYPE_SYSTEM_MESSAGE);
+                    }
                 }
-            }
-            else if (wasS9 && !GameLogic::SeasonNine::ClientState().IsSeasonNineRealm() &&
-                     UI::RmlBridge::GetActiveThemeName() == "s9")
-            {
-                UI::RmlBridge::SetActiveThemeName(UI::RmlBridge::ResolveSavedPlayerThemeName());
-                UI::RmlBridge::BeginAsyncThemeReload();
             }
         }
     }

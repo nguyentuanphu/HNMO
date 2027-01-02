@@ -119,6 +119,44 @@ public sealed class HubStudioLaunchpadTests
         }
     }
 
+    /// <summary>"Restore Original" takes this season's stored packs out of use, and no other season's.</summary>
+    [Test]
+    public void MapStudioRestoreOriginal_PutsOnlyThisSeasonsStoredPacksAside()
+    {
+        var packs = Path.Combine(Path.GetDirectoryName(this._mapStudioPath)!, "studio-packs-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(packs, "s9"));
+            Directory.CreateDirectory(Path.Combine(packs, "classic"));
+            var own = Path.Combine(packs, "s9", "map-3.json");
+            var custom = Path.Combine(packs, "s9", "custom.json");
+            var other = Path.Combine(packs, "classic", "map-3.json");
+            var shared = Path.Combine(packs, "map-override.json");
+            File.WriteAllText(own, "{}");
+            File.WriteAllText(custom, "{}");
+            File.WriteAllText(other, "{}");
+            File.WriteAllText(shared, """{"payload":{"realmKey":"classic"}}""");
+
+            var service = new MapStudioLaunchpadService(this._mapStudioPath, () => null, studioPacksDirectory: packs, realmKey: "s9");
+            Assert.That(service.RestoreOriginal().IsActive, Is.False);
+            Assert.Multiple(() =>
+            {
+                Assert.That(File.Exists(own), Is.False, "the game must not find this season's pack any more");
+                Assert.That(File.Exists(own + ".off"), Is.True, "the pack is kept under another name");
+                Assert.That(File.Exists(custom), Is.True);
+                Assert.That(File.Exists(other), Is.True);
+                Assert.That(File.Exists(shared), Is.True, "the shared file belongs to Classic");
+            });
+
+            _ = new MapStudioLaunchpadService(this._mapStudioPath, () => null, studioPacksDirectory: packs, realmKey: "classic").RestoreOriginal();
+            Assert.That(File.Exists(shared), Is.False);
+        }
+        finally
+        {
+            Directory.Delete(packs, recursive: true);
+        }
+    }
+
     /// <summary>HBX-AS-01: Per-host opt-ins default OFF and Quick Diagnose renders Health Score (0..100) + g01..g30 guide links.</summary>
     [Test]
     public void HubBrainStatus_DefaultsOff_AndQuickDiagnoseLinksVideoGuides()

@@ -184,20 +184,20 @@ test('all HUD, menu, and window buttons open, act, or close as on the desktop cl
   await page.locator('.rml-chat_command #btn_exit').click();
   await expect(page.locator('.rml-chat_command')).toHaveCount(0);
 
-  // 5. AutoPlay bar + 1-Page 6-Section Config + Ultimate HUD bar.
+  // 5. AutoPlay bar + 5-Tab Config + Ultimate HUD bar.
   await page.locator('.rml-mu_helper_bar #btn_config').click();
   const helperCfg = page.locator('.rml-mu_helper_config');
   await expect(helperCfg.locator('#panel')).toBeVisible(OPEN);
   await expect(helperCfg.locator('#hnmo_autoplay_onepage')).toBeVisible();
-  await helperCfg.locator('[data-ap-toggle-sec="loot"]').click();
-  await expect(helperCfg.locator('[data-ap-section="loot"]')).not.toHaveClass(/\bcollapsed\b/);
-  await helperCfg.locator('[data-ap-toggle-sec="patrol"]').click();
-  await expect(helperCfg.locator('[data-ap-section="patrol"]')).not.toHaveClass(/\bcollapsed\b/);
-  await helperCfg.locator('#btn_exit').click();
+  for (const [tab, section] of [[1, 'recovery'], [2, 'loot'], [3, 'patrol'], [0, 'combat']] as const) {
+    await helperCfg.locator(`[data-ap-tab="${tab}"]`).click();
+    await expect(helperCfg.locator(`[data-ap-section="${section}"]`)).toBeVisible();
+  }
+  await helperCfg.locator('#hnmo-ap-close').click();
   await expect(helperCfg).toHaveCount(0);
   await page.locator('.rml-mu_helper_bar #btn_config').click();
   await expect(helperCfg.locator('#panel')).toBeVisible(OPEN);
-  await helperCfg.locator('#btn_save').click();
+  await helperCfg.locator('#hnmo-ap-save').click();
   await expect(helperCfg).toHaveCount(0);
 
   // Safe zone guard on Start button, then step outside Lorencia safe zone to verify live Start/Stop & HUD bar.
@@ -206,7 +206,7 @@ test('all HUD, menu, and window buttons open, act, or close as on the desktop cl
 
   await page.evaluate(() => (window as unknown as { __game: { online: { say(t: string): void } } }).__game.online.say('/move lorencia'));
   await page.waitForTimeout(3_000);
-  for (const goal of [{ x: 150, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }]) {
+  for (const goal of [{ x: 134, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }]) {
     await page.evaluate((cell) => (window as unknown as { __game: { online: { walkTo(c: { x: number; y: number }): boolean } } }).__game.online.walkTo(cell), goal);
     await expect.poll(
       () => page.evaluate(() => (window as unknown as { __game: { online: { hero: { isWalking: boolean } } } }).__game.online.hero.isWalking),
@@ -223,9 +223,9 @@ test('all HUD, menu, and window buttons open, act, or close as on the desktop cl
   await expect(page.locator('#hnmo-ultimate-hud')).toBeHidden();
   await page.keyboard.press('Alt+z');
   await expect(helperCfg.locator('#panel')).toBeVisible(OPEN);
-  await helperCfg.locator('[data-ap-toggle-sec="patrol"]').click();
+  await helperCfg.locator('[data-ap-tab="3"]').click();
   await expect(helperCfg.locator('#hnmo_autoplay_onepage #uap-add-spot')).toBeVisible(OPEN);
-  await helperCfg.locator('#btn_exit').click();
+  await helperCfg.locator('#hnmo-ap-close').click();
   await expect(helperCfg).toHaveCount(0);
 
   // Return hero cleanly to Lorencia safe zone so shared accounts stay town-ready.

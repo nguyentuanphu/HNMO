@@ -2,7 +2,9 @@
    season has its own database with its own ids, so the account is found by its login name. An account which never
    entered the season is told so, and only its shared values are shown. *@
 @page "/accounts/{LoginName}/season"
+@implements IAsyncDisposable
 @attribute [Authorize(Policy = AdminPolicies.Operator)]
+@using System.Threading
 @using HNMO.DataModel.Entities
 @using HNMO.Interfaces
 @using HNMO.Persistence
@@ -35,22 +37,48 @@ else if (this._failed)
 }
 else if (this._shared is { } shared)
 {
+    @if (this._foundSeasonAccountId is { } readyId)
+    {
+        <div class="alert alert-success" role="status" id="season-account-ready">
+            @(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi"
+                ? $"Tài khoản đã vào {this.SeasonName}. Bạn đang có thay đổi chưa lưu nên trang không tự chuyển."
+                : $"This account has entered {this.SeasonName}. Auto-redirect was paused because you have unsaved edits.")
+            <a class="alert-link ms-1" id="season-account-open-link" href="@AdminRoutes.EditAccount(readyId)">
+                @(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi"
+                    ? "Mở tài khoản trong season"
+                    : "Open season account")
+            </a>
+        </div>
+    }
     <div class="alert alert-info" role="status" id="account-not-in-season">@string.Format(Resources.SeasonAccountNotEntered, shared.LoginName, this.SeasonName)</div>
     <AccountLoginName LoginName="@shared.LoginName" CanWrite="@this._canWrite" />
-    <SharedAccountCard Value="@shared" CanWrite="@this._canWrite" OnChanged="@this.LoadAsync" />
+    <SharedAccountCard @ref="this._sharedCard" Value="@shared" CanWrite="@this._canWrite" OnChanged="@this.LoadAsync" />
 }
 else
 {
     <div class="alert alert-warning" role="status" id="account-not-found">@string.Format(Resources.SeasonAccountNotFound, this.LoginName)</div>
 }
 
-<a class="btn btn-secondary" href="accounts" title="@Resources.PageHelpHintNavigate">@Resources.SeasonAccountBackToList</a>
+<div class="d-flex gap-2">
+    <button type="button"
+            class="btn btn-outline-primary"
+            id="season-account-refresh"
+            title="@(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi" ? "Kiểm tra lại nhân vật trong season này" : "Check again for characters in this season")"
+            @onclick="this.LoadAsync">
+        @(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi" ? "Kiểm tra lại" : "Check again")
+    </button>
+    <a class="btn btn-secondary" href="accounts" title="@Resources.PageHelpHintNavigate">@Resources.SeasonAccountBackToList</a>
+</div>
 
 @code {
     private bool _loading = true;
     private bool _failed;
     private bool _canWrite;
     private SharedAccount? _shared;
+    private SharedAccountCard? _sharedCard;
+    private Guid? _foundSeasonAccountId;
+    private CancellationTokenSource? _pollCts;
+    private Task? _pollTask;
 
     /// <summary>Gets or sets the login name of the account.</summary>
     [Parameter]
@@ -78,6 +106,73 @@ else
     {
         this._canWrite = await this.PolicyGuard.IsAuthorizedAsync(AdminPolicies.Administrator).ConfigureAwait(true);
         await this.LoadAsync().ConfigureAwait(true);
+        this.StartPollingIfWaiting();
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        if (this._pollCts is { } cts)
+        {
+            await cts.CancelAsync().ConfigureAwait(false);
+            if (this._pollTask is { } task)
+            {
+                try
+                {
+                    await task.ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                }
+            }
+
+            cts.Dispose();
+            this._pollCts = null;
+        }
+    }
+
+    private void StartPollingIfWaiting()
+    {
+        if (this._shared is null || this._pollCts is not null)
+        {
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        this._pollCts = cts;
+        this._pollTask = this.PollForSeasonAccountAsync(cts.Token);
+    }
+
+    private async Task PollForSeasonAccountAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (this.AccountData is not AccountDataSource source)
+            {
+                return;
+            }
+
+            try
+            {
+                if (await source.FindSeasonAccountIdAsync(this.LoginName).ConfigureAwait(false) is { } accountId)
+                {
+                    if (this._sharedCard?.HasUnsavedChanges == true)
+                    {
+                        this._foundSeasonAccountId = accountId;
+                        await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(false);
+                        return;
+                    }
+
+                    await this.InvokeAsync(() => this.Navigation.NavigateTo(AdminRoutes.EditAccount(accountId), replace: true)).ConfigureAwait(false);
+                    return;
+                }
+            }
+            catch (Exception ex) when (ex is not (OperationCanceledException or NavigationException))
+            {
+                this.Logger.LogDebug(ex, "Season account poll skipped due to transient lookup failure.");
+            }
+        }
     }
 
     private async Task LoadAsync()

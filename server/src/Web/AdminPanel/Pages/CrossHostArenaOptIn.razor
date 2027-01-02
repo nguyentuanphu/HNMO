@@ -95,13 +95,13 @@
                     {
                         <div class="alert alert-warning d-flex align-items-center justify-content-between py-2 mb-3" id="cross-host-dirty-badge" role="status">
                             <span>@L("Unsaved changes", "Có thay đổi chưa lưu")</span>
-                            <button type="button" class="btn btn-outline-secondary btn-sm" id="cross-host-discard-btn" @onclick="this.Discard">
+                            <button type="button" class="btn btn-outline-secondary btn-sm" id="cross-host-discard-btn" title="@L("Discard unsaved changes on this page", "Hoàn tác các thay đổi chưa lưu trên trang này")" @onclick="this.Discard">
                                 @L("Discard changes", "Hoàn tác thay đổi")
                             </button>
                         </div>
                     }
 
-                    <button type="button" class="btn btn-primary btn-sm" id="cross-host-save-btn" @onclick="this.Save">
+                    <button type="button" class="btn btn-primary btn-sm" id="cross-host-save-btn" title="@L("Save cross-host Arena opt-in settings", "Lưu cài đặt tham gia Đấu trường Liên Server")" @onclick="this.Save">
                         @L("Save Cross-Host Opt-In", "Lưu lựa chọn Liên Server")
                     </button>
                 </div>
@@ -176,6 +176,7 @@
                             }
 
                             <button type="button" class="btn btn-outline-primary btn-sm" id="cross-host-send-weekly-btn"
+                                    title="@L("Send this week's Arena results to HNMO Hub", "Gửi kết quả Đấu trường tuần này lên HNMO Hub")"
                                     disabled="@(!vm.State.OptedIn || preview.Matches <= 0 || (!vm.State.FirstPreviewConfirmed && !this._previewConfirmed))"
                                     @onclick="this.SendWeeklyAsync">
                                 @L("Send Weekly Result to Hub", "Gửi kết quả tuần lên Hub")
@@ -188,7 +189,7 @@
             <div class="card mb-3" id="cross-host-weekly-table">
                 <div class="card-header d-flex align-items-center justify-content-between">
                     <strong>@L("Hub Weekly Standings", "Bảng xếp hạng tuần trên Hub")</strong>
-                    <button type="button" class="btn btn-outline-secondary btn-sm" id="cross-host-refresh-table-btn" @onclick="this.RefreshStandingsAsync">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="cross-host-refresh-table-btn" title="@L("Reload weekly standings from HNMO Hub", "Tải lại bảng xếp hạng tuần từ HNMO Hub")" @onclick="this.RefreshStandingsAsync">
                         @L("Refresh", "Làm mới")
                     </button>
                 </div>

@@ -34,7 +34,7 @@ test('windowLook resolves seasons and points to existing shared theme art PNGs f
   }
 });
 
-test('applyApprovedWindowLook styles inventory, character, docked-item, party, guild, quest, friends, and menu across all 4 realms with shared PNG art', () => {
+test('applyApprovedWindowLook styles inventory, character, docked-item, party, guild, quest, friends, and menu with shared PNG art, and leaves Season 9 its own frame', () => {
   const kinds = ['inventory', 'character', 'docked-item', 'party', 'guild', 'quest', 'friends', 'menu'];
   const seasons = ['s6', 'classic', 's9', 'arena'];
   for (const season of seasons) {
@@ -61,6 +61,13 @@ test('applyApprovedWindowLook styles inventory, character, docked-item, party, g
         applyApprovedWindowLook(doc, kind, season);
       } finally {
         if (origCreate) globalThis.document.createElement = origCreate;
+      }
+      if (season === 's9') {
+        // Season 9 draws its own frame and buttons (seasonNineLayout / seasonNineFallback); a second frame must not appear.
+        assert.equal(classes.has('hnmo-approved-panel'), false, `${season}/${kind} must keep its own frame`);
+        assert.equal(insertedHtml, '', `${season}/${kind} must not get a second frame`);
+        assert.equal(styles.length, 0, `${season}/${kind} must not get the palette CSS`);
+        continue;
       }
       assert.ok(classes.has('hnmo-approved-panel'), `${season}/${kind} missing class`);
       assert.ok(insertedHtml.includes('hnmo-approved-frame'), `${season}/${kind} missing shared frame`);

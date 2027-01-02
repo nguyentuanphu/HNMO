@@ -36,10 +36,11 @@ import { Hud } from './ui/hud.js';
 import { hudScale } from './ui/nativeText.js';
 import { setUpGuide, toggleGuideOverlay } from './ui/guide.js';
 import { setUpBuildPlannerOverlay } from './ui/buildPlannerOverlay.js';
-import { cameraLockedOn, loadSettings as loadGameSettings, mapWeatherOn, plainScreensOn, setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
+import { cameraLockedOn, loadSettings as loadGameSettings, mapWeatherOn, setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
 import { buildPingEchoPacket, NetworkQualityTracker, parsePingEchoPacket } from './ui/networkQualityIndicator.js';
 import { MapWeatherRenderer } from './ui/mapWeatherRenderer.js';
 import { clearCustomVisualsSlice, fetchCustomVisualsSlice } from './ui/customTitlesAndShaderTint.js';
+import { ensureGameArt, gameArtStyle, gameButtonLook } from './ui/gameArt.js';
 import { initPwaSupport } from './ui/pwaInstall.js';
 import { setKtx2Renderer, setDataBaseUrl, clearTextureCache, loopKeyCount } from './bmd.js';
 import { FRAME_SECTIONS, PerfRecorder } from './game/perfRecorder.js';
@@ -172,18 +173,18 @@ import { GroundItems } from './game/groundItems.js';
 import { selectNearestDrop, shouldTriggerSpacePickup } from './game/nearestDrop.js';
 import { ARROW_RELEASE_DELAY_SECONDS, DeathEffects, ProjectileLayer, arrowKindsForMonster, arrowKindsForWeapons, loadCombatEffectsData } from './game/combatEffects.js';
 import { currentSeason, parseSeason, seasonBadge, setSeason, type SeasonKey } from './dataRoot.js';
-import { groupBySeason, mountSeasonChooser, realmNote, seasonColumnTexts, type ColumnKey } from './ui/seasonColumns.js';
+import { groupBySeason, normalizeBaseServerSeason, realmNote, seasonColumnTexts, type ColumnKey } from './ui/seasonColumns.js';
 import { mountRealmBar } from './ui/realmStatusBar.js';
 import { RealmServers } from './net/realmServers.js';
 import { DEFAULT_SERVER_GROUP_NAME, DEFAULT_SERVER_GROUP_NAME_VI, formatCharacterServerTitle, formatSharedChannelLabel, openServerSelect, type ServerSelectGroup, type ServerSelectWindow } from './ui/serverSelectWindow.js';
 import { showConfirm } from './ui/gameDialogs.js';
-import { type ServerListEntry, LoginRefusedError, fetchServerList, fetchGameServerAddress, withProbeAbort, login, loginWithTicket, fetchCharacters, enterWorld, createCharacter, deleteCharacter, creatableClasses, lastUnlockFlags, sanitizeCharacterNameInput, validateCharacterName, CLASSES } from './net/session.js';
+import { type ServerListEntry, LoginRefusedError, fetchServerList, fetchGameServerAddress, withProbeAbort, login, loginWithTicket, fetchCharacters, enterWorld, createCharacter, deleteCharacter, creatableClasses, lastUnlockFlags, sanitizeCharacterNameInput, validateCharacterName, classDisplayName, classStepFromNumber, thirdClassNumber, CLASSES } from './net/session.js';
 import type { WorldData } from './world.js';
 import type { TerrainMesh } from './terrain.js';
 import type { Character } from './game/characters.js';
 import type { EquipmentAppearance } from './game/items.js';
 import type { CharacterListEntry } from './net/session.js';
-import { Connection, ConnectionError } from './net/connection.js';
+import { Connection, ConnectionError, connectWithRetry } from './net/connection.js';
 import { effectiveSeasonSixConnect, hasOpenRealm, homeReturnRealm, movingDataText, realmDiscovery, refreshInitialDiscovery, routeOf, travelFallbackRealm, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
 import { read } from './net/packets.js';
 import { attemptAfterLoss, clearResumePlan, loadResumePlan, Reconnector, saveResumePlan, type ResumePlan } from './net/reconnect.js';
@@ -489,7 +490,7 @@ const SETTINGS_KEY = 'hnmo-login';
 const $ = <E extends HTMLElement = HTMLElement>(id: string): E => document.getElementById(id) as E;
 const ui = {
   canvas: $<HTMLCanvasElement>('view'), status: $('status'), bar: $('bar'), position: $('position'), fps: $('fps'),
-  login: $('login'), loginForm: $<HTMLFormElement>('loginForm'), loginError: $('loginError'), servers: $('servers'), characters: $('characters'),
+  login: $('login'), loginForm: $<HTMLFormElement>('loginForm'), loginError: $('loginError'), characters: $('characters'),
   hud: $('hud'), heroName: $('heroName'), labels: $('labels'),
 };
 
@@ -916,15 +917,14 @@ function pickCastTarget(event: MouseEvent): Character | null {
 ui.canvas.addEventListener('pointermove', (event) => {
   if (!state.overlay) return;
   state.ground?.hover(event);
+  if (state.mobileHud?.active) { state.overlay.showTarget(null); return; }
   const hovered = pickCharacter(event, ['monster']);
   state.overlay.showTarget(hovered ?? state.combat?.target ?? null);
 });
 
-ui.canvas.addEventListener('pointerdown', (event) => {
+function handleCanvasPrimaryDown(event: PointerEvent): void {
   const hero = state.hero;
   if (!hero) return;
-  if (event.pointerType === 'touch' && !event.isPrimary) return; // a second finger pinches or turns
-  if (event.button === 2) { view.dragging = true; view.lastX = event.clientX; view.rightDownX = event.clientX; view.rightDownY = event.clientY; return; }
   readAttackKeys(event);
   const enemy = pickCharacter(event, ['monster']) ?? pickCharacter(event, ['player']);
   const monster = enemy && (enemy.kind === 'monster' || mayAttackNow(enemy)) ? enemy : null;
@@ -946,8 +946,76 @@ ui.canvas.addEventListener('pointerdown', (event) => {
   if (state.online && testSpeed.effectiveFastClickToMove()) state.online.fastWalkTo(cell);
   else if (state.online) state.online.walkTo(cell);
   else hero.walk(findPath(state.world!.flags, hero.cell, cell));
+}
+
+let pendingTouch: { id: number; x: number; y: number; event: PointerEvent; moved: boolean; multi: boolean; heldWalk: boolean; holdTimer: number | null } | null = null;
+const clearPendingTouchHold = () => {
+  if (pendingTouch?.holdTimer !== null && pendingTouch?.holdTimer !== undefined) {
+    window.clearTimeout(pendingTouch.holdTimer);
+    pendingTouch.holdTimer = null;
+  }
+};
+
+ui.canvas.addEventListener('pointerdown', (event) => {
+  const hero = state.hero;
+  if (!hero) return;
+  if (event.button === 2) { view.dragging = true; view.lastX = event.clientX; view.rightDownX = event.clientX; view.rightDownY = event.clientY; return; }
+  if (event.pointerType === 'touch') {
+    if (pendingTouch && pendingTouch.id !== event.pointerId) {
+      pendingTouch.multi = true;
+      clearPendingTouchHold();
+      return;
+    }
+    if (!event.isPrimary) return;
+    clearPendingTouchHold();
+    const entry: NonNullable<typeof pendingTouch> = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      event,
+      moved: false,
+      multi: false,
+      heldWalk: false,
+      holdTimer: window.setTimeout(() => {
+        if (pendingTouch !== entry || entry.moved || entry.multi) return;
+        entry.holdTimer = null;
+        // Holding a finger on the ground keeps walking; NPCs/monsters/drops wait for tap release.
+        const enemy = pickCharacter(entry.event, ['monster']) ?? pickCharacter(entry.event, ['player']);
+        const npc = enemy && state.combat ? null : pickCharacter(entry.event, ['npc']);
+        const drop = state.ground?.pick(entry.event);
+        if (!enemy && !npc && !drop) {
+          entry.heldWalk = true;
+          handleCanvasPrimaryDown(entry.event);
+        }
+      }, 220),
+    };
+    pendingTouch = entry;
+    return;
+  }
+  handleCanvasPrimaryDown(event);
+});
+window.addEventListener('pointermove', (event) => {
+  if (event.pointerType !== 'touch' || !pendingTouch || event.pointerId !== pendingTouch.id) return;
+  if (Math.hypot(event.clientX - pendingTouch.x, event.clientY - pendingTouch.y) > 10) {
+    pendingTouch.moved = true;
+    clearPendingTouchHold();
+  }
+});
+window.addEventListener('pointercancel', (event) => {
+  if (event.pointerType !== 'touch' || !pendingTouch || event.pointerId !== pendingTouch.id) return;
+  clearPendingTouchHold();
+  pendingTouch = null;
 });
 window.addEventListener('pointerup', (event) => {
+  if (event.pointerType === 'touch' && pendingTouch && event.pointerId === pendingTouch.id) {
+    const entry = pendingTouch;
+    clearPendingTouchHold();
+    pendingTouch = null;
+    if (!entry.moved && !entry.multi && !entry.heldWalk) {
+      handleCanvasPrimaryDown(entry.event);
+    }
+    return;
+  }
   // A right click that didn't turn the camera casts the current skill (the desktop's right mouse
   // button): at the monster under the mouse, else at the ground there (area skills, buffs on the hero).
   if (event.button === 2 && view.dragging && state.combat && state.online && event.target === ui.canvas
@@ -1428,64 +1496,8 @@ function chooseFrom<T>(container: HTMLElement, items: T[], describe: (item: T) =
 }
 
 
-// Quick play (HNMO extra): the last server and character of an account, one "Play now" button on the server list.
-const QUICK_PLAY_KEY = 'hnmo.quickPlay';
-interface QuickPlay { username: string; column: string; serverId: number; character: string }
-function loadQuickPlay(): QuickPlay | null {
-  try {
-    const raw = JSON.parse(localStorage.getItem(QUICK_PLAY_KEY) ?? 'null') as Partial<QuickPlay> | null;
-    return raw && typeof raw.username === 'string' && typeof raw.column === 'string' && typeof raw.serverId === 'number' && typeof raw.character === 'string' ? raw as QuickPlay : null;
-  } catch { return null; }
-}
-function saveQuickPlay(quick: QuickPlay): void {
-  try { localStorage.setItem(QUICK_PLAY_KEY, JSON.stringify(quick)); } catch { /* private window: not remembered */ }
-}
-/** The character quick play asked for, picked without showing the list (once). */
-let quickPlayCharacter: string | null = null;
-
-/**
- * A "Play now" button above the server list for the last server and character. It appears when the server is in the
- * list (a realm's server only once that realm answered) and goes when it isn't; its click is a pick like any other
- * (a realm's server is confirmed with fresh metadata first), and the character is kept only when that server is the one entered.
- */
-function withQuickPlay(container: HTMLElement, source: RealmServers<SeasonServer>, choice: Promise<SeasonServer>, quick: QuickPlay | null): Promise<SeasonServer> {
-  if (!quick) return choice;
-  const vi = currentLanguage() === 'vi';
-  let button: HTMLButtonElement | null = null;
-  let requested: SeasonServer | null = null;
-  const target = (): SeasonServer | undefined => source.servers().find((s) => columnOfServer(s) === quick.column && s.id === quick.serverId);
-  const sync = (): void => {
-    const server = target();
-    if (!server) { button?.remove(); button = null; notifyLobbyState(); return; }
-    if (!button) {
-      const created = document.createElement('button');
-      created.type = 'button';
-      created.id = 'quickPlay';
-      created.className = 'primary quick-play';
-      created.addEventListener('click', () => { const now = target(); if (now) { requested = now; source.pick(now); } });
-      container.prepend(created);
-      button = created;
-      notifyLobbyState();
-    }
-    const groupName = server.meta?.worldLabel || (vi ? DEFAULT_SERVER_GROUP_NAME_VI : DEFAULT_SERVER_GROUP_NAME);
-    const label = formatSharedChannelLabel({
-      groupName,
-      channel: (server.id % 20) + 1,
-      description: server.meta?.description,
-      vip: !!server.meta?.vipOnly,
-      pvp: server.meta?.pvpEnabled,
-      load: server.load,
-    }, vi);
-    const html = `▶ ${vi ? 'Chơi ngay' : 'Play now'} <small>${escapeHtml(quick.character)} · ${escapeHtml(label)}</small>`;
-    if (button.innerHTML !== html) button.innerHTML = html;
-  };
-  const stop = source.subscribe(sync);
-  sync();
-  return choice.then((chosen) => {
-    if (chosen === requested) quickPlayCharacter = quick.character;
-    return chosen;
-  }).finally(() => { stop(); button?.remove(); notifyLobbyState(); });
-}
+/** The character a lost connection comes back to, picked without showing the choice (once). */
+let resumeCharacter: string | null = null;
 
 /** A random valid name: 4 to 10 letters and digits. */
 function randomCharacterName(): string {
@@ -1515,26 +1527,27 @@ const MAX_CHARACTERS = 5;
 // as the client's CharacterScene does.
 async function chooseCharacter(connection: Connection): Promise<CharacterListEntry> {
   const characters = await fetchCharacters(connection);
-  const quick = quickPlayCharacter ? characters.find((c) => c.name === quickPlayCharacter) : undefined;
-  quickPlayCharacter = null;
-  // Quick play skips the list: the stage of the server choice goes before the world loads.
-  if (quick) { releaseStage(); return quick; }
+  const back = resumeCharacter ? characters.find((c) => c.name === resumeCharacter) : undefined;
+  resumeCharacter = null;
+  // Nothing to choose: a stage that is up goes before the world loads.
+  if (back) { releaseStage(); return back; }
   // Coming back after a lost connection to a character that isn't there any more: the list, as usual.
   if (resuming) endResume();
   // The 3D stage (the desktop's CharacterScene) behind the list; the list's buttons stay the way in.
-  const stage = openCharacterStage(characters);
+  // Always the stage of now (characterStage): a Retry after a failed load puts a new one in its place.
+  openCharacterStage(characters);
   let lastCreatedSlot: number | null = null;
   try {
     for (;;) {
       const choices: (CharacterListEntry | typeof NEW_CHARACTER)[] = characters.length < MAX_CHARACTERS ? [...characters, NEW_CHARACTER] : characters;
-      const picked = chooseFrom(ui.characters, choices, (c) => ('create' in c ? '+ Create a character <small>Dark Wizard, Dark Knight, Fairy Elf, …</small>' : `${escapeHtml(c.name)} <small>${levelAndClass(c.level, CLASSES[c.classIndex] ?? '')}</small>`));
+      const picked = chooseFrom(ui.characters, choices, (c) => ('create' in c ? '+ Create a character <small>Dark Wizard, Dark Knight, Fairy Elf, …</small>' : `${escapeHtml(c.name)} <small>${levelAndClass(c.level, classDisplayName(c.classNumber, c.classIndex, currentLanguage()))}</small>`));
       // The buttons know their characters' places: a pick on the stage marks one, a double click or Enter presses it.
       ui.characters.querySelectorAll<HTMLButtonElement>('button.choice').forEach((button, index) => {
         const choice = choices[index];
         if (choice && !('create' in choice)) {
           button.dataset.slot = String(choice.slot);
           button.dataset.name = choice.name;
-          button.addEventListener('mouseenter', () => stage?.selectByName(choice.name));
+          button.addEventListener('mouseenter', () => characterStage?.selectByName(choice.name));
         } else if (choice) {
           button.dataset.create = '1';
         }
@@ -1575,7 +1588,7 @@ async function chooseCharacter(connection: Connection): Promise<CharacterListEnt
       deleteWatch.observe(ui.characters, { subtree: true, attributes: true, attributeFilter: ['class'] });
       deleteRow.append(connectButton, deleteButton);
       ui.characters.append(deleteRow);
-      const pickedSlot = lastCreatedSlot ?? stage?.selectedSlot ?? null;
+      const pickedSlot = lastCreatedSlot ?? characterStage?.selectedSlot ?? null;
       lastCreatedSlot = null;
       if (pickedSlot !== null) characterButton(pickedSlot)?.classList.add('selected');
       refreshDelete();
@@ -1590,7 +1603,7 @@ async function chooseCharacter(connection: Connection): Promise<CharacterListEnt
           const vi = currentLanguage() === 'vi';
           if (outcome === 'deleted') {
             characters.splice(characters.findIndex((c) => c.name === choice.delete), 1);
-            void stage?.setCharacters(stageList(characters));
+            void characterStage?.setCharacters(stageList(characters));
             setStatus(vi ? `Đã xóa ${choice.delete}.` : `${choice.delete} was deleted.`, 1);
           } else {
             showError(new Error(outcome === 'wrongCode'
@@ -1609,8 +1622,8 @@ async function chooseCharacter(connection: Connection): Promise<CharacterListEnt
         const result = await createCharacter(connection, created.name, created.classIndex);
         characters.push({ slot: result.CharacterSlot, name: result.CharacterName || created.name, level: result.Level ?? 1, classIndex: created.classIndex, equipment: {} });
         lastCreatedSlot = result.CharacterSlot;
-        void stage?.setCharacters(stageList(characters)).then(() => {
-          stage.select(result.CharacterSlot);
+        void characterStage?.setCharacters(stageList(characters)).then(() => {
+          characterStage?.select(result.CharacterSlot);
           stageRefresh?.();
         });
       } catch (error) {
@@ -1625,7 +1638,7 @@ async function chooseCharacter(connection: Connection): Promise<CharacterListEnt
 
 /** The list as the stage shows it: with the classes' names for the labels. */
 function stageList(characters: readonly CharacterListEntry[]): StageCharacter[] {
-  return characters.map((c) => ({ ...c, className: CLASSES[c.classIndex] }));
+  return characters.map((c) => ({ ...c, className: classDisplayName(c.classNumber, c.classIndex, currentLanguage()) }));
 }
 
 /** The character stage while the character choice shows (main loop: update). */
@@ -1654,13 +1667,65 @@ let stageLoaded: Promise<boolean> | null = null;
 /** Takes the stage's labels and mark away. */
 let stageLabelsClose: (() => void) | null = null;
 
+/** Removes the plain 3D stage load error banner, if shown. */
+function clearStageLoadError(): void {
+  document.getElementById('stageError')?.remove();
+  document.body.classList.remove('stage-failed');
+}
+
+/** Returns true when this browser can create a WebGL context for the 3D stage. */
+function browserHasWebGL(): boolean {
+  try {
+    const probe = document.createElement('canvas');
+    return Boolean(probe.getContext('webgl2') || probe.getContext('webgl'));
+  } catch {
+    return false;
+  }
+}
+
+/** Shows a plain bilingual message + Retry button (or browser/device advice if WebGL is unavailable) when the 3D stage fails. */
+function showStageLoadError(onRetry: () => void, customMessage?: { en: string; vi: string }): void {
+  clearStageLoadError();
+  const vi = currentLanguage() === 'vi';
+  const webglOk = browserHasWebGL();
+  const box = document.createElement('div');
+  box.id = 'stageError';
+  box.setAttribute('role', 'alert');
+  ensureGameArt();
+  box.append(gameArtStyle(gameButtonLook('#stageRetry')));
+  const msg = document.createElement('p');
+  if (!webglOk) {
+    msg.textContent = vi
+      ? 'Trình duyệt hoặc thiết bị này không hỗ trợ WebGL để tải cảnh 3D. Vui lòng mở game bằng trình duyệt hoặc thiết bị khác.'
+      : 'This browser or device does not support WebGL to load the 3D scene. Please open the game in another browser or device.';
+    box.append(msg);
+  } else {
+    msg.textContent = customMessage
+      ? (vi ? customMessage.vi : customMessage.en)
+      : (vi ? 'Không thể tải cảnh 3D.' : 'Could not load the 3D scene.');
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.id = 'stageRetry';
+    retry.className = 'hnmo-btn';
+    retry.textContent = vi ? 'Thử lại' : 'Retry';
+    retry.addEventListener('click', () => {
+      clearStageLoadError();
+      onRetry();
+    });
+    box.append(msg, retry);
+  }
+  document.body.append(box);
+  document.body.classList.add('stage-failed');
+}
+
 /**
  * Starts the 3D stage of `season` (world 74; in a Season 9 realm that season's own scene): the world of the server
  * choice and of the character choice (the desktop draws its login and character scenes over it). While it loads
- * only the background and the loading bar show (body.stage-pending); the plain lists show when it can't load (no
- * WebGL) or with the plain screens option. One stage serves both choices: the world isn't loaded again between them.
+ * only the background and the loading bar show (body.stage-pending); when it can't load, a message with Retry shows
+ * (#stageError). One stage serves both choices: the world isn't loaded again between them.
  */
 function startStage(season: SeasonKey): CharacterStage {
+  clearStageLoadError();
   const normalizedSeason: SeasonKey = season === 's9' ? 's9' : 's6';
   if (characterStage) {
     if (characterStage.season === normalizedSeason) return characterStage;
@@ -1686,10 +1751,10 @@ function startStage(season: SeasonKey): CharacterStage {
   });
   characterStage = stage;
   state.characterStage = stage;
-  // Until world 74 is drawn the plain lists stay out of sight: the background and the loading bar only (index.html).
+  // Until world 74 is drawn the page's list stays out of sight: the background and the loading bar only (index.html).
   document.body.classList.add('stage-pending');
   notifyLobbyState();
-  // The loading bar while world 74 comes (its data, its objects, the rings), over the plain list that already works.
+  // The loading bar while world 74 comes (its data, its objects, the rings).
   const bar = new LoadingProgress(loadingWord(), 25);
   const meter = new LoadMeter((reading) => bar.set(reading));
   const STAGE_SHARES = { data: 0.1, objects: 0.85, rings: 0.05 } as const;
@@ -1701,6 +1766,7 @@ function startStage(season: SeasonKey): CharacterStage {
       window.setTimeout(() => bar.close(), 400);
       if (characterStage !== stage) return false;
       // The world is drawn: the login screen's art and boxes give way to it (index.html, body.stage-world).
+      clearStageLoadError();
       document.body.classList.add('stage-world');
       document.body.classList.remove('stage-pending');
       notifyLobbyState();
@@ -1710,8 +1776,13 @@ function startStage(season: SeasonKey): CharacterStage {
     .catch((error: unknown) => {
       meter.dispose();
       bar.close();
-      console.warn('The character stage could not load; the plain list stays.', error);
-      if (characterStage === stage) releaseStage({ keepChoice: true });
+      console.warn('The character stage could not load.', error);
+      if (characterStage === stage) {
+        const retryHook = stageRetryHook;
+        releaseStage({ keepChoice: true });
+        stageRetryHook = retryHook;
+        showStageLoadError(() => { if (stageRetryHook) stageRetryHook(); else startStage(season); });
+      }
       return false;
     });
   return stage;
@@ -1719,13 +1790,16 @@ function startStage(season: SeasonKey): CharacterStage {
 
 /**
  * Puts the stage away: its world, models, listeners, windows and labels (before the game world loads, or on an error).
- * `keepChoice`: the stage goes but the server choice under it stays live (the stage couldn't load, or the plain screens
- * were switched on while the choice is open). Without it the plain list's buttons stayed on screen with their clicks
- * switched off, so a tap on a server did nothing (1.0.2 review).
+ * `keepChoice`: the stage goes but the server choice under it stays open for a Retry (the stage couldn't load).
  */
 function releaseStage(options: { keepChoice?: boolean } = {}): void {
-  if (!options.keepChoice) serverSelectClose?.();
-  else serverSelectStageGone?.();
+  if (!options.keepChoice) {
+    serverSelectClose?.();
+    stageRetryHook = null;
+    clearStageLoadError();
+  } else {
+    serverSelectStageGone?.();
+  }
   characterStage?.dispose();
   stageClose?.();
   stageClose = null;
@@ -1737,7 +1811,6 @@ function releaseStage(options: { keepChoice?: boolean } = {}): void {
   characterStage = null;
   state.characterStage = null;
   stageLoaded = null;
-  // Without the stage (it couldn't load, the plain screens, or the world comes next) the plain lists may show.
   document.body.classList.remove('stage-world', 'stage-pending', 'character-stage', 'stage-dialog', 'stage-create');
   notifyLobbyState();
 }
@@ -1747,8 +1820,6 @@ function releaseStage(options: { keepChoice?: boolean } = {}): void {
  * places, the desktop's char_sel_main window under them.
  */
 function openCharacterStage(characters: CharacterListEntry[]): CharacterStage | null {
-  // The plain screens (game options): the list alone, no world 74.
-  if (plainScreensOn() && !characterStage) return null;
   // The desktop's char_sel_main window: Create, and Delete / OK once a character is picked (CharSelMainWin::UpdateDisplay).
   let plates: RmlDocument | null = null;
   const click = (kind: string) => { const sound = interfaceClickSound(kind); if (sound) audioSystem().play(sound); };
@@ -1792,7 +1863,13 @@ function openCharacterStage(characters: CharacterListEntry[]): CharacterStage | 
   // A new window size lays the plates out again (their rem follows the screen, ui/rml.ts sceneRemPx).
   const onResize = () => { plates?.update(); fitStagePlateButtons(plates); };
   window.addEventListener('resize', onResize);
-  stageClose = () => { window.removeEventListener('resize', onResize); plates?.close(); plates = null; };
+  const retryCharacters = () => { openCharacterStage(characters); };
+  stageRetryHook = retryCharacters;
+  stageClose = () => {
+    window.removeEventListener('resize', onResize);
+    plates?.close();
+    plates = null;
+  };
   stageRefresh = refreshPlates;
   const loaded = stageLoaded ?? Promise.resolve(false);
   loaded
@@ -1826,8 +1903,10 @@ function openCharacterStage(characters: CharacterListEntry[]): CharacterStage | 
       fitStagePlateButtons(plates);
     })
     .catch((error: unknown) => {
-      console.warn('The character stage could not load; the plain list stays.', error);
-      if (characterStage === stage) releaseStage({ keepChoice: true });
+      console.warn('The character choice could not open.', error);
+      if (characterStage !== stage) return;
+      releaseStage({ keepChoice: true });
+      showStageLoadError(retryCharacters);
     });
   return stage;
 }
@@ -1941,25 +2020,40 @@ function askNewCharacter(): Promise<{ name: string; classIndex: number } | null>
     resolve(value);
   };
   return new Promise((resolve) => {
-    const cancel = () => {
+    let submitted = false;
+    const cleanup = () => {
       window.removeEventListener('keydown', onKey);
+      nameInput.removeEventListener('keydown', onNameKey);
+    };
+    const cancel = () => {
+      if (submitted) return;
+      submitted = true;
+      cleanup();
       done(null, resolve);
+    };
+    const submit = () => {
+      if (submitted) return;
+      const name = nameInput.value.trim();
+      const invalid = validateCharacterName(name, currentLanguage());
+      if (invalid) { showError(new Error(invalid)); return; }
+      if (!creatable[Number(classSelect.value)]) return;
+      submitted = true;
+      ui.loginError.hidden = true;
+      cleanup();
+      done({ name, classIndex: Number(classSelect.value) }, resolve);
     };
     const onKey = (event: KeyboardEvent) => {
       if (isImeComposing(event)) return;
       if (event.key === 'Escape') { event.preventDefault(); cancel(); }
     };
+    const onNameKey = (event: KeyboardEvent) => {
+      if (isImeComposing(event)) return;
+      if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); submit(); }
+    };
     window.addEventListener('keydown', onKey);
+    nameInput.addEventListener('keydown', onNameKey);
     form.querySelector('#cancelIt')!.addEventListener('click', cancel, { once: true });
-    form.querySelector('#createIt')!.addEventListener('click', () => {
-      const name = nameInput.value.trim();
-      const invalid = validateCharacterName(name, currentLanguage());
-      if (invalid) { showError(new Error(invalid)); return; }
-      if (!creatable[Number(classSelect.value)]) return;
-      ui.loginError.hidden = true;
-      window.removeEventListener('keydown', onKey);
-      done({ name, classIndex: Number(classSelect.value) }, resolve);
-    });
+    form.querySelector('#createIt')!.addEventListener('click', submit);
   });
 }
 
@@ -2124,7 +2218,7 @@ const columnOfServer = (s: SeasonServer): ColumnKey => s.column ?? s.season;
 /**
  * The destination of a ticket aimed at somewhere (a reconnect, the Arena, the way home): Season 6.3's own servers
  * as they are, another realm's only through FRESH metadata of that realm and a valid route of its own; else a
- * DestinationGoneError. Never quick play, the single server or another realm.
+ * DestinationGoneError. Never the single server or another realm.
  */
 async function travelDestination(settings: LoginSettings, connectServer: { host: string; port: number }, base: SeasonServer[], seasonSixMeta: Map<number, WebsiteServerMeta>,
   want: { column: string; serverId?: number; port?: number; realm?: RealmKey }): Promise<SeasonServer> {
@@ -2185,7 +2279,12 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
       }),
       fetchServerMetadata(),
     ]);
-  const base: SeasonServer[] = seasonSixServers.map((s) => ({ ...s, connect: effectiveConnect, season: serverMeta.get(s.id)?.season ?? 's6', meta: serverMeta.get(s.id) }));
+  const base: SeasonServer[] = seasonSixServers.map((s) => ({
+    ...s,
+    connect: effectiveConnect,
+    season: 's6',
+    meta: normalizeBaseServerSeason(serverMeta.get(s.id)),
+  }));
   // A ticket aimed at somewhere: that place or an error, never another server.
   if (resume) {
     // Coming back after a lost connection: the same server (confirmed afresh when it is another realm's), then the same character.
@@ -2196,8 +2295,7 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
     const back = await travelDestination(settings, effectiveConnect, base, serverMeta, {
       column: resume.column, serverId: resume.serverId, port: resume.connect.port, realm: resumeRealm,
     });
-    quickPlayCharacter = resume.character;
-    ui.servers.hidden = true;
+    resumeCharacter = resume.character;
     await enterChosenServer(settings, back, ticket);
     return;
   }
@@ -2209,7 +2307,6 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
     const target = go === 'arena'
       ? await travelDestination(settings, effectiveConnect, base, serverMeta, { column: 'arena', realm: 'arena' })
       : await travelDestination(settings, effectiveConnect, base, serverMeta, { column: home!.column, serverId: home!.serverId, realm: homeReturnRealm(home!.column, s6Disabled) });
-    ui.servers.hidden = true;
     try {
       await enterChosenServer(settings, target, ticket);
     } catch (error) {
@@ -2246,14 +2343,9 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
   setStatus(currentLanguage() === 'vi' ? 'Chọn server.' : 'Choose a server.', 1);
   // Servers of one world stand together, in the order of the worlds list.
   base.sort((a, b) => (a.meta?.worldOrder ?? 0) - (b.meta?.worldOrder ?? 0) || a.id - b.id);
-  const quick = loadQuickPlay();
-  const quickForRealm = quick && quick.username === settings.username && (!preferredSeason || quick.column === preferredSeason)
-    ? quick
-    : null;
   const server = source.decided
     ? await source.choice
-    : await withQuickPlay(ui.servers, source, chooseServerOnStage(source), quickForRealm);
-  ui.servers.hidden = true;
+    : await chooseServerOnStage(source, preferredSeason);
   serverSelectClose?.();
   source.dispose();
   try {
@@ -2277,37 +2369,45 @@ function whenSettled(discovery: RealmDiscovery, ms: number): Promise<void> {
 
 /**
  * The server choice over world 74 (the desktop's login scene: CServerSelWin over the scene's world), the stage that the
- * character choice goes on with. The plain list stays in the page: before the world is up it is the choice, then its
- * buttons are invisible hooks (keyboard and tests). Both follow `source` in place (a realm answering later adds its
- * column or group without rebuilding what is there), and a status bar says what an optional realm is doing.
+ * character choice goes on with. Season and server are chosen only here; when the scene can't load, a message with Retry
+ * shows. The window follows `source` in place (a realm answering later adds its group without rebuilding what is there),
+ * and a status bar says what an optional realm is doing.
  */
-function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<SeasonServer> {
+function chooseServerOnStage(source: RealmServers<SeasonServer>, preferredSeason?: LaunchSeasonKey): Promise<SeasonServer> {
   const vi = currentLanguage() === 'vi';
-  const unmountList = mountSeasonChooser(ui.servers, source, columnOfServer,
-    (s) => `${columnOfServer(s)}:${s.id}:${s.connect.port}`, (s) => describeServerChoice(s.id, s.load, s.meta, vi, true), vi);
   const unmountBar = mountRealmBar(source, vi);
-  // The plain screens (game options): the list alone, no world 74.
-  if (plainScreensOn()) return source.choice.finally(() => { unmountList(); unmountBar(); });
-  const stage = startStage(currentSeason());
+  const openStageServerWindow = () => {
+    const stage = startStage(currentSeason());
+    stageRetryHook = openStageServerWindow;
+    void (stageLoaded ?? Promise.resolve(false)).then(async (ok) => {
+      if (!ok || done || characterStage !== stage) return;
+      const opened = await openServerSelect<SeasonServer>({
+        groups: serverSelectGroups(source, vi, preferredSeason),
+        vi,
+        onPick: (server) => { source.pick(server); },
+        // The desktop's MESSAGE_SERVER_BUSY box (MsgWin: "The server is full"), as the game's OK box.
+        onBusy: () => { void showConfirm({ lines: [vi ? 'Season này hiện đang đầy. Vui lòng thử lại sau.' : 'This season is full right now. Please try again later.'], tag: 'server-busy' }); },
+        playClick: (kind) => { const sound = interfaceClickSound(kind); if (sound) audioSystem().play(sound); },
+      });
+      if (done || characterStage !== stage) { opened.close(); return; }
+      opened.document.host.id = 'stageServers';
+      selectWindow = opened;
+      state.serverSelect = opened;
+    }).catch((error: unknown) => {
+      console.warn('The server choice window could not open.', error);
+      if (!done && characterStage === stage) {
+        showStageLoadError(openStageServerWindow, {
+          en: 'Could not open the server selection window.',
+          vi: 'Không thể mở cửa sổ chọn server.',
+        });
+      }
+    });
+  };
   let selectWindow: ServerSelectWindow<SeasonServer> | null = null;
   let done = false;
-  void (stageLoaded ?? Promise.resolve(false)).then(async (ok) => {
-    if (!ok || done || characterStage !== stage) return;
-    const opened = await openServerSelect<SeasonServer>({
-      groups: serverSelectGroups(source, vi),
-      vi,
-      onPick: (server) => { source.pick(server); },
-      // The desktop's MESSAGE_SERVER_BUSY box (MsgWin: "The server is full"), as the game's OK box.
-      onBusy: () => { void showConfirm({ lines: [vi ? 'Season này hiện đang đầy. Vui lòng thử lại sau.' : 'This season is full right now. Please try again later.'], tag: 'server-busy' }); },
-      playClick: (kind) => { const sound = interfaceClickSound(kind); if (sound) audioSystem().play(sound); },
-    });
-    if (done || characterStage !== stage) { opened.close(); return; }
-    opened.document.host.id = 'stageServers';
-    selectWindow = opened;
-    state.serverSelect = opened;
-  }).catch((error: unknown) => console.warn('The server choice window could not open; the plain list stays.', error));
+  openStageServerWindow();
   const stopUpdates = source.subscribe(() => {
-    selectWindow?.update(serverSelectGroups(source, vi));
+    selectWindow?.update(serverSelectGroups(source, vi, preferredSeason));
     const list = source.servers();
     if (!done && list.length === 1 && source.realm('s9').state !== 'loading' && source.realm('classic').state !== 'loading' && source.realm('arena').state !== 'loading') {
       source.pick(list[0]);
@@ -2318,7 +2418,7 @@ function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<Season
   if (initialServers.length === 1 && source.realm('s9').state !== 'loading' && source.realm('classic').state !== 'loading' && source.realm('arena').state !== 'loading') {
     queueMicrotask(() => { if (!done) source.pick(initialServers[0]); });
   }
-  // The stage went (it could not load, or the plain screens came on): its window goes, the plain list stays live.
+  // The stage went (it could not load): its window goes, the choice stays open for a Retry.
   const stageGone = () => {
     selectWindow?.close();
     selectWindow = null;
@@ -2327,9 +2427,9 @@ function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<Season
   const close = () => {
     done = true;
     stopUpdates();
-    unmountList();
     unmountBar();
     stageGone();
+    if (stageRetryHook === openStageServerWindow) stageRetryHook = null;
     if (serverSelectClose === close) serverSelectClose = null;
     if (serverSelectStageGone === stageGone) serverSelectStageGone = null;
   };
@@ -2338,10 +2438,12 @@ function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<Season
   return source.choice.finally(close);
 }
 
-/** Closes the server choice's window (also when quick play answered the choice instead). */
+/** Closes the server choice's window. */
 let serverSelectClose: (() => void) | null = null;
-/** Closes only the server choice's window over the stage; the plain list keeps taking clicks. */
+/** Closes only the server choice's window over the 3D stage. */
 let serverSelectStageGone: (() => void) | null = null;
+/** Retries opening the 3D stage and its active window after a stage load failure. */
+let stageRetryHook: (() => void) | null = null;
 
 /**
  * The groups of the server choice: the worlds of the website's data, each season's (and the Arena's) in its column's
@@ -2349,17 +2451,21 @@ let serverSelectStageGone: (() => void) | null = null;
  * says its season. A realm still being checked, or unknown, is a group of its own without servers, whose text says so
  * (it is not "closed").
  */
-function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): ServerSelectGroup<SeasonServer>[] {
+function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean, preferredSeason?: LaunchSeasonKey): ServerSelectGroup<SeasonServer>[] {
   const servers = source.servers();
   const texts = seasonColumnTexts(vi);
   const columns = groupBySeason(servers, columnOfServer);
   const pending = (key: RealmKey): boolean => { const realmState = source.realm(key).state; return realmState === 'loading' || realmState === 'unknown'; };
   const manySeasons = (['s6', 's9', 'classic', 'arena'] as const).filter((key) => columns[key].length || (key !== 's6' && pending(key))).length > 1;
+  const order: LaunchSeasonKey[] = preferredSeason
+    ? [preferredSeason, ...(['s6', 's9', 'classic', 'arena'] as const).filter((k) => k !== preferredSeason)]
+    : ['s6', 's9', 'classic', 'arena'];
   const groups: ServerSelectGroup<SeasonServer>[] = [];
-  for (const key of ['s6', 's9', 'classic', 'arena'] as const) {
+  for (const key of order) {
     const byWorld = new Map<string, ServerSelectGroup<SeasonServer>>();
+    const preferred = key === preferredSeason;
     if (key !== 's6' && !columns[key].length && pending(key)) {
-      groups.push({ label: texts.heading[key], description: `${texts.heading[key]}: ${realmNote(source.realm(key), vi).text}`, servers: [] });
+      groups.push({ label: texts.heading[key], description: `${texts.heading[key]}: ${realmNote(source.realm(key), vi).text}`, servers: [], preferred });
       continue;
     }
     for (const server of columns[key]) {
@@ -2368,14 +2474,15 @@ function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): Se
       let group = byWorld.get(world);
       if (!group) {
         const displaySeason = server.meta?.worldSeason ?? (key === 'arena' ? 'arena' : server.season);
-        const label = !world ? (vi ? DEFAULT_SERVER_GROUP_NAME_VI : DEFAULT_SERVER_GROUP_NAME) : manySeasons ? `${world} (${worldSeasonBadge(displaySeason)})` : world;
+        // Without a name the seasons would all be "World 1": their buttons say the season then.
+        const label = !world ? (manySeasons ? texts.heading[key] : vi ? DEFAULT_SERVER_GROUP_NAME_VI : DEFAULT_SERVER_GROUP_NAME) : manySeasons ? `${world} (${worldSeasonBadge(displaySeason)})` : world;
         const rates: string[] = [];
         if (typeof server.meta?.experienceRate === 'number') rates.push(`EXP ${server.meta.experienceRate}×`);
         if (typeof server.meta?.dropRate === 'number' && server.meta.dropRate !== 1) rates.push(`Drop ${server.meta.dropRate}×`);
         if (typeof server.meta?.zenRate === 'number' && server.meta.zenRate !== 1) rates.push(`Zen ${server.meta.zenRate}×`);
         // The host's text for the world (admin panel), else the season and the rates.
         const description = server.meta?.worldText || [`${texts.heading[key]}: ${texts.hint[key]}`, ...rates].join(' · ');
-        group = { label, description, servers: [] };
+        group = { label, description, servers: [], preferred };
         byWorld.set(world, group);
         groups.push(group);
       }
@@ -2398,20 +2505,29 @@ function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): Se
 /** Logs in to the picked server and plays: the character choice, then the world. */
 async function enterChosenServer(settings: LoginSettings, server: SeasonServer, ticket?: string): Promise<void> {
   const columnOf = (s: SeasonServer) => s.column ?? s.season;
-  playedServer = { column: columnOf(server), serverId: server.id };
+  const col = columnOf(server);
+  playedServer = { column: col, serverId: server.id };
   playedAccount = settings.username;
-  setHomeOnlyWindows(columnOf(server) === 'arena', (text) => { chat.add(text, 'system'); });
+  setHomeOnlyWindows(col === 'arena', (text) => { chat.add(text, 'system'); });
   // The game data of the picked world's season, before anything of the world is loaded.
   setSeason(server.season);
   resetRealmFeatures(server.season);
-  const address = await fetchGameServerAddress(settings.relay, server.connect, server.id);
-  setStatus(currentLanguage() === 'vi'
-    ? `Đang đăng nhập vào ${address.host}:${address.port}…`
-    : `Logging in to ${address.host}:${address.port}…`);
-  resumeStep('loggingIn');
-  const connection = ticket
-    ? await loginWithTicket(settings.relay, address, settings.username, ticket)
-    : await login(settings.relay, address, settings.username, settings.password);
+  const connectAttempt = async () => {
+    const address = await fetchGameServerAddress(settings.relay, server.connect, server.id);
+    setStatus(currentLanguage() === 'vi'
+      ? `Đang đăng nhập vào ${address.host}:${address.port}…`
+      : `Logging in to ${address.host}:${address.port}…`);
+    resumeStep('loggingIn');
+    const conn = ticket
+      ? await loginWithTicket(settings.relay, address, settings.username, ticket)
+      : await login(settings.relay, address, settings.username, settings.password);
+    return { address, connection: conn };
+  };
+  const { address, connection } = resuming
+    ? await connectAttempt()
+    : await connectWithRetry(connectAttempt, {
+      onRetry: () => setStatus(currentLanguage() === 'vi' ? 'Đang kết nối…' : 'Connecting…'),
+    });
   document.body.classList.remove('hnmo-offline');
   if (!ticket && settings.username) {
     const { password: _pw, ...remembered } = settings;
@@ -2476,7 +2592,6 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const character = await Promise.race([chooseCharacter(connection), choiceLost]);
   comeBack.character = character.name;
   ui.characters.hidden = true;
-  saveQuickPlay({ username: settings.username, column: columnOf(server), serverId: server.id, character: character.name });
   resumeStep('joining');
   let startupActive = true;
   let abortStartup: ((reason: unknown) => void) | null = null;
@@ -3054,7 +3169,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     pvp: server.meta?.pvpEnabled,
   }, isVi);
   const characterWindow = new CharacterWindow({
-    connection, stats, inventory, classIndex: character.classIndex, name: character.name, serverName: activeServerName,
+    connection, stats, inventory, classIndex: character.classIndex, classNumber: character.classNumber, classLevel: classStepFromNumber(character.classNumber) + 1, name: character.name, serverName: activeServerName,
     currentSkill: () => skills.skillAt(skills.current),
     pkLevel: () => stats.heroState,
     dockRight: () => coordinator.rightOffsetFor('character'),
@@ -3863,7 +3978,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     if (event.key === 'Home') { event.preventDefault(); autoPlay.toggle(); }
     const pressedLetter = letterOf(event);
     if (pressedLetter === 'Z' && event.altKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); void settingsWindow.toggleTab(3); }
-    else if (pressedLetter === 'Z' && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); void settingsWindow.toggleTab(4); }
+    else if (pressedLetter === 'Z' && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); void settingsWindow.toggleTab(2); }
     else if (isPlainKey(event, 'Z')) { event.preventDefault(); void settingsWindow.toggle(); }
   });
   resetSiegeSkillAnywhere();
@@ -3925,6 +4040,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   // world (and their tests) keep their coin rewards; the script arriving later clears it (ui/cashShop.ts).
   document.body.classList.toggle(NO_CASH_SHOP_CLASS, !(state.cashShop?.available ?? false));
   const hudReady = hud.open();
+  let onHeroClassChanged: ((classNumber: number) => void) | null = null;
   // ReceiveQuestPrize (LegacyQuestReward, C1 A3): the class change quests' rewards — level-up
   // points (200, 202) for the hero; a class change (201-203) salutes; all of them light up the player.
   connection.onPacket((bytes) => {
@@ -3934,6 +4050,11 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     const who = id === online.playerId ? online.hero : online.characters.get(id);
     if (!who) return;
     if (who === online.hero && (reward === 200 || reward === 202)) stats.addLevelUpPoints(count);
+    if (who === online.hero && (reward === 201 || reward === 203)) {
+      const nextClassNumber = reward === 203 ? thirdClassNumber(character.classIndex) : (character.classIndex << 2) | 2;
+      character.classNumber = nextClassNumber;
+      onHeroClassChanged?.(nextClassNumber);
+    }
     if (reward !== 200) who.playOnce(PlayerActions.SALUTE1);
     const owner = ownerFromCharacter(who);
     const up = owner.position.clone();
@@ -4277,6 +4398,11 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   };
   // The master level and skill tree (A, the character window's button; ui/masterLevelWindow.ts).
   const masterLevel = setupMasterLevel({ connection, classNumber: character.classNumber ?? character.classIndex * 4, classIndex: character.classIndex, stats, skills, inventory, hud, characterWindow, earlyPackets, click: () => sounds.click(), closeOthers: () => coordinator.willOpen('master_level', true) });
+  onHeroClassChanged = (nextClassNumber) => {
+    characterWindow.setClass(nextClassNumber, classStepFromNumber(nextClassNumber) + 1);
+    masterLevel.master.setClassNumber(nextClassNumber);
+    if (masterLevel.window.isOpen) masterLevel.window.refresh();
+  };
   coordinator.register('master_level', { isOpen: () => masterLevel.window.isOpen, close: () => masterLevel.window.close() });
   partyList = new PartyList(party, {
     heroName: character.name,
@@ -4624,7 +4750,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       if (candidates.length === 0) { lockedTarget = null; return null; }
       const currentIdx = lockedTarget ? candidates.findIndex((c) => c.id === lockedTarget!.id) : -1;
       lockedTarget = candidates[(currentIdx + 1) % candidates.length];
-      state.overlay?.showTarget(lockedTarget);
+      if (!state.mobileHud?.active) state.overlay?.showTarget(lockedTarget);
       return lockedTarget.name;
     },
     pickNearest: () => pickNearestDrop(false),
@@ -5173,8 +5299,9 @@ function startGame(play: () => Promise<void>): void {
     state.connection?.close();
     state.connection = undefined;
     console.error(error);
+    clearStageLoadError();
     ui.login.hidden = false;
-    ui.servers.hidden = ui.characters.hidden = true;
+    ui.characters.hidden = true;
     ui.loginForm.querySelector('fieldset')!.disabled = false;
     // The login screen comes back with the error: the website's login button (the ticket is spent).
     document.body.classList.remove('stage-pending', 'ticket-entry');
@@ -5495,8 +5622,6 @@ gameOptionsWindow = settingsWindow = setUpSettings(
       state.mobileHud?.setMode(mode);
       window.dispatchEvent(new CustomEvent('hnmo-hud-mode', { detail: { mode } }));
     },
-    // The plain screens switched on while world 74 is up: the plain lists at once (they stay usable without it).
-    plainScreensChanged: (on: boolean) => { if (on && characterStage) releaseStage({ keepChoice: true }); },
     groundNamesChanged: (on) => { state.ground?.setNamesToggled(on); },
     groundNamesState: () => state.ground?.namesToggled ?? loadGameSettings().groundNames,
     cameraLockedChanged: (locked) => { cameraLocked = locked; },

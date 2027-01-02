@@ -155,7 +155,13 @@ internal static class EventExtraPrizeService
 
             if (accountId != Guid.Empty)
             {
-                var existing = await FindExistingOperationAsync(gameContext, rewardId).ConfigureAwait(false);
+                var (readOk, existing) = await FindExistingOperationAsync(gameContext, rewardId).ConfigureAwait(false);
+                if (!readOk)
+                {
+                    // State is unclear (database read failed): do not re-roll or queue a second grant.
+                    continue;
+                }
+
                 if (existing is not null)
                 {
                     // Never re-roll an already-queued grant for the same player and run.
@@ -219,6 +225,62 @@ internal static class EventExtraPrizeService
                     "Túi đầy hoặc kịch Zen — quà tặng thêm sự kiện đã được lưu chờ nhận và sẽ tự phát khi còn chỗ trống.").ConfigureAwait(false);
             }
         }
+    }
+
+    /// <summary>
+    /// Pre-rolls an extra prize for a single online player without writing to the database, so the caller can commit
+    /// it atomically alongside asset consumption (e.g. via <see cref="AssetOperationCommitter.CommitAsync"/>).
+    /// </summary>
+    internal static (Guid RewardId, ExtraEventPrizeOwedReward Owed, string PayloadJson)? PrepareOwedForPlayer(
+        Player player,
+        ExtraEventPrize? prize,
+        string eventKey,
+        string runId,
+        string reasonEn,
+        string reasonVi,
+        IRandomizer? randomizer = null)
+    {
+        if (ArenaRules.Active || prize is not { Enabled: true })
+        {
+            return null;
+        }
+
+        var configuredZen = Math.Clamp(prize.Zen, 0, MaxZen);
+        var validCandidates = prize.Items
+            .Where(item => item is { Group: >= 0, Number: >= 0, Count: > 0 }
+                && double.IsFinite(item.ChancePercent)
+                && item.ChancePercent > 0)
+            .ToList();
+        if (configuredZen <= 0 && validCandidates.Count == 0)
+        {
+            return null;
+        }
+
+        var loginName = player.Account?.LoginName ?? string.Empty;
+        var characterName = player.SelectedCharacter?.Name ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(characterName))
+        {
+            return null;
+        }
+
+        var grantedItems = RollItems(player.GameContext.Configuration, validCandidates, randomizer ?? Rand.GetRandomizer());
+        if (configuredZen <= 0 && grantedItems.Count == 0)
+        {
+            return null;
+        }
+
+        var rewardId = EventRewardLedger.RewardIdFor(WaitingRewardKind, $"{eventKey}:{runId}", loginName, characterName);
+        var owed = new ExtraEventPrizeOwedReward
+        {
+            RewardId = rewardId.ToString("N"),
+            LoginName = loginName,
+            CharacterName = characterName,
+            ReasonEn = reasonEn,
+            ReasonVi = reasonVi,
+            Zen = configuredZen,
+            Items = grantedItems,
+        };
+        return (rewardId, owed, JsonSerializer.Serialize(owed));
     }
 
     private static ExtraPrizeRecipient FromPlayer(Player player) => new(
@@ -418,17 +480,17 @@ internal static class EventExtraPrizeService
         return granted;
     }
 
-    private static async ValueTask<AssetOperation?> FindExistingOperationAsync(IGameContext gameContext, Guid rewardId)
+    private static async ValueTask<(bool ReadOk, AssetOperation? Operation)> FindExistingOperationAsync(IGameContext gameContext, Guid rewardId)
     {
         try
         {
             using var context = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration);
-            return await context.GetAssetOperationAsync(rewardId).ConfigureAwait(false);
+            return (true, await context.GetAssetOperationAsync(rewardId).ConfigureAwait(false));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             gameContext.LoggerFactory.CreateLogger(typeof(EventExtraPrizeService)).LogWarning(ex, "Could not inspect existing event extra prize operation {RewardId}.", rewardId);
-            return null;
+            return (false, null);
         }
     }
 

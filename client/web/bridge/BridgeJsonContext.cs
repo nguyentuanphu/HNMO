@@ -77,6 +77,7 @@ using HNMO.Web;
 [JsonSerializable(typeof(UpdateFile))]
 [JsonSerializable(typeof(UpdateManifest))]
 [JsonSerializable(typeof(UpdatePlan))]
+[JsonSerializable(typeof(UpdateReadinessCheck))]
 [JsonSerializable(typeof(UpdateStatus))]
 [JsonSerializable(typeof(MaintenanceSettings))]
 [JsonSerializable(typeof(BackupInfo))]

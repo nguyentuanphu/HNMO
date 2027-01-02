@@ -1091,7 +1091,7 @@ public sealed class LauncherLayoutAndRefreshTests
             expectedOrder.Add(menuBtn);
             expectedOrder.AddRange(cardsPanel.Controls.Cast<Control>().Where(c => c.TabStop && c.Visible && c.Enabled));
             expectedOrder.AddRange(chipsPanel.Controls.Cast<Control>().Where(c => c.TabStop && c.Visible && c.Enabled));
-            foreach (var c in new Control[] { playBtn, signInBtn, playWebBtn, usePwdBtn })
+            foreach (var c in new Control[] { playBtn, signInBtn, playWebBtn, usePwdBtn, form.DesktopShortcutCheckBoxForTests })
             {
                 if (c.TabStop && c.Visible && c.Enabled)
                 {

@@ -439,6 +439,86 @@ public class MapStudioServerTilesTests
         });
     }
 
+    /// <summary>N66: Safezone, free PK, and walls apply immediately when opening a map in all 4 editions and revert when removed.</summary>
+    [TestCase("s6-main", "season63")]
+    [TestCase("s9-main", "s9")]
+    [TestCase("arena-main", "arena")]
+    [TestCase("classic-main", "classic")]
+    public async Task SignedMapPack_AppliesOnMapOpen_InAllFourEditions_AndRevertsWhenRemovedAsync(string realmKey, string seasonCode)
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-n66-{seasonCode}-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var (priv, pub) = TestEd25519Helper.GenerateKeyPair();
+            var realmDir = Path.Combine(tempDir, realmKey);
+            Directory.CreateDirectory(realmDir);
+            var packPath = Path.Combine(realmDir, "map-0.json");
+            WriteSignedPack(packPath, priv, realmKey, seasonCode, mapId: 0, revision: 1, expiresAt: BaseNow.AddHours(1), new[]
+            {
+                new MapTileOverrideEntry { X1 = 50, Y1 = 50, X2 = 50, Y2 = 50, Flag = "safezone" },
+                new MapTileOverrideEntry { X1 = 60, Y1 = 60, X2 = 60, Y2 = 60, Flag = "pk_free" },
+                new MapTileOverrideEntry { X1 = 70, Y1 = 70, X2 = 70, Y2 = 70, Flag = "wall_blocked" },
+            });
+
+            var persistence = new InMemoryPersistenceContextProvider();
+            using var setupCtx = persistence.CreateNewContext();
+            var gameConfig = setupCtx.CreateNew<HNMO.Persistence.BasicModel.GameConfiguration>();
+            gameConfig.MaximumLevel = 400;
+            var mapDef = setupCtx.CreateNew<HNMO.Persistence.BasicModel.GameMapDefinition>();
+            mapDef.Number = 0;
+            mapDef.Name = "Lorencia";
+            mapDef.IsActive = true;
+            mapDef.TerrainData = CreateWalkableTerrain();
+            gameConfig.Maps.Add(mapDef);
+            await setupCtx.SaveChangesAsync().ConfigureAwait(false);
+
+            var plugInConfigs = new List<PlugInConfiguration>
+            {
+                new() { TypeId = typeof(MapStudioTileSyncPlugIn).GUID, IsActive = true },
+            };
+            var mapInitializer = new MapInitializer(gameConfig, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
+            var plugInManager = new PlugInManager(plugInConfigs, new NullLoggerFactory(), null, null);
+            var gameContext = new GameContext(gameConfig, persistence, mapInitializer, new NullLoggerFactory(), plugInManager, NullDropGenerator.Instance, new ConfigurationChangeMediator());
+            mapInitializer.PlugInManager = gameContext.PlugInManager;
+            mapInitializer.PathFinderPool = gameContext.PathFinderPool;
+
+            var store = new MapOverridePackStore(tempDir);
+            MapStudioTileSyncPlugIn.ConfigureServer(gameContext, store, () => new SignedPackVerificationContext
+            {
+                HostId = "0123456789abcdef",
+                RealmKey = realmKey,
+                SeasonCode = seasonCode,
+                NowUtc = BaseNow,
+                TrustedKeysByKid = new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["hub-ed25519-2026-q4"] = pub },
+                VerifiedPolicySwitches = new Dictionary<string, bool>(StringComparer.Ordinal) { ["map-studio:enabled"] = true },
+            });
+
+            // Opening the map applies the signed pack immediately without waiting for SyncNowAsync.
+            var map = (await gameContext.GetMapAsync(0).ConfigureAwait(false))!;
+            Assert.Multiple(() =>
+            {
+                Assert.That(map.Terrain.SafezoneMap[50, 50], Is.True);
+                Assert.That(map.Terrain.FreePkMap[60, 60], Is.True);
+                Assert.That(map.Terrain.WalkMap[70, 70], Is.False);
+            });
+
+            // Removing the pack and syncing reverts all three overrides.
+            File.Delete(packPath);
+            await MapStudioTileSyncPlugIn.SyncNowAsync(gameContext).ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(map.Terrain.SafezoneMap[50, 50], Is.False);
+                Assert.That(map.Terrain.FreePkMap[60, 60], Is.False);
+                Assert.That(map.Terrain.WalkMap[70, 70], Is.True);
+            });
+        }
+        finally
+        {
+            CleanupDir(tempDir);
+        }
+    }
+
     private static async Task<(GameContext Context, GameMap Map)> CreateGameContextWithMapAsync(
         short mapNumber,
         bool isEventMap,

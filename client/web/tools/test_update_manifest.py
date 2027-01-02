@@ -121,6 +121,33 @@ class WriterTests(unittest.TestCase):
         self.assertEqual(list(version), ['version', 'build', 'buildMetadata'])
         self.assertEqual(version['buildMetadata'], sample_metadata())
 
+    def test_tidy_layout_writes_app_manifest_and_keeps_only_data_packs(self):
+        folder = self.root / 'HNMO-tidy'
+        for rel, text in {
+            'HNMO Server.exe': 'exe',
+            'app/server/HNMO.Startup.dll': 'dll',
+            'app/web/wwwroot/index.html': '<html>',
+            'app/Data/packs/a.hpk': 'pack',
+            'save/database/PG_VERSION': '16',
+            'save/hnmo-settings.json': '{"ServerName":"Keep"}',
+            'save/logs/console.log': 'log',
+        }.items():
+            (folder / rel).parent.mkdir(parents=True, exist_ok=True)
+            (folder / rel).write_text(text, encoding='utf-8')
+        self.assertEqual(self.run_main(str(folder), '1.1.0', STAMP), 0)
+        self.assertTrue((folder / 'app' / 'version.json').is_file())
+        self.assertTrue((folder / 'app' / 'manifest.json').is_file())
+        self.assertFalse((folder / 'manifest.json').exists())
+        listed = {f['path'] for f in json.loads((folder / 'app' / 'manifest.json').read_text())['files']}
+        self.assertIn('HNMO Server.exe', listed)
+        self.assertIn('app/server/HNMO.Startup.dll', listed)
+        self.assertIn('app/version.json', listed)
+        self.assertIn('app/Data/packs/a.hpk', listed)
+        self.assertNotIn('save/database/PG_VERSION', listed)
+        self.assertNotIn('save/hnmo-settings.json', listed)
+        self.assertNotIn('save/logs/console.log', listed)
+        self.assertNotIn('app/manifest.json', listed)
+
     def test_version_json_is_listed_once_with_the_hash_of_its_bytes(self):
         folder = make_folder(self.root)
         (folder / 'version.json').write_text('{"version": "0.0.1"}')  # an old one from an earlier run

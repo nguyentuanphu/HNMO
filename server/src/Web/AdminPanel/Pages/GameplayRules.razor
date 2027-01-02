@@ -332,6 +332,24 @@ else
                 </div>
                 <div class="col-md-4">
                     <div class="form-check mt-4">
+                        <input class="form-check-input" id="gr-qol-killstreak" type="checkbox" @bind="this._killStreakExperienceEnabled" />
+                        <label class="form-check-label" for="gr-qol-killstreak">@L("More EXP for kills in a row, up to +25% (not in Arena)", "Thêm EXP khi hạ quái liên tiếp, tối đa +25% (trừ Arena)")</label>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="form-check mt-4">
+                        <input class="form-check-input" id="gr-qol-lowprice" type="checkbox" @bind="this._lowStorePriceWarningEnabled" />
+                        <label class="form-check-label" for="gr-qol-lowprice">@L("Warn about very low prices in player stores", "Cảnh báo giá quá thấp trong cửa hàng người chơi")</label>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="form-check mt-4">
+                        <input class="form-check-input" id="gr-qol-pkcount" type="checkbox" @bind="this._defeatCountCommandEnabled" />
+                        <label class="form-check-label" for="gr-qol-pkcount">@L("Enable /pkcount (players defeated)", "Bật lệnh /pkcount (số người chơi đã hạ)")</label>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="form-check mt-4">
                         <input class="form-check-input" id="gr-qol-eventlimit-enabled" type="checkbox" @bind="this._eventDailyLimitEnabled" />
                         <label class="form-check-label" for="gr-qol-eventlimit-enabled">@L("Enable daily Chaos Castle / Arca limit", "Bật giới hạn lượt Hỗn Nguyên / Arca mỗi ngày")</label>
                     </div>

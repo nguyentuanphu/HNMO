@@ -51,10 +51,14 @@
                 @foreach (var tier in state.Milestones)
                 {
                     var unlocked = state.QualifiedHostsCount >= tier.RequiredQualifiedHosts;
+                    var capNote = tier.RaisedFreePlayerCap is > 0
+                        ? (IsVi ? $" ({tier.RaisedFreePlayerCap} người)" : $" ({tier.RaisedFreePlayerCap} players)")
+                        : string.Empty;
+                    var badgeText = $"{(IsVi ? tier.Title.Vi : tier.Title.En)}{capNote}";
                     <span class="badge @(unlocked ? "text-bg-success" : "text-bg-secondary")"
                           data-milestone-tier="@tier.RequiredQualifiedHosts"
-                          title="@(IsVi ? tier.Title.Vi : tier.Title.En)">
-                        @tier.RequiredQualifiedHosts: @(IsVi ? tier.Title.Vi : tier.Title.En)
+                          title="@badgeText">
+                        @tier.RequiredQualifiedHosts: @badgeText
                     </span>
                 }
             </div>

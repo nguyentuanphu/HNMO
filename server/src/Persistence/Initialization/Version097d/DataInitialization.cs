@@ -64,7 +64,6 @@ public class DataInitialization : DataInitializationBase
         typeof(CombiningLeftoversPlugIn),
         typeof(SeasonPlanPlugIn),
         typeof(OfflineLevelingChatCommandPlugIn),
-        typeof(UltimateAutoPlayPlugIn),
         typeof(AddManaRaysForMagicGladiator),
         typeof(AddCrescentMoonSlashForDarkKnight),
         typeof(AddStarfallForFairyElf),
@@ -172,17 +171,7 @@ public class DataInitialization : DataInitializationBase
             plugInConfiguration.SetConfiguration(
                 new MuHelperConfiguration
                 {
-                    Enabled = false,
                     MaxLevel = ClassicRules.MaximumLevel,
-                },
-                referenceHandler);
-        }
-        else if (plugInType == typeof(UltimateAutoPlayPlugIn))
-        {
-            plugInConfiguration.SetConfiguration(
-                new UltimateAutoPlayConfiguration
-                {
-                    Enabled = false,
                 },
                 referenceHandler);
         }

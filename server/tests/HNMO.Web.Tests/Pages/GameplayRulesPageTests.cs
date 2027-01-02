@@ -138,6 +138,27 @@ public sealed class GameplayRulesPageTests
         }, LoadTimeout);
     }
 
+    /// <summary>The functions for players are off until the host switches them on, each for itself.</summary>
+    [Test]
+    public void SavesTheSwitchesOfThePlayerFunctions()
+    {
+        var cut = this._context.Render<GameplayRules>();
+        cut.WaitForAssertion(() => Assert.That(cut.Find("#gr-qol-killstreak").HasAttribute("checked"), Is.False), LoadTimeout);
+        Assert.That(cut.Find("#gr-qol-lowprice").HasAttribute("checked"), Is.False);
+        Assert.That(cut.Find("#gr-qol-pkcount").HasAttribute("checked"), Is.False);
+
+        cut.Find("#gr-qol-killstreak").Change(true);
+        cut.Find("#gr-qol-pkcount").Change(true);
+        cut.Find("#gr-player-save").Click();
+        cut.WaitForAssertion(() =>
+        {
+            var saved = this._playerRulesPlugin.GetConfiguration<PlayerRulesConfiguration>(null)!;
+            Assert.That(saved.KillStreakExperienceEnabled, Is.True);
+            Assert.That(saved.LowStorePriceWarningEnabled, Is.False);
+            Assert.That(saved.DefeatCountCommandEnabled, Is.True);
+        }, LoadTimeout);
+    }
+
     /// <summary>Verifies toggling help, adding map/bonus rules, configuring combat limits, and saving all three plug-ins.</summary>
     [Test]
     public void ConfiguresAndSavesMapBonusAndCombatRules()

@@ -53,4 +53,7 @@ public enum FinalAccountDeletionObstacle
 
     /// <summary>A database can't be reached or changed at the moment.</summary>
     DatabaseUnavailable,
+
+    /// <summary>A database refuses the access with the login of this program.</summary>
+    AccessRefused,
 }

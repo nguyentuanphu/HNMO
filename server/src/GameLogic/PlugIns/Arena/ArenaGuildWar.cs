@@ -259,7 +259,7 @@ public sealed class ArenaGuildWar
     public object StateOf(Player player)
     {
         var now = DateTime.UtcNow;
-        var champion = this.Champion(now);
+        var champion = this.Champion(now, player.GameContext.ServerTimeZone);
         lock (this._gate)
         {
             var match = this._match;
@@ -269,7 +269,7 @@ public sealed class ArenaGuildWar
             {
                 days = this._configuration.GuildWarDays,
                 times = this._configuration.GuildWarTimes,
-                nextSydney = this._startUtc is { } start ? SydneyText(start, withDay: true) : null,
+                nextSydney = this._startUtc is { } start ? HostTimeText(start, player.GameContext.ServerTimeZone, withDay: true) : null,
                 secondsToStart = this._startUtc is { } st ? (int)Math.Max(0, Math.Ceiling((st - now).TotalSeconds)) : 0,
                 signupOpen = this.SignupOpenLocked(now),
                 signedUp = mine.Value is not null,
@@ -293,12 +293,13 @@ public sealed class ArenaGuildWar
         }
     }
 
-    /// <summary>The week's guild war champion (most wins this Sydney week), if any guild won.</summary>
+    /// <summary>The week's guild war champion (most wins this week in <paramref name="timeZone"/>), if any guild won.</summary>
     /// <param name="nowUtc">The moment.</param>
+    /// <param name="timeZone">Optional host time zone; defaults to <see cref="ArenaRanking.SydneyTime"/>.</param>
     /// <returns>The guild's name.</returns>
-    public string? Champion(DateTime nowUtc)
+    public string? Champion(DateTime nowUtc, TimeZoneInfo? timeZone = null)
     {
-        var week = ArenaRanking.WeekKey(nowUtc);
+        var week = ArenaRanking.WeekKey(nowUtc, timeZone);
         return this._store.Read(d => d.Guilds.Values.Where(g => g.Week == week && g.WeekWins > 0)
             .OrderByDescending(g => g.WeekWins).ThenBy(g => g.WeekLosses).ThenBy(g => g.Name, StringComparer.Ordinal).FirstOrDefault()?.Name);
     }
@@ -320,7 +321,8 @@ public sealed class ArenaGuildWar
         try
         {
             var now = DateTime.UtcNow;
-            this.PayChampion(now, logger);
+            var hostZone = gameContext.ServerTimeZone;
+            this.PayChampion(now, logger, hostZone);
             (string En, string Vi)? broadcast = null;
             Dictionary<Guid, Signup>? starting = null;
             Match? finish = null;
@@ -337,7 +339,7 @@ public sealed class ArenaGuildWar
                 if (this._startUtc is null && this._match is null && this._pending.Count == 0
                     && ArenaGuildWarEngine.TryParseDays(this._configuration.GuildWarDays, out var days)
                     && WorldBossSchedule.TryParseTimes(this._configuration.GuildWarTimes, out var times)
-                    && ArenaGuildWarEngine.NextStart(days, times, ArenaRanking.SydneyTime, now) is { } nextStart)
+                    && ArenaGuildWarEngine.NextStart(days, times, hostZone, now) is { } nextStart)
                 {
                     this._startUtc = nextStart;
                     this._noticeSent = false;
@@ -389,12 +391,12 @@ public sealed class ArenaGuildWar
                         this._closedNoticeSent = true;
                         this._noticeSent = true;
                         var ready = this._signups.Values.Count(s => s.Players.Count >= this._configuration.GuildWarMinMembers);
-                        broadcast = ($"Guild war sign-up closed: {ready} guilds have enough members. The war starts at {SydneyText(start)} (Sydney); stay in the Arena.", $"Đã đóng đăng ký bang chiến: {ready} bang đủ người. Bang chiến bắt đầu lúc {SydneyText(start)} (giờ Sydney); hãy ở lại Đấu trường.");
+                        broadcast = ($"Guild war sign-up closed: {ready} guilds have enough members. The war starts at {HostTimeText(start, hostZone)} (server time); stay in the Arena.", $"Đã đóng đăng ký bang chiến: {ready} bang đủ người. Bang chiến bắt đầu lúc {HostTimeText(start, hostZone)} (giờ server); hãy ở lại Đấu trường.");
                     }
                     else if (now >= closeAt - TimeSpan.FromMinutes(10) && !this._noticeSent)
                     {
                         this._noticeSent = true;
-                        broadcast = ($"Guild war at {SydneyText(start)} (Sydney) on the Valley of Loren: sign up for your guild in the Arena window (Alt+A) before {SydneyText(closeAt)}.", $"Bang chiến lúc {SydneyText(start)} (giờ Sydney) ở Thung lũng Loren: đăng ký cho bang của bạn trong cửa sổ Đấu trường (Alt+A) trước {SydneyText(closeAt)}.");
+                        broadcast = ($"Guild war at {HostTimeText(start, hostZone)} (server time) on the Valley of Loren: sign up for your guild in the Arena window (Alt+A) before {HostTimeText(closeAt, hostZone)}.", $"Bang chiến lúc {HostTimeText(start, hostZone)} (giờ server) ở Thung lũng Loren: đăng ký cho bang của bạn trong cửa sổ Đấu trường (Alt+A) trước {HostTimeText(closeAt, hostZone)}.");
                     }
                 }
             }
@@ -435,7 +437,7 @@ public sealed class ArenaGuildWar
 
             if (finish is not null)
             {
-                await this.FinishAsync(finish, now, logger).ConfigureAwait(false);
+                await this.FinishAsync(finish, now, logger, gameContext.ServerTimeZone).ConfigureAwait(false);
             }
 
             if (close is not null)
@@ -450,14 +452,15 @@ public sealed class ArenaGuildWar
     }
 
     /// <summary>
-    /// Once a Sydney week is over, its guild war champion (most wins) gets the champion's guild experience, once.
+    /// Once a week (in <paramref name="timeZone"/>, defaulting to Sydney) is over, its guild war champion (most wins) gets the champion's guild experience, once.
     /// </summary>
     /// <param name="nowUtc">The moment.</param>
     /// <param name="logger">The logger.</param>
-    internal void PayChampion(DateTime nowUtc, ILogger logger)
+    /// <param name="timeZone">Optional host time zone; defaults to <see cref="ArenaRanking.SydneyTime"/>.</param>
+    internal void PayChampion(DateTime nowUtc, ILogger logger, TimeZoneInfo? timeZone = null)
     {
-        var lastWeek = ArenaRanking.WeekKey(nowUtc.AddDays(-7));
-        var thisWeek = ArenaRanking.WeekKey(nowUtc);
+        var lastWeek = ArenaRanking.PreviousWeekKey(nowUtc, timeZone);
+        var thisWeek = ArenaRanking.WeekKey(nowUtc, timeZone);
         var champion = this._store.Mutate(d =>
         {
             if (d.ChampionPaidWeek == lastWeek || d.ChampionPaidWeek == thisWeek)
@@ -486,8 +489,8 @@ public sealed class ArenaGuildWar
 
     private static string Score(Match match) => $"{match.GuildA} {match.ScoreA} : {match.ScoreB} {match.GuildB}";
 
-    private static string SydneyText(DateTime utc, bool withDay = false) =>
-        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), ArenaRanking.SydneyTime)
+    private static string HostTimeText(DateTime utc, TimeZoneInfo hostZone, bool withDay = false) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), hostZone)
             .ToString(withDay ? "ddd HH:mm" : "HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 
     private static ValueTask TellAsync(Player player, string en, string vi) =>
@@ -677,10 +680,10 @@ public sealed class ArenaGuildWar
         }
     }
 
-    private async ValueTask FinishAsync(Match match, DateTime nowUtc, ILogger logger)
+    private async ValueTask FinishAsync(Match match, DateTime nowUtc, ILogger logger, TimeZoneInfo? timeZone = null)
     {
         var cfg = this._configuration;
-        var week = ArenaRanking.WeekKey(nowUtc);
+        var week = ArenaRanking.WeekKey(nowUtc, timeZone);
         this._store.Mutate(d =>
         {
             foreach (var (name, result) in new[] { (match.GuildA, match.Winner), (match.GuildB, -match.Winner) })
@@ -739,7 +742,7 @@ public sealed class ArenaGuildWar
             }
         }
 
-        var day = ArenaRanking.SydneyDay(nowUtc);
+        var day = ArenaRanking.DayKey(nowUtc, timeZone);
         List<(Player Player, int Side)> fighters;
         lock (this._gate)
         {

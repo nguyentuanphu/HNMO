@@ -4,6 +4,7 @@
 // model of the game's data loads and steps.
 import { test, expect, type Page } from '@playwright/test';
 import { expectNoPageErrors } from './helpers.js';
+import { pickServerInStage } from './serverChoice.js';
 
 interface CompanionView {
   kind: string; visible: boolean; action: number; scale: number;
@@ -30,8 +31,7 @@ async function enterAs(page: Page, account: string, character: string): Promise<
   await page.fill('#username', account);
   await page.fill('#password', account);
   await page.click('button.primary');
-  await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
-  if (await page.isVisible('#servers .choice')) await page.click('#servers .choice >> nth=0');
+  await pickServerInStage(page);
   await page.locator('#characters .choice', { hasText: character }).first().click({ timeout: 60_000 });
   await page.waitForFunction(() => (window as unknown as { __viewerReady?: boolean }).__viewerReady, null, { timeout: 180_000 });
 }

@@ -2806,6 +2806,33 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Zen charged per minute of Auto Play.
+        /// </summary>
+        public static string MuHelperConfiguration_ZenPerMinute_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_ZenPerMinute_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Auto Play hours per character and day (0 = no limit).
+        /// </summary>
+        public static string MuHelperConfiguration_DailyHoursLimit_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_DailyHoursLimit_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Maps where Auto Play may run (empty = all).
+        /// </summary>
+        public static string MuHelperConfiguration_AllowedMapNumbers_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_AllowedMapNumbers_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Provides configuration for the auto-play helper feature..
         /// </summary>
         public static string MuHelperFeaturePlugIn_Description {
@@ -5220,6 +5247,12 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized BotConfiguration_MaxCharactersPerAccount_Description text.</summary>
         public static string BotConfiguration_MaxCharactersPerAccount_Description => ResourceManager.GetString("BotConfiguration_MaxCharactersPerAccount_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_MakeRoomForPlayers_Name text.</summary>
+        public static string BotConfiguration_MakeRoomForPlayers_Name => ResourceManager.GetString("BotConfiguration_MakeRoomForPlayers_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_MakeRoomForPlayers_Description text.</summary>
+        public static string BotConfiguration_MakeRoomForPlayers_Description => ResourceManager.GetString("BotConfiguration_MakeRoomForPlayers_Description", resourceCulture)!;
 
         /// <summary>Gets the localized BotConfiguration_BotCapacityPercent_Name text.</summary>
         public static string BotConfiguration_BotCapacityPercent_Name => ResourceManager.GetString("BotConfiguration_BotCapacityPercent_Name", resourceCulture)!;
@@ -7755,6 +7788,12 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized BotConfiguration_SmartAmbientChat_Description text.</summary>
         public static string BotConfiguration_SmartAmbientChat_Description => ResourceManager.GetString("BotConfiguration_SmartAmbientChat_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized DefeatCountChatCommandPlugIn_Name text.</summary>
+        public static string DefeatCountChatCommandPlugIn_Name => ResourceManager.GetString("DefeatCountChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized DefeatCountChatCommandPlugIn_Description text.</summary>
+        public static string DefeatCountChatCommandPlugIn_Description => ResourceManager.GetString("DefeatCountChatCommandPlugIn_Description", resourceCulture)!;
 
         /// <summary>Gets the localized DismantleChatCommandPlugIn_Name text.</summary>
         public static string DismantleChatCommandPlugIn_Name => ResourceManager.GetString("DismantleChatCommandPlugIn_Name", resourceCulture)!;

@@ -31,7 +31,7 @@ using Org.BouncyCastle.Pkcs;
 using Org.BouncyCastle.Security;
 
 /// <summary>
-/// Server coverage tests for HNMspare#15 rows 76-90.
+/// Server coverage tests for the coverage list rows 76-90.
 /// </summary>
 [TestFixture]
 internal class ServerCoverage76To90Tests

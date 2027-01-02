@@ -173,13 +173,11 @@ function buildSharedCss(p: WindowLookPalette): string {
   --a1: ${p.a1}; --a2: ${p.a2}; --a3: ${p.a3};
   --p1: ${p.p1}; --p2: ${p.p2}; --p3: ${p.p3};
   background: radial-gradient(120% 70% at 50% 42%, rgba(0,0,0,0), rgba(0,0,0,.62)), linear-gradient(180deg, #1b2024 0%, #101417 100%) !important;
+  filter: none !important; /* the old stone frame's tint (image-color on #panel) would darken the texts and items too */
   border: 0 !important;
   box-shadow: 0 6px 24px rgba(0,0,0,.78) !important;
   color: #ffffff;
   overflow: hidden;
-}
-#panel .counter-scaled {
-  transform: none !important;
 }
 #panel .modern-shell-edge, #panel .modern-groove, #panel .inv-shell-edge, #panel .inv-groove, #panel .rail-fill, #panel .rail-accent, #panel .docked-header-rail-fill, #panel .docked-rail-accent, #panel .modern-joint-px,
 #panel .bg-fill, #panel .bg-top, #panel .bg-left, #panel .bg-right, #panel .bg-bottom, #panel .frame-piece, #panel .summary-corner, #panel .summary-edge {
@@ -211,7 +209,7 @@ function buildSharedCss(p: WindowLookPalette): string {
   top: 392px !important;
 }
 #panel .inv-btn.hidden, #panel .info-btn.hidden { display: none !important; }
-#panel .inv-btn-exit, #panel .chainfo-btn-exit, #panel .info-btn-exit { left: 22px !important; }
+#panel .inv-btn-exit, #panel .chainfo-btn-exit, #panel .info-btn-exit, #panel .quest-btn-exit { left: 22px !important; }
 #panel .inv-btn-repair, #panel .chainfo-btn-quest, #panel .info-btn-quest { left: 57px !important; }
 #panel .inv-btn-myshop, #panel .chainfo-btn-pet, #panel .info-btn-pet { left: 92px !important; }
 #panel .inv-btn-expand, #panel .chainfo-btn-masterlevel, #panel .info-btn-masterlevel { left: 127px !important; }
@@ -323,7 +321,11 @@ const INVENTORY_CSS = `
 }
 `;
 
+/** Only this window is laid out without its texts' counter-scale; the other windows' lists and lines are measured with it. */
 const CHARACTER_CSS = `
+#panel .counter-scaled {
+  transform: none !important;
+}
 #panel #name {
   top: 7px !important; left: 24px !important; width: 142px !important; height: 22px !important; line-height: 22px !important;
   padding: 0 4px !important; margin: 0 !important; text-align: center !important;
@@ -521,6 +523,11 @@ const DOCKED_ITEM_CSS = `
   text-shadow: 0 1px 2px #000, 0 2px 4px #000 !important;
   z-index: 5 !important;
 }
+/* A sharp text layer is laid out in screen pixels and then shrunk by the window's scale: its box grows with the scale. */
+#panel #title.sharp-text, #panel .title.sharp-text {
+  right: auto !important; width: calc((100% - 48px) * var(--root-scale, 1)) !important; height: calc(22px * var(--root-scale, 1)) !important;
+  line-height: calc(22px * var(--root-scale, 1)) !important; font-size: calc(14.5px * var(--root-scale, 1)) !important;
+}
 #panel #title .title-text, #panel .title .title-text {
   position: static !important; width: auto !important; display: inline !important;
   color: inherit !important; font-size: inherit !important; line-height: inherit !important;
@@ -571,7 +578,7 @@ const DOCKED_ITEM_CSS = `
 `;
 
 const DOCKED_PANEL_CSS = `
-#panel #title, #panel .title, #panel .panel-title, #panel .shell-title, #panel .header-title {
+#panel #title, #panel #gi_title, #panel .title, #panel .panel-title, #panel .shell-title, #panel .header-title {
   position: absolute !important; left: 24px !important; right: 24px !important; top: 7px !important; width: auto !important; height: 22px !important;
   display: flex !important; align-items: center !important; justify-content: center !important;
   margin: 0 !important; padding: 0 !important; text-align: center !important;
@@ -579,6 +586,11 @@ const DOCKED_PANEL_CSS = `
   -webkit-text-stroke: 2px #000; paint-order: stroke fill;
   text-shadow: 0 1px 2px #000, 0 2px 4px #000 !important;
   z-index: 5 !important;
+}
+/* A sharp text layer is laid out in screen pixels and then shrunk by the window's scale: its box grows with the scale. */
+#panel #title.sharp-text, #panel #gi_title.sharp-text, #panel .title.sharp-text {
+  right: auto !important; width: calc((100% - 48px) * var(--root-scale, 1)) !important; height: calc(22px * var(--root-scale, 1)) !important;
+  line-height: calc(22px * var(--root-scale, 1)) !important; font-size: calc(14px * var(--root-scale, 1)) !important;
 }
 #panel .list-box, #panel .member-row, #panel .party-row, #panel .quest-list, #panel .friend-row, #panel .card, #panel .section-box {
   background: rgba(8, 12, 16, 0.72) !important;
@@ -597,16 +609,44 @@ const DOCKED_PANEL_CSS = `
   background: linear-gradient(90deg, var(--p1), var(--p2)) !important;
   border-color: var(--p3) !important;
 }
+#panel.hnmo-approved-panel :is(#btn_exit, .exit-btn) {
+  left: 22px !important;
+  z-index: 5 !important;
+}
 `;
 
 const MENU_CSS = `
-#panel #title, #panel .title, #panel .sys-title {
+/* Hide each window's own stone/silver frame when the approved frame is applied (keep #frame flow height). */
+#panel.hnmo-approved-panel > #back,
+#panel.hnmo-approved-panel > #frame > #box_top,
+#panel.hnmo-approved-panel > #frame > #box_bottom,
+#panel.hnmo-approved-panel > #frame > .box-strip,
+#panel.hnmo-approved-panel > .msg-frame,
+#panel.hnmo-approved-panel > .frame,
+#panel.hnmo-approved-panel > .bg,
+#panel.hnmo-approved-panel > #frame_up,
+#panel.hnmo-approved-panel > #frame_down,
+#panel.hnmo-approved-panel > .frame-middles,
+#panel.hnmo-approved-panel > .frame-middle,
+#panel.hnmo-approved-panel > .hnmo-title-banner {
+  background: none !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+#panel.hnmo-approved-panel > #frame > #box_top,
+#panel.hnmo-approved-panel > #frame > #box_bottom,
+#panel.hnmo-approved-panel > #frame > .box-strip {
+  visibility: hidden !important;
+}
+#panel #title, #panel .title, #panel .sys-title, #panel .hnmo-title {
   color: var(--title) !important; font-weight: 700 !important;
   -webkit-text-stroke: 1.8px #000; paint-order: stroke fill;
   text-shadow: 0 1px 2px #000 !important;
   z-index: 5 !important;
 }
-#panel .menu-row, #panel .menu-btn, #panel .sys-btn, #panel .btn, #panel button {
+#panel :is(.menu-row, .menu-btn, .sys-btn, .btn, button, .dialog-btn, .box-btn, .entry-btn, .hnmo-btn, .kanturu-btn, .temple-btn, .igs-btn):not(.close-btn):not(#btn_close):not(#btn_exit):not(.hnmo-close):not(#frame_corner_close):not(#igs_close):not(.tab-btn):not(.hnmo-tab):not(.page-btn):not(.igs-page-btn):not(.igs-storage-page-btn):not(.arrow-btn):not(.icon-btn):not(.igs-icon-btn):not(.modern-icon-btn-px),
+#panel :is(.btn#btn_close, .sys-btn#btn_close, .menu-btn#btn_close) {
   border: 1px solid var(--m3) !important;
   background: linear-gradient(180deg, var(--a1), var(--a2) 48%, var(--a3) 52%, var(--a2)) !important;
   background-image: linear-gradient(180deg, var(--a1), var(--a2) 48%, var(--a3) 52%, var(--a2)) !important;
@@ -616,11 +656,20 @@ const MENU_CSS = `
   filter: none !important;
   z-index: 4 !important;
 }
-#panel .menu-row:hover, #panel .menu-btn:hover, #panel .sys-btn:hover, #panel .btn:hover, #panel .btn:active, #panel button:hover {
+#panel :is(.menu-row, .menu-btn, .sys-btn, .btn, button, .dialog-btn, .box-btn, .entry-btn, .hnmo-btn, .kanturu-btn, .temple-btn, .igs-btn):not(.close-btn):not(#btn_close):not(#btn_exit):not(.hnmo-close):not(#frame_corner_close):not(#igs_close):not(.tab-btn):not(.hnmo-tab):not(.page-btn):not(.igs-page-btn):not(.igs-storage-page-btn):not(.arrow-btn):not(.icon-btn):not(.igs-icon-btn):not(.modern-icon-btn-px):is(:hover, :active),
+#panel :is(.btn#btn_close, .sys-btn#btn_close, .menu-btn#btn_close):is(:hover, :active) {
   background: linear-gradient(90deg, var(--p1), var(--p2)) !important;
   background-image: linear-gradient(90deg, var(--p1), var(--p2)) !important;
   border-color: var(--p3) !important;
   filter: none !important;
+}
+#panel .menu-label.counter-scaled {
+  transform: scale(calc(1 / var(--root-scale, 1))) !important;
+  transform-origin: left top !important;
+}
+#panel.hnmo-approved-panel :is(#btn_exit, .exit-btn) {
+  left: 22px !important;
+  z-index: 5 !important;
 }
 `;
 
@@ -674,12 +723,15 @@ export function applyApprovedWindowLook(
   kind: WindowLookKind,
   season: string,
 ): void {
-  if (doc.seasonNine) return;
+  if (doc.seasonNine || season === 's9') return;
   const panel = doc.$('#panel');
   if (!panel) return;
   if (hasThemedFrameAlready(doc, panel)) {
     return;
   }
+  // The character window's own layout (themes/legacy and themes/classic) brings its frame, title plate and text places:
+  // a second look over it moved the texts onto each other wherever the window is drawn larger than its layout.
+  if (kind === 'character' && doc.$('.s6-frame-overlay, .classic-frame-overlay')) return;
   if (typeof panel.classList?.add === 'function') {
     panel.classList.add('hnmo-approved-panel');
   }

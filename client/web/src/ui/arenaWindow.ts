@@ -235,7 +235,7 @@ function categoryName(category: string): string {
     case 'tickets': return tx('Event tickets', 'Vé sự kiện');
     case 'cosmetic': case 'cosmetics': return tx('Cosmetics', 'Trang trí');
     case 'consumable': case 'consumables': return tx('Consumables', 'Vật phẩm tiêu hao');
-    default: return category;
+    default: return tx('Other', 'Khác');
   }
 }
 
@@ -475,8 +475,8 @@ export class ArenaWindow {
     rules.className = 'hnmo-muted';
     const daysText = localizeScheduleDays(war.days, true);
     rules.textContent = tx(
-      `Valley of Loren, ${daysText} at ${war.times} (Sydney). Members of a guild sign up; a guild needs ${war.minMembers} in the Arena at the start. A kill is a point; hold a flag alone for ${war.captureSeconds} s to take it, and every held flag keeps giving points. Winners +15 Arena points, others +4.`,
-      `Thung lũng Loren, ${daysText} lúc ${war.times} (giờ Sydney). Thành viên bang đăng ký; bang cần ${war.minMembers} người có mặt trong Đấu trường lúc bắt đầu. Hạ một người được một điểm; đứng một mình ở cờ ${war.captureSeconds} giây để chiếm, cờ đang giữ liên tục cho điểm. Bang thắng +15 điểm Đấu trường, bang thua +4.`,
+      `Valley of Loren, ${daysText} at ${war.times} (server time). Members of a guild sign up; a guild needs ${war.minMembers} in the Arena at the start. A kill is a point; hold a flag alone for ${war.captureSeconds} s to take it, and every held flag keeps giving points. Winners +15 Arena points, others +4.`,
+      `Thung lũng Loren, ${daysText} lúc ${war.times} (giờ server). Thành viên bang đăng ký; bang cần ${war.minMembers} người có mặt trong Đấu trường lúc bắt đầu. Hạ một người được một điểm; đứng một mình ở cờ ${war.captureSeconds} giây để chiếm, cờ đang giữ liên tục cho điểm. Bang thắng +15 điểm Đấu trường, bang thua +4.`,
     );
     body.append(head, rules);
     if (war.champion) {
@@ -513,8 +513,8 @@ export class ArenaWindow {
     return war.waiting > 0
       ? tx(`${war.waiting} more match(es) to come.`, `Còn ${war.waiting} trận nữa.`)
       : nextText
-        ? tx(`Next: ${nextText} Sydney (in ${minutes}:${String(seconds).padStart(2, '0')}). Signed up: ${signed || 'none yet'}.`,
-          `Lần tới: ${nextText} giờ Sydney (còn ${minutes}:${String(seconds).padStart(2, '0')}). Đã đăng ký: ${signed || 'chưa có'}.`)
+        ? tx(`Next: ${nextText} server time (in ${minutes}:${String(seconds).padStart(2, '0')}). Signed up: ${signed || 'none yet'}.`,
+          `Lần tới: ${nextText} giờ server (còn ${minutes}:${String(seconds).padStart(2, '0')}). Đã đăng ký: ${signed || 'chưa có'}.`)
         : tx('No guild war planned.', 'Chưa có lịch bang chiến.');
   }
 
@@ -543,8 +543,8 @@ export class ArenaWindow {
     const rules = document.createElement('p');
     rules.className = 'hnmo-muted';
     rules.textContent = tx(
-      `Lorencia, every day at ${royale.times} (Sydney). One life, everyone against everyone; the safe zone shrinks and outside it (and in town) you lose health. The last one standing wins 20 Arena points, everyone else 2.`,
-      `Lorencia, mỗi ngày lúc ${royale.times} (giờ Sydney). Một mạng, ai cũng là đối thủ; vùng an toàn thu nhỏ dần, ra ngoài vùng (và trong thị trấn) sẽ mất máu. Người cuối cùng còn đứng được 20 điểm Đấu trường, những người khác 2.`,
+      `Lorencia, every day at ${royale.times} (server time). One life, everyone against everyone; the safe zone shrinks and outside it (and in town) you lose health. The last one standing wins 20 Arena points, everyone else 2.`,
+      `Lorencia, mỗi ngày lúc ${royale.times} (giờ server). Một mạng, ai cũng là đối thủ; vùng an toàn thu nhỏ dần, ra ngoài vùng (và trong thị trấn) sẽ mất máu. Người cuối cùng còn đứng được 20 điểm Đấu trường, những người khác 2.`,
     );
     body.append(head, rules);
     const line = document.createElement('p');
@@ -573,8 +573,8 @@ export class ArenaWindow {
     const wait = `${minutes}:${String(seconds).padStart(2, '0')}`;
     const nextText = royale.nextSydney ? localizeScheduleDays(royale.nextSydney) : '';
     return nextText
-      ? tx(`Next match: ${nextText} Sydney (in ${wait}). Signed up: ${royale.signups} (at least ${royale.minPlayers}).`,
-        `Trận tiếp theo: ${nextText} giờ Sydney (còn ${wait}). Đã đăng ký: ${royale.signups} (tối thiểu ${royale.minPlayers}).`)
+      ? tx(`Next match: ${nextText} server time (in ${wait}). Signed up: ${royale.signups} (at least ${royale.minPlayers}).`,
+        `Trận tiếp theo: ${nextText} giờ server (còn ${wait}). Đã đăng ký: ${royale.signups} (tối thiểu ${royale.minPlayers}).`)
       : tx('No match planned.', 'Chưa có lịch đấu.');
   }
 
@@ -725,7 +725,7 @@ export class ArenaWindow {
       }
       body.append(ol);
     };
-    list(tx('This week (Sydney, from Monday)', 'Tuần này (giờ Sydney, từ thứ Hai)'), ranked.week, true);
+    list(tx('This week (server time, from Monday)', 'Tuần này (giờ server, từ thứ Hai)'), ranked.week, true);
     list(tx('All time', 'Mọi thời điểm'), ranked.top, false);
   }
 

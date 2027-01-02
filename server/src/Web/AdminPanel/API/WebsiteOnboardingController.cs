@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.API;
 
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns.Onboarding;
 using HNMO.Persistence;
 using Microsoft.AspNetCore.Authorization;
@@ -37,12 +38,16 @@ public sealed class WebsiteOnboardingController(
         }
 
         Func<short, short, string?>? itemName = null;
+        Func<short, short, bool>? hasBuff = null;
+        var isCashShopAvailable = await PlugInSettings.ReadActiveAsync<CashShopSettings>(persistence, typeof(CashShopFeaturePlugIn), () => new CashShopSettings(), cancellationToken).ConfigureAwait(false) is not null;
         var classes = new List<(int Number, string Name)>();
         try
         {
             var gameConfiguration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
             var names = gameConfiguration.Items.GroupBy(i => (i.Group, i.Number)).ToDictionary(g => g.Key, g => g.First().Name.ValueInNeutralLanguage);
             itemName = (group, number) => names.TryGetValue(((byte)group, number), out var name) ? name : null;
+            hasBuff = (group, number) => StarterKitBuffConfiguration.FindEffect(gameConfiguration, group, number) is not null;
+            isCashShopAvailable &= gameConfiguration.CashShopConfiguration is not null;
             classes.AddRange(gameConfiguration.CharacterClasses.Select(c => ((int)c.Number, c.Name.ValueInNeutralLanguage ?? string.Empty)));
         }
         catch (Exception ex)
@@ -50,6 +55,6 @@ public sealed class WebsiteOnboardingController(
             logger.LogDebug(ex, "The item and class names for the website's onboarding weren't read.");
         }
 
-        return this.Content(OnboardingStateWriter.WritePublic(configuration, itemName, classes), "application/json");
+        return this.Content(OnboardingStateWriter.WritePublic(configuration, itemName, classes, hasBuff, isCashShopAvailable), "application/json");
     }
 }

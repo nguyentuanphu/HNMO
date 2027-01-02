@@ -96,6 +96,9 @@ internal sealed record HostUpdateState
 
     /// <summary>Gets when the preparation (the update check and the download) started.</summary>
     public DateTime? PrepareStartedUtc { get; init; }
+
+    /// <summary>Gets a value indicating whether the offered version is a trial/test release.</summary>
+    public bool TestVersion { get; init; }
 }
 
 /// <summary>The phases of <see cref="HostUpdateState.Phase"/>.</summary>
@@ -155,7 +158,7 @@ internal sealed record HostUpdateAction(string Kind, int MinutesLeft = 0, string
 /// <summary>What came of a prepare or install action.</summary>
 /// <param name="Kind">ok, refused (by the update check), not-yet (no newer offer yet), busy (an update already runs) or failed.</param>
 /// <param name="Reason">Why, for anything but ok.</param>
-internal sealed record HostUpdateOutcome(string Kind, string? Reason = null)
+internal sealed record HostUpdateOutcome(string Kind, string? Reason = null, bool IsCheckFailure = false)
 {
     public const string OkKind = "ok";
 
@@ -180,6 +183,8 @@ internal sealed record HostUpdateOutcome(string Kind, string? Reason = null)
     public static HostUpdateOutcome Failed(string reason) => new(FailedKind, reason);
 
     public static HostUpdateOutcome Paused(string reason) => new(PausedKind, reason);
+
+    public static HostUpdateOutcome Unreachable(string reason) => new(FailedKind, reason, IsCheckFailure: true);
 }
 
 /// <summary>The decisions of the host update flow (pure).</summary>
@@ -318,7 +323,8 @@ internal static class HostUpdatePlanner
     public static HostUpdateState Detected(HostUpdateState state, LatestRelease latest, string currentVersion, DateTime nowUtc, TimeOnly quiet, TimeZoneInfo zone, List<HostUpdateAction> actions)
     {
         state = state with { LastCheckUtc = nowUtc, LastCheckOk = true, LastCheckProblem = null, NextCheckUtc = null, QuickRetries = 0 };
-        if (state.LatestVersion is { } planned
+        if (!state.TestVersion
+            && state.LatestVersion is { } planned
             && HnmoUpdater.IsNewer(planned, latest.Version)
             && HnmoUpdater.IsNewer(planned, currentVersion)
             && state.Phase is HostUpdatePhases.Scheduled or HostUpdatePhases.Preparing or HostUpdatePhases.Ready or HostUpdatePhases.Refused or HostUpdatePhases.Failed)
@@ -327,6 +333,7 @@ internal static class HostUpdatePlanner
             state = state with
             {
                 LatestVersion = null,
+                TestVersion = false,
                 Phase = HostUpdatePhases.None,
                 ScheduledUtc = null,
                 DeadlineUtc = null,
@@ -346,7 +353,7 @@ internal static class HostUpdatePlanner
         if (state.LatestVersion is { } known && !HnmoUpdater.IsNewer(latest.Version, known))
         {
             // The same version (keep its schedule; the notes may have been corrected) or an older copy of the file.
-            return latest.Version == known ? state with { ReleaseDate = latest.ReleaseDate, NotesEn = latest.NotesEn, NotesVi = latest.NotesVi } : state;
+            return latest.Version == known ? state with { ReleaseDate = latest.ReleaseDate, NotesEn = latest.NotesEn, NotesVi = latest.NotesVi, TestVersion = latest.TestVersion } : state;
         }
 
         var deadline = nowUtc + MaxWait;
@@ -355,6 +362,7 @@ internal static class HostUpdatePlanner
         return state with
         {
             LatestVersion = latest.Version,
+            TestVersion = latest.TestVersion,
             ReleaseDate = latest.ReleaseDate,
             NotesEn = latest.NotesEn,
             NotesVi = latest.NotesVi,
@@ -372,6 +380,40 @@ internal static class HostUpdatePlanner
             PrepareStartedUtc = null,
             PlannedQuietTime = quiet.ToString("HH:mm", CultureInfo.InvariantCulture),
             PlannedTimeZone = zone.Id,
+        };
+    }
+
+    /// <summary>
+    /// Drops a pending trial update when a successful Hub check no longer offers a trial.
+    /// Never touches a state that is already past the countdown (<see cref="HostUpdatePhases.Installing"/> or <see cref="HostUpdatePhases.Done"/>).
+    /// </summary>
+    public static HostUpdateState DropWithdrawnTrial(HostUpdateState state, List<HostUpdateAction> actions)
+    {
+        if (!state.TestVersion || state.Phase is HostUpdatePhases.None or HostUpdatePhases.Installing or HostUpdatePhases.Done)
+        {
+            return state;
+        }
+
+        actions.Add(HostUpdateAction.LogOf($"The trial update to {state.LatestVersion} is no longer offered; its schedule was dropped."));
+        return state with
+        {
+            LatestVersion = null,
+            TestVersion = false,
+            ReleaseDate = null,
+            NotesEn = null,
+            NotesVi = null,
+            DetectedUtc = null,
+            DeadlineUtc = null,
+            ScheduledUtc = null,
+            Phase = HostUpdatePhases.None,
+            Attempts = 0,
+            LastError = null,
+            LastErrorUtc = null,
+            MissedWindows = 0,
+            NoticesSent = [],
+            InstallStartedUtc = null,
+            InstallFromVersion = null,
+            PrepareStartedUtc = null,
         };
     }
 
@@ -477,10 +519,12 @@ internal static class HostUpdatePlanner
             string text;
             if (nowUtc >= deadline && nowUtc >= scheduled + Window)
             {
-                // Past the three days and the quiet time was missed (the computer was off or asleep): now, after the countdown.
-                restartAt = nowUtc + Countdown;
-                text = $"The quiet time for the update to {latest} was missed and its three days are over: it is prepared now and installs after a {Countdown.TotalMinutes:0}-minute countdown{(atStart ? " (right after this start)" : string.Empty)}.";
-                state = state with { MissedWindows = state.MissedWindows + 1 };
+                // Past the deadline and the quiet time was missed (the computer was off or asleep):
+                // give a fresh window (at most one day) to the next quiet time after the normal lead notice, never at once.
+                var freshDeadline = nowUtc + TimeSpan.FromDays(1);
+                var next = Min(NextQuietTime(nowUtc + Lead, quiet, zone), freshDeadline);
+                actions.Add(HostUpdateAction.LogOf($"The quiet time {FormatLocal(scheduled, zone)} for the update to {latest} was missed and its deadline passed (HNMO was not running); fresh window: {FormatLocal(next, zone)} (deadline {FormatLocal(freshDeadline, zone)})."));
+                return Plan(state with { MissedWindows = state.MissedWindows + 1, DeadlineUtc = freshDeadline }, next, quiet, zone);
             }
             else if (nowUtc >= scheduled + Window)
             {
@@ -557,10 +601,11 @@ internal static class HostUpdatePlanner
         {
             if (nowUtc >= scheduled + Window)
             {
-                // HNMO was off during the countdown and starts much later: prepared and counted down again (players may be back).
-                var restart = deadline <= nowUtc ? nowUtc + Countdown : Min(NextQuietTime(nowUtc + TimeSpan.FromMinutes(15), quiet, zone), Later(deadline, nowUtc + Countdown));
+                // HNMO was off during the countdown and starts much later: give a fresh window to the next quiet time (never at once).
+                var freshDeadline = deadline <= nowUtc ? nowUtc + TimeSpan.FromDays(1) : Later(deadline, nowUtc + TimeSpan.FromDays(1));
+                var restart = Min(NextQuietTime(nowUtc + Lead, quiet, zone), freshDeadline);
                 actions.Add(HostUpdateAction.LogOf($"The countdown to the update to {latest} was cut off (HNMO was not running); next: {FormatLocal(restart, zone)}."));
-                return Plan(state with { MissedWindows = state.MissedWindows + 1 }, restart, quiet, zone);
+                return Plan(state with { MissedWindows = state.MissedWindows + 1, DeadlineUtc = freshDeadline }, restart, quiet, zone);
             }
 
             if (updaterBusy)
@@ -632,6 +677,11 @@ internal static class HostUpdatePlanner
             case HostUpdateOutcome.BusyKind:
                 return WatchRunning(install ? state with { Attempts = Math.Max(0, state.Attempts - 1) } : state, nowUtc, currentVersion, actions);
             default:
+                if (outcome.IsCheckFailure)
+                {
+                    return CheckUnreachable(state, nowUtc, reason, quiet, zone, actions);
+                }
+
                 return install
                     ? InstallDidNotStart(state, nowUtc, reason, quiet, zone, actions)
                     : InstallDidNotStart(state with { Attempts = state.Attempts + 1 }, nowUtc, reason, quiet, zone, actions);
@@ -732,9 +782,19 @@ internal static class HostUpdatePlanner
             return state with { Phase = HostUpdatePhases.Failed, LastError = reason, LastErrorUtc = nowUtc, NoticesSent = [], InstallStartedUtc = null, PrepareStartedUtc = null };
         }
 
-        var retry = Min(NextQuietTime(nowUtc + Lead, quiet, zone), Later(state.DeadlineUtc ?? nowUtc, nowUtc + Lead));
+        var retry = NextQuietTime(nowUtc + Lead, quiet, zone);
+        var nextDeadline = Later(state.DeadlineUtc ?? retry, retry);
         actions.Add(HostUpdateAction.LogOf($"The update to {state.LatestVersion} could not start ({reason}); try {state.Attempts + 1} of {MaxAttempts} at {FormatLocal(retry, zone)}."));
-        return Plan(state with { LastError = reason, LastErrorUtc = nowUtc, InstallStartedUtc = null }, retry, quiet, zone);
+        return Plan(state with { LastError = reason, LastErrorUtc = nowUtc, InstallStartedUtc = null, DeadlineUtc = nextDeadline }, retry, quiet, zone);
+    }
+
+    /// <summary>Notes that the update check could not be reached (no network): retries at the next quiet time without using an attempt.</summary>
+    private static HostUpdateState CheckUnreachable(HostUpdateState state, DateTime nowUtc, string reason, TimeOnly quiet, TimeZoneInfo zone, List<HostUpdateAction> actions)
+    {
+        var retry = NextQuietTime(nowUtc + Lead, quiet, zone);
+        var nextDeadline = Later(state.DeadlineUtc ?? retry, retry);
+        actions.Add(HostUpdateAction.LogOf($"The update check for {state.LatestVersion} could not be reached ({reason}); trying again at {FormatLocal(retry, zone)} (attempt not counted)."));
+        return Plan(state with { LastError = reason, LastErrorUtc = nowUtc, InstallStartedUtc = null, DeadlineUtc = nextDeadline }, retry, quiet, zone);
     }
 
     /// <summary>The host asked to try a refused or failed update again: it is planned at the next quiet time.</summary>
@@ -822,9 +882,10 @@ internal static class HostUpdatePlanner
             return state with { Phase = HostUpdatePhases.Failed, LastError = why, LastErrorUtc = nowUtc, NoticesSent = [], InstallStartedUtc = null };
         }
 
-        var retry = Min(NextQuietTime(nowUtc + Lead, quiet, zone), Later(state.DeadlineUtc ?? nowUtc, nowUtc + Lead));
+        var retry = NextQuietTime(nowUtc + Lead, quiet, zone);
+        var nextDeadline = Later(state.DeadlineUtc ?? retry, retry);
         actions.Add(HostUpdateAction.LogOf($"The update to {latest} did not finish ({why}); try {state.Attempts + 1} of {MaxAttempts} at {FormatLocal(retry, zone)}."));
-        return Plan(state with { LastError = why, LastErrorUtc = nowUtc }, retry, quiet, zone);
+        return Plan(state with { LastError = why, LastErrorUtc = nowUtc, DeadlineUtc = nextDeadline }, retry, quiet, zone);
     }
 
     /// <summary>An update already runs (the host started it from the Updates page): watched, no countdown, not a try.</summary>

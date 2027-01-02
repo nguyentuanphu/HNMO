@@ -28,6 +28,7 @@ public partial class DuplicateItems : ComponentBase
     private bool _isActive = true;
     private PlugInSettingsEdit? _edit;
     private bool _isLoading = true;
+    private bool _loadFailed;
     private bool _isSaving;
     private bool _isScanning;
     private bool _hasDatabase;
@@ -67,6 +68,7 @@ public partial class DuplicateItems : ComponentBase
     private async Task LoadAsync()
     {
         this._isLoading = true;
+        this._loadFailed = false;
         try
         {
             var (exists, isActive, saved) = await PlugInSettings.ReadStoredAsync<DuplicateItemsConfiguration>(this.PersistenceContextProvider, typeof(DuplicateItemsPlugIn), default).ConfigureAwait(true);
@@ -82,6 +84,7 @@ public partial class DuplicateItems : ComponentBase
         }
         catch (Exception ex)
         {
+            this._loadFailed = true;
             this.ToastService.ShowError(AdminHostError.ForHost(ex, this.Logger, "The duplicate items couldn't be read."));
         }
         finally

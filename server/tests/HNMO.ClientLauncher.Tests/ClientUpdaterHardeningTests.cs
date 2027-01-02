@@ -757,6 +757,17 @@ public class ClientUpdaterHardeningTests
 
             // 2. Game server down or unsigned host transition (500, 404 .sig, 503 .sig, HttpRequestException, TaskCanceledException) -> all fall back cleanly to signed hub 1.0.9 zip!
             activeHubVersion = "1.0.9";
+
+            // Loose data of an installation from before the pak, and files of the player beside it. The update deletes
+            // none of them: the game reads the pak only (IsHiddenByPak in SeasonDataRoot.cpp) and the player's own files.
+            var besidePak = new[] { "Data/Item/old.bmd", "Data_S9/World96/old.map", "Data/Macro.txt", "Data/TexturePacks/mine/a.OZJ" };
+            foreach (var rel in besidePak)
+            {
+                var path = Path.Combine(clientDir, rel);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, rel);
+            }
+
             foreach (var failureMode in new[] { "500", "404-sig", "503-sig", "http-ex", "timeout" })
             {
                 File.WriteAllText(Path.Combine(clientDir, "version.txt"), "1.0.8");
@@ -773,6 +784,12 @@ public class ClientUpdaterHardeningTests
                 Assert.That(File.ReadAllBytes(Path.Combine(clientDir, "Data", "patch9.bin")), Is.EqualTo(patch9Bytes));
                 Assert.That(ClientHostUpdater.ReadLocalVersion(clientDir), Is.EqualTo("1.0.9"));
                 Assert.That(File.ReadAllText(Path.Combine(clientDir, "release-version.txt")), Is.EqualTo("1.0.9"));
+            }
+
+            Assert.That(File.ReadAllBytes(Path.Combine(clientDir, "Data", "hnmo.pak")), Is.EqualTo(pak9));
+            foreach (var rel in besidePak)
+            {
+                Assert.That(File.ReadAllText(Path.Combine(clientDir, rel)), Is.EqualTo(rel));
             }
 
             // 2b. RepairAndVerifyAsync with host manifest.json (200) + missing .sig (404) ALSO falls back cleanly to signed hub!

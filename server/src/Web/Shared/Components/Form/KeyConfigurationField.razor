@@ -1,0 +1,128 @@
+@using System.Globalization
+@using System.Diagnostics.CodeAnalysis
+@using HNMO.DataModel.Configuration
+@using HNMO.DataModel.Entities
+@using HNMO.Persistence
+
+@inherits NotifyableInputBase<byte[]>
+
+<div class="mb-3" id="char-key-config-editor">
+    <FieldLabel Text="@this.Label" ValueExpression="@this.ValueExpression" />
+    <p class="form-text mt-0 mb-2">@L("Players change these in-game; only edit while the character is offline.", "Người chơi tự đổi trong game; chỉ sửa khi nhân vật đã thoát game.")</p>
+    @if (this.Value is null || this.Value.Length == 0)
+    {
+        <div class="d-flex align-items-center gap-2">
+            <span class="text-muted small">@L("No key bindings saved yet.", "Chưa có thiết lập phím tắt.")</span>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="char-key-init"
+                    title="@L("Create default key bindings", "Khởi tạo thiết lập phím tắt mặc định")"
+                    @onclick="this.InitializeDefault">
+                @L("Initialize defaults", "Khởi tạo mặc định")
+            </button>
+        </div>
+    }
+    else
+    {
+        var data = KeyConfigurationData.Parse(this.Value);
+        var potions = CharacterBinaryLookup.GetPotionOptions(this._game);
+        var skills = CharacterBinaryLookup.GetSkillOptions(this._game, this.EditContext?.Model as Character);
+        <div class="card card-body py-2 px-3">
+            <div class="fw-semibold small mb-2">@L("Potion hotkeys", "Phím tắt bình thuốc")</div>
+            <div class="row g-2 mb-2">
+                @foreach (var (id, letter, current, setter) in new (string, string, byte, Action<KeyConfigurationData, byte>)[]
+                {
+                    ("key-q", "Q", data.PotionQ, (d, v) => d.PotionQ = v),
+                    ("key-w", "W", data.PotionW, (d, v) => d.PotionW = v),
+                    ("key-e", "E", data.PotionE, (d, v) => d.PotionE = v),
+                    ("key-r", "R", data.PotionR, (d, v) => d.PotionR = v),
+                })
+                {
+                    <div class="col-6 col-sm-3">
+                        <label class="form-label small mb-0" for="@id">@letter</label>
+                        <select id="@id" class="form-select form-select-sm" value="@current" @onchange="e => this.Update(d => setter(d, ParseByte(e.Value, current)))">
+                            <option value="255">@L("None", "Trống")</option>
+                            @foreach (var (number, name) in potions)
+                            {
+                                <option value="@number">@name</option>
+                            }
+                            @if (current != 255 && potions.All(p => p.Number != current))
+                            {
+                                <option value="@current">@string.Format(L("Other ({0})", "Khác ({0})"), current)</option>
+                            }
+                        </select>
+                    </div>
+                }
+            </div>
+            <div class="fw-semibold small mb-2">@L("Skill hotkeys (0–9)", "Phím tắt kỹ năng (0–9)")</div>
+            <div class="row g-2">
+                @for (var i = 0; i < 10; i++)
+                {
+                    var slot = i;
+                    var currentSkill = data.SkillHotkeys[slot];
+                    <div class="col-6 col-sm-3">
+                        <label class="form-label small mb-0" for="@($"key-skill-{slot}")">@L("Key", "Phím") @slot</label>
+                        <select id="@($"key-skill-{slot}")" class="form-select form-select-sm" value="@currentSkill" @onchange="e => this.Update(d => d.SkillHotkeys[slot] = ParseUShort(e.Value, currentSkill))">
+                            <option value="65535">@L("None", "Trống")</option>
+                            @foreach (var (number, name) in skills)
+                            {
+                                <option value="@number">@name</option>
+                            }
+                            @if (currentSkill != 0xFFFF && skills.All(s => s.Number != currentSkill))
+                            {
+                                <option value="@currentSkill">@string.Format(L("Other ({0})", "Khác ({0})"), currentSkill)</option>
+                            }
+                        </select>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private GameConfiguration? _game;
+
+    [Inject]
+    private IDataSource<GameConfiguration>? GameConfigurationSource { get; set; }
+
+    /// <summary>Gets or sets the label.</summary>
+    [Parameter]
+    public string? Label { get; set; }
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        if (this.GameConfigurationSource is not null)
+        {
+            this._game = await this.GameConfigurationSource.GetOwnerAsync().ConfigureAwait(true);
+        }
+    }
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private void InitializeDefault() => this.CurrentValue = new KeyConfigurationData().ToBytes();
+
+    private void Update(Action<KeyConfigurationData> apply)
+    {
+        var data = KeyConfigurationData.Parse(this.Value);
+        apply(data);
+        this.CurrentValue = data.ToBytes(this.Value);
+    }
+
+    private static byte ParseByte(object? value, byte fallback) =>
+        byte.TryParse(value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : fallback;
+
+    private static ushort ParseUShort(object? value, ushort fallback) =>
+        ushort.TryParse(value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : fallback;
+
+    /// <inheritdoc />
+    protected override bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out byte[] result, [NotNullWhen(false)] out string? validationErrorMessage)
+    {
+        result = this.Value ?? [];
+        validationErrorMessage = null;
+        return true;
+    }
+
+    /// <inheritdoc />
+    protected override string? FormatValueAsString(byte[]? value) => string.Empty;
+}

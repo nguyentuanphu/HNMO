@@ -131,6 +131,44 @@ public static class S6EventsEngine
                             && !i.IsBoundToOwner())
                 .Sum(i => Math.Max(0, (int)Math.Ceiling(i.Durability)));
 
+    /// <summary>Peeks the newest bound tag among the stacks that <see cref="TryConsumeStackedItemsKeepingBoundAsync"/> would take.</summary>
+    internal static HNMO.Interfaces.GiftItemTag? PeekBoundTokensToConsume(Player player, int group, short number, int requiredCount)
+    {
+        if (player.Inventory is not { } inventory || requiredCount <= 0)
+        {
+            return null;
+        }
+
+        var matching = MatchingUsableStacks(inventory, player, group, number);
+        var taken = new List<Item>();
+        var remaining = requiredCount;
+        foreach (var item in matching)
+        {
+            if (remaining <= 0)
+            {
+                break;
+            }
+
+            var stackUnits = Math.Max(0, (int)Math.Ceiling(item.Durability));
+            if (stackUnits <= 0)
+            {
+                continue;
+            }
+
+            taken.Add(item);
+            remaining -= Math.Min(stackUnits, remaining);
+        }
+
+        return remaining == 0 ? HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.FindBound(taken) : null;
+    }
+
+    private static List<Item> MatchingUsableStacks(IStorage inventory, Player player, int group, short number) =>
+        inventory.Items
+            .Where(i => i.Definition is not null && i.Definition.Group == group && i.Definition.Number == number && i.Durability > 0 && !i.IsTimeLimited() && !ItemCosts.IsLocked(player, i))
+            .OrderBy(i => HNMO.Interfaces.GiftItemRegistry.IsBound(i.Serial))
+            .ThenBy(i => i.Durability)
+            .ToList();
+
     /// <summary>
     /// Consumes <paramref name="requiredCount"/> units like <see cref="TryConsumeStackedItemsAsync"/>, unbound stacks
     /// first, and tells which bound tag (K3) went in, so the reward can be bound.
@@ -158,11 +196,7 @@ public static class S6EventsEngine
             return (false, null);
         }
 
-        var matching = inventory.Items
-            .Where(i => i.Definition is not null && i.Definition.Group == group && i.Definition.Number == number && i.Durability > 0 && !i.IsTimeLimited() && !ItemCosts.IsLocked(player, i))
-            .OrderBy(i => HNMO.Interfaces.GiftItemRegistry.IsBound(i.Serial))
-            .ThenBy(i => i.Durability)
-            .ToList();
+        var matching = MatchingUsableStacks(inventory, player, group, number);
         var taken = new List<Item>();
 
         var remaining = requiredCount;

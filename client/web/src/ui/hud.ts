@@ -4,7 +4,7 @@
 // the potion slots Q W E R (CItemHotKey: the item each uses next, drawn as its 3D model, and how
 // many are left). Skill slots come with the skills.
 
-import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { addWebStyle, openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { experienceForLevel, type CharacterStats } from '../game/stats.js';
 import type { Item } from '../game/inventory.js';
 import { drawItem } from './itemIcons.js';
@@ -175,6 +175,14 @@ export class Hud {
     if (this.closed) { doc.close(); return; }
     this.doc = doc;
     this.doc.host.style.zIndex = '20';
+    if (!doc.seasonNine) {
+      // Keep the orb readout digits (e.g. "0" under the blue MP orb) clear of the lower edge on S6.3, Arena, and Classic.
+      addWebStyle(
+        doc,
+        `#bar_hp .gauge-num, #bar_mp .gauge-num { top: 27px !important; line-height: 12px !important; }
+#bar_sd .gauge-num, #bar_ag .gauge-num { top: 28px !important; line-height: 12px !important; }`,
+      );
+    }
     this.setCashShopShown(this.cashShopShown);
     this.doc.root.addEventListener('mouseover', (event) => {
       this.hoveredElement = event.target instanceof Element ? event.target.closest('.slot-frame, .skill-cell') : null;

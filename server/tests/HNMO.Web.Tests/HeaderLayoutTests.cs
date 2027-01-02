@@ -8,7 +8,7 @@ using System.IO;
 using System.Text.RegularExpressions;
 
 /// <summary>
-/// The header and the breadcrumb fit every width (review of #506 Phase 2): below 1440 px the search box takes its own
+/// The header and the breadcrumb fit every width (review of #506 Phase 2): below 1520 px the search box takes its own
 /// row, it can shrink to nothing instead of pushing over the EN/VI buttons, its Ctrl+K hint is hidden on phones, and on
 /// phones the breadcrumb takes a full row instead of a one-word column. The browser check is in the e2e test and the
 /// screenshots; these keep the rules from being lost.
@@ -18,13 +18,13 @@ public sealed class HeaderLayoutTests
 {
     private const string LayoutFolder = "server/src/Web/AdminPanel/Components/Layout/";
 
-    /// <summary>The search may shrink, and below 1440 px it moves to its own header row.</summary>
+    /// <summary>The search may shrink, and below 1520 px it moves to its own header row.</summary>
     [Test]
-    public void SearchShrinksAndWrapsBelow1440()
+    public void SearchShrinksAndWrapsBelow1520()
     {
         var layout = Read("MainLayout.razor.css");
         Assert.That(Block(layout, ".header-search {"), Does.Contain("min-width: 0;"));
-        var narrow = Media(layout, "@media (min-width: 768px) and (max-width: 1439.98px)");
+        var narrow = Media(layout, "@media (min-width: 768px) and (max-width: 1519.98px)");
         Assert.That(narrow, Does.Contain("flex-wrap: wrap;"));
         Assert.That(narrow, Does.Contain("flex-basis: 100%;"));
 

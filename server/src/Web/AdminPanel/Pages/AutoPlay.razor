@@ -26,6 +26,28 @@
 
 <p class="text-muted" id="autoplay-default-off-note">@L("Players start each helper themselves in the game. Here you decide who may.", "Người chơi tự bật từng công cụ trong game. Ở đây bạn chọn ai được dùng.")</p>
 
+@if (this._isClassicRealm && !this._isLoading)
+{
+    <p class="small mb-2" id="classic-autoplay-status">
+        @if (this._muHelperEnabled && this._classicQuirksAutoPlayEnabled)
+        {
+            @L("Classic Auto Play is ON now (via both this page and ", "Tự động đánh ở Classic hiện đang BẬT (do cả trang này và ")<a href="/classic-quirks#c97-muhelper">@L("Classic Quirks", "Quirk Classic")</a>@L(").", ").")
+        }
+        else if (this._muHelperEnabled)
+        {
+            @L("Classic Auto Play is ON now (via this page; ", "Tự động đánh ở Classic hiện đang BẬT (do trang này; ")<a href="/classic-quirks#c97-muhelper">@L("Classic Quirks", "Quirk Classic")</a>@L(" is OFF).", " đang TẮT).")
+        }
+        else if (this._classicQuirksAutoPlayEnabled)
+        {
+            @L("Classic Auto Play is ON now (via ", "Tự động đánh ở Classic hiện đang BẬT (do ")<a href="/classic-quirks#c97-muhelper">@L("Classic Quirks", "Quirk Classic")</a>@L(").", ").")
+        }
+        else
+        {
+            @L("Classic Auto Play is OFF now (both this page and ", "Tự động đánh ở Classic hiện đang TẮT (cả trang này và ")<a href="/classic-quirks#c97-muhelper">@L("Classic Quirks", "Quirk Classic")</a>@L(" are OFF).", " đều TẮT).")
+        }
+    </p>
+}
+
 @if (this._isLoading || this._configuration is not { } cfg)
 {
     <p>@L("Loading...", "Đang tải...")</p>
@@ -122,6 +144,26 @@ else
                 <AmountField Id="muh-max" TValue="int" Label="@L("Up to level", "Đến cấp")" Min="1" @bind-Value="mh.MaxLevel" />
                 <AmountField Id="muh-pay" TValue="double" Label="@L("Pays every", "Trả phí mỗi")" Unit="@L("minutes", "phút")" Min="0.5" Step="any" Value="mh.PayInterval.TotalMinutes" ValueChanged="minutes => mh.PayInterval = TimeSpan.FromMinutes(minutes)" />
                 <AmountField Id="muh-stage" TValue="double" Label="@L("The price changes after", "Giá thay đổi sau")" Hint="@L("After this time the next price counts; the last one stays.", "Sau thời gian này sẽ tính giá kế tiếp; giá cuối được giữ.")" Unit="@L("minutes", "phút")" Min="1d" Step="any" Value="mh.StageInterval.TotalMinutes" ValueChanged="minutes => mh.StageInterval = TimeSpan.FromMinutes(minutes)" />
+                <AmountField Id="muh-zen-per-min" TValue="int" Label="@L("Zen per minute", "Zen mỗi phút")" Hint="@L("0 = only the level prices below apply.", "0 = chỉ tính theo bảng giá theo cấp bên dưới.")" Unit="Zen" Min="0" @bind-Value="mh.ZenPerMinute" />
+                <AmountField Id="muh-daily-hours" TValue="double" Label="@L("Daily limit", "Giới hạn mỗi ngày")" Hint="@L("0 = unlimited.", "0 = không giới hạn.")" Unit="@L("hours", "giờ")" Min="0" Step="any" @bind-Value="mh.DailyHoursLimit" />
+                <div class="event-fields__wide">
+                    <label class="form-label">@L("Allowed maps (leave all unticked = all maps)", "Bản đồ cho phép (không chọn = tất cả bản đồ)")</label>
+                    <details id="muh-allowed-maps">
+                        <summary class="small">@this.FormatAllowedMapSummary(mh)</summary>
+                        <div class="border rounded p-2 mt-1 bg-body" style="max-height: 180px; overflow-y: auto;">
+                            @foreach (var map in this._maps)
+                            {
+                                var selected = mh.AllowedMapNumbers.Contains(map.Number);
+                                <label class="d-flex align-items-center gap-1 small mb-1">
+                                    <input type="checkbox"
+                                           checked="@selected"
+                                           @onchange="(e) => this.ToggleAllowedMap(mh, map.Number, e)" />
+                                    <span>@map.Name.ToString()</span>
+                                </label>
+                            }
+                        </div>
+                    </details>
+                </div>
             </div>
             <h3 class="h6">@L("Prices, for each level of the character", "Giá, tính cho mỗi cấp của nhân vật")</h3>
             <div class="event-fields mb-2" id="muh-prices">

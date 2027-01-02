@@ -1017,6 +1017,42 @@ public static class HostSettingsValidator
         (VietnameseOverride.Value ?? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)) ? vietnamese : english;
 
     /// <summary>
+    /// Returns <see langword="true"/> only for a public <c>https://</c> URL (rejecting HTTP, credentials, localhost,
+    /// <c>.local</c>/<c>.internal</c>, private/loopback IPs, Tailscale CGNAT <c>100.64.0.0/10</c>, and GitHub hosts).
+    /// </summary>
+    /// <param name="url">The candidate URL.</param>
+    /// <returns><see langword="true"/> if safe for the public server directory.</returns>
+    public static bool IsPublicDirectoryUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)
+            || !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri)
+            || uri.Scheme != Uri.UriSchemeHttps
+            || !string.IsNullOrEmpty(uri.UserInfo))
+        {
+            return false;
+        }
+
+        var host = uri.Host.Trim().ToLowerInvariant();
+        if (host.Length == 0
+            || host == "localhost"
+            || host.EndsWith(".localhost", StringComparison.Ordinal)
+            || host.EndsWith(".local", StringComparison.Ordinal)
+            || host.EndsWith(".internal", StringComparison.Ordinal)
+            || host.Split('.').Any(label => label is "github" or "githubusercontent"))
+        {
+            return false;
+        }
+
+        if (IPAddress.TryParse(host, out var ip))
+        {
+            return !IsPrivateOrLoopbackAddress(ip)
+                && !IsTailscaleIpv4(ip);
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Returns <see langword="true"/> when <paramref name="address"/> is within the Tailscale CGNAT range (<c>100.64.0.0/10</c>).
     /// </summary>
     /// <param name="address">The IP address to inspect.</param>

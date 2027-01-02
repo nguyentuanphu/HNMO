@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.1.3" />
+    <PackageReference Include="Avalonia.Controls.WebView" Version="12.1.2" />
     <PackageReference Include="Avalonia.Desktop" Version="12.1.3" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.3" />
   </ItemGroup>
@@ -34,6 +35,7 @@
     <Compile Include="..\tray\PhoneAddresses.cs" Link="Shared\PhoneAddresses.cs" />
     <Compile Include="..\tray\HostWindowBrand.cs" Link="Shared\HostWindowBrand.cs" />
     <Compile Include="..\tray\SeasonDiagnosticsPoller.cs" Link="Shared\SeasonDiagnosticsPoller.cs" />
+    <Compile Include="..\tray\HostSetupFlow.cs" Link="Shared\HostSetupFlow.cs" />
     <Compile Include="..\..\..\server\src\ClientLauncher.Core\LauncherBrandPalette.cs" Link="Shared\LauncherBrandPalette.cs" />
     <InternalsVisibleTo Include="HNMO.HostWindow.Tests" />
     <EmbeddedResource Include="..\..\src\bin\HNMOIcon.png" LogicalName="HNMO.HostWindow.HNMOIcon.png" />

@@ -226,7 +226,7 @@ public:
     float         BodyScale;
     vec3_t        BodyOrigin;
     vec3_t        BodyAngle;
-    float         BodyHeight;
+    float         BodyHeight = 0.f;
     char          StreamMesh;
     char          Skin;
     bool          HideSkin;

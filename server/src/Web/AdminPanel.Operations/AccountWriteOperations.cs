@@ -836,6 +836,9 @@ public sealed class AccountWriteOperations(
             FinalAccountDeletionObstacle.OpenPayment => IsVietnamese
                 ? $"Tài khoản '{loginName}' còn một giao dịch chưa xong ở {place}. Hãy thử lại sau vài phút."
                 : $"Account '{loginName}' has a payment which isn't finished yet ({place}). Try again in a few minutes.",
+            FinalAccountDeletionObstacle.AccessRefused when SeasonSixDataHint.For(isAccessRefused: true) is { } hint => IsVietnamese
+                ? $"Chưa xóa xong tài khoản '{loginName}'. {hint}"
+                : $"Account '{loginName}' could not be deleted completely. {hint}",
             _ => IsVietnamese
                 ? $"Chưa xóa xong tài khoản '{loginName}' vì cơ sở dữ liệu của {place} không trả lời. Hãy thử lại."
                 : $"Account '{loginName}' could not be deleted completely, because the database of {place} did not answer. Try again.",

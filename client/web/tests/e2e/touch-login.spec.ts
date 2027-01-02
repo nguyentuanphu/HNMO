@@ -3,6 +3,7 @@
 // has the item-names (Alt) toggle.
 import { test, expect, devices } from '@playwright/test';
 import { openTopRow } from './mobileHudHelpers.js';
+import { openStageWorld, STAGE_GROUPS } from './serverChoice.js';
 
 // iPhone 13 held sideways, in Chromium (the test machine has no WebKit).
 const { defaultBrowserType: _browser, ...phone } = devices['iPhone 13 landscape'];
@@ -21,8 +22,8 @@ test('the login works on a phone held sideways; touch buttons only in the world'
   await connect.scrollIntoViewIfNeeded();
   await expect(connect).toBeInViewport();
   await connect.tap();
-  await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
-  if (await page.isVisible('#servers .choice')) await page.tap('#servers .choice >> nth=0');
+  await page.waitForSelector(`${STAGE_GROUPS}, #characters .choice`, { timeout: 120_000 });
+  if (await page.isVisible(`${STAGE_GROUPS} >> nth=0`)) await (await openStageWorld(page)).first().tap();
   await page.waitForSelector('#characters .choice', { timeout: 60_000 });
   await page.tap('#characters .choice >> nth=0');
   await page.waitForFunction(() => (window as unknown as { __viewerReady?: boolean }).__viewerReady, null, { timeout: 180_000 });

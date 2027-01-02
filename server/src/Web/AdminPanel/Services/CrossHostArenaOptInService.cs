@@ -186,11 +186,18 @@ public sealed class CrossHostArenaOptInService
         return text.Length > 48 ? text[..48] : text;
     }
 
+    /// <summary>Computes the ISO week key (e.g. <c>2027-W01</c>) in <paramref name="timeZone"/> (defaults to <c>Australia/Sydney</c>, DST-aware +10/+11).</summary>
+    /// <param name="utcNow">Current UTC timestamp.</param>
+    /// <param name="timeZone">Optional host time zone.</param>
+    /// <returns>The week key.</returns>
+    public static string GetHostWeekKey(DateTimeOffset utcNow, TimeZoneInfo? timeZone = null)
+        => ArenaRanking.WeekKey(utcNow.UtcDateTime, timeZone);
+
     /// <summary>Computes the ISO week key (e.g. <c>2027-W01</c>) in the real <c>Australia/Sydney</c> time zone (DST-aware +10/+11).</summary>
     /// <param name="utcNow">Current UTC timestamp.</param>
     /// <returns>The Sydney week key.</returns>
     public static string GetSydneyWeekKey(DateTimeOffset utcNow)
-        => ArenaRanking.WeekKey(utcNow.UtcDateTime);
+        => GetHostWeekKey(utcNow, null);
 
     /// <summary>Builds weekly display-only previews for every running realm that has an <see cref="ArenaPlugIn"/>.</summary>
     /// <param name="servers">Running game servers.</param>
@@ -222,7 +229,7 @@ public sealed class CrossHostArenaOptInService
             }
 
             var season = ResolveRealmSeason(server.Description, provider.Context);
-            realms.Add(new CrossHostRealmArenaSource(server.Id, server.Description, season, arena.Duels.Store));
+            realms.Add(new CrossHostRealmArenaSource(server.Id, server.Description, season, arena.Duels.Store, provider.Context.ServerTimeZone));
         }
 
         return this.BuildWeeklyPreviewsFromRealms(realms, brandName, accountName);
@@ -269,7 +276,7 @@ public sealed class CrossHostArenaOptInService
             }
 
             var store = ArenaStore.Open(statePath);
-            var (_, matches, wins, draws, score) = store.Read(d => ArenaRanking.SummarizeWeek(d, nowUtc));
+            var (weekKey, matches, wins, draws, score) = store.Read(d => ArenaRanking.SummarizeWeek(d, nowUtc));
             if (matches <= 0)
             {
                 continue;
@@ -279,7 +286,7 @@ public sealed class CrossHostArenaOptInService
             var rawName = !string.IsNullOrWhiteSpace(brandName)
                 ? $"{brandName} ({season.ToUpperInvariant()})"
                 : $"HNMO {season.ToUpperInvariant()}";
-            list.Add(this.BuildWeeklyPreview(season, rawName, season, matches, wins, draws, score, effectiveAccount));
+            list.Add(this.BuildWeeklyPreview(season, rawName, season, matches, wins, draws, score, effectiveAccount, weekKey));
         }
 
         return list;
@@ -308,9 +315,9 @@ public sealed class CrossHostArenaOptInService
                 continue;
             }
 
-            var (_, matches, wins, draws, score) = realm.Store.Read(d => ArenaRanking.SummarizeWeek(d, nowUtc));
+            var (weekKey, matches, wins, draws, score) = realm.Store.Read(d => ArenaRanking.SummarizeWeek(d, nowUtc, realm.TimeZone));
             var rawName = !string.IsNullOrWhiteSpace(brandName) ? $"{brandName} ({cleanSeason.ToUpperInvariant()})" : realm.ServerDescription;
-            list.Add(this.BuildWeeklyPreview(cleanSeason, rawName, cleanSeason, matches, wins, draws, score, effectiveAccount));
+            list.Add(this.BuildWeeklyPreview(cleanSeason, rawName, cleanSeason, matches, wins, draws, score, effectiveAccount, weekKey));
         }
 
         return list;
@@ -363,6 +370,7 @@ public sealed class CrossHostArenaOptInService
     /// <param name="draws">Weekly draws.</param>
     /// <param name="score">Weekly score.</param>
     /// <param name="accountName">Optional host account name to exclude from <see cref="CrossHostWeeklyPreview.ServerName"/>.</param>
+    /// <param name="weekKeyOverride">Optional week key computed in the same host time zone as the summarized matches.</param>
     /// <returns>The preview object and exact JSON string.</returns>
     public CrossHostWeeklyPreview BuildWeeklyPreview(
         string? serverCode,
@@ -372,7 +380,8 @@ public sealed class CrossHostArenaOptInService
         int wins,
         int draws,
         int score,
-        string? accountName = null)
+        string? accountName = null,
+        string? weekKeyOverride = null)
     {
         var cleanCode = string.IsNullOrWhiteSpace(serverCode) ? "main" : serverCode.Trim().ToLowerInvariant();
         if (cleanCode.Length > 24)
@@ -382,7 +391,7 @@ public sealed class CrossHostArenaOptInService
 
         var cleanName = SanitizePublicServerName(rawServerName, accountName, cleanCode);
         var cleanSeason = string.IsNullOrWhiteSpace(season) ? "s6" : season.Trim().ToLowerInvariant();
-        var weekKey = GetSydneyWeekKey(this._utcNow());
+        var weekKey = string.IsNullOrWhiteSpace(weekKeyOverride) ? GetSydneyWeekKey(this._utcNow()) : weekKeyOverride;
         var safeMatches = Math.Max(0, matches);
         var safeWins = Math.Clamp(wins, 0, safeMatches);
         var safeDraws = Math.Clamp(draws, 0, safeMatches - safeWins);
@@ -725,7 +734,8 @@ public sealed class CrossHostArenaOptInService
         int ServerId,
         string ServerDescription,
         string Season,
-        ArenaStore Store);
+        ArenaStore Store,
+        TimeZoneInfo? TimeZone = null);
 
     /// <summary>One row in the public Hub Cross-Host Arena weekly standings table.</summary>
     public sealed record CrossHostStandingRow(

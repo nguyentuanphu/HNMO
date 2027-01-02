@@ -44,6 +44,7 @@ const ALLOWED_UI_FLAT_STYLE_FILES = new Map([
   ['rcssUnits.ts', 'RCSS-to-CSS compiler helper parsing background: declarations'],
   ['rml.ts', 'RML/RCSS runtime style compiler emitting background: none/url() declarations'],
   ['touchArt.ts', 'game-art LOOK overrides for touch HUD + light-to-alpha masks'],
+  ['seasonNineFallback.ts', 'Season 9 PNG frame, title and button pictures for windows without a layout of their own'],
   ['seasonNineLook.ts', 'Season 9 PNG sprite background/border-image rules emitted via at(...) helper'],
   ['mobileHud.ts', 'pre-texture initial paint overridden by touchArt.ts LOOK + toast/hint text readability + life/cooldown fills'],
   ['touchControls.ts', 'pre-texture initial paint overridden by touchArt.ts LOOK'],
@@ -59,7 +60,7 @@ const ALLOWED_UI_FLAT_STYLE_FILES = new Map([
   ['miniMap.ts', 'mini-map legend inherits hnmo-frame tiled-box via gameArtStyle; only marker arrow colors remain'],
   ['friendWindows.ts', 'resize grip uses win_resize.tga via gameArtStyle; transparent button/drag strips only'],
   ['realmStatusBar.ts', 'realm status bar uses hnmo-frame tiled-box and #realmRetry uses gameButtonLook via gameArtStyle'],
-  ['autoPlayHnmoTabs.ts', 'transparent layout wrappers whose buttons/inputs use .hnmo-btn/.hnmo-input artwork'],
+  ['autoPlayHnmoTabs.ts', 'owner-approved own drawing: the Auto Play window is the one exception to game artwork'],
   ['personalShop.ts', 'transparent layout buttons/inputs inside RML/gameArt shell'],
   ['pentagramWindow.ts', 'transparent button wrapper around pentagram item slot artwork'],
   ['cashShop.ts', 'tooltip lines data model (no flat window chrome)'],
@@ -74,17 +75,18 @@ const ALLOWED_UI_FLAT_STYLE_FILES = new Map([
 // Reason: Only owner-approved window look palettes may use CSS gradients outside game artwork.
 const ALLOWED_UI_GRADIENT_FILES = new Map([
   ['windowLook.ts', 'owner-approved dark bevelled panel, EXP fill, stat-line fade, and + button gradients'],
+  ['autoPlayHnmoTabs.ts', 'owner-approved own drawing of the Auto Play window: metal frame, header, active tab, buttons'],
 ]);
 
 // index.html selectors explicitly allowlisted (website/login portal, dimming overlays, plain text labels, scrollbars, helper panels).
 const ALLOWED_INDEX_STYLE_FRAGMENTS = [
   ':root', 'html, body', 'html.hnmo-store-mode', '.chip', 'select, input', '#loading', '#track', '#bar',
   '#login', '.saved-account', '.panel', 'fieldset', '.row', '.split', 'details', '.buttons', 'button',
-  'a.website-login', '.choices', '.choice', ':root body.stage-world', 'body:not(.stage-world)', '#servers',
-  '#stageServers', 'body:not(.character-stage)', '* {', '*::-webkit-scrollbar', ':root body.stage-world .website-back-home',
+  'a.website-login', '.choices', '.choice', ':root body.stage-world', 'body:not(.stage-world)',
+  '#stageServers', 'body.stage-failed', '#stageError', 'body:not(.character-stage)', '* {', '*::-webkit-scrollbar', ':root body.stage-world .website-back-home',
   'body[data-website-page="game"]', 'body.hnmo-offline', '#stageLabels', '#stageBrand', '.stage-label',
   'body:not(.dev-login)', 'body.ticket-entry', 'body.stage-pending', 'body.loading-bar', '@media',
-  '#stagePlates', 'body.stage-dialog', '.season-badge', '.season-column', '#loginError', '.hint',
+  '#stagePlates', 'body.stage-dialog', '.season-badge', '#loginError', '.hint',
   '#labels', '.label', '.community', '.login-news', '.language-picker',
   '.hud', '.hnmo-guide-button',
   '@keyframes hnmo-guide-flash', 'body.hnmo-modern-hud', '#guide', '#hnmoCommunityCorner', '.map-picker',

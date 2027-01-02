@@ -209,7 +209,7 @@ public sealed class HubBrainSyncAndRedactTests
         ctx.Services.AddSingleton<NavigationHistory>();
         ctx.Services.AddSingleton(client);
 
-        var cut = ctx.Render<SmartDiagnostics>();
+        var cut = ctx.Render<SmartDiagnostics>(p => p.Add(page => page.HealthScore, 90)); // measured here; without that the Hub is not asked
         Assert.That(cut.Find("#smart-diagnostics-hub-notice").TextContent, Does.Contain("redacted preview text"));
         var displayedPayload = cut.Find("#redacted-payload-preview").TextContent;
         cut.Find("#quick-diagnose-btn").Click();
@@ -255,7 +255,7 @@ public sealed class HubBrainSyncAndRedactTests
         ctx.Services.AddSingleton<NavigationHistory>();
         ctx.Services.AddSingleton(client);
 
-        var cut = ctx.Render<SmartDiagnostics>();
+        var cut = ctx.Render<SmartDiagnostics>(p => p.Add(page => page.HealthScore, 90)); // measured here; without that the Hub is not asked
         await cut.Find("#quick-diagnose-btn").ClickAsync();
 
         cut.WaitForAssertion(() =>
@@ -838,5 +838,191 @@ public sealed class HubBrainSyncAndRedactTests
                     "application/json"),
             });
         }
+    }
+
+    /// <summary>Verifies Row 109 named templates: sanitize slug, capture current settings, persist, reload, preview diff, apply, undo (rollback), and delete.</summary>
+    [Test]
+    public void CustomTemplate_SaveReloadPreviewApplyRollbackDelete_RoundTrip()
+    {
+        Assert.That(HubBrainSyncClient.BuildTemplateSlug("../../etc/passwd"), Is.EqualTo("etc-passwd"));
+        Assert.That(HubBrainSyncClient.BuildTemplateSlug("Weekend x2!"), Is.EqualTo("weekend-x2"));
+        Assert.That(HubBrainSyncClient.BuildTemplateSlug("   "), Is.EqualTo("custom-template"));
+
+        var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-row109-tpl-{Guid.NewGuid():N}");
+        try
+        {
+            var config = new HNMO.Persistence.BasicModel.GameConfiguration
+            {
+                ExperienceRate = 5f,
+                MasterExperienceRate = 3f,
+                MaximumLevel = 400,
+                MaximumMasterLevel = 200,
+                ExcellentItemDropLevelDelta = 25,
+                ExcellentDropLevelBonus = 10,
+                AncientDropLevelBonus = 5,
+                ShouldDropMoney = true,
+                ItemDropDuration = TimeSpan.FromSeconds(45),
+                MoneyDropDuration = TimeSpan.FromSeconds(30),
+                MaximumItemOptionLevelDrop = 3,
+            };
+
+            var bloodCastle = new HNMO.Persistence.BasicModel.MiniGameDefinition
+            {
+                Type = MiniGameType.BloodCastle,
+                GameLevel = 1,
+                IsActive = true,
+                EnterDuration = TimeSpan.FromSeconds(300),
+                GameDuration = TimeSpan.FromSeconds(900),
+                ExitDuration = TimeSpan.FromSeconds(120),
+            };
+            config.MiniGameDefinitions.Add(bloodCastle);
+
+            var captured = HubBrainSyncClient.CaptureCurrentSettingsAsTemplate(config, "Weekend x2!", "s6");
+            Assert.That(captured.Slug, Is.EqualTo("weekend-x2"));
+            Assert.That(captured.Realm, Is.EqualTo("s6.3"));
+            Assert.That(captured.EventTimes, Has.Count.EqualTo(1));
+
+            HubBrainSyncClient.SaveCustomTemplate(tempDir, captured);
+            var reloaded = HubBrainSyncClient.LoadCustomTemplates(tempDir, "s6");
+            Assert.That(reloaded, Has.Count.EqualTo(1));
+            Assert.That(reloaded[0].Slug, Is.EqualTo("weekend-x2"));
+            Assert.That(reloaded[0].EventTimes, Has.Count.EqualTo(1));
+
+            // Mutate live config (rates, drops, AND event times) so diff preview and undo prove real restoration.
+            config.ExperienceRate = 1f;
+            config.ShouldDropMoney = false;
+            bloodCastle.IsActive = false;
+            bloodCastle.GameDuration = TimeSpan.FromSeconds(600);
+
+            var diffs = HubBrainSyncClient.PreviewPresetDiff(config, reloaded[0]);
+            Assert.That(diffs.Any(d => d.Key == "rates.exp_multiplier" && d.OldValue == "1" && d.NewValue == "5"), Is.True);
+            Assert.That(diffs.Any(d => d.Key == "drops.should_drop_money" && d.OldValue == "False" && d.NewValue == "True"), Is.True);
+            var eventDiff = diffs.First(d => d.Key == "event.BloodCastle.1");
+            Assert.That(eventDiff.LabelVi, Does.Contain("Lâu Đài Máu"));
+            Assert.That(eventDiff.OldValueVi, Does.Contain("tắt"));
+            Assert.That(eventDiff.NewValueVi, Does.Contain("bật"));
+
+            var applied = HubBrainSyncClient.ValidateAndApplyPresetToConfiguration(config, reloaded[0], "s6");
+            Assert.That(applied.Applied, Is.True);
+            Assert.That(config.ExperienceRate, Is.EqualTo(5f));
+            Assert.That(config.ShouldDropMoney, Is.True);
+            Assert.That(bloodCastle.IsActive, Is.True);
+            Assert.That(bloodCastle.GameDuration, Is.EqualTo(TimeSpan.FromSeconds(900)));
+
+            var rolledBack = HubBrainSyncClient.RollbackPresetOnConfiguration(config, applied.Snapshot!);
+            Assert.That(rolledBack.RolledBack, Is.True);
+            Assert.That(config.ExperienceRate, Is.EqualTo(1f));
+            Assert.That(config.ShouldDropMoney, Is.False);
+            Assert.That(bloodCastle.IsActive, Is.False);
+            Assert.That(bloodCastle.GameDuration, Is.EqualTo(TimeSpan.FromSeconds(600)));
+
+            // MergeRollbackSnapshots must preserve manual edits on non-EXP fields too.
+            var merged = HubBrainSyncClient.MergeRollbackSnapshots(
+                new HubBrainSyncClient.HubPresetRollbackSnapshot
+                {
+                    Realm = "s6.3",
+                    MaximumLevelOld = 350,
+                    MaximumLevelApplied = 380,
+                },
+                new HubBrainSyncClient.HubPresetRollbackSnapshot
+                {
+                    Realm = "s6.3",
+                    MaximumLevelOld = 390,
+                    MaximumLevelApplied = 400,
+                });
+            Assert.That(merged.MaximumLevelOld, Is.EqualTo((short)390));
+
+            var afterDelete = HubBrainSyncClient.DeleteCustomTemplate(tempDir, "s6", "weekend-x2");
+            Assert.That(afterDelete, Is.Empty);
+            Assert.That(HubBrainSyncClient.LoadCustomTemplates(tempDir, "s6"), Is.Empty);
+
+            // Damaged file must throw and MUST NOT be overwritten.
+            var filePath = HubBrainSyncClient.GetCustomTemplatesFilePath(tempDir, "s6");
+            System.IO.File.WriteAllText(filePath, "{corrupt-json");
+            Assert.Throws<System.IO.InvalidDataException>(() => HubBrainSyncClient.LoadCustomTemplates(tempDir, "s6"));
+            Assert.Throws<System.IO.InvalidDataException>(() => HubBrainSyncClient.SaveCustomTemplate(tempDir, captured));
+            Assert.That(System.IO.File.ReadAllText(filePath), Is.EqualTo("{corrupt-json"));
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(tempDir))
+            {
+                System.IO.Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>Verifies sequential presets touching different events merge both EventTimesOld and EventTimesApplied by type+level and undo restores both.</summary>
+    [Test]
+    public void MergeRollbackSnapshots_TwoDifferentEvents_PreservesAndRestoresBoth()
+    {
+        var config = new HNMO.Persistence.BasicModel.GameConfiguration();
+        var bloodCastle = new HNMO.Persistence.BasicModel.MiniGameDefinition
+        {
+            Type = MiniGameType.BloodCastle,
+            GameLevel = 1,
+            IsActive = false,
+            EnterDuration = TimeSpan.FromSeconds(300),
+            GameDuration = TimeSpan.FromSeconds(600),
+            ExitDuration = TimeSpan.FromSeconds(120),
+        };
+        var devilSquare = new HNMO.Persistence.BasicModel.MiniGameDefinition
+        {
+            Type = MiniGameType.DevilSquare,
+            GameLevel = 2,
+            IsActive = false,
+            EnterDuration = TimeSpan.FromSeconds(300),
+            GameDuration = TimeSpan.FromSeconds(900),
+            ExitDuration = TimeSpan.FromSeconds(120),
+        };
+        config.MiniGameDefinitions.Add(bloodCastle);
+        config.MiniGameDefinitions.Add(devilSquare);
+
+        var preset1 = new HubBrainSyncClient.HubPresetEntry(
+            "p-bc",
+            "preset-bc",
+            "BC",
+            "BC",
+            "BC",
+            "BC",
+            "s6.3",
+            new Dictionary<string, double>(),
+            new Dictionary<string, bool>(),
+            [],
+            [new HubBrainSyncClient.HubPresetEventTimeEntry("BloodCastle", 1, true, 180, 720, 60)]);
+
+        var preset2 = new HubBrainSyncClient.HubPresetEntry(
+            "p-ds",
+            "preset-ds",
+            "DS",
+            "DS",
+            "DS",
+            "DS",
+            "s6.3",
+            new Dictionary<string, double>(),
+            new Dictionary<string, bool>(),
+            [],
+            [new HubBrainSyncClient.HubPresetEventTimeEntry("DevilSquare", 2, true, 240, 1200, 90)]);
+
+        var res1 = HubBrainSyncClient.ValidateAndApplyPresetToConfiguration(config, preset1, "s6");
+        Assert.That(res1.Applied, Is.True);
+        Assert.That(bloodCastle.IsActive, Is.True);
+        Assert.That(bloodCastle.GameDuration, Is.EqualTo(TimeSpan.FromSeconds(720)));
+
+        var res2 = HubBrainSyncClient.ValidateAndApplyPresetToConfiguration(config, preset2, "s6");
+        Assert.That(res2.Applied, Is.True);
+        Assert.That(devilSquare.IsActive, Is.True);
+        Assert.That(devilSquare.GameDuration, Is.EqualTo(TimeSpan.FromSeconds(1200)));
+
+        var merged = HubBrainSyncClient.MergeRollbackSnapshots(res1.Snapshot, res2.Snapshot!);
+        Assert.That(merged.EventTimesOld, Has.Count.EqualTo(2));
+        Assert.That(merged.EventTimesApplied, Has.Count.EqualTo(2));
+
+        var rollback = HubBrainSyncClient.RollbackPresetOnConfiguration(config, merged);
+        Assert.That(rollback.RolledBack, Is.True);
+        Assert.That(bloodCastle.IsActive, Is.False);
+        Assert.That(bloodCastle.GameDuration, Is.EqualTo(TimeSpan.FromSeconds(600)));
+        Assert.That(devilSquare.IsActive, Is.False);
+        Assert.That(devilSquare.GameDuration, Is.EqualTo(TimeSpan.FromSeconds(900)));
     }
 }

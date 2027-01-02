@@ -101,6 +101,10 @@ public partial class LiveView : ComponentBase
 
             this.ToastService.ShowSuccess(this.L("Saved. The new settings work at once.", "Đã lưu. Cài đặt mới có tác dụng ngay."));
         }
+        catch (AdminOperationException ex)
+        {
+            this.ToastService.ShowError(ex.Message);
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HnmoStateOwnershipException)
         {
             this.Logger.LogError(ex, "The settings of the live view could not be saved.");

@@ -82,7 +82,8 @@ internal sealed record UpdateStatus(
     bool Planned = false,
     long DownloadedBytes = 0,
     bool CheckFailed = false,
-    string? MessageKey = null);
+    string? MessageKey = null,
+    bool TestVersion = false);
 
 /// <summary>Checks for, downloads and starts the installation of HNMO updates (the launcher's side).</summary>
 internal sealed class HnmoUpdater
@@ -159,6 +160,7 @@ internal sealed class HnmoUpdater
     private int _changedFiles;
     private bool _planned;
     private long _downloadedBytes;
+    private bool _testVersion;
 
     /// <summary>Initializes a new instance of the <see cref="HnmoUpdater"/> class.</summary>
     /// <param name="root">The HNMO folder (the one with version.json and manifest.json).</param>
@@ -251,6 +253,20 @@ internal sealed class HnmoUpdater
         || File.Exists(Path.Combine(root, "app", "manifest.json"))
         || File.Exists(Path.Combine(root, "app", "version.json"));
 
+    /// <summary>Resolves the HNMO root folder from <see cref="AppContext.BaseDirectory"/> (handles both <c>&lt;root&gt;/web/</c> and tidy <c>&lt;root&gt;/app/web/</c>).</summary>
+    internal static string ResolveRootFromWebBaseDirectory(string baseDir)
+    {
+        var parent = Path.GetFullPath(Path.Combine(baseDir, ".."));
+        var grandParent = Path.GetFullPath(Path.Combine(parent, ".."));
+        if (string.Equals(Path.GetFileName(parent.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)), "app", StringComparison.OrdinalIgnoreCase)
+            && IsTidyLayout(grandParent))
+        {
+            return grandParent;
+        }
+
+        return parent;
+    }
+
     /// <summary>Returns <c>true</c> when <paramref name="manifest"/> targets the tidy 1.1.0 layout (<c>app/</c> or <c>HNMO Server.exe</c>).</summary>
     internal static bool IsTidyManifest(UpdateManifest manifest) =>
         manifest.Files.Any(f =>
@@ -276,19 +292,9 @@ internal sealed class HnmoUpdater
     }
 
     /// <summary>
-    /// Resolves the persistent data directory (<c>save/</c> or <c>data/</c>) without ever doubling or moving
-    /// an existing <c>save/</c> folder during an old-to-new transition.
+    /// Resolves the persistent data directory (<c>&lt;root&gt;/save</c>) in both flat and tidy layouts.
     /// </summary>
-    internal static string ResolveDataDir(string root)
-    {
-        var save = Path.Combine(root, "save");
-        if (Directory.Exists(save))
-        {
-            return save;
-        }
-
-        return IsTidyLayout(root) ? Path.Combine(root, "data") : save;
-    }
+    internal static string ResolveDataDir(string root) => Path.Combine(root, "save");
 
     /// <summary>Resolves the default persistent data directory relative to <see cref="AppContext.BaseDirectory"/> for CLI commands.</summary>
     internal static string DefaultDataDirFromBaseDirectory()
@@ -300,14 +306,9 @@ internal sealed class HnmoUpdater
         })
         {
             var save = Path.Combine(candidate, "save");
-            if (Directory.Exists(save))
+            if (Directory.Exists(save) || IsTidyLayout(candidate))
             {
                 return save;
-            }
-
-            if (IsTidyLayout(candidate))
-            {
-                return Path.Combine(candidate, "data");
             }
         }
 
@@ -450,26 +451,7 @@ internal sealed class HnmoUpdater
         return full;
     }
 
-    internal static bool IsProtectedDataPath(string rootFull, string fullPath)
-    {
-        var dataExact = rootFull + "data";
-        if (string.Equals(fullPath, dataExact, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        var dataPrefix = dataExact + Path.DirectorySeparatorChar;
-        if (!fullPath.StartsWith(dataPrefix, StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        var rest = fullPath[dataPrefix.Length..].TrimEnd(Path.DirectorySeparatorChar);
-        var sepIndex = rest.IndexOf(Path.DirectorySeparatorChar);
-        var firstSegment = sepIndex >= 0 ? rest[..sepIndex] : rest;
-        // Everything under data/ except data/packs/... (and the data/packs directory itself) is protected.
-        return !string.Equals(firstSegment, "packs", StringComparison.OrdinalIgnoreCase);
-    }
+    internal static bool IsProtectedDataPath(string rootFull, string fullPath) => false;
 
     /// <summary>The state for the admin panel; asks the hub for the offered version when asked to.</summary>
     /// <param name="check">Whether to ask the hub now.</param>
@@ -502,7 +484,7 @@ internal sealed class HnmoUpdater
                 messageKey ??= this.LastCheck.Kind == "refused" ? "hubRefused" : null;
             }
 
-            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild, this._offerProblem, this._latest is not null && this._signedOffer is not null, this._planned, this._downloadedBytes, this.LastCheck.Kind is "unreachable" or "refused" or "paused", messageKey);
+            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild, this._offerProblem, this._latest is not null && this._signedOffer is not null, this._planned, this._downloadedBytes, this.LastCheck.Kind is "unreachable" or "refused" or "paused", messageKey, this._latest is not null && this._testVersion);
         }
     }
 
@@ -592,6 +574,7 @@ internal sealed class HnmoUpdater
             this._signedOffer = null;
             this._signedOfferSignature = null;
             this._offerProblem = problem;
+            this._testVersion = false;
         }
     }
 
@@ -749,7 +732,7 @@ internal sealed class HnmoUpdater
         && string.IsNullOrEmpty(uri.UserInfo)
         && (uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback));
 
-    private string? ReadLicenceText()
+    internal string? ReadLicenceText()
     {
         var serverDir = Path.Combine(this._root, "server");
         var settingsPath = HostSettingsStore.ResolveDefaultPath(Directory.Exists(serverDir) ? serverDir : this._root);
@@ -765,7 +748,7 @@ internal sealed class HnmoUpdater
         return found is null ? null : File.ReadAllText(found);
     }
 
-    private string ReadBuildStamp()
+    internal string ReadBuildStamp()
     {
         try
         {
@@ -788,7 +771,7 @@ internal sealed class HnmoUpdater
         return File.Exists(marker) ? File.ReadAllText(marker).Trim() : string.Empty;
     }
 
-    private static string ReadLicenceId(string licenceText)
+    internal static string ReadLicenceId(string licenceText)
     {
         try
         {
@@ -972,23 +955,18 @@ internal sealed class HnmoUpdater
         var machineId = (this._machineIdProvider ?? (() => HostMachineIdentity.MachineId))();
         var legacyMachineId = (this._legacyMachineIdProvider ?? (() => HostMachineIdentity.LegacyMachineId))();
         var target = CurrentHostTarget();
-        var freeRequest = new
-        {
-            machineId,
-            legacyMachineId,
-            buildStamp = this.ReadBuildStamp(),
-            target,
-        };
-        object requestBody = hasLicence
-            ? new
-            {
-                licenceId = ReadLicenceId(licenceText!),
+        var hostLink = TunnelEndpoints.ReadSignedHostReceipt(this._saveDir);
+        var freeRequest = BuildUpdateCheckBody(machineId, legacyMachineId, this.ReadBuildStamp(), target, licenceId: null, licenceB64: null, hostLink, this.CurrentVersion);
+        var requestBody = hasLicence
+            ? BuildUpdateCheckBody(
                 machineId,
                 legacyMachineId,
-                buildStamp = this.ReadBuildStamp(),
+                this.ReadBuildStamp(),
                 target,
-                licence = Convert.ToBase64String(Encoding.UTF8.GetBytes(licenceText!)),
-            }
+                ReadLicenceId(licenceText!),
+                Convert.ToBase64String(Encoding.UTF8.GetBytes(licenceText!)),
+                hostLink,
+                this.CurrentVersion)
             : freeRequest;
 
         try
@@ -1153,6 +1131,8 @@ internal sealed class HnmoUpdater
                 availableBuild = PackageBuildInfo.FromMetadata(offeredBuild, manifestVersion, null);
             }
 
+            var testVersion = root.TryGetProperty("testVersion", out var tv) && tv.ValueKind == JsonValueKind.True;
+
             lock (this._gate)
             {
                 this._availableBuild = availableBuild;
@@ -1164,6 +1144,7 @@ internal sealed class HnmoUpdater
                 this._signedOffer = signed;
                 this._signedOfferSignature = signature;
                 this._offerProblem = null;
+                this._testVersion = testVersion;
             }
 
             this.LastCheck = ("offered", manifestVersion);
@@ -1174,6 +1155,51 @@ internal sealed class HnmoUpdater
             this.LastCheck = ("unreachable", ex.Message);
             this._logger.LogInformation("HNMO update check: the hub can't be reached ({Message}); staying on current files.", ex.Message);
         }
+    }
+
+    internal static System.Text.Json.Nodes.JsonObject BuildUpdateCheckBody(
+        string machineId,
+        string legacyMachineId,
+        string buildStamp,
+        string target,
+        string? licenceId,
+        string? licenceB64,
+        HostAccountLinkState? hostLink,
+        string? currentVersion)
+    {
+        var body = new System.Text.Json.Nodes.JsonObject
+        {
+            ["machineId"] = machineId,
+            ["legacyMachineId"] = legacyMachineId,
+            ["buildStamp"] = buildStamp,
+            ["target"] = target,
+        };
+        if (licenceId is not null && licenceB64 is not null)
+        {
+            body["licenceId"] = licenceId;
+            body["licence"] = licenceB64;
+        }
+
+        if (hostLink is { Payload.Length: > 0, Signature.Length: > 0 })
+        {
+            var linkObj = new System.Text.Json.Nodes.JsonObject
+            {
+                ["payload"] = hostLink.Payload,
+                ["signature"] = hostLink.Signature,
+            };
+            if (!string.IsNullOrWhiteSpace(hostLink.KeyId))
+            {
+                linkObj["keyId"] = hostLink.KeyId;
+            }
+
+            body["hostLink"] = linkObj;
+            if (!string.IsNullOrWhiteSpace(currentVersion))
+            {
+                body["version"] = currentVersion.Trim();
+            }
+        }
+
+        return body;
     }
 
     /// <summary>The hub's refusal as text: its HTTP status and, when it answered JSON, its error code.</summary>
@@ -2235,7 +2261,7 @@ internal static class UpdateApplier
         {
             var marker = ReadVerifyMarker(updateFolder) ?? throw new InvalidDataException("The update's marker can't be read.");
             WriteVerifyMarker(updateFolder, marker with { RollBackAttempts = marker.RollBackAttempts + 1 });
-            var runner = Path.Combine(root, "save", "updates", RunnerFolderName);
+            var runner = Path.Combine(HnmoUpdater.ResolveDataDir(root), "updates", RunnerFolderName);
             if (Directory.Exists(runner))
             {
                 Directory.Delete(runner, true);
@@ -3863,7 +3889,7 @@ internal static class UpdateApplier
 
         if (plan.NewManifestSignature is null)
         {
-            if (File.Exists(Path.Combine(plan.Root, HnmoUpdater.SignatureFileName)))
+            if (File.Exists(HnmoUpdater.ResolveInstalledSignaturePath(plan.Root)))
             {
                 throw new UpdateRefusedException("An unsigned update can't be installed over a signed HNMO.");
             }
@@ -3982,6 +4008,11 @@ internal static class UpdateApplier
                 else
                 {
                     Replace("manifest.json", Path.Combine(plan.Root, "manifest.json"), newManifest);
+                    var tidyManifest = Path.Combine(plan.Root, "app", "manifest.json");
+                    if (File.Exists(tidyManifest))
+                    {
+                        Replace(Path.Combine("app", "manifest.json"), tidyManifest, null);
+                    }
                 }
             }
 
@@ -3999,6 +4030,11 @@ internal static class UpdateApplier
                 else
                 {
                     Replace(HnmoUpdater.SignatureFileName, Path.Combine(plan.Root, HnmoUpdater.SignatureFileName), newSignature);
+                    var tidySig = Path.Combine(plan.Root, "app", HnmoUpdater.SignatureFileName);
+                    if (File.Exists(tidySig))
+                    {
+                        Replace(Path.Combine("app", HnmoUpdater.SignatureFileName), tidySig, null);
+                    }
                 }
             }
 

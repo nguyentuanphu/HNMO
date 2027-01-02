@@ -293,12 +293,21 @@ else
     -p:SatelliteResourceLanguages=en%3Bvi -o "$OUT/web" -v quiet
 fi
 
-# Debug symbols, code documentation (HNMO.*.xml), source maps, crash dumpers and build configs aren't needed at runtime.
+# Debug symbols, code documentation (HNMO.*.xml; ConnectionSettings.xml must stay), source maps, crash dumpers, unused satellite locales, and build configs aren't needed at runtime.
 strip_debug_artifacts() {
   local dir
   for dir in "$@"; do
     [ -d "$dir" ] || continue
     find "$dir" -type f \( -name "*.pdb" -o -name "*.pdb.tmp" -o -name "*.js.map" -o -name "*.css.map" -o -name "*.mjs.map" -o -name "*.cjs.map" -o -name "HNMO.*.xml" -o -name "createdump" -o -name "createdump.exe" -o -name "tsconfig.json" \) -delete
+    # Retain only en and vi satellite resource folders.
+    find "$dir" -type f -name "*.resources.dll" | while IFS= read -r res; do
+      local locale_dir
+      locale_dir="$(basename "$(dirname "$res")")"
+      case "$locale_dir" in
+        en|vi|en-*|vi-*) ;;
+        *) rm -f "$res" ;;
+      esac
+    done
   done
 }
 strip_debug_artifacts "$OUT/server" "$OUT/web" "$OUT/launcher"
@@ -391,14 +400,20 @@ for page in "$OUT/web/wwwroot"/*.html; do
 done
 [ "$missing" = 0 ] || { echo "The packaged pages need scripts that aren't in the folder." >&2; exit 1; }
 
-# Drop PostgreSQL dev/translation assets not needed at runtime while keeping
-# timezone, timezonesets, tsearch_data, extension, and runtime libraries.
+# Drop PostgreSQL dev/translation assets and unused CLI tools not needed at runtime while keeping
+# timezone, timezonesets, tsearch_data, extension, runtime libraries, and core PG16 tools.
 trim_postgres_dir() {
   local pg="$1"
   [ -d "$pg" ] || return 0
   rm -rf "$pg/share/locale" "$pg/lib/pkgconfig" "$pg/include"
   if [ -d "$pg/lib" ]; then
     find "$pg/lib" -type f -name '*.lib' -delete
+  fi
+  if [ -d "$pg/bin" ]; then
+    local tool
+    for tool in pgbench clusterdb reindexdb vacuumdb oid2name pg_test_fsync pg_test_timing pg_upgrade pg_waldump pg_verifybackup pg_amcheck pg_receivewal pg_recvlogical; do
+      rm -f "$pg/bin/$tool" "$pg/bin/$tool.exe"
+    done
   fi
 }
 
@@ -816,6 +831,14 @@ printf '%s\n' "$STAMP" > "$OUT/web/wwwroot/.hnmo-build"
 #    (an HTML comment is not rendered, so it stays out of sight but travels with the build).
 printf '\n<!-- %s -->\n' "$STAMP" >> "$OUT/web/wwwroot/index.html"
 
+# HNMO_WEB_PAK=1: the web game's own files in one file, web/web.pak, in place of web/wwwroot. Off by default: the update
+# manifest then has one entry for all of them, so each update downloads the whole file again.
+if [ "${HNMO_WEB_PAK:-0}" = 1 ]; then
+  dotnet run --project "$WEB/bridge/HNMO.Web.csproj" -c Release -p:HnmoServerSource="$SERVER_SOURCE" -- \
+    --pack-web "$OUT/web/wwwroot" "$OUT/web/web.pak"
+  rm -rf "$OUT/web/wwwroot"
+fi
+
 # The build metadata, made once after the last step that builds from the checkout (the tree is checked again: a build
 # that changed its own sources counts as a changed checkout), and version.json with it, before the signing below lists
 # version.json. write-update-manifest.py writes the same bytes again at the end.
@@ -850,6 +873,32 @@ fi
 # S9 leak guard and editor-junk check on the finished folder: loose files, zips (nested too) and the Data/packs/*.hpk indexes.
 # HNMO.zip and HNMO-macos.zip are made by the workflow, which should run this same script on them.
 python3 "$WEB/tools/hnmo/check-s9-leak.py" --reject-editor-files --require-s9-gfx "$OUT"
+
+# Optional 1.1.0 clean root layout (SO-HVR-02) and pre-seeded pgdata-template (SO-HVR-04) — applied BEFORE
+# manifest generation and signing so manifest.json, HNMO.integrity.json, and signatures match the final paths.
+# Default stays off (HNMO_CLEAN_ROOT_LAYOUT=0) until switched on.
+if [ "${HNMO_BUILD_PGDATA_TEMPLATE:-0}" = 1 ]; then
+  PG_TEMPLATE_BIN="${POSTGRES_DIR:+$POSTGRES_DIR/bin}"
+  PG_TEMPLATE_BIN="${PG_TEMPLATE_BIN:-${POSTGRES_BIN:-/usr/lib/postgresql/16/bin}}"
+  if [ -x "$PG_TEMPLATE_BIN/initdb" ]; then
+    bash "$WEB/tools/hnmo/build-pgdata-template.sh" "$PG_TEMPLATE_BIN" "$OUT/pgdata-template" "$HNMO_VERSION"
+  fi
+fi
+
+if [ "${HNMO_CLEAN_ROOT_LAYOUT:-0}" = 1 ]; then
+  echo "Applying 1.1.0 clean root layout (HNMO Server.exe + app/ + save/)"
+  mkdir -p "$OUT/app"
+  for item in server web postgres pgdata-template runtime licenses launcher README.txt Data; do
+    if [ -e "$OUT/$item" ]; then
+      mv "$OUT/$item" "$OUT/app/"
+    fi
+  done
+  rm -f "$OUT/Start HNMO.bat"
+  if [[ "$RUNTIME" == win-* ]] && [ -f "$WEB/tools/hnmo/launcher-stub/HNMO.Server.Launcher.csproj" ]; then
+    dotnet publish "$WEB/tools/hnmo/launcher-stub/HNMO.Server.Launcher.csproj" -c Release -r "$RUNTIME" --no-self-contained -o "$OUT/" -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false
+    rm -f "$OUT/"*.pdb
+  fi
+fi
 
 # The update manifest (every file with its size and SHA-256), for the updater: it downloads only the files that changed
 # (owner, 2026-11-21). Written after everything else is in place.
@@ -902,34 +951,4 @@ TOTAL_FILES="$(find "$OUT" -type f | wc -l | tr -d ' ')"
 TOTAL_MB="$(du -sm "$OUT" | awk '{print $1}')"
 printf '  %-16s %10s %10s\n' "TOTAL" "$TOTAL_FILES" "${mb:-$TOTAL_MB} MB"
 
-# Optional 1.1.0 clean root layout (SO-HVR-02) and pre-seeded pgdata-template (SO-HVR-04).
-if [ "${HNMO_BUILD_PGDATA_TEMPLATE:-0}" = 1 ]; then
-  PG_TEMPLATE_BIN="${POSTGRES_DIR:+$POSTGRES_DIR/bin}"
-  PG_TEMPLATE_BIN="${PG_TEMPLATE_BIN:-${POSTGRES_BIN:-/usr/lib/postgresql/16/bin}}"
-  if [ -x "$PG_TEMPLATE_BIN/initdb" ]; then
-    bash "$WEB/tools/hnmo/build-pgdata-template.sh" "$PG_TEMPLATE_BIN" "$OUT/pgdata-template" "$HNMO_VERSION"
-  fi
-fi
-
-if [ "${HNMO_CLEAN_ROOT_LAYOUT:-0}" = 1 ]; then
-  echo "Applying 1.1.0 clean root layout (HNMO Server.exe + app/ + data/)"
-  mkdir -p "$OUT/app" "$OUT/data/pgdata" "$OUT/data/packs" "$OUT/data/backups" "$OUT/data/updates" "$OUT/data/logs" "$OUT/data/config"
-  for item in server web postgres pgdata-template runtime licenses launcher manifest.json manifest.json.sig version.json README.txt; do
-    if [ -e "$OUT/$item" ]; then
-      mv "$OUT/$item" "$OUT/app/"
-    fi
-  done
-  if [ -d "$OUT/Data/packs" ]; then
-    mv "$OUT/Data/packs/"* "$OUT/data/packs/" 2>/dev/null || true
-    rmdir "$OUT/Data/packs" 2>/dev/null || true
-  fi
-  if [ -d "$OUT/Data" ]; then
-    mv "$OUT/Data" "$OUT/app/Data"
-  fi
-  rm -f "$OUT/Start HNMO.bat"
-  if [ -f "$WEB/tools/hnmo/launcher-stub/HNMO.Server.Launcher.csproj" ]; then
-    dotnet publish "$WEB/tools/hnmo/launcher-stub/HNMO.Server.Launcher.csproj" -c Release -r win-x64 --no-self-contained -o "$OUT/" -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false
-    rm -f "$OUT/"*.pdb
-  fi
-fi
 echo "Done: $OUT"

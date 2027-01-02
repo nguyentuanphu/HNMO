@@ -30,6 +30,12 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
     private static readonly TimeSpan StartupDelay = TimeSpan.FromSeconds(15);
 
     private static readonly TimeSpan MaintenanceInterval = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// The shortest time between two changes of the number of bots by <see cref="BotCrowdPolicy"/>.
+    /// </summary>
+    private static readonly TimeSpan CrowdChangeInterval = TimeSpan.FromMinutes(1);
+
     private static readonly TimeSpan PartyReformInterval = TimeSpan.FromMinutes(60);
 
     /// <summary>
@@ -88,6 +94,11 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
 
     /// <inheritdoc />
     public BotConfiguration? Configuration { get; set; }
+
+    /// <summary>
+    /// Gets or sets the clock of the crowd pattern (replaced by tests).
+    /// </summary>
+    internal TimeProvider Time { get; set; } = TimeProvider.System;
 
     /// <summary>
     /// Gets the bot configuration of the given game context, so the bot handlers can read their
@@ -592,6 +603,9 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
 
         var started = 0;
         var total = 0;
+        var wanted = configuration.CrowdPatternEnabled
+            ? await this.GetCrowdTargetAsync(gameContext, configuration, partition.AccountCount * charactersPerAccount).ConfigureAwait(false)
+            : int.MaxValue;
         for (var i = partition.FirstAccount; i < partition.FirstAccount + partition.AccountCount; i++)
         {
             if (state.ShutdownRequested || IsServerShuttingDown(gameContext))
@@ -608,6 +622,12 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
                 }
 
                 total++;
+                if (started + state.PendingRespawns.Count >= wanted)
+                {
+                    // Comes online later, in the peak hours.
+                    continue;
+                }
+
                 try
                 {
                     if (await state.Manager.SpawnBotAsync(gameContext, loginName, slot).ConfigureAwait(false))
@@ -744,7 +764,11 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
             await this.RestartFaultedBotsAsync(gameContext, state, logger).ConfigureAwait(false);
             await this.EvolveDueMastersAsync(gameContext, state, logger).ConfigureAwait(false);
 
-            if (configuration.PresenceRotation)
+            if (configuration.CrowdPatternEnabled)
+            {
+                await this.FollowCrowdPatternAsync(gameContext, state, configuration, logger).ConfigureAwait(false);
+            }
+            else if (configuration.PresenceRotation)
             {
                 await this.RotatePresenceAsync(gameContext, state, configuration, logger).ConfigureAwait(false);
             }
@@ -952,6 +976,42 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
     }
 
     /// <summary>
+    /// Makes the next maintenance pass due at once (used by tests).
+    /// </summary>
+    internal void ForceMaintenance()
+    {
+        foreach (var state in this._states.Values)
+        {
+            state.NextMaintenanceUtc = DateTime.MinValue;
+        }
+    }
+
+    /// <summary>
+    /// Gets how many bots should be online now: the number of the daily curve, less one for every real player, but never
+    /// less than at the quietest hour.
+    /// </summary>
+    /// <param name="totalPopulation">All bots of this server.</param>
+    /// <param name="minShare">The share which always stays online, from 0 to 1.</param>
+    /// <param name="activity">The activity of the time of day, from 0 to 1.</param>
+    /// <param name="players">The real players for whom bots make room.</param>
+    /// <returns>The number of bots.</returns>
+    internal static int GetTargetOnline(int totalPopulation, double minShare, double activity, int players)
+    {
+        var fewest = (int)Math.Round(totalPopulation * minShare);
+        var ofTheDay = (int)Math.Round(totalPopulation * (minShare + ((1.0 - minShare) * activity)));
+        return Math.Max(fewest, ofTheDay - players);
+    }
+
+    /// <summary>
+    /// Counts the real players in this game server's world; bots and characters which play on offline don't count.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns>The number of real players.</returns>
+    internal static async ValueTask<int> CountRealPlayersAsync(IGameContext gameContext)
+        => (await gameContext.GetPlayersAsync().ConfigureAwait(false))
+            .Count(player => player is not HNMO.GameLogic.Offline.OfflinePlayer && player.SelectedCharacter is not null && !BotFairnessRules.IsBot(player));
+
+    /// <summary>
     /// Rotates the presence of the bots THIS server animates (see <see cref="BotServerPartition"/>):
     /// each server keeps the daily curve within its own share of the population.
     /// </summary>
@@ -972,27 +1032,13 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         var minShare = Math.Clamp(configuration.MinOnlineSharePercent, 0, 100) / 100.0;
 
         var activity = GetPresenceActivity(gameContext, DateTime.UtcNow);
-        var targetOnline = (int)Math.Round(totalPopulation * (minShare + ((1.0 - minShare) * activity)));
+        var players = configuration.MakeRoomForPlayers ? await CountRealPlayersAsync(gameContext).ConfigureAwait(false) : 0;
+        var targetOnline = GetTargetOnline(totalPopulation, minShare, activity, players);
         var online = state.Manager.Bots.Count;
 
         if (online < targetOnline)
         {
-            // Bring one bot online: pick a random character which is currently offline.
-            var offline = new List<(string Login, byte Slot)>();
-            for (var i = partition.FirstAccount; i < partition.FirstAccount + partition.AccountCount; i++)
-            {
-                var loginName = BotGenerator.GetLoginName(i);
-                for (byte slot = 0; slot < charactersPerAccount; slot++)
-                {
-                    if (!state.Manager.IsActive(loginName, slot))
-                    {
-                        offline.Add((loginName, slot));
-                    }
-                }
-            }
-
-            if (SelectForPresence(offline, gameContext, configuration, isComing: true) is { Login: not null } candidate
-                && await state.Manager.SpawnBotAsync(gameContext, candidate.Login, candidate.Slot).ConfigureAwait(false))
+            if (await BringOneOnlineAsync(gameContext, state, partition, configuration, charactersPerAccount).ConfigureAwait(false))
             {
                 logger.LogDebug("Bot presence rotation: +1 (online {Online}/{Target} of {Total}).", online + 1, targetOnline, totalPopulation);
             }
@@ -1004,6 +1050,81 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
             {
                 logger.LogDebug("Bot presence rotation: -1 '{Name}' (online {Online}/{Target} of {Total}).", stopped, online - 1, targetOnline, totalPopulation);
             }
+        }
+    }
+
+    /// <summary>
+    /// Brings one bot online: a random character of this server's share which is currently offline.
+    /// </summary>
+    /// <returns><c>True</c>, if a bot came online.</returns>
+    private static async ValueTask<bool> BringOneOnlineAsync(GameContext gameContext, ServerState state, BotServerPartition partition, BotConfiguration configuration, int charactersPerAccount)
+    {
+        var offline = new List<(string Login, byte Slot)>();
+        for (var i = partition.FirstAccount; i < partition.FirstAccount + partition.AccountCount; i++)
+        {
+            var loginName = BotGenerator.GetLoginName(i);
+            for (byte slot = 0; slot < charactersPerAccount; slot++)
+            {
+                if (!state.Manager.IsActive(loginName, slot))
+                {
+                    offline.Add((loginName, slot));
+                }
+            }
+        }
+
+        return SelectForPresence(offline, gameContext, configuration, isComing: true) is { Login: not null } candidate
+            && await state.Manager.SpawnBotAsync(gameContext, candidate.Login, candidate.Slot).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Gets how many bots of this server should be online now by the crowd pattern (see <see cref="BotCrowdPolicy"/>).
+    /// </summary>
+    private async ValueTask<int> GetCrowdTargetAsync(GameContext gameContext, BotConfiguration configuration, int population)
+    {
+        var charactersPerAccount = configuration.GetEffectiveCharactersPerAccount(gameContext.Configuration.MaximumCharactersPerAccount);
+
+        // A lower number of accounts counts at once; the share of this server is only split at its start.
+        population = Math.Min(population, BotLimit.GetAccounts(Math.Max(configuration.NumberOfAccounts, 0), charactersPerAccount) * charactersPerAccount);
+        var hour = ResolvePresenceHour(gameContext, this.Time.GetUtcNow().UtcDateTime);
+        var maximumPlayers = (gameContext as IGameServerContext)?.ServerConfiguration.MaximumPlayers;
+        return BotCrowdPolicy.GetTarget(configuration, population, maximumPlayers, hour, await CountRealPlayersAsync(gameContext).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// Moves the number of bots of this server one small step towards the crowd pattern, at most once a minute.
+    /// </summary>
+    private async ValueTask FollowCrowdPatternAsync(GameContext gameContext, ServerState state, BotConfiguration configuration, ILogger logger)
+    {
+        var now = this.Time.GetUtcNow().UtcDateTime;
+        if (now < state.NextCrowdChangeUtc || state.Partition is not { AccountCount: > 0 } partition)
+        {
+            return;
+        }
+
+        var charactersPerAccount = configuration.GetEffectiveCharactersPerAccount(gameContext.Configuration.MaximumCharactersPerAccount);
+        var population = partition.AccountCount * charactersPerAccount;
+        var target = await this.GetCrowdTargetAsync(gameContext, configuration, population).ConfigureAwait(false);
+        var online = state.Manager.BotCount;
+        var isSwap = online == target && online > 0 && Rand.NextDouble() < PresenceSwapChance;
+        var step = isSwap ? 1 : Math.Min(Math.Abs(target - online), BotCrowdPolicy.GetStep(population));
+        var changed = 0;
+        while (changed < step)
+        {
+            var hasChanged = online < target
+                ? await BringOneOnlineAsync(gameContext, state, partition, configuration, charactersPerAccount).ConfigureAwait(false)
+                : await state.Manager.StopRandomBotAsync(keys => SelectForPresence(keys, gameContext, configuration, isComing: false), BotCrowdPolicy.LeavesLast).ConfigureAwait(false) is not null;
+            if (!hasChanged)
+            {
+                break;
+            }
+
+            changed++;
+        }
+
+        if (changed > 0)
+        {
+            state.NextCrowdChangeUtc = now + CrowdChangeInterval;
+            logger.LogDebug("Bot crowd pattern: {Before} -> {Online} bots online, target {Target} of {Total}.", online, state.Manager.BotCount, target, population);
         }
     }
 
@@ -1228,6 +1349,11 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         /// Gets or sets the time of this server's next maintenance pass.
         /// </summary>
         public DateTime NextMaintenanceUtc { get; set; } = DateTime.UtcNow + StartupDelay + StartupDelay;
+
+        /// <summary>
+        /// Gets or sets the time at which the crowd pattern may change the number of bots again.
+        /// </summary>
+        public DateTime NextCrowdChangeUtc { get; set; }
 
         /// <summary>
         /// Gets or sets the time of this server's next bot party re-formation.

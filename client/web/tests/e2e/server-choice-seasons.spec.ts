@@ -4,6 +4,7 @@
 // Needs a server with both realms (BASE_URL of a bridge with an S6.3 and a Season 9 realm, e.g. a QA package); skipped
 // when the choice shows one season.
 import { test, expect, type Page } from '@playwright/test';
+import { STAGE_GROUPS } from './serverChoice.js';
 
 const shots = process.env.HNMO_SHOTS ?? 'test-results';
 const account = process.env.HNMO_SEASONS_ACCOUNT ?? 'testgm';
@@ -78,8 +79,8 @@ test('two seasons: every world button and its season label are readable, nothing
   await page.fill('#username', account);
   await page.fill('#password', account);
   await page.click('button.primary');
-  await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
-  test.skip(!(await page.isVisible('#servers .choice >> nth=0')), 'the server lists one game server: no choice to make');
+  await page.waitForSelector(`${STAGE_GROUPS}, #characters .choice`, { timeout: 120_000 });
+  test.skip(!(await page.isVisible(`${STAGE_GROUPS} >> nth=0`)), 'the server lists one game server: no choice to make');
   await expect(page.locator('body.stage-world')).toHaveCount(1, { timeout: 120_000 });
   const groups = page.locator('#stageServers .server-group-btn');
   await expect(groups.first()).toBeVisible({ timeout: 30_000 });

@@ -13,6 +13,7 @@ Exit status: 0 clean, 1 leak found, 2 usage error or an unreadable target/archiv
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import struct
@@ -34,6 +35,22 @@ FORBIDDEN_SEGMENTS = ("s9_cache/", "interface/rmlui/themes/s9/")
 # proprietary pack, raw pack files) is still a leak.
 THEME_SOURCE_EXTS = {".ini", ".rcss", ".rml", ".md"}
 THEME_SEGMENT = "interface/rmlui/themes/s9/"
+
+# Repo-authored Season 9 RmlUi window/frame art (client/src/bin/Data/Interface/RmlUi/themes/s9/art/*.png).
+# Allowed ONLY when both the relative path AND the uncompressed SHA-256 match exactly.
+ALLOWED_S9_THEME_ART_SHA256: dict[str, str] = {
+    "interface/rmlui/themes/s9/art/btn_plate_s9.png": "10d42dcd7e08ab1a57a8e766c16b62990a6249d1178433c58e09fe4adfb27b89",
+    "interface/rmlui/themes/s9/art/divider_s9.png": "40913ab1598905700e4ec3eeaea72b3e74dffae1f106a1abd3805939f4da0820",
+    "interface/rmlui/themes/s9/art/exp_bar_fill_s9.png": "d9b9cc58b6fd16a1289987ffc03b8712a5636e425742d5c77c41b909c23a3836",
+    "interface/rmlui/themes/s9/art/exp_bar_track_s9.png": "ca9242bfec06d3e4840f058fed79e150dde75b0c526b53624d4b3f998d83554e",
+    "interface/rmlui/themes/s9/art/frame_bronze_s9.png": "0c2a4d07ae7892645a8cf0f6aecef6f98bb5322451373a1c686aa2166ed4d87c",
+    "interface/rmlui/themes/s9/art/header_plate_s9.png": "0d22b706fb700505e2cef9d0ad1498e6b71f96fb119c2606f0cc7e470e3a3c9a",
+    "interface/rmlui/themes/s9/art/inv_cell_s9.png": "8804871909e024d44e96f655014c4abce71dd6d19b82f8aa5d4ee5012e6805ee",
+    "interface/rmlui/themes/s9/art/panel_scrim_s9.png": "aa7bba28ababc631e67afe58ea7c79bc79129858697921e1730a49b6bf569429",
+    "interface/rmlui/themes/s9/art/points_plate_s9.png": "c0d347bc165f7b60bb2f0160d15ee1186129b6db29155f6c3671bf6be8074aa9",
+    "interface/rmlui/themes/s9/art/slot_rim_s9.png": "7b0cfba58b187c31839656700f9feef84960d76f3133923ed51c05583d3e903a",
+    "interface/rmlui/themes/s9/art/stat_plate_s9.png": "89248cfe4c3094d4cf9866f6b1e63a1b0cdb43b903188bab0b5f63bdf73a7acf",
+}
 
 HPK1_MAGIC = b"HPK1"
 HPK2_MAGIC = b"HPK2"
@@ -64,6 +81,40 @@ def is_s9_overlay_relpath(rel_path: str) -> bool:
     return any("/" + seg in norm for seg in SEASON9_OVERLAY_SEGMENTS)
 
 
+def allowed_s9_theme_art_sha256(rel_path: str) -> str | None:
+    """Return expected lowercase hex SHA-256 if rel_path is one of the 11 repo-authored s9/art PNGs, else None."""
+    norm = "/" + rel_path.replace("\\", "/").lower().lstrip("/")
+    if "/s9_cache/" in norm:
+        return None
+    for key, expected_sha in ALLOWED_S9_THEME_ART_SHA256.items():
+        if norm == "/" + key or norm.endswith("/data/" + key) or norm.endswith("/data/s9/" + key):
+            return expected_sha
+        # Also match <pkgRoot>/Data/Interface/... when prefix is an arbitrary folder name.
+        if norm.endswith("/" + key):
+            prefix = norm[: -len(key)]
+            if prefix == "/" or prefix.endswith("/data/") or prefix.endswith("/data/s9/"):
+                return expected_sha
+    return None
+
+
+def _sha256_stream(stream: BinaryIO, length: int | None = None) -> str:
+    h = hashlib.sha256()
+    remaining = length
+    while True:
+        chunk_size = 65536 if remaining is None else min(65536, remaining)
+        if chunk_size <= 0:
+            break
+        chunk = stream.read(chunk_size)
+        if not chunk:
+            if remaining is not None and remaining > 0:
+                raise ArchiveError("truncated stream while hashing allowed s9 art entry")
+            break
+        h.update(chunk)
+        if remaining is not None:
+            remaining -= len(chunk)
+    return h.hexdigest()
+
+
 def is_forbidden_segment_relpath(rel_path: str) -> bool:
     norm = "/" + rel_path.replace("\\", "/").lower().lstrip("/")
     _, ext = os.path.splitext(norm)
@@ -83,6 +134,14 @@ def is_forbidden_relpath(rel_path: str) -> bool:
         return False
     _, ext = os.path.splitext(norm)
     return ext in FORBIDDEN_EXTS
+
+
+def _allowed_art_hash_for_names(names: list[str]) -> str | None:
+    for name in names:
+        expected = allowed_s9_theme_art_sha256(name)
+        if expected is not None:
+            return expected
+    return None
 
 
 def _entry_is_forbidden(names: list[str], allow_s9_assets: bool) -> bool:
@@ -153,7 +212,13 @@ def scan_hpk_stream(
         for i, (names, offset, length) in enumerate(entries):
             if offset < pos or length < 0 or offset + length > total_size:
                 raise ArchiveError(f"{label}: entry {i} ({names[1]!r}) points outside the pack")
-            if _entry_is_forbidden(names, allow_s9_assets) or (
+            expected_sha = _allowed_art_hash_for_names(names)
+            if expected_sha is not None:
+                stream.seek(offset)
+                actual_sha = _sha256_stream(stream, length)
+                if actual_sha != expected_sha:
+                    leaks.append(f"{label}!/{names[1]}")
+            elif _entry_is_forbidden(names, allow_s9_assets) or (
                 reject_editor_files and any(is_editor_junk_relpath(name) for name in names)
             ):
                 leaks.append(f"{label}!/{names[1]}")
@@ -173,7 +238,7 @@ def scan_hpk_stream(
         pos = HPK_HEADER_SIZE
         blobs = []
         for b in range(blob_count):
-            _sha, offset, comp_len, raw_len, comp_method, blob_flags, reserved = HPK2_BLOB_STRUCT.unpack(
+            blob_sha, offset, comp_len, raw_len, comp_method, blob_flags, reserved = HPK2_BLOB_STRUCT.unpack(
                 _read_exact(stream, HPK2_BLOB_SIZE, label)
             )
             pos += HPK2_BLOB_SIZE
@@ -189,7 +254,7 @@ def scan_hpk_stream(
                     raise ArchiveError(f"{label}: external blob {b} must have offset -1 (got {offset})")
             elif comp_method == HPK2_COMP_NONE and comp_len != raw_len:
                 raise ArchiveError(f"{label}: uncompressed blob {b} length mismatch ({comp_len} != {raw_len})")
-            blobs.append((offset, comp_len, is_external))
+            blobs.append((blob_sha.hex(), offset, comp_len, comp_method, is_external))
 
         entries_meta = []
         for i in range(count):
@@ -199,15 +264,24 @@ def scan_hpk_stream(
             pos += 5
             if blob_index >= blob_count:
                 raise ArchiveError(f"{label}: entry {i} ({names[1]!r}) references missing blob {blob_index}")
-            entries_meta.append(names)
+            entries_meta.append((names, blob_index))
 
         payload_start = pos
-        for b, (offset, comp_len, is_external) in enumerate(blobs):
+        for b, (_blob_sha_hex, offset, comp_len, _comp_method, is_external) in enumerate(blobs):
             if not is_external and (offset < payload_start or offset + comp_len > total_size):
                 raise ArchiveError(f"{label}: blob {b} points outside the pack")
 
-        for names in entries_meta:
-            if _entry_is_forbidden(names, allow_s9_assets) or (
+        for names, blob_index in entries_meta:
+            expected_sha = _allowed_art_hash_for_names(names)
+            if expected_sha is not None:
+                blob_sha_hex, offset, comp_len, comp_method, is_external = blobs[blob_index]
+                matched = (not is_external) and (blob_sha_hex == expected_sha)
+                if matched and comp_method == HPK2_COMP_NONE:
+                    stream.seek(offset)
+                    matched = _sha256_stream(stream, comp_len) == expected_sha
+                if not matched:
+                    leaks.append(f"{label}!/{names[1]}")
+            elif _entry_is_forbidden(names, allow_s9_assets) or (
                 reject_editor_files and any(is_editor_junk_relpath(name) for name in names)
             ):
                 leaks.append(f"{label}!/{names[1]}")
@@ -261,6 +335,12 @@ def scan_zip_file(
                     continue
                 name = info.filename
                 entry_label = f"{label}!/{name}"
+                expected_sha = allowed_s9_theme_art_sha256(name)
+                if expected_sha is not None:
+                    with zf.open(info) as inner:
+                        if _sha256_stream(inner) != expected_sha:
+                            leaks.append(entry_label)
+                    continue
                 if is_forbidden_relpath(name) or (
                     reject_editor_files and _is_data_scoped(name) and is_editor_junk_relpath(name)
                 ):
@@ -273,9 +353,11 @@ def scan_zip_file(
                         spool.seek(0)
                         scan_zip_file(spool, entry_label, leaks, reject_editor_files=reject_editor_files, s9_entries=s9_entries)
                 elif lower.endswith(".hpk"):
-                    with zf.open(info) as inner:
+                    with zf.open(info) as inner, tempfile.SpooledTemporaryFile(max_size=SPOOL_LIMIT) as spool:
+                        shutil.copyfileobj(inner, spool)
+                        spool.seek(0)
                         scan_hpk_stream(
-                            inner,
+                            spool,
                             info.file_size,
                             entry_label,
                             leaks,
@@ -305,6 +387,15 @@ def scan_target(
         nonlocal has_s9_pack
         if is_s9_overlay_relpath(rel):
             has_s9_pack = True
+        expected_sha = allowed_s9_theme_art_sha256(rel)
+        if expected_sha is not None:
+            try:
+                with full.open("rb") as stream:
+                    if _sha256_stream(stream) != expected_sha:
+                        leaks.append(str(full))
+            except OSError as exc:
+                errors.append(f"{full}: cannot read ({exc})")
+            return
         if is_forbidden_relpath(rel) or (
             reject_editor_files and _is_data_scoped(rel) and is_editor_junk_relpath(rel)
         ):

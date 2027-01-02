@@ -66,6 +66,37 @@ public class BotConfiguration
     public int MinOnlineSharePercent { get; set; } = 60;
 
     /// <summary>
+    /// Gets or sets a value indicating whether one bot leaves for every real player on its game server, down to
+    /// <see cref="MinOnlineSharePercent"/>. It's a part of <see cref="PresenceRotation"/>.
+    /// </summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_MakeRoomForPlayers_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_MakeRoomForPlayers_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public bool MakeRoomForPlayers { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the number of bots follows <see cref="CrowdPattern"/> and the peak hours of
+    /// the host (see <see cref="BotCrowdPolicy"/>), instead of the curve of <see cref="PresenceRotation"/>. Disabled by default.
+    /// </summary>
+    public bool CrowdPatternEnabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets the pattern which tells how many of the bots stay online outside of the peak hours.
+    /// </summary>
+    public HNMO.Interfaces.BotPopulationPresetId CrowdPattern { get; set; } = HNMO.Interfaces.BotPopulationPresetId.LivelyTownFarm;
+
+    /// <summary>
+    /// Gets or sets the hour (0..23, in the time zone of the host) at which the peak hours start.
+    /// </summary>
+    [Range(0, 23)]
+    public int CrowdPeakStartHour { get; set; } = 18;
+
+    /// <summary>
+    /// Gets or sets the hour (0..23, in the time zone of the host) at which the peak hours end. When it's the same as
+    /// <see cref="CrowdPeakStartHour"/>, the whole day is peak time.
+    /// </summary>
+    [Range(0, 23)]
+    public int CrowdPeakEndHour { get; set; } = 23;
+
+    /// <summary>
     /// Gets or sets the number of bot accounts. Together with <see cref="MaxCharactersPerAccount"/>
     /// this defines the generated bot population, e.g. 10 accounts × 5 characters = 50 bot characters.
     /// </summary>
@@ -161,6 +192,12 @@ public class BotConfiguration
     public bool AllowExcellentGear { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets the gear tier which bots follow (see <see cref="BotGearTierHandler"/>). It never goes above
+    /// <see cref="MaxWearItemLevel"/>, and excellent gear needs <see cref="AllowExcellentGear"/> as well.
+    /// </summary>
+    public HNMO.Interfaces.BotGearTierPresetId GearTier { get; set; } = HNMO.Interfaces.BotGearTierPresetId.Natural;
+
+    /// <summary>
     /// Gets or sets a value indicating whether bots are allowed to equip ancient gear.
     /// </summary>
     [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_AllowAncientGear_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_AllowAncientGear_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
@@ -171,6 +208,23 @@ public class BotConfiguration
     /// </summary>
     [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_AutoEquipMilestoneWings_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_AutoEquipMilestoneWings_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
     public bool AutoEquipMilestoneWings { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether bots may enter Blood Castle or Devil Square
+    /// on the event timetable. Disabled by default.
+    /// </summary>
+    public bool EventTimetableEnabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets how many slots inside an event are strictly reserved for real players (<c>1..20</c>).
+    /// </summary>
+    [Range(1, 20)]
+    public int ReservedEventSlotsForRealPlayers { get; set; } = 2;
+
+    /// <summary>
+    /// Gets or sets the population preset used when evaluating <see cref="EventTimetableEnabled"/>.
+    /// </summary>
+    public HNMO.Interfaces.BotPopulationPresetId EventTimetablePreset { get; set; } = HNMO.Interfaces.BotPopulationPresetId.LivelyTownFarm;
 
     /// <summary>
     /// Gets or sets a value indicating whether bots are counted in public server load indicators and connection counts.
@@ -258,6 +312,17 @@ public class BotConfiguration
     public int GetEffectiveMaxWearItemLevel() => Math.Clamp(this.MaxWearItemLevel, 0, 15);
 
     /// <summary>
+    /// Gets what bots may wear: the chosen <see cref="GearTier"/>, limited by the other settings of the host.
+    /// </summary>
+    /// <returns>The limits.</returns>
+    /// <remarks>Deliberately a method, like <see cref="GetEffectiveCharactersPerAccount"/>.</remarks>
+    public HNMO.Interfaces.BotGearCeilingResult GetGearCeiling()
+    {
+        var ceiling = HNMO.Interfaces.BotGearTierPresets.Evaluate(this.GearTier, this.MaxWearItemLevel);
+        return ceiling with { EffectiveExcellentAllowed = ceiling.EffectiveExcellentAllowed && this.AllowExcellentGear };
+    }
+
+    /// <summary>
     /// Clamps a requested characters-per-account count to <c>[1..MaxCharactersPerAccountLimit]</c> and,
     /// when a positive <see cref="DataModel.Configuration.GameConfiguration.MaximumCharactersPerAccount"/>
     /// is supplied, never above that game configuration limit.
@@ -331,45 +396,31 @@ public class BotConfiguration
             .ToList();
 
     /// <summary>
-    /// Applies a 1-click bot population preset (<see cref="HNMO.Interfaces.BotPresetsAndAntiKsPolicy"/>)
-    /// bounded safely by <see cref="HNMO.Interfaces.BotPopulationCapacityAdvisor"/>.
+    /// Fills in the numbers of a 1-click bot population preset (<see cref="HNMO.Interfaces.BotPresetsAndAntiKsPolicy"/>)
+    /// bounded safely by <see cref="HNMO.Interfaces.BotPopulationCapacityAdvisor"/>, and follows its pattern.
     /// </summary>
     /// <param name="presetId">The population preset identifier.</param>
-    /// <param name="maxPlayers">Maximum realm player capacity.</param>
-    /// <param name="isHostLinked">Whether the host is linked to Hub.</param>
+    /// <param name="maxPlayers">Maximum player capacity of the server.</param>
+    /// <param name="hostBotLimit">The most bots which this host may have (see <see cref="BotLimit.Maximum"/>); <c>null</c>, if there is no limit.</param>
     /// <returns>The resolved preset profile.</returns>
     public HNMO.Interfaces.BotPopulationPresetProfile ApplyPopulationPreset(
         HNMO.Interfaces.BotPopulationPresetId presetId,
         int maxPlayers = 200,
-        bool isHostLinked = false)
+        int? hostBotLimit = null)
     {
         var profile = HNMO.Interfaces.BotPresetsAndAntiKsPolicy.GetPreset(presetId);
-        var (targetPeak, check) = HNMO.Interfaces.BotPresetsAndAntiKsPolicy.EvaluatePresetForHour(
+        var (targetPeak, _) = HNMO.Interfaces.BotPresetsAndAntiKsPolicy.EvaluatePresetForHour(
             profile,
             profile.PeakStartHourUtc,
             maxPlayers,
-            isHostLinked);
-        var charsPerAccount = Math.Clamp(profile.CharsPerAccount, 1, MaxCharactersPerAccountLimit);
-        this.MaxCharactersPerAccount = charsPerAccount;
-        this.NumberOfAccounts = Math.Max(0, (int)Math.Ceiling(Math.Min(profile.BotAccounts * charsPerAccount, Math.Max(0, Math.Max(targetPeak, check.EffectiveAllowedBots))) / (double)charsPerAccount));
+            hostBotLimit is null,
+            hostBotLimit ?? 0);
+        this.MaxCharactersPerAccount = Math.Clamp(profile.CharsPerAccount, 1, MaxCharactersPerAccountLimit);
+        this.NumberOfAccounts = targetPeak / this.MaxCharactersPerAccount;
         this.BotCapacityPercent = Math.Clamp((int)Math.Round(profile.BotCapacityPct), 1, 100);
-        this.PresenceRotation = true;
-        this.MinOnlineSharePercent = Math.Clamp((int)Math.Round(profile.OffPeakMultiplier * 100.0), 10, 100);
+        this.CrowdPatternEnabled = true;
+        this.CrowdPattern = presetId;
         return profile;
-    }
-
-    /// <summary>
-    /// Applies a bot gear tier preset (<see cref="HNMO.Interfaces.BotGearTierPresets"/>) to
-    /// <see cref="MaxWearItemLevel"/> and <see cref="AllowExcellentGear"/>.
-    /// </summary>
-    /// <param name="presetId">The gear tier preset identifier.</param>
-    /// <returns>The resolved ceiling result.</returns>
-    public HNMO.Interfaces.BotGearCeilingResult ApplyGearTierPreset(HNMO.Interfaces.BotGearTierPresetId presetId)
-    {
-        var ceiling = HNMO.Interfaces.BotGearTierPresets.Evaluate(presetId, this.MaxWearItemLevel);
-        this.MaxWearItemLevel = ceiling.EffectiveMaxItemLevel;
-        this.AllowExcellentGear = ceiling.EffectiveExcellentAllowed;
-        return ceiling;
     }
 
     /// <summary>

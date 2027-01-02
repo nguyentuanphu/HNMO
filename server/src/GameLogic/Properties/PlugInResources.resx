@@ -1344,6 +1344,15 @@
   <data name="MuHelperConfiguration_DefaultAutoAcceptGuild_Name" xml:space="preserve">
     <value>Default: Auto accept Guild party</value>
   </data>
+  <data name="MuHelperConfiguration_ZenPerMinute_Name" xml:space="preserve">
+    <value>Zen charged per minute of Auto Play</value>
+  </data>
+  <data name="MuHelperConfiguration_DailyHoursLimit_Name" xml:space="preserve">
+    <value>Auto Play hours per character and day (0 = no limit)</value>
+  </data>
+  <data name="MuHelperConfiguration_AllowedMapNumbers_Name" xml:space="preserve">
+    <value>Maps where Auto Play may run (empty = all)</value>
+  </data>
   <data name="RecoverConsumeHandlerConfiguration_TotalRecoverPercentage_Name" xml:space="preserve">
     <value>Total recover percentage</value>
   </data>
@@ -1594,6 +1603,8 @@
   <data name="BotConfiguration_StartAsFreshCharacters_Description" xml:space="preserve"><value>Newly generated bots start at level 1 with level-0 starter equipment, like a freshly created player character, instead of with a random level, reset history and upgraded gear.</value></data>
   <data name="BotConfiguration_PresenceRotation_Name" xml:space="preserve"><value>Presence rotation</value></data>
   <data name="BotConfiguration_PresenceRotation_Description" xml:space="preserve"><value>Bots log in and out over the day (fewest at night, most in the evening) instead of all being online 24/7.</value></data>
+  <data name="BotConfiguration_MakeRoomForPlayers_Name" xml:space="preserve"><value>Make room for players</value></data>
+  <data name="BotConfiguration_MakeRoomForPlayers_Description" xml:space="preserve"><value>One bot leaves for every real player on its game server and comes back when the player leaves. Never fewer bots than at the quietest hour. Needs the presence rotation.</value></data>
   <data name="BotConfiguration_MinOnlineSharePercent_Name" xml:space="preserve"><value>Min. online share %</value></data>
   <data name="BotConfiguration_MinOnlineSharePercent_Description" xml:space="preserve"><value>Percentage of the bot population which stays online at the quietest hour (100 = no rotation effect).</value></data>
   <data name="BotConfiguration_NumberOfAccounts_Name" xml:space="preserve"><value>Number of accounts</value></data>
@@ -3220,6 +3231,12 @@
   </data>
   <data name="BotConfiguration_SmartAmbientChat_Description" xml:space="preserve">
     <value>Bots occasionally post persona-based ambient chat in safe zones and markets.</value>
+  </data>
+  <data name="DefeatCountChatCommandPlugIn_Name" xml:space="preserve">
+    <value>/pkcount chat command</value>
+  </data>
+  <data name="DefeatCountChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Shows players how many others they defeated. Works when it is switched on under Gameplay Rules &amp; Happy Hours.</value>
   </data>
   <data name="DismantleChatCommandPlugIn_Name" xml:space="preserve">
     <value>/dismantle chat command</value>

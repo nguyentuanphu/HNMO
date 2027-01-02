@@ -872,9 +872,15 @@ async function createPlaywrightRunner(headless = true) {
         const entryUrl = `${baseUrl}/index.html#ticket=${encodeURIComponent(ticket)}&account=${encodeURIComponent(account)}`;
         await page.goto(entryUrl, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
 
-        const seasonSelector = `#servers .season-${season} .choice, #servers .choice[data-season="${season}"]`;
-        await page.waitForSelector(seasonSelector, { timeout: timeoutMs });
-        await page.locator(seasonSelector).first().click();
+        // The server window of the 3D stage: the season's world, then its first server.
+        const seasonText = {
+          s6: /^\s*Season 6\.3\s*$|\(S6\.3\)\s*$/,
+          s9: /^\s*Season 9\s*$|\(S9\)\s*$/,
+          classic: /^\s*Classic 0\.97d\s*$|\(Classic 0\.97d\)\s*$/,
+          arena: /^\s*(Arena|Đấu trường)\s*$|\(Arena\)\s*$/,
+        }[season];
+        await page.locator('#stageServers .server-group-btn', { hasText: seasonText }).first().click({ timeout: timeoutMs });
+        await page.locator('#stageServers .server-row:not(.server-row-sizer)').first().click({ timeout: timeoutMs });
 
         const playBtn = page.locator('#playBtn, #enterServer, button.play-server').first();
         if (await playBtn.count()) {

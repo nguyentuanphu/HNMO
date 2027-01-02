@@ -989,4 +989,346 @@ public sealed class HumanLoopAutoPlayTests
 
         Assert.That(player.Position, Is.EqualTo(initialPos));
     }
+
+    /// <summary>
+    /// Verifies that F5 84 partial/older-client JSON without <c>autoReset</c> or <c>afkSummary</c>
+    /// preserves stored <see cref="CharacterHumanLoopPreferences.AutoResetEnabled"/> and <see cref="CharacterHumanLoopPreferences.AfkSummaryEnabled"/>.
+    /// </summary>
+    [Test]
+    public async ValueTask AutoPlayPrefsHandler_OldJsonWithoutAutoReset_KeepsStoredValuesAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        var (remote, output) = await CreatePrefsRemotePlayerAsync(context).ConfigureAwait(false);
+        var charId = remote.SelectedCharacter!.Id;
+        Assert.That(HumanLoopAutoPlayService.SetCharacterPreferences(
+            charId,
+            new CharacterHumanLoopPreferences(AutoResetEnabled: true, AfkSummaryEnabled: true)), Is.True);
+
+        var handler = CreatePrefsHandler();
+        await SendPrefsPacketAsync(handler, remote, "{\"antiPkRetreat\":true}").ConfigureAwait(false);
+
+        var doc = ReadLastPrefsResponse(output);
+        Assert.Multiple(() =>
+        {
+            Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.True);
+            Assert.That(doc.RootElement.GetProperty("antiPkRetreat").GetBoolean(), Is.True);
+            Assert.That(doc.RootElement.GetProperty("autoReset").GetBoolean(), Is.True);
+            Assert.That(doc.RootElement.GetProperty("afkSummary").GetBoolean(), Is.True);
+        });
+    }
+
+    /// <summary>
+    /// Verifies F5 84/85 save and read-back for every field, including <c>autoReset</c>, <c>afkSummary</c>,
+    /// <c>allowAutoReset</c>, and <c>allowAfkSummary</c>.
+    /// </summary>
+    [Test]
+    public async ValueTask AutoPlayPrefsHandler_SaveAndReadBackAllFields_IncludingAllowFlagsAsync()
+    {
+        var prevGate = HumanLoopAutoPlayService.HubFeatureGateOverrideForTests;
+        var gate = new Mock<IHubFeatureGate>();
+        gate.Setup(g => g.IsFeatureAllowed(HumanLoopAutoPlayService.FeatureSwitchKey)).Returns(true);
+        HumanLoopAutoPlayService.HubFeatureGateOverrideForTests = gate.Object;
+        try
+        {
+            var context = GameContextTestHelper.CreateGameContext();
+            var uap = UltimateAutoPlayPlugIn.Get(context) ?? new UltimateAutoPlayPlugIn();
+            uap.Configuration = new UltimateAutoPlayConfiguration
+            {
+                Enabled = true,
+                AutoMapProgression = UltimateFeatureMode.Free,
+                AutoJoinEvents = UltimateFeatureMode.Free,
+                OfflineSummary = UltimateFeatureMode.Free,
+            };
+            if (UltimateAutoPlayPlugIn.Get(context) is null)
+            {
+                context.PlugInManager.RegisterPlugInAtPlugInPoint<HNMO.GameLogic.PlugIns.IPlayerStateChangedPlugIn>(uap);
+            }
+
+            var resetPlugIn = new HNMO.GameLogic.PlugIns.ResetOptions.ResetOptionsPlugIn();
+            resetPlugIn.Configuration = new HNMO.GameLogic.PlugIns.ResetOptions.ResetOptionsConfiguration
+            {
+                Delegated = new HNMO.GameLogic.PlugIns.ResetOptions.DelegatedResetOptions { Enabled = true },
+            };
+            context.PlugInManager.RegisterPlugInAtPlugInPoint<HNMO.GameLogic.PlugIns.IPeriodicTaskPlugIn>(resetPlugIn);
+
+            var (remote, output) = await CreatePrefsRemotePlayerAsync(context).ConfigureAwait(false);
+            var handler = CreatePrefsHandler();
+
+            var payload = "{\"autoStatEnabled\":true,\"strPercent\":40,\"agiPercent\":30,\"vitPercent\":20,\"enePercent\":10,\"cmdPercent\":0,\"antiPkRetreat\":true,\"autoMapProgression\":true,\"autoJoinEvents\":true,\"autoReset\":true,\"afkSummary\":true}";
+            await SendPrefsPacketAsync(handler, remote, payload).ConfigureAwait(false);
+            output.SetLength(0);
+
+            await SendPrefsPacketAsync(handler, remote, "{\"queryOnly\":true}").ConfigureAwait(false);
+            var doc = ReadLastPrefsResponse(output);
+            var root = doc.RootElement;
+            Assert.Multiple(() =>
+            {
+                Assert.That(root.GetProperty("ok").GetBoolean(), Is.True);
+                Assert.That(root.GetProperty("autoStatEnabled").GetBoolean(), Is.True);
+                Assert.That(root.GetProperty("strPercent").GetInt32(), Is.EqualTo(40));
+                Assert.That(root.GetProperty("agiPercent").GetInt32(), Is.EqualTo(30));
+                Assert.That(root.GetProperty("vitPercent").GetInt32(), Is.EqualTo(20));
+                Assert.That(root.GetProperty("enePercent").GetInt32(), Is.EqualTo(10));
+                Assert.That(root.GetProperty("cmdPercent").GetInt32(), Is.EqualTo(0));
+                Assert.That(root.GetProperty("antiPkRetreat").GetBoolean(), Is.True);
+                Assert.That(root.GetProperty("autoMapProgression").GetBoolean(), Is.True);
+                Assert.That(root.GetProperty("autoJoinEvents").GetBoolean(), Is.True);
+                Assert.That(root.GetProperty("autoReset").GetBoolean(), Is.True);
+                Assert.That(root.GetProperty("afkSummary").GetBoolean(), Is.True);
+                Assert.That(root.GetProperty("allowAutoMapProgression").GetBoolean(), Is.True);
+                Assert.That(root.GetProperty("allowAutoJoinEvents").GetBoolean(), Is.True);
+                Assert.That(root.GetProperty("allowAutoReset").GetBoolean(), Is.True);
+                Assert.That(root.GetProperty("allowAfkSummary").GetBoolean(), Is.True);
+            });
+        }
+        finally
+        {
+            HumanLoopAutoPlayService.HubFeatureGateOverrideForTests = prevGate;
+        }
+    }
+
+    /// <summary>
+    /// Verifies that <c>autoReset</c> has no effect when disallowed by host/Hub, and <c>afkSummary</c>
+    /// is not delivered when switched off by the player.
+    /// </summary>
+    [Test]
+    public async ValueTask AutoResetAndAfkSummary_WhenNotAllowedOrSwitchedOff_HaveNoEffectAsync()
+    {
+        var prevGate = HumanLoopAutoPlayService.HubFeatureGateOverrideForTests;
+        var gate = new Mock<IHubFeatureGate>();
+        gate.Setup(g => g.IsFeatureAllowed(HumanLoopAutoPlayService.FeatureSwitchKey)).Returns(true);
+        HumanLoopAutoPlayService.HubFeatureGateOverrideForTests = gate.Object;
+        try
+        {
+            var context = GameContextTestHelper.CreateGameContext();
+            var uap = UltimateAutoPlayPlugIn.Get(context) ?? new UltimateAutoPlayPlugIn();
+            uap.Configuration = new UltimateAutoPlayConfiguration
+            {
+                Enabled = true,
+                OfflineSummary = UltimateFeatureMode.Free,
+            };
+            if (UltimateAutoPlayPlugIn.Get(context) is null)
+            {
+                context.PlugInManager.RegisterPlugInAtPlugInPoint<HNMO.GameLogic.PlugIns.IPlayerStateChangedPlugIn>(uap);
+            }
+
+            var resetPlugIn = new HNMO.GameLogic.PlugIns.ResetOptions.ResetOptionsPlugIn();
+            resetPlugIn.Configuration = new HNMO.GameLogic.PlugIns.ResetOptions.ResetOptionsConfiguration
+            {
+                Delegated = new HNMO.GameLogic.PlugIns.ResetOptions.DelegatedResetOptions { Enabled = false },
+            };
+            context.PlugInManager.RegisterPlugInAtPlugInPoint<HNMO.GameLogic.PlugIns.IPeriodicTaskPlugIn>(resetPlugIn);
+
+            var template = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+            var charId = Guid.NewGuid();
+            template.SelectedCharacter!.Id = charId;
+            HumanLoopAutoPlayService.SetCharacterPreferences(charId, new CharacterHumanLoopPreferences(AutoResetEnabled: true, AfkSummaryEnabled: false));
+
+            // 1) AutoReset disallowed by host -> TryDelegatedResetAsync returns false.
+            var offline = new HNMO.GameLogic.Offline.OfflinePlayer(context) { Account = template.Account };
+            await offline.SetSelectedCharacterAsync(template.SelectedCharacter).ConfigureAwait(false);
+            Assert.That(await resetPlugIn.TryDelegatedResetAsync(offline).ConfigureAwait(false), Is.False);
+
+            // 2) AfkSummary switched off by player -> OfflinePlayerMuHelper produces no summary.
+            await using var helper = new HNMO.GameLogic.Offline.OfflinePlayerMuHelper(offline);
+            helper.Start();
+            await helper.DisposeAsync().ConfigureAwait(false);
+            Assert.That(helper.LastOfflineSummary, Is.Null);
+        }
+        finally
+        {
+            HumanLoopAutoPlayService.HubFeatureGateOverrideForTests = prevGate;
+        }
+    }
+
+    /// <summary>A player who never chose keeps the summary after coming back, also when another choice is saved by an older client.</summary>
+    [Test]
+    public async ValueTask AfkSummary_StaysOnUntilThePlayerSwitchesItOffAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        var (remote, output) = await CreatePrefsRemotePlayerAsync(context).ConfigureAwait(false);
+        Assert.That(HumanLoopAutoPlayService.IsCharacterAfkSummaryEnabled(remote), Is.True);
+
+        var handler = CreatePrefsHandler();
+        await SendPrefsPacketAsync(handler, remote, "{\"antiPkRetreat\":true}").ConfigureAwait(false);
+        Assert.That(ReadLastPrefsResponse(output).RootElement.GetProperty("afkSummary").GetBoolean(), Is.True);
+
+        await SendPrefsPacketAsync(handler, remote, "{\"afkSummary\":false}").ConfigureAwait(false);
+        Assert.That(HumanLoopAutoPlayService.IsCharacterAfkSummaryEnabled(remote), Is.False);
+    }
+
+    /// <summary>A player who never chose a split can switch the other choices, also with a client that sends zero shares.</summary>
+    [Test]
+    public async ValueTask ChoicesAreSavedForAPlayerWithoutASplitAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        var (remote, output) = await CreatePrefsRemotePlayerAsync(context).ConfigureAwait(false);
+        var handler = CreatePrefsHandler();
+
+        await SendPrefsPacketAsync(handler, remote, "{\"autoStatEnabled\":false,\"strPercent\":0,\"agiPercent\":0,\"vitPercent\":0,\"enePercent\":0,\"cmdPercent\":0,\"autoMapProgression\":true}").ConfigureAwait(false);
+        var answer = ReadLastPrefsResponse(output).RootElement;
+        Assert.That(answer.GetProperty("ok").GetBoolean(), Is.True);
+        Assert.That(answer.GetProperty("autoMapProgression").GetBoolean(), Is.True);
+        Assert.That(answer.TryGetProperty("allowAutoStat", out _), Is.True);
+        Assert.That(answer.TryGetProperty("allowAntiPkRetreat", out _), Is.True);
+
+        output.SetLength(0);
+        await SendPrefsPacketAsync(handler, remote, "{\"autoStatEnabled\":true}").ConfigureAwait(false);
+        answer = ReadLastPrefsResponse(output).RootElement;
+        Assert.That(answer.GetProperty("ok").GetBoolean(), Is.True);
+        Assert.That(answer.GetProperty("autoStatEnabled").GetBoolean(), Is.True);
+        var sum = answer.GetProperty("strPercent").GetInt32() + answer.GetProperty("agiPercent").GetInt32() + answer.GetProperty("vitPercent").GetInt32()
+            + answer.GetProperty("enePercent").GetInt32() + answer.GetProperty("cmdPercent").GetInt32();
+        Assert.That(sum, Is.EqualTo(100));
+    }
+
+    private static async ValueTask<(HNMO.GameServer.RemoteView.RemotePlayer Player, System.IO.MemoryStream Output)> CreatePrefsRemotePlayerAsync(IGameContext gameContext)
+    {
+        var template = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var output = new System.IO.MemoryStream();
+        var writer = System.IO.Pipelines.PipeWriter.Create(output, new System.IO.Pipelines.StreamPipeWriterOptions(leaveOpen: true));
+        var connection = new Mock<HNMO.Network.IConnection>();
+        connection.SetupGet(c => c.Connected).Returns(true);
+        connection.SetupGet(c => c.Output).Returns(writer);
+        connection.SetupGet(c => c.OutputLock).Returns(new Nito.AsyncEx.AsyncLock());
+        var serverContext = new Mock<HNMO.GameLogic.IGameServerContext>();
+        serverContext.SetupGet(c => c.Configuration).Returns(gameContext.Configuration);
+        serverContext.SetupGet(c => c.PlugInManager).Returns(gameContext.PlugInManager);
+        serverContext.SetupGet(c => c.FeaturePlugIns).Returns(gameContext.FeaturePlugIns);
+        serverContext.SetupGet(c => c.LoggerFactory).Returns(gameContext.LoggerFactory);
+        serverContext.SetupGet(c => c.PersistenceContextProvider).Returns(gameContext.PersistenceContextProvider);
+        serverContext.SetupGet(c => c.MiniGames).Returns(gameContext.MiniGames);
+        serverContext.SetupGet(c => c.OfflinePlayerManager).Returns(gameContext.OfflinePlayerManager);
+        serverContext.SetupGet(c => c.ServerTimeZone).Returns(gameContext.ServerTimeZone);
+        serverContext.Setup(c => c.GetMapAsync(It.IsAny<ushort>(), It.IsAny<bool>())).Returns((ushort id, bool c) => gameContext.GetMapAsync(id, c));
+        var remote = new HNMO.GameServer.RemoteView.RemotePlayer(serverContext.Object, connection.Object, default)
+        {
+            Account = template.Account,
+        };
+        template.SelectedCharacter!.Id = Guid.NewGuid();
+        await remote.SetSelectedCharacterAsync(template.SelectedCharacter).ConfigureAwait(false);
+        output.SetLength(0);
+        return (remote, output);
+    }
+
+    private static HNMO.GameServer.MessageHandler.ISubPacketHandlerPlugIn CreatePrefsHandler()
+    {
+        var type = typeof(HNMO.GameServer.RemoteView.Character.UpdateStatsBasePlugIn).Assembly
+            .GetType("HNMO.GameServer.MessageHandler.HnmoAutoPlayPrefsHandlerPlugIn", throwOnError: true)!;
+        return (HNMO.GameServer.MessageHandler.ISubPacketHandlerPlugIn)Activator.CreateInstance(type)!;
+    }
+
+    private static async ValueTask SendPrefsPacketAsync(HNMO.GameServer.MessageHandler.ISubPacketHandlerPlugIn handler, HNMO.GameServer.RemoteView.RemotePlayer player, string json)
+    {
+        var jsonBytes = System.Text.Encoding.UTF8.GetBytes(json);
+        var packet = new byte[5 + jsonBytes.Length];
+        packet[0] = 0xC2;
+        packet[3] = 0xF5;
+        packet[4] = 0x84;
+        jsonBytes.CopyTo(packet, 5);
+        await handler.HandlePacketAsync(player, packet).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Potions and items in the Personal Shop (<c>ItemSlot &gt;= FirstStoreItemSlotIndex</c>) do not count as bag
+    /// potions or free bag slots, and are not sold.
+    /// </summary>
+    [Test]
+    public async ValueTask TryRestockAndSell_ExcludesPersonalShopFromPotionsAndFreeSlotsAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        await using var _ = context as IAsyncDisposable;
+
+        var hpDef = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 14, Number = 0, Name = "Apple", Width = 1, Height = 1, Durability = 1, Value = 500 };
+        var mpDef = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 14, Number = 4, Name = "Small Mana Potion", Width = 1, Height = 1, Durability = 1, Value = 500 };
+        context.Configuration.Items.Add(hpDef);
+        context.Configuration.Items.Add(mpDef);
+
+        var store = new HNMO.Persistence.BasicModel.ItemStorage();
+        store.Items.Add(new HNMO.Persistence.BasicModel.Item { Definition = hpDef, ItemSlot = 0, Durability = 1 });
+        store.Items.Add(new HNMO.Persistence.BasicModel.Item { Definition = mpDef, ItemSlot = 1, Durability = 1 });
+        var npcDef = new HNMO.Persistence.BasicModel.MonsterDefinition
+        {
+            Number = 255,
+            Designation = "Lumen the Barmaid",
+            ObjectKind = HNMO.DataModel.Configuration.NpcObjectKind.PassiveNpc,
+            MerchantStore = store,
+        };
+        context.Configuration.Monsters.Add(npcDef);
+
+        var uapPlugIn = UltimateAutoPlayPlugIn.Get(context) ?? new UltimateAutoPlayPlugIn();
+        uapPlugIn.Configuration = new UltimateAutoPlayConfiguration
+        {
+            Enabled = true,
+            ExtrasTown = UltimateFeatureMode.Free,
+        };
+        if (UltimateAutoPlayPlugIn.Get(context) is null)
+        {
+            context.PlugInManager.RegisterPlugInAtPlugInPoint<HNMO.GameLogic.PlugIns.IPlayerStateChangedPlugIn>(uapPlugIn);
+            context.PlugInManager.ActivatePlugIn(typeof(UltimateAutoPlayPlugIn));
+        }
+
+        var gate = new Mock<IHubFeatureGate>();
+        gate.Setup(g => g.IsFeatureAllowed(HumanLoopAutoPlayService.FeatureSwitchKey)).Returns(true);
+
+        var map = (await context.GetMapAsync(0).ConfigureAwait(false))!;
+        var spawnArea = new HNMO.Persistence.BasicModel.MonsterSpawnArea
+        {
+            MonsterDefinition = npcDef,
+            Quantity = 1,
+            X1 = 101,
+            X2 = 101,
+            Y1 = 100,
+            Y2 = 100,
+        };
+        var merchant = new HNMO.GameLogic.NPC.NonPlayerCharacter(spawnArea, npcDef, map);
+        merchant.Initialize();
+        await map.AddAsync(merchant).ConfigureAwait(false);
+
+        var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        player.Attributes![Stats.Level] = 100;
+        player.IsAlive = true;
+        player.Money = 100_000;
+        await player.WarpToAsync(new HNMO.Persistence.BasicModel.ExitGate { Map = map.Definition, X1 = 100, X2 = 100, Y1 = 100, Y2 = 100 }).ConfigureAwait(false);
+        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+
+        for (var i = 0; i < 6; i++)
+        {
+            var shopSlot = (byte)(HNMO.DataModel.InventoryConstants.FirstStoreItemSlotIndex + i);
+            var added = await player.ShopStorage!.AddItemAsync(shopSlot, new HNMO.Persistence.BasicModel.Item { Definition = hpDef, ItemSlot = shopSlot, Durability = 10 }).ConfigureAwait(false);
+            Assert.That(added, Is.True);
+        }
+
+        var result = await new HumanLoopAutoPlayService(EnabledPolicy).TryRestockAndSellAsync(
+            player,
+            merchant,
+            minPotionThreshold: 5,
+            targetPotionCount: 10,
+            featureGate: gate.Object,
+            buyHp: true,
+            buyMp: false).ConfigureAwait(false);
+
+        var bagHp = player.Inventory!.Items
+            .Where(i => i.ItemSlot > HNMO.DataModel.InventoryConstants.LastEquippableItemSlotIndex
+                && i.ItemSlot < HNMO.DataModel.InventoryConstants.FirstStoreItemSlotIndex
+                && i.Definition is { Group: 14, Number: 0 })
+            .Sum(i => Math.Max(1, (int)i.Durability));
+        var shopItems = player.ShopStorage!.Items.Count(i => i.ItemSlot >= HNMO.DataModel.InventoryConstants.FirstStoreItemSlotIndex);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Triggered, Is.True);
+            Assert.That(result.HpPotionsBought, Is.GreaterThanOrEqualTo(10));
+            Assert.That(result.MpPotionsBought, Is.EqualTo(0));
+            Assert.That(bagHp, Is.GreaterThanOrEqualTo(10));
+            Assert.That(shopItems, Is.EqualTo(6));
+        });
+    }
+
+    private static System.Text.Json.JsonDocument ReadLastPrefsResponse(System.IO.MemoryStream output)
+    {
+        var bytes = output.ToArray();
+        Assert.That(bytes.Length, Is.GreaterThan(5));
+        return System.Text.Json.JsonDocument.Parse(bytes.AsMemory(5));
+    }
 }

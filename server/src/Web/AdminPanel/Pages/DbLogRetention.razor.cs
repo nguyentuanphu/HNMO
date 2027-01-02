@@ -122,6 +122,7 @@ public partial class DbLogRetention : ComponentBase
             AutoRestartOnCrash = current.AutoRestartOnCrash,
             MaxCrashRestartsPerHour = current.MaxCrashRestartsPerHour,
             CrashRestartDelaySeconds = current.CrashRestartDelaySeconds,
+            AutoIncidentReportEnabled = current.AutoIncidentReportEnabled,
         };
         merged.Clamp();
         return merged;

@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="apple-touch-icon" href="/images/icon-192.png">
-  <title>{game}</title>
+  <title>HNMO</title>
   <style>
     :root { --panel: rgba(10, 12, 20, .86); --line: rgba(255, 255, 255, .14); --gold: #c9a24a; --text: #e6e8ef; --muted: #9aa0b2; --error: #ef7a6c; --hnmo-safe-top: env(safe-area-inset-top, 0px); --hnmo-safe-right: env(safe-area-inset-right, 0px); --hnmo-safe-bottom: env(safe-area-inset-bottom, 0px); --hnmo-safe-left: env(safe-area-inset-left, 0px); --hnmo-keyboard-inset: 0px; }
     html.hnmo-store-mode [data-hnmo-topup-entry], html.hnmo-store-mode a[href*="topup.html"], html.hnmo-store-mode #mobileHud [data-menu-event="hnmo-topup-milestones-open"], html.hnmo-store-mode #touchMore [data-event="hnmo-topup-milestones-open"] { display: none !important; }
@@ -77,19 +77,13 @@
        page as tiny invisible hooks (keyboard and tests use them). :root raises these over the website theme's #login art. */
     :root body.stage-world #login { background: transparent; pointer-events: none; padding: 16px; }
     :root body.stage-world:not(.stage-dialog) #login .panel { pointer-events: auto; position: fixed; left: 0; bottom: 0; width: auto; padding: 0; gap: 0; background: transparent; border: 0; box-shadow: none; backdrop-filter: none; }
-    :root body.stage-world:not(.stage-dialog) #loginForm > :not(#characters, #servers, #loginError) { display: none; }
+    :root body.stage-world:not(.stage-dialog) #loginForm > :not(#characters, #loginError) { display: none; }
     :root body.stage-world:not(.stage-dialog) #characters:not([hidden]) { display: flex; gap: 0; }
-    /* The server choice over the stage is the desktop's server_select window (#stageServers); the plain list's server
-       buttons stay as tiny invisible hooks, its headings go. "Play now" stays a button at the bottom. */
-    :root body.stage-world:not(.stage-dialog) #login .panel:has(#servers.seasons:not([hidden])) { width: auto; }
-    :root body.stage-world:not(.stage-dialog) #servers.seasons:not([hidden]), :root body.stage-world:not(.stage-dialog) #servers .season-column { display: flex; gap: 0; padding: 0; border: 0; background: none; }
-    :root body.stage-world:not(.stage-dialog) #servers .season-note { display: none; }
     body:not(.stage-world) #realmStatus, body.stage-dialog #realmStatus { display: none !important; }
-    #servers .season-note { font-size: 12px; color: var(--muted); }
-    #servers .season-retry { margin-left: 6px; }
-    :root body.stage-world:not(.stage-dialog) #servers .seasons-title, :root body.stage-world:not(.stage-dialog) #servers h2, :root body.stage-world:not(.stage-dialog) #servers .season-empty { display: none; }
-    :root body.stage-world:not(.stage-dialog) #servers .choice { width: 2px; height: 2px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; font-size: 0; opacity: 0; }
-    :root body.stage-world:not(.stage-dialog) #servers #quickPlay { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); flex: none; width: auto; display: grid; gap: 2px; text-align: center; }
+    body.stage-failed #login .panel { visibility: hidden; }
+    #stageError { position: fixed; inset: 0; z-index: 40; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; color: #f2e6c4; background: rgba(10, 12, 18, 0.72); }
+    #stageError p { margin: 0; font-size: 15px; }
+    #stageError button { min-width: 120px; }
     #stageServers { z-index: 30; }
     :root body.stage-world:not(.stage-dialog) #characters .choice, :root body.stage-world:not(.stage-dialog) #characters .character-actions,
     :root body.stage-world:not(.stage-dialog) #characters .character-actions button { width: 2px; height: 2px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; font-size: 0; opacity: 0; }
@@ -132,8 +126,8 @@
        the form shows; while World 74 comes (body.stage-pending) neither does the plain list, only the background and the
        loading bar. */
     body:not(.dev-login) [data-dev-login] { display: none !important; }
-    body.ticket-entry #loginForm > :not(#servers):not(#characters):not(#loginError) { display: none !important; }
-    body.ticket-entry #login .panel:not(:has(> #servers:not([hidden]), > #characters:not([hidden]), > #loginError:not([hidden]))) { visibility: hidden; }
+    body.ticket-entry #loginForm > :not(#characters):not(#loginError) { display: none !important; }
+    body.ticket-entry #login .panel:not(:has(> #characters:not([hidden]), > #loginError:not([hidden]))) { visibility: hidden; }
     body.stage-pending:not(.stage-world) #login .panel { visibility: hidden; }
     /* The game's loading bar (ui/loadingProgress.ts) shows instead of the page's status line while it is up. */
     body.loading-bar #loading { display: none; }
@@ -149,25 +143,6 @@
     .season-badge.season-s6 { background: #3a3324; color: #e3c07a; border: 1px solid #6b5a36; }
     .season-badge.season-s9 { background: #1f3340; color: #8fd3f0; border: 1px solid #3b6d85; }
     .season-badge.season-classic { background: #3b281c; color: #f0b878; border: 1px solid #8c5a2b; }
-    /* The start screen: Season 6.3 and Season 9 servers side by side (one column on a phone). */
-    #login .panel:has(#servers.seasons:not([hidden])) { width: min(760px, 100%); }
-    #servers.seasons { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); align-items: start; gap: 12px; }
-    @media (max-width: 560px) { #servers.seasons { grid-template-columns: minmax(0, 1fr); } }
-    .season-column .choice { display: grid; gap: 2px; }
-    .season-column .server-name { overflow-wrap: anywhere; }
-    #servers .seasons-title { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 12px; }
-    .season-column { display: grid; gap: 6px; align-content: start; padding: 10px; border-radius: 8px; border: 1px solid var(--line); background: rgba(255, 255, 255, .02); }
-    .season-column.season-s6 { border-color: #6b5a36; }
-    .season-column.season-s9 { border-color: #3b6d85; }
-    .season-column.season-classic { border-color: #8c5a2b; }
-    .season-column.season-arena { border-color: #8a3b3b; }
-    .season-column h2 { margin: 0 0 2px; font-size: 15px; display: grid; gap: 2px; }
-    .season-column.season-s6 h2 { color: #e3c07a; }
-    .season-column.season-s9 h2 { color: #8fd3f0; }
-    .season-column.season-classic h2 { color: #f0b878; }
-    .season-column.season-arena h2 { color: #f0a08f; }
-    .season-column h2 small { color: var(--muted); font-size: 11px; font-weight: 400; }
-    .season-empty { margin: 0; color: var(--muted); font-size: 12px; }
     #loginError { color: var(--error); margin: 0; }
     .hint { color: var(--muted); font-size: 12px; margin: 0; }
     #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; }
@@ -285,7 +260,6 @@
       </fieldset>
       <div class="saved-accounts" id="savedAccounts" data-dev-login hidden></div>
       <p id="loginError" role="alert" hidden></p>
-      <div class="choices" id="servers" hidden></div>
       <div class="choices" id="characters" hidden></div>
       <p class="hint community" id="communityLinks" data-community-links="Contact:" hidden></p>
       <div class="login-news" id="loginNewsPanel" hidden></div>

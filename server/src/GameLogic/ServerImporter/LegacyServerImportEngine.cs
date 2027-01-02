@@ -1574,6 +1574,7 @@ public static class LegacyServerImportEngine
             result.AppliedCount++;
         }
 
+        var offStageCharacters = new List<string>();
         foreach (var crow in db.Characters)
         {
             if (charsByName.ContainsKey(crow.Name) || !accountsByLogin.TryGetValue(crow.AccountId, out var ownerAccount))
@@ -1590,7 +1591,24 @@ public static class LegacyServerImportEngine
 
             var character = persistenceContext.CreateNew<Character>();
             character.Name = crow.Name;
-            character.CharacterSlot = (byte)Math.Min(4, ownerAccount.Characters.Count);
+            var usedSlots = ownerAccount.Characters.Select(c => (int)c.CharacterSlot).ToHashSet();
+            byte nextSlot = 0;
+            while (usedSlots.Contains(nextSlot) && nextSlot < byte.MaxValue)
+            {
+                nextSlot++;
+            }
+
+            if (usedSlots.Contains(nextSlot))
+            {
+                result.SkippedCount++;
+                continue;
+            }
+
+            character.CharacterSlot = nextSlot;
+            if (nextSlot >= 5)
+            {
+                offStageCharacters.Add($"{crow.Name} (slot {nextSlot})");
+            }
             persistenceContext.InitializeNewCharacter(character, charClass);
             character.LevelUpPoints = crow.LevelUpPoints;
             character.Experience = crow.Experience;
@@ -1611,6 +1629,12 @@ public static class LegacyServerImportEngine
             ownerAccount.Characters.Add(character);
             charsByName[crow.Name] = character;
             result.AppliedCount++;
+        }
+
+        if (offStageCharacters.Count > 0)
+        {
+            result.SummaryLines.Add(
+                $"Note: {offStageCharacters.Count} imported character(s) were placed in slots 5 or higher and are not shown on the 3D stage: {string.Join(", ", offStageCharacters)}.");
         }
 
         foreach (var grow in db.Guilds)

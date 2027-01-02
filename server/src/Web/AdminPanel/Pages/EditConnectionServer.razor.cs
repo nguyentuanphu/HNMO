@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.Pages;
 
 using HNMO.DataModel.Configuration;
 using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
 
@@ -18,4 +19,7 @@ public sealed partial class EditConnectionServer : EditBase
 {
     /// <inheritdoc />
     protected override Type? Type => typeof(ConnectServerDefinition);
+
+    /// <inheritdoc />
+    protected override RestartRequiredDomain? PendingRestartDomainOnSave => RestartRequiredDomain.Settings;
 }

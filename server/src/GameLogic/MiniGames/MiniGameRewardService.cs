@@ -98,6 +98,11 @@ internal sealed class MiniGameRewardService
     /// <returns>The bonus score, the given money and the given experience.</returns>
     public async Task<(int BonusScore, int GivenMoney, int GivenExperience)> GiveRewardsAndGetBonusScoreAsync(Player player, int rank, Func<MiniGameReward, bool>? rewardFilter = null)
     {
+        if (player.Account?.IsBot == true)
+        {
+            return (0, 0, 0);
+        }
+
         return await player.RunPersistenceExclusiveAsync(async () =>
         {
             int bonusScore = 0;
@@ -131,6 +136,11 @@ internal sealed class MiniGameRewardService
     /// <param name="prize">The prize bag.</param>
     public async ValueTask GivePrizeAsync(Player player, PrizeBag prize)
     {
+        if (player.Account?.IsBot == true)
+        {
+            return;
+        }
+
         await player.RunPersistenceExclusiveAsync(async () =>
         {
             await GiveMoneyAsync(player, DifficultyPlugIn.GetEventZen(this._gameContext, prize.Zen)).ConfigureAwait(false);
@@ -166,6 +176,11 @@ internal sealed class MiniGameRewardService
             var timestamp = DateTime.UtcNow;
             foreach (var score in scoreEntries)
             {
+                if (this._gameContext.GetPlayerByCharacterName(score.Character.Name)?.Account?.IsBot == true)
+                {
+                    continue;
+                }
+
                 var entry = context.CreateNew<MiniGameRankingEntry>();
                 entry.GameInstanceId = instanceId;
                 entry.Rank = score.Rank;

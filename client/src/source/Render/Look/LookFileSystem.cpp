@@ -17,6 +17,10 @@ bool DiskLookFileSystem::Exists(const std::filesystem::path& path)
     {
         return true;
     }
+    if (Data::SeasonData::IsHiddenByPak(path.wstring()))
+    {
+        return false;
+    }
     // A path whose existence cannot be checked (an inaccessible folder) counts as present, so reading it
     // reports the failure instead of a missing file quietly selecting the built-in values.
     std::error_code error;

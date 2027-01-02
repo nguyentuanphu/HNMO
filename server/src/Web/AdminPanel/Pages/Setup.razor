@@ -62,7 +62,7 @@ else
   <p>@Resources.DatabaseStatus: <span class="badge bg-success">@Resources.UpToDate</span></p>
   @if (this._dataState == DataInitializationState.Initialized)
   {
-    <p>@Resources.InitializedGameVersion: <span class="badge bg-success">@this._gameClientVersion</span></p>
+    <p>@Resources.InitializedGameVersion: <span class="badge bg-success" id="setup-initialized-season">@this.InitializedSeasonDisplayName</span></p>
   }
   else
   {

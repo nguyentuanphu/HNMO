@@ -127,6 +127,20 @@ public static class HostSettingsStore
             return Path.Combine(parentSave, FileName);
         }
 
+        // Tidy 1.1.0 layout (<root>/app/server/): always use <root>/save. Only below a folder named "app": the folder
+        // above an HNMO of the old layout can hold a "save" of something else.
+        var parent = Path.GetFullPath(Path.Combine(baseDirectory, ".."));
+        var grandParent = Path.GetFullPath(Path.Combine(parent, ".."));
+        var grandParentSave = Path.Combine(grandParent, "save");
+        if (string.Equals(Path.GetFileName(parent.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)), "app", StringComparison.OrdinalIgnoreCase)
+            && (Directory.Exists(grandParentSave)
+            || File.Exists(Path.Combine(grandParent, "HNMO Server.exe"))
+            || File.Exists(Path.Combine(grandParent, "app", "manifest.json"))
+            || File.Exists(Path.Combine(grandParent, "app", "version.json"))))
+        {
+            return Path.Combine(grandParentSave, FileName);
+        }
+
         return Path.GetFullPath(Path.Combine(baseDirectory, "save", FileName));
     }
 

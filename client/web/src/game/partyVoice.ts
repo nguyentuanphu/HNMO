@@ -1,5 +1,5 @@
 // Item 35: Opt-in peer-to-peer WebRTC party voice chat (web side).
-// Design approved in HNMspare#7 (8267975041):
+// Approved design:
 //   - Host switch OFF by default across all four seasons; empty STUN list = same-network (LAN) only.
 //   - NO TURN in this version (no paid relay, no Hub involvement).
 //   - Per-session opt-in only (never auto-joins on reload); plain IP disclosure shown before mic prompt.

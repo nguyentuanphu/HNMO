@@ -47,6 +47,9 @@ public partial class Login : IAsyncDisposable
     private bool _canUseGoogle;
     private bool _isHubRelayGoogle;
     private bool _needsHostAccount;
+    private bool _hasPendingGoogleLink;
+    private string? _pendingGoogleLinkMaskedEmail;
+    private string? _pendingGoogleLinkCookie;
     private string? _sharedHostLoginNote;
     private string _createAccountUrl = "create-host-account";
     private string _localCreateAccountUrl = "http://127.0.0.1:8095/create-host-account";
@@ -169,12 +172,14 @@ public partial class Login : IAsyncDisposable
             this._canUseGoogle = restored.CanUseGoogleOnThisRequest;
             this._isHubRelayGoogle = this.GoogleAuth?.GetActiveMode() == AdminGoogleSignInMode.HubRelay;
             this._externalTwoFactorCookie = restored.ExternalTwoFactorCookie;
+            this._pendingGoogleLinkCookie = restored.PendingGoogleLinkCookie;
         }
         else
         {
             this._isFromAfar = !Services.HostComputerRequest.IsFromHostComputer(currentHttp);
             this._trustedBrowserCookie = currentHttp?.Request.Cookies[TrustedBrowserService.CookieName];
             this._externalTwoFactorCookie = currentHttp?.Request.Cookies[AdminAuthenticationDefaults.PendingExternalTwoFactorCookieName];
+            this._pendingGoogleLinkCookie = currentHttp?.Request.Cookies[AdminAuthenticationDefaults.PendingGoogleLinkCookieName];
             this._canUseGoogle = currentHttp is null && hasPersistedGoogleAvail
                 ? persistedCanUseGoogle
                 : this.GoogleAuth?.IsAvailableForRequest(currentHttp) == true;
@@ -182,6 +187,13 @@ public partial class Login : IAsyncDisposable
                 ? persistedHubRelay
                 : this.GoogleAuth?.GetActiveMode() == AdminGoogleSignInMode.HubRelay;
         }
+
+        AdminGoogleAuthStateStore.PendingGoogleLink? pendingLink = null;
+        this._hasPendingGoogleLink = this.GoogleStateStore?.TryPeekPendingGoogleLink(this._pendingGoogleLinkCookie, out pendingLink) == true
+            && pendingLink is not null;
+        this._pendingGoogleLinkMaskedEmail = this._hasPendingGoogleLink && pendingLink is not null
+            ? AdminGoogleAuthService.MaskEmail(pendingLink.Email)
+            : null;
 
         if (appState is not null && currentHttp is not null)
         {
@@ -193,7 +205,8 @@ public partial class Login : IAsyncDisposable
                     this._externalTwoFactorCookie,
                     this._isFromAfar,
                     this._trustedBrowserCookie,
-                    this._canUseGoogle);
+                    this._canUseGoogle,
+                    this._pendingGoogleLinkCookie);
                 if (!string.IsNullOrEmpty(id))
                 {
                     appState.PersistAsJson(ExternalTwoFactorStateKey, id);
@@ -448,6 +461,36 @@ public partial class Login : IAsyncDisposable
         // so it has to be loaded from the server.
         var returnUrl = ReturnUrlValidator.GetSafeReturnUrl(this.ReturnUrl, this.NavigationManager.BaseUri);
 
+        if (this._hasPendingGoogleLink
+            && this.GoogleAuth is { } googleAuth
+            && Guid.TryParse(
+                claims.FirstOrDefault(c => c.Type == System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
+                out var signedInUserId))
+        {
+            // AuthEndpoints.SignInEndpointPath already deleted PendingGoogleLinkCookieName on the browser's HTTP
+            // response during signIn; CompleteLoginPageGoogleLinkAsync also cancels/consumes the single-use
+            // server-side proof on every outcome (including ineligible and already_linked) since this interactive
+            // Blazor circuit has no HTTP response.
+            var linkOutcome = await googleAuth
+                .CompleteLoginPageGoogleLinkAsync(signedInUserId, this._pendingGoogleLinkCookie)
+                .ConfigureAwait(true);
+            this._pendingGoogleLinkCookie = null;
+            this._hasPendingGoogleLink = false;
+            if (linkOutcome.Succeeded)
+            {
+                var target = string.IsNullOrEmpty(returnUrl) ? "/" : returnUrl;
+                var sep = target.Contains('?', StringComparison.Ordinal) ? "&" : "?";
+                this.NavigationManager.NavigateTo($"{target}{sep}google=linked", forceLoad: true);
+                return;
+            }
+
+            if (linkOutcome.StatusCode is "already_linked" or "conflict")
+            {
+                this.NavigationManager.NavigateTo($"{AdminAuthenticationDefaults.SecurityPath}?error=google-conflict", forceLoad: true);
+                return;
+            }
+        }
+
         // Without a page to return to everyone starts on the Dashboard; an Administrator sees the host section on it
         // at the top (the Host page was merged into the Dashboard, #506 Phase 2, i045).
         // Per owner rule K1 (11 Dec), /finish-setup is never forced on login — it opens only from the Dashboard checklist.
@@ -487,13 +530,22 @@ public partial class Login : IAsyncDisposable
             _ => null,
         };
 
-    private string GetGoogleSignInHref()
+    private string GetGoogleSignInHref(bool chooseAccount = false)
     {
         var startPath = AdminAuthenticationDefaults.GoogleStartEndpointPath.TrimStart('/');
         var returnUrl = ReturnUrlValidator.GetSafeReturnUrl(this.ReturnUrl, this.NavigationManager.BaseUri);
-        return string.IsNullOrEmpty(returnUrl)
-            ? startPath
-            : $"{startPath}?returnUrl={Uri.EscapeDataString(returnUrl)}";
+        var query = new List<string>();
+        if (!string.IsNullOrEmpty(returnUrl))
+        {
+            query.Add($"returnUrl={Uri.EscapeDataString(returnUrl)}");
+        }
+
+        if (chooseAccount)
+        {
+            query.Add("chooseAccount=1");
+        }
+
+        return query.Count == 0 ? startPath : $"{startPath}?{string.Join("&", query)}";
     }
 
     private void BackToPasswordStep()

@@ -1,0 +1,35 @@
+@using HNMO.Persistence.AdminAuth
+@using HNMO.Web.AdminPanel.Properties
+@using HNMO.Web.AdminPanel.Services
+
+@* When an API key ends: the date in the host's time, with a mark when it is over or near. *@
+<span class="api-key-end">
+    @if (this.Value.ExpiresAt is not { } end)
+    {
+        @Resources.ApiKeyNoEnd
+    }
+    else
+    {
+        <span class="text-nowrap">@HNMO.Interfaces.HostSettings.ConvertFromUtc(end).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)</span>
+        @if (this.Value.IsExpired(DateTime.UtcNow))
+        {
+            <span class="badge bg-danger ms-1">@Resources.ApiKeyExpired</span>
+        }
+        else if (ApiKeyExpiry.EndsSoon(this.Value, DateTime.UtcNow))
+        {
+            <span class="badge bg-warning text-dark ms-1">@Resources.ApiKeyEndsSoon</span>
+        }
+    }
+</span>
+<button type="button" class="btn btn-sm btn-secondary" title="@Resources.ApiKeyChangeEndHint" @onclick="@this.OnChange">@Resources.ApiKeyChangeEnd</button>
+
+@code {
+    /// <summary>Gets or sets the key.</summary>
+    [Parameter]
+    [EditorRequired]
+    public ApiKey Value { get; set; } = null!;
+
+    /// <summary>Gets or sets what happens when the user wants to change the end.</summary>
+    [Parameter]
+    public EventCallback OnChange { get; set; }
+}

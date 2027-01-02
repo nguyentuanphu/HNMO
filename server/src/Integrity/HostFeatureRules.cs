@@ -67,8 +67,16 @@ public sealed class HostFeatureRules
     /// <summary>Gets when the notice period ends (UTC) when present; <see langword="null"/> for a new server.</summary>
     public DateTimeOffset? NoticeEndsUtc => this._noticeEndsUtc;
 
-    /// <summary>Gets the players who can be online at once; <see langword="null"/> when only the licence decides.</summary>
+    /// <summary>Maximum raised free player limit granted by the 5-host referral gift (Row 49).</summary>
+    public const int MaxReferralPlayerCap = 25;
+
+    /// <summary>Gets the players who can be online at once; <see langword="null"/> when only the licence decides. This cap only ever lowers.</summary>
     public int? PlayerLimit => this.Limit(this._hostSwitches.PlayerLimit, this._kindSwitches.PlayerLimit, DefaultOfflinePlayerLimit);
+
+    /// <summary>Gets the signed raised free player limit from the 5-host referral gift (Row 49), capped at <see cref="MaxReferralPlayerCap"/>; <see langword="null"/> for offline or non-qualifying hosts.</summary>
+    public int? ReferralPlayerCap => this._isLinked && this._hostSwitches.ReferralPlayers is > 0 and var rp
+        ? Math.Min(MaxReferralPlayerCap, rp)
+        : null;
 
     /// <summary>Gets the bots which can be online at once in one season; <see langword="null"/> for no limit.</summary>
     public int? BotLimit => this.Limit(this._hostSwitches.BotLimit, this._kindSwitches.BotLimit, DefaultOfflineBotLimit);
@@ -100,6 +108,34 @@ public sealed class HostFeatureRules
         }
 
         return this._isLinked || feature.OfflineDefault;
+    }
+
+    /// <summary>Explains whether a function is allowed and which layer decided it (<c>host</c>, <c>notice</c>, <c>hub</c>, or <c>default</c>).</summary>
+    /// <param name="key">The key of the function, see <see cref="HostFeatureKeys"/>.</param>
+    /// <returns>The effective decision and source layer.</returns>
+    public (bool Allowed, string Source) Explain(string key)
+    {
+        if (!Catalogue.TryGetValue(key, out var feature))
+        {
+            throw new ArgumentException($"Unknown host function '{key}'.", nameof(key));
+        }
+
+        if (this._hostSwitches.Features.TryGetValue(key, out var forThisHost))
+        {
+            return (forThisHost, "host");
+        }
+
+        if (this._isNoticeTime)
+        {
+            return (true, "notice");
+        }
+
+        if (this._kindSwitches.Features.TryGetValue(key, out var forThisKind))
+        {
+            return (forThisKind, "hub");
+        }
+
+        return (this._isLinked || feature.OfflineDefault, "default");
     }
 
     private static Dictionary<string, HostFeature> CreateCatalogue()

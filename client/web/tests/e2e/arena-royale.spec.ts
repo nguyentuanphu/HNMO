@@ -5,6 +5,7 @@
 // sees "You won!", the others their place, and the survivor goes home too.
 // Needs the Arena program next to the web client (BASE_URL), see docs/plans/arena-2026-11-20.md.
 import { test, expect, type Page, type BrowserContext } from '@playwright/test';
+import { pickServerInStage } from './serverChoice.js';
 
 interface Fighter { id: number; name: string; kind: string; dead?: boolean; cell: { x: number; y: number } }
 interface ArenaGame {
@@ -23,7 +24,7 @@ async function enterArena(page: Page, account: string): Promise<void> {
   await page.fill('#username', account);
   await page.fill('#password', account);
   await page.click('button.primary');
-  await page.locator('.season-arena .choice').first().click({ timeout: 90_000 });
+  await pickServerInStage(page, { season: 'arena', timeout: 90_000 });
   await page.waitForSelector('#characters .choice', { timeout: 90_000 });
   await page.click('#characters .choice >> nth=0');
   await page.waitForFunction(() => (window as unknown as { __viewerReady?: boolean }).__viewerReady, null, { timeout: 240_000 });

@@ -21,6 +21,7 @@ using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Login;
 using HNMO.GameLogic.Views.NPC;
+using HNMO.Persistence;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -238,6 +239,12 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
         {
             engine.SetDelegated(subject, set);
             this.Save();
+            if (player.SelectedCharacter is { Id: var cid } && cid != Guid.Empty)
+            {
+                var existingPrefs = MuHelper.HumanLoopAutoPlayService.GetCharacterPreferences(cid);
+                MuHelper.HumanLoopAutoPlayService.SetCharacterPreferences(cid, existingPrefs with { AutoResetEnabled = set });
+            }
+
             player.Logger.LogInformation("Resets: {Player} switched the delegated reset {State}.", player, set ? "on" : "off");
         }
 
@@ -294,6 +301,18 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
     /// <inheritdoc />
     public void ForceStart() => this._schedule.ForceStart();
 
+    /// <summary>Syncs the delegated reset opt-in from Auto Play preferences and persists it.</summary>
+    public void SyncDelegated(Player player, bool on)
+    {
+        if (SubjectOf(player) is not { } subject)
+        {
+            return;
+        }
+
+        this.GetEngine().SetDelegated(subject, on);
+        this.Save();
+    }
+
     /// <summary>
     /// Does a delegated reset of an offline leveling character when it's due: the level is reached, the limits allow it
     /// and the costs are paid. The character stays where it hunts and keeps its build (if configured).
@@ -308,7 +327,14 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
         }
 
         var engine = this.GetEngine();
-        if (!engine.Configuration.Delegated.Enabled || !engine.IsDelegated(subject.CharacterId))
+        var charId = player.SelectedCharacter?.Id ?? Guid.Empty;
+
+        // The command needs only the host's setting; the choice in the Auto Play window needs the Hub's permission too.
+        var optedIn = engine.IsDelegated(subject.CharacterId)
+            || (charId != Guid.Empty
+                && MuHelper.HumanLoopAutoPlayService.IsAutoResetAllowed(player)
+                && MuHelper.HumanLoopAutoPlayService.GetCharacterPreferences(charId).AutoResetEnabled);
+        if (!engine.Configuration.Delegated.Enabled || !optedIn)
         {
             return false;
         }
@@ -376,6 +402,13 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
         try
         {
             await player.SaveProgressAsync().ConfigureAwait(false);
+        }
+        catch (PersistenceConflictException ex)
+        {
+            // E.g. the coins were spent in another season meanwhile. Each later save would be refused for the same reason, and
+            // everything the player does from now on would be lost: the character is loaded as it was before the reset.
+            player.Logger.LogWarning(ex, "Resets: the save of {Player} was refused after the reset; disconnecting without a save.", player);
+            player.DisconnectWithoutSave(player.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
         }
         catch (Exception ex)
         {

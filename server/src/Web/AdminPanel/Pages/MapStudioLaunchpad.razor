@@ -1,6 +1,7 @@
 @page "/map-studio"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using System.Globalization
+@using System.IO
 @using HNMO.Web.AdminPanel.Auth
 @using HNMO.Web.AdminPanel.Services
 @using Microsoft.AspNetCore.Authorization
@@ -83,10 +84,12 @@
 
                 <div class="d-flex gap-2">
                     <button type="button" class="btn btn-outline-primary btn-sm" id="map-studio-sync-btn"
+                            title="@L("Sync map overrides from HNMO Hub now", "Đồng bộ gói bản đồ từ HNMO Hub ngay")"
                             disabled="@(!vm.HubEnabled)" @onclick="this.SyncNowAsync">
                         @L("Sync Now", "Đồng bộ ngay")
                     </button>
                     <button type="button" class="btn btn-outline-danger btn-sm" id="map-studio-restore-btn"
+                            title="@L("Restore 100% original maps and remove overrides", "Khôi phục bản đồ gốc 100% và gỡ gói ghi đè")"
                             @onclick="this.RestoreOriginal">
                         @L("Restore Original", "Khôi phục bản gốc")
                     </button>
@@ -110,6 +113,11 @@
     {
         base.OnInitialized();
         this._service = this.ServiceProvider.GetService<MapStudioLaunchpadService>();
+        this.ReloadViewModel();
+    }
+
+    private void ReloadViewModel()
+    {
         var season = AdminPanelSeason.Of(this.ServiceProvider);
         this._vm = this._service?.LoadViewModel(realmKey: season, seasonCode: season);
     }
@@ -125,7 +133,7 @@
         var (ok, err) = await this._service.TrySyncNowAsync(this.PullPackCallback, isVi);
         if (ok)
         {
-            this._vm = this._service.LoadViewModel();
+            this.ReloadViewModel();
             this._notice = L("Synced signed Map Studio pack from Hub.", "Đã đồng bộ gói Map Studio đã ký từ Hub.");
         }
         else
@@ -141,8 +149,17 @@
             return;
         }
 
-        this._service.RestoreOriginal();
-        this._vm = this._service.LoadViewModel();
+        try
+        {
+            this._service.RestoreOriginal();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            this._notice = L("The stored map pack could not be taken away, so the changed maps are still in use. Try again.", "Chưa gỡ được gói bản đồ đã lưu nên bản đồ đã đổi vẫn đang dùng. Hãy thử lại.");
+            return;
+        }
+
+        this.ReloadViewModel();
         this._notice = L("Restored original vanilla maps.", "Đã khôi phục bản đồ gốc.");
     }
 

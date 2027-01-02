@@ -527,6 +527,180 @@ public sealed class EventRewardLedgerTests
         Assert.That(player.Money, Is.EqualTo(500));
     }
 
+    /// <summary>
+    /// When the waiting-row write fails for a real account, S6 does NOT bypass the ledger into the bag;
+    /// it keeps the same reward id in the state file and delivers once after restart and entering the world.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task S6WaitingRowWriteFailure_DoesNotBypassLedger_AndDeliversOnceAfterRestartAsync()
+    {
+        var (plugIn, player, jewel) = await this.CreateS6Async().ConfigureAwait(false);
+        var money = player.Money;
+        var failQueue = true;
+        var innerProvider = player.GameContext.PersistenceContextProvider;
+        var accountId = player.Account!.GetId();
+        var login = player.Account!.LoginName;
+        var charName = player.SelectedCharacter!.Name;
+
+        // Swap provider to throw on SaveChangesWithAssetOperationAsync while failQueue is true.
+        var wrappedProvider = new FaultingPlayerContextProvider(innerProvider, () => failQueue, () => false);
+        var ctxField = player.GameContext.GetType().GetProperty("PersistenceContextProvider");
+        var gameContext = CreateGameContextWithProvider(player.GameContext, wrappedProvider);
+
+        await plugIn.DeliverRewardAsync(gameContext, player, login, charName, 1000, 0, default, jewel.Group, jewel.Number, 0, 2, "test", "thử", plugIn.Configuration!, "s6-queue-fail").ConfigureAwait(false);
+
+        Assert.That(player.Inventory!.Items.Count(i => i.Definition == jewel), Is.Zero, "must not bypass ledger straight into bag");
+        Assert.That(player.Money, Is.EqualTo(money), "Zen must not be paid without ledger row");
+        Assert.That(S6EventsStore.Open(this._file).Snapshot().OwedRewards, Has.Count.EqualTo(1), "kept in state file with same reward id");
+
+        // Recover after restart: fresh player enters world twice.
+        failQueue = false;
+        var relogPlayer = await PlayerTestHelper.CreatePlayerAsync(player.GameContext).ConfigureAwait(false);
+        relogPlayer.Account = new BasicModel.Account { Id = accountId, LoginName = login };
+        relogPlayer.SelectedCharacter!.Name = charName;
+        var relogMoney = relogPlayer.Money;
+        var relogPlugIn = new S6EventsPlugIn { Configuration = new S6EventsConfiguration { Enabled = true, FileName = this._file } };
+
+        await relogPlugIn.PlayerStateChangedAsync(relogPlayer, PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false);
+        await relogPlugIn.PlayerStateChangedAsync(relogPlayer, PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false);
+
+        Assert.That(relogPlayer.Inventory!.Items.Count(i => i.Definition == jewel), Is.EqualTo(2), "delivered once after restart");
+        Assert.That(relogPlayer.Money, Is.EqualTo(relogMoney + 1000), "Zen delivered once after restart");
+        Assert.That(S6EventsStore.Open(this._file).Snapshot().OwedRewards, Is.Empty);
+        Assert.That(await WaitingAsync(relogPlayer, S6EventsPlugIn.WaitingRewardKind).ConfigureAwait(false), Is.Zero);
+        _ = ctxField;
+    }
+
+    /// <summary>
+    /// When the waiting-row write fails, then the delivery/character save fails, and then the server restarts,
+    /// the reward is never lost and never paid twice (items and Zen match exactly once).
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AllWritesFailThenRecover_AfterRestart_DeliversExactlyOnceAsync()
+    {
+        var (plugIn, player, jewel) = await this.CreateS6Async().ConfigureAwait(false);
+        var accountId = player.Account!.GetId();
+        var login = player.Account!.LoginName;
+        var charName = player.SelectedCharacter!.Name;
+        var money = player.Money;
+        var failQueue = true;
+        var innerProvider = player.GameContext.PersistenceContextProvider;
+        var wrappedProvider = new FaultingPlayerContextProvider(innerProvider, () => failQueue, () => false);
+        var faultCtx = CreateGameContextWithProvider(player.GameContext, wrappedProvider);
+
+        // 1. Waiting-row write fails -> stays in state file, nothing in bag.
+        await plugIn.DeliverRewardAsync(faultCtx, player, login, charName, 1000, 0, default, jewel.Group, jewel.Number, 0, 2, "test", "thử", plugIn.Configuration!, "s6-all-fail").ConfigureAwait(false);
+        Assert.That(player.Inventory!.Items.Count(i => i.Definition == jewel), Is.Zero);
+        Assert.That(player.Money, Is.EqualTo(money));
+
+        // 2. Waiting-row write recovers, but character/delivery save fails -> rolls back cleanly and keeps waiting in DB.
+        failQueue = false;
+        var failDelivery = true;
+        var relog1 = await PlayerTestHelper.CreatePlayerAsync(player.GameContext).ConfigureAwait(false);
+        relog1.Account = new BasicModel.Account { Id = accountId, LoginName = login };
+        relog1.SelectedCharacter!.Name = charName;
+        CashShopActionsTest.SaveFailingContext.Install(relog1, () => failDelivery);
+        await plugIn.PlayerStateChangedAsync(relog1, PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false);
+
+        Assert.That(relog1.Inventory!.Items.Count(i => i.Definition == jewel), Is.Zero, "rolled back after failed delivery save");
+        Assert.That(relog1.Money, Is.EqualTo(money));
+        Assert.That(await WaitingAsync(relog1, S6EventsPlugIn.WaitingRewardKind).ConfigureAwait(false), Is.EqualTo(1));
+
+        // 3. Restart and enter world twice with DB healthy -> delivered exactly once.
+        failDelivery = false;
+        var relog2 = await PlayerTestHelper.CreatePlayerAsync(player.GameContext).ConfigureAwait(false);
+        relog2.Account = new BasicModel.Account { Id = accountId, LoginName = login };
+        relog2.SelectedCharacter!.Name = charName;
+        await plugIn.PlayerStateChangedAsync(relog2, PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false);
+        await plugIn.PlayerStateChangedAsync(relog2, PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false);
+
+        Assert.That(relog2.Inventory!.Items.Count(i => i.Definition == jewel), Is.EqualTo(2), "delivered exactly once");
+        Assert.That(relog2.Money, Is.EqualTo(money + 1000), "Zen delivered exactly once");
+        Assert.That(await WaitingAsync(relog2, S6EventsPlugIn.WaitingRewardKind).ConfigureAwait(false), Is.Zero);
+    }
+
+    /// <summary>
+    /// When inspecting an existing extra event prize row fails (unclear database state),
+    /// EventExtraPrizeService must not re-roll or queue a duplicate grant.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ExtraPrize_ReadFailure_DoesNotRerollOrQueueAsync()
+    {
+        var (plugIn, player, _) = await this.CreateS6Async().ConfigureAwait(false);
+        _ = plugIn;
+        var innerProvider = player.GameContext.PersistenceContextProvider;
+        var wrappedProvider = new FaultingPlayerContextProvider(innerProvider, () => false, () => true);
+        var faultCtx = CreateGameContextWithProvider(player.GameContext, wrappedProvider);
+        var rng = new Moq.Mock<IRandomizer>();
+        rng.Setup(r => r.NextDouble()).Returns(0.0);
+
+        var prize = new HNMO.GameLogic.PlugIns.EventRewards.ExtraEventPrize
+        {
+            Enabled = true,
+            Zen = 500,
+            Items = [new HNMO.GameLogic.PlugIns.EventRewards.ExtraEventPrizeItem { Group = 14, Number = 13, Count = 1, ChancePercent = 50 }],
+        };
+
+        await HNMO.GameLogic.PlugIns.EventRewards.EventExtraPrizeService.GrantForEventAsync(
+            faultCtx, prize, "bc-l1", "run-read-fail", [player], [player], true, "BC", "HL", rng.Object).ConfigureAwait(false);
+
+        rng.Verify(r => r.NextDouble(), Moq.Times.Never, "must never re-roll when existing DB row cannot be read");
+        Assert.That(player.Inventory!.Items, Is.Empty);
+        Assert.That(player.Money, Is.Zero);
+        Assert.That(await RowsAsync(player).ConfigureAwait(false), Is.Empty);
+    }
+
+    private static IGameContext CreateGameContextWithProvider(IGameContext inner, IPersistenceContextProvider provider)
+    {
+        var mock = new Moq.Mock<IGameContext>();
+        mock.SetupGet(c => c.Configuration).Returns(inner.Configuration);
+        mock.SetupGet(c => c.LoggerFactory).Returns(inner.LoggerFactory);
+        mock.SetupGet(c => c.PlugInManager).Returns(inner.PlugInManager);
+        mock.SetupGet(c => c.PersistenceContextProvider).Returns(provider);
+        return mock.Object;
+    }
+
+    private sealed class FaultingPlayerContextProvider(IPersistenceContextProvider inner, Func<bool> failSave, Func<bool> failRead) : IPersistenceContextProvider
+    {
+        public IContext CreateNewContext() => inner.CreateNewContext();
+
+        public IContext CreateNewContext(HNMO.DataModel.Configuration.GameConfiguration gameConfiguration) => inner.CreateNewContext(gameConfiguration);
+
+        public IContext CreateNewTypedContext(Type editType, bool useCache, HNMO.DataModel.Configuration.GameConfiguration? gameConfiguration = null) => inner.CreateNewTypedContext(editType, useCache, gameConfiguration);
+
+        public IConfigurationContext CreateNewConfigurationContext() => inner.CreateNewConfigurationContext();
+
+        public IPlayerContext CreateNewPlayerContext(HNMO.DataModel.Configuration.GameConfiguration gameConfiguration)
+        {
+            var real = inner.CreateNewPlayerContext(gameConfiguration);
+            var proxy = Moq.Mock.Of<IPlayerContext>();
+            var mock = Moq.Mock.Get(proxy);
+            mock.Setup(c => c.SaveChangesWithAssetOperationAsync(Moq.It.IsAny<AssetOperationRequest>(), Moq.It.IsAny<System.Threading.CancellationToken>()))
+                .Returns<AssetOperationRequest, System.Threading.CancellationToken>((req, ct) => failSave()
+                    ? ValueTask.FromException<AssetCommitStatus>(new InvalidOperationException("Simulated waiting-row write failure"))
+                    : real.SaveChangesWithAssetOperationAsync(req, ct));
+            mock.Setup(c => c.GetAssetOperationAsync(Moq.It.IsAny<Guid>(), Moq.It.IsAny<System.Threading.CancellationToken>()))
+                .Returns<Guid, System.Threading.CancellationToken>((id, ct) => failRead()
+                    ? ValueTask.FromException<AssetOperation?>(new InvalidOperationException("Simulated asset-operation read failure"))
+                    : real.GetAssetOperationAsync(id, ct));
+            mock.Setup(c => c.GetAccountIdByLoginNameAsync(Moq.It.IsAny<string>()))
+                .Returns<string>(login => real.GetAccountIdByLoginNameAsync(login));
+            mock.Setup(c => c.Dispose()).Callback(() => real.Dispose());
+            return proxy;
+        }
+
+        public IFriendServerContext CreateNewFriendServerContext() => inner.CreateNewFriendServerContext();
+
+        public IGuildServerContext CreateNewGuildContext() => inner.CreateNewGuildContext();
+
+        public IContext CreateNewTradeContext() => inner.CreateNewTradeContext();
+
+        public IRepositoryProvider RepositoryProvider => inner.RepositoryProvider;
+    }
+
     // The coin grants need the account in the database (they are written for its id).
     private static async Task StoreAccountAsync(Player player)
     {
@@ -613,6 +787,7 @@ public sealed class EventRewardLedgerTests
         var context = GameContextTestHelper.CreateGameContext();
         var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
         player.Account = new BasicModel.Account { Id = Guid.NewGuid(), LoginName = "s6-reward-test" };
+        player.SelectedCharacter!.Name = "S6RewardTest";
         var jewel = AddJewel(context);
         var plugIn = new S6EventsPlugIn { Configuration = new S6EventsConfiguration { Enabled = true, FileName = this._file } };
         return (plugIn, player, jewel);

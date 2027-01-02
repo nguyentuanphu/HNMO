@@ -72,7 +72,7 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
             await Task.Delay(FirstWait, stoppingToken).ConfigureAwait(false);
             while (!stoppingToken.IsCancellationRequested)
             {
-                await this.RunOnceIfPrimaryAsync().ConfigureAwait(false);
+                await this.RunHourlyTickAsync().ConfigureAwait(false);
                 await Task.Delay(Every, stoppingToken).ConfigureAwait(false);
             }
         }
@@ -80,6 +80,26 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
         {
             // stopping
         }
+    }
+
+    /// <summary>Runs one hourly tick: primary-hub reporting only when primary, plus Custom Modules refresh for every season.</summary>
+    internal async Task<bool> RunHourlyTickAsync(
+        HNMO.GameLogic.CustomModules.CustomModulesPackStore? packStore = null,
+        HttpClient? customModulesHttp = null,
+        IReadOnlyList<byte[]>? customModulesPublicKeysPem = null,
+        DateTimeOffset? nowUtc = null,
+        IReadOnlyDictionary<string, bool>? overridePolicySwitches = null,
+        string? realmKeyOverride = null)
+    {
+        var ranPrimary = await this.RunOnceIfPrimaryAsync().ConfigureAwait(false);
+        await this.RefreshCustomModulesForCurrentSeasonAsync(
+            packStore,
+            customModulesHttp,
+            customModulesPublicKeysPem,
+            nowUtc,
+            overridePolicySwitches,
+            realmKeyOverride).ConfigureAwait(false);
+        return ranPrimary;
     }
 
     /// <summary>Evaluates folder-wide primary ownership for this tick and runs reports only when active primary.</summary>
@@ -110,6 +130,38 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
         }
     }
 
+    /// <summary>Refreshes Custom Modules pack for the current season process regardless of primary-hub ownership.</summary>
+    internal async Task RefreshCustomModulesForCurrentSeasonAsync(
+        HNMO.GameLogic.CustomModules.CustomModulesPackStore? packStore = null,
+        HttpClient? httpClient = null,
+        IReadOnlyList<byte[]>? publicKeysPem = null,
+        DateTimeOffset? nowUtc = null,
+        IReadOnlyDictionary<string, bool>? overridePolicySwitches = null,
+        string? realmKeyOverride = null)
+    {
+        if (DeveloperHub.Url.Length == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            if (Path.GetDirectoryName(DeveloperHub.StateFile) is { Length: > 0 } saveDir)
+            {
+                var realmKey = string.IsNullOrWhiteSpace(realmKeyOverride) ? HnmoSeasonInstance.Current : HnmoSeasonInstance.Parse(realmKeyOverride);
+                var store = packStore ?? HNMO.GameLogic.CustomModules.CustomModulesPackStore.SharedDefault;
+                await store
+                    .InitializeForSeasonAsync(saveDir, realmKey, realmKey, httpClient, overrideTrustedKeys: publicKeysPem, nowUtc: nowUtc, overridePolicySwitches: overridePolicySwitches)
+                    .ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            // Nothing of an optional pack may end this service: an error which leaves it would stop the whole season.
+            this._logger.LogWarning(ex, "Custom modules refresh skipped.");
+        }
+    }
+
     private async Task RunOnceAsync()
     {
         // Re-evaluate primary hub dynamically on every tick so disabling S6 at runtime promotes S9 without restart (N5).
@@ -121,6 +173,7 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
         try
         {
             var now = DateTime.UtcNow;
+
             if (DeveloperHub.IsRequestCheckDue(now))
             {
                 await this.FetchLicenceAsync().ConfigureAwait(false);

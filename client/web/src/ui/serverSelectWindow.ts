@@ -119,6 +119,7 @@ export interface ServerSelectGroup<T> {
   label: string;
   description: string;
   servers: ServerSelectServer<T>[];
+  preferred?: boolean;
 }
 
 export interface ServerSelectOptions<T> {
@@ -214,6 +215,7 @@ export async function openServerSelect<T>(options: ServerSelectOptions<T>): Prom
   const { vi } = options;
   const [base, full] = await Promise.all([themeToken('server-load-base'), themeToken('server-load-full')]);
   let open: number | null = null;
+  let userPickedGroup = false;
   const formatRowLabel = (s: ServerSelectServer<T>): string => (s.channel !== undefined
     ? formatSharedChannelLabel({
       groupName: s.groupName,
@@ -258,6 +260,7 @@ export async function openServerSelect<T>(options: ServerSelectOptions<T>): Prom
     developer_credit: vi ? 'Vận hành bởi HNMO, phát triển bởi HenryN' : 'Powered by HNMO, developed by HenryN',
     serversel_select_group: (position: number) => {
       if (!groups[position]) return;
+      userPickedGroup = true;
       options.playClick?.('select');
       showGroup(position);
     },
@@ -316,8 +319,10 @@ export async function openServerSelect<T>(options: ServerSelectOptions<T>): Prom
     model.description_text = group.description;
     requestAnimationFrame(fitLoadTexts);
   }
-  // The only group is open at once (owner 2026-11-28); with several, none is until one is clicked, as on the desktop.
-  if (groups.length === 1) { showGroup(0); document.update(); }
+  // The only group is open at once (owner 2026-11-28), or a preferred season's group from the URL; with several and no preference, none is until one is clicked.
+  const preferredIndex = groups.findIndex((g) => g.preferred);
+  if (preferredIndex >= 0) { showGroup(preferredIndex); document.update(); }
+  else if (groups.length === 1) { showGroup(0); document.update(); }
   fitLater();
   void window.document.fonts?.ready.then(fitLater);
   // A full or overloaded server's text hides the bar's segments under it (CServerSelWin::FitLoadTexts).
@@ -348,8 +353,10 @@ export async function openServerSelect<T>(options: ServerSelectOptions<T>): Prom
     const openLabel = open === null ? null : groups[open]?.label ?? null;
     groups = next;
     model.sizer_names = sizerNames(next);
+    const preferredNext = !userPickedGroup ? next.findIndex((g) => g.preferred) : -1;
     const again = openLabel === null ? -1 : next.findIndex((g) => g.label === openLabel);
-    if (again >= 0) showGroup(again);
+    if (preferredNext >= 0) showGroup(preferredNext);
+    else if (again >= 0) showGroup(again);
     else if (next.length === 1) showGroup(0);
     else {
       open = null;

@@ -103,7 +103,8 @@ public class FlameStrikeAndMasterSkillsTests
         player.Attributes[Stats.CurrentAbility] = 500;
         player.Attributes[Stats.MinimumPhysBaseDmg] = 120;
         player.Attributes[Stats.MaximumPhysBaseDmg] = 160;
-        player.Attributes[Stats.AttackRatePvm] = 1000;
+        // The chance to miss is defence rate / attack rate; this rate leaves no room for a random miss.
+        player.Attributes[Stats.AttackRatePvm] = 1_000_000_000;
 
         var swordDef = this._configuration.Items.First(i => i.Group == 0 && i.Number == 0);
         await player.Inventory!.AddItemAsync(InventoryConstants.RightHandSlot, new Persistence.BasicModel.Item { Definition = swordDef, Durability = 20 }).ConfigureAwait(false);

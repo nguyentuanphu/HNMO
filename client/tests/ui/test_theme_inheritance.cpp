@@ -306,7 +306,7 @@ void AuditDiskIoInDirectories(
 
 TEST_CASE("UI and Render contain no un-vetted disk-only file or directory reads [ui][rml-theme]")
 {
-    static constexpr std::array<AllowedDiskIo, 30> kAllowlist{{
+    static constexpr std::array<AllowedDiskIo, 32> kAllowlist{{
         {"UI/RmlBridge/RmlTheme.cpp", "std::ifstream file(*base, std::ios::binary);", "pak-guarded above via PakContains"},
         {"UI/RmlBridge/RmlTheme.cpp", "std::filesystem::directory_iterator(themesDir, ec)", "pak-guarded below via ListPakSubdirectories"},
         {"UI/RmlBridge/RmlTheme.cpp", "!entry.is_directory()", "inside DiscoverAvailableThemes loop with pak fallback"},
@@ -338,6 +338,8 @@ TEST_CASE("UI and Render contain no un-vetted disk-only file or directory reads 
         {"Render/Textures/TexturePackFiles.cpp", "!it->is_regular_file(typeError)", "lists user TexturePacks directory"},
         {"Render/Textures/ZzzTexture.cpp", "_wfopen(filename, L\"wb\")", "write-only texture export"},
         {"Render/Textures/ZzzTexture.cpp", "_wfopen(saveFileName.c_str(), L\"wb\")", "write-only texture export"},
+        {"UI/QoL/EventsTimetableWindow.cpp", "std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc);", "write-only reminder persistence"},
+        {"UI/QoL/EventsTimetableWindow.cpp", "std::ifstream in(filePath, std::ios::binary);", "user reminder persistence file"},
     }};
 
     const std::filesystem::path sourceRoot(MU_CLIENT_SOURCE_DIR);
@@ -371,11 +373,11 @@ TEST_CASE("Scenes, World, Camera, Audio, Engine, and Data contain no un-vetted d
         {"Data/DataHandler/ItemData/ItemDataExportS6E3.cpp", "_wfopen(fileName, L\"wb\")", "write-only BMD export"},
         {"Data/DataHandler/ItemData/ItemJsonStorage.cpp", "std::filesystem::directory_iterator(directory, error)", "pak-guarded below via ListPakFiles"},
         {"Data/DataHandler/ItemData/ItemJsonStorage.cpp", "entry.is_regular_file()", "inside FindJsonFiles with pak fallback"},
-        {"Data/DataHandler/ItemData/ItemJsonStorage.cpp", "!inPak && !std::filesystem::exists(file, error)", "pak-guarded via PakContains"},
+        {"Data/DataHandler/ItemData/ItemJsonStorage.cpp", "Data::SeasonData::IsHiddenByPak(file.wstring()) || !std::filesystem::exists(file, error)", "pak-guarded via PakContains and IsHiddenByPak"},
         {"Data/DataHandler/ItemData/ItemJsonStorage.cpp", "std::filesystem::is_regular_file(path, ignored)", "pak-guarded above via PakContains"},
         {"Data/DataHandler/SkillData/SkillDataExportAsCSV.cpp", "_wfopen(fileName, L\"w\")", "write-only CSV export"},
         {"Data/DataHandler/SkillData/SkillDataExportS6E3.cpp", "_wfopen(fileName, L\"wb\")", "write-only BMD export"},
-        {"Data/DataHandler/SoundData/SoundFolderStorage.cpp", "!inPak && !std::filesystem::exists(file, error)", "pak-guarded via PakContains"},
+        {"Data/DataHandler/SoundData/SoundFolderStorage.cpp", "Data::SeasonData::IsHiddenByPak(file.wstring()) || !std::filesystem::exists(file, error)", "pak-guarded via PakContains and IsHiddenByPak"},
         {"Data/DataHandler/TextFile.cpp", "!std::filesystem::is_regular_file(path, error)", "pak-guarded above via PakContains"},
         {"Data/DataHandler/TextFile.cpp", "std::ifstream file(path, std::ios::binary);", "pak-guarded above via PakContains"},
         {"Data/DataHandler/TextFile.cpp", "std::ofstream stream(temporaryPath, std::ios::binary | std::ios::trunc);", "write-only atomic save"},
@@ -388,8 +390,8 @@ TEST_CASE("Scenes, World, Camera, Audio, Engine, and Data contain no un-vetted d
         {"Data/GameConfig/PersonalTuning.cpp", "!std::filesystem::is_directory(temporary, ignored)", "checks user temp directory"},
         {"Data/GameData/ItemData/ItemJsonCommon.cpp", "!std::filesystem::is_regular_file(path, error)", "pak-guarded above via PakContains"},
         {"Data/GameData/ItemData/ItemJsonCommon.cpp", "std::ifstream file(path, std::ios::binary);", "pak-guarded above via PakContains"},
-        {"Data/GameData/MapData/LookProfile.cpp", "!inPak && !std::filesystem::exists(file, error)", "pak-guarded via PakContains"},
-        {"Data/GameData/ModelData/ModelFiles.cpp", "std::filesystem::is_regular_file(path, error)", "dev tool DataDirectories helper"},
+        {"Data/GameData/MapData/LookProfile.cpp", "(!std::filesystem::exists(file, error) && !error)", "pak-guarded via PakContains and IsHiddenByPak"},
+        {"Data/GameData/ModelData/ModelFiles.cpp", "std::filesystem::is_regular_file(path, error)", "pak-guarded above via PakContains"},
         {"Data/GameData/ModelData/ModelFiles.cpp", "!std::filesystem::is_directory(overlayData, error)", "dev overlay folder check"},
         {"Data/GameData/MonsterData/MonsterModelValidation.cpp", "std::filesystem::is_directory(resolved, ignored)", "pak-guarded above via PakDirectoryExists"},
         {"Data/GameData/MonsterData/MonsterModelValidation.cpp", "std::filesystem::is_regular_file(resolved, ignored)", "pak-guarded above via PakContains"},

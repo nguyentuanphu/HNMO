@@ -307,7 +307,7 @@ function labels(): Labels {
 }
 
 const HUD_SCALE_KEY = 'hnmo.mobileHudScale';
-const HUD_SCALES = [0.85, 1, 1.18] as const;
+const HUD_SCALES = [0.91, 1, 1.18] as const;
 const SKILL_PAGE_KEY = 'hnmo.mobileSkillPage';
 const MAP_OPEN_KEY = 'hnmo.mobileMiniMapOpen';
 const QUEST_COLLAPSED_KEY = 'hnmo.mobileQuestFolded';
@@ -710,26 +710,33 @@ body.hnmo-modern-hud:has(#mobileHud:not(.mh-row-folded)) #loading { top: calc(va
   bottom: calc(max(68px, var(--hnmo-keyboard-inset, 0px) / var(--mh-scale, 1) + 4px) + env(safe-area-inset-bottom, 0px));
   width: 250px;
   max-width: calc(100vw / var(--mh-scale, 1) - 118px - 266px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+  max-height: calc(100vh / var(--mh-scale, 1) - 58px - env(safe-area-inset-top, 0px) - max(68px, var(--hnmo-keyboard-inset, 0px) / var(--mh-scale, 1) + 4px) - env(safe-area-inset-bottom, 0px));
+  max-height: calc(100dvh / var(--mh-scale, 1) - 58px - env(safe-area-inset-top, 0px) - max(68px, var(--hnmo-keyboard-inset, 0px) / var(--mh-scale, 1) + 4px) - env(safe-area-inset-bottom, 0px));
+  overflow: hidden;
   box-sizing: border-box;
   background: rgba(12, 11, 9, 0.45);
   padding: 5px 7px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: 3px;
+}
+#mobileHud:not(.mh-row-folded):has(.mh-targetbar:not([hidden])) .mh-chat {
+  max-height: calc(100vh / var(--mh-scale, 1) - 104px - env(safe-area-inset-top, 0px) - max(68px, var(--hnmo-keyboard-inset, 0px) / var(--mh-scale, 1) + 4px) - env(safe-area-inset-bottom, 0px));
+  max-height: calc(100dvh / var(--mh-scale, 1) - 104px - env(safe-area-inset-top, 0px) - max(68px, var(--hnmo-keyboard-inset, 0px) / var(--mh-scale, 1) + 4px) - env(safe-area-inset-bottom, 0px));
 }
 .mh-chat-resize {
   position: absolute;
-  top: -30px;
-  right: -16px;
-  width: 44px;
-  height: 44px;
+  top: 0;
+  right: 0;
+  width: 36px;
+  height: 36px;
   cursor: nesw-resize;
   touch-action: none;
 }
 .mh-chat.mh-collapsed { display: none; }
-.mh-chat-tabs { display: flex; gap: 2px; align-items: center; overflow-x: auto; scrollbar-width: none; }
+.mh-chat-tabs { display: flex; gap: 2px; align-items: center; overflow-x: auto; scrollbar-width: none; flex: 0 0 auto; }
 .mh-chat-tab { all: unset; cursor: pointer; flex: 1; text-align: center; font-size: 9.5px; min-width: 44px; height: 44px; box-sizing: border-box; padding: 2px; color: #a6aec2; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; }
-.mh-chat-lines { height: 46px; max-height: calc(100vh / var(--mh-scale, 1) - 300px); max-height: calc(100dvh / var(--mh-scale, 1) - 300px); overflow-y: auto; font-size: 10.5px; line-height: 1.3; color: #dfe4f0; touch-action: pan-y; text-shadow: 0 1px 1px #000; }
+.mh-chat-lines { flex: 1 1 24px; min-height: 18px; max-height: calc(100vh / var(--mh-scale, 1) - 300px); max-height: calc(100dvh / var(--mh-scale, 1) - 300px); overflow-y: auto; font-size: 10.5px; line-height: 1.3; color: #dfe4f0; touch-action: pan-y; text-shadow: 0 1px 1px #000; }
 .mh-chat-line.system { color: #9de2a8; }
 .mh-chat-line.error { color: #ff8e80; }
 .mh-chat-line.whisper { color: #f6b2ef; }
@@ -822,7 +829,7 @@ body.hnmo-modern-hud.hnmo-buttons-arc #touchFight button:nth-of-type(6) { right:
 body.hnmo-modern-hud.hnmo-buttons-arc #touchFight button:nth-of-type(7) { right: auto; left: calc(50% - 22px); }
 body.hnmo-modern-hud.hnmo-buttons-arc #touchFight button:nth-of-type(8) { right: auto; left: calc(50% + 28px); }
 body.hnmo-buttons-arc .mh-right-tools .mh-arc.target { right: 193px; bottom: 129px; }
-body.hnmo-buttons-arc .mh-right-tools .mh-arc.pick { right: 147px; bottom: 183px; }
+body.hnmo-buttons-arc .mh-right-tools .mh-arc.pick { right: 142px; bottom: 175px; }
 body.hnmo-buttons-arc .mh-right-tools .mh-arc.page { right: 216px; bottom: 62px; }
 /* No keyboard, no key names. An empty place shows only while the player sets the places; with no skill (or potion) set
    at all the first one shows, so there is something to tap. */
@@ -1903,27 +1910,39 @@ export class MobileHud {
       this.stickEl.setPointerCapture?.(e.pointerId);
       updateStick(e.clientX, e.clientY);
     });
-    // Floating joystick: appears wherever the thumb touches the left half of the screen.
+    // Floating joystick: activates on drag (> 10px) on the left half of the screen so taps still reach canvas.
+    let floatCandidate: { id: number; x: number; y: number } | null = null;
     window.addEventListener('pointerdown', (e) => {
-      if (!this.active || e.pointerType !== 'touch' || activeId !== null) return;
+      if (!this.active || e.pointerType !== 'touch') return;
+      if (activeId !== null || (floatCandidate && floatCandidate.id !== e.pointerId)) {
+        floatCandidate = null;
+        return;
+      }
       if (e.clientX >= window.innerWidth * 0.5 || e.clientY < 74) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest('.mh-interactive, #panel, button, input, select, textarea, a, .rml-window')) return;
-      floating = true;
-      activeId = e.pointerId;
-      const left = Math.max(8, Math.min(window.innerWidth * 0.5 - 104, e.clientX - 48));
-      const top = Math.max(74, Math.min(window.innerHeight - 104, e.clientY - 48));
-      this.stickEl.style.position = 'fixed';
-      this.stickEl.style.left = `${left}px`;
-      this.stickEl.style.top = `${top}px`;
-      this.stickEl.style.zIndex = '25';
-      updateStick(e.clientX, e.clientY);
+      floatCandidate = { id: e.pointerId, x: e.clientX, y: e.clientY };
     });
     window.addEventListener('pointermove', (e) => {
+      if (floatCandidate && e.pointerId === floatCandidate.id && Math.hypot(e.clientX - floatCandidate.x, e.clientY - floatCandidate.y) > 10) {
+        floating = true;
+        activeId = e.pointerId;
+        const left = Math.max(8, Math.min(window.innerWidth * 0.5 - 104, floatCandidate.x - 48));
+        const top = Math.max(74, Math.min(window.innerHeight - 104, floatCandidate.y - 48));
+        this.stickEl.style.position = 'fixed';
+        this.stickEl.style.left = `${left}px`;
+        this.stickEl.style.top = `${top}px`;
+        this.stickEl.style.zIndex = '25';
+        floatCandidate = null;
+      }
       if (activeId === e.pointerId) updateStick(e.clientX, e.clientY);
     });
-    window.addEventListener('pointerup', (e) => release(e.pointerId));
-    window.addEventListener('pointercancel', (e) => release(e.pointerId));
+    const releaseOrCancel = (e: PointerEvent) => {
+      if (floatCandidate?.id === e.pointerId) floatCandidate = null;
+      release(e.pointerId);
+    };
+    window.addEventListener('pointerup', releaseOrCancel);
+    window.addEventListener('pointercancel', releaseOrCancel);
   }
 
   private wireMiniMapGestures(): void {

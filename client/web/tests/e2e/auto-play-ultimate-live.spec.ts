@@ -58,9 +58,10 @@ test('the admin page sets Free or VIP, and a player in the game gets it at once'
   const helperCfg = page.locator('.rml-mu_helper_config');
   await expect(helperCfg.locator('#panel')).toBeVisible();
   await expect(helperCfg.locator('#hnmo_autoplay_onepage')).toBeVisible();
+  await helperCfg.locator('#hnmo_autoplay_onepage [data-ap-tab="1"]').click();
   await expect(helperCfg.locator('#hnmo_autoplay_onepage [data-ap-section="recovery"]')).toContainText(/VIP 2\+|VIP CAO/);
   await page.screenshot({ path: 'test-results/ultimate-autoplay-locked.png' });
-  await page.keyboard.press('Alt+z');
+  await helperCfg.locator('#hnmo-ap-close').click();
   await expect(helperCfg).toHaveCount(0);
 
   // The admin makes the potions free: the player gets it without entering the world again or opening the panel.

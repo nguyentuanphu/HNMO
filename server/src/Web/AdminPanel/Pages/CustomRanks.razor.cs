@@ -161,6 +161,37 @@ public partial class CustomRanks : ComponentBase
         }
     }
 
+    private IEnumerable<string> SuggestedKeys()
+    {
+        if (this._configuration is null)
+        {
+            return [];
+        }
+
+        return this._configuration.Tiers
+            .SelectMany(t => new[] { t.RequiredAchievementKey, t.Id })
+            .Select(CustomRankStore.SanitizeKey)
+            .Where(k => k is not null)
+            .Select(k => k!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(k => k, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private async Task RevokeSingleKeyAsync(string characterName, string achievementKey)
+    {
+        if (!await this.EnsureAdministratorAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
+        var store = CustomRankStore.Open(this._configuration?.FileName);
+        if (store.RevokeAchievement(characterName, achievementKey))
+        {
+            this.RefreshHolders();
+            this.ToastService.ShowSuccess(this.L("Title/badge revoked.", "Đã thu hồi danh hiệu/huy hiệu."));
+        }
+    }
+
     private async Task LoadAsync()
     {
         this._isLoading = true;

@@ -264,6 +264,8 @@ bool IsAllowlistedRule(const std::string& theme, const std::string& file, const 
         AllowEntry{"siege_warfare.rcss", "#hero", "siege minimap player marker"},
         // Accessibility keyboard focus ring
         AllowEntry{"option_window.rcss", ".option-tuning-hit:focus", "keyboard focus ring"},
+        // An open list lies over the rows below it: without a ground of its own both texts mix.
+        AllowEntry{"option_window.rcss", ".option-dropdown-list", "opaque ground of an open list"},
     };
 
     // Classic 0.97 / Season 1 UI natively rendered frames, bevel lines, scroll tracks, and life bars via DrawColor().
@@ -366,6 +368,7 @@ bool IsAllowlistedRule(const std::string& theme, const std::string& file, const 
         AllowEntry{"trade.rcss", "#panel.s9-frame #my_confirm.waiting", "trade warning red cooldown highlight"},
         AllowEntry{"trade.rcss", "#panel.s9-frame .item-warning-badge", "modified trade item warning pill"},
         AllowEntry{"mix_inventory.rcss", "#panel.s9-frame .socket-row.selected .socket-row-back", "selected socket slot highlight"},
+        AllowEntry{"s9_windows.rcss", ".s9w-option_window .option-dropdown-list", "opaque ground of an open list"},
         AllowEntry{"friend_shell.rcss", "#panel", "friend shell panel frame"},
         AllowEntry{"friend_shell.rcss", ".check", "friend shell checkbox box"},
         AllowEntry{"friend_shell.rcss", ".headers", "friend shell column header bar"},

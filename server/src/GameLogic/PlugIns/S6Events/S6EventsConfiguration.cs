@@ -108,6 +108,10 @@ public sealed class S6EventsConfiguration
     /// <summary>Gets or sets configured Cherry Blossom tiers.</summary>
     public List<S6ExchangeTier> CherryBlossomTiers { get; set; } = CreateDefaultCherryBlossomTiers();
 
+    /// <summary>Gets or sets an optional extra prize awarded on a successful Cherry Blossom exchange.</summary>
+    [Browsable(false)]
+    public ExtraEventPrize CherryBlossomExtraPrize { get; set; } = new();
+
     /// <summary>Gets or sets a value indicating whether Delgado Lucky Coin exchanges are enabled.</summary>
     public bool LuckyCoinEnabled { get; set; } = true;
 
@@ -125,6 +129,10 @@ public sealed class S6EventsConfiguration
 
     /// <summary>Gets or sets configured Lucky Coin exchange tiers.</summary>
     public List<S6ExchangeTier> LuckyCoinTiers { get; set; } = CreateDefaultLuckyCoinTiers();
+
+    /// <summary>Gets or sets an optional extra prize awarded on a successful Lucky Coin exchange.</summary>
+    [Browsable(false)]
+    public ExtraEventPrize LuckyCoinExtraPrize { get; set; } = new();
 
     /// <summary>Gets or sets a value indicating whether Loren Deep assault waves are enabled.</summary>
     public bool LorenDeepEnabled { get; set; } = true;
@@ -169,6 +177,9 @@ public sealed class S6EventsConfiguration
     /// <summary>Gets or sets maximum durability cap when repairing Pandora Pick with Jewel of Bless (default 255).</summary>
     public int MiningRepairMaxDurability { get; set; } = 255;
 
+    /// <summary>Gets or sets optional extra prize granted on each successful Pandora mining attempt.</summary>
+    public ExtraEventPrize MiningExtraPrize { get; set; } = new();
+
     /// <summary>Gets or sets a value indicating whether Mu Rummy card drops and mini-game are enabled.</summary>
     public bool MuRummyEnabled { get; set; } = true;
 
@@ -183,6 +194,9 @@ public sealed class S6EventsConfiguration
 
     /// <summary>Gets or sets minimum score for Mu Rummy Tier 2 reward (default 400).</summary>
     public int MuRummyRewardScoreSecond { get; set; } = 400;
+
+    /// <summary>Gets or sets optional extra prize granted when finishing a Mu Rummy game.</summary>
+    public ExtraEventPrize MuRummyExtraPrize { get; set; } = new();
 
     /// <summary>Gets or sets a value indicating whether Christmas Santa Village NPC buffs and gifts are enabled.</summary>
     public bool XMasEnabled { get; set; } = true;
@@ -204,6 +218,9 @@ public sealed class S6EventsConfiguration
 
     /// <summary>Gets or sets how many Christmas gifts an account gets on one day with all its characters (0: no limit).</summary>
     public int XMasGiftsPerAccountPerDay { get; set; } = 3;
+
+    /// <summary>Gets or sets optional extra prize granted when claiming a Christmas Snowman gift.</summary>
+    public ExtraEventPrize XMasExtraPrize { get; set; } = new();
 
     /// <summary>Creates default Cherry Blossom tiers (10 / 50 / 255 stacked branches).</summary>
     /// <returns>Initialized list of exchange tiers.</returns>

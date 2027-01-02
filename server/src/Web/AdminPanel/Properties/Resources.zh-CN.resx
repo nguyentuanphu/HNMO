@@ -3041,7 +3041,7 @@
     <value>赛季设置已保存。</value>
   </data>
   <data name="SeasonSixRealmRule" xml:space="preserve">
-    <value>Season 6.3 大区。可在其他可玩大区开启时关闭（开启竞技场时无法关闭）。</value>
+    <value>Season 6.3 大区。可在其他可玩赛季（Season 9 或 Classic）开启时关闭。</value>
   </data>
   <data name="SeasonsRestartRequired" xml:space="preserve">
     <value>赛季开关已更改。请重启 HNMO，以便启动器启动或停止相应大区。</value>

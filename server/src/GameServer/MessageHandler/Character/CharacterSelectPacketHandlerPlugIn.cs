@@ -40,11 +40,11 @@ internal class CharacterSelectPacketHandlerPlugIn : ISubPacketHandlerPlugIn
         {
             await this._characterSelectAction.SelectCharacterAsync(player, message.Name).ConfigureAwait(false);
         }
-        catch (TimeoutException ex)
+        catch (TimeoutException)
         {
             ServerIncidentTelemetry.Default.ReportNetworkProtocol(
                 "F3_03_SELECT_CHARACTER_TIMEOUT",
-                $"SelectCharacter (f3 03) timed out: {ex.Message}",
+                "SelectCharacter (f3 03) timed out.",
                 new Dictionary<string, string> { ["elapsedMs"] = Stopwatch.GetElapsedTime(started).TotalMilliseconds.ToString("F0", CultureInfo.InvariantCulture) });
             throw;
         }

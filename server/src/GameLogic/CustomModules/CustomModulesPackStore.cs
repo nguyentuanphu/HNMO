@@ -253,10 +253,142 @@ public sealed class CustomModulesPackStore
         {
             var filePath = PackFilePath(saveDir, context.RealmKey);
             Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
-            await File.WriteAllBytesAsync(filePath, rawBytes, cancellationToken).ConfigureAwait(false);
+            var tempPath = filePath + ".tmp";
+            await File.WriteAllBytesAsync(tempPath, rawBytes, cancellationToken).ConfigureAwait(false);
+            File.Move(tempPath, filePath, overwrite: true);
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Builds a <see cref="SignedPackVerificationContext"/> taking the host ID and per-module switches
+    /// from the verified <see cref="DeveloperHub.EvaluateFeaturePolicy"/> state.
+    /// </summary>
+    public static SignedPackVerificationContext BuildContextFromPolicy(
+        string realmKey,
+        string seasonCode,
+        IReadOnlyList<byte[]>? overrideTrustedKeys = null,
+        DateTimeOffset? nowUtc = null,
+        IReadOnlyDictionary<string, bool>? overridePolicySwitches = null)
+    {
+        var hostId = (DeveloperHub.MachineId ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(hostId))
+        {
+            return BuildContext(string.Empty, realmKey, seasonCode, switchEnabled: false, overrideTrustedKeys, nowUtc, moduleSwitches: null);
+        }
+
+        Dictionary<string, bool> moduleSwitches;
+        if (overridePolicySwitches is not null)
+        {
+            moduleSwitches = new Dictionary<string, bool>(overridePolicySwitches, StringComparer.Ordinal);
+        }
+        else
+        {
+            var policy = DeveloperHub.EvaluateFeaturePolicy(nowUtc?.UtcDateTime);
+            moduleSwitches = new Dictionary<string, bool>(StringComparer.Ordinal)
+            {
+                [FeatureSwitch] = policy.IsFeatureAllowed(FeatureSwitch),
+                ["custom:titles-and-crest-glow"] = policy.IsFeatureAllowed("custom:titles-and-crest-glow"),
+                ["custom:shader-tint-reskin"] = policy.IsFeatureAllowed("custom:shader-tint-reskin"),
+                ["custom:monster-invasion-builder"] = policy.IsFeatureAllowed("custom:monster-invasion-builder"),
+                ["custom:map-weather-festival"] = policy.IsFeatureAllowed("custom:map-weather-festival"),
+                ["custom:rank-badge-and-rings"] = policy.IsFeatureAllowed("custom:rank-badge-and-rings"),
+            };
+        }
+
+        var anyOn = moduleSwitches.Values.Any(v => v);
+        return BuildContext(hostId, realmKey, seasonCode, anyOn, overrideTrustedKeys, nowUtc, moduleSwitches);
+    }
+
+    /// <summary>
+    /// Loads and verifies the saved custom-modules pack for <paramref name="realmKey"/> at season start;
+    /// fails closed (all modules off) and never throws on missing, expired, or invalid packs.
+    /// </summary>
+    public SignedPackVerificationResult<SignedCustomPackPayload>? LoadSavedForSeason(
+        string saveDir,
+        string realmKey,
+        string seasonCode,
+        IReadOnlyList<byte[]>? overrideTrustedKeys = null,
+        DateTimeOffset? nowUtc = null,
+        IReadOnlyDictionary<string, bool>? overridePolicySwitches = null)
+    {
+        if (string.IsNullOrWhiteSpace(saveDir) || string.IsNullOrWhiteSpace(realmKey))
+        {
+            return null;
+        }
+
+        try
+        {
+            var context = BuildContextFromPolicy(realmKey, seasonCode, overrideTrustedKeys, nowUtc, overridePolicySwitches);
+            return this.ReloadFromSaveDir(saveDir, context);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
+        {
+            lock (this._gate)
+            {
+                this._packsByRealm.Remove(realmKey);
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Loads the saved pack for <paramref name="realmKey"/> and refreshes it from the Hub when configured;
+    /// without Hub, or with an expired or invalid pack, everything stays off and the server starts normally.
+    /// </summary>
+    public async Task<SignedPackVerificationResult<SignedCustomPackPayload>?> InitializeForSeasonAsync(
+        string saveDir,
+        string realmKey,
+        string seasonCode,
+        HttpClient? http = null,
+        Uri? hubBaseUrl = null,
+        IReadOnlyList<byte[]>? overrideTrustedKeys = null,
+        DateTimeOffset? nowUtc = null,
+        CancellationToken cancellationToken = default,
+        IReadOnlyDictionary<string, bool>? overridePolicySwitches = null)
+    {
+        if (string.IsNullOrWhiteSpace(saveDir) || string.IsNullOrWhiteSpace(realmKey))
+        {
+            return null;
+        }
+
+        SignedPackVerificationResult<SignedCustomPackPayload>? localResult = null;
+        if (this.GetActivePack(realmKey, nowUtc) is null)
+        {
+            localResult = this.LoadSavedForSeason(saveDir, realmKey, seasonCode, overrideTrustedKeys, nowUtc, overridePolicySwitches);
+        }
+
+        var context = BuildContextFromPolicy(realmKey, seasonCode, overrideTrustedKeys, nowUtc, overridePolicySwitches);
+        if (string.IsNullOrWhiteSpace(context.HostId)
+            || !context.VerifiedPolicySwitches.TryGetValue(FeatureSwitch, out var enabled)
+            || !enabled)
+        {
+            var disabled = SignedPackVerificationResult<SignedCustomPackPayload>.Fail(
+                SignedEnvelopeStatus.FeatureDisabled,
+                "CUSTOM_MODULES_DISABLED",
+                "Custom Modules are disabled by Hub policy.",
+                "Module Tùy chỉnh đang tắt theo cấu hình Hub.");
+            this.ApplyResult(context.RealmKey, disabled, preserveGoodCopyOnFailure: false);
+            return localResult ?? disabled;
+        }
+
+        var hubUri = hubBaseUrl ?? (Uri.TryCreate(DeveloperHub.Url, UriKind.Absolute, out var configured) ? configured : null);
+        if (hubUri is null)
+        {
+            return localResult;
+        }
+
+        try
+        {
+            using var client = http is null ? new HttpClient { Timeout = TimeSpan.FromSeconds(10) } : null;
+            return await this.SyncFromHubAsync(http ?? client!, hubUri, saveDir, context, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or InvalidOperationException)
+        {
+            return localResult;
+        }
     }
 
     private static string PackFilePath(string saveDir, string realmKey)

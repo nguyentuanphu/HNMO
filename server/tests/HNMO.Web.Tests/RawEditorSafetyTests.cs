@@ -1224,4 +1224,34 @@ public sealed class RawEditorSafetyTests
             }
         }
     }
+
+    /// <summary>Verifies saving an account via EditAccount does not mark a pending restart or show the banner.</summary>
+    [Test]
+    public async Task SavingAccountViaEditAccountDoesNotShowPendingRestartBannerAsync()
+    {
+        var account = new BasicModel.Account { Id = Guid.NewGuid(), LoginName = "player1" };
+        var context = new Mock<IContext>();
+        context.Setup(c => c.SaveChangesAsync()).ReturnsAsync(true);
+        var accountSource = CreateAccountSourceMock(account, context.Object);
+        var coordinator = new PendingRestartCoordinator();
+
+        using var bunit = new BunitContext();
+        bunit.JSInterop.Mode = JSRuntimeMode.Loose;
+        bunit.AddAdministratorAuthorization();
+        RegisterSharedServices(bunit, Mock.Of<IDataSource<GameConfiguration>>(), Mock.Of<IPersistenceContextProvider>(), Mock.Of<IToastService>(), new TestModalService(true), new SealedAuditRepository(), AdminRoles.Administrator);
+        bunit.Services.AddSingleton<IPendingRestartCoordinator>(coordinator);
+        bunit.Services.AddSingleton(accountSource.Object);
+        bunit.ComponentFactories.AddStub<AccountVipStatus>();
+
+        var banner = bunit.Render<PendingRestartBanner>();
+        var cut = bunit.Render<EditAccount>(p => p
+            .Add(e => e.AccountId, account.Id)
+            .Add(e => e.TypeString, typeof(Account).FullName!)
+            .Add(e => e.Id, account.Id));
+        cut.WaitForState(() => cut.FindAll("form").Count == 1, TimeSpan.FromSeconds(5));
+
+        await cut.Find("form").SubmitAsync();
+        Assert.That(coordinator.GetPendingDomains("default"), Is.Empty);
+        Assert.That(banner.FindAll("#pending-restart-banner"), Is.Empty);
+    }
 }

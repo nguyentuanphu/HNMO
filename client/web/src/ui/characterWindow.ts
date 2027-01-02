@@ -6,8 +6,10 @@
 // damage rate lines, and the close buttons.
 
 import { addWebStyle, openDocument, prepareDocument } from './rml.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import type { RmlDocument, RmlModel } from './rml.js';
 import { ItemTooltipView } from './itemTooltipView.js';
+import { classDisplayName } from '../net/session.js';
 import type { Connection } from '../net/connection.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { currentSeason } from '../dataRoot.js';
@@ -27,11 +29,14 @@ const PANEL_HEIGHT = 429;
 const TEXT_MARGIN = 16;     // the frame's art at each side, which no text runs onto
 const SUMMARY_MARGIN = 21;  // the same for the box with the level and experience
 const LABEL_WIDTH = 66;     // the plate of a stat's name, left of its value
-/** For the web only, the desktop reads the same rcss: a stat's name on one line in the middle of its 74 units, the level clear of the line below it. */
+/** For the web only, the desktop reads the same rcss (whose image-color tints pictures only, here it would darken the texts too): a stat's name on one line in the middle of its 74 units, the level clear of the line below it. */
 const WEB_CSS = `
-.attr-label.counter-scaled { left: 15px; width: calc(68px * var(--root-scale)); margin-left: 0; white-space: nowrap; }
-.exp-label.counter-scaled { left: 16px; width: calc(52px * var(--root-scale)); overflow: hidden; white-space: nowrap; }
-.exp-text.counter-scaled { left: 70px; width: calc(99px * var(--root-scale)); text-align: right; }
+#panel { filter: none; }
+#panel::before { content: ''; position: absolute; inset: 0; background: rgba(8, 11, 16, .4); pointer-events: none; }
+.classic-header-plate ~ #classname, .classic-header-plate ~ #servername { line-height: calc(9px * var(--root-scale)); } .classic-header-plate ~ #classname { top: 26.5px; } .classic-header-plate ~ #servername { top: 36.5px; }
+.attr-label.counter-scaled { left: 20px; width: calc(64px * var(--root-scale)); margin-left: 0; white-space: nowrap; }
+.exp-label.counter-scaled { left: 16px; white-space: nowrap; }
+.exp-text.counter-scaled { left: 75px; width: calc(96px * var(--root-scale)); text-align: right; }
 .point-text.counter-scaled, .point-probability-text.counter-scaled { left: 16px; width: calc(154px * var(--root-scale)); white-space: nowrap; }
 .level-text.counter-scaled { top: 56px; }
 `;
@@ -39,16 +44,7 @@ const PVP_NEUTRAL = 3;   // CHARACTER::PK of a player who killed no one
 const VALUES_REQUEST_MS = 1000; // items, effects and skills change the server's values while the window is open
 const REFRESH_MS = 100;  // the desktop syncs every frame; the class/server crossfade needs a steady tick
 
-// GetCharacterClassText, by base class and class step (1 to 3).
-const CLASS_NAMES: string[][] = [
-  ['Dark Wizard', 'Soul Master', 'Grand Master'],
-  ['Dark Knight', 'Blade Knight', 'Blade Master'],
-  ['Elf', 'Muse Elf', 'High Elf'],
-  ['Magic Gladiator', 'Magic Gladiator', 'Dual Master'],
-  ['Dark Lord', 'Dark Lord', 'Lord Emperor'],
-  ['Summoner', 'Bloody Summoner', 'Dimension Master'],
-  ['Rage Fighter', 'Rage Fighter', 'Fist Master'],
-];
+// Character class names come from session.ts classDisplayName() (shared with stage, crywolf, and events).
 
 // The desktop's texts (Localization/Game.en.resx), by their accessor names.
 const T = {
@@ -153,6 +149,8 @@ export interface CharacterWindowOptions {
   classIndex: number;
   name: string;
   parent?: HTMLElement;
+  /** Raw server class byte (e.g. 10 = Muse Elf); takes precedence over classLevel when provided. */
+  classNumber?: number;
   /** The class step, 1 to 3 (the second and third class); 1 when left out. */
   classLevel?: number;
   /** The server's name, which crossfades with the class name; none: the class name stays. */
@@ -241,6 +239,13 @@ export class CharacterWindow {
   }
 
   /** The Master Skill Tree button: lit for a master class (IsMasterLevel), opens the tree (RmlClickMasterLevel). */
+  /** Updates the hero's class byte and evolution step after an in-play class change quest (LegacyQuestReward 201/203). */
+  setClass(classNumber: number, classLevel: number): void {
+    this.options.classNumber = classNumber;
+    this.options.classLevel = classLevel;
+    if (this.doc) this.refresh(false);
+  }
+
   setMasterLevel(enabled: () => boolean, open: () => void, level: () => number = () => 0): void {
     this.masterLevelEnabled = enabled;
     this.masterLevel = level;
@@ -295,8 +300,10 @@ export class CharacterWindow {
       doc.close();
       return;
     }
+    applyApprovedWindowLook(doc, 'character', currentSeason());
     this.doc = doc;
     if (!doc.seasonNine) addWebStyle(doc, WEB_CSS);
+    else addWebStyle(doc, '#panel.s9-frame .chainfo-btn-masterlevel { left: 204px !important; max-width: 96px !important; padding: 0 3px !important; overflow: hidden !important; text-overflow: ellipsis !important; }');
     doc.host.style.zIndex = '28';
     const panel = doc.$('#panel');
     this.panel = panel;
@@ -466,10 +473,10 @@ export class CharacterWindow {
       }
       return frame.right - margin * scale - element.getBoundingClientRect().left;
     };
-    fit('.exp-label', () => 52 * scale, 5);
+    fit('.exp-label', () => 58 * scale, 5);
     fit('.exp-text', toRight(SUMMARY_MARGIN), 4);
     fit('.point-probability-text, .point-text, .kills-text', toRight(SUMMARY_MARGIN));
-    fit('.attr-label', () => 68 * scale);
+    fit('.attr-label', () => 62 * scale);
     fit('#name', () => 128 * scale, 7.2);
     for (const row of panel.querySelectorAll<HTMLElement>('.attr-lines .attr-row')) {
       const lab = row.querySelector<HTMLElement>('.attr-row-lab');
@@ -614,9 +621,10 @@ export class CharacterWindow {
     model.master_level_enabled = realmFeatures().masterLevel && this.masterLevelEnabled();
     this.syncRealmFeatures();
     model.pk_level = this.options.pkLevel?.() ?? PVP_NEUTRAL;
-    const names = CLASS_NAMES[classIndex] ?? CLASS_NAMES[0];
-    const className = names[Math.min(Math.max(this.options.classLevel ?? 1, 1), 3) - 1];
-    model.classname_text = `(${localText(className)})`;
+    const rawClass = typeof this.options.classNumber === 'number'
+      ? this.options.classNumber
+      : (classIndex << 2) | (this.options.classLevel === 3 ? 1 : this.options.classLevel === 2 ? 2 : 0);
+    model.classname_text = `(${classDisplayName(rawClass, classIndex)})`;
     if (this.options.serverName) {
       model.servername_text = this.options.serverName;
       const wave = Math.sin(performance.now() * 0.001);

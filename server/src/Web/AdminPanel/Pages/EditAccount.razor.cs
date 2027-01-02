@@ -212,12 +212,27 @@ public partial class EditAccount : EditBase
             before,
             this.ServiceProvider.GetService(typeof(IDataSource<GameConfiguration>)) as IDataSource<GameConfiguration>).ConfigureAwait(true);
 
+        await ValidateCharacterSlotsAsync(
+            context,
+            account,
+            before,
+            this.ServiceProvider.GetService(typeof(IDataSource<GameConfiguration>)) as IDataSource<GameConfiguration>).ConfigureAwait(true);
+
         var gift = before.GiftsIn(account);
         if (gift.NewItems.Count == 0 && gift.ImprovedItems.Count == 0 && gift.Raised.Count == 0)
         {
-            var plain = await base.SaveContextAsync(context).ConfigureAwait(true);
-            this._snapshot = AccountSnapshot.Take(account);
-            return plain;
+            try
+            {
+                var plain = await base.SaveContextAsync(context).ConfigureAwait(true);
+                this._snapshot = AccountSnapshot.Take(account);
+                return plain;
+            }
+            catch (Exception ex) when (IsCharacterSlotUniqueViolation(ex))
+            {
+                throw new HostVisibleException(L(
+                    "That character slot is already used by another character on this account. Refresh the page and try again.",
+                    "Ô nhân vật đó đã được dùng bởi nhân vật khác trong tài khoản này. Hãy tải lại trang rồi thử lại."));
+            }
         }
 
         var actor = await this.Executor.RequireAsync(AdminRoles.Administrator, default).ConfigureAwait(true);
@@ -271,7 +286,16 @@ public partial class EditAccount : EditBase
                 }
 
                 var saveDiff = RawEditorAudit.BuildBoundedDiff(context.GetPendingChanges() ?? [], 14500);
-                saved = await context.SaveChangesAsync().ConfigureAwait(true);
+                try
+                {
+                    saved = await context.SaveChangesAsync().ConfigureAwait(true);
+                }
+                catch (Exception ex) when (IsCharacterSlotUniqueViolation(ex))
+                {
+                    throw new HostVisibleException(L(
+                        "That character slot is already used by another character on this account. Refresh the page and try again.",
+                        "Ô nhân vật đó đã được dùng bởi nhân vật khác trong tài khoản này. Hãy tải lại trang rồi thử lại."));
+                }
                 if (saved)
                 {
                     // K4: a new item gets its admin-made origin; an improved item keeps its origin and gets an admin edit in its trace.
@@ -367,6 +391,106 @@ public partial class EditAccount : EditBase
         }
     }
 
+    /// <summary>
+    /// Validates only newly added characters and characters whose <see cref="Character.CharacterSlot"/> changed,
+    /// so accounts with legacy out-of-range or unrepairable duplicate slots can still save unrelated changes.
+    /// Allows swapping slots between two characters held by this page in one save.
+    /// </summary>
+    internal static async Task ValidateCharacterSlotsAsync(
+        IContext context,
+        Account account,
+        AccountSnapshot before,
+        IDataSource<GameConfiguration>? configSource)
+    {
+        var maxSlots = 5;
+        if (configSource is not null)
+        {
+            var gameConfig = await configSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(true);
+            if (gameConfig is not null && gameConfig.MaximumCharactersPerAccount > 0)
+            {
+                maxSlots = gameConfig.MaximumCharactersPerAccount;
+            }
+        }
+
+        // Only check new characters or characters whose slot was changed on this page.
+        var toValidate = account.Characters
+            .Where(c => !before.TryGetOriginalCharacterSlot(c, out var originalSlot) || c.CharacterSlot != originalSlot)
+            .ToList();
+        if (toValidate.Count == 0)
+        {
+            return;
+        }
+
+        // Build the set of slots held by all unchanged/swapped characters currently on the page.
+        var pageOriginalSlots = before.GetAllOriginalCharacterSlots();
+        var seenOnPage = new Dictionary<byte, Character>();
+        foreach (var existing in account.Characters)
+        {
+            if (!seenOnPage.TryAdd(existing.CharacterSlot, existing))
+            {
+                // Only reject when at least one of the colliding characters is new or changed.
+                var other = seenOnPage[existing.CharacterSlot];
+                if (toValidate.Contains(existing) || toValidate.Contains(other))
+                {
+                    throw new HostVisibleException(L(
+                        $"Character slot {existing.CharacterSlot} is already used by another character on this account.",
+                        $"Ô nhân vật {existing.CharacterSlot} đã được dùng bởi nhân vật khác trong tài khoản này."));
+                }
+            }
+        }
+
+        IReadOnlyList<byte>? persistedSlots = null;
+        if (context is IPlayerContext slotPlayerContext)
+        {
+            persistedSlots = await slotPlayerContext.GetUsedCharacterSlotsAsync(account.GetId()).ConfigureAwait(true);
+        }
+
+        foreach (var character in toValidate)
+        {
+            if (character.CharacterSlot >= maxSlots)
+            {
+                throw new HostVisibleException(L(
+                    $"Character slot {character.CharacterSlot} for '{character.Name}' is outside the allowed range (0–{maxSlots - 1}).",
+                    $"Ô nhân vật {character.CharacterSlot} của '{character.Name}' vượt quá giới hạn cho phép (0–{maxSlots - 1})."));
+            }
+
+            if (persistedSlots is not null && persistedSlots.Contains(character.CharacterSlot))
+            {
+                if (pageOriginalSlots.Contains(character.CharacterSlot))
+                {
+                    var isDeletedInSameSave = before.IsSlotFromDeletedCharacter(account, character.CharacterSlot);
+                    if (isDeletedInSameSave)
+                    {
+                        throw new HostVisibleException(L(
+                            "Save the deletion first, then move another character into that slot.",
+                            "Hãy lưu việc xóa nhân vật trước, rồi mới chuyển nhân vật khác vào ô đó."));
+                    }
+
+                    throw new HostVisibleException(L(
+                        "Swapping character slots in one save is not supported. Move one character to a free slot first, save, then move the other.",
+                        "Không thể đổi chỗ ô nhân vật trong cùng một lần lưu. Hãy chuyển một nhân vật sang ô trống trước, lưu lại, rồi mới chuyển nhân vật kia."));
+                }
+
+                throw new HostVisibleException(L(
+                    $"Character slot {character.CharacterSlot} is already used by another character on this account.",
+                    $"Ô nhân vật {character.CharacterSlot} đã được dùng bởi nhân vật khác trong tài khoản này."));
+            }
+        }
+    }
+
+    private static bool IsCharacterSlotUniqueViolation(Exception ex)
+    {
+        for (var current = ex; current is not null; current = current.InnerException)
+        {
+            if (current.Message.Contains("ux_character_account_slot", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
@@ -376,11 +500,20 @@ public partial class EditAccount : EditBase
         private readonly Dictionary<Item, ItemState> _items = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<string, double> _values = new(StringComparer.Ordinal);
         private readonly Dictionary<Character, string> _characterNames = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<Character, byte> _characterSlots = new(ReferenceEqualityComparer.Instance);
 
         public string LoginName { get; private set; } = string.Empty;
 
         public bool TryGetOriginalCharacterName(Character character, out string name)
             => this._characterNames.TryGetValue(character, out name!);
+
+        public bool TryGetOriginalCharacterSlot(Character character, out byte slot)
+            => this._characterSlots.TryGetValue(character, out slot);
+
+        public HashSet<byte> GetAllOriginalCharacterSlots() => [.. this._characterSlots.Values];
+
+        public bool IsSlotFromDeletedCharacter(Account currentAccount, byte slot)
+            => this._characterSlots.Any(kvp => kvp.Value == slot && !currentAccount.Characters.Contains(kvp.Key));
 
         public static AccountSnapshot Take(Account account)
         {
@@ -391,6 +524,7 @@ public partial class EditAccount : EditBase
             foreach (var character in account.Characters)
             {
                 snapshot._characterNames[character] = character.Name;
+                snapshot._characterSlots[character] = character.CharacterSlot;
             }
 
             foreach (var item in Items(account))

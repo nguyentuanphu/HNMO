@@ -7,7 +7,30 @@ import { dockedRowScale, framedTop } from './nativeText.js';
 import { seasonNineFrame, seasonNinePart, seasonNinePicture } from './seasonNinePictures.js';
 
 /** The windows the web draws from their frames so far; any other keeps the look it has. */
-const DOCUMENTS = new Set(['my_inventory', 'inventory_extension', 'storage', 'storage_ext', 'npc_shop', 'trade', 'mix_inventory', 'my_shop', 'purchase_shop', 'character_info', 'main_frame', 'chat_input', 'party_info', 'guild_info', 'guild_make', 'friend_shell', 'move_command', 'generic_confirm_dialog', 'my_quest_info', 'npc_dialogue', 'quest_progress', 'pet_info', 'gens_ranking', 'command_window', 'option_window', 'blood_castle_enter', 'empire_guardian_enter', 'duel_watch', 'duel_window', 'lucky_coin', 'master_level', 'master_level_band', 'mu_helper_config', 'mu_helper_skill_picker', 'pentagram_window', 'sys_menu', 'gateman']);
+const DOCUMENTS = new Set(['my_inventory', 'inventory_extension', 'storage', 'storage_ext', 'npc_shop', 'trade', 'mix_inventory', 'my_shop', 'purchase_shop', 'character_info', 'main_frame', 'chat_input', 'party_info', 'guild_info', 'guild_make', 'friend_shell', 'move_command', 'generic_confirm_dialog', 'my_quest_info', 'npc_dialogue', 'quest_progress', 'pet_info', 'gens_ranking', 'command_window', 'option_window', 'blood_castle_enter', 'empire_guardian_enter', 'duel_watch', 'duel_window', 'lucky_coin', 'master_level', 'master_level_band', 'mu_helper_config', 'mu_helper_skill_picker', 'pentagram_window', 'server_select', 'sys_menu', 'gateman']);
+
+/** Windows without a dedicated Season 9 RML frame that receive the shared Season 9 look via syncSeasonNineLook. */
+export const SEASON_NINE_LOOK_DOCUMENTS = new Set([
+  'generic_menu_dialog',
+  'window_menu',
+  'message_box_view',
+  'chat_command',
+  'npc_quest',
+  'lucky_item',
+  'in_game_shop',
+  'devil_square_enter',
+  'kanturu_enter',
+  'cursed_temple_enter',
+  'hnmo_community',
+  'hnmo_gift_codes',
+  'hnmo_guild_levels',
+  'hnmo_missions',
+  'hnmo_onboarding',
+  'hnmo_perf_report',
+  'hnmo_top_races',
+  'hnmo_world_bosses',
+  'reconnect_dialog',
+]);
 
 export const SEASON_NINE_CANVAS_HEIGHT = 768;
 /** One unit of the frames' canvas (768 high) in reference pixels (480 high). */
@@ -452,9 +475,8 @@ export function fitSeasonNineTexts(root: ParentNode): void {
     const text = words.textContent?.trim() ?? '';
     if (!text || element.offsetParent === null) continue;
     const style = getComputedStyle(element);
-    const state = `${text}|${element.clientWidth}|${style.fontFamily}|${document.fonts?.status ?? ''}`;
-    if (fitted.get(element) === state) continue;
-    fitted.set(element, state);
+    const preState = `${text}|${element.clientWidth}|${element.style.fontSize}|${style.fontFamily}|${document.fonts?.status ?? ''}`;
+    if (fitted.get(element) === preState) continue;
 
     const rawField = Number(element.dataset.s9Fit);
     const minFloor = parseFloat(style.getPropertyValue('--s9-min-font')) || 0;
@@ -473,9 +495,11 @@ export function fitSeasonNineTexts(root: ParentNode): void {
       const size = Math.min(height * 0.38, field * (element.clientWidth - 2 * side) / Math.max(width(lines[0]), width(lines[1])));
       if (size > oneLine * 1.1) {
         Object.assign(element.style, { padding: `${px(height * 0.08)} ${px(side)} 0`, fontSize: px(size), lineHeight: px(height * 0.42), whiteSpace: 'normal' });
+        fitted.set(element, `${text}|${element.clientWidth}|${element.style.fontSize}|${style.fontFamily}|${document.fonts?.status ?? ''}`);
         continue;
       }
     }
     Object.assign(element.style, { fontSize: px(oneLine), lineHeight: px(Math.round(field * 1.15)), whiteSpace: 'nowrap' });
+    fitted.set(element, `${text}|${element.clientWidth}|${element.style.fontSize}|${style.fontFamily}|${document.fonts?.status ?? ''}`);
   }
 }

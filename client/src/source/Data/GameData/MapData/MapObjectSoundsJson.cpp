@@ -296,7 +296,7 @@ void ValidateMapObjectSoundFiles(std::span<const MapObjectSound> sounds, const s
 {
     for (size_t entry = 0; entry < sounds.size(); ++entry)
     {
-        if (!Monsters::IsInClientFolder(sounds[entry].file))
+        if (!Monsters::IsSoundInClientFolder(sounds[entry].file))
         {
             AddIssue(issues, ItemDataIssueSeverity::Warning, source,
                      MapObjectSoundField(entry, std::string(Keys::Sound) + "." + Keys::File),

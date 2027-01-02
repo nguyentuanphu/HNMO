@@ -92,7 +92,8 @@ namespace mu::ui::window
         Rml::String add, remove, save, init, closeTip;
         Rml::String extrasBagFull, extrasOutPotions, extrasPotionsBuy, extrasSellJunk, tripToTown;
         Rml::String extrasStopMinutes, extrasAlertDeath, extrasAlertBagFull, extrasHint;
-        Rml::String uapUseMana, uapManaPct, uapManaBuy, uapUseSd, uapSdPct, uapRetreatHp, uapAutoReturn, uapShowHud;
+        Rml::String uapUseMana, uapManaPct, uapManaBuy, uapUseSd, uapSdPct, uapRetreatHp, uapAutoReturn;
+        Rml::String uapAutoReset, uapAfkSummary;
         Rml::String uapSparkle, uapBossFocus, uapTargetPriority, uapRareDrops, uapDepositJewels;
         Rml::String uapPatrol, uapPatrolIdle, uapAddSpot, uapClearSpots;
         Rml::String uapAutoReset, uapAfkSummary, uapAutoStat, uapAntiPkRetreat, uapAutoMapProgression, uapAutoJoinEvents;
@@ -140,7 +141,10 @@ namespace mu::ui::window
         Rml::String sdThreshold = "0";
         Rml::String retreatHp = "0";
         bool autoReturnDeath = false;
-        bool showHud = false;
+        bool autoReset = false;
+        bool allowAutoReset = false;
+        bool afkSummary = true;
+        bool allowAfkSummary = false;
         bool sparkleGuide = false;
         bool bossFocus = false;
         Rml::String targetPriorityLabel;

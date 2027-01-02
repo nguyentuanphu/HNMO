@@ -51,6 +51,8 @@ public class SeasonDataTests
     [TestCase("Monster/Monster01.bmd", true)]
     [TestCase("Local/Item.bmd", false)]
     [TestCase("Interface/x.ozj", false)]
+    [TestCase("Interface/GFx/NaviMap/Navimap01.png", true)]
+    [TestCase("Interface/GFx/x.ozj", false)]
     public void TheSeasonPackAnswersOnlyForTheWorld(string path, bool expected)
     {
         Assert.That(SeasonData.IsSeasonFolder(path), Is.EqualTo(expected));

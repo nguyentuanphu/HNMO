@@ -141,15 +141,12 @@ test('the texts fit their boxes', async ({ page }) => {
     await page.keyboard.press(key);
     await page.waitForTimeout(1_000);
   }
-  // The auto play window's 1-page accordion sections.
+  // The auto play window's tabs.
   await page.keyboard.press('z');
   const helperCfg = page.locator('.rml-mu_helper_config');
   if (await helperCfg.first().waitFor({ state: 'attached', timeout: 20_000 }).then(() => true, () => false)) {
-    for (const sec of ['buffs', 'recovery', 'loot', 'patrol', 'stats']) {
-      const section = helperCfg.locator(`[data-ap-section="${sec}"]`);
-      if (await section.evaluate((el) => el.classList.contains('collapsed'))) {
-        await helperCfg.locator(`[data-ap-toggle-sec="${sec}"]`).click();
-      }
+    for (const [tab, sec] of [[1, 'buffs'], [1, 'recovery'], [2, 'loot'], [3, 'patrol'], [3, 'stats'], [4, 'presets']] as const) {
+      await helperCfg.locator(`[data-ap-tab="${tab}"]`).click();
       await check(page, `mu_helper_config-${sec}`);
     }
   }

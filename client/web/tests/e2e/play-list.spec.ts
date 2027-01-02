@@ -41,6 +41,7 @@ import {
   type SeasonColumn,
 } from './liveHelpers.js';
 import { requireIsolatedDemo, test } from './server-config-fixture.js';
+import { pickServerInStage } from './serverChoice.js';
 
 const HANZO_BLACKSMITH = 251; // Lorencia (116, 141)
 const VAULT_KEEPER = 240;     // Lorencia Safety Guardian (144, 113)
@@ -72,17 +73,7 @@ async function loginToRealm(page: Page, account: string, realm: SeasonColumn): P
   await page.fill('#username', account);
   await page.fill('#password', account);
   await page.click('button.primary');
-  await page.waitForSelector('.season-column .choice, #servers .choice, #characters .choice', { timeout: 120_000 });
-
-  if (realm === 's6') {
-    const s6 = page.locator('.season-s6 .choice').first();
-    if (await s6.isVisible().catch(() => false)) await s6.click();
-    else await page.locator('#servers .choice').first().click();
-  } else {
-    const col = page.locator(`.season-${realm} .choice`).first();
-    await expect(col, `realm column .season-${realm} must be open`).toBeVisible({ timeout: 90_000 });
-    await col.click();
-  }
+  await pickServerInStage(page, { season: realm });
   await page.waitForSelector('#characters .choice', { timeout: 120_000 });
 }
 

@@ -19,6 +19,7 @@ using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.JSInterop;
@@ -217,6 +218,12 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
         await base.SetParametersAsync(parameters).ConfigureAwait(true);
     }
 
+    /// <summary>Gets a value indicating whether the requested entity was not found.</summary>
+    protected bool IsNotFound => this._loadingState == DataLoadingState.NotFound;
+
+    /// <summary>Gets a value indicating whether the requested entity is still loading.</summary>
+    protected bool IsLoading => this._loadingState is DataLoadingState.NotLoadedYet or DataLoadingState.LoadingStarted or DataLoadingState.Loading;
+
     /// <inheritdoc />
     protected override async Task OnParametersSetAsync()
     {
@@ -313,6 +320,9 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
         return await this.SaveContextAsync(context).ConfigureAwait(true);
     }
 
+    /// <summary>Gets the restart-required domain to mark when this editor saves changes, or <see langword="null"/> if saving does not require a restart.</summary>
+    protected virtual RestartRequiredDomain? PendingRestartDomainOnSave => null;
+
     /// <summary>
     /// Saves the changes.
     /// </summary>
@@ -355,6 +365,11 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
 
                 await this.RemoveEmptyItemsAsync(context).ConfigureAwait(true);
                 var success = await this.SaveContextAsync(context).ConfigureAwait(true);
+                if (success && this.PendingRestartDomainOnSave is { } restartDomain)
+                {
+                    this.ServiceProvider.GetService<IPendingRestartCoordinator>()?.MarkRestartRequired("default", restartDomain);
+                }
+
                 var text = success ? Resources.SavedChanges : Resources.NoChangesToSave;
                 this.ToastService.ShowSuccess(text);
             }

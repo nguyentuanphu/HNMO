@@ -5,6 +5,7 @@
 import { test, expect } from '@playwright/test';
 import { expectNoPageErrors } from './helpers.js';
 import net from 'node:net';
+import { pickServerInStage } from './serverChoice.js';
 
 interface LiveGame {
   chat: { entries: { text: string }[] };
@@ -33,8 +34,7 @@ test('a new character gets the starter kit and the guide opens by itself', async
   await page.fill('#username', account);
   await page.fill('#password', account);
   await page.click('button.primary');
-  await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
-  if (await page.isVisible('#servers .choice')) await page.click('#servers .choice >> nth=0');
+  await pickServerInStage(page);
   await page.waitForSelector('#characters .choice', { timeout: 60_000 });
   const create = page.locator('#characters .choice', { hasText: 'Create a character' });
   test.skip(!(await create.count()), `${account} has no free character slot.`);

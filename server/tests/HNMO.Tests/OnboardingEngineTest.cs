@@ -433,6 +433,117 @@ public class OnboardingEngineTest
         Assert.That(publicDocument.RootElement.GetProperty("steps")[0].GetProperty("titleVi").GetString(), Is.EqualTo("Nói chuyện với một thương nhân"));
     }
 
+    /// <summary>Without a cash shop, the guide leaves its step out and still ends with the final gift.</summary>
+    [Test]
+    public void WithoutCashShopItsStepIsLeftOut()
+    {
+        var engine = CreateEngine(ShopGuide());
+        engine.IsCashShopAvailable = false;
+        engine.See("a", "acc", "A", Now, 1, Now);
+
+        var advance = engine.Report("a", OnboardingStepKind.KillMonsters, 1, null, Now);
+        Assert.That(advance.Finished, Is.True);
+        Assert.That(engine.Owed("a").Sum(o => o.Zen), Is.EqualTo(500), "The final gift, once.");
+        Assert.That(engine.CurrentStep("a"), Is.Null);
+        Assert.That(StepIds(engine, "a"), Is.EqualTo(new[] { "kill" }));
+
+        engine.IsCashShopAvailable = true;
+        engine.See("b", "acc2", "B", Now, 1, Now);
+        Assert.That(engine.Report("b", OnboardingStepKind.KillMonsters, 1, null, Now).Finished, Is.False);
+        Assert.That(engine.CurrentStep("b")!.Id, Is.EqualTo("shop"));
+    }
+
+    /// <summary>A character which waits at the shop step when the shop is closed gets the final gift once, not a step it can't do.</summary>
+    [Test]
+    public void ClosingTheCashShopEndsAGuideWhichWaitsForIt()
+    {
+        var engine = CreateEngine(ShopGuide());
+        engine.See("a", "acc", "A", Now, 1, Now);
+        engine.Report("a", OnboardingStepKind.KillMonsters, 1, null, Now);
+        Assert.That(engine.CurrentStep("a")!.Id, Is.EqualTo("shop"));
+
+        engine.IsCashShopAvailable = false;
+        var facts = new OnboardingFacts(1, 0, 0, 0, false, 0, 0, false);
+        Assert.That(engine.Check("a", facts, Now).Finished, Is.True);
+        Assert.That(engine.Check("a", facts, Now).Any, Is.False);
+        Assert.That(engine.Owed("a").Sum(o => o.Zen), Is.EqualTo(500));
+    }
+
+    /// <summary>A character which opened the shop before it was closed keeps the step in its list, and nothing is given twice.</summary>
+    [Test]
+    public void TheShopStepWhichWasDoneStaysInTheList()
+    {
+        var engine = CreateEngine(ShopGuide());
+        engine.See("a", "acc", "A", Now, 1, Now);
+        engine.Report("a", OnboardingStepKind.KillMonsters, 1, null, Now);
+        Assert.That(engine.Report("a", OnboardingStepKind.OpenCashShop, 1, null, Now).Finished, Is.True);
+
+        engine.IsCashShopAvailable = false;
+        Assert.That(StepIds(engine, "a"), Is.EqualTo(new[] { "kill", "shop" }));
+        Assert.That(engine.Check("a", new OnboardingFacts(1, 0, 0, 0, false, 0, 0, false), Now).Any, Is.False);
+        Assert.That(engine.Owed("a").Sum(o => o.Zen), Is.EqualTo(500));
+    }
+
+    /// <summary>The website lists the shop step, in English and Vietnamese, only where the shop is open.</summary>
+    /// <param name="isOpen">Whether the cash shop is open.</param>
+    [Test]
+    public void TheWebsiteListsTheShopStepOnlyWithAShop([Values] bool isOpen)
+    {
+        using var document = JsonDocument.Parse(OnboardingStateWriter.WritePublic(new OnboardingConfiguration(), isCashShopAvailable: isOpen));
+        var steps = document.RootElement.GetProperty("steps").EnumerateArray().ToList();
+        Assert.That(steps.Count(s => s.GetProperty("titleEn").GetString() == "Open the cash shop"), Is.EqualTo(isOpen ? 1 : 0));
+        Assert.That(steps.Count(s => s.GetProperty("titleVi").GetString() == "Mở cửa hàng xu"), Is.EqualTo(isOpen ? 1 : 0));
+    }
+
+    /// <summary>The kit tells of its buff only when the item gives one, as when the kit is handed out.</summary>
+    /// <param name="isActive">Whether the item is switched on.</param>
+    /// <param name="hasBoost">Whether its effect changes something.</param>
+    [Test]
+    public void TheBuffIsToldOnlyWhenItIsGiven([Values] bool isActive, [Values] bool hasBoost)
+    {
+        var effect = new HNMO.Persistence.BasicModel.MagicEffectDefinition();
+        if (hasBoost)
+        {
+            effect.PowerUpDefinitions.Add(new HNMO.Persistence.BasicModel.PowerUpDefinition
+            {
+                TargetAttribute = HNMO.GameLogic.Attributes.Stats.TotalStrength,
+                Boost = new HNMO.Persistence.BasicModel.PowerUpDefinitionValue(),
+            });
+        }
+
+        var game = new HNMO.Persistence.BasicModel.GameConfiguration();
+        game.Items.Add(new HNMO.Persistence.BasicModel.ItemDefinition { Group = 13, Number = 43, IsActive = isActive, ConsumeEffect = effect });
+        bool HasBuff(short group, short number) => StarterKitBuffConfiguration.FindEffect(game, group, number) is not null;
+
+        var engine = CreateEngine(new OnboardingConfiguration());
+        engine.See("a", "acc", "A", Now, 1, Now);
+        engine.TakeStarterKit("a", "acc", 4, Now);
+        using var state = JsonDocument.Parse(OnboardingStateWriter.WriteState(engine, "a", null, null, true, 4, null, HasBuff));
+        using var website = JsonDocument.Parse(OnboardingStateWriter.WritePublic(engine.Configuration, (_, _) => "Seal", hasBuff: HasBuff));
+        var minutes = isActive && hasBoost ? 60 : 0;
+        Assert.That(state.RootElement.GetProperty("kit").GetProperty("buffMinutes").GetInt32(), Is.EqualTo(minutes));
+        Assert.That(state.RootElement.GetProperty("owed")[0].GetProperty("buffMinutes").GetInt32(), Is.EqualTo(minutes));
+        Assert.That(website.RootElement.GetProperty("kit").GetProperty("buffMinutes").GetInt32(), Is.EqualTo(minutes));
+        Assert.That(
+            website.RootElement.GetProperty("kit").TryGetProperty("buffName", out var name) ? name.GetString() : null,
+            Is.EqualTo(minutes > 0 ? "Seal" : null));
+    }
+
+    private static OnboardingConfiguration ShopGuide()
+    {
+        var configuration = Configuration(
+            new OnboardingStep { Id = "kill", Kind = OnboardingStepKind.KillMonsters, Target = 1 },
+            new OnboardingStep { Id = "shop", Kind = OnboardingStepKind.OpenCashShop, Target = 1, Optional = true });
+        configuration.FinalReward = new MissionReward { Zen = 500 };
+        return configuration;
+    }
+
+    private static List<string?> StepIds(OnboardingEngine engine, string characterId)
+    {
+        using var document = JsonDocument.Parse(OnboardingStateWriter.WriteState(engine, characterId, null, null, false, 0, null));
+        return document.RootElement.GetProperty("steps").EnumerateArray().Select(s => s.GetProperty("id").GetString()).ToList();
+    }
+
     /// <summary>OnboardingEngine.Copy (used by KitItemsOf) preserves StatsFirst.</summary>
     [Test]
     public void OnboardingEngineCopyPreservesStatsFirst()

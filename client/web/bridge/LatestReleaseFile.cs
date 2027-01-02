@@ -14,6 +14,7 @@
 // an update manifest or an integrity list (both signed without a prefix), and theirs never verifies as a latest file.
 using System.Globalization;
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 
 /// <summary>A checked latest file.</summary>
@@ -21,7 +22,7 @@ using System.Text.Json;
 /// <param name="ReleaseDate">Its release date (yyyy-MM-dd).</param>
 /// <param name="NotesEn">Short English notes.</param>
 /// <param name="NotesVi">Short Vietnamese notes.</param>
-internal sealed record LatestRelease(string Version, string ReleaseDate, string NotesEn, string NotesVi);
+internal sealed record LatestRelease(string Version, string ReleaseDate, string NotesEn, string NotesVi, bool TestVersion = false);
 
 /// <summary>Reads and checks the latest file.</summary>
 internal static class LatestReleaseFile
@@ -267,5 +268,128 @@ internal static class LatestReleaseFile
     {
         var value = (text ?? string.Empty).Trim();
         return value.Length <= MaxNotesLength ? value : value[..MaxNotesLength];
+    }
+
+    /// <summary>
+    /// Asks the Hub's <c>POST /api/update-check</c> for a waiting trial release (linked tester hosts only),
+    /// returning a verified <see cref="LatestRelease"/> with <see cref="LatestRelease.TestVersion"/> when one is
+    /// offered, <c>(null, problem, true)</c> when a signed trial offer fails verification, <c>(null, null, true)</c>
+    /// when the Hub answered with no trial, or <c>(null, null, false)</c> when the Hub did not answer.
+    /// </summary>
+    public static async Task<(LatestRelease? Release, string? Problem, bool HubAnswered)> FetchTrialAsync(
+        HttpClient http,
+        string updateCheckUrl,
+        object requestBody,
+        UpdateTrust trust,
+        string currentVersion,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(updateCheckUrl))
+        {
+            return (null, null, false);
+        }
+
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            using var response = await http.PostAsJsonAsync(updateCheckUrl, requestBody, timeout.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return (null, null, false);
+            }
+
+            var json = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+            var release = ParseTrialRelease(json, trust, currentVersion, out var problem);
+            return (release, problem, true);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
+        {
+            return (null, null, false);
+        }
+    }
+
+    /// <summary>
+    /// Parses and verifies a <c>POST /api/update-check</c> response when <c>testVersion: true</c> is set,
+    /// requiring a valid trusted signature on <c>signedManifest</c> + <c>manifestSignature</c>.
+    /// </summary>
+    public static LatestRelease? ParseTrialRelease(string json, UpdateTrust trust, string currentVersion, out string? problem)
+    {
+        problem = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            if (!root.TryGetProperty("testVersion", out var tv) || tv.ValueKind != JsonValueKind.True)
+            {
+                return null;
+            }
+
+            string? Text(string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            var manifestVersion = Text("manifestVersion")?.Trim();
+            if (string.IsNullOrWhiteSpace(manifestVersion))
+            {
+                problem = "the trial release names no version";
+                return null;
+            }
+
+            var signedText = Text("signedManifest");
+            var signatureText = Text("manifestSignature");
+            if (string.IsNullOrWhiteSpace(signedText) || string.IsNullOrWhiteSpace(signatureText))
+            {
+                problem = SignatureProblemPrefix + "the trial release is not signed";
+                return null;
+            }
+
+            byte[] manifestBytes;
+            byte[] signatureBytes;
+            try
+            {
+                manifestBytes = Convert.FromBase64String(signedText);
+                signatureBytes = Convert.FromBase64String(signatureText);
+            }
+            catch (FormatException)
+            {
+                problem = SignatureProblemPrefix + "the trial manifest can't be read";
+                return null;
+            }
+
+            var sigProblem = trust.CheckSignature(manifestBytes, signatureBytes);
+            if (sigProblem is not null)
+            {
+                problem = SignatureProblemPrefix + sigProblem;
+                return null;
+            }
+
+            var parsed = ParsedManifest.TryParse(manifestBytes, out var manifestProblem);
+            if (parsed is null)
+            {
+                problem = SignatureProblemPrefix + (manifestProblem ?? "the trial manifest is invalid");
+                return null;
+            }
+
+            if (!string.Equals(parsed.Version, manifestVersion, StringComparison.Ordinal))
+            {
+                problem = SignatureProblemPrefix + $"the hub offers {manifestVersion} but the signed manifest is for {parsed.Version}";
+                return null;
+            }
+
+            if (!HnmoUpdater.IsNewer(parsed.Version, currentVersion))
+            {
+                return null;
+            }
+
+            var notes = Clip(Text("notes"));
+            return new LatestRelease(parsed.Version, string.Empty, notes, notes, TestVersion: true);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 }

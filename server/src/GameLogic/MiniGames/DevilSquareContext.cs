@@ -63,6 +63,7 @@ public sealed class DevilSquareContext : MiniGameContext
         var sortedFinishers = finishers
             .Select(this.GetGameStateOfFinisher)
             .WhereNotNull()
+            .Where(state => state.Player.Account?.IsBot != true)
             .OrderByDescending(state => state.Score)
             .ToList();
 
@@ -93,7 +94,8 @@ public sealed class DevilSquareContext : MiniGameContext
             reasonEn: $"Devil Square {this.Definition.GameLevel}",
             reasonVi: $"Quảng Trường Quỷ {this.Definition.GameLevel}").ConfigureAwait(false);
 
-        await this.SaveRankingAsync(sortedFinishers.Select(state => (state.Rank, state.Player.SelectedCharacter!, state.Score))).ConfigureAwait(false);
+        await this.SaveRankingAsync(sortedFinishers
+            .Select(state => (state.Rank, state.Player.SelectedCharacter!, state.Score))).ConfigureAwait(false);
         await base.GameEndedAsync(finishers).ConfigureAwait(false);
     }
 

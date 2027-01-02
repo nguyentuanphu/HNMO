@@ -9,6 +9,8 @@
 // code comes from the Discord integration's own messages (DiscordLinkCodeRequest F5 04, DiscordLinkCode F5 05).
 
 import { currentLanguage, onLanguageChange } from '../i18n.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { coinRewardsShown } from './coinRewards.js';
@@ -155,6 +157,7 @@ export class CommunityWindow {
       if (!this.wanted) { doc.close(); return; }
       this.doc = doc;
       doc.host.classList.add('hnmo-community');
+      if (currentSeason() === 'classic') applyApprovedWindowLook(doc, 'menu', 'classic');
       doc.host.setAttribute('role', 'dialog');
       doc.host.setAttribute('aria-label', tr('Community'));
       doc.root.addEventListener('pointerdown', (event) => event.stopPropagation());

@@ -359,7 +359,7 @@ public static class LicensedPlayerLimit
             DeveloperHub.RememberLicence(Encoding.UTF8.GetString(inUse));
         }
 
-        var enforced = FolderSeat.IsBlocked ? 0 : BoundForHost(derived, hasEntitlement);
+        var enforced = FolderSeat.IsBlocked ? 0 : BoundForHost(derived, hasEntitlement, limits.Reason);
         NotifyMaximumChanged(enforced);
         return enforced;
     }
@@ -411,7 +411,7 @@ public static class LicensedPlayerLimit
             }
         }
 
-        var effectiveCap = FolderSeat.IsBlocked ? 0 : BoundForHost(effective, hasEntitlement);
+        var effectiveCap = FolderSeat.IsBlocked ? 0 : BoundForHost(effective, hasEntitlement, limits.Reason);
         NotifyMaximumChanged(effectiveCap);
 
         // Without a seat the folder allows nobody; kept apart from the stored maximum, so a free seat gives it back.
@@ -461,13 +461,47 @@ public static class LicensedPlayerLimit
         var limits = EvaluateSource(nowUtc);
         lock (LimitSync)
         {
-            return FolderSeat.IsBlocked ? 0 : BoundForHost(Bound(_maximum, limits.Maximum), limits.HasEntitlement);
+            return FolderSeat.IsBlocked ? 0 : BoundForHost(Bound(_maximum, limits.Maximum), limits.HasEntitlement, limits.Reason);
         }
     }
 
-    /// <summary>A host without a linked account and without a licence has fewer places than the free plan.</summary>
-    private static int BoundForHost(int maximum, bool hasEntitlement)
-        => !hasEntitlement && HostFeatureSource.Current()?.PlayerLimit is { } limit ? Math.Min(maximum, limit) : maximum;
+    /// <summary>
+    /// Applies the signed Hub limits for hosts without a paid licence:
+    /// <see cref="HostFeatureRules.PlayerLimit"/> only ever lowers; <see cref="HostFeatureRules.ReferralPlayerCap"/>
+    /// (separate signed field <c>referralPlayers</c>) raises ONLY an ordinary free linked host
+    /// (<see cref="EntitlementReason.NoLicence"/> with no own lower limit below <see cref="DefaultMaximum"/>)
+    /// up to at most 25. Missing, expired, invalid signatures, or <see cref="EntitlementReason.PackageChanged"/>
+    /// never get raised.
+    /// </summary>
+    internal static int BoundForHost(int maximum, bool hasEntitlement, EntitlementReason reason = EntitlementReason.NoLicence)
+        => BoundForHostWithRules(maximum, hasEntitlement, HostFeatureSource.Current(), reason);
+
+    /// <summary>Pure helper tested directly for all Row 49 referral player limit edge cases.</summary>
+    internal static int BoundForHostWithRules(
+        int maximum,
+        bool hasEntitlement,
+        HostFeatureRules? rules,
+        EntitlementReason reason = EntitlementReason.NoLicence)
+    {
+        if (hasEntitlement || rules is null)
+        {
+            return maximum;
+        }
+
+        var effective = rules.PlayerLimit is { } limit ? Math.Min(maximum, limit) : maximum;
+        if (reason != EntitlementReason.NoLicence)
+        {
+            return effective;
+        }
+
+        // Never beat a lower limit the owner set on purpose (< DefaultMaximum).
+        if (rules.PlayerLimit is { } explicitCap && explicitCap < DefaultMaximum)
+        {
+            return effective;
+        }
+
+        return rules.ReferralPlayerCap is { } referralCap ? Math.Max(effective, referralCap) : effective;
+    }
 
     /// <summary>
     /// The limit in force. One that was derived here follows the licence in both directions, so it comes back by itself when the

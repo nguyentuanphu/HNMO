@@ -7,6 +7,8 @@
 // setUpEvents() wires them to the event state (game/events.ts) with one call from main.ts.
 
 import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import {
   bloodCastleEntry, devilSquareEntry, EventMatches, T,
   type EntryContent, type EventHero, type MatchResult, type TimerView,
@@ -90,6 +92,7 @@ export class EventEntryWindow {
     this.model.buttons = content.buttons.map((button) => ({ ...button }));
     const doc = await openDocument(kind === 'bloodCastle' ? 'blood_castle_enter' : 'devil_square_enter', this.model, { parent: document.body, scale: screenScale() });
     if (epoch !== this.openEpoch || this.kind !== kind || this.doc) { doc.close(); return; }
+    if (currentSeason() === 'classic') applyApprovedWindowLook(doc, 'menu', 'classic');
     this.doc = doc;
     doc.host.style.zIndex = '28';
     const panel = doc.$('#panel');

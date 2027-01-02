@@ -421,11 +421,16 @@ jobs:
           part = int(sys.argv[1])
           # Measured TRX durations (seconds) from CI run 52226855072.
           weights = {
+              "ReleasedHostDataPostgresTests": 1120,
+              "HostDataUpgradePostgresTests": 470,
+              "RealmsAtOncePostgresTests": 380,
+              "RealmBreaksPostgresTests": 320,
               "SplitSeasonSixReturnPostgresTests": 319,
               "RunningGameSettingsPostgresTests": 269,
               "BotTestRunPostgresTests": 219,
               "EscrowAuditT01ToT26PostgresTests": 182,
               "SeasonAccountContentsPostgresTests": 180,
+              "ManyRealmsConnectionLimitPostgreSqlTests": 100,
               "VipTransactionIntegrityPostgresTests": 98,
               "SecondaryPostgresStartupTests": 96,
               "SharedAccountAuthorityPostgresTests": 74,
@@ -453,6 +458,7 @@ jobs:
               "StarterCoinsPostgresTests": 34,
               "AssetOperationPostgresTests": 32,
               "LordsMixPostgreSqlTests": 30,
+              "SharedCoinManyRealmsPostgresTests": 30,
               "JewelBankSaveExceptionPostgresTests": 30,
               "ItemStatProfilesPostgreSqlTest": 29,
               "StorageOverflowPostgresTests": 29,

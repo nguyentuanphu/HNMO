@@ -552,34 +552,17 @@ DWORD GetCheckSum(WORD wKey)
 {
     wKey = DecryptCheckSumKey(wKey);
 
-    constexpr const wchar_t* kCheckSumFile = L"data\\local\\Gameguard.csr";
-    HANDLE hFile =
-        CreateFile(kCheckSumFile, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
-                   nullptr);
-    if (INVALID_HANDLE_VALUE == hFile)
+    // Spelled as on disk, for a file system which tells upper from lower case.
+    constexpr const wchar_t* kCheckSumFile = L"Data\\Local\\GameGuard.csr";
+    constexpr std::size_t kMaxCheckSumFileBytes = 64u * 1024u * 1024u;
+    std::vector<std::uint8_t> buffer;
+    if (!Data::SeasonData::ReadPakOrDiskBytes(kCheckSumFile, buffer) || buffer.empty() ||
+        buffer.size() > kMaxCheckSumFileBytes)
     {
         return (0);
     }
 
-    DWORD dwSizeHigh = 0;
-    const DWORD dwSize = GetFileSize(hFile, &dwSizeHigh);
-    constexpr DWORD kMaxCheckSumFileBytes = 64u * 1024u * 1024u;
-    if (dwSize == INVALID_FILE_SIZE || dwSizeHigh != 0 || dwSize == 0 || dwSize > kMaxCheckSumFileBytes)
-    {
-        CloseHandle(hFile);
-        return (0);
-    }
-
-    std::vector<BYTE> buffer(dwSize);
-    DWORD dwNumber = 0;
-    const BOOL readOk = ReadFile(hFile, buffer.data(), dwSize, &dwNumber, nullptr);
-    CloseHandle(hFile);
-    if (!readOk || dwNumber != dwSize)
-    {
-        return (0);
-    }
-
-    return GenerateCheckSum(buffer.data(), dwSize, wKey);
+    return GenerateCheckSum(buffer.data(), static_cast<DWORD>(buffer.size()), wKey);
 }
 
 BOOL GetFileVersion(wchar_t* lpszFileName, WORD* pwVersion)
@@ -2149,10 +2132,12 @@ void ReportClientStartupFailure(std::string_view phase, std::string_view detail)
 
         if (!failureReported.exchange(true, std::memory_order_acq_rel))
         {
-            const std::string locale = StartupLocale();
-            const std::string title = App::FormatStartupFailureTitle(locale);
-            const std::string message = App::FormatStartupFailureMessage(locale, phaseCopy, detailCopy);
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title.c_str(), message.c_str(), g_sdlWindow);
+            const std::string title = App::FormatStartupFailureTitle(StartupLocale());
+            const std::string message = App::FormatStartupFailureMessage(StartupLocale(), phaseCopy, detailCopy);
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
+                                     App::FormatStartupFailureTitle(StartupLocale()).c_str(),
+                                     message.c_str(),
+                                     g_sdlWindow);
         }
     }
     catch (...)
@@ -2476,9 +2461,11 @@ bool StartClient(char* szCmdLine)
     const FontSizes initialFontSizes = CalculateFontSizes();
     // Before Init, so the pipelines are built once, with the sample count of the configured look.
     App::SetActiveStartupPhase("InitSDLGpuRenderer");
-    const bool useAa = !GameConfig::GetInstance().GetOfficeCompatMode() &&
-                       Render::Look::PresetFeatures(GameConfig::GetInstance().GetLook()).antialiasing;
-    MuSetAntialiasingActive(useAa);
+    MuSetAntialiasingActive(Render::Look::PresetFeatures(GameConfig::GetInstance().GetLook()).antialiasing);
+    if (GameConfig::GetInstance().GetOfficeCompatMode())
+    {
+        MuSetAntialiasingActive(false);
+    }
     bool gpuOk = mu::InitSDLGpuRenderer(g_sdlWindow, selectedFontFamily, renderBackend,
                                         static_cast<float>(initialFontSizes.normal),
                                         static_cast<float>(initialFontSizes.big),

@@ -242,7 +242,7 @@ export class MasterLevel {
   private readonly waiting: Uint8Array[] = [];
   private readonly listeners = new Set<(change: MasterChange) => void>();
 
-  constructor(connection: Connection, private readonly classNumber: number, private readonly hero: MasterHero,
+  constructor(connection: Connection, private classNumber: number, private readonly hero: MasterHero,
     private readonly learned?: (skill: number, level: number) => void) {
     connection.onPacket((bytes) => this.handle(bytes));
     void loadMasterTreeData().then((data) => {
@@ -253,6 +253,13 @@ export class MasterLevel {
 
   get isMaster(): boolean {
     return isMasterClass(this.classNumber);
+  }
+
+  /** Updates the hero's class byte after an in-play class change quest (LegacyQuestReward 201/203). */
+  setClassNumber(classNumber: number): void {
+    if (this.classNumber === classNumber) return;
+    this.classNumber = classNumber;
+    this.changed('stats');
   }
 
   /** IsMasterExperienceActive: the HUD's experience bar shows the master experience. */

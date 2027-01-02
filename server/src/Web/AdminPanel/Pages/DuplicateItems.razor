@@ -20,6 +20,13 @@
 {
     <p>@Resources.Loading</p>
 }
+else if (this._loadFailed)
+{
+    <div class="alert alert-danger" role="alert" id="duplicate-load-failed">
+        @L("The duplicate items couldn't be read, so it isn't known whether there are any.", "Không đọc được danh sách đồ nhân bản, nên chưa biết có món nào hay không.")
+        <button type="button" class="btn btn-sm btn-outline-danger ms-2" title="@L("Read the list again", "Đọc lại danh sách")" @onclick="this.LoadAsync">@L("Try again", "Thử lại")</button>
+    </div>
+}
 else
 {
     <div class="mb-3">

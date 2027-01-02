@@ -139,10 +139,16 @@ public sealed class Live110WiringAndP2SecurityTests
             DateTimeOffset.UtcNow.AddHours(1),
             "Valid");
 
-        ClassicQuirksEvaluator.PolicyProviderOverride = () => enabledPolicy;
+        var policyReads = 0;
+        ClassicQuirksEvaluator.PolicyProviderOverride = () =>
+        {
+            policyReads++;
+            return enabledPolicy;
+        };
 
-        // Default persisted state (missing file) -> all toggles OFF.
+        // Default persisted state (missing file) -> all toggles OFF, and the hub's policy isn't read: this runs at every hit.
         Assert.That(ClassicQuirksEvaluator.IsCurrentToggleActive(static c => c.ClassicLegacyManaShield, "classic"), Is.False);
+        Assert.That(policyReads, Is.Zero);
 
         // Write persisted classicQuirks config as AdminPanel QuirksAndFunAdminService would.
         var json = JsonSerializer.Serialize(new

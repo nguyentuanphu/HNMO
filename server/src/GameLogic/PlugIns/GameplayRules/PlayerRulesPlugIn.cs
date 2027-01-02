@@ -10,7 +10,8 @@ using HNMO.PlugIns;
 
 /// <summary>
 /// Holds the host's rules for players: skills and quests which are switched off, the wait after a death,
-/// and whether Castle Siege skills (44, 45, 46, 57, 73, 74, 269) are allowed on ordinary maps (N84).
+/// whether Castle Siege skills (44, 45, 46, 57, 73, 74, 269) are allowed on ordinary maps (N84),
+/// and the additional experience for kills in quick succession.
 /// </summary>
 [PlugIn]
 [Display(Name = nameof(PlugInResources.PlayerRulesPlugIn_Name), Description = nameof(PlugInResources.PlayerRulesPlugIn_Description), ResourceType = typeof(PlugInResources))]
@@ -18,6 +19,8 @@ using HNMO.PlugIns;
 public sealed class PlayerRulesPlugIn :
     IFeaturePlugIn,
     IPlayerStateChangedPlugIn,
+    IExperienceCalculationPlugIn,
+    IAttackableGotKilledPlugIn,
     ISupportCustomConfiguration<PlayerRulesConfiguration>,
     ISupportDefaultCustomConfiguration
 {
@@ -69,6 +72,39 @@ public sealed class PlayerRulesPlugIn :
         {
             await SendCastleSiegeSkillRuleAsync(player).ConfigureAwait(false);
         }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask CalculateExperienceAsync(Player player, ExperienceCalculationArgs args)
+    {
+        if (this.Configuration is not { KillStreakExperienceEnabled: true }
+            || args.Experience < 1
+            || Arena.ArenaRules.Active
+            || args.KilledObject is not NPC.Monster { SummonedBy: null })
+        {
+            return;
+        }
+
+        var (kills, bonusPercent, isNewTier) = KillStreak.Of(player).Add(player.SelectedCharacter?.Name, DateTime.UtcNow);
+        args.Experience *= 1 + (bonusPercent / 100.0);
+        if (isNewTier && player.Account?.IsBot != true)
+        {
+            var isVi = string.Equals(player.Culture?.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            await player.ShowBlueMessageAsync(isVi
+                ? $"{kills} lần hạ quái liên tiếp: +{bonusPercent}% kinh nghiệm."
+                : $"{kills} kills in a row: +{bonusPercent}% experience.").ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask AttackableGotKilledAsync(IAttackable killed, IAttacker? killer)
+    {
+        if (killed is Player player)
+        {
+            KillStreak.Of(player).End();
+        }
+
+        return ValueTask.CompletedTask;
     }
 
     /// <inheritdoc />

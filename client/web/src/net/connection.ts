@@ -23,6 +23,34 @@ export type PacketHandler = (bytes: Uint8Array) => void;
 /** A relay that neither opens nor refuses within this time can't be reached. */
 const OPEN_TIMEOUT_MS = 15_000;
 
+/** Delays between automatic retries on a failed first connect (1 s, then 3 s). */
+export const FIRST_CONNECT_RETRY_DELAYS_MS = [1000, 3000] as const;
+
+/**
+ * Retries a first-connect attempt up to `delaysMs.length` times only on `ConnectionError`.
+ * Server refusals (wrong password, full server, ban, closed season) throw at once.
+ */
+export async function connectWithRetry<T>(
+  attempt: () => Promise<T>,
+  options?: {
+    delaysMs?: readonly number[];
+    sleep?: (ms: number) => Promise<void>;
+    onRetry?: (retryNumber: number) => void;
+  },
+): Promise<T> {
+  const delays = options?.delaysMs ?? FIRST_CONNECT_RETRY_DELAYS_MS;
+  const wait = options?.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  for (let i = 0; ; i++) {
+    try {
+      return await attempt();
+    } catch (error) {
+      if (!(error instanceof ConnectionError) || i >= delays.length) throw error;
+      options?.onRetry?.(i + 1);
+      await wait(delays[i]);
+    }
+  }
+}
+
 /** The server or the way to it is gone (the message is for the log; players get LOSS_TEXTS, connectionLoss.ts). */
 export class ConnectionError extends Error {
   constructor(message: string) {

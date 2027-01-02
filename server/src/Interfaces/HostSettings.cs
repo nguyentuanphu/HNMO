@@ -69,6 +69,12 @@ public sealed class HostSettings
     public bool ShowTailscaleToPlayers { get; set; }
 
     /// <summary>
+    /// Gets or sets until when the linked hub account may control this server; <see langword="null"/> (the default): not at all.
+    /// See <see cref="HubRemoteControlConsent"/>.
+    /// </summary>
+    public DateTimeOffset? HubRemoteControlUntilUtc { get; set; }
+
+    /// <summary>
     /// Gets or sets the theme of the server launcher: green, blue, gold, red or violet. The colours of <see cref="Brand"/> go before it.
     /// </summary>
     public string WindowTheme { get; set; } = "green";

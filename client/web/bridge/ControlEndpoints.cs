@@ -350,7 +350,8 @@ internal static class ControlEndpoints
         PortalOptions? portalOptions = null,
         RealmReadiness? readiness = null,
         HubLinkService? hubLinkService = null,
-        UpnpPortForwardingEngine? upnpService = null)
+        UpnpPortForwardingEngine? upnpService = null,
+        WebPak? webPak = null)
     {
         var saveDir = Path.GetFullPath(Path.Combine(contentRoot, options.SavePath));
         var setupMarker = Path.Combine(saveDir, "setup-complete.json");
@@ -1927,6 +1928,36 @@ internal static class ControlEndpoints
             getManagementAllowedPeers: LoadManagementAllowedPeers,
             getManagementPort: ResolveManagementPort);
 
+        async Task<UpdateReadinessCheck> EvaluateUpdateReadinessAsync(CancellationToken ct)
+        {
+            var status = await updater.StatusAsync(check: false, ct).ConfigureAwait(false);
+            var liveSettings = string.IsNullOrWhiteSpace(options.SettingsFilePath) ? null : HostSettingsStore.TryLoad(options.SettingsFilePath);
+            var adminUrls = HostUpdateWiring.ResolveAdminUrls(options, liveSettings);
+            var probeClient = app.Services.GetRequiredService<IHttpClientFactory>().CreateClient();
+            return await UpdateReadiness.EvaluateAsync(
+                saveDir,
+                status.DownloadBytes,
+                () => (TryGetAvailableFreeDiskBytes(saveDir, out var free), free),
+                databaseDirectory: Path.Combine(saveDir, "database"),
+                token => UpdateReadiness.ProbeDatabaseTcpAsync(options.DatabasePort, token),
+                token => UpdateReadiness.ProbeRunningPlayersAsync(probeClient, adminUrls, options.HostSetupToken, token),
+                restoreInProgress: (launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress || ControlOperations.IsRestoreInProgress,
+                backupInProgress: ControlOperations.IsBackupInProgress,
+                isHostLocked: launcher?.IsHostLocked ?? false,
+                ct).ConfigureAwait(false);
+        }
+
+        app.MapGet("/api/control/update/readiness", async (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            var readiness = await EvaluateUpdateReadinessAsync(ctx.RequestAborted).ConfigureAwait(false);
+            return Results.Ok(readiness);
+        });
+
         app.MapGet("/api/control/update", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
@@ -1944,11 +1975,21 @@ internal static class ControlEndpoints
             return Results.Ok(status);
         });
 
-        app.MapPost("/api/control/update", (HttpContext ctx) =>
+        app.MapPost("/api/control/update", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
             {
                 return Forbidden();
+            }
+
+            var readiness = await EvaluateUpdateReadinessAsync(ctx.RequestAborted).ConfigureAwait(false);
+            if (readiness.Blocked)
+            {
+                var combined = $"{readiness.MessageEn} / {readiness.MessageVi}";
+                var statusCode = string.Equals(readiness.MessageKey, "insufficientDiskSpace", StringComparison.Ordinal)
+                    ? StatusCodes.Status507InsufficientStorage
+                    : StatusCodes.Status409Conflict;
+                return Results.Json(new { ok = false, message = combined, messageKey = readiness.MessageKey, readiness }, statusCode: statusCode);
             }
 
             var (ok, message) = updater.Start(() =>
@@ -2107,6 +2148,8 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
+            // Whether error reports are sent is only decided on the Crash Watch page: an older copy must not turn them on.
+            req.AutoIncidentReportEnabled = MaintenanceSettings.Load(saveDir).AutoIncidentReportEnabled;
             MaintenanceSettings.Save(saveDir, req);
             launcher?.RotateLogsIfNeeded();
             var cfg = MaintenanceSettings.Load(saveDir);
@@ -2127,6 +2170,7 @@ internal static class ControlEndpoints
                 cfg.AutoRestartOnCrash,
                 cfg.MaxCrashRestartsPerHour,
                 cfg.CrashRestartDelaySeconds,
+                cfg.AutoIncidentReportEnabled,
             });
         });
 
@@ -2353,8 +2397,8 @@ internal static class ControlEndpoints
             {
                 var neededGb = Math.Max(0.1, requiredBytes / (1024.0 * 1024.0 * 1024.0));
                 var freeGb = Math.Max(0.0, availableBytes / (1024.0 * 1024.0 * 1024.0));
-                var en = $"Not enough free disk space on this drive ({freeGb:0.1} GB free; about {neededGb:0.1} GB needed). Free up some space and try again.";
-                var vi = $"Ổ đĩa không còn đủ dung lượng trống (còn {freeGb:0.1} GB; cần khoảng {neededGb:0.1} GB). Hãy dọn bớt dung lượng rồi thử lại.";
+                var en = $"Not enough free disk space on this drive ({freeGb:0.0} GB free; about {neededGb:0.0} GB needed). Free up some space and try again.";
+                var vi = $"Ổ đĩa không còn đủ dung lượng trống (còn {freeGb:0.0} GB; cần khoảng {neededGb:0.0} GB). Hãy dọn bớt dung lượng rồi thử lại.";
                 return Results.Json(
                     new
                     {
@@ -2822,8 +2866,8 @@ internal static class ControlEndpoints
                 }
 
                 var json = await response.Content.ReadAsStringAsync(ctx.RequestAborted).ConfigureAwait(false);
-                var stampFile = Path.Combine(webRoot, ".hnmo-build");
-                var localStamp = File.Exists(stampFile) ? File.ReadAllText(stampFile).Trim() : null;
+                var stampFile = Path.Combine(webRoot, WebPak.BuildStampName);
+                var localStamp = (webPak?.ReadText(WebPak.BuildStampName) ?? (File.Exists(stampFile) ? File.ReadAllText(stampFile) : null))?.Trim();
                 return Results.Ok(ControlOperations.ParseRelease(json, localStamp));
             }
             catch (Exception ex)
@@ -2862,7 +2906,8 @@ internal static class ControlEndpoints
             var resolved = HNMO.Web.ClientUpdateService.TryResolveFile(saveDir, path);
             return resolved is null
                 ? Results.NotFound()
-                : Results.File(resolved, "application/octet-stream");
+                // The game's data is one file of about 800 MB: a broken download goes on where it stopped.
+                : Results.File(resolved, "application/octet-stream", enableRangeProcessing: true);
         });
 
         app.MapGet("/api/client-update/generations/{generationId}/manifest.json", (string generationId) =>
@@ -2886,7 +2931,8 @@ internal static class ControlEndpoints
             var resolved = HNMO.Web.ClientUpdateService.TryResolveFile(saveDir, path, generationId);
             return resolved is null
                 ? Results.NotFound()
-                : Results.File(resolved, "application/octet-stream");
+                // The game's data is one file of about 800 MB: a broken download goes on where it stopped.
+                : Results.File(resolved, "application/octet-stream", enableRangeProcessing: true);
         });
 
         // Host control endpoints for published desktop client updates (i130) and the Cloudflare tunnel.

@@ -1,4 +1,4 @@
-@* Route disabled until engagement settings are wired: @page "/engagement-settings" *@
+@page "/engagement-settings"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using System.Globalization
 @using HNMO.Web.AdminPanel.Auth
@@ -33,7 +33,7 @@
         {
             <div class="alert alert-warning d-flex align-items-center justify-content-between py-2" id="engagement-dirty-badge" role="status">
                 <span>@L("Unsaved changes", "Có thay đổi chưa lưu")</span>
-                <button type="button" class="btn btn-outline-secondary btn-sm" id="engagement-discard-btn" @onclick="this.Discard">
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="engagement-discard-btn" title="@L("Discard unsaved engagement changes", "Hoàn tác các thay đổi chưa lưu")" @onclick="this.Discard">
                     @L("Discard changes", "Hoàn tác thay đổi")
                 </button>
             </div>
@@ -128,8 +128,8 @@
 
                     <p class="small text-body-secondary mb-2">
                         @L(
-                            "Active settings: HostEnabled, SeasonKey (Daily Quests), OptOutMode, and Top Reset / Top PK / Top Boss / Top Guild toggles.",
-                            "Cài đặt đang áp dụng: Bật/tắt HostEnabled, SeasonKey (Nhiệm vụ ngày), Chế độ ẩn tên và Top Reset / Top PK / Top Boss / Top Bang hội.")
+                            "Active settings: HostEnabled, SeasonKey & DurationDays (Daily Quests), OptOutMode, and Top Reset / Top PK / Top Boss / Top Guild toggles.",
+                            "Cài đặt đang áp dụng: Bật/tắt HostEnabled, SeasonKey & DurationDays (Nhiệm vụ ngày), Chế độ ẩn tên và Top Reset / Top PK / Top Boss / Top Bang hội.")
                     </p>
 
                     <div class="row g-3">
@@ -145,7 +145,7 @@
             </section>
         }
 
-        <button type="button" class="btn btn-primary btn-sm" id="engagement-save-button" @onclick="this.Save">
+        <button type="button" class="btn btn-primary btn-sm" id="engagement-save-button" title="@L("Save engagement settings", "Lưu cài đặt tương tác")" @onclick="this.Save">
             @L("Save settings", "Lưu cài đặt")
         </button>
     </div>

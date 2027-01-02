@@ -35,7 +35,7 @@ public class MuHelperConfiguration
 
     /// <summary>
     /// Gets or sets a value indicating whether MU Helper may be started by players.
-    /// Enabled by default on Season 6.3 and Season 9; disabled by default on Classic 0.97d.
+    /// Enabled by default in every season. Classic servers set up before 1.1.0 keep their stored choice (off by default then).
     /// </summary>
     [Display(ResourceType = typeof(PlugInResources), Name = nameof(PlugInResources.MuHelperConfiguration_Enabled_Name), Description = nameof(PlugInResources.MuHelperConfiguration_Enabled_Description))]
     public bool Enabled { get; set; } = true;
@@ -308,4 +308,22 @@ public class MuHelperConfiguration
     /// <summary>Gets or sets default Auto Accept Guild party requests for new characters.</summary>
     [Display(ResourceType = typeof(PlugInResources), Name = nameof(PlugInResources.MuHelperConfiguration_DefaultAutoAcceptGuild_Name))]
     public bool DefaultAutoAcceptGuild { get; set; }
+
+    /// <summary>Gets or sets extra Zen charged per minute while MU Helper is active (0 = none).</summary>
+    [Display(ResourceType = typeof(PlugInResources), Name = nameof(PlugInResources.MuHelperConfiguration_ZenPerMinute_Name))]
+    public int ZenPerMinute { get; set; }
+
+    /// <summary>Gets or sets the daily Auto Play time limit in hours per character (0 = unlimited).</summary>
+    [Display(ResourceType = typeof(PlugInResources), Name = nameof(PlugInResources.MuHelperConfiguration_DailyHoursLimit_Name))]
+    public double DailyHoursLimit { get; set; }
+
+    /// <summary>Gets or sets the map numbers where Auto Play may run (empty = all maps allowed).</summary>
+    [Display(ResourceType = typeof(PlugInResources), Name = nameof(PlugInResources.MuHelperConfiguration_AllowedMapNumbers_Name))]
+    public List<short> AllowedMapNumbers { get; set; } = [];
+
+    /// <summary>Returns whether Auto Play may run on <paramref name="mapNumber"/>.</summary>
+    /// <param name="mapNumber">The map number.</param>
+    /// <returns><c>true</c> if allowed; otherwise <c>false</c>.</returns>
+    internal bool IsMapAllowed(short mapNumber) =>
+        this.AllowedMapNumbers is not { Count: > 0 } list || list.Contains(mapNumber);
 }

@@ -63,7 +63,7 @@ else if (this._configuration is { } cfg)
                                placeholder="@(this._hasDiscordWebhook && !this._removeDiscordWebhook ? this.L("Saved (leave blank to keep)", "Đã lưu (để trống để giữ nguyên)") : this.L("Enter webhook URL", "Nhập URL webhook"))" />
                         @if (this._hasDiscordWebhook && !this._removeDiscordWebhook)
                         {
-                            <button type="button" class="btn btn-outline-danger" id="eaDiscordRemove" @onclick="this.StageRemoveDiscordWebhook">@this.L("Remove", "Xoá")</button>
+                            <button type="button" class="btn btn-outline-danger" id="eaDiscordRemove" title="@this.L("Remove the saved Discord webhook URL when saving", "Xóa URL Discord webhook đã lưu khi bấm Lưu")" @onclick="this.StageRemoveDiscordWebhook">@this.L("Remove", "Xoá")</button>
                         }
                     </div>
                     @if (this._removeDiscordWebhook)

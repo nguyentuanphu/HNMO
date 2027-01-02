@@ -61,15 +61,9 @@ export function noticeText(page: number, line: number): string {
 }
 
 // GetCharacterClassText by the server's class number (CharacterClassNumber).
-const CLASS_NAMES: string[][] = [
-  ['Dark Wizard', 'Soul Master', 'Grand Master'], ['Dark Knight', 'Blade Knight', 'Blade Master'], ['Elf', 'Muse Elf', 'High Elf'],
-  ['Magic Gladiator', 'Magic Gladiator', 'Dual Master'], ['Dark Lord', 'Dark Lord', 'Lord Emperor'],
-  ['Summoner', 'Bloody Summoner', 'Dimension Master'], ['Rage Fighter', 'Rage Fighter', 'Fist Master'],
-];
+import { classDisplayName } from '../net/session.js';
 export function classText(serverClass: number): string {
-  const base = Math.floor(serverClass / 4);
-  const step = serverClass % 4 === 0 ? 0 : serverClass % 4 === 2 ? 1 : 2;
-  return CLASS_NAMES[base]?.[step] ?? '';
+  return classDisplayName(serverClass, 0, 'en');
 }
 
 /** One image of the HUD (an altar, an experience digit): CryWolfImageEntry. */

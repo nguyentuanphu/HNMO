@@ -8,6 +8,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.BannedWords;
 using HNMO.GameLogic.Views.Character;
+using HNMO.Persistence;
 
 /// <summary>
 /// Action to create a new character in the character selection screen.
@@ -119,13 +120,6 @@ public class CreateCharacterAction
             return null;
         }
 
-        var freeSlot = account.GetFreeCharacterSlot(player.GameContext.Configuration);
-        if (freeSlot is null)
-        {
-            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.AccountCharacterSlotsFull)).ConfigureAwait(false);
-            return null;
-        }
-
         if (!IsClassInGame(characterClass))
         {
             return null;
@@ -144,16 +138,29 @@ public class CreateCharacterAction
             return null;
         }
 
-        var character = player.PersistenceContext.CreateNew<DataModel.Entities.Character>();
-        character.Name = name;
-        character.CharacterSlot = freeSlot.Value;
-        player.PersistenceContext.InitializeNewCharacter(character, characterClass);
-        account.Characters.Add(character);
-        player.GameContext.PlugInManager.GetPlugInPoint<ICharacterCreatedPlugIn>()?.CharacterCreated(account, character, player.PersistenceContext, player.GameContext.Configuration, player.Logger);
-        PlugIns.Arena.ArenaPlugIn.Get(player.GameContext)?.PrepareNewCharacter(character, player.GameContext.Configuration.MaximumLevel, player.GameContext.ExperienceTable);
-        player.PersistenceContext.FillVitalAttributes(account, character, player.GameContext.Configuration);
+        using var slotLease = await CharacterInitialization.AcquireAccountSlotLockAsync(account.GetId()).ConfigureAwait(false);
+        DataModel.Entities.Character? character = null;
         try
         {
+            var persistedSlots = await player.PersistenceContext.GetUsedCharacterSlotsAsync(account.GetId()).ConfigureAwait(false);
+            var usedSlots = account.Characters.Select(c => c.CharacterSlot).Concat(persistedSlots).ToList();
+            var maxSlots = player.GameContext.Configuration.MaximumCharactersPerAccount;
+            var freeSlot = CharacterInitialization.GetFreeCharacterSlot(usedSlots, player.GameContext.Configuration);
+            if (freeSlot is null || usedSlots.Count >= maxSlots && persistedSlots.Count >= maxSlots)
+            {
+                await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.AccountCharacterSlotsFull)).ConfigureAwait(false);
+                return null;
+            }
+
+            character = player.PersistenceContext.CreateNew<DataModel.Entities.Character>();
+            character.Name = name;
+            character.CharacterSlot = freeSlot.Value;
+            player.PersistenceContext.InitializeNewCharacter(character, characterClass);
+            account.Characters.Add(character);
+            player.GameContext.PlugInManager.GetPlugInPoint<ICharacterCreatedPlugIn>()?.CharacterCreated(account, character, player.PersistenceContext, player.GameContext.Configuration, player.Logger);
+            PlugIns.Arena.ArenaPlugIn.Get(player.GameContext)?.PrepareNewCharacter(character, player.GameContext.Configuration.MaximumLevel, player.GameContext.ExperienceTable);
+            player.PersistenceContext.FillVitalAttributes(account, character, player.GameContext.Configuration);
+
             if (await player.SaveProgressAsync().ConfigureAwait(false))
             {
                 // K4: the starting items exist only now that the character is saved.
@@ -168,10 +175,18 @@ public class CreateCharacterAction
         }
         catch (Exception ex)
         {
-            DiscardCreatedCharacter(account, player, character);
+            if (character is not null)
+            {
+                DiscardCreatedCharacter(account, player, character);
+            }
+
             player.Logger.LogError(ex, "Error when trying to create character '{0}'", name);
             var message = ex.InnerException?.Message ?? ex.Message;
-            if (message.Contains("IX_Character_Name", StringComparison.OrdinalIgnoreCase)
+            if (message.Contains("ux_character_account_slot", StringComparison.OrdinalIgnoreCase))
+            {
+                await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.AccountCharacterSlotsFull)).ConfigureAwait(false);
+            }
+            else if (message.Contains("IX_Character_Name", StringComparison.OrdinalIgnoreCase)
                 || message.Contains("ix_character_name_lower", StringComparison.OrdinalIgnoreCase)
                 || message.Contains("23505"))
             {

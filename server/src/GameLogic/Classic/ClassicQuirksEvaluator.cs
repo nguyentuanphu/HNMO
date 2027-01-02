@@ -185,8 +185,14 @@ public static class ClassicQuirksEvaluator
     /// <returns><see langword="true"/> only when Classic, Hub, and Host all enable the toggle.</returns>
     public static bool IsCurrentToggleActive(Func<ClassicQuirksConfig, bool> selector, string? seasonKey = null)
     {
-        var policy = (PolicyProviderOverride ?? (() => DeveloperHub.EvaluateFeaturePolicy()))();
+        // Asked at hits and skills: the policy of the hub costs more, so it is only read when the host's switch is on.
         var config = HostConfigOverride ?? LiveReload.QuirksAndFunSettingsStore.Load().ClassicQuirks;
+        if (!IsClassicSeason(seasonKey) || config is null || !selector(config))
+        {
+            return false;
+        }
+
+        var policy = (PolicyProviderOverride ?? (() => DeveloperHub.EvaluateFeaturePolicy()))();
         return IsToggleActive(seasonKey, policy, config, selector);
     }
 

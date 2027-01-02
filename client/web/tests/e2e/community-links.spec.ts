@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { enterWorld } from './helpers.js';
+import { STAGE_GROUPS } from './serverChoice.js';
 
 test('F3: stage and server choice show discreet HNMO + Facebook links, hidden in-world, present in menu', async ({ page }) => {
   test.setTimeout(4 * 60_000);
@@ -13,7 +14,7 @@ test('F3: stage and server choice show discreet HNMO + Facebook links, hidden in
   await page.fill('#username', 'test400');
   await page.fill('#password', 'test400');
   await page.click('button.primary');
-  await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
+  await page.waitForSelector(`${STAGE_GROUPS}, #characters .choice`, { timeout: 60_000 });
 
   const webLink = page.locator('#hnmoStageWebsite');
   const fbLink = page.locator('#hnmoStageFacebook');

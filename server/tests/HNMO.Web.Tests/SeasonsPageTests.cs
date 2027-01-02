@@ -37,6 +37,8 @@ public class SeasonsPageTests
         using var ctx = new BunitContext();
         var fakeService = new FakeHostSettingsService { IsHubLinked = true };
         var fakeRestart = new FakeRestartService();
+        var coordinator = new HNMO.Web.AdminPanel.Services.PendingRestartCoordinator();
+        ctx.Services.AddSingleton<HNMO.Web.AdminPanel.Services.IPendingRestartCoordinator>(coordinator);
         ctx.Services.AddSingleton<IHostSettingsService>(fakeService);
         ctx.Services.AddSingleton<IServerRestartService>(fakeRestart);
         ctx.Services.AddSingleton<ISeasonAdmissionService>(new FakeLinkedAdmissionService());
@@ -67,7 +69,8 @@ public class SeasonsPageTests
             Assert.That(fakeService.SavedSettings?.ArenaEnabled, Is.True);
             Assert.That(fakeService.SavedSettings?.ClassicEnabled, Is.True);
             Assert.That(cut.FindAll("#seasons-status"), Has.Count.EqualTo(1));
-            Assert.That(cut.FindAll("#seasons-restart-banner"), Has.Count.EqualTo(1));
+            Assert.That(cut.FindAll("#seasons-restart-banner"), Is.Empty);
+            Assert.That(coordinator.GetPendingDomains("default"), Does.Contain(HNMO.Web.AdminPanel.Services.RestartRequiredDomain.SeasonEnableDisable));
             Assert.That(cut.FindAll("#season-s9-open"), Has.Count.EqualTo(1));
             Assert.That(cut.FindAll("#season-arena-open"), Has.Count.EqualTo(1));
             Assert.That(cut.FindAll("#season-classic-open"), Has.Count.EqualTo(1));

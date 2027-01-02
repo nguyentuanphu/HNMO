@@ -26,12 +26,30 @@ const DEFAULT_SCALE = 0.0025;
 const ITEM_DEPTH = 200;
 const ITEM_FIELD_OF_VIEW = 1;
 
+const MAX_MODEL_RETRIES = 3;
+const MODEL_RETRY_DELAYS_MS = [1000, 3000, 6000];
+
 let renderer: THREE.WebGLRenderer | null = null;
 const models = new Map<string, Promise<AnimatedModel | null>>(); // item key -> model
+const modelFailures = new Map<string, { count: number; retryAt: number }>();
 const white = new THREE.Color(1, 1, 1);
 
 function itemKey(item: Item): string {
   return `${item.group}:${item.number}:${item.level ?? 0}:${item.excellent ? 1 : 0}:${item.ancientSet ? 1 : 0}`;
+}
+
+function recordModelFailure(key: string): void {
+  const prev = modelFailures.get(key)?.count ?? 0;
+  const count = prev + 1;
+  const delay = MODEL_RETRY_DELAYS_MS[Math.min(count - 1, MODEL_RETRY_DELAYS_MS.length - 1)] ?? 6000;
+  modelFailures.set(key, { count, retryAt: Date.now() + delay });
+}
+
+/** Milliseconds until a failed item model may be retried, or null when exhausted / not failing. */
+export function itemModelRetryDelayMs(item: Item): number | null {
+  const failure = modelFailures.get(itemKey(item));
+  if (!failure || failure.count >= MAX_MODEL_RETRIES) return null;
+  return Math.max(0, failure.retryAt - Date.now());
 }
 
 function getRenderer(): THREE.WebGLRenderer {
@@ -39,6 +57,10 @@ function getRenderer(): THREE.WebGLRenderer {
     renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
     renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+    renderer.domElement.addEventListener('webglcontextlost', (event) => {
+      event.preventDefault();
+      renderer = null;
+    });
     ensureKtx2Renderer(renderer);
   }
   return renderer;
@@ -46,14 +68,31 @@ function getRenderer(): THREE.WebGLRenderer {
 
 async function modelOf(item: Item): Promise<AnimatedModel | null> {
   const key = itemKey(item);
-  if (!models.has(key)) {
-    models.set(key, createItemModel({
-      group: item.group, number: item.number,
-      glowLevel: item.level ?? 0, excellent: Boolean(item.excellent), ancient: Boolean(item.ancientSet),
-    }, 'inventory').then((model) => { if (model) keepGlowSeeThrough(model.group); return model; })
-      .catch((error: Error) => { console.warn('Item model', key, error.message); return null; }));
-  }
-  return models.get(key)!;
+  if (models.has(key)) return models.get(key)!;
+  const failure = modelFailures.get(key);
+  if (failure && (failure.count >= MAX_MODEL_RETRIES || Date.now() < failure.retryAt)) return null;
+  const pending = createItemModel({
+    group: item.group, number: item.number,
+    glowLevel: item.level ?? 0, excellent: Boolean(item.excellent), ancient: Boolean(item.ancientSet),
+  }, 'inventory')
+    .then((model) => {
+      if (model) {
+        modelFailures.delete(key);
+        keepGlowSeeThrough(model.group);
+        return model;
+      }
+      recordModelFailure(key);
+      models.delete(key);
+      return null;
+    })
+    .catch((error: Error) => {
+      console.warn('Item model', key, error.message);
+      recordModelFailure(key);
+      models.delete(key);
+      return null;
+    });
+  models.set(key, pending);
+  return pending;
 }
 
 /**

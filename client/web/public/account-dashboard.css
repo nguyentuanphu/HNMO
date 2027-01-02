@@ -410,6 +410,8 @@ button.secondary.table-more { background: transparent; color: var(--gold); borde
 .hnmo-afk-value { font-size: 16px; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
 .hnmo-afk-hp-track { height: 8px; margin-top: 6px; border-radius: 999px; background: rgba(255, 255, 255, .08); overflow: hidden; }
 .hnmo-afk-hp-fill { height: 100%; border-radius: 999px; background: #d44d4d; transition: width .2s ease; }
+.hnmo-afk-hp-fill.is-mp { background: #3f74c9; }
+.hnmo-afk-hp-fill.is-sd { background: #c9a24a; }
 .hnmo-afk-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .hnmo-afk-stop { background: #b83838 !important; color: #fff !important; border-color: #d44d4d !important; }
 .hnmo-afk-loot-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; max-height: 280px; overflow-y: auto; }

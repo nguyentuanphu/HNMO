@@ -243,6 +243,24 @@ internal sealed class DataPackArchive : IDisposable
             return null;
         }
 
+        return LoadFiles(packFiles, packsDirectory, fallbackCas, maxDecompressedCacheBytes, maxDecompressedEntryBytes, skipUnreadablePacks, logger);
+    }
+
+    /// <summary>Loads one single pack file, whatever its name and wherever it is (for example <c>web.pak</c>).</summary>
+    /// <param name="packFile">The pack file.</param>
+    /// <returns>The archive, or <see langword="null"/> when it can't be read.</returns>
+    public static DataPackArchive? TryLoadFile(string packFile) =>
+        LoadFiles([packFile], Path.GetDirectoryName(Path.GetFullPath(packFile))!, null, DefaultMaxDecompressedCacheBytes, DefaultMaxDecompressedEntryBytes, skipUnreadablePacks: false, logger: null);
+
+    private static DataPackArchive? LoadFiles(
+        string[] packFiles,
+        string packsDirectory,
+        DataPackArchive? fallbackCas,
+        long maxDecompressedCacheBytes,
+        long maxDecompressedEntryBytes,
+        bool skipUnreadablePacks,
+        ILogger? logger)
+    {
         Array.Sort(packFiles, StringComparer.OrdinalIgnoreCase);
         var handles = new List<SafeFileHandle>(packFiles.Length);
         var entries = new Dictionary<string, PackEntry>(StringComparer.Ordinal);

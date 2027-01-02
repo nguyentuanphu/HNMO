@@ -24,6 +24,7 @@ using HNMO.PlugIns;
 public sealed class CustomRanksPlugIn :
     IPlayerStateChangedPlugIn,
     IPeriodicTaskPlugIn,
+    ICharacterDeletedPlugIn,
     ISupportCustomConfiguration<CustomRankConfiguration>,
     ISupportDefaultCustomConfiguration,
     IDisabledByDefault
@@ -247,22 +248,75 @@ public sealed class CustomRanksPlugIn :
         return sb.ToString();
     }
 
-    private string BuildPayloadJson(Player viewer, IList<Player> online)
+    /// <inheritdoc />
+    public void CharacterDeleted(Player player, Character deletedCharacter)
     {
+        if (deletedCharacter?.Name is not { Length: > 0 } name)
+        {
+            return;
+        }
+
         var cfg = this.Configuration ?? new CustomRankConfiguration();
-        var engine = this.GetEngine();
+        CustomRankStore.Open(cfg.FileName).DeleteCharacter(name);
+        lock (this._lastResolved)
+        {
+            this._lastResolved.Remove(name);
+        }
+    }
+
+    /// <summary>Removes a deleted character's titles/badges when <see cref="CustomRanksPlugIn"/> is inactive (matching <see cref="PlayerRanking.PlayerRankingPlugIn.ForgetDeletedCharacterWhenInactive"/>).</summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="characterName">The deleted character name.</param>
+    internal static void ForgetDeletedCharacterWhenInactive(IGameContext gameContext, string? characterName)
+    {
+        if (gameContext is null || string.IsNullOrWhiteSpace(characterName) || Get(gameContext) is not null)
+        {
+            return;
+        }
+
+        var fileName = new CustomRankConfiguration().FileName;
+        var rawConfig = gameContext.PlugInManager?.GetConfiguration(typeof(CustomRanksPlugIn).GUID)?.CustomConfiguration
+            ?? gameContext.Configuration?.PlugInConfigurations
+                ?.FirstOrDefault(p => p.TypeId == typeof(CustomRanksPlugIn).GUID)
+                ?.CustomConfiguration;
+        if (!string.IsNullOrWhiteSpace(rawConfig))
+        {
+            try
+            {
+                var parsed = JsonSerializer.Deserialize<CustomRankConfiguration>(rawConfig);
+                if (!string.IsNullOrWhiteSpace(parsed?.FileName))
+                {
+                    fileName = parsed.FileName;
+                }
+            }
+            catch (JsonException)
+            {
+                // Fall back to default state file name.
+            }
+        }
+
+        CustomRankStore.Open(fileName).DeleteCharacter(characterName);
+    }
+
+    /// <summary>Builds the shared JSON state payload delivered to both web and installed game clients (<c>F5 49</c>).</summary>
+    /// <param name="config">The custom rank configuration.</param>
+    /// <param name="store">The single custom rank store.</param>
+    /// <param name="viewer">Optional viewer subject snapshot.</param>
+    /// <param name="onlineSubjects">Active online player subjects.</param>
+    /// <returns>ASCII-escaped JSON payload.</returns>
+    public static string BuildSharedPayloadJson(
+        CustomRankConfiguration config,
+        CustomRankStore store,
+        CustomRankSubject? viewer,
+        IReadOnlyList<CustomRankSubject> onlineSubjects)
+    {
+        var engine = new CustomRankEngine(config, store);
         var activePlayers = new List<object>();
 
-        if (cfg.Enabled)
+        if (config.Enabled)
         {
-            foreach (var p in online)
+            foreach (var sub in onlineSubjects)
             {
-                if (p.SelectedCharacter is null)
-                {
-                    continue;
-                }
-
-                var sub = BuildSubject(p);
                 var tier = engine.ResolveActiveTier(sub);
                 if (tier is null)
                 {
@@ -281,35 +335,38 @@ public sealed class CustomRanksPlugIn :
         }
 
         object? me = null;
-        if (viewer.SelectedCharacter is not null)
+        if (viewer is not null)
         {
-            var mySub = BuildSubject(viewer);
-            var store = CustomRankStore.Open(cfg.FileName);
-            var record = store.GetCharacter(mySub.CharacterName);
-            var unlocked = cfg.Enabled ? engine.GetUnlockedTiers(mySub) : [];
-            var resolved = cfg.Enabled ? engine.ResolveActiveTier(mySub) : null;
+            var record = store.GetCharacter(viewer.CharacterName);
+            var unlocked = config.Enabled ? engine.GetUnlockedTiers(viewer) : [];
+            var resolved = config.Enabled ? engine.ResolveActiveTier(viewer) : null;
+            var grantedIds = record?.AchievementKeys is { Count: > 0 } keys ? keys.ToList() : [];
+            var activeId = resolved?.Id ?? string.Empty;
             me = new
             {
-                character = mySub.CharacterName,
+                character = viewer.CharacterName,
                 selectedRankId = record?.SelectedRankId ?? string.Empty,
-                resolvedRankId = resolved?.Id ?? string.Empty,
+                resolvedRankId = activeId,
+                activeTitleId = activeId,
+                activeBadgeId = activeId,
+                grantedIds,
                 titleEn = resolved?.TitleEn ?? string.Empty,
                 titleVi = resolved?.TitleVi ?? string.Empty,
                 colorHex = resolved?.ColorHex ?? "#ffd166",
                 unlockedIds = unlocked.Select(t => t.Id).ToList(),
                 stats = new
                 {
-                    level = mySub.Level,
-                    masterLevel = mySub.MasterLevel,
-                    resets = mySub.Resets,
-                    vipLevel = mySub.VipLevel,
-                    missionsClaimed = mySub.MissionsClaimed,
-                    achievementKeys = record?.AchievementKeys ?? [],
+                    level = viewer.Level,
+                    masterLevel = viewer.MasterLevel,
+                    resets = viewer.Resets,
+                    vipLevel = viewer.VipLevel,
+                    missionsClaimed = viewer.MissionsClaimed,
+                    achievementKeys = grantedIds,
                 },
             };
         }
 
-        var tiers = (cfg.Tiers ?? []).Where(t => t.Enabled).OrderByDescending(t => t.Priority).Select(t => new
+        var tiers = (config.Tiers ?? []).Where(t => t.Enabled).OrderByDescending(t => t.Priority).Select(t => new
         {
             id = t.Id,
             priority = t.Priority,
@@ -327,14 +384,23 @@ public sealed class CustomRanksPlugIn :
         var payload = new
         {
             v = 1,
-            enabled = cfg.Enabled,
-            showByNameplate = cfg.ShowByNameplate,
-            showInChat = cfg.ShowInChat,
+            enabled = config.Enabled,
+            showByNameplate = config.ShowByNameplate,
+            showInChat = config.ShowInChat,
             me,
             tiers,
             players = activePlayers,
         };
 
         return EscapeNonAscii(JsonSerializer.Serialize(payload, JsonOptions));
+    }
+
+    private string BuildPayloadJson(Player viewer, IList<Player> online)
+    {
+        var cfg = this.Configuration ?? new CustomRankConfiguration();
+        var store = CustomRankStore.Open(cfg.FileName);
+        var onlineSubjects = online.Where(p => p.SelectedCharacter is not null).Select(BuildSubject).ToList();
+        var mySub = viewer.SelectedCharacter is not null ? BuildSubject(viewer) : null;
+        return BuildSharedPayloadJson(cfg, store, mySub, onlineSubjects);
     }
 }

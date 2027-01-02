@@ -56,7 +56,7 @@ async function joined(name: string): Promise<string> {
 }
 
 /** The sheet. A length is a pixel of the season's own layout; the pictures' files are scaled to powers of two, so cuts are in percent. */
-function sheet(at: (name: string) => string): string {
+export function sheet(at: (name: string) => string): string {
   const W = `.${LOOK_CLASS}`, P = `${W} .hnmo-panel`;
   const button = (name: string) => `border-image: ${at(name)} 0 23% fill / 0 16px stretch;`;
   const tab = (name: string) => `border-image: ${at(name)} 0 11% fill / 0 12px stretch;`;
@@ -192,18 +192,7 @@ export function syncSeasonNineLook(element: HTMLElement): void {
   }).catch((error: unknown) => { console.warn('Season 9 interface', error); });
 }
 
-const S9_ART_BASE = '/data/Interface/RmlUi/themes/s9/art';
-
-/** Applies Season 9 bronze/crimson art overrides to an RML shadow root that lacks its own GFx frame. */
-export function applySeasonNineArtStyle(root: ParentNode & { appendChild(node: Node): Node }, css: string): void {
-  if (currentSeason() !== 's9') return;
-  const existing = root.querySelector('style[data-s9-art]');
-  if (existing) return;
-  const style = document.createElement('style');
-  style.setAttribute('data-s9-art', '');
-  style.textContent = css.replace(/__S9_ART__/g, S9_ART_BASE);
-  root.appendChild(style);
-}
+export { applySeasonNineArtStyle, S9_FALLBACK_WINDOW_CSS } from './seasonNineFallback.js';
 
 /** A window of Season 9: HNMO's shared frame, which gets the season's own pictures in a Season 9 realm. */
 export function createSeasonNinePanel(id: string, title: string, onClose?: () => void): HnmoPanel {

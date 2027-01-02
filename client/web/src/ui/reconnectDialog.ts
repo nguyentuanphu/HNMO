@@ -6,6 +6,8 @@
 // The same document's gauge is the loading bar (ui/loadingProgress.ts), drawn without the box.
 
 import { openDocument, REFERENCE_HEIGHT, type RmlDocument, type RmlModel } from './rml.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { currentLanguage } from '../i18n.js';
 import { nativeTextPx } from './nativeText.js';
 
@@ -55,6 +57,7 @@ export function boxPlace(width: number, height: number, scale: number): { x: num
 /** Opens reconnect_dialog.rml as a full-window layer (above every other window, as the game draws it last). */
 export async function openReconnectDocument(model: RmlModel, zIndex: number, passive = false): Promise<RmlDocument> {
   const doc = await openDocument('reconnect_dialog', model, { parent: document.body, passive });
+  if (currentSeason() === 'classic') applyApprovedWindowLook(doc, 'menu', 'classic');
   Object.assign(doc.host.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: String(zIndex) });
   Object.assign(doc.root.style, { width: '100vw', height: '100vh' });
   doc.root.style.height = '100dvh';

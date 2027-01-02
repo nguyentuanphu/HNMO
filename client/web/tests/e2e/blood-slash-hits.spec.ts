@@ -4,6 +4,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import net from 'node:net';
 import { expectNoPageErrors } from './helpers.js';
+import { pickServerInStage } from './serverChoice.js';
 
 function gameServerAvailable(): Promise<boolean> {
   return new Promise((resolve) => {
@@ -38,9 +39,7 @@ async function enterAsKnight(page: Page): Promise<void> {
   await page.fill('#username', 'testgm');
   await page.fill('#password', 'testgm');
   await page.click('button.primary');
-  await page.waitForSelector('.season-column .choice, #servers .choice, #characters .choice', { timeout: 60_000 });
-  if (await page.isVisible('.season-column .choice')) await page.click('.season-column .choice >> nth=0');
-  else if (await page.isVisible('#servers .choice')) await page.click('#servers .choice >> nth=0');
+  await pickServerInStage(page);
   await page.waitForSelector('#characters .choice', { timeout: 60_000 });
   await page.click('#characters .choice:has-text("testgmDk")');
   await page.waitForFunction(() => (window as unknown as { __viewerReady?: boolean }).__viewerReady, null, { timeout: 180_000 });

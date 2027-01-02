@@ -8,7 +8,7 @@ import { enterWorld, expectNoPageErrors } from './helpers.js';
 
 interface Npc { id: number; kind: string; monsterNumber: number | null; dead?: boolean; cell: { x: number; y: number } }
 interface QuestGame {
-  online: { characters: Map<number, Npc>; hero: { cell: { x: number; y: number } }; walkTo(cell: { x: number; y: number }): boolean; talkTo(npc: unknown): void; say(text: string): void };
+  online: { characters: Map<number, Npc>; hero: { cell: { x: number; y: number }; isWalking: boolean }; walkTo(cell: { x: number; y: number }): boolean; talkTo(npc: unknown): void; say(text: string): void };
   combat: { attack(target: unknown): void };
 }
 type Win = Window & { __game: QuestGame };
@@ -170,6 +170,14 @@ test('talks to an NPC, accepts a quest and finds it in the quest window', async 
 
   // Disconnect and reconnect: quest progress (1/10) is preserved.
   await enterWorld(page, 'test0');
+  // Back into the town on foot (below level 10 there is no /move): a hero killed by the spiders would lose the open window.
+  await expect.poll(() => page.evaluate(() => {
+    const { online } = (window as unknown as Win).__game;
+    const { x, y } = online.hero.cell;
+    if (Math.hypot(x - 150, y - 128) <= 3) return true;
+    if (!online.hero.isWalking) online.walkTo({ x: 150, y: 128 });
+    return false;
+  }), { timeout: 90_000 }).toBe(true);
   await page.keyboard.press('t');
   await expect(page.locator('.rml-my_quest_info #panel')).toBeVisible(OPEN);
   await expect.poll(() => texts(page, '.rml-my_quest_info .quest-row'), OPEN).toEqual(['1.Spider Hunt!']);

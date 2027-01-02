@@ -77,10 +77,12 @@ export async function fetchBytes(url: string): Promise<Uint8Array> {
   const resolved = resolveDataUrl(url);
   if (!fileCache.has(resolved)) {
     // Counted for the loading bars (loadProgress.ts): once per file, from its start until it is in.
-    fileCache.set(resolved, trackLoad(fetch(resolved).then(async (response) => {
+    const pending = trackLoad(fetch(resolved).then(async (response) => {
       if (!response.ok) throw new Error(`${response.status} ${resolved}`);
       return new Uint8Array(await response.arrayBuffer());
-    })));
+    }));
+    pending.catch(() => fileCache.delete(resolved)); // a failed fetch may be tried again
+    fileCache.set(resolved, pending);
   }
   return fileCache.get(resolved)!;
 }

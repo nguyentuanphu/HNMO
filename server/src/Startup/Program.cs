@@ -714,6 +714,12 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             if (Path.GetDirectoryName(DeveloperHub.StateFile) is { Length: > 0 } saveDir)
             {
                 HostRulesStart.Apply(saveDir, DateTimeOffset.UtcNow);
+                var realmKey = HnmoSeasonInstance.Current;
+                if (!string.Equals(realmKey, "shared", StringComparison.OrdinalIgnoreCase))
+                {
+                    HNMO.GameLogic.CustomModules.CustomModulesPackStore.SharedDefault.LoadSavedForSeason(saveDir, realmKey, realmKey);
+                    _ = Task.Run(() => HNMO.GameLogic.CustomModules.CustomModulesPackStore.SharedDefault.InitializeForSeasonAsync(saveDir, realmKey, realmKey));
+                }
             }
         }
 
@@ -1359,7 +1365,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             .AddSingleton<IHostLicenseProvider, HostLicenseProvider>()
             .AddSingleton<ServerIncidentTelemetry>(sp =>
             {
-                var reporter = new ServerIncidentTelemetry(sp.GetService<IConfiguration>());
+                var reporter = new ServerIncidentTelemetry(sp.GetService<IConfiguration>(), autoReportSettingProvider: ServerIncidentTelemetry.HostSwitch());
                 ServerIncidentTelemetry.ConfigureDefault(reporter);
                 return reporter;
             })
@@ -1520,6 +1526,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         if (!isDemo)
         {
             services.AddHostedService<LicencePickupService>();
+            services.AddHostedService<RemoteAdminWorker>();
         }
 
         if (!devPresetEnabled && !isDemo)

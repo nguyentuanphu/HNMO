@@ -16,6 +16,23 @@ S9_REQUIRED_ENTRY = (1, "data/interface/gfx/mainframe.ozg")
 EXCLUDED_FILENAMES = frozenset({"thumbs.db", "desktop.ini", "descript.ion", ".ds_store"})
 EXCLUDED_EXTENSIONS = (".psd", ".attbak", ".bak", ".tmp", ".xcf", ".pdn", ".orig")
 
+# What stays beside hnmo.pak as a loose file, with the reason; paths below the client folder, a folder ends in "/".
+# Every other loose file below Data, Data_S9, shaders and fonts is a leftover of an older installation, and the game
+# does not read it (IsHiddenByPak in client/src/source/Data/SeasonData/SeasonDataRoot.cpp, which has the same list).
+LOOSE_FILES = {
+    "data/hnmo.pak": "the pak itself",
+    "data/hnmo.pak.manifest.json": "the signed description of the pak, read before the pak is trusted",
+    "data/hnmo.pak.manifest.json.sig": "the signature of that description",
+    "data/hnmo.client.integrity.json": "the signed list of the installed files with the hash of the pak; made after it",
+    "data/hnmo.client.integrity.json.sig": "the signature of that list",
+    "data/macro.txt": "written by the game at run time (the player's chat macros)",
+    "data/texturepacks/": "folders the player adds; the game lists them on disk",
+    "data/ingameshopscript/": "the shipped scripts are in the pak; the game downloads newer versions here at run time",
+    "data/ingameshopbanner/": "the shipped banners are in the pak; the game downloads newer versions here at run time",
+}
+# Of LOOSE_FILES, the folders whose shipped files go into the pak all the same.
+PACKED_AND_LOOSE = ("data/ingameshopscript/", "data/ingameshopbanner/")
+
 # Header: magic(8s), version(I), entry_count(I), index_offset(Q)
 HEADER_STRUCT = struct.Struct("<8sIIQ")
 # Index entry fixed prefix: layer(B), flags(B), path_len(H), offset(Q), comp_size(Q), raw_size(Q), sha256(32s)
@@ -26,6 +43,19 @@ def is_excluded_editor_file(rel: str) -> bool:
     lower = rel.replace("\\", "/").lower()
     name = lower.rsplit("/", 1)[-1]
     return name in EXCLUDED_FILENAMES or name.endswith(EXCLUDED_EXTENSIONS)
+
+
+def stays_loose(rel: str) -> bool:
+    """True when the file (its path below the client folder) is delivered or kept as a loose file, not in the pak."""
+    lower = rel.replace("\\", "/").lower()
+    # Season 9's folder has no loose files: what the game writes, it writes below Data.
+    if lower.startswith("data_s9/"):
+        return lower == "data_s9/macro.txt"
+    return any(
+        lower.startswith(loose) if loose.endswith("/") else lower == loose
+        for loose in LOOSE_FILES
+        if loose not in PACKED_AND_LOOSE
+    )
 
 
 def is_font_license_file(rel: str) -> bool:
@@ -53,7 +83,7 @@ def collect_entries(client_dir: Path) -> list[tuple[int, str, Path]]:
             if not file_path.is_file():
                 continue
             rel = file_path.relative_to(root).as_posix().lower()
-            if rel in ("hnmo.pak", "hnmo.pak.manifest.json", "hnmo.pak.manifest.json.sig"):
+            if stays_loose(f"{folder_name}/{rel}"):
                 continue
             if is_excluded_editor_file(rel):
                 continue

@@ -105,7 +105,7 @@ else if (this._plainServers.Count > 0)
                         <tr data-server-id="@entry.ServerId">
                             <td id="@($"srv-row-{entry.ServerId}")"><code>#@(entry.ServerId + 1)</code></td>
                             <td>
-                                <input class="form-control form-control-sm" aria-label="@Resources.ServersServerName" title="@L("Display name shown in AdminPanel and server list.", "Tên hiển thị của server.")" @bind="entry.Description" />
+                                <input class="form-control form-control-sm" style="min-width: 8rem;" aria-label="@Resources.ServersServerName" title="@L("Display name shown in AdminPanel and server list.", "Tên hiển thị của server.")" @bind="entry.Description" />
                             </td>
                             <td>
                                 <div class="form-check form-switch" title="@L("Require active VIP access (Stats.IsVip) to log into this server.", "Yêu cầu tài khoản VIP đang hoạt động để vào server.")">
@@ -113,13 +113,13 @@ else if (this._plainServers.Count > 0)
                                 </div>
                             </td>
                             <td style="width:92px">
-                                <input class="form-control form-control-sm server-exp-input" type="number" step="0.1" min="0.1" aria-labelledby="@($"srv-row-{entry.ServerId} srv-col-exp")" title="@L("EXP rate multiplier for this server.", "Hệ số EXP riêng của server.")" @bind="entry.ExperienceRate" />
+                                <input class="form-control form-control-sm server-exp-input" style="min-width: 4.5rem;" type="number" step="0.1" min="0.1" aria-labelledby="@($"srv-row-{entry.ServerId} srv-col-exp")" title="@L("EXP rate multiplier for this server.", "Hệ số EXP riêng của server.")" @bind="entry.ExperienceRate" />
                             </td>
                             <td style="width:92px">
-                                <input class="form-control form-control-sm server-drop-input" type="number" step="0.1" min="0.1" aria-labelledby="@($"srv-row-{entry.ServerId} srv-col-drop")" title="@L("Item drop rate multiplier for this server.", "Hệ số rơi vật phẩm riêng của server.")" @bind="entry.DropRate" />
+                                <input class="form-control form-control-sm server-drop-input" style="min-width: 4.5rem;" type="number" step="0.1" min="0.1" aria-labelledby="@($"srv-row-{entry.ServerId} srv-col-drop")" title="@L("Item drop rate multiplier for this server.", "Hệ số rơi vật phẩm riêng của server.")" @bind="entry.DropRate" />
                             </td>
                             <td style="width:92px">
-                                <input class="form-control form-control-sm server-zen-input" type="number" step="0.1" min="0.1" aria-labelledby="@($"srv-row-{entry.ServerId} srv-col-zen")" title="@L("Zen drop amount multiplier for this server.", "Hệ số lượng Zen rơi riêng của server.")" @bind="entry.ZenRate" />
+                                <input class="form-control form-control-sm server-zen-input" style="min-width: 4.5rem;" type="number" step="0.1" min="0.1" aria-labelledby="@($"srv-row-{entry.ServerId} srv-col-zen")" title="@L("Zen drop amount multiplier for this server.", "Hệ số lượng Zen rơi riêng của server.")" @bind="entry.ZenRate" />
                             </td>
                             <td>
                                 <div class="form-check form-switch" title="@L("Allow player-versus-player combat.", "Cho phép PvP giữa người chơi.")">
@@ -127,7 +127,7 @@ else if (this._plainServers.Count > 0)
                                 </div>
                             </td>
                             <td style="width:96px">
-                                <input class="form-control form-control-sm server-max-input" type="number" min="1" max="5000" aria-labelledby="@($"srv-row-{entry.ServerId} srv-col-max")" title="@L("Maximum concurrent players allowed.", "Số người chơi tối đa.")" @bind="entry.MaximumPlayers" />
+                                <input class="form-control form-control-sm server-max-input" style="min-width: 4.75rem;" type="number" min="1" max="5000" aria-labelledby="@($"srv-row-{entry.ServerId} srv-col-max")" title="@L("Maximum concurrent players allowed.", "Số người chơi tối đa.")" @bind="entry.MaximumPlayers" />
                             </td>
                             <td><span class="badge text-bg-secondary">@entry.OnlinePlayers</span></td>
                             <td>
@@ -343,6 +343,7 @@ else if (this._plainServers.Count > 0)
         try
         {
             await this._settingsOps.SaveAsync(model, default).ConfigureAwait(true);
+            this.ServiceProvider.GetService<IPendingRestartCoordinator>()?.MarkRestartRequired("default", RestartRequiredDomain.Settings);
             this._toastService?.ShowSuccess(L(
                 $"Saved settings for Server #{model.ServerId + 1}.",
                 $"Đã lưu cấu hình cho Server #{model.ServerId + 1}."));
@@ -391,6 +392,10 @@ else if (this._plainServers.Count > 0)
       try
       {
             await this.ServerInstanceManager!.RestartAllAsync(false);
+            this.ServiceProvider.GetService<IPendingRestartCoordinator>()?.ClearPendingRestartDomains(
+                "default",
+                RestartRequiredDomain.Settings,
+                RestartRequiredDomain.MapTerrainOrUpgrade);
             this._toastService?.ShowSuccess(L("All Game Servers reloaded and restarted.", "Đã tải lại cấu hình và khởi động lại tất cả Server Game."));
       }
       catch (RestartInProgressException)

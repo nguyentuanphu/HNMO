@@ -81,7 +81,9 @@ public sealed class PlayerRankingPlugIn :
             && victim.CurrentMiniGame is null
             && !string.Equals(victim.Account?.LoginName, player.Account.LoginName, StringComparison.OrdinalIgnoreCase))
         {
-            this.GetStatsStore().RecordDefeatedPlayer(killerChar.Name, DateTime.UtcNow);
+            var stats = this.GetStatsStore();
+            stats.RecordDefeatedPlayer(killerChar.Name, DateTime.UtcNow);
+            stats.EndStreak(victim.SelectedCharacter.Name);
         }
 
         return ValueTask.CompletedTask;
