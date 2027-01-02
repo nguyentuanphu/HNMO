@@ -77,10 +77,10 @@ test('189, 211, 218, 232: AutoPlayHnmoTabs buttons update config/presets and tri
       pickExtraItems: true,
       extraItems: [] as string[],
       darkRavenMode: 0,
-      skillIds: [0, 0, 0],
+      skills: [0, 0, 0],
       skillConditions: [0, 0, 0],
       skillDelays: [0, 0, 0],
-      buffIds: [0, 0, 0],
+      buffs: [0, 0, 0],
     };
 
     const tabs = new AutoPlayHnmoTabs({
@@ -155,10 +155,10 @@ test('189, 211, 218, 232: AutoPlayHnmoTabs buttons update config/presets and tri
     };
   });
 
-  expect(result.huntingRange).toBe(4);
-  expect(result.obtainingRange).toBe(5);
+  expect(result.huntingRange).toBe(6);
+  expect(result.obtainingRange).toBe(8);
   expect(result.longRangeCounterAttack).toBe(true);
-  expect(result.repairItem).toBe(true);
+  expect(result.repairItem).toBe(false);
   expect(result.pickAllItems).toBe(true);
   expect(result.pickSelectItems).toBe(false);
   expect(result.afterAdd).toEqual(['Jewel of Chaos']);
