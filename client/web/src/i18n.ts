@@ -270,11 +270,17 @@ export function hasSavedLanguage(): boolean {
   } catch { return false; }
 }
 
-/** Starts with the saved language; a failed load of the Vietnamese texts leaves English. */
+/** The initial language: `?lang=en|vi` in the address wins over the saved choice; otherwise the saved choice (or English). */
+export function initialLanguage(search: string = typeof location !== 'undefined' ? location.search : ''): Language {
+  const queryLang = new URLSearchParams(search).get('lang');
+  return queryLang === 'en' || queryLang === 'vi' ? queryLang : savedLanguage();
+}
+
+/** Starts with `?lang=` when present, else the saved language; a failed load of the Vietnamese texts leaves English. */
 export async function initLanguage(): Promise<void> {
-  const saved = savedLanguage();
-  if (saved === 'en') return;
-  try { await setLanguage(saved); } catch (error) { console.warn(`The ${saved} texts could not be loaded`, error); }
+  const initial = initialLanguage();
+  if (initial === 'en') return;
+  try { await setLanguage(initial); } catch (error) { console.warn(`The ${initial} texts could not be loaded`, error); }
 }
 
 /** First chat line on entering the world; `/move devias` and `/move noria` stay literal commands. */
