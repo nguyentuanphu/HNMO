@@ -301,6 +301,11 @@ public static class MobileAfkCompanionEndpoints
             || string.Equals(user.Identity.AuthenticationType, "HNMO.ApiKey", StringComparison.OrdinalIgnoreCase);
         if (isApiKeyClient)
         {
+            if (!user.IsInRole("Operator") && !user.IsInRole("Administrator"))
+            {
+                return (false, string.Empty, null);
+            }
+
             var bridgeLogin = httpContext.Request.Headers["X-HNMO-Player-Login"].FirstOrDefault()?.Trim();
             if (string.IsNullOrWhiteSpace(bridgeLogin))
             {
