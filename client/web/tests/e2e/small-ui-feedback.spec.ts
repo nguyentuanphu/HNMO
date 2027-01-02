@@ -2,7 +2,7 @@
 // 9. Vault zen uses an in-game dialog instead of window.prompt().
 // 10. Alt toggles always-show ground item names.
 import { test, expect } from '@playwright/test';
-import { dismissOnboarding, enterWorld, expectNoPageErrors, moveAndLand } from './helpers.js';
+import { dismissOnboarding, enterWorld, expectNoPageErrors, moveAndLand, walkIntoView } from './helpers.js';
 
 interface UiFeedbackGame {
   hero: { name: string; cell: { x: number; y: number } };
@@ -25,7 +25,8 @@ test('vault and trade zen in-game dialogs and Alt ground-names toggle', async ({
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
 
-  await enterWorld(page, 'test0');
+  // Use test5 (level >= 6) so TradeRequest passes TRADE_MIN_LEVEL (tradeWindow.ts:179).
+  await enterWorld(page, 'test5');
   await dismissOnboarding(page);
 
   // 9a. Vault zen uses .vault-zen-dialog instead of browser prompt() (open the vault first, since askMoney requires it).
@@ -58,15 +59,16 @@ test('vault and trade zen in-game dialogs and Alt ground-names toggle', async ({
   await expect(page.locator('.vault-zen-dialog')).toHaveCount(0);
   await page.evaluate(() => { (window as unknown as { __game: UiFeedbackGame }).__game.itemWindows.closeAll(); });
 
-  // 9b. Trade zen uses .trade-zen-dialog instead of browser prompt() (open a real trade between test0 and test1 first,
-  // since askGold() requires an open trade since 6914d0eca).
+  // 9b. Trade zen uses .trade-zen-dialog instead of browser prompt() (open a real trade between test5 and test6 first,
+  // since askGold() requires an open trade since 6914d0eca and requestTrade() requires level >= 6 per tradeWindow.ts:179).
   const peerCtx = await browser.newContext();
   try {
     const peer = await peerCtx.newPage();
-    await enterWorld(peer, 'test1');
+    await enterWorld(peer, 'test6');
     await dismissOnboarding(peer);
     const peerOnLorencia = await peer.evaluate(() => (window as unknown as { __game: UiFeedbackGame }).__game.mapNumber === 0);
     if (!peerOnLorencia) await moveAndLand(peer, 'lorencia');
+    await walkIntoView(page, peer);
     const nameB = await peer.evaluate(() => (window as unknown as { __game: UiFeedbackGame }).__game.hero.name);
     const idOfB = () => page.evaluate((n) => {
       for (const c of (window as unknown as { __game: UiFeedbackGame }).__game.online.characters.values()) {
@@ -74,15 +76,7 @@ test('vault and trade zen in-game dialogs and Alt ground-names toggle', async ({
       }
       return null;
     }, nameB);
-    await expect(async () => {
-      const at = await page.evaluate(() => ({ ...(window as unknown as { __game: UiFeedbackGame }).__game.online.hero.cell }));
-      await peer.evaluate((cell) => {
-        const o = (window as unknown as { __game: UiFeedbackGame }).__game.online;
-        const n = o.cellNextTo(cell);
-        if (n) o.walkTo(n);
-      }, at);
-      await expect.poll(idOfB, { timeout: 30_000 }).not.toBeNull();
-    }).toPass({ timeout: 120_000 });
+    await expect.poll(idOfB, { timeout: 30_000 }).not.toBeNull();
     await page.evaluate((id) => (window as unknown as { __game: UiFeedbackGame }).__game.trade.requestTrade(id), (await idOfB())!);
     await peer.click('.confirm-dialog .confirm-ok', { timeout: 60_000 });
     await expect.poll(() => page.evaluate(() => (window as unknown as { __game: UiFeedbackGame }).__game.trade.isOpen), { timeout: 30_000 }).toBe(true);
