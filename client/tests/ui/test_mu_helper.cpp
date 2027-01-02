@@ -850,7 +850,7 @@ TEST_CASE("SeasonNineClientState parses muHelperPolicy.features.buffs from F5 59
 TEST_CASE("HnmoAutoPlayState F5 84/85 autoMapProgression and autoJoinEvents roundtrip and rollback [ui][muhelper]")
 {
     auto& state = MUHelper::HnmoState();
-    state.ResetPrefsForTesting();
+    state.ResetPrefs();
 
     const auto query = state.BuildPrefsQueryPacket();
     REQUIRE(query.size() > 5);
@@ -909,7 +909,7 @@ TEST_CASE("HnmoAutoPlayState F5 84/85 autoMapProgression and autoJoinEvents roun
     CHECK(state.Prefs().autoJoinEvents);
     CHECK_FALSE(state.PrefsSaveFailed());
 
-    state.ResetPrefsForTesting();
+    state.ResetPrefs();
 }
 
 TEST_CASE("CInventoryCtrl::HasStackRoomFor detects room on existing stack when grid is full [ui][inventory]")
@@ -967,7 +967,7 @@ TEST_CASE("CInventoryCtrl::HasStackRoomFor detects room on existing stack when g
 TEST_CASE("HnmoAutoPlayState SetStatSplit validates sum==100 and SetAutoResetStopAt enforces allowAutoReset [ui][muhelper]")
 {
     auto& state = MUHelper::HnmoState();
-    state.ResetPrefsForTesting();
+    state.ResetPrefs();
 
     // Rejects sum != 100 and negative values.
     CHECK_FALSE(state.SetStatSplit(50, 20, 10, 10, 0));
@@ -992,13 +992,13 @@ TEST_CASE("HnmoAutoPlayState SetStatSplit validates sum==100 and SetAutoResetSto
     REQUIRE(state.HandlePrefsPacket(pkt.data(), pkt.size()));
     REQUIRE(state.SetAutoResetStopAt(25));
     CHECK(state.Prefs().autoResetStopAt == 25);
-    state.ResetPrefsForTesting();
+    state.ResetPrefs();
 }
 
 TEST_CASE("HnmoAutoPlayState F5 84/85 offlevel 6 fields roundtrip, clamping, and omitted townTrip [ui][muhelper]")
 {
     auto& state = MUHelper::HnmoState();
-    state.ResetPrefsForTesting();
+    state.ResetPrefs();
     state.ResetSettingsToDefaults();
 
     auto makePrefsResponse = [](const std::string& json) {
@@ -1087,8 +1087,50 @@ TEST_CASE("HnmoAutoPlayState F5 84/85 offlevel 6 fields roundtrip, clamping, and
     CHECK(state.ServerOfflevelPrefsState().autoStopMinutes == 120);
     CHECK_FALSE(state.ServerOfflevelPrefsState().townTripForPotionsAndRepair.has_value());
 
-    state.ResetSettingsToDefaults();
-    state.ResetPrefsForTesting();
+    // Character A receives a C2 F5 85 reply and has non-default switches.
+    CHECK(state.ServerOfflevelPrefsState().received);
+    CHECK(state.Settings().autoDepositJewels);
+    CHECK(state.Settings().useSdPotion);
+    CHECK(state.Settings().retreatHpPercent == 99);
+    CHECK(state.Settings().autoReturnAfterDeath);
+    CHECK(state.Settings().returnWhenBagFull);
+    CHECK(state.Settings().stopAfterMinutes == 2000);
+
+    // Entering with character B calls ResetPrefs(): must clear received flag,
+    // prevent building a save packet, and reset both m_prefs and m_settings
+    // switches to defaults until character B's own C2 F5 85 reply arrives.
+    state.ResetPrefs();
     CHECK_FALSE(state.ServerOfflevelPrefsState().received);
     CHECK(state.BuildPrefsSavePacket().empty());
+    CHECK_FALSE(state.Settings().autoDepositJewels);
+    CHECK_FALSE(state.Settings().useSdPotion);
+    CHECK(state.Settings().retreatHpPercent == 0);
+    CHECK_FALSE(state.Settings().autoReturnAfterDeath);
+    CHECK_FALSE(state.Settings().returnWhenBagFull);
+    CHECK_FALSE(state.Settings().returnWhenOutOfPotions);
+    CHECK_FALSE(state.Settings().sellJunk);
+    CHECK(state.Settings().stopAfterMinutes == 0);
+    CHECK_FALSE(state.Prefs().autoReset);
+    CHECK_FALSE(state.Prefs().afkSummary);
+    CHECK_FALSE(state.Prefs().autoStatEnabled);
+    CHECK_FALSE(state.Prefs().antiPkRetreat);
+    CHECK_FALSE(state.Prefs().autoMapProgression);
+    CHECK_FALSE(state.Prefs().autoJoinEvents);
+
+    // Once character B's own C2 F5 85 reply arrives, saving is allowed again
+    // and reflects B's defaults instead of A's switches.
+    const auto charBReply = makePrefsResponse(R"({"ok":true})");
+    REQUIRE(state.HandlePrefsPacket(charBReply.data(), charBReply.size()));
+    CHECK(state.ServerOfflevelPrefsState().received);
+    const auto charBSave = state.BuildPrefsSavePacket();
+    REQUIRE(charBSave.size() > 5);
+    const std::string charBSaveBody(reinterpret_cast<const char*>(charBSave.data() + 5), charBSave.size() - 5);
+    CHECK(charBSaveBody.find("\"retreatBelowHpPercent\":0") != std::string::npos);
+    CHECK(charBSaveBody.find("\"returnAfterDeath\":false") != std::string::npos);
+    CHECK(charBSaveBody.find("\"townTripForPotionsAndRepair\":false") != std::string::npos);
+    CHECK(charBSaveBody.find("\"autoStopMinutes\":0") != std::string::npos);
+    CHECK(charBSaveBody.find("\"jewelsToVault\":false") != std::string::npos);
+    CHECK(charBSaveBody.find("\"useSdPotion\":false") != std::string::npos);
+
+    state.ResetPrefs();
 }

@@ -283,11 +283,12 @@ namespace MUHelper
         return true;
     }
 
-    void HnmoAutoPlayState::ResetPrefsForTesting()
+    void HnmoAutoPlayState::ResetPrefs()
     {
         m_prefs = HnmoAutoPlayPrefs{};
         m_confirmedPrefs = HnmoAutoPlayPrefs{};
         m_serverOfflevelPrefs = ServerOfflevelPrefs{};
+        m_settings = HnmoAutoPlaySettings{};
         m_prefsSaveErrorCode.clear();
     }
 

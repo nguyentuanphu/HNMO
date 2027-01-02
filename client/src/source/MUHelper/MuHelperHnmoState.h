@@ -151,7 +151,7 @@ namespace MUHelper
         const ServerOfflevelPrefs& ServerOfflevelPrefsState() const { return m_serverOfflevelPrefs; }
         bool PrefsSaveFailed() const { return !m_prefsSaveErrorCode.empty(); }
         const std::string& PrefsSaveErrorCode() const { return m_prefsSaveErrorCode; }
-        void ResetPrefsForTesting();
+        void ResetPrefs();
         void SetPolicyForTesting(const UltimateAutoPlayPolicy& policy) { m_policy = policy; }
         void ApplyPreset(UltimatePreset preset);
         void ResetSettingsToDefaults();
