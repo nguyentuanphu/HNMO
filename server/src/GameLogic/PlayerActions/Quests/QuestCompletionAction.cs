@@ -5,10 +5,12 @@
 namespace HNMO.GameLogic.PlayerActions.Quests;
 
 using HNMO.AttributeSystem;
+using HNMO.DataModel;
 using HNMO.DataModel.Configuration.Quests;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Gens;
 using HNMO.GameLogic.PlayerActions.Items;
+using HNMO.GameLogic.PlugIns.GremoryCase;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Inventory;
@@ -116,25 +118,90 @@ public class QuestCompletionAction
             return;
         }
 
-        var itemRewardCount = activeQuest.Rewards.Count(r => r.RewardType == QuestRewardType.Item && r.ItemReward is not null);
-        if (itemRewardCount > 0 && (player.Inventory is null || player.Inventory.FreeSlots.Count() < itemRewardCount))
+        var itemRewards = activeQuest.Rewards
+            .Where(r => r.RewardType == QuestRewardType.Item && r.ItemReward is not null)
+            .Select(r => r.ItemReward!)
+            .ToList();
+        if (itemRewards.Count > 0 && !await CanFitAllRewardItemsAsync(player, itemRewards).ConfigureAwait(false))
         {
-            player.Logger.LogDebug("Refused, insufficient inventory space for {0} quest item reward(s).", itemRewardCount);
-            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.InventoryFull)).ConfigureAwait(false);
+            player.Logger.LogDebug("Refused, insufficient inventory space for {0} quest item reward(s) at real dimensions.", itemRewards.Count);
+            var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            await player.ShowBlueMessageAsync(isVi
+                ? "Túi đồ không đủ chỗ trống để nhận vật phẩm thưởng nhiệm vụ."
+                : "Not enough space in your bag for the quest reward item(s).").ConfigureAwait(false);
             return;
         }
 
-        questState!.SetFinished(activeQuest);
-        await ItemCosts.TakeAsync(player, requiredPieces).ConfigureAwait(false);
-
-        // K3: a bound item handed in makes the item rewards bound (the tag outlives the destroyed item).
-        var boundSource = BoundItemInheritance.FindBound(requiredPieces.Select(p => p.Item));
-        foreach (var reward in activeQuest.Rewards)
+        // Complete the quest, take required items, grant all rewards, clear state, and save ONCE under the persistence lock.
+        var saveOutcome = await player.RunPersistenceExclusiveAsync(async () =>
         {
-            await AddRewardAsync(player, reward, activeQuest, boundSource).ConfigureAwait(false);
+            if (!ReferenceEquals(questState!.ActiveQuest, activeQuest))
+            {
+                return "stale";
+            }
+
+            if (itemRewards.Count > 0 && !await CanFitAllRewardItemsAsync(player, itemRewards).ConfigureAwait(false))
+            {
+                return "no_space";
+            }
+
+            questState.SetFinished(activeQuest);
+            await ItemCosts.TakeAsync(player, requiredPieces).ConfigureAwait(false);
+
+            // K3: a bound item handed in makes the item rewards bound (the tag outlives the destroyed item).
+            var boundSource = BoundItemInheritance.FindBound(requiredPieces.Select(p => p.Item));
+            foreach (var reward in activeQuest.Rewards)
+            {
+                await AddRewardAsync(player, reward, activeQuest, boundSource).ConfigureAwait(false);
+            }
+
+            await questState.ClearAsync(player.PersistenceContext).ConfigureAwait(false);
+
+            if (player.IsEveryItemStored)
+            {
+                bool saved;
+                try
+                {
+                    saved = await player.SaveProgressAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    player.Logger.LogError(ex, "Saving quest completion {Group}:{Number} failed for {Player}.", activeQuest.Group, activeQuest.Number, player);
+                    saved = false;
+                }
+
+                if (!saved)
+                {
+                    return "save_failed";
+                }
+            }
+
+            return "saved";
+        }).ConfigureAwait(false);
+
+        if (saveOutcome == "stale")
+        {
+            return;
         }
 
-        await questState!.ClearAsync(player.PersistenceContext).ConfigureAwait(false);
+        if (saveOutcome == "no_space")
+        {
+            var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            await player.ShowBlueMessageAsync(isVi
+                ? "Túi đồ không đủ chỗ trống để nhận vật phẩm thưởng nhiệm vụ."
+                : "Not enough space in your bag for the quest reward item(s).").ConfigureAwait(false);
+            return;
+        }
+
+        if (saveOutcome == "save_failed")
+        {
+            var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            await player.ShowBlueMessageAsync(isVi
+                ? "Không thể lưu hoàn thành nhiệm vụ. Vui lòng thử lại."
+                : "Could not save quest completion. Please try again.").ConfigureAwait(false);
+            return;
+        }
+
         await player.InvokeViewPlugInAsync<IQuestCompletionResponsePlugIn>(p => p.QuestCompletedAsync(activeQuest)).ConfigureAwait(false);
 
         // The attributes are built for the class when the character enters the game. Without entering again,
@@ -149,6 +216,79 @@ public class QuestCompletionAction
     /// Gets a reward which can't be given to the player because of the configuration or the class of the character:
     /// an item reward without item, or a class evolution of a character which is already in its last class.
     /// </summary>
+    /// <summary>
+    /// Simulates placing all quest reward items in their real dimensions onto a copy of the player's bag
+    /// (including unlocked inventory extensions) before any required item is taken or state is mutated.
+    /// </summary>
+    private static async ValueTask<bool> CanFitAllRewardItemsAsync(Player player, IReadOnlyList<Item> rewardItems)
+    {
+        if (player.Inventory is not { } inventory || player.SelectedCharacter is null)
+        {
+            return false;
+        }
+
+        var copyStorage = new HNMO.Persistence.BasicModel.ItemStorage();
+        foreach (var existing in inventory.ItemStorage.Items)
+        {
+            if (existing.Definition is null)
+            {
+                continue;
+            }
+
+            copyStorage.Items.Add(new HNMO.Persistence.BasicModel.Item
+            {
+                Definition = existing.Definition,
+                ItemSlot = existing.ItemSlot,
+                Durability = existing.Durability,
+            });
+        }
+
+        var boxes = new List<Storage>
+        {
+            new(InventoryConstants.GetInventorySize(0), InventoryConstants.EquippableSlotsCount, 0, copyStorage, throwOnOverflow: false),
+        };
+        var extCount = player.SelectedCharacter.InventoryExtensions;
+        if (extCount > 0)
+        {
+            var sizePerExtension = InventoryConstants.RowsOfOneExtension * InventoryConstants.RowSize;
+            for (var i = 0; i < extCount; i++)
+            {
+                var offset = InventoryConstants.FirstExtensionItemSlotIndex + (i * sizePerExtension);
+                boxes.Add(new Storage(sizePerExtension, 0, offset, copyStorage, throwOnOverflow: false));
+            }
+        }
+
+        foreach (var rewardItem in rewardItems)
+        {
+            if (rewardItem.Definition is null)
+            {
+                return false;
+            }
+
+            var placeholder = new HNMO.Persistence.BasicModel.Item
+            {
+                Definition = rewardItem.Definition,
+                Durability = rewardItem.Definition.Durability,
+            };
+            var placed = false;
+            foreach (var box in boxes)
+            {
+                if (await box.AddItemAsync(placeholder).ConfigureAwait(false))
+                {
+                    placed = true;
+                    break;
+                }
+            }
+
+            if (!placed)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private static QuestReward? GetInvalidReward(Player player, QuestDefinition quest)
     {
         return quest.Rewards.FirstOrDefault(reward => reward.RewardType switch
@@ -217,18 +357,45 @@ public class QuestCompletionAction
                     ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Quest, quest.Name.ValueInNeutralLanguage ?? string.Empty, player);
                     await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
                 }
-                else if (player.CurrentMap is { } currentMap)
-                {
-                    var (droppedItem, wasPersisted) = player.ReleaseItemForDrop(item);
-                    await currentMap.AddAsync(new DroppedItem(droppedItem, player.Position, currentMap, player, player.GetAsEnumerable(), wasPersisted)).ConfigureAwait(false);
-                    activity?.RecordGrant(player, item, $"Quest={quest.Name.ValueInNeutralLanguage}");
-                    ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Quest, quest.Name.ValueInNeutralLanguage ?? string.Empty, player);
-                }
                 else
                 {
-                    // Not saved, so that it doesn't stay on the database without a storage.
+                    // Never drop quest reward items on the ground or lose them: keep them in Gremory Case for the player.
+                    var queued = false;
+                    if (player.Account is { } account && player.SelectedCharacter is { } character)
+                    {
+                        var accountId = account.GetId();
+                        if (accountId != Guid.Empty)
+                        {
+                            var addResult = await GremoryCaseStore.AddAsync(
+                                player.GameContext.PersistenceContextProvider,
+                                player.GameContext.Configuration,
+                                accountId,
+                                GremoryCaseStorage.Character,
+                                character.GetId(),
+                                character.Name,
+                                GremoryCaseItem.From(item),
+                                GremoryCaseSource.Other,
+                                expiresInDays: 0,
+                                gift: null,
+                                operationSource: "quest-reward",
+                                logger: player.Logger).ConfigureAwait(false);
+                            queued = addResult.Added;
+                        }
+                    }
+
                     player.PersistenceContext.Detach(item);
-                    player.Logger.LogWarning("Quest reward item {Item} of player {Player} is lost: the inventory is full and the player is on no map.", item, player);
+                    if (queued)
+                    {
+                        activity?.RecordGrant(player, item, $"Quest={quest.Name.ValueInNeutralLanguage} (GremoryCase)");
+                        var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+                        await player.ShowBlueMessageAsync(isVi
+                            ? "Túi đồ đầy nên vật phẩm thưởng nhiệm vụ đã được gửi vào Hộp thư quà (Gremory Case)."
+                            : "Your bag was full, so the quest reward item was sent to your Gremory Case.").ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        player.Logger.LogWarning("Quest reward item {Item} of player {Player} could not be placed in bag or Gremory Case.", item, player);
+                    }
                 }
 
                 break;
@@ -271,13 +438,9 @@ public class QuestCompletionAction
                 }
 
                 var gensConfig = GensFeaturePlugIn.GetConfiguration(player.GameContext);
-                var gainedGens = await player.RunPersistenceExclusiveAsync(async () =>
+                var gainedGens = 0;
+                if (await player.GetGensMemberAsync().ConfigureAwait(false) is { Gens: not GensType.None } member)
                 {
-                    if (await player.GetGensMemberAsync().ConfigureAwait(false) is not { Gens: not GensType.None } member)
-                    {
-                        return 0;
-                    }
-
                     var previousContribution = member.Contribution;
                     member.Contribution = Math.Max(member.Contribution + reward.Value, 0);
                     if (gensConfig is not null)
@@ -285,12 +448,8 @@ public class QuestCompletionAction
                         member.Rank = gensConfig.GetRank(member.Contribution, member.RankingPosition);
                     }
 
-                    if (player.IsEveryItemStored)
-                    {
-                        await player.SaveProgressAsync().ConfigureAwait(false);
-                    }
-                    return member.Contribution - previousContribution;
-                }).ConfigureAwait(false);
+                    gainedGens = member.Contribution - previousContribution;
+                }
 
                 if (gainedGens > 0)
                 {
