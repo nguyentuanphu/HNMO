@@ -35,7 +35,6 @@ public class RunningGameSettingsPostgresTests(string season)
 {
     private readonly string _databaseName = "hnmo_running_game_" + Guid.NewGuid().ToString("N");
     private IDisposable? _connectionSettings;
-    private string? _previousSeasonEnv;
     private PersistenceContextProvider _contextProvider = null!;
     private GameConfiguration _running = null!;
 
@@ -63,9 +62,14 @@ public class RunningGameSettingsPostgresTests(string season)
             JsonConverterRegistry.RegisterConverter(new BinaryAsHexJsonConverter());
         }
 
+        // HnmoSeasonInstance.Current is read once per process from HNMO_SEASON, so s6/s9/arena must each run in a matching process.
+        if (!string.Equals(season, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(HnmoSeasonInstance.Current, season, StringComparison.OrdinalIgnoreCase))
+        {
+            Assert.Ignore($"Run with {HnmoSeasonInstance.EnvironmentVariableName}={season} in its own process (current process is {HnmoSeasonInstance.Current}).");
+        }
+
         // Like the server program: what a page saves goes to the objects which the running game uses.
-        this._previousSeasonEnv = Environment.GetEnvironmentVariable(HnmoSeasonInstance.EnvironmentVariableName);
-        Environment.SetEnvironmentVariable(HnmoSeasonInstance.EnvironmentVariableName, season);
         PersistenceContextProvider? provider = null;
         var listener = new ConfigurationChangeListener(new Lazy<IPersistenceContextProvider>(() => provider!), IConfigurationChangePublisher.None);
         provider = new PersistenceContextProvider(new NullLoggerFactory(), listener);
@@ -103,7 +107,6 @@ public class RunningGameSettingsPostgresTests(string season)
         }
         finally
         {
-            Environment.SetEnvironmentVariable(HnmoSeasonInstance.EnvironmentVariableName, this._previousSeasonEnv);
             this._connectionSettings.Dispose();
         }
     }
@@ -123,6 +126,19 @@ public class RunningGameSettingsPostgresTests(string season)
         {
             Assert.That(siege, Is.Not.Null);
             Assert.That(duel, Is.Not.Null);
+        }
+
+        if (string.Equals(season, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(season, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase))
+        {
+            var thirdWingsChance = this._running.Monsters
+                .SelectMany(m => m.ItemCraftings)
+                .Single(c => c.Number == 39)
+                .SimpleCraftingSettings!.ResultItemExcellentOptionChance;
+            var expectedChance = string.Equals(season, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase)
+                ? (byte)0
+                : (byte)10;
+            Assert.That(thirdWingsChance, Is.EqualTo(expectedChance), $"Crafting #39 ResultItemExcellentOptionChance mismatch for {season}");
         }
 
         for (var i = 0; i < 3; i++)
