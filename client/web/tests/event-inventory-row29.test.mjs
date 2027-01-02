@@ -88,7 +88,7 @@ function installDom() {
   };
 }
 
-test('Row 29: EventInventoryPanel handles 32 slots, deposit, withdraw, full bag, and closing mid-flow against F5 80/81', async () => {
+test('Row 29: EventInventoryPanel handles 32 slots, deposit, withdraw, full bag, and closing mid-flow against F5 80/81', async (t) => {
   const dom = installDom();
   try {
     const { EventInventoryPanel } = await js('ui/eventInventory.js');
@@ -185,6 +185,18 @@ test('Row 29: EventInventoryPanel handles 32 slots, deposit, withdraw, full bag,
     }));
     assert.ok(msgEl.className.includes('hnmo-err'));
     assert.equal(msgEl.textContent, 'Not enough space in your main bag.');
+
+    // A request without an answer: the buttons work again, and the list is asked for once more.
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    panel.handlePacket(makeF581({ enabled: true, capacity: 32, status: 'List', entries: [fullEntries[0]] }));
+    sent.length = 0;
+    panel.depositFromMainBag(20);
+    panel.depositFromMainBag(21);
+    assert.deepEqual(sent.map((packet) => packet.action), ['deposit']);
+    t.mock.timers.tick(6000);
+    assert.deepEqual(sent.map((packet) => packet.action), ['deposit', 'list']);
+    panel.depositFromMainBag(21);
+    assert.equal(sent.length, 3);
 
     panel.dispose();
   } finally {

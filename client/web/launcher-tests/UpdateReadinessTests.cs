@@ -13,7 +13,7 @@ public class UpdateReadinessTests
         var temp = Directory.CreateTempSubdirectory("hnmo-readiness-ok-");
         try
         {
-            var pgData = Path.Combine(temp.FullName, "pgdata");
+            var pgData = Path.Combine(temp.FullName, "database");
             Directory.CreateDirectory(pgData);
             await File.WriteAllTextAsync(Path.Combine(pgData, "PG_VERSION"), "16\n");
 
@@ -67,6 +67,7 @@ public class UpdateReadinessTests
 
             Assert.That(result.Blocked, Is.True);
             Assert.That(result.MessageKey, Is.EqualTo("insufficientDiskSpace"));
+            Assert.That(result.MessageEn, Does.Contain($"({100.0 / 1024:0.0} GB free; about {600.0 / 1024:0.0} GB needed)"));
         }
         finally
         {
@@ -80,7 +81,7 @@ public class UpdateReadinessTests
         var temp = Directory.CreateTempSubdirectory("hnmo-readiness-db-");
         try
         {
-            var pgData = Path.Combine(temp.FullName, "pgdata");
+            var pgData = Path.Combine(temp.FullName, "database");
             Directory.CreateDirectory(pgData);
             await File.WriteAllTextAsync(Path.Combine(pgData, "PG_VERSION"), "16\n");
 
@@ -88,7 +89,7 @@ public class UpdateReadinessTests
                 temp.FullName,
                 downloadBytes: 50L * 1024 * 1024,
                 () => (true, 4L * 1024 * 1024 * 1024),
-                pgData,
+                databaseDirectory: null,
                 _ => Task.FromResult(false),
                 _ => Task.FromResult<int?>(null),
                 restoreInProgress: false,

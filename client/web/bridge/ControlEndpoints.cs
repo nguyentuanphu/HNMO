@@ -1938,7 +1938,7 @@ internal static class ControlEndpoints
                 saveDir,
                 status.DownloadBytes,
                 () => (TryGetAvailableFreeDiskBytes(saveDir, out var free), free),
-                databaseDirectory: null,
+                databaseDirectory: Path.Combine(saveDir, "database"),
                 token => UpdateReadiness.ProbeDatabaseTcpAsync(options.DatabasePort, token),
                 token => UpdateReadiness.ProbeRunningPlayersAsync(probeClient, adminUrls, options.HostSetupToken, token),
                 restoreInProgress: (launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress || ControlOperations.IsRestoreInProgress,
@@ -2397,8 +2397,8 @@ internal static class ControlEndpoints
             {
                 var neededGb = Math.Max(0.1, requiredBytes / (1024.0 * 1024.0 * 1024.0));
                 var freeGb = Math.Max(0.0, availableBytes / (1024.0 * 1024.0 * 1024.0));
-                var en = $"Not enough free disk space on this drive ({freeGb:0.1} GB free; about {neededGb:0.1} GB needed). Free up some space and try again.";
-                var vi = $"Ổ đĩa không còn đủ dung lượng trống (còn {freeGb:0.1} GB; cần khoảng {neededGb:0.1} GB). Hãy dọn bớt dung lượng rồi thử lại.";
+                var en = $"Not enough free disk space on this drive ({freeGb:0.0} GB free; about {neededGb:0.0} GB needed). Free up some space and try again.";
+                var vi = $"Ổ đĩa không còn đủ dung lượng trống (còn {freeGb:0.0} GB; cần khoảng {neededGb:0.0} GB). Hãy dọn bớt dung lượng rồi thử lại.";
                 return Results.Json(
                     new
                     {

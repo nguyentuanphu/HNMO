@@ -35,13 +35,7 @@ internal static class UpdateReadiness
 
         if (!string.IsNullOrWhiteSpace(saveDir))
         {
-            candidates.Add(Path.Combine(saveDir, "pgdata", "PG_VERSION"));
-            candidates.Add(Path.Combine(saveDir, "data", "pgdata", "PG_VERSION"));
-            var parent = Path.GetDirectoryName(saveDir);
-            if (!string.IsNullOrWhiteSpace(parent))
-            {
-                candidates.Add(Path.Combine(parent, "data", "pgdata", "PG_VERSION"));
-            }
+            candidates.Add(Path.Combine(saveDir, "database", "PG_VERSION"));
         }
 
         foreach (var path in candidates)
@@ -221,8 +215,8 @@ internal static class UpdateReadiness
                 runningPlayers,
                 Blocked: true,
                 MessageKey: "insufficientDiskSpace",
-                MessageEn: $"Not enough free disk space on this drive ({freeGb:0.1} GB free; about {needGb:0.1} GB needed). Free up some space and try again.",
-                MessageVi: $"Ổ đĩa không còn đủ dung lượng trống (còn {freeGb:0.1} GB; cần khoảng {needGb:0.1} GB). Hãy dọn bớt dung lượng rồi thử lại.");
+                MessageEn: $"Not enough free disk space on this drive ({freeGb:0.0} GB free; about {needGb:0.0} GB needed). Free up some space and try again.",
+                MessageVi: $"Ổ đĩa không còn đủ dung lượng trống (còn {freeGb:0.0} GB; cần khoảng {needGb:0.0} GB). Hãy dọn bớt dung lượng rồi thử lại.");
         }
 
         if (dbConfigured && !dbUp)

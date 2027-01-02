@@ -200,6 +200,7 @@ export class EventInventoryPanel {
   private state: EventInventoryState = { enabled: false, capacity: 32, entries: [] };
   private selected: EventInventoryEntryView | null = null;
   private pending = false;
+  private pendingTimer: ReturnType<typeof setTimeout> | undefined;
   private localError: { en: string; vi: string } | null = null;
   private disposed = false;
 
@@ -291,9 +292,27 @@ export class EventInventoryPanel {
     else this.show();
   }
 
+  // The server doesn't answer a request above its rate limit: the window asks for the list again instead of staying locked.
+  private waitForAnswer(): void {
+    this.stopWaiting();
+    this.pending = true;
+    this.pendingTimer = setTimeout(() => {
+      this.stopWaiting();
+      if (this.disposed) return;
+      this.options.send(encodeEventInventoryPacket({ action: 'list' }));
+      this.renderDetail();
+    }, 6000);
+  }
+
+  private stopWaiting(): void {
+    this.pending = false;
+    clearTimeout(this.pendingTimer);
+    this.pendingTimer = undefined;
+  }
+
   public depositFromMainBag(mainBagSlot: number, targetSlot?: number): void {
     if (this.disposed || this.pending) return;
-    this.pending = true;
+    this.waitForAnswer();
     this.localError = null;
     this.renderDetail();
     this.options.send(
@@ -307,7 +326,7 @@ export class EventInventoryPanel {
 
   private requestWithdraw(entryId: string): void {
     if (this.disposed || this.pending) return;
-    this.pending = true;
+    this.waitForAnswer();
     this.localError = null;
     this.renderDetail();
     this.options.send(encodeEventInventoryPacket({ action: 'withdraw', entryId }));
@@ -350,7 +369,7 @@ export class EventInventoryPanel {
       return false;
     }
     const prevAvail = this.isAvailable();
-    this.pending = false;
+    this.stopWaiting();
     this.localError = null;
     this.state = decoded;
     if (this.selected) {
@@ -365,6 +384,7 @@ export class EventInventoryPanel {
 
   public dispose(): void {
     this.disposed = true;
+    this.stopWaiting();
     window.removeEventListener('resize', this.onResize);
     this.stopLanguageListener();
     this.root.remove();

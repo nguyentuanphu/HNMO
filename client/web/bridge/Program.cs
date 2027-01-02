@@ -806,10 +806,12 @@ if (s9Files is not null)
     app.Lifetime.ApplicationStopping.Register(s9Files.Dispose);
 }
 
-var s6OverlayRoot = Path.Combine(resolvedSaveDir, "editor-overlay", "s6");
-var s9OverlayRoot = Path.Combine(resolvedSaveDir, "editor-overlay", "s9");
-var arenaOverlayRoot = Path.Combine(resolvedSaveDir, "editor-overlay", "arena");
-var classicOverlayRoot = Path.Combine(resolvedSaveDir, "editor-overlay", "classic");
+// Beside the settings file, where the world editor of the admin panel writes them: a host may keep the save folder elsewhere.
+var overlayBaseDir = Path.GetDirectoryName(settingsPath) ?? resolvedSaveDir;
+var s6OverlayRoot = Path.Combine(overlayBaseDir, "editor-overlay", "s6");
+var s9OverlayRoot = Path.Combine(overlayBaseDir, "editor-overlay", "s9");
+var arenaOverlayRoot = Path.Combine(overlayBaseDir, "editor-overlay", "arena");
+var classicOverlayRoot = Path.Combine(overlayBaseDir, "editor-overlay", "classic");
 var vendorRoot = Path.GetFullPath(Path.Combine(contentRoot, (HasArg("--HNMO:VendorPath") ? app.Configuration["HNMO:VendorPath"] : hostSettings?.VendorPath) ?? app.Configuration["HNMO:VendorPath"] ?? "../node_modules"));
 var allowedHosts = hostSettings?.RelayAllowedHosts ?? app.Configuration.GetSection("Relay:AllowedHosts").Get<string[]>() ?? ["127.0.0.1", "localhost"];
 var allowLoopback = hostSettings?.RelayAllowLoopback ?? app.Configuration.GetValue("Relay:AllowLoopback", true);

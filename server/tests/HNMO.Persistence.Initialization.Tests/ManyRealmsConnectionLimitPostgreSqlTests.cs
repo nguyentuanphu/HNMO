@@ -164,8 +164,10 @@ internal class ManyRealmsConnectionLimitPostgreSqlTests
         Assert.That(result.Opened + result.Refused, Is.EqualTo(expectedConnections));
         if (this._serverLimit > maxConnections)
         {
-            Assert.That(result.Refused, Is.EqualTo(expectedRefused));
-            Assert.That(result.Peak, Is.EqualTo(Math.Min(expectedConnections, available)));
+            // Each new connection counts itself before PostgreSQL compares with the limit of the role, so two which come
+            // at the same moment for the last place can both be refused: a few more, never fewer.
+            Assert.That(result.Refused, Is.InRange(expectedRefused, expectedRefused == 0 ? 0 : expectedRefused + 3));
+            Assert.That(result.Peak, Is.EqualTo(expectedConnections - result.Refused).And.AtMost(available));
         }
         else
         {
