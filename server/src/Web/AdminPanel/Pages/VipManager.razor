@@ -43,7 +43,7 @@ else if (this._loadError && this._snapshot is null)
 else if (this._snapshot is { } snapshot)
 {
     <h2>@Resources.VipManagerSettings</h2>
-    <fieldset disabled="@this._busy">
+    <fieldset disabled="@(this._busy || this.IsSharedSettingsReadOnly)">
     <div class="form-check"><input id="vip-enabled" class="form-check-input" type="checkbox" title="@Resources.VipManagerEnabledHint" @bind="this._configuration.Enabled" /><label class="form-check-label" for="vip-enabled">@Resources.VipManagerEnabled</label></div>
     <div class="form-check mb-3"><input id="vip-badge" class="form-check-input" type="checkbox" title="@Resources.VipManagerChatBadgeHint" @bind="this._configuration.ShowChatBadge" /><label class="form-check-label" for="vip-badge">@Resources.VipManagerChatBadge</label></div>
     <p class="text-muted small">@this.Name("Click a level to change it.", "Bấm vào hạng để sửa.")</p>

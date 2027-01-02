@@ -206,6 +206,39 @@ public class VipManagerPageTests
         Assert.That(page.Find("#vip-account").Closest("fieldset")!.HasAttribute("disabled"), Is.False);
     }
 
+    /// <summary>On a Realm host, VIP settings are read-only while granting VIP to an account stays usable when active.</summary>
+    [Test]
+    public void RealmHostMakesVipSettingsReadOnlyWhileGrantStaysUsable()
+    {
+        this._plugin.IsActive = true;
+        this._plugin.SetConfiguration(new VipConfiguration { Enabled = true }, null);
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        Resources.Culture = CultureInfo.CurrentUICulture;
+
+        var realmSettings = new AdminWriteSettings { ReadOnly = false, HostMode = HnmoHostMode.Realm };
+        var realmPlugins = new PluginWriteOperations(
+            this._provider,
+            this._source.Object,
+            this._manager,
+            this._executor,
+            this._confirmations,
+            realmSettings);
+        using var realmContext = new BunitContext();
+        realmContext.Services.AddLogging();
+        realmContext.Services.AddSingleton<IPersistenceContextProvider>(this._provider);
+        realmContext.Services.AddSingleton(realmSettings);
+        realmContext.Services.AddSingleton(realmPlugins);
+        realmContext.Services.AddSingleton(this._context.Services.GetRequiredService<VipAdminOperations>());
+        realmContext.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+        var page = realmContext.Render<VipManager>();
+        page.WaitForAssertion(() => Assert.That(page.FindAll("#vip-enabled"), Has.Count.EqualTo(1)));
+
+        Assert.That(page.Find("#vip-enabled").Closest("fieldset")!.HasAttribute("disabled"), Is.True);
+        Assert.That(page.Find("#vip-save").Closest("fieldset")!.HasAttribute("disabled"), Is.True);
+        Assert.That(page.Find("#vip-account").Closest("fieldset")!.HasAttribute("disabled"), Is.False);
+    }
+
     /// <summary>On a Realm host, saving changed VIP settings surfaces the real Forbidden message instead of the generic unavailable error.</summary>
     [Test]
     public void ShowsRealForbiddenMessageOnRealmHostInsteadOfUnavailable()
@@ -238,6 +271,32 @@ public class VipManagerPageTests
         page.WaitForAssertion(() => Assert.That(page.Find("#vip-status-message").TextContent, Does.Contain("Shared Host")));
         Assert.That(page.Find("#vip-status-message").TextContent, Is.Not.EqualTo(Resources.VipManagerUnavailable));
         Assert.That(this._plugin.IsActive, Is.False);
+    }
+
+    /// <summary>The common SharedSettingsNote shows one sentence and a button to the Shared Host page on a season panel.</summary>
+    [Test]
+    public void SharedSettingsNoteShowsLinkToSharedHostOnSeasonPanel()
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        Resources.Culture = CultureInfo.CurrentUICulture;
+
+        var hostSettings = new Mock<HNMO.Web.AdminPanel.Services.IHostSettingsService>();
+        hostSettings.Setup(s => s.Load()).Returns(new HostSettings
+        {
+            StandaloneSharedHostMode = true,
+            AdminPort = 8095,
+            SeasonSixEnabled = true,
+        });
+        using var ctx = new BunitContext();
+        ctx.Services.AddLogging();
+        ctx.Services.AddSingleton(new AdminWriteSettings { ReadOnly = false, HostMode = HnmoHostMode.Realm });
+        ctx.Services.AddSingleton(hostSettings.Object);
+        ctx.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("http://localhost:8099/vip");
+
+        var note = ctx.Render<HNMO.Web.AdminPanel.Components.SharedSettingsNote>(p => p.Add(x => x.Route, "vip"));
+        note.WaitForAssertion(() => Assert.That(note.FindAll("#shared-settings-readonly-note"), Has.Count.EqualTo(1)));
+        Assert.That(note.Find("#shared-settings-readonly-note").TextContent, Does.Contain("VIP settings are shared by all seasons."));
+        Assert.That(note.Find("#shared-settings-open-host").GetAttribute("href"), Is.EqualTo("http://localhost:8095/vip"));
     }
 
     /// <summary>VIP Audit log displays capped (max 250), paginated (25/page), and filterable entries from <see cref="VipState.Audit"/>.</summary>
