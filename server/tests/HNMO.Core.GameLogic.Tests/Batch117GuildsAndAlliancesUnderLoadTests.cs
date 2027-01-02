@@ -429,9 +429,14 @@ internal sealed class Batch117GuildsAndAlliancesUnderLoadTests
     }
 
     /// <summary>
-    /// Creates guilds, adds members, forms an alliance, disbands one unrelated guild, then reloads
-    /// state through a completely detached snapshot into a fresh world and asserts every member list
-    /// fits its guild with zero mismatches.
+    /// Creates guilds, adds members, forms an alliance, disbands one unrelated guild, disconnects all
+    /// live players, then re-enters every character via real <see cref="Player.EnterWorldAsync"/> on a
+    /// fresh <see cref="PlayerWorld"/> connected to the shared <see cref="ConcurrentGuildServer"/>.
+    /// Verifies that Core's <see cref="Player.EnterWorldAsync"/> itself leaves <see cref="Player.GuildStatus"/>
+    /// <c>null</c> on <see cref="PlayerWorld"/> (since <see cref="PlayerWorld"/> implements
+    /// <see cref="IGameServerContext"/> rather than <see cref="GameContext"/>), and that once
+    /// <see cref="IGuildServer.PlayerEnteredGameAsync"/> runs for each entered player, every member
+    /// receives matching <see cref="Player.GuildStatus"/> and the disbanded master stays <c>null</c>.
     /// </summary>
     /// <returns>The task.</returns>
     [Test]
@@ -445,10 +450,6 @@ internal sealed class Batch117GuildsAndAlliancesUnderLoadTests
         var memberA = await EnterPlayerAsync(world, guildServer, "RestartMemberA", JoinLevel).ConfigureAwait(false);
         var masterB = await EnterPlayerAsync(world, guildServer, "RestartMasterB", CreateLevel).ConfigureAwait(false);
         var masterC = await EnterPlayerAsync(world, guildServer, "RestartMasterC", CreateLevel).ConfigureAwait(false);
-        await using var _a = masterA.ConfigureAwait(false);
-        await using var _ma = memberA.ConfigureAwait(false);
-        await using var _b = masterB.ConfigureAwait(false);
-        await using var _c = masterC.ConfigureAwait(false);
 
         var createAction = new GuildCreateAction();
         await createAction.CreateGuildAsync(masterA, "KeepA", Emblem).ConfigureAwait(false);
@@ -465,23 +466,73 @@ internal sealed class Batch117GuildsAndAlliancesUnderLoadTests
         // Disband guild C cleanly before restart.
         await new GuildKickPlayerAction().KickPlayerAsync(masterC, masterC.Name, SecurityCode).ConfigureAwait(false);
 
-        // Reload into a brand-new snapshot (simulating restart with no shared mutable objects).
-        var reloadedSnapshot = guildServer.Snapshot();
-        var reloadedWorld = CreateWorld();
-        var reloadedServer = ConcurrentGuildServer.RestoreFromSnapshot(reloadedSnapshot);
-        reloadedWorld.GuildServerOverride = reloadedServer;
+        // Capture persisted character identities and disconnect all live players to simulate restart.
+        var roster = new[]
+        {
+            (Id: masterA.SelectedCharacter!.Id, Name: masterA.Name, Level: CreateLevel),
+            (Id: memberA.SelectedCharacter!.Id, Name: memberA.Name, Level: JoinLevel),
+            (Id: masterB.SelectedCharacter!.Id, Name: masterB.Name, Level: CreateLevel),
+            (Id: masterC.SelectedCharacter!.Id, Name: masterC.Name, Level: CreateLevel),
+        };
 
-        var verifiedSnapshot = reloadedServer.Snapshot();
+        foreach (var livePlayer in new[] { masterA, memberA, masterB, masterC })
+        {
+            await livePlayer.DisconnectWithoutSaveAsync().ConfigureAwait(false);
+            await livePlayer.DisposeAsync().ConfigureAwait(false);
+        }
+
+        world.Dispose();
+
+        // Re-enter every character via real Player.EnterWorldAsync on a fresh PlayerWorld connected to the shared ConcurrentGuildServer.
+        var reloadedWorld = CreateWorld();
+        reloadedWorld.GuildServerOverride = guildServer;
+
+        var reloadedPlayers = new Dictionary<Guid, Player>(roster.Length);
+        foreach (var (id, name, level) in roster)
+        {
+            var character = reloadedWorld.Character(100, 100);
+            character.Id = id;
+            character.Name = name;
+            character.Attributes.Add(new Model.StatAttribute(ModelBuilder.Stored(Stats.Level), level) { Id = Guid.NewGuid() });
+
+            var (player, views) = await reloadedWorld.LogInAsync().ConfigureAwait(false);
+            Assert.That(await player.EnterWorldAsync(character).ConfigureAwait(false), Is.True, $"Expected EnterWorldAsync to succeed for {name}.");
+            views.TakeLog();
+            player.Account!.SecurityCode = SecurityCode;
+            guildServer.RegisterPlayer(player);
+
+            // Honest Core fact: Player.TellServerAboutEntryAsync only fires on GameContext (not PlayerWorld's IGameServerContext),
+            // so EnterWorldAsync itself leaves GuildStatus null until IGuildServer.PlayerEnteredGameAsync assigns it.
+            Assert.That(player.GuildStatus, Is.Null, $"EnterWorldAsync on PlayerWorld leaves GuildStatus null for {name} prior to guild-server entry callback.");
+
+            await reloadedWorld.GuildServer.PlayerEnteredGameAsync(character.Id, character.Name, reloadedWorld.Id).ConfigureAwait(false);
+            reloadedPlayers[id] = player;
+        }
+
+        var reloadedMasterA = reloadedPlayers[roster[0].Id];
+        var reloadedMemberA = reloadedPlayers[roster[1].Id];
+        var reloadedMasterB = reloadedPlayers[roster[2].Id];
+        var reloadedMasterC = reloadedPlayers[roster[3].Id];
+
+        await using var _ra = reloadedMasterA.ConfigureAwait(false);
+        await using var _rma = reloadedMemberA.ConfigureAwait(false);
+        await using var _rb = reloadedMasterB.ConfigureAwait(false);
+        await using var _rc = reloadedMasterC.ConfigureAwait(false);
+
+        var verifiedSnapshot = guildServer.Snapshot();
         AssertGuildIntegrity(verifiedSnapshot);
 
         Assert.Multiple(() =>
         {
+            Assert.That((reloadedMasterA.GuildStatus?.GuildId, reloadedMasterA.GuildStatus?.Position), Is.EqualTo((guildAId, GuildPosition.GuildMaster)));
+            Assert.That((reloadedMemberA.GuildStatus?.GuildId, reloadedMemberA.GuildStatus?.Position), Is.EqualTo((guildAId, GuildPosition.BattleMaster)));
+            Assert.That((reloadedMasterB.GuildStatus?.GuildId, reloadedMasterB.GuildStatus?.Position), Is.EqualTo((guildBId, GuildPosition.GuildMaster)));
+            Assert.That(reloadedMasterC.GuildStatus, Is.Null, "Disbanded master must have no guild after restart.");
             Assert.That(verifiedSnapshot.Guilds.Count, Is.EqualTo(2), "Expected only KeepA and KeepB after restart.");
             Assert.That(verifiedSnapshot.Guilds[guildAId].Members, Has.Count.EqualTo(2), "KeepA must retain master and member.");
             Assert.That(verifiedSnapshot.Guilds[guildAId].Members["RestartMemberA"], Is.EqualTo(GuildPosition.BattleMaster));
             Assert.That(verifiedSnapshot.Guilds[guildBId].Members, Has.Count.EqualTo(1), "KeepB must retain master.");
             Assert.That(verifiedSnapshot.Guilds[guildBId].AllianceMasterGuildId, Is.EqualTo(guildAId), "Alliance link must survive restart.");
-            Assert.That(verifiedSnapshot.PlayerGuilds[masterC.SelectedCharacter!.Id], Is.Null, "Disbanded master must have no guild after restart.");
         });
 
         AssertNoLoggedErrors(world.Logger);
@@ -617,59 +668,7 @@ internal sealed class Batch117GuildsAndAlliancesUnderLoadTests
         private readonly Dictionary<string, uint> _guildIdByName = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<Guid, uint> _playerGuildId = [];
         private readonly Dictionary<Guid, Player> _players = [];
-        private readonly Dictionary<Guid, GuildMemberStatus?> _restoredStatuses = [];
-        private readonly Dictionary<Guid, string> _restoredNames = [];
         private uint _nextGuildId = 1;
-
-        public static ConcurrentGuildServer RestoreFromSnapshot(GuildSnapshot snapshot)
-        {
-            var server = new ConcurrentGuildServer();
-            lock (server._sync)
-            {
-                foreach (var (id, name) in snapshot.PlayerNames)
-                {
-                    server._restoredNames[id] = name;
-                }
-
-                foreach (var (id, status) in snapshot.PlayerGuilds)
-                {
-                    server._restoredStatuses[id] = status is null
-                        ? null
-                        : new GuildMemberStatus(status.GuildId, status.Position);
-                    if (status is not null)
-                    {
-                        server._playerGuildId[id] = status.GuildId;
-                    }
-                }
-
-                foreach (var (guildId, record) in snapshot.Guilds)
-                {
-                    var entry = new GuildEntry(guildId, Guid.NewGuid(), record.Name)
-                    {
-                        AllianceMasterGuildId = record.AllianceMasterGuildId,
-                    };
-
-                    foreach (var (memberName, position) in record.Members)
-                    {
-                        var charId = server._restoredNames.FirstOrDefault(kvp => string.Equals(kvp.Value, memberName, StringComparison.OrdinalIgnoreCase)).Key;
-                        entry.Members[charId] = new GuildListEntry
-                        {
-                            PlayerName = memberName,
-                            PlayerPosition = position,
-                        };
-                    }
-
-                    server._guildsById[guildId] = entry;
-                    server._guildIdByName[record.Name] = guildId;
-                    if (guildId >= server._nextGuildId)
-                    {
-                        server._nextGuildId = guildId + 1;
-                    }
-                }
-            }
-
-            return server;
-        }
 
         public void RegisterPlayer(Player player)
         {
@@ -694,8 +693,8 @@ internal sealed class Batch117GuildsAndAlliancesUnderLoadTests
                             m => m.PlayerPosition,
                             StringComparer.OrdinalIgnoreCase)));
 
-                var playerNames = new Dictionary<Guid, string>(this._restoredNames);
-                var playerGuilds = new Dictionary<Guid, GuildMemberStatus?>(this._restoredStatuses);
+                var playerNames = new Dictionary<Guid, string>();
+                var playerGuilds = new Dictionary<Guid, GuildMemberStatus?>();
 
                 foreach (var (charId, player) in this._players)
                 {
@@ -916,7 +915,28 @@ internal sealed class Batch117GuildsAndAlliancesUnderLoadTests
         }
 
         public ValueTask PlayerEnteredGameAsync(Guid characterId, string characterName, byte serverId)
-            => ValueTask.CompletedTask;
+        {
+            lock (this._sync)
+            {
+                if (!this._players.TryGetValue(characterId, out var player))
+                {
+                    return ValueTask.CompletedTask;
+                }
+
+                if (this._playerGuildId.TryGetValue(characterId, out var guildId)
+                    && this._guildsById.TryGetValue(guildId, out var entry)
+                    && entry.Members.TryGetValue(characterId, out var member))
+                {
+                    player.GuildStatus = new GuildMemberStatus(guildId, member.PlayerPosition);
+                }
+                else
+                {
+                    player.GuildStatus = null;
+                }
+            }
+
+            return ValueTask.CompletedTask;
+        }
 
         public ValueTask GuildMemberLeftGameAsync(uint guildId, Guid guildMemberId, byte serverId)
             => ValueTask.CompletedTask;

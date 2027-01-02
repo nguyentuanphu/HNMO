@@ -31,7 +31,7 @@ internal sealed class Batch115CraftingAndPersonalStoreTests : ActionTestBase
     private const int StoreItemPrice = 10_000;
     private const int SellerStartingZen = 5_000;
     private const int BuyerStartingZen = 20_000;
-    private const int StoreRaceRounds = 20;
+    private const int StoreRaceRounds = 40;
     private const int HighMaxMoney = 2_000_000_000;
     private static readonly byte StoreSlot = InventoryConstants.FirstStoreItemSlotIndex;
 
@@ -227,7 +227,7 @@ internal sealed class Batch115CraftingAndPersonalStoreTests : ActionTestBase
 
     /// <summary>
     /// Races <see cref="CloseStoreAction.CloseStoreAsync"/> against <see cref="BuyRequestAction.BuyItemAsync"/>
-    /// across 20 refilled rounds and verifies atomic outcomes and exact conservation on every round.
+    /// across 40 refilled rounds and verifies atomic outcomes and exact conservation on every round.
     /// </summary>
     /// <returns>The task.</returns>
     [Test]
@@ -279,11 +279,21 @@ internal sealed class Batch115CraftingAndPersonalStoreTests : ActionTestBase
             var closeTask = Task.Run(async () =>
             {
                 gate.SignalAndWait();
+                if (round % 4 == 0)
+                {
+                    await Task.Yield();
+                }
+
                 await closeAction.CloseStoreAsync(seller).ConfigureAwait(false);
             });
             var buyTask = Task.Run(async () =>
             {
                 gate.SignalAndWait();
+                if (round % 4 == 2)
+                {
+                    await Task.Yield();
+                }
+
                 await buyAction.BuyItemAsync(buyer, seller, StoreSlot).ConfigureAwait(false);
             });
 
@@ -322,8 +332,8 @@ internal sealed class Batch115CraftingAndPersonalStoreTests : ActionTestBase
 
         Assert.Multiple(() =>
         {
-            Assert.That(buyWon, Is.GreaterThanOrEqualTo(0));
-            Assert.That(closeWon, Is.GreaterThanOrEqualTo(0));
+            Assert.That(buyWon, Is.GreaterThanOrEqualTo(1));
+            Assert.That(closeWon, Is.GreaterThanOrEqualTo(1));
             Assert.That(buyWon + closeWon, Is.EqualTo(StoreRaceRounds));
         });
     }

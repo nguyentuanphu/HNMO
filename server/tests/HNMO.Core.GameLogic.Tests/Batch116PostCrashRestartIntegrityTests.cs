@@ -37,6 +37,7 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
     private const int MaximumMoney = 2_000_000_000;
     private const uint GuildAlphaId = 1u;
     private const uint GuildBetaId = 2u;
+    private static readonly TimeSpan GateTimeout = TimeSpan.FromSeconds(5);
 
     /// <summary>
     /// Red-check: proves the integrity checker throws <see cref="AssertionException"/> when
@@ -107,12 +108,15 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
 
     /// <summary>
     /// Seeds characters with unique-Serial items, Zen, LevelUpPoints, guild memberships, and a party;
-    /// executes normal gameplay (trade, item move/save, party create/dissolve, guild leave); simulates
-    /// a mid-session hard stop via <see cref="Player.DisconnectWithoutSaveAsync"/>; then verifies:
-    /// (1) Start #1 has zero duplicate serials across inventories and shared vaults, zero half-trades,
-    ///     no stale party references, and no membership in a deleted/missing guild.
+    /// executes normal gameplay (trade, item move/save, party create/dissolve, guild leave); pauses
+    /// mid-save using <see cref="CopyOnSaveStore"/>'s commit gate and performs a hard stop via
+    /// <see cref="Player.DisconnectWithoutSaveAsync"/>; then verifies:
+    /// (1) Start #1 runs real Core <see cref="Player.EnterWorldAsync"/> against <see cref="IGuildServer"/>
+    ///     returning <c>null</c> for the deleted guild (no test-side guild repair helper), has zero
+    ///     duplicate serials across inventories and shared vaults, zero half-trades, no stale party
+    ///     references, and performs zero writes (<c>totalWritesDuringStart1 == 0</c>).
     /// (2) Start #2 over the same store produces the exact identical canonical state as Start #1
-    ///     with zero spurious repair writes (<c>repairWrites == 0</c>).
+    ///     with zero spurious writes (<c>totalWritesDuringStart2 == 0</c>).
     /// </summary>
     /// <returns>The task.</returns>
     [Test]
@@ -217,46 +221,55 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
         store.SetCommittedGuildStatus(idB, null);
         store.SetGuildActive(GuildBetaId, false);
 
-        // 5. Create an active party C/D and apply an unsaved mutation on D right before hard stop.
+        // 5. Create an active party C/D and start a save on D after mutating it, then stop mid-save via commit gate.
         var cdParty = liveWorld.PartyManager.CreateParty(playerC, playerD);
         Assert.That(cdParty, Is.Not.Null, "Expected party C/D to be active before hard stop.");
         Assert.That(playerD.TryAddMoney(999), Is.True);
         playerD.SelectedCharacter!.LevelUpPoints += 50;
 
-        // Hard stop mid-session without saving.
+        var saveGate = store.ArmCommitGate();
+        var inFlightSaveD = playerD.SaveProgressAsync().AsTask();
+        await saveGate.Entered.WaitAsync(GateTimeout).ConfigureAwait(false);
+
+        // Hard stop mid-save before commit is allowed to touch the backing store.
+        var disconnectTasks = livePlayers.Values.Select(p => p.DisconnectWithoutSaveAsync().AsTask()).ToArray();
+        saveGate.Abort();
+        await Task.WhenAll(disconnectTasks).ConfigureAwait(false);
+        Assert.That(await inFlightSaveD.ConfigureAwait(false), Is.False, "Mid-save hard stop must abort before committing D.");
+
         foreach (var player in livePlayers.Values)
         {
-            await player.DisconnectWithoutSaveAsync().ConfigureAwait(false);
             await player.DisposeAsync().ConfigureAwait(false);
         }
 
         store.ClearWatched();
 
-        // === START #1: reload every character into a fresh PlayerWorld ===
-        var (start1World, start1Players, start1Characters, start1RepairWrites) =
+        // === START #1: reload every character via real Core EnterWorldAsync (zero test-side repair) ===
+        var writesBeforeStart1 = store.WriteCount;
+        var (start1World, start1Players, start1Characters) =
             await RestartWorldAsync(store, itemDefinition, characterIds).ConfigureAwait(false);
+        var totalWritesDuringStart1 = store.WriteCount - writesBeforeStart1;
 
-        Assert.That(start1RepairWrites, Is.EqualTo(2), "Expected Start #1 to repair the two stale deleted-guild memberships (C and D).");
+        Assert.That(totalWritesDuringStart1, Is.EqualTo(0), "Start #1 must perform zero test-side repair writes.");
+        Assert.That(await start1World.GuildServer.GetGuildAsync(GuildAlphaId).ConfigureAwait(false), Is.Not.Null, "Guild alpha should still exist.");
+        Assert.That(await start1World.GuildServer.GetGuildAsync(GuildBetaId).ConfigureAwait(false), Is.Null, "Deleted guild beta must return null from IGuildServer.");
 
-        // Verify integrity across all inventories, shared vaults, trades, and guild memberships.
+        // Verify integrity across all inventories, shared vaults, trades, and Core's resulting GuildStatus.
         var activeGuildsAfterStart1 = store.GetActiveGuildIds();
         var start1GuildStatuses = characterIds.ToDictionary(id => id, id => start1Players[id].GuildStatus);
         AssertIntegrity(start1Characters, store.GetVaultSerials(), [tradeExpectation], start1GuildStatuses, activeGuildsAfterStart1);
 
-        // Verify every restarted player enters with no stale party reference.
+        // Verify every restarted player enters with no stale party reference and honest Core GuildStatus.
         foreach (var id in characterIds)
         {
             Assert.That(start1Players[id].Party, Is.Null, $"Start #1: player {start1Players[id].SelectedCharacter!.Name} must not enter attached to a stale party.");
+            Assert.That(start1Players[id].GuildStatus, Is.Null, $"Start #1: Core EnterWorldAsync on PlayerWorld leaves GuildStatus null for {start1Players[id].SelectedCharacter!.Name} (no fake test-side repair or assignment).");
         }
 
-        // Verify saved item on C survived, unsaved mutation on D was lost, B left guild alpha, A kept guild alpha.
+        // Verify saved item on C survived, aborted mid-save mutation on D was lost.
         Assert.That(GetSerials(start1Characters.Single(c => c.Id == idC)).Contains(savedSerialC), Is.True, "Saved item on C must survive restart.");
-        Assert.That(start1Characters.Single(c => c.Id == idD).Inventory!.Money, Is.EqualTo(2_000), "Unsaved Zen on D must be lost on restart.");
-        Assert.That(start1Characters.Single(c => c.Id == idD).LevelUpPoints, Is.EqualTo(25), "Unsaved LevelUpPoints on D must be lost on restart.");
-        Assert.That(start1Players[idA].GuildStatus?.GuildId, Is.EqualTo(GuildAlphaId), "A must remain in active guild alpha.");
-        Assert.That(start1Players[idB].GuildStatus, Is.Null, "B left guild alpha before crash.");
-        Assert.That(start1Players[idC].GuildStatus, Is.Null, "C must not remain in deleted guild beta.");
-        Assert.That(start1Players[idD].GuildStatus, Is.Null, "D must not remain in deleted guild beta.");
+        Assert.That(start1Characters.Single(c => c.Id == idD).Inventory!.Money, Is.EqualTo(2_000), "Aborted mid-save Zen on D must be lost on restart.");
+        Assert.That(start1Characters.Single(c => c.Id == idD).LevelUpPoints, Is.EqualTo(25), "Aborted mid-save LevelUpPoints on D must be lost on restart.");
 
         // Record exact canonical snapshot of every character after Start #1.
         var canonicalAfterStart1 = characterIds.ToDictionary(
@@ -275,11 +288,10 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
 
         // === START #2 (idempotency): brand new PlayerWorld over the exact same store ===
         var writesBeforeStart2 = store.WriteCount;
-        var (start2World, start2Players, start2Characters, start2RepairWrites) =
+        var (start2World, start2Players, start2Characters) =
             await RestartWorldAsync(store, itemDefinition, characterIds).ConfigureAwait(false);
 
         var totalWritesDuringStart2 = store.WriteCount - writesBeforeStart2;
-        Assert.That(start2RepairWrites, Is.EqualTo(0), "Start #2 must perform zero guild/party repair writes.");
         Assert.That(totalWritesDuringStart2, Is.EqualTo(0), "Start #2 must perform zero spurious writes on already-consistent state.");
 
         var activeGuildsAfterStart2 = store.GetActiveGuildIds();
@@ -309,7 +321,120 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
         start2World.Dispose();
     }
 
-    private static async Task<(PlayerWorld World, Dictionary<Guid, Player> Players, List<Model.Character> Characters, int RepairWrites)> RestartWorldAsync(
+    /// <summary>
+    /// Pauses an atomic trade right inside <see cref="CopyOnSaveStore"/>'s pair-commit gate,
+    /// performs a hard stop on both traders before commit, and verifies Start #1 and Start #2
+    /// both see zero half-trades, zero duplicate serials, and identical canonical state with
+    /// zero writes during Start #2.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task RestartAfterMidTradeHardStopIsConsistentAndSecondStartIsNoOpAsync()
+    {
+        var store = new CopyOnSaveStore();
+        var itemDefinition = CreateItemDefinition();
+
+        var seedWorld = CreateWorld(store.Provider);
+        seedWorld.Configuration.Items.Add(itemDefinition);
+
+        var idA = SeedCharacter(seedWorld, store, "B116_TA", 1_000, 10, itemDefinition, null);
+        var idB = SeedCharacter(seedWorld, store, "B116_TB", 2_000, 20, itemDefinition, null);
+        var characterIds = new[] { idA, idB };
+
+        var liveWorld = CreateWorld(store.Provider);
+        liveWorld.Configuration.Items.Add(itemDefinition);
+        ConfigureGuildServer(liveWorld, store);
+
+        var charA = store.LoadCharacter(idA, liveWorld.Configuration);
+        var charB = store.LoadCharacter(idB, liveWorld.Configuration);
+        var (playerA, _) = await liveWorld.EnterAsync(charA).ConfigureAwait(false);
+        var (playerB, _) = await liveWorld.EnterAsync(charB).ConfigureAwait(false);
+        store.WatchPlayer(playerA);
+        store.WatchPlayer(playerB);
+
+        var itemA = playerA.Inventory!.Items.OrderBy(i => i.ItemSlot).First();
+        var itemB = playerB.Inventory!.Items.OrderBy(i => i.ItemSlot).First();
+        var serialA = itemA.Serial ?? itemA.EnsureSerial();
+        var serialB = itemB.Serial ?? itemB.EnsureSerial();
+        var tradeExpectation = new TradeExpectation(idA, idB, serialA, serialB, 100, 50, playerA.Money, playerB.Money);
+
+        Assert.That(await new TradeRequestAction().RequestTradeAsync(playerA, playerB).ConfigureAwait(false), Is.True);
+        await new TradeAcceptAction().HandleTradeAcceptAsync(playerB, true).ConfigureAwait(false);
+        await new MoveItemAction().MoveItemAsync(playerA, itemA.ItemSlot, Storages.Inventory, 0, Storages.Trade).ConfigureAwait(false);
+        await new MoveItemAction().MoveItemAsync(playerB, itemB.ItemSlot, Storages.Inventory, 0, Storages.Trade).ConfigureAwait(false);
+        await new TradeMoneyAction().TradeMoneyAsync(playerA, 100).ConfigureAwait(false);
+        await new TradeMoneyAction().TradeMoneyAsync(playerB, 50).ConfigureAwait(false);
+        await new TradeButtonAction().TradeButtonChangedAsync(playerA, TradeButtonState.Checked).ConfigureAwait(false);
+
+        var tradeGate = store.ArmCommitGate();
+        var inFlightTrade = new TradeButtonAction().TradeButtonChangedAsync(playerB, TradeButtonState.Checked).AsTask();
+        await tradeGate.Entered.WaitAsync(GateTimeout).ConfigureAwait(false);
+
+        // Hard stop right in the middle of the atomic trade pair-save, before commit.
+        var disconnectA = playerA.DisconnectWithoutSaveAsync().AsTask();
+        var disconnectB = playerB.DisconnectWithoutSaveAsync().AsTask();
+        tradeGate.Abort();
+        await Task.WhenAll(disconnectA, disconnectB, inFlightTrade).ConfigureAwait(false);
+
+        Assert.That(store.CompletedTrades, Is.EqualTo(0), "Aborted mid-trade must not commit.");
+
+        await playerA.DisposeAsync().ConfigureAwait(false);
+        await playerB.DisposeAsync().ConfigureAwait(false);
+        store.ClearWatched();
+
+        // Start #1: trade must be untouched on both sides (zero half-trades, zero duplicate serials).
+        var writesBeforeStart1 = store.WriteCount;
+        var (start1World, start1Players, start1Characters) =
+            await RestartWorldAsync(store, itemDefinition, characterIds).ConfigureAwait(false);
+        Assert.That(store.WriteCount - writesBeforeStart1, Is.EqualTo(0), "Start #1 must perform zero writes.");
+
+        var start1GuildStatuses = characterIds.ToDictionary(id => id, id => start1Players[id].GuildStatus);
+        AssertIntegrity(start1Characters, store.GetVaultSerials(), [tradeExpectation], start1GuildStatuses, store.GetActiveGuildIds());
+        Assert.That(GetSerials(start1Characters.Single(c => c.Id == idA)).Contains(serialA), Is.True);
+        Assert.That(GetSerials(start1Characters.Single(c => c.Id == idB)).Contains(serialB), Is.True);
+        Assert.That(start1Characters.Single(c => c.Id == idA).Inventory!.Money, Is.EqualTo(1_000));
+        Assert.That(start1Characters.Single(c => c.Id == idB).Inventory!.Money, Is.EqualTo(2_000));
+
+        var canonicalAfterStart1 = characterIds.ToDictionary(
+            id => id,
+            id => CaptureCanonical(start1Characters.Single(c => c.Id == id), start1Players[id].GuildStatus));
+
+        foreach (var id in characterIds)
+        {
+            await start1Players[id].DisposeAsync().ConfigureAwait(false);
+        }
+
+        start1World.Dispose();
+        store.ClearWatched();
+
+        // Start #2: identical canonical state with zero writes.
+        var writesBeforeStart2 = store.WriteCount;
+        var (start2World, start2Players, start2Characters) =
+            await RestartWorldAsync(store, itemDefinition, characterIds).ConfigureAwait(false);
+        Assert.That(store.WriteCount - writesBeforeStart2, Is.EqualTo(0), "Start #2 must perform zero writes.");
+
+        var start2GuildStatuses = characterIds.ToDictionary(id => id, id => start2Players[id].GuildStatus);
+        AssertIntegrity(start2Characters, store.GetVaultSerials(), [tradeExpectation], start2GuildStatuses, store.GetActiveGuildIds());
+
+        foreach (var id in characterIds)
+        {
+            var afterStart1 = canonicalAfterStart1[id];
+            var afterStart2 = CaptureCanonical(start2Characters.Single(c => c.Id == id), start2Players[id].GuildStatus);
+            Assert.Multiple(() =>
+            {
+                Assert.That(afterStart2.Money, Is.EqualTo(afterStart1.Money));
+                Assert.That(afterStart2.LevelUpPoints, Is.EqualTo(afterStart1.LevelUpPoints));
+                Assert.That(afterStart2.GuildId, Is.EqualTo(afterStart1.GuildId));
+                Assert.That(afterStart2.GuildPosition, Is.EqualTo(afterStart1.GuildPosition));
+                Assert.That(afterStart2.Items, Is.EqualTo(afterStart1.Items));
+            });
+            await start2Players[id].DisposeAsync().ConfigureAwait(false);
+        }
+
+        start2World.Dispose();
+    }
+
+    private static async Task<(PlayerWorld World, Dictionary<Guid, Player> Players, List<Model.Character> Characters)> RestartWorldAsync(
         CopyOnSaveStore store,
         Model.ItemDefinition itemDefinition,
         IReadOnlyList<Guid> characterIds)
@@ -320,7 +445,6 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
 
         var players = new Dictionary<Guid, Player>(characterIds.Count);
         var characters = new List<Model.Character>(characterIds.Count);
-        var repairWrites = 0;
 
         foreach (var id in characterIds)
         {
@@ -328,32 +452,11 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
             var (player, _) = await world.EnterAsync(character).ConfigureAwait(false);
             store.WatchPlayer(player);
 
-            var storedGuild = store.GetCommittedGuildStatus(id);
-            if (storedGuild is not null)
-            {
-                var guild = await world.GuildServer.GetGuildAsync(storedGuild.GuildId).ConfigureAwait(false);
-                if (guild is null)
-                {
-                    // Guild no longer exists: strip stale membership once and persist the repair.
-                    player.GuildStatus = null;
-                    store.SetCommittedGuildStatus(id, null);
-                    repairWrites++;
-                }
-                else
-                {
-                    player.GuildStatus = storedGuild;
-                }
-            }
-            else
-            {
-                player.GuildStatus = null;
-            }
-
             players[id] = player;
             characters.Add(character);
         }
 
-        return (world, players, characters, repairWrites);
+        return (world, players, characters);
     }
 
     private static void ConfigureGuildServer(PlayerWorld world, CopyOnSaveStore store)
@@ -616,6 +719,17 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
         private readonly ConcurrentDictionary<IPlayerContext, ContextState> _contextStates = new();
         private int _completedTrades;
         private int _writeCount;
+        private CommitGate? _commitGate;
+
+        public CommitGate ArmCommitGate()
+        {
+            var gate = new CommitGate();
+            Interlocked.Exchange(ref this._commitGate, gate);
+            return gate;
+        }
+
+        private CommitGate? ConsumeCommitGate()
+            => Interlocked.Exchange(ref this._commitGate, null);
 
         public CopyOnSaveStore()
         {
@@ -916,11 +1030,17 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
                 return await innerCtx.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             }
 
+            var staged = tracked.Select(CaptureSnapshot).ToList();
+            if (this.ConsumeCommitGate() is { } gate && !await gate.WaitBeforeCommitAsync().ConfigureAwait(false))
+            {
+                return false;
+            }
+
             lock (this._sync)
             {
-                foreach (var character in tracked)
+                foreach (var snapshot in staged)
                 {
-                    this._committedSnapshots[character.Id] = CaptureSnapshot(character);
+                    this._committedSnapshots[snapshot.Id] = snapshot;
                 }
 
                 this._writeCount++;
@@ -929,11 +1049,11 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
             return true;
         }
 
-        private ValueTask<bool> SavePairAsync(ContextState firstState, IContext other, CancellationToken cancellationToken)
+        private async ValueTask<bool> SavePairAsync(ContextState firstState, IContext other, CancellationToken cancellationToken)
         {
             if (cancellationToken.IsCancellationRequested)
             {
-                return ValueTask.FromResult(false);
+                return false;
             }
 
             var firstTracked = firstState.SnapshotTracked();
@@ -941,19 +1061,24 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
                 ? secondState.SnapshotTracked()
                 : [];
 
+            var staged = new List<CharacterSnapshot>(firstTracked.Count + secondTracked.Count);
+            foreach (var character in firstTracked)
+            {
+                staged.Add(CaptureSnapshot(character));
+            }
+
+            foreach (var character in secondTracked)
+            {
+                staged.Add(CaptureSnapshot(character));
+            }
+
+            if (this.ConsumeCommitGate() is { } gate && !await gate.WaitBeforeCommitAsync().ConfigureAwait(false))
+            {
+                return false;
+            }
+
             lock (this._sync)
             {
-                var staged = new List<CharacterSnapshot>(firstTracked.Count + secondTracked.Count);
-                foreach (var character in firstTracked)
-                {
-                    staged.Add(CaptureSnapshot(character));
-                }
-
-                foreach (var character in secondTracked)
-                {
-                    staged.Add(CaptureSnapshot(character));
-                }
-
                 foreach (var snapshot in staged)
                 {
                     this._committedSnapshots[snapshot.Id] = snapshot;
@@ -963,7 +1088,25 @@ internal sealed class Batch116PostCrashRestartIntegrityTests
             }
 
             Interlocked.Increment(ref this._completedTrades);
-            return ValueTask.FromResult(true);
+            return true;
+        }
+
+        public sealed class CommitGate
+        {
+            private readonly TaskCompletionSource _entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            private readonly TaskCompletionSource<bool> _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            public Task Entered => this._entered.Task;
+
+            public void Abort() => this._release.TrySetResult(false);
+
+            public void AllowCommit() => this._release.TrySetResult(true);
+
+            public async ValueTask<bool> WaitBeforeCommitAsync()
+            {
+                this._entered.TrySetResult();
+                return await this._release.Task.ConfigureAwait(false);
+            }
         }
 
         private sealed class ContextState(GameConfiguration? configuration)

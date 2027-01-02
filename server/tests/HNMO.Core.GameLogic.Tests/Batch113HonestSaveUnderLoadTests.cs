@@ -114,6 +114,69 @@ internal sealed class Batch113HonestSaveUnderLoadTests
     }
 
     /// <summary>
+    /// Red-check: verifies that a deliberately skipped save causes the baseline/money assertions to throw
+    /// <see cref="AssertionException"/>, and that doubled money fails exact trade money sum conservation.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SkippedSaveAndDoubledMoneyFailAssertionsAsync()
+    {
+        var store = new CopyOnSaveStore();
+        var itemDefinition = CreateItemDefinition();
+
+        var seedWorld = CreateWorld(store.Provider);
+        seedWorld.Configuration.Items.Add(itemDefinition);
+        var characterIds = SeedCharacters(seedWorld, store, itemDefinition, 2);
+        var idA = characterIds[0];
+        var idB = characterIds[1];
+
+        var committedA = ToBaseline(store.GetCommittedSnapshot(idA)!);
+        var committedB = ToBaseline(store.GetCommittedSnapshot(idB)!);
+
+        // Mutate A in a live world and deliberately skip saving before hard stop.
+        var liveWorld = CreateWorld(store.Provider);
+        liveWorld.Configuration.Items.Add(itemDefinition);
+        var liveA = store.LoadCharacter(idA, liveWorld.Configuration);
+        var (playerA, _) = await liveWorld.EnterAsync(liveA).ConfigureAwait(false);
+        store.WatchPlayer(playerA);
+
+        var expectedGain = ComputeGrantZen(0, 0);
+        await ApplyProgressGrantAsync(playerA, itemDefinition, 0, 0).ConfigureAwait(false);
+        var expectedSavedBaseline = new CharacterBaseline(
+            committedA.Money + expectedGain,
+            committedA.LevelUpPoints + 1,
+            committedA.ItemSerials);
+
+        await playerA.DisconnectWithoutSaveAsync().ConfigureAwait(false);
+        await playerA.DisposeAsync().ConfigureAwait(false);
+        store.ClearWatched();
+
+        var restartWorld = CreateWorld(store.Provider);
+        restartWorld.Configuration.Items.Add(itemDefinition);
+        var reloadedA = store.LoadCharacter(idA, restartWorld.Configuration);
+        var reloadedB = store.LoadCharacter(idB, restartWorld.Configuration);
+
+        // Skipped save must fail the committed baseline / money assertion.
+        Assert.Throws<AssertionException>(() =>
+            AssertCharacterBaseline(reloadedA, expectedSavedBaseline, checkInventoryAndMoney: true, iteration: 0));
+
+        // Doubled money on a trade pair must fail exact money sum conservation.
+        var trade = new TradeExpectation(
+            idA,
+            idB,
+            committedA.ItemSerials.Single(),
+            committedB.ItemSerials.Single(),
+            OfferMoneyA: 25,
+            OfferMoneyB: 10,
+            committedA.Money,
+            committedB.Money,
+            PostTradeGrantZen: 0);
+        reloadedA.Inventory!.Money *= 2;
+        Assert.Throws<AssertionException>(() =>
+            AssertTradeMoneyConserved(reloadedA, reloadedB, trade, tradeCompleted: false, iteration: 0));
+    }
+
+    /// <summary>
     /// Runs 200 persisted players with grants, <see cref="PeriodicSaveProgressPlugIn.UpdatePlayerAsync"/>,
     /// and multi-stage trades concurrently across 20 hard-stop rounds, using gates inside
     /// <see cref="CopyOnSaveStore"/> to stop mid-save and mid-trade-commit. Verifies completed saves and
@@ -256,7 +319,8 @@ internal sealed class Batch113HonestSaveUnderLoadTests
                         offerMoneyA,
                         offerMoneyB,
                         preMoneyA,
-                        preMoneyB));
+                        preMoneyB,
+                        captured.StopStage == 6 ? ComputeGrantZen(currentIteration, captured.PairIndex) : 0));
 
                     if (captured.StopStage >= 1)
                     {
@@ -382,52 +446,21 @@ internal sealed class Batch113HonestSaveUnderLoadTests
                     $"Iteration {iteration}: half-trade detected between {charA.Name} and {charB.Name} " +
                     $"(completeA={completeA}, completeB={completeB}, untouchedA={untouchedA}, untouchedB={untouchedB}).");
 
-                if (completeA && completeB)
+                var tradeCompleted = completeA && completeB;
+                if (tradeCompleted)
                 {
                     completedTradeIds.Add(trade.PlayerAId);
                     completedTradeIds.Add(trade.PlayerBId);
+                }
 
-                    var expectedMoneyA = trade.PreMoneyA - (int)trade.OfferMoneyA + (int)trade.OfferMoneyB;
-                    var expectedMoneyB = trade.PreMoneyB - (int)trade.OfferMoneyB + (int)trade.OfferMoneyA;
-                    Assert.That(charA.Inventory!.Money, Is.GreaterThanOrEqualTo(expectedMoneyA), $"Iteration {iteration}: {charA.Name} lost Zen from completed trade.");
-                    Assert.That(charB.Inventory!.Money, Is.GreaterThanOrEqualTo(expectedMoneyB), $"Iteration {iteration}: {charB.Name} lost Zen from completed trade.");
-                }
-                else
-                {
-                    Assert.That(charA.Inventory!.Money, Is.GreaterThanOrEqualTo(trade.PreMoneyA), $"Iteration {iteration}: {charA.Name} lost Zen from aborted trade.");
-                    Assert.That(charB.Inventory!.Money, Is.GreaterThanOrEqualTo(trade.PreMoneyB), $"Iteration {iteration}: {charB.Name} lost Zen from aborted trade.");
-                }
+                AssertTradeMoneyConserved(charA, charB, trade, tradeCompleted, iteration);
             }
 
             // Invariant 3: zero loss beyond last completed save for every player.
             foreach (var character in reloaded)
             {
                 var baseline = lastSaved[character.Id];
-                var currentSerials = GetSerials(character);
-
-                if (!completedTradeIds.Contains(character.Id))
-                {
-                    Assert.That(
-                        character.Inventory!.Money,
-                        Is.GreaterThanOrEqualTo(baseline.Money),
-                        $"Iteration {iteration}: {character.Name} regressed money below last committed save ({baseline.Money}).");
-                }
-
-                Assert.That(
-                    character.LevelUpPoints,
-                    Is.GreaterThanOrEqualTo(baseline.LevelUpPoints),
-                    $"Iteration {iteration}: {character.Name} regressed LevelUpPoints below last committed save ({baseline.LevelUpPoints}).");
-
-                if (!completedTradeIds.Contains(character.Id))
-                {
-                    foreach (var serial in baseline.ItemSerials)
-                    {
-                        Assert.That(
-                            currentSerials.Contains(serial),
-                            Is.True,
-                            $"Iteration {iteration}: {character.Name} lost committed item serial {serial}.");
-                    }
-                }
+                AssertCharacterBaseline(character, baseline, !completedTradeIds.Contains(character.Id), iteration);
             }
 
             // Advance baselines to the verified committed state for the next round.
@@ -439,8 +472,8 @@ internal sealed class Batch113HonestSaveUnderLoadTests
 
         Assert.That(totalMidSaveStops, Is.EqualTo(StopIterations), "Expected every stop round to hit the mid-save gate.");
         Assert.That(totalMidTradeStops, Is.EqualTo(StopIterations), "Expected every stop round to hit the mid-trade-commit gate.");
-        Assert.That(store.CompletedSaves, Is.GreaterThanOrEqualTo(1), "At least one periodic save must actually commit.");
-        Assert.That(store.CompletedTrades, Is.GreaterThanOrEqualTo(1), "At least one trade must actually commit atomically.");
+        Assert.That(store.CompletedSaves, Is.GreaterThanOrEqualTo(StopIterations), "Expected at least one completed periodic save per stop round.");
+        Assert.That(store.CompletedTrades, Is.GreaterThanOrEqualTo(StopIterations / 2), "Expected at least half of stop rounds to commit a trade atomically.");
     }
 
     private static Model.ItemDefinition CreateItemDefinition() => new()
@@ -517,9 +550,91 @@ internal sealed class Batch113HonestSaveUnderLoadTests
         return ids;
     }
 
+    private static int ComputeGrantZen(int iteration, int index) => 50 + (iteration * 7) + (index % 19);
+
+    private static void AssertTradeMoneyConserved(
+        Model.Character charA,
+        Model.Character charB,
+        TradeExpectation trade,
+        bool tradeCompleted,
+        int iteration)
+    {
+        var expectedSum = (long)trade.PreMoneyA + trade.PreMoneyB;
+        var actualSum = (long)charA.Inventory!.Money + charB.Inventory!.Money;
+        var expectedMoneyA = tradeCompleted
+            ? trade.PreMoneyA - (int)trade.OfferMoneyA + (int)trade.OfferMoneyB
+            : trade.PreMoneyA;
+        var expectedMoneyB = tradeCompleted
+            ? trade.PreMoneyB - (int)trade.OfferMoneyB + (int)trade.OfferMoneyA
+            : trade.PreMoneyB;
+        var stateLabel = tradeCompleted ? "completed" : "aborted";
+
+        if (trade.PostTradeGrantZen == 0)
+        {
+            Assert.That(
+                actualSum,
+                Is.EqualTo(expectedSum),
+                $"Iteration {iteration}: money sum not conserved across {stateLabel} trade between {charA.Name} and {charB.Name}.");
+            Assert.That(
+                charA.Inventory.Money,
+                Is.EqualTo(expectedMoneyA),
+                $"Iteration {iteration}: {charA.Name} money mismatch after {stateLabel} trade.");
+        }
+        else
+        {
+            var expectedSumWithGrant = expectedSum + trade.PostTradeGrantZen;
+            Assert.That(
+                actualSum == expectedSum || actualSum == expectedSumWithGrant,
+                Is.True,
+                $"Iteration {iteration}: money sum not conserved across {stateLabel} trade with post-trade grant between {charA.Name} and {charB.Name} (actual={actualSum}, expected={expectedSum} or {expectedSumWithGrant}).");
+            Assert.That(
+                charA.Inventory.Money == expectedMoneyA || charA.Inventory.Money == expectedMoneyA + trade.PostTradeGrantZen,
+                Is.True,
+                $"Iteration {iteration}: {charA.Name} money mismatch after {stateLabel} trade with post-trade grant (actual={charA.Inventory.Money}, expected={expectedMoneyA} or {expectedMoneyA + trade.PostTradeGrantZen}).");
+        }
+
+        Assert.That(
+            charB.Inventory.Money,
+            Is.EqualTo(expectedMoneyB),
+            $"Iteration {iteration}: {charB.Name} money mismatch after {stateLabel} trade.");
+    }
+
+    private static void AssertCharacterBaseline(
+        Model.Character character,
+        CharacterBaseline baseline,
+        bool checkInventoryAndMoney,
+        int iteration)
+    {
+        var currentSerials = GetSerials(character);
+
+        if (checkInventoryAndMoney)
+        {
+            Assert.That(
+                character.Inventory!.Money,
+                Is.GreaterThanOrEqualTo(baseline.Money),
+                $"Iteration {iteration}: {character.Name} regressed money below last committed save ({baseline.Money}).");
+        }
+
+        Assert.That(
+            character.LevelUpPoints,
+            Is.GreaterThanOrEqualTo(baseline.LevelUpPoints),
+            $"Iteration {iteration}: {character.Name} regressed LevelUpPoints below last committed save ({baseline.LevelUpPoints}).");
+
+        if (checkInventoryAndMoney)
+        {
+            foreach (var serial in baseline.ItemSerials)
+            {
+                Assert.That(
+                    currentSerials.Contains(serial),
+                    Is.True,
+                    $"Iteration {iteration}: {character.Name} lost committed item serial {serial}.");
+            }
+        }
+    }
+
     private static async Task ApplyProgressGrantAsync(Player player, Model.ItemDefinition itemDefinition, int iteration, int index)
     {
-        var zenGain = 50 + (iteration * 7) + (index % 19);
+        var zenGain = ComputeGrantZen(iteration, index);
         var pointsGain = 1 + ((iteration + index) % 5);
 
         Assert.That(player.TryAddMoney(zenGain), Is.True);
@@ -615,7 +730,8 @@ internal sealed class Batch113HonestSaveUnderLoadTests
         uint OfferMoneyA,
         uint OfferMoneyB,
         int PreMoneyA,
-        int PreMoneyB);
+        int PreMoneyB,
+        int PostTradeGrantZen);
 
     private sealed class CommitGate
     {
