@@ -88,7 +88,7 @@ public sealed class CombatHandler
     /// If no attack attempt occurred within this gap (e.g. stunned, buffing, walking, or paused),
     /// both timers reset and start fresh instead of dropping the target on the next swing.
     /// </summary>
-    private static readonly TimeSpan AttackAttemptGapReset = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan AttackAttemptGapReset = TimeSpan.FromSeconds(3);
 
     /// <summary>How long a target excluded for taking no real damage is ignored.</summary>
     private static readonly TimeSpan NoDamageHitExcludeDuration = TimeSpan.FromSeconds(15);
@@ -256,10 +256,12 @@ public sealed class CombatHandler
         }
 
         byte attackRange = this.GetEffectiveAttackRange();
-        if (!this.IsTargetInAttackRange(this._currentTarget, attackRange))
+        var hasLineOfSight = this._player.HasLineOfSightTo(this._currentTarget);
+        if (!this.IsTargetInAttackRange(this._currentTarget, attackRange) || !hasLineOfSight)
         {
             var isCounterAttack = ReferenceEquals(this._currentTarget, this.GetCounterAttackTarget());
-            if (await this._movementHandler.MoveCloserToTargetAsync(this._currentTarget, attackRange, isCounterAttack).ConfigureAwait(false))
+            var stopRange = hasLineOfSight ? attackRange : DefaultRange;
+            if (await this._movementHandler.MoveCloserToTargetAsync(this._currentTarget, stopRange, isCounterAttack).ConfigureAwait(false))
             {
                 this._approachFailures = 0;
             }
@@ -313,7 +315,7 @@ public sealed class CombatHandler
             if (drainSkill is not null)
             {
                 this.RefreshTarget();
-                if (this._currentTarget is not null)
+                if (this._currentTarget is not null && this._player.HasLineOfSightTo(this._currentTarget))
                 {
                     await this.ExecuteAttackAsync(this._currentTarget, drainSkill, false).ConfigureAwait(false);
                 }
@@ -406,8 +408,7 @@ public sealed class CombatHandler
             && this._player.RecentAggressor is { } aggressor
             && aggressor.IsInRange(this._player.Position, this.HuntingRange * 2)
             && !this.IsTargetExcluded(aggressor.Id, now)
-            && BotPvpRules.IsLegalPvpTarget(this._player, aggressor)
-            && this._player.HasLineOfSightTo(aggressor))
+            && BotPvpRules.IsLegalPvpTarget(this._player, aggressor))
         {
             this._currentTarget = aggressor;
             return;
@@ -460,8 +461,7 @@ public sealed class CombatHandler
             && this.IsBot
             && Bots.BotTeamPlay.GetSharedTarget(this._player) is { } sharedTarget
             && targets.Contains(sharedTarget)
-            && !this.IsTargetExcluded(sharedTarget.Id, now)
-            && this._player.HasLineOfSightTo(sharedTarget))
+            && !this.IsTargetExcluded(sharedTarget.Id, now))
         {
             // A group fights one monster after the other: the one the player fights comes first.
             this._currentTarget = sharedTarget;
@@ -469,8 +469,7 @@ public sealed class CombatHandler
 
         if (this._currentTarget is null
             && this.GetCounterAttackTarget() is { } counterAttackTarget
-            && !this.IsTargetExcluded(counterAttackTarget.Id, now)
-            && this._player.HasLineOfSightTo(counterAttackTarget))
+            && !this.IsTargetExcluded(counterAttackTarget.Id, now))
         {
             // Long range counter attack: a monster that is hitting the player is fought back first,
             // even when it stands outside of the hunting range (e.g. an archer shooting from afar).
@@ -489,7 +488,23 @@ public sealed class CombatHandler
             // same monster and roam as a pack, which looks distinctly bot-like and wastes damage on
             // overkill. A player's own offline session keeps hitting the nearest monster - it is his
             // character's hunting efficiency, not a crowd to camouflage.
-            this._currentTarget = this.SelectNearestEligibleTarget(pool, now, this.IsBot);
+            // Prefer visible targets first across the unclaimed pool, then the full pool, so a visible
+            // claimed monster is chosen over a hidden unclaimed one. Only when nothing is visible does
+            // it fall back to the nearest hidden (non-excluded) target so PerformAttackAsync can approach it.
+            this._currentTarget = this.SelectNearestEligibleTarget(pool, now, this.IsBot, requireLineOfSight: true);
+            if (this._currentTarget is null && !ReferenceEquals(pool, targets))
+            {
+                this._currentTarget = this.SelectNearestEligibleTarget(targets, now, this.IsBot, requireLineOfSight: true);
+            }
+
+            if (this._currentTarget is null)
+            {
+                this._currentTarget = this.SelectNearestEligibleTarget(pool, now, this.IsBot, requireLineOfSight: false);
+                if (this._currentTarget is null && !ReferenceEquals(pool, targets))
+                {
+                    this._currentTarget = this.SelectNearestEligibleTarget(targets, now, this.IsBot, requireLineOfSight: false);
+                }
+            }
         }
 
         this._nearbyMonsterCount = targets.Count;
@@ -568,7 +583,7 @@ public sealed class CombatHandler
         }
     }
 
-    private IAttackable? SelectNearestEligibleTarget(List<IAttackable> pool, DateTime now, bool pickFromTopTwo)
+    private IAttackable? SelectNearestEligibleTarget(List<IAttackable> pool, DateTime now, bool pickFromTopTwo, bool requireLineOfSight)
     {
         IAttackable? first = null;
         double firstDist = double.MaxValue;
@@ -597,7 +612,7 @@ public sealed class CombatHandler
             }
 
             // Wall check runs only after the cheaper exclusion and distance bounds checks.
-            if (!this._player.HasLineOfSightTo(candidate))
+            if (requireLineOfSight && !this._player.HasLineOfSightTo(candidate))
             {
                 continue;
             }
@@ -667,7 +682,7 @@ public sealed class CombatHandler
         if (this._lastAttackAttemptUtc != DateTime.MinValue
             && now - this._lastAttackAttemptUtc > AttackAttemptGapReset)
         {
-            // Pause both timers when ExecuteAttackAsync has not run for > 1 s (stunned, buffing, walking, etc.).
+            // Pause both timers when ExecuteAttackAsync has not run for > 3 s (stunned, buffing, walking, etc.).
             this._noHitSinceUtc = now;
             this._lastAnswerSinceUtc = now;
         }
@@ -799,8 +814,7 @@ public sealed class CombatHandler
                && !this.IsTargetExcluded(target.Id, now)
                && (target.IsInRange(this.OriginPosition, this.HuntingRange)
                    || (target is Monster && target.IsInRange(this._player.Position, this.HuntingRange))
-                   || ReferenceEquals(target, this.GetCounterAttackTarget()))
-               && this._player.HasLineOfSightTo(target);
+                   || ReferenceEquals(target, this.GetCounterAttackTarget()));
     }
 
     /// <summary>
