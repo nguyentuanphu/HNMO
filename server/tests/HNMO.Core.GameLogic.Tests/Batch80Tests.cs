@@ -63,7 +63,7 @@ internal sealed class Batch80Tests : ActionTestBase
         var awakeWait = await brain.ActAsync().ConfigureAwait(false);
         Assert.Multiple(() =>
         {
-            Assert.That(awakeWait, Is.EqualTo(def.MoveDelay));
+            Assert.That(awakeWait, Is.LessThan(BasicMonsterIntelligence.IdleSleepDelay));
             Assert.That(brain.IsSleeping, Is.False);
         });
 

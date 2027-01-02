@@ -15,7 +15,7 @@ using HNMO.GameLogic.Pet;
 /// <remarks>
 /// Unconfirmed: a weapon wears off and ammunition is used after the target has got the hit, also by a miss; the durability of the
 /// worn ammunition is its amount, and what is used up stays there without any amount.
-/// Not here yet: the pentagrams, and the settings of the host which change damage.
+/// Pentagrams are wired via <see cref="Pentagram.PentagramService"/> and host damage modifiers via <see cref="PlugIns.CombatDamageLimitsPlugIn"/>.
 /// </remarks>
 internal sealed class PlayerAttack : IDisposable
 {
