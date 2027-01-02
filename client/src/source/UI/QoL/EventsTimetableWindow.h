@@ -181,6 +181,10 @@ public:
         std::string_view titleUtf8,
         std::string_view bodyUtf8);
 
+    /// Atomic persistence for event-alert category preferences beside event-reminders.json.
+    static bool SaveTextFileAtomic(const std::filesystem::path& filePath, std::string_view text);
+    static std::string LoadTextFile(const std::filesystem::path& filePath);
+
     [[nodiscard]] static bool IsClassicAllowedEvent(std::string_view eventId, int mapId) noexcept;
     [[nodiscard]] static std::optional<std::int64_t> ParseIsoUtcUnixSeconds(std::string_view isoUtc);
 

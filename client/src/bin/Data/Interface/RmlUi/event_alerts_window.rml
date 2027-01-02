@@ -6,7 +6,7 @@
 <body template="hnmo_window" data-model="event_alerts_window">
 	<div class="hnmo-close" data-event-click="ea_close"></div>
 	<div class="hnmo-note">{{intro_text}}</div>
-	<div class="hnmo-scroll scroll-pane">
+	<div class="hnmo-scroll scroll-pane" data-class-hidden="host_off">
 		<div class="hnmo-row" data-for="cat : categories" data-event-click="ea_toggle(cat.key)">
 			<div class="hnmo-row-text">
 				<span class="hnmo-row-title">{{cat.label}}</span>
@@ -16,8 +16,8 @@
 		<div class="hnmo-note hnmo-muted">{{status_text}}</div>
 	</div>
 	<div class="hnmo-footer">
-		<div class="hnmo-btn" data-event-click="ea_enable">{{enable_label}}</div>
-		<div class="hnmo-btn" data-event-click="ea_unsubscribe">{{unsubscribe_label}}</div>
+		<div class="hnmo-btn" data-class-hidden="host_off" data-event-click="ea_enable">{{enable_label}}</div>
+		<div class="hnmo-btn" data-class-hidden="host_off" data-event-click="ea_unsubscribe">{{unsubscribe_label}}</div>
 		<div class="hnmo-btn" data-event-click="ea_close">{{close_label}}</div>
 	</div>
 </body>

@@ -307,6 +307,24 @@ bool EventsTimetableWindow::LoadTimetableJson(
     m_clockOffsetSeconds = *serverNowSec - clientNowUnixSeconds;
     m_cachedEtag = std::string(etag);
     m_events = std::move(nextEvents);
+
+    // Advance recurring reminders to the next scheduled start from the fresh timetable.
+    for (auto& r : m_reminders)
+    {
+        if (!r.recurring || (!r.firedOnce && r.occurrenceUnixSeconds >= *serverNowSec))
+        {
+            continue;
+        }
+        for (const auto& ev : m_events)
+        {
+            if (ev.eventId == r.eventId && ev.nextStartUnixSeconds > r.occurrenceUnixSeconds)
+            {
+                r.occurrenceUnixSeconds = ev.nextStartUnixSeconds;
+                r.firedOnce = false;
+                break;
+            }
+        }
+    }
     return true;
 }
 
@@ -689,6 +707,53 @@ bool EventsTimetableWindow::TryShowWindowsTrayNotification(
     (void)bodyUtf8;
     return false;
 #endif
+}
+
+bool EventsTimetableWindow::SaveTextFileAtomic(
+    const std::filesystem::path& filePath,
+    std::string_view text)
+{
+    std::error_code ec;
+    if (filePath.has_parent_path())
+    {
+        std::filesystem::create_directories(filePath.parent_path(), ec);
+    }
+
+    std::filesystem::path tmpPath = filePath;
+    tmpPath += ".tmp";
+    {
+        std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc);
+        if (!out)
+        {
+            return false;
+        }
+        out.write(text.data(), static_cast<std::streamsize>(text.size()));
+        if (!out.good())
+        {
+            return false;
+        }
+    }
+
+    std::filesystem::rename(tmpPath, filePath, ec);
+    if (ec)
+    {
+        std::filesystem::remove(filePath, ec);
+        ec.clear();
+        std::filesystem::rename(tmpPath, filePath, ec);
+    }
+    return !ec;
+}
+
+std::string EventsTimetableWindow::LoadTextFile(const std::filesystem::path& filePath)
+{
+    std::ifstream in(filePath, std::ios::binary);
+    if (!in)
+    {
+        return {};
+    }
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
 }
 
 EventsTimetableWindow& GlobalEventsTimetableWindow()

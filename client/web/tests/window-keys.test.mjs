@@ -46,7 +46,7 @@ test('a window has the same names and seasons as in the desktop menu', () => {
   const rows = [...read('../../src/source/UI/Hnmo/HnmoWindowList.cpp').matchAll(/Entry<\w+>\("(\w+)", "\w+", "([^"]+)", "([^"]+)", (true|false)/g)];
   assert.ok(rows.length > 20);
   for (const [, name, en, vi, classic] of rows) {
-    if (name === 'guide') continue; // F1 on the web, no key of its own on the desktop
+    if (name === 'guide' || name === 'eventAlerts') continue; // F1 on the web / no key of its own on the desktop
     const entry = WINDOW_KEYS.find((window) => window.name === name);
     assert.ok(entry, `${name} has no key`);
     assert.deepEqual([entry.en, entry.vi, String(entry.classic)], [en, vi, classic], name);

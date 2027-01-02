@@ -8,6 +8,7 @@
 #include "ServerAnswer.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "UI/Dialogs/WindowMenuRmlModel.h"
+#include "UI/Hnmo/HnmoEventAlertsWindow.h"
 #include "UI/Hnmo/HnmoWindowList.h"
 #include "UI/QoL/EquipmentInspectWindow.h"
 #include "UI/QoL/EventsTimetableWindow.h"
@@ -99,7 +100,7 @@ TEST_CASE("only these HNMO windows wait, each with its reason [ui][hnmo]")
 TEST_CASE("each realm offers its own HNMO windows [ui][hnmo]")
 {
     const std::set<std::string> all{"missions", "giftBox", "community", "guildLevels", "partyOptions", "marriage",
-                                    "giftCodes", "vip", "timetable", "worldBosses", "luckyNumber", "topRaces",
+                                    "giftCodes", "vip", "timetable", "eventAlerts", "worldBosses", "luckyNumber", "topRaces",
                                     "seasonPlan", "arena", "news", "guide", "onboarding", "bugReport", "jewelBank", "market",
                                     "leftovers", "mountChain", "escrow", "rankings", "addStats", "topUpMilestones"};
     CHECK(Offered(RealmKey::SeasonSix) == all);
@@ -272,4 +273,133 @@ TEST_CASE("the HNMO boxes of the window menu stay on the screen in every theme [
         fixture.Refresh();
     }
     fixture.context->RemoveDataModel("window_menu");
+}
+
+TEST_CASE("Desktop Event Alerts schedules reminders without duplicates, persists across restart, honors host-off and seasons [ui][hnmo]")
+{
+    using mu::ui::hnmo::CHnmoEventAlertsWindow;
+    using UI::QoL::EventsTimetableWindow;
+
+    const auto tempDir = std::filesystem::temp_directory_path() / "hnmo_event_alerts_test";
+    std::error_code ec;
+    std::filesystem::remove_all(tempDir, ec);
+    std::filesystem::create_directories(tempDir, ec);
+    const auto prefsPath = tempDir / "event-alerts.json";
+    const auto remindersPath = tempDir / "event-reminders.json";
+
+    const auto nowSec = *EventsTimetableWindow::ParseIsoUtcUnixSeconds("2027-01-02T10:00:00Z");
+    const std::string sampleTimetable = R"({
+        "schemaVersion": 1,
+        "realmKey": "s6.3",
+        "scheduleRevision": 1,
+        "serverNowUtc": "2027-01-02T10:00:00Z",
+        "events": [
+            { "eventId": "blood_castle", "category": "blood_castle", "mapId": 11, "nextStartUtc": "2027-01-02T10:30:00Z", "title": { "en": "Blood Castle", "vi": "Huyết Lâu" } },
+            { "eventId": "chaos_castle", "category": "chaos_castle", "mapId": 18, "nextStartUtc": "2027-01-02T10:30:00Z", "title": { "en": "Chaos Castle", "vi": "Hỗn Nguyên Lâu" } },
+            { "eventId": "arena_duel", "category": "arena", "mapId": 6, "nextStartUtc": "2027-01-02T10:30:00Z", "title": { "en": "Arena", "vi": "Đấu trường" } }
+        ]
+    })";
+
+    EventsTimetableWindow eventsWin;
+    eventsWin.SetFeatureEnabled(true);
+    REQUIRE(eventsWin.LoadTimetableJson(sampleTimetable, nowSec, "s6.3", "e1"));
+
+    // 1. Category ON -> exactly one alert at lead time (10 min from server config), never two.
+    CHnmoEventAlertsWindow win;
+    win.SetEventsWindowOverride(&eventsWin);
+    win.SetPathsOverride(prefsPath, remindersPath);
+    win.SetRealmKeyOverride("s6.3");
+    win.SetNowOverride(nowSec);
+    REQUIRE(win.ApplyServerConfigJson(R"({"off":false,"leadTimeMinutes":10,"categories":["blood_castle","chaos_castle","arena"]})"));
+    CHECK_FALSE(win.IsHostOff());
+    CHECK(win.LeadTimeMinutes() == 10);
+
+    win.ToggleCategory("chaos_castle"); // turn OFF chaos_castle
+    CHECK_FALSE(win.IsCategoryEnabled("chaos_castle"));
+    win.EnableAlerts();
+    CHECK(win.IsSubscribed());
+    // Syncing again must NOT duplicate reminders.
+    const int synced = win.SyncReminders(eventsWin, "s6.3", nowSec);
+    CHECK(synced == 2); // blood_castle + arena_duel (chaos_castle is OFF)
+
+    const auto early = eventsWin.PollDueReminders(nowSec + 19 * 60, "en", true, false);
+    CHECK(early.empty());
+    const auto due = eventsWin.PollDueReminders(nowSec + 20 * 60, "en", true, false);
+    CHECK(due.size() == 2);
+    // Polling again fires zero duplicates.
+    const auto repeat = eventsWin.PollDueReminders(nowSec + 21 * 60, "en", true, false);
+    CHECK(repeat.empty());
+
+    // Two starts of one kind: a refreshed timetable advances recurring reminders -> fires a second time.
+    const std::string nextTimetable = R"({
+        "schemaVersion": 1,
+        "realmKey": "s6.3",
+        "scheduleRevision": 2,
+        "serverNowUtc": "2027-01-02T11:00:00Z",
+        "events": [
+            { "eventId": "blood_castle", "category": "blood_castle", "mapId": 11, "nextStartUtc": "2027-01-02T11:30:00Z", "title": { "en": "Blood Castle", "vi": "Huyết Lâu" } },
+            { "eventId": "chaos_castle", "category": "chaos_castle", "mapId": 18, "nextStartUtc": "2027-01-02T11:30:00Z", "title": { "en": "Chaos Castle", "vi": "Hỗn Nguyên Lâu" } },
+            { "eventId": "arena_duel", "category": "arena", "mapId": 6, "nextStartUtc": "2027-01-02T11:30:00Z", "title": { "en": "Arena", "vi": "Đấu trường" } }
+        ]
+    })";
+    REQUIRE(eventsWin.LoadTimetableJson(nextTimetable, nowSec + 3600, "s6.3", "e2"));
+    const auto secondDue = eventsWin.PollDueReminders(nowSec + 80 * 60, "en", true, false);
+    CHECK(secondDue.size() == 2);
+
+    // 2. Restart keeps category selection & subscription.
+    CHnmoEventAlertsWindow restarted;
+    restarted.SetEventsWindowOverride(&eventsWin);
+    restarted.SetPathsOverride(prefsPath, remindersPath);
+    restarted.SetRealmKeyOverride("s6.3");
+    restarted.SetNowOverride(nowSec);
+    REQUIRE(restarted.LoadPrefsFromFile(prefsPath));
+    CHECK(restarted.IsSubscribed());
+    CHECK(restarted.LeadTimeMinutes() == 10);
+    CHECK(restarted.IsCategoryEnabled("blood_castle"));
+    CHECK_FALSE(restarted.IsCategoryEnabled("chaos_castle"));
+
+    // 3. Unsubscribe clears managed reminders -> zero alerts.
+    restarted.Unsubscribe();
+    CHECK_FALSE(restarted.IsSubscribed());
+    CHECK(eventsWin.Reminders().empty());
+
+    // 4. Host OFF hides controls, refuses EnableAlerts, and keeps player's own single reminders.
+    REQUIRE(eventsWin.AddOrUpdateReminder("s6.3", "devil_square", nowSec + 3600, 15, false));
+    REQUIRE(restarted.ApplyServerConfigJson(R"({"off":true,"leadTimeMinutes":5,"categories":["blood_castle"]})"));
+    CHECK(restarted.IsHostOff());
+    CHECK(restarted.ModelForTesting().hostOff);
+    restarted.EnableAlerts();
+    CHECK_FALSE(restarted.IsSubscribed());
+    CHECK(eventsWin.Reminders().size() == 1);
+    CHECK(eventsWin.Reminders()[0].eventId == "devil_square");
+
+    // 5. Login already inside lead time -> fires 1 reminder, not 0 and not 2.
+    {
+        EventsTimetableWindow loginInsideLead;
+        loginInsideLead.SetFeatureEnabled(true);
+        const auto loginNow = nowSec + 25 * 60; // 5 min before 10:30 start (inside 10 min lead time)
+        REQUIRE(loginInsideLead.LoadTimetableJson(sampleTimetable, loginNow, "s6.3", "e3"));
+        CHnmoEventAlertsWindow alerts;
+        alerts.SetEventsWindowOverride(&loginInsideLead);
+        alerts.SetPathsOverride(tempDir / "ea-lead.json", tempDir / "er-lead.json");
+        alerts.SetRealmKeyOverride("s6.3");
+        alerts.SetNowOverride(loginNow);
+        REQUIRE(alerts.ApplyServerConfigJson(R"({"off":false,"leadTimeMinutes":10,"categories":["blood_castle"]})"));
+        alerts.EnableAlerts();
+        const auto firedFirst = loginInsideLead.PollDueReminders(loginNow, "en", true, false);
+        CHECK(firedFirst.size() == 1);
+        const auto firedSecond = loginInsideLead.PollDueReminders(loginNow + 60, "en", true, false);
+        CHECK(firedSecond.empty());
+    }
+
+    // 6. Season filtering: S6.3, S9, Arena, Classic.
+    CHECK(CHnmoEventAlertsWindow::CategoryAllowedInRealm("chaos_castle", "s6.3"));
+    CHECK(CHnmoEventAlertsWindow::CategoryAllowedInRealm("chaos_castle", "s9"));
+    CHECK_FALSE(CHnmoEventAlertsWindow::CategoryAllowedInRealm("chaos_castle", "classic"));
+    CHECK(CHnmoEventAlertsWindow::CategoryAllowedInRealm("blood_castle", "classic"));
+    CHECK_FALSE(CHnmoEventAlertsWindow::CategoryAllowedInRealm("arena", "classic"));
+    CHECK(CHnmoEventAlertsWindow::CategoryAllowedInRealm("arena", "arena"));
+    CHECK_FALSE(CHnmoEventAlertsWindow::CategoryAllowedInRealm("blood_castle", "arena"));
+
+    std::filesystem::remove_all(tempDir, ec);
 }

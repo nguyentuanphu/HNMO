@@ -411,7 +411,7 @@ void mu::ui::window::CNameWindow::RenderLabels()
             SDL_Window* const sdlWin = Core::Platform::GameWindow();
             const bool minimized = (sdlWin != nullptr && (SDL_GetWindowFlags(sdlWin) & SDL_WINDOW_MINIMIZED) != 0);
 #endif
-            eventsWin.PollDueReminders(
+            const auto due = eventsWin.PollDueReminders(
                 serverNow,
                 activeLocale,
                 audioMuted,
@@ -421,6 +421,23 @@ void mu::ui::window::CNameWindow::RenderLabels()
                     return UI::QoL::EventsTimetableWindow::TryShowWindowsTrayNotification(
                         g_hWnd, title, body);
                 });
+            static std::string s_EventToastText;
+            static std::int64_t s_EventToastUntil = 0;
+            if (!due.empty())
+            {
+                const bool isVi = (activeLocale == "vi");
+                s_EventToastText = isVi ? due.back().toastTextVi : due.back().toastTextEn;
+                s_EventToastUntil = serverNow + 8;
+            }
+            if (!s_EventToastText.empty() && serverNow < s_EventToastUntil)
+            {
+                g_pRenderText->SetFont(g_hFontBold);
+                g_pRenderText->SetTextColor(255, 232, 140, 255);
+                g_pRenderText->SetBgColor(16, 20, 28, 220);
+                const std::wstring wToast = Core::Text::FromUtf8(s_EventToastText);
+                g_pRenderText->RenderText(320, 44, wToast.c_str(), 0, 0, RT3_WRITE_CENTER);
+                g_pRenderText->SetFont(g_hFont);
+            }
         }
     }
     DisableAlphaBlend();

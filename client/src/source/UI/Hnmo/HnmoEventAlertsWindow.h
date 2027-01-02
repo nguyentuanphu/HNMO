@@ -1,8 +1,14 @@
 #pragma once
 
+#include "UI/QoL/EventsTimetableWindow.h"
 #include "UI/RmlBridge/RmlThemedView.h"
 
+#include <cstdint>
+#include <filesystem>
+#include <functional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace mu::ui::hnmo
@@ -24,6 +30,7 @@ struct EventAlertsRmlModel
     Rml::String unsubscribeLabel;
     Rml::String closeLabel;
     Rml::String statusText;
+    bool hostOff = false;
     bool subscribed = false;
     int leadTimeMinutes = 5;
     std::vector<EventAlertCategoryItem> categories;
@@ -32,27 +39,84 @@ struct EventAlertsRmlModel
 class CHnmoEventAlertsWindow
 {
 public:
+    using ConfigFetchFn = std::function<std::string()>;
+
     static CHnmoEventAlertsWindow& Instance();
+    CHnmoEventAlertsWindow();
+
     void Open();
     void Close();
     void Toggle();
     bool IsOpen() const { return m_Open; }
+    bool IsHostOff() const { return m_HostOff; }
+    bool IsSubscribed() const { return m_Subscribed; }
+    int LeadTimeMinutes() const { return m_LeadTimeMinutes; }
+
     void ToggleCategory(const std::string& key);
+    bool IsCategoryEnabled(std::string_view key) const;
     void EnableAlerts();
     void Unsubscribe();
     void SetLeadTimeMinutes(int minutes);
+
+    /// Applies GET /api/website/event-alerts JSON (`off`, `leadTimeMinutes`, `categories`).
+    bool ApplyServerConfigJson(std::string_view jsonText);
+    void SetConfigFetcher(ConfigFetchFn fetcher) { m_ConfigFetcher = std::move(fetcher); }
+    void SetRealmKeyOverride(std::string realmKey);
+    void SetPathsOverride(const std::filesystem::path& prefsPath, const std::filesystem::path& remindersPath);
+    void SetEventsWindowOverride(UI::QoL::EventsTimetableWindow* eventsWin) { m_EventsOverride = eventsWin; }
+    void SetNowOverride(std::int64_t serverNowUnixSeconds) { m_HasNowOverride = true; m_NowOverride = serverNowUnixSeconds; }
+
+    /// Persists/loads category subscription choice beside `event-reminders.json` (`event-alerts.json`).
+    bool SavePrefsToFile(const std::filesystem::path& filePath) const;
+    bool LoadPrefsFromFile(const std::filesystem::path& filePath);
+
+    /// Syncs enabled categories to `EventsTimetableWindow` reminders without duplicates.
+    int SyncReminders(UI::QoL::EventsTimetableWindow& eventsWin, std::string_view realmKey, std::int64_t nowServer);
+
+    /// Season filter (`s6.3`, `s9`, `arena`, `classic`).
+    [[nodiscard]] static bool CategoryAllowedInRealm(std::string_view categoryKey, std::string_view realmKey) noexcept;
+    [[nodiscard]] static std::string CategoryOfEvent(const UI::QoL::TimetableEventEntry& ev);
+
     const EventAlertsRmlModel& ModelForTesting() const { return m_View.GetModel(); }
 
 private:
-    CHnmoEventAlertsWindow();
+    struct ManagedReminderKey
+    {
+        std::string realmKey;
+        std::string eventId;
+        std::int64_t occurrenceUnixSeconds = 0;
+        int offsetMinutes = 0;
+    };
+
     void BindModel(Rml::DataModelConstructor& c, EventAlertsRmlModel& model);
     void RefreshLabels();
     void RebuildCategories();
+    void EnsurePrefsLoaded();
+    void RefreshServerConfigIfAvailable();
+    void ClearManagedReminders(UI::QoL::EventsTimetableWindow& eventsWin);
+    std::string ActiveRealmKey() const;
+    std::int64_t CurrentServerNow(const UI::QoL::EventsTimetableWindow& eventsWin) const;
+    std::filesystem::path PrefsFilePath() const;
+    std::filesystem::path RemindersFilePath() const;
+    UI::QoL::EventsTimetableWindow& EventsWindow();
 
     bool m_Open = false;
+    bool m_HostOff = false;
     bool m_Subscribed = false;
+    bool m_PrefsLoaded = false;
     int m_LeadTimeMinutes = 5;
+    std::vector<std::string> m_ServerCategories;
     std::vector<std::pair<std::string, bool>> m_Selection;
+    std::vector<ManagedReminderKey> m_ManagedReminders;
+
+    ConfigFetchFn m_ConfigFetcher;
+    std::string m_RealmKeyOverride;
+    std::filesystem::path m_PrefsPathOverride;
+    std::filesystem::path m_RemindersPathOverride;
+    UI::QoL::EventsTimetableWindow* m_EventsOverride = nullptr;
+    bool m_HasNowOverride = false;
+    std::int64_t m_NowOverride = 0;
+
     UI::RmlBridge::ThemedView<EventAlertsRmlModel> m_View{
         "event_alerts_window",
         [this](Rml::DataModelConstructor& c, EventAlertsRmlModel& m) { BindModel(c, m); },
