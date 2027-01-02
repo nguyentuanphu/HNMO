@@ -1097,7 +1097,16 @@ void CMuHelperConfigWindow::SaveConfig()
         if (sStr != cur.strPercent || sAgi != cur.agiPercent || sVit != cur.vitPercent ||
             sEne != cur.enePercent || sCmd != cur.cmdPercent)
         {
-            prefsDirty = hnmoState.SetStatSplit(sStr, sAgi, sVit, sEne, sCmd) || prefsDirty;
+            if (sStr + sAgi + sVit + sEne + sCmd != 100)
+            {
+                model.hnmo.prefsSaveError =
+                    Tx("Stat shares must add up to 100%.", "Tổng 5 chỉ số cộng điểm phải bằng 100%.");
+            }
+            else
+            {
+                model.hnmo.prefsSaveError.clear();
+                prefsDirty = hnmoState.SetStatSplit(sStr, sAgi, sVit, sEne, sCmd) || prefsDirty;
+            }
         }
         if (prefsDirty && SocketClient != nullptr)
         {
