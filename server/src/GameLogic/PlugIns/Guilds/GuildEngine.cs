@@ -439,6 +439,26 @@ public sealed class GuildEngine
         }
     }
 
+    /// <summary>Removes a single waiting reward after delivery succeeded.</summary>
+    /// <param name="characterId">The character id.</param>
+    /// <param name="reference">The reward reference.</param>
+    public void CompleteOwed(string characterId, string reference)
+    {
+        lock (this.Store.Lock)
+        {
+            if (this.Store.Data.Owed.TryGetValue(characterId, out var list)
+                && list.RemoveAll(o => string.Equals(o.Reference, reference, StringComparison.Ordinal)) > 0)
+            {
+                if (list.Count == 0)
+                {
+                    this.Store.Data.Owed.Remove(characterId);
+                }
+
+                this.Store.Changed();
+            }
+        }
+    }
+
     /// <summary>Takes the waiting rewards of a character (give back what wasn't given with <see cref="ReturnOwed"/>).</summary>
     /// <param name="characterId">The character id.</param>
     /// <returns>The rewards.</returns>

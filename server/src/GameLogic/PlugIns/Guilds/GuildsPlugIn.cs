@@ -700,31 +700,32 @@ public class GuildsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, IMi
         }
 
         var engine = this.GetEngine();
-        var keep = new List<GuildOwedReward>();
+        var owedList = engine.Owed(characterId);
         var given = 0;
-        foreach (var reward in engine.TakeOwed(characterId))
+        var left = 0;
+        foreach (var reward in owedList)
         {
             try
             {
                 if (await GiveGoodsAsync(player, reward.Reward).ConfigureAwait(false))
                 {
+                    engine.CompleteOwed(characterId, reward.Reference);
                     given++;
                     player.Logger.LogInformation("Guilds: {Player} got the reward {Reference}.", player, reward.Reference);
                 }
                 else
                 {
-                    keep.Add(reward);
+                    left++;
                 }
             }
             catch (Exception ex)
             {
                 player.Logger.LogWarning(ex, "Guilds: the reward {Reference} of {Player} wasn't given; it waits.", reward.Reference, player);
-                keep.Add(reward);
+                left++;
             }
         }
 
-        engine.ReturnOwed(characterId, keep);
-        return (given, keep.Count);
+        return (given, left);
     }
 
     private async ValueTask DeliverAndTellAsync(Player player)
