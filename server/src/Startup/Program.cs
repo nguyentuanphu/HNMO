@@ -3247,8 +3247,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         serviceContainer.AddService(typeof(ILoggerFactory), loggerFactory);
         serviceContainer.AddService(typeof(IPersistenceContextProvider), contextProvider);
 
+        // The data doesn't exist yet, so this one is not kept for the start: that one is created with the services of the host.
         var referenceHandler = new ByDataSourceReferenceHandler(
-            this.GetOrCreateReferenceHandlerDataSource(serviceContainer.GetService<ILogger<GameConfigurationDataSource>>()!, contextProvider));
+            new GameConfigurationDataSource(loggerFactory.CreateLogger<GameConfigurationDataSource>(), contextProvider));
 
         var plugInManager = new PlugInManager(null, loggerFactory, serviceContainer, referenceHandler);
         plugInManager.DiscoverAndRegisterPlugInsOf<IDataInitializationPlugIn>();
