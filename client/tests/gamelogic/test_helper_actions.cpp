@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "doctest.h"
 
+#include "Data/GameConfig/GameConfig.h"
 #include "Data/GameData/ItemData/ItemDatabase.h"
 #include "Engine/AI/ZzzAI.h"
 #include "Engine/Object/ZzzCharacter.h"
@@ -1954,4 +1955,46 @@ TEST_CASE("Answered target stays selected through 6 seconds of Busy without a ne
     }
     fixture.Tick(std::chrono::seconds(1));
     CHECK(submittedCasts.size() == 19);
+}
+
+TEST_CASE("EmitAlert follows live UI locale changes between English and Vietnamese [helper_actions]")
+{
+    HnmoPartAStateGuard stateGuard;
+    HelperActionFixture fixture;
+    const std::wstring previousLocale = GameConfig::GetInstance().GetUILocale();
+    struct LocaleGuard
+    {
+        std::wstring locale;
+        ~LocaleGuard() { GameConfig::GetInstance().SetUILocale(locale); }
+    } localeGuard{previousLocale};
+
+    std::vector<std::wstring> alerts;
+    bool bagFull = false;
+    MUHelper::g_MuHelper.SetTestHooksForTesting({
+        .isBagFull = [&bagFull] { return bagFull; },
+        .onAlert = [&alerts](const std::wstring& msg) { alerts.push_back(msg); },
+    });
+    MUHelper::HnmoState().Settings().alertOnBagFull = true;
+
+    GameConfig::GetInstance().SetUILocale(L"en");
+    bagFull = true;
+    fixture.Tick();
+    REQUIRE(alerts.size() == 1);
+    CHECK(alerts[0] == L"Auto play: your bag is full.");
+
+    bagFull = false;
+    fixture.Tick();
+    GameConfig::GetInstance().SetUILocale(L"vi");
+    bagFull = true;
+    fixture.Tick();
+    REQUIRE(alerts.size() == 2);
+    CHECK(alerts[1] == L"Tự động: túi đồ của bạn đã đầy.");
+
+    bagFull = false;
+    fixture.Tick();
+    GameConfig::GetInstance().SetUILocale(L"en");
+    bagFull = true;
+    fixture.Tick();
+    REQUIRE(alerts.size() == 3);
+    CHECK(alerts[2] == L"Auto play: your bag is full.");
 }
