@@ -88,8 +88,8 @@ public static partial class HostCustomBrandingPolicy
             var errorsVi = new List<string>();
             if (config is { Enabled: true } && !hubReferralMilestone1Unlocked)
             {
-                errorsEn.Add("Custom server branding requires Hub Referral Milestone 1 unlock; falling back to default HNMO branding.");
-                errorsVi.Add("Thương hiệu server tùy chỉnh yêu cầu mở khóa Mốc Giới thiệu Hub 1; quay về thương hiệu HNMO mặc định.");
+                errorsEn.Add("Custom server branding requires a linked Google account; falling back to default HNMO branding.");
+                errorsVi.Add("Thương hiệu server tùy chỉnh yêu cầu liên kết tài khoản Google; quay về thương hiệu HNMO mặc định.");
             }
 
             return new HostCustomBrandingResult(

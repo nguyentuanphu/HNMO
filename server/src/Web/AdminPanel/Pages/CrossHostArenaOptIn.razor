@@ -21,13 +21,15 @@
 </div>
 <PageHelp Text="@L("Opt in to the experimental Cross-Host Giao Luu Arena. Requires a verified Google account linked on Host profile and acceptance of the 3-point Host Disclaimer.", "Tham gia Đấu trường Giao lưu Liên Server thử nghiệm. Yêu cầu liên kết tài khoản Google đã xác minh ở Hồ sơ server và đồng ý 3 điều khoản miễn trừ trách nhiệm.")" />
 
-<div class="alert alert-info" id="cross-host-arena-closed" role="status">
-    @L(
-        "Cross-Host Giao Luu Arena is not open in 1.1.0. Any previously saved choices remain untouched.",
-        "Đấu trường Giao lưu Liên Server chưa mở trong bản 1.1.0. Mọi lựa chọn đã lưu trước đó vẫn được giữ nguyên.")
-</div>
-
-@if (false && this._vm is { HubEnabled: true } vm)
+@if (!this.IsOpenInThisRelease)
+{
+    <div class="alert alert-info" id="cross-host-arena-closed" role="status">
+        @L(
+            "Cross-Host Giao Luu Arena is not open in 1.1.0. Any previously saved choices remain untouched.",
+            "Đấu trường Giao lưu Liên Server chưa mở trong bản 1.1.0. Mọi lựa chọn đã lưu trước đó vẫn được giữ nguyên.")
+    </div>
+}
+else if (this._vm is { HubEnabled: true } vm)
 {
     <div class="container-fluid px-0" id="cross-host-arena-page">
 
@@ -252,6 +254,15 @@ else if (this._vm is not null)
 }
 
 @code {
+    /// <summary>Controls whether Cross-Host Giao Luu Arena is open in this release (closed for 1.1.0).</summary>
+    public const bool OpenInThisRelease = false;
+
+    /// <summary>Optional test override so existing page tests stay valid for when Cross-Host Arena opens.</summary>
+    [Parameter]
+    public bool? OpenInThisReleaseOverride { get; set; }
+
+    private bool IsOpenInThisRelease => this.OpenInThisReleaseOverride ?? OpenInThisRelease;
+
     private CrossHostArenaOptInService? _service;
     private CrossHostArenaOptInService.CrossHostArenaViewModel? _vm;
     private IReadOnlyList<CrossHostArenaOptInService.CrossHostWeeklyPreview> _previews = [];
