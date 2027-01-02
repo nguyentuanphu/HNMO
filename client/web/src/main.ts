@@ -3329,6 +3329,15 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     message: (text) => chat.add(text, 'system'),
     lootFilter: () => loadAutoLootFilter(),
     allowAncient: () => currentSeason() !== 'classic',
+    isBlocked: (x, y) => {
+      const flags = state.world?.flags;
+      if (!flags || x < 0 || y < 0 || x >= TERRAIN_SIZE || y >= TERRAIN_SIZE) return true;
+      return (flags[y * TERRAIN_SIZE + x] & (TerrainFlag.NOMOVE | TerrainFlag.NOGROUND)) !== 0;
+    },
+    isRanged: () => {
+      const primary = autoPlayConfig.skills.find((s) => s > 0);
+      return primary ? (skillInfo(primary)?.distance ?? 0) > 2 : false;
+    },
   });
   // The settings: the desktop's defaults until the server's copy arrives (MuHelperConfigurationData).
   let autoPlayConfig: AutoPlayConfig = initialAutoPlayConfig();

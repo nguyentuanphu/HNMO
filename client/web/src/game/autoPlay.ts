@@ -16,7 +16,8 @@ import { isMuHelperFeatureAllowed, type MuHelperFeatureKey } from './seasonNineC
 
 const PICKUP_RETRY_SECONDS = 1;
 const PICKUP_REQUEST_RETRY_SECONDS = 3;
-const TARGET_RETRY_SECONDS = 2;
+const TARGET_RETRY_SECONDS = 15;
+const NO_DAMAGE_DROP_MS = 5000;
 const MAX_PICKUP_REQUESTS = 3;
 const DEFAULT_DURABILITY_THRESHOLD = 50;
 const MAX_NOT_READY_ATTEMPTS = 4;
@@ -120,6 +121,10 @@ export interface AutoPlayWorld {
   lootFilter?: () => 'all' | 'jewels' | 'zen';
   /** False on Classic 0.97d where Ancient / Set items do not exist. */
   allowAncient?: () => boolean;
+  /** True when a map cell blocks movement or ranged line of sight (wall / gate / void). */
+  isBlocked?: (x: number, y: number) => boolean;
+  /** True when the active attacking skill is ranged (checks line of sight instead of melee path). */
+  isRanged?: () => boolean;
 }
 
 // ComputeDistanceBetween: the distance in whole cells, rounded up.
@@ -218,8 +223,7 @@ export class AutoPlay {
   private readonly listeners = new Set<() => void>();
   private ultimateHooks: UltimateAutoPlayHooks = {};
   private stuckTargetId: number | null = null;
-  private stuckHeroX = -1;
-  private stuckHeroY = -1;
+  private stuckTargetHp = -1;
   private stuckSince = 0;
 
   constructor(private readonly connection: Connection, private readonly world: AutoPlayWorld) {
@@ -363,22 +367,30 @@ export class AutoPlay {
       this.nextSecondAt += 1000;
     }
     this.work(now);
-    this.checkAntiStuck(now, hero);
+    this.checkAntiStuck(now);
   }
 
-  // Anti-stuck watchdog: if stuck on the same unreachable target without moving for 8s, forget it.
-  private checkAntiStuck(now: number, hero: Character): void {
-    const tid = this.currentTarget?.id ?? null;
-    if (tid === null || tid !== this.stuckTargetId || hero.cell.x !== this.stuckHeroX || hero.cell.y !== this.stuckHeroY) {
-      this.stuckTargetId = tid;
-      this.stuckHeroX = hero.cell.x;
-      this.stuckHeroY = hero.cell.y;
+  // Anti-stuck safety net: if no damage is done to the target for 5 s while attacking or walking,
+  // drop it, exclude it for 15 s, and pick the next reachable monster.
+  private checkAntiStuck(now: number): void {
+    const target = this.currentTarget;
+    if (!target || target.dead) {
+      this.stuckTargetId = null;
+      this.stuckTargetHp = -1;
       this.stuckSince = now;
       return;
     }
-    if (now - this.stuckSince >= 8000 && this.currentTarget) {
-      this.forgetTarget(this.currentTarget, now);
+    const hp = target.healthStatus;
+    if (target.id !== this.stuckTargetId || (hp >= 0 && (this.stuckTargetHp < 0 || hp < this.stuckTargetHp))) {
+      this.stuckTargetId = target.id;
+      this.stuckTargetHp = hp;
+      this.stuckSince = now;
+      return;
+    }
+    if (now - this.stuckSince >= NO_DAMAGE_DROP_MS) {
+      this.forgetTarget(target, now);
       this.stuckTargetId = null;
+      this.stuckTargetHp = -1;
       this.stuckSince = now;
     }
   }
@@ -643,14 +655,23 @@ export class AutoPlay {
       || this.distanceTo(target) <= this.effectiveHuntingDistance();
   }
 
-  // SelectAttackTarget: keep the current target while it lives and is in range; else the farthest
-  // attacker (long range counter attack) or the nearest monster in the hunting range.
+  private isReachable(target: Character): boolean {
+    const isBlocked = this.world.isBlocked;
+    if (!isBlocked) return true;
+    const hero = this.world.hero();
+    if (this.world.isRanged?.()) return hasLineOfSight(hero.cell, target.cell, isBlocked);
+    const maxSteps = Math.max(12, Math.min(24, this.effectiveHuntingDistance() * 2));
+    return hasWalkablePath(hero.cell, target.cell, isBlocked, maxSteps);
+  }
+
+  // SelectAttackTarget: keep the current target while it lives, is in range, and is reachable; else the farthest
+  // attacker (long range counter attack) or the nearest reachable monster in the hunting range.
   private selectTarget(now: number): Character | null {
     const monsters = [...this.world.monsters()].filter((m) => !m.dead && m.kind === 'monster');
     const alive = new Set(monsters.map((m) => m.id));
     for (const id of this.attackers) if (!alive.has(id)) this.attackers.delete(id);
     const current = this.currentTarget;
-    if (current && alive.has(current.id) && this.inHuntingRange(current)) {
+    if (current && alive.has(current.id) && this.inHuntingRange(current) && this.isReachable(current)) {
       if (this.distanceTo(current) >= 5 && (current.healthStatus < 0 || current.healthStatus > 0.3)) {
         const meleeThreat = this.nearestMeleeThreat(now, monsters);
         if (meleeThreat && meleeThreat.id !== current.id) {
@@ -665,7 +686,7 @@ export class AutoPlay {
     if (this.config!.longRangeCounterAttack && this.allowed('longRangeCounterAttack')) {
       let far: Character | null = null, farDistance = -1;
       for (const m of monsters) {
-        if (!this.attackers.has(m.id) || this.coolingDown(m.id, now)) continue;
+        if (!this.attackers.has(m.id) || this.coolingDown(m.id, now) || !this.isReachable(m)) continue;
         const d = this.distanceTo(m);
         if (d > farDistance) { farDistance = d; far = m; }
       }
@@ -687,7 +708,7 @@ export class AutoPlay {
     let bestScore = Infinity;
     let bestDistance = maxDist;
     for (const m of monsters) {
-      if (this.coolingDown(m.id, now)) continue;
+      if (this.coolingDown(m.id, now) || !this.isReachable(m)) continue;
       const d = this.distanceTo(m);
       if (d > maxDist) continue;
       const boss = focusBoss && isBossMonster(m);
@@ -715,7 +736,7 @@ export class AutoPlay {
     let near: Character | null = null;
     let nearDistance = 2;
     for (const m of monsters) {
-      if (this.coolingDown(m.id, now)) continue;
+      if (this.coolingDown(m.id, now) || !this.isReachable(m)) continue;
       const d = this.distanceTo(m);
       if (d <= nearDistance) {
         nearDistance = d;
@@ -725,11 +746,11 @@ export class AutoPlay {
     return near;
   }
 
-  // GetNearestTarget: the nearest living monster in the hunting range that isn't cooling down.
+  // GetNearestTarget: the nearest living, reachable monster in the hunting range that isn't cooling down.
   private nearestTarget(now: number, monsters = [...this.world.monsters()].filter((m) => !m.dead && m.kind === 'monster')): Character | null {
     let near: Character | null = null, nearDistance = this.effectiveHuntingDistance();
     for (const m of monsters) {
-      if (this.coolingDown(m.id, now)) continue;
+      if (this.coolingDown(m.id, now) || !this.isReachable(m)) continue;
       const d = this.distanceTo(m);
       if (d <= nearDistance) { nearDistance = d; near = m; }
     }
@@ -824,6 +845,62 @@ export class AutoPlay {
     this.targetRetryAt.set(target.id, now + TARGET_RETRY_SECONDS * 1000);
     if (this.currentTarget === target) this.currentTarget = null;
   }
+}
+
+// Bresenham line-of-sight check across intermediate grid cells (true when no wall cell lies between).
+export function hasLineOfSight(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  isBlocked: (x: number, y: number) => boolean,
+): boolean {
+  let x = from.x;
+  let y = from.y;
+  const x1 = to.x;
+  const y1 = to.y;
+  const dx = Math.abs(x1 - x);
+  const dy = Math.abs(y1 - y);
+  const sx = x < x1 ? 1 : -1;
+  const sy = y < y1 ? 1 : -1;
+  let err = dx - dy;
+  while (x !== x1 || y !== y1) {
+    const e2 = err * 2;
+    if (e2 > -dy) { err -= dy; x += sx; }
+    if (e2 < dx) { err += dx; y += sy; }
+    if (x === x1 && y === y1) return true;
+    if (isBlocked(x, y)) return false;
+  }
+  return true;
+}
+
+// Bounded 8-directional BFS for melee targets so monsters behind walls/gates are skipped immediately.
+export function hasWalkablePath(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  isBlocked: (x: number, y: number) => boolean,
+  maxSteps: number,
+): boolean {
+  if (from.x === to.x && from.y === to.y) return true;
+  if (Math.abs(to.x - from.x) > maxSteps || Math.abs(to.y - from.y) > maxSteps) return false;
+  const key = (x: number, y: number) => (y << 16) | (x & 0xffff);
+  const seen = new Set<number>([key(from.x, from.y)]);
+  const queue: { x: number; y: number; steps: number }[] = [{ x: from.x, y: from.y, steps: 0 }];
+  let head = 0;
+  while (head < queue.length) {
+    const cur = queue[head++];
+    if (cur.steps >= maxSteps) continue;
+    for (let ny = cur.y - 1; ny <= cur.y + 1; ny++) {
+      for (let nx = cur.x - 1; nx <= cur.x + 1; nx++) {
+        if (nx === cur.x && ny === cur.y) continue;
+        if (nx === to.x && ny === to.y) return true;
+        if (isBlocked(nx, ny)) continue;
+        const k = key(nx, ny);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        queue.push({ x: nx, y: ny, steps: cur.steps + 1 });
+      }
+    }
+  }
+  return false;
 }
 
 // IsConditionMet: more than N monsters nearby / attacking.
