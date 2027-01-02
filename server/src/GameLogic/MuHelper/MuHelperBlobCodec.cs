@@ -284,6 +284,10 @@ public static class MuHelperBlobCodec
             b[BehaviorFlagsOffset] = (byte)(b[BehaviorFlagsOffset] & ~ReturnToOriginalFlag);
             WriteWord(b, DistanceMinOffset, 0);
         }
+        else
+        {
+            WriteWord(b, DistanceMinOffset, Math.Clamp(ReadWord(b, DistanceMinOffset), 0, 999));
+        }
 
         if (!Allowed(config.LongRangeCounterAttackMode))
         {
@@ -301,12 +305,20 @@ public static class MuHelperBlobCodec
             WriteWord(b, DelayMinSkill1Offset, 0);
             b[Skill1FlagsOffset] = (byte)(b[Skill1FlagsOffset] & ~Skill1Mask);
         }
+        else
+        {
+            WriteWord(b, DelayMinSkill1Offset, Math.Clamp(ReadWord(b, DelayMinSkill1Offset), 0, 999));
+        }
 
         if (!Allowed(config.ActivationSkill2Mode))
         {
             WriteWord(b, ActivationSkill2Offset, 0);
             WriteWord(b, DelayMinSkill2Offset, 0);
             b[Skill2FlagsOffset] = (byte)(b[Skill2FlagsOffset] & ~Skill2Mask);
+        }
+        else
+        {
+            WriteWord(b, DelayMinSkill2Offset, Math.Clamp(ReadWord(b, DelayMinSkill2Offset), 0, 999));
         }
 
         if (!Allowed(config.ComboMode))
@@ -316,6 +328,7 @@ public static class MuHelperBlobCodec
 
         // Keep BuffSkill0..2, CastingBuffMin, and BuffDurationFlag in the saved blob even when BuffsMode is
         // currently locked/VIP-only; EffectiveMuHelperSettings gates them at runtime without losing player choices.
+        WriteWord(b, CastingBuffMinOffset, Math.Clamp(ReadWord(b, CastingBuffMinOffset), 0, 999));
 
         if (!Allowed(config.PartySupportMode))
         {
@@ -538,6 +551,8 @@ public static class MuHelperBlobCodec
     }
 
     private static int PercentToTenths(int percent) => Math.Clamp(percent, 0, 100) / 10 & 0x0F;
+
+    private static int ReadWord(ReadOnlySpan<byte> blob, int offset) => blob[offset] | (blob[offset + 1] << 8);
 
     private static void WriteWord(byte[] blob, int offset, int value)
     {

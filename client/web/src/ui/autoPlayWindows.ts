@@ -20,6 +20,7 @@ import type { AutoPlayConfig } from '../game/autoPlayConfig.js';
 import { defaultExtrasSettings, type AutoPlayExtras } from '../game/autoPlayExtras.js';
 import type { AutoPlayPrefsClient } from '../game/autoPlayPrefs.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
+import { currentSeason } from '../dataRoot.js';
 import { AutoPlayHnmoTabs } from './autoPlayHnmoTabs.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import { nativeTextPx, uiScale, hudScale, dockTop } from './nativeText.js';
@@ -381,14 +382,14 @@ export class AutoPlaySettingsWindow {
       text_px: 12, active_tab: 0, helper_active: false, status_text: 'Auto Play: OFF', toggle_helper_label: 'Start',
       hunt_range: 0, pick_range: 0, raven_mode: 0, skill2_sub_con: 0, skill3_sub_con: 0,
       features: {
-        skill3: features.skill3, combo: features.combo, pet: features.pet, party: features.party,
+        skill3: features.skill3, combo: features.combo && currentSeason() !== 'classic', pet: features.pet, party: features.party,
         auto_heal: features.autoHeal, drain_life: features.drainLife, potion_summoner: features.potionSummoner,
       },
-      policy_flags: { combo_allowed: features.combo, offlevel_allowed: false },
+      policy_flags: { combo_allowed: features.combo && currentSeason() !== 'classic', offlevel_allowed: false },
       checks: this.checks(),
       slots: { s0: 'none', s1: 'none', s2: 'none', s3: 'none', s4: 'none', s5: 'none' },
       distance_time: '0', skill2_delay: '0', skill3_delay: '0',
-      potion_pct: '50', heal_pct: '50', party_heal_pct: '50', buff_interval: '60',
+      potion_pct: '0', heal_pct: '0', party_heal_pct: '0', buff_interval: '0',
       item_name: '', extra_items: [],
       hnmo: { uap_section: 0, preset: 3 },
       labels: CONFIG_LABELS,
@@ -444,7 +445,7 @@ export class AutoPlaySettingsWindow {
       selectedSkills: () => this.selectedSkills,
       features: {
         skill3: feat.skill3,
-        combo: feat.combo,
+        combo: feat.combo && currentSeason() !== 'classic',
         pet: feat.pet,
         party: feat.party,
         autoHeal: feat.autoHeal,
@@ -878,7 +879,7 @@ export class AutoPlaySettingsWindow {
       case 'hunt_add': c.huntingRange = Math.min(c.huntingRange + 1, MAX_HUNTING_RANGE); break;
       case 'hunt_minus': c.huntingRange = Math.max(c.huntingRange - 1, 0); break;
       case 'pick_add': c.obtainingRange = Math.min(c.obtainingRange + 1, MAX_OBTAINING_RANGE); break;
-      case 'pick_minus': c.obtainingRange = Math.max(c.obtainingRange - 1, 1); break;
+      case 'pick_minus': c.obtainingRange = Math.max(c.obtainingRange - 1, 0); break;
       case 'add_item': this.addExtraItem(); break;
       case 'delete_item': this.removeExtraItem(); break;
       case 'skill2_setting': case 'skill3_setting': {
@@ -1152,7 +1153,7 @@ export class AutoPlaySettingsWindow {
     m.party_heal_pct = String(this.partyHealLevel * 10);
     m.buff_interval = String(c.buffCastInterval ?? 60);
     m.policy_flags = {
-      combo_allowed: autoPlayClassFeatures(this.options.classIndex).combo,
+      combo_allowed: autoPlayClassFeatures(this.options.classIndex).combo && currentSeason() !== 'classic',
       offlevel_allowed: Boolean(this.options.extras?.policy?.enabled) && this.options.offLevelAllowed?.() === true,
     };
     m.checks = this.checks();
