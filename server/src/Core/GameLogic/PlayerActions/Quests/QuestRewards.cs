@@ -10,6 +10,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Gens;
 using HNMO.GameLogic.Limits;
+using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.Quest;
 using Microsoft.Extensions.Logging;
@@ -29,8 +30,10 @@ internal static class QuestRewards
             {
                 await GiveAsync(player, quest, reward).ConfigureAwait(false);
 
-                // Unconfirmed: everybody who sees the player is told, but only about the quests of the first group.
-                if (quest.Group == 0)
+                var isClassEvolution = reward.RewardType is QuestRewardType.CharacterEvolutionFirstToSecond or QuestRewardType.CharacterEvolutionSecondToThird;
+
+                // Always notify client immediately on class evolution (even outside group 0) so no re-login is needed.
+                if (quest.Group == 0 || isClassEvolution)
                 {
                     ValueTask ShowAsync(ILegacyQuestRewardPlugIn view) => view.ShowAsync(player, reward.RewardType, reward.Value, reward.AttributeReward);
                     player.Show<ILegacyQuestRewardPlugIn>(ShowAsync);
@@ -38,6 +41,11 @@ internal static class QuestRewards
                     {
                         await map.NotifyAsync(player, x => x.ShowAsync<ILegacyQuestRewardPlugIn>(ShowAsync)).ConfigureAwait(false);
                     }
+                }
+
+                if (isClassEvolution)
+                {
+                    player.Show<IUpdateCharacterStatsPlugIn>(x => x.UpdateCharacterStatsAsync());
                 }
             }).ConfigureAwait(false);
         }
@@ -81,7 +89,12 @@ internal static class QuestRewards
         character.CharacterClass = next;
         foreach (var stat in next.StatAttributes.Where(x => x.Attribute is not null && character.Attributes.All(known => known.Definition != x.Attribute)).ToList())
         {
-            character.Attributes.Add(player.PersistenceContext.CreateNew<StatAttribute>(stat.Attribute!, stat.BaseValue));
+            var created = player.PersistenceContext.CreateNew<StatAttribute>(stat.Attribute!, stat.BaseValue);
+            character.Attributes.Add(created);
+            if (player.Attributes is { } liveAttributes && liveAttributes.GetOrCreateAttribute(stat.Attribute!) != created)
+            {
+                liveAttributes.AddElement(new SimpleElement(stat.BaseValue, AggregateType.AddRaw), stat.Attribute!);
+            }
         }
     }
 

@@ -304,7 +304,7 @@ internal class QuestTests : ActionTestBase
         next.StatAttributes.Add(new Model.StatAttributeDefinition(ModelBuilder.Stored(Stats.MasterLevel), 7, false) { Id = Guid.NewGuid() });
         Reward(this.Quest(0, 1), QuestRewardType.CharacterEvolutionFirstToSecond, 2);
         await this.StartAsync(0, 1).ConfigureAwait(false);
-        Assert.That(await this.CompleteAsync(0, 1).ConfigureAwait(false), Is.EqualTo(new[] { "reward A CharacterEvolutionFirstToSecond 2", "completed 0/1" }));
+        Assert.That(await this.CompleteAsync(0, 1).ConfigureAwait(false), Is.EqualTo(new[] { "reward A CharacterEvolutionFirstToSecond 2", "stats", "completed 0/1" }));
         var character = this.Player.SelectedCharacter!;
         Assert.That(character.CharacterClass, Is.SameAs(next));
         Assert.That(character.Attributes.Single(x => x.Definition == Stats.CurrentHealth).Value, Is.EqualTo(50));
@@ -314,6 +314,19 @@ internal class QuestTests : ActionTestBase
         this.Player.Attributes!.AddElement(new SimpleElement(100, AggregateType.AddRaw), Stats.Level);
         await this.Player.AddExperienceAsync(1000).ConfigureAwait(false);
         Assert.That(character.MasterExperience, Is.Zero);
+    }
+
+    /// <summary>Batch 71 #4: class evolution outside group 0 still sends the evolution reward and immediate stats refresh without re-login.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task EvolutionOutsideGroupZeroNotifiesClientImmediatelyAsync()
+    {
+        var next = this.NextClass(2);
+        next.IsActive = true;
+        Reward(this.Quest(1, 7), QuestRewardType.CharacterEvolutionFirstToSecond, 2);
+        await this.StartAsync(1, 7).ConfigureAwait(false);
+        Assert.That(await this.CompleteAsync(1, 7).ConfigureAwait(false), Is.EqualTo(new[] { "reward A CharacterEvolutionFirstToSecond 2", "stats", "completed 1/7" }));
+        Assert.That(this.Player.SelectedCharacter!.CharacterClass, Is.SameAs(next));
     }
 
     /// <summary>QUEST-CLASSIC-GATE-001, and other classes which can't be played.</summary>
