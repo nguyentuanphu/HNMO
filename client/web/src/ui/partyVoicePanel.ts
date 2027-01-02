@@ -26,9 +26,7 @@ const PANEL_LAYOUT_CSS = `
   font-size: 10px;
   line-height: 1.3;
   color: #e6dfd2;
-  background: rgba(16, 20, 24, 0.92);
-  border: 1px solid #566270;
-  border-radius: 3px;
+  background: transparent;
 }
 .hnmo-pv-note {
   color: #d6c8ad;
