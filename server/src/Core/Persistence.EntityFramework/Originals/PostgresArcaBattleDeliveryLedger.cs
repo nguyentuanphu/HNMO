@@ -85,6 +85,62 @@ public sealed class PostgresArcaBattleDeliveryLedger
         return rows == 1;
     }
 
+    /// <summary>
+    /// Executes the receipt insert and the player's reward write (items, Zen, or coins) inside ONE PostgreSQL transaction.
+    /// Guarantees both-or-neither semantics: if the receipt already exists, returns <c>false</c> without running the reward;
+    /// if <paramref name="writeRewardAsync"/> returns <c>false</c> (e.g. full bag) or throws, rolls back the entire transaction.
+    /// </summary>
+    /// <param name="deliveryKey">Fixed delivery key.</param>
+    /// <param name="battleId">Battle identifier.</param>
+    /// <param name="characterName">Winning character name.</param>
+    /// <param name="score">Winning score.</param>
+    /// <param name="writeRewardAsync">Reward write callback sharing the open connection and transaction; return <c>true</c> to commit or <c>false</c> to roll back.</param>
+    /// <param name="createdAtUtc">UTC timestamp.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns><c>true</c> if receipt and reward committed together; <c>false</c> if duplicate or refused (e.g. full bag).</returns>
+    public async Task<bool> DeliverRewardTransactionAsync(
+        string deliveryKey,
+        string battleId,
+        string characterName,
+        int score,
+        Func<NpgsqlConnection, NpgsqlTransaction, CancellationToken, Task<bool>> writeRewardAsync,
+        DateTimeOffset? createdAtUtc = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(deliveryKey);
+        ArgumentNullException.ThrowIfNull(writeRewardAsync);
+
+        var normalized = NormalizeKey(deliveryKey);
+        await using var connection = new NpgsqlConnection(this._connectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        var inserted = await InsertReceiptAsync(
+            connection,
+            tx,
+            normalized,
+            battleId,
+            characterName,
+            score,
+            createdAtUtc ?? DateTimeOffset.UtcNow,
+            cancellationToken).ConfigureAwait(false);
+        if (!inserted)
+        {
+            await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            return false;
+        }
+
+        var written = await writeRewardAsync(connection, tx, cancellationToken).ConfigureAwait(false);
+        if (!written)
+        {
+            await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            return false;
+        }
+
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
     /// <summary>Checks whether <paramref name="deliveryKey"/> exists in <c>hnmo.arca_battle_receipt</c>.</summary>
     /// <param name="deliveryKey">The fixed delivery key.</param>
     /// <param name="cancellationToken">Cancellation token.</param>

@@ -98,6 +98,37 @@ public sealed class RealmHost(HostExtensions? extensions = null)
         return recovered;
     }
 
+    /// <summary>
+    /// Delivers one Arca Battle winner reward inside a single PostgreSQL transaction alongside its unique
+    /// <c>hnmo.arca_battle_receipt</c> row (both-or-neither), ensuring duplicates and mid-way failures never double-pay.
+    /// </summary>
+    /// <param name="connectionString">Realm PostgreSQL connection string.</param>
+    /// <param name="battleId">Battle identifier.</param>
+    /// <param name="characterName">Winning character name.</param>
+    /// <param name="score">Winning guild score.</param>
+    /// <param name="writeRewardAsync">Callback writing the player's items, Zen, or coins using the same connection and transaction.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns><c>true</c> if both receipt and reward committed together; <c>false</c> if duplicate or refused.</returns>
+    public static Task<bool> DeliverArcaBattleRewardAsync(
+        string connectionString,
+        string battleId,
+        string characterName,
+        int score,
+        Func<Npgsql.NpgsqlConnection, Npgsql.NpgsqlTransaction, CancellationToken, Task<bool>> writeRewardAsync,
+        CancellationToken cancellationToken = default)
+    {
+        var ledger = new HNMO.Persistence.EntityFramework.PostgresArcaBattleDeliveryLedger(connectionString);
+        var deliveryKey = HNMO.GameLogic.MiniGames.ArcaBattleSession.MakeDeliveryKey(battleId, characterName);
+        return ledger.DeliverRewardTransactionAsync(
+            deliveryKey,
+            battleId,
+            characterName,
+            score,
+            writeRewardAsync,
+            DateTimeOffset.UtcNow,
+            cancellationToken);
+    }
+
     /// <summary>Verifies that a configured shared account store supports two-phase commit before accepting players.</summary>
     /// <param name="store">The configured shared account store.</param>
     /// <param name="realm">The realm profile.</param>
