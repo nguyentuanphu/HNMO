@@ -36,10 +36,10 @@ public enum SpectatableEventKind
 }
 
 /// <summary>Canonical key identifying one running live event room.</summary>
-public readonly record struct EventRoomKey(string RealmKey, SpectatableEventKind Kind, int Level, int InstanceIndex = 0)
+public readonly record struct EventRoomKey(string RealmKey, SpectatableEventKind Kind, int Level, int InstanceIndex = 0, int ServerId = 0)
 {
-    /// <summary>Gets the compact URL-safe room identifier.</summary>
-    public string RoomId => $"{this.RealmKey.ToLowerInvariant()}-{this.Kind.ToString().ToLowerInvariant()}-{this.Level}-{this.InstanceIndex}";
+    /// <summary>Gets the compact URL-safe room identifier (unique across realm, game server, event kind, level, and instance).</summary>
+    public string RoomId => $"{this.RealmKey.ToLowerInvariant()}-gs{this.ServerId}-{this.Kind.ToString().ToLowerInvariant()}-{this.Level}-{this.InstanceIndex}";
 }
 
 /// <summary>Snapshot metrics for one live event room.</summary>
@@ -95,9 +95,12 @@ public static class EventSpectatorRealmRules
         return level >= 0;
     }
 
-    /// <summary>Returns whether <paramref name="kind"/> is competitive PvP (delayed ~30s, health bars hidden).</summary>
+    /// <summary>Returns whether <paramref name="kind"/> is competitive PvP (delayed ~30s anti-ghosting).</summary>
     public static bool IsCompetitivePvp(SpectatableEventKind kind)
-        => kind is SpectatableEventKind.CastleSiege or SpectatableEventKind.Arena5v5;
+        => kind is SpectatableEventKind.CastleSiege
+            or SpectatableEventKind.Arena5v5
+            or SpectatableEventKind.ChaosCastle
+            or SpectatableEventKind.IllusionTemple;
 }
 
 /// <summary>One viewer's read-only bounded subscription to a <see cref="SharedEventRoom"/>.</summary>
@@ -179,7 +182,7 @@ public sealed class SharedEventRoom
     private readonly object _gate = new();
     private readonly Dictionary<string, EventViewerSubscription> _viewers = new(StringComparer.Ordinal);
     private readonly Dictionary<ushort, byte[]> _liveEntities = new();
-    private readonly Queue<(DateTimeOffset ReleaseAtUtc, LiveSpectatorFrame Frame)> _delayQueue = new();
+    private readonly Queue<(DateTimeOffset ReleaseAtUtc, LiveSpectatorFrame? Frame, Action? SnapshotApply)> _delayQueue = new();
     private readonly Action<bool>? _onObserverAttachedChanged;
     private readonly Func<DateTimeOffset> _utcNow;
     private readonly int _viewerQueueCapacity;
@@ -210,7 +213,8 @@ public sealed class SharedEventRoom
         this.EndsUtc = endsUtc;
         this.IsPvp = EventSpectatorRealmRules.IsCompetitivePvp(key.Kind);
         this.DelaySeconds = this.IsPvp ? Math.Max(0, pvpDelaySeconds) : 0;
-        this.HealthHidden = hideHealthOverride ?? this.IsPvp;
+        // Health/shield (0x26) is hidden in every public event room (both PvE and PvP) by default.
+        this.HealthHidden = hideHealthOverride ?? true;
         this._viewerQueueCapacity = Math.Max(1, viewerQueueCapacity);
         this._onObserverAttachedChanged = onObserverAttachedChanged;
         this._utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
@@ -270,20 +274,37 @@ public sealed class SharedEventRoom
             return false;
         }
 
+        var now = this._utcNow();
+        var data = rawPacket.ToArray();
         lock (this._gate)
         {
-            this._liveEntities[objectId] = rawPacket.ToArray();
+            if (this._delayQueue.Count > 0 || this.DelaySeconds > 0)
+            {
+                this._delayQueue.Enqueue((now.AddSeconds(this.DelaySeconds), null, () => this._liveEntities[objectId] = data));
+            }
+            else
+            {
+                this._liveEntities[objectId] = data;
+            }
         }
 
         return true;
     }
 
-    /// <summary>Removes an object from the live scene snapshot when it leaves the map or dies.</summary>
+    /// <summary>Removes an object from the live scene snapshot when it leaves the map or dies (delayed alongside the stream in PvP).</summary>
     public void RemoveSnapshotObject(ushort objectId)
     {
+        var now = this._utcNow();
         lock (this._gate)
         {
-            this._liveEntities.Remove(objectId);
+            if (this._delayQueue.Count > 0 || this.DelaySeconds > 0)
+            {
+                this._delayQueue.Enqueue((now.AddSeconds(this.DelaySeconds), null, () => this._liveEntities.Remove(objectId)));
+            }
+            else
+            {
+                this._liveEntities.Remove(objectId);
+            }
         }
     }
 
@@ -320,7 +341,7 @@ public sealed class SharedEventRoom
 
             if (this.DelaySeconds > 0)
             {
-                this._delayQueue.Enqueue((now.AddSeconds(this.DelaySeconds), frame));
+                this._delayQueue.Enqueue((now.AddSeconds(this.DelaySeconds), frame, null));
                 this.FlushReadyLocked(now, toDrop);
             }
             else
@@ -506,9 +527,18 @@ public sealed class SharedEventRoom
         var count = 0;
         while (this._delayQueue.Count > 0 && this._delayQueue.Peek().ReleaseAtUtc <= now)
         {
-            var (_, frame) = this._delayQueue.Dequeue();
-            this.BroadcastLocked(frame, toDrop);
-            count++;
+            var (_, frame, snapshotApply) = this._delayQueue.Dequeue();
+            if (snapshotApply is not null)
+            {
+                snapshotApply();
+                continue;
+            }
+
+            if (frame is { } f)
+            {
+                this.BroadcastLocked(f, toDrop);
+                count++;
+            }
         }
 
         return count;

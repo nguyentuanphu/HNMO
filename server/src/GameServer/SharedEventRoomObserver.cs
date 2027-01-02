@@ -12,7 +12,9 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.MiniGames;
+using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Views;
+using HNMO.GameLogic.Views.World;
 using HNMO.GameServer.RemoteView;
 using HNMO.Interfaces;
 using HNMO.Network;
@@ -21,18 +23,22 @@ using HNMO.PlugIns;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
-/// Attaches one virtual read-only observer to a running <see cref="MiniGameContext"/> event map,
+/// Attaches one virtual read-only <see cref="IWorldObserver"/> to a running <see cref="MiniGameContext"/> event map,
 /// forwarding validated <see cref="SpectatorRoomScope.EventPublic"/> packets into a <see cref="SharedEventRoom"/>.
-/// Invisible game masters are never added or forwarded, and bots carry zero distinguishing markers.
+/// Invisible game masters are strictly excluded from both snapshot and live updates, bots carry zero markers,
+/// and a background timer flushes delayed PvP frames even when no new packets arrive.
 /// </summary>
-public sealed class SharedEventRoomObserver : IAsyncDisposable
+public sealed class SharedEventRoomObserver : IWorldObserver, IAsyncDisposable
 {
     private static readonly byte[] WebClientVersion = "20404"u8.ToArray();
+    private static readonly TimeSpan FlushInterval = TimeSpan.FromMilliseconds(500);
 
     private readonly SharedEventRoom _room;
     private readonly EventSpectatorFanoutHub _hub;
     private readonly GameMap _map;
     private readonly RemotePlayer _eyes;
+    private readonly CancellationTokenSource _stop = new();
+    private Task _flushLoop = Task.CompletedTask;
     private int _disposed;
 
     /// <summary>Initializes a new instance of the <see cref="SharedEventRoomObserver"/> class.</summary>
@@ -45,20 +51,19 @@ public sealed class SharedEventRoomObserver : IAsyncDisposable
         this._map = map;
         this._room = room;
         this._hub = hub ?? EventSpectatorFanoutHub.Default;
+        this.Logger = gameContext.LoggerFactory.CreateLogger<SharedEventRoomObserver>();
         this._eyes = new RemotePlayer(gameContext, new CaptureConnection(this.OnRawPacket), ClientVersionResolver.Resolve(WebClientVersion));
     }
 
-    /// <summary>Returns <see langword="true"/> when <paramref name="obj"/> may be shown in a public live event room.</summary>
-    /// <remarks>Invisible GMs are always excluded; bots are treated identically to normal players.</remarks>
-    public static bool IsPubliclyVisible(ILocateable obj)
-    {
-        if (obj is Player player)
-        {
-            return !IsInvisibleGameMaster(player);
-        }
+    /// <inheritdoc />
+    public ILogger Logger { get; }
 
-        return true;
-    }
+    /// <inheritdoc />
+    public ICustomPlugInContainer<IViewPlugIn> ViewPlugIns => this._eyes.ViewPlugIns;
+
+    /// <summary>Returns <see langword="true"/> when <paramref name="obj"/> may be shown in a public live event room.</summary>
+    public static bool IsPubliclyVisible(ILocateable obj)
+        => obj is not Player player || !IsInvisibleGameMaster(player);
 
     /// <summary>Returns whether <paramref name="player"/> is an invisible GameMaster.</summary>
     public static bool IsInvisibleGameMaster(Player player)
@@ -75,12 +80,82 @@ public sealed class SharedEventRoomObserver : IAsyncDisposable
         _ => null,
     };
 
-    /// <summary>Registers the room in the hub and subscribes to map object events.</summary>
+    /// <summary>Registers the room in the hub, subscribes to map object events, and starts the delayed-frame flush loop.</summary>
     public void Start()
     {
         this._hub.OpenRoom(this._room);
         this._map.ObjectAdded += this.OnObjectAddedAsync;
         this._map.ObjectRemoved += this.OnObjectRemovedAsync;
+        if (this._room.DelaySeconds > 0)
+        {
+            this._flushLoop = Task.Run(() => this.FlushLoopAsync(this._stop.Token));
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask LocateableAddedAsync(ILocateable item)
+    {
+        if (!IsPubliclyVisible(item))
+        {
+            return;
+        }
+
+        if (item is IObservable observable)
+        {
+            await observable.AddObserverAsync(this).ConfigureAwait(false);
+        }
+
+        if (item is ISupportIdUpdate { Id: > 0 } withId)
+        {
+            // Forward through the observer's view plug-in so the real packet is captured into both stream and snapshot.
+            var view = this._eyes.ViewPlugIns.GetPlugIn<INewPlayersInScopePlugIn>();
+            if (view is not null && item is Player player)
+            {
+                await view.NewPlayersInScopeAsync([player]).ConfigureAwait(false);
+            }
+            else if (item is NonPlayerCharacter npc && this._eyes.ViewPlugIns.GetPlugIn<INewNpcsInScopePlugIn>() is { } npcView)
+            {
+                await npcView.NewNpcsInScopeAsync([npc]).ConfigureAwait(false);
+            }
+
+            _ = withId.Id;
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask LocateableRemovedAsync(ILocateable item)
+    {
+        if (!IsPubliclyVisible(item))
+        {
+            return;
+        }
+
+        if (item is ISupportIdUpdate { Id: > 0 } withId)
+        {
+            this._room.RemoveSnapshotObject(withId.Id);
+            if (this._eyes.ViewPlugIns.GetPlugIn<IObjectsOutOfScopePlugIn>() is { } outView)
+            {
+                await outView.ObjectsOutOfScopeAsync([item]).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask LocateablesOutOfScopeAsync(IEnumerable<ILocateable> oldObjects)
+    {
+        foreach (var item in oldObjects)
+        {
+            await this.LocateableRemovedAsync(item).ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask NewLocateablesInScopeAsync(IEnumerable<ILocateable> newObjects)
+    {
+        foreach (var item in newObjects)
+        {
+            await this.LocateableAddedAsync(item).ConfigureAwait(false);
+        }
     }
 
     /// <inheritdoc />
@@ -91,38 +166,35 @@ public sealed class SharedEventRoomObserver : IAsyncDisposable
             return;
         }
 
+        await this._stop.CancelAsync().ConfigureAwait(false);
+        try
+        {
+            await this._flushLoop.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
         this._map.ObjectAdded -= this.OnObjectAddedAsync;
         this._map.ObjectRemoved -= this.OnObjectRemovedAsync;
         this._hub.CloseRoom(this._room.Key.RoomId, "room_ended");
         await this._eyes.DisposeAsync().ConfigureAwait(false);
+        this._stop.Dispose();
     }
 
     private ValueTask OnObjectAddedAsync((GameMap Map, ILocateable Object) args)
-    {
-        if (!IsPubliclyVisible(args.Object))
-        {
-            return ValueTask.CompletedTask;
-        }
-
-        return ValueTask.CompletedTask;
-    }
+        => this.LocateableAddedAsync(args.Object);
 
     private ValueTask OnObjectRemovedAsync((GameMap Map, ILocateable Object) args)
-    {
-        if (args.Object is IIdentifiable identifiable)
-        {
-            // Uses the low 16 bits of the object ID when available through ISupportIdUpdate.
-            if (args.Object is ISupportIdUpdate { Id: > 0 } withId)
-            {
-                this._room.RemoveSnapshotObject(withId.Id);
-            }
-        }
-        else if (args.Object is ISupportIdUpdate { Id: > 0 } supportId)
-        {
-            this._room.RemoveSnapshotObject(supportId.Id);
-        }
+        => this.LocateableRemovedAsync(args.Object);
 
-        return ValueTask.CompletedTask;
+    private async Task FlushLoopAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(FlushInterval);
+        while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+        {
+            this._room.FlushDelayedFrames();
+        }
     }
 
     private void OnRawPacket(byte[] packet)

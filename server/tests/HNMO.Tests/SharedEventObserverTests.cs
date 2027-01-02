@@ -89,8 +89,8 @@ public sealed class SharedEventObserverTests
             Assert.That(pveRoom.PublishPacket(C1Packet(0x18, 0x01), SpectatorPacketDirection.ClientToServer), Is.False, "C2S must be dropped");
             Assert.That(pveRoom.PublishPacket([0xC3, 0x04, 0x18, 0x01]), Is.False, "Encrypted C3 must be dropped");
 
-            // Health (0x26 FE/FF): allowed in PvE, DROPPED in competitive PvP
-            Assert.That(pveRoom.PublishPacket(C1Packet(0x26, 0xFF, 0x00, 0x64)), Is.True);
+            // Health (0x26 FE/FF): ALWAYS DROPPED in EVERY public event room (both PvE and PvP).
+            Assert.That(pveRoom.PublishPacket(C1Packet(0x26, 0xFF, 0x00, 0x64)), Is.False, "0x26 HP/SD must be dropped in PvE too");
             Assert.That(pvpRoom.PublishPacket(C1Packet(0x26, 0xFF, 0x00, 0x64)), Is.False, "0x26 HP/SD must be dropped in PvP");
             Assert.That(pvpRoom.PublishPacket(C1Packet(0x26, 0xFE, 0x00, 0x64)), Is.False, "0x26 MaxHP must be dropped in PvP");
         });
@@ -99,7 +99,7 @@ public sealed class SharedEventObserverTests
     [Test]
     public async Task LateJoiner_ReceivesFullSceneSnapshotBeforeLiveDeltasAsync()
     {
-        var room = new SharedEventRoom(new EventRoomKey("s6", SpectatableEventKind.ChaosCastle, 4), 21, "Chaos Castle", "Hỗn Nguyên Lâu");
+        var room = new SharedEventRoom(new EventRoomKey("s6", SpectatableEventKind.BloodCastle, 4), 14, "Blood Castle", "Huyết Lâu");
         var hub = new EventSpectatorFanoutHub(enabled: true);
         hub.OpenRoom(room);
 
@@ -140,12 +140,23 @@ public sealed class SharedEventObserverTests
     [Test]
     public async Task PvpRoom_DelaysOutputBy30SecondsAsync()
     {
+        // Chaos Castle and Illusion Temple are competitive PvP too (30s delay).
+        Assert.Multiple(() =>
+        {
+            Assert.That(EventSpectatorRealmRules.IsCompetitivePvp(SpectatableEventKind.ChaosCastle), Is.True);
+            Assert.That(EventSpectatorRealmRules.IsCompetitivePvp(SpectatableEventKind.IllusionTemple), Is.True);
+            Assert.That(EventSpectatorRealmRules.IsCompetitivePvp(SpectatableEventKind.CastleSiege), Is.True);
+            Assert.That(EventSpectatorRealmRules.IsCompetitivePvp(SpectatableEventKind.Arena5v5), Is.True);
+            Assert.That(EventSpectatorRealmRules.IsCompetitivePvp(SpectatableEventKind.BloodCastle), Is.False);
+            Assert.That(EventSpectatorRealmRules.IsCompetitivePvp(SpectatableEventKind.DevilSquare), Is.False);
+        });
+
         var now = new DateTimeOffset(2027, 1, 2, 10, 0, 0, TimeSpan.Zero);
         var room = new SharedEventRoom(
-            new EventRoomKey("s6", SpectatableEventKind.Arena5v5, 1),
-            mapId: 90,
-            mapName: "Arena",
-            mapNameVi: "Đấu trường",
+            new EventRoomKey("s6", SpectatableEventKind.ChaosCastle, 4),
+            mapId: 21,
+            mapName: "Chaos Castle",
+            mapNameVi: "Hỗn Nguyên Lâu",
             pvpDelaySeconds: 30,
             utcNow: () => now);
         var hub = new EventSpectatorFanoutHub(enabled: true);
@@ -154,19 +165,45 @@ public sealed class SharedEventObserverTests
         var join = hub.Join("s6", room.Key.RoomId);
         Assert.That(join.Accepted, Is.True);
 
+        var snap = C1Packet(0x13, 0x05, 0x06);
         var anim = C1Packet(0x18, 0x07, 0x08);
+        Assert.That(room.RecordSnapshotFrame(55, snap), Is.True);
         Assert.That(room.PublishPacket(anim), Is.True);
 
-        // At t=+10s: still buffered (0 frames released).
+        // At t=+10s: BOTH live frames AND snapshot updates are still buffered (0 visible to late joiners).
         now = now.AddSeconds(10);
-        Assert.That(room.FlushDelayedFrames(), Is.Zero);
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.FlushDelayedFrames(), Is.Zero);
+            Assert.That(room.LiveEntityCount, Is.Zero, "Delayed snapshot must not expose current state early.");
+        });
 
-        // At t=+30s: released cleanly.
+        // At t=+30s: both snapshot and live frame release cleanly.
         now = now.AddSeconds(20);
-        Assert.That(room.FlushDelayedFrames(), Is.EqualTo(1));
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.FlushDelayedFrames(), Is.EqualTo(1));
+            Assert.That(room.LiveEntityCount, Is.EqualTo(1));
+        });
 
         var frames = await ReadFramesAsync(join.Subscription!, 2);
         Assert.That(frames[1].Data.ToArray(), Is.EqualTo(anim));
+    }
+
+    [Test]
+    public void TwoGameServers_SameEventLevel_HaveDistinctRoomIds()
+    {
+        var gs1 = new SharedEventRoom(new EventRoomKey("s6", SpectatableEventKind.BloodCastle, 4, ServerId: 1), 14, "Blood Castle", "Huyết Lâu");
+        var gs2 = new SharedEventRoom(new EventRoomKey("s6", SpectatableEventKind.BloodCastle, 4, ServerId: 2), 14, "Blood Castle", "Huyết Lâu");
+        var hub = new EventSpectatorFanoutHub(enabled: true);
+        hub.OpenRoom(gs1);
+        hub.OpenRoom(gs2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(gs1.Key.RoomId, Is.Not.EqualTo(gs2.Key.RoomId));
+            Assert.That(hub.GetRooms("s6"), Has.Count.EqualTo(2));
+        });
     }
 
     [Test]
