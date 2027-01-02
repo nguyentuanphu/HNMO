@@ -44,16 +44,39 @@ test('Inventory.buy blocks duplicate send until 0x32 NpcItemBuyFailed', () => {
   assert.equal(sent.length, 2);
 });
 
-test('Inventory.repair blocks duplicate send until 0x34 ItemRepairResponse', () => {
+test('Inventory.repair guards per slot and clears on C1 2A, C3 22 FE, and C1 34', () => {
   const { connection, sent, emit } = makeConnection();
   const inv = new Inventory(connection);
-  inv.repair(0xff, false);
+
+  // Three damaged items repaired in a loop send three requests.
   inv.repair(0, false);
-  assert.equal(sent.length, 1);
-  assert.equal(sent[0].packet, 'ItemRepair');
-  emit([0xc1, 8, 0x34, 0, 0, 0, 0, 0]);
   inv.repair(1, false);
-  assert.equal(sent.length, 2);
+  inv.repair(2, false);
+  assert.equal(sent.length, 3);
+
+  // Same slot twice sends once.
+  inv.repair(1, false);
+  assert.equal(sent.length, 3);
+
+  // C1 2A durability update clears only that slot so it can be tried again at once.
+  emit([0xc1, 5, 0x2a, 1, 50]);
+  inv.repair(1, false);
+  assert.equal(sent.length, 4);
+  inv.repair(2, false);
+  assert.equal(sent.length, 4);
+
+  // Repair-all (0xFF) is cleared by C3 22 FE money update.
+  inv.repair(0xff, false);
+  inv.repair(0xff, false);
+  assert.equal(sent.length, 5);
+  emit([0xc3, 8, 0x22, 0xfe, 0, 0, 0, 100]);
+  inv.repair(0xff, false);
+  assert.equal(sent.length, 6);
+
+  // C1 34 also clears pending repairs when sent.
+  emit([0xc1, 8, 0x34, 0, 0, 0, 0, 0]);
+  inv.repair(0, false);
+  assert.equal(sent.length, 7);
 });
 
 test('tradeWindow and personalShop guard in-flight sends with 6s fallback timers', () => {
