@@ -728,20 +728,6 @@ public class ExtraEventPrizesPlugIn :
             }
         }
 
-        public void Commit(string grantRef, IHnmoStateStore? store, string? fileName, ILogger logger)
-        {
-            lock (this._gate)
-            {
-                this._inFlight.Remove(grantRef);
-                this._pending.Remove(grantRef);
-                this._awarded.Add(grantRef);
-                if (this.PersistAwardedLocked(store, fileName, logger) && this._inProgress.Remove(grantRef))
-                {
-                    this.PersistInProgressLocked(store, fileName, logger);
-                }
-            }
-        }
-
         public bool QueuePending(PendingExtraEventPrize pending, IHnmoStateStore? store, string? fileName, ILogger logger, bool releaseInFlight = true)
         {
             lock (this._gate)
@@ -804,12 +790,17 @@ public class ExtraEventPrizesPlugIn :
                     pendingOk = this.PersistPendingLocked(store, fileName, logger);
                 }
 
+                var inProgressOk = true;
                 if (pendingOk && this._inProgress.Remove(grantRef))
                 {
-                    this.PersistInProgressLocked(store, fileName, logger);
+                    inProgressOk = this.PersistInProgressLocked(store, fileName, logger);
+                    if (!inProgressOk)
+                    {
+                        this._inProgress.Add(grantRef);
+                    }
                 }
 
-                return pendingOk;
+                return pendingOk && inProgressOk;
             }
         }
 

@@ -13,6 +13,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
+using Microsoft.Extensions.Logging;
 
 /// <summary>Manages promotional gift codes, rate limiting, claim logs, and in-game/website redemptions.</summary>
 [Guid("6b2e9f41-3c7d-4a85-b1e0-92d4f57a6c13")]
@@ -20,14 +21,15 @@ using HNMO.GameLogic.Views;
 [Display(Name = nameof(PlugInResources.GiftCodesPlugIn_Name), Description = nameof(PlugInResources.GiftCodesPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class GiftCodesPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISupportCustomConfiguration<GiftCodesConfiguration>, ISupportDefaultCustomConfiguration
 {
-    private const string SectionKey = "giftCodes";
+    /// <summary>State store section key for gift codes and owed rewards.</summary>
+    public const string SectionKey = "giftCodes";
     private readonly SemaphoreSlim _claimGate = new(1, 1);
 
     /// <inheritdoc />
     public GiftCodesConfiguration? Configuration { get; set; }
 
     /// <summary>Gets or sets the persistent state store.</summary>
-    internal IHnmoStateStore StateStore { get; set; } = FileHnmoStateStore.Instance;
+    public IHnmoStateStore StateStore { get; set; } = FileHnmoStateStore.Instance;
 
     /// <inheritdoc />
     public object CreateDefaultConfig() => new GiftCodesConfiguration();
@@ -289,32 +291,11 @@ public class GiftCodesPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISuppo
             return await player.RunPersistenceExclusiveAsync(async () =>
             {
                 var codeFilter = string.IsNullOrWhiteSpace(code) ? null : NormalizeCode(code);
-                var targets = new List<OwedGiftCodeReward>();
-                var hadAnyOwed = false;
-                this.StateStore.Update<GiftCodesState>(settings.FileName, SectionKey, current =>
-                {
-                    var next = current ?? new();
-                    if (!next.OwedByAccount.TryGetValue(account.LoginName, out var list) || list.Count == 0)
-                    {
-                        return next;
-                    }
-
-                    hadAnyOwed = true;
-                    targets = list.Where(o => codeFilter is null || string.Equals(o.Code, codeFilter, StringComparison.OrdinalIgnoreCase)).ToList();
-                    if (targets.Count == 0)
-                    {
-                        return next;
-                    }
-
-                    var targetIds = targets.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
-                    list.RemoveAll(x => targetIds.Contains(x.Id));
-                    if (list.Count == 0)
-                    {
-                        next.OwedByAccount.Remove(account.LoginName);
-                    }
-
-                    return next;
-                });
+                var snapshot = this.StateStore.Read<GiftCodesState>(settings.FileName, SectionKey) ?? new();
+                var hadAnyOwed = snapshot.OwedByAccount.TryGetValue(account.LoginName, out var owedList) && owedList.Count > 0;
+                var targets = hadAnyOwed
+                    ? owedList!.Where(o => codeFilter is null || string.Equals(o.Code, codeFilter, StringComparison.OrdinalIgnoreCase)).ToList()
+                    : [];
 
                 if (!hadAnyOwed)
                 {
@@ -331,53 +312,114 @@ public class GiftCodesPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISuppo
                 }
 
                 var deliveredCount = 0;
-                var restoreOwed = new List<OwedGiftCodeReward>();
+                var remainingCount = 0;
+                var skippedInProgress = 0;
                 for (var i = 0; i < targets.Count; i++)
                 {
                     var owed = targets[i];
-                    if (!await HnmoRewardHelper.TryGrantRewardsAsync(player, owed.Zen, 0, CashShopCoinType.GoblinPoints, owed.Items).ConfigureAwait(false))
-                    {
-                        if (!player.SavesDisabled)
-                        {
-                            for (var j = i; j < targets.Count; j++)
-                            {
-                                restoreOwed.Add(targets[j]);
-                            }
-                        }
 
+                    // Step 1 (mark): keep the owed entry intact and persist an in-progress marker BEFORE delivery.
+                    var marked = false;
+                    var alreadyInProgress = false;
+                    try
+                    {
+                        this.StateStore.Update<GiftCodesState>(settings.FileName, SectionKey, current =>
+                        {
+                            var next = current ?? new();
+                            next.InProgressOwedIds ??= new(StringComparer.Ordinal);
+                            if (!next.OwedByAccount.TryGetValue(account.LoginName, out var list)
+                                || !list.Any(x => string.Equals(x.Id, owed.Id, StringComparison.Ordinal)))
+                            {
+                                return next;
+                            }
+
+                            if (!next.InProgressOwedIds.Add(owed.Id))
+                            {
+                                alreadyInProgress = true;
+                                return next;
+                            }
+
+                            marked = true;
+                            return next;
+                        });
+                    }
+#pragma warning disable CA1031 // Fail closed without delivering if persisting the in-progress mark fails.
+                    catch (Exception ex)
+#pragma warning restore CA1031
+                    {
+                        player.Logger.LogWarning(ex, "Could not mark owed gift code reward '{OwedId}' in progress; skipping delivery.", owed.Id);
+                        remainingCount = targets.Count - i;
                         break;
                     }
 
-                    deliveredCount++;
-                }
-
-                if (restoreOwed.Count > 0)
-                {
-                    this.StateStore.Update<GiftCodesState>(settings.FileName, SectionKey, current =>
+                    if (alreadyInProgress)
                     {
-                        var next = current ?? new();
-                        if (!next.OwedByAccount.TryGetValue(account.LoginName, out var list))
-                        {
-                            list = [];
-                            next.OwedByAccount[account.LoginName] = list;
-                        }
+                        skippedInProgress++;
+                        remainingCount++;
+                        continue;
+                    }
 
-                        list.AddRange(restoreOwed);
-                        return next;
-                    });
+                    if (!marked)
+                    {
+                        continue;
+                    }
+
+                    // Step 2 & 3 (deliver + save): only clear the owed entry AFTER saving succeeds.
+                    var outcome = await HnmoRewardHelper.TryGrantRewardsDetailedAsync(player, owed.Zen, 0, CashShopCoinType.GoblinPoints, owed.Items).ConfigureAwait(false);
+                    if (outcome == RewardGrantOutcome.Granted)
+                    {
+                        // Step 4 (clear): remove owed entry and in-progress mark only after delivery was saved.
+                        this.StateStore.Update<GiftCodesState>(settings.FileName, SectionKey, current =>
+                        {
+                            var next = current ?? new();
+                            if (next.OwedByAccount.TryGetValue(account.LoginName, out var list))
+                            {
+                                list.RemoveAll(x => string.Equals(x.Id, owed.Id, StringComparison.Ordinal));
+                                if (list.Count == 0)
+                                {
+                                    next.OwedByAccount.Remove(account.LoginName);
+                                }
+                            }
+
+                            next.InProgressOwedIds?.Remove(owed.Id);
+                            return next;
+                        });
+
+                        deliveredCount++;
+                    }
+                    else if (outcome == RewardGrantOutcome.SaveUnknown || player.SavesDisabled)
+                    {
+                        // Unknown save outcome: keep BOTH owed entry and in-progress mark so a restart never pays twice.
+                        remainingCount += targets.Count - i;
+                        break;
+                    }
+                    else
+                    {
+                        // Clean failure (nothing saved to player): clear in-progress mark while keeping owed entry intact.
+                        this.StateStore.Update<GiftCodesState>(settings.FileName, SectionKey, current =>
+                        {
+                            var next = current ?? new();
+                            next.InProgressOwedIds?.Remove(owed.Id);
+                            return next;
+                        });
+                        remainingCount += targets.Count - i;
+                        break;
+                    }
                 }
 
                 if (deliveredCount == 0)
                 {
-                    var full = player.GetText("Make space in your inventory before claiming pending rewards.", "Hãy dọn trống hành trang trước khi nhận phần thưởng đang chờ.");
+                    var full = skippedInProgress > 0
+                        ? player.GetText("A previous gift code claim is recovering; please contact an administrator if it persists.", "Một lượt nhận gift code trước đó đang khôi phục; vui lòng liên hệ quản trị nếu vẫn tiếp diễn.")
+                        : player.GetText("Make space in your inventory before claiming pending rewards.", "Hãy dọn trống hành trang trước khi nhận phần thưởng đang chờ.");
                     await this.SendStateAsync(player, requested: true, success: false, full).ConfigureAwait(false);
                     return (false, full);
                 }
 
-                var ok = restoreOwed.Count > 0
+                var ok = remainingCount > 0
                     ? player.GetText(
-                        $"Claimed {deliveredCount} pending gift code reward(s); {restoreOwed.Count} reward(s) remain owed.",
-                        $"Đã nhận {deliveredCount} phần thưởng gift code; còn {restoreOwed.Count} phần thưởng đang chờ nhận.")
+                        $"Claimed {deliveredCount} pending gift code reward(s); {remainingCount} reward(s) remain owed.",
+                        $"Đã nhận {deliveredCount} phần thưởng gift code; còn {remainingCount} phần thưởng đang chờ nhận.")
                     : player.GetText($"Claimed {deliveredCount} pending gift code reward(s)!", $"Đã nhận {deliveredCount} phần thưởng gift code!");
                 await this.SendStateAsync(player, requested: true, success: true, ok).ConfigureAwait(false);
                 return (true, ok);
@@ -612,6 +654,8 @@ public class GiftCodesPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, ISuppo
         public Dictionary<string, int> AccountClaimsByKey { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
         public Dictionary<string, List<OwedGiftCodeReward>> OwedByAccount { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public HashSet<string> InProgressOwedIds { get; set; } = new(StringComparer.Ordinal);
 
         public Dictionary<string, List<DateTime>> WrongAttemptsByAccount { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
