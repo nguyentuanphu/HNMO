@@ -18,13 +18,31 @@ public class UpdateMuHelperConfigurationAction
     {
         if (player.SelectedCharacter is { } character)
         {
-            var rawSettings = data.ToArray();
+            var inputBytes = data.ToArray();
+            var rawSettings = MuHelperBlobCodec.TryDecode(inputBytes, out var decoded)
+                ? decoded
+                : inputBytes;
+
+            if (rawSettings.Length <= MuHelperBlobCodec.MaxPayloadBytes)
+            {
+                var envelope = MuHelperBlobCodec.Encode(rawSettings);
+                if (MuHelperBlobCodec.TryDecode(envelope, out var verified))
+                {
+                    rawSettings = verified;
+                }
+            }
+
             var effectiveSettings = rawSettings;
             var cfg = new FeaturePlugInContainer(player.GameContext.PlugInManager).GetPlugIn<MuHelperFeaturePlugIn>()?.Configuration;
             if (cfg?.FeatureModes is { } modes)
             {
                 var vipTier = AutoPlayFeatureModes.GetVipTier(player);
                 effectiveSettings = modes.SanitizeConfigurationBlob(rawSettings, vipTier, cfg.HigherVipMinLevel, out _);
+                if (!MuHelperFeaturePolicy.IsAllowed(modes.BasicSkill, vipTier) && !MuHelperFeaturePolicy.IsAllowed(modes.HuntingRange, vipTier))
+                {
+                    character.MuHelperConfiguration = rawSettings;
+                    return default;
+                }
             }
 
             // Preserve the player's saved settings untouched so VIP expiry never wipes them.

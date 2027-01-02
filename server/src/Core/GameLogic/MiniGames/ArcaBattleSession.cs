@@ -19,6 +19,12 @@ public sealed class ArcaBattleSession
     /// <summary>Default state file name used with <see cref="IHnmoStateStore"/>.</summary>
     public const string DefaultStateFile = "arca-battle-rewards.json";
 
+    /// <summary>Event channel name published when the battle phase changes.</summary>
+    public const string PhaseChangedChannel = "arca.phase";
+
+    /// <summary>Event channel name published when battle scores are broadcast.</summary>
+    public const string ScoreUpdatedChannel = "arca.scores";
+
     private const string StateSectionKey = "rewards";
 
     private readonly Lock _gate = new();
@@ -48,6 +54,9 @@ public sealed class ArcaBattleSession
 
     /// <summary>Gets the underlying battle engine.</summary>
     public ArcaBattleEngine Engine { get; } = new();
+
+    /// <summary>Gets the event channel hub for battle phase and score notifications.</summary>
+    public EventChannels Channels { get; } = new();
 
     /// <summary>Gets the current battle identifier.</summary>
     public string BattleId
@@ -100,6 +109,8 @@ public sealed class ArcaBattleSession
             this._battleId = string.IsNullOrWhiteSpace(battleId) ? Guid.NewGuid().ToString("N") : battleId;
             this.Engine.OpenRegistration(duration);
         }
+
+        this.Channels.Publish(PhaseChangedChannel, "registration");
     }
 
     /// <summary>Registers a player at the Arca Battle NPC.</summary>
@@ -152,7 +163,16 @@ public sealed class ArcaBattleSession
     /// <summary>Starts the battle.</summary>
     /// <param name="nowUtc">Start time in UTC.</param>
     /// <returns><c>true</c> if started.</returns>
-    public bool TryStartBattle(DateTime nowUtc) => this.Engine.TryStartBattle(nowUtc);
+    public bool TryStartBattle(DateTime nowUtc)
+    {
+        var started = this.Engine.TryStartBattle(nowUtc);
+        if (started)
+        {
+            this.Channels.Publish(PhaseChangedChannel, "battle");
+        }
+
+        return started;
+    }
 
     /// <summary>Enters a registered player onto the battle map once the battle has started.</summary>
     /// <param name="player">The player.</param>
@@ -234,6 +254,7 @@ public sealed class ArcaBattleSession
             p.Show<IShowMessagePlugIn>(v => v.ShowMessageAsync(message, Interfaces.MessageType.GoldenCenter));
         }
 
+        this.Channels.Publish(ScoreUpdatedChannel, message);
         return recipients.Length;
     }
 
@@ -252,12 +273,19 @@ public sealed class ArcaBattleSession
     {
         ArgumentNullException.ThrowIfNull(deliverWinnerAsync);
 
+        var ended = false;
         lock (this._gate)
         {
             if (this.Engine.Phase == ArcaBattlePhase.Battle)
             {
                 this.Engine.TryEndBattle();
+                ended = true;
             }
+        }
+
+        if (ended)
+        {
+            this.Channels.Publish(PhaseChangedChannel, "ended");
         }
 
         this.RecordWinnersPending();

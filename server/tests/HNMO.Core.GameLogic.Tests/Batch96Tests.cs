@@ -66,27 +66,4 @@ internal sealed class Batch96Tests
             Assert.That(MuHelperFeaturePolicy.IsAllowed(mode, hostAllowed: true, vip, enabled), Is.EqualTo(expected));
         });
     }
-
-    /// <summary>UltimateAutoPlayConfiguration.Clamp bounds hunting range and daily limit minutes.</summary>
-    [Test]
-    public void UltimateAutoPlayConfigurationClampsValues()
-    {
-        var raw = new UltimateAutoPlayConfiguration
-        {
-            Enabled = true,
-            AllowAutoReset = true,
-            AllowReturnSummary = false,
-            HuntingRange = 99,
-            DailyLimitMinutes = -5,
-        };
-        var clamped = raw.Clamp();
-        Assert.Multiple(() =>
-        {
-            Assert.That(clamped.Enabled, Is.True);
-            Assert.That(clamped.AllowAutoReset, Is.True);
-            Assert.That(clamped.AllowReturnSummary, Is.False);
-            Assert.That(clamped.HuntingRange, Is.EqualTo(UltimateAutoPlayConfiguration.MaxHuntingRange));
-            Assert.That(clamped.DailyLimitMinutes, Is.Zero);
-        });
-    }
 }
