@@ -93,11 +93,6 @@ internal static class Program
         }
 
         string rootDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        using var singleInstance = new Mutex(initiallyOwned: true, SingleInstanceMutexName(rootDir), out bool createdNew);
-        if (!createdNew && !LauncherGuard.IsPassthroughCliCommand(args))
-        {
-            return (int)LauncherExitCode.Ok;
-        }
         var outcome = LauncherGuard.Evaluate(
             rootDir,
             isNetworkDrive: path =>
@@ -111,13 +106,28 @@ internal static class Program
                 {
                     return false;
                 }
-            });
+            },
+            preferHeadless: headless || wantsConsole || !Environment.UserInteractive);
 
         if (!outcome.CanLaunch)
         {
             ShowError(outcome, headless || wantsConsole);
             return (int)outcome.ExitCode;
         }
+
+        bool waitForChild = LauncherGuard.ShouldWaitForChild(outcome.TargetBinaryPath, wantsConsole, headless);
+        Mutex? singleInstance = null;
+        if (waitForChild)
+        {
+            singleInstance = new Mutex(initiallyOwned: true, SingleInstanceMutexName(rootDir), out bool createdNew);
+            if (!createdNew && !LauncherGuard.IsPassthroughCliCommand(args))
+            {
+                singleInstance.Dispose();
+                return (int)LauncherExitCode.Ok;
+            }
+        }
+
+        using var singleInstanceGuard = singleInstance;
 
         if (outcome.AppDir is not null)
         {
@@ -158,6 +168,11 @@ internal static class Program
             {
                 WriteCrashLog(outcome.DataDir ?? rootDir, "Process.Start returned null.");
                 return (int)LauncherExitCode.ChildCrash;
+            }
+
+            if (!waitForChild)
+            {
+                return (int)LauncherExitCode.Ok;
             }
 
             child.WaitForExit();

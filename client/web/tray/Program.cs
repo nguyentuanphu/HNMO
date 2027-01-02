@@ -55,6 +55,32 @@ internal static class Program
 
         return exeDir;
     }
+
+    internal static string ResolveAppDir(string rootDir)
+    {
+        var appDir = Path.Combine(rootDir, "app");
+        if (Directory.Exists(appDir)
+            && (File.Exists(Path.Combine(rootDir, "HNMO Server.exe"))
+                || File.Exists(Path.Combine(appDir, "manifest.json"))
+                || File.Exists(Path.Combine(appDir, "version.json"))
+                || Directory.Exists(Path.Combine(appDir, "web"))))
+        {
+            return appDir;
+        }
+
+        return rootDir;
+    }
+
+    internal static string ResolveShortcutTarget(string rootDir, string? processPath)
+    {
+        var tidyExe = Path.Combine(rootDir, "HNMO Server.exe");
+        if (File.Exists(tidyExe))
+        {
+            return tidyExe;
+        }
+
+        return processPath ?? Path.Combine(ResolveAppDir(rootDir), "launcher", "Start HNMO.exe");
+    }
 }
 
 internal readonly record struct TrayPostResult(bool IsSuccess, int StatusCode, JsonElement? Body, string? ErrorMessage);
@@ -452,7 +478,7 @@ internal sealed class TrayAppContext : ApplicationContext
 
     public void CreateShortcuts()
     {
-        var target = Environment.ProcessPath ?? Path.Combine(this._rootDir, "launcher", "Start HNMO.exe");
+        var target = Program.ResolveShortcutTarget(this._rootDir, Environment.ProcessPath);
         var desktop = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Start HNMO.lnk");
         var startMenuDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "HNMO");
         Directory.CreateDirectory(startMenuDir);
@@ -795,10 +821,11 @@ internal sealed class TrayAppContext : ApplicationContext
             return;
         }
 
-        var webDir = Path.Combine(this._rootDir, "web");
+        var appDir = Program.ResolveAppDir(this._rootDir);
+        var webDir = Path.Combine(appDir, "web");
         var exe = Path.Combine(webDir, "HNMO.exe");
         var dll = Path.Combine(webDir, "HNMO.dll");
-        var runtimeDir = Path.Combine(this._rootDir, "runtime", "win-x64");
+        var runtimeDir = Path.Combine(appDir, "runtime", "win-x64");
         var dotnet = Path.Combine(runtimeDir, "dotnet.exe");
 
         ProcessStartInfo psi;
