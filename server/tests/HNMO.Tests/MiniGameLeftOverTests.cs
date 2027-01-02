@@ -57,6 +57,7 @@ public sealed class MiniGameLeftOverTests
 
         var gameA = await gameContext.MiniGames.GetOrCreateAsync(defA, human).ConfigureAwait(false);
         var gameB = await gameContext.MiniGames.GetOrCreateAsync(defB, human).ConfigureAwait(false);
+        Assert.That(gameB, Is.Not.SameAs(gameA), "Test setup must create two distinct mini-game instances.");
         try
         {
             human.CurrentMiniGame = gameB;
@@ -83,7 +84,8 @@ public sealed class MiniGameLeftOverTests
         mock.SetupGet(d => d.Entrance).Returns(new ExitGate { Map = gameContext.Configuration.Maps.Single() });
         var def = mock.Object;
         def.Type = type;
-        def.MapCreationPolicy = MiniGameMapCreationPolicy.Shared;
+        def.GameLevel = (byte)type;
+        def.MapCreationPolicy = MiniGameMapCreationPolicy.OnePerParty;
         def.EnterDuration = TimeSpan.FromMinutes(1);
         def.GameDuration = TimeSpan.FromMinutes(5);
         def.ExitDuration = TimeSpan.FromMinutes(1);
