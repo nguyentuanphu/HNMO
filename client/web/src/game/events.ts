@@ -37,47 +37,88 @@ export function eventOfMap(map: number | null): EventKind | null {
   return null;
 }
 
-// The desktop's texts (Localization/Game.en.resx), by their I18N names.
+// The desktop's texts (Localization/Game.en.resx / Game.vi.resx), by their I18N names.
+const isVi = (): boolean => currentLanguage() === 'vi';
+const pick = (en: string, vi: string): string => (isVi() ? vi : en);
+
 export const T = {
-  MessengerOfArchangel: 'Messenger of Archangel',
-  DevilSquare: 'Devil Square', BloodCastle: 'Blood Castle', ChaosCastle: 'Chaos Castle',
-  YourWillToHelpTheArchangel: 'Your will to help the Archangel is appreciated. But be careful, young warrior for Blood Castle is a dangerous place. May God be with you.',
-  CastleDLevelDD: 'Castle %d (level %d-%d)', CastleNoDMasterLevel: 'Castle no. %d (Master Level)',
-  TheDSquareDDLevel: 'The %d Square (%d-%d level)', SquareNoDMasterLevel: 'Square no. %d (Master Level)',
-  DevilSquareLines: [
-    "You've been given a chance to prove your bravery.", 'No one has ever entered the Devil Square yet.', 'No human has ever gone there.',
-    'Do not believe anything you see in there.', 'Only trust your bravery and strength', 'Only your bravery and strength will keep you alive.',
-  ],
-  Close: 'Close',
-  MonsterDD: 'Monster: ( %d/%d )', MagicSkeletonDD: 'Magic Skeleton: ( %d/%d )', CharacterDD: 'Character: ( %d/%d )', TimeLeft: 'Time Left',
-  YouWillEnterDevilSquareDSecondsFromNow: 'You will enter Devil Square (%d seconds from now)',
-  TheGateOfDevilSquareWillCloseDownInDSeconds: 'The gate of Devil Square will close down in %d seconds',
-  TheGateOfDevilSquareIsClosingDownDSecondsRemaining: 'The gate of Devil Square is closing down (%d seconds remaining)',
-  SClosingInDSeconds: '%s Closing (in %d seconds)', SInfiltrationInDSeconds: '%s Infiltration (in %d seconds)',
-  SEventEndsInDSeconds: '%s Event ends (in %d seconds)', SEventShutsDownInDSeconds: '%s Event shuts down (in %d seconds)',
-  SPenetrationInDSeconds: '%s Penetration (in %d seconds)', Congratulations: 'Congratulations!',
-  BloodCastleQuestCompleted: 'Congratulations! You have successfully completed the Blood Castle Quest!',
-  BloodCastleQuestFailed: 'Unfortunately, you have failed to complete the Blood Castle Quest.',
-  RewardedExpD: 'Rewarded Exp: %d', RewardedZenD: 'Rewarded Zen: %d', BloodCastlePointD: 'Blood Castle Point: %d',
-  TheSpiritOfTheGuardHasBeenPurified: 'The spirit of the guard has been purified', QuestCompletedSuccessfully: 'You have successfully completed the quest.',
-  QuestFailedUnfortunately: 'Unfortunately, you have failed the quest.', TryAgainNextTime: 'Try again next time',
-  MonsterKillCountD: 'Monster Kill count: %d', PlayersKillCountD: 'Players Kill count: %d',
-  SYourBraveryIsProvenInDevilSquare: '%s, Your bravery is proven in Devil Square.', Rank: 'Rank', Point: 'point', EXP: 'EXP', Reward: 'Reward', MyInfo: 'My Info',
-  BringTheDevilSInvitationToEnter: "Bring the Devil's invitation to enter.",
-  YouVeComeTooLateToEnterTheDevilSquare: "You've come too late to enter the Devil Square.",
-  YouReUnderestimatingYourselfChooseAnotherSquare: "You're underestimating yourself. Choose another square.",
-  IfYouWishToStayAliveChooseAnotherSquare: 'If you wish to stay alive, choose another square.',
-  DevilSquareIsFull: 'Devil Square is full.', KillersAreRestrictedToEnterS: 'Killers are restricted to enter %s.',
-  TheLevelOfTheCloakOfInvisibilityIsIncorrect: 'The level of the Cloak of Invisibility is incorrect.',
-  TheTimeToEnterSHasPassed: 'The time to enter %s has passed.',
-  TheMaximumCapacityOfSHasBeenReachedTheMaxNumberAllowedIsD: 'The maximum capacity of %s has been reached. The max. number allowed is %d.',
-  YouAreNotAllowedToEnterMoreThanDTimesInOneDay: 'You are not allowed to enter more than %d times in one day.',
-  YouAreShortOfZen: 'You are short of Zen.', YouCanEnterDevilSquareNow: 'You can enter Devil Square now!!',
-  DevilSquareWillOpenInDMinutes: 'Devil Square will open in %d minutes.', YouCanEnterSNow: 'You can enter %s now.',
-  AfterDMinutesYouMayEnterS: 'After %d minutes you may enter %s.', InSCurrentlyDDEntered: 'In %s, Currently [%d/%d] entered.', WhenD: 'when %d',
-  YouCanOnlyUseThisInASafeZone: 'You can only use this in a safe zone.', IncorrectItem: 'Incorrect item',
-  YouCannotEnterChaosCastle: 'You cannot enter Chaos Castle', FromTheMarketInLorencia: 'from the market in Lorencia.',
-} as const;
+  get MessengerOfArchangel(): string { return pick('Messenger of Archangel', 'Sứ giả Tổng lãnh Thiên thần'); },
+  get DevilSquare(): string { return pick('Devil Square', 'Quảng Trường Quỷ'); },
+  get BloodCastle(): string { return pick('Blood Castle', 'Huyết Lâu'); },
+  get ChaosCastle(): string { return pick('Chaos Castle', 'Hỗn Nguyên Lâu'); },
+  get YourWillToHelpTheArchangel(): string { return pick('Your will to help the Archangel is appreciated. But be careful, young warrior for Blood Castle is a dangerous place. May God be with you.', 'Ý chí giúp đỡ Tổng lãnh Thiên thần rất đáng quý. Nhưng hãy cẩn thận, chiến binh trẻ tuổi — Huyết Lâu là nơi vô cùng nguy hiểm. Cầu Chúa phù hộ cho ngươi.'); },
+  get CastleDLevelDD(): string { return pick('Castle %d (level %d-%d)', 'Lâu đài %d (cấp %d-%d)'); },
+  get CastleNoDMasterLevel(): string { return pick('Castle no. %d (Master Level)', 'Lâu đài số %d (Cấp Master)'); },
+  get TheDSquareDDLevel(): string { return pick('The %d Square (%d-%d level)', 'Quảng trường %d (cấp %d-%d)'); },
+  get SquareNoDMasterLevel(): string { return pick('Square no. %d (Master Level)', 'Quảng trường số %d (Cấp Master)'); },
+  get DevilSquareLines(): readonly string[] {
+    return isVi()
+      ? [
+          'Ngươi được trao cơ hội chứng minh lòng dũng cảm của mình.',
+          'Chưa ai từng bước vào Quảng Trường Quỷ.',
+          'Chưa con người nào từng đặt chân tới đó.',
+          'Đừng tin bất cứ điều gì ngươi thấy bên trong.',
+          'Chỉ tin vào lòng dũng cảm và sức mạnh của ngươi.',
+          'Chỉ có lòng dũng cảm và sức mạnh mới giữ ngươi sống sót.',
+        ]
+      : [
+          "You've been given a chance to prove your bravery.", 'No one has ever entered the Devil Square yet.', 'No human has ever gone there.',
+          'Do not believe anything you see in there.', 'Only trust your bravery and strength', 'Only your bravery and strength will keep you alive.',
+        ];
+  },
+  get Close(): string { return pick('Close', 'Đóng'); },
+  get MonsterDD(): string { return pick('Monster: ( %d/%d )', 'Quái: ( %d/%d )'); },
+  get MagicSkeletonDD(): string { return pick('Magic Skeleton: ( %d/%d )', 'Xương Ma Thuật: ( %d/%d )'); },
+  get CharacterDD(): string { return pick('Character: ( %d/%d )', 'Nhân vật: ( %d/%d )'); },
+  get TimeLeft(): string { return pick('Time Left', 'Thời gian còn lại'); },
+  get YouWillEnterDevilSquareDSecondsFromNow(): string { return pick('You will enter Devil Square (%d seconds from now)', 'Ngươi sẽ vào Quảng Trường Quỷ (sau %d giây)'); },
+  get TheGateOfDevilSquareWillCloseDownInDSeconds(): string { return pick('The gate of Devil Square will close down in %d seconds', 'Cổng Quảng Trường Quỷ sẽ đóng sau %d giây'); },
+  get TheGateOfDevilSquareIsClosingDownDSecondsRemaining(): string { return pick('The gate of Devil Square is closing down (%d seconds remaining)', 'Cổng Quảng Trường Quỷ sắp đóng (còn %d giây)'); },
+  get SClosingInDSeconds(): string { return pick('%s Closing (in %d seconds)', '%s sắp đóng (sau %d giây)'); },
+  get SInfiltrationInDSeconds(): string { return pick('%s Infiltration (in %d seconds)', '%s bắt đầu xâm nhập (sau %d giây)'); },
+  get SEventEndsInDSeconds(): string { return pick('%s Event ends (in %d seconds)', '%s kết thúc (sau %d giây)'); },
+  get SEventShutsDownInDSeconds(): string { return pick('%s Event shuts down (in %d seconds)', '%s đóng lại (sau %d giây)'); },
+  get SPenetrationInDSeconds(): string { return pick('%s Penetration (in %d seconds)', '%s đột nhập (sau %d giây)'); },
+  get Congratulations(): string { return pick('Congratulations!', 'Chúc mừng!'); },
+  get BloodCastleQuestCompleted(): string { return pick('Congratulations! You have successfully completed the Blood Castle Quest!', 'Chúc mừng! Bạn đã hoàn thành nhiệm vụ Huyết Lâu!'); },
+  get BloodCastleQuestFailed(): string { return pick('Unfortunately, you have failed to complete the Blood Castle Quest.', 'Rất tiếc, bạn đã thất bại trong nhiệm vụ Huyết Lâu.'); },
+  get RewardedExpD(): string { return pick('Rewarded Exp: %d', 'EXP thưởng: %d'); },
+  get RewardedZenD(): string { return pick('Rewarded Zen: %d', 'Zen thưởng: %d'); },
+  get BloodCastlePointD(): string { return pick('Blood Castle Point: %d', 'Điểm Huyết Lâu: %d'); },
+  get TheSpiritOfTheGuardHasBeenPurified(): string { return pick('The spirit of the guard has been purified', 'Linh hồn người gác đền đã được thanh tẩy'); },
+  get QuestCompletedSuccessfully(): string { return pick('You have successfully completed the quest.', 'Bạn đã hoàn thành nhiệm vụ.'); },
+  get QuestFailedUnfortunately(): string { return pick('Unfortunately, you have failed the quest.', 'Rất tiếc, bạn đã thất bại.'); },
+  get TryAgainNextTime(): string { return pick('Try again next time', 'Thử lại lần sau'); },
+  get MonsterKillCountD(): string { return pick('Monster Kill count: %d', 'Số quái đã hạ: %d'); },
+  get PlayersKillCountD(): string { return pick('Players Kill count: %d', 'Số người đã hạ: %d'); },
+  get SYourBraveryIsProvenInDevilSquare(): string { return pick('%s, Your bravery is proven in Devil Square.', '%s, lòng dũng cảm của bạn đã được chứng minh tại Quảng Trường Quỷ.'); },
+  get Rank(): string { return pick('Rank', 'Hạng'); },
+  get Point(): string { return pick('point', 'điểm'); },
+  get EXP(): string { return 'EXP'; },
+  get Reward(): string { return pick('Reward', 'Thưởng'); },
+  get MyInfo(): string { return pick('My Info', 'Thông tin tôi'); },
+  get BringTheDevilSInvitationToEnter(): string { return pick("Bring the Devil's invitation to enter.", 'Hãy mang Vé Quảng Trường Quỷ để vào.'); },
+  get YouVeComeTooLateToEnterTheDevilSquare(): string { return pick("You've come too late to enter the Devil Square.", 'Bạn đã đến quá trễ để vào Quảng Trường Quỷ.'); },
+  get YouReUnderestimatingYourselfChooseAnotherSquare(): string { return pick("You're underestimating yourself. Choose another square.", 'Cấp của bạn quá cao. Hãy chọn Quảng trường khác.'); },
+  get IfYouWishToStayAliveChooseAnotherSquare(): string { return pick('If you wish to stay alive, choose another square.', 'Cấp của bạn quá thấp. Hãy chọn Quảng trường khác.'); },
+  get DevilSquareIsFull(): string { return pick('Devil Square is full.', 'Quảng Trường Quỷ đã đầy.'); },
+  get KillersAreRestrictedToEnterS(): string { return pick('Killers are restricted to enter %s.', 'Sát nhân không được vào %s.'); },
+  get TheLevelOfTheCloakOfInvisibilityIsIncorrect(): string { return pick('The level of the Cloak of Invisibility is incorrect.', 'Cấp Áo choàng Tàng hình không đúng.'); },
+  get TheTimeToEnterSHasPassed(): string { return pick('The time to enter %s has passed.', 'Đã hết thời gian vào %s.'); },
+  get TheMaximumCapacityOfSHasBeenReachedTheMaxNumberAllowedIsD(): string { return pick('The maximum capacity of %s has been reached. The max. number allowed is %d.', '%s đã đạt sức chứa tối đa (%d người).'); },
+  get YouAreNotAllowedToEnterMoreThanDTimesInOneDay(): string { return pick('You are not allowed to enter more than %d times in one day.', 'Bạn không thể vào quá %d lần mỗi ngày.'); },
+  get YouAreShortOfZen(): string { return pick('You are short of Zen.', 'Bạn không đủ Zen.'); },
+  get YouCanEnterDevilSquareNow(): string { return pick('You can enter Devil Square now!!', 'Bạn có thể vào Quảng Trường Quỷ ngay bây giờ!!'); },
+  get DevilSquareWillOpenInDMinutes(): string { return pick('Devil Square will open in %d minutes.', 'Quảng Trường Quỷ sẽ mở sau %d phút.'); },
+  get YouCanEnterSNow(): string { return pick('You can enter %s now.', 'Bạn có thể vào %s ngay bây giờ.'); },
+  get AfterDMinutesYouMayEnterS(): string { return pick('After %d minutes you may enter %s.', 'Sau %d phút bạn có thể vào %s.'); },
+  get InSCurrentlyDDEntered(): string { return pick('In %s, Currently [%d/%d] entered.', 'Tại %s, hiện có [%d/%d] người đã vào.'); },
+  get WhenD(): string { return pick('when %d', 'khi %d'); },
+  get YouCanOnlyUseThisInASafeZone(): string { return pick('You can only use this in a safe zone.', 'Chỉ dùng được trong khu vực an toàn.'); },
+  get IncorrectItem(): string { return pick('Incorrect item', 'Vật phẩm không hợp lệ'); },
+  get YouCannotEnterChaosCastle(): string { return pick('You cannot enter Chaos Castle', 'Bạn không thể vào Hỗn Nguyên Lâu'); },
+  get FromTheMarketInLorencia(): string { return pick('from the market in Lorencia.', 'từ Chợ tại Lorencia.'); },
+};
 
 // ServerMessageTexts.cpp: the event NPCs' lines (server command 1), Devil Square's from 0 and Blood
 // Castle's from 20.
@@ -575,8 +616,8 @@ export class EventMatches {
     }
   }
 
-  /** RenderMatchTimes + the time window's SyncView: null while it is hidden. */
-  timer(now = performance.now()): TimerView | null {
+  /** RenderMatchTimes + the time window's SyncView: null while it is hidden. Matches C++ WorldTime seconds. */
+  timer(now = performance.now() / 1000): TimerView | null {
     this.syncMap();
     const match = this.match;
     if (!match || match.time <= 0) return null;
