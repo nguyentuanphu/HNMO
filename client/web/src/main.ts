@@ -4933,7 +4933,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.mobileHud.setMode(initialHudMode);
   window.dispatchEvent(new CustomEvent('hnmo-hud-mode', { detail: { mode: initialHudMode } }));
   state.mobileHud.setInWorld(true);
-  setLeaveGuardActive(true);
+  if (state.connection === connection && !connection.closed) {
+    setLeaveGuardActive(true);
+  }
 
   const openTouchAssignPicker = (title: string, choices: { label: string; onPick: () => void }[]) => {
     document.getElementById('hnmoTouchAssign')?.remove();

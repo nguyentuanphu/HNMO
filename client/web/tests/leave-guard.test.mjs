@@ -6,12 +6,13 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-test('game files have no direct location.reload or location.href assignment outside leaveGuard.ts', () => {
-  const files = ['src/main.ts', 'src/ui/mobileHud.ts', 'src/ui/pwaInstall.ts'];
+test('game files have no direct location.reload, location.href assignment, or location.assign outside leaveGuard.ts', () => {
+  const files = ['src/main.ts', 'src/ui/mobileHud.ts', 'src/ui/pwaInstall.ts', 'src/webglGuard.ts', 'src/mobileBridge.ts'];
   for (const rel of files) {
     const content = fs.readFileSync(path.join(root, rel), 'utf8');
     assert.equal(/\blocation\.reload\s*\(/.test(content), false, `${rel} calls location.reload() directly`);
     assert.equal(/\blocation\.href\s*=/.test(content), false, `${rel} assigns location.href directly`);
+    assert.equal(/\blocation\.assign\s*\(/.test(content), false, `${rel} calls location.assign() directly`);
   }
 });
 
