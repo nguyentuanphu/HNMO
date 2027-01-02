@@ -61,6 +61,31 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
         gameContext.PlugInManager.GetActivePlugInsOf<IPlayerStateChangedPlugIn>().OfType<ResetOptionsPlugIn>().FirstOrDefault();
 
     /// <summary>
+    /// Resends skill requirement values (C2 F5 7A) to all online players after the reset options configuration changes.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns>The task.</returns>
+    public static async ValueTask RefreshSkillRequirementsForAllPlayersAsync(IGameContext gameContext)
+    {
+        foreach (var player in await gameContext.GetPlayersAsync().ConfigureAwait(false))
+        {
+            if (player is OfflinePlayer or Bots.BotPlayer)
+            {
+                continue;
+            }
+
+            try
+            {
+                await player.SendSkillRequirementsAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                player.Logger.LogDebug(ex, "Resets: could not refresh skill requirements for {Player}.", player);
+            }
+        }
+    }
+
+    /// <summary>
     /// Gets the game contexts of this process which run the plug-in (for the website).
     /// </summary>
     /// <returns>The contexts.</returns>
@@ -442,6 +467,7 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
                     ? $"Tự động reset thành công (lần {plan.ResetsAfter})."
                     : $"Auto reset complete (reset {plan.ResetsAfter}).").ConfigureAwait(false);
                 await this.SendStateAsync(player, false, "auto-reset", ResetResult.Ok).ConfigureAwait(false);
+                await player.SendSkillRequirementsAsync().ConfigureAwait(false);
             }
         }
 
@@ -675,6 +701,7 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
         await player.InvokeViewPlugInAsync<IUpdateCharacterBaseStatsPlugIn>(p => p.UpdateCharacterBaseStatsAsync()).ConfigureAwait(false);
         await player.InvokeViewPlugInAsync<IUpdateLevelPlugIn>(p => p.UpdateLevelAsync()).ConfigureAwait(false);
         await player.InvokeViewPlugInAsync<IUpdateCharacterStatsPlugIn>(p => p.UpdateCharacterStatsAsync()).ConfigureAwait(false);
+        await player.SendSkillRequirementsAsync().ConfigureAwait(false);
         return true;
     }
 
