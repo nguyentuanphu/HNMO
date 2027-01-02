@@ -756,6 +756,7 @@
     "/filter": "Lệnh Filter",
     "/filter word1 word2: View Chats with word": "/filter từ1 từ2: Chỉ xem tin có các từ này",
     "/guild(pointing player): form a guild": "/guild (chỉ vào Chủ Hội): Xin vào hội",
+    "/move <world>: Warp to another world": "/move <bản đồ>: Đi đến bản đồ khác",
     "/mu": "Potay",
     "/party(pointing player): form a party": "/party (chỉ vào người chơi): Lập nhóm",
     "/trade(pointing player): trade": "/trade (chỉ vào người chơi): Giao dịch",
