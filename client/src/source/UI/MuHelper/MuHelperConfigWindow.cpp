@@ -985,7 +985,7 @@ void CMuHelperConfigWindow::ResetConfig(bool allOff)
 {
     ConfigData& c = UI::MuHelper::StagedConfig();
 
-    c.iHuntingRange = allOff ? 0 : std::min(6, MaxHuntingRange);
+    c.iHuntingRange = std::min(6, MaxHuntingRange);
 
     c.iMaxSecondsAway = 0;
     c.bLongRangeCounterAttack = false;
@@ -1014,7 +1014,7 @@ void CMuHelperConfigWindow::ResetConfig(bool allOff)
     c.iDarkRavenMode = PET_ATTACK_CEASE;
     c.bRepairItem = false;
 
-    c.iObtainingRange = allOff ? 0 : 8;
+    c.iObtainingRange = 8;
     c.bPickAllItems = !allOff;
     c.bPickSelectItems = false;
     c.bPickZen = false;
