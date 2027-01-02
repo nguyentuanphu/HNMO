@@ -112,15 +112,18 @@ internal sealed class BotGenerator
             this._gameContext.Configuration.MaximumCharactersPerAccount);
 
         var experienceTable = this._gameContext.ExperienceTable;
-        var maxLevel = Math.Min(profile.MaxLevel, experienceTable.Length - 1);
-        var minLevel = Math.Clamp(profile.MinLevel, 1, maxLevel);
+        var tableMaxLevel = Math.Max(1, experienceTable.Length - 1);
+        var configuredMaxLevel = this._gameContext.Configuration.MaximumLevel;
+        var maxSeasonLevel = configuredMaxLevel > 0 ? Math.Min(configuredMaxLevel, tableMaxLevel) : tableMaxLevel;
+        var (minLevel, maxLevel) = profile.ResolveLevelRange(maxSeasonLevel);
 
         // On servers with the reset feature the existing population has resets, so freshly generated
         // bots get a random reset history too - a visitor should meet believable veterans (even TOP,
         // max-reset characters), not a population uniformly starting from zero. Only possible when the
         // configuration bounds the resets; unlimited-reset servers keep unseeded bots.
         var resetConfiguration = BotResetHandler.GetResetConfiguration(this._gameContext);
-        var maxSeededResets = resetConfiguration?.ResetLimit is > 0 ? resetConfiguration.ResetLimit.Value : 0;
+        var resetsEnabled = resetConfiguration is not null;
+        int? resetLimit = resetConfiguration?.ResetLimit is > 0 ? resetConfiguration.ResetLimit.Value : null;
 
         using var context = this._gameContext.PersistenceContextProvider.CreateNewPlayerContext(this._gameContext.Configuration);
         var reservedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -176,7 +179,7 @@ internal sealed class BotGenerator
             {
                 var characterClass = classQueue.Count > 0 ? classQueue.Dequeue() : creatableClasses.SelectRandom()!;
                 var level = profile.GetStartLevel(minLevel, maxLevel);
-                var seededResets = profile.GetSeededResets(maxSeededResets);
+                var seededResets = profile.GetSeededResets(resetLimit, resetsEnabled);
                 var wantSupport = BotBuild.IsElf(characterClass) && buffersAssigned < bufferQuota;
                 var name = await this.GenerateBuildNameAsync(context, reservedNames, characterClass, wantSupport, cancellationToken).ConfigureAwait(false);
                 if (BotBuild.IsSupportElf(characterClass, name))
@@ -184,7 +187,7 @@ internal sealed class BotGenerator
                     buffersAssigned++;
                 }
 
-                this.CreateCharacter(context, account, name, characterClass, level, slot, experienceTable, seededResets, profile.StarterItemLevel, profile.EquipStarterArmor, resetConfiguration);
+                this.CreateCharacter(context, account, name, characterClass, level, slot, experienceTable, seededResets, profile.StarterItemLevel, profile.EquipStarterArmor, resetConfiguration, profile.UseScaledGearAndMap);
             }
 
             // Save per account so a single failure does not roll back already generated accounts,
@@ -386,11 +389,80 @@ internal sealed class BotGenerator
     }
 
     /// <summary>Puts the gear on for which the points of the character were split: what it could have found until this level.</summary>
-    private static void GiveGearOfLevel(IPlayerContext context, GameConfiguration configuration, Character character, int level, byte itemLevel)
+    private static void GiveGearOfLevel(IPlayerContext context, GameConfiguration configuration, Character character, int level, byte itemLevel, int seededResets = 0, ResetConfiguration? resetConfiguration = null)
     {
-        var points = CalculateLevelUpPoints(character.CharacterClass!, level, 0, null);
+        var points = CalculateLevelUpPoints(character.CharacterClass!, level, seededResets, resetConfiguration);
         var worn = character.Inventory!.Items.Where(item => item.ItemSlot < InventoryConstants.EquippableSlotsCount).ToList();
         new BotStarterGearEquipper(context, configuration, character, itemLevel).Replace(BotGearPlanner.ChooseGear(configuration, character, level, worn, points));
+    }
+
+    /// <summary>
+    /// Computes the starter item upgrade level when a custom level or reset range is configured.
+    /// Keeps fresh level-1 characters at their profile level; scales higher-level or reset bots up gently
+    /// while respecting <see cref="BotConfiguration.GetEffectiveMaxWearItemLevel"/>.
+    /// </summary>
+    /// <param name="profileStarterItemLevel">The base starter item level from the startup profile.</param>
+    /// <param name="level">The chosen character level.</param>
+    /// <param name="seededResets">The chosen reset count.</param>
+    /// <param name="botConfiguration">Optional bot configuration.</param>
+    /// <returns>The clamped starter item level.</returns>
+    internal static byte ResolveScaledStarterItemLevel(byte profileStarterItemLevel, int level, int seededResets, BotConfiguration? botConfiguration)
+    {
+        var maxWear = botConfiguration?.GetEffectiveMaxWearItemLevel() ?? 15;
+        if (level <= 1 && seededResets <= 0)
+        {
+            return (byte)Math.Min(profileStarterItemLevel, maxWear);
+        }
+
+        var scaled = Math.Max(profileStarterItemLevel, (byte)6);
+        if (seededResets >= 15)
+        {
+            scaled = Math.Max(scaled, (byte)9);
+        }
+        else if (seededResets >= 5)
+        {
+            scaled = Math.Max(scaled, (byte)8);
+        }
+        else if (seededResets >= 1 || level >= 150)
+        {
+            scaled = Math.Max(scaled, (byte)7);
+        }
+
+        return (byte)Math.Min(scaled, maxWear);
+    }
+
+    /// <summary>
+    /// Picks a legal, allowed spawn gate fitting a newly created bot's plain <paramref name="level"/>.
+    /// Always checks <see cref="WarpInfo.LevelRequirement"/> against plain level (never reset-effective level)
+    /// so the bot is never stranded on a map it cannot legally enter.
+    /// </summary>
+    /// <param name="configuration">The game configuration.</param>
+    /// <param name="botConfiguration">The bot configuration.</param>
+    /// <param name="level">The character's plain level.</param>
+    /// <param name="seededResets">The character's seeded reset count.</param>
+    /// <returns>A matching spawn gate, or <c>null</c> to keep the class home map.</returns>
+    internal static ExitGate? FindLevelAppropriateSpawnGate(GameConfiguration configuration, BotConfiguration? botConfiguration, int level, int seededResets)
+    {
+        if (level <= 1 && seededResets <= 0)
+        {
+            return null;
+        }
+
+        var eligible = configuration.WarpList
+            .Where(w => w.LevelRequirement <= level
+                        && w.Gate?.Map is { IsActive: true } map
+                        && botConfiguration?.IsMapForbidden(map) != true)
+            .ToList();
+        if (eligible.Count == 0)
+        {
+            return null;
+        }
+
+        var highestReq = eligible.Max(w => w.LevelRequirement);
+        var minBandReq = Math.Max(0, highestReq - Math.Max(40, highestReq / 3));
+        var band = eligible.Where(w => w.LevelRequirement >= minBandReq).ToList();
+        var picked = band.SelectRandom() ?? eligible.OrderByDescending(w => w.LevelRequirement).First();
+        return picked.Gate!.Map!.ExitGates.FirstOrDefault(g => g.IsSpawnGate) ?? picked.Gate;
     }
 
     /// <summary>
@@ -472,7 +544,7 @@ internal sealed class BotGenerator
     /// finished cycles were invested and wiped again at each reset, so only the current cycle's count;
     /// without it every cycle's investment survived and still counts.
     /// </summary>
-    private static int CalculateLevelUpPoints(CharacterClass characterClass, int level, int seededResets, ResetConfiguration? resetConfiguration)
+    internal static int CalculateLevelUpPoints(CharacterClass characterClass, int level, int seededResets, ResetConfiguration? resetConfiguration)
     {
         var pointsPerLevel = (int)characterClass.StatAttributes.First(a => a.Attribute == Stats.PointsPerLevelUp).BaseValue;
         if (seededResets <= 0 || resetConfiguration is null)
@@ -629,7 +701,7 @@ internal sealed class BotGenerator
         }
     }
 
-    private void CreateCharacter(IPlayerContext context, Account account, string name, CharacterClass characterClass, int level, byte slot, long[] experienceTable, int seededResets, byte starterItemLevel, bool equipStarterArmor, ResetConfiguration? resetConfiguration)
+    private void CreateCharacter(IPlayerContext context, Account account, string name, CharacterClass characterClass, int level, byte slot, long[] experienceTable, int seededResets, byte starterItemLevel, bool equipStarterArmor, ResetConfiguration? resetConfiguration, bool useScaledGearAndMap = false)
     {
         // A character generated beyond the class evolution level was created as its second-generation
         // class right away - like a player who completed the class quest long ago. Everything downstream
@@ -649,8 +721,16 @@ internal sealed class BotGenerator
         character.CharacterSlot = slot;
         context.InitializeNewCharacter(character, characterClass);
         var botConfiguration = BotFeaturePlugIn.GetConfiguration(this._gameContext);
-        if (botConfiguration?.IsMapForbidden(character.CurrentMap) == true
-            && BotConfiguration.FindAllowedSpawnGate(this._gameContext.Configuration, botConfiguration) is { Map: { } allowedMap } fallbackGate)
+        if (useScaledGearAndMap
+            && (level > 1 || seededResets > 0)
+            && FindLevelAppropriateSpawnGate(this._gameContext.Configuration, botConfiguration, level, seededResets) is { Map: { } scaledMap } scaledGate)
+        {
+            character.CurrentMap = scaledMap;
+            character.PositionX = (byte)((scaledGate.X1 + scaledGate.X2) / 2);
+            character.PositionY = (byte)((scaledGate.Y1 + scaledGate.Y2) / 2);
+        }
+        else if (botConfiguration?.IsMapForbidden(character.CurrentMap) == true
+                 && BotConfiguration.FindAllowedSpawnGate(this._gameContext.Configuration, botConfiguration) is { Map: { } allowedMap } fallbackGate)
         {
             character.CurrentMap = allowedMap;
             character.PositionX = (byte)((fallbackGate.X1 + fallbackGate.X2) / 2);
@@ -675,16 +755,26 @@ internal sealed class BotGenerator
         // and loots its first set like everyone else. Veterans keep the basic set, without which
         // they could not survive the maps their start level puts them on. The gear goes on before the
         // stats are invested, so the investment covers its requirements (see BotGearPlanner).
-        var tierLevel = BotGearTierHandler.RollStarterLevel(botConfiguration, starterItemLevel);
-        var starterGear = new BotStarterGearEquipper(context, this._gameContext.Configuration, character, tierLevel ?? starterItemLevel);
+        var effectiveStarterItemLevel = useScaledGearAndMap
+            ? ResolveScaledStarterItemLevel(starterItemLevel, level, seededResets, botConfiguration)
+            : starterItemLevel;
+        var tierLevel = BotGearTierHandler.RollStarterLevel(botConfiguration, effectiveStarterItemLevel);
+        var resolvedItemLevel = tierLevel ?? effectiveStarterItemLevel;
+        var effectiveEquipStarterArmor = equipStarterArmor || (useScaledGearAndMap && (level > 1 || seededResets > 0));
+        var starterGear = new BotStarterGearEquipper(context, this._gameContext.Configuration, character, resolvedItemLevel);
         starterGear.EquipWeapon();
-        if (equipStarterArmor)
+        if (effectiveEquipStarterArmor)
         {
             starterGear.EquipArmorSet();
         }
 
         DistributeStatPoints(character, characterClass, resetConfiguration is not null, this._gameContext.Configuration, level);
-        if (tierLevel is not null)
+        if (useScaledGearAndMap && (level > 1 || seededResets > 0))
+        {
+            GiveGearOfLevel(context, this._gameContext.Configuration, character, level, resolvedItemLevel, seededResets, resetConfiguration);
+        }
+
+        if (tierLevel is not null || (useScaledGearAndMap && (level > 1 || seededResets > 0)))
         {
             starterGear.LowerToWearable();
         }

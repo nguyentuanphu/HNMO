@@ -66,14 +66,17 @@ internal sealed class HnmoNpcBuyBackHandlerPlugIn : ISubPacketHandlerPlugIn
             try
             {
                 using var doc = JsonDocument.Parse(jsonText);
-                if (doc.RootElement.TryGetProperty("action", out var actEl) && actEl.ValueKind == JsonValueKind.String)
+                if (doc.RootElement.ValueKind == JsonValueKind.Object)
                 {
-                    action = actEl.GetString()?.Trim().ToLowerInvariant() ?? "list";
-                }
+                    if (doc.RootElement.TryGetProperty("action", out var actEl) && actEl.ValueKind == JsonValueKind.String)
+                    {
+                        action = actEl.GetString()?.Trim().ToLowerInvariant() ?? "list";
+                    }
 
-                if (doc.RootElement.TryGetProperty("entryId", out var idEl) && idEl.ValueKind == JsonValueKind.String)
-                {
-                    _ = Guid.TryParse(idEl.GetString(), out entryId);
+                    if (doc.RootElement.TryGetProperty("entryId", out var idEl) && idEl.ValueKind == JsonValueKind.String)
+                    {
+                        _ = Guid.TryParse(idEl.GetString(), out entryId);
+                    }
                 }
             }
             catch (JsonException)

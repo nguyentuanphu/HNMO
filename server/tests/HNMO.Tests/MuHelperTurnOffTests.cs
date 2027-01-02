@@ -370,9 +370,115 @@ public class MuHelperTurnOffTests
         Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.False);
     }
 
-    /// <summary>Row 132 (5): ClassicAllowMuHelperAutoPlay survives the first RunLoopAsync tick even when MuHelperConfiguration.Enabled is false.</summary>
+    /// <summary>Verifies the one-time Classic Auto Play migration runs at server start across all combinations, including inactive+Enabled, Hub closed, and idempotent second start.</summary>
+    [TestCase(false, false, false, false)]
+    [TestCase(false, false, true, true)]
+    [TestCase(true, true, false, true)]
+    [TestCase(true, true, true, true)]
+    [TestCase(false, true, true, true)]
+    [TestCase(false, true, false, false)]
+    public async ValueTask ClassicAutoPlayStartMigration_HandlesAllCombinationsAndSecondStartAsync(
+        bool initialActive,
+        bool initialEnabled,
+        bool legacyQuirksOn,
+        bool expectedOn)
+    {
+        var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-c97-mig-{Guid.NewGuid():N}");
+        System.IO.Directory.CreateDirectory(tempDir);
+        var quirksPath = System.IO.Path.Combine(tempDir, "quirks-and-fun.json");
+        try
+        {
+            var initialDoc = new HNMO.GameLogic.LiveReload.QuirksAndFunPersistedDocument();
+            initialDoc.ClassicQuirks.ClassicAllowMuHelperAutoPlay = legacyQuirksOn;
+            initialDoc.ClassicQuirks.ClassicAutoPlayMigrated = false;
+            System.IO.File.WriteAllText(quirksPath, System.Text.Json.JsonSerializer.Serialize(initialDoc));
+
+            var gameConfig = new HNMO.Persistence.BasicModel.GameConfiguration();
+            var row = new HNMO.Persistence.BasicModel.PlugInConfiguration();
+            row.TypeId = typeof(MuHelperFeaturePlugIn).GUID;
+            row.IsActive = initialActive;
+            row.CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(new MuHelperConfiguration { Enabled = initialEnabled });
+            gameConfig.PlugInConfigurations.Add(row);
+
+            var persistCalls = 0;
+            // Note: Hub quirks gate is not consulted (simulates quirks closed by Hub).
+            var migrated = await HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.TryMigrateClassicAutoPlayAtStartAsync(
+                gameConfig,
+                persistRowAsync: _ =>
+                {
+                    persistCalls++;
+                    return ValueTask.FromResult(true);
+                },
+                quirksFilePath: quirksPath,
+                isClassicOverride: true).ConfigureAwait(false);
+
+            Assert.That(migrated, Is.True);
+            var afterCfg = System.Text.Json.JsonSerializer.Deserialize<MuHelperConfiguration>(row.CustomConfiguration!)!;
+            Assert.That(row.IsActive && afterCfg.Enabled, Is.EqualTo(expectedOn));
+            if (expectedOn && (!initialActive || !initialEnabled))
+            {
+                Assert.That(persistCalls, Is.EqualTo(1));
+                Assert.That(row.IsActive, Is.True);
+                Assert.That(afterCfg.Enabled, Is.True);
+            }
+
+            var savedDoc = HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.Load(quirksPath);
+            Assert.That(savedDoc.ClassicQuirks.ClassicAutoPlayMigrated, Is.True);
+            Assert.That(savedDoc.ClassicQuirks.ClassicAllowMuHelperAutoPlay, Is.False);
+
+            // Host turns Auto Play OFF, then a second server start runs — must stay OFF.
+            row.IsActive = false;
+            afterCfg.Enabled = false;
+            row.CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(afterCfg);
+            var secondRun = await HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.TryMigrateClassicAutoPlayAtStartAsync(
+                gameConfig,
+                quirksFilePath: quirksPath,
+                isClassicOverride: true).ConfigureAwait(false);
+            Assert.That(secondRun, Is.False);
+            Assert.That(row.IsActive, Is.False);
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(tempDir))
+            {
+                System.IO.Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>Verifies an unreadable/corrupt quirks-and-fun.json is never overwritten by the startup migration.</summary>
     [Test]
-    public async ValueTask ClassicAllowMuHelperAutoPlay_SurvivesFirstTickWhenFeatureDisabledAsync()
+    public async ValueTask ClassicAutoPlayStartMigration_DoesNotOverwriteUnreadableQuirksFileAsync()
+    {
+        var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-c97-corrupt-{Guid.NewGuid():N}");
+        System.IO.Directory.CreateDirectory(tempDir);
+        var quirksPath = System.IO.Path.Combine(tempDir, "quirks-and-fun.json");
+        try
+        {
+            const string corruptContent = "{ not valid json !!!";
+            System.IO.File.WriteAllText(quirksPath, corruptContent);
+            var gameConfig = new HNMO.Persistence.BasicModel.GameConfiguration();
+
+            var migrated = await HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.TryMigrateClassicAutoPlayAtStartAsync(
+                gameConfig,
+                quirksFilePath: quirksPath,
+                isClassicOverride: true).ConfigureAwait(false);
+
+            Assert.That(migrated, Is.False);
+            Assert.That(System.IO.File.ReadAllText(quirksPath), Is.EqualTo(corruptContent));
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(tempDir))
+            {
+                System.IO.Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>Classic Auto Play follows /autoplay alone: when MuHelperConfiguration.Enabled is false, legacy ClassicAllowMuHelperAutoPlay no longer starts it.</summary>
+    [Test]
+    public async ValueTask ClassicAllowMuHelperAutoPlay_AloneDoesNotEnableAutoPlayWhenDisabledAsync()
     {
         MuHelper.ResetDailyUsageForTests();
         var wasClassic = HNMO.GameLogic.PlugIns.ClassicRules.ActiveOverride;
@@ -393,16 +499,7 @@ public class MuHelperTurnOffTests
                 PayInterval = TimeSpan.FromMinutes(1),
             };
             var (player, _) = await CreatePlayerAsync(config).ConfigureAwait(false);
-            var clock = new PaymentClock();
-            player.MuHelper.Clock = clock;
-
-            Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.True);
-            clock.Advance(TimeSpan.FromMinutes(1));
-            clock.Tick();
-            await Task.Delay(100).ConfigureAwait(false);
-
-            Assert.That(IsRunning(player), Is.True, "MU Helper must stay running past the first tick under ClassicAllowMuHelperAutoPlay.");
-            await player.MuHelper.StopAsync().ConfigureAwait(false);
+            Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.False, "OFF on /autoplay must stay OFF on Classic even when legacy ClassicQuirks flag is true.");
         }
         finally
         {

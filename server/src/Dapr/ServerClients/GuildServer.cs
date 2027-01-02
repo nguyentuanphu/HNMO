@@ -176,15 +176,16 @@ public class GuildServer : IGuildServer
     }
 
     /// <inheritdoc />
-    public async ValueTask CreateGuildMemberAsync(uint guildId, Guid characterId, string characterName, GuildPosition role, byte serverId)
+    public async ValueTask<bool> CreateGuildMemberAsync(uint guildId, Guid characterId, string characterName, GuildPosition role, byte serverId)
     {
         try
         {
-            await this._daprClient.InvokeMethodAsync(this._targetAppId, GetMethodName(nameof(this.CreateGuildMemberAsync)), new GuildMemberCreationArguments(guildId, characterId, characterName, role, serverId)).ConfigureAwait(false);
+            return await this._daprClient.InvokeMethodAsync<GuildMemberCreationArguments, bool>(this._targetAppId, GetMethodName(nameof(this.CreateGuildMemberAsync)), new GuildMemberCreationArguments(guildId, characterId, characterName, role, serverId)).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             this._logger.LogError(ex, "Unexpected error when sending a guild member creation.");
+            return false;
         }
     }
 

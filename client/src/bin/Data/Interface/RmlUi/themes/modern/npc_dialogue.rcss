@@ -42,6 +42,7 @@
 	width: 190px;
 	height: 21px;
 	border-top: 1dp token(border-frame);
+	pointer-events: none;
 }
 
 .nd-btn-l, .nd-btn-r {

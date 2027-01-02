@@ -323,6 +323,9 @@ namespace mu::ui::window
         void Render3D();
         void RenderItemToolTip();
     };
+
+    // Called after a C2 F5 21 HnmoAccountSafetyState packet updates AccountSafety().
+    void HandleAccountSafetyStateUpdated();
 }
 
 #define g_pPickedItem mu::ui::window::CInventoryCtrl::GetPickedItem()

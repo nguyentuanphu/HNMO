@@ -5368,6 +5368,12 @@ namespace HNMO.GameLogic.Properties {
         /// <summary>Gets the localized BotConfiguration_IncludeBotsInLoadIndicators_Description text.</summary>
         public static string BotConfiguration_IncludeBotsInLoadIndicators_Description => ResourceManager.GetString("BotConfiguration_IncludeBotsInLoadIndicators_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized BotConfiguration_ShowBotsOnRankings_Name text.</summary>
+        public static string BotConfiguration_ShowBotsOnRankings_Name => ResourceManager.GetString("BotConfiguration_ShowBotsOnRankings_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_ShowBotsOnRankings_Description text.</summary>
+        public static string BotConfiguration_ShowBotsOnRankings_Description => ResourceManager.GetString("BotConfiguration_ShowBotsOnRankings_Description", resourceCulture)!;
+
         /// <summary>Gets the localized BotSelfDefensePlugIn_Name text.</summary>
         public static string BotSelfDefensePlugIn_Name => ResourceManager.GetString("BotSelfDefensePlugIn_Name", resourceCulture)!;
 
@@ -7770,6 +7776,12 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized EngagementPlugIn_Description text.</summary>
         public static string EngagementPlugIn_Description => ResourceManager.GetString("EngagementPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HnmoDropGuideHandlerPlugIn_Name text.</summary>
+        public static string HnmoDropGuideHandlerPlugIn_Name => ResourceManager.GetString("HnmoDropGuideHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HnmoDropGuideHandlerPlugIn_Description text.</summary>
+        public static string HnmoDropGuideHandlerPlugIn_Description => ResourceManager.GetString("HnmoDropGuideHandlerPlugIn_Description", resourceCulture)!;
 
         /// <summary>Gets the localized HnmoAutoPlayPrefsHandlerPlugIn_Name text.</summary>
         public static string HnmoAutoPlayPrefsHandlerPlugIn_Name => ResourceManager.GetString("HnmoAutoPlayPrefsHandlerPlugIn_Name", resourceCulture)!;

@@ -1542,7 +1542,7 @@ internal static class ControlEndpoints
             });
         }
 
-        // The host update flow (owner, 12 Dec 2026; HostUpdateService.cs): a weekly look at the latest file, the banners and
+        // The host update flow (owner, 12 Dec 2026; daily since 1.1.0; HostUpdateService.cs): a daily look at the latest file, the banners and
         // the popup, and the install by itself at the host's quiet time through this updater.
         var hostUpdate = HostUpdateWiring.Map(app, updater, options, saveDir, HasHostToken, logger);
         var activeHubLink = hubLinkService ?? new HubLinkService(saveDir, () => http, logger, loopbackPortProvider: () => options.WebPort);

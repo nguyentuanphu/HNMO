@@ -3,8 +3,8 @@
 #include <filesystem>
 #include <string>
 
-// GameConfig loads and saves config.ini beside the executable; this puts the file back as it was
-// and reloads it.
+// Points GameConfig at an isolated temporary config.ini for the scope of the test and restores
+// the original config path and settings on destruction.
 class ExecutableConfigFile
 {
 public:
@@ -18,7 +18,7 @@ public:
     [[nodiscard]] int ReadRender(const std::string& key) const;
 
 private:
+    std::filesystem::path m_previousPath;
+    std::filesystem::path m_tempDir;
     std::filesystem::path m_path;
-    bool m_existed = false;
-    std::string m_content;
 };

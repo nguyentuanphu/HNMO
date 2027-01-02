@@ -43,7 +43,7 @@ const statePacket = (extra = {}) => packets.write('ServerToClient', 'HnmoMuunSta
   Json: JSON.stringify({ v: 1, enabled: true, active: null, bag: [], energy: 0, wizardryStones: 2, exchange: offers, ...extra }),
 });
 
-function setUp(retryAfterMs = 60000) {
+function setUp(retryAfterMs = 100) {
   const sent = [];
   let counter = 0;
   const window = new muun.MuunWindow({

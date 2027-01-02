@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System.Globalization;
 using HNMO.Web.AdminPanel.Services;
 using System.Text.Json;
+using HNMO.GameLogic.CustomModules;
 using HNMO.GameLogic.PlugIns.CustomRanks;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -15,6 +16,7 @@ using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -30,6 +32,14 @@ public partial class CustomRanks : ComponentBase
     private IReadOnlyList<CustomRankCharacterRecord> _holders = [];
     private string _grantCharacter = string.Empty;
     private string _grantKey = string.Empty;
+    private readonly string _currentServerRealmKey = CustomRanksPlugIn.ResolveCurrentRealmKey();
+    private string _studioRealmKey = CustomRanksPlugIn.ResolveCurrentRealmKey();
+    private CustomVisualsSliceBuilder.CustomVisualsSlice? _studioSlice;
+
+    private bool IsSelectedStudioRealmCurrent => string.Equals(this._studioRealmKey, this._currentServerRealmKey, StringComparison.OrdinalIgnoreCase);
+
+    [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = null!;
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
@@ -69,6 +79,31 @@ public partial class CustomRanks : ComponentBase
     {
         var store = CustomRankStore.Open(this._configuration?.FileName);
         this._holders = store.ListAchievementHolders();
+        this.RefreshStudioPack();
+    }
+
+    private void RefreshStudioPack()
+    {
+        var packStore = this.ServiceProvider?.GetService<CustomModulesPackStore>() ?? CustomModulesPackStore.SharedDefault;
+        this._studioSlice = CustomVisualsSliceBuilder.BuildSlice(this._studioRealmKey, DateTimeOffset.UtcNow, packStore);
+    }
+
+    private void SelectStudioRealm(string realmKey)
+    {
+        this._studioRealmKey = realmKey;
+        this.RefreshStudioPack();
+    }
+
+    private async Task GrantStudioKeyAsync(string key)
+    {
+        this._grantKey = key;
+        await this.GrantKeyAsync().ConfigureAwait(true);
+    }
+
+    private async Task RevokeStudioKeyAsync(string key)
+    {
+        this._grantKey = key;
+        await this.RevokeKeyAsync().ConfigureAwait(true);
     }
 
     private void AddTier()
@@ -168,8 +203,17 @@ public partial class CustomRanks : ComponentBase
             return [];
         }
 
-        return this._configuration.Tiers
-            .SelectMany(t => new[] { t.RequiredAchievementKey, t.Id })
+        var keys = this._configuration.Tiers
+            .SelectMany(t => new[] { t.RequiredAchievementKey, t.Id });
+
+        if (this._studioSlice is { Enabled: true } && this.IsSelectedStudioRealmCurrent)
+        {
+            keys = keys
+                .Concat(this._studioSlice.Titles.Select(t => t.Id))
+                .Concat(this._studioSlice.RankBadges.Select(b => $"badge_{b.TierIndex}"));
+        }
+
+        return keys
             .Select(CustomRankStore.SanitizeKey)
             .Where(k => k is not null)
             .Select(k => k!)

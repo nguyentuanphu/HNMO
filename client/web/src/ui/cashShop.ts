@@ -642,7 +642,7 @@ export class CashShop {
   private refreshStorage(): void {
     const line = this.selectedRow + 1;
     this.requestCurrentPage = true;
-    if (this.storagePageCount === 1 && this.storageTotalPages > 1) { this.selectedStorageIndex = 1; this.requestStorage(this.storagePage - 1); }
+    if (this.storagePageCount === 1 && this.storageTotalPages > 1) { this.selectedStorageIndex = 1; this.requestStorage(Math.max(1, this.storagePage - 1)); }
     else if (line === 1) { this.selectedStorageIndex = line; this.requestStorage(this.storagePage); }
     else if (this.storagePageCount < 9) { this.selectedStorageIndex = line - 1; this.requestStorage(this.storagePage); }
     else { this.selectedStorageIndex = line; this.requestStorage(this.storagePage); }
@@ -677,8 +677,24 @@ export class CashShop {
     const pack = this.displayPackages[index];
     if (!pack || !this.script) return;
     if (this.giftMode) { void this.openGiftFor(pack); return; }
-    if (pack.priceCount === 1) void this.openBuyDialog(pack, null);
-    else if (pack.priceCount > 1) void this.openBuyDialog(pack, this.buyOptions(pack));
+    if (pack.priceCount > 1) {
+      const options = this.buyOptions(pack);
+      if (options.length === 0) {
+        this.notice(IGS_TEXT.purchaseFailed, IGS_TEXT.notAvailable);
+        return;
+      }
+      void this.openBuyDialog(pack, options);
+      return;
+    }
+    if (pack.priceCount === 1 || (pack.priceCount <= 0 && pack.price > 0)) {
+      if (!this.serverPrices.sells(pack, 0)) {
+        this.notice(IGS_TEXT.purchaseFailed, IGS_TEXT.notAvailable);
+        return;
+      }
+      void this.openBuyDialog(pack, null);
+      return;
+    }
+    this.notice(IGS_TEXT.purchaseFailed, IGS_TEXT.notAvailable);
   }
 
   /** The price as the server charges it, or the script's until the server told it, with its coin. */
@@ -687,11 +703,23 @@ export class CashShop {
     return { price: `${convertGold(price)} ${local(unit)}`, cashType };
   }
 
+  /** Returns the package's own item code when valid, or the first valid product item code (for multi-item bundles). */
+  private packageItemCode(pack: ShopPackage | undefined): number {
+    if (!pack) return -1;
+    if (itemOfCode(pack.itemCode)) return pack.itemCode;
+    if (!this.script) return -1;
+    for (const productSeq of pack.productSeqs) {
+      const candidate = this.script.infoByProduct(productSeq, 'itemCode')?.value ?? -1;
+      if (itemOfCode(candidate)) return candidate;
+    }
+    return -1;
+  }
+
   /** What a package with one price costs and gives (CMsgBoxIGSBuyPackageItem). */
   private singleOption(pack: ShopPackage): BuyOption {
     const period = this.script!.infoByProduct(pack.productSeqs[0] ?? 0, 'period');
     return {
-      priceSeq: 0, itemCode: pack.itemCode, name: pack.name, ...this.priceOf(pack),
+      priceSeq: 0, itemCode: this.packageItemCode(pack), name: pack.name, ...this.priceOf(pack),
       period: period && period.value > 0 ? `${period.value} ${local(period.text)}` : '-',
       detail: '',
     };
@@ -717,6 +745,10 @@ export class CashShop {
 
   /** `give`: chosen in gift mode, so its Buy button is off and only Gift goes on. */
   private async openBuyDialog(pack: ShopPackage, options: BuyOption[] | null, give = false): Promise<void> {
+    if (options && options.length === 0) {
+      this.notice(give ? IGS_TEXT.giftFailed : IGS_TEXT.purchaseFailed, IGS_TEXT.notAvailable);
+      return;
+    }
     const only = this.singleOption(pack);
     const giftEnabled = pack.giftFlag === GIFT_ENABLED;
     let selected = options ? options.length - 1 : -1;
@@ -871,7 +903,7 @@ export class CashShop {
         this.closeDialog();
         if (i !== 0) return;
         if (!recipient) { void messageInGame(IGS_TEXT.error, IGS_TEXT.noRecipientId); return; }
-        if (recipient === this.options.heroName) { void messageInGame(IGS_TEXT.error, IGS_TEXT.giftToSelf); return; }
+        if (recipient.toLowerCase() === this.options.heroName.toLowerCase()) { void messageInGame(IGS_TEXT.error, IGS_TEXT.giftToSelf); return; }
         void this.confirmWithItem(IGS_TEXT.giftConfirmation, [{ text: IGS_TEXT.wishToGift }, { text: format(IGS_TEXT.item, name), bold: true },
           { text: format(IGS_TEXT.price, price), bold: true }, { text: format(IGS_TEXT.durationS, period), bold: true }, { text: IGS_TEXT.noReturn }], -1).then((ok) => {
           if (!ok) return;
@@ -931,10 +963,19 @@ export class CashShop {
   private async openGiftFor(pack: ShopPackage): Promise<void> {
     if (!this.script) return;
     if (pack.giftFlag !== GIFT_ENABLED) { this.cancelChoice(); this.notice(IGS_TEXT.error, IGS_TEXT.notGiftable); return; }
-    if (pack.priceCount === 1) {
+    if (pack.priceCount > 1) {
+      const options = this.buyOptions(pack);
+      if (options.length === 0) { this.notice(IGS_TEXT.giftFailed, IGS_TEXT.notAvailable); return; }
+      await this.openBuyDialog(pack, options, true);
+      return;
+    }
+    if (pack.priceCount === 1 || (pack.priceCount <= 0 && pack.price > 0)) {
+      if (!this.serverPrices.sells(pack, 0)) { this.notice(IGS_TEXT.giftFailed, IGS_TEXT.notAvailable); return; }
       this.endGiftMode();
       await this.sendGift(pack, this.singleOption(pack));
-    } else if (pack.priceCount > 1) await this.openBuyDialog(pack, this.buyOptions(pack), true);
+      return;
+    }
+    this.notice(IGS_TEXT.giftFailed, IGS_TEXT.notAvailable);
   }
 
   /** The host's top-up page. Opened within the click itself, or the browser would block it as a pop-up. */
@@ -1015,7 +1056,7 @@ export class CashShop {
     const scale = uiScale();
     boxes.forEach((box, i) => {
       const pack = shown[i];
-      const code = pack?.itemCode ?? -1;
+      const code = this.packageItemCode(pack);
       const signature = `${code}:${scale}`;
       if (box.dataset.drawn === signature) {
         this.updateSaleBadge(box, pack);
@@ -1175,7 +1216,7 @@ export class CashShop {
       case 0:
         void messageInGame(IGS_TEXT.purchaseCompleted, IGS_TEXT.purchaseMade);
         this.requestPoints();
-        this.requestStorage(1);
+        if (this.storageBox === 0) this.requestStorage(1);
         break;
       case 1: failed(IGS_TEXT.notEnoughCoins); break;
       case 2: failed(IGS_TEXT.storageFull); break;

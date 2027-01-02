@@ -149,12 +149,14 @@ public:
     bool GetProductInfoFromProductSeq(int iProductSeq, int iAttrType, OUT int& iValue, OUT wchar_t* pszUnitName);
 
     void SetNormalPackage();
+    void BeginEventPackageRequest(int categorySeq);
     void InitEventPackage(int iTotalEventPackage);
     void InsertEventPackage(int* pPackageSeq);
 
     bool IsShopOpen();
     bool IsRequestEventPackge();
     void SetRequestEventPackge();
+    void CancelEventPackageRequest();
 
     bool IsBanner();
     wchar_t* GetBannerFileName();
@@ -229,6 +231,7 @@ protected:
     double m_dCashPrepaid;
 
     bool m_bIsRequestEventPackage;
+    int m_PendingEventCategorySeq = 0;
 
     GameShop::OpenRequest m_OpenRequest;
     GameShop::ServerShopPrices m_ServerPrices;

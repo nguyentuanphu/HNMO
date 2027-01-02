@@ -36,7 +36,7 @@ internal sealed class HostSetupPanel : Panel
     private static readonly Color AmberAccent = Color.FromArgb(241, 198, 126);
 
     private readonly Label _titleLabel;
-    private readonly Panel _serverStatusBar;
+    private readonly TableLayoutPanel _serverStatusBar;
     private readonly Label _serverStatusLabel;
     private readonly Button _stopServerBtn;
     private readonly Button _discordBtn;
@@ -167,20 +167,27 @@ internal sealed class HostSetupPanel : Panel
         this._helpCard.Controls.Add(this._helpBodyLabel);
         this._helpCard.Controls.Add(this._helpHeadingLabel);
 
-        this._serverStatusBar = new Panel
+        this._serverStatusBar = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(0, 40),
+            MinimumSize = new Size(0, 44),
+            ColumnCount = 2,
+            RowCount = 1,
             Padding = new Padding(12, 6, 12, 6),
             BackColor = Color.FromArgb(20, 26, 22),
         };
+        this._serverStatusBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        this._serverStatusBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        this._serverStatusBar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         this._stopServerBtn = MakeToolbarButton("Stop");
-        this._stopServerBtn.MinimumSize = new Size(72, 28);
+        this._stopServerBtn.AutoSize = true;
+        this._stopServerBtn.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        this._stopServerBtn.MinimumSize = new Size(88, 30);
         this._stopServerBtn.Padding = new Padding(12, 4, 12, 4);
-        this._stopServerBtn.Margin = new Padding(8, 2, 0, 2);
-        this._stopServerBtn.Dock = DockStyle.Right;
+        this._stopServerBtn.Margin = new Padding(10, 2, 0, 2);
+        this._stopServerBtn.Anchor = AnchorStyles.Right;
         this._stopServerBtn.Click += (_, _) => this.StopServerRequested?.Invoke(this, EventArgs.Empty);
         this._serverStatusLabel = new Label
         {
@@ -191,8 +198,8 @@ internal sealed class HostSetupPanel : Panel
             TextAlign = ContentAlignment.MiddleLeft,
             Padding = new Padding(0, 4, 8, 2),
         };
-        this._serverStatusBar.Controls.Add(this._serverStatusLabel);
-        this._serverStatusBar.Controls.Add(this._stopServerBtn);
+        this._serverStatusBar.Controls.Add(this._serverStatusLabel, 0, 0);
+        this._serverStatusBar.Controls.Add(this._stopServerBtn, 1, 0);
 
         this._contentHost = new Panel
         {
@@ -264,6 +271,8 @@ internal sealed class HostSetupPanel : Panel
         this._checklistPollTimer = new System.Windows.Forms.Timer { Interval = 1500 };
         this._checklistPollTimer.Tick += (_, _) => this.PollChecklistCompletion();
         this._checklistPollTimer.Start();
+
+        this.ApplyTexts();
     }
 
     private void PollChecklistCompletion()
@@ -334,6 +343,7 @@ internal sealed class HostSetupPanel : Panel
         this._helpBodyLabel.Text = HostSetupFlow.Text.QuickHelpBody(vi);
         this._overlayOpenBrowserBtn.Text = HostSetupFlow.Text.OpenInBrowserButton(vi);
         this._overlayUsePasswordBtn.Text = HostSetupFlow.Text.CancelWaitButton(vi);
+        this._stopServerBtn.Text = vi ? "Tắt HNMO" : "Stop";
     }
 
     private void NavigateToStep(SetupWizardStep step, bool forceReload)
@@ -559,10 +569,10 @@ internal sealed class HostSetupPanel : Panel
     public void UpdateServerStatus(string? statusText, bool isError, bool isVietnamese, bool showStopButton)
     {
         this._isVietnamese = isVietnamese;
+        this.ApplyTexts();
         var hasText = !string.IsNullOrWhiteSpace(statusText);
         this._serverStatusLabel.Text = statusText ?? string.Empty;
         this._serverStatusLabel.ForeColor = isError ? Color.FromArgb(245, 138, 125) : AmberAccent;
-        this._stopServerBtn.Text = isVietnamese ? "Tắt HNMO" : "Stop";
         this._stopServerBtn.Enabled = showStopButton;
         this._stopServerBtn.Visible = showStopButton;
         this._serverStatusBar.Visible = hasText || showStopButton;

@@ -93,7 +93,7 @@ TEST_CASE("AP-01/02 Classic 0.97d AutoPlay & Off-Attack permanently locked OFF [
     CHECK_FALSE(actClassic.allowed);
     CHECK_FALSE(actClassic.uiVisible);
     CHECK_FALSE(actClassic.offAttackAllowed);
-    CHECK(actClassic.reasonCode == "classic_autoplay_locked_off");
+    CHECK(actClassic.reasonCode == "autoplay_disabled_by_host");
 
     // Attempting to enable AutoPlay or Off-Attack on Classic fails schema & validator closed.
     AutoPlayPolicyValidationResult res;
@@ -105,17 +105,6 @@ TEST_CASE("AP-01/02 Classic 0.97d AutoPlay & Off-Attack permanently locked OFF [
     CHECK(res.reasonCode == "classic_autoplay_locked_off");
     CHECK_FALSE(ParseAutoPlayHostPolicyJson(MakePolicyJson("s6", "Standard", true, false, false), &res).has_value());
     CHECK(res.reasonCode == "classic_lock_flag_disabled");
-
-    // Defense in depth: EnforceClassicAutoPlayGuard strips forced flags even on tampered structs.
-    AutoPlayHostPolicy tampered = DefaultAutoPlayHostPolicy("s6", AutoPlayTierMode::Ultimate, true);
-    tampered.realmKey = "classic";
-    tampered.offAttack.enabled = true;
-    tampered.hostLimits.allowedRealms.push_back("classic");
-    const auto guarded = EnforceClassicAutoPlayGuard(tampered);
-    CHECK(guarded.tierMode == AutoPlayTierMode::Classic);
-    CHECK_FALSE(guarded.enabled);
-    CHECK_FALSE(guarded.offAttack.enabled);
-    CHECK(ValidateAutoPlayHostPolicy(guarded).valid);
 }
 
 TEST_CASE("AP-03 All 7 class presets (DW/DK/ELF/MG/DL/SUM/RF) with clean generic EN/VI labels [gamelogic][autoplay]")

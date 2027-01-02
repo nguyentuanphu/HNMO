@@ -27,22 +27,29 @@ export function mountLuckyNumberWidget(
       body: JSON.stringify({ loginName: creds.loginName, password: creds.password }),
     });
     if (!res.ok) {
+      if (res.status === 403) {
+        container.hidden = true;
+        container.replaceChildren();
+        return;
+      }
       container.textContent = vi ? 'Con số may mắn hiện chưa sẵn sàng.' : 'Daily Lucky Number is unavailable.';
       return;
     }
 
     const data = (await res.json()) as LuckyNumberStatePayload;
-    container.replaceChildren();
     if (!data.enabled || !data.allowWebsite) {
-      container.textContent = vi ? 'Chọn số trên website hiện đang tắt.' : 'Website lucky number picks are turned off.';
+      container.hidden = true;
+      container.replaceChildren();
       return;
     }
+    container.hidden = false;
+    container.replaceChildren();
 
     const locale = vi ? 'vi-VN' : 'en-US';
     const cost = Math.max(0, Number(data.entryCostZen ?? 0));
     const formattedCost = cost.toLocaleString(locale);
     const feeText = cost > 0
-      ? (vi ? `Phí: ${formattedCost} Zen` : `Fee: ${formattedCost} Zen`)
+      ? (vi ? `Phí: ${formattedCost} Zen (trừ từ nhân vật có nhiều Zen nhất)` : `Fee: ${formattedCost} Zen (paid by the character with the most Zen)`)
       : (vi ? 'Miễn phí' : 'Free');
 
     const heading = document.createElement('h3');
@@ -60,40 +67,45 @@ export function mountLuckyNumberWidget(
     }
 
     if (data.myPicks.length < data.maxPicksPerDay) {
-      if (cost > 0) {
-        const gameOnly = document.createElement('p');
-        gameOnly.textContent = vi
-          ? `Mỗi lượt chọn tốn ${formattedCost} Zen, hãy chọn trong game`
-          : `A pick costs ${formattedCost} Zen, please pick in the game`;
-        container.append(gameOnly);
-      } else {
-        const form = document.createElement('form');
-        const input = document.createElement('input');
-        input.type = 'number';
-        input.min = String(data.minNumber);
-        input.max = String(data.maxNumber);
-        const btn = document.createElement('button');
-        btn.type = 'submit';
-        btn.textContent = vi ? 'Chọn số' : 'Pick number';
-        form.addEventListener('submit', async (e) => {
-          e.preventDefault();
-          const num = Number.parseInt(input.value, 10);
-          if (Number.isNaN(num)) return;
-          btn.disabled = true;
-          try {
-            await fetch('/portal/lucky-number/pick', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ loginName: creds.loginName, password: creds.password, number: num }),
-            });
-            await refresh();
-          } finally {
-            btn.disabled = false;
+      const form = document.createElement('form');
+      const input = document.createElement('input');
+      input.type = 'number';
+      input.min = String(data.minNumber);
+      input.max = String(data.maxNumber);
+      const btn = document.createElement('button');
+      btn.type = 'submit';
+      btn.textContent = cost > 0
+        ? (vi ? `Chọn số (${formattedCost} Zen)` : `Pick number (${formattedCost} Zen)`)
+        : (vi ? 'Chọn số' : 'Pick number');
+      const status = document.createElement('p');
+      if (typeof status.setAttribute === 'function') status.setAttribute('role', 'status');
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (btn.disabled) return;
+        const num = Number.parseInt(input.value, 10);
+        if (Number.isNaN(num)) return;
+        btn.disabled = true;
+        status.textContent = '';
+        try {
+          const pickRes = await fetch('/portal/lucky-number/pick', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ loginName: creds.loginName, password: creds.password, number: num }),
+          });
+          const body = (await pickRes.json().catch(() => null)) as { messageEn?: string; messageVi?: string } | null;
+          if (!pickRes.ok) {
+            status.textContent = vi
+              ? (body?.messageVi ?? body?.messageEn ?? 'Chưa thể chọn số lúc này.')
+              : (body?.messageEn ?? 'Could not pick a number right now.');
+            return;
           }
-        });
-        form.append(input, btn);
-        container.append(form);
-      }
+          await refresh();
+        } finally {
+          btn.disabled = false;
+        }
+      });
+      form.append(input, btn, status);
+      container.append(form);
     }
   };
 

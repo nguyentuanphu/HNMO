@@ -719,11 +719,21 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
     }
 
     /// <inheritdoc />
+    public ValueTask<IReadOnlyList<CharacterSummary>> GetCharacterRankingAsync(
+        Guid levelAttributeId,
+        Guid masterLevelAttributeId,
+        Guid resetsAttributeId,
+        int count,
+        CancellationToken cancellationToken = default)
+        => this.GetCharacterRankingAsync(levelAttributeId, masterLevelAttributeId, resetsAttributeId, count, includeBots: false, cancellationToken);
+
+    /// <inheritdoc />
     public async ValueTask<IReadOnlyList<CharacterSummary>> GetCharacterRankingAsync(
         Guid levelAttributeId,
         Guid masterLevelAttributeId,
         Guid resetsAttributeId,
         int count,
+        bool includeBots,
         CancellationToken cancellationToken = default)
     {
         var accounts = await this.Provider.GetRepository<Account>()
@@ -731,7 +741,7 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
             .ConfigureAwait(false);
 
         return accounts
-            .Where(account => !account.IsBot && !account.IsTemplate)
+            .Where(account => !account.IsTemplate && (includeBots || !account.IsBot))
             .SelectMany(account => account.Characters)
             .Where(character => character.CharacterStatus == DataModel.Entities.CharacterStatus.Normal)
             .OrderByDescending(character => GetValue(character, resetsAttributeId))
@@ -765,12 +775,23 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
     }
 
     /// <inheritdoc />
+    public ValueTask<IReadOnlyList<CharacterSummary>> GetCharacterRankingsByClassAsync(
+        IReadOnlyCollection<Guid> characterClassIds,
+        Guid levelAttributeId,
+        Guid masterLevelAttributeId,
+        Guid resetsAttributeId,
+        int count,
+        CancellationToken cancellationToken = default)
+        => this.GetCharacterRankingsByClassAsync(characterClassIds, levelAttributeId, masterLevelAttributeId, resetsAttributeId, count, includeBots: false, cancellationToken);
+
+    /// <inheritdoc />
     public async ValueTask<IReadOnlyList<CharacterSummary>> GetCharacterRankingsByClassAsync(
         IReadOnlyCollection<Guid> characterClassIds,
         Guid levelAttributeId,
         Guid masterLevelAttributeId,
         Guid resetsAttributeId,
         int count,
+        bool includeBots,
         CancellationToken cancellationToken = default)
     {
         if (characterClassIds.Count == 0 || count <= 0)
@@ -784,7 +805,7 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
             .ConfigureAwait(false);
 
         return accounts
-            .Where(account => !account.IsBot && !account.IsTemplate)
+            .Where(account => !account.IsTemplate && (includeBots || !account.IsBot))
             .SelectMany(account => account.Characters)
             .Where(character => character.CharacterStatus == DataModel.Entities.CharacterStatus.Normal
                 && character.CharacterClass is not null

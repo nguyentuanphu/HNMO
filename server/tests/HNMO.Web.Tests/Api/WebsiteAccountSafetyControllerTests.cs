@@ -163,7 +163,8 @@ public class WebsiteAccountSafetyControllerTests
     }
 
     /// <summary>
-    /// An item is locked; its unlock needs the second password and waits; another account's item id isn't found.
+    /// An item is locked; its unlock needs the second password and is done at once in the first ten minutes (N127);
+    /// another account's item id isn't found.
     /// </summary>
     /// <returns>The task.</returns>
     [Test]
@@ -177,9 +178,8 @@ public class WebsiteAccountSafetyControllerTests
 
         Assert.That((await this.ItemAsync(this._itemId, true, "0000").ConfigureAwait(false)).GetProperty("result").GetString(), Is.EqualTo("wrong"));
         var unlock = await this.ItemAsync(this._itemId, true, "4321").ConfigureAwait(false);
-        Assert.That(unlock.GetProperty("result").GetString(), Is.EqualTo(nameof(ItemLockResult.UnlockStarted)));
-        Assert.That(unlock.GetProperty("items")[0].GetProperty("unlockAt").GetString(), Is.Not.Null);
-        Assert.That(unlock.GetProperty("items")[0].GetProperty("locked").GetBoolean(), Is.True, "it waits");
+        Assert.That(unlock.GetProperty("result").GetString(), Is.EqualTo(nameof(ItemLockResult.Unlocked)));
+        Assert.That(unlock.GetProperty("items")[0].GetProperty("locked").GetBoolean(), Is.False, "a slip is undone at once");
     }
 
     private async Task<JsonElement> AccountAsync() =>

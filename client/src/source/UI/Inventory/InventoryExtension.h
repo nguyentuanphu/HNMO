@@ -74,6 +74,10 @@ namespace mu::ui::window
         int FindEmptySlot(int cx, int cy, const CInventoryCtrl* excluded = nullptr) const;
         bool HasStackRoomFor(ITEM* pItem) const;
         CInventoryCtrl* GetOwnerOf(const CPickedItem* pPickedItem) const;
+        CInventoryCtrl* GetExtension(int index) const
+        {
+            return (index >= 0 && index < MAX_INVENTORY_EXT_COUNT) ? m_extensions[index] : nullptr;
+        }
         // The control holding that inventory index, or null: which extension
         // a slot belongs to is not derivable from the index alone, and
         // picking an item up needs the control it sits in.

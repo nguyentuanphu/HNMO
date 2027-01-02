@@ -3346,6 +3346,32 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       autoPlay.setConfig(config);
       connection.send('ClientToServer', 'MuHelperSaveDataRequest', { HelperData: encodeAutoPlayConfig(config) });
     },
+    onSendOffLevel: () => {
+      const vi = currentLanguage() === 'vi';
+      if (inSafeZone()) {
+        chat.add(
+          vi
+            ? 'Không thể bật /offlevel trong vùng an toàn. Hãy ra ngoài thành rồi thử lại.'
+            : 'Cannot start /offlevel inside a safe zone. Leave town and try again.',
+          'system',
+        );
+        return;
+      }
+      const question = vi
+        ? 'Bắt đầu Tự động chơi khi đã thoát game (/offlevel)?'
+        : 'Start Auto Play after you leave the game (/offlevel)?';
+      void confirmInGame(question).then((yes) => {
+        if (!yes) return;
+        // Always save the staged window settings first (even if Auto Play is already running),
+        // matching desktop MuHelperConfigWindow.cpp:688-692.
+        settingsWindow.save();
+        if (!autoPlay.active) {
+          autoPlay.requestStart();
+        }
+        connection.send('ClientToServer', 'PublicChatMessage', { Character: character.name, Message: '/offlevel' });
+        chat.add(vi ? 'Đã gửi lệnh /offlevel an toàn.' : 'Sent /offlevel command cleanly.', 'system');
+      });
+    },
     onApply: (config) => autoPlay.setConfig(config),
     onMessage: (text) => chat.add(text, 'system'),
     dockRight: () => coordinator.rightOffsetFor('mu_helper'),
@@ -3906,6 +3932,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     send: (name, fields) => connection.send('ClientToServer', name, fields),
     message: (text) => { void confirmInGame(text, true); },
     changed: () => itemWindows.refresh(),
+    itemName: (storage, slot) => {
+      const item = storage === Storage.VAULT ? inventory.vault.get(slot) : inventory.items.get(slot);
+      return item ? itemName(item.group, item.number) : null;
+    },
   });
   state.accountSafety = accountSafety;
   itemWindows.vault.isProtected = () => accountSafety.vaultProtected;

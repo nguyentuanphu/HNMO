@@ -84,6 +84,38 @@ public class ShowShopItemListExtendedPlugIn : IShowShopItemListPlugIn
         await connection.SendAsync(Write).ConfigureAwait(false);
     }
 
+    /// <inheritdoc/>
+    public async ValueTask ShowShopItemListFailedAsync(Player requestedPlayer)
+    {
+        var connection = this._player.Connection;
+        if (connection is null)
+        {
+            return;
+        }
+
+        var playerId = requestedPlayer.GetId(this._player);
+        int Write()
+        {
+            var size = PlayerShopItemListExtendedRef.GetRequiredSize(0, 0);
+            var span = connection.Output.GetSpan(size)[..size];
+            span.Clear();
+            _ = new PlayerShopItemListExtendedRef(span)
+            {
+                Action = PlayerShopItemListExtended.ActionKind.ByRequest,
+                ItemCount = 0,
+                PlayerId = playerId,
+                PlayerName = requestedPlayer.SelectedCharacter?.Name ?? string.Empty,
+                ShopName = string.Empty,
+            };
+            span[4] = (byte)PlayerShopItemListExtended.ActionKind.ByRequest;
+            span[5] = 0;
+            span.Slice(0, size).SetPacketSize();
+            return size;
+        }
+
+        await connection.SendAsync(Write).ConfigureAwait(false);
+    }
+
     private static void SetPrice(ref PlayerShopItemExtendedRef itemBlock, Item item)
     {
         var (moneyPrice, priceItemType, requiredItemAmount) = PlayerShopPriceEncoding.Encode(item.GetStorePrice() ?? new ShopPrice(0));

@@ -23,6 +23,11 @@ public:
         return m_configPath;
     }
 
+    void SetConfigPathForTests(const std::filesystem::path& path)
+    {
+        m_configPath = path;
+    }
+
     // Window
     int  GetWindowWidth()  const { return m_windowWidth; }
     int  GetWindowHeight() const { return m_windowHeight; }

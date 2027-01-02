@@ -81,8 +81,9 @@ public class EveryAdminPageHelpTests
             .GetTypes()
             .Where(t => !t.IsAbstract
                 && typeof(IComponent).IsAssignableFrom(t)
-                && t != typeof(PublicItemTrail) // Only leads on to the page Community.
-                && t.GetCustomAttributes<RouteAttribute>(inherit: false).Any())
+                && t.GetCustomAttributes<RouteAttribute>(inherit: false).Any()
+                && t != typeof(CustomBrandingEditor) // Redirect-only route to /brand (N124)
+                && t != typeof(PublicItemTrail)) // Only leads on to the page Community.
             .OrderBy(t => t.Name, StringComparer.Ordinal);
 
     /// <summary>Renders the real page component, checks its single closed help section, that no "?" help button is left, and verifies button hover hints.</summary>

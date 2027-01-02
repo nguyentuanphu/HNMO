@@ -21,8 +21,14 @@ using Microsoft.JSInterop;
 /// </summary>
 public partial class LoginDisplay : IAsyncDisposable
 {
-    /// <summary>The menu group whose pages the profile menu lists.</summary>
-    internal const string ProfileGroupId = "profile";
+    /// <summary>The menu groups whose pages the profile menu lists.</summary>
+    internal static readonly string[] ProfileGroupIds =
+    [
+        "identity-website",
+        "connection-server",
+        "payments-vip",
+        "team-access",
+    ];
 
     private IJSObjectReference? _authModule;
 
@@ -68,31 +74,30 @@ public partial class LoginDisplay : IAsyncDisposable
     }
 
     /// <summary>
-    /// Groups the profile pages under their sub-headings (Brand, Money, Team &amp; permissions, Reports),
-    /// leaving out the pages <paramref name="isVisible"/> rejects.
+    /// Groups the profile pages under the four split host groups (Identity &amp; Website, Connection &amp; Server,
+    /// Payments &amp; VIP, Team &amp; Access), leaving out the pages <paramref name="isVisible"/> rejects.
     /// </summary>
     /// <param name="isVisible">Whether a page is shown to this person.</param>
     /// <returns>The non-empty sections in menu order.</returns>
     internal static IReadOnlyList<ProfileSection> BuildSections(Func<AdminNavEntry, bool> isVisible)
     {
-        var group = AdminNavCatalog.Groups.First(g => g.Id == ProfileGroupId);
         var sections = new List<ProfileSection>();
-        List<AdminNavEntry>? current = null;
-        foreach (var entry in group.Entries)
+        foreach (var groupId in ProfileGroupIds)
         {
-            if (entry.LocalizedSection is { } heading || current is null)
+            var group = AdminNavCatalog.Groups.FirstOrDefault(g => g.Id == groupId);
+            if (group is null)
             {
-                current = [];
-                sections.Add(new ProfileSection(entry.LocalizedSection ?? group.LocalizedName, current));
+                continue;
             }
 
-            if (isVisible(entry))
+            var entries = group.Entries.Where(isVisible).ToList();
+            if (entries.Count > 0)
             {
-                current.Add(entry);
+                sections.Add(new ProfileSection(group.LocalizedName, entries));
             }
         }
 
-        return sections.Where(s => s.Entries.Count > 0).ToList();
+        return sections;
     }
 
     /// <inheritdoc />
