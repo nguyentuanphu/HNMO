@@ -2186,7 +2186,7 @@ internal sealed class BotNavigator : AsyncDisposable
     /// safezone like a player (which removes it from the event), and the event warps the remaining
     /// participants out when it ends.
     /// </summary>
-    private async ValueTask EvaluateInsideMiniGameAsync(GameMap map, CancellationToken cancellationToken)
+    internal async ValueTask EvaluateInsideMiniGameAsync(GameMap map, CancellationToken cancellationToken)
     {
         // Keep the drinking supplies topped up - an event without potions ends quickly.
         this._player.PendingBotActions.Enqueue(() => this.EnsurePotionsAsync());
@@ -2227,7 +2227,8 @@ internal sealed class BotNavigator : AsyncDisposable
     {
         if (ReferenceEquals(attackable, this._player)
             || !attackable.IsAlive
-            || attackable.IsAtSafezone())
+            || attackable.IsAtSafezone()
+            || this._player.IsTargetExcluded?.Invoke(attackable.Id, this.UtcNow) == true)
         {
             return false;
         }

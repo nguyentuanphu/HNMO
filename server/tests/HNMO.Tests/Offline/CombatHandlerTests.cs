@@ -1045,6 +1045,81 @@ public class CombatHandlerTests
     }
 
     /// <summary>
+    /// Verifies that inside a mini-game event, <see cref="BotNavigator.EvaluateInsideMiniGameAsync"/>
+    /// skips a monster excluded by <see cref="CombatHandler"/> when checking whether any event target
+    /// is within <c>TravelStopRange</c>, and travels toward another non-excluded event target instead.
+    /// </summary>
+    [Test]
+    public async ValueTask EvaluateInsideMiniGameAsync_SkipsExcludedMonsterInTravelStopRangeAndTravelsToNextEventTargetAsync()
+    {
+        var player = await this.CreateOfflinePlayerAsync().ConfigureAwait(false);
+        player.Position = this._origin;
+        player.HuntingOrigin = this._origin;
+        var map = player.CurrentMap!;
+
+        // Place the excluded monster inside TravelStopRange (6 tiles) to the west, and the valid
+        // event target outside TravelStopRange/HuntingRange but within MonsterSeekRadius (40 tiles) to the east.
+        var excludedPos = new Point((byte)(this._origin.X - 4), this._origin.Y);
+        var excludedMonster = await this.CreateMonsterAsync(excludedPos).ConfigureAwait(false);
+        await map.AddAsync(excludedMonster).ConfigureAwait(false);
+
+        var nextTargetPos = new Point((byte)(this._origin.X + 15), this._origin.Y);
+        var nextTarget = await this.CreateMonsterAsync(nextTargetPos).ConfigureAwait(false);
+        await map.AddAsync(nextTarget).ConfigureAwait(false);
+
+        const short rangedSkillId = 9995;
+        var rangedSkill = new TestSkill { Number = rangedSkillId, Range = 6, SkillType = SkillType.DirectHit };
+        await player.SkillList!.AddLearnedSkillAsync(rangedSkill).ConfigureAwait(false);
+
+        var config = new MuHelperSettings { HuntingRange = 8, BasicSkillId = rangedSkillId };
+        var clock = new ManualTimeProvider();
+        var handler = new CombatHandler(player, config, new MovementHandler(player, config), clock);
+        var navigator = new BotNavigator(player, clock);
+
+        var ring = new Point[]
+        {
+            new((byte)(excludedPos.X - 1), (byte)(excludedPos.Y - 1)),
+            new(excludedPos.X, (byte)(excludedPos.Y - 1)),
+            new((byte)(excludedPos.X + 1), (byte)(excludedPos.Y - 1)),
+            new((byte)(excludedPos.X - 1), excludedPos.Y),
+            new((byte)(excludedPos.X + 1), excludedPos.Y),
+            new((byte)(excludedPos.X - 1), (byte)(excludedPos.Y + 1)),
+            new(excludedPos.X, (byte)(excludedPos.Y + 1)),
+            new((byte)(excludedPos.X + 1), (byte)(excludedPos.Y + 1)),
+        };
+
+        foreach (var tile in ring)
+        {
+            map.Terrain.ApplyTerrainAttribute(tile.X, tile.Y, TerrainAttributeType.Blocked, true);
+        }
+
+        try
+        {
+            // Three failed approach attempts exclude the nearby monster in CombatHandler.
+            await handler.PerformAttackAsync().ConfigureAwait(false);
+            clock.Advance(TimeSpan.FromSeconds(1));
+            await handler.PerformAttackAsync().ConfigureAwait(false);
+            await handler.PerformAttackAsync().ConfigureAwait(false);
+            Assert.That(handler.IsTargetExcluded(excludedMonster.Id, clock.GetUtcNow().UtcDateTime), Is.True);
+
+            await navigator.EvaluateInsideMiniGameAsync(map, System.Threading.CancellationToken.None).ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(player.IsWalking, Is.True, "Bot must not stay waiting next to an excluded event target.");
+                Assert.That(player.WalkTarget.X, Is.GreaterThan(player.Position.X), "Bot should travel toward the non-excluded event target to the east.");
+            });
+        }
+        finally
+        {
+            foreach (var tile in ring)
+            {
+                map.Terrain.ApplyTerrainAttribute(tile.X, tile.Y, TerrainAttributeType.Blocked, false);
+            }
+        }
+    }
+
+    /// <summary>
     /// Lightweight measurement test for target-choice latency with 50 bots.
     /// Run with: <c>dotnet test --filter Benchmark_TargetSelectionWithFiftyBots_ReportsElapsedAsync</c>
     /// </summary>
