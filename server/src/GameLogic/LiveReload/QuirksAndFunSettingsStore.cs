@@ -269,7 +269,7 @@ public static class QuirksAndFunSettingsStore
     /// <returns><see langword="true"/> if migration ran and persisted its mark; <see langword="false"/> if skipped or failed.</returns>
     public static async ValueTask<bool> TryMigrateClassicAutoPlayAtStartAsync(
         HNMO.DataModel.Configuration.GameConfiguration gameConfiguration,
-        Func<ValueTask>? persistAsync = null,
+        Func<HNMO.PlugIns.PlugInConfiguration, ValueTask<bool>>? persistRowAsync = null,
         string? quirksFilePath = null,
         bool? isClassicOverride = null)
     {
@@ -288,12 +288,14 @@ public static class QuirksAndFunSettingsStore
             {
                 try
                 {
-                    doc = JsonSerializer.Deserialize<QuirksAndFunPersistedDocument>(File.ReadAllText(path), ReadJsonOptions)
-                        ?? new QuirksAndFunPersistedDocument();
+                    var text = File.ReadAllText(path);
+                    doc = JsonSerializer.Deserialize<QuirksAndFunPersistedDocument>(text, ReadJsonOptions)
+                        ?? throw new JsonException("quirks-and-fun.json deserialized to null.");
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
                 {
-                    doc = new QuirksAndFunPersistedDocument();
+                    // Never overwrite an unreadable or corrupt quirks file.
+                    return false;
                 }
             }
             else
@@ -339,13 +341,25 @@ public static class QuirksAndFunSettingsStore
 
             if (!row.IsActive || parsedCfg?.Enabled is not true)
             {
-                row.IsActive = true;
-                var updated = parsedCfg ?? new HNMO.GameLogic.MuHelper.MuHelperConfiguration();
-                updated.Enabled = true;
-                row.CustomConfiguration = JsonSerializer.Serialize(updated, WriteJsonOptions);
-                if (persistAsync is not null)
+                var updatedJson = SetEnabledInConfigurationJson(row.CustomConfiguration, parsedCfg);
+                if (persistRowAsync is not null)
                 {
-                    await persistAsync().ConfigureAwait(false);
+                    var prevActive = row.IsActive;
+                    var prevJson = row.CustomConfiguration;
+                    row.IsActive = true;
+                    row.CustomConfiguration = updatedJson;
+                    var persisted = await persistRowAsync(row).ConfigureAwait(false);
+                    if (!persisted)
+                    {
+                        row.IsActive = prevActive;
+                        row.CustomConfiguration = prevJson;
+                        return false;
+                    }
+                }
+                else
+                {
+                    row.IsActive = true;
+                    row.CustomConfiguration = updatedJson;
                 }
             }
         }
@@ -378,6 +392,38 @@ public static class QuirksAndFunSettingsStore
 
         InvalidateCache();
         return true;
+    }
+
+    private static string SetEnabledInConfigurationJson(
+        string? existingJson,
+        HNMO.GameLogic.MuHelper.MuHelperConfiguration? parsedCfg)
+    {
+        if (!string.IsNullOrWhiteSpace(existingJson))
+        {
+            try
+            {
+                if (System.Text.Json.Nodes.JsonNode.Parse(existingJson) is System.Text.Json.Nodes.JsonObject obj)
+                {
+                    if (obj.ContainsKey("enabled"))
+                    {
+                        obj["enabled"] = true;
+                    }
+                    else
+                    {
+                        obj["Enabled"] = true;
+                    }
+
+                    return obj.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+                }
+            }
+            catch (JsonException)
+            {
+            }
+        }
+
+        var updated = parsedCfg ?? new HNMO.GameLogic.MuHelper.MuHelperConfiguration();
+        updated.Enabled = true;
+        return JsonSerializer.Serialize(updated, new JsonSerializerOptions { WriteIndented = true });
     }
 
     private static (bool Exists, long WriteTicks, long Length) ProbeFile(string path)

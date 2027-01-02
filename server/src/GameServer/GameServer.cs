@@ -217,10 +217,19 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
             {
                 await HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.TryMigrateClassicAutoPlayAtStartAsync(
                     this._gameContext.Configuration,
-                    persistAsync: async () =>
+                    persistRowAsync: async updatedRow =>
                     {
                         using var context = this._gameContext.PersistenceContextProvider.CreateNewConfigurationContext();
-                        await context.SaveChangesAsync().ConfigureAwait(false);
+                        var dbConfig = (await context.GetAsync<HNMO.DataModel.Configuration.GameConfiguration>().ConfigureAwait(false)).FirstOrDefault();
+                        var dbRow = dbConfig?.PlugInConfigurations.FirstOrDefault(c => c.TypeId == updatedRow.TypeId);
+                        if (dbRow is null)
+                        {
+                            return false;
+                        }
+
+                        dbRow.IsActive = updatedRow.IsActive;
+                        dbRow.CustomConfiguration = updatedRow.CustomConfiguration;
+                        return await context.SaveChangesAsync().ConfigureAwait(false);
                     }).ConfigureAwait(false);
             }
             catch (Exception ex)

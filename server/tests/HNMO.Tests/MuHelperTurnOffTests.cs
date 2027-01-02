@@ -404,10 +404,10 @@ public class MuHelperTurnOffTests
             // Note: Hub quirks gate is not consulted (simulates quirks closed by Hub).
             var migrated = await HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.TryMigrateClassicAutoPlayAtStartAsync(
                 gameConfig,
-                persistAsync: () =>
+                persistRowAsync: _ =>
                 {
                     persistCalls++;
-                    return ValueTask.CompletedTask;
+                    return ValueTask.FromResult(true);
                 },
                 quirksFilePath: quirksPath,
                 isClassicOverride: true).ConfigureAwait(false);
@@ -436,6 +436,36 @@ public class MuHelperTurnOffTests
                 isClassicOverride: true).ConfigureAwait(false);
             Assert.That(secondRun, Is.False);
             Assert.That(row.IsActive, Is.False);
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(tempDir))
+            {
+                System.IO.Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>Verifies an unreadable/corrupt quirks-and-fun.json is never overwritten by the startup migration.</summary>
+    [Test]
+    public async ValueTask ClassicAutoPlayStartMigration_DoesNotOverwriteUnreadableQuirksFileAsync()
+    {
+        var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-c97-corrupt-{Guid.NewGuid():N}");
+        System.IO.Directory.CreateDirectory(tempDir);
+        var quirksPath = System.IO.Path.Combine(tempDir, "quirks-and-fun.json");
+        try
+        {
+            const string corruptContent = "{ not valid json !!!";
+            System.IO.File.WriteAllText(quirksPath, corruptContent);
+            var gameConfig = new GameConfiguration();
+
+            var migrated = await HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.TryMigrateClassicAutoPlayAtStartAsync(
+                gameConfig,
+                quirksFilePath: quirksPath,
+                isClassicOverride: true).ConfigureAwait(false);
+
+            Assert.That(migrated, Is.False);
+            Assert.That(System.IO.File.ReadAllText(quirksPath), Is.EqualTo(corruptContent));
         }
         finally
         {
