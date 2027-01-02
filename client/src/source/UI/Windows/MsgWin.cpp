@@ -492,6 +492,7 @@ void CMsgWin::ManageOKClick()
     case RECEIVE_LOG_IN_FAIL_VERSION:
     case MESSAGE_SERVER_LOST:
         Core::Platform::ClearOneTimeLoginTicket();
+        RequestDirectClose();
         ::PostMessage(g_hWnd, WM_CLOSE, 0, 0);
         break;
     case RECEIVE_LOG_IN_FAIL_ERROR:
@@ -547,6 +548,7 @@ void CMsgWin::ManageCancelClick()
 {
     if (m_nMsgCode == MESSAGE_SERVER_LOST_RECONNECT)
     {
+        RequestDirectClose();
         ::PostMessage(g_hWnd, WM_CLOSE, 0, 0);
     }
 
