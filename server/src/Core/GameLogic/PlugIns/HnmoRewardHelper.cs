@@ -56,6 +56,9 @@ internal enum RewardGrantOutcome
 
     /// <summary>Saving returned an unknown outcome; state may already have been persisted.</summary>
     SaveUnknown,
+
+    /// <summary>Items and/or Zen were delivered while the shop/coin minting is off; coins remain waiting alone.</summary>
+    GoodsGrantedCoinsWaiting,
 }
 
 /// <summary>Shared helpers for granting HNMO Zen, coin grants (unique-reference), and item rewards plus time zone resolution.</summary>
@@ -287,7 +290,8 @@ internal static class HnmoRewardHelper
             }
 
             CashShopCoinGrant? grant = null;
-            if (coins > 0)
+            var coinsWaitingShopOff = coins > 0 && CashShopFeaturePlugIn.GetSettings(player.GameContext)?.CoinMintingLocked is true;
+            if (coins > 0 && !coinsWaitingShopOff)
             {
                 var account = player.Account!;
                 var grantRef = string.IsNullOrWhiteSpace(coinReference) ? Guid.NewGuid().ToString("N") : coinReference.Trim();
@@ -322,7 +326,7 @@ internal static class HnmoRewardHelper
                     return RewardGrantOutcome.SaveUnknown;
                 }
             }
-            else
+            else if (addedItems.Count > 0 || addedZen)
             {
                 var saved = await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
                 if (saved is not true)
@@ -350,6 +354,16 @@ internal static class HnmoRewardHelper
             {
                 player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(stored));
                 ItemExpirySender.QueueItemExpiry(player, stored);
+            }
+
+            if (coinsWaitingShopOff)
+            {
+                if (addedItems.Count > 0 || addedZen)
+                {
+                    ActivityLogEmitter.EmitGrant(player, zen, 0, coinType, ActivityLogEmitter.SnapshotMany(addedItems), coinReason);
+                }
+
+                return RewardGrantOutcome.GoodsGrantedCoinsWaiting;
             }
 
             ActivityLogEmitter.EmitGrant(player, zen, coins, coinType, ActivityLogEmitter.SnapshotMany(addedItems), coinReason);
