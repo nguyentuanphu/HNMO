@@ -39,6 +39,11 @@ public class VipManagerPageTests
     private PlugInConfiguration _plugin = null!;
     private Account _account = null!;
     private InMemoryAdminAuditRepository _audit = null!;
+    private InMemoryPersistenceContextProvider _provider = null!;
+    private Mock<IDataSource<GameConfiguration>> _source = null!;
+    private PlugInManager _manager = null!;
+    private AdminChangeConfirmation _confirmations = null!;
+    private AdminOperationExecutor _executor = null!;
     private readonly List<ActivityLogEntry> _activities = [];
 
     /// <summary>Creates the page's real service graph without a server, disk state or network SMTP dependency.</summary>
@@ -49,6 +54,7 @@ public class VipManagerPageTests
         this._previousCulture = CultureInfo.CurrentUICulture;
         this._previousResource = Resources.Culture;
         var provider = new InMemoryPersistenceContextProvider();
+        this._provider = provider;
         using var setup = provider.CreateNewContext();
         var game = setup.CreateNew<GameConfiguration>();
         foreach (var definition in new[] { Stats.IsVip, Stats.BonusExperienceRate, Stats.MoneyAmountRate })
@@ -68,15 +74,19 @@ public class VipManagerPageTests
         this._account.WCoinC = 1000;
         await players.SaveChangesAsync().ConfigureAwait(false);
         var source = new Mock<IDataSource<GameConfiguration>>();
+        this._source = source;
         source.Setup(value => value.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(game);
         var login = new Mock<ILoginServer>();
         login.Setup(value => value.TryReserveAccountAsync("ann", It.IsAny<int>())).ReturnsAsync(true);
         login.Setup(value => value.ReleaseAccountReservationAsync("ann", It.IsAny<int>())).Returns(ValueTask.CompletedTask);
         this._audit = new();
         var executor = AdminOperationTestServices.CreateExecutor(audit: this._audit);
+        this._executor = executor;
         var confirmations = new AdminChangeConfirmation(TimeProvider.System);
+        this._confirmations = confirmations;
         var settings = new AdminWriteSettings { ReadOnly = false };
         var manager = new PlugInManager([], NullLoggerFactory.Instance, null, null);
+        this._manager = manager;
         manager.RegisterPlugIn<IPlayerStateChangedPlugIn, VipPlugIn>();
         var plugins = new PluginWriteOperations(provider, source.Object, manager, executor, confirmations, settings);
         this._activities.Clear();
@@ -173,6 +183,62 @@ public class VipManagerPageTests
     [Test]
     public void RequiresAdministrator()
         => Assert.That(typeof(VipManager).GetCustomAttributes(typeof(AuthorizeAttribute), true).Cast<AuthorizeAttribute>().Select(attribute => attribute.Policy), Does.Contain(AdminPolicies.Administrator));
+
+    /// <summary>Starting from an inactive VIP plug-in, checking enable and saving activates it through the real PluginWriteOperations service.</summary>
+    [Test]
+    public void ActivatesInactiveVipPlugInThroughRealPluginService()
+    {
+        this._plugin.IsActive = false;
+        this._plugin.SetConfiguration(new VipConfiguration { Enabled = false }, null);
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        Resources.Culture = CultureInfo.CurrentUICulture;
+
+        var page = this._context.Render<VipManager>();
+        page.WaitForAssertion(() => Assert.That(page.FindAll("#vip-enabled"), Has.Count.EqualTo(1)));
+        Assert.That(page.Find("#vip-account").Closest("fieldset")!.HasAttribute("disabled"), Is.True);
+
+        page.Find("#vip-enabled").Change(true);
+        page.Find("#vip-save").Click();
+
+        page.WaitForAssertion(() => Assert.That(this._plugin.IsActive, Is.True));
+        Assert.That(this._plugin.GetConfiguration<VipConfiguration>(null)!.Enabled, Is.True);
+        page.WaitForAssertion(() => Assert.That(page.Find("#vip-status-message").TextContent, Is.EqualTo(Resources.VipManagerSaved)));
+        Assert.That(page.Find("#vip-account").Closest("fieldset")!.HasAttribute("disabled"), Is.False);
+    }
+
+    /// <summary>On a Realm host, saving changed VIP settings surfaces the real Forbidden message instead of the generic unavailable error.</summary>
+    [Test]
+    public void ShowsRealForbiddenMessageOnRealmHostInsteadOfUnavailable()
+    {
+        this._plugin.IsActive = false;
+        this._plugin.SetConfiguration(new VipConfiguration { Enabled = false }, null);
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        Resources.Culture = CultureInfo.CurrentUICulture;
+
+        var realmPlugins = new PluginWriteOperations(
+            this._provider,
+            this._source.Object,
+            this._manager,
+            this._executor,
+            this._confirmations,
+            new AdminWriteSettings { ReadOnly = false, HostMode = HnmoHostMode.Realm });
+        using var realmContext = new BunitContext();
+        realmContext.Services.AddLogging();
+        realmContext.Services.AddSingleton<IPersistenceContextProvider>(this._provider);
+        realmContext.Services.AddSingleton(realmPlugins);
+        realmContext.Services.AddSingleton(this._context.Services.GetRequiredService<VipAdminOperations>());
+        realmContext.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+        var page = realmContext.Render<VipManager>();
+        page.WaitForAssertion(() => Assert.That(page.FindAll("#vip-enabled"), Has.Count.EqualTo(1)));
+
+        page.Find("#vip-enabled").Change(true);
+        page.Find("#vip-save").Click();
+
+        page.WaitForAssertion(() => Assert.That(page.Find("#vip-status-message").TextContent, Does.Contain("Shared Host")));
+        Assert.That(page.Find("#vip-status-message").TextContent, Is.Not.EqualTo(Resources.VipManagerUnavailable));
+        Assert.That(this._plugin.IsActive, Is.False);
+    }
 
     /// <summary>VIP Audit log displays capped (max 250), paginated (25/page), and filterable entries from <see cref="VipState.Audit"/>.</summary>
     [Test]
