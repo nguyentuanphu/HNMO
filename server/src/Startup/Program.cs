@@ -1403,9 +1403,10 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             .AddTransient<ReferenceHandler, ByDataSourceReferenceHandler>(provider =>
             {
                 var persistenceContextProvider = provider.GetService<IPersistenceContextProvider>();
-                var dataSource = new GameConfigurationDataSource(
-                    provider.GetService<ILogger<GameConfigurationDataSource>>()!,
-                    persistenceContextProvider!);
+                var dataSource = provider.GetService<IDataSource<GameConfiguration>>()
+                    ?? new GameConfigurationDataSource(
+                        provider.GetService<ILogger<GameConfigurationDataSource>>()!,
+                        persistenceContextProvider!);
                 using var configurationContext = persistenceContextProvider!.CreateNewConfigurationContext();
                 var configId = configurationContext.GetDefaultGameConfigurationIdAsync(default).AsTask().WaitAndUnwrapException();
                 if (configId is { } gameConfigurationId)
