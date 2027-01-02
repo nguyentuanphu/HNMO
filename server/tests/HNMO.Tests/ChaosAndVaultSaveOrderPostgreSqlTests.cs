@@ -1,0 +1,118 @@
+// <copyright file="ChaosAndVaultSaveOrderPostgreSqlTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Tests;
+
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using HNMO.GameLogic;
+using HNMO.GameLogic.PlayerActions.Vault;
+using HNMO.GameLogic.Views.Vault;
+using HNMO.GameServer.MessageHandler.Vault;
+using HNMO.Network.Packets.ClientToServer;
+using Moq;
+using NUnit.Framework;
+
+/// <summary>
+/// Real-PostgreSQL verification that vault PIN set/remove and vault Zen moves save before reporting success,
+/// and return failure (never hardcoded <c>true</c>) when the vault is locked or the move is refused.
+/// Needs <c>HNMO_TEST_POSTGRES</c> (see <see cref="PlayerPostgreSqlTestBase"/>).
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+internal sealed class ChaosAndVaultSaveOrderPostgreSqlTests : PlayerPostgreSqlTestBase
+{
+    private static byte[] BuildVaultMoneyPacket(VaultMoveMoneyRequest.VaultMoneyMoveDirection direction, uint amount)
+    {
+        var packet = new byte[VaultMoveMoneyRequest.Length];
+        packet[0] = 0xC1;
+        packet[1] = (byte)VaultMoveMoneyRequest.Length;
+        packet[2] = VaultMoveMoneyRequest.Code;
+        packet[3] = (byte)direction;
+        BitConverter.GetBytes(amount).CopyTo(packet, 4);
+        return packet;
+    }
+
+    private static void OpenVaultInMemory(Player player)
+    {
+        player.Account!.Vault ??= player.PersistenceContext.CreateNew<HNMO.DataModel.Entities.ItemStorage>();
+        player.Vault = new Storage(HNMO.GameLogic.InventoryConstants.WarehouseSize, player.Account.Vault, throwOnOverflow: false);
+    }
+
+    [Test]
+    public async Task VaultMoney_LockedWithdrawReportsFalse_AndDepositPersistsOnReloadAsync()
+    {
+        var player = await this.LoadAsync("test1").ConfigureAwait(false);
+        await using var gameContext = (GameContext)player.GameContext;
+
+        var loginName = player.Account!.LoginName;
+        var characterName = player.SelectedCharacter!.Name;
+        OpenVaultInMemory(player);
+
+        var updates = new System.Collections.Generic.List<bool>();
+        var viewMock = new Mock<IUpdateVaultMoneyPlugIn>();
+        viewMock.Setup(v => v.UpdateVaultMoneyAsync(It.IsAny<bool>()))
+            .Callback<bool>(ok => updates.Add(ok))
+            .Returns(ValueTask.CompletedTask);
+        ((MockViewPlugInContainer)player.ViewPlugIns).RegisterPlugIn<IUpdateVaultMoneyPlugIn>(viewMock.Object);
+
+        var handler = new VaultMoneyHandlerPlugIn();
+
+        // 1. Deposit 500 Zen with real save.
+        var bagBefore = player.Money;
+        var vaultBefore = player.Account.Vault!.Money;
+        await handler.HandlePacketAsync(player, BuildVaultMoneyPacket(VaultMoveMoneyRequest.VaultMoneyMoveDirection.InventoryToVault, 500)).ConfigureAwait(false);
+        Assert.That(updates.Last(), Is.True);
+
+        // 2. Locked vault withdraw must answer FALSE (not hardcoded true).
+        player.IsVaultLocked = true;
+        await handler.HandlePacketAsync(player, BuildVaultMoneyPacket(VaultMoveMoneyRequest.VaultMoneyMoveDirection.VaultToInventory, 200)).ConfigureAwait(false);
+        Assert.That(updates.Last(), Is.False);
+
+        // 3. Fresh PostgreSQL reload confirms exact persisted Zen.
+        using var verifyContext = this.ContextProvider.CreateNewPlayerContext(this.Configuration);
+        var reloaded = await verifyContext.GetAccountByLoginNameAsync(loginName).ConfigureAwait(false);
+        Assert.That(reloaded, Is.Not.Null);
+        var reloadedChar = reloaded!.Characters.First(c => c.Name == characterName);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(reloadedChar.Inventory!.Money, Is.EqualTo(bagBefore - 500));
+            Assert.That(reloaded.Vault!.Money, Is.EqualTo(vaultBefore + 500));
+        });
+    }
+
+    [Test]
+    public async Task VaultPin_SetAndRemove_PersistImmediatelyBeforeReplyAsync()
+    {
+        var player = await this.LoadAsync("test2").ConfigureAwait(false);
+        await using var gameContext = (GameContext)player.GameContext;
+
+        var loginName = player.Account!.LoginName;
+        var plainPassword = "secret-password";
+        player.Account.PasswordHash = BCrypt.Net.BCrypt.HashPassword(plainPassword);
+        Assert.That(await player.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+        // Set PIN and immediately verify from a fresh PostgreSQL context without a later dialog-close save.
+        var setAction = new SetVaultPinAction();
+        await setAction.SetPinAsync(player, "4321", plainPassword).ConfigureAwait(false);
+
+        using (var verifyAfterSet = this.ContextProvider.CreateNewPlayerContext(this.Configuration))
+        {
+            var afterSet = await verifyAfterSet.GetAccountByLoginNameAsync(loginName).ConfigureAwait(false);
+            Assert.That(string.IsNullOrWhiteSpace(afterSet!.VaultPassword), Is.False, "PIN must be persisted right after SetPinAsync.");
+        }
+
+        // Remove PIN and immediately verify from a fresh PostgreSQL context.
+        var removeAction = new RemoveVaultPinAction();
+        await removeAction.RemovePinAsync(player, plainPassword).ConfigureAwait(false);
+
+        using (var verifyAfterRemove = this.ContextProvider.CreateNewPlayerContext(this.Configuration))
+        {
+            var afterRemove = await verifyAfterRemove.GetAccountByLoginNameAsync(loginName).ConfigureAwait(false);
+            Assert.That(string.IsNullOrEmpty(afterRemove!.VaultPassword), Is.True, "PIN removal must be persisted right after RemovePinAsync.");
+        }
+    }
+}

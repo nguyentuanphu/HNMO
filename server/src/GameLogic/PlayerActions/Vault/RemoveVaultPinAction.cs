@@ -20,8 +20,32 @@ public class RemoveVaultPinAction
     {
         if (player.Account is not null && BCrypt.Net.BCrypt.Verify(accountPassword, player.Account.PasswordHash))
         {
+            var previousPassword = player.Account.VaultPassword;
+            var previousLocked = player.IsVaultLocked;
             player.Account.VaultPassword = string.Empty;
             player.IsVaultLocked = false;
+
+            bool saved;
+            try
+            {
+                saved = await player.SaveProgressAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                player.Logger.LogError(ex, "Saving vault PIN removal failed for {Player}.", player.Name);
+                saved = false;
+            }
+
+            if (!saved)
+            {
+                player.Account.VaultPassword = previousPassword;
+                player.IsVaultLocked = previousLocked;
+                var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+                await player.ShowBlueMessageAsync(isVi ? "Không thể lưu việc xoá mã PIN rương đồ. Vui lòng thử lại." : "Could not save removing the vault PIN. Please try again.").ConfigureAwait(false);
+                await player.InvokeViewPlugInAsync<IShowVaultLockChangeResponse>(p => p.ShowResponseAsync(VaultLockChangeResult.RemovePinFailedByWrongPassword)).ConfigureAwait(false);
+                return;
+            }
+
             await player.InvokeViewPlugInAsync<IUpdateVaultStatePlugIn>(p => p.UpdateStateAsync()).ConfigureAwait(false);
         }
         else

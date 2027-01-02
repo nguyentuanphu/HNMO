@@ -73,6 +73,28 @@ public class ItemCraftAction
             result = (CraftingResult.LackingMixItems, null);
         }
 
+        // Persist the mix result before telling the player "Success", logging, or broadcasting server-wide.
+        bool saved;
+        try
+        {
+            saved = await player.SaveProgressAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            player.Logger.LogError(ex, "Saving chaos mix {Crafting} failed for {Player}.", crafting.Name, player.Name);
+            saved = false;
+        }
+
+        if (!saved)
+        {
+            var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            await player.ShowBlueMessageAsync(isVi
+                ? "Không thể lưu kết quả ép đồ. Vui lòng mở lại game để kiểm tra vật phẩm."
+                : "Could not save the mix result. Please reopen the game to check your items.").ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<IShowItemCraftingResultPlugIn>(p => p.ShowResultAsync(CraftingResult.LackingMixItems, null)).ConfigureAwait(false);
+            return;
+        }
+
         if (player.GameContext.PlugInManager.GetPlugInPoint<IItemCraftedPlugIn>() is { } craftedPlugIns)
         {
             await craftedPlugIns.ItemCraftedAsync(player, result.Item1).ConfigureAwait(false);

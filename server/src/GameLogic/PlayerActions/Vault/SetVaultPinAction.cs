@@ -27,10 +27,32 @@ public class SetVaultPinAction
 
         if (BCrypt.Net.BCrypt.Verify(accountPassword, player.Account.PasswordHash))
         {
+            var previousPassword = player.Account.VaultPassword;
             // HNMO's account safety: the PIN is kept hashed; setting it counts as entered.
             player.Account.VaultPassword = int.TryParse(newPin, out var number) && PlugIns.AccountSafety.AccountSafetyEngine.PinOf(number) is { } normalized
                 ? PlugIns.AccountSafety.AccountSafetyEngine.HashPin(normalized)
                 : newPin;
+
+            bool saved;
+            try
+            {
+                saved = await player.SaveProgressAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                player.Logger.LogError(ex, "Saving new vault PIN failed for {Player}.", player.Name);
+                saved = false;
+            }
+
+            if (!saved)
+            {
+                player.Account.VaultPassword = previousPassword;
+                var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+                await player.ShowBlueMessageAsync(isVi ? "Không thể lưu mã PIN rương đồ. Vui lòng thử lại." : "Could not save the vault PIN. Please try again.").ConfigureAwait(false);
+                await player.InvokeViewPlugInAsync<IShowVaultLockChangeResponse>(p => p.ShowResponseAsync(VaultLockChangeResult.SetPinFailedBecauseLock)).ConfigureAwait(false);
+                return;
+            }
+
             PlugIns.AccountSafety.AccountSafetyPlugIn.Get(player.GameContext)?.PinSetInGame(player);
             await player.InvokeViewPlugInAsync<IShowVaultLockChangeResponse>(p => p.ShowResponseAsync(VaultLockChangeResult.Unlocked)).ConfigureAwait(false);
         }

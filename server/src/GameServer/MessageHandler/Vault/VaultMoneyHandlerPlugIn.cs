@@ -35,24 +35,53 @@ internal class VaultMoneyHandlerPlugIn : IPacketHandlerPlugIn
         }
 
         VaultMoveMoneyRequest request = packet;
+        var prevBagMoney = player.Money;
+        var prevVaultMoney = player.Account?.Vault?.Money;
+        bool moved;
         switch (request.Direction)
         {
             case VaultMoveMoneyRequest.VaultMoneyMoveDirection.InventoryToVault:
-                player.TryDepositVaultMoney(request.Amount);
+                moved = player.TryDepositVaultMoney(request.Amount);
                 break;
             case VaultMoveMoneyRequest.VaultMoneyMoveDirection.VaultToInventory:
                 if (player.IsVaultLocked)
                 {
                     await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.TheVaultIsLocked)).ConfigureAwait(false);
-                    break;
+                    await player.InvokeViewPlugInAsync<IUpdateVaultMoneyPlugIn>(p => p.UpdateVaultMoneyAsync(false)).ConfigureAwait(false);
+                    return;
                 }
 
-                player.TryTakeVaultMoney(request.Amount);
+                moved = player.TryTakeVaultMoney(request.Amount);
                 break;
             default:
                 return;
         }
 
-        await player.InvokeViewPlugInAsync<IUpdateVaultMoneyPlugIn>(p => p.UpdateVaultMoneyAsync(true)).ConfigureAwait(false);
+        if (moved)
+        {
+            bool saved;
+            try
+            {
+                saved = await player.SaveProgressAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                player.Logger.LogError(ex, "Saving vault Zen move failed for {Player}.", player.Name);
+                saved = false;
+            }
+
+            if (!saved)
+            {
+                player.Money = prevBagMoney;
+                if (player.Account?.Vault is { } vault && prevVaultMoney is { } prevVault)
+                {
+                    vault.Money = prevVault;
+                }
+
+                moved = false;
+            }
+        }
+
+        await player.InvokeViewPlugInAsync<IUpdateVaultMoneyPlugIn>(p => p.UpdateVaultMoneyAsync(moved)).ConfigureAwait(false);
     }
 }
