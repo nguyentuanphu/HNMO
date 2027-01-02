@@ -250,6 +250,10 @@ test('vps-preflight scripts use expected line endings, EN/VI copy, Classic +300 
 });
 
 test('vps-preflight.sh fixture tests: bash syntax, EN/VI help, Classic +300, i273 backup zip, and exit codes 0/1/2', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('vps-preflight.sh is Linux-only (Git Bash prepends /ucrt64/bin ahead of PATH stubs); Windows uses vps-preflight.ps1');
+    return;
+  }
   const bash = findBashExecutable();
   if (!bash) {
     t.skip('GNU bash is not installed on this host');
