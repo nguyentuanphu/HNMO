@@ -17,11 +17,8 @@ import { syncSeasonNineLook } from './seasonNineLook.js';
 
 const PANEL_LAYOUT_CSS = `
 .hnmo-pv-box {
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 46px;
-  z-index: 4;
+  position: relative;
+  margin: 4px 2px 6px;
   padding: 5px 6px;
   font-size: 10px;
   line-height: 1.3;

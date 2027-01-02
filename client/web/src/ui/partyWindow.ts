@@ -30,7 +30,7 @@ interface PartyInfoModel extends RmlModel {
 }
 
 /** One line each, made smaller when it is too long (fitOverflowingLines), instead of a second line on the text below. */
-const WEB_CSS = '.party-name, .party-map, .party-coord, .party-hp-text { white-space: nowrap; }';
+const WEB_CSS = '.party-name, .party-map, .party-coord, .party-hp-text { white-space: nowrap; } .party-list { bottom: 24px; overflow-y: auto; overflow-x: hidden; }';
 
 const PANEL_WIDTH = 190; // the docked windows' width (PARTY_INFO_WINDOW_WIDTH)
 
@@ -116,7 +116,7 @@ export class PartyWindow {
       panel.addEventListener('pointerdown', (event) => event.stopPropagation());
       if (this.options.voice) {
         this.voicePanel = new PartyVoicePanel(this.options.voice);
-        this.voicePanel.mount(panel);
+        this.voicePanel.mount(doc.$('.party-list') ?? panel);
       }
     }
     this.stop = this.options.party.onChange(() => this.refresh());
