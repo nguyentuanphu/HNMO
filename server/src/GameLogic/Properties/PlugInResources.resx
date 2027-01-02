@@ -3214,6 +3214,12 @@
   <data name="EngagementPlugIn_Description" xml:space="preserve">
     <value>Hub-gated Daily Quests, Free Pass, and Weekly Rankings.</value>
   </data>
+  <data name="HnmoDropGuideHandlerPlugIn_Name" xml:space="preserve">
+    <value>Drop guide</value>
+  </data>
+  <data name="HnmoDropGuideHandlerPlugIn_Description" xml:space="preserve">
+    <value>Answers a player who looks up where an item drops, from the settings of this server.</value>
+  </data>
   <data name="HnmoAutoPlayPrefsHandlerPlugIn_Name" xml:space="preserve">
     <value>Auto Play preferences (F5 84/85)</value>
   </data>

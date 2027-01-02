@@ -25,7 +25,7 @@ using HNMO.PlugIns;
 /// backed strictly by the running server's live <see cref="GameConfiguration"/> (no static wiki tables).
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Drop Guide Handler", Description = "Answers in-game Drop Guide queries (F5 89 / F5 8A) from live GameConfiguration.")]
+[Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.HnmoDropGuideHandlerPlugIn_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.HnmoDropGuideHandlerPlugIn_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
 [Guid("B7A3F218-9E4C-4D62-8A1F-3C5E7B9D0412")]
 [MinimumClient(0, 0, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]
