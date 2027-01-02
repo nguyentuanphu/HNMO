@@ -231,6 +231,7 @@ else if (this._configuration is { } cfg)
                 {
                     <button type="button"
                             class="btn @(this._studioRealmKey == season.Item1 ? "btn-primary" : "btn-outline-secondary")"
+                            title="@L("Show the titles of this season", "Xem danh hiệu của season này")"
                             @onclick="() => this.SelectStudioRealm(season.Item1)">
                         @season.Item2
                     </button>
