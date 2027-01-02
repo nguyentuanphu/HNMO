@@ -63,6 +63,7 @@ public static class AdminNavAccess
         "accounts/{LoginName}/cash-shop",
         "config-updates",
         "create-host-account",
+        "custom-branding", // the old address of Brand & Identity, opens /brand
         "error",
         "hnmo-update",
         "host",
