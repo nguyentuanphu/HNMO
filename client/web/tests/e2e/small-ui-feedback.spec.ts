@@ -5,17 +5,23 @@ import { test, expect } from '@playwright/test';
 import { dismissOnboarding, enterWorld, expectNoPageErrors, moveAndLand } from './helpers.js';
 
 interface UiFeedbackGame {
-  hero: { cell: { x: number; y: number } };
+  hero: { name: string; cell: { x: number; y: number } };
   ground: { namesShown: boolean };
   mapNumber: number;
-  online: { walkTo(cell: { x: number; y: number }): boolean; talkTo(c: unknown): void; characters: Map<number, { name: string }> };
+  online: {
+    hero: { cell: { x: number; y: number } };
+    cellNextTo(cell: { x: number; y: number }): { x: number; y: number } | null;
+    walkTo(cell: { x: number; y: number }): boolean;
+    talkTo(c: unknown): void;
+    characters: Map<number, { id: number; name: string }>;
+  };
   itemWindows: { askMoney(toVault: boolean): Promise<void>; closeAll(): void };
-  trade: { askGold(): Promise<void> };
+  trade: { isOpen: boolean; requestTrade(id: number): void; askGold(): Promise<void>; cancel(): void };
   connection: { dispatch(bytes: Uint8Array): void };
 }
 
-test('vault and trade zen in-game dialogs and Alt ground-names toggle', async ({ page }) => {
-  test.setTimeout(3 * 60_000);
+test('vault and trade zen in-game dialogs and Alt ground-names toggle', async ({ page, browser }) => {
+  test.setTimeout(5 * 60_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
 
@@ -52,12 +58,45 @@ test('vault and trade zen in-game dialogs and Alt ground-names toggle', async ({
   await expect(page.locator('.vault-zen-dialog')).toHaveCount(0);
   await page.evaluate(() => { (window as unknown as { __game: UiFeedbackGame }).__game.itemWindows.closeAll(); });
 
-  // 9b. Trade zen uses .trade-zen-dialog instead of browser prompt()
-  await page.evaluate(() => { void (window as unknown as { __game: UiFeedbackGame }).__game.trade.askGold(); });
-  await expect(page.locator('.trade-zen-dialog #panel')).toBeVisible({ timeout: 30_000 });
-  expect(promptCalled).toBe(false);
-  await page.locator('.trade-zen-dialog #gcd_btn_cancel').click();
-  await expect(page.locator('.trade-zen-dialog')).toHaveCount(0);
+  // 9b. Trade zen uses .trade-zen-dialog instead of browser prompt() (open a real trade between test0 and test1 first,
+  // since askGold() requires an open trade since 6914d0eca).
+  const peerCtx = await browser.newContext();
+  try {
+    const peer = await peerCtx.newPage();
+    await enterWorld(peer, 'test1');
+    await dismissOnboarding(peer);
+    const peerOnLorencia = await peer.evaluate(() => (window as unknown as { __game: UiFeedbackGame }).__game.mapNumber === 0);
+    if (!peerOnLorencia) await moveAndLand(peer, 'lorencia');
+    const nameB = await peer.evaluate(() => (window as unknown as { __game: UiFeedbackGame }).__game.hero.name);
+    const idOfB = () => page.evaluate((n) => {
+      for (const c of (window as unknown as { __game: UiFeedbackGame }).__game.online.characters.values()) {
+        if (c.name === n) return c.id;
+      }
+      return null;
+    }, nameB);
+    await expect(async () => {
+      const at = await page.evaluate(() => ({ ...(window as unknown as { __game: UiFeedbackGame }).__game.online.hero.cell }));
+      await peer.evaluate((cell) => {
+        const o = (window as unknown as { __game: UiFeedbackGame }).__game.online;
+        const n = o.cellNextTo(cell);
+        if (n) o.walkTo(n);
+      }, at);
+      await expect.poll(idOfB, { timeout: 30_000 }).not.toBeNull();
+    }).toPass({ timeout: 120_000 });
+    await page.evaluate((id) => (window as unknown as { __game: UiFeedbackGame }).__game.trade.requestTrade(id), (await idOfB())!);
+    await peer.click('.confirm-dialog .confirm-ok', { timeout: 60_000 });
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __game: UiFeedbackGame }).__game.trade.isOpen), { timeout: 30_000 }).toBe(true);
+
+    await page.evaluate(() => { void (window as unknown as { __game: UiFeedbackGame }).__game.trade.askGold(); });
+    await expect(page.locator('.trade-zen-dialog #panel')).toBeVisible({ timeout: 30_000 });
+    expect(promptCalled).toBe(false);
+    await page.locator('.trade-zen-dialog #gcd_btn_cancel').click();
+    await expect(page.locator('.trade-zen-dialog')).toHaveCount(0);
+    await page.evaluate(() => { (window as unknown as { __game: UiFeedbackGame }).__game.trade.cancel(); });
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __game: UiFeedbackGame }).__game.trade.isOpen), { timeout: 30_000 }).toBe(false);
+  } finally {
+    await peerCtx.close().catch(() => undefined);
+  }
 
   // 10. Alt alone toggles always-show names; Alt+Z chord does NOT toggle them
   await page.evaluate(async () => {

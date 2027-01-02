@@ -75,7 +75,7 @@ public static class PlayerMoneyExtensions
     /// <param name="player">The player.</param>
     /// <param name="value">The value that should be moved to the vault.</param>
     /// <returns><c>True</c>, if the player inventory had enough money to move; Otherwise, <c>false</c>.</returns>
-    public static bool TryDepositVaultMoney(this Player player, uint value)
+    public static bool TryDepositVaultMoney(this Player player, uint value, bool recordLog = true)
     {
         if (player.Vault is null)
         {
@@ -91,7 +91,7 @@ public static class PlayerMoneyExtensions
 
         if (player.TryRemoveMoney((int)value))
         {
-            return player.Vault.TryAddMoney((int)value) && RecordVaultZen(player, -(long)value);
+            return player.Vault.TryAddMoney((int)value) && (!recordLog || RecordVaultZen(player, -(long)value));
         }
 
         return false;
@@ -103,7 +103,7 @@ public static class PlayerMoneyExtensions
     /// <param name="player">The player.</param>
     /// <param name="value">The value that should be retrieved from the vault.</param>
     /// <returns><c>True</c>, if the vault is not locked, had enough money to move and player inventory isn't maximum; Otherwise, <c>false</c>.</returns>
-    public static bool TryTakeVaultMoney(this Player player, uint value)
+    public static bool TryTakeVaultMoney(this Player player, uint value, bool recordLog = true)
     {
         if (player.Vault is null || player.IsVaultLocked)
         {
@@ -119,7 +119,7 @@ public static class PlayerMoneyExtensions
 
         if (player.Vault.TryRemoveMoney((int)value))
         {
-            return player.TryAddMoney((int)value) && RecordVaultZen(player, value);
+            return player.TryAddMoney((int)value) && (!recordLog || RecordVaultZen(player, value));
         }
 
         return false;

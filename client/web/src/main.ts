@@ -145,7 +145,7 @@ import { QuickCommandWindow } from './ui/quickCommandWindow.js';
 import { MiniMap } from './ui/miniMap.js';
 import { SysMenu, WindowMenu } from './ui/menuWindows.js';
 import { isNewSkill, playNewSkillEffect } from './game/newSkills.js';
-import { inChaosCastle, PlayerActions } from './game/combatLook.js';
+import { BowType, equippedBowType, inChaosCastle, PlayerActions } from './game/combatLook.js';
 import { installTouchControls, LOBBY_STATE_EVENT } from './ui/touchControls.js';
 import { installWindowFold } from './ui/windowFold.js';
 import { loadAutoLootFilter, MobileHud } from './ui/mobileHud.js';
@@ -3329,6 +3329,22 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     message: (text) => chat.add(text, 'system'),
     lootFilter: () => loadAutoLootFilter(),
     allowAncient: () => currentSeason() !== 'classic',
+    isBlocked: (x, y) => {
+      const flags = state.world?.flags;
+      if (!flags || x < 0 || y < 0 || x >= TERRAIN_SIZE || y >= TERRAIN_SIZE) return true;
+      return (flags[y * TERRAIN_SIZE + x] & (TerrainFlag.NOMOVE | TerrainFlag.NOGROUND)) !== 0;
+    },
+    isWall: (x, y) => {
+      const flags = state.world?.flags;
+      if (!flags || x < 0 || y < 0 || x >= TERRAIN_SIZE || y >= TERRAIN_SIZE) return true;
+      return (flags[y * TERRAIN_SIZE + x] & TerrainFlag.NOMOVE) !== 0;
+    },
+    isRanged: () => {
+      const bow = equippedBowType({ rightHand: inventory.items.get(0) ?? null, leftHand: inventory.items.get(1) ?? null });
+      if (bow !== BowType.NONE) return true;
+      const attackSkill = autoPlayConfig.skills.find((s) => s > 0 && helperBuffOf(s) === null);
+      return attackSkill ? (skillInfo(attackSkill)?.distance ?? 0) > 2 : false;
+    },
   });
   // The settings: the desktop's defaults until the server's copy arrives (MuHelperConfigurationData).
   let autoPlayConfig: AutoPlayConfig = initialAutoPlayConfig();

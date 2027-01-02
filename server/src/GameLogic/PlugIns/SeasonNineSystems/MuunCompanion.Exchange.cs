@@ -70,7 +70,8 @@ public sealed partial class MuunCompanion
     /// <returns>A task.</returns>
     public async ValueTask ExchangeAsync(Player player, byte option, Guid? operationId)
     {
-        if (!await this.EnsureOnAsync(player).ConfigureAwait(false))
+        if (!await this.EnsureOnAsync(player).ConfigureAwait(false)
+            || await this.RefuseIfWindowOpenAsync(player).ConfigureAwait(false))
         {
             return;
         }

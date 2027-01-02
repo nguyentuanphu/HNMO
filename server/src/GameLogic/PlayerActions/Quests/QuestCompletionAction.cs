@@ -285,7 +285,10 @@ public class QuestCompletionAction
                         member.Rank = gensConfig.GetRank(member.Contribution, member.RankingPosition);
                     }
 
-                    await player.SaveProgressAsync().ConfigureAwait(false);
+                    if (player.IsEveryItemStored)
+                    {
+                        await player.SaveProgressAsync().ConfigureAwait(false);
+                    }
                     return member.Contribution - previousContribution;
                 }).ConfigureAwait(false);
 
