@@ -275,7 +275,7 @@ namespace MUHelper
             m_settings.potionsToBuy = 20;
             m_settings.useManaPotion = true;
             m_settings.manaThreshold = 30;
-            m_settings.manaPotionsToBuy = 15;
+            m_settings.manaPotionsToBuy = 10;
             m_settings.autoDepositJewels = true;
             m_settings.targetPriority = TargetPriority::Nearest;
             m_settings.prioritizeRareDrops = true;
@@ -283,26 +283,28 @@ namespace MUHelper
         case UltimatePreset::AfkFarm:
             m_settings.returnWhenBagFull = true;
             m_settings.returnWhenOutOfPotions = true;
-            m_settings.potionsToBuy = 30;
+            m_settings.potionsToBuy = 40;
             m_settings.sellJunk = true;
             m_settings.useManaPotion = true;
             m_settings.manaThreshold = 35;
-            m_settings.manaPotionsToBuy = 25;
+            m_settings.manaPotionsToBuy = 20;
             m_settings.useSdPotion = true;
             m_settings.sdThreshold = 40;
             m_settings.autoDepositJewels = true;
             m_settings.patrolEnabled = true;
+            m_settings.patrolIdleSeconds = 15;
+            m_settings.retreatHpPercent = 20;
             m_settings.autoReturnAfterDeath = true;
             break;
         case UltimatePreset::BossHunt:
             m_settings.useManaPotion = true;
             m_settings.manaThreshold = 40;
             m_settings.useSdPotion = true;
-            m_settings.sdThreshold = 55;
+            m_settings.sdThreshold = 50;
             m_settings.targetPriority = TargetPriority::AggroFirst;
             m_settings.prioritizeRareDrops = true;
             m_settings.bossFocus = true;
-            m_settings.retreatHpPercent = 20;
+            m_settings.retreatHpPercent = 15;
             break;
         case UltimatePreset::Custom:
         default:
