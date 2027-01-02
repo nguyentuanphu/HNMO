@@ -639,7 +639,7 @@ TEST_CASE("LiveEvents3dState maps spectate_pool_full to CapReached and timeout E
     win.Close(LiveEventError::None);
     win.UpdateFromState();
     CHECK(win.Model().showError);
-    CHECK(win.Model().statusMessage == en || win.Model().statusMessage == vi);
+    CHECK((win.Model().statusMessage == en || win.Model().statusMessage == vi));
 
     fetcher.CancelAndClear();
 }
