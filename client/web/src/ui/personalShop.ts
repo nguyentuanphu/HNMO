@@ -38,7 +38,7 @@ const SHOP_LOOK = `${gameButtonLook('#hnmo_offtrade_btn')}
   color: token(text-input); decorator: tiled-horizontal(hnmo-field-l, hnmo-field-m, hnmo-field-r);
 }
 /* In the Season 9 frame: beside its two buttons, on the same plates. */
-.s9-frame :is(#hnmo_shop_currency, #hnmo_offtrade_btn) { top: 235px; width: 72px; height: 29px; box-sizing: border-box; padding: 0 4px; font-size: 11px; line-height: 29px; text-align: center; border: 0; color: #d8c8a8; }
+.s9-frame :is(#hnmo_shop_currency, #hnmo_offtrade_btn) { top: 235px; width: 80px; height: 29px; box-sizing: border-box; padding: 0 4px; font-size: 11px; line-height: 29px; text-align: center; border: 0; color: #d8c8a8; }
 .s9-frame #hnmo_shop_currency { left: 20px; }
 .s9-frame #hnmo_offtrade_btn { right: 20px; }
 #hnmo_shop_currency option { color: #000000; }
