@@ -1702,22 +1702,25 @@ internal sealed class HostWindowForm : Form
 
     private void RefreshSetupPanelVisibility(bool forceShowForNewAccount = false)
     {
-        var showSetup = forceShowForNewAccount
+        var wantsSetup = forceShowForNewAccount
             || HostSetupFlow.ShouldShowSetupByItself(!this.NoHostAccount, this._setupCompleted)
             || this._setupOpenedFromSettings;
+        // Never show the embedded setup pane before HNMO is Ready: before Ready show only the progress card.
+        var showSetup = wantsSetup && this.HnmoUp;
         // Only when HNMO is ready, no interrupted restore waits, and the host account doesn't exist yet:
-        // otherwise startup progress, "Get my data back", and Stop/Restart must stay visible.
+        // otherwise "Get my data back" and Stop/Restart must stay visible.
         var fullWindowSetup = showSetup
             && this.NoHostAccount
             && this._setupPanel.IsWebViewAvailable
-            && this.HnmoUp
             && !this.HasInterruptedRestore;
+        var hideNoAccountCard = showSetup && this._setupPanel.IsWebViewAvailable;
         this._fullWindowSetupActive = fullWindowSetup;
         this._setupPanel.Visible = showSetup;
         this._headerPanel.Visible = !fullWindowSetup;
         this._bannersContainer.Visible = !fullWindowSetup;
         this._creditFooterPanel.Visible = !fullWindowSetup;
-        this._noAccountCard.Visible = this.NoHostAccount && !fullWindowSetup;
+        this._noAccountCard.Visible = this.NoHostAccount && !hideNoAccountCard;
+        this.UpdateStatusLine();
         if (!showSetup)
         {
             return;
@@ -1939,8 +1942,9 @@ internal sealed class HostWindowForm : Form
             };
         }
 
-        var stopEnabled = this.IsActionAllowed("stop-hnmo");
-        this._setupPanel.UpdateServerStatus(setupStatus, isError, isVi, stopEnabled);
+        // Show the setup bar's Stop button ONLY while the header's upper Stop button is hidden (full-window setup).
+        var showSetupStop = this._fullWindowSetupActive && this.IsActionAllowed("stop-hnmo");
+        this._setupPanel.UpdateServerStatus(setupStatus, isError, isVi, showSetupStop);
     }
 
     private void UpdateHeaderBadgeAndBanners()
@@ -2056,9 +2060,10 @@ internal sealed class HostWindowForm : Form
         this._interruptedRestoreText.Text = this.T(
             $"The seasons can't start now. Your data from before the restore ({TrayState.FormatOrDash(this._interruptedRestoreTime)}) is safe.",
             $"Hiện chưa bật được season nào. Dữ liệu trước khi khôi phục ({TrayState.FormatOrDash(this._interruptedRestoreTime)}) vẫn còn.");
-        this._noAccountCard.Visible = this.NoHostAccount && !this._fullWindowSetupActive;
+        var hideNoAccountCard = this._setupPanel.Visible && this._setupPanel.IsWebViewAvailable;
+        this._noAccountCard.Visible = this.NoHostAccount && !hideNoAccountCard;
         this._bannersContainer.Visible = !this._fullWindowSetupActive
-            && (this.HasInterruptedRestore || showStartup || relayWarning || this._countdownActive || this._hasActionError || this.NoHostAccount);
+            && (this.HasInterruptedRestore || showStartup || relayWarning || this._countdownActive || this._hasActionError || this._noAccountCard.Visible);
         var bw = this.BannerWidth();
         foreach (Control banner in this._bannersContainer.Controls)
         {

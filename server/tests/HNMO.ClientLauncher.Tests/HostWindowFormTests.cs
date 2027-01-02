@@ -2590,7 +2590,7 @@ public class HostWindowFormTests
         Assert.That(panel.ShouldRetryHostCookie(pageIsUnverified: true, t0.AddSeconds(12)), Is.True);
     }
 
-    /// <summary>Follow-up 2: while setup fills the window, one line shows starting/error state and the Stop button.</summary>
+    /// <summary>Before Ready, setup pane stays hidden; Stop inside the setup bar only shows while the header Stop button is hidden.</summary>
     [Test]
     public void HostWindowForm_SetupStatusBar_ShowsStartingErrorAndStopButton()
     {
@@ -2598,20 +2598,44 @@ public class HostWindowFormTests
         try
         {
             var setupPanel = GetPrivateField<HostSetupPanel>(form, "_setupPanel");
+            var headerPanel = GetPrivateField<Control>(form, "_headerPanel");
             var statusLabel = GetPrivateField<Label>(setupPanel, "_serverStatusLabel");
             var stopBtn = GetPrivateField<Button>(setupPanel, "_stopServerBtn");
+            var noAccountCard = GetPrivateField<Control>(form, "_noAccountCard");
+            var refresh = typeof(HostWindowForm).GetMethod("RefreshSetupPanelVisibility", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
+            typeof(HostSetupPanel).GetField("_webViewAvailable", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(setupPanel, true);
+
+            // Starting: setup pane stays hidden, header is visible -> no duplicate Stop button in setup bar.
             form.UpdateStatus(TrayStatus.Starting);
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: false));
+            refresh.Invoke(form, [false]);
+            Assert.That(setupPanel.Visible, Is.False);
+            Assert.That(headerPanel.Visible, Is.True);
             Assert.That(statusLabel.Text, Does.Contain("Starting"));
-            Assert.That(stopBtn.Enabled, Is.True);
+            Assert.That(stopBtn.Visible, Is.False);
 
+            // Error: setup pane stays hidden, header is visible -> no duplicate Stop button in setup bar.
             form.UpdateStatus(TrayStatus.Error);
+            refresh.Invoke(form, [false]);
+            Assert.That(setupPanel.Visible, Is.False);
             Assert.That(statusLabel.Text, Is.Not.Empty);
-            Assert.That(stopBtn.Enabled, Is.True);
+            Assert.That(stopBtn.Visible, Is.False);
 
+            // Ready with no host account -> full-window setup hides header and shows its own Stop button; noAccountCard stays hidden.
+            form.UpdateStatus(TrayStatus.Ready);
+            refresh.Invoke(form, [false]);
+            Assert.That(setupPanel.Visible, Is.True);
+            Assert.That(headerPanel.Visible, Is.False);
+            Assert.That(noAccountCard.Visible, Is.False);
+            Assert.That(stopBtn.Visible, Is.True);
+
+            // Stopped: setup pane hidden, Stop disabled/hidden.
             form.UpdateStatus(TrayStatus.Stopped);
+            refresh.Invoke(form, [false]);
+            Assert.That(setupPanel.Visible, Is.False);
             Assert.That(statusLabel.Text, Does.Contain("stopped"));
-            Assert.That(stopBtn.Enabled, Is.False);
+            Assert.That(stopBtn.Visible, Is.False);
         }
         finally
         {
