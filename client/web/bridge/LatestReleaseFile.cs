@@ -37,7 +37,7 @@ internal static class LatestReleaseFile
     public const string DefaultUrl = "https://download.hnmo.au/latest.json";
 
     /// <summary>
-    /// The environment variable for the host: "off" (or "none") turns the weekly check off. Another address is taken only
+    /// The environment variable for the host: "off" (or "none") turns the daily check off. Another address is taken only
     /// by a Debug build (tests); a Release build ignores any other value and reads the default address.
     /// </summary>
     public const string UrlVariableName = "HNMO_LATEST_URL";

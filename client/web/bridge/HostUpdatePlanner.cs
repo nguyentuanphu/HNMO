@@ -582,17 +582,31 @@ internal static class HostUpdatePlanner
             if (nowUtc >= deadline && nowUtc >= scheduled + Window)
             {
                 var missed = state.MissedWindows + 1;
-                if (missed >= 3)
+                if (missed >= 2)
                 {
-                    // Three or more quiet times were missed (counting the one that just passed) and the deadline passed:
-                    // schedule during the current session after the normal lead notice so it installs on day 3/4 with normal notices.
-                    var installAt = nowUtc + Lead;
-                    actions.Add(HostUpdateAction.LogOf($"The quiet time {FormatLocal(scheduled, zone)} for the update to {latest} was missed {missed} times and its deadline passed; installing at {FormatLocal(installAt, zone)} with normal notice."));
-                    return Plan(state with { MissedWindows = missed, DeadlineUtc = installAt }, installAt, quiet, zone);
+                    if (updaterBusy)
+                    {
+                        return WatchRunning(state, nowUtc, currentVersion, actions);
+                    }
+
+                    // Two or more quiet times were missed (counting the one that just passed) and the deadline passed:
+                    // prepare immediately, then run the normal 10-minute countdown so even short sessions still install.
+                    var restartAt = nowUtc + Countdown;
+                    actions.Add(HostUpdateAction.LogOf($"The quiet time {FormatLocal(scheduled, zone)} for the update to {latest} was missed {missed} times and its deadline passed; preparing now with {Countdown.TotalMinutes:0} minutes' notice."));
+                    actions.Add(new HostUpdateAction(HostUpdateAction.Prepare));
+                    return state with
+                    {
+                        MissedWindows = missed,
+                        DeadlineUtc = restartAt,
+                        ScheduledUtc = restartAt,
+                        Phase = HostUpdatePhases.Preparing,
+                        PrepareStartedUtc = nowUtc,
+                        NoticesSent = [],
+                    };
                 }
 
-                // Past the deadline and the quiet time was missed (the computer was off or asleep):
-                // give a fresh window (at most one day) to the next quiet time after the normal lead notice, never at once.
+                // Past the deadline and no quiet time was missed before (the computer was off the whole time):
+                // give one fresh window (at most one day) to the next quiet time after the normal lead notice, never at once.
                 var freshDeadline = nowUtc + TimeSpan.FromDays(1);
                 var next = Min(NextQuietTime(nowUtc + Lead, quiet, zone), freshDeadline);
                 actions.Add(HostUpdateAction.LogOf($"The quiet time {FormatLocal(scheduled, zone)} for the update to {latest} was missed and its deadline passed (HNMO was not running); fresh window: {FormatLocal(next, zone)} (deadline {FormatLocal(freshDeadline, zone)})."));
