@@ -51,6 +51,7 @@ namespace mu::ui::window
     struct MuHelperPolicyFlags
     {
         bool comboAllowed = true;
+        bool pickAncientAllowed = true;
         bool offlevelAllowed = true;
         bool buffsAllowed = true;
         Rml::String buffsNotice;

@@ -25,7 +25,7 @@ function clampMuHelperSettings(raw) {
   const clamp = (v, min, max) => Math.max(min, Math.min(max, Math.trunc(v)));
   const pickAll = Boolean(raw.PickAllItems);
   return {
-    HuntingRange: clamp(raw.HuntingRange ?? 6, 1, 8),
+    HuntingRange: clamp(raw.HuntingRange ?? 6, 1, 6),
     ObtainRange: clamp(raw.ObtainRange ?? 6, 1, 8),
     PotionThresholdPercent: clamp(raw.PotionThresholdPercent ?? 50, 10, 90),
     HealThresholdPercent: clamp(raw.HealThresholdPercent ?? 50, 10, 90),
@@ -92,7 +92,7 @@ test("MUH-T01: IMuHelperSettings ranges clamp cleanly and PickAll/PickSelect sta
     PickSelectItems: true,
   });
 
-  assert.equal(clamped.HuntingRange, 8);
+  assert.equal(clamped.HuntingRange, 6);
   assert.equal(clamped.ObtainRange, 1);
   assert.equal(clamped.PotionThresholdPercent, 10);
   assert.equal(clamped.HealThresholdPercent, 90);

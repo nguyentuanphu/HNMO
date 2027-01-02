@@ -40,7 +40,7 @@ using namespace MUHelper;
 
 namespace
 {
-    constexpr int MaxHuntingRange = 8;
+    constexpr int MaxHuntingRange = 6;
     constexpr int MaxObtainingRange = 8;
 
     bool ContainsCaseInsensitive(std::string_view haystack, std::string_view needle)
@@ -649,7 +649,8 @@ void CMuHelperConfigWindow::ApplyQuickPreset(int presetIndex)
         c.bPickSelectItems = true;
         c.bPickJewel = true;
         c.bPickExcellent = true;
-        c.bPickAncient = true;
+        if (!cs.IsClassicRealm())
+            c.bPickAncient = true;
         if (comboAllowed && c.aiSkill[0] > 0 && c.aiSkill[1] > 0 && c.aiSkill[2] > 0)
             c.bUseCombo = true;
         hnmoPreset = MUHelper::UltimatePreset::BossHunt;
@@ -778,7 +779,12 @@ void CMuHelperConfigWindow::OnToggle(const Rml::String& key)
             c.bPickAllItems = false;
     }
     else if (key == "pick_jewel") flip(c.bPickJewel);
-    else if (key == "pick_ancient") flip(c.bPickAncient);
+    else if (key == "pick_ancient")
+    {
+        if (GameLogic::SeasonNine::ClientState().IsClassicRealm())
+            return;
+        flip(c.bPickAncient);
+    }
     else if (key == "pick_zen") flip(c.bPickZen);
     else if (key == "pick_excellent") flip(c.bPickExcellent);
     else if (key == "pick_extra") flip(c.bPickExtraItems);
@@ -1135,6 +1141,7 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
 
     auto policyFlags = c.RegisterStruct<MuHelperPolicyFlags>();
     policyFlags.RegisterMember("combo_allowed", &MuHelperPolicyFlags::comboAllowed);
+    policyFlags.RegisterMember("pick_ancient_allowed", &MuHelperPolicyFlags::pickAncientAllowed);
     policyFlags.RegisterMember("offlevel_allowed", &MuHelperPolicyFlags::offlevelAllowed);
     policyFlags.RegisterMember("buffs_allowed", &MuHelperPolicyFlags::buffsAllowed);
     policyFlags.RegisterMember("buffs_notice", &MuHelperPolicyFlags::buffsNotice);
@@ -1656,6 +1663,7 @@ void CMuHelperConfigWindow::SyncRmlModel()
     const auto& mhPol = cs.MuHelperPolicy();
     MuHelperPolicyFlags polFlags;
     polFlags.comboAllowed = !cs.IsClassicRealm();
+    polFlags.pickAncientAllowed = !cs.IsClassicRealm();
     polFlags.offlevelAllowed = pol.enabled && cs.MuHelperEnabled();
     polFlags.buffsAllowed = mhPol.enabled && mhPol.buffs.allowed;
     if (!polFlags.buffsAllowed)

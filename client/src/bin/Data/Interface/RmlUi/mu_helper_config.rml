@@ -234,7 +234,7 @@
 						</div>
 						<div class="mhc-grid">
 							<div id="cb_pick_jewel" class="ap-row clickable" data-event-click="muhelper_toggle('pick_jewel')"><span class="ap-label">{{labels.pick_jewel}}</span><div class="ap-switch" data-class-checked="checks.pick_jewel"><div class="ap-switch-knob"></div></div></div>
-							<div id="cb_pick_ancient" class="ap-row clickable" data-event-click="muhelper_toggle('pick_ancient')"><span class="ap-label">{{labels.pick_ancient}}</span><div class="ap-switch" data-class-checked="checks.pick_ancient"><div class="ap-switch-knob"></div></div></div>
+							<div id="cb_pick_ancient" class="ap-row clickable" data-class-hidden="!policy_flags.pick_ancient_allowed" data-event-click="muhelper_toggle('pick_ancient')"><span class="ap-label">{{labels.pick_ancient}}</span><div class="ap-switch" data-class-checked="checks.pick_ancient"><div class="ap-switch-knob"></div></div></div>
 							<div id="cb_pick_zen" class="ap-row clickable" data-event-click="muhelper_toggle('pick_zen')"><span class="ap-label">{{labels.pick_zen}}</span><div class="ap-switch" data-class-checked="checks.pick_zen"><div class="ap-switch-knob"></div></div></div>
 							<div id="cb_pick_excellent" class="ap-row clickable" data-event-click="muhelper_toggle('pick_excellent')"><span class="ap-label">{{labels.pick_excellent}}</span><div class="ap-switch" data-class-checked="checks.pick_excellent"><div class="ap-switch-knob"></div></div></div>
 						</div>

@@ -619,7 +619,7 @@ TEST_CASE("4 Quick Presets populate valid settings and obey Classic 0.97d combo 
     {
         configWin.ApplyQuickPreset(p);
         CHECK(UI::MuHelper::StagedConfig().iHuntingRange >= 1);
-        CHECK(UI::MuHelper::StagedConfig().iHuntingRange <= 8);
+        CHECK(UI::MuHelper::StagedConfig().iHuntingRange <= 6);
         CHECK(UI::MuHelper::StagedConfig().bUseHealPotion);
     }
 
@@ -641,6 +641,88 @@ TEST_CASE("4 Quick Presets populate valid settings and obey Classic 0.97d combo 
     UI::MuHelper::StagedConfig() = previousStaged;
     MUHelper::g_MuHelper.Load(previousBot);
     MUHelper::HnmoState().Settings() = previousHnmo;
+}
+
+TEST_CASE("Hunting range clamps at 6 and Classic hides Ancient loot filter while preserving saved value [ui][muhelper]")
+{
+    struct Scope
+    {
+        UI::Tests::RmlLayoutFixture fixture;
+        std::filesystem::path previousCwd = std::filesystem::current_path();
+        std::string previousTheme = UI::RmlBridge::GetActiveThemeName();
+        MUHelper::ConfigData previousStaged = UI::MuHelper::StagedConfig();
+
+        Scope()
+        {
+            std::filesystem::current_path(MU_BIN_DIR);
+            UI::RmlBridge::SetContextResolver([this](std::string_view) { return fixture.context; });
+            GameLogic::SeasonNine::ClientState().Reset();
+        }
+
+        ~Scope()
+        {
+            UI::RmlBridge::SetContextResolver({});
+            GameLogic::SeasonNine::ClientState().Reset();
+            UI::MuHelper::StagedConfig() = previousStaged;
+            UI::RmlBridge::SetActiveThemeName(previousTheme);
+            std::filesystem::current_path(previousCwd);
+        }
+    } scope;
+
+    const std::string classicJson = R"({"season":"classic","isClassic":true,"muHelper":true})";
+    std::vector<std::uint8_t> settingsPkt(5 + classicJson.size(), 0);
+    settingsPkt[0] = 0xC2;
+    settingsPkt[1] = static_cast<std::uint8_t>((settingsPkt.size() >> 8) & 0xFF);
+    settingsPkt[2] = static_cast<std::uint8_t>(settingsPkt.size() & 0xFF);
+    settingsPkt[3] = 0xF5;
+    settingsPkt[4] = 0x59;
+    std::copy(classicJson.begin(), classicJson.end(), settingsPkt.begin() + 5);
+    REQUIRE(GameLogic::SeasonNine::ClientState().HandlePacket(settingsPkt.data(), static_cast<std::int32_t>(settingsPkt.size())));
+
+    UI::MuHelper::StagedConfig().iHuntingRange = 6;
+    UI::MuHelper::StagedConfig().iObtainingRange = 7;
+    UI::MuHelper::StagedConfig().bPickAncient = true;
+
+    for (const char* theme : {"legacy", "classic", "modern"})
+    {
+        CAPTURE(std::string(theme));
+        UI::RmlBridge::SetActiveThemeName(theme);
+        mu::ui::window::CManager manager;
+        mu::ui::window::CMuHelperConfigWindow win;
+        REQUIRE(win.Create(&manager));
+        manager.ShowInterface(mu::ui::window::INTERFACE_MUHELPER, true);
+        win.SelectTab(2);
+        manager.Update();
+        scope.fixture.Refresh();
+
+        Rml::ElementDocument* doc = win.GetPlacedDocument();
+        REQUIRE(doc != nullptr);
+
+        Rml::Element* pickAncient = doc->GetElementById("cb_pick_ancient");
+        REQUIRE(pickAncient != nullptr);
+        CHECK(pickAncient->IsClassSet("hidden"));
+
+        // Preserved in memory even when Boss Hunt preset runs in Classic.
+        win.ApplyQuickPreset(2);
+        CHECK(UI::MuHelper::StagedConfig().bPickAncient);
+        // Toggle ignored in Classic.
+        pickAncient->Click();
+        CHECK(UI::MuHelper::StagedConfig().bPickAncient);
+
+        // Hunting range clamps at 6 while obtaining range still reaches 8.
+        Rml::Element* btnHuntAdd = doc->GetElementById("btn_hunt_add");
+        Rml::Element* btnPickAdd = doc->GetElementById("btn_pick_add");
+        REQUIRE(btnHuntAdd != nullptr);
+        REQUIRE(btnPickAdd != nullptr);
+        UI::MuHelper::StagedConfig().iHuntingRange = 6;
+        UI::MuHelper::StagedConfig().iObtainingRange = 7;
+        btnHuntAdd->Click();
+        btnPickAdd->Click();
+        CHECK(UI::MuHelper::StagedConfig().iHuntingRange == 6);
+        CHECK(UI::MuHelper::StagedConfig().iObtainingRange == 8);
+
+        win.Release();
+    }
 }
 
 TEST_CASE("OnHnmoToggle and OnRavenMode toggle all 13 HNMO switches and raven mode on and off [ui][muhelper]")
