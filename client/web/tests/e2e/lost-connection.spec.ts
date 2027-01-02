@@ -21,25 +21,28 @@ const question = (page: Page) => page.locator('.confirm-dialog.connection-lost')
 async function picture(page: Page, name: string, parts: string[]): Promise<void> {
   for (const [size, viewport] of [['desktop', DESKTOP], ['phone', PHONE]] as const) {
     await page.setViewportSize(viewport);
-    await page.waitForTimeout(400);
-    for (const part of parts) {
-      const box = await page.locator(part).first().boundingBox();
-      expect(box, `${part} (${size})`).not.toBeNull();
-      expect(box!.x).toBeGreaterThanOrEqual(0);
-      expect(box!.y).toBeGreaterThanOrEqual(0);
-      expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width + 1);
-      expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height + 1);
-    }
-    // A label stays inside its button.
-    const spilled = await page.locator('.connection-lost').evaluateAll((dialogs) => dialogs
-      .flatMap((dialog) => [...(dialog.shadowRoot ?? dialog).querySelectorAll('#gcd_btn_primary, #gcd_btn_secondary')])
-      .filter((button) => {
-        const range = document.createRange();
-        range.selectNodeContents(button);
-        const text = range.getBoundingClientRect(), box = button.getBoundingClientRect();
-        return box.width > 0 && (text.bottom > box.bottom + 1 || text.right > box.right + 1 || text.left < box.left - 1);
-      }).map((button) => button.textContent));
-    expect(spilled, size).toEqual([]);
+    await page.waitForFunction(({ w, h }) => window.innerWidth === w && window.innerHeight === h, { w: viewport.width, h: viewport.height }, { timeout: 10_000 });
+    await page.evaluate(() => document.fonts?.ready);
+    await expect(async () => {
+      for (const part of parts) {
+        const box = await page.locator(part).first().boundingBox();
+        expect(box, `${part} (${size})`).not.toBeNull();
+        expect(box!.x).toBeGreaterThanOrEqual(0);
+        expect(box!.y).toBeGreaterThanOrEqual(0);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width + 1);
+        expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height + 1);
+      }
+      // A label stays inside its button.
+      const spilled = await page.locator('.connection-lost').evaluateAll((dialogs) => dialogs
+        .flatMap((dialog) => [...(dialog.shadowRoot ?? dialog).querySelectorAll('#gcd_btn_primary, #gcd_btn_secondary')])
+        .filter((button) => {
+          const range = document.createRange();
+          range.selectNodeContents(button);
+          const text = range.getBoundingClientRect(), box = button.getBoundingClientRect();
+          return box.width > 0 && (text.bottom > box.bottom + 1 || text.right > box.right + 1 || text.left < box.left - 1);
+        }).map((button) => button.textContent));
+      expect(spilled, size).toEqual([]);
+    }).toPass({ timeout: 10_000 });
     await page.screenshot({ path: `${shots}/lost-${name}-${size}.png` });
   }
   await page.setViewportSize(DESKTOP);
