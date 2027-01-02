@@ -101,9 +101,11 @@ export async function fetchLiveEventRooms(
     if (response.status === 403) return { enabled: false, rooms: [], error: 'feature_disabled' };
     if (response.status === 401) return { enabled: false, rooms: [], error: 'unauthorized' };
     if (!response.ok) return { enabled: false, rooms: [], error: `http_${response.status}` };
-    const payload = await response.json() as { enabled?: boolean; rooms?: EventRoomSummary[] };
-    const rooms = Array.isArray(payload?.rooms) ? payload.rooms.filter((r) => typeof r?.roomId === 'string') : [];
-    return { enabled: payload?.enabled !== false, rooms };
+    const payload = await response.json() as EventRoomSummary[] | { enabled?: boolean; rooms?: EventRoomSummary[] };
+    const rawList = Array.isArray(payload) ? payload : Array.isArray(payload?.rooms) ? payload.rooms : [];
+    const rooms = rawList.filter((r) => typeof r?.roomId === 'string');
+    const enabled = Array.isArray(payload) ? true : payload?.enabled !== false;
+    return { enabled, rooms };
   } catch {
     return { enabled: false, rooms: [], error: 'network_error' };
   }

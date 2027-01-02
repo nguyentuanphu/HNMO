@@ -124,6 +124,20 @@ test('fetchLiveEventRooms reads /portal/live-events/rooms and handles disabled',
   assert.equal(ok.rooms.length, 1);
   assert.equal(ok.rooms[0].roomId, 'bc-4-0');
 
+  const okArr = await fetchLiveEventRooms('s6', async (url) => {
+    assert.equal(url, '/portal/live-events/rooms?realm=s6');
+    return {
+      ok: true,
+      status: 200,
+      async json() {
+        return [{ roomId: 'bc-4-0', eventKind: 'BloodCastle', eventLevel: 4, viewerCount: 3 }];
+      },
+    };
+  });
+  assert.equal(okArr.enabled, true);
+  assert.equal(okArr.rooms.length, 1);
+  assert.equal(okArr.rooms[0].roomId, 'bc-4-0');
+
   const off = await fetchLiveEventRooms('s6', async () => ({ ok: false, status: 403 }));
   assert.equal(off.enabled, false);
   assert.equal(off.error, 'feature_disabled');
